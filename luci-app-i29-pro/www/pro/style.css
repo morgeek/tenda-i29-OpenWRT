@@ -45,8 +45,9 @@ a:hover { text-decoration: underline; }
 .side-head { padding: 4px 8px; }
 .side-title { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
 .side-sub { font-size: 11px; color: var(--muted); }
-.nav-list { display: flex; flex-direction: column; gap: 4px; }
-.nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text); font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
+.nav-list { display: flex; flex-direction: column; gap: 3px; }
+.nav-grp { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); padding: 8px 10px 2px; }
+.nav-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text); font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
 .nav-btn svg { width: 17px; height: 17px; fill: currentColor; opacity: .75; flex-shrink: 0; }
 .nav-btn:hover { background: var(--surface-2); }
 .nav-btn.is-active { background: var(--primary); color: var(--primary-fg); }
@@ -160,7 +161,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); overflow: hidden; overscroll-
 @media (max-width: 860px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar { border-inline-end: 0; border-bottom: 1px solid var(--border); padding: 8px 10px; }
-  .side-head, .side-foot { display: none; }
+  .side-head, .side-foot, .nav-grp { display: none; }
   .nav-list { flex-direction: row; overflow-x: auto; }
   .nav-btn { white-space: nowrap; padding: 7px 10px; }
   .content { padding: 12px; }

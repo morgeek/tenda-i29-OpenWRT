@@ -728,8 +728,8 @@ local methods = {
 		call = function(args)
 			local tool = tostring(args.tool or "")
 			local target = tostring(args.target or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			if tool ~= "ping" and tool ~= "nslookup" then
-				return { ok = false, error = "Invalid tool (expected 'ping' or 'nslookup')" }
+			if tool ~= "ping" and tool ~= "nslookup" and tool ~= "traceroute" then
+				return { ok = false, error = "Invalid tool (expected 'ping', 'traceroute', or 'nslookup')" }
 			end
 			if #target == 0 or #target > 128 or target:sub(1, 1) == "-" or not target:match("^[%w%.%-:]+$") then
 				return { ok = false, error = "Invalid target hostname or IP" }
@@ -739,8 +739,12 @@ local methods = {
 			local cmd
 			if tool == "ping" then
 				cmd = string.format("ping -c %d -W 2 '%s' 2>&1", count, target)
-			else
+			elseif tool == "traceroute" then
+				cmd = string.format("traceroute -m 15 -w 2 -n '%s' 2>&1", target)
+			elseif tool == "nslookup" then
 				cmd = string.format("nslookup '%s' 2>&1", target)
+			else
+				return { ok = false, error = "Invalid tool (expected 'ping', 'traceroute', or 'nslookup')" }
 			end
 			local out = exec_out(cmd)
 			return { ok = (out ~= ""), tool = tool, target = target, output = out:gsub("%s+$", "") }
@@ -983,6 +987,494 @@ local methods = {
 		call = function()
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sync; reboot) >/dev/null 2>&1 </dev/null &' ")
 			return { ok = true }
+		end
+	},
+	getProcesses = {
+		call = function()
+			local procs = {}
+			local iter = fs.dir("/proc")
+			if iter then
+				for entry in iter do
+					if entry:match("^%d+$") then
+						local st = fs.readfile("/proc/" .. entry .. "/status")
+						if st then
+							local name = st:match("Name:%s*([^\r\n]+)") or "?"
+							local state = st:match("State:%s*(%S+)") or "?"
+							local rss = tonumber(st:match("VmRSS:%s*(%d+)")) or 0
+							local vsz = tonumber(st:match("VmSize:%s*(%d+)")) or 0
+							local cmd = fs.readfile("/proc/" .. entry .. "/cmdline") or ""
+							cmd = cmd:gsub("%z", " "):gsub("%s+$", "")
+							if cmd == "" then cmd = "[" .. name .. "]" end
+							if #cmd > 120 then cmd = cmd:sub(1, 117) .. "..." end
+							procs[#procs + 1] = {
+								pid        = tonumber(entry),
+								state      = state,
+								vm_rss_kb  = rss,
+								vm_size_kb = vsz,
+								cmd        = cmd
+							}
+						end
+					end
+				end
+			end
+			table.sort(procs, function(a, b)
+				if a.vm_rss_kb ~= b.vm_rss_kb then return a.vm_rss_kb > b.vm_rss_kb end
+				return a.pid < b.pid
+			end)
+			local total = #procs
+			if #procs > 120 then
+				local trimmed = {}
+				for i = 1, 120 do trimmed[i] = procs[i] end
+				procs = trimmed
+			end
+			return { total = total, list = procs }
+		end
+	},
+	getDmesg = {
+		args = { lines = "number" },
+		call = function(args)
+			local n = math.floor(tonumber(args.lines) or 80)
+			if n < 1 then n = 1 elseif n > 200 then n = 200 end
+			local out = exec_out(string.format("dmesg | tail -n %d", n))
+			local lines = {}
+			for l in out:gmatch("[^\r\n]+") do lines[#lines + 1] = l end
+			return { lines = lines }
+		end
+	},
+	getNetworkOverview = {
+		call = function()
+			local function hex_to_ip(h)
+				if not h or #h ~= 8 then return "-" end
+				local a = tonumber(h:sub(1, 2), 16) or 0
+				local b = tonumber(h:sub(3, 4), 16) or 0
+				local c = tonumber(h:sub(5, 6), 16) or 0
+				local d = tonumber(h:sub(7, 8), 16) or 0
+				return string.format("%d.%d.%d.%d", a, b, c, d)
+			end
+
+			-- /proc/net/dev byte & packet counters
+			local dev_stats = {}
+			for line in (fs.readfile("/proc/net/dev") or ""):gmatch("[^\n]+") do
+				local ifn, rest = line:match("^%s*([^:%s]+):%s*(.+)$")
+				if ifn then
+					local v = {}
+					for num in rest:gmatch("%d+") do v[#v + 1] = tonumber(num) end
+					if #v >= 10 then
+						dev_stats[ifn] = { rx_bytes = v[1], rx_packets = v[2], tx_bytes = v[9], tx_packets = v[10] }
+					end
+				end
+			end
+
+			-- UCI network interfaces
+			local ifaces_map, order = {}, {}
+			local net_uci = exec_out("uci show network")
+			for line in net_uci:gmatch("[^\n]+") do
+				local sec, typ = line:match("^network%.([%w_]+)=interface$")
+				if sec then
+					ifaces_map[sec] = { name = sec }
+					order[#order + 1] = sec
+				else
+					local s2, opt, val = line:match("^network%.([%w_]+)%.([%w_]+)=([^\n]+)$")
+					if s2 and ifaces_map[s2] then
+						ifaces_map[s2][opt] = unquote(val)
+					end
+				end
+			end
+			local interfaces = {}
+			for _, sec in ipairs(order) do
+				local o = ifaces_map[sec]
+				local kdev = (o.type == "bridge") and ("br-" .. sec) or (o.ifname or sec)
+				local ds = dev_stats[kdev] or {}
+				interfaces[#interfaces + 1] = {
+					name       = sec,
+					device     = kdev,
+					proto      = o.proto or "-",
+					ipaddr     = o.ipaddr or "-",
+					netmask    = o.netmask or "-",
+					gateway    = o.gateway or "-",
+					dns        = o.dns or "-",
+					macaddr    = o.macaddr or "-",
+					ifname     = o.ifname or "-",
+					stp        = (o.stp == "1"),
+					igmp       = (o.igmp_snooping == "1"),
+					rx_bytes   = ds.rx_bytes or 0,
+					tx_bytes   = ds.tx_bytes or 0,
+					rx_packets = ds.rx_packets or 0,
+					tx_packets = ds.tx_packets or 0
+				}
+			end
+
+			-- /proc/net/route
+			local routes = {}
+			for line in (fs.readfile("/proc/net/route") or ""):gmatch("[^\n]+") do
+				local ifn, dest, gw, fl, met, mask = line:match("^(%S+)%s+(%x+)%s+(%x+)%s+(%x+)%s+%d+%s+%d+%s+(%d+)%s+(%x+)")
+				if ifn and dest ~= "Destination" then
+					routes[#routes + 1] = {
+						iface   = ifn,
+						dest    = hex_to_ip(dest),
+						gateway = hex_to_ip(gw),
+						mask    = hex_to_ip(mask),
+						flags   = fl,
+						metric  = tonumber(met) or 0
+					}
+				end
+			end
+
+			-- /proc/net/arp + hostname map
+			local hosts_map = resolve_hostnames({})
+			local arp = {}
+			for line in (fs.readfile("/proc/net/arp") or ""):gmatch("[^\n]+") do
+				local ip, _, fl, mac, _, dev = line:match("^(%d+%.%d+%.%d+%.%d+)%s+(%S+)%s+(%S+)%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s+(%S+)%s+(%S+)")
+				if ip and mac then
+					arp[#arp + 1] = {
+						ip       = ip,
+						mac      = mac:lower(),
+						flags    = fl,
+						device   = dev,
+						hostname = hosts_map[ip] or "-"
+					}
+				end
+			end
+
+			-- /proc/net/nf_conntrack
+			local ct_entries, ct_total = {}, 0
+			for line in (fs.readfile("/proc/net/nf_conntrack") or ""):gmatch("[^\n]+") do
+				ct_total = ct_total + 1
+				if #ct_entries < 80 then
+					local proto = line:match("^ipv%d+%s+%d+%s+(%S+)") or "-"
+					local st = line:match("tcp%s+%d+%s+%d+%s+([A-Z_]+)") or (line:find("[ASSURED]", 1, true) and "ASSURED" or "-")
+					local src = line:match("src=([%d%.%:]+)") or "-"
+					local dst = line:match("dst=([%d%.%:]+)") or "-"
+					local sp  = line:match("sport=(%d+)") or "-"
+					local dp  = line:match("dport=(%d+)") or "-"
+					local pk  = tonumber(line:match("packets=(%d+)")) or 0
+					local by  = tonumber(line:match("bytes=(%d+)")) or 0
+					ct_entries[#ct_entries + 1] = {
+						proto = proto, state = st, src = src, sport = sp, dst = dst, dport = dp, packets = pk, bytes = by
+					}
+				end
+			end
+			local ct_max = tonumber(readfile("/proc/sys/net/netfilter/nf_conntrack_max") or "0") or 0
+
+			-- Static /etc/hosts & DNS daemon state
+			local static_hosts = {}
+			for line in (fs.readfile("/etc/hosts") or ""):gmatch("[^\n]+") do
+				local ip, nm = line:match("^%s*(%S+)%s+([^\r\n#]+)")
+				if ip and nm and ip:sub(1, 1) ~= "#" then
+					static_hosts[#static_hosts + 1] = { ip = ip, names = nm:gsub("%s+$", "") }
+				end
+			end
+			local rcd_list = {}
+			local rcd_it = fs.dir("/etc/rc.d")
+			if rcd_it then for e in rcd_it do rcd_list[e] = true end end
+			local function has_rc(svc)
+				for k in pairs(rcd_list) do if k:match("^S%d+" .. svc .. "$") then return true end end
+				return false
+			end
+			return {
+				interfaces   = interfaces,
+				routes       = routes,
+				arp          = arp,
+				conntrack    = { total = ct_total, max = ct_max, entries = ct_entries },
+				static_hosts = static_hosts,
+				dns_services = {
+					dnsmasq_enabled = has_rc("dnsmasq"),
+					doh_enabled     = has_rc("https-dns-proxy"),
+					dnsmasq_running = (exec_out("pidof dnsmasq") ~= ""),
+					doh_running     = (exec_out("pidof https-dns-proxy") ~= ""),
+					upstream_dns    = (ifaces_map["lan"] and ifaces_map["lan"].dns) or "-"
+				}
+			}
+		end
+	},
+	getFirewallOverview = {
+		call = function()
+			local uci_fw = exec_out("uci show firewall")
+			local defaults = {}
+			local secs = {}
+			for line in uci_fw:gmatch("[^\n]+") do
+				local sname, stype = line:match("^firewall%.([^.=]+)=([%w_]+)$")
+				if sname then
+					secs[sname] = { _type = stype, _name = sname }
+				else
+					local s2, opt, val = line:match("^firewall%.([^.=]+)%.([%w_]+)=([^\n]+)$")
+					if s2 and secs[s2] then
+						secs[s2][opt] = unquote(val)
+					end
+				end
+			end
+			local zones, forwardings, rules = {}, {}, {}
+			for _, s in pairs(secs) do
+				if s._type == "defaults" then
+					defaults = { input = s.input, output = s.output, forward = s.forward, syn_flood = (s.syn_flood == "1") }
+				elseif s._type == "zone" then
+					zones[#zones + 1] = { name = s.name or s._name, network = s.network or "-", input = s.input or "-", output = s.output or "-", forward = s.forward or "-", masq = (s.masq == "1") }
+				elseif s._type == "forwarding" then
+					forwardings[#forwardings + 1] = { src = s.src or "-", dest = s.dest or "-" }
+				elseif s._type == "rule" then
+					rules[#rules + 1] = { name = s.name or s._name, src = s.src or "*", proto = s.proto or "all", dest_port = s.dest_port or "*", target = s.target or "-" }
+				end
+			end
+			table.sort(zones, function(a, b) return a.name < b.name end)
+			table.sort(rules, function(a, b) return a.name < b.name end)
+			return {
+				defaults      = defaults,
+				zones         = zones,
+				forwardings   = forwardings,
+				rules         = rules,
+				ratelimit_raw = exec_out("iptables -L i29_ratelimit -n -v"):gsub("%s+$", ""),
+				synflood_raw  = exec_out("iptables -L syn_flood -n -v"):gsub("%s+$", "")
+			}
+		end
+	},
+	getSystemOverview = {
+		call = function()
+			local sys_uci = exec_out("uci show system")
+			local hostname = unquote(sys_uci:match("system%.@system%[0%]%.hostname=([^\n]+)"))
+			local timezone = unquote(sys_uci:match("system%.@system%[0%]%.timezone=([^\n]+)"))
+			local log_size = tonumber(unquote(sys_uci:match("system%.@system%[0%]%.log_size=([^\n]+)"))) or 64
+			local ntp_srv  = unquote(sys_uci:match("system%.ntp%.server=([^\n]+)"))
+
+			local cron_lines = {}
+			for line in (fs.readfile("/etc/crontabs/root") or ""):gmatch("[^\r\n]+") do
+				if line ~= "" then cron_lines[#cron_lines + 1] = line end
+			end
+
+			local rcd_set = {}
+			local rcd_it = fs.dir("/etc/rc.d")
+			if rcd_it then for e in rcd_it do rcd_set[e] = true end end
+
+			local proc_cmds = {}
+			local p_it = fs.dir("/proc")
+			if p_it then
+				for entry in p_it do
+					if entry:match("^%d+$") then
+						local cmd = (fs.readfile("/proc/" .. entry .. "/cmdline") or ""):gsub("%z", " ")
+						if cmd ~= "" then proc_cmds[#proc_cmds + 1] = cmd end
+					end
+				end
+			end
+			local all_procs = table.concat(proc_cmds, "\n")
+
+			local PROTECTED = {
+				boot = true, done = true, network = true, system = true, sysctl = true,
+				ppa = true, limitTemperature = true, ap_watchdog = true, steerd = true,
+				wireless = true, dropbear = true, uhttpd = true, rpcd = true, firewall = true,
+				cron = true, log = true, urandom_seed = true, sysfixtime = true
+			}
+			local services = {}
+			local init_it = fs.dir("/etc/init.d")
+			if init_it then
+				for name in init_it do
+					if name ~= "." and name ~= ".." then
+						local en = false
+						local pat = "^S%d+" .. name:gsub("(%W)", "%%%1") .. "$"
+						for rk in pairs(rcd_set) do
+							if rk:match(pat) then en = true break end
+						end
+						local run = (all_procs:find(name, 1, true) ~= nil)
+						services[#services + 1] = {
+							name      = name,
+							enabled   = en,
+							running   = run,
+							protected = (PROTECTED[name] == true)
+						}
+					end
+				end
+			end
+			table.sort(services, function(a, b) return a.name < b.name end)
+
+			local wh_raw = readfile("/etc/i29pro_webhook.url") or ""
+			local wh_preview = ""
+			if wh_raw ~= "" then
+				local scheme, host = wh_raw:match("^(https?://[^/]+)")
+				wh_preview = (scheme and host) and (scheme .. "/...") or "configured"
+			end
+
+			return {
+				hostname        = hostname ~= "" and hostname or "i29",
+				timezone        = timezone ~= "" and timezone or "-",
+				log_size_kb     = log_size,
+				ntp_servers     = ntp_srv ~= "" and ntp_srv or "-",
+				cron            = cron_lines,
+				services        = services,
+				webhook_url_set = (wh_raw ~= ""),
+				webhook_preview = wh_preview
+			}
+		end
+	},
+	scanRf = {
+		args = { band = "string" },
+		call = function(args)
+			local band = tostring(args.band or "24g")
+			local ifn
+			if band == "24g" then
+				ifn = "wlan0.1"
+			elseif band == "5g" then
+				ifn = "wlan2.1"
+			else
+				return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
+			end
+
+			local raw = exec_out("iw dev " .. ifn .. " scan ap-force 2>/dev/null")
+			if raw == "" then
+				raw = exec_out("iw dev " .. ifn .. " scan dump 2>/dev/null")
+			end
+
+			local function freq_to_ch(f)
+				if not f then return 0 end
+				if f == 2484 then return 14 end
+				if f >= 2412 and f <= 2472 then return math.floor((f - 2407) / 5) end
+				if f >= 5000 then return math.floor((f - 5000) / 5) end
+				return 0
+			end
+
+			local aps = {}
+			local ch_map = {}
+			local cur = nil
+			for line in raw:gmatch("[^\r\n]+") do
+				local bss = line:match("^BSS%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+				if bss then
+					if cur then
+						aps[#aps + 1] = cur
+						if cur.channel > 0 then
+							local c = ch_map[cur.channel] or { channel = cur.channel, count = 0, max_signal = -120 }
+							c.count = c.count + 1
+							if cur.signal and cur.signal > c.max_signal then c.max_signal = cur.signal end
+							ch_map[cur.channel] = c
+						end
+					end
+					cur = { bssid = bss:lower(), ssid = "<hidden>", channel = 0, freq = 0, signal = -100 }
+				elseif cur then
+					local fr = line:match("^%s*freq:%s*(%d+)")
+					if fr then
+						cur.freq = tonumber(fr) or 0
+						cur.channel = freq_to_ch(cur.freq)
+					end
+					local sg = line:match("^%s*signal:%s*(-?[%d%.]+)")
+					if sg then cur.signal = math.floor(tonumber(sg) or -100) end
+					local ss = line:match("^%s*SSID:%s*(.*)$")
+					if ss then
+						ss = ss:gsub("%s+$", "")
+						cur.ssid = (ss ~= "") and ss or "<hidden>"
+					end
+				end
+			end
+			if cur then
+				aps[#aps + 1] = cur
+				if cur.channel > 0 then
+					local c = ch_map[cur.channel] or { channel = cur.channel, count = 0, max_signal = -120 }
+					c.count = c.count + 1
+					if cur.signal and cur.signal > c.max_signal then c.max_signal = cur.signal end
+					ch_map[cur.channel] = c
+				end
+			end
+
+			table.sort(aps, function(a, b) return a.signal > b.signal end)
+			if #aps > 60 then
+				local trim = {}
+				for i = 1, 60 do trim[i] = aps[i] end
+				aps = trim
+			end
+			local channels = {}
+			for _, v in pairs(ch_map) do channels[#channels + 1] = v end
+			table.sort(channels, function(a, b) return a.channel < b.channel end)
+
+			return { ok = true, band = band, ifname = ifn, aps = aps, channels = channels }
+		end
+	},
+	serviceAction = {
+		args = { name = "string", action = "string" },
+		call = function(args)
+			local name = tostring(args.name or "")
+			local act  = tostring(args.action or "")
+			if not name:match("^[%w_%-%.]+$") or not fs.stat("/etc/init.d/" .. name) then
+				return { ok = false, error = "Invalid init service" }
+			end
+			local ALLOWED = { restart = true, start = true, stop = true, enable = true, disable = true }
+			if not ALLOWED[act] then
+				return { ok = false, error = "Invalid action" }
+			end
+			local PROTECTED = {
+				boot = true, done = true, network = true, system = true, sysctl = true,
+				ppa = true, limitTemperature = true, ap_watchdog = true, steerd = true,
+				wireless = true, dropbear = true, uhttpd = true, rpcd = true, firewall = true,
+				cron = true, log = true, urandom_seed = true, sysfixtime = true
+			}
+			if PROTECTED[name] and (act == "stop" or act == "disable") then
+				return { ok = false, error = "Refused: '" .. name .. "' is a protected system invariant" }
+			end
+			os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/%s %s >/dev/null 2>&1", name, act))
+			return { ok = true, name = name, action = act }
+		end
+	},
+	manageSshKey = {
+		args = { action = "string", key = "string", index = "number" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local ak_path = "/etc/dropbear/authorized_keys"
+			os.execute("mkdir -p /etc/dropbear && chmod 700 /etc/dropbear")
+			local raw = fs.readfile(ak_path) or ""
+			local keys = {}
+			for line in raw:gmatch("[^\r\n]+") do
+				local tr = line:gsub("^%s+", ""):gsub("%s+$", "")
+				if tr ~= "" and tr:sub(1, 1) ~= "#" then keys[#keys + 1] = tr end
+			end
+			if act == "add" then
+				local k = tostring(args.key or ""):gsub("^%s+", ""):gsub("%s+$", "")
+				if #k < 20 or #k > 1024 or k:match("[\r\n%z]") then
+					return { ok = false, error = "Invalid SSH public key length or control chars" }
+				end
+				if not (k:match("^ssh%-rsa%s+[A-Za-z0-9+/=]+") or k:match("^ssh%-ed25519%s+[A-Za-z0-9+/=]+") or k:match("^ecdsa%-sha2%-nistp256%s+[A-Za-z0-9+/=]+")) then
+					return { ok = false, error = "Unsupported key type (expected ssh-rsa, ssh-ed25519, or ecdsa-sha2-nistp256)" }
+				end
+				keys[#keys + 1] = k
+			elseif act == "remove" then
+				local idx = math.floor(tonumber(args.index) or 0)
+				if idx < 1 or idx > #keys then
+					return { ok = false, error = "Invalid SSH key index" }
+				end
+				table.remove(keys, idx)
+			else
+				return { ok = false, error = "Invalid action (expected 'add' or 'remove')" }
+			end
+			writefile_atomic(ak_path, (#keys > 0 and (table.concat(keys, "\n") .. "\n") or ""))
+			os.execute("chmod 600 " .. ak_path)
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, count = #keys }
+		end
+	},
+	setRootPassword = {
+		args = { password = "string" },
+		call = function(args)
+			local pw = tostring(args.password or "")
+			if #pw < 6 or #pw > 64 or pw:match("[\r\n%z]") then
+				return { ok = false, error = "Password must be 6-64 chars with no newlines" }
+			end
+			local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/passwd root >/dev/null 2>&1", "w")
+			if not p then
+				return { ok = false, error = "Failed to invoke passwd" }
+			end
+			p:write(pw .. "\n" .. pw .. "\n")
+			local ok = p:close()
+			return { ok = (ok == true or ok == 0) }
+		end
+	},
+	setWebhookUrl = {
+		args = { url = "string" },
+		call = function(args)
+			local url = tostring(args.url or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local wh_path = "/etc/i29pro_webhook.url"
+			if url == "" then
+				fs.remove(wh_path)
+				return { ok = true, active = false }
+			end
+			if #url > 256 or url:match("[\r\n%z'\"]") or not url:match("^https?://[%w%.%-:/_%?&=%%#@+]+$") then
+				return { ok = false, error = "Invalid HTTP/HTTPS webhook URL" }
+			end
+			writefile_atomic(wh_path, url .. "\n")
+			os.execute("chmod 600 " .. wh_path)
+			return { ok = true, active = true }
 		end
 	}
 }

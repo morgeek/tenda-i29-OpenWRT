@@ -1,7 +1,35 @@
 #!/bin/sh
 # Lightweight i29 Pro health guard (runs every 5 min via cron, zero flash writes).
+# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min).
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+send_alert() {
+	WH_FILE="/etc/i29pro_webhook.url"
+	TS_FILE="/tmp/i29_wh.ts"
+	[ -s "$WH_FILE" ] || return 0
+	WH_URL=$(head -n 1 "$WH_FILE" | tr -d '\r\n ')
+	case "$WH_URL" in
+		http://*|https://*) ;;
+		*) return 0 ;;
+	esac
+	NOW=$(date +%s 2>/dev/null || echo 0)
+	if [ -f "$TS_FILE" ]; then
+		PREV=$(cat "$TS_FILE" 2>/dev/null || echo 0)
+		case "$PREV" in
+			''|*[!0-9]*) PREV=0 ;;
+		esac
+		if [ $((NOW - PREV)) -lt 1800 ] 2>/dev/null; then
+			return 0
+		fi
+	fi
+	printf '%s\n' "$NOW" > "$TS_FILE"
+	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
+	PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
+	if command -v wget >/dev/null 2>&1; then
+		wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
+	fi
+}
 
 # 1. Preserve factory ubusd socket compatibility symlink
 if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
@@ -15,6 +43,7 @@ for svc in rpcd uhttpd dropbear; do
 		if ! pidof "$svc" >/dev/null 2>&1; then
 			logger -t i29-health "Core service $svc not running; restarting"
 			/etc/init.d/"$svc" start >/dev/null 2>&1 || true
+			send_alert "Core service $svc was restarted"
 		fi
 	fi
 done
@@ -24,6 +53,7 @@ if [ -x /sbin/limitTemperature.sh ]; then
 	if ! ps w | grep -F "limitTemperature.sh" | grep -v grep >/dev/null 2>&1; then
 		logger -t i29-health "limitTemperature.sh not running; starting"
 		/sbin/limitTemperature.sh >/dev/null 2>&1 </dev/null &
+		send_alert "Thermal guard limitTemperature.sh was restarted"
 	fi
 fi
 
@@ -35,6 +65,7 @@ if command -v iw >/dev/null 2>&1; then
 		*)
 			if [ "$TEMP_C" -ge 95 ] 2>/dev/null; then
 				logger -t i29-health "WARNING: high Wi-Fi radio temperature ${TEMP_C}C"
+				send_alert "High Wi-Fi radio temperature: ${TEMP_C}C"
 			fi
 			;;
 	esac
@@ -49,8 +80,10 @@ case "$MEM_AVAIL" in
 			logger -t i29-health "WARNING: critical MemAvailable=${MEM_AVAIL} KiB; dropping pagecache"
 			sync
 			echo 1 > /proc/sys/vm/drop_caches 2>/dev/null || true
+			send_alert "Critical low RAM: MemAvailable=${MEM_AVAIL} KiB (pagecache dropped)"
 		elif [ "$MEM_AVAIL" -lt 15360 ] 2>/dev/null; then
 			logger -t i29-health "WARNING: low MemAvailable=${MEM_AVAIL} KiB"
+			send_alert "Low RAM warning: MemAvailable=${MEM_AVAIL} KiB"
 		fi
 		;;
 esac
