@@ -127,11 +127,11 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 
 ---
 
-## 4. i29 Pro Fast UI (`/pro/`), `luci-app-i29-pro` v3, Hardening & Telemetry
+## 4. i29 Pro Fast UI (`/pro/`), `luci-app-i29-pro` v3.1, Hardening & Telemetry
 
-- **Ultra-Fast Static Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (`< 60 KiB` total) served directly by `uhttpd` over `/ubus` JSON-RPC with dark/light mode, visibility-aware 3 s live polling, client-side OUI vendor lookup & local nicknames, 1-click reconnect/iperf3/LEDs, `ping`/`nslookup` diagnostics, live `logread` viewer, 10 invariant checks, and 60 s anti-lockout `configGuard`.
-- **Zero-Fork Backend Engine (`i29pro` v3):** Replaces process forks (`ps`, `df`, blocking `nslookup`) with pure-Lua `/proc` + `nixio.fs.statvfs` readers and tiered RAM TTL caches in `/tmp/` (`3 s` hw, `15 s` PPA/ports/radios, `60 s` VLAN/SSID/security) — **`~344 ms` cold / `~90 ms` warm**, `0` flash writes.
-- **Hardening & Health Guard (`tools/harden_pro.sh --harden`, `tools/i29-health-guard.sh`):** Applies `sysctl` hardening (`/etc/sysctl.d/99-i29-pro.conf`), kernel `iptables` rate-limiting (`i29_ratelimit` on `:22` & `:80/:443`), removes legacy `check_ucloud_process.sh`, and runs the 5-minute cron self-healing & thermal/memory guard.
+- **Ultra-Fast Static Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (`~69 KiB` uncompressed) served directly by `uhttpd` over `/ubus` JSON-RPC with dark/light mode, visibility-aware 3 s live polling, client-side OUI vendor lookup & local nicknames, CSV export, Wake-on-LAN, 1-click `.tar.gz` config backup, Guest/IoT secondary SSID wizard, night LED cron schedule, Prometheus token manager, `ping`/`nslookup`/`logread` diagnostics, 10 invariant checks, and 60 s anti-lockout `configGuard`.
+- **Zero-Fork Backend Engine (`i29pro` v3.1):** Replaces process forks (`ps`, `df`, blocking `nslookup`) with pure-Lua `/proc` + `nixio.fs.statvfs` readers and tiered RAM TTL caches in `/tmp/` (`3 s` hw, `15 s` PPA/ports/radios, `60 s` VLAN/SSID/security) — **`~344 ms` cold / `~90 ms` warm**, `0` flash writes.
+- **Hardening & ECDSA TLS (`tools/harden_pro.sh`, `tools/i29-health-guard.sh`):** Applies `sysctl` hardening (`/etc/sysctl.d/99-i29-pro.conf`), kernel `iptables` rate-limiting (`i29_ratelimit` on `:22` & `:80/:443`), switches `uhttpd` TLS to fast **ECDSA P-256**, removes legacy `check_ucloud_process.sh`, and runs the 5-minute cron self-healing & thermal/memory guard.
 - **Classic LuCI Fallback:** `Status → i29 Pro Hardware` (`/cgi-bin/luci/admin/status/i29pro`), including a quick link to `/pro/`.
 - **Prometheus + Grafana + Home Assistant:** `http://<ROUTER_IP>/cgi-bin/metrics` (`Content-Type: text/plain; version=0.0.4`). Import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) or follow [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md).
   ```yaml
@@ -154,8 +154,8 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 Measured `--analyze` output on `US_i29V1.0in_V1.0.0.8(1975)ORIG.bin`:
 - **Invariants check:** PASS (`12` critical files + `dnsmasq` user)
 - **Purged vendor bloat:** `217` files = **`3,494,295` B (`~3,412.4 KiB`)** uncompressed
-- **Embedded Pro + LuCI + mbedtls + `i29-pro`:** `35` `.ipk`s (`1,116,215` B) + `5` files = **`2,856,184` B** uncompressed
-- **Net uncompressed delta:** **`-638,111` B** (est. `~8.43 MiB` SquashFS → **`~3.57 MiB` free `/overlay`** out of `12.00 MiB`)
+- **Embedded Pro + LuCI + mbedtls + `i29-pro`:** `35` `.ipk`s (`1,116,215` B) + `8` files = **`2,951,213` B** uncompressed
+- **Net uncompressed delta:** **`-543,082` B** (est. `~8.47 MiB` SquashFS → **`~3.53 MiB` free `/overlay`** out of `12.00 MiB`)
 
 ```sh
 python3 tools/build_pro_firmware.py --analyze US_i29V1.0in_V1.0.0.8_ORIG.bin

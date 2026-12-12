@@ -1,6 +1,6 @@
 {
 	"luci-app-i29-pro": {
-		"description": "Tenda i29 Pro hardware telemetry, diagnostics, health and LED controls",
+		"description": "Tenda i29 Pro hardware telemetry, diagnostics, backup, WoL, Guest SSID and LED controls",
 		"read": {
 			"ubus": {
 				"i29pro": [ "getStatus", "getFastStatus", "getHealth", "getLogs" ]
@@ -8,7 +8,11 @@
 		},
 		"write": {
 			"ubus": {
-				"i29pro": [ "setLed", "kickStation", "startIperf3", "runDiag", "configGuard" ]
+				"i29pro": [
+					"setLed", "setLedSchedule", "kickStation", "sendWol",
+					"startIperf3", "runDiag", "configGuard",
+					"createBackup", "setMetricsToken", "configureGuestSsid", "rebootSystem"
+				]
 			}
 		}
 	}

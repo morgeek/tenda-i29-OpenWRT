@@ -446,6 +446,14 @@
       var tdDur = ce('td', '', fmtDur(s.connected_sec)); tdDur.dataset.label = 'Connected';
 
       var tdAct = ce('td'); tdAct.dataset.label = 'Action';
+      var actWrap = ce('div', 'row-gap');
+      var wol = ce('button', 'btn btn-sm', 'WoL'); wol.type = 'button';
+      wol.title = 'Send Wake-on-LAN magic packet';
+      wol.addEventListener('click', function () {
+        callApi('sendWol', { mac: s.mac }).then(function (r) {
+          toast(r.ok ? ('WoL magic packet sent to ' + s.mac) : ('WoL failed: ' + (r.error || 'err')), !r.ok);
+        });
+      });
       var kick = ce('button', 'btn btn-sm', 'Reconnect'); kick.type = 'button';
       kick.addEventListener('click', function () {
         askConfirm('Reconnect client?', 'Disassociate ' + disp + ' (' + s.mac + ') from ' + s.ifname + ' so it roams/reconnects.', 'Reconnect')
@@ -457,7 +465,9 @@
             });
           });
       });
-      tdAct.appendChild(kick);
+      actWrap.appendChild(wol);
+      actWrap.appendChild(kick);
+      tdAct.appendChild(actWrap);
 
       [tdName, tdBand, tdIp, tdSig, tdRate, tdTraf, tdDur, tdAct].forEach(function (c) { tr.appendChild(c); });
       tb.appendChild(tr);
@@ -532,13 +542,15 @@
     if (sec) {
       var sc = $('sec-cards');
       while (sc.firstChild) sc.removeChild(sc.firstChild);
+      var tlsLabel = (sec.tls_key_type === 'ec') ? 'ECDSA P-256' : 'RSA-2048';
+      var sshCnt = (sec.ssh_keys && sec.ssh_keys.length) || 0;
       [
         ['Kernel sysctl', sec.sysctl_hardened ? 'Hardened' : 'Default', sec.sysctl_hardened],
         ['Rate Limit (iptables)', sec.ratelimit_active ? 'Active' : 'Inactive', sec.ratelimit_active],
         ['SSH / Web Drops', sec.ssh_ratelimit_drops + ' / ' + sec.web_ratelimit_drops, true],
-        ['HTTPS (:443)', sec.https_enabled ? 'Enabled' : 'Off', sec.https_enabled],
+        ['HTTPS TLS (:443)', sec.https_enabled ? tlsLabel : 'Off', sec.https_enabled && sec.tls_key_type === 'ec'],
         ['Metrics Auth Token', sec.metrics_token_active ? 'Protected' : 'LAN Open', true],
-        ['Cron Hygiene', sec.cron_clean ? 'Clean' : 'ucloud leftover', sec.cron_clean]
+        ['SSH Keys / Cron', sshCnt + ' key(s) • ' + (sec.cron_clean ? 'Clean' : 'Dirty'), sec.cron_clean]
       ].forEach(function (it) {
         var card = ce('article', 'card kpi');
         card.appendChild(ce('div', 'kpi-lbl', it[0]));
@@ -546,6 +558,19 @@
         card.appendChild(ce('span', 'badge ' + (it[2] ? 'badge-ok' : 'badge-warn'), it[2] ? 'OK' : 'Check'));
         sc.appendChild(card);
       });
+
+      var keys = (sec.ssh_keys || []).map(function (k) { return k.type + ' (' + k.comment + ')'; });
+      $('ssh-keys-line').textContent = 'Authorized SSH keys: ' + (keys.length ? keys.join(', ') : 'None');
+      $('tok-hint').textContent = sec.metrics_token_active
+        ? 'Protected: send header "Authorization: Bearer <TOKEN>" or ?token=<TOKEN>.'
+        : 'LAN open (no /etc/i29pro_metrics.token set).';
+
+      if (sec.led_schedule && document.activeElement !== $('led-sched-en') &&
+          document.activeElement !== $('led-off-h') && document.activeElement !== $('led-on-h')) {
+        $('led-sched-en').checked = !!sec.led_schedule.enabled;
+        $('led-off-h').value = String(sec.led_schedule.off_hour != null ? sec.led_schedule.off_hour : 23);
+        $('led-on-h').value = String(sec.led_schedule.on_hour != null ? sec.led_schedule.on_hour : 7);
+      }
     }
 
     var itb = $('inv-tbody');
@@ -727,6 +752,120 @@
   };
   $('guard-rb-btn').addEventListener('click', doRb);
   $('rb-now-btn').addEventListener('click', doRb);
+
+  // Night LED schedule, Export CSV, Copy buttons, Guest/IoT SSID, Backup, Reboot, Metrics token
+  $('led-sched-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    callApi('setLedSchedule', {
+      enabled: $('led-sched-en').checked,
+      off_hour: Number($('led-off-h').value),
+      on_hour: Number($('led-on-h').value)
+    }).then(function (r) {
+      toast(r.led_schedule && r.led_schedule.enabled ? 'LED night schedule saved' : 'LED night schedule disabled');
+      refreshAll(true);
+    });
+  });
+
+  $('cli-export-btn').addEventListener('click', function () {
+    var stas = (state.lastData && state.lastData.stations) || [], names = getSavedNames();
+    var csvEsc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Connected_Sec'].join(',')];
+    stas.forEach(function (s) {
+      rows.push([
+        names[s.mac] || s.hostname || s.mac, s.hostname || '', lookupVendor(s.mac),
+        s.mac, s.ip, s.band, s.ssid, s.signal, s.tx_bitrate, s.rx_bytes, s.tx_bytes, s.connected_sec
+      ].map(csvEsc).join(','));
+    });
+    var blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'i29-clients.csv';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast('Exported ' + stas.length + ' clients to CSV');
+  });
+
+  function copyBox(elId, msg) {
+    var txt = $(elId).textContent || '';
+    if (!navigator.clipboard) { toast('Clipboard API unavailable', true); return; }
+    navigator.clipboard.writeText(txt).then(function () { toast(msg); });
+  }
+  $('iperf-copy-btn').addEventListener('click', function () { copyBox('iperf-cmd', 'Copied iperf3 command'); });
+  $('log-copy-btn').addEventListener('click', function () { copyBox('log-out', 'Copied log lines'); });
+
+  $('guest-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var band = $('guest-band').value, en = $('guest-en').checked;
+    var ssid = $('guest-ssid').value.trim(), key = $('guest-key').value;
+    var iso = $('guest-iso').checked, vlan = Number($('guest-vlan').value) || 0;
+    if (en && (!ssid || key.length < 8)) {
+      toast('Enter a valid SSID and >= 8-char WPA2 key when enabling', true);
+      return;
+    }
+    var msg = en
+      ? ('Configure ' + (band === '5g' ? 'radio1_1 (5 GHz)' : 'radio0_1 (2.4 GHz)') + ' as "' + ssid + '" with 60s Config Guard auto-rollback?')
+      : ('Disable secondary slot ' + (band === '5g' ? 'radio1_1' : 'radio0_1') + ' with 60s Config Guard?');
+    askConfirm('Apply Secondary SSID?', msg, 'Apply & Reload Wi-Fi').then(function (yes) {
+      if (!yes) return;
+      callApi('configureGuestSsid', { band: band, enabled: en, ssid: ssid, key: key, isolate: iso, vlanid: vlan }).then(function (r) {
+        if (r.ok) {
+          toast('Secondary SSID updated — confirm changes within 60s!');
+          refreshAll(true);
+        } else {
+          toast(r.error || 'Failed to configure SSID', true);
+        }
+      });
+    });
+  });
+
+  $('bk-btn').addEventListener('click', function () {
+    $('bk-btn').disabled = true;
+    callApi('createBackup').then(function (r) {
+      if (!r.ok || !r.b64) { toast(r.error || 'Backup failed', true); return; }
+      var bin = atob(r.b64), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var blob = new Blob([arr], { type: 'application/gzip' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = r.filename || 'i29-pro-backup.tar.gz';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      toast('Backup downloaded (' + r.size + ' B)');
+    }).finally(function () { $('bk-btn').disabled = false; });
+  });
+
+  $('reboot-btn').addEventListener('click', function () {
+    askConfirm('Reboot router?', 'Wi-Fi and network connections will drop for ~60–90 seconds while GRX350 restarts.', 'Reboot Now')
+      .then(function (yes) {
+        if (!yes) return;
+        callApi('rebootSystem').then(function () {
+          toast('Router rebooting — reconnect in ~60s');
+          stopPolling();
+        });
+      });
+  });
+
+  $('tok-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var tok = $('tok-input').value.trim();
+    callApi('setMetricsToken', { token: tok }).then(function (r) {
+      if (r.ok) {
+        $('tok-input').value = '';
+        toast('Prometheus Bearer/query token enabled');
+        refreshAll(true);
+      } else {
+        toast(r.error || 'Invalid token', true);
+      }
+    });
+  });
+  $('tok-clear-btn').addEventListener('click', function () {
+    callApi('setMetricsToken', { token: '' }).then(function (r) {
+      if (r.ok) {
+        toast('Prometheus token disabled (LAN open)');
+        refreshAll(true);
+      }
+    });
+  });
 
   // Boot
   syncThemeBtn();

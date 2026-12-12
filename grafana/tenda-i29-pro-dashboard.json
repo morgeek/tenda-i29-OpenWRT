@@ -133,6 +133,51 @@
       "targets": [
         { "expr": "topk(8, rate(i29_wifi_station_tx_retries_total[5m]))", "legendFormat": "{{ip}} ({{band}})" }
       ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        }
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 21 },
+      "id": 9,
+      "title": "Linux CPU Utilization (%)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_cpu_usage_percent", "legendFormat": "CPU %" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "ALERT", "color": "red" }, "1": { "text": "HEALTHY", "color": "green" } } }
+          ]
+        }
+      },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 21 },
+      "id": 10,
+      "title": "Hardware Invariant Health",
+      "type": "stat",
+      "targets": [
+        { "expr": "i29_health_ok", "legendFormat": "Health" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 21 },
+      "id": 11,
+      "title": "Kernel Rate-Limit Drops (SSH & Web)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "rate(i29_firewall_ratelimit_drops_total[5m])", "legendFormat": "{{rule}} drops/s" }
+      ]
     }
   ],
   "refresh": "15s",

@@ -128,6 +128,14 @@
                   <button id="led-off-btn" type="button" class="btn btn-sm">Stealth Off</button>
                 </div>
               </div>
+              <form id="led-sched-form" class="led-row">
+                <label class="check-lbl"><input id="led-sched-en" type="checkbox"> Night schedule</label>
+                <div class="row-gap">
+                  <label class="inline-lbl">Off <input id="led-off-h" type="number" min="0" max="23" value="23" class="num-sm" aria-label="LED off hour"></label>
+                  <label class="inline-lbl">On <input id="led-on-h" type="number" min="0" max="23" value="7" class="num-sm" aria-label="LED on hour"></label>
+                  <button id="led-sched-save" type="submit" class="btn btn-sm">Save</button>
+                </div>
+              </form>
             </article>
             <article class="card">
               <h2>Core Services &amp; Uptime</h2>
@@ -147,6 +155,7 @@
               <button type="button" class="btn btn-sm" data-band="2.4 GHz">2.4 GHz</button>
             </div>
             <span id="cli-count" class="muted">0 shown</span>
+            <button id="cli-export-btn" type="button" class="btn btn-sm">Export CSV</button>
           </div>
           <div class="card table-card">
             <div tabindex="0" role="region" aria-labelledby="cli-cap" class="table-wrapper">
@@ -190,6 +199,36 @@
               </table>
             </div>
           </div>
+          <article class="card">
+            <h2>Guest / IoT Secondary SSID Wizard</h2>
+            <p class="muted">Configures secondary slot <code>radio0_1</code> (2.4 GHz) or <code>radio1_1</code> (5 GHz) protected by the 60s Config Guard. Primary SSIDs are never modified.</p>
+            <form id="guest-form" class="guest-grid">
+              <label class="field">
+                <span>Band Slot</span>
+                <select id="guest-band">
+                  <option value="24g">2.4 GHz (radio0_1)</option>
+                  <option value="5g">5 GHz (radio1_1)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Secondary SSID</span>
+                <input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN">
+              </label>
+              <label class="field">
+                <span>WPA2 Passphrase (8–63 chars)</span>
+                <input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars">
+              </label>
+              <label class="field">
+                <span>Optional VLAN ID (0 = untagged)</span>
+                <input id="guest-vlan" type="number" min="0" max="4094" value="0">
+              </label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="guest-en" type="checkbox" checked> Enabled</label>
+                <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> Client Isolation</label>
+                <button id="guest-save-btn" type="submit" class="btn btn-primary">Apply with 60s Guard</button>
+              </div>
+            </form>
+          </article>
         </section>
 
         <!-- DIAGNOSTICS -->
@@ -200,6 +239,7 @@
               <p class="muted">Run a single-session benchmark server on port <code>5201</code> without keeping a background daemon.</p>
               <div class="row-gap">
                 <button id="iperf-btn" type="button" class="btn btn-primary">Start 1-Shot iperf3</button>
+                <button id="iperf-copy-btn" type="button" class="btn btn-sm">Copy Command</button>
                 <span id="iperf-state" class="badge">Idle</span>
               </div>
               <pre id="iperf-cmd" class="cli-box">iperf3 -c 192.168.1.7 -P 4</pre>
@@ -233,6 +273,7 @@
                   <option value="200">200 lines</option>
                 </select>
                 <button id="log-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh</button>
+                <button id="log-copy-btn" type="button" class="btn btn-sm">Copy</button>
               </div>
             </div>
             <pre id="log-out" class="cli-box log-box">Click Refresh to load system logs.</pre>
@@ -262,6 +303,27 @@
                 <button id="guard-confirm-btn" type="button" class="btn" disabled>Confirm</button>
                 <button id="guard-rb-btn" type="button" class="btn btn-danger" disabled>Rollback</button>
               </div>
+            </article>
+          </div>
+          <div class="grid-2">
+            <article class="card">
+              <h2>Config Backup &amp; Safe Reboot</h2>
+              <p class="muted">Download an archive of <code>/etc/config</code>, SSH keys, firewall &amp; sysctl settings, or trigger a safe sync reboot.</p>
+              <div class="row-gap">
+                <button id="bk-btn" type="button" class="btn btn-primary">Download Backup (.tar.gz)</button>
+                <button id="reboot-btn" type="button" class="btn btn-danger">Reboot Router</button>
+              </div>
+              <p id="ssh-keys-line" class="muted" style="margin-top:10px;font-size:12px;">SSH keys: —</p>
+            </article>
+            <article class="card">
+              <h2>Prometheus <code>/cgi-bin/metrics</code> Token Auth</h2>
+              <p class="muted">Require a Bearer token or <code>?token=</code> query parameter for Prometheus scrapes (8–64 chars).</p>
+              <form id="tok-form" class="diag-form">
+                <input id="tok-input" type="password" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Enter new token (8–64 chars)">
+                <button id="tok-save-btn" type="submit" class="btn btn-primary">Set Token</button>
+                <button id="tok-clear-btn" type="button" class="btn">Disable</button>
+              </form>
+              <p id="tok-hint" class="muted mono" style="font-size:12px;">LAN open (no token set).</p>
             </article>
           </div>
         </section>

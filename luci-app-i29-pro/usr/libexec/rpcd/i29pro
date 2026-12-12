@@ -424,24 +424,60 @@ local function read_security_info()
 
 	local db_pw = unquote(exec_out("uci -q get dropbear.@dropbear[0].PasswordAuth"):gsub("%s+$", ""))
 	if db_pw == "" then db_pw = "on" end
+	local tls_kt = unquote(exec_out("uci -q get uhttpd.defaults.key_type"):gsub("%s+$", ""))
+	if tls_kt == "" then tls_kt = "rsa" end
 	local https_on = exec_out("uci -q get uhttpd.main.listen_https"):find("443", 1, true) ~= nil
 	local syncookies = (readfile("/proc/sys/net/ipv4/tcp_syncookies") == "1")
 	local rp_filter = ((tonumber(readfile("/proc/sys/net/ipv4/conf/all/rp_filter")) or 0) > 0)
 	local tok_st = fs.stat("/etc/i29pro_metrics.token")
 	local metrics_auth = (tok_st ~= nil and (tok_st.size or 0) > 0)
 
+	local ssh_keys = {}
+	local ak_txt = fs.readfile("/etc/dropbear/authorized_keys") or ""
+	for line in ak_txt:gmatch("[^\r\n]+") do
+		local tr = line:gsub("^%s+", ""):gsub("%s+$", "")
+		if tr ~= "" and tr:sub(1, 1) ~= "#" then
+			local ktype, _, comment = tr:match("^(%S+)%s+(%S+)%s*(.*)$")
+			if ktype then
+				ssh_keys[#ssh_keys + 1] = { type = ktype, comment = (comment ~= "" and comment or "-") }
+			end
+		end
+	end
+
 	local cron_txt = fs.readfile("/etc/crontabs/root") or ""
 	local cron_clean = (cron_txt:find("check_ucloud_process.sh", 1, true) == nil)
+	local led_sched = { enabled = false, off_hour = 23, on_hour = 7 }
+	local in_led = false
+	for line in cron_txt:gmatch("[^\r\n]+") do
+		if line == "# BEGIN i29-led-sched" then
+			in_led = true
+			led_sched.enabled = true
+		elseif line == "# END i29-led-sched" then
+			in_led = false
+		elseif in_led then
+			local hr = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*")
+			if hr then
+				if line:find("echo 0 > /sys/class/leds/green_led/brightness", 1, true) then
+					led_sched.off_hour = tonumber(hr) or 23
+				elseif line:find("echo 1 > /sys/class/leds/green_led/brightness", 1, true) then
+					led_sched.on_hour = tonumber(hr) or 7
+				end
+			end
+		end
+	end
 
 	return {
 		ratelimit_active     = rl_active,
 		ssh_ratelimit_drops  = ssh_drops,
 		web_ratelimit_drops  = web_drops,
 		dropbear_pw_auth     = (db_pw ~= "off" and db_pw ~= "0"),
+		tls_key_type         = tls_kt,
 		https_enabled        = https_on,
 		sysctl_hardened      = (syncookies and rp_filter),
 		metrics_token_active = metrics_auth,
-		cron_clean           = cron_clean
+		cron_clean           = cron_clean,
+		ssh_keys             = ssh_keys,
+		led_schedule         = led_sched
 	}
 end
 
@@ -754,6 +790,192 @@ local methods = {
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/iperf3 -s -1 -D >/dev/null 2>&1 </dev/null &")
 			end
 			return { ok = true, port = 5201 }
+		end
+	},
+	sendWol = {
+		args = { mac = "string" },
+		call = function(args)
+			local mac = tostring(args.mac or ""):lower()
+			if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+				return { ok = false, error = "Invalid MAC address" }
+			end
+			local mac_bytes = ""
+			for hx in mac:gmatch("%x%x") do
+				mac_bytes = mac_bytes .. string.char(tonumber(hx, 16))
+			end
+			local pkt = string.rep("\255", 6) .. string.rep(mac_bytes, 16)
+			local nixio = require "nixio"
+			local sock = nixio.socket("inet", "dgram")
+			if not sock then
+				return { ok = false, error = "Failed to open UDP socket" }
+			end
+			sock:setsockopt("socket", "broadcast", 1)
+			local sent = sock:sendto(pkt, "255.255.255.255", 9)
+			sock:close()
+			return { ok = (sent == 102), mac = mac, bytes = sent or 0 }
+		end
+	},
+	createBackup = {
+		call = function()
+			local candidates = {
+				"etc/config",
+				"etc/dropbear/authorized_keys",
+				"etc/crontabs/root",
+				"etc/firewall.user",
+				"etc/sysctl.d/99-i29-pro.conf",
+				"etc/i29pro_metrics.token"
+			}
+			local present = {}
+			for _, rel in ipairs(candidates) do
+				if fs.stat("/" .. rel) then
+					present[#present + 1] = rel
+				end
+			end
+			local out_tgz = "/tmp/i29_cfg_backup.tar.gz"
+			fs.remove(out_tgz)
+			if #present == 0 then
+				return { ok = false, error = "No configuration files found" }
+			end
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C / -czf " .. out_tgz .. " " .. table.concat(present, " ") .. " 2>/dev/null")
+			local st = fs.stat(out_tgz)
+			local sz = (st and st.size) or 0
+			if sz <= 0 then
+				fs.remove(out_tgz)
+				return { ok = false, error = "Backup archive creation failed" }
+			end
+			local raw_bin = fs.readfile(out_tgz) or ""
+			fs.remove(out_tgz)
+			local b64 = ""
+			if raw_bin ~= "" then
+				local nixio = require "nixio"
+				b64 = nixio.bin.b64encode(raw_bin)
+			end
+			return {
+				ok       = (b64 ~= ""),
+				filename = "i29-pro-backup-" .. os.date("%Y%m%d-%H%M%S") .. ".tar.gz",
+				size     = sz,
+				b64      = b64
+			}
+		end
+	},
+	setLedSchedule = {
+		args = { enabled = "boolean", off_hour = "number", on_hour = "number" },
+		call = function(args)
+			local enabled = (args.enabled == true)
+			local off_h = math.floor(tonumber(args.off_hour) or 23)
+			local on_h  = math.floor(tonumber(args.on_hour) or 7)
+			if off_h < 0 then off_h = 0 elseif off_h > 23 then off_h = 23 end
+			if on_h < 0 then on_h = 0 elseif on_h > 23 then on_h = 23 end
+
+			local cron_path = "/etc/crontabs/root"
+			local raw = fs.readfile(cron_path) or ""
+			local lines = {}
+			local skip = false
+			for line in raw:gmatch("[^\r\n]+") do
+				if line == "# BEGIN i29-led-sched" then
+					skip = true
+				elseif line == "# END i29-led-sched" then
+					skip = false
+				elseif not skip then
+					lines[#lines + 1] = line
+				end
+			end
+			if enabled then
+				lines[#lines + 1] = "# BEGIN i29-led-sched"
+				lines[#lines + 1] = string.format(
+					"0 %d * * * sh -c 'echo none > /sys/class/leds/green_led/trigger; echo 0 > /sys/class/leds/green_led/brightness; echo none > /sys/class/leds/red_led/trigger; echo 0 > /sys/class/leds/red_led/brightness'",
+					off_h
+				)
+				lines[#lines + 1] = string.format(
+					"0 %d * * * sh -c 'echo none > /sys/class/leds/red_led/trigger; echo 0 > /sys/class/leds/red_led/brightness; echo default-on > /sys/class/leds/green_led/trigger; echo 1 > /sys/class/leds/green_led/brightness'",
+					on_h
+				)
+				lines[#lines + 1] = "# END i29-led-sched"
+			end
+			writefile_atomic(cron_path, table.concat(lines, "\n") .. "\n")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, led_schedule = { enabled = enabled, off_hour = off_h, on_hour = on_h } }
+		end
+	},
+	setMetricsToken = {
+		args = { token = "string" },
+		call = function(args)
+			local tok = tostring(args.token or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local tok_path = "/etc/i29pro_metrics.token"
+			if tok == "" then
+				fs.remove(tok_path)
+				fs.remove("/tmp/i29_slow.json")
+				return { ok = true, active = false }
+			end
+			if #tok < 8 or #tok > 64 or not tok:match("^[%w%-%._]+$") then
+				return { ok = false, error = "Token must be 8-64 chars (A-Za-z0-9._-)" }
+			end
+			writefile_atomic(tok_path, tok .. "\n")
+			os.execute("chmod 600 " .. tok_path)
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, active = true }
+		end
+	},
+	configureGuestSsid = {
+		args = { band = "string", enabled = "boolean", ssid = "string", key = "string", isolate = "boolean", vlanid = "number" },
+		call = function(args)
+			local band = tostring(args.band or "")
+			local sec
+			if band == "24g" then
+				sec = "radio0_1"
+			elseif band == "5g" then
+				sec = "radio1_1"
+			else
+				return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
+			end
+
+			local enabled = (args.enabled == true)
+			if enabled then
+				local ssid = tostring(args.ssid or "")
+				local key  = tostring(args.key or "")
+				if #ssid < 1 or #ssid > 32 or not ssid:match("^[%w%-%._ ]+$") then
+					return { ok = false, error = "Invalid SSID (1-32 chars, alphanumeric/._- space)" }
+				end
+				if #key < 8 or #key > 63 or not key:match("^[^'\r\n%z]+$") then
+					return { ok = false, error = "Invalid WPA2 key (8-63 chars, no single quote)" }
+				end
+			end
+
+			local vlanid = math.floor(tonumber(args.vlanid) or 0)
+			if vlanid < 0 or vlanid > 4094 then
+				return { ok = false, error = "Invalid VLAN ID (0-4094)" }
+			end
+
+			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			do_config_guard("arm")
+
+			if not enabled then
+				exec_out(string.format("uci set wireless.%s.disabled='1' && uci commit wireless", sec))
+			else
+				local isolate = (args.isolate == false) and "0" or "1"
+				local cmd = string.format(
+					"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='psk2-aes' && " ..
+					"uci set wireless.%s.key='%s' && uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
+					sec, tostring(args.ssid), sec, sec, tostring(args.key), sec, isolate, sec
+				)
+				if vlanid > 0 then
+					cmd = cmd .. string.format(" && uci set wireless.%s.vlanid='%d'", sec, vlanid)
+				end
+				cmd = cmd .. " && uci commit wireless"
+				exec_out(cmd)
+			end
+
+			fs.remove("/tmp/i29_slow.json")
+			fs.remove("/tmp/i29_med.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, section = sec, enabled = enabled, guard_armed = true }
+		end
+	},
+	rebootSystem = {
+		call = function()
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sync; reboot) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true }
 		end
 	}
 }

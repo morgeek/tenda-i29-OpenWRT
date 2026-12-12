@@ -13,7 +13,10 @@ Modes:
   --build IN.bin OUT.bin  Full SquashFS rebuild (requires unsquashfs + mksquashfs)
 """
 import argparse
-import crypt
+try:
+    import crypt
+except ImportError:
+    crypt = None
 import glob
 import hashlib
 import os
@@ -127,9 +130,10 @@ def collect_repo_payload(repo_root):
     i29_files = sorted(
         p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True) if os.path.isfile(p)
     )
+    hg = os.path.join(repo_root, "tools", "i29-health-guard.sh")
     if not ipks:
         sys.exit(f"ERR: no .ipk files found under {repo_root}/packages/")
-    return ipks, i29_files
+    return ipks, i29_files, hg
 
 
 def analyze(in_path, repo_root):
@@ -137,7 +141,7 @@ def analyze(in_path, repo_root):
 
     raw = open(in_path, "rb").read()
     verify_input_firmware(raw)
-    ipks, i29_files = collect_repo_payload(repo_root)
+    ipks, i29_files, hg = collect_repo_payload(repo_root)
 
     img = SquashFsImage.from_file(in_path, offset=KERN_END)
     orig_files = {}
@@ -186,7 +190,7 @@ def analyze(in_path, repo_root):
                 if m.isfile():
                     added_files += 1
                     added_bytes += m.size
-    for f in i29_files:
+    for f in i29_files + ([hg] if os.path.isfile(hg) else []):
         added_files += 1
         added_bytes += os.path.getsize(f)
 
@@ -210,7 +214,10 @@ def analyze(in_path, repo_root):
 
 def md5_crypt_pw(pw):
     salt = re.sub(r"[^a-zA-Z0-9./]", "A", hashlib.sha256(pw.encode()).hexdigest()[:8])
-    return crypt.crypt(pw, f"$1${salt}")
+    if crypt is not None:
+        return crypt.crypt(pw, f"$1${salt}")
+    out = subprocess.check_output(["openssl", "passwd", "-1", "-salt", salt, pw], text=True).strip()
+    return out
 
 
 def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
@@ -220,7 +227,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
 
     raw = open(in_path, "rb").read()
     verify_input_firmware(raw)
-    ipks, i29_files = collect_repo_payload(repo_root)
+    ipks, i29_files, hg = collect_repo_payload(repo_root)
 
     with tempfile.TemporaryDirectory(prefix="i29_pro_build_") as td:
         sq_in = os.path.join(td, "orig.sqsh")
@@ -241,8 +248,12 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
 
         cron_root = os.path.join(rootfs, "etc/crontabs/root")
         if os.path.isfile(cron_root):
-            lines = [l for l in open(cron_root).read().splitlines() if "check_ucloud_process.sh" not in l]
-            open(cron_root, "w").write("\n".join(lines) + ("\n" if lines else ""))
+            lines = [
+                l for l in open(cron_root).read().splitlines()
+                if "check_ucloud_process.sh" not in l and "/usr/sbin/i29-health-guard.sh" not in l
+            ]
+            lines.append("*/5 * * * * /usr/sbin/i29-health-guard.sh")
+            open(cron_root, "w").write("\n".join(lines) + "\n")
 
         # 2. Extract IPKs into rootfs
         for ipk in ipks:
@@ -257,13 +268,52 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
                 os.symlink("/usr/sbin/dropbear", lp)
         os.makedirs(os.path.join(rootfs, "etc/dropbear"), mode=0o700, exist_ok=True)
 
-        # 3. Copy luci-app-i29-pro
+        # 3. Copy luci-app-i29-pro & health guard + kernel/firewall hardening
         src_base = os.path.join(repo_root, "luci-app-i29-pro")
         for f in i29_files:
             rel = os.path.relpath(f, src_base)
             dst = os.path.join(rootfs, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(f, dst)
+        if os.path.isfile(hg):
+            hg_dst = os.path.join(rootfs, "usr/sbin/i29-health-guard.sh")
+            os.makedirs(os.path.dirname(hg_dst), exist_ok=True)
+            shutil.copy2(hg, hg_dst)
+            os.chmod(hg_dst, 0o755)
+
+        sysctl_dir = os.path.join(rootfs, "etc/sysctl.d")
+        os.makedirs(sysctl_dir, exist_ok=True)
+        open(os.path.join(sysctl_dir, "99-i29-pro.conf"), "w").write(
+            "net.ipv4.tcp_syncookies = 1\n"
+            "net.ipv4.conf.all.rp_filter = 2\n"
+            "net.ipv4.conf.default.rp_filter = 2\n"
+            "net.ipv4.conf.all.accept_redirects = 0\n"
+            "net.ipv4.conf.default.accept_redirects = 0\n"
+            "net.ipv4.conf.all.send_redirects = 0\n"
+            "net.ipv4.conf.default.send_redirects = 0\n"
+            "net.ipv4.conf.all.accept_source_route = 0\n"
+            "net.ipv4.conf.default.accept_source_route = 0\n"
+            "net.ipv4.icmp_echo_ignore_broadcasts = 1\n"
+            "net.ipv4.tcp_rfc1337 = 1\n"
+        )
+
+        fw_user = os.path.join(rootfs, "etc/firewall.user")
+        fw_txt = open(fw_user).read() if os.path.isfile(fw_user) else ""
+        if "# BEGIN i29-pro-ratelimit" not in fw_txt:
+            if fw_txt and not fw_txt.endswith("\n"):
+                fw_txt += "\n"
+            fw_txt += (
+                "# BEGIN i29-pro-ratelimit\n"
+                "iptables -N i29_ratelimit 2>/dev/null || true\n"
+                "iptables -F i29_ratelimit\n"
+                "iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' || iptables -I input_rule 1 -j i29_ratelimit\n"
+                "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN\n"
+                "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment \"i29_ssh_rl\" -j DROP\n"
+                "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN\n"
+                "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m comment --comment \"i29_web_rl\" -j DROP\n"
+                "# END i29-pro-ratelimit\n"
+            )
+            open(fw_user, "w").write(fw_txt)
 
         # 4. Pre-configure root password, ubus symlink in rc.local, rpcd/uhttpd/luci configs, and init symlinks
         sh_path = os.path.join(rootfs, "etc/shadow")
@@ -301,11 +351,18 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
         uhttpd_cfg = os.path.join(rootfs, "etc/config/uhttpd")
         if os.path.isfile(uhttpd_cfg):
             lines = []
+            saw_key_type = False
             for l in open(uhttpd_cfg).read().splitlines():
                 if "redirect_https" in l:
                     l = "\toption redirect_https\t0"
+                elif "key_type" in l:
+                    l = "\toption key_type\tec"
+                    saw_key_type = True
                 lines.append(l)
             lines.insert(3, "\toption ubus_socket\t/var/run/ubus/ubus.sock")
+            if not saw_key_type:
+                lines.append("\toption key_type\tec")
+                lines.append("\toption ec_curve\tP-256")
             open(uhttpd_cfg, "w").write("\n".join(lines) + "\n")
 
         # 5. Assert all invariants survive purge + overlay

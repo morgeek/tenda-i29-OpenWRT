@@ -83,15 +83,25 @@ if [ -x /usr/sbin/i29-health-guard.sh ]; then
 	/usr/sbin/i29-health-guard.sh
 fi
 
+echo "=== 4. Switching uhttpd TLS certificate to fast ECDSA P-256 ==="
+CUR_KT=$(uci -q get uhttpd.defaults.key_type || true)
+if [ "$CUR_KT" != "ec" ] && command -v uhttpd >/dev/null 2>&1; then
+	uci set uhttpd.defaults.key_type='ec'
+	uci set uhttpd.defaults.ec_curve='P-256'
+	uci commit uhttpd
+	rm -f /etc/uhttpd.crt /etc/uhttpd.key
+	/etc/init.d/uhttpd restart
+fi
+
 if [ -n "$METRICS_TOKEN" ]; then
-	echo "=== 4. Installing /cgi-bin/metrics Bearer/query token ==="
+	echo "=== 5. Installing /cgi-bin/metrics Bearer/query token ==="
 	printf '%s\n' "$METRICS_TOKEN" > /etc/i29pro_metrics.token
 	chmod 600 /etc/i29pro_metrics.token
 fi
 
 if [ "$SSH_KEY_ONLY" = "1" ]; then
 	if [ -s /etc/dropbear/authorized_keys ]; then
-		echo "=== 5. Enforcing key-only Dropbear SSH auth ==="
+		echo "=== 6. Enforcing key-only Dropbear SSH auth ==="
 		uci set dropbear.@dropbear[0].PasswordAuth='off'
 		uci set dropbear.@dropbear[0].RootPasswordAuth='off'
 		uci commit dropbear
