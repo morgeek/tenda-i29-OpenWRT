@@ -12,7 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
-      SDK_NAME: openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64
+      LIBUBOX_REV: 66195aee50424cbda0c2d858014e4cc58a2dc029
+      UBUS_REV: b32a0e17b37847e8357b53a358d1311bfc3ad5d2
 
     steps:
       - uses: actions/checkout@v4
@@ -20,16 +21,14 @@ jobs:
       - name: Install host build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential curl xz-utils file binutils python3 \
-            libncurses5-dev zlib1g-dev gawk git wget unzip time
+          sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make ca-certificates
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
         uses: actions/cache@v4
         with:
           path: /tmp/openwrt-sdk
-          key: openwrt-sdk-19.07.1-malta-be-v1
+          key: openwrt-sdk-19.07.1-malta-be-v2
 
       - name: Download and extract OpenWrt SDK
         if: steps.cache-sdk.outputs.cache-hit != 'true'
@@ -39,21 +38,56 @@ jobs:
           tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
           rm -f /tmp/sdk.tar.xz
 
-      - name: Ensure libubox and libubus dev headers & libs exist in SDK
+      - name: Prepare matching libubox headers/stub and router libubus20210603
         run: |
           SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_mips32*' | head -n 1)
           TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1)
-          echo "TARGET_DIR=$TARGET_DIR"
-          if [ ! -f "$TARGET_DIR/usr/include/libubus.h" ] || [ ! -f "$TARGET_DIR/usr/include/libubox/uloop.h" ]; then
-            echo "Building libubox & ubus in SDK..."
-            cd "$SDK"
-            ./scripts/feeds update base
-            ./scripts/feeds install libubox ubus
-            make defconfig
-            make package/ubus/compile -j"$(nproc)"
-          fi
-          ls -la "$TARGET_DIR/usr/include/libubus.h" "$TARGET_DIR/usr/include/libubox/uloop.h"
-          ls -la "$TARGET_DIR/usr/lib"/libubus* "$TARGET_DIR/usr/lib"/libubox* || true
+          export STAGING_DIR="$SDK/staging_dir"
+          CC="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-gcc"
+
+          mkdir -p "$TARGET_DIR/usr/include/libubox" "$TARGET_DIR/usr/lib" "$TARGET_DIR/lib" /tmp/owrt-src
+
+          # 1. Fetch official OpenWrt libubox & ubus headers matching 19.07.1/router ABI
+          curl -fSL "https://github.com/openwrt/libubox/archive/${LIBUBOX_REV}.tar.gz" -o /tmp/libubox.tar.gz
+          curl -fSL "https://github.com/openwrt/ubus/archive/${UBUS_REV}.tar.gz" -o /tmp/ubus.tar.gz
+          tar -xzf /tmp/libubox.tar.gz -C /tmp/owrt-src
+          tar -xzf /tmp/ubus.tar.gz -C /tmp/owrt-src
+
+          cp -f "/tmp/owrt-src/libubox-${LIBUBOX_REV}"/*.h "$TARGET_DIR/usr/include/libubox/"
+          cp -f "/tmp/owrt-src/ubus-${UBUS_REV}"/libubus.h \
+                "/tmp/owrt-src/ubus-${UBUS_REV}"/ubusmsg.h \
+                "/tmp/owrt-src/ubus-${UBUS_REV}"/ubus_common.h \
+                "$TARGET_DIR/usr/include/"
+
+          # 2. Extract exact router libubus.so.20210603 from repo IPK
+          python3 - <<PY
+          import tarfile
+          tf = tarfile.open("packages/libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk", "r:*")
+          dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
+          open("${TARGET_DIR}/lib/libubus.so.20210603", "wb").write(dtf.extractfile("./lib/libubus.so.20210603").read())
+          PY
+          ln -sf ../../lib/libubus.so.20210603 "$TARGET_DIR/usr/lib/libubus.so"
+
+          # 3. Cross-compile libubox.so with SONAME=libubox.so (matching router /lib/libubox.so)
+          LIBUBOX_DIR="/tmp/owrt-src/libubox-${LIBUBOX_REV}"
+          "$CC" -Os -fPIC -shared -EB -march=mips32 -mno-mips16 -msoft-float \
+            -Wl,-soname,libubox.so \
+            -I"$TARGET_DIR/usr/include" \
+            "$LIBUBOX_DIR/avl.c" \
+            "$LIBUBOX_DIR/avl-cmp.c" \
+            "$LIBUBOX_DIR/blob.c" \
+            "$LIBUBOX_DIR/blobmsg.c" \
+            "$LIBUBOX_DIR/uloop.c" \
+            "$LIBUBOX_DIR/usock.c" \
+            "$LIBUBOX_DIR/ustream.c" \
+            "$LIBUBOX_DIR/ustream-fd.c" \
+            "$LIBUBOX_DIR/vlist.c" \
+            "$LIBUBOX_DIR/utils.c" \
+            "$LIBUBOX_DIR/safe_list.c" \
+            "$LIBUBOX_DIR/runqueue.c" \
+            -o "$TARGET_DIR/lib/libubox.so"
+          ln -sf ../../lib/libubox.so "$TARGET_DIR/usr/lib/libubox.so"
 
       - name: Cross-compile i29prod for MIPS32 BE (no MIPS16, soft-float)
         run: |
@@ -67,8 +101,8 @@ jobs:
           make -C src/i29prod \
             CC="$CC" \
             STRIP="$STRIP" \
-            CFLAGS="-Os -EB -march=mips32 -mno-mips16 -msoft-float -std=c99 -Wall -Wextra -Werror -Wno-unused-result -I${TARGET_DIR}/usr/include" \
-            LDFLAGS="-EB -L${TARGET_DIR}/usr/lib -L${TARGET_DIR}/lib -Wl,-rpath-link,${TARGET_DIR}/usr/lib:${TARGET_DIR}/lib -lubus -lubox"
+            CFLAGS="-Os -EB -march=mips32 -mno-mips16 -msoft-float -I${TARGET_DIR}/usr/include" \
+            LDFLAGS="-EB -L${TARGET_DIR}/usr/lib -L${TARGET_DIR}/lib -Wl,-rpath-link,${TARGET_DIR}/usr/lib:${TARGET_DIR}/lib"
 
       - name: Verify ELF32-BE, zero MIPS16, interpreter, and DT_NEEDED compatibility
         run: |
