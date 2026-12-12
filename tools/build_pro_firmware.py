@@ -350,6 +350,22 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
             rc_txt = rc_txt.replace("exit 0", rps_hook)
             open(rc_local, "w").write(rc_txt)
 
+        hp_dir = os.path.join(rootfs, "etc/hotplug.d/net")
+        os.makedirs(hp_dir, exist_ok=True)
+        hp_path = os.path.join(hp_dir, "99-i29-rps")
+        with open(hp_path, "w") as hf:
+            hf.write(
+                "#!/bin/sh\n"
+                '[ "$ACTION" = "add" ] || exit 0\n'
+                'case "$INTERFACE" in\n'
+                "  eth1|eth0_4|wlan2.1|wlan0.1)\n"
+                '    [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" ] && echo 2 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" 2>/dev/null || true\n'
+                '    [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" 2>/dev/null || true\n'
+                "    ;;\n"
+                "esac\n"
+            )
+        os.chmod(hp_path, 0o755)
+
         # Disable dnsmasq & https-dns-proxy by default (safe in AP mode)
         for s_link in glob.glob(os.path.join(rootfs, "etc/rc.d/S*dnsmasq")) + glob.glob(os.path.join(rootfs, "etc/rc.d/S*https-dns-proxy")):
             os.unlink(s_link)

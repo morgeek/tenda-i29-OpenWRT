@@ -83,6 +83,19 @@ for _if in eth1 eth0_4 wlan2.1 wlan0.1; do
 	[ -f "/sys/class/net/$_if/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$_if/queues/rx-0/rps_flow_cnt" 2>/dev/null || true
 done
 
+mkdir -p /etc/hotplug.d/net
+cat <<'EOF' > /etc/hotplug.d/net/99-i29-rps
+#!/bin/sh
+[ "$ACTION" = "add" ] || exit 0
+case "$INTERFACE" in
+  eth1|eth0_4|wlan2.1|wlan0.1)
+    [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" ] && echo 2 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" 2>/dev/null || true
+    [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" 2>/dev/null || true
+    ;;
+esac
+EOF
+chmod 755 /etc/hotplug.d/net/99-i29-rps
+
 echo "=== 2. Installing idempotent iptables rate-limiting in /etc/firewall.user ==="
 FW_FILE="/etc/firewall.user"
 [ -f "$FW_FILE" ] || : > "$FW_FILE"

@@ -848,8 +848,10 @@ local methods = {
 				"etc/dropbear/authorized_keys",
 				"etc/crontabs/root",
 				"etc/firewall.user",
+				"etc/hotplug.d/net/99-i29-rps",
 				"etc/sysctl.d/99-i29-pro.conf",
-				"etc/i29pro_metrics.token"
+				"etc/i29pro_metrics.token",
+				"etc/i29pro_webhook.url"
 			}
 			local present = {}
 			for _, rel in ipairs(candidates) do
