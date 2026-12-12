@@ -1,0 +1,100 @@
+#!/bin/sh
+# All-in-one installer to turn a Telnet/SSH-unlocked Tenda i29 V1.0 into i29 OpenWrt Pro.
+# Run ON THE ROUTER from a folder containing packages/, packages/luci/, luci-app-i29-pro/, tools/.
+#
+# Usage:
+#   sh deploy_pro_stack.sh [--ap-mode] [--debloat] [--port80]
+#     --ap-mode  : keep dnsmasq & https-dns-proxy disabled (safe behind an upstream router, default)
+#     --debloat  : disable Tenda cloud/discovery services (keeps ppa, thermal guard, watchdog, steerd)
+#     --port80   : disable vendor httpd and move LuCI from :8080 to :80 (keeps :443 HTTPS active)
+
+set -e
+
+AP_MODE=1
+DEBLOAT=0
+PORT80=0
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--ap-mode) AP_MODE=1; shift ;;
+		--router-mode) AP_MODE=0; shift ;;
+		--debloat) DEBLOAT=1; shift ;;
+		--port80) PORT80=1; shift ;;
+		*) echo "Unknown flag: $1" >&2; exit 1 ;;
+	esac
+done
+
+BASE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+[ -d "$BASE_DIR/packages" ] || { echo "ERR: packages/ not found in $BASE_DIR" >&2; exit 1; }
+
+echo "=== 1. Backing up factory configs ==="
+mkdir -p /root/factory_backup
+[ -f /etc/config/wireless.factory.bak ] || cp -p /etc/config/wireless /etc/config/wireless.factory.bak
+[ -f /root/factory_backup/rcd.list ] || ls -la /etc/rc.d/ > /root/factory_backup/rcd.list
+[ -f /root/factory_backup/crontab.root ] || cp -p /etc/crontabs/root /root/factory_backup/crontab.root
+[ -f /root/factory_backup/rc.local ] || cp -p /etc/rc.local /root/factory_backup/rc.local
+
+echo "=== 2. Installing Core Pro + LuCI + Material + mbedtls HTTPS packages ==="
+sh "$BASE_DIR/tools/install_ipk.sh" "$BASE_DIR"/packages/*.ipk "$BASE_DIR"/packages/luci/*.ipk
+
+if [ "$AP_MODE" = "1" ]; then
+	/etc/init.d/dnsmasq disable 2>/dev/null || true
+	/etc/init.d/https-dns-proxy disable 2>/dev/null || true
+fi
+
+echo "=== 3. Installing luci-app-i29-pro v2 & Prometheus /cgi-bin/metrics ==="
+mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d /usr/share/luci/menu.d /www/luci-static/resources/view/i29pro /www/cgi-bin
+cp "$BASE_DIR/luci-app-i29-pro/usr/libexec/rpcd/i29pro" /usr/libexec/rpcd/i29pro
+cp "$BASE_DIR/luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json" /usr/share/rpcd/acl.d/luci-app-i29-pro.json
+cp "$BASE_DIR/luci-app-i29-pro/usr/share/luci/menu.d/luci-app-i29-pro.json" /usr/share/luci/menu.d/luci-app-i29-pro.json
+cp "$BASE_DIR/luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js" /www/luci-static/resources/view/i29pro/overview.js
+cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/metrics" /www/cgi-bin/metrics
+chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics
+chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js
+
+echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
+for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootstrap \
+         /etc/uci-defaults/30_luci-theme-material /etc/uci-defaults/50_luci-mod-admin-full; do
+	[ -f "$s" ] && sh "$s" && rm -f "$s"
+done
+
+ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
+grep -q '/var/run/ubus.sock' /etc/rc.local || \
+	sed -i '/^exit 0/i [ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock' /etc/rc.local
+
+uci set rpcd.@rpcd[0].socket='/var/run/ubus/ubus.sock'
+uci commit rpcd
+
+uci set uhttpd.main.ubus_socket='/var/run/ubus/ubus.sock'
+uci -q delete uhttpd.main.listen_http || true
+if [ "$PORT80" = "1" ]; then
+	/etc/init.d/httpd disable 2>/dev/null || true
+	/etc/init.d/httpd stop 2>/dev/null || true
+	uci add_list uhttpd.main.listen_http='0.0.0.0:80'
+else
+	uci add_list uhttpd.main.listen_http='0.0.0.0:8080'
+fi
+uci -q delete uhttpd.main.listen_https || true
+uci add_list uhttpd.main.listen_https='0.0.0.0:443'
+uci set uhttpd.main.redirect_https='0'
+uci commit uhttpd
+
+uci set luci.themes.Material='/luci-static/material'
+uci set luci.main.mediaurlbase='/luci-static/material'
+uci commit luci
+
+if [ "$DEBLOAT" = "1" ]; then
+	echo "=== 5. Disabling Tenda cloud & discovery bloat ==="
+	for svc in time_check_ucloud ucloud ucloud_ctl uhttpd_ap apmng_svr ssdpd type_identify ntdd; do
+		[ -x "/etc/init.d/$svc" ] && /etc/init.d/$svc disable && /etc/init.d/$svc stop || true
+	done
+	grep -v 'check_ucloud_process.sh' /etc/crontabs/root > /etc/crontabs/root.new && \
+		mv /etc/crontabs/root.new /etc/crontabs/root && /etc/init.d/cron restart
+fi
+
+rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
+/etc/init.d/dropbear enable && /etc/init.d/dropbear start
+/etc/init.d/rpcd enable && /etc/init.d/rpcd restart
+/etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
+
+echo "Deployment complete. Check 'netstat -tulnp' and 'df -h /overlay'."

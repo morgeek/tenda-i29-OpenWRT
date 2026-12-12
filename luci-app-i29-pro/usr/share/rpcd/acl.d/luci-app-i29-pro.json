@@ -1,6 +1,6 @@
 {
 	"luci-app-i29-pro": {
-		"description": "Tenda i29 Pro hardware telemetry and LED controls",
+		"description": "Tenda i29 Pro hardware telemetry, diagnostics and LED controls",
 		"read": {
 			"ubus": {
 				"i29pro": [ "getStatus" ]
@@ -8,7 +8,7 @@
 		},
 		"write": {
 			"ubus": {
-				"i29pro": [ "setLed" ]
+				"i29pro": [ "setLed", "kickStation", "startIperf3" ]
 			}
 		}
 	}

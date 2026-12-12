@@ -108,6 +108,104 @@ local function read_ssid_slots()
 	return res
 end
 
+local function read_netdev()
+	local WATCH = { ["eth1"] = true, ["eth0_4"] = true, ["br-lan"] = true, ["wlan2.1"] = true, ["wlan0.1"] = true }
+	local txt = fs.readfile("/proc/net/dev") or ""
+	local res = {}
+	for line in txt:gmatch("[^\n]+") do
+		local ifn, rest = line:match("^%s*([^:%s]+):%s*(.+)$")
+		if ifn and WATCH[ifn] then
+			local vals = {}
+			for num in rest:gmatch("%d+") do vals[#vals + 1] = tonumber(num) end
+			if #vals >= 9 then
+				res[ifn] = { rx_bytes = vals[1], tx_bytes = vals[9] }
+			end
+		end
+	end
+	return res
+end
+
+local function resolve_hostnames(ips)
+	local cache_path = "/tmp/i29_rdns.cache"
+	local now = os.time()
+	local cache = {}
+	local raw = fs.readfile(cache_path) or ""
+	for line in raw:gmatch("[^\n]+") do
+		local ip, ts, host = line:match("^([^|]+)|(%d+)|([^\n]*)$")
+		if ip and ts then
+			cache[ip] = { ts = tonumber(ts), host = (host ~= "" and host or "-") }
+		end
+	end
+
+	local dns_srv = exec_out("uci -q get network.lan.dns"):match("^(%d+%.%d+%.%d+%.%d+)") or ""
+	local changed = false
+	local lookups = 0
+	for _, ip in ipairs(ips) do
+		if ip:match("^%d+%.%d+%.%d+%.%d+$") then
+			local ent = cache[ip]
+			local ttl = (ent and ent.host ~= "-") and 600 or 120
+			if (not ent or (now - ent.ts) > ttl) and lookups < 6 then
+				lookups = lookups + 1
+				local cmd = dns_srv ~= "" and ("nslookup " .. ip .. " " .. dns_srv) or ("nslookup " .. ip)
+				local out = exec_out(cmd)
+				local host = out:match("in%-addr%.arpa%s+name%s*=%s*([^\r\n]+)")
+				if host then
+					host = host:gsub("%.$", ""):gsub("%s+$", "")
+				end
+				cache[ip] = { ts = now, host = (host and host ~= "") and host or "-" }
+				changed = true
+			end
+		end
+	end
+
+	if changed then
+		local lines = {}
+		for ip, ent in pairs(cache) do
+			lines[#lines + 1] = string.format("%s|%d|%s", ip, ent.ts, ent.host)
+		end
+		writefile(cache_path, table.concat(lines, "\n") .. "\n")
+	end
+
+	local out_map = {}
+	for ip, ent in pairs(cache) do
+		out_map[ip] = ent.host
+	end
+	return out_map
+end
+
+local function list_active_radios()
+	local radios = {}
+	local iw_out = exec_out("iw dev")
+	local cur = nil
+	for line in iw_out:gmatch("[^\n]+") do
+		local ifn = line:match("^%s*Interface%s+(%S+)")
+		if ifn then
+			if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
+				radios[#radios + 1] = cur
+			end
+			cur = { ifname = ifn }
+		elseif cur then
+			local ssid = line:match("^%s*ssid%s+(.+)$")
+			if ssid then cur.ssid = ssid:gsub("%s+$", "") end
+			local typ = line:match("^%s*type%s+(%S+)")
+			if typ then cur.type = typ end
+			local ch, freq, width = line:match("^%s*channel%s+(%d+)%s+%((%d+)%s+MHz%),%s*width:%s*([^,]+)")
+			if ch then
+				cur.channel = tonumber(ch)
+				cur.freq    = tonumber(freq)
+				cur.width   = width
+				cur.band    = (tonumber(freq) >= 5000) and "5 GHz" or "2.4 GHz"
+			end
+			local txp = line:match("^%s*txpower%s+([%d%.]+)")
+			if txp then cur.txpower = tonumber(txp) end
+		end
+	end
+	if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
+		radios[#radios + 1] = cur
+	end
+	return radios
+end
+
 local function get_status()
 	local ps_out = exec_out("ps w")
 
@@ -149,39 +247,10 @@ local function get_status()
 		end
 	end
 
-	-- Active Wi-Fi 6 interfaces
-	local radios = {}
-	local iw_out = exec_out("iw dev")
-	local cur = nil
-	for line in iw_out:gmatch("[^\n]+") do
-		local ifn = line:match("^%s*Interface%s+(%S+)")
-		if ifn then
-			if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
-				radios[#radios + 1] = cur
-			end
-			cur = { ifname = ifn }
-		elseif cur then
-			local ssid = line:match("^%s*ssid%s+(.+)$")
-			if ssid then cur.ssid = ssid:gsub("%s+$", "") end
-			local typ = line:match("^%s*type%s+(%S+)")
-			if typ then cur.type = typ end
-			local ch, freq, width = line:match("^%s*channel%s+(%d+)%s+%((%d+)%s+MHz%),%s*width:%s*([^,]+)")
-			if ch then
-				cur.channel = tonumber(ch)
-				cur.freq    = tonumber(freq)
-				cur.width   = width
-				cur.band    = (tonumber(freq) >= 5000) and "5 GHz" or "2.4 GHz"
-			end
-			local txp = line:match("^%s*txpower%s+([%d%.]+)")
-			if txp then cur.txpower = tonumber(txp) end
-		end
-	end
-	if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
-		radios[#radios + 1] = cur
-	end
-
-	-- Stations across active AP interfaces
+	-- Active Wi-Fi 6 interfaces & stations
+	local radios = list_active_radios()
 	local stations = {}
+	local ip_list = {}
 	for _, r in ipairs(radios) do
 		local dump = exec_out("iw dev " .. r.ifname .. " station dump")
 		local st = nil
@@ -190,12 +259,14 @@ local function get_status()
 			if mac then
 				if st then stations[#stations + 1] = st end
 				local ml = mac:lower()
+				local ip = arp[ml] or "-"
+				if ip ~= "-" then ip_list[#ip_list + 1] = ip end
 				st = {
 					ifname = r.ifname,
 					band   = r.band,
 					ssid   = r.ssid,
 					mac    = ml,
-					ip     = arp[ml] or "-"
+					ip     = ip
 				}
 			elseif st then
 				local v
@@ -218,6 +289,11 @@ local function get_status()
 			end
 		end
 		if st then stations[#stations + 1] = st end
+	end
+
+	local hosts = resolve_hostnames(ip_list)
+	for _, st in ipairs(stations) do
+		st.hostname = (st.ip ~= "-" and hosts[st.ip]) or "-"
 	end
 
 	-- Memory, uptime, load, overlay
@@ -248,14 +324,16 @@ local function get_status()
 	}
 
 	return {
-		thermal  = thermal,
-		ppa      = ppa,
-		ports    = ports,
-		radios   = radios,
-		stations = stations,
-		leds     = read_leds(),
-		vlan     = read_vlan_summary(),
-		ssids    = read_ssid_slots(),
+		thermal        = thermal,
+		ppa            = ppa,
+		ports          = ports,
+		radios         = radios,
+		stations       = stations,
+		leds           = read_leds(),
+		vlan           = read_vlan_summary(),
+		ssids          = read_ssid_slots(),
+		netdev         = read_netdev(),
+		iperf3_running = ps_out:find("iperf3 -s", 1, true) ~= nil,
 		system   = {
 			uptime_sec     = uptime_s,
 			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
@@ -295,6 +373,34 @@ local methods = {
 				return { error = "Invalid mode (expected 'on' or 'off')" }
 			end
 			return { ok = true, leds = read_leds() }
+		end
+	},
+	kickStation = {
+		args = { ifname = "string", mac = "string" },
+		call = function(args)
+			local ifname = tostring(args.ifname or "")
+			local mac = tostring(args.mac or ""):lower()
+			if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+				return { error = "Invalid MAC address" }
+			end
+			local valid_if = false
+			for _, r in ipairs(list_active_radios()) do
+				if r.ifname == ifname then valid_if = true break end
+			end
+			if not valid_if then
+				return { error = "Invalid AP interface" }
+			end
+			local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s disassociate %s", ifname, mac))
+			return { ok = out:find("OK", 1, true) ~= nil, output = out:gsub("%s+$", "") }
+		end
+	},
+	startIperf3 = {
+		call = function()
+			local ps_out = exec_out("ps w")
+			if ps_out:find("iperf3 -s", 1, true) == nil then
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/iperf3 -s -1 -D >/dev/null 2>&1 </dev/null &")
+			end
+			return { ok = true, port = 5201 }
 		end
 	}
 }

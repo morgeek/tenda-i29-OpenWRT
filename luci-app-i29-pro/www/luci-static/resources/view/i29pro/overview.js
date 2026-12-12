@@ -15,6 +15,92 @@ var callSetLed = rpc.declare({
 	params: [ 'mode' ]
 });
 
+var callKickStation = rpc.declare({
+	object: 'i29pro',
+	method: 'kickStation',
+	params: [ 'ifname', 'mac' ]
+});
+
+var callStartIperf3 = rpc.declare({
+	object: 'i29pro',
+	method: 'startIperf3'
+});
+
+var MAX_HIST = 60;
+var history = { ts: [], eth1: [], w5g: [], w24g: [], temp: [] };
+var prevSample = null;
+var rootBox = null;
+
+function pushSample(data) {
+	var now = Date.now();
+	var nd = data.netdev || {};
+	var cur = {
+		ts: now,
+		eth1: ((nd.eth1 && (nd.eth1.rx_bytes + nd.eth1.tx_bytes)) || 0),
+		w5g:  ((nd['wlan2.1'] && (nd['wlan2.1'].rx_bytes + nd['wlan2.1'].tx_bytes)) || 0),
+		w24g: ((nd['wlan0.1'] && (nd['wlan0.1'].rx_bytes + nd['wlan0.1'].tx_bytes)) || 0)
+	};
+
+	if (prevSample && now > prevSample.ts) {
+		var dt = (now - prevSample.ts) / 1000.0;
+		function mbps(a, b) {
+			var d = a - b;
+			if (d < 0) d = 0;
+			return Number(((d * 8) / (dt * 1000000)).toFixed(2));
+		}
+		history.eth1.push(mbps(cur.eth1, prevSample.eth1));
+		history.w5g.push(mbps(cur.w5g, prevSample.w5g));
+		history.w24g.push(mbps(cur.w24g, prevSample.w24g));
+	} else {
+		history.eth1.push(0);
+		history.w5g.push(0);
+		history.w24g.push(0);
+	}
+	history.temp.push((data.thermal && data.thermal.temp_c != null) ? data.thermal.temp_c : 0);
+	prevSample = cur;
+
+	['eth1', 'w5g', 'w24g', 'temp'].forEach(function(k) {
+		if (history[k].length > MAX_HIST) history[k].shift();
+	});
+}
+
+function makeSparkSvg(seriesList, height, minY, unit) {
+	var W = 420, H = height || 96, pad = 6;
+	var maxVal = minY || 1;
+	seriesList.forEach(function(s) {
+		s.data.forEach(function(v) { if (v > maxVal) maxVal = v; });
+	});
+	var children = [];
+	// Grid lines
+	for (var g = 0; g <= 2; g++) {
+		var gy = pad + ((H - 2 * pad) * g / 2);
+		children.push(E('line', { x1: 0, y1: gy, x2: W, y2: gy, stroke: '#eceff1', 'stroke-width': 1 }));
+	}
+	seriesList.forEach(function(s) {
+		var arr = s.data;
+		if (arr.length < 2) return;
+		var pts = arr.map(function(v, i) {
+			var x = (i * W) / Math.max(1, MAX_HIST - 1);
+			var y = H - pad - ((v / maxVal) * (H - 2 * pad));
+			return x.toFixed(1) + ',' + y.toFixed(1);
+		}).join(' ');
+		children.push(E('polyline', {
+			fill: 'none', stroke: s.color, 'stroke-width': 2, points: pts
+		}));
+	});
+	var legend = seriesList.map(function(s) {
+		var last = s.data.length ? s.data[s.data.length - 1] : 0;
+		return E('span', { style: 'margin-right:12px;font-size:12px;color:#333;' }, [
+			E('span', { style: 'display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:' + s.color }),
+			s.label + ': ', E('strong', {}, String(last) + ' ' + unit)
+		]);
+	});
+	return E('div', {}, [
+		E('div', { style: 'margin-bottom:6px;' }, legend),
+		E('svg', { viewBox: '0 0 ' + W + ' ' + H, style: 'width:100%;height:' + H + 'px;display:block;background:#fafafa;border:1px solid #eceff1;border-radius:3px;' }, children)
+	]);
+}
+
 function fmtBytes(b) {
 	if (b == null) return '-';
 	if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GiB';
@@ -90,6 +176,24 @@ function renderDashboard(data) {
 		kpiCard('Free RAM & Flash', memVal, memSub, '#4527a0')
 	]);
 
+	// Live Charts
+	var chartsRow = E('div', { style: 'display:flex;flex-wrap:wrap;gap:16px;margin-bottom:18px;' }, [
+		E('div', { class: 'cbi-section', style: 'flex:2 1 360px;margin:0;' }, [
+			E('h3', {}, 'Live Throughput (5s Window)'),
+			makeSparkSvg([
+				{ label: 'eth1', color: '#1565c0', data: history.eth1 },
+				{ label: '5 GHz', color: '#00838f', data: history.w5g },
+				{ label: '2.4 GHz', color: '#ef6c00', data: history.w24g }
+			], 92, 1, 'Mbps')
+		]),
+		E('div', { class: 'cbi-section', style: 'flex:1 1 260px;margin:0;' }, [
+			E('h3', {}, 'Radio Temperature History'),
+			makeSparkSvg([
+				{ label: 'gPVT', color: tempAccent, data: history.temp }
+			], 92, 110, '°C')
+		])
+	]);
+
 	// Ethernet + Radio cards
 	var portRows = ports.map(function(p) {
 		return E('tr', { class: 'tr' }, [
@@ -141,14 +245,27 @@ function renderDashboard(data) {
 	var staRows = sortedSta.map(function(s) {
 		var sig = s.signal != null ? s.signal : -99;
 		var sigColor = sig >= -60 ? '#2e7d32' : (sig >= -75 ? '#ef6c00' : '#c62828');
+		var hostLabel = (s.hostname && s.hostname !== '-') ? E('div', { style: 'font-size:11px;color:#555;' }, s.hostname) : '';
 		return E('tr', { class: 'tr' }, [
 			E('td', { class: 'td' }, s.band === '5 GHz' ? badge('5G', '#1565c0') : badge('2.4G', '#00796b')),
-			E('td', { class: 'td' }, s.ip || '-'),
+			E('td', { class: 'td' }, [ E('div', {}, s.ip || '-'), hostLabel ]),
 			E('td', { class: 'td', style: 'font-family:monospace;font-size:12px;' }, s.mac),
 			E('td', { class: 'td' }, badge(sig + ' dBm', sigColor)),
 			E('td', { class: 'td' }, fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)),
 			E('td', { class: 'td' }, String(s.tx_retries || 0) + ' / ' + String(s.tx_failed || 0)),
-			E('td', { class: 'td' }, fmtDur(s.connected_sec))
+			E('td', { class: 'td' }, fmtDur(s.connected_sec)),
+			E('td', { class: 'td' }, E('button', {
+				class: 'btn cbi-button',
+				style: 'padding:2px 8px;font-size:11px;',
+				click: ui.createHandlerFn(this, (function(st) {
+					return function() {
+						return callKickStation(st.ifname, st.mac).then(function() {
+							ui.addNotification(null, E('p', {}, 'Sent disassociate to ' + st.mac + ' on ' + st.ifname), 'info');
+							return refreshNow();
+						});
+					};
+				})(s))
+			}, 'Reconnect'))
 		]);
 	});
 
@@ -157,12 +274,13 @@ function renderDashboard(data) {
 		stations.length ? E('table', { class: 'table' }, [
 			E('tr', { class: 'tr table-titles' }, [
 				E('th', { class: 'th' }, 'Band'),
-				E('th', { class: 'th' }, 'IP'),
+				E('th', { class: 'th' }, 'IP / Host'),
 				E('th', { class: 'th' }, 'MAC'),
 				E('th', { class: 'th' }, 'Signal'),
 				E('th', { class: 'th' }, 'RX / TX'),
 				E('th', { class: 'th' }, 'Retries / Failed'),
-				E('th', { class: 'th' }, 'Uptime')
+				E('th', { class: 'th' }, 'Uptime'),
+				E('th', { class: 'th' }, 'Action')
 			])
 		].concat(staRows)) : E('em', {}, 'No stations connected')
 	]);
@@ -201,7 +319,7 @@ function renderDashboard(data) {
 		].concat(ssidRows)) : E('em', {}, 'No active SSID detected')
 	]);
 
-	// Services, Prometheus link & LEDs
+	// Services, Prometheus, iPerf3 & LEDs
 	var svcBadges = [
 		badge('Dropbear SSH', svcs.dropbear ? '#2e7d32' : '#c62828'),
 		badge('LuCI uhttpd', svcs.uhttpd ? '#2e7d32' : '#c62828'),
@@ -213,8 +331,20 @@ function renderDashboard(data) {
 		badge('Tenda Cloud: ' + (svcs.ucloud ? 'ACTIVE' : 'DISABLED'), svcs.ucloud ? '#c62828' : '#37474f')
 	];
 
+	var iperfStatus = data.iperf3_running
+		? badge('iPerf3 Server READY (:5201)', '#2e7d32')
+		: E('button', {
+			class: 'btn cbi-button',
+			click: ui.createHandlerFn(this, function() {
+				return callStartIperf3().then(function() {
+					ui.addNotification(null, E('p', {}, '1-shot iPerf3 server started on port 5201. Run: iperf3 -c ' + location.hostname), 'info');
+					return refreshNow();
+				});
+			})
+		}, 'Start 1-Shot iPerf3 Server (:5201)');
+
 	var ledSection = E('div', { class: 'cbi-section' }, [
-		E('h3', {}, 'System, Monitoring & Front LEDs'),
+		E('h3', {}, 'System, Diagnostics & Front LEDs'),
 		E('p', { style: 'margin-bottom:8px;color:#444;' }, [
 			'Uptime: ' + fmtDur(sys.uptime_sec) + ' • Load: ' + (sys.load || '-') +
 			' • Linux CPUs: ' + (sys.cpus || 3) + ' (+1 MPEFW core) • ',
@@ -234,16 +364,17 @@ function renderDashboard(data) {
 				click: ui.createHandlerFn(this, function() {
 					return callSetLed('off').then(refreshNow);
 				})
-			}, 'Stealth Mode (LEDs Off)')
+			}, 'Stealth Mode (LEDs Off)'),
+			iperfStatus
 		])
 	]);
 
-	return E('div', {}, [kpis, infraRow, staSection, vlanSection, ledSection]);
+	return E('div', {}, [kpis, chartsRow, infraRow, staSection, vlanSection, ledSection]);
 }
 
-var rootBox = null;
 function refreshNow() {
 	return callGetStatus().then(function(data) {
+		pushSample(data);
 		if (rootBox) {
 			var rendered = renderDashboard(data);
 			rootBox.innerHTML = '';
@@ -257,11 +388,12 @@ return view.extend({
 		return callGetStatus();
 	},
 	render: function(data) {
+		pushSample(data);
 		rootBox = E('div', { id: 'i29pro-dashboard' }, [ renderDashboard(data) ]);
 		poll.add(refreshNow, 5);
 		return E('div', { class: 'cbi-map' }, [
 			E('h2', { name: 'content' }, _('Tenda i29 Pro — Hardware & Wi-Fi 6')),
-			E('div', { class: 'cbi-map-descr' }, _('Real-time hardware telemetry (5s auto-refresh): Intel Wave radio temperature, PPA offload, Multi-SSID/VLAN and Wi-Fi 6 stations.')),
+			E('div', { class: 'cbi-map-descr' }, _('Real-time hardware telemetry (5s auto-refresh): throughput, Intel Wave temperature, PPA offload, Multi-SSID/VLAN and Wi-Fi 6 stations.')),
 			rootBox
 		]);
 	},

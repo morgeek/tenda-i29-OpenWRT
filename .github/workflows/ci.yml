@@ -1,0 +1,67 @@
+name: CI Checks
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check Python syntax
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py
+
+      - name: Check POSIX shell scripts syntax
+        run: |
+          sh -n tools/install_ipk.sh
+          sh -n tools/setup_guest_iot_ssid.sh
+          sh -n tools/deploy_pro_stack.sh
+
+      - name: Check JSON files syntax
+        run: |
+          python3 -c '
+          import glob, json
+          for p in glob.glob("luci-app-i29-pro/**/*.json", recursive=True) + glob.glob("grafana/*.json"):
+              json.load(open(p))
+              print("OK JSON:", p)
+          '
+
+      - name: Enforce zero proprietary .bin/.cfg files
+        run: |
+          if find . -path ./.git -prune -o \( -iname "*.bin" -o -iname "*.cfg" \) -print | grep -q .; then
+            echo "ERROR: proprietary .bin/.cfg file detected in repo"
+            exit 1
+          fi
+
+      - name: Verify zero MIPS16 instructions in all bundled IPK ELFs
+        run: |
+          python3 - <<'PY'
+          import glob, struct, tarfile
+
+          ipks = sorted(glob.glob("packages/*.ipk") + glob.glob("packages/luci/*.ipk"))
+          assert ipks, "No IPKs found"
+          checked = 0
+          for p in ipks:
+              with tarfile.open(p, "r:*") as tf:
+                  dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
+                  for m in dtf.getmembers():
+                      if not m.isfile():
+                          continue
+                      d = dtf.extractfile(m).read()
+                      if d[:4] == b"\x7fELF":
+                          checked += 1
+                          assert d[4] == 1 and d[5] == 2, f"Not ELF32-BE: {p}:{m.name}"
+                          e_mach = struct.unpack_from(">H", d, 18)[0]
+                          e_flags = struct.unpack_from(">I", d, 36)[0]
+                          assert e_mach == 8, f"Not MIPS: {p}:{m.name}"
+                          assert (e_flags & 0x04000000) == 0, f"MIPS16 bit set in {p}:{m.name} (0x{e_flags:08x})"
+          print(f"Verified {len(ipks)} IPKs, {checked} ELFs, zero MIPS16.")
+          PY

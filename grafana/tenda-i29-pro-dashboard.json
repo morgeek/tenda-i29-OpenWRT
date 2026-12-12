@@ -1,0 +1,154 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Tenda i29 V1.0 OpenWrt Pro hardware telemetry (Wi-Fi 6, gPVT temp, Intel PPA, switch, RAM/overlay)",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "min": 30,
+          "max": 120,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 85 },
+              { "color": "red", "value": 100 }
+            ]
+          }
+        }
+      },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "title": "Radio Temperature (gPVT)",
+      "type": "stat",
+      "targets": [
+        { "expr": "i29_radio_temp_celsius", "legendFormat": "Temp" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "OFF", "color": "red" }, "1": { "text": "ACTIVE", "color": "green" } } }
+          ]
+        }
+      },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "title": "Intel PPA Hardware Offload",
+      "type": "stat",
+      "targets": [
+        { "expr": "i29_ppa_lan_enabled", "legendFormat": "LAN" },
+        { "expr": "i29_ppa_wan_enabled", "legendFormat": "WAN" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "title": "Connected Wi-Fi 6 Clients",
+      "type": "stat",
+      "targets": [
+        { "expr": "sum(i29_wifi_stations_count)", "legendFormat": "Total" },
+        { "expr": "i29_wifi_stations_count", "legendFormat": "{{band}}" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "title": "Available RAM & Free Overlay",
+      "type": "stat",
+      "targets": [
+        { "expr": "i29_memory_available_bytes", "legendFormat": "RAM Avail" },
+        { "expr": "i29_overlay_available_bytes", "legendFormat": "Overlay Free" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "bps" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "id": 5,
+      "title": "Network Interface Throughput",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "rate(i29_net_rx_bytes_total[1m]) * 8", "legendFormat": "{{iface}} RX" },
+        { "expr": "rate(i29_net_tx_bytes_total[1m]) * 8", "legendFormat": "{{iface}} TX" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "celsius" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "id": 6,
+      "title": "Radio Temperature & CPU Load",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_radio_temp_celsius", "legendFormat": "Radio Temp (C)" },
+        { "expr": "i29_cpu_load1", "legendFormat": "Load 1m" },
+        { "expr": "i29_cpu_load5", "legendFormat": "Load 5m" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "dBm" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "id": 7,
+      "title": "Wi-Fi 6 Station Signal (RSSI)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_wifi_station_signal_dbm", "legendFormat": "{{ip}} ({{band}})" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "id": 8,
+      "title": "Top TX Retries Rate (per Client)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "topk(8, rate(i29_wifi_station_tx_retries_total[5m]))", "legendFormat": "{{ip}} ({{band}})" }
+      ]
+    }
+  ],
+  "refresh": "15s",
+  "schemaVersion": 38,
+  "style": "dark",
+  "tags": ["tenda-i29", "openwrt", "wifi6"],
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "type": "datasource",
+        "query": "prometheus"
+      }
+    ]
+  },
+  "time": { "from": "now-3h", "to": "now" },
+  "title": "Tenda i29 V1.0 OpenWrt Pro",
+  "uid": "tenda-i29-pro"
+}

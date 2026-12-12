@@ -302,8 +302,6 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
         if os.path.isfile(uhttpd_cfg):
             lines = []
             for l in open(uhttpd_cfg).read().splitlines():
-                if "listen_https" in l and not l.lstrip().startswith("#"):
-                    continue
                 if "redirect_https" in l:
                     l = "\toption redirect_https\t0"
                 lines.append(l)
