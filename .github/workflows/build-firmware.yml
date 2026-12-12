@@ -3,7 +3,7 @@ name: Build Pro Firmware (.bin)
 # Builds the debloated i29 Pro image from the OFFICIAL Tenda firmware.
 # Input source (one of):
 #   firmware_url  - direct URL of the official Tenda i29 V1.0 .bin (or .zip containing it)
-#   input_release - tag of a DRAFT release in this repo holding the official .bin as an asset
+#   input_release - name of a DRAFT release in this repo holding the official .bin as an asset
 # Output: workflow artifact; optionally attached to the release tag given in publish_release.
 # Optional repository secret ROOT_PW sets the root password (default: Tenda).
 
@@ -19,7 +19,7 @@ on:
         required: false
         type: string
       input_release:
-        description: "Draft release tag holding the official .bin asset (alternative to firmware_url)"
+        description: "Name of a DRAFT release in this repo holding the official .bin asset (alternative to firmware_url)"
         required: false
         type: string
       publish_release:
@@ -53,9 +53,9 @@ jobs:
           set -e
           mkdir -p "$RUNNER_TEMP/fw"
           if [ -n "$INPUT_RELEASE" ]; then
-            gh release download "$INPUT_RELEASE" --repo "$GITHUB_REPOSITORY" -p '*.bin' -D "$RUNNER_TEMP/fw"
-            f=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
-            mv "$f" "$RUNNER_TEMP/fw/orig.bin.tmp" && mv "$RUNNER_TEMP/fw/orig.bin.tmp" "$RUNNER_TEMP/fw/orig.bin"
+            AID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.name==\"$INPUT_RELEASE\") | .assets[0].id" | head -n1)
+            [ -n "$AID" ] || { echo "ERROR: draft release '$INPUT_RELEASE' with an asset not found" >&2; exit 1; }
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$AID" > "$RUNNER_TEMP/fw/orig.bin"
           elif [ -n "$FW_URL" ]; then
             curl -fL --retry 3 -o "$RUNNER_TEMP/fw/download" "$FW_URL"
             if unzip -tq "$RUNNER_TEMP/fw/download" >/dev/null 2>&1; then
