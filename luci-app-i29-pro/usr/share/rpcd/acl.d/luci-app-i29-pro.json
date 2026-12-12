@@ -6,7 +6,8 @@
 				"i29pro": [
 					"getStatus", "getFastStatus", "getHealth", "getLogs",
 					"getProcesses", "getDmesg", "getNetworkOverview",
-					"getFirewallOverview", "getSystemOverview", "getRoamingEvents", "scanRf"
+					"getFirewallOverview", "getSystemOverview", "getHardwareOverview",
+					"getRoamingEvents", "scanRf"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
@@ -20,7 +21,8 @@
 					"startIperf3", "runDiag", "configGuard",
 					"createBackup", "setMetricsToken", "configureGuestSsid", "rebootSystem",
 					"serviceAction", "manageSshKey", "setRootPassword", "setWebhookUrl",
-					"setSystemSettings", "setLanDns", "setWifiTuning", "saveCrontab"
+					"setSystemSettings", "setLanDns", "setWifiTuning", "saveCrontab",
+					"setButtonAction", "setStormControl", "reclaimApModules"
 				]
 			}
 		}

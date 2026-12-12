@@ -11,3 +11,5 @@ mtd_backups*/
 __pycache__/
 *.pyc
 .DS_Store
+src/i29prod/i29prod
+bin/i29prod

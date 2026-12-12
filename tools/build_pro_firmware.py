@@ -222,7 +222,7 @@ def md5_crypt_pw(pw):
     return out
 
 
-def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
+def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=None):
     for tool in ("unsquashfs", "mksquashfs"):
         if not shutil.which(tool):
             sys.exit(f"ERR: `{tool}` not found in PATH. Run `--build` on Linux (or Docker/multipass) with squashfs-tools.")
@@ -289,7 +289,38 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
             os.makedirs(os.path.dirname(hg_dst), exist_ok=True)
             shutil.copy2(hg, hg_dst)
             os.chmod(hg_dst, 0o755)
-        for exec_rel in ("usr/libexec/rpcd/i29pro", "www/cgi-bin/metrics", "etc/init.d/i29prod", "usr/sbin/i29prod"):
+        ap_mod_sh = os.path.join(repo_root, "tools/tune_ap_modules.sh")
+        if os.path.isfile(ap_mod_sh):
+            ap_dst = os.path.join(rootfs, "usr/sbin/i29-tune-ap-modules.sh")
+            os.makedirs(os.path.dirname(ap_dst), exist_ok=True)
+            shutil.copy2(ap_mod_sh, ap_dst)
+            os.chmod(ap_dst, 0o755)
+
+        prod_src = i29prod_bin
+        if not prod_src:
+            for cand in ("src/i29prod/i29prod", "bin/i29prod"):
+                cp = os.path.join(repo_root, cand)
+                if os.path.isfile(cp):
+                    prod_src = cp
+                    break
+        if prod_src and os.path.isfile(prod_src):
+            pdst = os.path.join(rootfs, "usr/sbin/i29prod")
+            os.makedirs(os.path.dirname(pdst), exist_ok=True)
+            shutil.copy2(prod_src, pdst)
+            os.chmod(pdst, 0o755)
+
+        pro_dir = os.path.join(rootfs, "www/pro")
+        if os.path.isdir(pro_dir):
+            from minify_pro import minify_dir
+            minify_dir(pro_dir, pro_dir)
+
+        for exec_rel in (
+            "usr/libexec/rpcd/i29pro",
+            "www/cgi-bin/metrics",
+            "etc/init.d/i29prod",
+            "etc/rc.button/reset",
+            "usr/sbin/i29prod",
+        ):
             ep = os.path.join(rootfs, exec_rel)
             if os.path.isfile(ep):
                 os.chmod(ep, 0o755)
@@ -451,12 +482,13 @@ def main():
     mode.add_argument("--build", nargs=2, metavar=("IN_BIN", "OUT_BIN"), help="Build clean Pro .bin (Linux unsquashfs+mksquashfs)")
     ap.add_argument("--root-pw", default=os.environ.get("ROOT_PW", "Tenda"), help="Root password in built firmware (default: env ROOT_PW or 'Tenda')")
     ap.add_argument("--keep-telnet", action="store_true", help="Keep Telnet enabled in built firmware")
+    ap.add_argument("--i29prod-bin", default=None, help="Path to prebuilt MIPS32-BE i29prod binary")
     args = ap.parse_args()
 
     if args.analyze:
         analyze(args.analyze, repo_root)
     else:
-        build(args.build[0], args.build[1], repo_root, args.root_pw, args.keep_telnet)
+        build(args.build[0], args.build[1], repo_root, args.root_pw, args.keep_telnet, args.i29prod_bin)
 
 
 if __name__ == "__main__":

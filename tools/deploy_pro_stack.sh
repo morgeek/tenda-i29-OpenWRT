@@ -59,8 +59,10 @@ cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/manifest.json" /www/pro/manifest.json
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/icon.svg" /www/pro/icon.svg
 cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29prod" /etc/init.d/i29prod
+cp "$BASE_DIR/luci-app-i29-pro/etc/rc.button/reset" /etc/rc.button/reset
 cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
-chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /etc/init.d/i29prod /usr/sbin/i29-health-guard.sh
+cp "$BASE_DIR/tools/tune_ap_modules.sh" /usr/sbin/i29-tune-ap-modules.sh
+chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /etc/init.d/i29prod /etc/rc.button/reset /usr/sbin/i29-health-guard.sh /usr/sbin/i29-tune-ap-modules.sh
 if [ -f "$BASE_DIR/bin/i29prod" ]; then
 	cp "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod
 	chmod 755 /usr/sbin/i29prod

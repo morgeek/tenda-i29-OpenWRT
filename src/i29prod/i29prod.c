@@ -25,11 +25,11 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "1.0.0"
+#define I29PROD_VERSION       "1.1.0"
 #define FAST_TICK_MS          2500
 #define MED_TICK_MS           10000
 #define SLOW_TICK_MS          30000
-#define HIST_CAP              720
+#define HIST_CAP              2880
 #define HIST_INTERVAL_SEC     30
 #define MAX_RADIOS            8
 #define MAX_STATIONS          128
@@ -58,6 +58,14 @@ struct radio_info {
 	bool has_disconn;
 	uint64_t rx_dropped;
 	bool has_rxd;
+	int channel_load_pct;
+	int channel_util_pct;
+	int airtime_pct;
+	uint64_t airtime_eff_bps;
+	bool has_airtime;
+	uint64_t probe_resp_sent;
+	uint64_t probe_resp_dropped;
+	bool has_probes;
 };
 
 struct peer_flow {
@@ -68,6 +76,9 @@ struct peer_flow {
 	bool has_rssi;
 	int snr_db;
 	bool has_snr;
+	int airtime_pct;
+	bool has_airtime;
+	uint64_t airtime_eff_bps;
 };
 
 struct station_info {
@@ -83,6 +94,9 @@ struct station_info {
 	bool has_snr;
 	double tx_mbps;
 	double rx_mbps;
+	int airtime_pct;
+	bool has_airtime;
+	uint64_t airtime_eff_bps;
 	char tx_bitrate[64];
 	uint64_t rx_bytes;
 	uint64_t tx_bytes;
@@ -394,6 +408,24 @@ static bool parse_u64_after(const char *hay, const char *key, uint64_t *out)
 	return true;
 }
 
+static bool parse_u64_before(const char *hay, const char *key, uint64_t *out)
+{
+	const char *p = strstr(hay, key);
+	const char *s;
+
+	if (!p)
+		return false;
+	s = p;
+	while (s > hay && (s[-1] == ' ' || s[-1] == '\t'))
+		s--;
+	while (s > hay && isdigit((unsigned char)s[-1]))
+		s--;
+	if (!isdigit((unsigned char)*s))
+		return false;
+	*out = (uint64_t)strtoull(s, NULL, 10);
+	return true;
+}
+
 static bool parse_int_after(const char *hay, const char *key, int *out)
 {
 	const char *p = strstr(hay, key);
@@ -630,39 +662,53 @@ static int find_netdev_idx(const char *ifn)
 	return -1;
 }
 
+static void read_gswip_rmon(int dev, int port_id, struct netdev_info *nd,
+			    char *buf, size_t buf_sz)
+{
+	char cmd[80];
+	uint64_t rxb = 0, txb = 0, fcs = 0, rxd = 0, txd = 0;
+
+	snprintf(cmd, sizeof(cmd),
+		 "switch_cli dev=%d GSW_RMON_PORT_GET nPortId=%d 2>/dev/null",
+		 dev, port_id);
+	if (exec_cmd_buf(cmd, buf, buf_sz) > 0 &&
+	    parse_u64_after(buf, "nRxGoodBytes", &rxb) &&
+	    parse_u64_after(buf, "nTxGoodBytes", &txb)) {
+		parse_u64_after(buf, "nRxFCSErrorPkts", &fcs);
+		parse_u64_after(buf, "nRxDroppedPkts", &rxd);
+		parse_u64_after(buf, "nTxDroppedPkts", &txd);
+		nd->present = true;
+		nd->hw_rmon = true;
+		nd->rx_bytes = rxb;
+		nd->tx_bytes = txb;
+		nd->rx_fcs_err = fcs;
+		nd->rx_drops = rxd;
+		nd->tx_drops = txd;
+	}
+}
+
 static void collect_netdev_and_rmon(bool refresh_rmon)
 {
 	static char buf[16384];
+	struct netdev_info saved[2];
 	char *line;
 	char *save = NULL;
 
 	if (!refresh_rmon) {
-		/* Preserve cached hw_rmon flags for eth1 */
-		bool prev_rmon = g.netdevs[0].hw_rmon;
-		uint64_t fcs = g.netdevs[0].rx_fcs_err;
-		uint64_t rxd = g.netdevs[0].rx_drops;
-		uint64_t txd = g.netdevs[0].tx_drops;
-		uint64_t erx = g.netdevs[0].rx_bytes;
-		uint64_t etx = g.netdevs[0].tx_bytes;
+		for (int i = 0; i < 2; i++)
+			saved[i] = g.netdevs[i];
+	}
 
-		memset(g.netdevs, 0, sizeof(g.netdevs));
-		for (int i = 0; i < MAX_NETDEVS; i++)
-			str_copy(g.netdevs[i].name, sizeof(g.netdevs[i].name),
-				 WATCH_IF[i]);
-		if (prev_rmon) {
-			g.netdevs[0].hw_rmon = true;
-			g.netdevs[0].rx_bytes = erx;
-			g.netdevs[0].tx_bytes = etx;
-			g.netdevs[0].rx_fcs_err = fcs;
-			g.netdevs[0].rx_drops = rxd;
-			g.netdevs[0].tx_drops = txd;
-			g.netdevs[0].present = true;
+	memset(g.netdevs, 0, sizeof(g.netdevs));
+	for (int i = 0; i < MAX_NETDEVS; i++)
+		str_copy(g.netdevs[i].name, sizeof(g.netdevs[i].name),
+			 WATCH_IF[i]);
+
+	if (!refresh_rmon) {
+		for (int i = 0; i < 2; i++) {
+			if (saved[i].hw_rmon)
+				g.netdevs[i] = saved[i];
 		}
-	} else {
-		memset(g.netdevs, 0, sizeof(g.netdevs));
-		for (int i = 0; i < MAX_NETDEVS; i++)
-			str_copy(g.netdevs[i].name, sizeof(g.netdevs[i].name),
-				 WATCH_IF[i]);
 	}
 
 	if (read_file_buf("/proc/net/dev", buf, sizeof(buf)) > 0) {
@@ -698,7 +744,7 @@ static void collect_netdev_and_rmon(bool refresh_rmon)
 					break;
 				vals[cnt++] = strtoull(p, (char **)&p, 10);
 			}
-			if (cnt >= 9 && !(idx == 0 && g.netdevs[0].hw_rmon)) {
+			if (cnt >= 9 && !(idx < 2 && g.netdevs[idx].hw_rmon)) {
 				g.netdevs[idx].present = true;
 				g.netdevs[idx].rx_bytes = vals[0];
 				g.netdevs[idx].tx_bytes = vals[8];
@@ -706,23 +752,10 @@ static void collect_netdev_and_rmon(bool refresh_rmon)
 		}
 	}
 
-	if (refresh_rmon &&
-	    exec_cmd_buf("switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15 2>/dev/null",
-			 buf, sizeof(buf)) > 0) {
-		uint64_t rxb = 0, txb = 0, fcs = 0, rxd = 0, txd = 0;
-		if (parse_u64_after(buf, "nRxGoodBytes", &rxb) &&
-		    parse_u64_after(buf, "nTxGoodBytes", &txb)) {
-			parse_u64_after(buf, "nRxFCSErrorPkts", &fcs);
-			parse_u64_after(buf, "nRxDroppedPkts", &rxd);
-			parse_u64_after(buf, "nTxDroppedPkts", &txd);
-			g.netdevs[0].present = true;
-			g.netdevs[0].hw_rmon = true;
-			g.netdevs[0].rx_bytes = rxb;
-			g.netdevs[0].tx_bytes = txb;
-			g.netdevs[0].rx_fcs_err = fcs;
-			g.netdevs[0].rx_drops = rxd;
-			g.netdevs[0].tx_drops = txd;
-		}
+	if (refresh_rmon) {
+		read_gswip_rmon(1, 15, &g.netdevs[0], buf, sizeof(buf));
+		if (g.ports[1].up)
+			read_gswip_rmon(0, 5, &g.netdevs[1], buf, sizeof(buf));
 	}
 }
 
@@ -791,6 +824,14 @@ static int read_mtlk_peer_flow(const char *ifname, struct peer_flow *pf, int cap
 					cur->snr_db = ival;
 					cur->has_snr = true;
 				}
+			} else if (strstr(p, ": Air Time Used by RX/TX to/from STA") &&
+				   sscanf(p, "%d", &ival) == 1) {
+				cur->airtime_pct = ival;
+				cur->has_airtime = true;
+			} else if (strstr(p, ": Efficiency of used air time")) {
+				unsigned long long ueff = 0;
+				if (sscanf(p, "%llu", &ueff) == 1)
+					cur->airtime_eff_bps = (uint64_t)ueff;
 			}
 		}
 	}
@@ -813,6 +854,11 @@ static void enrich_station(struct station_info *st, const struct peer_flow *pf,
 		if (pf[i].has_snr && pf[i].snr_db > 0) {
 			st->snr_db = pf[i].snr_db;
 			st->has_snr = true;
+		}
+		if (pf[i].has_airtime) {
+			st->airtime_pct = pf[i].airtime_pct;
+			st->has_airtime = true;
+			st->airtime_eff_bps = pf[i].airtime_eff_bps;
 		}
 		if ((!st->has_signal || st->signal <= -128) &&
 		    pf[i].has_rssi && pf[i].rssi > -128) {
@@ -1206,23 +1252,32 @@ static void collect_medium(void)
 		snprintf(path, sizeof(path), "/proc/net/mtlk/%s/General",
 			 g.radios[i].ifname);
 		if (read_file_buf(path, buf, sizeof(buf)) > 0) {
-			unsigned long long dis = 0, rxd = 0;
-			char *dp = strstr(buf, "Disconnections:");
+			uint64_t val = 0, rxd = 0;
 			char *tp;
 
-			if (dp) {
-				/* step backwards over whitespace + digits */
-				char *s = dp;
-				while (s > buf && (s[-1] == ' ' || s[-1] == '\t'))
-					s--;
-				while (s > buf && isdigit((unsigned char)s[-1]))
-					s--;
-				if (isdigit((unsigned char)*s)) {
-					dis = strtoull(s, NULL, 10);
-					g.radios[i].disconnections = dis;
-					g.radios[i].has_disconn = true;
-				}
+			if (parse_u64_before(buf, "Disconnections:", &val)) {
+				g.radios[i].disconnections = val;
+				g.radios[i].has_disconn = true;
 			}
+			if (parse_u64_before(buf, "Channel load [%]", &val))
+				g.radios[i].channel_load_pct = (int)val;
+			if (parse_u64_before(buf, "Channel utilization [%]", &val)) {
+				g.radios[i].channel_util_pct = (int)val;
+				g.radios[i].has_airtime = true;
+			}
+			if (parse_u64_before(buf, "Total Airtime [%]", &val)) {
+				g.radios[i].airtime_pct = (int)val;
+				g.radios[i].has_airtime = true;
+			}
+			if (parse_u64_before(buf, "Total Airtime Efficiency [bytes/sec]", &val))
+				g.radios[i].airtime_eff_bps = val;
+			if (parse_u64_before(buf, "Probe responses sent (per VAP)", &val)) {
+				g.radios[i].probe_resp_sent = val;
+				g.radios[i].has_probes = true;
+			}
+			if (parse_u64_before(buf, "Probe responses dropped (per VAP)", &val))
+				g.radios[i].probe_resp_dropped = val;
+
 			tp = buf;
 			while ((tp = strstr(tp, "Total")) != NULL) {
 				unsigned long long a = 0, b_cnt = 0;
@@ -1445,6 +1500,7 @@ static void write_prom_file(void)
 	}
 
 	if (g.n_radios > 0) {
+		bool wrote_air = false;
 		fputs("# HELP i29_wifi_stations_count Associated Wi-Fi stations per radio\n"
 		      "# TYPE i29_wifi_stations_count gauge\n", f);
 		for (int r = 0; r < g.n_radios; r++) {
@@ -1455,11 +1511,43 @@ static void write_prom_file(void)
 			fputs("\",ssid=\"", f);
 			fputs_prom_esc(f, g.radios[r].ssid);
 			fprintf(f, "\"} %d\n", counts[r]);
+			if (g.radios[r].has_airtime)
+				wrote_air = true;
+		}
+		if (wrote_air) {
+			fputs("# HELP i29_radio_channel_util_percent Radio channel utilization percentage\n"
+			      "# TYPE i29_radio_channel_util_percent gauge\n", f);
+			for (int r = 0; r < g.n_radios; r++) {
+				if (!g.radios[r].has_airtime)
+					continue;
+				fprintf(f, "i29_radio_channel_util_percent{band=\"%s\",ifname=\"%s\"} %d\n",
+					g.radios[r].band, g.radios[r].ifname,
+					g.radios[r].channel_util_pct);
+			}
+			fputs("# HELP i29_radio_airtime_percent Radio total airtime percentage\n"
+			      "# TYPE i29_radio_airtime_percent gauge\n", f);
+			for (int r = 0; r < g.n_radios; r++) {
+				if (!g.radios[r].has_airtime)
+					continue;
+				fprintf(f, "i29_radio_airtime_percent{band=\"%s\",ifname=\"%s\"} %d\n",
+					g.radios[r].band, g.radios[r].ifname,
+					g.radios[r].airtime_pct);
+			}
+			fputs("# HELP i29_radio_airtime_efficiency_bps Radio airtime efficiency in bytes per second\n"
+			      "# TYPE i29_radio_airtime_efficiency_bps gauge\n", f);
+			for (int r = 0; r < g.n_radios; r++) {
+				if (!g.radios[r].has_airtime)
+					continue;
+				fprintf(f, "i29_radio_airtime_efficiency_bps{band=\"%s\",ifname=\"%s\"} %llu\n",
+					g.radios[r].band, g.radios[r].ifname,
+					(unsigned long long)g.radios[r].airtime_eff_bps);
+			}
 		}
 	}
 
 	if (g.n_stations > 0) {
 		bool wrote_hdr = false;
+		bool wrote_sta_air = false;
 		for (int s = 0; s < g.n_stations; s++) {
 			if (!g.stations[s].has_signal)
 				continue;
@@ -1472,6 +1560,19 @@ static void write_prom_file(void)
 				g.stations[s].band, g.stations[s].ifname,
 				g.stations[s].mac, g.stations[s].ip,
 				g.stations[s].signal);
+		}
+		for (int s = 0; s < g.n_stations; s++) {
+			if (!g.stations[s].has_airtime)
+				continue;
+			if (!wrote_sta_air) {
+				fputs("# HELP i29_wifi_station_airtime_percent Station airtime usage percentage\n"
+				      "# TYPE i29_wifi_station_airtime_percent gauge\n", f);
+				wrote_sta_air = true;
+			}
+			fprintf(f, "i29_wifi_station_airtime_percent{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %d\n",
+				g.stations[s].band, g.stations[s].ifname,
+				g.stations[s].mac, g.stations[s].ip,
+				g.stations[s].airtime_pct);
 		}
 		fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
 		      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
@@ -1712,6 +1813,16 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 			blobmsg_add_u64(&b, "disconnections", r->disconnections);
 		if (r->has_rxd)
 			blobmsg_add_u64(&b, "rx_dropped", r->rx_dropped);
+		if (r->has_airtime) {
+			blobmsg_add_u32(&b, "channel_load_pct", (uint32_t)r->channel_load_pct);
+			blobmsg_add_u32(&b, "channel_util_pct", (uint32_t)r->channel_util_pct);
+			blobmsg_add_u32(&b, "airtime_pct", (uint32_t)r->airtime_pct);
+			blobmsg_add_u64(&b, "airtime_eff_bps", r->airtime_eff_bps);
+		}
+		if (r->has_probes) {
+			blobmsg_add_u64(&b, "probe_resp_sent", r->probe_resp_sent);
+			blobmsg_add_u64(&b, "probe_resp_dropped", r->probe_resp_dropped);
+		}
 		blobmsg_close_table(&b, sub);
 	}
 	blobmsg_close_array(&b, arr);
@@ -1735,6 +1846,10 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 			blobmsg_add_double(&b, "tx_mbps", s->tx_mbps);
 		if (s->rx_mbps > 0.0)
 			blobmsg_add_double(&b, "rx_mbps", s->rx_mbps);
+		if (s->has_airtime) {
+			blobmsg_add_u32(&b, "airtime_pct", (uint32_t)s->airtime_pct);
+			blobmsg_add_u64(&b, "airtime_eff_bps", s->airtime_eff_bps);
+		}
 		if (s->tx_bitrate[0])
 			blobmsg_add_string(&b, "tx_bitrate", s->tx_bitrate);
 		blobmsg_add_u64(&b, "rx_bytes", s->rx_bytes);
@@ -1846,7 +1961,8 @@ static int handle_get_history(struct ubus_context *ctx, struct ubus_object *obj,
 			      struct blob_attr *msg)
 {
 	struct blob_attr *tb[__HIST_MAX] = {0};
-	int limit = g.hist_count;
+	int req_lim = 120;
+	int limit;
 	int start;
 	void *arr;
 
@@ -1858,11 +1974,14 @@ static int handle_get_history(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_parse(hist_policy, __HIST_MAX, tb,
 			      blobmsg_data(msg), (int)blobmsg_data_len(msg));
 		if (tb[HIST_LIMIT]) {
-			int req_lim = (int)blobmsg_get_u32(tb[HIST_LIMIT]);
-			if (req_lim > 0 && req_lim < limit)
-				limit = req_lim;
+			int v = (int)blobmsg_get_u32(tb[HIST_LIMIT]);
+			if (v > 0)
+				req_lim = v;
 		}
 	}
+	if (req_lim > HIST_CAP)
+		req_lim = HIST_CAP;
+	limit = (req_lim < g.hist_count) ? req_lim : g.hist_count;
 
 	blob_buf_init(&b, 0);
 	blobmsg_add_u32(&b, "capacity", HIST_CAP);

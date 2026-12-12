@@ -17,7 +17,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py
 
       - name: Check POSIX shell scripts syntax
         run: |
@@ -26,13 +26,19 @@ jobs:
           sh -n tools/deploy_pro_stack.sh
           sh -n tools/harden_pro.sh
           sh -n tools/i29-health-guard.sh
+          sh -n tools/tune_ap_modules.sh
           sh -n luci-app-i29-pro/www/cgi-bin/metrics
           sh -n luci-app-i29-pro/etc/init.d/i29prod
+          sh -n luci-app-i29-pro/etc/rc.button/reset
 
-      - name: Check JavaScript & Lua syntax
+      - name: Check JavaScript, Lua & Minifier output
         run: |
           node --check luci-app-i29-pro/www/pro/i18n.js
           node --check luci-app-i29-pro/www/pro/app.js
+          python3 tools/minify_pro.py luci-app-i29-pro/www/pro /tmp/pro-min
+          node --check /tmp/pro-min/i18n.js
+          node --check /tmp/pro-min/app.js
+          rm -rf /tmp/pro-min
           sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro
 

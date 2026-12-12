@@ -1791,6 +1791,140 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, lines = #lines }
 		end
+	},
+	getHardwareOverview = {
+		call = function()
+			local arp_by_mac = {}
+			for line in (fs.readfile("/proc/net/arp") or ""):gmatch("[^\n]+") do
+				local ip, _, _, mac = line:match("^(%d+%.%d+%.%d+%.%d+)%s+%S+%s+%S+%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+				if ip and mac then arp_by_mac[mac:lower()] = ip end
+			end
+			local hosts_map = resolve_hostnames({})
+			local macs = {}
+			local m_out = exec_out("switch_cli dev=1 GSW_MAC_TABLE_ENTRY_READ")
+			for line in m_out:gmatch("[^\r\n]+") do
+				local mac, port, age, stat = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*|%s*(%d+)%s*|%s*(%d+)%s*|%s*%d+%s*|%s*%d+%s*|%s*(%S+)")
+				if mac and #macs < 64 then
+					local ml = mac:lower()
+					local pnum = tonumber(port) or 0
+					local plbl = (pnum == 15 and "eth1 (GW/WAN)") or (pnum == 7 and "Wi-Fi / PPA") or (pnum == 5 and "eth0_4") or ("Port " .. tostring(pnum))
+					local ip = arp_by_mac[ml] or "-"
+					local hn = (ip ~= "-" and hosts_map[ip]) or "-"
+					macs[#macs + 1] = {
+						mac        = ml,
+						port       = pnum,
+						port_label = plbl,
+						age        = tonumber(age) or 0,
+						is_static  = (stat == "TRUE"),
+						ip         = ip,
+						hostname   = hn
+					}
+				end
+			end
+
+			local s_out = exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET")
+			local gswip_storm = {
+				meter_id        = tonumber(s_out:match("nMeterId:%s*(%d+)")) or 0,
+				broadcast       = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
+				multicast       = (s_out:match("bMulticast:%s*(%u+)") == "TRUE"),
+				unknown_unicast = (s_out:match("bUnknownUnicast:%s*(%u+)") == "TRUE")
+			}
+
+			local q_out = exec_out("switch_cli dev=1 GSW_QOS_PORT_CFG_GET nPortId=15")
+			local gswip_qos = {
+				class_mode    = tonumber(q_out:match("eClassMode:%s*(%d+)")) or 0,
+				traffic_class = tonumber(q_out:match("nTrafficClass:%s*(%d+)")) or 0
+			}
+
+			local mods_txt = fs.readfile("/proc/modules") or ""
+			local irq_txt = fs.readfile("/proc/interrupts") or ""
+			local eip_irqs = 0
+			for line in irq_txt:gmatch("[^\n]+") do
+				if line:find("SafeXcel", 1, true) or line:find("EIP97_IPSec", 1, true) then
+					local c0, c1, c2 = line:match("^%s*%d+:%s*(%d+)%s+(%d+)%s+(%d+)")
+					eip_irqs = eip_irqs + (tonumber(c0) or 0) + (tonumber(c1) or 0) + (tonumber(c2) or 0)
+				end
+			end
+			local crypto_eip97 = {
+				loaded    = (mods_txt:match("ltq_crypto%s") ~= nil),
+				irq_total = eip_irqs
+			}
+
+			local AP_SAFE = {
+				xfrm4_tunnel = true, xfrm4_mode_tunnel = true, xfrm4_mode_transport = true,
+				xfrm4_mode_beet = true, ipcomp = true, ah4 = true, xfrm_user = true,
+				af_key = true, bonding = true, vxlan = true, ip_tunnel = true, veth = true,
+				fuse = true, speed_test = true, network_topology = true, os_identify = true
+			}
+			local ap_list, ap_kb = {}, 0
+			for line in mods_txt:gmatch("[^\n]+") do
+				local mname, msz, mref = line:match("^(%S+)%s+(%d+)%s+(%d+)")
+				if mname and AP_SAFE[mname] and mref == "0" then
+					local kb = math.floor((tonumber(msz) or 0) / 1024 + 0.5)
+					ap_kb = ap_kb + kb
+					ap_list[#ap_list + 1] = { name = mname, kb = kb }
+				end
+			end
+
+			local bmode = readfile("/etc/i29pro_button.mode") or "led_stealth"
+			return {
+				gswip_macs   = macs,
+				gswip_storm  = gswip_storm,
+				gswip_qos    = gswip_qos,
+				crypto_eip97 = crypto_eip97,
+				button_mode  = bmode,
+				ap_modules   = {
+					loaded_count   = #ap_list,
+					reclaimable_kb = ap_kb,
+					loaded         = ap_list
+				}
+			}
+		end
+	},
+	setButtonAction = {
+		args = { mode = "string" },
+		call = function(args)
+			local m = tostring(args.mode or "")
+			if m ~= "led_stealth" and m ~= "guest_wifi" and m ~= "none" then
+				return { ok = false, error = "Invalid button mode (use led_stealth, guest_wifi, or none)" }
+			end
+			if not writefile_atomic("/etc/i29pro_button.mode", m .. "\n") then
+				return { ok = false, error = "Failed to write /etc/i29pro_button.mode" }
+			end
+			return { ok = true, mode = m }
+		end
+	},
+	setStormControl = {
+		args = { broadcast = "boolean", multicast = "boolean" },
+		call = function(args)
+			local bc = (args.broadcast == true) and 1 or 0
+			local mc = (args.multicast == true) and 1 or 0
+			exec_out(string.format(
+				"switch_cli dev=1 GSW_QOS_STORM_CFG_SET nMeterId=0 bBroadcast=%d bMulticast=%d bUnknownUnicast=0",
+				bc, mc
+			))
+			local s_out = exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET")
+			return {
+				ok        = true,
+				broadcast = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
+				multicast = (s_out:match("bMulticast:%s*(%u+)") == "TRUE")
+			}
+		end
+	},
+	reclaimApModules = {
+		args = { persist = "boolean" },
+		call = function(args)
+			local cmd = "PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/sbin/i29-tune-ap-modules.sh --apply"
+			if args.persist == true then cmd = cmd .. " --persist" end
+			local out = exec_out(cmd)
+			local meminfo = fs.readfile("/proc/meminfo") or ""
+			local mem_avail = tonumber(meminfo:match("MemAvailable:%s*(%d+)")) or 0
+			return {
+				ok           = true,
+				output       = out:gsub("%s+$", ""),
+				mem_avail_kb = mem_avail
+			}
+		end
 	}
 }
 

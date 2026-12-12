@@ -1,0 +1,92 @@
+#!/bin/sh
+
+. /lib/functions.sh
+
+OVERLAY="$( grep ' /overlay ' /proc/mounts )"
+
+ps | grep ate | awk '{print $5}' | grep ^ate > /dev/null
+[ "$?" = "0" ] && {
+        echo "- ATE MODE BUTTON : $ACTION -" > /dev/console
+	echo default-on > /sys/class/leds/green_led/trigger
+	echo default-on > /sys/class/leds/red_led/trigger
+	echo timer > /sys/class/leds/green_led/trigger
+	echo 1000 > /sys/class/leds/green_led/delay_off
+	echo 1000 > /sys/class/leds/green_led/delay_on
+	sleep 1
+	echo timer > /sys/class/leds/red_led/trigger
+	echo 1000 > /sys/class/leds/red_led/delay_off
+	echo 1000 > /sys/class/leds/red_led/delay_on
+        exit
+}
+
+ap_busy=`uci get led.status.ap_busy`
+[ "$ap_busy" = "1" ] && {
+        echo "- Ignor Reset  : Upgrade Mode -" > /dev/console
+        exit
+}
+
+case "$ACTION" in
+pressed)
+	[ -z "$OVERLAY" ] && return 0
+
+	return 8
+;;
+timeout)
+	#. /etc/diag.sh
+	#set_state failsafe
+	if [ -n "$OVERLAY" ]
+	then
+		echo "FACTORY RESET" > /dev/console
+		echo default-on > /sys/class/leds/red_led/trigger
+		echo default-on > /sys/class/leds/green_led/trigger
+		echo none > /sys/class/leds/green_led/trigger
+		echo none > /sys/class/leds/red_led/trigger
+		system reset&
+	fi
+;;
+released)
+	echo "RESET BUTTON Released (seen=${SEEN:-0})" > /dev/console
+	if [ "${SEEN:-0}" -lt 3 ]; then
+		MODE="led_stealth"
+		[ -r /etc/i29pro_button.mode ] && IFS= read -r MODE < /etc/i29pro_button.mode
+		case "$MODE" in
+			led_stealth)
+				BR=$(cat /sys/class/leds/green_led/brightness 2>/dev/null || echo 1)
+				echo none > /sys/class/leds/green_led/trigger 2>/dev/null || true
+				if [ "$BR" = "0" ]; then
+					echo 1 > /sys/class/leds/green_led/brightness
+					logger -t i29-button "Short press: green LED ON"
+				else
+					echo 0 > /sys/class/leds/green_led/brightness
+					logger -t i29-button "Short press: green LED stealth OFF"
+				fi
+				;;
+			guest_wifi)
+				CHANGED=0
+				for sec in radio0_1 radio1_1; do
+					if uci -q get "wireless.${sec}" >/dev/null 2>&1; then
+						DIS=$(uci -q get "wireless.${sec}.disabled" || echo 0)
+						if [ "$DIS" = "1" ]; then
+							uci set "wireless.${sec}.disabled=0"
+						else
+							uci set "wireless.${sec}.disabled=1"
+						fi
+						CHANGED=1
+					fi
+				done
+				if [ "$CHANGED" = "1" ]; then
+					uci commit wireless
+					/sbin/wifi reload >/dev/null 2>&1 &
+					logger -t i29-button "Short press: toggled guest Wi-Fi SSIDs"
+				else
+					logger -t i29-button "Short press: guest_wifi mode set but radio0_1/radio1_1 absent"
+				fi
+				;;
+			none|*)
+				;;
+		esac
+	fi
+;;
+esac
+
+return 0
