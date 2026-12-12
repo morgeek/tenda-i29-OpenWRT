@@ -1,12 +1,10 @@
 name: Build Pro Firmware (.bin)
 
-# Builds the debloated i29 Pro image from the OFFICIAL Tenda firmware that YOU supply.
-# The result is uploaded as a private workflow artifact in your own fork/repo and is
-# never published as a release asset (it embeds Tenda's proprietary kernel and Wi-Fi drivers).
-#
-# Usage: fork this repo -> Actions -> "Build Pro Firmware (.bin)" -> Run workflow
-#   firmware_url: direct download URL of the official Tenda i29 V1.0 .bin (or .zip containing it)
-#   sha256:       optional checksum of that download (recommended)
+# Builds the debloated i29 Pro image from the OFFICIAL Tenda firmware.
+# Input source (one of):
+#   firmware_url  - direct URL of the official Tenda i29 V1.0 .bin (or .zip containing it)
+#   input_release - tag of a DRAFT release in this repo holding the official .bin as an asset
+# Output: workflow artifact; optionally attached to the release tag given in publish_release.
 # Optional repository secret ROOT_PW sets the root password (default: Tenda).
 
 on:
@@ -14,12 +12,23 @@ on:
     inputs:
       firmware_url:
         description: "Direct URL of the official Tenda i29 V1.0 firmware (.bin or .zip)"
-        required: true
-        type: string
-      sha256:
-        description: "Expected SHA-256 of the downloaded file (optional)"
         required: false
         type: string
+      sha256:
+        description: "Expected SHA-256 of the downloaded/original file (optional)"
+        required: false
+        type: string
+      input_release:
+        description: "Draft release tag holding the official .bin asset (alternative to firmware_url)"
+        required: false
+        type: string
+      publish_release:
+        description: "Release tag to attach i29_pro.bin + checksum to (optional)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -34,25 +43,35 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends squashfs-tools openssl unzip
 
-      - name: Download official firmware
+      - name: Fetch official firmware
         env:
           FW_URL: ${{ inputs.firmware_url }}
           FW_SHA256: ${{ inputs.sha256 }}
+          INPUT_RELEASE: ${{ inputs.input_release }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/fw"
-          curl -fL --retry 3 -o "$RUNNER_TEMP/fw/download" "$FW_URL"
-          if [ -n "$FW_SHA256" ]; then
-            echo "$FW_SHA256  $RUNNER_TEMP/fw/download" | sha256sum -c -
-          fi
-          if unzip -tq "$RUNNER_TEMP/fw/download" >/dev/null 2>&1; then
-            unzip -o -j "$RUNNER_TEMP/fw/download" '*.bin' -d "$RUNNER_TEMP/fw"
-            rm "$RUNNER_TEMP/fw/download"
+          if [ -n "$INPUT_RELEASE" ]; then
+            gh release download "$INPUT_RELEASE" --repo "$GITHUB_REPOSITORY" -p '*.bin' -D "$RUNNER_TEMP/fw"
+            f=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
+            mv "$f" "$RUNNER_TEMP/fw/orig.bin.tmp" && mv "$RUNNER_TEMP/fw/orig.bin.tmp" "$RUNNER_TEMP/fw/orig.bin"
+          elif [ -n "$FW_URL" ]; then
+            curl -fL --retry 3 -o "$RUNNER_TEMP/fw/download" "$FW_URL"
+            if unzip -tq "$RUNNER_TEMP/fw/download" >/dev/null 2>&1; then
+              unzip -o -j "$RUNNER_TEMP/fw/download" '*.bin' -d "$RUNNER_TEMP/fw"
+              rm "$RUNNER_TEMP/fw/download"
+            else
+              mv "$RUNNER_TEMP/fw/download" "$RUNNER_TEMP/fw/orig.bin"
+            fi
           else
-            mv "$RUNNER_TEMP/fw/download" "$RUNNER_TEMP/fw/orig.bin"
+            echo "ERROR: provide firmware_url or input_release" >&2; exit 1
           fi
-          ls -l "$RUNNER_TEMP/fw"
-          sha256sum "$RUNNER_TEMP"/fw/*.bin
+          BIN=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
+          if [ -n "$FW_SHA256" ]; then
+            echo "$FW_SHA256  $BIN" | sha256sum -c -
+          fi
+          sha256sum "$BIN"
 
       - name: Analyze firmware (invariants check)
         run: |
@@ -66,11 +85,19 @@ jobs:
           BIN=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
           mkdir -p out
           sudo -E python3 tools/build_pro_firmware.py --build "$BIN" out/i29_pro.bin
-          sha256sum out/i29_pro.bin | tee out/i29_pro.bin.sha256
+          python3 tools/verify_core.py out/i29_pro.bin
+          (cd out && sha256sum i29_pro.bin | tee i29_pro.bin.sha256)
 
-      - name: Upload artifact (private to this repo, 7 days)
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: i29-pro-firmware
           path: out/
           retention-days: 7
+
+      - name: Attach to release
+        if: ${{ inputs.publish_release != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.publish_release }}
+        run: gh release upload "$TAG" out/i29_pro.bin out/i29_pro.bin.sha256 --clobber --repo "$GITHUB_REPOSITORY"
