@@ -138,13 +138,25 @@ if [ "$SYS_DIRTY" = "1" ]; then
 	/etc/init.d/log restart 2>/dev/null || true
 fi
 
-echo "=== 4. Switching uhttpd TLS certificate to fast ECDSA P-256 ==="
+echo "=== 4. Switching uhttpd TLS to ECDSA P-256 & tuning concurrency ==="
+UHTTPD_DIRTY=0
 CUR_KT=$(uci -q get uhttpd.defaults.key_type || true)
 if [ "$CUR_KT" != "ec" ] && command -v uhttpd >/dev/null 2>&1; then
 	uci set uhttpd.defaults.key_type='ec'
 	uci set uhttpd.defaults.ec_curve='P-256'
-	uci commit uhttpd
 	rm -f /etc/uhttpd.crt /etc/uhttpd.key
+	UHTTPD_DIRTY=1
+fi
+if [ "$(uci -q get uhttpd.main.max_requests || true)" != "8" ]; then
+	uci set uhttpd.main.max_requests='8'
+	UHTTPD_DIRTY=1
+fi
+if [ "$(uci -q get uhttpd.main.http_keepalive || true)" != "30" ]; then
+	uci set uhttpd.main.http_keepalive='30'
+	UHTTPD_DIRTY=1
+fi
+if [ "$UHTTPD_DIRTY" = "1" ] && command -v uhttpd >/dev/null 2>&1; then
+	uci commit uhttpd
 	/etc/init.d/uhttpd restart
 fi
 

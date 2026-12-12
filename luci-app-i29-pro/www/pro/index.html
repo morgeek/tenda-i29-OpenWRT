@@ -264,7 +264,11 @@
           <div id="ifaces-grid" class="grid-2"></div>
           <article class="card">
             <h2>DHCP &amp; DNS Services</h2>
-            <div id="dns-badges" class="badges-wrap"></div>
+            <div id="dns-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <form id="dns-form" class="diag-form">
+              <input id="dns-in" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1" aria-label="Upstream LAN IPv4 DNS servers" style="flex:1;min-width:200px;">
+              <button type="submit" class="btn btn-sm btn-primary">Save LAN DNS (60s Guard)</button>
+            </form>
           </article>
           <article class="card table-card">
             <div class="card-head"><h2>Static Hostnames (<code>/etc/hosts</code>)</h2></div>
@@ -307,6 +311,21 @@
                 <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> Client Isolation</label>
                 <button id="guest-save-btn" type="submit" class="btn btn-primary">Apply with 60s Guard</button>
               </div>
+            </form>
+          </article>
+          <article class="card">
+            <h2>Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
+            <p class="muted">Adjust DTIM beacon interval (<code>3</code> saves client battery without cutting throughput) and <code>802.11v</code> BSS transition on <code>radio0_0</code> / <code>radio1_0</code> under 60s Config Guard.</p>
+            <div id="wtune-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <form id="wtune-form" class="row-gap">
+              <label class="inline-lbl">DTIM Period
+                <select id="wtune-dtim" aria-label="DTIM period">
+                  <option value="1">1 (default, max wake)</option>
+                  <option value="3">3 (recommended battery saver)</option>
+                </select>
+              </label>
+              <label class="check-lbl"><input id="wtune-bss" type="checkbox"> 802.11v BSS Transition</label>
+              <button type="submit" class="btn btn-primary">Apply with 60s Guard</button>
             </form>
           </article>
           <article class="card">
@@ -401,13 +420,28 @@
         <section id="tab-system" aria-label="System and Startup" hidden>
           <div class="grid-2">
             <article class="card">
-              <h2>System &amp; Hardware Tuning</h2>
+              <h2>System Settings &amp; Hardware Tuning</h2>
               <div id="sys-meta" class="badges-wrap" style="margin-bottom:10px;"></div>
-              <div id="tune-badges" class="badges-wrap"></div>
+              <div id="tune-badges" class="badges-wrap" style="margin-bottom:12px;"></div>
+              <form id="sys-form" class="guest-grid">
+                <label class="field"><span>Hostname</span><input id="sys-host" type="text" maxlength="32" required></label>
+                <label class="field"><span>POSIX Timezone</span><input id="sys-tz" type="text" maxlength="48" required></label>
+                <label class="field"><span>Log Buffer (KiB)</span>
+                  <select id="sys-logsz">
+                    <option value="64">64 KiB</option>
+                    <option value="128">128 KiB</option>
+                    <option value="256">256 KiB</option>
+                  </select>
+                </label>
+                <div class="row-gap"><button type="submit" class="btn btn-sm btn-primary">Save System Settings</button></div>
+              </form>
             </article>
             <article class="card">
-              <h2>Scheduled Tasks (<code>/etc/crontabs/root</code>)</h2>
-              <pre id="cron-out" class="cli-box">Loading...</pre>
+              <div class="card-head">
+                <h2>Scheduled Tasks (<code>/etc/crontabs/root</code>)</h2>
+                <button id="cron-save-btn" type="button" class="btn btn-sm btn-primary">Save Crontab</button>
+              </div>
+              <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab"></textarea>
             </article>
           </div>
           <article class="card table-card">

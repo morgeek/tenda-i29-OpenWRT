@@ -488,14 +488,28 @@ local function read_security_info()
 	}
 end
 
+local function read_wifi_tuning()
+	local u = exec_out("uci show wireless")
+	local wt = {
+		dtim_24g = tonumber(unquote(u:match("wireless%.radio0_0%.dtim_period=([^\n]+)"))) or 1,
+		dtim_5g  = tonumber(unquote(u:match("wireless%.radio1_0%.dtim_period=([^\n]+)"))) or 1,
+		bss_24g  = (unquote(u:match("wireless%.radio0_0%.bss_transition=([^\n]+)")) == "1"),
+		bss_5g   = (unquote(u:match("wireless%.radio1_0%.bss_transition=([^\n]+)")) == "1"),
+		pmf_24g  = tonumber(unquote(u:match("wireless%.radio0_0%.ieee80211w=([^\n]+)"))) or 0,
+		pmf_5g   = tonumber(unquote(u:match("wireless%.radio1_0%.ieee80211w=([^\n]+)"))) or 0
+	}
+	return wt
+end
+
 local function read_slow_cached()
 	local cached = read_cache("/tmp/i29_slow.json", 60)
 	if cached then return cached end
 
 	local slow = {
-		vlan     = read_vlan_summary(),
-		ssids    = read_ssid_slots(),
-		security = read_security_info()
+		vlan        = read_vlan_summary(),
+		ssids       = read_ssid_slots(),
+		security    = read_security_info(),
+		wifi_tuning = read_wifi_tuning()
 	}
 	write_cache("/tmp/i29_slow.json", slow)
 	return slow
@@ -607,9 +621,10 @@ local function get_status()
 	local slow = read_slow_cached()
 	local cron_clean = (slow.security and slow.security.cron_clean)
 	local st = build_fast_status(cron_clean)
-	st.vlan     = slow.vlan
-	st.ssids    = slow.ssids
-	st.security = slow.security
+	st.vlan        = slow.vlan
+	st.ssids       = slow.ssids
+	st.security    = slow.security
+	st.wifi_tuning = slow.wifi_tuning
 	write_cache("/tmp/i29_status_full.json", st)
 	return st
 end
@@ -1475,6 +1490,102 @@ local methods = {
 			writefile_atomic(wh_path, url .. "\n")
 			os.execute("chmod 600 " .. wh_path)
 			return { ok = true, active = true }
+		end
+	},
+	setSystemSettings = {
+		args = { hostname = "string", timezone = "string", log_size = "number" },
+		call = function(args)
+			local host = tostring(args.hostname or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local tz   = tostring(args.timezone or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local lsz  = math.floor(tonumber(args.log_size) or 128)
+			if #host < 1 or #host > 32 or not host:match("^[%w%-]+$") then
+				return { ok = false, error = "Invalid hostname (1-32 alphanumeric/hyphen chars)" }
+			end
+			if #tz < 1 or #tz > 48 or not tz:match("^[%w%-%+:,/%.]+$") then
+				return { ok = false, error = "Invalid POSIX timezone string" }
+			end
+			if lsz < 32 then lsz = 32 elseif lsz > 256 then lsz = 256 end
+
+			local old_lsz = tonumber(exec_out("uci -q get system.@system[0].log_size"):match("%d+")) or 64
+			exec_out(string.format(
+				"uci set system.@system[0].hostname='%s' && uci set system.@system[0].timezone='%s' && uci set system.@system[0].log_size='%d' && uci commit system",
+				host, tz, lsz
+			))
+			writefile_atomic("/proc/sys/kernel/hostname", host .. "\n")
+			if old_lsz ~= lsz then
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/log restart >/dev/null 2>&1 </dev/null &")
+			end
+			return { ok = true, hostname = host, timezone = tz, log_size = lsz }
+		end
+	},
+	setLanDns = {
+		args = { dns = "string" },
+		call = function(args)
+			local list = {}
+			for tok in tostring(args.dns or ""):gmatch("%S+") do
+				local a, b, c, d = tok:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+				if not a then
+					return { ok = false, error = "Invalid IPv4 DNS address: " .. tok }
+				end
+				for _, oct in ipairs({ tonumber(a), tonumber(b), tonumber(c), tonumber(d) }) do
+					if oct < 0 or oct > 255 then
+						return { ok = false, error = "IPv4 octet out of range: " .. tok }
+					end
+				end
+				list[#list + 1] = tok
+				if #list >= 3 then break end
+			end
+			if #list == 0 then
+				return { ok = false, error = "Provide 1 to 3 valid IPv4 DNS addresses" }
+			end
+			local clean = table.concat(list, " ")
+			do_config_guard("arm")
+			exec_out(string.format("uci set network.lan.dns='%s' && uci commit network", clean))
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, dns = clean, guard_armed = true }
+		end
+	},
+	setWifiTuning = {
+		args = { dtim_period = "number", bss_transition = "boolean" },
+		call = function(args)
+			local dtim = math.floor(tonumber(args.dtim_period) or 3)
+			if dtim < 1 then dtim = 1 elseif dtim > 5 then dtim = 5 end
+			local bss = (args.bss_transition == true) and "1" or "0"
+			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_tune.bak 2>/dev/null || true")
+			do_config_guard("arm")
+			exec_out(string.format(
+				"uci set wireless.radio0_0.dtim_period='%d' && uci set wireless.radio1_0.dtim_period='%d' && " ..
+				"uci set wireless.radio0_0.bss_transition='%s' && uci set wireless.radio1_0.bss_transition='%s' && uci commit wireless",
+				dtim, dtim, bss, bss
+			))
+			fs.remove("/tmp/i29_slow.json")
+			fs.remove("/tmp/i29_med.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, dtim_period = dtim, bss_transition = (bss == "1"), guard_armed = true }
+		end
+	},
+	saveCrontab = {
+		args = { content = "string" },
+		call = function(args)
+			local raw = tostring(args.content or "")
+			if #raw > 4096 or raw:match("%z") then
+				return { ok = false, error = "Crontab too large or contains invalid characters" }
+			end
+			local lines, has_guard = {}, false
+			for line in raw:gmatch("[^\r\n]+") do
+				local tr = line:gsub("^%s+", ""):gsub("%s+$", "")
+				if tr ~= "" then
+					lines[#lines + 1] = tr
+					if tr:find("/usr/sbin/i29-health-guard.sh", 1, true) then has_guard = true end
+				end
+			end
+			if not has_guard then
+				lines[#lines + 1] = "*/5 * * * * /usr/sbin/i29-health-guard.sh"
+			end
+			writefile_atomic("/etc/crontabs/root", table.concat(lines, "\n") .. "\n")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, lines = #lines }
 		end
 	}
 }

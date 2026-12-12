@@ -479,6 +479,17 @@
         tb.appendChild(tr);
       });
     }
+    if (d.wifi_tuning) {
+      var wt = d.wifi_tuning, wb = $('wtune-badges'); clearEl(wb);
+      wb.appendChild(ce('span', 'badge', '2.4G DTIM: ' + wt.dtim_24g));
+      wb.appendChild(ce('span', 'badge', '5G DTIM: ' + wt.dtim_5g));
+      wb.appendChild(ce('span', 'badge ' + ((wt.bss_24g || wt.bss_5g) ? 'badge-ok' : ''), '802.11v: ' + (wt.bss_5g ? 'ON' : 'OFF')));
+      wb.appendChild(ce('span', 'badge ' + (wt.pmf_5g ? 'badge-ok' : ''), '5G PMF: ' + (wt.pmf_5g ? 'Optional' : 'Off')));
+      if (document.activeElement !== $('wtune-dtim') && document.activeElement !== $('wtune-bss')) {
+        $('wtune-dtim').value = (wt.dtim_5g >= 3) ? '3' : '1';
+        $('wtune-bss').checked = !!(wt.bss_24g || wt.bss_5g);
+      }
+    }
   }
 
   function renderSecurity(d) {
@@ -650,6 +661,7 @@
       db.appendChild(ce('span', 'badge ' + (ds.dnsmasq_running ? 'badge-ok' : ''), 'dnsmasq: ' + (ds.dnsmasq_running ? 'ON' : 'OFF') + (ds.dnsmasq_enabled ? ' (enabled)' : ' (AP off)')));
       db.appendChild(ce('span', 'badge ' + (ds.doh_running ? 'badge-ok' : ''), 'https-dns-proxy: ' + (ds.doh_running ? 'ON' : 'OFF') + (ds.doh_enabled ? ' (enabled)' : ' (AP off)')));
       db.appendChild(ce('span', 'badge', 'Upstream DNS: ' + (ds.upstream_dns || '-')));
+      if (document.activeElement !== $('dns-in')) $('dns-in').value = (ds.upstream_dns && ds.upstream_dns !== '-') ? ds.upstream_dns : '';
 
       var htb = $('hosts-tbody'); clearEl(htb);
       (r.static_hosts || []).forEach(function (h) {
@@ -749,7 +761,12 @@
         tb.appendChild(ce('span', 'badge ' + (it[1] ? 'badge-ok' : 'badge-warn'), it[0] + ': ' + (it[1] ? 'ON' : 'OFF')));
       });
 
-      $('cron-out').textContent = (r.cron || []).join('\n') || '(empty crontab)';
+      $('cron-edit').value = (r.cron || []).join('\n');
+      if (document.activeElement !== $('sys-host') && document.activeElement !== $('sys-tz') && document.activeElement !== $('sys-logsz')) {
+        $('sys-host').value = r.hostname || 'i29';
+        $('sys-tz').value = r.timezone || 'UTC';
+        $('sys-logsz').value = String(r.log_size_kb || 128);
+      }
       state.services = r.services || [];
       renderServicesTable();
       $('wh-hint').textContent = r.webhook_url_set ? ('Active webhook: ' + r.webhook_preview + ' (max 1 alert / 30 min)') : 'Webhook disabled.';
@@ -1021,6 +1038,56 @@
       if (!yes) return;
       callApi('rebootSystem').then(function () { toast('Router rebooting — reconnect in ~60s'); stopPolling(); });
     });
+  });
+
+  // DNS, Wi-Fi Tuning, System Settings & Crontab
+  $('dns-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var dns = $('dns-in').value.trim(); if (!dns) return;
+    askConfirm('Update LAN DNS?', 'Set network.lan.dns to "' + dns + '" and reload network with 60s Config Guard?', 'Apply DNS').then(function (yes) {
+      if (!yes) return;
+      callApi('setLanDns', { dns: dns }).then(function (r) {
+        toast(r.ok ? 'LAN DNS updated — confirm within 60s!' : (r.error || 'Failed'), !r.ok);
+        refreshAll(true); loadNetworkAndRoutes();
+      });
+    });
+  });
+
+  $('wtune-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var dtim = Number($('wtune-dtim').value), bss = $('wtune-bss').checked;
+    askConfirm('Apply Wi-Fi Tuning?', 'Set DTIM=' + dtim + ' and 802.11v=' + (bss ? 'ON' : 'OFF') + ' on primary radios (reloads Wi-Fi under 60s Config Guard)?', 'Apply & Reload Wi-Fi')
+      .then(function (yes) {
+        if (!yes) return;
+        callApi('setWifiTuning', { dtim_period: dtim, bss_transition: bss }).then(function (r) {
+          toast(r.ok ? 'Wi-Fi tuning applied — confirm within 60s!' : (r.error || 'Failed'), !r.ok);
+          refreshAll(true);
+        });
+      });
+  });
+
+  $('sys-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    callApi('setSystemSettings', {
+      hostname: $('sys-host').value.trim(),
+      timezone: $('sys-tz').value.trim(),
+      log_size: Number($('sys-logsz').value)
+    }).then(function (r) {
+      toast(r.ok ? 'System settings saved' : (r.error || 'Failed'), !r.ok);
+      loadSystemTab();
+    });
+  });
+
+  $('cron-save-btn').addEventListener('click', function () {
+    var content = $('cron-edit').value;
+    askConfirm('Save Root Crontab?', 'Updates /etc/crontabs/root (i29-health-guard is always preserved) and restarts cron.', 'Save Crontab')
+      .then(function (yes) {
+        if (!yes) return;
+        callApi('saveCrontab', { content: content }).then(function (r) {
+          toast(r.ok ? 'Crontab saved & cron restarted' : (r.error || 'Failed'), !r.ok);
+          loadSystemTab();
+        });
+      });
   });
 
   // Boot

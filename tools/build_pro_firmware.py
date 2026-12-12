@@ -377,6 +377,10 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
             for l in open(uhttpd_cfg).read().splitlines():
                 if "redirect_https" in l:
                     l = "\toption redirect_https\t0"
+                elif "max_requests" in l:
+                    l = "\toption max_requests\t8"
+                elif "http_keepalive" in l:
+                    l = "\toption http_keepalive\t30"
                 elif "key_type" in l:
                     l = "\toption key_type\tec"
                     saw_key_type = True
