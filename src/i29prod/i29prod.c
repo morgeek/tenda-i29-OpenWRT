@@ -298,7 +298,7 @@ static void str_lower_mac(char *dst, size_t dst_sz, const char *src)
 {
 	size_t i = 0;
 
-	while (src[i] && i + 1 < dst_sz) {
+	while (i < 17 && src[i] && i + 1 < dst_sz) {
 		dst[i] = (char)tolower((unsigned char)src[i]);
 		i++;
 	}
@@ -1223,14 +1223,18 @@ static void collect_medium(void)
 					g.radios[i].has_disconn = true;
 				}
 			}
-			tp = strstr(buf, "Total");
-			if (tp) {
+			tp = buf;
+			while ((tp = strstr(tp, "Total")) != NULL) {
 				unsigned long long a = 0, b_cnt = 0;
-				if (sscanf(tp, "Total | %llu | %llu | %llu",
+				const char *after = skip_ws(tp + 5);
+				if (*after == '|' &&
+				    sscanf(tp, "Total | %llu | %llu | %llu",
 					   &a, &b_cnt, &rxd) == 3) {
 					g.radios[i].rx_dropped = rxd;
 					g.radios[i].has_rxd = true;
+					break;
 				}
+				tp += 5;
 			}
 		}
 	}
