@@ -47,51 +47,51 @@ jobs:
 
       - name: Check i18n parity & RPC wiring
         run: |
-          node -e '
-          const fs = require("fs");
-          const dictSrc = fs.readFileSync("luci-app-i29-pro/www/pro/i18n.js", "utf8");
+          node - <<'NODE'
+          const fs = require('fs');
+          const dictSrc = fs.readFileSync('luci-app-i29-pro/www/pro/i18n.js', 'utf8');
           const getKeys = (lang) => {
-            const m = dictSrc.match(new RegExp("\\\\b" + lang + ":\\\\s*\\\\{([\\\\s\\\\S]*?)\\\\n\\\\s{4}\\\\}"));
-            if (!m) throw new Error("Missing locale block: " + lang);
+            const m = dictSrc.match(new RegExp('\\b' + lang + ':\\s*\\{([\\s\\S]*?)\\n\\s{4}\\}'));
+            if (!m) throw new Error('Missing locale block: ' + lang);
             const keys = new Set();
-            for (const line of m[1].split("\n")) {
+            for (const line of m[1].split('\n')) {
               const km = line.match(/^\s{6}([a-zA-Z0-9_]+):/);
               if (km) keys.add(km[1]);
             }
             return keys;
           };
-          const en = getKeys("en");
-          for (const l of ["fr", "de", "es"]) {
+          const en = getKeys('en');
+          for (const l of ['fr', 'de', 'es']) {
             const lk = getKeys(l);
             const miss = [...en].filter(x => !lk.has(x));
             const extra = [...lk].filter(x => !en.has(x));
             if (miss.length || extra.length) {
-              console.error(l, "miss:", miss, "extra:", extra);
+              console.error(l, 'miss:', miss, 'extra:', extra);
               process.exit(1);
             }
           }
-          const html = fs.readFileSync("luci-app-i29-pro/www/pro/index.html", "utf8");
+          const html = fs.readFileSync('luci-app-i29-pro/www/pro/index.html', 'utf8');
           for (const m of html.matchAll(/data-i18n(?:-[a-z]+)?="([^"]+)"/g)) {
-            if (!en.has(m[1])) { console.error("Missing HTML i18n key:", m[1]); process.exit(1); }
+            if (!en.has(m[1])) { console.error('Missing HTML i18n key:', m[1]); process.exit(1); }
           }
-          const app = fs.readFileSync("luci-app-i29-pro/www/pro/app.js", "utf8");
-          for (const m of app.matchAll(/\bt\(\s*\x27([a-zA-Z0-9_]+)\x27\s*[,)]/g)) {
-            if (!en.has(m[1])) { console.error("Missing JS i18n key:", m[1]); process.exit(1); }
+          const app = fs.readFileSync('luci-app-i29-pro/www/pro/app.js', 'utf8');
+          for (const m of app.matchAll(/\bt\(\s*'([a-zA-Z0-9_]+)'\s*[,)]/g)) {
+            if (!en.has(m[1])) { console.error('Missing JS i18n key:', m[1]); process.exit(1); }
           }
-          const acl = JSON.parse(fs.readFileSync("luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json", "utf8"))["luci-app-i29-pro"];
+          const acl = JSON.parse(fs.readFileSync('luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json', 'utf8'))['luci-app-i29-pro'];
           let total = 0, wired = 0;
-          for (const mode of ["read", "write"]) {
+          for (const mode of ['read', 'write']) {
             for (const obj of Object.keys(acl[mode].ubus)) {
               for (const rpc of acl[mode].ubus[obj]) {
                 total++;
                 if (app.includes(rpc)) wired++;
-                else console.error("Unwired RPC:", obj, rpc);
+                else console.error('Unwired RPC:', obj, rpc);
               }
             }
           }
-          console.log("i18n parity OK (" + en.size + " keys/lang), RPC wired: " + wired + "/" + total);
+          console.log('i18n parity OK (' + en.size + ' keys/lang), RPC wired: ' + wired + '/' + total);
           if (wired !== total) process.exit(1);
-          '
+          NODE
 
       - name: Check JSON files syntax
         run: |
