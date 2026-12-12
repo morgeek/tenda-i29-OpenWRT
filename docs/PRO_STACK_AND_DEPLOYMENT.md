@@ -127,13 +127,14 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 
 ---
 
-## 4. i29 Pro Fast UI (`/pro/`), `luci-app-i29-pro` v3.1, Hardening & Telemetry
+## 4. i29 Pro Fast UI (`/pro/`), Native C `i29prod`, Hardening & Hardware Tools
 
-- **Ultra-Fast Static Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (`~69 KiB` uncompressed) served directly by `uhttpd` over `/ubus` JSON-RPC with dark/light mode, visibility-aware 3 s live polling, client-side OUI vendor lookup & local nicknames, CSV export, Wake-on-LAN, 1-click `.tar.gz` config backup, Guest/IoT secondary SSID wizard, night LED cron schedule, Prometheus token manager, `ping`/`nslookup`/`logread` diagnostics, 10 invariant checks, and 60 s anti-lockout `configGuard`.
-- **Zero-Fork Backend Engine (`i29pro` v3.1):** Replaces process forks (`ps`, `df`, blocking `nslookup`) with pure-Lua `/proc` + `nixio.fs.statvfs` readers and tiered RAM TTL caches in `/tmp/` (`3 s` hw, `15 s` PPA/ports/radios, `60 s` VLAN/SSID/security) — **`~344 ms` cold / `~90 ms` warm**, `0` flash writes.
+- **Ultra-Fast Minified Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (minified from `197.9 KiB` to **`170.3 KiB`** via `tools/minify_pro.py`, `-13.9 %`) served directly by `uhttpd` over `/ubus` JSON-RPC with `EN/FR/DE/ES` i18n, dark/light mode, `1h / 6h / 24h` history selector, WAV600 airtime/channel-utilization telemetry, GSWIP hardware MAC table & storm control, physical Reset button `< 3 s` selector, AP-mode kernel module RAM reclaim, Wake-on-LAN, 1-click `.tar.gz` config backup, Guest/IoT secondary SSID wizard, night LED schedule, Prometheus token manager, `ping`/`nslookup`/`iperf3`/`logread`, and 60 s anti-lockout `configGuard`.
+- **Native C `ubus` Telemetry Engine (`i29prod` v1.1.0):** `43 KiB` MIPS32-BE ELF (`1,028 KiB` RSS) running under `procd`, serving `getFast` (`15.6 ms` HTTP / `14.1 ms` local — **9.6–10.5× faster than Lua**), a **24 h RAM ring buffer (`2,880 × 30 s`)** (`8.1 ms` HTTP `getHistory`), and atomic `/tmp/i29prod.prom` updates every 10 s; Lua `i29pro` remains installed for write/admin operations and automatic fallback.
+- **Physical Button Short-Press (`luci-app-i29-pro/etc/rc.button/reset`) & AP RAM Reclaim (`tools/tune_ap_modules.sh`):** Preserves factory reset (`>= 5 s`) while mapping `< 3 s` presses to toggle stealth green LED (`led_stealth`, default) or Guest/IoT Wi-Fi (`guest_wifi`); `tune_ap_modules.sh --apply` cleanly unloads `16` unused AP-mode modules (`+264 KiB` live `MemAvailable`).
 - **Hardening & ECDSA TLS (`tools/harden_pro.sh`, `tools/i29-health-guard.sh`):** Applies `sysctl` hardening (`/etc/sysctl.d/99-i29-pro.conf`), kernel `iptables` rate-limiting (`i29_ratelimit` on `:22` & `:80/:443`), switches `uhttpd` TLS to fast **ECDSA P-256**, removes legacy `check_ucloud_process.sh`, and runs the 5-minute cron self-healing & thermal/memory guard.
 - **Classic LuCI Fallback:** `Status → i29 Pro Hardware` (`/cgi-bin/luci/admin/status/i29pro`), including a quick link to `/pro/`.
-- **Prometheus + Grafana + Home Assistant:** `http://<ROUTER_IP>/cgi-bin/metrics` (`Content-Type: text/plain; version=0.0.4`). Import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) or follow [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md).
+- **Prometheus + Grafana + Home Assistant:** Zero-Lua POSIX `/bin/sh` `http://<ROUTER_IP>/cgi-bin/metrics` (`44.7–62.8 ms`, `Content-Type: text/plain; version=0.0.4`). Import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) or follow [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md).
   ```yaml
   scrape_configs:
     - job_name: tenda_i29_pro

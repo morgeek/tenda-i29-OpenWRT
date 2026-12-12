@@ -5,10 +5,10 @@ Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hard
 | Area | Factory Tenda i29 V1.0 | Boosted i29 OpenWrt Pro (Live Verified) | Practical Gain |
 |---|---|---|---|
 | **Remote Shell & Keys** | Disabled (`#START=50`, unknown root hash) | **Dropbear v2019.78 SSH (`:22`)** (`PasswordAuth=off` verified via `--ssh-key-only`) + `/pro/` SSH-key manager, Telnet disabled (`:23`) | Full encrypted key-only root/SCP control |
-| **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **Static 10-View `/pro/` SPA (`EN / FR / DE / ES`) + OpenWrt LuCI 19.07.1 Material** | Full LuCI parity (Status/Network/System), dark/light mode, multilingual UI, **`8–30 ms`** Keep-Alive loads |
+| **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **Minified (`170.3 KiB`, `-13.9 %`) 10-View `/pro/` SPA (`EN / FR / DE / ES`) + OpenWrt LuCI 19.07.1 Material** | Full LuCI parity (Status/Network/System), dark/light mode, multilingual UI, **`8–28 ms`** Keep-Alive loads |
 | **HTTPS Performance** | HTTP only / legacy vendor UI | **`mbedtls` HTTPS `:443` with ECDSA P-256** (`prime256v1`) | **~3.1× faster** TLS handshakes (`289 ms` cold `/pro/` vs `~925 ms` RSA-2048) |
-| **CPU & Network Tuning** | 100 % `mtlk` IRQ on `CPU0`, `188 KiB` TCP buffers | **RPS (`CPU1` only, preserving Core 1 `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW`)** + **`512 KiB`** TCP/socket buffers + `128 KiB` `logd` | Offloads RX steering onto `CPU1` (`43.8 %` busy under `-P 4`) without contending with Core 1 / MPEFW |
-| **Diagnostics & Telemetry** | Minimal client/SSID list | **Native C `i29prod` (`14.1 ms` local / `16.6 ms` HTTP `getFast`) + 6 h RAM ring buffer (`0.7–0.95 MiB` RSS)** + Lua `i29pro` admin backend | **~9.6–10.5× faster polling**, zero Lua VM boot per poll, full root observability |
+| **CPU & Network Tuning** | 100 % `mtlk` IRQ on `CPU0`, `188 KiB` TCP buffers | **RPS (`CPU1` only, preserving Core 1 `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW`)** + **`512 KiB`** TCP/socket buffers + **`16` idle AP modules unloaded (`+264 KiB` RAM)** | Offloads RX steering onto `CPU1` (`43.8 %` busy under `-P 4`) & reclaims kernel RAM cleanly |
+| **Diagnostics & Telemetry** | Minimal client/SSID list | **Native C `i29prod` v1.1.0 (`14.1 ms` local / `15.6 ms` HTTP `getFast`) + 24 h RAM ring buffer (`1.0 MiB` RSS)** + WAV600 airtime/channel util + GSWIP hardware MAC/Storm panel + short-press Reset button | **~9.6–10.5× faster polling**, zero Lua VM boot per poll, hardware-level switch & RF visibility |
 | **Homelab Metrics & Alerts** | None (vendor cloud telemetry only) | **Zero-Lua POSIX `/bin/sh` Prometheus `/cgi-bin/metrics` (`62.8 ms` avg, `42.6 ms` min)** (optional Bearer token) + **11-panel Grafana** + **Home Assistant** + **Health Guard Webhook** | Instant scrapes without Lua CPU spikes & rate-limited push alerts |
 | **Vendor Traps & Cloud Bloat** | `ucloud*`, `uhttpd_ap`, `apmng_svr`, `ssdpd`, `ntdd`, `type_identify`, `openlldpd` (~18 sockets), unused `/usr/bin/qos`, **weekly Sunday 03:00 reboot**, **15-min background Wi-Fi scan** | **Disabled / purged**; `schedulereboot`, `iw_scan.sh`, `check_openlldp_process.sh`, and idle `/etc/init.d/qos` removed (preserving Intel `qosd` & `iptv`) | Zero cloud phone-home, zero weekly forced reboots, zero 15-min Wi-Fi latency spikes |
 | **Security & Anti-Lockout** | None (no rate-limit, no config rollback) | **`sysctl` hardening + `iptables` SSH/Web rate-limit + 60s `configGuard` + 1-click `.tar.gz` backup + SSH key-only** | Brute-force protection & automatic rollback on misconfiguration |
@@ -56,7 +56,7 @@ Measured over **802.11ax 5 GHz (80 MHz channel 40, MCS 11, `1200 Mbps` PHY, `-35
 | **Keep-Alive HTML `/pro/`** | Total **`191.2 ms`** |
 | **Keep-Alive CSS `/pro/style.css`** | Total **`8.1 ms`** (`0 ms` TCP/TLS reuse) |
 | **Keep-Alive JS `/pro/app.js`** | Total **`30.0 ms`** (`0 ms` TCP/TLS reuse) |
-| **Native C `i29prod` `getFast` (local `ubus` / HTTP `/ubus`)** | **`14.13 ms`** local (`13.29 ms` min) • **`16.64 ms`** HTTP (`13.92 ms` min) |
-| **Native C `i29prod` `getHistory` (`720 × 30 s` ring buffer)** | **`8.99 ms`** HTTP (`/ubus`, `7.36 ms` min) |
-| **Zero-Lua `/cgi-bin/metrics` (Bearer `200`, `15.1 KiB`)** | **`62.80 ms`** avg (`42.55 ms` min) |
+| **Native C `i29prod` v1.1.0 `getFast` (local `ubus` / HTTP `/ubus`)** | **`14.13 ms`** local (`13.29 ms` min) • **`15.57–16.64 ms`** HTTP (`13.92 ms` min) |
+| **Native C `i29prod` `getHistory` (`2,880 × 30 s` 24 h ring buffer)** | **`8.07–8.99 ms`** HTTP (`/ubus`, `7.36 ms` min) |
+| **Zero-Lua `/cgi-bin/metrics` (Bearer `200`, `18.6 KiB` w/ WAV600)** | **`44.66–62.80 ms`** (`42.55 ms` min) |
 | **Lua `i29pro` `getFastStatus` / `getStatus` (baseline fallback)** | **`148.70–151.48 ms`** local • **`159.34 ms`** HTTP |
