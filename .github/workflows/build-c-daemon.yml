@@ -41,8 +41,12 @@ jobs:
       - name: Prepare matching libubox headers/stub and router libubus20210603
         run: |
           SDK=/tmp/openwrt-sdk
+          ls -la "$SDK/staging_dir"
           TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_mips32*' | head -n 1)
-          TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1)
+          [ -n "$TOOLCHAIN_DIR" ]
+          TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1 || true)
+          [ -n "$TARGET_DIR" ] || TARGET_DIR="$SDK/staging_dir/target-mips_mips32_musl"
+          echo "TOOLCHAIN_DIR=$TOOLCHAIN_DIR TARGET_DIR=$TARGET_DIR"
           export STAGING_DIR="$SDK/staging_dir"
           CC="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-gcc"
 
@@ -72,6 +76,7 @@ jobs:
           # 3. Cross-compile libubox.so with SONAME=libubox.so (matching router /lib/libubox.so)
           LIBUBOX_DIR="/tmp/owrt-src/libubox-${LIBUBOX_REV}"
           "$CC" -Os -fPIC -shared -EB -march=mips32 -mno-mips16 -msoft-float \
+            -DUSE_EPOLL -D_GNU_SOURCE \
             -Wl,-soname,libubox.so \
             -I"$TARGET_DIR/usr/include" \
             "$LIBUBOX_DIR/avl.c" \
@@ -101,7 +106,7 @@ jobs:
           make -C src/i29prod \
             CC="$CC" \
             STRIP="$STRIP" \
-            CFLAGS="-Os -EB -march=mips32 -mno-mips16 -msoft-float -I${TARGET_DIR}/usr/include" \
+            CFLAGS="-Os -EB -march=mips32 -mno-mips16 -msoft-float -isystem ${TARGET_DIR}/usr/include" \
             LDFLAGS="-EB -L${TARGET_DIR}/usr/lib -L${TARGET_DIR}/lib -Wl,-rpath-link,${TARGET_DIR}/usr/lib:${TARGET_DIR}/lib"
 
       - name: Verify ELF32-BE, zero MIPS16, interpreter, and DT_NEEDED compatibility
