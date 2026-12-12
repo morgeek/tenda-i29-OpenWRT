@@ -1,0 +1,132 @@
+#!/usr/bin/env lua
+
+local json = require "luci.jsonc"
+local fs   = require "nixio.fs"
+
+io.write("Content-Type: text/plain; version=0.0.4; charset=utf-8\r\n")
+io.write("Cache-Control: no-store\r\n\r\n")
+
+local function esc(v)
+	return tostring(v or ""):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n")
+end
+
+local function emit(name, help, mtype, lines)
+	io.write("# HELP " .. name .. " " .. help .. "\n")
+	io.write("# TYPE " .. name .. " " .. mtype .. "\n")
+	for _, l in ipairs(lines) do
+		io.write(l .. "\n")
+	end
+end
+
+local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/libexec/rpcd/i29pro call getStatus 2>/dev/null")
+local raw = p and p:read("*a") or ""
+if p then p:close() end
+
+local ok, data = pcall(json.parse, raw)
+if not ok or type(data) ~= "table" then
+	io.write("# ERROR failed to query i29pro status\n")
+	os.exit(0)
+end
+
+local th = data.thermal or {}
+if th.temp_c ~= nil then
+	emit("i29_radio_temp_celsius", "Intel Wave Wi-Fi 6 radio temperature in Celsius", "gauge", {
+		"i29_radio_temp_celsius " .. tostring(th.temp_c)
+	})
+end
+emit("i29_radio_thermal_guard_running", "Thermal protection script running (1=yes, 0=no)", "gauge", {
+	"i29_radio_thermal_guard_running " .. (th.guard_running and "1" or "0")
+})
+
+local ppa = data.ppa or {}
+emit("i29_ppa_lan_enabled", "Intel PPA LAN hardware offload enabled", "gauge", {
+	"i29_ppa_lan_enabled " .. (ppa.lan_enabled and "1" or "0")
+})
+emit("i29_ppa_wan_enabled", "Intel PPA WAN hardware offload enabled", "gauge", {
+	"i29_ppa_wan_enabled " .. (ppa.wan_enabled and "1" or "0")
+})
+emit("i29_ppa_lan_collisions", "Intel PPA LAN hash collision count", "gauge", {
+	"i29_ppa_lan_collisions " .. tostring(ppa.lan_collisions or 0)
+})
+emit("i29_ppa_wan_collisions", "Intel PPA WAN hash collision count", "gauge", {
+	"i29_ppa_wan_collisions " .. tostring(ppa.wan_collisions or 0)
+})
+
+local port_up, port_spd = {}, {}
+for _, pt in ipairs(data.ports or {}) do
+	local lbl = string.format('{port="%s",role="%s"}', esc(pt.name), esc(pt.role))
+	port_up[#port_up + 1] = "i29_switch_port_up" .. lbl .. " " .. (pt.up and "1" or "0")
+	port_spd[#port_spd + 1] = "i29_switch_port_speed_mbps" .. lbl .. " " .. tostring(pt.speed or 0)
+end
+if #port_up > 0 then
+	emit("i29_switch_port_up", "Ethernet switch port link state (1=up, 0=down)", "gauge", port_up)
+	emit("i29_switch_port_speed_mbps", "Ethernet switch port negotiated speed in Mbps", "gauge", port_spd)
+end
+
+local counts = {}
+local rinfo = {}
+for _, r in ipairs(data.radios or {}) do
+	counts[r.ifname] = 0
+	rinfo[r.ifname] = r
+end
+local sig_lines, rx_lines, tx_lines, ret_lines = {}, {}, {}, {}
+for _, s in ipairs(data.stations or {}) do
+	if counts[s.ifname] ~= nil then counts[s.ifname] = counts[s.ifname] + 1 end
+	local lbl = string.format('{band="%s",ifname="%s",mac="%s",ip="%s"}', esc(s.band), esc(s.ifname), esc(s.mac), esc(s.ip))
+	if s.signal ~= nil then
+		sig_lines[#sig_lines + 1] = "i29_wifi_station_signal_dbm" .. lbl .. " " .. tostring(s.signal)
+	end
+	if s.rx_bytes ~= nil then
+		rx_lines[#rx_lines + 1] = "i29_wifi_station_rx_bytes_total" .. lbl .. " " .. tostring(s.rx_bytes)
+	end
+	if s.tx_bytes ~= nil then
+		tx_lines[#tx_lines + 1] = "i29_wifi_station_tx_bytes_total" .. lbl .. " " .. tostring(s.tx_bytes)
+	end
+	if s.tx_retries ~= nil then
+		ret_lines[#ret_lines + 1] = "i29_wifi_station_tx_retries_total" .. lbl .. " " .. tostring(s.tx_retries)
+	end
+end
+
+local cnt_lines = {}
+for ifn, r in pairs(rinfo) do
+	cnt_lines[#cnt_lines + 1] = string.format('i29_wifi_stations_count{band="%s",ifname="%s",ssid="%s"} %d',
+		esc(r.band), esc(ifn), esc(r.ssid), counts[ifn] or 0)
+end
+if #cnt_lines > 0 then emit("i29_wifi_stations_count", "Associated Wi-Fi stations per radio", "gauge", cnt_lines) end
+if #sig_lines > 0 then emit("i29_wifi_station_signal_dbm", "Station signal strength in dBm", "gauge", sig_lines) end
+if #rx_lines > 0 then emit("i29_wifi_station_rx_bytes_total", "Station received bytes", "counter", rx_lines) end
+if #tx_lines > 0 then emit("i29_wifi_station_tx_bytes_total", "Station transmitted bytes", "counter", tx_lines) end
+if #ret_lines > 0 then emit("i29_wifi_station_tx_retries_total", "Station TX retry count", "counter", ret_lines) end
+
+local net_dev = fs.readfile("/proc/net/dev") or ""
+local WATCH_IF = { ["br-lan"] = true, ["eth1"] = true, ["eth0_4"] = true, ["wlan0.1"] = true, ["wlan2.1"] = true }
+local n_rx, n_tx = {}, {}
+for line in net_dev:gmatch("[^\n]+") do
+	local ifn, rest = line:match("^%s*([^:%s]+):%s*(.+)$")
+	if ifn and WATCH_IF[ifn] then
+		local vals = {}
+		for num in rest:gmatch("%d+") do vals[#vals + 1] = num end
+		if #vals >= 9 then
+			n_rx[#n_rx + 1] = string.format('i29_net_rx_bytes_total{iface="%s"} %s', esc(ifn), vals[1])
+			n_tx[#n_tx + 1] = string.format('i29_net_tx_bytes_total{iface="%s"} %s', esc(ifn), vals[9])
+		end
+	end
+end
+if #n_rx > 0 then
+	emit("i29_net_rx_bytes_total", "Network interface RX bytes", "counter", n_rx)
+	emit("i29_net_tx_bytes_total", "Network interface TX bytes", "counter", n_tx)
+end
+
+local sys = data.system or {}
+emit("i29_memory_total_bytes", "Total RAM bytes", "gauge", { "i29_memory_total_bytes " .. tostring((sys.mem_total_kb or 0) * 1024) })
+emit("i29_memory_free_bytes", "Free RAM bytes", "gauge", { "i29_memory_free_bytes " .. tostring((sys.mem_free_kb or 0) * 1024) })
+emit("i29_memory_available_bytes", "Available RAM bytes", "gauge", { "i29_memory_available_bytes " .. tostring((sys.mem_avail_kb or 0) * 1024) })
+emit("i29_overlay_total_bytes", "JFFS2 overlay total bytes", "gauge", { "i29_overlay_total_bytes " .. tostring((sys.overlay_tot_kb or 0) * 1024) })
+emit("i29_overlay_used_bytes", "JFFS2 overlay used bytes", "gauge", { "i29_overlay_used_bytes " .. tostring((sys.overlay_use_kb or 0) * 1024) })
+emit("i29_overlay_available_bytes", "JFFS2 overlay available bytes", "gauge", { "i29_overlay_available_bytes " .. tostring((sys.overlay_avl_kb or 0) * 1024) })
+emit("i29_uptime_seconds", "System uptime in seconds", "counter", { "i29_uptime_seconds " .. tostring(sys.uptime_sec or 0) })
+
+local l1, l5, l15 = tostring(sys.load or "0 0 0"):match("^(%S+)%s+(%S+)%s+(%S+)")
+emit("i29_cpu_load1", "1-minute CPU load average", "gauge", { "i29_cpu_load1 " .. tostring(l1 or 0) })
+emit("i29_cpu_load5", "5-minute CPU load average", "gauge", { "i29_cpu_load5 " .. tostring(l5 or 0) })
+emit("i29_cpu_load15", "15-minute CPU load average", "gauge", { "i29_cpu_load15 " .. tostring(l15 or 0) })

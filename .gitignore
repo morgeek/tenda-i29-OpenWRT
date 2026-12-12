@@ -1,0 +1,13 @@
+# Never commit proprietary manufacturer firmware or personal backups/credentials
+*.bin
+*.cfg
+firmware/
+mtd_backups*/
+
+# Build artifacts
+.work/
+*.sqsh
+*.payload
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,330 @@
+#!/usr/bin/env lua
+
+local json = require "luci.jsonc"
+local fs   = require "nixio.fs"
+
+local function readfile(path)
+	local s = fs.readfile(path)
+	return s and (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function writefile(path, val)
+	local f = io.open(path, "w")
+	if not f then return false end
+	f:write(val)
+	f:close()
+	return true
+end
+
+local function exec_out(cmd)
+	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
+	if not p then return "" end
+	local out = p:read("*a") or ""
+	p:close()
+	return out
+end
+
+local function unquote(v)
+	if not v then return "" end
+	return (v:gsub("^'(.*)'$", "%1"):gsub('^"(.*)"$', "%1"))
+end
+
+local function parse_switch_port(dev, port_id, name, role)
+	local out = exec_out(string.format("switch_cli dev=%d GSW_PORT_LINK_CFG_GET nPortId=%d", dev, port_id))
+	local elink = tonumber(out:match("eLink:%s*(%d+)"))
+	local speed = tonumber(out:match("eSpeed:%s*(%d+)"))
+	local duplex = tonumber(out:match("eDuplex:%s*(%d+)"))
+	local up = (elink == 0)
+	return {
+		name   = name,
+		role   = role,
+		up     = up,
+		speed  = up and speed or 0,
+		duplex = (duplex == 0) and "Full" or "Half"
+	}
+end
+
+local function read_leds()
+	local g_trig = readfile("/sys/class/leds/green_led/trigger") or ""
+	local active_trig = g_trig:match("%[([^%]]+)%]") or "none"
+	return {
+		green_brightness = tonumber(readfile("/sys/class/leds/green_led/brightness") or "0") or 0,
+		red_brightness   = tonumber(readfile("/sys/class/leds/red_led/brightness") or "0") or 0,
+		green_trigger    = active_trig
+	}
+end
+
+local function read_vlan_summary()
+	local u = exec_out("uci show vlan")
+	local enabled = (unquote(u:match("vlan%.global%.enable=([^\n]+)")) == "1")
+	local trunk_port = unquote(u:match("vlan%.global%.trunk_port=([^\n]+)"))
+	local trunk_flag = (unquote(u:match("vlan%.global%.lan0_trunkflag=([^\n]+)")) == "1")
+	local mgr_vlan = tonumber(unquote(u:match("vlan%.mgr_vlan%.vlanid=([^\n]+)"))) or 1
+	local vlanlist = unquote(u:match("vlan%.global%.vlanlist=([^\n]+)"))
+	return {
+		enabled    = enabled,
+		trunk_port = trunk_port ~= "" and trunk_port or "eth1",
+		trunk_flag = trunk_flag,
+		mgr_vlan   = mgr_vlan,
+		vlanlist   = vlanlist
+	}
+end
+
+local function read_ssid_slots()
+	-- Only read safe non-secret fields; NEVER extract or expose option key/password.
+	local SAFE_FIELDS = {
+		device = true, ifname = true, ssid = true, disabled = true,
+		encryption = true, isolate = true, vlanid = true, mode = true
+	}
+	local slots = {}
+	local order = {}
+	local u = exec_out("uci show wireless")
+	for line in u:gmatch("[^\n]+") do
+		local sec, opt, val = line:match("^wireless%.(radio[01]_%d+)%.([%w_]+)=([^\n]+)$")
+		if sec and SAFE_FIELDS[opt] then
+			if not slots[sec] then
+				slots[sec] = { section = sec }
+				order[#order + 1] = sec
+			end
+			slots[sec][opt] = unquote(val)
+		end
+	end
+	local res = {}
+	for _, sec in ipairs(order) do
+		local s = slots[sec]
+		if (s.mode or "ap") == "ap" and not (s.ssid and s.ssid:match("^dump_ssid")) then
+			res[#res + 1] = {
+				section    = s.section,
+				band       = s.section:match("^radio1_") and "5 GHz" or "2.4 GHz",
+				ifname     = s.ifname or "-",
+				ssid       = s.ssid or "-",
+				disabled   = (s.disabled == "1"),
+				encryption = s.encryption or "none",
+				isolate    = (s.isolate == "1"),
+				vlanid     = tonumber(s.vlanid) or 0
+			}
+		end
+	end
+	return res
+end
+
+local function get_status()
+	local ps_out = exec_out("ps w")
+
+	-- Thermal (gPVT)
+	local pvt_raw = exec_out("iw wlan0 iwlwav gPVT")
+	local v_raw, t_c = pvt_raw:match("gPVT:%s*(-?%d+)%s+(-?%d+)")
+	local thermal = {
+		temp_c        = tonumber(t_c),
+		raw           = tonumber(v_raw),
+		low_c         = 105,
+		high_c        = 110,
+		guard_running = ps_out:find("limitTemperature.sh", 1, true) ~= nil
+	}
+
+	-- Intel PPA hardware offload
+	local ppa_raw = exec_out("ppacmd status")
+	local ppa = {
+		lan_enabled    = ppa_raw:find("LAN Acceleration:%s*enabled") ~= nil,
+		wan_enabled    = ppa_raw:find("WAN Acceleration:%s*enabled") ~= nil,
+		lan_max        = tonumber(ppa_raw:match("LAN max entries:(%d+)")) or 0,
+		lan_collisions = tonumber(ppa_raw:match("LAN max entries:%d+%(Collision:(%d+)%)")) or 0,
+		wan_max        = tonumber(ppa_raw:match("WAN max entries:(%d+)")) or 0,
+		wan_collisions = tonumber(ppa_raw:match("WAN max entries:%d+%(Collision:(%d+)%)")) or 0
+	}
+
+	-- Physical Ethernet ports (verified: eth1=dev1/port15, eth0_4=dev0/port5)
+	local ports = {
+		parse_switch_port(1, 15, "eth1", "gswr"),
+		parse_switch_port(0, 5, "eth0_4", "gswl")
+	}
+
+	-- ARP table map mac -> ip
+	local arp = {}
+	local arp_txt = fs.readfile("/proc/net/arp") or ""
+	for line in arp_txt:gmatch("[^\n]+") do
+		local ip, _, _, mac = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+		if ip and mac then
+			arp[mac:lower()] = ip
+		end
+	end
+
+	-- Active Wi-Fi 6 interfaces
+	local radios = {}
+	local iw_out = exec_out("iw dev")
+	local cur = nil
+	for line in iw_out:gmatch("[^\n]+") do
+		local ifn = line:match("^%s*Interface%s+(%S+)")
+		if ifn then
+			if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
+				radios[#radios + 1] = cur
+			end
+			cur = { ifname = ifn }
+		elseif cur then
+			local ssid = line:match("^%s*ssid%s+(.+)$")
+			if ssid then cur.ssid = ssid:gsub("%s+$", "") end
+			local typ = line:match("^%s*type%s+(%S+)")
+			if typ then cur.type = typ end
+			local ch, freq, width = line:match("^%s*channel%s+(%d+)%s+%((%d+)%s+MHz%),%s*width:%s*([^,]+)")
+			if ch then
+				cur.channel = tonumber(ch)
+				cur.freq    = tonumber(freq)
+				cur.width   = width
+				cur.band    = (tonumber(freq) >= 5000) and "5 GHz" or "2.4 GHz"
+			end
+			local txp = line:match("^%s*txpower%s+([%d%.]+)")
+			if txp then cur.txpower = tonumber(txp) end
+		end
+	end
+	if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
+		radios[#radios + 1] = cur
+	end
+
+	-- Stations across active AP interfaces
+	local stations = {}
+	for _, r in ipairs(radios) do
+		local dump = exec_out("iw dev " .. r.ifname .. " station dump")
+		local st = nil
+		for line in dump:gmatch("[^\n]+") do
+			local mac = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+			if mac then
+				if st then stations[#stations + 1] = st end
+				local ml = mac:lower()
+				st = {
+					ifname = r.ifname,
+					band   = r.band,
+					ssid   = r.ssid,
+					mac    = ml,
+					ip     = arp[ml] or "-"
+				}
+			elseif st then
+				local v
+				v = line:match("^%s*inactive time:%s*(%d+)")
+				if v then st.inactive_ms = tonumber(v) end
+				v = line:match("^%s*rx bytes:%s*(%d+)")
+				if v then st.rx_bytes = tonumber(v) end
+				v = line:match("^%s*tx bytes:%s*(%d+)")
+				if v then st.tx_bytes = tonumber(v) end
+				v = line:match("^%s*tx retries:%s*(%d+)")
+				if v then st.tx_retries = tonumber(v) end
+				v = line:match("^%s*tx failed:%s*(%d+)")
+				if v then st.tx_failed = tonumber(v) end
+				v = line:match("^%s*signal:%s*(-?%d+)")
+				if v then st.signal = tonumber(v) end
+				v = line:match("^%s*tx bitrate:%s*([^\r\n]+)")
+				if v then st.tx_bitrate = v:gsub("%s+$", "") end
+				v = line:match("^%s*connected time:%s*(%d+)")
+				if v then st.connected_sec = tonumber(v) end
+			end
+		end
+		if st then stations[#stations + 1] = st end
+	end
+
+	-- Memory, uptime, load, overlay
+	local meminfo = fs.readfile("/proc/meminfo") or ""
+	local mem_total = tonumber(meminfo:match("MemTotal:%s*(%d+)")) or 0
+	local mem_free  = tonumber(meminfo:match("MemFree:%s*(%d+)")) or 0
+	local mem_avail = tonumber(meminfo:match("MemAvailable:%s*(%d+)")) or 0
+
+	local uptime_s = tonumber((readfile("/proc/uptime") or "0"):match("^(%d+)")) or 0
+	local l1, l5, l15 = (readfile("/proc/loadavg") or "0 0 0"):match("^(%S+)%s+(%S+)%s+(%S+)")
+
+	local df_out = exec_out("df -k /overlay")
+	local ov_tot, ov_used, ov_avail, ov_pct = df_out:match("/dev/%S+%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+%%)")
+
+	local cpu_raw = fs.readfile("/proc/cpuinfo") or ""
+	local cpus = 0
+	for _ in cpu_raw:gmatch("processor%s*:") do cpus = cpus + 1 end
+
+	local services = {
+		dropbear = ps_out:find("/usr/sbin/dropbear", 1, true) ~= nil,
+		uhttpd   = ps_out:find("/usr/sbin/uhttpd", 1, true) ~= nil,
+		rpcd     = ps_out:find("/sbin/rpcd", 1, true) ~= nil,
+		steerd   = ps_out:find("steerd", 1, true) ~= nil,
+		thermal  = thermal.guard_running,
+		watchdog = ps_out:find("ap_watchdog.sh", 1, true) ~= nil,
+		tenda_ui = ps_out:find("/usr/sbin/httpd", 1, true) ~= nil,
+		ucloud   = ps_out:find("/bin/ucloud", 1, true) ~= nil
+	}
+
+	return {
+		thermal  = thermal,
+		ppa      = ppa,
+		ports    = ports,
+		radios   = radios,
+		stations = stations,
+		leds     = read_leds(),
+		vlan     = read_vlan_summary(),
+		ssids    = read_ssid_slots(),
+		system   = {
+			uptime_sec     = uptime_s,
+			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
+			cpus           = cpus,
+			mem_total_kb   = mem_total,
+			mem_free_kb    = mem_free,
+			mem_avail_kb   = mem_avail,
+			overlay_tot_kb = tonumber(ov_tot) or 0,
+			overlay_use_kb = tonumber(ov_used) or 0,
+			overlay_avl_kb = tonumber(ov_avail) or 0,
+			overlay_pct    = ov_pct or "0%",
+			services       = services
+		}
+	}
+end
+
+local methods = {
+	getStatus = {
+		call = function()
+			return get_status()
+		end
+	},
+	setLed = {
+		args = { mode = "string" },
+		call = function(args)
+			if args.mode == "off" then
+				writefile("/sys/class/leds/green_led/trigger", "none")
+				writefile("/sys/class/leds/red_led/trigger", "none")
+				writefile("/sys/class/leds/green_led/brightness", "0")
+				writefile("/sys/class/leds/red_led/brightness", "0")
+			elseif args.mode == "on" then
+				writefile("/sys/class/leds/red_led/trigger", "none")
+				writefile("/sys/class/leds/red_led/brightness", "0")
+				writefile("/sys/class/leds/green_led/trigger", "default-on")
+				writefile("/sys/class/leds/green_led/brightness", "1")
+			else
+				return { error = "Invalid mode (expected 'on' or 'off')" }
+			end
+			return { ok = true, leds = read_leds() }
+		end
+	}
+}
+
+local function parseInput()
+	local chunks = {}
+	while true do
+		local chunk = io.read(4096)
+		if not chunk then break end
+		chunks[#chunks + 1] = chunk
+	end
+	local data = table.concat(chunks)
+	if data == "" then return {} end
+	local ok, res = pcall(json.parse, data)
+	return (ok and type(res) == "table") and res or {}
+end
+
+if arg[1] == "list" then
+	local rv = {}
+	for k, v in pairs(methods) do
+		rv[k] = v.args or {}
+	end
+	print((json.stringify(rv):gsub(":%[%]", ":{}")))
+elseif arg[1] == "call" then
+	local m = methods[arg[2]]
+	if not m then
+		print(json.stringify({ error = "Method not found" }))
+		os.exit(1)
+	end
+	local args = parseInput()
+	local res = m.call(args)
+	print(json.stringify(res))
+end

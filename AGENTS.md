@@ -1,0 +1,36 @@
+# AGENTS.md — Tenda i29 V1.0 Engineering & Firmware Guidelines
+
+Technical rules and verified invariants for any contributor or AI agent working on this repository. Read this before modifying scripts, packages, or firmware build logic.
+
+## Ground Rules
+
+1. **No proprietary firmware or personal data in Git:**
+   - **NEVER** commit original or rebuilt `.bin` firmware files, `.cfg` router config backups, SPI MTD dumps, private keys, or personal passwords. Keep all `.bin`/`.cfg` files outside the repo.
+   - Only open-source scripts, documentation, custom `luci-app-i29-pro` code, and official open-source OpenWrt 19.07.1 `.ipk` packages belong in Git.
+2. **Source of truth:** [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) supersedes older assumptions.
+
+## Binary & Architecture Constraints
+
+- **Target SoC:** Intel/Lantiq **GRX350/GRX500 (`xrx500`)**, `MIPS interAptiv (multi) V2.0`, big-endian MIPS32r2, `musl` soft-float (`ld-musl-mips-sf.so.1`), `128 MiB` usable RAM (`mem=128M@512M`), `16 MiB` SPI NOR.
+- **ZERO MIPS16 instructions:** The i29 CPU implements `dsp mt eva` ASEs and **does not support MIPS16e**. Always fetch `mips_mips32` (`0x50001005`) packages from OpenWrt 19.07.1 — never `mips_24kc` (`0x74001005` causes `Bus error` / `SIGBUS`, except `dropbear` which happens to be `0x70001005`).
+- **Keep the factory `4.9.206` kernel byte-identical (`0x40..0x200040`):** Internal kernel uImage uses standard zlib CRC32 and boots Wi-Fi 6 (`mtlk.ko`) + Intel PPA hardware offload (`ppa_api.ko`, `MPEFW` on CPU#3).
+- **Preserve critical runtime invariants:**
+  - `lib/modules/4.9.206/mtlk.ko`, `ppa_api.ko`, `/lib/firmware/*`
+  - `usr/sbin/read_img` + `usr/lib/libsafec-3.3.so.3` + `etc/uci-defaults/13_fix_group_user` + `usr/lib/opkg/info/*.control` (needed for Wi-Fi 6 calibration & `nwk` user)
+  - `sbin/limitTemperature.sh` (thermal protection at `105–110 °C`)
+  - `etc/sh/ap_watchdog.sh`, `bin/steerd`, `usr/bin/switch_cli`, `sbin/ubusd`, `usr/sbin/hostapd`
+- **`ubusd` socket compatibility:** Factory `ubusd` binds `/var/run/ubus/ubus.sock`. Configure `rpcd.@rpcd[0].socket` and `uhttpd.main.ubus_socket` accordingly and symlink `/var/run/ubus.sock` in `/etc/rc.local`.
+
+## Image Format & Tooling (`build_final.py`, `tools/build_pro_firmware.py`)
+
+- `0x00..0x40`: Tenda external uImage-like wrapper (`magic=0x27051956`, `sig@0x20=0200000001064010`, sizes `@0x0c` and `@0x28`, reflected CRC32 poly **`0xebb480e0`** at `@0x18` `dcrc` and `@0x04` `hcrc`).
+- `0x40..0x200040`: Internal `2 MiB` kernel uImage (standard zlib CRC32, keep untouched).
+- `0x200040..EOF`: SquashFS v4.0 XZ, `-b 262144` (`--b256`).
+- **Case-sensitive filesystem required:** Running `unsquashfs`/`mksquashfs` on macOS requires a case-sensitive volume (Linux recommended). Non-root builds must preserve `0/0` ownership and `/dev/console` (`c 600 0 0 5 1`).
+- **Static inspection on macOS:** Use `tools/verify_core.py`, `tools/mdis.py`, and `tools/build_pro_firmware.py --analyze` (uses `PySquashfsImage`).
+
+## Recovery Paths
+
+- **UART serial:** `ttyLTQ0`, `115200 8N1`, 3.3 V USB-TTL (`J4` candidate pads shown in `i29-pcb-photos/6_i29_candidate_header_J4.jpg`).
+- **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.1.1`, `serverip=192.168.1.66`; split original firmware into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before flashing via `update_kernel` / `update_rootfs`.
+- **OpenWrt Failsafe:** 2-second boot window via `reset` button or serial (`192.168.1.1/24`), then `firstboot -y && reboot`.

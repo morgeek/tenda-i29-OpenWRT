@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""
+Alternative clean firmware generator & static footprint analyzer for Tenda i29 V1.0.
+
+Keeps the factory MIPS UGW 4.9.206 kernel + Intel Wave Wi-Fi 6 + PPA hardware
+offload invariants 100% intact, purges Tenda telemetry/GoAhead/ATE bloat from
+SquashFS (/rom), embeds Core Pro (Dropbear, dnsmasq, iperf3, https-dns-proxy),
+LuCI + Material theme + luci-app-i29-pro (/cgi-bin/metrics), and produces an
+upload-ready Tenda wrapped image (`0x40` header, poly `0xebb480e0`, `-b 262144`).
+
+Modes:
+  --analyze IN.bin        Static dry-run analysis (runs on macOS via PySquashfsImage)
+  --build IN.bin OUT.bin  Full SquashFS rebuild (requires unsquashfs + mksquashfs)
+"""
+import argparse
+import crypt
+import glob
+import hashlib
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zlib
+
+HDR = 0x40
+KERN_END = 0x200040
+UIMAGE_MAGIC = 0x27051956
+SQSH_MAGIC = b"hsqs"
+ORDER_PATTERN = bytes.fromhex("0200000001064010")
+TENDA_POLY = 0xebb480e0
+ROOTFS_PART_SIZE = 12 * 1024 * 1024
+MIN_OVERLAY_MARGIN = 2 * 1024 * 1024
+
+PURGE_PATHS = [
+    "usr/sbin/httpd",
+    "etc/init.d/httpd",
+    "etc/rc.d/S98httpd",
+    "www/web",
+    "bin/ucloud",
+    "etc/init.d/ucloud",
+    "etc/rc.d/S98ucloud",
+    "usr/bin/ucloud_ctl",
+    "etc/init.d/ucloud_ctl",
+    "etc/rc.d/S90ucloud_ctl",
+    "etc/init.d/time_check_ucloud",
+    "etc/rc.d/S100time_check_ucloud",
+    "bin/uhttpd_ap",
+    "etc/init.d/uhttpd_ap",
+    "etc/rc.d/S120uhttpd_ap",
+    "bin/apmng_svr",
+    "etc/init.d/apmng_svr",
+    "etc/rc.d/S98apmng_svr",
+    "bin/ssdpd",
+    "etc/init.d/ssdpd",
+    "etc/rc.d/S91ssdpd",
+    "bin/ntdd",
+    "etc/init.d/ntdd",
+    "etc/rc.d/S92ntdd",
+    "bin/type_identify",
+    "etc/init.d/type_identify",
+    "etc/rc.d/S97type_identify",
+    "bin/ate",
+]
+
+REQUIRED_INVARIANTS = [
+    "lib/modules/4.9.206/mtlk.ko",
+    "lib/modules/4.9.206/ppa_api.ko",
+    "usr/sbin/read_img",
+    "usr/lib/libsafec-3.3.so.3",
+    "sbin/limitTemperature.sh",
+    "etc/sh/ap_watchdog.sh",
+    "bin/steerd",
+    "usr/bin/switch_cli",
+    "sbin/ubusd",
+    "usr/sbin/hostapd",
+    "etc/uci-defaults/13_fix_group_user",
+    "etc/passwd",
+]
+
+REQUIRED_PASSWD_USERS = ("dnsmasq",)
+
+_TBL = []
+for _b in range(256):
+    _c = _b
+    for _ in range(8):
+        _c = (_c >> 1) ^ TENDA_POLY if _c & 1 else _c >> 1
+    _TBL.append(_c & 0xFFFFFFFF)
+
+
+def tenda_crc(buf):
+    c = 0xFFFFFFFF
+    for ch in buf:
+        c = _TBL[(c ^ ch) & 0xFF] ^ (c >> 8)
+        c &= 0xFFFFFFFF
+    return c ^ 0xFFFFFFFF
+
+
+def tenda_hcrc(hdr64):
+    h = bytearray(hdr64[:HDR])
+    h[0x04:0x08] = b"\0\0\0\0"
+    return tenda_crc(bytes(h))
+
+
+def be32(b, o):
+    return struct.unpack_from(">I", b, o)[0]
+
+
+def verify_input_firmware(raw):
+    if len(raw) < KERN_END + 1024:
+        sys.exit(f"ERR: input too small ({len(raw)} bytes)")
+    if be32(raw, 0) != UIMAGE_MAGIC or be32(raw, 0x40) != UIMAGE_MAGIC:
+        sys.exit("ERR: invalid external or internal uImage magic")
+    if raw[0x20:0x28] != ORDER_PATTERN:
+        sys.exit(f"ERR: unexpected signature @0x20: {raw[0x20:0x28].hex()}")
+    if tenda_crc(raw[HDR:]) != be32(raw, 0x18) or tenda_hcrc(raw[:HDR]) != be32(raw, 0x04):
+        sys.exit("ERR: input Tenda CRC mismatch")
+    if raw[KERN_END:KERN_END + 4] != SQSH_MAGIC:
+        sys.exit("ERR: missing SquashFS magic @0x200040")
+
+
+def collect_repo_payload(repo_root):
+    ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk"))
+    i29_files = sorted(
+        p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True) if os.path.isfile(p)
+    )
+    if not ipks:
+        sys.exit(f"ERR: no .ipk files found under {repo_root}/packages/")
+    return ipks, i29_files
+
+
+def analyze(in_path, repo_root):
+    from PySquashfsImage import SquashFsImage
+
+    raw = open(in_path, "rb").read()
+    verify_input_firmware(raw)
+    ipks, i29_files = collect_repo_payload(repo_root)
+
+    img = SquashFsImage.from_file(in_path, offset=KERN_END)
+    orig_files = {}
+
+    def walk(node):
+        for it in node.iterdir():
+            rel = it.path.lstrip("/")
+            if it.is_dir:
+                walk(it)
+            else:
+                orig_files[rel] = it.size if it.is_file else 0
+                if rel == "etc/passwd" and it.is_file:
+                    orig_files["_passwd_txt"] = it.read_bytes().decode("utf-8", errors="replace")
+
+    walk(img.root)
+    img.close()
+
+    # Check invariants
+    missing_inv = [p for p in REQUIRED_INVARIANTS if p not in orig_files]
+    passwd_txt = orig_files.get("_passwd_txt", "")
+    missing_usr = [u for u in REQUIRED_PASSWD_USERS if f"{u}:" not in passwd_txt]
+    if missing_inv or missing_usr:
+        sys.exit(f"ERR: invariant check failed! files={missing_inv} users={missing_usr}")
+
+    # Measure purged uncompressed bytes
+    purged_count = 0
+    purged_bytes = 0
+    for rel, sz in orig_files.items():
+        if rel.startswith("_"):
+            continue
+        for p in PURGE_PATHS:
+            if rel == p or rel.startswith(p.rstrip("/") + "/"):
+                purged_count += 1
+                purged_bytes += sz
+                break
+
+    # Measure added uncompressed bytes from IPKs + luci-app-i29-pro
+    added_files = 0
+    added_bytes = 0
+    ipk_compressed = 0
+    for ipk in ipks:
+        ipk_compressed += os.path.getsize(ipk)
+        with tarfile.open(ipk, "r:*") as tf:
+            dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
+            for m in dtf.getmembers():
+                if m.isfile():
+                    added_files += 1
+                    added_bytes += m.size
+    for f in i29_files:
+        added_files += 1
+        added_bytes += os.path.getsize(f)
+
+    orig_sqsh = len(raw) - KERN_END
+    # Empirical XZ ratio ~0.35 on web/bin/scripts; conservative estimate
+    est_saved_xz = int(purged_bytes * 0.35)
+    est_added_xz = int(added_bytes * 0.42)
+    est_sqsh = orig_sqsh - est_saved_xz + est_added_xz
+    est_overlay_free = ROOTFS_PART_SIZE - est_sqsh
+
+    print(f"=== Static Pro Firmware Analysis ({os.path.basename(in_path)}) ===")
+    print(f"  Input total size      : {len(raw):,} B (SquashFS: {orig_sqsh:,} B)")
+    print(f"  Invariants check      : PASS ({len(REQUIRED_INVARIANTS)} critical files + users {REQUIRED_PASSWD_USERS})")
+    print(f"  Purgeable bloatware   : {purged_count} files, {purged_bytes:,} B uncompressed (~{purged_bytes/1024:.1f} KiB)")
+    print(f"  Embedded Pro+LuCI     : {len(ipks)} .ipks ({ipk_compressed:,} B) + {len(i29_files)} i29-pro files = {added_bytes:,} B uncompressed")
+    print(f"  Net uncompressed delta: {added_bytes - purged_bytes:+,} B")
+    print(f"  Est. SquashFS XZ      : ~{est_sqsh:,} B ({est_sqsh/1024/1024:.2f} MiB)")
+    print(f"  Est. /overlay free    : ~{est_overlay_free:,} B ({est_overlay_free/1024/1024:.2f} MiB out of 12.00 MiB rootfs)")
+    print("\nNote: full .bin image packing requires Linux `unsquashfs` + `mksquashfs` (run `--build IN.bin OUT.bin`).")
+
+
+def md5_crypt_pw(pw):
+    salt = re.sub(r"[^a-zA-Z0-9./]", "A", hashlib.sha256(pw.encode()).hexdigest()[:8])
+    return crypt.crypt(pw, f"$1${salt}")
+
+
+def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
+    for tool in ("unsquashfs", "mksquashfs"):
+        if not shutil.which(tool):
+            sys.exit(f"ERR: `{tool}` not found in PATH. Run `--build` on Linux (or Docker/multipass) with squashfs-tools.")
+
+    raw = open(in_path, "rb").read()
+    verify_input_firmware(raw)
+    ipks, i29_files = collect_repo_payload(repo_root)
+
+    with tempfile.TemporaryDirectory(prefix="i29_pro_build_") as td:
+        sq_in = os.path.join(td, "orig.sqsh")
+        sq_out = os.path.join(td, "pro.sqsh")
+        rootfs = os.path.join(td, "rootfs")
+        open(sq_in, "wb").write(raw[KERN_END:])
+
+        subprocess.run(["unsquashfs", "-no-xattrs", "-d", rootfs, sq_in], check=True)
+
+        # 1. Purge Tenda bloat
+        for p in PURGE_PATHS:
+            target = os.path.join(rootfs, p)
+            if os.path.lexists(target):
+                if os.path.isdir(target) and not os.path.islink(target):
+                    shutil.rmtree(target)
+                else:
+                    os.unlink(target)
+
+        cron_root = os.path.join(rootfs, "etc/crontabs/root")
+        if os.path.isfile(cron_root):
+            lines = [l for l in open(cron_root).read().splitlines() if "check_ucloud_process.sh" not in l]
+            open(cron_root, "w").write("\n".join(lines) + ("\n" if lines else ""))
+
+        # 2. Extract IPKs into rootfs
+        for ipk in ipks:
+            with tarfile.open(ipk, "r:*") as tf:
+                dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
+                dtf.extractall(rootfs)
+
+        # Create dropbear multi-call symlinks
+        for lnk in ("usr/bin/dropbearkey", "usr/bin/dbclient", "usr/bin/ssh", "usr/bin/scp"):
+            lp = os.path.join(rootfs, lnk)
+            if not os.path.lexists(lp):
+                os.symlink("/usr/sbin/dropbear", lp)
+        os.makedirs(os.path.join(rootfs, "etc/dropbear"), mode=0o700, exist_ok=True)
+
+        # 3. Copy luci-app-i29-pro
+        src_base = os.path.join(repo_root, "luci-app-i29-pro")
+        for f in i29_files:
+            rel = os.path.relpath(f, src_base)
+            dst = os.path.join(rootfs, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(f, dst)
+
+        # 4. Pre-configure root password, ubus symlink in rc.local, rpcd/uhttpd/luci configs, and init symlinks
+        sh_path = os.path.join(rootfs, "etc/shadow")
+        sh_lines = open(sh_path).read().splitlines()
+        new_hash = md5_crypt_pw(root_pw)
+        sh_lines[0] = f"root:{new_hash}:18261:0:99999:7:::"
+        open(sh_path, "w").write("\n".join(sh_lines) + "\n")
+
+        rc_local = os.path.join(rootfs, "etc/rc.local")
+        rc_txt = open(rc_local).read()
+        if "/var/run/ubus.sock" not in rc_txt:
+            rc_txt = rc_txt.replace("exit 0", "[ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock\nexit 0")
+            open(rc_local, "w").write(rc_txt)
+
+        # Disable dnsmasq & https-dns-proxy by default (safe in AP mode)
+        for s_link in glob.glob(os.path.join(rootfs, "etc/rc.d/S*dnsmasq")) + glob.glob(os.path.join(rootfs, "etc/rc.d/S*https-dns-proxy")):
+            os.unlink(s_link)
+
+        # Enable dropbear, rpcd, uhttpd in rc.d
+        rcd = os.path.join(rootfs, "etc/rc.d")
+        for sname, target in [("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]:
+            sp = os.path.join(rcd, sname)
+            if not os.path.lexists(sp):
+                os.symlink(target, sp)
+        if keep_telnet:
+            tp = os.path.join(rcd, "S50telnet")
+            if not os.path.lexists(tp):
+                os.symlink("../init.d/telnet", tp)
+
+        # Configure rpcd socket + uhttpd port 80/no https redirect + luci Material theme defaults
+        rpcd_cfg = os.path.join(rootfs, "etc/config/rpcd")
+        if os.path.isfile(rpcd_cfg):
+            open(rpcd_cfg, "w").write(open(rpcd_cfg).read().replace("/var/run/ubus.sock", "/var/run/ubus/ubus.sock"))
+
+        uhttpd_cfg = os.path.join(rootfs, "etc/config/uhttpd")
+        if os.path.isfile(uhttpd_cfg):
+            lines = []
+            for l in open(uhttpd_cfg).read().splitlines():
+                if "listen_https" in l and not l.lstrip().startswith("#"):
+                    continue
+                if "redirect_https" in l:
+                    l = "\toption redirect_https\t0"
+                lines.append(l)
+            lines.insert(3, "\toption ubus_socket\t/var/run/ubus/ubus.sock")
+            open(uhttpd_cfg, "w").write("\n".join(lines) + "\n")
+
+        # 5. Assert all invariants survive purge + overlay
+        for inv in REQUIRED_INVARIANTS:
+            assert os.path.lexists(os.path.join(rootfs, inv)), f"Invariant lost: {inv}"
+        p_txt = open(os.path.join(rootfs, "etc/passwd")).read()
+        for u in REQUIRED_PASSWD_USERS:
+            assert f"{u}:" in p_txt, f"User lost from passwd: {u}"
+
+        # 6. Pack SquashFS with factory parameters (-comp xz -b 262144)
+        subprocess.run(["mksquashfs", rootfs, sq_out, "-comp", "xz", "-b", "262144", "-noappend"], check=True)
+        sq_bytes = open(sq_out, "rb").read()
+        assert len(sq_bytes) <= ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN, (
+            f"SquashFS too large ({len(sq_bytes)} B) for {ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN} B budget"
+        )
+
+        # 7. Assemble Tenda image with identical kernel + updated outer 0x40 header
+        kernel_block = raw[HDR:KERN_END]
+        payload = kernel_block + sq_bytes
+        hdr = bytearray(raw[:HDR])
+        total_len = HDR + len(payload)
+        struct.pack_into(">I", hdr, 0x0C, len(payload))
+        struct.pack_into(">I", hdr, 0x18, tenda_crc(payload))
+        struct.pack_into(">I", hdr, 0x28, total_len)
+        struct.pack_into(">I", hdr, 0x04, tenda_hcrc(hdr))
+
+        out_bytes = bytes(hdr) + payload
+        open(out_path, "wb").write(out_bytes)
+        print(f"SUCCESS: wrote {out_path} ({len(out_bytes):,} B, SquashFS {len(sq_bytes):,} B, free /overlay {ROOTFS_PART_SIZE - len(sq_bytes):,} B, sha256={hashlib.sha256(out_bytes).hexdigest()})")
+
+
+def main():
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ap = argparse.ArgumentParser(description="Tenda i29 V1.0 Pro Firmware Analyzer & Builder")
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--analyze", metavar="IN_BIN", help="Static analysis only (works on macOS)")
+    mode.add_argument("--build", nargs=2, metavar=("IN_BIN", "OUT_BIN"), help="Build clean Pro .bin (Linux unsquashfs+mksquashfs)")
+    ap.add_argument("--root-pw", default=os.environ.get("ROOT_PW", "Tenda"), help="Root password in built firmware (default: env ROOT_PW or 'Tenda')")
+    ap.add_argument("--keep-telnet", action="store_true", help="Keep Telnet enabled in built firmware")
+    args = ap.parse_args()
+
+    if args.analyze:
+        analyze(args.analyze, repo_root)
+    else:
+        build(args.build[0], args.build[1], repo_root, args.root_pw, args.keep_telnet)
+
+
+if __name__ == "__main__":
+    main()

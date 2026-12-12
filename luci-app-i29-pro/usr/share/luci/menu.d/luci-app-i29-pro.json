@@ -1,0 +1,13 @@
+{
+	"admin/status/i29pro": {
+		"title": "i29 Pro Hardware",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "i29pro/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-i29-pro" ]
+		}
+	}
+}

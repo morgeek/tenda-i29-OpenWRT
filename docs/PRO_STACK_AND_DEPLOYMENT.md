@@ -1,0 +1,152 @@
+# OpenWrt Pro Stack, Deployment & Clean Firmware Builder
+
+Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), live post-flash deployment guide, Prometheus exporter setup, Multi-SSID/VLAN helper, and debloated firmware generator.
+
+---
+
+## 1. Core Pro Stack (`packages/`, 7 `.ipk`s, `335,033` B ≈ `327.2 KiB`)
+
+| Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
+|---|---:|---|---|---|
+| `dropbear_2019.78-2_mips_24kc.ipk` | 85,867 B | `0x70001005` (no) | SSH / SCP / SFTP — **verified live** | `40dc95d91673850f5c76c4608bd9f2b948c2295284b33ee84a6e133976fa41be` |
+| `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `dnsmasq`/`rpcd` dep (coexists with `/lib/libubus.so`) | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
+| `dnsmasq_2.80-16.3_mips_mips32.ipk` | 119,924 B | `0x50001005` (no) | Local DHCP / DNS — **verified live** | `a14104f681730087a9333b4070a59bba8fe9de99349cfc7eb303f6db30983635` |
+| `iperf3_3.7-1_mips_mips32.ipk` | 44,743 B | `0x50001005` (no) | Wi-Fi 6 / PPA throughput test — **verified live** | `3606bd69e4298cc67caadf2ad88174432348ff7e0da1d93c8126dfa5f0165bb` |
+| `libcares_1.15.0-5_mips_mips32.ipk` | 32,570 B | `0x50001005` (no) | `https-dns-proxy` dependency | `dc1cf8b8b40d2293b9f6fd86eb5495e8f45704fcd6fbb52d50d3c271c67b93b6` |
+| `libev_4.25-1_mips_mips32.ipk` | 21,680 B | `0x50001005` (no) | `https-dns-proxy` dependency | `054559b8bef37564a6b2ab86a49f7015d39eea5f4eaf33cba2cfed698b93d509` |
+| `https-dns-proxy_2021-09-27-1_mips_mips32.ipk` | 19,112 B | `0x50001005` (no) | DNS-over-HTTPS (DoH) — **verified live** | `0dea184d1e9d5572b43a682373caf969cceb9d2bba8150e0a59502f6c5b86a05` |
+
+---
+
+## 2. Full LuCI 19.07.1 + Material Stack (`packages/luci/`, 25 `.ipk`s, `587,216` B ≈ `573.5 KiB`)
+
+Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-full` + `luci-app-firewall` + `luci-theme-bootstrap` + `luci-theme-material`), zero MIPS16 (`0x50001005`), **verified live** on Tenda i29 V1.0 (`1.3 MiB` used / `1.7 MiB` free on `/overlay` including `luci-app-i29-pro`).
+
+- Requires `packages/libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` (`libjson-script` and `libnl-tiny` are already in factory `/rom`).
+- Sources: 17 `mips_mips32` packages from `19.07.1/packages/mips_mips32/{base,packages,luci}`, 2 `mips_mips32` packages from `19.07.1/targets/brcm63xx/generic/packages/` (`libiwinfo20181126`, `libiwinfo-lua`), and 6 architecture-independent `*_all.ipk` packages.
+
+<details>
+<summary>All 25 packages in <code>packages/luci/</code> (587,216 B)</summary>
+
+| Package | Size | SHA-256 |
+|---|---:|---|
+| `cgi-io_2021-09-08-98cef9dd-20_mips_mips32.ipk` | 9,658 B | `27f8762b4d77afa1d4fb453ad90852530f89933c6076904cd563b6cd57f6835c` |
+| `libiwinfo-lua_2019-10-16-07315b6f-1_mips_mips32.ipk` | 7,355 B | `a827e987cc8615f4bc56c930ba33376db2f701b83df690bc1999cd13164413cc` |
+| `libiwinfo20181126_2019-10-16-07315b6f-1_mips_mips32.ipk` | 33,306 B | `372b2f5c346d2bd1bb8151250105a229dcb100b46306ecc23a7aa91cb5cba268` |
+| `liblua5.1.5_5.1.5-3_mips_mips32.ipk` | 78,262 B | `02f6475bf8d735e5bd5178ca1c3c9c2ba06b9efc62bf8eec3f881bf9d6679fff` |
+| `liblucihttp-lua_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 4,225 B | `958132ad6ab0bfbc43a8557e0d142135c1d27db16eb0eeadbdde6d84b893f32c` |
+| `liblucihttp0_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 8,453 B | `22b7819ae8ff2927aeacef316fa93998c6aa2bbf49f5e430a536be88cc4575e5` |
+| `libubus-lua_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 7,363 B | `b09aa7519e2fc902dc8c27a397244da0583bab80f61b2a1f9a1f7ccfc31c9031` |
+| `lua_5.1.5-3_mips_mips32.ipk` | 5,672 B | `aa93c808523008d50fb2906f8e2064c4785c76641c2590bbeb23cc7c48c2832c` |
+| `luci-app-firewall_git-22.115.68448-712bc8e-1_all.ipk` | 14,667 B | `e27c4ca61c3ca50ea002db8ae7d61fd263c4f72ab1842a813a994c21c800b0ed` |
+| `luci-base_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 141,223 B | `21cf0b13b1e6491f827c61d17e548b31870997237c9d869265b76dd03533e79a` |
+| `luci-lib-ip_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 12,741 B | `0d83d60edcda2b17d0c870ef278d66c9bc387bea944b202dce6e746059004d2b` |
+| `luci-lib-jsonc_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 5,008 B | `c8d8499a7a213f20abbd20d76b1132d981e1b7856e87b4202db3168e36b96eb` |
+| `luci-lib-nixio_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 30,232 B | `a5dc459a7a7941447d694651c67fd37b55ff2731feb2a0cdf654363ea06d0d9c` |
+| `luci-mod-admin-full_git-22.115.68448-712bc8e-1_all.ipk` | 814 B | `907ab38b65fbfc9825f51ab8aa986937127895848ad9c153037e897571c805dd` |
+| `luci-mod-network_git-22.115.68448-712bc8e-1_all.ipk` | 33,497 B | `98df6e1138301c02b4086703b742fbd1970e59a4c30ef72ca1d86df0620e38ab` |
+| `luci-mod-status_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 24,722 B | `7af6416f0fcb99bfde1d643443c44f1cf4144bdf6c6168959302a3e7161c9d62` |
+| `luci-mod-system_git-22.115.68448-712bc8e-1_all.ipk` | 16,874 B | `a0d35e04ffc337210fe5d07615c13be10b850417464d3ccb7cddac4cb7eb407c` |
+| `luci-theme-bootstrap_git-22.115.68448-712bc8e-1_all.ipk` | 13,991 B | `aa699dfd7550c991f2563eed02002ad6426740c9ab4e6852f4e12c8523277351` |
+| `luci-theme-material_git-22.115.68448-712bc8e-1_all.ipk` | 55,285 B | `841cc4686c5eaa5fc16a186170481354ff28a5cb62f929e1bb25df71822d4aba` |
+| `rpcd-mod-file_2020-05-26-67c8a3fd-1_mips_mips32.ipk` | 7,985 B | `33fd02db637b813f60c54e622d916167418d467b05bbaa2e36bf0b8701d965dc` |
+| `rpcd-mod-iwinfo_2020-05-26-67c8a3fd-1_mips_mips32.ipk` | 7,903 B | `15a936d5c277f91c956f08dcbe013443bcbb01c8d7037f59d9df9846fbaa24d7` |
+| `rpcd-mod-luci_20201107_mips_mips32.ipk` | 14,222 B | `ba4a28776a6054815d2bb30a65ad3e446af3962bc744c10006e6cab944f9d44f` |
+| `rpcd_2020-05-26-67c8a3fd-1_mips_mips32.ipk` | 20,649 B | `41f9dd4b53164979d319b4fd3de4a59ba3a82960ec6b27cf76c8fb824afbf752` |
+| `uhttpd-mod-ubus_2020-10-01-3abcc891-1_mips_mips32.ipk` | 7,025 B | `6dbcb33e7f3bcf33bf23706a08687a4925cc16d14c7d03cd6daecae91d11e497` |
+| `uhttpd_2020-10-01-3abcc891-1_mips_mips32.ipk` | 26,084 B | `24473cf7cc011f0aa28a18320c5e6b4a9b67d01764bb9d9fe5319c29ca73991f` |
+
+</details>
+
+---
+
+## 3. Step-by-Step Post-Flash Deployment
+
+1. **Back up MTD partitions (`mtd0..mtd4`, `mtd8`) & `/etc/config/wireless` first** before making any persistent changes (`nc <MAC_IP> <PORT> < /dev/mtdXro` + `sha256sum` verification).
+2. **Install Core Pro (`tools/install_ipk.sh`):**
+   ```sh
+   sh install_ipk.sh packages/*.ipk
+   # Keep DHCP/DoH disabled while running as an AP on an existing LAN:
+   /etc/init.d/dnsmasq disable 2>/dev/null || true
+   /etc/init.d/https-dns-proxy disable 2>/dev/null || true
+   ```
+3. **Enable Dropbear SSH and close Telnet (`macOS` clients need `ssh-rsa` for Dropbear 2019.78):**
+   ```sh
+   /etc/init.d/dropbear enable && /etc/init.d/dropbear start
+   # Verify: ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROUTER_IP>
+   /etc/init.d/telnet disable && /etc/init.d/telnet stop
+   ```
+4. **Install LuCI + Material + `luci-app-i29-pro` (test on port `8080` first, then cut over to `80`):**
+   ```sh
+   cp -p /etc/config/wireless /etc/config/wireless.factory.bak
+   sh install_ipk.sh packages/luci/*.ipk
+   # Copy luci-app-i29-pro/{usr,www} onto /, chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics
+
+   for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootstrap \
+            /etc/uci-defaults/30_luci-theme-material /etc/uci-defaults/50_luci-mod-admin-full; do
+     [ -f "$s" ] && sh "$s" && rm -f "$s"
+   done
+
+   # Required for factory ubusd (/var/run/ubus/ubus.sock)
+   ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
+   grep -q '/var/run/ubus.sock' /etc/rc.local || \
+     sed -i '/^exit 0/i [ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock' /etc/rc.local
+   uci set rpcd.@rpcd[0].socket='/var/run/ubus/ubus.sock' && uci commit rpcd
+   uci set uhttpd.main.ubus_socket='/var/run/ubus/ubus.sock'
+   uci -q delete uhttpd.main.listen_http || true
+   uci add_list uhttpd.main.listen_http='0.0.0.0:8080'
+   uci -q delete uhttpd.main.listen_https || true
+   uci set uhttpd.main.redirect_https='0'
+   uci set luci.main.mediaurlbase='/luci-static/material'
+   uci commit uhttpd && uci commit luci
+   /etc/init.d/rpcd enable && /etc/init.d/rpcd restart
+   /etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
+   ```
+5. **Disable Tenda Cloud/Discovery Bloat & Switch LuCI to Port `80`:**
+   ```sh
+   for svc in time_check_ucloud ucloud ucloud_ctl uhttpd_ap apmng_svr ssdpd type_identify ntdd; do
+     [ -x "/etc/init.d/$svc" ] && /etc/init.d/$svc disable && /etc/init.d/$svc stop || true
+   done
+   grep -v 'check_ucloud_process.sh' /etc/crontabs/root > /etc/crontabs/root.new && \
+     mv /etc/crontabs/root.new /etc/crontabs/root && /etc/init.d/cron restart
+
+   /etc/init.d/httpd disable && /etc/init.d/httpd stop
+   uci -q delete uhttpd.main.listen_http || true
+   uci add_list uhttpd.main.listen_http='0.0.0.0:80'
+   uci commit uhttpd && /etc/init.d/uhttpd restart
+   passwd root
+   ```
+
+---
+
+## 4. `luci-app-i29-pro`, Prometheus & Multi-SSID Helper
+
+- **LuCI Dashboard:** `Status → i29 Pro Hardware` (`/cgi-bin/luci/admin/status/i29pro`), auto-polling every 5 s via `ubus` (`i29pro.getStatus` / `i29pro.setLed`).
+- **Prometheus Endpoint:** `http://<ROUTER_IP>/cgi-bin/metrics` (`Content-Type: text/plain; version=0.0.4`). Example `prometheus.yml` job:
+  ```yaml
+  scrape_configs:
+    - job_name: tenda_i29_pro
+      scrape_interval: 15s
+      metrics_path: /cgi-bin/metrics
+      static_configs:
+        - targets: ['192.168.1.7']
+  ```
+- **Multi-SSID / VLAN Helper (`tools/setup_guest_iot_ssid.sh`):** Defaults to `--dry-run`, backs up `/etc/config/wireless` to `/root/factory_backup/`, and configures secondary slots (`radio0_1` 2.4 GHz or `radio1_1` 5 GHz) with client isolation (`isolate=1`) and optional VLAN tag without touching primary SSIDs (`radio0_0`/`radio1_0`):
+  ```sh
+  sh setup_guest_iot_ssid.sh --band 24g --ssid IoT_LAN --key '<WPA2Password>' --isolate 1 [--vlan 30] [--apply]
+  ```
+
+---
+
+## 5. Alternative Clean Firmware Builder (`tools/build_pro_firmware.py`)
+
+Measured `--analyze` output on `US_i29V1.0in_V1.0.0.8(1975)ORIG.bin`:
+- **Invariants check:** PASS (`12` critical files + `dnsmasq` user)
+- **Purged vendor bloat:** `217` files = **`3,494,295` B (`~3,412.4 KiB`)** uncompressed
+- **Embedded Pro + LuCI + `i29-pro`:** `32` `.ipk`s (`922,249` B) + `5` files = **`2,431,303` B** uncompressed
+- **Net uncompressed delta:** **`-1,062,992` B** (est. `~8.26 MiB` SquashFS → **`~3.74 MiB` free `/overlay`** out of `12.00 MiB`)
+
+```sh
+python3 tools/build_pro_firmware.py --analyze US_i29V1.0in_V1.0.0.8_ORIG.bin
+ROOT_PW='<StrongPassword>' python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin
+```
