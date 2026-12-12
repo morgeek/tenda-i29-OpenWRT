@@ -304,6 +304,10 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                     prod_src = cp
                     break
         if prod_src and os.path.isfile(prod_src):
+            pb = open(prod_src, "rb").read()
+            assert pb[:4] == b"\x7fELF" and pb[4] == 1 and pb[5] == 2, f"i29prod is not ELF32-BE: {prod_src}"
+            assert struct.unpack_from(">H", pb, 18)[0] == 8, f"i29prod is not EM_MIPS: {prod_src}"
+            assert (struct.unpack_from(">I", pb, 36)[0] & 0x04000000) == 0, f"i29prod has MIPS16 flag: {prod_src}"
             pdst = os.path.join(rootfs, "usr/sbin/i29prod")
             os.makedirs(os.path.dirname(pdst), exist_ok=True)
             shutil.copy2(prod_src, pdst)
@@ -311,6 +315,9 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         pro_dir = os.path.join(rootfs, "www/pro")
         if os.path.isdir(pro_dir):
+            tools_dir = os.path.dirname(os.path.abspath(__file__))
+            if tools_dir not in sys.path:
+                sys.path.insert(0, tools_dir)
             from minify_pro import minify_dir
             minify_dir(pro_dir, pro_dir)
 

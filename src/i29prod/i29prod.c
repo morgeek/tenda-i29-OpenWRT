@@ -892,6 +892,22 @@ static void add_host(struct host_entry *hosts, int *n_hosts,
 	(*n_hosts)++;
 }
 
+static bool is_ipv4_chars(const char *s)
+{
+	int dots = 0;
+	size_t i = 0;
+
+	if (!s)
+		return false;
+	for (; s[i]; i++) {
+		if (s[i] == '.')
+			dots++;
+		else if (!isdigit((unsigned char)s[i]))
+			return false;
+	}
+	return dots == 3 && i >= 7 && i <= 15;
+}
+
 static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 				   const struct rdns_entry *rc, int n_rc)
 {
@@ -908,7 +924,7 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 		const struct rdns_entry *ent = NULL;
 		int ttl;
 
-		if (strcmp(ip, "-") == 0 || !isdigit((unsigned char)ip[0]))
+		if (!is_ipv4_chars(ip))
 			continue;
 		if (lookup_host(hosts, n_hosts, ip))
 			continue;

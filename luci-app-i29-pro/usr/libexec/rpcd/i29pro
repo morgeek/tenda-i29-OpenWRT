@@ -1899,15 +1899,22 @@ local methods = {
 		call = function(args)
 			local bc = (args.broadcast == true) and 1 or 0
 			local mc = (args.multicast == true) and 1 or 0
-			exec_out(string.format(
-				"switch_cli dev=1 GSW_QOS_STORM_CFG_SET nMeterId=0 bBroadcast=%d bMulticast=%d bUnknownUnicast=0",
-				bc, mc
-			))
+			if bc == 1 or mc == 1 then
+				exec_out("switch_cli dev=1 GSW_QOS_METER_CFG_SET bEnable=1 nMeterId=0 nCbs=65536 nEbs=65536 nRate=10000")
+				exec_out(string.format(
+					"switch_cli dev=1 GSW_QOS_STORM_CFG_SET nMeterId=0 bBroadcast=%d bMulticast=%d bUnknownUnicast=0",
+					bc, mc
+				))
+			else
+				exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_SET nMeterId=0 bBroadcast=0 bMulticast=0 bUnknownUnicast=0")
+				exec_out("switch_cli dev=1 GSW_QOS_METER_CFG_SET bEnable=0 nMeterId=0")
+			end
 			local s_out = exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET")
 			return {
-				ok        = true,
-				broadcast = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
-				multicast = (s_out:match("bMulticast:%s*(%u+)") == "TRUE")
+				ok              = true,
+				broadcast       = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
+				multicast       = (s_out:match("bMulticast:%s*(%u+)") == "TRUE"),
+				meter_rate_kbps = (bc == 1 or mc == 1) and 10000 or 0
 			}
 		end
 	},
