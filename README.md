@@ -94,6 +94,16 @@ tools/
 
 ## Quick Start
 
+### Easiest: let GitHub build the `.bin` for you (no Linux needed)
+
+1. **Fork** this repository.
+2. In your fork: **Actions → "Build Pro Firmware (.bin)" → Run workflow**, and paste the direct download URL of the **official Tenda i29 V1.0 firmware** (and optionally its SHA-256).
+3. Download the `i29-pro-firmware` artifact (`i29_pro.bin` + checksum) when the run finishes, then flash it through the stock web UI over wired Ethernet.
+
+Optionally add a repository secret `ROOT_PW` to set your own root password (default `Tenda`; change it on first login). The image is intentionally **not** published as a release asset: it embeds Tenda's proprietary kernel and Wi-Fi drivers, so it is built in *your* fork from firmware you download yourself.
+
+### Manual build
+
 > **Default root password:** Both `build_final.py` (`TELNET_PW`) and `tools/build_pro_firmware.py` (`ROOT_PW` / `--root-pw`) default to **`Tenda`** when omitted. You can override it via environment variable at build time, and you should **always change it immediately on first login with `passwd root`**.
 
 1. **Supply your own official Tenda i29 V1.0 `.bin`** (keep it outside this repository) and build the minimal Telnet-enabling image (`--b256` recommended, default root password `Tenda`):
