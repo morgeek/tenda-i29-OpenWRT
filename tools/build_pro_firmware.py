@@ -289,6 +289,10 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
             os.makedirs(os.path.dirname(hg_dst), exist_ok=True)
             shutil.copy2(hg, hg_dst)
             os.chmod(hg_dst, 0o755)
+        for exec_rel in ("usr/libexec/rpcd/i29pro", "www/cgi-bin/metrics", "etc/init.d/i29prod", "usr/sbin/i29prod"):
+            ep = os.path.join(rootfs, exec_rel)
+            if os.path.isfile(ep):
+                os.chmod(ep, 0o755)
 
         sysctl_dir = os.path.join(rootfs, "etc/sysctl.d")
         os.makedirs(sysctl_dir, exist_ok=True)
@@ -372,7 +376,10 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
 
         # Enable dropbear, rpcd, uhttpd in rc.d
         rcd = os.path.join(rootfs, "etc/rc.d")
-        for sname, target in [("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]:
+        rcd_links = [("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]
+        if os.path.isfile(os.path.join(rootfs, "usr/sbin/i29prod")):
+            rcd_links.append(("S60i29prod", "../init.d/i29prod"))
+        for sname, target in rcd_links:
             sp = os.path.join(rcd, sname)
             if not os.path.lexists(sp):
                 os.symlink(target, sp)

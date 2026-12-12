@@ -1,0 +1,2041 @@
+#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
+
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <libubox/blobmsg.h>
+#include <libubox/uloop.h>
+#include <libubus.h>
+
+#ifndef ARRAY_SIZE
+#define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
+#endif
+
+#define I29PROD_VERSION       "1.0.0"
+#define FAST_TICK_MS          2500
+#define MED_TICK_MS           10000
+#define SLOW_TICK_MS          30000
+#define HIST_CAP              720
+#define HIST_INTERVAL_SEC     30
+#define MAX_RADIOS            8
+#define MAX_STATIONS          128
+#define MAX_PORTS             2
+#define MAX_NETDEVS           5
+#define MAX_HOSTS             256
+#define MAX_ALERTS            12
+#define CMD_BUF_SZ            32768
+#define FILE_BUF_SZ           32768
+#define PROM_TMP_PATH         "/tmp/i29prod.prom.tmp"
+#define PROM_PATH             "/tmp/i29prod.prom"
+
+struct radio_info {
+	char ifname[24];
+	char ssid[68];
+	char type[16];
+	char width[24];
+	char band[16];
+	int channel;
+	int freq;
+	double txpower;
+	bool has_txpower;
+	int noise_dbm;
+	bool has_noise;
+	uint64_t disconnections;
+	bool has_disconn;
+	uint64_t rx_dropped;
+	bool has_rxd;
+};
+
+struct peer_flow {
+	char mac[20];
+	double tx_mbps;
+	double rx_mbps;
+	int rssi;
+	bool has_rssi;
+	int snr_db;
+	bool has_snr;
+};
+
+struct station_info {
+	char ifname[24];
+	char band[16];
+	char ssid[68];
+	char mac[20];
+	char ip[48];
+	char hostname[64];
+	int signal;
+	bool has_signal;
+	int snr_db;
+	bool has_snr;
+	double tx_mbps;
+	double rx_mbps;
+	char tx_bitrate[64];
+	uint64_t rx_bytes;
+	uint64_t tx_bytes;
+	uint32_t tx_retries;
+	uint32_t tx_failed;
+	uint32_t inactive_ms;
+	uint32_t connected_sec;
+};
+
+struct switch_port {
+	char name[16];
+	char role[16];
+	bool up;
+	int speed;
+	char duplex[8];
+};
+
+struct netdev_info {
+	char name[16];
+	bool present;
+	uint64_t rx_bytes;
+	uint64_t tx_bytes;
+	bool hw_rmon;
+	uint64_t rx_fcs_err;
+	uint64_t rx_drops;
+	uint64_t tx_drops;
+};
+
+struct ppa_info {
+	bool lan_enabled;
+	bool wan_enabled;
+	uint32_t lan_max;
+	uint32_t lan_collisions;
+	uint32_t wan_max;
+	uint32_t wan_collisions;
+};
+
+struct services_info {
+	bool dropbear;
+	bool uhttpd;
+	bool rpcd;
+	bool steerd;
+	bool thermal;
+	bool watchdog;
+	bool tenda_ui;
+	bool ucloud;
+	bool iperf3;
+};
+
+struct host_entry {
+	char ip[48];
+	char name[64];
+};
+
+struct rdns_entry {
+	char ip[48];
+	time_t ts;
+	char host[64];
+};
+
+struct hist_sample {
+	uint32_t ts;
+	uint64_t eth1;
+	uint64_t w5g;
+	uint64_t w24g;
+	int16_t temp;
+	double cpu;
+	uint16_t sta;
+};
+
+struct i29_state {
+	time_t start_time;
+	time_t last_prom_ts;
+	time_t last_rdns_trigger;
+
+	/* Thermal */
+	bool has_temp;
+	int temp_c;
+	int temp_raw;
+
+	/* Medium cache (10s) */
+	struct ppa_info ppa;
+	struct switch_port ports[MAX_PORTS];
+	struct radio_info radios[MAX_RADIOS];
+	int n_radios;
+
+	/* Slow cache (30s) */
+	bool cron_clean;
+	uint64_t ssh_rl_drops;
+	uint64_t web_rl_drops;
+
+	/* Fast state (2.5s) */
+	struct services_info services;
+	struct station_info stations[MAX_STATIONS];
+	int n_stations;
+	struct netdev_info netdevs[MAX_NETDEVS];
+
+	/* LEDs & Rollback */
+	int green_brightness;
+	int red_brightness;
+	char green_trigger[32];
+	bool rollback_armed;
+	uint32_t rollback_remaining;
+
+	/* System */
+	uint64_t uptime_sec;
+	char load_str[48];
+	char load1[16];
+	char load5[16];
+	char load15[16];
+	int cpus;
+	double cpu_pct;
+	uint64_t prev_cpu_total;
+	uint64_t prev_cpu_idle;
+	bool has_prev_cpu;
+	uint64_t mem_total_kb;
+	uint64_t mem_free_kb;
+	uint64_t mem_avail_kb;
+	uint64_t ov_tot_kb;
+	uint64_t ov_use_kb;
+	uint64_t ov_avl_kb;
+	char ov_pct[12];
+
+	/* Health */
+	bool health_ok;
+	bool chk_thermal_guard;
+	bool chk_temp_ok;
+	bool chk_ppa_lan;
+	bool chk_ppa_wan;
+	bool chk_watchdog;
+	bool chk_steerd;
+	bool chk_mem_ok;
+	bool chk_overlay_ok;
+	bool chk_ucloud_stopped;
+	bool chk_cron_clean;
+	char alerts[MAX_ALERTS][64];
+	int n_alerts;
+
+	/* Ring buffer (6h @ 30s) */
+	struct hist_sample hist[HIST_CAP];
+	int hist_head;
+	int hist_count;
+	time_t last_hist_ts;
+
+	/* Stats */
+	uint64_t fast_ticks;
+	uint64_t med_ticks;
+	uint64_t slow_ticks;
+	uint64_t prom_writes;
+	uint64_t rpc_get_fast;
+	uint64_t rpc_get_history;
+	uint64_t rpc_get_stats;
+	double last_fast_ms;
+	double avg_fast_ms;
+	double last_med_ms;
+};
+
+static struct i29_state g;
+static struct ubus_context *g_ctx;
+static struct uloop_timeout t_fast;
+static struct uloop_timeout t_med;
+static struct uloop_timeout t_slow;
+static struct uloop_timeout t_reconn;
+static struct blob_buf b;
+
+static const char *const WATCH_IF[MAX_NETDEVS] = {
+	"eth1", "eth0_4", "br-lan", "wlan2.1", "wlan0.1"
+};
+
+static double now_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
+
+static double round1(double x)
+{
+	if (x <= 0.0)
+		return 0.0;
+	return (double)((long long)(x * 10.0 + 0.5)) / 10.0;
+}
+
+static double round2(double x)
+{
+	if (x <= 0.0)
+		return 0.0;
+	return (double)((long long)(x * 100.0 + 0.5)) / 100.0;
+}
+
+static void str_copy(char *dst, size_t dst_sz, const char *src)
+{
+	if (!dst || dst_sz == 0)
+		return;
+	if (!src) {
+		dst[0] = '\0';
+		return;
+	}
+	snprintf(dst, dst_sz, "%s", src);
+}
+
+static void str_trim_right(char *s)
+{
+	size_t n = strlen(s);
+
+	while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r' ||
+			 s[n - 1] == ' ' || s[n - 1] == '\t'))
+		s[--n] = '\0';
+}
+
+static void str_lower_mac(char *dst, size_t dst_sz, const char *src)
+{
+	size_t i = 0;
+
+	while (src[i] && i + 1 < dst_sz) {
+		dst[i] = (char)tolower((unsigned char)src[i]);
+		i++;
+	}
+	dst[i] = '\0';
+}
+
+static bool is_mac_token(const char *s)
+{
+	int i;
+
+	if (!s || strlen(s) < 17)
+		return false;
+	for (i = 0; i < 17; i++) {
+		if ((i % 3) == 2) {
+			if (s[i] != ':')
+				return false;
+		} else if (!isxdigit((unsigned char)s[i])) {
+			return false;
+		}
+	}
+	return s[17] == '\0' || isspace((unsigned char)s[17]);
+}
+
+static ssize_t read_file_buf(const char *path, char *buf, size_t sz)
+{
+	FILE *f;
+	size_t n;
+
+	if (!buf || sz == 0)
+		return -1;
+	buf[0] = '\0';
+	f = fopen(path, "rb");
+	if (!f)
+		return -1;
+	n = fread(buf, 1, sz - 1, f);
+	fclose(f);
+	buf[n] = '\0';
+	return (ssize_t)n;
+}
+
+static ssize_t exec_cmd_buf(const char *cmd, char *buf, size_t sz)
+{
+	FILE *p;
+	size_t tot = 0;
+	size_t r;
+
+	if (!buf || sz == 0)
+		return -1;
+	buf[0] = '\0';
+	p = popen(cmd, "r");
+	if (!p)
+		return -1;
+	while (tot + 1 < sz) {
+		r = fread(buf + tot, 1, sz - 1 - tot, p);
+		if (r == 0) {
+			if (ferror(p) && errno == EINTR) {
+				clearerr(p);
+				continue;
+			}
+			break;
+		}
+		tot += r;
+	}
+	pclose(p);
+	buf[tot] = '\0';
+	return (ssize_t)tot;
+}
+
+static const char *skip_ws(const char *p)
+{
+	while (*p == ' ' || *p == '\t')
+		p++;
+	return p;
+}
+
+static bool parse_u64_after(const char *hay, const char *key, uint64_t *out)
+{
+	const char *p = strstr(hay, key);
+	char *end = NULL;
+	unsigned long long v;
+
+	if (!p)
+		return false;
+	p += strlen(key);
+	while (*p && (*p == ' ' || *p == '\t' || *p == ':'))
+		p++;
+	if (!isdigit((unsigned char)*p))
+		return false;
+	v = strtoull(p, &end, 10);
+	if (end == p)
+		return false;
+	*out = (uint64_t)v;
+	return true;
+}
+
+static bool parse_int_after(const char *hay, const char *key, int *out)
+{
+	const char *p = strstr(hay, key);
+	char *end = NULL;
+	long v;
+
+	if (!p)
+		return false;
+	p += strlen(key);
+	while (*p && (*p == ' ' || *p == '\t' || *p == ':'))
+		p++;
+	if (!isdigit((unsigned char)*p) && *p != '-')
+		return false;
+	v = strtol(p, &end, 10);
+	if (end == p)
+		return false;
+	*out = (int)v;
+	return true;
+}
+
+/* ---------- Collectors ---------- */
+
+static void collect_procs(void)
+{
+	DIR *d;
+	struct dirent *de;
+	char path[96];
+	char cmd[512];
+	struct services_info sv;
+
+	memset(&sv, 0, sizeof(sv));
+	d = opendir("/proc");
+	if (!d) {
+		g.services = sv;
+		return;
+	}
+	while ((de = readdir(d)) != NULL) {
+		const char *s = de->d_name;
+		size_t i = 0;
+		ssize_t n;
+		int fd;
+
+		if (!isdigit((unsigned char)s[0]))
+			continue;
+		while (s[i] && isdigit((unsigned char)s[i]))
+			i++;
+		if (s[i] != '\0')
+			continue;
+
+		snprintf(path, sizeof(path), "/proc/%s/cmdline", s);
+		fd = open(path, O_RDONLY);
+		if (fd < 0)
+			continue;
+		n = read(fd, cmd, sizeof(cmd) - 1);
+		close(fd);
+		if (n <= 0)
+			continue;
+		cmd[n] = '\0';
+		for (ssize_t k = 0; k < n; k++) {
+			if (cmd[k] == '\0')
+				cmd[k] = ' ';
+		}
+		if (strstr(cmd, "/usr/sbin/dropbear"))
+			sv.dropbear = true;
+		if (strstr(cmd, "/usr/sbin/uhttpd"))
+			sv.uhttpd = true;
+		if (strstr(cmd, "/sbin/rpcd"))
+			sv.rpcd = true;
+		if (strstr(cmd, "steerd"))
+			sv.steerd = true;
+		if (strstr(cmd, "limitTemperature.sh"))
+			sv.thermal = true;
+		if (strstr(cmd, "ap_watchdog.sh"))
+			sv.watchdog = true;
+		if (strncmp(cmd, "/usr/sbin/httpd", 15) == 0 &&
+		    (cmd[15] == ' ' || cmd[15] == '\0'))
+			sv.tenda_ui = true;
+		if (strstr(cmd, "/bin/ucloud"))
+			sv.ucloud = true;
+		if (strstr(cmd, "iperf3 -s"))
+			sv.iperf3 = true;
+	}
+	closedir(d);
+	g.services = sv;
+}
+
+static void collect_sys_metrics(void)
+{
+	static char buf[8192];
+	char *line;
+	char *save = NULL;
+
+	/* /proc/meminfo */
+	if (read_file_buf("/proc/meminfo", buf, sizeof(buf)) > 0) {
+		uint64_t v;
+		if (parse_u64_after(buf, "MemTotal:", &v))
+			g.mem_total_kb = v;
+		if (parse_u64_after(buf, "MemFree:", &v))
+			g.mem_free_kb = v;
+		if (parse_u64_after(buf, "MemAvailable:", &v))
+			g.mem_avail_kb = v;
+	}
+
+	/* /proc/uptime */
+	if (read_file_buf("/proc/uptime", buf, sizeof(buf)) > 0)
+		g.uptime_sec = strtoull(buf, NULL, 10);
+
+	/* /proc/loadavg */
+	if (read_file_buf("/proc/loadavg", buf, sizeof(buf)) > 0) {
+		char l1[16] = "0", l5[16] = "0", l15[16] = "0";
+		if (sscanf(buf, "%15s %15s %15s", l1, l5, l15) >= 3) {
+			str_copy(g.load1, sizeof(g.load1), l1);
+			str_copy(g.load5, sizeof(g.load5), l5);
+			str_copy(g.load15, sizeof(g.load15), l15);
+			snprintf(g.load_str, sizeof(g.load_str), "%s %s %s",
+				 l1, l5, l15);
+		}
+	}
+
+	/* /proc/cpuinfo (count once) */
+	if (g.cpus == 0 && read_file_buf("/proc/cpuinfo", buf, sizeof(buf)) > 0) {
+		int cnt = 0;
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			if (strncmp(line, "processor", 9) == 0 &&
+			    strchr(line, ':'))
+				cnt++;
+		}
+		g.cpus = cnt > 0 ? cnt : 1;
+	}
+
+	/* /proc/stat CPU % */
+	if (read_file_buf("/proc/stat", buf, sizeof(buf)) > 0) {
+		unsigned long long c[8] = {0};
+		char *nl = strchr(buf, '\n');
+		int n;
+
+		if (nl)
+			*nl = '\0';
+		n = sscanf(buf, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
+			   &c[0], &c[1], &c[2], &c[3],
+			   &c[4], &c[5], &c[6], &c[7]);
+		if (n >= 4) {
+			uint64_t tot = 0;
+			uint64_t idle = (uint64_t)(c[3] + c[4]);
+
+			for (int i = 0; i < n && i < 8; i++)
+				tot += (uint64_t)c[i];
+			if (g.has_prev_cpu && tot > g.prev_cpu_total) {
+				uint64_t dtot = tot - g.prev_cpu_total;
+				uint64_t didle = (idle >= g.prev_cpu_idle)
+						 ? (idle - g.prev_cpu_idle)
+						 : 0;
+				double raw_pct = ((double)(dtot - didle) * 100.0) /
+						 (double)dtot;
+				if (raw_pct < 0.0)
+					raw_pct = 0.0;
+				g.cpu_pct = round1(raw_pct);
+			}
+			g.prev_cpu_total = tot;
+			g.prev_cpu_idle = idle;
+			g.has_prev_cpu = true;
+		}
+	}
+
+	/* statvfs("/overlay") */
+	{
+		struct statvfs sv;
+		if (statvfs("/overlay", &sv) == 0) {
+			uint64_t fr = sv.f_frsize ? sv.f_frsize : sv.f_bsize;
+			if (fr == 0)
+				fr = 4096;
+			g.ov_tot_kb = (uint64_t)sv.f_blocks * fr / 1024ULL;
+			g.ov_avl_kb = (uint64_t)sv.f_bavail * fr / 1024ULL;
+			g.ov_use_kb = (g.ov_tot_kb > g.ov_avl_kb)
+				      ? (g.ov_tot_kb - g.ov_avl_kb)
+				      : 0;
+			if (g.ov_tot_kb > 0) {
+				unsigned pct = (unsigned)((g.ov_use_kb * 100ULL +
+							   g.ov_tot_kb / 2ULL) /
+							  g.ov_tot_kb);
+				snprintf(g.ov_pct, sizeof(g.ov_pct), "%u%%", pct);
+			} else {
+				str_copy(g.ov_pct, sizeof(g.ov_pct), "0%");
+			}
+		}
+	}
+}
+
+static void collect_leds_and_rollback(void)
+{
+	char buf[256];
+	char *lb;
+	char *rb;
+
+	if (read_file_buf("/sys/class/leds/green_led/brightness",
+			  buf, sizeof(buf)) > 0)
+		g.green_brightness = atoi(buf);
+	if (read_file_buf("/sys/class/leds/red_led/brightness",
+			  buf, sizeof(buf)) > 0)
+		g.red_brightness = atoi(buf);
+
+	str_copy(g.green_trigger, sizeof(g.green_trigger), "none");
+	if (read_file_buf("/sys/class/leds/green_led/trigger",
+			  buf, sizeof(buf)) > 0) {
+		lb = strchr(buf, '[');
+		rb = lb ? strchr(lb + 1, ']') : NULL;
+		if (lb && rb && rb > lb + 1) {
+			size_t len = (size_t)(rb - lb - 1);
+			if (len >= sizeof(g.green_trigger))
+				len = sizeof(g.green_trigger) - 1;
+			memcpy(g.green_trigger, lb + 1, len);
+			g.green_trigger[len] = '\0';
+		}
+	}
+
+	if (read_file_buf("/tmp/i29_rollback.exp", buf, sizeof(buf)) > 0) {
+		time_t exp = (time_t)strtoull(buf, NULL, 10);
+		time_t now = time(NULL);
+		g.rollback_armed = true;
+		g.rollback_remaining = (exp > now) ? (uint32_t)(exp - now) : 0;
+	} else {
+		g.rollback_armed = false;
+		g.rollback_remaining = 0;
+	}
+}
+
+static int find_netdev_idx(const char *ifn)
+{
+	for (int i = 0; i < MAX_NETDEVS; i++) {
+		if (strcmp(WATCH_IF[i], ifn) == 0)
+			return i;
+	}
+	return -1;
+}
+
+static void collect_netdev_and_rmon(bool refresh_rmon)
+{
+	static char buf[16384];
+	char *line;
+	char *save = NULL;
+
+	if (!refresh_rmon) {
+		/* Preserve cached hw_rmon flags for eth1 */
+		bool prev_rmon = g.netdevs[0].hw_rmon;
+		uint64_t fcs = g.netdevs[0].rx_fcs_err;
+		uint64_t rxd = g.netdevs[0].rx_drops;
+		uint64_t txd = g.netdevs[0].tx_drops;
+		uint64_t erx = g.netdevs[0].rx_bytes;
+		uint64_t etx = g.netdevs[0].tx_bytes;
+
+		memset(g.netdevs, 0, sizeof(g.netdevs));
+		for (int i = 0; i < MAX_NETDEVS; i++)
+			str_copy(g.netdevs[i].name, sizeof(g.netdevs[i].name),
+				 WATCH_IF[i]);
+		if (prev_rmon) {
+			g.netdevs[0].hw_rmon = true;
+			g.netdevs[0].rx_bytes = erx;
+			g.netdevs[0].tx_bytes = etx;
+			g.netdevs[0].rx_fcs_err = fcs;
+			g.netdevs[0].rx_drops = rxd;
+			g.netdevs[0].tx_drops = txd;
+			g.netdevs[0].present = true;
+		}
+	} else {
+		memset(g.netdevs, 0, sizeof(g.netdevs));
+		for (int i = 0; i < MAX_NETDEVS; i++)
+			str_copy(g.netdevs[i].name, sizeof(g.netdevs[i].name),
+				 WATCH_IF[i]);
+	}
+
+	if (read_file_buf("/proc/net/dev", buf, sizeof(buf)) > 0) {
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			char *colon = strchr(line, ':');
+			char ifn[24];
+			int idx;
+			uint64_t vals[9] = {0};
+			const char *p;
+			int cnt = 0;
+			size_t len;
+
+			if (!colon)
+				continue;
+			p = skip_ws(line);
+			len = (size_t)(colon - p);
+			if (len == 0 || len >= sizeof(ifn))
+				continue;
+			memcpy(ifn, p, len);
+			ifn[len] = '\0';
+			str_trim_right(ifn);
+
+			idx = find_netdev_idx(ifn);
+			if (idx < 0)
+				continue;
+
+			p = colon + 1;
+			while (*p && cnt < 9) {
+				while (*p && !isdigit((unsigned char)*p))
+					p++;
+				if (!*p)
+					break;
+				vals[cnt++] = strtoull(p, (char **)&p, 10);
+			}
+			if (cnt >= 9 && !(idx == 0 && g.netdevs[0].hw_rmon)) {
+				g.netdevs[idx].present = true;
+				g.netdevs[idx].rx_bytes = vals[0];
+				g.netdevs[idx].tx_bytes = vals[8];
+			}
+		}
+	}
+
+	if (refresh_rmon &&
+	    exec_cmd_buf("switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15 2>/dev/null",
+			 buf, sizeof(buf)) > 0) {
+		uint64_t rxb = 0, txb = 0, fcs = 0, rxd = 0, txd = 0;
+		if (parse_u64_after(buf, "nRxGoodBytes", &rxb) &&
+		    parse_u64_after(buf, "nTxGoodBytes", &txb)) {
+			parse_u64_after(buf, "nRxFCSErrorPkts", &fcs);
+			parse_u64_after(buf, "nRxDroppedPkts", &rxd);
+			parse_u64_after(buf, "nTxDroppedPkts", &txd);
+			g.netdevs[0].present = true;
+			g.netdevs[0].hw_rmon = true;
+			g.netdevs[0].rx_bytes = rxb;
+			g.netdevs[0].tx_bytes = txb;
+			g.netdevs[0].rx_fcs_err = fcs;
+			g.netdevs[0].rx_drops = rxd;
+			g.netdevs[0].tx_drops = txd;
+		}
+	}
+}
+
+static void collect_temp(void)
+{
+	char buf[512];
+	char *p;
+	int raw = 0, tc = 0;
+
+	if (exec_cmd_buf("iw wlan0 iwlwav gPVT 2>/dev/null", buf, sizeof(buf)) > 0) {
+		p = strstr(buf, "gPVT:");
+		if (p && sscanf(p, "gPVT:%d %d", &raw, &tc) == 2) {
+			g.has_temp = true;
+			g.temp_raw = raw;
+			g.temp_c = tc;
+			return;
+		}
+	}
+	g.has_temp = false;
+}
+
+static int read_mtlk_peer_flow(const char *ifname, struct peer_flow *pf, int cap)
+{
+	static char buf[CMD_BUF_SZ];
+	char path[96];
+	char *line;
+	char *save = NULL;
+	int count = 0;
+	struct peer_flow *cur = NULL;
+
+	snprintf(path, sizeof(path), "/proc/net/mtlk/%s/PeerFlowStatus", ifname);
+	if (read_file_buf(path, buf, sizeof(buf)) <= 0)
+		return 0;
+
+	for (line = strtok_r(buf, "\r\n", &save); line;
+	     line = strtok_r(NULL, "\r\n", &save)) {
+		const char *p = skip_ws(line);
+
+		if (is_mac_token(p) && strstr(p, "STA MAC")) {
+			if (count >= cap) {
+				cur = NULL;
+				continue;
+			}
+			cur = &pf[count++];
+			memset(cur, 0, sizeof(*cur));
+			str_lower_mac(cur->mac, sizeof(cur->mac), p);
+		} else if (cur) {
+			double dval = 0.0;
+			int ival = 0;
+
+			if (strstr(p, ": Last data transmit rate") &&
+			    sscanf(p, "%lf", &dval) == 1 && dval > 0.0) {
+				cur->tx_mbps = round1(dval / 100.0);
+			} else if (strstr(p, ": Last data receive rate") &&
+				   sscanf(p, "%lf", &dval) == 1 && dval > 0.0) {
+				cur->rx_mbps = round1(dval / 100.0);
+			} else if (strstr(p, ": Short-term RSSI average per antenna") &&
+				   sscanf(p, "%d", &ival) == 1 && ival > -128) {
+				if (!cur->has_rssi || ival > cur->rssi) {
+					cur->rssi = ival;
+					cur->has_rssi = true;
+				}
+			} else if (strstr(p, ": Signal to Noise ratio per antenna") &&
+				   sscanf(p, "%d", &ival) == 1 && ival > 0) {
+				if (!cur->has_snr || ival > cur->snr_db) {
+					cur->snr_db = ival;
+					cur->has_snr = true;
+				}
+			}
+		}
+	}
+	return count;
+}
+
+static void enrich_station(struct station_info *st, const struct peer_flow *pf,
+			   int n_pf)
+{
+	for (int i = 0; i < n_pf; i++) {
+		if (strcmp(st->mac, pf[i].mac) != 0)
+			continue;
+		if (pf[i].tx_mbps > 0.0) {
+			st->tx_mbps = pf[i].tx_mbps;
+			snprintf(st->tx_bitrate, sizeof(st->tx_bitrate),
+				 "%.1f MBit/s", pf[i].tx_mbps);
+		}
+		if (pf[i].rx_mbps > 0.0)
+			st->rx_mbps = pf[i].rx_mbps;
+		if (pf[i].has_snr && pf[i].snr_db > 0) {
+			st->snr_db = pf[i].snr_db;
+			st->has_snr = true;
+		}
+		if ((!st->has_signal || st->signal <= -128) &&
+		    pf[i].has_rssi && pf[i].rssi > -128) {
+			st->signal = pf[i].rssi;
+			st->has_signal = true;
+		}
+		break;
+	}
+}
+
+static const char *lookup_host(const struct host_entry *hosts, int n_hosts,
+			       const char *ip)
+{
+	for (int i = 0; i < n_hosts; i++) {
+		if (strcmp(hosts[i].ip, ip) == 0)
+			return hosts[i].name;
+	}
+	return NULL;
+}
+
+static void add_host(struct host_entry *hosts, int *n_hosts,
+		     const char *ip, const char *name)
+{
+	if (!ip || !name || !name[0] || strcmp(name, "*") == 0 ||
+	    strcmp(name, "-") == 0)
+		return;
+	if (*n_hosts >= MAX_HOSTS || lookup_host(hosts, *n_hosts, ip))
+		return;
+	str_copy(hosts[*n_hosts].ip, sizeof(hosts[*n_hosts].ip), ip);
+	str_copy(hosts[*n_hosts].name, sizeof(hosts[*n_hosts].name), name);
+	(*n_hosts)++;
+}
+
+static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
+				   const struct rdns_entry *rc, int n_rc)
+{
+	char ip_args[512] = "";
+	size_t used = 0;
+	int missing = 0;
+	time_t now = time(NULL);
+
+	if (now - g.last_rdns_trigger < 300)
+		return;
+
+	for (int i = 0; i < g.n_stations && missing < 10; i++) {
+		const char *ip = g.stations[i].ip;
+		const struct rdns_entry *ent = NULL;
+		int ttl;
+
+		if (strcmp(ip, "-") == 0 || !isdigit((unsigned char)ip[0]))
+			continue;
+		if (lookup_host(hosts, n_hosts, ip))
+			continue;
+		for (int j = 0; j < n_rc; j++) {
+			if (strcmp(rc[j].ip, ip) == 0) {
+				ent = &rc[j];
+				break;
+			}
+		}
+		ttl = (ent && strcmp(ent->host, "-") != 0) ? 600 : 300;
+		if (!ent || (now - ent->ts) > ttl) {
+			if (used + strlen(ip) + 2 < sizeof(ip_args)) {
+				used += (size_t)snprintf(ip_args + used,
+							 sizeof(ip_args) - used,
+							 "%s%s",
+							 missing ? " " : "",
+							 ip);
+				missing++;
+			}
+		}
+	}
+
+	if (missing > 0) {
+		char cmd[1024];
+		FILE *f;
+
+		g.last_rdns_trigger = now;
+		f = fopen("/tmp/i29_rdns.ts", "w");
+		if (f) {
+			fprintf(f, "%llu", (unsigned long long)now);
+			fclose(f);
+		}
+		snprintf(cmd, sizeof(cmd),
+			 "PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '"
+			 "dns=$(uci -q get network.lan.dns 2>/dev/null | awk \"{print \\$1; exit}\"); "
+			 "out=/tmp/i29_rdns.cache.tmp; : > \"$out\"; now=$(date +%%s); "
+			 "for ip in %s; do "
+			 "h=$(nslookup \"$ip\" ${dns:+\"$dns\"} 2>/dev/null | "
+			 "awk -F\"= \" \"/in-addr\\\\.arpa.*name/{gsub(/\\\\.$/,\"\",\\$2); print \\$2; exit}\"); "
+			 "echo \"${ip}|${now}|${h:-\\-}\" >> \"$out\"; done; "
+			 "mv -f \"$out\" /tmp/i29_rdns.cache' >/dev/null 2>&1 </dev/null &",
+			 ip_args);
+		if (system(cmd) == -1) {
+			/* ignore */
+		}
+	}
+}
+
+static void collect_stations(void)
+{
+	static char buf[CMD_BUF_SZ];
+	static struct host_entry arp[MAX_HOSTS];
+	static struct host_entry hosts[MAX_HOSTS];
+	static struct rdns_entry rc[MAX_HOSTS];
+	static struct peer_flow pflow[MAX_STATIONS];
+	int n_arp = 0, n_hosts = 0, n_rc = 0;
+	char *line;
+	char *save = NULL;
+
+	g.n_stations = 0;
+
+	/* /proc/net/arp */
+	if (read_file_buf("/proc/net/arp", buf, sizeof(buf)) > 0) {
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			char ip[48], hw[16], fl[16], mac[24];
+			if (sscanf(line, "%47s %15s %15s %23s",
+				   ip, hw, fl, mac) == 4 && is_mac_token(mac)) {
+				if (n_arp < MAX_HOSTS) {
+					str_lower_mac(arp[n_arp].ip,
+						      sizeof(arp[n_arp].ip), mac);
+					str_copy(arp[n_arp].name,
+						 sizeof(arp[n_arp].name), ip);
+					n_arp++;
+				}
+			}
+		}
+	}
+
+	for (int r = 0; r < g.n_radios; r++) {
+		const struct radio_info *rad = &g.radios[r];
+		char cmd[96];
+		int n_pf;
+		struct station_info *st = NULL;
+
+		n_pf = read_mtlk_peer_flow(rad->ifname, pflow, MAX_STATIONS);
+		snprintf(cmd, sizeof(cmd), "iw dev %s station dump 2>/dev/null",
+			 rad->ifname);
+		if (exec_cmd_buf(cmd, buf, sizeof(buf)) <= 0)
+			continue;
+
+		save = NULL;
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			const char *p = skip_ws(line);
+
+			if (strncmp(line, "Station ", 8) == 0 &&
+			    is_mac_token(line + 8)) {
+				const char *ip_found = NULL;
+				if (st) {
+					enrich_station(st, pflow, n_pf);
+					st = NULL;
+				}
+				if (g.n_stations >= MAX_STATIONS)
+					break;
+				st = &g.stations[g.n_stations++];
+				memset(st, 0, sizeof(*st));
+				str_copy(st->ifname, sizeof(st->ifname),
+					 rad->ifname);
+				str_copy(st->band, sizeof(st->band), rad->band);
+				str_copy(st->ssid, sizeof(st->ssid), rad->ssid);
+				str_lower_mac(st->mac, sizeof(st->mac), line + 8);
+				for (int a = 0; a < n_arp; a++) {
+					if (strcmp(arp[a].ip, st->mac) == 0) {
+						ip_found = arp[a].name;
+						break;
+					}
+				}
+				str_copy(st->ip, sizeof(st->ip),
+					 ip_found ? ip_found : "-");
+				str_copy(st->hostname, sizeof(st->hostname), "-");
+			} else if (st) {
+				unsigned long uval;
+				unsigned long long ullval;
+				int ival;
+
+				if (sscanf(p, "inactive time: %lu", &uval) == 1)
+					st->inactive_ms = (uint32_t)uval;
+				else if (sscanf(p, "rx bytes: %llu", &ullval) == 1)
+					st->rx_bytes = (uint64_t)ullval;
+				else if (sscanf(p, "tx bytes: %llu", &ullval) == 1)
+					st->tx_bytes = (uint64_t)ullval;
+				else if (sscanf(p, "tx retries: %lu", &uval) == 1)
+					st->tx_retries = (uint32_t)uval;
+				else if (sscanf(p, "tx failed: %lu", &uval) == 1)
+					st->tx_failed = (uint32_t)uval;
+				else if (sscanf(p, "signal: %d", &ival) == 1) {
+					st->signal = ival;
+					st->has_signal = true;
+				} else if (strncmp(p, "tx bitrate:", 11) == 0) {
+					const char *v = skip_ws(p + 11);
+					str_copy(st->tx_bitrate,
+						 sizeof(st->tx_bitrate), v);
+					str_trim_right(st->tx_bitrate);
+				} else if (sscanf(p, "connected time: %lu",
+						  &uval) == 1)
+					st->connected_sec = (uint32_t)uval;
+			}
+		}
+		if (st)
+			enrich_station(st, pflow, n_pf);
+	}
+
+	/* Resolve hostnames from /etc/hosts, /tmp/dhcp.leases, /tmp/i29_rdns.cache */
+	if (read_file_buf("/etc/hosts", buf, sizeof(buf)) > 0) {
+		save = NULL;
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			char ip[48], name[64];
+			if (sscanf(line, "%47s %63s", ip, name) == 2 &&
+			    isdigit((unsigned char)ip[0]) &&
+			    strcmp(name, "localhost") != 0)
+				add_host(hosts, &n_hosts, ip, name);
+		}
+	}
+	if (read_file_buf("/tmp/dhcp.leases", buf, sizeof(buf)) > 0) {
+		save = NULL;
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			char t1[32], t2[32], ip[48], name[64];
+			if (sscanf(line, "%31s %31s %47s %63s",
+				   t1, t2, ip, name) == 4)
+				add_host(hosts, &n_hosts, ip, name);
+		}
+	}
+	if (read_file_buf("/tmp/i29_rdns.cache", buf, sizeof(buf)) > 0) {
+		save = NULL;
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			char *p1 = strchr(line, '|');
+			char *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+			if (p1 && p2 && n_rc < MAX_HOSTS) {
+				*p1 = '\0';
+				*p2 = '\0';
+				str_copy(rc[n_rc].ip, sizeof(rc[n_rc].ip), line);
+				rc[n_rc].ts = (time_t)strtoull(p1 + 1, NULL, 10);
+				str_copy(rc[n_rc].host, sizeof(rc[n_rc].host),
+					 p2 + 1);
+				str_trim_right(rc[n_rc].host);
+				add_host(hosts, &n_hosts, rc[n_rc].ip,
+					 rc[n_rc].host);
+				n_rc++;
+			}
+		}
+	}
+
+	for (int i = 0; i < g.n_stations; i++) {
+		if (strcmp(g.stations[i].ip, "-") != 0) {
+			const char *h = lookup_host(hosts, n_hosts,
+						    g.stations[i].ip);
+			if (h)
+				str_copy(g.stations[i].hostname,
+					 sizeof(g.stations[i].hostname), h);
+		}
+	}
+	trigger_rdns_if_needed(hosts, n_hosts, rc, n_rc);
+}
+
+static void parse_switch_port(int dev, int port_id, const char *name,
+			      const char *role, struct switch_port *pt)
+{
+	char cmd[96];
+	char buf[2048];
+	int elink = 1, speed = 0, duplex = 1;
+
+	memset(pt, 0, sizeof(*pt));
+	str_copy(pt->name, sizeof(pt->name), name);
+	str_copy(pt->role, sizeof(pt->role), role);
+
+	snprintf(cmd, sizeof(cmd),
+		 "switch_cli dev=%d GSW_PORT_LINK_CFG_GET nPortId=%d 2>/dev/null",
+		 dev, port_id);
+	if (exec_cmd_buf(cmd, buf, sizeof(buf)) > 0) {
+		parse_int_after(buf, "eLink:", &elink);
+		parse_int_after(buf, "eSpeed:", &speed);
+		parse_int_after(buf, "eDuplex:", &duplex);
+	}
+	pt->up = (elink == 0);
+	pt->speed = pt->up ? speed : 0;
+	str_copy(pt->duplex, sizeof(pt->duplex), (duplex == 0) ? "Full" : "Half");
+}
+
+static void collect_medium(void)
+{
+	static char buf[CMD_BUF_SZ];
+	double t0 = now_ms();
+	char *line;
+	char *save = NULL;
+	struct radio_info cur;
+	bool in_cur = false;
+
+	/* ppacmd status */
+	if (exec_cmd_buf("ppacmd status 2>/dev/null", buf, sizeof(buf)) > 0) {
+		const char *p;
+		int lm = 0, lc = 0, wm = 0, wc = 0;
+
+		p = strstr(buf, "LAN Acceleration:");
+		g.ppa.lan_enabled = (p && strstr(p, "enabled") &&
+				     (!strchr(p, '\n') ||
+				      strstr(p, "enabled") < strchr(p, '\n')));
+		p = strstr(buf, "WAN Acceleration:");
+		g.ppa.wan_enabled = (p && strstr(p, "enabled") &&
+				     (!strchr(p, '\n') ||
+				      strstr(p, "enabled") < strchr(p, '\n')));
+		p = strstr(buf, "LAN max entries:");
+		if (p)
+			sscanf(p, "LAN max entries:%d(Collision:%d)", &lm, &lc);
+		p = strstr(buf, "WAN max entries:");
+		if (p)
+			sscanf(p, "WAN max entries:%d(Collision:%d)", &wm, &wc);
+		g.ppa.lan_max = (uint32_t)(lm > 0 ? lm : 0);
+		g.ppa.lan_collisions = (uint32_t)(lc > 0 ? lc : 0);
+		g.ppa.wan_max = (uint32_t)(wm > 0 ? wm : 0);
+		g.ppa.wan_collisions = (uint32_t)(wc > 0 ? wc : 0);
+	}
+
+	/* Switch ports */
+	parse_switch_port(1, 15, "eth1", "gswr", &g.ports[0]);
+	parse_switch_port(0, 5, "eth0_4", "gswl", &g.ports[1]);
+
+	/* iw dev -> radios */
+	g.n_radios = 0;
+	if (exec_cmd_buf("iw dev 2>/dev/null", buf, sizeof(buf)) > 0) {
+		memset(&cur, 0, sizeof(cur));
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			const char *p = skip_ws(line);
+
+			if (strncmp(p, "Interface ", 10) == 0) {
+				if (in_cur && strcmp(cur.type, "AP") == 0 &&
+				    strncmp(cur.ssid, "dump_ssid", 9) != 0 &&
+				    g.n_radios < MAX_RADIOS)
+					g.radios[g.n_radios++] = cur;
+				memset(&cur, 0, sizeof(cur));
+				in_cur = true;
+				if (sscanf(p + 10, "%23s", cur.ifname) != 1)
+					in_cur = false;
+			} else if (in_cur) {
+				int ch = 0, freq = 0;
+				double txp = 0.0;
+				char *w;
+
+				if (strncmp(p, "ssid ", 5) == 0) {
+					str_copy(cur.ssid, sizeof(cur.ssid),
+						 p + 5);
+					str_trim_right(cur.ssid);
+				} else if (strncmp(p, "type ", 5) == 0) {
+					sscanf(p + 5, "%15s", cur.type);
+				} else if (sscanf(p, "channel %d (%d MHz)",
+						  &ch, &freq) == 2) {
+					cur.channel = ch;
+					cur.freq = freq;
+					str_copy(cur.band, sizeof(cur.band),
+						 (freq >= 5000) ? "5 GHz"
+								: "2.4 GHz");
+					w = strstr(p, "width:");
+					if (w) {
+						char *comma;
+						w = (char *)skip_ws(w + 6);
+						str_copy(cur.width,
+							 sizeof(cur.width), w);
+						comma = strchr(cur.width, ',');
+						if (comma)
+							*comma = '\0';
+						str_trim_right(cur.width);
+					}
+				} else if (sscanf(p, "txpower %lf", &txp) == 1) {
+					cur.txpower = txp;
+					cur.has_txpower = true;
+				}
+			}
+		}
+		if (in_cur && strcmp(cur.type, "AP") == 0 &&
+		    strncmp(cur.ssid, "dump_ssid", 9) != 0 &&
+		    g.n_radios < MAX_RADIOS)
+			g.radios[g.n_radios++] = cur;
+	}
+
+	for (int i = 0; i < g.n_radios; i++) {
+		char cmd[96];
+		char path[96];
+		int ns = 0;
+
+		snprintf(cmd, sizeof(cmd), "iw dev %s survey dump 2>/dev/null",
+			 g.radios[i].ifname);
+		if (exec_cmd_buf(cmd, buf, sizeof(buf)) > 0 &&
+		    parse_int_after(buf, "noise:", &ns)) {
+			g.radios[i].noise_dbm = ns;
+			g.radios[i].has_noise = true;
+		}
+		snprintf(path, sizeof(path), "/proc/net/mtlk/%s/General",
+			 g.radios[i].ifname);
+		if (read_file_buf(path, buf, sizeof(buf)) > 0) {
+			unsigned long long dis = 0, rxd = 0;
+			char *dp = strstr(buf, "Disconnections:");
+			char *tp;
+
+			if (dp) {
+				/* step backwards over whitespace + digits */
+				char *s = dp;
+				while (s > buf && (s[-1] == ' ' || s[-1] == '\t'))
+					s--;
+				while (s > buf && isdigit((unsigned char)s[-1]))
+					s--;
+				if (isdigit((unsigned char)*s)) {
+					dis = strtoull(s, NULL, 10);
+					g.radios[i].disconnections = dis;
+					g.radios[i].has_disconn = true;
+				}
+			}
+			tp = strstr(buf, "Total");
+			if (tp) {
+				unsigned long long a = 0, b_cnt = 0;
+				if (sscanf(tp, "Total | %llu | %llu | %llu",
+					   &a, &b_cnt, &rxd) == 3) {
+					g.radios[i].rx_dropped = rxd;
+					g.radios[i].has_rxd = true;
+				}
+			}
+		}
+	}
+
+	/* Refresh HW RMON for eth1 alongside switch_cli */
+	collect_netdev_and_rmon(true);
+
+	g.med_ticks++;
+	g.last_med_ms = now_ms() - t0;
+}
+
+static void collect_slow(void)
+{
+	static char buf[8192];
+	char *line;
+	char *save = NULL;
+
+	if (read_file_buf("/etc/crontabs/root", buf, sizeof(buf)) >= 0)
+		g.cron_clean = (strstr(buf, "check_ucloud_process.sh") == NULL);
+	else
+		g.cron_clean = true;
+
+	g.ssh_rl_drops = 0;
+	g.web_rl_drops = 0;
+	if (exec_cmd_buf("iptables -L i29_ratelimit -n -v -x 2>/dev/null",
+			 buf, sizeof(buf)) > 0) {
+		for (line = strtok_r(buf, "\n", &save); line;
+		     line = strtok_r(NULL, "\n", &save)) {
+			unsigned long long pkts = 0, bytes = 0;
+			char target[32] = "";
+			if (sscanf(line, " %llu %llu %31s",
+				   &pkts, &bytes, target) == 3 &&
+			    strcmp(target, "DROP") == 0) {
+				if (strstr(line, "i29_ssh_rl") ||
+				    strstr(line, "dpt:22"))
+					g.ssh_rl_drops += pkts;
+				else if (strstr(line, "i29_web_rl") ||
+					 strstr(line, "80,443"))
+					g.web_rl_drops += pkts;
+			}
+		}
+	}
+	g.slow_ticks++;
+}
+
+static void eval_health(void)
+{
+	int n = 0;
+
+	g.chk_thermal_guard = g.services.thermal;
+	g.chk_temp_ok = (g.has_temp && g.temp_c < 95);
+	g.chk_ppa_lan = g.ppa.lan_enabled;
+	g.chk_ppa_wan = g.ppa.wan_enabled;
+	g.chk_watchdog = g.services.watchdog;
+	g.chk_steerd = g.services.steerd;
+	g.chk_mem_ok = (g.mem_avail_kb >= 15360);
+	g.chk_overlay_ok = (g.ov_avl_kb >= 300);
+	g.chk_ucloud_stopped = !g.services.ucloud;
+	g.chk_cron_clean = g.cron_clean;
+
+	if (!g.chk_thermal_guard && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "limitTemperature.sh stopped");
+	if (!g.chk_temp_ok && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64,
+			 "Radio temperature >= 95C or unreadable");
+	if ((!g.chk_ppa_lan || !g.chk_ppa_wan) && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Intel PPA offload disabled");
+	if (!g.chk_watchdog && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "ap_watchdog.sh stopped");
+	if (!g.chk_steerd && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "steerd stopped");
+	if (!g.chk_mem_ok && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Low available RAM (< 15 MiB)");
+	if (!g.chk_overlay_ok && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Low /overlay space (< 300 KiB)");
+	if (!g.chk_ucloud_stopped && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Tenda ucloud running");
+	if (!g.chk_cron_clean && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Legacy ucloud cron entry present");
+
+	g.n_alerts = n;
+	g.health_ok = (n == 0);
+}
+
+static void push_ring_history(time_t now)
+{
+	struct hist_sample *s;
+	uint64_t eth1_b = g.netdevs[0].rx_bytes + g.netdevs[0].tx_bytes;
+	uint64_t w5g_b = g.netdevs[3].rx_bytes + g.netdevs[3].tx_bytes;
+	uint64_t w24g_b = g.netdevs[4].rx_bytes + g.netdevs[4].tx_bytes;
+	int slot;
+
+	if (g.hist_count > 0 && (now - g.last_hist_ts) < HIST_INTERVAL_SEC)
+		return;
+
+	if (g.hist_count < HIST_CAP) {
+		slot = (g.hist_head + g.hist_count) % HIST_CAP;
+		g.hist_count++;
+	} else {
+		slot = g.hist_head;
+		g.hist_head = (g.hist_head + 1) % HIST_CAP;
+	}
+	s = &g.hist[slot];
+	s->ts = (uint32_t)now;
+	s->eth1 = eth1_b;
+	s->w5g = w5g_b;
+	s->w24g = w24g_b;
+	s->temp = g.has_temp ? (int16_t)g.temp_c : 0;
+	s->cpu = g.cpu_pct;
+	s->sta = (uint16_t)g.n_stations;
+	g.last_hist_ts = now;
+}
+
+static uint64_t read_self_rss_bytes(void)
+{
+	char buf[128];
+	unsigned long sz = 0, rss = 0;
+
+	if (read_file_buf("/proc/self/statm", buf, sizeof(buf)) > 0 &&
+	    sscanf(buf, "%lu %lu", &sz, &rss) == 2) {
+		long pgsz = sysconf(_SC_PAGESIZE);
+		if (pgsz <= 0)
+			pgsz = 4096;
+		return (uint64_t)rss * (uint64_t)pgsz;
+	}
+	return 0;
+}
+
+static void fputs_prom_esc(FILE *f, const char *s)
+{
+	if (!s)
+		return;
+	for (; *s; s++) {
+		if (*s == '\\')
+			fputs("\\\\", f);
+		else if (*s == '"')
+			fputs("\\\"", f);
+		else if (*s == '\n')
+			fputs("\\n", f);
+		else
+			fputc(*s, f);
+	}
+}
+
+static void write_prom_file(void)
+{
+	FILE *f = fopen(PROM_TMP_PATH, "w");
+	int counts[MAX_RADIOS] = {0};
+	uint64_t rss_b;
+	time_t now = time(NULL);
+
+	if (!f)
+		return;
+
+	fprintf(f, "# i29prod_ts %llu\n", (unsigned long long)now);
+
+	if (g.has_temp) {
+		fputs("# HELP i29_radio_temp_celsius Intel Wave Wi-Fi 6 radio temperature in Celsius\n"
+		      "# TYPE i29_radio_temp_celsius gauge\n", f);
+		fprintf(f, "i29_radio_temp_celsius %d\n", g.temp_c);
+	}
+
+	fprintf(f,
+		"# HELP i29_radio_thermal_guard_running Thermal protection script running (1=yes, 0=no)\n"
+		"# TYPE i29_radio_thermal_guard_running gauge\n"
+		"i29_radio_thermal_guard_running %d\n",
+		g.services.thermal ? 1 : 0);
+
+	fprintf(f,
+		"# HELP i29_ppa_lan_enabled Intel PPA LAN hardware offload enabled\n"
+		"# TYPE i29_ppa_lan_enabled gauge\n"
+		"i29_ppa_lan_enabled %d\n"
+		"# HELP i29_ppa_wan_enabled Intel PPA WAN hardware offload enabled\n"
+		"# TYPE i29_ppa_wan_enabled gauge\n"
+		"i29_ppa_wan_enabled %d\n"
+		"# HELP i29_ppa_lan_collisions Intel PPA LAN hash collision count\n"
+		"# TYPE i29_ppa_lan_collisions gauge\n"
+		"i29_ppa_lan_collisions %u\n"
+		"# HELP i29_ppa_wan_collisions Intel PPA WAN hash collision count\n"
+		"# TYPE i29_ppa_wan_collisions gauge\n"
+		"i29_ppa_wan_collisions %u\n",
+		g.ppa.lan_enabled ? 1 : 0,
+		g.ppa.wan_enabled ? 1 : 0,
+		g.ppa.lan_collisions,
+		g.ppa.wan_collisions);
+
+	fputs("# HELP i29_switch_port_up Ethernet switch port link state (1=up, 0=down)\n"
+	      "# TYPE i29_switch_port_up gauge\n", f);
+	for (int i = 0; i < MAX_PORTS; i++) {
+		fprintf(f, "i29_switch_port_up{port=\"%s\",role=\"%s\"} %d\n",
+			g.ports[i].name, g.ports[i].role,
+			g.ports[i].up ? 1 : 0);
+	}
+	fputs("# HELP i29_switch_port_speed_mbps Ethernet switch port negotiated speed in Mbps\n"
+	      "# TYPE i29_switch_port_speed_mbps gauge\n", f);
+	for (int i = 0; i < MAX_PORTS; i++) {
+		fprintf(f, "i29_switch_port_speed_mbps{port=\"%s\",role=\"%s\"} %d\n",
+			g.ports[i].name, g.ports[i].role, g.ports[i].speed);
+	}
+
+	for (int s = 0; s < g.n_stations; s++) {
+		for (int r = 0; r < g.n_radios; r++) {
+			if (strcmp(g.stations[s].ifname, g.radios[r].ifname) == 0) {
+				counts[r]++;
+				break;
+			}
+		}
+	}
+
+	if (g.n_radios > 0) {
+		fputs("# HELP i29_wifi_stations_count Associated Wi-Fi stations per radio\n"
+		      "# TYPE i29_wifi_stations_count gauge\n", f);
+		for (int r = 0; r < g.n_radios; r++) {
+			fprintf(f, "i29_wifi_stations_count{band=\"");
+			fputs_prom_esc(f, g.radios[r].band);
+			fputs("\",ifname=\"", f);
+			fputs_prom_esc(f, g.radios[r].ifname);
+			fputs("\",ssid=\"", f);
+			fputs_prom_esc(f, g.radios[r].ssid);
+			fprintf(f, "\"} %d\n", counts[r]);
+		}
+	}
+
+	if (g.n_stations > 0) {
+		bool wrote_hdr = false;
+		for (int s = 0; s < g.n_stations; s++) {
+			if (!g.stations[s].has_signal)
+				continue;
+			if (!wrote_hdr) {
+				fputs("# HELP i29_wifi_station_signal_dbm Station signal strength in dBm\n"
+				      "# TYPE i29_wifi_station_signal_dbm gauge\n", f);
+				wrote_hdr = true;
+			}
+			fprintf(f, "i29_wifi_station_signal_dbm{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %d\n",
+				g.stations[s].band, g.stations[s].ifname,
+				g.stations[s].mac, g.stations[s].ip,
+				g.stations[s].signal);
+		}
+		fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
+		      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
+		for (int s = 0; s < g.n_stations; s++) {
+			fprintf(f, "i29_wifi_station_rx_bytes_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %llu\n",
+				g.stations[s].band, g.stations[s].ifname,
+				g.stations[s].mac, g.stations[s].ip,
+				(unsigned long long)g.stations[s].rx_bytes);
+		}
+		fputs("# HELP i29_wifi_station_tx_bytes_total Station transmitted bytes\n"
+		      "# TYPE i29_wifi_station_tx_bytes_total counter\n", f);
+		for (int s = 0; s < g.n_stations; s++) {
+			fprintf(f, "i29_wifi_station_tx_bytes_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %llu\n",
+				g.stations[s].band, g.stations[s].ifname,
+				g.stations[s].mac, g.stations[s].ip,
+				(unsigned long long)g.stations[s].tx_bytes);
+		}
+		fputs("# HELP i29_wifi_station_tx_retries_total Station TX retry count\n"
+		      "# TYPE i29_wifi_station_tx_retries_total counter\n", f);
+		for (int s = 0; s < g.n_stations; s++) {
+			fprintf(f, "i29_wifi_station_tx_retries_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %u\n",
+				g.stations[s].band, g.stations[s].ifname,
+				g.stations[s].mac, g.stations[s].ip,
+				g.stations[s].tx_retries);
+		}
+	}
+
+	fputs("# HELP i29_net_rx_bytes_total Network interface RX bytes\n"
+	      "# TYPE i29_net_rx_bytes_total counter\n", f);
+	for (int i = 0; i < MAX_NETDEVS; i++) {
+		if (!g.netdevs[i].present)
+			continue;
+		fprintf(f, "i29_net_rx_bytes_total{iface=\"%s\"} %llu\n",
+			g.netdevs[i].name,
+			(unsigned long long)g.netdevs[i].rx_bytes);
+	}
+	fputs("# HELP i29_net_tx_bytes_total Network interface TX bytes\n"
+	      "# TYPE i29_net_tx_bytes_total counter\n", f);
+	for (int i = 0; i < MAX_NETDEVS; i++) {
+		if (!g.netdevs[i].present)
+			continue;
+		fprintf(f, "i29_net_tx_bytes_total{iface=\"%s\"} %llu\n",
+			g.netdevs[i].name,
+			(unsigned long long)g.netdevs[i].tx_bytes);
+	}
+
+	fprintf(f,
+		"# HELP i29_cpu_usage_percent Aggregate Linux CPU utilization percentage\n"
+		"# TYPE i29_cpu_usage_percent gauge\n"
+		"i29_cpu_usage_percent %.1f\n"
+		"# HELP i29_memory_total_bytes Total RAM bytes\n"
+		"# TYPE i29_memory_total_bytes gauge\n"
+		"i29_memory_total_bytes %llu\n"
+		"# HELP i29_memory_free_bytes Free RAM bytes\n"
+		"# TYPE i29_memory_free_bytes gauge\n"
+		"i29_memory_free_bytes %llu\n"
+		"# HELP i29_memory_available_bytes Available RAM bytes\n"
+		"# TYPE i29_memory_available_bytes gauge\n"
+		"i29_memory_available_bytes %llu\n"
+		"# HELP i29_overlay_total_bytes JFFS2 overlay total bytes\n"
+		"# TYPE i29_overlay_total_bytes gauge\n"
+		"i29_overlay_total_bytes %llu\n"
+		"# HELP i29_overlay_used_bytes JFFS2 overlay used bytes\n"
+		"# TYPE i29_overlay_used_bytes gauge\n"
+		"i29_overlay_used_bytes %llu\n"
+		"# HELP i29_overlay_available_bytes JFFS2 overlay available bytes\n"
+		"# TYPE i29_overlay_available_bytes gauge\n"
+		"i29_overlay_available_bytes %llu\n"
+		"# HELP i29_uptime_seconds System uptime in seconds\n"
+		"# TYPE i29_uptime_seconds counter\n"
+		"i29_uptime_seconds %llu\n",
+		g.cpu_pct,
+		(unsigned long long)g.mem_total_kb * 1024ULL,
+		(unsigned long long)g.mem_free_kb * 1024ULL,
+		(unsigned long long)g.mem_avail_kb * 1024ULL,
+		(unsigned long long)g.ov_tot_kb * 1024ULL,
+		(unsigned long long)g.ov_use_kb * 1024ULL,
+		(unsigned long long)g.ov_avl_kb * 1024ULL,
+		(unsigned long long)g.uptime_sec);
+
+	fprintf(f,
+		"# HELP i29_cpu_load1 1-minute CPU load average\n"
+		"# TYPE i29_cpu_load1 gauge\n"
+		"i29_cpu_load1 %s\n"
+		"# HELP i29_cpu_load5 5-minute CPU load average\n"
+		"# TYPE i29_cpu_load5 gauge\n"
+		"i29_cpu_load5 %s\n"
+		"# HELP i29_cpu_load15 15-minute CPU load average\n"
+		"# TYPE i29_cpu_load15 gauge\n"
+		"i29_cpu_load15 %s\n"
+		"# HELP i29_health_ok Overall i29 Pro invariant health status (1=healthy, 0=alert)\n"
+		"# TYPE i29_health_ok gauge\n"
+		"i29_health_ok %d\n"
+		"# HELP i29_firewall_ratelimit_drops_total Dropped packets by kernel rate-limiting rules\n"
+		"# TYPE i29_firewall_ratelimit_drops_total counter\n"
+		"i29_firewall_ratelimit_drops_total{rule=\"ssh\"} %llu\n"
+		"i29_firewall_ratelimit_drops_total{rule=\"web\"} %llu\n",
+		g.load1[0] ? g.load1 : "0",
+		g.load5[0] ? g.load5 : "0",
+		g.load15[0] ? g.load15 : "0",
+		g.health_ok ? 1 : 0,
+		(unsigned long long)g.ssh_rl_drops,
+		(unsigned long long)g.web_rl_drops);
+
+	rss_b = read_self_rss_bytes();
+	fprintf(f,
+		"# HELP i29_daemon_rss_bytes Native C i29prod resident memory in bytes\n"
+		"# TYPE i29_daemon_rss_bytes gauge\n"
+		"i29_daemon_rss_bytes %llu\n"
+		"# HELP i29_daemon_fast_collect_ms Last fast collection pass duration in ms\n"
+		"# TYPE i29_daemon_fast_collect_ms gauge\n"
+		"i29_daemon_fast_collect_ms %.2f\n",
+		(unsigned long long)rss_b, g.last_fast_ms);
+
+	fclose(f);
+	if (rename(PROM_TMP_PATH, PROM_PATH) == 0) {
+		g.prom_writes++;
+		g.last_prom_ts = time(NULL);
+	}
+}
+
+static void collect_fast(void)
+{
+	double t0 = now_ms();
+	double dt;
+	time_t now = time(NULL);
+
+	collect_procs();
+	collect_sys_metrics();
+	collect_leds_and_rollback();
+	collect_netdev_and_rmon(false);
+	collect_temp();
+	collect_stations();
+	eval_health();
+	push_ring_history(now);
+
+	dt = now_ms() - t0;
+	g.fast_ticks++;
+	g.last_fast_ms = round2(dt);
+	if (g.fast_ticks == 1)
+		g.avg_fast_ms = g.last_fast_ms;
+	else
+		g.avg_fast_ms = g.avg_fast_ms * 0.8 + g.last_fast_ms * 0.2;
+}
+
+/* ---------- Timers ---------- */
+
+static void on_fast_timer(struct uloop_timeout *t)
+{
+	collect_fast();
+	uloop_timeout_set(t, FAST_TICK_MS);
+}
+
+static void on_med_timer(struct uloop_timeout *t)
+{
+	collect_medium();
+	eval_health();
+	write_prom_file();
+	uloop_timeout_set(t, MED_TICK_MS);
+}
+
+static void on_slow_timer(struct uloop_timeout *t)
+{
+	collect_slow();
+	eval_health();
+	uloop_timeout_set(t, SLOW_TICK_MS);
+}
+
+/* ---------- Ubus RPC Handlers ---------- */
+
+static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
+			   struct ubus_request_data *req, const char *method,
+			   struct blob_attr *msg)
+{
+	void *tbl;
+	void *arr;
+	void *sub;
+
+	(void)obj;
+	(void)method;
+	(void)msg;
+
+	g.rpc_get_fast++;
+	blob_buf_init(&b, 0);
+
+	/* thermal */
+	tbl = blobmsg_open_table(&b, "thermal");
+	if (g.has_temp) {
+		blobmsg_add_u32(&b, "temp_c", (uint32_t)g.temp_c);
+		blobmsg_add_u32(&b, "raw", (uint32_t)g.temp_raw);
+	}
+	blobmsg_add_u32(&b, "low_c", 105);
+	blobmsg_add_u32(&b, "high_c", 110);
+	blobmsg_add_u8(&b, "guard_running", g.services.thermal);
+	blobmsg_close_table(&b, tbl);
+
+	/* ppa */
+	tbl = blobmsg_open_table(&b, "ppa");
+	blobmsg_add_u8(&b, "lan_enabled", g.ppa.lan_enabled);
+	blobmsg_add_u8(&b, "wan_enabled", g.ppa.wan_enabled);
+	blobmsg_add_u32(&b, "lan_max", g.ppa.lan_max);
+	blobmsg_add_u32(&b, "lan_collisions", g.ppa.lan_collisions);
+	blobmsg_add_u32(&b, "wan_max", g.ppa.wan_max);
+	blobmsg_add_u32(&b, "wan_collisions", g.ppa.wan_collisions);
+	blobmsg_close_table(&b, tbl);
+
+	/* ports */
+	arr = blobmsg_open_array(&b, "ports");
+	for (int i = 0; i < MAX_PORTS; i++) {
+		sub = blobmsg_open_table(&b, NULL);
+		blobmsg_add_string(&b, "name", g.ports[i].name);
+		blobmsg_add_string(&b, "role", g.ports[i].role);
+		blobmsg_add_u8(&b, "up", g.ports[i].up);
+		blobmsg_add_u32(&b, "speed", (uint32_t)g.ports[i].speed);
+		blobmsg_add_string(&b, "duplex", g.ports[i].duplex);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+
+	/* radios */
+	arr = blobmsg_open_array(&b, "radios");
+	for (int i = 0; i < g.n_radios; i++) {
+		const struct radio_info *r = &g.radios[i];
+		sub = blobmsg_open_table(&b, NULL);
+		blobmsg_add_string(&b, "ifname", r->ifname);
+		blobmsg_add_string(&b, "ssid", r->ssid[0] ? r->ssid : "-");
+		blobmsg_add_string(&b, "type", r->type);
+		blobmsg_add_u32(&b, "channel", (uint32_t)r->channel);
+		blobmsg_add_u32(&b, "freq", (uint32_t)r->freq);
+		if (r->width[0])
+			blobmsg_add_string(&b, "width", r->width);
+		blobmsg_add_string(&b, "band", r->band);
+		if (r->has_txpower)
+			blobmsg_add_double(&b, "txpower", r->txpower);
+		if (r->has_noise)
+			blobmsg_add_u32(&b, "noise_dbm", (uint32_t)r->noise_dbm);
+		if (r->has_disconn)
+			blobmsg_add_u64(&b, "disconnections", r->disconnections);
+		if (r->has_rxd)
+			blobmsg_add_u64(&b, "rx_dropped", r->rx_dropped);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+
+	/* stations */
+	arr = blobmsg_open_array(&b, "stations");
+	for (int i = 0; i < g.n_stations; i++) {
+		const struct station_info *s = &g.stations[i];
+		sub = blobmsg_open_table(&b, NULL);
+		blobmsg_add_string(&b, "ifname", s->ifname);
+		blobmsg_add_string(&b, "band", s->band);
+		blobmsg_add_string(&b, "ssid", s->ssid[0] ? s->ssid : "-");
+		blobmsg_add_string(&b, "mac", s->mac);
+		blobmsg_add_string(&b, "ip", s->ip);
+		blobmsg_add_string(&b, "hostname", s->hostname);
+		if (s->has_signal)
+			blobmsg_add_u32(&b, "signal", (uint32_t)s->signal);
+		if (s->has_snr)
+			blobmsg_add_u32(&b, "snr_db", (uint32_t)s->snr_db);
+		if (s->tx_mbps > 0.0)
+			blobmsg_add_double(&b, "tx_mbps", s->tx_mbps);
+		if (s->rx_mbps > 0.0)
+			blobmsg_add_double(&b, "rx_mbps", s->rx_mbps);
+		if (s->tx_bitrate[0])
+			blobmsg_add_string(&b, "tx_bitrate", s->tx_bitrate);
+		blobmsg_add_u64(&b, "rx_bytes", s->rx_bytes);
+		blobmsg_add_u64(&b, "tx_bytes", s->tx_bytes);
+		blobmsg_add_u32(&b, "tx_retries", s->tx_retries);
+		blobmsg_add_u32(&b, "tx_failed", s->tx_failed);
+		blobmsg_add_u32(&b, "inactive_ms", s->inactive_ms);
+		blobmsg_add_u32(&b, "connected_sec", s->connected_sec);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+
+	/* leds */
+	tbl = blobmsg_open_table(&b, "leds");
+	blobmsg_add_u32(&b, "green_brightness", (uint32_t)g.green_brightness);
+	blobmsg_add_u32(&b, "red_brightness", (uint32_t)g.red_brightness);
+	blobmsg_add_string(&b, "green_trigger", g.green_trigger);
+	blobmsg_close_table(&b, tbl);
+
+	/* netdev */
+	tbl = blobmsg_open_table(&b, "netdev");
+	for (int i = 0; i < MAX_NETDEVS; i++) {
+		if (!g.netdevs[i].present)
+			continue;
+		sub = blobmsg_open_table(&b, g.netdevs[i].name);
+		blobmsg_add_u64(&b, "rx_bytes", g.netdevs[i].rx_bytes);
+		blobmsg_add_u64(&b, "tx_bytes", g.netdevs[i].tx_bytes);
+		if (g.netdevs[i].hw_rmon) {
+			blobmsg_add_u8(&b, "hw_rmon", true);
+			blobmsg_add_u64(&b, "rx_fcs_err", g.netdevs[i].rx_fcs_err);
+			blobmsg_add_u64(&b, "rx_drops", g.netdevs[i].rx_drops);
+			blobmsg_add_u64(&b, "tx_drops", g.netdevs[i].tx_drops);
+		}
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_table(&b, tbl);
+
+	blobmsg_add_u8(&b, "iperf3_running", g.services.iperf3);
+
+	/* health */
+	tbl = blobmsg_open_table(&b, "health");
+	blobmsg_add_u8(&b, "ok", g.health_ok);
+	arr = blobmsg_open_array(&b, "alerts");
+	for (int i = 0; i < g.n_alerts; i++)
+		blobmsg_add_string(&b, NULL, g.alerts[i]);
+	blobmsg_close_array(&b, arr);
+	sub = blobmsg_open_table(&b, "checks");
+	blobmsg_add_u8(&b, "thermal_guard", g.chk_thermal_guard);
+	blobmsg_add_u8(&b, "temp_ok", g.chk_temp_ok);
+	blobmsg_add_u8(&b, "ppa_lan", g.chk_ppa_lan);
+	blobmsg_add_u8(&b, "ppa_wan", g.chk_ppa_wan);
+	blobmsg_add_u8(&b, "watchdog", g.chk_watchdog);
+	blobmsg_add_u8(&b, "steerd", g.chk_steerd);
+	blobmsg_add_u8(&b, "mem_ok", g.chk_mem_ok);
+	blobmsg_add_u8(&b, "overlay_ok", g.chk_overlay_ok);
+	blobmsg_add_u8(&b, "ucloud_stopped", g.chk_ucloud_stopped);
+	blobmsg_add_u8(&b, "cron_clean", g.chk_cron_clean);
+	blobmsg_close_table(&b, sub);
+	blobmsg_close_table(&b, tbl);
+
+	/* rollback */
+	tbl = blobmsg_open_table(&b, "rollback");
+	blobmsg_add_u8(&b, "armed", g.rollback_armed);
+	blobmsg_add_u32(&b, "remaining_sec", g.rollback_remaining);
+	blobmsg_close_table(&b, tbl);
+
+	/* system */
+	tbl = blobmsg_open_table(&b, "system");
+	blobmsg_add_u64(&b, "uptime_sec", g.uptime_sec);
+	blobmsg_add_string(&b, "load", g.load_str[0] ? g.load_str : "0 0 0");
+	blobmsg_add_u32(&b, "cpus", (uint32_t)g.cpus);
+	blobmsg_add_double(&b, "cpu_pct", g.cpu_pct);
+	blobmsg_add_u64(&b, "mem_total_kb", g.mem_total_kb);
+	blobmsg_add_u64(&b, "mem_free_kb", g.mem_free_kb);
+	blobmsg_add_u64(&b, "mem_avail_kb", g.mem_avail_kb);
+	blobmsg_add_u64(&b, "overlay_tot_kb", g.ov_tot_kb);
+	blobmsg_add_u64(&b, "overlay_use_kb", g.ov_use_kb);
+	blobmsg_add_u64(&b, "overlay_avl_kb", g.ov_avl_kb);
+	blobmsg_add_string(&b, "overlay_pct", g.ov_pct[0] ? g.ov_pct : "0%");
+
+	sub = blobmsg_open_table(&b, "services");
+	blobmsg_add_u8(&b, "dropbear", g.services.dropbear);
+	blobmsg_add_u8(&b, "uhttpd", g.services.uhttpd);
+	blobmsg_add_u8(&b, "rpcd", g.services.rpcd);
+	blobmsg_add_u8(&b, "steerd", g.services.steerd);
+	blobmsg_add_u8(&b, "thermal", g.services.thermal);
+	blobmsg_add_u8(&b, "watchdog", g.services.watchdog);
+	blobmsg_add_u8(&b, "tenda_ui", g.services.tenda_ui);
+	blobmsg_add_u8(&b, "ucloud", g.services.ucloud);
+	blobmsg_add_u8(&b, "iperf3", g.services.iperf3);
+	blobmsg_close_table(&b, sub);
+	blobmsg_close_table(&b, tbl);
+
+	ubus_send_reply(ctx, req, b.head);
+	return 0;
+}
+
+enum {
+	HIST_LIMIT,
+	__HIST_MAX
+};
+
+static const struct blobmsg_policy hist_policy[__HIST_MAX] = {
+	[HIST_LIMIT] = { .name = "limit", .type = BLOBMSG_TYPE_INT32 },
+};
+
+static int handle_get_history(struct ubus_context *ctx, struct ubus_object *obj,
+			      struct ubus_request_data *req, const char *method,
+			      struct blob_attr *msg)
+{
+	struct blob_attr *tb[__HIST_MAX] = {0};
+	int limit = g.hist_count;
+	int start;
+	void *arr;
+
+	(void)obj;
+	(void)method;
+
+	g.rpc_get_history++;
+	if (msg) {
+		blobmsg_parse(hist_policy, __HIST_MAX, tb,
+			      blobmsg_data(msg), (int)blobmsg_data_len(msg));
+		if (tb[HIST_LIMIT]) {
+			int req_lim = (int)blobmsg_get_u32(tb[HIST_LIMIT]);
+			if (req_lim > 0 && req_lim < limit)
+				limit = req_lim;
+		}
+	}
+
+	blob_buf_init(&b, 0);
+	blobmsg_add_u32(&b, "capacity", HIST_CAP);
+	blobmsg_add_u32(&b, "interval_sec", HIST_INTERVAL_SEC);
+	blobmsg_add_u32(&b, "count", (uint32_t)g.hist_count);
+
+	arr = blobmsg_open_array(&b, "samples");
+	start = g.hist_count - limit;
+	for (int i = start; i < g.hist_count; i++) {
+		int idx = (g.hist_head + i) % HIST_CAP;
+		const struct hist_sample *s = &g.hist[idx];
+		void *sub = blobmsg_open_table(&b, NULL);
+
+		blobmsg_add_u32(&b, "ts", s->ts);
+		blobmsg_add_u64(&b, "eth1", s->eth1);
+		blobmsg_add_u64(&b, "w5g", s->w5g);
+		blobmsg_add_u64(&b, "w24g", s->w24g);
+		blobmsg_add_u32(&b, "temp", (uint32_t)(int)s->temp);
+		blobmsg_add_double(&b, "cpu", s->cpu);
+		blobmsg_add_u32(&b, "sta", s->sta);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+
+	ubus_send_reply(ctx, req, b.head);
+	return 0;
+}
+
+static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
+			    struct ubus_request_data *req, const char *method,
+			    struct blob_attr *msg)
+{
+	time_t now = time(NULL);
+	uint64_t rss_b = read_self_rss_bytes();
+
+	(void)obj;
+	(void)method;
+	(void)msg;
+
+	g.rpc_get_stats++;
+	blob_buf_init(&b, 0);
+	blobmsg_add_string(&b, "version", I29PROD_VERSION);
+	blobmsg_add_u64(&b, "uptime_sec", (uint64_t)(now - g.start_time));
+	blobmsg_add_u64(&b, "rss_kb", rss_b / 1024ULL);
+	blobmsg_add_u64(&b, "fast_ticks", g.fast_ticks);
+	blobmsg_add_u64(&b, "med_ticks", g.med_ticks);
+	blobmsg_add_u64(&b, "slow_ticks", g.slow_ticks);
+	blobmsg_add_u64(&b, "prom_writes", g.prom_writes);
+	blobmsg_add_u32(&b, "prom_age_sec",
+			g.last_prom_ts ? (uint32_t)(now - g.last_prom_ts) : 0);
+	blobmsg_add_u64(&b, "rpc_get_fast", g.rpc_get_fast);
+	blobmsg_add_u64(&b, "rpc_get_history", g.rpc_get_history);
+	blobmsg_add_u64(&b, "rpc_get_stats", g.rpc_get_stats);
+	blobmsg_add_double(&b, "last_fast_ms", g.last_fast_ms);
+	blobmsg_add_double(&b, "avg_fast_ms", round2(g.avg_fast_ms));
+	blobmsg_add_double(&b, "last_med_ms", round2(g.last_med_ms));
+	blobmsg_add_u32(&b, "hist_capacity", HIST_CAP);
+	blobmsg_add_u32(&b, "hist_count", (uint32_t)g.hist_count);
+	blobmsg_add_u32(&b, "hist_interval_sec", HIST_INTERVAL_SEC);
+
+	ubus_send_reply(ctx, req, b.head);
+	return 0;
+}
+
+static const struct ubus_method i29_methods[] = {
+	UBUS_METHOD_NOARG("getFast", handle_get_fast),
+	UBUS_METHOD("getHistory", handle_get_history, hist_policy),
+	UBUS_METHOD_NOARG("getStats", handle_get_stats),
+};
+
+static struct ubus_object_type i29_obj_type =
+	UBUS_OBJECT_TYPE("i29prod", i29_methods);
+
+static struct ubus_object i29_obj = {
+	.name = "i29prod",
+	.type = &i29_obj_type,
+	.methods = i29_methods,
+	.n_methods = ARRAY_SIZE(i29_methods),
+};
+
+/* ---------- ubus connection management ---------- */
+
+static const char *pick_ubus_socket(void)
+{
+	if (access("/var/run/ubus/ubus.sock", F_OK) == 0)
+		return "/var/run/ubus/ubus.sock";
+	if (access("/var/run/ubus.sock", F_OK) == 0)
+		return "/var/run/ubus.sock";
+	return NULL;
+}
+
+static void on_reconnect_timer(struct uloop_timeout *t)
+{
+	const char *sock = pick_ubus_socket();
+
+	if (!g_ctx) {
+		uloop_end();
+		return;
+	}
+	if (ubus_reconnect(g_ctx, sock) == 0) {
+		ubus_add_uloop(g_ctx);
+		return;
+	}
+	uloop_timeout_set(t, 2000);
+}
+
+static void on_connection_lost(struct ubus_context *ctx)
+{
+	(void)ctx;
+	uloop_timeout_set(&t_reconn, 1000);
+}
+
+static void on_sigterm(int sig)
+{
+	(void)sig;
+	uloop_end();
+}
+
+int main(void)
+{
+	const char *sock;
+
+	setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin", 1);
+	signal(SIGPIPE, SIG_IGN);
+	signal(SIGTERM, on_sigterm);
+	signal(SIGINT, on_sigterm);
+
+	memset(&g, 0, sizeof(g));
+	g.start_time = time(NULL);
+	str_copy(g.green_trigger, sizeof(g.green_trigger), "none");
+	str_copy(g.ov_pct, sizeof(g.ov_pct), "0%");
+	str_copy(g.load_str, sizeof(g.load_str), "0 0 0");
+	g.cron_clean = true;
+
+	/* Initial full collection BEFORE entering uloop / registering ubus */
+	collect_medium();
+	collect_slow();
+	collect_fast();
+	write_prom_file();
+
+	uloop_init();
+
+	for (int retry = 0; retry < 15; retry++) {
+		sock = pick_ubus_socket();
+		g_ctx = ubus_connect(sock);
+		if (g_ctx)
+			break;
+		sleep(1);
+	}
+	if (!g_ctx) {
+		fprintf(stderr, "i29prod: failed to connect to ubus\n");
+		uloop_done();
+		return 1;
+	}
+
+	g_ctx->connection_lost = on_connection_lost;
+	ubus_add_uloop(g_ctx);
+	if (ubus_add_object(g_ctx, &i29_obj) != 0) {
+		fprintf(stderr, "i29prod: failed to register ubus object\n");
+		ubus_free(g_ctx);
+		uloop_done();
+		return 1;
+	}
+
+	t_fast.cb = on_fast_timer;
+	t_med.cb = on_med_timer;
+	t_slow.cb = on_slow_timer;
+	t_reconn.cb = on_reconnect_timer;
+
+	uloop_timeout_set(&t_fast, FAST_TICK_MS);
+	uloop_timeout_set(&t_med, MED_TICK_MS);
+	uloop_timeout_set(&t_slow, SLOW_TICK_MS);
+
+	uloop_run();
+
+	ubus_free(g_ctx);
+	blob_buf_free(&b);
+	uloop_done();
+	return 0;
+}

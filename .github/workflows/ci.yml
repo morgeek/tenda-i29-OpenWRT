@@ -26,6 +26,8 @@ jobs:
           sh -n tools/deploy_pro_stack.sh
           sh -n tools/harden_pro.sh
           sh -n tools/i29-health-guard.sh
+          sh -n luci-app-i29-pro/www/cgi-bin/metrics
+          sh -n luci-app-i29-pro/etc/init.d/i29prod
 
       - name: Check JavaScript & Lua syntax
         run: |
@@ -33,7 +35,6 @@ jobs:
           node --check luci-app-i29-pro/www/pro/app.js
           sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro
-          luac5.1 -p luci-app-i29-pro/www/cgi-bin/metrics
 
       - name: Check JSON files syntax
         run: |

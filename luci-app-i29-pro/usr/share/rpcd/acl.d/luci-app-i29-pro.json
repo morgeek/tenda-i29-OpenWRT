@@ -7,6 +7,9 @@
 					"getStatus", "getFastStatus", "getHealth", "getLogs",
 					"getProcesses", "getDmesg", "getNetworkOverview",
 					"getFirewallOverview", "getSystemOverview", "getRoamingEvents", "scanRf"
+				],
+				"i29prod": [
+					"getFast", "getHistory", "getStats"
 				]
 			}
 		},

@@ -1,25 +1,49 @@
-#!/usr/bin/env lua
+#!/bin/sh
 
+# Optional Bearer / ?token= authentication when /etc/i29pro_metrics.token exists
+if [ -r /etc/i29pro_metrics.token ]; then
+	IFS= read -r expected < /etc/i29pro_metrics.token || expected=""
+	expected=$(printf '%s' "$expected" | tr -d ' \t\r\n')
+	if [ -n "$expected" ]; then
+		bearer=""
+		case "$HTTP_AUTHORIZATION" in
+			Bearer\ *) bearer=$(printf '%s' "${HTTP_AUTHORIZATION#Bearer }" | tr -d ' \t\r\n') ;;
+		esac
+		qtok=""
+		case "&$QUERY_STRING" in
+			*"&token="*)
+				qtok=${QUERY_STRING#*token=}
+				qtok=${qtok%%&*}
+				;;
+		esac
+		if [ "$bearer" != "$expected" ] && [ "$qtok" != "$expected" ]; then
+			printf 'Status: 401 Unauthorized\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nUnauthorized\n'
+			exit 0
+		fi
+	fi
+fi
+
+# Zero-Lua fast path: serve precomputed /tmp/i29prod.prom when < 90s old
+PROM="/tmp/i29prod.prom"
+if [ -s "$PROM" ]; then
+	IFS= read -r hdr < "$PROM" 2>/dev/null || hdr=""
+	case "$hdr" in
+		"# i29prod_ts "*)
+			pts=${hdr#\# i29prod_ts }
+			now=$(date +%s)
+			if [ -n "$pts" ] && [ $((now - pts)) -lt 90 ] 2>/dev/null; then
+				printf 'Content-Type: text/plain; version=0.0.4; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+				cat "$PROM"
+				exit 0
+			fi
+			;;
+	esac
+fi
+
+# Fallback when i29prod daemon is not running or /tmp/i29prod.prom is stale
+exec /usr/bin/lua - <<'LUA'
 local json = require "luci.jsonc"
 local fs   = require "nixio.fs"
-
--- Optional Bearer / ?token= authentication when /etc/i29pro_metrics.token exists
-local tok_raw = fs.readfile("/etc/i29pro_metrics.token")
-if tok_raw then
-	local expected = tok_raw:gsub("^%s+", ""):gsub("%s+$", "")
-	if expected ~= "" then
-		local auth_hdr = os.getenv("HTTP_AUTHORIZATION") or ""
-		local bearer = auth_hdr:match("^Bearer%s+(.+)$") or ""
-		local qs = os.getenv("QUERY_STRING") or ""
-		local qtok = qs:match("token=([^&]+)") or ""
-		if bearer ~= expected and qtok ~= expected then
-			io.write("Status: 401 Unauthorized\r\n")
-			io.write("Content-Type: text/plain; charset=utf-8\r\n\r\n")
-			io.write("Unauthorized\n")
-			os.exit(0)
-		end
-	end
-end
 
 io.write("Content-Type: text/plain; version=0.0.4; charset=utf-8\r\n")
 io.write("Cache-Control: no-store\r\n\r\n")
@@ -36,7 +60,6 @@ local function emit(name, help, mtype, lines)
 	end
 end
 
--- Zero-fork read if fresh full snapshot exists (< 5s old)
 local raw = nil
 local cache_path = "/tmp/i29_status_full.json"
 local st = fs.stat(cache_path)
@@ -169,3 +192,4 @@ emit("i29_firewall_ratelimit_drops_total", "Dropped packets by kernel rate-limit
 	'i29_firewall_ratelimit_drops_total{rule="ssh"} ' .. tostring(sec.ssh_ratelimit_drops or 0),
 	'i29_firewall_ratelimit_drops_total{rule="web"} ' .. tostring(sec.web_ratelimit_drops or 0)
 })
+LUA

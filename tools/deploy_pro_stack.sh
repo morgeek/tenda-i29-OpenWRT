@@ -58,8 +58,13 @@ cp "$BASE_DIR/luci-app-i29-pro/www/pro/i18n.js" /www/pro/i18n.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/manifest.json" /www/pro/manifest.json
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/icon.svg" /www/pro/icon.svg
+cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29prod" /etc/init.d/i29prod
 cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
-chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /usr/sbin/i29-health-guard.sh
+chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /etc/init.d/i29prod /usr/sbin/i29-health-guard.sh
+if [ -f "$BASE_DIR/bin/i29prod" ]; then
+	cp "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod
+	chmod 755 /usr/sbin/i29prod
+fi
 chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/style.css /www/pro/i18n.js /www/pro/app.js /www/pro/manifest.json /www/pro/icon.svg
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
@@ -106,6 +111,9 @@ rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
 /etc/init.d/dropbear enable && /etc/init.d/dropbear start
 /etc/init.d/rpcd enable && /etc/init.d/rpcd restart
 /etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
+if [ -x /usr/sbin/i29prod ] && [ -x /etc/init.d/i29prod ]; then
+	/etc/init.d/i29prod enable && /etc/init.d/i29prod restart
+fi
 
 if [ "$HARDEN" = "1" ] && [ -f "$BASE_DIR/tools/harden_pro.sh" ]; then
 	echo "=== 6. Running Phase 1 security & health hardening ==="

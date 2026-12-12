@@ -1,0 +1,106 @@
+name: Build i29prod (MIPS32 BE)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/i29prod/**'
+      - '.github/workflows/build-c-daemon.yml'
+
+jobs:
+  build-i29prod:
+    runs-on: ubuntu-latest
+    env:
+      SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
+      SDK_NAME: openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl xz-utils file binutils python3 \
+            libncurses5-dev zlib1g-dev gawk git wget unzip time
+
+      - name: Cache OpenWrt 19.07.1 malta/be SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: /tmp/openwrt-sdk
+          key: openwrt-sdk-19.07.1-malta-be-v1
+
+      - name: Download and extract OpenWrt SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          curl -fSL "$SDK_URL" -o /tmp/sdk.tar.xz
+          tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
+          rm -f /tmp/sdk.tar.xz
+
+      - name: Ensure libubox and libubus dev headers & libs exist in SDK
+        run: |
+          SDK=/tmp/openwrt-sdk
+          TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1)
+          echo "TARGET_DIR=$TARGET_DIR"
+          if [ ! -f "$TARGET_DIR/usr/include/libubus.h" ] || [ ! -f "$TARGET_DIR/usr/include/libubox/uloop.h" ]; then
+            echo "Building libubox & ubus in SDK..."
+            cd "$SDK"
+            ./scripts/feeds update base
+            ./scripts/feeds install libubox ubus
+            make defconfig
+            make package/ubus/compile -j"$(nproc)"
+          fi
+          ls -la "$TARGET_DIR/usr/include/libubus.h" "$TARGET_DIR/usr/include/libubox/uloop.h"
+          ls -la "$TARGET_DIR/usr/lib"/libubus* "$TARGET_DIR/usr/lib"/libubox* || true
+
+      - name: Cross-compile i29prod for MIPS32 BE (no MIPS16, soft-float)
+        run: |
+          SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_mips32*' | head -n 1)
+          TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1)
+          export STAGING_DIR="$SDK/staging_dir"
+          CC="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-gcc"
+          STRIP="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-strip"
+
+          make -C src/i29prod \
+            CC="$CC" \
+            STRIP="$STRIP" \
+            CFLAGS="-Os -EB -march=mips32 -mno-mips16 -msoft-float -std=c99 -Wall -Wextra -Werror -Wno-unused-result -I${TARGET_DIR}/usr/include" \
+            LDFLAGS="-EB -L${TARGET_DIR}/usr/lib -L${TARGET_DIR}/lib -Wl,-rpath-link,${TARGET_DIR}/usr/lib:${TARGET_DIR}/lib -lubus -lubox"
+
+      - name: Verify ELF32-BE, zero MIPS16, interpreter, and DT_NEEDED compatibility
+        run: |
+          file src/i29prod/i29prod
+          ls -lh src/i29prod/i29prod
+          readelf -h -l -d src/i29prod/i29prod
+          python3 - <<'PY'
+          import re, struct, subprocess
+
+          path = "src/i29prod/i29prod"
+          d = open(path, "rb").read()
+          assert d[:4] == b"\x7fELF", "Not ELF"
+          assert d[4] == 1 and d[5] == 2, f"Not ELF32-BE: class={d[4]} data={d[5]}"
+          e_mach = struct.unpack_from(">H", d, 18)[0]
+          e_flags = struct.unpack_from(">I", d, 36)[0]
+          assert e_mach == 8, f"Expected EM_MIPS (8), got {e_mach}"
+          assert (e_flags & 0x04000000) == 0, f"MIPS16 bit set in e_flags: 0x{e_flags:08x}"
+
+          pt = subprocess.check_output(["readelf", "-l", path], text=True)
+          assert "/lib/ld-musl-mips-sf.so.1" in pt, f"Unexpected PT_INTERP:\n{pt}"
+
+          dyn = subprocess.check_output(["readelf", "-d", path], text=True)
+          needed = re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", dyn)
+          allowed = {"libubus.so", "libubus.so.20210603", "libubox.so", "libc.so", "libgcc_s.so.1"}
+          bad = [lib for lib in needed if lib not in allowed]
+          assert needed and not bad, f"Unexpected DT_NEEDED libs: {needed} (disallowed: {bad})"
+          print(f"VERIFIED OK: ELF32-BE e_flags=0x{e_flags:08x} needed={needed}")
+          PY
+
+      - name: Upload i29prod MIPS32 BE binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: i29prod-mips_mips32
+          path: src/i29prod/i29prod
+          retention-days: 30

@@ -39,6 +39,7 @@
     paused: false,
     timer: null,
     tick: 0,
+    useC: true,
     lastData: null,
     networkData: null,
     firewallData: null,
@@ -226,6 +227,9 @@
     $('login-view').hidden = true;
     $('app-shell').hidden = false;
     startPolling();
+    ubusRpc(sid, 'i29prod', 'getHistory', { limit: MAX_HIST + 1 }).then(function (res) {
+      if (res && res.data) hydrateHistory(res.data);
+    }).catch(function () {});
     refreshAll(true);
   }
 
@@ -253,7 +257,24 @@
     });
   }
 
+  function callFast() {
+    if (!state.useC) return callApi('getFastStatus');
+    return ubusRpc(state.sid, 'i29prod', 'getFast').then(function (res) {
+      $('live-ms').textContent = 'C \u2022 ' + res.ms + ' ms';
+      $('live-pill').classList.remove('is-err');
+      return res.data;
+    }).catch(function (e) {
+      if (e.message === 'SESSION_EXPIRED') {
+        logout(t('err_session'));
+        throw e;
+      }
+      state.useC = false;
+      return callApi('getFastStatus');
+    });
+  }
+
   function hydrateHistory(histList) {
+    if (histList && histList.samples) histList = histList.samples;
     if (!histList || histList.length < 2 || state.hist.temp.length > 0) return;
     var slice = histList.length > (MAX_HIST + 1) ? histList.slice(histList.length - MAX_HIST - 1) : histList;
     for (var i = 1; i < slice.length; i++) {
@@ -940,8 +961,10 @@
   function refreshAll(full) {
     if (!state.sid) return;
     var needFull = full || state.tab === 'wifi' || state.tab === 'security' || state.tab === 'system' || (state.tick % 10 === 0);
+    if (full || (state.tick % 20 === 0)) state.useC = true;
     state.tick++;
-    callApi(needFull ? 'getStatus' : 'getFastStatus').then(applyData).catch(function () {});
+    var req = needFull ? callApi('getStatus') : callFast();
+    req.then(applyData).catch(function () {});
   }
 
   function startPolling() {
