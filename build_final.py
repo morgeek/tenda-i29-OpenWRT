@@ -19,7 +19,8 @@ In both modes:
     and etc/shadow ($1$ MD5-crypt root hash).
 
 Usage:
-  sudo -E TELNET_PW='StrongPassword' python3 -I build_final.py [--b256|--pad-512k] IN.bin OUT.bin
+  sudo -E python3 -I build_final.py [--b256|--pad-512k] IN.bin OUT.bin
+  # Root password defaults to 'Tenda' (override with TELNET_PW='StrongPassword')
 """
 import argparse, os, shutil, struct, subprocess, sys, zlib
 
@@ -97,7 +98,7 @@ def parse_args():
 
 def main():
     src, dst, mode, bsize = parse_args()
-    pw = os.environ.get("TELNET_PW") or die("TELNET_PW environment variable must be set")
+    pw = os.environ.get("TELNET_PW") or "Tenda"
     is_root = os.geteuid() == 0
     if os.path.exists(dst): die(f"{dst} already exists")
     old_umask = os.umask(0)

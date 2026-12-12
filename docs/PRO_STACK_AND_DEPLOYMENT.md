@@ -156,5 +156,7 @@ Measured `--analyze` output on `US_i29V1.0in_V1.0.0.8(1975)ORIG.bin`:
 
 ```sh
 python3 tools/build_pro_firmware.py --analyze US_i29V1.0in_V1.0.0.8_ORIG.bin
-ROOT_PW='<StrongPassword>' python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin
+# Root password defaults to 'Tenda' if ROOT_PW / --root-pw is omitted (change on first login with 'passwd root')
+python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin
+# Or set a custom password: ROOT_PW='<StrongPassword>' python3 tools/build_pro_firmware.py --build ...
 ```

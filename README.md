@@ -52,19 +52,23 @@ tools/
 
 ## Quick Start
 
-1. **Supply your own official Tenda i29 V1.0 `.bin`** (keep it outside this repository) and build the minimal Telnet-enabling image (`--b256` recommended):
+> **Default root password:** Both `build_final.py` (`TELNET_PW`) and `tools/build_pro_firmware.py` (`ROOT_PW` / `--root-pw`) default to **`Tenda`** when omitted. You can override it via environment variable at build time, and you should **always change it immediately on first login with `passwd root`**.
+
+1. **Supply your own official Tenda i29 V1.0 `.bin`** (keep it outside this repository) and build the minimal Telnet-enabling image (`--b256` recommended, default root password `Tenda`):
    ```sh
-   sudo -E TELNET_PW='<StrongPassword>' python3 -I build_final.py \
+   sudo -E python3 -I build_final.py \
        US_i29V1.0in_V1.0.0.8_ORIG.bin US_i29V1.0in_V1.0.0.8_telnet_b256.bin
+   # Optional custom password: sudo -E TELNET_PW='<StrongPassword>' python3 -I build_final.py ...
    ```
    *(Flash over wired Ethernet after a fresh router reboot. If a previous `/overlay` `/etc/shadow` masks your new root password without resetting settings, see the lossless `DownloadCfg` / `UploadCfg` method in [`docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md).)*
 
-2. **Back up MTD partitions first**, then install `dropbear` SSH, Core Pro tools, LuCI + Material, `luci-app-i29-pro`, and disable Tenda cloud/UI bloat following [`docs/PRO_STACK_AND_DEPLOYMENT.md`](docs/PRO_STACK_AND_DEPLOYMENT.md).
+2. **Back up MTD partitions first**, then install `dropbear` SSH, Core Pro tools, LuCI + Material, `luci-app-i29-pro`, change the default `Tenda` password with `passwd root`, and disable Tenda cloud/UI bloat following [`docs/PRO_STACK_AND_DEPLOYMENT.md`](docs/PRO_STACK_AND_DEPLOYMENT.md).
 
-3. **Analyze or build the debloated Pro firmware image** (no vendor firmware included):
+3. **Analyze or build the debloated Pro firmware image** (no vendor firmware included; root password defaults to `Tenda`):
    ```sh
    python3 tools/build_pro_firmware.py --analyze US_i29V1.0in_V1.0.0.8_ORIG.bin
-   ROOT_PW='<StrongPassword>' python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin
+   python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin
+   # Optional custom password: ROOT_PW='<StrongPassword>' python3 tools/build_pro_firmware.py --build ...
    ```
 
 ---
