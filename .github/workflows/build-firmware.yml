@@ -120,7 +120,7 @@ jobs:
         run: |
           BIN=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
           mkdir -p out
-          sudo -E python3 tools/build_pro_firmware.py --build "$BIN" out/i29_pro.bin --i29prod-bin src/i29prod/i29prod
+          sudo -E env "PATH=$PATH" python3 tools/build_pro_firmware.py --build "$BIN" out/i29_pro.bin --i29prod-bin src/i29prod/i29prod
           python3 tools/verify_core.py out/i29_pro.bin
           cp src/i29prod/i29prod out/i29prod
           (cd out && sha256sum i29_pro.bin i29prod | tee i29_pro.bin.sha256)

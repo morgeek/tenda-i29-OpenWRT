@@ -419,6 +419,9 @@
       toast_storm_ok: 'GSWIP storm control updated',
       toast_btn_ok: 'Physical button short-press updated',
       toast_apmod_ok: 'Unused modules unloaded (MemAvailable: {mem} MiB)',
+      rf_score_lbl: 'RF {s}',
+      rf_adv_title: 'RF Advisory ({n}):',
+      rf_adv_item: '{name} (RF {score}, {sig} dBm, SNR {snr} dB, {rate} ret/s)',
       failed: 'Failed'
     },
     fr: {
@@ -835,6 +838,9 @@
       toast_storm_ok: 'Contrôle storm GSWIP mis à jour',
       toast_btn_ok: 'Action bouton physique mise à jour',
       toast_apmod_ok: 'Modules inutilisés déchargés (RAM dispo : {mem} Mio)',
+      rf_score_lbl: 'RF {s}',
+      rf_adv_title: 'Alerte RF ({n}) :',
+      rf_adv_item: '{name} (RF {score}, {sig} dBm, SNR {snr} dB, {rate} rep/s)',
       failed: 'Échec'
     },
     de: {
@@ -1251,6 +1257,9 @@
       toast_storm_ok: 'GSWIP-Storm-Schutz aktualisiert',
       toast_btn_ok: 'Tastenaktion gespeichert',
       toast_apmod_ok: 'Module entladen (Verfügbar: {mem} MiB)',
+      rf_score_lbl: 'RF {s}',
+      rf_adv_title: 'RF-Hinweis ({n}):',
+      rf_adv_item: '{name} (RF {score}, {sig} dBm, SNR {snr} dB, {rate} Wdh/s)',
       failed: 'Fehlgeschlagen'
     },
     es: {
@@ -1667,6 +1676,9 @@
       toast_storm_ok: 'Control storm GSWIP actualizado',
       toast_btn_ok: 'Acción de botón actualizada',
       toast_apmod_ok: 'Módulos descargados (RAM disp.: {mem} MiB)',
+      rf_score_lbl: 'RF {s}',
+      rf_adv_title: 'Aviso RF ({n}):',
+      rf_adv_item: '{name} (RF {score}, {sig} dBm, SNR {snr} dB, {rate} reint/s)',
       failed: 'Fallo'
     }
   };

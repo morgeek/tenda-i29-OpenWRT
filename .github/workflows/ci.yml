@@ -35,7 +35,7 @@ jobs:
         run: |
           node --check luci-app-i29-pro/www/pro/i18n.js
           node --check luci-app-i29-pro/www/pro/app.js
-          python3 tools/minify_pro.py luci-app-i29-pro/www/pro /tmp/pro-min
+          python3 tools/minify_pro.py --use-esbuild luci-app-i29-pro/www/pro /tmp/pro-min
           node --check /tmp/pro-min/i18n.js
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min

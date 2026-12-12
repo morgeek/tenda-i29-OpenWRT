@@ -178,6 +178,53 @@
       "targets": [
         { "expr": "rate(i29_firewall_ratelimit_drops_total[5m])", "legendFormat": "{{rule}} drops/s" }
       ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 28 },
+      "id": 12,
+      "title": "WAV600 Channel Utilization & Airtime (%)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_radio_channel_util_percent", "legendFormat": "{{band}} Channel Util %" },
+        { "expr": "i29_radio_airtime_percent", "legendFormat": "{{band}} Total Airtime %" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "MBs" } },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 28 },
+      "id": 13,
+      "title": "WAV600 Airtime Efficiency (MB/s)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_radio_airtime_efficiency_bps / 1048576", "legendFormat": "{{band}} ({{ifname}})" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 28 },
+      "id": 14,
+      "title": "Top Wi-Fi Station Airtime (%)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "topk(8, i29_wifi_station_airtime_percent)", "legendFormat": "{{ip}} ({{band}})" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 36 },
+      "id": 15,
+      "title": "Native C Daemon (i29prod) RSS (KiB), Collection Latency (ms) & Idle Mode",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_daemon_rss_bytes / 1024", "legendFormat": "RSS (KiB)" },
+        { "expr": "i29_daemon_fast_collect_ms", "legendFormat": "Fast Collect (ms)" },
+        { "expr": "i29_daemon_idle_mode", "legendFormat": "Idle Mode (0/1)" }
+      ]
     }
   ],
   "refresh": "15s",
@@ -195,5 +242,6 @@
   },
   "time": { "from": "now-3h", "to": "now" },
   "title": "Tenda i29 V1.0 OpenWrt Pro",
-  "uid": "tenda-i29-pro"
+  "uid": "tenda-i29-pro",
+  "version": 3
 }

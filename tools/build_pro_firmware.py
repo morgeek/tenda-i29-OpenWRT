@@ -319,7 +319,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             if tools_dir not in sys.path:
                 sys.path.insert(0, tools_dir)
             from minify_pro import minify_dir
-            minify_dir(pro_dir, pro_dir)
+            minify_dir(pro_dir, pro_dir, use_esbuild=True)
 
         for exec_rel in (
             "usr/libexec/rpcd/i29pro",

@@ -47,6 +47,7 @@
     firewallData: null,
     systemData: null,
     prevNet: null,
+    prevRetries: {},
     hist: { eth1: [], w5g: [], w24g: [], temp: [], cpu: [] },
     band: 'all',
     search: '',
@@ -434,8 +435,52 @@
     if (ic) ic.textContent = 'iperf3 -c ' + (location.hostname || '192.168.1.1') + ' -P 4';
   }
 
+  function calcRfHealth(s, nowMs) {
+    var r = s.tx_retries || 0, prev = state.prevRetries[s.mac], rate = prev ? (prev.rate || 0) : 0;
+    if (prev && nowMs - prev.ts >= 1000) {
+      rate = Number((Math.max(0, r - prev.r) * 1000 / (nowMs - prev.ts)).toFixed(1));
+      state.prevRetries[s.mac] = { ts: nowMs, r: r, rate: rate };
+    } else if (!prev) {
+      state.prevRetries[s.mac] = { ts: nowMs, r: r, rate: 0 };
+    }
+    var score = 100, sig = s.signal != null ? s.signal : -99, snr = s.snr_db || 0;
+    if (sig < -78) score -= 35; else if (sig < -72) score -= 20; else if (sig < -65) score -= 8;
+    if (snr > 0 && snr < 15) score -= 25; else if (snr > 0 && snr < 22) score -= 10;
+    if (rate > 15) score -= 25; else if (rate > 5) score -= 12;
+    if ((s.tx_failed || 0) > 0) score -= 10;
+    score = Math.max(0, Math.min(100, score));
+    var cls = score >= 80 ? 'badge-ok' : (score >= 55 ? 'badge-warn' : 'badge-bad');
+    return { score: score, retryRate: rate, cls: cls };
+  }
+
   function renderClients(d) {
     var names = getSavedNames(), q = state.search.toLowerCase(), list = (d.stations || []).slice();
+    var nowMs = Date.now(), weakList = [];
+    (d.stations || []).forEach(function (s) {
+      var rf = calcRfHealth(s, nowMs);
+      s._rf = rf;
+      if (rf.score < 55) weakList.push({ s: s, rf: rf });
+    });
+    var adv = $('cli-rf-alerts');
+    if (adv) {
+      clearEl(adv);
+      if (weakList.length) {
+        adv.hidden = false;
+        var summary = weakList.slice(0, 3).map(function (w) {
+          var nm = names[w.s.mac] || (w.s.hostname && w.s.hostname !== '-' ? w.s.hostname : w.s.mac);
+          return t('rf_adv_item', {
+            name: nm,
+            score: w.rf.score,
+            sig: w.s.signal != null ? w.s.signal : -99,
+            snr: w.s.snr_db || 0,
+            rate: w.rf.retryRate
+          });
+        }).join(' • ');
+        adv.appendChild(ce('span', '', t('rf_adv_title', { n: weakList.length }) + ' ' + summary));
+      } else {
+        adv.hidden = true;
+      }
+    }
     list = list.filter(function (s) {
       if (state.band !== 'all' && s.band !== state.band) return false;
       if (!q) return true;
@@ -479,7 +524,10 @@
       var tdIp = ce('td', 'mono', s.ip || '-'); tdIp.dataset.label = t('th_ip');
       var sig = s.signal != null ? s.signal : -99;
       var sigCls = sig >= -65 ? 'badge-ok' : (sig >= -78 ? 'badge-warn' : 'badge-bad');
-      var tdSig = ce('td'); tdSig.dataset.label = t('th_signal'); tdSig.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      var tdSig = ce('td'); tdSig.dataset.label = t('th_signal');
+      tdSig.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      var rf = s._rf || calcRfHealth(s, nowMs);
+      tdSig.appendChild(ce('span', 'badge ' + rf.cls, t('rf_score_lbl', { s: rf.score })));
       if (s.snr_db > 0) tdSig.appendChild(ce('div', 'muted', 'SNR: ' + s.snr_db + ' dB'));
 
       var tdRate = ce('td'); tdRate.dataset.label = t('th_rate_ret');
@@ -1114,9 +1162,9 @@
   $('cli-export-btn').addEventListener('click', function () {
     var stas = (state.lastData && state.lastData.stations) || [], names = getSavedNames();
     var csvEsc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-    var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Connected_Sec'].join(',')];
+    var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'RF_Score', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Connected_Sec'].join(',')];
     stas.forEach(function (s) {
-      rows.push([names[s.mac] || s.hostname || s.mac, s.hostname || '', lookupVendor(s.mac), s.mac, s.ip, s.band, s.ssid, s.signal, s.tx_bitrate, s.rx_bytes, s.tx_bytes, s.connected_sec].map(csvEsc).join(','));
+      rows.push([names[s.mac] || s.hostname || s.mac, s.hostname || '', lookupVendor(s.mac), s.mac, s.ip, s.band, s.ssid, s.signal, s._rf ? s._rf.score : '', s.tx_bitrate, s.rx_bytes, s.tx_bytes, s.connected_sec].map(csvEsc).join(','));
     });
     var blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'i29-clients.csv'; a.click();

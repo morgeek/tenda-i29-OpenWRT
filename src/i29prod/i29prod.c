@@ -25,10 +25,13 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "1.1.0"
+#define I29PROD_VERSION       "1.2.0"
 #define FAST_TICK_MS          2500
+#define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
+#define MED_IDLE_MS           20000
 #define SLOW_TICK_MS          30000
+#define IDLE_AFTER_SEC        30
 #define HIST_CAP              2880
 #define HIST_INTERVAL_SEC     30
 #define MAX_RADIOS            8
@@ -252,6 +255,12 @@ struct i29_state {
 	double last_fast_ms;
 	double avg_fast_ms;
 	double last_med_ms;
+
+	/* Adaptive idle scheduler */
+	time_t last_rpc_ts;
+	time_t last_fast_ts;
+	bool idle_mode;
+	int cur_fast_ms;
 };
 
 static struct i29_state g;
@@ -1700,8 +1709,12 @@ static void write_prom_file(void)
 		"i29_daemon_rss_bytes %llu\n"
 		"# HELP i29_daemon_fast_collect_ms Last fast collection pass duration in ms\n"
 		"# TYPE i29_daemon_fast_collect_ms gauge\n"
-		"i29_daemon_fast_collect_ms %.2f\n",
-		(unsigned long long)rss_b, g.last_fast_ms);
+		"i29_daemon_fast_collect_ms %.2f\n"
+		"# HELP i29_daemon_idle_mode Native daemon adaptive low-CPU idle state (1=idle, 0=active)\n"
+		"# TYPE i29_daemon_idle_mode gauge\n"
+		"i29_daemon_idle_mode %d\n",
+		(unsigned long long)rss_b, g.last_fast_ms,
+		g.idle_mode ? 1 : 0);
 
 	fclose(f);
 	if (rename(PROM_TMP_PATH, PROM_PATH) == 0) {
@@ -1736,18 +1749,40 @@ static void collect_fast(void)
 
 /* ---------- Timers ---------- */
 
+static bool is_active_mode(time_t now)
+{
+	return g.last_rpc_ts > 0 && (now - g.last_rpc_ts) < IDLE_AFTER_SEC;
+}
+
+static void note_rpc_activity(void)
+{
+	time_t now = time(NULL);
+	bool was_idle = g.idle_mode;
+
+	g.last_rpc_ts = now;
+	g.idle_mode = false;
+	if (was_idle && (now - g.last_fast_ts) >= 3)
+		uloop_timeout_set(&t_fast, 100);
+}
+
 static void on_fast_timer(struct uloop_timeout *t)
 {
 	collect_fast();
-	uloop_timeout_set(t, FAST_TICK_MS);
+	g.last_fast_ts = time(NULL);
+	g.idle_mode = !is_active_mode(g.last_fast_ts);
+	g.cur_fast_ms = g.idle_mode ? FAST_IDLE_MS : FAST_TICK_MS;
+	uloop_timeout_set(t, g.cur_fast_ms);
 }
 
 static void on_med_timer(struct uloop_timeout *t)
 {
+	bool idle;
+
 	collect_medium();
 	eval_health();
 	write_prom_file();
-	uloop_timeout_set(t, MED_TICK_MS);
+	idle = !is_active_mode(time(NULL));
+	uloop_timeout_set(t, idle ? MED_IDLE_MS : MED_TICK_MS);
 }
 
 static void on_slow_timer(struct uloop_timeout *t)
@@ -1772,6 +1807,7 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	(void)msg;
 
 	g.rpc_get_fast++;
+	note_rpc_activity();
 	blob_buf_init(&b, 0);
 
 	/* thermal */
@@ -1986,6 +2022,7 @@ static int handle_get_history(struct ubus_context *ctx, struct ubus_object *obj,
 	(void)method;
 
 	g.rpc_get_history++;
+	note_rpc_activity();
 	if (msg) {
 		blobmsg_parse(hist_policy, __HIST_MAX, tb,
 			      blobmsg_data(msg), (int)blobmsg_data_len(msg));
@@ -2057,6 +2094,9 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&b, "hist_capacity", HIST_CAP);
 	blobmsg_add_u32(&b, "hist_count", (uint32_t)g.hist_count);
 	blobmsg_add_u32(&b, "hist_interval_sec", HIST_INTERVAL_SEC);
+	blobmsg_add_u8(&b, "idle_mode", g.idle_mode);
+	blobmsg_add_u32(&b, "fast_interval_ms",
+			(uint32_t)(g.cur_fast_ms ? g.cur_fast_ms : FAST_TICK_MS));
 
 	ubus_send_reply(ctx, req, b.head);
 	return 0;
@@ -2127,6 +2167,9 @@ int main(void)
 
 	memset(&g, 0, sizeof(g));
 	g.start_time = time(NULL);
+	g.last_rpc_ts = g.start_time;
+	g.last_fast_ts = g.start_time;
+	g.cur_fast_ms = FAST_TICK_MS;
 	str_copy(g.green_trigger, sizeof(g.green_trigger), "none");
 	str_copy(g.ov_pct, sizeof(g.ov_pct), "0%");
 	str_copy(g.load_str, sizeof(g.load_str), "0 0 0");
