@@ -2,7 +2,7 @@
 
 Clean, hardware-verified toolkit to unlock **Tenda i29 Hardware V1.0** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace the bloated vendor web UI and telemetry services with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, monitor hardware telemetry in **LuCI & Prometheus**, and rebuild a debloated `.bin` firmware image around the factory kernel & Wi-Fi 6 drivers.
 
-> **No proprietary manufacturer firmware is distributed in this repository.** You must supply your own official Tenda i29 V1.0 `.bin` image (`US_i29V1.0in_V1.0.0.8(1975)ORIG.bin` or `V1.0.0.7`) locally to run `build_final.py` or `tools/build_pro_firmware.py`. Both `*.bin` and `*.cfg` files are blocked by `.gitignore`.
+> **Ready-to-flash `.bin` release + clean source repository:** No `.bin` or `.cfg` files are committed to the Git source tree (`*.bin` and `*.cfg` are blocked by `.gitignore` and CI). A ready-to-flash **`i29_pro.bin`** image (built reproducibly via GitHub Actions from official V1.0.0.8, preserving the required proprietary Tenda/Intel kernel and Wi-Fi 6 drivers to prevent e-waste) is attached directly to the **[v3.0.0 GitHub Release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v3.0.0)**.
 
 > **Reference source of truth:** See [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) for binary proofs, live hardware measurements, and invariants.
 
@@ -72,7 +72,8 @@ packages/                        Verified OpenWrt 19.07.1 Core Pro .ipks (dropbe
 packages/luci/                   Verified OpenWrt 19.07.1 LuCI + Material + mbedtls HTTPS stack (28 .ipks)
 i29-pcb-photos/                  FCC internal PCB photos (GRX350 SoC & candidate UART header J4)
 Dockerfile                       Reproducible Linux build container (python3 + squashfs-tools + openssl)
-.github/workflows/ci.yml         Automated syntax, zero-MIPS16 ELF, and zero-binary checks
+.github/workflows/ci.yml              Automated syntax, zero-MIPS16 ELF, and zero-binary checks
+.github/workflows/build-firmware.yml  Reproducible workflow to build i29_pro.bin from an official firmware image
 docs/
   HARDWARE_AND_ARCHITECTURE.md             SoC, mtdparts, switch split, Wi-Fi 6/PPA invariants & kernel flags
   FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md  0x40 Tenda header, CRC32 poly 0xebb480e0, GoAhead upload & config format
@@ -94,17 +95,27 @@ tools/
 
 ## Quick Start
 
-### Easiest: let GitHub build the `.bin` for you (no Linux needed)
+> **Default root password:** The pre-built `i29_pro.bin` release image, `build_final.py` (`TELNET_PW`), and `tools/build_pro_firmware.py` (`ROOT_PW` / `--root-pw`) all default to **`Tenda`**. **Always change it immediately on first login** with `passwd root` (or in `/pro/` → *Admin & Security*).
+
+### Option 1 — Easiest: Direct Flash from the Stock Tenda Web UI (`i29_pro.bin`)
+
+1. Download **`i29_pro.bin`** and **`i29_pro.bin.sha256`** from the **[Latest Release (`v3.0.0`)](https://github.com/morgeek/tenda-i29-OpenWRT/releases/latest)** and verify the checksum:
+   ```sh
+   sha256sum -c i29_pro.bin.sha256
+   ```
+2. Connect over **wired Ethernet** with stable power and perform a fresh reboot of your Tenda i29 V1.0.
+3. Open the **stock Tenda web UI firmware upgrade page** and upload `i29_pro.bin` directly. *(Your factory settings will be reset; web upgrades never touch U-Boot, `ubootconfigA/B`, or `calibration`.)*
+4. Wait ~90 seconds for the reboot, then sign in at **`https://<ROUTER_IP>/pro/`** (or Classic LuCI at `/cgi-bin/luci/`, or SSH `root@<ROUTER_IP>`) using username **`root`** and password **`Tenda`**, and change the root password right away.
+
+> **Status note:** Every package, script, and dashboard in `i29_pro.bin` is verified live on hardware, and `i29_pro.bin` passes wrapper, kernel `uImage`, and SquashFS CRC verification (`tools/verify_core.py`). However, this all-in-one SquashFS `.bin` image itself is **not yet flash-tested on hardware** — please report feedback via GitHub Issues. It embeds the proprietary Tenda/Intel kernel and Wi-Fi 6 drivers for community reuse and e-waste reduction (unofficial project, not affiliated with Tenda).
+
+### Option 2 — Build Your Own `.bin` on GitHub Actions (No Linux Needed)
 
 1. **Fork** this repository.
-2. In your fork: **Actions → "Build Pro Firmware (.bin)" → Run workflow**, and paste the direct download URL of the **official Tenda i29 V1.0 firmware** (and optionally its SHA-256).
-3. Download the `i29-pro-firmware` artifact (`i29_pro.bin` + checksum) when the run finishes, then flash it through the stock web UI over wired Ethernet.
+2. In your fork: **Actions → "Build Pro Firmware (.bin)" → Run workflow**, and provide a direct URL of the **official Tenda i29 V1.0 firmware** (plus optional SHA-256). Add an optional repository secret `ROOT_PW` if you want a custom password instead of `Tenda`.
+3. Download the **`i29-pro-firmware`** artifact (`i29_pro.bin` + `.sha256`) and flash it from the stock Tenda web UI over wired Ethernet.
 
-Optionally add a repository secret `ROOT_PW` to set your own root password (default `Tenda`; change it on first login). The image is intentionally **not** published as a release asset: it embeds Tenda's proprietary kernel and Wi-Fi drivers, so it is built in *your* fork from firmware you download yourself.
-
-### Manual build
-
-> **Default root password:** Both `build_final.py` (`TELNET_PW`) and `tools/build_pro_firmware.py` (`ROOT_PW` / `--root-pw`) default to **`Tenda`** when omitted. You can override it via environment variable at build time, and you should **always change it immediately on first login with `passwd root`**.
+### Option 3 — Manual Local Build / Package-by-Package Install
 
 1. **Supply your own official Tenda i29 V1.0 `.bin`** (keep it outside this repository) and build the minimal Telnet-enabling image (`--b256` recommended, default root password `Tenda`):
    ```sh
