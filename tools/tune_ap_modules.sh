@@ -70,7 +70,12 @@ fi
 if [ "$PERSIST" = "1" ] && [ -f /etc/rc.local ]; then
 	HOOK='[ -x /usr/sbin/i29-tune-ap-modules.sh ] && /usr/sbin/i29-tune-ap-modules.sh --apply >/dev/null 2>&1 || true'
 	if ! grep -q 'i29-tune-ap-modules.sh' /etc/rc.local; then
-		sed -i "/^exit 0/i $HOOK" /etc/rc.local
+		awk -v hook="$HOOK" '
+			/^exit 0/ && !done { print hook; done=1 }
+			{ print }
+			END { if (!done) print hook }
+		' /etc/rc.local > /etc/rc.local.tmp && sh -n /etc/rc.local.tmp && mv /etc/rc.local.tmp /etc/rc.local
+		rm -f /etc/rc.local.tmp
 		echo "Persisted in /etc/rc.local"
 	fi
 fi

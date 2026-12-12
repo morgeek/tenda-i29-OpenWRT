@@ -39,7 +39,7 @@ if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
 fi
 
 # 2. Self-heal enabled core services without touching disabled vendor daemons
-for svc in rpcd uhttpd dropbear; do
+for svc in rpcd uhttpd dropbear i29prod; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then
 		if ! pidof "$svc" >/dev/null 2>&1; then
 			logger -t i29-health "Core service $svc not running; restarting"
@@ -117,9 +117,45 @@ if [ -w /sys/class/leds/red_led/trigger ]; then
 	fi
 fi
 
-# 8. Record background RAM telemetry sample (0 flash writes)
-if command -v ubus >/dev/null 2>&1; then
+# 8. Record background RAM telemetry sample (0 flash writes, skip if i29prod runs)
+if ! pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1; then
 	ubus call i29pro getFastStatus >/dev/null 2>&1 || true
+fi
+
+# 9. One-shot per-boot LED night-schedule sync once NTP time is valid
+LED_SYNC_FLAG="/tmp/i29_led_boot_synced"
+if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/root 2>/dev/null; then
+	CUR_YEAR=$(date +%Y 2>/dev/null || echo 1970)
+	case "$CUR_YEAR" in
+		''|*[!0-9]*) CUR_YEAR=1970 ;;
+	esac
+	if [ "$CUR_YEAR" -ge 2024 ] 2>/dev/null; then
+		HOURS=$(awk '/# BEGIN i29-led-sched/{f=1;next}/# END i29-led-sched/{f=0}f && /^[0-9]+[ \t]+[0-9]+/{print $2}' /etc/crontabs/root 2>/dev/null)
+		OFF_H=$(printf '%s\n' "$HOURS" | sed -n '1p')
+		ON_H=$(printf '%s\n' "$HOURS" | sed -n '2p')
+		CUR_H=$(date +%H 2>/dev/null | awk '{print int($1)}')
+		case "${OFF_H}:${ON_H}:${CUR_H}" in
+			*[!0-9:]*|*:) ;;
+			*)
+				IN_NIGHT=0
+				if [ "$OFF_H" -gt "$ON_H" ] && { [ "$CUR_H" -ge "$OFF_H" ] || [ "$CUR_H" -lt "$ON_H" ]; }; then
+					IN_NIGHT=1
+				elif [ "$OFF_H" -lt "$ON_H" ] && [ "$CUR_H" -ge "$OFF_H" ] && [ "$CUR_H" -lt "$ON_H" ]; then
+					IN_NIGHT=1
+				fi
+				if [ "$IN_NIGHT" = "1" ]; then
+					[ -w /sys/class/leds/green_led/trigger ] && echo none > /sys/class/leds/green_led/trigger 2>/dev/null || true
+					[ -w /sys/class/leds/green_led/brightness ] && echo 0 > /sys/class/leds/green_led/brightness 2>/dev/null || true
+					if [ "$ALERT" != "1" ]; then
+						[ -w /sys/class/leds/red_led/trigger ] && echo none > /sys/class/leds/red_led/trigger 2>/dev/null || true
+						[ -w /sys/class/leds/red_led/brightness ] && echo 0 > /sys/class/leds/red_led/brightness 2>/dev/null || true
+					fi
+					logger -t i29-health "Applied boot LED night stealth state (hour=${CUR_H}, off=${OFF_H}, on=${ON_H})"
+				fi
+				;;
+		esac
+		: > "$LED_SYNC_FLAG"
+	fi
 fi
 
 exit 0
