@@ -493,7 +493,7 @@
         ['SSH / Web Drops', sec.ssh_ratelimit_drops + ' / ' + sec.web_ratelimit_drops, true],
         ['HTTPS TLS (:443)', sec.https_enabled ? tlsLabel : 'Off', sec.https_enabled && sec.tls_key_type === 'ec'],
         ['Metrics Auth Token', sec.metrics_token_active ? 'Protected' : 'LAN Open', true],
-        ['Multi-core RPS', sec.rps_enabled ? 'CPU 1+2' : 'Off', sec.rps_enabled]
+        ['RPS Offload', sec.rps_enabled ? 'CPU1 (Core1 free)' : 'Off', sec.rps_enabled]
       ].forEach(function (it) {
         var card = ce('article', 'card kpi');
         card.appendChild(ce('div', 'kpi-lbl', it[0]));
@@ -740,7 +740,7 @@
 
       var sec = (state.lastData && state.lastData.security) || {}, tb = $('tune-badges'); clearEl(tb);
       [
-        ['RPS CPU 1+2', sec.rps_enabled],
+        ['RPS CPU1 (Core1 free)', sec.rps_enabled],
         ['Weekly Reboot OFF', sec.sched_reboot_off],
         ['15m BG Scan OFF', sec.bg_scan_off],
         ['ECDSA P-256 TLS', sec.tls_key_type === 'ec'],

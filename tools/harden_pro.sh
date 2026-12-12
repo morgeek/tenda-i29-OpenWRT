@@ -58,7 +58,7 @@ net.core.rps_sock_flow_entries = 1024
 EOF
 sysctl -p /etc/sysctl.d/99-i29-pro.conf
 
-echo "=== 1b. Enabling multi-core RPS packet steering (CPU 1+2, leaving CPU0 for mtlk IRQ) ==="
+echo "=== 1b. Enabling RPS packet steering (CPU1 only; preserves CPU0 mtlk IRQ & Core1 CPU2/cbm_dqm + CPU3/MPEFW) ==="
 RC_LOCAL="/etc/rc.local"
 [ -f "$RC_LOCAL" ] || printf '#!/bin/sh\nexit 0\n' > "$RC_LOCAL"
 awk '
@@ -69,7 +69,7 @@ awk '
 	/^exit 0$/ && !done {
 		print "# BEGIN i29-pro-rps"
 		print "for _if in eth1 eth0_4 wlan2.1 wlan0.1; do"
-		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 6 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true"
+		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 2 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true"
 		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true"
 		print "done"
 		print "# END i29-pro-rps"
@@ -79,7 +79,7 @@ awk '
 ' > "${RC_LOCAL}.tmp"
 mv "${RC_LOCAL}.tmp" "$RC_LOCAL"
 for _if in eth1 eth0_4 wlan2.1 wlan0.1; do
-	[ -f "/sys/class/net/$_if/queues/rx-0/rps_cpus" ] && echo 6 > "/sys/class/net/$_if/queues/rx-0/rps_cpus" 2>/dev/null || true
+	[ -f "/sys/class/net/$_if/queues/rx-0/rps_cpus" ] && echo 2 > "/sys/class/net/$_if/queues/rx-0/rps_cpus" 2>/dev/null || true
 	[ -f "/sys/class/net/$_if/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$_if/queues/rx-0/rps_flow_cnt" 2>/dev/null || true
 done
 

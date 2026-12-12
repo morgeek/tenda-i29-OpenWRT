@@ -341,7 +341,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
         rps_hook = (
             "[ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock\n"
             "for _if in eth1 eth0_4 wlan2.1 wlan0.1; do\n"
-            "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 6 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true\n"
+            "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 2 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true\n"
             "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true\n"
             "done\n"
             "exit 0"
