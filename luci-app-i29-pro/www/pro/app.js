@@ -1012,6 +1012,11 @@
 
   function applyData(d) {
     if (d.history) hydrateHistory(d.history);
+    if (d.radios && state.lastData && state.lastData.radios) {
+      var byIf = {};
+      state.lastData.radios.forEach(function (r) { byIf[r.ifname] = r; });
+      d.radios = d.radios.map(function (r) { return Object.assign({}, byIf[r.ifname] || {}, r); });
+    }
     state.lastData = Object.assign({}, state.lastData || {}, d);
     pushHistory(state.lastData);
     renderBanners(state.lastData);
@@ -1023,11 +1028,12 @@
 
   function refreshAll(full) {
     if (!state.sid) return;
-    var needFull = full || state.tab === 'wifi' || state.tab === 'security' || state.tab === 'system' || (state.tick % 10 === 0);
+    var needFull = full || (state.tick % 10 === 0);
     if (full || (state.tick % 20 === 0)) state.useC = true;
     state.tick++;
     var req = needFull ? callApi('getStatus') : callFast();
     req.then(applyData).catch(function () {});
+    if (full && state.useC) callFast().then(applyData).catch(function () {});
   }
 
   function startPolling() {
