@@ -127,6 +127,27 @@ local function read_ssid_slots()
 	return res
 end
 
+local function read_eth1_rmon()
+	local cached = read_cache("/tmp/i29_rmon.json", 2)
+	if cached then return cached end
+
+	local out = exec_out("switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15")
+	local rxb = tonumber(out:match("nRxGoodBytes%s*:%s*(%d+)"))
+	local txb = tonumber(out:match("nTxGoodBytes%s*:%s*(%d+)"))
+	if not rxb or not txb then return nil end
+
+	local res = {
+		rx_bytes   = rxb,
+		tx_bytes   = txb,
+		hw_rmon    = true,
+		rx_fcs_err = tonumber(out:match("nRxFCSErrorPkts%s*:%s*(%d+)")) or 0,
+		rx_drops   = tonumber(out:match("nRxDroppedPkts%s*:%s*(%d+)")) or 0,
+		tx_drops   = tonumber(out:match("nTxDroppedPkts%s*:%s*(%d+)")) or 0
+	}
+	write_cache("/tmp/i29_rmon.json", res)
+	return res
+end
+
 local function read_netdev()
 	local WATCH = { ["eth1"] = true, ["eth0_4"] = true, ["br-lan"] = true, ["wlan2.1"] = true, ["wlan0.1"] = true }
 	local txt = fs.readfile("/proc/net/dev") or ""
@@ -140,6 +161,10 @@ local function read_netdev()
 				res[ifn] = { rx_bytes = vals[1], tx_bytes = vals[9] }
 			end
 		end
+	end
+	local rmon = read_eth1_rmon()
+	if rmon then
+		res["eth1"] = rmon
 	end
 	return res
 end
@@ -307,6 +332,66 @@ local function list_active_radios()
 	return radios
 end
 
+local function read_mtlk_peer_flow(ifname)
+	local res = {}
+	local raw = fs.readfile("/proc/net/mtlk/" .. ifname .. "/PeerFlowStatus")
+	if not raw or raw == "" then return res end
+
+	local cur = nil
+	for line in raw:gmatch("[^\r\n]+") do
+		local mac = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*:%s*STA MAC")
+		if mac then
+			cur = {}
+			res[mac:lower()] = cur
+		elseif cur then
+			local v = line:match("^%s*([%d%.]+)%s*:%s*Last data transmit rate")
+			if v then
+				local mbps = tonumber(v)
+				if mbps and mbps > 0 then cur.tx_mbps = math.floor((mbps / 100) * 10 + 0.5) / 10 end
+			end
+			v = line:match("^%s*([%d%.]+)%s*:%s*Last data receive rate")
+			if v then
+				local mbps = tonumber(v)
+				if mbps and mbps > 0 then cur.rx_mbps = math.floor((mbps / 100) * 10 + 0.5) / 10 end
+			end
+			v = line:match("^%s*(-?%d+)%s*:%s*Short%-term RSSI average per antenna")
+			if v then
+				local rssi = tonumber(v)
+				if rssi and rssi > -128 and (not cur.rssi or rssi > cur.rssi) then
+					cur.rssi = rssi
+				end
+			end
+			v = line:match("^%s*(%d+)%s*:%s*Signal to Noise ratio per antenna")
+			if v then
+				local snr = tonumber(v)
+				if snr and snr > 0 and (not cur.snr_db or snr > cur.snr_db) then
+					cur.snr_db = snr
+				end
+			end
+		end
+	end
+	return res
+end
+
+local function enrich_station_mtlk(st, pflow)
+	if not st or not pflow then return end
+	local pf = pflow[st.mac]
+	if not pf then return end
+	if pf.tx_mbps and pf.tx_mbps > 0 then
+		st.tx_mbps = pf.tx_mbps
+		st.tx_bitrate = string.format("%.1f MBit/s", pf.tx_mbps)
+	end
+	if pf.rx_mbps and pf.rx_mbps > 0 then
+		st.rx_mbps = pf.rx_mbps
+	end
+	if pf.snr_db and pf.snr_db > 0 then
+		st.snr_db = pf.snr_db
+	end
+	if (st.signal == nil or st.signal <= -128) and pf.rssi and pf.rssi > -128 then
+		st.signal = pf.rssi
+	end
+end
+
 local function read_stations(radios)
 	local arp = {}
 	local arp_txt = fs.readfile("/proc/net/arp") or ""
@@ -320,12 +405,16 @@ local function read_stations(radios)
 	local stations = {}
 	local ip_list = {}
 	for _, r in ipairs(radios) do
+		local pflow = read_mtlk_peer_flow(r.ifname)
 		local dump = exec_out("iw dev " .. r.ifname .. " station dump")
 		local st = nil
 		for line in dump:gmatch("[^\n]+") do
 			local mac = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
 			if mac then
-				if st then stations[#stations + 1] = st end
+				if st then
+					enrich_station_mtlk(st, pflow)
+					stations[#stations + 1] = st
+				end
 				local ml = mac:lower()
 				local ip = arp[ml] or "-"
 				if ip ~= "-" then ip_list[#ip_list + 1] = ip end
@@ -356,7 +445,10 @@ local function read_stations(radios)
 				if v then st.connected_sec = tonumber(v) end
 			end
 		end
-		if st then stations[#stations + 1] = st end
+		if st then
+			enrich_station_mtlk(st, pflow)
+			stations[#stations + 1] = st
+		end
 	end
 
 	local hosts = resolve_hostnames(ip_list)

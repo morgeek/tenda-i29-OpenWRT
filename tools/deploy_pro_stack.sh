@@ -56,9 +56,11 @@ cp "$BASE_DIR/luci-app-i29-pro/www/pro/index.html" /www/pro/index.html
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/style.css" /www/pro/style.css
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/i18n.js" /www/pro/i18n.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
+cp "$BASE_DIR/luci-app-i29-pro/www/pro/manifest.json" /www/pro/manifest.json
+cp "$BASE_DIR/luci-app-i29-pro/www/pro/icon.svg" /www/pro/icon.svg
 cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
 chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /usr/sbin/i29-health-guard.sh
-chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/style.css /www/pro/i18n.js /www/pro/app.js
+chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/style.css /www/pro/i18n.js /www/pro/app.js /www/pro/manifest.json /www/pro/icon.svg
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
 for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootstrap \

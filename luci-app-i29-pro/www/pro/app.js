@@ -342,8 +342,9 @@
     $('kpi-ppa').textContent = (ppa.lan_enabled && ppa.wan_enabled) ? t('ppa_full') : t('ppa_partial');
     $('kpi-ppa-sub').textContent = t('ppa_entries', { lan: ppa.lan_max || 0, wan: ppa.wan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) });
 
+    var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'eth1 (HW)' : 'eth1';
     drawSpark('chart-tp', 'leg-tp', [
-      { label: 'eth1', color: '#0969da', data: state.hist.eth1 },
+      { label: ethLabel, color: '#0969da', data: state.hist.eth1 },
       { label: '5 GHz', color: '#2da44e', data: state.hist.w5g },
       { label: '2.4 GHz', color: '#d29922', data: state.hist.w24g }
     ], 1, 'Mbps');
@@ -426,9 +427,11 @@
       var sig = s.signal != null ? s.signal : -99;
       var sigCls = sig >= -65 ? 'badge-ok' : (sig >= -78 ? 'badge-warn' : 'badge-bad');
       var tdSig = ce('td'); tdSig.dataset.label = t('th_signal'); tdSig.appendChild(ce('span', 'badge ' + sigCls, sig + ' dBm'));
+      if (s.snr_db > 0) tdSig.appendChild(ce('div', 'muted', 'SNR: ' + s.snr_db + ' dB'));
 
       var tdRate = ce('td'); tdRate.dataset.label = t('th_rate_ret');
-      tdRate.appendChild(ce('div', 'mono', s.tx_bitrate || '-'));
+      var rateTxt = (s.tx_mbps > 0 && s.rx_mbps > 0) ? (s.tx_mbps + ' / ' + s.rx_mbps + ' Mbps') : (s.tx_bitrate || '-');
+      tdRate.appendChild(ce('div', 'mono', rateTxt));
       tdRate.appendChild(ce('div', 'muted', t('retries_fail', { r: s.tx_retries || 0, f: s.tx_failed || 0 })));
 
       var tdTraf = ce('td', 'mono', fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)); tdTraf.dataset.label = t('th_traffic');

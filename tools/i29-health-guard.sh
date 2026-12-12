@@ -3,6 +3,7 @@
 # Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min).
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ALERT=0
 
 send_alert() {
 	WH_FILE="/etc/i29pro_webhook.url"
@@ -44,6 +45,7 @@ for svc in rpcd uhttpd dropbear; do
 			logger -t i29-health "Core service $svc not running; restarting"
 			/etc/init.d/"$svc" start >/dev/null 2>&1 || true
 			send_alert "Core service $svc was restarted"
+			ALERT=1
 		fi
 	fi
 done
@@ -54,6 +56,7 @@ if [ -x /sbin/limitTemperature.sh ]; then
 		logger -t i29-health "limitTemperature.sh not running; starting"
 		/sbin/limitTemperature.sh >/dev/null 2>&1 </dev/null &
 		send_alert "Thermal guard limitTemperature.sh was restarted"
+		ALERT=1
 	fi
 fi
 
@@ -66,6 +69,7 @@ if command -v iw >/dev/null 2>&1; then
 			if [ "$TEMP_C" -ge 95 ] 2>/dev/null; then
 				logger -t i29-health "WARNING: high Wi-Fi radio temperature ${TEMP_C}C"
 				send_alert "High Wi-Fi radio temperature: ${TEMP_C}C"
+				ALERT=1
 			fi
 			;;
 	esac
@@ -81,11 +85,36 @@ case "$MEM_AVAIL" in
 			sync
 			echo 1 > /proc/sys/vm/drop_caches 2>/dev/null || true
 			send_alert "Critical low RAM: MemAvailable=${MEM_AVAIL} KiB (pagecache dropped)"
+			ALERT=1
 		elif [ "$MEM_AVAIL" -lt 15360 ] 2>/dev/null; then
 			logger -t i29-health "WARNING: low MemAvailable=${MEM_AVAIL} KiB"
 			send_alert "Low RAM warning: MemAvailable=${MEM_AVAIL} KiB"
+			ALERT=1
 		fi
 		;;
 esac
+
+# 6. Verify Intel PPA LAN/WAN hardware offload remains enabled
+if command -v ppacmd >/dev/null 2>&1; then
+	PPA_OUT=$(ppacmd status 2>/dev/null || true)
+	case "$PPA_OUT" in
+		*"LAN Acceleration: enabled"*"WAN Acceleration: enabled"*) ;;
+		*)
+			logger -t i29-health "WARNING: Intel PPA hardware acceleration disabled"
+			send_alert "Intel PPA hardware acceleration disabled"
+			ALERT=1
+			;;
+	esac
+fi
+
+# 7. Hardware Red LED indicator (never touches green_led or night stealth schedule)
+if [ -w /sys/class/leds/red_led/trigger ]; then
+	if [ "$ALERT" = "1" ]; then
+		echo timer > /sys/class/leds/red_led/trigger 2>/dev/null || true
+	else
+		echo none > /sys/class/leds/red_led/trigger 2>/dev/null || true
+		[ -w /sys/class/leds/red_led/brightness ] && echo 0 > /sys/class/leds/red_led/brightness 2>/dev/null || true
+	fi
+fi
 
 exit 0
