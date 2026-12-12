@@ -62,21 +62,13 @@ jobs:
                 "/tmp/owrt-src/ubus-${UBUS_REV}"/ubus_common.h \
                 "$TARGET_DIR/usr/include/"
 
-          # 2. Extract exact router libubus.so.20210603 from repo IPK
-          python3 - <<PY
-          import tarfile
-          tf = tarfile.open("packages/libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk", "r:*")
-          dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
-          open("${TARGET_DIR}/lib/libubus.so.20210603", "wb").write(dtf.extractfile("./lib/libubus.so.20210603").read())
-          PY
-          ln -sf ../../lib/libubus.so.20210603 "$TARGET_DIR/usr/lib/libubus.so"
-
-          # 3. Cross-compile libubox.so with SONAME=libubox.so (matching router /lib/libubox.so)
+          # 2. Cross-compile libubox.so with SONAME=libubox.so (matching router /lib/libubox.so;
+          #    do NOT pass -I"$LIBUBOX_DIR" so #include <assert.h> resolves to musl's assert.h)
           LIBUBOX_DIR="/tmp/owrt-src/libubox-${LIBUBOX_REV}"
-          "$CC" -Os -fPIC -shared -EB -march=mips32 -mno-mips16 -msoft-float \
+          "$CC" -std=gnu99 -Os -fPIC -shared -EB -march=mips32 -mno-mips16 -msoft-float \
             -DUSE_EPOLL -D_GNU_SOURCE \
             -Wl,-soname,libubox.so \
-            -I"$TARGET_DIR/usr/include" -I"$LIBUBOX_DIR" \
+            -I"$TARGET_DIR/usr/include" \
             "$LIBUBOX_DIR/avl.c" \
             "$LIBUBOX_DIR/avl-cmp.c" \
             "$LIBUBOX_DIR/blob.c" \
@@ -89,8 +81,28 @@ jobs:
             "$LIBUBOX_DIR/utils.c" \
             "$LIBUBOX_DIR/safe_list.c" \
             "$LIBUBOX_DIR/runqueue.c" \
+            "$LIBUBOX_DIR/md5.c" \
+            "$LIBUBOX_DIR/kvlist.c" \
+            "$LIBUBOX_DIR/ulog.c" \
+            "$LIBUBOX_DIR/base64.c" \
             -o "$TARGET_DIR/lib/libubox.so"
           ln -sf ../../lib/libubox.so "$TARGET_DIR/usr/lib/libubox.so"
+
+          # 3. Cross-compile libubus.so.20210603 with full .dynsym (router IPK .so is sstrip'd so ld cannot link it)
+          UBUS_DIR="/tmp/owrt-src/ubus-${UBUS_REV}"
+          "$CC" -std=gnu99 -Os -fPIC -shared -EB -march=mips32 -mno-mips16 -msoft-float \
+            -DUBUS_UNIX_SOCKET='"/var/run/ubus.sock"' -DUBUS_MAX_MSGLEN=1048576 \
+            -Wl,-soname,libubus.so.20210603 \
+            -I"$TARGET_DIR/usr/include" \
+            "$UBUS_DIR/libubus.c" \
+            "$UBUS_DIR/libubus-io.c" \
+            "$UBUS_DIR/libubus-obj.c" \
+            "$UBUS_DIR/libubus-sub.c" \
+            "$UBUS_DIR/libubus-req.c" \
+            "$UBUS_DIR/libubus-acl.c" \
+            -L"$TARGET_DIR/lib" -lubox \
+            -o "$TARGET_DIR/lib/libubus.so.20210603"
+          ln -sf ../../lib/libubus.so.20210603 "$TARGET_DIR/usr/lib/libubus.so"
 
       - name: Cross-compile i29prod for MIPS32 BE (no MIPS16, soft-float)
         run: |
