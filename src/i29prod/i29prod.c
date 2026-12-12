@@ -189,7 +189,7 @@ struct i29_state {
 
 	/* System */
 	uint64_t uptime_sec;
-	char load_str[48];
+	char load_str[64];
 	char load1[16];
 	char load5[16];
 	char load15[16];
@@ -420,7 +420,7 @@ static void collect_procs(void)
 {
 	DIR *d;
 	struct dirent *de;
-	char path[96];
+	char path[320];
 	char cmd[512];
 	struct services_info sv;
 
@@ -440,7 +440,7 @@ static void collect_procs(void)
 			continue;
 		while (s[i] && isdigit((unsigned char)s[i]))
 			i++;
-		if (s[i] != '\0')
+		if (s[i] != '\0' || i > 16)
 			continue;
 
 		snprintf(path, sizeof(path), "/proc/%s/cmdline", s);
