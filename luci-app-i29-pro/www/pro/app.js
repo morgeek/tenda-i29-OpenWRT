@@ -49,6 +49,7 @@
     daemonStats: null,
     prevNet: null,
     prevRetries: {},
+    prevStaBytes: {},
     hist: { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [] },
     charts: {},
     hoverIdx: {},
@@ -99,6 +100,27 @@
     if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MiB';
     if (b >= 1024) return Math.round(b / 1024) + ' KiB';
     return b + ' B';
+  }
+  function fmtRate(mbps) {
+    if (!mbps || mbps <= 0) return '0';
+    if (mbps >= 0.05) return mbps.toFixed(1) + ' Mbps';
+    return Math.round(mbps * 1000) + ' kbps';
+  }
+  function calcStaRates(stations, nowMs) {
+    (stations || []).forEach(function (s) {
+      var rx = s.rx_bytes || 0, tx = s.tx_bytes || 0;
+      var prev = state.prevStaBytes[s.mac];
+      var rxM = prev ? (prev.rxMbps || 0) : 0, txM = prev ? (prev.txMbps || 0) : 0;
+      if (prev && nowMs - prev.ts >= 1000) {
+        var dt = (nowMs - prev.ts) / 1000;
+        rxM = Number((Math.max(0, rx - prev.rx) * 8 / (dt * 1e6)).toFixed(2));
+        txM = Number((Math.max(0, tx - prev.tx) * 8 / (dt * 1e6)).toFixed(2));
+        state.prevStaBytes[s.mac] = { ts: nowMs, rx: rx, tx: tx, rxMbps: rxM, txMbps: txM };
+      } else if (!prev) {
+        state.prevStaBytes[s.mac] = { ts: nowMs, rx: rx, tx: tx, rxMbps: 0, txMbps: 0 };
+      }
+      s._rate = { rx: rxM, tx: txM, total: Number((rxM + txM).toFixed(2)) };
+    });
   }
   function fmtDur(sec) {
     sec = Number(sec) || 0;
@@ -513,6 +535,37 @@
     var dsTxt = t('svc_i29prod') + ': ' + (ds ? ('ON v' + (ds.version || '?') + ' • ' + (ds.rss_kb || 0) + ' KiB') : (state.useC ? 'ON' : 'OFF'));
     sb.appendChild(ce('span', 'badge ' + (dsUp ? 'badge-ok' : 'badge-warn'), dsTxt));
 
+    var tt = $('top-talkers');
+    if (tt) {
+      clearEl(tt);
+      var names = getSavedNames();
+      var top = stas.slice().sort(function (a, b) {
+        var ra = a._rate ? a._rate.total : 0, rb = b._rate ? b._rate.total : 0;
+        if (rb !== ra) return rb - ra;
+        return ((b.rx_bytes || 0) + (b.tx_bytes || 0)) - ((a.rx_bytes || 0) + (a.tx_bytes || 0));
+      }).slice(0, 3);
+      if (!top.length) {
+        tt.appendChild(ce('span', 'muted', t('no_active_traffic')));
+      } else {
+        top.forEach(function (s) {
+          var host = (s.hostname && s.hostname !== '-') ? s.hostname : '';
+          var disp = names[s.mac] || host || s.mac;
+          var totM = s._rate ? s._rate.total : 0;
+          var lbl = disp + ' • ' + (totM > 0 ? fmtRate(totM) : fmtBytes((s.rx_bytes || 0) + (s.tx_bytes || 0))) + ' (' + (s.band === '5 GHz' ? '5G' : '2.4G') + ')';
+          var b = ce('button', 'badge ' + (totM >= 0.5 ? 'badge-ok' : ''), lbl);
+          b.type = 'button';
+          b.addEventListener('click', function () {
+            state.search = disp;
+            if ($('cli-search')) $('cli-search').value = disp;
+            if (state.lastData) renderClients(state.lastData);
+            var nb = document.querySelector('.nav-btn[data-tab="clients"]');
+            if (nb) nb.click();
+          });
+          tt.appendChild(b);
+        });
+      }
+    }
+
     var ib = $('iperf-state');
     if (ib) { ib.textContent = d.iperf3_running ? t('listening_5201') : t('idle'); ib.className = 'badge ' + (d.iperf3_running ? 'badge-ok' : ''); }
     var ic = $('iperf-cmd');
@@ -589,6 +642,7 @@
     list.sort(function (a, b) {
       var k = state.sortCol, va, vb;
       if (k === 'rf_score') return (((a._rf ? a._rf.score : 0) - (b._rf ? b._rf.score : 0)) * state.sortDir);
+      if (k === 'live_mbps') return (((a._rate ? a._rate.total : 0) - (b._rate ? b._rate.total : 0)) * state.sortDir);
       if (k === 'name') {
         va = (names[a.mac] || a.hostname || a.mac).toLowerCase();
         vb = (names[b.mac] || b.hostname || b.mac).toLowerCase();
@@ -637,7 +691,11 @@
       if (s.airtime_pct > 0) retTxt += ' • ' + t('airtime_short', { p: s.airtime_pct });
       tdRate.appendChild(ce('div', 'muted', retTxt));
 
-      var tdTraf = ce('td', 'mono', fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)); tdTraf.dataset.label = t('th_traffic');
+      var tdTraf = ce('td'); tdTraf.dataset.label = t('th_traffic');
+      tdTraf.appendChild(ce('div', 'mono', fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)));
+      var rt = s._rate || { rx: 0, tx: 0, total: 0 };
+      if (rt.total > 0) tdTraf.appendChild(ce('span', 'badge ' + (rt.total >= 1 ? 'badge-ok' : ''), fmtRate(rt.rx) + ' / ' + fmtRate(rt.tx)));
+      else tdTraf.appendChild(ce('div', 'muted mono', '0 / 0'));
       var tdDur = ce('td', '', fmtDur(s.connected_sec)); tdDur.dataset.label = t('th_connected');
 
       var tdAct = ce('td'); tdAct.dataset.label = t('th_action');
@@ -1215,6 +1273,7 @@
       d.netdev = mergedNd;
     }
     state.lastData = Object.assign({}, state.lastData || {}, d);
+    calcStaRates(state.lastData.stations || [], Date.now());
     pushHistory(state.lastData);
     renderBanners(state.lastData);
     renderOverview(state.lastData);
@@ -1308,7 +1367,7 @@
     b.addEventListener('click', function () {
       var col = b.dataset.sort;
       if (state.sortCol === col) state.sortDir *= -1;
-      else { state.sortCol = col; state.sortDir = (col === 'signal' || col === 'traffic') ? -1 : 1; }
+      else { state.sortCol = col; state.sortDir = (col === 'signal' || col === 'traffic' || col === 'live_mbps') ? -1 : 1; }
       document.querySelectorAll('.sort-btn').forEach(function (x) {
         x.setAttribute('aria-sort', x === b ? (state.sortDir === 1 ? 'ascending' : 'descending') : 'none');
       });
@@ -1318,9 +1377,9 @@
   $('cli-export-btn').addEventListener('click', function () {
     var stas = (state.lastData && state.lastData.stations) || [], names = getSavedNames();
     var csvEsc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-    var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'RF_Score', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Connected_Sec'].join(',')];
+    var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'RF_Score', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Live_RX_Mbps', 'Live_TX_Mbps', 'Connected_Sec'].join(',')];
     stas.forEach(function (s) {
-      rows.push([names[s.mac] || s.hostname || s.mac, s.hostname || '', lookupVendor(s.mac), s.mac, s.ip, s.band, s.ssid, s.signal, s._rf ? s._rf.score : '', s.tx_bitrate, s.rx_bytes, s.tx_bytes, s.connected_sec].map(csvEsc).join(','));
+      rows.push([names[s.mac] || s.hostname || s.mac, s.hostname || '', lookupVendor(s.mac), s.mac, s.ip, s.band, s.ssid, s.signal, s._rf ? s._rf.score : '', s.tx_bitrate, s.rx_bytes, s.tx_bytes, s._rate ? s._rate.rx : 0, s._rate ? s._rate.tx : 0, s.connected_sec].map(csvEsc).join(','));
     });
     var blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'i29-clients.csv'; a.click();

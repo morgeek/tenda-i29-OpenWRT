@@ -324,6 +324,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
         for exec_rel in (
             "usr/libexec/rpcd/i29pro",
             "www/cgi-bin/metrics",
+            "www/cgi-bin/status.json",
             "etc/init.d/i29prod",
             "etc/rc.button/reset",
             "usr/sbin/i29prod",

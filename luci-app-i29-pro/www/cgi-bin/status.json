@@ -1,0 +1,37 @@
+#!/bin/sh
+
+# Optional Bearer / ?token= authentication when /etc/i29pro_metrics.token exists
+if [ -r /etc/i29pro_metrics.token ]; then
+	IFS= read -r expected < /etc/i29pro_metrics.token || expected=""
+	expected=$(printf '%s' "$expected" | tr -d ' \t\r\n')
+	if [ -n "$expected" ]; then
+		bearer=""
+		case "$HTTP_AUTHORIZATION" in
+			Bearer\ *) bearer=$(printf '%s' "${HTTP_AUTHORIZATION#Bearer }" | tr -d ' \t\r\n') ;;
+		esac
+		qtok=""
+		case "&$QUERY_STRING" in
+			*"&token="*)
+				qtok=${QUERY_STRING#*token=}
+				qtok=${qtok%%&*}
+				;;
+		esac
+		if [ "$bearer" != "$expected" ] && [ "$qtok" != "$expected" ]; then
+			printf 'Status: 401 Unauthorized\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n{"error":"unauthorized"}\n'
+			exit 0
+		fi
+	fi
+fi
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+SOCK_ARG=""
+[ -S /var/run/ubus/ubus.sock ] && SOCK_ARG="-s /var/run/ubus/ubus.sock"
+
+OUT=$(ubus $SOCK_ARG -S call i29prod getFast 2>/dev/null || true)
+[ -n "$OUT" ] || OUT=$(ubus $SOCK_ARG -S call i29pro getFastStatus 2>/dev/null || true)
+
+if [ -n "$OUT" ]; then
+	printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n%s\n' "$OUT"
+else
+	printf 'Status: 503 Service Unavailable\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n{"error":"telemetry_unavailable"}\n'
+fi

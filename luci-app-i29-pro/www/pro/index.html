@@ -72,6 +72,7 @@
       <div class="side-foot">
         <a class="side-link" href="/cgi-bin/luci/" data-i18n="classic_luci">Classic LuCI</a>
         <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics_short">Prometheus /metrics</a>
+        <a class="side-link" href="/cgi-bin/status.json" target="_blank" rel="noopener" data-i18n="json_api_short">JSON /status.json</a>
       </div>
     </aside>
 
@@ -167,6 +168,10 @@
               <h2 data-i18n="core_svcs">Core Services &amp; Uptime</h2>
               <p id="uptime-line" class="muted">—</p>
               <div id="svc-badges" class="badges-wrap"></div>
+              <div class="led-row" style="align-items:flex-start;flex-direction:column;">
+                <span class="kpi-lbl" data-i18n="top_talkers_title">Top Active Clients (Live)</span>
+                <div id="top-talkers" class="badges-wrap"></div>
+              </div>
             </article>
           </div>
         </section>
@@ -196,7 +201,7 @@
                     <th><button type="button" class="sort-btn" data-sort="ip" data-i18n="th_ip">IP</button></th>
                     <th><button type="button" class="sort-btn" data-sort="signal" aria-sort="descending" data-i18n="th_signal">Signal</button> <span class="muted">/</span> <button type="button" class="sort-btn" data-sort="rf_score" data-i18n="th_rf">RF</button></th>
                     <th><button type="button" class="sort-btn" data-sort="tx_retries" data-i18n="th_rate_ret">Bitrate / Retries</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="traffic" data-i18n="th_traffic">Traffic (RX / TX)</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="traffic" data-i18n="th_traffic">Traffic (RX / TX)</button> <span class="muted">/</span> <button type="button" class="sort-btn" data-sort="live_mbps" data-i18n="th_live">Live</button></th>
                     <th><button type="button" class="sort-btn" data-sort="connected_sec" data-i18n="th_connected">Connected</button></th>
                     <th data-i18n="th_action">Action</th>
                   </tr>

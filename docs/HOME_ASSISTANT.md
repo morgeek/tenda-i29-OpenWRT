@@ -62,3 +62,19 @@ shell_command:
     ssh -i /config/.ssh/id_i29 -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=accept-new
     root@192.168.1.1 'ubus call i29pro setLed "{\"mode\":\"on\"}"'
 ```
+
+---
+
+## 4. Direct JSON Status API (`/cgi-bin/status.json`) — Homelab, Uptime Kuma & iOS Shortcuts
+
+`/cgi-bin/status.json` exposes a zero-Lua `ubus` fast snapshot of thermal, Intel PPA, switch ports, WAV600 radios, Wi-Fi clients, and health invariants in a single JSON payload (protected by the same optional Bearer token configured in `/etc/i29pro_metrics.token`):
+
+```sh
+curl -fsS -H "Authorization: Bearer YOUR_TOKEN" http://192.168.1.1/cgi-bin/status.json
+```
+
+- **Uptime Kuma (`HTTP(s) - Json Query`):**
+  - URL: `http://192.168.1.1/cgi-bin/status.json` (header `Authorization: Bearer YOUR_TOKEN` when token auth is enabled)
+  - JSON Query: `$.health.ok` → Expected value: `true`
+- **Homepage / Homarr Custom API Widget:**
+  - Read `$.thermal.temp_c`, `$.system.cpu_pct`, `$.system.mem_avail_kb`, `$.ppa.lan_enabled`, and `$.stations.length`.

@@ -436,6 +436,10 @@
       filter_weak_rf: 'Weak RF (<55)',
       rf_adv_filter_btn: 'Show Weak',
       rf_adv_clear_btn: 'Show All',
+      json_api_short: 'JSON /status.json',
+      top_talkers_title: 'Top Active Clients (Live)',
+      th_live: 'Live',
+      no_active_traffic: 'Idle (measuring...)',
       failed: 'Failed'
     },
     fr: {
@@ -869,6 +873,10 @@
       filter_weak_rf: 'RF faible (<55)',
       rf_adv_filter_btn: 'Filtrer faibles',
       rf_adv_clear_btn: 'Tout afficher',
+      json_api_short: 'JSON /status.json',
+      top_talkers_title: 'Clients les plus actifs (Direct)',
+      th_live: 'Direct',
+      no_active_traffic: 'Inactif (mesure...)',
       failed: 'Échec'
     },
     de: {
@@ -1302,6 +1310,10 @@
       filter_weak_rf: 'Schwaches RF (<55)',
       rf_adv_filter_btn: 'Schwache zeigen',
       rf_adv_clear_btn: 'Alle zeigen',
+      json_api_short: 'JSON /status.json',
+      top_talkers_title: 'Aktivste Clients (Live)',
+      th_live: 'Live',
+      no_active_traffic: 'Leerlauf (Messung...)',
       failed: 'Fehlgeschlagen'
     },
     es: {
@@ -1735,6 +1747,10 @@
       filter_weak_rf: 'RF débil (<55)',
       rf_adv_filter_btn: 'Ver débiles',
       rf_adv_clear_btn: 'Ver todos',
+      json_api_short: 'JSON /status.json',
+      top_talkers_title: 'Clientes más activos (En vivo)',
+      th_live: 'En vivo',
+      no_active_traffic: 'Inactivo (midiendo...)',
       failed: 'Fallo'
     }
   };

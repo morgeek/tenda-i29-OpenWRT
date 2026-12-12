@@ -95,6 +95,8 @@ section > * + * { margin-top: 14px; }
 
 /* Badges & Banners */
 .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--text); }
+button.badge { border: 1px solid var(--border); font-family: inherit; cursor: pointer; }
+button.badge:hover { filter: brightness(0.95); }
 .badge-ok { background: var(--ok-bg); color: var(--ok); }
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
 .badge-bad { background: var(--bad-bg); color: var(--bad); }

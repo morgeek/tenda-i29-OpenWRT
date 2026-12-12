@@ -28,6 +28,7 @@ jobs:
           sh -n tools/i29-health-guard.sh
           sh -n tools/tune_ap_modules.sh
           sh -n luci-app-i29-pro/www/cgi-bin/metrics
+          sh -n luci-app-i29-pro/www/cgi-bin/status.json
           sh -n luci-app-i29-pro/etc/init.d/i29prod
           sh -n luci-app-i29-pro/etc/rc.button/reset
 
