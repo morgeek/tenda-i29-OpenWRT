@@ -13,7 +13,8 @@ Clean, hardware-verified toolkit to unlock **Tenda i29 Hardware V1.0** routers (
 - **Critical CPU discovery (`mips_mips32`, no MIPS16):** `/proc/cpuinfo` proves the router's `MIPS interAptiv (multi) V2.0` CPU only implements `ASEs: dsp mt eva` — **no MIPS16e**. Standard OpenWrt 19.07.1 `mips_24kc` packages are built with `-mips16` (`e_flags=0x74001005`) and crash with `Bus error` (`SIGBUS`), except `dropbear` (`0x70001005`). All bundled packages in `packages/` and `packages/luci/` use official OpenWrt 19.07.1 **`mips_mips32`** binaries (`0x50001005`, zero MIPS16) verified running cleanly on hardware.
 - **Factory `ubusd` socket compatibility:** Factory `ubusd` listens on `/var/run/ubus/ubus.sock` instead of `/var/run/ubus.sock`. Configuring `rpcd`/`uhttpd` to use `/var/run/ubus/ubus.sock` (plus a symlink in `/etc/rc.local`) makes LuCI, `rpcd`, and `ubus` RPC work cleanly.
 - **Preserves Wi-Fi 6 AX3000 & Intel PPA hardware acceleration:** Keeps `mtlk.ko` (5 GHz `160 MHz` + 2.4 GHz) and `ppa_api.ko` + `MPEFW` hardware offload enabled (`2048`/`2048` entries, `0` collisions).
-- **Custom LuCI Dashboard (`luci-app-i29-pro` v2) + Material Theme + Lightweight HTTPS:** Real-time hardware page (**Status → i29 Pro Hardware**) with live 5s SVG throughput & radio temperature charts, reverse-DNS client hostnames, 1-click client reconnect (`hostapd_cli`), 1-shot `iperf3` server, Multi-SSID/VLAN slots, front LED control, and `:443` HTTPS via `mbedtls` (`redirect_https=0` so Prometheus `:80` keeps working).
+- **Ultra-Fast Static Console (`/pro/`) + Custom LuCI Dashboard (`luci-app-i29-pro` v3) + HTTPS:** Zero-CGI static HTML/CSS/JS SPA served directly from `uhttpd` at `https://<ROUTER_IP>/pro/` (`< 60 KiB`, dark/light mode, direct `/ubus` JSON-RPC, client-side OUI lookup & custom nicknames, live 3s throughput/temp/CPU charts, ping/nslookup/logread diagnostics, and 60s anti-lockout `configGuard`), powered by a zero-fork `/proc` + RAM-TTL-cached `i29pro` backend (`~90 ms` warm latency) alongside Classic LuCI + Material theme + `mbedtls` HTTPS `:443`.
+- **Kernel, Firewall & Reliability Hardening (`tools/harden_pro.sh`, `tools/i29-health-guard.sh`):** Sysctl network hardening (`tcp_syncookies`, `rp_filter`, redirect/source-route drop), `iptables` NEW-connection rate-limiting for SSH (`:22`) and Web (`:80/:443`), 5-minute health guard cron (service self-healing, thermal & low-RAM protection), and optional Prometheus bearer/query token auth.
 - **Prometheus Exporter + Grafana + Home Assistant:** Built-in `/cgi-bin/metrics` endpoint, ready-to-import [`grafana/tenda-i29-pro-dashboard.json`](grafana/tenda-i29-pro-dashboard.json), and [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 - **Debloated Alternative Firmware Builder (`tools/build_pro_firmware.py`) + Docker + CI:** Purges `217` vendor bloat files (`~3.41 MiB` uncompressed), embeds Core Pro + LuCI + Material + `mbedtls` + `luci-app-i29-pro` into SquashFS (`-comp xz -b 262144`), and ships a [`Dockerfile`](Dockerfile) + GitHub Actions CI + one-command installer [`tools/deploy_pro_stack.sh`](tools/deploy_pro_stack.sh).
 
@@ -26,7 +27,7 @@ README.md                        Project overview & quick start
 VERIFIED_FACTS.md                Single source of truth (static RE + live hardware measurements)
 AGENTS.md                        Hardware invariants, firmware map & recovery notes
 build_final.py                   Minimal telnet-enabling image patcher (--b256 / --pad-512k)
-luci-app-i29-pro/                Custom LuCI v2 dashboard (SVG charts, rDNS, kick, iperf3) + /cgi-bin/metrics
+luci-app-i29-pro/                Ultra-fast /pro/ SPA, zero-fork i29pro v3 backend, LuCI view & /cgi-bin/metrics
 grafana/                         Ready-to-import Grafana dashboard JSON
 packages/                        Verified OpenWrt 19.07.1 Core Pro .ipks (dropbear, dnsmasq, iperf3, https-dns-proxy, ...)
 packages/luci/                   Verified OpenWrt 19.07.1 LuCI + Material + mbedtls HTTPS stack (28 .ipks)
@@ -40,7 +41,9 @@ docs/
   FACTORY_VS_PRO_COMPARISON.md             Factory firmware vs i29 OpenWrt Pro comparison (measured metrics)
   HOME_ASSISTANT.md                        Grafana & Home Assistant sensors + stealth LED automation guide
 tools/
-  deploy_pro_stack.sh            All-in-one on-router Pro + LuCI + HTTPS deployment script
+  deploy_pro_stack.sh            All-in-one on-router Pro + LuCI + /pro/ SPA + HTTPS deployment script
+  harden_pro.sh                  Idempotent sysctl, iptables rate-limiting, cron & health-guard setup
+  i29-health-guard.sh            5-minute cron self-healing & thermal/RAM guard (0 flash writes)
   build_pro_firmware.py          Clean Pro firmware analyzer (--analyze) and builder (--build)
   setup_guest_iot_ssid.sh        Safe secondary IoT/Guest SSID + VLAN helper (--dry-run by default)
   install_ipk.sh                 Minimal POSIX .ipk extractor (no opkg binary required on device)

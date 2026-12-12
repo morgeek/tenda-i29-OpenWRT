@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem('color-scheme')||'light dark'}catch(e){}</script>
+  <title>Tenda i29 Pro — Hardware Console</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="login-view" class="login-wrap" aria-labelledby="login-title">
+    <form id="login-form" class="card login-card" novalidate>
+      <div class="brand-mark">
+        <span class="badge badge-ok">AX3000</span>
+        <span class="muted">GRX350 • OpenWrt Pro</span>
+      </div>
+      <h1 id="login-title">Tenda i29 Pro Console</h1>
+      <p class="muted">Direct <code>/ubus</code> hardware console — zero server templates.</p>
+      <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
+      <label class="field">
+        <span>Username</span>
+        <input id="login-user" name="username" type="text" value="root" autocomplete="username" required>
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus>
+      </label>
+      <button id="login-btn" type="submit" class="btn btn-primary btn-block">Sign In</button>
+      <div class="login-foot">
+        <a href="/cgi-bin/luci/">Open Classic LuCI</a>
+        <span aria-hidden="true">•</span>
+        <a href="/cgi-bin/metrics" target="_blank" rel="noopener">Prometheus Metrics</a>
+      </div>
+    </form>
+  </section>
+
+  <div id="app-shell" class="shell" hidden>
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="side-title">i29 Pro</div>
+        <div class="side-sub">GRX350 • Wi-Fi 6</div>
+      </div>
+      <nav aria-label="Primary" class="nav-list">
+        <button type="button" class="nav-btn is-active" data-tab="overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="clients">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+          <span>Clients <small id="nav-client-cnt" class="pill-cnt">0</small></span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="wifi">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.24 4.24 0 0 0-6 0zm-4-4l2 2a7.07 7.07 0 0 1 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+          <span>Wi-Fi &amp; VLAN</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="diagnostics">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v14H3V3zm2 2v10h14V5H5zm-2 14h18v2H3v-2z"/></svg>
+          <span>Diagnostics</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="security">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 14l-4-4 1.41-1.41L11 12.17l4.59-4.58L17 9l-6 6z"/></svg>
+          <span>Security</span>
+        </button>
+      </nav>
+      <div class="side-foot">
+        <a class="side-link" href="/cgi-bin/luci/">Classic LuCI</a>
+        <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="top-left">
+          <h1 id="page-title">Overview</h1>
+          <span id="live-pill" class="live-pill"><i class="dot" aria-hidden="true"></i><span id="live-ms">— ms</span></span>
+        </div>
+        <div class="top-actions">
+          <button id="poll-btn" type="button" class="btn btn-sm">Pause</button>
+          <button id="theme-btn" type="button" class="btn btn-sm" aria-label="Toggle color theme">Theme</button>
+          <button id="logout-btn" type="button" class="btn btn-sm">Sign Out</button>
+        </div>
+      </header>
+
+      <div id="rollback-banner" class="banner banner-warn" role="status" hidden>
+        <span>Anti-lockout Config Guard armed: <strong id="rb-sec">60</strong>s before auto-rollback.</span>
+        <div class="row-gap">
+          <button id="rb-confirm-btn" type="button" class="btn btn-sm btn-primary">Confirm Changes</button>
+          <button id="rb-now-btn" type="button" class="btn btn-sm btn-danger">Rollback Now</button>
+        </div>
+      </div>
+
+      <div id="health-banner" class="banner banner-bad" role="alert" hidden>
+        <strong>Health Alert:</strong> <span id="health-alerts-txt"></span>
+      </div>
+
+      <main class="content">
+        <!-- OVERVIEW -->
+        <section id="tab-overview" aria-label="Overview">
+          <div class="kpi-grid">
+            <article class="card kpi"><div class="kpi-lbl">Radio Temp</div><div id="kpi-temp" class="kpi-val">—</div><div id="kpi-temp-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl">CPU Usage</div><div id="kpi-cpu" class="kpi-val">—</div><div id="kpi-cpu-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl">RAM Available</div><div id="kpi-ram" class="kpi-val">—</div><div class="bar"><i id="bar-ram"></i></div><div id="kpi-ram-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl">Overlay Free</div><div id="kpi-ov" class="kpi-val">—</div><div class="bar"><i id="bar-ov"></i></div><div id="kpi-ov-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl">Wi-Fi Clients</div><div id="kpi-sta" class="kpi-val">—</div><div id="kpi-sta-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl">Intel PPA Offload</div><div id="kpi-ppa" class="kpi-val">—</div><div id="kpi-ppa-sub" class="kpi-sub">—</div></article>
+          </div>
+
+          <div class="grid-2">
+            <article class="card">
+              <div class="card-head"><h2>Live Throughput (Mbps)</h2><div id="leg-tp" class="legend"></div></div>
+              <svg id="chart-tp" class="spark" viewBox="0 0 420 110" aria-label="Throughput history chart"></svg>
+            </article>
+            <article class="card">
+              <div class="card-head"><h2>Thermal (°C) &amp; CPU (%)</h2><div id="leg-tc" class="legend"></div></div>
+              <svg id="chart-tc" class="spark" viewBox="0 0 420 110" aria-label="Temperature and CPU history chart"></svg>
+            </article>
+          </div>
+
+          <div class="grid-2">
+            <article class="card">
+              <h2>Ethernet Ports &amp; Front LEDs</h2>
+              <div id="ports-list" class="ports-list"></div>
+              <div class="led-row">
+                <span>Front LED: <strong id="led-state">—</strong></span>
+                <div class="row-gap">
+                  <button id="led-on-btn" type="button" class="btn btn-sm btn-primary">LED On</button>
+                  <button id="led-off-btn" type="button" class="btn btn-sm">Stealth Off</button>
+                </div>
+              </div>
+            </article>
+            <article class="card">
+              <h2>Core Services &amp; Uptime</h2>
+              <p id="uptime-line" class="muted">—</p>
+              <div id="svc-badges" class="badges-wrap"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- CLIENTS -->
+        <section id="tab-clients" aria-label="Clients" hidden>
+          <div class="card toolbar">
+            <input id="cli-search" type="search" class="search-in" placeholder="Filter hostname, nickname, IP, MAC, vendor..." aria-label="Filter Wi-Fi clients">
+            <div class="row-gap" role="group" aria-label="Band filter">
+              <button type="button" class="btn btn-sm is-active" data-band="all">All</button>
+              <button type="button" class="btn btn-sm" data-band="5 GHz">5 GHz</button>
+              <button type="button" class="btn btn-sm" data-band="2.4 GHz">2.4 GHz</button>
+            </div>
+            <span id="cli-count" class="muted">0 shown</span>
+          </div>
+          <div class="card table-card">
+            <div tabindex="0" role="region" aria-labelledby="cli-cap" class="table-wrapper">
+              <table id="cli-table">
+                <caption id="cli-cap" class="sr-only">Associated Wi-Fi stations</caption>
+                <thead>
+                  <tr>
+                    <th><button type="button" class="sort-btn" data-sort="name">Client</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="band">Band / SSID</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="ip">IP</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="signal" aria-sort="descending">Signal</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="tx_retries">Bitrate / Retries</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="traffic">Traffic (RX / TX)</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="connected_sec">Connected</button></th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="cli-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- WIFI & VLAN -->
+        <section id="tab-wifi" aria-label="Wi-Fi and VLAN" hidden>
+          <div id="radios-grid" class="grid-2"></div>
+          <article class="card">
+            <h2>Switch VLAN Configuration</h2>
+            <div id="vlan-summary" class="badges-wrap"></div>
+          </article>
+          <div class="card table-card">
+            <div tabindex="0" role="region" aria-labelledby="ssid-cap" class="table-wrapper">
+              <table>
+                <caption id="ssid-cap" class="sr-only">Configured SSID and VLAN slots</caption>
+                <thead>
+                  <tr>
+                    <th>Section</th><th>Band</th><th>Interface</th><th>SSID</th><th>Status</th><th>Encryption</th><th>Isolation</th><th>VLAN ID</th>
+                  </tr>
+                </thead>
+                <tbody id="ssid-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- DIAGNOSTICS -->
+        <section id="tab-diagnostics" aria-label="Diagnostics" hidden>
+          <div class="grid-2">
+            <article class="card">
+              <h2>1-Shot iperf3 Throughput Server</h2>
+              <p class="muted">Run a single-session benchmark server on port <code>5201</code> without keeping a background daemon.</p>
+              <div class="row-gap">
+                <button id="iperf-btn" type="button" class="btn btn-primary">Start 1-Shot iperf3</button>
+                <span id="iperf-state" class="badge">Idle</span>
+              </div>
+              <pre id="iperf-cmd" class="cli-box">iperf3 -c 192.168.1.7 -P 4</pre>
+            </article>
+            <article class="card">
+              <h2>Network Ping / DNS Lookup</h2>
+              <form id="diag-form" class="diag-form">
+                <select id="diag-tool" aria-label="Diagnostic tool">
+                  <option value="ping">ping</option>
+                  <option value="nslookup">nslookup</option>
+                </select>
+                <input id="diag-target" type="text" value="1.1.1.1" maxlength="128" aria-label="Target host or IP" required>
+                <select id="diag-count" aria-label="Ping packet count">
+                  <option value="1">1</option>
+                  <option value="3" selected>3</option>
+                  <option value="4">4</option>
+                </select>
+                <button id="diag-run-btn" type="submit" class="btn btn-primary">Run</button>
+              </form>
+              <pre id="diag-out" class="cli-box" aria-live="polite">Ready.</pre>
+            </article>
+          </div>
+          <article class="card">
+            <div class="card-head">
+              <h2>System Logs (<code>logread</code>)</h2>
+              <div class="row-gap">
+                <input id="log-filter" type="search" class="search-in" placeholder="Filter logs..." aria-label="Filter system logs">
+                <select id="log-lines" aria-label="Log line limit">
+                  <option value="50" selected>50 lines</option>
+                  <option value="100">100 lines</option>
+                  <option value="200">200 lines</option>
+                </select>
+                <button id="log-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh</button>
+              </div>
+            </div>
+            <pre id="log-out" class="cli-box log-box">Click Refresh to load system logs.</pre>
+          </article>
+        </section>
+
+        <!-- SECURITY -->
+        <section id="tab-security" aria-label="Security" hidden>
+          <div id="sec-cards" class="kpi-grid"></div>
+          <div class="grid-2">
+            <article class="card table-card">
+              <div class="card-head"><h2>Hardware &amp; Security Invariants</h2></div>
+              <div tabindex="0" role="region" aria-labelledby="inv-cap" class="table-wrapper">
+                <table>
+                  <caption id="inv-cap" class="sr-only">Hardware invariants status</caption>
+                  <thead><tr><th>Invariant</th><th>Status</th></tr></thead>
+                  <tbody id="inv-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="card">
+              <h2>60-Second Anti-Lockout Config Guard</h2>
+              <p class="muted">Snapshots <code>/etc/config/{network,wireless,firewall,uhttpd,dropbear,vlan}</code> in RAM and auto-rolls back after 60s unless confirmed.</p>
+              <p>Status: <strong id="guard-status">Disarmed</strong></p>
+              <div class="row-gap">
+                <button id="guard-arm-btn" type="button" class="btn btn-primary">Arm 60s Guard</button>
+                <button id="guard-confirm-btn" type="button" class="btn" disabled>Confirm</button>
+                <button id="guard-rb-btn" type="button" class="btn btn-danger" disabled>Rollback</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h1 id="confirm-title">Confirm action</h1>
+    <p id="confirm-body"></p>
+    <form method="dialog" class="dlg-actions">
+      <button value="cancel" class="btn" autofocus>Cancel</button>
+      <button id="confirm-ok-btn" value="ok" class="btn btn-danger">Confirm</button>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" closedby="any" aria-labelledby="rename-title">
+    <h1 id="rename-title">Set Custom Client Nickname</h1>
+    <p id="rename-sub" class="muted"></p>
+    <form method="dialog">
+      <label class="field">
+        <span>Nickname (leave empty to clear; saved locally in browser)</span>
+        <input id="rename-input" type="text" maxlength="48" autofocus>
+      </label>
+      <div class="dlg-actions">
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="save" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

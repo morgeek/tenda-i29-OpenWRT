@@ -127,9 +127,12 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 
 ---
 
-## 4. `luci-app-i29-pro` v2, Prometheus, Grafana & Home Assistant
+## 4. i29 Pro Fast UI (`/pro/`), `luci-app-i29-pro` v3, Hardening & Telemetry
 
-- **LuCI Dashboard:** `Status → i29 Pro Hardware` (`/cgi-bin/luci/admin/status/i29pro`), auto-polling every 5 s via `ubus` (`i29pro.getStatus`, `setLed`, `kickStation`, `startIperf3`), live SVG throughput/temperature sparklines, and cached reverse-DNS hostnames.
+- **Ultra-Fast Static Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (`< 60 KiB` total) served directly by `uhttpd` over `/ubus` JSON-RPC with dark/light mode, visibility-aware 3 s live polling, client-side OUI vendor lookup & local nicknames, 1-click reconnect/iperf3/LEDs, `ping`/`nslookup` diagnostics, live `logread` viewer, 10 invariant checks, and 60 s anti-lockout `configGuard`.
+- **Zero-Fork Backend Engine (`i29pro` v3):** Replaces process forks (`ps`, `df`, blocking `nslookup`) with pure-Lua `/proc` + `nixio.fs.statvfs` readers and tiered RAM TTL caches in `/tmp/` (`3 s` hw, `15 s` PPA/ports/radios, `60 s` VLAN/SSID/security) — **`~344 ms` cold / `~90 ms` warm**, `0` flash writes.
+- **Hardening & Health Guard (`tools/harden_pro.sh --harden`, `tools/i29-health-guard.sh`):** Applies `sysctl` hardening (`/etc/sysctl.d/99-i29-pro.conf`), kernel `iptables` rate-limiting (`i29_ratelimit` on `:22` & `:80/:443`), removes legacy `check_ucloud_process.sh`, and runs the 5-minute cron self-healing & thermal/memory guard.
+- **Classic LuCI Fallback:** `Status → i29 Pro Hardware` (`/cgi-bin/luci/admin/status/i29pro`), including a quick link to `/pro/`.
 - **Prometheus + Grafana + Home Assistant:** `http://<ROUTER_IP>/cgi-bin/metrics` (`Content-Type: text/plain; version=0.0.4`). Import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) or follow [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md).
   ```yaml
   scrape_configs:

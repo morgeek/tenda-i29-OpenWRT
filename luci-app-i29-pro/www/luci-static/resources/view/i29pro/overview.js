@@ -393,7 +393,10 @@ return view.extend({
 		poll.add(refreshNow, 5);
 		return E('div', { class: 'cbi-map' }, [
 			E('h2', { name: 'content' }, _('Tenda i29 Pro — Hardware & Wi-Fi 6')),
-			E('div', { class: 'cbi-map-descr' }, _('Real-time hardware telemetry (5s auto-refresh): throughput, Intel Wave temperature, PPA offload, Multi-SSID/VLAN and Wi-Fi 6 stations.')),
+			E('div', { class: 'cbi-map-descr', style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;' }, [
+				E('span', {}, _('Real-time hardware telemetry (5s auto-refresh): throughput, Intel Wave temperature, PPA offload, Multi-SSID/VLAN and Wi-Fi 6 stations.')),
+				E('a', { href: '/pro/', class: 'btn cbi-button cbi-button-apply', style: 'text-decoration:none;' }, _('Open i29 Pro Fast UI → /pro/'))
+			]),
 			rootBox
 		]);
 	},

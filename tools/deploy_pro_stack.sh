@@ -45,16 +45,19 @@ if [ "$AP_MODE" = "1" ]; then
 	/etc/init.d/https-dns-proxy disable 2>/dev/null || true
 fi
 
-echo "=== 3. Installing luci-app-i29-pro v2 & Prometheus /cgi-bin/metrics ==="
-mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d /usr/share/luci/menu.d /www/luci-static/resources/view/i29pro /www/cgi-bin
+echo "=== 3. Installing luci-app-i29-pro v3, /www/pro SPA & Prometheus /cgi-bin/metrics ==="
+mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d /usr/share/luci/menu.d /www/luci-static/resources/view/i29pro /www/cgi-bin /www/pro
 cp "$BASE_DIR/luci-app-i29-pro/usr/libexec/rpcd/i29pro" /usr/libexec/rpcd/i29pro
 cp "$BASE_DIR/luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json" /usr/share/rpcd/acl.d/luci-app-i29-pro.json
 cp "$BASE_DIR/luci-app-i29-pro/usr/share/luci/menu.d/luci-app-i29-pro.json" /usr/share/luci/menu.d/luci-app-i29-pro.json
 cp "$BASE_DIR/luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js" /www/luci-static/resources/view/i29pro/overview.js
 cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/metrics" /www/cgi-bin/metrics
+cp "$BASE_DIR/luci-app-i29-pro/www/pro/index.html" /www/pro/index.html
+cp "$BASE_DIR/luci-app-i29-pro/www/pro/style.css" /www/pro/style.css
+cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
 cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
 chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /usr/sbin/i29-health-guard.sh
-chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js
+chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/style.css /www/pro/app.js
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
 for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootstrap \
