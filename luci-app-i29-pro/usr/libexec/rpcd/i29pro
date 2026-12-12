@@ -329,6 +329,16 @@ local function list_active_radios()
 	if cur and cur.type == "AP" and not (cur.ssid and cur.ssid:match("^dump_ssid")) then
 		radios[#radios + 1] = cur
 	end
+	for _, r in ipairs(radios) do
+		local surv = exec_out("iw dev " .. r.ifname .. " survey dump")
+		local noise = surv:match("noise:%s*(-?%d+)")
+		if noise then r.noise_dbm = tonumber(noise) end
+		local gen = fs.readfile("/proc/net/mtlk/" .. r.ifname .. "/General") or ""
+		local dis = gen:match("(%d+)%s+Disconnections:")
+		if dis then r.disconnections = tonumber(dis) end
+		local rxd = gen:match("Total%s*|%s*%d+%s*|%s*%d+%s*|%s*(%d+)")
+		if rxd then r.rx_dropped = tonumber(rxd) end
+	end
 	return radios
 end
 
@@ -679,7 +689,41 @@ local function build_fast_status(cron_clean)
 	for _ in cpu_raw:gmatch("processor%s*:") do cpus = cpus + 1 end
 	local cpu_pct = read_cpu_pct()
 
+	local function append_history(nd, temp_c, cpup, sta_cnt)
+		local HIST_FILE = "/tmp/i29_hist.json"
+		local list = {}
+		local raw = fs.readfile(HIST_FILE)
+		if raw and raw ~= "" then
+			local ok, parsed = pcall(json.parse, raw)
+			if ok and type(parsed) == "table" then list = parsed end
+		end
+		local now = os.time()
+		local last = list[#list]
+		if last and last.ts and (now - last.ts) < 25 then
+			return list
+		end
+		local e = nd["eth1"] or {}
+		local w5 = nd["wlan2.1"] or {}
+		local w2 = nd["wlan0.1"] or {}
+		list[#list + 1] = {
+			ts   = now,
+			eth1 = (e.rx_bytes or 0) + (e.tx_bytes or 0),
+			w5g  = (w5.rx_bytes or 0) + (w5.tx_bytes or 0),
+			w24g = (w2.rx_bytes or 0) + (w2.tx_bytes or 0),
+			temp = temp_c or 0,
+			cpu  = cpup or 0,
+			sta  = sta_cnt or 0
+		}
+		while #list > 120 do
+			table.remove(list, 1)
+		end
+		write_cache(HIST_FILE, list)
+		return list
+	end
+
 	local health = eval_health(thermal, med.ppa, services, mem_avail, ov_avl, cron_clean)
+	local nd = read_netdev()
+	local hist = append_history(nd, thermal.temp_c, cpu_pct, #hw.stations)
 
 	return {
 		thermal        = thermal,
@@ -688,7 +732,8 @@ local function build_fast_status(cron_clean)
 		radios         = med.radios,
 		stations       = hw.stations,
 		leds           = read_leds(),
-		netdev         = read_netdev(),
+		netdev         = nd,
+		history        = hist,
 		iperf3_running = services.iperf3,
 		health         = health,
 		rollback       = read_rollback_status(),
@@ -815,6 +860,71 @@ local methods = {
 			local fr = (sv and (sv.frsize or sv.bsize)) or 4096
 			local ov_avl = sv and math.floor((sv.bavail * fr) / 1024) or 0
 			return eval_health(thermal, med.ppa, services, mem_avail, ov_avl, slow.security.cron_clean)
+		end
+	},
+	getRoamingEvents = {
+		call = function()
+			local arp = {}
+			local arp_txt = fs.readfile("/proc/net/arp") or ""
+			for line in arp_txt:gmatch("[^\n]+") do
+				local ip, _, _, mac = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+				if ip and mac then arp[mac:lower()] = ip end
+			end
+			local ip_list = {}
+			local found_ips = {}
+			local raw_ev = {}
+			local out = exec_out("logread")
+			for line in out:gmatch("[^\r\n]+") do
+				if line:find("hostapd:", 1, true) then
+					local ev_type, detail = nil, ""
+					if line:find("AP-STA-CONNECTED", 1, true) then
+						ev_type = "connected"
+						local sig = line:match("SignalStrength=(-?%d+)")
+						if sig then detail = sig .. " dBm" end
+					elseif line:find("AP-STA-DISCONNECTED", 1, true) then
+						ev_type = "disconnected"
+						local rsn = line:match("reason=(%d+)")
+						if rsn then detail = "reason=" .. rsn end
+					elseif line:find("disassoc rssi", 1, true) then
+						ev_type = "rssi_disassoc"
+						local rs = line:match("rssi%((-?%d+)%)")
+						if rs then detail = rs .. " dBm" end
+					elseif line:find("BSS-TM", 1, true) then
+						ev_type = "btm"
+					end
+					if ev_type then
+						local mac = line:match("(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+						local ifn = line:match("(wlan[02]%.%d+)") or "-"
+						local ts = line:match("^(%a+%s+%a+%s+%d+%s+%d+:%d+:%d+)") or ""
+						if mac then
+							local ml = mac:lower()
+							local ip = arp[ml] or "-"
+							if ip ~= "-" and not found_ips[ip] then
+								found_ips[ip] = true
+								ip_list[#ip_list + 1] = ip
+							end
+							raw_ev[#raw_ev + 1] = {
+								time   = ts,
+								ifname = ifn,
+								band   = ifn:match("^wlan2") and "5 GHz" or "2.4 GHz",
+								mac    = ml,
+								ip     = ip,
+								event  = ev_type,
+								detail = detail
+							}
+						end
+					end
+				end
+			end
+			local hosts = resolve_hostnames(ip_list)
+			local events = {}
+			local start_i = math.max(1, #raw_ev - 39)
+			for i = #raw_ev, start_i, -1 do
+				local e = raw_ev[i]
+				e.hostname = (e.ip ~= "-" and hosts[e.ip]) or "-"
+				events[#events + 1] = e
+			end
+			return { events = events }
 		end
 	},
 	getLogs = {

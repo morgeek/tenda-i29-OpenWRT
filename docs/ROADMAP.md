@@ -11,6 +11,8 @@ This document captures verified hardware quick wins already delivered and concre
 - **Persistent Auto-RPS across Wi-Fi reloads (`/etc/hotplug.d/net/99-i29-rps`):** Re-applies `rps_cpus=2` (`CPU1` only, leaving `Core 1` `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW` uncontended) automatically whenever `eth1`, `eth0_4`, `wlan2.1`, or `wlan0.1` comes up.
 - **Hardware Red LED Health Indicator (`tools/i29-health-guard.sh`):** Monitors core services, `limitTemperature.sh`, radio temperature (`< 95 °C`), `MemAvailable`, and Intel PPA acceleration; blinks `/sys/class/leds/red_led` (`timer` trigger) on anomaly and clears it on recovery without disturbing the green LED night schedule.
 - **Installable PWA (`manifest.json` + `icon.svg`):** Lets phones and laptops install `/pro/` as a standalone app.
+- **Persistent In-RAM Telemetry Ring Buffer (`/tmp/i29_hist.json`, 0 flash writes):** Samples RMON `eth1`, Wi-Fi throughput, radio temp, CPU, and client counts (`120` slots, recorded during polls and 5-min cron) so `/pro/` sparklines open with populated history immediately.
+- **Radio Noise Floor, `mtlk` General Stats, Roaming Timeline & A/B RF Comparator:** `i29pro` collects `iw survey` noise floor (`-97 dBm` on 5 GHz), `/proc/net/mtlk/*/General` disconnections/RX drops, and `getRoamingEvents` from `hostapd` syslog; `/pro/` includes the live Roaming Timeline and a browser-persisted A/B RF Snapshot Comparator across `EN / FR / DE / ES`.
 
 ---
 
@@ -24,11 +26,9 @@ This document captures verified hardware quick wins already delivered and concre
 
 ---
 
-## Track 2 — Deeper Intel `WAV600` Radio Telemetry & `/pro/` UX
+## Track 2 — Deeper Intel `WAV600` Counters
 
-- **Channel Busy / Airtime Utilization & Noise Floor:** Surface `PeerFlowStatus` airtime efficiency, `/proc/net/mtlk/*/General` or `dwpal_cli` channel busy percentage, OFDMA/MU-MIMO/beamforming counters, and neighbor noise floor in the `/pro/` Overview and Wi-Fi views.
-- **Steering & Roaming Timeline:** Track `steerd` BTM (`802.11v`) and `802.11r` band/AP transitions cleanly in RAM so users can see which weak stations roamed between `5 GHz` and `2.4 GHz` and why.
-- **Built-in A/B RF Snapshot Comparator:** Save two `/pro/` telemetry snapshots (RSSI, TX retries, bitrate, temps) side by side in browser storage to measure Wi-Fi changes without external scripts.
+- **Per-Radio Airtime / Channel Busy & OFDMA Counters:** Surface `dwpal_cli` / `PeerFlowStatus` airtime efficiency, channel busy percentage, and OFDMA/MU-MIMO/beamforming hardware counters in `/pro/`.
 
 ---
 

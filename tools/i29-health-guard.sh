@@ -117,4 +117,9 @@ if [ -w /sys/class/leds/red_led/trigger ]; then
 	fi
 fi
 
+# 8. Record background RAM telemetry sample (0 flash writes)
+if command -v ubus >/dev/null 2>&1; then
+	ubus call i29pro getFastStatus >/dev/null 2>&1 || true
+fi
+
 exit 0

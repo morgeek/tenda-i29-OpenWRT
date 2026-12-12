@@ -187,6 +187,19 @@
               </table>
             </div>
           </div>
+          <article class="card table-card">
+            <div class="card-head">
+              <h2 data-i18n="roam_title">Roaming &amp; Steering Timeline</h2>
+              <button id="roam-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="roam-cap" class="table-wrapper">
+              <table>
+                <caption id="roam-cap" class="sr-only" data-i18n="roam_title">Roaming and steering events</caption>
+                <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_band">Band</th><th data-i18n="th_event">Event</th><th data-i18n="th_client">Client</th><th data-i18n="th_detail">Detail</th></tr></thead>
+                <tbody id="roam-tbody"></tbody>
+              </table>
+            </div>
+          </article>
         </section>
 
         <!-- 3. PROCESSES & LOGS -->
@@ -360,6 +373,23 @@
                 <caption id="rf-cap" class="sr-only">Neighbor Wi-Fi APs</caption>
                 <thead><tr><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_freq">Freq (MHz)</th><th data-i18n="th_signal">Signal</th><th>BSSID</th></tr></thead>
                 <tbody id="rf-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+          <article class="card table-card">
+            <div class="card-head">
+              <h2 data-i18n="ab_title">A/B RF Snapshot Comparator</h2>
+              <div class="row-gap">
+                <button id="ab-save-a" type="button" class="btn btn-sm btn-primary" data-i18n="ab_save_a">Save Snapshot A</button>
+                <button id="ab-save-b" type="button" class="btn btn-sm btn-primary" data-i18n="ab_save_b">Save Snapshot B</button>
+                <button id="ab-clear" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="ab-cap" class="table-wrapper">
+              <table>
+                <caption id="ab-cap" class="sr-only" data-i18n="ab_title">A/B RF snapshot comparison</caption>
+                <thead><tr><th data-i18n="ab_metric">Metric</th><th data-i18n="ab_snap_a">Snapshot A</th><th data-i18n="ab_snap_b">Snapshot B</th><th data-i18n="ab_delta">Delta</th></tr></thead>
+                <tbody id="ab-tbody"></tbody>
               </table>
             </div>
           </article>

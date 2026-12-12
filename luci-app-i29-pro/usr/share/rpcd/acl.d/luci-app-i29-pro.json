@@ -6,7 +6,7 @@
 				"i29pro": [
 					"getStatus", "getFastStatus", "getHealth", "getLogs",
 					"getProcesses", "getDmesg", "getNetworkOverview",
-					"getFirewallOverview", "getSystemOverview", "scanRf"
+					"getFirewallOverview", "getSystemOverview", "getRoamingEvents", "scanRf"
 				]
 			}
 		},
