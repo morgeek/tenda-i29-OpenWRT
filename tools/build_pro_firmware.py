@@ -66,6 +66,8 @@ PURGE_PATHS = [
     "bin/type_identify",
     "etc/init.d/type_identify",
     "etc/rc.d/S97type_identify",
+    "etc/init.d/openlldpd",
+    "etc/rc.d/S90openlldpd",
     "bin/ate",
 ]
 
@@ -248,9 +250,16 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
 
         cron_root = os.path.join(rootfs, "etc/crontabs/root")
         if os.path.isfile(cron_root):
+            drop_cron = (
+                "check_ucloud_process.sh",
+                "check_openlldp_process.sh",
+                "/etc/sh/schedulereboot",
+                "/etc/sh/iw_scan.sh",
+                "/usr/sbin/i29-health-guard.sh",
+            )
             lines = [
                 l for l in open(cron_root).read().splitlines()
-                if "check_ucloud_process.sh" not in l and "/usr/sbin/i29-health-guard.sh" not in l
+                if not any(d in l for d in drop_cron)
             ]
             lines.append("*/5 * * * * /usr/sbin/i29-health-guard.sh")
             open(cron_root, "w").write("\n".join(lines) + "\n")
@@ -295,6 +304,11 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
             "net.ipv4.conf.default.accept_source_route = 0\n"
             "net.ipv4.icmp_echo_ignore_broadcasts = 1\n"
             "net.ipv4.tcp_rfc1337 = 1\n"
+            "net.core.rmem_max = 524288\n"
+            "net.core.wmem_max = 524288\n"
+            "net.ipv4.tcp_rmem = 4096 87380 524288\n"
+            "net.ipv4.tcp_wmem = 4096 16384 524288\n"
+            "net.core.rps_sock_flow_entries = 1024\n"
         )
 
         fw_user = os.path.join(rootfs, "etc/firewall.user")
@@ -324,8 +338,16 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False):
 
         rc_local = os.path.join(rootfs, "etc/rc.local")
         rc_txt = open(rc_local).read()
+        rps_hook = (
+            "[ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock\n"
+            "for _if in eth1 eth0_4 wlan2.1 wlan0.1; do\n"
+            "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 6 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true\n"
+            "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true\n"
+            "done\n"
+            "exit 0"
+        )
         if "/var/run/ubus.sock" not in rc_txt:
-            rc_txt = rc_txt.replace("exit 0", "[ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock\nexit 0")
+            rc_txt = rc_txt.replace("exit 0", rps_hook)
             open(rc_local, "w").write(rc_txt)
 
         # Disable dnsmasq & https-dns-proxy by default (safe in AP mode)

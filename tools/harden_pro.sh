@@ -4,13 +4,14 @@
 # and keeps Dropbear password auth ON unless --ssh-key-only is passed with valid keys.
 #
 # Usage:
-#   sh harden_pro.sh [--ssh-key-only] [--metrics-token <TOKEN>]
+#   sh harden_pro.sh [--ssh-key-only] [--metrics-token <TOKEN>] [--timezone <TZ>]
 
 set -e
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 SSH_KEY_ONLY=0
 METRICS_TOKEN=""
+TIMEZONE=""
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -23,6 +24,11 @@ while [ $# -gt 0 ]; do
 			METRICS_TOKEN="$2"
 			shift 2
 			;;
+		--timezone)
+			[ $# -ge 2 ] || { echo "ERR: --timezone requires a value" >&2; exit 1; }
+			TIMEZONE="$2"
+			shift 2
+			;;
 		*)
 			echo "Unknown option: $1" >&2
 			exit 1
@@ -30,7 +36,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-echo "=== 1. Applying kernel sysctl hardening (/etc/sysctl.d/99-i29-pro.conf) ==="
+echo "=== 1. Applying kernel sysctl hardening & Wi-Fi 6 TCP/RPS tuning ==="
 mkdir -p /etc/sysctl.d
 cat <<'EOF' > /etc/sysctl.d/99-i29-pro.conf
 net.ipv4.tcp_syncookies = 1
@@ -44,8 +50,38 @@ net.ipv4.conf.all.accept_source_route = 0
 net.ipv4.conf.default.accept_source_route = 0
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.tcp_rfc1337 = 1
+net.core.rmem_max = 524288
+net.core.wmem_max = 524288
+net.ipv4.tcp_rmem = 4096 87380 524288
+net.ipv4.tcp_wmem = 4096 16384 524288
+net.core.rps_sock_flow_entries = 1024
 EOF
 sysctl -p /etc/sysctl.d/99-i29-pro.conf
+
+echo "=== 1b. Enabling multi-core RPS packet steering (CPU 1+2, leaving CPU0 for mtlk IRQ) ==="
+RC_LOCAL="/etc/rc.local"
+[ -f "$RC_LOCAL" ] || printf '#!/bin/sh\nexit 0\n' > "$RC_LOCAL"
+awk '
+	/^# BEGIN i29-pro-rps$/ { skip=1; next }
+	/^# END i29-pro-rps$/   { skip=0; next }
+	!skip { print }
+' "$RC_LOCAL" | awk '
+	/^exit 0$/ && !done {
+		print "# BEGIN i29-pro-rps"
+		print "for _if in eth1 eth0_4 wlan2.1 wlan0.1; do"
+		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 6 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true"
+		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true"
+		print "done"
+		print "# END i29-pro-rps"
+		done=1
+	}
+	{ print }
+' > "${RC_LOCAL}.tmp"
+mv "${RC_LOCAL}.tmp" "$RC_LOCAL"
+for _if in eth1 eth0_4 wlan2.1 wlan0.1; do
+	[ -f "/sys/class/net/$_if/queues/rx-0/rps_cpus" ] && echo 6 > "/sys/class/net/$_if/queues/rx-0/rps_cpus" 2>/dev/null || true
+	[ -f "/sys/class/net/$_if/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$_if/queues/rx-0/rps_flow_cnt" 2>/dev/null || true
+done
 
 echo "=== 2. Installing idempotent iptables rate-limiting in /etc/firewall.user ==="
 FW_FILE="/etc/firewall.user"
@@ -71,16 +107,35 @@ mv "${FW_FILE}.tmp" "$FW_FILE"
 
 sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh
 
-echo "=== 3. Cleaning cron & enabling i29-health-guard ==="
+echo "=== 3. Removing vendor rc.d/cron traps & enabling i29-health-guard ==="
+[ -x /etc/init.d/openlldpd ] && /etc/init.d/openlldpd disable 2>/dev/null || true
+[ -x /etc/init.d/openlldpd ] && /etc/init.d/openlldpd stop 2>/dev/null || true
+rm -f /etc/rc.d/S*time_check_ucloud /etc/rc.d/S*uhttpd_ap /etc/rc.d/S*openlldpd
+
 CRON_FILE="/etc/crontabs/root"
 [ -f "$CRON_FILE" ] || : > "$CRON_FILE"
-grep -v 'check_ucloud_process.sh' "$CRON_FILE" | grep -v '/usr/sbin/i29-health-guard.sh' > "${CRON_FILE}.tmp" || true
+grep -v -E 'check_ucloud_process\.sh|check_openlldp_process\.sh|/etc/sh/schedulereboot|/etc/sh/iw_scan\.sh|/usr/sbin/i29-health-guard\.sh' "$CRON_FILE" > "${CRON_FILE}.tmp" || true
 echo '*/5 * * * * /usr/sbin/i29-health-guard.sh' >> "${CRON_FILE}.tmp"
 mv "${CRON_FILE}.tmp" "$CRON_FILE"
 /etc/init.d/cron restart
 
 if [ -x /usr/sbin/i29-health-guard.sh ]; then
 	/usr/sbin/i29-health-guard.sh
+fi
+
+echo "=== 3b. Configuring logd buffer (128 KiB) & optional timezone ==="
+SYS_DIRTY=0
+if [ "$(uci -q get system.@system[0].log_size || true)" != "128" ]; then
+	uci set system.@system[0].log_size='128'
+	SYS_DIRTY=1
+fi
+if [ -n "$TIMEZONE" ] && [ "$(uci -q get system.@system[0].timezone || true)" != "$TIMEZONE" ]; then
+	uci set system.@system[0].timezone="$TIMEZONE"
+	SYS_DIRTY=1
+fi
+if [ "$SYS_DIRTY" = "1" ]; then
+	uci commit system
+	/etc/init.d/log restart 2>/dev/null || true
 fi
 
 echo "=== 4. Switching uhttpd TLS certificate to fast ECDSA P-256 ==="

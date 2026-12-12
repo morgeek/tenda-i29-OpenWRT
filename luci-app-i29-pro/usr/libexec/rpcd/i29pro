@@ -446,6 +446,10 @@ local function read_security_info()
 
 	local cron_txt = fs.readfile("/etc/crontabs/root") or ""
 	local cron_clean = (cron_txt:find("check_ucloud_process.sh", 1, true) == nil)
+	local sched_reboot_off = (cron_txt:find("schedulereboot", 1, true) == nil)
+	local bg_scan_off = (cron_txt:find("iw_scan.sh", 1, true) == nil)
+	local rps_val = readfile("/sys/class/net/wlan2.1/queues/rx-0/rps_cpus") or "0"
+	local rps_enabled = (rps_val ~= "" and rps_val ~= "0")
 	local led_sched = { enabled = false, off_hour = 23, on_hour = 7 }
 	local in_led = false
 	for line in cron_txt:gmatch("[^\r\n]+") do
@@ -474,6 +478,9 @@ local function read_security_info()
 		tls_key_type         = tls_kt,
 		https_enabled        = https_on,
 		sysctl_hardened      = (syncookies and rp_filter),
+		rps_enabled          = rps_enabled,
+		sched_reboot_off     = sched_reboot_off,
+		bg_scan_off          = bg_scan_off,
 		metrics_token_active = metrics_auth,
 		cron_clean           = cron_clean,
 		ssh_keys             = ssh_keys,
