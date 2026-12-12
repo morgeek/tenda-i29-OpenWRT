@@ -3,6 +3,24 @@
 local json = require "luci.jsonc"
 local fs   = require "nixio.fs"
 
+-- Optional Bearer / ?token= authentication when /etc/i29pro_metrics.token exists
+local tok_raw = fs.readfile("/etc/i29pro_metrics.token")
+if tok_raw then
+	local expected = tok_raw:gsub("^%s+", ""):gsub("%s+$", "")
+	if expected ~= "" then
+		local auth_hdr = os.getenv("HTTP_AUTHORIZATION") or ""
+		local bearer = auth_hdr:match("^Bearer%s+(.+)$") or ""
+		local qs = os.getenv("QUERY_STRING") or ""
+		local qtok = qs:match("token=([^&]+)") or ""
+		if bearer ~= expected and qtok ~= expected then
+			io.write("Status: 401 Unauthorized\r\n")
+			io.write("Content-Type: text/plain; charset=utf-8\r\n\r\n")
+			io.write("Unauthorized\n")
+			os.exit(0)
+		end
+	end
+end
+
 io.write("Content-Type: text/plain; version=0.0.4; charset=utf-8\r\n")
 io.write("Cache-Control: no-store\r\n\r\n")
 
@@ -18,11 +36,20 @@ local function emit(name, help, mtype, lines)
 	end
 end
 
-local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/libexec/rpcd/i29pro call getStatus 2>/dev/null")
-local raw = p and p:read("*a") or ""
-if p then p:close() end
+-- Zero-fork read if fresh full snapshot exists (< 5s old)
+local raw = nil
+local cache_path = "/tmp/i29_status_full.json"
+local st = fs.stat(cache_path)
+if st and st.mtime and (os.time() - st.mtime) < 5 then
+	raw = fs.readfile(cache_path)
+end
+if not raw or raw == "" then
+	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/libexec/rpcd/i29pro call getStatus 2>/dev/null")
+	raw = p and p:read("*a") or ""
+	if p then p:close() end
+end
 
-local ok, data = pcall(json.parse, raw)
+local ok, data = pcall(json.parse, raw or "")
 if not ok or type(data) ~= "table" then
 	io.write("# ERROR failed to query i29pro status\n")
 	os.exit(0)
@@ -118,6 +145,7 @@ if #n_rx > 0 then
 end
 
 local sys = data.system or {}
+emit("i29_cpu_usage_percent", "Aggregate Linux CPU utilization percentage", "gauge", { "i29_cpu_usage_percent " .. tostring(sys.cpu_pct or 0) })
 emit("i29_memory_total_bytes", "Total RAM bytes", "gauge", { "i29_memory_total_bytes " .. tostring((sys.mem_total_kb or 0) * 1024) })
 emit("i29_memory_free_bytes", "Free RAM bytes", "gauge", { "i29_memory_free_bytes " .. tostring((sys.mem_free_kb or 0) * 1024) })
 emit("i29_memory_available_bytes", "Available RAM bytes", "gauge", { "i29_memory_available_bytes " .. tostring((sys.mem_avail_kb or 0) * 1024) })
@@ -130,3 +158,14 @@ local l1, l5, l15 = tostring(sys.load or "0 0 0"):match("^(%S+)%s+(%S+)%s+(%S+)"
 emit("i29_cpu_load1", "1-minute CPU load average", "gauge", { "i29_cpu_load1 " .. tostring(l1 or 0) })
 emit("i29_cpu_load5", "5-minute CPU load average", "gauge", { "i29_cpu_load5 " .. tostring(l5 or 0) })
 emit("i29_cpu_load15", "15-minute CPU load average", "gauge", { "i29_cpu_load15 " .. tostring(l15 or 0) })
+
+local health = data.health or {}
+emit("i29_health_ok", "Overall i29 Pro invariant health status (1=healthy, 0=alert)", "gauge", {
+	"i29_health_ok " .. ((health.ok ~= false) and "1" or "0")
+})
+
+local sec = data.security or {}
+emit("i29_firewall_ratelimit_drops_total", "Dropped packets by kernel rate-limiting rules", "counter", {
+	'i29_firewall_ratelimit_drops_total{rule="ssh"} ' .. tostring(sec.ssh_ratelimit_drops or 0),
+	'i29_firewall_ratelimit_drops_total{rule="web"} ' .. tostring(sec.web_ratelimit_drops or 0)
+})

@@ -3,16 +3,18 @@
 # Run ON THE ROUTER from a folder containing packages/, packages/luci/, luci-app-i29-pro/, tools/.
 #
 # Usage:
-#   sh deploy_pro_stack.sh [--ap-mode] [--debloat] [--port80]
+#   sh deploy_pro_stack.sh [--ap-mode] [--debloat] [--port80] [--harden]
 #     --ap-mode  : keep dnsmasq & https-dns-proxy disabled (safe behind an upstream router, default)
 #     --debloat  : disable Tenda cloud/discovery services (keeps ppa, thermal guard, watchdog, steerd)
 #     --port80   : disable vendor httpd and move LuCI from :8080 to :80 (keeps :443 HTTPS active)
+#     --harden   : apply sysctl, iptables rate-limiting, cron health guard (runs harden_pro.sh)
 
 set -e
 
 AP_MODE=1
 DEBLOAT=0
 PORT80=0
+HARDEN=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -20,6 +22,7 @@ while [ $# -gt 0 ]; do
 		--router-mode) AP_MODE=0; shift ;;
 		--debloat) DEBLOAT=1; shift ;;
 		--port80) PORT80=1; shift ;;
+		--harden) HARDEN=1; shift ;;
 		*) echo "Unknown flag: $1" >&2; exit 1 ;;
 	esac
 done
@@ -49,7 +52,8 @@ cp "$BASE_DIR/luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json" /usr/
 cp "$BASE_DIR/luci-app-i29-pro/usr/share/luci/menu.d/luci-app-i29-pro.json" /usr/share/luci/menu.d/luci-app-i29-pro.json
 cp "$BASE_DIR/luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js" /www/luci-static/resources/view/i29pro/overview.js
 cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/metrics" /www/cgi-bin/metrics
-chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics
+cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
+chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /usr/sbin/i29-health-guard.sh
 chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
@@ -96,5 +100,10 @@ rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
 /etc/init.d/dropbear enable && /etc/init.d/dropbear start
 /etc/init.d/rpcd enable && /etc/init.d/rpcd restart
 /etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
+
+if [ "$HARDEN" = "1" ] && [ -f "$BASE_DIR/tools/harden_pro.sh" ]; then
+	echo "=== 6. Running Phase 1 security & health hardening ==="
+	sh "$BASE_DIR/tools/harden_pro.sh"
+fi
 
 echo "Deployment complete. Check 'netstat -tulnp' and 'df -h /overlay'."
