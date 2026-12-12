@@ -13,16 +13,17 @@ This document captures verified hardware quick wins already delivered and concre
 - **Installable PWA (`manifest.json` + `icon.svg`):** Lets phones and laptops install `/pro/` as a standalone app.
 - **Persistent In-RAM Telemetry Ring Buffer (`/tmp/i29_hist.json`, 0 flash writes):** Samples RMON `eth1`, Wi-Fi throughput, radio temp, CPU, and client counts (`120` slots, recorded during polls and 5-min cron) so `/pro/` sparklines open with populated history immediately.
 - **Radio Noise Floor, `mtlk` General Stats, Roaming Timeline & A/B RF Comparator:** `i29pro` collects `iw survey` noise floor (`-97 dBm` on 5 GHz), `/proc/net/mtlk/*/General` disconnections/RX drops, and `getRoamingEvents` from `hostapd` syslog; `/pro/` includes the live Roaming Timeline and a browser-persisted A/B RF Snapshot Comparator across `EN / FR / DE / ES`.
+- **Track 1 Completed — Native C `ubus` Daemon (`i29prod`) & Zero-Lua Prometheus Exporter:**
+  - Cross-compiled [`src/i29prod/i29prod.c`](../src/i29prod/i29prod.c) via GitHub Actions (OpenWrt 19.07.1 `malta/be` SDK, `-EB -march=mips32 -mno-mips16 -msoft-float`, `39 KiB` stripped binary, `e_flags=0x70001005` zero MIPS16, linked against `libubus.so.20210603` + `libubox.so`).
+  - Managed by `procd` (`/etc/init.d/i29prod`), consuming **`704–968 KiB` RSS** with an in-RAM **6-hour ring buffer (`720 × 30 s` samples, 0 flash writes)** and atomic `/tmp/i29prod.prom` generation every `10 s`.
+  - Live measured RPC latency drops from `148.70 ms` (Lua `i29pro.getFastStatus`) to **`14.13 ms` local / `16.64 ms` HTTP `/ubus` (`i29prod.getFast`)** and **`8.99 ms` HTTP `/ubus` (`i29prod.getHistory`)** — a **9.6–10.5× speedup**.
+  - `/pro/` displays **`C • X ms`**, hydrates sparklines on login via `i29prod.getHistory`, and automatically falls back to Lua `i29pro` if `i29prod` is unavailable; `/www/cgi-bin/metrics` serves `/tmp/i29prod.prom` via pure POSIX `/bin/sh` (`62.80 ms` avg, `42.55 ms` min, `401` unauth / `200` Bearer) with zero Lua VM spawn per scrape.
 
 ---
 
-## Track 1 — Native C `ubus` Daemon (`i29prod`) & 24 h RAM Ring Buffer *(Highest Architectural ROI)*
+## Track 1 Extension (Future) — Direct Netlink & 24 h Ring Buffer
 
-- **Why:** Today `/usr/libexec/rpcd/i29pro` (Lua) and `/www/cgi-bin/metrics` (Lua CGI) spawn an interpreter per request (`~129 ms` warm `getStatus`).
-- **Design:** Cross-compile a single pure-C `mips_mips32` daemon (`-mno-mips16`, linked to `libubus`, `libubox`, `libblobmsg_json` via the OpenWrt 19.07.1 `lantiq/xrx500` SDK inside Docker/GitHub Actions):
-  - **`< 5–10 ms` `/ubus` calls** and zero-fork Prometheus `/metrics` serving (eliminating Lua CPU spikes during 15 s scrapes).
-  - **Persistent 6 h / 24 h in-RAM ring buffer** (`~150 KiB` fixed RSS, 0 flash writes) sampling hardware RMON throughput, `PeerFlowStatus` aggregate rates, radio temperature, CPU, and client counts every 10 s — opening `/pro/` immediately displays historical charts instead of starting blank.
-  - Direct `/proc` + netlink/ioctl reads eliminating remaining `io.popen()` calls (`iw`, `switch_cli`, `ppacmd`).
+- **Eliminate remaining `popen()` helpers:** Replace `iw`, `switch_cli`, and `ppacmd` subprocess calls inside `i29prod` with direct `nl80211` netlink sockets and GSWIP/PPA ioctls to cut background fast-collection cost (`~69–85 ms` off-loop) into single-digit milliseconds, and optionally expand the ring buffer to 24 h (`2,880` slots).
 
 ---
 

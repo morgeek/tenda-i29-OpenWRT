@@ -8,8 +8,8 @@ Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hard
 | **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **Static 10-View `/pro/` SPA (`EN / FR / DE / ES`) + OpenWrt LuCI 19.07.1 Material** | Full LuCI parity (Status/Network/System), dark/light mode, multilingual UI, **`8–30 ms`** Keep-Alive loads |
 | **HTTPS Performance** | HTTP only / legacy vendor UI | **`mbedtls` HTTPS `:443` with ECDSA P-256** (`prime256v1`) | **~3.1× faster** TLS handshakes (`289 ms` cold `/pro/` vs `~925 ms` RSA-2048) |
 | **CPU & Network Tuning** | 100 % `mtlk` IRQ on `CPU0`, `188 KiB` TCP buffers | **RPS (`CPU1` only, preserving Core 1 `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW`)** + **`512 KiB`** TCP/socket buffers + `128 KiB` `logd` | Offloads RX steering onto `CPU1` (`43.8 %` busy under `-P 4`) without contending with Core 1 / MPEFW |
-| **Diagnostics & Telemetry** | Minimal client/SSID list | **Zero-fork `i29pro` v4 (`129.3 ms` warm):** Temp, CPU, PPA, SVG charts, Processes, `logread`/`dmesg`, Routes/ARP/Conntrack, **On-Demand RF Scan**, `iperf3`, `ping`/`traceroute`/`nslookup`, WoL | Complete root-level observability without SSH or background CPU spikes |
-| **Homelab Metrics & Alerts** | None (vendor cloud telemetry only) | **Prometheus `/cgi-bin/metrics`** (optional Bearer token) + **11-panel Grafana** + **Home Assistant** + **Health Guard Webhook** | Instant observability & rate-limited push alerts on temp/RAM/service restarts |
+| **Diagnostics & Telemetry** | Minimal client/SSID list | **Native C `i29prod` (`14.1 ms` local / `16.6 ms` HTTP `getFast`) + 6 h RAM ring buffer (`0.7–0.95 MiB` RSS)** + Lua `i29pro` admin backend | **~9.6–10.5× faster polling**, zero Lua VM boot per poll, full root observability |
+| **Homelab Metrics & Alerts** | None (vendor cloud telemetry only) | **Zero-Lua POSIX `/bin/sh` Prometheus `/cgi-bin/metrics` (`62.8 ms` avg, `42.6 ms` min)** (optional Bearer token) + **11-panel Grafana** + **Home Assistant** + **Health Guard Webhook** | Instant scrapes without Lua CPU spikes & rate-limited push alerts |
 | **Vendor Traps & Cloud Bloat** | `ucloud*`, `uhttpd_ap`, `apmng_svr`, `ssdpd`, `ntdd`, `type_identify`, `openlldpd` (~18 sockets), unused `/usr/bin/qos`, **weekly Sunday 03:00 reboot**, **15-min background Wi-Fi scan** | **Disabled / purged**; `schedulereboot`, `iw_scan.sh`, `check_openlldp_process.sh`, and idle `/etc/init.d/qos` removed (preserving Intel `qosd` & `iptv`) | Zero cloud phone-home, zero weekly forced reboots, zero 15-min Wi-Fi latency spikes |
 | **Security & Anti-Lockout** | None (no rate-limit, no config rollback) | **`sysctl` hardening + `iptables` SSH/Web rate-limit + 60s `configGuard` + 1-click `.tar.gz` backup + SSH key-only** | Brute-force protection & automatic rollback on misconfiguration |
 | **Available RAM** | `~33.3 MiB` (`34,100 KiB`) | **`~36.0–36.2 MiB` (`36,880–37,100 KiB` idle, `35,712 KiB` post-stress)** | `+3.0–3.7 MiB` freed even with full Pro console active |
@@ -56,4 +56,7 @@ Measured over **802.11ax 5 GHz (80 MHz channel 40, MCS 11, `1200 Mbps` PHY, `-35
 | **Keep-Alive HTML `/pro/`** | Total **`191.2 ms`** |
 | **Keep-Alive CSS `/pro/style.css`** | Total **`8.1 ms`** (`0 ms` TCP/TLS reuse) |
 | **Keep-Alive JS `/pro/app.js`** | Total **`30.0 ms`** (`0 ms` TCP/TLS reuse) |
-| **Warm `ubus call i29pro getStatus`** | **`129.3 ms`** |
+| **Native C `i29prod` `getFast` (local `ubus` / HTTP `/ubus`)** | **`14.13 ms`** local (`13.29 ms` min) • **`16.64 ms`** HTTP (`13.92 ms` min) |
+| **Native C `i29prod` `getHistory` (`720 × 30 s` ring buffer)** | **`8.99 ms`** HTTP (`/ubus`, `7.36 ms` min) |
+| **Zero-Lua `/cgi-bin/metrics` (Bearer `200`, `15.1 KiB`)** | **`62.80 ms`** avg (`42.55 ms` min) |
+| **Lua `i29pro` `getFastStatus` / `getStatus` (baseline fallback)** | **`148.70–151.48 ms`** local • **`159.34 ms`** HTTP |
