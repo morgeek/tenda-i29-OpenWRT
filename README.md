@@ -13,7 +13,7 @@ Clean, hardware-verified toolkit to unlock **Tenda i29 Hardware V1.0** routers (
 - **Critical CPU discovery (`mips_mips32`, no MIPS16):** `/proc/cpuinfo` proves the router's `MIPS interAptiv (multi) V2.0` CPU only implements `ASEs: dsp mt eva` — **no MIPS16e**. Standard OpenWrt 19.07.1 `mips_24kc` packages are built with `-mips16` (`e_flags=0x74001005`) and crash with `Bus error` (`SIGBUS`), except `dropbear` (`0x70001005`). All bundled packages in `packages/` and `packages/luci/` use official OpenWrt 19.07.1 **`mips_mips32`** binaries (`0x50001005`, zero MIPS16) verified running cleanly on hardware.
 - **Factory `ubusd` socket compatibility:** Factory `ubusd` listens on `/var/run/ubus/ubus.sock` instead of `/var/run/ubus.sock`. Configuring `rpcd`/`uhttpd` to use `/var/run/ubus/ubus.sock` (plus a symlink in `/etc/rc.local`) makes LuCI, `rpcd`, and `ubus` RPC work cleanly.
 - **Preserves Wi-Fi 6 AX3000 & Intel PPA hardware acceleration:** Keeps `mtlk.ko` (5 GHz `160 MHz` + 2.4 GHz) and `ppa_api.ko` + `MPEFW` hardware offload enabled (`2048`/`2048` entries, `0` collisions).
-- **Ultra-Fast 10-View Static Console (`/pro/`) + Custom LuCI Dashboard (`luci-app-i29-pro` v4) + ECDSA HTTPS:** Zero-CGI vanilla HTML/CSS/JS SPA served directly from `uhttpd` at `https://<ROUTER_IP>/pro/` (`~91 KiB` uncompressed, `8–30 ms` CSS/JS over Keep-Alive HTTPS, `129.3 ms` warm `i29pro` RPC), structured with full Classic LuCI menu parity (**Status**: Overview, Wi-Fi Clients, Processes & System/Kernel Logs, Routes/ARP/Conntrack; **Network**: Interfaces & DNS, Wi-Fi/VLAN & On-Demand RF Scan + Guest/IoT SSID Wizard, Firewall Zones/Counters, `iperf3`/Ping/Traceroute/nslookup Diagnostics; **System**: Init Scripts & Hardware Tuning, Admin & Security with SSH Keys, Root Password, 60s `configGuard`, Prometheus Token, Health Webhook, 1-Click Config Backup & Reboot) alongside Classic LuCI + Material theme + `mbedtls` **ECDSA P-256** HTTPS `:443`.
+- **Ultra-Fast 10-View Static Console (`/pro/`) + Custom LuCI Dashboard (`luci-app-i29-pro` v4) + ECDSA HTTPS:** Zero-CGI vanilla HTML/CSS/JS SPA served directly from `uhttpd` at `https://<ROUTER_IP>/pro/` (with instant client-side **`EN` / `FR` / `DE` / `ES` i18n**, dark/light mode, `8–30 ms` CSS/JS over Keep-Alive HTTPS, `129.3 ms` warm `i29pro` RPC), structured with full Classic LuCI menu parity (**Status**: Overview, Wi-Fi Clients, Processes & System/Kernel Logs, Routes/ARP/Conntrack; **Network**: Interfaces & DNS, Wi-Fi/VLAN & On-Demand RF Scan + Guest/IoT SSID Wizard, Firewall Zones/Counters, `iperf3`/Ping/Traceroute/nslookup Diagnostics; **System**: Init Scripts & Hardware Tuning, Admin & Security with SSH Keys, Root Password, 60s `configGuard`, Prometheus Token, Health Webhook, 1-Click Config Backup & Reboot) alongside Classic LuCI + Material theme + `mbedtls` **ECDSA P-256** HTTPS `:443`.
 - **Multi-Core CPU, Network, Cron & Security Hardening (`tools/harden_pro.sh`, `tools/i29-health-guard.sh`):** **RPS packet steering** on `CPU1` (leaving `CPU0` dedicated to `mtlk` IRQ 265 and keeping `Core 1` — `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW` — uncontended; scales router-terminated TCP UL to **`387.6 Mbps`** on `-P 4`), `512 KiB` socket/TCP buffers, removes forced Sunday `03:00` reboot (`schedulereboot`), 15-min background off-channel RF scans (`iw_scan.sh`), `openlldpd` serial broadcast, idle `/usr/bin/qos` (`mode=0`), & `ucloud` leftovers; applies `sysctl` hardening, kernel `iptables` NEW-connection SSH/Web rate-limiting, optional `--ssh-key-only` enforcement, `128 KiB` `logd` buffer, ECDSA P-256 TLS (`289 ms` cold `/pro/` load), and 5-minute cron self-healing with optional rate-limited Webhook alerts.
 - **Prometheus Exporter + Grafana + Home Assistant:** Built-in `/cgi-bin/metrics` endpoint, ready-to-import [`grafana/tenda-i29-pro-dashboard.json`](grafana/tenda-i29-pro-dashboard.json) (11 panels), and [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md).
 - **Debloated Alternative Firmware Builder (`tools/build_pro_firmware.py`) + Docker + CI:** Purges `219` vendor bloat files (`~3.41 MiB` uncompressed), embeds Core Pro + LuCI + Material + `mbedtls` + `/pro/` SPA + hardening/RPS/cron fixes into SquashFS (`-comp xz -b 262144`, `~3.53 MiB` free `/overlay`), and ships a [`Dockerfile`](Dockerfile) + GitHub Actions CI + one-command installer [`tools/deploy_pro_stack.sh`](tools/deploy_pro_stack.sh).
@@ -26,7 +26,7 @@ Measured comparison on real **Tenda i29 Hardware V1.0** (`128 MiB` RAM, `16 MiB`
 
 | Feature / Area | Factory Tenda i29 V1.0 | Boosted i29 OpenWrt Pro (`/pro/` + Hardened Stack) | Measured Impact |
 |---|---|---|---|
-| **Web UI & Responsiveness** | Legacy GoAhead `httpd` (`/goform/*`, `/hidden.html`) | **Static `/pro/` 10-View SPA + Classic LuCI Material** (`uhttpd` C server over `/ubus`) | **`8.1 ms` CSS / `30.0 ms` JS** Keep-Alive, `129.3 ms` warm RPC, 0-fork polling |
+| **Web UI & Responsiveness** | Legacy GoAhead `httpd` (`/goform/*`, `/hidden.html`) | **Static `/pro/` 10-View SPA (`EN / FR / DE / ES`) + Classic LuCI Material** (`uhttpd` C server over `/ubus`) | **`8.1 ms` CSS / `30.0 ms` JS** Keep-Alive, `129.3 ms` warm RPC, 0-fork polling |
 | **HTTPS Encryption** | HTTP only / legacy vendor UI | **`mbedtls` HTTPS `:443` with ECDSA P-256** (`prime256v1`) | **~3.1× faster** TLS handshakes (`289 ms` cold vs `~925 ms` RSA-2048) |
 | **Remote Shell & Keys** | Locked (`#START=50` Telnet disabled, unknown root hash) | **Dropbear v2019.78 SSH (`:22`)** (`--ssh-key-only` ready) + web SSH-key manager | Encrypted key-only root shell, SCP/SFTP, Telnet disabled (`:23`) |
 | **CPU, RPS & Wi-Fi 6 Throughput** | 100 % `mtlk` IRQ on `CPU0`, `188 KiB` TCP buffers | **RPS (`CPU1` only, preserving Core 1 `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW`)** + **`512 KiB`** TCP/socket buffers + `128 KiB` `logd` | **`387.6 Mbps` UL (`-P 4`, +88 %)**, **`258.6 Mbps` DL**, **`0 %` ping loss** under load; see [`docs/FACTORY_VS_PRO_COMPARISON.md`](docs/FACTORY_VS_PRO_COMPARISON.md) |
@@ -36,6 +36,26 @@ Measured comparison on real **Tenda i29 Hardware V1.0** (`128 MiB` RAM, `16 MiB`
 | **Wi-Fi 6 & Intel PPA** | `mtlk.ko` (5 GHz `160 MHz` + 2.4 GHz `ch 13`) + PPA/MPEFW | **100 % preserved** + Guest/IoT Multi-SSID/VLAN wizard + FR channels `1..13` | Full `2048/2048` hardware offload (`0` collisions) intact |
 | **Homelab & Alerting** | None | **Prometheus `/cgi-bin/metrics`** (optional Bearer token) + **Grafana (11 panels)** + **Home Assistant** + **Health Guard Webhook** | Instant observability & proactive thermal/RAM/service alerts |
 | **RAM & Flash Budget** | `~33.3 MiB` (`34,100 KiB`) available RAM | **`~36.0–36.2 MiB` (`36,880–37,100 KiB` idle, `35,712 KiB` post-stress)** • **`~3.53 MiB` free `/overlay`** via [`build_pro_firmware.py`](tools/build_pro_firmware.py) | `+3.0–3.7 MiB` free RAM with the full Pro console & hardening active |
+
+---
+
+## Screenshots (`/pro/` Hardware Console)
+
+All screenshots below are rendered using synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostnames):
+
+### Overview — Dark Mode (`EN`) & Light Mode (`FR`)
+| Dark Mode (`EN`) | Light Mode (`FR` — Multilingual `EN/FR/DE/ES`) |
+|---|---|
+| ![Overview Dark EN](docs/screenshots/pro-overview-dark-en.png) | ![Overview Light FR](docs/screenshots/pro-overview-light-fr.png) |
+
+### Wi-Fi Clients, Wi-Fi/VLAN/RF Scan & Admin/Security
+| Wi-Fi Clients | Wi-Fi, VLAN & On-Demand RF Scan |
+|---|---|
+| ![Wi-Fi Clients](docs/screenshots/pro-clients-dark-en.png) | ![Wi-Fi VLAN RF](docs/screenshots/pro-wifi-dark-en.png) |
+
+| Admin, Hardening & 60s Anti-Lockout Guard |
+|---|
+| ![Admin and Security](docs/screenshots/pro-security-dark-en.png) |
 
 ---
 

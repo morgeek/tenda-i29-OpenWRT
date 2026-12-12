@@ -16,6 +16,7 @@
   --bad-bg: light-dark(#ffebe9, #321618);
   --radius: 8px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  accent-color: var(--primary);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
@@ -36,7 +37,9 @@ a:hover { text-decoration: underline; }
 .login-wrap { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
 .login-card { width: 100%; max-width: 380px; }
 .login-card h1 { margin: 10px 0 4px; font-size: 20px; }
+.login-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .brand-mark { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.lang-select { padding: 4px 7px; font-size: 12px; width: auto; }
 .login-foot { display: flex; justify-content: center; gap: 10px; margin-top: 14px; font-size: 12px; }
 
 /* Shell layout */

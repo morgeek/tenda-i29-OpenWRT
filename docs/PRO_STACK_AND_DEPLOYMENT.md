@@ -140,7 +140,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
       scrape_interval: 15s
       metrics_path: /cgi-bin/metrics
       static_configs:
-        - targets: ['192.168.1.7']
+        - targets: ['<ROUTER_IP>']
   ```
 - **Multi-SSID / VLAN Helper (`tools/setup_guest_iot_ssid.sh`):** Defaults to `--dry-run`, backs up `/etc/config/wireless` to `/root/factory_backup/`, and configures secondary slots (`radio0_1` 2.4 GHz or `radio1_1` 5 GHz) with client isolation (`isolate=1`) and optional VLAN tag without touching primary SSIDs (`radio0_0`/`radio1_0`):
   ```sh

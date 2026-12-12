@@ -11,26 +11,34 @@
 <body>
   <section id="login-view" class="login-wrap" aria-labelledby="login-title">
     <form id="login-form" class="card login-card" novalidate>
-      <div class="brand-mark">
-        <span class="badge badge-ok">AX3000</span>
-        <span class="muted">GRX350 • OpenWrt Pro</span>
+      <div class="login-top">
+        <div class="brand-mark">
+          <span class="badge badge-ok">AX3000</span>
+          <span class="muted">GRX350 • OpenWrt Pro</span>
+        </div>
+        <select id="login-lang" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
+          <option value="en">EN</option>
+          <option value="fr">FR</option>
+          <option value="de">DE</option>
+          <option value="es">ES</option>
+        </select>
       </div>
       <h1 id="login-title">Tenda i29 Pro Console</h1>
-      <p class="muted">Direct <code>/ubus</code> hardware console — zero server templates.</p>
+      <p class="muted" data-i18n="login_sub">Direct /ubus hardware console — zero server templates.</p>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
-        <span>Username</span>
+        <span data-i18n="username">Username</span>
         <input id="login-user" name="username" type="text" value="root" autocomplete="username" required>
       </label>
       <label class="field">
-        <span>Password</span>
+        <span data-i18n="password">Password</span>
         <input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus>
       </label>
-      <button id="login-btn" type="submit" class="btn btn-primary btn-block">Sign In</button>
+      <button id="login-btn" type="submit" class="btn btn-primary btn-block" data-i18n="sign_in">Sign In</button>
       <div class="login-foot">
-        <a href="/cgi-bin/luci/">Open Classic LuCI</a>
+        <a href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
         <span aria-hidden="true">•</span>
-        <a href="/cgi-bin/metrics" target="_blank" rel="noopener">Prometheus Metrics</a>
+        <a href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics">Prometheus Metrics</a>
       </div>
     </form>
   </section>
@@ -42,25 +50,25 @@
         <div class="side-sub">GRX350 • Wi-Fi 6 AX3000</div>
       </div>
       <nav aria-label="Primary" class="nav-list">
-        <div class="nav-grp">Status</div>
-        <button type="button" class="nav-btn is-active" data-tab="overview"><span>Overview</span></button>
-        <button type="button" class="nav-btn" data-tab="clients"><span>Wi-Fi Clients <small id="nav-client-cnt" class="pill-cnt">0</small></span></button>
-        <button type="button" class="nav-btn" data-tab="processes"><span>Processes &amp; Logs</span></button>
-        <button type="button" class="nav-btn" data-tab="routes"><span>Routes &amp; Conntrack</span></button>
+        <div class="nav-grp" data-i18n="nav_grp_status">Status</div>
+        <button type="button" class="nav-btn is-active" data-tab="overview"><span data-i18n="tab_overview">Overview</span></button>
+        <button type="button" class="nav-btn" data-tab="clients"><span><span data-i18n="tab_clients">Wi-Fi Clients</span> <small id="nav-client-cnt" class="pill-cnt">0</small></span></button>
+        <button type="button" class="nav-btn" data-tab="processes"><span data-i18n="tab_processes">Processes &amp; Logs</span></button>
+        <button type="button" class="nav-btn" data-tab="routes"><span data-i18n="tab_routes">Routes &amp; Conntrack</span></button>
 
-        <div class="nav-grp">Network</div>
-        <button type="button" class="nav-btn" data-tab="network"><span>Interfaces &amp; DNS</span></button>
-        <button type="button" class="nav-btn" data-tab="wifi"><span>Wi-Fi, VLAN &amp; RF</span></button>
-        <button type="button" class="nav-btn" data-tab="firewall"><span>Firewall</span></button>
-        <button type="button" class="nav-btn" data-tab="diagnostics"><span>Diagnostics</span></button>
+        <div class="nav-grp" data-i18n="nav_grp_network">Network</div>
+        <button type="button" class="nav-btn" data-tab="network"><span data-i18n="tab_network">Interfaces &amp; DNS</span></button>
+        <button type="button" class="nav-btn" data-tab="wifi"><span data-i18n="tab_wifi">Wi-Fi, VLAN &amp; RF</span></button>
+        <button type="button" class="nav-btn" data-tab="firewall"><span data-i18n="tab_firewall">Firewall</span></button>
+        <button type="button" class="nav-btn" data-tab="diagnostics"><span data-i18n="tab_diagnostics">Diagnostics</span></button>
 
-        <div class="nav-grp">System</div>
-        <button type="button" class="nav-btn" data-tab="system"><span>System &amp; Startup</span></button>
-        <button type="button" class="nav-btn" data-tab="security"><span>Admin &amp; Security</span></button>
+        <div class="nav-grp" data-i18n="nav_grp_system">System</div>
+        <button type="button" class="nav-btn" data-tab="system"><span data-i18n="tab_system">System &amp; Startup</span></button>
+        <button type="button" class="nav-btn" data-tab="security"><span data-i18n="tab_security">Admin &amp; Security</span></button>
       </nav>
       <div class="side-foot">
-        <a class="side-link" href="/cgi-bin/luci/">Classic LuCI</a>
-        <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+        <a class="side-link" href="/cgi-bin/luci/" data-i18n="classic_luci">Classic LuCI</a>
+        <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics_short">Prometheus /metrics</a>
       </div>
     </aside>
 
@@ -71,67 +79,73 @@
           <span id="live-pill" class="live-pill"><i class="dot" aria-hidden="true"></i><span id="live-ms">— ms</span></span>
         </div>
         <div class="top-actions">
-          <button id="poll-btn" type="button" class="btn btn-sm">Pause</button>
+          <select id="lang-select" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
+            <option value="en">EN</option>
+            <option value="fr">FR</option>
+            <option value="de">DE</option>
+            <option value="es">ES</option>
+          </select>
+          <button id="poll-btn" type="button" class="btn btn-sm" data-i18n="pause">Pause</button>
           <button id="theme-btn" type="button" class="btn btn-sm" aria-label="Toggle color theme">Theme</button>
-          <button id="logout-btn" type="button" class="btn btn-sm">Sign Out</button>
+          <button id="logout-btn" type="button" class="btn btn-sm" data-i18n="sign_out">Sign Out</button>
         </div>
       </header>
 
       <div id="rollback-banner" class="banner banner-warn" role="status" hidden>
-        <span>Anti-lockout Config Guard armed: <strong id="rb-sec">60</strong>s before auto-rollback.</span>
+        <span><span data-i18n="rb_banner_pre">Anti-lockout Config Guard armed: </span><strong id="rb-sec">60</strong><span data-i18n="rb_banner_post">s before auto-rollback.</span></span>
         <div class="row-gap">
-          <button id="rb-confirm-btn" type="button" class="btn btn-sm btn-primary">Confirm Changes</button>
-          <button id="rb-now-btn" type="button" class="btn btn-sm btn-danger">Rollback Now</button>
+          <button id="rb-confirm-btn" type="button" class="btn btn-sm btn-primary" data-i18n="rb_confirm">Confirm Changes</button>
+          <button id="rb-now-btn" type="button" class="btn btn-sm btn-danger" data-i18n="rb_now">Rollback Now</button>
         </div>
       </div>
 
       <div id="health-banner" class="banner banner-bad" role="alert" hidden>
-        <strong>Health Alert:</strong> <span id="health-alerts-txt"></span>
+        <span><strong data-i18n="health_alert_lbl">Health Alert:</strong> <span id="health-alerts-txt"></span></span>
       </div>
 
       <main class="content">
         <!-- 1. OVERVIEW -->
-        <section id="tab-overview" aria-label="Overview">
+        <section id="tab-overview" aria-label="Overview" data-i18n-aria="tab_overview">
           <div class="kpi-grid">
-            <article class="card kpi"><div class="kpi-lbl">Radio Temp</div><div id="kpi-temp" class="kpi-val">—</div><div id="kpi-temp-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl">CPU Usage</div><div id="kpi-cpu" class="kpi-val">—</div><div id="kpi-cpu-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl">RAM Available</div><div id="kpi-ram" class="kpi-val">—</div><div class="bar"><i id="bar-ram"></i></div><div id="kpi-ram-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl">Overlay Free</div><div id="kpi-ov" class="kpi-val">—</div><div class="bar"><i id="bar-ov"></i></div><div id="kpi-ov-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl">Wi-Fi Clients</div><div id="kpi-sta" class="kpi-val">—</div><div id="kpi-sta-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl">Intel PPA Offload</div><div id="kpi-ppa" class="kpi-val">—</div><div id="kpi-ppa-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_temp">Radio Temp</div><div id="kpi-temp" class="kpi-val">—</div><div id="kpi-temp-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_cpu">CPU Usage</div><div id="kpi-cpu" class="kpi-val">—</div><div id="kpi-cpu-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ram">RAM Available</div><div id="kpi-ram" class="kpi-val">—</div><div class="bar"><i id="bar-ram"></i></div><div id="kpi-ram-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ov">Overlay Free</div><div id="kpi-ov" class="kpi-val">—</div><div class="bar"><i id="bar-ov"></i></div><div id="kpi-ov-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_sta">Wi-Fi Clients</div><div id="kpi-sta" class="kpi-val">—</div><div id="kpi-sta-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ppa">Intel PPA Offload</div><div id="kpi-ppa" class="kpi-val">—</div><div id="kpi-ppa-sub" class="kpi-sub">—</div></article>
           </div>
           <div class="grid-2">
             <article class="card">
-              <div class="card-head"><h2>Live Throughput (Mbps)</h2><div id="leg-tp" class="legend"></div></div>
-              <svg id="chart-tp" class="spark" viewBox="0 0 420 110" aria-label="Throughput history chart"></svg>
+              <div class="card-head"><h2 data-i18n="chart_tp">Live Throughput (Mbps)</h2><div id="leg-tp" class="legend"></div></div>
+              <svg id="chart-tp" class="spark" viewBox="0 0 420 110" aria-label="Throughput history chart" data-i18n-aria="chart_tp"></svg>
             </article>
             <article class="card">
-              <div class="card-head"><h2>Thermal (°C) &amp; CPU (%)</h2><div id="leg-tc" class="legend"></div></div>
-              <svg id="chart-tc" class="spark" viewBox="0 0 420 110" aria-label="Temperature and CPU history chart"></svg>
+              <div class="card-head"><h2 data-i18n="chart_tc">Thermal (°C) &amp; CPU (%)</h2><div id="leg-tc" class="legend"></div></div>
+              <svg id="chart-tc" class="spark" viewBox="0 0 420 110" aria-label="Temperature and CPU history chart" data-i18n-aria="chart_tc"></svg>
             </article>
           </div>
           <div class="grid-2">
             <article class="card">
-              <h2>Ethernet Ports &amp; Front LEDs</h2>
+              <h2 data-i18n="ports_leds">Ethernet Ports &amp; Front LEDs</h2>
               <div id="ports-list" class="ports-list"></div>
               <div class="led-row">
-                <span>Front LED: <strong id="led-state">—</strong></span>
+                <span><span data-i18n="front_led">Front LED:</span> <strong id="led-state">—</strong></span>
                 <div class="row-gap">
-                  <button id="led-on-btn" type="button" class="btn btn-sm btn-primary">LED On</button>
-                  <button id="led-off-btn" type="button" class="btn btn-sm">Stealth Off</button>
+                  <button id="led-on-btn" type="button" class="btn btn-sm btn-primary" data-i18n="led_on_btn">LED On</button>
+                  <button id="led-off-btn" type="button" class="btn btn-sm" data-i18n="led_off_btn">Stealth Off</button>
                 </div>
               </div>
               <form id="led-sched-form" class="led-row">
-                <label class="check-lbl"><input id="led-sched-en" type="checkbox"> Night schedule</label>
+                <label class="check-lbl"><input id="led-sched-en" type="checkbox"> <span data-i18n="night_sched">Night schedule</span></label>
                 <div class="row-gap">
-                  <label class="inline-lbl">Off <input id="led-off-h" type="number" min="0" max="23" value="23" class="num-sm" aria-label="LED off hour"></label>
-                  <label class="inline-lbl">On <input id="led-on-h" type="number" min="0" max="23" value="7" class="num-sm" aria-label="LED on hour"></label>
-                  <button id="led-sched-save" type="submit" class="btn btn-sm">Save</button>
+                  <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="led-off-h" type="number" min="0" max="23" value="23" class="num-sm" aria-label="LED off hour"></label>
+                  <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="led-on-h" type="number" min="0" max="23" value="7" class="num-sm" aria-label="LED on hour"></label>
+                  <button id="led-sched-save" type="submit" class="btn btn-sm" data-i18n="save">Save</button>
                 </div>
               </form>
             </article>
             <article class="card">
-              <h2>Core Services &amp; Uptime</h2>
+              <h2 data-i18n="core_svcs">Core Services &amp; Uptime</h2>
               <p id="uptime-line" class="muted">—</p>
               <div id="svc-badges" class="badges-wrap"></div>
             </article>
@@ -139,31 +153,31 @@
         </section>
 
         <!-- 2. CLIENTS -->
-        <section id="tab-clients" aria-label="Wi-Fi Clients" hidden>
+        <section id="tab-clients" aria-label="Wi-Fi Clients" data-i18n-aria="tab_clients" hidden>
           <div class="card toolbar">
-            <input id="cli-search" type="search" class="search-in" placeholder="Filter hostname, nickname, IP, MAC, vendor..." aria-label="Filter Wi-Fi clients">
+            <input id="cli-search" type="search" class="search-in" placeholder="Filter hostname, nickname, IP, MAC, vendor..." data-i18n-placeholder="cli_filter_ph" aria-label="Filter Wi-Fi clients" data-i18n-aria="cli_filter_ph">
             <div class="row-gap" role="group" aria-label="Band filter">
-              <button type="button" class="btn btn-sm is-active" data-band="all">All</button>
+              <button type="button" class="btn btn-sm is-active" data-band="all" data-i18n="band_all">All</button>
               <button type="button" class="btn btn-sm" data-band="5 GHz">5 GHz</button>
               <button type="button" class="btn btn-sm" data-band="2.4 GHz">2.4 GHz</button>
             </div>
-            <span id="cli-count" class="muted">0 shown</span>
-            <button id="cli-export-btn" type="button" class="btn btn-sm">Export CSV</button>
+            <span id="cli-count" class="muted">0 / 0</span>
+            <button id="cli-export-btn" type="button" class="btn btn-sm" data-i18n="export_csv">Export CSV</button>
           </div>
           <div class="card table-card">
             <div tabindex="0" role="region" aria-labelledby="cli-cap" class="table-wrapper">
               <table id="cli-table">
-                <caption id="cli-cap" class="sr-only">Associated Wi-Fi stations</caption>
+                <caption id="cli-cap" class="sr-only" data-i18n="tab_clients">Associated Wi-Fi stations</caption>
                 <thead>
                   <tr>
-                    <th><button type="button" class="sort-btn" data-sort="name">Client</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="band">Band / SSID</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="ip">IP</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="signal" aria-sort="descending">Signal</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="tx_retries">Bitrate / Retries</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="traffic">Traffic (RX / TX)</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="connected_sec">Connected</button></th>
-                    <th>Action</th>
+                    <th><button type="button" class="sort-btn" data-sort="name" data-i18n="th_client">Client</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="band" data-i18n="th_band_ssid">Band / SSID</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="ip" data-i18n="th_ip">IP</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="signal" aria-sort="descending" data-i18n="th_signal">Signal</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="tx_retries" data-i18n="th_rate_ret">Bitrate / Retries</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="traffic" data-i18n="th_traffic">Traffic (RX / TX)</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="connected_sec" data-i18n="th_connected">Connected</button></th>
+                    <th data-i18n="th_action">Action</th>
                   </tr>
                 </thead>
                 <tbody id="cli-tbody"></tbody>
@@ -173,68 +187,68 @@
         </section>
 
         <!-- 3. PROCESSES & LOGS -->
-        <section id="tab-processes" aria-label="Processes and Logs" hidden>
+        <section id="tab-processes" aria-label="Processes and Logs" data-i18n-aria="tab_processes" hidden>
           <article class="card table-card">
             <div class="card-head">
-              <h2>Running Processes (<span id="proc-total">0</span>)</h2>
+              <h2><span data-i18n="proc_running">Running Processes</span> (<span id="proc-total">0</span>)</h2>
               <div class="row-gap">
-                <input id="proc-filter" type="search" class="search-in" placeholder="Filter command or PID..." aria-label="Filter processes">
-                <button id="proc-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh</button>
+                <input id="proc-filter" type="search" class="search-in" placeholder="Filter command or PID..." data-i18n-placeholder="proc_filter_ph" aria-label="Filter processes" data-i18n-aria="proc_filter_ph">
+                <button id="proc-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
               </div>
             </div>
             <div tabindex="0" role="region" aria-labelledby="proc-cap" class="table-wrapper">
               <table>
-                <caption id="proc-cap" class="sr-only">Running Linux processes</caption>
-                <thead><tr><th>PID</th><th>State</th><th>RSS (KiB)</th><th>VSZ (KiB)</th><th>Command</th></tr></thead>
+                <caption id="proc-cap" class="sr-only" data-i18n="proc_running">Running Linux processes</caption>
+                <thead><tr><th data-i18n="th_pid">PID</th><th data-i18n="th_state">State</th><th data-i18n="th_rss">RSS (KiB)</th><th data-i18n="th_vsz">VSZ (KiB)</th><th data-i18n="th_cmd">Command</th></tr></thead>
                 <tbody id="proc-tbody"></tbody>
               </table>
             </div>
           </article>
           <article class="card">
             <div class="card-head">
-              <h2>System &amp; Kernel Logs</h2>
+              <h2 data-i18n="logs_title">System &amp; Kernel Logs</h2>
               <div class="row-gap">
                 <select id="log-src" aria-label="Log source">
-                  <option value="syslog" selected>System Log (logread)</option>
-                  <option value="dmesg">Kernel Log (dmesg)</option>
+                  <option value="syslog" selected data-i18n="log_syslog">System Log (logread)</option>
+                  <option value="dmesg" data-i18n="log_dmesg">Kernel Log (dmesg)</option>
                 </select>
-                <input id="log-filter" type="search" class="search-in" placeholder="Filter logs..." aria-label="Filter logs">
+                <input id="log-filter" type="search" class="search-in" placeholder="Filter logs..." data-i18n-placeholder="log_filter_ph" aria-label="Filter logs" data-i18n-aria="log_filter_ph">
                 <select id="log-lines" aria-label="Log line limit">
-                  <option value="50" selected>50 lines</option>
-                  <option value="100">100 lines</option>
-                  <option value="200">200 lines</option>
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                  <option value="200">200</option>
                 </select>
-                <button id="log-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh</button>
-                <button id="log-copy-btn" type="button" class="btn btn-sm">Copy</button>
+                <button id="log-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
+                <button id="log-copy-btn" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
               </div>
             </div>
-            <pre id="log-out" class="cli-box log-box">Click Refresh or open this tab to load logs.</pre>
+            <pre id="log-out" class="cli-box log-box" data-i18n="log_hint">Click Refresh or open this tab to load logs.</pre>
           </article>
         </section>
 
         <!-- 4. ROUTES & CONNTRACK -->
-        <section id="tab-routes" aria-label="Routes and Connections" hidden>
+        <section id="tab-routes" aria-label="Routes and Connections" data-i18n-aria="tab_routes" hidden>
           <div class="card toolbar">
-            <span class="muted">Live kernel routing table, ARP table &amp; active conntrack flows</span>
-            <button id="rt-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh Tables</button>
+            <span class="muted" data-i18n="routes_sub">Live kernel routing table, ARP table &amp; active conntrack flows</span>
+            <button id="rt-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_tables">Refresh Tables</button>
           </div>
           <div class="grid-2">
             <article class="card table-card">
-              <div class="card-head"><h2>IPv4 Routing Table</h2></div>
+              <div class="card-head"><h2 data-i18n="ipv4_routes">IPv4 Routing Table</h2></div>
               <div tabindex="0" role="region" aria-labelledby="rt-cap" class="table-wrapper">
                 <table>
-                  <caption id="rt-cap" class="sr-only">IPv4 routes</caption>
-                  <thead><tr><th>Iface</th><th>Destination</th><th>Gateway</th><th>Netmask</th><th>Metric</th></tr></thead>
+                  <caption id="rt-cap" class="sr-only" data-i18n="ipv4_routes">IPv4 routes</caption>
+                  <thead><tr><th data-i18n="th_iface">Iface</th><th data-i18n="th_dest">Destination</th><th data-i18n="th_gw">Gateway</th><th data-i18n="th_mask">Netmask</th><th data-i18n="th_metric">Metric</th></tr></thead>
                   <tbody id="rt-tbody"></tbody>
                 </table>
               </div>
             </article>
             <article class="card table-card">
-              <div class="card-head"><h2>ARP Neighbors</h2></div>
+              <div class="card-head"><h2 data-i18n="arp_neighbors">ARP Neighbors</h2></div>
               <div tabindex="0" role="region" aria-labelledby="arp-cap" class="table-wrapper">
                 <table>
-                  <caption id="arp-cap" class="sr-only">ARP neighbors</caption>
-                  <thead><tr><th>IP</th><th>MAC / Vendor</th><th>Hostname</th><th>Device</th></tr></thead>
+                  <caption id="arp-cap" class="sr-only" data-i18n="arp_neighbors">ARP neighbors</caption>
+                  <thead><tr><th data-i18n="th_ip">IP</th><th data-i18n="th_mac_ven">MAC / Vendor</th><th data-i18n="th_hostname">Hostname</th><th data-i18n="th_device">Device</th></tr></thead>
                   <tbody id="arp-tbody"></tbody>
                 </table>
               </div>
@@ -242,13 +256,13 @@
           </div>
           <article class="card table-card">
             <div class="card-head">
-              <h2>Active Conntrack (<span id="ct-summary">0 / 0</span>)</h2>
-              <input id="ct-filter" type="search" class="search-in" placeholder="Filter IP, port, proto..." aria-label="Filter conntrack">
+              <h2><span data-i18n="active_conntrack">Active Conntrack</span> (<span id="ct-summary">0 / 0</span>)</h2>
+              <input id="ct-filter" type="search" class="search-in" placeholder="Filter IP, port, proto..." data-i18n-placeholder="ct_filter_ph" aria-label="Filter conntrack" data-i18n-aria="ct_filter_ph">
             </div>
             <div tabindex="0" role="region" aria-labelledby="ct-cap" class="table-wrapper">
               <table>
-                <caption id="ct-cap" class="sr-only">Active netfilter connections</caption>
-                <thead><tr><th>Proto</th><th>State</th><th>Source</th><th>Destination</th><th>Packets</th><th>Bytes</th></tr></thead>
+                <caption id="ct-cap" class="sr-only" data-i18n="active_conntrack">Active netfilter connections</caption>
+                <thead><tr><th data-i18n="th_proto">Proto</th><th data-i18n="th_state">State</th><th data-i18n="th_src">Source</th><th data-i18n="th_dest">Destination</th><th data-i18n="th_pkts">Packets</th><th data-i18n="th_bytes">Bytes</th></tr></thead>
                 <tbody id="ct-tbody"></tbody>
               </table>
             </div>
@@ -256,26 +270,26 @@
         </section>
 
         <!-- 5. INTERFACES & DNS -->
-        <section id="tab-network" aria-label="Interfaces and DNS" hidden>
+        <section id="tab-network" aria-label="Interfaces and DNS" data-i18n-aria="tab_network" hidden>
           <div class="card toolbar">
-            <span class="muted">Logical UCI interfaces, counters &amp; DNS/DHCP daemon status</span>
-            <button id="net-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh Network</button>
+            <span class="muted" data-i18n="net_sub">Logical UCI interfaces, counters &amp; DNS/DHCP daemon status</span>
+            <button id="net-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_net">Refresh Network</button>
           </div>
           <div id="ifaces-grid" class="grid-2"></div>
           <article class="card">
-            <h2>DHCP &amp; DNS Services</h2>
+            <h2 data-i18n="dhcp_dns_svcs">DHCP &amp; DNS Services</h2>
             <div id="dns-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
             <form id="dns-form" class="diag-form">
               <input id="dns-in" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1" aria-label="Upstream LAN IPv4 DNS servers" style="flex:1;min-width:200px;">
-              <button type="submit" class="btn btn-sm btn-primary">Save LAN DNS (60s Guard)</button>
+              <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_lan_dns">Save LAN DNS (60s Guard)</button>
             </form>
           </article>
           <article class="card table-card">
-            <div class="card-head"><h2>Static Hostnames (<code>/etc/hosts</code>)</h2></div>
+            <div class="card-head"><h2 data-i18n="static_hosts">Static Hostnames (/etc/hosts)</h2></div>
             <div tabindex="0" role="region" aria-labelledby="hosts-cap" class="table-wrapper">
               <table>
-                <caption id="hosts-cap" class="sr-only">Static hosts entries</caption>
-                <thead><tr><th>IP Address</th><th>Hostnames</th></tr></thead>
+                <caption id="hosts-cap" class="sr-only" data-i18n="static_hosts">Static hosts entries</caption>
+                <thead><tr><th data-i18n="th_ip_addr">IP Address</th><th data-i18n="th_hostnames">Hostnames</th></tr></thead>
                 <tbody id="hosts-tbody"></tbody>
               </table>
             </div>
@@ -283,65 +297,65 @@
         </section>
 
         <!-- 6. WI-FI, VLAN & RF -->
-        <section id="tab-wifi" aria-label="Wi-Fi, VLAN and RF" hidden>
+        <section id="tab-wifi" aria-label="Wi-Fi, VLAN and RF" data-i18n-aria="tab_wifi" hidden>
           <div id="radios-grid" class="grid-2"></div>
           <article class="card">
-            <h2>Switch VLAN Configuration</h2>
+            <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
             <div id="vlan-summary" class="badges-wrap"></div>
           </article>
           <div class="card table-card">
             <div tabindex="0" role="region" aria-labelledby="ssid-cap" class="table-wrapper">
               <table>
                 <caption id="ssid-cap" class="sr-only">Configured SSID and VLAN slots</caption>
-                <thead><tr><th>Section</th><th>Band</th><th>Interface</th><th>SSID</th><th>Status</th><th>Encryption</th><th>Isolation</th><th>VLAN ID</th></tr></thead>
+                <thead><tr><th data-i18n="th_section">Section</th><th data-i18n="th_band">Band</th><th data-i18n="th_interface">Interface</th><th>SSID</th><th data-i18n="th_state">Status</th><th data-i18n="th_encryption">Encryption</th><th data-i18n="th_isolation">Isolation</th><th data-i18n="th_vlan_id">VLAN ID</th></tr></thead>
                 <tbody id="ssid-tbody"></tbody>
               </table>
             </div>
           </div>
           <article class="card">
-            <h2>Guest / IoT Secondary SSID Wizard</h2>
-            <p class="muted">Configures secondary slot <code>radio0_1</code> (2.4 GHz) or <code>radio1_1</code> (5 GHz) protected by the 60s Config Guard. Primary SSIDs are never modified.</p>
+            <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
+            <p class="muted" data-i18n="guest_desc">Configures secondary slot radio0_1 (2.4 GHz) or radio1_1 (5 GHz) protected by the 60s Config Guard. Primary SSIDs are never modified.</p>
             <form id="guest-form" class="guest-grid">
-              <label class="field"><span>Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
-              <label class="field"><span>Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN"></label>
-              <label class="field"><span>WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars"></label>
-              <label class="field"><span>Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
+              <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
+              <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN"></label>
+              <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
+              <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
               <div class="row-gap">
-                <label class="check-lbl"><input id="guest-en" type="checkbox" checked> Enabled</label>
-                <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> Client Isolation</label>
-                <button id="guest-save-btn" type="submit" class="btn btn-primary">Apply with 60s Guard</button>
+                <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
+                <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
               </div>
             </form>
           </article>
           <article class="card">
-            <h2>Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
-            <p class="muted">Adjust DTIM beacon interval (<code>3</code> saves client battery without cutting throughput) and <code>802.11v</code> BSS transition on <code>radio0_0</code> / <code>radio1_0</code> under 60s Config Guard.</p>
+            <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
+            <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on radio0_0 / radio1_0 under 60s Config Guard.</p>
             <div id="wtune-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
             <form id="wtune-form" class="row-gap">
-              <label class="inline-lbl">DTIM Period
+              <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
                 <select id="wtune-dtim" aria-label="DTIM period">
-                  <option value="1">1 (default, max wake)</option>
-                  <option value="3">3 (recommended battery saver)</option>
+                  <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
+                  <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
                 </select>
               </label>
-              <label class="check-lbl"><input id="wtune-bss" type="checkbox"> 802.11v BSS Transition</label>
-              <button type="submit" class="btn btn-primary">Apply with 60s Guard</button>
+              <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+              <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
             </form>
           </article>
           <article class="card">
             <div class="card-head">
-              <h2>On-Demand RF Channel Scan</h2>
+              <h2 data-i18n="rf_title">On-Demand RF Channel Scan</h2>
               <div class="row-gap">
-                <button id="rf-24-btn" type="button" class="btn btn-sm btn-primary">Scan 2.4 GHz</button>
-                <button id="rf-5-btn" type="button" class="btn btn-sm">Scan 5 GHz</button>
+                <button id="rf-24-btn" type="button" class="btn btn-sm btn-primary" data-i18n="scan_24">Scan 2.4 GHz</button>
+                <button id="rf-5-btn" type="button" class="btn btn-sm" data-i18n="scan_5">Scan 5 GHz</button>
               </div>
             </div>
-            <p class="muted">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
+            <p class="muted" data-i18n="rf_desc">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
             <div id="rf-channels" class="badges-wrap" style="margin-bottom:10px;"></div>
             <div tabindex="0" role="region" aria-labelledby="rf-cap" class="table-wrapper">
               <table>
                 <caption id="rf-cap" class="sr-only">Neighbor Wi-Fi APs</caption>
-                <thead><tr><th>SSID</th><th>Channel</th><th>Freq (MHz)</th><th>Signal</th><th>BSSID</th></tr></thead>
+                <thead><tr><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_freq">Freq (MHz)</th><th data-i18n="th_signal">Signal</th><th>BSSID</th></tr></thead>
                 <tbody id="rf-tbody"></tbody>
               </table>
             </div>
@@ -349,54 +363,54 @@
         </section>
 
         <!-- 7. FIREWALL -->
-        <section id="tab-firewall" aria-label="Firewall" hidden>
+        <section id="tab-firewall" aria-label="Firewall" data-i18n-aria="tab_firewall" hidden>
           <div class="card toolbar">
             <div id="fw-defaults" class="badges-wrap"></div>
-            <button id="fw-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh Firewall</button>
+            <button id="fw-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_fw">Refresh Firewall</button>
           </div>
           <div class="grid-2">
             <article class="card table-card">
-              <div class="card-head"><h2>Firewall Zones</h2></div>
+              <div class="card-head"><h2 data-i18n="fw_zones">Firewall Zones</h2></div>
               <div tabindex="0" role="region" aria-labelledby="fwz-cap" class="table-wrapper">
                 <table>
-                  <caption id="fwz-cap" class="sr-only">UCI firewall zones</caption>
-                  <thead><tr><th>Zone</th><th>Networks</th><th>Input</th><th>Output</th><th>Forward</th><th>Masq</th></tr></thead>
+                  <caption id="fwz-cap" class="sr-only" data-i18n="fw_zones">UCI firewall zones</caption>
+                  <thead><tr><th data-i18n="th_zone">Zone</th><th data-i18n="th_networks">Networks</th><th data-i18n="th_input">Input</th><th data-i18n="th_output">Output</th><th data-i18n="th_forward">Forward</th><th data-i18n="th_masq">Masq</th></tr></thead>
                   <tbody id="fwz-tbody"></tbody>
                 </table>
               </div>
             </article>
             <article class="card table-card">
-              <div class="card-head"><h2>Traffic Rules &amp; Forwardings</h2></div>
+              <div class="card-head"><h2 data-i18n="fw_rules">Traffic Rules &amp; Forwardings</h2></div>
               <div tabindex="0" role="region" aria-labelledby="fwr-cap" class="table-wrapper">
                 <table>
-                  <caption id="fwr-cap" class="sr-only">UCI firewall rules</caption>
-                  <thead><tr><th>Rule / Forward</th><th>Src</th><th>Proto / Port</th><th>Target</th></tr></thead>
+                  <caption id="fwr-cap" class="sr-only" data-i18n="fw_rules">UCI firewall rules</caption>
+                  <thead><tr><th data-i18n="th_rule_fwd">Rule / Forward</th><th data-i18n="th_src_zone">Src</th><th data-i18n="th_proto_port">Proto / Port</th><th data-i18n="th_target">Target</th></tr></thead>
                   <tbody id="fwr-tbody"></tbody>
                 </table>
               </div>
             </article>
           </div>
           <article class="card">
-            <h2>Live Kernel Rate-Limit &amp; SYN Flood Counters</h2>
-            <pre id="fw-raw" class="cli-box">Open this tab to inspect iptables counters.</pre>
+            <h2 data-i18n="fw_counters">Live Kernel Rate-Limit &amp; SYN Flood Counters</h2>
+            <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect iptables counters.</pre>
           </article>
         </section>
 
         <!-- 8. DIAGNOSTICS -->
-        <section id="tab-diagnostics" aria-label="Diagnostics" hidden>
+        <section id="tab-diagnostics" aria-label="Diagnostics" data-i18n-aria="tab_diagnostics" hidden>
           <div class="grid-2">
             <article class="card">
-              <h2>1-Shot iperf3 Throughput Server</h2>
-              <p class="muted">Run a single-session benchmark server on port <code>5201</code> without keeping a background daemon.</p>
+              <h2 data-i18n="iperf_title">1-Shot iperf3 Throughput Server</h2>
+              <p class="muted" data-i18n="iperf_desc">Run a single-session benchmark server on port 5201 without keeping a background daemon.</p>
               <div class="row-gap">
-                <button id="iperf-btn" type="button" class="btn btn-primary">Start 1-Shot iperf3</button>
-                <button id="iperf-copy-btn" type="button" class="btn btn-sm">Copy Command</button>
-                <span id="iperf-state" class="badge">Idle</span>
+                <button id="iperf-btn" type="button" class="btn btn-primary" data-i18n="iperf_start">Start 1-Shot iperf3</button>
+                <button id="iperf-copy-btn" type="button" class="btn btn-sm" data-i18n="copy_cmd">Copy Command</button>
+                <span id="iperf-state" class="badge" data-i18n="idle">Idle</span>
               </div>
-              <pre id="iperf-cmd" class="cli-box">iperf3 -c 192.168.1.7 -P 4</pre>
+              <pre id="iperf-cmd" class="cli-box">iperf3 -c 192.168.1.1 -P 4</pre>
             </article>
             <article class="card">
-              <h2>Ping, Traceroute &amp; DNS Lookup</h2>
+              <h2 data-i18n="diag_title">Ping, Traceroute &amp; DNS Lookup</h2>
               <form id="diag-form" class="diag-form">
                 <select id="diag-tool" aria-label="Diagnostic tool">
                   <option value="ping">ping</option>
@@ -409,53 +423,53 @@
                   <option value="3" selected>3</option>
                   <option value="4">4</option>
                 </select>
-                <button id="diag-run-btn" type="submit" class="btn btn-primary">Run</button>
+                <button id="diag-run-btn" type="submit" class="btn btn-primary" data-i18n="run">Run</button>
               </form>
-              <pre id="diag-out" class="cli-box" aria-live="polite">Ready.</pre>
+              <pre id="diag-out" class="cli-box" aria-live="polite" data-i18n="ready">Ready.</pre>
             </article>
           </div>
         </section>
 
         <!-- 9. SYSTEM & STARTUP -->
-        <section id="tab-system" aria-label="System and Startup" hidden>
+        <section id="tab-system" aria-label="System and Startup" data-i18n-aria="tab_system" hidden>
           <div class="grid-2">
             <article class="card">
-              <h2>System Settings &amp; Hardware Tuning</h2>
+              <h2 data-i18n="sys_tune_title">System Settings &amp; Hardware Tuning</h2>
               <div id="sys-meta" class="badges-wrap" style="margin-bottom:10px;"></div>
               <div id="tune-badges" class="badges-wrap" style="margin-bottom:12px;"></div>
               <form id="sys-form" class="guest-grid">
-                <label class="field"><span>Hostname</span><input id="sys-host" type="text" maxlength="32" required></label>
-                <label class="field"><span>POSIX Timezone</span><input id="sys-tz" type="text" maxlength="48" required></label>
-                <label class="field"><span>Log Buffer (KiB)</span>
+                <label class="field"><span data-i18n="hostname">Hostname</span><input id="sys-host" type="text" maxlength="32" required></label>
+                <label class="field"><span data-i18n="posix_tz">POSIX Timezone</span><input id="sys-tz" type="text" maxlength="48" required></label>
+                <label class="field"><span data-i18n="log_buf">Log Buffer (KiB)</span>
                   <select id="sys-logsz">
                     <option value="64">64 KiB</option>
                     <option value="128">128 KiB</option>
                     <option value="256">256 KiB</option>
                   </select>
                 </label>
-                <div class="row-gap"><button type="submit" class="btn btn-sm btn-primary">Save System Settings</button></div>
+                <div class="row-gap"><button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button></div>
               </form>
             </article>
             <article class="card">
               <div class="card-head">
-                <h2>Scheduled Tasks (<code>/etc/crontabs/root</code>)</h2>
-                <button id="cron-save-btn" type="button" class="btn btn-sm btn-primary">Save Crontab</button>
+                <h2 data-i18n="cron_title">Scheduled Tasks (/etc/crontabs/root)</h2>
+                <button id="cron-save-btn" type="button" class="btn btn-sm btn-primary" data-i18n="save_cron">Save Crontab</button>
               </div>
               <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab"></textarea>
             </article>
           </div>
           <article class="card table-card">
             <div class="card-head">
-              <h2>Startup Init Scripts (<code>/etc/init.d</code>)</h2>
+              <h2 data-i18n="init_title">Startup Init Scripts (/etc/init.d)</h2>
               <div class="row-gap">
-                <input id="svc-filter" type="search" class="search-in" placeholder="Filter init service..." aria-label="Filter init services">
-                <button id="sys-refresh-btn" type="button" class="btn btn-sm btn-primary">Refresh</button>
+                <input id="svc-filter" type="search" class="search-in" placeholder="Filter init service..." data-i18n-placeholder="svc_filter_ph" aria-label="Filter init services" data-i18n-aria="svc_filter_ph">
+                <button id="sys-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
               </div>
             </div>
             <div tabindex="0" role="region" aria-labelledby="svc-cap" class="table-wrapper">
               <table>
-                <caption id="svc-cap" class="sr-only">Init services</caption>
-                <thead><tr><th>Service</th><th>Startup</th><th>State</th><th>Actions</th></tr></thead>
+                <caption id="svc-cap" class="sr-only" data-i18n="init_title">Init services</caption>
+                <thead><tr><th data-i18n="th_service">Service</th><th data-i18n="th_startup">Startup</th><th data-i18n="th_state">State</th><th data-i18n="th_actions">Actions</th></tr></thead>
                 <tbody id="svc-tbody"></tbody>
               </table>
             </div>
@@ -463,72 +477,72 @@
         </section>
 
         <!-- 10. ADMIN & SECURITY -->
-        <section id="tab-security" aria-label="Admin and Security" hidden>
+        <section id="tab-security" aria-label="Admin and Security" data-i18n-aria="tab_security" hidden>
           <div id="sec-cards" class="kpi-grid"></div>
           <div class="grid-2">
             <article class="card table-card">
-              <div class="card-head"><h2>Hardware &amp; Security Invariants</h2></div>
+              <div class="card-head"><h2 data-i18n="hw_sec_inv">Hardware &amp; Security Invariants</h2></div>
               <div tabindex="0" role="region" aria-labelledby="inv-cap" class="table-wrapper">
                 <table>
-                  <caption id="inv-cap" class="sr-only">Hardware invariants status</caption>
-                  <thead><tr><th>Invariant</th><th>Status</th></tr></thead>
+                  <caption id="inv-cap" class="sr-only" data-i18n="hw_sec_inv">Hardware invariants status</caption>
+                  <thead><tr><th data-i18n="th_invariant">Invariant</th><th data-i18n="th_state">Status</th></tr></thead>
                   <tbody id="inv-tbody"></tbody>
                 </table>
               </div>
             </article>
             <article class="card">
-              <h2>60-Second Anti-Lockout Config Guard</h2>
-              <p class="muted">Snapshots <code>/etc/config/{network,wireless,firewall,uhttpd,dropbear,vlan}</code> in RAM and auto-rolls back after 60s unless confirmed.</p>
-              <p>Status: <strong id="guard-status">Disarmed</strong></p>
+              <h2 data-i18n="guard_title">60-Second Anti-Lockout Config Guard</h2>
+              <p class="muted" data-i18n="guard_desc">Snapshots /etc/config/{network,wireless,firewall,uhttpd,dropbear,vlan} in RAM and auto-rolls back after 60s unless confirmed.</p>
+              <p><span data-i18n="status_lbl">Status:</span> <strong id="guard-status" data-i18n="disarmed">Disarmed</strong></p>
               <div class="row-gap">
-                <button id="guard-arm-btn" type="button" class="btn btn-primary">Arm 60s Guard</button>
-                <button id="guard-confirm-btn" type="button" class="btn" disabled>Confirm</button>
-                <button id="guard-rb-btn" type="button" class="btn btn-danger" disabled>Rollback</button>
+                <button id="guard-arm-btn" type="button" class="btn btn-primary" data-i18n="arm_guard">Arm 60s Guard</button>
+                <button id="guard-confirm-btn" type="button" class="btn" disabled data-i18n="confirm">Confirm</button>
+                <button id="guard-rb-btn" type="button" class="btn btn-danger" disabled data-i18n="rollback">Rollback</button>
               </div>
             </article>
           </div>
           <div class="grid-2">
             <article class="card">
-              <h2>Dropbear SSH Public Keys</h2>
+              <h2 data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
               <div id="ssh-keys-list" class="ports-list"></div>
               <form id="ssh-add-form" class="diag-form">
-                <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-ed25519 AAAA... user@host" aria-label="New SSH public key" style="flex:1;">
-                <button type="submit" class="btn btn-sm btn-primary">Add Key</button>
+                <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" aria-label="New SSH public key" style="flex:1;">
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="add_key">Add Key</button>
               </form>
             </article>
             <article class="card">
-              <h2>Change Root Password</h2>
-              <p class="muted">Updates SSH &amp; LuCI password via <code>passwd root</code> (never logged in arguments).</p>
+              <h2 data-i18n="pw_title">Change Root Password</h2>
+              <p class="muted" data-i18n="pw_desc">Updates SSH &amp; LuCI password via passwd root (never logged in arguments).</p>
               <form id="pw-form" class="diag-form">
-                <input id="pw-new" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="New root password (6–64 chars)" required>
-                <input id="pw-conf" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Confirm password" required>
-                <button type="submit" class="btn btn-sm btn-primary">Update Password</button>
+                <input id="pw-new" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="New root password (6–64 chars)" data-i18n-placeholder="pw_new_ph" required>
+                <input id="pw-conf" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Confirm password" data-i18n-placeholder="pw_conf_ph" required>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="pw_update">Update Password</button>
               </form>
             </article>
           </div>
           <div class="grid-2">
             <article class="card">
-              <h2>Prometheus Token &amp; Health Webhook</h2>
+              <h2 data-i18n="tok_wh_title">Prometheus Token &amp; Health Webhook</h2>
               <form id="tok-form" class="diag-form">
-                <input id="tok-input" type="password" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Metrics token (8–64 chars)">
-                <button id="tok-save-btn" type="submit" class="btn btn-sm btn-primary">Set Token</button>
-                <button id="tok-clear-btn" type="button" class="btn btn-sm">Disable</button>
+                <input id="tok-input" type="password" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Metrics token (8–64 chars)" data-i18n-placeholder="tok_ph">
+                <button id="tok-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="set_token">Set Token</button>
+                <button id="tok-clear-btn" type="button" class="btn btn-sm" data-i18n="disable">Disable</button>
               </form>
-              <p id="tok-hint" class="muted mono" style="font-size:12px;margin-top:0;">LAN open.</p>
+              <p id="tok-hint" class="muted mono" style="font-size:12px;margin-top:0;" data-i18n="tok_open">LAN open.</p>
               <form id="wh-form" class="diag-form" style="margin-top:10px;">
-                <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)">
-                <button id="wh-save-btn" type="submit" class="btn btn-sm btn-primary">Save Webhook</button>
-                <button id="wh-clear-btn" type="button" class="btn btn-sm">Clear</button>
+                <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)" data-i18n-placeholder="wh_ph">
+                <button id="wh-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save_wh">Save Webhook</button>
+                <button id="wh-clear-btn" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
               </form>
-              <p id="wh-hint" class="muted mono" style="font-size:12px;margin:0;">Webhook disabled.</p>
+              <p id="wh-hint" class="muted mono" style="font-size:12px;margin:0;" data-i18n="wh_off">Webhook disabled.</p>
             </article>
             <article class="card">
-              <h2>Config Backup, Flash &amp; Safe Reboot</h2>
-              <p class="muted">Download an archive of <code>/etc/config</code>, SSH keys, firewall &amp; sysctl settings, jump to firmware flash, or reboot.</p>
+              <h2 data-i18n="bk_title">Config Backup, Flash &amp; Safe Reboot</h2>
+              <p class="muted" data-i18n="bk_desc">Download an archive of /etc/config, SSH keys, firewall &amp; sysctl settings, jump to firmware flash, or reboot.</p>
               <div class="row-gap">
-                <button id="bk-btn" type="button" class="btn btn-primary">Download Backup (.tar.gz)</button>
-                <a href="/cgi-bin/luci/admin/system/flashops" class="btn">Flash Firmware (LuCI)</a>
-                <button id="reboot-btn" type="button" class="btn btn-danger">Reboot Router</button>
+                <button id="bk-btn" type="button" class="btn btn-primary" data-i18n="bk_btn">Download Backup (.tar.gz)</button>
+                <a href="/cgi-bin/luci/admin/system/flashops" class="btn" data-i18n="flash_luci">Flash Firmware (LuCI)</a>
+                <button id="reboot-btn" type="button" class="btn btn-danger" data-i18n="reboot_btn">Reboot Router</button>
               </div>
             </article>
           </div>
@@ -538,30 +552,31 @@
   </div>
 
   <dialog id="confirm-dialog" aria-labelledby="confirm-title">
-    <h1 id="confirm-title">Confirm action</h1>
+    <h1 id="confirm-title" data-i18n="dlg_confirm_title">Confirm action</h1>
     <p id="confirm-body"></p>
     <form method="dialog" class="dlg-actions">
-      <button value="cancel" class="btn" autofocus>Cancel</button>
-      <button id="confirm-ok-btn" value="ok" class="btn btn-danger">Confirm</button>
+      <button value="cancel" class="btn" autofocus data-i18n="cancel">Cancel</button>
+      <button id="confirm-ok-btn" value="ok" class="btn btn-danger" data-i18n="confirm">Confirm</button>
     </form>
   </dialog>
 
   <dialog id="rename-dialog" closedby="any" aria-labelledby="rename-title">
-    <h1 id="rename-title">Set Custom Client Nickname</h1>
+    <h1 id="rename-title" data-i18n="rename_title">Set Custom Client Nickname</h1>
     <p id="rename-sub" class="muted"></p>
     <form method="dialog">
       <label class="field">
-        <span>Nickname (leave empty to clear; saved locally in browser)</span>
+        <span data-i18n="rename_lbl">Nickname (leave empty to clear; saved locally in browser)</span>
         <input id="rename-input" type="text" maxlength="48" autofocus>
       </label>
       <div class="dlg-actions">
-        <button value="cancel" class="btn">Cancel</button>
-        <button value="save" class="btn btn-primary">Save</button>
+        <button value="cancel" class="btn" data-i18n="cancel">Cancel</button>
+        <button value="save" class="btn btn-primary" data-i18n="save">Save</button>
       </div>
     </form>
   </dialog>
 
   <div id="toast-region" class="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

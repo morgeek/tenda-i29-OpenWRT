@@ -10,7 +10,7 @@ scrape_configs:
     scrape_interval: 15s
     metrics_path: /cgi-bin/metrics
     static_configs:
-      - targets: ['192.168.1.7']
+      - targets: ['192.168.1.1']  # replace with your router IP
 ```
 
 Then import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) in Grafana (`Dashboards → Import`). It tracks:
@@ -28,7 +28,7 @@ Poll live telemetry via `rest` or SSH `ubus call i29pro getStatus`:
 
 ```yaml
 rest:
-  - resource: http://192.168.1.7/cgi-bin/metrics
+  - resource: http://192.168.1.1/cgi-bin/metrics  # replace with your router IP
     scan_interval: 30
     sensor:
       - name: "i29 Radio Temperature"
@@ -57,8 +57,8 @@ Using a `shell_command` over Dropbear SSH (with key authentication):
 shell_command:
   i29_led_off: >-
     ssh -i /config/.ssh/id_i29 -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=accept-new
-    root@192.168.1.7 'ubus call i29pro setLed "{\"mode\":\"off\"}"'
+    root@192.168.1.1 'ubus call i29pro setLed "{\"mode\":\"off\"}"'
   i29_led_on: >-
     ssh -i /config/.ssh/id_i29 -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=accept-new
-    root@192.168.1.7 'ubus call i29pro setLed "{\"mode\":\"on\"}"'
+    root@192.168.1.1 'ubus call i29pro setLed "{\"mode\":\"on\"}"'
 ```

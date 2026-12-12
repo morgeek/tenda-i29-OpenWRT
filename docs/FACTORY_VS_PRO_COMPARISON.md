@@ -5,7 +5,7 @@ Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hard
 | Area | Factory Tenda i29 V1.0 | Boosted i29 OpenWrt Pro (Live Verified) | Practical Gain |
 |---|---|---|---|
 | **Remote Shell & Keys** | Disabled (`#START=50`, unknown root hash) | **Dropbear v2019.78 SSH (`:22`)** (`PasswordAuth=off` verified via `--ssh-key-only`) + `/pro/` SSH-key manager, Telnet disabled (`:23`) | Full encrypted key-only root/SCP control |
-| **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **Static 10-View `/pro/` SPA + OpenWrt LuCI 19.07.1 Material** | Full LuCI parity (Status/Network/System), dark/light mode, **`8–30 ms`** Keep-Alive loads |
+| **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **Static 10-View `/pro/` SPA (`EN / FR / DE / ES`) + OpenWrt LuCI 19.07.1 Material** | Full LuCI parity (Status/Network/System), dark/light mode, multilingual UI, **`8–30 ms`** Keep-Alive loads |
 | **HTTPS Performance** | HTTP only / legacy vendor UI | **`mbedtls` HTTPS `:443` with ECDSA P-256** (`prime256v1`) | **~3.1× faster** TLS handshakes (`289 ms` cold `/pro/` vs `~925 ms` RSA-2048) |
 | **CPU & Network Tuning** | 100 % `mtlk` IRQ on `CPU0`, `188 KiB` TCP buffers | **RPS (`CPU1` only, preserving Core 1 `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW`)** + **`512 KiB`** TCP/socket buffers + `128 KiB` `logd` | Offloads RX steering onto `CPU1` (`43.8 %` busy under `-P 4`) without contending with Core 1 / MPEFW |
 | **Diagnostics & Telemetry** | Minimal client/SSID list | **Zero-fork `i29pro` v4 (`129.3 ms` warm):** Temp, CPU, PPA, SVG charts, Processes, `logread`/`dmesg`, Routes/ARP/Conntrack, **On-Demand RF Scan**, `iperf3`, `ping`/`traceroute`/`nslookup`, WoL | Complete root-level observability without SSH or background CPU spikes |
@@ -20,9 +20,9 @@ Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hard
 
 ---
 
-## Live Stress-Test & Benchmark Results (`192.168.1.7`, Boosted Pro Stack)
+## Live Stress-Test & Benchmark Results (`Boosted Pro Stack`)
 
-Measured over **802.11ax 5 GHz (80 MHz channel 40, MCS 11, `1200 Mbps` PHY, `-35` to `-47 dBm`)** from an Apple Silicon Mac (`192.168.1.58`) to the live hardened router (`192.168.1.7`) running `harden_pro.sh --ssh-key-only`, `/usr/bin/qos` disabled, `rps_cpus=2` (`CPU1`), and ECDSA P-256 TLS.
+Measured over **802.11ax 5 GHz (80 MHz channel 40, MCS 11, `1200 Mbps` PHY, `-35` to `-47 dBm`)** from an Apple Silicon Wi-Fi 6 client to the live hardened router running `harden_pro.sh --ssh-key-only`, `/usr/bin/qos` disabled, `rps_cpus=2` (`CPU1`), and ECDSA P-256 TLS.
 
 > **Architecture note:** `iperf3` terminating directly on the router exercises **750 MHz MIPS user-space socket I/O + kernel TCP stack + WAV600 Wi-Fi 6 driver encryption + RPS**. Bridged `wlan <-> eth1` LAN traffic bypasses user-space entirely via **Intel PPA / `MPEFW` hardware offload** (`2048/2048` entries, `0` collisions) up to Gigabit wire/radio rate.
 
@@ -48,7 +48,7 @@ Measured over **802.11ax 5 GHz (80 MHz channel 40, MCS 11, `1200 Mbps` PHY, `-35
 - **`CPU1` handles nearly half of all `NET_RX` work (`113` of `252` in UL, `103` of `216` in DL)**, offloading receive steering off `CPU0` while keeping `Core 1` (`CPU2` + `CPU3`/`MPEFW`) uncontended (`CPU2` retains `~18–31 %` headroom).
 - **Zero thermal throttling:** `wlan0` RF stayed at `79 °C` (well below the `95 °C` alert threshold and `110 °C` `limitTemperature.sh` throttle), and PPA remained `enabled` (`2048/2048`, `0` collisions) post-stress.
 
-### Web Console (`/pro/`) & RPC Latency (`https://192.168.1.7`)
+### Web Console (`/pro/`) & RPC Latency (`https://<ROUTER_IP>`)
 
 | Measurement | Timing |
 |---|---|

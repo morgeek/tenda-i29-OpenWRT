@@ -29,6 +29,7 @@ jobs:
 
       - name: Check JavaScript & Lua syntax
         run: |
+          node --check luci-app-i29-pro/www/pro/i18n.js
           node --check luci-app-i29-pro/www/pro/app.js
           sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro
