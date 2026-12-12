@@ -112,6 +112,17 @@ echo "=== 3. Removing vendor rc.d/cron traps & enabling i29-health-guard ==="
 [ -x /etc/init.d/openlldpd ] && /etc/init.d/openlldpd stop 2>/dev/null || true
 rm -f /etc/rc.d/S*time_check_ucloud /etc/rc.d/S*uhttpd_ap /etc/rc.d/S*openlldpd
 
+# Disable unused vendor /usr/bin/qos daemon when QoS is off, while preserving Intel hardware QoS (/etc/init.d/qosd)
+# and /etc/init.d/iptv (br-lan multicast snooping).
+QOS_MODE=$(uci -q get qos.manage.mode || true)
+if [ "$QOS_MODE" = "0" ] || [ -z "$QOS_MODE" ]; then
+	if [ -x /etc/init.d/qos ]; then
+		/etc/init.d/qos disable 2>/dev/null || true
+		/etc/init.d/qos stop 2>/dev/null || true
+		rm -f /etc/rc.d/S[0-9][0-9]qos /etc/rc.d/S[0-9][0-9][0-9]qos
+	fi
+fi
+
 CRON_FILE="/etc/crontabs/root"
 [ -f "$CRON_FILE" ] || : > "$CRON_FILE"
 grep -v -E 'check_ucloud_process\.sh|check_openlldp_process\.sh|/etc/sh/schedulereboot|/etc/sh/iw_scan\.sh|/usr/sbin/i29-health-guard\.sh' "$CRON_FILE" > "${CRON_FILE}.tmp" || true
