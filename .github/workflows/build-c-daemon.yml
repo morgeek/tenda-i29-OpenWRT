@@ -41,11 +41,9 @@ jobs:
       - name: Prepare matching libubox headers/stub and router libubus20210603
         run: |
           SDK=/tmp/openwrt-sdk
-          ls -la "$SDK/staging_dir"
-          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_mips32*' | head -n 1)
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
           [ -n "$TOOLCHAIN_DIR" ]
-          TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1 || true)
-          [ -n "$TARGET_DIR" ] || TARGET_DIR="$SDK/staging_dir/target-mips_mips32_musl"
+          TARGET_DIR="$SDK/staging_dir/target-mips_24kc_musl"
           echo "TOOLCHAIN_DIR=$TOOLCHAIN_DIR TARGET_DIR=$TARGET_DIR"
           export STAGING_DIR="$SDK/staging_dir"
           CC="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-gcc"
@@ -78,7 +76,7 @@ jobs:
           "$CC" -Os -fPIC -shared -EB -march=mips32 -mno-mips16 -msoft-float \
             -DUSE_EPOLL -D_GNU_SOURCE \
             -Wl,-soname,libubox.so \
-            -I"$TARGET_DIR/usr/include" \
+            -I"$TARGET_DIR/usr/include" -I"$LIBUBOX_DIR" \
             "$LIBUBOX_DIR/avl.c" \
             "$LIBUBOX_DIR/avl-cmp.c" \
             "$LIBUBOX_DIR/blob.c" \
@@ -97,8 +95,8 @@ jobs:
       - name: Cross-compile i29prod for MIPS32 BE (no MIPS16, soft-float)
         run: |
           SDK=/tmp/openwrt-sdk
-          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_mips32*' | head -n 1)
-          TARGET_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'target-mips_mips32_musl*' | head -n 1)
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
+          TARGET_DIR="$SDK/staging_dir/target-mips_24kc_musl"
           export STAGING_DIR="$SDK/staging_dir"
           CC="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-gcc"
           STRIP="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-strip"
