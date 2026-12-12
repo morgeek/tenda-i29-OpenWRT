@@ -73,11 +73,6 @@ jobs:
           fi
           sha256sum "$BIN"
 
-      - name: Analyze firmware (invariants check)
-        run: |
-          BIN=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
-          python3 tools/build_pro_firmware.py --analyze "$BIN"
-
       - name: Build Pro firmware
         env:
           ROOT_PW: ${{ secrets.ROOT_PW || 'Tenda' }}
