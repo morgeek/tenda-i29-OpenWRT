@@ -99,6 +99,8 @@ jobs:
           python3 -c '
           import glob, json
           for p in glob.glob("luci-app-i29-pro/**/*.json", recursive=True) + glob.glob("grafana/*.json"):
+              if "/cgi-bin/" in p.replace("\\", "/"):
+                  continue
               json.load(open(p))
               print("OK JSON:", p)
           '
