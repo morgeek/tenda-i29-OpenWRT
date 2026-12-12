@@ -46,10 +46,14 @@
     networkData: null,
     firewallData: null,
     systemData: null,
+    daemonStats: null,
     prevNet: null,
     prevRetries: {},
-    hist: { eth1: [], w5g: [], w24g: [], temp: [], cpu: [] },
+    hist: { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [] },
+    charts: {},
+    hoverIdx: {},
     band: 'all',
+    weakOnly: false,
     search: '',
     sortCol: 'signal',
     sortDir: -1,
@@ -153,6 +157,7 @@
     if (state.systemData) renderSystemData(state.systemData);
     if (state.roamEvents.length || state.tab === 'clients') renderRoamEvents();
     if (state.hwData) renderHardwareOverview(state.hwData);
+    renderDaemonStats();
     renderAbTable();
   }
 
@@ -234,6 +239,7 @@
     ubusRpc(sid, 'i29prod', 'getHistory', { limit: MAX_HIST + 1 }).then(function (res) {
       if (res && res.data) hydrateHistory(res.data);
     }).catch(function () {});
+    loadDaemonStats();
     refreshAll(true);
   }
 
@@ -280,7 +286,7 @@
   function hydrateHistory(histList, force) {
     if (histList && histList.samples) histList = histList.samples;
     if (!histList || histList.length < 2 || (!force && state.hist.temp.length > 0)) return;
-    if (force) state.hist = { eth1: [], w5g: [], w24g: [], temp: [], cpu: [] };
+    if (force) state.hist = { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [] };
     var slice = histList;
     if (slice.length > (MAX_HIST + 1)) {
       var ds = [], step = (slice.length - 1) / MAX_HIST;
@@ -291,6 +297,7 @@
       var h1 = slice[i - 1], h2 = slice[i];
       var dt = Math.max(1, (h2.ts || 0) - (h1.ts || 0));
       var mbps = function (a, b) { return Number((Math.max(0, (b || 0) - (a || 0)) * 8 / (dt * 1e6)).toFixed(2)); };
+      state.hist.ts.push((h2.ts || 0) * 1000);
       state.hist.eth1.push(mbps(h1.eth1, h2.eth1));
       state.hist.w5g.push(mbps(h1.w5g, h2.w5g));
       state.hist.w24g.push(mbps(h1.w24g, h2.w24g));
@@ -317,15 +324,75 @@
     } else {
       state.hist.eth1.push(0); state.hist.w5g.push(0); state.hist.w24g.push(0);
     }
+    state.hist.ts.push(now);
     state.hist.temp.push(d.thermal && d.thermal.temp_c != null ? d.thermal.temp_c : 0);
     state.hist.cpu.push(d.system && d.system.cpu_pct != null ? d.system.cpu_pct : 0);
     state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
-    ['eth1', 'w5g', 'w24g', 'temp', 'cpu'].forEach(function (k) {
+    ['ts', 'eth1', 'w5g', 'w24g', 'temp', 'cpu'].forEach(function (k) {
       if (state.hist[k].length > MAX_HIST) state.hist[k].shift();
     });
   }
 
-  function drawSpark(svgId, legId, series, minY, unit) {
+  function updateSparkHover(svgId, tipId, idx) {
+    var svg = $(svgId), tip = $(tipId), ch = state.charts[svgId];
+    if (!svg || !tip || !ch) return;
+    var hg = svg.querySelector('.spark-hover');
+    if (hg) clearEl(hg);
+    var len = ch.series.reduce(function (m, s) { return Math.max(m, s.data.length); }, 0);
+    if (idx == null || idx < 0 || idx >= len || len < 2) {
+      tip.hidden = true;
+      return;
+    }
+    var ns = 'http://www.w3.org/2000/svg';
+    var x = (idx * ch.W) / (MAX_HIST - 1);
+    if (hg) {
+      var ln = document.createElementNS(ns, 'line');
+      ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
+      ln.setAttribute('y1', String(ch.pad)); ln.setAttribute('y2', String(ch.H - ch.pad));
+      ln.setAttribute('stroke', 'currentColor'); ln.setAttribute('stroke-opacity', '0.35');
+      ln.setAttribute('stroke-dasharray', '3 3');
+      hg.appendChild(ln);
+    }
+    clearEl(tip);
+    var ts = ch.ts[idx];
+    if (ts) tip.appendChild(ce('div', 'muted', new Date(ts).toLocaleTimeString()));
+    ch.series.forEach(function (s) {
+      if (idx >= s.data.length) return;
+      var v = s.data[idx];
+      if (hg) {
+        var y = ch.H - ch.pad - ((v / ch.maxV) * (ch.H - 2 * ch.pad));
+        var pt = document.createElementNS(ns, 'circle');
+        pt.setAttribute('cx', x.toFixed(1)); pt.setAttribute('cy', y.toFixed(1));
+        pt.setAttribute('r', '3'); pt.setAttribute('fill', s.color);
+        hg.appendChild(pt);
+      }
+      tip.appendChild(ce('div', '', s.label + ': ' + v + (ch.unit ? ' ' + ch.unit : '')));
+    });
+    if (x > ch.W * 0.55) { tip.style.left = '8px'; tip.style.right = 'auto'; }
+    else { tip.style.left = 'auto'; tip.style.right = '8px'; }
+    tip.hidden = false;
+  }
+
+  function bindSparkHover(svgId, tipId) {
+    var svg = $(svgId); if (!svg) return;
+    svg.addEventListener('pointermove', function (e) {
+      var ch = state.charts[svgId]; if (!ch) return;
+      var len = ch.series.reduce(function (m, s) { return Math.max(m, s.data.length); }, 0);
+      if (len < 2) return;
+      var rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      var idx = Math.round(((e.clientX - rect.left) / rect.width) * (MAX_HIST - 1));
+      idx = Math.max(0, Math.min(len - 1, idx));
+      state.hoverIdx[svgId] = idx;
+      updateSparkHover(svgId, tipId, idx);
+    });
+    svg.addEventListener('pointerleave', function () {
+      state.hoverIdx[svgId] = null;
+      updateSparkHover(svgId, tipId, null);
+    });
+  }
+
+  function drawSpark(svgId, legId, series, minY, unit, tipId) {
     var svg = $(svgId), leg = $(legId), W = 420, H = 110, pad = 8, maxV = minY || 1;
     series.forEach(function (s) { s.data.forEach(function (v) { if (v > maxV) maxV = v; }); });
     var ns = 'http://www.w3.org/2000/svg';
@@ -357,6 +424,11 @@
       it.appendChild(ce('strong', '', last + (unit ? ' ' + unit : '')));
       leg.appendChild(it);
     });
+    var hg = document.createElementNS(ns, 'g');
+    hg.setAttribute('class', 'spark-hover');
+    svg.appendChild(hg);
+    state.charts[svgId] = { series: series, maxV: maxV, unit: unit, ts: state.hist.ts.slice(), W: W, H: H, pad: pad };
+    if (tipId && state.hoverIdx[svgId] != null) updateSparkHover(svgId, tipId, state.hoverIdx[svgId]);
   }
 
   function renderBanners(d) {
@@ -401,17 +473,25 @@
       { label: ethLabel, color: '#0969da', data: state.hist.eth1 },
       { label: '5 GHz', color: '#2da44e', data: state.hist.w5g },
       { label: '2.4 GHz', color: '#d29922', data: state.hist.w24g }
-    ], 1, 'Mbps');
+    ], 1, 'Mbps', 'tip-tp');
     drawSpark('chart-tc', 'leg-tc', [
       { label: t('lbl_temp'), color: '#e11d48', data: state.hist.temp },
       { label: t('lbl_cpu'), color: '#8250df', data: state.hist.cpu }
-    ], 100, '');
+    ], 100, '', 'tip-tc');
 
     var pl = $('ports-list'); clearEl(pl);
     (d.ports || []).forEach(function (p) {
       var row = ce('div', 'port-item');
       row.appendChild(ce('span', 'mono', p.name + ' (' + p.role + ')'));
-      row.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + p.speed + 'M ' + p.duplex) : 'DOWN'));
+      var rw = ce('div', 'row-gap');
+      rw.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + p.speed + 'M ' + p.duplex) : 'DOWN'));
+      var ndp = d.netdev && d.netdev[p.name];
+      if (ndp && ndp.hw_rmon) {
+        var fcs = ndp.rx_fcs_err || 0, rxd = ndp.rx_drops || 0, txd = ndp.tx_drops || 0;
+        var rCls = fcs > 0 ? 'badge-bad' : ((rxd > 0 || txd > 0) ? 'badge-warn' : 'badge-ok');
+        rw.appendChild(ce('span', 'badge ' + rCls, t('rmon_lbl', { fcs: fcs, rxd: rxd, txd: txd })));
+      }
+      row.appendChild(rw);
       pl.appendChild(row);
     });
 
@@ -428,6 +508,10 @@
       var val = !!svcs[it[0]], ok = it[2] ? val : !val;
       sb.appendChild(ce('span', 'badge ' + (ok ? 'badge-ok' : 'badge-warn'), t(it[1]) + ': ' + (val ? 'ON' : 'OFF')));
     });
+    var ds = state.daemonStats;
+    var dsUp = !!ds || state.useC;
+    var dsTxt = t('svc_i29prod') + ': ' + (ds ? ('ON v' + (ds.version || '?') + ' • ' + (ds.rss_kb || 0) + ' KiB') : (state.useC ? 'ON' : 'OFF'));
+    sb.appendChild(ce('span', 'badge ' + (dsUp ? 'badge-ok' : 'badge-warn'), dsTxt));
 
     var ib = $('iperf-state');
     if (ib) { ib.textContent = d.iperf3_running ? t('listening_5201') : t('idle'); ib.className = 'badge ' + (d.iperf3_running ? 'badge-ok' : ''); }
@@ -477,18 +561,34 @@
           });
         }).join(' • ');
         adv.appendChild(ce('span', '', t('rf_adv_title', { n: weakList.length }) + ' ' + summary));
+        var ab = ce('button', 'btn btn-sm', t(state.weakOnly ? 'rf_adv_clear_btn' : 'rf_adv_filter_btn'));
+        ab.type = 'button';
+        ab.addEventListener('click', function () {
+          state.weakOnly = !state.weakOnly;
+          if (state.weakOnly) {
+            state.sortCol = 'rf_score'; state.sortDir = 1;
+            document.querySelectorAll('.sort-btn').forEach(function (x) {
+              x.setAttribute('aria-sort', x.dataset.sort === 'rf_score' ? 'ascending' : 'none');
+            });
+          }
+          if (state.lastData) renderClients(state.lastData);
+        });
+        adv.appendChild(ab);
       } else {
         adv.hidden = true;
       }
     }
+    if ($('cli-weak-btn')) $('cli-weak-btn').classList.toggle('is-active', state.weakOnly);
     list = list.filter(function (s) {
       if (state.band !== 'all' && s.band !== state.band) return false;
+      if (state.weakOnly && (!s._rf || s._rf.score >= 55)) return false;
       if (!q) return true;
       var nick = names[s.mac] || '', ven = lookupVendor(s.mac);
       return [nick, s.hostname, s.ip, s.mac, s.ssid, ven].join(' ').toLowerCase().indexOf(q) !== -1;
     });
     list.sort(function (a, b) {
       var k = state.sortCol, va, vb;
+      if (k === 'rf_score') return (((a._rf ? a._rf.score : 0) - (b._rf ? b._rf.score : 0)) * state.sortDir);
       if (k === 'name') {
         va = (names[a.mac] || a.hostname || a.mac).toLowerCase();
         vb = (names[b.mac] || b.hostname || b.mac).toLowerCase();
@@ -596,9 +696,14 @@
       if (r.channel_util_pct != null) extra.push(t('util_lbl') + ': ' + r.channel_util_pct + '%');
       if (r.airtime_pct != null) extra.push(t('air_lbl') + ': ' + r.airtime_pct + '%');
       if (r.airtime_eff_bps > 0) extra.push(t('eff_lbl') + ': ' + (r.airtime_eff_bps / 1048576).toFixed(2) + ' MB/s');
+      if (r.channel_load_pct > 0 && r.channel_load_pct !== r.channel_util_pct) extra.push('Load: ' + r.channel_load_pct + '%');
       if (r.disconnections != null) extra.push(t('disconn_lbl') + ': ' + r.disconnections);
       if (r.rx_dropped != null) extra.push(t('rxdrop_lbl') + ': ' + r.rx_dropped);
-      if (r.probe_resp_dropped > 0) extra.push(t('pdrop_lbl') + ': ' + r.probe_resp_dropped);
+      if (r.probe_resp_dropped > 0 || r.probe_resp_sent > 0) {
+        var ptot = (r.probe_resp_sent || 0) + (r.probe_resp_dropped || 0);
+        var ppct = ptot > 0 ? (((r.probe_resp_dropped || 0) / ptot) * 100).toFixed(1) : '0.0';
+        extra.push(t('pdrop_lbl') + ': ' + (r.probe_resp_dropped || 0) + ' (' + ppct + '%)');
+      }
       if (extra.length) c.appendChild(ce('div', 'muted mono', extra.join(' • ')));
       rg.appendChild(c);
     });
@@ -1054,8 +1159,46 @@
     renderServicesTable();
     $('wh-hint').textContent = r.webhook_url_set ? t('wh_active', { preview: r.webhook_preview }) : t('wh_off');
   }
+  function renderDaemonStats() {
+    var db = $('daemon-badges'), dm = $('daemon-meta');
+    if (!db || !dm) return;
+    clearEl(db);
+    var s = state.daemonStats;
+    if (!s) {
+      db.appendChild(ce('span', 'badge badge-warn', t('daemon_unavail')));
+      dm.textContent = '-';
+      return;
+    }
+    var intervalSec = ((s.fast_interval_ms || 2500) / 1000).toFixed(1);
+    db.appendChild(ce('span', 'badge badge-ok', 'v' + (s.version || '?') + ' • ' + (s.rss_kb || 0) + ' KiB'));
+    db.appendChild(ce('span', 'badge ' + (s.idle_mode ? '' : 'badge-ok'), t(s.idle_mode ? 'daemon_mode_idle' : 'daemon_mode_active', { s: intervalSec })));
+    db.appendChild(ce('span', 'badge', t('daemon_ring', { n: s.hist_count || 0, cap: s.hist_capacity || 2880 })));
+    db.appendChild(ce('span', 'badge', t('daemon_lat', { avg: s.avg_fast_ms != null ? s.avg_fast_ms : '-', last: s.last_fast_ms != null ? Number(s.last_fast_ms).toFixed(1) : '-' })));
+    db.appendChild(ce('span', 'badge', t('daemon_prom', { w: s.prom_writes || 0, age: s.prom_age_sec != null ? s.prom_age_sec : 0 })));
+    dm.textContent = t('daemon_meta_line', {
+      up: fmtDur(s.uptime_sec || 0),
+      ft: s.fast_ticks || 0,
+      mt: s.med_ticks || 0,
+      st: s.slow_ticks || 0,
+      rf: s.rpc_get_fast || 0,
+      rh: s.rpc_get_history || 0,
+      rs: s.rpc_get_stats || 0
+    });
+  }
+  function loadDaemonStats() {
+    if (!state.sid) return;
+    ubusRpc(state.sid, 'i29prod', 'getStats').then(function (res) {
+      state.daemonStats = res && res.data ? res.data : null;
+      renderDaemonStats();
+      if (state.lastData) renderOverview(state.lastData);
+    }).catch(function () {
+      state.daemonStats = null;
+      renderDaemonStats();
+    });
+  }
   function loadSystemTab() {
     callApi('getSystemOverview').then(renderSystemData).catch(function () {});
+    loadDaemonStats();
   }
 
   function applyData(d) {
@@ -1064,6 +1207,12 @@
       var byIf = {};
       state.lastData.radios.forEach(function (r) { byIf[r.ifname] = r; });
       d.radios = d.radios.map(function (r) { return Object.assign({}, byIf[r.ifname] || {}, r); });
+    }
+    if (d.netdev && state.lastData && state.lastData.netdev) {
+      var prevNd = state.lastData.netdev, mergedNd = {};
+      Object.keys(prevNd).forEach(function (k) { mergedNd[k] = prevNd[k]; });
+      Object.keys(d.netdev).forEach(function (k) { mergedNd[k] = Object.assign({}, prevNd[k] || {}, d.netdev[k]); });
+      d.netdev = mergedNd;
     }
     state.lastData = Object.assign({}, state.lastData || {}, d);
     pushHistory(state.lastData);
@@ -1148,6 +1297,13 @@
       if (state.lastData) renderClients(state.lastData);
     });
   });
+  if ($('cli-weak-btn')) {
+    $('cli-weak-btn').addEventListener('click', function () {
+      state.weakOnly = !state.weakOnly;
+      if (state.lastData) renderClients(state.lastData);
+    });
+  }
+  if ($('daemon-refresh-btn')) $('daemon-refresh-btn').addEventListener('click', loadDaemonStats);
   document.querySelectorAll('.sort-btn').forEach(function (b) {
     b.addEventListener('click', function () {
       var col = b.dataset.sort;
@@ -1438,6 +1594,8 @@
   });
 
   // Boot
+  bindSparkHover('chart-tp', 'tip-tp');
+  bindSparkHover('chart-tc', 'tip-tc');
   syncLang(I18N ? I18N.getLang() : 'en');
   try { state.sid = sessionStorage.getItem(SID_KEY) || ''; } catch (e) {}
   if (state.sid) {

@@ -130,11 +130,17 @@
                   <div id="leg-tp" class="legend"></div>
                 </div>
               </div>
-              <svg id="chart-tp" class="spark" viewBox="0 0 420 110" aria-label="Throughput history chart" data-i18n-aria="chart_tp"></svg>
+              <div class="spark-wrap">
+                <svg id="chart-tp" class="spark" viewBox="0 0 420 110" aria-label="Throughput history chart" data-i18n-aria="chart_tp"></svg>
+                <div id="tip-tp" class="spark-tip" hidden></div>
+              </div>
             </article>
             <article class="card">
               <div class="card-head"><h2 data-i18n="chart_tc">Thermal (°C) &amp; CPU (%)</h2><div id="leg-tc" class="legend"></div></div>
-              <svg id="chart-tc" class="spark" viewBox="0 0 420 110" aria-label="Temperature and CPU history chart" data-i18n-aria="chart_tc"></svg>
+              <div class="spark-wrap">
+                <svg id="chart-tc" class="spark" viewBox="0 0 420 110" aria-label="Temperature and CPU history chart" data-i18n-aria="chart_tc"></svg>
+                <div id="tip-tc" class="spark-tip" hidden></div>
+              </div>
             </article>
           </div>
           <div class="grid-2">
@@ -174,6 +180,7 @@
               <button type="button" class="btn btn-sm" data-band="5 GHz">5 GHz</button>
               <button type="button" class="btn btn-sm" data-band="2.4 GHz">2.4 GHz</button>
             </div>
+            <button id="cli-weak-btn" type="button" class="btn btn-sm" data-i18n="filter_weak_rf">Weak RF (&lt;55)</button>
             <span id="cli-count" class="muted">0 / 0</span>
             <button id="cli-export-btn" type="button" class="btn btn-sm" data-i18n="export_csv">Export CSV</button>
           </div>
@@ -187,7 +194,7 @@
                     <th><button type="button" class="sort-btn" data-sort="name" data-i18n="th_client">Client</button></th>
                     <th><button type="button" class="sort-btn" data-sort="band" data-i18n="th_band_ssid">Band / SSID</button></th>
                     <th><button type="button" class="sort-btn" data-sort="ip" data-i18n="th_ip">IP</button></th>
-                    <th><button type="button" class="sort-btn" data-sort="signal" aria-sort="descending" data-i18n="th_signal">Signal</button></th>
+                    <th><button type="button" class="sort-btn" data-sort="signal" aria-sort="descending" data-i18n="th_signal">Signal</button> <span class="muted">/</span> <button type="button" class="sort-btn" data-sort="rf_score" data-i18n="th_rf">RF</button></th>
                     <th><button type="button" class="sort-btn" data-sort="tx_retries" data-i18n="th_rate_ret">Bitrate / Retries</button></th>
                     <th><button type="button" class="sort-btn" data-sort="traffic" data-i18n="th_traffic">Traffic (RX / TX)</button></th>
                     <th><button type="button" class="sort-btn" data-sort="connected_sec" data-i18n="th_connected">Connected</button></th>
@@ -520,6 +527,14 @@
               <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab"></textarea>
             </article>
           </div>
+          <article class="card">
+            <div class="card-head">
+              <h2 data-i18n="daemon_title">Native Telemetry Daemon (i29prod)</h2>
+              <button id="daemon-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+            </div>
+            <div id="daemon-badges" class="badges-wrap" style="margin-bottom:8px;"></div>
+            <p id="daemon-meta" class="muted mono" style="margin:0;">—</p>
+          </article>
           <article class="card table-card">
             <div class="card-head">
               <h2 data-i18n="init_title">Startup Init Scripts (/etc/init.d)</h2>
