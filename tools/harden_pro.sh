@@ -121,12 +121,13 @@ mv "${FW_FILE}.tmp" "$FW_FILE"
 sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh
 
 echo "=== 3. Removing vendor rc.d/cron traps & enabling i29-health-guard ==="
-for _vsvc in openlldpd msgagent msgd led_ctl time_check_wifi_cfg; do
+# Note: keep /bin/msgd + /bin/msgagent enabled (local Unix IPC bus required by /bin/steerd).
+for _vsvc in openlldpd led_ctl time_check_wifi_cfg; do
 	[ -x "/etc/init.d/$_vsvc" ] && /etc/init.d/"$_vsvc" disable 2>/dev/null || true
 	[ -x "/etc/init.d/$_vsvc" ] && /etc/init.d/"$_vsvc" stop 2>/dev/null || true
 done
 rm -f /etc/rc.d/S*time_check_ucloud /etc/rc.d/S*uhttpd_ap /etc/rc.d/S*openlldpd \
-	/etc/rc.d/S*led_ctl /etc/rc.d/S*msgagent /etc/rc.d/S*msgd /etc/rc.d/S*time_check_wifi_cfg
+	/etc/rc.d/S*led_ctl /etc/rc.d/S*time_check_wifi_cfg
 rm -f /etc/crontabs/root_tmp
 
 # Disable unused vendor /usr/bin/qos daemon when QoS is off, while preserving Intel hardware QoS (/etc/init.d/qosd)
