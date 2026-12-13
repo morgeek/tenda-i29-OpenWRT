@@ -7,7 +7,7 @@
 					"getStatus", "getFastStatus", "getHealth", "getLogs",
 					"getProcesses", "getDmesg", "getNetworkOverview",
 					"getFirewallOverview", "getSystemOverview", "getHardwareOverview",
-					"getRoamingEvents", "scanRf"
+					"getRoamingEvents", "scanRf", "getStaDetails", "getRadioAdvanced"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
@@ -25,7 +25,8 @@
 					"setButtonAction", "setStormControl", "reclaimApModules",
 					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule",
 					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
-					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig"
+					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",
+					"steerStation", "csaSwitchChannel"
 				]
 			}
 		}

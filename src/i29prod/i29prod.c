@@ -40,7 +40,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.0.0"
+#define I29PROD_VERSION       "2.1.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -151,6 +151,14 @@ struct ppa_info {
 	uint32_t lan_collisions;
 	uint32_t wan_max;
 	uint32_t wan_collisions;
+	uint32_t bridge_hw;
+	uint32_t bridge_sw;
+	uint32_t route_hw;
+	uint32_t route_sw;
+	uint32_t mpe_ipv4;
+	uint32_t mpe_ipv6;
+	bool mpe_accel;
+	uint8_t hw_ratio_pct;
 };
 
 struct services_info {
@@ -2128,6 +2136,125 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 	str_copy(pt->duplex, sizeof(pt->duplex), (duplex == 0) ? "Full" : "Half");
 }
 
+static bool extract_pipe_field(const char *line, const char *eol, int target_idx,
+			       char *out, size_t out_sz)
+{
+	const char *p = line;
+	const char *seg_start = line;
+	int idx = 0;
+
+	while (p <= eol) {
+		if (p == eol || *p == '|') {
+			if (idx == target_idx) {
+				const char *a = seg_start;
+				const char *b_end = p;
+				size_t len;
+
+				while (a < b_end && isspace((unsigned char)*a))
+					a++;
+				while (b_end > a && isspace((unsigned char)*(b_end - 1)))
+					b_end--;
+				len = (size_t)(b_end - a);
+				if (len >= out_sz)
+					len = out_sz - 1;
+				if (len > 0)
+					memcpy(out, a, len);
+				out[len] = '\0';
+				return true;
+			}
+			idx++;
+			seg_start = p + 1;
+		}
+		p++;
+	}
+	return false;
+}
+
+static void parse_ppa_session_buf(const char *buf, struct ppa_info *ppa)
+{
+	const char *p = buf;
+	int sec = 0; /* 1=Unicast Routing, 2=Bridging */
+	uint32_t total;
+
+	ppa->bridge_hw = 0;
+	ppa->bridge_sw = 0;
+	ppa->route_hw = 0;
+	ppa->route_sw = 0;
+	if (!buf) {
+		ppa->hw_ratio_pct = ppa->lan_enabled ? 100 : 0;
+		return;
+	}
+
+	while (*p) {
+		const char *nl = strchr(p, '\n');
+		const char *eol = nl ? nl : (p + strlen(p));
+		const char *trimmed = p;
+
+		while (trimmed < eol && isspace((unsigned char)*trimmed))
+			trimmed++;
+		if (trimmed < eol) {
+			size_t line_len = (size_t)(eol - trimmed);
+			char lbuf[256];
+			size_t cpy = line_len < sizeof(lbuf) - 1 ? line_len : sizeof(lbuf) - 1;
+
+			memcpy(lbuf, trimmed, cpy);
+			lbuf[cpy] = '\0';
+			if (strstr(lbuf, "Unicast Routing") != NULL) {
+				sec = 1;
+			} else if (strstr(lbuf, "Bridging") != NULL) {
+				sec = 2;
+			} else if (isdigit((unsigned char)lbuf[0])) {
+				char hw_flg[16];
+
+				if (sec == 1 &&
+				    extract_pipe_field(trimmed, eol, 8, hw_flg, sizeof(hw_flg))) {
+					if (strcmp(hw_flg, "Yes") == 0)
+						ppa->route_hw++;
+					else
+						ppa->route_sw++;
+				} else if (sec == 2 &&
+					   extract_pipe_field(trimmed, eol, 6, hw_flg, sizeof(hw_flg))) {
+					if (strcmp(hw_flg, "Yes") == 0)
+						ppa->bridge_hw++;
+					else
+						ppa->bridge_sw++;
+				}
+			}
+		}
+		if (!nl)
+			break;
+		p = nl + 1;
+	}
+
+	total = ppa->bridge_hw + ppa->bridge_sw + ppa->route_hw + ppa->route_sw;
+	if (total > 0)
+		ppa->hw_ratio_pct = (uint8_t)(((ppa->bridge_hw + ppa->route_hw) * 100U) / total);
+	else
+		ppa->hw_ratio_pct = ppa->lan_enabled ? 100 : 0;
+}
+
+static void parse_ppa_mpe_buf(const char *sc_buf, const char *ac_buf,
+			      struct ppa_info *ppa)
+{
+	const char *p;
+	unsigned int v = 0;
+
+	ppa->mpe_ipv4 = 0;
+	ppa->mpe_ipv6 = 0;
+	ppa->mpe_accel = false;
+
+	if (sc_buf) {
+		p = strstr(sc_buf, "IPv4 session count");
+		if (p && sscanf(p, "IPv4 session count = %u", &v) == 1)
+			ppa->mpe_ipv4 = v;
+		p = strstr(sc_buf, "IPv6 session count");
+		if (p && sscanf(p, "IPv6 session count = %u", &v) == 1)
+			ppa->mpe_ipv6 = v;
+	}
+	if (ac_buf && strstr(ac_buf, "enable") != NULL)
+		ppa->mpe_accel = true;
+}
+
 static void collect_medium(void)
 {
 	static char buf[CMD_BUF_SZ];
@@ -2161,6 +2288,17 @@ static void collect_medium(void)
 		g.ppa.lan_collisions = (uint32_t)(lc > 0 ? lc : 0);
 		g.ppa.wan_max = (uint32_t)(wm > 0 ? wm : 0);
 		g.ppa.wan_collisions = (uint32_t)(wc > 0 ? wc : 0);
+	}
+	if (g.cap_ppa) {
+		char mpe_sc[256] = {0}, mpe_ac[128] = {0};
+
+		if (read_file_buf("/proc/ppa/api/session", buf, sizeof(buf)) > 0)
+			parse_ppa_session_buf(buf, &g.ppa);
+		else
+			parse_ppa_session_buf(NULL, &g.ppa);
+		read_file_buf("/proc/ppa/mpe/session_count", mpe_sc, sizeof(mpe_sc));
+		read_file_buf("/proc/ppa/mpe/accel", mpe_ac, sizeof(mpe_ac));
+		parse_ppa_mpe_buf(mpe_sc, mpe_ac, &g.ppa);
 	}
 
 	/* Switch ports */
@@ -2585,11 +2723,35 @@ static void write_prom_file(void)
 		"i29_ppa_lan_collisions %u\n"
 		"# HELP i29_ppa_wan_collisions Intel PPA WAN hash collision count\n"
 		"# TYPE i29_ppa_wan_collisions gauge\n"
-		"i29_ppa_wan_collisions %u\n",
+		"i29_ppa_wan_collisions %u\n"
+		"# HELP i29_ppa_bridge_hw_sessions Active Intel PPA bridged sessions offloaded to HW\n"
+		"# TYPE i29_ppa_bridge_hw_sessions gauge\n"
+		"i29_ppa_bridge_hw_sessions %u\n"
+		"# HELP i29_ppa_route_hw_sessions Active Intel PPA routed sessions offloaded to HW\n"
+		"# TYPE i29_ppa_route_hw_sessions gauge\n"
+		"i29_ppa_route_hw_sessions %u\n"
+		"# HELP i29_ppa_route_sw_sessions Active Intel PPA routed sessions in SW path\n"
+		"# TYPE i29_ppa_route_sw_sessions gauge\n"
+		"i29_ppa_route_sw_sessions %u\n"
+		"# HELP i29_ppa_hw_ratio_percent Intel PPA hardware offload session ratio (0-100)\n"
+		"# TYPE i29_ppa_hw_ratio_percent gauge\n"
+		"i29_ppa_hw_ratio_percent %u\n"
+		"# HELP i29_ppa_mpe_ipv4_sessions Active MPEFW IPv4 sessions\n"
+		"# TYPE i29_ppa_mpe_ipv4_sessions gauge\n"
+		"i29_ppa_mpe_ipv4_sessions %u\n"
+		"# HELP i29_ppa_mpe_ipv6_sessions Active MPEFW IPv6 sessions\n"
+		"# TYPE i29_ppa_mpe_ipv6_sessions gauge\n"
+		"i29_ppa_mpe_ipv6_sessions %u\n",
 		g.ppa.lan_enabled ? 1 : 0,
 		g.ppa.wan_enabled ? 1 : 0,
 		g.ppa.lan_collisions,
-		g.ppa.wan_collisions);
+		g.ppa.wan_collisions,
+		g.ppa.bridge_hw,
+		g.ppa.route_hw,
+		g.ppa.route_sw,
+		(unsigned)g.ppa.hw_ratio_pct,
+		g.ppa.mpe_ipv4,
+		g.ppa.mpe_ipv6);
 
 	fputs("# HELP i29_switch_port_up Ethernet switch port link state (1=up, 0=down)\n"
 	      "# TYPE i29_switch_port_up gauge\n", f);
@@ -2936,6 +3098,14 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&b, "lan_collisions", g.ppa.lan_collisions);
 	blobmsg_add_u32(&b, "wan_max", g.ppa.wan_max);
 	blobmsg_add_u32(&b, "wan_collisions", g.ppa.wan_collisions);
+	blobmsg_add_u32(&b, "bridge_hw", g.ppa.bridge_hw);
+	blobmsg_add_u32(&b, "bridge_sw", g.ppa.bridge_sw);
+	blobmsg_add_u32(&b, "route_hw", g.ppa.route_hw);
+	blobmsg_add_u32(&b, "route_sw", g.ppa.route_sw);
+	blobmsg_add_u32(&b, "mpe_ipv4", g.ppa.mpe_ipv4);
+	blobmsg_add_u32(&b, "mpe_ipv6", g.ppa.mpe_ipv6);
+	blobmsg_add_u8(&b, "mpe_accel", g.ppa.mpe_accel);
+	blobmsg_add_u32(&b, "hw_ratio_pct", (uint32_t)g.ppa.hw_ratio_pct);
 	blobmsg_close_table(&b, tbl);
 
 	/* ports */

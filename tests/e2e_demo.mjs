@@ -59,7 +59,10 @@ async function main() {
     await page.waitForSelector('#app-shell:not([hidden])');
     await page.waitForFunction(() => (document.querySelector('#ping-badges')?.textContent || '').includes('192.168.1.1'));
 
-    // 1. Overview: symmetric 3x2 KPI grid, SmokePing badges, full-width 3 SVG charts with Y scales, daemon v2.0.0
+    // 1. Overview: Morgeek's i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
+    const title = await page.title();
+    assert(title.includes("Morgeek's i29 Pro") && title.includes('GRX350'), `Unexpected title: ${title}`);
+    assert.equal((await page.textContent('.side-title')).trim(), "Morgeek's i29 Pro");
     const kpiBoxes = await page.locator('#tab-overview .kpi-grid .kpi').evaluateAll((els) => els.map((e) => {
       const r = e.getBoundingClientRect();
       return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
@@ -78,7 +81,16 @@ async function main() {
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
-    assert(svcTxt.includes('v2.0.0'), `Expected v2.0.0 in #svc-badges, got: ${svcTxt}`);
+    assert(svcTxt.includes('v2.1.0'), `Expected v2.1.0 in #svc-badges, got: ${svcTxt}`);
+    const ppaTxt = await page.textContent('#kpi-ppa');
+    assert(ppaTxt.includes('84% HW'), `Expected live PPA HW ratio in #kpi-ppa, got: ${ppaTxt}`);
+    const topoClients = await page.locator('#topo-svg .topo-clickable').count();
+    assert(topoClients >= 4, `Expected clickable topology nodes, got ${topoClients}`);
+    await page.locator('#topo-svg g.topo-clickable').first().click();
+    await page.waitForSelector('#client-dialog[open]');
+    await page.waitForFunction(() => (document.querySelector('#cd-hw-box')?.textContent || '').includes('802.11ax'));
+    assert(await page.locator('#cd-actions button:has-text("802.11v")').count() === 1, 'Expected 802.11v steer button');
+    await page.keyboard.press('Escape');
 
     // 2. Command Palette (Cmd+K / button) + hyphenless 'wifi' filter + Escape
     await page.click('#cmdk-btn');
@@ -188,6 +200,11 @@ async function main() {
 
     await page.click('#rf-24-btn');
     await page.waitForFunction(() => (document.querySelector('#rf-channels')?.textContent || '').includes('Ch 1'));
+    await page.waitForFunction(() => (document.querySelector('#wav600-adv-grid')?.textContent || '').includes('-102 dBm'));
+    await page.click('#rcfg-csa-btn');
+    await page.waitForSelector('#confirm-dialog[open]');
+    await page.click('#confirm-ok-btn');
+    await page.waitForFunction(() => (document.querySelector('#toast-region')?.textContent || '').includes('CSA'));
 
     // Check all 4 locales cleanly + FR RF scan live translation
     for (const [code, expectedTitle] of [['fr', 'Wi-Fi, VLAN & RF'], ['de', 'WLAN, VLAN & RF'], ['es', 'Wi-Fi, VLAN y RF']]) {

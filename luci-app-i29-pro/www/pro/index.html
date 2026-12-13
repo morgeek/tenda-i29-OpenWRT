@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0969da">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <script src="theme-init.js"></script>
-  <title>Tenda i29 Pro — Hardware Console</title>
+  <title>Morgeek's i29 Pro — Tenda i29 V1.0 GRX350 AX3000 Console</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
@@ -18,7 +18,7 @@
       <div class="login-top">
         <div class="brand-mark">
           <span class="badge badge-ok">AX3000</span>
-          <span class="muted">GRX350 • OpenWrt Pro</span>
+          <span class="muted">Tenda i29 V1.0 • Intel GRX350 • OpenWrt Pro</span>
         </div>
         <select id="login-lang" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
           <option value="en">EN</option>
@@ -27,8 +27,8 @@
           <option value="es">ES</option>
         </select>
       </div>
-      <h1 id="login-title" data-i18n="login_title">Tenda i29 Pro Console</h1>
-      <p class="muted" data-i18n="login_sub">Direct /ubus hardware console — zero server templates.</p>
+      <h1 id="login-title" data-i18n="login_title">Morgeek's i29 Pro</h1>
+      <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 (xrx500 / WAV600) — Direct /ubus hardware console.</p>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
         <span data-i18n="username">Username</span>
@@ -50,8 +50,8 @@
   <div id="app-shell" class="shell" hidden>
     <aside class="sidebar">
       <div class="side-head">
-        <div class="side-title">i29 Pro</div>
-        <div class="side-sub">GRX350 • Wi-Fi 6 AX3000</div>
+        <div class="side-title">Morgeek's i29 Pro</div>
+        <div class="side-sub">Tenda i29 V1.0 • GRX350 AX3000</div>
       </div>
       <nav aria-label="Primary" data-i18n-aria="aria_nav_primary" class="nav-list">
         <div class="nav-grp" data-i18n="nav_grp_status">Status</div>
@@ -159,6 +159,13 @@
               <svg id="chart-ping" class="spark" viewBox="0 0 840 120" preserveAspectRatio="none" aria-label="Mini-SmokePing latency history chart" data-i18n-aria="chart_ping"></svg>
               <div id="tip-ping" class="spark-tip" hidden></div>
             </div>
+          </article>
+          <article id="topo-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="topo_title">Live Hardware &amp; RF Topology</h2>
+              <div class="legend" id="topo-legend"></div>
+            </div>
+            <svg id="topo-svg" class="topo-svg" viewBox="0 0 860 270" role="img" aria-label="Live Hardware and RF Topology Map" data-i18n-aria="topo_title"></svg>
           </article>
           <div class="grid-2">
             <article class="card">
@@ -484,6 +491,13 @@
         <!-- 6. WI-FI, VLAN & RF -->
         <section id="tab-wifi" aria-label="Wi-Fi, VLAN and RF" data-i18n-aria="tab_wifi" hidden>
           <div id="radios-grid" class="grid-2"></div>
+          <article id="wav600-adv-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="wav_adv_title">WAV600 Hardware RF &amp; DFS Telemetry</h2>
+              <button id="wav-adv-refresh" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+            </div>
+            <div id="wav600-adv-grid" class="grid-2"></div>
+          </article>
           <article class="card">
             <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
             <div id="vlan-summary" class="badges-wrap mb-10"></div>
@@ -574,6 +588,7 @@
                 <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
                 <div class="row-gap">
                   <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+                  <button id="rcfg-csa-btn" type="button" class="btn" data-i18n="csa_btn">Zero-Drop CSA (802.11h)</button>
                 </div>
               </form>
             </article>
@@ -1079,6 +1094,7 @@
     <h1 id="cd-title" data-i18n="cd_title_def">Client Details</h1>
     <p id="cd-sub" class="muted mono mb-8">—</p>
     <div id="cd-grid" class="detail-grid"></div>
+    <div id="cd-hw-box" class="hw-inspector my-8" aria-live="polite"></div>
     <div class="row-gap" id="cd-actions"></div>
     <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
   </dialog>

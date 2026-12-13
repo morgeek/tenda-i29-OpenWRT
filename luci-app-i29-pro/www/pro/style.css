@@ -255,6 +255,24 @@ body.is-kiosk .kpi-val { font-size: 28px; }
 .wiz-check-list { display: flex; flex-direction: column; gap: 6px; }
 .wiz-check-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
 
+/* Live SVG Topology Map & WAV600 Inspector (CSP-clean) */
+.topo-svg { width: 100%; min-height: 210px; height: auto; display: block; }
+.topo-edge { fill: none; stroke: var(--border); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.topo-edge-ok { stroke: #2da44e; }
+.topo-edge-primary { stroke: #0969da; }
+.topo-node-box { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
+.topo-node-ap { stroke: var(--primary); stroke-width: 2; }
+.topo-pill-good { fill: var(--surface-2); stroke: #2da44e; stroke-width: 1.5; }
+.topo-pill-warn { fill: var(--surface-2); stroke: #d29922; stroke-width: 1.5; }
+.topo-pill-bad { fill: var(--surface-2); stroke: #e11d48; stroke-width: 1.5; }
+.topo-clickable { cursor: pointer; }
+.topo-clickable:hover .topo-node-box, .topo-clickable:focus-visible .topo-node-box { stroke: var(--primary); stroke-width: 2; }
+.topo-lbl { fill: var(--text); font-size: 12px; font-weight: 600; font-family: system-ui, -apple-system, sans-serif; }
+.topo-sub { fill: var(--muted); font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.topo-edge-lbl { fill: var(--muted); font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hw-inspector { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; }
+.wav-sub-card { padding: 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

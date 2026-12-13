@@ -357,6 +357,36 @@ static void test_gswip_ioctl_decoders(void)
 	assert(!pt.up && pt.speed == 0 && strcmp(pt.duplex, "Half") == 0);
 }
 
+static void test_ppa_session_and_mpe_parsers(void)
+{
+	struct ppa_info ppa;
+	const char *sess =
+		"=========================================\n"
+		"\t\tSession List (Unicast Routing)\n"
+		"=========================================\n"
+		"   No.| Session| Src_IP| Dst_IP| Nat_IP| Src_Port| Dst_Port| Proto| HW Flg| SW Flg| Rx_If| Tx_If| HW_Idx|\n"
+		"     1| 61ccd000| 192.0.2.10| 192.0.2.1| 0.0.0.0| 53393| 22| TCP| No| Yes| br-lan| lo| 0|\n"
+		"     2| 61ccd001| 192.0.2.11| 198.51.100.2| 0.0.0.0| 4000| 443| TCP| Yes| No| br-lan| eth1| 3|\n"
+		"=========================================\n"
+		"\t\tSession List (Bridging)\n"
+		"=========================================\n"
+		"  No.| Br_hlist| Mac[6]| Netif| dest_ifid| dslwan_qid| HW Flag| SW Flag| Timeout\n"
+		"    1| 64e81400| 02:00:00:00:00:01| eth1| 15| 0| Yes| No| 300\n"
+		"    2| 61db8ac0| 02:00:00:00:00:02| wlan2.1| 7| 0| Yes| No| 300\n"
+		"    3| 61db8ac1| 02:00:00:00:00:03| wlan0.1| 7| 0| Yes| No| 300\n";
+
+	memset(&ppa, 0, sizeof(ppa));
+	ppa.lan_enabled = true;
+	parse_ppa_session_buf(sess, &ppa);
+	assert(ppa.route_hw == 1 && ppa.route_sw == 1);
+	assert(ppa.bridge_hw == 3 && ppa.bridge_sw == 0);
+	assert(ppa.hw_ratio_pct == 80); /* 4 of 5 = 80% */
+
+	parse_ppa_mpe_buf("IPv4 session count = 12\nIPv6 session count = 4\n",
+			  "MPE accel : enable\n", &ppa);
+	assert(ppa.mpe_ipv4 == 12 && ppa.mpe_ipv6 == 4 && ppa.mpe_accel);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -373,6 +403,7 @@ int main(void)
 	test_passive_arp_parser();
 	test_ipv6_neigh_prefer_global();
 	test_gswip_ioctl_decoders();
-	printf("i29prod unit tests PASSED (10/10 suites, ASan/UBSan clean).\n");
+	test_ppa_session_and_mpe_parsers();
+	printf("i29prod unit tests PASSED (11/11 suites, ASan/UBSan clean).\n");
 	return 0;
 }
