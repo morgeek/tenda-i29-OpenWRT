@@ -930,6 +930,7 @@
             <article class="card">
               <h2 data-i18n="tls_title">Custom HTTPS Certificate (PEM)</h2>
               <p class="muted" data-i18n="tls_desc">Upload a custom uhttpd X.509 certificate and private key (protected by 60s Config Guard).</p>
+              <div id="tls-cert-info" class="muted mono mb-8">—</div>
               <form id="tls-form">
                 <label class="field"><span data-i18n="tls_cert_lbl">Certificate PEM</span><textarea id="tls-cert" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
                 <label class="field"><span data-i18n="tls_key_lbl">Private Key PEM</span><textarea id="tls-key" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
@@ -938,6 +939,33 @@
               <form id="https-redir-form" class="led-row mt-12">
                 <label class="check-lbl"><input id="https-redir-en" type="checkbox"> <span data-i18n="https_redir_lbl">Force HTTPS Redirect (:80 → :443)</span></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+              </form>
+            </article>
+            <article class="card" id="acme-card">
+              <h2 data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
+              <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
+              <div id="acme-status-line" class="badges-wrap mb-10"></div>
+              <form id="acme-form" class="guest-grid">
+                <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
+                <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
+                <label class="field"><span data-i18n="acme_domain_lbl">Domain (FQDN or *.FQDN)</span><input id="acme-domain" type="text" maxlength="253" placeholder="ap.example.com"></label>
+                <label class="field"><span data-i18n="acme_email_lbl">Contact Email (optional)</span><input id="acme-email" type="email" maxlength="128" placeholder="admin@example.com"></label>
+                <label class="field"><span data-i18n="acme_provider_lbl">DNS-01 Provider</span>
+                  <select id="acme-provider">
+                    <option value="cloudflare">Cloudflare</option>
+                    <option value="duckdns">DuckDNS</option>
+                    <option value="desec">deSEC (desec.io)</option>
+                    <option value="webhook" data-i18n="acme_prov_webhook">Custom HTTPS Webhook</option>
+                  </select>
+                </label>
+                <label class="field"><span data-i18n="acme_token_lbl">API Token</span> <span id="acme-token-badge" class="badge badge-warn" data-i18n="acme_tok_unset">Not set</span><input id="acme-token" type="password" autocomplete="new-password" maxlength="512" placeholder="Leave blank to keep stored token"></label>
+                <label id="acme-zone-wrap" class="field"><span data-i18n="acme_zone_lbl">Cloudflare Zone ID</span><input id="acme-zone" type="text" maxlength="128" placeholder="32-char Zone ID"></label>
+                <label id="acme-webhook-wrap" class="field" hidden><span data-i18n="acme_webhook_lbl">Webhook URL (https://)</span><input id="acme-webhook" type="url" maxlength="256" placeholder="https://dns.example.com/acme-hook"></label>
+                <label class="field"><span data-i18n="acme_prop_lbl">DNS Propagation Wait (s)</span><input id="acme-prop" type="number" min="5" max="300" value="20"></label>
+                <div class="row-gap">
+                  <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
+                  <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
+                </div>
               </form>
             </article>
           </div>

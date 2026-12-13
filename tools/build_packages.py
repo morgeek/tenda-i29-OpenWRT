@@ -231,7 +231,7 @@ for ipk in "$HERE"/*.ipk; do
 	tar -xzOf "$ipk" ./data.tar.gz | tar -xz -C /
 done
 
-for p in /usr/sbin/i29prod /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
+for p in /usr/sbin/i29prod /usr/sbin/i29acme /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
 	[ -f "$p" ] && chmod 755 "$p"
 done
 
@@ -289,6 +289,9 @@ def main() -> int:
     ap.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "dist"), help="Output directory")
     ap.add_argument("--version", default="", help="Package version (defaults to I29PROD_VERSION)")
     ap.add_argument("--bin", default=os.path.join(REPO_ROOT, "src", "i29prod", "i29prod"), help="Compiled i29prod MIPS32-BE binary")
+    ap.add_argument("--acme-bin", default="", help="Compiled i29acme MIPS32-BE binary")
+    ap.add_argument("--acme-version", default="1.0.0-1", help="i29acme .ipk package version")
+    ap.add_argument("--acme-only", action="store_true", help="Build only i29acme .ipk (requires --acme-bin)")
     ap.add_argument("--dropbear-bin", default="", help="Compiled Dropbear multi-call MIPS32-BE binary")
     ap.add_argument("--dropbear-version", default="2026.95-1", help="Dropbear .ipk package version")
     ap.add_argument("--dropbear-only", action="store_true", help="Build only dropbear .ipk (requires --dropbear-bin)")
@@ -373,6 +376,34 @@ def main() -> int:
             return 0
     elif args.ustream_only:
         raise ValueError("--ustream-only requires --ustream-ssl-so")
+
+    acme_src = args.acme_bin or os.path.join(REPO_ROOT, "src", "acme", "i29acme")
+    if args.acme_only and not args.acme_bin:
+        raise ValueError("--acme-only requires --acme-bin")
+    if (args.acme_bin or os.path.isfile(acme_src)) and not os.path.isfile(acme_src):
+        raise FileNotFoundError(f"i29acme binary not found: {acme_src}")
+    if os.path.isfile(acme_src):
+        verify_mips32_be_elf(acme_src)
+        acme_ipk = os.path.join(args.out_dir, f"i29acme_{args.acme_version}_mips_mips32.ipk")
+        sz_acme = _write_ipk(
+            acme_ipk,
+            {
+                "Package": "i29acme",
+                "Version": args.acme_version,
+                "Depends": "libc, libcurl4, libmbedtls12, ca-bundle",
+                "Section": "net",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Tiny RFC 8555 ACME v2 DNS-01 TLS renewal client for Tenda i29 V1.0",
+            },
+            [("usr/sbin/i29acme", open(acme_src, "rb").read(), 0o755)],
+            mtime,
+        )
+        built_ipks.append(acme_ipk)
+        print(f"Built {acme_ipk} ({sz_acme:,} B)")
+        if args.acme_only:
+            return 0
 
     if not args.no_daemon and os.path.isfile(args.bin):
         verify_mips32_be_elf(args.bin)

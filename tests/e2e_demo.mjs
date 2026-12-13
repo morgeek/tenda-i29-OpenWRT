@@ -202,10 +202,24 @@ async function main() {
     assert(dTxt.includes('nl80211 Zero-Fork') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
 
-    // 7. Security view: anonymized diag, restore backup, custom TLS + HTTPS redirect form & strict CSP meta
+    // 7. Security view: anonymized diag, restore backup, custom TLS, ACME DNS-01, HTTPS redirect & strict CSP meta
     await page.click('.nav-btn[data-tab="security"]');
     await page.waitForSelector('#tls-form');
+    await page.waitForSelector('#acme-form');
     await page.waitForSelector('#https-redir-form');
+    const certInfoTxt = await page.textContent('#tls-cert-info');
+    assert(certInfoTxt.includes('CN=i29-ap.lan') && certInfoTxt.includes('719'), `Unexpected #tls-cert-info: ${certInfoTxt}`);
+    await page.check('#acme-en');
+    await page.fill('#acme-domain', 'router.example.com');
+    await page.selectOption('#acme-provider', 'cloudflare');
+    await page.fill('#acme-zone', '0123456789abcdef0123456789abcdef');
+    await page.fill('#acme-token', 'cf_demo_token_secret');
+    await page.click('#acme-save-btn');
+    await page.waitForFunction(() => (document.querySelector('#acme-token-badge')?.className || '').includes('badge-ok'));
+    await page.click('#acme-run-btn');
+    await page.waitForSelector('#confirm-dialog[open]');
+    await page.click('#confirm-ok-btn');
+    await page.waitForFunction(() => (document.querySelector('#tls-cert-info')?.textContent || '').includes('router.example.com'));
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
     const hasCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').count();
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');

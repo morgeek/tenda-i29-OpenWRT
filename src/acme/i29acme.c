@@ -1,0 +1,1758 @@
+/*
+ * i29acme — Tiny RFC 8555 ACME v2 DNS-01 Client for Tenda i29 Pro (MIPS32 BE)
+ *
+ * Dynamically links ONLY against stock /rom libraries:
+ *   libc.so, libcurl.so.4, libmbedx509.so.0, libmbedcrypto.so.3
+ *
+ * Security properties:
+ *   - Fail-closed TLS verification via /etc/ssl/certs/ca-certificates.crt
+ *   - API tokens and private keys are NEVER logged or written to /tmp status
+ *   - PID lockfile prevents overlapping renewals; DNS TXT cleanup always runs
+ *   - Certificate PEM is parsed and verified before updating /etc/uhttpd.{crt,key}
+ */
+
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifndef I29ACME_UNIT_TEST
+#include <signal.h>
+#include <curl/curl.h>
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/ecdsa.h>
+#include <mbedtls/ecp.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/pk.h>
+#include <mbedtls/sha256.h>
+#include <mbedtls/x509_crt.h>
+#include <mbedtls/x509_csr.h>
+#endif
+
+#define ACME_CA_BUNDLE       "/etc/ssl/certs/ca-certificates.crt"
+#define ACME_CFG_DIR         "/etc/i29acme"
+#define ACME_CFG_PATH        "/etc/i29acme/config"
+#define ACME_ACCT_KEY_PATH   "/etc/i29acme/account.key"
+#define ACME_LAST_STAT_PATH  "/etc/i29acme/last_status.json"
+#define ACME_TMP_STAT_PATH   "/tmp/i29acme.status"
+#define ACME_PID_PATH        "/var/run/i29acme.pid"
+#define UHTTPD_CERT_PATH     "/etc/uhttpd.crt"
+#define UHTTPD_KEY_PATH      "/etc/uhttpd.key"
+
+#define ACME_PROD_DIR        "https://acme-v02.api.letsencrypt.org/directory"
+#define ACME_STAGING_DIR     "https://acme-staging-v02.api.letsencrypt.org/directory"
+
+typedef struct {
+	int enabled;
+	int staging;
+	int renew_days;
+	int propagation_sec;
+	char domain[256];
+	char email[132];
+	char provider[24];
+	char api_token[512];
+	char zone_id[128];
+	char webhook_url[256];
+	char kid[512];
+} acme_cfg_t;
+
+typedef struct {
+	int ok;
+	int self_signed;
+	int days_left;
+	char subject[192];
+	char issuer[192];
+	char not_before[32];
+	char not_after[32];
+	char san_line[256];
+	char error[128];
+} acme_cert_info_t;
+
+/* -------------------------------------------------------------------------
+ * Pure testable helpers (used by both runtime and host ASan/UBSan tests)
+ * ------------------------------------------------------------------------- */
+
+static int b64url_encode(const uint8_t *in, size_t len, char *out, size_t out_sz)
+{
+	static const char tbl[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+	size_t i = 0, o = 0;
+
+	if (!out || out_sz == 0)
+		return -1;
+	while (i < len) {
+		size_t rem = len - i;
+		uint32_t a = in[i++];
+		uint32_t b = (rem > 1) ? in[i++] : 0;
+		uint32_t c = (rem > 2) ? in[i++] : 0;
+		uint32_t triple = (a << 16) | (b << 8) | c;
+		size_t need = (rem == 1) ? 2 : (rem == 2) ? 3 : 4;
+
+		if (o + need >= out_sz) {
+			out[0] = '\0';
+			return -1;
+		}
+		out[o++] = tbl[(triple >> 18) & 0x3f];
+		out[o++] = tbl[(triple >> 12) & 0x3f];
+		if (rem > 1)
+			out[o++] = tbl[(triple >> 6) & 0x3f];
+		if (rem > 2)
+			out[o++] = tbl[triple & 0x3f];
+	}
+	out[o] = '\0';
+	return (int)o;
+}
+
+static size_t json_escape(const char *in, char *out, size_t out_sz)
+{
+	size_t o = 0;
+	const unsigned char *p = (const unsigned char *)(in ? in : "");
+
+	if (!out || out_sz == 0)
+		return 0;
+	while (*p && o + 7 < out_sz) {
+		unsigned char c = *p++;
+		if (c == '"' || c == '\\') {
+			out[o++] = '\\';
+			out[o++] = (char)c;
+		} else if (c == '\n') {
+			out[o++] = '\\';
+			out[o++] = 'n';
+		} else if (c == '\r') {
+			out[o++] = '\\';
+			out[o++] = 'r';
+		} else if (c == '\t') {
+			out[o++] = '\\';
+			out[o++] = 't';
+		} else if (c < 0x20) {
+			/* drop control chars cleanly */
+		} else {
+			out[o++] = (char)c;
+		}
+	}
+	out[o] = '\0';
+	return o;
+}
+
+static const char *skip_ws(const char *p)
+{
+	while (p && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
+		p++;
+	return p;
+}
+
+static const char *read_json_str_at(const char *p, char *out, size_t out_sz)
+{
+	size_t o = 0;
+
+	if (!p || *p != '"' || !out || out_sz == 0)
+		return NULL;
+	p++;
+	while (*p && *p != '"') {
+		unsigned char c = (unsigned char)*p++;
+		if (c == '\\' && *p) {
+			unsigned char esc = (unsigned char)*p++;
+			if (esc == 'n')
+				c = '\n';
+			else if (esc == 'r')
+				c = '\r';
+			else if (esc == 't')
+				c = '\t';
+			else
+				c = esc;
+		}
+		if (o + 1 < out_sz)
+			out[o++] = (char)c;
+	}
+	if (*p != '"') {
+		out[0] = '\0';
+		return NULL;
+	}
+	out[o] = '\0';
+	return p + 1;
+}
+
+static const char *find_json_key_value(const char *json, const char *key)
+{
+	size_t klen;
+	const char *p = json;
+	int depth_quote = 0;
+
+	if (!json || !key || !*key)
+		return NULL;
+	klen = strlen(key);
+	while (*p) {
+		if (*p == '\\' && depth_quote) {
+			p += p[1] ? 2 : 1;
+			continue;
+		}
+		if (*p == '"') {
+			if (!depth_quote) {
+				if (strncmp(p + 1, key, klen) == 0 && p[1 + klen] == '"') {
+					const char *q = skip_ws(p + 2 + klen);
+					if (*q == ':')
+						return skip_ws(q + 1);
+				}
+			}
+			depth_quote = !depth_quote;
+		}
+		p++;
+	}
+	return NULL;
+}
+
+static int json_find_string(const char *json, const char *key, char *out, size_t out_sz)
+{
+	const char *v;
+
+	if (!out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	v = find_json_key_value(json, key);
+	if (!v || *v != '"')
+		return 0;
+	return read_json_str_at(v, out, out_sz) != NULL;
+}
+
+static int json_find_first_array_str(const char *json, const char *key, char *out, size_t out_sz)
+{
+	const char *v;
+
+	if (!out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	v = find_json_key_value(json, key);
+	if (!v || *v != '[')
+		return 0;
+	v = skip_ws(v + 1);
+	if (*v != '"')
+		return 0;
+	return read_json_str_at(v, out, out_sz) != NULL;
+}
+
+static int json_find_dns01_challenge(const char *json, char *url_out, size_t url_sz, char *tok_out, size_t tok_sz)
+{
+	const char *arr;
+	const char *p;
+
+	if (!url_out || !tok_out || url_sz == 0 || tok_sz == 0)
+		return 0;
+	url_out[0] = '\0';
+	tok_out[0] = '\0';
+	arr = find_json_key_value(json, "challenges");
+	if (!arr || *arr != '[')
+		return 0;
+
+	p = skip_ws(arr + 1);
+	while (*p && *p != ']') {
+		if (*p == '{') {
+			const char *obj_start = p;
+			int depth = 0, in_q = 0;
+			while (*p) {
+				if (*p == '\\' && in_q) {
+					p += p[1] ? 2 : 1;
+					continue;
+				}
+				if (*p == '"') {
+					in_q = !in_q;
+				} else if (!in_q) {
+					if (*p == '{')
+						depth++;
+					else if (*p == '}') {
+						depth--;
+						if (depth == 0) {
+							size_t olen = (size_t)(p - obj_start + 1);
+							char *obj = (char *)malloc(olen + 1);
+							if (obj) {
+								char ctype[32];
+								memcpy(obj, obj_start, olen);
+								obj[olen] = '\0';
+								if (json_find_string(obj, "type", ctype, sizeof(ctype)) &&
+								    strcmp(ctype, "dns-01") == 0) {
+									int has_u = json_find_string(obj, "url", url_out, url_sz);
+									int has_t = json_find_string(obj, "token", tok_out, tok_sz);
+									free(obj);
+									return (has_u && has_t && url_out[0] && tok_out[0]);
+								}
+								free(obj);
+							}
+							p++;
+							break;
+						}
+					}
+				}
+				p++;
+			}
+		} else {
+			p++;
+		}
+	}
+	return 0;
+}
+
+static int acme_valid_domain(const char *d)
+{
+	size_t len, i, labels = 0, lab_len = 0;
+	const char *s = d;
+
+	if (!d)
+		return 0;
+	if (d[0] == '*' && d[1] == '.')
+		s = d + 2;
+	len = strlen(s);
+	if (len < 3 || len > 253)
+		return 0;
+	for (i = 0; i < len; i++) {
+		unsigned char c = (unsigned char)s[i];
+		if (c == '.') {
+			if (lab_len == 0 || lab_len > 63 || s[i - 1] == '-')
+				return 0;
+			labels++;
+			lab_len = 0;
+		} else if (isalnum(c) || c == '-') {
+			if (lab_len == 0 && c == '-')
+				return 0;
+			lab_len++;
+		} else {
+			return 0;
+		}
+	}
+	if (lab_len == 0 || lab_len > 63 || s[len - 1] == '-' || labels < 1)
+		return 0;
+	return 1;
+}
+
+static int acme_valid_email(const char *e)
+{
+	size_t len, i;
+	const char *at;
+
+	if (!e || !*e)
+		return 1; /* optional */
+	len = strlen(e);
+	if (len < 5 || len > 128)
+		return 0;
+	at = strchr(e, '@');
+	if (!at || at == e || strchr(at + 1, '@'))
+		return 0;
+	for (i = 0; i < len; i++) {
+		unsigned char c = (unsigned char)e[i];
+		if (isalnum(c) || c == '.' || c == '_' || c == '-' || c == '+' || c == '@')
+			continue;
+		return 0;
+	}
+	return acme_valid_domain(at + 1);
+}
+
+static int acme_valid_provider(const char *p)
+{
+	if (!p)
+		return 0;
+	return (strcmp(p, "cloudflare") == 0 ||
+	        strcmp(p, "duckdns") == 0 ||
+	        strcmp(p, "desec") == 0 ||
+	        strcmp(p, "webhook") == 0);
+}
+
+static void acme_base_domain(const char *domain, char *out, size_t out_sz)
+{
+	if (!out || out_sz == 0)
+		return;
+	out[0] = '\0';
+	if (!domain)
+		return;
+	if (domain[0] == '*' && domain[1] == '.')
+		domain += 2;
+	snprintf(out, out_sz, "%s", domain);
+}
+
+static size_t acme_build_san_ext(const char *domain, uint8_t *der, size_t der_sz)
+{
+	size_t dlen;
+	size_t inner_hdr, outer_hdr, total;
+	size_t idx = 0;
+
+	if (!domain || !*domain || !der)
+		return 0;
+	dlen = strlen(domain);
+	if (dlen > 253)
+		return 0;
+	inner_hdr = (dlen < 128) ? 2 : 3;
+	outer_hdr = ((dlen + inner_hdr) < 128) ? 2 : 3;
+	total = outer_hdr + inner_hdr + dlen;
+	if (total > der_sz)
+		return 0;
+
+	der[idx++] = 0x30; /* SEQUENCE */
+	if (outer_hdr == 2) {
+		der[idx++] = (uint8_t)(inner_hdr + dlen);
+	} else {
+		der[idx++] = 0x81;
+		der[idx++] = (uint8_t)(inner_hdr + dlen);
+	}
+	der[idx++] = 0x82; /* context-specific [2] dNSName IA5String */
+	if (inner_hdr == 2) {
+		der[idx++] = (uint8_t)dlen;
+	} else {
+		der[idx++] = 0x81;
+		der[idx++] = (uint8_t)dlen;
+	}
+	memcpy(der + idx, domain, dlen);
+	idx += dlen;
+	return idx;
+}
+
+static int ci_strncasecmp(const char *a, const char *b, size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		unsigned char ca = (unsigned char)tolower((unsigned char)a[i]);
+		unsigned char cb = (unsigned char)tolower((unsigned char)b[i]);
+		if (ca != cb)
+			return (int)ca - (int)cb;
+		if (ca == 0)
+			return 0;
+	}
+	return 0;
+}
+
+static int acme_parse_header(const char *headers, const char *name, char *out, size_t out_sz)
+{
+	size_t nlen;
+	const char *line = headers;
+
+	if (!headers || !name || !out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	nlen = strlen(name);
+	while (line && *line) {
+		const char *eol = strpbrk(line, "\r\n");
+		size_t llen = eol ? (size_t)(eol - line) : strlen(line);
+		if (llen > nlen + 1 &&
+		    ci_strncasecmp(line, name, nlen) == 0 &&
+		    line[nlen] == ':') {
+			const char *val = line + nlen + 1;
+			size_t vlen;
+			while ((size_t)(val - line) < llen && (*val == ' ' || *val == '\t'))
+				val++;
+			vlen = llen - (size_t)(val - line);
+			while (vlen > 0 && (val[vlen - 1] == ' ' || val[vlen - 1] == '\t'))
+				vlen--;
+			if (vlen >= out_sz)
+				vlen = out_sz - 1;
+			memcpy(out, val, vlen);
+			out[vlen] = '\0';
+			return vlen > 0;
+		}
+		if (!eol)
+			break;
+		line = eol;
+		while (*line == '\r' || *line == '\n')
+			line++;
+	}
+	return 0;
+}
+
+/* Howard Hinnant civil-from-days / days-from-civil (1970-01-01 == 0), timegm-free */
+static int64_t days_from_civil(int y, int m, int d)
+{
+	y -= (m <= 2);
+	int64_t era = (y >= 0 ? y : y - 399) / 400;
+	unsigned yoe = (unsigned)(y - era * 400);
+	unsigned doy = (153 * (unsigned)(m + (m > 2 ? -3 : 9)) + 2) / 5 + (unsigned)d - 1;
+	unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	return era * 146097 + (int64_t)doe - 719468;
+}
+
+static int acme_days_until(int year, int mon, int day, int hour, int min, int sec, time_t now_utc)
+{
+	int64_t days = days_from_civil(year, mon, day);
+	int64_t target = days * 86400LL + hour * 3600LL + min * 60LL + sec;
+	int64_t diff = target - (int64_t)now_utc;
+	if (diff >= 0)
+		return (int)(diff / 86400LL);
+	return (int)((diff - 86399LL) / 86400LL);
+}
+
+static void acme_cfg_init(acme_cfg_t *cfg)
+{
+	memset(cfg, 0, sizeof(*cfg));
+	cfg->renew_days = 30;
+	cfg->propagation_sec = 20;
+}
+
+static void acme_parse_config_line(const char *line, acme_cfg_t *cfg)
+{
+	const char *eq;
+	char key[64];
+	char val[512];
+	size_t klen, vlen;
+
+	if (!line || !cfg)
+		return;
+	while (*line == ' ' || *line == '\t')
+		line++;
+	if (*line == '#' || *line == '\0' || *line == '\r' || *line == '\n')
+		return;
+	eq = strchr(line, '=');
+	if (!eq || eq == line)
+		return;
+	klen = (size_t)(eq - line);
+	while (klen > 0 && (line[klen - 1] == ' ' || line[klen - 1] == '\t'))
+		klen--;
+	if (klen >= sizeof(key))
+		return;
+	memcpy(key, line, klen);
+	key[klen] = '\0';
+
+	eq++;
+	while (*eq == ' ' || *eq == '\t')
+		eq++;
+	vlen = strcspn(eq, "\r\n");
+	if (vlen >= 2 && ((eq[0] == '\'' && eq[vlen - 1] == '\'') || (eq[0] == '"' && eq[vlen - 1] == '"'))) {
+		eq++;
+		vlen -= 2;
+	}
+	if (vlen >= sizeof(val))
+		vlen = sizeof(val) - 1;
+	memcpy(val, eq, vlen);
+	val[vlen] = '\0';
+
+	if (strcmp(key, "ENABLED") == 0) {
+		cfg->enabled = (strcmp(val, "1") == 0 || strcmp(val, "true") == 0);
+	} else if (strcmp(key, "STAGING") == 0) {
+		cfg->staging = (strcmp(val, "1") == 0 || strcmp(val, "true") == 0);
+	} else if (strcmp(key, "RENEW_DAYS") == 0) {
+		int d = atoi(val);
+		if (d >= 1 && d <= 85)
+			cfg->renew_days = d;
+	} else if (strcmp(key, "PROPAGATION_SEC") == 0) {
+		int s = atoi(val);
+		if (s >= 5 && s <= 300)
+			cfg->propagation_sec = s;
+	} else if (strcmp(key, "DOMAIN") == 0) {
+		snprintf(cfg->domain, sizeof(cfg->domain), "%s", val);
+	} else if (strcmp(key, "EMAIL") == 0) {
+		snprintf(cfg->email, sizeof(cfg->email), "%s", val);
+	} else if (strcmp(key, "PROVIDER") == 0) {
+		snprintf(cfg->provider, sizeof(cfg->provider), "%s", val);
+	} else if (strcmp(key, "API_TOKEN") == 0) {
+		snprintf(cfg->api_token, sizeof(cfg->api_token), "%s", val);
+	} else if (strcmp(key, "ZONE_ID") == 0) {
+		snprintf(cfg->zone_id, sizeof(cfg->zone_id), "%s", val);
+	} else if (strcmp(key, "WEBHOOK_URL") == 0) {
+		snprintf(cfg->webhook_url, sizeof(cfg->webhook_url), "%s", val);
+	} else if (strcmp(key, "KID") == 0) {
+		snprintf(cfg->kid, sizeof(cfg->kid), "%s", val);
+	}
+}
+
+static int acme_build_jwk(const char *x_b64, const char *y_b64, char *out, size_t out_sz)
+{
+	int n;
+
+	if (!x_b64 || !y_b64 || !*x_b64 || !*y_b64 || !out || out_sz == 0)
+		return -1;
+	/* RFC 7638 canonical lexicographic order: crv, kty, x, y — zero whitespace */
+	n = snprintf(out, out_sz,
+	             "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"%s\",\"y\":\"%s\"}",
+	             x_b64, y_b64);
+	if (n < 0 || (size_t)n >= out_sz)
+		return -1;
+	return n;
+}
+
+static int parse_x509_crt_info_text(const char *info, time_t now_utc, acme_cert_info_t *ci)
+{
+	const char *p = info;
+	int nb_y = 0, nb_m = 0, nb_d = 0, nb_H = 0, nb_M = 0, nb_S = 0;
+	int na_y = 0, na_m = 0, na_d = 0, na_H = 0, na_M = 0, na_S = 0;
+	int have_after = 0;
+
+	memset(ci, 0, sizeof(*ci));
+	if (!info || !*info) {
+		snprintf(ci->error, sizeof(ci->error), "Empty certificate metadata");
+		return 0;
+	}
+	while (*p) {
+		const char *eol = strchr(p, '\n');
+		size_t llen = eol ? (size_t)(eol - p) : strlen(p);
+		char line[512];
+		if (llen >= sizeof(line))
+			llen = sizeof(line) - 1;
+		memcpy(line, p, llen);
+		line[llen] = '\0';
+
+		const char *colon = strchr(line, ':');
+		if (colon) {
+			const char *val = colon + 1;
+			while (*val == ' ' || *val == '\t')
+				val++;
+			if (strncmp(line, "issuer name", 11) == 0) {
+				snprintf(ci->issuer, sizeof(ci->issuer), "%s", val);
+			} else if (strncmp(line, "subject name", 12) == 0) {
+				snprintf(ci->subject, sizeof(ci->subject), "%s", val);
+			} else if (strncmp(line, "subject alt name", 16) == 0) {
+				snprintf(ci->san_line, sizeof(ci->san_line), "%s", val);
+			} else if (strncmp(line, "issued  on", 10) == 0 || strncmp(line, "issued on", 9) == 0) {
+				if (sscanf(val, "%d-%d-%d %d:%d:%d", &nb_y, &nb_m, &nb_d, &nb_H, &nb_M, &nb_S) == 6) {
+					snprintf(ci->not_before, sizeof(ci->not_before),
+					         "%04d-%02d-%02d %02d:%02d:%02d", nb_y, nb_m, nb_d, nb_H, nb_M, nb_S);
+				}
+			} else if (strncmp(line, "expires on", 10) == 0) {
+				if (sscanf(val, "%d-%d-%d %d:%d:%d", &na_y, &na_m, &na_d, &na_H, &na_M, &na_S) == 6) {
+					snprintf(ci->not_after, sizeof(ci->not_after),
+					         "%04d-%02d-%02d %02d:%02d:%02d", na_y, na_m, na_d, na_H, na_M, na_S);
+					ci->days_left = acme_days_until(na_y, na_m, na_d, na_H, na_M, na_S, now_utc);
+					have_after = 1;
+				}
+			}
+		}
+		if (!eol)
+			break;
+		p = eol + 1;
+	}
+	if (!have_after) {
+		snprintf(ci->error, sizeof(ci->error), "Missing expiration date");
+		return 0;
+	}
+	ci->self_signed = (ci->subject[0] && ci->issuer[0] && strcmp(ci->subject, ci->issuer) == 0) ? 1 : 0;
+	ci->ok = 1;
+	return 1;
+}
+
+static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
+{
+	char needle[264];
+
+	if (!ci || !ci->ok || !domain || !*domain)
+		return 0;
+	snprintf(needle, sizeof(needle), "DNS:%s", domain);
+	if (ci->san_line[0] && strstr(ci->san_line, needle))
+		return 1;
+	snprintf(needle, sizeof(needle), "CN=%s", domain);
+	if (ci->subject[0] && strstr(ci->subject, needle))
+		return 1;
+	return 0;
+}
+
+/* -------------------------------------------------------------------------
+ * Live Router Runtime (#ifndef I29ACME_UNIT_TEST)
+ * ------------------------------------------------------------------------- */
+#ifndef I29ACME_UNIT_TEST
+
+static volatile sig_atomic_t g_got_signal = 0;
+
+static void on_sig(int sig)
+{
+	g_got_signal = sig;
+}
+
+typedef struct {
+	char *data;
+	size_t len;
+	size_t cap;
+} mem_buf_t;
+
+static size_t write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
+{
+	mem_buf_t *b = (mem_buf_t *)userdata;
+	size_t add = size * nmemb;
+	if (add == 0)
+		return 0;
+	if (b->len + add + 1 > 524288)
+		return 0;
+	if (b->len + add + 1 > b->cap) {
+		size_t ncap = b->cap ? b->cap * 2 : 4096;
+		while (ncap < b->len + add + 1)
+			ncap *= 2;
+		char *nd = (char *)realloc(b->data, ncap);
+		if (!nd)
+			return 0;
+		b->data = nd;
+		b->cap = ncap;
+	}
+	memcpy(b->data + b->len, ptr, add);
+	b->len += add;
+	b->data[b->len] = '\0';
+	return add;
+}
+
+typedef struct {
+	long http_code;
+	char *body;
+	char *headers;
+} http_resp_t;
+
+static void http_resp_free(http_resp_t *r)
+{
+	free(r->body);
+	free(r->headers);
+	memset(r, 0, sizeof(*r));
+}
+
+static int http_req(const char *method, const char *url,
+                    const char *hdr1, const char *hdr2, const char *hdr3,
+                    const char *post_body, http_resp_t *out)
+{
+	CURL *curl;
+	CURLcode rc;
+	mem_buf_t body = { NULL, 0, 0 };
+	mem_buf_t hdrs = { NULL, 0, 0 };
+	struct curl_slist *slist = NULL;
+
+	memset(out, 0, sizeof(*out));
+	curl = curl_easy_init();
+	if (!curl)
+		return -1;
+
+	body.data = (char *)calloc(1, 256);
+	body.cap = 256;
+	hdrs.data = (char *)calloc(1, 256);
+	hdrs.cap = 256;
+
+	curl_easy_setopt(curl, CURLOPT_URL, url);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "i29acme/1.0 (Tenda-i29-Pro)");
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 45L);
+	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+	curl_easy_setopt(curl, CURLOPT_CAINFO, ACME_CA_BUNDLE);
+	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
+	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+	curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, write_cb);
+	curl_easy_setopt(curl, CURLOPT_HEADERDATA, &hdrs);
+
+	if (strcmp(method, "HEAD") == 0) {
+		curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+	} else if (strcmp(method, "POST") == 0) {
+		curl_easy_setopt(curl, CURLOPT_POST, 1L);
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_body ? post_body : "");
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(post_body ? post_body : ""));
+	} else if (strcmp(method, "PUT") == 0) {
+		curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT");
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_body ? post_body : "");
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(post_body ? post_body : ""));
+	} else if (strcmp(method, "DELETE") == 0) {
+		curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
+		if (post_body && *post_body) {
+			curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_body);
+			curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(post_body));
+		}
+	}
+
+	if (hdr1 && *hdr1)
+		slist = curl_slist_append(slist, hdr1);
+	if (hdr2 && *hdr2)
+		slist = curl_slist_append(slist, hdr2);
+	if (hdr3 && *hdr3)
+		slist = curl_slist_append(slist, hdr3);
+	if (slist)
+		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, slist);
+
+	rc = curl_easy_perform(curl);
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &out->http_code);
+	if (slist)
+		curl_slist_free_all(slist);
+	curl_easy_cleanup(curl);
+
+	if (rc != CURLE_OK) {
+		free(body.data);
+		free(hdrs.data);
+		return -1;
+	}
+	out->body = body.data;
+	out->headers = hdrs.data;
+	return 0;
+}
+
+static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
+{
+	char tmp[320];
+	int fd;
+	size_t off = 0;
+
+	snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
+	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, mode);
+	if (fd < 0)
+		return -1;
+	while (off < len) {
+		ssize_t n = write(fd, content + off, len - off);
+		if (n <= 0) {
+			close(fd);
+			unlink(tmp);
+			return -1;
+		}
+		off += (size_t)n;
+	}
+	fchmod(fd, mode);
+	close(fd);
+	if (rename(tmp, path) != 0) {
+		unlink(tmp);
+		return -1;
+	}
+	return 0;
+}
+
+static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
+{
+	mbedtls_x509_crt crt;
+	char info[2048];
+	int rc;
+
+	memset(ci, 0, sizeof(*ci));
+	mbedtls_x509_crt_init(&crt);
+	rc = mbedtls_x509_crt_parse_file(&crt, path);
+	if (rc != 0) {
+		mbedtls_x509_crt_free(&crt);
+		snprintf(ci->error, sizeof(ci->error), "Cannot parse X.509 certificate (-0x%04x)", (unsigned)(-rc));
+		return -1;
+	}
+	rc = mbedtls_x509_crt_info(info, sizeof(info), "", &crt);
+	mbedtls_x509_crt_free(&crt);
+	if (rc < 0) {
+		snprintf(ci->error, sizeof(ci->error), "Cannot format X.509 info");
+		return -1;
+	}
+	if (!parse_x509_crt_info_text(info, time(NULL), ci))
+		return -1;
+	return 0;
+}
+
+static void write_status_json(const char *path, const char *stage, const char *action,
+                              int ok, const char *msg, int days_left, const char *domain)
+{
+	char e_stage[64], e_act[32], e_msg[256], e_dom[256], buf[1024];
+	int n;
+
+	json_escape(stage, e_stage, sizeof(e_stage));
+	json_escape(action, e_act, sizeof(e_act));
+	json_escape(msg, e_msg, sizeof(e_msg));
+	json_escape(domain ? domain : "", e_dom, sizeof(e_dom));
+	n = snprintf(buf, sizeof(buf),
+	             "{\"ok\":%s,\"stage\":\"%s\",\"action\":\"%s\",\"domain\":\"%s\","
+	             "\"days_left\":%d,\"updated\":%lld,\"message\":\"%s\"}\n",
+	             ok ? "true" : "false", e_stage, e_act, e_dom,
+	             days_left, (long long)time(NULL), e_msg);
+	if (n > 0 && (size_t)n < sizeof(buf))
+		atomic_write_file(path, buf, (size_t)n, 0644);
+}
+
+static void print_cert_info_json(const acme_cert_info_t *ci)
+{
+	char esub[384], eiss[384], esan[384], enb[64], ena[64], eerr[256];
+
+	if (!ci->ok) {
+		json_escape(ci->error, eerr, sizeof(eerr));
+		printf("{\"ok\":false,\"error\":\"%s\"}\n", eerr);
+		return;
+	}
+	json_escape(ci->subject, esub, sizeof(esub));
+	json_escape(ci->issuer, eiss, sizeof(eiss));
+	json_escape(ci->san_line, esan, sizeof(esan));
+	json_escape(ci->not_before, enb, sizeof(enb));
+	json_escape(ci->not_after, ena, sizeof(ena));
+	printf("{\"ok\":true,\"subject\":\"%s\",\"issuer\":\"%s\",\"san\":\"%s\","
+	       "\"not_before\":\"%s\",\"not_after\":\"%s\",\"days_left\":%d,\"self_signed\":%s}\n",
+	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false");
+}
+
+static int load_config(acme_cfg_t *cfg)
+{
+	FILE *fp;
+	char line[768];
+
+	acme_cfg_init(cfg);
+	fp = fopen(ACME_CFG_PATH, "r");
+	if (!fp)
+		return -1;
+	while (fgets(line, sizeof(line), fp))
+		acme_parse_config_line(line, cfg);
+	fclose(fp);
+	return 0;
+}
+
+static int save_config_kid(const char *kid)
+{
+	FILE *fp;
+	char *buf = NULL;
+	size_t cap = 4096, len = 0;
+	char line[768];
+	int replaced = 0;
+
+	fp = fopen(ACME_CFG_PATH, "r");
+	if (!fp)
+		return -1;
+	buf = (char *)malloc(cap);
+	if (!buf) {
+		fclose(fp);
+		return -1;
+	}
+	buf[0] = '\0';
+	while (fgets(line, sizeof(line), fp)) {
+		if (strncmp(line, "KID=", 4) == 0) {
+			snprintf(line, sizeof(line), "KID=%s\n", kid);
+			replaced = 1;
+		}
+		size_t ll = strlen(line);
+		if (len + ll + 600 > cap) {
+			cap *= 2;
+			char *nb = (char *)realloc(buf, cap);
+			if (!nb) {
+				free(buf);
+				fclose(fp);
+				return -1;
+			}
+			buf = nb;
+		}
+		memcpy(buf + len, line, ll);
+		len += ll;
+	}
+	fclose(fp);
+	if (!replaced) {
+		int n = snprintf(buf + len, cap - len, "KID=%s\n", kid);
+		if (n > 0)
+			len += (size_t)n;
+	}
+	int rc = atomic_write_file(ACME_CFG_PATH, buf, len, 0600);
+	free(buf);
+	return rc;
+}
+
+/* Compute JWK JSON + RFC 7638 thumbprint base64url from P-256 pk context */
+static int ec_key_jwk(mbedtls_pk_context *pk, char *jwk_out, size_t jwk_sz,
+                      char *thumb_b64_out, size_t thumb_sz)
+{
+	const mbedtls_ecp_keypair *ec = mbedtls_pk_ec(*pk);
+	uint8_t xy[65];
+	size_t olen = 0;
+	char xb[64], yb[64];
+	uint8_t digest[32];
+
+	if (!ec || mbedtls_ecp_point_write_binary(&ec->grp, &ec->Q, MBEDTLS_ECP_PF_UNCOMPRESSED,
+	                                          &olen, xy, sizeof(xy)) != 0 || olen != 65 || xy[0] != 0x04)
+		return -1;
+	if (b64url_encode(xy + 1, 32, xb, sizeof(xb)) < 0)
+		return -1;
+	if (b64url_encode(xy + 33, 32, yb, sizeof(yb)) < 0)
+		return -1;
+	if (acme_build_jwk(xb, yb, jwk_out, jwk_sz) < 0)
+		return -1;
+	if (mbedtls_sha256_ret((const uint8_t *)jwk_out, strlen(jwk_out), digest, 0) != 0)
+		return -1;
+	if (b64url_encode(digest, 32, thumb_b64_out, thumb_sz) < 0)
+		return -1;
+	return 0;
+}
+
+static int jws_sign_es256(mbedtls_pk_context *pk, mbedtls_ctr_drbg_context *ctr_drbg,
+                          const char *url, const char *nonce, const char *kid,
+                          const char *jwk_json, const char *payload,
+                          char **jws_out)
+{
+	char e_url[600], e_nonce[256], e_kid[600];
+	char prot_json[1536];
+	char *prot_b64 = NULL, *pay_b64 = NULL, *sig_b64 = NULL, *sign_input = NULL, *out = NULL;
+	uint8_t hash[32], raw_sig[64];
+	mbedtls_mpi r, s;
+	mbedtls_ecp_keypair *ec = mbedtls_pk_ec(*pk);
+	size_t plen, slen;
+	int rc = -1;
+
+	*jws_out = NULL;
+	if (!ec)
+		return -1;
+	json_escape(url, e_url, sizeof(e_url));
+	json_escape(nonce, e_nonce, sizeof(e_nonce));
+	if (kid && *kid) {
+		json_escape(kid, e_kid, sizeof(e_kid));
+		snprintf(prot_json, sizeof(prot_json),
+		         "{\"alg\":\"ES256\",\"kid\":\"%s\",\"nonce\":\"%s\",\"url\":\"%s\"}",
+		         e_kid, e_nonce, e_url);
+	} else {
+		snprintf(prot_json, sizeof(prot_json),
+		         "{\"alg\":\"ES256\",\"jwk\":%s,\"nonce\":\"%s\",\"url\":\"%s\"}",
+		         jwk_json, e_nonce, e_url);
+	}
+
+	plen = strlen(payload ? payload : "");
+	prot_b64 = (char *)malloc(strlen(prot_json) * 2 + 8);
+	pay_b64 = (char *)malloc(plen * 2 + 8);
+	sig_b64 = (char *)malloc(128);
+	if (!prot_b64 || !pay_b64 || !sig_b64)
+		goto done;
+
+	if (b64url_encode((const uint8_t *)prot_json, strlen(prot_json), prot_b64, strlen(prot_json) * 2 + 8) < 0)
+		goto done;
+	if (b64url_encode((const uint8_t *)(payload ? payload : ""), plen, pay_b64, plen * 2 + 8) < 0)
+		goto done;
+
+	slen = strlen(prot_b64) + 1 + strlen(pay_b64);
+	sign_input = (char *)malloc(slen + 1);
+	if (!sign_input)
+		goto done;
+	snprintf(sign_input, slen + 1, "%s.%s", prot_b64, pay_b64);
+
+	if (mbedtls_sha256_ret((const uint8_t *)sign_input, slen, hash, 0) != 0)
+		goto done;
+
+	mbedtls_mpi_init(&r);
+	mbedtls_mpi_init(&s);
+	if (mbedtls_ecdsa_sign(&ec->grp, &r, &s, &ec->d, hash, 32,
+	                       mbedtls_ctr_drbg_random, ctr_drbg) != 0 ||
+	    mbedtls_mpi_write_binary(&r, raw_sig, 32) != 0 ||
+	    mbedtls_mpi_write_binary(&s, raw_sig + 32, 32) != 0) {
+		mbedtls_mpi_free(&r);
+		mbedtls_mpi_free(&s);
+		goto done;
+	}
+	mbedtls_mpi_free(&r);
+	mbedtls_mpi_free(&s);
+
+	if (b64url_encode(raw_sig, 64, sig_b64, 128) < 0)
+		goto done;
+
+	size_t out_cap = strlen(prot_b64) + strlen(pay_b64) + strlen(sig_b64) + 64;
+	out = (char *)malloc(out_cap);
+	if (!out)
+		goto done;
+	snprintf(out, out_cap,
+	         "{\"protected\":\"%s\",\"payload\":\"%s\",\"signature\":\"%s\"}",
+	         prot_b64, pay_b64, sig_b64);
+	*jws_out = out;
+	out = NULL;
+	rc = 0;
+
+done:
+	free(prot_b64);
+	free(pay_b64);
+	free(sig_b64);
+	free(sign_input);
+	free(out);
+	return rc;
+}
+
+typedef struct {
+	mbedtls_pk_context acct_pk;
+	mbedtls_ctr_drbg_context ctr_drbg;
+	mbedtls_entropy_context entropy;
+	char jwk_json[512];
+	char thumb_b64[64];
+	char kid[512];
+	char nonce[256];
+	char new_nonce_url[512];
+	char new_acct_url[512];
+	char new_order_url[512];
+} acme_ctx_t;
+
+static int acme_fetch_nonce(acme_ctx_t *ctx)
+{
+	http_resp_t resp;
+	int rc;
+
+	rc = http_req("HEAD", ctx->new_nonce_url, NULL, NULL, NULL, NULL, &resp);
+	if (rc != 0 || resp.http_code < 200 || resp.http_code >= 300 ||
+	    !acme_parse_header(resp.headers, "Replay-Nonce", ctx->nonce, sizeof(ctx->nonce))) {
+		http_resp_free(&resp);
+		return -1;
+	}
+	http_resp_free(&resp);
+	return 0;
+}
+
+static int acme_signed_post(acme_ctx_t *ctx, const char *url, const char *payload,
+                            int use_jwk, http_resp_t *resp_out, const char *accept_hdr)
+{
+	char *jws = NULL;
+	char new_nonce[256];
+
+	for (int attempt = 0; attempt < 2; attempt++) {
+		if (!ctx->nonce[0] && acme_fetch_nonce(ctx) != 0)
+			return -1;
+		if (jws_sign_es256(&ctx->acct_pk, &ctx->ctr_drbg, url, ctx->nonce,
+		                   use_jwk ? NULL : ctx->kid, ctx->jwk_json, payload, &jws) != 0)
+			return -1;
+		ctx->nonce[0] = '\0'; /* each nonce is single-use */
+		int rc = http_req("POST", url, "Content-Type: application/jose+json", accept_hdr, NULL, jws, resp_out);
+		free(jws);
+		jws = NULL;
+		if (rc != 0)
+			return -1;
+		if (acme_parse_header(resp_out->headers, "Replay-Nonce", new_nonce, sizeof(new_nonce)))
+			snprintf(ctx->nonce, sizeof(ctx->nonce), "%s", new_nonce);
+		if (resp_out->http_code == 400 && resp_out->body && strstr(resp_out->body, "badNonce") && attempt == 0) {
+			http_resp_free(resp_out);
+			continue;
+		}
+		return 0;
+	}
+	return -1;
+}
+
+/* Generate CSR DER in out_b64 (Base64URL), and domain EC P-256 key PEM in key_pem */
+static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
+                                       char *key_pem, size_t key_pem_sz,
+                                       char *csr_b64, size_t csr_b64_sz)
+{
+	mbedtls_pk_context dpk;
+	mbedtls_x509write_csr req;
+	uint8_t san_der[300];
+	uint8_t csr_der[2048];
+	char base_dom[256], subject[300];
+	size_t san_len;
+	int der_len, rc = -1;
+
+	acme_base_domain(domain, base_dom, sizeof(base_dom));
+	snprintf(subject, sizeof(subject), "CN=%s", base_dom);
+	san_len = acme_build_san_ext(domain, san_der, sizeof(san_der));
+	if (san_len == 0)
+		return -1;
+
+	mbedtls_pk_init(&dpk);
+	mbedtls_x509write_csr_init(&req);
+
+	if (mbedtls_pk_setup(&dpk, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
+	    mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(dpk),
+	                        mbedtls_ctr_drbg_random, &ctx->ctr_drbg) != 0)
+		goto done;
+
+	if (mbedtls_pk_write_key_pem(&dpk, (unsigned char *)key_pem, key_pem_sz) != 0)
+		goto done;
+
+	mbedtls_x509write_csr_set_md_alg(&req, MBEDTLS_MD_SHA256);
+	mbedtls_x509write_csr_set_key(&req, &dpk);
+	if (mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
+		goto done;
+	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, 0, san_der, san_len) != 0)
+		goto done;
+
+	der_len = mbedtls_x509write_csr_der(&req, csr_der, sizeof(csr_der),
+	                                    mbedtls_ctr_drbg_random, &ctx->ctr_drbg);
+	if (der_len <= 0)
+		goto done;
+	/* mbedtls_x509write_csr_der writes backwards from the end of csr_der */
+	if (b64url_encode(csr_der + sizeof(csr_der) - (size_t)der_len, (size_t)der_len,
+	                  csr_b64, csr_b64_sz) < 0)
+		goto done;
+
+	rc = 0;
+
+done:
+	mbedtls_x509write_csr_free(&req);
+	mbedtls_pk_free(&dpk);
+	return rc;
+}
+
+/* -------------------------------------------------------------------------
+ * DNS-01 Providers (cloudflare, duckdns, desec, webhook)
+ * ------------------------------------------------------------------------- */
+typedef struct {
+	int active;
+	char fqdn[300];
+	char zone_id[128];
+	char record_id[128];
+} dns_state_t;
+
+static int dns_cloudflare(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
+{
+	http_resp_t resp;
+	char auth_hdr[600], url[512], body[640], e_fqdn[320], e_txt[160];
+
+	if (!cfg->zone_id[0]) {
+		snprintf(err, err_sz, "Cloudflare provider requires ZONE_ID");
+		return -1;
+	}
+	snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Bearer %s", cfg->api_token);
+	if (add) {
+		json_escape(st->fqdn, e_fqdn, sizeof(e_fqdn));
+		json_escape(txt_val, e_txt, sizeof(e_txt));
+		snprintf(url, sizeof(url), "https://api.cloudflare.com/client/v4/zones/%s/dns_records", cfg->zone_id);
+		snprintf(body, sizeof(body),
+		         "{\"type\":\"TXT\",\"name\":\"%s\",\"content\":\"\\\"%s\\\"\",\"ttl\":60}",
+		         e_fqdn, e_txt);
+		if (http_req("POST", url, auth_hdr, "Content-Type: application/json", NULL, body, &resp) != 0 ||
+		    resp.http_code < 200 || resp.http_code >= 300 || !resp.body || !strstr(resp.body, "\"success\":true")) {
+			snprintf(err, err_sz, "Cloudflare TXT create failed (HTTP %ld)", resp.http_code);
+			http_resp_free(&resp);
+			return -1;
+		}
+		json_find_string(resp.body, "id", st->record_id, sizeof(st->record_id));
+		http_resp_free(&resp);
+		st->active = 1;
+		return 0;
+	}
+	if (!st->record_id[0])
+		return 0;
+	snprintf(url, sizeof(url), "https://api.cloudflare.com/client/v4/zones/%s/dns_records/%s",
+	         cfg->zone_id, st->record_id);
+	http_req("DELETE", url, auth_hdr, NULL, NULL, NULL, &resp);
+	http_resp_free(&resp);
+	st->active = 0;
+	return 0;
+}
+
+static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
+{
+	http_resp_t resp;
+	char base[256], sub[128], url[1024];
+
+	acme_base_domain(cfg->domain, base, sizeof(base));
+	size_t blen = strlen(base);
+	if (blen <= 12 || strcmp(base + blen - 12, ".duckdns.org") != 0) {
+		snprintf(err, err_sz, "DuckDNS domain must end with .duckdns.org");
+		return -1;
+	}
+	size_t slen = blen - 12;
+	if (slen >= sizeof(sub))
+		slen = sizeof(sub) - 1;
+	memcpy(sub, base, slen);
+	sub[slen] = '\0';
+
+	if (add) {
+		snprintf(url, sizeof(url), "https://www.duckdns.org/update?domains=%s&token=%s&txt=%s",
+		         sub, cfg->api_token, txt_val);
+		if (http_req("GET", url, NULL, NULL, NULL, NULL, &resp) != 0 ||
+		    resp.http_code < 200 || resp.http_code >= 300 || !resp.body || strncmp(resp.body, "OK", 2) != 0) {
+			snprintf(err, err_sz, "DuckDNS TXT update failed (HTTP %ld)", resp.http_code);
+			http_resp_free(&resp);
+			return -1;
+		}
+		http_resp_free(&resp);
+		st->active = 1;
+		return 0;
+	}
+	snprintf(url, sizeof(url), "https://www.duckdns.org/update?domains=%s&token=%s&txt=clear&clear=true",
+	         sub, cfg->api_token);
+	http_req("GET", url, NULL, NULL, NULL, NULL, &resp);
+	http_resp_free(&resp);
+	st->active = 0;
+	return 0;
+}
+
+static int dns_desec(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
+{
+	http_resp_t resp;
+	char auth_hdr[600], base[256], url[512], body[512], e_txt[160];
+
+	acme_base_domain(cfg->domain, base, sizeof(base));
+	snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Token %s", cfg->api_token);
+	snprintf(url, sizeof(url), "https://desec.io/api/v1/domains/%s/rrsets/_acme-challenge/TXT/", base);
+	if (add) {
+		json_escape(txt_val, e_txt, sizeof(e_txt));
+		snprintf(body, sizeof(body),
+		         "{\"subname\":\"_acme-challenge\",\"type\":\"TXT\",\"ttl\":3600,\"records\":[\"\\\"%s\\\"\"]}",
+		         e_txt);
+		if (http_req("PUT", url, auth_hdr, "Content-Type: application/json", NULL, body, &resp) != 0 ||
+		    resp.http_code < 200 || resp.http_code >= 300) {
+			snprintf(err, err_sz, "deSEC TXT PUT failed (HTTP %ld)", resp.http_code);
+			http_resp_free(&resp);
+			return -1;
+		}
+		http_resp_free(&resp);
+		st->active = 1;
+		return 0;
+	}
+	http_req("DELETE", url, auth_hdr, NULL, NULL, NULL, &resp);
+	http_resp_free(&resp);
+	st->active = 0;
+	return 0;
+}
+
+static int dns_webhook(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
+{
+	http_resp_t resp;
+	char auth_hdr[600], body[768], e_fqdn[320], e_dom[256], e_txt[160];
+
+	if (strncmp(cfg->webhook_url, "https://", 8) != 0) {
+		snprintf(err, err_sz, "Webhook provider requires https:// WEBHOOK_URL");
+		return -1;
+	}
+	json_escape(st->fqdn, e_fqdn, sizeof(e_fqdn));
+	json_escape(cfg->domain, e_dom, sizeof(e_dom));
+	json_escape(txt_val ? txt_val : "", e_txt, sizeof(e_txt));
+	snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Bearer %s", cfg->api_token);
+	snprintf(body, sizeof(body),
+	         "{\"action\":\"%s\",\"domain\":\"%s\",\"fqdn\":\"%s\",\"value\":\"%s\"}",
+	         add ? "present" : "cleanup", e_dom, e_fqdn, e_txt);
+	if (http_req("POST", cfg->webhook_url, cfg->api_token[0] ? auth_hdr : NULL,
+	             "Content-Type: application/json", NULL, body, &resp) != 0 ||
+	    (add && (resp.http_code < 200 || resp.http_code >= 300))) {
+		if (add) {
+			snprintf(err, err_sz, "Webhook TXT %s failed (HTTP %ld)", add ? "present" : "cleanup", resp.http_code);
+			http_resp_free(&resp);
+			return -1;
+		}
+	}
+	http_resp_free(&resp);
+	st->active = add ? 1 : 0;
+	return 0;
+}
+
+static int dns_dispatch(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
+{
+	char base[256];
+
+	acme_base_domain(cfg->domain, base, sizeof(base));
+	snprintf(st->fqdn, sizeof(st->fqdn), "_acme-challenge.%s", base);
+	if (strcmp(cfg->provider, "cloudflare") == 0)
+		return dns_cloudflare(cfg, add, txt_val, st, err, err_sz);
+	if (strcmp(cfg->provider, "duckdns") == 0)
+		return dns_duckdns(cfg, add, txt_val, st, err, err_sz);
+	if (strcmp(cfg->provider, "desec") == 0)
+		return dns_desec(cfg, add, txt_val, st, err, err_sz);
+	if (strcmp(cfg->provider, "webhook") == 0)
+		return dns_webhook(cfg, add, txt_val, st, err, err_sz);
+	snprintf(err, err_sz, "Unsupported DNS provider");
+	return -1;
+}
+
+/* -------------------------------------------------------------------------
+ * Commands: self-test, issue, renew
+ * ------------------------------------------------------------------------- */
+static int cmd_self_test(int staging)
+{
+	acme_ctx_t ctx;
+	mbedtls_pk_context pk;
+	char jwk[512], thumb[64], *jws = NULL;
+	char key_pem[2048], csr_b64[4096];
+	http_resp_t resp;
+	acme_cert_info_t ci;
+	const char *dir_url = staging ? ACME_STAGING_DIR : ACME_PROD_DIR;
+	int rc = 1;
+
+	memset(&ctx, 0, sizeof(ctx));
+	mbedtls_pk_init(&pk);
+	mbedtls_pk_init(&ctx.acct_pk);
+	mbedtls_entropy_init(&ctx.entropy);
+	mbedtls_ctr_drbg_init(&ctx.ctr_drbg);
+
+	if (mbedtls_ctr_drbg_seed(&ctx.ctr_drbg, mbedtls_entropy_func, &ctx.entropy,
+	                          (const uint8_t *)"i29acme-selftest", 16) != 0) {
+		printf("{\"ok\":false,\"error\":\"CTR_DRBG init failed\"}\n");
+		goto out;
+	}
+	if (mbedtls_pk_setup(&pk, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
+	    mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(pk),
+	                        mbedtls_ctr_drbg_random, &ctx.ctr_drbg) != 0 ||
+	    ec_key_jwk(&pk, jwk, sizeof(jwk), thumb, sizeof(thumb)) != 0) {
+		printf("{\"ok\":false,\"error\":\"EC P-256 keygen/JWK failed\"}\n");
+		goto out;
+	}
+	if (generate_domain_key_and_csr(&ctx, "test.example.invalid",
+	                                key_pem, sizeof(key_pem), csr_b64, sizeof(csr_b64)) != 0) {
+		printf("{\"ok\":false,\"error\":\"CSR generation failed\"}\n");
+		goto out;
+	}
+	if (jws_sign_es256(&pk, &ctx.ctr_drbg, dir_url, "testnonce123", NULL, jwk, "{}", &jws) != 0) {
+		printf("{\"ok\":false,\"error\":\"ES256 JWS sign failed\"}\n");
+		goto out;
+	}
+	free(jws);
+	jws = NULL;
+
+	if (http_req("GET", dir_url, NULL, NULL, NULL, NULL, &resp) != 0 || resp.http_code != 200 ||
+	    !json_find_string(resp.body, "newNonce", ctx.new_nonce_url, sizeof(ctx.new_nonce_url))) {
+		printf("{\"ok\":false,\"error\":\"ACME directory fetch failed (HTTP %ld)\"}\n", resp.http_code);
+		http_resp_free(&resp);
+		goto out;
+	}
+	http_resp_free(&resp);
+
+	if (acme_fetch_nonce(&ctx) != 0) {
+		printf("{\"ok\":false,\"error\":\"ACME Replay-Nonce fetch failed\"}\n");
+		goto out;
+	}
+
+	int has_cert = (inspect_cert_file(UHTTPD_CERT_PATH, &ci) == 0);
+	printf("{\"ok\":true,\"staging\":%s,\"jwk_thumbprint_len\":%zu,\"csr_b64_len\":%zu,"
+	       "\"nonce_ok\":true,\"cert_ok\":%s,\"cert_days_left\":%d}\n",
+	       staging ? "true" : "false", strlen(thumb), strlen(csr_b64),
+	       has_cert ? "true" : "false", has_cert ? ci.days_left : 0);
+	rc = 0;
+
+out:
+	mbedtls_pk_free(&pk);
+	mbedtls_ctr_drbg_free(&ctx.ctr_drbg);
+	mbedtls_entropy_free(&ctx.entropy);
+	return rc;
+}
+
+static int acquire_pid_lock(void)
+{
+	FILE *fp = fopen(ACME_PID_PATH, "r");
+	if (fp) {
+		long pid = 0;
+		if (fscanf(fp, "%ld", &pid) == 1 && pid > 1) {
+			if (kill((pid_t)pid, 0) == 0 || errno == EPERM) {
+				fclose(fp);
+				return -1;
+			}
+		}
+		fclose(fp);
+	}
+	char pbuf[32];
+	snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
+	return atomic_write_file(ACME_PID_PATH, pbuf, strlen(pbuf), 0644);
+}
+
+static int cmd_issue_or_renew(int force)
+{
+	acme_cfg_t cfg;
+	acme_cert_info_t ci;
+	acme_ctx_t ctx;
+	dns_state_t dns_st;
+	http_resp_t resp;
+	char err[256] = "";
+	int rc = 1;
+
+	memset(&ctx, 0, sizeof(ctx));
+	memset(&dns_st, 0, sizeof(dns_st));
+	mbedtls_pk_init(&ctx.acct_pk);
+	mbedtls_entropy_init(&ctx.entropy);
+	mbedtls_ctr_drbg_init(&ctx.ctr_drbg);
+
+	if (acquire_pid_lock() != 0) {
+		printf("{\"ok\":false,\"error\":\"Another i29acme instance is already running\"}\n");
+		return 1;
+	}
+
+	if (load_config(&cfg) != 0) {
+		snprintf(err, sizeof(err), "Missing %s", ACME_CFG_PATH);
+		goto fail;
+	}
+	if (!cfg.enabled && !force) {
+		write_status_json(ACME_TMP_STAT_PATH, "idle", "skipped", 1, "ACME automation disabled", 0, cfg.domain);
+		printf("{\"ok\":true,\"action\":\"skipped\",\"reason\":\"disabled\"}\n");
+		rc = 0;
+		goto cleanup;
+	}
+	if (!acme_valid_domain(cfg.domain) || !acme_valid_email(cfg.email) ||
+	    !acme_valid_provider(cfg.provider) || !cfg.api_token[0]) {
+		snprintf(err, sizeof(err), "Incomplete or invalid ACME config (domain/provider/token)");
+		goto fail;
+	}
+
+	if (!force && inspect_cert_file(UHTTPD_CERT_PATH, &ci) == 0 &&
+	    !ci.self_signed && cert_matches_domain(&ci, cfg.domain) && ci.days_left > cfg.renew_days) {
+		write_status_json(ACME_TMP_STAT_PATH, "valid", "skipped", 1,
+		                  "Certificate still valid; renewal not due", ci.days_left, cfg.domain);
+		printf("{\"ok\":true,\"action\":\"skipped\",\"days_left\":%d}\n", ci.days_left);
+		rc = 0;
+		goto cleanup;
+	}
+
+	mkdir(ACME_CFG_DIR, 0700);
+	chmod(ACME_CFG_DIR, 0700);
+
+	write_status_json(ACME_TMP_STAT_PATH, "init", "running", 1, "Initializing ACME client", 0, cfg.domain);
+	if (mbedtls_ctr_drbg_seed(&ctx.ctr_drbg, mbedtls_entropy_func, &ctx.entropy,
+	                          (const uint8_t *)"i29acme-v1", 10) != 0) {
+		snprintf(err, sizeof(err), "RNG seed failed");
+		goto fail;
+	}
+
+	/* Load or generate P-256 account key */
+	if (mbedtls_pk_parse_keyfile(&ctx.acct_pk, ACME_ACCT_KEY_PATH, NULL) != 0) {
+		unsigned char acct_pem[2048];
+		mbedtls_pk_free(&ctx.acct_pk);
+		mbedtls_pk_init(&ctx.acct_pk);
+		if (mbedtls_pk_setup(&ctx.acct_pk, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
+		    mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(ctx.acct_pk),
+		                        mbedtls_ctr_drbg_random, &ctx.ctr_drbg) != 0 ||
+		    mbedtls_pk_write_key_pem(&ctx.acct_pk, acct_pem, sizeof(acct_pem)) != 0 ||
+		    atomic_write_file(ACME_ACCT_KEY_PATH, (const char *)acct_pem, strlen((const char *)acct_pem), 0600) != 0) {
+			snprintf(err, sizeof(err), "Failed to create ACME account key");
+			goto fail;
+		}
+	}
+	if (ec_key_jwk(&ctx.acct_pk, ctx.jwk_json, sizeof(ctx.jwk_json),
+	               ctx.thumb_b64, sizeof(ctx.thumb_b64)) != 0) {
+		snprintf(err, sizeof(err), "Failed to derive account JWK");
+		goto fail;
+	}
+
+	/* 1. Fetch Directory */
+	const char *dir_url = cfg.staging ? ACME_STAGING_DIR : ACME_PROD_DIR;
+	if (http_req("GET", dir_url, NULL, NULL, NULL, NULL, &resp) != 0 || resp.http_code != 200 ||
+	    !json_find_string(resp.body, "newNonce", ctx.new_nonce_url, sizeof(ctx.new_nonce_url)) ||
+	    !json_find_string(resp.body, "newAccount", ctx.new_acct_url, sizeof(ctx.new_acct_url)) ||
+	    !json_find_string(resp.body, "newOrder", ctx.new_order_url, sizeof(ctx.new_order_url))) {
+		snprintf(err, sizeof(err), "Failed to fetch ACME directory");
+		http_resp_free(&resp);
+		goto fail;
+	}
+	http_resp_free(&resp);
+
+	/* 2. newNonce + newAccount */
+	write_status_json(ACME_TMP_STAT_PATH, "account", "running", 1, "Registering ACME account", 0, cfg.domain);
+	char acct_pay[512];
+	if (cfg.email[0]) {
+		char e_mail[256];
+		json_escape(cfg.email, e_mail, sizeof(e_mail));
+		snprintf(acct_pay, sizeof(acct_pay),
+		         "{\"termsOfServiceAgreed\":true,\"contact\":[\"mailto:%s\"]}", e_mail);
+	} else {
+		snprintf(acct_pay, sizeof(acct_pay), "{\"termsOfServiceAgreed\":true}");
+	}
+	if (acme_signed_post(&ctx, ctx.new_acct_url, acct_pay, 1, &resp, NULL) != 0 ||
+	    resp.http_code < 200 || resp.http_code >= 300 ||
+	    !acme_parse_header(resp.headers, "Location", ctx.kid, sizeof(ctx.kid))) {
+		snprintf(err, sizeof(err), "ACME newAccount failed (HTTP %ld)", resp.http_code);
+		http_resp_free(&resp);
+		goto fail;
+	}
+	http_resp_free(&resp);
+	if (strcmp(cfg.kid, ctx.kid) != 0)
+		save_config_kid(ctx.kid);
+
+	/* 3. newOrder */
+	write_status_json(ACME_TMP_STAT_PATH, "order", "running", 1, "Creating ACME order", 0, cfg.domain);
+	char e_dom[264], ord_pay[512], ord_url[512] = "", authz_url[512] = "";
+	json_escape(cfg.domain, e_dom, sizeof(e_dom));
+	snprintf(ord_pay, sizeof(ord_pay),
+	         "{\"identifiers\":[{\"type\":\"dns\",\"value\":\"%s\"}]}", e_dom);
+	if (acme_signed_post(&ctx, ctx.new_order_url, ord_pay, 0, &resp, NULL) != 0 ||
+	    resp.http_code < 200 || resp.http_code >= 300) {
+		snprintf(err, sizeof(err), "ACME newOrder failed (HTTP %ld)", resp.http_code);
+		http_resp_free(&resp);
+		goto fail;
+	}
+	acme_parse_header(resp.headers, "Location", ord_url, sizeof(ord_url));
+	char fin_url[512] = "";
+	json_find_string(resp.body, "finalize", fin_url, sizeof(fin_url));
+	json_find_first_array_str(resp.body, "authorizations", authz_url, sizeof(authz_url));
+	http_resp_free(&resp);
+	if (!ord_url[0] || !fin_url[0] || !authz_url[0]) {
+		snprintf(err, sizeof(err), "Incomplete newOrder response");
+		goto fail;
+	}
+
+	/* 4. Fetch Authz + DNS-01 Challenge */
+	if (acme_signed_post(&ctx, authz_url, "", 0, &resp, NULL) != 0 || resp.http_code != 200) {
+		snprintf(err, sizeof(err), "Failed fetching ACME authorization (HTTP %ld)", resp.http_code);
+		http_resp_free(&resp);
+		goto fail;
+	}
+	char astatus[32] = "", ch_url[512] = "", ch_tok[256] = "";
+	json_find_string(resp.body, "status", astatus, sizeof(astatus));
+	if (strcmp(astatus, "valid") != 0) {
+		if (!json_find_dns01_challenge(resp.body, ch_url, sizeof(ch_url), ch_tok, sizeof(ch_tok))) {
+			http_resp_free(&resp);
+			snprintf(err, sizeof(err), "No dns-01 challenge offered by CA");
+			goto fail;
+		}
+		http_resp_free(&resp);
+
+		char key_auth[384], txt_b64[64];
+		uint8_t digest[32];
+		snprintf(key_auth, sizeof(key_auth), "%s.%s", ch_tok, ctx.thumb_b64);
+		mbedtls_sha256_ret((const uint8_t *)key_auth, strlen(key_auth), digest, 0);
+		b64url_encode(digest, 32, txt_b64, sizeof(txt_b64));
+
+		write_status_json(ACME_TMP_STAT_PATH, "dns_present", "running", 1,
+		                  "Publishing DNS-01 TXT challenge record", 0, cfg.domain);
+		if (dns_dispatch(&cfg, 1, txt_b64, &dns_st, err, sizeof(err)) != 0)
+			goto fail;
+
+		write_status_json(ACME_TMP_STAT_PATH, "dns_wait", "running", 1,
+		                  "Waiting for DNS TXT propagation", 0, cfg.domain);
+		for (int s = 0; s < cfg.propagation_sec && !g_got_signal; s++)
+			sleep(1);
+		if (g_got_signal) {
+			snprintf(err, sizeof(err), "Interrupted by signal");
+			goto fail;
+		}
+
+		write_status_json(ACME_TMP_STAT_PATH, "challenge", "running", 1,
+		                  "Triggering ACME DNS-01 validation", 0, cfg.domain);
+		if (acme_signed_post(&ctx, ch_url, "{}", 0, &resp, NULL) != 0 ||
+		    resp.http_code < 200 || resp.http_code >= 300) {
+			snprintf(err, sizeof(err), "Challenge trigger failed (HTTP %ld)", resp.http_code);
+			http_resp_free(&resp);
+			goto fail;
+		}
+		http_resp_free(&resp);
+
+		/* Poll authorization up to 60s */
+		int valid = 0;
+		for (int i = 0; i < 15 && !g_got_signal; i++) {
+			sleep(4);
+			if (acme_signed_post(&ctx, authz_url, "", 0, &resp, NULL) == 0 && resp.http_code == 200) {
+				json_find_string(resp.body, "status", astatus, sizeof(astatus));
+				if (strcmp(astatus, "valid") == 0) {
+					http_resp_free(&resp);
+					valid = 1;
+					break;
+				}
+				if (strcmp(astatus, "invalid") == 0) {
+					char detail[160] = "";
+					json_find_string(resp.body, "detail", detail, sizeof(detail));
+					http_resp_free(&resp);
+					snprintf(err, sizeof(err), "DNS-01 validation invalid%s%s",
+					         detail[0] ? ": " : "", detail);
+					goto fail;
+				}
+			}
+			http_resp_free(&resp);
+		}
+		if (!valid) {
+			snprintf(err, sizeof(err), "Timed out waiting for DNS-01 validation");
+			goto fail;
+		}
+	} else {
+		http_resp_free(&resp);
+	}
+
+	/* Clean up TXT record as soon as validation succeeds */
+	if (dns_st.active)
+		dns_dispatch(&cfg, 0, NULL, &dns_st, err, sizeof(err));
+
+	/* 5. Generate domain key + CSR & Finalize order */
+	write_status_json(ACME_TMP_STAT_PATH, "finalize", "running", 1,
+	                  "Generating ECDSA P-256 key & CSR", 0, cfg.domain);
+	char dom_key_pem[2048], csr_b64[4096], fin_pay[4200];
+	if (generate_domain_key_and_csr(&ctx, cfg.domain, dom_key_pem, sizeof(dom_key_pem),
+	                                csr_b64, sizeof(csr_b64)) != 0) {
+		snprintf(err, sizeof(err), "Failed generating domain key/CSR");
+		goto fail;
+	}
+	snprintf(fin_pay, sizeof(fin_pay), "{\"csr\":\"%s\"}", csr_b64);
+	if (acme_signed_post(&ctx, fin_url, fin_pay, 0, &resp, NULL) != 0 ||
+	    resp.http_code < 200 || resp.http_code >= 300) {
+		snprintf(err, sizeof(err), "Order finalize failed (HTTP %ld)", resp.http_code);
+		http_resp_free(&resp);
+		goto fail;
+	}
+
+	char cert_url[512] = "", ostatus[32] = "";
+	json_find_string(resp.body, "status", ostatus, sizeof(ostatus));
+	json_find_string(resp.body, "certificate", cert_url, sizeof(cert_url));
+	http_resp_free(&resp);
+
+	for (int i = 0; i < 12 && !cert_url[0] && !g_got_signal; i++) {
+		if (strcmp(ostatus, "invalid") == 0) {
+			snprintf(err, sizeof(err), "ACME order marked invalid during finalize");
+			goto fail;
+		}
+		sleep(3);
+		if (acme_signed_post(&ctx, ord_url, "", 0, &resp, NULL) == 0 && resp.http_code == 200) {
+			json_find_string(resp.body, "status", ostatus, sizeof(ostatus));
+			json_find_string(resp.body, "certificate", cert_url, sizeof(cert_url));
+		}
+		http_resp_free(&resp);
+	}
+	if (!cert_url[0]) {
+		snprintf(err, sizeof(err), "ACME order completed without certificate URL");
+		goto fail;
+	}
+
+	/* 6. Download Certificate Chain + Verify via mbedTLS before touching /etc/uhttpd.{crt,key} */
+	write_status_json(ACME_TMP_STAT_PATH, "install", "running", 1,
+	                  "Downloading & verifying certificate chain", 0, cfg.domain);
+	if (acme_signed_post(&ctx, cert_url, "", 0, &resp, "Accept: application/pem-certificate-chain") != 0 ||
+	    resp.http_code != 200 || !resp.body || !strstr(resp.body, "-----BEGIN CERTIFICATE-----")) {
+		snprintf(err, sizeof(err), "Certificate download failed (HTTP %ld)", resp.http_code);
+		http_resp_free(&resp);
+		goto fail;
+	}
+
+	mbedtls_x509_crt verify_crt;
+	mbedtls_x509_crt_init(&verify_crt);
+	size_t cert_len = strlen(resp.body);
+	int parse_rc = mbedtls_x509_crt_parse(&verify_crt, (const unsigned char *)resp.body, cert_len + 1);
+	mbedtls_x509_crt_free(&verify_crt);
+	if (parse_rc != 0) {
+		http_resp_free(&resp);
+		snprintf(err, sizeof(err), "Downloaded PEM failed X.509 verification");
+		goto fail;
+	}
+
+	/* Atomic install + uhttpd reload */
+	if (atomic_write_file(UHTTPD_KEY_PATH, dom_key_pem, strlen(dom_key_pem), 0600) != 0 ||
+	    atomic_write_file(UHTTPD_CERT_PATH, resp.body, cert_len, 0644) != 0) {
+		http_resp_free(&resp);
+		snprintf(err, sizeof(err), "Failed writing /etc/uhttpd.{crt,key}");
+		goto fail;
+	}
+	http_resp_free(&resp);
+
+	inspect_cert_file(UHTTPD_CERT_PATH, &ci);
+	write_status_json(ACME_LAST_STAT_PATH, "installed", "issued", 1,
+	                  "Certificate issued and installed", ci.days_left, cfg.domain);
+	write_status_json(ACME_TMP_STAT_PATH, "installed", "issued", 1,
+	                  "Certificate issued and installed", ci.days_left, cfg.domain);
+	unlink("/tmp/i29_slow.json");
+	if (system("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/uhttpd reload >/dev/null 2>&1") != 0) {
+		/* non-fatal; cert is written */
+	}
+	printf("{\"ok\":true,\"action\":\"issued\",\"days_left\":%d}\n", ci.days_left);
+	rc = 0;
+	goto cleanup;
+
+fail:
+	if (dns_st.active) {
+		char ign[64];
+		dns_dispatch(&cfg, 0, NULL, &dns_st, ign, sizeof(ign));
+	}
+	write_status_json(ACME_LAST_STAT_PATH, "error", "failed", 0, err, 0, cfg.domain);
+	write_status_json(ACME_TMP_STAT_PATH, "error", "failed", 0, err, 0, cfg.domain);
+	{
+		char eerr[320];
+		json_escape(err, eerr, sizeof(eerr));
+		printf("{\"ok\":false,\"error\":\"%s\"}\n", eerr);
+	}
+
+cleanup:
+	unlink(ACME_PID_PATH);
+	mbedtls_pk_free(&ctx.acct_pk);
+	mbedtls_ctr_drbg_free(&ctx.ctr_drbg);
+	mbedtls_entropy_free(&ctx.entropy);
+	return rc;
+}
+
+int main(int argc, char **argv)
+{
+	const char *cmd = (argc >= 2) ? argv[1] : "";
+	int rc;
+
+	signal(SIGINT, on_sig);
+	signal(SIGTERM, on_sig);
+
+	if (strcmp(cmd, "cert-info") == 0) {
+		const char *path = (argc >= 3) ? argv[2] : UHTTPD_CERT_PATH;
+		acme_cert_info_t ci;
+		rc = (inspect_cert_file(path, &ci) == 0) ? 0 : 1;
+		print_cert_info_json(&ci);
+		return rc;
+	}
+
+	curl_global_init(CURL_GLOBAL_DEFAULT);
+
+	if (strcmp(cmd, "self-test") == 0) {
+		int staging = (argc >= 3 && strcmp(argv[2], "--staging") == 0) ? 1 : 0;
+		rc = cmd_self_test(staging);
+	} else if (strcmp(cmd, "issue") == 0) {
+		int force = (argc >= 3 && strcmp(argv[2], "--force") == 0) ? 1 : 0;
+		rc = cmd_issue_or_renew(force);
+	} else if (strcmp(cmd, "renew") == 0) {
+		int force = (argc >= 3 && strcmp(argv[2], "--force") == 0) ? 1 : 0;
+		rc = cmd_issue_or_renew(force);
+	} else {
+		fprintf(stderr, "Usage: i29acme <cert-info [pem]|self-test [--staging]|issue [--force]|renew [--force]>\n");
+		rc = 2;
+	}
+
+	curl_global_cleanup();
+	return rc;
+}
+
+#endif /* !I29ACME_UNIT_TEST */

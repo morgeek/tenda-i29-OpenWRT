@@ -25,7 +25,7 @@
 					"setButtonAction", "setStormControl", "reclaimApModules",
 					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule",
 					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
-					"setDeviceMode", "setWizardDone", "manageMultiPsk"
+					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew"
 				]
 			}
 		}

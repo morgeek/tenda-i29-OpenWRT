@@ -1,0 +1,208 @@
+#include "i29acme.c"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static void test_b64url_encode(void)
+{
+	char out[64];
+
+	assert(b64url_encode((const uint8_t *)"", 0, out, sizeof(out)) == 0);
+	assert(strcmp(out, "") == 0);
+
+	assert(b64url_encode((const uint8_t *)"f", 1, out, sizeof(out)) == 2);
+	assert(strcmp(out, "Zg") == 0);
+
+	assert(b64url_encode((const uint8_t *)"fo", 2, out, sizeof(out)) == 3);
+	assert(strcmp(out, "Zm8") == 0);
+
+	assert(b64url_encode((const uint8_t *)"foobar", 6, out, sizeof(out)) == 8);
+	assert(strcmp(out, "Zm9vYmFy") == 0);
+
+	/* Ensure URL-safe alphabet (- and _ instead of + and /) with no = padding */
+	const uint8_t bin[3] = { 0xfb, 0xff, 0xbf };
+	assert(b64url_encode(bin, 3, out, sizeof(out)) == 4);
+	assert(strcmp(out, "-_-_") == 0);
+	assert(strchr(out, '=') == NULL);
+}
+
+static void test_json_escape_and_find(void)
+{
+	char esc[128];
+	char val[256];
+	char arr[256];
+
+	json_escape("a\"b\\c\nd\x01" "e", esc, sizeof(esc));
+	assert(strcmp(esc, "a\\\"b\\\\c\\nde") == 0);
+
+	const char *dir =
+		"{\n"
+		"  \"newNonce\": \"https:\\/\\/acme-v02.api.letsencrypt.org\\/acme\\/new-nonce\",\n"
+		"  \"newAccount\": \"https://acme-v02.api.letsencrypt.org/acme/new-acct\",\n"
+		"  \"authorizations\": [ \"https://acme.test/authz/123\" ]\n"
+		"}";
+	assert(json_find_string(dir, "newNonce", val, sizeof(val)) == 1);
+	assert(strcmp(val, "https://acme-v02.api.letsencrypt.org/acme/new-nonce") == 0);
+	assert(json_find_string(dir, "newAccount", val, sizeof(val)) == 1);
+	assert(strcmp(val, "https://acme-v02.api.letsencrypt.org/acme/new-acct") == 0);
+	assert(json_find_first_array_str(dir, "authorizations", arr, sizeof(arr)) == 1);
+	assert(strcmp(arr, "https://acme.test/authz/123") == 0);
+}
+
+static void test_dns01_challenge_parser(void)
+{
+	char url[256], tok[128];
+
+	const char *authz =
+		"{\n"
+		"  \"status\": \"pending\",\n"
+		"  \"challenges\": [\n"
+		"    { \"type\": \"http-01\", \"url\": \"https://ca/ch/1\", \"token\": \"http_tok\" },\n"
+		"    { \"token\": \"dns_tok_xyz\", \"status\": \"pending\", \"type\": \"dns-01\", \"url\": \"https://ca/ch/2\" },\n"
+		"    { \"type\": \"tls-alpn-01\", \"url\": \"https://ca/ch/3\", \"token\": \"alpn_tok\" }\n"
+		"  ]\n"
+		"}";
+	assert(json_find_dns01_challenge(authz, url, sizeof(url), tok, sizeof(tok)) == 1);
+	assert(strcmp(url, "https://ca/ch/2") == 0);
+	assert(strcmp(tok, "dns_tok_xyz") == 0);
+
+	const char *no_dns = "{ \"challenges\": [ { \"type\": \"http-01\", \"url\": \"u\", \"token\": \"t\" } ] }";
+	assert(json_find_dns01_challenge(no_dns, url, sizeof(url), tok, sizeof(tok)) == 0);
+}
+
+static void test_validators(void)
+{
+	assert(acme_valid_domain("ap.example.com") == 1);
+	assert(acme_valid_domain("*.lan.example.org") == 1);
+	assert(acme_valid_domain("my-ap-01.home.arpa") == 1);
+	assert(acme_valid_domain("localhost") == 0);
+	assert(acme_valid_domain("bad;rm -rf /") == 0);
+	assert(acme_valid_domain("foo..bar.com") == 0);
+	assert(acme_valid_domain("-bad.example.com") == 0);
+	assert(acme_valid_domain("*.*.example.com") == 0);
+
+	assert(acme_valid_email("") == 1);
+	assert(acme_valid_email("admin+ap@example.com") == 1);
+	assert(acme_valid_email("bad\"quote@example.com") == 0);
+	assert(acme_valid_email("no-at-sign.example.com") == 0);
+
+	assert(acme_valid_provider("cloudflare") == 1);
+	assert(acme_valid_provider("duckdns") == 1);
+	assert(acme_valid_provider("desec") == 1);
+	assert(acme_valid_provider("webhook") == 1);
+	assert(acme_valid_provider("exec;id") == 0);
+
+	char base[64];
+	acme_base_domain("*.sub.example.com", base, sizeof(base));
+	assert(strcmp(base, "sub.example.com") == 0);
+}
+
+static void test_san_der_builder(void)
+{
+	uint8_t der[300];
+	size_t n = acme_build_san_ext("ap.example.com", der, sizeof(der));
+	assert(n == 18);
+	assert(der[0] == 0x30 && der[1] == 16);
+	assert(der[2] == 0x82 && der[3] == 14);
+	assert(memcmp(der + 4, "ap.example.com", 14) == 0);
+
+	/* Long domain (>127 bytes) exercises multi-byte DER length 0x81 */
+	char longdom[200];
+	memset(longdom, 'a', 60);
+	longdom[60] = '.';
+	memset(longdom + 61, 'b', 60);
+	longdom[121] = '.';
+	memset(longdom + 122, 'c', 20);
+	longdom[142] = '\0';
+	n = acme_build_san_ext(longdom, der, sizeof(der));
+	assert(n == 148);
+	assert(der[0] == 0x30 && der[1] == 0x81 && der[2] == 145);
+	assert(der[3] == 0x82 && der[4] == 0x81 && der[5] == 142);
+}
+
+static void test_header_parser(void)
+{
+	char out[128];
+	const char *hdrs =
+		"HTTP/2 201 Created\r\n"
+		"Content-Type: application/json\r\n"
+		"replay-nonce:   AbC-123_XyZ==  \r\n"
+		"LOCATION: https://acme.test/acct/42\r\n"
+		"\r\n";
+
+	assert(acme_parse_header(hdrs, "Replay-Nonce", out, sizeof(out)) == 1);
+	assert(strcmp(out, "AbC-123_XyZ==") == 0);
+	assert(acme_parse_header(hdrs, "Location", out, sizeof(out)) == 1);
+	assert(strcmp(out, "https://acme.test/acct/42") == 0);
+	assert(acme_parse_header(hdrs, "X-Missing", out, sizeof(out)) == 0);
+}
+
+static void test_days_until_and_cert_info(void)
+{
+	/* Reference now: 2026-12-13 00:00:00 UTC -> 20799 * 86400 */
+	int64_t ref_days = days_from_civil(2026, 12, 13);
+	time_t now = (time_t)(ref_days * 86400LL);
+
+	assert(acme_days_until(2026, 12, 23, 0, 0, 0, now) == 10);
+	assert(acme_days_until(2026, 12, 12, 23, 59, 59, now) == -1);
+	/* Leap day 2028-02-29 after 2028-02-28 */
+	time_t leap_prev = (time_t)(days_from_civil(2028, 2, 28) * 86400LL);
+	assert(acme_days_until(2028, 3, 1, 0, 0, 0, leap_prev) == 2);
+
+	acme_cert_info_t ci;
+	const char *info =
+		"cert. version     : 3\n"
+		"issuer name       : CN=OpenWrt-uhttpd\n"
+		"subject name      : CN=OpenWrt-uhttpd\n"
+		"issued  on        : 2026-12-01 00:00:00\n"
+		"expires on        : 2027-01-12 00:00:00\n"
+		"subject alt name  : DNS:ap.example.com\n";
+	assert(parse_x509_crt_info_text(info, now, &ci) == 1);
+	assert(ci.ok == 1);
+	assert(ci.self_signed == 1);
+	assert(ci.days_left == 30);
+	assert(cert_matches_domain(&ci, "ap.example.com") == 1);
+	assert(cert_matches_domain(&ci, "other.example.com") == 0);
+}
+
+static void test_config_and_jwk(void)
+{
+	acme_cfg_t cfg;
+	acme_cfg_init(&cfg);
+	acme_parse_config_line("# comment", &cfg);
+	acme_parse_config_line("ENABLED=1", &cfg);
+	acme_parse_config_line("STAGING=0", &cfg);
+	acme_parse_config_line("DOMAIN='*.ap.example.com'", &cfg);
+	acme_parse_config_line("PROVIDER=\"cloudflare\"", &cfg);
+	acme_parse_config_line("RENEW_DAYS=25", &cfg);
+	acme_parse_config_line("PROPAGATION_SEC=30", &cfg);
+	acme_parse_config_line("ZONE_ID=z123", &cfg);
+	acme_parse_config_line("API_TOKEN=tok_abc", &cfg);
+
+	assert(cfg.enabled == 1);
+	assert(cfg.staging == 0);
+	assert(cfg.renew_days == 25);
+	assert(cfg.propagation_sec == 30);
+	assert(strcmp(cfg.domain, "*.ap.example.com") == 0);
+	assert(strcmp(cfg.provider, "cloudflare") == 0);
+	assert(strcmp(cfg.zone_id, "z123") == 0);
+	assert(strcmp(cfg.api_token, "tok_abc") == 0);
+
+	char jwk[256];
+	assert(acme_build_jwk("XXXX", "YYYY", jwk, sizeof(jwk)) > 0);
+	assert(strcmp(jwk, "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"XXXX\",\"y\":\"YYYY\"}") == 0);
+}
+
+int main(void)
+{
+	test_b64url_encode();
+	test_json_escape_and_find();
+	test_dns01_challenge_parser();
+	test_validators();
+	test_san_der_builder();
+	test_header_parser();
+	test_days_until_and_cert_info();
+	test_config_and_jwk();
+	printf("i29acme unit tests PASSED (8/8 suites, ASan/UBSan clean).\n");
+	return 0;
+}

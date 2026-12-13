@@ -1291,6 +1291,51 @@
         $('https-redir-en').checked = (sec.redirect_https !== false);
       }
 
+      if ($('tls-cert-info')) {
+        var tci = sec.tls_cert;
+        if (tci && tci.ok) {
+          $('tls-cert-info').textContent = t('tls_info_line', {
+            sub: tci.subject || '-',
+            iss: tci.self_signed ? t('tls_info_self') : (tci.issuer || t('tls_info_trusted')),
+            days: tci.days_left != null ? tci.days_left : '?',
+            date: tci.not_after || '-'
+          });
+        } else {
+          $('tls-cert-info').textContent = sec.https_enabled ? tlsLabel : t('off');
+        }
+      }
+
+      if (sec.acme && $('acme-form')) {
+        var ac = sec.acme, asl = $('acme-status-line');
+        if (asl) {
+          clearEl(asl);
+          asl.appendChild(ce('span', 'badge ' + (ac.binary_present ? 'badge-ok' : 'badge-warn'), t(ac.binary_present ? 'acme_bin_ok' : 'acme_bin_missing')));
+          asl.appendChild(ce('span', 'badge ' + (ac.running ? 'badge-warn' : 'badge-muted'), t(ac.running ? 'acme_running' : 'acme_idle')));
+          if (ac.status && ac.status.message) {
+            asl.appendChild(ce('span', 'badge ' + (ac.status.ok === false ? 'badge-bad' : 'badge-muted'), String(ac.status.stage || '') + ': ' + String(ac.status.message)));
+          }
+        }
+        var acEditing = $('acme-form').contains(document.activeElement);
+        if (!acEditing) {
+          if ($('acme-en')) $('acme-en').checked = !!ac.enabled;
+          if ($('acme-staging')) $('acme-staging').checked = !!ac.staging;
+          if ($('acme-domain')) $('acme-domain').value = ac.domain || '';
+          if ($('acme-email')) $('acme-email').value = ac.email || '';
+          if ($('acme-provider')) $('acme-provider').value = ac.provider || 'cloudflare';
+          if ($('acme-zone')) $('acme-zone').value = ac.zone_id || '';
+          if ($('acme-webhook')) $('acme-webhook').value = ac.webhook_url || '';
+          if ($('acme-prop')) $('acme-prop').value = String(ac.propagation_sec != null ? ac.propagation_sec : 20);
+        }
+        if ($('acme-token-badge')) {
+          $('acme-token-badge').className = 'badge ' + (ac.has_token ? 'badge-ok' : 'badge-warn');
+          $('acme-token-badge').textContent = t(ac.has_token ? 'acme_tok_set' : 'acme_tok_unset');
+        }
+        var curProv = ($('acme-provider') && $('acme-provider').value) || 'cloudflare';
+        if ($('acme-zone-wrap')) $('acme-zone-wrap').hidden = (curProv !== 'cloudflare');
+        if ($('acme-webhook-wrap')) $('acme-webhook-wrap').hidden = (curProv !== 'webhook');
+        if ($('acme-run-btn')) $('acme-run-btn').disabled = (!ac.binary_present || !!ac.running);
+      }
+
       if (sec.led_schedule && document.activeElement !== $('led-sched-en') &&
           document.activeElement !== $('led-off-h') && document.activeElement !== $('led-on-h')) {
         $('led-sched-en').checked = !!sec.led_schedule.enabled;
@@ -2703,6 +2748,48 @@
         if (!yes) return;
         callApi('setHttpsRedirect', { enabled: en }).then(function (r) {
           toast(r.ok ? t('toast_redir_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) refreshAll(true);
+        });
+      });
+    });
+  }
+  if ($('acme-provider')) {
+    $('acme-provider').addEventListener('change', function () {
+      var p = $('acme-provider').value;
+      if ($('acme-zone-wrap')) $('acme-zone-wrap').hidden = (p !== 'cloudflare');
+      if ($('acme-webhook-wrap')) $('acme-webhook-wrap').hidden = (p !== 'webhook');
+    });
+  }
+  if ($('acme-form')) {
+    $('acme-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var payload = {
+        enabled: !!($('acme-en') && $('acme-en').checked),
+        staging: !!($('acme-staging') && $('acme-staging').checked),
+        domain: $('acme-domain') ? $('acme-domain').value.trim() : '',
+        email: $('acme-email') ? $('acme-email').value.trim() : '',
+        provider: $('acme-provider') ? $('acme-provider').value : 'cloudflare',
+        api_token: $('acme-token') ? $('acme-token').value.trim() : '',
+        zone_id: $('acme-zone') ? $('acme-zone').value.trim() : '',
+        webhook_url: $('acme-webhook') ? $('acme-webhook').value.trim() : '',
+        propagation_sec: Number(($('acme-prop') && $('acme-prop').value) || 20)
+      };
+      callApi('setAcmeConfig', payload).then(function (r) {
+        toast(r.ok ? t('toast_acme_saved') : (r.error || t('failed')), !r.ok);
+        if (r.ok) {
+          if ($('acme-token')) $('acme-token').value = '';
+          refreshAll(true);
+        }
+      });
+    });
+  }
+  if ($('acme-run-btn')) {
+    $('acme-run-btn').addEventListener('click', function () {
+      var dom = ($('acme-domain') && $('acme-domain').value.trim()) || '-';
+      askConfirm(t('dlg_acme_run_t'), t('dlg_acme_run_b', { domain: dom }), t('acme_run_btn')).then(function (yes) {
+        if (!yes) return;
+        callApi('runAcmeRenew', { force: true }).then(function (r) {
+          toast(r.ok ? t('toast_acme_started') : (r.error || t('failed')), !r.ok);
           if (r.ok) refreshAll(true);
         });
       });

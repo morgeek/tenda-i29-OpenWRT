@@ -104,6 +104,16 @@
   };
   var lanCfg = { proto: 'static', ipaddr: '192.168.1.7', netmask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.1' };
   var ipv6Cfg = { mode: 'slaac', enabled: true, accept_ra: true, ip6addr: '', ip6gw: '' };
+  var acmeCfg = {
+    binary_present: true, enabled: false, staging: true, domain: 'ap.example.com', email: '',
+    provider: 'cloudflare', zone_id: '', webhook_url: '', renew_days: 30, propagation_sec: 20,
+    has_token: false, running: false, status: null
+  };
+  var tlsCert = {
+    ok: true, subject: 'CN=i29-ap.lan', issuer: 'CN=i29-ap.lan',
+    san: 'DNS:i29-ap.lan', not_before: '2026-12-01 00:00:00', not_after: '2028-12-01 00:00:00',
+    days_left: 719, self_signed: true
+  };
   var devMode = {
     mode: 'ap', wan_ifname: 'eth1', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '',
     wan_vlan: 0, lan_vlan: 0, lan_proto: 'static', lan_ip: '192.168.1.7', lan_mask: '255.255.255.0', lan_gw: '192.168.1.1', lan_dns: '192.168.1.1',
@@ -126,7 +136,7 @@
         { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: false, encryption: 'psk2+ccmp', isolate: true, vlanid: 10 }
       ];
       st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true };
-      st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 } };
+      st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 }, tls_cert: tlsCert, acme: acmeCfg };
       st.known_macs = knownMacs.slice();
       st.steering = steering;
       st.wifi_schedule = wifiSched;
@@ -201,6 +211,29 @@
     }
     if (obj === 'i29pro' && method === 'setHttpsRedirect') {
       return { ok: true, redirect_https: !!args.enabled, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'setAcmeConfig') {
+      acmeCfg = Object.assign({}, acmeCfg, {
+        enabled: !!args.enabled,
+        staging: !!args.staging,
+        domain: args.domain || acmeCfg.domain,
+        email: args.email || '',
+        provider: args.provider || 'cloudflare',
+        zone_id: args.zone_id || '',
+        webhook_url: args.webhook_url || '',
+        propagation_sec: Number(args.propagation_sec) || 20,
+        has_token: acmeCfg.has_token || !!(args.api_token && args.api_token.length)
+      });
+      return { ok: true, acme: acmeCfg };
+    }
+    if (obj === 'i29pro' && method === 'runAcmeRenew') {
+      tlsCert = {
+        ok: true, subject: 'CN=' + acmeCfg.domain, issuer: "CN=Let's Encrypt R10",
+        san: 'DNS:' + acmeCfg.domain, not_before: '2026-12-13 00:00:00', not_after: '2027-03-13 00:00:00',
+        days_left: 89, self_signed: false
+      };
+      acmeCfg.status = { ok: true, stage: 'installed', action: 'issued', message: 'Certificate issued and installed', days_left: 89 };
+      return { ok: true, started: true };
     }
     if (obj === 'i29pro' && method === 'setDeviceMode') {
       devMode = Object.assign({}, devMode, {
