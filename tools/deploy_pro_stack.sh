@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-BASE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+BASE_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 [ -d "$BASE_DIR/packages" ] || { echo "ERR: packages/ not found in $BASE_DIR" >&2; exit 1; }
 
 echo "=== 1. Backing up factory configs ==="
