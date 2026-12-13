@@ -14,7 +14,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 - **Preserves Factory Wi-Fi 6 & Hardware Offload:** Keeps the stock `4.9.206` kernel, `mtlk.ko` AX3000 (`5 GHz 160 MHz` + `2.4 GHz`), and Intel `ppa_api.ko` / `MPEFW` offload (`2048/2048` entries) intact using `mips_mips32` (non-MIPS16) OpenWrt 19.07.1 packages.
 - **Fast `/pro/` Console + Classic LuCI Material:** Installable PWA (`EN/FR/DE/ES`, `651` keys × 4 langs, dark/light, `⌘K` palette, Kiosk mode) with Setup Wizard, direct Primary SSID / Radio / TX `%` / MAC filter / LAN / Guest VLAN / Wi-Fi Schedule editors, Walk-Test, and Wi-Fi QR generator.
 - **Native C Telemetry (`i29prod` v2.0.0):** Zero-fork `nl80211` station polling (`~1 MiB` RSS), 24 h in-RAM ring buffer (`0` flash writes), passive L2 ARP + `.lan` client naming, and Mini-SmokePing.
-- **Hardened & Decloudified Stack:** Dropbear SSH, ECDSA P-256 HTTPS (`redirect_https=1`), `60 s` anti-lockout `configGuard` + `S09` early-boot rollback, `iptables` rate-limiting, Mini-IDS MAC allowlist, and vendor cloud/cron/15-min RF scan cleanup (`iw_scan.sh`).
+- **Hardened & Decloudified Stack:** Dropbear `2026.95` SSH (Ed25519 + ML-KEM-768 PQ KEX), ECDSA P-256 HTTPS (`redirect_https=1`), `60 s` anti-lockout `configGuard` + `S09` early-boot rollback, `iptables` rate-limiting, Mini-IDS MAC allowlist, and vendor cloud/cron/15-min RF scan cleanup (`iw_scan.sh`).
 - **Homelab Observability:** Fail-closed Bearer-only Prometheus (`/cgi-bin/metrics`) and JSON (`/cgi-bin/status.json`) endpoints, Grafana dashboard, Home Assistant YAML, and `ntfy.sh` / Webhook push alerts.
 - **Reproducible Tooling & CI:** Pure-Python `.ipk` + non-destructive `upgrade.sh` packager, GitHub Actions `.bin` builder, Docker build container, C ASan/UBSan tests (`8/8`), and Playwright Chromium E2E tests.
 
@@ -25,7 +25,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 | Scope | Status | Verification Details |
 |---|---|---|
 | **Unlock Image (`build_final.py`)** | **Tested on Real Hardware** | Flashed via stock Tenda `V1.0.0.8(1975)` web UI on `i29 V1.0`; `/rom` Telnet unlock + clean JFFS2 `/overlay` verified. |
-| **Full Pro `/overlay` Stack (`deploy_pro_stack.sh` + `harden_pro.sh`)** | **Tested on Real Hardware** | `mips_mips32` zero-MIPS16 `.ipk`s, Dropbear key-only SSH, ECDSA P-256 HTTPS + redirect, LuCI Material, `/pro/` SPA (`49/49` RPCs), `i29prod` v2.0.0 (`nl80211`, ARP `.lan`, SmokePing) running live in AP Bridge mode. |
+| **Full Pro `/overlay` Stack (`deploy_pro_stack.sh` + `harden_pro.sh`)** | **Tested on Real Hardware** | `mips_mips32` zero-MIPS16 `.ipk`s, Dropbear `2026.95` key-only SSH (Ed25519 + ML-KEM-768 PQ KEX), ECDSA P-256 HTTPS + redirect, LuCI Material, `/pro/` SPA (`49/49` RPCs), `i29prod` v2.0.0 (`nl80211`, ARP `.lan`, SmokePing) running live in AP Bridge mode. |
 | **Editors, Safety Guards & Endpoints** | **Tested on Real Hardware** | Primary SSID / Radio / TX `%` / MAC filter / LAN editors, `60 s` `configGuard` + `S09i29-rollback`, symlink-safe `restoreBackup`, fail-closed Bearer `/cgi-bin/metrics` & `/cgi-bin/status.json` verified live. |
 | **Hardening, Offload & Stress Tests** | **Tested on Real Hardware** | Decloudification, `iw_scan.sh` neutralization, `steerd` + `msgd`/`msgagent`, RPS on `CPU1`, AP kernel module reclaim, cold-reboot persistence, `iperf3`, and thermal stress verified live. |
 | **Wi-Fi Router Mode (`AP Bridge → Router` cutover)** | **CI / Static / Negative Only** | Input/VLAN validation tested live (safe negative checks), UI & `60 s` guard verified in Playwright E2E, `td_client_ip` `:67` stop/restore wired in code — **live NAT/DHCP Router cutover not run on production AP**. |
@@ -38,7 +38,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 | Area | Stock Tenda i29 V1.0 | i29 OpenWrt Pro |
 |---|---|---|
 | **Web UI & Telemetry** | GoAhead HTTP + vendor forms | Minified `/pro/` PWA (`4` langs, `49/49` RPCs) + LuCI Material + `i29prod` C daemon |
-| **Remote Access & TLS** | Telnet locked, HTTP only | Dropbear SSH (`:22`) + `mbedtls` ECDSA P-256 HTTPS (`:443`) + `redirect_https=1` |
+| **Remote Access & TLS** | Telnet locked, HTTP only | Dropbear `2026.95` SSH (`:22`, Ed25519 + PQ KEX) + `mbedtls` ECDSA P-256 HTTPS (`:443`) + `redirect_https=1` |
 | **Vendor Cloud & Cron** | Cloud daemons, Sunday reboot, 15-min scan | Decloudified (`steerd` local IPC kept), forced reboot & periodic scan removed |
 | **Safety & Rollback** | None | `iptables` rate-limits, `60 s` `configGuard`, `S09` boot rollback, `.tar.gz` backup/restore |
 | **Wi-Fi 6 & PPA Offload** | `mtlk.ko` + Intel `PPA/MPEFW` | 100 % preserved + Direct SSID / Radio / TX `%` / MAC Filter / Guest VLAN / Schedule |

@@ -12,7 +12,7 @@ Technical rules and verified invariants for any contributor or AI agent working 
 ## Binary & Architecture Constraints
 
 - **Target SoC:** Intel/Lantiq **GRX350/GRX500 (`xrx500`)**, `MIPS interAptiv (multi) V2.0`, big-endian MIPS32r2, `musl` soft-float (`ld-musl-mips-sf.so.1`), `128 MiB` usable RAM (`mem=128M@512M`), `16 MiB` SPI NOR.
-- **ZERO MIPS16 instructions:** The i29 CPU implements `dsp mt eva` ASEs and **does not support MIPS16e**. Always fetch `mips_mips32` (`0x50001005`) packages from OpenWrt 19.07.1 — never `mips_24kc` (`0x74001005` causes `Bus error` / `SIGBUS`, except `dropbear` which happens to be `0x70001005`).
+- **ZERO MIPS16 instructions:** The i29 CPU implements `dsp mt eva` ASEs and **does not support MIPS16e**. Always fetch `mips_mips32` (`0x50001005`) packages from OpenWrt 19.07.1 or compile with `-EB -march=mips32 -mno-mips16 -msoft-float` — never use `mips_24kc` MIPS16 (`0x74001005`, causes `Bus error` / `SIGBUS`).
 - **Keep the factory `4.9.206` kernel byte-identical (`0x40..0x200040`):** Internal kernel uImage uses standard zlib CRC32 and boots Wi-Fi 6 (`mtlk.ko`) + Intel PPA hardware offload (`ppa_api.ko`, `MPEFW` on CPU#3).
 - **Preserve critical runtime invariants:**
   - `lib/modules/4.9.206/mtlk.ko`, `ppa_api.ko`, `/lib/firmware/*`

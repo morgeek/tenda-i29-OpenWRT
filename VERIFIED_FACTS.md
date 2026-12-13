@@ -12,7 +12,7 @@ Authoritative technical reference combining **static binary reverse engineering*
 | **CPU Model & ASEs** | `MIPS interAptiv (multi) V2.0`, `3` Linux CPUs (`cpu@3` reserved for MPEFW), `ASEs: dsp mt eva` (**NO MIPS16**) | `/proc/cpuinfo` |
 | **Usable RAM** | `121 712 KiB` (`mem=128M@512M` in kernel cmdline, `~37.4 MiB` available after debloat) | `free -m`, `/proc/cmdline` |
 | **SPI NOR Flash (`16 MiB`)** | `mtd0` (16M), `mtd1` uboot (512K), `mtd2/3` ubootconfigA/B (128K), `mtd4` calibration (256K), `mtd5` kernel (2M), `mtd6` rootfs (12M), `mtd7` rootfs_data (3M JFFS2), `mtd8` res (1M) | `/proc/mtd` |
-| **Overlay (`/dev/mtdblock7`)** | `3.0 MiB` total; `~1.7 MiB` used (`~1.3 MiB` free) with Core Pro + LuCI + Material + `i29prod` v2.0.0 + minified `/pro/` | `df -h /overlay` |
+| **Overlay (`/dev/mtdblock7`)** | `3.0 MiB` total; `~1.8 MiB` used (`~1.2 MiB` free) with Core Pro (`Dropbear 2026.95`) + LuCI + Material + `i29prod` v2.0.0 + minified `/pro/` | `df -h /overlay` |
 | **Intel PPA Offload** | LAN Acceleration `enabled`, WAN Acceleration `enabled` (`2048`/`2048` entries, `0` collisions) | `ppacmd status` |
 | **Wi-Fi 6 Radios (`mtlk.ko`)** | `wlan2.1` (5 GHz, ch 40, `160 MHz`, 30 dBm) + `wlan0.1` (2.4 GHz, ch 13, `20 MHz`, 30 dBm) | `iw dev` |
 | **Radio Temperature (`gPVT`)** | `77–78 °C` under idle/22-23 stations (`limitTemperature.sh` throttles at `105–110 °C`) | `iw wlan0 iwlwav gPVT` |
@@ -23,7 +23,7 @@ Authoritative technical reference combining **static binary reverse engineering*
 ## 2. Package Architecture Rule (Hardware-Proven)
 
 - **Why `mips_24kc` fails with `Bus error` (`SIGBUS`):** OpenWrt 19.07.1 `mips_24kc` packages are built with `-mips16` (`e_flags = 0x74001005`, `EF_MIPS_ARCH_ASE_M16`). Because the i29's `MIPS interAptiv` CPU does not implement MIPS16e, `dnsmasq`, `iperf3`, and `https-dns-proxy` from `mips_24kc` immediately raise `Bus error` (`exit 138`).
-- **Working binary target:** OpenWrt 19.07.1 **`mips_mips32`** (`e_flags = 0x50001005`, big-endian `musl` soft-float, **0 % MIPS16**). `dropbear_2019.78-2_mips_24kc.ipk` happens to lack MIPS16 (`0x70001005`) and also runs cleanly.
+- **Working binary target:** OpenWrt 19.07.1 **`mips_mips32`** (`e_flags = 0x50001005`, big-endian `musl` soft-float, **0 % MIPS16**), plus custom CI-built `dropbear_2026.95-1_mips_mips32.ipk` (`e_flags = 0x70001005`, zero MIPS16, `-march=mips32 -mno-mips16`).
 - **Target feed for `libiwinfo`:** `19.07.1/targets/brcm63xx/generic/packages/` provides non-MIPS16 `libiwinfo20181126` and `libiwinfo-lua` (`mips_mips32`).
 
 ---

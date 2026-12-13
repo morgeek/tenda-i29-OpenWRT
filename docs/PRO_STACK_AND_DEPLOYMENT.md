@@ -4,11 +4,11 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 ---
 
-## 1. Core Pro Stack (`packages/`, 7 `.ipk`s, `335,033` B ≈ `327.2 KiB`)
+## 1. Core Pro Stack (`packages/`, 7 `.ipk`s, `392,832` B ≈ `383.6 KiB`)
 
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
-| `dropbear_2019.78-2_mips_24kc.ipk` | 85,867 B | `0x70001005` (no) | SSH / SCP / SFTP — **verified live** | `40dc95d91673850f5c76c4608bd9f2b948c2295284b33ee84a6e133976fa41be` |
+| `dropbear_2026.95-1_mips_mips32.ipk` | 143,666 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `5adabd06f2a76a1eca0c46698014792feb0d1183a7af3ba2c8c31f9603d6ba84` |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `dnsmasq`/`rpcd` dep (coexists with `/lib/libubus.so`) | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
 | `dnsmasq_2.80-16.3_mips_mips32.ipk` | 119,924 B | `0x50001005` (no) | Local DHCP / DNS — **verified live** | `a14104f681730087a9333b4070a59bba8fe9de99349cfc7eb303f6db30983635` |
 | `iperf3_3.7-1_mips_mips32.ipk` | 44,743 B | `0x50001005` (no) | Wi-Fi 6 / PPA throughput test — **verified live** | `3606bd69e4298cc67caadf2ad88174432348ff7e0da1d93c8126dfa5f0165bb` |
@@ -78,10 +78,10 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
    /etc/init.d/dnsmasq disable 2>/dev/null || true
    /etc/init.d/https-dns-proxy disable 2>/dev/null || true
    ```
-3. **Enable Dropbear SSH and close Telnet (`macOS` clients need `ssh-rsa` for Dropbear 2019.78):**
+3. **Enable Dropbear `2026.95` SSH and close Telnet (supports Ed25519 + ML-KEM-768 PQ KEX natively on modern `macOS`/Linux OpenSSH):**
    ```sh
    /etc/init.d/dropbear enable && /etc/init.d/dropbear start
-   # Verify: ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa root@<ROUTER_IP>
+   # Verify: ssh root@<ROUTER_IP>
    /etc/init.d/telnet disable && /etc/init.d/telnet stop
    ```
 4. **Install LuCI + Material + `luci-app-i29-pro` (test on port `8080` first, then cut over to `80`):**

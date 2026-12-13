@@ -65,10 +65,10 @@ Using a `shell_command` over Dropbear SSH (with key authentication):
 ```yaml
 shell_command:
   i29_led_off: >-
-    ssh -i /config/.ssh/id_i29 -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=accept-new
+    ssh -i /config/.ssh/id_i29 -o StrictHostKeyChecking=accept-new
     root@192.168.1.1 'ubus call i29pro setLed "{\"mode\":\"off\"}"'
   i29_led_on: >-
-    ssh -i /config/.ssh/id_i29 -o HostKeyAlgorithms=+ssh-rsa -o StrictHostKeyChecking=accept-new
+    ssh -i /config/.ssh/id_i29 -o StrictHostKeyChecking=accept-new
     root@192.168.1.1 'ubus call i29pro setLed "{\"mode\":\"on\"}"'
 ```
 

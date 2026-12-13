@@ -25,7 +25,7 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 ### Remaining Open Items (Post-Release Backlog)
 - **P0 #1 (`v3.0.0` legacy binary policy & rebuild):** For the next release (`v4.0.0`), ensure release assets exclude weak default credentials (or keep firmware builds workflow-only per user preference).
-- **P1 #9 (Modernized Dropbear / mbedtls):** Cross-compiling current upstream `Dropbear` (`2024+` w/ post-quantum KEX `sntrup761`/`mlkem768`) & newer TLS remains tracked in *2026 Modernization Candidates* #1 below.
+- **P1 #9 (Modernized Dropbear — Resolved, mbedtls open):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, ML-KEM-768 / `sntrup761` post-quantum KEX, `/etc/dropbear/authorized_keys` support) in GitHub Actions (`.github/workflows/build-dropbear.yml`) and verified live on `192.168.1.7`. Upgrading bundled `mbedtls` remains an optional future item.
 - **P1 #13 / P2 #14 / P2 #16:** Periodic `mtlk` vs `nl80211` station field audit, `hostapd` syslog noise profiling, and idle SoC thermal characterization remain low-priority hardware tuning notes (`limitTemperature.sh` stays untouched).
 
 ---
@@ -73,9 +73,8 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 Software-only enhancements that remain potentially achievable within the locked `4.9.206` kernel + `mips_mips32` ABI + `128 MiB` RAM / `3 MiB` JFFS2 overlay envelope (pending per-item feasibility checks):
 
-1. **Modern Cross-Compiled Dropbear SSH (Post-Quantum KEX `sntrup761` / `mlkem768`) — now a security item, see audit item 9:**
-   - *Goal:* Replace OpenWrt `19.07.1` `dropbear 2019.78` with a current upstream `Dropbear` release (`2024.85+` / `2025.xx`) compiled `-EB -march=mips32 -mno-mips16 -msoft-float` against the `19.07` `musl 1.1.x` toolchain to eliminate modern OpenSSH `store now, decrypt later` warnings and modernize ciphers/KEX.
-   - *Feasibility checks:* musl `1.1.24` header/API compatibility, stripped binary + multi-call footprint fit inside live `/overlay` (`<= 300 KiB`) & SquashFS, and zero MIPS16 (`e_flags`) / ABI verification.
+1. **Modern Cross-Compiled Dropbear SSH (`2026.95`, Post-Quantum KEX `mlkem768` / `sntrup761`) — Completed & Verified Live:**
+   - *Delivered:* Replaced OpenWrt `19.07.1` `dropbear 2019.78` with **`dropbear 2026.95`** cross-compiled via `.github/workflows/build-dropbear.yml` (`-EB -march=mips32 -mno-mips16 -msoft-float`, `280,792 B`, zero MIPS16, zero `libz` dependency) with OpenWrt `/etc/dropbear/authorized_keys` convention, `ssh-ed25519` host key generation, and `mlkem768x25519-sha256` PQ KEX verified live on `Tenda i29 V1.0` with zero OpenSSH warnings (`packages/dropbear_2026.95-1_mips_mips32.ipk`).
 2. **HTTP -> HTTPS Redirect (default on, see audit item 6) & Automated ACME (Let's Encrypt `DNS-01`) TLS Renewal:**
    - *Goal:* Expose `uhttpd.main.redirect_https` + web session timeout controls under `Admin & Security` (Protected by `60 s` Config Guard), and optionally integrate a lightweight POSIX `/bin/sh` ACME client (`acme.sh` DNS-01 or minimal wrapper) so private LAN APs can renew trusted TLS certificates automatically instead of manual PEM paste.
    - *Feasibility checks:* `uhttpd` `mbedtls` live reload behavior with `redirect_https=1`, flash/RAM footprint of any ACME helper & CA bundle (`ca-certificates`), and cron renewal reliability with `0` unnecessary flash writes.
