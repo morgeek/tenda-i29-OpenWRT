@@ -30,6 +30,10 @@ This document captures verified hardware quick wins already delivered and concre
 - **Track 5 Completed — `i29prod` v2.0.0 Zero-Fork (`nl80211`), Mini-SmokePing, Mini-IDS, Band Steering, Wi-Fi Schedule, `.ipk` Packager & Playwright E2E CI:**
   - Upgraded `i29prod` to **v2.0.0** with direct `AF_NETLINK` / `nl80211` `NL80211_CMD_GET_STATION` polling (`0` fast-loop forks, `972 KiB` RSS, `~27–30.5 ms` fast collect — `-70 %` vs v1.3.0), startup hardware capability detection (`MTLK`/`PPA`/`GSWIP`/`EIP-97`), non-blocking Mini-SmokePing (gateway + `1.1.1.1` RTT/loss + 24 h history SVG chart), and `7/7` host ASan/UBSan C suites.
   - Added Mini-IDS unknown Wi-Fi MAC allowlist (`/etc/i29pro_known_macs`, `manageKnownMacs`), Band Steering UI/RPC (`setBandSteering`), Wi-Fi Night Schedule (`setWifiSchedule`), `⌘K` Command Palette, Wallboard Kiosk mode, 1-click `.tar.gz` config restore (`restoreBackup`), custom PEM TLS upload (`uploadTlsCert`), Remote Syslog, anonymized diagnostic export, native `ntfy.sh` push alerts, Grafana v4 (**16 panels** + `$instance` Multi-AP), ready-to-paste HA YAML, pure-Python `.ipk` + `upgrade.sh` packager (`tools/build_packages.py`), and headless Playwright Chromium E2E CI (`tests/e2e_demo.mjs`, `42/42` RPCs, `500` keys/lang).
+- **Track 6 Completed — UI/UX Overhaul, In-Console Primary SSID/Radio/MAC/LAN Editors & Boot-Safe `iw_scan.sh` Neutralization:**
+  - Upgraded `/pro/` layout and visualizations: symmetric **3×2 KPI grid** (no orphan 6th card), crisp SVG icons across all 10 sidebar navigation entries, shared `1h/6h/24h` telemetry window bar above aligned chart cards, full-width responsive SVG charts (`preserveAspectRatio="none"`, `vector-effect="non-scaling-stroke"`, dynamic X-scaling from sample count, translucent area fill, and Y-axis scale labels), and an interactive **Client Detail `<dialog>` modal** (`Details` button -> Rename, Walk-Test, Approve IDS, Deny MAC, Kick).
+  - Added direct `60 s`-guarded editors in [`rpcd/i29pro`](../luci-app-i29-pro/usr/libexec/rpcd/i29pro) & `/pro/` (**`46/46` wired RPCs**, **`552` keys × 4 langs**) without ever exposing Wi-Fi secrets in `getStatus`: **`setPrimarySsid`** (`radio1_0`/`radio0_0`: SSID, WPA2/WPA3-SAE/Mixed/Open, optional passphrase with Show/Hide toggle, `maxassoc`, hidden, isolation, enable), **`setRadioConfig`** (channel/ACS, `VHT20/40/80/160`/Auto, hardware-clamped TX power, regulatory country), **`setMacFilter`** (`allow`/`deny`/`disabled` mapped to `macfilter_en` + `macfilter` + `maclist`), and **`setLanConfig`** (static/DHCP IPv4, netmask, gateway, DNS on `br-lan`).
+  - Stubbed `/etc/sh/iw_scan.sh` (`exit 0`), added zero-write steady-state auto-strip in [`tools/i29-health-guard.sh`](../tools/i29-health-guard.sh), and neutralized `# td acs schedule` inside SquashFS in [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py), preserving `/lib/netifd/wireless/mac80211.sh` untouched on live overlays while preventing 15-min background RF scans across cold reboots.
 
 ---
 
@@ -38,6 +42,26 @@ This document captures verified hardware quick wins already delivered and concre
 - **GSWIP direct `/dev/switch_api/{0,1}` `ioctl()` in `i29prod` (`30 s` medium/slow path):** See [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md).
 - **Router-Mode `strongSwan` IPSec offload via `SafeXcel` `EIP-97`:** For users deploying i29 as a main VPN router rather than an AP.
 - **Hardware Flash Verification of `i29_pro.bin`:** `i29_pro.bin` passes wrapper, kernel, and SquashFS verification; community serial/flash-test feedback will remove the *not yet flash-tested* caveat.
+
+### 2026 Modernization Candidates (Feasibility Review Queue)
+
+Software-only enhancements that remain potentially achievable within the locked `4.9.206` kernel + `mips_mips32` ABI + `128 MiB` RAM / `3 MiB` JFFS2 overlay envelope (pending per-item feasibility checks):
+
+1. **Modern Cross-Compiled Dropbear SSH (Post-Quantum KEX `sntrup761` / `mlkem768`):**
+   - *Goal:* Replace OpenWrt `19.07.1` `dropbear 2019.78` with a current upstream `Dropbear` release (`2024.85+` / `2025.xx`) compiled `-EB -march=mips32 -mno-mips16 -msoft-float` against the `19.07` `musl 1.1.x` toolchain to eliminate modern OpenSSH `store now, decrypt later` warnings and modernize ciphers/KEX.
+   - *Feasibility checks:* musl `1.1.24` header/API compatibility, stripped binary + multi-call footprint fit inside live `/overlay` (`<= 300 KiB`) & SquashFS, and zero MIPS16 (`e_flags`) / ABI verification.
+2. **HTTP -> HTTPS Redirect Toggle & Automated ACME (Let's Encrypt `DNS-01`) TLS Renewal:**
+   - *Goal:* Expose `uhttpd.main.redirect_https` + web session timeout controls under `Admin & Security` (Protected by `60 s` Config Guard), and optionally integrate a lightweight POSIX `/bin/sh` ACME client (`acme.sh` DNS-01 or minimal wrapper) so private LAN APs can renew trusted TLS certificates automatically instead of manual PEM paste.
+   - *Feasibility checks:* `uhttpd` `mbedtls` live reload behavior with `redirect_https=1`, flash/RAM footprint of any ACME helper & CA bundle (`ca-certificates`), and cron renewal reliability with `0` unnecessary flash writes.
+3. **IPv6 Dual-Stack Visibility & Management in `/pro/`:**
+   - *Goal:* Surface IPv6 addresses, neighbor discovery (`ip -6 neigh`), IPv6 routes, and `lan6` (`dhcpv6`/`SLAAC` client) settings in `Interfaces & DNS` / `Routes & Conntrack` (read-only telemetry first, optional managed `lan6` config under `60 s` Guard).
+   - *Feasibility checks:* Verify which IPv6 kernel modules (`ipv6`, `ip6_tables`) remain loaded in AP mode, whether Intel `ppa_api.ko` / `MPEFW` accelerates IPv6 bridging cleanly on `4.9.206`, and whether `/usr/libexec/rpcd/i29pro` parses `/proc/net/ipv6_route` & `/proc/net/if_inet6` cleanly without bloating fast loops.
+4. **PPSK (Per-Passphrase Dynamic VLAN via `wpa_psk_file`) & 802.1X / RADIUS:**
+   - *Goal:* Allow a single SSID to dynamically assign devices to different VLANs (`IoT`, `Guest`, `Trusted`) based on passphrase (PPSK) or Enterprise 802.1X / RADIUS, reducing SSID beacon overhead (`<= 2` SSIDs).
+   - *Feasibility checks:* Inspect stock Tenda `/usr/sbin/hostapd` binary compile flags & `/lib/netifd/hostapd.sh` support for `wpa_psk_file` + `vlanid=` / `dynamic_vlan`, and test whether WAV600 `mtlk.ko` + Intel GSWIP/PPA VLAN bridging properly tags/forwards per-STA VLAN traffic on `4.9.206`.
+5. **Full Per-Port Ethernet QVLAN & PVID Editor in `/pro/`:**
+   - *Goal:* Move the remaining stock `qvlan` / OpenWrt switch VLAN matrix controls (`eth1` uplink trunk/tagged VLANs, `eth0_4` access PVID/untagged port, `mgr_vlan`, and per-SSID `vlanid` mapping) directly into `Wi-Fi, VLAN & RF` under `60 s` Config Guard so even complex VLAN topologies never require Classic LuCI.
+   - *Feasibility checks:* Verify exact interaction between `/etc/config/vlan` (`vlan` vendor daemon/script vs `switch_cli` GSWIP `GSW_VLAN_*`), `network` bridge interfaces (`br-lan.<vid>`), and safe rollback snapshots in `do_config_guard`.
 
 ---
 
