@@ -43,6 +43,8 @@ jobs:
         run: |
           node --check luci-app-i29-pro/www/pro/i18n.js
           node --check luci-app-i29-pro/www/pro/app.js
+          node --check docs/demo/mock-ubus.js
+          node --check tests/e2e_demo.mjs
           python3 tools/minify_pro.py --use-esbuild luci-app-i29-pro/www/pro /tmp/pro-min
           node --check /tmp/pro-min/i18n.js
           node --check /tmp/pro-min/app.js
@@ -143,3 +145,30 @@ jobs:
                           assert (e_flags & 0x04000000) == 0, f"MIPS16 bit set in {p}:{m.name} (0x{e_flags:08x})"
           print(f"Verified {len(ipks)} IPKs, {checked} ELFs, zero MIPS16.")
           PY
+
+  e2e-demo:
+    runs-on: ubuntu-24.04
+    needs: validate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Assemble minified /pro/ interactive demo site
+        run: |
+          rm -rf _site
+          python3 tools/minify_pro.py --use-esbuild luci-app-i29-pro/www/pro _site
+          cp docs/demo/mock-ubus.js _site/mock-ubus.js
+          python3 - <<'PY'
+          p = "_site/index.html"
+          s = open(p, encoding="utf-8").read()
+          assert '<script src="i18n.js">' in s
+          s = s.replace('<script src="i18n.js">', '<script src="mock-ubus.js"></script><script src="i18n.js">', 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+      - name: Install Playwright Chromium & run automated E2E tests
+        run: |
+          mkdir -p /tmp/pw
+          npm install --prefix /tmp/pw --no-save playwright@1.50.0
+          /tmp/pw/node_modules/.bin/playwright install chromium
+          SITE_DIR="$PWD/_site" NODE_PATH=/tmp/pw/node_modules node tests/e2e_demo.mjs

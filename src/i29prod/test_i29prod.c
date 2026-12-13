@@ -166,17 +166,66 @@ static void test_ping_parser(void)
 	assert(!ps.ok && ps.loss_pct == 100);
 }
 
+static size_t put_tlv(uint8_t *buf, uint16_t type, const void *pay, size_t len)
+{
+	struct i29_nla_hdr h = { (uint16_t)(sizeof(h) + len), type };
+	size_t aligned = I29_NLA_ALIGN(h.nla_len);
+	memset(buf, 0, aligned);
+	memcpy(buf, &h, sizeof(h));
+	if (len && pay)
+		memcpy(buf + sizeof(h), pay, len);
+	return aligned;
+}
+
+static void test_nl80211_parser(void)
+{
+	uint8_t pkt[256], sta_info[192], rate_info[32];
+	size_t roff = 0, ioff = 0, poff = 0;
+	uint8_t mac[6] = { 0xa4, 0x83, 0xe7, 0x11, 0x22, 0x33 };
+	int8_t sig = -54;
+	uint32_t inact = 42, ret = 7, fail = 1, conn = 1234, r32 = 12010;
+	uint64_t rxb = 5000000000ULL, txb = 9000000000ULL;
+	struct station_info st;
+
+	roff += put_tlv(rate_info + roff, 5, &r32, sizeof(r32)); /* BITRATE32: 1201.0 Mbps */
+	ioff += put_tlv(sta_info + ioff, 1, &inact, sizeof(inact));
+	ioff += put_tlv(sta_info + ioff, 7, &sig, sizeof(sig));
+	ioff += put_tlv(sta_info + ioff, 8, rate_info, roff);
+	ioff += put_tlv(sta_info + ioff, 11, &ret, sizeof(ret));
+	ioff += put_tlv(sta_info + ioff, 12, &fail, sizeof(fail));
+	ioff += put_tlv(sta_info + ioff, 16, &conn, sizeof(conn));
+	ioff += put_tlv(sta_info + ioff, 23, &rxb, sizeof(rxb));
+	ioff += put_tlv(sta_info + ioff, 24, &txb, sizeof(txb));
+
+	poff += put_tlv(pkt + poff, 6, mac, sizeof(mac));
+	poff += put_tlv(pkt + poff, 21 | 0x8000u, sta_info, ioff); /* NLA_F_NESTED */
+
+	assert(parse_nl80211_sta_payload(pkt, poff, &st));
+	assert(strcmp(st.mac, "a4:83:e7:11:22:33") == 0);
+	assert(st.has_signal && st.signal == -54);
+	assert(st.tx_mbps > 1200.9 && st.tx_mbps < 1201.1);
+	assert(st.rx_bytes == 5000000000ULL && st.tx_bytes == 9000000000ULL);
+	assert(st.tx_retries == 7 && st.tx_failed == 1 && st.connected_sec == 1234);
+
+	/* Malformed/truncated resilience */
+	uint8_t bad[8] = { 0xff, 0x00, 0x06, 0x00, 1, 2, 3, 4 };
+	assert(!parse_nl80211_sta_payload(bad, sizeof(bad), &st));
+	assert(!parse_nl80211_sta_payload(pkt, 5, &st));
+}
+
 int main(void)
 {
 	(void)i29_obj;
 	(void)t_med;
 	(void)t_slow;
+	init_default_watch_if();
 	test_ipv4_sanitizer();
 	test_mac_helpers();
 	test_mtlk_and_gswip_parsers();
 	test_ring_buffer_wraparound();
 	test_scheduler_prom_and_health();
 	test_ping_parser();
-	printf("i29prod unit tests PASSED (6/6 suites, ASan/UBSan clean).\n");
+	test_nl80211_parser();
+	printf("i29prod unit tests PASSED (7/7 suites, ASan/UBSan clean).\n");
 	return 0;
 }

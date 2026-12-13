@@ -16,6 +16,13 @@
 #include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <net/if.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <linux/genetlink.h>
+#include <linux/netlink.h>
+#endif
 
 #include <libubox/blobmsg.h>
 #include <libubox/uloop.h>
@@ -25,7 +32,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "1.3.0"
+#define I29PROD_VERSION       "2.0.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -273,6 +280,17 @@ struct i29_state {
 	time_t last_fast_ts;
 	bool idle_mode;
 	int cur_fast_ms;
+
+	/* Hardware auto-detection & zero-fork nl80211 */
+	bool cap_mtlk;
+	bool cap_ppa;
+	bool cap_gswip;
+	bool cap_eip97;
+	bool nl_ready;
+	int nl_sock;
+	uint16_t nl80211_id;
+	uint32_t nl_seq;
+	char watch_if[MAX_NETDEVS][24];
 };
 
 static struct i29_state g;
@@ -283,9 +301,14 @@ static struct uloop_timeout t_slow;
 static struct uloop_timeout t_reconn;
 static struct blob_buf b;
 
-static const char *const WATCH_IF[MAX_NETDEVS] = {
-	"eth1", "eth0_4", "br-lan", "wlan2.1", "wlan0.1"
-};
+static void init_default_watch_if(void)
+{
+	static const char *const DEF_IF[MAX_NETDEVS] = {
+		"eth1", "eth0_4", "br-lan", "wlan2.1", "wlan0.1"
+	};
+	for (int i = 0; i < MAX_NETDEVS; i++)
+		snprintf(g.watch_if[i], sizeof(g.watch_if[i]), "%s", DEF_IF[i]);
+}
 
 static double now_ms(void)
 {
@@ -685,7 +708,7 @@ static void collect_leds_and_rollback(void)
 static int find_netdev_idx(const char *ifn)
 {
 	for (int i = 0; i < MAX_NETDEVS; i++) {
-		if (strcmp(WATCH_IF[i], ifn) == 0)
+		if (g.watch_if[i][0] && strcmp(g.watch_if[i], ifn) == 0)
 			return i;
 	}
 	return -1;
@@ -697,6 +720,8 @@ static void read_gswip_rmon(int dev, int port_id, struct netdev_info *nd,
 	char cmd[80];
 	uint64_t rxb = 0, txb = 0, fcs = 0, rxd = 0, txd = 0;
 
+	if (!g.cap_gswip)
+		return;
 	snprintf(cmd, sizeof(cmd),
 		 "switch_cli dev=%d GSW_RMON_PORT_GET nPortId=%d 2>/dev/null",
 		 dev, port_id);
@@ -731,7 +756,7 @@ static void collect_netdev_and_rmon(bool refresh_rmon)
 	memset(g.netdevs, 0, sizeof(g.netdevs));
 	for (int i = 0; i < MAX_NETDEVS; i++)
 		str_copy(g.netdevs[i].name, sizeof(g.netdevs[i].name),
-			 WATCH_IF[i]);
+			 g.watch_if[i]);
 
 	if (!refresh_rmon) {
 		for (int i = 0; i < 2; i++) {
@@ -794,7 +819,8 @@ static void collect_temp(void)
 	char *p;
 	int raw = 0, tc = 0;
 
-	if (exec_cmd_buf("iw wlan0 iwlwav gPVT 2>/dev/null", buf, sizeof(buf)) > 0) {
+	if (g.cap_mtlk &&
+	    exec_cmd_buf("iw wlan0 iwlwav gPVT 2>/dev/null", buf, sizeof(buf)) > 0) {
 		p = strstr(buf, "gPVT:");
 		if (p && sscanf(p, "gPVT:%d %d", &raw, &tc) == 2) {
 			g.has_temp = true;
@@ -815,6 +841,8 @@ static int read_mtlk_peer_flow(const char *ifname, struct peer_flow *pf, int cap
 	int count = 0;
 	struct peer_flow *cur = NULL;
 
+	if (!g.cap_mtlk)
+		return 0;
 	snprintf(path, sizeof(path), "/proc/net/mtlk/%s/PeerFlowStatus", ifname);
 	if (read_file_buf(path, buf, sizeof(buf)) <= 0)
 		return 0;
@@ -1002,6 +1030,440 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 	}
 }
 
+/* ---------- Startup Hardware Capability Auto-Detection ---------- */
+
+static void parse_uci_iface_override(const char *raw, const char *opt,
+				     char *dst, size_t dst_sz)
+{
+	char pat[64];
+	const char *p;
+
+	snprintf(pat, sizeof(pat), "option %s ", opt);
+	p = strstr(raw, pat);
+	if (!p)
+		return;
+	p = skip_ws(p + strlen(pat));
+	if (*p == '\'' || *p == '"') {
+		char q = *p++;
+		size_t i = 0;
+		while (*p && *p != q && i + 1 < dst_sz)
+			dst[i++] = *p++;
+		dst[i] = '\0';
+	} else {
+		size_t i = 0;
+		while (*p && !isspace((unsigned char)*p) && i + 1 < dst_sz)
+			dst[i++] = *p++;
+		dst[i] = '\0';
+	}
+}
+
+static void detect_hw_caps(void)
+{
+	static char buf[4096];
+	struct stat st;
+
+	init_default_watch_if();
+	g.cap_mtlk = (stat("/proc/net/mtlk", &st) == 0 && S_ISDIR(st.st_mode));
+	g.cap_ppa = (stat("/proc/ppa/api", &st) == 0 && S_ISDIR(st.st_mode));
+	g.cap_gswip = (access("/dev/switch_api/0", F_OK) == 0);
+	g.cap_eip97 = (read_file_buf("/proc/crypto", buf, sizeof(buf)) > 0 &&
+		       strstr(buf, "ltq_crypto") != NULL);
+
+	if (read_file_buf("/etc/config/i29pro", buf, sizeof(buf)) > 0) {
+		parse_uci_iface_override(buf, "uplink_iface", g.watch_if[0], sizeof(g.watch_if[0]));
+		parse_uci_iface_override(buf, "lan_iface", g.watch_if[1], sizeof(g.watch_if[1]));
+		parse_uci_iface_override(buf, "radio_5g", g.watch_if[3], sizeof(g.watch_if[3]));
+		parse_uci_iface_override(buf, "radio_24g", g.watch_if[4], sizeof(g.watch_if[4]));
+	}
+}
+
+/* ---------- Portable Pure-C nl80211 Attribute Parser ---------- */
+
+#define I29_NLA_ALIGN(n)   (((size_t)(n) + 3u) & ~(size_t)3u)
+#define I29_NLA_TYPE(t)    ((uint16_t)((t) & 0x3fffu))
+
+struct i29_nla_hdr {
+	uint16_t nla_len;
+	uint16_t nla_type;
+};
+
+static uint32_t parse_nl80211_bitrate_100kbps(const uint8_t *buf, size_t len)
+{
+	size_t off = 0;
+	uint32_t rate32 = 0;
+	uint16_t rate16 = 0;
+	bool has32 = false, has16 = false;
+
+	while (off + sizeof(struct i29_nla_hdr) <= len) {
+		struct i29_nla_hdr hdr;
+		size_t step, pay_len;
+		const uint8_t *pay;
+
+		memcpy(&hdr, buf + off, sizeof(hdr));
+		if (hdr.nla_len < sizeof(hdr) || off + hdr.nla_len > len)
+			break;
+		pay = buf + off + sizeof(hdr);
+		pay_len = hdr.nla_len - sizeof(hdr);
+		switch (I29_NLA_TYPE(hdr.nla_type)) {
+		case 1: /* NL80211_RATE_INFO_BITRATE (u16) */
+			if (pay_len >= sizeof(rate16)) {
+				memcpy(&rate16, pay, sizeof(rate16));
+				has16 = true;
+			}
+			break;
+		case 5: /* NL80211_RATE_INFO_BITRATE32 (u32) */
+			if (pay_len >= sizeof(rate32)) {
+				memcpy(&rate32, pay, sizeof(rate32));
+				has32 = true;
+			}
+			break;
+		default:
+			break;
+		}
+		step = I29_NLA_ALIGN(hdr.nla_len);
+		if (step == 0 || off + step > len)
+			break;
+		off += step;
+	}
+	return has32 ? rate32 : (has16 ? (uint32_t)rate16 : 0u);
+}
+
+static bool parse_nl80211_sta_payload(const uint8_t *buf, size_t len,
+				      struct station_info *st)
+{
+	size_t off = 0;
+	bool has_mac = false, has_info = false;
+	bool has_rx64 = false, has_tx64 = false;
+
+	memset(st, 0, sizeof(*st));
+	while (off + sizeof(struct i29_nla_hdr) <= len) {
+		struct i29_nla_hdr hdr;
+		size_t step, pay_len;
+		const uint8_t *pay;
+		uint16_t typ;
+
+		memcpy(&hdr, buf + off, sizeof(hdr));
+		if (hdr.nla_len < sizeof(hdr) || off + hdr.nla_len > len)
+			break;
+		pay = buf + off + sizeof(hdr);
+		pay_len = hdr.nla_len - sizeof(hdr);
+		typ = I29_NLA_TYPE(hdr.nla_type);
+
+		if (typ == 6 && pay_len >= 6) { /* NL80211_ATTR_MAC */
+			snprintf(st->mac, sizeof(st->mac),
+				 "%02x:%02x:%02x:%02x:%02x:%02x",
+				 pay[0], pay[1], pay[2], pay[3], pay[4], pay[5]);
+			has_mac = true;
+		} else if (typ == 21) { /* NL80211_ATTR_STA_INFO */
+			size_t ioff = 0;
+			has_info = true;
+			while (ioff + sizeof(struct i29_nla_hdr) <= pay_len) {
+				struct i29_nla_hdr ih;
+				size_t ipay_len, istep;
+				const uint8_t *ipay;
+				uint32_t u32;
+				uint64_t u64;
+				int8_t s8;
+
+				memcpy(&ih, pay + ioff, sizeof(ih));
+				if (ih.nla_len < sizeof(ih) || ioff + ih.nla_len > pay_len)
+					break;
+				ipay = pay + ioff + sizeof(ih);
+				ipay_len = ih.nla_len - sizeof(ih);
+				switch (I29_NLA_TYPE(ih.nla_type)) {
+				case 1: /* INACTIVE_TIME */
+					if (ipay_len >= 4) {
+						memcpy(&u32, ipay, 4);
+						st->inactive_ms = u32;
+					}
+					break;
+				case 2: /* RX_BYTES */
+					if (!has_rx64 && ipay_len >= 4) {
+						memcpy(&u32, ipay, 4);
+						st->rx_bytes = (uint64_t)u32;
+					}
+					break;
+				case 3: /* TX_BYTES */
+					if (!has_tx64 && ipay_len >= 4) {
+						memcpy(&u32, ipay, 4);
+						st->tx_bytes = (uint64_t)u32;
+					}
+					break;
+				case 7: /* SIGNAL */
+					if (ipay_len >= 1) {
+						memcpy(&s8, ipay, 1);
+						st->signal = (int)s8;
+						st->has_signal = true;
+					}
+					break;
+				case 8: { /* TX_BITRATE */
+					uint32_t r100 = parse_nl80211_bitrate_100kbps(ipay, ipay_len);
+					if (r100 > 0) {
+						st->tx_mbps = round1((double)r100 / 10.0);
+						snprintf(st->tx_bitrate, sizeof(st->tx_bitrate),
+							 "%.1f MBit/s", (double)r100 / 10.0);
+					}
+					break;
+				}
+				case 11: /* TX_RETRIES */
+					if (ipay_len >= 4) {
+						memcpy(&u32, ipay, 4);
+						st->tx_retries = u32;
+					}
+					break;
+				case 12: /* TX_FAILED */
+					if (ipay_len >= 4) {
+						memcpy(&u32, ipay, 4);
+						st->tx_failed = u32;
+					}
+					break;
+				case 16: /* CONNECTED_TIME */
+					if (ipay_len >= 4) {
+						memcpy(&u32, ipay, 4);
+						st->connected_sec = u32;
+					}
+					break;
+				case 23: /* RX_BYTES64 */
+					if (ipay_len >= 8) {
+						memcpy(&u64, ipay, 8);
+						st->rx_bytes = u64;
+						has_rx64 = true;
+					}
+					break;
+				case 24: /* TX_BYTES64 */
+					if (ipay_len >= 8) {
+						memcpy(&u64, ipay, 8);
+						st->tx_bytes = u64;
+						has_tx64 = true;
+					}
+					break;
+				default:
+					break;
+				}
+				istep = I29_NLA_ALIGN(ih.nla_len);
+				if (istep == 0 || ioff + istep > pay_len)
+					break;
+				ioff += istep;
+			}
+		}
+
+		step = I29_NLA_ALIGN(hdr.nla_len);
+		if (step == 0 || off + step > len)
+			break;
+		off += step;
+	}
+	return has_mac && has_info;
+}
+
+#ifdef __linux__
+static size_t nl_put_u32(uint8_t *dst, uint16_t type, uint32_t val)
+{
+	struct i29_nla_hdr h = { (uint16_t)(sizeof(h) + sizeof(val)), type };
+	size_t aligned = I29_NLA_ALIGN(h.nla_len);
+	memset(dst, 0, aligned);
+	memcpy(dst, &h, sizeof(h));
+	memcpy(dst + sizeof(h), &val, sizeof(val));
+	return aligned;
+}
+
+static size_t nl_put_str(uint8_t *dst, uint16_t type, const char *s)
+{
+	size_t slen = strlen(s) + 1;
+	struct i29_nla_hdr h = { (uint16_t)(sizeof(h) + slen), type };
+	size_t aligned = I29_NLA_ALIGN(h.nla_len);
+	memset(dst, 0, aligned);
+	memcpy(dst, &h, sizeof(h));
+	memcpy(dst + sizeof(h), s, slen);
+	return aligned;
+}
+
+static uint16_t nl_parse_family_id(const uint8_t *buf, size_t len)
+{
+	size_t off = 0;
+	while (off + sizeof(struct i29_nla_hdr) <= len) {
+		struct i29_nla_hdr h;
+		size_t step;
+		memcpy(&h, buf + off, sizeof(h));
+		if (h.nla_len < sizeof(h) || off + h.nla_len > len)
+			break;
+		if (I29_NLA_TYPE(h.nla_type) == CTRL_ATTR_FAMILY_ID &&
+		    h.nla_len >= sizeof(h) + 2) {
+			uint16_t id = 0;
+			memcpy(&id, buf + off + sizeof(h), sizeof(id));
+			return id;
+		}
+		step = I29_NLA_ALIGN(h.nla_len);
+		if (step == 0 || off + step > len)
+			break;
+		off += step;
+	}
+	return 0;
+}
+
+static bool nl80211_init(void)
+{
+	struct sockaddr_nl sa;
+	struct timeval tv = { 1, 0 };
+	int rcvbuf = 65536;
+	uint8_t req[128];
+	uint8_t resp[4096];
+	struct nlmsghdr *nlh;
+	struct genlmsghdr *gh;
+	size_t off;
+	ssize_t n;
+
+	if (g.nl_sock >= 0) {
+		close(g.nl_sock);
+		g.nl_sock = -1;
+	}
+	g.nl_ready = false;
+	g.nl80211_id = 0;
+
+	g.nl_sock = socket(AF_NETLINK, SOCK_RAW, NETLINK_GENERIC);
+	if (g.nl_sock < 0)
+		return false;
+
+	setsockopt(g.nl_sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	setsockopt(g.nl_sock, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
+	memset(&sa, 0, sizeof(sa));
+	sa.nl_family = AF_NETLINK;
+	if (bind(g.nl_sock, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+		close(g.nl_sock);
+		g.nl_sock = -1;
+		return false;
+	}
+
+	memset(req, 0, sizeof(req));
+	nlh = (struct nlmsghdr *)req;
+	gh = (struct genlmsghdr *)(req + NLMSG_HDRLEN);
+	nlh->nlmsg_type = GENL_ID_CTRL;
+	nlh->nlmsg_flags = NLM_F_REQUEST;
+	nlh->nlmsg_seq = ++g.nl_seq;
+	gh->cmd = CTRL_CMD_GETFAMILY;
+	gh->version = 1;
+	off = NLMSG_HDRLEN + GENL_HDRLEN;
+	off += nl_put_str(req + off, CTRL_ATTR_FAMILY_NAME, "nl80211");
+	nlh->nlmsg_len = (uint32_t)off;
+
+	if (send(g.nl_sock, req, nlh->nlmsg_len, 0) < 0)
+		return false;
+
+	n = recv(g.nl_sock, resp, sizeof(resp), 0);
+	if (n < (ssize_t)NLMSG_HDRLEN)
+		return false;
+
+	for (nlh = (struct nlmsghdr *)resp;
+	     NLMSG_OK(nlh, (unsigned int)n);
+	     nlh = NLMSG_NEXT(nlh, n)) {
+		if (nlh->nlmsg_type == NLMSG_ERROR ||
+		    nlh->nlmsg_seq != g.nl_seq ||
+		    nlh->nlmsg_len < NLMSG_HDRLEN + GENL_HDRLEN)
+			continue;
+		uint16_t fid = nl_parse_family_id(
+			(const uint8_t *)nlh + NLMSG_HDRLEN + GENL_HDRLEN,
+			nlh->nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN);
+		if (fid != 0) {
+			g.nl80211_id = fid;
+			g.nl_ready = true;
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool collect_radio_stations_nl80211(const struct radio_info *rad,
+					   const struct host_entry *arp, int n_arp,
+					   const struct peer_flow *pflow, int n_pf)
+{
+	uint8_t req[128];
+	static uint8_t resp[32768];
+	struct nlmsghdr *nlh;
+	struct genlmsghdr *gh;
+	unsigned int ifidx;
+	size_t off;
+	uint32_t seq;
+	bool done = false;
+
+	if (!g.nl_ready || g.nl_sock < 0 || !g.nl80211_id)
+		return false;
+
+	ifidx = if_nametoindex(rad->ifname);
+	if (ifidx == 0)
+		return false;
+
+	memset(req, 0, sizeof(req));
+	nlh = (struct nlmsghdr *)req;
+	gh = (struct genlmsghdr *)(req + NLMSG_HDRLEN);
+	seq = ++g.nl_seq;
+	nlh->nlmsg_type = g.nl80211_id;
+	nlh->nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+	nlh->nlmsg_seq = seq;
+	gh->cmd = 17; /* NL80211_CMD_GET_STATION */
+	gh->version = 0;
+	off = NLMSG_HDRLEN + GENL_HDRLEN;
+	off += nl_put_u32(req + off, 3, (uint32_t)ifidx); /* NL80211_ATTR_IFINDEX */
+	nlh->nlmsg_len = (uint32_t)off;
+
+	if (send(g.nl_sock, req, nlh->nlmsg_len, 0) < 0)
+		return false;
+
+	while (!done) {
+		ssize_t n = recv(g.nl_sock, resp, sizeof(resp), 0);
+		if (n <= 0)
+			return false;
+		for (nlh = (struct nlmsghdr *)resp;
+		     NLMSG_OK(nlh, (unsigned int)n);
+		     nlh = NLMSG_NEXT(nlh, n)) {
+			if (nlh->nlmsg_seq != seq)
+				continue;
+			if (nlh->nlmsg_type == NLMSG_DONE) {
+				done = true;
+				break;
+			}
+			if (nlh->nlmsg_type == NLMSG_ERROR) {
+				const struct nlmsgerr *err = (const struct nlmsgerr *)NLMSG_DATA(nlh);
+				if (nlh->nlmsg_len >= NLMSG_HDRLEN + sizeof(*err) && err->error != 0)
+					return false;
+				done = true;
+				break;
+			}
+			if (nlh->nlmsg_len > NLMSG_HDRLEN + GENL_HDRLEN &&
+			    g.n_stations < MAX_STATIONS) {
+				struct station_info tmp;
+				const uint8_t *pay = (const uint8_t *)nlh + NLMSG_HDRLEN + GENL_HDRLEN;
+				size_t plen = nlh->nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN;
+				if (parse_nl80211_sta_payload(pay, plen, &tmp)) {
+					const char *ip_found = NULL;
+					str_copy(tmp.ifname, sizeof(tmp.ifname), rad->ifname);
+					str_copy(tmp.band, sizeof(tmp.band), rad->band);
+					str_copy(tmp.ssid, sizeof(tmp.ssid), rad->ssid);
+					for (int a = 0; a < n_arp; a++) {
+						if (strcmp(arp[a].ip, tmp.mac) == 0) {
+							ip_found = arp[a].name;
+							break;
+						}
+					}
+					str_copy(tmp.ip, sizeof(tmp.ip), ip_found ? ip_found : "-");
+					str_copy(tmp.hostname, sizeof(tmp.hostname), "-");
+					enrich_station(&tmp, pflow, n_pf);
+					g.stations[g.n_stations++] = tmp;
+				}
+			}
+		}
+	}
+	return true;
+}
+#else
+static bool nl80211_init(void) { g.nl_ready = false; return false; }
+static bool collect_radio_stations_nl80211(const struct radio_info *rad,
+					   const struct host_entry *arp, int n_arp,
+					   const struct peer_flow *pflow, int n_pf)
+{
+	(void)rad; (void)arp; (void)n_arp; (void)pflow; (void)n_pf;
+	return false;
+}
+#endif
+
 static void collect_stations(void)
 {
 	static char buf[CMD_BUF_SZ];
@@ -1040,6 +1502,8 @@ static void collect_stations(void)
 		struct station_info *st = NULL;
 
 		n_pf = read_mtlk_peer_flow(rad->ifname, pflow, MAX_STATIONS);
+		if (collect_radio_stations_nl80211(rad, arp, n_arp, pflow, n_pf))
+			continue;
 		snprintf(cmd, sizeof(cmd), "iw dev %s station dump 2>/dev/null",
 			 rad->ifname);
 		if (exec_cmd_buf(cmd, buf, sizeof(buf)) <= 0)
@@ -1196,7 +1660,8 @@ static void collect_medium(void)
 	bool in_cur = false;
 
 	/* ppacmd status */
-	if (exec_cmd_buf("ppacmd status 2>/dev/null", buf, sizeof(buf)) > 0) {
+	if (g.cap_ppa &&
+	    exec_cmd_buf("ppacmd status 2>/dev/null", buf, sizeof(buf)) > 0) {
 		const char *p;
 		int lm = 0, lc = 0, wm = 0, wc = 0;
 
@@ -1221,8 +1686,13 @@ static void collect_medium(void)
 	}
 
 	/* Switch ports */
-	parse_switch_port(1, 15, "eth1", "gswr", &g.ports[0]);
-	parse_switch_port(0, 5, "eth0_4", "gswl", &g.ports[1]);
+	if (g.cap_gswip) {
+		parse_switch_port(1, 15, g.watch_if[0], "gswr", &g.ports[0]);
+		parse_switch_port(0, 5, g.watch_if[1], "gswl", &g.ports[1]);
+	}
+
+	/* Temp moved here from fast loop so fast tick stays zero-fork */
+	collect_temp();
 
 	/* iw dev -> radios */
 	g.n_radios = 0;
@@ -1836,6 +2306,9 @@ static void write_prom_file(void)
 		"# HELP i29_daemon_idle_mode Native daemon adaptive low-CPU idle state (1=idle, 0=active)\n"
 		"# TYPE i29_daemon_idle_mode gauge\n"
 		"i29_daemon_idle_mode %d\n"
+		"# HELP i29_daemon_nl80211_zero_fork 1 when fast station polling uses direct nl80211 Netlink with 0 forks\n"
+		"# TYPE i29_daemon_nl80211_zero_fork gauge\n"
+		"i29_daemon_nl80211_zero_fork %d\n"
 		"# HELP i29_ping_gw_rtt_ms Gateway ICMP round-trip time in ms\n"
 		"# TYPE i29_ping_gw_rtt_ms gauge\n"
 		"i29_ping_gw_rtt_ms %.2f\n"
@@ -1850,6 +2323,7 @@ static void write_prom_file(void)
 		"i29_ping_wan_loss_percent %d\n",
 		(unsigned long long)rss_b, g.last_fast_ms,
 		g.idle_mode ? 1 : 0,
+		g.nl_ready ? 1 : 0,
 		g.gw_ping.rtt_ms, g.gw_ping.loss_pct,
 		g.wan_ping.rtt_ms, g.wan_ping.loss_pct);
 
@@ -1870,7 +2344,6 @@ static void collect_fast(void)
 	collect_sys_metrics();
 	collect_leds_and_rollback();
 	collect_netdev_and_rmon(false);
-	collect_temp();
 	collect_stations();
 	eval_health();
 	push_ring_history(wall_now, mono_sec());
@@ -2222,6 +2695,7 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	time_t mono = mono_sec();
 	uint64_t rss_b = read_self_rss_bytes();
+	void *tbl;
 
 	(void)obj;
 	(void)method;
@@ -2252,6 +2726,16 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u8(&b, "idle_mode", g.idle_mode);
 	blobmsg_add_u32(&b, "fast_interval_ms",
 			(uint32_t)(g.cur_fast_ms ? g.cur_fast_ms : FAST_TICK_MS));
+	blobmsg_add_u8(&b, "nl80211_zero_fork", g.nl_ready);
+	blobmsg_add_u32(&b, "fast_forks",
+			g.nl_ready ? 0u : (uint32_t)(g.n_radios > 0 ? g.n_radios : 2));
+	tbl = blobmsg_open_table(&b, "caps");
+	blobmsg_add_u8(&b, "mtlk", g.cap_mtlk);
+	blobmsg_add_u8(&b, "ppa", g.cap_ppa);
+	blobmsg_add_u8(&b, "gswip", g.cap_gswip);
+	blobmsg_add_u8(&b, "eip97", g.cap_eip97);
+	blobmsg_add_u8(&b, "nl80211", g.nl_ready);
+	blobmsg_close_table(&b, tbl);
 
 	ubus_send_reply(ctx, req, b.head);
 	return 0;
@@ -2322,6 +2806,7 @@ int main(void)
 	signal(SIGINT, on_sigterm);
 
 	memset(&g, 0, sizeof(g));
+	g.nl_sock = -1;
 	g.start_time = mono_sec();
 	g.last_rpc_ts = g.start_time;
 	g.last_fast_ts = g.start_time;
@@ -2330,6 +2815,8 @@ int main(void)
 	str_copy(g.ov_pct, sizeof(g.ov_pct), "0%");
 	str_copy(g.load_str, sizeof(g.load_str), "0 0 0");
 	g.cron_clean = true;
+	detect_hw_caps();
+	nl80211_init();
 
 	/* Initial full collection BEFORE entering uloop / registering ubus */
 	collect_medium();

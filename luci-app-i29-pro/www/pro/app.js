@@ -50,8 +50,9 @@
     prevNet: null,
     prevRetries: {},
     prevStaBytes: {},
-    hist: { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [] },
+    hist: { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [], gw_ms: [], wan_ms: [] },
     charts: {},
+    lastRfScan: null,
     hoverIdx: {},
     band: 'all',
     weakOnly: false,
@@ -186,6 +187,7 @@
     if (state.roamEvents.length || state.tab === 'clients') renderRoamEvents();
     if (state.hwData) renderHardwareOverview(state.hwData);
     renderDaemonStats();
+    renderRfScanResult();
     renderAbTable();
   }
 
@@ -314,7 +316,7 @@
   function hydrateHistory(histList, force) {
     if (histList && histList.samples) histList = histList.samples;
     if (!histList || histList.length < 2 || (!force && state.hist.temp.length > 0)) return;
-    if (force) state.hist = { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [] };
+    if (force) state.hist = { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [], gw_ms: [], wan_ms: [] };
     var slice = histList;
     if (slice.length > (MAX_HIST + 1)) {
       var ds = [], step = (slice.length - 1) / MAX_HIST;
@@ -331,6 +333,8 @@
       state.hist.w24g.push(mbps(h1.w24g, h2.w24g));
       state.hist.temp.push(h2.temp || 0);
       state.hist.cpu.push(h2.cpu || 0);
+      state.hist.gw_ms.push(h2.gw_ms || 0);
+      state.hist.wan_ms.push(h2.wan_ms || 0);
     }
     var last = slice[slice.length - 1];
     if (last && last.ts) {
@@ -355,8 +359,10 @@
     state.hist.ts.push(now);
     state.hist.temp.push(d.thermal && d.thermal.temp_c != null ? d.thermal.temp_c : 0);
     state.hist.cpu.push(d.system && d.system.cpu_pct != null ? d.system.cpu_pct : 0);
+    state.hist.gw_ms.push(d.ping && d.ping.gw_ok ? (d.ping.gw_rtt_ms || 0) : 0);
+    state.hist.wan_ms.push(d.ping && d.ping.wan_ok ? (d.ping.wan_rtt_ms || 0) : 0);
     state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
-    ['ts', 'eth1', 'w5g', 'w24g', 'temp', 'cpu'].forEach(function (k) {
+    ['ts', 'eth1', 'w5g', 'w24g', 'temp', 'cpu', 'gw_ms', 'wan_ms'].forEach(function (k) {
       if (state.hist[k].length > MAX_HIST) state.hist[k].shift();
     });
   }
@@ -506,6 +512,12 @@
       { label: t('lbl_temp'), color: '#e11d48', data: state.hist.temp },
       { label: t('lbl_cpu'), color: '#8250df', data: state.hist.cpu }
     ], 100, '', 'tip-tc');
+    if ($('chart-ping')) {
+      drawSpark('chart-ping', 'leg-ping', [
+        { label: t('lbl_gw_rtt'), color: '#2da44e', data: state.hist.gw_ms },
+        { label: t('lbl_wan_rtt'), color: '#0969da', data: state.hist.wan_ms }
+      ], 10, 'ms', 'tip-ping');
+    }
 
     var pl = $('ports-list'); clearEl(pl);
     (d.ports || []).forEach(function (p) {
@@ -858,6 +870,13 @@
       if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
       if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
     }
+    if (d.wifi_schedule && $('wsched-en')) {
+      var ws = d.wifi_schedule;
+      if (document.activeElement !== $('wsched-en')) $('wsched-en').checked = !!ws.enabled;
+      if (document.activeElement !== $('wsched-target')) $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
+      if (document.activeElement !== $('wsched-off')) $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
+      if (document.activeElement !== $('wsched-on')) $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
+    }
     renderAbTable();
   }
 
@@ -934,6 +953,13 @@
       if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
       if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
       if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
+    }
+    if (d.wifi_schedule && $('wsched-en')) {
+      var ws = d.wifi_schedule;
+      if (document.activeElement !== $('wsched-en')) $('wsched-en').checked = !!ws.enabled;
+      if (document.activeElement !== $('wsched-target')) $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
+      if (document.activeElement !== $('wsched-off')) $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
+      if (document.activeElement !== $('wsched-on')) $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
     }
     renderAbTable();
     toast(t('toast_ab_saved', { slot: slot }));
@@ -1303,6 +1329,15 @@
     db.appendChild(ce('span', 'badge', t('daemon_ring', { n: s.hist_count || 0, cap: s.hist_capacity || 2880 })));
     db.appendChild(ce('span', 'badge', t('daemon_lat', { avg: s.avg_fast_ms != null ? s.avg_fast_ms : '-', last: s.last_fast_ms != null ? Number(s.last_fast_ms).toFixed(1) : '-' })));
     db.appendChild(ce('span', 'badge', t('daemon_prom', { w: s.prom_writes || 0, age: s.prom_age_sec != null ? s.prom_age_sec : 0 })));
+    if (s.nl80211_zero_fork != null) {
+      db.appendChild(ce('span', 'badge ' + (s.nl80211_zero_fork ? 'badge-ok' : 'badge-warn'),
+        s.nl80211_zero_fork ? t('daemon_nl_on') : t('daemon_nl_fb', { n: s.fast_forks || 2 })));
+    }
+    if (s.caps) {
+      ['mtlk', 'ppa', 'gswip', 'eip97'].forEach(function (k) {
+        if (s.caps[k]) db.appendChild(ce('span', 'badge badge-ok', k.toUpperCase()));
+      });
+    }
     dm.textContent = t('daemon_meta_line', {
       up: fmtDur(s.uptime_sec || 0),
       ft: s.fast_ticks || 0,
@@ -1673,38 +1708,46 @@
   $('sys-refresh-btn').addEventListener('click', loadSystemTab);
 
   // RF Scan
+  function renderRfScanResult() {
+    var scan = state.lastRfScan; if (!scan) return;
+    var band = scan.band, r = scan.res;
+    var chWrap = $('rf-channels'), tb = $('rf-tbody');
+    if (!chWrap || !tb) return;
+    clearEl(chWrap); clearEl(tb);
+    var chMap = {};
+    (r.channels || []).forEach(function (c) { chMap[c.channel] = c; });
+    var cands = (band === '5g') ? [36, 40, 44, 48] : [1, 6, 11];
+    var bestCh = cands[0], bestScore = 1e9;
+    cands.forEach(function (ch) {
+      var info = chMap[ch];
+      var sc = info ? (info.count * 100 + (info.max_signal + 100)) : 0;
+      if (sc < bestScore) { bestScore = sc; bestCh = ch; }
+    });
+    chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
+    (r.channels || []).forEach(function (c) {
+      var cls = c.count >= 4 ? 'badge-warn' : 'badge-ok';
+      chWrap.appendChild(ce('span', 'badge ' + cls, t('rf_ch_badge', { ch: c.channel, n: c.count, sig: c.max_signal })));
+    });
+    if (!(r.aps || []).length) {
+      var tr = ce('tr'), td = ce('td', 'muted', t('no_aps')); td.colSpan = 5; tr.appendChild(td); tb.appendChild(tr);
+    } else {
+      r.aps.forEach(function (a) {
+        var tr = ce('tr');
+        [['SSID', a.ssid, false], [t('th_channel'), String(a.channel), false], [t('th_freq'), String(a.freq), false], [t('th_signal'), a.signal + ' dBm', false], ['BSSID', a.bssid, true]].forEach(function (v) {
+          var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+    }
+  }
   function runRfScan(band) {
     var b24 = $('rf-24-btn'), b5 = $('rf-5-btn');
     b24.disabled = true; b5.disabled = true;
     var chWrap = $('rf-channels'), tb = $('rf-tbody'); clearEl(chWrap); clearEl(tb);
     chWrap.appendChild(ce('span', 'badge', t('scanning_band', { band: band === '5g' ? '5 GHz' : '2.4 GHz' })));
     callApi('scanRf', { band: band }).then(function (r) {
-      clearEl(chWrap);
-      var chMap = {};
-      (r.channels || []).forEach(function (c) { chMap[c.channel] = c; });
-      var cands = (band === '5g') ? [36, 40, 44, 48] : [1, 6, 11];
-      var bestCh = cands[0], bestScore = 1e9;
-      cands.forEach(function (ch) {
-        var info = chMap[ch];
-        var sc = info ? (info.count * 100 + (info.max_signal + 100)) : 0;
-        if (sc < bestScore) { bestScore = sc; bestCh = ch; }
-      });
-      chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
-      (r.channels || []).forEach(function (c) {
-        var cls = c.count >= 4 ? 'badge-warn' : 'badge-ok';
-        chWrap.appendChild(ce('span', 'badge ' + cls, 'Ch ' + c.channel + ': ' + c.count + ' APs (' + c.max_signal + ' dBm)'));
-      });
-      if (!(r.aps || []).length) {
-        var tr = ce('tr'), td = ce('td', 'muted', t('no_aps')); td.colSpan = 5; tr.appendChild(td); tb.appendChild(tr);
-      } else {
-        r.aps.forEach(function (a) {
-          var tr = ce('tr');
-          [['SSID', a.ssid, false], [t('th_channel'), String(a.channel), false], [t('th_freq'), String(a.freq), false], [t('th_signal'), a.signal + ' dBm', false], ['BSSID', a.bssid, true]].forEach(function (v) {
-            var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
-          });
-          tb.appendChild(tr);
-        });
-      }
+      state.lastRfScan = { band: band, res: r };
+      renderRfScanResult();
       toast(t('toast_rf_done', { n: (r.aps || []).length }));
     }).finally(function () { b24.disabled = false; b5.disabled = false; });
   }
@@ -1937,6 +1980,13 @@
       if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
       if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
     }
+    if (d.wifi_schedule && $('wsched-en')) {
+      var ws = d.wifi_schedule;
+      if (document.activeElement !== $('wsched-en')) $('wsched-en').checked = !!ws.enabled;
+      if (document.activeElement !== $('wsched-target')) $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
+      if (document.activeElement !== $('wsched-off')) $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
+      if (document.activeElement !== $('wsched-on')) $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
+    }
     renderAbTable();
     toast(t('toast_ab_cleared'));
   });
@@ -2020,6 +2070,17 @@
         rssi_delta: Number($('steer-delta').value)
       }).then(function (r) {
         toast(r.ok ? t('toast_steer_ok') : (r.error || t('failed')), !r.ok);
+        refreshAll(true);
+      });
+    });
+  }
+  if ($('wsched-form')) {
+    $('wsched-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var en = $('wsched-en').checked, target = $('wsched-target').value;
+      var offH = Number($('wsched-off').value), onH = Number($('wsched-on').value);
+      callApi('setWifiSchedule', { enabled: en, target: target, off_hour: offH, on_hour: onH }).then(function (r) {
+        toast(r.ok ? t(en ? 'toast_wsched_on' : 'toast_wsched_off', { off: offH, on: onH }) : (r.error || t('failed')), !r.ok);
         refreshAll(true);
       });
     });
@@ -2168,6 +2229,7 @@
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
   bindSparkHover('chart-tp', 'tip-tp');
   bindSparkHover('chart-tc', 'tip-tc');
+  bindSparkHover('chart-ping', 'tip-ping');
   syncLang(I18N ? I18N.getLang() : 'en');
   try { state.sid = sessionStorage.getItem(SID_KEY) || ''; } catch (e) {}
   if (state.sid) {

@@ -17,7 +17,9 @@
       w5g: w5B,
       w24g: w2B,
       temp: Math.round(74 + Math.sin(i * 0.15) * 3),
-      cpu: Math.round(9 + wave * 10 + burst * 5)
+      cpu: Math.round(9 + wave * 10 + burst * 5),
+      gw_ms: +(1.3 + Math.abs(Math.sin(i * 0.3)) * 1.1).toFixed(1),
+      wan_ms: +(7.2 + Math.abs(Math.cos(i * 0.2)) * 2.4).toFixed(1)
     });
   }
 
@@ -78,14 +80,15 @@
   }
 
   var knownMacs = ['a4:83:e7:11:22:33'];
-  var steering = { enabled: true, rssi_5g_min: -72, rssi_5g_max: -58, rssi_2g_min: -78, roam_interval: 10 };
+  var steering = { enable: true, en_btm: true, dot11r: true, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
+  var wifiSched = { enabled: false, target: 'guest', off_hour: 0, on_hour: 7 };
 
   function respond(obj, method, args) {
     if (obj === 'session' && method === 'login') return { ubus_rpc_session: DEMO_SID };
     if (obj === 'i29pro' && method === 'getHealth') return health;
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
-    if (obj === 'i29prod' && method === 'getStats') return { version: '1.3.0', uptime_sec: 14820 + tick * 2, rss_kb: 964, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 68.4, avg_fast_ms: 73.2, last_med_ms: 158.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500 };
+    if (obj === 'i29prod' && method === 'getStats') return { version: '2.0.0', uptime_sec: 14820 + tick * 2, rss_kb: 980, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, eip97: true, nl80211: true } };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
     if (obj === 'i29pro' && method === 'getStatus') {
       var st = fastSnapshot();
@@ -99,6 +102,7 @@
       st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 } };
       st.known_macs = knownMacs.slice();
       st.steering = steering;
+      st.wifi_schedule = wifiSched;
       return st;
     }
     if (obj === 'i29pro' && method === 'getRoamingEvents') return { events: [{ time: '22:41:10', band: '5 GHz', event: 'btm', hostname: 'phone-wifi6.lan', mac: '34:23:ba:44:55:66', ifname: 'wlan2.1', detail: 'BSS Transition accepted (-59 dBm)' }, { time: '22:18:04', band: '5 GHz', event: 'connected', hostname: 'studio-laptop.lan', mac: '3c:97:0e:aa:bb:cc', ifname: 'wlan2.1', detail: '802.11ax 80 MHz' }] };
@@ -115,12 +119,17 @@
     if (obj === 'i29pro' && method === 'setButtonAction') { btnMode = args.mode || 'led_stealth'; return { ok: true }; }
     if (obj === 'i29pro' && method === 'manageKnownMacs') {
       if (args.action === 'clear') knownMacs = [];
-      else if (args.action === 'approve_current') knownMacs = stas.map(function (s) { return s.mac; });
+      else if (args.action === 'add' && args.mac) knownMacs.push(String(args.mac).toLowerCase());
+      else if (args.action === 'approve_all' || args.action === 'approve_current') knownMacs = stas.map(function (s) { return s.mac; });
       return { ok: true, count: knownMacs.length };
     }
     if (obj === 'i29pro' && method === 'setBandSteering') {
-      steering = { enabled: !!args.enabled, rssi_5g_min: args.rssi_5g_min || -72, rssi_5g_max: args.rssi_5g_max || -58, rssi_2g_min: args.rssi_2g_min || -78, roam_interval: args.roam_interval || 10 };
+      steering = { enable: !!args.enable, en_btm: !!args.en_btm, dot11r: steering.dot11r, lrssi_5: args.lrssi_5 || -75, lrssi_2: args.lrssi_2 || -67, rssi_delta: args.rssi_delta || 7, td_enable: steering.td_enable, td_rssi_5g: steering.td_rssi_5g };
       return { ok: true };
+    }
+    if (obj === 'i29pro' && method === 'setWifiSchedule') {
+      wifiSched = { enabled: !!args.enabled, target: args.target === 'all' ? 'all' : 'guest', off_hour: Number(args.off_hour) || 0, on_hour: Number(args.on_hour) || 7 };
+      return { ok: true, wifi_schedule: wifiSched };
     }
     return { ok: true };
   }

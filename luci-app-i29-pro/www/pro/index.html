@@ -147,6 +147,13 @@
               </div>
             </article>
           </div>
+          <article class="card">
+            <div class="card-head"><h2 data-i18n="chart_ping">Mini-SmokePing Latency (ms)</h2><div id="leg-ping" class="legend"></div></div>
+            <div class="spark-wrap">
+              <svg id="chart-ping" class="spark" viewBox="0 0 420 110" aria-label="Mini-SmokePing latency history chart" data-i18n-aria="chart_ping"></svg>
+              <div id="tip-ping" class="spark-tip" hidden></div>
+            </div>
+          </article>
           <div class="grid-2">
             <article class="card">
               <h2 data-i18n="ports_leds">Ethernet Ports &amp; Front LEDs</h2>
@@ -439,6 +446,22 @@
                 <label class="check-lbl"><input id="steer-btm" type="checkbox" checked> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
                 <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
               </div>
+            </form>
+          </article>
+          <article class="card">
+            <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
+            <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs via cron.</p>
+            <form id="wsched-form" class="row-gap">
+              <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
+              <label class="inline-lbl"><span data-i18n="wsched_target">Scope</span>
+                <select id="wsched-target" aria-label="Wi-Fi schedule scope">
+                  <option value="guest" data-i18n="wsched_guest">Guest / IoT only</option>
+                  <option value="all" data-i18n="wsched_all">All Wi-Fi SSIDs</option>
+                </select>
+              </label>
+              <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="wsched-off" type="number" min="0" max="23" value="0" class="num-sm" aria-label="Wi-Fi off hour"></label>
+              <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="wsched-on" type="number" min="0" max="23" value="7" class="num-sm" aria-label="Wi-Fi on hour"></label>
+              <button id="wsched-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
             </form>
           </article>
           <article class="card">

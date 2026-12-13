@@ -636,6 +636,31 @@ local function read_wifi_tuning()
 	return wt
 end
 
+local function read_wifi_schedule()
+	local raw = fs.readfile("/etc/crontabs/root") or ""
+	local enabled, target, off_h, on_h = false, "guest", 0, 7
+	local in_blk = false
+	for line in raw:gmatch("[^\r\n]+") do
+		if line == "# BEGIN i29-wifi-sched" then
+			in_blk = true
+		elseif line == "# END i29-wifi-sched" then
+			in_blk = false
+		elseif in_blk then
+			local h, cmd = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*%s+(.+)$")
+			if h and cmd then
+				enabled = true
+				if cmd:find("radio0_0", 1, true) then target = "all" end
+				if cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
+					off_h = tonumber(h) or off_h
+				elseif cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
+					on_h = tonumber(h) or on_h
+				end
+			end
+		end
+	end
+	return { enabled = enabled, target = target, off_hour = off_h, on_hour = on_h }
+end
+
 local function read_slow_cached()
 	local cached = read_cache("/tmp/i29_slow.json", 60)
 	if cached then return cached end
@@ -795,9 +820,10 @@ local function get_status()
 	st.vlan        = slow.vlan
 	st.ssids       = slow.ssids
 	st.security    = slow.security
-	st.wifi_tuning = slow.wifi_tuning
-	st.steering    = slow.steering
-	st.known_macs  = read_known_macs()
+	st.wifi_tuning   = slow.wifi_tuning
+	st.steering      = slow.steering
+	st.wifi_schedule = read_wifi_schedule()
+	st.known_macs    = read_known_macs()
 	write_cache("/tmp/i29_status_full.json", st)
 	return st
 end
@@ -2153,6 +2179,55 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/uhttpd restart) >/dev/null 2>&1 </dev/null &")
 			return { ok = true, guard_armed = true }
+		end
+	},
+	setWifiSchedule = {
+		args = { enabled = "boolean", target = "string", off_hour = "number", on_hour = "number" },
+		call = function(args)
+			local enabled = (args.enabled == true)
+			local target = (args.target == "all") and "all" or "guest"
+			local off_h = math.floor(tonumber(args.off_hour) or 0)
+			local on_h  = math.floor(tonumber(args.on_hour) or 7)
+			if off_h < 0 then off_h = 0 elseif off_h > 23 then off_h = 23 end
+			if on_h < 0 then on_h = 0 elseif on_h > 23 then on_h = 23 end
+
+			local slots = (target == "all")
+				and { "radio0_0", "radio1_0", "radio0_1", "radio1_1" }
+				or  { "radio0_1", "radio1_1" }
+			local function mk_cmd(val)
+				local p = {}
+				for _, s in ipairs(slots) do
+					p[#p + 1] = string.format("uci -q set wireless.%s.disabled=%d", s, val)
+				end
+				p[#p + 1] = "uci commit wireless"
+				p[#p + 1] = "/sbin/wifi reload"
+				return "sh -c '" .. table.concat(p, "; ") .. "'"
+			end
+
+			local cron_path = "/etc/crontabs/root"
+			local raw = fs.readfile(cron_path) or ""
+			local lines, skip = {}, false
+			for line in raw:gmatch("[^\r\n]+") do
+				if line == "# BEGIN i29-wifi-sched" then
+					skip = true
+				elseif line == "# END i29-wifi-sched" then
+					skip = false
+				elseif not skip then
+					lines[#lines + 1] = line
+				end
+			end
+			if enabled then
+				lines[#lines + 1] = "# BEGIN i29-wifi-sched"
+				lines[#lines + 1] = string.format("0 %d * * * %s", off_h, mk_cmd(1))
+				lines[#lines + 1] = string.format("0 %d * * * %s", on_h, mk_cmd(0))
+				lines[#lines + 1] = "# END i29-wifi-sched"
+			end
+			if not writefile_atomic(cron_path, table.concat(lines, "\n") .. "\n") then
+				return { ok = false, error = "Failed to write /etc/crontabs/root" }
+			end
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, wifi_schedule = read_wifi_schedule() }
 		end
 	}
 }
