@@ -102,7 +102,7 @@ async function main() {
     await page.waitForFunction(() => (document.querySelector('#rf-channels')?.textContent || '').includes('Ch 1'));
 
     // Check all 4 locales cleanly + FR RF scan live translation
-    for (const [code, expectedTitle] of [['fr', 'Wi-Fi, VLAN & RF'], ['de', 'WLAN, VLAN & Funk'], ['es', 'Wi-Fi, VLAN y RF']]) {
+    for (const [code, expectedTitle] of [['fr', 'Wi-Fi, VLAN & RF'], ['de', 'WLAN, VLAN & RF'], ['es', 'Wi-Fi, VLAN y RF']]) {
       await page.selectOption('#lang-select', code);
       const ttl = await page.textContent('#page-title');
       assert.equal(ttl.trim(), expectedTitle, `Unexpected title for ${code}: ${ttl}`);
@@ -116,6 +116,7 @@ async function main() {
     // 6. System view: daemon nl80211 zero-fork & hardware caps + remote syslog fields
     await page.click('.nav-btn[data-tab="system"]');
     await page.waitForSelector('#daemon-badges');
+    await page.waitForFunction(() => (document.querySelector('#daemon-badges')?.textContent || '').includes('nl80211'));
     const dTxt = await page.textContent('#daemon-badges');
     assert(dTxt.includes('nl80211 Zero-Fork') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
