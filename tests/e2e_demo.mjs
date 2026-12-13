@@ -59,13 +59,24 @@ async function main() {
     await page.waitForSelector('#app-shell:not([hidden])');
     await page.waitForFunction(() => (document.querySelector('#ping-badges')?.textContent || '').includes('192.168.1.1'));
 
-    // 1. Overview: SmokePing badges, 3 SVG charts, daemon v2.0.0
+    // 1. Overview: symmetric 3x2 KPI grid, SmokePing badges, full-width 3 SVG charts with Y scales, daemon v2.0.0
+    const kpiBoxes = await page.locator('.kpi-grid .kpi').evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+    }));
+    assert.equal(kpiBoxes.length, 6, 'Expected 6 KPI cards');
+    assert(Math.abs(kpiBoxes[0].y - kpiBoxes[2].y) < 4 && Math.abs(kpiBoxes[3].y - kpiBoxes[5].y) < 4 && kpiBoxes[5].x > kpiBoxes[4].x, `Expected 3x2 KPI grid, got ${JSON.stringify(kpiBoxes)}`);
+
     const pingTxt = await page.textContent('#ping-badges');
     assert(pingTxt.includes('GW 192.168.1.1') && pingTxt.includes('WAN 1.1.1.1'), `Missing ping badges: ${pingTxt}`);
     for (const id of ['#chart-tp', '#chart-tc', '#chart-ping']) {
       const polyCount = await page.locator(`${id} polyline`).count();
       assert(polyCount >= 2, `${id} missing spark polylines (got ${polyCount})`);
     }
+    const pingScale = await page.textContent('#scale-ping');
+    assert(pingScale && pingScale.includes('ms'), `Expected Y-axis scale on #scale-ping, got: ${pingScale}`);
+    const pingRect = await page.locator('#chart-ping').boundingBox();
+    assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
     assert(svcTxt.includes('v2.0.0'), `Expected v2.0.0 in #svc-badges, got: ${svcTxt}`);
 
@@ -85,15 +96,30 @@ async function main() {
     await page.click('#kiosk-btn');
     assert(!(await page.evaluate(() => document.body.classList.contains('is-kiosk'))), 'Kiosk failed to deactivate');
 
-    // 4. Clients view: Mini-IDS & action buttons
+    // 4. Clients view: Mini-IDS & Client Detail modal
     await page.click('.nav-btn[data-tab="clients"]');
     await page.waitForSelector('#ids-bar');
     assert(await page.isVisible('#ids-approve-btn') && await page.isVisible('#ids-clear-btn'), 'Mini-IDS buttons missing');
+    await page.locator('#cli-tbody tr button:has-text("Details")').first().click();
+    await page.waitForSelector('#client-dialog[open]');
+    await page.keyboard.press('Escape');
+    const cdOpen = await page.locator('#client-dialog').evaluate((el) => el.open);
+    assert.equal(cdOpen, false, '#client-dialog did not close on Escape');
 
-    // 5. Wi-Fi view: topbar single-line, Band Steering, Wi-Fi Night Schedule, RF scan + FR translation
+    // 4b. Network view: LAN IP & Gateway form hydrated
+    await page.click('.nav-btn[data-tab="network"]');
+    await page.waitForSelector('#lan-cfg-form');
+    await page.waitForFunction(() => (document.querySelector('#lan-ip')?.value || '') === '192.168.1.7');
+
+    // 5. Wi-Fi view: topbar single-line, Primary SSID, Radio Config, MAC Filter, Band Steering, Wi-Fi Night Schedule, RF scan + FR translation
     await page.click('.nav-btn[data-tab="wifi"]');
+    await page.waitForSelector('#primary-ssid-form');
+    await page.waitForSelector('#radio-cfg-form');
+    await page.waitForSelector('#macf-form');
     await page.waitForSelector('#steer-form');
     await page.waitForSelector('#wsched-form');
+    assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_6');
+    assert.equal(await page.inputValue('#rcfg-ch'), '36');
     const outBox = await page.locator('#logout-btn').boundingBox();
     const pillBox = await page.locator('#live-pill').boundingBox();
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);

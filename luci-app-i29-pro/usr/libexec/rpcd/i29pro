@@ -661,16 +661,89 @@ local function read_wifi_schedule()
 	return { enabled = enabled, target = target, off_hour = off_h, on_hour = on_h }
 end
 
+local function read_radio_config()
+	local u = exec_out("uci show wireless")
+	local function parse_radio(rname, def_min, def_max, def_ht)
+		local ch  = unquote(u:match("wireless%." .. rname .. "%.channel=([^\n]+)"))
+		local ht  = unquote(u:match("wireless%." .. rname .. "%.htmode=([^\n]+)"))
+		local txp = tonumber(unquote(u:match("wireless%." .. rname .. "%.txpower=([^\n]+)"))) or def_max
+		local mn  = tonumber(unquote(u:match("wireless%." .. rname .. "%.min_txpower=([^\n]+)"))) or def_min
+		local mx  = tonumber(unquote(u:match("wireless%." .. rname .. "%.max_txpower=([^\n]+)"))) or def_max
+		local cty = unquote(u:match("wireless%." .. rname .. "%.country=([^\n]+)"))
+		local dis = (unquote(u:match("wireless%." .. rname .. "%.disabled=([^\n]+)")) == "1")
+		return {
+			channel     = (ch ~= "" and ch or "auto"),
+			htmode      = (ht ~= "" and ht or def_ht),
+			txpower     = txp,
+			min_txpower = mn,
+			max_txpower = mx,
+			country     = (cty ~= "" and cty or "FR"),
+			disabled    = dis
+		}
+	end
+	return {
+		["24g"] = parse_radio("radio0", 8, 14, "VHT20"),
+		["5g"]  = parse_radio("radio1", 8, 16, "VHT80")
+	}
+end
+
+local function read_primary_ssids()
+	-- Strictly non-secret fields; NEVER extract or return option key/password.
+	local u = exec_out("uci show wireless")
+	local function parse_sec(sec)
+		return {
+			section    = sec,
+			ssid       = unquote(u:match("wireless%." .. sec .. "%.ssid=([^\n]+)")),
+			encryption = unquote(u:match("wireless%." .. sec .. "%.encryption=([^\n]+)")),
+			disabled   = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
+			hidden     = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
+			isolate    = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
+			maxassoc   = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or 64
+		}
+	end
+	return {
+		["24g"] = parse_sec("radio0_0"),
+		["5g"]  = parse_sec("radio1_0")
+	}
+end
+
+local function read_mac_filter()
+	local u = exec_out("uci show wireless")
+	local res = {}
+	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
+		local en = unquote(u:match("wireless%." .. sec .. "%.macfilter_en=([^\n]+)"))
+		local mf = unquote(u:match("wireless%." .. sec .. "%.macfilter=([^\n]+)")):lower()
+		local ml_raw = u:match("wireless%." .. sec .. "%.maclist=([^\n]+)") or ""
+		local macs, seen = {}, {}
+		for m in ml_raw:gmatch("%x%x:%x%x:%x%x:%x%x:%x%x:%x%x") do
+			local ml = m:lower()
+			if not seen[ml] then
+				seen[ml] = true
+				macs[#macs + 1] = ml
+			end
+		end
+		local mode = "disabled"
+		if en == "enabled" and (mf == "allow" or mf == "deny") then
+			mode = mf
+		end
+		res[sec] = { mode = mode, macs = macs }
+	end
+	return res
+end
+
 local function read_slow_cached()
 	local cached = read_cache("/tmp/i29_slow.json", 60)
 	if cached then return cached end
 
 	local slow = {
-		vlan        = read_vlan_summary(),
-		ssids       = read_ssid_slots(),
-		security    = read_security_info(),
-		wifi_tuning = read_wifi_tuning(),
-		steering    = read_steering_cfg()
+		vlan          = read_vlan_summary(),
+		ssids         = read_ssid_slots(),
+		security      = read_security_info(),
+		wifi_tuning   = read_wifi_tuning(),
+		steering      = read_steering_cfg(),
+		radio_config  = read_radio_config(),
+		primary_ssids = read_primary_ssids(),
+		mac_filter    = read_mac_filter()
 	}
 	write_cache("/tmp/i29_slow.json", slow)
 	return slow
@@ -817,11 +890,14 @@ local function get_status()
 	local slow = read_slow_cached()
 	local cron_clean = (slow.security and slow.security.cron_clean)
 	local st = build_fast_status(cron_clean)
-	st.vlan        = slow.vlan
-	st.ssids       = slow.ssids
-	st.security    = slow.security
+	st.vlan          = slow.vlan
+	st.ssids         = slow.ssids
+	st.security      = slow.security
 	st.wifi_tuning   = slow.wifi_tuning
 	st.steering      = slow.steering
+	st.radio_config  = slow.radio_config
+	st.primary_ssids = slow.primary_ssids
+	st.mac_filter    = slow.mac_filter
 	st.wifi_schedule = read_wifi_schedule()
 	st.known_macs    = read_known_macs()
 	write_cache("/tmp/i29_status_full.json", st)
@@ -2242,6 +2318,230 @@ local methods = {
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, wifi_schedule = read_wifi_schedule() }
+		end
+	},
+	setPrimarySsid = {
+		args = { band = "string", ssid = "string", encryption = "string", key = "string", hidden = "boolean", isolate = "boolean", maxassoc = "number", disabled = "boolean" },
+		call = function(args)
+			local band = tostring(args.band or "")
+			local sec = (band == "5g") and "radio1_0" or ((band == "24g") and "radio0_0" or nil)
+			if not sec then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
+
+			local ssid = tostring(args.ssid or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			if #ssid < 1 or #ssid > 32 or ssid:match("['\r\n%z`$\\]") then
+				return { ok = false, error = "Invalid SSID (1-32 chars, no quotes or control chars)" }
+			end
+
+			local enc = tostring(args.encryption or "psk2-aes")
+			local ENC_MAP = {
+				["psk2-aes"]       = "0",
+				["psk3-mixed-aes"] = "1",
+				["psk3-aes"]       = "2",
+				["none"]           = "0"
+			}
+			local wval = ENC_MAP[enc]
+			if not wval then
+				return { ok = false, error = "Unsupported encryption mode" }
+			end
+
+			local key = tostring(args.key or "")
+			local set_key = false
+			if enc ~= "none" then
+				if key ~= "" then
+					if #key < 8 or #key > 63 or key:match("['\r\n%z`$\\]") then
+						return { ok = false, error = "Invalid passphrase (8-63 chars, no quotes or control chars)" }
+					end
+					set_key = true
+				else
+					local cur_k = exec_out("uci -q get wireless." .. sec .. ".key")
+					if cur_k:gsub("%s+", "") == "" then
+						return { ok = false, error = "Passphrase required when enabling encryption" }
+					end
+				end
+			end
+
+			local maxa = math.floor(tonumber(args.maxassoc) or 64)
+			if maxa < 1 then maxa = 1 elseif maxa > 128 then maxa = 128 end
+			local hid = (args.hidden == true) and "1" or "0"
+			local iso = (args.isolate == true) and "1" or "0"
+			local dis = (args.disabled == true) and "1" or "0"
+
+			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			do_config_guard("arm")
+			local cmds = {
+				string.format("uci set wireless.%s.ssid='%s'", sec, ssid),
+				string.format("uci set wireless.%s.encryption='%s'", sec, enc),
+				string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval),
+				string.format("uci set wireless.%s.hidden='%s'", sec, hid),
+				string.format("uci set wireless.%s.isolate='%s'", sec, iso),
+				string.format("uci set wireless.%s.maxassoc='%d'", sec, maxa),
+				string.format("uci set wireless.%s.disabled='%s'", sec, dis)
+			}
+			if set_key then
+				cmds[#cmds + 1] = string.format("uci set wireless.%s.key='%s'", sec, key)
+			elseif enc == "none" then
+				cmds[#cmds + 1] = string.format("uci -q delete wireless.%s.key || true", sec)
+			end
+			cmds[#cmds + 1] = "uci commit wireless"
+			exec_out(table.concat(cmds, " && "))
+			fs.remove("/tmp/i29_slow.json")
+			fs.remove("/tmp/i29_med.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, section = sec, guard_armed = true }
+		end
+	},
+	setRadioConfig = {
+		args = { band = "string", channel = "string", htmode = "string", txpower = "number", country = "string" },
+		call = function(args)
+			local band = tostring(args.band or "")
+			local rname = (band == "5g") and "radio1" or ((band == "24g") and "radio0" or nil)
+			if not rname then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
+
+			local ch = tostring(args.channel or "auto")
+			local VALID_24 = { auto=true, ["1"]=true, ["2"]=true, ["3"]=true, ["4"]=true, ["5"]=true, ["6"]=true, ["7"]=true, ["8"]=true, ["9"]=true, ["10"]=true, ["11"]=true, ["12"]=true, ["13"]=true }
+			local VALID_5  = { auto=true, ["36"]=true, ["40"]=true, ["44"]=true, ["48"]=true, ["52"]=true, ["56"]=true, ["60"]=true, ["64"]=true, ["100"]=true, ["104"]=true, ["108"]=true, ["112"]=true, ["116"]=true, ["120"]=true, ["124"]=true, ["128"]=true, ["132"]=true, ["136"]=true, ["140"]=true }
+			if (band == "24g" and not VALID_24[ch]) or (band == "5g" and not VALID_5[ch]) then
+				return { ok = false, error = "Invalid channel for " .. band }
+			end
+
+			local ht = tostring(args.htmode or "")
+			local HT_24 = { VHT20=true, VHT40=true, HT20=true, HT40=true, auto=true }
+			local HT_5  = { VHT20=true, VHT40=true, VHT80=true, VHT160=true, auto=true }
+			if (band == "24g" and not HT_24[ht]) or (band == "5g" and not HT_5[ht]) then
+				return { ok = false, error = "Invalid bandwidth (htmode) for " .. band }
+			end
+
+			local mn = tonumber(exec_out("uci -q get wireless." .. rname .. ".min_txpower")) or 8
+			local mx = tonumber(exec_out("uci -q get wireless." .. rname .. ".max_txpower")) or (band == "5g" and 16 or 14)
+			local txp = math.floor(tonumber(args.txpower) or mx)
+			if txp < mn then txp = mn elseif txp > mx then txp = mx end
+
+			local cty = tostring(args.country or "FR"):upper()
+			if not cty:match("^[A-Z][A-Z]$") then
+				return { ok = false, error = "Invalid 2-letter country code" }
+			end
+
+			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			do_config_guard("arm")
+			exec_out(string.format(
+				"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s' && uci commit wireless",
+				rname, ch, rname, ht, rname, txp, rname, cty
+			))
+			fs.remove("/tmp/i29_slow.json")
+			fs.remove("/tmp/i29_med.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, radio = rname, guard_armed = true }
+		end
+	},
+	setMacFilter = {
+		args = { section = "string", mode = "string", macs = "string" },
+		call = function(args)
+			local sec = tostring(args.section or "")
+			local VALID_SEC = { radio0_0=true, radio1_0=true, radio0_1=true, radio1_1=true }
+			if not VALID_SEC[sec] then return { ok = false, error = "Invalid SSID section" } end
+
+			local mode = tostring(args.mode or "disabled")
+			if mode ~= "disabled" and mode ~= "allow" and mode ~= "deny" then
+				return { ok = false, error = "Invalid MAC filter mode (expected disabled, allow, or deny)" }
+			end
+
+			local raw = tostring(args.macs or "")
+			local list, seen = {}, {}
+			for tok in raw:gmatch("[^%s,;]+") do
+				local m = tok:lower():match("^(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)$")
+				if not m then
+					return { ok = false, error = "Invalid MAC address: " .. tok }
+				end
+				if not seen[m] then
+					seen[m] = true
+					list[#list + 1] = m
+					if #list >= 64 then break end
+				end
+			end
+			if mode == "allow" and #list == 0 then
+				return { ok = false, error = "Allowlist mode requires at least 1 MAC address (anti-lockout)" }
+			end
+
+			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			do_config_guard("arm")
+			exec_out("uci -q delete wireless." .. sec .. ".maclist || true")
+			if mode == "disabled" then
+				exec_out(string.format("uci set wireless.%s.macfilter_en='disabled' && uci set wireless.%s.macfilter='Disabled'", sec, sec))
+			else
+				exec_out(string.format("uci set wireless.%s.macfilter_en='enabled' && uci set wireless.%s.macfilter='%s'", sec, sec, mode))
+				for _, m in ipairs(list) do
+					exec_out(string.format("uci add_list wireless.%s.maclist='%s'", sec, m))
+				end
+			end
+			exec_out("uci commit wireless")
+			fs.remove("/tmp/i29_slow.json")
+			fs.remove("/tmp/i29_med.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, section = sec, mode = mode, count = #list, guard_armed = true }
+		end
+	},
+	setLanConfig = {
+		args = { proto = "string", ipaddr = "string", netmask = "string", gateway = "string", dns = "string" },
+		call = function(args)
+			local function valid_ipv4(ip)
+				local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+				a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+				if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
+				return a, b, c, d
+			end
+
+			local proto = tostring(args.proto or "static")
+			if proto ~= "static" and proto ~= "dhcp" then
+				return { ok = false, error = "Invalid LAN proto (expected 'static' or 'dhcp')" }
+			end
+
+			local ip   = tostring(args.ipaddr or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local mask = tostring(args.netmask or "255.255.255.0"):gsub("^%s+", ""):gsub("%s+$", "")
+			local gw   = tostring(args.gateway or ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+			if proto == "static" then
+				local a, b, c, d = valid_ipv4(ip)
+				if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then
+					return { ok = false, error = "Invalid static LAN IPv4 address" }
+				end
+				if not valid_ipv4(mask) then
+					return { ok = false, error = "Invalid LAN netmask" }
+				end
+				if gw ~= "" and not valid_ipv4(gw) then
+					return { ok = false, error = "Invalid gateway IPv4 address" }
+				end
+			end
+
+			local dns_list = {}
+			for tok in tostring(args.dns or ""):gmatch("%S+") do
+				if not valid_ipv4(tok) then
+					return { ok = false, error = "Invalid DNS IPv4 address: " .. tok }
+				end
+				dns_list[#dns_list + 1] = tok
+				if #dns_list >= 3 then break end
+			end
+
+			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/network /root/factory_backup/network.pre_ui.bak 2>/dev/null || true")
+			do_config_guard("arm")
+
+			if proto == "dhcp" then
+				exec_out("uci set network.lan.proto='dhcp' && uci -q delete network.lan.ipaddr || true; uci -q delete network.lan.netmask || true; uci -q delete network.lan.gateway || true")
+			else
+				exec_out(string.format("uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", ip, mask))
+				if gw ~= "" then
+					exec_out(string.format("uci set network.lan.gateway='%s'", gw))
+				else
+					exec_out("uci -q delete network.lan.gateway || true")
+				end
+			end
+			if #dns_list > 0 then
+				exec_out(string.format("uci set network.lan.dns='%s'", table.concat(dns_list, " ")))
+			else
+				exec_out("uci -q delete network.lan.dns || true")
+			end
+			exec_out("uci commit network")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, proto = proto, ipaddr = ip, guard_armed = true }
 		end
 	}
 }

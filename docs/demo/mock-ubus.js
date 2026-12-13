@@ -82,6 +82,21 @@
   var knownMacs = ['a4:83:e7:11:22:33'];
   var steering = { enable: true, en_btm: true, dot11r: true, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
   var wifiSched = { enabled: false, target: 'guest', off_hour: 0, on_hour: 7 };
+  var radioCfg = {
+    '5g': { channel: '36', htmode: 'VHT80', txpower: 16, min_txpower: 8, max_txpower: 16, country: 'FR', disabled: false },
+    '24g': { channel: '1', htmode: 'VHT20', txpower: 14, min_txpower: 8, max_txpower: 14, country: 'FR', disabled: false }
+  };
+  var primarySsids = {
+    '5g': { section: 'radio1_0', ssid: 'HomeWiFi_6', encryption: 'psk3-mixed-aes', disabled: false, hidden: false, isolate: false, maxassoc: 48 },
+    '24g': { section: 'radio0_0', ssid: 'HomeWiFi_6', encryption: 'psk2-aes', disabled: false, hidden: false, isolate: false, maxassoc: 64 }
+  };
+  var macFilter = {
+    radio1_0: { mode: 'disabled', macs: [] },
+    radio0_0: { mode: 'disabled', macs: [] },
+    radio1_1: { mode: 'disabled', macs: [] },
+    radio0_1: { mode: 'disabled', macs: [] }
+  };
+  var lanCfg = { proto: 'static', ipaddr: '192.168.1.7', netmask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.1' };
 
   function respond(obj, method, args) {
     if (obj === 'session' && method === 'login') return { ubus_rpc_session: DEMO_SID };
@@ -103,12 +118,15 @@
       st.known_macs = knownMacs.slice();
       st.steering = steering;
       st.wifi_schedule = wifiSched;
+      st.radio_config = radioCfg;
+      st.primary_ssids = primarySsids;
+      st.mac_filter = macFilter;
       return st;
     }
     if (obj === 'i29pro' && method === 'getRoamingEvents') return { events: [{ time: '22:41:10', band: '5 GHz', event: 'btm', hostname: 'phone-wifi6.lan', mac: '34:23:ba:44:55:66', ifname: 'wlan2.1', detail: 'BSS Transition accepted (-59 dBm)' }, { time: '22:18:04', band: '5 GHz', event: 'connected', hostname: 'studio-laptop.lan', mac: '3c:97:0e:aa:bb:cc', ifname: 'wlan2.1', detail: '802.11ax 80 MHz' }] };
     if (obj === 'i29pro' && method === 'getProcesses') return { total: 4, list: [{ pid: 2810, state: 'S', vm_rss_kb: 964, vm_size_kb: 1700, cmd: '/usr/sbin/i29prod' }, { pid: 2767, state: 'S', vm_rss_kb: 1392, vm_size_kb: 2352, cmd: '/usr/sbin/uhttpd -f -h /www' }, { pid: 1678, state: 'S', vm_rss_kb: 1364, vm_size_kb: 2324, cmd: '/sbin/rpcd -s /var/run/ubus/ubus.sock' }, { pid: 4191, state: 'S', vm_rss_kb: 2072, vm_size_kb: 3068, cmd: '/bin/steerd' }] };
     if (obj === 'i29pro' && (method === 'getLogs' || method === 'getDmesg')) return { lines: ['[demo] i29prod v2.0.0 nl80211 zero-fork active (972 KiB RSS, 0 fast-loop forks)', '[demo] Intel PPA LAN/WAN 2048/2048 hardware offload active (0 collisions)', '[demo] AP-mode kernel module reclaim: 30 modules unloaded cleanly'] };
-    if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: '192.168.1.7', netmask: '255.255.255.0', proto: 'static', gateway: '192.168.1.1', dns: '192.168.1.1', ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], dns_services: { dnsmasq_running: false, dnsmasq_enabled: false, doh_running: false, doh_enabled: false, upstream_dns: '192.168.1.1' }, static_hosts: [{ ip: '192.168.1.7', names: 'i29-ap' }] };
+    if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: lanCfg.ipaddr, netmask: lanCfg.netmask, proto: lanCfg.proto, gateway: lanCfg.gateway, dns: lanCfg.dns, ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], dns_services: { dnsmasq_running: false, dnsmasq_enabled: false, doh_running: false, doh_enabled: false, upstream_dns: lanCfg.dns }, static_hosts: [{ ip: lanCfg.ipaddr, names: 'i29-ap' }] };
     if (obj === 'i29pro' && method === 'getHardwareOverview') return { crypto_eip97: { loaded: true, irq_total: 128 }, gswip_qos: { class_mode: 0, traffic_class: 0 }, gswip_storm: storm, button_mode: btnMode, ap_modules: { loaded_count: 0, reclaimable_kb: 0 }, gswip_macs: [{ mac: 'a4:83:e7:11:22:33', port: 0, port_label: 'Wi-Fi / PPA', ip: '192.168.1.10', hostname: 'workstation-pro.lan', age: 4, is_static: false }, { mac: '00:11:32:99:88:77', port: 15, port_label: 'eth1 (Uplink)', ip: '192.168.1.1', hostname: 'gateway.lan', age: 1, is_static: false }] };
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
     if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_servers: 'pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
@@ -130,6 +148,24 @@
     if (obj === 'i29pro' && method === 'setWifiSchedule') {
       wifiSched = { enabled: !!args.enabled, target: args.target === 'all' ? 'all' : 'guest', off_hour: Number(args.off_hour) || 0, on_hour: Number(args.on_hour) || 7 };
       return { ok: true, wifi_schedule: wifiSched };
+    }
+    if (obj === 'i29pro' && method === 'setPrimarySsid') {
+      var pb = args.band === '24g' ? '24g' : '5g';
+      primarySsids[pb] = Object.assign({}, primarySsids[pb], { ssid: args.ssid, encryption: args.encryption, hidden: !!args.hidden, isolate: !!args.isolate, disabled: !!args.disabled, maxassoc: Number(args.maxassoc) || 64 });
+      return { ok: true, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'setRadioConfig') {
+      var rb = args.band === '24g' ? '24g' : '5g';
+      radioCfg[rb] = Object.assign({}, radioCfg[rb], { channel: String(args.channel || 'auto'), htmode: args.htmode, txpower: Number(args.txpower) || 14, country: args.country || 'FR' });
+      return { ok: true, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'setMacFilter') {
+      macFilter[args.section || 'radio1_0'] = { mode: args.mode || 'disabled', macs: String(args.macs || '').split(/[\s,;]+/).filter(Boolean) };
+      return { ok: true, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'setLanConfig') {
+      lanCfg = { proto: args.proto || 'static', ipaddr: args.ipaddr || lanCfg.ipaddr, netmask: args.netmask || lanCfg.netmask, gateway: args.gateway || '', dns: args.dns || lanCfg.dns };
+      return { ok: true, guard_armed: true };
     }
     return { ok: true };
   }

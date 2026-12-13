@@ -23,7 +23,8 @@
 					"serviceAction", "manageSshKey", "setRootPassword", "setWebhookUrl",
 					"setSystemSettings", "setLanDns", "setWifiTuning", "saveCrontab",
 					"setButtonAction", "setStormControl", "reclaimApModules",
-					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule"
+					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule",
+					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig"
 				]
 			}
 		}
