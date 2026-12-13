@@ -211,6 +211,15 @@ static void test_nl80211_parser(void)
 	uint8_t bad[8] = { 0xff, 0x00, 0x06, 0x00, 1, 2, 3, 4 };
 	assert(!parse_nl80211_sta_payload(bad, sizeof(bad), &st));
 	assert(!parse_nl80211_sta_payload(pkt, 5, &st));
+
+	/* Hostname sanitization (XSS payload prevention) */
+	struct host_entry hosts[4];
+	int nh = 0;
+	add_host(hosts, &nh, "192.168.1.50", "<img src=x onerror=alert(1)>");
+	assert(nh == 1);
+	assert(strcmp(hosts[0].name, "imgsrcxonerroralert1") == 0);
+	add_host(hosts, &nh, "192.168.1.51", "<>\"'() ");
+	assert(nh == 1);
 }
 
 int main(void)

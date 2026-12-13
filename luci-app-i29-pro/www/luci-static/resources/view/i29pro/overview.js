@@ -31,6 +31,10 @@ var history = { ts: [], eth1: [], w5g: [], w24g: [], temp: [] };
 var prevSample = null;
 var rootBox = null;
 
+function txt(v) {
+	return document.createTextNode(v == null ? '' : String(v));
+}
+
 function pushSample(data) {
 	var now = Date.now();
 	var nd = data.netdev || {};
@@ -197,18 +201,18 @@ function renderDashboard(data) {
 	// Ethernet + Radio cards
 	var portRows = ports.map(function(p) {
 		return E('tr', { class: 'tr' }, [
-			E('td', { class: 'td' }, E('strong', {}, p.name + ' (' + p.role + ')')),
+			E('td', { class: 'td' }, E('strong', {}, [ txt((p.name || '-') + ' (' + (p.role || '-') + ')') ])),
 			E('td', { class: 'td' }, p.up ? badge('UP', '#2e7d32') : badge('DOWN', '#757575')),
-			E('td', { class: 'td' }, p.up ? (p.speed + ' Mbps ' + p.duplex) : '-')
+			E('td', { class: 'td' }, txt(p.up ? (p.speed + ' Mbps ' + p.duplex) : '-'))
 		]);
 	});
 
 	var radioRows = radios.map(function(r) {
 		return E('tr', { class: 'tr' }, [
-			E('td', { class: 'td' }, E('strong', {}, r.band + ' (' + r.ifname + ')')),
-			E('td', { class: 'td' }, r.ssid || '-'),
-			E('td', { class: 'td' }, 'Ch ' + (r.channel || '-') + ' • ' + (r.width || '-')),
-			E('td', { class: 'td' }, (r.txpower != null ? r.txpower + ' dBm' : '-'))
+			E('td', { class: 'td' }, E('strong', {}, [ txt((r.band || '-') + ' (' + (r.ifname || '-') + ')') ])),
+			E('td', { class: 'td' }, txt(r.ssid || '-')),
+			E('td', { class: 'td' }, txt('Ch ' + (r.channel || '-') + ' • ' + (r.width || '-'))),
+			E('td', { class: 'td' }, txt(r.txpower != null ? r.txpower + ' dBm' : '-'))
 		]);
 	});
 
@@ -245,22 +249,22 @@ function renderDashboard(data) {
 	var staRows = sortedSta.map(function(s) {
 		var sig = s.signal != null ? s.signal : -99;
 		var sigColor = sig >= -60 ? '#2e7d32' : (sig >= -75 ? '#ef6c00' : '#c62828');
-		var hostLabel = (s.hostname && s.hostname !== '-') ? E('div', { style: 'font-size:11px;color:#555;' }, s.hostname) : '';
+		var hostLabel = (s.hostname && s.hostname !== '-') ? E('div', { style: 'font-size:11px;color:#555;' }, [ txt(s.hostname) ]) : '';
 		return E('tr', { class: 'tr' }, [
 			E('td', { class: 'td' }, s.band === '5 GHz' ? badge('5G', '#1565c0') : badge('2.4G', '#00796b')),
-			E('td', { class: 'td' }, [ E('div', {}, s.ip || '-'), hostLabel ]),
-			E('td', { class: 'td', style: 'font-family:monospace;font-size:12px;' }, s.mac),
+			E('td', { class: 'td' }, [ E('div', {}, [ txt(s.ip || '-') ]), hostLabel ]),
+			E('td', { class: 'td', style: 'font-family:monospace;font-size:12px;' }, [ txt(s.mac || '-') ]),
 			E('td', { class: 'td' }, badge(sig + ' dBm', sigColor)),
-			E('td', { class: 'td' }, fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)),
-			E('td', { class: 'td' }, String(s.tx_retries || 0) + ' / ' + String(s.tx_failed || 0)),
-			E('td', { class: 'td' }, fmtDur(s.connected_sec)),
+			E('td', { class: 'td' }, txt(fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes))),
+			E('td', { class: 'td' }, txt(String(s.tx_retries || 0) + ' / ' + String(s.tx_failed || 0))),
+			E('td', { class: 'td' }, txt(fmtDur(s.connected_sec))),
 			E('td', { class: 'td' }, E('button', {
 				class: 'btn cbi-button',
 				style: 'padding:2px 8px;font-size:11px;',
 				click: ui.createHandlerFn(this, (function(st) {
 					return function() {
 						return callKickStation(st.ifname, st.mac).then(function() {
-							ui.addNotification(null, E('p', {}, 'Sent disassociate to ' + st.mac + ' on ' + st.ifname), 'info');
+							ui.addNotification(null, E('p', {}, [ txt('Sent disassociate to ' + st.mac + ' on ' + st.ifname) ]), 'info');
 							return refreshNow();
 						});
 					};
@@ -296,17 +300,17 @@ function renderDashboard(data) {
 	var ssidRows = activeSlots.map(function(x) {
 		return E('tr', { class: 'tr' }, [
 			E('td', { class: 'td' }, x.band === '5 GHz' ? badge('5G', '#1565c0') : badge('2.4G', '#00796b')),
-			E('td', { class: 'td' }, x.section + ' (' + x.ifname + ')'),
-			E('td', { class: 'td' }, E('strong', {}, x.ssid)),
-			E('td', { class: 'td' }, x.encryption),
+			E('td', { class: 'td' }, txt((x.section || '-') + ' (' + (x.ifname || '-') + ')')),
+			E('td', { class: 'td' }, E('strong', {}, [ txt(x.ssid || '-') ])),
+			E('td', { class: 'td' }, txt(x.encryption || '-')),
 			E('td', { class: 'td' }, x.isolate ? badge('Isolated', '#ef6c00') : badge('Standard', '#455a64')),
-			E('td', { class: 'td' }, String(x.vlanid || '-'))
+			E('td', { class: 'td' }, txt(String(x.vlanid || '-')))
 		]);
 	});
 
 	var vlanSection = E('div', { class: 'cbi-section', style: 'margin-bottom:18px;' }, [
 		E('h3', {}, 'Multi-SSID & 802.1Q VLAN'),
-		E('p', { style: 'margin-bottom:8px;color:#444;' }, vlanSummary + ' • Standby slots available (IoT/Guest): ' + standbyCount),
+		E('p', { style: 'margin-bottom:8px;color:#444;' }, [ txt(vlanSummary + ' • Standby slots available (IoT/Guest): ' + standbyCount) ]),
 		activeSlots.length ? E('table', { class: 'table' }, [
 			E('tr', { class: 'tr table-titles' }, [
 				E('th', { class: 'th' }, 'Band'),

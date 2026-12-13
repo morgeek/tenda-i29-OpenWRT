@@ -1,5 +1,8 @@
 name: Build i29prod (MIPS32 BE)
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
@@ -38,6 +41,7 @@ jobs:
         run: |
           mkdir -p /tmp/openwrt-sdk
           curl -fSL "$SDK_URL" -o /tmp/sdk.tar.xz
+          echo "672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4  /tmp/sdk.tar.xz" | sha256sum -c -
           tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
           rm -f /tmp/sdk.tar.xz
 
@@ -53,9 +57,11 @@ jobs:
 
           mkdir -p "$TARGET_DIR/usr/include/libubox" "$TARGET_DIR/usr/lib" "$TARGET_DIR/lib" /tmp/owrt-src
 
-          # 1. Fetch official OpenWrt libubox & ubus headers matching 19.07.1/router ABI
+          # 1. Fetch official OpenWrt libubox & ubus headers matching 19.07.1/router ABI (SHA-256 pinned)
           curl -fSL "https://github.com/openwrt/libubox/archive/${LIBUBOX_REV}.tar.gz" -o /tmp/libubox.tar.gz
           curl -fSL "https://github.com/openwrt/ubus/archive/${UBUS_REV}.tar.gz" -o /tmp/ubus.tar.gz
+          echo "8d06562e42b21a3fabc39a534b9174561fae00ac6f76b1e55de28828f48fa85f  /tmp/libubox.tar.gz" | sha256sum -c -
+          echo "f80ec1fcbb229072d576e5456f25942c857e484d614ddea5611ed8381a9e0643  /tmp/ubus.tar.gz" | sha256sum -c -
           tar -xzf /tmp/libubox.tar.gz -C /tmp/owrt-src
           tar -xzf /tmp/ubus.tar.gz -C /tmp/owrt-src
 

@@ -4,7 +4,7 @@
 # and keeps Dropbear password auth ON unless --ssh-key-only is passed with valid keys.
 #
 # Usage:
-#   sh harden_pro.sh [--ssh-key-only] [--metrics-token <TOKEN>] [--timezone <TZ>]
+#   sh harden_pro.sh [--ssh-key-only] [--metrics-token <TOKEN>] [--timezone <TZ>] [--allow-http]
 
 set -e
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -12,6 +12,7 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 SSH_KEY_ONLY=0
 METRICS_TOKEN=""
 TIMEZONE=""
+ALLOW_HTTP=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -28,6 +29,10 @@ while [ $# -gt 0 ]; do
 			[ $# -ge 2 ] || { echo "ERR: --timezone requires a value" >&2; exit 1; }
 			TIMEZONE="$2"
 			shift 2
+			;;
+		--allow-http)
+			ALLOW_HTTP=1
+			shift
 			;;
 		*)
 			echo "Unknown option: $1" >&2
@@ -193,6 +198,10 @@ if [ "$(uci -q get uhttpd.main.http_keepalive || true)" != "30" ]; then
 	uci set uhttpd.main.http_keepalive='30'
 	UHTTPD_DIRTY=1
 fi
+if [ "$ALLOW_HTTP" = "0" ] && [ "$(uci -q get uhttpd.main.redirect_https || true)" != "1" ]; then
+	uci set uhttpd.main.redirect_https='1'
+	UHTTPD_DIRTY=1
+fi
 if [ "$UHTTPD_DIRTY" = "1" ] && command -v uhttpd >/dev/null 2>&1; then
 	uci commit uhttpd
 	/etc/init.d/uhttpd restart
@@ -201,9 +210,15 @@ fi
 [ -d /root/factory_backup ] && chmod 700 /root/factory_backup && chmod 600 /root/factory_backup/shadow.tenda 2>/dev/null || true
 
 if [ -n "$METRICS_TOKEN" ]; then
-	echo "=== 5. Installing /cgi-bin/metrics Bearer/query token ==="
+	echo "=== 5. Installing /cgi-bin/metrics Bearer token ==="
 	printf '%s\n' "$METRICS_TOKEN" > /etc/i29pro_metrics.token
 	chmod 600 /etc/i29pro_metrics.token
+elif [ ! -s /etc/i29pro_metrics.token ]; then
+	echo "=== 5. Generating random /cgi-bin/metrics Bearer token ==="
+	umask 077
+	dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum | cut -d' ' -f1 > /etc/i29pro_metrics.token
+	chmod 600 /etc/i29pro_metrics.token
+	umask 022
 fi
 
 if [ "$SSH_KEY_ONLY" = "1" ]; then

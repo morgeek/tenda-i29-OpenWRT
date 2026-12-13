@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0969da">
-  <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem('color-scheme')||'light dark'}catch(e){}</script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <script src="theme-init.js"></script>
   <title>Tenda i29 Pro — Hardware Console</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -763,8 +764,8 @@
               <h2 data-i18n="pw_title">Change Root Password</h2>
               <p class="muted" data-i18n="pw_desc">Updates SSH &amp; LuCI password via passwd root (never logged in arguments).</p>
               <form id="pw-form" class="diag-form">
-                <input id="pw-new" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="New root password (6–64 chars)" data-i18n-placeholder="pw_new_ph" required>
-                <input id="pw-conf" type="password" minlength="6" maxlength="64" autocomplete="new-password" placeholder="Confirm password" data-i18n-placeholder="pw_conf_ph" required>
+                <input id="pw-new" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="New root password (12–64 chars)" data-i18n-placeholder="pw_new_ph" required>
+                <input id="pw-conf" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="Confirm password" data-i18n-placeholder="pw_conf_ph" required>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="pw_update">Update Password</button>
               </form>
             </article>
@@ -808,6 +809,10 @@
                 <label class="field"><span data-i18n="tls_cert_lbl">Certificate PEM</span><textarea id="tls-cert" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
                 <label class="field"><span data-i18n="tls_key_lbl">Private Key PEM</span><textarea id="tls-key" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="tls_upload_btn">Upload TLS Cert (60s Guard)</button>
+              </form>
+              <form id="https-redir-form" class="led-row" style="margin-top:12px;">
+                <label class="check-lbl"><input id="https-redir-en" type="checkbox"> <span data-i18n="https_redir_lbl">Force HTTPS Redirect (:80 → :443)</span></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
               </form>
             </article>
           </div>

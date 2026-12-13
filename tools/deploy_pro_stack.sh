@@ -3,11 +3,13 @@
 # Run ON THE ROUTER from a folder containing packages/, packages/luci/, luci-app-i29-pro/, tools/.
 #
 # Usage:
-#   sh deploy_pro_stack.sh [--ap-mode] [--debloat] [--port80] [--harden]
-#     --ap-mode  : keep dnsmasq & https-dns-proxy disabled (safe behind an upstream router, default)
-#     --debloat  : disable Tenda cloud/discovery services (keeps ppa, thermal guard, watchdog, steerd)
-#     --port80   : disable vendor httpd and move LuCI from :8080 to :80 (keeps :443 HTTPS active)
-#     --harden   : apply sysctl, iptables rate-limiting, cron health guard (runs harden_pro.sh)
+#   sh deploy_pro_stack.sh [--ap-mode] [--debloat] [--port80] [--harden] [--keep-telnet] [--allow-http]
+#     --ap-mode     : keep dnsmasq & https-dns-proxy disabled (safe behind an upstream router, default)
+#     --debloat     : disable Tenda cloud/discovery services (keeps ppa, thermal guard, watchdog, steerd)
+#     --port80      : disable vendor httpd and move LuCI from :8080 to :80 (keeps :443 HTTPS active)
+#     --harden      : apply sysctl, iptables rate-limiting, cron health guard (runs harden_pro.sh)
+#     --keep-telnet : keep factory Telnet (:23) running instead of stopping it once SSH (:22) is up
+#     --allow-http  : keep uhttpd.main.redirect_https=0 instead of redirecting HTTP -> HTTPS
 
 set -e
 
@@ -15,6 +17,8 @@ AP_MODE=1
 DEBLOAT=0
 PORT80=0
 HARDEN=0
+KEEP_TELNET=0
+ALLOW_HTTP=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -23,6 +27,8 @@ while [ $# -gt 0 ]; do
 		--debloat) DEBLOAT=1; shift ;;
 		--port80) PORT80=1; shift ;;
 		--harden) HARDEN=1; shift ;;
+		--keep-telnet) KEEP_TELNET=1; shift ;;
+		--allow-http) ALLOW_HTTP=1; shift ;;
 		*) echo "Unknown flag: $1" >&2; exit 1 ;;
 	esac
 done
@@ -54,21 +60,23 @@ cp "$BASE_DIR/luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js
 cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/metrics" /www/cgi-bin/metrics
 cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/status.json" /www/cgi-bin/status.json
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/index.html" /www/pro/index.html
+cp "$BASE_DIR/luci-app-i29-pro/www/pro/theme-init.js" /www/pro/theme-init.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/style.css" /www/pro/style.css
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/i18n.js" /www/pro/i18n.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/manifest.json" /www/pro/manifest.json
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/icon.svg" /www/pro/icon.svg
 cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29prod" /etc/init.d/i29prod
+cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29-rollback" /etc/init.d/i29-rollback
 cp "$BASE_DIR/luci-app-i29-pro/etc/rc.button/reset" /etc/rc.button/reset
 cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
 cp "$BASE_DIR/tools/tune_ap_modules.sh" /usr/sbin/i29-tune-ap-modules.sh
-chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json /etc/init.d/i29prod /etc/rc.button/reset /usr/sbin/i29-health-guard.sh /usr/sbin/i29-tune-ap-modules.sh
+chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/sbin/i29-health-guard.sh /usr/sbin/i29-tune-ap-modules.sh
 if [ -f "$BASE_DIR/bin/i29prod" ]; then
 	cp "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod
 	chmod 755 /usr/sbin/i29prod
 fi
-chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/style.css /www/pro/i18n.js /www/pro/app.js /www/pro/manifest.json /www/pro/icon.svg
+chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/theme-init.js /www/pro/style.css /www/pro/i18n.js /www/pro/app.js /www/pro/manifest.json /www/pro/icon.svg
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
 for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootstrap \
@@ -94,7 +102,11 @@ else
 fi
 uci -q delete uhttpd.main.listen_https || true
 uci add_list uhttpd.main.listen_https='0.0.0.0:443'
-uci set uhttpd.main.redirect_https='0'
+if [ "$ALLOW_HTTP" = "1" ]; then
+	uci set uhttpd.main.redirect_https='0'
+else
+	uci set uhttpd.main.redirect_https='1'
+fi
 uci commit uhttpd
 
 uci set luci.themes.Material='/luci-static/material'
@@ -112,7 +124,18 @@ if [ "$DEBLOAT" = "1" ]; then
 fi
 
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
+/etc/init.d/i29-rollback enable 2>/dev/null || true
 /etc/init.d/dropbear enable && /etc/init.d/dropbear start
+if [ "$KEEP_TELNET" != "1" ] && netstat -lnt 2>/dev/null | grep -q ':22 '; then
+	/etc/init.d/telnet disable 2>/dev/null || true
+	/etc/init.d/telnet stop 2>/dev/null || true
+fi
+if [ ! -s /etc/i29pro_metrics.token ]; then
+	umask 077
+	dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum | cut -d' ' -f1 > /etc/i29pro_metrics.token
+	chmod 600 /etc/i29pro_metrics.token
+	umask 022
+fi
 /etc/init.d/rpcd stop 2>/dev/null || true
 killall rpcd 2>/dev/null || true
 sleep 1

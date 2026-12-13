@@ -267,14 +267,21 @@ end
 
 -- Instant non-blocking hostname resolution from /etc/hosts, /tmp/dhcp.leases & /tmp/i29_rdns.cache;
 -- triggers detached background refresh at most once every 300s if IPs are missing.
+local function sanitize_hostname(h)
+	if not h then return nil end
+	local clean = h:gsub("[^%w%.%-_]", ""):sub(1, 63)
+	return (clean ~= "") and clean or nil
+end
+
 local function resolve_hostnames(ips)
 	local hosts = {}
 
 	local etc_hosts = fs.readfile("/etc/hosts") or ""
 	for line in etc_hosts:gmatch("[^\n]+") do
 		local ip, name = line:match("^%s*(%d+%.%d+%.%d+%.%d+)%s+(%S+)")
-		if ip and name and name ~= "localhost" then
-			hosts[ip] = name
+		local cname = sanitize_hostname(name)
+		if ip and cname and cname ~= "localhost" then
+			hosts[ip] = cname
 		end
 	end
 
@@ -282,7 +289,8 @@ local function resolve_hostnames(ips)
 	for line in leases:gmatch("[^\n]+") do
 		local _, _, ip, name = line:match("^(%S+)%s+(%S+)%s+(%d+%.%d+%.%d+%.%d+)%s+(%S+)")
 		if ip and name and name ~= "*" and not hosts[ip] then
-			hosts[ip] = name
+			local cname = sanitize_hostname(name)
+			if cname then hosts[ip] = cname end
 		end
 	end
 
@@ -292,9 +300,10 @@ local function resolve_hostnames(ips)
 	for line in raw:gmatch("[^\n]+") do
 		local ip, ts, host = line:match("^([^|]+)|(%d+)|([^\n]*)$")
 		if ip and ts then
-			cache[ip] = { ts = tonumber(ts), host = (host ~= "" and host or "-") }
-			if host ~= "" and host ~= "-" and not hosts[ip] then
-				hosts[ip] = host
+			local chost = (host ~= "" and host ~= "-") and sanitize_hostname(host) or "-"
+			cache[ip] = { ts = tonumber(ts), host = chost }
+			if chost ~= "-" and not hosts[ip] then
+				hosts[ip] = chost
 			end
 		end
 	end
@@ -562,6 +571,7 @@ local function read_security_info()
 	local tls_kt = unquote(exec_out("uci -q get uhttpd.defaults.key_type"):gsub("%s+$", ""))
 	if tls_kt == "" then tls_kt = "rsa" end
 	local https_on = exec_out("uci -q get uhttpd.main.listen_https"):find("443", 1, true) ~= nil
+	local redir_https = (unquote(exec_out("uci -q get uhttpd.main.redirect_https"):gsub("%s+$", "")) == "1")
 	local syncookies = (readfile("/proc/sys/net/ipv4/tcp_syncookies") == "1")
 	local rp_filter = ((tonumber(readfile("/proc/sys/net/ipv4/conf/all/rp_filter")) or 0) > 0)
 	local tok_st = fs.stat("/etc/i29pro_metrics.token")
@@ -612,6 +622,7 @@ local function read_security_info()
 		dropbear_pw_auth     = (db_pw ~= "off" and db_pw ~= "0"),
 		tls_key_type         = tls_kt,
 		https_enabled        = https_on,
+		redirect_https       = redir_https,
 		sysctl_hardened      = (syncookies and rp_filter),
 		rps_enabled          = rps_enabled,
 		sched_reboot_off     = sched_reboot_off,
@@ -905,7 +916,8 @@ local function get_status()
 end
 
 local function do_config_guard(action)
-	local SNAP_DIR = "/tmp/i29_rollback_snap"
+	local SNAP_DIR = "/etc/i29_rollback"
+	local ARM_FILE = SNAP_DIR .. "/armed"
 	local EXP_FILE = "/tmp/i29_rollback.exp"
 	local PID_FILE = "/tmp/i29_rollback.pid"
 
@@ -922,18 +934,22 @@ local function do_config_guard(action)
 	elseif action == "arm" then
 		kill_watcher()
 		fs.remove(EXP_FILE)
-		os.execute("rm -rf " .. SNAP_DIR .. " && mkdir -p " .. SNAP_DIR .. "/cfg " .. SNAP_DIR .. "/tls")
-		for _, cfg in ipairs({ "network", "wireless", "firewall", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
-			local p = "/etc/config/" .. cfg
-			if fs.stat(p) then
-				os.execute(string.format("cp -p %s %s/cfg/%s", p, SNAP_DIR, cfg))
+		-- Preserve initial known-good snapshot if another unconfirmed change is already armed
+		if not fs.stat(ARM_FILE) then
+			os.execute("rm -rf " .. SNAP_DIR .. " && mkdir -p " .. SNAP_DIR .. "/cfg " .. SNAP_DIR .. "/tls")
+			for _, cfg in ipairs({ "network", "wireless", "firewall", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
+				local p = "/etc/config/" .. cfg
+				if fs.stat(p) then
+					os.execute(string.format("cp -p %s %s/cfg/%s", p, SNAP_DIR, cfg))
+				end
 			end
-		end
-		if fs.stat("/etc/uhttpd.crt") then
-			os.execute(string.format("cp -p /etc/uhttpd.crt %s/tls/uhttpd.crt", SNAP_DIR))
-		end
-		if fs.stat("/etc/uhttpd.key") then
-			os.execute(string.format("cp -p /etc/uhttpd.key %s/tls/uhttpd.key", SNAP_DIR))
+			if fs.stat("/etc/uhttpd.crt") then
+				os.execute(string.format("cp -p /etc/uhttpd.crt %s/tls/uhttpd.crt", SNAP_DIR))
+			end
+			if fs.stat("/etc/uhttpd.key") then
+				os.execute(string.format("cp -p /etc/uhttpd.key %s/tls/uhttpd.key", SNAP_DIR))
+			end
+			writefile_atomic(ARM_FILE, "1\n")
 		end
 		local exp = os.time() + 60
 		writefile_atomic(EXP_FILE, tostring(exp))
@@ -941,11 +957,11 @@ local function do_config_guard(action)
 			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
 			"echo $$ > /tmp/i29_rollback.pid; " ..
 			"sleep 60; " ..
-			"if [ -f /tmp/i29_rollback.exp ]; then " ..
-			"  cp -p /tmp/i29_rollback_snap/cfg/* /etc/config/ 2>/dev/null || true; " ..
-			"  [ -f /tmp/i29_rollback_snap/tls/uhttpd.crt ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
-			"  [ -f /tmp/i29_rollback_snap/tls/uhttpd.key ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
-			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /tmp/i29_rollback_snap; " ..
+			"if [ -f /tmp/i29_rollback.exp ] && [ -f /etc/i29_rollback/armed ]; then " ..
+			"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
+			"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
+			"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
+			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
 			"  /etc/init.d/network reload 2>/dev/null; " ..
 			"  /sbin/wifi reload 2>/dev/null; " ..
 			"  /etc/init.d/firewall reload 2>/dev/null; " ..
@@ -969,10 +985,10 @@ local function do_config_guard(action)
 		end
 		os.execute(
 			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
-			"cp -p /tmp/i29_rollback_snap/cfg/* /etc/config/ 2>/dev/null || true; " ..
-			"[ -f /tmp/i29_rollback_snap/tls/uhttpd.crt ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
-			"[ -f /tmp/i29_rollback_snap/tls/uhttpd.key ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
-			"rm -rf /tmp/i29_rollback_snap && " ..
+			"cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
+			"[ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
+			"[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
+			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; /etc/init.d/network reload; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
@@ -1826,8 +1842,8 @@ local methods = {
 		args = { password = "string" },
 		call = function(args)
 			local pw = tostring(args.password or "")
-			if #pw < 6 or #pw > 64 or pw:match("[\r\n%z]") then
-				return { ok = false, error = "Password must be 6-64 chars with no newlines" }
+			if #pw < 12 or #pw > 64 or pw:match("[\r\n%z]") then
+				return { ok = false, error = "Password must be 12-64 chars with no newlines" }
 			end
 			local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/passwd root >/dev/null 2>&1", "w")
 			if not p then
@@ -2206,30 +2222,47 @@ local methods = {
 				return { ok = false, error = "Invalid .tar.gz gzip header or size" }
 			end
 			local tgz = "/tmp/i29_restore.tar.gz"
+			local stage = "/tmp/i29_restore_stage"
 			writefile_atomic(tgz, raw)
-			local list_out = exec_out("tar -tzf " .. tgz)
+			local list_out = exec_out("tar -tvzf " .. tgz)
 			if list_out == "" then
 				fs.remove(tgz)
-				return { ok = false, error = "Failed to inspect archive with tar -tzf" }
+				return { ok = false, error = "Failed to inspect archive with tar -tvzf" }
 			end
 			local ALLOW_PREFIX = {
 				"etc/config/", "etc/dropbear/", "etc/firewall.user",
 				"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
 				"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_"
 			}
+			local function allowed_rel(p)
+				if not p or p == "" or p:sub(1, 1) == "/" or p:find("..", 1, true) then return false end
+				for _, ap in ipairs(ALLOW_PREFIX) do
+					if p:sub(1, #ap) == ap then return true end
+				end
+				return false
+			end
 			local count = 0
-			for entry in list_out:gmatch("[^\r\n]+") do
-				if entry:sub(1, 1) == "/" or entry:find("..", 1, true) then
+			for line in list_out:gmatch("[^\r\n]+") do
+				local ftype = line:sub(1, 1)
+				if ftype ~= "-" and ftype ~= "d" then
 					fs.remove(tgz)
-					return { ok = false, error = "Unsafe path in archive: " .. entry }
+					return { ok = false, error = "Unsafe entry type in archive: " .. line }
 				end
-				local ok_p = false
-				for _, p in ipairs(ALLOW_PREFIX) do
-					if entry:sub(1, #p) == p then ok_p = true break end
+				local entry = line:match("%d%d%d%d%-%d%d%-%d%d%s+%d%d:%d%d:%d%d%s+(.+)$")
+					or line:match("%d%d%d%d%-%d%d%-%d%d%s+%d%d:%d%d%s+(.+)$")
+				if not entry then
+					fs.remove(tgz)
+					return { ok = false, error = "Unrecognized tar listing line" }
 				end
-				if not ok_p then
+				entry = entry:gsub("^%./", "")
+				if ftype == "-" and not allowed_rel(entry) then
 					fs.remove(tgz)
 					return { ok = false, error = "Disallowed archive path: " .. entry }
+				elseif ftype == "d" then
+					if entry:sub(1, 1) == "/" or entry:find("..", 1, true) then
+						fs.remove(tgz)
+						return { ok = false, error = "Unsafe path in archive: " .. entry }
+					end
 				end
 				count = count + 1
 			end
@@ -2237,12 +2270,67 @@ local methods = {
 				fs.remove(tgz)
 				return { ok = false, error = "Archive contains no entries" }
 			end
-			do_config_guard("arm")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C / -xzf " .. tgz .. " 2>/dev/null")
+			os.execute("rm -rf " .. stage .. " && mkdir -p " .. stage)
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C " .. stage .. " -xzf " .. tgz .. " 2>/dev/null")
 			fs.remove(tgz)
+
+			-- Walk extracted staging tree safely (lstat == reg only, never follows symlinks)
+			local copied = 0
+			local function walk_copy(rel)
+				local sp = stage .. "/" .. rel
+				local lst = fs.lstat(sp)
+				if not lst then return true end
+				if lst.type == "dir" then
+					local it = fs.dir(sp)
+					if it then
+						for name in it do
+							if name ~= "." and name ~= ".." then
+								local ok_w, err_w = walk_copy(rel == "" and name or (rel .. "/" .. name))
+								if not ok_w then return false, err_w end
+							end
+						end
+					end
+					return true
+				elseif lst.type == "reg" then
+					if not allowed_rel(rel) then
+						return false, "Disallowed staged path: " .. rel
+					end
+					local data = fs.readfile(sp) or ""
+					local dst = "/" .. rel
+					os.execute(string.format("mkdir -p '%s'", dst:match("^(.*)/[^/]+$") or "/etc"))
+					if not writefile_atomic(dst, data) then
+						return false, "Failed to write " .. dst
+					end
+					if rel == "etc/dropbear/authorized_keys" or rel == "etc/i29pro_metrics.token" or rel == "etc/i29pro_webhook.url" then
+						os.execute("chmod 600 " .. dst)
+					end
+					copied = copied + 1
+					return true
+				else
+					return false, "Unsafe entry type in staged archive: " .. rel
+				end
+			end
+
+			do_config_guard("arm")
+			local ok_w, err_w = walk_copy("")
+			os.execute("rm -rf " .. stage)
+			if not ok_w then
+				return { ok = false, error = err_w }
+			end
 			fs.remove("/tmp/i29_slow.json")
 			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload) >/dev/null 2>&1 </dev/null &")
-			return { ok = true, entries = count, guard_armed = true }
+			return { ok = true, entries = copied, guard_armed = true }
+		end
+	},
+	setHttpsRedirect = {
+		args = { enabled = "boolean" },
+		call = function(args)
+			local val = (args.enabled == true) and "1" or "0"
+			do_config_guard("arm")
+			exec_out(string.format("uci set uhttpd.main.redirect_https='%s' && uci commit uhttpd", val))
+			fs.remove("/tmp/i29_slow.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/uhttpd restart) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, redirect_https = (val == "1"), guard_armed = true }
 		end
 	},
 	uploadTlsCert = {

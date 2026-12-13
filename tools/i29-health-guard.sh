@@ -45,11 +45,12 @@ if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
 	logger -t i29-health "Recreated /var/run/ubus.sock symlink"
 fi
 
-# 1b. Strip vendor iw_scan.sh cron line if mac80211.sh re-injected it on boot/wifi reload (zero flash writes in steady state)
-if [ -f /etc/crontabs/root ] && grep -q '/etc/sh/iw_scan\.sh' /etc/crontabs/root 2>/dev/null; then
-	grep -v '/etc/sh/iw_scan\.sh' /etc/crontabs/root > /etc/crontabs/root.tmp 2>/dev/null && mv /etc/crontabs/root.tmp /etc/crontabs/root
+# 1b. Strip re-injected vendor cron entries (iw_scan.sh, ucloud, openlldpd, wifi_cfg, schedulereboot) with zero flash writes in steady state
+VENDOR_CRON_RE='/etc/sh/iw_scan\.sh|check_ucloud_process\.sh|check_openlldp_process\.sh|check_wifi_cfg_process\.sh|/etc/sh/schedulereboot'
+if [ -f /etc/crontabs/root ] && grep -qE "$VENDOR_CRON_RE" /etc/crontabs/root 2>/dev/null; then
+	grep -vE "$VENDOR_CRON_RE" /etc/crontabs/root > /etc/crontabs/root.tmp 2>/dev/null && mv /etc/crontabs/root.tmp /etc/crontabs/root
 	/etc/init.d/cron restart >/dev/null 2>&1 || true
-	logger -t i29-health "Stripped re-injected iw_scan.sh cron entry"
+	logger -t i29-health "Stripped re-injected vendor cron entries"
 fi
 
 # 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)

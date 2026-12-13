@@ -147,10 +147,13 @@ async function main() {
     assert(dTxt.includes('nl80211 Zero-Fork') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
 
-    // 7. Security view: anonymized diag, restore backup, custom TLS form
+    // 7. Security view: anonymized diag, restore backup, custom TLS + HTTPS redirect form & strict CSP meta
     await page.click('.nav-btn[data-tab="security"]');
     await page.waitForSelector('#tls-form');
+    await page.waitForSelector('#https-redir-form');
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
+    const hasCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').count();
+    assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);
     assert.deepEqual(pageErrs, [], `Uncaught pageerrors: ${pageErrs.join('; ')}`);

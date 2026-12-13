@@ -1115,27 +1115,6 @@
     var s = makeAbSnapshot(); if (!s) return;
     var m = getAbSnaps(); m[slot] = s;
     try { localStorage.setItem(AB_KEY, JSON.stringify(m)); } catch (e) {}
-    if (d.steering) {
-      var st = d.steering, sb2 = $('steer-badges');
-      if (sb2) {
-        clearEl(sb2);
-        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
-        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
-        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
-      }
-      if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
-      if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
-      if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
-      if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
-      if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
-    }
-    if (d.wifi_schedule && $('wsched-en')) {
-      var ws = d.wifi_schedule;
-      if (document.activeElement !== $('wsched-en')) $('wsched-en').checked = !!ws.enabled;
-      if (document.activeElement !== $('wsched-target')) $('wsched-target').value = (ws.target === 'all') ? 'all' : 'guest';
-      if (document.activeElement !== $('wsched-off')) $('wsched-off').value = String(ws.off_hour != null ? ws.off_hour : 0);
-      if (document.activeElement !== $('wsched-on')) $('wsched-on').value = String(ws.on_hour != null ? ws.on_hour : 7);
-    }
     renderAbTable();
     toast(t('toast_ab_saved', { slot: slot }));
   }
@@ -1177,7 +1156,7 @@
         [t('sec_ratelimit'), sec.ratelimit_active ? t('active') : t('inactive'), sec.ratelimit_active],
         [t('sec_drops'), sec.ssh_ratelimit_drops + ' / ' + sec.web_ratelimit_drops, true],
         [t('sec_tls'), sec.https_enabled ? tlsLabel : t('off'), sec.https_enabled && sec.tls_key_type === 'ec'],
-        [t('sec_metrics'), sec.metrics_token_active ? t('prot_val') : t('lan_open'), true],
+        [t('sec_metrics'), sec.metrics_token_active ? t('prot_val') : t('tok_locked'), sec.metrics_token_active],
         [t('sec_rps'), sec.rps_enabled ? t('rps_cpu1') : t('off'), sec.rps_enabled]
       ].forEach(function (it) {
         var card = ce('article', 'card kpi');
@@ -1210,7 +1189,10 @@
         });
       }
 
-      $('tok-hint').textContent = t(sec.metrics_token_active ? 'tok_prot' : 'tok_open');
+      $('tok-hint').textContent = t(sec.metrics_token_active ? 'tok_prot' : 'tok_locked');
+      if ($('https-redir-en') && document.activeElement !== $('https-redir-en')) {
+        $('https-redir-en').checked = (sec.redirect_https !== false);
+      }
 
       if (sec.led_schedule && document.activeElement !== $('led-sched-en') &&
           document.activeElement !== $('led-off-h') && document.activeElement !== $('led-on-h')) {
@@ -2006,7 +1988,7 @@
   $('pw-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var p1 = $('pw-new').value, p2 = $('pw-conf').value;
-    if (p1.length < 6 || p1 !== p2) { toast(t('toast_pw_match'), true); return; }
+    if (p1.length < 12 || p1 !== p2) { toast(t('toast_pw_match'), true); return; }
     askConfirm(t('dlg_pw_t'), t('dlg_pw_b'), t('pw_update')).then(function (yes) {
       if (!yes) return;
       callApi('setRootPassword', { password: p1 }).then(function (r) {
@@ -2395,6 +2377,19 @@
         callApi('uploadTlsCert', { cert: cert, key: key }).then(function (r) {
           toast(r.ok ? t('toast_tls_ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) { $('tls-cert').value = ''; $('tls-key').value = ''; refreshAll(true); }
+        });
+      });
+    });
+  }
+  if ($('https-redir-form')) {
+    $('https-redir-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var en = $('https-redir-en').checked;
+      askConfirm(t('dlg_redir_t'), t('dlg_redir_b', { state: en ? 'ON' : 'OFF' }), t('apply_guard')).then(function (yes) {
+        if (!yes) return;
+        callApi('setHttpsRedirect', { enabled: en }).then(function (r) {
+          toast(r.ok ? t('toast_redir_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) refreshAll(true);
         });
       });
     });

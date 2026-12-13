@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+
+# shellcheck disable=SC2034
+START=09
+
+boot() {
+	start
+}
+
+start() {
+	if [ -f /etc/i29_rollback/armed ]; then
+		cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true
+		[ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true
+		[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true
+		rm -rf /etc/i29_rollback /tmp/i29_rollback.exp /tmp/i29_rollback.pid
+		logger -t i29-rollback "Restored unconfirmed Config Guard snapshot on boot"
+	fi
+	if [ ! -s /etc/i29pro_metrics.token ] && [ -r /dev/urandom ]; then
+		umask 077
+		dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum | cut -d' ' -f1 > /etc/i29pro_metrics.token 2>/dev/null || true
+		[ -f /etc/i29pro_metrics.token ] && chmod 600 /etc/i29pro_metrics.token
+		umask 022
+	fi
+}

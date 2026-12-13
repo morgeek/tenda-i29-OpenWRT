@@ -21,7 +21,9 @@ import glob
 import hashlib
 import os
 import re
+import secrets
 import shutil
+import string
 import struct
 import subprocess
 import sys
@@ -359,6 +361,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "www/cgi-bin/metrics",
             "www/cgi-bin/status.json",
             "etc/init.d/i29prod",
+            "etc/init.d/i29-rollback",
             "etc/rc.button/reset",
             "usr/sbin/i29prod",
         ):
@@ -416,6 +419,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
         rc_txt = open(rc_local).read()
         rps_hook = (
             "[ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock\n"
+            "[ -s /etc/i29pro_metrics.token ] || { umask 077; dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum | cut -d' ' -f1 > /etc/i29pro_metrics.token; chmod 600 /etc/i29pro_metrics.token; }\n"
             "for _if in eth1 eth0_4 wlan2.1 wlan0.1; do\n"
             "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 2 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true\n"
             "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true\n"
@@ -446,9 +450,9 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
         for s_link in glob.glob(os.path.join(rootfs, "etc/rc.d/S*dnsmasq")) + glob.glob(os.path.join(rootfs, "etc/rc.d/S*https-dns-proxy")):
             os.unlink(s_link)
 
-        # Enable dropbear, rpcd, uhttpd in rc.d
+        # Enable i29-rollback, dropbear, rpcd, uhttpd in rc.d
         rcd = os.path.join(rootfs, "etc/rc.d")
-        rcd_links = [("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]
+        rcd_links = [("S09i29-rollback", "../init.d/i29-rollback"), ("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]
         if os.path.isfile(os.path.join(rootfs, "usr/sbin/i29prod")):
             rcd_links.append(("S60i29prod", "../init.d/i29prod"))
         for sname, target in rcd_links:
@@ -471,7 +475,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             saw_key_type = False
             for l in open(uhttpd_cfg).read().splitlines():
                 if "redirect_https" in l:
-                    l = "\toption redirect_https\t0"
+                    l = "\toption redirect_https\t1"
                 elif "max_requests" in l:
                     l = "\toption max_requests\t8"
                 elif "http_keepalive" in l:
@@ -521,7 +525,7 @@ def main():
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--analyze", metavar="IN_BIN", help="Static analysis only (works on macOS)")
     mode.add_argument("--build", nargs=2, metavar=("IN_BIN", "OUT_BIN"), help="Build clean Pro .bin (Linux unsquashfs+mksquashfs)")
-    ap.add_argument("--root-pw", default=os.environ.get("ROOT_PW", "Tenda"), help="Root password in built firmware (default: env ROOT_PW or 'Tenda')")
+    ap.add_argument("--root-pw", default=os.environ.get("ROOT_PW", ""), help="Root password in built firmware (>= 12 chars; random 16-char generated if omitted)")
     ap.add_argument("--keep-telnet", action="store_true", help="Keep Telnet enabled in built firmware")
     ap.add_argument("--i29prod-bin", default=None, help="Path to prebuilt MIPS32-BE i29prod binary")
     args = ap.parse_args()
@@ -529,7 +533,15 @@ def main():
     if args.analyze:
         analyze(args.analyze, repo_root)
     else:
-        build(args.build[0], args.build[1], repo_root, args.root_pw, args.keep_telnet, args.i29prod_bin)
+        pw = (args.root_pw or "").strip()
+        if pw:
+            if len(pw) < 12 or any(c in pw for c in "\r\n\0'"):
+                sys.exit("ERR: --root-pw / ROOT_PW must be at least 12 characters with no quotes or control chars")
+        else:
+            alphabet = string.ascii_letters + string.digits
+            pw = "".join(secrets.choice(alphabet) for _ in range(16))
+            print(f"Generated one-time root password: {pw}")
+        build(args.build[0], args.build[1], repo_root, pw, args.keep_telnet, args.i29prod_bin)
 
 
 if __name__ == "__main__":

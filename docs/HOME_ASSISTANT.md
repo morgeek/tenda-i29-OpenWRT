@@ -2,13 +2,19 @@
 
 ## 1. Prometheus + Grafana
 
-Point Prometheus to `http://<ROUTER_IP>/cgi-bin/metrics`:
+`/cgi-bin/metrics` is **fail-closed** (`401 Unauthorized` unless `/etc/i29pro_metrics.token` exists and matches the `Authorization: Bearer <TOKEN>` header; `?token=` query strings are rejected). Set your token in `/pro/` (*Admin & Security → Prometheus Token*) or inspect the auto-generated `/etc/i29pro_metrics.token` over SSH, then point Prometheus to `https://<ROUTER_IP>/cgi-bin/metrics`:
 
 ```yaml
 scrape_configs:
   - job_name: tenda_i29_pro
+    scheme: https
+    tls_config:
+      insecure_skip_verify: true  # or configure ca_file for your custom PEM cert
     scrape_interval: 15s
     metrics_path: /cgi-bin/metrics
+    authorization:
+      type: Bearer
+      credentials: "YOUR_METRICS_TOKEN"
     static_configs:
       - targets: ['192.168.1.1']  # replace with your router IP
 ```
@@ -24,12 +30,15 @@ Then import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-da
 
 ## 2. Home Assistant Sensors (`configuration.yaml`)
 
-Poll live telemetry via `rest` or SSH `ubus call i29pro getStatus`:
+Poll live telemetry via `rest` (HTTPS + mandatory `Authorization: Bearer` header) or SSH `ubus call i29pro getStatus`:
 
 ```yaml
 rest:
-  - resource: http://192.168.1.1/cgi-bin/metrics  # replace with your router IP
+  - resource: https://192.168.1.1/cgi-bin/metrics  # replace with your router IP
+    verify_ssl: false
     scan_interval: 30
+    headers:
+      Authorization: "Bearer YOUR_METRICS_TOKEN"
     sensor:
       - name: "i29 Radio Temperature"
         unique_id: i29_radio_temp
@@ -67,14 +76,14 @@ shell_command:
 
 ## 4. Direct JSON Status API (`/cgi-bin/status.json`) — Homelab, Uptime Kuma & iOS Shortcuts
 
-`/cgi-bin/status.json` exposes a zero-Lua `ubus` fast snapshot of thermal, Intel PPA, switch ports, WAV600 radios, Wi-Fi clients, and health invariants in a single JSON payload (protected by the same optional Bearer token configured in `/etc/i29pro_metrics.token`):
+`/cgi-bin/status.json` exposes a zero-Lua `ubus` fast snapshot of thermal, Intel PPA, switch ports, WAV600 radios, Wi-Fi clients, and health invariants in a single JSON payload (**fail-closed** `401 Unauthorized` unless `/etc/i29pro_metrics.token` is set and supplied via `Authorization: Bearer`):
 
 ```sh
-curl -fsS -H "Authorization: Bearer YOUR_TOKEN" http://192.168.1.1/cgi-bin/status.json
+curl -fsSk -H "Authorization: Bearer YOUR_TOKEN" https://192.168.1.1/cgi-bin/status.json
 ```
 
 - **Uptime Kuma (`HTTP(s) - Json Query`):**
-  - URL: `http://192.168.1.1/cgi-bin/status.json` (header `Authorization: Bearer YOUR_TOKEN` when token auth is enabled)
+  - URL: `https://192.168.1.1/cgi-bin/status.json` (enable *Ignore TLS errors* unless using a trusted custom PEM cert + header `Authorization: Bearer YOUR_TOKEN`)
   - JSON Query: `$.health.ok` → Expected value: `true`
 - **Homepage / Homarr Custom API Widget:**
   - Read `$.thermal.temp_c`, `$.system.cpu_pct`, `$.system.mem_avail_kb`, `$.ppa.lan_enabled`, and `$.stations.length`.
@@ -87,7 +96,8 @@ Save this file to `/config/packages/i29_pro.yaml` and enable `packages: !include
 
 ```yaml
 rest:
-  - resource: http://192.168.1.1/cgi-bin/status.json
+  - resource: https://192.168.1.1/cgi-bin/status.json
+    verify_ssl: false
     scan_interval: 15
     headers:
       Authorization: "Bearer YOUR_TOKEN"
@@ -157,9 +167,9 @@ automation:
 
 ## 6. Native `ntfy.sh` Mobile Push Alerts (No Extra Agents Required)
 
-`i29-health-guard.sh` automatically detects `ntfy.sh` URLs in UCI `system.@system[0].i29_webhook` and sends plain-text alerts with `Title:` and `Priority: high` headers whenever thermal, RAM, service recovery, or **Mini-IDS unknown Wi-Fi MAC** events fire:
+`i29-health-guard.sh` automatically detects `ntfy.sh` URLs saved in `/etc/i29pro_webhook.url` (configurable via `/pro/` → *Admin & Security → Health Webhook* or directly on the router) and sends plain-text alerts with `Title:` and `Priority: high` headers whenever thermal, RAM, service recovery, or **Mini-IDS unknown Wi-Fi MAC** events fire:
 
 ```sh
-uci set system.@system[0].i29_webhook="https://ntfy.sh/your-private-i29-topic"
-uci commit system
+printf '%s\n' "https://ntfy.sh/your-private-i29-topic" > /etc/i29pro_webhook.url
+chmod 600 /etc/i29pro_webhook.url
 ```

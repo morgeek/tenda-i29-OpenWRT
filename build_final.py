@@ -19,10 +19,10 @@ In both modes:
     and etc/shadow ($1$ MD5-crypt root hash).
 
 Usage:
-  sudo -E python3 -I build_final.py [--b256|--pad-512k] IN.bin OUT.bin
-  # Root password defaults to 'Tenda' (override with TELNET_PW='StrongPassword')
+  sudo -E python3 -I build_final.py [--b256|--pad-512k] [--password <PW>] IN.bin OUT.bin
+  # Set TELNET_PW / --password (>= 12 chars); if omitted, a random 16-char password is generated once.
 """
-import argparse, os, shutil, struct, subprocess, sys, zlib
+import argparse, os, secrets, shutil, string, struct, subprocess, sys, zlib
 
 HDR = 0x40
 KERN_END = 0x200040
@@ -85,20 +85,29 @@ def parse_args():
                      help="Factory 262144 SquashFS block size without zero-padding (default)")
     grp.add_argument("--pad-512k", action="store_true",
                      help="524288 SquashFS block size + zero-padding to exact factory file length")
+    p.add_argument("--password", default=os.environ.get("TELNET_PW", ""),
+                   help="Root password (>= 12 chars; random 16-char password generated if omitted)")
     p.add_argument("src", help="Original Tenda i29 firmware (.bin)")
     p.add_argument("dst", help="Output patched firmware (.bin)")
     args = p.parse_args()
+    pw = args.password.strip()
+    if pw:
+        if len(pw) < 12 or any(c in pw for c in "\r\n\0'"):
+            die("root password must be at least 12 characters with no quotes or control chars")
     env_mode = os.environ.get("MODE", "").strip().lower()
     env_bsize = os.environ.get("BSIZE", "").strip()
     if args.pad_512k or (not args.b256 and (env_mode == "pad512k" or env_bsize == "524288")):
-        return args.src, args.dst, "pad512k", 524288
+        return args.src, args.dst, "pad512k", 524288, pw
     if env_mode not in ("", "b256") or env_bsize not in ("", "262144"):
         die(f"invalid MODE/BSIZE: MODE={env_mode!r}, BSIZE={env_bsize!r}")
-    return args.src, args.dst, "b256", 262144
+    return args.src, args.dst, "b256", 262144, pw
 
 def main():
-    src, dst, mode, bsize = parse_args()
-    pw = os.environ.get("TELNET_PW") or "Tenda"
+    src, dst, mode, bsize, pw = parse_args()
+    if not pw:
+        alphabet = string.ascii_letters + string.digits
+        pw = "".join(secrets.choice(alphabet) for _ in range(16))
+        print(f"Generated one-time root password: {pw}")
     is_root = os.geteuid() == 0
     if os.path.exists(dst): die(f"{dst} already exists")
     old_umask = os.umask(0)

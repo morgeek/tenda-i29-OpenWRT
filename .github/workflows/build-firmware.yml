@@ -5,7 +5,7 @@ name: Build Pro Firmware (.bin)
 #   firmware_url  - direct URL of the official Tenda i29 V1.0 .bin (or .zip containing it)
 #   input_release - name of a DRAFT release in this repo holding the official .bin as an asset
 # Output: workflow artifact; optionally attached to the release tag given in publish_release.
-# Optional repository secret ROOT_PW sets the root password (default: Tenda).
+# Required repository secret ROOT_PW (>= 12 chars) sets the initial root password (no default).
 
 on:
   workflow_dispatch:
@@ -55,6 +55,7 @@ jobs:
         run: |
           mkdir -p /tmp/openwrt-sdk
           curl -fSL "https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz" -o /tmp/sdk.tar.xz
+          echo "672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4  /tmp/sdk.tar.xz" | sha256sum -c -
           tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
           rm -f /tmp/sdk.tar.xz
 
@@ -71,6 +72,8 @@ jobs:
           mkdir -p "$TARGET_DIR/usr/include/libubox" "$TARGET_DIR/usr/lib" "$TARGET_DIR/lib" /tmp/owrt-src
           curl -fSL "https://github.com/openwrt/libubox/archive/${LIBUBOX_REV}.tar.gz" -o /tmp/libubox.tar.gz
           curl -fSL "https://github.com/openwrt/ubus/archive/${UBUS_REV}.tar.gz" -o /tmp/ubus.tar.gz
+          echo "8d06562e42b21a3fabc39a534b9174561fae00ac6f76b1e55de28828f48fa85f  /tmp/libubox.tar.gz" | sha256sum -c -
+          echo "f80ec1fcbb229072d576e5456f25942c857e484d614ddea5611ed8381a9e0643  /tmp/ubus.tar.gz" | sha256sum -c -
           tar -xzf /tmp/libubox.tar.gz -C /tmp/owrt-src
           tar -xzf /tmp/ubus.tar.gz -C /tmp/owrt-src
           cp -f "/tmp/owrt-src/libubox-${LIBUBOX_REV}"/*.h "$TARGET_DIR/usr/include/libubox/"
@@ -98,7 +101,9 @@ jobs:
             [ -n "$AID" ] || { echo "ERROR: draft release '$INPUT_RELEASE' with an asset not found" >&2; exit 1; }
             gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$AID" > "$RUNNER_TEMP/fw/orig.bin"
           elif [ -n "$FW_URL" ]; then
+            [ -n "$FW_SHA256" ] || { echo "ERROR: sha256 input is required when downloading from firmware_url" >&2; exit 1; }
             curl -fL --retry 3 -o "$RUNNER_TEMP/fw/download" "$FW_URL"
+            echo "$FW_SHA256  $RUNNER_TEMP/fw/download" | sha256sum -c -
             if unzip -tq "$RUNNER_TEMP/fw/download" >/dev/null 2>&1; then
               unzip -o -j "$RUNNER_TEMP/fw/download" '*.bin' -d "$RUNNER_TEMP/fw"
               rm "$RUNNER_TEMP/fw/download"
@@ -109,15 +114,16 @@ jobs:
             echo "ERROR: provide firmware_url or input_release" >&2; exit 1
           fi
           BIN=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
-          if [ -n "$FW_SHA256" ]; then
-            echo "$FW_SHA256  $BIN" | sha256sum -c -
-          fi
           sha256sum "$BIN"
 
       - name: Build Pro firmware
         env:
-          ROOT_PW: ${{ secrets.ROOT_PW || 'Tenda' }}
+          ROOT_PW: ${{ secrets.ROOT_PW }}
         run: |
+          if [ -z "$ROOT_PW" ] || [ "${#ROOT_PW}" -lt 12 ]; then
+            echo "ERROR: Set repository secret ROOT_PW (>= 12 chars) before building a release firmware" >&2
+            exit 1
+          fi
           BIN=$(ls "$RUNNER_TEMP"/fw/*.bin | head -n1)
           mkdir -p out
           sudo -E env "PATH=$PATH" python3 tools/build_pro_firmware.py --build "$BIN" out/i29_pro.bin --i29prod-bin src/i29prod/i29prod

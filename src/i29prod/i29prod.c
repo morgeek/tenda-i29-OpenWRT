@@ -936,16 +936,38 @@ static const char *lookup_host(const struct host_entry *hosts, int n_hosts,
 	return NULL;
 }
 
+static void sanitize_hostname(char *dst, size_t dst_sz, const char *src)
+{
+	size_t w = 0;
+
+	if (!dst || dst_sz == 0)
+		return;
+	dst[0] = '\0';
+	if (!src)
+		return;
+	for (size_t r = 0; src[r] && w + 1 < dst_sz && w < 63; r++) {
+		unsigned char c = (unsigned char)src[r];
+		if (isalnum(c) || c == '.' || c == '-' || c == '_')
+			dst[w++] = (char)c;
+	}
+	dst[w] = '\0';
+}
+
 static void add_host(struct host_entry *hosts, int *n_hosts,
 		     const char *ip, const char *name)
 {
+	char clean[64];
+
 	if (!ip || !name || !name[0] || strcmp(name, "*") == 0 ||
 	    strcmp(name, "-") == 0)
+		return;
+	sanitize_hostname(clean, sizeof(clean), name);
+	if (!clean[0])
 		return;
 	if (*n_hosts >= MAX_HOSTS || lookup_host(hosts, *n_hosts, ip))
 		return;
 	str_copy(hosts[*n_hosts].ip, sizeof(hosts[*n_hosts].ip), ip);
-	str_copy(hosts[*n_hosts].name, sizeof(hosts[*n_hosts].name), name);
+	str_copy(hosts[*n_hosts].name, sizeof(hosts[*n_hosts].name), clean);
 	(*n_hosts)++;
 }
 

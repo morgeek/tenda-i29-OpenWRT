@@ -114,7 +114,7 @@
         { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: false, encryption: 'psk2+ccmp', isolate: true, vlanid: 10 }
       ];
       st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true };
-      st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 } };
+      st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 } };
       st.known_macs = knownMacs.slice();
       st.steering = steering;
       st.wifi_schedule = wifiSched;
@@ -166,6 +166,9 @@
     if (obj === 'i29pro' && method === 'setLanConfig') {
       lanCfg = { proto: args.proto || 'static', ipaddr: args.ipaddr || lanCfg.ipaddr, netmask: args.netmask || lanCfg.netmask, gateway: args.gateway || '', dns: args.dns || lanCfg.dns };
       return { ok: true, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'setHttpsRedirect') {
+      return { ok: true, redirect_https: !!args.enabled, guard_armed: true };
     }
     return { ok: true };
   }

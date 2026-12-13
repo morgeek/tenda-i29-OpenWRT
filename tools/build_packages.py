@@ -33,6 +33,7 @@ import minify_pro  # noqa: E402
 
 EXEC_PATHS = {
     "etc/init.d/i29prod",
+    "etc/init.d/i29-rollback",
     "etc/rc.button/reset",
     "usr/libexec/rpcd/i29pro",
     "usr/sbin/i29prod",
