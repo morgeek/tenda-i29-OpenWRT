@@ -8,7 +8,7 @@
 					"getProcesses", "getDmesg", "getNetworkOverview",
 					"getFirewallOverview", "getSystemOverview", "getHardwareOverview",
 					"getRoamingEvents", "scanRf", "getStaDetails", "getRadioAdvanced",
-					"getTotpStatus", "getAuditLog", "pollFleetPeers"
+					"getTotpStatus", "getAuditLog", "pollFleetPeers", "auditClientsHe", "getConfigDiff"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
@@ -28,7 +28,7 @@
 					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
 					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",
 					"steerStation", "csaSwitchChannel",
-					"managePausedMacs", "manageTotp", "manageFleetPeers"
+					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors"
 				]
 			}
 		}

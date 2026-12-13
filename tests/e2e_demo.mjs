@@ -81,7 +81,7 @@ async function main() {
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
-    assert(svcTxt.includes('v2.2.0'), `Expected v2.2.0 in #svc-badges, got: ${svcTxt}`);
+    assert(svcTxt.includes('v2.3.0'), `Expected v2.3.0 in #svc-badges, got: ${svcTxt}`);
     const ppaTxt = await page.textContent('#kpi-ppa');
     assert(ppaTxt.includes('84% HW'), `Expected live PPA HW ratio in #kpi-ppa, got: ${ppaTxt}`);
     const topoClients = await page.locator('#topo-svg .topo-clickable').count();
@@ -89,6 +89,8 @@ async function main() {
     await page.locator('#topo-svg g.topo-clickable').first().click();
     await page.waitForSelector('#client-dialog[open]');
     await page.locator('#cd-hw-box', { hasText: '802.11ax' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('#cd-spark').count()) === 1, 'Expected #cd-spark SVG inside #client-dialog');
+    await page.locator('#cd-spark-leg', { hasText: 'dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.locator('#cd-actions button:has-text("802.11v")').count() === 1, 'Expected 802.11v steer button');
     await page.keyboard.press('Escape');
 
@@ -123,6 +125,10 @@ async function main() {
     await page.locator('#paused-bar').waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#paused-clear-btn');
     await page.locator('#paused-bar').waitFor({ state: 'hidden', timeout: 5000 });
+    await page.click('#he-audit-btn');
+    await page.locator('#he-audit-tbody', { hasText: '802.11ax' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#he-audit-rec').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#he-audit-card [style]').count(), 0, 'Expected 0 inline style attributes in #he-audit-card');
 
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="routes"]');
@@ -200,8 +206,20 @@ async function main() {
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);
 
     await page.click('#rf-24-btn');
-    await page.waitForFunction(() => (document.querySelector('#rf-channels')?.textContent || '').includes('Ch 1'));
+    await page.locator('#rf-channels', { hasText: 'Ch 1' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#rf-evil-banner', { hasText: 'de:ad:be:ef:00:01' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#nr-tbody', { hasText: '58:d9:d5:ae:1b:02' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#nr-bssid', 'aa:bb:cc:dd:ee:01');
+    await page.fill('#nr-ssid', 'HomeWiFi_6');
+    await page.fill('#nr-chan', '48');
+    await page.click('#nr-add-btn');
+    await page.locator('#nr-tbody', { hasText: 'aa:bb:cc:dd:ee:01' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#nr-sync-btn');
+    await page.locator('#toast-region', { hasText: 'hostapd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#nr-tbody tr:has-text("aa:bb:cc:dd:ee:01") button').click();
+    await page.locator('#nr-tbody tr:has-text("aa:bb:cc:dd:ee:01")').waitFor({ state: 'detached', timeout: 5000 });
+    assert.equal(await page.locator('#nr-card [style]').count(), 0, 'Expected 0 inline style attributes in #nr-card');
     await page.click('#rcfg-csa-btn');
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
@@ -222,7 +240,7 @@ async function main() {
       assert.equal(ttl.trim(), expectedTitle, `Unexpected title for ${code}: ${ttl}`);
       if (code === 'fr') {
         const rfTxt = await page.textContent('#rf-channels');
-        assert(rfTxt.includes('Canal 36'), `Expected French RF channel label, got: ${rfTxt}`);
+        assert(rfTxt.includes('Canal 1'), `Expected French RF channel label, got: ${rfTxt}`);
       }
     }
     await page.selectOption('#lang-select', 'en');
@@ -255,6 +273,15 @@ async function main() {
     await page.locator('#tls-cert-info', { hasText: 'router.example.com' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
     await page.locator('#ndr-card', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(await page.isVisible('#ndr-reset-btn'), 'Missing #ndr-reset-btn');
+    await page.locator('#ndr-badges button:has-text("Trust 192.168.1.1")').click();
+    await page.locator('#ndr-allow-badges', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#ndr-allow-badges button:has-text("Clear Allowlist")').click();
+    await page.locator('#ndr-allow-badges button:has-text("Clear Allowlist")').waitFor({ state: 'detached', timeout: 5000 });
+    await page.click('#ndr-reset-btn');
+    await page.click('#cfg-diff-btn');
+    await page.locator('#cfg-diff-out', { hasText: '***REDACTED***' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#cfg-diff-card [style]').count(), 0, 'Expected 0 inline style attributes in #cfg-diff-card');
     await page.locator('#audit-tbody', { hasText: 'setRadioConfig' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#totp-setup-btn');
     await page.locator('#totp-enroll-box').waitFor({ state: 'visible', timeout: 5000 });

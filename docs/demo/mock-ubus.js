@@ -76,10 +76,12 @@
       ping: { gw_ip: '192.168.1.1', gw_ok: true, gw_rtt_ms: +(1.6 + (tick % 3) * 0.2).toFixed(1), gw_jitter_ms: 0.3, gw_loss_pct: 0, wan_target: '1.1.1.1', wan_ok: true, wan_rtt_ms: +(8.4 + (tick % 4) * 0.5).toFixed(1), wan_jitter_ms: 0.6, wan_loss_pct: 0 },
       health: health,
       rollback: { armed: false, remaining_sec: 0 },
-      ndr: { arp_spoof_count: 0, rogue_dhcp_count: 0, dhcp_servers: ['192.168.1.1'], events: [] }
+      ndr: { arp_spoof_count: 0, rogue_dhcp_count: 0, dhcp_servers: ['192.168.1.1'], dhcp_allow: dhcpAllow.slice(), events: [] }
     };
   }
 
+  var dhcpAllow = [];
+  var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1b:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
   var pausedMacs = [];
   var totpEnabled = false, totpSecret = 'JBSWY3DPEHPK3PXP';
   var fleetPeers = [{ id: '192.168.1.8:443', name: 'Studio AP', host: '192.168.1.8', port: 443, has_token: true }];
@@ -132,7 +134,8 @@
     if (obj === 'i29pro' && method === 'getHealth') return health;
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
-    if (obj === 'i29prod' && method === 'getStats') return { version: '2.2.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, gswip_direct_ioctl: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, gswip_ioctl: true, eip97: true, nl80211: true } };
+    if (obj === 'i29prod' && method === 'getStats') return { version: '2.3.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, gswip_direct_ioctl: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, gswip_ioctl: true, eip97: true, nl80211: true } };
+    if (obj === 'i29prod' && method === 'resetNdr') return { ok: true };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
     if (obj === 'i29pro' && method === 'getStatus') {
       var st = fastSnapshot();
@@ -157,12 +160,24 @@
     }
     if (obj === 'i29pro' && method === 'getRoamingEvents') return { events: [{ time: '22:41:10', band: '5 GHz', event: 'btm', hostname: 'phone-wifi6.lan', mac: '34:23:ba:44:55:66', ifname: 'wlan2.1', detail: 'BSS Transition accepted (-59 dBm)' }, { time: '22:18:04', band: '5 GHz', event: 'connected', hostname: 'studio-laptop.lan', mac: '3c:97:0e:aa:bb:cc', ifname: 'wlan2.1', detail: '802.11ax 80 MHz' }] };
     if (obj === 'i29pro' && method === 'getProcesses') return { total: 4, list: [{ pid: 2810, state: 'S', vm_rss_kb: 964, vm_size_kb: 1700, cmd: '/usr/sbin/i29prod' }, { pid: 2767, state: 'S', vm_rss_kb: 1392, vm_size_kb: 2352, cmd: '/usr/sbin/uhttpd -f -h /www' }, { pid: 1678, state: 'S', vm_rss_kb: 1364, vm_size_kb: 2324, cmd: '/sbin/rpcd -s /var/run/ubus/ubus.sock' }, { pid: 4191, state: 'S', vm_rss_kb: 2072, vm_size_kb: 3068, cmd: '/bin/steerd' }] };
-    if (obj === 'i29pro' && (method === 'getLogs' || method === 'getDmesg')) return { lines: ['[demo] i29prod v2.2.0 nl80211 + BPF Mini-NDR active (984 KiB RSS, 0 fast-loop forks)', '[demo] Intel PPA/MPEFW: 16 HW flows / 84% HW offload (0 collisions)', '[demo] AP-mode kernel module reclaim: 30 modules unloaded cleanly'] };
+    if (obj === 'i29pro' && (method === 'getLogs' || method === 'getDmesg')) return { lines: ['[demo] i29prod v2.3.0 nl80211 + BPF Mini-NDR v2 active (984 KiB RSS, 0 fast-loop forks)', '[demo] Intel PPA/MPEFW: 16 HW flows / 84% HW offload (0 collisions)', '[demo] AP-mode kernel module reclaim: 30 modules unloaded cleanly'] };
     if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], routes6: [{ iface: 'br-lan', dest: 'fe80::/64', gateway: '-', metric: 256 }, { iface: 'br-lan', dest: 'fd00::/64', gateway: '-', metric: 256 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], neigh6: [{ ip: 'fe80::1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan', state: 'REACHABLE', router: true }, { ip: 'fd00::10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan', state: 'STALE', router: false }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: lanCfg.ipaddr, netmask: lanCfg.netmask, proto: lanCfg.proto, gateway: lanCfg.gateway, dns: lanCfg.dns, ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', ipv6_addrs: ['fd00::7/64', 'fe80::5ad9:d5ff:fe00:1/64'], rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], device_mode: devMode, ipv6_config: ipv6Cfg, dns_services: { dnsmasq_running: devMode.dhcp_enabled, dnsmasq_enabled: devMode.dhcp_enabled, doh_running: false, doh_enabled: false, upstream_dns: lanCfg.dns }, static_hosts: [{ ip: lanCfg.ipaddr, names: 'i29-ap' }] };
     if (obj === 'i29pro' && method === 'getHardwareOverview') return { crypto_eip97: { loaded: true, irq_total: 128 }, gswip_qos: { class_mode: 0, traffic_class: 0 }, gswip_storm: storm, button_mode: btnMode, ap_modules: { loaded_count: 0, reclaimable_kb: 0 }, gswip_macs: [{ mac: 'a4:83:e7:11:22:33', port: 0, port_label: 'Wi-Fi / PPA', ip: '192.168.1.10', hostname: 'workstation-pro.lan', age: 4, is_static: false }, { mac: '00:11:32:99:88:77', port: 15, port_label: 'eth1 (Uplink)', ip: '192.168.1.1', hostname: 'gateway.lan', age: 1, is_static: false }] };
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
     if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_servers: 'pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
-    if (obj === 'i29pro' && method === 'scanRf') return { channels: [{ channel: 36, count: 1, max_signal: -48 }, { channel: 52, count: 2, max_signal: -76 }], aps: [{ ssid: 'Neighbor_5G', channel: 52, freq: 5260, signal: -76, bssid: '00:11:22:33:44:55' }] };
+    if (obj === 'i29pro' && method === 'scanRf') {
+      if (args.band === '24g') {
+        return {
+          channels: [{ channel: 1, count: 2, max_signal: -71 }, { channel: 11, count: 1, max_signal: -82 }],
+          aps: [
+            { ssid: 'HomeWiFi_6', channel: 1, freq: 2412, signal: -71, bssid: 'de:ad:be:ef:00:01' },
+            { ssid: 'Neighbor_24G', channel: 11, freq: 2462, signal: -82, bssid: '00:11:22:33:44:66' }
+          ],
+          evil_twins: [{ ssid: 'HomeWiFi_6', bssid: 'de:ad:be:ef:00:01', channel: 1, freq: 2412, signal: -71 }]
+        };
+      }
+      return { channels: [{ channel: 36, count: 1, max_signal: -48 }, { channel: 52, count: 2, max_signal: -76 }], aps: [{ ssid: 'Neighbor_5G', channel: 52, freq: 5260, signal: -76, bssid: '00:11:22:33:44:55' }], evil_twins: [] };
+    }
     if (obj === 'i29pro' && method === 'runDiag') return { ok: true, output: 'PING ' + (args.target || '1.1.1.1') + ': 56 data bytes\n64 bytes: seq=0 ttl=57 time=3.21 ms\n64 bytes: seq=1 ttl=57 time=3.08 ms\n64 bytes: seq=2 ttl=57 time=3.14 ms\n--- 0% packet loss (demo) ---' };
     if (obj === 'i29pro' && method === 'setLed') { ledOn = args.mode === 'on'; return { ok: true }; }
     if (obj === 'i29pro' && method === 'setStormControl') { storm = { broadcast: !!args.broadcast, multicast: !!args.multicast }; return { ok: true }; }
@@ -344,6 +359,50 @@
     if (obj === 'i29pro' && method === 'setWizardDone') {
       devMode.wizard_done = (args.done !== false);
       return { ok: true, wizard_done: devMode.wizard_done };
+    }
+    if (obj === 'i29pro' && method === 'manageNdr') {
+      if (args.action === 'trust_dhcp' && args.ip && dhcpAllow.indexOf(args.ip) === -1) dhcpAllow.push(args.ip);
+      else if (args.action === 'clear_allow') dhcpAllow = [];
+      auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageNdr', detail: (args.action || 'reset') + ' ' + (args.ip || '') });
+      return { ok: true, dhcp_allow: dhcpAllow.slice() };
+    }
+    if (obj === 'i29pro' && method === 'auditClientsHe') {
+      var cliAudit = stas.map(function (s) {
+        var is5 = s.band === '5 GHz';
+        return {
+          mac: s.mac, ifname: s.ifname, band: s.band, ip: s.ip, hostname: s.hostname,
+          phy_mode: is5 ? 'Wi-Fi 6 (802.11ax)' : 'Wi-Fi 4 (802.11n)',
+          nss: is5 ? 2 : 1, cbw_mhz: is5 ? 80 : 20, he_160_capable: is5,
+          key_mgmt: is5 ? 'WPA3-SAE' : 'WPA2-PSK', dl_rate_mbps: s.tx_mbps
+        };
+      });
+      return {
+        ok: true,
+        summary: { total: stas.length, wifi6: 4, wifi5: 0, wifi4: 2, he160: 4, wpa3: 4, mimo2x2: 4, total_5g: 4, he160_5g: 4, recommend_160: true },
+        clients: cliAudit
+      };
+    }
+    if (obj === 'i29pro' && method === 'manageNeighbors') {
+      if (args.action === 'add' && args.bssid && args.ssid) {
+        var bLow = String(args.bssid).toLowerCase();
+        var ifn = args.ifname || 'wlan2.1';
+        neighbors = neighbors.filter(function (n) { return !(n.ifname === ifn && n.bssid === bLow); });
+        neighbors.push({ ifname: ifn, bssid: bLow, ssid: args.ssid, channel: Number(args.channel) || 36, op_class: 128, phy_type: 14 });
+      } else if (args.action === 'delete') {
+        var db = String(args.bssid || '').toLowerCase();
+        neighbors = neighbors.filter(function (n) { return !(n.ifname === args.ifname && n.bssid === db); });
+      }
+      if (args.action !== 'list') auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageNeighbors', detail: (args.action || '') + ' ' + (args.bssid || '') });
+      return { ok: true, neighbors: neighbors.slice() };
+    }
+    if (obj === 'i29pro' && method === 'getConfigDiff') {
+      return {
+        ok: true,
+        files: [
+          { file: '/etc/config/wireless', baseline: '/rom/etc/config/wireless', added: 2, removed: 1, lines: ["- option txpower '30'", "+ option txpower '16'", "+ option key '***REDACTED***'"] },
+          { file: '/etc/config/dropbear', baseline: '/rom/etc/config/dropbear', added: 1, removed: 1, lines: ["- option PasswordAuth 'on'", "+ option PasswordAuth 'off'"] }
+        ]
+      };
     }
     return { ok: true };
   }

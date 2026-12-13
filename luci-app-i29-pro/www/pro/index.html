@@ -266,6 +266,22 @@
               </table>
             </div>
           </article>
+          <article id="he-audit-card" class="card table-card">
+            <div class="card-head">
+              <h2 data-i18n="he_title">Wi-Fi 6 / 160 MHz Client Capability Audit</h2>
+              <button id="he-audit-btn" type="button" class="btn btn-sm btn-primary" data-i18n="he_audit_btn">Audit Connected Clients</button>
+            </div>
+            <p class="muted" data-i18n="he_desc">Probes live dwpald/hostapd STA capabilities (Wi-Fi 6 HE/AX vs 11ac/11n, NSS spatial streams, 80/160 MHz support, and 802.11k/v readiness).</p>
+            <div id="he-audit-summary" class="badges-wrap mb-10"></div>
+            <div id="he-audit-rec" class="banner banner-warn mb-10" hidden></div>
+            <div tabindex="0" role="region" aria-labelledby="he-cap" class="table-wrapper">
+              <table>
+                <caption id="he-cap" class="sr-only" data-i18n="he_title">Wi-Fi 6 capability audit</caption>
+                <thead><tr><th data-i18n="th_client">Client</th><th data-i18n="th_band">Band</th><th data-i18n="cd_hw_phy">PHY</th><th>NSS / CBW</th><th data-i18n="cd_hw_160">160 MHz HE</th><th data-i18n="cd_hw_auth">Auth / Rate</th></tr></thead>
+                <tbody id="he-audit-tbody"></tbody>
+              </table>
+            </div>
+          </article>
         </section>
 
         <!-- 3. PROCESSES & LOGS -->
@@ -739,6 +755,7 @@
               </div>
             </div>
             <p class="muted" data-i18n="rf_desc">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
+            <div id="rf-evil-banner" class="banner banner-bad mb-10" role="alert" hidden></div>
             <div id="rf-channels" class="badges-wrap mb-10"></div>
             <div tabindex="0" role="region" aria-labelledby="rf-cap" class="table-wrapper">
               <table>
@@ -785,6 +802,29 @@
               <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
               <div class="row-gap">
                 <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
+              </div>
+            </form>
+          </article>
+          <article id="nr-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="nr_title">802.11k Neighbor Reports</h2>
+              <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync from Fleet</button>
+            </div>
+            <p class="muted" data-i18n="nr_desc">Inject static neighbor AP entries into hostapd so iOS/Android clients roam instantaneously between this AP and fleet peers.</p>
+            <div tabindex="0" role="region" aria-labelledby="nr-cap" class="table-wrapper mb-10">
+              <table>
+                <caption id="nr-cap" class="sr-only" data-i18n="nr_title">802.11k Neighbor Reports</caption>
+                <thead><tr><th>VAP</th><th>BSSID</th><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_action">Action</th></tr></thead>
+                <tbody id="nr-tbody"></tbody>
+              </table>
+            </div>
+            <form id="nr-form" class="guest-grid">
+              <label class="field"><span data-i18n="th_interface">Interface</span><select id="nr-ifname"><option value="wlan2.1">5 GHz (wlan2.1)</option><option value="wlan0.1">2.4 GHz (wlan0.1)</option></select></label>
+              <label class="field"><span>BSSID</span><input id="nr-bssid" type="text" maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" required></label>
+              <label class="field"><span>SSID</span><input id="nr-ssid" type="text" maxlength="32" placeholder="HomeWiFi_6" required></label>
+              <label class="field"><span data-i18n="th_channel">Channel</span><input id="nr-chan" type="number" min="1" max="165" value="36" required></label>
+              <div class="row-gap">
+                <button id="nr-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="nr_add_btn">Add Neighbor</button>
               </div>
             </form>
           </article>
@@ -1066,9 +1106,13 @@
           </div>
           <div class="grid-2">
             <article id="ndr-card" class="card">
-              <h2 data-i18n="ndr_title">Passive C Mini-NDR Radar (L2/DHCP)</h2>
+              <div class="card-head">
+                <h2 data-i18n="ndr_title">Passive C Mini-NDR Radar (L2/DHCP)</h2>
+                <button id="ndr-reset-btn" type="button" class="btn btn-sm" data-i18n="ndr_reset_btn">Reset NDR</button>
+              </div>
               <p class="muted" data-i18n="ndr_desc">Real-time BPF-filtered LAN anomaly detection inside i29prod (ARP spoofing / IP conflicts and rogue DHCP servers).</p>
               <div id="ndr-badges" class="badges-wrap mb-10"></div>
+              <div id="ndr-allow-badges" class="badges-wrap mb-10"></div>
               <div tabindex="0" role="region" aria-labelledby="ndr-cap" class="table-wrapper">
                 <table>
                   <caption id="ndr-cap" class="sr-only" data-i18n="ndr_title">Passive Mini-NDR events</caption>
@@ -1112,6 +1156,15 @@
                 <tbody id="audit-tbody"></tbody>
               </table>
             </div>
+          </article>
+          <article id="cfg-diff-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="diff_title">Configuration Drift vs Stock Factory</h2>
+              <button id="cfg-diff-btn" type="button" class="btn btn-sm btn-primary" data-i18n="diff_btn">Inspect Drift</button>
+            </div>
+            <p class="muted" data-i18n="diff_desc">Secret-redacted UCI diff showing every deliberate Pro hardening change relative to stock Tenda defaults.</p>
+            <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
+            <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
           </article>
         </section>
       </main>
@@ -1175,6 +1228,8 @@
     <p id="cd-sub" class="muted mono mb-8">—</p>
     <div id="cd-grid" class="detail-grid"></div>
     <div id="cd-hw-box" class="hw-inspector my-8" aria-live="polite"></div>
+    <div id="cd-spark-wrap" class="spark-wrap my-8"><svg id="cd-spark" class="spark cli-spark" viewBox="0 0 420 90" preserveAspectRatio="none"></svg></div>
+    <div id="cd-spark-leg" class="legend mb-8"></div>
     <div class="row-gap" id="cd-actions"></div>
     <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
   </dialog>

@@ -442,12 +442,43 @@ static void test_ndr_rogue_dhcp_parser(void)
 
 	assert(parse_dhcp_offer_frame(fpkt, sizeof(fpkt), srv_ip, sizeof(srv_ip), &msg_type));
 	assert(msg_type == 2 && strcmp(srv_ip, "192.0.2.99") == 0);
+	/* Single homelab DHCP server != gateway must NOT false-positive */
 	ndr_observe_dhcp_server(srv_ip, msg_type);
-	assert(g.ndr.rogue_dhcp_total == 1 && g.ndr.n_dhcp_servers == 1);
+	assert(g.ndr.rogue_dhcp_total == 0 && g.ndr.n_dhcp_servers == 1);
 
 	/* Corrupt cookie -> rejected */
 	fpkt[28 + 236] = 0x00;
 	assert(!parse_dhcp_offer_frame(fpkt, sizeof(fpkt), srv_ip, sizeof(srv_ip), &msg_type));
+}
+
+static void test_ndr_homelab_two_servers(void)
+{
+	memset(&g, 0, sizeof(g));
+	str_copy(g.gw_ping.target, sizeof(g.gw_ping.target), "192.0.2.1");
+
+	/* Dedicated Pi-hole DHCP server 192.0.2.22 -> 0 alerts */
+	ndr_observe_dhcp_server("192.0.2.22", 5);
+	assert(g.ndr.rogue_dhcp_total == 0 && g.ndr.n_dhcp_servers == 1);
+
+	/* Second competing DHCP server answers -> critical rogue_dhcp alert */
+	ndr_observe_dhcp_server("192.0.2.200", 2);
+	assert(g.ndr.rogue_dhcp_total == 1 && g.ndr.n_dhcp_servers == 2);
+	assert(strcmp(g.ndr.events[0].type, "rogue_dhcp") == 0);
+}
+
+static void test_ndr_explicit_allowlist(void)
+{
+	memset(&g, 0, sizeof(g));
+	parse_dhcp_allow_buf("192.0.2.22\n192.0.2.1\n", &g.ndr);
+	assert(g.ndr.n_dhcp_allow == 2);
+
+	ndr_observe_dhcp_server("192.0.2.22", 5);
+	ndr_observe_dhcp_server("192.0.2.1", 5);
+	assert(g.ndr.rogue_dhcp_total == 0);
+
+	/* Any server outside allowlist triggers critical alert even if first seen */
+	ndr_observe_dhcp_server("192.0.2.250", 2);
+	assert(g.ndr.rogue_dhcp_total == 1);
 }
 
 int main(void)
@@ -469,6 +500,8 @@ int main(void)
 	test_ppa_session_and_mpe_parsers();
 	test_ndr_arp_spoof_detector();
 	test_ndr_rogue_dhcp_parser();
-	printf("i29prod unit tests PASSED (13/13 suites, ASan/UBSan clean).\n");
+	test_ndr_homelab_two_servers();
+	test_ndr_explicit_allowlist();
+	printf("i29prod unit tests PASSED (15/15 suites, ASan/UBSan clean).\n");
 	return 0;
 }

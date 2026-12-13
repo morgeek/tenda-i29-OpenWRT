@@ -41,7 +41,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.2.0"
+#define I29PROD_VERSION       "2.3.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -215,6 +215,8 @@ struct ndr_state {
 	uint32_t rogue_dhcp_total;
 	char dhcp_servers[MAX_DHCP_SERVERS][48];
 	int n_dhcp_servers;
+	char dhcp_allow[MAX_DHCP_SERVERS][48];
+	int n_dhcp_allow;
 	struct ndr_event events[MAX_NDR_EVENTS];
 	int n_events;
 	int head;
@@ -1283,9 +1285,60 @@ static bool parse_dhcp_offer_frame(const uint8_t *ip_pkt, size_t len,
 	return is_ipv4_chars(srv_ip_out);
 }
 
+static void parse_dhcp_allow_buf(const char *buf, struct ndr_state *ndr)
+{
+	const char *p = buf;
+
+	ndr->n_dhcp_allow = 0;
+	if (!buf)
+		return;
+	while (*p && ndr->n_dhcp_allow < MAX_DHCP_SERVERS) {
+		const char *nl = strchr(p, '\n');
+		const char *eol = nl ? nl : (p + strlen(p));
+		char ip[48];
+		size_t len = 0;
+
+		while (p < eol && isspace((unsigned char)*p))
+			p++;
+		while (eol > p && isspace((unsigned char)*(eol - 1)))
+			eol--;
+		len = (size_t)(eol - p);
+		if (len > 0 && len < sizeof(ip)) {
+			memcpy(ip, p, len);
+			ip[len] = '\0';
+			if (is_ipv4_chars(ip)) {
+				bool dup = false;
+				for (int i = 0; i < ndr->n_dhcp_allow; i++) {
+					if (strcmp(ndr->dhcp_allow[i], ip) == 0) {
+						dup = true;
+						break;
+					}
+				}
+				if (!dup)
+					str_copy(ndr->dhcp_allow[ndr->n_dhcp_allow++],
+						 sizeof(ndr->dhcp_allow[0]), ip);
+			}
+		}
+		if (!nl)
+			break;
+		p = nl + 1;
+	}
+}
+
+static void load_dhcp_allowlist(void)
+{
+	char abuf[512];
+
+	if (read_file_buf("/etc/i29pro_dhcp_allow", abuf, sizeof(abuf)) >= 0)
+		parse_dhcp_allow_buf(abuf, &g.ndr);
+	else
+		g.ndr.n_dhcp_allow = 0;
+}
+
 static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 {
 	bool seen = false;
+	bool in_allow = false;
 	bool is_rogue = false;
 
 	if (!srv_ip || !is_ipv4_chars(srv_ip))
@@ -1300,10 +1353,17 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 		str_copy(g.ndr.dhcp_servers[g.ndr.n_dhcp_servers++],
 			 sizeof(g.ndr.dhcp_servers[0]), srv_ip);
 	}
-	if (g.ndr.n_dhcp_servers > 1 ||
-	    (g.gw_ping.target[0] && is_ipv4_chars(g.gw_ping.target) &&
-	     strcmp(srv_ip, g.gw_ping.target) != 0)) {
-		is_rogue = true;
+	if (g.ndr.n_dhcp_allow > 0) {
+		for (int i = 0; i < g.ndr.n_dhcp_allow; i++) {
+			if (strcmp(g.ndr.dhcp_allow[i], srv_ip) == 0) {
+				in_allow = true;
+				break;
+			}
+		}
+		is_rogue = !in_allow;
+	} else {
+		/* Zero-config homelab safe: only alert when >= 2 distinct DHCP servers answer */
+		is_rogue = (g.ndr.n_dhcp_servers > 1);
 	}
 	if (is_rogue) {
 		char detail[128];
@@ -2785,6 +2845,7 @@ static void collect_slow(void)
 	char *save = NULL;
 
 	collect_ping();
+	load_dhcp_allowlist();
 
 	if (read_file_buf("/etc/crontabs/root", buf, sizeof(buf)) >= 0)
 		g.cron_clean = is_cron_clean(buf);
@@ -3498,6 +3559,10 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	for (int i = 0; i < g.ndr.n_dhcp_servers; i++)
 		blobmsg_add_string(&b, NULL, g.ndr.dhcp_servers[i]);
 	blobmsg_close_array(&b, arr);
+	arr = blobmsg_open_array(&b, "dhcp_allow");
+	for (int i = 0; i < g.ndr.n_dhcp_allow; i++)
+		blobmsg_add_string(&b, NULL, g.ndr.dhcp_allow[i]);
+	blobmsg_close_array(&b, arr);
 	arr = blobmsg_open_array(&b, "events");
 	for (int i = 0; i < g.ndr.n_events; i++) {
 		int p = (g.ndr.head - 1 - i + MAX_NDR_EVENTS) % MAX_NDR_EVENTS;
@@ -3676,10 +3741,31 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	return 0;
 }
 
+static int handle_reset_ndr(struct ubus_context *ctx, struct ubus_object *obj,
+			    struct ubus_request_data *req, const char *method,
+			    struct blob_attr *msg)
+{
+	(void)obj;
+	(void)method;
+	(void)msg;
+
+	g.ndr.arp_spoof_total = 0;
+	g.ndr.rogue_dhcp_total = 0;
+	g.ndr.n_dhcp_servers = 0;
+	g.ndr.n_events = 0;
+	g.ndr.head = 0;
+	load_dhcp_allowlist();
+	blob_buf_init(&b, 0);
+	blobmsg_add_u8(&b, "ok", true);
+	ubus_send_reply(ctx, req, b.head);
+	return 0;
+}
+
 static const struct ubus_method i29_methods[] = {
 	UBUS_METHOD_NOARG("getFast", handle_get_fast),
 	UBUS_METHOD("getHistory", handle_get_history, hist_policy),
 	UBUS_METHOD_NOARG("getStats", handle_get_stats),
+	UBUS_METHOD_NOARG("resetNdr", handle_reset_ndr),
 };
 
 static struct ubus_object_type i29_obj_type =

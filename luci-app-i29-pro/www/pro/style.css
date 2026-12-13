@@ -273,6 +273,10 @@ body.is-kiosk .kpi-val { font-size: 28px; }
 .hw-inspector { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; }
 .wav-sub-card { padding: 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
 .qr-box svg { width: 148px; height: 148px; border-radius: 6px; flex-shrink: 0; }
+.cli-spark { height: 90px; }
+.leg-sw-sig { background: #2da44e; }
+.leg-sw-rate { background: #0969da; }
+.diff-box { max-height: 260px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; white-space: pre-wrap; margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

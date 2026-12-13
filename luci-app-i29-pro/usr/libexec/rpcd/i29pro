@@ -227,6 +227,8 @@ local function safe_audit_summary(method, args, res)
 	elseif method == "managePausedMacs" then return string.format("%s %s", tostring(args.action or ""), tostring(args.mac or "all"))
 	elseif method == "manageTotp" then return string.format("action=%s", tostring(args.action or ""))
 	elseif method == "manageFleetPeers" then return string.format("%s %s", tostring(args.action or ""), tostring(args.host or args.id or ""))
+	elseif method == "manageNdr" then return string.format("%s %s", tostring(args.action or ""), tostring(args.ip or ""))
+	elseif method == "manageNeighbors" then return string.format("%s %s %s", tostring(args.action or ""), tostring(args.ifname or ""), tostring(args.bssid or ""))
 	elseif method == "manageSshKey" then return string.format("action=%s", tostring(args.action or ""))
 	elseif method == "setRootPassword" then return "password updated"
 	elseif method == "setHttpsRedirect" then return "redirect_https=" .. tostring(args.enabled == true)
@@ -371,6 +373,77 @@ local function valid_rfc1918_ip(ip)
 	local a, b, _, _ = valid_ipv4(ip)
 	if not valid_host_ipv4(ip) then return false end
 	return (a == 10) or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
+end
+
+local function read_dhcp_allow()
+	local raw = fs.readfile("/etc/i29pro_dhcp_allow") or ""
+	local list = {}
+	for line in raw:gmatch("[^\r\n]+") do
+		local ip = line:match("^%s*(%d+%.%d+%.%d+%.%d+)%s*$")
+		if ip and valid_host_ipv4(ip) then list[#list + 1] = ip end
+	end
+	return list
+end
+
+local function probe_sta_he(ifn, mac)
+	local meas = exec_out(string.format("hostapd_cli -i %s sta_measurements %s %s 2>/dev/null", ifn, ifn, mac))
+	if not meas:find("MACAddress=", 1, true) then
+		return { ok = false, error = "Station measurements unavailable" }
+	end
+	local he_caps = exec_out(string.format("hostapd_cli -i %s get_sta_he_caps %s 2>/dev/null", ifn, mac))
+	local he_w = exec_out(string.format("hostapd_cli -i %s get_he_phy_channel_width_set %s 2>/dev/null", ifn, mac))
+	local phy_id = tonumber(meas:match("PhyMode=(%d+)")) or -1
+	local op_std = meas:match("OperatingStandard=([^\r\n]+)") or ""
+	local he_sup = (phy_id == 4) or (not he_caps:find("doesn't have HE", 1, true) and he_caps:find("he_phy_", 1, true) ~= nil)
+	local he_widths = he_w:match("he_phy_chanwidth_set=([^\r\n]+)") or ""
+	local phy_lbl = "Legacy"
+	if he_sup or phy_id == 4 then phy_lbl = "Wi-Fi 6 (802.11ax)"
+	elseif phy_id == 3 or op_std:find("ac", 1, true) then phy_lbl = "Wi-Fi 5 (802.11ac)"
+	elseif phy_id == 2 or op_std:find("n", 1, true) then phy_lbl = "Wi-Fi 4 (802.11n)"
+	elseif phy_id == 1 then phy_lbl = "802.11g"
+	elseif phy_id == 0 then phy_lbl = "802.11a/b"
+	end
+	local kmgmt = meas:match("wpa_key_mgmt=([^\r\n]+)") or ""
+	local auth_lbl = (kmgmt == "400") and "WPA3-SAE" or ((kmgmt == "2") and "WPA2-PSK" or ((kmgmt ~= "") and ("0x" .. kmgmt) or "Open/Other"))
+	local dl_kbps = tonumber(meas:match("LastDataDownlinkRate=(%d+)")) or 0
+	local ul_kbps = tonumber(meas:match("LastDataUplinkRate=(%d+)")) or 0
+	return {
+		ok             = true,
+		mac            = mac,
+		ifname         = ifn,
+		phy_mode       = phy_lbl,
+		phy_mode_id    = phy_id,
+		operating_std  = op_std,
+		nss            = tonumber(meas:match("Nss=(%d+)")) or 1,
+		cbw_mhz        = tonumber(meas:match("CbwMHz=(%d+)")) or 20,
+		he_supported   = he_sup,
+		he_widths      = he_widths,
+		he_160_capable = (he_widths:find("160", 1, true) ~= nil) or (he_caps:find("B2", 1, true) ~= nil) or (he_caps:find("B3", 1, true) ~= nil),
+		retrans_count  = tonumber(meas:match("RetransCount=(%d+)")) or 0,
+		retry_count    = tonumber(meas:match("RetryCount=(%d+)")) or 0,
+		failed_retrans = tonumber(meas:match("FailedRetransCount=(%d+)")) or 0,
+		key_mgmt       = auth_lbl,
+		snr_chains     = meas:match("SNR=([^\r\n]+)") or "",
+		dl_rate_mbps   = math.floor(dl_kbps / 100 + 0.5) / 10,
+		ul_rate_mbps   = math.floor(ul_kbps / 100 + 0.5) / 10
+	}
+end
+
+local function apply_neighbors(list)
+	for _, ifn in ipairs({ "wlan2.1", "wlan0.1" }) do
+		exec_out(string.format("hostapd_cli -i %s clean_neighbor_db_per_vap %s >/dev/null 2>&1 || true", ifn, ifn))
+	end
+	for _, n in ipairs(list) do
+		local bhex = tostring(n.bssid or ""):gsub(":", ""):lower()
+		local shex = tostring(n.ssid or ""):gsub(".", function(c) return string.format("%02x", c:byte()) end)
+		local opc = tonumber(n.op_class) or ((tonumber(n.channel) or 36) <= 14 and 81 or 128)
+		local chn = tonumber(n.channel) or 36
+		local phy = tonumber(n.phy_type) or 14
+		local nr = string.format("%s00000000%02x%02x%02x", bhex, opc, chn, phy)
+		if #bhex == 12 and shex ~= "" and tostring(n.ifname or ""):match("^wlan[02]%.[12]$") then
+			exec_out(string.format("hostapd_cli -i %s set_neighbor_per_vap %s %s ssid=%s nr=%s >/dev/null 2>&1 || true", n.ifname, n.ifname, n.bssid, shex, nr))
+		end
+	end
 end
 
 local function read_steering_cfg()
@@ -1860,6 +1933,8 @@ local methods = {
 				"etc/i29pro_paused_macs",
 				"etc/i29pro_totp.secret",
 				"etc/i29pro_fleet.json",
+				"etc/i29pro_dhcp_allow",
+				"etc/i29pro_neighbors.json",
 				"etc/i29pro_button.mode",
 				"etc/hostapd.psk.radio1_0",
 				"etc/hostapd.psk.radio0_0",
@@ -2496,7 +2571,23 @@ local methods = {
 			for _, v in pairs(ch_map) do channels[#channels + 1] = v end
 			table.sort(channels, function(a, b) return a.channel < b.channel end)
 
-			return { ok = true, band = band, ifname = ifn, aps = aps, channels = channels }
+			local local_bssids, local_ssids = {}, {}
+			for line in exec_out("iw dev 2>/dev/null"):gmatch("[^\r\n]+") do
+				local bm = line:match("^%s*addr%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+				if bm then local_bssids[bm:lower()] = true end
+			end
+			for line in exec_out("uci show wireless 2>/dev/null"):gmatch("[^\r\n]+") do
+				local ss = line:match("%.ssid='([^']+)'") or line:match("%.ssid=([^'\r\n]+)")
+				if ss and ss ~= "" then local_ssids[ss] = true end
+			end
+			local evil_twins = {}
+			for _, ap in ipairs(aps) do
+				if ap.ssid ~= "<hidden>" and local_ssids[ap.ssid] and not local_bssids[ap.bssid] then
+					evil_twins[#evil_twins + 1] = ap
+				end
+			end
+
+			return { ok = true, band = band, ifname = ifn, aps = aps, channels = channels, evil_twins = evil_twins }
 		end
 	},
 	serviceAction = {
@@ -3881,47 +3972,7 @@ local methods = {
 			if not ifn:match("^wlan[02]%.[12]$") or not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
 				return { ok = false, error = "Invalid ifname or MAC" }
 			end
-			local meas = exec_out(string.format("hostapd_cli -i %s sta_measurements %s %s 2>/dev/null", ifn, ifn, mac))
-			if not meas:find("MACAddress=", 1, true) then
-				return { ok = false, error = "Station measurements unavailable" }
-			end
-			local he_caps = exec_out(string.format("hostapd_cli -i %s get_sta_he_caps %s 2>/dev/null", ifn, mac))
-			local he_w = exec_out(string.format("hostapd_cli -i %s get_he_phy_channel_width_set %s 2>/dev/null", ifn, mac))
-			local phy_id = tonumber(meas:match("PhyMode=(%d+)")) or -1
-			local op_std = meas:match("OperatingStandard=([^\r\n]+)") or ""
-			local he_sup = (phy_id == 4) or (not he_caps:find("doesn't have HE", 1, true) and he_caps:find("he_phy_", 1, true) ~= nil)
-			local he_widths = he_w:match("he_phy_chanwidth_set=([^\r\n]+)") or ""
-			local phy_lbl = "Legacy"
-			if he_sup or phy_id == 4 then phy_lbl = "Wi-Fi 6 (802.11ax)"
-			elseif phy_id == 3 or op_std:find("ac", 1, true) then phy_lbl = "Wi-Fi 5 (802.11ac)"
-			elseif phy_id == 2 or op_std:find("n", 1, true) then phy_lbl = "Wi-Fi 4 (802.11n)"
-			elseif phy_id == 1 then phy_lbl = "802.11g"
-			elseif phy_id == 0 then phy_lbl = "802.11a/b"
-			end
-			local kmgmt = meas:match("wpa_key_mgmt=([^\r\n]+)") or ""
-			local auth_lbl = (kmgmt == "400") and "WPA3-SAE" or ((kmgmt == "2") and "WPA2-PSK" or ((kmgmt ~= "") and ("0x" .. kmgmt) or "Open/Other"))
-			local dl_kbps = tonumber(meas:match("LastDataDownlinkRate=(%d+)")) or 0
-			local ul_kbps = tonumber(meas:match("LastDataUplinkRate=(%d+)")) or 0
-			return {
-				ok             = true,
-				mac            = mac,
-				ifname         = ifn,
-				phy_mode       = phy_lbl,
-				phy_mode_id    = phy_id,
-				operating_std  = op_std,
-				nss            = tonumber(meas:match("Nss=(%d+)")) or 1,
-				cbw_mhz        = tonumber(meas:match("CbwMHz=(%d+)")) or 20,
-				he_supported   = he_sup,
-				he_widths      = he_widths,
-				he_160_capable = (he_widths:find("160", 1, true) ~= nil) or (he_caps:find("B2", 1, true) ~= nil) or (he_caps:find("B3", 1, true) ~= nil),
-				retrans_count  = tonumber(meas:match("RetransCount=(%d+)")) or 0,
-				retry_count    = tonumber(meas:match("RetryCount=(%d+)")) or 0,
-				failed_retrans = tonumber(meas:match("FailedRetransCount=(%d+)")) or 0,
-				key_mgmt       = auth_lbl,
-				snr_chains     = meas:match("SNR=([^\r\n]+)") or "",
-				dl_rate_mbps   = math.floor(dl_kbps / 100 + 0.5) / 10,
-				ul_rate_mbps   = math.floor(ul_kbps / 100 + 0.5) / 10
-			}
+			return probe_sta_he(ifn, mac)
 		end
 	},
 	getRadioAdvanced = {
@@ -4266,6 +4317,180 @@ local methods = {
 			end
 			return { ok = true, peers = results }
 		end
+	},
+	manageNdr = {
+		args = { action = "string", ip = "string" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local path = "/etc/i29pro_dhcp_allow"
+			local list = read_dhcp_allow()
+			if act == "trust_dhcp" then
+				local ip = tostring(args.ip or ""):gsub("%s+", "")
+				if not valid_rfc1918_ip(ip) then return { ok = false, error = "Invalid RFC1918 IPv4 address" } end
+				local seen = false
+				for _, x in ipairs(list) do if x == ip then seen = true break end end
+				if not seen and #list < 8 then list[#list + 1] = ip end
+				writefile_atomic(path, table.concat(list, "\n") .. "\n", 600)
+			elseif act == "clear_allow" then
+				list = {}
+				fs.remove(path)
+			elseif act ~= "reset" then
+				return { ok = false, error = "Invalid action (trust_dhcp/clear_allow/reset)" }
+			end
+			os.execute("ubus -s /var/run/ubus/ubus.sock call i29prod resetNdr >/dev/null 2>&1 || true")
+			return { ok = true, dhcp_allow = list }
+		end
+	},
+	auditClientsHe = {
+		call = function()
+			local clients = {}
+			local tot, w6, w5, w4, h160, wpa3, m2, t5, h5 = 0, 0, 0, 0, 0, 0, 0, 0, 0
+			local arp_ip = {}
+			for line in (fs.readfile("/proc/net/arp") or ""):gmatch("[^\n]+") do
+				local ip, _, _, mac = line:match("^(%d+%.%d+%.%d+%.%d+)%s+%S+%s+%S+%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+				if ip and mac then arp_ip[mac:lower()] = ip end
+			end
+			local hosts_map = resolve_hostnames({})
+			for _, ifn in ipairs({ "wlan2.1", "wlan0.1" }) do
+				local band = (ifn == "wlan2.1") and "5 GHz" or "2.4 GHz"
+				for line in exec_out("iw dev " .. ifn .. " station dump 2>/dev/null"):gmatch("[^\n]+") do
+					local m = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+					if m then
+						local mac = m:lower()
+						local det = probe_sta_he(ifn, mac)
+						if det and det.ok then
+							tot = tot + 1
+							if det.he_supported then w6 = w6 + 1
+							elseif det.phy_mode_id == 3 then w5 = w5 + 1
+							else w4 = w4 + 1 end
+							if det.he_160_capable then h160 = h160 + 1 end
+							if det.key_mgmt == "WPA3-SAE" then wpa3 = wpa3 + 1 end
+							if (det.nss or 1) >= 2 then m2 = m2 + 1 end
+							if band == "5 GHz" then t5 = t5 + 1; if det.he_160_capable then h5 = h5 + 1 end end
+							local ip = arp_ip[mac] or "-"
+							clients[#clients + 1] = {
+								mac = mac, ifname = ifn, band = band, ip = ip,
+								hostname = (ip ~= "-" and hosts_map[ip]) or "-",
+								phy_mode = det.phy_mode, nss = det.nss, cbw_mhz = det.cbw_mhz,
+								he_160_capable = det.he_160_capable, key_mgmt = det.key_mgmt,
+								dl_rate_mbps = det.dl_rate_mbps
+							}
+						end
+					end
+				end
+			end
+			return {
+				ok = true,
+				summary = {
+					total = tot, wifi6 = w6, wifi5 = w5, wifi4 = w4,
+					he160 = h160, wpa3 = wpa3, mimo2x2 = m2,
+					total_5g = t5, he160_5g = h5,
+					recommend_160 = (h5 >= 2 and h5 * 2 >= t5)
+				},
+				clients = clients
+			}
+		end
+	},
+	manageNeighbors = {
+		args = { action = "string", ifname = "string", bssid = "string", ssid = "string", channel = "number", op_class = "number", phy_type = "number" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local path = "/etc/i29pro_neighbors.json"
+			local raw = fs.readfile(path) or "[]"
+			local ok_p, list = pcall(json.parse, raw)
+			if not ok_p or type(list) ~= "table" then list = {} end
+			if act == "add" then
+				local ifn = tostring(args.ifname or "wlan2.1")
+				local bssid = tostring(args.bssid or ""):lower()
+				local ssid = tostring(args.ssid or "")
+				local ch = math.floor(tonumber(args.channel) or 0)
+				if not ifn:match("^wlan[02]%.[12]$") or not bssid:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+					return { ok = false, error = "Invalid interface or BSSID" }
+				end
+				if #ssid < 1 or #ssid > 32 or ssid:match("[%z\r\n'\"]") then
+					return { ok = false, error = "Invalid SSID (1-32 chars)" }
+				end
+				if ch < 1 or ch > 165 then return { ok = false, error = "Invalid channel (1-165)" } end
+				if #list >= 16 then return { ok = false, error = "Maximum 16 802.11k neighbors supported" } end
+				local opc = tonumber(args.op_class) or (ch <= 14 and 81 or (ch >= 100 and 121 or 128))
+				local phy = tonumber(args.phy_type) or 14
+				local out = {}
+				for _, n in ipairs(list) do if not (n.ifname == ifn and n.bssid == bssid) then out[#out + 1] = n end end
+				out[#out + 1] = { ifname = ifn, bssid = bssid, ssid = ssid, channel = ch, op_class = opc, phy_type = phy }
+				list = out
+				writefile_atomic(path, json.stringify(list) or "[]", 600)
+				apply_neighbors(list)
+			elseif act == "delete" then
+				local ifn = tostring(args.ifname or "")
+				local bssid = tostring(args.bssid or ""):lower()
+				local out = {}
+				for _, n in ipairs(list) do if not (n.ifname == ifn and n.bssid == bssid) then out[#out + 1] = n end end
+				list = out
+				writefile_atomic(path, json.stringify(list) or "[]", 600)
+				apply_neighbors(list)
+			elseif act == "sync" then
+				apply_neighbors(list)
+			elseif act ~= "list" then
+				return { ok = false, error = "Invalid action (add/delete/sync/list)" }
+			end
+			return { ok = true, neighbors = list }
+		end
+	},
+	getConfigDiff = {
+		call = function()
+			local names = { "wireless", "network", "firewall", "uhttpd", "dropbear", "vlan" }
+			local function redact(l)
+				local low = l:lower()
+				if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
+					return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
+				end
+				return l
+			end
+			local function read_lines(p)
+				local s = fs.readfile(p)
+				if not s then return nil end
+				local arr, map = {}, {}
+				for ln in s:gmatch("[^\r\n]+") do
+					local t = redact(ln:gsub("%s+$", ""))
+					if t ~= "" then arr[#arr + 1] = t; map[t] = (map[t] or 0) + 1 end
+				end
+				return arr, map
+			end
+			local files = {}
+			for _, nm in ipairs(names) do
+				local cur_p = "/etc/config/" .. nm
+				local fb_p = "/root/factory_backup/" .. nm .. ".factory"
+				local rom_p = "/rom/etc/config/" .. nm
+				local base_p = fs.stat(fb_p) and fb_p or (fs.stat(rom_p) and rom_p or nil)
+				local ca, cm = read_lines(cur_p)
+				if base_p and ca then
+					local ba, bm = read_lines(base_p)
+					local dlines, add_c, rem_c = {}, 0, 0
+					local cur_used = {}
+					for _, l in ipairs(ba or {}) do
+						cur_used[l] = (cur_used[l] or 0)
+						if not cm[l] or cur_used[l] >= cm[l] then
+							rem_c = rem_c + 1
+							if #dlines < 80 then dlines[#dlines + 1] = "- " .. l end
+						else
+							cur_used[l] = cur_used[l] + 1
+						end
+					end
+					local base_used = {}
+					for _, l in ipairs(ca) do
+						base_used[l] = (base_used[l] or 0)
+						if not (bm and bm[l]) or base_used[l] >= bm[l] then
+							add_c = add_c + 1
+							if #dlines < 80 then dlines[#dlines + 1] = "+ " .. l end
+						else
+							base_used[l] = base_used[l] + 1
+						end
+					end
+					files[#files + 1] = { file = cur_p, baseline = base_p, added = add_c, removed = rem_c, lines = dlines }
+				end
+			end
+			return { ok = true, files = files }
+		end
 	}
 }
 
@@ -4298,7 +4523,7 @@ elseif arg[1] == "call" then
 	local res = m.call(args)
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, setQvlanConfig=1,
+		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, setQvlanConfig=1,
 		setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 		setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
 		setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1
