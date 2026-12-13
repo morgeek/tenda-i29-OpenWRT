@@ -209,4 +209,26 @@ if [ -s "$PAUSE_FILE" ] && command -v ebtables >/dev/null 2>&1; then
 	fi
 fi
 
+# 12. Mini-NDR L2/DHCP instant webhook alert on new arp_spoof or rogue_dhcp increments
+NDR_CNT_FILE="/tmp/i29_ndr_last.cnt"
+if pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
+	NDR_JSON=$(ubus call i29prod getFast 2>/dev/null || true)
+	ARP_C=$(printf '%s' "$NDR_JSON" | jsonfilter -e '@.ndr.arp_spoof_count' 2>/dev/null || echo 0)
+	DHCP_C=$(printf '%s' "$NDR_JSON" | jsonfilter -e '@.ndr.rogue_dhcp_count' 2>/dev/null || echo 0)
+	case "${ARP_C}:${DHCP_C}" in
+		*[!0-9:]*|*:) ARP_C=0; DHCP_C=0 ;;
+	esac
+	CUR_SUM=$((ARP_C + DHCP_C))
+	PREV_SUM=$(cat "$NDR_CNT_FILE" 2>/dev/null || echo 0)
+	case "$PREV_SUM" in
+		''|*[!0-9]*) PREV_SUM=0 ;;
+	esac
+	if [ "$CUR_SUM" -gt 0 ] && [ "$CUR_SUM" -gt "$PREV_SUM" ]; then
+		logger -t i29-ndr "ALERT: Mini-NDR detected arp_spoof=${ARP_C}, rogue_dhcp=${DHCP_C}"
+		send_alert "Mini-NDR Security Alert: arp_spoof=${ARP_C}, rogue_dhcp=${DHCP_C} — check /pro/ Admin & Security"
+		ALERT=1
+	fi
+	printf '%s\n' "$CUR_SUM" > "$NDR_CNT_FILE"
+fi
+
 exit 0

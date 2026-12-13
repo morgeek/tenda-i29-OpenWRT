@@ -104,6 +104,10 @@
         </div>
       </header>
 
+      <div id="reconn-banner" class="banner banner-warn" role="status" hidden>
+        <span><strong data-i18n="reconn_title">AP Reconnecting...</strong> <span data-i18n="reconn_desc">Applying configuration or rebooting; console will auto-resume</span> (<strong id="reconn-sec">0</strong>s)</span>
+      </div>
+
       <div id="rollback-banner" class="banner banner-warn" role="status" hidden>
         <span><span data-i18n="rb_banner_pre">Anti-lockout Config Guard armed: </span><strong id="rb-sec">60</strong><span data-i18n="rb_banner_post">s before auto-rollback.</span></span>
         <div class="row-gap">
@@ -137,6 +141,7 @@
               <button type="button" class="btn btn-sm is-active" data-hrange="120">1h</button>
               <button type="button" class="btn btn-sm" data-hrange="720">6h</button>
               <button type="button" class="btn btn-sm" data-hrange="2880">24h</button>
+              <button id="export-csv-btn" type="button" class="btn btn-sm" data-i18n="export_csv_btn">Export CSV</button>
             </div>
           </div>
           <div class="grid-2">
@@ -206,6 +211,26 @@
               <div class="led-row led-col">
                 <span class="kpi-lbl" data-i18n="smokeping_title">Gateway &amp; WAN Latency (Mini-SmokePing)</span>
                 <div id="ping-badges" class="badges-wrap"></div>
+              </div>
+            </article>
+          </div>
+          <div class="grid-2">
+            <article id="talkers-card" class="card">
+              <h2 data-i18n="talkers_card_title">Airtime &amp; Bandwidth Share (Top Clients)</h2>
+              <p class="muted" data-i18n="talkers_card_desc">Real-time share of wireless throughput and radio airtime across the busiest devices.</p>
+              <svg id="talkers-svg" class="talkers-svg mb-10" viewBox="0 0 420 22" preserveAspectRatio="none" role="img" aria-label="Airtime share" data-i18n-aria="talkers_card_title"></svg>
+              <div id="talkers-leg" class="badges-wrap"></div>
+            </article>
+            <article id="live-events-card" class="card table-card">
+              <div class="card-head">
+                <h2 data-i18n="live_ev_title">Live Network Activity Feed (C)</h2>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="live-ev-cap" class="table-wrapper">
+                <table>
+                  <caption id="live-ev-cap" class="sr-only" data-i18n="live_ev_title">Live network events</caption>
+                  <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_event">Event</th><th data-i18n="th_detail">Detail</th></tr></thead>
+                  <tbody id="live-ev-tbody"></tbody>
+                </table>
               </div>
             </article>
           </div>
@@ -320,6 +345,7 @@
                   <option value="100">100</option>
                   <option value="200">200</option>
                 </select>
+                <label class="check-lbl"><input id="log-hide-dbg" type="checkbox" checked> <span data-i18n="log_hide_dbg">Hide steer DBG spam</span></label>
                 <button id="log-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
                 <button id="log-copy-btn" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
               </div>
@@ -1164,7 +1190,10 @@
           <article id="cfg-diff-card" class="card">
             <div class="card-head">
               <h2 data-i18n="diff_title">Configuration Drift vs Stock Factory</h2>
-              <button id="cfg-diff-btn" type="button" class="btn btn-sm btn-primary" data-i18n="diff_btn">Inspect Drift</button>
+              <div class="row-gap">
+                <button id="cfg-base-btn" type="button" class="btn btn-sm" data-i18n="diff_base_btn">Capture Clean Baseline</button>
+                <button id="cfg-diff-btn" type="button" class="btn btn-sm btn-primary" data-i18n="diff_btn">Inspect Drift</button>
+              </div>
             </div>
             <p class="muted" data-i18n="diff_desc">Secret-redacted UCI diff showing every deliberate Pro hardening change relative to stock Tenda defaults.</p>
             <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>

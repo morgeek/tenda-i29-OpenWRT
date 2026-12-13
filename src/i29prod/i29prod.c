@@ -41,7 +41,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.3.0"
+#define I29PROD_VERSION       "2.4.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -160,6 +160,7 @@ struct ppa_info {
 	uint32_t mpe_ipv6;
 	bool mpe_accel;
 	uint8_t hw_ratio_pct;
+	uint8_t bridge_hw_pct;
 };
 
 struct services_info {
@@ -201,6 +202,19 @@ struct ping_stat {
 
 #define MAX_NDR_EVENTS        16
 #define MAX_DHCP_SERVERS      8
+#define MAX_LIVE_EVENTS       32
+
+struct live_event {
+	time_t ts;
+	char kind[16];
+	char severity[12];
+	char detail[128];
+};
+
+struct prev_sta_snap {
+	char mac[20];
+	char band[12];
+};
 
 struct ndr_event {
 	time_t wall_ts;
@@ -349,6 +363,15 @@ struct i29_state {
 	int n_learned_arp;
 	bool learned_arp_dirty;
 	time_t last_arp_flush;
+
+	/* Live network event feed (pack 2) */
+	struct live_event live_events[MAX_LIVE_EVENTS];
+	int live_ev_head;
+	int live_ev_count;
+	struct prev_sta_snap prev_stas[MAX_STATIONS];
+	int n_prev_stas;
+	bool stas_primed;
+	uint8_t gw_state_prev; /* 0=unknown, 1=down, 2=up */
 };
 
 static struct i29_state g;
@@ -1325,6 +1348,91 @@ static void parse_dhcp_allow_buf(const char *buf, struct ndr_state *ndr)
 	}
 }
 
+static void record_live_event(const char *kind, const char *severity,
+			      const char *detail)
+{
+	struct live_event *ev = &g.live_events[g.live_ev_head];
+
+	ev->ts = time(NULL);
+	str_copy(ev->kind, sizeof(ev->kind), kind ? kind : "info");
+	str_copy(ev->severity, sizeof(ev->severity),
+		 severity ? severity : "info");
+	str_copy(ev->detail, sizeof(ev->detail), detail ? detail : "");
+	g.live_ev_head = (g.live_ev_head + 1) % MAX_LIVE_EVENTS;
+	if (g.live_ev_count < MAX_LIVE_EVENTS)
+		g.live_ev_count++;
+}
+
+static void diff_stations_events(void)
+{
+	char detail[128];
+
+	if (!g.stas_primed) {
+		g.n_prev_stas = g.n_stations < MAX_STATIONS ? g.n_stations : MAX_STATIONS;
+		for (int i = 0; i < g.n_prev_stas; i++) {
+			str_copy(g.prev_stas[i].mac, sizeof(g.prev_stas[i].mac),
+				 g.stations[i].mac);
+			str_copy(g.prev_stas[i].band, sizeof(g.prev_stas[i].band),
+				 g.stations[i].band);
+		}
+		g.stas_primed = true;
+		return;
+	}
+
+	for (int i = 0; i < g.n_stations; i++) {
+		int prev_idx = -1;
+		for (int j = 0; j < g.n_prev_stas; j++) {
+			if (strcmp(g.stations[i].mac, g.prev_stas[j].mac) == 0) {
+				prev_idx = j;
+				break;
+			}
+		}
+		if (prev_idx < 0) {
+			if (g.stations[i].has_signal) {
+				snprintf(detail, sizeof(detail),
+					 "%.20s on %.12s (%d dBm)",
+					 g.stations[i].mac, g.stations[i].band,
+					 g.stations[i].signal);
+			} else {
+				snprintf(detail, sizeof(detail),
+					 "%.20s on %.12s",
+					 g.stations[i].mac, g.stations[i].band);
+			}
+			record_live_event("sta_join", "info", detail);
+		} else if (strcmp(g.stations[i].band,
+				  g.prev_stas[prev_idx].band) != 0) {
+			snprintf(detail, sizeof(detail),
+				 "%.20s: %.12s -> %.12s",
+				 g.stations[i].mac, g.prev_stas[prev_idx].band,
+				 g.stations[i].band);
+			record_live_event("band_move", "info", detail);
+		}
+	}
+
+	for (int j = 0; j < g.n_prev_stas; j++) {
+		bool still_here = false;
+		for (int i = 0; i < g.n_stations; i++) {
+			if (strcmp(g.prev_stas[j].mac, g.stations[i].mac) == 0) {
+				still_here = true;
+				break;
+			}
+		}
+		if (!still_here) {
+			snprintf(detail, sizeof(detail), "%.20s left %.12s",
+				 g.prev_stas[j].mac, g.prev_stas[j].band);
+			record_live_event("sta_leave", "info", detail);
+		}
+	}
+
+	g.n_prev_stas = g.n_stations < MAX_STATIONS ? g.n_stations : MAX_STATIONS;
+	for (int i = 0; i < g.n_prev_stas; i++) {
+		str_copy(g.prev_stas[i].mac, sizeof(g.prev_stas[i].mac),
+			 g.stations[i].mac);
+		str_copy(g.prev_stas[i].band, sizeof(g.prev_stas[i].band),
+			 g.stations[i].band);
+	}
+}
+
 static void load_dhcp_allowlist(void)
 {
 	char abuf[512];
@@ -1350,8 +1458,12 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 		}
 	}
 	if (!seen && g.ndr.n_dhcp_servers < MAX_DHCP_SERVERS) {
+		char srv_det[128];
+
 		str_copy(g.ndr.dhcp_servers[g.ndr.n_dhcp_servers++],
 			 sizeof(g.ndr.dhcp_servers[0]), srv_ip);
+		snprintf(srv_det, sizeof(srv_det), "DHCP server %.45s", srv_ip);
+		record_live_event("dhcp_srv", "info", srv_det);
 	}
 	if (g.ndr.n_dhcp_allow > 0) {
 		for (int i = 0; i < g.ndr.n_dhcp_allow; i++) {
@@ -1416,6 +1528,12 @@ static void upsert_learned_arp(const char *mac, const char *ip)
 	str_copy(g.learned_arp[slot].ip, sizeof(g.learned_arp[slot].ip), ip);
 	g.learned_arp[slot].last_seen = now;
 	g.learned_arp_dirty = true;
+	if (g.start_time > 0 && (now - g.start_time) > 30) {
+		char arp_det[128];
+
+		snprintf(arp_det, sizeof(arp_det), "%.45s (%.20s)", ip, mac);
+		record_live_event("arp_new", "info", arp_det);
+	}
 }
 
 static int find_arp_mac_idx(const struct host_entry *arp, int n_arp, const char *mac)
@@ -2384,6 +2502,7 @@ static void collect_stations(void)
 		}
 	}
 	trigger_rdns_if_needed(hosts, n_hosts, rc, n_rc);
+	diff_stations_events();
 }
 
 static void parse_switch_port(int dev, int port_id, const char *name,
@@ -2472,6 +2591,7 @@ static void parse_ppa_session_buf(const char *buf, struct ppa_info *ppa)
 	ppa->route_sw = 0;
 	if (!buf) {
 		ppa->hw_ratio_pct = ppa->lan_enabled ? 100 : 0;
+		ppa->bridge_hw_pct = ppa->lan_enabled ? 100 : 0;
 		return;
 	}
 
@@ -2521,6 +2641,12 @@ static void parse_ppa_session_buf(const char *buf, struct ppa_info *ppa)
 		ppa->hw_ratio_pct = (uint8_t)(((ppa->bridge_hw + ppa->route_hw) * 100U) / total);
 	else
 		ppa->hw_ratio_pct = ppa->lan_enabled ? 100 : 0;
+	{
+		uint32_t btot = ppa->bridge_hw + ppa->bridge_sw;
+		ppa->bridge_hw_pct = btot > 0
+			? (uint8_t)((ppa->bridge_hw * 100U) / btot)
+			: (ppa->lan_enabled ? 100 : 0);
+	}
 }
 
 static void parse_ppa_mpe_buf(const char *sc_buf, const char *ac_buf,
@@ -2803,6 +2929,19 @@ static void collect_ping(void)
 			parse_ping_output(buf, &g.wan_ping);
 		}
 	}
+	if (g.gw_ping.target[0]) {
+		uint8_t cur_state = g.gw_ping.ok ? 2 : 1;
+		if (g.gw_state_prev != 0 && cur_state != g.gw_state_prev) {
+			char gdet[128];
+			snprintf(gdet, sizeof(gdet), "Gateway %.31s %s (%.1f ms)",
+				 g.gw_ping.target,
+				 g.gw_ping.ok ? "reachable" : "unreachable",
+				 g.gw_ping.rtt_ms);
+			record_live_event("gw_flap",
+					  g.gw_ping.ok ? "info" : "warn", gdet);
+		}
+		g.gw_state_prev = cur_state;
+	}
 
 	snprintf(cmd, sizeof(cmd),
 		 "PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '"
@@ -3027,6 +3166,9 @@ static void write_prom_file(void)
 		"# HELP i29_ppa_hw_ratio_percent Intel PPA hardware offload session ratio (0-100)\n"
 		"# TYPE i29_ppa_hw_ratio_percent gauge\n"
 		"i29_ppa_hw_ratio_percent %u\n"
+		"# HELP i29_ppa_bridge_hw_ratio_percent Intel PPA bridged client hardware offload ratio (0-100)\n"
+		"# TYPE i29_ppa_bridge_hw_ratio_percent gauge\n"
+		"i29_ppa_bridge_hw_ratio_percent %u\n"
 		"# HELP i29_ppa_mpe_ipv4_sessions Active MPEFW IPv4 sessions\n"
 		"# TYPE i29_ppa_mpe_ipv4_sessions gauge\n"
 		"i29_ppa_mpe_ipv4_sessions %u\n"
@@ -3041,6 +3183,7 @@ static void write_prom_file(void)
 		g.ppa.route_hw,
 		g.ppa.route_sw,
 		(unsigned)g.ppa.hw_ratio_pct,
+		(unsigned)g.ppa.bridge_hw_pct,
 		g.ppa.mpe_ipv4,
 		g.ppa.mpe_ipv6);
 
@@ -3411,6 +3554,7 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&b, "mpe_ipv6", g.ppa.mpe_ipv6);
 	blobmsg_add_u8(&b, "mpe_accel", g.ppa.mpe_accel);
 	blobmsg_add_u32(&b, "hw_ratio_pct", (uint32_t)g.ppa.hw_ratio_pct);
+	blobmsg_add_u32(&b, "bridge_hw_pct", (uint32_t)g.ppa.bridge_hw_pct);
 	blobmsg_close_table(&b, tbl);
 
 	/* ports */
@@ -3575,6 +3719,22 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 	blobmsg_close_array(&b, arr);
 	blobmsg_close_table(&b, tbl);
+
+	/* live_events (zero-fork C network event ring, max 25 newest-first) */
+	arr = blobmsg_open_array(&b, "live_events");
+	{
+		int n_emit = g.live_ev_count < 25 ? g.live_ev_count : 25;
+		for (int i = 0; i < n_emit; i++) {
+			int p = (g.live_ev_head - 1 - i + MAX_LIVE_EVENTS) % MAX_LIVE_EVENTS;
+			sub = blobmsg_open_table(&b, NULL);
+			blobmsg_add_u64(&b, "ts", (uint64_t)g.live_events[p].ts);
+			blobmsg_add_string(&b, "kind", g.live_events[p].kind);
+			blobmsg_add_string(&b, "severity", g.live_events[p].severity);
+			blobmsg_add_string(&b, "detail", g.live_events[p].detail);
+			blobmsg_close_table(&b, sub);
+		}
+	}
+	blobmsg_close_array(&b, arr);
 
 	/* system */
 	tbl = blobmsg_open_table(&b, "system");

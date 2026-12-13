@@ -288,6 +288,8 @@ body.is-kiosk .kpi-val { font-size: 28px; }
 .leg-sw-sig { background: #2da44e; }
 .leg-sw-rate { background: #0969da; }
 .diff-box { max-height: 260px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; white-space: pre-wrap; margin: 0; }
+.talkers-svg { width: 100%; height: 22px; display: block; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.rf-grade-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

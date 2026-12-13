@@ -381,6 +381,7 @@ static void test_ppa_session_and_mpe_parsers(void)
 	assert(ppa.route_hw == 1 && ppa.route_sw == 1);
 	assert(ppa.bridge_hw == 3 && ppa.bridge_sw == 0);
 	assert(ppa.hw_ratio_pct == 80); /* 4 of 5 = 80% */
+	assert(ppa.bridge_hw_pct == 100); /* 3 of 3 bridged client flows = 100% */
 
 	parse_ppa_mpe_buf("IPv4 session count = 12\nIPv6 session count = 4\n",
 			  "MPE accel : enable\n", &ppa);
@@ -481,6 +482,51 @@ static void test_ndr_explicit_allowlist(void)
 	assert(g.ndr.rogue_dhcp_total == 1);
 }
 
+static void test_live_events_station_diff(void)
+{
+	memset(&g, 0, sizeof(g));
+	g.n_stations = 2;
+	str_copy(g.stations[0].mac, sizeof(g.stations[0].mac), "aa:bb:cc:dd:ee:01");
+	str_copy(g.stations[0].band, sizeof(g.stations[0].band), "5 GHz");
+	g.stations[0].signal = -52;
+	g.stations[0].has_signal = true;
+	str_copy(g.stations[1].mac, sizeof(g.stations[1].mac), "aa:bb:cc:dd:ee:02");
+	str_copy(g.stations[1].band, sizeof(g.stations[1].band), "2.4 GHz");
+
+	/* Initial prime must not flood events */
+	diff_stations_events();
+	assert(g.stas_primed && g.live_ev_count == 0);
+
+	/* Join aa:bb:cc:dd:ee:03, band_move ee:01 -> 2.4 GHz, remove ee:02 */
+	g.n_stations = 2;
+	str_copy(g.stations[0].band, sizeof(g.stations[0].band), "2.4 GHz");
+	str_copy(g.stations[1].mac, sizeof(g.stations[1].mac), "aa:bb:cc:dd:ee:03");
+	str_copy(g.stations[1].band, sizeof(g.stations[1].band), "5 GHz");
+	g.stations[1].signal = -60;
+	g.stations[1].has_signal = true;
+
+	diff_stations_events();
+	assert(g.live_ev_count == 3);
+	/* Ring holds newest at head-1: sta_leave (ee:02), band_move (ee:01), sta_join (ee:03) */
+	assert(strcmp(g.live_events[0].kind, "band_move") == 0);
+	assert(strcmp(g.live_events[1].kind, "sta_join") == 0);
+	assert(strcmp(g.live_events[2].kind, "sta_leave") == 0);
+}
+
+static void test_live_events_ring_wrap(void)
+{
+	memset(&g, 0, sizeof(g));
+	for (int i = 0; i < 40; i++) {
+		char det[64];
+		snprintf(det, sizeof(det), "ev-%d", i);
+		record_live_event("arp_new", "info", det);
+	}
+	assert(g.live_ev_count == MAX_LIVE_EVENTS);
+	assert(g.live_ev_head == (40 % MAX_LIVE_EVENTS));
+	int newest = (g.live_ev_head - 1 + MAX_LIVE_EVENTS) % MAX_LIVE_EVENTS;
+	assert(strcmp(g.live_events[newest].detail, "ev-39") == 0);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -502,6 +548,8 @@ int main(void)
 	test_ndr_rogue_dhcp_parser();
 	test_ndr_homelab_two_servers();
 	test_ndr_explicit_allowlist();
-	printf("i29prod unit tests PASSED (15/15 suites, ASan/UBSan clean).\n");
+	test_live_events_station_diff();
+	test_live_events_ring_wrap();
+	printf("i29prod unit tests PASSED (17/17 suites, ASan/UBSan clean).\n");
 	return 0;
 }

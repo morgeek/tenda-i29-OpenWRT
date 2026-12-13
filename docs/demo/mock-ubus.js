@@ -62,7 +62,7 @@
     stepState();
     return {
       thermal: { temp_c: 75 + (tick % 3), raw: 925, low_c: 105, high_c: 110, guard_running: true },
-      ppa: { lan_enabled: true, wan_enabled: true, lan_max: 2048, lan_collisions: 0, wan_max: 2048, wan_collisions: 0, bridge_hw: 14, bridge_sw: 1, route_hw: 2, route_sw: 2, mpe_ipv4: 6, mpe_ipv6: 2, mpe_accel: true, hw_ratio_pct: 84 },
+      ppa: { lan_enabled: true, wan_enabled: true, lan_max: 2048, lan_collisions: 0, wan_max: 2048, wan_collisions: 0, bridge_hw: 14, bridge_sw: 0, route_hw: 2, route_sw: 2, mpe_ipv4: 6, mpe_ipv6: 2, mpe_accel: true, hw_ratio_pct: 89, bridge_hw_pct: 100 },
       ports: [
         { name: 'eth1', role: 'gswr', up: true, speed: 1000, duplex: 'Full' },
         { name: 'eth0_4', role: 'gswl', up: false, speed: 0, duplex: 'Half' }
@@ -84,9 +84,18 @@
       ping: { gw_ip: '192.168.1.1', gw_ok: true, gw_rtt_ms: +(1.6 + (tick % 3) * 0.2).toFixed(1), gw_jitter_ms: 0.3, gw_loss_pct: 0, wan_target: '1.1.1.1', wan_ok: true, wan_rtt_ms: +(8.4 + (tick % 4) * 0.5).toFixed(1), wan_jitter_ms: 0.6, wan_loss_pct: 0 },
       health: health,
       rollback: { armed: false, remaining_sec: 0 },
-      ndr: { arp_spoof_count: 0, rogue_dhcp_count: ndrRogueCount, dhcp_servers: ndrServers.slice(), dhcp_allow: dhcpAllow.slice(), events: ndrEvents.slice() }
+      ndr: { arp_spoof_count: 0, rogue_dhcp_count: ndrRogueCount, dhcp_servers: ndrServers.slice(), dhcp_allow: dhcpAllow.slice(), events: ndrEvents.slice() },
+      live_events: liveEvents.slice()
     };
   }
+
+  var customBaseline = false;
+  var liveEvents = [
+    { ts: nowSec - 18, kind: 'sta_join', severity: 'info', detail: 'a4:83:e7:11:22:33 on 5 GHz (-52 dBm)' },
+    { ts: nowSec - 95, kind: 'band_move', severity: 'info', detail: '34:23:ba:44:55:66: 2.4 GHz -> 5 GHz' },
+    { ts: nowSec - 240, kind: 'dhcp_srv', severity: 'info', detail: 'DHCP server 192.168.1.1' },
+    { ts: nowSec - 410, kind: 'arp_new', severity: 'info', detail: '192.168.1.24 (34:23:ba:44:55:66)' }
+  ];
 
   var dhcpAllow = [];
   var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1b:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
@@ -142,7 +151,7 @@
     if (obj === 'i29pro' && method === 'getHealth') return health;
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
-    if (obj === 'i29prod' && method === 'getStats') return { version: '2.3.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, gswip_direct_ioctl: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, gswip_ioctl: true, eip97: true, nl80211: true } };
+    if (obj === 'i29prod' && method === 'getStats') return { version: '2.4.0', uptime_sec: 14820 + tick * 2, rss_kb: 984, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, gswip_direct_ioctl: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, gswip_ioctl: true, eip97: true, nl80211: true } };
     if (obj === 'i29prod' && method === 'resetNdr') return { ok: true };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
     if (obj === 'i29pro' && method === 'getStatus') {
@@ -168,7 +177,7 @@
     }
     if (obj === 'i29pro' && method === 'getRoamingEvents') return { events: [{ time: '22:41:10', band: '5 GHz', event: 'btm', hostname: 'phone-wifi6.lan', mac: '34:23:ba:44:55:66', ifname: 'wlan2.1', detail: 'BSS Transition accepted (-59 dBm)' }, { time: '22:18:04', band: '5 GHz', event: 'connected', hostname: 'studio-laptop.lan', mac: '3c:97:0e:aa:bb:cc', ifname: 'wlan2.1', detail: '802.11ax 80 MHz' }] };
     if (obj === 'i29pro' && method === 'getProcesses') return { total: 4, list: [{ pid: 2810, state: 'S', vm_rss_kb: 964, vm_size_kb: 1700, cmd: '/usr/sbin/i29prod' }, { pid: 2767, state: 'S', vm_rss_kb: 1392, vm_size_kb: 2352, cmd: '/usr/sbin/uhttpd -f -h /www' }, { pid: 1678, state: 'S', vm_rss_kb: 1364, vm_size_kb: 2324, cmd: '/sbin/rpcd -s /var/run/ubus/ubus.sock' }, { pid: 4191, state: 'S', vm_rss_kb: 2072, vm_size_kb: 3068, cmd: '/bin/steerd' }] };
-    if (obj === 'i29pro' && (method === 'getLogs' || method === 'getDmesg')) return { lines: ['[demo] i29prod v2.3.0 nl80211 + BPF Mini-NDR v2 active (984 KiB RSS, 0 fast-loop forks)', '[demo] Intel PPA/MPEFW: 16 HW flows / 84% HW offload (0 collisions)', '[demo] AP-mode kernel module reclaim: 30 modules unloaded cleanly'] };
+    if (obj === 'i29pro' && (method === 'getLogs' || method === 'getDmesg')) return { lines: ['[demo] i29prod v2.4.0 nl80211 + BPF Mini-NDR v2 + Live Events active (984 KiB RSS, 0 fast-loop forks)', '[demo] td_multiap_steer: DBG vendor_get_bss_index(303), bsscfg->td_maps_bss_index =0', '[demo] Intel PPA/MPEFW: 14 HW bridged flows / 100% Bridge HW offload (0 collisions)', '[demo] AP-mode kernel module reclaim: 30 modules unloaded cleanly'] };
     if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], routes6: [{ iface: 'br-lan', dest: 'fe80::/64', gateway: '-', metric: 256 }, { iface: 'br-lan', dest: 'fd00::/64', gateway: '-', metric: 256 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], neigh6: [{ ip: 'fe80::1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan', state: 'REACHABLE', router: true }, { ip: 'fd00::10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan', state: 'STALE', router: false }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: lanCfg.ipaddr, netmask: lanCfg.netmask, proto: lanCfg.proto, gateway: lanCfg.gateway, dns: lanCfg.dns, ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', ipv6_addrs: ['fd00::7/64', 'fe80::5ad9:d5ff:fe00:1/64'], rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], device_mode: devMode, ipv6_config: ipv6Cfg, dns_services: { dnsmasq_running: devMode.dhcp_enabled, dnsmasq_enabled: devMode.dhcp_enabled, doh_running: false, doh_enabled: false, upstream_dns: lanCfg.dns }, static_hosts: [{ ip: lanCfg.ipaddr, names: 'i29-ap' }] };
     if (obj === 'i29pro' && method === 'getHardwareOverview') return { crypto_eip97: { loaded: true, irq_total: 128 }, gswip_qos: { class_mode: 0, traffic_class: 0 }, gswip_storm: storm, button_mode: btnMode, ap_modules: { loaded_count: 0, reclaimable_kb: 0 }, gswip_macs: [{ mac: 'a4:83:e7:11:22:33', port: 0, port_label: 'Wi-Fi / PPA', ip: '192.168.1.10', hostname: 'workstation-pro.lan', age: 4, is_static: false }, { mac: '00:11:32:99:88:77', port: 15, port_label: 'eth1 (Uplink)', ip: '192.168.1.1', hostname: 'gateway.lan', age: 1, is_static: false }] };
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
@@ -404,12 +413,19 @@
       if (args.action !== 'list') auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageNeighbors', detail: (args.action || '') + ' ' + (args.bssid || '') });
       return { ok: true, neighbors: neighbors.slice() };
     }
+    if (obj === 'i29pro' && method === 'saveConfigBaseline') {
+      customBaseline = true;
+      auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'saveConfigBaseline', detail: 'saved=7' });
+      return { ok: true, saved: 7, baseline_ts: Math.floor(Date.now() / 1000) };
+    }
     if (obj === 'i29pro' && method === 'getConfigDiff') {
       return {
         ok: true,
+        has_custom_baseline: customBaseline,
+        baseline_ts: customBaseline ? Math.floor(Date.now() / 1000) : null,
         files: [
-          { file: '/etc/config/wireless', baseline: '/rom/etc/config/wireless', added: 2, removed: 1, lines: ["- option txpower '30'", "+ option txpower '16'", "+ option key '***REDACTED***'"] },
-          { file: '/etc/config/dropbear', baseline: '/rom/etc/config/dropbear', added: 1, removed: 1, lines: ["- option PasswordAuth 'on'", "+ option PasswordAuth 'off'"] }
+          { file: '/etc/config/wireless', baseline: customBaseline ? '/etc/i29pro_baseline/wireless.base' : '/rom/etc/config/wireless', added: 2, removed: 1, lines: ["- option txpower '30'", "+ option txpower '16'", "+ option key '***REDACTED***'"] },
+          { file: '/etc/config/dropbear', baseline: customBaseline ? '/etc/i29pro_baseline/dropbear.base' : '/rom/etc/config/dropbear', added: 1, removed: 1, lines: ["- option PasswordAuth 'on'", "+ option PasswordAuth 'off'"] }
         ]
       };
     }

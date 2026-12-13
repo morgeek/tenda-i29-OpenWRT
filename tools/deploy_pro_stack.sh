@@ -67,6 +67,7 @@ cp "$BASE_DIR/luci-app-i29-pro/www/pro/i18n.js" /www/pro/i18n.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/manifest.json" /www/pro/manifest.json
 cp "$BASE_DIR/luci-app-i29-pro/www/pro/icon.svg" /www/pro/icon.svg
+[ -f "$BASE_DIR/luci-app-i29-pro/www/pro/sw.js" ] && cp "$BASE_DIR/luci-app-i29-pro/www/pro/sw.js" /www/pro/sw.js
 cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29prod" /etc/init.d/i29prod
 cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29-rollback" /etc/init.d/i29-rollback
 cp "$BASE_DIR/luci-app-i29-pro/etc/rc.button/reset" /etc/rc.button/reset
@@ -78,6 +79,8 @@ if [ -f "$BASE_DIR/bin/i29prod" ]; then
 	chmod 755 /usr/sbin/i29prod
 fi
 chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/theme-init.js /www/pro/style.css /www/pro/i18n.js /www/pro/app.js /www/pro/manifest.json /www/pro/icon.svg
+[ -f /www/pro/sw.js ] && chmod 644 /www/pro/sw.js
+chown -R root:root /www/pro 2>/dev/null || true
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
 for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootstrap \

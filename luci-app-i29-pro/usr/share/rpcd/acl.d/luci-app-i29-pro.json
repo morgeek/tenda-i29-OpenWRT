@@ -28,7 +28,7 @@
 					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
 					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",
 					"steerStation", "csaSwitchChannel",
-					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors"
+					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors", "saveConfigBaseline"
 				]
 			}
 		}

@@ -81,9 +81,13 @@ async function main() {
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
-    assert(svcTxt.includes('v2.3.0'), `Expected v2.3.0 in #svc-badges, got: ${svcTxt}`);
+    assert(svcTxt.includes('v2.4.0'), `Expected v2.4.0 in #svc-badges, got: ${svcTxt}`);
     const ppaTxt = await page.textContent('#kpi-ppa');
-    assert(ppaTxt.includes('84% HW'), `Expected live PPA HW ratio in #kpi-ppa, got: ${ppaTxt}`);
+    assert(ppaTxt.includes('100% HW'), `Expected live PPA Bridge HW ratio in #kpi-ppa, got: ${ppaTxt}`);
+    assert((await page.locator('#talkers-svg rect').count()) >= 1, 'Expected Top Talkers SVG segments');
+    await page.locator('#live-ev-tbody', { hasText: 'Joined' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(await page.isVisible('#export-csv-btn'), 'Expected #export-csv-btn visible');
+    assert.equal(await page.locator('#live-events-card [style], #reconn-banner [style]').count(), 0, 'Expected 0 inline style attributes in live events / reconn banner');
     const topoClients = await page.locator('#topo-svg .topo-clickable').count();
     assert(topoClients >= 4, `Expected clickable topology nodes, got ${topoClients}`);
     await page.locator('#topo-svg g.topo-clickable').first().click();
@@ -208,6 +212,8 @@ async function main() {
 
     await page.click('#rf-24-btn');
     await page.locator('#rf-channels', { hasText: 'Ch 1' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#rf-csa-opt-btn', { hasText: 'Ch 6' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#radios-grid .badge', { hasText: 'RF A' }).first().waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#rf-evil-banner', { hasText: 'de:ad:be:ef:00:01' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#rf-evil-banner .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -247,6 +253,15 @@ async function main() {
     }
     await page.selectOption('#lang-select', 'en');
 
+    // 5b. Processes & Logs DBG spam filter
+    await page.click('.nav-btn[data-tab="processes"]');
+    await page.locator('#log-out', { hasText: 'i29prod v2.4.0' }).waitFor({ state: 'visible', timeout: 5000 });
+    const logFilteredTxt = await page.textContent('#log-out');
+    assert(!logFilteredTxt.includes('td_multiap_steer: DBG'), 'Expected steer DBG spam hidden by default');
+    await page.uncheck('#log-hide-dbg');
+    await page.locator('#log-out', { hasText: 'td_multiap_steer: DBG' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.check('#log-hide-dbg');
+
     // 6. System view: daemon nl80211 zero-fork & hardware caps + remote syslog fields
     await page.click('.nav-btn[data-tab="system"]');
     await page.waitForSelector('#daemon-badges');
@@ -281,7 +296,8 @@ async function main() {
     await page.locator('#ndr-allow-badges button:has-text("Clear Allowlist")').click();
     await page.locator('#ndr-allow-badges button:has-text("Clear Allowlist")').waitFor({ state: 'detached', timeout: 5000 });
     await page.click('#ndr-reset-btn');
-    await page.click('#cfg-diff-btn');
+    await page.click('#cfg-base-btn');
+    await page.locator('#cfg-diff-badges', { hasText: 'Custom Baseline' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#cfg-diff-out', { hasText: '***REDACTED***' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#cfg-diff-card [style]').count(), 0, 'Expected 0 inline style attributes in #cfg-diff-card');
     await page.locator('#audit-tbody', { hasText: 'setRadioConfig' }).waitFor({ state: 'visible', timeout: 5000 });

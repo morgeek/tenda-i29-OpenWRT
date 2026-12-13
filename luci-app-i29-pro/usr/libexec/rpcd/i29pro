@@ -1935,6 +1935,7 @@ local methods = {
 				"etc/i29pro_fleet.json",
 				"etc/i29pro_dhcp_allow",
 				"etc/i29pro_neighbors.json",
+				"etc/i29pro_baseline",
 				"etc/i29pro_button.mode",
 				"etc/hostapd.psk.radio1_0",
 				"etc/hostapd.psk.radio0_0",
@@ -4436,9 +4437,39 @@ local methods = {
 			return { ok = true, neighbors = list }
 		end
 	},
+	saveConfigBaseline = {
+		call = function()
+			local names = { "wireless", "network", "firewall", "uhttpd", "dropbear", "vlan", "system" }
+			local function redact(l)
+				local low = l:lower()
+				if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
+					return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
+				end
+				return l
+			end
+			os.execute("mkdir -p /etc/i29pro_baseline && chmod 700 /etc/i29pro_baseline")
+			local saved = 0
+			for _, nm in ipairs(names) do
+				local raw = fs.readfile("/etc/config/" .. nm)
+				if raw then
+					local out = {}
+					for ln in raw:gmatch("[^\r\n]+") do
+						local t = redact(ln:gsub("%s+$", ""))
+						if t ~= "" then out[#out + 1] = t end
+					end
+					if writefile_atomic("/etc/i29pro_baseline/" .. nm .. ".base", table.concat(out, "\n") .. "\n", 600) then
+						saved = saved + 1
+					end
+				end
+			end
+			local ts = os.time()
+			writefile_atomic("/etc/i29pro_baseline/.ts", tostring(ts) .. "\n", 600)
+			return { ok = true, saved = saved, baseline_ts = ts }
+		end
+	},
 	getConfigDiff = {
 		call = function()
-			local names = { "wireless", "network", "firewall", "uhttpd", "dropbear", "vlan" }
+			local names = { "wireless", "network", "firewall", "uhttpd", "dropbear", "vlan", "system" }
 			local function redact(l)
 				local low = l:lower()
 				if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
@@ -4456,12 +4487,16 @@ local methods = {
 				end
 				return arr, map
 			end
+			local bts = tonumber((fs.readfile("/etc/i29pro_baseline/.ts") or ""):match("^(%d+)"))
+			local has_custom = false
 			local files = {}
 			for _, nm in ipairs(names) do
 				local cur_p = "/etc/config/" .. nm
+				local cb_p = "/etc/i29pro_baseline/" .. nm .. ".base"
 				local fb_p = "/root/factory_backup/" .. nm .. ".factory"
 				local rom_p = "/rom/etc/config/" .. nm
-				local base_p = fs.stat(fb_p) and fb_p or (fs.stat(rom_p) and rom_p or nil)
+				local base_p = fs.stat(cb_p) and cb_p or (fs.stat(fb_p) and fb_p or (fs.stat(rom_p) and rom_p or nil))
+				if base_p == cb_p then has_custom = true end
 				local ca, cm = read_lines(cur_p)
 				if base_p and ca then
 					local ba, bm = read_lines(base_p)
@@ -4489,7 +4524,7 @@ local methods = {
 					files[#files + 1] = { file = cur_p, baseline = base_p, added = add_c, removed = rem_c, lines = dlines }
 				end
 			end
-			return { ok = true, files = files }
+			return { ok = true, has_custom_baseline = has_custom, baseline_ts = bts, files = files }
 		end
 	}
 }
@@ -4523,7 +4558,7 @@ elseif arg[1] == "call" then
 	local res = m.call(args)
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, setQvlanConfig=1,
+		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 		setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 		setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
 		setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1
