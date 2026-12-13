@@ -1,8 +1,7 @@
+#include "i29prod.c"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-
-#include "i29prod.c"
 
 static void test_ipv4_sanitizer(void)
 {
@@ -144,6 +143,9 @@ static void test_scheduler_prom_and_health(void)
 
 int main(void)
 {
+	(void)i29_obj;
+	(void)t_med;
+	(void)t_slow;
 	test_ipv4_sanitizer();
 	test_mac_helpers();
 	test_mtlk_and_gswip_parsers();

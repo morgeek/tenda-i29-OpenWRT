@@ -1285,7 +1285,7 @@ static void collect_medium(void)
 		snprintf(path, sizeof(path), "/proc/net/mtlk/%s/General",
 			 g.radios[i].ifname);
 		if (read_file_buf(path, buf, sizeof(buf)) > 0) {
-			uint64_t val = 0, rxd = 0;
+			uint64_t val = 0;
 			char *tp;
 
 			if (parse_u64_before(buf, "Disconnections:", &val)) {
@@ -1313,12 +1313,12 @@ static void collect_medium(void)
 
 			tp = buf;
 			while ((tp = strstr(tp, "Total")) != NULL) {
-				unsigned long long a = 0, b_cnt = 0;
+				unsigned long long a = 0, b_cnt = 0, rxd_ll = 0;
 				const char *after = skip_ws(tp + 5);
 				if (*after == '|' &&
 				    sscanf(tp, "Total | %llu | %llu | %llu",
-					   &a, &b_cnt, &rxd) == 3) {
-					g.radios[i].rx_dropped = rxd;
+					   &a, &b_cnt, &rxd_ll) == 3) {
+					g.radios[i].rx_dropped = (uint64_t)rxd_ll;
 					g.radios[i].has_rxd = true;
 					break;
 				}
