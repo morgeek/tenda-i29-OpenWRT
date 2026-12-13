@@ -2166,6 +2166,7 @@ static void on_sigterm(int sig)
 	uloop_end();
 }
 
+#ifndef I29PROD_UNIT_TEST
 int main(void)
 {
 	const char *sock;
@@ -2231,3 +2232,4 @@ int main(void)
 	uloop_done();
 	return 0;
 }
+#endif /* I29PROD_UNIT_TEST */

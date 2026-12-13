@@ -159,6 +159,14 @@ dialog h1 { margin: 0 0 8px; font-size: 16px; }
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { background: rgba(0, 0, 0, .55); overflow: hidden; overscroll-behavior: contain; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.wt-dialog { max-width: 480px; }
+.wt-rssi { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 8px 0 4px; }
+.wt-rssi.is-ok { color: var(--ok); }
+.wt-rssi.is-warn { color: var(--warn); }
+.wt-rssi.is-bad { color: var(--bad); }
+.qr-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.qr-svg svg { width: 156px; height: 156px; display: block; border-radius: 6px; background: #fff; }
+.qr-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; word-break: break-all; }
 
 /* Accessible Toasts */
 .toast-region { position: fixed; bottom: 16px; right: 16px; z-index: 50; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }

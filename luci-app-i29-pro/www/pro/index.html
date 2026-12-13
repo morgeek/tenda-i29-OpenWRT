@@ -187,6 +187,7 @@
             </div>
             <button id="cli-weak-btn" type="button" class="btn btn-sm" data-i18n="filter_weak_rf">Weak RF (&lt;55)</button>
             <span id="cli-count" class="muted">0 / 0</span>
+            <button id="wt-open-btn" type="button" class="btn btn-sm btn-primary" data-i18n="walk_test_btn">Walk-Test</button>
             <button id="cli-export-btn" type="button" class="btn btn-sm" data-i18n="export_csv">Export CSV</button>
           </div>
           <div id="cli-rf-alerts" class="banner banner-warn" role="status" hidden></div>
@@ -381,8 +382,20 @@
                 <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
                 <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
                 <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+                <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
               </div>
             </form>
+            <div id="guest-qr-box" class="qr-box" hidden>
+              <div id="guest-qr-svg" class="qr-svg"></div>
+              <div class="qr-meta">
+                <strong id="guest-qr-ssid"></strong>
+                <div id="guest-qr-txt" class="muted mono"></div>
+                <div class="row-gap" style="margin-top:8px;">
+                  <button id="guest-qr-copy" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
+                  <button id="guest-qr-hide" type="button" class="btn btn-sm" data-i18n="close">Close</button>
+                </div>
+              </div>
+            </div>
           </article>
           <article class="card">
             <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
@@ -676,6 +689,27 @@
         <button value="cancel" class="btn" data-i18n="cancel">Cancel</button>
         <button value="save" class="btn btn-primary" data-i18n="save">Save</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="walktest-dialog" class="wt-dialog" closedby="any" aria-labelledby="wt-title">
+    <div class="card-head">
+      <h1 id="wt-title" data-i18n="wt_title">Live RF Walk-Test</h1>
+      <select id="wt-client-sel" aria-label="Select client"></select>
+    </div>
+    <div id="wt-rssi" class="wt-rssi">— dBm</div>
+    <div class="bar"><i id="wt-bar"></i></div>
+    <div class="badges-wrap" style="margin:8px 0;">
+      <span id="wt-score" class="badge">RF —</span>
+      <span id="wt-snr" class="badge">SNR —</span>
+      <span id="wt-phy" class="badge">— Mbps</span>
+      <span id="wt-band" class="badge">—</span>
+    </div>
+    <p id="wt-stats" class="muted mono" style="margin:0 0 8px;">—</p>
+    <svg id="wt-spark" class="spark" viewBox="0 0 360 80" aria-label="Walk-Test RSSI trend"></svg>
+    <form method="dialog" class="dlg-actions">
+      <button id="wt-reset-btn" type="button" class="btn btn-sm" data-i18n="wt_reset">Reset Stats</button>
+      <button value="cancel" class="btn btn-primary" data-i18n="close">Close</button>
     </form>
   </dialog>
 

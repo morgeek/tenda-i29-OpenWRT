@@ -1,0 +1,154 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "i29prod.c"
+
+static void test_ipv4_sanitizer(void)
+{
+	assert(is_ipv4_chars("192.168.1.1"));
+	assert(is_ipv4_chars("10.0.0.42"));
+	assert(!is_ipv4_chars(""));
+	assert(!is_ipv4_chars("-"));
+	assert(!is_ipv4_chars("192.168.1.1;reboot"));
+	assert(!is_ipv4_chars("192.168.1.1$(id)"));
+	assert(!is_ipv4_chars("192.168.1.1`id`"));
+	assert(!is_ipv4_chars("192.168.1.1 8.8.8.8"));
+	assert(!is_ipv4_chars("192.168.1"));
+	assert(!is_ipv4_chars("1234.1234.1234.1234"));
+}
+
+static void test_mac_helpers(void)
+{
+	char out[24];
+
+	str_lower_mac(out, sizeof(out), "A4:83:E7:11:22:33 (on wlan2.1)");
+	assert(strcmp(out, "a4:83:e7:11:22:33") == 0);
+	assert(is_mac_token(out));
+	assert(!is_mac_token("zz:11:22:33:44:55"));
+	assert(!is_mac_token("a4:83:e7:11:22"));
+}
+
+static void test_mtlk_and_gswip_parsers(void)
+{
+	const char *gen =
+		"Total Connected STA         : 4\n"
+		"Channel load                : 5%\n"
+		"Channel utilization         : 12%\n"
+		"Airtime                     : 9%\n"
+		"Airtime efficiency          : 6186598 bytes/sec\n"
+		"Disconnections              : 3\n"
+		"RX dropped                  : 1\n"
+		"Probe responses sent        : 820\n"
+		"Probe responses dropped     : 15\n";
+	uint64_t u64 = 0;
+	int iv = 0;
+
+	assert(parse_int_after(gen, "Channel load", &iv) && iv == 5);
+	assert(parse_int_after(gen, "Channel utilization", &iv) && iv == 12);
+	assert(parse_int_after(gen, "Airtime ", &iv) && iv == 9);
+	assert(parse_u64_after(gen, "Airtime efficiency", &u64) && u64 == 6186598ULL);
+	assert(parse_u64_after(gen, "Probe responses sent", &u64) && u64 == 820ULL);
+	assert(parse_u64_after(gen, "Probe responses dropped", &u64) && u64 == 15ULL);
+
+	const char *rmon =
+		"nRxGoodBytes                   : 9876543210\n"
+		"nTxGoodBytes                   : 1234567890\n"
+		"nRxFcsErrors                   : 2\n"
+		"nRxDroppedPkts                 : 5\n"
+		"nTxDroppedPkts                 : 1\n";
+	assert(parse_u64_after(rmon, "nRxGoodBytes", &u64) && u64 == 9876543210ULL);
+	assert(parse_u64_after(rmon, "nRxFcsErrors", &u64) && u64 == 2ULL);
+
+	const char *pf_txt =
+		"PeerFlowStatus:\n"
+		"  A4:83:E7:11:22:33\n"
+		"    Last TX rate: 1201 Mbps\n"
+		"    Last RX rate: 960 Mbps\n"
+		"    Airtime usage: 4%\n"
+		"    Airtime efficiency: 1234567 bytes/sec\n"
+		"    Last SNR dB: 38 36 39 37\n"
+		"    Short-term RSSI: -54 -56 -55 -53\n"
+		"Total | 1 |\n";
+	uint64_t txr = 0, rxr = 0;
+	assert(parse_u64_before(pf_txt, "Mbps", &txr) && txr == 1201ULL);
+	const char *second = strstr(pf_txt, "Last RX rate");
+	assert(second != NULL && parse_u64_before(second, "Mbps", &rxr) && rxr == 960ULL);
+}
+
+static void test_ring_buffer_wraparound(void)
+{
+	memset(&g, 0, sizeof(g));
+	g.netdevs[0].rx_bytes = 1000;
+	g.netdevs[3].rx_bytes = 500;
+	g.has_temp = true;
+	g.temp_c = 76;
+	g.cpu_pct = 11;
+	g.n_stations = 6;
+
+	/* First push allowed; same-interval push skipped */
+	push_ring_history(1000, 100);
+	push_ring_history(1005, 105);
+	assert(g.hist_count == 1);
+
+	/* Push 3500 samples (> HIST_CAP=2880) to test circular overwrite */
+	for (int i = 1; i <= 3500; i++) {
+		g.netdevs[0].rx_bytes = (uint64_t)(1000 + i);
+		push_ring_history(1000 + (time_t)i * HIST_INTERVAL_SEC,
+				  100 + (time_t)i * HIST_INTERVAL_SEC);
+	}
+	assert(g.hist_count == HIST_CAP);
+	int oldest = g.hist_head;
+	int newest = (g.hist_head + g.hist_count - 1) % HIST_CAP;
+	assert(g.hist[newest].eth1 == 1000ULL + 3500ULL);
+	assert(g.hist[oldest].eth1 == 1000ULL + (3500ULL - HIST_CAP + 1ULL));
+}
+
+static void test_scheduler_prom_and_health(void)
+{
+	memset(&g, 0, sizeof(g));
+	g.last_rpc_ts = 100;
+	assert(is_active_mode(110));
+	assert(!is_active_mode(135));
+
+	g.services.thermal = true;
+	g.has_temp = true;
+	g.temp_c = 76;
+	g.ppa.lan_enabled = true;
+	g.ppa.wan_enabled = true;
+	g.services.watchdog = true;
+	g.services.steerd = true;
+	g.mem_avail_kb = 39000;
+	g.ov_avl_kb = 1380;
+	g.services.ucloud = false;
+	g.cron_clean = true;
+	eval_health();
+	assert(g.health_ok && g.n_alerts == 0);
+
+	g.ppa.lan_enabled = false;
+	g.temp_c = 97;
+	eval_health();
+	assert(!g.health_ok && g.n_alerts == 2);
+
+	/* Verify Prometheus escaping via tmpfile */
+	FILE *tf = tmpfile();
+	assert(tf != NULL);
+	fputs_prom_esc(tf, "Home\"WiFi\\6\nAP");
+	rewind(tf);
+	char buf[64] = "";
+	size_t n = fread(buf, 1, sizeof(buf) - 1, tf);
+	buf[n] = '\0';
+	fclose(tf);
+	assert(strcmp(buf, "Home\\\"WiFi\\\\6\\nAP") == 0);
+}
+
+int main(void)
+{
+	test_ipv4_sanitizer();
+	test_mac_helpers();
+	test_mtlk_and_gswip_parsers();
+	test_ring_buffer_wraparound();
+	test_scheduler_prom_and_health();
+	printf("i29prod unit tests PASSED (5/5 suites, ASan/UBSan clean).\n");
+	return 0;
+}

@@ -440,6 +440,15 @@
       top_talkers_title: 'Top Active Clients (Live)',
       th_live: 'Live',
       no_active_traffic: 'Idle (measuring...)',
+      walk_test_btn: 'Walk-Test',
+      wt_title: 'Live RF Walk-Test',
+      wt_reset: 'Reset Stats',
+      wt_stats_fmt: 'Min {min} / Avg {avg} / Max {max} dBm ({n} samples)',
+      wt_no_client: 'No associated Wi-Fi client found.',
+      guest_qr_btn: 'Show QR Code',
+      guest_qr_need_ssid: 'Enter a Guest SSID first to generate the QR code',
+      toast_qr_copied: 'Wi-Fi QR URI copied to clipboard',
+      close: 'Close',
       failed: 'Failed'
     },
     fr: {
@@ -877,6 +886,15 @@
       top_talkers_title: 'Clients les plus actifs (Direct)',
       th_live: 'Direct',
       no_active_traffic: 'Inactif (mesure...)',
+      walk_test_btn: 'Walk-Test',
+      wt_title: 'Walk-Test RF en direct',
+      wt_reset: 'Réinitialiser',
+      wt_stats_fmt: 'Min {min} / Moy {avg} / Max {max} dBm ({n} éch.)',
+      wt_no_client: 'Aucun client Wi-Fi associé.',
+      guest_qr_btn: 'Afficher QR Code',
+      guest_qr_need_ssid: 'Saisissez un SSID invité pour générer le QR code',
+      toast_qr_copied: 'URI Wi-Fi QR copiée dans le presse-papiers',
+      close: 'Fermer',
       failed: 'Échec'
     },
     de: {
@@ -1314,6 +1332,15 @@
       top_talkers_title: 'Aktivste Clients (Live)',
       th_live: 'Live',
       no_active_traffic: 'Leerlauf (Messung...)',
+      walk_test_btn: 'Walk-Test',
+      wt_title: 'Live RF Walk-Test',
+      wt_reset: 'Zurücksetzen',
+      wt_stats_fmt: 'Min {min} / Ø {avg} / Max {max} dBm ({n} Werte)',
+      wt_no_client: 'Kein verbundener WLAN-Client gefunden.',
+      guest_qr_btn: 'QR-Code anzeigen',
+      guest_qr_need_ssid: 'Bitte zuerst eine Gast-SSID eingeben',
+      toast_qr_copied: 'WLAN-QR-URI in Zwischenablage kopiert',
+      close: 'Schließen',
       failed: 'Fehlgeschlagen'
     },
     es: {
@@ -1751,6 +1778,15 @@
       top_talkers_title: 'Clientes más activos (En vivo)',
       th_live: 'En vivo',
       no_active_traffic: 'Inactivo (midiendo...)',
+      walk_test_btn: 'Walk-Test',
+      wt_title: 'Walk-Test RF en vivo',
+      wt_reset: 'Reiniciar',
+      wt_stats_fmt: 'Mín {min} / Med {avg} / Máx {max} dBm ({n} muestras)',
+      wt_no_client: 'No hay clientes Wi-Fi asociados.',
+      guest_qr_btn: 'Mostrar código QR',
+      guest_qr_need_ssid: 'Introduce primero un SSID de invitado',
+      toast_qr_copied: 'URI Wi-Fi QR copiada al portapapeles',
+      close: 'Cerrar',
       failed: 'Fallo'
     }
   };

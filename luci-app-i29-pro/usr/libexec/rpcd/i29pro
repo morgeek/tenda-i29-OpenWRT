@@ -17,6 +17,14 @@ local function writefile_atomic(path, val)
 	return os.rename(tmp, path) and true or false
 end
 
+local function writefile_direct(path, val)
+	local f = io.open(path, "w")
+	if not f then return false end
+	f:write(val)
+	f:close()
+	return true
+end
+
 local function exec_out(cmd)
 	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
 	if not p then return "" end
@@ -977,15 +985,15 @@ local methods = {
 		args = { mode = "string" },
 		call = function(args)
 			if args.mode == "off" then
-				writefile_atomic("/sys/class/leds/green_led/trigger", "none")
-				writefile_atomic("/sys/class/leds/red_led/trigger", "none")
-				writefile_atomic("/sys/class/leds/green_led/brightness", "0")
-				writefile_atomic("/sys/class/leds/red_led/brightness", "0")
+				writefile_direct("/sys/class/leds/green_led/trigger", "none")
+				writefile_direct("/sys/class/leds/red_led/trigger", "none")
+				writefile_direct("/sys/class/leds/green_led/brightness", "0")
+				writefile_direct("/sys/class/leds/red_led/brightness", "0")
 			elseif args.mode == "on" then
-				writefile_atomic("/sys/class/leds/red_led/trigger", "none")
-				writefile_atomic("/sys/class/leds/red_led/brightness", "0")
-				writefile_atomic("/sys/class/leds/green_led/trigger", "default-on")
-				writefile_atomic("/sys/class/leds/green_led/brightness", "1")
+				writefile_direct("/sys/class/leds/red_led/trigger", "none")
+				writefile_direct("/sys/class/leds/red_led/brightness", "0")
+				writefile_direct("/sys/class/leds/green_led/trigger", "default-on")
+				writefile_direct("/sys/class/leds/green_led/brightness", "1")
 			else
 				return { error = "Invalid mode (expected 'on' or 'off')" }
 			end
@@ -1715,7 +1723,7 @@ local methods = {
 				"uci set system.@system[0].hostname='%s' && uci set system.@system[0].timezone='%s' && uci set system.@system[0].log_size='%d' && uci commit system",
 				host, tz, lsz
 			))
-			writefile_atomic("/proc/sys/kernel/hostname", host .. "\n")
+			writefile_direct("/proc/sys/kernel/hostname", host .. "\n")
 			if old_lsz ~= lsz then
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/log restart >/dev/null 2>&1 </dev/null &")
 			end

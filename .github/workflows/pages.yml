@@ -1,0 +1,54 @@
+name: Deploy Demo to GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'luci-app-i29-pro/www/pro/**'
+      - 'docs/demo/**'
+      - '.github/workflows/pages.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Assemble & minify interactive /pro/ demo site
+        run: |
+          rm -rf _site
+          python3 tools/minify_pro.py --use-esbuild luci-app-i29-pro/www/pro _site
+          cp docs/demo/mock-ubus.js _site/mock-ubus.js
+          python3 - <<'PY'
+          p = "_site/index.html"
+          s = open(p, encoding="utf-8").read()
+          assert '<script src="i18n.js">' in s
+          s = s.replace('<script src="i18n.js">', '<script src="mock-ubus.js"></script><script src="i18n.js">', 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
