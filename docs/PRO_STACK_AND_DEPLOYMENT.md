@@ -18,7 +18,7 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 ---
 
-## 2. Full LuCI 19.07.1 + Material + mbedtls HTTPS Stack (`packages/luci/`, 28 `.ipk`s, `781,182` B ≈ `762.9 KiB`)
+## 2. Full LuCI 19.07.1 + Material + mbedtls TLS 1.3 HTTPS Stack (`packages/luci/`, 28 `.ipk`s, `930,572` B ≈ `908.8 KiB`)
 
 Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-full` + `luci-app-firewall` + `luci-theme-bootstrap` + `luci-theme-material` + `mbedtls` HTTPS `:443`), zero MIPS16 (`0x50001005`), **verified live** on Tenda i29 V1.0 (`1.6 MiB` used / `1.4 MiB` free on `/overlay` including `luci-app-i29-pro` v2).
 
@@ -26,7 +26,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 - Sources: 20 `mips_mips32` packages from `19.07.1/packages/mips_mips32/{base,packages,luci}`, 2 `mips_mips32` packages from `19.07.1/targets/brcm63xx/generic/packages/` (`libiwinfo20181126`, `libiwinfo-lua`), and 6 architecture-independent `*_all.ipk` packages.
 
 <details>
-<summary>All 28 packages in <code>packages/luci/</code> (781,182 B)</summary>
+<summary>All 28 packages in <code>packages/luci/</code> (930,572 B)</summary>
 
 | Package | Size | SHA-256 |
 |---|---:|---|
@@ -38,7 +38,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 | `liblucihttp0_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 8,453 B | `22b7819ae8ff2927aeacef316fa93998c6aa2bbf49f5e430a536be88cc4575e5` |
 | `libmbedtls12_2.16.12-1_mips_mips32.ipk` | 184,055 B | `fa03ee1f1b4bf542c3cee65c99c8d770ae77d62b04321a33100848b1abd0494f` |
 | `libubus-lua_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 7,363 B | `b09aa7519e2fc902dc8c27a397244da0583bab80f61b2a1f9a1f7ccfc31c9031` |
-| `libustream-mbedtls20150806_2020-03-13-40b563b1-1_mips_mips32.ipk` | 4,669 B | `26dce360716f5ebedf1c29628c8f1abb70bc2e475ba9a4fe140192d618327074` |
+| `libustream-mbedtls20150806_3.6.8-1_mips_mips32.ipk` | 154,059 B | `30db226cf4eb0e1dbd54254b5cff1737c6538d68c4d0f80bc7699e060a26ed4e` |
 | `lua_5.1.5-3_mips_mips32.ipk` | 5,672 B | `aa93c808523008d50fb2906f8e2064c4785c76641c2590bbeb23cc7c48c2832c` |
 | `luci-app-firewall_git-22.115.68448-712bc8e-1_all.ipk` | 14,667 B | `e27c4ca61c3ca50ea002db8ae7d61fd263c4f72ab1842a813a994c21c800b0ed` |
 | `luci-base_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 141,223 B | `21cf0b13b1e6491f827c61d17e548b31870997237c9d869265b76dd03533e79a` |

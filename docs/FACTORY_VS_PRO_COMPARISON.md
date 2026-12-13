@@ -6,7 +6,7 @@ Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hard
 |---|---|---|---|
 | **Remote Shell & Keys** | Disabled (`#START=50`, unknown root hash) | **Dropbear v2026.95 SSH (`:22`)** (Ed25519 + ML-KEM-768 / sntrup761 post-quantum KEX, `PasswordAuth=off` via `--ssh-key-only`) + `/pro/` SSH-key manager, Telnet disabled (`:23`) | Modern OpenSSH-compatible encrypted key-only root/SCP control without PQ warnings |
 | **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **`esbuild`-Minified 10-View PWA `/pro/` SPA (`49/49` RPCs, `651` keys × 4 langs: `EN/FR/DE/ES`, strict CSP `style-src 'self'`, `redirect_https=1`, 4-step Setup Wizard, 3×2 KPI grid, `.lan` client names, Client Detail modal, `⌘K`, Kiosk) + OpenWrt LuCI 19.07.1 Material** | Full LuCI + stock Wi-Fi/LAN parity in `/pro/`, RF Health Score (`0–100`), 3 × 24 h full-width SVG charts (**Throughput, Thermal/CPU, Mini-SmokePing**), **Playwright CI verified** |
-| **HTTPS Performance** | HTTP only / legacy vendor UI | **`mbedtls` HTTPS `:443` with ECDSA P-256** (`prime256v1`) + **Custom PEM Cert Upload (`60 s` Guard)** | **~3.1× faster** TLS handshakes (`289 ms` cold `/pro/` vs `~925 ms` RSA-2048) |
+| **HTTPS Encryption** | HTTP only / legacy vendor UI | **`mbedtls 3.6.8 LTS` native TLS 1.3 (`CHACHA20-POLY1305`) + TLS 1.2 ECDSA P-256 fallback (`uhttpd`)** + **Custom PEM Cert Upload (`60 s` Guard)** | **`95.0 ms`** cold `/pro/` (`69.2 ms` TLS 1.3 handshake vs `277 ms` on `2.16` — **~4× faster TLS**) |
 | **CPU & Network Tuning** | 100 % `mtlk` IRQ on `CPU0`, `188 KiB` TCP buffers | **RPS (`CPU1` only, preserving Core 1 `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW`)** + **`512 KiB`** TCP/socket buffers + **`30` idle AP modules unloaded** | Offloads RX steering onto `CPU1` (`43.8 %` busy under `-P 4`) & reclaims kernel RAM cleanly |
 | **Diagnostics & Telemetry** | Minimal client/SSID list | **Native C `i29prod` v2.0.0 (`nl80211` 0-fork polling `~27–30.5 ms`, `972–1000 KiB` RSS, `MTLK`/`PPA`/`GSWIP`/`EIP97` auto-caps, Mini-SmokePing GW+WAN, 24 h ring buffer, adaptive idle)** + WAV600 airtime/util + GSWIP MAC/Storm + short-press Reset button + **Remote Syslog + Anonymized Diag Export** | **Zero `iw` forks in fast loop (`-70 %` vs v1.3.0)**, zero Lua VM boot per poll, hardware-level switch & RF visibility |
 | **Homelab, Packaging & Alerts** | None (vendor cloud telemetry only) | **Zero-Lua POSIX `/bin/sh` Prometheus `/cgi-bin/metrics` (`44.7 ms`, `401`/`200` Bearer)** + **`/cgi-bin/status.json`** + **Grafana v4 (`16` panels, Multi-AP `$instance`)** + **Home Assistant YAML** + **Webhook / `ntfy.sh` + Browser Alerts** + **Pure-Python `.ipk` / `upgrade.sh` Packager** | Complete homelab/HA observability, mobile push alerts, & 1-command non-destructive upgrades |
@@ -52,7 +52,7 @@ Measured over **802.11ax 5 GHz (80 MHz channel 40, MCS 11, `1200 Mbps` PHY, `-35
 
 | Measurement | Timing |
 |---|---|
-| **Cold HTTPS (`ECDSA P-256`) `/pro/`** | TCP `6.5 ms` • TLS `277.0 ms` • Total **`289.4 ms`** |
+| **Cold HTTPS (`TLS 1.3`, `mbedtls 3.6.8` ECDSA P-256) `/pro/`** | TLS **`69.2 ms`** • Total **`95.0 ms`** (`289.4 ms` on legacy `2.16`) |
 | **Keep-Alive HTML `/pro/`** | Total **`191.2 ms`** |
 | **Keep-Alive CSS `/pro/style.css`** | Total **`8.1 ms`** (`0 ms` TCP/TLS reuse) |
 | **Keep-Alive JS `/pro/app.js`** | Total **`30.0 ms`** (`0 ms` TCP/TLS reuse) |

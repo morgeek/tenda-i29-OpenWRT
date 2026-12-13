@@ -25,7 +25,7 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 ### Remaining Open Items (Post-Release Backlog)
 - **P0 #1 (`v3.0.0` legacy binary policy & rebuild):** For the next release (`v4.0.0`), ensure release assets exclude weak default credentials (or keep firmware builds workflow-only per user preference).
-- **P1 #9 (Modernized Dropbear — Resolved, mbedtls open):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, ML-KEM-768 / `sntrup761` post-quantum KEX, `/etc/dropbear/authorized_keys` support) in GitHub Actions (`.github/workflows/build-dropbear.yml`) and verified live on `192.168.1.7`. Upgrading bundled `mbedtls` remains an optional future item.
+- **P1 #9 (Modernized Dropbear & mbedtls TLS 1.3 — Resolved & Verified Live):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, `mlkem768x25519-sha256` PQ KEX) via `.github/workflows/build-dropbear.yml` AND self-contained **`mbedtls 3.6.8 LTS` (`libustream-ssl.so` w/ native TLS 1.3 `CHACHA20-POLY1305` + TLS 1.2 ECDSA P-256, `69.2 ms` handshake)** via `.github/workflows/build-tls.yml` (19.07.1 `ustream_ssl_ops` ABI preserved, zero `libmbedtls.so.12` symbol collision); both verified live on `192.168.1.7`.
 - **P1 #13 / P2 #14 / P2 #16:** Periodic `mtlk` vs `nl80211` station field audit, `hostapd` syslog noise profiling, and idle SoC thermal characterization remain low-priority hardware tuning notes (`limitTemperature.sh` stays untouched).
 
 ---
