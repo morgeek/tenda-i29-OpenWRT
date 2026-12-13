@@ -113,8 +113,14 @@ fi
 
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
 /etc/init.d/dropbear enable && /etc/init.d/dropbear start
-/etc/init.d/rpcd enable && /etc/init.d/rpcd restart
+/etc/init.d/rpcd stop 2>/dev/null || true
+killall rpcd 2>/dev/null || true
+sleep 1
+killall -9 rpcd 2>/dev/null || true
+/etc/init.d/rpcd enable && /etc/init.d/rpcd start
 /etc/init.d/uhttpd enable && /etc/init.d/uhttpd restart
+[ -f /etc/uhttpd.key ] && chmod 600 /etc/uhttpd.key
+[ -d /root/factory_backup ] && chmod 700 /root/factory_backup && chmod 600 /root/factory_backup/shadow.tenda 2>/dev/null || true
 if [ -x /usr/sbin/i29prod ] && [ -x /etc/init.d/i29prod ]; then
 	/etc/init.d/i29prod enable && /etc/init.d/i29prod restart
 fi

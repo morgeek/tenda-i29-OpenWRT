@@ -188,6 +188,8 @@ if [ "$UHTTPD_DIRTY" = "1" ] && command -v uhttpd >/dev/null 2>&1; then
 	uci commit uhttpd
 	/etc/init.d/uhttpd restart
 fi
+[ -f /etc/uhttpd.key ] && chmod 600 /etc/uhttpd.key
+[ -d /root/factory_backup ] && chmod 700 /root/factory_backup && chmod 600 /root/factory_backup/shadow.tenda 2>/dev/null || true
 
 if [ -n "$METRICS_TOKEN" ]; then
 	echo "=== 5. Installing /cgi-bin/metrics Bearer/query token ==="

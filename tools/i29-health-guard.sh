@@ -45,8 +45,8 @@ if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
 	logger -t i29-health "Recreated /var/run/ubus.sock symlink"
 fi
 
-# 2. Self-heal enabled core services without touching disabled vendor daemons
-for svc in rpcd uhttpd dropbear i29prod; do
+# 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)
+for svc in rpcd uhttpd dropbear i29prod msgd msgagent steerd; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then
 		if ! pidof "$svc" >/dev/null 2>&1; then
 			logger -t i29-health "Core service $svc not running; restarting"
@@ -170,7 +170,7 @@ KNOWN_FILE="/etc/i29pro_known_macs"
 IDS_SEEN="/tmp/i29_ids_seen.txt"
 if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 	[ -f "$IDS_SEEN" ] || : > "$IDS_SEEN"
-	CUR_MACS=$(for _wif in wlan2.1 wlan0.1; do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
+	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk '/Interface wlan/{print $2}'); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
 	for _mac in $CUR_MACS; do
 		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
 			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then

@@ -203,7 +203,11 @@ for p in /usr/sbin/i29prod /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /et
 done
 
 rm -rf /tmp/luci-* /var/run/luci-indexcache 2>/dev/null || true
-/etc/init.d/rpcd restart 2>/dev/null || true
+/etc/init.d/rpcd stop 2>/dev/null || true
+killall rpcd 2>/dev/null || true
+sleep 1
+killall -9 rpcd 2>/dev/null || true
+/etc/init.d/rpcd start 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod start 2>/dev/null || true
 

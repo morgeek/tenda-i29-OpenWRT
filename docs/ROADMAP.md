@@ -27,12 +27,15 @@ This document captures verified hardware quick wins already delivered and concre
   - **AP-Mode Kernel RAM Reclaim ([`tools/tune_ap_modules.sh`](../tools/tune_ap_modules.sh)):** Safely unloads `16` refcount-0 idle modules (`bonding`, `fuse`, `vxlan`, `xfrm*`, `af_key`, `speed_test`, `network_topology`, `os_identify`, `ah4`, `ipcomp`, `veth`, `ip_tunnel`) while preserving all `mtlk`/`ppa`/`netfilter`/`gpio_button` modules (**`+264 KiB` live `MemAvailable`**, zero `dmesg` warnings) with atomic `/etc/rc.local` `--persist` hook, complemented by `i29prod` self-healing & one-shot boot night-LED sync in [`tools/i29-health-guard.sh`](../tools/i29-health-guard.sh).
 - **Track 4 Completed — `esbuild` Asset Minification, CI Parity Gates & Native `i29prod` Firmware Bundling:**
   - Created [`tools/minify_pro.py`](../tools/minify_pro.py) with `esbuild` AST minification + zero-dep Python fallback (reduces `/www/pro/` from **`212,853 B` → `163,695 B`**, **`-49,158 B` / `-23.1 %`**, JS verified by `node --check`), wired into `build_pro_firmware.py`, `ci.yml` (which also enforces 4-locale i18n parity & `37/37` RPC wiring), and `build-firmware.yml` (cross-compiling and bundling `i29prod` directly into `i29_pro.bin`).
+- **Track 5 Completed — `i29prod` v2.0.0 Zero-Fork (`nl80211`), Mini-SmokePing, Mini-IDS, Band Steering, Wi-Fi Schedule, `.ipk` Packager & Playwright E2E CI:**
+  - Upgraded `i29prod` to **v2.0.0** with direct `AF_NETLINK` / `nl80211` `NL80211_CMD_GET_STATION` polling (`0` fast-loop forks, `972 KiB` RSS, `~27–30.5 ms` fast collect — `-70 %` vs v1.3.0), startup hardware capability detection (`MTLK`/`PPA`/`GSWIP`/`EIP-97`), non-blocking Mini-SmokePing (gateway + `1.1.1.1` RTT/loss + 24 h history SVG chart), and `7/7` host ASan/UBSan C suites.
+  - Added Mini-IDS unknown Wi-Fi MAC allowlist (`/etc/i29pro_known_macs`, `manageKnownMacs`), Band Steering UI/RPC (`setBandSteering`), Wi-Fi Night Schedule (`setWifiSchedule`), `⌘K` Command Palette, Wallboard Kiosk mode, 1-click `.tar.gz` config restore (`restoreBackup`), custom PEM TLS upload (`uploadTlsCert`), Remote Syslog, anonymized diagnostic export, native `ntfy.sh` push alerts, Grafana v4 (**16 panels** + `$instance` Multi-AP), ready-to-paste HA YAML, pure-Python `.ipk` + `upgrade.sh` packager (`tools/build_packages.py`), and headless Playwright Chromium E2E CI (`tests/e2e_demo.mjs`, `42/42` RPCs, `500` keys/lang).
 
 ---
 
 ## Future Research & Open Tracks
 
-- **Direct `nl80211` / GSWIP `ioctl` replacement in `i29prod`:** Optionally replace the remaining background `popen()` calls (`iw`, `switch_cli`, `ppacmd`) inside `i29prod` to trim off-loop collection below `10 ms`.
+- **GSWIP direct `/dev/switch_api/{0,1}` `ioctl()` in `i29prod` (`30 s` medium/slow path):** See [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md).
 - **Router-Mode `strongSwan` IPSec offload via `SafeXcel` `EIP-97`:** For users deploying i29 as a main VPN router rather than an AP.
 - **Hardware Flash Verification of `i29_pro.bin`:** `i29_pro.bin` passes wrapper, kernel, and SquashFS verification; community serial/flash-test feedback will remove the *not yet flash-tested* caveat.
 

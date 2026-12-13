@@ -846,12 +846,18 @@ local function do_config_guard(action)
 	elseif action == "arm" then
 		kill_watcher()
 		fs.remove(EXP_FILE)
-		os.execute("rm -rf " .. SNAP_DIR .. " && mkdir -p " .. SNAP_DIR)
-		for _, cfg in ipairs({ "network", "wireless", "firewall", "uhttpd", "dropbear", "vlan" }) do
+		os.execute("rm -rf " .. SNAP_DIR .. " && mkdir -p " .. SNAP_DIR .. "/cfg " .. SNAP_DIR .. "/tls")
+		for _, cfg in ipairs({ "network", "wireless", "firewall", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
 			local p = "/etc/config/" .. cfg
 			if fs.stat(p) then
-				os.execute(string.format("cp -p %s %s/%s", p, SNAP_DIR, cfg))
+				os.execute(string.format("cp -p %s %s/cfg/%s", p, SNAP_DIR, cfg))
 			end
+		end
+		if fs.stat("/etc/uhttpd.crt") then
+			os.execute(string.format("cp -p /etc/uhttpd.crt %s/tls/uhttpd.crt", SNAP_DIR))
+		end
+		if fs.stat("/etc/uhttpd.key") then
+			os.execute(string.format("cp -p /etc/uhttpd.key %s/tls/uhttpd.key", SNAP_DIR))
 		end
 		local exp = os.time() + 60
 		writefile_atomic(EXP_FILE, tostring(exp))
@@ -860,12 +866,16 @@ local function do_config_guard(action)
 			"echo $$ > /tmp/i29_rollback.pid; " ..
 			"sleep 60; " ..
 			"if [ -f /tmp/i29_rollback.exp ]; then " ..
-			"  cp -p /tmp/i29_rollback_snap/* /etc/config/ 2>/dev/null; " ..
+			"  cp -p /tmp/i29_rollback_snap/cfg/* /etc/config/ 2>/dev/null || true; " ..
+			"  [ -f /tmp/i29_rollback_snap/tls/uhttpd.crt ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
+			"  [ -f /tmp/i29_rollback_snap/tls/uhttpd.key ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
 			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /tmp/i29_rollback_snap; " ..
 			"  /etc/init.d/network reload 2>/dev/null; " ..
+			"  /sbin/wifi reload 2>/dev/null; " ..
 			"  /etc/init.d/firewall reload 2>/dev/null; " ..
-			"  /etc/init.d/uhttpd reload 2>/dev/null; " ..
+			"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
 			"  /etc/init.d/dropbear reload 2>/dev/null; " ..
+			"  /etc/init.d/steerd restart 2>/dev/null; " ..
 			"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
 			"fi' >/dev/null 2>&1 </dev/null &"
 		)
@@ -883,9 +893,11 @@ local function do_config_guard(action)
 		end
 		os.execute(
 			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
-			"cp -p /tmp/i29_rollback_snap/* /etc/config/ 2>/dev/null && " ..
+			"cp -p /tmp/i29_rollback_snap/cfg/* /etc/config/ 2>/dev/null || true; " ..
+			"[ -f /tmp/i29_rollback_snap/tls/uhttpd.crt ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
+			"[ -f /tmp/i29_rollback_snap/tls/uhttpd.key ] && cp -p /tmp/i29_rollback_snap/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
 			"rm -rf /tmp/i29_rollback_snap && " ..
-			"(sleep 1; /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload; /etc/init.d/dropbear reload) >/dev/null 2>&1 </dev/null &'"
+			"(sleep 1; /etc/init.d/network reload; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -1115,7 +1127,9 @@ local methods = {
 				"etc/hotplug.d/net/99-i29-rps",
 				"etc/sysctl.d/99-i29-pro.conf",
 				"etc/i29pro_metrics.token",
-				"etc/i29pro_webhook.url"
+				"etc/i29pro_webhook.url",
+				"etc/i29pro_known_macs",
+				"etc/i29pro_button.mode"
 			}
 			local present = {}
 			for _, rel in ipairs(candidates) do
