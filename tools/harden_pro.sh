@@ -77,6 +77,7 @@ awk '
 		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 2 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true"
 		print "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true"
 		print "done"
+		print "[ -x /usr/sbin/i29-health-guard.sh ] && { /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true; (sleep 15; /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true) & }"
 		print "# END i29-pro-rps"
 		done=1
 	}
@@ -96,6 +97,10 @@ case "$INTERFACE" in
   eth1|eth0_4|wlan2.1|wlan0.1)
     [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" ] && echo 2 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" 2>/dev/null || true
     [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" 2>/dev/null || true
+    [ -x /usr/sbin/i29-health-guard.sh ] && /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true
+    ;;
+  wlan0|wlan2)
+    [ -x /usr/sbin/i29-health-guard.sh ] && /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true
     ;;
 esac
 EOF

@@ -552,6 +552,14 @@
             </div>
             <div id="wav600-adv-grid" class="grid-2"></div>
           </article>
+          <article id="rf-diag-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="rf_diag_title">Guided Wi-Fi Troubleshooter</h2>
+              <button id="btn-rf-diag" type="button" class="btn btn-sm btn-primary" data-i18n="rf_diag_btn">Run Guided Analysis</button>
+            </div>
+            <p class="muted" data-i18n="rf_diag_desc">Synthesizes RF noise, channel load, real TX limit, client health, PPA offload and CPU clock into actionable fixes.</p>
+            <div id="rf-diag-list" class="alert-list" hidden></div>
+          </article>
           <article class="card">
             <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
             <div id="vlan-summary" class="badges-wrap mb-10"></div>
@@ -647,6 +655,21 @@
               </form>
             </article>
           </div>
+          <article id="tx-limit-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="txlim_title">Real Hardware TX Power Limit (Zero-Drop nl80211)</h2>
+              <button id="btn-txlim-eu" type="button" class="btn btn-sm" data-i18n="txlim_eu_btn">EU / FR Legal Preset (20 / 23 dBm)</button>
+            </div>
+            <p class="muted" data-i18n="txlim_desc">Capping TX power at the nl80211 PHY driver takes effect instantly without dropping clients and survives reboots via /etc/i29pro_txlimit.</p>
+            <div id="txlim-badges" class="badges-wrap mb-10"></div>
+            <form id="txlim-form" class="guest-grid">
+              <label class="field"><span data-i18n="txlim_24_lbl">2.4 GHz Limit (dBm, EU &lt;= 20, 0 = auto)</span><input id="txlim-24" type="number" min="0" max="30" value="20"></label>
+              <label class="field"><span data-i18n="txlim_5_lbl">5 GHz Limit (dBm, EU &lt;= 23, 0 = auto)</span><input id="txlim-5" type="number" min="0" max="30" value="23"></label>
+              <div class="row-gap">
+                <button id="btn-txlim-apply" type="submit" class="btn btn-primary" data-i18n="txlim_apply_btn">Apply Without Dropping Wi-Fi</button>
+              </div>
+            </form>
+          </article>
           <article class="card">
             <h2 data-i18n="macf_title">Wi-Fi MAC Access Filter (Allow / Deny)</h2>
             <p class="muted" data-i18n="macf_desc">Enforce hostapd MAC allowlist or blocklist per SSID under 60s Config Guard (one MAC per line).</p>
@@ -838,7 +861,10 @@
           <article id="nr-card" class="card">
             <div class="card-head">
               <h2 data-i18n="nr_title">802.11k Neighbor Reports</h2>
-              <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync from Fleet</button>
+              <div class="row-gap">
+                <button id="btn-nbr-sync-fleet" type="button" class="btn btn-sm btn-primary" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
+                <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to hostapd</button>
+              </div>
             </div>
             <p class="muted" data-i18n="nr_desc">Inject static neighbor AP entries into hostapd so iOS/Android clients roam instantaneously between this AP and fleet peers.</p>
             <div tabindex="0" role="region" aria-labelledby="nr-cap" class="table-wrapper mb-10">
@@ -968,6 +994,21 @@
               <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab" data-i18n-aria="aria_cron_edit"></textarea>
             </article>
           </div>
+          <article id="cpu-profile-card" class="card">
+            <h2 data-i18n="cpu_prof_title">CPU Frequency, Power Profile &amp; 3-Sensor Thermal</h2>
+            <p class="muted" data-i18n="cpu_prof_desc">Controls GRX350 CPUfreq scaling without rebooting and monitors SoC plus both WAV600 RF chips.</p>
+            <div id="cpu-prof-badges" class="badges-wrap mb-10"></div>
+            <form id="cpu-prof-form" class="diag-form">
+              <label class="inline-lbl"><span data-i18n="cpu_prof_lbl">CPU Power Profile</span>
+                <select id="cpu-prof-sel">
+                  <option value="performance" data-i18n="cpu_prof_perf">Performance (800 MHz fixed)</option>
+                  <option value="balanced" data-i18n="cpu_prof_bal">Balanced (600–800 MHz, Recommended)</option>
+                  <option value="eco" data-i18n="cpu_prof_eco">Eco (150–800 MHz min power)</option>
+                </select>
+              </label>
+              <button id="cpu-prof-save" type="submit" class="btn btn-sm btn-primary" data-i18n="apply">Apply</button>
+            </form>
+          </article>
           <article class="card">
             <div class="card-head">
               <h2 data-i18n="daemon_title">Native Telemetry Daemon (i29prod)</h2>

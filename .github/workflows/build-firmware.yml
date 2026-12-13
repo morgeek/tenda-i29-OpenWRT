@@ -41,7 +41,10 @@ jobs:
           python-version: '3.11'
 
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends squashfs-tools openssl unzip curl xz-utils file binutils make ca-certificates nodejs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools openssl unzip curl xz-utils file binutils make ca-certificates nodejs npm
+          sudo npm install -g esbuild
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk

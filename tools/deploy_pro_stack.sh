@@ -91,6 +91,8 @@ done
 ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
 grep -q '/var/run/ubus.sock' /etc/rc.local || \
 	sed -i '/^exit 0/i [ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock' /etc/rc.local
+grep -q 'i29-health-guard.sh --hw-only' /etc/rc.local || \
+	sed -i '/^exit 0/i [ -x /usr/sbin/i29-health-guard.sh ] && { /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>\&1 || true; (sleep 15; /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>\&1 || true) \& }' /etc/rc.local
 
 uci set rpcd.@rpcd[0].socket='/var/run/ubus/ubus.sock'
 uci commit rpcd

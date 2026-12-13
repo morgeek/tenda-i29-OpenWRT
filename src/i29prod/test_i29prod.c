@@ -543,6 +543,35 @@ static void test_live_events_dual_band_no_spam(void)
 	assert(g.live_ev_count == 0);
 }
 
+static void test_parse_iwlwav_temp(void)
+{
+	int tc = -1;
+
+	assert(parse_iwlwav_temp("wlan0     gTemperature:84\n", &tc) && tc == 84);
+	assert(parse_iwlwav_temp("wlan2     gTemperature: 82 85\n", &tc) && tc == 85);
+	assert(!parse_iwlwav_temp("", &tc));
+	assert(!parse_iwlwav_temp("no separator here\n", &tc));
+	assert(!parse_iwlwav_temp("gTemperature: 999\n", &tc));
+}
+
+static void test_cpufreq_profile_helpers(void)
+{
+	struct i29_state st;
+
+	memset(&st, 0, sizeof(st));
+	parse_cpufreq_bufs("600000\n", "600000\n", "800000\n", "conservative\n", &st);
+	assert(st.cpu_freq_khz == 600000);
+	assert(st.cpu_min_khz == 600000);
+	assert(st.cpu_max_khz == 800000);
+	assert(strcmp(st.cpu_governor, "conservative") == 0);
+
+	/* Empty or out-of-range inputs must be ignored safely */
+	parse_cpufreq_bufs("0\n", "", "99999999\n", "", &st);
+	assert(st.cpu_freq_khz == 600000);
+	assert(st.cpu_max_khz == 800000);
+	assert(strcmp(st.cpu_governor, "conservative") == 0);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -567,6 +596,8 @@ int main(void)
 	test_live_events_station_diff();
 	test_live_events_ring_wrap();
 	test_live_events_dual_band_no_spam();
-	printf("i29prod unit tests PASSED (18/18 suites, ASan/UBSan clean).\n");
+	test_parse_iwlwav_temp();
+	test_cpufreq_profile_helpers();
+	printf("i29prod unit tests PASSED (20/20 suites, ASan/UBSan clean).\n");
 	return 0;
 }

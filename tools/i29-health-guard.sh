@@ -4,6 +4,62 @@
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ALERT=0
+HW_ONLY=0
+[ "${1:-}" = "--hw-only" ] && HW_ONLY=1
+
+apply_hw_persistence() {
+	# 1c. Re-apply zero-drop nl80211 TX power limits from /etc/i29pro_txlimit (idempotent, zero flash writes)
+	if [ -s /etc/i29pro_txlimit ] && command -v iw >/dev/null 2>&1; then
+		_tx24=""
+		_tx5=""
+		while IFS='=' read -r _k _v; do
+			case "$_k" in
+				tx24) _tx24="$_v" ;;
+				tx5) _tx5="$_v" ;;
+			esac
+		done < /etc/i29pro_txlimit
+		for _pair in "wlan0:${_tx24}" "wlan2:${_tx5}"; do
+			_if="${_pair%%:*}"
+			_lim="${_pair#*:}"
+			case "$_lim" in
+				''|*[!0-9]*) continue ;;
+			esac
+			if [ "$_lim" -ge 8 ] && [ "$_lim" -le 30 ] && [ -e "/sys/class/net/${_if}.1" ]; then
+				_cur=$(awk -F': ' '/Configured limit:/{gsub(/ dBm/,"",$2); printf "%d", ($2 + 0.5)}' "/proc/net/mtlk/${_if}/tx_power" 2>/dev/null || echo 0)
+				if [ "$_cur" != "$_lim" ]; then
+					iw dev "$_if" set txpower limit $((_lim * 100)) >/dev/null 2>&1 || true
+					logger -t i29-health "Applied TX limit ${_lim} dBm on ${_if}"
+				fi
+			fi
+		done
+	fi
+
+	# 1d. Re-apply CPUfreq profile from /etc/i29pro_cpu.profile (performance|balanced|eco)
+	_cp="/sys/devices/system/cpu/cpu0/cpufreq"
+	if [ -s /etc/i29pro_cpu.profile ] && [ -w "${_cp}/scaling_governor" ]; then
+		_prof=$(head -n 1 /etc/i29pro_cpu.profile 2>/dev/null | tr -d ' \t\r\n')
+		_want_gov=""
+		_want_min=""
+		case "$_prof" in
+			performance) _want_gov="performance"; _want_min="800000" ;;
+			balanced)    _want_gov="conservative"; _want_min="600000" ;;
+			eco)         _want_gov="conservative"; _want_min="150000" ;;
+		esac
+		if [ -n "$_want_gov" ]; then
+			_cur_gov=$(cat "${_cp}/scaling_governor" 2>/dev/null || true)
+			_cur_min=$(cat "${_cp}/scaling_min_freq" 2>/dev/null || true)
+			if [ "$_cur_gov" != "$_want_gov" ]; then
+				printf '%s\n' "$_want_gov" > "${_cp}/scaling_governor" 2>/dev/null || true
+			fi
+			if [ -n "$_want_min" ] && [ "$_cur_min" != "$_want_min" ] && [ -w "${_cp}/scaling_min_freq" ]; then
+				printf '%s\n' "$_want_min" > "${_cp}/scaling_min_freq" 2>/dev/null || true
+			fi
+		fi
+	fi
+}
+
+apply_hw_persistence
+[ "$HW_ONLY" = "1" ] && exit 0
 
 send_alert() {
 	WH_FILE="/etc/i29pro_webhook.url"

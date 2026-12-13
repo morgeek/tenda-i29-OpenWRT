@@ -27,7 +27,7 @@
 					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule",
 					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
 					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",
-					"steerStation", "csaSwitchChannel",
+					"steerStation", "csaSwitchChannel", "setTxPowerLimit", "setCpuProfile",
 					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors", "saveConfigBaseline"
 				]
 			}

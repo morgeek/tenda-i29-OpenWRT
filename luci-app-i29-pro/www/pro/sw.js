@@ -1,7 +1,7 @@
 /* Service Worker for Morgeek's i29 Pro PWA */
 'use strict';
 
-var CACHE = 'i29pro-v4.1.0';
+var CACHE = 'i29pro-v4.2.0';
 var ASSETS = ['./', 'index.html', 'style.css', 'theme-init.js', 'i18n.js', 'app.js', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', function (e) {

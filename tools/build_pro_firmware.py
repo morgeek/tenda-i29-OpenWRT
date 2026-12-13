@@ -225,6 +225,15 @@ def analyze(in_path, repo_root):
     print("\nNote: full .bin image packing requires Linux `unsquashfs` + `mksquashfs` (run `--build IN.bin OUT.bin`).")
 
 
+def assert_elf32_be_no_mips16(path):
+    pb = open(path, "rb").read()
+    assert len(pb) >= 40 and pb[:4] == b"\x7fELF", f"Not ELF: {path}"
+    assert pb[4] == 1 and pb[5] == 2, f"Not ELF32-BE: {path}"
+    assert struct.unpack_from(">H", pb, 18)[0] == 8, f"Not EM_MIPS: {path}"
+    assert (struct.unpack_from(">I", pb, 36)[0] & 0x04000000) == 0, f"MIPS16 bit set: {path}"
+    return pb
+
+
 def md5_crypt_pw(pw):
     salt = re.sub(r"[^a-zA-Z0-9./]", "A", hashlib.sha256(pw.encode()).hexdigest()[:8])
     if crypt is not None:
@@ -305,12 +314,23 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
                 dtf.extractall(rootfs)
 
-        # Create dropbear multi-call symlinks
+        # Create dropbear multi-call symlinks & assert modernized security binaries
         for lnk in ("usr/bin/dropbearkey", "usr/bin/dbclient", "usr/bin/ssh", "usr/bin/scp"):
             lp = os.path.join(rootfs, lnk)
             if not os.path.lexists(lp):
                 os.symlink("/usr/sbin/dropbear", lp)
         os.makedirs(os.path.join(rootfs, "etc/dropbear"), mode=0o700, exist_ok=True)
+
+        db_bin = os.path.join(rootfs, "usr/sbin/dropbear")
+        assert os.path.isfile(db_bin), "Modernized dropbear binary missing from extracted IPKs"
+        assert_elf32_be_no_mips16(db_bin)
+        ustream_so = os.path.join(rootfs, "lib/libustream-ssl.so")
+        assert os.path.isfile(ustream_so), "libustream-ssl.so missing from extracted IPKs"
+        ustream_bytes = assert_elf32_be_no_mips16(ustream_so)
+        assert b"TLS1-3-" in ustream_bytes, "libustream-ssl.so lacks MbedTLS 3.6.8 TLS 1.3 support"
+        acme_bin = os.path.join(rootfs, "usr/sbin/i29acme")
+        assert os.path.isfile(acme_bin), "i29acme binary missing from extracted IPKs"
+        assert_elf32_be_no_mips16(acme_bin)
 
         # 3. Copy luci-app-i29-pro & health guard + kernel/firewall hardening
         src_base = os.path.join(repo_root, "luci-app-i29-pro")
@@ -339,10 +359,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                     prod_src = cp
                     break
         if prod_src and os.path.isfile(prod_src):
-            pb = open(prod_src, "rb").read()
-            assert pb[:4] == b"\x7fELF" and pb[4] == 1 and pb[5] == 2, f"i29prod is not ELF32-BE: {prod_src}"
-            assert struct.unpack_from(">H", pb, 18)[0] == 8, f"i29prod is not EM_MIPS: {prod_src}"
-            assert (struct.unpack_from(">I", pb, 36)[0] & 0x04000000) == 0, f"i29prod has MIPS16 flag: {prod_src}"
+            assert_elf32_be_no_mips16(prod_src)
             pdst = os.path.join(rootfs, "usr/sbin/i29prod")
             os.makedirs(os.path.dirname(pdst), exist_ok=True)
             shutil.copy2(prod_src, pdst)
@@ -355,6 +372,11 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 sys.path.insert(0, tools_dir)
             from minify_pro import minify_dir
             minify_dir(pro_dir, pro_dir, use_esbuild=True)
+            assert os.path.isfile(os.path.join(pro_dir, "sw.js")), "www/pro/sw.js missing"
+            for fn in os.listdir(pro_dir):
+                fp = os.path.join(pro_dir, fn)
+                if os.path.isfile(fp):
+                    os.chmod(fp, 0o644)
 
         for exec_rel in (
             "usr/libexec/i29-rdns.sh",
@@ -365,10 +387,23 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "etc/init.d/i29-rollback",
             "etc/rc.button/reset",
             "usr/sbin/i29prod",
+            "usr/sbin/i29acme",
+            "usr/sbin/dropbear",
+            "usr/sbin/uhttpd",
         ):
             ep = os.path.join(rootfs, exec_rel)
             if os.path.isfile(ep):
                 os.chmod(ep, 0o755)
+
+        # Pre-bake safe EU/FR hardware defaults (user-overridable on /overlay via /pro/)
+        tx_def = os.path.join(rootfs, "etc/i29pro_txlimit")
+        if not os.path.isfile(tx_def):
+            open(tx_def, "w").write("tx24=20\ntx5=23\n")
+            os.chmod(tx_def, 0o644)
+        cpu_def = os.path.join(rootfs, "etc/i29pro_cpu.profile")
+        if not os.path.isfile(cpu_def):
+            open(cpu_def, "w").write("balanced\n")
+            os.chmod(cpu_def, 0o644)
 
         sysctl_dir = os.path.join(rootfs, "etc/sysctl.d")
         os.makedirs(sysctl_dir, exist_ok=True)
@@ -409,15 +444,22 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             )
             open(fw_user, "w").write(fw_txt)
 
-        # 4. Pre-configure root password, ubus symlink in rc.local, rpcd/uhttpd/luci configs, and init symlinks
+        # 4. Pre-configure root password, ubus symlink + hw-only hook in rc.local, rpcd/uhttpd/luci configs, and init symlinks
         sh_path = os.path.join(rootfs, "etc/shadow")
         sh_lines = open(sh_path).read().splitlines()
         new_hash = md5_crypt_pw(root_pw)
-        sh_lines[0] = f"root:{new_hash}:18261:0:99999:7:::"
+        replaced_root = False
+        for i, sl in enumerate(sh_lines):
+            if sl.startswith("root:"):
+                sh_lines[i] = f"root:{new_hash}:18261:0:99999:7:::"
+                replaced_root = True
+                break
+        if not replaced_root:
+            sh_lines.insert(0, f"root:{new_hash}:18261:0:99999:7:::")
         open(sh_path, "w").write("\n".join(sh_lines) + "\n")
 
         rc_local = os.path.join(rootfs, "etc/rc.local")
-        rc_txt = open(rc_local).read()
+        rc_txt = open(rc_local).read() if os.path.isfile(rc_local) else "#!/bin/sh\nexit 0\n"
         rps_hook = (
             "[ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock\n"
             "[ -s /etc/i29pro_metrics.token ] || { umask 077; dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum | cut -d' ' -f1 > /etc/i29pro_metrics.token; chmod 600 /etc/i29pro_metrics.token; }\n"
@@ -425,10 +467,14 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" ] && echo 2 > \"/sys/class/net/$_if/queues/rx-0/rps_cpus\" 2>/dev/null || true\n"
             "  [ -f \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" ] && echo 256 > \"/sys/class/net/$_if/queues/rx-0/rps_flow_cnt\" 2>/dev/null || true\n"
             "done\n"
+            "[ -x /usr/sbin/i29-health-guard.sh ] && { /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true; (sleep 15; /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true) & }\n"
             "exit 0"
         )
         if "/var/run/ubus.sock" not in rc_txt:
-            rc_txt = rc_txt.replace("exit 0", rps_hook)
+            if "exit 0" in rc_txt:
+                rc_txt = rc_txt.replace("exit 0", rps_hook)
+            else:
+                rc_txt = rc_txt.rstrip() + "\n" + rps_hook + "\n"
             open(rc_local, "w").write(rc_txt)
 
         hp_dir = os.path.join(rootfs, "etc/hotplug.d/net")
@@ -442,6 +488,10 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 "  eth1|eth0_4|wlan2.1|wlan0.1)\n"
                 '    [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" ] && echo 2 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_cpus" 2>/dev/null || true\n'
                 '    [ -f "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" ] && echo 256 > "/sys/class/net/$INTERFACE/queues/rx-0/rps_flow_cnt" 2>/dev/null || true\n'
+                '    [ -x /usr/sbin/i29-health-guard.sh ] && /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true\n'
+                "    ;;\n"
+                "  wlan0|wlan2)\n"
+                '    [ -x /usr/sbin/i29-health-guard.sh ] && /usr/sbin/i29-health-guard.sh --hw-only >/dev/null 2>&1 || true\n'
                 "    ;;\n"
                 "esac\n"
             )
@@ -474,22 +524,56 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
         if os.path.isfile(uhttpd_cfg):
             lines = []
             saw_key_type = False
+            saw_ubus_prefix = False
+            saw_ubus_sock = False
             for l in open(uhttpd_cfg).read().splitlines():
-                if "redirect_https" in l:
+                if "redirect_https" in l and not l.lstrip().startswith("#"):
                     l = "\toption redirect_https\t1"
-                elif "max_requests" in l:
+                elif "max_requests" in l and not l.lstrip().startswith("#"):
                     l = "\toption max_requests\t8"
-                elif "http_keepalive" in l:
+                elif "http_keepalive" in l and not l.lstrip().startswith("#"):
                     l = "\toption http_keepalive\t30"
-                elif "key_type" in l:
+                elif "key_type" in l and not l.lstrip().startswith("#"):
                     l = "\toption key_type\tec"
                     saw_key_type = True
+                elif "ubus_prefix" in l:
+                    l = "\toption ubus_prefix\t/ubus"
+                    saw_ubus_prefix = True
+                elif "ubus_socket" in l:
+                    l = "\toption ubus_socket\t/var/run/ubus/ubus.sock"
+                    saw_ubus_sock = True
                 lines.append(l)
-            lines.insert(3, "\toption ubus_socket\t/var/run/ubus/ubus.sock")
+            if not saw_ubus_prefix or not saw_ubus_sock:
+                ins = []
+                if not saw_ubus_prefix:
+                    ins.append("\toption ubus_prefix\t/ubus")
+                if not saw_ubus_sock:
+                    ins.append("\toption ubus_socket\t/var/run/ubus/ubus.sock")
+                placed = False
+                for idx, ln in enumerate(lines):
+                    if ln.strip().startswith("config uhttpd"):
+                        lines = lines[:idx + 1] + ins + lines[idx + 1:]
+                        placed = True
+                        break
+                if not placed:
+                    lines.extend(ins)
             if not saw_key_type:
                 lines.append("\toption key_type\tec")
                 lines.append("\toption ec_curve\tP-256")
             open(uhttpd_cfg, "w").write("\n".join(lines) + "\n")
+
+        luci_cfg = os.path.join(rootfs, "etc/config/luci")
+        if os.path.isfile(luci_cfg):
+            ltxt = open(luci_cfg).read()
+            ltxt = re.sub(r"(option\s+mediaurlbase\s+)\S+", r"\1/luci-static/material", ltxt)
+            if "option Material" not in ltxt:
+                ltxt = re.sub(
+                    r"(config internal themes\s*\n)",
+                    r"\1\toption Material '/luci-static/material'\n",
+                    ltxt,
+                    count=1,
+                )
+            open(luci_cfg, "w").write(ltxt)
 
         # 5. Assert all invariants survive purge + overlay
         for inv in REQUIRED_INVARIANTS:

@@ -639,9 +639,17 @@
   function renderOverview(d) {
     var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
     $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
-    $('kpi-temp-sub').textContent = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105 });
+    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105 });
+    if (th.rf24_temp_c != null || th.rf5_temp_c != null) {
+      guardStr += ' · ' + t('kpi_rf_sub', {
+        t24: th.rf24_temp_c != null ? th.rf24_temp_c : '-',
+        t5: th.rf5_temp_c != null ? th.rf5_temp_c : '-'
+      });
+    }
+    $('kpi-temp-sub').textContent = guardStr;
     $('kpi-cpu').textContent = (sys.cpu_pct != null ? sys.cpu_pct + '%' : '—');
-    $('kpi-cpu-sub').textContent = t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
+    var cpuPrefix = sys.cpu_freq_mhz ? (sys.cpu_freq_mhz + ' MHz ' + (sys.cpu_governor || '') + ' · ') : '';
+    $('kpi-cpu-sub').textContent = cpuPrefix + t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
     $('kpi-cpu-sub').title = t('load_tip');
 
     var memTot = sys.mem_total_kb || 1, memAvl = sys.mem_avail_kb || 0;
@@ -2383,6 +2391,43 @@
     if ($('apmod-reclaim-btn')) {
       $('apmod-reclaim-btn').disabled = !(am.loaded_count > 0);
     }
+
+    var tl = r.tx_limit || {};
+    var txb = $('txlim-badges');
+    if (txb) {
+      clearEl(txb);
+      if (tl.live_24_dbm != null) {
+        txb.appendChild(ce('span', 'badge ' + (tl.live_24_dbm <= (tl.eu_24_max || 20) ? 'badge-ok' : 'badge-warn'),
+          t('txlim_live_24', { dbm: tl.live_24_dbm })));
+      }
+      if (tl.live_5_dbm != null) {
+        txb.appendChild(ce('span', 'badge ' + (tl.live_5_dbm <= (tl.eu_5_max || 23) ? 'badge-ok' : 'badge-warn'),
+          t('txlim_live_5', { dbm: tl.live_5_dbm })));
+      }
+    }
+    if ($('txlim-form') && $('txlim-form').dataset.dirty !== '1' && !$('txlim-form').contains(document.activeElement)) {
+      if ($('txlim-24') && tl.tx24 != null) $('txlim-24').value = String(tl.tx24 || 0);
+      if ($('txlim-5') && tl.tx5 != null) $('txlim-5').value = String(tl.tx5 || 0);
+    }
+
+    var cf = r.cpufreq || {}, rft = r.rf_thermals || {}, cpb = $('cpu-prof-badges');
+    if (cpb) {
+      clearEl(cpb);
+      if (cf.cur_mhz) {
+        cpb.appendChild(ce('span', 'badge ' + (cf.min_mhz >= 600 ? 'badge-ok' : 'badge-warn'),
+          t('cpu_clk_badge', { mhz: cf.cur_mhz, gov: cf.governor || '-' })));
+      }
+      var thFallback = (state.lastData && state.lastData.thermal) || {};
+      var socC = rft.soc_c != null ? rft.soc_c : thFallback.temp_c;
+      var rf24C = rft.rf24_c != null ? rft.rf24_c : thFallback.rf24_temp_c;
+      var rf5C = rft.rf5_c != null ? rft.rf5_c : thFallback.rf5_temp_c;
+      if (socC != null) cpb.appendChild(ce('span', 'badge ' + (socC < 90 ? 'badge-ok' : 'badge-warn'), t('th_soc_badge', { c: socC })));
+      if (rf24C != null) cpb.appendChild(ce('span', 'badge ' + (rf24C < 95 ? 'badge-ok' : 'badge-warn'), t('th_rf24_badge', { c: rf24C })));
+      if (rf5C != null) cpb.appendChild(ce('span', 'badge ' + (rf5C < 95 ? 'badge-ok' : 'badge-warn'), t('th_rf5_badge', { c: rf5C })));
+    }
+    if ($('cpu-prof-sel') && (!$('cpu-prof-form') || ($('cpu-prof-form').dataset.dirty !== '1' && !$('cpu-prof-form').contains(document.activeElement))) && cf.profile) {
+      $('cpu-prof-sel').value = cf.profile;
+    }
   }
   function loadHardwareOverview() {
     callApi('getHardwareOverview').then(renderHardwareOverview).catch(function () {});
@@ -2542,6 +2587,7 @@
   }
   function loadSystemTab() {
     callApi('getSystemOverview').then(renderSystemData).catch(function () {});
+    loadHardwareOverview();
     loadDaemonStats();
   }
 
@@ -2813,7 +2859,7 @@
       document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
       ALL_TABS.forEach(function (tId) { $('tab-' + tId).hidden = (tId !== tab); });
       $('page-title').textContent = t('tab_' + tab);
-      if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadFleet(true); loadNeighbors(); }
+      if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
       else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); if (state.lastData) renderNdrCard(state.lastData); }
       else if (tab === 'clients') loadRoamEvents();
       else if (tab === 'processes') loadProcessesTab();
@@ -3944,6 +3990,127 @@
   }
   if ($('audit-refresh-btn')) $('audit-refresh-btn').addEventListener('click', loadAuditLog);
   if ($('he-audit-btn')) $('he-audit-btn').addEventListener('click', runHeAudit);
+  if ($('btn-nbr-sync-fleet')) {
+    $('btn-nbr-sync-fleet').addEventListener('click', function () {
+      callApi('manageNeighbors', { action: 'sync_fleet' }).then(function (r) {
+        toast(r.ok ? t('toast_nr_fleet', { n: r.added || 0, p: r.peers_polled || 0 }) : (r.error || t('failed')), !r.ok);
+        if (r.neighbors) renderNeighborsList(r.neighbors); else loadNeighbors();
+        loadAuditLog();
+      });
+    });
+  }
+  if ($('btn-txlim-eu')) {
+    $('btn-txlim-eu').addEventListener('click', function () {
+      if ($('txlim-form')) delete $('txlim-form').dataset.dirty;
+      if ($('txlim-24')) $('txlim-24').value = '20';
+      if ($('txlim-5')) $('txlim-5').value = '23';
+      callApi('setTxPowerLimit', { tx24: 20, tx5: 23, apply_now: true }).then(function (r) {
+        toast(r.ok ? t('toast_txlim_ok', { tx24: r.tx24, tx5: r.tx5 }) : (r.error || t('failed')), !r.ok);
+        if (r.ok) { loadHardwareOverview(); refreshAll(true); loadAuditLog(); }
+      });
+    });
+  }
+  if ($('txlim-form')) {
+    ['txlim-24', 'txlim-5'].forEach(function (id) {
+      if ($(id)) $(id).addEventListener('input', function () { $('txlim-form').dataset.dirty = '1'; });
+    });
+    $('txlim-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      delete $('txlim-form').dataset.dirty;
+      var tx24 = Number($('txlim-24').value), tx5 = Number($('txlim-5').value);
+      callApi('setTxPowerLimit', { tx24: tx24, tx5: tx5, apply_now: true }).then(function (r) {
+        toast(r.ok ? t('toast_txlim_ok', { tx24: r.tx24, tx5: r.tx5 }) : (r.error || t('failed')), !r.ok);
+        if (r.ok) { loadHardwareOverview(); refreshAll(true); loadAuditLog(); }
+      });
+    });
+  }
+  if ($('cpu-prof-sel')) {
+    $('cpu-prof-sel').addEventListener('change', function () {
+      if ($('cpu-prof-form')) $('cpu-prof-form').dataset.dirty = '1';
+    });
+  }
+  if ($('cpu-prof-form')) {
+    $('cpu-prof-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      delete $('cpu-prof-form').dataset.dirty;
+      var prof = $('cpu-prof-sel').value;
+      callApi('setCpuProfile', { profile: prof }).then(function (r) {
+        toast(r.ok ? t('toast_cpu_prof', { prof: r.profile, mhz: r.cur_mhz || r.min_mhz || 800 }) : (r.error || t('failed')), !r.ok);
+        if (r.ok) {
+          state.hwData = state.hwData || {};
+          state.hwData.cpufreq = Object.assign({}, state.hwData.cpufreq || {}, {
+            profile: r.profile || prof,
+            governor: r.governor || state.hwData.cpufreq && state.hwData.cpufreq.governor,
+            cur_mhz: r.cur_mhz || 800,
+            min_mhz: r.min_mhz || 600
+          });
+          renderHardwareOverview(state.hwData);
+          loadHardwareOverview();
+          refreshAll(true);
+          loadAuditLog();
+        }
+      });
+    });
+  }
+  if ($('btn-rf-diag')) {
+    $('btn-rf-diag').addEventListener('click', function () {
+      var listEl = $('rf-diag-list'); if (!listEl) return;
+      var d = state.lastData || {}, radios = d.radios || [], stas = d.stations || [];
+      var ppa = d.ppa || {}, sys = d.system || {}, png = d.ping || {}, hw = state.hwData || {};
+      var findings = [];
+      radios.forEach(function (r) {
+        if (r.band === '2.4 GHz' && r.noise_dbm != null && r.noise_dbm > -75) {
+          findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_noise_ttl', { dbm: r.noise_dbm }), desc: t('rf_diag_noise_desc', { ifn: r.ifname }), tab: 'wifi', btn: t('rf_diag_go_wifi') });
+        }
+        var util = r.channel_util_pct != null ? r.channel_util_pct : (r.channel_load_pct || 0);
+        if (util > 60) {
+          findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_util_ttl', { util: util, band: r.band || r.ifname }), desc: t('rf_diag_util_desc'), tab: 'wifi', btn: t('rf_diag_go_wifi') });
+        }
+        var maxEu = (r.band === '5 GHz') ? 23 : 20;
+        if (r.txpower != null && r.txpower > maxEu) {
+          findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_tx_high_ttl', { dbm: Math.round(r.txpower), band: r.band || r.ifname }), desc: t('rf_diag_tx_high_desc'), tab: 'wifi', btn: t('rf_diag_go_wifi') });
+        }
+      });
+      var weak = stas.filter(function (s) { return s.signal != null && s.signal < -75; });
+      if (weak.length) {
+        var names = getSavedNames();
+        var wList = weak.slice(0, 3).map(function (s) { return (names[s.mac] || fmtClientHost(s.hostname) || s.mac) + ' (' + s.signal + ' dBm)'; }).join(', ');
+        findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_weak_ttl', { n: weak.length }), desc: t('rf_diag_weak_desc', { list: wList }), tab: 'clients', btn: t('rf_diag_go_cli') });
+      }
+      var hwPct = ppa.bridge_hw_pct != null ? ppa.bridge_hw_pct : (ppa.hw_ratio_pct != null ? ppa.hw_ratio_pct : 100);
+      if (hwPct < 90) {
+        findings.push({ cls: 'diag-bad-item', ttl: t('rf_diag_ppa_ttl', { hw: hwPct }), desc: t('rf_diag_ppa_desc'), tab: 'network', btn: t('tab_network') });
+      }
+      var minMhz = (hw.cpufreq && hw.cpufreq.min_mhz) || sys.cpu_min_mhz || 600;
+      if (minMhz <= 200) {
+        findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_cpu_ttl', { mhz: sys.cpu_freq_mhz || minMhz }), desc: t('rf_diag_cpu_desc'), tab: 'system', btn: t('rf_diag_go_sys') });
+      }
+      if (png.wan_ok && (png.wan_rtt_ms > 50 || png.wan_jitter_ms > 15)) {
+        findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_wan_ttl', { rtt: png.wan_rtt_ms }), desc: t('rf_diag_wan_desc', { jit: png.wan_jitter_ms || 0 }), tab: 'diagnostics', btn: t('tab_diagnostics') });
+      }
+      if (!findings.length) {
+        findings.push({ cls: 'diag-ok-item', ttl: t('rf_diag_ok_ttl'), desc: t('rf_diag_ok_desc', { hw: hwPct }), tab: null, btn: null });
+      }
+      clearEl(listEl);
+      findings.forEach(function (f) {
+        var card = ce('div', 'alert-item ' + f.cls);
+        var body = ce('div', 'alert-item-body');
+        body.appendChild(ce('strong', '', f.ttl));
+        body.appendChild(ce('p', 'alert-item-msg', f.desc));
+        card.appendChild(body);
+        if (f.tab && f.btn) {
+          var go = ce('button', 'btn btn-sm', f.btn); go.type = 'button';
+          go.addEventListener('click', function () {
+            var nav = document.querySelector('.nav-btn[data-tab="' + f.tab + '"]');
+            if (nav) nav.click();
+          });
+          card.appendChild(go);
+        }
+        listEl.appendChild(card);
+      });
+      listEl.hidden = false;
+    });
+  }
   if ($('nr-sync-btn')) {
     $('nr-sync-btn').addEventListener('click', function () {
       callApi('manageNeighbors', { action: 'sync' }).then(function (r) {

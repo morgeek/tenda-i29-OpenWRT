@@ -41,7 +41,7 @@ async function main() {
   const srv = await startStaticServer();
   const port = srv.address().port;
   const baseUrl = `http://127.0.0.1:${port}/`;
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_EXEC || undefined });
 
   const consoleErrs = [];
   const pageErrs = [];
@@ -57,7 +57,7 @@ async function main() {
 
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForSelector('#app-shell:not([hidden])');
-    await page.waitForFunction(() => (document.querySelector('#ping-badges')?.textContent || '').includes('192.168.1.1'));
+    await page.locator('#ping-badges', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
 
     // 1. Overview: Morgeek's i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
     const title = await page.title();
@@ -81,7 +81,9 @@ async function main() {
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
-    assert(svcTxt.includes('v2.4.0'), `Expected v2.4.0 in #svc-badges, got: ${svcTxt}`);
+    assert(svcTxt.includes('v2.5.0'), `Expected v2.5.0 in #svc-badges, got: ${svcTxt}`);
+    await page.locator('#kpi-temp-sub', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#kpi-cpu-sub', { hasText: 'MHz' }).waitFor({ state: 'visible', timeout: 5000 });
     const ppaTxt = await page.textContent('#kpi-ppa');
     assert(ppaTxt.includes('100% HW'), `Expected live PPA Bridge HW ratio in #kpi-ppa, got: ${ppaTxt}`);
     assert((await page.locator('#talkers-svg rect').count()) >= 1, 'Expected Top Talkers SVG segments');
@@ -137,7 +139,7 @@ async function main() {
 
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="routes"]');
-    await page.waitForFunction(() => (document.querySelector('#rt6-tbody')?.textContent || '').includes('fe80::/64'));
+    await page.locator('#rt6-tbody', { hasText: 'fe80::/64' }).waitFor({ state: 'visible', timeout: 5000 });
     const ndpTxt = await page.textContent('#ndp-tbody');
     assert(ndpTxt.includes('fd00::10') && ndpTxt.includes('REACHABLE'), `Expected IPv6 NDP rows, got: ${ndpTxt}`);
 
@@ -145,7 +147,8 @@ async function main() {
     await page.waitForSelector('#mode-cfg-form');
     await page.waitForSelector('#lan-cfg-form');
     await page.waitForSelector('#ipv6-cfg-form');
-    await page.waitForFunction(() => (document.querySelector('#lan-ip')?.value || '') === '192.168.1.7');
+    await page.locator('#ifaces-grid', { hasText: 'fd00::7/64' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.inputValue('#lan-ip'), '192.168.1.7');
     const ifTxt = await page.textContent('#ifaces-grid');
     assert(ifTxt.includes('fd00::7/64'), `Expected IPv6 address in #ifaces-grid, got: ${ifTxt}`);
     await page.selectOption('#ipv6-mode', 'static');
@@ -154,7 +157,7 @@ async function main() {
     await page.click('#ipv6-cfg-save');
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
-    await page.waitForFunction(() => (document.querySelector('#ipv6-mode')?.value || '') === 'static');
+    assert.equal(await page.inputValue('#ipv6-mode'), 'static');
     await page.selectOption('#dm-mode', 'router');
     assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
     const topoTxt = await page.textContent('#dm-topo-preview');
@@ -192,13 +195,13 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#vlan-summary', { hasText: '1 10 20' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.waitForFunction(() => (document.querySelector('#mpsk-tbody')?.textContent || '').includes('Guest_Tablet'));
+    await page.locator('#mpsk-tbody', { hasText: 'Guest_Tablet' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.fill('#mpsk-label', 'IoT_Sensor');
     await page.fill('#mpsk-key', 'SensorKey2026!');
     await page.click('#mpsk-add-btn');
-    await page.waitForFunction(() => (document.querySelector('#mpsk-tbody')?.textContent || '').includes('IoT_Sensor'));
+    await page.locator('#mpsk-tbody', { hasText: 'IoT_Sensor' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor") button').click();
-    await page.waitForFunction(() => !(document.querySelector('#mpsk-tbody')?.textContent || '').includes('IoT_Sensor'));
+    await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor")').waitFor({ state: 'detached', timeout: 5000 });
     assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_6');
     assert.equal(await page.inputValue('#rcfg-ch'), '36');
     const txValTxt = await page.textContent('#rcfg-txp-val');
@@ -218,6 +221,14 @@ async function main() {
     await page.locator('#rf-evil-banner .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#nr-tbody', { hasText: '58:d9:d5:ae:1b:02' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#btn-nbr-sync-fleet');
+    await page.locator('#nr-tbody', { hasText: '02:00:00:00:01:24' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#btn-rf-diag');
+    await page.locator('#rf-diag-list .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#rf-diag-card [style]').count(), 0, 'Expected 0 inline style attributes in #rf-diag-card');
+    await page.locator('#txlim-badges', { hasText: 'Live 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#btn-txlim-eu');
+    await page.locator('#toast-region', { hasText: '20/23' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.fill('#nr-bssid', 'aa:bb:cc:dd:ee:01');
     await page.fill('#nr-ssid', 'HomeWiFi_6');
     await page.fill('#nr-chan', '48');
@@ -255,20 +266,27 @@ async function main() {
 
     // 5b. Processes & Logs DBG spam filter
     await page.click('.nav-btn[data-tab="processes"]');
-    await page.locator('#log-out', { hasText: 'i29prod v2.4.0' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#log-out', { hasText: 'i29prod v2.5.0' }).waitFor({ state: 'visible', timeout: 5000 });
     const logFilteredTxt = await page.textContent('#log-out');
     assert(!logFilteredTxt.includes('td_multiap_steer: DBG'), 'Expected steer DBG spam hidden by default');
     await page.uncheck('#log-hide-dbg');
     await page.locator('#log-out', { hasText: 'td_multiap_steer: DBG' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.check('#log-hide-dbg');
 
-    // 6. System view: daemon nl80211 zero-fork & hardware caps + remote syslog fields
+    // 6. System view: daemon nl80211 zero-fork & hardware caps + remote syslog + CPUfreq profile + 3-sensor thermal
     await page.click('.nav-btn[data-tab="system"]');
     await page.waitForSelector('#daemon-badges');
-    await page.waitForFunction(() => (document.querySelector('#daemon-badges')?.textContent || '').includes('nl80211'));
+    await page.locator('#daemon-badges', { hasText: 'nl80211' }).waitFor({ state: 'visible', timeout: 5000 });
     const dTxt = await page.textContent('#daemon-badges');
     assert(dTxt.includes('nl80211 Zero-Fork') && dTxt.includes('GSWIP Direct ioctl') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
+    await page.locator('#cpu-prof-badges', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.selectOption('#cpu-prof-sel', 'performance');
+    await page.click('#cpu-prof-save');
+    await page.locator('#cpu-prof-badges', { hasText: 'performance' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.selectOption('#cpu-prof-sel', 'balanced');
+    await page.click('#cpu-prof-save');
+    await page.locator('#cpu-prof-badges', { hasText: 'conservative' }).waitFor({ state: 'visible', timeout: 5000 });
 
     // 7. Security view: anonymized diag, restore backup, custom TLS, ACME DNS-01, HTTPS redirect & strict CSP meta
     await page.click('.nav-btn[data-tab="security"]');

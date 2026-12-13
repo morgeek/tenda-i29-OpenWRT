@@ -1,0 +1,139 @@
+#!/usr/bin/env lua5.1
+-- Automated unit tests for real helper functions in luci-app-i29-pro/usr/libexec/rpcd/i29pro.
+
+local function u32(x)
+	return x % 4294967296
+end
+
+local function bit_band(a, b)
+	a, b = u32(a), u32(b)
+	local res, p = 0, 1
+	for _ = 0, 31 do
+		local ra = a % 2
+		local rb = b % 2
+		if ra == 1 and rb == 1 then res = res + p end
+		a = (a - ra) / 2
+		b = (b - rb) / 2
+		p = p * 2
+	end
+	return res
+end
+
+local function bit_bor(a, b)
+	a, b = u32(a), u32(b)
+	local res, p = 0, 1
+	for _ = 0, 31 do
+		local ra = a % 2
+		local rb = b % 2
+		if ra == 1 or rb == 1 then res = res + p end
+		a = (a - ra) / 2
+		b = (b - rb) / 2
+		p = p * 2
+	end
+	return res
+end
+
+local function bit_bxor(a, b, c, d)
+	local function xor2(x, y)
+		x, y = u32(x), u32(y)
+		local res, p = 0, 1
+		for _ = 0, 31 do
+			local rx = x % 2
+			local ry = y % 2
+			if rx ~= ry then res = res + p end
+			x = (x - rx) / 2
+			y = (y - ry) / 2
+			p = p * 2
+		end
+		return res
+	end
+	local r = xor2(a, b)
+	if c then r = xor2(r, c) end
+	if d then r = xor2(r, d) end
+	return r
+end
+
+package.preload["nixio"] = function()
+	return {
+		bit = {
+			band = bit_band,
+			bor  = bit_bor,
+			bxor = bit_bxor
+		}
+	}
+end
+
+package.preload["nixio.fs"] = function()
+	return {
+		readfile = function() return nil end,
+		stat = function() return nil end,
+		lstat = function() return nil end,
+		dir = function() return nil end,
+		chmod = function() return true end,
+		remove = function() return true end,
+		statvfs = function() return nil end
+	}
+end
+
+package.preload["luci.jsonc"] = function()
+	return {
+		parse = function() return {} end,
+		stringify = function() return "{}" end
+	}
+end
+
+arg = { "--export-test" }
+local mod = assert(dofile("luci-app-i29-pro/usr/libexec/rpcd/i29pro"))
+
+-- 1. RFC 6238 SHA-1 TOTP & Base32 tests
+local b32_rfc = mod.base32_encode("12345678901234567890")
+assert(b32_rfc == "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "Unexpected Base32 RFC vector: " .. tostring(b32_rfc))
+assert(mod.base32_decode(b32_rfc) == "12345678901234567890", "Base32 decode mismatch")
+assert(mod.totp_code_for_step("12345678901234567890", 1) == "287082", "RFC 6238 t=59 mismatch")
+assert(mod.totp_verify(b32_rfc, "287082", 59), "totp_verify t=59 failed")
+assert(mod.totp_verify(b32_rfc, "287082", 59 + 30), "totp_verify +/-1 step window failed")
+assert(not mod.totp_verify(b32_rfc, "287082", 59 + 90), "totp_verify expired code accepted")
+assert(mod.totp_verify(b32_rfc, "081804", 1111111109), "RFC 6238 t=1111111109 failed")
+assert(mod.totp_verify(b32_rfc, "050471", 1111111111), "RFC 6238 t=1111111111 failed")
+
+-- 2. Config Diff secret redaction tests
+local secrets = {
+	"\toption key 'SuperSecretWifiPass'",
+	"\toption password 'MyPassword123'",
+	"\toption secret 'TopSecret'",
+	"\toption metrics_token 'tok123456'",
+	"\toption auth_secret 'acme_key_123'",
+	"\toption passphrase 'backup_pass'"
+}
+for _, ln in ipairs(secrets) do
+	local red = mod.redact_cfg_line(ln)
+	assert(red:find("'***REDACTED***'", 1, true), "Secret NOT redacted: " .. ln .. " -> " .. tostring(red))
+	assert(not red:find("SuperSecret", 1, true) and not red:find("MyPassword", 1, true) and not red:find("acme_key", 1, true))
+end
+assert(mod.redact_cfg_line("\toption channel '36'") == "\toption channel '36'", "Non-secret modified")
+
+-- 3. Input validation tests
+assert(mod.valid_host_ipv4("192.168.1.7") and mod.valid_rfc1918_ip("192.168.1.7"))
+assert(mod.valid_rfc1918_ip("10.0.0.1") and mod.valid_rfc1918_ip("172.16.5.2"))
+assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.1"))
+assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
+assert(mod.valid_mac("02:00:00:00:00:aa") and not mod.valid_mac("zz:00:00:00:00:01") and not mod.valid_mac("02-00-00-00-00-01"))
+assert(mod.valid_txlimit(0) and mod.valid_txlimit(20) and mod.valid_txlimit(23) and mod.valid_txlimit(30))
+assert(not mod.valid_txlimit(7) and not mod.valid_txlimit(31) and not mod.valid_txlimit(20.5) and not mod.valid_txlimit("bad"))
+assert(mod.valid_cpu_profile("performance") and mod.valid_cpu_profile("balanced") and mod.valid_cpu_profile("eco"))
+assert(not mod.valid_cpu_profile("powersave") and not mod.valid_cpu_profile(""))
+assert(mod.parse_iwlwav_temp("wlan0     gTemperature:84\n") == 84)
+assert(mod.parse_iwlwav_temp("wlan2     gTemperature: 82 85\n") == 85)
+assert(mod.parse_iwlwav_temp("invalid") == nil)
+
+-- 4. restoreBackup archive path allowlist / traversal tests
+assert(mod.restore_allowed_rel("etc/config/wireless"))
+assert(mod.restore_allowed_rel("etc/i29pro_txlimit"))
+assert(mod.restore_allowed_rel("etc/i29pro_cpu.profile"))
+assert(not mod.restore_allowed_rel("/etc/config/wireless"), "Absolute path must be rejected")
+assert(not mod.restore_allowed_rel("../etc/shadow"), "Traversal must be rejected")
+assert(not mod.restore_allowed_rel("etc/config/../../etc/shadow"), "Nested traversal must be rejected")
+assert(not mod.restore_allowed_rel("etc/shadow"), "etc/shadow must be rejected")
+assert(not mod.restore_allowed_rel("usr/bin/malicious"), "Non-config path must be rejected")
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP RFC 6238, secret redaction, validators, restore safety).")

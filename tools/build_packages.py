@@ -298,6 +298,12 @@ def main() -> int:
     ap.add_argument("--ustream-ssl-so", default="", help="Compiled libustream-ssl.so (mbedtls 3.6 LTS) MIPS32-BE shared library")
     ap.add_argument("--ustream-version", default="3.6.8-1", help="libustream-mbedtls .ipk package version")
     ap.add_argument("--ustream-only", action="store_true", help="Build only libustream-mbedtls .ipk (requires --ustream-ssl-so)")
+    ap.add_argument("--dnsmasq-bin", default="", help="Compiled dnsmasq MIPS32-BE binary")
+    ap.add_argument("--dnsmasq-version", default="2.90-1", help="dnsmasq .ipk package version")
+    ap.add_argument("--dnsmasq-only", action="store_true", help="Build only dnsmasq .ipk (requires --dnsmasq-bin)")
+    ap.add_argument("--iperf3-bin", default="", help="Compiled iperf3 MIPS32-BE binary")
+    ap.add_argument("--iperf3-version", default="3.17.1-1", help="iperf3 .ipk package version")
+    ap.add_argument("--iperf3-only", action="store_true", help="Build only iperf3 .ipk (requires --iperf3-bin)")
     ap.add_argument("--use-esbuild", action="store_true", help="Allow npx esbuild when minifying /www/pro/")
     ap.add_argument("--no-daemon", action="store_true", help="Skip i29prod_*.ipk even if --bin exists")
     args = ap.parse_args()
@@ -376,6 +382,88 @@ def main() -> int:
             return 0
     elif args.ustream_only:
         raise ValueError("--ustream-only requires --ustream-ssl-so")
+
+    if args.dnsmasq_bin:
+        import glob as _glob
+        if not os.path.isfile(args.dnsmasq_bin):
+            raise FileNotFoundError(f"dnsmasq binary not found: {args.dnsmasq_bin}")
+        verify_mips32_be_elf(args.dnsmasq_bin)
+        base_ipks = sorted(_glob.glob(os.path.join(REPO_ROOT, "packages", "dnsmasq_*.ipk")))
+        if not base_ipks:
+            raise FileNotFoundError("Base dnsmasq_*.ipk template not found under packages/")
+        dm_files: List[Tuple[str, bytes, int]] = []
+        dm_links: List[Tuple[str, str]] = []
+        with tarfile.open(base_ipks[0], "r:*") as tf:
+            dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
+            for m in dtf.getmembers():
+                rel = m.name.lstrip("./")
+                if not rel or rel == "usr/sbin/dnsmasq":
+                    continue
+                if m.issym():
+                    dm_links.append((rel, m.linkname))
+                elif m.isfile():
+                    raw_f = dtf.extractfile(m).read()
+                    if rel == "etc/init.d/dnsmasq":
+                        txt = raw_f.decode("utf-8", errors="replace")
+                        txt = txt.replace(
+                            '\tappend_bool "$cfg" ubus "--enable-ubus"\t1',
+                            '\t[ "${dnsmasq_features#* ubus }" != "$dnsmasq_features" ] && append_bool "$cfg" ubus "--enable-ubus"\t1',
+                        )
+                        raw_f = txt.encode("utf-8")
+                    dm_files.append((rel, raw_f, m.mode & 0o777))
+        dm_files.append(("usr/sbin/dnsmasq", open(args.dnsmasq_bin, "rb").read(), 0o755))
+        dm_ipk = os.path.join(args.out_dir, f"dnsmasq_{args.dnsmasq_version}_mips_mips32.ipk")
+        sz_dm = _write_ipk(
+            dm_ipk,
+            {
+                "Package": "dnsmasq",
+                "Version": args.dnsmasq_version,
+                "Depends": "libc",
+                "License": "GPL-2.0",
+                "Section": "net",
+                "Require-User": "dnsmasq=453:dnsmasq=453",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Modernized DNS forwarder and DHCPv4/DHCPv6 server compiled zero-MIPS16 for Tenda i29 V1.0",
+            },
+            dm_files,
+            mtime,
+            symlinks=dm_links,
+            conffiles=["/etc/config/dhcp", "/etc/dnsmasq.conf"],
+        )
+        print(f"Built {dm_ipk} ({sz_dm:,} B)")
+        if args.dnsmasq_only:
+            return 0
+    elif args.dnsmasq_only:
+        raise ValueError("--dnsmasq-only requires --dnsmasq-bin")
+
+    if args.iperf3_bin:
+        if not os.path.isfile(args.iperf3_bin):
+            raise FileNotFoundError(f"iperf3 binary not found: {args.iperf3_bin}")
+        verify_mips32_be_elf(args.iperf3_bin)
+        ip3_ipk = os.path.join(args.out_dir, f"iperf3_{args.iperf3_version}_mips_mips32.ipk")
+        sz_ip3 = _write_ipk(
+            ip3_ipk,
+            {
+                "Package": "iperf3",
+                "Version": args.iperf3_version,
+                "Depends": "libc",
+                "License": "BSD-3-Clause",
+                "Section": "net",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Modernized iperf3 network bandwidth benchmark tool compiled zero-MIPS16 for Tenda i29 V1.0",
+            },
+            [("usr/bin/iperf3", open(args.iperf3_bin, "rb").read(), 0o755)],
+            mtime,
+        )
+        print(f"Built {ip3_ipk} ({sz_ip3:,} B)")
+        if args.iperf3_only:
+            return 0
+    elif args.iperf3_only:
+        raise ValueError("--iperf3-only requires --iperf3-bin")
 
     acme_src = args.acme_bin or os.path.join(REPO_ROOT, "src", "acme", "i29acme")
     if args.acme_only and not args.acme_bin:

@@ -20,7 +20,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tests/test_firmware_build.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -62,11 +62,13 @@ jobs:
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 lua-check shellcheck && break
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 lua-check shellcheck squashfs-tools && break
             sleep 5
           done
-          luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro
+          luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro tests/test_rpcd.lua
+          lua5.1 tests/test_rpcd.lua
           luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro
+          python3 tests/test_firmware_build.py
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             luci-app-i29-pro/usr/libexec/i29-rdns.sh \

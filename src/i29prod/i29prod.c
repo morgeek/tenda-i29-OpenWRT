@@ -41,7 +41,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.4.0"
+#define I29PROD_VERSION       "2.5.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -63,6 +63,7 @@
 
 struct radio_info {
 	char ifname[24];
+	char bssid[20];
 	char ssid[68];
 	char type[16];
 	char width[24];
@@ -260,6 +261,16 @@ struct i29_state {
 	bool has_temp;
 	int temp_c;
 	int temp_raw;
+	bool has_rf24_temp;
+	int rf24_temp_c;
+	bool has_rf5_temp;
+	int rf5_temp_c;
+
+	/* CPUfreq */
+	uint32_t cpu_freq_khz;
+	uint32_t cpu_min_khz;
+	uint32_t cpu_max_khz;
+	char cpu_governor[24];
 
 	/* Medium cache (10s) */
 	struct ppa_info ppa;
@@ -645,6 +656,10 @@ static void collect_procs(void)
 	g.services = sv;
 }
 
+static void parse_cpufreq_bufs(const char *cur_b, const char *min_b,
+			       const char *max_b, const char *gov_b,
+			       struct i29_state *st);
+
 static void collect_sys_metrics(void)
 {
 	static char buf[8192];
@@ -745,6 +760,17 @@ static void collect_sys_metrics(void)
 				str_copy(g.ov_pct, sizeof(g.ov_pct), "0%");
 			}
 		}
+	}
+
+	/* Zero-fork CPUfreq sysfs reads */
+	{
+		char fbuf[64], minb[64], maxb[64], govb[64];
+
+		read_file_buf("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", fbuf, sizeof(fbuf));
+		read_file_buf("/sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq", minb, sizeof(minb));
+		read_file_buf("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq", maxb, sizeof(maxb));
+		read_file_buf("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", govb, sizeof(govb));
+		parse_cpufreq_bufs(fbuf, minb, maxb, govb, &g);
 	}
 }
 
@@ -975,23 +1001,107 @@ static void collect_netdev_and_rmon(bool refresh_rmon)
 	}
 }
 
+static bool parse_iwlwav_temp(const char *buf, int *out_c)
+{
+	const char *p;
+	bool found = false;
+	int best = -999;
+
+	if (!buf || !*buf || !out_c)
+		return false;
+	p = strstr(buf, "gTemperature:");
+	if (!p)
+		p = strchr(buf, ':');
+	else
+		p += 13;
+	if (!p)
+		return false;
+	if (*p == ':')
+		p++;
+	while (*p) {
+		char *end = NULL;
+		long v;
+
+		while (*p && !isdigit((unsigned char)*p) &&
+		       !(*p == '-' && isdigit((unsigned char)p[1])))
+			p++;
+		if (!*p)
+			break;
+		v = strtol(p, &end, 10);
+		if (end == p)
+			break;
+		if (v >= -40 && v <= 150) {
+			if (!found || (int)v > best)
+				best = (int)v;
+			found = true;
+		}
+		p = end;
+	}
+	if (found)
+		*out_c = best;
+	return found;
+}
+
+static void parse_cpufreq_bufs(const char *cur_b, const char *min_b,
+			       const char *max_b, const char *gov_b,
+			       struct i29_state *st)
+{
+	unsigned long v;
+
+	if (!st)
+		return;
+	if (cur_b && cur_b[0]) {
+		v = strtoul(cur_b, NULL, 10);
+		if (v > 0 && v < 10000000UL)
+			st->cpu_freq_khz = (uint32_t)v;
+	}
+	if (min_b && min_b[0]) {
+		v = strtoul(min_b, NULL, 10);
+		if (v > 0 && v < 10000000UL)
+			st->cpu_min_khz = (uint32_t)v;
+	}
+	if (max_b && max_b[0]) {
+		v = strtoul(max_b, NULL, 10);
+		if (v > 0 && v < 10000000UL)
+			st->cpu_max_khz = (uint32_t)v;
+	}
+	if (gov_b && gov_b[0]) {
+		str_copy(st->cpu_governor, sizeof(st->cpu_governor), gov_b);
+		str_trim_right(st->cpu_governor);
+	}
+}
+
 static void collect_temp(void)
 {
 	char buf[512];
 	char *p;
 	int raw = 0, tc = 0;
 
-	if (g.cap_mtlk &&
-	    exec_cmd_buf("iw wlan0 iwlwav gPVT 2>/dev/null", buf, sizeof(buf)) > 0) {
+	g.has_temp = false;
+	g.has_rf24_temp = false;
+	g.has_rf5_temp = false;
+
+	if (!g.cap_mtlk)
+		return;
+
+	if (exec_cmd_buf("iw wlan0 iwlwav gPVT 2>/dev/null", buf, sizeof(buf)) > 0) {
 		p = strstr(buf, "gPVT:");
 		if (p && sscanf(p, "gPVT:%d %d", &raw, &tc) == 2) {
 			g.has_temp = true;
 			g.temp_raw = raw;
 			g.temp_c = tc;
-			return;
 		}
 	}
-	g.has_temp = false;
+	if (exec_cmd_buf("iw wlan0 iwlwav gTemperature 2>/dev/null", buf, sizeof(buf)) > 0 &&
+	    parse_iwlwav_temp(buf, &tc)) {
+		g.has_rf24_temp = true;
+		g.rf24_temp_c = tc;
+	}
+	if (exec_cmd_buf("iw wlan2 iwlwav gTemperature 2>/dev/null", buf, sizeof(buf)) > 0 &&
+	    parse_iwlwav_temp(buf, &tc)) {
+		g.has_rf5_temp = true;
+		g.rf5_temp_c = tc;
+	}
 }
 
 static int read_mtlk_peer_flow(const char *ifname, struct peer_flow *pf, int cap)
@@ -2781,6 +2891,11 @@ static void collect_medium(void)
 					str_copy(cur.ssid, sizeof(cur.ssid),
 						 p + 5);
 					str_trim_right(cur.ssid);
+				} else if (strncmp(p, "addr ", 5) == 0) {
+					if (is_mac_token(p + 5))
+						str_lower_mac(cur.bssid,
+							      sizeof(cur.bssid),
+							      p + 5);
 				} else if (strncmp(p, "type ", 5) == 0) {
 					sscanf(p + 5, "%15s", cur.type);
 				} else if (sscanf(p, "channel %d (%d MHz)",
@@ -3159,9 +3274,17 @@ static void write_prom_file(void)
 	fprintf(f, "# i29prod_ts %llu\n", (unsigned long long)now);
 
 	if (g.has_temp) {
-		fputs("# HELP i29_radio_temp_celsius Intel Wave Wi-Fi 6 radio temperature in Celsius\n"
+		fputs("# HELP i29_radio_temp_celsius Intel Wave Wi-Fi 6 SoC temperature in Celsius\n"
 		      "# TYPE i29_radio_temp_celsius gauge\n", f);
 		fprintf(f, "i29_radio_temp_celsius %d\n", g.temp_c);
+	}
+	if (g.has_rf24_temp || g.has_rf5_temp) {
+		fputs("# HELP i29_radio_rf_temp_celsius Intel Wave RF front-end temperature in Celsius\n"
+		      "# TYPE i29_radio_rf_temp_celsius gauge\n", f);
+		if (g.has_rf24_temp)
+			fprintf(f, "i29_radio_rf_temp_celsius{band=\"2.4g\"} %d\n", g.rf24_temp_c);
+		if (g.has_rf5_temp)
+			fprintf(f, "i29_radio_rf_temp_celsius{band=\"5g\"} %d\n", g.rf5_temp_c);
 	}
 
 	fprintf(f,
@@ -3377,6 +3500,9 @@ static void write_prom_file(void)
 		"# HELP i29_cpu_usage_percent Aggregate Linux CPU utilization percentage\n"
 		"# TYPE i29_cpu_usage_percent gauge\n"
 		"i29_cpu_usage_percent %.1f\n"
+		"# HELP i29_cpu_freq_mhz Current CPU clock frequency in MHz\n"
+		"# TYPE i29_cpu_freq_mhz gauge\n"
+		"i29_cpu_freq_mhz %u\n"
 		"# HELP i29_memory_total_bytes Total RAM bytes\n"
 		"# TYPE i29_memory_total_bytes gauge\n"
 		"i29_memory_total_bytes %llu\n"
@@ -3399,6 +3525,7 @@ static void write_prom_file(void)
 		"# TYPE i29_uptime_seconds counter\n"
 		"i29_uptime_seconds %llu\n",
 		g.cpu_pct,
+		(unsigned)(g.cpu_freq_khz / 1000U),
 		(unsigned long long)g.mem_total_kb * 1024ULL,
 		(unsigned long long)g.mem_free_kb * 1024ULL,
 		(unsigned long long)g.mem_avail_kb * 1024ULL,
@@ -3562,6 +3689,10 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u32(&b, "temp_c", (uint32_t)g.temp_c);
 		blobmsg_add_u32(&b, "raw", (uint32_t)g.temp_raw);
 	}
+	if (g.has_rf24_temp)
+		blobmsg_add_u32(&b, "rf24_temp_c", (uint32_t)g.rf24_temp_c);
+	if (g.has_rf5_temp)
+		blobmsg_add_u32(&b, "rf5_temp_c", (uint32_t)g.rf5_temp_c);
 	blobmsg_add_u32(&b, "low_c", 105);
 	blobmsg_add_u32(&b, "high_c", 110);
 	blobmsg_add_u8(&b, "guard_running", g.services.thermal);
@@ -3605,6 +3736,8 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		const struct radio_info *r = &g.radios[i];
 		sub = blobmsg_open_table(&b, NULL);
 		blobmsg_add_string(&b, "ifname", r->ifname);
+		if (r->bssid[0])
+			blobmsg_add_string(&b, "bssid", r->bssid);
 		blobmsg_add_string(&b, "ssid", r->ssid[0] ? r->ssid : "-");
 		blobmsg_add_string(&b, "type", r->type);
 		blobmsg_add_u32(&b, "channel", (uint32_t)r->channel);
@@ -3771,6 +3904,14 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_string(&b, "load", g.load_str[0] ? g.load_str : "0 0 0");
 	blobmsg_add_u32(&b, "cpus", (uint32_t)g.cpus);
 	blobmsg_add_double(&b, "cpu_pct", g.cpu_pct);
+	if (g.cpu_freq_khz > 0)
+		blobmsg_add_u32(&b, "cpu_freq_mhz", g.cpu_freq_khz / 1000U);
+	if (g.cpu_min_khz > 0)
+		blobmsg_add_u32(&b, "cpu_min_mhz", g.cpu_min_khz / 1000U);
+	if (g.cpu_max_khz > 0)
+		blobmsg_add_u32(&b, "cpu_max_mhz", g.cpu_max_khz / 1000U);
+	if (g.cpu_governor[0])
+		blobmsg_add_string(&b, "cpu_governor", g.cpu_governor);
 	blobmsg_add_u64(&b, "mem_total_kb", g.mem_total_kb);
 	blobmsg_add_u64(&b, "mem_free_kb", g.mem_free_kb);
 	blobmsg_add_u64(&b, "mem_avail_kb", g.mem_avail_kb);

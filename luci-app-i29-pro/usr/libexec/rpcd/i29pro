@@ -31,6 +31,105 @@ local function valid_host_ipv4(ip)
 	return true
 end
 
+local function valid_mac(s)
+	return tostring(s or ""):match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") ~= nil
+end
+
+local function valid_txlimit(v)
+	local n = tonumber(v)
+	return n ~= nil and math.floor(n) == n and (n == 0 or (n >= 8 and n <= 30))
+end
+
+local function valid_cpu_profile(p)
+	return p == "performance" or p == "balanced" or p == "eco"
+end
+
+local function redact_cfg_line(l)
+	local low = l:lower()
+	if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
+		return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
+	end
+	return l
+end
+
+local ALLOW_RESTORE_PREFIX = {
+	"etc/config/", "etc/dropbear/", "etc/firewall.user",
+	"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
+	"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_",
+	"etc/hostapd.psk.", "etc/i29acme/"
+}
+
+local function restore_allowed_rel(p)
+	if not p or p == "" or p:sub(1, 1) == "/" or p:find("..", 1, true) then return false end
+	for _, ap in ipairs(ALLOW_RESTORE_PREFIX) do
+		if p:sub(1, #ap) == ap then return true end
+	end
+	return false
+end
+
+local function read_cpufreq_info()
+	local base = "/sys/devices/system/cpu/cpu0/cpufreq"
+	local cur_khz = tonumber(readfile(base .. "/scaling_cur_freq") or "") or 0
+	local min_khz = tonumber(readfile(base .. "/scaling_min_freq") or "") or 0
+	local max_khz = tonumber(readfile(base .. "/scaling_max_freq") or "") or 800000
+	local gov = readfile(base .. "/scaling_governor") or "performance"
+	local prof = readfile("/etc/i29pro_cpu.profile")
+	if not valid_cpu_profile(prof) then
+		if gov == "conservative" and min_khz > 0 and min_khz <= 200000 then
+			prof = "eco"
+		elseif gov == "conservative" then
+			prof = "balanced"
+		else
+			prof = "performance"
+		end
+	end
+	return {
+		profile   = prof,
+		governor  = gov,
+		cur_mhz   = math.floor(cur_khz / 1000),
+		min_mhz   = math.floor(min_khz / 1000),
+		max_mhz   = math.floor(max_khz / 1000),
+		avail_mhz = { 150, 600, 800 }
+	}
+end
+
+local function read_live_txpower(ifn)
+	local tp = fs.readfile("/proc/net/mtlk/" .. ifn .. "/tx_power") or ""
+	local lim = tonumber(tp:match("Configured limit:%s*([%d%.]+)"))
+	if lim then return math.floor(lim + 0.5) end
+	local info = exec_out("iw dev " .. ifn .. ".1 info 2>/dev/null")
+	local dbm = tonumber(info:match("txpower%s+([%d%.]+)"))
+	return dbm and math.floor(dbm + 0.5) or nil
+end
+
+local function read_tx_limit()
+	local raw = fs.readfile("/etc/i29pro_txlimit") or ""
+	local tx24 = tonumber(raw:match("tx24=(%d+)")) or 0
+	local tx5 = tonumber(raw:match("tx5=(%d+)")) or 0
+	return {
+		tx24        = tx24,
+		tx5         = tx5,
+		live_24_dbm = read_live_txpower("wlan0"),
+		live_5_dbm  = read_live_txpower("wlan2"),
+		eu_24_max   = 20,
+		eu_5_max    = 23
+	}
+end
+
+local function parse_iwlwav_temp(raw)
+	local s = tostring(raw or "")
+	local colon = s:match(":(.*)$")
+	if not colon then return nil end
+	local best = nil
+	for tok in colon:gmatch("(-?%d+)") do
+		local n = tonumber(tok)
+		if n and n >= -40 and n <= 150 then
+			if not best or n > best then best = n end
+		end
+	end
+	return best
+end
+
 local function hex32_to_ipv6(h)
 	if not h or #h ~= 32 or not h:match("^%x+$") then return "-" end
 	local groups = {}
@@ -222,6 +321,8 @@ end
 local function safe_audit_summary(method, args, res)
 	if method == "setPrimarySsid" then return string.format("band=%s ssid=%s", tostring(args.band or ""), tostring(args.ssid or ""))
 	elseif method == "setRadioConfig" then return string.format("band=%s ch=%s ht=%s tx=%s", tostring(args.band or ""), tostring(args.channel or ""), tostring(args.htmode or ""), tostring(args.txpower or ""))
+	elseif method == "setTxPowerLimit" then return string.format("24g=%s 5g=%s", tostring(args.tx24 or ""), tostring(args.tx5 or ""))
+	elseif method == "setCpuProfile" then return "profile=" .. tostring(args.profile or "")
 	elseif method == "csaSwitchChannel" then return string.format("band=%s freq=%s bw=%s", tostring(args.band or ""), tostring(res.freq or ""), tostring(res.bw_mhz or ""))
 	elseif method == "steerStation" then return string.format("%s -> ch %s", tostring(args.mac or ""), tostring(res.target_channel or ""))
 	elseif method == "managePausedMacs" then return string.format("%s %s", tostring(args.action or ""), tostring(args.mac or "all"))
@@ -776,6 +877,8 @@ local function list_active_radios()
 		elseif cur then
 			local ssid = line:match("^%s*ssid%s+(.+)$")
 			if ssid then cur.ssid = ssid:gsub("%s+$", "") end
+			local bss = line:match("^%s*addr%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+			if bss then cur.bssid = bss:lower() end
 			local typ = line:match("^%s*type%s+(%S+)")
 			if typ then cur.type = typ end
 			local ch, freq, width = line:match("^%s*channel%s+(%d+)%s+%((%d+)%s+MHz%),%s*width:%s*([^,]+)")
@@ -999,10 +1102,14 @@ local function read_hw_fast_cached(radios)
 
 	local pvt_raw = exec_out("iw wlan0 iwlwav gPVT")
 	local v_raw, t_c = pvt_raw:match("gPVT:%s*(-?%d+)%s+(-?%d+)")
+	local rf24_c = parse_iwlwav_temp(exec_out("iw wlan0 iwlwav gTemperature"))
+	local rf5_c  = parse_iwlwav_temp(exec_out("iw wlan2 iwlwav gTemperature"))
 	local hw = {
-		temp_c   = tonumber(t_c),
-		raw      = tonumber(v_raw),
-		stations = read_stations(radios)
+		temp_c      = tonumber(t_c),
+		raw         = tonumber(v_raw),
+		rf24_temp_c = rf24_c,
+		rf5_temp_c  = rf5_c,
+		stations    = read_stations(radios)
 	}
 	write_cache("/tmp/i29_hw_fast.json", hw)
 	return hw
@@ -1429,6 +1536,8 @@ local function build_fast_status(cron_clean)
 	local thermal = {
 		temp_c        = hw.temp_c,
 		raw           = hw.raw,
+		rf24_temp_c   = hw.rf24_temp_c,
+		rf5_temp_c    = hw.rf5_temp_c,
 		low_c         = 105,
 		high_c        = 110,
 		guard_running = services.thermal
@@ -1453,6 +1562,7 @@ local function build_fast_status(cron_clean)
 	local cpus = 0
 	for _ in cpu_raw:gmatch("processor%s*:") do cpus = cpus + 1 end
 	local cpu_pct = read_cpu_pct()
+	local cf = read_cpufreq_info()
 
 	local function append_history(nd, temp_c, cpup, sta_cnt)
 		local HIST_FILE = "/tmp/i29_hist.json"
@@ -1507,6 +1617,10 @@ local function build_fast_status(cron_clean)
 			load           = (l1 or "0") .. " " .. (l5 or "0") .. " " .. (l15 or "0"),
 			cpus           = cpus,
 			cpu_pct        = cpu_pct,
+			cpu_freq_mhz   = (cf.cur_mhz > 0) and cf.cur_mhz or nil,
+			cpu_min_mhz    = (cf.min_mhz > 0) and cf.min_mhz or nil,
+			cpu_max_mhz    = (cf.max_mhz > 0) and cf.max_mhz or nil,
+			cpu_governor   = cf.governor,
 			mem_total_kb   = mem_total,
 			mem_free_kb    = mem_free,
 			mem_avail_kb   = mem_avail,
@@ -1936,6 +2050,8 @@ local methods = {
 				"etc/i29pro_dhcp_allow",
 				"etc/i29pro_neighbors.json",
 				"etc/i29pro_baseline",
+				"etc/i29pro_txlimit",
+				"etc/i29pro_cpu.profile",
 				"etc/i29pro_button.mode",
 				"etc/hostapd.psk.radio1_0",
 				"etc/hostapd.psk.radio0_0",
@@ -2877,6 +2993,13 @@ local methods = {
 				gswip_qos    = gswip_qos,
 				crypto_eip97 = crypto_eip97,
 				button_mode  = bmode,
+				tx_limit     = read_tx_limit(),
+				cpufreq      = read_cpufreq_info(),
+				rf_thermals  = {
+					soc_c  = tonumber(exec_out("iw wlan0 iwlwav gPVT"):match("gPVT:%s*-?%d+%s+(-?%d+)")),
+					rf24_c = parse_iwlwav_temp(exec_out("iw wlan0 iwlwav gTemperature")),
+					rf5_c  = parse_iwlwav_temp(exec_out("iw wlan2 iwlwav gTemperature"))
+				},
 				ap_modules   = {
 					loaded_count   = #ap_list,
 					reclaimable_kb = ap_kb,
@@ -3032,18 +3155,8 @@ local methods = {
 				fs.remove(tgz)
 				return { ok = false, error = "Failed to inspect archive with tar -tvzf" }
 			end
-			local ALLOW_PREFIX = {
-				"etc/config/", "etc/dropbear/", "etc/firewall.user",
-				"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
-				"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_",
-				"etc/hostapd.psk.", "etc/i29acme/"
-			}
 			local function allowed_rel(p)
-				if not p or p == "" or p:sub(1, 1) == "/" or p:find("..", 1, true) then return false end
-				for _, ap in ipairs(ALLOW_PREFIX) do
-					if p:sub(1, #ap) == ap then return true end
-				end
-				return false
+				return restore_allowed_rel(p)
 			end
 			local count = 0
 			for line in list_out:gmatch("[^\r\n]+") do
@@ -4431,22 +4544,122 @@ local methods = {
 				apply_neighbors(list)
 			elseif act == "sync" then
 				apply_neighbors(list)
+			elseif act == "sync_fleet" then
+				local fraw = fs.readfile("/etc/i29pro_fleet.json") or "[]"
+				local ok_f, peers = pcall(json.parse, fraw)
+				if not ok_f or type(peers) ~= "table" then peers = {} end
+				local polled, added = 0, 0
+				for _, p in ipairs(peers) do
+					if valid_rfc1918_ip(p.host) and tonumber(p.port) and p.token and not p.token:find("[%s'\"]") then
+						polled = polled + 1
+						local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, math.floor(tonumber(p.port)))
+						local cmd = string.format("uclient-fetch -qO- --no-check-certificate -T 4 --header='Authorization: Bearer %s' '%s' 2>/dev/null || wget -qO- --no-check-certificate -T 4 --header='Authorization: Bearer %s' '%s' 2>/dev/null", p.token, url, p.token, url)
+						local body = exec_out(cmd)
+						local ok_j, st = pcall(json.parse, body)
+						if ok_j and type(st) == "table" then
+							for _, r in ipairs(st.radios or {}) do
+								local bssid = tostring(r.bssid or ""):lower()
+								local ssid = tostring(r.ssid or "")
+								local ch = math.floor(tonumber(r.channel) or 0)
+								if valid_mac(bssid) and #ssid >= 1 and #ssid <= 32 and ssid ~= "-" and not ssid:match("[%z\r\n'\"]") and ch >= 1 and ch <= 165 then
+									local ifn = (ch > 14 or r.band == "5 GHz") and "wlan2.1" or "wlan0.1"
+									local opc = (ch <= 14) and 81 or ((ch >= 100) and 121 or 128)
+									local out = {}
+									local found_existing = false
+									for _, n in ipairs(list) do
+										if n.ifname == ifn and n.bssid == bssid then
+											found_existing = true
+										else
+											out[#out + 1] = n
+										end
+									end
+									if #out < 16 then
+										out[#out + 1] = { ifname = ifn, bssid = bssid, ssid = ssid, channel = ch, op_class = opc, phy_type = 14 }
+										list = out
+										if not found_existing then added = added + 1 end
+									end
+								end
+							end
+						end
+					end
+				end
+				writefile_atomic(path, json.stringify(list) or "[]", 600)
+				apply_neighbors(list)
+				return { ok = true, peers_polled = polled, added = added, neighbors = list }
 			elseif act ~= "list" then
-				return { ok = false, error = "Invalid action (add/delete/sync/list)" }
+				return { ok = false, error = "Invalid action (add/delete/sync/sync_fleet/list)" }
 			end
 			return { ok = true, neighbors = list }
+		end
+	},
+	setTxPowerLimit = {
+		args = { tx24 = "number", tx5 = "number", apply_now = "boolean" },
+		call = function(args)
+			local tx24 = tonumber(args.tx24)
+			local tx5 = tonumber(args.tx5)
+			if not valid_txlimit(tx24) or not valid_txlimit(tx5) then
+				return { ok = false, error = "Invalid TX power limit (use 0 for driver auto or 8..30 dBm)" }
+			end
+			tx24 = math.floor(tx24)
+			tx5 = math.floor(tx5)
+			if not writefile_atomic("/etc/i29pro_txlimit", string.format("tx24=%d\ntx5=%d\n", tx24, tx5), 644) then
+				return { ok = false, error = "Failed to write /etc/i29pro_txlimit" }
+			end
+			if args.apply_now ~= false then
+				if tx24 == 0 then
+					exec_out("iw dev wlan0 set txpower auto >/dev/null 2>&1 || true")
+				else
+					exec_out(string.format("iw dev wlan0 set txpower limit %d >/dev/null 2>&1 || true", tx24 * 100))
+				end
+				if tx5 == 0 then
+					exec_out("iw dev wlan2 set txpower auto >/dev/null 2>&1 || true")
+				else
+					exec_out(string.format("iw dev wlan2 set txpower limit %d >/dev/null 2>&1 || true", tx5 * 100))
+				end
+			end
+			fs.remove("/tmp/i29_med.json")
+			local cur = read_tx_limit()
+			return {
+				ok          = true,
+				tx24        = tx24,
+				tx5         = tx5,
+				live_24_dbm = cur.live_24_dbm,
+				live_5_dbm  = cur.live_5_dbm
+			}
+		end
+	},
+	setCpuProfile = {
+		args = { profile = "string" },
+		call = function(args)
+			local prof = tostring(args.profile or ""):gsub("%s+", "")
+			if not valid_cpu_profile(prof) then
+				return { ok = false, error = "Invalid CPU profile (expected performance, balanced, or eco)" }
+			end
+			if not writefile_atomic("/etc/i29pro_cpu.profile", prof .. "\n", 644) then
+				return { ok = false, error = "Failed to write /etc/i29pro_cpu.profile" }
+			end
+			local gov = (prof == "performance") and "performance" or "conservative"
+			local min_khz = (prof == "performance") and "800000" or ((prof == "balanced") and "600000" or "150000")
+			local cp = "/sys/devices/system/cpu/cpu0/cpufreq"
+			if fs.stat(cp .. "/scaling_governor") then
+				writefile_direct(cp .. "/scaling_governor", gov .. "\n")
+			end
+			if fs.stat(cp .. "/scaling_min_freq") then
+				writefile_direct(cp .. "/scaling_min_freq", min_khz .. "\n")
+			end
+			local info = read_cpufreq_info()
+			return {
+				ok       = true,
+				profile  = prof,
+				governor = info.governor,
+				cur_mhz  = info.cur_mhz,
+				min_mhz  = info.min_mhz
+			}
 		end
 	},
 	saveConfigBaseline = {
 		call = function()
 			local names = { "wireless", "network", "firewall", "uhttpd", "dropbear", "vlan", "system" }
-			local function redact(l)
-				local low = l:lower()
-				if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
-					return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
-				end
-				return l
-			end
 			os.execute("mkdir -p /etc/i29pro_baseline && chmod 700 /etc/i29pro_baseline")
 			local saved = 0
 			for _, nm in ipairs(names) do
@@ -4454,7 +4667,7 @@ local methods = {
 				if raw then
 					local out = {}
 					for ln in raw:gmatch("[^\r\n]+") do
-						local t = redact(ln:gsub("%s+$", ""))
+						local t = redact_cfg_line(ln:gsub("%s+$", ""))
 						if t ~= "" then out[#out + 1] = t end
 					end
 					if writefile_atomic("/etc/i29pro_baseline/" .. nm .. ".base", table.concat(out, "\n") .. "\n", 600) then
@@ -4470,19 +4683,12 @@ local methods = {
 	getConfigDiff = {
 		call = function()
 			local names = { "wireless", "network", "firewall", "uhttpd", "dropbear", "vlan", "system" }
-			local function redact(l)
-				local low = l:lower()
-				if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
-					return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
-				end
-				return l
-			end
 			local function read_lines(p)
 				local s = fs.readfile(p)
 				if not s then return nil end
 				local arr, map = {}, {}
 				for ln in s:gmatch("[^\r\n]+") do
-					local t = redact(ln:gsub("%s+$", ""))
+					local t = redact_cfg_line(ln:gsub("%s+$", ""))
 					if t ~= "" then arr[#arr + 1] = t; map[t] = (map[t] or 0) + 1 end
 				end
 				return arr, map
@@ -4558,6 +4764,7 @@ elseif arg[1] == "call" then
 	local res = m.call(args)
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
+		setTxPowerLimit=1, setCpuProfile=1,
 		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 		setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 		setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
@@ -4567,4 +4774,23 @@ elseif arg[1] == "call" then
 		audit_log(arg[2], safe_audit_summary(arg[2], args, res))
 	end
 	print(json.stringify(res))
+elseif arg[1] == "--export-test" then
+	return {
+		valid_ipv4          = valid_ipv4,
+		valid_host_ipv4     = valid_host_ipv4,
+		valid_rfc1918_ip    = valid_rfc1918_ip,
+		valid_ipv6          = valid_ipv6,
+		valid_ipv6_cidr     = valid_ipv6_cidr,
+		valid_mac           = valid_mac,
+		valid_txlimit       = valid_txlimit,
+		valid_cpu_profile   = valid_cpu_profile,
+		redact_cfg_line     = redact_cfg_line,
+		restore_allowed_rel = restore_allowed_rel,
+		base32_encode       = base32_encode,
+		base32_decode       = base32_decode,
+		totp_code_for_step  = totp_code_for_step,
+		totp_verify         = totp_verify,
+		parse_iwlwav_temp   = parse_iwlwav_temp,
+		methods             = methods
+	}
 end
