@@ -18,6 +18,14 @@ local function writefile_atomic(path, val, mode)
 	return os.rename(tmp, path) and true or false
 end
 
+local function exec_out(cmd)
+	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
+	if not p then return "" end
+	local out = p:read("*a") or ""
+	p:close()
+	return out
+end
+
 local function valid_ipv4(ip)
 	local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
 	a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
@@ -224,14 +232,6 @@ local function writefile_direct(path, val)
 	f:write(val)
 	f:close()
 	return true
-end
-
-local function exec_out(cmd)
-	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
-	if not p then return "" end
-	local out = p:read("*a") or ""
-	p:close()
-	return out
 end
 
 local function read_ipv6_neighbors()
