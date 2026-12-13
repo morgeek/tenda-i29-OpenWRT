@@ -126,6 +126,7 @@ for _, ln in ipairs(secrets) do
 	assert(not red:find("SuperSecret", 1, true) and not red:find("MyPassword", 1, true) and not red:find("acme_key", 1, true))
 end
 assert(mod.redact_cfg_line("\toption channel '36'") == "\toption channel '36'", "Non-secret modified")
+assert(mod.redact_cfg_line("\toption key_type 'ec'") == "\toption key_type 'ec'", "key_type modified")
 
 -- 3. Input validation tests
 assert(mod.valid_host_ipv4("192.168.1.7") and mod.valid_rfc1918_ip("192.168.1.7"))

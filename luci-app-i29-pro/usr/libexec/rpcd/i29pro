@@ -45,9 +45,14 @@ local function valid_cpu_profile(p)
 end
 
 local function redact_cfg_line(l)
-	local low = l:lower()
-	if low:find("option%s+key") or low:find("option%s+password") or low:find("option%s+secret") or low:find("option%s+token") or low:find("auth_secret") or low:find("passphrase") then
-		return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
+	local opt = l:match("^%s*option%s+([%w_]+)%s+")
+	if opt then
+		local lo = opt:lower()
+		if lo == "key" or lo == "password" or lo == "secret" or lo == "token"
+			or lo:match("_key$") or lo:match("_password$") or lo:match("_secret$") or lo:match("_token$")
+			or lo:find("passphrase", 1, true) then
+			return (l:gsub("^([%s]*option%s+[%w_]+%s+).*$", "%1'***REDACTED***'"))
+		end
 	end
 	return l
 end

@@ -89,9 +89,10 @@ jobs:
             --disable-profiling \
             CC="$CC" \
             CFLAGS="$ARCH_CFLAGS" \
-            LDFLAGS="$ARCH_LDFLAGS" \
-            LIBS="-Wl,-Bstatic -latomic -Wl,-Bdynamic"
-          make -j"$(nproc)" LIBS="-Wl,-Bstatic -latomic -Wl,-Bdynamic"
+            LDFLAGS="$ARCH_LDFLAGS"
+          make -j"$(nproc)"
+          LIBATOMIC_A=$("$CC" -print-file-name=libatomic.a)
+          "$CC" $ARCH_CFLAGS $ARCH_LDFLAGS src/iperf3-main.o src/.libs/libiperf.a "$LIBATOMIC_A" -lm -o src/iperf3
           "$STRIP" --strip-all src/iperf3
 
       - name: Verify ELF32-BE, zero MIPS16, interpreter, DT_NEEDED & sizes
