@@ -1039,7 +1039,46 @@
     hydratePrimarySsidForm(d, false);
     hydrateRadioCfgForm(d, false);
     hydrateMacFilterForm(d, false);
+    renderMultiPsk(d);
     renderAbTable();
+  }
+
+  function renderMultiPsk(d) {
+    var secEl = $('mpsk-sec'), stWrap = $('mpsk-status'), tb = $('mpsk-tbody'), addBtn = $('mpsk-add-btn');
+    if (!secEl || !tb) return;
+    var sec = secEl.value || 'radio0_0';
+    var map = (d && d.multi_psk) || {};
+    var slot = map[sec] || { section: sec, enabled: false, supported: false, encryption: '-', entries: [] };
+    if (stWrap) {
+      clearEl(stWrap);
+      stWrap.appendChild(ce('span', 'badge ' + (slot.supported ? 'badge-ok' : 'badge-warn'), t(slot.supported ? 'mpsk_supported' : 'mpsk_need_wpa2') + ' (' + (slot.encryption || '-') + ')'));
+      stWrap.appendChild(ce('span', 'badge ' + (slot.enabled ? 'badge-ok' : ''), slot.enabled ? t('mpsk_hot_ready') : t('disabled')));
+    }
+    if (addBtn) addBtn.disabled = !slot.supported;
+    clearEl(tb);
+    var entries = slot.entries || [];
+    if (!entries.length) {
+      var tre = ce('tr'), tde = ce('td', 'muted', t('mpsk_none')); tde.colSpan = 4; tre.appendChild(tde); tb.appendChild(tre);
+      return;
+    }
+    entries.forEach(function (e) {
+      var tr = ce('tr');
+      var tdL = ce('td', '', e.label || '-'); tdL.dataset.label = t('mpsk_label');
+      var isAny = !e.mac || e.mac === '00:00:00:00:00:00';
+      var tdM = ce('td', 'mono', isAny ? t('mpsk_any_mac') : e.mac); tdM.dataset.label = t('mpsk_mac_col');
+      var tdK = ce('td', 'mono', t('mpsk_chars', { n: e.key_len || 8 })); tdK.dataset.label = t('mpsk_len_col');
+      var tdA = ce('td'); tdA.dataset.label = t('th_action');
+      var rev = ce('button', 'btn btn-sm btn-danger', t('mpsk_revoke')); rev.type = 'button';
+      rev.addEventListener('click', function () {
+        callApi('manageMultiPsk', { section: sec, action: 'delete', id: e.id }).then(function (r) {
+          toast(r.ok ? t(r.hot_reloaded ? 'toast_mpsk_hot' : 'toast_mpsk_guard') : (r.error || t('failed')), !r.ok);
+          if (r.ok) refreshAll(true);
+        });
+      });
+      tdA.appendChild(rev);
+      tr.appendChild(tdL); tr.appendChild(tdM); tr.appendChild(tdK); tr.appendChild(tdA);
+      tb.appendChild(tr);
+    });
   }
 
   function hydratePrimarySsidForm(d, force) {
@@ -2371,6 +2410,33 @@
     });
   });
   if ($('macf-sec')) $('macf-sec').addEventListener('change', function () { hydrateMacFilterForm(state.lastData, true); });
+  if ($('mpsk-sec')) $('mpsk-sec').addEventListener('change', function () { renderMultiPsk(state.lastData); });
+  if ($('mpsk-form')) {
+    $('mpsk-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var sec = $('mpsk-sec').value;
+      var lbl = ($('mpsk-label').value || '').trim();
+      var mac = ($('mpsk-mac').value || '').trim();
+      var key = $('mpsk-key').value || '';
+      if (key.length < 8 || key.length > 63) { toast(t('toast_pssid_err'), true); return; }
+      callApi('manageMultiPsk', { section: sec, action: 'add', label: lbl, mac: mac, key: key }).then(function (r) {
+        toast(r.ok ? t(r.hot_reloaded ? 'toast_mpsk_hot' : 'toast_mpsk_guard') : (r.error || t('failed')), !r.ok);
+        if (r.ok) { $('mpsk-label').value = ''; $('mpsk-mac').value = ''; $('mpsk-key').value = ''; refreshAll(true); }
+      });
+    });
+  }
+  if ($('mpsk-clear-btn')) {
+    $('mpsk-clear-btn').addEventListener('click', function () {
+      var sec = $('mpsk-sec').value;
+      askConfirm(t('dlg_mpsk_clr_t'), t('dlg_mpsk_clr_b', { sec: sec }), t('mpsk_clear_btn')).then(function (yes) {
+        if (!yes) return;
+        callApi('manageMultiPsk', { section: sec, action: 'clear' }).then(function (r) {
+          toast(r.ok ? t('toast_mpsk_clr') : (r.error || t('failed')), !r.ok);
+          if (r.ok) refreshAll(true);
+        });
+      });
+    });
+  }
   if ($('pssid-eye') && $('pssid-key')) {
     $('pssid-eye').addEventListener('click', function () {
       var show = ($('pssid-key').type === 'password');

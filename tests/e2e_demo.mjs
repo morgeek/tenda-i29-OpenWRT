@@ -158,8 +158,16 @@ async function main() {
     await page.waitForSelector('#primary-ssid-form');
     await page.waitForSelector('#radio-cfg-form');
     await page.waitForSelector('#macf-form');
+    await page.waitForSelector('#mpsk-form');
     await page.waitForSelector('#steer-form');
     await page.waitForSelector('#wsched-form');
+    await page.waitForFunction(() => (document.querySelector('#mpsk-tbody')?.textContent || '').includes('Guest_Tablet'));
+    await page.fill('#mpsk-label', 'IoT_Sensor');
+    await page.fill('#mpsk-key', 'SensorKey2026!');
+    await page.click('#mpsk-add-btn');
+    await page.waitForFunction(() => (document.querySelector('#mpsk-tbody')?.textContent || '').includes('IoT_Sensor'));
+    await page.locator('#mpsk-tbody tr:has-text("IoT_Sensor") button').click();
+    await page.waitForFunction(() => !(document.querySelector('#mpsk-tbody')?.textContent || '').includes('IoT_Sensor'));
     assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_6');
     assert.equal(await page.inputValue('#rcfg-ch'), '36');
     const txValTxt = await page.textContent('#rcfg-txp-val');

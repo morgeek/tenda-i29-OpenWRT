@@ -96,6 +96,12 @@
     radio1_1: { mode: 'disabled', macs: [] },
     radio0_1: { mode: 'disabled', macs: [] }
   };
+  var multiPsk = {
+    radio1_0: { section: 'radio1_0', enabled: false, supported: false, encryption: 'psk3-mixed-aes', entries: [] },
+    radio0_0: { section: 'radio0_0', enabled: true, supported: true, encryption: 'psk2-aes', entries: [{ id: 1, label: 'Guest_Tablet', mac: '00:00:00:00:00:00', key_len: 14 }] },
+    radio1_1: { section: 'radio1_1', enabled: false, supported: true, encryption: 'psk2-aes', entries: [] },
+    radio0_1: { section: 'radio0_1', enabled: false, supported: true, encryption: 'psk2-aes', entries: [] }
+  };
   var lanCfg = { proto: 'static', ipaddr: '192.168.1.7', netmask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.1' };
   var ipv6Cfg = { mode: 'slaac', enabled: true, accept_ra: true, ip6addr: '', ip6gw: '' };
   var devMode = {
@@ -127,6 +133,7 @@
       st.radio_config = radioCfg;
       st.primary_ssids = primarySsids;
       st.mac_filter = macFilter;
+      st.multi_psk = multiPsk;
       st.device_mode = devMode;
       return st;
     }
@@ -169,6 +176,20 @@
     if (obj === 'i29pro' && method === 'setMacFilter') {
       macFilter[args.section || 'radio1_0'] = { mode: args.mode || 'disabled', macs: String(args.macs || '').split(/[\s,;]+/).filter(Boolean) };
       return { ok: true, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'manageMultiPsk') {
+      var secM = args.section || 'radio0_0', slotM = multiPsk[secM];
+      if (!slotM) return { ok: false, error: 'Invalid slot' };
+      if (args.action === 'clear') { slotM.entries = []; slotM.enabled = false; return { ok: true, count: 0 }; }
+      if (args.action === 'delete') {
+        slotM.entries = slotM.entries.filter(function (x) { return x.id !== Number(args.id); }).map(function (x, idx) { return Object.assign({}, x, { id: idx + 1 }); });
+        slotM.enabled = slotM.entries.length > 0;
+        return { ok: true, count: slotM.entries.length, hot_reloaded: true };
+      }
+      if (!slotM.supported) return { ok: false, error: 'WPA2-PSK required' };
+      slotM.entries.push({ id: slotM.entries.length + 1, label: args.label || 'Guest', mac: (args.mac || '00:00:00:00:00:00').toLowerCase(), key_len: String(args.key || '').length });
+      slotM.enabled = true;
+      return { ok: true, count: slotM.entries.length, hot_reloaded: true };
     }
     if (obj === 'i29pro' && method === 'setLanConfig') {
       lanCfg = { proto: args.proto || 'static', ipaddr: args.ipaddr || lanCfg.ipaddr, netmask: args.netmask || lanCfg.netmask, gateway: args.gateway || '', dns: args.dns || lanCfg.dns };

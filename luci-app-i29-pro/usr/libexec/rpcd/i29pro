@@ -888,6 +888,78 @@ local function read_mac_filter()
 	return res
 end
 
+local MULTI_PSK_IFACE = {
+	radio1_0 = "wlan2.1",
+	radio0_0 = "wlan0.1",
+	radio1_1 = "wlan2.2",
+	radio0_1 = "wlan0.2"
+}
+
+local function is_psk_file_supported(enc)
+	local e = tostring(enc or ""):lower()
+	return (e == "psk" or e == "psk2" or e == "psk-mixed" or e == "psk2-aes" or e == "psk2+ccmp" or e == "psk2+tkip+ccmp")
+end
+
+local function psk_file_path(sec)
+	return "/etc/hostapd.psk." .. sec
+end
+
+local function parse_psk_file(path, include_keys)
+	local raw = fs.readfile(path) or ""
+	local list = {}
+	local pending_lbl = nil
+	for line in raw:gmatch("[^\r\n]+") do
+		local lbl = line:match("^#%s*label:%s*(.+)$")
+		if lbl then
+			pending_lbl = lbl:gsub("%s+$", "")
+		elseif not line:match("^%s*#") then
+			local mac, key = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s+(.+)$")
+			if mac and key then
+				local idx = #list + 1
+				local row = {
+					id      = idx,
+					label   = pending_lbl or ("Key #" .. tostring(idx)),
+					mac     = mac:lower(),
+					key_len = #key
+				}
+				if include_keys then row.key = key end
+				list[idx] = row
+				pending_lbl = nil
+			end
+		end
+	end
+	return list
+end
+
+local function write_psk_file(path, entries)
+	local lines = { "# Managed by i29 Pro Multi-PSK" }
+	for _, e in ipairs(entries) do
+		lines[#lines + 1] = "# label: " .. tostring(e.label or "Guest")
+		lines[#lines + 1] = string.format("%s %s", tostring(e.mac):lower(), tostring(e.key))
+	end
+	return writefile_atomic(path, table.concat(lines, "\n") .. "\n", "0600")
+end
+
+local function read_multi_psk(u)
+	local w = u or exec_out("uci show wireless")
+	local res = {}
+	for _, sec in ipairs({ "radio1_0", "radio0_0", "radio1_1", "radio0_1" }) do
+		local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
+		if enc == "" then enc = "none" end
+		local pfile = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
+		local target = psk_file_path(sec)
+		local entries = parse_psk_file(target, false)
+		res[sec] = {
+			section    = sec,
+			enabled    = (pfile == target and fs.stat(target) ~= nil and #entries > 0),
+			supported  = is_psk_file_supported(enc),
+			encryption = enc,
+			entries    = entries
+		}
+	end
+	return res
+end
+
 local function read_slow_cached()
 	local cached = read_cache("/tmp/i29_slow.json", 60)
 	if cached then return cached end
@@ -900,7 +972,8 @@ local function read_slow_cached()
 		steering      = read_steering_cfg(),
 		radio_config  = read_radio_config(),
 		primary_ssids = read_primary_ssids(),
-		mac_filter    = read_mac_filter()
+		mac_filter    = read_mac_filter(),
+		multi_psk     = read_multi_psk()
 	}
 	write_cache("/tmp/i29_slow.json", slow)
 	return slow
@@ -1109,6 +1182,7 @@ local function get_status()
 	st.radio_config  = slow.radio_config
 	st.primary_ssids = slow.primary_ssids
 	st.mac_filter    = slow.mac_filter
+	st.multi_psk     = slow.multi_psk
 	st.wifi_schedule = read_wifi_schedule()
 	st.known_macs    = read_known_macs()
 	st.device_mode   = read_device_mode()
@@ -1444,7 +1518,11 @@ local methods = {
 				"etc/i29pro_metrics.token",
 				"etc/i29pro_webhook.url",
 				"etc/i29pro_known_macs",
-				"etc/i29pro_button.mode"
+				"etc/i29pro_button.mode",
+				"etc/hostapd.psk.radio1_0",
+				"etc/hostapd.psk.radio0_0",
+				"etc/hostapd.psk.radio1_1",
+				"etc/hostapd.psk.radio0_1"
 			}
 			local present = {}
 			for _, rel in ipairs(candidates) do
@@ -2514,7 +2592,8 @@ local methods = {
 			local ALLOW_PREFIX = {
 				"etc/config/", "etc/dropbear/", "etc/firewall.user",
 				"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
-				"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_"
+				"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_",
+				"etc/hostapd.psk."
 			}
 			local function allowed_rel(p)
 				if not p or p == "" or p:sub(1, 1) == "/" or p:find("..", 1, true) then return false end
@@ -2583,7 +2662,7 @@ local methods = {
 					if not writefile_atomic(dst, data) then
 						return false, "Failed to write " .. dst
 					end
-					if rel == "etc/dropbear/authorized_keys" or rel == "etc/i29pro_metrics.token" or rel == "etc/i29pro_webhook.url" then
+					if rel == "etc/dropbear/authorized_keys" or rel == "etc/i29pro_metrics.token" or rel == "etc/i29pro_webhook.url" or rel:sub(1, 16) == "etc/hostapd.psk." then
 						os.execute("chmod 600 " .. dst)
 					end
 					copied = copied + 1
@@ -3095,6 +3174,107 @@ local methods = {
 			exec_out(string.format("uci set system.@system[0].wizard_done='%s' && uci commit system", val))
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, wizard_done = is_done }
+		end
+	},
+	manageMultiPsk = {
+		args = { section = "string", action = "string", label = "string", mac = "string", key = "string", id = "number" },
+		call = function(args)
+			local sec = tostring(args.section or "")
+			local ifname = MULTI_PSK_IFACE[sec]
+			if not ifname then
+				return { ok = false, error = "Invalid SSID slot" }
+			end
+			local action = tostring(args.action or "")
+			if action ~= "add" and action ~= "delete" and action ~= "clear" then
+				return { ok = false, error = "Invalid action (expected 'add', 'delete', or 'clear')" }
+			end
+
+			local w = exec_out("uci show wireless")
+			local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
+			local pfile_uci = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
+			local target = psk_file_path(sec)
+			local entries = parse_psk_file(target, true)
+
+			local function clear_slot()
+				fs.remove(target)
+				local armed = false
+				if pfile_uci ~= "" then
+					backup_once("wireless")
+					do_config_guard("arm")
+					exec_out(string.format("uci -q delete wireless.%s.wpa_psk_file || true; uci commit wireless", sec))
+					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+					armed = true
+				end
+				fs.remove("/tmp/i29_slow.json")
+				fs.remove("/tmp/i29_med.json")
+				return { ok = true, count = 0, guard_armed = armed }
+			end
+
+			if action == "clear" then
+				return clear_slot()
+			elseif action == "delete" then
+				local idx = math.floor(tonumber(args.id) or 0)
+				if idx < 1 or idx > #entries then
+					return { ok = false, error = "Invalid Multi-PSK entry id" }
+				end
+				table.remove(entries, idx)
+				if #entries == 0 then
+					return clear_slot()
+				end
+				if not write_psk_file(target, entries) then
+					return { ok = false, error = "Failed to write " .. target }
+				end
+				local hot = false
+				if pfile_uci == target then
+					local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
+					hot = (out:find("OK", 1, true) ~= nil)
+				end
+				fs.remove("/tmp/i29_slow.json")
+				return { ok = true, count = #entries, hot_reloaded = hot }
+			end
+
+			-- action == "add"
+			if not is_psk_file_supported(enc) then
+				return { ok = false, error = "Multi-PSK requires WPA2-PSK encryption on this SSID (stock hostapd.sh does not apply wpa_psk_file to Open or WPA3/SAE slots)" }
+			end
+			if #entries >= 16 then
+				return { ok = false, error = "Maximum 16 Multi-PSK keys per SSID reached" }
+			end
+			local lbl = tostring(args.label or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			if lbl == "" then lbl = "Guest" end
+			if #lbl > 32 or not lbl:match("^[%w%.%_%-%s]+$") then
+				return { ok = false, error = "Invalid label (1-32 alphanumeric, space, ., -, _ chars)" }
+			end
+			local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+			if mac == "" or mac == "any" then
+				mac = "00:00:00:00:00:00"
+			elseif not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+				return { ok = false, error = "Invalid MAC address (leave empty for any device)" }
+			end
+			local key = tostring(args.key or "")
+			if #key < 8 or #key > 63 or key:find("[\r\n]") or not key:match("^[\32-\126]+$") then
+				return { ok = false, error = "Passphrase must be 8-63 printable ASCII characters" }
+			end
+
+			entries[#entries + 1] = { label = lbl, mac = mac, key = key }
+			if not write_psk_file(target, entries) then
+				return { ok = false, error = "Failed to write " .. target }
+			end
+			fs.remove("/tmp/i29_slow.json")
+
+			if pfile_uci == target then
+				local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
+				if out:find("OK", 1, true) then
+					return { ok = true, count = #entries, hot_reloaded = true }
+				end
+			end
+
+			backup_once("wireless")
+			do_config_guard("arm")
+			exec_out(string.format("uci set wireless.%s.wpa_psk_file='%s' && uci commit wireless", sec, target))
+			fs.remove("/tmp/i29_med.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, count = #entries, guard_armed = true }
 		end
 	}
 }

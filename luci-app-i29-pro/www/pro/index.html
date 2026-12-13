@@ -579,6 +579,35 @@
             </form>
           </article>
           <article class="card">
+            <h2 data-i18n="mpsk_title">Multi-PSK (Multiple Passphrases per SSID)</h2>
+            <p class="muted" data-i18n="mpsk_desc">Assign distinct revocable Wi-Fi passphrases on a single WPA2-PSK SSID without extra beacon overhead (hot-reloaded via hostapd_cli without dropping connected clients).</p>
+            <div id="mpsk-status" class="badges-wrap mb-10"></div>
+            <form id="mpsk-form" class="guest-grid">
+              <label class="field"><span data-i18n="th_section">SSID Slot</span>
+                <select id="mpsk-sec">
+                  <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
+                  <option value="radio1_0">5 GHz Primary (radio1_0)</option>
+                  <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
+                  <option value="radio1_1">5 GHz Guest (radio1_1)</option>
+                </select>
+              </label>
+              <label class="field"><span data-i18n="mpsk_label">Key Label</span><input id="mpsk-label" type="text" maxlength="32" placeholder="Guest_Tablet"></label>
+              <label class="field"><span data-i18n="mpsk_mac">Client MAC (empty = any)</span><input id="mpsk-mac" type="text" maxlength="17" placeholder="00:00:00:00:00:00"></label>
+              <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="mpsk-key" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
+              <div class="row-gap">
+                <button id="mpsk-add-btn" type="submit" class="btn btn-primary" data-i18n="mpsk_add_btn">Add Key</button>
+                <button id="mpsk-clear-btn" type="button" class="btn btn-danger" data-i18n="mpsk_clear_btn">Clear Slot</button>
+              </div>
+            </form>
+            <div tabindex="0" role="region" aria-labelledby="mpsk-cap" class="table-wrapper mt-12">
+              <table>
+                <caption id="mpsk-cap" class="sr-only" data-i18n="mpsk_title">Multi-PSK entries</caption>
+                <thead><tr><th data-i18n="mpsk_label">Key Label</th><th data-i18n="mpsk_mac_col">MAC Binding</th><th data-i18n="mpsk_len_col">Key Length</th><th data-i18n="th_action">Action</th></tr></thead>
+                <tbody id="mpsk-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+          <article class="card">
             <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
             <p class="muted" data-i18n="guest_desc">Configures secondary slot radio0_1 (2.4 GHz) or radio1_1 (5 GHz) protected by the 60s Config Guard. Primary SSIDs are never modified.</p>
             <form id="guest-form" class="guest-grid">
