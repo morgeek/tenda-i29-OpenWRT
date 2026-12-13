@@ -88,7 +88,7 @@ async function main() {
     assert(topoClients >= 4, `Expected clickable topology nodes, got ${topoClients}`);
     await page.locator('#topo-svg g.topo-clickable').first().click();
     await page.waitForSelector('#client-dialog[open]');
-    await page.waitForFunction(() => (document.querySelector('#cd-hw-box')?.textContent || '').includes('802.11ax'));
+    await page.locator('#cd-hw-box', { hasText: '802.11ax' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.locator('#cd-actions button:has-text("802.11v")').count() === 1, 'Expected 802.11v steer button');
     await page.keyboard.press('Escape');
 
@@ -200,11 +200,11 @@ async function main() {
 
     await page.click('#rf-24-btn');
     await page.waitForFunction(() => (document.querySelector('#rf-channels')?.textContent || '').includes('Ch 1'));
-    await page.waitForFunction(() => (document.querySelector('#wav600-adv-grid')?.textContent || '').includes('-102 dBm'));
+    await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#rcfg-csa-btn');
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
-    await page.waitForFunction(() => (document.querySelector('#toast-region')?.textContent || '').includes('CSA'));
+    await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
 
     // Check all 4 locales cleanly + FR RF scan live translation
     for (const [code, expectedTitle] of [['fr', 'Wi-Fi, VLAN & RF'], ['de', 'WLAN, VLAN & RF'], ['es', 'Wi-Fi, VLAN y RF']]) {
