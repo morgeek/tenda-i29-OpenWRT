@@ -73,7 +73,7 @@
         'wlan0.1': { rx_bytes: Math.round(w2B * 0.5), tx_bytes: Math.round(w2B * 0.5) }
       },
       iperf3_running: false,
-      ping: { gw_rtt_ms: +(1.6 + (tick % 3) * 0.2).toFixed(1), gw_loss_pct: 0, wan_rtt_ms: +(8.4 + (tick % 4) * 0.5).toFixed(1), wan_loss_pct: 0, gw_ip: '192.168.1.1' },
+      ping: { gw_ip: '192.168.1.1', gw_ok: true, gw_rtt_ms: +(1.6 + (tick % 3) * 0.2).toFixed(1), gw_jitter_ms: 0.3, gw_loss_pct: 0, wan_target: '1.1.1.1', wan_ok: true, wan_rtt_ms: +(8.4 + (tick % 4) * 0.5).toFixed(1), wan_jitter_ms: 0.6, wan_loss_pct: 0 },
       health: health,
       rollback: { armed: false, remaining_sec: 0 }
     };
