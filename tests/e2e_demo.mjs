@@ -129,7 +129,7 @@ async function main() {
     await page.fill('#ipv6-addr', 'fd00::7/64');
     await page.click('#ipv6-cfg-save');
     await page.waitForSelector('#confirm-dialog[open]');
-    await page.click('#confirm-ok');
+    await page.click('#confirm-ok-btn');
     await page.waitForFunction(() => (document.querySelector('#ipv6-mode')?.value || '') === 'static');
     await page.selectOption('#dm-mode', 'router');
     assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
