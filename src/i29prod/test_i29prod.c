@@ -304,6 +304,59 @@ static void test_ipv6_neigh_prefer_global(void)
 	assert(strcmp(tbl[0].ip, "fd00::42") == 0);
 }
 
+static void put_be32(uint8_t *p, uint32_t v)
+{
+	p[0] = (uint8_t)((v >> 24) & 0xff);
+	p[1] = (uint8_t)((v >> 16) & 0xff);
+	p[2] = (uint8_t)((v >> 8) & 0xff);
+	p[3] = (uint8_t)(v & 0xff);
+}
+
+static void test_gswip_ioctl_decoders(void)
+{
+	uint8_t rmon[GSW_RMON_PORT_SZ];
+	struct netdev_info nd;
+	uint8_t link[GSW_LINK_CFG_SZ];
+	struct switch_port pt;
+
+	memset(rmon, 0, sizeof(rmon));
+	gsw_put_be16(rmon + 0x04, 15);
+	assert(rmon[0x04] == 0x00 && rmon[0x05] == 0x0f);
+	put_be32(rmon + 0x30, 7);          /* nRxFCSErrorPkts */
+	put_be32(rmon + 0xa8, 12);         /* nTxDroppedPkts */
+	put_be32(rmon + 0xb0, 3);          /* nRxDroppedPkts */
+	/* > 4 GiB 64-bit counters: rx=0x00000002_00000100, tx=0x00000001_00000200 */
+	put_be32(rmon + 0xb8, 2);
+	put_be32(rmon + 0xbc, 0x100);
+	put_be32(rmon + 0xc8, 1);
+	put_be32(rmon + 0xcc, 0x200);
+
+	memset(&nd, 0, sizeof(nd));
+	gswip_decode_rmon_buf(rmon, &nd);
+	assert(nd.present && nd.hw_rmon);
+	assert(nd.rx_fcs_err == 7);
+	assert(nd.tx_drops == 12);
+	assert(nd.rx_drops == 3);
+	assert(nd.rx_bytes == ((2ULL << 32) | 0x100ULL));
+	assert(nd.tx_bytes == ((1ULL << 32) | 0x200ULL));
+
+	/* 1000 Mbps Full Duplex Link UP */
+	memset(link, 0, sizeof(link));
+	put_be32(link + 0x08, 0);          /* Full */
+	put_be32(link + 0x10, 1000);       /* 1000 */
+	put_be32(link + 0x18, 0);          /* UP */
+	memset(&pt, 0, sizeof(pt));
+	gswip_decode_link_buf(link, &pt);
+	assert(pt.up && pt.speed == 1000 && strcmp(pt.duplex, "Full") == 0);
+
+	/* 10 Mbps Half Duplex Link DOWN -> speed forced to 0 */
+	put_be32(link + 0x08, 1);          /* Half */
+	put_be32(link + 0x10, 10);
+	put_be32(link + 0x18, 1);          /* DOWN */
+	gswip_decode_link_buf(link, &pt);
+	assert(!pt.up && pt.speed == 0 && strcmp(pt.duplex, "Half") == 0);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -319,6 +372,7 @@ int main(void)
 	test_nl80211_parser();
 	test_passive_arp_parser();
 	test_ipv6_neigh_prefer_global();
-	printf("i29prod unit tests PASSED (9/9 suites, ASan/UBSan clean).\n");
+	test_gswip_ioctl_decoders();
+	printf("i29prod unit tests PASSED (10/10 suites, ASan/UBSan clean).\n");
 	return 0;
 }

@@ -486,7 +486,34 @@
           <div id="radios-grid" class="grid-2"></div>
           <article class="card">
             <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
-            <div id="vlan-summary" class="badges-wrap"></div>
+            <div id="vlan-summary" class="badges-wrap mb-10"></div>
+            <form id="qvlan-form" class="guest-grid">
+              <label class="check-lbl"><input id="qvlan-en" type="checkbox"> <span data-i18n="qvlan_en_lbl">Enable 802.1Q QVLAN Engine</span></label>
+              <label class="field"><span data-i18n="qvlan_list_lbl">Allowed VLAN IDs (space-separated)</span><input id="qvlan-list" type="text" maxlength="128" placeholder="1 10 20"></label>
+              <label class="field"><span data-i18n="qvlan_mgr_lbl">Management VLAN ID</span><input id="qvlan-mgr" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_pvid_lbl">Trunk Untagged PVID</span><input id="qvlan-pvid" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_lan0_mode">eth1 (PoE Uplink / Port 15)</span>
+                <select id="qvlan-lan0-mode">
+                  <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
+                  <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
+                </select>
+              </label>
+              <label class="field"><span data-i18n="qvlan_lan0_vid">eth1 Access PVID</span><input id="qvlan-lan0-vid" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_lan1_mode">eth0_4 (Secondary LAN / Port 5)</span>
+                <select id="qvlan-lan1-mode">
+                  <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
+                  <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
+                </select>
+              </label>
+              <label class="field"><span data-i18n="qvlan_lan1_vid">eth0_4 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (radio1_0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (radio0_0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (radio1_1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
+              <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (radio0_1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
+              <div class="row-gap">
+                <button id="qvlan-save-btn" type="submit" class="btn btn-primary" data-i18n="qvlan_apply_btn">Apply QVLAN Matrix (60s Guard)</button>
+              </div>
+            </form>
           </article>
           <div class="card table-card">
             <div tabindex="0" role="region" aria-labelledby="ssid-cap" class="table-wrapper">

@@ -981,6 +981,28 @@
       vs.appendChild(ce('span', 'badge', t('trunk_port') + ' ' + (d.vlan.trunk_port || 'eth1')));
       vs.appendChild(ce('span', 'badge', t('mgmt_vlan') + ' ' + (d.vlan.mgr_vlan || 1)));
       if (d.vlan.vlanlist) vs.appendChild(ce('span', 'badge', t('list_lbl') + ' ' + d.vlan.vlanlist));
+      if ($('qvlan-form') && !$('qvlan-form').contains(document.activeElement)) {
+        if ($('qvlan-en')) $('qvlan-en').checked = !!d.vlan.enabled;
+        if ($('qvlan-list')) $('qvlan-list').value = d.vlan.vlanlist || '1';
+        if ($('qvlan-mgr')) $('qvlan-mgr').value = String(d.vlan.mgr_vlan || 1);
+        if ($('qvlan-pvid')) $('qvlan-pvid').value = String(d.vlan.pvid || 1);
+        if ($('qvlan-lan0-mode')) $('qvlan-lan0-mode').value = (d.vlan.lan0_trunkflag !== false) ? 'trunk' : 'access';
+        if ($('qvlan-lan0-vid')) {
+          $('qvlan-lan0-vid').value = String(d.vlan.lan0_vlanid || 1);
+          $('qvlan-lan0-vid').disabled = (d.vlan.lan0_trunkflag !== false);
+        }
+        if ($('qvlan-lan1-mode')) $('qvlan-lan1-mode').value = d.vlan.lan1_trunkflag ? 'trunk' : 'access';
+        if ($('qvlan-lan1-vid')) {
+          $('qvlan-lan1-vid').value = String(d.vlan.lan1_vlanid || 1);
+          $('qvlan-lan1-vid').disabled = !!d.vlan.lan1_trunkflag;
+        }
+        var smap = {};
+        (d.ssids || []).forEach(function (s) { smap[s.section] = s.vlanid || 1; });
+        if ($('qvlan-r10')) $('qvlan-r10').value = String(smap.radio1_0 || 1);
+        if ($('qvlan-r00')) $('qvlan-r00').value = String(smap.radio0_0 || 1);
+        if ($('qvlan-r11')) $('qvlan-r11').value = String(smap.radio1_1 || 1);
+        if ($('qvlan-r01')) $('qvlan-r01').value = String(smap.radio0_1 || 1);
+      }
     }
     if (d.ssids) {
       var tb = $('ssid-tbody'); clearEl(tb);
@@ -1748,6 +1770,9 @@
       db.appendChild(ce('span', 'badge ' + (s.nl80211_zero_fork ? 'badge-ok' : 'badge-warn'),
         s.nl80211_zero_fork ? t('daemon_nl_on') : t('daemon_nl_fb', { n: s.fast_forks || 2 })));
     }
+    if (s.gswip_direct_ioctl || (s.caps && s.caps.gswip_ioctl)) {
+      db.appendChild(ce('span', 'badge badge-ok', t('daemon_gswip_ioctl')));
+    }
     if (s.caps) {
       ['mtlk', 'ppa', 'gswip', 'eip97'].forEach(function (k) {
         if (s.caps[k]) db.appendChild(ce('span', 'badge badge-ok', k.toUpperCase()));
@@ -2303,6 +2328,48 @@
       });
     });
   });
+
+  if ($('qvlan-lan0-mode')) {
+    $('qvlan-lan0-mode').addEventListener('change', function () {
+      if ($('qvlan-lan0-vid')) $('qvlan-lan0-vid').disabled = ($('qvlan-lan0-mode').value === 'trunk');
+    });
+  }
+  if ($('qvlan-lan1-mode')) {
+    $('qvlan-lan1-mode').addEventListener('change', function () {
+      if ($('qvlan-lan1-vid')) $('qvlan-lan1-vid').disabled = ($('qvlan-lan1-mode').value === 'trunk');
+    });
+  }
+  if ($('qvlan-form')) {
+    $('qvlan-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var en = !!($('qvlan-en') && $('qvlan-en').checked);
+      var list = ($('qvlan-list') && $('qvlan-list').value.trim()) || '1';
+      var mgr = Number(($('qvlan-mgr') && $('qvlan-mgr').value) || 1);
+      askConfirm(t('dlg_qvlan_t'), t('dlg_qvlan_b', { state: en ? 'ON' : 'OFF', list: list, mgr: mgr }), t('qvlan_apply_btn'))
+        .then(function (yes) {
+          if (!yes) return;
+          callApi('setQvlanConfig', {
+            enabled: en,
+            vlanlist: list,
+            mgr_vlan: mgr,
+            pvid: Number(($('qvlan-pvid') && $('qvlan-pvid').value) || 1),
+            lan0_trunk: !$('qvlan-lan0-mode') || $('qvlan-lan0-mode').value === 'trunk',
+            lan0_vlanid: Number(($('qvlan-lan0-vid') && $('qvlan-lan0-vid').value) || 1),
+            lan1_trunk: !!($('qvlan-lan1-mode') && $('qvlan-lan1-mode').value === 'trunk'),
+            lan1_vlanid: Number(($('qvlan-lan1-vid') && $('qvlan-lan1-vid').value) || 1),
+            ssid_vlans: {
+              radio1_0: Number(($('qvlan-r10') && $('qvlan-r10').value) || 1),
+              radio0_0: Number(($('qvlan-r00') && $('qvlan-r00').value) || 1),
+              radio1_1: Number(($('qvlan-r11') && $('qvlan-r11').value) || 1),
+              radio0_1: Number(($('qvlan-r01') && $('qvlan-r01').value) || 1)
+            }
+          }).then(function (r) {
+            toast(r.ok ? t('toast_qvlan_ok') : (r.error || t('failed')), !r.ok);
+            refreshAll(true);
+          });
+        });
+    });
+  }
 
   $('wtune-form').addEventListener('submit', function (e) {
     e.preventDefault();

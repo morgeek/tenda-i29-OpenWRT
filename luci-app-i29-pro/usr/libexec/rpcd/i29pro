@@ -238,15 +238,23 @@ local function read_vlan_summary()
 	local u = exec_out("uci show vlan")
 	local enabled = (unquote(u:match("vlan%.global%.enable=([^\n]+)")) == "1")
 	local trunk_port = unquote(u:match("vlan%.global%.trunk_port=([^\n]+)"))
-	local trunk_flag = (unquote(u:match("vlan%.global%.lan0_trunkflag=([^\n]+)")) == "1")
+	local lan0_trunk = (unquote(u:match("vlan%.global%.lan0_trunkflag=([^\n]+)")) == "1")
+	local lan1_trunk = (unquote(u:match("vlan%.global%.lan1_trunkflag=([^\n]+)")) == "1")
+	local lan0_vid = tonumber(unquote(u:match("vlan%.global%.lan0_vlanid=([^\n]+)"))) or 1
+	local lan1_vid = tonumber(unquote(u:match("vlan%.global%.lan1_vlanid=([^\n]+)"))) or 1
 	local mgr_vlan = tonumber(unquote(u:match("vlan%.mgr_vlan%.vlanid=([^\n]+)"))) or 1
+	local pvid = tonumber(unquote(u:match("vlan%.mgr_vlan%.pvid=([^\n]+)"))) or 1
 	local vlanlist = unquote(u:match("vlan%.global%.vlanlist=([^\n]+)"))
 	return {
-		enabled    = enabled,
-		trunk_port = trunk_port ~= "" and trunk_port or "eth1",
-		trunk_flag = trunk_flag,
-		mgr_vlan   = mgr_vlan,
-		vlanlist   = vlanlist
+		enabled        = enabled,
+		trunk_port     = trunk_port ~= "" and trunk_port or "lan0",
+		lan0_trunkflag = lan0_trunk,
+		lan0_vlanid    = lan0_vid,
+		lan1_trunkflag = lan1_trunk,
+		lan1_vlanid    = lan1_vid,
+		mgr_vlan       = mgr_vlan,
+		pvid           = pvid,
+		vlanlist       = vlanlist
 	}
 end
 
@@ -1350,7 +1358,10 @@ local function do_config_guard(action)
 			"    if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
 			"  fi; " ..
 			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
+			"  ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; " ..
+			"  for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 			"  /etc/init.d/network reload 2>/dev/null; " ..
+			"  [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh 2>/dev/null || true; " ..
 			"  /sbin/wifi reload 2>/dev/null; " ..
 			"  /etc/init.d/firewall reload 2>/dev/null; " ..
 			"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
@@ -1383,7 +1394,9 @@ local function do_config_guard(action)
 			"  if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
 			"fi; " ..
 			"rm -rf /etc/i29_rollback && " ..
-			"(sleep 1; /etc/init.d/network reload; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
+			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; " ..
+			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -3495,6 +3508,130 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 			os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '/usr/sbin/i29acme issue%s >/dev/null 2>&1' </dev/null &", force_flag))
 			return { ok = true, started = true }
+		end
+	},
+	setQvlanConfig = {
+		args = {
+			enabled = "boolean", lan0_trunk = "boolean", lan0_vlanid = "number",
+			lan1_trunk = "boolean", lan1_vlanid = "number",
+			mgr_vlan = "number", pvid = "number", vlanlist = "string", ssid_vlans = "table"
+		},
+		call = function(args)
+			local enabled    = (args.enabled == true)
+			local lan0_trunk = (args.lan0_trunk ~= false)
+			local lan1_trunk = (args.lan1_trunk == true)
+			local lan0_vid   = math.floor(tonumber(args.lan0_vlanid) or 1)
+			local lan1_vid   = math.floor(tonumber(args.lan1_vlanid) or 1)
+			local mgr_vlan   = math.floor(tonumber(args.mgr_vlan) or 1)
+			local pvid       = math.floor(tonumber(args.pvid) or 1)
+
+			local function valid_vid(v)
+				return v >= 1 and v <= 4094
+			end
+			if not valid_vid(mgr_vlan) or not valid_vid(pvid) or not valid_vid(lan0_vid) or not valid_vid(lan1_vid) then
+				return { ok = false, error = "All VLAN IDs and PVID must be between 1 and 4094" }
+			end
+
+			local vmap = {}
+			local raw_list = tostring(args.vlanlist or ""):gsub(",", " ")
+			if raw_list:match("^%s*$") == nil then
+				for tok in raw_list:gmatch("%S+") do
+					if not tok:match("^%d+$") then
+						return { ok = false, error = "Invalid VLAN ID token in list: " .. tok }
+					end
+					local v = tonumber(tok)
+					if not v or v < 1 or v > 4094 then
+						return { ok = false, error = "VLAN ID out of range (1-4094): " .. tok }
+					end
+					vmap[v] = true
+				end
+			end
+
+			local SSID_SLOTS = { radio1_0 = true, radio0_0 = true, radio1_1 = true, radio0_1 = true }
+			local clean_ssids = {}
+			if type(args.ssid_vlans) == "table" then
+				for sec, raw_v in pairs(args.ssid_vlans) do
+					if not SSID_SLOTS[sec] then
+						return { ok = false, error = "Invalid wireless section for VLAN: " .. tostring(sec) }
+					end
+					local v = math.floor(tonumber(raw_v) or 0)
+					if v == 0 then v = enabled and mgr_vlan or 1 end
+					if v < 1 or v > 4094 then
+						return { ok = false, error = "Invalid SSID VLAN ID (1-4094) on " .. sec }
+					end
+					clean_ssids[sec] = v
+				end
+			end
+
+			if enabled then
+				if not lan0_trunk and not lan1_trunk then
+					return { ok = false, error = "At least one physical port (eth1 or eth0_4) must be set to Trunk when QVLAN is enabled" }
+				end
+				if next(vmap) ~= nil and not vmap[mgr_vlan] then
+					return { ok = false, error = "Management VLAN ID must be included in Allowed VLAN IDs to prevent lockout" }
+				end
+				vmap[mgr_vlan] = true
+				vmap[pvid] = true
+				if not lan0_trunk then vmap[lan0_vid] = true end
+				if not lan1_trunk then vmap[lan1_vid] = true end
+				for _, sv in pairs(clean_ssids) do
+					vmap[sv] = true
+				end
+			elseif next(vmap) == nil then
+				vmap[1] = true
+			end
+
+			local vlist_nums = {}
+			for v in pairs(vmap) do
+				vlist_nums[#vlist_nums + 1] = v
+			end
+			table.sort(vlist_nums)
+			if #vlist_nums > 16 then
+				return { ok = false, error = "Maximum 16 VLANs supported in vlanlist" }
+			end
+			local vlist_strs = {}
+			for _, v in ipairs(vlist_nums) do
+				vlist_strs[#vlist_strs + 1] = tostring(v)
+			end
+			local vlanlist_str = table.concat(vlist_strs, " ")
+
+			local trunk_port = (lan0_trunk and lan1_trunk) and "both" or (lan0_trunk and "lan0" or "lan1")
+
+			backup_once("vlan")
+			backup_once("wireless")
+			do_config_guard("arm")
+
+			local cmd = string.format(
+				"uci set vlan.global.enable='%d' && uci set vlan.global.lan0_trunkflag='%d' && " ..
+				"uci set vlan.global.lan0_vlanid='%d' && uci set vlan.global.lan1_trunkflag='%d' && " ..
+				"uci set vlan.global.lan1_vlanid='%d' && uci set vlan.global.trunk_port='%s' && " ..
+				"uci set vlan.global.vlanlist='%s' && uci set vlan.mgr_vlan.vlanid='%d' && " ..
+				"uci set vlan.mgr_vlan.pvid='%d' && uci commit vlan",
+				enabled and 1 or 0, lan0_trunk and 1 or 0, lan0_vid,
+				lan1_trunk and 1 or 0, lan1_vid, trunk_port, vlanlist_str, mgr_vlan, pvid
+			)
+			exec_out(cmd)
+
+			if next(clean_ssids) ~= nil then
+				local wparts = {}
+				for sec, sv in pairs(clean_ssids) do
+					wparts[#wparts + 1] = string.format("uci set wireless.%s.vlanid='%d'", sec, sv)
+				end
+				wparts[#wparts + 1] = "uci commit wireless"
+				exec_out(table.concat(wparts, " && "))
+			end
+
+			fs.remove("/tmp/i29_slow.json")
+			fs.remove("/tmp/i29_med.json")
+			local qv_apply = enabled and " [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh;" or ""
+			os.execute(
+				"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; " ..
+				"ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; " ..
+				"ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; " ..
+				"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+				"/etc/init.d/network reload;" .. qv_apply .. " /sbin/wifi reload) >/dev/null 2>&1 </dev/null &'"
+			)
+			return { ok = true, guard_armed = true, vlan = read_vlan_summary() }
 		end
 	}
 }

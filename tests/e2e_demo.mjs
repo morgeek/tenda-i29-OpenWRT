@@ -153,14 +153,21 @@ async function main() {
     await page.click('.wiz-tour-card[data-wiz-tab="clients"]');
     assert(!(await page.locator('#wizard-dialog').evaluate((el) => el.open)), '#wizard-dialog did not close after tour jump');
 
-    // 5. Wi-Fi view: topbar single-line, Primary SSID, Radio Config, MAC Filter, Band Steering, Wi-Fi Night Schedule, RF scan + FR translation
+    // 5. Wi-Fi view: topbar single-line, QVLAN Matrix, Primary SSID, Radio Config, MAC Filter, Band Steering, Wi-Fi Night Schedule, RF scan + FR translation
     await page.click('.nav-btn[data-tab="wifi"]');
+    await page.waitForSelector('#qvlan-form');
     await page.waitForSelector('#primary-ssid-form');
     await page.waitForSelector('#radio-cfg-form');
     await page.waitForSelector('#macf-form');
     await page.waitForSelector('#mpsk-form');
     await page.waitForSelector('#steer-form');
     await page.waitForSelector('#wsched-form');
+    await page.fill('#qvlan-list', '1 10 20');
+    await page.fill('#qvlan-lan1-vid', '20');
+    await page.click('#qvlan-save-btn');
+    await page.waitForSelector('#confirm-dialog[open]');
+    await page.click('#confirm-ok-btn');
+    await page.locator('#vlan-summary', { hasText: '1 10 20' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.waitForFunction(() => (document.querySelector('#mpsk-tbody')?.textContent || '').includes('Guest_Tablet'));
     await page.fill('#mpsk-label', 'IoT_Sensor');
     await page.fill('#mpsk-key', 'SensorKey2026!');
@@ -199,7 +206,7 @@ async function main() {
     await page.waitForSelector('#daemon-badges');
     await page.waitForFunction(() => (document.querySelector('#daemon-badges')?.textContent || '').includes('nl80211'));
     const dTxt = await page.textContent('#daemon-badges');
-    assert(dTxt.includes('nl80211 Zero-Fork') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
+    assert(dTxt.includes('nl80211 Zero-Fork') && dTxt.includes('GSWIP Direct ioctl') && dTxt.includes('MTLK') && dTxt.includes('PPA'), `Missing daemon caps: ${dTxt}`);
     assert(await page.isVisible('#sys-logip') && await page.isVisible('#upd-check-btn'), 'System remote syslog/update missing');
 
     // 7. Security view: anonymized diag, restore backup, custom TLS, ACME DNS-01, HTTPS redirect & strict CSP meta

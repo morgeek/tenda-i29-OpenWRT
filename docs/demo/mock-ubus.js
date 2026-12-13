@@ -104,6 +104,8 @@
   };
   var lanCfg = { proto: 'static', ipaddr: '192.168.1.7', netmask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.1' };
   var ipv6Cfg = { mode: 'slaac', enabled: true, accept_ra: true, ip6addr: '', ip6gw: '' };
+  var vlanCfg = { enabled: true, trunk_port: 'lan0', lan0_trunkflag: true, lan0_vlanid: 1, lan1_trunkflag: false, lan1_vlanid: 10, mgr_vlan: 1, pvid: 1, vlanlist: '1 10' };
+  var ssidVlans = { radio1_0: 1, radio0_0: 1, radio0_1: 10, radio1_1: 10 };
   var acmeCfg = {
     binary_present: true, enabled: false, staging: true, domain: 'ap.example.com', email: '',
     provider: 'cloudflare', zone_id: '', webhook_url: '', renew_days: 30, propagation_sec: 20,
@@ -125,15 +127,15 @@
     if (obj === 'i29pro' && method === 'getHealth') return health;
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
-    if (obj === 'i29prod' && method === 'getStats') return { version: '2.0.0', uptime_sec: 14820 + tick * 2, rss_kb: 980, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, eip97: true, nl80211: true } };
+    if (obj === 'i29prod' && method === 'getStats') return { version: '2.0.0', uptime_sec: 14820 + tick * 2, rss_kb: 980, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 4.8, avg_fast_ms: 5.1, last_med_ms: 142.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500, nl80211_zero_fork: true, gswip_direct_ioctl: true, fast_forks: 0, caps: { mtlk: true, ppa: true, gswip: true, gswip_ioctl: true, eip97: true, nl80211: true } };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
     if (obj === 'i29pro' && method === 'getStatus') {
       var st = fastSnapshot();
-      st.vlan = { enabled: true, trunk_port: 'eth1', mgr_vlan: 1, vlanlist: '1,10' };
+      st.vlan = vlanCfg;
       st.ssids = [
-        { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: 1 },
-        { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: 1 },
-        { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: false, encryption: 'psk2+ccmp', isolate: true, vlanid: 10 }
+        { section: 'radio1_0', band: '5 GHz', ifname: 'wlan2.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio1_0 },
+        { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio0_0 },
+        { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: false, encryption: 'psk2+ccmp', isolate: true, vlanid: ssidVlans.radio0_1 }
       ];
       st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true };
       st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 }, tls_cert: tlsCert, acme: acmeCfg };
@@ -211,6 +213,21 @@
     }
     if (obj === 'i29pro' && method === 'setHttpsRedirect') {
       return { ok: true, redirect_https: !!args.enabled, guard_armed: true };
+    }
+    if (obj === 'i29pro' && method === 'setQvlanConfig') {
+      vlanCfg = {
+        enabled: !!args.enabled,
+        trunk_port: (args.lan0_trunk && args.lan1_trunk) ? 'both' : (args.lan0_trunk ? 'lan0' : 'lan1'),
+        lan0_trunkflag: args.lan0_trunk !== false,
+        lan0_vlanid: Number(args.lan0_vlanid) || 1,
+        lan1_trunkflag: !!args.lan1_trunk,
+        lan1_vlanid: Number(args.lan1_vlanid) || 1,
+        mgr_vlan: Number(args.mgr_vlan) || 1,
+        pvid: Number(args.pvid) || 1,
+        vlanlist: String(args.vlanlist || '1').replace(/,/g, ' ').trim()
+      };
+      if (args.ssid_vlans) ssidVlans = Object.assign({}, ssidVlans, args.ssid_vlans);
+      return { ok: true, guard_armed: true, vlan: vlanCfg };
     }
     if (obj === 'i29pro' && method === 'setAcmeConfig') {
       acmeCfg = Object.assign({}, acmeCfg, {

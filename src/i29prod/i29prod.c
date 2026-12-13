@@ -30,6 +30,7 @@
 #include <linux/if_packet.h>
 #include <linux/rtnetlink.h>
 #include <linux/neighbour.h>
+#include <sys/ioctl.h>
 #endif
 #include <libubox/blobmsg.h>
 #include <libubox/uloop.h>
@@ -301,6 +302,8 @@ struct i29_state {
 	bool cap_gswip;
 	bool cap_eip97;
 	bool nl_ready;
+	bool gswip_ioctl_ok;
+	int gswip_fd[2];
 	int nl_sock;
 	uint16_t nl80211_id;
 	uint32_t nl_seq;
@@ -734,6 +737,72 @@ static int find_netdev_idx(const char *ifn)
 	return -1;
 }
 
+#define GSW_IOCTL_PORT_LINK_CFG_GET 0xc02c520fUL
+#define GSW_IOCTL_RMON_PORT_GET     0xc0d04101UL
+#define GSW_LINK_CFG_SZ             44
+#define GSW_RMON_PORT_SZ            208
+
+static uint32_t gsw_be32(const uint8_t *p)
+{
+	return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+	       ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static uint64_t gsw_be64(const uint8_t *p)
+{
+	return ((uint64_t)gsw_be32(p) << 32) | (uint64_t)gsw_be32(p + 4);
+}
+
+static void gsw_put_be16(uint8_t *p, uint16_t v)
+{
+	p[0] = (uint8_t)((v >> 8) & 0xff);
+	p[1] = (uint8_t)(v & 0xff);
+}
+
+static void gswip_decode_rmon_buf(const uint8_t buf[GSW_RMON_PORT_SZ],
+				  struct netdev_info *nd)
+{
+	nd->present = true;
+	nd->hw_rmon = true;
+	nd->rx_fcs_err = gsw_be32(buf + 0x30);
+	nd->tx_drops = gsw_be32(buf + 0xa8);
+	nd->rx_drops = gsw_be32(buf + 0xb0);
+	nd->rx_bytes = gsw_be64(buf + 0xb8);
+	nd->tx_bytes = gsw_be64(buf + 0xc8);
+}
+
+static void gswip_decode_link_buf(const uint8_t buf[GSW_LINK_CFG_SZ],
+				  struct switch_port *pt)
+{
+	uint32_t duplex = gsw_be32(buf + 0x08);
+	uint32_t speed = gsw_be32(buf + 0x10);
+	uint32_t elink = gsw_be32(buf + 0x18);
+
+	pt->up = (elink == 0);
+	pt->speed = pt->up ? (int)speed : 0;
+	str_copy(pt->duplex, sizeof(pt->duplex), (duplex == 0) ? "Full" : "Half");
+}
+
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+static int gswip_open_fd(int dev)
+{
+	char path[32];
+	int fd;
+
+	if (dev < 0 || dev > 1)
+		return -1;
+	if (g.gswip_fd[dev] >= 0)
+		return g.gswip_fd[dev];
+	snprintf(path, sizeof(path), "/dev/switch_api/%d", dev);
+	fd = open(path, O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd >= 0)
+		g.gswip_fd[dev] = fd;
+	return fd;
+}
+#endif
+
 static void read_gswip_rmon(int dev, int port_id, struct netdev_info *nd,
 			    char *buf, size_t buf_sz)
 {
@@ -742,6 +811,21 @@ static void read_gswip_rmon(int dev, int port_id, struct netdev_info *nd,
 
 	if (!g.cap_gswip)
 		return;
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+	{
+		int fd = gswip_open_fd(dev);
+		if (fd >= 0) {
+			uint8_t raw[GSW_RMON_PORT_SZ];
+			memset(raw, 0, sizeof(raw));
+			gsw_put_be16(raw + 0x04, (uint16_t)port_id);
+			if (ioctl(fd, GSW_IOCTL_RMON_PORT_GET, raw) == 0) {
+				gswip_decode_rmon_buf(raw, nd);
+				g.gswip_ioctl_ok = true;
+				return;
+			}
+		}
+	}
+#endif
 	snprintf(cmd, sizeof(cmd),
 		 "switch_cli dev=%d GSW_RMON_PORT_GET nPortId=%d 2>/dev/null",
 		 dev, port_id);
@@ -2015,6 +2099,22 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 	str_copy(pt->name, sizeof(pt->name), name);
 	str_copy(pt->role, sizeof(pt->role), role);
 
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+	{
+		int fd = gswip_open_fd(dev);
+		if (fd >= 0) {
+			uint8_t raw[GSW_LINK_CFG_SZ];
+			memset(raw, 0, sizeof(raw));
+			gsw_put_be16(raw + 0x00, (uint16_t)port_id);
+			if (ioctl(fd, GSW_IOCTL_PORT_LINK_CFG_GET, raw) == 0) {
+				gswip_decode_link_buf(raw, pt);
+				g.gswip_ioctl_ok = true;
+				return;
+			}
+		}
+	}
+#endif
+
 	snprintf(cmd, sizeof(cmd),
 		 "switch_cli dev=%d GSW_PORT_LINK_CFG_GET nPortId=%d 2>/dev/null",
 		 dev, port_id);
@@ -3125,12 +3225,14 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&b, "fast_interval_ms",
 			(uint32_t)(g.cur_fast_ms ? g.cur_fast_ms : FAST_TICK_MS));
 	blobmsg_add_u8(&b, "nl80211_zero_fork", g.nl_ready);
+	blobmsg_add_u8(&b, "gswip_direct_ioctl", g.gswip_ioctl_ok);
 	blobmsg_add_u32(&b, "fast_forks",
 			g.nl_ready ? 0u : (uint32_t)(g.n_radios > 0 ? g.n_radios : 2));
 	tbl = blobmsg_open_table(&b, "caps");
 	blobmsg_add_u8(&b, "mtlk", g.cap_mtlk);
 	blobmsg_add_u8(&b, "ppa", g.cap_ppa);
 	blobmsg_add_u8(&b, "gswip", g.cap_gswip);
+	blobmsg_add_u8(&b, "gswip_ioctl", g.gswip_ioctl_ok);
 	blobmsg_add_u8(&b, "eip97", g.cap_eip97);
 	blobmsg_add_u8(&b, "nl80211", g.nl_ready);
 	blobmsg_close_table(&b, tbl);
@@ -3205,6 +3307,8 @@ int main(void)
 
 	memset(&g, 0, sizeof(g));
 	g.nl_sock = -1;
+	g.gswip_fd[0] = -1;
+	g.gswip_fd[1] = -1;
 	g.start_time = mono_sec();
 	g.last_rpc_ts = g.start_time;
 	g.last_fast_ts = g.start_time;
@@ -3244,7 +3348,13 @@ int main(void)
 	ubus_add_uloop(g_ctx);
 	if (ubus_add_object(g_ctx, &i29_obj) != 0) {
 		fprintf(stderr, "i29prod: failed to register ubus object\n");
-		ubus_free(g_ctx);
+		for (int i = 0; i < 2; i++) {
+		if (g.gswip_fd[i] >= 0) {
+			close(g.gswip_fd[i]);
+			g.gswip_fd[i] = -1;
+		}
+	}
+	ubus_free(g_ctx);
 		uloop_done();
 		return 1;
 	}
@@ -3260,6 +3370,12 @@ int main(void)
 
 	uloop_run();
 
+	for (int i = 0; i < 2; i++) {
+		if (g.gswip_fd[i] >= 0) {
+			close(g.gswip_fd[i]);
+			g.gswip_fd[i] = -1;
+		}
+	}
 	ubus_free(g_ctx);
 	blob_buf_free(&b);
 	uloop_done();
