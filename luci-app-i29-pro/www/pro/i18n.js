@@ -53,7 +53,7 @@
       sta_bands: '{c5} on 5 GHz • {c2} on 2.4 GHz',
       ppa_full: 'LAN + WAN',
       ppa_partial: 'Partial',
-      ppa_entries: 'Entries {lan}/{wan} • Collisions {col}',
+      ppa_entries: 'Max LAN {lan} • WAN {wan} • Collisions {col}',
       chart_tp: 'Live Throughput (Mbps)',
       chart_tc: 'Thermal (°C) & CPU (%)',
       lbl_temp: 'Temp',
@@ -738,7 +738,8 @@
       qvlan_apply_btn: 'Apply QVLAN Matrix (60s Guard)',
       dlg_qvlan_t: 'Apply 802.1Q QVLAN Matrix?',
       dlg_qvlan_b: 'Apply QVLAN ({state}, VLANs: {list}, Mgmt: {mgr}) with 60s Config Guard auto-rollback.',
-      toast_qvlan_ok: 'QVLAN matrix updated (60s Guard armed).'
+      toast_qvlan_ok: 'QVLAN matrix updated (60s Guard armed).',
+      load_tip: 'Stock kernel thread debug_task stays in state D (+1.00 baseline Load Average floor). Real CPU load = Load - 1.00.'
     },
     fr: {
       login_sub: 'Console /ubus directe — zéro template serveur.',
@@ -788,7 +789,7 @@
       sta_bands: '{c5} en 5 GHz • {c2} en 2.4 GHz',
       ppa_full: 'LAN + WAN',
       ppa_partial: 'Partiel',
-      ppa_entries: 'Entrées {lan}/{wan} • Collisions {col}',
+      ppa_entries: 'Max LAN {lan} • WAN {wan} • Collisions {col}',
       chart_tp: 'Débit temps réel (Mbps)',
       chart_tc: 'Thermique (°C) & CPU (%)',
       lbl_temp: 'Temp.',
@@ -1473,7 +1474,8 @@
       qvlan_apply_btn: 'Appliquer matrice QVLAN (Garde 60s)',
       dlg_qvlan_t: 'Appliquer la matrice QVLAN 802.1Q ?',
       dlg_qvlan_b: 'Appliquer QVLAN ({state}, VLANs : {list}, Gestion : {mgr}) avec garde 60s et rollback auto.',
-      toast_qvlan_ok: 'Matrice QVLAN appliquée (garde 60s armée).'
+      toast_qvlan_ok: 'Matrice QVLAN appliquée (garde 60s armée).',
+      load_tip: 'Le thread noyau d\'origine debug_task reste en état D (+1,00 de plancher Load Average). Charge réelle = Load - 1,00.'
     },
     de: {
       login_sub: 'Direkte /ubus-Konsole — ohne Server-Templates.',
@@ -1523,7 +1525,7 @@
       sta_bands: '{c5} auf 5 GHz • {c2} auf 2.4 GHz',
       ppa_full: 'LAN + WAN',
       ppa_partial: 'Teilweise',
-      ppa_entries: 'Einträge {lan}/{wan} • Kollisionen {col}',
+      ppa_entries: 'Max LAN {lan} • WAN {wan} • Kollisionen {col}',
       chart_tp: 'Live-Durchsatz (Mbps)',
       chart_tc: 'Temperatur (°C) & CPU (%)',
       lbl_temp: 'Temp.',
@@ -2208,7 +2210,8 @@
       qvlan_apply_btn: 'QVLAN-Matrix anwenden (60s Schutz)',
       dlg_qvlan_t: '802.1Q QVLAN-Matrix anwenden?',
       dlg_qvlan_b: 'QVLAN ({state}, VLANs: {list}, Mgmt: {mgr}) mit 60s Auto-Rollback anwenden.',
-      toast_qvlan_ok: 'QVLAN-Matrix aktualisiert (60s Schutz aktiv).'
+      toast_qvlan_ok: 'QVLAN-Matrix aktualisiert (60s Schutz aktiv).',
+      load_tip: 'Der Kernel-Thread debug_task verbleibt im Status D (+1,00 Basis-Load-Average). Reale Last = Load - 1,00.'
     },
     es: {
       login_sub: 'Consola directa /ubus — cero plantillas de servidor.',
@@ -2258,7 +2261,7 @@
       sta_bands: '{c5} en 5 GHz • {c2} en 2.4 GHz',
       ppa_full: 'LAN + WAN',
       ppa_partial: 'Parcial',
-      ppa_entries: 'Entradas {lan}/{wan} • Colisiones {col}',
+      ppa_entries: 'Máx LAN {lan} • WAN {wan} • Colisiones {col}',
       chart_tp: 'Tráfico en vivo (Mbps)',
       chart_tc: 'Térmica (°C) y CPU (%)',
       lbl_temp: 'Temp.',
@@ -2943,7 +2946,8 @@
       qvlan_apply_btn: 'Aplicar matriz QVLAN (Guardia 60s)',
       dlg_qvlan_t: '¿Aplicar matriz QVLAN 802.1Q?',
       dlg_qvlan_b: 'Aplicar QVLAN ({state}, VLANs: {list}, Gestión: {mgr}) con guardia de 60s y reversión automática.',
-      toast_qvlan_ok: 'Matriz QVLAN actualizada (guardia 60s armada).'
+      toast_qvlan_ok: 'Matriz QVLAN actualizada (guardia 60s armada).',
+      load_tip: 'El hilo del núcleo debug_task permanece en estado D (+1,00 de base Load Average). Carga real = Load - 1,00.'
     }
   };
 

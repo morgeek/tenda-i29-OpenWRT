@@ -125,6 +125,23 @@ mv "${FW_FILE}.tmp" "$FW_FILE"
 
 sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh
 
+# Harden 'guest' firewall zone so it rejects unsolicited inbound/forwarded traffic by default
+if command -v uci >/dev/null 2>&1; then
+	_zi=0
+	_fw_dirty=0
+	while _zn=$(uci -q get "firewall.@zone[$_zi].name" 2>/dev/null); do
+		if [ "$_zn" = "guest" ]; then
+			[ "$(uci -q get "firewall.@zone[$_zi].input" 2>/dev/null)" != "REJECT" ] && { uci set "firewall.@zone[$_zi].input=REJECT"; _fw_dirty=1; }
+			[ "$(uci -q get "firewall.@zone[$_zi].forward" 2>/dev/null)" != "REJECT" ] && { uci set "firewall.@zone[$_zi].forward=REJECT"; _fw_dirty=1; }
+		fi
+		_zi=$((_zi + 1))
+	done
+	if [ "$_fw_dirty" = "1" ]; then
+		uci commit firewall
+		/etc/init.d/firewall reload 2>/dev/null || /etc/init.d/firewall restart 2>/dev/null || true
+	fi
+fi
+
 echo "=== 3. Removing vendor rc.d/cron traps & enabling i29-health-guard ==="
 # Note: keep /bin/msgd + /bin/msgagent enabled (local Unix IPC bus required by /bin/steerd).
 for _vsvc in openlldpd led_ctl time_check_wifi_cfg; do

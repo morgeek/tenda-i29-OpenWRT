@@ -134,7 +134,7 @@ validate_section_dropbear()
 
 dropbear_instance()
 {
-	local ipaddrs
+	local ipaddrs _hk
 
 	[ "$2" = 0 ] || {
 		echo "validation failed"
@@ -167,6 +167,11 @@ dropbear_instance()
 		hk_config 'rsakeyfile' "${rsakeyfile}"
 	fi
 	config_list_foreach "$1" "keyfile" hk_config__keyfile
+	if [ -z "${rsakeyfile}" ] && [ -z "${keyfile}" ]; then
+		for _hk in /etc/dropbear/dropbear_ed25519_host_key /etc/dropbear/dropbear_rsa_host_key; do
+			hk_verify "$_hk" && procd_append_param command -r "$_hk"
+		done
+	fi
 	[ -n "${BannerFile}" ] && procd_append_param command -b "${BannerFile}"
 	append_ports "${ipaddrs}" "${Port}"
 	[ "${IdleTimeout}" -ne 0 ] && procd_append_param command -I "${IdleTimeout}"

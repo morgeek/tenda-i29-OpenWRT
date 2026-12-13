@@ -390,7 +390,7 @@ def main() -> int:
             {
                 "Package": "i29acme",
                 "Version": args.acme_version,
-                "Depends": "libc, libcurl4, libmbedtls12, ca-bundle",
+                "Depends": "libc, libcurl4, ca-bundle",
                 "Section": "net",
                 "Priority": "optional",
                 "Architecture": "mips_mips32",

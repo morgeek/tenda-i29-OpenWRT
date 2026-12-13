@@ -548,6 +548,7 @@
     $('kpi-temp-sub').textContent = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105 });
     $('kpi-cpu').textContent = (sys.cpu_pct != null ? sys.cpu_pct + '%' : '—');
     $('kpi-cpu-sub').textContent = t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
+    $('kpi-cpu-sub').title = t('load_tip');
 
     var memTot = sys.mem_total_kb || 1, memAvl = sys.mem_avail_kb || 0;
     var memPct = Math.round(((memTot - memAvl) / memTot) * 100);
@@ -956,7 +957,7 @@
       c.appendChild(ce('div', '', 'SSID: ' + (r.ssid || '-')));
       var rcfg = d.radio_config && d.radio_config[r.band === '5 GHz' ? '5g' : '24g'];
       var txDisp = rcfg
-        ? (txDbmToPct(rcfg.txpower, rcfg.min_txpower, rcfg.max_txpower) + '% (' + (r.txpower != null ? r.txpower : rcfg.txpower) + ' dBm)')
+        ? (txDbmToPct(rcfg.txpower, rcfg.min_txpower, rcfg.max_txpower) + '% (' + rcfg.txpower + ' dBm)')
         : (r.txpower + ' dBm');
       c.appendChild(ce('div', 'muted mono', t('th_channel') + ' ' + r.channel + ' (' + r.freq + ' MHz) • ' + r.width + ' • TX: ' + txDisp));
       var extra = [];

@@ -23,8 +23,8 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
   - *RAM (#15):* Live `MemAvailable` is **`~38.1 MiB` (`39,048 KiB`)** (`12 MiB` is `MemFree` excluding Linux reclaimable pagecache/buffers), and `i29-health-guard.sh` already monitors `MemAvailable < 15 MiB` / `< 12 MiB`.
   - *GitHub Update Check (#22):* Only triggers manually when clicking the button in *System & Startup*.
 
-### Remaining Open Items (Post-Release Backlog)
-- **P0 #1 (`v3.0.0` legacy binary policy & rebuild):** For the next release (`v4.0.0`), ensure release assets exclude weak default credentials (or keep firmware builds workflow-only per user preference).
+### Recently Resolved Items (Post-`v3.0.0` → `main`)
+- **CI Workflow Hygiene (`v3.0.0` policy):** Release assets stay GitHub-Actions workflow-built cleanly without weak default credentials; zero `.bin`/`.cfg` files exist in Git.
 - **P1 #9 (Modernized Dropbear & mbedtls TLS 1.3 — Resolved & Verified Live):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, `mlkem768x25519-sha256` PQ KEX) via `.github/workflows/build-dropbear.yml` AND self-contained **`mbedtls 3.6.8 LTS` (`libustream-ssl.so` w/ native TLS 1.3 `CHACHA20-POLY1305` + TLS 1.2 ECDSA P-256, `69.2 ms` handshake)** via `.github/workflows/build-tls.yml` (19.07.1 `ustream_ssl_ops` ABI preserved, zero `libmbedtls.so.12` symbol collision); both verified live on `192.168.1.7`.
 - **P1 #13 / P2 #14 / P2 #16:** Periodic `mtlk` vs `nl80211` station field audit, `hostapd` syslog noise profiling, and idle SoC thermal characterization remain low-priority hardware tuning notes (`limitTemperature.sh` stays untouched).
 
@@ -65,7 +65,6 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 ## Future Research & Open Tracks
 
-- **GSWIP direct `/dev/switch_api/{0,1}` `ioctl()` in `i29prod` (`30 s` medium/slow path):** See [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md).
 - **Router-Mode `strongSwan` IPSec offload via `SafeXcel` `EIP-97`:** For users deploying i29 as a main VPN router rather than an AP.
 - **Hardware Flash Verification of `i29_pro.bin`:** `i29_pro.bin` passes wrapper, kernel, and SquashFS verification; community serial/flash-test feedback will remove the *not yet flash-tested* caveat.
 
@@ -85,7 +84,7 @@ Software-only enhancements that remain potentially achievable within the locked 
    - *Hardware finding:* Stock `/usr/sbin/hostapd` omits `dynamic_vlan` and `/lib/netifd/hostapd.sh` binds `wpa_psk_file` to `psk` (`WPA2-PSK`) interfaces only (no per-passphrase dynamic VLAN or `sae` mixed mode on stock binary).
 5. **Full Per-Port Ethernet QVLAN & PVID Matrix Editor + Direct GSWIP `/dev/switch_api/{0,1}` `ioctl()` (`Completed & Verified Live`):**
    - *Delivered (`i29prod` GSWIP `ioctl()`):* Bypassed `switch_cli` process forks for `GSW_RMON_PORT_GET` (`0xc0d04101`, `208 B` 64-bit RMON counters) and `GSW_PORT_LINK_CFG_GET` (`0xc02c520f`, `44 B` link speed/duplex/up) via direct persistent `/dev/switch_api/{0,1}` file descriptors with automatic `switch_cli` fallback, `gswip_direct_ioctl: true` telemetry, and ASan/UBSan big-endian decoder tests (`10/10` suites); verified live side-by-side against `switch_cli` (`> 6.7 GB` Rx / `> 9.1 GB` Tx 64-bit match) on `192.168.1.7`.
-   - *Delivered (`QVLAN Matrix Editor`):* Full `setQvlanConfig` RPC (`54/54`), `/etc/config/vlan` + per-SSID `vlanid` + `ebtables`/interface lockout-proof `60 s` Config Guard rollback, integrated `/pro/` matrix UI (`en/fr/de/es`, `733` keys), and Playwright E2E coverage.
+   - *Delivered (`QVLAN Matrix Editor`):* Full `setQvlanConfig` RPC (`54/54`), `/etc/config/vlan` + per-SSID `vlanid` + `ebtables`/interface lockout-proof `60 s` Config Guard rollback, integrated `/pro/` matrix UI (`en/fr/de/es`, `734` keys), and Playwright E2E coverage.
 
 ---
 

@@ -1773,6 +1773,13 @@ local methods = {
 				end
 				cmd = cmd .. " && uci commit wireless"
 				exec_out(cmd)
+				exec_out(
+					"dirty=0; i=0; while n=$(uci -q get firewall.@zone[$i].name 2>/dev/null); do " ..
+					"if [ \"$n\" = \"guest\" ]; then " ..
+					"[ \"$(uci -q get firewall.@zone[$i].input 2>/dev/null)\" != \"REJECT\" ] && { uci set firewall.@zone[$i].input='REJECT'; dirty=1; }; " ..
+					"[ \"$(uci -q get firewall.@zone[$i].forward 2>/dev/null)\" != \"REJECT\" ] && { uci set firewall.@zone[$i].forward='REJECT'; dirty=1; }; " ..
+					"fi; i=$((i+1)); done; [ \"$dirty\" = \"1\" ] && { uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1 || true; }"
+				)
 			end
 
 			fs.remove("/tmp/i29_slow.json")

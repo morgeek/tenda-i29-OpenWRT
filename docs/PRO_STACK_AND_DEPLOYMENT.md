@@ -4,11 +4,12 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 ---
 
-## 1. Core Pro Stack (`packages/`, 7 `.ipk`s, `392,832` B ≈ `383.6 KiB`)
+## 1. Core Pro Stack (`packages/`, 8 `.ipk`s, `409,185` B ≈ `399.6 KiB`)
 
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
-| `dropbear_2026.95-1_mips_mips32.ipk` | 143,666 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `5adabd06f2a76a1eca0c46698014792feb0d1183a7af3ba2c8c31f9603d6ba84` |
+| `dropbear_2026.95-1_mips_mips32.ipk` | 143,722 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `c845e9dd885cda43c9ca58a41bcbbe7e0d1dbe910d42d95a4c69b379d0b37c24` |
+| `i29acme_1.0.0-1_mips_mips32.ipk` | 16,297 B | `0x50001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal (`/rom` mbedtls) — **verified live** | `64e1fa4264a49e0f0904cb295cd85285289fbdf2f132d3e1511ea1f49c8326a3` |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `dnsmasq`/`rpcd` dep (coexists with `/lib/libubus.so`) | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
 | `dnsmasq_2.80-16.3_mips_mips32.ipk` | 119,924 B | `0x50001005` (no) | Local DHCP / DNS — **verified live** | `a14104f681730087a9333b4070a59bba8fe9de99349cfc7eb303f6db30983635` |
 | `iperf3_3.7-1_mips_mips32.ipk` | 44,743 B | `0x50001005` (no) | Wi-Fi 6 / PPA throughput test — **verified live** | `3606bd69e4298cc67caadf2ad88174432348ff7e0da1d93c8126dfa5f0165bb` |
@@ -18,15 +19,15 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 ---
 
-## 2. Full LuCI 19.07.1 + Material + mbedtls TLS 1.3 HTTPS Stack (`packages/luci/`, 28 `.ipk`s, `930,572` B ≈ `908.8 KiB`)
+## 2. Full LuCI 19.07.1 + Material + mbedtls TLS 1.3 HTTPS Stack (`packages/luci/`, 27 `.ipk`s, `746,517` B ≈ `729.0 KiB`)
 
-Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-full` + `luci-app-firewall` + `luci-theme-bootstrap` + `luci-theme-material` + `mbedtls` HTTPS `:443`), zero MIPS16 (`0x50001005`), **verified live** on Tenda i29 V1.0 (`1.6 MiB` used / `1.4 MiB` free on `/overlay` including `luci-app-i29-pro` v2).
+Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-full` + `luci-app-firewall` + `luci-theme-bootstrap` + `luci-theme-material` + `mbedtls 3.6.8` HTTPS `:443`), zero MIPS16 (`0x50001005`), **verified live** on Tenda i29 V1.0 (reusing factory `/rom` `libmbed*.so.2.16.3` for `px5g`/`i29acme`/`https-dns-proxy` while `libustream-ssl.so` statically links `mbedtls 3.6.8 LTS`, saving `384 KiB` `/overlay` flash).
 
 - Requires `packages/libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` (`libjson-script` and `libnl-tiny` are already in factory `/rom`).
-- Sources: 20 `mips_mips32` packages from `19.07.1/packages/mips_mips32/{base,packages,luci}`, 2 `mips_mips32` packages from `19.07.1/targets/brcm63xx/generic/packages/` (`libiwinfo20181126`, `libiwinfo-lua`), and 6 architecture-independent `*_all.ipk` packages.
+- Sources: 19 `mips_mips32` packages from `19.07.1/packages/mips_mips32/{base,packages,luci}`, 2 `mips_mips32` packages from `19.07.1/targets/brcm63xx/generic/packages/` (`libiwinfo20181126`, `libiwinfo-lua`), and 6 architecture-independent `*_all.ipk` packages.
 
 <details>
-<summary>All 28 packages in <code>packages/luci/</code> (930,572 B)</summary>
+<summary>All 27 packages in <code>packages/luci/</code> (746,517 B)</summary>
 
 | Package | Size | SHA-256 |
 |---|---:|---|
@@ -36,7 +37,6 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 | `liblua5.1.5_5.1.5-3_mips_mips32.ipk` | 78,262 B | `02f6475bf8d735e5bd5178ca1c3c9c2ba06b9efc62bf8eec3f881bf9d6679fff` |
 | `liblucihttp-lua_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 4,225 B | `958132ad6ab0bfbc43a8557e0d142135c1d27db16eb0eeadbdde6d84b893f32c` |
 | `liblucihttp0_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 8,453 B | `22b7819ae8ff2927aeacef316fa93998c6aa2bbf49f5e430a536be88cc4575e5` |
-| `libmbedtls12_2.16.12-1_mips_mips32.ipk` | 184,055 B | `fa03ee1f1b4bf542c3cee65c99c8d770ae77d62b04321a33100848b1abd0494f` |
 | `libubus-lua_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 7,363 B | `b09aa7519e2fc902dc8c27a397244da0583bab80f61b2a1f9a1f7ccfc31c9031` |
 | `libustream-mbedtls20150806_3.6.8-1_mips_mips32.ipk` | 154,059 B | `30db226cf4eb0e1dbd54254b5cff1737c6538d68c4d0f80bc7699e060a26ed4e` |
 | `lua_5.1.5-3_mips_mips32.ipk` | 5,672 B | `aa93c808523008d50fb2906f8e2064c4785c76641c2590bbeb23cc7c48c2832c` |
@@ -129,7 +129,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 
 ## 4. i29 Pro Fast UI (`/pro/`), Native C `i29prod`, Hardening & Hardware Tools
 
-- **Ultra-Fast Minified Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (minified via `tools/minify_pro.py --use-esbuild`, `49/49` wired RPCs, `651` keys × 4 langs `EN/FR/DE/ES`, strict CSP `style-src 'self'`, `redirect_https=1`) served directly by `uhttpd` over `/ubus` JSON-RPC with dark/light mode, 4-step Setup Wizard, AP/Router mode switcher (CI/validation verified; live Router cutover untested), passive `.lan` client names, novice TX `% (dBm)` slider, `1h / 6h / 24h` history selector, per-client RF Health Score (`0–100`) & advisory banner, WAV600 airtime/channel-utilization telemetry, GSWIP hardware MAC table & storm control, physical Reset button `< 3 s` selector, AP-mode kernel module RAM reclaim, 1-click `.tar.gz` config backup & symlink-safe restore, Guest/IoT secondary SSID wizard, Wi-Fi/LED night schedules, Prometheus token manager, `ping`/`nslookup`/`iperf3`/`logread`, `60 s` anti-lockout `configGuard`, and `S09i29-rollback` boot hook.
+- **Ultra-Fast Minified Console (`/pro/`):** `https://<ROUTER_IP>/pro/` — lightweight vanilla HTML/CSS/JS SPA (minified via `tools/minify_pro.py --use-esbuild`, `54/54` wired RPCs, `734` keys × 4 langs `EN/FR/DE/ES`, strict CSP `style-src 'self'`, `redirect_https=1`) served directly by `uhttpd` over `/ubus` JSON-RPC with dark/light mode, 4-step Setup Wizard, AP/Router mode switcher (CI/validation verified; live Router cutover untested), IPv6 dual-stack & `br-lan` config, Multi-PSK (`wpa_psk_file`), QVLAN/PVID Matrix Editor, `i29acme` DNS-01 TLS renewal, passive `.lan` client names, novice TX `% (dBm)` slider, `1h / 6h / 24h` history selector, per-client RF Health Score (`0–100`) & advisory banner, WAV600 airtime/channel-utilization telemetry, GSWIP hardware MAC table & storm control (`ioctl()` direct), physical Reset button `< 3 s` selector, AP-mode kernel module RAM reclaim, 1-click `.tar.gz` config backup & symlink-safe restore, Guest/IoT secondary SSID wizard (hardened `guest` firewall zone), Wi-Fi/LED night schedules, Prometheus token manager, `ping`/`nslookup`/`iperf3`/`logread`, `60 s` anti-lockout `configGuard`, and `S09i29-rollback` boot hook.
 - **Native C `ubus` Telemetry Engine (`i29prod` v2.0.0):** Stripped MIPS32-BE ELF (`~1 MiB` RSS) running under `procd` with zero-fork `nl80211` station polling (`~27–30.5 ms`), startup hardware capability auto-detection, passive L2 `AF_PACKET` ARP learning, non-blocking Mini-SmokePing (gateway + `1.1.1.1`), adaptive active/idle polling (`2.5 s` / `10 s` active, `10 s` / `20 s` idle), a **24 h RAM ring buffer (`2,880 × 30 s`)** (`8.1 ms` HTTP `getHistory`), and atomic `/tmp/i29prod.prom` updates; Lua `i29pro` handles write/admin operations and fallback.
 - **Physical Button Short-Press (`luci-app-i29-pro/etc/rc.button/reset`) & AP RAM Reclaim (`tools/tune_ap_modules.sh`):** Preserves factory reset (`>= 5 s`) while mapping `< 3 s` presses to toggle stealth green LED (`led_stealth`, default) or Guest/IoT Wi-Fi (`guest_wifi`); `tune_ap_modules.sh --apply` cleanly unloads `16` unused AP-mode modules (`+264 KiB` live `MemAvailable`).
 - **Hardening & ECDSA TLS (`tools/harden_pro.sh`, `tools/i29-health-guard.sh`):** Applies `sysctl` hardening (`/etc/sysctl.d/99-i29-pro.conf`), kernel `iptables` rate-limiting (`i29_ratelimit` on `:22` & `:80/:443`), switches `uhttpd` TLS to fast **ECDSA P-256**, removes legacy `check_ucloud_process.sh`, and runs the 5-minute cron self-healing & thermal/memory guard.
@@ -161,7 +161,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 Measured `--analyze` output on `US_i29V1.0in_V1.0.0.8(1975)ORIG.bin`:
 - **Invariants check:** PASS (`12` critical files + `dnsmasq` user)
 - **Purged vendor bloat:** `217` files = **`3,494,295` B (`~3,412.4 KiB`)** uncompressed
-- **Embedded Pro + LuCI + mbedtls + `i29-pro`:** `35` `.ipk`s (`1,116,215` B) + `8` files = **`2,951,213` B** uncompressed
+- **Embedded Pro + LuCI + mbedtls + `i29-pro`:** `35` `.ipk`s (`1,155,702` B compressed after replacing redundant `libmbedtls12` with `i29acme`) + `8` files (`2.95 MiB` pre-Track-4 baseline uncompressed)
 - **Net uncompressed delta:** **`-543,082` B** (est. `~8.47 MiB` SquashFS → **`~3.53 MiB` free `/overlay`** out of `12.00 MiB`)
 
 ```sh

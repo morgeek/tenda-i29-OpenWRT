@@ -12,7 +12,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 ## Key Features
 
 - **Preserves Factory Wi-Fi 6 & Hardware Offload:** Keeps the stock `4.9.206` kernel, `mtlk.ko` AX3000 (`5 GHz 160 MHz` + `2.4 GHz`), and Intel `ppa_api.ko` / `MPEFW` offload (`2048/2048` entries) intact using `mips_mips32` (non-MIPS16) OpenWrt 19.07.1 packages.
-- **Fast `/pro/` Console + Classic LuCI Material:** Installable PWA (`EN/FR/DE/ES`, `733` keys × 4 langs, dark/light, `⌘K` palette, Kiosk mode) with Setup Wizard, dual-stack IPv6 tables & `br-lan` config, direct Primary SSID / Multi-PSK (`wpa_psk_file`) / QVLAN & PVID Matrix / Radio / TX `%` / MAC filter / LAN / Guest VLAN / Wi-Fi Schedule editors, Walk-Test, and Wi-Fi QR generator.
+- **Fast `/pro/` Console + Classic LuCI Material:** Installable PWA (`EN/FR/DE/ES`, `734` keys × 4 langs, dark/light, `⌘K` palette, Kiosk mode) with Setup Wizard, dual-stack IPv6 tables & `br-lan` config, direct Primary SSID / Multi-PSK (`wpa_psk_file`) / QVLAN & PVID Matrix / Radio / TX `%` / MAC filter / LAN / Guest VLAN / Wi-Fi Schedule editors, Walk-Test, and Wi-Fi QR generator.
 - **Native C Telemetry (`i29prod` v2.0.0):** Zero-fork `nl80211` station polling + direct `/dev/switch_api/{0,1}` GSWIP `ioctl()` RMON/link telemetry (`980 KiB` RSS), 24 h in-RAM ring buffer (`0` flash writes), passive L2 ARP + `.lan` client naming, and Mini-SmokePing.
 - **Hardened & Decloudified Stack:** Dropbear `2026.95` SSH (Ed25519 + ML-KEM-768 PQ KEX), `mbedtls 3.6.8 LTS` TLS 1.3 HTTPS (`redirect_https=1`) + native `i29acme` RFC 8555 ACME DNS-01 client (`31 KiB`, Cloudflare/DuckDNS/deSEC/Webhook), `60 s` anti-lockout `configGuard` + `S09` early-boot rollback, `iptables` rate-limiting, Mini-IDS MAC allowlist, and vendor cloud/cron/15-min RF scan cleanup (`iw_scan.sh`).
 - **Homelab Observability:** Fail-closed Bearer-only Prometheus (`/cgi-bin/metrics`) and JSON (`/cgi-bin/status.json`) endpoints, Grafana dashboard, Home Assistant YAML, and `ntfy.sh` / Webhook push alerts.
@@ -37,7 +37,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 
 | Area | Stock Tenda i29 V1.0 | i29 OpenWrt Pro |
 |---|---|---|
-| **Web UI & Telemetry** | GoAhead HTTP + vendor forms | Minified `/pro/` PWA (`4` langs, `49/49` RPCs) + LuCI Material + `i29prod` C daemon |
+| **Web UI & Telemetry** | GoAhead HTTP + vendor forms | Minified `/pro/` PWA (`4` langs, `54/54` RPCs) + LuCI Material + `i29prod` C daemon |
 | **Remote Access & TLS** | Telnet locked, HTTP only | Dropbear `2026.95` SSH (`:22`, Ed25519 + PQ KEX) + `mbedtls 3.6.8` TLS 1.3 HTTPS (`:443`) + `redirect_https=1` |
 | **Vendor Cloud & Cron** | Cloud daemons, Sunday reboot, 15-min scan | Decloudified (`steerd` local IPC kept), forced reboot & periodic scan removed |
 | **Safety & Rollback** | None | `iptables` rate-limits, `60 s` `configGuard`, `S09` boot rollback, `.tar.gz` backup/restore |
