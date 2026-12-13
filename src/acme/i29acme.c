@@ -72,8 +72,8 @@ typedef struct {
 	int days_left;
 	char subject[192];
 	char issuer[192];
-	char not_before[32];
-	char not_after[32];
+	char not_before[64];
+	char not_after[64];
 	char san_line[256];
 	char error[128];
 } acme_cert_info_t;
@@ -364,6 +364,23 @@ static int acme_valid_provider(const char *p)
 	        strcmp(p, "webhook") == 0);
 }
 
+static void copy_str(char *dst, size_t dst_sz, const char *src)
+{
+	size_t n;
+
+	if (!dst || dst_sz == 0)
+		return;
+	if (!src) {
+		dst[0] = '\0';
+		return;
+	}
+	n = strlen(src);
+	if (n >= dst_sz)
+		n = dst_sz - 1;
+	memcpy(dst, src, n);
+	dst[n] = '\0';
+}
+
 static void acme_base_domain(const char *domain, char *out, size_t out_sz)
 {
 	if (!out || out_sz == 0)
@@ -373,7 +390,7 @@ static void acme_base_domain(const char *domain, char *out, size_t out_sz)
 		return;
 	if (domain[0] == '*' && domain[1] == '.')
 		domain += 2;
-	snprintf(out, out_sz, "%s", domain);
+	copy_str(out, out_sz, domain);
 }
 
 static size_t acme_build_san_ext(const char *domain, uint8_t *der, size_t der_sz)
@@ -540,19 +557,19 @@ static void acme_parse_config_line(const char *line, acme_cfg_t *cfg)
 		if (s >= 5 && s <= 300)
 			cfg->propagation_sec = s;
 	} else if (strcmp(key, "DOMAIN") == 0) {
-		snprintf(cfg->domain, sizeof(cfg->domain), "%s", val);
+		copy_str(cfg->domain, sizeof(cfg->domain), val);
 	} else if (strcmp(key, "EMAIL") == 0) {
-		snprintf(cfg->email, sizeof(cfg->email), "%s", val);
+		copy_str(cfg->email, sizeof(cfg->email), val);
 	} else if (strcmp(key, "PROVIDER") == 0) {
-		snprintf(cfg->provider, sizeof(cfg->provider), "%s", val);
+		copy_str(cfg->provider, sizeof(cfg->provider), val);
 	} else if (strcmp(key, "API_TOKEN") == 0) {
-		snprintf(cfg->api_token, sizeof(cfg->api_token), "%s", val);
+		copy_str(cfg->api_token, sizeof(cfg->api_token), val);
 	} else if (strcmp(key, "ZONE_ID") == 0) {
-		snprintf(cfg->zone_id, sizeof(cfg->zone_id), "%s", val);
+		copy_str(cfg->zone_id, sizeof(cfg->zone_id), val);
 	} else if (strcmp(key, "WEBHOOK_URL") == 0) {
-		snprintf(cfg->webhook_url, sizeof(cfg->webhook_url), "%s", val);
+		copy_str(cfg->webhook_url, sizeof(cfg->webhook_url), val);
 	} else if (strcmp(key, "KID") == 0) {
-		snprintf(cfg->kid, sizeof(cfg->kid), "%s", val);
+		copy_str(cfg->kid, sizeof(cfg->kid), val);
 	}
 }
 
@@ -598,18 +615,22 @@ static int parse_x509_crt_info_text(const char *info, time_t now_utc, acme_cert_
 			while (*val == ' ' || *val == '\t')
 				val++;
 			if (strncmp(line, "issuer name", 11) == 0) {
-				snprintf(ci->issuer, sizeof(ci->issuer), "%s", val);
+				copy_str(ci->issuer, sizeof(ci->issuer), val);
 			} else if (strncmp(line, "subject name", 12) == 0) {
-				snprintf(ci->subject, sizeof(ci->subject), "%s", val);
+				copy_str(ci->subject, sizeof(ci->subject), val);
 			} else if (strncmp(line, "subject alt name", 16) == 0) {
-				snprintf(ci->san_line, sizeof(ci->san_line), "%s", val);
+				copy_str(ci->san_line, sizeof(ci->san_line), val);
 			} else if (strncmp(line, "issued  on", 10) == 0 || strncmp(line, "issued on", 9) == 0) {
-				if (sscanf(val, "%d-%d-%d %d:%d:%d", &nb_y, &nb_m, &nb_d, &nb_H, &nb_M, &nb_S) == 6) {
+				if (sscanf(val, "%d-%d-%d %d:%d:%d", &nb_y, &nb_m, &nb_d, &nb_H, &nb_M, &nb_S) == 6 &&
+				    nb_y >= 1970 && nb_y <= 9999 && nb_m >= 1 && nb_m <= 12 && nb_d >= 1 && nb_d <= 31 &&
+				    nb_H >= 0 && nb_H <= 23 && nb_M >= 0 && nb_M <= 59 && nb_S >= 0 && nb_S <= 60) {
 					snprintf(ci->not_before, sizeof(ci->not_before),
 					         "%04d-%02d-%02d %02d:%02d:%02d", nb_y, nb_m, nb_d, nb_H, nb_M, nb_S);
 				}
 			} else if (strncmp(line, "expires on", 10) == 0) {
-				if (sscanf(val, "%d-%d-%d %d:%d:%d", &na_y, &na_m, &na_d, &na_H, &na_M, &na_S) == 6) {
+				if (sscanf(val, "%d-%d-%d %d:%d:%d", &na_y, &na_m, &na_d, &na_H, &na_M, &na_S) == 6 &&
+				    na_y >= 1970 && na_y <= 9999 && na_m >= 1 && na_m <= 12 && na_d >= 1 && na_d <= 31 &&
+				    na_H >= 0 && na_H <= 23 && na_M >= 0 && na_M <= 59 && na_S >= 0 && na_S <= 60) {
 					snprintf(ci->not_after, sizeof(ci->not_after),
 					         "%04d-%02d-%02d %02d:%02d:%02d", na_y, na_m, na_d, na_H, na_M, na_S);
 					ci->days_left = acme_days_until(na_y, na_m, na_d, na_H, na_M, na_S, now_utc);
@@ -632,7 +653,7 @@ static int parse_x509_crt_info_text(const char *info, time_t now_utc, acme_cert_
 
 static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 {
-	char needle[264];
+	char needle[300];
 
 	if (!ci || !ci->ok || !domain || !*domain)
 		return 0;
@@ -777,7 +798,7 @@ static int http_req(const char *method, const char *url,
 
 static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
 {
-	char tmp[320];
+	char tmp[512];
 	int fd;
 	size_t off = 0;
 
@@ -831,7 +852,7 @@ static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 static void write_status_json(const char *path, const char *stage, const char *action,
                               int ok, const char *msg, int days_left, const char *domain)
 {
-	char e_stage[64], e_act[32], e_msg[256], e_dom[256], buf[1024];
+	char e_stage[64], e_act[32], e_msg[256], e_dom[256], buf[1280];
 	int n;
 
 	json_escape(stage, e_stage, sizeof(e_stage));
@@ -960,7 +981,7 @@ static int jws_sign_es256(mbedtls_pk_context *pk, mbedtls_ctr_drbg_context *ctr_
                           char **jws_out)
 {
 	char e_url[600], e_nonce[256], e_kid[600];
-	char prot_json[1536];
+	char prot_json[2048];
 	char *prot_b64 = NULL, *pay_b64 = NULL, *sig_b64 = NULL, *sign_input = NULL, *out = NULL;
 	uint8_t hash[32], raw_sig[64];
 	mbedtls_mpi r, s;
@@ -1088,7 +1109,7 @@ static int acme_signed_post(acme_ctx_t *ctx, const char *url, const char *payloa
 		if (rc != 0)
 			return -1;
 		if (acme_parse_header(resp_out->headers, "Replay-Nonce", new_nonce, sizeof(new_nonce)))
-			snprintf(ctx->nonce, sizeof(ctx->nonce), "%s", new_nonce);
+			copy_str(ctx->nonce, sizeof(ctx->nonce), new_nonce);
 		if (resp_out->http_code == 400 && resp_out->body && strstr(resp_out->body, "badNonce") && attempt == 0) {
 			http_resp_free(resp_out);
 			continue;
@@ -1165,7 +1186,7 @@ typedef struct {
 static int dns_cloudflare(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
 {
 	http_resp_t resp;
-	char auth_hdr[600], url[512], body[640], e_fqdn[320], e_txt[160];
+	char auth_hdr[600], url[768], body[768], e_fqdn[320], e_txt[160];
 
 	if (!cfg->zone_id[0]) {
 		snprintf(err, err_sz, "Cloudflare provider requires ZONE_ID");
@@ -1203,7 +1224,7 @@ static int dns_cloudflare(const acme_cfg_t *cfg, int add, const char *txt_val, d
 static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
 {
 	http_resp_t resp;
-	char base[256], sub[128], url[1024];
+	char base[256], sub[128], url[1200];
 
 	acme_base_domain(cfg->domain, base, sizeof(base));
 	size_t blen = strlen(base);
@@ -1270,7 +1291,7 @@ static int dns_desec(const acme_cfg_t *cfg, int add, const char *txt_val, dns_st
 static int dns_webhook(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
 {
 	http_resp_t resp;
-	char auth_hdr[600], body[768], e_fqdn[320], e_dom[256], e_txt[160];
+	char auth_hdr[600], body[1024], e_fqdn[320], e_dom[256], e_txt[160];
 
 	if (strncmp(cfg->webhook_url, "https://", 8) != 0) {
 		snprintf(err, err_sz, "Webhook provider requires https:// WEBHOOK_URL");
