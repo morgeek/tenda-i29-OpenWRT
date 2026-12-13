@@ -186,20 +186,6 @@
     if (state.roamEvents.length || state.tab === 'clients') renderRoamEvents();
     if (state.hwData) renderHardwareOverview(state.hwData);
     renderDaemonStats();
-    if (d.steering) {
-      var st = d.steering, sb2 = $('steer-badges');
-      if (sb2) {
-        clearEl(sb2);
-        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
-        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
-        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
-      }
-      if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
-      if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
-      if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
-      if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
-      if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
-    }
     renderAbTable();
   }
 
@@ -2146,7 +2132,9 @@
         var b = document.querySelector('.nav-btn[data-tab="clients"]'); if (b) b.click();
       } });
     });
-    items.filter(function (it) { return !q || (it.lbl + ' ' + it.sub).toLowerCase().indexOf(q) !== -1; }).slice(0, 12).forEach(function (it) {
+    var norm = function (s) { return s.toLowerCase().replace(/[-\s]/g, ''); };
+    var qNorm = norm(q);
+    items.filter(function (it) { return !qNorm || norm(it.lbl + ' ' + it.sub).indexOf(qNorm) !== -1; }).slice(0, 12).forEach(function (it) {
       var btn = ce('button', 'btn btn-sm cmdk-item'); btn.type = 'button';
       btn.appendChild(ce('span', '', it.lbl));
       btn.appendChild(ce('span', 'badge', it.sub));
@@ -2162,9 +2150,18 @@
     if ($('cmdk-input')) $('cmdk-input').focus();
   }
   if ($('cmdk-btn')) $('cmdk-btn').addEventListener('click', openCmdk);
-  if ($('cmdk-input')) $('cmdk-input').addEventListener('input', renderCmdkList);
+  if ($('cmdk-input')) {
+    $('cmdk-input').addEventListener('input', renderCmdkList);
+    $('cmdk-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        var first = $('cmdk-list') && $('cmdk-list').querySelector('.cmdk-item');
+        if (first) { e.preventDefault(); first.click(); }
+      }
+    });
+  }
   document.addEventListener('keydown', function (e) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
+    else if (e.key === 'Escape' && $('cmdk-dialog') && $('cmdk-dialog').open) { $('cmdk-dialog').close(); }
   });
 
   // Boot
