@@ -57,9 +57,14 @@ jobs:
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 luacheck shellcheck && break
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 shellcheck && break
             sleep 5
           done
+          if apt-cache show lua-check >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends lua-check
+          else
+            sudo apt-get install -y --no-install-recommends luarocks && sudo luarocks install luacheck
+          fi
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro
           luacheck --std lua51 --no-max-line-length --no-unused-args --no-redefined --globals arg --disable 211 212 213 542 luci-app-i29-pro/usr/libexec/rpcd/i29pro
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
