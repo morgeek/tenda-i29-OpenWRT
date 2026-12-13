@@ -16,10 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
-      LIBCURL_IPK_URL: https://downloads.openwrt.org/releases/19.07.1/packages/mips_24kc/base/libcurl4_7.66.0-3_mips_24kc.ipk
-      LIBCURL_IPK_SHA256: 5a51f8e40a0ae463b623f6dc415e83c966ecdc356c29f79daf34ed693a2a8f47
-      LIBMBEDTLS_IPK_URL: https://downloads.openwrt.org/releases/19.07.1/packages/mips_24kc/base/libmbedtls12_2.16.12-1_mips_24kc.ipk
-      LIBMBEDTLS_IPK_SHA256: ed24eda5f9cdb2d2e9e192dfc0e1678696d7d8fba0b778b8ed7f7994caac824c
       MBEDTLS_HDR_URL: https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/mbedtls-2.16.3.tar.gz
       CURL_HDR_URL: https://github.com/curl/curl/archive/refs/tags/curl-7_66_0.tar.gz
 
@@ -54,17 +50,9 @@ jobs:
           tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
           rm -f /tmp/sdk.tar.xz
 
-      - name: Prepare OpenWrt link-time .so stubs and upstream headers
+      - name: Prepare upstream headers and unstripped MIPS32 BE link stubs
         run: |
           mkdir -p /tmp/acme-link /tmp/acme-hdr/mbedtls /tmp/acme-hdr/curl
-
-          curl -4 -fSL --retry 3 "$LIBCURL_IPK_URL" -o /tmp/libcurl4.ipk
-          echo "${LIBCURL_IPK_SHA256}  /tmp/libcurl4.ipk" | sha256sum -c -
-          tar -xzOf /tmp/libcurl4.ipk ./data.tar.gz | tar -xz -C /tmp/acme-link
-
-          curl -4 -fSL --retry 3 "$LIBMBEDTLS_IPK_URL" -o /tmp/libmbedtls12.ipk
-          echo "${LIBMBEDTLS_IPK_SHA256}  /tmp/libmbedtls12.ipk" | sha256sum -c -
-          tar -xzOf /tmp/libmbedtls12.ipk ./data.tar.gz | tar -xz -C /tmp/acme-link
 
           curl -4 -fSL --retry 3 "$MBEDTLS_HDR_URL" -o /tmp/mbedtls-hdr.tar.gz
           tar -xzf /tmp/mbedtls-hdr.tar.gz -C /tmp/acme-hdr/mbedtls --strip-components=1
@@ -72,11 +60,67 @@ jobs:
           curl -4 -fSL --retry 3 "$CURL_HDR_URL" -o /tmp/curl-hdr.tar.gz
           tar -xzf /tmp/curl-hdr.tar.gz -C /tmp/acme-hdr/curl --strip-components=1
 
-          rm -f /tmp/libcurl4.ipk /tmp/libmbedtls12.ipk /tmp/mbedtls-hdr.tar.gz /tmp/curl-hdr.tar.gz
-          ln -sf libcurl.so.4 /tmp/acme-link/usr/lib/libcurl.so
-          ln -sf libmbedx509.so.0 /tmp/acme-link/usr/lib/libmbedx509.so
-          ln -sf libmbedcrypto.so.3 /tmp/acme-link/usr/lib/libmbedcrypto.so
-          ls -la /tmp/acme-link/usr/lib/
+          rm -f /tmp/mbedtls-hdr.tar.gz /tmp/curl-hdr.tar.gz
+
+          SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
+          [ -n "$TOOLCHAIN_DIR" ]
+          export STAGING_DIR="$SDK/staging_dir"
+          CC="$TOOLCHAIN_DIR/bin/mips-openwrt-linux-musl-gcc"
+
+          cat > /tmp/acme-link/stub_curl.c << 'EOF'
+          void curl_global_init(void) {}
+          void curl_global_cleanup(void) {}
+          void curl_easy_init(void) {}
+          void curl_easy_setopt(void) {}
+          void curl_easy_perform(void) {}
+          void curl_easy_getinfo(void) {}
+          void curl_easy_cleanup(void) {}
+          void curl_slist_append(void) {}
+          void curl_slist_free_all(void) {}
+          EOF
+
+          cat > /tmp/acme-link/stub_x509.c << 'EOF'
+          void mbedtls_x509_crt_init(void) {}
+          void mbedtls_x509_crt_parse_file(void) {}
+          void mbedtls_x509_crt_parse(void) {}
+          void mbedtls_x509_crt_info(void) {}
+          void mbedtls_x509_crt_free(void) {}
+          void mbedtls_x509write_csr_init(void) {}
+          void mbedtls_x509write_csr_set_md_alg(void) {}
+          void mbedtls_x509write_csr_set_key(void) {}
+          void mbedtls_x509write_csr_set_subject_name(void) {}
+          void mbedtls_x509write_csr_set_extension(void) {}
+          void mbedtls_x509write_csr_der(void) {}
+          void mbedtls_x509write_csr_free(void) {}
+          EOF
+
+          cat > /tmp/acme-link/stub_crypto.c << 'EOF'
+          void mbedtls_pk_init(void) {}
+          void mbedtls_pk_free(void) {}
+          void mbedtls_pk_setup(void) {}
+          void mbedtls_pk_info_from_type(void) {}
+          void mbedtls_pk_parse_keyfile(void) {}
+          void mbedtls_pk_write_key_pem(void) {}
+          void mbedtls_ecp_gen_key(void) {}
+          void mbedtls_ecp_point_write_binary(void) {}
+          void mbedtls_ecdsa_sign(void) {}
+          void mbedtls_mpi_init(void) {}
+          void mbedtls_mpi_free(void) {}
+          void mbedtls_mpi_write_binary(void) {}
+          void mbedtls_sha256_ret(void) {}
+          void mbedtls_ctr_drbg_init(void) {}
+          void mbedtls_ctr_drbg_free(void) {}
+          void mbedtls_ctr_drbg_seed(void) {}
+          void mbedtls_ctr_drbg_random(void) {}
+          void mbedtls_entropy_init(void) {}
+          void mbedtls_entropy_free(void) {}
+          void mbedtls_entropy_func(void) {}
+          EOF
+
+          "$CC" -shared -fPIC -EB -march=mips32 -mno-mips16 -msoft-float -Wl,-soname,libcurl.so.4 /tmp/acme-link/stub_curl.c -o /tmp/acme-link/libcurl.so
+          "$CC" -shared -fPIC -EB -march=mips32 -mno-mips16 -msoft-float -Wl,-soname,libmbedx509.so.0 /tmp/acme-link/stub_x509.c -o /tmp/acme-link/libmbedx509.so
+          "$CC" -shared -fPIC -EB -march=mips32 -mno-mips16 -msoft-float -Wl,-soname,libmbedcrypto.so.3 /tmp/acme-link/stub_crypto.c -o /tmp/acme-link/libmbedcrypto.so
 
       - name: Cross-compile i29acme for MIPS32 BE (no MIPS16, soft-float)
         run: |
@@ -93,7 +137,7 @@ jobs:
             -Wl,--gc-sections -Wl,--as-needed \
             -I/tmp/acme-hdr/mbedtls/include -I/tmp/acme-hdr/curl/include \
             src/acme/i29acme.c \
-            -L/tmp/acme-link/usr/lib -Wl,-rpath-link,/tmp/acme-link/usr/lib \
+            -L/tmp/acme-link \
             -lcurl -lmbedx509 -lmbedcrypto \
             -o /tmp/acme-out/i29acme
 
