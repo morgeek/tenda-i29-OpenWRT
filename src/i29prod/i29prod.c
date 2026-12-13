@@ -1384,7 +1384,7 @@ static void parse_ping_output(const char *buf, struct ping_stat *out)
 
 	p = strstr(buf, "packet loss");
 	if (p) {
-		uint64_t v = 100;
+		unsigned long long v = 100;
 		const char *q = p;
 		while (q > buf && (q[-1] == ' ' || q[-1] == '%'))
 			q--;
