@@ -83,9 +83,9 @@ Software-only enhancements that remain potentially achievable within the locked 
 4. **Multi-PSK (`wpa_psk_file`) Zero-Drop Manager (`Delivered & Verified Live`):**
    - *Delivered:* `manageMultiPsk` (`add`/`delete`/`clear`) in `rpcd/i29pro`, automatic `/etc/hostapd.psk.<iface>` `0600` management, zero-drop `hostapd_cli reload_wpa_psk` hot-reload when active (with `60 s` Guard fallback on initial activation), backup/restore inclusion, full `/pro/` Multi-PSK panel (`en/fr/de/es`), and Playwright E2E coverage.
    - *Hardware finding:* Stock `/usr/sbin/hostapd` omits `dynamic_vlan` and `/lib/netifd/hostapd.sh` binds `wpa_psk_file` to `psk` (`WPA2-PSK`) interfaces only (no per-passphrase dynamic VLAN or `sae` mixed mode on stock binary).
-5. **Full Per-Port Ethernet QVLAN & PVID Editor in `/pro/`:**
-   - *Goal:* Move the remaining stock `qvlan` / OpenWrt switch VLAN matrix controls (`eth1` uplink trunk/tagged VLANs, `eth0_4` access PVID/untagged port, `mgr_vlan`, and per-SSID `vlanid` mapping) directly into `Wi-Fi, VLAN & RF` under `60 s` Config Guard so even complex VLAN topologies never require Classic LuCI.
-   - *Feasibility checks:* Verify exact interaction between `/etc/config/vlan` (`vlan` vendor daemon/script vs `switch_cli` GSWIP `GSW_VLAN_*`), `network` bridge interfaces (`br-lan.<vid>`), and safe rollback snapshots in `do_config_guard`.
+5. **Full Per-Port Ethernet QVLAN & PVID Matrix Editor + Direct GSWIP `/dev/switch_api/{0,1}` `ioctl()` (`Completed & Verified Live`):**
+   - *Delivered (`i29prod` GSWIP `ioctl()`):* Bypassed `switch_cli` process forks for `GSW_RMON_PORT_GET` (`0xc0d04101`, `208 B` 64-bit RMON counters) and `GSW_PORT_LINK_CFG_GET` (`0xc02c520f`, `44 B` link speed/duplex/up) via direct persistent `/dev/switch_api/{0,1}` file descriptors with automatic `switch_cli` fallback, `gswip_direct_ioctl: true` telemetry, and ASan/UBSan big-endian decoder tests (`10/10` suites); verified live side-by-side against `switch_cli` (`> 6.7 GB` Rx / `> 9.1 GB` Tx 64-bit match) on `192.168.1.7`.
+   - *Delivered (`QVLAN Matrix Editor`):* Full `setQvlanConfig` RPC (`54/54`), `/etc/config/vlan` + per-SSID `vlanid` + `ebtables`/interface lockout-proof `60 s` Config Guard rollback, integrated `/pro/` matrix UI (`en/fr/de/es`, `733` keys), and Playwright E2E coverage.
 
 ---
 
