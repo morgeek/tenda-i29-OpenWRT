@@ -60,7 +60,7 @@ async function main() {
     await page.waitForFunction(() => (document.querySelector('#ping-badges')?.textContent || '').includes('192.168.1.1'));
 
     // 1. Overview: symmetric 3x2 KPI grid, SmokePing badges, full-width 3 SVG charts with Y scales, daemon v2.0.0
-    const kpiBoxes = await page.locator('.kpi-grid .kpi').evaluateAll((els) => els.map((e) => {
+    const kpiBoxes = await page.locator('#tab-overview .kpi-grid .kpi').evaluateAll((els) => els.map((e) => {
       const r = e.getBoundingClientRect();
       return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
     }));
