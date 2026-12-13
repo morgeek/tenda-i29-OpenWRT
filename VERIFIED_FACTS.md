@@ -1,6 +1,6 @@
 # Verified Facts & Guarantees — Tenda i29 V1.0 (Source of Truth)
 
-Authoritative technical reference combining **static binary reverse engineering** and **live hardware runtime verification** on **Tenda i29 Hardware V1.0** (`US_i29V1.0in_V1.0.0.8`).
+Authoritative technical reference combining **static binary reverse engineering** and **live hardware runtime verification** strictly for **Tenda i29 Hardware Revision V1.0 ONLY** (upgrade baseline verified coming from the latest stock Tenda firmware **`V1.0.0.8(1975)`**, `US_i29V1.0in_V1.0.0.8(1975)`).
 
 ---
 

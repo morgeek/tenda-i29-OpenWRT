@@ -1,10 +1,15 @@
-# Tenda i29 V1.0 — OpenWrt Pro Toolkit & Custom Hardware Dashboard
+# Tenda i29 Hardware V1.0 — OpenWrt Pro Toolkit & Custom Hardware Dashboard
 
-Clean, hardware-verified toolkit to unlock **Tenda i29 Hardware V1.0** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace the bloated vendor web UI and telemetry services with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, monitor hardware telemetry in **LuCI & Prometheus**, and rebuild a debloated `.bin` firmware image around the factory kernel & Wi-Fi 6 drivers.
+Clean, hardware-verified toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace the bloated vendor web UI and telemetry services with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, monitor hardware telemetry in **LuCI & Prometheus**, and rebuild a debloated `.bin` firmware image around the factory kernel & Wi-Fi 6 drivers.
+
+> [!IMPORTANT]
+> **Strict Hardware & Firmware Compatibility:**
+> - **Hardware revision MUST be `V1.0` ONLY** — check `Hardware Version: V1.0` on the physical router label (`xrx500` / Intel GRX350 + WAV600). Other hardware revisions (e.g., V2.0 or different SoCs) are **incompatible** and flashing this will soft-brick or hard-brick the device.
+> - **Tested upgrade baseline:** The upgrade and firmware builds in this repository were developed and tested specifically coming from the **latest official stock Tenda i29 V1.0 firmware `V1.0.0.8(1975)`** (`US_i29V1.0in_V1.0.0.8(1975)`). Upgrade to official stock `V1.0.0.8(1975)` first if your `V1.0` unit is on an older stock build.
 
 > **Live Interactive Demo (no router required):** Try the full `/pro/` console with synthetic telemetry in your browser on **[GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)** (`EN/FR/DE/ES`, dark/light mode, SVG sparklines, Walk-Test, & Wi-Fi QR generator).
 
-> **Ready-to-flash `.bin` release + clean source repository:** No `.bin` or `.cfg` files are committed to the Git source tree (`*.bin` and `*.cfg` are blocked by `.gitignore` and CI). A ready-to-flash **`i29_pro.bin`** image (built reproducibly via GitHub Actions from official V1.0.0.8, preserving the required proprietary Tenda/Intel kernel and Wi-Fi 6 drivers to prevent e-waste) is attached directly to the **[v3.0.0 GitHub Release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v3.0.0)**.
+> **Ready-to-flash `.bin` release + clean source repository:** No `.bin` or `.cfg` files are committed to the Git source tree (`*.bin` and `*.cfg` are blocked by `.gitignore` and CI). A ready-to-flash **`i29_pro.bin`** image (built reproducibly via GitHub Actions from official stock **`V1.0.0.8(1975)`**, preserving the required proprietary Tenda/Intel kernel and Wi-Fi 6 drivers to prevent e-waste) is attached directly to the **[v3.0.0 GitHub Release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v3.0.0)**.
 
 > **Reference source of truth:** See [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) for binary proofs, live hardware measurements, and invariants.
 
@@ -115,7 +120,7 @@ tools/
    ```sh
    sha256sum -c i29_pro.bin.sha256
    ```
-2. Connect over **wired Ethernet** with stable power and perform a fresh reboot of your Tenda i29 V1.0.
+2. Verify on the router label that your unit is strictly **Hardware Revision `V1.0`** running the **latest official stock Tenda firmware `V1.0.0.8(1975)`** (update to stock `V1.0.0.8(1975)` first if needed), then connect over **wired Ethernet** with stable power and perform a fresh reboot.
 3. Open the **stock Tenda web UI firmware upgrade page** and upload `i29_pro.bin` directly. *(Your factory settings will be reset; web upgrades never touch U-Boot, `ubootconfigA/B`, or `calibration`.)*
 4. Wait ~90 seconds for the reboot, then sign in at **`https://<ROUTER_IP>/pro/`** (or Classic LuCI at `/cgi-bin/luci/`, or SSH `root@<ROUTER_IP>`) using username **`root`** and password **`Tenda`**, and change the root password right away.
 
@@ -124,12 +129,12 @@ tools/
 ### Option 2 — Build Your Own `.bin` on GitHub Actions (No Linux Needed)
 
 1. **Fork** this repository.
-2. In your fork: **Actions → "Build Pro Firmware (.bin)" → Run workflow**, and provide a direct URL of the **official Tenda i29 V1.0 firmware** (plus optional SHA-256). Add an optional repository secret `ROOT_PW` if you want a custom password instead of `Tenda`.
+2. In your fork: **Actions → "Build Pro Firmware (.bin)" → Run workflow**, and provide a direct URL of the **official stock Tenda i29 Hardware V1.0 firmware `V1.0.0.8(1975)`** (plus optional SHA-256). Add an optional repository secret `ROOT_PW` if you want a custom password instead of `Tenda`.
 3. Download the **`i29-pro-firmware`** artifact (`i29_pro.bin` + `.sha256`) and flash it from the stock Tenda web UI over wired Ethernet.
 
 ### Option 3 — Manual Local Build / Package-by-Package Install
 
-1. **Supply your own official Tenda i29 V1.0 `.bin`** (keep it outside this repository) and build the minimal Telnet-enabling image (`--b256` recommended, default root password `Tenda`):
+1. **Supply your own official stock Tenda i29 Hardware V1.0 `V1.0.0.8(1975)` `.bin`** (keep it outside this repository) and build the minimal Telnet-enabling image (`--b256` recommended, default root password `Tenda`):
    ```sh
    sudo -E python3 -I build_final.py \
        US_i29V1.0in_V1.0.0.8_ORIG.bin US_i29V1.0in_V1.0.0.8_telnet_b256.bin
@@ -150,6 +155,7 @@ tools/
 
 ## Recovery & Safety Warning
 
+- **Strict Hardware Revision `V1.0` ONLY:** Check the router label before downloading or flashing anything. Other hardware revisions are unsupported and incompatible. Upgrades were validated coming specifically from the **latest stock Tenda V1.0 firmware `V1.0.0.8(1975)`**.
 - Flashing third-party or modified firmware carries inherent risk and can soft-brick a device if interrupted or misconfigured.
 - SPI NOR flash layout (`16 MiB`): `512k(uboot), 128k(ubootconfigA), 128k(ubootconfigB), 256k(calibration), 2m(kernel), 12m(rootfs), -(res)`.
 - **Web upgrades (`flash_upgradefw_ap`) never touch `uboot`, `ubootconfigA/B`, or `calibration`.**

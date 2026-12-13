@@ -1,6 +1,6 @@
 # OpenWrt Pro Stack, Deployment & Clean Firmware Builder
 
-Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), live post-flash deployment guide, Prometheus exporter setup, Multi-SSID/VLAN helper, and debloated firmware generator.
+Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), live post-flash deployment guide, Prometheus exporter setup, Multi-SSID/VLAN helper, and debloated firmware generator — **strictly for Tenda i29 Hardware Revision `V1.0` ONLY**, with the upgrade path tested coming from the latest stock Tenda firmware **`V1.0.0.8(1975)`**.
 
 ---
 
