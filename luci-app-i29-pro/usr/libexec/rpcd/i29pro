@@ -17,6 +17,27 @@ local function writefile_atomic(path, val)
 	return os.rename(tmp, path) and true or false
 end
 
+local function writefile_direct(path, val)
+	local f = io.open(path, "w")
+	if not f then return false end
+	f:write(val)
+	f:close()
+	return true
+end
+
+local function exec_out(cmd)
+	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
+	if not p then return "" end
+	local out = p:read("*a") or ""
+	p:close()
+	return out
+end
+
+local function unquote(v)
+	if not v then return "" end
+	return (v:gsub("^'(.*)'$", "%1"):gsub('^"(.*)"$', "%1"))
+end
+
 local function read_known_macs()
 	local raw = fs.readfile("/etc/i29pro_known_macs") or ""
 	local list = {}
@@ -40,27 +61,6 @@ local function read_steering_cfg()
 		td_enable  = (unquote(tu:match("td_band_steer%.td_band_steer%.enable=([^\n]+)")) == "1"),
 		td_rssi_5g = tonumber(unquote(tu:match("td_band_steer%.td_band_steer%.rssi_lmt_5g=([^\n]+)"))) or -75
 	}
-end
-
-local function writefile_direct(path, val)
-	local f = io.open(path, "w")
-	if not f then return false end
-	f:write(val)
-	f:close()
-	return true
-end
-
-local function exec_out(cmd)
-	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
-	if not p then return "" end
-	local out = p:read("*a") or ""
-	p:close()
-	return out
-end
-
-local function unquote(v)
-	if not v then return "" end
-	return (v:gsub("^'(.*)'$", "%1"):gsub('^"(.*)"$', "%1"))
 end
 
 local function read_cache(path, ttl)
