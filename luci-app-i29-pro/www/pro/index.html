@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0969da">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -52,10 +52,14 @@
   </section>
 
   <div id="app-shell" class="shell" hidden>
-    <aside class="sidebar">
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+    <aside id="sidebar" class="sidebar">
       <div class="side-head">
-        <div class="side-title">Morgeek's i29 Pro</div>
-        <div class="side-sub">Tenda i29 V1.0 • GRX350 AX3000</div>
+        <div>
+          <div class="side-title">Morgeek's i29 Pro</div>
+          <div class="side-sub">Tenda i29 V1.0 • GRX350 AX3000</div>
+        </div>
+        <button id="drawer-close-btn" type="button" class="btn btn-sm drawer-close" aria-label="Close navigation menu" data-i18n-aria="aria_menu_close">✕</button>
       </div>
       <nav aria-label="Primary" data-i18n-aria="aria_nav_primary" class="nav-list">
         <div class="nav-grp" data-i18n="nav_grp_status">Status</div>
@@ -85,10 +89,12 @@
     <div class="main-col">
       <header class="topbar">
         <div class="top-left">
+          <button id="menu-btn" type="button" class="btn btn-sm menu-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar" data-i18n-aria="aria_menu_open"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 3.5h12v1.5H2V3.5zm0 3.75h12v1.5H2v-1.5zm0 3.75h12v1.5H2V11z"/></svg></button>
           <h1 id="page-title">Overview</h1>
           <span id="live-pill" class="live-pill"><i class="dot" aria-hidden="true"></i><span id="live-ms">— ms</span></span>
+          <button id="more-actions-btn" type="button" class="btn btn-sm more-actions-btn" aria-label="More actions" aria-expanded="false" aria-controls="top-actions" data-i18n-aria="aria_more_actions">⋯</button>
         </div>
-        <div class="top-actions">
+        <div id="top-actions" class="top-actions">
           <button id="cmdk-btn" type="button" class="btn btn-sm" title="Cmd/Ctrl+K">⌘K</button>
           <button id="alerts-btn" type="button" class="btn btn-sm" data-i18n="alerts_btn">Alerts</button>
           <button id="kiosk-btn" type="button" class="btn btn-sm" data-i18n="kiosk_btn">Kiosk</button>
@@ -178,7 +184,9 @@
               <h2 data-i18n="topo_title">Live Hardware &amp; RF Topology</h2>
               <div class="legend" id="topo-legend"></div>
             </div>
-            <svg id="topo-svg" class="topo-svg" viewBox="0 0 860 270" role="img" aria-label="Live Hardware and RF Topology Map" data-i18n-aria="topo_title"></svg>
+            <div class="topo-scroll" tabindex="0" role="region" aria-label="Live Hardware and RF Topology Map" data-i18n-aria="topo_title">
+              <svg id="topo-svg" class="topo-svg" viewBox="0 0 860 270" role="img" aria-label="Live Hardware and RF Topology Map" data-i18n-aria="topo_title"></svg>
+            </div>
           </article>
           <div class="grid-2">
             <article class="card">
@@ -637,7 +645,7 @@
                 <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz (radio1 / wlan2)</option><option value="24g">2.4 GHz (radio0 / wlan0)</option></select></label>
                 <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
                 <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
-                <div class="field col-span-2">
+                <div class="field col-full">
                   <span id="rcfg-tx-lbl"><span data-i18n="txp_pct_lbl">TX Power</span>: <strong id="rcfg-txp-val" class="mono">100% (16 dBm)</strong></span>
                   <input id="rcfg-txp" type="range" min="10" max="100" step="1" value="100" aria-labelledby="rcfg-tx-lbl">
                   <div class="row-gap txp-presets">

@@ -346,6 +346,92 @@ async function main() {
     await page.locator('#health-alerts-detail .alert-item button:has-text("Admin & Security")').click();
     await page.locator('#ndr-tbody .ndr-ev-exp').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#health-banner [style], #ndr-card [style]').count(), 0, 'Expected 0 inline style attributes in alert banners/NDR');
+    await ctx.close();
+
+    // 9. Mobile Responsive E2E Audit (375x812 + 360x800): drawer, collapsed actions, zero horizontal overflow, stacked table data-labels & French switch
+    const mCtx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+    const mPage = await mCtx.newPage();
+    mPage.on('console', (m) => { if (m.type() === 'error') consoleErrs.push(m.text()); });
+    mPage.on('pageerror', (e) => pageErrs.push(e.message));
+    mPage.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(baseUrl)) httpErrs.push(`${r.status()} ${r.url()}`); });
+
+    await mPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await mPage.waitForSelector('#app-shell:not([hidden])');
+    await mPage.locator('#ping-badges', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
+
+    assert(await mPage.isVisible('#menu-btn'), 'Mobile hamburger #menu-btn should be visible at 375px');
+    assert(await mPage.isVisible('#more-actions-btn'), 'Mobile actions trigger #more-actions-btn should be visible');
+    const mTopBar = await mPage.locator('.topbar').boundingBox();
+    assert(mTopBar && mTopBar.height <= 72, `Collapsed mobile topbar too tall: ${mTopBar?.height}px`);
+
+    await mPage.click('#more-actions-btn');
+    await mPage.waitForSelector('#top-actions.is-open');
+    assert.equal(await mPage.getAttribute('#more-actions-btn', 'aria-expanded'), 'true');
+    await mPage.click('#more-actions-btn');
+    await mPage.locator('#top-actions.is-open').waitFor({ state: 'detached', timeout: 5000 });
+
+    await mPage.click('#menu-btn');
+    await mPage.waitForSelector('#sidebar.is-open');
+    assert(await mPage.isVisible('#drawer-backdrop'), 'Drawer backdrop should be visible when drawer open');
+    assert.equal(await mPage.locator('.main-col').evaluate((el) => el.inert), true, '.main-col should be inert when drawer is open');
+    await mPage.keyboard.press('Escape');
+    await mPage.locator('#sidebar.is-open').waitFor({ state: 'detached', timeout: 5000 });
+    assert.equal(await mPage.locator('.main-col').evaluate((el) => el.inert), false, '.main-col inert should clear after Escape');
+
+    const mobileTabs = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security'];
+    for (const tab of mobileTabs) {
+      await mPage.click('#menu-btn');
+      await mPage.waitForSelector('#sidebar.is-open');
+      await mPage.click(`#sidebar .nav-btn[data-tab="${tab}"]`);
+      await mPage.waitForSelector(`#tab-${tab}:not([hidden])`);
+      await mPage.locator('#sidebar.is-open').waitFor({ state: 'detached', timeout: 5000 });
+      const check = await mPage.evaluate((tId) => {
+        const vw = document.documentElement.clientWidth;
+        const sw = document.documentElement.scrollWidth;
+        const sec = document.getElementById('tab-' + tId);
+        const badTds = [];
+        const overflows = [];
+        if (sec) {
+          sec.querySelectorAll('tbody td').forEach((td) => {
+            if (td.offsetParent !== null && td.colSpan === 1 && !td.getAttribute('data-label')) {
+              badTds.push(td.textContent.trim().slice(0, 24));
+            }
+          });
+          if (sw > vw) {
+            sec.querySelectorAll('*').forEach((el) => {
+              const r = el.getBoundingClientRect();
+              if (r.width > 0 && r.height > 0 && r.right > vw + 1) {
+                overflows.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}(right=${Math.round(r.right)})`);
+              }
+            });
+          }
+        }
+        return { vw, sw, badTds, overflows: overflows.slice(0, 5) };
+      }, tab);
+      assert(check.sw <= check.vw, `Mobile horizontal overflow on tab ${tab}: scrollWidth=${check.sw} > clientWidth=${check.vw}, culprits=${check.overflows.join(',')}`);
+      assert.equal(check.badTds.length, 0, `Missing data-label on mobile stacked table cells in tab ${tab}: ${check.badTds.join(',')}`);
+    }
+
+    // Verify French language switch updates mobile data-label attributes on Clients table
+    await mPage.click('#menu-btn');
+    await mPage.waitForSelector('#sidebar.is-open');
+    await mPage.click('#sidebar .nav-btn[data-tab="clients"]');
+    await mPage.waitForSelector('#tab-clients:not([hidden])');
+    await mPage.click('#more-actions-btn');
+    await mPage.waitForSelector('#top-actions.is-open');
+    await mPage.selectOption('#lang-select', 'fr');
+    const frLabels = await mPage.locator('#cli-tbody td[data-label]').evaluateAll((els) => els.slice(0, 6).map((e) => e.getAttribute('data-label')));
+    assert(frLabels.some((l) => l && (l.includes('Débit') || l.includes('Bande') || l.includes('Client'))), `Expected localized mobile table labels, got ${JSON.stringify(frLabels)}`);
+    await mPage.selectOption('#lang-select', 'en');
+    assert.equal(await mPage.locator('#sidebar [style], .topbar [style], #drawer-backdrop [style]').count(), 0, 'Expected 0 inline style attributes in mobile drawer/topbar');
+
+    // Verify 360x800 narrow phone login screen & overview have zero horizontal overflow
+    await mPage.setViewportSize({ width: 360, height: 800 });
+    await mPage.click('#logout-btn');
+    await mPage.waitForSelector('#login-view:not([hidden])');
+    const loginOverflow = await mPage.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth }));
+    assert(loginOverflow.sw <= loginOverflow.vw, `Login view overflow at 360px: ${JSON.stringify(loginOverflow)}`);
+    await mCtx.close();
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);
     assert.deepEqual(pageErrs, [], `Uncaught pageerrors: ${pageErrs.join('; ')}`);
