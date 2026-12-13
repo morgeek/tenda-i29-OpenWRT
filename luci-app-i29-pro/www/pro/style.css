@@ -272,6 +272,7 @@ body.is-kiosk .kpi-val { font-size: 28px; }
 .topo-edge-lbl { fill: var(--muted); font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .hw-inspector { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; }
 .wav-sub-card { padding: 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
+.qr-box svg { width: 148px; height: 148px; border-radius: 6px; flex-shrink: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

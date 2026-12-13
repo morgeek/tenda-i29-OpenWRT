@@ -38,6 +38,10 @@
         <span data-i18n="password">Password</span>
         <input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus>
       </label>
+      <label id="login-totp-wrap" class="field" hidden>
+        <span data-i18n="totp_code_lbl">2FA TOTP Code (6 digits)</span>
+        <input id="login-totp" name="totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+      </label>
       <button id="login-btn" type="submit" class="btn btn-primary btn-block" data-i18n="sign_in">Sign In</button>
       <div class="login-foot">
         <a href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
@@ -223,6 +227,10 @@
               <button id="ids-approve-btn" type="button" class="btn btn-sm btn-primary" data-i18n="ids_approve_all">Approve All Known</button>
               <button id="ids-clear-btn" type="button" class="btn btn-sm" data-i18n="ids_reset">Reset IDS</button>
             </div>
+          </div>
+          <div class="card toolbar" id="paused-bar" hidden>
+            <span id="paused-status" class="badge badge-bad">—</span>
+            <button id="paused-clear-btn" type="button" class="btn btn-sm" data-i18n="pause_resume_all">Resume All</button>
           </div>
           <div id="cli-rf-alerts" class="banner banner-warn" role="status" hidden></div>
           <div class="card table-card">
@@ -757,6 +765,29 @@
               </table>
             </div>
           </article>
+          <article id="fleet-card" class="card">
+            <div class="card-head">
+              <h2 data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
+              <button id="fleet-poll-btn" type="button" class="btn btn-sm btn-primary" data-i18n="fleet_poll_btn">Poll Fleet</button>
+            </div>
+            <p class="muted" data-i18n="fleet_desc">Monitor multiple i29 Pro APs over LAN HTTPS + Bearer /status.json directly from this console (RFC1918 LAN IPs only).</p>
+            <div tabindex="0" role="region" aria-labelledby="fleet-cap" class="table-wrapper mb-10">
+              <table>
+                <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">Federated Multi-AP Fleet</caption>
+                <thead><tr><th data-i18n="fleet_ap">AP Name / Host</th><th data-i18n="th_state">Status</th><th data-i18n="kpi_temp">Radio Temp</th><th data-i18n="kpi_cpu">CPU Usage</th><th>5G / 2.4G</th><th data-i18n="kpi_sta">Clients</th><th data-i18n="th_action">Action</th></tr></thead>
+                <tbody id="fleet-tbody"></tbody>
+              </table>
+            </div>
+            <form id="fleet-form" class="guest-grid">
+              <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
+              <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
+              <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
+              <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
+              <div class="row-gap">
+                <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
+              </div>
+            </form>
+          </article>
         </section>
 
         <!-- 7. FIREWALL -->
@@ -1033,6 +1064,55 @@
               </div>
             </article>
           </div>
+          <div class="grid-2">
+            <article id="ndr-card" class="card">
+              <h2 data-i18n="ndr_title">Passive C Mini-NDR Radar (L2/DHCP)</h2>
+              <p class="muted" data-i18n="ndr_desc">Real-time BPF-filtered LAN anomaly detection inside i29prod (ARP spoofing / IP conflicts and rogue DHCP servers).</p>
+              <div id="ndr-badges" class="badges-wrap mb-10"></div>
+              <div tabindex="0" role="region" aria-labelledby="ndr-cap" class="table-wrapper">
+                <table>
+                  <caption id="ndr-cap" class="sr-only" data-i18n="ndr_title">Passive Mini-NDR events</caption>
+                  <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_event">Event</th><th data-i18n="th_detail">Detail</th></tr></thead>
+                  <tbody id="ndr-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+            <article id="totp-card" class="card">
+              <div class="card-head">
+                <h2 data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
+                <span id="totp-state-badge" class="badge">—</span>
+              </div>
+              <p class="muted" data-i18n="totp_desc">Protect /pro/ web console logins with a 6-digit authenticator app (Apple Passwords, Google Auth, 1Password).</p>
+              <div class="row-gap mb-10">
+                <button id="totp-setup-btn" type="button" class="btn btn-sm btn-primary" data-i18n="totp_setup_btn">Generate 2FA QR</button>
+              </div>
+              <div id="totp-enroll-box" hidden>
+                <div id="totp-qr" class="qr-box"></div>
+                <p class="muted mono fs-12"><span data-i18n="totp_secret_lbl">Base32 Key:</span> <strong id="totp-secret">—</strong></p>
+                <form id="totp-enable-form" class="diag-form">
+                  <input id="totp-enable-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
+                  <button id="totp-enable-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="totp_enable_btn">Verify &amp; Enable 2FA</button>
+                </form>
+              </div>
+              <form id="totp-disable-form" class="diag-form" hidden>
+                <input id="totp-disable-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
+                <button id="totp-disable-btn" type="submit" class="btn btn-sm btn-danger" data-i18n="totp_disable_btn">Disable 2FA</button>
+              </form>
+            </article>
+          </div>
+          <article id="audit-card" class="card table-card">
+            <div class="card-head">
+              <h2 data-i18n="audit_title">Security &amp; Configuration Audit Log</h2>
+              <button id="audit-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="audit-cap" class="table-wrapper">
+              <table>
+                <caption id="audit-cap" class="sr-only" data-i18n="audit_title">Audit log</caption>
+                <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_action">Action</th><th data-i18n="th_detail">Detail</th></tr></thead>
+                <tbody id="audit-tbody"></tbody>
+              </table>
+            </div>
+          </article>
         </section>
       </main>
     </div>

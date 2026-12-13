@@ -190,4 +190,23 @@ if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 	done
 fi
 
+# 11. Restore L2 ebtables pause rules if /etc/i29pro_paused_macs is populated and chain missing
+PAUSE_FILE="/etc/i29pro_paused_macs"
+if [ -s "$PAUSE_FILE" ] && command -v ebtables >/dev/null 2>&1; then
+	if ! ebtables -t filter -L i29_pause >/dev/null 2>&1; then
+		ebtables -t filter -N i29_pause 2>/dev/null || true
+		ebtables -t filter -F i29_pause 2>/dev/null || true
+		while IFS= read -r _pmac; do
+			case "$_pmac" in
+				??:??:??:??:??:??)
+					ebtables -t filter -A i29_pause -s "$_pmac" -j DROP 2>/dev/null || true
+					ebtables -t filter -A i29_pause -d "$_pmac" -j DROP 2>/dev/null || true
+					;;
+			esac
+		done < "$PAUSE_FILE"
+		ebtables -t filter -L FORWARD 2>/dev/null | grep -q 'i29_pause' || ebtables -t filter -I FORWARD 1 -j i29_pause 2>/dev/null || true
+		logger -t i29-health "Restored L2 i29_pause ebtables rules from $PAUSE_FILE"
+	fi
+fi
+
 exit 0

@@ -176,6 +176,203 @@ local function read_known_macs()
 	return list
 end
 
+local function read_mac_list(path)
+	local raw = fs.readfile(path) or ""
+	local list = {}
+	for line in raw:gmatch("[^\r\n]+") do
+		local m = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*$")
+		if m then list[#list + 1] = m:lower() end
+	end
+	return list
+end
+
+local function read_paused_macs()
+	return read_mac_list("/etc/i29pro_paused_macs")
+end
+
+local function apply_ebtables_pause(list)
+	exec_out("ebtables -t filter -D FORWARD -j i29_pause 2>/dev/null || true")
+	exec_out("ebtables -t filter -F i29_pause 2>/dev/null || true")
+	if #list == 0 then
+		exec_out("ebtables -t filter -X i29_pause 2>/dev/null || true")
+		return
+	end
+	exec_out("ebtables -t filter -N i29_pause 2>/dev/null || true")
+	for _, mac in ipairs(list) do
+		exec_out(string.format("ebtables -t filter -A i29_pause -s %s -j DROP && ebtables -t filter -A i29_pause -d %s -j DROP", mac, mac))
+	end
+	exec_out("ebtables -t filter -I FORWARD 1 -j i29_pause 2>/dev/null || true")
+end
+
+local function audit_log(action, detail)
+	local path = "/etc/i29pro_audit.log"
+	local raw = fs.readfile(path) or ""
+	local lines = {}
+	for line in raw:gmatch("[^\r\n]+") do
+		lines[#lines + 1] = line
+	end
+	local enc = json.stringify({ ts = os.time(), action = tostring(action), detail = tostring(detail or "") })
+	if enc then lines[#lines + 1] = enc end
+	while #lines > 100 do
+		table.remove(lines, 1)
+	end
+	writefile_atomic(path, table.concat(lines, "\n") .. "\n", 600)
+end
+
+local function safe_audit_summary(method, args, res)
+	if method == "setPrimarySsid" then return string.format("band=%s ssid=%s", tostring(args.band or ""), tostring(args.ssid or ""))
+	elseif method == "setRadioConfig" then return string.format("band=%s ch=%s ht=%s tx=%s", tostring(args.band or ""), tostring(args.channel or ""), tostring(args.htmode or ""), tostring(args.txpower or ""))
+	elseif method == "csaSwitchChannel" then return string.format("band=%s freq=%s bw=%s", tostring(args.band or ""), tostring(res.freq or ""), tostring(res.bw_mhz or ""))
+	elseif method == "steerStation" then return string.format("%s -> ch %s", tostring(args.mac or ""), tostring(res.target_channel or ""))
+	elseif method == "managePausedMacs" then return string.format("%s %s", tostring(args.action or ""), tostring(args.mac or "all"))
+	elseif method == "manageTotp" then return string.format("action=%s", tostring(args.action or ""))
+	elseif method == "manageFleetPeers" then return string.format("%s %s", tostring(args.action or ""), tostring(args.host or args.id or ""))
+	elseif method == "manageSshKey" then return string.format("action=%s", tostring(args.action or ""))
+	elseif method == "setRootPassword" then return "password updated"
+	elseif method == "setHttpsRedirect" then return "redirect_https=" .. tostring(args.enabled == true)
+	elseif method == "setDeviceMode" then return "mode=" .. tostring(args.mode or "")
+	elseif method == "setLanConfig" then return string.format("proto=%s ip=%s", tostring(args.proto or ""), tostring(args.ipaddr or ""))
+	elseif method == "setIpv6Config" then return "mode=" .. tostring(args.mode or "")
+	elseif method == "setQvlanConfig" then return "enable=" .. tostring(args.enabled == true) .. " list=" .. tostring(args.vlanlist or "")
+	elseif method == "manageMultiPsk" then return string.format("%s %s %s", tostring(args.action or ""), tostring(args.section or ""), tostring(args.label or ""))
+	elseif method == "setAcmeConfig" then return string.format("en=%s dom=%s", tostring(args.enabled == true), tostring(args.domain or ""))
+	elseif method == "setMacFilter" then return string.format("%s mode=%s", tostring(args.section or ""), tostring(args.mode or ""))
+	elseif method == "setBandSteering" then return "enable=" .. tostring(args.enable == true)
+	elseif method == "configureGuestSsid" then return string.format("band=%s en=%s", tostring(args.band or ""), tostring(args.enabled == true))
+	elseif method == "uploadTlsCert" then return "custom cert installed"
+	elseif method == "restoreBackup" then return "archive restored"
+	end
+	return "ok"
+end
+
+local B32_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+local function base32_encode(bytes)
+	local out, buf, bits = {}, 0, 0
+	for i = 1, #bytes do
+		buf = buf * 256 + bytes:byte(i)
+		bits = bits + 8
+		while bits >= 5 do
+			bits = bits - 5
+			local idx = math.floor(buf / (2 ^ bits)) % 32 + 1
+			out[#out + 1] = B32_ALPHA:sub(idx, idx)
+			buf = buf % (2 ^ bits)
+		end
+	end
+	if bits > 0 then
+		local idx = (buf * (2 ^ (5 - bits))) % 32 + 1
+		out[#out + 1] = B32_ALPHA:sub(idx, idx)
+	end
+	return table.concat(out)
+end
+
+local function base32_decode(s)
+	s = tostring(s or ""):upper():gsub("[^A-Z2-7]", "")
+	local out, buf, bits = {}, 0, 0
+	for i = 1, #s do
+		local idx = B32_ALPHA:find(s:sub(i, i), 1, true)
+		if idx then
+			buf = buf * 32 + (idx - 1)
+			bits = bits + 5
+			if bits >= 8 then
+				bits = bits - 8
+				out[#out + 1] = string.char(math.floor(buf / (2 ^ bits)) % 256)
+				buf = buf % (2 ^ bits)
+			end
+		end
+	end
+	return table.concat(out)
+end
+
+local function sha1_raw(msg)
+	local bit = require("nixio").bit
+	local band, bor, bxor = bit.band, bit.bor, bit.bxor
+	local function rol(v, n)
+		v = v % 4294967296
+		local cut = 2 ^ (32 - n)
+		return (v % cut) * (2 ^ n) + math.floor(v / cut)
+	end
+	local mlen = #msg
+	msg = msg .. "\128" .. string.rep("\0", (55 - mlen) % 64)
+	local blen = mlen * 8
+	local hi = math.floor(blen / 4294967296)
+	local lo = blen % 4294967296
+	local function u32be(v)
+		v = v % 4294967296
+		return string.char(math.floor(v / 16777216) % 256, math.floor(v / 65536) % 256, math.floor(v / 256) % 256, v % 256)
+	end
+	msg = msg .. u32be(hi) .. u32be(lo)
+	local h0, h1, h2, h3, h4 = 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0
+	local w = {}
+	for c = 1, #msg, 64 do
+		for i = 0, 15 do
+			local o = c + i * 4
+			local b1, b2, b3, b4 = msg:byte(o, o + 3)
+			w[i] = ((b1 * 256 + b2) * 256 + b3) * 256 + b4
+		end
+		for i = 16, 79 do
+			w[i] = rol(bxor(w[i-3], w[i-8], w[i-14], w[i-16]), 1)
+		end
+		local a, b, cc, d, e = h0, h1, h2, h3, h4
+		for i = 0, 79 do
+			local f, k
+			if i <= 19 then f = bor(band(b, cc), band(0xffffffff - band(b, 0xffffffff), d)); k = 0x5A827999
+			elseif i <= 39 then f = bxor(b, cc, d); k = 0x6ED9EBA1
+			elseif i <= 59 then f = bor(band(b, cc), band(b, d), band(cc, d)); k = 0x8F1BBCDC
+			else f = bxor(b, cc, d); k = 0xCA62C1D6 end
+			local tmp = (rol(a, 5) + band(f, 0xffffffff) + band(e, 0xffffffff) + k + band(w[i], 0xffffffff)) % 4294967296
+			e = d; d = cc; cc = rol(b, 30); b = a; a = tmp
+		end
+		h0 = (h0 + a) % 4294967296; h1 = (h1 + b) % 4294967296
+		h2 = (h2 + cc) % 4294967296; h3 = (h3 + d) % 4294967296; h4 = (h4 + e) % 4294967296
+	end
+	return u32be(h0) .. u32be(h1) .. u32be(h2) .. u32be(h3) .. u32be(h4)
+end
+
+local function hmac_sha1(key, data)
+	local bit = require("nixio").bit
+	if #key > 64 then key = sha1_raw(key) end
+	if #key < 64 then key = key .. string.rep("\0", 64 - #key) end
+	local ipad, opad = {}, {}
+	for i = 1, 64 do
+		local kb = key:byte(i)
+		ipad[i] = string.char(bit.bxor(kb, 0x36))
+		opad[i] = string.char(bit.bxor(kb, 0x5c))
+	end
+	return sha1_raw(table.concat(opad) .. sha1_raw(table.concat(ipad) .. data))
+end
+
+local function totp_code_for_step(secret_raw, step)
+	local hi = math.floor(step / 4294967296)
+	local lo = step % 4294967296
+	local ctr = string.char(
+		math.floor(hi / 16777216) % 256, math.floor(hi / 65536) % 256, math.floor(hi / 256) % 256, hi % 256,
+		math.floor(lo / 16777216) % 256, math.floor(lo / 65536) % 256, math.floor(lo / 256) % 256, lo % 256
+	)
+	local digest = hmac_sha1(secret_raw, ctr)
+	local off = (digest:byte(20) % 16) + 1
+	local b0, b1, b2, b3 = digest:byte(off, off + 3)
+	local bin = (((b0 % 128) * 256 + b1) * 256 + b2) * 256 + b3
+	return string.format("%06d", bin % 1000000)
+end
+
+local function totp_verify(secret_b32, code, now_ts)
+	code = tostring(code or ""):gsub("%s+", "")
+	if not code:match("^%d%d%d%d%d%d$") then return false end
+	local raw = base32_decode(secret_b32)
+	if #raw < 10 then return false end
+	local step = math.floor((now_ts or os.time()) / 30)
+	for d = -1, 1 do
+		if totp_code_for_step(raw, step + d) == code then return true end
+	end
+	return false
+end
+
+local function valid_rfc1918_ip(ip)
+	local a, b, _, _ = valid_ipv4(ip)
+	if not valid_host_ipv4(ip) then return false end
+	return (a == 10) or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
+end
+
 local function read_steering_cfg()
 	local su = exec_out("uci show steerd")
 	local tu = exec_out("uci show td_band_steer")
@@ -1318,6 +1515,7 @@ local function get_status()
 	st.multi_psk     = slow.multi_psk
 	st.wifi_schedule = read_wifi_schedule()
 	st.known_macs    = read_known_macs()
+	st.paused_macs   = read_paused_macs()
 	st.device_mode   = read_device_mode()
 	if st.security and fs.stat("/var/run/i29acme.pid") then
 		st.security.acme = read_acme_status()
@@ -1659,6 +1857,9 @@ local methods = {
 				"etc/i29pro_metrics.token",
 				"etc/i29pro_webhook.url",
 				"etc/i29pro_known_macs",
+				"etc/i29pro_paused_macs",
+				"etc/i29pro_totp.secret",
+				"etc/i29pro_fleet.json",
 				"etc/i29pro_button.mode",
 				"etc/hostapd.psk.radio1_0",
 				"etc/hostapd.psk.radio0_0",
@@ -3892,6 +4093,179 @@ local methods = {
 				persisted    = persisted
 			}
 		end
+	},
+	managePausedMacs = {
+		args = { action = "string", mac = "string" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local mac = tostring(args.mac or ""):lower()
+			local path = "/etc/i29pro_paused_macs"
+			local list = read_paused_macs()
+			if act == "pause" then
+				if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+					return { ok = false, error = "Invalid MAC address" }
+				end
+				local seen = false
+				for _, m in ipairs(list) do if m == mac then seen = true break end end
+				if not seen and #list < 64 then list[#list + 1] = mac end
+			elseif act == "resume" then
+				if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+					return { ok = false, error = "Invalid MAC address" }
+				end
+				local out = {}
+				for _, m in ipairs(list) do if m ~= mac then out[#out + 1] = m end end
+				list = out
+			elseif act == "clear" then
+				list = {}
+			else
+				return { ok = false, error = "Invalid action (expected pause/resume/clear)" }
+			end
+			writefile_atomic(path, #list > 0 and (table.concat(list, "\n") .. "\n") or "", 600)
+			apply_ebtables_pause(list)
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, paused_macs = list }
+		end
+	},
+	getTotpStatus = {
+		call = function()
+			local sec = readfile("/etc/i29pro_totp.secret")
+			local pend = readfile("/tmp/i29_totp_pending")
+			return {
+				ok      = true,
+				enabled = (sec ~= nil and #sec >= 16),
+				pending = (pend ~= nil and #pend >= 16)
+			}
+		end
+	},
+	manageTotp = {
+		args = { action = "string", code = "string" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local code = tostring(args.code or "")
+			local sec_path = "/etc/i29pro_totp.secret"
+			local pend_path = "/tmp/i29_totp_pending"
+			if act == "setup" then
+				local f = io.open("/dev/urandom", "rb")
+				local rnd = f and f:read(20) or ""
+				if f then f:close() end
+				if #rnd < 20 then return { ok = false, error = "Entropy unavailable" } end
+				local b32 = base32_encode(rnd)
+				writefile_atomic(pend_path, b32 .. "\n", 600)
+				local host = exec_out("uci -q get system.@system[0].hostname"):gsub("[%s'\"]+", "")
+				if host == "" then host = "i29-Pro" end
+				local uri = "otpauth://totp/Morgeek%20i29%20Pro:" .. host .. "?secret=" .. b32 .. "&issuer=Morgeek%20i29%20Pro&digits=6&period=30"
+				return { ok = true, secret = b32, otpauth_uri = uri }
+			elseif act == "enable" then
+				local pend = readfile(pend_path)
+				if not pend or #pend < 16 then return { ok = false, error = "No pending TOTP setup" } end
+				if not totp_verify(pend, code) then return { ok = false, error = "Invalid 6-digit TOTP code" } end
+				writefile_atomic(sec_path, pend .. "\n", 600)
+				fs.remove(pend_path)
+				return { ok = true, enabled = true }
+			elseif act == "verify" then
+				local sec = readfile(sec_path)
+				if not sec or #sec < 16 then return { ok = true, enabled = false, verified = true } end
+				if not totp_verify(sec, code) then return { ok = false, enabled = true, verified = false, error = "Invalid 6-digit TOTP code" } end
+				return { ok = true, enabled = true, verified = true }
+			elseif act == "disable" then
+				local sec = readfile(sec_path)
+				if not sec or #sec < 16 then return { ok = true, enabled = false } end
+				if not totp_verify(sec, code) then return { ok = false, error = "Invalid 6-digit TOTP code" } end
+				fs.remove(sec_path)
+				fs.remove(pend_path)
+				return { ok = true, enabled = false }
+			end
+			return { ok = false, error = "Invalid TOTP action" }
+		end
+	},
+	getAuditLog = {
+		call = function()
+			local raw = fs.readfile("/etc/i29pro_audit.log") or ""
+			local entries = {}
+			for line in raw:gmatch("[^\r\n]+") do
+				local ok, obj = pcall(json.parse, line)
+				if ok and type(obj) == "table" then entries[#entries + 1] = obj end
+			end
+			local rev = {}
+			for i = #entries, 1, -1 do rev[#rev + 1] = entries[i] end
+			return { ok = true, entries = rev }
+		end
+	},
+	manageFleetPeers = {
+		args = { action = "string", id = "string", name = "string", host = "string", port = "number", token = "string" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local path = "/etc/i29pro_fleet.json"
+			local raw = fs.readfile(path) or "[]"
+			local ok_p, peers = pcall(json.parse, raw)
+			if not ok_p or type(peers) ~= "table" then peers = {} end
+			if act == "add" then
+				local host = tostring(args.host or ""):gsub("%s+", "")
+				local port = math.floor(tonumber(args.port) or 443)
+				local name = tostring(args.name or host):gsub("[\"'\r\n<>]", "")
+				local tok = tostring(args.token or ""):gsub("[\r\n'\"]", "")
+				if not valid_rfc1918_ip(host) then return { ok = false, error = "Peer host must be a valid RFC1918 LAN IP" } end
+				if port < 1 or port > 65535 then return { ok = false, error = "Invalid port (1-65535)" } end
+				if #name < 1 or #name > 32 then name = host end
+				if #tok < 8 or #tok > 128 or tok:find("%s") then return { ok = false, error = "Invalid Bearer token (8-128 chars, no spaces)" } end
+				if #peers >= 6 then return { ok = false, error = "Maximum 6 fleet peers allowed" } end
+				local pid = host .. ":" .. tostring(port)
+				local out = {}
+				for _, p in ipairs(peers) do if p.id ~= pid then out[#out + 1] = p end end
+				out[#out + 1] = { id = pid, name = name, host = host, port = port, token = tok }
+				peers = out
+				writefile_atomic(path, json.stringify(peers) or "[]", 600)
+			elseif act == "delete" then
+				local id = tostring(args.id or "")
+				local out = {}
+				for _, p in ipairs(peers) do if p.id ~= id then out[#out + 1] = p end end
+				peers = out
+				writefile_atomic(path, json.stringify(peers) or "[]", 600)
+			elseif act == "clear" then
+				peers = {}
+				fs.remove(path)
+			elseif act ~= "list" then
+				return { ok = false, error = "Invalid action (add/delete/clear/list)" }
+			end
+			local safe = {}
+			for _, p in ipairs(peers) do
+				safe[#safe + 1] = { id = p.id, name = p.name, host = p.host, port = p.port, has_token = (p.token ~= nil and p.token ~= "") }
+			end
+			return { ok = true, peers = safe }
+		end
+	},
+	pollFleetPeers = {
+		call = function()
+			local raw = fs.readfile("/etc/i29pro_fleet.json") or "[]"
+			local ok_p, peers = pcall(json.parse, raw)
+			if not ok_p or type(peers) ~= "table" then peers = {} end
+			local results = {}
+			for _, p in ipairs(peers) do
+				if valid_rfc1918_ip(p.host) and tonumber(p.port) and p.token and not p.token:find("[%s'\"]") then
+					local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, math.floor(tonumber(p.port)))
+					local cmd = string.format("uclient-fetch -qO- --no-check-certificate -T 3 --header='Authorization: Bearer %s' '%s' 2>/dev/null || wget -qO- --no-check-certificate -T 3 --header='Authorization: Bearer %s' '%s' 2>/dev/null", p.token, url, p.token, url)
+					local body = exec_out(cmd)
+					local ok_j, st = pcall(json.parse, body)
+					if ok_j and type(st) == "table" then
+						local ch5, ch24 = "-", "-"
+						for _, r in ipairs(st.radios or {}) do
+							if r.band == "5 GHz" then ch5 = tostring(r.channel or "-")
+							elseif r.band == "2.4 GHz" then ch24 = tostring(r.channel or "-") end
+						end
+						results[#results + 1] = {
+							id = p.id, name = p.name, host = p.host, port = p.port, online = true,
+							temp_c = st.thermal and st.thermal.temp_c or nil,
+							cpu_pct = st.system and st.system.cpu_pct or nil,
+							clients = #(st.stations or {}),
+							ch5 = ch5, ch24 = ch24
+						}
+					else
+						results[#results + 1] = { id = p.id, name = p.name, host = p.host, port = p.port, online = false }
+					end
+				end
+			end
+			return { ok = true, peers = results }
+		end
 	}
 }
 
@@ -3922,5 +4296,15 @@ elseif arg[1] == "call" then
 	end
 	local args = m.args and parseInput() or {}
 	local res = m.call(args)
+	local AUD = {
+		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
+		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, setQvlanConfig=1,
+		setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
+		setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
+		setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1
+	}
+	if AUD[arg[2]] and type(res) == "table" and res.ok == true then
+		audit_log(arg[2], safe_audit_summary(arg[2], args, res))
+	end
 	print(json.stringify(res))
 end

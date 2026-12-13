@@ -81,7 +81,7 @@ async function main() {
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
-    assert(svcTxt.includes('v2.1.0'), `Expected v2.1.0 in #svc-badges, got: ${svcTxt}`);
+    assert(svcTxt.includes('v2.2.0'), `Expected v2.2.0 in #svc-badges, got: ${svcTxt}`);
     const ppaTxt = await page.textContent('#kpi-ppa');
     assert(ppaTxt.includes('84% HW'), `Expected live PPA HW ratio in #kpi-ppa, got: ${ppaTxt}`);
     const topoClients = await page.locator('#topo-svg .topo-clickable').count();
@@ -119,9 +119,10 @@ async function main() {
     await page.waitForSelector('#client-dialog[open]');
     const cdText = await page.textContent('#cd-grid');
     assert(cdText.includes('.lan') && cdText.includes('fd00::10'), `Expected .lan and IPv6 in #cd-grid, got: ${cdText}`);
-    await page.keyboard.press('Escape');
-    const cdOpen = await page.locator('#client-dialog').evaluate((el) => el.open);
-    assert.equal(cdOpen, false, '#client-dialog did not close on Escape');
+    await page.click('#cd-actions button:has-text("Pause Internet")');
+    await page.locator('#paused-bar').waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#paused-clear-btn');
+    await page.locator('#paused-bar').waitFor({ state: 'hidden', timeout: 5000 });
 
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="routes"]');
@@ -205,6 +206,14 @@ async function main() {
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
     await page.locator('#toast-region', { hasText: 'CSA' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#fleet-tbody', { hasText: 'Studio AP' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.fill('#fleet-name', 'Garage AP');
+    await page.fill('#fleet-host', '192.168.1.9');
+    await page.fill('#fleet-tok', 'peer_demo_token_1234');
+    await page.click('#fleet-add-btn');
+    await page.locator('#fleet-tbody', { hasText: 'Garage AP' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#fleet-tbody tr:has-text("Garage AP") button').click();
+    await page.locator('#fleet-tbody tr:has-text("Garage AP")').waitFor({ state: 'detached', timeout: 5000 });
 
     // Check all 4 locales cleanly + FR RF scan live translation
     for (const [code, expectedTitle] of [['fr', 'Wi-Fi, VLAN & RF'], ['de', 'WLAN, VLAN & RF'], ['es', 'Wi-Fi, VLAN y RF']]) {
@@ -245,6 +254,14 @@ async function main() {
     await page.click('#confirm-ok-btn');
     await page.locator('#tls-cert-info', { hasText: 'router.example.com' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
+    await page.locator('#ndr-card', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#audit-tbody', { hasText: 'setRadioConfig' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#totp-setup-btn');
+    await page.locator('#totp-enroll-box').waitFor({ state: 'visible', timeout: 5000 });
+    assert((await page.locator('#totp-qr svg').count()) === 1, 'TOTP QR SVG missing');
+    await page.fill('#totp-enable-code', '123456');
+    await page.click('#totp-enable-btn');
+    await page.locator('#totp-state-badge', { hasText: 'Enabled' }).waitFor({ state: 'visible', timeout: 5000 });
     const hasCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').count();
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
 

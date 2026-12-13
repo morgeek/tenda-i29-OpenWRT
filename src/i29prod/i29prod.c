@@ -26,6 +26,7 @@
 
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
 #include <arpa/inet.h>
+#include <linux/filter.h>
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
 #include <linux/rtnetlink.h>
@@ -40,7 +41,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.1.0"
+#define I29PROD_VERSION       "2.2.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -198,6 +199,27 @@ struct ping_stat {
 	int loss_pct;
 };
 
+#define MAX_NDR_EVENTS        16
+#define MAX_DHCP_SERVERS      8
+
+struct ndr_event {
+	time_t wall_ts;
+	time_t mono_ts;
+	char type[20];
+	char severity[12];
+	char detail[128];
+};
+
+struct ndr_state {
+	uint32_t arp_spoof_total;
+	uint32_t rogue_dhcp_total;
+	char dhcp_servers[MAX_DHCP_SERVERS][48];
+	int n_dhcp_servers;
+	struct ndr_event events[MAX_NDR_EVENTS];
+	int n_events;
+	int head;
+};
+
 struct hist_sample {
 	uint32_t ts;
 	uint64_t eth1;
@@ -214,6 +236,9 @@ struct i29_state {
 	time_t start_time;
 	time_t last_prom_ts;
 	time_t last_rdns_trigger;
+
+	/* Passive C Mini-NDR */
+	struct ndr_state ndr;
 
 	/* Thermal */
 	bool has_temp;
@@ -1162,6 +1187,134 @@ static bool parse_arp_ipv4_frame(const uint8_t *pkt, size_t len,
 	return true;
 }
 
+static bool ndr_record_event(const char *type, const char *severity,
+			     const char *detail)
+{
+	time_t mnow = mono_sec();
+	time_t wnow = time(NULL);
+	int idx;
+
+	if (!type || !severity || !detail)
+		return false;
+	for (int i = 0; i < g.ndr.n_events; i++) {
+		int p = (g.ndr.head - 1 - i + MAX_NDR_EVENTS) % MAX_NDR_EVENTS;
+		if (strcmp(g.ndr.events[p].type, type) == 0 &&
+		    strcmp(g.ndr.events[p].detail, detail) == 0 &&
+		    (mnow - g.ndr.events[p].mono_ts) < 60) {
+			return false;
+		}
+	}
+	idx = g.ndr.head;
+	g.ndr.events[idx].wall_ts = wnow;
+	g.ndr.events[idx].mono_ts = mnow;
+	str_copy(g.ndr.events[idx].type, sizeof(g.ndr.events[idx].type), type);
+	str_copy(g.ndr.events[idx].severity, sizeof(g.ndr.events[idx].severity), severity);
+	str_copy(g.ndr.events[idx].detail, sizeof(g.ndr.events[idx].detail), detail);
+	g.ndr.head = (idx + 1) % MAX_NDR_EVENTS;
+	if (g.ndr.n_events < MAX_NDR_EVENTS)
+		g.ndr.n_events++;
+	return true;
+}
+
+static bool parse_dhcp_offer_frame(const uint8_t *ip_pkt, size_t len,
+				   char *srv_ip_out, size_t srv_sz,
+				   uint8_t *msg_type_out)
+{
+	uint8_t ihl, proto, msg_type = 0;
+	uint16_t sport, dport;
+	const uint8_t *udp, *bootp, *opts;
+	size_t opt_len, pos = 0;
+	bool has_srv_opt = false;
+
+	if (!ip_pkt || len < 28 + 240 || !srv_ip_out || srv_sz < 16 || !msg_type_out)
+		return false;
+	if ((ip_pkt[0] >> 4) != 4)
+		return false;
+	ihl = (uint8_t)((ip_pkt[0] & 0x0f) * 4);
+	proto = ip_pkt[9];
+	if (ihl < 20 || proto != 17 || len < (size_t)ihl + 8 + 240)
+		return false;
+
+	udp = ip_pkt + ihl;
+	sport = (uint16_t)(((uint16_t)udp[0] << 8) | udp[1]);
+	dport = (uint16_t)(((uint16_t)udp[2] << 8) | udp[3]);
+	if (sport != 67 || dport != 68)
+		return false;
+
+	bootp = udp + 8;
+	if (bootp[0] != 2) /* BOOTREPLY */
+		return false;
+	if (bootp[236] != 0x63 || bootp[237] != 0x82 ||
+	    bootp[238] != 0x53 || bootp[239] != 0x63)
+		return false;
+
+	opts = bootp + 240;
+	opt_len = len - (size_t)(opts - ip_pkt);
+	while (pos < opt_len) {
+		uint8_t code = opts[pos];
+		if (code == 0) {
+			pos++;
+			continue;
+		}
+		if (code == 255)
+			break;
+		if (pos + 1 >= opt_len)
+			break;
+		uint8_t olen = opts[pos + 1];
+		if (pos + 2 + olen > opt_len)
+			break;
+		if (code == 53 && olen == 1) {
+			msg_type = opts[pos + 2];
+		} else if (code == 54 && olen == 4) {
+			snprintf(srv_ip_out, srv_sz, "%u.%u.%u.%u",
+				 opts[pos + 2], opts[pos + 3],
+				 opts[pos + 4], opts[pos + 5]);
+			has_srv_opt = true;
+		}
+		pos += 2 + olen;
+	}
+	if (msg_type != 2 && msg_type != 5) /* OFFER or ACK */
+		return false;
+	if (!has_srv_opt) {
+		snprintf(srv_ip_out, srv_sz, "%u.%u.%u.%u",
+			 ip_pkt[12], ip_pkt[13], ip_pkt[14], ip_pkt[15]);
+	}
+	*msg_type_out = msg_type;
+	return is_ipv4_chars(srv_ip_out);
+}
+
+static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
+{
+	bool seen = false;
+	bool is_rogue = false;
+
+	if (!srv_ip || !is_ipv4_chars(srv_ip))
+		return;
+	for (int i = 0; i < g.ndr.n_dhcp_servers; i++) {
+		if (strcmp(g.ndr.dhcp_servers[i], srv_ip) == 0) {
+			seen = true;
+			break;
+		}
+	}
+	if (!seen && g.ndr.n_dhcp_servers < MAX_DHCP_SERVERS) {
+		str_copy(g.ndr.dhcp_servers[g.ndr.n_dhcp_servers++],
+			 sizeof(g.ndr.dhcp_servers[0]), srv_ip);
+	}
+	if (g.ndr.n_dhcp_servers > 1 ||
+	    (g.gw_ping.target[0] && is_ipv4_chars(g.gw_ping.target) &&
+	     strcmp(srv_ip, g.gw_ping.target) != 0)) {
+		is_rogue = true;
+	}
+	if (is_rogue) {
+		char detail[128];
+
+		snprintf(detail, sizeof(detail), "DHCP %s from %.45s",
+			 msg_type == 2 ? "OFFER" : "ACK", srv_ip);
+		if (ndr_record_event("rogue_dhcp", "critical", detail))
+			g.ndr.rogue_dhcp_total++;
+	}
+}
+
 static void upsert_learned_arp(const char *mac, const char *ip)
 {
 	time_t now = mono_sec();
@@ -1169,6 +1322,22 @@ static void upsert_learned_arp(const char *mac, const char *ip)
 
 	if (!mac || !ip || !is_mac_token(mac) || !is_ipv4_chars(ip))
 		return;
+	for (int i = 0; i < g.n_learned_arp; i++) {
+		if (strcmp(g.learned_arp[i].ip, ip) == 0 &&
+		    strcmp(g.learned_arp[i].mac, mac) != 0 &&
+		    (now - g.learned_arp[i].last_seen) <= 300) {
+			char detail[128];
+			bool is_gw = (g.gw_ping.target[0] &&
+				      strcmp(ip, g.gw_ping.target) == 0);
+
+			snprintf(detail, sizeof(detail), "%.45s: %.20s -> %.20s",
+				 ip, g.learned_arp[i].mac, mac);
+			if (ndr_record_event("arp_spoof",
+					     is_gw ? "critical" : "warn",
+					     detail))
+				g.ndr.arp_spoof_total++;
+		}
+	}
 	for (int i = 0; i < g.n_learned_arp; i++) {
 		if (strcmp(g.learned_arp[i].mac, mac) == 0) {
 			if (strcmp(g.learned_arp[i].ip, ip) != 0) {
@@ -1240,6 +1409,67 @@ static void arp_listener_init(void)
 	arp_ufd.fd = fd;
 	arp_ufd.cb = on_arp_readable;
 	uloop_fd_add(&arp_ufd, ULOOP_READ);
+}
+
+static struct uloop_fd dhcp_ufd;
+
+static void on_dhcp_readable(struct uloop_fd *u, unsigned int events)
+{
+	uint8_t pkt[576];
+	char srv_ip[48];
+	uint8_t msg_type = 0;
+
+	(void)events;
+	for (int i = 0; i < 16; i++) {
+		ssize_t n = recv(u->fd, pkt, sizeof(pkt), 0);
+		if (n <= 0)
+			break;
+		if (parse_dhcp_offer_frame(pkt, (size_t)n, srv_ip,
+					   sizeof(srv_ip), &msg_type))
+			ndr_observe_dhcp_server(srv_ip, msg_type);
+	}
+}
+
+static void dhcp_listener_init(void)
+{
+	unsigned int ifidx = if_nametoindex("br-lan");
+	struct sockaddr_ll sll;
+	/* Match IPv4 UDP sport=67 -> dport=68 cleanly with variable IHL */
+	static struct sock_filter bpf_code[] = {
+		BPF_STMT(BPF_LD | BPF_B | BPF_ABS, 9),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 17, 0, 5),
+		BPF_STMT(BPF_LDX | BPF_B | BPF_MSH, 0),
+		BPF_STMT(BPF_LD | BPF_H | BPF_IND, 0),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 67, 0, 2),
+		BPF_STMT(BPF_LD | BPF_H | BPF_IND, 2),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 68, 1, 0),
+		BPF_STMT(BPF_RET | BPF_K, 0),
+		BPF_STMT(BPF_RET | BPF_K, 576),
+	};
+	struct sock_fprog bpf = {
+		.len = ARRAY_SIZE(bpf_code),
+		.filter = bpf_code,
+	};
+	int fd;
+
+	if (!ifidx)
+		return;
+	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
+		    htons(ETH_P_IP));
+	if (fd < 0)
+		return;
+	(void)setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &bpf, sizeof(bpf));
+	memset(&sll, 0, sizeof(sll));
+	sll.sll_family = AF_PACKET;
+	sll.sll_protocol = htons(ETH_P_IP);
+	sll.sll_ifindex = (int)ifidx;
+	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) {
+		close(fd);
+		return;
+	}
+	dhcp_ufd.fd = fd;
+	dhcp_ufd.cb = on_dhcp_readable;
+	uloop_fd_add(&dhcp_ufd, ULOOP_READ);
 }
 #endif
 
@@ -2753,6 +2983,20 @@ static void write_prom_file(void)
 		g.ppa.mpe_ipv4,
 		g.ppa.mpe_ipv6);
 
+	fprintf(f,
+		"# HELP i29_ndr_arp_spoof_total Passive ARP spoofing/IP conflict anomalies detected\n"
+		"# TYPE i29_ndr_arp_spoof_total counter\n"
+		"i29_ndr_arp_spoof_total %u\n"
+		"# HELP i29_ndr_rogue_dhcp_total Passive Rogue DHCP server responses detected\n"
+		"# TYPE i29_ndr_rogue_dhcp_total counter\n"
+		"i29_ndr_rogue_dhcp_total %u\n"
+		"# HELP i29_ndr_dhcp_servers Distinct LAN DHCP servers observed\n"
+		"# TYPE i29_ndr_dhcp_servers gauge\n"
+		"i29_ndr_dhcp_servers %d\n",
+		g.ndr.arp_spoof_total,
+		g.ndr.rogue_dhcp_total,
+		g.ndr.n_dhcp_servers);
+
 	fputs("# HELP i29_switch_port_up Ethernet switch port link state (1=up, 0=down)\n"
 	      "# TYPE i29_switch_port_up gauge\n", f);
 	for (int i = 0; i < MAX_PORTS; i++) {
@@ -3246,6 +3490,27 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&b, "remaining_sec", g.rollback_remaining);
 	blobmsg_close_table(&b, tbl);
 
+	/* ndr (Passive C Mini-NDR) */
+	tbl = blobmsg_open_table(&b, "ndr");
+	blobmsg_add_u32(&b, "arp_spoof_count", g.ndr.arp_spoof_total);
+	blobmsg_add_u32(&b, "rogue_dhcp_count", g.ndr.rogue_dhcp_total);
+	arr = blobmsg_open_array(&b, "dhcp_servers");
+	for (int i = 0; i < g.ndr.n_dhcp_servers; i++)
+		blobmsg_add_string(&b, NULL, g.ndr.dhcp_servers[i]);
+	blobmsg_close_array(&b, arr);
+	arr = blobmsg_open_array(&b, "events");
+	for (int i = 0; i < g.ndr.n_events; i++) {
+		int p = (g.ndr.head - 1 - i + MAX_NDR_EVENTS) % MAX_NDR_EVENTS;
+		sub = blobmsg_open_table(&b, NULL);
+		blobmsg_add_u64(&b, "ts", (uint64_t)g.ndr.events[p].wall_ts);
+		blobmsg_add_string(&b, "type", g.ndr.events[p].type);
+		blobmsg_add_string(&b, "severity", g.ndr.events[p].severity);
+		blobmsg_add_string(&b, "detail", g.ndr.events[p].detail);
+		blobmsg_close_table(&b, sub);
+	}
+	blobmsg_close_array(&b, arr);
+	blobmsg_close_table(&b, tbl);
+
 	/* system */
 	tbl = blobmsg_open_table(&b, "system");
 	blobmsg_add_u64(&b, "uptime_sec", g.uptime_sec);
@@ -3499,6 +3764,7 @@ int main(void)
 	uloop_init();
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
 	arp_listener_init();
+	dhcp_listener_init();
 #endif
 
 	for (int retry = 0; retry < 15; retry++) {

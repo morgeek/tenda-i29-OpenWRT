@@ -317,9 +317,12 @@
   function logout(msg) {
     stopPolling();
     state.sid = '';
+    state.pendingSid = '';
     try { sessionStorage.removeItem(SID_KEY); } catch (e) {}
     $('app-shell').hidden = true;
     $('login-view').hidden = false;
+    if ($('login-totp-wrap')) $('login-totp-wrap').hidden = true;
+    if ($('login-totp')) $('login-totp').value = '';
     var err = $('login-error');
     if (msg) { err.textContent = msg; err.hidden = false; } else { err.hidden = true; }
     $('login-pass').value = '';
@@ -536,9 +539,12 @@
     var rb = d.rollback || {}, rbBan = $('rollback-banner');
     if (rb.armed) { rbBan.hidden = false; $('rb-sec').textContent = String(rb.remaining_sec || 0); }
     else rbBan.hidden = true;
-    var hl = d.health || {}, hBan = $('health-banner');
-    if (hl.ok === false && hl.alerts && hl.alerts.length) {
-      hBan.hidden = false; $('health-alerts-txt').textContent = hl.alerts.join(' • ');
+    var hl = d.health || {}, ndr = d.ndr || {}, hBan = $('health-banner');
+    var alerts = (hl.alerts || []).slice();
+    if ((ndr.arp_spoof_count || 0) > 0) alerts.push(t('ndr_arp_lbl') + ': ' + ndr.arp_spoof_count);
+    if ((ndr.rogue_dhcp_count || 0) > 0) alerts.push(t('ndr_dhcp_lbl') + ': ' + ndr.rogue_dhcp_count);
+    if (alerts.length) {
+      hBan.hidden = false; $('health-alerts-txt').textContent = alerts.join(' • ');
     } else hBan.hidden = true;
   }
 
@@ -856,6 +862,12 @@
 
     var knownList = d.known_macs || [], knownSet = {};
     knownList.forEach(function (m) { knownSet[String(m).toLowerCase()] = true; });
+    var pausedList = d.paused_macs || [], pausedSet = {};
+    pausedList.forEach(function (m) { pausedSet[String(m).toLowerCase()] = true; });
+    if ($('paused-bar')) {
+      $('paused-bar').hidden = (pausedList.length === 0);
+      if ($('paused-status')) $('paused-status').textContent = t('paused_bar_txt', { n: pausedList.length });
+    }
     if ($('ids-status')) {
       $('ids-status').textContent = knownList.length ? t('ids_on_cnt', { n: knownList.length }) : t('ids_off_lbl');
     }
@@ -878,6 +890,7 @@
       nb.addEventListener('click', function () { openRename(s.mac, disp); });
       tdName.appendChild(nb);
       if (isUnknown) tdName.appendChild(ce('span', 'badge badge-warn', t('ids_unknown_badge')));
+      if (pausedSet[String(s.mac || '').toLowerCase()]) tdName.appendChild(ce('span', 'badge badge-bad', t('paused_badge')));
       var subParts = [];
       if (nick && hostFmt) subParts.push(hostFmt);
       subParts.push(s.mac + (ven ? ' • ' + ven : ''));
@@ -1074,6 +1087,18 @@
       });
       acts.appendChild(bApr);
     }
+    var pausedList = (state.lastData && state.lastData.paused_macs) || [];
+    var isPaused = pausedList.indexOf(String(s.mac || '').toLowerCase()) !== -1;
+    var bPause = ce('button', 'btn btn-sm ' + (isPaused ? 'btn-primary' : ''), t(isPaused ? 'cd_resume_btn' : 'cd_pause_btn'));
+    bPause.type = 'button';
+    bPause.addEventListener('click', function () {
+      dlg.close();
+      callApi('managePausedMacs', { action: isPaused ? 'resume' : 'pause', mac: s.mac }).then(function (r) {
+        toast(r.ok ? t('toast_pause_ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) refreshAll(true);
+      });
+    });
+    acts.appendChild(bPause);
     acts.appendChild(bBlk); acts.appendChild(bKick);
     dlg.showModal();
   }
@@ -1345,6 +1370,120 @@
       tb.appendChild(tr);
     });
   }
+  function renderNdrCard(d) {
+    var nb = $('ndr-badges'), ntb = $('ndr-tbody');
+    if (!nb || !ntb || !d) return;
+    var ndr = d.ndr || {};
+    clearEl(nb); clearEl(ntb);
+    var ac = ndr.arp_spoof_count || 0, dc = ndr.rogue_dhcp_count || 0;
+    nb.appendChild(ce('span', 'badge ' + (ac > 0 ? 'badge-bad' : 'badge-ok'), t('ndr_arp_lbl') + ': ' + ac));
+    nb.appendChild(ce('span', 'badge ' + (dc > 0 ? 'badge-bad' : 'badge-ok'), t('ndr_dhcp_lbl') + ': ' + dc));
+    nb.appendChild(ce('span', 'badge', t('ndr_srvs_lbl') + ': ' + ((ndr.dhcp_servers && ndr.dhcp_servers.length) ? ndr.dhcp_servers.join(', ') : '-')));
+    var evs = ndr.events || [];
+    if (!evs.length) {
+      var tr0 = ce('tr'), td0 = ce('td', 'muted', t('ndr_none')); td0.colSpan = 3; tr0.appendChild(td0); ntb.appendChild(tr0);
+    } else {
+      evs.forEach(function (ev) {
+        var tr = ce('tr');
+        var dt = ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString() : '-';
+        var tdT = ce('td', 'mono', dt); tdT.dataset.label = t('th_time');
+        var tdE = ce('td'); tdE.dataset.label = t('th_event');
+        tdE.appendChild(ce('span', 'badge ' + (ev.severity === 'critical' ? 'badge-bad' : 'badge-warn'), ev.type || 'alert'));
+        var tdD = ce('td', 'mono', ev.detail || '-'); tdD.dataset.label = t('th_detail');
+        tr.appendChild(tdT); tr.appendChild(tdE); tr.appendChild(tdD);
+        ntb.appendChild(tr);
+      });
+    }
+  }
+
+  function loadAuditLog() {
+    var tb = $('audit-tbody'); if (!tb) return;
+    callApi('getAuditLog', {}).then(function (r) {
+      clearEl(tb);
+      var rows = (r && r.entries) || [];
+      if (!rows.length) {
+        var tr0 = ce('tr'), td0 = ce('td', 'muted', t('audit_none')); td0.colSpan = 3; tr0.appendChild(td0); tb.appendChild(tr0);
+        return;
+      }
+      rows.slice(0, 25).forEach(function (e) {
+        var tr = ce('tr');
+        var ts = e.ts ? new Date(e.ts * 1000).toLocaleString() : '-';
+        [[t('th_time'), ts, true], [t('th_action'), e.action || '-', true], [t('th_detail'), e.detail || '-', false]].forEach(function (v) {
+          var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+    }).catch(function () {});
+  }
+
+  function loadTotpUi() {
+    var b = $('totp-state-badge'); if (!b) return;
+    callApi('getTotpStatus', {}).then(function (r) {
+      var en = !!(r && r.enabled);
+      b.textContent = t(en ? 'enabled' : 'disabled');
+      b.className = 'badge ' + (en ? 'badge-ok' : '');
+      if ($('totp-setup-btn')) $('totp-setup-btn').hidden = en;
+      if ($('totp-disable-form')) $('totp-disable-form').hidden = !en;
+      if (en && $('totp-enroll-box')) $('totp-enroll-box').hidden = true;
+    }).catch(function () {});
+  }
+
+  function loadFleet(doPoll) {
+    var tb = $('fleet-tbody'); if (!tb) return;
+    Promise.all([
+      callApi('manageFleetPeers', { action: 'list' }).catch(function () { return { peers: [] }; }),
+      doPoll ? callApi('pollFleetPeers', {}).catch(function () { return { peers: [] }; }) : Promise.resolve({ peers: [] })
+    ]).then(function (arr) {
+      clearEl(tb);
+      var d = state.lastData || {}, th = d.thermal || {}, sys = d.system || {}, stas = d.stations || [];
+      var ch5 = '-', ch2 = '-';
+      (d.radios || []).forEach(function (r) { if (r.band === '5 GHz') ch5 = String(r.channel || '-'); else ch2 = String(r.channel || '-'); });
+      var trL = ce('tr');
+      [
+        [t('fleet_ap'), t('fleet_local'), false],
+        [t('th_state'), 'ONLINE', false],
+        [t('kpi_temp'), (th.temp_c != null ? th.temp_c + '°C' : '-'), true],
+        [t('kpi_cpu'), (sys.cpu_pct != null ? sys.cpu_pct + '%' : '-'), true],
+        ['5G / 2.4G', 'Ch ' + ch5 + ' / ' + ch2, true],
+        [t('kpi_sta'), String(stas.length), true],
+        [t('th_action'), '—', false]
+      ].forEach(function (v, idx) {
+        var td = ce('td', v[2] ? 'mono' : '', idx === 1 ? '' : v[1]); td.dataset.label = v[0];
+        if (idx === 1) td.appendChild(ce('span', 'badge badge-ok', 'ONLINE'));
+        trL.appendChild(td);
+      });
+      tb.appendChild(trL);
+
+      var list = (arr[0] && arr[0].peers) || [], pmap = {};
+      ((arr[1] && arr[1].peers) || []).forEach(function (p) { pmap[p.id] = p; });
+      if (!list.length) {
+        var trE = ce('tr'), tdE = ce('td', 'muted', t('fleet_none')); tdE.colSpan = 7; trE.appendChild(tdE); tb.appendChild(trE);
+        return;
+      }
+      list.forEach(function (p) {
+        var st = pmap[p.id] || {}, tr = ce('tr'), online = !!st.online;
+        var tdAp = ce('td', '', p.name + ' (' + p.host + ':' + p.port + ')'); tdAp.dataset.label = t('fleet_ap');
+        var tdSt = ce('td'); tdSt.dataset.label = t('th_state');
+        tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        var tdTm = ce('td', 'mono', st.temp_c != null ? (st.temp_c + '°C') : '-'); tdTm.dataset.label = t('kpi_temp');
+        var tdCp = ce('td', 'mono', st.cpu_pct != null ? (st.cpu_pct + '%') : '-'); tdCp.dataset.label = t('kpi_cpu');
+        var tdCh = ce('td', 'mono', online ? ('Ch ' + (st.ch5 || '-') + ' / ' + (st.ch24 || '-')) : '-'); tdCh.dataset.label = '5G / 2.4G';
+        var tdCl = ce('td', 'mono', st.clients != null ? String(st.clients) : '-'); tdCl.dataset.label = t('kpi_sta');
+        var tdAc = ce('td'); tdAc.dataset.label = t('th_action');
+        var bDel = ce('button', 'btn btn-sm btn-danger', t('remove')); bDel.type = 'button';
+        bDel.addEventListener('click', function () {
+          callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
+            toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { loadFleet(true); loadAuditLog(); }
+          });
+        });
+        tdAc.appendChild(bDel);
+        tr.appendChild(tdAp); tr.appendChild(tdSt); tr.appendChild(tdTm); tr.appendChild(tdCp); tr.appendChild(tdCh); tr.appendChild(tdCl); tr.appendChild(tdAc);
+        tb.appendChild(tr);
+      });
+    });
+  }
+
   function loadRadioAdvanced() {
     var grid = $('wav600-adv-grid');
     if (!grid) return;
@@ -2184,6 +2323,7 @@
     renderClients(state.lastData);
     if (d.radios || d.vlan || d.ssids) renderWifi(state.lastData);
     if (d.security || d.health || d.rollback) renderSecurity(state.lastData);
+    if (d.ndr) renderNdrCard(state.lastData);
     if ($('walktest-dialog') && $('walktest-dialog').open) renderWalkTest(state.lastData);
     if (d.device_mode && !state.wizardAutoChecked) {
       state.wizardAutoChecked = true;
@@ -2235,8 +2375,8 @@
       document.querySelectorAll('.nav-btn').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
       ALL_TABS.forEach(function (tId) { $('tab-' + tId).hidden = (tId !== tab); });
       $('page-title').textContent = t('tab_' + tab);
-      if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); }
-      else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); }
+      if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadFleet(true); }
+      else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); if (state.lastData) renderNdrCard(state.lastData); }
       else if (tab === 'clients') loadRoamEvents();
       else if (tab === 'processes') loadProcessesTab();
       else if (tab === 'routes' || tab === 'network') loadNetworkAndRoutes();
@@ -2260,11 +2400,37 @@
 
   $('login-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (state.pendingSid && $('login-totp-wrap') && !$('login-totp-wrap').hidden) {
+      var code = ($('login-totp').value || '').trim();
+      $('login-btn').disabled = true; $('login-error').hidden = true;
+      ubusRpc(state.pendingSid, 'i29pro', 'manageTotp', { action: 'verify', code: code }).then(function (tr) {
+        if (tr.data && tr.data.verified) {
+          var ps = state.pendingSid; state.pendingSid = '';
+          $('login-totp-wrap').hidden = true; $('login-totp').value = '';
+          setLoggedIn(ps);
+        } else {
+          $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
+        }
+      }).catch(function () {
+        $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
+      }).finally(function () { $('login-btn').disabled = false; });
+      return;
+    }
     var user = $('login-user').value.trim(), pass = $('login-pass').value;
     $('login-btn').disabled = true; $('login-error').hidden = true;
     ubusRpc(ZERO_SID, 'session', 'login', { username: user, password: pass }).then(function (res) {
-      if (res.data && res.data.ubus_rpc_session) setLoggedIn(res.data.ubus_rpc_session);
-      else throw new Error('Invalid credentials');
+      var sid = res.data && res.data.ubus_rpc_session;
+      if (!sid) throw new Error('Invalid credentials');
+      return ubusRpc(sid, 'i29pro', 'getTotpStatus', {}).then(function (tr) {
+        if (tr.data && tr.data.enabled && $('login-totp-wrap')) {
+          state.pendingSid = sid;
+          $('login-totp-wrap').hidden = false;
+          $('login-totp').value = '';
+          $('login-totp').focus();
+        } else {
+          setLoggedIn(sid);
+        }
+      }).catch(function () { setLoggedIn(sid); });
     }).catch(function () {
       $('login-error').textContent = t('err_login'); $('login-error').hidden = false;
     }).finally(function () { $('login-btn').disabled = false; });
@@ -3251,6 +3417,60 @@
     if (state.wizardStep < 4) { state.wizardStep++; renderWizard(); }
     else { finishWizard(true); }
   });
+
+  if ($('paused-clear-btn')) {
+    $('paused-clear-btn').addEventListener('click', function () {
+      callApi('managePausedMacs', { action: 'clear' }).then(function (r) {
+        toast(r.ok ? t('toast_pause_ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) refreshAll(true);
+      });
+    });
+  }
+  if ($('fleet-poll-btn')) $('fleet-poll-btn').addEventListener('click', function () { loadFleet(true); });
+  if ($('fleet-form')) {
+    $('fleet-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('manageFleetPeers', {
+        action: 'add',
+        name: $('fleet-name').value.trim(),
+        host: $('fleet-host').value.trim(),
+        port: Number($('fleet-port').value) || 443,
+        token: $('fleet-tok').value.trim()
+      }).then(function (r) {
+        toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) { $('fleet-tok').value = ''; loadFleet(true); loadAuditLog(); }
+      });
+    });
+  }
+  if ($('totp-setup-btn')) {
+    $('totp-setup-btn').addEventListener('click', function () {
+      callApi('manageTotp', { action: 'setup' }).then(function (r) {
+        if (!r || !r.ok) { toast((r && r.error) || t('failed'), true); return; }
+        var qr = $('totp-qr'); if (qr) { clearEl(qr); qr.appendChild(makeQrSvg(r.otpauth_uri)); }
+        if ($('totp-secret')) $('totp-secret').textContent = r.secret || '-';
+        if ($('totp-enroll-box')) $('totp-enroll-box').hidden = false;
+      });
+    });
+  }
+  if ($('totp-enable-form')) {
+    $('totp-enable-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('manageTotp', { action: 'enable', code: $('totp-enable-code').value.trim() }).then(function (r) {
+        toast(r.ok ? t('toast_totp_on') : (r.error || t('failed')), !r.ok);
+        if (r.ok) { $('totp-enable-code').value = ''; loadTotpUi(); loadAuditLog(); }
+      });
+    });
+  }
+  if ($('totp-disable-form')) {
+    $('totp-disable-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('manageTotp', { action: 'disable', code: $('totp-disable-code').value.trim() }).then(function (r) {
+        toast(r.ok ? t('toast_totp_off') : (r.error || t('failed')), !r.ok);
+        if (r.ok) { $('totp-disable-code').value = ''; loadTotpUi(); loadAuditLog(); }
+      });
+    });
+  }
+  if ($('audit-refresh-btn')) $('audit-refresh-btn').addEventListener('click', loadAuditLog);
 
   // Boot
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
