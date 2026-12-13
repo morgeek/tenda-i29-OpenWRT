@@ -73,6 +73,9 @@ jobs:
           tar -xzf /tmp/curl-hdr.tar.gz -C /tmp/acme-hdr/curl --strip-components=1
 
           rm -f /tmp/libcurl4.ipk /tmp/libmbedtls12.ipk /tmp/mbedtls-hdr.tar.gz /tmp/curl-hdr.tar.gz
+          ln -sf libcurl.so.4 /tmp/acme-link/usr/lib/libcurl.so
+          ln -sf libmbedx509.so.0 /tmp/acme-link/usr/lib/libmbedx509.so
+          ln -sf libmbedcrypto.so.3 /tmp/acme-link/usr/lib/libmbedcrypto.so
           ls -la /tmp/acme-link/usr/lib/
 
       - name: Cross-compile i29acme for MIPS32 BE (no MIPS16, soft-float)
