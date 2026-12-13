@@ -154,7 +154,8 @@ input, select, textarea { font: inherit; padding: 7px 10px; border: 1px solid va
 .ports-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .port-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: var(--surface-2); border-radius: 6px; font-size: 13px; }
 .led-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--border); }
-.check-lbl, .inline-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.check-lbl, .inline-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; flex-wrap: wrap; max-inline-size: 100%; min-inline-size: 0; }
+.inline-lbl > select, .inline-lbl > input:not([type="checkbox"]):not([type="radio"]) { max-inline-size: 100%; min-inline-size: 0; }
 .num-sm { width: 64px; padding: 4px 7px; }
 .guest-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; align-items: end; }
 .guest-grid .row-gap { grid-column: 1 / -1; }
@@ -264,7 +265,8 @@ body.is-kiosk .kpi-val { font-size: 28px; }
 @media (max-width: 640px) {
   .col-span-2 { grid-column: 1 / -1; }
   .search-in { max-width: none; width: 100%; flex-basis: 100%; }
-  .diag-form > input, .diag-form > select { flex: 1 1 100%; width: 100%; }
+  .diag-form > label, .diag-form > input, .diag-form > select { flex: 1 1 100%; width: 100%; max-inline-size: 100%; }
+  .diag-form > label > select, .diag-form > label > input:not([type="checkbox"]):not([type="radio"]) { width: 100%; }
   .card { padding: 12px; }
   .hist-bar { padding: 10px 12px; }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; }
