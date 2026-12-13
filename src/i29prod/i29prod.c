@@ -25,7 +25,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "1.2.0"
+#define I29PROD_VERSION       "1.2.1"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -281,6 +281,14 @@ static double now_ms(void)
 
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
+
+static time_t mono_sec(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec;
 }
 
 static double round1(double x)
@@ -1399,7 +1407,7 @@ static void eval_health(void)
 	g.health_ok = (n == 0);
 }
 
-static void push_ring_history(time_t now)
+static void push_ring_history(time_t wall_now, time_t mono_now)
 {
 	struct hist_sample *s;
 	uint64_t eth1_b = g.netdevs[0].rx_bytes + g.netdevs[0].tx_bytes;
@@ -1407,7 +1415,7 @@ static void push_ring_history(time_t now)
 	uint64_t w24g_b = g.netdevs[4].rx_bytes + g.netdevs[4].tx_bytes;
 	int slot;
 
-	if (g.hist_count > 0 && (now - g.last_hist_ts) < HIST_INTERVAL_SEC)
+	if (g.hist_count > 0 && (mono_now - g.last_hist_ts) < HIST_INTERVAL_SEC)
 		return;
 
 	if (g.hist_count < HIST_CAP) {
@@ -1418,14 +1426,14 @@ static void push_ring_history(time_t now)
 		g.hist_head = (g.hist_head + 1) % HIST_CAP;
 	}
 	s = &g.hist[slot];
-	s->ts = (uint32_t)now;
+	s->ts = (uint32_t)wall_now;
 	s->eth1 = eth1_b;
 	s->w5g = w5g_b;
 	s->w24g = w24g_b;
 	s->temp = g.has_temp ? (int16_t)g.temp_c : 0;
 	s->cpu = g.cpu_pct;
 	s->sta = (uint16_t)g.n_stations;
-	g.last_hist_ts = now;
+	g.last_hist_ts = mono_now;
 }
 
 static uint64_t read_self_rss_bytes(void)
@@ -1719,7 +1727,7 @@ static void write_prom_file(void)
 	fclose(f);
 	if (rename(PROM_TMP_PATH, PROM_PATH) == 0) {
 		g.prom_writes++;
-		g.last_prom_ts = time(NULL);
+		g.last_prom_ts = mono_sec();
 	}
 }
 
@@ -1727,7 +1735,7 @@ static void collect_fast(void)
 {
 	double t0 = now_ms();
 	double dt;
-	time_t now = time(NULL);
+	time_t wall_now = time(NULL);
 
 	collect_procs();
 	collect_sys_metrics();
@@ -1736,7 +1744,7 @@ static void collect_fast(void)
 	collect_temp();
 	collect_stations();
 	eval_health();
-	push_ring_history(now);
+	push_ring_history(wall_now, mono_sec());
 
 	dt = now_ms() - t0;
 	g.fast_ticks++;
@@ -1756,7 +1764,7 @@ static bool is_active_mode(time_t now)
 
 static void note_rpc_activity(void)
 {
-	time_t now = time(NULL);
+	time_t now = mono_sec();
 	bool was_idle = g.idle_mode;
 
 	g.last_rpc_ts = now;
@@ -1768,7 +1776,7 @@ static void note_rpc_activity(void)
 static void on_fast_timer(struct uloop_timeout *t)
 {
 	collect_fast();
-	g.last_fast_ts = time(NULL);
+	g.last_fast_ts = mono_sec();
 	g.idle_mode = !is_active_mode(g.last_fast_ts);
 	g.cur_fast_ms = g.idle_mode ? FAST_IDLE_MS : FAST_TICK_MS;
 	uloop_timeout_set(t, g.cur_fast_ms);
@@ -1781,7 +1789,7 @@ static void on_med_timer(struct uloop_timeout *t)
 	collect_medium();
 	eval_health();
 	write_prom_file();
-	idle = !is_active_mode(time(NULL));
+	idle = !is_active_mode(mono_sec());
 	uloop_timeout_set(t, idle ? MED_IDLE_MS : MED_TICK_MS);
 }
 
@@ -2067,7 +2075,7 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 			    struct ubus_request_data *req, const char *method,
 			    struct blob_attr *msg)
 {
-	time_t now = time(NULL);
+	time_t mono = mono_sec();
 	uint64_t rss_b = read_self_rss_bytes();
 
 	(void)obj;
@@ -2077,14 +2085,16 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	g.rpc_get_stats++;
 	blob_buf_init(&b, 0);
 	blobmsg_add_string(&b, "version", I29PROD_VERSION);
-	blobmsg_add_u64(&b, "uptime_sec", (uint64_t)(now - g.start_time));
+	blobmsg_add_u64(&b, "uptime_sec",
+			(mono >= g.start_time) ? (uint64_t)(mono - g.start_time) : 0);
 	blobmsg_add_u64(&b, "rss_kb", rss_b / 1024ULL);
 	blobmsg_add_u64(&b, "fast_ticks", g.fast_ticks);
 	blobmsg_add_u64(&b, "med_ticks", g.med_ticks);
 	blobmsg_add_u64(&b, "slow_ticks", g.slow_ticks);
 	blobmsg_add_u64(&b, "prom_writes", g.prom_writes);
 	blobmsg_add_u32(&b, "prom_age_sec",
-			g.last_prom_ts ? (uint32_t)(now - g.last_prom_ts) : 0);
+			(g.last_prom_ts && mono >= g.last_prom_ts) ?
+			(uint32_t)(mono - g.last_prom_ts) : 0);
 	blobmsg_add_u64(&b, "rpc_get_fast", g.rpc_get_fast);
 	blobmsg_add_u64(&b, "rpc_get_history", g.rpc_get_history);
 	blobmsg_add_u64(&b, "rpc_get_stats", g.rpc_get_stats);
@@ -2166,7 +2176,7 @@ int main(void)
 	signal(SIGINT, on_sigterm);
 
 	memset(&g, 0, sizeof(g));
-	g.start_time = time(NULL);
+	g.start_time = mono_sec();
 	g.last_rpc_ts = g.start_time;
 	g.last_fast_ts = g.start_time;
 	g.cur_fast_ms = FAST_TICK_MS;
