@@ -321,6 +321,28 @@
               </div>
             </article>
           </div>
+          <div class="grid-2">
+            <article class="card table-card">
+              <div class="card-head"><h2 data-i18n="ipv6_routes">IPv6 Routing Table</h2></div>
+              <div tabindex="0" role="region" aria-labelledby="rt6-cap" class="table-wrapper">
+                <table>
+                  <caption id="rt6-cap" class="sr-only" data-i18n="ipv6_routes">IPv6 routes</caption>
+                  <thead><tr><th data-i18n="th_iface">Iface</th><th data-i18n="th_dest">Destination</th><th data-i18n="th_gw">Gateway</th><th data-i18n="th_metric">Metric</th></tr></thead>
+                  <tbody id="rt6-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="card table-card">
+              <div class="card-head"><h2 data-i18n="ipv6_neighbors">IPv6 Neighbors (NDP)</h2></div>
+              <div tabindex="0" role="region" aria-labelledby="ndp-cap" class="table-wrapper">
+                <table>
+                  <caption id="ndp-cap" class="sr-only" data-i18n="ipv6_neighbors">IPv6 NDP neighbors</caption>
+                  <thead><tr><th data-i18n="th_ipv6">IPv6 Address</th><th data-i18n="th_mac_ven">MAC / Vendor</th><th data-i18n="th_hostname">Hostname</th><th data-i18n="th_state">State</th></tr></thead>
+                  <tbody id="ndp-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
           <article class="card table-card">
             <div class="card-head">
               <h2><span data-i18n="active_conntrack">Active Conntrack</span> (<span id="ct-summary">0 / 0</span>)</h2>
@@ -399,6 +421,25 @@
               <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="lan-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
               <div class="row-gap">
                 <button id="lan-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+              </div>
+            </form>
+          </article>
+          <article class="card">
+            <h2 data-i18n="ipv6_cfg_title">IPv6 Configuration (br-lan)</h2>
+            <p class="muted" data-i18n="ipv6_cfg_desc">Manage dual-stack IPv6 (SLAAC auto-configuration, static ULA/global CIDR, or disable IPv6 on br-lan) under 60s Anti-Lockout Guard.</p>
+            <form id="ipv6-cfg-form" class="guest-grid">
+              <label class="field"><span data-i18n="ipv6_mode_lbl">IPv6 Mode</span>
+                <select id="ipv6-mode">
+                  <option value="slaac" data-i18n="ipv6_mode_slaac">Auto (SLAAC / RA)</option>
+                  <option value="static" data-i18n="ipv6_mode_static">Static IPv6 CIDR</option>
+                  <option value="disabled" data-i18n="ipv6_mode_off">Disabled</option>
+                </select>
+              </label>
+              <label class="field"><span data-i18n="ipv6_addr_lbl">IPv6 Address / Prefix</span><input id="ipv6-addr" type="text" maxlength="49" placeholder="fd00::7/64"></label>
+              <label class="field"><span data-i18n="ipv6_gw_lbl">IPv6 Gateway (optional)</span><input id="ipv6-gw" type="text" maxlength="45" placeholder="fe80::1"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="ipv6-ra" type="checkbox" checked> <span data-i18n="ipv6_ra_lbl">Accept Router Advertisements (RA)</span></label>
+                <button id="ipv6-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
               </div>
             </form>
           </article>

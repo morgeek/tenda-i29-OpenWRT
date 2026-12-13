@@ -28,6 +28,8 @@
 #include <arpa/inet.h>
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
+#include <linux/rtnetlink.h>
+#include <linux/neighbour.h>
 #endif
 #include <libubox/blobmsg.h>
 #include <libubox/uloop.h>
@@ -102,6 +104,7 @@ struct station_info {
 	char ssid[68];
 	char mac[20];
 	char ip[48];
+	char ipv6[64];
 	char hostname[64];
 	int signal;
 	bool has_signal;
@@ -1633,6 +1636,7 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 						}
 					}
 					str_copy(tmp.ip, sizeof(tmp.ip), ip_found ? ip_found : "-");
+					str_copy(tmp.ipv6, sizeof(tmp.ipv6), "-");
 					str_copy(tmp.hostname, sizeof(tmp.hostname), "-");
 					enrich_station(&tmp, pflow, n_pf);
 					g.stations[g.n_stations++] = tmp;
@@ -1653,14 +1657,150 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 }
 #endif
 
+struct ipv6_neigh {
+	char mac[20];
+	char ip[64];
+	bool is_global;
+};
+
+static void record_ipv6_neigh(struct ipv6_neigh *tbl, int *cnt, int max_cnt,
+			      const char *mac, const char *ip)
+{
+	char lmac[20];
+	bool is_global;
+
+	if (!tbl || !cnt || !mac || !ip || !ip[0] || strcmp(ip, "::") == 0)
+		return;
+	/* Ignore IPv6 multicast destinations (ff00::/8) */
+	if ((ip[0] == 'f' || ip[0] == 'F') && (ip[1] == 'f' || ip[1] == 'F'))
+		return;
+	str_lower_mac(lmac, sizeof(lmac), mac);
+	if (!is_mac_token(lmac) || strcmp(lmac, "00:00:00:00:00:00") == 0)
+		return;
+	is_global = (strncmp(ip, "fe80:", 5) != 0 && strncmp(ip, "FE80:", 5) != 0);
+
+	for (int i = 0; i < *cnt; i++) {
+		if (strcmp(tbl[i].mac, lmac) == 0) {
+			if (is_global && !tbl[i].is_global) {
+				str_copy(tbl[i].ip, sizeof(tbl[i].ip), ip);
+				tbl[i].is_global = true;
+			} else if (is_global == tbl[i].is_global) {
+				str_copy(tbl[i].ip, sizeof(tbl[i].ip), ip);
+			}
+			return;
+		}
+	}
+	if (*cnt < max_cnt) {
+		str_copy(tbl[*cnt].mac, sizeof(tbl[*cnt].mac), lmac);
+		str_copy(tbl[*cnt].ip, sizeof(tbl[*cnt].ip), ip);
+		tbl[*cnt].is_global = is_global;
+		(*cnt)++;
+	}
+}
+
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
+{
+	int fd, cnt = 0;
+	struct timeval tv = { 0, 200000 };
+	struct sockaddr_nl sa;
+	struct {
+		struct nlmsghdr nlh;
+		struct ndmsg ndm;
+	} req;
+	uint8_t resp[16384];
+	bool done = false;
+
+	fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+	if (fd < 0)
+		return 0;
+	(void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	memset(&sa, 0, sizeof(sa));
+	sa.nl_family = AF_NETLINK;
+	if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+		close(fd);
+		return 0;
+	}
+
+	memset(&req, 0, sizeof(req));
+	req.nlh.nlmsg_len = NLMSG_LENGTH(sizeof(req.ndm));
+	req.nlh.nlmsg_type = RTM_GETNEIGH;
+	req.nlh.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+	req.nlh.nlmsg_seq = 1;
+	req.ndm.ndm_family = AF_INET6;
+
+	if (send(fd, &req, req.nlh.nlmsg_len, 0) < 0) {
+		close(fd);
+		return 0;
+	}
+
+	while (!done) {
+		ssize_t n = recv(fd, resp, sizeof(resp), 0);
+		struct nlmsghdr *nlh;
+		if (n <= 0)
+			break;
+		for (nlh = (struct nlmsghdr *)resp;
+		     NLMSG_OK(nlh, (unsigned int)n);
+		     nlh = NLMSG_NEXT(nlh, n)) {
+			struct ndmsg *ndm;
+			struct rtattr *rta;
+			int rlen;
+			char ip[INET6_ADDRSTRLEN] = "";
+			char mac[20] = "";
+
+			if (nlh->nlmsg_type == NLMSG_DONE) {
+				done = true;
+				break;
+			}
+			if (nlh->nlmsg_type == NLMSG_ERROR) {
+				done = true;
+				break;
+			}
+			if (nlh->nlmsg_type != RTM_NEWNEIGH ||
+			    nlh->nlmsg_len < NLMSG_LENGTH(sizeof(*ndm)))
+				continue;
+			ndm = (struct ndmsg *)NLMSG_DATA(nlh);
+			if (ndm->ndm_family != AF_INET6 ||
+			    (ndm->ndm_state & (NUD_FAILED | NUD_INCOMPLETE)))
+				continue;
+
+			rta = (struct rtattr *)((uint8_t *)ndm + NLMSG_ALIGN(sizeof(*ndm)));
+			rlen = (int)nlh->nlmsg_len - (int)NLMSG_LENGTH(sizeof(*ndm));
+			for (; RTA_OK(rta, rlen); rta = RTA_NEXT(rta, rlen)) {
+				if (rta->rta_type == NDA_DST && RTA_PAYLOAD(rta) == 16) {
+					if (!inet_ntop(AF_INET6, RTA_DATA(rta), ip, sizeof(ip)))
+						ip[0] = '\0';
+				} else if (rta->rta_type == NDA_LLADDR && RTA_PAYLOAD(rta) == 6) {
+					const uint8_t *m = (const uint8_t *)RTA_DATA(rta);
+					snprintf(mac, sizeof(mac),
+						 "%02x:%02x:%02x:%02x:%02x:%02x",
+						 m[0], m[1], m[2], m[3], m[4], m[5]);
+				}
+			}
+			if (mac[0] && ip[0])
+				record_ipv6_neigh(tbl, &cnt, max_cnt, mac, ip);
+		}
+	}
+	close(fd);
+	return cnt;
+}
+#else
+static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
+{
+	(void)tbl; (void)max_cnt;
+	return 0;
+}
+#endif
+
 static void collect_stations(void)
 {
 	static char buf[CMD_BUF_SZ];
 	static struct host_entry arp[MAX_HOSTS];
 	static struct host_entry hosts[MAX_HOSTS];
 	static struct rdns_entry rc[MAX_HOSTS];
+	static struct ipv6_neigh v6_neigh[MAX_HOSTS];
 	static struct peer_flow pflow[MAX_STATIONS];
-	int n_arp = 0, n_hosts = 0, n_rc = 0;
+	int n_arp = 0, n_hosts = 0, n_rc = 0, n_v6 = 0;
 	char *line;
 	char *save = NULL;
 
@@ -1746,6 +1886,7 @@ static void collect_stations(void)
 				}
 				str_copy(st->ip, sizeof(st->ip),
 					 ip_found ? ip_found : "-");
+				str_copy(st->ipv6, sizeof(st->ipv6), "-");
 				str_copy(st->hostname, sizeof(st->hostname), "-");
 			} else if (st) {
 				unsigned long uval;
@@ -1835,13 +1976,22 @@ static void collect_stations(void)
 		}
 	}
 
-	/* If DHCP lease already taught a station IP after nl80211 pass, backfill missing station IPs */
+	n_v6 = collect_ipv6_neighbors(v6_neigh, MAX_HOSTS);
+
+	/* If DHCP lease or IPv6 NDP matched a station MAC, backfill missing IPs */
 	for (int i = 0; i < g.n_stations; i++) {
 		if (strcmp(g.stations[i].ip, "-") == 0) {
 			int idx = find_arp_mac_idx(arp, n_arp, g.stations[i].mac);
 			if (idx >= 0)
 				str_copy(g.stations[i].ip, sizeof(g.stations[i].ip),
 					 arp[idx].name);
+		}
+		for (int j = 0; j < n_v6; j++) {
+			if (strcmp(v6_neigh[j].mac, g.stations[i].mac) == 0) {
+				str_copy(g.stations[i].ipv6, sizeof(g.stations[i].ipv6),
+					 v6_neigh[j].ip);
+				break;
+			}
 		}
 		if (strcmp(g.stations[i].ip, "-") != 0) {
 			const char *h = lookup_host(hosts, n_hosts,
@@ -2746,6 +2896,7 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_string(&b, "ssid", s->ssid[0] ? s->ssid : "-");
 		blobmsg_add_string(&b, "mac", s->mac);
 		blobmsg_add_string(&b, "ip", s->ip);
+		blobmsg_add_string(&b, "ipv6", s->ipv6[0] ? s->ipv6 : "-");
 		blobmsg_add_string(&b, "hostname", s->hostname);
 		if (s->has_signal)
 			blobmsg_add_u32(&b, "signal", (uint32_t)s->signal);

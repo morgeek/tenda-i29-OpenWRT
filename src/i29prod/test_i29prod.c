@@ -277,6 +277,33 @@ static void test_passive_arp_parser(void)
 	assert(!is_cron_clean("0 3 * * * /etc/sh/schedulereboot\n"));
 }
 
+static void test_ipv6_neigh_prefer_global(void)
+{
+	struct ipv6_neigh tbl[4];
+	int cnt = 0;
+
+	/* Ignore multicast / unspecified / invalid MAC */
+	record_ipv6_neigh(tbl, &cnt, 4, "A4:83:E7:11:22:33", "::");
+	record_ipv6_neigh(tbl, &cnt, 4, "A4:83:E7:11:22:33", "ff02::1");
+	record_ipv6_neigh(tbl, &cnt, 4, "00:00:00:00:00:00", "fe80::1");
+	assert(cnt == 0);
+
+	/* Link-local stored first (MAC lowercased), upgraded by ULA/global, never downgraded */
+	record_ipv6_neigh(tbl, &cnt, 4, "A4:83:E7:11:22:33", "fe80::1234:abcd");
+	assert(cnt == 1);
+	assert(strcmp(tbl[0].mac, "a4:83:e7:11:22:33") == 0);
+	assert(strcmp(tbl[0].ip, "fe80::1234:abcd") == 0);
+	assert(!tbl[0].is_global);
+
+	record_ipv6_neigh(tbl, &cnt, 4, "a4:83:e7:11:22:33", "fd00::42");
+	assert(cnt == 1 && tbl[0].is_global);
+	assert(strcmp(tbl[0].ip, "fd00::42") == 0);
+
+	record_ipv6_neigh(tbl, &cnt, 4, "a4:83:e7:11:22:33", "fe80::9999");
+	assert(cnt == 1 && tbl[0].is_global);
+	assert(strcmp(tbl[0].ip, "fd00::42") == 0);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -291,6 +318,7 @@ int main(void)
 	test_ping_parser();
 	test_nl80211_parser();
 	test_passive_arp_parser();
-	printf("i29prod unit tests PASSED (8/8 suites, ASan/UBSan clean).\n");
+	test_ipv6_neigh_prefer_global();
+	printf("i29prod unit tests PASSED (9/9 suites, ASan/UBSan clean).\n");
 	return 0;
 }

@@ -24,7 +24,7 @@
 					"setSystemSettings", "setLanDns", "setWifiTuning", "saveCrontab",
 					"setButtonAction", "setStormControl", "reclaimApModules",
 					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert", "setWifiSchedule",
-					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setHttpsRedirect",
+					"setPrimarySsid", "setRadioConfig", "setMacFilter", "setLanConfig", "setIpv6Config", "setHttpsRedirect",
 					"setDeviceMode", "setWizardDone"
 				]
 			}

@@ -740,7 +740,7 @@
       if (state.weakOnly && (!s._rf || s._rf.score >= 55)) return false;
       if (!q) return true;
       var nick = names[s.mac] || '', ven = lookupVendor(s.mac), hostFmt = fmtClientHost(s.hostname);
-      return [nick, s.hostname, hostFmt, s.ip, s.mac, s.ssid, ven].join(' ').toLowerCase().indexOf(q) !== -1;
+      return [nick, s.hostname, hostFmt, s.ip, s.ipv6, s.mac, s.ssid, ven].join(' ').toLowerCase().indexOf(q) !== -1;
     });
     list.sort(function (a, b) {
       var k = state.sortCol, va, vb;
@@ -789,7 +789,9 @@
       tdBand.appendChild(ce('span', 'badge ' + (s.band === '5 GHz' ? 'badge-ok' : ''), s.band || '-'));
       tdBand.appendChild(ce('div', 'muted', s.ssid || '-'));
 
-      var tdIp = ce('td', 'mono', s.ip || '-'); tdIp.dataset.label = t('th_ip');
+      var tdIp = ce('td'); tdIp.dataset.label = t('th_ip');
+      tdIp.appendChild(ce('div', 'mono', s.ip || '-'));
+      if (s.ipv6 && s.ipv6 !== '-') tdIp.appendChild(ce('div', 'muted mono', s.ipv6));
       var sig = s.signal != null ? s.signal : -99;
       var sigCls = sig >= -65 ? 'badge-ok' : (sig >= -78 ? 'badge-warn' : 'badge-bad');
       var tdSig = ce('td'); tdSig.dataset.label = t('th_signal');
@@ -865,6 +867,7 @@
       [t('th_hostname'), hostFmt || '-'],
       [t('th_band_ssid'), (s.band || '-') + ' • ' + (s.ssid || '-') + ' (' + (s.ifname || '-') + ')'],
       [t('th_ip'), s.ip || '-'],
+      [t('th_ipv6'), (s.ipv6 && s.ipv6 !== '-') ? s.ipv6 : '-'],
       [t('cd_noise_lbl'), (s.signal != null ? s.signal : -99) + ' dBm • RF ' + rf.score + '/100' + (s.snr_db > 0 ? ' • SNR ' + s.snr_db + ' dB' : '')],
       [t('cd_phy_lbl'), (s.tx_mbps > 0 && s.rx_mbps > 0) ? (s.tx_mbps + ' / ' + s.rx_mbps + ' Mbps') : (s.tx_bitrate || '-')],
       [t('cd_retries_lbl'), (s.tx_retries || 0) + ' / ' + (s.tx_failed || 0) + (s.airtime_pct > 0 ? ' (' + s.airtime_pct + '% air)' : '')],
@@ -1342,6 +1345,39 @@
       });
       atb.appendChild(tr);
     });
+    var rt6tb = $('rt6-tbody');
+    if (rt6tb) {
+      clearEl(rt6tb);
+      var r6 = r.routes6 || [];
+      if (!r6.length) {
+        var tr6e = ce('tr'), td6e = ce('td', 'muted', t('rt6_none')); td6e.colSpan = 4; tr6e.appendChild(td6e); rt6tb.appendChild(tr6e);
+      } else {
+        r6.forEach(function (rt) {
+          var tr = ce('tr');
+          [[t('th_iface'), rt.iface, true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
+            var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
+          });
+          rt6tb.appendChild(tr);
+        });
+      }
+    }
+    var ndptb = $('ndp-tbody');
+    if (ndptb) {
+      clearEl(ndptb);
+      var n6 = r.neigh6 || [];
+      if (!n6.length) {
+        var trne = ce('tr'), tdne = ce('td', 'muted', t('ndp_none')); tdne.colSpan = 4; trne.appendChild(tdne); ndptb.appendChild(trne);
+      } else {
+        n6.forEach(function (n) {
+          var tr = ce('tr'), ven = lookupVendor(n.mac);
+          var stTxt = n.state + (n.router ? ' (router)' : '');
+          [[t('th_ipv6'), n.ip, true], [t('th_mac_ven'), n.mac + (ven ? ' (' + ven + ')' : ''), true], [t('th_hostname'), fmtClientHost(n.hostname) || '-', false], [t('th_state'), stTxt, false]].forEach(function (v) {
+            var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
+          });
+          ndptb.appendChild(tr);
+        });
+      }
+    }
     var ct = r.conntrack || {};
     $('ct-summary').textContent = (ct.total || 0) + ' / ' + (ct.max || 0);
     state.conntrack = ct.entries || [];
@@ -1351,6 +1387,9 @@
       var card = ce('article', 'card');
       card.appendChild(ce('h2', '', inf.name + ' (' + inf.device + ')'));
       card.appendChild(ce('div', 'mono', 'IP: ' + inf.ipaddr + ' / ' + inf.netmask + ' • Proto: ' + inf.proto));
+      if (inf.ipv6_addrs && inf.ipv6_addrs.length) {
+        card.appendChild(ce('div', 'muted mono', 'IPv6: ' + inf.ipv6_addrs.join(', ')));
+      }
       card.appendChild(ce('div', 'muted mono', 'GW: ' + inf.gateway + ' • DNS: ' + inf.dns));
       card.appendChild(ce('div', 'muted mono', t('lbl_ports') + ' ' + inf.ifname + ' • MAC: ' + inf.macaddr));
       card.appendChild(ce('div', 'muted', 'RX: ' + fmtBytes(inf.rx_bytes) + ' (' + inf.rx_packets + ' pkts) • TX: ' + fmtBytes(inf.tx_bytes) + ' (' + inf.tx_packets + ' pkts)'));
@@ -1376,6 +1415,18 @@
       }
     }
     if (r.device_mode) hydrateDeviceModeForm(r.device_mode, false);
+    var v6Form = $('ipv6-cfg-form');
+    if (v6Form && r.ipv6_config && !v6Form.contains(document.activeElement)) {
+      var v6 = r.ipv6_config;
+      $('ipv6-mode').value = v6.mode || 'slaac';
+      $('ipv6-addr').value = v6.ip6addr || '';
+      $('ipv6-gw').value = v6.ip6gw || '';
+      $('ipv6-ra').checked = (v6.accept_ra !== false);
+      var isStaticV6 = ($('ipv6-mode').value === 'static');
+      $('ipv6-addr').disabled = !isStaticV6;
+      $('ipv6-gw').disabled = !isStaticV6;
+      $('ipv6-ra').disabled = ($('ipv6-mode').value === 'disabled');
+    }
 
     var htb = $('hosts-tbody'); clearEl(htb);
     (r.static_hosts || []).forEach(function (h) {
@@ -2439,6 +2490,31 @@
           gateway: $('lan-gw').value.trim(), dns: $('lan-dns').value.trim()
         }).then(function (r) {
           toast(r.ok ? t('toast_lancfg_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
+        });
+      });
+    });
+  }
+  if ($('ipv6-mode')) {
+    $('ipv6-mode').addEventListener('change', function () {
+      var m = $('ipv6-mode').value;
+      var isSt = (m === 'static');
+      $('ipv6-addr').disabled = !isSt;
+      $('ipv6-gw').disabled = !isSt;
+      $('ipv6-ra').disabled = (m === 'disabled');
+    });
+  }
+  if ($('ipv6-cfg-form')) {
+    $('ipv6-cfg-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var mode = $('ipv6-mode').value;
+      var addr = $('ipv6-addr').value.trim();
+      var gw = $('ipv6-gw').value.trim();
+      var ra = $('ipv6-ra').checked;
+      askConfirm(t('dlg_ipv6_t'), t('dlg_ipv6_b', { mode: mode }), t('apply')).then(function (yes) {
+        if (!yes) return;
+        callApi('setIpv6Config', { mode: mode, ip6addr: addr, ip6gw: gw, accept_ra: ra }).then(function (r) {
+          toast(r.ok ? t('toast_ipv6_ok') : (r.error || t('failed')), !r.ok);
           if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
         });
       });

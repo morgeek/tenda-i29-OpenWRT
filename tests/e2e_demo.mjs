@@ -102,19 +102,35 @@ async function main() {
     assert(await page.isVisible('#ids-approve-btn') && await page.isVisible('#ids-clear-btn'), 'Mini-IDS buttons missing');
     const cliText = await page.textContent('#cli-tbody');
     assert(cliText.includes('.lan'), `Expected .lan hostname in #cli-tbody, got: ${cliText.slice(0, 200)}`);
+    assert(cliText.includes('fd00::10'), `Expected IPv6 address in #cli-tbody, got: ${cliText.slice(0, 200)}`);
     await page.locator('#cli-tbody tr button:has-text("Details")').first().click();
     await page.waitForSelector('#client-dialog[open]');
     const cdText = await page.textContent('#cd-grid');
-    assert(cdText.includes('.lan'), `Expected .lan hostname in #cd-grid, got: ${cdText}`);
+    assert(cdText.includes('.lan') && cdText.includes('fd00::10'), `Expected .lan and IPv6 in #cd-grid, got: ${cdText}`);
     await page.keyboard.press('Escape');
     const cdOpen = await page.locator('#client-dialog').evaluate((el) => el.open);
     assert.equal(cdOpen, false, '#client-dialog did not close on Escape');
 
-    // 4b. Network view: Operating Mode switcher (AP / Router) & LAN IP form hydrated
+    // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
+    await page.click('.nav-btn[data-tab="routes"]');
+    await page.waitForFunction(() => (document.querySelector('#rt6-tbody')?.textContent || '').includes('fe80::/64'));
+    const ndpTxt = await page.textContent('#ndp-tbody');
+    assert(ndpTxt.includes('fd00::10') && ndpTxt.includes('REACHABLE'), `Expected IPv6 NDP rows, got: ${ndpTxt}`);
+
     await page.click('.nav-btn[data-tab="network"]');
     await page.waitForSelector('#mode-cfg-form');
     await page.waitForSelector('#lan-cfg-form');
+    await page.waitForSelector('#ipv6-cfg-form');
     await page.waitForFunction(() => (document.querySelector('#lan-ip')?.value || '') === '192.168.1.7');
+    const ifTxt = await page.textContent('#ifaces-grid');
+    assert(ifTxt.includes('fd00::7/64'), `Expected IPv6 address in #ifaces-grid, got: ${ifTxt}`);
+    await page.selectOption('#ipv6-mode', 'static');
+    assert.equal(await page.isDisabled('#ipv6-addr'), false, '#ipv6-addr should be enabled in static mode');
+    await page.fill('#ipv6-addr', 'fd00::7/64');
+    await page.click('#ipv6-cfg-save');
+    await page.waitForSelector('#confirm-dialog[open]');
+    await page.click('#confirm-ok');
+    await page.waitForFunction(() => (document.querySelector('#ipv6-mode')?.value || '') === 'static');
     await page.selectOption('#dm-mode', 'router');
     assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
     const topoTxt = await page.textContent('#dm-topo-preview');
