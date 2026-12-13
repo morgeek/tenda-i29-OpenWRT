@@ -71,6 +71,7 @@
     wtTimer: null,
     kiosk: false,
     alertsOn: false,
+    alertsExpanded: true,
     alertSeen: {},
     wizardAutoChecked: false,
     wizardStep: 1,
@@ -217,6 +218,7 @@
       renderClients(state.lastData);
       renderWifi(state.lastData);
       renderSecurity(state.lastData);
+      renderNdrCard(state.lastData);
     }
     if (state.procs.length) renderProcesses();
     if (state.logs.length) renderLogsFiltered();
@@ -536,17 +538,100 @@
     if (tipId && state.hoverIdx[svgId] != null) updateSparkHover(svgId, tipId, state.hoverIdx[svgId]);
   }
 
+  function buildAlertItems(d) {
+    var hl = (d && d.health) || {}, ndr = (d && d.ndr) || {}, sys = (d && d.system) || {}, th = (d && d.thermal) || {};
+    var items = [];
+    var rules = [
+      { pat: 'limittemperature', pfx: 'alt_therm_guard', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
+      { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
+      { pat: 'ppa offload', pfx: 'alt_ppa', tab: 'processes', args: {} },
+      { pat: 'ap_watchdog', pfx: 'alt_watchdog', tab: 'system', args: {} },
+      { pat: 'steerd', pfx: 'alt_steerd', tab: 'system', args: {} },
+      { pat: 'available ram', pfx: 'alt_ram_low', tab: 'processes', args: { ram: sys.mem_avail_kb != null ? (sys.mem_avail_kb / 1024).toFixed(1) : '?' } },
+      { pat: '/overlay space', pfx: 'alt_ov_low', tab: 'system', args: { ov: sys.overlay_avl_kb != null ? sys.overlay_avl_kb : '?' } },
+      { pat: 'ucloud running', pfx: 'alt_ucloud', tab: 'system', args: {} },
+      { pat: 'cron entry', pfx: 'alt_cron', tab: 'system', args: {} }
+    ];
+    (hl.alerts || []).forEach(function (raw) {
+      var low = String(raw || '').toLowerCase(), hit = null;
+      for (var i = 0; i < rules.length; i++) {
+        if (low.indexOf(rules[i].pat) !== -1) { hit = rules[i]; break; }
+      }
+      if (hit) {
+        items.push({ title: t(hit.pfx + '_t'), what: t(hit.pfx + '_w', hit.args), fix: t(hit.pfx + '_f'), tab: hit.tab, targetId: '' });
+      } else {
+        items.push({ title: t('alt_generic_t'), what: t('alt_generic_w', { raw: raw }), fix: t('alt_generic_f'), tab: 'processes', targetId: '' });
+      }
+    });
+    var ac = ndr.arp_spoof_count || 0;
+    if (ac > 0) {
+      var arpDet = '';
+      (ndr.events || []).forEach(function (ev) { if (!arpDet && ev.type === 'arp_spoof' && ev.detail) arpDet = ev.detail; });
+      items.push({
+        title: t('alt_ndr_arp_t', { n: ac }),
+        what: t('alt_ndr_arp_w', { n: ac, detail: arpDet || '-' }),
+        fix: t('alt_ndr_arp_f'),
+        tab: 'security',
+        targetId: 'ndr-card'
+      });
+    }
+    var dc = ndr.rogue_dhcp_count || 0;
+    if (dc > 0) {
+      var srvs = (ndr.dhcp_servers && ndr.dhcp_servers.length) ? ndr.dhcp_servers.join(', ') : '-';
+      items.push({
+        title: t('alt_ndr_dhcp_t', { n: dc }),
+        what: t('alt_ndr_dhcp_w', { n: dc, srvs: srvs }),
+        fix: t('alt_ndr_dhcp_f'),
+        tab: 'security',
+        targetId: 'ndr-card'
+      });
+    }
+    return items;
+  }
+
   function renderBanners(d) {
     var rb = d.rollback || {}, rbBan = $('rollback-banner');
     if (rb.armed) { rbBan.hidden = false; $('rb-sec').textContent = String(rb.remaining_sec || 0); }
     else rbBan.hidden = true;
-    var hl = d.health || {}, ndr = d.ndr || {}, hBan = $('health-banner');
-    var alerts = (hl.alerts || []).slice();
-    if ((ndr.arp_spoof_count || 0) > 0) alerts.push(t('ndr_arp_lbl') + ': ' + ndr.arp_spoof_count);
-    if ((ndr.rogue_dhcp_count || 0) > 0) alerts.push(t('ndr_dhcp_lbl') + ': ' + ndr.rogue_dhcp_count);
-    if (alerts.length) {
-      hBan.hidden = false; $('health-alerts-txt').textContent = alerts.join(' • ');
-    } else hBan.hidden = true;
+    var hBan = $('health-banner'), hDet = $('health-alerts-detail'), hBtn = $('health-explain-btn');
+    var items = buildAlertItems(d);
+    if (!items.length) {
+      hBan.hidden = true;
+      if (hDet) clearEl(hDet);
+      return;
+    }
+    hBan.hidden = false;
+    $('health-alerts-txt').textContent = items.map(function (x) { return x.title; }).join(' • ');
+    if (hBtn) {
+      hBtn.textContent = t(state.alertsExpanded ? 'alt_hide_details' : 'alt_show_details');
+      hBtn.setAttribute('aria-expanded', state.alertsExpanded ? 'true' : 'false');
+    }
+    if (hDet) {
+      hDet.hidden = !state.alertsExpanded;
+      clearEl(hDet);
+      items.forEach(function (it) {
+        var card = ce('div', 'alert-item');
+        var body = ce('div', 'alert-item-body');
+        body.appendChild(ce('div', 'alert-item-title', it.title));
+        body.appendChild(ce('div', 'alert-item-what', it.what));
+        body.appendChild(ce('div', 'alert-item-fix', t('alt_what_to_do') + ' ' + it.fix));
+        var go = ce('button', 'btn btn-sm', t('alt_open_tab', { tab: t('tab_' + it.tab) }));
+        go.type = 'button';
+        go.addEventListener('click', function () {
+          var nav = document.querySelector('.nav-btn[data-tab="' + it.tab + '"]');
+          if (nav) nav.click();
+          if (it.targetId) {
+            setTimeout(function () {
+              var tgt = $(it.targetId);
+              if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 60);
+          }
+        });
+        card.appendChild(body);
+        card.appendChild(go);
+        hDet.appendChild(card);
+      });
+    }
   }
 
   function renderOverview(d) {
@@ -821,7 +906,10 @@
             rate: w.rf.retryRate
           });
         }).join(' • ');
-        adv.appendChild(ce('span', '', t('rf_adv_title', { n: weakList.length }) + ' ' + summary));
+        var stack = ce('div', 'banner-stack');
+        stack.appendChild(ce('span', '', t('rf_adv_title', { n: weakList.length }) + ' ' + summary));
+        stack.appendChild(ce('div', 'banner-sub', t('rf_adv_explain')));
+        adv.appendChild(stack);
         var ab = ce('button', 'btn btn-sm', t(state.weakOnly ? 'rf_adv_clear_btn' : 'rf_adv_filter_btn'));
         ab.type = 'button';
         ab.addEventListener('click', function () {
@@ -1422,7 +1510,10 @@
         var tdT = ce('td', 'mono', dt); tdT.dataset.label = t('th_time');
         var tdE = ce('td'); tdE.dataset.label = t('th_event');
         tdE.appendChild(ce('span', 'badge ' + (ev.severity === 'critical' ? 'badge-bad' : 'badge-warn'), ev.type || 'alert'));
-        var tdD = ce('td', 'mono', ev.detail || '-'); tdD.dataset.label = t('th_detail');
+        var tdD = ce('td', 'mono'); tdD.dataset.label = t('th_detail');
+        tdD.appendChild(ce('div', '', ev.detail || '-'));
+        var expKey = ev.type === 'arp_spoof' ? 'ndr_exp_arp' : (ev.type === 'rogue_dhcp' ? 'ndr_exp_dhcp' : 'ndr_exp_other');
+        tdD.appendChild(ce('div', 'ndr-ev-exp', t(expKey)));
         tr.appendChild(tdT); tr.appendChild(tdE); tr.appendChild(tdD);
         ntb.appendChild(tr);
       });
@@ -2542,12 +2633,12 @@
 
   function checkBrowserAlerts(d) {
     if (!state.alertsOn || !window.Notification || Notification.permission !== 'granted' || !d) return;
-    var msg = '';
-    if (d.health && d.health.ok === false) msg = 'Health Alert: ' + (d.health.alerts || []).join(', ');
-    else if (d.thermal && d.thermal.temp_c >= 90) msg = 'High Radio Temp: ' + d.thermal.temp_c + ' C';
+    var items = buildAlertItems(d), msg = '';
+    if (items.length) msg = items.map(function (x) { return x.title + ' — ' + x.what; }).join(' | ');
+    else if (d.thermal && d.thermal.temp_c >= 90) msg = t('alt_temp_high_w', { temp: d.thermal.temp_c, lim: (d.thermal.low_c || 95) });
     if (msg && !state.alertSeen[msg]) {
       state.alertSeen[msg] = true;
-      try { new Notification('Tenda i29 Pro', { body: msg }); } catch (e) {}
+      try { new Notification("Morgeek's i29 Pro", { body: msg }); } catch (e) {}
     }
   }
 
@@ -2726,8 +2817,12 @@
     var eb = $('rf-evil-banner');
     if (eb) {
       var twins = r.evil_twins || [];
+      clearEl(eb);
       if (twins.length) {
-        eb.textContent = t('rf_evil_warn', { list: twins.map(function (x) { return (x.ssid || '?') + ' [' + (x.bssid || '-') + ' @ ' + (x.signal || '-') + ' dBm]'; }).join(', ') });
+        var st = ce('div', 'banner-stack');
+        st.appendChild(ce('strong', '', t('rf_evil_warn', { list: twins.map(function (x) { return (x.ssid || '?') + ' [' + (x.bssid || '-') + ' @ ' + (x.signal || '-') + ' dBm]'; }).join(', ') })));
+        st.appendChild(ce('div', 'banner-sub', t('rf_evil_explain')));
+        eb.appendChild(st);
         eb.hidden = false;
       } else eb.hidden = true;
     }
@@ -3457,6 +3552,12 @@
         $('alerts-btn').classList.remove('is-on');
         toast(t('toast_alerts_off'));
       }
+    });
+  }
+  if ($('health-explain-btn')) {
+    $('health-explain-btn').addEventListener('click', function () {
+      state.alertsExpanded = !state.alertsExpanded;
+      if (state.lastData) renderBanners(state.lastData);
     });
   }
   function renderCmdkList() {

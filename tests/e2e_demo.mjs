@@ -112,7 +112,8 @@ async function main() {
 
     // 4. Clients view: Mini-IDS, .lan hostnames & Client Detail modal
     await page.click('.nav-btn[data-tab="clients"]');
-    await page.waitForSelector('#ids-bar');
+    await page.locator('#ids-bar').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#cli-rf-alerts .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.isVisible('#ids-approve-btn') && await page.isVisible('#ids-clear-btn'), 'Mini-IDS buttons missing');
     const cliText = await page.textContent('#cli-tbody');
     assert(cliText.includes('.lan'), `Expected .lan hostname in #cli-tbody, got: ${cliText.slice(0, 200)}`);
@@ -208,6 +209,7 @@ async function main() {
     await page.click('#rf-24-btn');
     await page.locator('#rf-channels', { hasText: 'Ch 1' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#rf-evil-banner', { hasText: 'de:ad:be:ef:00:01' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#rf-evil-banner .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#nr-tbody', { hasText: '58:d9:d5:ae:1b:02' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.fill('#nr-bssid', 'aa:bb:cc:dd:ee:01');
@@ -291,6 +293,25 @@ async function main() {
     await page.locator('#totp-state-badge', { hasText: 'Enabled' }).waitFor({ state: 'visible', timeout: 5000 });
     const hasCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').count();
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
+
+    // 8. Explainable Alert Mode (?demo_alert=1): health + Mini-NDR plain-language cards, toggle, FR translation & jump-to-tab
+    await page.goto(`${baseUrl}?demo_alert=1`, { waitUntil: 'networkidle' });
+    await page.locator('#health-banner').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
+    const alertCnt = await page.locator('#health-alerts-detail .alert-item').count();
+    assert(alertCnt >= 2, `Expected >= 2 alert explanation cards, got ${alertCnt}`);
+    await page.locator('#health-alerts-detail', { hasText: 'steerd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#health-explain-btn');
+    await page.locator('#health-alerts-detail').waitFor({ state: 'hidden', timeout: 5000 });
+    await page.click('#health-explain-btn');
+    await page.locator('#health-alerts-detail').waitFor({ state: 'visible', timeout: 5000 });
+    await page.selectOption('#lang-select', 'fr');
+    await page.locator('#health-alerts-detail', { hasText: 'Band-Steering (steerd) arrêté' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.selectOption('#lang-select', 'en');
+    await page.locator('#health-alerts-detail .alert-item button:has-text("Open Security")').click();
+    await page.locator('#ndr-tbody .ndr-ev-exp').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#health-banner [style], #ndr-card [style]').count(), 0, 'Expected 0 inline style attributes in alert banners/NDR');
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);
     assert.deepEqual(pageErrs, [], `Uncaught pageerrors: ${pageErrs.join('; ')}`);

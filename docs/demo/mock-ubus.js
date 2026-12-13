@@ -33,9 +33,17 @@
   ];
 
   var ledOn = true;
+  var demoAlert = (location.search || '').indexOf('demo_alert=1') !== -1;
   var storm = { broadcast: false, multicast: false };
   var btnMode = 'led_stealth';
-  var health = { ok: true, alerts: [], checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: true, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true } };
+  var health = {
+    ok: !demoAlert,
+    alerts: demoAlert ? ['steerd stopped'] : [],
+    checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: !demoAlert, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true }
+  };
+  var ndrRogueCount = demoAlert ? 1 : 0;
+  var ndrServers = demoAlert ? ['192.168.1.1', '192.168.1.99'] : ['192.168.1.1'];
+  var ndrEvents = demoAlert ? [{ ts: nowSec - 45, type: 'rogue_dhcp', severity: 'critical', detail: 'dhcp_srv=192.168.1.99' }] : [];
 
   function stepState() {
     tick++;
@@ -76,7 +84,7 @@
       ping: { gw_ip: '192.168.1.1', gw_ok: true, gw_rtt_ms: +(1.6 + (tick % 3) * 0.2).toFixed(1), gw_jitter_ms: 0.3, gw_loss_pct: 0, wan_target: '1.1.1.1', wan_ok: true, wan_rtt_ms: +(8.4 + (tick % 4) * 0.5).toFixed(1), wan_jitter_ms: 0.6, wan_loss_pct: 0 },
       health: health,
       rollback: { armed: false, remaining_sec: 0 },
-      ndr: { arp_spoof_count: 0, rogue_dhcp_count: 0, dhcp_servers: ['192.168.1.1'], dhcp_allow: dhcpAllow.slice(), events: [] }
+      ndr: { arp_spoof_count: 0, rogue_dhcp_count: ndrRogueCount, dhcp_servers: ndrServers.slice(), dhcp_allow: dhcpAllow.slice(), events: ndrEvents.slice() }
     };
   }
 
@@ -363,6 +371,7 @@
     if (obj === 'i29pro' && method === 'manageNdr') {
       if (args.action === 'trust_dhcp' && args.ip && dhcpAllow.indexOf(args.ip) === -1) dhcpAllow.push(args.ip);
       else if (args.action === 'clear_allow') dhcpAllow = [];
+      if (args.action === 'reset' || args.action === 'trust_dhcp') { ndrRogueCount = 0; ndrEvents = []; }
       auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageNdr', detail: (args.action || 'reset') + ' ' + (args.ip || '') });
       return { ok: true, dhcp_allow: dhcpAllow.slice() };
     }

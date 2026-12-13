@@ -112,8 +112,12 @@
         </div>
       </div>
 
-      <div id="health-banner" class="banner banner-bad" role="alert" hidden>
-        <span><strong data-i18n="health_alert_lbl">Health Alert:</strong> <span id="health-alerts-txt"></span></span>
+      <div id="health-banner" class="banner banner-bad health-banner" role="alert" hidden>
+        <div class="health-head">
+          <span><strong data-i18n="health_alert_lbl">Health Alert:</strong> <span id="health-alerts-txt"></span></span>
+          <button id="health-explain-btn" type="button" class="btn btn-sm" aria-expanded="true" aria-controls="health-alerts-detail" data-i18n="alt_hide_details">Hide details</button>
+        </div>
+        <div id="health-alerts-detail" class="alert-list"></div>
       </div>
 
       <main class="content">
