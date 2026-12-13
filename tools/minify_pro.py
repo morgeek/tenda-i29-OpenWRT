@@ -7,6 +7,7 @@ Python minifier. Always validates generated JS via `node --check`.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -68,6 +69,8 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
     esb_used = False
 
     for name in sorted(os.listdir(src_dir)):
+        if name.startswith("."):
+            continue
         sp = os.path.join(src_dir, name)
         dp = os.path.join(dst_dir, name)
         if not os.path.isfile(sp):
@@ -95,6 +98,12 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
                 out = minify_js(raw.decode("utf-8")).encode("utf-8")
             open(dp, "wb").write(out)
             js_files.append(dp)
+        elif name.endswith(".json"):
+            out = json.dumps(json.loads(raw.decode("utf-8")), separators=(",", ":")).encode("utf-8")
+            open(dp, "wb").write(out)
+        elif name.endswith(".svg"):
+            out = minify_html(raw.decode("utf-8")).encode("utf-8")
+            open(dp, "wb").write(out)
         else:
             shutil.copy2(sp, dp)
             out = raw

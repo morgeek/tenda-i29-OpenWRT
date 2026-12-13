@@ -31,6 +31,13 @@ local function valid_host_ipv4(ip)
 	return true
 end
 
+local function backup_once(cfg)
+	local dst = "/root/factory_backup/" .. cfg .. ".pre_ui.bak"
+	if not fs.stat(dst) then
+		os.execute(string.format("mkdir -p /root/factory_backup && cp -p /etc/config/%s %s 2>/dev/null || true", cfg, dst))
+	end
+end
+
 local function writefile_direct(path, val)
 	local f = io.open(path, "w")
 	if not f then return false end
@@ -1451,7 +1458,7 @@ local methods = {
 				return { ok = false, error = "Invalid VLAN ID (0-4094)" }
 			end
 
-			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			backup_once("wireless")
 			do_config_guard("arm")
 
 			if not enabled then
@@ -2567,7 +2574,7 @@ local methods = {
 			local iso = (args.isolate == true) and "1" or "0"
 			local dis = (args.disabled == true) and "1" or "0"
 
-			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			backup_once("wireless")
 			do_config_guard("arm")
 			local cmds = {
 				string.format("uci set wireless.%s.ssid='%s'", sec, ssid),
@@ -2622,7 +2629,7 @@ local methods = {
 				return { ok = false, error = "Invalid 2-letter country code" }
 			end
 
-			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			backup_once("wireless")
 			do_config_guard("arm")
 			exec_out(string.format(
 				"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s' && uci commit wireless",
@@ -2663,7 +2670,7 @@ local methods = {
 				return { ok = false, error = "Allowlist mode requires at least 1 MAC address (anti-lockout)" }
 			end
 
-			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_ui.bak 2>/dev/null || true")
+			backup_once("wireless")
 			do_config_guard("arm")
 			exec_out("uci -q delete wireless." .. sec .. ".maclist || true")
 			if mode == "disabled" then
@@ -2714,7 +2721,7 @@ local methods = {
 				if #dns_list >= 3 then break end
 			end
 
-			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/network /root/factory_backup/network.pre_ui.bak 2>/dev/null || true")
+			backup_once("network")
 			do_config_guard("arm")
 
 			if proto == "dhcp" then
