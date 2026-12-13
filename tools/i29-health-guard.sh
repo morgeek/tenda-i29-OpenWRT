@@ -45,6 +45,13 @@ if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
 	logger -t i29-health "Recreated /var/run/ubus.sock symlink"
 fi
 
+# 1b. Strip vendor iw_scan.sh cron line if mac80211.sh re-injected it on boot/wifi reload (zero flash writes in steady state)
+if [ -f /etc/crontabs/root ] && grep -q '/etc/sh/iw_scan\.sh' /etc/crontabs/root 2>/dev/null; then
+	grep -v '/etc/sh/iw_scan\.sh' /etc/crontabs/root > /etc/crontabs/root.tmp 2>/dev/null && mv /etc/crontabs/root.tmp /etc/crontabs/root
+	/etc/init.d/cron restart >/dev/null 2>&1 || true
+	logger -t i29-health "Stripped re-injected iw_scan.sh cron entry"
+fi
+
 # 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)
 for svc in rpcd uhttpd dropbear i29prod msgd msgagent steerd; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then

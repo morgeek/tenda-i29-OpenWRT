@@ -141,6 +141,15 @@ if [ "$QOS_MODE" = "0" ] || [ -z "$QOS_MODE" ]; then
 	fi
 fi
 
+if [ -f /etc/sh/iw_scan.sh ]; then
+	cat <<'EOF' > /etc/sh/iw_scan.sh
+#!/bin/sh
+# Disabled by i29 Pro hardening (prevents periodic vendor ACS passive scan)
+exit 0
+EOF
+	chmod 755 /etc/sh/iw_scan.sh
+fi
+
 CRON_FILE="/etc/crontabs/root"
 [ -f "$CRON_FILE" ] || : > "$CRON_FILE"
 grep -v -E 'check_ucloud_process\.sh|check_openlldp_process\.sh|check_wifi_cfg_process\.sh|/etc/sh/schedulereboot|/etc/sh/iw_scan\.sh|/usr/sbin/i29-health-guard\.sh' "$CRON_FILE" > "${CRON_FILE}.tmp" || true

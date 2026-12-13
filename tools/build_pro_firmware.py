@@ -274,6 +274,29 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             lines.append("*/5 * * * * /usr/sbin/i29-health-guard.sh")
             open(cron_root, "w").write("\n".join(lines) + "\n")
 
+        iw_scan_sh = os.path.join(rootfs, "etc/sh/iw_scan.sh")
+        if os.path.isfile(iw_scan_sh):
+            open(iw_scan_sh, "w").write(
+                "#!/bin/sh\n"
+                "# Disabled by i29 Pro firmware build (prevents periodic vendor ACS passive scan)\n"
+                "exit 0\n"
+            )
+            os.chmod(iw_scan_sh, 0o755)
+
+        mac80211_sh = os.path.join(rootfs, "lib/netifd/wireless/mac80211.sh")
+        if os.path.isfile(mac80211_sh):
+            m_src = open(mac80211_sh, "r").read()
+            had_sbf = "iw dev wlan0 iwlwav sBfMode 4" in m_src
+            m_new, n_sub = re.subn(
+                r"[ \t]*# td acs schedule start[\s\S]*?# td acs schedule stop",
+                "\t\t\t\t# td acs schedule disabled by i29 Pro",
+                m_src,
+            )
+            if n_sub:
+                if had_sbf:
+                    assert "iw dev wlan0 iwlwav sBfMode 4" in m_new, "sBfMode missing after mac80211.sh patch"
+                open(mac80211_sh, "w").write(m_new)
+
         # 2. Extract IPKs into rootfs
         for ipk in ipks:
             with tarfile.open(ipk, "r:*") as tf:
