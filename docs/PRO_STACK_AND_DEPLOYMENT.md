@@ -4,15 +4,15 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 ---
 
-## 1. Core Pro Stack (`packages/`, 8 `.ipk`s, `409,185` B ≈ `399.6 KiB`)
+## 1. Core Pro Stack (`packages/`, 8 `.ipk`s, `447,123` B ≈ `436.6 KiB`)
 
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
 | `dropbear_2026.95-1_mips_mips32.ipk` | 143,722 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `c845e9dd885cda43c9ca58a41bcbbe7e0d1dbe910d42d95a4c69b379d0b37c24` |
 | `i29acme_1.0.0-1_mips_mips32.ipk` | 16,297 B | `0x50001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal (`/rom` mbedtls) — **verified live** | `64e1fa4264a49e0f0904cb295cd85285289fbdf2f132d3e1511ea1f49c8326a3` |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `dnsmasq`/`rpcd` dep (coexists with `/lib/libubus.so`) | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
-| `dnsmasq_2.80-16.3_mips_mips32.ipk` | 119,924 B | `0x50001005` (no) | Local DHCP / DNS — **verified live** | `a14104f681730087a9333b4070a59bba8fe9de99349cfc7eb303f6db30983635` |
-| `iperf3_3.7-1_mips_mips32.ipk` | 44,743 B | `0x50001005` (no) | Wi-Fi 6 / PPA throughput test — **verified live** | `3606bd69e4298cc67caadf2ad88174432348ff7e0da1d93c8126dfa5f0165bb` |
+| `dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
+| `iperf3_3.17.1-1_mips_mips32.ipk` | 50,029 B | `0x70001005` (no) | Wi-Fi 6 / PPA throughput test (static `libiperf`/`libatomic`) — **verified live** | `b96a7307e496e5968614b24646be7001f8daf24005dfc70b9a0e262e5aa8160f` |
 | `libcares_1.15.0-5_mips_mips32.ipk` | 32,570 B | `0x50001005` (no) | `https-dns-proxy` dependency | `dc1cf8b8b40d2293b9f6fd86eb5495e8f45704fcd6fbb52d50d3c271c67b93b6` |
 | `libev_4.25-1_mips_mips32.ipk` | 21,680 B | `0x50001005` (no) | `https-dns-proxy` dependency | `054559b8bef37564a6b2ab86a49f7015d39eea5f4eaf33cba2cfed698b93d509` |
 | `https-dns-proxy_2021-09-27-1_mips_mips32.ipk` | 19,112 B | `0x50001005` (no) | DNS-over-HTTPS (DoH) — **verified live** | `0dea184d1e9d5572b43a682373caf969cceb9d2bba8150e0a59502f6c5b86a05` |
