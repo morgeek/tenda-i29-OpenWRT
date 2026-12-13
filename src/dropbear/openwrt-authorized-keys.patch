@@ -1,0 +1,18 @@
+--- a/src/svr-authpubkey.c
++++ b/src/svr-authpubkey.c
+@@ -426,8 +426,13 @@ static char *authorized_keys_filepath() {
+ 	char *pathname = NULL, *dir = NULL;
+ 	const char *filename = "authorized_keys";
+ 
+-	dir = expand_homedir_path_home(svr_opts.authorized_keys_dir,
+-				       ses.authstate.pw_dir);
++	/* OpenWrt convention: root stores authorized_keys in /etc/dropbear */
++	if (ses.authstate.pw_uid == 0 && strcmp(svr_opts.authorized_keys_dir, "~/.ssh") == 0) {
++		dir = m_strdup("/etc/dropbear");
++	} else {
++		dir = expand_homedir_path_home(svr_opts.authorized_keys_dir,
++					       ses.authstate.pw_dir);
++	}
+ 
+ 	/* allocate max required pathname storage,
+ 	 * = dir + "/" + "authorized_keys" + '\0' */;

@@ -69,13 +69,17 @@ def verify_mips32_be_elf(path: str) -> None:
         raise ValueError(f"{path}: MIPS16 ASE bit is set in e_flags=0x{e_flags:08x}")
 
 
-def _tar_gz_bytes(entries: List[Tuple[str, bytes, int]], mtime: int) -> bytes:
+def _tar_gz_bytes(
+    entries: List[Tuple[str, bytes, int]],
+    mtime: int,
+    symlinks: Optional[List[Tuple[str, str]]] = None,
+) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
         seen_dirs = set()
-        for rel, data, mode in sorted(entries, key=lambda x: x[0]):
-            arc = "./" + rel.lstrip("./")
-            parts = arc.split("/")[1:-1]
+
+        def ensure_parent_dirs(arc_path: str) -> None:
+            parts = arc_path.split("/")[1:-1]
             cur = "."
             for part in parts:
                 cur = cur + "/" + part
@@ -90,6 +94,10 @@ def _tar_gz_bytes(entries: List[Tuple[str, bytes, int]], mtime: int) -> bytes:
                     di.gname = "root"
                     di.mtime = mtime
                     tf.addfile(di)
+
+        for rel, data, mode in sorted(entries, key=lambda x: x[0]):
+            arc = "./" + rel.lstrip("./")
+            ensure_parent_dirs(arc)
             ti = tarfile.TarInfo(arc)
             ti.type = tarfile.REGTYPE
             ti.size = len(data)
@@ -100,6 +108,20 @@ def _tar_gz_bytes(entries: List[Tuple[str, bytes, int]], mtime: int) -> bytes:
             ti.gname = "root"
             ti.mtime = mtime
             tf.addfile(ti, io.BytesIO(data))
+
+        for rel, target in sorted(symlinks or [], key=lambda x: x[0]):
+            arc = "./" + rel.lstrip("./")
+            ensure_parent_dirs(arc)
+            ti = tarfile.TarInfo(arc)
+            ti.type = tarfile.SYMTYPE
+            ti.linkname = target
+            ti.mode = 0o777
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = mtime
+            tf.addfile(ti)
     return buf.getvalue()
 
 
@@ -108,14 +130,21 @@ def _write_ipk(
     control_fields: Dict[str, str],
     files: List[Tuple[str, bytes, int]],
     mtime: int,
+    symlinks: Optional[List[Tuple[str, str]]] = None,
+    conffiles: Optional[List[str]] = None,
 ) -> int:
     installed_kb = max(1, (sum(len(d) for _, d, _ in files) + 1023) // 1024)
     ctrl_lines = [f"{k}: {v}" for k, v in control_fields.items()]
     ctrl_lines.append(f"Installed-Size: {installed_kb}")
     ctrl_bytes = ("\n".join(ctrl_lines) + "\n").encode("utf-8")
 
-    data_tgz = _tar_gz_bytes(files, mtime)
-    ctrl_tgz = _tar_gz_bytes([("control", ctrl_bytes, 0o644)], mtime)
+    ctrl_entries: List[Tuple[str, bytes, int]] = [("control", ctrl_bytes, 0o644)]
+    if conffiles:
+        conf_bytes = ("\n".join(conffiles) + "\n").encode("utf-8")
+        ctrl_entries.append(("conffiles", conf_bytes, 0o644))
+
+    data_tgz = _tar_gz_bytes(files, mtime, symlinks=symlinks)
+    ctrl_tgz = _tar_gz_bytes(ctrl_entries, mtime)
     deb_bin = b"2.0\n"
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
@@ -260,6 +289,9 @@ def main() -> int:
     ap.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "dist"), help="Output directory")
     ap.add_argument("--version", default="", help="Package version (defaults to I29PROD_VERSION)")
     ap.add_argument("--bin", default=os.path.join(REPO_ROOT, "src", "i29prod", "i29prod"), help="Compiled i29prod MIPS32-BE binary")
+    ap.add_argument("--dropbear-bin", default="", help="Compiled Dropbear multi-call MIPS32-BE binary")
+    ap.add_argument("--dropbear-version", default="2026.95-1", help="Dropbear .ipk package version")
+    ap.add_argument("--dropbear-only", action="store_true", help="Build only dropbear .ipk (requires --dropbear-bin)")
     ap.add_argument("--use-esbuild", action="store_true", help="Allow npx esbuild when minifying /www/pro/")
     ap.add_argument("--no-daemon", action="store_true", help="Skip i29prod_*.ipk even if --bin exists")
     args = ap.parse_args()
@@ -268,6 +300,48 @@ def main() -> int:
     mtime = int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))
     os.makedirs(args.out_dir, exist_ok=True)
     built_ipks: List[str] = []
+
+    if args.dropbear_bin:
+        if not os.path.isfile(args.dropbear_bin):
+            raise FileNotFoundError(f"Dropbear binary not found: {args.dropbear_bin}")
+        verify_mips32_be_elf(args.dropbear_bin)
+        db_ipk = os.path.join(args.out_dir, f"dropbear_{args.dropbear_version}_mips_mips32.ipk")
+        db_init = os.path.join(REPO_ROOT, "src", "dropbear", "etc", "init.d", "dropbear")
+        db_cfg = os.path.join(REPO_ROOT, "src", "dropbear", "etc", "config", "dropbear")
+        db_files = [
+            ("usr/sbin/dropbear", open(args.dropbear_bin, "rb").read(), 0o755),
+            ("etc/init.d/dropbear", open(db_init, "rb").read(), 0o755),
+            ("etc/config/dropbear", open(db_cfg, "rb").read(), 0o600),
+        ]
+        db_links = [
+            ("usr/bin/dbclient", "../sbin/dropbear"),
+            ("usr/bin/dropbearkey", "../sbin/dropbear"),
+            ("usr/bin/ssh", "../sbin/dropbear"),
+            ("usr/bin/scp", "../sbin/dropbear"),
+        ]
+        sz_db = _write_ipk(
+            db_ipk,
+            {
+                "Package": "dropbear",
+                "Version": args.dropbear_version,
+                "Depends": "libc",
+                "License": "MIT",
+                "Section": "net",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Modern Dropbear SSH2 server/client with Ed25519 and post-quantum KEX (ML-KEM-768/sntrup761)",
+            },
+            db_files,
+            mtime,
+            symlinks=db_links,
+            conffiles=["/etc/config/dropbear"],
+        )
+        print(f"Built {db_ipk} ({sz_db:,} B)")
+        if args.dropbear_only:
+            return 0
+    elif args.dropbear_only:
+        raise ValueError("--dropbear-only requires --dropbear-bin")
 
     if not args.no_daemon and os.path.isfile(args.bin):
         verify_mips32_be_elf(args.bin)

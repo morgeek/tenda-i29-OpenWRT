@@ -43,6 +43,7 @@ jobs:
           sh -n luci-app-i29-pro/etc/init.d/i29prod
           sh -n luci-app-i29-pro/etc/init.d/i29-rollback
           sh -n luci-app-i29-pro/etc/rc.button/reset
+          sh -n src/dropbear/etc/init.d/dropbear
 
       - name: Check JavaScript, Lua, ShellCheck & Minifier output
         run: |
@@ -70,7 +71,8 @@ jobs:
             luci-app-i29-pro/www/cgi-bin/status.json \
             luci-app-i29-pro/etc/init.d/i29prod \
             luci-app-i29-pro/etc/init.d/i29-rollback \
-            luci-app-i29-pro/etc/rc.button/reset
+            luci-app-i29-pro/etc/rc.button/reset \
+            src/dropbear/etc/init.d/dropbear
 
       - name: Check i18n parity & RPC wiring
         run: |
