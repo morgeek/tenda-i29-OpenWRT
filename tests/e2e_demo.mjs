@@ -309,7 +309,7 @@ async function main() {
     await page.selectOption('#lang-select', 'fr');
     await page.locator('#health-alerts-detail', { hasText: 'Band-Steering (steerd) arrêté' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.selectOption('#lang-select', 'en');
-    await page.locator('#health-alerts-detail .alert-item button:has-text("Open Security")').click();
+    await page.locator('#health-alerts-detail .alert-item button:has-text("Admin & Security")').click();
     await page.locator('#ndr-tbody .ndr-ev-exp').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#health-banner [style], #ndr-card [style]').count(), 0, 'Expected 0 inline style attributes in alert banners/NDR');
 
