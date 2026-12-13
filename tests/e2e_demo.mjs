@@ -215,11 +215,11 @@ async function main() {
     await page.fill('#acme-zone', '0123456789abcdef0123456789abcdef');
     await page.fill('#acme-token', 'cf_demo_token_secret');
     await page.click('#acme-save-btn');
-    await page.waitForFunction(() => (document.querySelector('#acme-token-badge')?.className || '').includes('badge-ok'));
+    await page.locator('#acme-token-badge.badge-ok').waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#acme-run-btn');
     await page.waitForSelector('#confirm-dialog[open]');
     await page.click('#confirm-ok-btn');
-    await page.waitForFunction(() => (document.querySelector('#tls-cert-info')?.textContent || '').includes('router.example.com'));
+    await page.locator('#tls-cert-info', { hasText: 'router.example.com' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
     const hasCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').count();
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
