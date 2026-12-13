@@ -108,7 +108,7 @@ async function main() {
       assert.equal(ttl.trim(), expectedTitle, `Unexpected title for ${code}: ${ttl}`);
       if (code === 'fr') {
         const rfTxt = await page.textContent('#rf-channels');
-        assert(rfTxt.includes('Canal 7'), `Expected French RF channel label, got: ${rfTxt}`);
+        assert(rfTxt.includes('Canal 36'), `Expected French RF channel label, got: ${rfTxt}`);
       }
     }
     await page.selectOption('#lang-select', 'en');
