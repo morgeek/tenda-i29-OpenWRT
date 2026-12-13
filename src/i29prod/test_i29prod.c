@@ -527,6 +527,22 @@ static void test_live_events_ring_wrap(void)
 	assert(strcmp(g.live_events[newest].detail, "ev-39") == 0);
 }
 
+static void test_live_events_dual_band_no_spam(void)
+{
+	memset(&g, 0, sizeof(g));
+	g.n_stations = 2;
+	str_copy(g.stations[0].mac, sizeof(g.stations[0].mac), "02:00:00:00:00:99");
+	str_copy(g.stations[0].band, sizeof(g.stations[0].band), "5 GHz");
+	str_copy(g.stations[1].mac, sizeof(g.stations[1].mac), "02:00:00:00:00:99");
+	str_copy(g.stations[1].band, sizeof(g.stations[1].band), "2.4 GHz");
+
+	diff_stations_events();
+	diff_stations_events();
+	diff_stations_events();
+	diff_stations_events();
+	assert(g.live_ev_count == 0);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -550,6 +566,7 @@ int main(void)
 	test_ndr_explicit_allowlist();
 	test_live_events_station_diff();
 	test_live_events_ring_wrap();
-	printf("i29prod unit tests PASSED (17/17 suites, ASan/UBSan clean).\n");
+	test_live_events_dual_band_no_spam();
+	printf("i29prod unit tests PASSED (18/18 suites, ASan/UBSan clean).\n");
 	return 0;
 }

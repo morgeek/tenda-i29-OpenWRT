@@ -1380,37 +1380,66 @@ static void diff_stations_events(void)
 	}
 
 	for (int i = 0; i < g.n_stations; i++) {
-		int prev_idx = -1;
-		for (int j = 0; j < g.n_prev_stas; j++) {
-			if (strcmp(g.stations[i].mac, g.prev_stas[j].mac) == 0) {
-				prev_idx = j;
-				break;
+		int any_prev = -1;
+		bool same_band_prev = false;
+		bool seen_mac_earlier = false;
+		bool dup_in_cur = false;
+
+		for (int k = 0; k < g.n_stations; k++) {
+			if (k != i &&
+			    strcmp(g.stations[i].mac, g.stations[k].mac) == 0) {
+				dup_in_cur = true;
+				if (k < i)
+					seen_mac_earlier = true;
 			}
 		}
-		if (prev_idx < 0) {
-			if (g.stations[i].has_signal) {
-				snprintf(detail, sizeof(detail),
-					 "%.20s on %.12s (%d dBm)",
-					 g.stations[i].mac, g.stations[i].band,
-					 g.stations[i].signal);
-			} else {
-				snprintf(detail, sizeof(detail),
-					 "%.20s on %.12s",
-					 g.stations[i].mac, g.stations[i].band);
+		for (int j = 0; j < g.n_prev_stas; j++) {
+			if (strcmp(g.stations[i].mac, g.prev_stas[j].mac) == 0) {
+				if (any_prev < 0)
+					any_prev = j;
+				if (strcmp(g.stations[i].band,
+					   g.prev_stas[j].band) == 0)
+					same_band_prev = true;
 			}
-			record_live_event("sta_join", "info", detail);
-		} else if (strcmp(g.stations[i].band,
-				  g.prev_stas[prev_idx].band) != 0) {
+		}
+		if (any_prev < 0) {
+			if (!seen_mac_earlier) {
+				if (g.stations[i].has_signal) {
+					snprintf(detail, sizeof(detail),
+						 "%.20s on %.12s (%d dBm)",
+						 g.stations[i].mac,
+						 g.stations[i].band,
+						 g.stations[i].signal);
+				} else {
+					snprintf(detail, sizeof(detail),
+						 "%.20s on %.12s",
+						 g.stations[i].mac,
+						 g.stations[i].band);
+				}
+				record_live_event("sta_join", "info", detail);
+			}
+		} else if (!same_band_prev && !dup_in_cur) {
 			snprintf(detail, sizeof(detail),
 				 "%.20s: %.12s -> %.12s",
-				 g.stations[i].mac, g.prev_stas[prev_idx].band,
+				 g.stations[i].mac, g.prev_stas[any_prev].band,
 				 g.stations[i].band);
 			record_live_event("band_move", "info", detail);
 		}
 	}
 
 	for (int j = 0; j < g.n_prev_stas; j++) {
+		bool dup_prev = false;
 		bool still_here = false;
+
+		for (int k = 0; k < j; k++) {
+			if (strcmp(g.prev_stas[k].mac,
+				   g.prev_stas[j].mac) == 0) {
+				dup_prev = true;
+				break;
+			}
+		}
+		if (dup_prev)
+			continue;
 		for (int i = 0; i < g.n_stations; i++) {
 			if (strcmp(g.prev_stas[j].mac, g.stations[i].mac) == 0) {
 				still_here = true;
