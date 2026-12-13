@@ -4,6 +4,70 @@ This document captures verified hardware quick wins already delivered and concre
 
 ---
 
+## Audit 2026-12-13 — Required Fixes Before Next Release
+
+Full review of `main` at `bb27251` (47 commits after `v3.0.0`): code, docs, CI, published release and live-router field notes. Items are ordered by priority; each one cites the file it touches and states how to verify the fix. Nothing below has been applied to the live router.
+
+### Resolved since the previous check
+
+- **Auto-rollback now restarts Wi-Fi:** `configGuard` (timer and manual rollback) runs `/sbin/wifi reload` and restarts `steerd` since `9ec1004`.
+
+### P0 — Publication & credentials
+
+1. **Public repository + public `i29_pro.bin` with default password `Tenda`:** `morgeek/tenda-i29-OpenWRT` is public (renamed from `tenda-i29-telnet`) and the `v3.0.0` release ships `i29_pro.bin`, which embeds the proprietary Tenda/Intel kernel, `mtlk.ko` and `/lib/firmware/*`, and boots with root password `Tenda` unless the `ROOT_PW` secret was set at build time. This contradicts the AGENTS.md rule "no proprietary firmware in Git" in spirit and carries a redistribution/licensing risk.
+   - *Fix:* decide between (a) removing `i29_pro.bin` from the public release and keeping only the build workflow that users run on their own firmware, or (b) making the repo private again. Rebuild any kept image from current `main`.
+   - *Done when:* no public asset contains vendor binaries, or the decision is documented in README.
+2. **Default root password `Tenda` everywhere:** `build_final.py` (`TELNET_PW`), `tools/build_pro_firmware.py --root-pw` (default `Tenda`), `.github/workflows/build-firmware.yml` (`secrets.ROOT_PW || 'Tenda'`).
+   - *Fix:* no default. Require `ROOT_PW`/`--root-pw` (fail the build if missing or shorter than 12 chars), or generate a random password and print it once in the build log summary/artifact. Raise `setRootPassword` minimum from 6 to 12 chars.
+   - *Done when:* `grep -rn "'Tenda'"` finds no password default and the CI job fails without `ROOT_PW`.
+3. **`deploy_pro_stack.sh` leaves Telnet running:** the doc (`PRO_STACK_AND_DEPLOYMENT.md` step 3) disables Telnet, the script does not, and README claims "Telnet disabled (`:23`)".
+   - *Fix:* in `deploy_pro_stack.sh`, once Dropbear answers on `:22`, run `/etc/init.d/telnet disable; /etc/init.d/telnet stop` (opt-out flag `--keep-telnet`).
+   - *Done when:* after a deploy, `netstat -lnt | grep :23` is empty.
+
+### P1 — Web console security (`/pro/`, LuCI view, CGI)
+
+4. **Stored XSS through client hostname in LuCI view:** `overview.js:248` passes `s.hostname` (from DHCP leases / reverse DNS, i.e. attacker-controlled by any Wi-Fi client) as a string child of `E()`, which LuCI inserts as HTML. Same pattern for `st.mac`, `p.name`, `x.section`.
+   - *Fix:* wrap untrusted values in `document.createTextNode()` (or escape with `'%h'.format()`); sanitize hostnames in `i29prod`/`i29pro` to `[A-Za-z0-9._-]{1,63}`.
+   - *Done when:* a lease with hostname `<img src=x onerror=alert(1)>` renders as text.
+5. **No `X-Frame-Options` / CSP on `/pro/`:** the SPA stores the ubus session id in `sessionStorage`, so any script injection or clickjacking is a full admin takeover.
+   - *Fix:* add `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-…'; connect-src 'self' https://api.github.com; frame-ancestors 'none'">` (move the inline color-scheme script to a file or hash it), and send `X-Frame-Options: DENY` where uhttpd allows it (or a frame-busting check in `app.js`).
+6. **Admin console reachable over cleartext HTTP `:80`:** `deploy_pro_stack.sh:97` and `build_pro_firmware.py:473` force `uhttpd.main.redirect_https=0`, so the root password and session id can travel in clear on the LAN/Wi-Fi.
+   - *Fix:* default `redirect_https=1` (keep `:80` only for the redirect), mark the change under the 60 s Config Guard, and update `HOME_ASSISTANT.md` examples to `https://` (with `--cacert` or `verify_ssl: false`).
+7. **`/cgi-bin/metrics` and `/cgi-bin/status.json` are open when no token file exists:** both expose client MAC/IP/hostname, SSIDs and health data to anyone on the LAN (fail-open). The token is also accepted in `?token=` (ends up in logs/history).
+   - *Fix:* fail closed — generate `/etc/i29pro_metrics.token` on first boot/deploy, return `401` when the file is missing, drop the `?token=` form (Bearer only), and document it in `HOME_ASSISTANT.md`.
+8. **`restoreBackup` can write outside the allow-list via symlinks:** `i29pro:2193-2241` checks names from `tar -tzf` only. An archive with `etc/config/x -> /` followed by `etc/config/x/etc/shadow` passes the prefix check and BusyBox `tar -C / -xzf` follows the link.
+   - *Fix:* list with `tar -tvzf` and reject any entry whose type is not `-` (regular) or `d`; extract into a temp dir first, then copy only regular files to their allowed paths.
+   - *Done when:* a crafted archive with a symlink entry is rejected with `Unsafe entry type`.
+9. **Outdated network-facing packages:** Dropbear `2019.78` (vulnerable to Terrapin CVE-2023-48795 and later Dropbear CVEs) and `mbedtls 2.16.12` (EOL). Promote modernization candidate #1 below from "nice to have" to security work, and restrict SSH to key-only by default once a key is installed.
+
+### P1 — Reliability & persistence
+
+10. **Config Guard loses the known-good snapshot on a second change:** every `set*` method calls `do_config_guard("arm")`, which does `rm -rf /tmp/i29_rollback_snap` and snapshots the *current* (already modified, not yet confirmed) config (`i29pro:922-925`). Two edits inside 60 s make rollback restore the first unconfirmed edit.
+    - *Fix:* if a guard is already armed, keep the existing snapshot and only extend the timer.
+11. **Unconfirmed changes survive a reboot:** `uci commit` writes to flash immediately and the snapshot lives in `/tmp`; a power cycle during the 60 s window keeps the risky config with no rollback.
+    - *Fix:* store the snapshot under `/overlay`/`/etc/i29_rollback/` (written once per arm) and add an early-boot hook that restores it if `exp` is still present.
+12. **Vendor cron line `check_ucloud_process.sh` can come back after boot:** the health guard strips `/etc/sh/iw_scan.sh` only (`i29-health-guard.sh:48-52`).
+    - *Fix:* strip `check_ucloud_process.sh` and `check_wifi_cfg_process.sh` with the same zero-write-in-steady-state logic, and find the injector (`/etc/crontabs/root_tmp`, a vendor init script or `uci-defaults`) so it can be neutralized at source.
+    - *Done when:* after two cold reboots, `/etc/crontabs/root` has no vendor line.
+13. **Wi-Fi telemetry source of truth:** on this Intel `mtlk` driver, `iw`/`iwinfo` (nl80211) return wrong rates/values; `i29prod` v2.0.0 now polls nl80211 first and only falls back to `PeerFlowStatus` for signal when nl80211 has none. Validate every nl80211 field against `hostapd_cli all_sta` / `/proc/net/mtlk` on the real router, and prefer the mtlk/hostapd value where they disagree.
+
+### P2 — Field observations on the live router (192.168.1.7) to investigate
+
+14. **`hostapd` logs ~14 errors/s:** identify the message (`logread -e hostapd | sort | uniq -c`), fix the cause or rate-limit it; this also wears the log ring and hides real events.
+15. **Only ~14 MB free RAM:** measure RSS per process (`rpcd`/Lua `i29pro`, `uhttpd`, `i29prod`, `steerd`, `hostapd`), cap the Lua fallback paths, and add a `MemAvailable` alert threshold to the health guard.
+16. **SoC ~88 °C at idle-ish load:** 80 MHz vs 160 MHz made no difference (12/12 test). Next candidates: TX power, `cbm_dqm`/`MPEFW` load, airflow. Keep `limitTemperature.sh` untouched.
+
+### P2 — CI, docs & repository hygiene
+
+17. **Repository rename not reflected everywhere:** the repo is now `tenda-i29-OpenWRT`; local clones, tooling and project notes still use `tenda-i29-telnet`. Update local remotes and project notes (README, Pages and `app.js` already use the new name).
+18. **`v3.0.0` is 47 commits behind `main`:** tag a new release once P0/P1 items land, and rebuild any binary asset from that tag.
+19. **CI supply chain:** OpenWrt SDK, `libubox` and `ubus` tarballs are downloaded without SHA-256 pinning (`build-c-daemon.yml`, `build-firmware.yml`); actions are pinned by tag, not commit SHA; `ci.yml` and `build-c-daemon.yml` have no `permissions:` block. Pin hashes, set `permissions: contents: read` by default, and make the firmware `sha256` input mandatory.
+20. **Static analysis gaps:** CI runs `luac -p` (syntax only) — the `exec_out`-before-definition bug fixed in `c206a74` would have been caught by `luacheck`. Add `luacheck` for `i29pro`, `shellcheck` for `tools/*.sh` and CGI scripts.
+21. **Doc/code mismatches:** `HOME_ASSISTANT.md:160-163` configures the webhook via `uci system.@system[0].i29_webhook`, but code reads `/etc/i29pro_webhook.url`; README calls `i29_pro.bin` "ready-to-flash" while also saying it is "not yet flash-tested" — pick one wording.
+22. **Browser update check leaks to GitHub:** `app.js:2340` calls `api.github.com` from the admin's browser; make it opt-in.
+
+---
+
 ## Recently Completed Hardware Quick Wins
 
 - **GSWIP Hardware RMON on `eth1` (`switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15`):** Because >99 % of bridged traffic traverses Intel PPA/`MPEFW` hardware offload, Linux `/proc/net/dev` misses most bytes on `eth1`. `i29pro` now reads true Gigabit switch RMON byte, FCS error, and drop counters (cached 2 s), labeled `eth1 (HW)` in `/pro/`.
@@ -47,10 +111,10 @@ This document captures verified hardware quick wins already delivered and concre
 
 Software-only enhancements that remain potentially achievable within the locked `4.9.206` kernel + `mips_mips32` ABI + `128 MiB` RAM / `3 MiB` JFFS2 overlay envelope (pending per-item feasibility checks):
 
-1. **Modern Cross-Compiled Dropbear SSH (Post-Quantum KEX `sntrup761` / `mlkem768`):**
+1. **Modern Cross-Compiled Dropbear SSH (Post-Quantum KEX `sntrup761` / `mlkem768`) — now a security item, see audit item 9:**
    - *Goal:* Replace OpenWrt `19.07.1` `dropbear 2019.78` with a current upstream `Dropbear` release (`2024.85+` / `2025.xx`) compiled `-EB -march=mips32 -mno-mips16 -msoft-float` against the `19.07` `musl 1.1.x` toolchain to eliminate modern OpenSSH `store now, decrypt later` warnings and modernize ciphers/KEX.
    - *Feasibility checks:* musl `1.1.24` header/API compatibility, stripped binary + multi-call footprint fit inside live `/overlay` (`<= 300 KiB`) & SquashFS, and zero MIPS16 (`e_flags`) / ABI verification.
-2. **HTTP -> HTTPS Redirect Toggle & Automated ACME (Let's Encrypt `DNS-01`) TLS Renewal:**
+2. **HTTP -> HTTPS Redirect (default on, see audit item 6) & Automated ACME (Let's Encrypt `DNS-01`) TLS Renewal:**
    - *Goal:* Expose `uhttpd.main.redirect_https` + web session timeout controls under `Admin & Security` (Protected by `60 s` Config Guard), and optionally integrate a lightweight POSIX `/bin/sh` ACME client (`acme.sh` DNS-01 or minimal wrapper) so private LAN APs can renew trusted TLS certificates automatically instead of manual PEM paste.
    - *Feasibility checks:* `uhttpd` `mbedtls` live reload behavior with `redirect_https=1`, flash/RAM footprint of any ACME helper & CA bundle (`ca-certificates`), and cron renewal reliability with `0` unnecessary flash writes.
 3. **IPv6 Dual-Stack Visibility & Management in `/pro/`:**
