@@ -35,6 +35,7 @@ EXEC_PATHS = {
     "etc/init.d/i29prod",
     "etc/init.d/i29-rollback",
     "etc/rc.button/reset",
+    "usr/libexec/i29-rdns.sh",
     "usr/libexec/rpcd/i29pro",
     "usr/sbin/i29prod",
     "usr/sbin/i29-health-guard.sh",
@@ -199,7 +200,7 @@ for ipk in "$HERE"/*.ipk; do
 	tar -xzOf "$ipk" ./data.tar.gz | tar -xz -C /
 done
 
-for p in /usr/sbin/i29prod /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/rc.button/reset /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
+for p in /usr/sbin/i29prod /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
 	[ -f "$p" ] && chmod 755 "$p"
 done
 

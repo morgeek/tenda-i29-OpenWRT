@@ -447,7 +447,16 @@
                 <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz (radio1 / wlan2)</option><option value="24g">2.4 GHz (radio0 / wlan0)</option></select></label>
                 <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
                 <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
-                <label class="field"><span id="rcfg-tx-lbl" data-i18n="txp_lbl">TX Power (dBm)</span><input id="rcfg-txp" type="number" min="8" max="20" value="16"></label>
+                <div class="field" style="grid-column:span 2;">
+                  <span id="rcfg-tx-lbl"><span data-i18n="txp_pct_lbl">TX Power</span>: <strong id="rcfg-txp-val" class="mono">100% (16 dBm)</strong></span>
+                  <input id="rcfg-txp" type="range" min="10" max="100" step="1" value="100" aria-labelledby="rcfg-tx-lbl">
+                  <div class="row-gap txp-presets">
+                    <button type="button" class="btn btn-sm txp-preset" data-pct="25">25%</button>
+                    <button type="button" class="btn btn-sm txp-preset" data-pct="50">50%</button>
+                    <button type="button" class="btn btn-sm txp-preset" data-pct="75">75%</button>
+                    <button type="button" class="btn btn-sm txp-preset" data-pct="100">100%</button>
+                  </div>
+                </div>
                 <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" style="text-transform:uppercase;"></label>
                 <div class="row-gap">
                   <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>

@@ -357,6 +357,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             minify_dir(pro_dir, pro_dir, use_esbuild=True)
 
         for exec_rel in (
+            "usr/libexec/i29-rdns.sh",
             "usr/libexec/rpcd/i29pro",
             "www/cgi-bin/metrics",
             "www/cgi-bin/status.json",

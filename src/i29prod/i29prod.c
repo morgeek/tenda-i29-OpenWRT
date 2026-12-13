@@ -24,6 +24,11 @@
 #include <linux/netlink.h>
 #endif
 
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+#include <arpa/inet.h>
+#include <linux/if_ether.h>
+#include <linux/if_packet.h>
+#endif
 #include <libubox/blobmsg.h>
 #include <libubox/uloop.h>
 #include <libubus.h>
@@ -167,6 +172,12 @@ struct rdns_entry {
 	char host[64];
 };
 
+struct learned_arp_entry {
+	char mac[24];
+	char ip[48];
+	time_t last_seen;
+};
+
 struct ping_stat {
 	bool ok;
 	char target[32];
@@ -291,6 +302,12 @@ struct i29_state {
 	uint16_t nl80211_id;
 	uint32_t nl_seq;
 	char watch_if[MAX_NETDEVS][24];
+
+	/* Passive L2 ARP cache */
+	struct learned_arp_entry learned_arp[MAX_HOSTS];
+	int n_learned_arp;
+	bool learned_arp_dirty;
+	time_t last_arp_flush;
 };
 
 static struct i29_state g;
@@ -987,6 +1004,150 @@ static bool is_ipv4_chars(const char *s)
 	return dots == 3 && i >= 7 && i <= 15;
 }
 
+static void flush_learned_arp_cache(void)
+{
+	FILE *f;
+	time_t wall = time(NULL);
+
+	f = fopen("/tmp/i29_arp_learn.cache.tmp", "w");
+	if (!f)
+		return;
+	for (int i = 0; i < g.n_learned_arp; i++) {
+		fprintf(f, "%s|%s|%llu\n",
+			g.learned_arp[i].mac,
+			g.learned_arp[i].ip,
+			(unsigned long long)wall);
+	}
+	fclose(f);
+	if (rename("/tmp/i29_arp_learn.cache.tmp", "/tmp/i29_arp_learn.cache") != 0)
+		unlink("/tmp/i29_arp_learn.cache.tmp");
+	g.learned_arp_dirty = false;
+	g.last_arp_flush = mono_sec();
+}
+
+static bool parse_arp_ipv4_frame(const uint8_t *pkt, size_t len,
+				 char *mac_out, size_t mac_sz,
+				 char *ip_out, size_t ip_sz)
+{
+	uint16_t htype, ptype, op;
+	const uint8_t *sha, *spa;
+	bool zero_mac = true;
+
+	if (!pkt || len < 28 || mac_sz < 18 || ip_sz < 16)
+		return false;
+	htype = (uint16_t)(((uint16_t)pkt[0] << 8) | pkt[1]);
+	ptype = (uint16_t)(((uint16_t)pkt[2] << 8) | pkt[3]);
+	if (htype != 1 || ptype != 0x0800 || pkt[4] != 6 || pkt[5] != 4)
+		return false;
+	op = (uint16_t)(((uint16_t)pkt[6] << 8) | pkt[7]);
+	if (op != 1 && op != 2)
+		return false;
+
+	sha = pkt + 8;
+	spa = pkt + 14;
+	if ((sha[0] & 0x01) != 0)
+		return false;
+	for (int i = 0; i < 6; i++) {
+		if (sha[i] != 0) {
+			zero_mac = false;
+			break;
+		}
+	}
+	if (zero_mac)
+		return false;
+	/* Reject ARP probe 0.0.0.0, loopback 127.x, multicast/broadcast 224.0.0.0+ */
+	if ((spa[0] == 0 && spa[1] == 0 && spa[2] == 0 && spa[3] == 0) ||
+	    spa[0] == 127 || spa[0] >= 224)
+		return false;
+
+	snprintf(mac_out, mac_sz, "%02x:%02x:%02x:%02x:%02x:%02x",
+		 sha[0], sha[1], sha[2], sha[3], sha[4], sha[5]);
+	snprintf(ip_out, ip_sz, "%u.%u.%u.%u",
+		 spa[0], spa[1], spa[2], spa[3]);
+	return true;
+}
+
+static void upsert_learned_arp(const char *mac, const char *ip)
+{
+	time_t now = mono_sec();
+	int oldest = 0;
+
+	if (!mac || !ip || !is_mac_token(mac) || !is_ipv4_chars(ip))
+		return;
+	for (int i = 0; i < g.n_learned_arp; i++) {
+		if (strcmp(g.learned_arp[i].mac, mac) == 0) {
+			if (strcmp(g.learned_arp[i].ip, ip) != 0) {
+				str_copy(g.learned_arp[i].ip,
+					 sizeof(g.learned_arp[i].ip), ip);
+				g.learned_arp_dirty = true;
+			}
+			g.learned_arp[i].last_seen = now;
+			return;
+		}
+		if (g.learned_arp[i].last_seen < g.learned_arp[oldest].last_seen)
+			oldest = i;
+	}
+	int slot = (g.n_learned_arp < MAX_HOSTS) ? g.n_learned_arp++ : oldest;
+	str_copy(g.learned_arp[slot].mac, sizeof(g.learned_arp[slot].mac), mac);
+	str_copy(g.learned_arp[slot].ip, sizeof(g.learned_arp[slot].ip), ip);
+	g.learned_arp[slot].last_seen = now;
+	g.learned_arp_dirty = true;
+}
+
+static int find_arp_mac_idx(const struct host_entry *arp, int n_arp, const char *mac)
+{
+	for (int i = 0; i < n_arp; i++) {
+		if (strcmp(arp[i].ip, mac) == 0)
+			return i;
+	}
+	return -1;
+}
+
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+static struct uloop_fd arp_ufd;
+
+static void on_arp_readable(struct uloop_fd *u, unsigned int events)
+{
+	uint8_t pkt[64];
+	char mac[24], ip[48];
+
+	(void)events;
+	for (int i = 0; i < 32; i++) {
+		ssize_t n = recv(u->fd, pkt, sizeof(pkt), 0);
+		if (n <= 0)
+			break;
+		if (parse_arp_ipv4_frame(pkt, (size_t)n, mac, sizeof(mac),
+					 ip, sizeof(ip)))
+			upsert_learned_arp(mac, ip);
+	}
+}
+
+static void arp_listener_init(void)
+{
+	unsigned int ifidx = if_nametoindex("br-lan");
+	struct sockaddr_ll sll;
+	int fd;
+
+	if (!ifidx)
+		return;
+	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
+		    htons(ETH_P_ARP));
+	if (fd < 0)
+		return;
+	memset(&sll, 0, sizeof(sll));
+	sll.sll_family = AF_PACKET;
+	sll.sll_protocol = htons(ETH_P_ARP);
+	sll.sll_ifindex = (int)ifidx;
+	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) {
+		close(fd);
+		return;
+	}
+	arp_ufd.fd = fd;
+	arp_ufd.cb = on_arp_readable;
+	uloop_fd_add(&arp_ufd, ULOOP_READ);
+}
+#endif
+
 static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 				   const struct rdns_entry *rc, int n_rc)
 {
@@ -995,10 +1156,10 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 	int missing = 0;
 	time_t now = time(NULL);
 
-	if (now - g.last_rdns_trigger < 300)
+	if (now - g.last_rdns_trigger < 30)
 		return;
 
-	for (int i = 0; i < g.n_stations && missing < 10; i++) {
+	for (int i = 0; i < g.n_stations && missing < 24; i++) {
 		const char *ip = g.stations[i].ip;
 		const struct rdns_entry *ent = NULL;
 		int ttl;
@@ -1013,7 +1174,7 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 				break;
 			}
 		}
-		ttl = (ent && strcmp(ent->host, "-") != 0) ? 600 : 300;
+		ttl = (ent && strcmp(ent->host, "-") != 0) ? 600 : 120;
 		if (!ent || (now - ent->ts) > ttl) {
 			if (used + strlen(ip) + 2 < sizeof(ip_args)) {
 				used += (size_t)snprintf(ip_args + used,
@@ -1036,16 +1197,22 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 			fprintf(f, "%llu", (unsigned long long)now);
 			fclose(f);
 		}
-		snprintf(cmd, sizeof(cmd),
-			 "PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '"
-			 "dns=$(uci -q get network.lan.dns 2>/dev/null | awk \"{print \\$1; exit}\"); "
-			 "out=/tmp/i29_rdns.cache.tmp; : > \"$out\"; now=$(date +%%s); "
-			 "for ip in %s; do "
-			 "h=$(nslookup \"$ip\" ${dns:+\"$dns\"} 2>/dev/null | "
-			 "awk -F\"= \" \"/in-addr\\\\.arpa.*name/{gsub(/\\\\.$/,\"\",\\$2); print \\$2; exit}\"); "
-			 "echo \"${ip}|${now}|${h:-\\-}\" >> \"$out\"; done; "
-			 "mv -f \"$out\" /tmp/i29_rdns.cache' >/dev/null 2>&1 </dev/null &",
-			 ip_args);
+		if (access("/usr/libexec/i29-rdns.sh", X_OK) == 0) {
+			snprintf(cmd, sizeof(cmd),
+				 "/usr/libexec/i29-rdns.sh %s >/dev/null 2>&1 </dev/null &",
+				 ip_args);
+		} else {
+			snprintf(cmd, sizeof(cmd),
+				 "PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '"
+				 "dns=$(uci -q get network.lan.dns 2>/dev/null | awk \"{print \\$1; exit}\"); "
+				 "out=/tmp/i29_rdns.cache.tmp; : > \"$out\"; now=$(date +%%s); "
+				 "for ip in %s; do "
+				 "h=$(nslookup \"$ip\" ${dns:+\"$dns\"} 2>/dev/null | "
+				 "awk \"/in-addr\\\\.arpa.*name/{sub(/^.*= /, \\\"\\\"); sub(/\\\\.$/, \\\"\\\"); print; exit}\"); "
+				 "echo \"${ip}|${now}|${h:--}\" >> \"$out\"; done; "
+				 "mv -f \"$out\" /tmp/i29_rdns.cache' >/dev/null 2>&1 </dev/null &",
+				 ip_args);
+		}
 		if (system(cmd) == -1) {
 			/* ignore */
 		}
@@ -1505,16 +1672,35 @@ static void collect_stations(void)
 		     line = strtok_r(NULL, "\n", &save)) {
 			char ip[48], hw[16], fl[16], mac[24];
 			if (sscanf(line, "%47s %15s %15s %23s",
-				   ip, hw, fl, mac) == 4 && is_mac_token(mac)) {
-				if (n_arp < MAX_HOSTS) {
-					str_lower_mac(arp[n_arp].ip,
-						      sizeof(arp[n_arp].ip), mac);
-					str_copy(arp[n_arp].name,
-						 sizeof(arp[n_arp].name), ip);
+				   ip, hw, fl, mac) == 4 &&
+			    is_mac_token(mac) &&
+			    strcmp(mac, "00:00:00:00:00:00") != 0 &&
+			    is_ipv4_chars(ip)) {
+				char lm[24];
+				str_lower_mac(lm, sizeof(lm), mac);
+				if (find_arp_mac_idx(arp, n_arp, lm) < 0 && n_arp < MAX_HOSTS) {
+					str_copy(arp[n_arp].ip, sizeof(arp[n_arp].ip), lm);
+					str_copy(arp[n_arp].name, sizeof(arp[n_arp].name), ip);
 					n_arp++;
 				}
 			}
 		}
+	}
+	/* Passive L2 ARP table (for silent AP bridge clients) */
+	{
+		time_t mnow = mono_sec();
+		for (int i = 0; i < g.n_learned_arp && n_arp < MAX_HOSTS; i++) {
+			if ((mnow - g.learned_arp[i].last_seen) <= 3600 &&
+			    find_arp_mac_idx(arp, n_arp, g.learned_arp[i].mac) < 0) {
+				str_copy(arp[n_arp].ip, sizeof(arp[n_arp].ip),
+					 g.learned_arp[i].mac);
+				str_copy(arp[n_arp].name, sizeof(arp[n_arp].name),
+					 g.learned_arp[i].ip);
+				n_arp++;
+			}
+		}
+		if (g.learned_arp_dirty && (mnow - g.last_arp_flush) >= 30)
+			flush_learned_arp_cache();
 	}
 
 	for (int r = 0; r < g.n_radios; r++) {
@@ -1609,10 +1795,23 @@ static void collect_stations(void)
 		save = NULL;
 		for (line = strtok_r(buf, "\n", &save); line;
 		     line = strtok_r(NULL, "\n", &save)) {
-			char t1[32], t2[32], ip[48], name[64];
+			char t1[32], mac[32], ip[48], name[64];
 			if (sscanf(line, "%31s %31s %47s %63s",
-				   t1, t2, ip, name) == 4)
+				   t1, mac, ip, name) == 4) {
 				add_host(hosts, &n_hosts, ip, name);
+				if (is_mac_token(mac) && is_ipv4_chars(ip) &&
+				    n_arp < MAX_HOSTS) {
+					char lm[24];
+					str_lower_mac(lm, sizeof(lm), mac);
+					if (find_arp_mac_idx(arp, n_arp, lm) < 0) {
+						str_copy(arp[n_arp].ip,
+							 sizeof(arp[n_arp].ip), lm);
+						str_copy(arp[n_arp].name,
+							 sizeof(arp[n_arp].name), ip);
+						n_arp++;
+					}
+				}
+			}
 		}
 	}
 	if (read_file_buf("/tmp/i29_rdns.cache", buf, sizeof(buf)) > 0) {
@@ -1636,7 +1835,14 @@ static void collect_stations(void)
 		}
 	}
 
+	/* If DHCP lease already taught a station IP after nl80211 pass, backfill missing station IPs */
 	for (int i = 0; i < g.n_stations; i++) {
+		if (strcmp(g.stations[i].ip, "-") == 0) {
+			int idx = find_arp_mac_idx(arp, n_arp, g.stations[i].mac);
+			if (idx >= 0)
+				str_copy(g.stations[i].ip, sizeof(g.stations[i].ip),
+					 arp[idx].name);
+		}
 		if (strcmp(g.stations[i].ip, "-") != 0) {
 			const char *h = lookup_host(hosts, n_hosts,
 						    g.stations[i].ip);
@@ -2847,6 +3053,9 @@ int main(void)
 	write_prom_file();
 
 	uloop_init();
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+	arp_listener_init();
+#endif
 
 	for (int retry = 0; retry < 15; retry++) {
 		sock = pick_ubus_socket();

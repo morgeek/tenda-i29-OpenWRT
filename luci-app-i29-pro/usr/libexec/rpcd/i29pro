@@ -312,33 +312,48 @@ local function resolve_hostnames(ips)
 	for _, ip in ipairs(ips) do
 		if ip:match("^%d+%.%d+%.%d+%.%d+$") and not hosts[ip] then
 			local ent = cache[ip]
-			local ttl = (ent and ent.host ~= "-") and 600 or 300
+			local ttl = (ent and ent.host ~= "-") and 600 or 120
 			if not ent or (now - ent.ts) > ttl then
 				missing[#missing + 1] = ip
-				if #missing >= 10 then break end
+				if #missing >= 24 then break end
 			end
 		end
 	end
 
 	if #missing > 0 then
 		local st = fs.stat("/tmp/i29_rdns.ts")
-		if not st or not st.mtime or (now - st.mtime) > 300 then
+		if not st or not st.mtime or (now - st.mtime) > 30 then
 			writefile_atomic("/tmp/i29_rdns.ts", tostring(now))
-			local dns_srv = (exec_out("uci -q get network.lan.dns"):match("^(%d+%.%d+%.%d+%.%d+)") or "")
 			local ip_args = table.concat(missing, " ")
-			local cmd = string.format(
-				"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c 'dns=%q; out=/tmp/i29_rdns.cache.tmp; : > \"$out\"; now=$(date +%%s); " ..
-				"for ip in %s; do " ..
-				"h=$(nslookup \"$ip\" ${dns:+\"$dns\"} 2>/dev/null | awk -F\"= \" \"/in-addr\\.arpa.*name/{gsub(/\\.$/,\"\",\\$2); print \\$2; exit}\"); " ..
-				"echo \"${ip}|${now}|${h:-\\-}\" >> \"$out\"; done; " ..
-				"mv -f \"$out\" /tmp/i29_rdns.cache' >/dev/null 2>&1 </dev/null &",
-				dns_srv, ip_args
-			)
-			os.execute(cmd)
+			if fs.access("/usr/libexec/i29-rdns.sh", "x") then
+				os.execute("/usr/libexec/i29-rdns.sh " .. ip_args .. " >/dev/null 2>&1 </dev/null &")
+			else
+				local dns_srv = (exec_out("uci -q get network.lan.dns"):match("^(%d+%.%d+%.%d+%.%d+)") or "")
+				local cmd = string.format(
+					"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c 'dns=%q; out=/tmp/i29_rdns.cache.tmp; : > \"$out\"; now=$(date +%%s); " ..
+					"for ip in %s; do " ..
+					"h=$(nslookup \"$ip\" ${dns:+\"$dns\"} 2>/dev/null | awk \"/in-addr\\\\.arpa.*name/{sub(/^.*= /, \\\"\\\"); sub(/\\\\.$/, \\\"\\\"); print; exit}\"); " ..
+					"echo \"${ip}|${now}|${h:--}\" >> \"$out\"; done; " ..
+					"mv -f \"$out\" /tmp/i29_rdns.cache' >/dev/null 2>&1 </dev/null &",
+					dns_srv, ip_args
+				)
+				os.execute(cmd)
+			end
 		end
 	end
 
 	return hosts
+end
+
+local function merge_learned_arp(arp_map)
+	local raw = fs.readfile("/tmp/i29_arp_learn.cache") or ""
+	for line in raw:gmatch("[^\n]+") do
+		local mac, ip = line:match("^(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)|(%d+%.%d+%.%d+%.%d+)|")
+		if mac and ip then
+			local ml = mac:lower()
+			if not arp_map[ml] then arp_map[ml] = ip end
+		end
+	end
 end
 
 local function list_active_radios()
@@ -449,10 +464,11 @@ local function read_stations(radios)
 	local arp_txt = fs.readfile("/proc/net/arp") or ""
 	for line in arp_txt:gmatch("[^\n]+") do
 		local ip, _, _, mac = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
-		if ip and mac then
+		if ip and mac and mac ~= "00:00:00:00:00:00" then
 			arp[mac:lower()] = ip
 		end
 	end
+	merge_learned_arp(arp)
 
 	local stations = {}
 	local ip_list = {}
@@ -1507,20 +1523,37 @@ local methods = {
 				end
 			end
 
-			-- /proc/net/arp + hostname map
-			local hosts_map = resolve_hostnames({})
-			local arp = {}
+			-- /proc/net/arp + passive L2 ARP + hostname map
+			local arp, arp_ips, seen_mac = {}, {}, {}
 			for line in (fs.readfile("/proc/net/arp") or ""):gmatch("[^\n]+") do
 				local ip, _, fl, mac, _, dev = line:match("^(%d+%.%d+%.%d+%.%d+)%s+(%S+)%s+(%S+)%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s+(%S+)%s+(%S+)")
-				if ip and mac then
+				if ip and mac and mac ~= "00:00:00:00:00:00" then
+					local ml = mac:lower()
+					seen_mac[ml] = true
+					arp_ips[#arp_ips + 1] = ip
 					arp[#arp + 1] = {
 						ip       = ip,
-						mac      = mac:lower(),
+						mac      = ml,
 						flags    = fl,
 						device   = dev,
-						hostname = hosts_map[ip] or "-"
+						hostname = "-"
 					}
 				end
+			end
+			for line in (fs.readfile("/tmp/i29_arp_learn.cache") or ""):gmatch("[^\n]+") do
+				local mac, ip = line:match("^(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)|(%d+%.%d+%.%d+%.%d+)|")
+				if mac and ip then
+					local ml = mac:lower()
+					if not seen_mac[ml] then
+						seen_mac[ml] = true
+						arp_ips[#arp_ips + 1] = ip
+						arp[#arp + 1] = { ip = ip, mac = ml, flags = "L2", device = "br-lan", hostname = "-" }
+					end
+				end
+			end
+			local hosts_map = resolve_hostnames(arp_ips)
+			for _, a in ipairs(arp) do
+				a.hostname = hosts_map[a.ip] or "-"
 			end
 
 			-- /proc/net/nf_conntrack

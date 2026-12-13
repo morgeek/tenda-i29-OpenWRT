@@ -96,12 +96,16 @@ async function main() {
     await page.click('#kiosk-btn');
     assert(!(await page.evaluate(() => document.body.classList.contains('is-kiosk'))), 'Kiosk failed to deactivate');
 
-    // 4. Clients view: Mini-IDS & Client Detail modal
+    // 4. Clients view: Mini-IDS, .lan hostnames & Client Detail modal
     await page.click('.nav-btn[data-tab="clients"]');
     await page.waitForSelector('#ids-bar');
     assert(await page.isVisible('#ids-approve-btn') && await page.isVisible('#ids-clear-btn'), 'Mini-IDS buttons missing');
+    const cliText = await page.textContent('#cli-tbody');
+    assert(cliText.includes('.lan'), `Expected .lan hostname in #cli-tbody, got: ${cliText.slice(0, 200)}`);
     await page.locator('#cli-tbody tr button:has-text("Details")').first().click();
     await page.waitForSelector('#client-dialog[open]');
+    const cdText = await page.textContent('#cd-grid');
+    assert(cdText.includes('.lan'), `Expected .lan hostname in #cd-grid, got: ${cdText}`);
     await page.keyboard.press('Escape');
     const cdOpen = await page.locator('#client-dialog').evaluate((el) => el.open);
     assert.equal(cdOpen, false, '#client-dialog did not close on Escape');
@@ -120,6 +124,11 @@ async function main() {
     await page.waitForSelector('#wsched-form');
     assert.equal(await page.inputValue('#pssid-ssid'), 'HomeWiFi_6');
     assert.equal(await page.inputValue('#rcfg-ch'), '36');
+    const txValTxt = await page.textContent('#rcfg-txp-val');
+    assert(txValTxt.includes('%') && txValTxt.includes('dBm'), `Expected % (dBm) TX readout, got: ${txValTxt}`);
+    await page.click('.txp-preset[data-pct="50"]');
+    const txAfter50 = await page.textContent('#rcfg-txp-val');
+    assert(txAfter50.includes('dBm') && !txAfter50.startsWith('100%'), `Expected 50% preset update, got: ${txAfter50}`);
     const outBox = await page.locator('#logout-btn').boundingBox();
     const pillBox = await page.locator('#live-pill').boundingBox();
     assert(outBox && outBox.height <= 36 && pillBox && pillBox.height <= 36, `Topbar wrapped: logout=${outBox?.height} pill=${pillBox?.height}`);

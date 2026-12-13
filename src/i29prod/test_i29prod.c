@@ -222,6 +222,53 @@ static void test_nl80211_parser(void)
 	assert(nh == 1);
 }
 
+static void test_passive_arp_parser(void)
+{
+	char mac[24], ip[48];
+	/* Ethernet(1) IPv4(0x0800) hlen=6 plen=4 op=request(1), sha=a4:83:e7:11:22:33, spa=192.168.1.42 */
+	uint8_t req[28] = {
+		0x00, 0x01, 0x08, 0x00, 0x06, 0x04, 0x00, 0x01,
+		0xa4, 0x83, 0xe7, 0x11, 0x22, 0x33, 192, 168, 1, 42,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 192, 168, 1, 1
+	};
+	assert(parse_arp_ipv4_frame(req, sizeof(req), mac, sizeof(mac), ip, sizeof(ip)));
+	assert(strcmp(mac, "a4:83:e7:11:22:33") == 0);
+	assert(strcmp(ip, "192.168.1.42") == 0);
+
+	/* Valid ARP reply op=2 */
+	req[7] = 0x02;
+	assert(parse_arp_ipv4_frame(req, sizeof(req), mac, sizeof(mac), ip, sizeof(ip)));
+
+	/* Reject ARP probe spa=0.0.0.0 */
+	uint8_t probe[28];
+	memcpy(probe, req, sizeof(req));
+	probe[14] = probe[15] = probe[16] = probe[17] = 0;
+	assert(!parse_arp_ipv4_frame(probe, sizeof(probe), mac, sizeof(mac), ip, sizeof(ip)));
+
+	/* Reject multicast sender MAC (LSB of first octet set) & zero MAC */
+	uint8_t mcast[28];
+	memcpy(mcast, req, sizeof(req));
+	mcast[8] |= 0x01;
+	assert(!parse_arp_ipv4_frame(mcast, sizeof(mcast), mac, sizeof(mac), ip, sizeof(ip)));
+	memset(mcast + 8, 0, 6);
+	assert(!parse_arp_ipv4_frame(mcast, sizeof(mcast), mac, sizeof(mac), ip, sizeof(ip)));
+
+	/* Reject truncated packet */
+	assert(!parse_arp_ipv4_frame(req, 20, mac, sizeof(mac), ip, sizeof(ip)));
+
+	/* Upsert deduplication + IP update */
+	g.n_learned_arp = 0;
+	g.learned_arp_dirty = false;
+	upsert_learned_arp("a4:83:e7:11:22:33", "192.168.1.42");
+	assert(g.n_learned_arp == 1 && g.learned_arp_dirty);
+	g.learned_arp_dirty = false;
+	upsert_learned_arp("a4:83:e7:11:22:33", "192.168.1.42");
+	assert(g.n_learned_arp == 1 && !g.learned_arp_dirty);
+	upsert_learned_arp("a4:83:e7:11:22:33", "192.168.1.99");
+	assert(g.n_learned_arp == 1 && g.learned_arp_dirty &&
+	       strcmp(g.learned_arp[0].ip, "192.168.1.99") == 0);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -235,6 +282,7 @@ int main(void)
 	test_scheduler_prom_and_health();
 	test_ping_parser();
 	test_nl80211_parser();
-	printf("i29prod unit tests PASSED (7/7 suites, ASan/UBSan clean).\n");
+	test_passive_arp_parser();
+	printf("i29prod unit tests PASSED (8/8 suites, ASan/UBSan clean).\n");
 	return 0;
 }

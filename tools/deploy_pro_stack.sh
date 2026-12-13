@@ -53,6 +53,7 @@ fi
 
 echo "=== 3. Installing luci-app-i29-pro v3, /www/pro SPA & Prometheus /cgi-bin/metrics ==="
 mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d /usr/share/luci/menu.d /www/luci-static/resources/view/i29pro /www/cgi-bin /www/pro
+cp "$BASE_DIR/luci-app-i29-pro/usr/libexec/i29-rdns.sh" /usr/libexec/i29-rdns.sh
 cp "$BASE_DIR/luci-app-i29-pro/usr/libexec/rpcd/i29pro" /usr/libexec/rpcd/i29pro
 cp "$BASE_DIR/luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json" /usr/share/rpcd/acl.d/luci-app-i29-pro.json
 cp "$BASE_DIR/luci-app-i29-pro/usr/share/luci/menu.d/luci-app-i29-pro.json" /usr/share/luci/menu.d/luci-app-i29-pro.json
@@ -71,7 +72,7 @@ cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29-rollback" /etc/init.d/i29-rollback
 cp "$BASE_DIR/luci-app-i29-pro/etc/rc.button/reset" /etc/rc.button/reset
 cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
 cp "$BASE_DIR/tools/tune_ap_modules.sh" /usr/sbin/i29-tune-ap-modules.sh
-chmod 755 /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/sbin/i29-health-guard.sh /usr/sbin/i29-tune-ap-modules.sh
+chmod 755 /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/sbin/i29-health-guard.sh /usr/sbin/i29-tune-ap-modules.sh
 if [ -f "$BASE_DIR/bin/i29prod" ]; then
 	cp "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod
 	chmod 755 /usr/sbin/i29prod
