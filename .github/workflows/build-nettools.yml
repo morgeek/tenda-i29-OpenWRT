@@ -78,7 +78,7 @@ jobs:
             PREFIX=/usr
           "$STRIP" --strip-all /tmp/dnsmasq-src/src/dnsmasq
 
-          # 2. Build iperf3 3.17.1 (static libiperf inside single binary, no OpenSSL dependency)
+          # 2. Build iperf3 3.17.1 (static libiperf + static libatomic inside single binary, no OpenSSL)
           cd /tmp/iperf3-src
           ./configure \
             --host=mips-openwrt-linux-musl \
@@ -89,8 +89,9 @@ jobs:
             --disable-profiling \
             CC="$CC" \
             CFLAGS="$ARCH_CFLAGS" \
-            LDFLAGS="$ARCH_LDFLAGS"
-          make -j"$(nproc)"
+            LDFLAGS="$ARCH_LDFLAGS" \
+            LIBS="-Wl,-Bstatic -latomic -Wl,-Bdynamic"
+          make -j"$(nproc)" LIBS="-Wl,-Bstatic -latomic -Wl,-Bdynamic"
           "$STRIP" --strip-all src/iperf3
 
       - name: Verify ELF32-BE, zero MIPS16, interpreter, DT_NEEDED & sizes

@@ -5,7 +5,7 @@ local function u32(x)
 	return x % 4294967296
 end
 
-local function bit_band(a, b)
+local function bit_band2(a, b)
 	a, b = u32(a), u32(b)
 	local res, p = 0, 1
 	for _ = 0, 31 do
@@ -19,7 +19,14 @@ local function bit_band(a, b)
 	return res
 end
 
-local function bit_bor(a, b)
+local function bit_band(...)
+	local n = select("#", ...)
+	local r = select(1, ...)
+	for i = 2, n do r = bit_band2(r, select(i, ...)) end
+	return u32(r)
+end
+
+local function bit_bor2(a, b)
 	a, b = u32(a), u32(b)
 	local res, p = 0, 1
 	for _ = 0, 31 do
@@ -33,24 +40,32 @@ local function bit_bor(a, b)
 	return res
 end
 
-local function bit_bxor(a, b, c, d)
-	local function xor2(x, y)
-		x, y = u32(x), u32(y)
-		local res, p = 0, 1
-		for _ = 0, 31 do
-			local rx = x % 2
-			local ry = y % 2
-			if rx ~= ry then res = res + p end
-			x = (x - rx) / 2
-			y = (y - ry) / 2
-			p = p * 2
-		end
-		return res
+local function bit_bor(...)
+	local n = select("#", ...)
+	local r = select(1, ...)
+	for i = 2, n do r = bit_bor2(r, select(i, ...)) end
+	return u32(r)
+end
+
+local function bit_bxor2(x, y)
+	x, y = u32(x), u32(y)
+	local res, p = 0, 1
+	for _ = 0, 31 do
+		local rx = x % 2
+		local ry = y % 2
+		if rx ~= ry then res = res + p end
+		x = (x - rx) / 2
+		y = (y - ry) / 2
+		p = p * 2
 	end
-	local r = xor2(a, b)
-	if c then r = xor2(r, c) end
-	if d then r = xor2(r, d) end
-	return r
+	return res
+end
+
+local function bit_bxor(...)
+	local n = select("#", ...)
+	local r = select(1, ...)
+	for i = 2, n do r = bit_bxor2(r, select(i, ...)) end
+	return u32(r)
 end
 
 package.preload["nixio"] = function()
