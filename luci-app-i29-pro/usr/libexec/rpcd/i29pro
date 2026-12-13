@@ -107,6 +107,29 @@ local function valid_ipv6_cidr(s)
 	return valid_ipv6(addr)
 end
 
+local function backup_once(cfg)
+	local dst = "/root/factory_backup/" .. cfg .. ".pre_ui.bak"
+	if not fs.stat(dst) then
+		os.execute(string.format("mkdir -p /root/factory_backup && cp -p /etc/config/%s %s 2>/dev/null || true", cfg, dst))
+	end
+end
+
+local function writefile_direct(path, val)
+	local f = io.open(path, "w")
+	if not f then return false end
+	f:write(val)
+	f:close()
+	return true
+end
+
+local function exec_out(cmd)
+	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
+	if not p then return "" end
+	local out = p:read("*a") or ""
+	p:close()
+	return out
+end
+
 local function read_ipv6_neighbors()
 	local list = {}
 	local mac_map = {}
@@ -136,29 +159,6 @@ local function read_ipv6_neighbors()
 		end
 	end
 	return list, mac_map
-end
-
-local function backup_once(cfg)
-	local dst = "/root/factory_backup/" .. cfg .. ".pre_ui.bak"
-	if not fs.stat(dst) then
-		os.execute(string.format("mkdir -p /root/factory_backup && cp -p /etc/config/%s %s 2>/dev/null || true", cfg, dst))
-	end
-end
-
-local function writefile_direct(path, val)
-	local f = io.open(path, "w")
-	if not f then return false end
-	f:write(val)
-	f:close()
-	return true
-end
-
-local function exec_out(cmd)
-	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
-	if not p then return "" end
-	local out = p:read("*a") or ""
-	p:close()
-	return out
 end
 
 local function unquote(v)
