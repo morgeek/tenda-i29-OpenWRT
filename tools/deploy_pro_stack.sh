@@ -103,10 +103,11 @@ uci commit luci
 
 if [ "$DEBLOAT" = "1" ]; then
 	echo "=== 5. Disabling Tenda cloud & discovery bloat ==="
-	for svc in time_check_ucloud ucloud ucloud_ctl uhttpd_ap apmng_svr ssdpd type_identify ntdd; do
+	for svc in time_check_ucloud ucloud ucloud_ctl uhttpd_ap apmng_svr ssdpd type_identify ntdd msgagent msgd led_ctl time_check_wifi_cfg; do
 		[ -x "/etc/init.d/$svc" ] && /etc/init.d/$svc disable && /etc/init.d/$svc stop || true
 	done
-	grep -v 'check_ucloud_process.sh' /etc/crontabs/root > /etc/crontabs/root.new && \
+	rm -f /etc/crontabs/root_tmp
+	grep -v -E 'check_ucloud_process\.sh|check_wifi_cfg_process\.sh' /etc/crontabs/root > /etc/crontabs/root.new && \
 		mv /etc/crontabs/root.new /etc/crontabs/root && /etc/init.d/cron restart
 fi
 

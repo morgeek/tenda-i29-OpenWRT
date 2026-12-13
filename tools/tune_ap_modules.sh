@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
 done
 
 # Strict whitelist ordered leaf-dependents first
-WHITELIST="xfrm4_tunnel xfrm4_mode_tunnel xfrm4_mode_transport xfrm4_mode_beet ipcomp ah4 xfrm_user af_key bonding vxlan ip_tunnel veth fuse speed_test network_topology os_identify"
+WHITELIST="xfrm4_tunnel xfrm4_mode_tunnel xfrm4_mode_transport xfrm4_mode_beet ipcomp ah4 xfrm_user af_key bonding vxlan ip_tunnel veth fuse speed_test network_topology os_identify sch_htb sch_hfsc sch_sfq sch_gred sch_red sch_fq sch_codel sch_tbf sch_dsmark cls_u32 cls_tcindex em_meta macvlan configs"
 
 mem_avail_kb() {
 	awk '/^MemAvailable:/ {print $2; exit}' /proc/meminfo

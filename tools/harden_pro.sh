@@ -121,9 +121,13 @@ mv "${FW_FILE}.tmp" "$FW_FILE"
 sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh
 
 echo "=== 3. Removing vendor rc.d/cron traps & enabling i29-health-guard ==="
-[ -x /etc/init.d/openlldpd ] && /etc/init.d/openlldpd disable 2>/dev/null || true
-[ -x /etc/init.d/openlldpd ] && /etc/init.d/openlldpd stop 2>/dev/null || true
-rm -f /etc/rc.d/S*time_check_ucloud /etc/rc.d/S*uhttpd_ap /etc/rc.d/S*openlldpd
+for _vsvc in openlldpd msgagent msgd led_ctl time_check_wifi_cfg; do
+	[ -x "/etc/init.d/$_vsvc" ] && /etc/init.d/"$_vsvc" disable 2>/dev/null || true
+	[ -x "/etc/init.d/$_vsvc" ] && /etc/init.d/"$_vsvc" stop 2>/dev/null || true
+done
+rm -f /etc/rc.d/S*time_check_ucloud /etc/rc.d/S*uhttpd_ap /etc/rc.d/S*openlldpd \
+	/etc/rc.d/S*led_ctl /etc/rc.d/S*msgagent /etc/rc.d/S*msgd /etc/rc.d/S*time_check_wifi_cfg
+rm -f /etc/crontabs/root_tmp
 
 # Disable unused vendor /usr/bin/qos daemon when QoS is off, while preserving Intel hardware QoS (/etc/init.d/qosd)
 # and /etc/init.d/iptv (br-lan multicast snooping).
@@ -138,7 +142,7 @@ fi
 
 CRON_FILE="/etc/crontabs/root"
 [ -f "$CRON_FILE" ] || : > "$CRON_FILE"
-grep -v -E 'check_ucloud_process\.sh|check_openlldp_process\.sh|/etc/sh/schedulereboot|/etc/sh/iw_scan\.sh|/usr/sbin/i29-health-guard\.sh' "$CRON_FILE" > "${CRON_FILE}.tmp" || true
+grep -v -E 'check_ucloud_process\.sh|check_openlldp_process\.sh|check_wifi_cfg_process\.sh|/etc/sh/schedulereboot|/etc/sh/iw_scan\.sh|/usr/sbin/i29-health-guard\.sh' "$CRON_FILE" > "${CRON_FILE}.tmp" || true
 echo '*/5 * * * * /usr/sbin/i29-health-guard.sh' >> "${CRON_FILE}.tmp"
 mv "${CRON_FILE}.tmp" "$CRON_FILE"
 /etc/init.d/cron restart

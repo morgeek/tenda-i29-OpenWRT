@@ -68,6 +68,18 @@ PURGE_PATHS = [
     "etc/rc.d/S97type_identify",
     "etc/init.d/openlldpd",
     "etc/rc.d/S90openlldpd",
+    "usr/bin/led_ctl",
+    "etc/init.d/led_ctl",
+    "etc/rc.d/S92led_ctl",
+    "bin/msgagent",
+    "etc/init.d/msgagent",
+    "etc/rc.d/S99msgagent",
+    "bin/msgd",
+    "etc/init.d/msgd",
+    "etc/rc.d/S24msgd",
+    "etc/init.d/time_check_wifi_cfg",
+    "etc/rc.d/S135time_check_wifi_cfg",
+    "etc/crontabs/root_tmp",
     "bin/ate",
 ]
 
@@ -253,6 +265,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             drop_cron = (
                 "check_ucloud_process.sh",
                 "check_openlldp_process.sh",
+                "check_wifi_cfg_process.sh",
                 "/etc/sh/schedulereboot",
                 "/etc/sh/iw_scan.sh",
                 "/usr/sbin/i29-health-guard.sh",
