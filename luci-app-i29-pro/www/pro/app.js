@@ -1352,7 +1352,7 @@
       card.appendChild(ce('h2', '', inf.name + ' (' + inf.device + ')'));
       card.appendChild(ce('div', 'mono', 'IP: ' + inf.ipaddr + ' / ' + inf.netmask + ' • Proto: ' + inf.proto));
       card.appendChild(ce('div', 'muted mono', 'GW: ' + inf.gateway + ' • DNS: ' + inf.dns));
-      card.appendChild(ce('div', 'muted mono', 'Ports: ' + inf.ifname + ' • MAC: ' + inf.macaddr));
+      card.appendChild(ce('div', 'muted mono', t('lbl_ports') + ' ' + inf.ifname + ' • MAC: ' + inf.macaddr));
       card.appendChild(ce('div', 'muted', 'RX: ' + fmtBytes(inf.rx_bytes) + ' (' + inf.rx_packets + ' pkts) • TX: ' + fmtBytes(inf.tx_bytes) + ' (' + inf.tx_packets + ' pkts)'));
       ig.appendChild(card);
     });
@@ -1395,6 +1395,17 @@
     ['dm-ap-ip', 'dm-ap-mask', 'dm-ap-gw'].forEach(function (id) { if ($(id)) $(id).disabled = apDhcp; });
     var wanStatic = ($('dm-wan-proto') && $('dm-wan-proto').value === 'static');
     if ($('dm-wan-static')) $('dm-wan-static').hidden = !wanStatic;
+    if ($('dm-topo-preview')) {
+      if (!isRt) {
+        $('dm-topo-preview').textContent = t('dm_topo_ap');
+      } else {
+        var wv = Number($('dm-wan-vlan') && $('dm-wan-vlan').value) || 0;
+        var lv = Number($('dm-lan-vlan') && $('dm-lan-vlan').value) || 0;
+        var wanIf = (wv > 0) ? ('eth1.' + wv) : 'eth1';
+        var lanIf = (wv > 0 && lv > 0) ? ('Wi-Fi + eth1.' + lv) : 'Wi-Fi (br-lan)';
+        $('dm-topo-preview').textContent = t('dm_topo_rt', { wan: wanIf, lan: lanIf });
+      }
+    }
   }
 
   function hydrateDeviceModeForm(dm, force) {
@@ -1553,9 +1564,9 @@
   function renderSystemData(r) {
     state.systemData = r;
     var sm = $('sys-meta'); clearEl(sm);
-    sm.appendChild(ce('span', 'badge', 'Host: ' + r.hostname));
+    sm.appendChild(ce('span', 'badge', t('lbl_host') + ' ' + r.hostname));
     sm.appendChild(ce('span', 'badge', 'TZ: ' + r.timezone));
-    sm.appendChild(ce('span', 'badge', 'Log: ' + r.log_size_kb + ' KiB'));
+    sm.appendChild(ce('span', 'badge', t('lbl_log') + ' ' + r.log_size_kb + ' KiB'));
     sm.appendChild(ce('span', 'badge', 'NTP: ' + r.ntp_servers));
 
     var sec = (state.lastData && state.lastData.security) || {}, tb = $('tune-badges'); clearEl(tb);
@@ -2046,7 +2057,7 @@
     var btn = $('diag-run-btn'); btn.disabled = true; $('diag-out').textContent = t('running');
     callApi('runDiag', { tool: $('diag-tool').value, target: $('diag-target').value.trim(), count: Number($('diag-count').value) }).then(function (r) {
       $('diag-out').textContent = r.output || r.error || t('no_output');
-    }).catch(function (err) { $('diag-out').textContent = 'Error: ' + err.message; }).finally(function () { btn.disabled = false; });
+    }).catch(function (err) { $('diag-out').textContent = t('lbl_err') + ' ' + err.message; }).finally(function () { btn.disabled = false; });
   });
 
   // Guest SSID
@@ -2370,6 +2381,8 @@
   if ($('dm-mode')) $('dm-mode').addEventListener('change', syncDeviceModeFields);
   if ($('dm-ap-proto')) $('dm-ap-proto').addEventListener('change', syncDeviceModeFields);
   if ($('dm-wan-proto')) $('dm-wan-proto').addEventListener('change', syncDeviceModeFields);
+  if ($('dm-wan-vlan')) $('dm-wan-vlan').addEventListener('input', syncDeviceModeFields);
+  if ($('dm-lan-vlan')) $('dm-lan-vlan').addEventListener('input', syncDeviceModeFields);
   if ($('mode-cfg-form')) {
     $('mode-cfg-form').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -2656,7 +2669,7 @@
       if (p5) ws.appendChild(ce('span', 'badge badge-ok', '5G: ' + (p5.ssid || '-')));
       if (r5) {
         var pct5 = txDbmToPct(r5.txpower, r5.min_txpower, r5.max_txpower);
-        ws.appendChild(ce('span', 'badge', 'Ch ' + r5.channel + ' (' + r5.htmode + ')'));
+        ws.appendChild(ce('span', 'badge', t('ch_short') + ' ' + r5.channel + ' (' + r5.htmode + ')'));
         ws.appendChild(ce('span', 'badge badge-ok', 'TX: ' + pct5 + '% (' + r5.txpower + ' dBm)'));
       }
       if (!ws.children.length) ws.appendChild(ce('span', 'muted', '-'));

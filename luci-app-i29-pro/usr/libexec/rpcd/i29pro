@@ -8,13 +8,27 @@ local function readfile(path)
 	return s and (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function writefile_atomic(path, val)
+local function writefile_atomic(path, val, mode)
 	local tmp = path .. ".tmp"
 	local f = io.open(tmp, "w")
 	if not f then return false end
 	f:write(val)
 	f:close()
+	if mode then fs.chmod(tmp, mode) end
 	return os.rename(tmp, path) and true or false
+end
+
+local function valid_ipv4(ip)
+	local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+	a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+	if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
+	return a, b, c, d
+end
+
+local function valid_host_ipv4(ip)
+	local a, b, c, d = valid_ipv4(ip)
+	if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then return false end
+	return true
 end
 
 local function writefile_direct(path, val)
@@ -1020,14 +1034,16 @@ local function do_config_guard(action)
 			if fs.stat("/etc/uhttpd.key") then
 				os.execute(string.format("cp -p /etc/uhttpd.key %s/tls/uhttpd.key", SNAP_DIR))
 			end
-			local dns_en = "0\n"
+			local dns_en, td_en = "0\n", "0\n"
 			local rcd = fs.dir("/etc/rc.d")
 			if rcd then
 				for e in rcd do
-					if e:match("^S%d+dnsmasq$") then dns_en = "1\n" break end
+					if e:match("^S%d+dnsmasq$") then dns_en = "1\n" end
+					if e:match("^S%d+td_client_ip$") then td_en = "1\n" end
 				end
 			end
 			writefile_atomic(SNAP_DIR .. "/dnsmasq_en", dns_en)
+			writefile_atomic(SNAP_DIR .. "/td_client_ip_en", td_en)
 			writefile_atomic(ARM_FILE, "1\n")
 		end
 		local exp = os.time() + 60
@@ -1042,6 +1058,9 @@ local function do_config_guard(action)
 			"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
 			"  if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
 			"    if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
+			"  fi; " ..
+			"  if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then " ..
+			"    if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
 			"  fi; " ..
 			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
 			"  /etc/init.d/network reload 2>/dev/null; " ..
@@ -1072,6 +1091,9 @@ local function do_config_guard(action)
 			"[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
 			"if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
 			"  if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
+			"fi; " ..
+			"if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then " ..
+			"  if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
 			"fi; " ..
 			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; /etc/init.d/network reload; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
@@ -1394,8 +1416,7 @@ local methods = {
 			if #tok < 8 or #tok > 64 or not tok:match("^[%w%-%._]+$") then
 				return { ok = false, error = "Token must be 8-64 chars (A-Za-z0-9._-)" }
 			end
-			writefile_atomic(tok_path, tok .. "\n")
-			os.execute("chmod 600 " .. tok_path)
+			writefile_atomic(tok_path, tok .. "\n", "0600")
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, active = true }
 		end
@@ -1969,8 +1990,7 @@ local methods = {
 			if #url > 256 or url:match("[\r\n%z'\"]") or not url:match("^https?://[%w%.%-:/_%?&=%%#@+]+$") then
 				return { ok = false, error = "Invalid HTTP/HTTPS webhook URL" }
 			end
-			writefile_atomic(wh_path, url .. "\n")
-			os.execute("chmod 600 " .. wh_path)
+			writefile_atomic(wh_path, url .. "\n", "0600")
 			return { ok = true, active = true }
 		end
 	},
@@ -1991,12 +2011,8 @@ local methods = {
 			end
 			if lsz < 32 then lsz = 32 elseif lsz > 256 then lsz = 256 end
 			if lport < 1 or lport > 65535 then lport = 514 end
-			if lip ~= "" then
-				local a, b, c, d = lip:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-				a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
-				if not a or a > 255 or b > 255 or c > 255 or d > 255 then
-					return { ok = false, error = "Invalid remote syslog IPv4 address" }
-				end
+			if lip ~= "" and not valid_ipv4(lip) then
+				return { ok = false, error = "Invalid remote syslog IPv4 address" }
 			end
 
 			local su = exec_out("uci show system")
@@ -2031,14 +2047,8 @@ local methods = {
 		call = function(args)
 			local list = {}
 			for tok in tostring(args.dns or ""):gmatch("%S+") do
-				local a, b, c, d = tok:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-				if not a then
+				if not valid_ipv4(tok) then
 					return { ok = false, error = "Invalid IPv4 DNS address: " .. tok }
-				end
-				for _, oct in ipairs({ tonumber(a), tonumber(b), tonumber(c), tonumber(d) }) do
-					if oct < 0 or oct > 255 then
-						return { ok = false, error = "IPv4 octet out of range: " .. tok }
-					end
 				end
 				list[#list + 1] = tok
 				if #list >= 3 then break end
@@ -2674,13 +2684,6 @@ local methods = {
 	setLanConfig = {
 		args = { proto = "string", ipaddr = "string", netmask = "string", gateway = "string", dns = "string" },
 		call = function(args)
-			local function valid_ipv4(ip)
-				local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-				a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
-				if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
-				return a, b, c, d
-			end
-
 			local proto = tostring(args.proto or "static")
 			if proto ~= "static" and proto ~= "dhcp" then
 				return { ok = false, error = "Invalid LAN proto (expected 'static' or 'dhcp')" }
@@ -2691,8 +2694,7 @@ local methods = {
 			local gw   = tostring(args.gateway or ""):gsub("^%s+", ""):gsub("%s+$", "")
 
 			if proto == "static" then
-				local a, b, c, d = valid_ipv4(ip)
-				if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then
+				if not valid_host_ipv4(ip) then
 					return { ok = false, error = "Invalid static LAN IPv4 address" }
 				end
 				if not valid_ipv4(mask) then
@@ -2744,17 +2746,6 @@ local methods = {
 			dhcp_start = "number", dhcp_limit = "number"
 		},
 		call = function(args)
-			local function valid_ipv4(ip)
-				local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
-				a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
-				if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
-				return a, b, c, d
-			end
-			local function valid_host_ipv4(ip)
-				local a, b, c, d = valid_ipv4(ip)
-				if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then return false end
-				return true
-			end
 			local function parse_dns_list(raw)
 				local out = {}
 				for tok in tostring(raw or ""):gmatch("%S+") do
@@ -2875,7 +2866,7 @@ local methods = {
 				exec_out("uci set system.@system[0].workmode='router' && uci commit network && uci commit dhcp && uci commit system")
 				fs.remove("/tmp/i29_slow.json")
 				fs.remove("/tmp/i29_med.json")
-				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/td_client_ip stop 2>/dev/null; /etc/init.d/td_client_ip disable 2>/dev/null; killall td_client_ip 2>/dev/null || true; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
 				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, guard_armed = true }
 			end
 		end

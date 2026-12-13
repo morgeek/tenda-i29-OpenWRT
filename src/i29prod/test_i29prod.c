@@ -267,6 +267,14 @@ static void test_passive_arp_parser(void)
 	upsert_learned_arp("a4:83:e7:11:22:33", "192.168.1.99");
 	assert(g.n_learned_arp == 1 && g.learned_arp_dirty &&
 	       strcmp(g.learned_arp[0].ip, "192.168.1.99") == 0);
+
+	/* Cron clean invariant aligned with i29-health-guard.sh */
+	assert(is_cron_clean("*/5 * * * * /usr/sbin/i29-health-guard.sh\n"));
+	assert(!is_cron_clean("* * * * * /etc/sh/iw_scan.sh\n"));
+	assert(!is_cron_clean("*/5 * * * * /etc/sh/check_ucloud_process.sh\n"));
+	assert(!is_cron_clean("*/5 * * * * /etc/sh/check_openlldp_process.sh\n"));
+	assert(!is_cron_clean("*/5 * * * * /etc/sh/check_wifi_cfg_process.sh\n"));
+	assert(!is_cron_clean("0 3 * * * /etc/sh/schedulereboot\n"));
 }
 
 int main(void)

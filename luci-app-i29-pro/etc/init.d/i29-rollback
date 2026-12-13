@@ -19,6 +19,13 @@ start() {
 				/etc/init.d/dnsmasq disable 2>/dev/null || true
 			fi
 		fi
+		if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then
+			if [ "$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)" = "1" ]; then
+				/etc/init.d/td_client_ip enable 2>/dev/null || true
+			else
+				/etc/init.d/td_client_ip disable 2>/dev/null || true
+			fi
+		fi
 		rm -rf /etc/i29_rollback /tmp/i29_rollback.exp /tmp/i29_rollback.pid
 		logger -t i29-rollback "Restored unconfirmed Config Guard snapshot on boot"
 	fi

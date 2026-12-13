@@ -2141,6 +2141,25 @@ static void collect_ping(void)
 	}
 }
 
+static bool is_cron_clean(const char *buf)
+{
+	static const char *const VENDOR_CRONS[] = {
+		"check_ucloud_process.sh",
+		"check_wifi_cfg_process.sh",
+		"check_openlldp_process.sh",
+		"iw_scan.sh",
+		"/etc/sh/schedulereboot"
+	};
+
+	if (!buf)
+		return true;
+	for (size_t i = 0; i < ARRAY_SIZE(VENDOR_CRONS); i++) {
+		if (strstr(buf, VENDOR_CRONS[i]) != NULL)
+			return false;
+	}
+	return true;
+}
+
 static void collect_slow(void)
 {
 	static char buf[8192];
@@ -2150,7 +2169,7 @@ static void collect_slow(void)
 	collect_ping();
 
 	if (read_file_buf("/etc/crontabs/root", buf, sizeof(buf)) >= 0)
-		g.cron_clean = (strstr(buf, "check_ucloud_process.sh") == NULL);
+		g.cron_clean = is_cron_clean(buf);
 	else
 		g.cron_clean = true;
 

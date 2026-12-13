@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0969da">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <script src="theme-init.js"></script>
   <title>Tenda i29 Pro — Hardware Console</title>
   <link rel="manifest" href="manifest.json">
@@ -27,7 +27,7 @@
           <option value="es">ES</option>
         </select>
       </div>
-      <h1 id="login-title">Tenda i29 Pro Console</h1>
+      <h1 id="login-title" data-i18n="login_title">Tenda i29 Pro Console</h1>
       <p class="muted" data-i18n="login_sub">Direct /ubus hardware console — zero server templates.</p>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
@@ -53,7 +53,7 @@
         <div class="side-title">i29 Pro</div>
         <div class="side-sub">GRX350 • Wi-Fi 6 AX3000</div>
       </div>
-      <nav aria-label="Primary" class="nav-list">
+      <nav aria-label="Primary" data-i18n-aria="aria_nav_primary" class="nav-list">
         <div class="nav-grp" data-i18n="nav_grp_status">Status</div>
         <button type="button" class="nav-btn is-active" data-tab="overview"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M1 1h6v6H1V1zm8 0h6v6H9V1zM1 9h6v6H1V9zm8 0h6v6H9V9z"/></svg><span data-i18n="tab_overview">Overview</span></button>
         <button type="button" class="nav-btn" data-tab="clients"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 9.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm-3.2-.8a4.5 4.5 0 016.4 0l-.9.9a3.2 3.2 0 00-4.6 0l-.9-.9zm-2.3-2.3a7.8 7.8 0 0111 0l-.9.9a6.5 6.5 0 00-9.2 0l-.9-.9zM.4 4.3a10.8 10.8 0 0115.2 0l-.9.9a9.5 9.5 0 00-13.4 0l-.9-.9z"/></svg><span><span data-i18n="tab_clients">Wi-Fi Clients</span> <small id="nav-client-cnt" class="pill-cnt">0</small></span></button>
@@ -95,7 +95,7 @@
             <option value="es">ES</option>
           </select>
           <button id="poll-btn" type="button" class="btn btn-sm" data-i18n="pause">Pause</button>
-          <button id="theme-btn" type="button" class="btn btn-sm" aria-label="Toggle color theme">Theme</button>
+          <button id="theme-btn" type="button" class="btn btn-sm" aria-label="Toggle color theme" data-i18n="theme_btn" data-i18n-aria="aria_theme">Theme</button>
           <button id="logout-btn" type="button" class="btn btn-sm" data-i18n="sign_out">Sign Out</button>
         </div>
       </header>
@@ -125,7 +125,7 @@
           </div>
           <div class="card hist-bar">
             <span class="kpi-lbl" data-i18n="hist_window">Telemetry History Window</span>
-            <div class="row-gap" role="group" aria-label="History range">
+            <div class="row-gap" role="group" aria-label="History range" data-i18n-aria="aria_hist_range">
               <button type="button" class="btn btn-sm is-active" data-hrange="120">1h</button>
               <button type="button" class="btn btn-sm" data-hrange="720">6h</button>
               <button type="button" class="btn btn-sm" data-hrange="2880">24h</button>
@@ -174,8 +174,8 @@
               <form id="led-sched-form" class="led-row">
                 <label class="check-lbl"><input id="led-sched-en" type="checkbox"> <span data-i18n="night_sched">Night schedule</span></label>
                 <div class="row-gap">
-                  <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="led-off-h" type="number" min="0" max="23" value="23" class="num-sm" aria-label="LED off hour"></label>
-                  <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="led-on-h" type="number" min="0" max="23" value="7" class="num-sm" aria-label="LED on hour"></label>
+                  <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="led-off-h" type="number" min="0" max="23" value="23" class="num-sm" aria-label="LED off hour" data-i18n-aria="aria_led_off"></label>
+                  <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="led-on-h" type="number" min="0" max="23" value="7" class="num-sm" aria-label="LED on hour" data-i18n-aria="aria_led_on"></label>
                   <button id="led-sched-save" type="submit" class="btn btn-sm" data-i18n="save">Save</button>
                 </div>
               </form>
@@ -184,11 +184,11 @@
               <h2 data-i18n="core_svcs">Core Services &amp; Uptime</h2>
               <p id="uptime-line" class="muted">—</p>
               <div id="svc-badges" class="badges-wrap"></div>
-              <div class="led-row" style="align-items:flex-start;flex-direction:column;">
+              <div class="led-row led-col">
                 <span class="kpi-lbl" data-i18n="top_talkers_title">Top Active Clients (Live)</span>
                 <div id="top-talkers" class="badges-wrap"></div>
               </div>
-              <div class="led-row" style="align-items:flex-start;flex-direction:column;">
+              <div class="led-row led-col">
                 <span class="kpi-lbl" data-i18n="smokeping_title">Gateway &amp; WAN Latency (Mini-SmokePing)</span>
                 <div id="ping-badges" class="badges-wrap"></div>
               </div>
@@ -200,7 +200,7 @@
         <section id="tab-clients" aria-label="Wi-Fi Clients" data-i18n-aria="tab_clients" hidden>
           <div class="card toolbar">
             <input id="cli-search" type="search" class="search-in" placeholder="Filter hostname, nickname, IP, MAC, vendor..." data-i18n-placeholder="cli_filter_ph" aria-label="Filter Wi-Fi clients" data-i18n-aria="cli_filter_ph">
-            <div class="row-gap" role="group" aria-label="Band filter">
+            <div class="row-gap" role="group" aria-label="Band filter" data-i18n-aria="aria_band_filter">
               <button type="button" class="btn btn-sm is-active" data-band="all" data-i18n="band_all">All</button>
               <button type="button" class="btn btn-sm" data-band="5 GHz">5 GHz</button>
               <button type="button" class="btn btn-sm" data-band="2.4 GHz">2.4 GHz</button>
@@ -275,12 +275,12 @@
             <div class="card-head">
               <h2 data-i18n="logs_title">System &amp; Kernel Logs</h2>
               <div class="row-gap">
-                <select id="log-src" aria-label="Log source">
+                <select id="log-src" aria-label="Log source" data-i18n-aria="aria_log_src">
                   <option value="syslog" selected data-i18n="log_syslog">System Log (logread)</option>
                   <option value="dmesg" data-i18n="log_dmesg">Kernel Log (dmesg)</option>
                 </select>
                 <input id="log-filter" type="search" class="search-in" placeholder="Filter logs..." data-i18n-placeholder="log_filter_ph" aria-label="Filter logs" data-i18n-aria="log_filter_ph">
-                <select id="log-lines" aria-label="Log line limit">
+                <select id="log-lines" aria-label="Log line limit" data-i18n-aria="aria_log_lines">
                   <option value="50" selected>50</option>
                   <option value="100">100</option>
                   <option value="200">200</option>
@@ -347,11 +347,11 @@
             <div class="card-head">
               <div>
                 <h2 data-i18n="dm_title">Operating Mode (AP Bridge / Wi-Fi Router)</h2>
-                <p class="muted" style="margin:4px 0 0;" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the single eth1 RJ45 port under 60s Anti-Lockout Guard.</p>
+                <p class="muted dm-sub" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the single eth1 RJ45 port under 60s Anti-Lockout Guard.</p>
               </div>
               <button id="mode-wiz-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
             </div>
-            <div id="mode-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="mode-badges" class="badges-wrap mb-10"></div>
             <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Router mode dedicates the single eth1 RJ45 PoE port to WAN (DHCP/Static IP, no PPPoE). Wired LAN management on eth1 disconnects unless using distinct WAN/LAN VLANs on a managed switch; manage via Wi-Fi. 60s auto-rollback is active.</div>
             <form id="mode-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="dm_mode_lbl">Device Mode</span>
@@ -360,28 +360,29 @@
                   <option value="router" data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</option>
                 </select>
               </label>
-              <div id="dm-ap-fields" class="guest-grid" style="grid-column:1 / -1;">
-                <label class="field"><span data-i18n="lan_proto">LAN Mode</span><select id="dm-ap-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp">DHCP Client</option></select></label>
-                <label class="field"><span data-i18n="lan_ip">IPv4 Address</span><input id="dm-ap-ip" type="text" maxlength="15" placeholder="192.168.1.7"></label>
-                <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-ap-mask" type="text" maxlength="15" placeholder="255.255.255.0"></label>
-                <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-ap-gw" type="text" maxlength="15" placeholder="192.168.1.1"></label>
+              <div id="dm-ap-fields" class="guest-grid col-full">
+                <label class="field"><span data-i18n="lan_proto">LAN Mode</span><select id="dm-ap-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp" data-i18n="lan_dhcp">DHCP Client</option></select></label>
+                <label class="field"><span data-i18n="lan_ip">IPv4 Address</span><input id="dm-ap-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.7"></label>
+                <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-ap-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0"></label>
+                <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-ap-gw" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.1"></label>
                 <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-ap-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
               </div>
-              <div id="dm-router-fields" class="guest-grid" style="grid-column:1 / -1;" hidden>
+              <div id="dm-router-fields" class="guest-grid col-full" hidden>
                 <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option></select></label>
                 <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged eth1)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
                 <label class="field"><span data-i18n="dm_lan_vlan">LAN VLAN ID (optional trunk)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
-                <div id="dm-wan-static" class="guest-grid" style="grid-column:1 / -1;" hidden>
-                  <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" placeholder="192.168.1.2"></label>
-                  <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-wan-mask" type="text" maxlength="15" placeholder="255.255.255.0"></label>
-                  <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-wan-gw" type="text" maxlength="15" placeholder="192.168.1.1"></label>
+                <div id="dm-wan-static" class="guest-grid col-full" hidden>
+                  <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.2"></label>
+                  <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-wan-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0"></label>
+                  <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-wan-gw" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.1"></label>
                   <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-wan-dns" type="text" maxlength="64" placeholder="1.1.1.1 9.9.9.9"></label>
                 </div>
-                <label class="field"><span data-i18n="dm_r_lan_ip">Router LAN IPv4 (Wi-Fi Subnet)</span><input id="dm-lan-ip" type="text" maxlength="15" placeholder="192.168.10.1" value="192.168.10.1"></label>
-                <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-lan-mask" type="text" maxlength="15" placeholder="255.255.255.0" value="255.255.255.0"></label>
+                <label class="field"><span data-i18n="dm_r_lan_ip">Router LAN IPv4 (Wi-Fi Subnet)</span><input id="dm-lan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.10.1" value="192.168.10.1"></label>
+                <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-lan-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0" value="255.255.255.0"></label>
                 <label class="field"><span data-i18n="dm_dhcp_start">DHCP Start Offset</span><input id="dm-dhcp-start" type="number" min="2" max="240" value="100"></label>
                 <label class="field"><span data-i18n="dm_dhcp_limit">DHCP Pool Size</span><input id="dm-dhcp-limit" type="number" min="10" max="240" value="150"></label>
               </div>
+              <p id="dm-topo-preview" class="muted mono topo-line"></p>
               <div class="row-gap">
                 <button id="dm-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
               </div>
@@ -391,10 +392,10 @@
             <h2 data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
             <p class="muted" data-i18n="lan_cfg_desc">Configure the access point LAN IPv4 address, netmask, gateway and upstream DNS under 60s Anti-Lockout Config Guard.</p>
             <form id="lan-cfg-form" class="guest-grid">
-              <label class="field"><span data-i18n="lan_proto">Mode</span><select id="lan-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp">DHCP Client</option></select></label>
-              <label class="field"><span data-i18n="lan_ip">IPv4 Address</span><input id="lan-ip" type="text" maxlength="15" placeholder="192.168.1.7" required></label>
-              <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="lan-mask" type="text" maxlength="15" placeholder="255.255.255.0" required></label>
-              <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="lan-gw" type="text" maxlength="15" placeholder="192.168.1.1"></label>
+              <label class="field"><span data-i18n="lan_proto">Mode</span><select id="lan-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp" data-i18n="lan_dhcp">DHCP Client</option></select></label>
+              <label class="field"><span data-i18n="lan_ip">IPv4 Address</span><input id="lan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.7" required></label>
+              <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="lan-mask" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="255.255.255.0" required></label>
+              <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="lan-gw" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.1"></label>
               <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="lan-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
               <div class="row-gap">
                 <button id="lan-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
@@ -403,9 +404,9 @@
           </article>
           <article class="card">
             <h2 data-i18n="dhcp_dns_svcs">DHCP &amp; DNS Services</h2>
-            <div id="dns-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="dns-badges" class="badges-wrap mb-10"></div>
             <form id="dns-form" class="diag-form">
-              <input id="dns-in" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1" aria-label="Upstream LAN IPv4 DNS servers" style="flex:1;min-width:200px;">
+              <input id="dns-in" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1" aria-label="Upstream LAN IPv4 DNS servers" data-i18n-aria="aria_lan_dns" class="flex-1 min-w-200">
               <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_lan_dns">Save LAN DNS (60s Guard)</button>
             </form>
           </article>
@@ -428,7 +429,7 @@
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply">Apply</button>
               </form>
             </div>
-            <div id="hw-gswip-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="hw-gswip-badges" class="badges-wrap mb-10"></div>
             <div tabindex="0" role="region" aria-labelledby="gmac-cap" class="table-wrapper">
               <table>
                 <caption id="gmac-cap" class="sr-only" data-i18n="gswip_mac_cap">GSWIP Hardware MAC Table</caption>
@@ -492,7 +493,7 @@
                 <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz (radio1 / wlan2)</option><option value="24g">2.4 GHz (radio0 / wlan0)</option></select></label>
                 <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
                 <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
-                <div class="field" style="grid-column:span 2;">
+                <div class="field col-span-2">
                   <span id="rcfg-tx-lbl"><span data-i18n="txp_pct_lbl">TX Power</span>: <strong id="rcfg-txp-val" class="mono">100% (16 dBm)</strong></span>
                   <input id="rcfg-txp" type="range" min="10" max="100" step="1" value="100" aria-labelledby="rcfg-tx-lbl">
                   <div class="row-gap txp-presets">
@@ -502,7 +503,7 @@
                     <button type="button" class="btn btn-sm txp-preset" data-pct="100">100%</button>
                   </div>
                 </div>
-                <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" style="text-transform:uppercase;"></label>
+                <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
                 <div class="row-gap">
                   <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
                 </div>
@@ -528,7 +529,7 @@
                   <option value="allow" data-i18n="macf_allow">Allow ONLY listed MACs (Whitelist)</option>
                 </select>
               </label>
-              <label class="field" style="grid-column:1 / -1;"><span data-i18n="macf_list">MAC Addresses</span>
+              <label class="field col-full"><span data-i18n="macf_list">MAC Addresses</span>
                 <textarea id="macf-macs" rows="3" class="cron-edit" placeholder="aa:bb:cc:dd:ee:ff"></textarea>
               </label>
               <div class="row-gap">
@@ -541,7 +542,7 @@
             <p class="muted" data-i18n="guest_desc">Configures secondary slot radio0_1 (2.4 GHz) or radio1_1 (5 GHz) protected by the 60s Config Guard. Primary SSIDs are never modified.</p>
             <form id="guest-form" class="guest-grid">
               <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
-              <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN"></label>
+              <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
               <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
               <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
               <div class="row-gap">
@@ -556,7 +557,7 @@
               <div class="qr-meta">
                 <strong id="guest-qr-ssid"></strong>
                 <div id="guest-qr-txt" class="muted mono"></div>
-                <div class="row-gap" style="margin-top:8px;">
+                <div class="row-gap mt-8">
                   <button id="guest-qr-copy" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
                   <button id="guest-qr-hide" type="button" class="btn btn-sm" data-i18n="close">Close</button>
                 </div>
@@ -566,10 +567,10 @@
           <article class="card">
             <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
             <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on radio0_0 / radio1_0 under 60s Config Guard.</p>
-            <div id="wtune-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="wtune-badges" class="badges-wrap mb-10"></div>
             <form id="wtune-form" class="row-gap">
               <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
-                <select id="wtune-dtim" aria-label="DTIM period">
+                <select id="wtune-dtim" aria-label="DTIM period" data-i18n-aria="aria_dtim">
                   <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
                   <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
                 </select>
@@ -581,7 +582,7 @@
           <article class="card">
             <h2 data-i18n="steer_title">Band Steering &amp; Roaming (steerd)</h2>
             <p class="muted" data-i18n="steer_desc">Tune 5 GHz / 2.4 GHz RSSI roaming thresholds on steerd &amp; td_band_steer under 60s Config Guard.</p>
-            <div id="steer-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="steer-badges" class="badges-wrap mb-10"></div>
             <form id="steer-form" class="guest-grid">
               <label class="field"><span data-i18n="steer_l5">5 GHz Threshold (dBm)</span><input id="steer-l5" type="number" min="-95" max="-50" value="-75"></label>
               <label class="field"><span data-i18n="steer_l2">2.4 GHz Threshold (dBm)</span><input id="steer-l2" type="number" min="-95" max="-50" value="-67"></label>
@@ -599,13 +600,13 @@
             <form id="wsched-form" class="row-gap">
               <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
               <label class="inline-lbl"><span data-i18n="wsched_target">Scope</span>
-                <select id="wsched-target" aria-label="Wi-Fi schedule scope">
+                <select id="wsched-target" aria-label="Wi-Fi schedule scope" data-i18n-aria="aria_wsched_scope">
                   <option value="guest" data-i18n="wsched_guest">Guest / IoT only</option>
                   <option value="all" data-i18n="wsched_all">All Wi-Fi SSIDs</option>
                 </select>
               </label>
-              <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="wsched-off" type="number" min="0" max="23" value="0" class="num-sm" aria-label="Wi-Fi off hour"></label>
-              <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="wsched-on" type="number" min="0" max="23" value="7" class="num-sm" aria-label="Wi-Fi on hour"></label>
+              <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="wsched-off" type="number" min="0" max="23" value="0" class="num-sm" aria-label="Wi-Fi off hour" data-i18n-aria="aria_wsched_off"></label>
+              <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="wsched-on" type="number" min="0" max="23" value="7" class="num-sm" aria-label="Wi-Fi on hour" data-i18n-aria="aria_wsched_on"></label>
               <button id="wsched-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
             </form>
           </article>
@@ -618,7 +619,7 @@
               </div>
             </div>
             <p class="muted" data-i18n="rf_desc">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
-            <div id="rf-channels" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="rf-channels" class="badges-wrap mb-10"></div>
             <div tabindex="0" role="region" aria-labelledby="rf-cap" class="table-wrapper">
               <table>
                 <caption id="rf-cap" class="sr-only">Neighbor Wi-Fi APs</caption>
@@ -696,13 +697,13 @@
             <article class="card">
               <h2 data-i18n="diag_title">Ping, Traceroute &amp; DNS Lookup</h2>
               <form id="diag-form" class="diag-form">
-                <select id="diag-tool" aria-label="Diagnostic tool">
+                <select id="diag-tool" aria-label="Diagnostic tool" data-i18n-aria="aria_diag_tool">
                   <option value="ping">ping</option>
                   <option value="traceroute">traceroute</option>
                   <option value="nslookup">nslookup</option>
                 </select>
-                <input id="diag-target" type="text" value="1.1.1.1" maxlength="128" aria-label="Target host or IP" required>
-                <select id="diag-count" aria-label="Ping packet count">
+                <input id="diag-target" type="text" value="1.1.1.1" maxlength="128" aria-label="Target host or IP" data-i18n-aria="aria_diag_target" required>
+                <select id="diag-count" aria-label="Ping packet count" data-i18n-aria="aria_diag_count">
                   <option value="1">1</option>
                   <option value="3" selected>3</option>
                   <option value="4">4</option>
@@ -719,8 +720,8 @@
           <div class="grid-2">
             <article class="card">
               <h2 data-i18n="sys_tune_title">System Settings &amp; Hardware Tuning</h2>
-              <div id="sys-meta" class="badges-wrap" style="margin-bottom:10px;"></div>
-              <div id="tune-badges" class="badges-wrap" style="margin-bottom:12px;"></div>
+              <div id="sys-meta" class="badges-wrap mb-10"></div>
+              <div id="tune-badges" class="badges-wrap mb-12"></div>
               <form id="sys-form" class="guest-grid">
                 <label class="field"><span data-i18n="hostname">Hostname</span><input id="sys-host" type="text" maxlength="32" required></label>
                 <label class="field"><span data-i18n="posix_tz">POSIX Timezone</span><input id="sys-tz" type="text" maxlength="48" required></label>
@@ -731,7 +732,7 @@
                     <option value="256">256 KiB</option>
                   </select>
                 </label>
-                <label class="field"><span data-i18n="sys_logip">Remote Syslog IP</span><input id="sys-logip" type="text" maxlength="15" placeholder="Optional NAS IP"></label>
+                <label class="field"><span data-i18n="sys_logip">Remote Syslog IP</span><input id="sys-logip" type="text" maxlength="15" placeholder="Optional NAS IP" data-i18n-placeholder="ph_nas_ip"></label>
                 <label class="field"><span data-i18n="sys_logport">Syslog Port</span><input id="sys-logport" type="number" min="1" max="65535" value="514"></label>
                 <label class="field"><span data-i18n="sys_logproto">Syslog Proto</span>
                   <select id="sys-logproto">
@@ -751,7 +752,7 @@
                 <h2 data-i18n="cron_title">Scheduled Tasks (/etc/crontabs/root)</h2>
                 <button id="cron-save-btn" type="button" class="btn btn-sm btn-primary" data-i18n="save_cron">Save Crontab</button>
               </div>
-              <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab"></textarea>
+              <textarea id="cron-edit" class="cli-box cron-edit" rows="8" aria-label="Edit root crontab" data-i18n-aria="aria_cron_edit"></textarea>
             </article>
           </div>
           <article class="card">
@@ -759,8 +760,8 @@
               <h2 data-i18n="daemon_title">Native Telemetry Daemon (i29prod)</h2>
               <button id="daemon-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
             </div>
-            <div id="daemon-badges" class="badges-wrap" style="margin-bottom:8px;"></div>
-            <p id="daemon-meta" class="muted mono" style="margin:0;">—</p>
+            <div id="daemon-badges" class="badges-wrap mb-8"></div>
+            <p id="daemon-meta" class="muted mono m-0">—</p>
           </article>
           <article class="card table-card">
             <div class="card-head">
@@ -810,7 +811,7 @@
               <h2 data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
               <div id="ssh-keys-list" class="ports-list"></div>
               <form id="ssh-add-form" class="diag-form">
-                <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" aria-label="New SSH public key" style="flex:1;">
+                <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" data-i18n-placeholder="ph_ssh_key" aria-label="New SSH public key" data-i18n-aria="aria_ssh_key" class="flex-1">
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="add_key">Add Key</button>
               </form>
             </article>
@@ -832,13 +833,13 @@
                 <button id="tok-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="set_token">Set Token</button>
                 <button id="tok-clear-btn" type="button" class="btn btn-sm" data-i18n="disable">Disable</button>
               </form>
-              <p id="tok-hint" class="muted mono" style="font-size:12px;margin-top:0;" data-i18n="tok_open">LAN open.</p>
-              <form id="wh-form" class="diag-form" style="margin-top:10px;">
+              <p id="tok-hint" class="muted mono fs-12 m-0" data-i18n="tok_open">LAN open.</p>
+              <form id="wh-form" class="diag-form mt-10">
                 <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)" data-i18n-placeholder="wh_ph">
                 <button id="wh-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save_wh">Save Webhook</button>
                 <button id="wh-clear-btn" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
               </form>
-              <p id="wh-hint" class="muted mono" style="font-size:12px;margin:0;" data-i18n="wh_off">Webhook disabled.</p>
+              <p id="wh-hint" class="muted mono fs-12 m-0" data-i18n="wh_off">Webhook disabled.</p>
             </article>
             <article class="card">
               <h2 data-i18n="bk_title">Config Backup, Flash &amp; Safe Reboot</h2>
@@ -850,7 +851,7 @@
                 <button id="reboot-btn" type="button" class="btn btn-danger" data-i18n="reboot_btn">Reboot Router</button>
               </div>
               <div class="led-row">
-                <input id="restore-file" type="file" accept=".tar.gz,.tgz" aria-label="Select backup archive">
+                <input id="restore-file" type="file" accept=".tar.gz,.tgz" aria-label="Select backup archive" data-i18n-aria="aria_restore_file">
                 <button id="restore-btn" type="button" class="btn btn-sm btn-danger" data-i18n="restore_btn">Restore Backup (60s Guard)</button>
               </div>
             </article>
@@ -864,7 +865,7 @@
                 <label class="field"><span data-i18n="tls_key_lbl">Private Key PEM</span><textarea id="tls-key" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="tls_upload_btn">Upload TLS Cert (60s Guard)</button>
               </form>
-              <form id="https-redir-form" class="led-row" style="margin-top:12px;">
+              <form id="https-redir-form" class="led-row mt-12">
                 <label class="check-lbl"><input id="https-redir-en" type="checkbox"> <span data-i18n="https_redir_lbl">Force HTTPS Redirect (:80 → :443)</span></label>
                 <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
               </form>
@@ -875,7 +876,7 @@
               <h2 data-i18n="btn_mode_title">Physical Button Short-Press (&lt; 3s)</h2>
               <p class="muted" data-i18n="btn_mode_desc">Select action when pressing the hardware Reset/WPS button briefly (&gt;= 5s factory reset stays intact).</p>
               <form id="btn-mode-form" class="diag-form">
-                <select id="btn-mode-sel" aria-label="Button short press action" style="flex:1;">
+                <select id="btn-mode-sel" aria-label="Button short press action" data-i18n-aria="aria_btn_mode" class="flex-1">
                   <option value="led_stealth" data-i18n="btn_opt_led">Toggle Front Green LED (Stealth)</option>
                   <option value="guest_wifi" data-i18n="btn_opt_guest">Toggle Guest/IoT Wi-Fi</option>
                   <option value="none" data-i18n="btn_opt_none">Disabled</option>
@@ -897,7 +898,7 @@
     </div>
   </div>
 
-  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <dialog id="confirm-dialog" aria-modal="true" aria-labelledby="confirm-title">
     <h1 id="confirm-title" data-i18n="dlg_confirm_title">Confirm action</h1>
     <p id="confirm-body"></p>
     <form method="dialog" class="dlg-actions">
@@ -906,7 +907,7 @@
     </form>
   </dialog>
 
-  <dialog id="rename-dialog" closedby="any" aria-labelledby="rename-title">
+  <dialog id="rename-dialog" closedby="any" aria-modal="true" aria-labelledby="rename-title">
     <h1 id="rename-title" data-i18n="rename_title">Set Custom Client Nickname</h1>
     <p id="rename-sub" class="muted"></p>
     <form method="dialog">
@@ -921,48 +922,48 @@
     </form>
   </dialog>
 
-  <dialog id="walktest-dialog" class="wt-dialog" closedby="any" aria-labelledby="wt-title">
+  <dialog id="walktest-dialog" class="wt-dialog" closedby="any" aria-modal="true" aria-labelledby="wt-title">
     <div class="card-head">
       <h1 id="wt-title" data-i18n="wt_title">Live RF Walk-Test</h1>
-      <select id="wt-client-sel" aria-label="Select client"></select>
+      <select id="wt-client-sel" aria-label="Select client" data-i18n-aria="aria_wt_client"></select>
     </div>
     <div id="wt-rssi" class="wt-rssi">— dBm</div>
     <div class="bar"><i id="wt-bar"></i></div>
-    <div class="badges-wrap" style="margin:8px 0;">
+    <div class="badges-wrap my-8">
       <span id="wt-score" class="badge">RF —</span>
       <span id="wt-snr" class="badge">SNR —</span>
       <span id="wt-phy" class="badge">— Mbps</span>
       <span id="wt-band" class="badge">—</span>
     </div>
-    <p id="wt-stats" class="muted mono" style="margin:0 0 8px;">—</p>
-    <svg id="wt-spark" class="spark" viewBox="0 0 360 80" aria-label="Walk-Test RSSI trend"></svg>
+    <p id="wt-stats" class="muted mono mb-8">—</p>
+    <svg id="wt-spark" class="spark" viewBox="0 0 360 80" aria-label="Walk-Test RSSI trend" data-i18n-aria="aria_wt_spark"></svg>
     <form method="dialog" class="dlg-actions">
       <button id="wt-reset-btn" type="button" class="btn btn-sm" data-i18n="wt_reset">Reset Stats</button>
       <button value="cancel" class="btn btn-primary" data-i18n="close">Close</button>
     </form>
   </dialog>
 
-  <dialog id="cmdk-dialog" class="wt-dialog" closedby="any" aria-labelledby="cmdk-title">
+  <dialog id="cmdk-dialog" class="wt-dialog" closedby="any" aria-modal="true" aria-labelledby="cmdk-title">
     <h1 id="cmdk-title" data-i18n="cmdk_title">Quick Command Palette</h1>
-    <input id="cmdk-input" type="search" class="search-in" style="width:100%;max-width:none;margin-bottom:10px;" placeholder="Type tab, client, or action..." data-i18n-placeholder="cmdk_ph">
-    <div id="cmdk-list" class="ports-list" style="max-height:280px;overflow:auto;"></div>
+    <input id="cmdk-input" type="search" class="search-in cmdk-in" placeholder="Type tab, client, or action..." data-i18n-placeholder="cmdk_ph">
+    <div id="cmdk-list" class="ports-list cmdk-scroll"></div>
     <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
   </dialog>
 
-  <dialog id="client-dialog" class="wt-dialog" closedby="any" aria-labelledby="cd-title">
-    <h1 id="cd-title">Client Details</h1>
-    <p id="cd-sub" class="muted mono" style="margin:0 0 8px;">—</p>
+  <dialog id="client-dialog" class="wt-dialog" closedby="any" aria-modal="true" aria-labelledby="cd-title">
+    <h1 id="cd-title" data-i18n="cd_title_def">Client Details</h1>
+    <p id="cd-sub" class="muted mono mb-8">—</p>
     <div id="cd-grid" class="detail-grid"></div>
     <div class="row-gap" id="cd-actions"></div>
     <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
   </dialog>
 
-  <dialog id="wizard-dialog" class="wiz-dialog" closedby="any" aria-labelledby="wiz-title">
+  <dialog id="wizard-dialog" class="wiz-dialog" closedby="any" aria-modal="true" aria-labelledby="wiz-title">
     <div class="card-head">
       <h1 id="wiz-title" data-i18n="wiz_title">Tenda i29 Pro — Setup Wizard &amp; Tour</h1>
       <span id="wiz-step-badge" class="badge">1 / 4</span>
     </div>
-    <div class="wiz-steps" role="tablist" aria-label="Wizard steps">
+    <div class="wiz-steps" role="tablist" aria-label="Wizard steps" data-i18n-aria="aria_wiz_steps">
       <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="1" data-i18n="wiz_tab_1">1. Mode</button>
       <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="2" data-i18n="wiz_tab_2">2. Wi-Fi &amp; TX %</button>
       <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="3" data-i18n="wiz_tab_3">3. Security</button>
@@ -981,7 +982,7 @@
           <span class="muted" data-i18n="wiz_rt_card">Uses the eth1 RJ45 port as WAN (DHCP/Static, no PPPoE) and serves a NAT/firewall Wi-Fi LAN with Intel PPA offload + dnsmasq.</span>
         </button>
       </div>
-      <div class="row-gap" style="margin-top:10px;justify-content:space-between;">
+      <div class="row-gap mt-10 jc-between">
         <label class="check-lbl"><input id="wiz-apply-mode" type="checkbox"> <span data-i18n="wiz_apply_mode_chk">Apply selected mode change when finishing</span></label>
         <button id="wiz-go-net-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_mode_tab">Advanced Mode Settings…</button>
       </div>
@@ -989,10 +990,10 @@
 
     <div id="wiz-pane-2" class="wiz-pane" hidden>
       <p class="muted" data-i18n="wiz_s2_desc">Review your active Wi-Fi radios and tune novice-friendly transmit power (%) without rebooting.</p>
-      <div id="wiz-wifi-summary" class="badges-wrap" style="margin-bottom:10px;"></div>
+      <div id="wiz-wifi-summary" class="badges-wrap mb-10"></div>
       <div class="field">
         <span data-i18n="wiz_tx_quick">Quick 5 GHz TX Power</span>
-        <div class="row-gap" style="margin-top:4px;">
+        <div class="row-gap mt-4">
           <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="25">25%</button>
           <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="50">50%</button>
           <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="75">75%</button>
@@ -1005,7 +1006,7 @@
     <div id="wiz-pane-3" class="wiz-pane" hidden>
       <p class="muted" data-i18n="wiz_s3_desc">Built-in hardening checklist active on your i29 Pro stack.</p>
       <div id="wiz-sec-list" class="wiz-check-list"></div>
-      <div class="row-gap" style="margin-top:10px;">
+      <div class="row-gap mt-10">
         <button id="wiz-go-sec-btn" type="button" class="btn btn-sm btn-primary" data-i18n="wiz_open_sec_tab">Open Admin &amp; Security…</button>
       </div>
     </div>
@@ -1040,7 +1041,7 @@
       </div>
     </div>
 
-    <div class="dlg-actions" style="justify-content:space-between;margin-top:14px;">
+    <div class="dlg-actions jc-between mt-14">
       <button id="wiz-skip-btn" type="button" class="btn btn-sm" data-i18n="wiz_skip">Skip Tour</button>
       <div class="row-gap">
         <button id="wiz-prev-btn" type="button" class="btn btn-sm" data-i18n="wiz_prev">Back</button>
@@ -1049,7 +1050,7 @@
     </div>
   </dialog>
 
-  <div id="toast-region" class="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>
+  <div id="toast-region" class="toast-region" role="region" aria-label="Notifications" data-i18n-aria="aria_toasts" aria-live="polite"></div>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>

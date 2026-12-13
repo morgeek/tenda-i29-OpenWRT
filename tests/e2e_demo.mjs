@@ -117,7 +117,11 @@ async function main() {
     await page.waitForFunction(() => (document.querySelector('#lan-ip')?.value || '') === '192.168.1.7');
     await page.selectOption('#dm-mode', 'router');
     assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
+    const topoTxt = await page.textContent('#dm-topo-preview');
+    assert(topoTxt.includes('eth1'), `Expected eth1 topology preview, got: ${topoTxt}`);
     await page.selectOption('#dm-mode', 'ap');
+    const inlineStyledCount = await page.locator('#mode-card [style], #wizard-dialog [style]').count();
+    assert.equal(inlineStyledCount, 0, `Expected 0 inline style attributes in mode/wizard UI, got ${inlineStyledCount}`);
 
     // 4c. Interactive Setup & Feature Tour Wizard (all 4 steps + jump to tab)
     await page.click('#wizard-open-btn');
