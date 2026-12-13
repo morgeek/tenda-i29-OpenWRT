@@ -16,6 +16,7 @@
 #include <mbedtls/x509.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/error.h>
+#include <mbedtls/entropy.h>
 #include <mbedtls/version.h>
 
 #if defined(MBEDTLS_SSL_CACHE_C)
