@@ -12,7 +12,7 @@ COPY . /work
 
 # Example build commands (supply your own official Tenda i29 V1.0 .bin in /data):
 #   docker build -t i29-builder .
-#   docker run --rm -v "$PWD/../:/data" -e TELNET_PW=StrongPass i29-builder \
+#   docker run --rm -v "$PWD/../:/data" -e TELNET_PW=ChangeMeStrongPass12 i29-builder \
 #     python3 -I build_final.py /data/ORIG.bin /data/telnet_b256.bin
-#   docker run --rm -v "$PWD/../:/data" -e ROOT_PW=StrongPass i29-builder \
+#   docker run --rm -v "$PWD/../:/data" -e ROOT_PW=ChangeMeStrongPass12 i29-builder \
 #     python3 tools/build_pro_firmware.py --build /data/ORIG.bin /data/i29_pro.bin

@@ -465,7 +465,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             if not os.path.lexists(tp):
                 os.symlink("../init.d/telnet", tp)
 
-        # Configure rpcd socket + uhttpd port 80/no https redirect + luci Material theme defaults
+        # Configure rpcd socket + uhttpd HTTPS redirect + ECDSA P-256 defaults
         rpcd_cfg = os.path.join(rootfs, "etc/config/rpcd")
         if os.path.isfile(rpcd_cfg):
             open(rpcd_cfg, "w").write(open(rpcd_cfg).read().replace("/var/run/ubus.sock", "/var/run/ubus/ubus.sock"))

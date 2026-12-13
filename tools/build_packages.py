@@ -154,6 +154,8 @@ def collect_luci_files(repo_root: str, use_esbuild: bool) -> List[Tuple[str, byt
 
         for root, _, fnames in os.walk(src_root):
             for fn in sorted(fnames):
+                if fn.startswith("."):
+                    continue
                 full = os.path.join(root, fn)
                 rel = os.path.relpath(full, src_root).replace(os.sep, "/")
                 if rel == "etc/init.d/i29prod":
@@ -210,6 +212,7 @@ killall rpcd 2>/dev/null || true
 sleep 1
 killall -9 rpcd 2>/dev/null || true
 /etc/init.d/rpcd start 2>/dev/null || true
+[ -x /etc/init.d/i29-rollback ] && /etc/init.d/i29-rollback enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod start 2>/dev/null || true
 
