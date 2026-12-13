@@ -12,6 +12,13 @@ start() {
 		cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true
 		[ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true
 		[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true
+		if [ -f /etc/i29_rollback/dnsmasq_en ]; then
+			if [ "$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)" = "1" ]; then
+				/etc/init.d/dnsmasq enable 2>/dev/null || true
+			else
+				/etc/init.d/dnsmasq disable 2>/dev/null || true
+			fi
+		fi
 		rm -rf /etc/i29_rollback /tmp/i29_rollback.exp /tmp/i29_rollback.pid
 		logger -t i29-rollback "Restored unconfirmed Config Guard snapshot on boot"
 	fi

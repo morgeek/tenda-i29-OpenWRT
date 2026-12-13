@@ -913,6 +913,60 @@ local function build_fast_status(cron_clean)
 	}
 end
 
+local function read_device_mode()
+	local rcd_it = fs.dir("/etc/rc.d")
+	local dns_en = false
+	if rcd_it then
+		for e in rcd_it do
+			if e:match("^S%d+dnsmasq$") then dns_en = true break end
+		end
+	end
+	local u_net  = exec_out("uci show network")
+	local u_dhcp = exec_out("uci show dhcp")
+	local u_sys  = exec_out("uci show system")
+
+	local wm       = unquote(u_sys:match("system%.@system%[0%]%.workmode=([^\n]+)"))
+	local wiz_done = (unquote(u_sys:match("system%.@system%[0%]%.wizard_done=([^\n]+)")) == "1")
+	local wan_if   = unquote(u_net:match("network%.wan%.ifname=([^\n]+)"))
+	local wan_pro  = unquote(u_net:match("network%.wan%.proto=([^\n]+)"))
+	local wan_ip   = unquote(u_net:match("network%.wan%.ipaddr=([^\n]+)"))
+	local wan_mask = unquote(u_net:match("network%.wan%.netmask=([^\n]+)"))
+	local wan_gw   = unquote(u_net:match("network%.wan%.gateway=([^\n]+)"))
+	local wan_dns  = unquote(u_net:match("network%.wan%.dns=([^\n]+)"))
+	local lan_if   = unquote(u_net:match("network%.lan%.ifname=([^\n]+)"))
+	local lan_pro  = unquote(u_net:match("network%.lan%.proto=([^\n]+)"))
+	local lan_ip   = unquote(u_net:match("network%.lan%.ipaddr=([^\n]+)"))
+	local lan_mask = unquote(u_net:match("network%.lan%.netmask=([^\n]+)"))
+	local lan_gw   = unquote(u_net:match("network%.lan%.gateway=([^\n]+)"))
+	local lan_dns  = unquote(u_net:match("network%.lan%.dns=([^\n]+)"))
+	local d_ign    = unquote(u_dhcp:match("dhcp%.lan%.ignore=([^\n]+)"))
+	local d_start  = tonumber(unquote(u_dhcp:match("dhcp%.lan%.start=([^\n]+)"))) or 100
+	local d_limit  = tonumber(unquote(u_dhcp:match("dhcp%.lan%.limit=([^\n]+)"))) or 150
+
+	local is_router = (wan_if ~= "") or (wm == "router")
+	return {
+		mode            = is_router and "router" or "ap",
+		wan_ifname      = wan_if ~= "" and wan_if or "eth1",
+		wan_proto       = (wan_pro == "static") and "static" or "dhcp",
+		wan_ip          = wan_ip,
+		wan_mask        = wan_mask ~= "" and wan_mask or "255.255.255.0",
+		wan_gw          = wan_gw,
+		wan_dns         = wan_dns,
+		wan_vlan        = tonumber(wan_if:match("^eth1%.(%d+)$")) or 0,
+		lan_vlan        = tonumber(lan_if:match("eth1%.(%d+)")) or 0,
+		lan_proto       = (lan_pro == "dhcp") and "dhcp" or "static",
+		lan_ip          = lan_ip,
+		lan_mask        = lan_mask ~= "" and lan_mask or "255.255.255.0",
+		lan_gw          = lan_gw,
+		lan_dns         = lan_dns,
+		dhcp_enabled    = dns_en and (d_ign ~= "1"),
+		dhcp_start      = d_start,
+		dhcp_limit      = d_limit,
+		wizard_done     = wiz_done,
+		pppoe_supported = false
+	}
+end
+
 local function get_status()
 	local slow = read_slow_cached()
 	local cron_clean = (slow.security and slow.security.cron_clean)
@@ -927,6 +981,7 @@ local function get_status()
 	st.mac_filter    = slow.mac_filter
 	st.wifi_schedule = read_wifi_schedule()
 	st.known_macs    = read_known_macs()
+	st.device_mode   = read_device_mode()
 	write_cache("/tmp/i29_status_full.json", st)
 	return st
 end
@@ -953,7 +1008,7 @@ local function do_config_guard(action)
 		-- Preserve initial known-good snapshot if another unconfirmed change is already armed
 		if not fs.stat(ARM_FILE) then
 			os.execute("rm -rf " .. SNAP_DIR .. " && mkdir -p " .. SNAP_DIR .. "/cfg " .. SNAP_DIR .. "/tls")
-			for _, cfg in ipairs({ "network", "wireless", "firewall", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
+			for _, cfg in ipairs({ "network", "wireless", "firewall", "dhcp", "system", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
 				local p = "/etc/config/" .. cfg
 				if fs.stat(p) then
 					os.execute(string.format("cp -p %s %s/cfg/%s", p, SNAP_DIR, cfg))
@@ -965,6 +1020,14 @@ local function do_config_guard(action)
 			if fs.stat("/etc/uhttpd.key") then
 				os.execute(string.format("cp -p /etc/uhttpd.key %s/tls/uhttpd.key", SNAP_DIR))
 			end
+			local dns_en = "0\n"
+			local rcd = fs.dir("/etc/rc.d")
+			if rcd then
+				for e in rcd do
+					if e:match("^S%d+dnsmasq$") then dns_en = "1\n" break end
+				end
+			end
+			writefile_atomic(SNAP_DIR .. "/dnsmasq_en", dns_en)
 			writefile_atomic(ARM_FILE, "1\n")
 		end
 		local exp = os.time() + 60
@@ -977,6 +1040,9 @@ local function do_config_guard(action)
 			"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
 			"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
 			"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
+			"  if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
+			"    if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
+			"  fi; " ..
 			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
 			"  /etc/init.d/network reload 2>/dev/null; " ..
 			"  /sbin/wifi reload 2>/dev/null; " ..
@@ -1004,6 +1070,9 @@ local function do_config_guard(action)
 			"cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
 			"[ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
 			"[ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
+			"if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
+			"  if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
+			"fi; " ..
 			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; /etc/init.d/network reload; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
 		)
@@ -1597,6 +1666,7 @@ local methods = {
 				arp          = arp,
 				conntrack    = { total = ct_total, max = ct_max, entries = ct_entries },
 				static_hosts = static_hosts,
+				device_mode  = read_device_mode(),
 				dns_services = {
 					dnsmasq_enabled = has_rc("dnsmasq"),
 					doh_enabled     = has_rc("https-dns-proxy"),
@@ -2663,6 +2733,162 @@ local methods = {
 			exec_out("uci commit network")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
 			return { ok = true, proto = proto, ipaddr = ip, guard_armed = true }
+		end
+	},
+	setDeviceMode = {
+		args = {
+			mode = "string",
+			wan_proto = "string", wan_ip = "string", wan_mask = "string", wan_gw = "string", wan_dns = "string",
+			wan_vlan = "number", lan_vlan = "number",
+			lan_proto = "string", lan_ip = "string", lan_mask = "string", lan_gw = "string", lan_dns = "string",
+			dhcp_start = "number", dhcp_limit = "number"
+		},
+		call = function(args)
+			local function valid_ipv4(ip)
+				local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+				a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+				if not a or a > 255 or b > 255 or c > 255 or d > 255 then return nil end
+				return a, b, c, d
+			end
+			local function valid_host_ipv4(ip)
+				local a, b, c, d = valid_ipv4(ip)
+				if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then return false end
+				return true
+			end
+			local function parse_dns_list(raw)
+				local out = {}
+				for tok in tostring(raw or ""):gmatch("%S+") do
+					if not valid_ipv4(tok) then return nil, "Invalid DNS IPv4 address: " .. tok end
+					out[#out + 1] = tok
+					if #out >= 3 then break end
+				end
+				return out
+			end
+
+			local mode = tostring(args.mode or "")
+			if mode ~= "ap" and mode ~= "router" then
+				return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
+			end
+
+			local lan_proto = tostring(args.lan_proto or "static")
+			local lan_ip    = tostring(args.lan_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local lan_mask  = tostring(args.lan_mask or "255.255.255.0"):gsub("^%s+", ""):gsub("%s+$", "")
+			local lan_gw    = tostring(args.lan_gw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local lan_dns_list, lerr = parse_dns_list(args.lan_dns)
+			if not lan_dns_list then return { ok = false, error = lerr } end
+
+			local wan_proto = tostring(args.wan_proto or "dhcp")
+			local wan_ip    = tostring(args.wan_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local wan_mask  = tostring(args.wan_mask or "255.255.255.0"):gsub("^%s+", ""):gsub("%s+$", "")
+			local wan_gw    = tostring(args.wan_gw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local wan_dns_list, werr = parse_dns_list(args.wan_dns)
+			if not wan_dns_list then return { ok = false, error = werr } end
+
+			local wan_vlan  = math.floor(tonumber(args.wan_vlan) or 0)
+			local lan_vlan  = math.floor(tonumber(args.lan_vlan) or 0)
+			local d_start   = math.max(2, math.min(240, math.floor(tonumber(args.dhcp_start) or 100)))
+			local d_limit   = math.max(10, math.min(240, math.floor(tonumber(args.dhcp_limit) or 150)))
+
+			if mode == "ap" then
+				if lan_proto ~= "static" and lan_proto ~= "dhcp" then
+					return { ok = false, error = "Invalid LAN proto (expected 'static' or 'dhcp')" }
+				end
+				if lan_proto == "static" then
+					if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid static LAN IPv4 address" } end
+					if not valid_ipv4(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
+					if lan_gw ~= "" and not valid_ipv4(lan_gw) then return { ok = false, error = "Invalid LAN gateway IPv4" } end
+				end
+			else
+				if lan_ip == "" then lan_ip = "192.168.10.1" end
+				if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
+				if not valid_ipv4(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
+				if wan_proto ~= "dhcp" and wan_proto ~= "static" then
+					return { ok = false, error = "Invalid WAN proto (supported: 'dhcp' or 'static')" }
+				end
+				if wan_proto == "static" then
+					if not valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
+					if not valid_ipv4(wan_mask) then return { ok = false, error = "Invalid WAN netmask" } end
+					if wan_gw ~= "" and not valid_ipv4(wan_gw) then return { ok = false, error = "Invalid WAN gateway IPv4" } end
+				end
+				if wan_vlan ~= 0 and (wan_vlan < 2 or wan_vlan > 4094) then
+					return { ok = false, error = "Invalid WAN VLAN ID (expected 0 or 2-4094)" }
+				end
+				if lan_vlan ~= 0 and (lan_vlan < 2 or lan_vlan > 4094) then
+					return { ok = false, error = "Invalid LAN VLAN ID (expected 0 or 2-4094)" }
+				end
+				if lan_vlan > 0 and wan_vlan == 0 then
+					return { ok = false, error = "Tagged LAN VLAN requires a tagged WAN VLAN ID on eth1" }
+				end
+				if wan_vlan > 0 and lan_vlan == wan_vlan then
+					return { ok = false, error = "WAN VLAN ID and LAN VLAN ID must be distinct" }
+				end
+			end
+
+			os.execute("mkdir -p /root/factory_backup && for c in network dhcp firewall system; do [ -f \"/root/factory_backup/${c}.pre_mode.bak\" ] || cp -p \"/etc/config/${c}\" \"/root/factory_backup/${c}.pre_mode.bak\" 2>/dev/null || true; done")
+			do_config_guard("arm")
+
+			if mode == "ap" then
+				exec_out("uci -q delete network.wan || true; uci -q delete network.wan6 || true")
+				exec_out("uci set network.lan.type='bridge' && uci set network.lan.ifname='eth1 eth0_4'")
+				if lan_proto == "dhcp" then
+					exec_out("uci set network.lan.proto='dhcp' && uci -q delete network.lan.ipaddr || true; uci -q delete network.lan.netmask || true; uci -q delete network.lan.gateway || true")
+				else
+					exec_out(string.format("uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_ip, lan_mask))
+					if lan_gw ~= "" then
+						exec_out(string.format("uci set network.lan.gateway='%s'", lan_gw))
+					else
+						exec_out("uci -q delete network.lan.gateway || true")
+					end
+				end
+				if #lan_dns_list > 0 then
+					exec_out(string.format("uci set network.lan.dns='%s'", table.concat(lan_dns_list, " ")))
+				else
+					exec_out("uci -q delete network.lan.dns || true")
+				end
+				exec_out("uci set dhcp.lan.ignore='1' && uci set system.@system[0].workmode='ap' && uci commit network && uci commit dhcp && uci commit system")
+				fs.remove("/tmp/i29_slow.json")
+				fs.remove("/tmp/i29_med.json")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
+				return { ok = true, mode = "ap", target_ip = lan_ip, guard_armed = true }
+			else
+				local wan_if = (wan_vlan > 0) and string.format("eth1.%d", wan_vlan) or "eth1"
+				local lan_if = (wan_vlan > 0 and lan_vlan > 0) and string.format("eth1.%d eth0_4", lan_vlan) or "eth0_4"
+				exec_out(string.format("uci set network.lan.type='bridge' && uci set network.lan.ifname='%s' && uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", lan_if, lan_ip, lan_mask))
+				exec_out("uci -q delete network.lan.gateway || true; uci -q delete network.lan.dns || true")
+				exec_out(string.format("uci set network.wan=interface && uci set network.wan.ifname='%s'", wan_if))
+				if wan_proto == "dhcp" then
+					exec_out("uci set network.wan.proto='dhcp' && uci -q delete network.wan.ipaddr || true; uci -q delete network.wan.netmask || true; uci -q delete network.wan.gateway || true; uci -q delete network.wan.dns || true")
+				else
+					exec_out(string.format("uci set network.wan.proto='static' && uci set network.wan.ipaddr='%s' && uci set network.wan.netmask='%s'", wan_ip, wan_mask))
+					if wan_gw ~= "" then
+						exec_out(string.format("uci set network.wan.gateway='%s'", wan_gw))
+					else
+						exec_out("uci -q delete network.wan.gateway || true")
+					end
+					if #wan_dns_list > 0 then
+						exec_out(string.format("uci set network.wan.dns='%s'", table.concat(wan_dns_list, " ")))
+					else
+						exec_out("uci -q delete network.wan.dns || true")
+					end
+				end
+				exec_out(string.format("uci set dhcp.lan.interface='lan' && uci -q delete dhcp.lan.ignore || true; uci set dhcp.lan.start='%d' && uci set dhcp.lan.limit='%d' && uci set dhcp.lan.leasetime='12h'", d_start, d_limit))
+				exec_out("uci set system.@system[0].workmode='router' && uci commit network && uci commit dhcp && uci commit system")
+				fs.remove("/tmp/i29_slow.json")
+				fs.remove("/tmp/i29_med.json")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload; /etc/init.d/firewall enable 2>/dev/null; /etc/init.d/firewall restart 2>/dev/null; /etc/init.d/dnsmasq enable 2>/dev/null; /etc/init.d/dnsmasq restart 2>/dev/null) >/dev/null 2>&1 </dev/null &' ")
+				return { ok = true, mode = "router", wan_ifname = wan_if, target_ip = lan_ip, guard_armed = true }
+			end
+		end
+	},
+	setWizardDone = {
+		args = { done = "boolean" },
+		call = function(args)
+			local d = args.done
+			local is_done = (d == true or d == "true" or d == 1 or d == "1")
+			local val = is_done and "1" or "0"
+			exec_out(string.format("uci set system.@system[0].wizard_done='%s' && uci commit system", val))
+			fs.remove("/tmp/i29_slow.json")
+			return { ok = true, wizard_done = is_done }
 		end
 	}
 }

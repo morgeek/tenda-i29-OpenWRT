@@ -71,6 +71,7 @@
         <button type="button" class="nav-btn" data-tab="security"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1a3.5 3.5 0 00-3.5 3.5V6H3v8.5h10V6h-1.5V4.5A3.5 3.5 0 008 1zm-2 5V4.5a2 2 0 114 0V6H6z"/></svg><span data-i18n="tab_security">Admin &amp; Security</span></button>
       </nav>
       <div class="side-foot">
+        <button id="wizard-open-btn" type="button" class="side-link side-btn" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
         <a class="side-link" href="/cgi-bin/luci/" data-i18n="classic_luci">Classic LuCI</a>
         <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics_short">Prometheus /metrics</a>
         <a class="side-link" href="/cgi-bin/status.json" target="_blank" rel="noopener" data-i18n="json_api_short">JSON /status.json</a>
@@ -342,6 +343,50 @@
             <button id="net-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_net">Refresh Network</button>
           </div>
           <div id="ifaces-grid" class="grid-2"></div>
+          <article id="mode-card" class="card">
+            <div class="card-head">
+              <div>
+                <h2 data-i18n="dm_title">Operating Mode (AP Bridge / Wi-Fi Router)</h2>
+                <p class="muted" style="margin:4px 0 0;" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the single eth1 RJ45 port under 60s Anti-Lockout Guard.</p>
+              </div>
+              <button id="mode-wiz-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
+            </div>
+            <div id="mode-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Router mode dedicates the single eth1 RJ45 PoE port to WAN (DHCP/Static IP, no PPPoE). Wired LAN management on eth1 disconnects unless using distinct WAN/LAN VLANs on a managed switch; manage via Wi-Fi. 60s auto-rollback is active.</div>
+            <form id="mode-cfg-form" class="guest-grid">
+              <label class="field"><span data-i18n="dm_mode_lbl">Device Mode</span>
+                <select id="dm-mode">
+                  <option value="ap" data-i18n="dm_opt_ap">Access Point (Bridge AP)</option>
+                  <option value="router" data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</option>
+                </select>
+              </label>
+              <div id="dm-ap-fields" class="guest-grid" style="grid-column:1 / -1;">
+                <label class="field"><span data-i18n="lan_proto">LAN Mode</span><select id="dm-ap-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp">DHCP Client</option></select></label>
+                <label class="field"><span data-i18n="lan_ip">IPv4 Address</span><input id="dm-ap-ip" type="text" maxlength="15" placeholder="192.168.1.7"></label>
+                <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-ap-mask" type="text" maxlength="15" placeholder="255.255.255.0"></label>
+                <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-ap-gw" type="text" maxlength="15" placeholder="192.168.1.1"></label>
+                <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-ap-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
+              </div>
+              <div id="dm-router-fields" class="guest-grid" style="grid-column:1 / -1;" hidden>
+                <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option></select></label>
+                <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged eth1)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
+                <label class="field"><span data-i18n="dm_lan_vlan">LAN VLAN ID (optional trunk)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
+                <div id="dm-wan-static" class="guest-grid" style="grid-column:1 / -1;" hidden>
+                  <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" placeholder="192.168.1.2"></label>
+                  <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-wan-mask" type="text" maxlength="15" placeholder="255.255.255.0"></label>
+                  <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="dm-wan-gw" type="text" maxlength="15" placeholder="192.168.1.1"></label>
+                  <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="dm-wan-dns" type="text" maxlength="64" placeholder="1.1.1.1 9.9.9.9"></label>
+                </div>
+                <label class="field"><span data-i18n="dm_r_lan_ip">Router LAN IPv4 (Wi-Fi Subnet)</span><input id="dm-lan-ip" type="text" maxlength="15" placeholder="192.168.10.1" value="192.168.10.1"></label>
+                <label class="field"><span data-i18n="lan_mask">Netmask</span><input id="dm-lan-mask" type="text" maxlength="15" placeholder="255.255.255.0" value="255.255.255.0"></label>
+                <label class="field"><span data-i18n="dm_dhcp_start">DHCP Start Offset</span><input id="dm-dhcp-start" type="number" min="2" max="240" value="100"></label>
+                <label class="field"><span data-i18n="dm_dhcp_limit">DHCP Pool Size</span><input id="dm-dhcp-limit" type="number" min="10" max="240" value="150"></label>
+              </div>
+              <div class="row-gap">
+                <button id="dm-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+              </div>
+            </form>
+          </article>
           <article class="card">
             <h2 data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
             <p class="muted" data-i18n="lan_cfg_desc">Configure the access point LAN IPv4 address, netmask, gateway and upstream DNS under 60s Anti-Lockout Config Guard.</p>
@@ -910,6 +955,98 @@
     <div id="cd-grid" class="detail-grid"></div>
     <div class="row-gap" id="cd-actions"></div>
     <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
+  </dialog>
+
+  <dialog id="wizard-dialog" class="wiz-dialog" closedby="any" aria-labelledby="wiz-title">
+    <div class="card-head">
+      <h1 id="wiz-title" data-i18n="wiz_title">Tenda i29 Pro — Setup Wizard &amp; Tour</h1>
+      <span id="wiz-step-badge" class="badge">1 / 4</span>
+    </div>
+    <div class="wiz-steps" role="tablist" aria-label="Wizard steps">
+      <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="1" data-i18n="wiz_tab_1">1. Mode</button>
+      <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="2" data-i18n="wiz_tab_2">2. Wi-Fi &amp; TX %</button>
+      <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="3" data-i18n="wiz_tab_3">3. Security</button>
+      <button type="button" class="btn btn-sm wiz-step-btn" data-wiz-step="4" data-i18n="wiz_tab_4">4. Pro Tour</button>
+    </div>
+
+    <div id="wiz-pane-1" class="wiz-pane">
+      <p class="muted" data-i18n="wiz_s1_desc">Choose how your Tenda i29 operates on the network (current mode is preserved unless you confirm a switch).</p>
+      <div class="wiz-cards">
+        <button id="wiz-card-ap" type="button" class="wiz-card" data-wiz-mode="ap">
+          <strong data-i18n="dm_opt_ap">Access Point (Bridge AP)</strong>
+          <span class="muted" data-i18n="wiz_ap_card">Bridges eth1 PoE port + Wi-Fi 6 into your existing router/box LAN. Ideal with upstream router or Pi-hole/AdGuard.</span>
+        </button>
+        <button id="wiz-card-router" type="button" class="wiz-card" data-wiz-mode="router">
+          <strong data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</strong>
+          <span class="muted" data-i18n="wiz_rt_card">Uses the eth1 RJ45 port as WAN (DHCP/Static, no PPPoE) and serves a NAT/firewall Wi-Fi LAN with Intel PPA offload + dnsmasq.</span>
+        </button>
+      </div>
+      <div class="row-gap" style="margin-top:10px;justify-content:space-between;">
+        <label class="check-lbl"><input id="wiz-apply-mode" type="checkbox"> <span data-i18n="wiz_apply_mode_chk">Apply selected mode change when finishing</span></label>
+        <button id="wiz-go-net-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_mode_tab">Advanced Mode Settings…</button>
+      </div>
+    </div>
+
+    <div id="wiz-pane-2" class="wiz-pane" hidden>
+      <p class="muted" data-i18n="wiz_s2_desc">Review your active Wi-Fi radios and tune novice-friendly transmit power (%) without rebooting.</p>
+      <div id="wiz-wifi-summary" class="badges-wrap" style="margin-bottom:10px;"></div>
+      <div class="field">
+        <span data-i18n="wiz_tx_quick">Quick 5 GHz TX Power</span>
+        <div class="row-gap" style="margin-top:4px;">
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="25">25%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="50">50%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="75">75%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="100">100%</button>
+          <button id="wiz-go-wifi-btn" type="button" class="btn btn-sm btn-primary" data-i18n="wiz_open_wifi_tab">Open Wi-Fi &amp; RF…</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="wiz-pane-3" class="wiz-pane" hidden>
+      <p class="muted" data-i18n="wiz_s3_desc">Built-in hardening checklist active on your i29 Pro stack.</p>
+      <div id="wiz-sec-list" class="wiz-check-list"></div>
+      <div class="row-gap" style="margin-top:10px;">
+        <button id="wiz-go-sec-btn" type="button" class="btn btn-sm btn-primary" data-i18n="wiz_open_sec_tab">Open Admin &amp; Security…</button>
+      </div>
+    </div>
+
+    <div id="wiz-pane-4" class="wiz-pane" hidden>
+      <p class="muted" data-i18n="wiz_s4_desc">Explore the Pro modules directly — click any card to jump there.</p>
+      <div class="wiz-tour-grid">
+        <button type="button" class="wiz-tour-card" data-wiz-tab="clients">
+          <strong data-i18n="wiz_t1_t">Wi-Fi Clients (.lan &amp; IDS)</strong>
+          <span class="muted" data-i18n="wiz_t1_d">Live SNR, retries, .lan names, rogue-device alerts &amp; per-client detail modal.</span>
+        </button>
+        <button type="button" class="wiz-tour-card" data-wiz-tab="wifi">
+          <strong data-i18n="wiz_t2_t">RF Scan, Band Steering &amp; Guest QR</strong>
+          <span class="muted" data-i18n="wiz_t2_d">Site spectrum survey, 802.11k/v/r steering, MAC filter &amp; isolated Guest Wi-Fi QR.</span>
+        </button>
+        <button type="button" class="wiz-tour-card" data-wiz-tab="network">
+          <strong data-i18n="wiz_t3_t">Intel GSWIP, DoH &amp; Mode Switcher</strong>
+          <span class="muted" data-i18n="wiz_t3_d">AP Bridge or Router NAT, GSWIP hardware MAC table, storm control &amp; DNS over HTTPS.</span>
+        </button>
+        <button type="button" class="wiz-tour-card" data-wiz-tab="diagnostics">
+          <strong data-i18n="wiz_t4_t">Diagnostics &amp; Walk-Test</strong>
+          <span class="muted" data-i18n="wiz_t4_d">Ping, Traceroute, DNS, iPerf3 server, 1.5s SmokePing &amp; real-time RSSI Walk-Test.</span>
+        </button>
+        <button type="button" class="wiz-tour-card" data-wiz-tab="system">
+          <strong data-i18n="wiz_t5_t">Daemon C, Prometheus &amp; Home Assistant</strong>
+          <span class="muted" data-i18n="wiz_t5_d">nl80211 zero-fork daemon, Bearer /metrics, webhook alerts &amp; cron guard.</span>
+        </button>
+        <button type="button" class="wiz-tour-card" data-wiz-tab="security">
+          <strong data-i18n="wiz_t6_t">60s Guard, Backups &amp; Early Rollback</strong>
+          <span class="muted" data-i18n="wiz_t6_d">Anti-lockout snapshot with S09 boot restore, ECDSA HTTPS &amp; SSH keys.</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="dlg-actions" style="justify-content:space-between;margin-top:14px;">
+      <button id="wiz-skip-btn" type="button" class="btn btn-sm" data-i18n="wiz_skip">Skip Tour</button>
+      <div class="row-gap">
+        <button id="wiz-prev-btn" type="button" class="btn btn-sm" data-i18n="wiz_prev">Back</button>
+        <button id="wiz-next-btn" type="button" class="btn btn-sm btn-primary" data-i18n="wiz_next">Next</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toast-region" class="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>

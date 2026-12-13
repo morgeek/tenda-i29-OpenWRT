@@ -110,10 +110,28 @@ async function main() {
     const cdOpen = await page.locator('#client-dialog').evaluate((el) => el.open);
     assert.equal(cdOpen, false, '#client-dialog did not close on Escape');
 
-    // 4b. Network view: LAN IP & Gateway form hydrated
+    // 4b. Network view: Operating Mode switcher (AP / Router) & LAN IP form hydrated
     await page.click('.nav-btn[data-tab="network"]');
+    await page.waitForSelector('#mode-cfg-form');
     await page.waitForSelector('#lan-cfg-form');
     await page.waitForFunction(() => (document.querySelector('#lan-ip')?.value || '') === '192.168.1.7');
+    await page.selectOption('#dm-mode', 'router');
+    assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
+    await page.selectOption('#dm-mode', 'ap');
+
+    // 4c. Interactive Setup & Feature Tour Wizard (all 4 steps + jump to tab)
+    await page.click('#wizard-open-btn');
+    await page.waitForSelector('#wizard-dialog[open]');
+    await page.click('#wiz-card-router');
+    assert(await page.locator('#wiz-card-router').evaluate((el) => el.classList.contains('is-selected')), 'Router wizard card not selected');
+    await page.click('#wiz-next-btn');
+    await page.waitForSelector('#wiz-pane-2:not([hidden])');
+    await page.click('#wiz-next-btn');
+    await page.waitForSelector('#wiz-pane-3:not([hidden])');
+    await page.click('#wiz-next-btn');
+    await page.waitForSelector('#wiz-pane-4:not([hidden])');
+    await page.click('.wiz-tour-card[data-wiz-tab="clients"]');
+    assert(!(await page.locator('#wizard-dialog').evaluate((el) => el.open)), '#wizard-dialog did not close after tour jump');
 
     // 5. Wi-Fi view: topbar single-line, Primary SSID, Radio Config, MAC Filter, Band Steering, Wi-Fi Night Schedule, RF scan + FR translation
     await page.click('.nav-btn[data-tab="wifi"]');

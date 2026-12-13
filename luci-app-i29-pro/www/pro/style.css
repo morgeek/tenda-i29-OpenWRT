@@ -209,9 +209,26 @@ body.is-kiosk .kpi-val { font-size: 28px; }
 }
 
 /* TX Power Slider & Presets */
-#rcfg-txp { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 4px 0 2px; }
+#rcfg-txp { width: 100%; accent-color: var(--primary); cursor: pointer; margin: 4px 0 2px; }
 .txp-presets { gap: 6px; margin-top: 2px; }
-.txp-preset.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.txp-preset.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+
+/* Sidebar Wizard Button, Mode Warning & Setup Wizard */
+.side-btn { text-align: left; background: none; border: 0; padding: 0; font: inherit; color: var(--primary); cursor: pointer; font-weight: 600; }
+.side-btn:hover { text-decoration: underline; }
+.mode-warn { border-radius: 6px; margin-bottom: 12px; border: 1px solid var(--border); }
+.wiz-dialog { width: min(680px, 95vw); }
+.wiz-dialog h1 { margin: 0; font-size: 17px; }
+.wiz-steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 12px; }
+.wiz-step-btn.is-active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.wiz-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.wiz-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 12px; border-radius: var(--radius); border: 2px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.wiz-card.is-selected { border-color: var(--primary); background: var(--surface); }
+.wiz-tour-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.wiz-tour-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.wiz-tour-card:hover { border-color: var(--primary); }
+.wiz-check-list { display: flex; flex-direction: column; gap: 6px; }
+.wiz-check-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

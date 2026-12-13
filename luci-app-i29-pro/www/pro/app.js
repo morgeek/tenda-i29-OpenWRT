@@ -7,6 +7,7 @@
   var SID_KEY = 'i29_ubus_sid';
   var NAMES_KEY = 'i29_client_names';
   var AB_KEY = 'i29_ab_snaps';
+  var WIZ_KEY = 'i29_wizard_done';
   var ZERO_SID = '00000000000000000000000000000000';
   var MAX_HIST = 90;
   var ALL_TABS = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security'];
@@ -69,7 +70,10 @@
     wtTimer: null,
     kiosk: false,
     alertsOn: false,
-    alertSeen: {}
+    alertSeen: {},
+    wizardAutoChecked: false,
+    wizardStep: 1,
+    wizardSelMode: 'ap'
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -615,6 +619,10 @@
     var dsUp = !!ds || state.useC;
     var dsTxt = t('svc_i29prod') + ': ' + (ds ? ('ON v' + (ds.version || '?') + ' • ' + (ds.rss_kb || 0) + ' KiB') : (state.useC ? 'ON' : 'OFF'));
     sb.appendChild(ce('span', 'badge ' + (dsUp ? 'badge-ok' : 'badge-warn'), dsTxt));
+    var dmOv = d.device_mode;
+    if (dmOv) {
+      sb.appendChild(ce('span', 'badge badge-ok', dmOv.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
+    }
 
     var tt = $('top-talkers');
     if (tt) {
@@ -1367,6 +1375,7 @@
         $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
       }
     }
+    if (r.device_mode) hydrateDeviceModeForm(r.device_mode, false);
 
     var htb = $('hosts-tbody'); clearEl(htb);
     (r.static_hosts || []).forEach(function (h) {
@@ -1376,6 +1385,48 @@
       tr.appendChild(td1); tr.appendChild(td2); htb.appendChild(tr);
     });
   }
+  function syncDeviceModeFields() {
+    var mode = ($('dm-mode') && $('dm-mode').value) || 'ap';
+    var isRt = (mode === 'router');
+    if ($('dm-ap-fields')) $('dm-ap-fields').hidden = isRt;
+    if ($('dm-router-fields')) $('dm-router-fields').hidden = !isRt;
+    if ($('dm-router-warn')) $('dm-router-warn').hidden = !isRt;
+    var apDhcp = ($('dm-ap-proto') && $('dm-ap-proto').value === 'dhcp');
+    ['dm-ap-ip', 'dm-ap-mask', 'dm-ap-gw'].forEach(function (id) { if ($(id)) $(id).disabled = apDhcp; });
+    var wanStatic = ($('dm-wan-proto') && $('dm-wan-proto').value === 'static');
+    if ($('dm-wan-static')) $('dm-wan-static').hidden = !wanStatic;
+  }
+
+  function hydrateDeviceModeForm(dm, force) {
+    var form = $('mode-cfg-form'), mb = $('mode-badges');
+    if (mb && dm) {
+      clearEl(mb);
+      mb.appendChild(ce('span', 'badge badge-ok', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
+      mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? ((dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (eth1)')));
+      mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-ok' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
+    }
+    if (!form || !dm) return;
+    if (!force && form.contains(document.activeElement)) return;
+    $('dm-mode').value = (dm.mode === 'router') ? 'router' : 'ap';
+    $('dm-ap-proto').value = (dm.lan_proto === 'dhcp') ? 'dhcp' : 'static';
+    $('dm-ap-ip').value = dm.lan_ip || '';
+    $('dm-ap-mask').value = dm.lan_mask || '255.255.255.0';
+    $('dm-ap-gw').value = dm.lan_gw || '';
+    $('dm-ap-dns').value = dm.lan_dns || '';
+    $('dm-wan-proto').value = (dm.wan_proto === 'static') ? 'static' : 'dhcp';
+    $('dm-wan-vlan').value = String(dm.wan_vlan || 0);
+    $('dm-lan-vlan').value = String(dm.lan_vlan || 0);
+    $('dm-wan-ip').value = dm.wan_ip || '';
+    $('dm-wan-mask').value = dm.wan_mask || '255.255.255.0';
+    $('dm-wan-gw').value = dm.wan_gw || '';
+    $('dm-wan-dns').value = dm.wan_dns || '';
+    $('dm-lan-ip').value = (dm.mode === 'router' && dm.lan_ip) ? dm.lan_ip : '192.168.10.1';
+    $('dm-lan-mask').value = dm.lan_mask || '255.255.255.0';
+    $('dm-dhcp-start').value = String(dm.dhcp_start || 100);
+    $('dm-dhcp-limit').value = String(dm.dhcp_limit || 150);
+    syncDeviceModeFields();
+  }
+
   function loadNetworkAndRoutes() {
     callApi('getNetworkOverview').then(renderNetworkData).catch(function () {});
     loadHardwareOverview();
@@ -1783,6 +1834,12 @@
     if (d.radios || d.vlan || d.ssids) renderWifi(state.lastData);
     if (d.security || d.health || d.rollback) renderSecurity(state.lastData);
     if ($('walktest-dialog') && $('walktest-dialog').open) renderWalkTest(state.lastData);
+    if (d.device_mode && !state.wizardAutoChecked) {
+      state.wizardAutoChecked = true;
+      var localDone = false;
+      try { localDone = (localStorage.getItem(WIZ_KEY) === '1'); } catch (e) {}
+      if (d.device_mode.wizard_done === false && !localDone) openWizard(1);
+    }
     checkBrowserAlerts(state.lastData);
   }
 
@@ -2310,6 +2367,48 @@
       });
     });
   }
+  if ($('dm-mode')) $('dm-mode').addEventListener('change', syncDeviceModeFields);
+  if ($('dm-ap-proto')) $('dm-ap-proto').addEventListener('change', syncDeviceModeFields);
+  if ($('dm-wan-proto')) $('dm-wan-proto').addEventListener('change', syncDeviceModeFields);
+  if ($('mode-cfg-form')) {
+    $('mode-cfg-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var mode = $('dm-mode').value;
+      var payload = (mode === 'router')
+        ? {
+          mode: 'router',
+          wan_proto: $('dm-wan-proto').value,
+          wan_vlan: Number($('dm-wan-vlan').value) || 0,
+          lan_vlan: Number($('dm-lan-vlan').value) || 0,
+          wan_ip: $('dm-wan-ip').value.trim(),
+          wan_mask: $('dm-wan-mask').value.trim(),
+          wan_gw: $('dm-wan-gw').value.trim(),
+          wan_dns: $('dm-wan-dns').value.trim(),
+          lan_ip: $('dm-lan-ip').value.trim() || '192.168.10.1',
+          lan_mask: $('dm-lan-mask').value.trim() || '255.255.255.0',
+          dhcp_start: Number($('dm-dhcp-start').value) || 100,
+          dhcp_limit: Number($('dm-dhcp-limit').value) || 150
+        }
+        : {
+          mode: 'ap',
+          lan_proto: $('dm-ap-proto').value,
+          lan_ip: $('dm-ap-ip').value.trim(),
+          lan_mask: $('dm-ap-mask').value.trim() || '255.255.255.0',
+          lan_gw: $('dm-ap-gw').value.trim(),
+          lan_dns: $('dm-ap-dns').value.trim()
+        };
+      var msg = (mode === 'router')
+        ? t('dlg_dm_rt_b', { ip: payload.lan_ip })
+        : t('dlg_dm_ap_b', { ip: payload.lan_proto === 'dhcp' ? 'DHCP' : payload.lan_ip });
+      askConfirm(t('dlg_dm_t'), msg, t('apply_guard')).then(function (yes) {
+        if (!yes) return;
+        callApi('setDeviceMode', payload).then(function (r) {
+          toast(r.ok ? t('toast_dm_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
+        });
+      });
+    });
+  }
   if ($('lan-proto')) {
     $('lan-proto').addEventListener('change', function () {
       var isDhcp = ($('lan-proto').value === 'dhcp');
@@ -2484,6 +2583,7 @@
     ALL_TABS.forEach(function (tb) {
       items.push({ lbl: t('tab_' + tb), sub: 'Tab', fn: function () { var b = document.querySelector('.nav-btn[data-tab="' + tb + '"]'); if (b) b.click(); } });
     });
+    items.push({ lbl: t('wiz_open_btn'), sub: 'Wizard', fn: function () { openWizard(1); } });
     items.push({ lbl: t('walk_test_btn'), sub: 'RF', fn: function () { if ($('wt-open-btn')) $('wt-open-btn').click(); } });
     items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
     items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
@@ -2527,6 +2627,125 @@
   document.addEventListener('keydown', function (e) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
     else if (e.key === 'Escape' && $('cmdk-dialog') && $('cmdk-dialog').open) { $('cmdk-dialog').close(); }
+  });
+
+  // Setup Wizard & Tour
+  function renderWizard() {
+    var step = Math.max(1, Math.min(4, state.wizardStep || 1));
+    state.wizardStep = step;
+    if ($('wiz-step-badge')) $('wiz-step-badge').textContent = step + ' / 4';
+    for (var i = 1; i <= 4; i++) {
+      var pane = $('wiz-pane-' + i);
+      if (pane) pane.hidden = (i !== step);
+    }
+    document.querySelectorAll('.wiz-step-btn').forEach(function (b) {
+      b.classList.toggle('is-active', Number(b.dataset.wizStep) === step);
+    });
+    if ($('wiz-prev-btn')) $('wiz-prev-btn').disabled = (step === 1);
+    if ($('wiz-next-btn')) $('wiz-next-btn').textContent = t(step === 4 ? 'wiz_finish' : 'wiz_next');
+
+    if ($('wiz-card-ap')) $('wiz-card-ap').classList.toggle('is-selected', state.wizardSelMode !== 'router');
+    if ($('wiz-card-router')) $('wiz-card-router').classList.toggle('is-selected', state.wizardSelMode === 'router');
+
+    var d = state.lastData || {};
+    var ws = $('wiz-wifi-summary');
+    if (ws) {
+      clearEl(ws);
+      var r5 = d.radio_config && d.radio_config['5g'];
+      var p5 = d.primary_ssids && d.primary_ssids['5g'];
+      if (p5) ws.appendChild(ce('span', 'badge badge-ok', '5G: ' + (p5.ssid || '-')));
+      if (r5) {
+        var pct5 = txDbmToPct(r5.txpower, r5.min_txpower, r5.max_txpower);
+        ws.appendChild(ce('span', 'badge', 'Ch ' + r5.channel + ' (' + r5.htmode + ')'));
+        ws.appendChild(ce('span', 'badge badge-ok', 'TX: ' + pct5 + '% (' + r5.txpower + ' dBm)'));
+      }
+      if (!ws.children.length) ws.appendChild(ce('span', 'muted', '-'));
+    }
+
+    var sl = $('wiz-sec-list');
+    if (sl) {
+      clearEl(sl);
+      var sec = d.security || {};
+      [
+        [t('wiz_sec_https'), !!(sec.https_enabled && sec.redirect_https)],
+        [t('wiz_sec_guard'), true],
+        [t('wiz_sec_cron'), sec.cron_clean !== false],
+        [t('wiz_sec_tok'), !!sec.metrics_token_active]
+      ].forEach(function (row) {
+        var item = ce('div', 'wiz-check-item');
+        item.appendChild(ce('span', '', row[0]));
+        item.appendChild(ce('span', 'badge ' + (row[1] ? 'badge-ok' : 'badge-warn'), row[1] ? t('wiz_sec_active') : 'OFF'));
+        sl.appendChild(item);
+      });
+    }
+  }
+
+  function openWizard(step) {
+    var dlg = $('wizard-dialog'); if (!dlg) return;
+    var dm = state.lastData && state.lastData.device_mode;
+    state.wizardSelMode = (dm && dm.mode === 'router') ? 'router' : 'ap';
+    if ($('wiz-apply-mode')) $('wiz-apply-mode').checked = false;
+    state.wizardStep = step || 1;
+    renderWizard();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function finishWizard(applyModeIfChecked) {
+    var dlg = $('wizard-dialog');
+    try { localStorage.setItem(WIZ_KEY, '1'); } catch (e) {}
+    callApi('setWizardDone', { done: true }).catch(function () {});
+    if (dlg && dlg.open) dlg.close();
+    var dm = state.lastData && state.lastData.device_mode;
+    var curMode = (dm && dm.mode === 'router') ? 'router' : 'ap';
+    if (applyModeIfChecked && $('wiz-apply-mode') && $('wiz-apply-mode').checked && state.wizardSelMode !== curMode) {
+      var nb = document.querySelector('.nav-btn[data-tab="network"]');
+      if (nb) nb.click();
+      if ($('dm-mode')) {
+        $('dm-mode').value = state.wizardSelMode;
+        syncDeviceModeFields();
+      }
+      toast(t('wiz_open_mode_tab'));
+    }
+  }
+
+  if ($('wizard-open-btn')) $('wizard-open-btn').addEventListener('click', function () { openWizard(1); });
+  if ($('mode-wiz-btn')) $('mode-wiz-btn').addEventListener('click', function () { openWizard(1); });
+  document.querySelectorAll('.wiz-step-btn').forEach(function (b) {
+    b.addEventListener('click', function () { state.wizardStep = Number(b.dataset.wizStep) || 1; renderWizard(); });
+  });
+  document.querySelectorAll('.wiz-card').forEach(function (c) {
+    c.addEventListener('click', function () { state.wizardSelMode = c.dataset.wizMode || 'ap'; renderWizard(); });
+  });
+  document.querySelectorAll('.wiz-tx-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var d = state.lastData || {}, r5 = (d.radio_config && d.radio_config['5g']) || { channel: '36', htmode: 'VHT80', min_txpower: 8, max_txpower: 16, country: 'FR' };
+      var pct = Number(btn.dataset.pct) || 100;
+      var txp = txPctToDbm(pct, r5.min_txpower || 8, r5.max_txpower || 16);
+      askConfirm(t('dlg_rcfg_t'), t('dlg_rcfg_b', { band: '5 GHz', ch: r5.channel || '36', ht: r5.htmode || 'VHT80', txp: pct + '% (' + txp + ' dBm)', country: r5.country || 'FR' }), t('dlg_apply_wifi')).then(function (yes) {
+        if (!yes) return;
+        callApi('setRadioConfig', { band: '5g', channel: String(r5.channel || '36'), htmode: r5.htmode || 'VHT80', txpower: txp, country: r5.country || 'FR' }).then(function (r) {
+          toast(r.ok ? t('toast_rcfg_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) refreshAll(true);
+        });
+      });
+    });
+  });
+  if ($('wiz-go-net-btn')) $('wiz-go-net-btn').addEventListener('click', function () { finishWizard(false); var b = document.querySelector('.nav-btn[data-tab="network"]'); if (b) b.click(); });
+  if ($('wiz-go-wifi-btn')) $('wiz-go-wifi-btn').addEventListener('click', function () { finishWizard(false); var b = document.querySelector('.nav-btn[data-tab="wifi"]'); if (b) b.click(); });
+  if ($('wiz-go-sec-btn')) $('wiz-go-sec-btn').addEventListener('click', function () { finishWizard(false); var b = document.querySelector('.nav-btn[data-tab="security"]'); if (b) b.click(); });
+  document.querySelectorAll('.wiz-tour-card').forEach(function (c) {
+    c.addEventListener('click', function () {
+      var tab = c.dataset.wizTab;
+      finishWizard(false);
+      var b = tab && document.querySelector('.nav-btn[data-tab="' + tab + '"]');
+      if (b) b.click();
+    });
+  });
+  if ($('wiz-skip-btn')) $('wiz-skip-btn').addEventListener('click', function () { finishWizard(false); });
+  if ($('wiz-prev-btn')) $('wiz-prev-btn').addEventListener('click', function () { if (state.wizardStep > 1) { state.wizardStep--; renderWizard(); } });
+  if ($('wiz-next-btn')) $('wiz-next-btn').addEventListener('click', function () {
+    if (state.wizardStep < 4) { state.wizardStep++; renderWizard(); }
+    else { finishWizard(true); }
   });
 
   // Boot
