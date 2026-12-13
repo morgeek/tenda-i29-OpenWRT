@@ -17,6 +17,31 @@ local function writefile_atomic(path, val)
 	return os.rename(tmp, path) and true or false
 end
 
+local function read_known_macs()
+	local raw = fs.readfile("/etc/i29pro_known_macs") or ""
+	local list = {}
+	for line in raw:gmatch("[^\r\n]+") do
+		local m = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*$")
+		if m then list[#list + 1] = m:lower() end
+	end
+	return list
+end
+
+local function read_steering_cfg()
+	local su = exec_out("uci show steerd")
+	local tu = exec_out("uci show td_band_steer")
+	return {
+		enable     = (unquote(su:match("steerd%.roam%.enable=([^\n]+)")) == "1"),
+		en_btm     = (unquote(su:match("steerd%.roam%.en_btm=([^\n]+)")) == "1"),
+		dot11r     = (unquote(su:match("steerd%.roam%.dot11r_enable=([^\n]+)")) == "1"),
+		lrssi_5    = tonumber(unquote(su:match("steerd%.roam%.lrssi_5=([^\n]+)"))) or -75,
+		lrssi_2    = tonumber(unquote(su:match("steerd%.roam%.lrssi_2=([^\n]+)"))) or -67,
+		rssi_delta = tonumber(unquote(su:match("steerd%.roam%.rssi_delta=([^\n]+)"))) or 7,
+		td_enable  = (unquote(tu:match("td_band_steer%.td_band_steer%.enable=([^\n]+)")) == "1"),
+		td_rssi_5g = tonumber(unquote(tu:match("td_band_steer%.td_band_steer%.rssi_lmt_5g=([^\n]+)"))) or -75
+	}
+end
+
 local function writefile_direct(path, val)
 	local f = io.open(path, "w")
 	if not f then return false end
@@ -619,7 +644,8 @@ local function read_slow_cached()
 		vlan        = read_vlan_summary(),
 		ssids       = read_ssid_slots(),
 		security    = read_security_info(),
-		wifi_tuning = read_wifi_tuning()
+		wifi_tuning = read_wifi_tuning(),
+		steering    = read_steering_cfg()
 	}
 	write_cache("/tmp/i29_slow.json", slow)
 	return slow
@@ -770,6 +796,8 @@ local function get_status()
 	st.ssids       = slow.ssids
 	st.security    = slow.security
 	st.wifi_tuning = slow.wifi_tuning
+	st.steering    = slow.steering
+	st.known_macs  = read_known_macs()
 	write_cache("/tmp/i29_status_full.json", st)
 	return st
 end
@@ -1459,8 +1487,12 @@ local methods = {
 			local sys_uci = exec_out("uci show system")
 			local hostname = unquote(sys_uci:match("system%.@system%[0%]%.hostname=([^\n]+)"))
 			local timezone = unquote(sys_uci:match("system%.@system%[0%]%.timezone=([^\n]+)"))
-			local log_size = tonumber(unquote(sys_uci:match("system%.@system%[0%]%.log_size=([^\n]+)"))) or 64
-			local ntp_srv  = unquote(sys_uci:match("system%.ntp%.server=([^\n]+)"))
+			local log_size  = tonumber(unquote(sys_uci:match("system%.@system%[0%]%.log_size=([^\n]+)"))) or 64
+			local log_ip    = unquote(sys_uci:match("system%.@system%[0%]%.log_ip=([^\n]+)"))
+			local log_port  = tonumber(unquote(sys_uci:match("system%.@system%[0%]%.log_port=([^\n]+)"))) or 514
+			local log_proto = unquote(sys_uci:match("system%.@system%[0%]%.log_proto=([^\n]+)"))
+			if log_proto ~= "tcp" then log_proto = "udp" end
+			local ntp_srv   = unquote(sys_uci:match("system%.ntp%.server=([^\n]+)"))
 
 			local cron_lines = {}
 			for line in (fs.readfile("/etc/crontabs/root") or ""):gmatch("[^\r\n]+") do
@@ -1522,6 +1554,9 @@ local methods = {
 				hostname        = hostname ~= "" and hostname or "i29",
 				timezone        = timezone ~= "" and timezone or "-",
 				log_size_kb     = log_size,
+				log_ip          = log_ip,
+				log_port        = log_port,
+				log_proto       = log_proto,
 				ntp_servers     = ntp_srv ~= "" and ntp_srv or "-",
 				cron            = cron_lines,
 				services        = services,
@@ -1705,11 +1740,14 @@ local methods = {
 		end
 	},
 	setSystemSettings = {
-		args = { hostname = "string", timezone = "string", log_size = "number" },
+		args = { hostname = "string", timezone = "string", log_size = "number", log_ip = "string", log_port = "number", log_proto = "string" },
 		call = function(args)
-			local host = tostring(args.hostname or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			local tz   = tostring(args.timezone or ""):gsub("^%s+", ""):gsub("%s+$", "")
-			local lsz  = math.floor(tonumber(args.log_size) or 128)
+			local host  = tostring(args.hostname or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local tz    = tostring(args.timezone or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local lsz   = math.floor(tonumber(args.log_size) or 128)
+			local lip   = tostring(args.log_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			local lport = math.floor(tonumber(args.log_port) or 514)
+			local lpro  = (tostring(args.log_proto or "udp") == "tcp") and "tcp" or "udp"
 			if #host < 1 or #host > 32 or not host:match("^[%w%-]+$") then
 				return { ok = false, error = "Invalid hostname (1-32 alphanumeric/hyphen chars)" }
 			end
@@ -1717,17 +1755,40 @@ local methods = {
 				return { ok = false, error = "Invalid POSIX timezone string" }
 			end
 			if lsz < 32 then lsz = 32 elseif lsz > 256 then lsz = 256 end
+			if lport < 1 or lport > 65535 then lport = 514 end
+			if lip ~= "" then
+				local a, b, c, d = lip:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+				a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
+				if not a or a > 255 or b > 255 or c > 255 or d > 255 then
+					return { ok = false, error = "Invalid remote syslog IPv4 address" }
+				end
+			end
 
-			local old_lsz = tonumber(exec_out("uci -q get system.@system[0].log_size"):match("%d+")) or 64
+			local su = exec_out("uci show system")
+			local old_lsz  = tonumber(unquote(su:match("system%.@system%[0%]%.log_size=([^\n]+)"))) or 64
+			local old_lip  = unquote(su:match("system%.@system%[0%]%.log_ip=([^\n]+)"))
+			local old_lpt  = tonumber(unquote(su:match("system%.@system%[0%]%.log_port=([^\n]+)"))) or 514
+			local old_lpr  = unquote(su:match("system%.@system%[0%]%.log_proto=([^\n]+)"))
+			if old_lpr ~= "tcp" then old_lpr = "udp" end
+
+			local log_cmd
+			if lip ~= "" then
+				log_cmd = string.format(
+					"uci set system.@system[0].log_ip='%s' && uci set system.@system[0].log_port='%d' && uci set system.@system[0].log_proto='%s' && uci set system.@system[0].log_remote='1'",
+					lip, lport, lpro
+				)
+			else
+				log_cmd = "uci -q delete system.@system[0].log_ip; uci set system.@system[0].log_remote='0'"
+			end
 			exec_out(string.format(
-				"uci set system.@system[0].hostname='%s' && uci set system.@system[0].timezone='%s' && uci set system.@system[0].log_size='%d' && uci commit system",
-				host, tz, lsz
+				"uci set system.@system[0].hostname='%s' && uci set system.@system[0].timezone='%s' && uci set system.@system[0].log_size='%d' && %s && uci commit system",
+				host, tz, lsz, log_cmd
 			))
 			writefile_direct("/proc/sys/kernel/hostname", host .. "\n")
-			if old_lsz ~= lsz then
+			if old_lsz ~= lsz or old_lip ~= lip or old_lpt ~= lport or old_lpr ~= lpro then
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/log restart >/dev/null 2>&1 </dev/null &")
 			end
-			return { ok = true, hostname = host, timezone = tz, log_size = lsz }
+			return { ok = true, hostname = host, timezone = tz, log_size = lsz, log_ip = lip, log_port = lport, log_proto = lpro }
 		end
 	},
 	setLanDns = {
@@ -1939,6 +2000,159 @@ local methods = {
 				output       = out:gsub("%s+$", ""),
 				mem_avail_kb = mem_avail
 			}
+		end
+	},
+	manageKnownMacs = {
+		args = { action = "string", mac = "string" },
+		call = function(args)
+			local act = tostring(args.action or "")
+			local km_path = "/etc/i29pro_known_macs"
+			fs.remove("/tmp/i29_ids_seen.txt")
+			fs.remove("/tmp/i29_slow.json")
+			if act == "clear" then
+				fs.remove(km_path)
+				return { ok = true, known_macs = {} }
+			end
+			local cur_list = read_known_macs()
+			local seen = {}
+			for _, m in ipairs(cur_list) do seen[m] = true end
+			if act == "approve_all" then
+				for _, ifn in ipairs({ "wlan2.1", "wlan0.1" }) do
+					for line in exec_out("iw dev " .. ifn .. " station dump"):gmatch("[^\n]+") do
+						local m = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
+						if m and not seen[m:lower()] then
+							seen[m:lower()] = true
+							cur_list[#cur_list + 1] = m:lower()
+						end
+					end
+				end
+			elseif act == "add" or act == "remove" then
+				local mac = tostring(args.mac or ""):lower():match("^(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)$")
+				if not mac then return { ok = false, error = "Invalid MAC address" } end
+				if act == "add" and not seen[mac] then
+					cur_list[#cur_list + 1] = mac
+				elseif act == "remove" then
+					local next_l = {}
+					for _, m in ipairs(cur_list) do
+						if m ~= mac then next_l[#next_l + 1] = m end
+					end
+					cur_list = next_l
+				end
+			else
+				return { ok = false, error = "Invalid action" }
+			end
+			table.sort(cur_list)
+			writefile_atomic(km_path, (#cur_list > 0 and (table.concat(cur_list, "\n") .. "\n") or ""))
+			return { ok = true, known_macs = cur_list }
+		end
+	},
+	setBandSteering = {
+		args = { enable = "boolean", en_btm = "boolean", lrssi_5 = "number", lrssi_2 = "number", rssi_delta = "number" },
+		call = function(args)
+			local en    = (args.enable == true) and 1 or 0
+			local btm   = (args.en_btm == true) and 1 or 0
+			local l5    = math.floor(tonumber(args.lrssi_5) or -75)
+			local l2    = math.floor(tonumber(args.lrssi_2) or -67)
+			local delta = math.floor(tonumber(args.rssi_delta) or 7)
+			if l5 < -95 then l5 = -95 elseif l5 > -50 then l5 = -50 end
+			if l2 < -95 then l2 = -95 elseif l2 > -50 then l2 = -50 end
+			if delta < 2 then delta = 2 elseif delta > 20 then delta = 20 end
+
+			do_config_guard("arm")
+			exec_out(string.format(
+				"uci set steerd.roam.enable='%d' && uci set steerd.roam.en_btm='%d' && uci set steerd.roam.lrssi_5='%d' && uci set steerd.roam.lrssi_2='%d' && uci set steerd.roam.rssi_delta='%d' && uci commit steerd",
+				en, btm, l5, l2, delta
+			))
+			if fs.stat("/etc/config/td_band_steer") then
+				exec_out(string.format(
+					"uci set td_band_steer.td_band_steer.enable='%d' && uci set td_band_steer.td_band_steer.rssi_lmt_5g='%d' && uci commit td_band_steer",
+					en, l5
+				))
+			end
+			fs.remove("/tmp/i29_slow.json")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/steerd restart >/dev/null 2>&1 </dev/null &")
+			return { ok = true, guard_armed = true, steering = read_steering_cfg() }
+		end
+	},
+	restoreBackup = {
+		args = { b64 = "string" },
+		call = function(args)
+			local b64 = tostring(args.b64 or ""):gsub("%s+", "")
+			if #b64 < 20 or #b64 > 262144 then
+				return { ok = false, error = "Invalid backup payload size" }
+			end
+			local ok_nix, nixio = pcall(require, "nixio")
+			if not ok_nix or not nixio.bin or not nixio.bin.b64decode then
+				return { ok = false, error = "nixio.bin.b64decode unavailable" }
+			end
+			local raw = nixio.bin.b64decode(b64)
+			if not raw or #raw < 32 or #raw > 196608 or raw:sub(1, 2) ~= "\31\139" then
+				return { ok = false, error = "Invalid .tar.gz gzip header or size" }
+			end
+			local tgz = "/tmp/i29_restore.tar.gz"
+			writefile_atomic(tgz, raw)
+			local list_out = exec_out("tar -tzf " .. tgz)
+			if list_out == "" then
+				fs.remove(tgz)
+				return { ok = false, error = "Failed to inspect archive with tar -tzf" }
+			end
+			local ALLOW_PREFIX = {
+				"etc/config/", "etc/dropbear/", "etc/firewall.user",
+				"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
+				"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_"
+			}
+			local count = 0
+			for entry in list_out:gmatch("[^\r\n]+") do
+				if entry:sub(1, 1) == "/" or entry:find("..", 1, true) then
+					fs.remove(tgz)
+					return { ok = false, error = "Unsafe path in archive: " .. entry }
+				end
+				local ok_p = false
+				for _, p in ipairs(ALLOW_PREFIX) do
+					if entry:sub(1, #p) == p then ok_p = true break end
+				end
+				if not ok_p then
+					fs.remove(tgz)
+					return { ok = false, error = "Disallowed archive path: " .. entry }
+				end
+				count = count + 1
+			end
+			if count == 0 then
+				fs.remove(tgz)
+				return { ok = false, error = "Archive contains no entries" }
+			end
+			do_config_guard("arm")
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C / -xzf " .. tgz .. " 2>/dev/null")
+			fs.remove(tgz)
+			fs.remove("/tmp/i29_slow.json")
+			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload) >/dev/null 2>&1 </dev/null &")
+			return { ok = true, entries = count, guard_armed = true }
+		end
+	},
+	uploadTlsCert = {
+		args = { cert = "string", key = "string" },
+		call = function(args)
+			local cert = tostring(args.cert or ""):gsub("\r\n", "\n")
+			local key  = tostring(args.key or ""):gsub("\r\n", "\n")
+			if #cert < 100 or #cert > 16384 or not cert:find("-----BEGIN CERTIFICATE-----", 1, true) then
+				return { ok = false, error = "Invalid PEM certificate" }
+			end
+			if #key < 80 or #key > 16384 or not key:find("PRIVATE KEY-----", 1, true) then
+				return { ok = false, error = "Invalid PEM private key" }
+			end
+			do_config_guard("arm")
+			local cur_c = fs.readfile("/etc/uhttpd.crt")
+			local cur_k = fs.readfile("/etc/uhttpd.key")
+			if cur_c then writefile_atomic("/etc/uhttpd.crt.bak", cur_c) end
+			if cur_k then writefile_atomic("/etc/uhttpd.key.bak", cur_k) end
+			if not writefile_atomic("/etc/uhttpd.crt", cert .. (cert:sub(-1) == "\n" and "" or "\n")) or
+			   not writefile_atomic("/etc/uhttpd.key", key .. (key:sub(-1) == "\n" and "" or "\n")) then
+				return { ok = false, error = "Failed to write /etc/uhttpd.{crt,key}" }
+			end
+			os.execute("chmod 644 /etc/uhttpd.crt && chmod 600 /etc/uhttpd.key")
+			fs.remove("/tmp/i29_slow.json")
+			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/uhttpd restart) >/dev/null 2>&1 </dev/null &")
+			return { ok = true, guard_armed = true }
 		end
 	}
 }

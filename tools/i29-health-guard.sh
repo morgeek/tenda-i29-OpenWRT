@@ -26,9 +26,16 @@ send_alert() {
 	fi
 	printf '%s\n' "$NOW" > "$TS_FILE"
 	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
-	PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
 	if command -v wget >/dev/null 2>&1; then
-		wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
+		case "$WH_URL" in
+			*ntfy.sh/*|*/ntfy/*)
+				wget -qO- --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$MSG" "$WH_URL" >/dev/null 2>&1 || true
+				;;
+			*)
+				PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
+				wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
+				;;
+		esac
 	fi
 }
 
@@ -156,6 +163,23 @@ if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/ro
 		esac
 		: > "$LED_SYNC_FLAG"
 	fi
+fi
+
+# 10. Mini-IDS: alert once per unknown Wi-Fi client when /etc/i29pro_known_macs allowlist is populated
+KNOWN_FILE="/etc/i29pro_known_macs"
+IDS_SEEN="/tmp/i29_ids_seen.txt"
+if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
+	[ -f "$IDS_SEEN" ] || : > "$IDS_SEEN"
+	CUR_MACS=$(for _wif in wlan2.1 wlan0.1; do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
+	for _mac in $CUR_MACS; do
+		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
+			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then
+				printf '%s\n' "$_mac" >> "$IDS_SEEN"
+				logger -t i29-ids "Unknown Wi-Fi client connected: $_mac"
+				send_alert "Unknown Wi-Fi device connected: $_mac"
+			fi
+		fi
+	done
 fi
 
 exit 0

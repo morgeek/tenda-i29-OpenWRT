@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "Tenda i29 V1.0 OpenWrt Pro hardware telemetry (Wi-Fi 6, gPVT temp, Intel PPA, switch, RAM/overlay)",
+  "description": "Tenda i29 V1.0 OpenWrt Pro hardware telemetry (Multi-AP $instance, Wi-Fi 6, Mini-SmokePing, gPVT temp, Intel PPA, switch, RAM/overlay)",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -42,7 +42,7 @@
       "title": "Radio Temperature (gPVT)",
       "type": "stat",
       "targets": [
-        { "expr": "i29_radio_temp_celsius", "legendFormat": "Temp" }
+        { "expr": "i29_radio_temp_celsius{instance=~\"$instance\"}", "legendFormat": "Temp ({{instance}})" }
       ]
     },
     {
@@ -59,8 +59,8 @@
       "title": "Intel PPA Hardware Offload",
       "type": "stat",
       "targets": [
-        { "expr": "i29_ppa_lan_enabled", "legendFormat": "LAN" },
-        { "expr": "i29_ppa_wan_enabled", "legendFormat": "WAN" }
+        { "expr": "i29_ppa_lan_enabled{instance=~\"$instance\"}", "legendFormat": "LAN" },
+        { "expr": "i29_ppa_wan_enabled{instance=~\"$instance\"}", "legendFormat": "WAN" }
       ]
     },
     {
@@ -71,8 +71,8 @@
       "title": "Connected Wi-Fi 6 Clients",
       "type": "stat",
       "targets": [
-        { "expr": "sum(i29_wifi_stations_count)", "legendFormat": "Total" },
-        { "expr": "i29_wifi_stations_count", "legendFormat": "{{band}}" }
+        { "expr": "sum by (instance) (i29_wifi_stations_count{instance=~\"$instance\"})", "legendFormat": "Total ({{instance}})" },
+        { "expr": "i29_wifi_stations_count{instance=~\"$instance\"}", "legendFormat": "{{band}}" }
       ]
     },
     {
@@ -83,8 +83,8 @@
       "title": "Available RAM & Free Overlay",
       "type": "stat",
       "targets": [
-        { "expr": "i29_memory_available_bytes", "legendFormat": "RAM Avail" },
-        { "expr": "i29_overlay_available_bytes", "legendFormat": "Overlay Free" }
+        { "expr": "i29_memory_available_bytes{instance=~\"$instance\"}", "legendFormat": "RAM Avail" },
+        { "expr": "i29_overlay_available_bytes{instance=~\"$instance\"}", "legendFormat": "Overlay Free" }
       ]
     },
     {
@@ -95,8 +95,8 @@
       "title": "Network Interface Throughput",
       "type": "timeseries",
       "targets": [
-        { "expr": "rate(i29_net_rx_bytes_total[1m]) * 8", "legendFormat": "{{iface}} RX" },
-        { "expr": "rate(i29_net_tx_bytes_total[1m]) * 8", "legendFormat": "{{iface}} TX" }
+        { "expr": "rate(i29_net_rx_bytes_total{instance=~\"$instance\"}[1m]) * 8", "legendFormat": "{{iface}} RX" },
+        { "expr": "rate(i29_net_tx_bytes_total{instance=~\"$instance\"}[1m]) * 8", "legendFormat": "{{iface}} TX" }
       ]
     },
     {
@@ -107,9 +107,9 @@
       "title": "Radio Temperature & CPU Load",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_radio_temp_celsius", "legendFormat": "Radio Temp (C)" },
-        { "expr": "i29_cpu_load1", "legendFormat": "Load 1m" },
-        { "expr": "i29_cpu_load5", "legendFormat": "Load 5m" }
+        { "expr": "i29_radio_temp_celsius{instance=~\"$instance\"}", "legendFormat": "Radio Temp (C)" },
+        { "expr": "i29_cpu_load1{instance=~\"$instance\"}", "legendFormat": "Load 1m" },
+        { "expr": "i29_cpu_load5{instance=~\"$instance\"}", "legendFormat": "Load 5m" }
       ]
     },
     {
@@ -120,7 +120,7 @@
       "title": "Wi-Fi 6 Station Signal (RSSI)",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_wifi_station_signal_dbm", "legendFormat": "{{ip}} ({{band}})" }
+        { "expr": "i29_wifi_station_signal_dbm{instance=~\"$instance\"}", "legendFormat": "{{ip}} ({{band}})" }
       ]
     },
     {
@@ -131,7 +131,7 @@
       "title": "Top TX Retries Rate (per Client)",
       "type": "timeseries",
       "targets": [
-        { "expr": "topk(8, rate(i29_wifi_station_tx_retries_total[5m]))", "legendFormat": "{{ip}} ({{band}})" }
+        { "expr": "topk(8, rate(i29_wifi_station_tx_retries_total{instance=~\"$instance\"}[5m]))", "legendFormat": "{{ip}} ({{band}})" }
       ]
     },
     {
@@ -148,7 +148,7 @@
       "title": "Linux CPU Utilization (%)",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_cpu_usage_percent", "legendFormat": "CPU %" }
+        { "expr": "i29_cpu_usage_percent{instance=~\"$instance\"}", "legendFormat": "CPU %" }
       ]
     },
     {
@@ -165,7 +165,7 @@
       "title": "Hardware Invariant Health",
       "type": "stat",
       "targets": [
-        { "expr": "i29_health_ok", "legendFormat": "Health" }
+        { "expr": "i29_health_ok{instance=~\"$instance\"}", "legendFormat": "Health" }
       ]
     },
     {
@@ -176,7 +176,7 @@
       "title": "Kernel Rate-Limit Drops (SSH & Web)",
       "type": "timeseries",
       "targets": [
-        { "expr": "rate(i29_firewall_ratelimit_drops_total[5m])", "legendFormat": "{{rule}} drops/s" }
+        { "expr": "rate(i29_firewall_ratelimit_drops_total{instance=~\"$instance\"}[5m])", "legendFormat": "{{rule}} drops/s" }
       ]
     },
     {
@@ -187,8 +187,8 @@
       "title": "WAV600 Channel Utilization & Airtime (%)",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_radio_channel_util_percent", "legendFormat": "{{band}} Channel Util %" },
-        { "expr": "i29_radio_airtime_percent", "legendFormat": "{{band}} Total Airtime %" }
+        { "expr": "i29_radio_channel_util_percent{instance=~\"$instance\"}", "legendFormat": "{{band}} Channel Util %" },
+        { "expr": "i29_radio_airtime_percent{instance=~\"$instance\"}", "legendFormat": "{{band}} Total Airtime %" }
       ]
     },
     {
@@ -199,7 +199,7 @@
       "title": "WAV600 Airtime Efficiency (MB/s)",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_radio_airtime_efficiency_bps / 1048576", "legendFormat": "{{band}} ({{ifname}})" }
+        { "expr": "i29_radio_airtime_efficiency_bps{instance=~\"$instance\"} / 1048576", "legendFormat": "{{band}} ({{ifname}})" }
       ]
     },
     {
@@ -210,7 +210,7 @@
       "title": "Top Wi-Fi Station Airtime (%)",
       "type": "timeseries",
       "targets": [
-        { "expr": "topk(8, i29_wifi_station_airtime_percent)", "legendFormat": "{{ip}} ({{band}})" }
+        { "expr": "topk(8, i29_wifi_station_airtime_percent{instance=~\"$instance\"})", "legendFormat": "{{ip}} ({{band}})" }
       ]
     },
     {
@@ -221,9 +221,23 @@
       "title": "Native C Daemon (i29prod) RSS (KiB), Collection Latency (ms) & Idle Mode",
       "type": "timeseries",
       "targets": [
-        { "expr": "i29_daemon_rss_bytes / 1024", "legendFormat": "RSS (KiB)" },
-        { "expr": "i29_daemon_fast_collect_ms", "legendFormat": "Fast Collect (ms)" },
-        { "expr": "i29_daemon_idle_mode", "legendFormat": "Idle Mode (0/1)" }
+        { "expr": "i29_daemon_rss_bytes{instance=~\"$instance\"} / 1024", "legendFormat": "RSS (KiB)" },
+        { "expr": "i29_daemon_fast_collect_ms{instance=~\"$instance\"}", "legendFormat": "Fast Collect (ms)" },
+        { "expr": "i29_daemon_idle_mode{instance=~\"$instance\"}", "legendFormat": "Idle Mode (0/1)" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "ms" } },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 42 },
+      "id": 16,
+      "title": "Mini-SmokePing: Gateway & WAN RTT (ms) / Packet Loss (%)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "i29_ping_gw_rtt_ms{instance=~\"$instance\"}", "legendFormat": "{{instance}} Gateway RTT (ms)" },
+        { "expr": "i29_ping_wan_rtt_ms{instance=~\"$instance\"}", "legendFormat": "{{instance}} WAN 1.1.1.1 RTT (ms)" },
+        { "expr": "i29_ping_gw_loss_percent{instance=~\"$instance\"}", "legendFormat": "{{instance}} GW Loss (%)" },
+        { "expr": "i29_ping_wan_loss_percent{instance=~\"$instance\"}", "legendFormat": "{{instance}} WAN Loss (%)" }
       ]
     }
   ],
@@ -237,11 +251,22 @@
         "name": "DS_PROMETHEUS",
         "type": "datasource",
         "query": "prometheus"
+      },
+      {
+        "name": "instance",
+        "label": "Router / AP",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "query": { "query": "label_values(i29_radio_temp_celsius, instance)", "refId": "StandardVariableQuery" },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
       }
     ]
   },
   "time": { "from": "now-3h", "to": "now" },
   "title": "Tenda i29 V1.0 OpenWrt Pro",
   "uid": "tenda-i29-pro",
-  "version": 3
+  "version": 4
 }

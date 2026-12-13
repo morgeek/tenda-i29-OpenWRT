@@ -65,7 +65,10 @@
     roamEvents: [],
     wtMac: '',
     wtHist: [],
-    wtTimer: null
+    wtTimer: null,
+    kiosk: false,
+    alertsOn: false,
+    alertSeen: {}
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -183,6 +186,20 @@
     if (state.roamEvents.length || state.tab === 'clients') renderRoamEvents();
     if (state.hwData) renderHardwareOverview(state.hwData);
     renderDaemonStats();
+    if (d.steering) {
+      var st = d.steering, sb2 = $('steer-badges');
+      if (sb2) {
+        clearEl(sb2);
+        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
+      }
+      if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
+      if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
+      if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
+      if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
+      if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
+    }
     renderAbTable();
   }
 
@@ -569,6 +586,20 @@
       }
     }
 
+    var pb = $('ping-badges');
+    if (pb) {
+      clearEl(pb);
+      var pg = d.ping || {};
+      var addPing = function (lbl, ok, rtt, jit, loss) {
+        var cls = (!ok || loss >= 100) ? 'badge-bad' : ((loss > 0 || rtt >= 80) ? 'badge-warn' : 'badge-ok');
+        var txt = lbl + ': ' + (ok ? (rtt + ' ms (jit ' + jit + ' ms, ' + loss + '%)') : (loss + '% loss'));
+        pb.appendChild(ce('span', 'badge ' + cls, txt));
+      };
+      if (pg.gw_ip || pg.gw_ok != null) addPing('GW ' + (pg.gw_ip || ''), pg.gw_ok, pg.gw_rtt_ms || 0, pg.gw_jitter_ms || 0, pg.gw_loss_pct != null ? pg.gw_loss_pct : 100);
+      if (pg.wan_target || pg.wan_ok != null) addPing('WAN ' + (pg.wan_target || '1.1.1.1'), pg.wan_ok, pg.wan_rtt_ms || 0, pg.wan_jitter_ms || 0, pg.wan_loss_pct != null ? pg.wan_loss_pct : 100);
+      if (!pb.children.length) pb.appendChild(ce('span', 'muted', '-'));
+    }
+
     var ib = $('iperf-state');
     if (ib) { ib.textContent = d.iperf3_running ? t('listening_5201') : t('idle'); ib.className = 'badge ' + (d.iperf3_running ? 'badge-ok' : ''); }
     var ic = $('iperf-cmd');
@@ -656,6 +687,12 @@
       return ((a[k] || 0) - (b[k] || 0)) * state.sortDir;
     });
 
+    var knownList = d.known_macs || [], knownSet = {};
+    knownList.forEach(function (m) { knownSet[String(m).toLowerCase()] = true; });
+    if ($('ids-status')) {
+      $('ids-status').textContent = knownList.length ? t('ids_on_cnt', { n: knownList.length }) : t('ids_off_lbl');
+    }
+
     $('cli-count').textContent = t('clients_shown', { shown: list.length, total: (d.stations || []).length });
     var tb = $('cli-tbody'); clearEl(tb);
     if (!list.length) {
@@ -667,11 +704,13 @@
       var tr = ce('tr');
       var nick = names[s.mac] || '', host = (s.hostname && s.hostname !== '-') ? s.hostname : '';
       var disp = nick || host || s.mac, ven = lookupVendor(s.mac);
+      var isUnknown = knownList.length > 0 && !knownSet[String(s.mac || '').toLowerCase()];
 
       var tdName = ce('td'); tdName.dataset.label = t('th_client');
       var nb = ce('button', 'name-btn', disp); nb.type = 'button'; nb.title = t('rename_title_tip');
       nb.addEventListener('click', function () { openRename(s.mac, disp); });
       tdName.appendChild(nb);
+      if (isUnknown) tdName.appendChild(ce('span', 'badge badge-warn', t('ids_unknown_badge')));
       tdName.appendChild(ce('div', 'muted mono', s.mac + (ven ? ' • ' + ven : '') + (nick && host ? ' (' + host + ')' : '')));
 
       var tdBand = ce('td'); tdBand.dataset.label = t('th_band_ssid');
@@ -720,7 +759,18 @@
             });
           });
       });
-      aw.appendChild(wol); aw.appendChild(kick); tdAct.appendChild(aw);
+      aw.appendChild(wol); aw.appendChild(kick);
+      if (isUnknown) {
+        var apBtn = ce('button', 'btn btn-sm btn-primary', t('ids_approve_one')); apBtn.type = 'button';
+        apBtn.addEventListener('click', function () {
+          callApi('manageKnownMacs', { action: 'add', mac: s.mac }).then(function (r) {
+            toast(r.ok ? t('toast_ids_ok') : (r.error || t('failed')), !r.ok);
+            refreshAll(true);
+          });
+        });
+        aw.appendChild(apBtn);
+      }
+      tdAct.appendChild(aw);
 
       [tdName, tdBand, tdIp, tdSig, tdRate, tdTraf, tdDur, tdAct].forEach(function (c) { tr.appendChild(c); });
       tb.appendChild(tr);
@@ -808,6 +858,20 @@
         $('wtune-bss').checked = !!(wt.bss_24g || wt.bss_5g);
       }
     }
+    if (d.steering) {
+      var st = d.steering, sb2 = $('steer-badges');
+      if (sb2) {
+        clearEl(sb2);
+        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
+      }
+      if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
+      if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
+      if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
+      if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
+      if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
+    }
     renderAbTable();
   }
 
@@ -871,6 +935,20 @@
     var s = makeAbSnapshot(); if (!s) return;
     var m = getAbSnaps(); m[slot] = s;
     try { localStorage.setItem(AB_KEY, JSON.stringify(m)); } catch (e) {}
+    if (d.steering) {
+      var st = d.steering, sb2 = $('steer-badges');
+      if (sb2) {
+        clearEl(sb2);
+        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
+      }
+      if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
+      if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
+      if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
+      if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
+      if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
+    }
     renderAbTable();
     toast(t('toast_ab_saved', { slot: slot }));
   }
@@ -1216,6 +1294,9 @@
       $('sys-tz').value = r.timezone || 'UTC';
       $('sys-logsz').value = String(r.log_size_kb || 128);
     }
+    if ($('sys-logip') && document.activeElement !== $('sys-logip')) $('sys-logip').value = r.log_ip || '';
+    if ($('sys-logport') && document.activeElement !== $('sys-logport')) $('sys-logport').value = String(r.log_port || 514);
+    if ($('sys-logproto') && document.activeElement !== $('sys-logproto')) $('sys-logproto').value = r.log_proto || 'udp';
     state.services = r.services || [];
     renderServicesTable();
     $('wh-hint').textContent = r.webhook_url_set ? t('wh_active', { preview: r.webhook_preview }) : t('wh_off');
@@ -1463,6 +1544,18 @@
     if (d.radios || d.vlan || d.ssids) renderWifi(state.lastData);
     if (d.security || d.health || d.rollback) renderSecurity(state.lastData);
     if ($('walktest-dialog') && $('walktest-dialog').open) renderWalkTest(state.lastData);
+    checkBrowserAlerts(state.lastData);
+  }
+
+  function checkBrowserAlerts(d) {
+    if (!state.alertsOn || !window.Notification || Notification.permission !== 'granted' || !d) return;
+    var msg = '';
+    if (d.health && d.health.ok === false) msg = 'Health Alert: ' + (d.health.alerts || []).join(', ');
+    else if (d.thermal && d.thermal.temp_c >= 90) msg = 'High Radio Temp: ' + d.thermal.temp_c + ' C';
+    if (msg && !state.alertSeen[msg]) {
+      state.alertSeen[msg] = true;
+      try { new Notification('Tenda i29 Pro', { body: msg }); } catch (e) {}
+    }
   }
 
   function refreshAll(full) {
@@ -1601,6 +1694,16 @@
     chWrap.appendChild(ce('span', 'badge', t('scanning_band', { band: band === '5g' ? '5 GHz' : '2.4 GHz' })));
     callApi('scanRf', { band: band }).then(function (r) {
       clearEl(chWrap);
+      var chMap = {};
+      (r.channels || []).forEach(function (c) { chMap[c.channel] = c; });
+      var cands = (band === '5g') ? [36, 40, 44, 48] : [1, 6, 11];
+      var bestCh = cands[0], bestScore = 1e9;
+      cands.forEach(function (ch) {
+        var info = chMap[ch];
+        var sc = info ? (info.count * 100 + (info.max_signal + 100)) : 0;
+        if (sc < bestScore) { bestScore = sc; bestCh = ch; }
+      });
+      chWrap.appendChild(ce('span', 'badge badge-ok', t('rf_rec_ch', { ch: bestCh })));
       (r.channels || []).forEach(function (c) {
         var cls = c.count >= 4 ? 'badge-warn' : 'badge-ok';
         chWrap.appendChild(ce('span', 'badge ' + cls, 'Ch ' + c.channel + ': ' + c.count + ' APs (' + c.max_signal + ' dBm)'));
@@ -1768,7 +1871,10 @@
     callApi('setSystemSettings', {
       hostname: $('sys-host').value.trim(),
       timezone: $('sys-tz').value.trim(),
-      log_size: Number($('sys-logsz').value)
+      log_size: Number($('sys-logsz').value),
+      log_ip: $('sys-logip') ? $('sys-logip').value.trim() : '',
+      log_port: $('sys-logport') ? Number($('sys-logport').value || 514) : 514,
+      log_proto: $('sys-logproto') ? $('sys-logproto').value : 'udp'
     }).then(function (r) {
       toast(r.ok ? t('toast_sys_ok') : (r.error || t('failed')), !r.ok);
       loadSystemTab();
@@ -1831,6 +1937,20 @@
   if ($('ab-save-b')) $('ab-save-b').addEventListener('click', function () { saveAbSnap('B'); });
   if ($('ab-clear')) $('ab-clear').addEventListener('click', function () {
     try { localStorage.removeItem(AB_KEY); } catch (e) {}
+    if (d.steering) {
+      var st = d.steering, sb2 = $('steer-badges');
+      if (sb2) {
+        clearEl(sb2);
+        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
+      }
+      if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
+      if ($('steer-btm') && document.activeElement !== $('steer-btm')) $('steer-btm').checked = !!st.en_btm;
+      if ($('steer-l5') && document.activeElement !== $('steer-l5')) $('steer-l5').value = String(st.lrssi_5 != null ? st.lrssi_5 : -75);
+      if ($('steer-l2') && document.activeElement !== $('steer-l2')) $('steer-l2').value = String(st.lrssi_2 != null ? st.lrssi_2 : -67);
+      if ($('steer-delta') && document.activeElement !== $('steer-delta')) $('steer-delta').value = String(st.rssi_delta != null ? st.rssi_delta : 7);
+    }
     renderAbTable();
     toast(t('toast_ab_cleared'));
   });
@@ -1886,7 +2006,169 @@
     $('guest-qr-hide').addEventListener('click', function () { $('guest-qr-box').hidden = true; });
   }
 
+  // Mini-IDS, Band Steering, Diagnostics Export, Restore Backup, TLS Upload, Updates, Kiosk, Alerts & Cmd+K
+  if ($('ids-approve-btn')) {
+    $('ids-approve-btn').addEventListener('click', function () {
+      callApi('manageKnownMacs', { action: 'approve_all' }).then(function (r) {
+        toast(r.ok ? t('toast_ids_ok') : (r.error || t('failed')), !r.ok);
+        refreshAll(true);
+      });
+    });
+  }
+  if ($('ids-clear-btn')) {
+    $('ids-clear-btn').addEventListener('click', function () {
+      callApi('manageKnownMacs', { action: 'clear' }).then(function (r) {
+        toast(r.ok ? t('toast_ids_ok') : (r.error || t('failed')), !r.ok);
+        refreshAll(true);
+      });
+    });
+  }
+  if ($('steer-form')) {
+    $('steer-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setBandSteering', {
+        enable: $('steer-en').checked,
+        en_btm: $('steer-btm').checked,
+        lrssi_5: Number($('steer-l5').value),
+        lrssi_2: Number($('steer-l2').value),
+        rssi_delta: Number($('steer-delta').value)
+      }).then(function (r) {
+        toast(r.ok ? t('toast_steer_ok') : (r.error || t('failed')), !r.ok);
+        refreshAll(true);
+      });
+    });
+  }
+  if ($('upd-check-btn')) {
+    $('upd-check-btn').addEventListener('click', function () {
+      var st = $('upd-status'); st.textContent = t('upd_checking');
+      fetch('https://api.github.com/repos/morgeek/tenda-i29-OpenWRT/releases/latest').then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        st.textContent = t('upd_latest', { tag: j.tag_name || '-' });
+      }).catch(function () { st.textContent = t('upd_err'); });
+    });
+  }
+  if ($('diag-anon-btn')) {
+    $('diag-anon-btn').addEventListener('click', function () {
+      var d = state.lastData || {}, ds = state.daemonStats || {};
+      var maskMac = function (m) { return String(m || '').slice(0, 8) + ':xx:xx:xx'; };
+      var report = {
+        ts: new Date().toISOString(),
+        daemon: ds,
+        health: d.health,
+        thermal: d.thermal,
+        ppa: d.ppa,
+        system: d.system,
+        ports: d.ports,
+        ping: d.ping,
+        radios: (d.radios || []).map(function (r) { return Object.assign({}, r, { ssid: '<REDACTED>' }); }),
+        stations_summary: (d.stations || []).map(function (s) { return { band: s.band, oui: maskMac(s.mac), signal: s.signal, snr_db: s.snr_db, tx_mbps: s.tx_mbps, retries: s.tx_retries }; })
+      };
+      var blob = new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'text/plain;charset=utf-8' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'i29-pro-diag-anonymized.txt'; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      toast(t('toast_diag_anon'));
+    });
+  }
+  if ($('restore-btn')) {
+    $('restore-btn').addEventListener('click', function () {
+      var inp = $('restore-file'), file = inp && inp.files && inp.files[0];
+      if (!file || file.size > 196608) { toast(t('restore_pick_err'), true); return; }
+      askConfirm(t('dlg_restore_t'), t('dlg_restore_b'), t('restore_btn')).then(function (yes) {
+        if (!yes) return;
+        var fr = new FileReader();
+        fr.onload = function () {
+          var bytes = new Uint8Array(fr.result), bin = '';
+          for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          callApi('restoreBackup', { b64: btoa(bin) }).then(function (r) {
+            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) : (r.error || t('failed')), !r.ok);
+            refreshAll(true);
+          });
+        };
+        fr.readAsArrayBuffer(file);
+      });
+    });
+  }
+  if ($('tls-form')) {
+    $('tls-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var cert = $('tls-cert').value.trim(), key = $('tls-key').value.trim();
+      askConfirm(t('dlg_tls_t'), t('dlg_tls_b'), t('tls_upload_btn')).then(function (yes) {
+        if (!yes) return;
+        callApi('uploadTlsCert', { cert: cert, key: key }).then(function (r) {
+          toast(r.ok ? t('toast_tls_ok') : (r.error || t('failed')), !r.ok);
+          if (r.ok) { $('tls-cert').value = ''; $('tls-key').value = ''; refreshAll(true); }
+        });
+      });
+    });
+  }
+  function setKiosk(on) {
+    state.kiosk = !!on;
+    document.body.classList.toggle('is-kiosk', state.kiosk);
+    if ($('kiosk-btn')) $('kiosk-btn').classList.toggle('is-active', state.kiosk);
+  }
+  if ($('kiosk-btn')) $('kiosk-btn').addEventListener('click', function () { setKiosk(!state.kiosk); });
+  if ($('alerts-btn')) {
+    $('alerts-btn').addEventListener('click', function () {
+      if (!window.Notification) return;
+      if (!state.alertsOn) {
+        Notification.requestPermission().then(function (perm) {
+          state.alertsOn = (perm === 'granted');
+          $('alerts-btn').classList.toggle('is-active', state.alertsOn);
+          toast(t(state.alertsOn ? 'toast_alerts_on' : 'toast_alerts_off'), !state.alertsOn);
+        });
+      } else {
+        state.alertsOn = false;
+        $('alerts-btn').classList.remove('is-active');
+        toast(t('toast_alerts_off'));
+      }
+    });
+  }
+  function renderCmdkList() {
+    var box = $('cmdk-list'), q = ($('cmdk-input') && $('cmdk-input').value || '').toLowerCase();
+    if (!box) return;
+    clearEl(box);
+    var items = [];
+    ALL_TABS.forEach(function (tb) {
+      items.push({ lbl: t('tab_' + tb), sub: 'Tab', fn: function () { var b = document.querySelector('.nav-btn[data-tab="' + tb + '"]'); if (b) b.click(); } });
+    });
+    items.push({ lbl: t('walk_test_btn'), sub: 'RF', fn: function () { if ($('wt-open-btn')) $('wt-open-btn').click(); } });
+    items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
+    items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
+    items.push({ lbl: t('kiosk_btn'), sub: 'View', fn: function () { setKiosk(!state.kiosk); } });
+    items.push({ lbl: t('diag_anon_btn'), sub: 'Diag', fn: function () { if ($('diag-anon-btn')) $('diag-anon-btn').click(); } });
+    ((state.lastData && state.lastData.stations) || []).forEach(function (s) {
+      var nm = (getSavedNames()[s.mac]) || s.hostname || s.mac;
+      items.push({ lbl: nm + ' (' + (s.ip || s.mac) + ')', sub: s.band || 'STA', fn: function () {
+        state.search = s.mac; if ($('cli-search')) $('cli-search').value = s.mac;
+        if (state.lastData) renderClients(state.lastData);
+        var b = document.querySelector('.nav-btn[data-tab="clients"]'); if (b) b.click();
+      } });
+    });
+    items.filter(function (it) { return !q || (it.lbl + ' ' + it.sub).toLowerCase().indexOf(q) !== -1; }).slice(0, 12).forEach(function (it) {
+      var btn = ce('button', 'btn btn-sm cmdk-item'); btn.type = 'button';
+      btn.appendChild(ce('span', '', it.lbl));
+      btn.appendChild(ce('span', 'badge', it.sub));
+      btn.addEventListener('click', function () { $('cmdk-dialog').close(); it.fn(); });
+      box.appendChild(btn);
+    });
+  }
+  function openCmdk() {
+    var dlg = $('cmdk-dialog'); if (!dlg || !state.sid) return;
+    if ($('cmdk-input')) $('cmdk-input').value = '';
+    renderCmdkList();
+    dlg.showModal();
+    if ($('cmdk-input')) $('cmdk-input').focus();
+  }
+  if ($('cmdk-btn')) $('cmdk-btn').addEventListener('click', openCmdk);
+  if ($('cmdk-input')) $('cmdk-input').addEventListener('input', renderCmdkList);
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
+  });
+
   // Boot
+  if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
   bindSparkHover('chart-tp', 'tip-tp');
   bindSparkHover('chart-tc', 'tip-tc');
   syncLang(I18N ? I18N.getLang() : 'en');

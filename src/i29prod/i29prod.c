@@ -25,7 +25,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "1.2.1"
+#define I29PROD_VERSION       "1.3.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -160,6 +160,14 @@ struct rdns_entry {
 	char host[64];
 };
 
+struct ping_stat {
+	bool ok;
+	char target[32];
+	double rtt_ms;
+	double jitter_ms;
+	int loss_pct;
+};
+
 struct hist_sample {
 	uint32_t ts;
 	uint64_t eth1;
@@ -168,6 +176,8 @@ struct hist_sample {
 	int16_t temp;
 	double cpu;
 	uint16_t sta;
+	uint16_t gw_ms_x10;
+	uint16_t wan_ms_x10;
 };
 
 struct i29_state {
@@ -190,6 +200,8 @@ struct i29_state {
 	bool cron_clean;
 	uint64_t ssh_rl_drops;
 	uint64_t web_rl_drops;
+	struct ping_stat gw_ping;
+	struct ping_stat wan_ping;
 
 	/* Fast state (2.5s) */
 	struct services_info services;
@@ -1334,11 +1346,110 @@ static void collect_medium(void)
 	g.last_med_ms = now_ms() - t0;
 }
 
+static void read_default_gw(char *out, size_t out_sz)
+{
+	char buf[2048];
+	char *line, *save = NULL;
+
+	out[0] = '\0';
+	if (read_file_buf("/proc/net/route", buf, sizeof(buf)) <= 0)
+		return;
+	for (line = strtok_r(buf, "\n", &save); line;
+	     line = strtok_r(NULL, "\n", &save)) {
+		char ifn[32] = "", dest[32] = "", gw_hex[32] = "";
+		if (sscanf(line, "%31s %31s %31s", ifn, dest, gw_hex) == 3 &&
+		    strcmp(dest, "00000000") == 0 &&
+		    strlen(gw_hex) == 8 && strcmp(gw_hex, "00000000") != 0) {
+			uint32_t raw = (uint32_t)strtoul(gw_hex, NULL, 16);
+			const uint8_t *oct = (const uint8_t *)&raw;
+			snprintf(out, out_sz, "%u.%u.%u.%u",
+				 oct[0], oct[1], oct[2], oct[3]);
+			return;
+		}
+	}
+}
+
+static void parse_ping_output(const char *buf, struct ping_stat *out)
+{
+	const char *p;
+	unsigned long long lp = 100;
+	double mn = 0.0, avg = 0.0, mx = 0.0;
+
+	out->ok = false;
+	out->loss_pct = 100;
+	out->rtt_ms = 0.0;
+	out->jitter_ms = 0.0;
+	if (!buf || !*buf)
+		return;
+
+	p = strstr(buf, "packet loss");
+	if (p) {
+		uint64_t v = 100;
+		const char *q = p;
+		while (q > buf && (q[-1] == ' ' || q[-1] == '%'))
+			q--;
+		while (q > buf && isdigit((unsigned char)q[-1]))
+			q--;
+		if (sscanf(q, "%llu", &v) == 1 && v <= 100ULL)
+			lp = v;
+	}
+	out->loss_pct = (int)lp;
+
+	p = strstr(buf, "round-trip min/avg/max");
+	if (p) {
+		const char *eq = strchr(p, '=');
+		if (eq && sscanf(eq + 1, " %lf/%lf/%lf", &mn, &avg, &mx) == 3) {
+			out->rtt_ms = round2(avg);
+			out->jitter_ms = round2(mx > mn ? (mx - mn) : 0.0);
+			out->ok = (out->loss_pct < 100);
+		}
+	}
+}
+
+static void collect_ping(void)
+{
+	static char buf[4096];
+	char gw[32] = "";
+	char cmd[512];
+
+	read_default_gw(gw, sizeof(gw));
+	if (is_ipv4_chars(gw))
+		str_copy(g.gw_ping.target, sizeof(g.gw_ping.target), gw);
+	str_copy(g.wan_ping.target, sizeof(g.wan_ping.target), "1.1.1.1");
+
+	if (read_file_buf("/tmp/i29_ping.txt", buf, sizeof(buf)) > 0) {
+		char *sep = strstr(buf, "---PING_SPLIT---");
+		if (sep) {
+			*sep = '\0';
+			parse_ping_output(buf, &g.gw_ping);
+			parse_ping_output(sep + 16, &g.wan_ping);
+		} else {
+			parse_ping_output(buf, &g.wan_ping);
+		}
+	}
+
+	snprintf(cmd, sizeof(cmd),
+		 "PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '"
+		 "out=/tmp/i29_ping.tmp; : > \"$out\"; "
+		 "%s%s%s "
+		 "printf \"---PING_SPLIT---\\n\" >> \"$out\"; "
+		 "ping -c 3 -W 1 1.1.1.1 >> \"$out\" 2>&1; "
+		 "mv -f \"$out\" /tmp/i29_ping.txt' >/dev/null 2>&1 </dev/null &",
+		 is_ipv4_chars(gw) ? "ping -c 3 -W 1 " : "",
+		 is_ipv4_chars(gw) ? gw : "",
+		 is_ipv4_chars(gw) ? " >> \"$out\" 2>&1;" : "");
+	if (system(cmd) == -1) {
+		/* ignore */
+	}
+}
+
 static void collect_slow(void)
 {
 	static char buf[8192];
 	char *line;
 	char *save = NULL;
+
+	collect_ping();
 
 	if (read_file_buf("/etc/crontabs/root", buf, sizeof(buf)) >= 0)
 		g.cron_clean = (strstr(buf, "check_ucloud_process.sh") == NULL);
@@ -1433,6 +1544,10 @@ static void push_ring_history(time_t wall_now, time_t mono_now)
 	s->temp = g.has_temp ? (int16_t)g.temp_c : 0;
 	s->cpu = g.cpu_pct;
 	s->sta = (uint16_t)g.n_stations;
+	s->gw_ms_x10 = (g.gw_ping.ok && g.gw_ping.rtt_ms > 0.0) ?
+		(uint16_t)(g.gw_ping.rtt_ms * 10.0 + 0.5) : 0;
+	s->wan_ms_x10 = (g.wan_ping.ok && g.wan_ping.rtt_ms > 0.0) ?
+		(uint16_t)(g.wan_ping.rtt_ms * 10.0 + 0.5) : 0;
 	g.last_hist_ts = mono_now;
 }
 
@@ -1720,9 +1835,23 @@ static void write_prom_file(void)
 		"i29_daemon_fast_collect_ms %.2f\n"
 		"# HELP i29_daemon_idle_mode Native daemon adaptive low-CPU idle state (1=idle, 0=active)\n"
 		"# TYPE i29_daemon_idle_mode gauge\n"
-		"i29_daemon_idle_mode %d\n",
+		"i29_daemon_idle_mode %d\n"
+		"# HELP i29_ping_gw_rtt_ms Gateway ICMP round-trip time in ms\n"
+		"# TYPE i29_ping_gw_rtt_ms gauge\n"
+		"i29_ping_gw_rtt_ms %.2f\n"
+		"# HELP i29_ping_gw_loss_percent Gateway ICMP packet loss percent\n"
+		"# TYPE i29_ping_gw_loss_percent gauge\n"
+		"i29_ping_gw_loss_percent %d\n"
+		"# HELP i29_ping_wan_rtt_ms WAN (1.1.1.1) ICMP round-trip time in ms\n"
+		"# TYPE i29_ping_wan_rtt_ms gauge\n"
+		"i29_ping_wan_rtt_ms %.2f\n"
+		"# HELP i29_ping_wan_loss_percent WAN (1.1.1.1) ICMP packet loss percent\n"
+		"# TYPE i29_ping_wan_loss_percent gauge\n"
+		"i29_ping_wan_loss_percent %d\n",
 		(unsigned long long)rss_b, g.last_fast_ms,
-		g.idle_mode ? 1 : 0);
+		g.idle_mode ? 1 : 0,
+		g.gw_ping.rtt_ms, g.gw_ping.loss_pct,
+		g.wan_ping.rtt_ms, g.wan_ping.loss_pct);
 
 	fclose(f);
 	if (rename(PROM_TMP_PATH, PROM_PATH) == 0) {
@@ -2003,6 +2132,20 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_close_table(&b, sub);
 	blobmsg_close_table(&b, tbl);
 
+	/* ping (Mini-SmokePing) */
+	tbl = blobmsg_open_table(&b, "ping");
+	blobmsg_add_string(&b, "gw_ip", g.gw_ping.target[0] ? g.gw_ping.target : "");
+	blobmsg_add_u8(&b, "gw_ok", g.gw_ping.ok);
+	blobmsg_add_double(&b, "gw_rtt_ms", g.gw_ping.rtt_ms);
+	blobmsg_add_double(&b, "gw_jitter_ms", g.gw_ping.jitter_ms);
+	blobmsg_add_u32(&b, "gw_loss_pct", (uint32_t)g.gw_ping.loss_pct);
+	blobmsg_add_string(&b, "wan_target", g.wan_ping.target[0] ? g.wan_ping.target : "1.1.1.1");
+	blobmsg_add_u8(&b, "wan_ok", g.wan_ping.ok);
+	blobmsg_add_double(&b, "wan_rtt_ms", g.wan_ping.rtt_ms);
+	blobmsg_add_double(&b, "wan_jitter_ms", g.wan_ping.jitter_ms);
+	blobmsg_add_u32(&b, "wan_loss_pct", (uint32_t)g.wan_ping.loss_pct);
+	blobmsg_close_table(&b, tbl);
+
 	ubus_send_reply(ctx, req, b.head);
 	return 0;
 }
@@ -2063,6 +2206,8 @@ static int handle_get_history(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u32(&b, "temp", (uint32_t)(int)s->temp);
 		blobmsg_add_double(&b, "cpu", s->cpu);
 		blobmsg_add_u32(&b, "sta", s->sta);
+		blobmsg_add_double(&b, "gw_ms", (double)s->gw_ms_x10 / 10.0);
+		blobmsg_add_double(&b, "wan_ms", (double)s->wan_ms_x10 / 10.0);
 		blobmsg_close_table(&b, sub);
 	}
 	blobmsg_close_array(&b, arr);

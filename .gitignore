@@ -13,3 +13,4 @@ __pycache__/
 .DS_Store
 src/i29prod/i29prod
 bin/i29prod
+dist/

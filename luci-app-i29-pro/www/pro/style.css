@@ -167,6 +167,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); overflow: hidden; overscroll-
 .qr-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
 .qr-svg svg { width: 156px; height: 156px; display: block; border-radius: 6px; background: #fff; }
 .qr-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; word-break: break-all; }
+.cmdk-item { width: 100%; text-align: left; justify-content: space-between; display: flex; }
+body.is-kiosk .shell { grid-template-columns: 1fr; }
+body.is-kiosk .sidebar { display: none; }
+body.is-kiosk .kpi-val { font-size: 28px; }
 
 /* Accessible Toasts */
 .toast-region { position: fixed; bottom: 16px; right: 16px; z-index: 50; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }

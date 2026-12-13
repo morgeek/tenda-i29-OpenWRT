@@ -5,6 +5,9 @@ on:
   push:
     paths:
       - 'src/i29prod/**'
+      - 'luci-app-i29-pro/**'
+      - 'tools/build_packages.py'
+      - 'tools/i29-health-guard.sh'
       - '.github/workflows/build-c-daemon.yml'
 
 jobs:
@@ -152,4 +155,21 @@ jobs:
         with:
           name: i29prod-mips_mips32
           path: src/i29prod/i29prod
+          retention-days: 30
+
+      - name: Build OpenWrt .ipk packages & non-destructive upgrade bundle
+        run: |
+          python3 tools/build_packages.py --bin src/i29prod/i29prod --out-dir dist --use-esbuild
+          ls -lh dist/
+          for f in dist/*.ipk; do
+            echo "=== Inspecting $f ==="
+            tar -tzf "$f"
+            tar -xzOf "$f" ./data.tar.gz | tar -tz | head -n 25
+          done
+
+      - name: Upload OpenWrt .ipk & upgrade bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: i29-pro-packages
+          path: dist/
           retention-days: 30

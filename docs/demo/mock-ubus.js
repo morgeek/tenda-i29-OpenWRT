@@ -71,17 +71,21 @@
         'wlan0.1': { rx_bytes: Math.round(w2B * 0.5), tx_bytes: Math.round(w2B * 0.5) }
       },
       iperf3_running: false,
+      ping: { gw_rtt_ms: +(1.6 + (tick % 3) * 0.2).toFixed(1), gw_loss_pct: 0, wan_rtt_ms: +(8.4 + (tick % 4) * 0.5).toFixed(1), wan_loss_pct: 0, gw_ip: '192.168.1.1' },
       health: health,
       rollback: { armed: false, remaining_sec: 0 }
     };
   }
+
+  var knownMacs = ['a4:83:e7:11:22:33'];
+  var steering = { enabled: true, rssi_5g_min: -72, rssi_5g_max: -58, rssi_2g_min: -78, roam_interval: 10 };
 
   function respond(obj, method, args) {
     if (obj === 'session' && method === 'login') return { ubus_rpc_session: DEMO_SID };
     if (obj === 'i29pro' && method === 'getHealth') return health;
     if (obj === 'i29prod' && method === 'getFast') return fastSnapshot();
     if (obj === 'i29prod' && method === 'getHistory') return { count: hist.length, samples: hist.slice(-(args.limit || 120)) };
-    if (obj === 'i29prod' && method === 'getStats') return { version: '1.2.1', uptime_sec: 14820 + tick * 2, rss_kb: 964, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 68.4, avg_fast_ms: 73.2, last_med_ms: 158.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500 };
+    if (obj === 'i29prod' && method === 'getStats') return { version: '1.3.0', uptime_sec: 14820 + tick * 2, rss_kb: 964, fast_ticks: 5210 + tick, med_ticks: 1302, slow_ticks: 494, prom_writes: 1302, prom_age_sec: 2, rpc_get_fast: 1180 + tick, rpc_get_history: 12, rpc_get_stats: 8, last_fast_ms: 68.4, avg_fast_ms: 73.2, last_med_ms: 158.0, hist_capacity: 2880, hist_count: 1440, hist_interval_sec: 30, idle_mode: false, fast_interval_ms: 2500 };
     if (obj === 'i29pro' && method === 'getFastStatus') return fastSnapshot();
     if (obj === 'i29pro' && method === 'getStatus') {
       var st = fastSnapshot();
@@ -93,6 +97,8 @@
       ];
       st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true };
       st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 } };
+      st.known_macs = knownMacs.slice();
+      st.steering = steering;
       return st;
     }
     if (obj === 'i29pro' && method === 'getRoamingEvents') return { events: [{ time: '22:41:10', band: '5 GHz', event: 'btm', hostname: 'phone-wifi6.lan', mac: '34:23:ba:44:55:66', ifname: 'wlan2.1', detail: 'BSS Transition accepted (-59 dBm)' }, { time: '22:18:04', band: '5 GHz', event: 'connected', hostname: 'studio-laptop.lan', mac: '3c:97:0e:aa:bb:cc', ifname: 'wlan2.1', detail: '802.11ax 80 MHz' }] };
@@ -101,12 +107,21 @@
     if (obj === 'i29pro' && method === 'getNetworkOverview') return { routes: [{ iface: 'br-lan', dest: '192.168.1.0', gateway: '0.0.0.0', mask: '255.255.255.0', metric: 0 }, { iface: 'br-lan', dest: '0.0.0.0', gateway: '192.168.1.1', mask: '0.0.0.0', metric: 0 }], arp: [{ ip: '192.168.1.1', mac: '00:11:32:99:88:77', hostname: 'gateway.lan', device: 'br-lan' }, { ip: '192.168.1.10', mac: 'a4:83:e7:11:22:33', hostname: 'workstation-pro.lan', device: 'br-lan' }], conntrack: { total: 12, max: 16384, entries: [{ proto: 'tcp', state: 'ESTABLISHED', src: '192.168.1.10', sport: 51204, dst: '1.1.1.1', dport: 443, packets: 420, bytes: 512000 }] }, interfaces: [{ name: 'lan', device: 'br-lan', ipaddr: '192.168.1.7', netmask: '255.255.255.0', proto: 'static', gateway: '192.168.1.1', dns: '192.168.1.1', ifname: 'eth1 eth0_4 wlan2.1 wlan0.1', macaddr: '58:d9:d5:00:00:01', rx_bytes: ethB * 0.45, rx_packets: 980000, tx_bytes: ethB * 0.55, tx_packets: 1120000 }], dns_services: { dnsmasq_running: false, dnsmasq_enabled: false, doh_running: false, doh_enabled: false, upstream_dns: '192.168.1.1' }, static_hosts: [{ ip: '192.168.1.7', names: 'i29-ap' }] };
     if (obj === 'i29pro' && method === 'getHardwareOverview') return { crypto_eip97: { loaded: true, irq_total: 128 }, gswip_qos: { class_mode: 0, traffic_class: 0 }, gswip_storm: storm, button_mode: btnMode, ap_modules: { loaded_count: 0, reclaimable_kb: 0 }, gswip_macs: [{ mac: 'a4:83:e7:11:22:33', port: 0, port_label: 'Wi-Fi / PPA', ip: '192.168.1.10', hostname: 'workstation-pro.lan', age: 4, is_static: false }, { mac: '00:11:32:99:88:77', port: 15, port_label: 'eth1 (Uplink)', ip: '192.168.1.1', hostname: 'gateway.lan', age: 1, is_static: false }] };
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
-    if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, ntp_servers: 'pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
+    if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_servers: 'pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
     if (obj === 'i29pro' && method === 'scanRf') return { channels: [{ channel: 36, count: 1, max_signal: -48 }, { channel: 52, count: 2, max_signal: -76 }], aps: [{ ssid: 'Neighbor_5G', channel: 52, freq: 5260, signal: -76, bssid: '00:11:22:33:44:55' }] };
     if (obj === 'i29pro' && method === 'runDiag') return { ok: true, output: 'PING ' + (args.target || '1.1.1.1') + ': 56 data bytes\n64 bytes: seq=0 ttl=57 time=3.21 ms\n64 bytes: seq=1 ttl=57 time=3.08 ms\n64 bytes: seq=2 ttl=57 time=3.14 ms\n--- 0% packet loss (demo) ---' };
     if (obj === 'i29pro' && method === 'setLed') { ledOn = args.mode === 'on'; return { ok: true }; }
     if (obj === 'i29pro' && method === 'setStormControl') { storm = { broadcast: !!args.broadcast, multicast: !!args.multicast }; return { ok: true }; }
     if (obj === 'i29pro' && method === 'setButtonAction') { btnMode = args.mode || 'led_stealth'; return { ok: true }; }
+    if (obj === 'i29pro' && method === 'manageKnownMacs') {
+      if (args.action === 'clear') knownMacs = [];
+      else if (args.action === 'approve_current') knownMacs = stas.map(function (s) { return s.mac; });
+      return { ok: true, count: knownMacs.length };
+    }
+    if (obj === 'i29pro' && method === 'setBandSteering') {
+      steering = { enabled: !!args.enabled, rssi_5g_min: args.rssi_5g_min || -72, rssi_5g_max: args.rssi_5g_max || -58, rssi_2g_min: args.rssi_2g_min || -78, roam_interval: args.roam_interval || 10 };
+      return { ok: true };
+    }
     return { ok: true };
   }
 

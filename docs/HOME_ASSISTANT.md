@@ -78,3 +78,88 @@ curl -fsS -H "Authorization: Bearer YOUR_TOKEN" http://192.168.1.1/cgi-bin/statu
   - JSON Query: `$.health.ok` → Expected value: `true`
 - **Homepage / Homarr Custom API Widget:**
   - Read `$.thermal.temp_c`, `$.system.cpu_pct`, `$.system.mem_avail_kb`, `$.ppa.lan_enabled`, and `$.stations.length`.
+
+---
+
+## 5. Complete Copy-Paste Home Assistant YAML Package (`packages/i29_pro.yaml`)
+
+Save this file to `/config/packages/i29_pro.yaml` and enable `packages: !include_dir_named packages` under `homeassistant:` in `configuration.yaml`. Replace `192.168.1.1` and `YOUR_TOKEN` (if Metrics Bearer Token is enabled).
+
+```yaml
+rest:
+  - resource: http://192.168.1.1/cgi-bin/status.json
+    scan_interval: 15
+    headers:
+      Authorization: "Bearer YOUR_TOKEN"
+    sensor:
+      - name: "Tenda i29 Radio Temperature"
+        unique_id: i29_radio_temp
+        value_template: "{{ value_json.thermal.temp_c }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+      - name: "Tenda i29 Wi-Fi Clients"
+        unique_id: i29_wifi_clients
+        value_template: "{{ value_json.stations | length }}"
+        icon: mdi:wifi
+      - name: "Tenda i29 Available RAM"
+        unique_id: i29_mem_avail_kb
+        value_template: "{{ (value_json.system.mem_avail_kb / 1024) | round(1) }}"
+        unit_of_measurement: "MiB"
+      - name: "Tenda i29 CPU Load"
+        unique_id: i29_cpu_pct
+        value_template: "{{ value_json.system.cpu_pct }}"
+        unit_of_measurement: "%"
+      - name: "Tenda i29 Gateway Latency"
+        unique_id: i29_gw_rtt_ms
+        value_template: "{{ value_json.ping.gw_rtt_ms | default(0) }}"
+        unit_of_measurement: "ms"
+      - name: "Tenda i29 WAN Latency"
+        unique_id: i29_wan_rtt_ms
+        value_template: "{{ value_json.ping.wan_rtt_ms | default(0) }}"
+        unit_of_measurement: "ms"
+    binary_sensor:
+      - name: "Tenda i29 Health OK"
+        unique_id: i29_health_ok
+        value_template: "{{ value_json.health.ok }}"
+        device_class: safety
+      - name: "Tenda i29 Intel PPA Offload"
+        unique_id: i29_ppa_ok
+        value_template: "{{ value_json.ppa.lan_enabled and value_json.ppa.wan_enabled }}"
+        device_class: connectivity
+
+automation:
+  - alias: "i29 Thermal Alert"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.tenda_i29_radio_temperature
+        above: 90
+        for: "00:02:00"
+    action:
+      - service: persistent_notification.create
+        data:
+          title: "Tenda i29 High Radio Temperature"
+          message: "gPVT sensor reached {{ states('sensor.tenda_i29_radio_temperature') }} °C"
+
+  - alias: "i29 Hardware Invariant Alert"
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.tenda_i29_health_ok
+        to: "off"
+        for: "00:01:00"
+    action:
+      - service: persistent_notification.create
+        data:
+          title: "Tenda i29 Health Guard Alert"
+          message: "Check /pro/ console (thermal/PPA/service invariant triggered)."
+```
+
+---
+
+## 6. Native `ntfy.sh` Mobile Push Alerts (No Extra Agents Required)
+
+`i29-health-guard.sh` automatically detects `ntfy.sh` URLs in UCI `system.@system[0].i29_webhook` and sends plain-text alerts with `Title:` and `Priority: high` headers whenever thermal, RAM, service recovery, or **Mini-IDS unknown Wi-Fi MAC** events fire:
+
+```sh
+uci set system.@system[0].i29_webhook="https://ntfy.sh/your-private-i29-topic"
+uci commit system
+```

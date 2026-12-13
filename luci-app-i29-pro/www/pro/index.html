@@ -83,6 +83,9 @@
           <span id="live-pill" class="live-pill"><i class="dot" aria-hidden="true"></i><span id="live-ms">— ms</span></span>
         </div>
         <div class="top-actions">
+          <button id="cmdk-btn" type="button" class="btn btn-sm" title="Cmd/Ctrl+K">⌘K</button>
+          <button id="alerts-btn" type="button" class="btn btn-sm" data-i18n="alerts_btn">Alerts</button>
+          <button id="kiosk-btn" type="button" class="btn btn-sm" data-i18n="kiosk_btn">Kiosk</button>
           <select id="lang-select" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
             <option value="en">EN</option>
             <option value="fr">FR</option>
@@ -172,6 +175,10 @@
                 <span class="kpi-lbl" data-i18n="top_talkers_title">Top Active Clients (Live)</span>
                 <div id="top-talkers" class="badges-wrap"></div>
               </div>
+              <div class="led-row" style="align-items:flex-start;flex-direction:column;">
+                <span class="kpi-lbl" data-i18n="smokeping_title">Gateway &amp; WAN Latency (Mini-SmokePing)</span>
+                <div id="ping-badges" class="badges-wrap"></div>
+              </div>
             </article>
           </div>
         </section>
@@ -189,6 +196,13 @@
             <span id="cli-count" class="muted">0 / 0</span>
             <button id="wt-open-btn" type="button" class="btn btn-sm btn-primary" data-i18n="walk_test_btn">Walk-Test</button>
             <button id="cli-export-btn" type="button" class="btn btn-sm" data-i18n="export_csv">Export CSV</button>
+          </div>
+          <div class="card toolbar" id="ids-bar">
+            <span id="ids-status" class="muted">Mini-IDS: OFF</span>
+            <div class="row-gap">
+              <button id="ids-approve-btn" type="button" class="btn btn-sm btn-primary" data-i18n="ids_approve_all">Approve All Known</button>
+              <button id="ids-clear-btn" type="button" class="btn btn-sm" data-i18n="ids_reset">Reset IDS</button>
+            </div>
           </div>
           <div id="cli-rf-alerts" class="banner banner-warn" role="status" hidden></div>
           <div class="card table-card">
@@ -413,6 +427,21 @@
             </form>
           </article>
           <article class="card">
+            <h2 data-i18n="steer_title">Band Steering &amp; Roaming (steerd)</h2>
+            <p class="muted" data-i18n="steer_desc">Tune 5 GHz / 2.4 GHz RSSI roaming thresholds on steerd &amp; td_band_steer under 60s Config Guard.</p>
+            <div id="steer-badges" class="badges-wrap" style="margin-bottom:10px;"></div>
+            <form id="steer-form" class="guest-grid">
+              <label class="field"><span data-i18n="steer_l5">5 GHz Threshold (dBm)</span><input id="steer-l5" type="number" min="-95" max="-50" value="-75"></label>
+              <label class="field"><span data-i18n="steer_l2">2.4 GHz Threshold (dBm)</span><input id="steer-l2" type="number" min="-95" max="-50" value="-67"></label>
+              <label class="field"><span data-i18n="steer_delta">RSSI Delta (dB)</span><input id="steer-delta" type="number" min="2" max="20" value="7"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="steer-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                <label class="check-lbl"><input id="steer-btm" type="checkbox" checked> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+                <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+              </div>
+            </form>
+          </article>
+          <article class="card">
             <div class="card-head">
               <h2 data-i18n="rf_title">On-Demand RF Channel Scan</h2>
               <div class="row-gap">
@@ -534,7 +563,19 @@
                     <option value="256">256 KiB</option>
                   </select>
                 </label>
-                <div class="row-gap"><button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button></div>
+                <label class="field"><span data-i18n="sys_logip">Remote Syslog IP</span><input id="sys-logip" type="text" maxlength="15" placeholder="Optional NAS IP"></label>
+                <label class="field"><span data-i18n="sys_logport">Syslog Port</span><input id="sys-logport" type="number" min="1" max="65535" value="514"></label>
+                <label class="field"><span data-i18n="sys_logproto">Syslog Proto</span>
+                  <select id="sys-logproto">
+                    <option value="udp">UDP</option>
+                    <option value="tcp">TCP</option>
+                  </select>
+                </label>
+                <div class="row-gap">
+                  <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button>
+                  <button id="upd-check-btn" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
+                  <span id="upd-status" class="muted mono"></span>
+                </div>
               </form>
             </article>
             <article class="card">
@@ -636,9 +677,25 @@
               <p class="muted" data-i18n="bk_desc">Download an archive of /etc/config, SSH keys, firewall &amp; sysctl settings, jump to firmware flash, or reboot.</p>
               <div class="row-gap">
                 <button id="bk-btn" type="button" class="btn btn-primary" data-i18n="bk_btn">Download Backup (.tar.gz)</button>
+                <button id="diag-anon-btn" type="button" class="btn" data-i18n="diag_anon_btn">Export Anonymized Diag</button>
                 <a href="/cgi-bin/luci/admin/system/flashops" class="btn" data-i18n="flash_luci">Flash Firmware (LuCI)</a>
                 <button id="reboot-btn" type="button" class="btn btn-danger" data-i18n="reboot_btn">Reboot Router</button>
               </div>
+              <div class="led-row">
+                <input id="restore-file" type="file" accept=".tar.gz,.tgz" aria-label="Select backup archive">
+                <button id="restore-btn" type="button" class="btn btn-sm btn-danger" data-i18n="restore_btn">Restore Backup (60s Guard)</button>
+              </div>
+            </article>
+          </div>
+          <div class="grid-2">
+            <article class="card">
+              <h2 data-i18n="tls_title">Custom HTTPS Certificate (PEM)</h2>
+              <p class="muted" data-i18n="tls_desc">Upload a custom uhttpd X.509 certificate and private key (protected by 60s Config Guard).</p>
+              <form id="tls-form">
+                <label class="field"><span data-i18n="tls_cert_lbl">Certificate PEM</span><textarea id="tls-cert" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+                <label class="field"><span data-i18n="tls_key_lbl">Private Key PEM</span><textarea id="tls-key" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="tls_upload_btn">Upload TLS Cert (60s Guard)</button>
+              </form>
             </article>
           </div>
           <div class="grid-2">
@@ -711,6 +768,13 @@
       <button id="wt-reset-btn" type="button" class="btn btn-sm" data-i18n="wt_reset">Reset Stats</button>
       <button value="cancel" class="btn btn-primary" data-i18n="close">Close</button>
     </form>
+  </dialog>
+
+  <dialog id="cmdk-dialog" class="wt-dialog" closedby="any" aria-labelledby="cmdk-title">
+    <h1 id="cmdk-title" data-i18n="cmdk_title">Quick Command Palette</h1>
+    <input id="cmdk-input" type="search" class="search-in" style="width:100%;max-width:none;margin-bottom:10px;" placeholder="Type tab, client, or action..." data-i18n-placeholder="cmdk_ph">
+    <div id="cmdk-list" class="ports-list" style="max-height:280px;overflow:auto;"></div>
+    <form method="dialog" class="dlg-actions"><button value="cancel" class="btn btn-sm" data-i18n="close">Close</button></form>
   </dialog>
 
   <div id="toast-region" class="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>

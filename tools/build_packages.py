@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Pure-Python OpenWrt .ipk & non-destructive upgrade bundle builder.
+
+Builds:
+  1. i29prod_<ver>_mips_mips32.ipk   (when --bin ELF is provided / exists)
+  2. luci-app-i29-pro_<ver>_all.ipk  (with esbuild/Python-minified /www/pro/)
+  3. i29-pro-upgrade-<ver>.tar.gz    (1-command non-destructive router updater)
+
+No opkg/dpkg-deb binary is required; generated .ipk archives match OpenWrt
+19.07.1 / tools/install_ipk.sh container layout (./debian-binary, ./data.tar.gz,
+./control.tar.gz).
+"""
+
+import argparse
+import io
+import os
+import re
+import shutil
+import struct
+import sys
+import tarfile
+import tempfile
+import time
+from typing import Dict, List, Optional, Tuple
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+import minify_pro  # noqa: E402
+
+
+EXEC_PATHS = {
+    "etc/init.d/i29prod",
+    "etc/rc.button/reset",
+    "usr/libexec/rpcd/i29pro",
+    "usr/sbin/i29prod",
+    "usr/sbin/i29-health-guard.sh",
+    "www/cgi-bin/metrics",
+    "www/cgi-bin/status.json",
+}
+
+
+def detect_version(c_path: str) -> str:
+    try:
+        txt = open(c_path, "r", encoding="utf-8").read()
+        m = re.search(r'#define\s+I29PROD_VERSION\s+"([^"]+)"', txt)
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    return "1.3.0"
+
+
+def verify_mips32_be_elf(path: str) -> None:
+    data = open(path, "rb").read()
+    if len(data) < 40 or data[:4] != b"\x7fELF":
+        raise ValueError(f"{path}: not an ELF binary")
+    if data[4] != 1 or data[5] != 2:
+        raise ValueError(f"{path}: expected ELF32 big-endian (class={data[4]}, data={data[5]})")
+    e_mach = struct.unpack_from(">H", data, 18)[0]
+    e_flags = struct.unpack_from(">I", data, 36)[0]
+    if e_mach != 8:
+        raise ValueError(f"{path}: expected EM_MIPS (8), got {e_mach}")
+    if e_flags & 0x04000000:
+        raise ValueError(f"{path}: MIPS16 ASE bit is set in e_flags=0x{e_flags:08x}")
+
+
+def _tar_gz_bytes(entries: List[Tuple[str, bytes, int]], mtime: int) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+        seen_dirs = set()
+        for rel, data, mode in sorted(entries, key=lambda x: x[0]):
+            arc = "./" + rel.lstrip("./")
+            parts = arc.split("/")[1:-1]
+            cur = "."
+            for part in parts:
+                cur = cur + "/" + part
+                if cur not in seen_dirs:
+                    seen_dirs.add(cur)
+                    di = tarfile.TarInfo(cur)
+                    di.type = tarfile.DIRTYPE
+                    di.mode = 0o755
+                    di.uid = 0
+                    di.gid = 0
+                    di.uname = "root"
+                    di.gname = "root"
+                    di.mtime = mtime
+                    tf.addfile(di)
+            ti = tarfile.TarInfo(arc)
+            ti.type = tarfile.REGTYPE
+            ti.size = len(data)
+            ti.mode = mode
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = mtime
+            tf.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def _write_ipk(
+    out_path: str,
+    control_fields: Dict[str, str],
+    files: List[Tuple[str, bytes, int]],
+    mtime: int,
+) -> int:
+    installed_kb = max(1, (sum(len(d) for _, d, _ in files) + 1023) // 1024)
+    ctrl_lines = [f"{k}: {v}" for k, v in control_fields.items()]
+    ctrl_lines.append(f"Installed-Size: {installed_kb}")
+    ctrl_bytes = ("\n".join(ctrl_lines) + "\n").encode("utf-8")
+
+    data_tgz = _tar_gz_bytes(files, mtime)
+    ctrl_tgz = _tar_gz_bytes([("control", ctrl_bytes, 0o644)], mtime)
+    deb_bin = b"2.0\n"
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+        for name, blob in (
+            ("./debian-binary", deb_bin),
+            ("./data.tar.gz", data_tgz),
+            ("./control.tar.gz", ctrl_tgz),
+        ):
+            ti = tarfile.TarInfo(name)
+            ti.type = tarfile.REGTYPE
+            ti.size = len(blob)
+            ti.mode = 0o644
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = mtime
+            tf.addfile(ti, io.BytesIO(blob))
+
+    raw = buf.getvalue()
+    with open(out_path, "wb") as fh:
+        fh.write(raw)
+    return len(raw)
+
+
+def collect_luci_files(repo_root: str, use_esbuild: bool) -> List[Tuple[str, bytes, int]]:
+    src_root = os.path.join(repo_root, "luci-app-i29-pro")
+    pro_src = os.path.join(src_root, "www", "pro")
+    entries: List[Tuple[str, bytes, int]] = []
+
+    with tempfile.TemporaryDirectory() as tmp:
+        pro_min = os.path.join(tmp, "pro")
+        minify_pro.minify_dir(pro_src, pro_min, use_esbuild=use_esbuild)
+
+        for root, _, fnames in os.walk(src_root):
+            for fn in sorted(fnames):
+                full = os.path.join(root, fn)
+                rel = os.path.relpath(full, src_root).replace(os.sep, "/")
+                if rel == "etc/init.d/i29prod":
+                    continue  # Packaged inside i29prod_*.ipk
+                if rel.startswith("www/pro/"):
+                    min_path = os.path.join(pro_min, os.path.relpath(full, pro_src))
+                    data = open(min_path, "rb").read()
+                else:
+                    data = open(full, "rb").read()
+                mode = 0o755 if rel in EXEC_PATHS else 0o644
+                entries.append((rel, data, mode))
+
+    guard_path = os.path.join(repo_root, "tools", "i29-health-guard.sh")
+    if os.path.isfile(guard_path):
+        entries.append(("usr/sbin/i29-health-guard.sh", open(guard_path, "rb").read(), 0o755))
+
+    return entries
+
+
+UPGRADE_SH = """#!/bin/sh
+# Non-destructive Tenda i29 Pro stack upgrader (preserves /etc/config, SSH keys, Wi-Fi).
+set -e
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ARCH=$(uname -m || true)
+case "$ARCH" in
+	mips*) ;;
+	*) echo "WARN: unexpected arch '$ARCH' (expected mips)" >&2 ;;
+esac
+
+FREE_KB=$(df -k /overlay 2>/dev/null | awk 'NR==2{print $4}')
+[ -n "$FREE_KB" ] && [ "$FREE_KB" -lt 350 ] && {
+	echo "ERR: insufficient free /overlay (${FREE_KB} KiB < 350 KiB)" >&2
+	exit 1
+}
+
+echo "=== Stopping i29prod cleanly ==="
+[ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod stop 2>/dev/null || true
+killall i29prod 2>/dev/null || true
+
+for ipk in "$HERE"/*.ipk; do
+	[ -f "$ipk" ] || continue
+	echo "=== Extracting $(basename "$ipk") ==="
+	tar -xzOf "$ipk" ./data.tar.gz | tar -xz -C /
+done
+
+for p in /usr/sbin/i29prod /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/rc.button/reset /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
+	[ -f "$p" ] && chmod 755 "$p"
+done
+
+rm -rf /tmp/luci-* /var/run/luci-indexcache 2>/dev/null || true
+/etc/init.d/rpcd restart 2>/dev/null || true
+[ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod enable 2>/dev/null || true
+[ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod start 2>/dev/null || true
+
+sleep 2
+echo "=== Post-upgrade verification ==="
+ubus call i29prod getStats 2>/dev/null || true
+ubus call i29pro getHealth 2>/dev/null || true
+df -h /overlay 2>/dev/null || true
+echo "Upgrade complete (no reboot performed)."
+"""
+
+
+def build_upgrade_bundle(
+    out_path: str,
+    ipk_paths: List[str],
+    mtime: int,
+) -> int:
+    entries: List[Tuple[str, bytes, int]] = []
+    for p in ipk_paths:
+        if os.path.isfile(p):
+            entries.append(("i29-pro-upgrade/" + os.path.basename(p), open(p, "rb").read(), 0o644))
+    entries.append(("i29-pro-upgrade/upgrade.sh", UPGRADE_SH.encode("utf-8"), 0o755))
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+        for arc, data, mode in sorted(entries, key=lambda x: x[0]):
+            ti = tarfile.TarInfo(arc)
+            ti.type = tarfile.REGTYPE
+            ti.size = len(data)
+            ti.mode = mode
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = mtime
+            tf.addfile(ti, io.BytesIO(data))
+    raw = buf.getvalue()
+    with open(out_path, "wb") as fh:
+        fh.write(raw)
+    return len(raw)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Build OpenWrt .ipk packages and non-destructive upgrade bundle")
+    ap.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "dist"), help="Output directory")
+    ap.add_argument("--version", default="", help="Package version (defaults to I29PROD_VERSION)")
+    ap.add_argument("--bin", default=os.path.join(REPO_ROOT, "src", "i29prod", "i29prod"), help="Compiled i29prod MIPS32-BE binary")
+    ap.add_argument("--use-esbuild", action="store_true", help="Allow npx esbuild when minifying /www/pro/")
+    ap.add_argument("--no-daemon", action="store_true", help="Skip i29prod_*.ipk even if --bin exists")
+    args = ap.parse_args()
+
+    ver = args.version or detect_version(os.path.join(REPO_ROOT, "src", "i29prod", "i29prod.c"))
+    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))
+    os.makedirs(args.out_dir, exist_ok=True)
+    built_ipks: List[str] = []
+
+    if not args.no_daemon and os.path.isfile(args.bin):
+        verify_mips32_be_elf(args.bin)
+        daemon_ipk = os.path.join(args.out_dir, f"i29prod_{ver}_mips_mips32.ipk")
+        init_src = os.path.join(REPO_ROOT, "luci-app-i29-pro", "etc", "init.d", "i29prod")
+        daemon_files = [
+            ("usr/sbin/i29prod", open(args.bin, "rb").read(), 0o755),
+            ("etc/init.d/i29prod", open(init_src, "rb").read(), 0o755),
+        ]
+        sz = _write_ipk(
+            daemon_ipk,
+            {
+                "Package": "i29prod",
+                "Version": ver,
+                "Depends": "libc, libubus, libubox",
+                "Section": "net",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Native C ubus telemetry daemon and Prometheus exporter for Tenda i29 V1.0",
+            },
+            daemon_files,
+            mtime,
+        )
+        built_ipks.append(daemon_ipk)
+        print(f"Built {daemon_ipk} ({sz:,} B)")
+    else:
+        print(f"Skipping i29prod .ipk (--bin not present at {args.bin})")
+
+    luci_ipk = os.path.join(args.out_dir, f"luci-app-i29-pro_{ver}_all.ipk")
+    luci_files = collect_luci_files(REPO_ROOT, use_esbuild=args.use_esbuild)
+    sz_luci = _write_ipk(
+        luci_ipk,
+        {
+            "Package": "luci-app-i29-pro",
+            "Version": ver,
+            "Depends": "uhttpd, rpcd, luci-base",
+            "Section": "luci",
+            "Priority": "optional",
+            "Architecture": "all",
+            "Maintainer": "tenda-i29-OpenWRT",
+            "Description": "Tenda i29 V1.0 Pro hardware console (/pro/), rpcd backend, LuCI view & health guard",
+        },
+        luci_files,
+        mtime,
+    )
+    built_ipks.append(luci_ipk)
+    print(f"Built {luci_ipk} ({sz_luci:,} B, {len(luci_files)} files)")
+
+    bundle_path = os.path.join(args.out_dir, f"i29-pro-upgrade-{ver}.tar.gz")
+    sz_bundle = build_upgrade_bundle(bundle_path, built_ipks, mtime)
+    print(f"Built {bundle_path} ({sz_bundle:,} B)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

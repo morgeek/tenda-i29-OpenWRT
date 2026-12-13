@@ -22,7 +22,8 @@
 					"createBackup", "setMetricsToken", "configureGuestSsid", "rebootSystem",
 					"serviceAction", "manageSshKey", "setRootPassword", "setWebhookUrl",
 					"setSystemSettings", "setLanDns", "setWifiTuning", "saveCrontab",
-					"setButtonAction", "setStormControl", "reclaimApModules"
+					"setButtonAction", "setStormControl", "reclaimApModules",
+					"manageKnownMacs", "setBandSteering", "restoreBackup", "uploadTlsCert"
 				]
 			}
 		}

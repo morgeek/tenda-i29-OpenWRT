@@ -141,6 +141,31 @@ static void test_scheduler_prom_and_health(void)
 	assert(strcmp(buf, "Home\\\"WiFi\\\\6\\nAP") == 0);
 }
 
+static void test_ping_parser(void)
+{
+	struct ping_stat ps;
+	const char *ok_out =
+		"PING 1.1.1.1 (1.1.1.1): 56 data bytes\n"
+		"64 bytes from 1.1.1.1: seq=0 ttl=57 time=4.120 ms\n"
+		"64 bytes from 1.1.1.1: seq=1 ttl=57 time=5.620 ms\n"
+		"--- 1.1.1.1 ping statistics ---\n"
+		"3 packets transmitted, 3 packets received, 0% packet loss\n"
+		"round-trip min/avg/max = 4.120/4.870/5.620 ms\n";
+
+	parse_ping_output(ok_out, &ps);
+	assert(ps.ok && ps.loss_pct == 0);
+	assert(ps.rtt_ms > 4.86 && ps.rtt_ms < 4.88);
+	assert(ps.jitter_ms > 1.49 && ps.jitter_ms < 1.51);
+
+	const char *loss_out =
+		"3 packets transmitted, 0 packets received, 100% packet loss\n";
+	parse_ping_output(loss_out, &ps);
+	assert(!ps.ok && ps.loss_pct == 100);
+
+	parse_ping_output("", &ps);
+	assert(!ps.ok && ps.loss_pct == 100);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -151,6 +176,7 @@ int main(void)
 	test_mtlk_and_gswip_parsers();
 	test_ring_buffer_wraparound();
 	test_scheduler_prom_and_health();
-	printf("i29prod unit tests PASSED (5/5 suites, ASan/UBSan clean).\n");
+	test_ping_parser();
+	printf("i29prod unit tests PASSED (6/6 suites, ASan/UBSan clean).\n");
 	return 0;
 }
