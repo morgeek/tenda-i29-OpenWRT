@@ -1153,7 +1153,7 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 	mbedtls_x509write_csr_set_key(&req, &dpk);
 	if (mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
 		goto done;
-	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, 0, san_der, san_len) != 0)
+	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, san_der, san_len) != 0)
 		goto done;
 
 	der_len = mbedtls_x509write_csr_der(&req, csr_der, sizeof(csr_der),
