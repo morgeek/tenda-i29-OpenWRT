@@ -1,0 +1,188 @@
+# U-Boot recovery path without UART — analysis (M7 gate G2, task T21)
+
+**Date:** 2026-12-14. **Method:** static analysis of read-only dumps of the i29 V1.0 boot loader,
+following [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md). Nothing was written
+to the router's flash; no image was sent to the router. Dumps, the decompressed U-Boot, its symbol
+list and the annotated disassembly stay **outside Git** on the maintainer's machine
+(`~/Desktop/i29-dumps/`, report `T21_findings.md`).
+
+## Verdict
+
+**Recovery without UART: plausible, strongly supported by static analysis — not yet proven on the
+device.** The i29 U-Boot runs a Tenda raw-Ethernet upgrade listener (EtherType `0x5151`/`0x5252`)
+for ~5 s at **every** power-on, after the autoboot countdown and before `bootcmd`. No button, GPIO
+or env flag is needed, and the path never writes below flash offset `0x100000` (`uboot`,
+`ubootconfigA/B`, `calibration` are safe). It therefore recovers from any bad kernel or rootfs,
+including one that hangs, as long as `mtd1` and the environment are intact.
+
+G2 should only be declared **held** after the live confirmation of [§ Next steps](#next-steps)
+(handshake answered on a LAN port, and a full transfer of a known-good factory image).
+
+## Inputs
+
+| MTD | Name (`/proc/mtd`) | Size | SHA-256 (router = Mac copy = 2026-12-12 backup) |
+|---|---|---|---|
+| `mtd1` | uboot | 512 KiB | `b73429de9a51c2d5dbfea75162a032ce4cccea0a2a8d67b6968c9ea463d32117` |
+| `mtd2` | ubootconfigA | 128 KiB | `d5c3617f5ea9844555579d465b6253f318baf250e764435d639f84a9d90bfb0c` |
+| `mtd3` | ubootconfigB | 128 KiB | `21523f5a6f296e61c8c6bdfa16540f3c82d98d0799f75fa69a42fda03eb0c258` |
+
+`/proc/cmdline` carries `active_bank=` and `update_chk=` with **empty** values; `fw_printenv` is not
+installed on the router.
+
+### `mtd1` layout
+
+| Offset | Content |
+|---|---|
+| `0x0` | 1st stage: `U-Boot 2010.06-dirty-LANTIQ-v-2.3.149` |
+| `0x6000` | uImage "u-boot image", LZMA, load/entry `0xa0400000` → **`U-Boot 2016.07-INTEL-v-3.1.177` (Feb 01 2021)** |
+| `0x26000` | uImage "GPHY Firmware" |
+
+The decompressed second stage is position-independent and keeps a `.dynsym` table (592 named
+symbols), so the Tenda functions below carry their real names. Addresses are link addresses
+(base `0xa0400000`).
+
+### Flash map (derived from `/proc/mtd` sizes, in order)
+
+| Range | Partition |
+|---|---|
+| `0x000000–0x080000` | uboot |
+| `0x080000–0x0A0000` / `0x0A0000–0x0C0000` | ubootconfigA / ubootconfigB |
+| `0x0C0000–0x100000` | calibration |
+| `0x100000–0x300000` | kernel |
+| `0x300000–0xF00000` | rootfs (12 MiB), with rootfs_data JFFS2 at `0xC00000–0xF00000` |
+| `0xF00000–0x1000000` | res |
+
+## Answers to the Step 3 checklist
+
+### 1. Does a network upgrade mode exist? — **Yes (high confidence)**
+
+- `net_loop` mode `0xe` (`0xa042f7b4`) prints `Wait for upgrade... use GRX500-Switch` and, at the
+  end of the window, `tenda upgrade timeout.`
+- Its receive dispatcher (`0xa042f328`) routes EtherType **`0x5151`** to `upgrade_request`
+  (`0xa04317f0`) and **`0x5252`** to `upgrade_data_handler` (`0xa0431184`).
+- Engine: `upgrade_update_state_machine` (`0xa0431608`; strings `Upgrade overtime`,
+  `Tenda upgrade success`, `upgrade flashing: 0x%x--0x%x`), writer `upgrade_flashing`
+  (`0xa0431470`), image handling `upgrade_img` (`0xa040ec30`), LED feedback
+  `upgrade_led_blink`/`upgrade_led_on`, `set_tenda_env_safe` (`0xa040f1d0`).
+- Same strings as the Tenda TX9 Pro log quoted in [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md) §5.
+
+### 2. Trigger — **every boot, unconditional (high confidence)**
+
+- `autoboot_command` (`0xa040ba50`) runs the `Hit ESC to stop autoboot` countdown (`bootdelay=5`).
+  When it expires without ESC, it calls `net_loop(0xe)` (`0xa040baa4`).
+- Listen window: 10 × 500 ms = **~5 s** (counter initialised to 10 at `0xa043be28`), then `bootcmd`
+  (`run flash_flash`) runs.
+- No reset button, GPIO, env variable or kernel-check result is consulted. The listener is skipped
+  only with `bootdelay=-1` or ESC on the serial console.
+- Once a valid request is received, U-Boot no longer boots: it stays in upgrade mode until success
+  or failure, then loops forever (LED blinking = success, solid = failure). A **manual power cycle**
+  is required afterwards.
+
+### 3. Protocol and addressing — **raw Ethernet, no IP/TFTP/HTTP (high confidence on the layout)**
+
+- Interface: the GRX500 switch (`GRX500-Switch`). Which front ports are active in U-Boot is **not
+  determined** — start with a LAN port.
+- Router source MAC: `ethaddr` from the environment (Tenda OUI `58:D9:D5`). It learns the PC's MAC
+  from the request; data frames must be sent unicast to the router's MAC.
+
+Payload layout (offsets after the 14-byte Ethernet header):
+
+| Offset | Type | Meaning |
+|---|---|---|
+| `0x00` | char[] | `"TENDA_UPGRADE\0"` (checked) |
+| `0x20` | u16 | chunk counter (filled by the router in its acks) |
+| `0x22` | u16 | type — PC → router: `1` request, `2` data, `4` success, `5` error; router → PC: `0x0d` ack, `4` final success, `5` final failure |
+| `0x24` | u16 | `2` = last chunk |
+| `0x26` | u16 | `restore_flag` (request only, see §4) |
+| `0x4c` | u8[≤0x400] | data |
+| `0x44c` | u16 | chunk length |
+
+Exchange:
+
+1. PC → router, EtherType `0x5151`, type `1` (request).
+2. Router → PC, `0x5151` ack: the first `0x26` payload bytes echoed with type `0x0d`
+   (frame length `0x34`).
+3. PC → router, EtherType `0x5252`, type `2`, ≤ 1 KiB per frame; each chunk is acked.
+   Chunks are **appended in arrival order** — no offset field, no sequence check: a retransmitted
+   chunk is appended twice, so the sender must not retransmit blindly.
+4. Last chunk flagged with `2` at `0x24`; the router then flashes and reports `4`/`5`.
+
+Timeouts: 15 s without completion resets the transfer; after 4 resets → `Upgrade overtime`
+(failure, nothing flashed). The 15 s timer does **not** appear to be re-armed per packet, so the
+whole transfer may have to fit in one 15 s window (medium confidence): ~14 000 acked 1 KiB frames
+for a 14 MiB image, i.e. ≲ 1 ms per round trip — feasible on wired GbE with a raw-socket sender,
+to be measured.
+
+### 4. Accepted image and regions written — **high confidence**
+
+- Received into RAM at `loadaddr` `0x80800000`; **no size limit** is enforced.
+- Expected format: the Tenda 64-byte external wrapper + payload, i.e. the **official `.bin` as is**
+  (see `AGENTS.md` image format). The wrapper is **not verified** on this path: `hcrc`, size, `dcrc`
+  and name are only printed; magic `0x27051956` and CRC poly `0xebb480e0` are not used.
+- Normal firmware (`image+0x40` ≠ `0x48844884`): `image+0x40..` is written at flash **`0x100000`**
+  (kernel then rootfs, matching the `.bin` layout).
+  - `restore_flag = 0`: erases `0x100000–0xD00000` — kernel + rootfs, including the first 1 MiB of
+    `rootfs_data`.
+  - `restore_flag ≠ 0`: erases `0x100000–0xF00000` — all of kernel/rootfs/rootfs_data (clean
+    overlay; recommended for recovery).
+  - The kernel uImage CRC is only checked at the next boot, by `bootm`.
+- Payload starting with `0x48844884` (Tenda boot-loader block): U-Boot would run
+  `spi_nand erase/write.raw` at offset 0, but that command does not exist in this build (see the
+  command table), so the upgrade fails. **The boot loader cannot be rewritten over the network.**
+- **Never written by this path:** `0x000000–0x100000` (uboot, ubootconfigA/B, calibration).
+- Risk: an oversized image would be written past `0xF00000` into `res` without erasing it first.
+  The sender must refuse anything larger than `0xE00000` bytes after the wrapper.
+- No PC-side tool name was found in U-Boot; the protocol (PC can report an error, type `5`)
+  suggests a Tenda factory utility. An open re-implementation is straightforward (raw socket).
+
+### 5. `ubootconfigA/B` — **two copies of one environment, not dual image (high confidence)**
+
+- Standard redundant environment: CRC32 over `0x2000` bytes + flag byte; both CRCs valid. Copy A
+  flag `0x12` (current), copy B flag `0x03` (older: default MAC, no Tenda factory variables).
+- Relevant variables (A): `bootdelay=5`, `bootcmd=run flash_flash`, `ipaddr=192.168.1.1`,
+  `serverip=192.168.1.66`, TFTP macros `update_kernel` / `update_rootfs` (serial console only),
+  `RestoreFlag=1` and factory-test flags.
+- No boot counter, no `active_bank`/`img_valid` logic: `active_bank` and `update_chk` are empty
+  values only passed to the kernel command line; no U-Boot code reads `RestoreFlag`.
+- 34 commands in the `U_BOOT_CMD` table, among them `sf`, `tftpboot`, `upgrade` (Intel UBI copy),
+  `bootm`, env commands; **no** `spi_nand`, `nand`, `httpd`, `watchdog` or `bootcount`.
+
+### 6. A kernel that loads but hangs — **recoverable by power cycle (high confidence, static)**
+
+U-Boot has no watchdog and no boot counter, but none is needed: the listener runs **before**
+`bootcmd` at every power-on. Power-cycle, then send the `0x5151` request inside the ~5 s window that
+opens after the ~5 s countdown. This does **not** cover a damaged `mtd1` or environment (UART or
+SPI programmer only — the network path cannot write them, which is also what makes it safe).
+
+## Recovery procedure (to be validated, not yet tested)
+
+1. PC wired directly to a **LAN** port; nothing else on that port. Know the router's MAC
+   (label / `ethaddr`).
+2. Sender (to be written, raw socket, root): build the request frame (§3) with
+   `restore_flag = 1`; prepare the **official Tenda `.bin`** (or a Pro image with the same layout);
+   refuse it if `size − 0x40 > 0xE00000`.
+3. Power-cycle the router; from ~4.5 s after power-on, send the type-1 request every ~200 ms until a
+   `0x5151` type-`0x0d` ack arrives (the window lasts ~5 s).
+4. Stream the image in ≤ 1 KiB `0x5252` chunks, each waiting for its ack (no blind retransmit), last
+   one flagged `2`, as fast as possible (15 s budget).
+5. Wait for the final `4` (success; LED blinking) or `5` (failure; LED solid), then power-cycle.
+
+## Next steps
+
+1. **Passive capture (Step 4 of the guide):** `tcpdump -i <if> -e -w boot.pcap` while power-cycling
+   — shows which port is live and the router's frames, if any (the listener may stay silent until
+   asked).
+2. **Handshake-only test (safe by analysis):** send one type-1 request and expect the `0x0d` ack;
+   send no data → `Upgrade overtime` after 4 × 15 s, **nothing erased**, then power-cycle. Erasing
+   only starts after the last chunk (to be re-checked in `upgrade_flashing` before the test).
+3. Write the sender (`tools/`) and measure whether 14 MiB fits in 15 s; if not, re-read the timer
+   logic before any full transfer.
+4. First full transfer with the **factory** image only. Then the lead decides on G2.
+
+## Evidence
+
+Offsets, strings, function addresses and the annotated disassembly excerpts (`autoboot_command`,
+`net_loop` mode `0xe`, the `0x5151`/`0x5252` dispatcher, `upgrade_request`,
+`upgrade_data_handler`, `upgrade_update_state_machine`, `upgrade_flashing`) are in
+`T21_findings.md` §6.1–6.7 next to the dumps, outside the repository (no binary-derived code in
+Git).
