@@ -94,6 +94,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 | [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) | Authoritative binary proofs, live measurements & boot invariants |
 | [`AGENTS.md`](AGENTS.md) | Contributor rules, MIPS32 ABI & recovery references |
 | [`docs/PRO_STACK_AND_DEPLOYMENT.md`](docs/PRO_STACK_AND_DEPLOYMENT.md) | `.ipk` SHA-256 inventory, post-flash steps & firmware builder |
+| [`docs/FIRMWARE_DISTRIBUTION_SPEC.md`](docs/FIRMWARE_DISTRIBUTION_SPEC.md) | Turnkey `i29_pro.bin` distribution architecture, backlog (T1–T8) & UART flash gate |
 | [`docs/FACTORY_VS_PRO_COMPARISON.md`](docs/FACTORY_VS_PRO_COMPARISON.md) | Full `iperf3`, RPS CPU/IRQ, thermal & RPC benchmarks |
 | [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md) | SoC, `mtdparts`, switch split, Wi-Fi 6 & PPA details |
 | [`docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda `0x40` header, `0xebb480e0` CRC, upload & config format |
