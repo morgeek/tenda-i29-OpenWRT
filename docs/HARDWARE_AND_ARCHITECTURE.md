@@ -16,20 +16,21 @@ Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combini
 
 ## 2. SPI NOR Flash Partitioning (`16 MiB`)
 
-Confirmed via `/proc/mtd` and `/proc/cmdline` (`spi32766.1`):
+Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` (`spi32766.1`), and raw `mtd0..mtd8` dumps (see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](./FLASH_LAYOUT_AND_UBOOT_NOTES.md) for byte-level verification):
 
-| MTD | Name | Size | Purpose | Touched by Web Flash? |
-|---|---|---|---|---|
-| `mtd0` | `spi32766.1` | `16 MiB` (`0x01000000`) | Full raw SPI NOR flash | — |
-| `mtd1` | `uboot` | `512 KiB` (`0x00080000`) | Bootloader | **No** |
-| `mtd2` | `ubootconfigA` | `128 KiB` (`0x00020000`) | U-Boot environment A | **No** |
-| `mtd3` | `ubootconfigB` | `128 KiB` (`0x00020000`) | U-Boot environment B | **No** |
-| `mtd4` | `calibration` | `256 KiB` (`0x00040000`) | Radio Wi-Fi 6 calibration & MAC addresses | **No** |
-| `mtd5` | `kernel` | `2 MiB` (`0x00200000`) | Internal Linux `4.9.206` uImage | Yes (`0x40..0x200040`) |
-| `mtd6` | `rootfs` | `12 MiB` (`0x00c00000`) | SquashFS `/rom` + dynamic JFFS2 split | Yes (`0x200040..EOF`) |
-| `mtd7` | `rootfs_data` | `3 MiB` (`0x00300000`) | Writable JFFS2 `/overlay` (dynamically split after SquashFS) | Erased only up to image length |
-| `mtd8` | `res` | `1 MiB` (`0x00100000`) | Reserved flash region | **No** |
+| MTD | Name | Offset | Size | Purpose | Touched by Web Flash? |
+|---|---|---|---|---|---|
+| `mtd0` | `spi32766.1` | `0x000000` | `16 MiB` (`0x01000000`) | Full raw SPI NOR flash (`64 KiB` eraseblock) | — |
+| `mtd1` | `uboot` | `0x000000` | `512 KiB` (`0x00080000`) | Bootloader (SPL + LZMA `U-Boot 2016.07` + GPHY FW; `320 KiB` trailing `0xFF`) | **No** |
+| `mtd2` | `ubootconfigA` | `0x080000` | `128 KiB` (`0x00020000`) | Active U-Boot environment (not a dual-OS bank) | **No** |
+| `mtd3` | `ubootconfigB` | `0x0A0000` | `128 KiB` (`0x00020000`) | Backup/older U-Boot environment (not a dual-OS bank) | **No** |
+| `mtd4` | `calibration` | `0x0C0000` | `256 KiB` (`0x00040000`) | Gzip (`1f 8b`) radio Wi-Fi 6 calibration & MAC addresses | **No** |
+| `mtd5` | `kernel` | `0x100000` | `2 MiB` (`0x00200000`) | Internal Linux `4.9.206` uImage (`~20 KiB` free headroom) | Yes (`0x40..0x200040`) |
+| `mtd6` | `rootfs` | `0x300000` | `12 MiB` (`0x00c00000`) | SquashFS `/rom` (`0x300000..0xBBFFFF`, `8,960 KiB`); `0xBC0000..0xCFFFFF` (`1.25 MiB`) is `0xFF` | Yes (`0x200040..EOF`) |
+| `mtd7` | `rootfs_data` | `0xD00000` | `3 MiB` (`0x00300000`) | Writable JFFS2 `/overlay` (`0xD00000..0xFFFFFF`, **overlaps `mtd8`**) | Erased only up to image length |
+| `mtd8` | `res` | `0xF00000` | `1 MiB` (`0x00100000`) | Aliases top `1 MiB` of `mtd7` (`/overlay` JFFS2 blocks) — **NEVER ERASE** | **No** |
 
+> **Critical Overlap (`mtd7` / `mtd8`):** Live `/sys/class/mtd/mtd7` spans `0xD00000..0xFFFFFF`, physically overlapping `mtd8` (`0xF00000..0xFFFFFF`). Never erase or write `mtd8`, or you will destroy the upper `1 MiB` of `/overlay`.
 > Always dump `mtd0..mtd4` and `mtd8` over SSH/Telnet and verify SHA-256 checksums before modifying flash.
 
 ---
@@ -63,5 +64,6 @@ Confirmed via `/proc/mtd` and `/proc/cmdline` (`spi32766.1`):
 ## 5. Recovery & Safety Interfaces
 
 - **Serial Console:** `ttyLTQ0` (`115200 8N1`, 3.3 V USB-TTL, TX/RX/GND only — never connect VCC) on candidate header **`J4`** (see [`i29-pcb-photos/`](../i29-pcb-photos/)).
+- **Pre-boot `TENDA_UPGRADE` Listener (`net_loop(14)`):** Before booting the kernel, U-Boot (`2016.07-INTEL-v-3.1.177`) listens on Ethernet (`GRX500-Switch`) for custom L2 frames (`0x5151` `"TENDA_UPGRADE"` / `0x5252` data), verifies `0x48844884` via `check_boot_head`, and flashes `0x100000` (`0xC00000` erase when `restore_flag == 0`, `0xE00000` erase when `restore_flag != 0` — leaving `0xF00000..0xFFFFFF` untouched; see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](./FLASH_LAYOUT_AND_UBOOT_NOTES.md)).
 - **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, macros `update_kernel` / `update_rootfs`. Always split a full `.bin` into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before TFTP flashing `rootfs`.
 - **OpenWrt Failsafe:** 2-second boot window (`192.168.1.1/24`) via `reset` button or serial console (`firstboot -y && reboot`).
