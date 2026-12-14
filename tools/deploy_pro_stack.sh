@@ -44,7 +44,16 @@ mkdir -p /root/factory_backup
 [ -f /root/factory_backup/rc.local ] || cp -p /etc/rc.local /root/factory_backup/rc.local
 
 echo "=== 2. Installing Core Pro + LuCI + Material + mbedtls HTTPS packages ==="
-sh "$BASE_DIR/tools/install_ipk.sh" "$BASE_DIR"/packages/*.ipk "$BASE_DIR"/packages/luci/*.ipk
+# First deployment from stock: package defaults replace vendor configs (rpcd, uhttpd, luci...).
+# Re-run on an existing Pro install: keep current configs (e.g. dropbear key-only auth, DHCP),
+# new package defaults are saved as <file>-opkg.
+IPK_OPTS=""
+if [ -f /usr/libexec/rpcd/i29pro ]; then
+	IPK_OPTS="--keep-conf"
+	echo "Existing i29 Pro install detected: preserving package conffiles"
+fi
+# shellcheck disable=SC2086
+sh "$BASE_DIR/tools/install_ipk.sh" $IPK_OPTS "$BASE_DIR"/packages/*.ipk "$BASE_DIR"/packages/luci/*.ipk
 
 if [ "$AP_MODE" = "1" ]; then
 	/etc/init.d/dnsmasq disable 2>/dev/null || true
