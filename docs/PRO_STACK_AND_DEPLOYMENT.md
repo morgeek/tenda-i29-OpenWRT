@@ -70,6 +70,8 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 > sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --debloat --port80
 > ```
 >
+> **Verify on the router after any install or upgrade:** `sh /tmp/pro/tools/verify_on_device.sh` prints an `[OK]/[KO]/[WARN]/[SKIP]` report (services, sniffers bound to `br-lan`, secret file modes, firewall LAN-only rules, HTTPS/redirect lockout, `i29acme` start-up, server-side 2FA probe through `/ubus`, BusyBox `tar` format, `iperf3 --idle-timeout`, `hashlimit`/`recent` modules). Read-only except the 2FA probe (temporary 120 s ubus session; `--no-probe` disables it); it never prints secrets.
+>
 > **Re-running on an existing Pro install is safe for configs:** when `/usr/libexec/rpcd/i29pro` is already present, the installer runs `install_ipk.sh --keep-conf`, so package `conffiles` you changed (`/etc/config/dropbear` key-only SSH, `dhcp`, `uhttpd`, `rpcd`, `luci`…) are kept and the new package defaults are written next to them as `<file>-opkg`. Use `--keep-conf` yourself when calling `install_ipk.sh` manually on a configured router.
 
 1. **Back up MTD partitions (`mtd0..mtd4`, `mtd8`) & `/etc/config/wireless` first** before making any persistent changes (`nc <MAC_IP> <PORT> < /dev/mtdXro` + `sha256sum` verification).

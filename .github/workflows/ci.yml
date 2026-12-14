@@ -35,6 +35,7 @@ jobs:
       - name: Check POSIX shell scripts syntax
         run: |
           sh -n tools/install_ipk.sh
+          sh -n tools/verify_on_device.sh
           sh -n tools/setup_guest_iot_ssid.sh
           sh -n tools/deploy_pro_stack.sh
           sh -n tools/harden_pro.sh

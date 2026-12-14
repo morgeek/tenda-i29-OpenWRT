@@ -176,7 +176,7 @@ Larger programme items (first-boot credentials, dirty-overlay reconciliation, fi
 - **Step 1 (this task):** a written design in the PR: trust-on-first-use pinning of the peer certificate (fingerprint stored with the peer), how to obtain it with the tools available on the router (`uclient-fetch` options, `px5g`, mbedtls), migration of existing peers, UI changes. **No code until the lead agent approves the design.**
 
 ### T15 — Hardware validation of PR #2 🔌 (human)
-Run the checklist in the PR #2 description on the router and report results in the PR.
+On the router: `sh /tmp/pro/tools/verify_on_device.sh` (paste the report in PR #2; it also answers T07's module question), then the 5 manual steps it prints at the end.
 
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
 Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) after T15.
