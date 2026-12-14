@@ -77,6 +77,19 @@ static void test_validators(void)
 	assert(acme_valid_domain("my-ap-01.home.arpa") == 1);
 	assert(acme_valid_domain("localhost") == 0);
 	assert(acme_valid_domain("bad;rm -rf /") == 0);
+	{
+		/* Length cap keeps the SAN DER within the 1-byte 0x81 length form */
+		char longd[260];
+		size_t o = 0;
+		while (o < 190) {
+			memcpy(longd + o, "abcdefghi.", 10);
+			o += 10;
+		}
+		memcpy(longd + o, "com", 4);           /* 193 chars */
+		assert(acme_valid_domain(longd) == 1);
+		memcpy(longd + o, "abcdefghi.com", 14); /* 203 chars */
+		assert(acme_valid_domain(longd) == 0);
+	}
 	assert(acme_valid_domain("foo..bar.com") == 0);
 	assert(acme_valid_domain("-bad.example.com") == 0);
 	assert(acme_valid_domain("*.*.example.com") == 0);

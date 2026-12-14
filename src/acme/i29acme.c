@@ -315,7 +315,9 @@ static int acme_valid_domain(const char *d)
 	if (d[0] == '*' && d[1] == '.')
 		s = d + 2;
 	len = strlen(s);
-	if (len < 3 || len > 253)
+	/* <= 200 incl. "*.": acme_build_san_ext() encodes lengths in the 1-byte 0x81 form,
+	 * which overflows for names close to the 253-char DNS maximum. */
+	if (len < 3 || strlen(d) > 200)
 		return 0;
 	for (i = 0; i < len; i++) {
 		unsigned char c = (unsigned char)s[i];
@@ -799,6 +801,11 @@ static int http_req(const char *method, const char *url,
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "i29acme/1.0 (Tenda-i29-Pro)");
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 45L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
 	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 	curl_easy_setopt(curl, CURLOPT_CAINFO, ACME_CA_BUNDLE);
@@ -1456,6 +1463,13 @@ static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_
 		slen = sizeof(sub) - 1;
 	memcpy(sub, base, slen);
 	sub[slen] = '\0';
+	/* Both go into the query string unescaped: allow only their documented charsets. */
+	if (strspn(sub, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.") != strlen(sub) ||
+	    !cfg->api_token[0] ||
+	    strspn(cfg->api_token, "abcdefABCDEF0123456789-") != strlen(cfg->api_token)) {
+		snprintf(err, err_sz, "Invalid DuckDNS subdomain or token format");
+		return -1;
+	}
 
 	if (add) {
 		snprintf(url, sizeof(url), "https://www.duckdns.org/update?domains=%s&token=%s&txt=%s",
@@ -1627,22 +1641,54 @@ out:
 	return rc;
 }
 
+/* Is `pid` a live i29acme process (not a recycled PID of something else)? */
+static int pid_is_i29acme(long pid)
+{
+	char path[64], comm[32] = "";
+	FILE *fp;
+
+	if (pid <= 1 || (kill((pid_t)pid, 0) != 0 && errno != EPERM))
+		return 0;
+	snprintf(path, sizeof(path), "/proc/%ld/comm", pid);
+	fp = fopen(path, "r");
+	if (!fp)
+		return 1;	/* alive but unknown: stay on the safe side */
+	if (!fgets(comm, sizeof(comm), fp))
+		comm[0] = '\0';
+	fclose(fp);
+	return strncmp(comm, "i29acme", 7) == 0;
+}
+
+/* Single-instance lock: O_EXCL create, reclaiming a stale file at most once. */
 static int acquire_pid_lock(void)
 {
-	FILE *fp = fopen(ACME_PID_PATH, "r");
-	if (fp) {
-		long pid = 0;
-		if (fscanf(fp, "%ld", &pid) == 1 && pid > 1) {
-			if (kill((pid_t)pid, 0) == 0 || errno == EPERM) {
-				fclose(fp);
-				return -1;
-			}
-		}
-		fclose(fp);
-	}
 	char pbuf[32];
+
 	snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
-	return atomic_write_file(ACME_PID_PATH, pbuf, strlen(pbuf), 0644);
+	for (int attempt = 0; attempt < 2; attempt++) {
+		int fd = open(ACME_PID_PATH, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+
+		if (fd >= 0) {
+			ssize_t w = write(fd, pbuf, strlen(pbuf));
+
+			close(fd);
+			return (w == (ssize_t)strlen(pbuf)) ? 0 : -1;
+		}
+		if (errno != EEXIST)
+			return -1;
+		FILE *fp = fopen(ACME_PID_PATH, "r");
+		long pid = 0;
+
+		if (fp) {
+			if (fscanf(fp, "%ld", &pid) != 1)
+				pid = 0;
+			fclose(fp);
+		}
+		if (pid_is_i29acme(pid))
+			return -1;	/* another run is in progress */
+		unlink(ACME_PID_PATH);	/* stale: previous run crashed or PID was recycled */
+	}
+	return -1;
 }
 
 static int cmd_issue_or_renew(int force)
@@ -1704,6 +1750,13 @@ static int cmd_issue_or_renew(int force)
 	/* Load or generate P-256 account key */
 	if (mbedtls_pk_parse_keyfile(&ctx.acct_pk, ACME_ACCT_KEY_PATH, NULL) != 0) {
 		unsigned char acct_pem[2048];
+		/* Only create a key when none exists: overwriting an existing-but-unreadable key
+		 * (transient I/O error, partial write) orphans the ACME account and burns the
+		 * CA's new-account rate limit. */
+		if (access(ACME_ACCT_KEY_PATH, F_OK) == 0) {
+			snprintf(err, sizeof(err), "Existing ACME account key is unreadable; not replacing it");
+			goto fail;
+		}
 		mbedtls_pk_free(&ctx.acct_pk);
 		mbedtls_pk_init(&ctx.acct_pk);
 		if (mbedtls_pk_setup(&ctx.acct_pk, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
