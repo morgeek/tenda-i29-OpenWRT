@@ -49,9 +49,17 @@ patches are the candidate). **i29-specific blockers to check first:**
 4. **Tenda GPL** — ~ Tenda GPL Code Center (<https://tenda.com.cn/downloads/gpl>, page not readable), requests by e-mail to `gpl@tendacn.com` (search-snippet level). No public i29 tarball found. GPL covers GPL parts only: `mtlk` may come as binaries.
 5. **Recovery without UART (gate G2)** — ✔ Tenda TX9 Pro (GRX500) U-Boot 2016.07-INTEL log shows `Wait for upgrade... use GRX500-Switch` / `tenda upgrade timeout` and the same `ubootconfigA/B` layout: <https://forum.openwrt.org/t/tenda-tx9-grx500/137905>. ~ suggests a network upgrade listener at boot on the switch port: **unverified, no documented procedure**. Dual-image failover via `ubootconfigA/B` not confirmed.
 
-## Next steps
+## Next steps (state 2026-12-14, end of day)
 
-1. **Maintainer:** e-mail Tenda's GPL address for the **i29 V1.0** source (kernel 4.9.206 tree + Intel patches, `mtlk`, PPA, build tree), citing the exact firmware version.
-2. **Lead:** browse prpl GitLab/GitHub for `intel_mips` / `feed-intel` and the UGW 7.5.1.x GPL drops; check whether they contain WAV600 sources (and for which kernel).
-3. **Lead (G2, no device risk):** disassemble the i29 U-Boot from a backup of the `uboot` MTD (read-only, kept outside Git) to confirm the `tenda upgrade` network listener: protocol, port, trigger. This decides whether a recovery path without UART exists.
-4. Re-rate this document; until then **M7 = no kernel change**, and M6 (userland modernization on the 4.9.206 kernel) proceeds.
+| # | Step | Owner | State |
+|---|---|---|---|
+| 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
+| 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
+| 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Open** — [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md), worktree `../i29-agents/T21-uboot-recovery`; needs the maintainer's read-only `mtd1-3` dumps. |
+| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI (trimmed config) and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead (next session) | To do — no device risk. Decides "fits as is" vs "re-partition needed". |
+| 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead (next session) | To do. |
+| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | To do after 4–5. |
+| 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
+
+**Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
+stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.
