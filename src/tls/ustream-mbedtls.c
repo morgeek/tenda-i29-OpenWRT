@@ -195,8 +195,14 @@ __hidden int __ustream_ssl_add_ca_crt_file(struct ustream_ssl_ctx *ctx, const ch
 {
 	int ret;
 
+	/*
+	 * ret > 0 is the number of certificates that could not be parsed (e.g. roots on
+	 * P-521/Brainpool curves, disabled in this build): keep the ones that did parse,
+	 * like curl does. Treating any skipped root as fatal left the context without a
+	 * CA chain, so every HTTPS client verification failed.
+	 */
 	ret = mbedtls_x509_crt_parse_file(&ctx->ca_cert, file);
-	if (ret)
+	if (ret < 0 || ctx->ca_cert.version == 0)
 		return -1;
 
 	mbedtls_ssl_conf_ca_chain(&ctx->conf, &ctx->ca_cert, NULL);
