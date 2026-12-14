@@ -72,8 +72,15 @@ local ALLOW_RESTORE_PREFIX = {
 	"etc/hostapd.psk.", "etc/i29acme/"
 }
 
+-- Archive member names are later used as filesystem paths: only plain portable
+-- characters are accepted (no quotes, spaces, ';', '$', backslashes or control chars).
+local function restore_safe_name(p)
+	return type(p) == "string" and p:match("^[%w%._%-/]+$") ~= nil
+		and p:sub(1, 1) ~= "/" and not p:find("..", 1, true) and not p:find("//", 1, true)
+end
+
 local function restore_allowed_rel(p)
-	if not p or p == "" or p:sub(1, 1) == "/" or p:find("..", 1, true) then return false end
+	if not restore_safe_name(p) then return false end
 	for _, ap in ipairs(ALLOW_RESTORE_PREFIX) do
 		if p:sub(1, #ap) == ap then return true end
 	end
@@ -3277,7 +3284,8 @@ local methods = {
 					fs.remove(tgz)
 					return { ok = false, error = "Disallowed archive path: " .. entry }
 				elseif ftype == "d" then
-					if entry:sub(1, 1) == "/" or entry:find("..", 1, true) then
+					local dir_rel = entry:gsub("/+$", "")
+					if dir_rel ~= "" and dir_rel ~= "." and not restore_safe_name(dir_rel) then
 						fs.remove(tgz)
 						return { ok = false, error = "Unsafe path in archive: " .. entry }
 					end
@@ -3315,15 +3323,20 @@ local methods = {
 					end
 					local data = fs.readfile(sp) or ""
 					local dst = "/" .. rel
-					os.execute(string.format("mkdir -p '%s'", dst:match("^(.*)/[^/]+$") or "/etc"))
+					-- No shell: names come from an uploaded archive (already restricted by
+					-- restore_safe_name, but keep the sinks shell-free as defence in depth).
+					local parent = dst:match("^(.*)/[^/]+$") or "/etc"
+					if not fs.stat(parent) and not (fs.mkdirr and fs.mkdirr(parent)) then
+						return false, "Failed to create " .. parent
+					end
 					if not writefile_atomic(dst, data) then
 						return false, "Failed to write " .. dst
 					end
 					if rel == "etc/dropbear/authorized_keys" or rel == "etc/i29pro_metrics.token" or rel == "etc/i29pro_webhook.url" or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/" then
 						if rel:sub(1, 12) == "etc/i29acme/" then
-							os.execute("chmod 700 /etc/i29acme")
+							fs.chmod("/etc/i29acme", 700)
 						end
-						os.execute("chmod 600 " .. dst)
+						fs.chmod(dst, 600)
 					end
 					copied = copied + 1
 					return true

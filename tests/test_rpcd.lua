@@ -178,5 +178,15 @@ assert(not mod.restore_allowed_rel("../etc/shadow"), "Traversal must be rejected
 assert(not mod.restore_allowed_rel("etc/config/../../etc/shadow"), "Nested traversal must be rejected")
 assert(not mod.restore_allowed_rel("etc/shadow"), "etc/shadow must be rejected")
 assert(not mod.restore_allowed_rel("usr/bin/malicious"), "Non-config path must be rejected")
+assert(mod.restore_allowed_rel("etc/hostapd.psk.radio1_0") and mod.restore_allowed_rel("etc/i29acme/account.key"))
+assert(mod.restore_allowed_rel("etc/hotplug.d/net/99-i29-rps"))
+-- Shell metacharacters in allowlisted prefixes (previously reached `mkdir -p '%s'` / `chmod 600 %s`)
+for _, evil in ipairs({
+	"etc/config/a';reboot;'/f", "etc/hostapd.psk.x;reboot", "etc/config/$(reboot)",
+	"etc/config/`id`", "etc/config/a b", "etc/config/a\nb", "etc/config/a|b", "etc/config/a&b",
+	"etc/config/a\\b", "etc/config/a\"b", "etc/config//wireless", ""
+}) do
+	assert(not mod.restore_allowed_rel(evil), "Unsafe archive name accepted: " .. evil)
+end
 
 print("rpcd/i29pro Lua unit tests PASSED (TOTP RFC 6238, secret redaction, validators, restore safety).")
