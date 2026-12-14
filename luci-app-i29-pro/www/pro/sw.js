@@ -1,7 +1,7 @@
 /* Service Worker for Morgeek's i29 Pro PWA */
 'use strict';
 
-var CACHE = 'i29pro-v4.2.2';
+var CACHE = 'i29pro-v4.2.3';
 var ASSETS = ['./', 'index.html', 'style.css', 'theme-init.js', 'i18n.js', 'app.js', 'manifest.json', 'icon.svg'];
 // Absolute paths of the app shell; nothing else is ever cached.
 var ASSET_PATHS = ASSETS.map(function (a) { return new URL(a, self.registration.scope).pathname; });
