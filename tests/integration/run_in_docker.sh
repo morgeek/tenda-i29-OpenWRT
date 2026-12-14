@@ -1,0 +1,31 @@
+#!/bin/sh
+# Integration tests that drive the REAL rpcd plugin (luci-app-i29-pro/usr/libexec/rpcd/i29pro)
+# and install_ipk.sh, each in a fresh throwaway container: they write /etc and /tmp as root.
+# Off-device stubs for nixio / luci.jsonc live in tests/integration/stubs/.
+#
+# Usage (from the repository root): sh tests/integration/run_in_docker.sh [--with-guard]
+#   --with-guard  also run the Config Guard test (privileged container, ~75 s: waits for
+#                 the 60 s rollback watchers)
+set -e
+ROOT=${I29_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}	# override for Docker Desktop/Windows
+PLUGIN=/src/luci-app-i29-pro/usr/libexec/rpcd/i29pro
+LUA_DEPS='apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends lua5.1 lua-cjson >/dev/null 2>&1'
+LUA_PATH_IT='export LUA_PATH="/src/tests/integration/stubs/?.lua;/usr/share/lua/5.1/?.lua;;"'
+
+run_ubuntu() { # $1 = label, $2 = command, $3 = extra docker args
+	echo "=== $1"
+	# shellcheck disable=SC2086
+	docker run --rm $3 -v "$ROOT:/src:ro" ubuntu:24.04 sh -c "$LUA_DEPS && $LUA_PATH_IT && $2"
+}
+
+run_ubuntu "rpcd: server-side 2FA (gate, lockout, replay, rotation, audit)" "lua5.1 /src/tests/integration/rpcd_totp_it.lua"
+run_ubuntu "rpcd: restoreBackup (injection, decompression bomb, legit restore)" "bash /src/tests/integration/rpcd_restore_it.sh $PLUGIN"
+run_ubuntu "rpcd: ACME webhook URL redaction round-trip" "bash /src/tests/integration/rpcd_acme_webhook_it.sh"
+if [ "$1" = "--with-guard" ]; then
+	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
+fi
+
+echo "=== install_ipk.sh: conffile preservation under BusyBox"
+docker run --rm -v "$ROOT:/src:ro" alpine:3.20 sh /src/tests/integration/install_ipk_it.sh
+
+echo "All integration tests PASSED"

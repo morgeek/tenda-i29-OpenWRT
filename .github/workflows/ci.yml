@@ -196,3 +196,17 @@ jobs:
           npm install --prefix /tmp/pw --no-save playwright@1.50.0
           /tmp/pw/node_modules/.bin/playwright install chromium
           SITE_DIR="$PWD/_site" NODE_PATH=/tmp/pw/node_modules node tests/e2e_demo.mjs
+      - name: Service worker behaviour (network-first, asset-only cache, offline fallback)
+        run: |
+          mkdir -p /tmp/swsite
+          cp -r _site /tmp/swsite/pro
+          cp tests/sw_cache.mjs /tmp/pw/sw_cache.mjs
+          cd /tmp/pw && SITE_DIR=/tmp/swsite node sw_cache.mjs
+
+  integration:
+    runs-on: ubuntu-24.04
+    needs: validate
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: rpcd plugin & installer integration tests (throwaway containers)
+        run: sh tests/integration/run_in_docker.sh --with-guard
