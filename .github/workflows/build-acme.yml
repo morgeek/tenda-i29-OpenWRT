@@ -138,7 +138,8 @@ jobs:
           mkdir -p /tmp/acme-out
           "$CC" -std=gnu99 -Os -EB -march=mips32 -mno-mips16 -msoft-float \
             -Wall -Wextra -Werror -ffunction-sections -fdata-sections \
-            -Wl,--gc-sections -Wl,--as-needed \
+            -fstack-protector-strong \
+            -Wl,--gc-sections -Wl,--as-needed -Wl,-z,relro,-z,now \
             -I/tmp/acme-hdr/mbedtls/include -I/tmp/acme-hdr/curl/include \
             src/acme/i29acme.c \
             -L/tmp/acme-link \
