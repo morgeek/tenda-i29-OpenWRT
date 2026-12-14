@@ -342,9 +342,11 @@
 &{/ssx4@16000000} {
 	spi0: spi@800000 {
 		/*
-		 * TODO verify: the stock compatible is out-of-tree ("lantiq,spi-grx500").
-		 * Upstream spi-lantiq-ssc.c accepts lantiq,ase-spi / lantiq,falcon-spi /
-		 * lantiq,xrx100-spi; xrx100 is the closest (same SSC IP as VR9/xrx200).
+		 * The stock compatible is out-of-tree ("lantiq,spi-grx500").
+		 * Upstream spi-lantiq-ssc.c accepts lantiq,ase-spi, lantiq,falcon-spi,
+		 * lantiq,xrx100-spi and intel,lgm-spi. The stock node has three IRQs
+		 * (rx/tx/err), which is the xrx layout; LGM uses one combined IRQ.
+		 * So xrx100 is the best match (same SSC IP as VR9). Lead check, 2026-12-15.
 		 */
 		compatible = "lantiq,xrx100-spi";
 		reg = <0x800000 0x400>;
@@ -356,11 +358,17 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 		/*
-		 * TODO verify: upstream driver needs clocks "gate" and "freq"
-		 * (stock clocks: freq = CGU fpi, gate = gate_spi0). The grx500 clk
-		 * code (patch 064, optional/dummy clocks) must provide them.
-		 * TODO verify: pinmux (stock pinctrl groups spi0, spi0_cs1) - the
-		 * port has no grx500 pinctrl; relies on U-Boot having muxed the pins.
+		 * Clocks: no "clocks" property is needed. The port's
+		 * arch/mips/lantiq/grx500/sysctrl.c registers a clkdev PMU gate for
+		 * dev_id "16800000.spi" (con_id NULL, matches "gate"). The driver takes
+		 * "freq" from clk_get_fpi(), on Lantiq without COMMON_CLK, and grx500/clk.c
+		 * exports it. Lead check of the port at 04bbf10, 2026-12-15.
+		 * The node name must stay spi@800000 under ssx4 so the platform device is
+		 * named "16800000.spi".
+		 * Pinmux (stock pinctrl groups spi0, spi0_cs1): the port has no grx500
+		 * pinctrl. It relies on U-Boot, which reads the kernel from this flash
+		 * ("sf probe 1"), so the pins are muxed before Linux starts.
+		 * Chip select: driver default base-cs = 1, so reg = <1> drives SPI_CS1.
 		 */
 		status = "okay";
 

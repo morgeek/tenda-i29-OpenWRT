@@ -28,14 +28,16 @@ check, no driver cross-check beyond reading the compatible strings.
 
 ## Open points
 
-1. **SSC compatible/binding.** Stock uses the out-of-tree `lantiq,spi-grx500`. Upstream
-   `spi-lantiq-ssc.c` (CONFIG_SPI_LANTIQ_SSC=y is already in the port's config-6.12) matches
-   `lantiq,ase-spi`, `lantiq,falcon-spi`, `lantiq,xrx100-spi`; the draft uses `lantiq,xrx100-spi`
-   (same SSC IP as VR9). From memory of the driver (not verified here): it requires clocks `gate` and
-   `freq` and IRQ names `spi_rx`/`spi_tx`/`spi_err` (set in the draft). The port has no GRX500 clock
-   provider beyond the dummy/optional clocks of patch 064, so `devm_clk_get` may fail. Fix may be a
-   small patch (fixed-clock or `clk_get` alias for `16800000.spi`). Also no pinctrl in the port: SPI
-   pin muxing is assumed to be left by U-Boot.
+1. **SSC compatible/binding: resolved on paper** (lead check of the port at `04bbf10`, 2026-12-15).
+   - **Compatible:** `lantiq,xrx100-spi`. The stock node has three IRQs (rx/tx/err), which is the
+     xrx layout; `intel,lgm-spi` uses one combined IRQ.
+   - **Clocks:** no `clocks` property is needed. `arch/mips/lantiq/grx500/sysctrl.c` registers a
+     clkdev PMU gate for `16800000.spi` (con_id NULL, so it matches `"gate"`). `"freq"` comes from
+     `clk_get_fpi()`, exported by `grx500/clk.c`.
+   - **Chip select:** the driver's default `base-cs` is 1, so `reg = <1>` drives SPI_CS1.
+   - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
+   - Still to prove on hardware: the SSC register layout of GRX500 equals VR9's (FIFO size mask, IRQ
+     register offsets).
 2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 416, bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
@@ -63,37 +65,41 @@ check, no driver cross-check beyond reading the compatible strings.
 7. Not covered: grx500 watchdog (stock `grx500wdt`, 5 s, RCU 0x10), thermal zone (passive 115 C,
    critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP), `ltq_swreset`.
 
-## Building later
+## Boot command line (what U-Boot really passes)
 
-Add to `target/linux/lantiq/image/xrx500.mk` (the Device/NAND template of the AX50 does not apply: this
-is SPI NOR; do not inherit `Device/NAND/xrx500`):
+The xrx500 port builds with `CONFIG_MIPS_CMDLINE_FROM_BOOTLOADER=y`. The i29 U-Boot `addmisc` sets:
+`root=/dev/mtdblock6 rw rootfstype=squashfs do_overlay console=ttyLTQ0,115200 ethaddr=… panic=1
+mtdparts=spi32766.1:512k(uboot),…,-(res) init=/etc/preinit … maxcpus=4 pci=pcie_bus_perf … mem=128M@512M`.
+What each part does to a 6.12 kernel:
 
-```make
-define Device/tenda_i29
-  DEVICE_VENDOR := Tenda
-  DEVICE_MODEL := i29
-  DEVICE_VARIANT := V1.0
-  DEVICE_DTS := grx500_tenda_i29
-  IMAGE_SIZE := 14336k
-  KERNEL_LOADADDR := 0xa0020000
-  KERNEL_ENTRY := 0xa0020000
-  KERNEL := kernel-bin | append-dtb | lzma | uImage lzma
-  KERNEL_INITRAMFS := kernel-bin | append-dtb | lzma | uImage lzma
-  KERNEL_INITRAMFS_SUFFIX := -initramfs-kernel.bin
-  IMAGES += sysupgrade.bin
-  IMAGE/sysupgrade.bin := append-kernel | pad-to 64k | append-rootfs | pad-rootfs | append-metadata
-  DEVICE_PACKAGES := kmod-wave600-wifi wpad-basic-openssl iw wireless-regdb
-  SUPPORTED_DEVICES += tenda,i29
-endef
-TARGET_DEVICES += tenda_i29
-```
+- `mtdparts=spi32766.1:…` is harmless. The stock driver's bus was 32766. Upstream
+  `spi-lantiq-ssc` gets a dynamic bus number (0), so the mtd is `spi0.1`, the cmdline parser finds no
+  match, and the DT partitions apply.
+- `root=/dev/mtdblock6` **overrides** OpenWrt's automatic "rootfs" root device (`prepare_namespace`
+  runs after mtd registration). With this DTS the probable order is: 0 uboot, 1 ubootconfigA,
+  2 ubootconfigB, 3 calibration, 4 firmware, 5 kernel, 6 rootfs, 7 rootfs_data, 8 res. That
+  makes mtd6 the rootfs by coincidence, but it is unproven. Check `/proc/mtd` on the first
+  (initramfs) boot before any flash boot. The alternative is a test `bootcmd` that sets its own
+  `bootargs` instead of `run addmisc`.
+- Initramfs boots ignore `root=` and `init=` (`/init` in the initramfs wins).
+- `mem=128M@512M` matches the DTS memory node (`0x20000000`, 128 MiB).
+- The stock kernel *prepended* `earlycon=lantiq,0x16600000 nr_cpus=4 nocoherentio clk_ignore_unused`
+  (built-in `CONFIG_CMDLINE`); the port does not. If the first RAM boot shows no console, try adding
+  `earlycon=lantiq,0x16600000` to the test `bootargs`.
 
-The `IMAGES`/`IMAGE/sysupgrade.bin` lines are a proposal for a mtdsplit-style SPI NOR image (kernel and
-rootfs in one blob); check against other `denx,uimage` boards and fix `pad-to`. Also add `FEATURES += squashfs`
-handling for the subtarget (currently `nand ramdisk`).
+## Building
 
-RAM boot test over TFTP (no flash writes): build the initramfs image
-(`CONFIG_TARGET_ROOTFS_INITRAMFS=y`), put `...-tenda_i29-initramfs-kernel.bin` on the TFTP server
-(`serverip=192.168.1.66`, `ipaddr=192.168.1.1` per AGENTS.md), then at the U-Boot prompt `tftpboot` it to the
-load address and `bootm` it. Exact U-Boot commands and load address are not yet verified for the i29.
-Keep the `.bin` outside the repo (AGENTS.md ground rule 1).
+The research CI builds this device. Run 3 of
+[`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) copies this DTS,
+appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) to the port's `image/xrx500.mk`, and adds
+`tenda,i29` to `board.d/02_network` (`lan` = PoE-in port 5, `wan` = uplink port 1, MAC from `ethaddr`).
+It produces a sysupgrade image and an initramfs image, with their sizes as annotations. The
+AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
+the i29 trim). None of them writes the i29 flash.
+
+RAM boot test over TFTP (no flash write; needs the maintainer's env decision, see
+`docs/KERNEL_FEASIBILITY_G1.md`): put the `…-tenda_i29-initramfs-kernel.bin` on the TFTP server
+(`serverip=192.168.1.66`), connected to the **PoE socket**, then
+`tftpboot 0x84000000 i29-initramfs.bin && bootm 0x84000000`. **Not** at `loadaddr` `0x80800000`:
+`bootm` unpacks to `0xa0020000` and does not reject an overlap. Keep every `.bin` outside the repo
+(AGENTS.md ground rule 1).

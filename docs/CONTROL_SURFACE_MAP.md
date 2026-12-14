@@ -67,7 +67,7 @@ stated) → risk**.
 
 - **Why:** `bootcmd=run flash_flash` and `bootdelay=5` live in `mtd2`. U-Boot has `tftpboot`,
   `bootm` and env commands. A `bootcmd` such as
-  `tftpboot 0x80800000 test.uImage && bootm 0x80800000; run flash_flash` would boot a **test kernel
+  `tftpboot 0x84000000 test.uImage && bootm 0x84000000; run flash_flash` would boot a **test kernel
   from RAM** when a TFTP server answers, and fall back to the stock kernel otherwise. That is a
   UART-less kernel test loop (power-cycle = back to stock), i.e. the "prototype in RAM" path of M7
   without a serial cable.
@@ -244,9 +244,13 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
   returns an error to the shell (`netboot_common` @ `0xa0405358` returns -1 when `net_loop` < 0).
   No `netretry` → no second attempt; timeout ≈ 5 s × 10 ≈ 50 s, then failure. Only **GSWIP-L** is
   initialised (consistent with the T21 live test: the port on switch L, `eth0_4`, is the U-Boot
-  port). `bootm` rejects a bad header/CRC and returns; a failure **during decompression hangs**
-  ("Must RESET board", power-cycle needed).
-- Therefore `tftpboot 0x80800000 test.uImage && run addmisc && bootm 0x80800000; run flash_flash`
+  port). `bootm` rejects a bad header/CRC and returns. A failure **during decompression** prints
+  "Must RESET board" and then **calls `do_reset`**: `do_bootm_states` @ `0xa040d158`, checked by
+  the lead on 2026-12-15, so it is a reboot, not a hang. An **overlap** between the unpacked kernel
+  and the loaded image is *not* rejected. `CONFIG_SYS_BOOTM_LEN` = 64 MiB. Details and the
+  load-address rule are in `KERNEL_FEASIBILITY_G1.md` ("Impact of the agents' live probes", item 1).
+- Therefore `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000; run flash_flash`
+  (`0x84000000` rather than `loadaddr`: a 6.12 initramfs image unpacks past `0x80800000`)
   falls back to flash when no TFTP server answers or the image is rejected. **Putting it in
   `bootcmd` is a flash write** (env). Proposed method, not done: write the new env into copy **B**
   with flag `0x13` (newer than A), keep **A** untouched as the fallback copy; prerequisite still

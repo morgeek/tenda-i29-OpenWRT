@@ -200,7 +200,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 1. **A UART-less test loop for the 6.12 kernel exists: TFTP boot from RAM with flash fallback.**
    U-Boot has `tftpboot`, the hush parser (`&&`, `;`), and `bootm`, which rejects a bad header/CRC and
    returns. A `bootcmd` such as
-   `tftpboot 0x80800000 test.uImage && run addmisc && bootm 0x80800000; run flash_flash`
+   `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000; run flash_flash`
    boots a test kernel **from RAM**. With no TFTP server it falls back to the stock kernel
    (about 50 s of timeouts). Consequences:
    - **Prototyping no longer needs `mtd5`.** The 2 MiB size gate (step 4) applies only to the final
@@ -208,8 +208,18 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    - The price is **one environment write**. Proposed method: write copy **B** with flag `0x13`
      and keep copy **A** untouched.
    - It works only through the **PoE socket (`eth0_4`, switch L)**, the only port U-Boot brings up.
-   - Residual risk: a failure *during decompression* hangs U-Boot, so a power cycle is needed; the
-     fallback then applies once the TFTP server is off.
+   - Residual risk: a failure *during decompression*. The decompiled `do_bootm_states` settles what
+     happens (lead check of `dumps/2026-12-14/uboot_full.dis`, 2026-12-15):
+     - `bootm_decomp_image` returning -1 leads to `do_reset` @ `0xa040d158`. U-Boot **reboots**, it
+       does not hang. It loops as long as the TFTP server serves the bad image; stopping the server
+       brings the stock kernel back.
+     - `CONFIG_SYS_BOOTM_LEN` = **64 MiB** (`lui $v0,0x400` passed as `unc_len` @ `0xa040cdf0`).
+     - **Overlap is not an error:** a return of -2 continues to boot. The kernel unpacks at
+       `0xa0020000` (phys `0x20000`), and `loadaddr` `0x80800000` is phys `0x800000`. An image whose
+       uncompressed size exceeds `0x7E0000` (8,257,536 B) therefore **overwrites its own compressed
+       source** while unpacking. A 6.12 initramfs image will exceed that.
+     - **Rule for test images:** `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000`.
+       U-Boot's RAM ends at `0x8e000000` (`run_bootcore` uses it), so 64 MiB below it is free.
    - Decision for the maintainer; an SPI backup (axis A1) is recommended first.
 2. **Watchdogs.** Three hardware watchdogs (30 s, 3 s, 3 s) are armed by Linux, not by U-Boot. A
    6.12 kernel must feed them if it arms them. A kernel that hangs early stays hung until a
