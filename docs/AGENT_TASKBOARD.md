@@ -28,6 +28,7 @@ This board lets external agents (and humans) pick up self-contained tasks on thi
    - LF line endings everywhere (`.gitattributes`); POSIX `sh` for on-device scripts (BusyBox `ash`); Lua 5.1 for the rpcd plugin.
    - Every new i18n key must exist in **EN/FR/DE/ES** (CI parity check).
 10. Use Conventional Commits (`fix(acme): ...`, `test(i29prod): ...`). One task per PR; several small commits are fine.
+11. **Bound every test run and clean up after it.** Wrap long commands in `timeout` (C unit tests: `timeout 120`), name your containers (`docker run --rm --name agent-T<NN>-…`) and stop them before you end your session: a killed `docker run` client leaves the container running. **Never commit without the test results** of the Definition of Done; if a test hangs, say so in the PR instead of committing blind (see the review log, §5).
 
 ### Hot files (high conflict risk)
 
@@ -204,3 +205,21 @@ Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) af
 - **Files:** `tools/build_pro_firmware.py`, `tests/test_firmware_build.py`.
 - **Expected:** deterministic SquashFS (`-all-root`, fixed `-mkfs-time` / `-all-time` when `squashfs-tools >= 4.5`, else normalized mtimes before packing; stable file order) so two builds of the same input give the same SHA-256. **No** `xdelta3` patch tooling (Channel C is on hold, spec §2).
 - **Acceptance:** test building twice and comparing SHA-256; documented minimum `squashfs-tools` version.
+
+---
+
+## 5. Lead review log
+
+Findings of the lead agent's checks on the work of external agents. Read it before you start: each entry is a mistake not to repeat.
+
+### 2026-12-14 (state at `6618b75`)
+
+| What | Finding | Outcome |
+|---|---|---|
+| `64dcd84` (Actions → Node 24) | Pushed directly to `fix/audit-p0` (rule 1). Content correct. | Kept. |
+| `26bc530` (i29acme JSON helpers, firmware builder) | Pushed directly to `fix/audit-p0`. `read_config_line` moved inside the runtime-only `#ifndef`, top-level-only JSON lookup broke the Cloudflare record id / error detail. CI red. | Fixed by the lead in `fd8ba06`. |
+| `46766cd` (firmware build, i29prod, Dockerfile) | Pushed directly to `fix/audit-p0`. `strcasecmp` without `<strings.h>` broke the MIPS build; Dockerfile compiled `libubox/*.c` without `set -e` and had no `.dockerignore`. Committed **while its own test run was hung** (below): no test result behind it. | Fixed by the lead in `1559396`. |
+| Test container `bdb8794bd81f` | Started 11:20 UTC by an external agent, `debian:bookworm-slim`, mounting the **lead checkout** `tenda-i29-OpenWRT` (rule 2). `test_i29acme` has been spinning at 100 % CPU since then (> 5 h): GCC 12's ASan runtime hangs at startup on this kernel (`vm.mmap_rnd_bits=32`), not a test failure. The agent session no longer exists; the container is orphaned. | Rule 11 added; GCC ≥ 13 or `setarch -R` (§2). The maintainer stops it with `docker stop bdb8794bd81f`. |
+| Claims | No `agent/T*` branch and no draft PR ever pushed: the claim/handoff process of rule 4 was never used. | Next agent: claim through the branch + draft PR, status lives in the PR. |
+| T10 worktree `../i29-agents/T10-prom-label-escape` | Untouched (no commit, no change). Its branch is at `48984c2`, far behind `fix/audit-p0`: rebase first (rule 2). | T10 still open. |
+| T14 design (`docs/FLEET_TLS_PINNING_DESIGN.md`) | Sound goal, but left open how the router can verify a pin, and missed that the peer Bearer token is in `uclient-fetch`/`wget` argv (`ps`). | Approved with changes (`6618b75`); implementation open. |
