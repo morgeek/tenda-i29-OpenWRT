@@ -4,8 +4,15 @@ name: Build Pro Firmware (.bin)
 # Input source (one of):
 #   firmware_url  - direct URL of the official Tenda i29 V1.0 .bin (or .zip containing it)
 #   input_release - name of a DRAFT release in this repo holding the official .bin as an asset
-# Output: workflow artifact; optionally attached to the release tag given in publish_release.
+# Output: short-lived workflow artifact only (7 days), for the repository owner's own device.
+# NOTE: on a PUBLIC repository, workflow artifacts are downloadable by any signed-in GitHub
+# user. Run this workflow from a PRIVATE fork, or build locally (Dockerfile) instead.
 # Required repository secret ROOT_PW (>= 12 chars) sets the initial root password (no default).
+#
+# Publishing the image as a release asset is intentionally NOT supported: i29_pro.bin embeds
+# the vendor's copyrighted kernel/driver/firmware binaries, and every download would share the
+# same root password hash. Re-introduce publishing only once first-boot credential setup (T1 in
+# docs/FIRMWARE_DISTRIBUTION_SPEC.md) ships and the redistribution question is settled.
 
 on:
   workflow_dispatch:
@@ -22,12 +29,9 @@ on:
         description: "Name of a DRAFT release in this repo holding the official .bin asset (alternative to firmware_url)"
         required: false
         type: string
-      publish_release:
-        description: "Release tag to attach i29_pro.bin + checksum to (optional)"
-        required: false
-        type: string
 
 permissions:
+  # write is only needed to list DRAFT releases (input_release); nothing is uploaded to releases.
   contents: write
 
 jobs:
@@ -140,10 +144,3 @@ jobs:
           name: i29-pro-firmware
           path: out/
           retention-days: 7
-
-      - name: Attach to release
-        if: ${{ inputs.publish_release != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.publish_release }}
-        run: gh release upload "$TAG" out/i29_pro.bin out/i29_pro.bin.sha256 out/i29prod --clobber --repo "$GITHUB_REPOSITORY"

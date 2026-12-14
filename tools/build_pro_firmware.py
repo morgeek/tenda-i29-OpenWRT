@@ -234,11 +234,24 @@ def assert_elf32_be_no_mips16(path):
     return pb
 
 
+MD5_CRYPT_SALT_ALPHABET = string.ascii_letters + string.digits + "./"
+
+
 def md5_crypt_pw(pw):
-    salt = re.sub(r"[^a-zA-Z0-9./]", "A", hashlib.sha256(pw.encode()).hexdigest()[:8])
+    # Target musl crypt() only supports DES and $1$ (MD5-crypt), see VERIFIED_FACTS.md.
+    # The salt MUST be random: a salt derived from the password is deterministic and
+    # leaks bits of it, letting an attacker holding the image pre-filter guesses cheaply.
+    salt = "".join(secrets.choice(MD5_CRYPT_SALT_ALPHABET) for _ in range(8))
     if crypt is not None:
-        return crypt.crypt(pw, f"$1${salt}")
-    out = subprocess.check_output(["openssl", "passwd", "-1", "-salt", salt, pw], text=True).strip()
+        out = crypt.crypt(pw, f"$1${salt}$")
+    else:
+        # Python >= 3.13 has no `crypt`: feed the password on stdin, never in argv (`ps`).
+        out = subprocess.run(
+            ["openssl", "passwd", "-1", "-salt", salt, "-stdin"],
+            input=pw + "\n", capture_output=True, text=True, check=True,
+        ).stdout.strip()
+    if not out or not out.startswith(f"$1${salt}$"):
+        sys.exit("ERR: unexpected MD5-crypt hash format")
     return out
 
 

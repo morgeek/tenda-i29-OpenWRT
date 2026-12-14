@@ -155,6 +155,18 @@ def main():
         assert "tx24=20" in tx and "tx5=23" in tx, "Unexpected default TX limit"
         assert open(os.path.join(ex_dir, "etc/i29pro_cpu.profile")).read().strip() == "balanced"
 
+        # Root hash: MD5-crypt ($1$, musl-compatible) with a random salt that verifies.
+        root_hash = next(l for l in open(os.path.join(ex_dir, "etc/shadow")).read().splitlines()
+                         if l.startswith("root:")).split(":")[1]
+        assert root_hash.startswith("$1$"), f"Unexpected root hash format: {root_hash[:4]}"
+        salt = root_hash.split("$")[2]
+        assert salt != hashlib.sha256(b"TestFirmwarePw123!").hexdigest()[:8], "Salt derived from password"
+        recheck = subprocess.run(["openssl", "passwd", "-1", "-salt", salt, "-stdin"],
+                                 input="TestFirmwarePw123!\n", capture_output=True, text=True, check=True)
+        assert recheck.stdout.strip() == root_hash, "Root hash does not verify against the build password"
+        salts = {bpf.md5_crypt_pw("TestFirmwarePw123!").split("$")[2] for _ in range(8)}
+        assert len(salts) == 8, "MD5-crypt salt is not random"
+
         print(f"PASS: synthetic firmware build self-test OK (sha256={hashlib.sha256(raw_out).hexdigest()[:16]}...)")
 
 
