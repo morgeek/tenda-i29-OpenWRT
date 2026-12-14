@@ -46,7 +46,10 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
 
 ## 3. Prioritized Engineering Backlog (Tasks for Next Agent)
 
-### T1 (`P0`) — First-Boot Credential Setup (No Hardcoded Default Password)
+### T1 (`P0`, ON HOLD since 2026-12-14) — First-Boot Credential Setup (No Hardcoded Default Password)
+
+> On hold by maintainer decision: without UART access the image cannot pass §4 and must not be flashed, so a bootstrap flow would only add untested, unauthenticated surface. Keep `--root-pw` / `ROOT_PW` builds. Resume when a hardware acceptance path exists.
+
 - **Current state:** [`build_pro_firmware.py`](../tools/build_pro_firmware.py#L613-L630) generates a random 16-char password if `--root-pw` / `ROOT_PW` is omitted (which is unreadable if a batch image is flashed without console capture), and [`build-firmware.yml`](../.github/workflows/build-firmware.yml#L126-L129) hard-fails unless repository secret `ROOT_PW` (`>= 12` chars) is set.
 - **Required work:**
   1. Add an optional `--first-boot-setup` mode in `build_pro_firmware.py` (default when building distributable images without `--root-pw`):
