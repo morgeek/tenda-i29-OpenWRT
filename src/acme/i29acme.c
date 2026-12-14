@@ -850,31 +850,139 @@ static int http_req(const char *method, const char *url,
 	return 0;
 }
 
-static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
+/* Flush a directory entry update (rename) to flash. Best effort. */
+static void fsync_parent_dir(const char *path)
 {
-	char tmp[512];
+	char dir[512];
+	char *slash;
+	int dfd;
+
+	snprintf(dir, sizeof(dir), "%s", path);
+	slash = strrchr(dir, '/');
+	if (!slash)
+		return;
+	if (slash == dir)
+		slash[1] = '\0';
+	else
+		*slash = '\0';
+	dfd = open(dir, O_RDONLY);
+	if (dfd >= 0) {
+		fsync(dfd);
+		close(dfd);
+	}
+}
+
+/* Create `path` fresh (never following a planted file/symlink), write, fsync. */
+static int write_file_synced(const char *path, const char *content, size_t len, mode_t mode)
+{
 	int fd;
 	size_t off = 0;
 
-	snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
-	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, mode);
+	unlink(path);
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
 	if (fd < 0)
 		return -1;
+	if (fchmod(fd, mode) != 0) {
+		close(fd);
+		unlink(path);
+		return -1;
+	}
 	while (off < len) {
 		ssize_t n = write(fd, content + off, len - off);
 		if (n <= 0) {
 			close(fd);
-			unlink(tmp);
+			unlink(path);
 			return -1;
 		}
 		off += (size_t)n;
 	}
-	fchmod(fd, mode);
-	close(fd);
+	if (fsync(fd) != 0 || close(fd) != 0) {
+		unlink(path);
+		return -1;
+	}
+	return 0;
+}
+
+static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
+{
+	char tmp[512];
+
+	snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
+	if (write_file_synced(tmp, content, len, mode) != 0)
+		return -1;
 	if (rename(tmp, path) != 0) {
 		unlink(tmp);
 		return -1;
 	}
+	fsync_parent_dir(path);
+	return 0;
+}
+
+/*
+ * Returns 0 when the leaf (first certificate of the PEM chain) carries the public half
+ * of `key_pem`, -1 when the chain does not parse, -2 on key parse error or mismatch.
+ * Installing a mismatched pair would leave uhttpd unable to serve HTTPS.
+ */
+static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len, const char *key_pem)
+{
+	mbedtls_x509_crt crt;
+	mbedtls_pk_context key;
+	int rc = -2;
+
+	mbedtls_x509_crt_init(&crt);
+	mbedtls_pk_init(&key);
+	if (mbedtls_x509_crt_parse(&crt, (const unsigned char *)crt_pem, crt_len + 1) != 0) {
+		rc = -1;
+	} else if (mbedtls_pk_parse_key(&key, (const unsigned char *)key_pem,
+	                                strlen(key_pem) + 1, NULL, 0) == 0 &&
+	           mbedtls_pk_check_pair(&crt.pk, &key) == 0) {
+		rc = 0;
+	}
+	mbedtls_pk_free(&key);
+	mbedtls_x509_crt_free(&crt);
+	return rc;
+}
+
+/*
+ * Install a matching key/cert pair for uhttpd. Both files are fully written and
+ * fsync'ed as *.new before anything live is touched, the previous pair is kept
+ * as *.bak (key 0600), then cert and key are renamed back-to-back. If the second
+ * rename fails, the previous certificate is put back so uhttpd never ends up
+ * with a mismatched pair.
+ */
+static int install_cert_pair(const char *key_pem, size_t key_len,
+                             const char *crt_pem, size_t crt_len)
+{
+	const char *key_new = UHTTPD_KEY_PATH ".new", *crt_new = UHTTPD_CERT_PATH ".new";
+	const char *key_bak = UHTTPD_KEY_PATH ".bak", *crt_bak = UHTTPD_CERT_PATH ".bak";
+
+	if (write_file_synced(key_new, key_pem, key_len, 0600) != 0 ||
+	    write_file_synced(crt_new, crt_pem, crt_len, 0644) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	/* Keep the previous pair (best effort) for manual recovery. */
+	unlink(key_bak);
+	unlink(crt_bak);
+	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
+		chmod(key_bak, 0600);
+	link(UHTTPD_CERT_PATH, crt_bak);
+
+	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	if (rename(key_new, UHTTPD_KEY_PATH) != 0) {
+		/* Roll the certificate back to the one matching the still-live key. */
+		if (access(crt_bak, F_OK) == 0)
+			rename(crt_bak, UHTTPD_CERT_PATH);
+		unlink(key_new);
+		fsync_parent_dir(UHTTPD_CERT_PATH);
+		return -1;
+	}
+	fsync_parent_dir(UHTTPD_CERT_PATH);
 	return 0;
 }
 
@@ -1776,20 +1884,21 @@ static int cmd_issue_or_renew(int force)
 		goto fail;
 	}
 
-	mbedtls_x509_crt verify_crt;
-	mbedtls_x509_crt_init(&verify_crt);
 	size_t cert_len = strlen(resp.body);
-	int parse_rc = mbedtls_x509_crt_parse(&verify_crt, (const unsigned char *)resp.body, cert_len + 1);
-	mbedtls_x509_crt_free(&verify_crt);
-	if (parse_rc != 0) {
+	int pair_rc = acme_check_cert_key_pair(resp.body, cert_len, dom_key_pem);
+	if (pair_rc == -1) {
 		http_resp_free(&resp);
 		snprintf(err, sizeof(err), "Downloaded PEM failed X.509 verification");
 		goto fail;
 	}
+	if (pair_rc != 0) {
+		http_resp_free(&resp);
+		snprintf(err, sizeof(err), "Issued certificate does not match the generated domain key");
+		goto fail;
+	}
 
-	/* Atomic install + uhttpd reload */
-	if (atomic_write_file(UHTTPD_KEY_PATH, dom_key_pem, strlen(dom_key_pem), 0600) != 0 ||
-	    atomic_write_file(UHTTPD_CERT_PATH, resp.body, cert_len, 0644) != 0) {
+	/* Crash-safe install of the verified pair + uhttpd reload */
+	if (install_cert_pair(dom_key_pem, strlen(dom_key_pem), resp.body, cert_len) != 0) {
 		http_resp_free(&resp);
 		snprintf(err, sizeof(err), "Failed writing /etc/uhttpd.{crt,key}");
 		goto fail;
