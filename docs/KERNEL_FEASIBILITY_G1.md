@@ -61,6 +61,24 @@ through the GitHub API:
   U-Boot loads the kernel (fixed `mtd5` offset/size in `bootcmd`?) → needs the **T21** U-Boot
   analysis first, and raises the stakes of a recovery path without UART.
 
+**External agents' findings (2026-12-14, draft PRs [#3](https://github.com/morgeek/tenda-i29-OpenWRT/pull/3) T21 and [#5](https://github.com/morgeek/tenda-i29-OpenWRT/pull/5), not merged yet) — impact on M7:**
+- **G2 (recovery without UART): plausible, strongly supported statically, not yet proven.** The i29 U-Boot
+  2016.07-INTEL runs a Tenda **raw-Ethernet upgrade listener** (EtherType `0x5151` request / `0x5252`
+  data, `"TENDA_UPGRADE"`) for ~5 s at **every** power-on, before `bootcmd`. It writes the image
+  payload contiguously from flash `0x100000` and **never writes `0x000000–0x0FFFFF`** (U-Boot, env,
+  calibration). A hanging kernel is therefore recoverable by power cycle. Next: passive capture,
+  handshake-only test, then an open sender tool (`docs/UBOOT_RECOVERY_G2.md` in PR #3).
+- **Stock kernel uses 2,076,624 B of the 2,097,152 B `mtd5`** (only ~20 KiB free).
+- **The 2 MiB kernel limit may be soft for a custom kernel:** the network upgrade writes kernel +
+  rootfs as one contiguous payload, and a custom kernel defines its own partitions (DTS) instead
+  of the U-Boot `mtdparts` (`2m(kernel),12m(rootfs)`). What remains fixed is how U-Boot reads the
+  kernel: **`bootcmd=run flash_flash` — the value of `flash_flash` (read offset/size: fixed
+  `0x200000`, or uImage-header driven?) is the open question** that decides whether the 3.25 MB
+  6.12 image can boot without touching U-Boot. To read from the existing `mtd2` dump.
+- Flash facts for any new layout: SPI NOR 64 KiB erase blocks; the stock kernel puts
+  `rootfs_data` at a **fixed `0xD00000`** (3 MiB, overlapping `res`): SquashFS hard ceiling 10 MiB;
+  a custom kernel could place `rootfs_data` after the SquashFS (one 13 MiB pool shared with the kernel).
+
 **Revised verdict:** a recent kernel **with Wi-Fi 6** on GRX350 is **feasible** via the AX50 6.12
 port (community, GPL). **PPA/MPE offload on 6.12: unknown** (vendor PPA is 4.9-only; the PAE/UMT
 patches are the candidate). **i29-specific blockers to check first:**
@@ -90,7 +108,7 @@ patches are the candidate). **i29-specific blockers to check first:**
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead (next session) | To do. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | To do after 4–5. |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
-| — | U-Boot analysis (T21) | Maintainer's agent | **Postponed** by the maintainer (2026-12-14). |
+| — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
 
 **Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
 stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.

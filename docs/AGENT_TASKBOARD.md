@@ -228,3 +228,13 @@ Findings of the lead agent's checks on the work of external agents. Read it befo
 | Claims | No `agent/T*` branch and no draft PR ever pushed: the claim/handoff process of rule 4 was never used. | Next agent: claim through the branch + draft PR, status lives in the PR. |
 | T10 worktree `../i29-agents/T10-prom-label-escape` | Untouched (no commit, no change). Its branch is at `48984c2`, far behind `fix/audit-p0`: rebase first (rule 2). | T10 still open. |
 | T14 design (`docs/FLEET_TLS_PINNING_DESIGN.md`) | Sound goal, but left open how the router can verify a pin, and missed that the peer Bearer token is in `uclient-fetch`/`wget` argv (`ps`). | Approved with changes (`6618b75`); implementation open. |
+
+### 2026-12-14 evening (state at `d0be7df`)
+
+| What | Finding | Outcome |
+|---|---|---|
+| Process | All three agents used their own `agent/*` branch and a draft PR (#3, #4, #5): rule 4 followed. | 👍 |
+| PR #3 `agent/T21-uboot-recovery` (`docs/UBOOT_RECOVERY_G2.md`) | Thorough static analysis: raw-Ethernet `TENDA_UPGRADE` listener at every boot, frame layout, erase ranges, env A/B = redundant env (no dual image). Dumps kept outside Git. Second commit already aligned the flash map with PR #5. Missing: the value of `flash_flash` (kernel read size), which M7 needs. | Accepted in substance; to merge after the `flash_flash` answer. Live handshake test still required before G2 is declared held. |
+| PR #5 `agent/mtd-layout-overlap` | Live-verified flash map: `rootfs_data` hard-coded at `0xD00000` (3 MiB) by the stock `mtdsplit`, overlapping `res`; SquashFS hard ceiling 10 MiB; builders now enforce it (`MIN_OVERLAY_MARGIN` 2 MiB) — code change reviewed, correct. | Accepted in substance; to merge (CI must pass on the PR). |
+| PR #4 `agent/ui-hierarchy` | Large UI change (`index.html` ~1.1k lines, i18n, E2E). Not reviewed yet. | Lead review pending; must keep i18n parity and the e2e-demo job green. |
+
