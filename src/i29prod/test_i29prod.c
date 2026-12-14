@@ -691,6 +691,6 @@ int main(void)
 	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
 	test_rtt_saturation();
-	printf("i29prod unit tests PASSED (23/23 suites, ASan/UBSan clean).\n");
+	printf("i29prod unit tests PASSED (24/24 suites, ASan/UBSan clean).\n");
 	return 0;
 }

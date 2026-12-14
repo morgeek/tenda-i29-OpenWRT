@@ -1,0 +1,13 @@
+# Never ship vendor firmware, configs, dumps or local build state in the builder image
+**/*.bin
+**/*.cfg
+firmware/
+mtd_backups*/
+.work/
+dist/
+**/*.sqsh
+**/*.payload
+.git/
+**/__pycache__/
+src/i29prod/i29prod
+bin/
