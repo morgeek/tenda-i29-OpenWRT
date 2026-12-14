@@ -91,6 +91,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 | Document | Contents |
 |---|---|
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes & upgrade notes (v4.3.0 audit hardening) |
 | [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) | Authoritative binary proofs, live measurements & boot invariants |
 | [`AGENTS.md`](AGENTS.md) | Contributor rules, MIPS32 ABI & recovery references |
 | [`docs/PRO_STACK_AND_DEPLOYMENT.md`](docs/PRO_STACK_AND_DEPLOYMENT.md) | `.ipk` SHA-256 inventory, post-flash steps & firmware builder |

@@ -1,0 +1,40 @@
+# Changelog
+
+## v4.3.0 — "audit hardening" (unreleased, pending hardware validation T15)
+
+Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)). **Run `tools/verify_on_device.sh` on the router after upgrading** and attach its report to the PR/issue.
+
+### Security fixes
+- **2FA enforced server-side.** The `/pro/` TOTP second factor was only a browser gate; now every admin `i29pro` method refuses `/ubus` sessions that did not pass `manageTotp verify` (5-failure / 5-min lockout, single-use codes, secret rotation requires the current code). Scope: `/pro/` admin RPCs — LuCI classic, generic ubus objects (`uci`, `file`) and SSH are *not* covered.
+- **Root shell injection in `restoreBackup`** via crafted archive member names (e.g. `etc/config/a';cmd;'/f`) fixed; decompression bombs refused (2 MiB / 512 entries).
+- Secrets never world-readable (TOTP, tokens, PSKs, ACME keys, `uhttpd.key.bak`, backups).
+- `scanRf` / `pollFleetPeers` require the write ACL; ACME webhook URL and bearer tokens redacted from API output and process listings.
+- Firmware builder: random MD5-crypt salt (the old salt leaked 32 bits of the password hash); release publishing of vendor-derived images removed.
+- SSH **and** web UI (80/443) accepted only from `br-lan` (managed firewall block of `harden_pro.sh` / `i29_pro.bin`).
+- `i29acme`: HTTPS-only libcurl, key/cert pair verified before install, crash-safe install with `.bak`, PID lock, no silent account-key replacement.
+- CI supply chain: actions pinned by SHA (Node 24), esbuild pinned, all downloads checksum-verified.
+
+### Reliability fixes
+- Config Guard snapshot is verified and atomic; a full `/overlay` refuses the change instead of storing a truncated "known-good" config; stale rollback watchers cannot fire early.
+- `i29prod` 2.6.0: shell helpers bounded by a 4 s timeout (hung `iw` no longer freezes the daemon); ARP/DHCP sniffers re-bind after `network restart`, BPF attached before bind; fewer NDR false positives; rDNS gate on monotonic time; no duplicate stations.
+- `i29acme` 1.1.0: SAN-based renewal check (CN-less certificates were re-issued every run), Cloudflare TXT cleanup, deSEC sub-zones, CN > 64 chars, top-level JSON `status`.
+- `libustream-mbedtls` 3.6.8-2: CA bundles with unsupported roots no longer disable all HTTPS client verification.
+- Installer: re-running `deploy_pro_stack.sh` keeps changed conffiles (`--keep-conf`, defaults saved as `*-opkg`).
+- Web UI: device-mode form no longer reset by polling, non-stacking polls with timeouts, network-first service worker (`i29pro-v4.2.2`), CSV export fixes.
+- Reset button `guest_wifi` short press debounced (10 s).
+
+### New
+- `tools/verify_on_device.sh` — on-router validation report.
+- `i29_pro.bin` (Path C, still **never flashed**): first-boot overlay reconciliation (`99-i29-pro-init`), HTTPS lockout guard (`i29-https-guard`), `/` landing to `/pro/`, fail-closed without `i29prod`, reproducible SquashFS, turnkey multi-stage `Dockerfile`.
+- Tests: integration suite in throwaway containers (real rpcd plugin, real OpenWrt 19.07 uhttpd + rpcd for the 2FA gate, first-boot scripts, installer), libFuzzer harnesses, Docker builder smoke test — all in CI.
+- License: GPL-2.0-only for this repository's own code.
+
+### Upgrade notes (Path A / Path B routers)
+1. Get the new binaries: `packages/i29acme_1.1.0-1_*.ipk` and `packages/luci/libustream-mbedtls20150806_3.6.8-2_*.ipk` are in the repository; `i29prod` 2.6.0 is **not** committed — take it from the `Build i29prod (MIPS32 BE)` workflow artifact, or from the builder image: `docker build -t i29-builder . && docker run --rm --entrypoint cat i29-builder /work/bin/i29prod > bin/i29prod`.
+2. Re-run `sh /tmp/pro/tools/deploy_pro_stack.sh …` (configs are now preserved) or `upgrade.sh`, then `sh /tmp/pro/tools/harden_pro.sh` to install the LAN-only firewall rules.
+3. Behaviour changes to expect:
+   - with 2FA enabled, sessions opened before the upgrade are sent back to the login screen on the first admin action;
+   - metrics bearer tokens must now be 20–64 characters (existing shorter tokens keep working until changed);
+   - SSH and the web UI are refused from guest SSIDs and from the WAN side;
+   - `startIperf3` servers stop after 5 minutes without a client.
+4. Run `sh /tmp/pro/tools/verify_on_device.sh` — every line should be `[OK]` or an explained `[WARN]`.
