@@ -47,7 +47,11 @@
   var ndrServers = demoAlert ? ['192.168.1.1', '192.168.1.99'] : ['192.168.1.1'];
   var ndrEvents = demoAlert ? [{ ts: nowSec - 45, type: 'rogue_dhcp', severity: 'critical', detail: 'dhcp_srv=192.168.1.99' }] : [];
 
+  var lastStepMs = Date.now();
   function stepState() {
+    var nowMs = Date.now();
+    if (nowMs - lastStepMs < 1000) return;
+    lastStepMs = nowMs;
     tick++;
     var dlt = [1900000, 620000, 320000, 480000, 18000, 290000];
     stas.forEach(function (s, idx) {
