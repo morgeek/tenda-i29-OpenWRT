@@ -156,3 +156,59 @@ Required safeguards before any implementation:
 ### 5.4 Option B: custom kernel ("Path C")
 
 Patch `mtdsplit_squashfs` (or the DTS) so that `rootfs_data` starts at `mtd_next_eb(squashfs_end)` and stops at `0xFFFFFF`. This gives one contiguous `/overlay` of `~4.25 MiB` at the current SquashFS size, removes the `mtd7`/`mtd8` overlap, and makes SquashFS and `/overlay` share one `13 MiB` pool. It still depends on the proprietary-driver kernel blocker.
+
+---
+
+## 6. Full-Firmware Rebuild Budget & Live `/overlay` Space Audit
+
+Read-only inventory of the live stock SquashFS (`/rom`) and writable overlay (`/overlay/upper`) to quantify exact reclaimable space when rebuilding a full firmware image versus cleaning the running router in place.
+
+### 6.1 Stock `/rom` Footprint & Orphan ELF Library Audit
+
+- **Live `/rom` contents:** `1,700` regular files (`35,467,793 B` total raw, `30.78 MiB` unique payload).
+- **SquashFS automatic deduplication:** Identical payloads are already stored once in SquashFS, so deleting duplicates (`ap_ram_gen6b_wrx_600b_real_phy.bin` `1,572,864 B` × 2, `libc.so` `638,964 B` × 2, `fw_scd_file.scd` `279,942 B` × 3, `PSD.bin` `108,828 B` × 2, `tx_sender_gen6b.bin` `62,464 B` × 2, `ProgModel_gen6b_Common.bin` `56,000 B` × 2) yields **0 additional SquashFS savings**.
+- **Calibrated SquashFS XZ (`256 KiB` blocks) measurements** *(calibration factor `1.0154` against actual `mtd6` SquashFS `8,960 KiB` / `8.75 MiB`)*:
+  - **Stock `/rom`:** `30.78 MiB` unique raw → **`8.75 MiB` (`8,960 KiB`)** SquashFS.
+  - **Current `PURGE_PATHS` in `tools/build_pro_firmware.py`** *(before adding i29 Pro files)*: `27.44 MiB` unique raw → **`7.91 MiB` (`8,103 KiB`)** (`-0.84 MiB`).
+  - **Deep-cleaned `/rom`** *(also purging verified orphan libs & optional `tcpdump`)*: `24.02 MiB` unique raw → **`6.93 MiB` (`7,092 KiB`)** (`-1.82 MiB` vs stock), while keeping 100 % of Intel/MaxLinear Wave600B Wi-Fi 6 (`mtlk.ko`, `gen6b` firmware, `hostapd`, `steerd`, `msgd`), PPA/switch (`ppa_api.ko`, `switch_cli`), and OpenWrt core.
+
+Candidate orphan libraries/tools for `tools/build_pro_firmware.py` `PURGE_PATHS` (verified via ELF + script consumer scan across `/rom`):
+
+| Path | Raw Size | Verified Consumers in `/rom` | Removal Safety |
+|---|---|---|---|
+| `usr/lib/libstdc++.so.6.0.25` | `1,377,344 B` | **0 ELF consumers** (only `opkg/info/libstdcpp6.list` and `etc/all.md5sum`) | **Safe** |
+| `usr/lib/libcloud.so` | `521,980 B` | `bin/ucloud` only (already purged) | **Safe** |
+| `usr/lib/libsqlite3.so.0.8.6` + `usr/lib/libdbapi.so` + `usr/bin/sqlite3` | `1,071,956 B` (`libsqlite3`) + `libdbapi` + CLI | `usr/bin/ucloud_ctl`, `bin/ntdd`, `bin/type_identify` (all already purged) and unused `bin/dbtools/*.sh` | **Safe** |
+| `usr/sbin/tcpdump` + `usr/lib/libpcap.so.1.3.0` | `330,405 B` (`tcpdump`) + `libpcap` | `libpcap` used only by `tcpdump` | Optional debug tool |
+
+- **Complete Pro SquashFS size:** Baking the full i29 Pro suite into `/rom` adds `~0.85 MiB` XZ-compressed → complete Pro SquashFS of **`~7.8 MiB`** (smaller than stock `8.75 MiB`).
+- **Physical SquashFS floor with working Wi-Fi 6 & hardware offload:** **`~6.0 MiB`** (`mtlk.ko` `1.73 MiB`, Wave600/MPE/GPHY firmwares `~2.4 MiB`, kernel/PPA modules, Wave `hostapd` `1.88 MiB`, `switch_cli`, `busybox`, and `libc` alone consume `~4.8 MiB` XZ-compressed).
+
+### 6.2 Expected Free Space by Full-Firmware Strategy
+
+Live baseline: **`1.10 MiB` free** on `3.00 MiB` `/overlay` (`1,944 KiB` JFFS2 used: `~1.75 MiB` JFFS2 is i29 Pro overlay packages and only `~225 KiB` raw / `~0.15 MiB` JFFS2 is user configuration in `/etc` + `/root`).
+
+| Strategy | SquashFS (`/rom`) | Total Writable Flash | Expected Free Space (vs `1.10 MiB` today) | Notes |
+|---|---|---|---|---|
+| **A. Repacked Pro firmware** *(stock kernel unchanged)* | `~7.8 MiB` | `3.0 MiB` fixed `/overlay` | **`~2.8 MiB` free** in `/overlay` | Unused `0xFF` gap before `0xD00000` grows from `1.25 MiB` to `~2.2 MiB` |
+| **A+. Repacked Pro + runtime `/data` via `BLKPG`** *(stock kernel)* | `~7.8 MiB` | `3.0 MiB` (`/overlay`) + `/data` | **`~4.7 MiB` combined free** (`~2.8 MiB` + `~1.9 MiB` usable) | No kernel or U-Boot modification |
+| **B. Repacked Pro + dynamic `mtdsplit`** *(patched/recompiled kernel over `13 MiB` `0x300000..0xFFFFFF`)* | `~7.8 MiB` *(or `~6.2 MiB` without classic LuCI and with mbedTLS/wolfSSL replacing OpenSSL)* | `~5.2 MiB` *(up to `~6.8 MiB`)* contiguous `/overlay` | **`~5.0 MiB` free** *(up to **`~6.5 MiB` free**)* | Eliminates `mtd7`/`mtd8` overlap; still gated by proprietary-driver kernel work |
+
+### 6.3 Live `/overlay/upper` Space Audit (Without Reflashing)
+
+On overlayfs, deleting files inherited from read-only `/rom` frees **0 bytes** on JFFS2 (it creates whiteout entries instead). Reclaimable live space comes strictly from `/overlay/upper` (`1,944 KiB` JFFS2 used / `1,128 KiB` free; `0 KiB` opkg cache; raw directory sizes: `usr` `1,978 KiB`, `www` `1,249 KiB`, `lib` `314 KiB`, `etc` `215 KiB`, `sbin` `46 KiB`, `root` `10 KiB`).
+
+- **Zero-impact live cleanup (`~50–70 KiB` JFFS2):**
+  - Legacy Tenda SQLite DBs from disabled daemons: `/overlay/upper/etc/database/default.db` (`28 KiB`), `default.bak.db` (`28 KiB`), and empty `-journal` files.
+  - `17` files in `/overlay/upper/etc/` byte-identical to `/rom` (`wireless_sdk`, `profile`, `passwd`, `group`, `hosts`, `check_*`, etc., `~13 KiB` raw).
+  - Unused secondary LuCI theme `/www/luci-static/bootstrap` (`41 KiB` raw; active theme is `material`).
+
+- **Optional feature removals on the live unit** *(~50 % JFFS2 compression ratio)*:
+
+| Optional Removal in `/overlay/upper` | Raw Size | Est. JFFS2 Freed | Impact / Requirements |
+|---|---:|---:|---|
+| **Classic LuCI** (`www/luci-static/*` `804 KiB`, `usr/lib/lua/luci` `235 KiB`, `usr/lib/rpcd/luci.so` `29 KiB`, `usr/libexec/cgi-io` `20 KiB`, `liblucihttp.so` `17 KiB`, `usr/lib/lua/lucihttp.so` `13 KiB`, `usr/bin/luci-bwc` `12 KiB`, `usr/share/luci`, `/www/cgi-bin/luci`) | `~1,150 KiB` | **`~550–650 KiB`** (`~1.1 MiB` → `~1.7 MiB` free) | Removes `/cgi-bin/luci`; `/pro/` keeps working 100 %. **Must keep** `lua`, `liblua.so.5.1.5`, `nixio.so`, `rpcd`, `uhttpd`, `uhttpd_ubus.so`, `libubus.so.20210603` (required by `/usr/libexec/rpcd/i29pro` via `require("nixio")` and `i29prod`) |
+| **`https-dns-proxy` + `libcares.so.2.3.0` + `libev.so.4.0.0`** | `151 KiB` | **`~75 KiB`** | Currently inactive; removes UI DoH capability |
+| **`iperf3`** | `113 KiB` | **`~55 KiB`** | Removes built-in speedtest CLI |
+
+- **Mandatory keep list for i29 Pro:** `libustream-ssl.so` (`292 KiB`), `dnsmasq` (`284 KiB`), `dropbear` (`281 KiB`), `/www/pro/*` (`431 KiB`), `rpcd/i29pro` (`190 KiB`), `liblua` + `nixio` (`255 KiB`), `libiwinfo.so` (`70 KiB`), `i29prod` (`67 KiB`), `uhttpd` (`45 KiB`), `rpcd` (`45 KiB`), `i29acme` (`31 KiB`), `libubus.so.20210603` (`21 KiB`).
