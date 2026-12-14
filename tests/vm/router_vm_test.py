@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Path A on a virtual router: deploy and verify the i29 Pro stack on OpenWrt 19.07.1 malta-be.
+
+Usage (Linux with qemu-system-mips, network access for the kernel image and opkg):
+    python3 tests/vm/router_vm_test.py --i29prod /path/to/mips/i29prod [--cache DIR]
+
+What it covers without i29 hardware (real MIPS32 BE + musl userland, procd, netifd, uhttpd,
+rpcd, iptables): deploy_pro_stack.sh + harden_pro.sh with our mips_mips32 packages, i29prod
+2.6.0 sniffers and their re-bind after `network restart`, i29acme start-up against OpenWrt
+19.07 libcurl/mbedtls (same versions as the stock /rom), uhttpd EC certificate generation with
+the bundled px5g, the server-side 2FA gate through /ubus (verify_on_device.sh probe), the
+createBackup/restoreBackup round trip and the Config Guard confirm path.
+Not covered: kernel 4.9.206 specifics, interAptiv CPU, mtlk Wi-Fi, PPA, GSWIP, thermal sensors.
+"""
+import argparse
+import functools
+import http.server
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vm  # noqa: E402
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Expected [KO] lines on the VM: platform differences only.
+EXPECTED_KO = (re.compile(r"unexpected kernel"),)
+
+failures = []
+
+
+def check(cond, what):
+    print(("  ok: " if cond else "  FAIL: ") + what, flush=True)
+    if not cond:
+        failures.append(what)
+
+
+def make_payload(workdir, i29prod):
+    """Tracked repository files (working-tree content, read-only git access) + the MIPS i29prod
+    as pro/bin/i29prod, packed the way deploy_pro_stack.sh expects to find them."""
+    files = subprocess.run(["git", "-C", REPO, "ls-files", "-z"], capture_output=True, check=True).stdout.split(b"\0")
+    out = os.path.join(workdir, "payload.tar.gz")
+    with tarfile.open(out, "w:gz") as dst:
+        for rel in files:
+            if not rel:
+                continue
+            rel = rel.decode()
+            path = os.path.join(REPO, rel)
+            if not os.path.lexists(path):
+                continue
+            ti = dst.gettarinfo(path, arcname="pro/" + rel)
+            ti.uid = ti.gid = 0
+            ti.uname = ti.gname = "root"
+            if ti.isfile():
+                with open(path, "rb") as fh:
+                    dst.addfile(ti, fh)
+            else:
+                dst.addfile(ti)
+        ti = dst.gettarinfo(i29prod, arcname="pro/bin/i29prod")
+        ti.mode, ti.uid, ti.gid = 0o755, 0, 0
+        with open(i29prod, "rb") as fh:
+            dst.addfile(ti, fh)
+    return out
+
+
+def serve(directory, port=8000):
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=directory)
+    httpd = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--i29prod", required=True, help="MIPS32 BE i29prod binary (e.g. from the Docker builder image)")
+    ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "i29-vm-cache"))
+    ap.add_argument("--log", default=os.path.join(tempfile.gettempdir(), "i29-vm-console.log"))
+    args = ap.parse_args()
+
+    work = tempfile.mkdtemp(prefix="i29vm_")
+    make_payload(work, args.i29prod)
+    httpd = serve(work)
+    router = vm.RouterVM(vm.fetch_kernel(args.cache), log_path=args.log)
+    try:
+        print("=== boot OpenWrt 19.07.1 malta-be (MIPS32 BE) as an AP-mode router", flush=True)
+        router.start()
+        check(True, "booted, br-lan 192.168.1.1 up, rpcd + uhttpd running")
+
+        print("=== reproduce the stock i29 environment", flush=True)
+        # Stock ubusd listens on /var/run/ubus/ubus.sock (VERIFIED_FACTS); here it is the reverse.
+        rc, out = router.run("mkdir -p /var/run/ubus && ln -s /var/run/ubus.sock /var/run/ubus/ubus.sock")
+        check(rc == 0, "ubus socket reachable at the stock path /var/run/ubus/ubus.sock")
+        # /rom libraries used by i29acme and px5g on the i29 (curl 7.66 + mbedtls 2.16)
+        rc, out = router.run("opkg update >/dev/null 2>&1; opkg install libcurl libmbedtls ca-bundle >/dev/null 2>&1; "
+                             "ls /usr/lib/libcurl.so.4 /usr/lib/libmbedcrypto.so.3 /usr/lib/libmbedx509.so.0", timeout=600)
+        check(rc == 0, "OpenWrt 19.07 libcurl.so.4 / libmbedcrypto.so.3 / libmbedx509.so.0 installed")
+
+        print("=== Path A deployment (deploy_pro_stack.sh --ap-mode --harden)", flush=True)
+        rc, out = router.run("cd /tmp && uclient-fetch -q -O payload.tar.gz http://192.168.1.2:8000/payload.tar.gz "
+                             "&& tar -xzf payload.tar.gz && ls /tmp/pro/bin/i29prod", timeout=300)
+        check(rc == 0, "payload fetched (repository + MIPS i29prod)")
+        rc, out = router.run("sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --harden > /tmp/deploy.log 2>&1; "
+                             "rc=$?; tail -8 /tmp/deploy.log; [ $rc -eq 0 ]", timeout=900)
+        print("    " + out.replace("\n", "\n    "), flush=True)
+        check(rc == 0, "deploy_pro_stack.sh --ap-mode --harden exits 0")
+        rc, _ = router.run("ls -l /var/run/ubus.sock | grep -q '^s'")
+        check(rc == 0, "deploy kept the real ubus socket (no symlink clobbering)")
+        router.run("sleep 15")
+
+        print("=== verify_on_device.sh with 2FA enabled", flush=True)
+        router.run("echo GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ > /etc/i29pro_totp.secret && chmod 600 /etc/i29pro_totp.secret")
+        rc, report = router.run("sh /tmp/pro/tools/verify_on_device.sh", timeout=300)
+        print("    " + report.replace("\n", "\n    "), flush=True)
+        kos = [l for l in report.splitlines() if l.startswith("[KO]")]
+        unexpected = [l for l in kos if not any(p.search(l) for p in EXPECTED_KO)]
+        check(not unexpected, "no unexpected [KO] (only platform differences): " + "; ".join(unexpected))
+        for needle in ("i29prod >= 2.6.0", "i29acme >= 1.1.0", "i29acme starts", "HTTPS served on :443",
+                       "ARP sniffer bound to br-lan", "DHCP sniffer bound to br-lan",
+                       "refused admin calls (TOTP_REQUIRED)", "SSH accepted only from br-lan",
+                       "web UI accepted only from br-lan", "BusyBox tar listing format understood",
+                       "iperf3 supports --idle-timeout"):
+            check(any(needle in l and l.startswith("[OK]") for l in report.splitlines()), "report: " + needle)
+
+        print("=== web UIs over HTTPS (EC certificate generated by the bundled px5g on MIPS)", flush=True)
+        rc, out = router.run("uclient-fetch -q --no-check-certificate -O - https://127.0.0.1/pro/ | grep -c 'i18n.js'")
+        check(rc == 0, "/pro/ served by uhttpd over HTTPS")
+
+        print("=== createBackup -> restoreBackup round trip + Config Guard confirm", flush=True)
+        rc, out = router.run(
+            "B=$(ubus call i29pro createBackup | jsonfilter -e @.b64); "
+            "if [ -n \"$B\" ]; then ubus call i29pro restoreBackup \"{\\\"b64\\\":\\\"$B\\\"}\"; else false; fi",
+            timeout=180)
+        check(rc == 0 and '"ok": true' in out, "restoreBackup accepts a createBackup archive: " + out[-160:].replace("\n", " "))
+        rc, out = router.run("[ -f /etc/i29_rollback/armed ] && ubus call i29pro configGuard '{\"action\":\"confirm\"}' "
+                             "&& [ ! -e /etc/i29_rollback ]")
+        check(rc == 0, "Config Guard armed by the restore, then confirmed and cleared")
+
+        print("=== i29prod sniffers re-bind after `network restart`", flush=True)
+        rc, old_idx = router.run("cat /sys/class/net/br-lan/ifindex")
+        router.run("/etc/init.d/network restart; sleep 45", timeout=180)
+        rc, new_idx = router.run("cat /sys/class/net/br-lan/ifindex")
+        rc, packet = router.run("cat /proc/net/packet")
+        bound = [l.split() for l in packet.splitlines()[1:] if len(l.split()) >= 5]
+        check(any(f[3].upper() == "0806" and f[4] == new_idx.strip() for f in bound),
+              f"ARP sniffer on the new br-lan ifindex {new_idx.strip()} (was {old_idx.strip()})")
+        check(any(f[3].upper() == "0800" and f[4] == new_idx.strip() for f in bound),
+              f"DHCP sniffer on the new br-lan ifindex {new_idx.strip()}")
+    finally:
+        router.stop()
+        httpd.shutdown()
+        shutil.rmtree(work, ignore_errors=True)
+
+    if failures:
+        print(f"Virtual router test FAILED ({len(failures)}): " + " | ".join(failures))
+        sys.exit(1)
+    print("Virtual router test PASSED")
+
+
+if __name__ == "__main__":
+    main()

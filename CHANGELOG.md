@@ -19,6 +19,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - `i29prod` 2.6.0: shell helpers bounded by a 4 s timeout (hung `iw` no longer freezes the daemon); ARP/DHCP sniffers re-bind after `network restart`, BPF attached before bind; fewer NDR false positives; rDNS gate on monotonic time; no duplicate stations.
 - `i29acme` 1.1.0: SAN-based renewal check (CN-less certificates were re-issued every run), Cloudflare TXT cleanup, deSEC sub-zones, CN > 64 chars, top-level JSON `status`.
 - `libustream-mbedtls` 3.6.8-2: CA bundles with unsupported roots no longer disable all HTTPS client verification.
+- Installer no longer aborts when `/etc/crontabs/root` is missing, and never replaces a real `/var/run/ubus.sock` with the compat symlink.
 - Installer: re-running `deploy_pro_stack.sh` keeps changed conffiles (`--keep-conf`, defaults saved as `*-opkg`).
 - Web UI: device-mode form no longer reset by polling, non-stacking polls with timeouts, network-first service worker (`i29pro-v4.2.2`), CSV export fixes.
 - Reset button `guest_wifi` short press debounced (10 s).
@@ -26,6 +27,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 ### New
 - `tools/verify_on_device.sh` — on-router validation report.
 - `i29_pro.bin` (Path C, still **never flashed**): first-boot overlay reconciliation (`99-i29-pro-init`), HTTPS lockout guard (`i29-https-guard`), `/` landing to `/pro/`, fail-closed without `i29prod`, reproducible SquashFS, turnkey multi-stage `Dockerfile`.
+- **Virtual router** (`tests/vm/`): the whole Path A stack (deploy + harden + `verify_on_device.sh`, restore round trip, sniffer re-bind after `network restart`) runs on OpenWrt 19.07.1 malta-be under QEMU MIPS32 BE in CI.
 - Tests: integration suite in throwaway containers (real rpcd plugin, real OpenWrt 19.07 uhttpd + rpcd for the 2FA gate, first-boot scripts, installer), libFuzzer harnesses, Docker builder smoke test — all in CI.
 - License: GPL-2.0-only for this repository's own code.
 

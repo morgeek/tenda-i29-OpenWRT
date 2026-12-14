@@ -252,3 +252,29 @@ jobs:
           path: fuzz-out/*-crash-*
           if-no-files-found: ignore
           retention-days: 14
+
+  router-vm:
+    runs-on: ubuntu-24.04
+    needs: validate
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cross-build i29prod (Docker builder image)
+        run: |
+          docker build -t i29-builder .
+          cid=$(docker create i29-builder)
+          docker cp "$cid:/work/bin/i29prod" "$RUNNER_TEMP/i29prod"
+          docker rm "$cid"
+      - name: Path A on an OpenWrt 19.07.1 malta-be virtual router (QEMU MIPS32 BE)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-mips
+          python3 -u tests/vm/router_vm_test.py --i29prod "$RUNNER_TEMP/i29prod" \
+            --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-console.log"
+      - name: Upload VM serial console log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: router-vm-console
+          path: ${{ runner.temp }}/vm-console.log
+          retention-days: 14
