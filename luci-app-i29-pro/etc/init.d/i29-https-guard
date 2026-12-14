@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+# HTTP -> HTTPS redirect lockout guard (FIRMWARE_DISTRIBUTION_SPEC.md, task T3).
+#
+# uhttpd generates its certificate with px5g on first start. If that fails, its init script
+# still passes `-q` (redirect_https) while no :443 listener exists, so every HTTP request is
+# redirected to a closed port and the web UIs (/pro/ and LuCI) are unreachable.
+# Runs after uhttpd (S50): if HTTPS is not actually served, retry once with an RSA key (EC
+# support of the bundled px5g is unverified on this platform), then disable the redirect so
+# plain HTTP keeps working. Logs every action; never touches a working setup.
+
+START=96
+
+UCI=${I29_UCI:-uci}
+PROC_NET=${I29_PROC_NET:-/proc/net}
+UHTTPD_INIT=${I29_UHTTPD_INIT:-/etc/init.d/uhttpd}
+WAIT_S=${I29_HTTPS_WAIT_S:-10}
+
+log() { logger -t i29-https-guard "$*" 2>/dev/null; echo "i29-https-guard: $*"; }
+
+# Is something listening on TCP :443 (IPv4 or IPv6)? Port 443 = 0x01BB, state 0A = LISTEN.
+https_listening() {
+	grep -qE '^ *[0-9]+: [0-9A-F]+:01BB [0-9A-F]+:0000 0A ' "$PROC_NET/tcp" "$PROC_NET/tcp6" 2>/dev/null
+}
+
+https_ok() {
+	local crt key i=0
+	crt=$($UCI -q get uhttpd.main.cert); crt=${crt:-/etc/uhttpd.crt}
+	key=$($UCI -q get uhttpd.main.key); key=${key:-/etc/uhttpd.key}
+	[ -s "$crt" ] && [ -s "$key" ] || return 1
+	while [ "$i" -lt "$WAIT_S" ]; do
+		https_listening && return 0
+		sleep 1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+restart_uhttpd() { [ -x "$UHTTPD_INIT" ] && "$UHTTPD_INIT" restart >/dev/null 2>&1; }
+
+start() {
+	[ "$($UCI -q get uhttpd.main.redirect_https)" = "1" ] || return 0
+
+	if [ -z "$($UCI -q get uhttpd.main.listen_https)" ]; then
+		$UCI set uhttpd.main.redirect_https='0' && $UCI commit uhttpd
+		restart_uhttpd
+		log "redirect_https disabled: no listen_https configured"
+		return 0
+	fi
+
+	https_ok && return 0
+
+	if [ "$($UCI -q get uhttpd.defaults.key_type)" = "ec" ]; then
+		local crt key
+		crt=$($UCI -q get uhttpd.main.cert); crt=${crt:-/etc/uhttpd.crt}
+		key=$($UCI -q get uhttpd.main.key); key=${key:-/etc/uhttpd.key}
+		log "HTTPS not served with an EC key; regenerating an RSA certificate"
+		$UCI set uhttpd.defaults.key_type='rsa' && $UCI commit uhttpd
+		rm -f "$crt" "$key"
+		restart_uhttpd
+		https_ok && { log "HTTPS restored with an RSA certificate"; return 0; }
+	fi
+
+	$UCI set uhttpd.main.redirect_https='0' && $UCI commit uhttpd
+	restart_uhttpd
+	log "HTTPS unavailable: redirect_https disabled to keep the web UI reachable over HTTP"
+}

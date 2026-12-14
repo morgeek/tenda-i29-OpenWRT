@@ -34,6 +34,8 @@ import minify_pro  # noqa: E402
 EXEC_PATHS = {
     "etc/init.d/i29prod",
     "etc/init.d/i29-rollback",
+    "etc/init.d/i29-https-guard",
+    "etc/uci-defaults/99-i29-pro-init",
     "etc/rc.button/reset",
     "usr/libexec/i29-rdns.sh",
     "usr/libexec/rpcd/i29pro",

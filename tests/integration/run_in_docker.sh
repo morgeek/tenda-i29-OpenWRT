@@ -25,6 +25,9 @@ if [ "$1" = "--with-guard" ]; then
 	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
 fi
 
+echo "=== i29_pro.bin first boot (T2 overlay reconciliation, T3 HTTPS lockout guard) on OpenWrt 19.07"
+docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/integration/firstboot_it.sh
+
 echo "=== install_ipk.sh: conffile preservation under BusyBox"
 docker run --rm -v "$ROOT:/src:ro" alpine:3.20 sh /src/tests/integration/install_ipk_it.sh
 

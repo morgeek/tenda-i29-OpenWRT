@@ -99,6 +99,21 @@ REQUIRED_INVARIANTS = [
 
 REQUIRED_PASSWD_USERS = ("dnsmasq",)
 
+LANDING_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="refresh" content="0; URL=pro/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenda i29 Pro</title>
+</head>
+<body>
+<p><a href="pro/">i29 Pro console</a> &middot; <a href="cgi-bin/luci/">LuCI</a></p>
+</body>
+</html>
+"""
+
 _TBL = []
 for _b in range(256):
     _c = _b
@@ -433,6 +448,8 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "www/cgi-bin/status.json",
             "etc/init.d/i29prod",
             "etc/init.d/i29-rollback",
+            "etc/init.d/i29-https-guard",
+            "etc/uci-defaults/99-i29-pro-init",
             "etc/rc.button/reset",
             "usr/sbin/i29prod",
             "usr/sbin/i29acme",
@@ -442,6 +459,12 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             ep = os.path.join(rootfs, exec_rel)
             if os.path.isfile(ep):
                 os.chmod(ep, 0o755)
+
+        # Landing page: `/` goes to the /pro/ console (luci-base's index.html only points to LuCI,
+        # and the vendor www/web UI is purged). Static, no script: CSP-clean.
+        with open(os.path.join(rootfs, "www/index.html"), "w") as lf:
+            lf.write(LANDING_HTML)
+        os.chmod(os.path.join(rootfs, "www/index.html"), 0o644)
 
         # Pre-bake safe EU/FR hardware defaults (user-overridable on /overlay via /pro/)
         tx_def = os.path.join(rootfs, "etc/i29pro_txlimit")
@@ -552,7 +575,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         # Enable i29-rollback, dropbear, rpcd, uhttpd in rc.d
         rcd = os.path.join(rootfs, "etc/rc.d")
-        rcd_links = [("S09i29-rollback", "../init.d/i29-rollback"), ("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]
+        rcd_links = [("S09i29-rollback", "../init.d/i29-rollback"), ("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd"), ("S96i29-https-guard", "../init.d/i29-https-guard")]
         if os.path.isfile(os.path.join(rootfs, "usr/sbin/i29prod")):
             rcd_links.append(("S60i29prod", "../init.d/i29prod"))
         for sname, target in rcd_links:

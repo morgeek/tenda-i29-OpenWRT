@@ -161,6 +161,14 @@ def main():
         assert "tx24=20" in tx and "tx5=23" in tx, "Unexpected default TX limit"
         assert open(os.path.join(ex_dir, "etc/i29pro_cpu.profile")).read().strip() == "balanced"
 
+        # First boot (spec T2/T3): reconciliation script, HTTPS lockout guard, landing page
+        for exe in ("etc/uci-defaults/99-i29-pro-init", "etc/init.d/i29-https-guard"):
+            p = os.path.join(ex_dir, exe)
+            assert os.path.isfile(p) and os.stat(p).st_mode & 0o111, f"{exe} missing or not executable"
+        assert os.readlink(os.path.join(ex_dir, "etc/rc.d/S96i29-https-guard")) == "../init.d/i29-https-guard"
+        landing = open(os.path.join(ex_dir, "www/index.html")).read()
+        assert 'URL=pro/' in landing and "<script" not in landing, "landing page must redirect to /pro/ without scripts"
+
         fw = open(os.path.join(ex_dir, "etc/firewall.user")).read()
         assert "! -i br-lan" in fw and "i29_ssh_lan_only" in fw, "SSH LAN-only rule missing"
         assert fw.index("i29_ssh_lan_only") < fw.index("i29_ssh_rl"), "LAN-only rule must precede SSH rate limit"
