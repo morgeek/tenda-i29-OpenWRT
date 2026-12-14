@@ -8,6 +8,7 @@ Technical rules and verified invariants for any contributor or AI agent working 
    - **NEVER** commit original or rebuilt `.bin` firmware files, `.cfg` router config backups, SPI MTD dumps, private keys, or personal passwords. Keep all `.bin`/`.cfg` files outside the repo.
    - Only open-source scripts, documentation, custom `luci-app-i29-pro` code, and official open-source OpenWrt 19.07.1 `.ipk` packages belong in Git.
 2. **Source of truth:** [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) supersedes older assumptions.
+3. **Parallel work:** external agents pick tasks from [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) and follow its rules of engagement (own `agent/T<NN>-*` branch + draft PR, never push to `main` or the lead agent's branch).
 
 ## Binary & Architecture Constraints
 

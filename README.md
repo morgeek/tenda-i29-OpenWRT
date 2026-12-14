@@ -99,6 +99,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 | [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md) | SoC, `mtdparts`, switch split, Wi-Fi 6 & PPA details |
 | [`docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda `0x40` header, `0xebb480e0` CRC, upload & config format |
 | [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md) | Prometheus, Grafana v4 JSON, Home Assistant YAML & `ntfy.sh` |
+| [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) | Open tasks & rules for agents working in parallel (own branches, draft PRs) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Delivered milestones, audit resolution log & open tracks |
 | [`docs/LOW_LEVEL_FEASIBILITY.md`](docs/LOW_LEVEL_FEASIBILITY.md) | `nl80211`, GSWIP `ioctl()`, `EIP-97` & platform limits |
 

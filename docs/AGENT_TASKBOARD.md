@@ -1,0 +1,176 @@
+# Agent Task Board — Parallel Work Without Disturbing the Lead Agent
+
+This board lets external agents (and humans) pick up self-contained tasks on this repository **in parallel** with the lead agent, without colliding with its work. Read [`AGENTS.md`](../AGENTS.md) and [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) first: their hardware invariants always win over anything here.
+
+- **Lead agent** owns integration: `main`, the audit branch `fix/audit-p0` ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)), CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board.
+- **External agents** work only on their own `agent/*` branches and hand work back through draft PRs.
+
+---
+
+## 1. Rules of Engagement (mandatory)
+
+1. **Never** commit or push to `main` or `fix/audit-p0`, never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
+2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory.
+3. **Base branch:** `fix/audit-p0` while PR #2 is open; `main` once PR #2 is merged. Rebase on the base branch before marking your PR ready (no merge commits from the base).
+4. **Claiming a task = pushing a branch** named `agent/T<NN>-<short-slug>` and opening a **draft PR** titled `[T<NN>] <task title>` against the base branch. Check first that nobody claimed it:
+   ```sh
+   git ls-remote --heads origin 'agent/T<NN>-*'
+   ```
+   The first pushed branch wins; if you lose the race, pick another task. Abandoning a task = close your draft PR with a short note.
+5. **Do not edit this board to claim or report progress** (it would conflict across agents). Status lives in your PR; the lead agent updates the table. Propose new tasks in your PR description instead.
+6. **Stay inside the task's file scope.** If you must touch another file, say why in the PR. Keep diffs minimal: no reformatting, no renames, no drive-by refactors.
+7. **Confirm the problem before fixing it.** Several tasks come from a static review. If you cannot reproduce or confirm the issue, write your findings in the PR and close it; a well-argued "not a bug" is a valid outcome.
+8. **No hardware assumed.** Tasks marked 🔌 need the physical router; do not claim them without device access. Never flash, never touch `uboot`/`calibration` MTDs.
+9. **Hard technical constraints** (from `AGENTS.md`, enforced by CI):
+   - MIPS32 big-endian, `musl` soft-float, **zero MIPS16** (`-EB -march=mips32 -mno-mips16 -msoft-float`).
+   - Stock `4.9.206` kernel untouched; no `.bin` / `.cfg` / MTD dumps / keys in Git.
+   - `i29acme` links against the router's `/rom` `libcurl` 7.66 and `libmbedcrypto`/`libmbedx509` **2.16.3**: do **not** call any curl/mbedtls function that is not already used (see the link stubs in `.github/workflows/build-acme.yml`); the binary is built with BIND_NOW and would fail to start on the device.
+   - LF line endings everywhere (`.gitattributes`); POSIX `sh` for on-device scripts (BusyBox `ash`); Lua 5.1 for the rpcd plugin.
+   - Every new i18n key must exist in **EN/FR/DE/ES** (CI parity check).
+10. Use Conventional Commits (`fix(acme): ...`, `test(i29prod): ...`). One task per PR; several small commits are fine.
+
+### Hot files (high conflict risk)
+
+| File | Guidance |
+|---|---|
+| `luci-app-i29-pro/usr/libexec/rpcd/i29pro` | ~4.9k lines, touched by many tasks: keep edits inside one method/helper, rebase often. |
+| `luci-app-i29-pro/www/pro/app.js`, `i18n.js` | Add keys to all 4 languages; never reorder existing keys. |
+| `tools/harden_pro.sh`, `tools/build_pro_firmware.py` | The managed `# BEGIN/END i29-pro-ratelimit` firewall block must stay identical in both. |
+| `.github/workflows/*` | **Lead agent only.** Propose CI changes in your PR description. |
+| `VERIFIED_FACTS.md` | **Lead agent only** (requires live hardware measurements). |
+
+---
+
+## 2. Definition of Done (every PR)
+
+Run what applies to the files you touched and paste the result lines in the PR:
+
+| Area | Command (from repo root, Linux or container) |
+|---|---|
+| rpcd Lua plugin | `luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro && lua5.1 tests/test_rpcd.lua` and `luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro` |
+| rpcd / installer behaviour | `sh tests/integration/run_in_docker.sh` (add `--with-guard` if you touched Config Guard) |
+| `i29prod` C | `cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/t && /tmp/t` |
+| `i29acme` C | `cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/a && /tmp/a` |
+| MIPS cross-build | Triggered by CI on push (`Build i29prod`, `Build ACME Client`, `Build TLS`): must stay green, `e_flags=0x70001005`, unchanged `DT_NEEDED`. |
+| Shell scripts | `sh -n <file>` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 <file>` |
+| Web UI | `node --check luci-app-i29-pro/www/pro/app.js` + the `e2e-demo` CI job (Playwright, `tests/e2e_demo.mjs`, `tests/sw_cache.mjs`) |
+| Firmware tooling | `python3 tests/test_firmware_build.py` (needs `squashfs-tools`, `openssl`) |
+
+Also: new behaviour comes with a test (unit or integration), and the PR states clearly what was **not** verified (e.g. "not run on hardware").
+
+---
+
+## 3. Task Board
+
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent.
+
+| ID | Title | Area | Size | Status |
+|---|---|---|---|---|
+| T01 | ACME CSR: handle base domains longer than 64 chars (CN limit) | `i29acme` | S | open |
+| T02 | ACME Cloudflare: delete the TXT record even if its id was not parsed | `i29acme` | M | open |
+| T03 | ACME JSON: read top-level `"status"`, not the first match anywhere | `i29acme` | S | open |
+| T04 | ACME deSEC: support names below the registered zone | `i29acme` | M | open |
+| T05 | ACME config: over-long lines must not be split into fake lines | `i29acme` | S | open |
+| T06 | Reset button `guest_wifi`: debounce flash commits / Wi-Fi reloads | on-device sh | S | open |
+| T07 | Per-source SSH rate limit (`hashlimit` / `recent`) | firewall | S | blocked 🔌 (module check) |
+| T08 | Web UI ports 80/443 reachable only from `br-lan` (firewall) | firewall | S | open |
+| T09 | `i29prod`: rDNS trigger gating on monotonic time | `i29prod` | S | open |
+| T10 | `i29prod`: escape Prometheus label values | `i29prod` | S | open |
+| T11 | `i29prod`: no duplicate stations after a partial nl80211 dump | `i29prod` | M | open |
+| T12 | Fuzz harnesses for packet / netlink / JSON / cert parsers | tests | M | open |
+| T13 | `minify_pro.py`: make the no-esbuild fallback safe | tooling | S | open |
+| T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` (design first) | rpcd | L | open (design) |
+| T15 | Hardware validation of PR #2 (checklist in the PR) | device | M | human 🔌 |
+| T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only |
+
+---
+
+## 4. Task Details
+
+### T01 — ACME CSR: base domains longer than 64 chars
+- **Files:** `src/acme/i29acme.c` (`generate_domain_key_and_csr`), `src/acme/test_i29acme.c`.
+- **Problem:** the CSR subject is `CN=<base domain>`; X.520 caps `commonName` at 64 chars, so CAs reject CSRs for longer names even though the domain itself (≤ 200 chars, enforced by `acme_valid_domain`) is valid.
+- **Expected:** when the base domain exceeds 64 chars, issue the CSR with the SAN only (no CN). Confirm that the mbedtls **2.16** CSR writer accepts it without new symbols.
+- **Acceptance:** unit test for the subject selection logic (extract a pure helper); `build-acme.yml` stays green.
+
+### T02 — ACME Cloudflare: TXT cleanup without a parsed record id
+- **Files:** `src/acme/i29acme.c` (Cloudflare provider, cleanup path).
+- **Problem:** if the record id is not parsed from the create response, the `_acme-challenge` TXT record is never deleted (records pile up in the zone).
+- **Expected:** fall back to listing TXT records for the name and deleting the one(s) whose content equals the challenge value. Reuse `http_req` only.
+- **Acceptance:** pure parsing helper(s) unit-tested with captured Cloudflare JSON samples (no network in tests).
+
+### T03 — ACME JSON: top-level `"status"`
+- **Files:** `src/acme/i29acme.c` (`json_find_string` callers reading `"status"`), `src/acme/test_i29acme.c`.
+- **Problem:** the first `"status"` key found anywhere is used; an authorization object can carry nested `challenges[].status` before the top-level one. Works today only thanks to Let's Encrypt key order.
+- **Expected:** a depth-aware lookup (key at nesting depth 1 only, strings/escapes skipped correctly).
+- **Acceptance:** unit tests with nested-first ordering, escaped quotes, and missing key.
+
+### T04 — ACME deSEC: names below the zone
+- **Files:** `src/acme/i29acme.c` (`dns_desec`).
+- **Problem:** the API path uses the configured base domain as the zone (`/domains/<base>/rrsets/_acme-challenge/...`); a name such as `ap.home.example.dedyn.io` under zone `example.dedyn.io` fails.
+- **Expected:** determine the registered zone (check the deSEC API documentation for a zone lookup, e.g. `owns_qname`) and use the relative subname `_acme-challenge.<rest>`. Fail with a clear error if it cannot be determined.
+- **Acceptance:** pure "zone/subname split" helper unit-tested; PR documents the exact API call used.
+
+### T05 — ACME config: over-long lines
+- **Files:** `src/acme/i29acme.c` (config readers using `fgets(line, 768, ...)`), tests.
+- **Problem:** a line longer than the buffer is read in several chunks, each parsed as a separate `KEY=value` line.
+- **Expected:** detect a chunk without `\n` (and not at EOF), discard the rest of that physical line, and ignore it with a warning.
+- **Acceptance:** unit test feeding an over-long `API_TOKEN=` line followed by a valid line.
+
+### T06 — Reset button `guest_wifi` debounce
+- **Files:** `luci-app-i29-pro/etc/rc.button/reset` only.
+- **Problem:** in `guest_wifi` mode every short press runs `uci commit wireless` (JFFS2 flash write) and `wifi reload`; repeated presses flap Wi-Fi and wear flash.
+- **Expected:** ignore short presses within ~10 s of the previous accepted one (timestamp in `/tmp`, never in `/etc`). Long-press (factory reset) behaviour must not change.
+- **Acceptance:** `sh -n` + ShellCheck; a small harness that runs the script with stubbed `uci`/`wifi` on PATH and shows the second press is ignored.
+
+### T07 — Per-source SSH rate limit 🔌 (blocked)
+- **Blocked on:** output of `ls /lib/modules/4.9.206 | grep -E 'hashlimit|recent'` on the device (human).
+- **Files:** managed firewall block in `tools/harden_pro.sh` **and** `tools/build_pro_firmware.py` (identical), `tests/test_firmware_build.py`.
+- **Expected:** replace the global `-m limit` SSH rule by `-m hashlimit --hashlimit-mode srcip` (or `-m recent`) depending on the available module; must degrade to today's global rule if the module is missing at load time.
+
+### T08 — Web UI only from `br-lan`
+- **Files:** managed firewall block in `tools/harden_pro.sh` and `tools/build_pro_firmware.py`, `tests/test_firmware_build.py`.
+- **Problem:** uhttpd listens on `0.0.0.0:80/443`; in router mode only the default WAN zone policy protects it, and guest SSIDs can reach it.
+- **Expected:** same pattern as the existing `i29_ssh_lan_only` rule (only when `/sys/class/net/br-lan` exists, loopback allowed): drop TCP 80/443 not arriving on `br-lan`. Fleet peers and Prometheus scrapes come from the LAN, so they keep working.
+- **Acceptance:** block applied in a privileged container with `iptables-legacy` (see the PR #2 description for the method); rule order asserted in `tests/test_firmware_build.py`.
+
+### T09 — `i29prod`: rDNS gating on monotonic time
+- **Files:** `src/i29prod/i29prod.c` (`trigger_rdns_if_needed`, `last_rdns_trigger`), tests.
+- **Problem:** the 30 s gate uses `time(NULL)`; an NTP step backwards stops rDNS refreshes until wall time catches up.
+- **Expected:** use `mono_sec()` for the gate (keep wall time for displayed timestamps).
+- **Acceptance:** unit test of the gate decision with synthetic times.
+
+### T10 — `i29prod`: Prometheus label escaping
+- **Files:** `src/i29prod/i29prod.c` (`write_prom_file` and label writers), tests.
+- **Problem:** label values (UCI-derived interface names, band/ifname) are written raw; `\`, `"` or a newline would corrupt `/tmp/i29prod.prom` (admin-controlled input, low risk).
+- **Expected:** a `prom_label_escape()` helper per the Prometheus exposition format (`\\`, `\"`, `\n`).
+- **Acceptance:** unit test of the helper; existing tests unchanged.
+
+### T11 — `i29prod`: duplicate stations after a partial dump
+- **Files:** `src/i29prod/i29prod.c` (`collect_stations` and the `iw station dump` fallback).
+- **Problem (to confirm):** if the nl80211 dump fails after adding some stations, the `iw` fallback appends the same stations again.
+- **Expected:** reset or de-duplicate by MAC before the fallback fills the table.
+- **Acceptance:** confirm with a code walk-through in the PR; unit test with the existing stubs if reachable without the network stack.
+
+### T12 — Fuzz harnesses
+- **Files:** new `tests/fuzz/` only (no parser changes in this PR).
+- **Targets:** `parse_arp_ipv4_frame`, `parse_dhcp_offer_frame`, `parse_nl80211_sta_payload` (i29prod, via `-DI29PROD_UNIT_TEST`), `json_find_string`, `parse_x509_crt_info_text` (i29acme, via `-DI29ACME_UNIT_TEST`).
+- **Expected:** clang libFuzzer harnesses (`-fsanitize=fuzzer,address,undefined`) with small seed corpora and a README with the run command; propose (do not add) a time-boxed CI job in the PR description.
+- **Acceptance:** each harness runs ≥ 5 min locally without findings, or findings are reported as **separate** issues/PRs.
+
+### T13 — `minify_pro.py` fallback
+- **Files:** `tools/minify_pro.py`.
+- **Problem:** without esbuild, `minify_html` collapses all whitespace (breaks `<pre>`/`<textarea>`) and `minify_js` drops `//` lines and trims every line (breaks multi-line template literals). `node --check` does not catch these semantic changes.
+- **Expected:** in fallback mode, copy JS/HTML unchanged (keep CSS minification), log the fallback clearly. esbuild path unchanged (pinned `ESBUILD_VERSION`).
+- **Acceptance:** a test minifying a sample with a template literal and a `<pre>` block in fallback mode yields identical semantics.
+
+### T14 — Fleet polling TLS pinning (design first)
+- **Files (later):** rpcd `manageFleetPeers` / `pollFleetPeers`, `www/pro/app.js` (Fleet UI).
+- **Problem:** peers are polled with `--no-check-certificate` (self-signed uhttpd certs), so a LAN MITM can capture fleet bearer tokens.
+- **Step 1 (this task):** a written design in the PR: trust-on-first-use pinning of the peer certificate (fingerprint stored with the peer), how to obtain it with the tools available on the router (`uclient-fetch` options, `px5g`, mbedtls), migration of existing peers, UI changes. **No code until the lead agent approves the design.**
+
+### T15 — Hardware validation of PR #2 🔌 (human)
+Run the checklist in the PR #2 description on the router and report results in the PR.
+
+### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
+Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) after T15.
