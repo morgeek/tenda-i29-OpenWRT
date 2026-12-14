@@ -333,10 +333,10 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params || {}] }),
       signal: ctl ? ctl.signal : undefined
-    }).finally(function () { if (tmr) clearTimeout(tmr); }).then(function (r) {
+    }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (j) {
+      return r.json();   // the timeout also covers a body that stalls after the headers
+    }).finally(function () { if (tmr) clearTimeout(tmr); }).then(function (j) {
       var ms = Math.round(performance.now() - t0);
       if (j.error) throw new Error(j.error.message || 'ubus RPC error');
       var res = j.result || [];
@@ -2894,7 +2894,9 @@
     state.tick++;
     var req = needFull ? callApi('getStatus', undefined, POLL_FULL_TIMEOUT_MS) : callFast(POLL_FAST_TIMEOUT_MS);
     state.pollBusy = true;
-    req.then(onPollOk).catch(onPollErr).then(function () { state.pollBusy = false; });
+    var done = function () { state.pollBusy = false; };
+    // done runs even if onPollErr itself throws: a stuck pollBusy would stop polling for good.
+    req.then(onPollOk).catch(onPollErr).then(done, done);
     if (full && state.useC) callFast(POLL_FAST_TIMEOUT_MS).then(onPollOk).catch(function () {});
   }
 
@@ -2908,6 +2910,20 @@
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && state.sid && !state.paused) refreshAll(false);
+  });
+  // A password-only session waiting for its 2FA code is never stored, so it cannot be reused
+  // after this page goes away: destroy it now instead of leaving it alive until rpcd times it out.
+  window.addEventListener('pagehide', function () {
+    var ps = state.pendingSid;
+    if (!ps || ps === ZERO_SID) return;
+    state.pendingSid = '';
+    try {
+      fetch('/ubus', {
+        method: 'POST', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [ps, 'session', 'destroy', {}] })
+      }).catch(function () {});
+    } catch (e) {}
   });
 
   // Mobile drawer & topbar secondary actions
