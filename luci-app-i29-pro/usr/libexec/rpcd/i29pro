@@ -2184,7 +2184,9 @@ local methods = {
 		call = function()
 			local svcs = scan_procs()
 			if not svcs.iperf3 then
-				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/iperf3 -s -1 -D >/dev/null 2>&1 </dev/null &")
+				-- One-shot server that also exits if no client connects within 5 min
+				-- (iperf3 >= 3.10 --idle-timeout; bundled 3.17.1), instead of listening forever.
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/iperf3 -s -1 -D --idle-timeout 300 >/dev/null 2>&1 </dev/null &")
 			end
 			return { ok = true, port = 5201 }
 		end
@@ -2323,8 +2325,9 @@ local methods = {
 				fs.remove("/tmp/i29_slow.json")
 				return { ok = true, active = false }
 			end
-			if #tok < 8 or #tok > 64 or not tok:match("^[%w%-%._]+$") then
-				return { ok = false, error = "Token must be 8-64 chars (A-Za-z0-9._-)" }
+			-- The CGIs have no lockout: require enough entropy to resist online guessing.
+			if #tok < 20 or #tok > 64 or not tok:match("^[%w%-%._]+$") then
+				return { ok = false, error = "Token must be 20-64 chars (A-Za-z0-9._-)" }
 			end
 			writefile_atomic(tok_path, tok .. "\n", "0600")
 			fs.remove("/tmp/i29_slow.json")
@@ -3997,7 +4000,9 @@ local methods = {
 			end
 			local lbl = tostring(args.label or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			if lbl == "" then lbl = "Guest" end
-			if #lbl > 32 or not lbl:match("^[%w%.%_%-%s]+$") then
+			-- Plain spaces only: %s also matched "\n", letting a label inject an extra
+			-- "<mac> <psk>" line into the hostapd PSK file (bypassing the 16-key cap).
+			if #lbl > 32 or not lbl:match("^[%w%.%_%- ]+$") then
 				return { ok = false, error = "Invalid label (1-32 alphanumeric, space, ., -, _ chars)" }
 			end
 			local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
