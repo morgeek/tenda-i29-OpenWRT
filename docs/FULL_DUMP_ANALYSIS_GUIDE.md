@@ -121,7 +121,7 @@ Each answer needs **evidence** (offset, disassembly address, string, or command 
 
 | # | Question | Where to look |
 |---|---|---|
-| Q1 | **What does `flash_flash` do exactly?** Does U-Boot read the kernel from a fixed offset and fixed size (`0x100000`, 2 MiB?), or does it follow the uImage header length? Would a kernel larger than 2 MiB (for example 3.2 MB) boot if rootfs started later? | env mtd2/mtd3, U-Boot `bootm`/`sf read` code |
+| Q1 | *(Answered by the lead: a fixed 2 MiB `sf read` from `0x100000`. See `KERNEL_FEASIBILITY_G1.md`. T22 only confirms it from the new dump.)* **What does `flash_flash` do exactly?** Does U-Boot read the kernel from a fixed offset and fixed size (`0x100000`, 2 MiB?), or does it follow the uImage header length? Would a kernel larger than 2 MiB (for example 3.2 MB) boot if rootfs started later? | env mtd2/mtd3, U-Boot `bootm`/`sf read` code |
 | Q2 | **Which `gen6` / `gen6b` firmware set does the vendor driver pick, and from what?** Chip ID `0x0910` rev A1 is the boot-log value. Are there register offsets or shared-RAM sizes that differ between the gen6 and gen6b paths? | `mtlk.ko` in mtd6 (strings, Capstone around `gen6b`, `wrx_600b`, `host_interface_gen6b`), boot log |
 | Q3 | **Does `PSD.bin` hold a platform block for chip `0x0910` + card type `0x61` rev `E`?** Same parser as `wave600_psdb.c` in the 6.12 port (field `0x01` = chip ID, then hw type, then hw rev). | `/lib/firmware/PSD.bin` from mtd6 |
 | Q4 | **What do the `.scd` files and `shared_header_checksum.txt` hold?** Is the host↔firmware shared header versioned by a checksum that a 6.12 driver must match? | `/lib/firmware` from mtd6 |
