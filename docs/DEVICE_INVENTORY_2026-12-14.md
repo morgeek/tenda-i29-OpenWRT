@@ -1,0 +1,65 @@
+# Live device inventory — Tenda i29 V1.0 (read-only, 2026-12-14)
+
+Read-only SSH inventory of a running i29 (stock 4.9.206 kernel, Pro stack). Nothing was written:
+no flash, `uci`, `sysctl` or module change. Raw outputs and the DTB stay outside Git on the
+maintainer's machine (`i29-dumps/inventory_2026-12-14/`), with secrets filtered out. RAM, U-Boot
+environment, kernel config, modules, DTB/GPIO and PCI are also covered by the control-surface probe
+of [PR #7](https://github.com/morgeek/tenda-i29-OpenWRT/pull/7) (`docs/CONTROL_SURFACE_MAP.md`):
+cross-check there.
+
+## 1. U-Boot environment is writable from Linux
+
+- Present: `/usr/sbin/uboot_env`, `read_img`, `upgrade`, `upgraded`, `secure_upgrade.sh`,
+  `uboot_img_vars.sh`. They extract `ubootconfigA/B` to `/tmp/ubootconfig`, check the CRC, `set_env`
+  and write back to flash. Not executed (they write). No `/etc/fw_env.config`.
+- ⚠️ Changing `bootcmd` to a network boot (TFTP) is **only** viable with a data link on the **PoE
+  socket** (`eth0_4`): U-Boot brings up the internal L switch only, the Livebox-side socket (`eth1`)
+  is dead under U-Boot ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)). Without it the router
+  would no longer boot.
+
+## 2. Watchdog, kexec, kernel hardening (M7)
+
+- Hardware watchdog `GRX500` (`watchdog0`), 30 s timeout, armed by **Linux**, not by U-Boot: a new
+  kernel that hangs before its watchdog driver loads stays hung (power cycle needed).
+- `kexec`: unavailable (`sys_kexec_load` is a stub).
+- No `/proc/config.gz`; modules unsigned (`modules_disabled=0`); `kptr_restrict=0`; `/dev/mem`
+  present (root only).
+
+## 3. Hardware
+
+- DT model: **"EASY350 ANYWAN (GRX350)"** (Intel reference board adapted by Tenda).
+- CPU 1 GHz, DDR 666 MHz, switch 333 MHz; Linux sees ~119 MB RAM; CPU ~85 °C (trip points
+  115/125 °C).
+- 16 MiB SPI NOR; `rootfs_data` at `0xD00000` (3 MiB) inside the rootfs range
+  ([`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md)).
+- 2 USB controllers, no USB/I2C device attached.
+- **Reset button: `gpio-450`, active low, `KEY_RESTART`.** `/etc/rc.button`: `reset`, `failsafe`,
+  reboot after 5 s held, `rfkill`, `power`.
+- Ports: `eth1` = Livebox socket (R switch, WAN path, 1 Gb/s); `eth0_1..eth0_5` = L switch ports
+  2–6; `eth0_4` = **PoE socket** = L port 5 (no link at check time).
+
+## 4. Wi-Fi
+
+- 2 × Intel WAVE600 `8086:09d0`: 2.4 GHz ch 11; 5 GHz ch 36 / 80 MHz, 30 dBm, DFS allowed.
+- Radio firmware `FW_WLAN6.1.1.72` (Dec 2020) is a ThreadX image running on the chip's ARC cores.
+- **Anomaly:** `/lib/firmware/cal_wlan2.bin` → `/tmp/wlanconfig/cal_wlan2.bin` does **not exist**,
+  yet 5 GHz works. To check whether the 5 GHz radio runs on a default calibration (affects TX
+  power accuracy and any future `iwlwav` port).
+- SHA-256 of every `/lib/firmware` file recorded with the raw outputs.
+
+## 5. Services and Tenda cloud
+
+- Listening: SSH 22, HTTP/HTTPS 80/443 on all interfaces, Tenda `td_client_ip` on TCP
+  `127.0.0.1:10062` and **UDP 67** (all interfaces).
+- Tenda daemons: `ucloud`/`ucloud_ctl` (cloud), `steerd`/`td_band_steer`, `apmng_svr`,
+  `msgagent`/`msgd`, `ntdd`, `ssdpd`, `openlldpd`, a `telnet` init script, `ate` (factory test mode,
+  detected by the reset-button script). 216 packages installed.
+- The kernel log is flooded by `td_multiap_steer` debug lines: boot messages are lost after a few
+  minutes; capture `dmesg` right after boot.
+
+## Follow-ups
+
+1. `cal_wlan2.bin` anomaly: read `91_wireless_calib`/`read_img` logic (read-only) and the
+   calibration MTD layout.
+2. Review exposure of UDP 67 (`td_client_ip`) in AP mode and of `ate`/`telnet` init scripts.
+3. A boot-time `dmesg` capture at the next planned reboot.
