@@ -89,6 +89,42 @@ patches are the candidate). **i29-specific blockers to check first:**
 3. Device tree for the i29 (switch ports, LEDs, reset button, flash layout: SPI NOR vs AX50 NAND).
 4. Multi-SSID limit (guest/IoT SSIDs are used by this project) and PAE offload state.
 
+## Third pass (2026-12-14) — source read of the port at `04bbf10`, trimmed-config CI
+
+Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modules.mk}`):
+
+- **Hardware NAT offload exists on 6.12 ✔ — the PPA equivalent.** `files/drivers/net/ethernet/grx500-pae.c`
+  (patch 418) programs the GRX500 **PAE** routing table (NAT/NAPT sessions, IPv4/IPv6, PPPoE, MTU,
+  MAC tables). That is the engine the stock PPA drives. `grx500-datapath.c` exposes it through the
+  **standard nftables flow-offload path** (`ndo_setup_tc` → `TC_SETUP_FT` / `CLSFLOWER`,
+  `FLOW_ACTION_MANGLE` → NAT/NAPT), and `wave600_dma.c` plugs the Wi-Fi netdev into it
+  (`wave600_ndo_setup_tc` → `grx500_dcdp_setup_tc`). User side: firewall4 `flow_offloading_hw`
+  plus `kmod-nft-offload`. No MPE firmware is involved. Throughput and session-count parity with the stock PPA
+  (`2048` entries) is **not measured**. `grx500-umt.c` (patch 419) is a UMT/DMA sync helper, not
+  an offload engine.
+- **Packaging:** `kmod-grx500-switch` = mdio + gswip + **pae** + umt + datapath + DSA (autoload 40);
+  `kmod-wave600-wifi` = cfg80211 + `wave600_wifi` (autoload 60). All are **modules**: they weigh on the
+  rootfs, not on the 2 MiB kernel partition.
+- **⚠ New blocker: Wi-Fi chip revision.** `wave600_pci.c` matches only PCI ID **`0x09d0`** (WAV654), and
+  the driver loads **`gen6`** firmware (`ap_ram_gen6_wrx_600_real_phy.bin`, `ProgModel_gen6_*`,
+  `host_interface_gen6.bin`). The i29 ships **`gen6b`** firmware (`ap_ram_gen6b_wrx_600b_real_phy.bin`,
+  `tx_sender_gen6b.bin`, `ProgModel_gen6b_Common.bin`, see `FLASH_LAYOUT_AND_UBOOT_NOTES.md` §6),
+  i.e. very likely a **later WAV600 revision ("600B")** with another PCI ID. Supporting it means at
+  least a new PCI ID, `gen6b` firmware names and checking the IPC/shared-RAM layout against the
+  vendor `mtlk` for `gen6b`. **Read-only data needed from the router:** `cat /sys/bus/pci/devices/*/vendor /sys/bus/pci/devices/*/device`
+  (or `lspci -n`) and `ls /lib/firmware`.
+- **i29 DTS gap:** `grx500.dtsi` has no SPI/SSC node (the AX50 is NAND). The kernel side is ready
+  (`CONFIG_SPI_LANTIQ_SSC=y`, `CONFIG_MTD_SPI_NOR=y` in the lantiq config). The i29 DTS must add the
+  SSC controller, the SPI NOR and its partitions.
+
+**Trimmed-config CI** ([`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml), run 2):
+- **L1** = AX50 build vehicle with the i29 trim. Removed: NAND/UBI/UBIFS/BCH, USB, `/dev/mem`, kallsyms, debugfs.
+  Kept built in: SPI NOR, SSC, JFFS2, `mtdsplit`. Added: `kmod-nft-offload`.
+- **L2** = L1 plus a kernel built with `-Os`.
+- The job **fails** if the Wi-Fi or PAE modules are missing.
+- It reports the per-subsystem built-in size, to show what to trim next.
+- Results go in the next-steps table (step 4).
+
 ## Findings — first pass (✔ read on the page · ~ inference)
 
 1. **WAV600 `mtlk`** — ~ no public WAV600/WAV654 source repository found (MaxLinear, GitHub, prpl). ✔ Public "wave300" repos are the older Wi-Fi 4 WAVE300 driver (proprietary `MODULE_LICENSE`, binary rflib; community ports to 4.9/5.4, 5.4 build failing): <https://repo.or.cz/wave300.git>, <https://github.com/garlett/wave300>, <https://forum.openwrt.org/t/support-for-wave-300-wi-fi-chip/24690>. ✔ Users rebuilt from Intel UGW GPL drops 7.5.1.40 / 7.5.1.50 (4.9.268 boot log): <https://forum.openwrt.org/t/the-abandonment-of-lantiq-wav300-600-intel-interaptiv/95193>. ~ WAV600 = vendor-patched mac80211 driver + proprietary firmware/libraries tied to UGW 7.x / kernel 4.9.
@@ -104,9 +140,9 @@ patches are the candidate). **i29-specific blockers to check first:**
 | 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
 | 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
 | 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Delivered** — see the "U-Boot analysis (T21)" row below and [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) (guide: [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md)). |
-| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. Next: same workflow with a trimmed i29 config (no NAND/UBI/USB, drivers as modules); if still > 2 MiB, re-partition (needs T21). **Known workflow bug:** the `vmlinux.bin` LZMA measurement in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml) is a no-op (that file is not produced by the target); fix it in the trimmed-config run. |
-| 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead (next session) | To do. |
-| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | To do after 4–5. |
+| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. **Run 2 (trimmed i29 config, L1/L2) launched**, results pending. If still > 2 MiB: re-partition (needs `flash_flash`, T21). The run-1 `vmlinux.bin` measurement bug is fixed: the workflow now recomputes `vmlinux`+DTB → LZMA → uImage. |
+| 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
+| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **Blocker found:** the driver knows only WAV654 `0x09d0` / `gen6`; the i29 uses `gen6b`. Needs the i29 PCI ID (read-only command in the third pass) before any porting estimate. |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
 | — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
 | — | Rebuild budget and `/overlay` audit | Maintainer's agent | **Delivered** (`1ac8e77`, [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6): repacked Pro SquashFS ~7.8 MiB (stock 8.75), floor with Wi-Fi 6 + PPA ~6.0 MiB; orphan libraries (`libstdc++`, `libcloud`, `libsqlite3`/`libdbapi`) are purge candidates. Input for M6 and for any re-partition. |
