@@ -52,6 +52,9 @@ Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` 
 - **Kernel build:** `Linux 4.9.206 #0 SMP` (`OpenWrt GCC 8.3.0 v19.07.1_intel`).
 - **Wireless driver:** Proprietary Intel Wave `mtlk.ko` + `mac80211`/`cfg80211` + `hostapd` + `steerd` + `/tmp/wlanconfig` extracted by `91_wireless_calib` (`read_img`, depends on `libsafec-3.3.so.3` and `nwk` user).
   - Live verified: 5 GHz `wlan2.1` (`160 MHz`, ch 40, `30 dBm`) + 2.4 GHz `wlan0.1` (`20 MHz`, ch 13, `30 dBm`).
+- **PCIe radios (read-only check, 2026-12-14):** two PCIe root ports `1bef:0030` (domains `0000` and `0001`), each with one **Intel WAVE600 `8086:09d0`** (class `0x0d8000`, subsystem `8086:0000`, driver `mtlk` `6.1.0_bp.0.27`): `wlan0` = 2.4 GHz, `wlan2` = 5 GHz. `8086:09d0` is an ID handled by the open-source `iwlwav` driver (M7).
+- **`/lib/firmware` (26 entries, factory, Jul 2024):** WAV600 gen6b "B" firmware `ap_ram_gen6b_wrx_600b_real_phy.bin` (1.5 MiB, `FW_WLAN6.1.1.72_CAE_20201204`) + `host_interface_gen6b*.bin`, `rx_handler_gen6b`, `tx_sender_gen6b` (+ `.scd`), `fw_scd_file.scd`, `ProgModel_gen6b_*`, `PSD.bin`; Ethernet PHY firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`; MPE/PPA firmware `mpe_fw_be.img`; `regulatory.bin/.db/.db.p7s`; `cal_wlan0.bin`/`cal_wlan2.bin` symlinks to `/tmp/wlanconfig` (only `cal_wlan0.bin` present there at check time).
+- **Boot log not retrievable later:** the kernel ring buffer is overwritten within ~12 min by `td_multiap_steer` debug lines; capture `dmesg` right after a boot.
 - **Thermal protection (`/sbin/limitTemperature.sh`):** Polls `iw wlan0 iwlwav gPVT` (`77–78 °C` typical) and reduces radio TX power (`sCoCPower`) at `105–110 °C`. Always keep running.
 - **VPN & firewall support in `vmlinux`:**
   - `xfrm_user` + `ltq_crypto.ko` (EIP97 hardware crypto): **YES** → **IPsec (`strongSwan`)** is hardware-accelerated.

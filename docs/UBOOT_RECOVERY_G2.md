@@ -16,7 +16,10 @@ or env flag is needed, and the path never writes below flash offset `0x100000` (
 including one that hangs, as long as `mtd1` and the environment are intact.
 
 G2 should only be declared **held** after the live confirmation of [§ Next steps](#next-steps)
-(handshake answered on a LAN port, and a full transfer of a known-good factory image).
+(handshake answered on the **PoE port `eth0_4`**, and a full transfer of a known-good factory
+image). Update 2026-12-14 evening: see [§ Live test and emulation](#live-test-and-emulation-2026-12-14):
+the trigger and the request/timeout path are confirmed by emulation; the live handshake from the
+Livebox socket (`eth1`) got no answer, as expected since U-Boot only brings up the internal L switch.
 
 ## Inputs
 
@@ -81,8 +84,9 @@ symbols), so the Tenda functions below carry their real names. Addresses are lin
 
 ### 3. Protocol and addressing — **raw Ethernet, no IP/TFTP/HTTP (high confidence on the layout)**
 
-- Interface: the GRX500 switch (`GRX500-Switch`). Which front ports are active in U-Boot is **not
-  determined** — start with a LAN port.
+- Interface: the GRX500 internal **L switch** only (`GRX500-Switch`). On the i29 that is the **PoE
+  socket** (Linux `eth0_4`, L-switch port 5, PHY 5). The other socket (Linux `eth1`, on the R
+  switch with the WAN path) is **not** brought up by U-Boot — see the live test below.
 - Router source MAC: `ethaddr` from the environment (Tenda OUI `58:D9:D5`). It learns the PC's MAC
   from the request; data frames must be sent unicast to the router's MAC.
 
@@ -101,7 +105,8 @@ Payload layout (offsets after the 14-byte Ethernet header):
 Exchange:
 
 1. PC → router, EtherType `0x5151`, type `1` (request).
-2. Router → PC, `0x5151` ack: the first `0x26` payload bytes echoed with type `0x0d`
+2. Router → PC, ack: the first `0x26` payload bytes echoed with type `0x0d` (emulation suggests the
+   reply header carries EtherType `0x0000` rather than `0x5151`: match on the payload, not the type)
    (frame length `0x34`).
 3. PC → router, EtherType `0x5252`, type `2`, ≤ 1 KiB per frame; each chunk is acked.
    Chunks are **appended in arrival order** — no offset field, no sequence check: a retransmitted
@@ -160,7 +165,8 @@ SPI programmer only — the network path cannot write them, which is also what m
 
 ## Recovery procedure (to be validated, not yet tested)
 
-1. PC wired directly to a **LAN** port; nothing else on that port. Know the router's MAC
+1. PC wired to the **PoE socket's data path** (the injector's `LAN`/`DATA IN` socket — never its
+   `PoE`/`OUT` socket — to the PC or a plain switch); the Livebox-side socket (`eth1`) is deaf in U-Boot. Know the router's MAC
    (label / `ethaddr`).
 2. Sender (to be written, raw socket, root): build the request frame (§3) with
    `restore_flag = 1`; prepare the **official Tenda `.bin`** (or a Pro image with the same layout);
@@ -184,6 +190,36 @@ SPI programmer only — the network path cannot write them, which is also what m
 3. Write the sender (`tools/`) and measure whether 14 MiB fits in 15 s; if not, re-read the timer
    logic before any full transfer.
 4. First full transfer with the **factory** image only. Then the lead decides on G2.
+
+## Live test and emulation (2026-12-14)
+
+**Live test (read-only, request frames only).** Sender: a wired Linux host on the same L2 segment,
+`AF_PACKET` tool that can only emit 60-byte type-1 `0x5151` requests (no `0x5252`, no type 2/4/5),
+every 200 ms to the router MAC and to broadcast. The i29 was in AP mode, uplinked through `eth1`
+(Livebox); the PoE socket `eth0_4` had no data link. `reboot` over SSH at T0.
+
+- 1150 requests sent over 120 s (confirmed on the wire by `tcpdump`).
+- Router MAC silent from T0+1 s to T0+64 s (covers the countdown and the ~5 s listen window), then
+  Linux frames (STP, IPv6). **No reply of any EtherType.** The router booted normally; nothing
+  written.
+- Explanation (high confidence, below): U-Boot only configures the internal L switch.
+
+**Port map (static + read-only device tree).** `eth0_4` = L-switch port 5 / PHY 5 (the PoE socket);
+U-Boot's `GRX500-Switch` init configures the L switch only and even writes a PHY 5 setting. The R
+switch carrying `eth1` is never set up as a port by U-Boot; it is only reset just before the kernel
+starts. → the listener is reachable **only through the PoE socket**.
+
+**Emulation (Unicorn, MIPS32 BE, `uboot_main.bin` at `0xa0400000`, hardware stubbed).**
+
+- `autoboot_command` with `bootdelay=5` and no key: countdown `5…0`, then `net_loop(0xe)` is
+  entered unconditionally, listens ~5 s, then `bootcmd` (**trigger confirmed**, high confidence).
+- The exact probe frame (unicast and broadcast) is accepted: state → 1, ack built (type `0x0d`,
+  probably EtherType `0x0000`), 4 × 15 s timeouts, `Upgrade overtime`, LED solid, endless loop.
+  `do_flash` / `run_command("sf …")` **never called** (high confidence): a lone request is safe and
+  only needs a power cycle.
+
+**Remaining to prove on hardware:** the handshake through the PoE socket's data path, then a full
+transfer of the factory image. Until then the `AGENTS.md` byte-identical kernel rule stays.
 
 ## Evidence
 
