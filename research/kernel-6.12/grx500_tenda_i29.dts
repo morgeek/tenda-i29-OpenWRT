@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * FIRST DRAFT, UNTESTED: Tenda i29 V1.0 (Intel/Lantiq GRX350, 16 MiB SPI NOR,
+ * one WAVE600 dual-band chip in "dual PCI mode" on PCIe RC0 + RC1).
+ * Targets the community OpenWrt Linux 6.12 xrx500 port (grx500.dtsi + AX50 dts).
+ * "stock:" comments cite docs/raw/2026-12-14/i29.dts (vendor 4.9 DT) or
+ * dmesg_boot_full.txt. Anything not from those sources is marked TODO verify.
+ */
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+#include "grx500.dtsi"
+
+/ {
+	model = "Tenda i29 V1.0";
+	compatible = "tenda,i29", "lantiq,grx500", "lantiq,xrx500";
+
+	aliases {
+		serial0 = &asc0;
+		dma1 = &dma1tx;
+		dma2 = &dma1rx;
+		dma3 = &dma2tx;
+		dma4 = &dma2rx;
+		dma5 = &dma3;
+		led-boot = &led_green;
+		led-failsafe = &led_red;
+		led-running = &led_green;
+		led-upgrade = &led_green;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8"; /* stock: ttyLTQ0 115200 (cmdline) */
+	};
+
+	memory@20000000 {
+		device_type = "memory";
+		/*
+		 * stock cmdline: mem=128M@512M (boot log). Stock DT says 480 MiB
+		 * (reference-board leftover), U-Boot hard-codes 224 MiB.
+		 * TODO verify: 224 MiB (0x0e000000, as the AX50 dts) probably works;
+		 * keep 128 MiB until a first boot succeeds.
+		 */
+		reg = <0x20000000 0x08000000>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		/* stock: gpioled/sys_led gpios=<&gpio1 3 ACTIVE_LOW> (= gpio-451), default on, timer */
+		led_green: led-green {
+			label = "green:status";
+			function = LED_FUNCTION_STATUS;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+		};
+
+		/* stock: gpioled/lan_led (label "red_led") gpios=<&gpio1 4 ACTIVE_LOW> (= gpio-452), default off */
+		led_red: led-red {
+			label = "red:status";
+			function = LED_FUNCTION_STATUS;
+			color = <LED_COLOR_ID_RED>;
+			gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <100>; /* stock: poll-interval 100 */
+
+		/* stock: gpio-keys-polled/reset gpios=<&gpio1 2 ACTIVE_LOW> (= gpio-450), code 0x198 = KEY_RESTART */
+		button-reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&gpio1 2 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	/* ---- block below copied from the AX50 dts (SoC-level, same GRX350/500 silicon) ---- */
+
+	/* Vendor VMB CPU_LAUNCH=0xa0000000 maps to DDR 0x20000000.
+	 * Four 176-byte mailbox slots fit in one page. Keep them out of the
+	 * Linux allocator; retain the direct map for uncached diagnostics.
+	 */
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		vmb-mailbox@20000000 {
+			reg = <0x20000000 0x1000>;
+		};
+
+		/* Vendor bootmem implicitly retains RAM below kernel _text.
+		 * SPL/IBL begins at a0001000; kernel load starts at a0020000.
+		 */
+		ibl-firmware@20001000 {
+			reg = <0x20001000 0x1f000>;
+		};
+
+		cbm_standard_pool: cbm-standard-pool {
+			size = <0x01200000>;
+			alignment = <0x00000800>;
+		};
+
+		cbm_jumbo_pool: cbm-jumbo-pool {
+			size = <0x00800000>;
+			alignment = <0x00002000>;
+		};
+	};
+
+	/* GSWIP-L DMA2RX0-3 shares buffers with GSWIP-R DMA1TX0-3. */
+	dma1tx: dma@1a100000 {
+		compatible = "lantiq,dma-grx500";
+		reg = <0x1a100000 0x100000>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 65 IRQ_TYPE_LEVEL_HIGH>;
+		lantiq,dma-pkt-arb = <2>;
+		lantiq,dma-burst = <16>;
+		lantiq,dma-polling-cnt = <108>;
+		lantiq,dma-chan-fc = <1>;
+		lantiq,dma-desc-fod = <1>;
+		lantiq,dma-desc-in-sram = <1>;
+		lantiq,dma-drb = <0>;
+		lantiq,dma-byte-en = <1>;
+		lantiq,budget = <20>;
+		lantiq,dma-lab-cnt = <2>;
+		status = "okay";
+	};
+
+	dma1rx: dma@1a200000 {
+		compatible = "lantiq,dma-grx500";
+		reg = <0x1a200000 0x100000>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 66 IRQ_TYPE_LEVEL_HIGH>;
+		lantiq,dma-pkt-arb = <2>;
+		lantiq,dma-burst = <16>;
+		lantiq,dma-polling-cnt = <24>;
+		lantiq,dma-chan-fc = <0>;
+		lantiq,dma-desc-fod = <1>;
+		lantiq,dma-desc-in-sram = <0>;
+		lantiq,dma-drb = <0>;
+		lantiq,dma-byte-en = <0>;
+		lantiq,budget = <20>;
+		status = "okay";
+	};
+
+	dma2tx: dma@1c100000 {
+		compatible = "lantiq,dma-grx500";
+		reg = <0x1c100000 0x100000>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 67 IRQ_TYPE_LEVEL_HIGH>;
+		lantiq,dma-pkt-arb = <2>;
+		lantiq,dma-burst = <16>;
+		lantiq,dma-polling-cnt = <24>;
+		lantiq,dma-chan-fc = <1>;
+		lantiq,dma-desc-fod = <1>;
+		lantiq,dma-desc-in-sram = <0>;
+		lantiq,dma-drb = <0>;
+		lantiq,dma-byte-en = <1>;
+		lantiq,budget = <20>;
+		status = "okay";
+	};
+
+	dma2rx: dma@1c200000 {
+		compatible = "lantiq,dma-grx500";
+		reg = <0x1c200000 0x100000>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 68 IRQ_TYPE_LEVEL_HIGH>;
+		lantiq,dma-pkt-arb = <2>;
+		lantiq,dma-burst = <16>;
+		lantiq,dma-polling-cnt = <24>;
+		lantiq,dma-chan-fc = <0>;
+		lantiq,dma-desc-fod = <1>;
+		lantiq,dma-desc-in-sram = <1>;
+		lantiq,dma-drb = <0>;
+		lantiq,dma-byte-en = <1>;
+		lantiq,budget = <20>;
+		status = "okay";
+	};
+
+	dma3: dma@1e300000 {
+		compatible = "lantiq,dma-grx500";
+		reg = <0x1e300000 0x100000>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 77 IRQ_TYPE_LEVEL_HIGH>;
+		lantiq,dma-pkt-arb = <2>;
+		lantiq,dma-burst = <16>;
+		lantiq,dma-polling-cnt = <24>;
+		lantiq,dma-chan-fc = <0>;
+		lantiq,dma-desc-fod = <0>;
+		lantiq,dma-desc-in-sram = <1>;
+		lantiq,dma-drb = <0>;
+		lantiq,dma-byte-en = <1>;
+		lantiq,budget = <20>;
+		status = "okay";
+	};
+
+	gswip_l: gswitch@1c000000 {
+		compatible = "lantiq,grx500-gswip-mdio";
+		reg = <0x1c000000 0x4000>;
+		firmware-name = "lantiq/phy11g_ip_BE.bin";
+		resets = <&rcu0 29>, <&rcu0 28>, <&rcu0 26>, <&rcu0 25>, <&rcu0 31>;
+		reset-names = "phy0", "phy1", "phy2", "phy3", "phy4";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		phy2: ethernet-phy@2 { reg = <2>; };
+		phy3: ethernet-phy@3 { reg = <3>; };
+		phy4: ethernet-phy@4 { reg = <4>; };
+		phy5: ethernet-phy@5 { reg = <5>; };
+	};
+
+	gswip_r: gswitch@1a000000 {
+		compatible = "lantiq,grx500-gswip-mdio";
+		reg = <0x1a000000 0x4000>;
+		lantiq,wait-for-gphy;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		phy1: ethernet-phy@1 { reg = <1>; };
+	};
+
+	datapath: datapath@1e700000 {
+		compatible = "lantiq,grx500-datapath";
+		reg = <0x1e700000 0x1000>,
+		      <0x1e710000 0x10000>,
+		      <0x1e720000 0x4000>,
+		      <0x1e730000 0x14000>,
+		      <0x1e750000 0x400>,
+		      <0x1e750800 0x400>,
+		      <0x1e760000 0x10000>,
+		      <0x1e780000 0x20000>,
+		      <0x1e7c0000 0x30000>,
+		      <0x1e800000 0x100000>,
+		      <0x1e900000 0x100000>,
+		      <0x1e500000 0x100000>;
+		reg-names = "tmu", "cbm", "qidt", "sbim", "qeqcnt",
+			    "qdqcnt", "ls", "eqm", "dqm", "fsqm0",
+			    "fsqm1", "dma-desc";
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 174 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SHARED 178 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SHARED 179 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SHARED 180 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SHARED 181 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "eqm", "dqm-cpu0", "dqm-cpu1",
+				  "dqm-cpu2", "dqm-cpu3";
+		lantiq,gswip-left = <&gswip_l>;
+		lantiq,gswip-right = <&gswip_r>;
+		memory-region = <&cbm_standard_pool>, <&cbm_jumbo_pool>;
+		memory-region-names = "standard", "jumbo";
+		lantiq,lan-eqm-routes = <5 2 14 0 2>, <5 2 30 1 2>,
+				 <6 2 15 0 2>, <6 2 31 1 2>;
+		lantiq,gswr-eqm-route = <7 1 0 0 2>;
+		lantiq,lan-dqm-routes = <6 16 2 1 2>, <7 17 2 2 2>,
+				 <8 18 2 3 2>, <9 19 2 4 2>,
+				 <10 20 2 5 2>, <11 21 2 6 2>,
+				 <12 22 2 9 2>, <13 23 2 10 2>,
+				 <14 24 2 11 2>, <15 25 2 12 2>,
+				 <16 26 2 13 2>, <17 27 2 14 2>;
+		lantiq,wan-dqm-route = <19 28 1 15 2>;
+		lantiq,cpu-dqm-port = <2 35>;
+	};
+
+
+	/*
+	 * Switch ports. i29 has only two sockets:
+	 *   uplink  = GSWIP-R port 1 / phy1 (stock eth1, WAN path)
+	 *   PoE-in  = GSWIP-L port 5 / phy5 (stock eth0_4)  [HARDWARE_MAP.md]
+	 * GSWIP-L PHYs 2-4 exist in silicon but are not wired to a socket, so
+	 * their DSA ports are dropped. TODO verify: the DSA/datapath drivers may
+	 * need all ports present or the "lantiq,*-routes" tables adapted; the
+	 * GPHY mux (one GPHY possibly muxed between L and R) is not modelled.
+	 */
+	switch {
+		compatible = "lantiq,grx500-dsa";
+		lantiq,gswip-left = <&gswip_l>;
+		lantiq,gswip-right = <&gswip_r>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				label = "cpu";
+				ethernet = <&datapath>;
+				phy-mode = "internal";
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				label = "wan"; /* uplink socket */
+				phy-mode = "rgmii"; /* TODO verify: AX50 value; i29 uses internal GPHY? */
+				phy-handle = <&phy1>;
+			};
+
+			port@5 {
+				reg = <5>;
+				label = "lan"; /* PoE-in socket */
+				phy-mode = "gmii";
+				phy-handle = <&phy5>;
+			};
+		};
+	};
+
+	mcpy: mcpy@a2800000 {
+		compatible = "lantiq,grx500-umt";
+		reg = <0xa2800000 0x1000>;
+		lantiq,umt0-dmacid = <7>;
+		lantiq,umt1-dmacid = <8>;
+		lantiq,umt2-dmacid = <9>;
+		lantiq,umt3-dmacid = <10>;
+	};
+};
+
+&gptc_system {
+	status = "okay";
+};
+
+&asc0 {
+	status = "okay";
+};
+
+/*
+ * SPI NOR. grx500.dtsi has no SSC node, so add it under the ssx4 bus by path.
+ * Stock: spi@800000 inside ssx4@16000000 => 0x16800000, size 0x400, three
+ * IRQs (rx, tx, err) 14/15/16 edge-rising used directly as GIC shared inputs
+ * (same convention the dtsi uses for asc0: stock 0x67 = 103), "lantiq,ssc-port"=0,
+ * flash on chip-select 1, 25 MHz (0x17d7840).
+ */
+&{/ssx4@16000000} {
+	spi0: spi@800000 {
+		/*
+		 * TODO verify: the stock compatible is out-of-tree ("lantiq,spi-grx500").
+		 * Upstream spi-lantiq-ssc.c accepts lantiq,ase-spi / lantiq,falcon-spi /
+		 * lantiq,xrx100-spi; xrx100 is the closest (same SSC IP as VR9/xrx200).
+		 */
+		compatible = "lantiq,xrx100-spi";
+		reg = <0x800000 0x400>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SHARED 14 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SHARED 15 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SHARED 16 IRQ_TYPE_EDGE_RISING>;
+		interrupt-names = "spi_rx", "spi_tx", "spi_err";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		/*
+		 * TODO verify: upstream driver needs clocks "gate" and "freq"
+		 * (stock clocks: freq = CGU fpi, gate = gate_spi0). The grx500 clk
+		 * code (patch 064, optional/dummy clocks) must provide them.
+		 * TODO verify: pinmux (stock pinctrl groups spi0, spi0_cs1) - the
+		 * port has no grx500 pinctrl; relies on U-Boot having muxed the pins.
+		 */
+		status = "okay";
+
+		flash@1 {
+			compatible = "jedec,spi-nor"; /* stock: w25q128, 16384 KiB */
+			reg = <1>; /* stock: chip select 1 */
+			spi-max-frequency = <25000000>; /* stock: 0x17d7840 */
+
+			/* stock mtdparts (cmdline): 512k uboot,128k A,128k B,256k calib,2m kernel,12m rootfs,-(res) */
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				partition@0 {
+					label = "uboot";
+					reg = <0x000000 0x080000>;
+					read-only;
+				};
+
+				partition@80000 {
+					label = "ubootconfigA";
+					reg = <0x080000 0x020000>;
+					read-only;
+				};
+
+				partition@a0000 {
+					label = "ubootconfigB";
+					reg = <0x0a0000 0x020000>;
+					read-only;
+				};
+
+				partition@c0000 {
+					label = "calibration";
+					reg = <0x0c0000 0x040000>;
+					read-only;
+				};
+
+				/*
+				 * Kernel+rootfs area 0x100000..0xf00000 (stock: 2 MiB kernel
+				 * + 12 MiB rootfs). U-Boot reads a fixed 2 MiB from 0x100000;
+				 * the uImage (lzma) must fit in 2 MiB. denx,uimage lets
+				 * mtdsplit carve "kernel" and "rootfs" out of it.
+				 * TODO verify: U-Boot accepts an OpenWrt uImage here (stock
+				 * image has a Tenda wrapper with non-standard CRC poly).
+				 * Alternative: fixed "kernel" @0x100000 size 0x200000 and
+				 * "rootfs" @0x300000 size 0xc00000 (see README).
+				 */
+				partition@100000 {
+					compatible = "denx,uimage";
+					label = "firmware";
+					reg = <0x100000 0xe00000>;
+				};
+
+				partition@f00000 {
+					label = "res"; /* stock: -(res) = remaining 1 MiB */
+					reg = <0xf00000 0x100000>;
+					read-only;
+				};
+			};
+		};
+	};
+};
+
+/*
+ * Wi-Fi: one WAVE600 dual-band chip (8086:09d0) in "dual PCI mode": 0000:01:00.0
+ * (RC0) and 0001:01:00.0 (RC1). Reset GPIOs, stock: RC0 <&gpio1 11 ACTIVE_LOW>
+ * (gpio-459), RC1 <&gpio1 29 ACTIVE_LOW> (gpio-477). Stock numbering is
+ * gpiochip base 448 for the second bank (0xc00100): 459-448 = 11, 477-448 = 29;
+ * 450/451/452 = pins 2/3/4. That bank is gpio1 in grx500.dtsi, identical to
+ * what the AX50 dts uses for its PCIe resets.
+ * Inbound/outbound swap values, rst-interval 200 and rst-high-active 0 from stock.
+ */
+&pcie0 {
+	reset-gpio = <&gpio1 11 GPIO_ACTIVE_LOW>;
+	lantiq,rst-high-active = <0>;
+	lantiq,rst-interval = <200>;
+	lantiq,inbound-swap = <1>;
+	lantiq,inbound-shift = <5>;
+	lantiq,outbound-swap = <0>;
+	lantiq,outbound-shift = <4>;
+	status = "okay";
+};
+
+&pcie1 {
+	reset-gpio = <&gpio1 29 GPIO_ACTIVE_LOW>;
+	lantiq,rst-high-active = <0>;
+	lantiq,rst-interval = <200>;
+	lantiq,inbound-swap = <1>;
+	lantiq,inbound-shift = <9>;
+	lantiq,outbound-swap = <0>;
+	lantiq,outbound-shift = <8>;
+	status = "okay";
+};
+
+&pcie2 {
+	status = "disabled"; /* stock DT has no third RC */
+};
+
+/* TODO verify: USB. The stock DT has regulators for two USB ports, but the i29 hardware map lists none; left disabled. */
+
+/*
+ * Not covered (no 6.12 equivalent): grx500wdt watchdog (stock: timeout 5 s,
+ * lantiq,wdt-rcu 0x10), thermal zone (passive 115 C / crit 125 C), SSO LED
+ * controller, ltq_swreset (gpio0 19), MPE/TOE firmware.
+ */
