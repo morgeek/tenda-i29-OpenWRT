@@ -57,6 +57,26 @@ static void test_json_escape_and_find(void)
 	assert(json_find_string("{\"nested\":{\"status\":\"pending\"}}",
 	                        "status", val, sizeof(val)) == 0);
 	assert(val[0] == '\0');
+
+	/* Cloudflare create response: the record id lives under "result" (TXT cleanup
+	 * depends on it); a top-level-only lookup must not be used for it. */
+	const char *cf =
+		"{\"result\":{\"id\":\"372e67954025e0ba6aaa6d586b9e0b59\",\"type\":\"TXT\","
+		"\"name\":\"_acme-challenge.ap.example.com\"},\"success\":true,\"errors\":[],\"messages\":[]}";
+	assert(json_find_string(cf, "id", val, sizeof(val)) == 0);
+	assert(json_find_nested_string(cf, "result", "id", val, sizeof(val)) == 1);
+	assert(strcmp(val, "372e67954025e0ba6aaa6d586b9e0b59") == 0);
+	assert(json_find_nested_string(cf, "missing", "id", val, sizeof(val)) == 0);
+
+	/* Invalid authorization: the reason is nested in challenges[].error.detail */
+	const char *authz =
+		"{\"identifier\":{\"type\":\"dns\",\"value\":\"ap.example.com\"},\"status\":\"invalid\","
+		"\"challenges\":[{\"type\":\"dns-01\",\"status\":\"invalid\",\"error\":{\"type\":"
+		"\"urn:ietf:params:acme:error:unauthorized\",\"detail\":\"No TXT record found\"}}]}";
+	assert(json_find_string(authz, "status", val, sizeof(val)) == 1 && strcmp(val, "invalid") == 0);
+	assert(json_find_string_any(authz, "detail", val, sizeof(val)) == 1);
+	assert(strcmp(val, "No TXT record found") == 0);
+	assert(json_find_string_any("{\"note\":\"\\\"detail\\\": fake\"}", "detail", val, sizeof(val)) == 0);
 }
 
 static void test_dns01_challenge_parser(void)

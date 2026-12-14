@@ -255,6 +255,58 @@ static int json_find_string(const char *json, const char *key, char *out, size_t
 	return read_json_str_at(v, out, out_sz) != NULL;
 }
 
+/*
+ * Like json_find_string() but at any nesting depth (first match in document order,
+ * strings skipped correctly). Only for diagnostics such as an authorization's
+ * challenges[].error.detail; protocol decisions ("status", URLs) use the top level.
+ */
+static int json_find_string_any(const char *json, const char *key, char *out, size_t out_sz)
+{
+	size_t klen;
+	const char *p = json;
+
+	if (!out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	if (!json || !key || !*key)
+		return 0;
+	klen = strlen(key);
+	while (p && *p) {
+		if (*p == '"') {
+			const char *end = skip_json_string(p);
+			if (!end)
+				return 0;
+			if ((size_t)(end - p - 2) == klen && memcmp(p + 1, key, klen) == 0) {
+				const char *q = skip_ws(end);
+				if (*q == ':') {
+					q = skip_ws(q + 1);
+					if (*q == '"')
+						return read_json_str_at(q, out, out_sz) != NULL;
+				}
+			}
+			p = end;
+			continue;
+		}
+		p++;
+	}
+	return 0;
+}
+
+/* String `key` inside the top-level object member `obj` ({"obj":{"key":"..."}}). */
+static int json_find_nested_string(const char *json, const char *obj, const char *key,
+                                   char *out, size_t out_sz)
+{
+	const char *v;
+
+	if (!out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	v = find_json_key_value(json, obj);
+	if (!v || *v != '{')
+		return 0;
+	return json_find_string(v, key, out, out_sz);
+}
+
 static int json_find_first_array_str(const char *json, const char *key, char *out, size_t out_sz)
 {
 	const char *v;
@@ -751,6 +803,31 @@ static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 /* -------------------------------------------------------------------------
  * Live Router Runtime (#ifndef I29ACME_UNIT_TEST)
  * ------------------------------------------------------------------------- */
+/* Read one physical config line. Return 1 for a complete line, -1 for an
+ * over-long line that was discarded, and 0 at EOF. */
+static int read_config_line(FILE *fp, char *line, size_t line_sz)
+{
+	size_t len;
+	int c;
+
+	if (!fp || !line || line_sz < 2 || !fgets(line, (int)line_sz, fp))
+		return 0;
+	len = strlen(line);
+	if (len > 0 && line[len - 1] == '\n')
+		return 1;
+
+	/* A full buffer can still hold a complete final line or a line whose
+	 * newline is the next byte. Only discard it if more content follows. */
+	c = fgetc(fp);
+	if (c == EOF || c == '\n')
+		return 1;
+	while (c != EOF && c != '\n')
+		c = fgetc(fp);
+	fprintf(stderr, "i29acme: ignoring over-long config line\n");
+	line[0] = '\0';
+	return -1;
+}
+
 #ifndef I29ACME_UNIT_TEST
 
 static volatile sig_atomic_t g_got_signal = 0;
@@ -1127,31 +1204,6 @@ static void print_cert_info_json(const acme_cert_info_t *ci)
 	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false");
 }
 
-/* Read one physical config line. Return 1 for a complete line, -1 for an
- * over-long line that was discarded, and 0 at EOF. */
-static int read_config_line(FILE *fp, char *line, size_t line_sz)
-{
-	size_t len;
-	int c;
-
-	if (!fp || !line || line_sz < 2 || !fgets(line, (int)line_sz, fp))
-		return 0;
-	len = strlen(line);
-	if (len > 0 && line[len - 1] == '\n')
-		return 1;
-
-	/* A full buffer can still hold a complete final line or a line whose
-	 * newline is the next byte. Only discard it if more content follows. */
-	c = fgetc(fp);
-	if (c == EOF || c == '\n')
-		return 1;
-	while (c != EOF && c != '\n')
-		c = fgetc(fp);
-	fprintf(stderr, "i29acme: ignoring over-long config line\n");
-	line[0] = '\0';
-	return -1;
-}
-
 static int load_config(acme_cfg_t *cfg)
 {
 	FILE *fp;
@@ -1489,7 +1541,8 @@ static int dns_cloudflare(const acme_cfg_t *cfg, int add, const char *txt_val, d
 			http_resp_free(&resp);
 			return -1;
 		}
-		json_find_string(resp.body, "id", st->record_id, sizeof(st->record_id));
+		/* Cloudflare: {"result":{"id":"<record id>",...},"success":true,...} */
+		json_find_nested_string(resp.body, "result", "id", st->record_id, sizeof(st->record_id));
 		http_resp_free(&resp);
 		st->active = 1;
 		return 0;
@@ -1946,7 +1999,7 @@ static int cmd_issue_or_renew(int force)
 				}
 				if (strcmp(astatus, "invalid") == 0) {
 					char detail[160] = "";
-					json_find_string(resp.body, "detail", detail, sizeof(detail));
+					json_find_string_any(resp.body, "detail", detail, sizeof(detail));
 					http_resp_free(&resp);
 					snprintf(err, sizeof(err), "DNS-01 validation invalid%s%s",
 					         detail[0] ? ": " : "", detail);
