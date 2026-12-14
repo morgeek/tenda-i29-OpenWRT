@@ -518,10 +518,25 @@ static void test_arp_l2_match_and_rate_limit(void)
 	assert(!arp_sender_matches_l2("02:00:00:00:00:bb", l2, 6));
 	assert(!arp_sender_matches_l2("02:00:00:00:00:aa", l2, 0));
 
-	/* A flood of fake senders cannot rotate the whole live-event ring */
+	/* Rate window on synthetic monotonic times (independent of the host's uptime) */
+	memset(&g, 0, sizeof(g));
+	int allowed = 0;
+	for (int i = 0; i < 25; i++)
+		allowed += arp_new_event_allowed(1000);
+	assert(allowed == ARP_NEW_EVENTS_PER_MIN);
+	assert(!arp_new_event_allowed(1059));
+	assert(arp_new_event_allowed(1060));	/* new 60 s window */
+
+	/*
+	 * A flood of fake senders cannot rotate the whole live-event ring. The
+	 * "arp_new" events need > 30 s since daemon start (mono time): only run this
+	 * end-to-end part when the host has been up long enough (fresh CI runners
+	 * may start the suite a few seconds after boot).
+	 */
+	if (mono_sec() <= 31)
+		return;
 	memset(&g, 0, sizeof(g));
 	g.start_time = 1;
-	assert(mono_sec() > 31);
 	for (int i = 0; i < 200; i++) {
 		snprintf(mac, sizeof(mac), "02:00:00:00:%02x:%02x", i / 256, i % 256);
 		snprintf(ip, sizeof(ip), "10.0.%d.%d", i / 200, 1 + i % 200);

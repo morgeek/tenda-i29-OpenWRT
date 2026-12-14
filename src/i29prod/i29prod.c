@@ -1774,6 +1774,19 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 	}
 }
 
+/* At most ARP_NEW_EVENTS_PER_MIN "arp_new" live events per 60 s window (`now` = mono s). */
+static bool arp_new_event_allowed(time_t now)
+{
+	if (now - g.arp_new_win >= 60) {
+		g.arp_new_win = now;
+		g.arp_new_cnt = 0;
+	}
+	if (g.arp_new_cnt >= ARP_NEW_EVENTS_PER_MIN)
+		return false;
+	g.arp_new_cnt++;
+	return true;
+}
+
 static void upsert_learned_arp(const char *mac, const char *ip)
 {
 	time_t now = mono_sec();
@@ -1815,16 +1828,10 @@ static void upsert_learned_arp(const char *mac, const char *ip)
 	str_copy(g.learned_arp[slot].ip, sizeof(g.learned_arp[slot].ip), ip);
 	g.learned_arp[slot].last_seen = now;
 	g.learned_arp_dirty = true;
-	if (now - g.arp_new_win >= 60) {
-		g.arp_new_win = now;
-		g.arp_new_cnt = 0;
-	}
 	/* Rate-limited: a flood of fake senders must not rotate real events out of the ring */
-	if (g.start_time > 0 && (now - g.start_time) > 30 &&
-	    g.arp_new_cnt < ARP_NEW_EVENTS_PER_MIN) {
+	if (g.start_time > 0 && (now - g.start_time) > 30 && arp_new_event_allowed(now)) {
 		char arp_det[128];
 
-		g.arp_new_cnt++;
 		snprintf(arp_det, sizeof(arp_det), "%.45s (%.20s)", ip, mac);
 		record_live_event("arp_new", "info", arp_det);
 	}
