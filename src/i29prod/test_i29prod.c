@@ -478,6 +478,30 @@ static void test_ndr_homelab_two_servers(void)
 	assert(g.ndr.rogue_dhcp_total == 1);
 }
 
+static void test_exec_cmd_timeout(void)
+{
+	char buf[64];
+	int64_t t0;
+
+	assert(exec_cmd_buf("echo hello", buf, sizeof(buf)) == 6 && strcmp(buf, "hello\n") == 0);
+
+	/* A hung command is killed at the deadline instead of freezing the uloop thread */
+	t0 = mono_ms();
+	assert(exec_cmd_buf_timeout("echo partial; sleep 30", buf, sizeof(buf), 300) == 8);
+	assert(strcmp(buf, "partial\n") == 0);
+	assert(mono_ms() - t0 < 2000);
+
+	/* A backgrounded grandchild holding the pipe is killed with the process group */
+	t0 = mono_ms();
+	exec_cmd_buf_timeout("sleep 30 & echo x", buf, sizeof(buf), 300);
+	assert(mono_ms() - t0 < 2000);
+
+	/* Output larger than the buffer is truncated without blocking */
+	t0 = mono_ms();
+	assert(exec_cmd_buf_timeout("yes", buf, sizeof(buf), 3000) == (ssize_t)sizeof(buf) - 1);
+	assert(mono_ms() - t0 < 2000);
+}
+
 static void test_arp_l2_match_and_rate_limit(void)
 {
 	const uint8_t l2[6] = { 0x02, 0x00, 0x00, 0x00, 0x00, 0xaa };
@@ -633,7 +657,8 @@ int main(void)
 	test_live_events_dual_band_no_spam();
 	test_parse_iwlwav_temp();
 	test_cpufreq_profile_helpers();
+	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
-	printf("i29prod unit tests PASSED (21/21 suites, ASan/UBSan clean).\n");
+	printf("i29prod unit tests PASSED (22/22 suites, ASan/UBSan clean).\n");
 	return 0;
 }

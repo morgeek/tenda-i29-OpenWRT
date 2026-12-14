@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -14,6 +15,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __linux__
@@ -502,32 +504,123 @@ static ssize_t read_file_buf(const char *path, char *buf, size_t sz)
 	return (ssize_t)n;
 }
 
-static ssize_t exec_cmd_buf(const char *cmd, char *buf, size_t sz)
+static int64_t mono_ms(void)
 {
-	FILE *p;
-	size_t tot = 0;
-	size_t r;
+	struct timespec ts;
 
-	if (!buf || sz == 0)
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/*
+ * Run `cmd` via /bin/sh and capture stdout, with a hard deadline. i29prod is a
+ * single uloop thread: a hung command (mtlk `iw ... iwlwav` calls are known to
+ * stall) used to freeze ubus, the timers and the sniffers with popen(). On
+ * timeout the whole process group is SIGKILLed and the partial output returned.
+ */
+static ssize_t exec_cmd_buf_timeout(const char *cmd, char *buf, size_t sz, int timeout_ms)
+{
+	int pfd[2];
+	pid_t pid;
+	size_t tot = 0;
+	int64_t deadline;
+	bool kill_it = false;
+
+	if (!cmd || !buf || sz == 0)
 		return -1;
 	buf[0] = '\0';
-	p = popen(cmd, "r");
-	if (!p)
+	if (pipe(pfd) != 0)
 		return -1;
-	while (tot + 1 < sz) {
-		r = fread(buf + tot, 1, sz - 1 - tot, p);
-		if (r == 0) {
-			if (ferror(p) && errno == EINTR) {
-				clearerr(p);
-				continue;
-			}
+	fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
+	fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
+	pid = fork();
+	if (pid < 0) {
+		close(pfd[0]);
+		close(pfd[1]);
+		return -1;
+	}
+	if (pid == 0) {
+		int devnull = open("/dev/null", O_RDWR);
+
+		setpgid(0, 0);
+		dup2(pfd[1], STDOUT_FILENO);
+		if (devnull >= 0)
+			dup2(devnull, STDIN_FILENO);
+		signal(SIGPIPE, SIG_DFL);
+		execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+		_exit(127);
+	}
+	setpgid(pid, pid);	/* also from the parent: no race with kill(-pid) */
+	close(pfd[1]);
+	deadline = mono_ms() + timeout_ms;
+	for (;;) {
+		struct pollfd p = { .fd = pfd[0], .events = POLLIN };
+		int64_t left = deadline - mono_ms();
+		ssize_t r;
+		int pr;
+
+		if (left <= 0) {
+			kill_it = true;
 			break;
 		}
-		tot += r;
+		pr = poll(&p, 1, (int)left);
+		if (pr < 0) {
+			if (errno == EINTR)
+				continue;
+			kill_it = true;
+			break;
+		}
+		if (pr == 0) {
+			kill_it = true;
+			break;
+		}
+		if (tot + 1 >= sz) {
+			kill_it = true;	/* output cap reached: same truncation as before */
+			break;
+		}
+		r = read(pfd[0], buf + tot, sz - 1 - tot);
+		if (r < 0) {
+			if (errno == EINTR || errno == EAGAIN)
+				continue;
+			kill_it = true;
+			break;
+		}
+		if (r == 0)
+			break;	/* EOF */
+		tot += (size_t)r;
 	}
-	pclose(p);
+	close(pfd[0]);
 	buf[tot] = '\0';
+	/* Kill the whole group (sh and e.g. a hung iw) BEFORE reaping, never after:
+	 * once the leader is reaped its pgid could be reused. */
+	if (kill_it)
+		kill(-pid, SIGKILL);
+	/* Reap without blocking past the deadline: a child that closed stdout but
+	 * keeps running is killed with its process group. */
+	for (;;) {
+		pid_t w = waitpid(pid, NULL, kill_it ? 0 : WNOHANG);
+
+		if (w == pid || (w < 0 && errno == ECHILD))
+			break;
+		if (w < 0 && errno == EINTR)
+			continue;
+		if (!kill_it && mono_ms() < deadline) {
+			struct timespec nap = { 0, 10 * 1000000 };
+
+			nanosleep(&nap, NULL);
+			continue;
+		}
+		kill(-pid, SIGKILL);
+		kill_it = true;
+	}
 	return (ssize_t)tot;
+}
+
+#define EXEC_CMD_TIMEOUT_MS 4000
+
+static ssize_t exec_cmd_buf(const char *cmd, char *buf, size_t sz)
+{
+	return exec_cmd_buf_timeout(cmd, buf, sz, EXEC_CMD_TIMEOUT_MS);
 }
 
 static const char *skip_ws(const char *p)
