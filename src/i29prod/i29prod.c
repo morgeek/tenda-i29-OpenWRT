@@ -1516,6 +1516,16 @@ static bool parse_dhcp_offer_frame(const uint8_t *ip_pkt, size_t len,
 	return is_ipv4_chars(srv_ip_out);
 }
 
+/* RTT in tenths of ms for the ring buffer, saturating (double->uint16 is UB when out of range). */
+static uint16_t rtt_ms_x10(double ms)
+{
+	if (!(ms > 0.0))
+		return 0;
+	if (ms >= 6553.0)
+		return 65535;
+	return (uint16_t)(ms * 10.0 + 0.5);
+}
+
 static void parse_dhcp_allow_buf(const char *buf, struct ndr_state *ndr)
 {
 	const char *p = buf;
@@ -1674,8 +1684,20 @@ static void load_dhcp_allowlist(void)
 {
 	char abuf[512];
 
-	if (read_file_buf("/etc/i29pro_dhcp_allow", abuf, sizeof(abuf)) >= 0)
+	ssize_t n = read_file_buf("/etc/i29pro_dhcp_allow", abuf, sizeof(abuf));
+
+	if (n >= 0) {
+		/* Buffer full: the last line may be a truncated IP (e.g. 10.0.0.1 of 10.0.0.12). */
+		if ((size_t)n >= sizeof(abuf) - 1) {
+			char *cut = strrchr(abuf, '\n');
+
+			if (cut)
+				cut[1] = '\0';
+			else
+				abuf[0] = '\0';
+		}
 		parse_dhcp_allow_buf(abuf, &g.ndr);
+	}
 	else
 		g.ndr.n_dhcp_allow = 0;
 }
@@ -2347,7 +2369,7 @@ static bool nl80211_init(void)
 	g.nl_ready = false;
 	g.nl80211_id = 0;
 
-	g.nl_sock = socket(AF_NETLINK, SOCK_RAW, NETLINK_GENERIC);
+	g.nl_sock = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC);
 	if (g.nl_sock < 0)
 		return false;
 
@@ -2381,7 +2403,7 @@ static bool nl80211_init(void)
 		return false;
 
 	for (nlh = (struct nlmsghdr *)resp;
-	     NLMSG_OK(nlh, (unsigned int)n);
+	     n > 0 && NLMSG_OK(nlh, (unsigned int)n);
 	     nlh = NLMSG_NEXT(nlh, n)) {
 		if (nlh->nlmsg_type == NLMSG_ERROR ||
 		    nlh->nlmsg_seq != g.nl_seq ||
@@ -2440,7 +2462,7 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 		if (n <= 0)
 			return false;
 		for (nlh = (struct nlmsghdr *)resp;
-		     NLMSG_OK(nlh, (unsigned int)n);
+		     n > 0 && NLMSG_OK(nlh, (unsigned int)n);
 		     nlh = NLMSG_NEXT(nlh, n)) {
 			if (nlh->nlmsg_seq != seq)
 				continue;
@@ -2547,7 +2569,7 @@ static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
 	uint8_t resp[16384];
 	bool done = false;
 
-	fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+	fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
 	if (fd < 0)
 		return 0;
 	(void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
@@ -2576,7 +2598,7 @@ static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
 		if (n <= 0)
 			break;
 		for (nlh = (struct nlmsghdr *)resp;
-		     NLMSG_OK(nlh, (unsigned int)n);
+		     n > 0 && NLMSG_OK(nlh, (unsigned int)n);
 		     nlh = NLMSG_NEXT(nlh, n)) {
 			struct ndmsg *ndm;
 			struct rtattr *rta;
@@ -3420,10 +3442,8 @@ static void push_ring_history(time_t wall_now, time_t mono_now)
 	s->temp = g.has_temp ? (int16_t)g.temp_c : 0;
 	s->cpu = g.cpu_pct;
 	s->sta = (uint16_t)g.n_stations;
-	s->gw_ms_x10 = (g.gw_ping.ok && g.gw_ping.rtt_ms > 0.0) ?
-		(uint16_t)(g.gw_ping.rtt_ms * 10.0 + 0.5) : 0;
-	s->wan_ms_x10 = (g.wan_ping.ok && g.wan_ping.rtt_ms > 0.0) ?
-		(uint16_t)(g.wan_ping.rtt_ms * 10.0 + 0.5) : 0;
+	s->gw_ms_x10 = g.gw_ping.ok ? rtt_ms_x10(g.gw_ping.rtt_ms) : 0;
+	s->wan_ms_x10 = g.wan_ping.ok ? rtt_ms_x10(g.wan_ping.rtt_ms) : 0;
 	g.last_hist_ts = mono_now;
 }
 

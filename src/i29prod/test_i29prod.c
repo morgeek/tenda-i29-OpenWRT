@@ -502,6 +502,13 @@ static void test_exec_cmd_timeout(void)
 	assert(mono_ms() - t0 < 2000);
 }
 
+static void test_rtt_saturation(void)
+{
+	assert(rtt_ms_x10(0.0) == 0 && rtt_ms_x10(-3.0) == 0 && rtt_ms_x10(0.0 / 0.0) == 0);
+	assert(rtt_ms_x10(1.25) == 13 && rtt_ms_x10(6552.9) == 65529);
+	assert(rtt_ms_x10(7000.0) == 65535 && rtt_ms_x10(1e12) == 65535);
+}
+
 static void test_arp_l2_match_and_rate_limit(void)
 {
 	const uint8_t l2[6] = { 0x02, 0x00, 0x00, 0x00, 0x00, 0xaa };
@@ -659,6 +666,7 @@ int main(void)
 	test_cpufreq_profile_helpers();
 	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
-	printf("i29prod unit tests PASSED (22/22 suites, ASan/UBSan clean).\n");
+	test_rtt_saturation();
+	printf("i29prod unit tests PASSED (23/23 suites, ASan/UBSan clean).\n");
 	return 0;
 }
