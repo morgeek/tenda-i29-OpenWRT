@@ -281,7 +281,9 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 
 ### A7 / A8 / A10 — Hardware inventory
 
-- **Two WAV600 chips, `8086:09d0`**, one per PCIe port (this answers the open "PCI ID" question of
+- **Correction (boot log, [`HARDWARE_MAP.md`](HARDWARE_MAP.md)): one dual-band WAV600 in dual PCI
+  mode.** The second `09d0` endpoint is its second link, not a second chip.
+- **Two WAV600 PCIe endpoints, `8086:09d0`**, one per PCIe port (this answers the open "PCI ID" question of
   `KERNEL_FEASIBILITY_G1.md` step 6; `09d0` is the ID the 6.12 `wave600_wifi` driver knows, the
   `gen6`/`gen6b` firmware question remains). SHA-256 of the 25 files in `/lib/firmware` recorded
   in the local probe log.

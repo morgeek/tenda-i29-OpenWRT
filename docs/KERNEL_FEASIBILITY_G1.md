@@ -196,6 +196,24 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    - Confirm with `dmesg` captured **right after a boot**, before `td_multiap_steer` floods the
      ring buffer (look for `AUX`), or with a PCB photo.
    - This matters for the port: a single firmware/calibration path, like the AX50.
+   - **✔ Confirmed by the boot log** ([`HARDWARE_MAP.md`](HARDWARE_MAP.md), merged `d01505d`): **one**
+     dual-band WAVE600, "dual PCI mode ON". `phy0` (2.4 GHz) and `phy1` (5 GHz) both hang off
+     `0000:01:00.0`. `0001:01:00.0` is the second link, with no netdev. The driver only ever requests
+     `cal_wlan0.bin`, and that file covers both bands. **The i29 topology = the AX50 topology.**
+7. **More inputs from the boot log, for the port and the DTS:**
+   - **Chip and card.** Chip ID `0x0910` rev A1. Calibration card type `0x61` rev **E**; the AX50 card
+     is type `0x61` rev **F** (`wave600_psdb.c`). The 6.12 driver selects its `PSD.bin` platform block
+     from chip ID + card type + card revision, so the i29's own `PSD.bin` must be used: same family,
+     neighbouring revision.
+   - **Firmware selection.** Which chip revision gets `gen6` and which gets `gen6b` in the vendor code is
+     still to check in `iwlwav`.
+   - **DTS facts:**
+     - flash: **Winbond W25Q128** (`jedec,spi-nor`, 25 MHz);
+     - PCIe RC0 reset `gpio-459`, RC1 reset `gpio-477`;
+     - LEDs: green `gpio-451`, red `gpio-452`, reset button `gpio-450` (all active low);
+     - uplink socket: probably one GPHY muxed between switch R (`eth1`) and switch L port 6.
+   - **CPU** at 800 MHz at boot (1 GHz OPP later).
+   - **RAM** ≥ 256 MiB physical (possibly 512). All CBM and Wi-Fi buffers sit in the first 128 MiB.
 
 ## Findings — first pass (✔ read on the page · ~ inference)
 
@@ -214,7 +232,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 | 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Delivered** — see the "U-Boot analysis (T21)" row below and [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) (guide: [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md)). |
 | 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. **Run 2 (trimmed i29 config, L1/L2) launched**, results pending. If still > 2 MiB: re-partition (needs `flash_flash`, T21). The run-1 `vmlinux.bin` measurement bug is fixed: the workflow now recomputes `vmlinux`+DTB → LZMA → uImage. |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
-| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Open: one dual-PCI chip or two chips (`dmesg` check). |
+| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Topology **settled**: one dual-PCI chip, as on the AX50 (boot log). Card `0x61` rev E (AX50: rev F). |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. Inputs now available: live DTB (`EASY350 ANYWAN`, outside Git), GPIO/LED/port map. Still to add: the SSC/SPI NOR node. |
 | 8 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket | Maintainer decision (env write to copy B) | Analysed statically (`CONTROL_SURFACE_MAP.md` §5 A2). Not done. Recommended prerequisite: SPI backup (A1). First test = the **stock** kernel from RAM, then 6.12. |
 | — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |

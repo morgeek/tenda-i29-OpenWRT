@@ -40,7 +40,8 @@ cross-check there.
 
 ## 4. Wi-Fi
 
-- 2 × Intel WAVE600 `8086:09d0`: 2.4 GHz ch 11; 5 GHz ch 36 / 80 MHz, 30 dBm, DFS allowed.
+- 2 × PCIe endpoints Intel WAVE600 `8086:09d0`. This is **one dual-band chip in dual PCI mode**,
+  per the boot log in [`HARDWARE_MAP.md`](HARDWARE_MAP.md). Radios: 2.4 GHz ch 11; 5 GHz ch 36 / 80 MHz, 30 dBm, DFS allowed.
 - Radio firmware `FW_WLAN6.1.1.72` (Dec 2020) is a ThreadX image running on the chip's ARC cores.
 - **Anomaly:** `/lib/firmware/cal_wlan2.bin` → `/tmp/wlanconfig/cal_wlan2.bin` does **not exist**,
   yet 5 GHz works. To check whether the 5 GHz radio runs on a default calibration (affects TX
