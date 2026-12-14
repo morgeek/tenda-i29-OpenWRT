@@ -3,6 +3,10 @@
 *.cfg
 firmware/
 mtd_backups*/
+# Vendor firmware bundles (zip + upgrade notes) dropped into the checkout
+/US_i29*
+*.zip
+*.docx
 
 # Build artifacts
 .work/
