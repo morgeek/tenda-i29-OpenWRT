@@ -360,6 +360,10 @@
     stopPolling();
     if (typeof closeDrawer === 'function') closeDrawer(false);
     if (typeof setMoreActions === 'function') setMoreActions(false);
+    // Invalidate the rpcd session server-side (fire and forget): a leaked sid must not outlive logout.
+    [state.sid, state.pendingSid].forEach(function (s) {
+      if (s && s !== ZERO_SID) ubusRpc(s, 'session', 'destroy', {}).catch(function () {});
+    });
     state.sid = '';
     state.pendingSid = '';
     try { sessionStorage.removeItem(SID_KEY); } catch (e) {}
@@ -375,11 +379,15 @@
 
   function callApi(method, params) {
     return ubusRpc(state.sid, 'i29pro', method, params).then(function (res) {
+      // Backend refuses admin methods for sessions that did not pass 2FA (e.g. 2FA was
+      // enabled from another browser): force a fresh login with the TOTP code.
+      if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
       $('live-ms').textContent = res.ms + ' ms';
       $('live-pill').classList.remove('is-err');
       return res.data;
     }).catch(function (e) {
       if (e.message === 'SESSION_EXPIRED') logout(t('err_session'));
+      else if (e.message === 'TOTP_REQUIRED') logout(t('err_totp_required'));
       else $('live-pill').classList.add('is-err');
       throw e;
     });
@@ -3040,7 +3048,11 @@
         } else {
           setLoggedIn(sid);
         }
-      }).catch(function () { setLoggedIn(sid); });
+      }).catch(function (e) {
+        // Fail closed: if the 2FA state cannot be read, do not open the console.
+        ubusRpc(sid, 'session', 'destroy', {}).catch(function () {});
+        throw e;
+      });
     }).catch(function () {
       $('login-error').textContent = t('err_login'); $('login-error').hidden = false;
     }).finally(function () { $('login-btn').disabled = false; });
