@@ -162,7 +162,7 @@ jobs:
 
       - name: Package libustream-mbedtls OpenWrt .ipk
         run: |
-          python3 tools/build_packages.py --ustream-only --ustream-ssl-so /tmp/tls-out/libustream-ssl.so --ustream-version "${MBEDTLS_VER}-1" --out-dir dist
+          python3 tools/build_packages.py --ustream-only --ustream-ssl-so /tmp/tls-out/libustream-ssl.so --ustream-version "${MBEDTLS_VER}-2" --out-dir dist
           ls -lh dist/
           tar -tzf dist/*.ipk
           tar -xzOf dist/*.ipk ./data.tar.gz | tar -tvz

@@ -9,7 +9,7 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
 | `dropbear_2026.95-1_mips_mips32.ipk` | 143,722 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `c845e9dd885cda43c9ca58a41bcbbe7e0d1dbe910d42d95a4c69b379d0b37c24` |
-| `i29acme_1.0.0-1_mips_mips32.ipk` | 16,297 B | `0x50001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal (`/rom` mbedtls) — **verified live** | `64e1fa4264a49e0f0904cb295cd85285289fbdf2f132d3e1511ea1f49c8326a3` |
+| `i29acme_1.1.0-1_mips_mips32.ipk` | 19,205 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal (`/rom` mbedtls); 2026-12-14 audit fixes, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live, 1.1.0 pending T15** | `3f12690051f68f021ca18e5609d9fc0b6682ca70a6182df65c8a493491a1169e` |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `dnsmasq`/`rpcd` dep (coexists with `/lib/libubus.so`) | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
 | `dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
 | `iperf3_3.17.1-1_mips_mips32.ipk` | 50,029 B | `0x70001005` (no) | Wi-Fi 6 / PPA throughput test (static `libiperf`/`libatomic`) — **verified live** | `b96a7307e496e5968614b24646be7001f8daf24005dfc70b9a0e262e5aa8160f` |
@@ -38,7 +38,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 | `liblucihttp-lua_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 4,225 B | `958132ad6ab0bfbc43a8557e0d142135c1d27db16eb0eeadbdde6d84b893f32c` |
 | `liblucihttp0_2019-07-05-a34a17d5-1_mips_mips32.ipk` | 8,453 B | `22b7819ae8ff2927aeacef316fa93998c6aa2bbf49f5e430a536be88cc4575e5` |
 | `libubus-lua_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 7,363 B | `b09aa7519e2fc902dc8c27a397244da0583bab80f61b2a1f9a1f7ccfc31c9031` |
-| `libustream-mbedtls20150806_3.6.8-1_mips_mips32.ipk` | 154,059 B | `30db226cf4eb0e1dbd54254b5cff1737c6538d68c4d0f80bc7699e060a26ed4e` |
+| `libustream-mbedtls20150806_3.6.8-2_mips_mips32.ipk` | 154,062 B | `566d37fa1081478e1b1e618f9ada69d9618245ed9e6b637303a46fa5486d9e69` |
 | `lua_5.1.5-3_mips_mips32.ipk` | 5,672 B | `aa93c808523008d50fb2906f8e2064c4785c76641c2590bbeb23cc7c48c2832c` |
 | `luci-app-firewall_git-22.115.68448-712bc8e-1_all.ipk` | 14,667 B | `e27c4ca61c3ca50ea002db8ae7d61fd263c4f72ab1842a813a994c21c800b0ed` |
 | `luci-base_git-22.115.68448-712bc8e-1_mips_mips32.ipk` | 141,223 B | `21cf0b13b1e6491f827c61d17e548b31870997237c9d869265b76dd03533e79a` |
