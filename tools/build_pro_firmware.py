@@ -308,6 +308,31 @@ def md5_crypt_pw(pw):
     return out
 
 
+def normalize_rootfs_metadata(rootfs):
+    fixed_mtime = 1700000000
+    for current, dirs, files in os.walk(rootfs):
+        os.utime(current, (fixed_mtime, fixed_mtime), follow_symlinks=False)
+        for name in dirs:
+            path = os.path.join(current, name)
+            os.utime(path, (fixed_mtime, fixed_mtime), follow_symlinks=False)
+        for name in files:
+            path = os.path.join(current, name)
+            os.utime(path, (fixed_mtime, fixed_mtime), follow_symlinks=False)
+
+
+def squashfs_reproducible_args():
+    base = ["-all-root", "-noappend", "-processors", "1"]
+    try:
+        out = subprocess.run(["mksquashfs", "-version"], capture_output=True, text=True, check=False)
+        text = (out.stdout + out.stderr).lower()
+        match = re.search(r"version\s+([0-9]+)\.([0-9]+)", text)
+        if match and (int(match.group(1)), int(match.group(2))) >= (4, 5):
+            base += ["-mkfs-time", "1700000000", "-all-time", "1700000000"]
+    except OSError:
+        pass
+    return base
+
+
 def resolve_i29prod_binary(repo_root, i29prod_bin=None, without_i29prod=False):
     if without_i29prod:
         if i29prod_bin:
@@ -533,6 +558,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 "[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment \"i29_ssh_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment \"i29_ssh_rl\" -j DROP\n"
+                "[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 ! -i br-lan -m conntrack --ctstate NEW -m comment --comment \"i29_web_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m comment --comment \"i29_web_rl\" -j DROP\n"
                 "# END i29-pro-ratelimit\n"
@@ -675,7 +701,12 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             assert f"{u}:" in p_txt, f"User lost from passwd: {u}"
 
         # 6. Pack SquashFS with factory parameters (-comp xz -b 262144)
-        subprocess.run(["mksquashfs", rootfs, sq_out, "-comp", "xz", "-b", "262144", "-noappend"], check=True)
+        normalize_rootfs_metadata(rootfs)
+        subprocess.run(
+            ["mksquashfs", rootfs, sq_out, "-comp", "xz", "-b", "262144"]
+            + squashfs_reproducible_args(),
+            check=True,
+        )
         sq_bytes = open(sq_out, "rb").read()
         assert len(sq_bytes) <= ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN, (
             f"SquashFS too large ({len(sq_bytes)} B) for {ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN} B budget"

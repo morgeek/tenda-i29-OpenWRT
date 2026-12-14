@@ -2016,15 +2016,21 @@ static void sniffers_maintain(void)
 }
 #endif
 
+static bool rdns_gate_allowed(time_t now, time_t last_trigger, time_t interval)
+{
+	return last_trigger == 0 ||
+	       (now >= last_trigger && (now - last_trigger) >= interval);
+}
+
 static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 				   const struct rdns_entry *rc, int n_rc)
 {
 	char ip_args[512] = "";
 	size_t used = 0;
 	int missing = 0;
-	time_t now = time(NULL);
+	time_t now = mono_sec();
 
-	if (now - g.last_rdns_trigger < 30)
+	if (!rdns_gate_allowed(now, g.last_rdns_trigger, 30))
 		return;
 
 	for (int i = 0; i < g.n_stations && missing < 24; i++) {
@@ -2058,11 +2064,12 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 	if (missing > 0) {
 		char cmd[1024];
 		FILE *f;
+		time_t wall_now = time(NULL);
 
 		g.last_rdns_trigger = now;
 		f = fopen("/tmp/i29_rdns.ts", "w");
 		if (f) {
-			fprintf(f, "%llu", (unsigned long long)now);
+			fprintf(f, "%llu", (unsigned long long)wall_now);
 			fclose(f);
 		}
 		if (access("/usr/libexec/i29-rdns.sh", X_OK) == 0) {
@@ -2657,6 +2664,17 @@ static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
 }
 #endif
 
+static bool station_mac_present(const char *mac)
+{
+	if (!mac)
+		return false;
+	for (int i = 0; i < g.n_stations; i++) {
+		if (strcasecmp(g.stations[i].mac, mac) == 0)
+			return true;
+	}
+	return false;
+}
+
 static void collect_stations(void)
 {
 	static char buf[CMD_BUF_SZ];
@@ -2730,10 +2748,14 @@ static void collect_stations(void)
 			if (strncmp(line, "Station ", 8) == 0 &&
 			    is_mac_token(line + 8)) {
 				const char *ip_found = NULL;
+				char fallback_mac[24];
+				str_lower_mac(fallback_mac, sizeof(fallback_mac), line + 8);
 				if (st) {
 					enrich_station(st, pflow, n_pf);
 					st = NULL;
 				}
+				if (station_mac_present(fallback_mac))
+					continue;
 				if (g.n_stations >= MAX_STATIONS)
 					break;
 				st = &g.stations[g.n_stations++];

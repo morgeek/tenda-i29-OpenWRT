@@ -36,6 +36,21 @@ def make_synthetic_uimage_kernel():
     return blob + b"\xff" * ((bpf.KERN_END - bpf.HDR) - len(blob))
 
 
+def make_synthetic_elf(td):
+    elf = bytearray(52)
+    elf[:4] = b"\x7fELF"
+    elf[4] = 1
+    elf[5] = 2
+    elf[6] = 1
+    struct.pack_into(">H", elf, 16, 2)
+    struct.pack_into(">H", elf, 18, 8)
+    struct.pack_into(">I", elf, 36, 0x50001005)
+    path = os.path.join(td, "synthetic-i29prod")
+    open(path, "wb").write(bytes(elf))
+    os.chmod(path, 0o755)
+    return path
+
+
 def make_synthetic_input_bin(td):
     orig_root = os.path.join(td, "orig_rootfs")
     os.makedirs(orig_root, exist_ok=True)
@@ -161,9 +176,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="i29_fw_selftest_") as td:
         in_bin = make_synthetic_input_bin(td)
         out_bin = os.path.join(td, "synthetic_pro.bin")
+        i29prod_stub = make_synthetic_elf(td)
 
         bpf.build(in_bin, out_bin, REPO_ROOT, "TestFirmwarePw123!", keep_telnet=False,
-                  i29prod_bin=None, without_i29prod=True)
+                  i29prod_bin=i29prod_stub, without_i29prod=False)
 
         # Verify output container, CRCs, kernel identity, and SquashFS header
         subprocess.run([sys.executable, os.path.join(REPO_ROOT, "tools/verify_core.py"), out_bin], check=True)
@@ -178,8 +194,9 @@ def main():
         open(sq_out, "wb").write(raw_out[bpf.KERN_END:])
         subprocess.run(["unsquashfs", "-no-xattrs", "-d", ex_dir, sq_out], check=True)
 
-        assert not os.path.lexists(os.path.join(ex_dir, "usr/sbin/i29prod"))
-        assert not os.path.lexists(os.path.join(ex_dir, "etc/rc.d/S60i29prod"))
+        i29prod = os.path.join(ex_dir, "usr/sbin/i29prod")
+        assert os.path.isfile(i29prod) and os.stat(i29prod).st_mode & 0o111
+        assert os.readlink(os.path.join(ex_dir, "etc/rc.d/S60i29prod")) == "../init.d/i29prod"
 
         for purged in ("usr/sbin/httpd", "www/web", "bin/ucloud", "bin/ate"):
             assert not os.path.lexists(os.path.join(ex_dir, purged)), f"Bloat survived purge: {purged}"
@@ -206,6 +223,20 @@ def main():
         ):
             assert os.path.lexists(os.path.join(ex_dir, must_exist)), f"Missing in built rootfs: {must_exist}"
 
+        for must_exist in (
+            "etc/rc.d/S09i29-rollback",
+            "etc/sysctl.d/99-i29-pro.conf",
+            "etc/firewall.user",
+            "etc/uci-defaults/99-i29-pro-init",
+            "etc/config/luci",
+            "usr/sbin/dnsmasq",
+            "usr/bin/iperf3",
+            "www/pro/sw.js",
+        ):
+            assert os.path.lexists(os.path.join(ex_dir, must_exist)), f"Missing expanded synthetic check: {must_exist}"
+        sw = open(os.path.join(ex_dir, "www/pro/sw.js")).read()
+        assert "i29pro-v" in sw
+
         uh = open(os.path.join(ex_dir, "etc/config/uhttpd")).read()
         assert "\toption ubus_prefix\t/ubus" in uh, "uhttpd missing ubus_prefix /ubus"
         assert "\toption ubus_socket\t/var/run/ubus/ubus.sock" in uh, "uhttpd missing ubus_socket"
@@ -231,6 +262,7 @@ def main():
 
         fw = open(os.path.join(ex_dir, "etc/firewall.user")).read()
         assert "! -i br-lan" in fw and "i29_ssh_lan_only" in fw, "SSH LAN-only rule missing"
+        assert "i29_web_lan_only" in fw, "Web LAN-only rule missing"
         assert fw.index("i29_ssh_lan_only") < fw.index("i29_ssh_rl"), "LAN-only rule must precede SSH rate limit"
 
         # Root hash: MD5-crypt ($1$, musl-compatible) with a random salt that verifies.
@@ -244,6 +276,20 @@ def main():
         assert recheck.stdout.strip() == root_hash, "Root hash does not verify against the build password"
         salts = {bpf.md5_crypt_pw("TestFirmwarePw123!").split("$")[2] for _ in range(8)}
         assert len(salts) == 8, "MD5-crypt salt is not random"
+
+        # Same input and fixed credentials must produce identical bytes.
+        out_bin_2 = os.path.join(td, "synthetic_pro_2.bin")
+        with mock.patch.object(bpf, "md5_crypt_pw",
+                               return_value="$1$fixedsalt$abcdefghijklmnopqrstuvwx"):
+            bpf.build(in_bin, out_bin_2, REPO_ROOT, "TestFirmwarePw123!",
+                      keep_telnet=False, i29prod_bin=i29prod_stub, without_i29prod=False)
+        with mock.patch.object(bpf, "md5_crypt_pw",
+                               return_value="$1$fixedsalt$abcdefghijklmnopqrstuvwx"):
+            out_bin_3 = os.path.join(td, "synthetic_pro_3.bin")
+            bpf.build(in_bin, out_bin_3, REPO_ROOT, "TestFirmwarePw123!",
+                      keep_telnet=False, i29prod_bin=i29prod_stub, without_i29prod=False)
+        assert open(out_bin_2, "rb").read() == open(out_bin_3, "rb").read(), \
+            "Two identical firmware builds are not reproducible"
 
         print(f"PASS: synthetic firmware build self-test OK (sha256={hashlib.sha256(raw_out).hexdigest()[:16]}...)")
 

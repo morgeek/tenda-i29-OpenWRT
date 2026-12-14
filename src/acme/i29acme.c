@@ -754,6 +754,24 @@ static int acme_cert_add_san(acme_cert_info_t *ci, const unsigned char *p, size_
 }
 
 /* Extract the CN value from an mbedtls DN string such as "C=FR, O=x, CN=name". */
+static int acme_csr_subject(const char *base_dom, char *subject, size_t subject_sz)
+{
+	size_t len;
+
+	if (!base_dom || !subject || subject_sz == 0)
+		return 0;
+	len = strlen(base_dom);
+	if (len == 0)
+		return 0;
+	if (len <= 64) {
+		if (snprintf(subject, subject_sz, "CN=%s", base_dom) >= (int)subject_sz)
+			return 0;
+	} else {
+		subject[0] = '\0';
+	}
+	return 1;
+}
+
 static int acme_subject_cn(const char *subject, char *out, size_t out_sz)
 {
 	const char *p = subject;
@@ -781,6 +799,99 @@ static int acme_subject_cn(const char *subject, char *out, size_t out_sz)
  * exact case-insensitive SAN match. Per RFC 6125 the CN is only consulted when the
  * certificate has no dNSName SAN at all (CAs are dropping the CN altogether).
  */
+static int cloudflare_find_record_id(const char *json, const char *txt_val,
+                                     char *id_out, size_t id_sz)
+{
+	const char *p = json;
+	char id[128], content[256];
+
+	if (!json || !txt_val || !id_out || id_sz == 0)
+		return 0;
+	id_out[0] = '\0';
+	while ((p = strstr(p, "\"id\":\"")) != NULL) {
+		const char *obj_start = p;
+		const char *obj_end;
+		char obj[2048];
+		size_t olen;
+
+		while (obj_start > json && *obj_start != '{')
+			obj_start--;
+		obj_end = strchr(p, '}');
+		if (!obj_end)
+			break;
+		olen = (size_t)(obj_end - obj_start + 1);
+		if (olen >= sizeof(obj))
+			break;
+		memcpy(obj, obj_start, olen);
+		obj[olen] = '\0';
+		if (json_find_string(obj, "id", id, sizeof(id)) &&
+		    json_find_string(obj, "content", content, sizeof(content)) &&
+		    strstr(content, txt_val) != NULL) {
+			copy_str(id_out, id_sz, id);
+			return 1;
+		}
+		p++;
+	}
+	return 0;
+}
+
+static int desec_split_zone(const char *qname, const char *zones_json,
+                            char *zone_out, size_t zone_sz,
+                            char *subname_out, size_t subname_sz)
+{
+	const char *p = zones_json;
+	size_t best = 0;
+	char zone[256];
+
+	if (!qname || !zones_json || !zone_out || !subname_out)
+		return 0;
+	zone_out[0] = '\0';
+	subname_out[0] = '\0';
+	while ((p = strstr(p, "\"name\":\"")) != NULL) {
+		const char *v = p + 8;
+		const char *end = strchr(v, '"');
+		size_t n;
+		if (!end)
+			break;
+		n = (size_t)(end - v);
+		if (n == 0 || n >= sizeof(zone)) {
+			p = end;
+			continue;
+		}
+		memcpy(zone, v, n);
+		zone[n] = '\0';
+		if (n > best && strlen(qname) >= n &&
+		    strcasecmp(qname + strlen(qname) - n, zone) == 0 &&
+		    (strlen(qname) == n || qname[strlen(qname) - n - 1] == '.')) {
+			copy_str(zone_out, zone_sz, zone);
+			best = n;
+		}
+		p = end;
+	}
+	if (!best)
+		return 0;
+	{
+		const char *prefix = "_acme-challenge.";
+		size_t qlen = strlen(qname);
+		size_t zlen = strlen(zone_out);
+		size_t left_len = (qlen > zlen && qname[qlen - zlen - 1] == '.') ?
+		                  qlen - zlen - 1 : 0;
+		char sub[300];
+		if (left_len < strlen(prefix) || strncmp(qname, prefix, strlen(prefix)) != 0)
+			return 0;
+		snprintf(sub, sizeof(sub), "_acme-challenge");
+		if (left_len > strlen(prefix)) {
+			size_t n = left_len - strlen(prefix);
+			if (n >= sizeof(sub) - strlen(sub))
+				return 0;
+			strncat(sub, ".", sizeof(sub) - strlen(sub) - 1);
+			strncat(sub, qname + strlen(prefix), n);
+		}
+		copy_str(subname_out, subname_sz, sub);
+	}
+	return 1;
+}
+
 static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 {
 	char cn[256];
@@ -1461,7 +1572,8 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 	int der_len, rc = -1;
 
 	acme_base_domain(domain, base_dom, sizeof(base_dom));
-	snprintf(subject, sizeof(subject), "CN=%s", base_dom);
+	if (!acme_csr_subject(base_dom, subject, sizeof(subject)))
+		return -1;
 	san_len = acme_build_san_ext(domain, san_der, sizeof(san_der));
 	if (san_len == 0)
 		return -1;
@@ -1486,7 +1598,8 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 
 	mbedtls_x509write_csr_set_md_alg(&req, MBEDTLS_MD_SHA256);
 	mbedtls_x509write_csr_set_key(&req, &dpk);
-	if (mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
+	if (subject[0] &&
+	    mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
 		goto done;
 	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, san_der, san_len) != 0)
 		goto done;
@@ -1547,12 +1660,22 @@ static int dns_cloudflare(const acme_cfg_t *cfg, int add, const char *txt_val, d
 		st->active = 1;
 		return 0;
 	}
-	if (!st->record_id[0])
-		return 0;
-	snprintf(url, sizeof(url), "https://api.cloudflare.com/client/v4/zones/%s/dns_records/%s",
-	         cfg->zone_id, st->record_id);
-	http_req("DELETE", url, auth_hdr, NULL, NULL, NULL, &resp);
-	http_resp_free(&resp);
+	if (!st->record_id[0]) {
+		json_escape(st->fqdn, e_fqdn, sizeof(e_fqdn));
+		snprintf(url, sizeof(url),
+		         "https://api.cloudflare.com/client/v4/zones/%s/dns_records?type=TXT&name=%s",
+		         cfg->zone_id, e_fqdn);
+		if (http_req("GET", url, auth_hdr, NULL, NULL, NULL, &resp) == 0 &&
+		    resp.http_code >= 200 && resp.http_code < 300 && resp.body)
+			cloudflare_find_record_id(resp.body, txt_val, st->record_id, sizeof(st->record_id));
+		http_resp_free(&resp);
+	}
+	if (st->record_id[0]) {
+		snprintf(url, sizeof(url), "https://api.cloudflare.com/client/v4/zones/%s/dns_records/%s",
+		         cfg->zone_id, st->record_id);
+		http_req("DELETE", url, auth_hdr, NULL, NULL, NULL, &resp);
+		http_resp_free(&resp);
+	}
 	st->active = 0;
 	return 0;
 }
@@ -1605,16 +1728,24 @@ static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_
 static int dns_desec(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
 {
 	http_resp_t resp;
-	char auth_hdr[600], base[256], url[512], body[512], e_txt[160];
+	char auth_hdr[600], zone[256], subname[300], url[512], body[512], e_txt[160];
 
-	acme_base_domain(cfg->domain, base, sizeof(base));
 	snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Token %s", cfg->api_token);
-	snprintf(url, sizeof(url), "https://desec.io/api/v1/domains/%s/rrsets/_acme-challenge/TXT/", base);
+	if (http_req("GET", "https://desec.io/api/v1/domains/", auth_hdr, NULL, NULL, NULL, &resp) != 0 ||
+	    resp.http_code < 200 || resp.http_code >= 300 || !resp.body ||
+	    !desec_split_zone(st->fqdn, resp.body, zone, sizeof(zone), subname, sizeof(subname))) {
+		snprintf(err, err_sz, "deSEC registered zone lookup failed");
+		http_resp_free(&resp);
+		return -1;
+	}
+	http_resp_free(&resp);
+	snprintf(url, sizeof(url), "https://desec.io/api/v1/domains/%s/rrsets/%s/TXT/",
+	         zone, subname);
 	if (add) {
 		json_escape(txt_val, e_txt, sizeof(e_txt));
 		snprintf(body, sizeof(body),
-		         "{\"subname\":\"_acme-challenge\",\"type\":\"TXT\",\"ttl\":3600,\"records\":[\"\\\"%s\\\"\"]}",
-		         e_txt);
+		         "{\"subname\":\"%s\",\"type\":\"TXT\",\"ttl\":3600,\"records\":[\"\\\"%s\\\"\"]}",
+		         subname, e_txt);
 		if (http_req("PUT", url, auth_hdr, "Content-Type: application/json", NULL, body, &resp) != 0 ||
 		    resp.http_code < 200 || resp.http_code >= 300) {
 			snprintf(err, err_sz, "deSEC TXT PUT failed (HTTP %ld)", resp.http_code);

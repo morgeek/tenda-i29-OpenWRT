@@ -103,6 +103,14 @@ static void test_ring_buffer_wraparound(void)
 	assert(g.hist[oldest].eth1 == 1000ULL + (3500ULL - HIST_CAP + 1ULL));
 }
 
+static void test_rdns_gate(void)
+{
+	assert(rdns_gate_allowed(100, 0, 30));
+	assert(!rdns_gate_allowed(129, 100, 30));
+	assert(rdns_gate_allowed(130, 100, 30));
+	assert(!rdns_gate_allowed(90, 100, 30));
+}
+
 static void test_scheduler_prom_and_health(void)
 {
 	memset(&g, 0, sizeof(g));
@@ -663,6 +671,7 @@ int main(void)
 	test_mac_helpers();
 	test_mtlk_and_gswip_parsers();
 	test_ring_buffer_wraparound();
+	test_rdns_gate();
 	test_scheduler_prom_and_health();
 	test_ping_parser();
 	test_nl80211_parser();

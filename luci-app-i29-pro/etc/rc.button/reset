@@ -62,6 +62,16 @@ released)
 				fi
 				;;
 			guest_wifi)
+				NOW=$(date +%s 2>/dev/null || echo 0)
+				LAST_FILE=/tmp/i29_guest_wifi.last
+				LAST=0
+				[ -r "$LAST_FILE" ] && IFS= read -r LAST < "$LAST_FILE"
+				case "$NOW" in ''|*[!0-9]*) NOW=0 ;; esac
+				case "$LAST" in ''|*[!0-9]*) LAST=0 ;; esac
+				if [ "$NOW" -ge 1 ] && [ "$LAST" -ge 1 ] && [ $((NOW - LAST)) -lt 10 ]; then
+					logger -t i29-button "Short press ignored: guest Wi-Fi debounce"
+					return 0
+				fi
 				CHANGED=0
 				for sec in radio0_1 radio1_1; do
 					if uci -q get "wireless.${sec}" >/dev/null 2>&1; then
@@ -77,6 +87,9 @@ released)
 				if [ "$CHANGED" = "1" ]; then
 					uci commit wireless
 					/sbin/wifi reload >/dev/null 2>&1 &
+					if [ "$NOW" -ge 1 ]; then
+						printf '%s\n' "$NOW" > "$LAST_FILE"
+					fi
 					logger -t i29-button "Short press: toggled guest Wi-Fi SSIDs"
 				else
 					logger -t i29-button "Short press: guest_wifi mode set but radio0_1/radio1_1 absent"

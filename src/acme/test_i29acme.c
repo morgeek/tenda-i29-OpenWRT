@@ -247,6 +247,41 @@ static void test_days_until_and_cert_info(void)
 	assert(wc.san_count == ACME_MAX_SAN);
 }
 
+static void test_dns_provider_helpers(void)
+{
+	char id[128], zone[256], subname[300];
+	const char *cloudflare =
+		"{\"result\":[{\"id\":\"wrong\",\"type\":\"TXT\",\"content\":\"\\\"other\\\"\"},"
+		"{\"id\":\"right-id\",\"type\":\"TXT\",\"name\":\"_acme-challenge.ap.example.com\","
+		"\"content\":\"\\\"challenge-value\\\"\"}],\"success\":true}";
+	assert(cloudflare_find_record_id(cloudflare, "challenge-value", id, sizeof(id)));
+	assert(strcmp(id, "right-id") == 0);
+	assert(!cloudflare_find_record_id(cloudflare, "missing-value", id, sizeof(id)));
+
+	const char *desec =
+		"[{\"name\":\"dedyn.io\"},{\"name\":\"example.dedyn.io\"},"
+		"{\"name\":\"unrelated.example\"}]";
+	assert(desec_split_zone("_acme-challenge.ap.home.example.dedyn.io", desec,
+	                        zone, sizeof(zone), subname, sizeof(subname)));
+	assert(strcmp(zone, "example.dedyn.io") == 0);
+	assert(strcmp(subname, "_acme-challenge.ap.home") == 0);
+	assert(!desec_split_zone("_acme-challenge.ap.example.net", desec,
+	                         zone, sizeof(zone), subname, sizeof(subname)));
+}
+
+static void test_csr_subject_selection(void)
+{
+	char subject[300];
+
+	assert(acme_csr_subject("ap.example.com", subject, sizeof(subject)));
+	assert(strcmp(subject, "CN=ap.example.com") == 0);
+	assert(acme_csr_subject("a.b." "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	                        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+	                        subject, sizeof(subject)));
+	assert(subject[0] == '\0');
+	assert(!acme_csr_subject("", subject, sizeof(subject)));
+}
+
 static void test_config_and_jwk(void)
 {
 	acme_cfg_t cfg;
@@ -308,6 +343,8 @@ int main(void)
 	test_san_der_builder();
 	test_header_parser();
 	test_days_until_and_cert_info();
+	test_dns_provider_helpers();
+	test_csr_subject_selection();
 	test_config_and_jwk();
 	printf("i29acme unit tests PASSED (8/8 suites, ASan/UBSan clean).\n");
 	return 0;

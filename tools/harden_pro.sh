@@ -124,6 +124,7 @@ iptables -A i29_ratelimit -i lo -j RETURN
 [ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment "i29_ssh_lan_only" -j DROP
 iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN
 iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment "i29_ssh_rl" -j DROP
+[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 ! -i br-lan -m conntrack --ctstate NEW -m comment --comment "i29_web_lan_only" -j DROP
 iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN
 iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m comment --comment "i29_web_rl" -j DROP
 # END i29-pro-ratelimit
