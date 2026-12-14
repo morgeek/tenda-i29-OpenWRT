@@ -919,26 +919,35 @@ static int atomic_write_file(const char *path, const char *content, size_t len, 
 }
 
 /*
- * Returns 0 when the leaf (first certificate of the PEM chain) carries the public half
- * of `key_pem`, -1 when the chain does not parse, -2 on key parse error or mismatch.
- * Installing a mismatched pair would leave uhttpd unable to serve HTTPS.
+ * Returns 0 when the leaf (first certificate of the PEM chain) carries the EC P-256
+ * public point `pub` (uncompressed, as exported at key generation), -1 when the chain
+ * does not parse, -2 on mismatch. Installing a mismatched pair would leave uhttpd
+ * unable to serve HTTPS.
+ *
+ * Deliberately uses only mbedtls symbols i29acme already links against (the router's
+ * /rom libmbedcrypto is not ours to extend): no pk_parse_key / pk_check_pair.
  */
-static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len, const char *key_pem)
+static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
+                                    const uint8_t *pub, size_t pub_len)
 {
 	mbedtls_x509_crt crt;
-	mbedtls_pk_context key;
+	uint8_t cert_pub[100];
+	size_t cert_pub_len = 0;
 	int rc = -2;
 
 	mbedtls_x509_crt_init(&crt);
-	mbedtls_pk_init(&key);
 	if (mbedtls_x509_crt_parse(&crt, (const unsigned char *)crt_pem, crt_len + 1) != 0) {
 		rc = -1;
-	} else if (mbedtls_pk_parse_key(&key, (const unsigned char *)key_pem,
-	                                strlen(key_pem) + 1, NULL, 0) == 0 &&
-	           mbedtls_pk_check_pair(&crt.pk, &key) == 0) {
-		rc = 0;
+	} else if (pub && pub_len > 0 &&
+	           crt.pk.pk_info == mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) {
+		mbedtls_ecp_keypair *ec = mbedtls_pk_ec(crt.pk);
+
+		if (ec->grp.id == MBEDTLS_ECP_DP_SECP256R1 &&
+		    mbedtls_ecp_point_write_binary(&ec->grp, &ec->Q, MBEDTLS_ECP_PF_UNCOMPRESSED,
+		                                   &cert_pub_len, cert_pub, sizeof(cert_pub)) == 0 &&
+		    cert_pub_len == pub_len && memcmp(cert_pub, pub, pub_len) == 0)
+			rc = 0;
 	}
-	mbedtls_pk_free(&key);
 	mbedtls_x509_crt_free(&crt);
 	return rc;
 }
@@ -1317,10 +1326,15 @@ static int acme_signed_post(acme_ctx_t *ctx, const char *url, const char *payloa
 	return -1;
 }
 
-/* Generate CSR DER in out_b64 (Base64URL), and domain EC P-256 key PEM in key_pem */
+/*
+ * Generate CSR DER in out_b64 (Base64URL), and domain EC P-256 key PEM in key_pem.
+ * When pub_out is given, also export the uncompressed public point (65 bytes) so the
+ * issued certificate can later be matched against this key.
+ */
 static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
                                        char *key_pem, size_t key_pem_sz,
-                                       char *csr_b64, size_t csr_b64_sz)
+                                       char *csr_b64, size_t csr_b64_sz,
+                                       uint8_t *pub_out, size_t pub_sz, size_t *pub_len)
 {
 	mbedtls_pk_context dpk;
 	mbedtls_x509write_csr req;
@@ -1346,6 +1360,13 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 
 	if (mbedtls_pk_write_key_pem(&dpk, (unsigned char *)key_pem, key_pem_sz) != 0)
 		goto done;
+	if (pub_out && pub_len) {
+		mbedtls_ecp_keypair *ec = mbedtls_pk_ec(dpk);
+
+		if (mbedtls_ecp_point_write_binary(&ec->grp, &ec->Q, MBEDTLS_ECP_PF_UNCOMPRESSED,
+		                                   pub_len, pub_out, pub_sz) != 0)
+			goto done;
+	}
 
 	mbedtls_x509write_csr_set_md_alg(&req, MBEDTLS_MD_SHA256);
 	mbedtls_x509write_csr_set_key(&req, &dpk);
@@ -1567,7 +1588,8 @@ static int cmd_self_test(int staging)
 		goto out;
 	}
 	if (generate_domain_key_and_csr(&ctx, "test.example.invalid",
-	                                key_pem, sizeof(key_pem), csr_b64, sizeof(csr_b64)) != 0) {
+	                                key_pem, sizeof(key_pem), csr_b64, sizeof(csr_b64),
+	                                NULL, 0, NULL) != 0) {
 		printf("{\"ok\":false,\"error\":\"CSR generation failed\"}\n");
 		goto out;
 	}
@@ -1839,8 +1861,11 @@ static int cmd_issue_or_renew(int force)
 	write_status_json(ACME_TMP_STAT_PATH, "finalize", "running", 1,
 	                  "Generating ECDSA P-256 key & CSR", 0, cfg.domain);
 	char dom_key_pem[2048], csr_b64[4096], fin_pay[4200];
+	uint8_t dom_pub[100];
+	size_t dom_pub_len = 0;
 	if (generate_domain_key_and_csr(&ctx, cfg.domain, dom_key_pem, sizeof(dom_key_pem),
-	                                csr_b64, sizeof(csr_b64)) != 0) {
+	                                csr_b64, sizeof(csr_b64),
+	                                dom_pub, sizeof(dom_pub), &dom_pub_len) != 0) {
 		snprintf(err, sizeof(err), "Failed generating domain key/CSR");
 		goto fail;
 	}
@@ -1885,7 +1910,7 @@ static int cmd_issue_or_renew(int force)
 	}
 
 	size_t cert_len = strlen(resp.body);
-	int pair_rc = acme_check_cert_key_pair(resp.body, cert_len, dom_key_pem);
+	int pair_rc = acme_check_cert_key_pair(resp.body, cert_len, dom_pub, dom_pub_len);
 	if (pair_rc == -1) {
 		http_resp_free(&resp);
 		snprintf(err, sizeof(err), "Downloaded PEM failed X.509 verification");
