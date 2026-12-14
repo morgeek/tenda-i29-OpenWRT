@@ -102,7 +102,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
      - Stage 1 (builder): download & SHA-256 verify the pinned OpenWrt `19.07.1` `malta/be` SDK + `libubox` + `ubus`, cross-compile `src/i29prod` (`-EB -march=mips32 -mno-mips16 -msoft-float`), and assert zero MIPS16 + `DT_NEEDED`.
      - Stage 2 (runtime): `debian:bookworm-slim` with `python3`, `squashfs-tools`, `openssl`, `nodejs`, `esbuild`, prebuilt `/opt/i29/bin/i29prod`, and the repo payload + entrypoint `python3 /work/tools/build_pro_firmware.py` so users run **one command** (`--build /data/ORIG.bin /data/i29_pro.bin`).
   2. Add `.github/workflows/publish-builder.yml` (push on release tags / manual dispatch) to build & push `ghcr.io/morgeek/tenda-i29-builder:<tag>` + `latest`.
-  3. GitHub Actions Node 24 upgrade is tracked as roadmap milestone **M2** (lead-only): current SHA pins (`checkout` v4.4.0, `cache` v4.3.0, `setup-python` v5.6.0, `upload-artifact` v4.6.2, `deploy-pages` v4.0.5) still run on Node 20; targets are `checkout` v7, `cache` v6, `setup-python` v7, `upload-artifact` v7, `deploy-pages` v5, `upload-pages-artifact` v5.
+  3. GitHub Actions Node 24 migration is tracked as roadmap milestone **M2** (lead-only): the workflows pin `checkout` v7.0.1, `cache` v6.1.0, `setup-python` v7.1.0, `upload-artifact` v7.0.2, `deploy-pages` v5.0.1, and `upload-pages-artifact` v5.0.0 by full SHA. M2 still requires all eight workflows to pass on GitHub Actions.
 
 ### T6 (`P1`) — Expand Synthetic Firmware CI Tests (`tests/test_firmware_build.py`)
 - Update [`tests/test_firmware_build.py`](../tests/test_firmware_build.py) to also verify:
