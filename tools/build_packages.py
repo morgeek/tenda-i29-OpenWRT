@@ -85,6 +85,49 @@ def verify_ca_bundle_pem(pem: bytes) -> None:
         raise ValueError("CA bundle contains private key material")
 
 
+def parse_lib_spec(spec: str) -> Dict[str, str]:
+    """Parse "key=value,key=value" for --lib-ipk; desc may not contain commas."""
+    fields: Dict[str, str] = {}
+    for part in spec.split(","):
+        if "=" not in part:
+            raise ValueError(f"bad --lib-ipk field {part!r} in {spec!r}")
+        k, v = part.split("=", 1)
+        fields[k.strip()] = v.strip()
+    for k in ("package", "version", "soname", "lib"):
+        if not fields.get(k):
+            raise ValueError(f"--lib-ipk needs {k}=: {spec!r}")
+    real = os.path.basename(fields["lib"])
+    if not real.startswith(fields["soname"]):
+        raise ValueError(f"{real} is not a {fields['soname']} file")
+    return fields
+
+
+def build_lib_ipk(f: Dict[str, str], out_dir: str, mtime: int) -> str:
+    """usr/lib/<real file> plus the SONAME link, as the stock OpenWrt library packages lay it out."""
+    verify_mips32_be_elf(f["lib"])
+    real = os.path.basename(f["lib"])
+    links = [] if real == f["soname"] else [(f"usr/lib/{f['soname']}", real)]
+    out = os.path.join(out_dir, f"{f['package']}_{f['version']}_mips_mips32.ipk")
+    _write_ipk(
+        out,
+        {
+            "Package": f["package"],
+            "Version": f["version"],
+            "Depends": f.get("depends", "libc").replace("+", ", "),  # "+" separates deps in a spec
+            "License": f.get("license", "see upstream"),
+            "Section": "libs",
+            "Priority": "optional",
+            "Architecture": "mips_mips32",
+            "Maintainer": "tenda-i29-OpenWRT",
+            "Description": f.get("desc", f"{f['soname']} rebuilt zero-MIPS16, same SONAME and ABI as stock"),
+        },
+        [(f"usr/lib/{real}", open(f["lib"], "rb").read(), 0o755)],
+        mtime,
+        symlinks=links,
+    )
+    return out
+
+
 BUSYBOX_STOCK_FILES = (
     # Files of the stock busybox 1.30.1-5 package that are not applet links (factory image
     # busybox.list). They are kept byte-identical: opkg removes files an upgrade no longer ships.
@@ -359,6 +402,11 @@ def main() -> int:
     ap.add_argument("--busybox-bin", default="", help="Compiled BusyBox MIPS32-BE binary (all stock applets, see tools/busybox_config.py)")
     ap.add_argument("--busybox-version", default="1.36.1-1", help="busybox .ipk package version")
     ap.add_argument("--busybox-only", action="store_true", help="Build only busybox .ipk (requires --busybox-bin)")
+    ap.add_argument(
+        "--lib-ipk", action="append", default=[], metavar="SPEC",
+        help="Same-SONAME library package, repeatable: package=zlib,version=1.3.2-1,depends=libc,"
+             "soname=libz.so.1,lib=/path/libz.so.1.3.2[,desc=...]. Builds only these packages.",
+    )
     ap.add_argument("--ca-bundle-pem", default="", help="Mozilla CA bundle (curl.se cacert-YYYY-MM-DD.pem, hash-checked by the caller)")
     ap.add_argument("--ca-bundle-version", default="20261203-1", help="ca-bundle .ipk package version")
     ap.add_argument("--ca-bundle-only", action="store_true", help="Build only ca-bundle .ipk (requires --ca-bundle-pem)")
@@ -497,6 +545,12 @@ def main() -> int:
             return 0
     elif args.dnsmasq_only:
         raise ValueError("--dnsmasq-only requires --dnsmasq-bin")
+
+    if args.lib_ipk:
+        for spec in args.lib_ipk:
+            out = build_lib_ipk(parse_lib_spec(spec), args.out_dir, mtime)
+            print(f"Built {out} ({os.path.getsize(out):,} B)")
+        return 0
 
     if args.busybox_bin:
         if not os.path.isfile(args.busybox_bin):
