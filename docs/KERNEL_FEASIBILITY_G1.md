@@ -170,6 +170,21 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
 - It reports the per-subsystem built-in size, to show what to trim next.
 - Results go in the next-steps table (step 4).
 
+## `PSD.bin` check (lead, 2026-12-14, factory image `V1.0.0.8(1975)`)
+
+`PSD.bin` was read offline from the factory SquashFS (kept outside Git), with the same rules as
+`wave600_psdb.c`: little-endian words, `0xAAAA5555` platform marker, `0x66669999` table marker. Results:
+- **✔ A platform block exists for the i29's card**, at `0x57d0`: chip ID `0x0910`, hw type `0x61`,
+  hw rev `0x45` ('E'). `tx_ant` mask is `0xf`, matching the boot log's 4 antennas (2.4 GHz `0x5`, 5 GHz `0xa`).
+- The file holds 93 platform blocks: chips `0x07d0`, `0x07e0`, `0x0810`, `0x0900` (A0), `0x0910` (B0, 26 blocks) and `0x0980`.
+  The platform area ends at the first table marker, `0xc720`.
+- **⚠ Port fix needed: every block has 67 rows.** `wave600_psdb_parse()` skips any block with
+  `nrows > 62`, so as written it would find **no** block in the i29 `PSD.bin`. Raise the limit, and check the
+  fields/table buffers sized from it. The file format is otherwise the same.
+- `shared_header_checksum.txt` holds a 128-bit hex hash (`59bcd19c…`), consistent with a
+  host↔firmware shared-header fingerprint. The `.scd` files are binary, role still unknown
+  (`WAV600_GEN6B_STUDY.md` Q3).
+
 ## Impact of the agents' live probes on M7 (merged 2026-12-14)
 
 Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md),
