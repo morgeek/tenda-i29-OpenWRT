@@ -1,0 +1,135 @@
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+    inet6 ::1/128 scope host 
+       valid_lft forever preferred_lft forever
+2: ifb0: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN group default qlen 32
+    link/ether be:ec:b5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+3: ifb1: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN group default qlen 32
+    link/ether be:cf:ce:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+5: teql0: <NOARP> mtu 1500 qdisc noop state DOWN group default qlen 100
+    link/void 
+6: rtlog0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether 00:00:00:00:00:00 brd ff:ff:ff:ff:ff:ff
+7: eth0_0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether de:a0:c0:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+8: eth0_1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether 16:01:7e:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+9: eth0_2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether 1e:04:38:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+10: eth0_3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether 7e:fb:88:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+11: eth0_4: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc pfifo_fast master br-lan state DOWN group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+12: eth0_5: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether ee:13:70:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+13: eth1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast master br-lan state UP group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+14: lite0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UNKNOWN group default qlen 1000
+    link/ether 02:9a:96:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+    inet6 fe80::9a:96ff:fef3:7aa3/64 scope link 
+       valid_lft forever preferred_lft forever
+15: loopdev0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default qlen 1000
+    link/ether 00:00:00:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+16: br-lan: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+    inet 192.168.1.7/24 brd 192.168.1.255 scope global br-lan
+       valid_lft forever preferred_lft forever
+    inet6 fe80::5ad9:d5ff:feae:1a20/64 scope link 
+       valid_lft forever preferred_lft forever
+17: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+    inet6 fe80::5ad9:d5ff:feae:1a22/64 scope link 
+       valid_lft forever preferred_lft forever
+18: wlan2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+    inet6 fe80::5ad9:d5ff:feae:1a2b/64 scope link 
+       valid_lft forever preferred_lft forever
+19: wlan0.1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+20: wlan2.1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
+bridge name	bridge id		STP enabled	interfaces
+br-lan		7fff.58d9d5xxxxxx	yes		eth1
+							eth0_4
+							wlan0
+							wlan2
+							wlan0.1
+							wlan2.1
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+ wlan0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+rtlog0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+eth0_4:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+eth0_1:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+wlan2.1: 35601914  197994    0    0    0     0          0       917 646731063  610235    0    0    0     0       0          0
+loopdev0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+eth0_5:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+eth0_2:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+  ifb0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+ teql0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+ wlan2:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+  eth1: 1906302   13720    0    0    0     0          0         0  3777957    7300    0    0    0     0       0          0
+ lite0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+eth0_3:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+wlan0.1: 194742009  352978    0    0    0     0          0      2099 214447357  455698    0    0    0     0       0          0
+eth0_0:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+    lo:   40772     675    0    0    0     0          0         0    40772     675    0    0    0     0       0          0
+  ifb1:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+br-lan: 2446227   16246    0 2519    0     0          0         0   158220    1162    0    0    0     0       0          0
+br-lan 58:d9:d5:xx:xx:xx
+eth0_0 de:a0:c0:xx:xx:xx
+eth0_1 16:01:7e:xx:xx:xx
+eth0_2 1e:04:38:xx:xx:xx
+eth0_3 7e:fb:88:xx:xx:xx
+eth0_4 58:d9:d5:xx:xx:xx
+eth0_5 ee:13:70:xx:xx:xx
+eth1 58:d9:d5:xx:xx:xx
+ifb0 be:ec:b5:xx:xx:xx
+ifb1 be:cf:ce:xx:xx:xx
+lite0 02:9a:96:xx:xx:xx
+lo 00:00:00:00:00:00
+loopdev0 00:00:00:xx:xx:xx
+rtlog0 00:00:00:00:00:00
+teql0 
+wlan0 58:d9:d5:xx:xx:xx
+wlan0.1 58:d9:d5:xx:xx:xx
+wlan2 58:d9:d5:xx:xx:xx
+wlan2.1 58:d9:d5:xx:xx:xx
+-- GSW-L port 1
+	                                 eDuplex:	1
+	                                  eSpeed:	10 (0xa)
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+-- GSW-L port 2
+	                                 eDuplex:	1
+	                                  eSpeed:	10 (0xa)
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+-- GSW-L port 3
+	                                 eDuplex:	1
+	                                  eSpeed:	10 (0xa)
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+-- GSW-L port 4
+	                                 eDuplex:	1
+	                                  eSpeed:	10 (0xa)
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+-- GSW-L port 5
+	                                 eDuplex:	1
+	                                  eSpeed:	10 (0xa)
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+-- GSW-L port 6
+	                                 eDuplex:	1
+	                                  eSpeed:	10 (0xa)
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0

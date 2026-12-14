@@ -1,0 +1,35 @@
+67282980a90038b356150591ab6428464c9b87cf769a63840427687a88d6cdcd  PSD.bin
+3540395dc05d2898e25c38cc56e60ea6e1a0aedcdc13079b4027d3c04720a9b2  ProgModel_gen6b_Ant_Rx.bin
+1478681ce18ab95b4940486eb6715170a05cc9710c4243056c2e82ee4c2fe878  ProgModel_gen6b_Ant_Tx.bin
+fb804268af52fbfafd672d5ee0176596430d50e3c99fb7a83ced75bfe77833e5  ProgModel_gen6b_Common.bin
+b27988cf04b396bca66a68ccb17c9db35376b5fcf77a88627f3a088164cf9f9c  ap_ram_gen6b_wrx_600b_real_phy.bin
+02c8551f19e52bc5334d8f963c84a346221aae6014acb312bb97498459a36284  cal_wlan0.bin
+4538835446bd91efd670686c0a8b4a6d305388bf94df93d68107cb8ea6d8ab34  host_interface_gen6b.bin
+6aa4864e032cbd2a0e3d6bdc467f5e7fe8abada67c5af8edc67201c5c3d357e3  host_interface_gen6b_dc_mode0.bin
+2e7846c12a6eb342a006f3cb593e797a0839a589a2925f366ac31ccba406e0fe  host_interface_gen6b_dc_mode1.bin
+15a2a24b1bcc9b631299c41a13c15c546f96992afcb069f521c6ebff3ef751e0  host_interface_gen6b_dc_mode2.bin
+fabc89668ab3d33f70587894235c7bf07b7c6525386bef25f7fd24871f0381f6  host_interface_gen6b_dc_mode3.bin
+d8269703afd369c28a6aeeb65d2751334e38e2228816eda0bdb11c2475b0df33  ltq_fw_PHY11G_IP_xRx5xx_A21.bin
+3f53205c14eb0d56daa233569f09f32f0f10f1d4ca9713dc7f7ec90887c1f20f  regulatory.bin
+0551b10356f4872f6d33a2e015fb69488b96e7ccaf050d827062c129989704cc  rx_handler_gen6b.bin
+6ae3e05361bd44f51922b4d9fbf8e912d657de283a36b5dbe18abc3032733a04  tx_sender_gen6b.bin
+070451558254052ef04aa2ffd2117ddea09274339933e87c210f095b3469322b  mpe_fw_be.img
+9c570285007f49d88d0412afd70d399f60ce7ad0548e27da1c76bdc0502545c6  fw_scd_file.scd
+ab619d0f2fcfac28fe5b1badf30220aae6c93c7d41bb5017aca3e683a3a48e1e  host_interface_gen6b.scd
+2c76ca16dc72e5be1aa6329e9f521ce00cb50f0803bc5a220ca248cbeff2b576  rx_handler_gen6b.scd
+3371dcac509c865e035323cf824e1f66a29484104ccb9ae7d30d36cc1d3c41a3  tx_sender_gen6b.scd
+f00099e5e629ecc33bc7cd8f93b93bd954269f6d798036da123ee9bae03c99ca  regulatory.db
+7191588d47f4f5d24d5b8113720162daa8b009692b4e4d723815d83d8d6d5790  regulatory.db.p7s
+@@@ VERSION INFO @@@ version number: FW_WLAN6.1.1.72_CAE_20201204_054229  Upper CPU WAVE600 phy type: real phy on Dec  4 2020 at 06:19:07@@@ END @@@
+Copyright (c) 1996-2015 Express Logic Inc. * ThreadX ARC_HS/MetaWare Version G5.7.5.0 SN: 4283-093-2101 *
+@@@ VERSION INFO @@@ version number: FW_WLAN6.1.1.72_CAE_20201204_054229  Lower0 MAC WAVE600 phy type: real phy on Dec  4 2020 at 05:52:06@@@ END @@@
+Copyright (c) 1996-2015 Express Logic Inc. * ThreadX ARC_HS/MetaWare Version G5.7.5.0 SN: 4283-093-2101 *
+@@@ VERSION INFO @@@ version number: FW_WLAN6.1.1.72_CAE_20201204_054229  Lower1 MAC WAVE600 phy type: real phy on Dec  4 2020 at 06:06:01@@@ END @@@
+Copyright (c) 1996-2015 Express Logic Inc. * ThreadX ARC_HS/MetaWare Version G5.7.5.0 SN: 4283-093-2101 *
+dr-xr-x---    2 root     root            80 Jan  1  1970 .
+drwxrwxrwt   14 root     root           640 Dec 14 22:34 ..
+-r--r-----    1 root     root          2048 Dec 31  1999 cal_wlan0.bin
+-r--r-----    1 root     root           563 Dec 31  1999 wlanconfig_cal_files.tar.gz
+e5dbda5017af5fcbc1a2954704b7c1ea  /tmp/wlanconfig/cal_wlan0.bin
+0467c09d3dfee8f06b91ab1a1605d068  /tmp/wlanconfig/wlanconfig_cal_files.tar.gz
+-rw------- 0/0      2048 1999-12-31 17:01:58 cal_wlan0.bin
