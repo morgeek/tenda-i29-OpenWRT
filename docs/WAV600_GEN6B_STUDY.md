@@ -129,3 +129,107 @@ against, and the UMI/CHI structures in the community code were validated only ag
 - `mtlk_ccr_get_fw_info()` (per-image load addresses) and the last 75 kB of `hw_mmb.c` were not read.
 - The `.scd` and checksum roles are inferred from absence in the files read; no repository-wide search was possible (GitLab search API requires login). A local clone of the repo (`git clone --depth 1 -b ugw-8.5.2-cleanup`) and a real `grep -r` would close Q3 and the A0/B0 diff in minutes.
 - No code was built or run. Effort estimates are judgment, not measured.
+
+## 5. Protocol comparison (UMI/CHI, PSDB)
+
+Date: 2026-12-14. Method: local clone of `ugw-8.5.2-cleanup` (b6ae17b) plus raw `mhi_umi.h`, `shram.h` from `ugw-8.4.1`, `ugw_8.4.2`,
+`hotfix/merge_prplmesh_patches_to_latest`, `ugw-8.4.2-cleanup`, `ugw-8.5.2`; message-ID enums computed by script (not read by eye);
+the i29 stock `mtlk.ko` (1,730,044 B, from the V1.0.0.8 image, squashfs at 0x200040) and `PSD.bin` (108,828 B) were extracted and scanned.
+Nothing was run on hardware. Scratch files live in the session scratchpad only (nothing added to the repo).
+
+### 5.1 Branches (answers step 1)
+
+Remote has no tag or branch named after driver 6.1.0. Tags: `ugw_8.4.2.60(-cleanup)`, `ugw_8.5.2.10(-cleanup)`, `8.5.2.10`. Branches as in section 1.
+Message enum (`mhi_umi.h`, `_UMI_Msgs`) by branch: `ugw-8.4.1` = 151 entries (SET_MIB=0), `ugw_8.4.2` = `hotfix/...` = `ugw-8.4.2-cleanup` = 128 entries
+(DOWNLOAD_PROG_MODEL=0), `ugw-8.5.2` = `-cleanup` = same numbering as 8.4.2 plus 10 appended entries (`UMI_TOTAL_NUM_MSGS` 126 -> 136).
+So there are exactly two numbering generations: "old" (8.4.1) and "new" (8.4.2 / 8.5.2).
+
+### 5.2 Main finding: the community message IDs are the OLD numbering, the i29 firmware uses the NEW one (confidence: high)
+
+Evidence A (community vs vendor). Every community ID in `wave600_ipc.h` matches the `ugw-8.4.1` enum (`0x0400|enum`), e.g. SET_KEY 0x05, ADD_VAP 0x1F,
+SET_BSS 0x21, STA_ADD 0x3B, PLATFORM_DATA_FIELDS 0x57, HDK_CONFIG 0x50, ENABLE_RADIO 0x5C, ANT_TX/RX 0x80/0x81, SET_MIB 0x00, ACTIVATE 0x03.
+Exceptions that match no enum (AX50 firmware is a later 8.4.1-lineage build): REG_DOMAIN 0x8B (8.4.1: 0x88; 0x8B = DUTY_CYCLE_SET there),
+GET_STATISTICS_DATA 0x60 (8.4.1: TEST_BUS_ENABLE), CHI ext IDs CARD_CFG=12 / STATS_MANAGER=7 (`wave600_chi.h:14-15`; 8.4.1: 10 / FRAGMENTATION_RING=7).
+
+Evidence B (i29 `mtlk.ko`). Scan of MIPS `addiu/ori $rt,$zero,imm` immediates in `mtlk.ko` for the 0x04xx request IDs of both numberings
+(hits = number of instructions loading that constant):
+
+| Message | old ID : hits | new ID : hits |
+|---|---|---|
+| ADD_VAP | 0x041F : 0 | 0x0411 : 8 |
+| SET_BSS | 0x0421 : 0 | 0x0413 : 4 |
+| STA_ADD | 0x043B : 0 | 0x0425 : 3 |
+| SET_ANTENNAS | 0x0418 : 0 | 0x040D : 2 |
+| HW_DEPENDENT_CONFIG | 0x041C : 0 | 0x040F : 1 |
+| SET_REG_DOMAIN_CONFIG | 0x0488 : 0 | 0x046E : 1 |
+| PLATFORM_DATA_FIELDS | 0x0457 : 0 | 0x043E : 1 |
+| SET_AFE_CALIBRATION_DATA | 0x0459 : 0 | 0x0440 : 1 |
+
+Every discriminating message points to the NEW numbering (the ones with hits on both sides, e.g. SET_KEY, are ambiguous and prove nothing).
+Caveat: the immediate scan is heuristic (a constant can be reused for other purposes); 8 of 8 discriminators agreeing is strong, not a proof. Disassembling
+`mtlk_hw_psdb_send_fields` in `mtlk.ko` (the function stores `UM_MAN_PLATFORM_DATA_FIELDS_REQ` into `man_entry->id`, `hw_mmb.c:13023`) would settle it.
+
+Consequence: the NEW numbering has NO `UMI_MAN_SET_MIB`, `GET_MIB`, `ACTIVATE`, `GET_MAC_VERSION`, `VAP_DB`, `SW_RESET_MAC`-style legacy entries
+(25 old-only names, e.g. `UMI_MAN_SET_MIB`, `UMI_MAN_GET_MIB`, `UMI_MAN_ACTIVATE`, `UMI_MAN_GET_MAC_VERSION`, `UMI_MAN_VAP_DB`, `UMI_MAN_HE_MU_OPERATION_CONFIG`;
+`grep MIB mhi_umi.h` in `ugw_8.4.2` returns nothing). The community driver uses these in: `W600_MIB_PRE_ACTIVATE/SPECTRUM_MODE/IEEE_ADDRESS`
+(`wave600_umi.h:22-29`), `wave600_send_mib_*`, `wave600_send_vap_db_add/del`, `WAVE600_UM_MAN_ACTIVATE_REQ`, `GET_MAC_VERSION`, `SW_RESET_MAC`,
+`DATA_PATH_INIT`. These are the activation/VAP-creation steps of the AX50 protocol; on the i29 firmware they must be re-expressed with the new-generation
+messages (ADD_VAP carries `sBSSID`, SET_CHAN carries width, MBSS_PRE_ACTIVATE exists as a message). This is a re-design of the bring-up sequence, not a renumbering.
+
+### 5.3 Field-by-field results
+
+| Item | Community (file:line) | Vendor evidence | Result | Conf. |
+|---|---|---|---|---|
+| Message numbering | `wave600_ipc.h:46-193` | `mhi_umi.h` enums per branch; i29 `mtlk.ko` scan (5.2) | DIFFERS: whole table shifts (e.g. ADD_VAP 0x1F -> 0x11, ENABLE_RADIO 0x5C -> 0x43, PLATFORM_DATA_FIELDS 0x57 -> 0x3E, ANT_TX/RX 0x80/81 -> 0x66/67) | high |
+| Legacy MIB/ACTIVATE/VAP_DB path | `wave600_umi.h:22-29`, `wave600_umi.c` | absent in 8.4.2+ enum | NOT PRESENT on i29: needs new sequence | high |
+| HDK/ant config msg | `WAVE600_UM_MAN_HDK_ANT_CONFIG_REQ 0x7E` | old `UMI_MAN_HDK_SET_ANT_CONFIG`; new `UMI_MAN_HDK_PREPARE_ANT_CONFIG` 0x65 | renamed/renumbered; struct `UMI_HDK_SET_ANTENNA_REQ` changed type name only (`antennaParameters_t` -> `ANTENNA_PARAMETERS`, check size) | medium |
+| Struct layouts 8.4.1 vs 8.4.2 | 23 cited structs | script diff of normalised struct bodies | IDENTICAL for 23 (SET_KEY, WMM, 802.1X, SID, SET_ANTENNAS, RSSI cal, reg domain, TS_VAP, ENABLE_RADIO, ...); DIFFER: `UMI_STA_ADD` (`u8VHT_Mcs_Nss[8]` -> `u32[2]`, same 8 bytes), `UMI_BF_MODE_CONFIG` (+`getSetOperation`, same size), `UMI_HDK_SET_ANTENNA_REQ` | high (headers) |
+| Struct layouts 8.4.2 vs 8.5.2 | - | same script | 8.5.2 adds: `UMI_SET_BSS` +TWT/`beaconPhyMode` fields, `UMI_STA_ADD` `u16HE_6ghz_Cap_Info` (was Reserved[2]), `UMI_SET_ANTENNAS` `getSetOperation`, `UMI_TS_VAP_CONFIGURE` field order, `UMI_SET_KEY`/`802_1X`/`WMM` reserved padding. Which of 8.4.2 or 8.5.2 the i29 FW 6.1.1.72 follows is UNKNOWN (message numbering is identical, so only struct sizes differ) | medium |
+| UMI_PLATFORM_DATA_FIELDS | `wave600_cal.h:74` buffer `(2+62*2)*4` = 504 B | `mhi_umi.h:1345-1352`: `NUM_PLATFORM_DATA_FIELDS 64` words + Status[4]; `PSDB_MAX_NUM_FBLOCKS = (64-2)/2 = 31` (`mtlk_psdb.c:338`) | community limit of 62 single fields exceeds the 31 the firmware message holds; harmless for the i29 (only 13 single fields) but wrong | high |
+| CHI/shared header, ext IDs | `wave600_chi.h:14-15` (12, 7) | `shram.h`: CARD_CONFIGURATION = 10 (8.4.1), 9 (8.4.2), 9 (8.5.2); 8.4.1 has extra LOGGER_RD ext (id 8) | DIFFERS: i29 likely uses ext id 9 for card cfg; STATS_MANAGER id 7 does not exist in any public branch (7 = FRAGMENTATION_RING) | medium (i29 value not read from firmware) |
+| Chip-revision / version conditionals in message path | - | `grep` for A0/B0/gen6b in message code: none; only fw names, stats DB, regs headers (section 2) | none found | medium |
+| UMI struct sizes tied to firmware version number | - | no interface-version handshake found in `hw_mmb.c` start-up (read via `mtlk_ccr_get_fw_info`, version word at 0x10) | not found | low |
+| `shared_header_checksum.txt` | - | no occurrence in the whole 8.5.2 tree (`grep -rIli`) | not used by the vendor driver or build; it is a firmware-package artifact (hash of the shared headers on the FW side). `mtlk.ko` contains no such string (not verified: `strings` unavailable here, checked by absence of hits in the build tree only) | medium |
+| `*.scd` | - | `support/mtlkfront.sh:198` passes `$logger_origin_name.scd` to `logprep.pl` (logger preprocessor, `logmacros.c/h`); `.gitignore:24`, `Makefile:135`, `tools/mtlkroot/Makefile:62` clean them | build-time logger string database (log-ID to format string) for the FW/driver logger decoder; not loaded at run time | high |
+
+### 5.4 PSDB (`PSD.bin`) answer (lead finding)
+
+- i29 PSD.bin (parsed by script): 100+ platform blocks of 67 rows each: 13 single-word fields + 54 table references. The gen6b blocks (chip 0x910) include hw_type 0x61 with revisions 0x41-0x4E; the card's `0x61`/`E` block is at file offset 0x57D0. Of its 54 table refs only 25 are non-zero (<= `WAVE600_PSDB_MAX_TABLES` 48, so the table array is fine). Field IDs seen: 0x1,0x2,0x3,0xB,0xC,0x4-0x9,0xA,0xD (`0xA` is not in the vendor list of `mtlk_psdb.h:349-361`; it is passed through as a raw field in both drivers).
+- Vendor has no row cap on the block: `psdb_copy_table()` (`mtlk_psdb.c:716-764`) only checks marker, offset and `nwords <= PSDB_MAX_NUM_TABLE_WORDS` (the host-only HW_POWER_LIMIT table is exempt). The vendor limit applies to the single-word fields only (31, `mtlk_psdb.c:1851`).
+- Therefore the community `nrows > 62` test in `wave600_psdb_parse()` (`wave600_psdb.c:213`) is the only blocker: raise it (bound by file size) and keep the `nfld` cap, preferably at 31 instead of 62 (`wave600_psdb.c:262`, `wave600_cal.h:74`).
+- The 0x330000 table (CCA thresholds, `PSDB_FIELD_CCA_TH_CFG`) and 0x010000 (regulatory) are present in the i29 block and are host-only in both drivers.
+
+### 5.5 Revised effort estimate
+
+Previous estimate (section 4): 1-3 weeks if the protocol is unchanged, 4+ weeks if changed. The protocol HAS changed at the message-ID level and the
+MIB/ACTIVATE bring-up is gone, so the "unchanged" scenario is ruled out (confidence high for numbering, medium for exact struct versions).
+
+| Work package | Estimate |
+|---|---|
+| Names/constants/chip-ID switch, PSDB limit, ProgModel names, HOST_IF_ACC (section 4 items) | 1-2 days |
+| Regenerate the whole message-ID table for the new numbering (mechanical, can be script-generated from `mhi_umi.h` 8.4.2) and make it selectable by chip ID or by a runtime probe | 1-2 days |
+| Re-design bring-up without SET_MIB/ACTIVATE/VAP_DB/GET_MAC_VERSION using the vendor sequence (`core.c`, `mtlk_core_*` in the 8.5.2 tree as reference); structs STA_ADD/BF_MODE/HDK ant/SET_BSS to the right version | 1-2 weeks (iterative, each try = reboot, 5 s CHI timeouts) |
+| CHI extension IDs, stats-manager ext (does not exist in public trees), stats DB `wave600b` | 2-4 days (stats can be deferred) |
+| Calibration card rev E, 5 GHz/2.4 GHz radio bring-up to "beacon on air" | 3-7 days |
+| Total to "radios scan/beacon" | about 3-5 weeks of focused work; 2 weeks best case if only struct padding differs; 6+ weeks if the i29 FW is neither 8.4.2 nor 8.5.2 struct-wise |
+
+### 5.6 Concrete code changes for the community driver (file -> change)
+
+| File | Change |
+|---|---|
+| `wave600_ipc.h` (lines 46-193, 188-193, 446-545) | replace the old-numbering IDs by a table keyed by firmware generation (new numbering from `ugw_8.4.2` `mhi_umi.h`); drop or stub MIB/ACTIVATE/VAP_DB/GET_MAC_VERSION/SW_RESET_MAC |
+| `wave600_umi.h`, `wave600_umi.c` | remove `W600_MIB_*` path; rebuild pre-activate/spectrum/IEEE-address handling with `UMI_MAN_MBSS_PRE_ACTIVATE`, `UMI_SET_CHAN`, `UMI_ADD_VAP.sBSSID`; adapt `UMI_STA_ADD`, `UMI_BF_MODE_CONFIG`, `UMI_SET_BSS` (8.4.2 vs 8.5.2) |
+| `wave600_chi.h:14-15`, `wave600_fw.c:161` | card-config ext ID 9 (verify on hardware); stats-manager ext lookup by presence, not hard ID |
+| `wave600_psdb.c:213,262`, `wave600_cal.h:74` | raise `nrows` limit (e.g. `<= 128`, file-size bound); cap single fields at 31 and shrink `fields_msg` to 264 B; keep `WAVE600_PSDB_MAX_TABLES` (25 used, raise to 64 for margin) |
+| `wave600_fw.h/.c`, `wave600_cal.c` | gen6b file names (section 4) |
+| `wave600_ipc.c:1412`, `wave600_dma.c:118`, `wave600_regs.h` | HOST_IF_ACC 0xA0257000 / counters 0x7000 for chip 0x0910 |
+| `wave600_stats.c` | `StatisticsDb_t_wave600b` layout; make stats optional on gen6b |
+
+### 5.7 Still unverified
+
+- The i29's exact struct generation (8.4.2 vs 8.5.2 vs a build in between): needs disassembly of `mtlk.ko` (payload sizes passed to the txmm for SET_BSS/STA_ADD/SET_KEY) or a probe on hardware.
+- The 5.2 immediate scan is heuristic; the `PLATFORM_DATA_FIELDS` ID should be confirmed by reading `mtlk_hw_psdb_send_fields` in a disassembly.
+- i29 CHI extension IDs (9 assumed) and whether a stats-manager extension exists in FW 6.1.1.72.
+- Content of `HwRegs/WAVE600B/*` and `StatisticsDb_t_wave600b` (not diffed); the first-boot register/MemoryMap differences of section 2.
+- Whether the AX50 (community) firmware really is a later 8.4.1-lineage build: inferred from ID matches only; its binary was not inspected.
+- `mtlk.ko` was not searched for `.scd`/`checksum` strings (no `strings` tool); that conclusion rests on the vendor build tree.
