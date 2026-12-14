@@ -203,6 +203,8 @@ struct ping_stat {
 
 #define MAX_NDR_EVENTS        16
 #define MAX_DHCP_SERVERS      8
+#define NDR_DHCP_SERVER_TTL   (24 * 3600)	/* forget non-baseline servers silent for 24 h */
+#define ARP_NEW_EVENTS_PER_MIN 20
 #define MAX_LIVE_EVENTS       32
 
 struct live_event {
@@ -229,6 +231,7 @@ struct ndr_state {
 	uint32_t arp_spoof_total;
 	uint32_t rogue_dhcp_total;
 	char dhcp_servers[MAX_DHCP_SERVERS][48];
+	time_t dhcp_seen[MAX_DHCP_SERVERS];	/* mono_sec() of last frame per server */
 	int n_dhcp_servers;
 	char dhcp_allow[MAX_DHCP_SERVERS][48];
 	int n_dhcp_allow;
@@ -374,6 +377,8 @@ struct i29_state {
 	int n_learned_arp;
 	bool learned_arp_dirty;
 	time_t last_arp_flush;
+	time_t arp_new_win;	/* rate window for "arp_new" live events */
+	int arp_new_cnt;
 
 	/* Live network event feed (pack 2) */
 	struct live_event live_events[MAX_LIVE_EVENTS];
@@ -1588,22 +1593,46 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 	bool in_allow = false;
 	bool is_rogue = false;
 
+	time_t now = mono_sec();
+	int idx = -1;
+
 	if (!srv_ip || !is_ipv4_chars(srv_ip))
 		return;
+	/*
+	 * Age out non-baseline servers (index >= 1) not heard from for 24 h, so a
+	 * one-off forged OFFER/ACK cannot keep the table "poisoned" forever. The
+	 * baseline (first server heard) is never aged: a quiet legitimate server
+	 * must not be replaced by a rogue one.
+	 */
+	for (int i = 1; i < g.ndr.n_dhcp_servers;) {
+		if (now - g.ndr.dhcp_seen[i] > NDR_DHCP_SERVER_TTL) {
+			for (int j = i; j + 1 < g.ndr.n_dhcp_servers; j++) {
+				memcpy(g.ndr.dhcp_servers[j], g.ndr.dhcp_servers[j + 1],
+				       sizeof(g.ndr.dhcp_servers[0]));
+				g.ndr.dhcp_seen[j] = g.ndr.dhcp_seen[j + 1];
+			}
+			g.ndr.n_dhcp_servers--;
+		} else {
+			i++;
+		}
+	}
 	for (int i = 0; i < g.ndr.n_dhcp_servers; i++) {
 		if (strcmp(g.ndr.dhcp_servers[i], srv_ip) == 0) {
 			seen = true;
+			idx = i;
 			break;
 		}
 	}
 	if (!seen && g.ndr.n_dhcp_servers < MAX_DHCP_SERVERS) {
 		char srv_det[128];
 
-		str_copy(g.ndr.dhcp_servers[g.ndr.n_dhcp_servers++],
-			 sizeof(g.ndr.dhcp_servers[0]), srv_ip);
+		idx = g.ndr.n_dhcp_servers++;
+		str_copy(g.ndr.dhcp_servers[idx], sizeof(g.ndr.dhcp_servers[0]), srv_ip);
 		snprintf(srv_det, sizeof(srv_det), "DHCP server %.45s", srv_ip);
 		record_live_event("dhcp_srv", "info", srv_det);
 	}
+	if (idx >= 0)
+		g.ndr.dhcp_seen[idx] = now;
 	if (g.ndr.n_dhcp_allow > 0) {
 		for (int i = 0; i < g.ndr.n_dhcp_allow; i++) {
 			if (strcmp(g.ndr.dhcp_allow[i], srv_ip) == 0) {
@@ -1613,8 +1642,12 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 		}
 		is_rogue = !in_allow;
 	} else {
-		/* Zero-config homelab safe: only alert when >= 2 distinct DHCP servers answer */
-		is_rogue = (g.ndr.n_dhcp_servers > 1);
+		/*
+		 * Zero-config homelab safe: the first DHCP server heard is the baseline;
+		 * only frames from any other server are rogue (the legitimate server is no
+		 * longer flagged "critical" as soon as a second one shows up).
+		 */
+		is_rogue = (idx != 0);
 	}
 	if (is_rogue) {
 		char detail[128];
@@ -1667,12 +1700,34 @@ static void upsert_learned_arp(const char *mac, const char *ip)
 	str_copy(g.learned_arp[slot].ip, sizeof(g.learned_arp[slot].ip), ip);
 	g.learned_arp[slot].last_seen = now;
 	g.learned_arp_dirty = true;
-	if (g.start_time > 0 && (now - g.start_time) > 30) {
+	if (now - g.arp_new_win >= 60) {
+		g.arp_new_win = now;
+		g.arp_new_cnt = 0;
+	}
+	/* Rate-limited: a flood of fake senders must not rotate real events out of the ring */
+	if (g.start_time > 0 && (now - g.start_time) > 30 &&
+	    g.arp_new_cnt < ARP_NEW_EVENTS_PER_MIN) {
 		char arp_det[128];
 
+		g.arp_new_cnt++;
 		snprintf(arp_det, sizeof(arp_det), "%.45s (%.20s)", ip, mac);
 		record_live_event("arp_new", "info", arp_det);
 	}
+}
+
+/*
+ * An ARP sender hardware address that differs from the Ethernet source of the
+ * frame carrying it is forged (or proxied): never learn it as a host binding.
+ */
+static bool arp_sender_matches_l2(const char *arp_mac, const uint8_t *l2, size_t l2_len)
+{
+	char l2s[24];
+
+	if (!arp_mac || !l2 || l2_len != 6)
+		return false;
+	snprintf(l2s, sizeof(l2s), "%02x:%02x:%02x:%02x:%02x:%02x",
+		 l2[0], l2[1], l2[2], l2[3], l2[4], l2[5]);
+	return strcmp(arp_mac, l2s) == 0;
 }
 
 static int find_arp_mac_idx(const struct host_entry *arp, int n_arp, const char *mac)
@@ -1686,6 +1741,8 @@ static int find_arp_mac_idx(const struct host_entry *arp, int n_arp, const char 
 
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
 static struct uloop_fd arp_ufd;
+static unsigned int g_sniff_ifidx;	/* br-lan ifindex the sniffers are bound to */
+static bool g_sniff_rebind;		/* set on hard recv errors (ENETDOWN, ENXIO...) */
 
 static void on_arp_readable(struct uloop_fd *u, unsigned int events)
 {
@@ -1694,38 +1751,43 @@ static void on_arp_readable(struct uloop_fd *u, unsigned int events)
 
 	(void)events;
 	for (int i = 0; i < 32; i++) {
-		ssize_t n = recv(u->fd, pkt, sizeof(pkt), 0);
-		if (n <= 0)
+		struct sockaddr_ll from;
+		socklen_t flen = sizeof(from);
+		ssize_t n = recvfrom(u->fd, pkt, sizeof(pkt), 0,
+				     (struct sockaddr *)&from, &flen);
+		if (n <= 0) {
+			if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+				g_sniff_rebind = true;	/* e.g. ENETDOWN after br-lan re-creation */
 			break;
+		}
 		if (parse_arp_ipv4_frame(pkt, (size_t)n, mac, sizeof(mac),
-					 ip, sizeof(ip)))
+					 ip, sizeof(ip)) &&
+		    arp_sender_matches_l2(mac, from.sll_addr, from.sll_halen))
 			upsert_learned_arp(mac, ip);
 	}
 }
 
-static void arp_listener_init(void)
+static int arp_listener_init(unsigned int ifidx)
 {
-	unsigned int ifidx = if_nametoindex("br-lan");
 	struct sockaddr_ll sll;
 	int fd;
 
-	if (!ifidx)
-		return;
 	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
 		    htons(ETH_P_ARP));
 	if (fd < 0)
-		return;
+		return -1;
 	memset(&sll, 0, sizeof(sll));
 	sll.sll_family = AF_PACKET;
 	sll.sll_protocol = htons(ETH_P_ARP);
 	sll.sll_ifindex = (int)ifidx;
 	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) {
 		close(fd);
-		return;
+		return -1;
 	}
 	arp_ufd.fd = fd;
 	arp_ufd.cb = on_arp_readable;
 	uloop_fd_add(&arp_ufd, ULOOP_READ);
+	return 0;
 }
 
 static struct uloop_fd dhcp_ufd;
@@ -1739,17 +1801,19 @@ static void on_dhcp_readable(struct uloop_fd *u, unsigned int events)
 	(void)events;
 	for (int i = 0; i < 16; i++) {
 		ssize_t n = recv(u->fd, pkt, sizeof(pkt), 0);
-		if (n <= 0)
+		if (n <= 0) {
+			if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+				g_sniff_rebind = true;
 			break;
+		}
 		if (parse_dhcp_offer_frame(pkt, (size_t)n, srv_ip,
 					   sizeof(srv_ip), &msg_type))
 			ndr_observe_dhcp_server(srv_ip, msg_type);
 	}
 }
 
-static void dhcp_listener_init(void)
+static int dhcp_listener_init(unsigned int ifidx)
 {
-	unsigned int ifidx = if_nametoindex("br-lan");
 	struct sockaddr_ll sll;
 	/* Match IPv4 UDP sport=67 -> dport=68 cleanly with variable IHL */
 	static struct sock_filter bpf_code[] = {
@@ -1769,24 +1833,64 @@ static void dhcp_listener_init(void)
 	};
 	int fd;
 
-	if (!ifidx)
-		return;
-	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
-		    htons(ETH_P_IP));
+	/*
+	 * Protocol 0: the socket receives nothing until bind() sets ETH_P_IP, so the
+	 * BPF filter is in place before the first packet. Without the filter this
+	 * callback would see every IPv4 packet on br-lan: refuse to run unfiltered.
+	 */
+	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
 	if (fd < 0)
-		return;
-	(void)setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &bpf, sizeof(bpf));
+		return -1;
+	if (setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &bpf, sizeof(bpf)) != 0) {
+		close(fd);
+		return -1;
+	}
 	memset(&sll, 0, sizeof(sll));
 	sll.sll_family = AF_PACKET;
 	sll.sll_protocol = htons(ETH_P_IP);
 	sll.sll_ifindex = (int)ifidx;
 	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) {
 		close(fd);
-		return;
+		return -1;
 	}
 	dhcp_ufd.fd = fd;
 	dhcp_ufd.cb = on_dhcp_readable;
 	uloop_fd_add(&dhcp_ufd, ULOOP_READ);
+	return 0;
+}
+
+static void sniffer_close(struct uloop_fd *u)
+{
+	if (u->fd > 0) {
+		uloop_fd_delete(u);
+		close(u->fd);
+	}
+	u->fd = -1;
+}
+
+/*
+ * (Re)bind the passive ARP/DHCP sniffers to the current br-lan. Called at start
+ * and from the slow timer: br-lan may not exist yet at boot, and a
+ * `network restart` re-creates it with a new ifindex, which leaves sockets bound
+ * to the old one silently deaf.
+ */
+static void sniffers_maintain(void)
+{
+	unsigned int ifidx = if_nametoindex("br-lan");
+
+	if (ifidx == g_sniff_ifidx && !g_sniff_rebind &&
+	    (ifidx == 0 || (arp_ufd.fd > 0 && dhcp_ufd.fd > 0)))
+		return;
+	sniffer_close(&arp_ufd);
+	sniffer_close(&dhcp_ufd);
+	g_sniff_rebind = false;
+	g_sniff_ifidx = ifidx;
+	if (!ifidx)
+		return;
+	if (arp_listener_init(ifidx) != 0)
+		arp_ufd.fd = -1;
+	if (dhcp_listener_init(ifidx) != 0)
+		dhcp_ufd.fd = -1;
 }
 #endif
 
@@ -3662,6 +3766,9 @@ static void on_slow_timer(struct uloop_timeout *t)
 {
 	collect_slow();
 	eval_health();
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+	sniffers_maintain();
+#endif
 	uloop_timeout_set(t, SLOW_TICK_MS);
 }
 
@@ -4179,8 +4286,7 @@ int main(void)
 
 	uloop_init();
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
-	arp_listener_init();
-	dhcp_listener_init();
+	sniffers_maintain();
 #endif
 
 	for (int retry = 0; retry < 15; retry++) {

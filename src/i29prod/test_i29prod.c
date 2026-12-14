@@ -465,6 +465,41 @@ static void test_ndr_homelab_two_servers(void)
 	ndr_observe_dhcp_server("192.0.2.200", 2);
 	assert(g.ndr.rogue_dhcp_total == 1 && g.ndr.n_dhcp_servers == 2);
 	assert(strcmp(g.ndr.events[0].type, "rogue_dhcp") == 0);
+
+	/* The baseline (first) server keeps answering: it must NOT be flagged now */
+	ndr_observe_dhcp_server("192.0.2.22", 5);
+	assert(g.ndr.rogue_dhcp_total == 1);
+
+	/* A non-baseline server silent > 24 h is forgotten; the baseline never ages */
+	g.ndr.dhcp_seen[0] -= 2 * NDR_DHCP_SERVER_TTL;
+	g.ndr.dhcp_seen[1] -= 2 * NDR_DHCP_SERVER_TTL;
+	ndr_observe_dhcp_server("192.0.2.22", 5);
+	assert(g.ndr.n_dhcp_servers == 1 && strcmp(g.ndr.dhcp_servers[0], "192.0.2.22") == 0);
+	assert(g.ndr.rogue_dhcp_total == 1);
+}
+
+static void test_arp_l2_match_and_rate_limit(void)
+{
+	const uint8_t l2[6] = { 0x02, 0x00, 0x00, 0x00, 0x00, 0xaa };
+	char mac[24], ip[24];
+
+	assert(arp_sender_matches_l2("02:00:00:00:00:aa", l2, 6));
+	assert(!arp_sender_matches_l2("02:00:00:00:00:bb", l2, 6));
+	assert(!arp_sender_matches_l2("02:00:00:00:00:aa", l2, 0));
+
+	/* A flood of fake senders cannot rotate the whole live-event ring */
+	memset(&g, 0, sizeof(g));
+	g.start_time = 1;
+	assert(mono_sec() > 31);
+	for (int i = 0; i < 200; i++) {
+		snprintf(mac, sizeof(mac), "02:00:00:00:%02x:%02x", i / 256, i % 256);
+		snprintf(ip, sizeof(ip), "10.0.%d.%d", i / 200, 1 + i % 200);
+		upsert_learned_arp(mac, ip);
+	}
+	int n_new = 0;
+	for (int i = 0; i < g.live_ev_count; i++)
+		n_new += (strcmp(g.live_events[i].kind, "arp_new") == 0);
+	assert(n_new == ARP_NEW_EVENTS_PER_MIN);
 }
 
 static void test_ndr_explicit_allowlist(void)
@@ -598,6 +633,7 @@ int main(void)
 	test_live_events_dual_band_no_spam();
 	test_parse_iwlwav_temp();
 	test_cpufreq_profile_helpers();
-	printf("i29prod unit tests PASSED (20/20 suites, ASan/UBSan clean).\n");
+	test_arp_l2_match_and_rate_limit();
+	printf("i29prod unit tests PASSED (21/21 suites, ASan/UBSan clean).\n");
 	return 0;
 }
