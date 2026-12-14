@@ -1,0 +1,1532 @@
+/ {
+  #address-cells = <0x1>;
+  #size-cells = <0x1>;
+  compatible = "intel,easy350_anywan", "lantiq,grx500", "lantiq,xrx500";
+  model = "EASY350 ANYWAN (GRX350) Main model";
+  aliases {
+    serial0 = "/ssx4@16000000/serial@600000";
+    serial1 = "/ssx4@16000000/serial@700000";
+    dma0 = "/ssx4@16000000/dma@E00000";
+    dma1 = "/ssx2@1a000000/dma@100000";
+    dma2 = "/ssx2@1a000000/dma@200000";
+    dma3 = "/ssx1@1c000000/dma@100000";
+    dma4 = "/ssx1@1c000000/dma@200000";
+    dma5 = "/ssx0@1E000000/dma@300000";
+    dma6 = "/ssx0@1E000000/dma@400000";
+    pcie0 = "/pcie@18900000";
+    pcie1 = "/pcie@18400000";
+    usb0 = "/ssx2@1a000000/usb@0";
+    usb1 = "/ssx2@1a000000/usb@1";
+    spi1 = "/ssx4@16000000/spi@900000";
+    timer0 = "/ssx4@16000000/gptc@b00000";
+    timer1 = "/ssx4@16000000/gptc@300000";
+    gpio0 = "/ssx4@16000000/gpio@c00000";
+    gpio1 = "/ssx4@16000000/gpio@c00100";
+    pciephy0 = "/pciephy@18500000";
+    pciephy1 = "/pciephy@18000000";
+  };
+  cpus {
+    #address-cells = <0x1>;
+    #size-cells = <0x0>;
+    cpu@0 {
+      device_type = "cpu";
+      compatible = "mips,InterAptiv";
+      default-OS = "LINUX";
+      clocks = <0x1>;
+      clock-names = "cpu";
+      clock-latency = <0x7a120>;
+      reg = <0x0>;
+      operating-points-v2 = <0x2>;
+      cooling-min-level = <0x0>;
+      cooling-max-level = <0x2>;
+      #cooling-cells = <0x2>;
+      linux,phandle = <0x32>;
+      phandle = <0x32>;
+    };
+    cpu@1 {
+      device_type = "cpu";
+      compatible = "mips,InterAptiv";
+      default-OS = "LINUX";
+      reg = <0x1>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x57 0x1>;
+      vmb-fw-ipi = <0x14>;
+      operating-points-v2 = <0x2>;
+    };
+    cpu@2 {
+      device_type = "cpu";
+      compatible = "mips,InterAptiv";
+      default-OS = "LINUX";
+      reg = <0x2>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x58 0x1>;
+      vmb-fw-ipi = <0x15>;
+      operating-points-v2 = <0x2>;
+    };
+    cpu@3 {
+      device_type = "cpu";
+      compatible = "mips,InterAptiv";
+      default-OS = "MPEFW";
+      reg = <0x3>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x6e 0x1>;
+      vmb-fw-ipi = <0x55>;
+      operating-points-v2 = <0x2>;
+    };
+  };
+  opp_table {
+    compatible = "operating-points-v2";
+    opp-shared;
+    linux,phandle = <0x2>;
+    phandle = <0x2>;
+    opp@800000000 {
+      opp-hz = <0x0 0x2faf0800>;
+      opp-supported-hw = <0x41>;
+      opp-microvolt-slow_default = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-not_defined = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow0 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow1 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow2 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow3 = <0x118c30 0xf4240 0x124f80>;
+      opp-microvolt-typ0 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-typ1 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-typ2 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-typ3 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-fast0 = <0xf4240 0xf4240 0x124f80>;
+      opp-microvolt-fast1 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-fast2 = <0xf4240 0xf4240 0x124f80>;
+      opp-microvolt-fast3 = <0x118c30 0xf4240 0x124f80>;
+    };
+    opp@600000000 {
+      opp-hz = <0x0 0x23c34600>;
+      opp-supported-hw = <0x41>;
+      opp-microvolt-slow_default = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-not_defined = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow0 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow1 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow2 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow3 = <0x118c30 0xf4240 0x124f80>;
+      opp-microvolt-typ0 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-typ1 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-typ2 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-typ3 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-fast0 = <0xf4240 0xf4240 0x124f80>;
+      opp-microvolt-fast1 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-fast2 = <0xf4240 0xf4240 0x124f80>;
+      opp-microvolt-fast3 = <0x118c30 0xf4240 0x124f80>;
+    };
+    opp@150000000 {
+      opp-hz = <0x0 0x8f0d180>;
+      opp-supported-hw = <0x41>;
+      opp-microvolt-slow_default = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-not_defined = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow0 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow1 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow2 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-slow3 = <0x118c30 0xf4240 0x124f80>;
+      opp-microvolt-typ0 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-typ1 = <0x10c8e0 0xf4240 0x124f80>;
+      opp-microvolt-typ2 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-typ3 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-fast0 = <0xf4240 0xf4240 0x124f80>;
+      opp-microvolt-fast1 = <0x100590 0xf4240 0x124f80>;
+      opp-microvolt-fast2 = <0xf4240 0xf4240 0x124f80>;
+      opp-microvolt-fast3 = <0x118c30 0xf4240 0x124f80>;
+    };
+  };
+  interrupt-controller {
+    #address-cells = <0x0>;
+    #interrupt-cells = <0x1>;
+    interrupt-controller;
+    compatible = "mti,cpu-interrupt-controller";
+    linux,phandle = <0x2f>;
+    phandle = <0x2f>;
+  };
+  ssx0@1E000000 {
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    compatible = "lantiq,ssx", "simple-bus";
+    reg = <0x1e000000 0x2000000>;
+    ranges = <0x0 0x1e000000 0x2000000>;
+    pmi@1100000 {
+      compatible = "lantiq,pmi-xrx500";
+      reg = <0x1100000 0x100>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x5e 0x4>;
+    };
+    eip97@100000 {
+      compatible = "lantiq,crypto-xrx500";
+      reg = <0x100000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x59 0x4 0x0 0x5a 0x4 0x0 0x5b 0x4>;
+      clocks = <0x4 0xc>;
+    };
+    dma@300000 {
+      compatible = "lantiq,dma-grx500";
+      reg = <0x300000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x45 0x4>;
+      lantiq,dma-pkt-arb = <0x2>;
+      lantiq,dma-burst = <0x10>;
+      lantiq,dma-polling-cnt = <0x18>;
+      lantiq,dma-chan-fc = <0x0>;
+      lantiq,dma-desc-fod = <0x0>;
+      lantiq,dma-desc-in-sram = <0x1>;
+      lantiq,dma-drb = <0x0>;
+      lantiq,dma-byte-en = <0x1>;
+      lantiq,dma-txendi = <0x3>;
+      lantiq,dma-rxendi = <0x3>;
+      lantiq,budget = <0x14>;
+      clocks = <0x4 0xe>;
+    };
+    dma@400000 {
+      status = "disabled";
+      compatible = "lantiq,dma-grx500";
+      reg = <0x400000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x46 0x4>;
+      lantiq,dma-pkt-arb = <0x2>;
+      lantiq,dma-burst = <0x10>;
+      lantiq,dma-polling-cnt = <0x18>;
+      lantiq,dma-chan-fc = <0x0>;
+      lantiq,dma-desc-fod = <0x0>;
+      lantiq,dma-desc-in-sram = <0x0>;
+      lantiq,dma-drb = <0x0>;
+      lantiq,dma-txendi = <0x3>;
+      lantiq,dma-rxendi = <0x3>;
+    };
+    cbm@700000 {
+      status = "ok";
+      compatible = "lantiq,cbm-xrx500";
+      reg = <0x700000 0x1000 0x710000 0x10000 0x720000 0x4000 0x730000 0x14000 0x750000 0x400 0x750800 0x400 0x760000 0x10000 0x780000 0x20000 0x7c0000 0x30000 0x800000 0x100000 0x900000 0x100000 0x500000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xae 0x4 0x0 0xb2 0x4 0x0 0xb3 0x4 0x0 0xb4 0x4 0x0 0xb5 0x4>;
+      clocks = <0x5 0x0 0x4 0x5>;
+      clock-names = "freq", "cbm";
+      intel,highprio-lan = <0x1>;
+    };
+    mps@1107000 {
+      compatible = "lantiq,xrx500-mps";
+      reg = <0x1107000 0x400>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x92 0x4 0x0 0x93 0x4>;
+      lantiq,mbx = <0x6>;
+      pinctrl-names = "pcm";
+      pinctrl-0 = <0x7>;
+    };
+    mpsmbx@1200000 {
+      reg = <0x1200000 0x200>;
+      linux,phandle = <0x6>;
+      phandle = <0x6>;
+    };
+    mps2@1107400 {
+      compatible = "lantiq,mps2-xrx500";
+      reg = <0x1107400 0x400>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xd7 0x4 0x0 0xd8 0x4>;
+      lantiq,mbx = <0x8>;
+    };
+    mps2mbx@1201000 {
+      reg = <0x1201000 0x400>;
+      linux,phandle = <0x8>;
+      phandle = <0x8>;
+    };
+    eth@a00000 {
+      #address-cells = <0x1>;
+      #size-cells = <0x0>;
+      #cooling-cells = <0x2>;
+      compatible = "lantiq,xrx500-eth";
+      lantiq,eth-rx-csum-offload = <0x1>;
+      lantiq,eth-switch-mode = <0x2>;
+      status = "ok";
+      linux,phandle = <0x33>;
+      phandle = <0x33>;
+      interface@0 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x1>;
+        intel,dp-dev-port = <0x1>;
+        intel,dp-port-id = <0x1>;
+        ethernet@1 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x1>;
+          phy-mode = "rgmii";
+        };
+      };
+      interface@1 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x1>;
+        intel,dp-dev-port = <0x2>;
+        intel,dp-port-id = <0x2>;
+        ethernet@1 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x2>;
+          interrupt-parent = <0x3>;
+          interrupts = <0x0 0x70 0x4>;
+          phy-mode = "rgmii";
+          phy-handle = <0x9>;
+        };
+      };
+      interface@2 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x2>;
+        intel,dp-dev-port = <0x3>;
+        intel,dp-port-id = <0x3>;
+        ethernet@2 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x3>;
+          interrupt-parent = <0x3>;
+          interrupts = <0x0 0x71 0x4>;
+          phy-mode = "rgmii";
+          phy-handle = <0xa>;
+        };
+      };
+      interface@3 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x3>;
+        intel,dp-dev-port = <0x4>;
+        intel,dp-port-id = <0x4>;
+        ethernet@3 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x4>;
+          interrupt-parent = <0x3>;
+          interrupts = <0x0 0x7e 0x4>;
+          phy-mode = "rgmii";
+          phy-handle = <0xb>;
+        };
+      };
+      interface@4 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x4>;
+        intel,dp-dev-port = <0x5>;
+        intel,dp-port-id = <0x5>;
+        ethernet@4 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x5>;
+          interrupt-parent = <0x3>;
+          interrupts = <0x0 0x7f 0x4>;
+          phy-mode = "rgmii";
+          phy-handle = <0xc>;
+        };
+      };
+      interface@5 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x5>;
+        intel,dp-dev-port = <0x6>;
+        intel,dp-port-id = <0x6>;
+        ethernet@5 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x6>;
+          interrupt-parent = <0x3>;
+          interrupts = <0x0 0x6f 0x4>;
+          phy-mode = "rgmii";
+          phy-handle = <0xd>;
+        };
+      };
+      interface@6 {
+        compatible = "lantiq,xrx500-pdi";
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        reg = <0x6>;
+        lantiq,wan = <0x1>;
+        intel,dp-dev-port = <0xf>;
+        intel,dp-port-id = <0xf>;
+        ethernet@6 {
+          compatible = "lantiq,xrx500-pdi-port";
+          reg = <0x1>;
+          interrupt-parent = <0x3>;
+          interrupts = <0x0 0x6f 0x4>;
+          phy-mode = "rgmii";
+          phy-handle = <0xe>;
+        };
+      };
+    };
+  };
+  ssx1@1c000000 {
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    compatible = "lantiq,ssx", "simple-bus";
+    reg = <0x1c000000 0x2000000>;
+    ranges = <0x0 0x1c000000 0x2000000>;
+    gswitch@000000 {
+      compatible = "intel,gswdev";
+      intel,gsw-devid = <0x0>;
+      reg = <0x0 0x3000>;
+      ranges = <0x0 0x0 0x3000>;
+      pinctrl-names = "default";
+      gsw_core@0 {
+        compatible = "intel,gswl-gswdev";
+        num_resources = <0x1>;
+        reg = <0x0 0x3000>;
+        ranges = <0x0 0x0 0x3000>;
+        interrupt-parent = <0x3>;
+        interrupts = <0x0 0x30 0x4>;
+        clocks = <0xf 0x1 0x4 0x13>;
+        clock-names = "freq", "gate";
+        intel,gsw-globalpce-rules = <0x200>;
+        gsw_mdio {
+          #address-cells = <0x1>;
+          #size-cells = <0x0>;
+          ethernet-phy@2 {
+            reg = <0x2>;
+            compatible = "ethernet-phy-idd565.a408", "ethernet-phy-ieee802.3-c22";
+            linux,phandle = <0x9>;
+            phandle = <0x9>;
+          };
+          ethernet-phy@3 {
+            reg = <0x3>;
+            compatible = "ethernet-phy-idd565.a408", "ethernet-phy-ieee802.3-c22";
+            linux,phandle = <0xa>;
+            phandle = <0xa>;
+          };
+          ethernet-phy@4 {
+            reg = <0x4>;
+            compatible = "ethernet-phy-idd565.a408", "ethernet-phy-ieee802.3-c22";
+            linux,phandle = <0xb>;
+            phandle = <0xb>;
+          };
+          ethernet-phy@5 {
+            reg = <0x5>;
+            compatible = "ethernet-phy-idd565.a408", "ethernet-phy-ieee802.3-c22";
+            linux,phandle = <0xc>;
+            phandle = <0xc>;
+          };
+          ethernet-phy@6 {
+            reg = <0x6>;
+            compatible = "ethernet-phy-idd565.a408", "ethernet-phy-ieee802.3-c22";
+            linux,phandle = <0xd>;
+            phandle = <0xd>;
+          };
+        };
+      };
+    };
+    phy-xrx500@3c00 {
+      status = "okay";
+      compatible = "lantiq,phy-xrx500";
+      reg = <0x3c00 0x400>;
+      resets = <0x10 0x10 0x1d 0x10 0x10 0x1c 0x10 0x10 0x1a 0x10 0x10 0x19 0x10 0x10 0x1f>;
+      reset-names = "phy0", "phy1", "phy2", "phy3", "phy4";
+    };
+    dma@100000 {
+      compatible = "lantiq,dma-grx500";
+      reg = <0x100000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x43 0x4>;
+      lantiq,dma-pkt-arb = <0x2>;
+      lantiq,dma-burst = <0x10>;
+      lantiq,dma-polling-cnt = <0x18>;
+      lantiq,dma-chan-fc = <0x1>;
+      lantiq,dma-desc-fod = <0x1>;
+      lantiq,dma-desc-in-sram = <0x0>;
+      lantiq,dma-drb = <0x0>;
+      lantiq,dma-byte-en = <0x1>;
+      lantiq,dma-txendi = <0x3>;
+      lantiq,dma-rxendi = <0x3>;
+      lantiq,budget = <0x14>;
+    };
+    dma@200000 {
+      compatible = "lantiq,dma-grx500";
+      reg = <0x200000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x44 0x4>;
+      lantiq,dma-pkt-arb = <0x2>;
+      lantiq,dma-burst = <0x10>;
+      lantiq,dma-polling-cnt = <0x18>;
+      lantiq,dma-chan-fc = <0x0>;
+      lantiq,dma-desc-fod = <0x1>;
+      lantiq,dma-desc-in-sram = <0x0>;
+      lantiq,dma-drb = <0x0>;
+      lantiq,dma-byte-en = <0x1>;
+      lantiq,dma-txendi = <0x3>;
+      lantiq,dma-rxendi = <0x3>;
+      lantiq,budget = <0x14>;
+    };
+  };
+  ssx2@1a000000 {
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    compatible = "lantiq,ssx", "simple-bus";
+    reg = <0x1a000000 0x2000000>;
+    ranges = <0x0 0x1a000000 0x2000000>;
+    gswitch@000000 {
+      compatible = "intel,gswdev";
+      intel,gsw-devid = <0x1>;
+      reg = <0x0 0x3000>;
+      ranges = <0x0 0x0 0x3000>;
+      pinctrl-names = "default";
+      pinctrl-0 = <0x11>;
+      gsw_core@0 {
+        compatible = "intel,gswr-gswdev";
+        num_resources = <0x1>;
+        reg = <0x0 0x3000>;
+        ranges = <0x0 0x0 0x3000>;
+        interrupt-parent = <0x3>;
+        interrupts = <0x0 0x2d 0x4>;
+        clocks = <0xf 0x0 0x4 0x11>;
+        clock-names = "freq", "gate";
+        intel,gsw-globalpce-rules = <0x200>;
+        gsw_mdio {
+          #address-cells = <0x1>;
+          #size-cells = <0x0>;
+          linux,phandle = <0x12>;
+          phandle = <0x12>;
+          ethernet-phy@1 {
+            reg = <0x1>;
+            compatible = "ethernet-phy-idd565.a408", "ethernet-phy-ieee802.3-c22";
+            linux,phandle = <0xe>;
+            phandle = <0xe>;
+          };
+        };
+      };
+    };
+    gswitch_f24s@000000 {
+      compatible = "intel,gswdev";
+      intel,gsw-devid = <0x2>;
+      status = "disabled";
+      gsw_core@0 {
+        compatible = "intel,f24s-gswdev";
+        num_resources = <0x0>;
+        intel,gsw_ext-switch = <0x1>;
+        master-mdio = <0x12>;
+        intel,gsw_ext-phyid = <0x1f>;
+        intel,gsw_ext-baseaddr = <0xe000>;
+        intel,gsw_ext-sgmiibaseaddr = <0xd000>;
+        intel,gsw-globalpce-rules = <0x80>;
+      };
+    };
+    dma@100000 {
+      compatible = "lantiq,dma-grx500";
+      reg = <0x100000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x41 0x4>;
+      lantiq,dma-pkt-arb = <0x2>;
+      lantiq,dma-burst = <0x10>;
+      lantiq,dma-polling-cnt = <0x6c>;
+      lantiq,dma-chan-fc = <0x1>;
+      lantiq,dma-desc-fod = <0x1>;
+      lantiq,dma-desc-in-sram = <0x1>;
+      lantiq,dma-drb = <0x0>;
+      lantiq,dma-byte-en = <0x1>;
+      lantiq,budget = <0x14>;
+      lantiq,dma-lab-cnt = <0x2>;
+      lantiq,dma-txendi = <0x3>;
+      lantiq,dma-rxendi = <0x3>;
+    };
+    dma@200000 {
+      compatible = "lantiq,dma-grx500";
+      reg = <0x200000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x42 0x4>;
+      lantiq,dma-pkt-arb = <0x2>;
+      lantiq,dma-burst = <0x10>;
+      lantiq,dma-polling-cnt = <0x18>;
+      lantiq,dma-chan-fc = <0x0>;
+      lantiq,dma-desc-fod = <0x1>;
+      lantiq,dma-desc-in-sram = <0x0>;
+      lantiq,dma-drb = <0x0>;
+      lantiq,dma-byte-en = <0x0>;
+      lantiq,dma-txendi = <0x3>;
+      lantiq,dma-rxendi = <0x3>;
+      lantiq,budget = <0x14>;
+    };
+    usb@0 {
+      compatible = "lantiq,dwc3-grx500";
+      reg = <0x18 0x4>;
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      intel,syscon = <0x13>;
+      ranges;
+      status = "ok";
+      dwc3@300000 {
+        compatible = "snps,dwc3";
+        reg = <0x300000 0x10000>;
+        interrupt-parent = <0x3>;
+        interrupts = <0x0 0x36 0x4>;
+        snps,dis_rxdet_inp3_quirk;
+        dr_mode = "host";
+        phys = <0x14>;
+        phy-names = "usb3-phy";
+      };
+    };
+    phy@400000 {
+      compatible = "lantiq,grx500-phy";
+      reg = <0x400000 0x10000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x35 0x4>;
+      resets = <0x10 0x48 0x4>;
+      reset-names = "phy";
+      clocks = <0x4 0x2>;
+      #phy-cells = <0x0>;
+      pinctrl-names = "default", "idle";
+      pinctrl-0 = <0x15>;
+      pinctrl-1 = <0x16>;
+      vbus-supply = <0x17>;
+      linux,phandle = <0x14>;
+      phandle = <0x14>;
+    };
+    usb@1 {
+      compatible = "lantiq,dwc3-grx500";
+      reg = <0x34 0x4>;
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      intel,syscon = <0x13>;
+      ranges;
+      status = "ok";
+      dwc3@500000 {
+        compatible = "snps,dwc3";
+        reg = <0x500000 0x10000>;
+        interrupt-parent = <0x3>;
+        interrupts = <0x0 0x53 0x4>;
+        snps,dis_rxdet_inp3_quirk;
+        dr_mode = "host";
+        phys = <0x18>;
+        phy-names = "usb3-phy";
+      };
+    };
+    phy@600000 {
+      compatible = "lantiq,grx500-phy";
+      reg = <0x600000 0x10000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x32 0x4>;
+      resets = <0x10 0x48 0x5>;
+      reset-names = "phy";
+      clocks = <0x4 0x12>;
+      #phy-cells = <0x0>;
+      pinctrl-names = "default", "idle";
+      pinctrl-0 = <0x19>;
+      pinctrl-1 = <0x1a>;
+      vbus-supply = <0x1b>;
+      linux,phandle = <0x18>;
+      phandle = <0x18>;
+    };
+  };
+  pciephy@18500000 {
+    status = "ok";
+    compatible = "intel,grx500-pciephy";
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    #phy-cells = <0x0>;
+    reg = <0x18500000 0x100000>;
+    reg-names = "phy";
+    intel,ssc-syscon = <0x1c>;
+    intel,ssc-enable = <0x0>;
+    intel,syscon = <0x13>;
+    resets = <0x10 0x10 0xc>;
+    reset-names = "phy";
+    intel,ssc_enable = <0x1>;
+    linux,phandle = <0x1e>;
+    phandle = <0x1e>;
+  };
+  pciephy@18000000 {
+    status = "ok";
+    compatible = "intel,grx500-pciephy";
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    #phy-cells = <0x0>;
+    reg = <0x18000000 0x100000>;
+    reg-names = "phy";
+    intel,ssc-syscon = <0x1c>;
+    intel,ssc-enable = <0x0>;
+    intel,syscon = <0x13>;
+    resets = <0x10 0x10 0xd>;
+    reset-names = "phy";
+    intel,ssc_enable = <0x1>;
+    linux,phandle = <0x20>;
+    phandle = <0x20>;
+  };
+  pcie@18900000 {
+    status = "ok";
+    compatible = "intel,xrx500-pcie";
+    device_type = "pci";
+    #address-cells = <0x3>;
+    #size-cells = <0x2>;
+    reg = <0x18900000 0x100000 0xbb000000 0x800000 0x18800000 0x100000 0x18600000 0x100000 0x18700000 0x100000>;
+    reg-names = "csr", "cfg", "app", "msi", "pic";
+    linux,pci-domain = <0x0>;
+    max-link-speed = <0x2>;
+    bus-range = <0x0 0x8>;
+    interrupt-parent = <0x3>;
+    interrupts = <0x0 0x80 0x1 0x0 0x81 0x1 0x0 0x82 0x1 0x0 0x83 0x1 0x0 0x84 0x1 0x0 0x85 0x1 0x0 0x86 0x1 0x0 0x87 0x1 0x0 0x98 0x4>;
+    interrupt-names = "msi0", "msi1", "msi2", "msi3", "msi4", "msi5", "msi6", "msi7", "ir";
+    #interrupt-cells = <0x1>;
+    interrupt-map-mask = <0x0 0x0 0x0 0x7>;
+    interrupt-map = <0x0 0x0 0x0 0x1 0x3 0x0 0x88 0x4 0x0 0x0 0x0 0x2 0x3 0x0 0x89 0x4 0x0 0x0 0x0 0x3 0x3 0x0 0x8a 0x4 0x0 0x0 0x0 0x4 0x3 0x0 0x8b 0x4>;
+    ranges = <0x2000000 0x0 0xb8000000 0xb8000000 0x0 0x3000000 0x1000000 0x0 0xbb800000 0xbb800000 0x0 0x10000>;
+    intel,syscon = <0x13>;
+    intel,inbound-shift = <0x5>;
+    intel,outbound-shift = <0x4>;
+    intel,iatu = <0x0>;
+    clocks = <0x1d 0x0>;
+    clock-names = "ctl";
+    phys = <0x1e>;
+    phy-names = "phy";
+    intel,rst-high-active = <0x0>;
+    intel,rst-interval = <0xc8>;
+    intel,inbound-swap = <0x1>;
+    intel,outbound-swap = <0x0>;
+    intel,phy-mode = <0x5>;
+    reset-gpios = <0x1f 0xb 0x1>;
+  };
+  pcie@18400000 {
+    status = "ok";
+    compatible = "intel,xrx500-pcie";
+    device_type = "pci";
+    #address-cells = <0x3>;
+    #size-cells = <0x2>;
+    reg = <0x18400000 0x100000 0xb7000000 0x800000 0x18300000 0x100000 0x18100000 0x100000 0x18200000 0x100000>;
+    reg-names = "csr", "cfg", "app", "msi", "pic";
+    linux,pci-domain = <0x1>;
+    max-link-speed = <0x2>;
+    bus-range = <0x0 0x8>;
+    interrupt-parent = <0x3>;
+    interrupts = <0x0 0x25 0x1 0x0 0x26 0x1 0x0 0x27 0x1 0x0 0x28 0x1 0x0 0x29 0x1 0x0 0x2a 0x1 0x0 0x2b 0x1 0x0 0x2c 0x1 0x0 0x31 0x4>;
+    interrupt-names = "msi0", "msi1", "msi2", "msi3", "msi4", "msi5", "msi6", "msi7", "ir";
+    #interrupt-cells = <0x1>;
+    interrupt-map-mask = <0x0 0x0 0x0 0x7>;
+    interrupt-map = <0x0 0x0 0x0 0x1 0x3 0x0 0x9 0x4 0x0 0x0 0x0 0x2 0x3 0x0 0xa 0x4 0x0 0x0 0x0 0x3 0x3 0x0 0xb 0x4 0x0 0x0 0x0 0x4 0x3 0x0 0xc 0x4>;
+    ranges = <0x2000000 0x0 0xb4000000 0xb4000000 0x0 0x3000000 0x1000000 0x0 0xb7800000 0xb7800000 0x0 0x10000>;
+    intel,syscon = <0x13>;
+    intel,inbound-shift = <0x9>;
+    intel,outbound-shift = <0x8>;
+    intel,iatu = <0x0>;
+    clocks = <0x1d 0x1>;
+    clock-names = "ctl";
+    phys = <0x20>;
+    phy-names = "phy";
+    intel,rst-high-active = <0x0>;
+    intel,rst-interval = <0xc8>;
+    intel,inbound-swap = <0x1>;
+    intel,outbound-swap = <0x0>;
+    intel,phy-mode = <0x5>;
+    reset-gpios = <0x1f 0x1d 0x1>;
+  };
+  ssx4@16000000 {
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    compatible = "lantiq,ssx", "simple-bus";
+    reg = <0x16000000 0x2000000>;
+    ranges = <0x0 0x16000000 0x2000000>;
+    localbus@0 {
+      #address-cells = <0x2>;
+      #size-cells = <0x1>;
+      ranges = <0x0 0x0 0x1c00000 0xfffff>;
+      compatible = "lantiq,localbus", "simple-bus";
+      nand-parts@0 {
+        compatible = "gen_nand", "lantiq,nand-xway";
+        lantiq,cs = <0x1>;
+        bank-width = <0x2>;
+        reg = <0x0 0x0 0x100000>;
+        #address-cells = <0x1>;
+        #size-cells = <0x1>;
+        nand-ecc-mode = "soft";
+        nand-ecc-algo = "bch";
+        nand-ecc-strength = <0x4>;
+        nand-ecc-step-size = <0x200>;
+        partition@0 {
+          label = "uboot";
+          reg = <0x0 0x80000>;
+        };
+        partition@100000 {
+          label = "ubootconfigA";
+          reg = <0x80000 0x20000>;
+        };
+        partition@140000 {
+          label = "ubootconfigB";
+          reg = <0xa0000 0x20000>;
+        };
+        partition@1c0000 {
+          label = "calibration";
+          reg = <0xc0000 0x40000>;
+        };
+        partition@2c0000 {
+          label = "kernel";
+          reg = <0x100000 0x200000>;
+        };
+        partition@12c0000 {
+          label = "rootfs";
+          reg = <0x300000 0xc00000>;
+        };
+        partition@7Ec0000 {
+          label = "res";
+          reg = <0xf00000 0x100000>;
+        };
+      };
+    };
+    reset-controller@00000000 {
+      compatible = "lantiq,rcu-grx500", "syscon";
+      reg = <0x0 0x80000>;
+      #reset-cells = <0x2>;
+      intel,global-reset = <0x10 0x10 0x1e>;
+      linux,phandle = <0x10>;
+      phandle = <0x10>;
+    };
+    chiptop@00080000 {
+      compatible = "lantiq,chiptop-grx500", "syscon", "simple-mfd";
+      reg = <0x80000 0x1000>;
+      #reset-cells = <0x1>;
+      linux,phandle = <0x13>;
+      phandle = <0x13>;
+    };
+    ts@080000 {
+      #thermal-sensor-cells = <0x0>;
+      compatible = "lantiq,ts-xrx500";
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x13 0x4>;
+      lantiq,numofsensors = <0x2>;
+      intel,syscon = <0x13>;
+      linux,phandle = <0x30>;
+      phandle = <0x30>;
+    };
+    speedm@080110 {
+      compatible = "lantiq,speedm-grx500", "lantiq,speedm-xrx500";
+      reg = <0x80110 0xc>;
+      lantiq,thresholds_lvt = <0x1 0x2710 0x1 0x2710 0x1 0x2710>;
+      lantiq,thresholds_svt = <0x3e8 0xd16 0xd17 0xfa0 0xfa1 0x1f40>;
+      lantiq,sample_rate_svt = <0xff>;
+      lantiq,sample_rate_lvt = <0xff>;
+    };
+    cgu@200000 {
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      compatible = "lantiq,cgu-grx500", "syscon";
+      reg = <0x200000 0x100000>;
+      linux,phandle = <0x1c>;
+      phandle = <0x1c>;
+      clock {
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        osc0 {
+          #clock-cells = <0x0>;
+          compatible = "fixed-clock";
+          clock-frequency = <0x2625a00>;
+          clock-output-names = "osc40M";
+          linux,phandle = <0x21>;
+          phandle = <0x21>;
+        };
+        pll0a {
+          #clock-cells = <0x0>;
+          compatible = "fixed-factor-clock";
+          clock-mult = <0x3c>;
+          clock-div = <0x1>;
+          clocks = <0x21>;
+          clock-output-names = "pll0a";
+          linux,phandle = <0x22>;
+          phandle = <0x22>;
+        };
+        pll0b {
+          #clock-cells = <0x0>;
+          compatible = "fixed-factor-clock";
+          clock-mult = <0x32>;
+          clock-div = <0x1>;
+          clocks = <0x21>;
+          clock-output-names = "pll0b";
+          linux,phandle = <0x23>;
+          phandle = <0x23>;
+        };
+        pll3 {
+          #clock-cells = <0x0>;
+          compatible = "fixed-factor-clock";
+          clock-mult = <0x64>;
+          clock-div = <0x1>;
+          clocks = <0x21>;
+          clock-output-names = "lcpll3";
+          linux,phandle = <0x24>;
+          phandle = <0x24>;
+        };
+        pll0aclk {
+          #clock-cells = <0x1>;
+          compatible = "lantiq, grx500-pll0a-output-clk";
+          clocks = <0x22>;
+          reg = <0x8>;
+          clock-output-names = "cbmclk", "ngiclk", "ssx4clk", "cpu0clk";
+          linux,phandle = <0x5>;
+          phandle = <0x5>;
+        };
+        pll0bclk {
+          #clock-cells = <0x1>;
+          compatible = "lantiq, grx500-pll0b-output-clk";
+          clocks = <0x23>;
+          reg = <0x38>;
+          clock-output-names = "paeclk", "gswipclk", "ddrclk", "cpu1clk";
+          linux,phandle = <0xf>;
+          phandle = <0xf>;
+        };
+        pcieclk {
+          #clock-cells = <0x0>;
+          compatible = "lantiq, grx500-pcie-clk";
+          clocks = <0x24>;
+          reg = <0x98>;
+          clock-output-names = "pcieclk";
+        };
+        cpuclk {
+          #clock-cells = <0x0>;
+          compatible = "lantiq, grx500-cpu-clk";
+          clocks = <0x5 0x3 0xf 0x3>;
+          reg = <0x8>;
+          clock-output-names = "cpu";
+          linux,phandle = <0x1>;
+          phandle = <0x1>;
+        };
+        clkgate0 {
+          #clock-cells = <0x1>;
+          compatible = "lantiq, grx500-gate0-clk";
+          reg = <0x114>;
+          clock-output-names = "gate_xbar0", "gate_xbar1", "gate_xbar2", "gate_xbar3", "gate_xbar6", "gate_xbar7";
+        };
+        clkgate1 {
+          #clock-cells = <0x1>;
+          compatible = "lantiq, grx500-gate1-clk";
+          reg = <0x120>;
+          clock-output-names = "gate_vcodec", "gate_dma0", "gate_usb0", "gate_spi1", "gate_spi0", "gate_cbm", "gate_ebu", "gate_sso", "gate_gptc0", "gate_gptc1", "gate_gptc2", "gate_urt", "gate_eip97", "gate_eip123", "gate_toe", "gate_mpe", "gate_tdm", "gate_pae", "gate_usb1", "gate_gswip";
+          linux,phandle = <0x4>;
+          phandle = <0x4>;
+        };
+        clkgate2 {
+          #clock-cells = <0x1>;
+          compatible = "lantiq, grx500-gate2-clk";
+          reg = <0x130>;
+          clock-output-names = "gate_pcie0", "gate_pcie1", "gate_pcie2";
+          linux,phandle = <0x1d>;
+          phandle = <0x1d>;
+        };
+        voiceclk {
+          #clock-cells = <0x0>;
+          compatible = "lantiq, grx500-voice-clk";
+          clock-frequency = <0x7d0000>;
+          reg = <0xc4>;
+          clock-output-names = "VOICE_CLK";
+        };
+        afeclk {
+          #clock-cells = <0x0>;
+          compatible = "fixed-clock";
+          clock-frequency = <0x1f40>;
+          clock-output-names = "afeclk";
+          linux,phandle = <0x2d>;
+          phandle = <0x2d>;
+        };
+      };
+    };
+    ebu@f00000 {
+      compatible = "lantiq,ebu-grx500", "lantiq,ebu-xrx500";
+      reg = <0xf00000 0x100000 0x1000000 0x100000>;
+      reg-names = "ebunand_reg", "hsnand_reg";
+      clocks = <0x4 0x6>;
+    };
+    serial@600000 {
+      compatible = "lantiq,asc";
+      reg = <0x600000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x67 0x4 0x0 0x69 0x4 0x0 0x6a 0x4>;
+      clocks = <0x5 0x2 0x4 0xb>;
+      clock-names = "freq", "asc";
+    };
+    serial@700000 {
+      compatible = "lantiq,asc";
+      reg = <0x700000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x4c 0x4 0x0 0x4e 0x4 0x0 0x4f 0x4>;
+      clocks = <0x5 0x2 0x4 0xb>;
+      clock-names = "freq", "asc";
+      status = "disabled";
+    };
+    spi@800000 {
+      compatible = "lantiq,spi-grx500", "lantiq,spi-lantiq-ssc";
+      reg = <0x800000 0x400>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xe 0x1 0x0 0xf 0x1 0x0 0x10 0x1>;
+      interrupt-names = "spi_rx", "spi_tx", "spi_err";
+      #address-cells = <0x1>;
+      #size-cells = <0x0>;
+      lantiq,ssc-port = <0x0>;
+      clocks = <0x5 0x2 0x4 0x4>;
+      clock-names = "freq", "spi";
+      pinctrl-names = "default";
+      pinctrl-0 = <0x25 0x26>;
+      status = "ok";
+      flash@0 {
+        compatible = "jedec,spi-nor";
+        reg = <0x1>;
+        spi-max-frequency = <0x17d7840>;
+      };
+    };
+    spi@900000 {
+      compatible = "lantiq,spi-grx500", "lantiq,spi-ssc";
+      reg = <0x900000 0x400>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x63 0x1 0x0 0x64 0x1 0x0 0x65 0x1>;
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      lantiq,ssc-port = <0x1>;
+      clocks = <0x5 0x2 0x4 0x3>;
+      clock-names = "freq", "spi";
+      pinctrl-names = "default";
+      pinctrl-0 = <0x27 0x28>;
+      status = "disabled";
+    };
+    gptc-phandle {
+      #gptc-cells = <0x3>;
+      linux,phandle = <0x29>;
+      phandle = <0x29>;
+    };
+    gptc@b00000 {
+      compatible = "intel,gptc", "lantiq,gptc";
+      reg = <0xb00000 0x400>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x76 0x1 0x0 0x78 0x1 0x0 0x7a 0x1>;
+      interrupt-names = "tc1a", "tc2a", "tc3a";
+      intel,clk = <0x29 0x1 0x0 0x1 0x29 0x3 0x1 0x0 0x29 0x0 0x2 0x0>;
+      clocks = <0x5 0x2 0x4 0x8>;
+      clock-names = "freq", "gptc";
+    };
+    gptc@300000 {
+      compatible = "intel,gptc", "lantiq,gptc";
+      reg = <0x300000 0x400>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xa0 0x1 0x0 0xa2 0x1 0x0 0xa4 0x1>;
+      interrupt-names = "tc1a", "tc2a", "tc3a";
+      intel,clk = <0x29 0x1 0x0 0x0 0x29 0x1 0x1 0x2 0x29 0x4 0x2 0x0>;
+      clocks = <0x5 0x2 0x4 0x9>;
+      clock-names = "freq", "gptc";
+    };
+    dma@E00000 {
+      compatible = "lantiq,dma0-grx500", "lantiq,dma-xway";
+      reg = <0xe00000 0x100000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x40 0x4>;
+      lantiq,desc-num = <0x100>;
+      lantiq,dma-burst = <0x2>;
+      lantiq,dma-polling-cnt = <0x4>;
+      lantiq,dma-drb = <0x1>;
+      lantiq,budget = <0x14>;
+      clocks = <0x4 0x1>;
+    };
+    pinctrl@c80000 {
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      compatible = "intel,pinctrl-xrx500";
+      reg = <0xc80000 0x80000>;
+      linux,phandle = <0x2b>;
+      phandle = <0x2b>;
+      pad {
+        #address-cells = <0x1>;
+        #size-cells = <0x0>;
+        pad@0 {
+          reg = <0x0>;
+          intel,pinbase = <0x0>;
+          intel,ngpios = <0x20>;
+          intel,pinbank = <0x0>;
+          intel,gpio = <0x2a>;
+        };
+        pad@100 {
+          reg = <0x100>;
+          intel,pinbase = <0x20>;
+          intel,ngpios = <0x20>;
+          intel,pinbank = <0x1>;
+          intel,gpio = <0x1f>;
+        };
+      };
+      pinresv {
+        intel,pins = <0x18 0xd 0x31 0x30 0x33 0x32 0x34 0x39 0x38 0x37 0x36 0x35 0x17 0x3b 0x3c>;
+        intel,groups = "resv_pins";
+        intel,function = "resv_pins";
+        intel,mux = <0x0>;
+      };
+      twentyfivemhz {
+        intel,pins = <0x3>;
+        intel,function = "25Mhz";
+        intel,mux = <0x2>;
+        intel,groups = "25Mhz";
+      };
+      vcodec {
+        intel,pins = <0x1 0x22 0x24>;
+        intel,function = "vcodec";
+        intel,mux = <0x2>;
+        intel,groups = "vcodec";
+      };
+      vcodec_ssi_rx {
+        intel,pins = <0x23>;
+        intel,function = "vcodec_ssi_rx";
+        intel,mux = <0x2>;
+        intel,groups = "vcodec_ssi_rx";
+        intel,pullup = <0x1>;
+      };
+      vcodec_clk {
+        intel,pins = <0x8>;
+        intel,function = "vcodec_clk";
+        intel,mux = <0x1>;
+        intel,groups = "vcodec_clk";
+      };
+      tdm {
+        intel,pins = <0x1c 0x1d 0x1e 0x1f>;
+        intel,function = "tdm";
+        intel,mux = <0x3>;
+        intel,groups = "tdm";
+        linux,phandle = <0x7>;
+        phandle = <0x7>;
+      };
+      mdio_l {
+        intel,pins = <0x2a 0x2b>;
+        intel,function = "mdio_l";
+        intel,mux = <0x1>;
+        intel,groups = "mdio_l";
+        intel,open-drain = <0x1>;
+      };
+      mdio_r {
+        intel,pins = <0x20 0x21>;
+        intel,function = "mdio_r";
+        intel,mux = <0x1>;
+        intel,groups = "mdio_r";
+        intel,open-drain = <0x1>;
+        linux,phandle = <0x11>;
+        phandle = <0x11>;
+      };
+      spi0 {
+        intel,pins = <0x10 0x11 0x12>;
+        intel,function = "spi0";
+        intel,mux = <0x1>;
+        intel,groups = "spi0";
+        linux,phandle = <0x25>;
+        phandle = <0x25>;
+      };
+      spi1 {
+        intel,pins = <0xa 0xb 0x13>;
+        intel,function = "spi1";
+        intel,mux = <0x1>;
+        intel,groups = "spi1";
+        linux,phandle = <0x27>;
+        phandle = <0x27>;
+      };
+      ledc {
+        intel,pins = <0x4 0x5 0x6>;
+        intel,function = "led";
+        intel,mux = <0x1>;
+        intel,groups = "led";
+        linux,phandle = <0x2c>;
+        phandle = <0x2c>;
+      };
+      i2c0 {
+        intel,pins = <0x15 0x16>;
+        intel,function = "i2c0";
+        intel,mux = <0x1>;
+        intel,groups = "i2c0";
+        intel,open-drain = <0x1>;
+      };
+      usb0_default {
+        intel,pins = <0xa>;
+        intel,function = "usb0_default";
+        intel,mux = <0x0>;
+        intel,groups = "usb0_default";
+        linux,phandle = <0x15>;
+        phandle = <0x15>;
+      };
+      usb0_idle {
+        intel,pins = <0xa>;
+        intel,function = "usb0_idle";
+        intel,mux = <0x3>;
+        intel,groups = "usb0_idle";
+        linux,phandle = <0x16>;
+        phandle = <0x16>;
+      };
+      usb1_default {
+        intel,pins = <0xb>;
+        intel,function = "usb1_default";
+        intel,mux = <0x0>;
+        intel,groups = "usb1_default";
+        linux,phandle = <0x19>;
+        phandle = <0x19>;
+      };
+      usb1_idle {
+        intel,pins = <0xb>;
+        intel,function = "usb1_idle";
+        intel,mux = <0x3>;
+        intel,groups = "usb1_idle";
+        linux,phandle = <0x1a>;
+        phandle = <0x1a>;
+      };
+      spi0_cs1 {
+        intel,pins = <0xf>;
+        intel,function = "spi0_cs1";
+        intel,mux = <0x1>;
+        intel,groups = "spi0_cs1";
+        linux,phandle = <0x26>;
+        phandle = <0x26>;
+      };
+      spi1_cs0 {
+        intel,pins = <0xe>;
+        intel,function = "spi1_cs0";
+        intel,mux = <0x2>;
+        intel,groups = "spi1_cs0";
+        linux,phandle = <0x28>;
+        phandle = <0x28>;
+      };
+    };
+    gpio@c00000 {
+      gpio-controller;
+      #gpio-cells = <0x2>;
+      reg = <0xc00000 0x80>;
+      interrupt-controller;
+      #interrupt-cells = <0x2>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xac 0x4>;
+      ngpios = <0x20>;
+      gpio-ranges = <0x2b 0x0 0x0 0x20>;
+      linux,phandle = <0x2a>;
+      phandle = <0x2a>;
+    };
+    gpio@c00100 {
+      gpio-controller;
+      #gpio-cells = <0x2>;
+      reg = <0xc00100 0x80>;
+      interrupt-controller;
+      #interrupt-cells = <0x2>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xad 0x4>;
+      ngpios = <0x1e>;
+      gpio-ranges = <0x2b 0x0 0x20 0x1e>;
+      linux,phandle = <0x1f>;
+      phandle = <0x1f>;
+    };
+    ssogpio@d00000 {
+      compatible = "intel,sso-gpio", "syscon", "simple-mfd";
+      status = "okay";
+      gpio-controller;
+      #gpio-cells = <0x2>;
+      reg = <0xd00000 0x2cc>;
+      ngpios = <0x18>;
+      pinctrl-names = "default";
+      pinctrl-0 = <0x2c>;
+      clocks = <0x4 0x7>;
+      clock-names = "sso";
+      linux,phandle = <0x2e>;
+      phandle = <0x2e>;
+      ssoled {
+        compatible = "intel,sso-led";
+        status = "okay";
+        clocks = <0x2d>;
+        clock-names = "fpid";
+        intel,gptc-clkrate = <0xbebc200>;
+        intel,sso-def-brightness = <0x80>;
+        intel,sso-def-blinkrate = <0x4>;
+        led0 {
+          label = "led0:green:gphy";
+          led-gpio = <0x2e 0x0 0x0>;
+          intel,led-pin = <0x0>;
+        };
+        led1 {
+          label = "led1:green:gphy";
+          led-gpio = <0x2e 0x1 0x0>;
+          intel,led-pin = <0x1>;
+        };
+        led4 {
+          label = "led4:green:gphy";
+          led-gpio = <0x2e 0x4 0x0>;
+          intel,led-pin = <0x4>;
+        };
+        led5 {
+          label = "led5:green:dect";
+          led-gpio = <0x2e 0x5 0x0>;
+          intel,led-pin = <0x5>;
+        };
+        led6 {
+          label = "led6:green:wifi5g";
+          led-gpio = <0x2e 0x6 0x0>;
+          intel,led-pin = <0x6>;
+        };
+        led7 {
+          label = "led7:green:f24s_power";
+          led-gpio = <0x2e 0x7 0x0>;
+          intel,sso-brightness = <0x255>;
+          intel,led-pin = <0x7>;
+        };
+        led8 {
+          label = "led8:green:voip0";
+          led-gpio = <0x2e 0x8 0x0>;
+          intel,led-pin = <0x8>;
+        };
+        led9 {
+          label = "led9:green:lte";
+          led-gpio = <0x2e 0x9 0x0>;
+          intel,led-pin = <0x9>;
+        };
+        led10 {
+          label = "led10:green:wifi2g";
+          led-gpio = <0x2e 0xa 0x0>;
+          intel,led-pin = <0xa>;
+        };
+        led11 {
+          label = "led11:green:Internet";
+          led-gpio = <0x2e 0xb 0x0>;
+          intel,led-pin = <0xb>;
+        };
+        wifi_disable_0 {
+          label = "wifi0:green";
+          led-gpio = <0x2e 0xc 0x0>;
+          intel,led-pin = <0xc>;
+          intel,sso-brightness = <0x0>;
+        };
+        led13 {
+          label = "led13:red:power";
+          led-gpio = <0x2e 0xd 0x0>;
+          intel,led-pin = <0xd>;
+          intel,sso-brightness = <0x0>;
+        };
+        led14 {
+          label = "led14:blue:power";
+          led-gpio = <0x2e 0xe 0x0>;
+          intel,led-pin = <0xe>;
+          intel,sso-brightness = <0x0>;
+        };
+        led15 {
+          label = "led15:green:power";
+          led-gpio = <0x2e 0xf 0x0>;
+          intel,led-pin = <0xf>;
+          linux,default-trigger = "default-on";
+        };
+        wifi_disable_1 {
+          label = "wifi1:green";
+          led-gpio = <0x2e 0x10 0x0>;
+          intel,led-pin = <0x10>;
+          intel,sso-brightness = <0x0>;
+        };
+        wifi_disable_2 {
+          label = "wifi2:green";
+          led-gpio = <0x2e 0x11 0x0>;
+          intel,led-pin = <0x11>;
+          intel,sso-brightness = <0x0>;
+        };
+        led18 {
+          label = "led18:green:24g_act_led";
+          led-gpio = <0x2e 0x12 0x0>;
+          intel,led-pin = <0x12>;
+        };
+        led19 {
+          label = "led19:green:5gl_led";
+          led-gpio = <0x2e 0x13 0x0>;
+          intel,led-pin = <0x13>;
+        };
+        led20 {
+          label = "led20:green:5gh_led";
+          led-gpio = <0x2e 0x14 0x0>;
+          intel,led-pin = <0x14>;
+        };
+        led21 {
+          label = "led21:green:lan_act_led";
+          led-gpio = <0x2e 0x15 0x0>;
+          intel,led-pin = <0x15>;
+        };
+        led22 {
+          label = "led22:green:wan_status_led";
+          led-gpio = <0x2e 0x16 0x0>;
+          intel,led-pin = <0x16>;
+        };
+        led23 {
+          label = "led23:green:power_led";
+          led-gpio = <0x2e 0x17 0x0>;
+          intel,led-pin = <0x17>;
+        };
+      };
+    };
+    gpioled {
+      compatible = "gpio-leds";
+      pinctrl-names = "default";
+      sys_led {
+        label = "green_led";
+        gpios = <0x1f 0x3 0x1>;
+        default-state = "on";
+        linux,default-trigger = "timer";
+        linux,default-delay_off = "200";
+        linux,default-delay_on = "200";
+      };
+      lan_led {
+        label = "red_led";
+        gpios = <0x1f 0x4 0x1>;
+        default-state = "off";
+        linux,default-trigger = "none";
+      };
+    };
+  };
+  ssx6@12000000 {
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    compatible = "lantiq,ssx", "simple-bus";
+    reg = <0x12000000 0x2000000>;
+    ranges = <0x0 0x12000000 0x2000000>;
+    gcr@300000 {
+      compatible = "lantiq,gcr-grx500";
+      reg = <0x300000 0x8000>;
+    };
+    cpc@310000 {
+      compatible = "lantiq,cpc-grx500";
+      reg = <0x310000 0x6000>;
+    };
+    gic@320000 {
+      compatible = "mti,gic";
+      reg = <0x320000 0x20000>;
+      interrupt-controller;
+      #interrupt-cells = <0x3>;
+      interrupt-parent = <0x2f>;
+      mti,reserved-ipi-vectors = <0x38 0x8>;
+      mti,reserved-list = <0x14 0x15 0x55>;
+      linux,phandle = <0x3>;
+      phandle = <0x3>;
+      timer {
+        compatible = "mti,gic-timer";
+        interrupts = <0x1 0x1 0x0>;
+        clocks = <0x1>;
+        clock-names = "cpuclk";
+      };
+    };
+    gcrcus@3f0000 {
+      compatible = "lantiq,gcrcus-grx500";
+      reg = <0x3f0000 0x200>;
+    };
+    watchdog@0,0 {
+      #interrupt-cells = <0x1>;
+      compatible = "lantiq,grx500wdt";
+      reg = <0x0 0x0>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x1 0x0 0x0>;
+      timeout-sec = <0x5>;
+      lantiq,wdt-rcu = <0x10>;
+      clocks = <0x1>;
+      clock-names = "freq";
+    };
+  };
+  ssx7@a0000000 {
+    #address-cells = <0x1>;
+    #size-cells = <0x1>;
+    compatible = "lantiq,ssx", "simple-bus";
+    reg = <0xa0000000 0x20000000>;
+    ranges = <0x0 0xa0000000 0x20000000>;
+    mpe@0 {
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      compatible = "lantiq,mpe-xrx500";
+      reg = <0x0 0x200000>;
+      dtlk_vpe_num = <0x1>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xf6 0x1>;
+    };
+    toe@2000000 {
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      compatible = "lantiq,toe-xrx500";
+      reg = <0x2000000 0x10000 0x2013000 0x4000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0x47 0x4 0x0 0x48 0x4 0x0 0x49 0x4 0x0 0x4a 0x4 0x0 0x4b 0x4 0x0 0xb6 0x4 0x0 0xb7 0x4 0x0 0xb8 0x4 0x0 0xb9 0x4 0x0 0xba 0x4 0x0 0xbb 0x4 0x0 0xbc 0x4 0x0 0xbd 0x4 0x0 0xbe 0x4 0x0 0xbf 0x4>;
+    };
+    mcpy@2800000 {
+      #address-cells = <0x1>;
+      #size-cells = <0x1>;
+      compatible = "lantiq,mcpy-xrx500";
+      reg = <0x2800000 0x800000>;
+      interrupt-parent = <0x3>;
+      interrupts = <0x0 0xc0 0x1 0x0 0xc1 0x1 0x0 0xc2 0x1 0x0 0xc3 0x1 0x0 0xc4 0x1 0x0 0xc5 0x1 0x0 0xc6 0x1 0x0 0xc7 0x1 0x0 0xc8 0x4 0x0 0xc9 0x4 0x0 0xca 0x4 0x0 0xcb 0x4 0x0 0xcc 0x4 0x0 0xcd 0x4 0x0 0xce 0x4 0x0 0xcf 0x4 0x0 0xd0 0x4>;
+      interrupt-names = "yld0", "yld1", "yld2", "yld3", "yld4", "yld5", "yld6", "yld7", "irq0", "irq1", "irq2", "irq3", "irq4", "irq5", "irq6", "irq7";
+      lantiq,mcpy-minlen = <0x40>;
+      lantiq,umt0-dmacid = <0x7>;
+      lantiq,umt1-dmacid = <0x8>;
+      lantiq,umt2-dmacid = <0x9>;
+      lantiq,umt3-dmacid = <0xa>;
+      clocks = <0x5 0x1>;
+      clock-names = "freq";
+    };
+  };
+  thermal-zones {
+    cpu-thermal {
+      polling-delay-passive = <0x1f4>;
+      polling-delay = <0x3e8>;
+      thermal-sensors = <0x30>;
+      trips {
+        cpu-alert0 {
+          temperature = <0x1c138>;
+          hysteresis = <0x1388>;
+          type = "passive";
+          linux,phandle = <0x31>;
+          phandle = <0x31>;
+        };
+        cpu-crit {
+          temperature = <0x1e848>;
+          hysteresis = <0x2710>;
+          type = "critical";
+        };
+      };
+      cooling-maps {
+        map0 {
+          trip = <0x31>;
+          cooling-device = <0x32 0x2 0x2>;
+        };
+        map1 {
+          trip = <0x31>;
+          cooling-device = <0x33 0x0 0x4>;
+        };
+      };
+    };
+  };
+  ltq_swreset {
+    compatible = "lantiq,ltq_swreset";
+    swreset_pin = <0x2a 0x13 0x0>;
+    swreset_bit = <0x1>;
+    status = "ok";
+  };
+  gpio-keys-polled {
+    compatible = "gpio-keys-polled";
+    #address-cells = <0x1>;
+    #size-cells = <0x0>;
+    poll-interval = <0x64>;
+    reset {
+      label = "reset";
+      gpios = <0x1f 0x2 0x1>;
+      linux,code = <0x198>;
+    };
+  };
+  regulator-vbus@0 {
+    compatible = "regulator-fixed";
+    regulator-name = "usb0_vbus";
+    regulator-min-microvolt = <0x4c4b40>;
+    regulator-max-microvolt = <0x4c4b40>;
+    gpio = <0x2e 0x2 0x0>;
+    enable-active-low;
+    linux,phandle = <0x17>;
+    phandle = <0x17>;
+  };
+  regulator-vbus@1 {
+    compatible = "regulator-fixed";
+    regulator-name = "usb1_vbus";
+    regulator-min-microvolt = <0x4c4b40>;
+    regulator-max-microvolt = <0x4c4b40>;
+    gpio = <0x2e 0x3 0x0>;
+    enable-active-high;
+    linux,phandle = <0x1b>;
+    phandle = <0x1b>;
+  };
+  chosen {
+    bootargs = "earlycon=lantiq,0x16600000 nr_cpus=4 nocoherentio clk_ignore_unused";
+    stdout-path = "serial0";
+  };
+  memory@0 {
+    device_type = "memory";
+    reg = <0x20000000 0x1e000000>;
+  };
+  mei@E116000 {
+    compatible = "lantiq,mei-xrx300";
+    reg = <0xe116000 0x100>;
+    interrupts = <0x3f>;
+  };
+  gphy-fw {
+    compatible = "lantiq,xway-phy-fw";
+    fw-mode = "11G-FW";
+    no_of_phys = <0x5>;
+  };
+};
