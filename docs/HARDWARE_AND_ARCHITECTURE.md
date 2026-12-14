@@ -26,8 +26,8 @@ Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` 
 | `mtd3` | `ubootconfigB` | `0x0A0000` | `128 KiB` (`0x00020000`) | Backup/older U-Boot environment (not a dual-OS bank) | **No** |
 | `mtd4` | `calibration` | `0x0C0000` | `256 KiB` (`0x00040000`) | Gzip (`1f 8b`) radio Wi-Fi 6 calibration & MAC addresses | **No** |
 | `mtd5` | `kernel` | `0x100000` | `2 MiB` (`0x00200000`) | Internal Linux `4.9.206` uImage (`~20 KiB` free headroom) | Yes (`0x40..0x200040`) |
-| `mtd6` | `rootfs` | `0x300000` | `12 MiB` (`0x00c00000`) | SquashFS `/rom` (`0x300000..0xBBFFFF`, `8,960 KiB`); `0xBC0000..0xCFFFFF` (`1.25 MiB`) is `0xFF` | Yes (`0x200040..EOF`) |
-| `mtd7` | `rootfs_data` | `0xD00000` | `3 MiB` (`0x00300000`) | Writable JFFS2 `/overlay` (`0xD00000..0xFFFFFF`, **overlaps `mtd8`**) | Erased only up to image length |
+| `mtd6` | `rootfs` | `0x300000` | `12 MiB` (`0x00c00000`) | SquashFS `/rom` (`0x300000..0xBBFFFF`, `8,960 KiB`); `0xBC0000..0xCFFFFF` (`1.25 MiB`) is `0xFF`. **Hard SquashFS ceiling: `10 MiB`** (`0xCFFFFF`) | Yes (`0x200040..EOF`) |
+| `mtd7` | `rootfs_data` | `0xD00000` | `3 MiB` (`0x00300000`) | Writable JFFS2 `/overlay` (`0xD00000..0xFFFFFF`, **overlaps `mtd8`**). Fixed position hard-coded in the stock kernel's `mtdsplit` (not sized from SquashFS) | Erased only up to image length |
 | `mtd8` | `res` | `0xF00000` | `1 MiB` (`0x00100000`) | Aliases top `1 MiB` of `mtd7` (`/overlay` JFFS2 blocks) — **NEVER ERASE** | **No** |
 
 > **Critical Overlap (`mtd7` / `mtd8`):** Live `/sys/class/mtd/mtd7` spans `0xD00000..0xFFFFFF`, physically overlapping `mtd8` (`0xF00000..0xFFFFFF`). Never erase or write `mtd8`, or you will destroy the upper `1 MiB` of `/overlay`.

@@ -41,7 +41,7 @@ Inspection of `/sys/class/mtd/mtd7/{offset,size}` and raw `mtd0` / `mtd8` bytes 
 
 1. U-Boot `mtdparts` allocates `12m(rootfs)` (`0x300000..0xEFFFFF`) followed by `-(res)` (`0xF00000..0xFFFFFF`, i.e., `1 MiB` for `mtd8`).
 2. Linux mounts SquashFS `/dev/root` (`8,960 KiB` = `0x8C0000`, `0x300000..0xBBFFFF`). Raw reads of `mtd0` confirm `0xBC0000..0xCFFFFF` (`1.25 MiB`) is cleanly erased (`0xFF`).
-3. However, the stock kernel creates `mtd7` (`rootfs_data`) starting at **`0xD00000`** (`13,631,488`) with size **`0x300000`** (`3,145,728 B`, `3 MiB`), spanning **`0xD00000..0xFFFFFF`**.
+3. However, the stock kernel creates `mtd7` (`rootfs_data`) starting at **`0xD00000`** (`13,631,488`) with size **`0x300000`** (`3,145,728 B`, `3 MiB`), spanning **`0xD00000..0xFFFFFF`**. This placement is **hard-coded in the Tenda kernel** and does not follow the SquashFS length (see §5.1).
 4. As a result, `mtd7` (`/overlay`) physically spans across `mtd8` (`0xF00000..0xFFFFFF`). Raw inspection of `mtd8` begins directly with JFFS2 magic `19 85 00 03` and live `/overlay` directory entries (`i29prod`, `i29pro_txlimit`, `i29pro_audit.log`, `S09i29-rollback`, `uhttpd.crt`, etc. — observing `1944 KiB` used / `1128 KiB` free on `/overlay` at capture time).
 
 ### Operational & Path C Implications
@@ -49,6 +49,8 @@ Inspection of `/sys/class/mtd/mtd7/{offset,size}` and raw `mtd0` / `mtd8` bytes 
 - **Never erase, write, or restore `mtd8` (`res`) independently** while running the stock kernel/layout: writing to `mtd8` overwrites the upper `1 MiB` (`0xF00000..0xFFFFFF`) of the live `/overlay` JFFS2 filesystem.
 - **Path C (custom kernel / DTS):** Changing `mtdparts` or DTS partitions so that `rootfs_data` terminates at `0xEFFFFF` (to preserve a dedicated `1 MiB` `res` partition) shrinks `/overlay` by `1 MiB` relative to the current `3 MiB` live `mtd7` window (`1944 KiB` already used in production builds), unless `res` is removed or `rootfs_data` extends across `0xBC0000..0xFFFFFF`.
 - **`mtd5` (`kernel`) headroom is tight:** The active uImage `"MIPS UGW Linux-4.9.206"` (load/entry `0xa0020000`, payload `0x001faf90` = `2,076,560 B`, total `2,076,624 B` with `64 B` uImage header) leaves only **`20,528 B` (`~20 KiB`)** free in the `2 MiB` `mtd5` partition. Any stock-compatible or Path C kernel image targeting `2 MiB` `mtd5` must stay under `2,097,152 B` unless the partition table is changed.
+
+See §5 for the full partition-efficiency study.
 
 ---
 
@@ -90,3 +92,67 @@ Because PR #3 assumed `rootfs_data` covered `0xC00000..0xF00000` rather than the
 
 - **`restore_flag == 0`** (`sf erase 0x100000 0xC00000`, ending at `0xCFFFFF`) **does not erase any part of `mtd7` (`0xD00000..0xFFFFFF`)** — user `/overlay` stays completely untouched.
 - **`restore_flag != 0`** (`sf erase 0x100000 0xE00000`, ending at `0xEFFFFF`) **only erases the lower `2 MiB` of `mtd7` (`0xD00000..0xEFFFFF`) and leaves the upper `1 MiB` (`0xF00000..0xFFFFFF`, shared with `mtd8`) un-erased.** Stale JFFS2 eraseblocks remain in `0xF00000..0xFFFFFF` after a `TENDA_UPGRADE` recovery flash unless wiped on boot via `firstboot` / `jffs2reset`.
+
+---
+
+## 5. Partition Efficiency Study (read-only, no flash writes)
+
+Evidence: live `/proc/mtd`, `/proc/cmdline`, `/proc/kallsyms`, `/sys/class/mtd/*`, `df -k`, plus static MIPS disassembly (Capstone) of the stock kernel read from `/dev/mtd5ro`.
+
+- Kernel: `Linux version 4.9.206 (root@ubuntu) (gcc version 8.3.0 (OpenWrt GCC 8.3.0 v19.07.1_intel) ) #0 SMP Wed Jul 10 08:17:48 UTC 2024`
+- `mtd5` full-partition SHA-256: `8eff75e281adc28111f5d4c00222af5890a2a06e1bd47d014d226434084dc0d8`
+- uImage payload: LZMA, `2,076,560 B` decompressing to `7,054,367 B` (image base `0x60020000` = kallsyms `_stext` `0x60020400` − `0x400`).
+- `/proc/config.gz` is not available, so kernel options were inferred from symbols and code.
+
+### 5.1 Root cause: `rootfs_data` uses fixed constants
+
+`mtdsplit_parse_squashfs` (`0x602f5ce8`) calls `mtd_get_squashfs_len` (`0x602f5914`) only to check that a SquashFS exists. Placement is then computed in `mtdsplit_parse_squashfs.part.0` (`0x602f5b40`) without using that length:
+
+```text
+0x602f5bec  lui   $s0, 0xff70          ; s0 = -0x900000
+0x602f5bf4  addu  $s0, $s1, $s0        ; size   = parent_size - 9 MiB  (0xC00000 - 0x900000 = 0x300000)
+0x602f5c08  lui   $v1, 0xa0            ; offset = 0xA00000 (relative to mtd6)
+0x602f5c0c  sw    $v1, 0x14($s3)       ; part.offset (low word)
+```
+
+The partition name pointer `0x605f6d34` resolves to `"rootfs_data"`. Result: `mtd6` (`0x300000`) + `0xA00000` = **absolute `0xD00000`**, size **`3 MiB`**. The resulting partition extends `1 MiB` past the end of `mtd6` (`0xEFFFFF`) and is not truncated, which explains the `mtd7`/`mtd8` overlap.
+
+**Consequences:**
+
+- **Hard SquashFS ceiling = `10 MiB`** (`0x300000..0xCFFFFF`). A SquashFS larger than `0xA00000` would be overwritten by `/overlay`. Current SquashFS: `8,960 KiB` → `1,280 KiB` of headroom left.
+- Shrinking the SquashFS **does not** make `/overlay` larger with the stock kernel.
+
+### 5.2 Where the flash space goes
+
+| Region | Size | Reclaimable? |
+|---|---|---|
+| Gap `0xBC0000..0xCFFFFF` (between SquashFS end and fixed `rootfs_data`) | **`1,280 KiB`** | **Yes**: the only real gain (it is also the SquashFS growth headroom) |
+| `mtd5` tail after uImage | `~20 KiB` | Not worth it (U-Boot `bootcmd` loads the kernel from `0x100000`) |
+| `mtd1` erased tail `0x030000..0x07FFFF` | `320 KiB` | **No**: U-Boot partition, no serial access |
+| `mtd3` (backup env) | `128 KiB` | **No**: used by U-Boot env redundancy |
+| `mtd4` (calibration) | `256 KiB` | **Never**: unique per unit |
+| `mtd7`/`mtd8` overlap | `0` | Same `1 MiB` listed twice; nothing to gain |
+
+**Realistic gain: about +1.25 MiB** (`/overlay` 3 → 4.25 MiB, +42 %). At capture time, free space would go from `1,128 KiB` to `~2.3 MiB` before JFFS2 reserved-block overhead.
+
+### 5.3 Option A: separate volume added at runtime (stock kernel, no U-Boot change)
+
+Static proof that the stock kernel supports adding MTD partitions at runtime with `BLKPG`:
+
+- `mtd_add_partition` (`0x602f31a4`, exported `T`) and `mtd_del_partition` (`0x602f2edc`, exported `T`) are present.
+- `mtdchar_ioctl` (`0x602f3f74..0x602f51b4`) contains the `BLKPG` ioctl constant `0x1269` (`addiu ..., 0x1269` @ `0x602f4084`), a `jal mtd_add_partition` @ `0x602f5174`, and a `jal mtd_del_partition` @ `0x602f50d0`.
+- `mtd0` (`spi32766.1`) is a registered partitioned master: `/sys/class/mtd/mtd{6,7,8}/device → ../../mtd0`. In upstream 4.9, that is the device `BLKPG_ADD_PARTITION` must target.
+
+**Not live-tested.** The router has no `mtdpart` binary (only `/sbin/mtd`, `flash_erase`, `nandwrite`) and no Python. A live test needs a minimal static MIPS32 BE `BLKPG` helper built with the existing OpenWrt SDK CI toolchain (see `Dockerfile`).
+
+Proposed use: `0xBC0000`, length `0x140000` (20 × 64 KiB eraseblocks) → separate JFFS2 volume (e.g. `/data` for logs, stats and config backups), about `~1 MiB` usable after JFFS2 reserve. It does **not** enlarge `/overlay`.
+
+Required safeguards before any implementation:
+
+1. Refuse to create the partition unless the live SquashFS ends at or below `0xBC0000` and `0xBC0000..0xCFFFFF` is either all `0xFF` or a valid JFFS2 volume.
+2. The sysupgrade/build pipeline must reject any SquashFS larger than `8,960 KiB` (`0xBC0000 − 0x300000`) while this volume exists.
+3. The data in this volume is lost on a `TENDA_UPGRADE` recovery flash (`restore_flag == 0` erases `0x100000..0xCFFFFF`) and on any firmware that grows into the gap. It must hold only data that can be regenerated or that is already backed up.
+
+### 5.4 Option B: custom kernel ("Path C")
+
+Patch `mtdsplit_squashfs` (or the DTS) so that `rootfs_data` starts at `mtd_next_eb(squashfs_end)` and stops at `0xFFFFFF`. This gives one contiguous `/overlay` of `~4.25 MiB` at the current SquashFS size, removes the `mtd7`/`mtd8` overlap, and makes SquashFS and `/overlay` share one `13 MiB` pool. It still depends on the proprietary-driver kernel blocker.
