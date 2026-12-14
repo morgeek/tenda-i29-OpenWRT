@@ -47,6 +47,16 @@ static void test_json_escape_and_find(void)
 	assert(strcmp(val, "https://acme-v02.api.letsencrypt.org/acme/new-acct") == 0);
 	assert(json_find_first_array_str(dir, "authorizations", arr, sizeof(arr)) == 1);
 	assert(strcmp(arr, "https://acme.test/authz/123") == 0);
+
+	const char *nested_status =
+		"{\"authorizations\":[{\"challenges\":[{\"status\":\"pending\"}]}],"
+		"\"detail\":\"escaped \\\"status\\\": \\\"invalid\\\"\","
+		"\"status\":\"valid\"}";
+	assert(json_find_string(nested_status, "status", val, sizeof(val)) == 1);
+	assert(strcmp(val, "valid") == 0);
+	assert(json_find_string("{\"nested\":{\"status\":\"pending\"}}",
+	                        "status", val, sizeof(val)) == 0);
+	assert(val[0] == '\0');
 }
 
 static void test_dns01_challenge_parser(void)
@@ -239,6 +249,30 @@ static void test_config_and_jwk(void)
 	assert(strcmp(cfg.provider, "cloudflare") == 0);
 	assert(strcmp(cfg.zone_id, "z123") == 0);
 	assert(strcmp(cfg.api_token, "tok_abc") == 0);
+
+	/* A long API_TOKEN line is discarded as one physical line; the next valid
+	 * setting must not be parsed from one of its continuation chunks. */
+	{
+		char overlong[900];
+		char line[768];
+		FILE *fp = tmpfile();
+		int line_rc;
+		assert(fp != NULL);
+		memcpy(overlong, "API_TOKEN=", 10);
+		memset(overlong + 10, 'x', sizeof(overlong) - 11);
+		overlong[sizeof(overlong) - 1] = '\0';
+		fputs(overlong, fp);
+		fputs("\nENABLED=1\n", fp);
+		rewind(fp);
+		acme_cfg_init(&cfg);
+		while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
+			if (line_rc > 0)
+				acme_parse_config_line(line, &cfg);
+		}
+		fclose(fp);
+		assert(cfg.enabled == 1);
+		assert(cfg.api_token[0] == '\0');
+	}
 
 	char jwk[256];
 	assert(acme_build_jwk("XXXX", "YYYY", jwk, sizeof(jwk)) > 0);

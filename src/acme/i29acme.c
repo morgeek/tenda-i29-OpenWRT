@@ -156,6 +156,25 @@ static const char *skip_ws(const char *p)
 	return p;
 }
 
+static const char *skip_json_string(const char *p)
+{
+	if (!p || *p != '"')
+		return NULL;
+	p++;
+	while (*p) {
+		if (*p == '\\') {
+			if (!p[1])
+				return NULL;
+			p += 2;
+			continue;
+		}
+		if (*p == '"')
+			return p + 1;
+		p++;
+	}
+	return NULL;
+}
+
 static const char *read_json_str_at(const char *p, char *out, size_t out_sz)
 {
 	size_t o = 0;
@@ -190,27 +209,34 @@ static const char *read_json_str_at(const char *p, char *out, size_t out_sz)
 static const char *find_json_key_value(const char *json, const char *key)
 {
 	size_t klen;
-	const char *p = json;
-	int depth_quote = 0;
+	const char *p;
+	int depth = 1;
 
 	if (!json || !key || !*key)
 		return NULL;
+	p = skip_ws(json);
+	if (!p || *p != '{')
+		return NULL;
+	p++;
 	klen = strlen(key);
-	while (*p) {
-		if (*p == '\\' && depth_quote) {
-			p += p[1] ? 2 : 1;
+	while (*p && depth > 0) {
+		if (*p == '"') {
+			const char *end = skip_json_string(p);
+			if (!end)
+				return NULL;
+			if (depth == 1 && (size_t)(end - p - 2) == klen &&
+			    memcmp(p + 1, key, klen) == 0) {
+				const char *q = skip_ws(end);
+				if (*q == ':')
+					return skip_ws(q + 1);
+			}
+			p = end;
 			continue;
 		}
-		if (*p == '"') {
-			if (!depth_quote) {
-				if (strncmp(p + 1, key, klen) == 0 && p[1 + klen] == '"') {
-					const char *q = skip_ws(p + 2 + klen);
-					if (*q == ':')
-						return skip_ws(q + 1);
-				}
-			}
-			depth_quote = !depth_quote;
-		}
+		if (*p == '{' || *p == '[')
+			depth++;
+		else if (*p == '}' || *p == ']')
+			depth--;
 		p++;
 	}
 	return NULL;
@@ -1101,17 +1127,45 @@ static void print_cert_info_json(const acme_cert_info_t *ci)
 	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false");
 }
 
+/* Read one physical config line. Return 1 for a complete line, -1 for an
+ * over-long line that was discarded, and 0 at EOF. */
+static int read_config_line(FILE *fp, char *line, size_t line_sz)
+{
+	size_t len;
+	int c;
+
+	if (!fp || !line || line_sz < 2 || !fgets(line, (int)line_sz, fp))
+		return 0;
+	len = strlen(line);
+	if (len > 0 && line[len - 1] == '\n')
+		return 1;
+
+	/* A full buffer can still hold a complete final line or a line whose
+	 * newline is the next byte. Only discard it if more content follows. */
+	c = fgetc(fp);
+	if (c == EOF || c == '\n')
+		return 1;
+	while (c != EOF && c != '\n')
+		c = fgetc(fp);
+	fprintf(stderr, "i29acme: ignoring over-long config line\n");
+	line[0] = '\0';
+	return -1;
+}
+
 static int load_config(acme_cfg_t *cfg)
 {
 	FILE *fp;
 	char line[768];
+	int line_rc;
 
 	acme_cfg_init(cfg);
 	fp = fopen(ACME_CFG_PATH, "r");
 	if (!fp)
 		return -1;
-	while (fgets(line, sizeof(line), fp))
-		acme_parse_config_line(line, cfg);
+	while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
+		if (line_rc > 0)
+			acme_parse_config_line(line, cfg);
+	}
 	fclose(fp);
 	return 0;
 }
@@ -1123,6 +1177,7 @@ static int save_config_kid(const char *kid)
 	size_t cap = 4096, len = 0;
 	char line[768];
 	int replaced = 0;
+	int line_rc;
 
 	fp = fopen(ACME_CFG_PATH, "r");
 	if (!fp)
@@ -1133,7 +1188,9 @@ static int save_config_kid(const char *kid)
 		return -1;
 	}
 	buf[0] = '\0';
-	while (fgets(line, sizeof(line), fp)) {
+	while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
+		if (line_rc < 0)
+			continue;
 		if (strncmp(line, "KID=", 4) == 0) {
 			snprintf(line, sizeof(line), "KID=%s\n", kid);
 			replaced = 1;

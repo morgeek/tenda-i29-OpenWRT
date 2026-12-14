@@ -173,6 +173,7 @@ Measured `--analyze` output on `US_i29V1.0in_V1.0.0.8(1975)ORIG.bin`:
 ```sh
 python3 tools/build_pro_firmware.py --analyze US_i29V1.0in_V1.0.0.8_ORIG.bin
 # Set ROOT_PW >= 12 chars (or omit ROOT_PW to generate a random 16-char password printed once at build time)
-ROOT_PW='<Strong12CharPassword>' python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin
+# First build or download the MIPS32-BE i29prod binary to src/i29prod/i29prod.
+ROOT_PW='<Strong12CharPassword>' python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin --i29prod-bin src/i29prod/i29prod
 # Note: i29_pro.bin passes static CRC/uImage/SquashFS + CI synthetic rebuild checks (tests/test_firmware_build.py + tools/verify_core.py); end-to-end flash on hardware is not yet tested
 ```

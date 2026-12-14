@@ -9,11 +9,15 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest import mock
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 
 import build_pro_firmware as bpf  # noqa: E402
+import minify_pro  # noqa: E402
 
 
 def make_synthetic_uimage_kernel():
@@ -91,12 +95,64 @@ def make_synthetic_input_bin(td):
     return in_bin
 
 
+def test_minify_python_fallback():
+    with tempfile.TemporaryDirectory(prefix="i29_minify_fallback_") as td:
+        src = os.path.join(td, "src")
+        dst = os.path.join(td, "dst")
+        os.makedirs(src)
+        html = b"<pre>first  line\n    second</pre><textarea> a   b </textarea>\n"
+        js = b"const value = `first\n  // keep this template line\nlast`;\n"
+        css = b".a { color: red; }\n"
+        open(os.path.join(src, "index.html"), "wb").write(html)
+        open(os.path.join(src, "app.js"), "wb").write(js)
+        open(os.path.join(src, "app.css"), "wb").write(css)
+        log = StringIO()
+        with mock.patch.object(minify_pro.shutil, "which", return_value=None):
+            with redirect_stdout(log):
+                minify_pro.minify_dir(src, dst, use_esbuild=False)
+
+        assert open(os.path.join(dst, "index.html"), "rb").read() == html
+        assert open(os.path.join(dst, "app.js"), "rb").read() == js
+        assert open(os.path.join(dst, "app.css"), "rb").read() == b".a{color:red}\n"
+        assert "Fallback used:" in log.getvalue()
+        assert "HTML (copied unchanged)" in log.getvalue()
+        assert "JS (copied unchanged)" in log.getvalue()
+
+
+def test_firmware_builder_guards():
+    with tempfile.TemporaryDirectory(prefix="i29_builder_guards_") as td:
+        packages = os.path.join(td, "packages")
+        pro_dir = os.path.join(td, "luci-app-i29-pro", "www", "pro")
+        os.makedirs(packages)
+        os.makedirs(pro_dir)
+        open(os.path.join(packages, "fixture.ipk"), "wb").write(b"fixture")
+        open(os.path.join(pro_dir, "app.js"), "wb").write(b"app")
+        open(os.path.join(pro_dir, "app.js.map"), "wb").write(b"map")
+        open(os.path.join(pro_dir, "._AppleDouble"), "wb").write(b"metadata")
+
+        ipks, i29_files, _ = bpf.collect_repo_payload(td)
+        assert len(ipks) == 1
+        assert [os.path.basename(p) for p in i29_files] == ["app.js"]
+
+        try:
+            bpf.build("missing-input.bin", "unused-output.bin", td,
+                      "TestFirmwarePw123!", without_i29prod=False)
+        except SystemExit as exc:
+            assert "no i29prod binary found" in str(exc)
+        else:
+            raise AssertionError("builder must fail when i29prod is missing")
+        assert bpf.resolve_i29prod_binary(td, without_i29prod=True) is None
+
+
 def main():
     # rc.local hook injection: only the final top-level `exit 0` is replaced
     rc_in = "#!/bin/sh\nif [ -f /x ]; then\n\texit 0\nfi\nexit 0 \n"
     rc_out = bpf.inject_rc_local_hook(rc_in, "HOOK\nexit 0")
     assert rc_out == "#!/bin/sh\nif [ -f /x ]; then\n\texit 0\nfi\nHOOK\nexit 0\n", repr(rc_out)
     assert bpf.inject_rc_local_hook("#!/bin/sh\n", "HOOK\nexit 0").endswith("HOOK\nexit 0\n")
+
+    test_minify_python_fallback()
+    test_firmware_builder_guards()
 
     for tool in ("unsquashfs", "mksquashfs"):
         if not shutil.which(tool):
@@ -106,7 +162,8 @@ def main():
         in_bin = make_synthetic_input_bin(td)
         out_bin = os.path.join(td, "synthetic_pro.bin")
 
-        bpf.build(in_bin, out_bin, REPO_ROOT, "TestFirmwarePw123!", keep_telnet=False, i29prod_bin=None)
+        bpf.build(in_bin, out_bin, REPO_ROOT, "TestFirmwarePw123!", keep_telnet=False,
+                  i29prod_bin=None, without_i29prod=True)
 
         # Verify output container, CRCs, kernel identity, and SquashFS header
         subprocess.run([sys.executable, os.path.join(REPO_ROOT, "tools/verify_core.py"), out_bin], check=True)
@@ -120,6 +177,9 @@ def main():
         ex_dir = os.path.join(td, "out_rootfs")
         open(sq_out, "wb").write(raw_out[bpf.KERN_END:])
         subprocess.run(["unsquashfs", "-no-xattrs", "-d", ex_dir, sq_out], check=True)
+
+        assert not os.path.lexists(os.path.join(ex_dir, "usr/sbin/i29prod"))
+        assert not os.path.lexists(os.path.join(ex_dir, "etc/rc.d/S60i29prod"))
 
         for purged in ("usr/sbin/httpd", "www/web", "bin/ucloud", "bin/ate"):
             assert not os.path.lexists(os.path.join(ex_dir, purged)), f"Bloat survived purge: {purged}"

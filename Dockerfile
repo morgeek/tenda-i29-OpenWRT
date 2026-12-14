@@ -15,4 +15,5 @@ COPY . /work
 #   docker run --rm -v "$PWD/../:/data" -e TELNET_PW=ChangeMeStrongPass12 i29-builder \
 #     python3 -I build_final.py /data/ORIG.bin /data/telnet_b256.bin
 #   docker run --rm -v "$PWD/../:/data" -e ROOT_PW=ChangeMeStrongPass12 i29-builder \
-#     python3 tools/build_pro_firmware.py --build /data/ORIG.bin /data/i29_pro.bin
+#     python3 tools/build_pro_firmware.py --build /data/ORIG.bin /data/i29_pro.bin --i29prod-bin /data/i29prod
+#   (Supply a separately built MIPS32-BE i29prod binary at /data/i29prod.)

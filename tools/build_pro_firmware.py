@@ -193,7 +193,8 @@ def inject_rc_local_hook(rc_txt, hook):
 def collect_repo_payload(repo_root):
     ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk"))
     i29_files = sorted(
-        p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True) if os.path.isfile(p)
+        p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True)
+        if os.path.isfile(p) and not os.path.basename(p).startswith("._") and not p.endswith(".map")
     )
     hg = os.path.join(repo_root, "tools", "i29-health-guard.sh")
     if not ipks:
@@ -307,7 +308,34 @@ def md5_crypt_pw(pw):
     return out
 
 
-def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=None):
+def resolve_i29prod_binary(repo_root, i29prod_bin=None, without_i29prod=False):
+    if without_i29prod:
+        if i29prod_bin:
+            sys.exit("ERR: --i29prod-bin and --without-i29prod cannot be used together")
+        return None
+
+    prod_src = i29prod_bin
+    if prod_src:
+        if not os.path.isfile(prod_src):
+            sys.exit(f"ERR: i29prod binary not found: {prod_src}")
+    else:
+        for cand in ("src/i29prod/i29prod", "bin/i29prod"):
+            cp = os.path.join(repo_root, cand)
+            if os.path.isfile(cp):
+                prod_src = cp
+                break
+
+    if not prod_src:
+        sys.exit("ERR: no i29prod binary found; build it or pass --i29prod-bin, or explicitly pass --without-i29prod")
+
+    assert_elf32_be_no_mips16(prod_src)
+    return prod_src
+
+
+def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=None,
+          without_i29prod=False):
+    prod_src = resolve_i29prod_binary(repo_root, i29prod_bin, without_i29prod)
+
     for tool in ("unsquashfs", "mksquashfs"):
         if not shutil.which(tool):
             sys.exit(f"ERR: `{tool}` not found in PATH. Run `--build` on Linux (or Docker/multipass) with squashfs-tools.")
@@ -414,15 +442,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             shutil.copy2(ap_mod_sh, ap_dst)
             os.chmod(ap_dst, 0o755)
 
-        prod_src = i29prod_bin
-        if not prod_src:
-            for cand in ("src/i29prod/i29prod", "bin/i29prod"):
-                cp = os.path.join(repo_root, cand)
-                if os.path.isfile(cp):
-                    prod_src = cp
-                    break
-        if prod_src and os.path.isfile(prod_src):
-            assert_elf32_be_no_mips16(prod_src)
+        if prod_src:
             pdst = os.path.join(rootfs, "usr/sbin/i29prod")
             os.makedirs(os.path.dirname(pdst), exist_ok=True)
             shutil.copy2(prod_src, pdst)
@@ -684,7 +704,9 @@ def main():
     mode.add_argument("--build", nargs=2, metavar=("IN_BIN", "OUT_BIN"), help="Build clean Pro .bin (Linux unsquashfs+mksquashfs)")
     ap.add_argument("--root-pw", default=os.environ.get("ROOT_PW", ""), help="Root password in built firmware (>= 12 chars; random 16-char generated if omitted)")
     ap.add_argument("--keep-telnet", action="store_true", help="Keep Telnet enabled in built firmware")
-    ap.add_argument("--i29prod-bin", default=None, help="Path to prebuilt MIPS32-BE i29prod binary")
+    prod_mode = ap.add_mutually_exclusive_group()
+    prod_mode.add_argument("--i29prod-bin", default=None, help="Path to prebuilt MIPS32-BE i29prod binary")
+    prod_mode.add_argument("--without-i29prod", action="store_true", help="Explicitly build without the i29prod daemon")
     args = ap.parse_args()
 
     if args.analyze:
@@ -698,7 +720,8 @@ def main():
             alphabet = string.ascii_letters + string.digits
             pw = "".join(secrets.choice(alphabet) for _ in range(16))
             print(f"Generated one-time root password: {pw}")
-        build(args.build[0], args.build[1], repo_root, pw, args.keep_telnet, args.i29prod_bin)
+        build(args.build[0], args.build[1], repo_root, pw, args.keep_telnet,
+              args.i29prod_bin, args.without_i29prod)
 
 
 if __name__ == "__main__":
