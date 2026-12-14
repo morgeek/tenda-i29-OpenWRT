@@ -38,10 +38,15 @@ BASE_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 
 echo "=== 1. Backing up factory configs ==="
 mkdir -p /root/factory_backup
-[ -f /etc/config/wireless.factory.bak ] || cp -p /etc/config/wireless /etc/config/wireless.factory.bak
+# Each backup is optional: a missing source (no crontab yet, no wireless config) must not
+# abort the whole install under `set -e`.
+backup_once() { # $1 = source, $2 = backup copy
+	[ -f "$2" ] || [ ! -f "$1" ] || cp -p "$1" "$2"
+}
+backup_once /etc/config/wireless /etc/config/wireless.factory.bak
 [ -f /root/factory_backup/rcd.list ] || ls -la /etc/rc.d/ > /root/factory_backup/rcd.list
-[ -f /root/factory_backup/crontab.root ] || cp -p /etc/crontabs/root /root/factory_backup/crontab.root
-[ -f /root/factory_backup/rc.local ] || cp -p /etc/rc.local /root/factory_backup/rc.local
+backup_once /etc/crontabs/root /root/factory_backup/crontab.root
+backup_once /etc/rc.local /root/factory_backup/rc.local
 
 echo "=== 2. Installing Core Pro + LuCI + Material + mbedtls HTTPS packages ==="
 # First deployment from stock: package defaults replace vendor configs (rpcd, uhttpd, luci...).
@@ -97,7 +102,7 @@ for s in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/30_luci-theme-bootst
 	[ -f "$s" ] && sh "$s" && rm -f "$s"
 done
 
-ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
+[ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ] && ln -s /var/run/ubus/ubus.sock /var/run/ubus.sock  # never clobber a real socket
 grep -q '/var/run/ubus.sock' /etc/rc.local || \
 	sed -i '/^exit 0/i [ -e /var/run/ubus.sock ] || ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock' /etc/rc.local
 grep -q 'i29-health-guard.sh --hw-only' /etc/rc.local || \
@@ -134,8 +139,10 @@ if [ "$DEBLOAT" = "1" ]; then
 		[ -x "/etc/init.d/$svc" ] && /etc/init.d/$svc disable && /etc/init.d/$svc stop || true
 	done
 	rm -f /etc/crontabs/root_tmp
-	grep -v -E 'check_ucloud_process\.sh|check_wifi_cfg_process\.sh' /etc/crontabs/root > /etc/crontabs/root.new && \
+	if [ -f /etc/crontabs/root ]; then
+		grep -v -E 'check_ucloud_process\.sh|check_wifi_cfg_process\.sh' /etc/crontabs/root > /etc/crontabs/root.new || true
 		mv /etc/crontabs/root.new /etc/crontabs/root && /etc/init.d/cron restart
+	fi
 fi
 
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
