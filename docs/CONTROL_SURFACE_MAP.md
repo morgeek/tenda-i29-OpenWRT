@@ -218,3 +218,83 @@ cp /sys/firmware/fdt /tmp/i29.dtb 2>/dev/null && ls -l /tmp/i29.dtb
 
 - Anything that raises TX power or opens channels beyond the EU/FR regulatory limits.
 - Writing `mtd1`–`mtd4` before A1 exists and a full verified backup has been read back through it.
+
+---
+
+## 5. Read-only probe results — 2026-12-14 (live device + existing dumps)
+
+Run from the maintainer's Mac over `ssh i29`. Nothing written to flash, nothing installed, no
+reboot; the only router-side write was `/tmp/i29.dtb` (RAM, copied out then deleted). MTDs read
+through `/dev/mtdNro`. Raw outputs (probe logs, DTB, env copies, calibration, `mtlk.ko`) stay on
+the Mac in `~/Desktop/i29-dumps/probe-2026-12-14/`, **not in Git**. Static U-Boot findings are
+from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
+
+### A2 — U-Boot environment read from Linux ✔
+
+- Live `mtd2`/`mtd3` are byte-identical to the 2026-12-12 dumps (env unchanged).
+- Format: redundant env, `0x2000` bytes; CRC32 (big-endian) at `0x0` over `0x5..0x2000`, flag byte
+  at `0x4`. Copy **A**: CRC valid (`0xc5f494e6`), flag `0x12`, **active**, 92 variables.
+  Copy **B**: CRC valid (`0xd1c8b12a`), flag `0x03`, older.
+- Values: `bootcmd=run flash_flash`, `bootdelay=5`, `ethact=GRX500-Switch`, `ipaddr=192.168.1.1`,
+  `serverip=192.168.1.66`, `loadaddr=0x80800000`. **Absent:** `netretry`, `ethprime`, `bootargs`.
+- `addmisc` builds the kernel command line and hard-codes `mem=128M@512M`. Variables `mem=224M`
+  and `phym=224M` exist but nothing uses them.
+- The stock rootfs already ships an env writer: `/usr/sbin/uboot_env --set` (**not run**).
+- Static, network boot: hush parser present (`&&`, `if/then/else` work). A failed `tftpboot`
+  returns an error to the shell (`netboot_common` @ `0xa0405358` returns -1 when `net_loop` < 0).
+  No `netretry` → no second attempt; timeout ≈ 5 s × 10 ≈ 50 s, then failure. Only **GSWIP-L** is
+  initialised (consistent with the T21 live test: the port on switch L, `eth0_4`, is the U-Boot
+  port). `bootm` rejects a bad header/CRC and returns; a failure **during decompression hangs**
+  ("Must RESET board", power-cycle needed).
+- Therefore `tftpboot 0x80800000 test.uImage && run addmisc && bootm 0x80800000; run flash_flash`
+  falls back to flash when no TFTP server answers or the image is rejected. **Putting it in
+  `bootcmd` is a flash write** (env). Proposed method, not done: write the new env into copy **B**
+  with flag `0x13` (newer than A), keep **A** untouched as the fallback copy; prerequisite still
+  recommended: A1 (SPI backup).
+
+### A3 — RAM ✔ (static) / to confirm on the chip
+
+- U-Boot does **not** probe DDR: `initdram` @ `0xa0401318` returns a hard-coded **224 MiB**
+  (128 MiB when the CPU is not CPS).
+- The 32 MiB above it (physical `0x0E000000`) are reserved for the 4Kec boot-core kernel
+  (`run_bootcore`), which `bootcmd` never starts.
+- Inference: **256 MiB physical DDR**; to be confirmed by reading the DRAM chip marking.
+- The DTB's 480 MiB is the generic reference-board value, not a measurement.
+- Linux could go from 128 to **224 MiB** (`mem=224M@512M`, +96 MiB). Safe test: boot via TFTP
+  (A2) with that `bootargs`, never by editing `addmisc` first. Unknown: whether CBM/PPA/WAV buffers
+  assume the 128 MiB layout.
+
+### A4 — Secure boot ✔ (static, no evidence)
+
+- `mtd1` starts with a boot-ROM header and a DDR init table; no RSA/OTP/signature material found.
+  No sign of an enforced signed boot.
+
+### A5 / A6 — Kernel code execution
+
+- **kexec absent:** `sys_kexec_load` aliases `sys_ni_syscall`.
+- **Own modules very likely loadable:** `modules_disabled=0`; Tenda's `mtlk.ko` carries **no
+  vermagic and no signature**; toolchain known (OpenWrt GCC 8.3.0, musl). No `/proc/config.gz`.
+- `kptr_restrict=0`, `/dev/mem` present, debugfs mounted. `td_multiap_steer` debug logs flood
+  `dmesg`.
+- Next (not done): a "hello" module built for 4.9.206 MIPS32-BE, loaded with `insmod` from `/tmp`
+  (RAM only, gone at reboot).
+
+### A7 / A8 / A10 — Hardware inventory
+
+- **Two WAV600 chips, `8086:09d0`**, one per PCIe port (this answers the open "PCI ID" question of
+  `KERNEL_FEASIBILITY_G1.md` step 6; `09d0` is the ID the 6.12 `wave600_wifi` driver knows, the
+  `gen6`/`gen6b` firmware question remains). SHA-256 of the 25 files in `/lib/firmware` recorded
+  in the local probe log.
+- Calibration `mtd4`: only 563 bytes used: gzip → tar → tar → `cal_wlan0.bin` (2048 B), identical
+  to `/tmp/wlanconfig`. **No MAC address in `mtd4`.** `cal_wlan2.bin` is a link to a missing file.
+- **Three hardware watchdogs** (timeouts 30 s, 3 s, 3 s): any custom kernel must feed them.
+- 25 controllable LEDs; GPIO 450 = reset button; USB VBUS GPIOs identified. DTB extracted
+  (binary, `dtc` not yet run).
+- CPU: 4 VPEs; Linux uses 3, the 4th runs the MPE firmware.
+
+### Next steps (each needs the maintainer's go-ahead)
+
+1. A1: SPI flash backup with a SOIC-8 clip; read the DRAM chip marking at the same time.
+2. A2+A3: write env copy B (flag `0x13`) for a TFTP boot with flash fallback, first test kernel =
+   the stock kernel with `mem=224M@512M`. Cable on the switch-L port.
+3. A5: "hello" kernel module loaded from `/tmp`.
