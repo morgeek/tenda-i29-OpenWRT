@@ -1,8 +1,10 @@
 /* Service Worker for Morgeek's i29 Pro PWA */
 'use strict';
 
-var CACHE = 'i29pro-v4.2.1';
+var CACHE = 'i29pro-v4.2.2';
 var ASSETS = ['./', 'index.html', 'style.css', 'theme-init.js', 'i18n.js', 'app.js', 'manifest.json', 'icon.svg'];
+// Absolute paths of the app shell; nothing else is ever cached.
+var ASSET_PATHS = ASSETS.map(function (a) { return new URL(a, self.registration.scope).pathname; });
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
@@ -14,22 +16,30 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
+/*
+ * Network-first for the app shell, cache only as an offline fallback (router
+ * rebooting/unreachable). On a LAN the extra round-trip is negligible, and a firmware
+ * upgrade is picked up on the very next load instead of serving the previous
+ * app.js/i18n.js (possibly mixed versions) until a second reload.
+ * Authenticated endpoints (/ubus, /cgi-bin/) are never handled here.
+ */
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf('/ubus') !== -1 || url.pathname.indexOf('/cgi-bin/') !== -1) return;
+  if (ASSET_PATHS.indexOf(url.pathname) === -1) return;
   e.respondWith(
-    caches.match(req).then(function (cached) {
-      var net = fetch(req).then(function (resp) {
-        if (resp && resp.status === 200) {
-          var copy = resp.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        }
-        return resp;
-      }).catch(function () { return cached; });
-      return cached || net;
+    fetch(req).then(function (resp) {
+      if (resp && resp.ok && resp.type === 'basic') {
+        var copy = resp.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      }
+      return resp;
+    }).catch(function () {
+      return caches.match(req, { ignoreSearch: true }).then(function (cached) {
+        return cached || Response.error();
+      });
     })
   );
 });

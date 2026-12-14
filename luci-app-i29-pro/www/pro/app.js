@@ -324,13 +324,16 @@
     });
   }
 
-  function ubusRpc(sid, obj, method, params) {
+  function ubusRpc(sid, obj, method, params, timeoutMs) {
     var t0 = performance.now();
+    var ctl = (timeoutMs && window.AbortController) ? new AbortController() : null;
+    var tmr = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs) : null;
     return fetch('/ubus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params || {}] })
-    }).then(function (r) {
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params || {}] }),
+      signal: ctl ? ctl.signal : undefined
+    }).finally(function () { if (tmr) clearTimeout(tmr); }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function (j) {
@@ -377,8 +380,8 @@
     $('login-pass').focus();
   }
 
-  function callApi(method, params) {
-    return ubusRpc(state.sid, 'i29pro', method, params).then(function (res) {
+  function callApi(method, params, timeoutMs) {
+    return ubusRpc(state.sid, 'i29pro', method, params, timeoutMs).then(function (res) {
       // Backend refuses admin methods for sessions that did not pass 2FA (e.g. 2FA was
       // enabled from another browser): force a fresh login with the TOTP code.
       if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
@@ -393,9 +396,9 @@
     });
   }
 
-  function callFast() {
-    if (!state.useC) return callApi('getFastStatus');
-    return ubusRpc(state.sid, 'i29prod', 'getFast').then(function (res) {
+  function callFast(timeoutMs) {
+    if (!state.useC) return callApi('getFastStatus', undefined, timeoutMs);
+    return ubusRpc(state.sid, 'i29prod', 'getFast', undefined, timeoutMs).then(function (res) {
       $('live-ms').textContent = 'C \u2022 ' + res.ms + ' ms';
       $('live-pill').classList.remove('is-err');
       return res.data;
@@ -405,7 +408,7 @@
         throw e;
       }
       state.useC = false;
-      return callApi('getFastStatus');
+      return callApi('getFastStatus', undefined, timeoutMs);
     });
   }
 
@@ -916,7 +919,8 @@
     var rows = ['timestamp,eth1_mbps,wifi5g_mbps,wifi24g_mbps,temp_c,cpu_pct,gw_ms,wan_ms'];
     var n = (h.ts || []).length;
     for (var i = 0; i < n; i++) {
-      var iso = h.ts[i] ? new Date(h.ts[i] * 1000).toISOString() : '';
+      // state.hist.ts already holds milliseconds (hydrateHistory stores ts*1000, pushHistory Date.now())
+      var iso = h.ts[i] ? new Date(h.ts[i]).toISOString() : '';
       rows.push([iso, h.eth1[i] || 0, h.w5g[i] || 0, h.w24g[i] || 0, h.temp[i] || 0, h.cpu[i] || 0, h.gw_ms[i] || 0, h.wan_ms[i] || 0].join(','));
     }
     var blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
@@ -2370,7 +2374,10 @@
       mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-ok' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
     }
     if (!form || !dm) return;
-    if (!force && form.contains(document.activeElement)) return;
+    // Never overwrite the user's unsaved edits with polled values (the 3 s refresh used to
+    // reset a freshly selected "router" mode back to "ap" as soon as focus left the form).
+    if (!force && (state.dmDirty || form.contains(document.activeElement))) return;
+    state.dmDirty = false;
     $('dm-mode').value = (dm.mode === 'router') ? 'router' : 'ap';
     $('dm-ap-proto').value = (dm.lan_proto === 'dhcp') ? 'dhcp' : 'static';
     $('dm-ap-ip').value = dm.lan_ip || '';
@@ -2876,14 +2883,19 @@
       if ($('reconn-sec')) $('reconn-sec').textContent = String(Math.max(1, Math.round((Date.now() - state.failSince) / 1000)));
     }
   }
+  var POLL_FAST_TIMEOUT_MS = 8000, POLL_FULL_TIMEOUT_MS = 15000;
   function refreshAll(full) {
     if (!state.sid) return;
+    // Periodic ticks never stack: while the router is slow (scan, heavy getStatus) a new
+    // request every 3 s used to pile up and let stale responses overwrite fresh data.
+    if (!full && state.pollBusy) return;
     var needFull = full || (state.tick % 10 === 0);
     if (full || (state.tick % 20 === 0)) state.useC = true;
     state.tick++;
-    var req = needFull ? callApi('getStatus') : callFast();
-    req.then(onPollOk).catch(onPollErr);
-    if (full && state.useC) callFast().then(onPollOk).catch(function () {});
+    var req = needFull ? callApi('getStatus', undefined, POLL_FULL_TIMEOUT_MS) : callFast(POLL_FAST_TIMEOUT_MS);
+    state.pollBusy = true;
+    req.then(onPollOk).catch(onPollErr).then(function () { state.pollBusy = false; });
+    if (full && state.useC) callFast(POLL_FAST_TIMEOUT_MS).then(onPollOk).catch(function () {});
   }
 
   function startPolling() {
@@ -2892,7 +2904,7 @@
       if (!state.paused && document.visibilityState === 'visible') refreshAll(false);
     }, 3000);
   }
-  function stopPolling() { if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+  function stopPolling() { if (state.timer) { clearInterval(state.timer); state.timer = null; } state.pollBusy = false; }
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && state.sid && !state.paused) refreshAll(false);
@@ -3087,7 +3099,13 @@
   });
   $('cli-export-btn').addEventListener('click', function () {
     var stas = (state.lastData && state.lastData.stations) || [], names = getSavedNames();
-    var csvEsc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    // Neutralise spreadsheet formulas (CSV injection): a hostname/alias/SSID starting with
+    // = + - @ TAB CR would otherwise be evaluated by Excel/LibreOffice when opened.
+    var csvEsc = function (v) {
+      var s = String(v == null ? '' : v);
+      if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;  // keep -55 dBm numeric
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
     var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'RF_Score', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Live_RX_Mbps', 'Live_TX_Mbps', 'Connected_Sec'].join(',')];
     stas.forEach(function (s) {
       var hostFmt = fmtClientHost(s.hostname);
@@ -3624,6 +3642,9 @@
   if ($('dm-wan-vlan')) $('dm-wan-vlan').addEventListener('input', syncDeviceModeFields);
   if ($('dm-lan-vlan')) $('dm-lan-vlan').addEventListener('input', syncDeviceModeFields);
   if ($('mode-cfg-form')) {
+    ['input', 'change'].forEach(function (ev) {
+      $('mode-cfg-form').addEventListener(ev, function () { state.dmDirty = true; });
+    });
     $('mode-cfg-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var mode = $('dm-mode').value;
@@ -3657,7 +3678,7 @@
         if (!yes) return;
         callApi('setDeviceMode', payload).then(function (r) {
           toast(r.ok ? t('toast_dm_ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
+          if (r.ok) { state.dmDirty = false; refreshAll(true); loadNetworkAndRoutes(); }
         });
       });
     });

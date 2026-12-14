@@ -83,7 +83,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
   1. Line 486: update `/etc/hotplug.d/net/99-i29-rps` check from `[ "$ACTION" = "add" ] || exit 0` to `[ "$ACTION" = "add" ] || [ "$ACTION" = "move" ] || exit 0` to match live deployment scripts.
   2. Ensure `etc/config/firewall` (when present in SquashFS) includes `/etc/firewall.user` (`i29_ratelimit`) and closes wide-open `guest` zone defaults before enabling Guest/IoT Wi-Fi.
   3. Fail closed if `i29prod` binary is missing during `--build` unless an explicit `--without-i29prod` flag is passed (prevents silently shipping an image without the native C daemon).
-  4. Verify `collect_repo_payload()` never embeds `._*` AppleDouble files or `.map` files into `/www/pro/` (`sw.js` `CACHE = 'i29pro-v4.2.1'`).
+  4. Verify `collect_repo_payload()` never embeds `._*` AppleDouble files or `.map` files into `/www/pro/` (`sw.js` `CACHE = 'i29pro-v4.2.2'`).
 
 ### T5 (`P1`) — Turnkey `Dockerfile` + GHCR Builder Image & User Wrapper
 - **Current state:** [`Dockerfile`](../Dockerfile) uses `debian:bookworm-slim` without `nodejs`/`esbuild`, without `file`/`binutils`, and without building or bundling the MIPS32-BE `i29prod` binary.
@@ -97,7 +97,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
 ### T6 (`P1`) — Expand Synthetic Firmware CI Tests (`tests/test_firmware_build.py`)
 - Update [`tests/test_firmware_build.py`](../tests/test_firmware_build.py) to also verify:
   1. `--i29prod-bin` mode with a minimal synthetic ELF32-BE non-MIPS16 stub binary → `usr/sbin/i29prod` (`0755`) and `etc/rc.d/S60i29prod` exist in SquashFS.
-  2. `usr/sbin/dnsmasq` (`2.90`), `usr/bin/iperf3` (`3.17.1`), `www/pro/sw.js` (`i29pro-v4.2.1`), `etc/rc.d/S09i29-rollback`, `etc/sysctl.d/99-i29-pro.conf`, `etc/firewall.user` (`i29_ratelimit`), `etc/uci-defaults/99-i29-pro-init`, `etc/config/luci` (`Material`), stubbed `etc/sh/iw_scan.sh` (`exit 0`), cleaned `etc/crontabs/root`, and neutralized `lib/netifd/wireless/mac80211.sh` (with `sBfMode 4` still present).
+  2. `usr/sbin/dnsmasq` (`2.90`), `usr/bin/iperf3` (`3.17.1`), `www/pro/sw.js` (`i29pro-v4.2.2`), `etc/rc.d/S09i29-rollback`, `etc/sysctl.d/99-i29-pro.conf`, `etc/firewall.user` (`i29_ratelimit`), `etc/uci-defaults/99-i29-pro-init`, `etc/config/luci` (`Material`), stubbed `etc/sh/iw_scan.sh` (`exit 0`), cleaned `etc/crontabs/root`, and neutralized `lib/netifd/wireless/mac80211.sh` (with `sBfMode 4` still present).
   3. Zero `._*` AppleDouble files anywhere in extracted `out_rootfs`.
 
 ### T7 (`P2`) — Deterministic SquashFS & `xdelta3` Patch Tooling (Channel C)
