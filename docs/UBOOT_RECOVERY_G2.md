@@ -218,6 +218,15 @@ starts. → the listener is reachable **only through the PoE socket**.
   `do_flash` / `run_command("sf …")` **never called** (high confidence): a lone request is safe and
   only needs a power cycle.
 
+**Tools (in Git):** [`tools/tenda_probe.py`](../tools/tenda_probe.py) (macOS, BPF) and
+[`tools/tenda_probe_linux.py`](../tools/tenda_probe_linux.py) (Linux, `AF_PACKET`) can only emit the
+type-1 request (no `0x5252`, no type 2/4/5) and also accept an ack with EtherType `0x0000`;
+[`tools/emu_uboot.py`](../tools/emu_uboot.py) reproduces the emulation from the maintainer's own
+dump (`uboot_main.bin` + `syms.json`, never committed). Emulated result for a lone request, unicast
+and broadcast alike: state 0 → 6, ack 52 bytes type `0x0d` EtherType `0x0000` at 0 ms, 4 × 15 s
+timeouts, `Upgrade overtime` at 60 s, type `0x05` sent, `upgrade_led_on`; flash-path functions hit:
+none.
+
 **Remaining to prove on hardware:** the handshake through the PoE socket's data path, then a full
 transfer of the factory image. Until then the `AGENTS.md` byte-identical kernel rule stays.
 
