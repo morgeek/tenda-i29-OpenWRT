@@ -103,12 +103,13 @@ patches are the candidate). **i29-specific blockers to check first:**
 |---|---|---|---|
 | 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
 | 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
-| 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Open** — [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md), worktree `../i29-agents/T21-uboot-recovery`; needs the maintainer's read-only `mtd1-3` dumps. |
-| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. Next: same workflow with a trimmed i29 config (no NAND/UBI/USB, drivers as modules); if still > 2 MiB, re-partition (needs T21). |
+| 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Delivered** — see the "U-Boot analysis (T21)" row below and [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) (guide: [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md)). |
+| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. Next: same workflow with a trimmed i29 config (no NAND/UBI/USB, drivers as modules); if still > 2 MiB, re-partition (needs T21). **Known workflow bug:** the `vmlinux.bin` LZMA measurement in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml) is a no-op (that file is not produced by the target); fix it in the trimmed-config run. |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead (next session) | To do. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | To do after 4–5. |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
 | — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
+| — | Rebuild budget and `/overlay` audit | Maintainer's agent | **Delivered** (`1ac8e77`, [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6): repacked Pro SquashFS ~7.8 MiB (stock 8.75), floor with Wi-Fi 6 + PPA ~6.0 MiB; orphan libraries (`libstdc++`, `libcloud`, `libsqlite3`/`libdbapi`) are purge candidates. Input for M6 and for any re-partition. |
 
 **Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
 stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.
