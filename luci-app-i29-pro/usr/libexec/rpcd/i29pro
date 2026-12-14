@@ -12,9 +12,11 @@ local function writefile_atomic(path, val, mode)
 	local tmp = path .. ".tmp"
 	local f = io.open(tmp, "w")
 	if not f then return false end
+	-- Restrict permissions while the file is still empty, so a secret is never
+	-- briefly readable with the default umask (0644).
+	if mode then fs.chmod(tmp, mode) end
 	f:write(val)
 	f:close()
-	if mode then fs.chmod(tmp, mode) end
 	return os.rename(tmp, path) and true or false
 end
 
@@ -77,6 +79,27 @@ local ALLOW_RESTORE_PREFIX = {
 local function restore_safe_name(p)
 	return type(p) == "string" and p:match("^[%w%._%-/]+$") ~= nil
 		and p:sub(1, 1) ~= "/" and not p:find("..", 1, true) and not p:find("//", 1, true)
+end
+
+local RESTORE_SECRET_REL = {
+	["etc/dropbear/authorized_keys"] = true, ["etc/i29pro_metrics.token"] = true,
+	["etc/i29pro_webhook.url"] = true, ["etc/i29pro_totp.secret"] = true,
+	["etc/i29pro_fleet.json"] = true
+}
+
+-- File mode (nixio decimal-octal notation) for a restored file: secrets are always
+-- 0600; otherwise keep the mode of the file being replaced (e.g. executable hooks),
+-- defaulting to 0755 for hook scripts and 0644 for everything else.
+local function restore_file_mode(rel, cur_modedec)
+	if RESTORE_SECRET_REL[rel] or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/" then
+		return 600
+	end
+	local cur = tonumber(cur_modedec)
+	if cur and cur >= 400 and cur <= 777 then return cur end
+	if rel:sub(1, 14) == "etc/rc.button/" or rel:sub(1, 14) == "etc/hotplug.d/" or rel == "etc/rc.local" then
+		return 755
+	end
+	return 644
 end
 
 local function restore_allowed_rel(p)
@@ -2178,7 +2201,8 @@ local methods = {
 			if #present == 0 then
 				return { ok = false, error = "No configuration files found" }
 			end
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C / -czf " .. out_tgz .. " " .. table.concat(present, " ") .. " 2>/dev/null")
+			-- The archive holds every secret (PSKs, tokens, TOTP, ACME keys): umask 077.
+			os.execute("umask 077; PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C / -czf " .. out_tgz .. " " .. table.concat(present, " ") .. " 2>/dev/null")
 			local st = fs.stat(out_tgz)
 			local sz = (st and st.size) or 0
 			if sz <= 0 then
@@ -2870,8 +2894,7 @@ local methods = {
 			else
 				return { ok = false, error = "Invalid action (expected 'add' or 'remove')" }
 			end
-			writefile_atomic(ak_path, (#keys > 0 and (table.concat(keys, "\n") .. "\n") or ""))
-			os.execute("chmod 600 " .. ak_path)
+			writefile_atomic(ak_path, (#keys > 0 and (table.concat(keys, "\n") .. "\n") or ""), 600)
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, count = #keys }
 		end
@@ -3257,7 +3280,7 @@ local methods = {
 			end
 			local tgz = "/tmp/i29_restore.tar.gz"
 			local stage = "/tmp/i29_restore_stage"
-			writefile_atomic(tgz, raw)
+			writefile_atomic(tgz, raw, 600)
 			local list_out = exec_out("tar -tvzf " .. tgz)
 			if list_out == "" then
 				fs.remove(tgz)
@@ -3329,14 +3352,12 @@ local methods = {
 					if not fs.stat(parent) and not (fs.mkdirr and fs.mkdirr(parent)) then
 						return false, "Failed to create " .. parent
 					end
-					if not writefile_atomic(dst, data) then
+					local cur_st = fs.stat(dst)
+					if not writefile_atomic(dst, data, restore_file_mode(rel, cur_st and cur_st.modedec)) then
 						return false, "Failed to write " .. dst
 					end
-					if rel == "etc/dropbear/authorized_keys" or rel == "etc/i29pro_metrics.token" or rel == "etc/i29pro_webhook.url" or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/" then
-						if rel:sub(1, 12) == "etc/i29acme/" then
-							fs.chmod("/etc/i29acme", 700)
-						end
-						fs.chmod(dst, 600)
+					if rel:sub(1, 12) == "etc/i29acme/" then
+						fs.chmod("/etc/i29acme", 700)
 					end
 					copied = copied + 1
 					return true
@@ -3381,13 +3402,12 @@ local methods = {
 			do_config_guard("arm")
 			local cur_c = fs.readfile("/etc/uhttpd.crt")
 			local cur_k = fs.readfile("/etc/uhttpd.key")
-			if cur_c then writefile_atomic("/etc/uhttpd.crt.bak", cur_c) end
-			if cur_k then writefile_atomic("/etc/uhttpd.key.bak", cur_k) end
-			if not writefile_atomic("/etc/uhttpd.crt", cert .. (cert:sub(-1) == "\n" and "" or "\n")) or
-			   not writefile_atomic("/etc/uhttpd.key", key .. (key:sub(-1) == "\n" and "" or "\n")) then
+			if cur_c then writefile_atomic("/etc/uhttpd.crt.bak", cur_c, 644) end
+			if cur_k then writefile_atomic("/etc/uhttpd.key.bak", cur_k, 600) end
+			if not writefile_atomic("/etc/uhttpd.crt", cert .. (cert:sub(-1) == "\n" and "" or "\n"), 644) or
+			   not writefile_atomic("/etc/uhttpd.key", key .. (key:sub(-1) == "\n" and "" or "\n"), 600) then
 				return { ok = false, error = "Failed to write /etc/uhttpd.{crt,key}" }
 			end
-			os.execute("chmod 644 /etc/uhttpd.crt && chmod 600 /etc/uhttpd.key")
 			fs.remove("/tmp/i29_slow.json")
 			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/uhttpd restart) >/dev/null 2>&1 </dev/null &")
 			return { ok = true, guard_armed = true }
@@ -4921,6 +4941,7 @@ elseif arg[1] == "--export-test" then
 		valid_cpu_profile   = valid_cpu_profile,
 		redact_cfg_line     = redact_cfg_line,
 		restore_allowed_rel = restore_allowed_rel,
+		restore_file_mode   = restore_file_mode,
 		base32_encode       = base32_encode,
 		base32_decode       = base32_decode,
 		totp_code_for_step  = totp_code_for_step,
