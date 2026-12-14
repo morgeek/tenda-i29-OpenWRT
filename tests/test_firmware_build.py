@@ -159,6 +159,57 @@ def test_firmware_builder_guards():
         assert bpf.resolve_i29prod_binary(td, without_i29prod=True) is None
 
 
+def _make_ipk(path, members):
+    """members: (name, "file"|"sym", payload bytes | link target)"""
+    import io
+    import tarfile
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as t:
+        for name, kind, extra in members:
+            ti = tarfile.TarInfo(name)
+            if kind == "sym":
+                ti.type, ti.linkname = tarfile.SYMTYPE, extra
+                t.addfile(ti)
+            else:
+                ti.size = len(extra)
+                t.addfile(ti, io.BytesIO(extra))
+    outer = io.BytesIO()
+    with tarfile.open(fileobj=outer, mode="w:gz") as t:
+        raw = data.getvalue()
+        ti = tarfile.TarInfo("./data.tar.gz")
+        ti.size = len(raw)
+        t.addfile(ti, io.BytesIO(raw))
+    open(path, "wb").write(outer.getvalue())
+
+
+def test_ipk_extraction_stays_in_rootfs():
+    """A crafted .ipk must never write outside the staged rootfs through a symlink."""
+    with tempfile.TemporaryDirectory(prefix="i29_ipk_") as td:
+        root = os.path.join(td, "rootfs")
+        os.makedirs(root)
+        ipk = os.path.join(td, "t.ipk")
+        evil = [
+            [("./a", "sym", "/"), ("./a/../../PWNED", "file", b"x")],
+            [("./b", "sym", "../.."), ("./b/PWNED", "file", b"x")],
+            [("./c", "sym", td), ("./c/PWNED", "file", b"x")],
+            [("./d", "sym", "/"), ("./d/etc/PWNED", "file", b"x")],  # would hit the build host's /etc
+        ]
+        for members in evil:
+            _make_ipk(ipk, members)
+            try:
+                bpf.extract_ipk_data(ipk, root)
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError(f"crafted ipk accepted: {members}")
+            assert not os.path.exists(os.path.join(td, "PWNED"))
+        _make_ipk(ipk, [("./usr/bin/real", "file", b"bin"), ("./usr/bin/link", "sym", "real"),
+                        ("./usr/sbin/abs", "sym", "/usr/bin/real"), ("./usr/sbin/rel", "sym", "../bin/real")])
+        bpf.extract_ipk_data(ipk, root)
+        assert open(os.path.join(root, "usr/sbin/rel"), "rb").read() == b"bin"
+        assert os.readlink(os.path.join(root, "usr/sbin/abs")) == "/usr/bin/real"
+
+
 def main():
     # rc.local hook injection: only the final top-level `exit 0` is replaced
     rc_in = "#!/bin/sh\nif [ -f /x ]; then\n\texit 0\nfi\nexit 0 \n"
@@ -168,6 +219,7 @@ def main():
 
     test_minify_python_fallback()
     test_firmware_builder_guards()
+    test_ipk_extraction_stays_in_rootfs()
 
     for tool in ("unsquashfs", "mksquashfs"):
         if not shutil.which(tool):

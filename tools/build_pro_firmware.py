@@ -169,15 +169,35 @@ def safe_ipk_members(tf, label):
     return members
 
 
+def _inside(root, path):
+    root = os.path.realpath(root)
+    path = os.path.realpath(path)
+    return path == root or path.startswith(root + os.sep)
+
+
 def extract_ipk_data(ipk, dest):
+    """Extract an .ipk data tar into the rootfs member by member, refusing anything that would
+    land outside `dest`: a path whose real location (following symlinks already extracted,
+    e.g. `a -> /` then `a/etc/x`) escapes the rootfs, or a symlink whose target escapes it.
+    Absolute link targets are resolved relative to the rootfs, as on the router."""
     with tarfile.open(ipk, "r:*") as tf:
         with tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz") as dtf:
-            members = safe_ipk_members(dtf, os.path.basename(ipk))
-            if hasattr(tarfile, "fully_trusted_filter"):
-                # Members validated above; keep modes/owners/symlinks exactly as packaged.
-                dtf.extractall(dest, members=members, filter="fully_trusted")
-            else:
-                dtf.extractall(dest, members=members)
+            label = os.path.basename(ipk)
+            for m in safe_ipk_members(dtf, label):
+                target = os.path.join(dest, m.name)
+                if not _inside(dest, os.path.dirname(target) or dest):
+                    sys.exit(f"ERR: {label}: {m.name} would be written outside the rootfs")
+                if m.issym():
+                    base = dest if m.linkname.startswith("/") else os.path.dirname(target)
+                    resolved = os.path.normpath(os.path.join(base, m.linkname.lstrip("/")))
+                    if not (resolved == os.path.normpath(dest) or
+                            resolved.startswith(os.path.normpath(dest) + os.sep)):
+                        sys.exit(f"ERR: {label}: symlink {m.name} -> {m.linkname} escapes the rootfs")
+                if hasattr(tarfile, "fully_trusted_filter"):
+                    # Members checked above; keep modes/owners/symlinks exactly as packaged.
+                    dtf.extract(m, dest, filter="fully_trusted")
+                else:
+                    dtf.extract(m, dest)
 
 
 def inject_rc_local_hook(rc_txt, hook):
