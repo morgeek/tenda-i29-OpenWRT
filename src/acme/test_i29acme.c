@@ -156,13 +156,52 @@ static void test_days_until_and_cert_info(void)
 		"subject name      : CN=OpenWrt-uhttpd\n"
 		"issued  on        : 2026-12-01 00:00:00\n"
 		"expires on        : 2027-01-12 00:00:00\n"
-		"subject alt name  : DNS:ap.example.com\n";
+		/* Real mbedtls 2.16 format: bare names, no "DNS:" prefix */
+		"subject alt name  : ap.example.com\n";
 	assert(parse_x509_crt_info_text(info, now, &ci) == 1);
 	assert(ci.ok == 1);
 	assert(ci.self_signed == 1);
 	assert(ci.days_left == 30);
+	assert(ci.san_count == 0); /* SANs come from the parsed cert, never from info text */
+
+	/* SAN path (filled by acme_collect_crt_sans() from the parsed certificate) */
+	assert(acme_cert_add_san(&ci, (const unsigned char *)"ap.example.com", 14) == 1);
 	assert(cert_matches_domain(&ci, "ap.example.com") == 1);
+	assert(cert_matches_domain(&ci, "AP.Example.COM") == 1);
 	assert(cert_matches_domain(&ci, "other.example.com") == 0);
+	assert(cert_matches_domain(&ci, "ap.example.co") == 0);      /* no substring match */
+	assert(cert_matches_domain(&ci, "OpenWrt-uhttpd") == 0);     /* CN ignored when SANs exist */
+
+	/* Wildcard order: CSR SAN is "*.example.com", CN is the base domain */
+	acme_cert_info_t wc;
+	const char *wc_info =
+		"issuer name       : C=US, O=Let's Encrypt, CN=R11\n"
+		"subject name      : CN=example.com\n"
+		"expires on        : 2027-03-01 00:00:00\n";
+	assert(parse_x509_crt_info_text(wc_info, now, &wc) == 1);
+	assert(wc.self_signed == 0);
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"*.example.com", 13) == 1);
+	assert(cert_matches_domain(&wc, "*.example.com") == 1);
+	assert(cert_matches_domain(&wc, "example.com") == 0);
+
+	/* No SAN at all (legacy cert): exact CN fallback only */
+	acme_cert_info_t cn_only;
+	const char *cn_info =
+		"issuer name       : CN=Some CA\n"
+		"subject name      : C=FR, O=Home, CN=ap.example.com\n"
+		"expires on        : 2027-03-01 00:00:00\n";
+	assert(parse_x509_crt_info_text(cn_info, now, &cn_only) == 1);
+	assert(cert_matches_domain(&cn_only, "ap.example.com") == 1);
+	assert(cert_matches_domain(&cn_only, "ap.example.co") == 0);
+	assert(cert_matches_domain(&cn_only, "example.com") == 0);
+
+	/* acme_cert_add_san rejects junk and enforces capacity */
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"", 0) == 0);
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"a b", 3) == 0);
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"a\0b", 3) == 0);
+	for (int i = 0; i < ACME_MAX_SAN; i++)
+		acme_cert_add_san(&wc, (const unsigned char *)"x.example.com", 13);
+	assert(wc.san_count == ACME_MAX_SAN);
 }
 
 static void test_config_and_jwk(void)

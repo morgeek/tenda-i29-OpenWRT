@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -49,6 +50,8 @@
 #define UHTTPD_CERT_PATH     "/etc/uhttpd.crt"
 #define UHTTPD_KEY_PATH      "/etc/uhttpd.key"
 
+#define ACME_MAX_SAN         8
+
 #define ACME_PROD_DIR        "https://acme-v02.api.letsencrypt.org/directory"
 #define ACME_STAGING_DIR     "https://acme-staging-v02.api.letsencrypt.org/directory"
 
@@ -75,6 +78,8 @@ typedef struct {
 	char not_before[64];
 	char not_after[64];
 	char san_line[256];
+	char san_dns[ACME_MAX_SAN][254];   /* dNSName entries from the parsed certificate */
+	int san_count;
 	char error[128];
 } acme_cert_info_t;
 
@@ -651,17 +656,66 @@ static int parse_x509_crt_info_text(const char *info, time_t now_utc, acme_cert_
 	return 1;
 }
 
+/* Record one dNSName (raw IA5String bytes) taken from the parsed certificate. */
+static int acme_cert_add_san(acme_cert_info_t *ci, const unsigned char *p, size_t len)
+{
+	size_t i;
+
+	if (!ci || !p || len == 0 || len >= sizeof(ci->san_dns[0]) || ci->san_count >= ACME_MAX_SAN)
+		return 0;
+	for (i = 0; i < len; i++) {
+		if (p[i] <= 0x20 || p[i] >= 0x7f)
+			return 0;
+	}
+	memcpy(ci->san_dns[ci->san_count], p, len);
+	ci->san_dns[ci->san_count][len] = '\0';
+	ci->san_count++;
+	return 1;
+}
+
+/* Extract the CN value from an mbedtls DN string such as "C=FR, O=x, CN=name". */
+static int acme_subject_cn(const char *subject, char *out, size_t out_sz)
+{
+	const char *p = subject;
+
+	while (p && *p) {
+		if (strncmp(p, "CN=", 3) == 0) {
+			const char *v = p + 3;
+			size_t n = strcspn(v, ",");
+			if (n == 0 || n >= out_sz)
+				return 0;
+			memcpy(out, v, n);
+			out[n] = '\0';
+			return 1;
+		}
+		p = strstr(p, ", ");
+		if (p)
+			p += 2;
+	}
+	return 0;
+}
+
+/*
+ * Is the installed certificate the one issued for `domain`? The CSR carries exactly
+ * one dNSName SAN equal to the configured domain (wildcards included), so require an
+ * exact case-insensitive SAN match. Per RFC 6125 the CN is only consulted when the
+ * certificate has no dNSName SAN at all (CAs are dropping the CN altogether).
+ */
 static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 {
-	char needle[300];
+	char cn[256];
+	int i;
 
 	if (!ci || !ci->ok || !domain || !*domain)
 		return 0;
-	snprintf(needle, sizeof(needle), "DNS:%s", domain);
-	if (ci->san_line[0] && strstr(ci->san_line, needle))
-		return 1;
-	snprintf(needle, sizeof(needle), "CN=%s", domain);
-	if (ci->subject[0] && strstr(ci->subject, needle))
+	if (ci->san_count > 0) {
+		for (i = 0; i < ci->san_count; i++) {
+			if (strcasecmp(ci->san_dns[i], domain) == 0)
+				return 1;
+		}
+		return 0;
+	}
+	if (acme_subject_cn(ci->subject, cn, sizeof(cn)) && strcasecmp(cn, domain) == 0)
 		return 1;
 	return 0;
 }
@@ -824,6 +878,38 @@ static int atomic_write_file(const char *path, const char *content, size_t len, 
 	return 0;
 }
 
+/*
+ * Collect dNSName ([2] IMPLICIT IA5String) entries from the parsed certificate. The
+ * text from mbedtls_x509_crt_info() is not usable for this: 2.16 prints bare
+ * comma-separated names and 2.28+/3.x print "dNSName : x" lines, never "DNS:x".
+ * 2.16 keeps only dNSName entries in subject_alt_names while 2.28+/3.x keep every
+ * GeneralName with its context tag, so filter on the tag for both.
+ */
+static void acme_collect_crt_sans(const mbedtls_x509_crt *crt, acme_cert_info_t *ci)
+{
+	const mbedtls_x509_sequence *cur;
+
+	for (cur = &crt->subject_alt_names; cur != NULL; cur = cur->next) {
+		if (cur->buf.p == NULL || cur->buf.len == 0)
+			continue;
+		if ((cur->buf.tag & 0xC0) != MBEDTLS_ASN1_CONTEXT_SPECIFIC || (cur->buf.tag & 0x1F) != 2)
+			continue;
+		acme_cert_add_san(ci, cur->buf.p, cur->buf.len);
+	}
+	/* 2.28+/3.x print SANs on continuation lines, leaving san_line empty: rebuild it. */
+	if (!ci->san_line[0] && ci->san_count > 0) {
+		size_t off = 0;
+		int i;
+		for (i = 0; i < ci->san_count && off < sizeof(ci->san_line); i++) {
+			int w = snprintf(ci->san_line + off, sizeof(ci->san_line) - off, "%s%s",
+			                 i ? ", " : "", ci->san_dns[i]);
+			if (w < 0)
+				break;
+			off += (size_t)w;
+		}
+	}
+}
+
 static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 {
 	mbedtls_x509_crt crt;
@@ -839,13 +925,17 @@ static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 		return -1;
 	}
 	rc = mbedtls_x509_crt_info(info, sizeof(info), "", &crt);
-	mbedtls_x509_crt_free(&crt);
 	if (rc < 0) {
+		mbedtls_x509_crt_free(&crt);
 		snprintf(ci->error, sizeof(ci->error), "Cannot format X.509 info");
 		return -1;
 	}
-	if (!parse_x509_crt_info_text(info, time(NULL), ci))
+	if (!parse_x509_crt_info_text(info, time(NULL), ci)) {
+		mbedtls_x509_crt_free(&crt);
 		return -1;
+	}
+	acme_collect_crt_sans(&crt, ci);
+	mbedtls_x509_crt_free(&crt);
 	return 0;
 }
 
