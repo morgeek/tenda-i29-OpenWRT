@@ -3,101 +3,116 @@
 Goal (maintainer, 2026-12-14): modernize **every installed package** on the stock 4.9.206 system
 **without breaking anything**. See [`ROADMAP.md`](ROADMAP.md) M6.
 
-Status: **draft inventory, 2026-12-14.** The exact installed list (216 packages,
-[`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md)) is not in Git yet. It comes from
-`/usr/lib/opkg/status` in the stock SquashFS: T22 dump or the command in §4. Versions marked *(19.07.1?)*
-are the OpenWrt 19.07.1 defaults the Intel UGW build is based on, **to confirm** against that file.
+**Source of the facts below.** The factory image `US_i29V1.0in_V1.0.0.8(1975)_CN&EN_TDE01_HighPower.bin`
+was read offline (kept outside Git). Method: SquashFS at `0x200040`, then `usr/lib/opkg/status`,
+`opkg/info/*.list`, and `readelf -d` on every ELF. Result: **216 packages, 392 ELF files.** The full tables (package
+list, ELF `DT_NEEDED`, file owner) stay outside Git; the lead keeps them for the tasks.
 
-## 1. Compatibility rule: what cannot move freely
+## 1. What the stock image contains, and what it does not
 
-The stock binaries that must keep working (`AGENTS.md`) link against the stock shared libraries:
+- **Base:** OpenWrt **19.07.1 Intel UGW** (`base-files 204.2-v19.07.1_intel`), musl `1.1.24`, `libgcc 8.3.0`.
+- **Not in the stock image:** `uhttpd`, `rpcd`, `dnsmasq`, `dropbear`, `odhcpd`, LuCI. The stock web
+  server is Tenda's `goahead 5.1.1` (+ `uhttpd_ap`). Everything the Pro stack serves is installed by the Pro
+  installer into the overlay or the Pro image. Those packages are **ours to modernize freely**, as long as
+  they keep the side-by-side libraries (`libubus20210603`).
+- **Stock open-source userland worth modernizing:**
 
-| Binary | Notes |
-|---|---|
-| `mtlk.ko` tools, `hostapd` (Intel Wave) | Wi-Fi 6 control |
-| `steerd`, `msgd`, `msgagent` | band steering, Tenda messaging |
-| `switch_cli`, `ppacmd` | switch and PPA control |
-| `read_img` + `libsafec-3.3.so.3` | Wi-Fi calibration extraction |
-| `ubusd` | stock ubus daemon (socket `/var/run/ubus/ubus.sock`) |
+  | Package | Version |
+  |---|---|
+  | `busybox` | 1.30.1 |
+  | `firewall` (fw3) | 2019-11-22 |
+  | `iptables` | 1.8.3 |
+  | `ip-full` / `tc` / `ip-bridge` | 5.0.0 |
+  | `ebtables` | 2018-06-27 |
+  | `ethtool` | 5.2 |
+  | `iw` | 5.0.1 |
+  | `igmpproxy` | 0.2.1 |
+  | `fstools` | 2020-01-18 |
+  | `procd` | 2020-01-24 |
+  | `netifd` | 2019-08-05 |
+  | `ubox`, `logd` | 2019-06-16 |
+  | `ubus` / `ubusd` | 2019-12-27 |
+  | `uci` | 2019-09-01 |
+  | `uclient-fetch` | 2019-05-30 |
+  | `usign` | 2019-08-06 |
+  | `urngd` | 2020-01-21 |
+  | `jsonfilter` | 2018-02-04 |
+  | `tcpdump-mini` | 4.9.3 |
+  | `ca-bundle` | **2019-01-10** (expired roots) |
+  | `zlib` | 1.2.11 |
+  | `libcurl` | 7.66.0 |
+  | `libmbedtls` | **2.16.4** (earlier docs said 2.16.3; `opkg` says 2.16.4) |
+  | `libopenssl` | **1.0.2t** (end of life 2019) |
+  | `libnl` | 3.4.0 |
+  | `libjson-c` | 0.12.1 |
+  | `sqlite3` | 3.30.1 |
+  | `libpcap` | 1.9.1 |
+  | `ncurses` | 6.1 |
+  | `readline` | 8.0 |
+  | `libuuid` | 2.34 |
+  | `libelf` | 0.177 |
+  | `nand-utils`, `ubi-utils` | 2.1.1 (useless on SPI NOR) |
 
-Consequences:
-- **A library used by a stock binary keeps its SONAME and ABI.** It can be upgraded only if the new
-  version is ABI-compatible (same SONAME, no removed symbols, no struct layout change). Otherwise the new
-  version ships **side by side** under another SONAME, as `libubus20210603` already does.
-- **Toolchain:** OpenWrt 19.07.1 SDK (musl 1.1.24 ABI), `mips_mips32`, `-mno-mips16`, soft-float.
-  Every new `.ipk` is reproducible (`tools/build_packages.py`) and tested on the QEMU router
-  (`router-vm` CI job), then on hardware (T15).
-- **Before replacing a library**, list its consumers: `readelf -d` on every ELF of `/rom`, `DT_NEEDED`.
-  The T22 dump gives the full `/rom`.
+- **Proprietary (Intel UGW / Tenda), never rebuilt:**
+  - Wi-Fi: `iwlwav-*` (driver 6.1.0, hostapd, iw, tools), `dwpal_6x`, `swpal_6x`, `wav_api_6x`, `libwlan_6x`.
+  - Fast path: `kmod-ppa-*`, `ppacmd`, `sse_*`, `fapi_qos`, `qos*`, `kmod-intel-*`, `kmod-directconnect-dp`, `kmod-directpath-dp`.
+  - Switch: `switch_cli_ugw8`.
+  - Hardware support: `ltq-gphy-fw-xrx5xx`, `ltq-pm-util`.
+  - System: `safeclibs*`, `secure_upgrade_utils`, `system_fapi`, `system_service_cli`.
+  - Tenda: `steerd`, `msgagent`, `msgapi`, `ap_common`, `apmanage`, `cm`, `led_ctl`, `goahead`, `uhttpd_ap`, `ucloud`,
+    `ntdd`, `type_identify`, `td_client_ip`, `tenda_ate`, `spdtst`, `openlldp`, `pupnp`, `libdbapi`,
+    `libhelper`, `libscapi`, `libupgfapi`, `libcommon`.
 
-## 2. Inventory by class
+## 2. The ABI map: which open-source library is tied to a proprietary binary
 
-### A. Already modernized (in `packages/`, built in CI)
+Computed from `DT_NEEDED`. A library with **vendor consumers** keeps its SONAME and ABI. It is upgraded
+only ABI-compatibly, or a newer copy ships **side by side** under another SONAME.
 
-| Package | Version | Replaces |
+| Library (package) | Vendor consumers | Verdict |
 |---|---|---|
-| `dropbear` | 2026.95 | 2019.78 |
-| `dnsmasq` | 2.90 | 19.07-era build |
-| `iperf3` | 3.17.1 | — (added) |
-| `https-dns-proxy` | 2021-09-27 | — (added) |
-| `libcares` | 1.15.0 | — (dependency) |
-| `libev` | 4.25 | — (dependency) |
-| `libubus20210603` | 2022-02-21 | side-by-side library for the Pro stack; the stock `ubusd` is kept |
-| `i29acme` | 1.1.1 | — (project code) |
-| `mbedtls` (TLS stack of the Pro build) | 3.6.8 | — (the `/rom` mbedtls 2.16.3 stays for `curl`) |
+| `libssl/libcrypto.so.1.0.0` (`libopenssl1.0.2t`) | **Intel `hostapd`** (`iwlwav-hostap-uci`), `spdtst` | **Frozen ABI.** OpenSSL 1.0.2 is EOL. Rebuild the last 1.0.2 tag (1.0.2u) with the same SONAME? It is a small gain, and `hostapd` must be tested. Real fix: none while Intel `hostapd` stays |
+| `libubox.so` (unversioned SONAME), `libubus.so` | `ap_common`, `apmanage`, `fapi_qos`, `led_ctl`, `qos`, `td_client_ip`, `tenda_ate`, `type_identify`, `ucloud` | **Frozen in `/rom`.** The Pro stack already uses `libubus20210603` side by side. Removing Tenda daemons (§4) shrinks this list |
+| `libuci.so` | `ap_common`, `apmanage`, `msgapi`, `swpal_6x-uci` | **Frozen** (`swpal` is the Wi-Fi config layer) |
+| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | libnl keeps `.so.200` across 3.x: an **ABI-compatible bump** to the latest 3.x is plausible, but must be tested with Wi-Fi |
+| `libblobmsg_json.so` | `fapi_qos`, `led_ctl`, `qos`, `ucloud` | Frozen with libubox |
+| `libncursesw.so.6`, `libreadline.so.8` | `dwpal_6x-uci` | Same-SONAME bump possible (6.x / 8.x) |
+| `libsqlite3.so.0` | `libdbapi`, `ntdd`, `type_identify` | Consumers are Tenda legacy, to remove (§4); then `sqlite3` can go too |
+| `libz.so.1` | `apmanage`, `msgapi`, `spdtst`, `type_identify`, `ucloud` | zlib 1.3.x keeps `.so.1` ABI: **safe bump** |
+| `libcurl.so.4` | `spdtst` only | Besides `spdtst`, `i29acme` (Pro) links it. Bump within `.so.4` is ABI-compatible in principle, but `i29acme` must stay on the symbols it uses |
+| `libmbed*` (2.16.4) | none (only `libcurl`) | Follows libcurl |
+| `libjson-c.so.2`, `libjson_script`, `libip4tc/ip6tc`, `libxtables`, `libmnl`, `libnetfilter_*`, `libelf`, `libpcap`, `libuuid`, `libuclient` | none | Free, within their open consumers (`procd`, `netifd`, `firewall`, `iptables`…) |
 
-### B. OpenWrt base userland, rebuildable from newer sources (the M6 core)
+## 3. Plan by priority
 
-Priority order: network-exposed and security-relevant first.
+| Priority | Item | Why | Risk |
+|---|---|---|---|
+| **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none |
+| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist |
+| **1** | `busybox` 1.30.1 → 1.36.x | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working; keep the applet set |
+| 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | Wi-Fi regression test needed (libnl) |
+| 2 | `curl` 7.66 → 8.x within `.so.4` | Outgoing TLS (ACME) | `i29acme` link check (board rule), `spdtst` |
+| 2 | `iptables`, `firewall`, `ip-full`/`tc`, `ethtool`, `iw`, `tcpdump-mini` | Tools; kernel 4.9 limits features | the managed `i29_ratelimit` block depends on fw3 |
+| 3 | `procd`, `netifd`, `ubus`/`ubusd`, `uci`, `fstools` | Core; Intel hooks possible; `ubusd` is an `AGENTS.md` invariant | high: keep, unless proven vanilla |
+| — | `openssl` 1.0.2 | Tied to Intel `hostapd` | no real fix while Intel `hostapd` stays; 1.0.2u same-SONAME at most |
+| remove | `nand-utils`, `ubi-utils`, Tenda legacy (§4) | Useless or unwanted | consumer re-check first |
 
-| Package | Stock *(19.07.1?)* | Exposure | Constraint / note | Priority |
-|---|---|---|---|---|
-| `uhttpd` (+ `uhttpd-mod-ubus`, `px5g`) | 2019-era | LAN 80/443, the Pro web UI | links `libubox`, `libubus`, `ustream-ssl`; keep the `ubus_socket` option | **1** |
-| `odhcpd` / `odhcp6c` | 2019/2020-era | LAN DHCPv6/RA | links `libubox`, `libubus`, `libuci` | **1** |
-| `busybox` | 1.30.1 *(?)* | `udhcpc`, `ntpd`, `ash`, `httpd`? | huge surface; keep applets that scripts use (`readlink -f`, `flock`…); test every on-device script | **1** |
-| `curl` / `libcurl` | 7.66 ✔ (doc) | outgoing (ACME) | **ABI frozen**: `i29acme` links `/rom` libcurl 7.66 (see the board rule). Upgrade only side by side, with a new SONAME and relinking `i29acme` | 2 |
-| `mbedtls` `/rom` | 2.16.3 ✔ (doc) | used by `curl`, `ustream-ssl` | same constraint as curl; the 2.16 branch is end of life | 2 |
-| `openssl` (`libopenssl`) | 1.1.1d *(?)* | `hostapd`? `wpad`? | check consumers first: likely used by Intel `hostapd`, so only an ABI-compatible 1.1.1 build | 2 |
-| `rpcd` (+ plugins) | 2019/2020-era | ubus RPC for the web UI | the i29pro plugin depends on its ACL/session behaviour; full rpcd tests exist | 2 |
-| `libubox`, `libuci`, `uci`, `jsonfilter`, `libjson-c` | 2019-era | indirect | used by stock binaries: ABI-compatible bumps or side by side | 3 |
-| `iptables` / `firewall` (fw3) | 1.8.3 / 2019 *(?)* | firewall | the managed `i29_ratelimit` block depends on fw3 behaviour; the kernel modules are fixed (4.9) | 3 |
-| `opkg` | 2019-era | package manager | low risk | 3 |
-| `procd`, `netifd`, `ubusd` | Intel-patched? | core | **do not replace** (`ubusd` is an `AGENTS.md` invariant; `netifd` likely carries Intel hooks) unless proven vanilla | — (keep) |
-| `lua` 5.1.5, `luci` 19.07.1 | — | web | Lua 5.1 is final; classic LuCI can be dropped (`FLASH_LAYOUT_AND_UBOOT_NOTES.md` §6.3) instead of upgraded | decision |
+## 4. Removal candidates (smaller attack surface, frees flash)
 
-### C. Intel / Tenda proprietary: keep, never rebuilt
+These Tenda daemons and libraries are disabled or unused:
+- `ucloud`, `ntdd`, `type_identify`, `td_client_ip` (UDP 67), `tenda_ate` (factory test), `spdtst`, `pupnp`, `openlldp`;
+- `libdbapi` + `libsqlite3-0` + `sqlite3-cli`;
+- `libstdcpp6` (no ELF consumer);
+- `uclibcxx`, `nand-utils`, `ubi-utils`.
 
-`mtlk` Wi-Fi tools and `hostapd` (Wave), `steerd`, `msgd`/`msgagent`, `switch_cli`, `ppacmd` and the PPA/MPE
-modules, `read_img` + `libsafec`, `limitTemperature.sh`, `ap_watchdog.sh`, `ltq_*` kernel modules.
+Several are already in `PURGE_PATHS`. Each removal must re-check the consumers in the ABI map above,
+and test Wi-Fi, LEDs and band steering.
 
-### D. Tenda cloud and legacy daemons: candidates for removal, not for upgrade
+## 5. Method per package
 
-`ucloud`/`ucloud_ctl` + `libcloud.so`, `ntdd`, `type_identify`, `libsqlite3` + `libdbapi` + `sqlite3`,
-`apmng_svr`, `ssdpd`, `openlldpd`, `td_client_ip` (UDP 67), `telnet` init script, `ate`, `libstdc++`
-(no ELF consumer). Several are already in `PURGE_PATHS`; the others need the consumer re-check of
-`FLASH_LAYOUT_AND_UBOOT_NOTES.md` §6.1.
-
-## 3. Method per package (for the lead and for board tasks)
-
-1. **Stock facts.** Version (`opkg status`), files, `DT_NEEDED`, the consumers of its libraries, and the scripts that call it.
-2. **Target.** The current OpenWrt release of the package (24.10 / 25.12 feeds) or upstream. Patches
-   needed to build with the 19.07 SDK (gcc 7.x, musl 1.1.24); in particular, new libc symbols are absent.
-3. **Build in CI** with `tools/build_packages.py`: reproducible, `e_flags=0x70001005` (no MIPS16), `DT_NEEDED` checked.
-4. **Test.** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites (rpcd, integration, e2e), then T15 on hardware.
-5. **Ship** as an `.ipk` in `packages/` and in the firmware builder, with a rollback path (`opkg` reinstall of the stock version from `/rom`).
-
-## 4. Data needed (read-only, maintainer or T22)
-
-```sh
-opkg list-installed > /tmp/pkgs.txt          # name + version, 216 lines expected
-cat /usr/lib/opkg/status | grep -E '^(Package|Version|Depends|Source):'
-```
-Or, with no router: `usr/lib/opkg/status` and `usr/lib/opkg/info/*.control` from the T22 SquashFS
-(`mtd6`). With that list, the *(19.07.1?)* cells become facts and the class of each of the 216
-packages is fixed. That is the next update of this document.
-
-## 5. First concrete steps (no router needed)
-
-1. `uhttpd` and `odhcpd`: check that the current sources build with the 19.07.1 SDK, in a CI job like `build-acme.yml`.
-2. `busybox`: list the applets and options that the project's scripts and the stock scripts use, before choosing a version and a config.
-3. `curl`/`mbedtls`: design the side-by-side option (new SONAME, `i29acme` relinked) or decide to keep 7.66.
+1. **Stock facts:** version, files, `DT_NEEDED` and consumers (the ABI map above), the scripts that call it.
+2. **Target:** the current OpenWrt release of the package (24.10 / 25.12 feeds) or upstream, and the
+   patches needed to build with the 19.07.1 SDK (gcc 7.x/8.x, musl 1.1.24: newer libc symbols are absent).
+3. **Build in CI** with `tools/build_packages.py`: reproducible, `e_flags=0x70001005` (no MIPS16), `DT_NEEDED`/SONAME checked.
+4. **Test:** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites, then T15 on hardware
+   (Wi-Fi up, PPA counters moving, band steering, LEDs).
+5. **Ship** in `packages/` and the firmware builder, with a rollback path.

@@ -9,7 +9,7 @@ are *absence of evidence*, not proof. Verdict to be revisited when the items in 
 | Pillar | State | Remaining risk |
 |---|---|---|
 | SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
-| Wi-Fi 6 | Same chip ID, **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file) | **Revision B (`gen6b`)**: firmware set differs in size, so a gen6b path is needed (T22 Q2–Q4). Limit: one SSID per radio upstream |
+| Wi-Fi 6 | Same PCI ID, **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file) | **Revision B (`gen6b`, chip `0x0910` = B0; AX50 = A0 `0x0900`).** Per vendor `iwlwav` 8.5.2 ([`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md)), A0 and B0 share one card type and one code path; the differences are the file names, `HOST_IF_ACC` (`0xA0255000` → `0xA0257000`), host-IF counters and the stats layout. The B0 images fit the same IRAM windows. Estimate: **1–3 weeks** if the UMI/CHI protocol of FW 6.1.1.72 matches; 4+ weeks if not (unverified). Limit: one SSID per radio upstream |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
 | Kernel size | Run 2 (trim L1/L2) green, sizes to transcribe | Final layout depends on `flash_flash` (T22 Q1); prototyping does not (TFTP RAM boot) |
 | Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
