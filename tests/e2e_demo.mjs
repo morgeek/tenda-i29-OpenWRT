@@ -81,7 +81,7 @@ async function main() {
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
     const svcTxt = await page.textContent('#svc-badges');
-    assert(svcTxt.includes('v2.5.0'), `Expected v2.5.0 in #svc-badges, got: ${svcTxt}`);
+    assert(svcTxt.includes('v2.6.0'), `Expected v2.6.0 in #svc-badges, got: ${svcTxt}`);
     await page.locator('#kpi-temp-sub', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#kpi-cpu-sub', { hasText: 'MHz' }).waitFor({ state: 'visible', timeout: 5000 });
     const ppaTxt = await page.textContent('#kpi-ppa');
@@ -266,7 +266,7 @@ async function main() {
 
     // 5b. Processes & Logs DBG spam filter
     await page.click('.nav-btn[data-tab="processes"]');
-    await page.locator('#log-out', { hasText: 'i29prod v2.5.0' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#log-out', { hasText: 'i29prod v2.6.0' }).waitFor({ state: 'visible', timeout: 5000 });
     const logFilteredTxt = await page.textContent('#log-out');
     assert(!logFilteredTxt.includes('td_multiap_steer: DBG'), 'Expected steer DBG spam hidden by default');
     await page.uncheck('#log-hide-dbg');
