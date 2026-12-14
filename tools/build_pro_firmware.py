@@ -484,6 +484,10 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 "iptables -N i29_ratelimit 2>/dev/null || true\n"
                 "iptables -F i29_ratelimit\n"
                 "iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' || iptables -I input_rule 1 -j i29_ratelimit\n"
+                "iptables -A i29_ratelimit -i lo -j RETURN\n"
+                # SSH only from the LAN bridge (not WAN in router mode, not guest SSIDs). Done in the
+                # firewall rather than dropbear `Interface lan`, which only starts on a netifd ifup event.
+                "[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment \"i29_ssh_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment \"i29_ssh_rl\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN\n"

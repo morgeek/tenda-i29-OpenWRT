@@ -120,6 +120,8 @@ cat <<'EOF' >> "${FW_FILE}.tmp"
 iptables -N i29_ratelimit 2>/dev/null || true
 iptables -F i29_ratelimit
 iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' || iptables -I input_rule 1 -j i29_ratelimit
+iptables -A i29_ratelimit -i lo -j RETURN
+[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment "i29_ssh_lan_only" -j DROP
 iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN
 iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment "i29_ssh_rl" -j DROP
 iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN

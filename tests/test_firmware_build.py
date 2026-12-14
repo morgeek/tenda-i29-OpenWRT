@@ -161,6 +161,10 @@ def main():
         assert "tx24=20" in tx and "tx5=23" in tx, "Unexpected default TX limit"
         assert open(os.path.join(ex_dir, "etc/i29pro_cpu.profile")).read().strip() == "balanced"
 
+        fw = open(os.path.join(ex_dir, "etc/firewall.user")).read()
+        assert "! -i br-lan" in fw and "i29_ssh_lan_only" in fw, "SSH LAN-only rule missing"
+        assert fw.index("i29_ssh_lan_only") < fw.index("i29_ssh_rl"), "LAN-only rule must precede SSH rate limit"
+
         # Root hash: MD5-crypt ($1$, musl-compatible) with a random salt that verifies.
         root_hash = next(l for l in open(os.path.join(ex_dir, "etc/shadow")).read().splitlines()
                          if l.startswith("root:")).split(":")[1]
