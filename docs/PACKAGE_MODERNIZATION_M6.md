@@ -86,7 +86,7 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 
 | Priority | Item | Why | Risk |
 |---|---|---|---|
-| **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none |
+| **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none. **Done (packaging):** `packages/ca-bundle_20261203-1_all.ipk`, built from curl.se `cacert-2026-12-03.pem` (113 roots, sha256 pinned), reproducible, checked in CI (`build-ca-bundle.yml`). Not yet installed on hardware (T15) |
 | **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist |
 | **1** | `busybox` 1.30.1 → 1.36.x | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working; keep the applet set |
 | 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | Wi-Fi regression test needed (libnl) |

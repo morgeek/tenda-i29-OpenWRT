@@ -74,6 +74,17 @@ def verify_mips32_be_elf(path: str) -> None:
 DEFAULT_SOURCE_DATE_EPOCH = 1735689600  # 2025-01-01T00:00:00Z
 
 
+def verify_ca_bundle_pem(pem: bytes) -> None:
+    """A CA bundle must be PEM certificates only: enough roots, balanced markers, no key material."""
+    text = pem.decode("utf-8")  # raises on binary input; comments carry UTF-8 CA names
+    begins = text.count("-----BEGIN CERTIFICATE-----")
+    ends = text.count("-----END CERTIFICATE-----")
+    if begins < 100 or begins != ends:
+        raise ValueError(f"CA bundle looks wrong: {begins} BEGIN / {ends} END certificate markers")
+    if "PRIVATE KEY" in text:
+        raise ValueError("CA bundle contains private key material")
+
+
 def _gzip_fixed(raw: bytes, mtime: int) -> bytes:
     """gzip with a fixed header mtime: tarfile's "w:gz" stores the current time in the gzip
     header, so two builds of the same sources never produced byte-identical packages."""
@@ -318,6 +329,9 @@ def main() -> int:
     ap.add_argument("--iperf3-bin", default="", help="Compiled iperf3 MIPS32-BE binary")
     ap.add_argument("--iperf3-version", default="3.17.1-1", help="iperf3 .ipk package version")
     ap.add_argument("--iperf3-only", action="store_true", help="Build only iperf3 .ipk (requires --iperf3-bin)")
+    ap.add_argument("--ca-bundle-pem", default="", help="Mozilla CA bundle (curl.se cacert-YYYY-MM-DD.pem, hash-checked by the caller)")
+    ap.add_argument("--ca-bundle-version", default="20261203-1", help="ca-bundle .ipk package version")
+    ap.add_argument("--ca-bundle-only", action="store_true", help="Build only ca-bundle .ipk (requires --ca-bundle-pem)")
     ap.add_argument("--use-esbuild", action="store_true", help="Allow npx esbuild when minifying /www/pro/")
     ap.add_argument("--no-daemon", action="store_true", help="Skip i29prod_*.ipk even if --bin exists")
     args = ap.parse_args()
@@ -480,6 +494,33 @@ def main() -> int:
             return 0
     elif args.iperf3_only:
         raise ValueError("--iperf3-only requires --iperf3-bin")
+
+    if args.ca_bundle_pem:
+        pem = open(args.ca_bundle_pem, "rb").read()
+        verify_ca_bundle_pem(pem)
+        ca_ipk = os.path.join(args.out_dir, f"ca-bundle_{args.ca_bundle_version}_all.ipk")
+        sz_ca = _write_ipk(
+            ca_ipk,
+            {
+                "Package": "ca-bundle",
+                "Version": args.ca_bundle_version,
+                "Depends": "libc",
+                "License": "MPL-2.0",
+                "Section": "base",
+                "Priority": "optional",
+                "Architecture": "all",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Mozilla root CA bundle (curl.se extract) replacing the 2019 stock ca-bundle on Tenda i29 V1.0",
+            },
+            [("etc/ssl/certs/ca-certificates.crt", pem, 0o644)],
+            mtime,
+            symlinks=[("etc/ssl/cert.pem", "certs/ca-certificates.crt")],
+        )
+        print(f"Built {ca_ipk} ({sz_ca:,} B)")
+        if args.ca_bundle_only:
+            return 0
+    elif args.ca_bundle_only:
+        raise ValueError("--ca-bundle-only requires --ca-bundle-pem")
 
     acme_src = args.acme_bin or os.path.join(REPO_ROOT, "src", "acme", "i29acme")
     if args.acme_only and not args.acme_bin:
