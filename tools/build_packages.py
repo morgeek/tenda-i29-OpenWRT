@@ -85,6 +85,33 @@ def verify_ca_bundle_pem(pem: bytes) -> None:
         raise ValueError("CA bundle contains private key material")
 
 
+BUSYBOX_STOCK_FILES = (
+    # Files of the stock busybox 1.30.1-5 package that are not applet links (factory image
+    # busybox.list). They are kept byte-identical: opkg removes files an upgrade no longer ships.
+    ("etc/init.d/cron", 0o755),
+    ("etc/init.d/sysntpd", 0o755),
+    ("etc/init.d/telnet", 0o755),  # stock: not enabled (no rc.d link)
+    ("lib/upgrade/keep.d/busybox", 0o644),
+    ("usr/sbin/ntpd-hotplug", 0o755),
+)
+
+
+def busybox_payload(binary: bytes) -> Tuple[List[Tuple[str, bytes, int]], List[Tuple[str, str]]]:
+    """bin/busybox, the stock package's scripts, and one relative link per stock applet."""
+    files: List[Tuple[str, bytes, int]] = [("bin/busybox", binary, 0o755)]
+    src = os.path.join(REPO_ROOT, "src", "busybox", "files")
+    for rel, mode in BUSYBOX_STOCK_FILES:
+        files.append((rel, open(os.path.join(src, rel), "rb").read(), mode))
+    links: List[Tuple[str, str]] = []
+    for line in open(os.path.join(SCRIPT_DIR, "busybox_stock_applets.txt"), encoding="utf-8"):
+        rel = line.strip()
+        if not rel or rel.startswith("#"):
+            continue
+        target = os.path.relpath("bin/busybox", os.path.dirname(rel)).replace(os.sep, "/")
+        links.append((rel, target))
+    return files, links
+
+
 def _gzip_fixed(raw: bytes, mtime: int) -> bytes:
     """gzip with a fixed header mtime: tarfile's "w:gz" stores the current time in the gzip
     header, so two builds of the same sources never produced byte-identical packages."""
@@ -329,6 +356,9 @@ def main() -> int:
     ap.add_argument("--iperf3-bin", default="", help="Compiled iperf3 MIPS32-BE binary")
     ap.add_argument("--iperf3-version", default="3.17.1-1", help="iperf3 .ipk package version")
     ap.add_argument("--iperf3-only", action="store_true", help="Build only iperf3 .ipk (requires --iperf3-bin)")
+    ap.add_argument("--busybox-bin", default="", help="Compiled BusyBox MIPS32-BE binary (all stock applets, see tools/busybox_config.py)")
+    ap.add_argument("--busybox-version", default="1.36.1-1", help="busybox .ipk package version")
+    ap.add_argument("--busybox-only", action="store_true", help="Build only busybox .ipk (requires --busybox-bin)")
     ap.add_argument("--ca-bundle-pem", default="", help="Mozilla CA bundle (curl.se cacert-YYYY-MM-DD.pem, hash-checked by the caller)")
     ap.add_argument("--ca-bundle-version", default="20261203-1", help="ca-bundle .ipk package version")
     ap.add_argument("--ca-bundle-only", action="store_true", help="Build only ca-bundle .ipk (requires --ca-bundle-pem)")
@@ -467,6 +497,36 @@ def main() -> int:
             return 0
     elif args.dnsmasq_only:
         raise ValueError("--dnsmasq-only requires --dnsmasq-bin")
+
+    if args.busybox_bin:
+        if not os.path.isfile(args.busybox_bin):
+            raise FileNotFoundError(f"BusyBox binary not found: {args.busybox_bin}")
+        verify_mips32_be_elf(args.busybox_bin)
+        bb_files, bb_links = busybox_payload(open(args.busybox_bin, "rb").read())
+        bb_ipk = os.path.join(args.out_dir, f"busybox_{args.busybox_version}_mips_mips32.ipk")
+        sz_bb = _write_ipk(
+            bb_ipk,
+            {
+                "Package": "busybox",
+                "Version": args.busybox_version,
+                "Depends": "libc, jsonfilter",
+                "License": "GPL-2.0",
+                "Section": "base",
+                "Essential": "yes",
+                "Priority": "required",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "BusyBox (OpenWrt 24.10 patch set) with every applet of the stock i29 1.30.1 build, zero-MIPS16",
+            },
+            bb_files,
+            mtime,
+            symlinks=bb_links,
+        )
+        print(f"Built {bb_ipk} ({sz_bb:,} B, {len(bb_links)} applet links)")
+        if args.busybox_only:
+            return 0
+    elif args.busybox_only:
+        raise ValueError("--busybox-only requires --busybox-bin")
 
     if args.iperf3_bin:
         if not os.path.isfile(args.iperf3_bin):
