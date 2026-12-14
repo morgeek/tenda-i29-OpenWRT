@@ -40,6 +40,21 @@ echo "$OUT" | grep -E "TOTP_REQUIRED|2FA" | sed 's/^/    /'
 echo "$OUT" | grep -q '\[OK\].*refused admin calls (TOTP_REQUIRED)' \
 	&& ok "probe: password-only session refused through uhttpd (ubus_rpc_session injected)" \
 	|| ko "probe did not observe TOTP_REQUIRED"
+echo "$OUT" | grep -q '\[OK\].*client-supplied ubus_rpc_session is rejected' \
+	&& ok "probe: forged ubus_rpc_session rejected by uhttpd" \
+	|| ko "probe did not prove a forged ubus_rpc_session is rejected"
+
+echo "=== forged ubus_rpc_session (empty / another verified sid) never reaches the plugin"
+SIDA=$(ubus -s /var/run/ubus/ubus.sock call session create '{"timeout":60}' | sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]*\)".*/\1/p')
+ubus -s /var/run/ubus/ubus.sock call session grant "{\"ubus_rpc_session\":\"$SIDA\",\"scope\":\"ubus\",\"objects\":[[\"i29pro\",\"*\"]]}" >/dev/null
+VICTIM=0123456789abcdef0123456789abcdef
+mkdir -p /tmp/i29_totp_ok && date +%s > "/tmp/i29_totp_ok/$VICTIM"
+for forged in "" "$VICTIM"; do
+	RF=$(curl -s -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$SIDA\",\"i29pro\",\"setLed\",{\"mode\":\"i29-verify-noop\",\"ubus_rpc_session\":\"$forged\"}]}" http://127.0.0.1/ubus)
+	echo "    forged='$forged': $RF"
+	echo "$RF" | grep -q 'Invalid mode' && ko "forged ubus_rpc_session='$forged' bypassed the gate" || ok "forged ubus_rpc_session='$forged' refused"
+done
+rm -f "/tmp/i29_totp_ok/$VICTIM"
 
 echo "=== a 2FA-verified session passes the gate"
 SID=$(ubus -s /var/run/ubus/ubus.sock call session create '{"timeout":60}' | sed -n 's/.*"ubus_rpc_session": *"\([0-9a-f]*\)".*/\1/p')

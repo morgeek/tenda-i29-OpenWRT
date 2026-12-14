@@ -188,7 +188,15 @@ else
 	else
 		ubus_call session grant "{\"ubus_rpc_session\":\"$SID\",\"scope\":\"ubus\",\"objects\":[[\"i29pro\",\"*\"]]}" >/dev/null
 		RESP=$(post_ubus "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$SID\",\"i29pro\",\"setLed\",{\"mode\":\"i29-verify-noop\"}]}")
+		# A client-supplied ubus_rpc_session must never reach the plugin: an empty one would
+		# look like a local root call to the gate. uhttpd answers -32602 (invalid params).
+		FORGED=$(post_ubus "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"call\",\"params\":[\"$SID\",\"i29pro\",\"setLed\",{\"mode\":\"i29-verify-noop\",\"ubus_rpc_session\":\"\"}]}")
 		ubus_call session destroy "{\"ubus_rpc_session\":\"$SID\"}" >/dev/null
+		if echo "$FORGED" | grep -q -e '-32602' -e 'TOTP_REQUIRED'; then
+			ok "client-supplied ubus_rpc_session is rejected (cannot impersonate a local call)"
+		elif [ -n "$FORGED" ]; then
+			ko "forged ubus_rpc_session reached i29pro — 2FA bypass (response: $(echo "$FORGED" | cut -c1-120))"
+		fi
 		if echo "$RESP" | grep -q 'TOTP_REQUIRED'; then
 			ok "password-only /ubus session is refused admin calls (TOTP_REQUIRED): uhttpd passes ubus_rpc_session"
 		elif [ -z "$RESP" ]; then

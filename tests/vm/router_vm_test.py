@@ -119,9 +119,9 @@ def main():
         kos = [l for l in report.splitlines() if l.startswith("[KO]")]
         unexpected = [l for l in kos if not any(p.search(l) for p in EXPECTED_KO)]
         check(not unexpected, "no unexpected [KO] (only platform differences): " + "; ".join(unexpected))
-        for needle in ("i29prod >= 2.6.0", "i29acme >= 1.1.0", "i29acme starts", "HTTPS served on :443",
+        for needle in ("i29prod >= 2.6.0", "i29acme 1.1.1","i29acme starts", "HTTPS served on :443",
                        "ARP sniffer bound to br-lan", "DHCP sniffer bound to br-lan",
-                       "refused admin calls (TOTP_REQUIRED)", "SSH accepted only from br-lan",
+                       "refused admin calls (TOTP_REQUIRED)", "client-supplied ubus_rpc_session is rejected","SSH accepted only from br-lan",
                        "web UI accepted only from br-lan", "BusyBox tar listing format understood",
                        "iperf3 supports --idle-timeout"):
             check(any(needle in l and l.startswith("[OK]") for l in report.splitlines()), "report: " + needle)
