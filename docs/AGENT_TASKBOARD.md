@@ -82,7 +82,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T11 | `i29prod`: no duplicate stations after a partial nl80211 dump | `i29prod` | M | done (`46766cd`) |
 | T12 | Fuzz harnesses for packet / netlink / JSON / cert parsers | tests | M | done (`46766cd`; 60 s runs clean) |
 | T13 | `minify_pro.py`: make the no-esbuild fallback safe | tooling | S | done (`26bc530`; HTML is still whitespace-collapsed on the esbuild path, only placeholder `<pre>` text affected) |
-| T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` (design first) | rpcd | L | design delivered (`docs/FLEET_TLS_PINNING_DESIGN.md`), awaiting lead review |
+| T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` (design first) | rpcd + i29acme + UI | L | **open** — design approved with changes (see the lead review at the top of `docs/FLEET_TLS_PINNING_DESIGN.md`) |
 | T15 | Hardware validation of PR #2 (checklist in the PR) | device | M | human 🔌 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only |
 | T17 | Firmware builder: fail closed without `i29prod`, hotplug `move` decision (spec T4) | firmware tooling | S | done (`26bc530`; hotplug `move` left undecided, needs device) |
@@ -174,9 +174,10 @@ Larger programme items (first-boot credentials, dirty-overlay reconciliation, fi
 - **Acceptance:** a test minifying a sample with a template literal and a `<pre>` block in fallback mode yields identical semantics.
 
 ### T14 — Fleet polling TLS pinning (design first)
-- **Files (later):** rpcd `manageFleetPeers` / `pollFleetPeers`, `www/pro/app.js` (Fleet UI).
+- **Files:** rpcd `manageFleetPeers` / `pollFleetPeers` / `manageNeighbors` (`sync_fleet`), `src/acme/i29acme.c` (+ tests), `www/pro/app.js` + `i18n.js` (Fleet UI), `tests/vm/router_vm_test.py`.
 - **Problem:** peers are polled with `--no-check-certificate` (self-signed uhttpd certs), so a LAN MITM can capture fleet bearer tokens.
-- **Step 1 (this task):** a written design in the PR: trust-on-first-use pinning of the peer certificate (fingerprint stored with the peer), how to obtain it with the tools available on the router (`uclient-fetch` options, `px5g`, mbedtls), migration of existing peers, UI changes. **No code until the lead agent approves the design.**
+- **Step 2 (open):** implement the *Lead review — decisions* of `docs/FLEET_TLS_PINNING_DESIGN.md` (SPKI pin entered out of band, `i29acme peer-get` with the token on stdin, unpinned peers not polled, `sync_fleet` too) and its definition of done. Touches `src/acme/i29acme.c`: rebuild and commit the `i29acme-ipk` artifact (the `Build ACME Client` workflow fails on a stale committed package).
+- **Step 1 (done):** a written design in the PR: trust-on-first-use pinning of the peer certificate (fingerprint stored with the peer), how to obtain it with the tools available on the router (`uclient-fetch` options, `px5g`, mbedtls), migration of existing peers, UI changes. **No code until the lead agent approves the design.**
 
 ### T15 — Hardware validation of PR #2 🔌 (human)
 On the router: `sh /tmp/pro/tools/verify_on_device.sh` (paste the report in PR #2; it also answers T07's module question), then the 5 manual steps it prints at the end.

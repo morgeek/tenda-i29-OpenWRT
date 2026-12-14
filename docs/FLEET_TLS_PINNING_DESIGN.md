@@ -1,6 +1,43 @@
 # Fleet TLS Certificate Pinning Design (T14)
 
-Status: design only. No implementation until lead approval.
+Status: **approved with the changes below (lead review, 2026-12-14)** — open for implementation.
+
+## Lead review — decisions (supersede the sections below where they differ)
+
+Current code (`pollFleetPeers` and `manageNeighbors` action `sync_fleet` in the rpcd plugin): `uclient-fetch`/`wget`
+with `--no-check-certificate`, and the peer's Bearer token **in argv** (`--header='Authorization: …'`),
+readable by any local process through `ps`. Both are fixed by the same change.
+
+1. **Pin the public key, not the certificate:** SHA-256 of the SubjectPublicKeyInfo DER, base64
+   (curl's `sha256//<b64>` format). It survives a certificate re-issue that keeps the key (px5g
+   self-signed certs are generated once per device).
+2. **No TOFU window — out-of-band pin.** Each router shows its own pin in `/pro/` (System → HTTPS)
+   from `i29acme cert-info`, which gains `"spki_sha256":"<b64>"` (computed from `crt->pk_raw` with
+   `mbedtls_sha256_ret`: no new symbol). Adding a peer requires that pin (44-char base64,
+   validated); the operator copies it from the peer's screen. Optional convenience: the add dialog
+   may show the fingerprint seen on first contact, but it is only saved after the operator
+   confirms it matches the peer's screen.
+3. **Fetcher: a subcommand of the native binary already linked to `/rom` libcurl 7.66 + mbedtls**,
+   not a new binary (flash/overlay budget): `i29acme peer-get <https-url> <sha256//b64-pin>`,
+   Bearer token read from **stdin** (never argv/env), `CURLOPT_PINNEDPUBLICKEY` +
+   `CURLOPT_SSL_VERIFYPEER=0`/`VERIFYHOST=0` (peers are addressed by RFC1918 IP: the pin *is* the
+   identity), HTTPS-only protocols, 4 s timeout, 256 KiB body cap, JSON on stdout. Uses only
+   `curl_easy_*` / `curl_slist_*` already in the link stubs; DT_NEEDED unchanged.
+4. **Migration:** peers stored without a pin are **not polled**; the Fleet UI marks them "pin
+   required" with an "add pin" action. No silent fallback to `--no-check-certificate`, no
+   automatic re-pin; a changed key shows "fingerprint mismatch" until the operator enters the new pin.
+5. **Same for `sync_fleet`.** Remove every `--no-check-certificate` from the plugin.
+
+**Definition of done (in addition to §2 of the taskboard):** unit test of the pin format validator
+and of `spki_sha256` against a fixed certificate (compare with
+`openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`);
+router-vm scenario: the VM polls its own uhttpd with the right pin (online), a wrong pin (offline,
+"mismatch"), and `ps w` during the poll never shows the token. **Must be verified on the VM**:
+that libcurl 7.66 + mbedtls enforces `PINNEDPUBLICKEY` with `VERIFYPEER=0`.
+
+---
+
+*Original proposal (by the T14 agent), kept for context:*
 
 ## Goal
 
