@@ -41,7 +41,7 @@ The decompressed second stage is position-independent and keeps a `.dynsym` tabl
 symbols), so the Tenda functions below carry their real names. Addresses are link addresses
 (base `0xa0400000`).
 
-### Flash map (derived from `/proc/mtd` sizes, in order)
+### Flash map (live `/sys/class/mtd` offsets, cross-checked in PR #5)
 
 | Range | Partition |
 |---|---|
@@ -49,8 +49,9 @@ symbols), so the Tenda functions below carry their real names. Addresses are lin
 | `0x080000–0x0A0000` / `0x0A0000–0x0C0000` | ubootconfigA / ubootconfigB |
 | `0x0C0000–0x100000` | calibration |
 | `0x100000–0x300000` | kernel |
-| `0x300000–0xF00000` | rootfs (12 MiB), with rootfs_data JFFS2 at `0xC00000–0xF00000` |
-| `0xF00000–0x1000000` | res |
+| `0x300000–0xF00000` | rootfs (12 MiB; SquashFS ends earlier, `0xBC0000–0xCFFFFF` is erased `0xFF`) |
+| `0xD00000–0x1000000` | rootfs_data JFFS2 `/overlay` (3 MiB), **overlapping** the tail of rootfs and all of res |
+| `0xF00000–0x1000000` | res (1 MiB) — aliases the upper 1 MiB of rootfs_data: never erase it on its own |
 
 ## Answers to the Step 3 checklist
 
@@ -121,17 +122,20 @@ to be measured.
   and name are only printed; magic `0x27051956` and CRC poly `0xebb480e0` are not used.
 - Normal firmware (`image+0x40` ≠ `0x48844884`): `image+0x40..` is written at flash **`0x100000`**
   (kernel then rootfs, matching the `.bin` layout).
-  - `restore_flag = 0`: erases `0x100000–0xD00000` — kernel + rootfs, including the first 1 MiB of
-    `rootfs_data`.
-  - `restore_flag ≠ 0`: erases `0x100000–0xF00000` — all of kernel/rootfs/rootfs_data (clean
-    overlay; recommended for recovery).
+  - `restore_flag = 0`: erases `0x100000–0xD00000` (`sf erase 0x100000 0xC00000`) — kernel +
+    rootfs only; `rootfs_data` (`0xD00000–0x1000000`) is left **untouched** (overlay kept).
+  - `restore_flag ≠ 0`: erases `0x100000–0xF00000` (`sf erase 0x100000 0xE00000`) — also the
+    lower 2 MiB of `rootfs_data`; its upper 1 MiB (`0xF00000–0x1000000`, aliased by `res`) is
+    **not** erased, so stale JFFS2 blocks remain until `firstboot`/`jffs2reset` wipes the overlay
+    at runtime. Recommended for recovery, followed by `firstboot -y`.
   - The kernel uImage CRC is only checked at the next boot, by `bootm`.
 - Payload starting with `0x48844884` (Tenda boot-loader block): U-Boot would run
   `spi_nand erase/write.raw` at offset 0, but that command does not exist in this build (see the
   command table), so the upgrade fails. **The boot loader cannot be rewritten over the network.**
 - **Never written by this path:** `0x000000–0x100000` (uboot, ubootconfigA/B, calibration).
-- Risk: an oversized image would be written past `0xF00000` into `res` without erasing it first.
-  The sender must refuse anything larger than `0xE00000` bytes after the wrapper.
+- Risk: an oversized image would be written past the erased range (`0xD00000` or `0xF00000`) into
+  unerased flash that holds the live `/overlay`. The sender must refuse anything larger than
+  `0xC00000` bytes after the wrapper (the erase length used with `restore_flag = 0`).
 - No PC-side tool name was found in U-Boot; the protocol (PC can report an error, type `5`)
   suggests a Tenda factory utility. An open re-implementation is straightforward (raw socket).
 
@@ -160,12 +164,14 @@ SPI programmer only — the network path cannot write them, which is also what m
    (label / `ethaddr`).
 2. Sender (to be written, raw socket, root): build the request frame (§3) with
    `restore_flag = 1`; prepare the **official Tenda `.bin`** (or a Pro image with the same layout);
-   refuse it if `size − 0x40 > 0xE00000`.
+   refuse it if `size − 0x40 > 0xC00000`.
 3. Power-cycle the router; from ~4.5 s after power-on, send the type-1 request every ~200 ms until a
    `0x5151` type-`0x0d` ack arrives (the window lasts ~5 s).
 4. Stream the image in ≤ 1 KiB `0x5252` chunks, each waiting for its ack (no blind retransmit), last
    one flagged `2`, as fast as possible (15 s budget).
 5. Wait for the final `4` (success; LED blinking) or `5` (failure; LED solid), then power-cycle.
+6. After the first boot, wipe the overlay (`firstboot -y && reboot`, or OpenWrt failsafe): the
+   upper 1 MiB of `rootfs_data` was not erased.
 
 ## Next steps
 
