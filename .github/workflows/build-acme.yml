@@ -194,6 +194,18 @@ jobs:
           tar -tzf dist/*.ipk
           tar -xzOf dist/*.ipk ./data.tar.gz | tar -tvz
 
+      - name: Committed package must be this exact build (reproducible)
+        run: |
+          # Packaging is deterministic (fixed timestamps, fixed gzip header): a different hash
+          # means packages/ holds a stale binary. Commit the i29acme-ipk artifact of this run.
+          built=$(sha256sum dist/i29acme_*.ipk | cut -d' ' -f1)
+          committed=$(sha256sum "packages/$(basename dist/i29acme_*.ipk)" 2>/dev/null | cut -d' ' -f1)
+          echo "built=$built committed=${committed:-<missing>}"
+          if [ "$built" != "$committed" ]; then
+            echo "::error::packages/$(basename dist/i29acme_*.ipk) is not the package built from this commit; commit the i29acme-ipk artifact"
+            exit 1
+          fi
+
       - name: Upload i29acme .ipk artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -9,7 +9,7 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
 | `dropbear_2026.95-1_mips_mips32.ipk` | 143,722 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `c845e9dd885cda43c9ca58a41bcbbe7e0d1dbe910d42d95a4c69b379d0b37c24` |
-| `i29acme_1.1.1-1_mips_mips32.ipk` | 19,092 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal (`/rom` mbedtls); 2026-12-14 audit + security-review fixes, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live, 1.1.1 pending T15** | `076a507318ef9c27afd3fea8ef14e5088037349286120aeee22801e11f0f7c98` |
+| `i29acme_1.1.1-1_mips_mips32.ipk` | 19,094 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal (`/rom` mbedtls); 2026-12-14 audit + security-review fixes, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live, 1.1.1 pending T15** | `1abd30892e766ec4c741a923d6c9642df5ecb93db1dbd471cf2fff0d9459cc18` (reproducible: the `Build ACME Client` workflow rebuilds it byte-for-byte and fails otherwise) |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `dnsmasq`/`rpcd` dep (coexists with `/lib/libubus.so`) | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
 | `dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
 | `iperf3_3.17.1-1_mips_mips32.ipk` | 50,029 B | `0x70001005` (no) | Wi-Fi 6 / PPA throughput test (static `libiperf`/`libatomic`) — **verified live** | `b96a7307e496e5968614b24646be7001f8daf24005dfc70b9a0e262e5aa8160f` |

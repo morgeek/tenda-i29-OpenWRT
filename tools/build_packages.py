@@ -18,9 +18,9 @@ import re
 import shutil
 import struct
 import sys
+import gzip
 import tarfile
 import tempfile
-import time
 from typing import Dict, List, Optional, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -71,13 +71,25 @@ def verify_mips32_be_elf(path: str) -> None:
         raise ValueError(f"{path}: MIPS16 ASE bit is set in e_flags=0x{e_flags:08x}")
 
 
+DEFAULT_SOURCE_DATE_EPOCH = 1735689600  # 2025-01-01T00:00:00Z
+
+
+def _gzip_fixed(raw: bytes, mtime: int) -> bytes:
+    """gzip with a fixed header mtime: tarfile's "w:gz" stores the current time in the gzip
+    header, so two builds of the same sources never produced byte-identical packages."""
+    out = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=mtime) as gz:
+        gz.write(raw)
+    return out.getvalue()
+
+
 def _tar_gz_bytes(
     entries: List[Tuple[str, bytes, int]],
     mtime: int,
     symlinks: Optional[List[Tuple[str, str]]] = None,
 ) -> bytes:
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         seen_dirs = set()
 
         def ensure_parent_dirs(arc_path: str) -> None:
@@ -124,7 +136,7 @@ def _tar_gz_bytes(
             ti.gname = "root"
             ti.mtime = mtime
             tf.addfile(ti)
-    return buf.getvalue()
+    return _gzip_fixed(buf.getvalue(), mtime)
 
 
 def _write_ipk(
@@ -151,7 +163,7 @@ def _write_ipk(
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         for name, blob in (
             ("./debian-binary", deb_bin),
             ("./data.tar.gz", data_tgz),
@@ -168,7 +180,7 @@ def _write_ipk(
             ti.mtime = mtime
             tf.addfile(ti, io.BytesIO(blob))
 
-    raw = buf.getvalue()
+    raw = _gzip_fixed(buf.getvalue(), mtime)
     with open(out_path, "wb") as fh:
         fh.write(raw)
     return len(raw)
@@ -268,7 +280,7 @@ def build_upgrade_bundle(
     entries.append(("i29-pro-upgrade/upgrade.sh", UPGRADE_SH.encode("utf-8"), 0o755))
 
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         for arc, data, mode in sorted(entries, key=lambda x: x[0]):
             ti = tarfile.TarInfo(arc)
             ti.type = tarfile.REGTYPE
@@ -280,7 +292,7 @@ def build_upgrade_bundle(
             ti.gname = "root"
             ti.mtime = mtime
             tf.addfile(ti, io.BytesIO(data))
-    raw = buf.getvalue()
+    raw = _gzip_fixed(buf.getvalue(), mtime)
     with open(out_path, "wb") as fh:
         fh.write(raw)
     return len(raw)
@@ -311,7 +323,9 @@ def main() -> int:
     args = ap.parse_args()
 
     ver = args.version or detect_version(os.path.join(REPO_ROOT, "src", "i29prod", "i29prod.c"))
-    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))
+    # Fixed default timestamp: the same binary always gives a byte-identical package, so a
+    # committed .ipk can be checked against a CI rebuild. SOURCE_DATE_EPOCH still overrides.
+    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", DEFAULT_SOURCE_DATE_EPOCH))
     os.makedirs(args.out_dir, exist_ok=True)
     built_ipks: List[str] = []
 
