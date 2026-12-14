@@ -109,10 +109,41 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
   the driver loads **`gen6`** firmware (`ap_ram_gen6_wrx_600_real_phy.bin`, `ProgModel_gen6_*`,
   `host_interface_gen6.bin`). The i29 ships **`gen6b`** firmware (`ap_ram_gen6b_wrx_600b_real_phy.bin`,
   `tx_sender_gen6b.bin`, `ProgModel_gen6b_Common.bin`, see `FLASH_LAYOUT_AND_UBOOT_NOTES.md` §6),
-  i.e. very likely a **later WAV600 revision ("600B")** with another PCI ID. Supporting it means at
-  least a new PCI ID, `gen6b` firmware names and checking the IPC/shared-RAM layout against the
-  vendor `mtlk` for `gen6b`. **Read-only data needed from the router:** `cat /sys/bus/pci/devices/*/vendor /sys/bus/pci/devices/*/device`
-  (or `lspci -n`) and `ls /lib/firmware`.
+  i.e. a **later WAV600 revision ("600B")**.
+  **Router data (maintainer, read-only, 2026-12-14):**
+  - **PCI IDs:** two endpoints `8086:09d0`, each behind its own Lantiq root port `1bef:0030`.
+    The PCI ID is therefore **already matched** by `wave600_pci.c`: no new PCI ID is needed.
+  - **Vendor stack:** `mtlk` 6.1.0, `FW_WLAN` 6.1.1.72 (Dec 2020). Interfaces `wlan0` (2.4 GHz) and `wlan2` (5 GHz).
+  - **`/lib/firmware`:** `ap_ram_gen6b_wrx_600b_real_phy.bin`, `{host_interface,rx_handler,tx_sender}_gen6b.{bin,scd}`,
+    `host_interface_gen6b_dc_mode0..3.bin`, `ProgModel_gen6b_*`, `PSD.bin`, `fw_scd_file.scd`,
+    `shared_header_checksum.txt`, `mpe_fw_be.img` (PPA/MPE), `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (GPHY).
+  - **Calibration:** `cal_wlan0/2.bin` are rebuilt at every boot in `/tmp/wlanconfig` from the `calibration` MTD.
+
+  **Revision B is not a rename.** Same-name images differ in size between the AX50 `gen6` and the i29 `gen6b` sets:
+
+  | Image | AX50 `gen6` (bytes) | i29 `gen6b` (bytes) |
+  |---|---:|---:|
+  | `host_interface` | 4,656 | 12,288 |
+  | `rx_handler` | 9,928 | 16,384 |
+  | `tx_sender` | 30,752 | 62,464 |
+  | `ProgModel_Common` | 48,000 | 56,000 |
+  | `PSD.bin` | 96,184 | 108,828 |
+
+  `ap_ram` is 1,572,864 B in both sets.
+  - The `.scd` files and `shared_header_checksum.txt` suggest that the host↔firmware shared-RAM
+    header is versioned.
+  - The port therefore needs a `gen6b` path: detect revision B via `chip_rev` / the CIS
+    `hw_rev`, use the `gen6b` firmware names, and align the IPC/shared-RAM structures with the
+    vendor `gen6b` code. The B0 paths in MaxLinear `iwlwav` (4.9, prpl) are the reference.
+  - The i29's own firmware files are reused, extracted from the factory image like everything else
+    (never committed). A public `wave_fw_bin` copy would matter only to pick a firmware version
+    matching the shared header.
+  - **Open: topology.** On the AX50, **one** WAV654 in *dual-PCI* mode also shows **two** `09d0`
+    endpoints (main + data-only AUX endpoint reading `chip_id = 0`; see `wave600_pci.c`). The i29
+    readout is compatible with **two chips (one per band)** and with **one dual-PCI chip**.
+    `wlan0`/`wlan2` is the vendor naming in both cases.
+  - **Read-only check:** `dmesg | grep -iE 'aux|dual|chip|card'`
+    (the vendor prints `PCI AUX Initialization finished` for an AUX endpoint), or PCB inspection.
 - **i29 DTS gap:** `grx500.dtsi` has no SPI/SSC node (the AX50 is NAND). The kernel side is ready
   (`CONFIG_SPI_LANTIQ_SSC=y`, `CONFIG_MTD_SPI_NOR=y` in the lantiq config). The i29 DTS must add the
   SSC controller, the SPI NOR and its partitions.
@@ -142,7 +173,7 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
 | 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Delivered** — see the "U-Boot analysis (T21)" row below and [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) (guide: [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md)). |
 | 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. **Run 2 (trimmed i29 config, L1/L2) launched**, results pending. If still > 2 MiB: re-partition (needs `flash_flash`, T21). The run-1 `vmlinux.bin` measurement bug is fixed: the workflow now recomputes `vmlinux`+DTB → LZMA → uImage. |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
-| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **Blocker found:** the driver knows only WAV654 `0x09d0` / `gen6`; the i29 uses `gen6b`. Needs the i29 PCI ID (read-only command in the third pass) before any porting estimate. |
+| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Open: one dual-PCI chip or two chips (`dmesg` check). |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
 | — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
 | — | Rebuild budget and `/overlay` audit | Maintainer's agent | **Delivered** (`1ac8e77`, [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6): repacked Pro SquashFS ~7.8 MiB (stock 8.75), floor with Wi-Fi 6 + PPA ~6.0 MiB; orphan libraries (`libstdc++`, `libcloud`, `libsqlite3`/`libdbapi`) are purge candidates. Input for M6 and for any re-partition. |
