@@ -81,6 +81,19 @@ local function restore_safe_name(p)
 		and p:sub(1, 1) ~= "/" and not p:find("..", 1, true) and not p:find("//", 1, true)
 end
 
+-- Webhook URLs often carry a secret in the path/query: only expose scheme + host.
+local function redact_url(u)
+	u = tostring(u or "")
+	if u == "" then return "" end
+	local base = u:match("^(https?://[^/?#]+)")
+	return base and (base .. "/...") or "configured"
+end
+
+-- Bearer tokens must not leak through process listings (e.g. fleet polling argv).
+local function redact_cmdline(cmd)
+	return (tostring(cmd or ""):gsub("([Bb]earer%s+)[^%s'\"]+", "%1***"))
+end
+
 local RESTORE_SECRET_REL = {
 	["etc/dropbear/authorized_keys"] = true, ["etc/i29pro_metrics.token"] = true,
 	["etc/i29pro_webhook.url"] = true, ["etc/i29pro_totp.secret"] = true,
@@ -526,8 +539,8 @@ local TOTP_UNGATED = {
 	getStatus = true, getFastStatus = true, getHealth = true, getLogs = true,
 	getProcesses = true, getDmesg = true, getNetworkOverview = true,
 	getFirewallOverview = true, getSystemOverview = true, getHardwareOverview = true,
-	getRoamingEvents = true, scanRf = true, getStaDetails = true, getRadioAdvanced = true,
-	getTotpStatus = true, getAuditLog = true, pollFleetPeers = true, auditClientsHe = true,
+	getRoamingEvents = true, getStaDetails = true, getRadioAdvanced = true,
+	getTotpStatus = true, getAuditLog = true, auditClientsHe = true,
 	getConfigDiff = true, manageTotp = true
 }
 
@@ -1329,7 +1342,8 @@ local function read_acme_status()
 		email           = raw.email,
 		provider        = raw.provider,
 		zone_id         = raw.zone_id,
-		webhook_url     = raw.webhook_url,
+		webhook_url     = redact_url(raw.webhook_url),
+		webhook_url_set = (tostring(raw.webhook_url or "") ~= ""),
 		renew_days      = raw.renew_days,
 		propagation_sec = raw.propagation_sec,
 		has_token       = raw.has_token,
@@ -2364,7 +2378,7 @@ local methods = {
 							local rss = tonumber(st:match("VmRSS:%s*(%d+)")) or 0
 							local vsz = tonumber(st:match("VmSize:%s*(%d+)")) or 0
 							local cmd = fs.readfile("/proc/" .. entry .. "/cmdline") or ""
-							cmd = cmd:gsub("%z", " "):gsub("%s+$", "")
+							cmd = redact_cmdline(cmd:gsub("%z", " "):gsub("%s+$", ""))
 							if cmd == "" then cmd = "[" .. name .. "]" end
 							if #cmd > 120 then cmd = cmd:sub(1, 117) .. "..." end
 							procs[#procs + 1] = {
@@ -3987,6 +4001,11 @@ local methods = {
 			local new_tok  = tostring(args.api_token or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			local renew_d  = math.max(1, math.min(85, math.floor(tonumber(args.renew_days) or 30)))
 			local prop_s   = math.max(5, math.min(300, math.floor(tonumber(args.propagation_sec) or 20)))
+			-- The UI only ever sees the redacted URL: submitting it back unchanged keeps the stored one.
+			do
+				local stored_wh = tostring(read_acme_cfg_raw().webhook_url or "")
+				if stored_wh ~= "" and wh_url == redact_url(stored_wh) then wh_url = stored_wh end
+			end
 
 			if (enabled or domain ~= "") and not acme_valid_domain(domain) then
 				return { ok = false, error = "Invalid domain name (expected FQDN or *.FQDN)" }
@@ -4554,7 +4573,8 @@ local methods = {
 			if not ok_p or type(peers) ~= "table" then peers = {} end
 			local results = {}
 			for _, p in ipairs(peers) do
-				if valid_rfc1918_ip(p.host) and tonumber(p.port) and p.token and not p.token:find("[%s'\"]") then
+				if type(p) == "table" and valid_rfc1918_ip(p.host) and tonumber(p.port)
+					and type(p.token) == "string" and p.token ~= "" and not p.token:find("[%s'\"]") then
 					local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, math.floor(tonumber(p.port)))
 					local cmd = string.format("uclient-fetch -qO- --no-check-certificate -T 3 --header='Authorization: Bearer %s' '%s' 2>/dev/null || wget -qO- --no-check-certificate -T 3 --header='Authorization: Bearer %s' '%s' 2>/dev/null", p.token, url, p.token, url)
 					local body = exec_out(cmd)
@@ -4698,7 +4718,8 @@ local methods = {
 				if not ok_f or type(peers) ~= "table" then peers = {} end
 				local polled, added = 0, 0
 				for _, p in ipairs(peers) do
-					if valid_rfc1918_ip(p.host) and tonumber(p.port) and p.token and not p.token:find("[%s'\"]") then
+					if type(p) == "table" and valid_rfc1918_ip(p.host) and tonumber(p.port)
+					and type(p.token) == "string" and p.token ~= "" and not p.token:find("[%s'\"]") then
 						polled = polled + 1
 						local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, math.floor(tonumber(p.port)))
 						local cmd = string.format("uclient-fetch -qO- --no-check-certificate -T 4 --header='Authorization: Bearer %s' '%s' 2>/dev/null || wget -qO- --no-check-certificate -T 4 --header='Authorization: Bearer %s' '%s' 2>/dev/null", p.token, url, p.token, url)
@@ -4942,6 +4963,9 @@ elseif arg[1] == "--export-test" then
 		redact_cfg_line     = redact_cfg_line,
 		restore_allowed_rel = restore_allowed_rel,
 		restore_file_mode   = restore_file_mode,
+		redact_url          = redact_url,
+		redact_cmdline      = redact_cmdline,
+		TOTP_UNGATED        = TOTP_UNGATED,
 		base32_encode       = base32_encode,
 		base32_decode       = base32_decode,
 		totp_code_for_step  = totp_code_for_step,
