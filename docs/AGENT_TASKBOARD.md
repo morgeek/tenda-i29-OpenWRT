@@ -10,7 +10,7 @@ This board lets external agents (and humans) pick up self-contained tasks on thi
 ## 1. Rules of Engagement (mandatory)
 
 1. **Never** commit or push to `main` or `fix/audit-p0`, never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
-2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory.
+2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory. On the maintainer's machine, one worktree per task already exists under `../i29-agents/T<NN>-<slug>/` (sibling of the main checkout), each on its local branch `agent/T<NN>-<slug>` based on `fix/audit-p0`: `cd` into **your task's** worktree and stay there. Run `git pull --rebase origin fix/audit-p0` (or `main` after PR #2 is merged) before starting. Never run `git checkout`/`switch` to another branch inside a worktree, and never touch `../tenda-i29-OpenWRT/` (lead checkout) or another task's worktree.
 3. **Base branch:** `fix/audit-p0` while PR #2 is open; `main` once PR #2 is merged. Rebase on the base branch before marking your PR ready (no merge commits from the base).
 4. **Claiming a task = pushing a branch** named `agent/T<NN>-<short-slug>` and opening a **draft PR** titled `[T<NN>] <task title>` against the base branch. Check first that nobody claimed it:
    ```sh
