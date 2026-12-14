@@ -543,7 +543,9 @@ local TOTP_PEND_PATH = "/tmp/i29_totp_pending"
 local TOTP_FAIL_PATH = "/tmp/i29_totp_fail"
 local TOTP_LAST_PATH = "/tmp/i29_totp_last_step"
 local TOTP_OK_DIR    = "/tmp/i29_totp_ok"
-local TOTP_MAX_FAILS = 5
+local TOTP_FAIL_DIR  = "/tmp/i29_totp_fail.d"
+local TOTP_MAX_FAILS = 5          -- per session, per 5 min
+local TOTP_MAX_FAILS_GLOBAL = 20  -- all sessions together, per 5 min (bounds brute force)
 local TOTP_LOCK_SECS = 300
 
 -- Methods callable by a password-only session while 2FA is enabled. Every other
@@ -605,17 +607,36 @@ local function totp_fail_count(raw, now)
 	return n
 end
 
--- Verifies a code with brute-force lockout (5 failures -> 5 min) and replay
--- protection (a step is accepted at most once per secret). Returns ok, err.
-local function totp_check(secret_b32, code, now)
+-- Verifies a code with brute-force throttling and replay protection (a step is accepted at
+-- most once per secret). Failures are counted per session (5 / 5 min: one user's typos do not
+-- lock everyone out, and a password-only session cannot lock the admin out with 5 bad codes)
+-- and globally (20 / 5 min across all sessions, bounding a brute force spread over many
+-- logins). Returns ok, err.
+-- Per-session counters live in RAM (/tmp): expired ones are pruned on every failure, so their
+-- number stays bounded by the global cap (at most TOTP_MAX_FAILS_GLOBAL per window).
+local function totp_prune_session_fails(now)
+	local it = fs.dir(TOTP_FAIL_DIR)
+	if not it then return end
+	for name in it do
+		local p = TOTP_FAIL_DIR .. "/" .. name
+		if totp_fail_count(readfile(p), now) == 0 then fs.remove(p) end
+	end
+end
+
+local function totp_check(secret_b32, code, now, sid)
 	now = now or os.time()
-	local fails = totp_fail_count(readfile(TOTP_FAIL_PATH), now)
-	if fails >= TOTP_MAX_FAILS then
+	local sess_path = TOTP_FAIL_DIR .. "/" .. (valid_ubus_sid(sid) and sid or "local")
+	local fails = totp_fail_count(readfile(sess_path), now)
+	local gfails = totp_fail_count(readfile(TOTP_FAIL_PATH), now)
+	if fails >= TOTP_MAX_FAILS or gfails >= TOTP_MAX_FAILS_GLOBAL then
 		return false, "Too many invalid 2FA codes; retry in 5 minutes"
 	end
 	local step = totp_match_step(secret_b32, code, now)
 	if not step then
-		writefile_atomic(TOTP_FAIL_PATH, (fails + 1) .. " " .. now .. "\n", 600)
+		if not fs.stat(TOTP_FAIL_DIR) then fs.mkdir(TOTP_FAIL_DIR, 700) end
+		totp_prune_session_fails(now)
+		writefile_atomic(sess_path, (fails + 1) .. " " .. now .. "\n", 600)
+		writefile_atomic(TOTP_FAIL_PATH, (gfails + 1) .. " " .. now .. "\n", 600)
 		return false, "Invalid 6-digit TOTP code"
 	end
 	local sec_id = tostring(secret_b32):sub(1, 8)
@@ -624,7 +645,7 @@ local function totp_check(secret_b32, code, now)
 		return false, "2FA code already used; wait for the next code"
 	end
 	writefile_atomic(TOTP_LAST_PATH, step .. " " .. sec_id .. "\n", 600)
-	fs.remove(TOTP_FAIL_PATH)
+	fs.remove(sess_path)
 	return true
 end
 
@@ -3431,7 +3452,13 @@ local methods = {
 				end
 			end
 
-			do_config_guard("arm")
+			-- The staging tree holds every secret of the archive: never leave it behind,
+			-- including when the Config Guard refuses to arm (full /overlay).
+			local ok_g, err_g = pcall(do_config_guard, "arm")
+			if not ok_g then
+				os.execute("rm -rf " .. stage)
+				error(err_g, 0)
+			end
 			local ok_w, err_w = walk_copy("")
 			os.execute("rm -rf " .. stage)
 			if not ok_w then
@@ -4520,7 +4547,7 @@ local methods = {
 			if act == "setup" then
 				-- Re-enrolling while 2FA is active must prove possession of the current secret.
 				if cur then
-					local ok, err = totp_check(cur, code)
+					local ok, err = totp_check(cur, code, nil, sid)
 					if not ok then return { ok = false, error = err } end
 				end
 				local f = io.open("/dev/urandom", "rb")
@@ -4536,7 +4563,7 @@ local methods = {
 			elseif act == "enable" then
 				local pend = readfile(pend_path)
 				if not pend or #pend < 16 then return { ok = false, error = "No pending TOTP setup" } end
-				local ok, err = totp_check(pend, code)
+				local ok, err = totp_check(pend, code, nil, sid)
 				if not ok then return { ok = false, error = err } end
 				writefile_atomic(sec_path, pend .. "\n", 600)
 				fs.remove(pend_path)
@@ -4547,13 +4574,13 @@ local methods = {
 				return { ok = true, enabled = true }
 			elseif act == "verify" then
 				if not cur then return { ok = true, enabled = false, verified = true } end
-				local ok, err = totp_check(cur, code)
+				local ok, err = totp_check(cur, code, nil, sid)
 				if not ok then return { ok = false, enabled = true, verified = false, error = err } end
 				totp_mark_session(sid)
 				return { ok = true, enabled = true, verified = true }
 			elseif act == "disable" then
 				if not cur then return { ok = true, enabled = false } end
-				local ok, err = totp_check(cur, code)
+				local ok, err = totp_check(cur, code, nil, sid)
 				if not ok then return { ok = false, error = err } end
 				fs.remove(sec_path)
 				fs.remove(pend_path)

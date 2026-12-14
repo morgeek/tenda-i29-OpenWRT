@@ -21,7 +21,7 @@ local function code_at(offset)
 	return mod.totp_code_for_step(mod.base32_decode(SEC), math.floor(os.time() / 30) + (offset or 0))
 end
 local function reset_tmp()
-	os.execute("rm -rf /tmp/i29_totp_ok /tmp/i29_totp_fail /tmp/i29_totp_last_step /tmp/i29_totp_pending")
+	os.execute("rm -rf /tmp/i29_totp_ok /tmp/i29_totp_fail /tmp/i29_totp_fail.d /tmp/i29_totp_last_step /tmp/i29_totp_pending")
 end
 local function gated(r) return r.error == "TOTP_REQUIRED" end
 
@@ -52,6 +52,29 @@ for i = 1, 5 do
 end
 r = call("manageTotp", { ubus_rpc_session = SID, action = "verify", code = code_at(0) })
 assert(r.verified == false and r.error:find("Too many"), "lockout not enforced: " .. tostring(r.error))
+-- The lockout is per session: another session (the real admin) is not locked out by those 5
+r = call("manageTotp", { ubus_rpc_session = SID2, action = "verify", code = wrong })
+assert(r.verified == false and r.error:find("Invalid"), "other session wrongly locked: " .. tostring(r.error))
+-- ...but a brute force spread over many sessions hits the global cap (20 / 5 min)
+for i = 1, 20 do
+	call("manageTotp", { ubus_rpc_session = string.format("%032x", 1000 + i), action = "verify", code = wrong })
+end
+r = call("manageTotp", { ubus_rpc_session = string.format("%032x", 9999), action = "verify", code = code_at(0) })
+assert(r.verified == false and r.error:find("Too many"), "global cap not enforced: " .. tostring(r.error))
+-- Per-session counters are bounded: expired ones are pruned on the next failure
+local function count_fail_files()
+	local n, p = 0, io.popen("ls /tmp/i29_totp_fail.d 2>/dev/null")
+	for _ in p:lines() do n = n + 1 end
+	p:close()
+	return n
+end
+assert(count_fail_files() >= 15, "per-session counters not stored in /tmp/i29_totp_fail.d")
+os.remove("/tmp/i29_totp_fail")  -- lift the global cap so the next failure is recorded
+for name in io.popen("ls /tmp/i29_totp_fail.d"):lines() do
+	local f = io.open("/tmp/i29_totp_fail.d/" .. name, "w"); f:write("5 1\n"); f:close()  -- expired record
+end
+call("manageTotp", { ubus_rpc_session = string.format("%032x", 7777), action = "verify", code = wrong })
+assert(count_fail_files() == 1, "expired per-session counters not pruned: " .. count_fail_files())
 
 -- After lockout expiry: correct code verifies this session only.
 reset_tmp()
