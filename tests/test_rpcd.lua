@@ -189,4 +189,17 @@ for _, evil in ipairs({
 	assert(not mod.restore_allowed_rel(evil), "Unsafe archive name accepted: " .. evil)
 end
 
+-- 4b. restoreBackup file modes: secrets 0600 even if previously looser, exec hooks kept executable
+assert(mod.restore_file_mode("etc/i29pro_totp.secret", 644) == 600)
+assert(mod.restore_file_mode("etc/i29pro_fleet.json", nil) == 600)
+assert(mod.restore_file_mode("etc/hostapd.psk.radio1_0", 644) == 600)
+assert(mod.restore_file_mode("etc/i29acme/account.key", nil) == 600)
+assert(mod.restore_file_mode("etc/dropbear/authorized_keys", nil) == 600)
+assert(mod.restore_file_mode("etc/rc.button/reset", 755) == 755, "reset button lost its exec bit")
+assert(mod.restore_file_mode("etc/rc.button/reset", nil) == 755)
+assert(mod.restore_file_mode("etc/hotplug.d/net/99-i29-rps", nil) == 755)
+assert(mod.restore_file_mode("etc/config/wireless", 600) == 600, "existing mode must be kept")
+assert(mod.restore_file_mode("etc/config/network", nil) == 644)
+assert(mod.restore_file_mode("etc/config/network", 4755) == 644, "setuid modes must not be restored")
+
 print("rpcd/i29pro Lua unit tests PASSED (TOTP RFC 6238, secret redaction, validators, restore safety).")
