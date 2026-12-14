@@ -84,7 +84,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only |
 | T17 | Firmware builder: fail closed without `i29prod`, hotplug `move` decision (spec T4) | firmware tooling | S | open |
 | T18 | Multi-stage `Dockerfile` builder bundling a cross-built `i29prod` (spec T5.1) | firmware tooling | L | open |
-| T19 | Expand synthetic firmware tests (spec T6) | tests | M | open |
+| T19 | Expand synthetic firmware tests (spec T6; `99-i29-pro-init` now exists and can be asserted) | tests | M | open |
 | T20 | Deterministic SquashFS / reproducible `i29_pro.bin` (spec T7, without the delta patch) | firmware tooling | M | open |
 
 Larger programme items (first-boot credentials, dirty-overlay reconciliation, first-boot HTTPS, CI Node 24, releases) are **lead-owned** milestones M1–M5 in [`ROADMAP.md`](ROADMAP.md#program-status--plan--2026-12-14-maintained-by-the-lead-agent); do not start them without a lead-approved design in a PR.
@@ -193,7 +193,7 @@ Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) af
 
 ### T19 — Synthetic firmware test expansion (spec T6)
 - **Files:** `tests/test_firmware_build.py` only.
-- **Expected:** cover `--i29prod-bin` with a synthetic ELF32-BE non-MIPS16 stub (`usr/sbin/i29prod` 0755 + `etc/rc.d/S60i29prod`), bundled package versions (`dnsmasq 2.90`, `iperf3 3.17.1`), `sw.js` cache name, `S09i29-rollback`, sysctl file, `firewall.user` block, Material theme, stubbed `iw_scan.sh`, cleaned crontab, neutralized `mac80211.sh` (`sBfMode 4` kept), zero `._*` files. Skip `99-i29-pro-init` until M3/T2 exists.
+- **Expected:** cover `--i29prod-bin` with a synthetic ELF32-BE non-MIPS16 stub (`usr/sbin/i29prod` 0755 + `etc/rc.d/S60i29prod`), bundled package versions (`dnsmasq 2.90`, `iperf3 3.17.1`), `sw.js` cache name, `S09i29-rollback`, sysctl file, `firewall.user` block, Material theme, stubbed `iw_scan.sh`, cleaned crontab, neutralized `mac80211.sh` (`sBfMode 4` kept), zero `._*` files. `99-i29-pro-init`, `i29-https-guard` and the landing page are already asserted (T2/T3 commit); extend from there.
 - **Acceptance:** test green on Python 3.11.2 (Debian bookworm, `Dockerfile` base) and 3.12.
 
 ### T20 — Reproducible `i29_pro.bin` (spec T7, minus delta patch)

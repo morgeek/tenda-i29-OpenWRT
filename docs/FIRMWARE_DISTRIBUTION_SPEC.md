@@ -59,7 +59,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
      - SSH and the bootstrap must only be reachable from `br-lan` (firewall block `i29_ssh_lan_only`), never from WAN or guest SSIDs.
      - Root hash: MD5-crypt with a **random** salt (`md5_crypt_pw`), password never in argv.
      - `build-firmware.yml` no longer publishes release assets; do not re-add publishing before T1 ships and Channel C/legal questions are settled.
-  5. **Lead-agent decision required before coding** (roadmap decision point 1): choose the bootstrap model, e.g. (a) LAN-only one-time setup page that exists only while `/etc/i29pro_unconfigured` is present; (b) password printed by the builder and baked per image (current `--root-pw`), no bootstrap at all; (c) Dropbear key-only with an `authorized_keys` injected at build time.
+  5. **Decision (maintainer, 2026-12-14): first-boot setup page** — option (a): a LAN-only (`br-lan`) one-time setup flow that exists only while `/etc/i29pro_unconfigured` is present; `--root-pw` / `ROOT_PW` builds stay supported and skip the bootstrap. Design (lead agent) must be approved in a PR before implementation; it must cover the first-boot race (first LAN client to reach the page wins), rate limiting, and removal of the endpoint once initialized.
 
 ### T2 (`P0`) — Dirty-Overlay Reconciliation (`/etc/uci-defaults/99-i29-pro-init`)
 - **Critical finding from disassembly ([`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md#L38)):**
@@ -75,6 +75,8 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
      - Preserve stock `etc/shadow` ONLY if explicitly keeping user password, OR document clearly that upgrading via web UI without factory reset requires resetting `/overlay` (`firstboot -y && reboot`) unless reconciled cleanly.
   3. Test both **upgrade without wipe** and **clean factory-reset boot (`firstboot -y && reboot`)** in Section 4.
 
+- **Status (2026-12-14): implemented** in `luci-app-i29-pro/etc/uci-defaults/99-i29-pro-init` (no-op unless `/rom` carries the Pro stack; restores `uhttpd`/`rpcd`/`luci`/`rc.local` when the overlay copy lacks the Pro markers, managed firewall block, cron traps, guest zone, metrics token; backups in `/etc/i29pro_premigration/`; never touches `network`, `wireless`, `shadow`). Verified on an OpenWrt 19.07.10 userland container (`tests/integration/firstboot_it.sh`); **not verified on i29 hardware** (real stock overlay contents).
+
 ### T3 (`P0`) — First-Boot HTTPS Cert Generation, `/` Landing Redirect & Dropbear Host Keys
 - **Current state:** `build_pro_firmware.py` sets `redirect_https=1`, `key_type ec`, `ec_curve P-256` in `/etc/config/uhttpd` and enables `S50uhttpd` and `S19dropbear`.
 - **Risk if unverified on empty `/overlay`:**
@@ -84,6 +86,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
   1. Verify on real hardware (and inspect stock `/etc/init.d/uhttpd` + `/etc/config/uhttpd` inside `ORIG.bin`) that `px5g` supports `ec` + `P-256` cleanly on boot; add fallback to RSA 2048 inside `99-i29-pro-init` if EC keygen fails.
   2. Add a minimal CSP-clean `/www/index.html` meta-refresh / link page redirecting `/` to `/pro/` (with direct fallback link to `/cgi-bin/luci/`).
   3. Verify `S19dropbear` (`dropbear 2026.95` from `src/dropbear/etc/init.d/dropbear`) creates `/etc/dropbear/dropbear_ed25519_host_key` automatically on an empty `/overlay` without crashing on boot.
+- **Status (2026-12-14):** items 1 (fallback) and 2 **implemented** — `etc/init.d/i29-https-guard` (S96): if the certificate files or a `:443` listener are missing it retries once with RSA, then disables `redirect_https` (uhttpd otherwise keeps `-q` without any HTTPS listener → lockout); script-free `/www/index.html` landing to `/pro/`. Verified in the OpenWrt 19.07.10 container; the px5g EC behaviour and item 3 still need hardware.
 
 ### T4 (`P1`) — `tools/build_pro_firmware.py` Parity & Fail-Closed Guards
 - **Required fixes in [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py):**
