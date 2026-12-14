@@ -132,6 +132,20 @@ assert(not mod.totp_gate_blocks("rebootSystem", nil, true, false), "Local ubus c
 for name, m in pairs(mod.methods) do
 	assert(type(m.call) == "function", "method without call: " .. name)
 end
+-- Every 2FA-exempt method must be a read-ACL method (or manageTotp itself): a write
+-- method must never be added to TOTP_UNGATED by mistake.
+do
+	local f = assert(io.open("luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json"))
+	local acl = f:read("*a"); f:close()
+	local read_blk = assert(acl:match('"read"%s*:%s*(%b{})'), "ACL read block not found")
+	local i29_read = assert(read_blk:match('"i29pro"%s*:%s*(%b[])'), "ACL i29pro read list not found")
+	local readset = {}
+	for m in i29_read:gmatch('"([%w_]+)"') do readset[m] = true end
+	for m in pairs(mod.TOTP_UNGATED) do
+		assert(m == "manageTotp" or readset[m], "2FA-exempt method is not read-only in the ACL: " .. m)
+	end
+	assert(not readset.scanRf and not readset.pollFleetPeers, "scanRf/pollFleetPeers must require write ACL")
+end
 assert(mod.totp_fail_count(nil, 1000) == 0)
 assert(mod.totp_fail_count("4 1000", 1100) == 4)
 assert(mod.totp_fail_count("5 1000", 1300) == 5, "Lockout must hold for 300 s")
@@ -188,6 +202,14 @@ for _, evil in ipairs({
 }) do
 	assert(not mod.restore_allowed_rel(evil), "Unsafe archive name accepted: " .. evil)
 end
+
+-- 4a. Secret redaction in API output
+assert(mod.redact_url("") == "")
+assert(mod.redact_url("https://hooks.example.com/dns/SECRET?token=abc") == "https://hooks.example.com/...")
+assert(mod.redact_url("https://hooks.example.com?key=abc") == "https://hooks.example.com/...")
+assert(mod.redact_url("garbage") == "configured")
+local rc = mod.redact_cmdline("uclient-fetch -qO- --header=Authorization: Bearer s3cr3tTok_9 https://10.0.0.2:443/x")
+assert(not rc:find("s3cr3tTok_9", 1, true) and rc:find("Bearer ***", 1, true), rc)
 
 -- 4b. restoreBackup file modes: secrets 0600 even if previously looser, exec hooks kept executable
 assert(mod.restore_file_mode("etc/i29pro_totp.secret", 644) == 600)
