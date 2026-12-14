@@ -45,6 +45,22 @@ through the GitHub API:
   builds this port as is and reports every kernel image size against the i29's 2,097,152-byte
   `mtd5` in the run summary (research only, nothing shipped).
 
+**Size gate result (2026-12-14, CI run 49355004036, port `04bbf1038a66`, stock AX50 config):**
+
+| Image | Bytes | vs i29 `mtd5` (2,097,152 B) |
+|---|---:|---:|
+| `tplink_archer-ax50-v1-kernel.bin` (`kernel-bin \| append-dtb \| lzma \| uImage lzma`: what would go in `mtd5`) | 3,249,843 | **155.0 %** |
+| `…-initramfs-kernel.bin` | 8,237,947 | 392.8 % |
+| `vmlinux` (uncompressed) | 10,975,264 | — |
+
+**The 6.12 kernel does not fit as is: about 1.15 MiB (−36 %) too large.** Two ways forward:
+- **Trim the kernel config** (the AX50 config carries NAND/UBI/UBIFS, USB 3 + DWC3 + USB networking,
+  which the i29 does not need; move non-boot drivers to modules in the rootfs; drop debug/kallsyms
+  extras). A −36 % gain is ambitious: to be measured with a trimmed config in the same workflow.
+- **Re-partition** (enlarge the kernel area at the expense of the 12 MiB rootfs): depends on how
+  U-Boot loads the kernel (fixed `mtd5` offset/size in `bootcmd`?) → needs the **T21** U-Boot
+  analysis first, and raises the stakes of a recovery path without UART.
+
 **Revised verdict:** a recent kernel **with Wi-Fi 6** on GRX350 is **feasible** via the AX50 6.12
 port (community, GPL). **PPA/MPE offload on 6.12: unknown** (vendor PPA is 4.9-only; the PAE/UMT
 patches are the candidate). **i29-specific blockers to check first:**
@@ -70,7 +86,7 @@ patches are the candidate). **i29-specific blockers to check first:**
 | 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
 | 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
 | 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Open** — [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md), worktree `../i29-agents/T21-uboot-recovery`; needs the maintainer's read-only `mtd1-3` dumps. |
-| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Running** — `research-kernel-xrx500.yml` (stock AX50 config first; a trimmed config if it does not fit). Decides "fits as is" vs "re-partition needed". |
+| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. Next: same workflow with a trimmed i29 config (no NAND/UBI/USB, drivers as modules); if still > 2 MiB, re-partition (needs T21). |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead (next session) | To do. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | To do after 4–5. |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
