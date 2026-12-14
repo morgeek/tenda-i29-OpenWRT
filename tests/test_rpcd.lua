@@ -110,6 +110,33 @@ assert(mod.totp_verify(b32_rfc, "287082", 59 + 30), "totp_verify +/-1 step windo
 assert(not mod.totp_verify(b32_rfc, "287082", 59 + 90), "totp_verify expired code accepted")
 assert(mod.totp_verify(b32_rfc, "081804", 1111111109), "RFC 6238 t=1111111109 failed")
 assert(mod.totp_verify(b32_rfc, "050471", 1111111111), "RFC 6238 t=1111111111 failed")
+assert(mod.totp_match_step(b32_rfc, "287082", 59) == 1, "totp_match_step must return the matched step")
+assert(mod.totp_match_step(b32_rfc, "287082", 89) == 1, "totp_match_step -1 window must return original step")
+assert(mod.totp_match_step(b32_rfc, "28708", 59) == nil, "5-digit code accepted")
+assert(mod.totp_match_step(b32_rfc, "000000", 59) == nil, "Wrong code accepted")
+assert(mod.totp_match_step("", "287082", 59) == nil, "Empty secret accepted")
+
+-- 1b. Server-side 2FA gate & brute-force throttle
+local SID = "0123456789abcdef0123456789abcdef"
+assert(mod.valid_ubus_sid(SID))
+assert(not mod.valid_ubus_sid("0123") and not mod.valid_ubus_sid(SID .. "0") and not mod.valid_ubus_sid("../../etc/shadow00000000000000000"))
+assert(not mod.totp_gate_blocks("rebootSystem", SID, false, false), "Gate must be open when 2FA is disabled")
+assert(mod.totp_gate_blocks("rebootSystem", SID, true, false), "Unverified session must be blocked on write methods")
+assert(mod.totp_gate_blocks("restoreBackup", SID, true, false))
+assert(mod.totp_gate_blocks("someFutureMethod", SID, true, false), "Unknown/new methods must be gated by default")
+assert(not mod.totp_gate_blocks("rebootSystem", SID, true, true), "Verified session must pass")
+assert(not mod.totp_gate_blocks("manageTotp", SID, true, false), "manageTotp (verify) must stay reachable")
+assert(not mod.totp_gate_blocks("getTotpStatus", SID, true, false))
+assert(not mod.totp_gate_blocks("getStatus", SID, true, false), "Read-only telemetry stays reachable")
+assert(not mod.totp_gate_blocks("rebootSystem", nil, true, false), "Local ubus callers (no sid) are not gated")
+for name, m in pairs(mod.methods) do
+	assert(type(m.call) == "function", "method without call: " .. name)
+end
+assert(mod.totp_fail_count(nil, 1000) == 0)
+assert(mod.totp_fail_count("4 1000", 1100) == 4)
+assert(mod.totp_fail_count("5 1000", 1300) == 5, "Lockout must hold for 300 s")
+assert(mod.totp_fail_count("5 1000", 1301) == 0, "Lockout must expire after 300 s")
+assert(mod.totp_fail_count("garbage", 1000) == 0)
 
 -- 2. Config Diff secret redaction tests
 local secrets = {

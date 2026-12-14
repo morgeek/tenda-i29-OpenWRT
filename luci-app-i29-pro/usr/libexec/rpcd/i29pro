@@ -463,16 +463,112 @@ local function totp_code_for_step(secret_raw, step)
 	return string.format("%06d", bin % 1000000)
 end
 
-local function totp_verify(secret_b32, code, now_ts)
+-- Returns the matching 30 s TOTP step (number) within a +/-1 step window, or nil.
+local function totp_match_step(secret_b32, code, now_ts)
 	code = tostring(code or ""):gsub("%s+", "")
-	if not code:match("^%d%d%d%d%d%d$") then return false end
-	local raw = base32_decode(secret_b32)
-	if #raw < 10 then return false end
+	if not code:match("^%d%d%d%d%d%d$") then return nil end
+	local raw = base32_decode(secret_b32 or "")
+	if #raw < 10 then return nil end
 	local step = math.floor((now_ts or os.time()) / 30)
 	for d = -1, 1 do
-		if totp_code_for_step(raw, step + d) == code then return true end
+		if totp_code_for_step(raw, step + d) == code then return step + d end
 	end
-	return false
+	return nil
+end
+
+local function totp_verify(secret_b32, code, now_ts)
+	return totp_match_step(secret_b32, code, now_ts) ~= nil
+end
+
+-- Server-side 2FA state (all runtime state lives in tmpfs: zero flash writes).
+local TOTP_SEC_PATH  = "/etc/i29pro_totp.secret"
+local TOTP_PEND_PATH = "/tmp/i29_totp_pending"
+local TOTP_FAIL_PATH = "/tmp/i29_totp_fail"
+local TOTP_LAST_PATH = "/tmp/i29_totp_last_step"
+local TOTP_OK_DIR    = "/tmp/i29_totp_ok"
+local TOTP_MAX_FAILS = 5
+local TOTP_LOCK_SECS = 300
+
+-- Methods callable by a password-only session while 2FA is enabled. Every other
+-- i29pro method (all write/admin methods, including ones added later) requires a
+-- session that passed `manageTotp verify`.
+local TOTP_UNGATED = {
+	getStatus = true, getFastStatus = true, getHealth = true, getLogs = true,
+	getProcesses = true, getDmesg = true, getNetworkOverview = true,
+	getFirewallOverview = true, getSystemOverview = true, getHardwareOverview = true,
+	getRoamingEvents = true, scanRf = true, getStaDetails = true, getRadioAdvanced = true,
+	getTotpStatus = true, getAuditLog = true, pollFleetPeers = true, auditClientsHe = true,
+	getConfigDiff = true, manageTotp = true
+}
+
+local function valid_ubus_sid(sid)
+	return type(sid) == "string" and #sid == 32 and sid:match("^%x+$") ~= nil
+end
+
+-- Pure gate decision. `sid` is the ubus_rpc_session that uhttpd injects into every
+-- HTTP-originated call (clients cannot forge or omit it); calls without a sid come
+-- from a local root shell or script (SSH, cron) and are not gated.
+local function totp_gate_blocks(method, sid, enabled, session_verified)
+	if not enabled then return false end
+	if TOTP_UNGATED[method] then return false end
+	if sid == nil or sid == "" then return false end
+	return not session_verified
+end
+
+local function totp_secret()
+	local sec = readfile(TOTP_SEC_PATH)
+	if sec and #sec >= 16 then return sec end
+	return nil
+end
+
+local function totp_session_verified(sid)
+	return valid_ubus_sid(sid) and fs.stat(TOTP_OK_DIR .. "/" .. sid) ~= nil
+end
+
+local function totp_mark_session(sid)
+	if not valid_ubus_sid(sid) then return end
+	if not fs.stat(TOTP_OK_DIR) then fs.mkdir(TOTP_OK_DIR, 700) end
+	writefile_atomic(TOTP_OK_DIR .. "/" .. sid, tostring(os.time()) .. "\n", 600)
+end
+
+local function totp_clear_sessions()
+	local it = fs.dir(TOTP_OK_DIR)
+	if not it then return end
+	for name in it do
+		if valid_ubus_sid(name) then fs.remove(TOTP_OK_DIR .. "/" .. name) end
+	end
+end
+
+-- Pure throttle decision: returns the effective failure count given the stored
+-- "<count> <last_fail_ts>" record (failures older than TOTP_LOCK_SECS are forgotten).
+local function totp_fail_count(raw, now)
+	local n, ts = tostring(raw or ""):match("^(%d+)%s+(%d+)")
+	n, ts = tonumber(n) or 0, tonumber(ts) or 0
+	if now - ts > TOTP_LOCK_SECS then return 0 end
+	return n
+end
+
+-- Verifies a code with brute-force lockout (5 failures -> 5 min) and replay
+-- protection (a step is accepted at most once per secret). Returns ok, err.
+local function totp_check(secret_b32, code, now)
+	now = now or os.time()
+	local fails = totp_fail_count(readfile(TOTP_FAIL_PATH), now)
+	if fails >= TOTP_MAX_FAILS then
+		return false, "Too many invalid 2FA codes; retry in 5 minutes"
+	end
+	local step = totp_match_step(secret_b32, code, now)
+	if not step then
+		writefile_atomic(TOTP_FAIL_PATH, (fails + 1) .. " " .. now .. "\n", 600)
+		return false, "Invalid 6-digit TOTP code"
+	end
+	local sec_id = tostring(secret_b32):sub(1, 8)
+	local last_step, last_id = (readfile(TOTP_LAST_PATH) or ""):match("^(%d+)%s+(%S+)")
+	if last_id == sec_id and step <= (tonumber(last_step) or 0) then
+		return false, "2FA code already used; wait for the next code"
+	end
+	writefile_atomic(TOTP_LAST_PATH, step .. " " .. sec_id .. "\n", 600)
+	fs.remove(TOTP_FAIL_PATH)
+	return true
 end
 
 local function valid_rfc1918_ip(ip)
@@ -4309,12 +4405,19 @@ local methods = {
 	},
 	manageTotp = {
 		args = { action = "string", code = "string" },
-		call = function(args)
+		call = function(args, ctx)
 			local act = tostring(args.action or "")
 			local code = tostring(args.code or "")
-			local sec_path = "/etc/i29pro_totp.secret"
-			local pend_path = "/tmp/i29_totp_pending"
+			local sid = ctx and ctx.sid
+			local sec_path = TOTP_SEC_PATH
+			local pend_path = TOTP_PEND_PATH
+			local cur = totp_secret()
 			if act == "setup" then
+				-- Re-enrolling while 2FA is active must prove possession of the current secret.
+				if cur then
+					local ok, err = totp_check(cur, code)
+					if not ok then return { ok = false, error = err } end
+				end
 				local f = io.open("/dev/urandom", "rb")
 				local rnd = f and f:read(20) or ""
 				if f then f:close() end
@@ -4328,21 +4431,28 @@ local methods = {
 			elseif act == "enable" then
 				local pend = readfile(pend_path)
 				if not pend or #pend < 16 then return { ok = false, error = "No pending TOTP setup" } end
-				if not totp_verify(pend, code) then return { ok = false, error = "Invalid 6-digit TOTP code" } end
+				local ok, err = totp_check(pend, code)
+				if not ok then return { ok = false, error = err } end
 				writefile_atomic(sec_path, pend .. "\n", 600)
 				fs.remove(pend_path)
+				-- Sessions verified against a previous secret lose their 2FA grant;
+				-- the session that just proved the new code keeps working.
+				totp_clear_sessions()
+				totp_mark_session(sid)
 				return { ok = true, enabled = true }
 			elseif act == "verify" then
-				local sec = readfile(sec_path)
-				if not sec or #sec < 16 then return { ok = true, enabled = false, verified = true } end
-				if not totp_verify(sec, code) then return { ok = false, enabled = true, verified = false, error = "Invalid 6-digit TOTP code" } end
+				if not cur then return { ok = true, enabled = false, verified = true } end
+				local ok, err = totp_check(cur, code)
+				if not ok then return { ok = false, enabled = true, verified = false, error = err } end
+				totp_mark_session(sid)
 				return { ok = true, enabled = true, verified = true }
 			elseif act == "disable" then
-				local sec = readfile(sec_path)
-				if not sec or #sec < 16 then return { ok = true, enabled = false } end
-				if not totp_verify(sec, code) then return { ok = false, error = "Invalid 6-digit TOTP code" } end
+				if not cur then return { ok = true, enabled = false } end
+				local ok, err = totp_check(cur, code)
+				if not ok then return { ok = false, error = err } end
 				fs.remove(sec_path)
 				fs.remove(pend_path)
+				totp_clear_sessions()
 				return { ok = true, enabled = false }
 			end
 			return { ok = false, error = "Invalid TOTP action" }
@@ -4765,8 +4875,15 @@ elseif arg[1] == "call" then
 		print(json.stringify({ error = "Method not found" }))
 		os.exit(1)
 	end
-	local args = m.args and parseInput() or {}
-	local res = m.call(args)
+	local input = parseInput()
+	local sid = input.ubus_rpc_session
+	input.ubus_rpc_session = nil
+	local args = m.args and input or {}
+	if totp_gate_blocks(arg[2], sid, totp_secret() ~= nil, totp_session_verified(sid)) then
+		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
+		os.exit(0)
+	end
+	local res = m.call(args, { sid = sid })
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
 		setTxPowerLimit=1, setCpuProfile=1,
@@ -4795,6 +4912,10 @@ elseif arg[1] == "--export-test" then
 		base32_decode       = base32_decode,
 		totp_code_for_step  = totp_code_for_step,
 		totp_verify         = totp_verify,
+		totp_match_step     = totp_match_step,
+		totp_gate_blocks    = totp_gate_blocks,
+		totp_fail_count     = totp_fail_count,
+		valid_ubus_sid      = valid_ubus_sid,
 		parse_iwlwav_temp   = parse_iwlwav_temp,
 		methods             = methods
 	}
