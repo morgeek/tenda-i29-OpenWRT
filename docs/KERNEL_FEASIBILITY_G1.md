@@ -4,6 +4,20 @@ Status: **second pass, 2026-12-14 — verdict revised, see the section below** (
 (OpenWrt i29 ToH page blocked, Tenda GPL pages 404, prpl GitLab search thin): most negative findings
 are *absence of evidence*, not proof. Verdict to be revisited when the items in "Next steps" return.
 
+## Current lead verdict (2026-12-14, late) — feasible, not yet proven
+
+| Pillar | State | Remaining risk |
+|---|---|---|
+| SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
+| Wi-Fi 6 | Same chip ID, **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file) | **Revision B (`gen6b`)**: firmware set differs in size, so a gen6b path is needed (T22 Q2–Q4). Limit: one SSID per radio upstream |
+| PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
+| Kernel size | Run 2 (trim L1/L2) green, sizes to transcribe | Final layout depends on `flash_flash` (T22 Q1); prototyping does not (TFTP RAM boot) |
+| Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
+| i29 DTS | Facts gathered (`HARDWARE_MAP.md`); T22 Q5 to finish | Port mapping (switch L/R, GPHY mux) differs from the AX50 |
+
+Hardest technical item: the **gen6b** Wi-Fi path. Hardest process item: the first live test,
+which needs an env write or the listener, and a full backup beforehand.
+
 ## Verdict (first pass — superseded for Wi-Fi 6 by the second pass)
 
 | Target | Rating | Why |

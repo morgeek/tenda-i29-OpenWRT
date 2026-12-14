@@ -91,6 +91,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T19 | Expand synthetic firmware tests (spec T6; `99-i29-pro-init` now exists and can be asserted) | tests | M | done (`46766cd`) |
 | T20 | Deterministic SquashFS / reproducible `i29_pro.bin` (spec T7, without the delta patch) | firmware tooling | M | done (`46766cd`) |
 | T21 | U-Boot analysis: recovery path without UART (M7 gate G2) — **read-only, never write flash** | analysis + docs | M | **done** (PR #3, merged; live test pending) — follow [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md); needs the maintainer's read-only `mtd1-3` dumps |
+| T22 | Full router dump: preservation, decoding, M7 open questions (`flash_flash`, gen6/gen6b, PSD block, DTS facts) — **read-only, dump never in Git** | analysis + tool + docs | L | **open**. Follow [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md); needs the maintainer's full `mtd0..mtd8` dump. |
 
 Larger programme items (first-boot credentials, dirty-overlay reconciliation, first-boot HTTPS, CI Node 24, releases) are **lead-owned** milestones M1–M5 in [`ROADMAP.md`](ROADMAP.md#program-status--plan--2026-12-14-maintained-by-the-lead-agent); do not start them without a lead-approved design in a PR.
 
@@ -210,6 +211,17 @@ Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) af
 ### T21 — U-Boot recovery path analysis (M7 gate G2)
 - **Files:** new `docs/UBOOT_RECOVERY_G2.md` only. Dumps stay **outside** the repository.
 - **Expected / acceptance:** everything in [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md) (Step 3 checklist answered with evidence and confidence, verdict, procedure if proven).
+
+### T22 — Full dump: preservation, decoding and M7 questions
+- **Files:** new `docs/FULL_DUMP_ANALYSIS.md`, new `tools/dump_check.py`, new `tests/test_dump_check.py`. The dump and everything extracted from it stay **outside** the repository; secrets and MACs are masked.
+- **Expected / acceptance:** everything in [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md):
+  - a verified manifest;
+  - every region decoded;
+  - Q1–Q7 answered, with evidence and confidence;
+  - the per-device data inventory and the restore matrix;
+  - the tool with a synthetic test.
+
+  Done when the lead can decide from the report whether a kernel larger than 2 MiB boots (Q1), and what revision B needs (Q2/Q3).
 
 ---
 
