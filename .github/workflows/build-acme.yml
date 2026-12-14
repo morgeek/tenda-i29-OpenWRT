@@ -18,9 +18,11 @@ jobs:
       SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
       MBEDTLS_HDR_URL: https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/mbedtls-2.16.3.tar.gz
       CURL_HDR_URL: https://github.com/curl/curl/archive/refs/tags/curl-7_66_0.tar.gz
+      MBEDTLS_HDR_SHA256: ec72ecf39275327f52b5ee9787271313a0d2960e7342b488d223a118ba164caa
+      CURL_HDR_SHA256: cd6b8c8c8e9f0c66c72842ec921f800b4524c4b67822c6e4d779446005bc6d8d
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install host build dependencies
         run: |
@@ -36,7 +38,7 @@ jobs:
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: /tmp/openwrt-sdk
           key: openwrt-sdk-19.07.1-malta-be-v2
@@ -55,9 +57,11 @@ jobs:
           mkdir -p /tmp/acme-link /tmp/acme-hdr/mbedtls /tmp/acme-hdr/curl
 
           curl -4 -fSL --retry 3 "$MBEDTLS_HDR_URL" -o /tmp/mbedtls-hdr.tar.gz
+          echo "${MBEDTLS_HDR_SHA256}  /tmp/mbedtls-hdr.tar.gz" | sha256sum -c -
           tar -xzf /tmp/mbedtls-hdr.tar.gz -C /tmp/acme-hdr/mbedtls --strip-components=1
 
           curl -4 -fSL --retry 3 "$CURL_HDR_URL" -o /tmp/curl-hdr.tar.gz
+          echo "${CURL_HDR_SHA256}  /tmp/curl-hdr.tar.gz" | sha256sum -c -
           tar -xzf /tmp/curl-hdr.tar.gz -C /tmp/acme-hdr/curl --strip-components=1
 
           rm -f /tmp/mbedtls-hdr.tar.gz /tmp/curl-hdr.tar.gz
@@ -176,7 +180,7 @@ jobs:
           PY
 
       - name: Upload i29acme MIPS32 BE binary artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: i29acme-mips32-be
           path: /tmp/acme-out/i29acme
@@ -190,7 +194,7 @@ jobs:
           tar -xzOf dist/*.ipk ./data.tar.gz | tar -tvz
 
       - name: Upload i29acme .ipk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: i29acme-ipk
           path: dist/

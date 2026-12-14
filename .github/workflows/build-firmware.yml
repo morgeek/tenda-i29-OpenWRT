@@ -38,9 +38,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
 
@@ -48,11 +48,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends squashfs-tools openssl unzip curl xz-utils file binutils make ca-certificates nodejs npm
-          sudo npm install -g esbuild
+          sudo npm install -g esbuild@0.28.2   # keep in sync with ESBUILD_VERSION in tools/minify_pro.py
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: /tmp/openwrt-sdk
           key: openwrt-sdk-19.07.1-malta-be-v2
@@ -104,7 +104,8 @@ jobs:
           set -e
           mkdir -p "$RUNNER_TEMP/fw"
           if [ -n "$INPUT_RELEASE" ]; then
-            AID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.name==\"$INPUT_RELEASE\") | .assets[0].id" | head -n1)
+            # The release name is read from the environment inside jq, never spliced into the filter.
+            AID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.name == env.INPUT_RELEASE) | .assets[0].id' | head -n1)
             [ -n "$AID" ] || { echo "ERROR: draft release '$INPUT_RELEASE' with an asset not found" >&2; exit 1; }
             gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$AID" > "$RUNNER_TEMP/fw/orig.bin"
           elif [ -n "$FW_URL" ]; then
@@ -139,7 +140,7 @@ jobs:
           (cd out && sha256sum i29_pro.bin i29prod | tee i29_pro.bin.sha256)
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: i29-pro-firmware
           path: out/

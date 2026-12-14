@@ -15,6 +15,10 @@ import subprocess
 import sys
 from typing import Optional
 
+# Pinned: `npx --yes esbuild` would otherwise fetch and run whatever version is latest
+# on npm at build time (supply chain). Keep in sync with build-firmware.yml.
+ESBUILD_VERSION = "0.28.2"
+
 
 def minify_css(txt: str) -> str:
     txt = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
@@ -47,7 +51,7 @@ def run_esbuild(src_bytes: bytes, loader: str, allow_npx: bool) -> Optional[byte
     if esb:
         cmd = [esb]
     elif allow_npx and shutil.which("npx"):
-        cmd = ["npx", "--yes", "esbuild"]
+        cmd = ["npx", "--yes", f"esbuild@{ESBUILD_VERSION}"]
     else:
         return None
 

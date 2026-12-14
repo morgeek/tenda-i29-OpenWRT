@@ -20,7 +20,7 @@ jobs:
       DROPBEAR_SHA256: "931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install host build dependencies
         run: |
@@ -29,7 +29,7 @@ jobs:
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: /tmp/openwrt-sdk
           key: openwrt-sdk-19.07.1-malta-be-v2
@@ -120,7 +120,7 @@ jobs:
           PY
 
       - name: Upload dropbearmulti MIPS32 BE binary artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dropbear-2026.95-mips_mips32
           path: /tmp/dropbear-src/dropbearmulti
@@ -138,7 +138,7 @@ jobs:
           done
 
       - name: Upload dropbear .ipk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dropbear-ipk
           path: dist/
