@@ -156,6 +156,47 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
 - It reports the per-subsystem built-in size, to show what to trim next.
 - Results go in the next-steps table (step 4).
 
+## Impact of the agents' live probes on M7 (merged 2026-12-14)
+
+Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md),
+[`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) ("Live test and emulation"). Lead's reading:
+
+1. **A UART-less test loop for the 6.12 kernel exists: TFTP boot from RAM with flash fallback.**
+   U-Boot has `tftpboot`, the hush parser (`&&`, `;`), and `bootm`, which rejects a bad header/CRC and
+   returns. A `bootcmd` such as
+   `tftpboot 0x80800000 test.uImage && run addmisc && bootm 0x80800000; run flash_flash`
+   boots a test kernel **from RAM**. With no TFTP server it falls back to the stock kernel
+   (about 50 s of timeouts). Consequences:
+   - **Prototyping no longer needs `mtd5`.** The 2 MiB size gate (step 4) applies only to the final
+     flashed layout, not to boot tests.
+   - The price is **one environment write**. Proposed method: write copy **B** with flag `0x13`
+     and keep copy **A** untouched.
+   - It works only through the **PoE socket (`eth0_4`, switch L)**, the only port U-Boot brings up.
+   - Residual risk: a failure *during decompression* hangs U-Boot, so a power cycle is needed; the
+     fallback then applies once the TFTP server is off.
+   - Decision for the maintainer; an SPI backup (axis A1) is recommended first.
+2. **Watchdogs.** Three hardware watchdogs (30 s, 3 s, 3 s) are armed by Linux, not by U-Boot. A
+   6.12 kernel must feed them if it arms them. A kernel that hangs early stays hung until a
+   power cycle (no automatic reset).
+3. **RAM.** U-Boot hard-codes 224 MiB, but `addmisc` limits Linux to `mem=128M@512M`. A 6.12 test boot can try
+   `mem=224M@512M` (+96 MiB), checking the CBM/PPA/Wi-Fi buffer layout first.
+4. **No kexec** on the stock kernel: kexec is not a path to the 6.12 kernel. **No secure-boot evidence** in the SPL.
+5. **DTS inputs exist.** The live DTB is extracted (model **"EASY350 ANYWAN (GRX350)"**, the Intel
+   reference board). Other inputs: reset `gpio-450` active low, 25 LEDs, USB VBUS GPIOs, and the port map
+   (`eth1` = R switch / Livebox socket, `eth0_1..5` = L switch, `eth0_4` = PoE socket).
+   This is the base for step 7 (the DTB stays outside Git).
+6. **Wi-Fi topology: lead's reading differs from the agents' "two chips".**
+   - The `calibration` MTD holds **only `cal_wlan0.bin`** (2,048 B). `cal_wlan2.bin` points to a
+     missing file, yet 5 GHz works.
+   - The 6.12 `wave600_wifi` driver also requests only `cal_wlan0.bin`, and it parks a data-only AUX
+     endpoint (`chip_id = 0`) in dual-PCI mode.
+   - Two `09d0` endpoints on two root ports is the AX50 dual-PCI picture.
+   - Most likely, then: **one WAV600-B chip in dual-PCI mode serving both bands** (`wlan0` and
+     `wlan2` = two radios of one chip), not two chips. This is not proven.
+   - Confirm with `dmesg` captured **right after a boot**, before `td_multiap_steer` floods the
+     ring buffer (look for `AUX`), or with a PCB photo.
+   - This matters for the port: a single firmware/calibration path, like the AX50.
+
 ## Findings — first pass (✔ read on the page · ~ inference)
 
 1. **WAV600 `mtlk`** — ~ no public WAV600/WAV654 source repository found (MaxLinear, GitHub, prpl). ✔ Public "wave300" repos are the older Wi-Fi 4 WAVE300 driver (proprietary `MODULE_LICENSE`, binary rflib; community ports to 4.9/5.4, 5.4 build failing): <https://repo.or.cz/wave300.git>, <https://github.com/garlett/wave300>, <https://forum.openwrt.org/t/support-for-wave-300-wi-fi-chip/24690>. ✔ Users rebuilt from Intel UGW GPL drops 7.5.1.40 / 7.5.1.50 (4.9.268 boot log): <https://forum.openwrt.org/t/the-abandonment-of-lantiq-wav300-600-intel-interaptiv/95193>. ~ WAV600 = vendor-patched mac80211 driver + proprietary firmware/libraries tied to UGW 7.x / kernel 4.9.
@@ -174,7 +215,8 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
 | 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. **Run 2 (trimmed i29 config, L1/L2) launched**, results pending. If still > 2 MiB: re-partition (needs `flash_flash`, T21). The run-1 `vmlinux.bin` measurement bug is fixed: the workflow now recomputes `vmlinux`+DTB → LZMA → uImage. |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Open: one dual-PCI chip or two chips (`dmesg` check). |
-| 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
+| 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. Inputs now available: live DTB (`EASY350 ANYWAN`, outside Git), GPIO/LED/port map. Still to add: the SSC/SPI NOR node. |
+| 8 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket | Maintainer decision (env write to copy B) | Analysed statically (`CONTROL_SURFACE_MAP.md` §5 A2). Not done. Recommended prerequisite: SPI backup (A1). First test = the **stock** kernel from RAM, then 6.12. |
 | — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
 | — | Rebuild budget and `/overlay` audit | Maintainer's agent | **Delivered** (`1ac8e77`, [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6): repacked Pro SquashFS ~7.8 MiB (stock 8.75), floor with Wi-Fi 6 + PPA ~6.0 MiB; orphan libraries (`libstdc++`, `libcloud`, `libsqlite3`/`libdbapi`) are purge candidates. Input for M6 and for any re-partition. |
 
