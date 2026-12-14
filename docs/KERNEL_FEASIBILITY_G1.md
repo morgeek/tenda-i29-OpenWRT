@@ -31,6 +31,20 @@ through the GitHub API:
   (archived, `intel-19.07`: `ppa`, `directconnect_dp`, `intel_mips`, switch API), TP-Link AX50 v1 GPL
   (UGW 7.5.1.x), <https://github.com/Aleck59/ax50-openwrt> (prplWrt 19.07/4.9, PPA disabled).
 
+**Port details (read 2026-12-14 at commit `04bbf1038a66`, 2026-12-13):**
+- `target/linux/lantiq/Makefile`: `KERNEL_PATCHVER:=6.12`, new subtarget `xrx500` next to xrx200/xway/falcon/ase.
+- `xrx500/target.mk`: `CPU_TYPE:=interaptiv`, **`DISABLE_MIPS16:=1`** (the GRX500 kernel hard-disables
+  MIPS16: same constraint as the i29, `AGENTS.md`), `FEATURES: squashfs nand ramdisk`, default
+  packages `kmod-leds-gpio kmod-gpio-button-hotplug kmod-grx500-switch`.
+- `image/xrx500.mk`: only device `tplink_archer-ax50-v1` (**NAND**, 128 KiB blocks, UBIFS),
+  `DEVICE_DTS := grx500_tplink_archer-ax50-v1-slot-b`, `KERNEL_LOADADDR/ENTRY := 0xa0020000`,
+  `KERNEL := kernel-bin | append-dtb | lzma | uImage lzma`, packages `kmod-wave600-wifi
+  wpad-basic-openssl iw wireless-regdb` + USB. An i29 device needs its own DTS (SPI NOR
+  layout of `VERIFIED_FACTS.md`) and an image recipe producing the Tenda external wrapper.
+- Size gate: CI workflow [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)
+  builds this port as is and reports every kernel image size against the i29's 2,097,152-byte
+  `mtd5` in the run summary (research only, nothing shipped).
+
 **Revised verdict:** a recent kernel **with Wi-Fi 6** on GRX350 is **feasible** via the AX50 6.12
 port (community, GPL). **PPA/MPE offload on 6.12: unknown** (vendor PPA is 4.9-only; the PAE/UMT
 patches are the candidate). **i29-specific blockers to check first:**
@@ -56,10 +70,11 @@ patches are the candidate). **i29-specific blockers to check first:**
 | 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
 | 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
 | 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Open** — [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md), worktree `../i29-agents/T21-uboot-recovery`; needs the maintainer's read-only `mtd1-3` dumps. |
-| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI (trimmed config) and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead (next session) | To do — no device risk. Decides "fits as is" vs "re-partition needed". |
+| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Running** — `research-kernel-xrx500.yml` (stock AX50 config first; a trimmed config if it does not fit). Decides "fits as is" vs "re-partition needed". |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead (next session) | To do. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | To do after 4–5. |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. |
+| — | U-Boot analysis (T21) | Maintainer's agent | **Postponed** by the maintainer (2026-12-14). |
 
 **Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
 stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.

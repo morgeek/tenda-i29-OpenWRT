@@ -1,0 +1,99 @@
+name: Research - xrx500 Linux 6.12 kernel size (M7)
+
+# Builds the community OpenWrt 25.12 / Linux 6.12 xrx500 port (TP-Link Archer AX50 v1 = GRX350 +
+# WAV654) to measure whether a 6.12 kernel image fits the i29's 2 MiB kernel partition (mtd5).
+# Research only: nothing here is shipped or flashed. See docs/KERNEL_FEASIBILITY_G1.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/audit-p0]
+    paths: ['.github/workflows/research-kernel-xrx500.yml']
+
+permissions:
+  contents: read
+
+env:
+  PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
+  I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - name: Free disk space (OpenWrt build needs ~30 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3-setuptools \
+            rsync swig unzip zlib1g-dev file wget xz-utils zstd lzma
+
+      - name: Fetch the port at the pinned commit
+        run: |
+          git init -q port && cd port
+          git remote add origin "$PORT_REPO"
+          git fetch -q --depth 1 origin "$PORT_SHA"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %cI %s'
+
+      - name: Configure lantiq/xrx500, Archer AX50 v1 (no feeds)
+        working-directory: port
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_TARGET_lantiq=y
+          CONFIG_TARGET_lantiq_xrx500=y
+          CONFIG_TARGET_lantiq_xrx500_DEVICE_tplink_archer-ax50-v1=y
+          EOF
+          make defconfig
+          grep -E '^CONFIG_(TARGET_|LINUX_|KERNEL_)' .config | head -40
+
+      - name: Build tools, toolchain, kernel and images
+        working-directory: port
+        run: |
+          make -j"$(nproc)" download || make -j1 V=s download
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Measure kernel images against the i29 2 MiB partition
+        working-directory: port
+        run: |
+          {
+            echo "## xrx500 Linux 6.12 kernel size vs Tenda i29 \`mtd5\` (2 MiB)"
+            echo
+            echo "Port: \`$PORT_SHA\`"
+            echo
+            echo "| File | Bytes | vs 2 MiB |"
+            echo "|---|---:|---:|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          LDIR=$(ls -d build_dir/target-*/linux-lantiq_xrx500 | head -1)
+          for f in "$LDIR"/vmlinux "$LDIR"/vmlinux.bin $(find "$LDIR" bin/targets -maxdepth 2 -type f \( -name '*kernel*.bin' -o -name '*initramfs*' -o -name '*uImage*' \) | sort -u); do
+            [ -f "$f" ] || continue
+            sz=$(stat -c %s "$f")
+            pct=$(awk -v s="$sz" -v p="$I29_KERNEL_PART" 'BEGIN { printf "%.1f %%", 100 * s / p }')
+            echo "| \`${f#./}\` | $sz | $pct |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$sz  $pct  $f"
+          done
+          # Kernel alone, LZMA-compressed the way the image recipe does it (kernel-bin | append-dtb | lzma)
+          if [ -f "$LDIR/vmlinux.bin" ]; then
+            lz=$(lzma -9 -c "$LDIR/vmlinux.bin" | wc -c)
+            echo "| vmlinux.bin, lzma -9 (no DTB, no uImage header) | $lz | $(awk -v s="$lz" -v p="$I29_KERNEL_PART" 'BEGIN { printf "%.1f %%", 100 * s / p }') |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cp "$LDIR/.config" /tmp/kernel-6.12-xrx500.config 2>/dev/null || true
+          ls -la bin/targets/lantiq/xrx500/ || true
+
+      - name: Upload kernel config and image list (research artifact)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xrx500-6.12-kernel-research
+          path: |
+            /tmp/kernel-6.12-xrx500.config
+            port/bin/targets/lantiq/xrx500/*.manifest
+            port/bin/targets/lantiq/xrx500/sha256sums
+          if-no-files-found: ignore
+          retention-days: 30
