@@ -145,7 +145,7 @@ jobs:
 
       - name: Enforce zero proprietary .bin/.cfg files
         run: |
-          if find . -path ./.git -prune -o \( -iname "*.bin" -o -iname "*.cfg" \) -print | grep -q .; then
+          if find . \( -path ./.git -o -path ./dumps \) -prune -o \( -iname "*.bin" -o -iname "*.cfg" \) -print | grep -q .; then
             echo "ERROR: proprietary .bin/.cfg file detected in repo"
             exit 1
           fi

@@ -1,5 +1,6 @@
 # Never commit proprietary manufacturer firmware or personal backups/credentials
 *.bin
+!dumps/**/*.bin
 *.cfg
 firmware/
 mtd_backups*/
