@@ -110,3 +110,11 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 - **Flashing precautions:** Always use wired Ethernet, stable power, and take a full `16 MiB` SPI backup (`mtd0`) before modifying `/overlay` or flashing custom images.
 - **Bootloader protection:** Web upgrades (`flash_upgradefw_ap`) never touch `uboot`, `ubootconfigA/B`, or `calibration`.
 - **Recovery paths:** OpenWrt Failsafe (`reset` button at boot), or `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J4` in [`i29-pcb-photos/`](i29-pcb-photos/README.md)) with U-Boot TFTP (`update_kernel` / `update_rootfs`).
+
+---
+
+## License
+
+The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](LICENSE). The `src/tls/ustream-mbedtls.*` port is derived from OpenWrt `ustream-ssl` and keeps its original ISC license notice.
+
+The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. No vendor (Tenda) firmware or binary is distributed by this repository.
