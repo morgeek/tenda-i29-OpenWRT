@@ -90,6 +90,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T18 | Multi-stage `Dockerfile` builder bundling a cross-built `i29prod` (spec T5.1) | firmware tooling | L | done (`46766cd` + fix `1559396`) |
 | T19 | Expand synthetic firmware tests (spec T6; `99-i29-pro-init` now exists and can be asserted) | tests | M | done (`46766cd`) |
 | T20 | Deterministic SquashFS / reproducible `i29_pro.bin` (spec T7, without the delta patch) | firmware tooling | M | done (`46766cd`) |
+| T21 | U-Boot analysis: recovery path without UART (M7 gate G2) — **read-only, never write flash** | analysis + docs | M | **open** — follow [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md); needs the maintainer's read-only `mtd1-3` dumps |
 
 Larger programme items (first-boot credentials, dirty-overlay reconciliation, first-boot HTTPS, CI Node 24, releases) are **lead-owned** milestones M1–M5 in [`ROADMAP.md`](ROADMAP.md#program-status--plan--2026-12-14-maintained-by-the-lead-agent); do not start them without a lead-approved design in a PR.
 
@@ -205,6 +206,10 @@ Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) af
 - **Files:** `tools/build_pro_firmware.py`, `tests/test_firmware_build.py`.
 - **Expected:** deterministic SquashFS (`-all-root`, fixed `-mkfs-time` / `-all-time` when `squashfs-tools >= 4.5`, else normalized mtimes before packing; stable file order) so two builds of the same input give the same SHA-256. **No** `xdelta3` patch tooling (Channel C is on hold, spec §2).
 - **Acceptance:** test building twice and comparing SHA-256; documented minimum `squashfs-tools` version.
+
+### T21 — U-Boot recovery path analysis (M7 gate G2)
+- **Files:** new `docs/UBOOT_RECOVERY_G2.md` only. Dumps stay **outside** the repository.
+- **Expected / acceptance:** everything in [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md) (Step 3 checklist answered with evidence and confidence, verdict, procedure if proven).
 
 ---
 
