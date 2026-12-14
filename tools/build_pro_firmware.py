@@ -138,6 +138,43 @@ def verify_input_firmware(raw):
         sys.exit("ERR: missing SquashFS magic @0x200040")
 
 
+def safe_ipk_members(tf, label):
+    """Validate an .ipk data.tar member list: no absolute paths or '..' components, and no
+    hard links leaving the archive root. Same behaviour on every Python version (3.14 changes
+    the extractall() default filter; Debian bookworm's 3.11.2 has no filter argument)."""
+    members = tf.getmembers()
+    for m in members:
+        parts = m.name.replace("\\", "/").split("/")
+        if m.name.startswith("/") or ".." in parts:
+            sys.exit(f"ERR: unsafe path in {label}: {m.name}")
+        if m.islnk() and (m.linkname.startswith("/") or ".." in m.linkname.split("/")):
+            sys.exit(f"ERR: unsafe hard link in {label}: {m.name} -> {m.linkname}")
+        if not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
+            sys.exit(f"ERR: unexpected member type in {label}: {m.name}")
+    return members
+
+
+def extract_ipk_data(ipk, dest):
+    with tarfile.open(ipk, "r:*") as tf:
+        with tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz") as dtf:
+            members = safe_ipk_members(dtf, os.path.basename(ipk))
+            if hasattr(tarfile, "fully_trusted_filter"):
+                # Members validated above; keep modes/owners/symlinks exactly as packaged.
+                dtf.extractall(dest, members=members, filter="fully_trusted")
+            else:
+                dtf.extractall(dest, members=members)
+
+
+def inject_rc_local_hook(rc_txt, hook):
+    """Insert `hook` (which ends with its own `exit 0`) in place of the FINAL top-level
+    `exit 0` line only; earlier `exit 0` inside conditionals must stay untouched."""
+    matches = list(re.finditer(r"(?m)^exit 0[ \t]*$", rc_txt))
+    if not matches:
+        return rc_txt.rstrip() + "\n" + hook + "\n"
+    last = matches[-1]
+    return rc_txt[:last.start()] + hook + rc_txt[last.end():]
+
+
 def collect_repo_payload(repo_root):
     ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk"))
     i29_files = sorted(
@@ -323,9 +360,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         # 2. Extract IPKs into rootfs
         for ipk in ipks:
-            with tarfile.open(ipk, "r:*") as tf:
-                dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
-                dtf.extractall(rootfs)
+            extract_ipk_data(ipk, rootfs)
 
         # Create dropbear multi-call symlinks & assert modernized security binaries
         for lnk in ("usr/bin/dropbearkey", "usr/bin/dbclient", "usr/bin/ssh", "usr/bin/scp"):
@@ -484,10 +519,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "exit 0"
         )
         if "/var/run/ubus.sock" not in rc_txt:
-            if "exit 0" in rc_txt:
-                rc_txt = rc_txt.replace("exit 0", rps_hook)
-            else:
-                rc_txt = rc_txt.rstrip() + "\n" + rps_hook + "\n"
+            rc_txt = inject_rc_local_hook(rc_txt, rps_hook)
             open(rc_local, "w").write(rc_txt)
 
         hp_dir = os.path.join(rootfs, "etc/hotplug.d/net")

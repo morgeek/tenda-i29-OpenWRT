@@ -92,6 +92,12 @@ def make_synthetic_input_bin(td):
 
 
 def main():
+    # rc.local hook injection: only the final top-level `exit 0` is replaced
+    rc_in = "#!/bin/sh\nif [ -f /x ]; then\n\texit 0\nfi\nexit 0 \n"
+    rc_out = bpf.inject_rc_local_hook(rc_in, "HOOK\nexit 0")
+    assert rc_out == "#!/bin/sh\nif [ -f /x ]; then\n\texit 0\nfi\nHOOK\nexit 0\n", repr(rc_out)
+    assert bpf.inject_rc_local_hook("#!/bin/sh\n", "HOOK\nexit 0").endswith("HOOK\nexit 0\n")
+
     for tool in ("unsquashfs", "mksquashfs"):
         if not shutil.which(tool):
             sys.exit(f"ERR: {tool} required in PATH")
