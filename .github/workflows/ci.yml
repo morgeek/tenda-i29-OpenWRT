@@ -215,3 +215,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: rpcd plugin & installer integration tests (throwaway containers)
         run: sh tests/integration/run_in_docker.sh --with-guard
+
+  builder-image:
+    runs-on: ubuntu-24.04
+    needs: validate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the turnkey Docker builder image (cross-builds i29prod) and smoke-test it
+        run: |
+          docker build -t i29-builder .
+          docker run --rm --entrypoint sh i29-builder /work/tests/integration/builder_image_it.sh
+
+  fuzz-smoke:
+    runs-on: ubuntu-24.04
+    needs: validate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: libFuzzer smoke run (60 s per harness)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev
+          mkdir -p fuzz-out
+          clang-18 -g -O1 -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs -fsanitize=fuzzer,address,undefined \
+            tests/fuzz/i29prod_fuzz.c -o fuzz-out/i29prod-fuzz
+          clang-18 -g -O1 -DI29ACME_UNIT_TEST -fsanitize=fuzzer,address,undefined \
+            tests/fuzz/i29acme_fuzz.c -o fuzz-out/i29acme-fuzz
+          for h in i29prod i29acme; do
+            mkdir -p "fuzz-out/corpus-$h" && cp tests/fuzz/seeds/$h/* "fuzz-out/corpus-$h/"
+            "./fuzz-out/$h-fuzz" -max_total_time=60 -artifact_prefix="fuzz-out/$h-" "fuzz-out/corpus-$h"
+          done
+      - name: Upload crash reproducers
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: fuzz-out/*-crash-*
+          if-no-files-found: ignore
+          retention-days: 14
