@@ -392,6 +392,20 @@ local function safe_audit_summary(method, args, res)
 	elseif method == "configureGuestSsid" then return string.format("band=%s en=%s", tostring(args.band or ""), tostring(args.enabled == true))
 	elseif method == "uploadTlsCert" then return "custom cert installed"
 	elseif method == "restoreBackup" then return "archive restored"
+	elseif method == "serviceAction" then return string.format("%s %s", tostring(args.action or ""), tostring(args.name or ""))
+	elseif method == "setSystemSettings" then return string.format("hostname=%s tz=%s", tostring(args.hostname or ""), tostring(args.timezone or ""))
+	elseif method == "setButtonAction" then return "mode=" .. tostring(args.mode or "")
+	elseif method == "setWifiSchedule" or method == "setLedSchedule" then
+		return string.format("en=%s off=%s on=%s %s", tostring(args.enabled == true), tostring(args.off_hour or ""), tostring(args.on_hour or ""), tostring(args.target or ""))
+	elseif method == "manageKnownMacs" then return string.format("%s %s", tostring(args.action or ""), tostring(args.mac or ""))
+	elseif method == "setLanDns" then return "dns=" .. tostring(args.dns or "")
+	elseif method == "setWifiTuning" then return string.format("dtim=%s bss_transition=%s", tostring(args.dtim_period or ""), tostring(args.bss_transition == true))
+	elseif method == "setWebhookUrl" then return "url=" .. redact_url(args.url)
+	elseif method == "setMetricsToken" then return "metrics token updated"
+	elseif method == "saveCrontab" then return "crontab updated"
+	elseif method == "rebootSystem" then return "reboot requested"
+	elseif method == "createBackup" then return "configuration backup exported (contains secrets)"
+	elseif method == "reclaimApModules" then return "persist=" .. tostring(args.persist == true)
 	end
 	return "ok"
 end
@@ -4968,6 +4982,13 @@ elseif arg[1] == "call" then
 	input.ubus_rpc_session = nil
 	local args = m.args and input or {}
 	if totp_gate_blocks(arg[2], sid, totp_secret() ~= nil, totp_session_verified(sid)) then
+		-- Record password-only admin attempts, at most once a minute (flash wear).
+		local stamp = "/tmp/i29_audit_2fa_deny"
+		local last = tonumber(readfile(stamp) or "") or 0
+		if os.time() - last >= 60 then
+			writefile_atomic(stamp, tostring(os.time()), 600)
+			audit_log(arg[2], "BLOCKED: session without 2FA verification")
+		end
 		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
 		os.exit(0)
 	end
@@ -4981,10 +5002,18 @@ elseif arg[1] == "call" then
 		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
 		setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
 		setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
-		setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1
+		setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1,
+		serviceAction=1, setSystemSettings=1, setButtonAction=1, setWifiSchedule=1, setLedSchedule=1,
+		manageKnownMacs=1, setLanDns=1, setWifiTuning=1, setWebhookUrl=1, setMetricsToken=1,
+		saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1
 	}
-	if AUD[arg[2]] and type(res) == "table" and res.ok == true then
-		audit_log(arg[2], safe_audit_summary(arg[2], args, res))
+	if AUD[arg[2]] and type(res) == "table" then
+		if res.ok == true then
+			audit_log(arg[2], safe_audit_summary(arg[2], args, res))
+		elseif res.ok == false then
+			-- Failed admin attempts matter too (e.g. wrong 2FA codes, refused restores).
+			audit_log(arg[2], "FAILED: " .. tostring(res.error or "error"):sub(1, 96))
+		end
 	end
 	print(json.stringify(res))
 elseif arg[1] == "--export-test" then
