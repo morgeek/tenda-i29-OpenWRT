@@ -29,6 +29,7 @@
 
 #ifndef I29ACME_UNIT_TEST
 #include <signal.h>
+#include <sys/file.h>
 #include <curl/curl.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/ecdsa.h>
@@ -40,6 +41,9 @@
 #include <mbedtls/x509_csr.h>
 #endif
 
+#ifndef I29ACME_VERSION
+#define I29ACME_VERSION      "1.1.1"
+#endif
 #define ACME_CA_BUNDLE       "/etc/ssl/certs/ca-certificates.crt"
 #define ACME_CFG_DIR         "/etc/i29acme"
 #define ACME_CFG_PATH        "/etc/i29acme/config"
@@ -50,7 +54,7 @@
 #define UHTTPD_CERT_PATH     "/etc/uhttpd.crt"
 #define UHTTPD_KEY_PATH      "/etc/uhttpd.key"
 
-#define ACME_MAX_SAN         8
+#define ACME_MAX_SAN         32
 
 #define ACME_PROD_DIR        "https://acme-v02.api.letsencrypt.org/directory"
 #define ACME_STAGING_DIR     "https://acme-staging-v02.api.letsencrypt.org/directory"
@@ -871,23 +875,19 @@ static int desec_split_zone(const char *qname, const char *zones_json,
 	if (!best)
 		return 0;
 	{
-		const char *prefix = "_acme-challenge.";
+		/* subname = everything left of ".<zone>"; it must be "_acme-challenge" (apex or
+		 * wildcard-of-apex, the usual dedyn.io case) or "_acme-challenge.<labels>". */
+		const char *label = "_acme-challenge";
+		size_t llen = strlen(label);
 		size_t qlen = strlen(qname);
 		size_t zlen = strlen(zone_out);
 		size_t left_len = (qlen > zlen && qname[qlen - zlen - 1] == '.') ?
 		                  qlen - zlen - 1 : 0;
-		char sub[300];
-		if (left_len < strlen(prefix) || strncmp(qname, prefix, strlen(prefix)) != 0)
+		if (left_len < llen || strncmp(qname, label, llen) != 0 ||
+		    (left_len > llen && qname[llen] != '.') || left_len >= subname_sz)
 			return 0;
-		snprintf(sub, sizeof(sub), "_acme-challenge");
-		if (left_len > strlen(prefix)) {
-			size_t n = left_len - strlen(prefix);
-			if (n >= sizeof(sub) - strlen(sub))
-				return 0;
-			strncat(sub, ".", sizeof(sub) - strlen(sub) - 1);
-			strncat(sub, qname + strlen(prefix), n);
-		}
-		copy_str(subname_out, subname_sz, sub);
+		memcpy(subname_out, qname, left_len);
+		subname_out[left_len] = '\0';
 	}
 	return 1;
 }
@@ -1882,54 +1882,44 @@ out:
 	return rc;
 }
 
-/* Is `pid` a live i29acme process (not a recycled PID of something else)? */
-static int pid_is_i29acme(long pid)
-{
-	char path[64], comm[32] = "";
-	FILE *fp;
+/*
+ * Single-instance lock: an flock()ed lock file that is never unlinked (unlinking while
+ * another run has it open would let two runs hold locks on different inodes). The kernel
+ * drops the lock when the process exits, so a crashed run never leaves a stale lock.
+ * The file also carries our PID for rpcd's "running" indicator; it is emptied on exit.
+ */
+static int g_lock_fd = -1;
 
-	if (pid <= 1 || (kill((pid_t)pid, 0) != 0 && errno != EPERM))
-		return 0;
-	snprintf(path, sizeof(path), "/proc/%ld/comm", pid);
-	fp = fopen(path, "r");
-	if (!fp)
-		return 1;	/* alive but unknown: stay on the safe side */
-	if (!fgets(comm, sizeof(comm), fp))
-		comm[0] = '\0';
-	fclose(fp);
-	return strncmp(comm, "i29acme", 7) == 0;
-}
-
-/* Single-instance lock: O_EXCL create, reclaiming a stale file at most once. */
 static int acquire_pid_lock(void)
 {
 	char pbuf[32];
+	int fd = open(ACME_PID_PATH, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+	ssize_t len;
 
-	snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
-	for (int attempt = 0; attempt < 2; attempt++) {
-		int fd = open(ACME_PID_PATH, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
-
-		if (fd >= 0) {
-			ssize_t w = write(fd, pbuf, strlen(pbuf));
-
-			close(fd);
-			return (w == (ssize_t)strlen(pbuf)) ? 0 : -1;
-		}
-		if (errno != EEXIST)
-			return -1;
-		FILE *fp = fopen(ACME_PID_PATH, "r");
-		long pid = 0;
-
-		if (fp) {
-			if (fscanf(fp, "%ld", &pid) != 1)
-				pid = 0;
-			fclose(fp);
-		}
-		if (pid_is_i29acme(pid))
-			return -1;	/* another run is in progress */
-		unlink(ACME_PID_PATH);	/* stale: previous run crashed or PID was recycled */
+	if (fd < 0)
+		return -1;
+	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+		close(fd);
+		return -1;	/* another run is in progress */
 	}
-	return -1;
+	len = snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
+	if (ftruncate(fd, 0) != 0 || pwrite(fd, pbuf, (size_t)len, 0) != len) {
+		close(fd);
+		return -1;
+	}
+	g_lock_fd = fd;
+	return 0;
+}
+
+static void release_pid_lock(void)
+{
+	if (g_lock_fd >= 0) {
+		if (ftruncate(g_lock_fd, 0) != 0) {
+			/* best effort: rpcd also checks /proc/<pid> */
+		}
+		close(g_lock_fd);	/* releases the flock */
+		g_lock_fd = -1;
+	}
 }
 
 static int cmd_issue_or_renew(int force)
@@ -2251,7 +2241,7 @@ fail:
 	}
 
 cleanup:
-	unlink(ACME_PID_PATH);
+	release_pid_lock();
 	mbedtls_pk_free(&ctx.acct_pk);
 	mbedtls_ctr_drbg_free(&ctx.ctr_drbg);
 	mbedtls_entropy_free(&ctx.entropy);
@@ -2266,6 +2256,10 @@ int main(int argc, char **argv)
 	signal(SIGINT, on_sig);
 	signal(SIGTERM, on_sig);
 
+	if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0) {
+		printf("{\"ok\":true,\"version\":\"%s\"}\n", I29ACME_VERSION);
+		return 0;
+	}
 	if (strcmp(cmd, "cert-info") == 0) {
 		const char *path = (argc >= 3) ? argv[2] : UHTTPD_CERT_PATH;
 		acme_cert_info_t ci;
@@ -2286,7 +2280,7 @@ int main(int argc, char **argv)
 		int force = (argc >= 3 && strcmp(argv[2], "--force") == 0) ? 1 : 0;
 		rc = cmd_issue_or_renew(force);
 	} else {
-		fprintf(stderr, "Usage: i29acme <cert-info [pem]|self-test [--staging]|issue [--force]|renew [--force]>\n");
+		fprintf(stderr, "Usage: i29acme <version|cert-info [pem]|self-test [--staging]|issue [--force]|renew [--force]>\n");
 		rc = 2;
 	}
 

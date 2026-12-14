@@ -189,7 +189,7 @@ jobs:
 
       - name: Build i29acme OpenWrt .ipk package
         run: |
-          python3 tools/build_packages.py --acme-only --acme-bin /tmp/acme-out/i29acme --acme-version "1.1.0-1" --out-dir dist
+          python3 tools/build_packages.py --acme-only --acme-bin /tmp/acme-out/i29acme --acme-version "1.1.1-1" --out-dir dist
           ls -lh dist/
           tar -tzf dist/*.ipk
           tar -xzOf dist/*.ipk ./data.tar.gz | tar -tvz

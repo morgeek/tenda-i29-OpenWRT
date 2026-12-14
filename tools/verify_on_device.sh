@@ -137,11 +137,12 @@ else
 	warn "HTTPS not served (redirect disabled, plain HTTP only)"
 fi
 if [ -x /usr/sbin/i29acme ]; then
-	# i29acme has no --version: 1.1.0 (audit fixes) is recognised by one of its new messages.
-	if grep -q "Issued certificate does not match" /usr/sbin/i29acme 2>/dev/null; then
-		ok "i29acme >= 1.1.0 (audit fixes: SAN match, key/cert pair check, crash-safe install)"
+	# `i29acme version` exists since 1.1.1; older builds print usage and exit 2.
+	AV=$(/usr/sbin/i29acme version 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+	if [ -n "$AV" ]; then
+		ok "i29acme $AV (audit + security-review fixes: SAN match, deSEC apex, flock lock)"
 	else
-		ko "i29acme predates the audit fixes: install packages/i29acme_1.1.0-1_mips_mips32.ipk"
+		ko "i29acme predates 1.1.1: install packages/i29acme_1.1.1-1_mips_mips32.ipk"
 	fi
 	# Any JSON answer proves the dynamic loader resolved every symbol (BIND_NOW); a missing
 	# /rom curl/mbedtls symbol aborts before main() with no output.

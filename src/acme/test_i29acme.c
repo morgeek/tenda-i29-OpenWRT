@@ -267,6 +267,18 @@ static void test_dns_provider_helpers(void)
 	assert(strcmp(subname, "_acme-challenge.ap.home") == 0);
 	assert(!desec_split_zone("_acme-challenge.ap.example.net", desec,
 	                         zone, sizeof(zone), subname, sizeof(subname)));
+	/* Apex / wildcard-of-apex (the usual dedyn.io case): subname is the bare label */
+	assert(desec_split_zone("_acme-challenge.example.dedyn.io", desec,
+	                        zone, sizeof(zone), subname, sizeof(subname)));
+	assert(strcmp(zone, "example.dedyn.io") == 0);
+	assert(strcmp(subname, "_acme-challenge") == 0);
+	/* One label below the zone */
+	assert(desec_split_zone("_acme-challenge.ap.example.dedyn.io", desec,
+	                        zone, sizeof(zone), subname, sizeof(subname)));
+	assert(strcmp(subname, "_acme-challenge.ap") == 0);
+	/* A look-alike label is not the challenge name */
+	assert(!desec_split_zone("_acme-challengeX.example.dedyn.io", desec,
+	                         zone, sizeof(zone), subname, sizeof(subname)));
 }
 
 static void test_csr_subject_selection(void)
