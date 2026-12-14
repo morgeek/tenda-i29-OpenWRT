@@ -90,7 +90,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T18 | Multi-stage `Dockerfile` builder bundling a cross-built `i29prod` (spec T5.1) | firmware tooling | L | done (`46766cd` + fix `1559396`) |
 | T19 | Expand synthetic firmware tests (spec T6; `99-i29-pro-init` now exists and can be asserted) | tests | M | done (`46766cd`) |
 | T20 | Deterministic SquashFS / reproducible `i29_pro.bin` (spec T7, without the delta patch) | firmware tooling | M | done (`46766cd`) |
-| T21 | U-Boot analysis: recovery path without UART (M7 gate G2) — **read-only, never write flash** | analysis + docs | M | **open** — follow [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md); needs the maintainer's read-only `mtd1-3` dumps |
+| T21 | U-Boot analysis: recovery path without UART (M7 gate G2) — **read-only, never write flash** | analysis + docs | M | **done** (PR #3, merged; live test pending) — follow [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md); needs the maintainer's read-only `mtd1-3` dumps |
 
 Larger programme items (first-boot credentials, dirty-overlay reconciliation, first-boot HTTPS, CI Node 24, releases) are **lead-owned** milestones M1–M5 in [`ROADMAP.md`](ROADMAP.md#program-status--plan--2026-12-14-maintained-by-the-lead-agent); do not start them without a lead-approved design in a PR.
 
@@ -234,7 +234,7 @@ Findings of the lead agent's checks on the work of external agents. Read it befo
 | What | Finding | Outcome |
 |---|---|---|
 | Process | All three agents used their own `agent/*` branch and a draft PR (#3, #4, #5): rule 4 followed. | 👍 |
-| PR #3 `agent/T21-uboot-recovery` (`docs/UBOOT_RECOVERY_G2.md`) | Thorough static analysis: raw-Ethernet `TENDA_UPGRADE` listener at every boot, frame layout, erase ranges, env A/B = redundant env (no dual image). Dumps kept outside Git. Second commit already aligned the flash map with PR #5. Missing: the value of `flash_flash` (kernel read size), which M7 needs. | Accepted in substance; to merge after the `flash_flash` answer. Live handshake test still required before G2 is declared held. |
-| PR #5 `agent/mtd-layout-overlap` | Live-verified flash map: `rootfs_data` hard-coded at `0xD00000` (3 MiB) by the stock `mtdsplit`, overlapping `res`; SquashFS hard ceiling 10 MiB; builders now enforce it (`MIN_OVERLAY_MARGIN` 2 MiB) — code change reviewed, correct. | Accepted in substance; to merge (CI must pass on the PR). |
-| PR #4 `agent/ui-hierarchy` | Large UI change (`index.html` ~1.1k lines, i18n, E2E). Not reviewed yet. | Lead review pending; must keep i18n parity and the e2e-demo job green. |
+| PR #3 `agent/T21-uboot-recovery` (`docs/UBOOT_RECOVERY_G2.md`) | Thorough static analysis: raw-Ethernet `TENDA_UPGRADE` listener at every boot, frame layout, erase ranges, env A/B = redundant env (no dual image). Dumps kept outside Git. Second commit already aligned the flash map with PR #5. Missing: the value of `flash_flash` (kernel read size), which M7 needs. | **Merged** (`e85d613`). Open: `flash_flash` value; live handshake test required before G2 is declared held. |
+| PR #5 `agent/mtd-layout-overlap` | Live-verified flash map: `rootfs_data` hard-coded at `0xD00000` (3 MiB) by the stock `mtdsplit`, overlapping `res`; SquashFS hard ceiling 10 MiB; builders now enforce it (`MIN_OVERLAY_MARGIN` 2 MiB) — code change reviewed, correct. | **Merged** (`55359cf`); `validate` replayed green on the merged tree. |
+| PR #4 `agent/ui-hierarchy` | Large UI change (`index.html` ~1.1k lines, i18n, E2E). Not reviewed yet. | **Merged** (`e098dbb`): all CI jobs green on the PR (e2e-demo, router-vm), no conflict, the security fixes of `db3beec` (pending-session destroy, poll robustness) kept; i18n parity green. |
 

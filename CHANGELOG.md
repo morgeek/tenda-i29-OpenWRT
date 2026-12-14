@@ -30,6 +30,9 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - Reset button `guest_wifi` short press debounced (10 s).
 
 ### New
+- Flash layout verified on a live i29 (`docs/FLASH_LAYOUT_AND_UBOOT_NOTES.md`): `rootfs_data` is fixed at `0xD00000` by the stock kernel; the firmware builders now refuse a SquashFS above the 10 MiB ceiling.
+- U-Boot recovery analysis (`docs/UBOOT_RECOVERY_G2.md`): a raw-Ethernet `TENDA_UPGRADE` listener runs at every boot (not yet live-tested).
+- `/pro/` UI: clearer hierarchy, Wi-Fi/Security sub-tabs, chart scaling fix, plain-language labels (service worker cache `i29pro-v4.2.3`).
 - `tools/verify_on_device.sh` — on-router validation report.
 - `i29_pro.bin` (Path C, still **never flashed**): first-boot overlay reconciliation (`99-i29-pro-init`), HTTPS lockout guard (`i29-https-guard`), `/` landing to `/pro/`, fail-closed without `i29prod`, reproducible SquashFS, turnkey multi-stage `Dockerfile`.
 - **Virtual router** (`tests/vm/`): the whole Path A stack (deploy + harden + `verify_on_device.sh`, restore round trip, sniffer re-bind after `network restart`) runs on OpenWrt 19.07.1 malta-be under QEMU MIPS32 BE in CI.
