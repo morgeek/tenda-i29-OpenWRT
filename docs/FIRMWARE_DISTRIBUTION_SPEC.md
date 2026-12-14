@@ -36,8 +36,9 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
    - End users download the official stock `V1.0.0.8(1975)` `.bin` and run a single command to produce their own `i29_pro.bin` locally (verified via `tools/verify_core.py`) in ~10 seconds without installing an OpenWrt SDK or Linux VM.
 2. **Channel B (Zero-Install Cloud — Fork + GitHub Actions `Build Pro Firmware (.bin)`):**
    - Users fork the repository and dispatch [`.github/workflows/build-firmware.yml`](../.github/workflows/build-firmware.yml) supplying `firmware_url` + `sha256` (or a private draft release asset) to download `i29_pro.bin` + `i29_pro.bin.sha256` as an artifact.
-3. **Channel C (Optional — Deterministic Binary Delta Patch `xdelta3` / `bsdiff`):**
-   - Publish a small (~1–2 MiB) binary delta patch (`v4.x_from_1975.xdelta`) generated deterministically from stock `V1.0.0.8(1975)` (`sha256=7aad4bb7...`) to `i29_pro.bin`. A delta patch contains only transformations against an already-owned official `.bin` and is validated client-side via exact input/output SHA-256 verification before flashing.
+3. **Channel C (ON HOLD — Deterministic Binary Delta Patch `xdelta3` / `bsdiff`):**
+   - Idea: publish a small binary delta patch (`v4.x_from_1975.xdelta`) from stock `V1.0.0.8(1975)` (`sha256=7aad4bb7...`) to `i29_pro.bin`, validated client-side via exact input/output SHA-256 checks.
+   - **On hold (2026-12-14 review):** `i29_pro.bin` re-packs the whole SquashFS (XZ, new block layout), so the compressed vendor files do not match the stock image byte-wise and the delta must carry them as literal data. Such a patch is therefore **not** "transformations only" and does not avoid redistributing vendor content. Channel A/B (users build locally from their own stock `.bin`) remain the only distribution channels until this is re-assessed.
 
 *(Note: Even if a user chooses to share pre-built `i29_pro.bin` privately among owned hardware, **all technical tasks T1–T8 and the Section 4 UART flash gate below remain mandatory** before distributing any image.)*
 
@@ -53,6 +54,12 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
      - Ensure `/pro/` authenticates or prompts a **First-Boot Password Setup** flow when `/etc/i29pro_initialized` is absent (requiring local LAN HTTP/HTTPS setup immediately on first boot, then writing MD5-crypt `/etc/shadow`, generating `i29pro_metrics.token`, creating `/etc/i29pro_initialized`, and launching normal `/pro/` login).
   2. Preserve `--root-pw` / `ROOT_PW` (`>= 12` chars) behavior for automated headless/personal builds.
   3. **Security check:** Ensure `/ubus` and `setRootPassword` cannot remain unauthenticated once initialized, and rate-limit or restrict unauthenticated bootstrap strictly to when `root` has no initialized password (`/etc/i29pro_unconfigured`).
+  4. **Constraints inherited from the 2026-12-14 audit (PR #2) — the bootstrap design must keep them true:**
+     - The rpcd plugin gates every admin method on a 2FA-verified session when 2FA is enabled (`TOTP_UNGATED` allowlist + `ubus_rpc_session` injected by uhttpd); a bootstrap endpoint must not open a path around that gate, and must be impossible once `/etc/i29pro_initialized` exists.
+     - SSH and the bootstrap must only be reachable from `br-lan` (firewall block `i29_ssh_lan_only`), never from WAN or guest SSIDs.
+     - Root hash: MD5-crypt with a **random** salt (`md5_crypt_pw`), password never in argv.
+     - `build-firmware.yml` no longer publishes release assets; do not re-add publishing before T1 ships and Channel C/legal questions are settled.
+  5. **Lead-agent decision required before coding** (roadmap decision point 1): choose the bootstrap model, e.g. (a) LAN-only one-time setup page that exists only while `/etc/i29pro_unconfigured` is present; (b) password printed by the builder and baked per image (current `--root-pw`), no bootstrap at all; (c) Dropbear key-only with an `authorized_keys` injected at build time.
 
 ### T2 (`P0`) — Dirty-Overlay Reconciliation (`/etc/uci-defaults/99-i29-pro-init`)
 - **Critical finding from disassembly ([`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md#L38)):**
@@ -80,7 +87,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
 
 ### T4 (`P1`) — `tools/build_pro_firmware.py` Parity & Fail-Closed Guards
 - **Required fixes in [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py):**
-  1. Line 486: update `/etc/hotplug.d/net/99-i29-rps` check from `[ "$ACTION" = "add" ] || exit 0` to `[ "$ACTION" = "add" ] || [ "$ACTION" = "move" ] || exit 0` to match live deployment scripts.
+  1. `/etc/hotplug.d/net/99-i29-rps`: both `tools/harden_pro.sh` and `tools/build_pro_firmware.py` only react to `ACTION=add` (the earlier claim that live scripts also handle `move` was wrong). Decide on the platform whether netifd emits `move` for `wlan*.1` renames; if so, update **both** generators identically and add a test.
   2. Ensure `etc/config/firewall` (when present in SquashFS) includes `/etc/firewall.user` (`i29_ratelimit`) and closes wide-open `guest` zone defaults before enabling Guest/IoT Wi-Fi.
   3. Fail closed if `i29prod` binary is missing during `--build` unless an explicit `--without-i29prod` flag is passed (prevents silently shipping an image without the native C daemon).
   4. Verify `collect_repo_payload()` never embeds `._*` AppleDouble files or `.map` files into `/www/pro/` (`sw.js` `CACHE = 'i29pro-v4.2.2'`).
@@ -92,7 +99,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
      - Stage 1 (builder): download & SHA-256 verify the pinned OpenWrt `19.07.1` `malta/be` SDK + `libubox` + `ubus`, cross-compile `src/i29prod` (`-EB -march=mips32 -mno-mips16 -msoft-float`), and assert zero MIPS16 + `DT_NEEDED`.
      - Stage 2 (runtime): `debian:bookworm-slim` with `python3`, `squashfs-tools`, `openssl`, `nodejs`, `esbuild`, prebuilt `/opt/i29/bin/i29prod`, and the repo payload + entrypoint `python3 /work/tools/build_pro_firmware.py` so users run **one command** (`--build /data/ORIG.bin /data/i29_pro.bin`).
   2. Add `.github/workflows/publish-builder.yml` (push on release tags / manual dispatch) to build & push `ghcr.io/morgeek/tenda-i29-builder:<tag>` + `latest`.
-  3. Upgrade GitHub Actions workflows in `.github/workflows/` from Node 20 actions (`checkout@v4`, `setup-python@v5`, `cache@v4`, `upload-artifact@v4`) to native Node 24 releases.
+  3. GitHub Actions Node 24 upgrade is tracked as roadmap milestone **M2** (lead-only): current SHA pins (`checkout` v4.4.0, `cache` v4.3.0, `setup-python` v5.6.0, `upload-artifact` v4.6.2, `deploy-pages` v4.0.5) still run on Node 20; targets are `checkout` v7, `cache` v6, `setup-python` v7, `upload-artifact` v7, `deploy-pages` v5, `upload-pages-artifact` v5.
 
 ### T6 (`P1`) — Expand Synthetic Firmware CI Tests (`tests/test_firmware_build.py`)
 - Update [`tests/test_firmware_build.py`](../tests/test_firmware_build.py) to also verify:
@@ -102,7 +109,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
 
 ### T7 (`P2`) — Deterministic SquashFS & `xdelta3` Patch Tooling (Channel C)
 - Pass deterministic flags to `mksquashfs` (`-all-root`, `-mkfs-time 1700000000`, `-all-time 1700000000` if supported by host `squashfs-tools` >= 4.5, otherwise normalize `mtime` on `rootfs` before packing + clamp `uImage` outer timestamp if needed).
-- Add `tools/make_patch.py` and `tools/apply_patch.py` (wrapping `xdelta3`) enforcing strict `sha256` checks on both stock `US_i29V1.0in_V1.0.0.8(1975)` input (`7aad4bb7...`) and generated `i29_pro.bin`.
+- ~~Add `tools/make_patch.py` / `tools/apply_patch.py` (`xdelta3`)~~ — **on hold** with Channel C (see §2). Deterministic SquashFS stays useful on its own (reproducible builds, verifiable checksums).
 
 ### T8 (`P2`) — Safe Migration Path for Existing Path A `/overlay` Installs
 - Document and verify the upgrade flow for routers already running Path A (`deploy_pro_stack.sh` on top of unlocked `/overlay`):
@@ -151,13 +158,16 @@ Run all of these before opening a PR or tagging a firmware release:
 # 1. C daemon + ACME unit tests (ASan + UBSan)
 cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined \
   -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/test_i29prod && /tmp/test_i29prod
-cc -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
-  -DI29ACME_UNIT_TEST src/i29acme/test_i29acme.c -o /tmp/test_i29acme && /tmp/test_i29acme
+cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined \
+  -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/test_i29acme && /tmp/test_i29acme
 
 # 2. RPCD Lua unit tests & static checks
 luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro
 lua5.1 tests/test_rpcd.lua
-luacheck luci-app-i29-pro/usr/libexec/rpcd/i29pro tests/test_rpcd.lua
+luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro
+
+# 2b. Integration tests driving the real rpcd plugin & installer (Docker)
+sh tests/integration/run_in_docker.sh --with-guard
 
 # 3. Synthetic firmware rebuild verification (Linux w/ squashfs-tools + esbuild)
 python3 tests/test_firmware_build.py

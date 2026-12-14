@@ -82,6 +82,12 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` (design first) | rpcd | L | open (design) |
 | T15 | Hardware validation of PR #2 (checklist in the PR) | device | M | human 🔌 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only |
+| T17 | Firmware builder: fail closed without `i29prod`, hotplug `move` decision (spec T4) | firmware tooling | S | open |
+| T18 | Multi-stage `Dockerfile` builder bundling a cross-built `i29prod` (spec T5.1) | firmware tooling | L | open |
+| T19 | Expand synthetic firmware tests (spec T6) | tests | M | open |
+| T20 | Deterministic SquashFS / reproducible `i29_pro.bin` (spec T7, without the delta patch) | firmware tooling | M | open |
+
+Larger programme items (first-boot credentials, dirty-overlay reconciliation, first-boot HTTPS, CI Node 24, releases) are **lead-owned** milestones M1–M5 in [`ROADMAP.md`](ROADMAP.md#program-status--plan--2026-12-14-maintained-by-the-lead-agent); do not start them without a lead-approved design in a PR.
 
 ---
 
@@ -174,3 +180,23 @@ Run the checklist in the PR #2 description on the router and report results in t
 
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
 Update live measurements (i29prod v2.5.0, hardened binaries, server-side 2FA) after T15.
+
+### T17 — Firmware builder guards (spec T4.1, T4.3, T4.4)
+- **Files:** `tools/build_pro_firmware.py`, `tests/test_firmware_build.py` (and `tools/harden_pro.sh` only if the hotplug change is adopted — keep both generators identical).
+- **Expected:** `--build` fails when no `i29prod` binary is found unless `--without-i29prod` is passed (today the image silently ships without the daemon and without `S60i29prod`); `collect_repo_payload()` excludes `._*` AppleDouble and `*.map` files. Hotplug `move`: document the decision in the PR (needs a device answer → leave as is if unknown).
+- **Acceptance:** tests for both the failure and the `--without-i29prod` path; CI `test_firmware_build.py` green.
+
+### T18 — Multi-stage builder `Dockerfile` (spec T5.1)
+- **Files:** `Dockerfile`, a new `docker/` helper dir if needed, docs (`README.md` Path C, spec §2 Channel A). **Not** `.github/workflows/*`: propose the GHCR publish workflow (spec T5.2) as a file in your PR description; the lead integrates it.
+- **Expected:** stage 1 reproduces `build-c-daemon.yml` (SHA-256-verified OpenWrt 19.07.1 SDK, pinned `libubox`/`ubus`, `-EB -march=mips32 -mno-mips16 -msoft-float`, zero-MIPS16 + `DT_NEEDED` assertions); stage 2 is the runtime (`python3`, `squashfs-tools`, `openssl`, Node + `esbuild@0.28.2`) with the repo payload and prebuilt `i29prod`, entrypoint `tools/build_pro_firmware.py`.
+- **Acceptance:** `docker build` succeeds from a clean clone; running it on a synthetic input (reuse `tests/test_firmware_build.py` helpers) produces an image that passes `tools/verify_core.py`. Never put a vendor `.bin` in the image or the repo.
+
+### T19 — Synthetic firmware test expansion (spec T6)
+- **Files:** `tests/test_firmware_build.py` only.
+- **Expected:** cover `--i29prod-bin` with a synthetic ELF32-BE non-MIPS16 stub (`usr/sbin/i29prod` 0755 + `etc/rc.d/S60i29prod`), bundled package versions (`dnsmasq 2.90`, `iperf3 3.17.1`), `sw.js` cache name, `S09i29-rollback`, sysctl file, `firewall.user` block, Material theme, stubbed `iw_scan.sh`, cleaned crontab, neutralized `mac80211.sh` (`sBfMode 4` kept), zero `._*` files. Skip `99-i29-pro-init` until M3/T2 exists.
+- **Acceptance:** test green on Python 3.11.2 (Debian bookworm, `Dockerfile` base) and 3.12.
+
+### T20 — Reproducible `i29_pro.bin` (spec T7, minus delta patch)
+- **Files:** `tools/build_pro_firmware.py`, `tests/test_firmware_build.py`.
+- **Expected:** deterministic SquashFS (`-all-root`, fixed `-mkfs-time` / `-all-time` when `squashfs-tools >= 4.5`, else normalized mtimes before packing; stable file order) so two builds of the same input give the same SHA-256. **No** `xdelta3` patch tooling (Channel C is on hold, spec §2).
+- **Acceptance:** test building twice and comparing SHA-256; documented minimum `squashfs-tools` version.

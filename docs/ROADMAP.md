@@ -4,7 +4,41 @@ This document captures verified hardware quick wins already delivered and concre
 
 ---
 
-## Audit 2026-12-13 — Status & Resolution Summary
+## Program Status & Plan — 2026-12-14 (maintained by the lead agent)
+
+### Where the project really stands
+
+| Delivery path | State | Gate to the next level |
+|---|---|---|
+| **Path A** — unlock image + `/overlay` Pro stack (`build_final.py` + `deploy_pro_stack.sh`) | Hardware-tested **before** the 2026-12-14 audit. The audit fixes ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2), branch `fix/audit-p0`) are CI-green but **not yet run on hardware**. | Hardware checklist of PR #2 (board task **T15**). |
+| **Path B** — non-destructive `upgrade.sh` bundle | Works for `i29prod` + `luci-app-i29-pro`; inherits PR #2 status. | Same as Path A. |
+| **Path C** — all-in-one `i29_pro.bin` | **CI synthetic build only.** First-boot tasks T1–T3 of [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) are **not implemented**; never flashed. **Not distributable.** | M3 below + UART acceptance protocol (spec §4). |
+
+> [!WARNING]
+> **Correction of the 2026-12-13 audit summary below.** It stated that all P0–P2 items were "implemented and verified live", including the `restoreBackup` hardening (P1 #8). The 2026-12-14 full audit found, among others, an exploitable root shell injection in `restoreBackup` member names, a 2FA enforced only by the browser, world-readable secrets, a non-atomic Config Guard snapshot and an ACME renewal check that never matched SANs. All are fixed in PR #2 (with integration tests reproducing the flaws), but **any "verified live" statement about code changed by PR #2 must be re-verified on hardware (T15)**.
+
+### Milestones
+
+| # | Milestone | Owner | Depends on | Exit criteria |
+|---|---|---|---|---|
+| **M1** | **v4.3.0 "audit hardening" release**: merge PR #2, changelog, version bumps (`luci-app-i29-pro`, `i29prod`, `sw.js` cache already `v4.2.2`) | Lead + human (T15) | T15 hardware checklist | PR #2 merged, CI green on `main`, Path A re-verified on `i29 V1.0`, release notes listing behaviour changes (2FA enforcement, LAN-only SSH, conffile preservation, 20-char metrics token). |
+| **M2** | **CI runtime upgrade**: GitHub actions pinned in PR #2 still run on **Node 20** (`checkout@v4.4.0`…); move to the Node 24 majors (`checkout` v7, `cache` v6, `setup-python` v7, `upload-artifact` v7, `deploy-pages` v5, `upload-pages-artifact` v5) after reviewing their breaking changes | Lead (workflows are lead-only) | — (separate branch, rebased after M1) | All 8 workflows green with SHA-pinned Node 24 actions. |
+| **M3** | **Turnkey `i29_pro.bin`** (spec T1–T8) | Lead: T1 first-boot credentials, T2 dirty-overlay reconciliation, T3 first-boot HTTPS + `/` landing. Agents: board T17–T20 (spec T4–T7). Human: UART cable + spec §4 | M1 (code base), UART access for acceptance | Spec §4 Test Run 1 **and** 2 pass on hardware; only then drop the "not flash-tested" caveat. |
+| **M4** | **Router-mode field validation** (AP → Router cutover, QVLAN/PVID isolation, Guard rollback) | Human on device + lead for fixes | M1 | Documented live cutover + rollback on `i29 V1.0`; README table updated. |
+| **M5** | **Maintenance tracks**: CVE watch for cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy, `/rom` curl 7.66 + mbedtls 2.16.3 used by `i29acme`), thermal / `hostapd` characterization, minor board tasks T01–T14 | Agents (board) + lead review | — | Continuous. |
+
+**Decision points for the maintainer** (blocking or shaping the milestones above):
+1. **M3 / T1 bootstrap model** — how a freshly flashed image gets its first root password without a hardcoded default (see the spec's T1 for options); must stay compatible with the server-side 2FA gate and LAN-only SSH of PR #2.
+2. **Distribution channel C (binary delta patch)** — on hold: a delta against a *recompressed* SquashFS carries vendor file content, so it is not legally neutral (see the spec §2).
+3. **Board T07 (per-source SSH rate limit)** — needs `ls /lib/modules/4.9.206 | grep -E 'hashlimit|recent'` from the device.
+
+### Coordination
+
+Parallel work by other agents goes through [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) (own `agent/*` branches, draft PRs, file scopes, definition of done). The lead agent keeps `main`, integration branches, workflows, `VERIFIED_FACTS.md`, this plan and the board's status column.
+
+---
+
+## Audit 2026-12-13 — Status & Resolution Summary (historical, partially superseded — see the correction above)
 
 Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/reliability/CI/doc fixes have now been implemented and verified live**, leaving only long-horizon cross-compilation / hardware flash testing items open:
 
