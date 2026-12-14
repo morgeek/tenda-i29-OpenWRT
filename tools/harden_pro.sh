@@ -131,7 +131,26 @@ iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --cts
 EOF
 mv "${FW_FILE}.tmp" "$FW_FILE"
 
-sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh
+# Apply now. A firewall reload running at the same time (hotplug after the service restarts
+# of the deploy) holds the xtables lock or flushes the chains, which makes the block fail half
+# way: retry until the jump and the last rule are really in place. Not `iptables -w` in the
+# block itself: fw3 runs firewall.user and must never wait on a lock there.
+_fw_ok=0
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+	sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh >/tmp/i29_fw_apply.log 2>&1 || true
+	if iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' &&
+	   iptables -L i29_ratelimit -n 2>/dev/null | grep -q 'i29_web_rl'; then
+		_fw_ok=1
+		break
+	fi
+	sleep 2
+done
+if [ "$_fw_ok" != "1" ]; then
+	cat /tmp/i29_fw_apply.log >&2
+	echo "ERR: could not install the i29_ratelimit firewall rules (see above)" >&2
+	exit 1
+fi
+rm -f /tmp/i29_fw_apply.log
 
 # Harden 'guest' firewall zone so it rejects unsolicited inbound/forwarded traffic by default
 if command -v uci >/dev/null 2>&1; then

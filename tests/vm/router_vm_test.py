@@ -105,11 +105,29 @@ def main():
                              "&& tar -xzf payload.tar.gz && ls /tmp/pro/bin/i29prod", timeout=300)
         check(rc == 0, "payload fetched (repository + MIPS i29prod)")
         rc, out = router.run("sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --harden > /tmp/deploy.log 2>&1; "
-                             "rc=$?; tail -8 /tmp/deploy.log; [ $rc -eq 0 ]", timeout=900)
+                             "rc=$?; if [ $rc -eq 0 ]; then tail -8 /tmp/deploy.log; else cat /tmp/deploy.log; fi; "
+                             "[ $rc -eq 0 ]", timeout=900)
         print("    " + out.replace("\n", "\n    "), flush=True)
         check(rc == 0, "deploy_pro_stack.sh --ap-mode --harden exits 0")
+        if rc != 0:
+            _, diag = router.run("echo '--- iptables -S (filter)'; iptables -S | head -40; "
+                                 "echo '--- fw3 / firewall processes'; ps w | grep -E 'fw3|firewall' | grep -v grep; "
+                                 "echo '--- logread (firewall/hotplug)'; logread | grep -iE 'fw3|firewall|hotplug|ifup' | tail -25; "
+                                 "echo '--- harden_pro.sh second run'; sh /tmp/pro/tools/harden_pro.sh >/tmp/h2.log 2>&1; "
+                                 "echo rc=$?; grep -iE 'iptables|error' /tmp/h2.log | head", timeout=300)
+            print("    " + diag.replace("\n", "\n    "), flush=True)
         rc, _ = router.run("ls -l /var/run/ubus.sock | grep -q '^s'")
         check(rc == 0, "deploy kept the real ubus socket (no symlink clobbering)")
+        # Race seen in CI: a firewall reload running while harden_pro.sh installs its chain
+        # (xtables lock held / chains flushed) made the first `iptables -N` fail silently.
+        rc, out = router.run("(for i in 1 2 3 4 5 6; do /etc/init.d/firewall restart >/dev/null 2>&1; done) & "
+                             "sh /tmp/pro/tools/harden_pro.sh > /tmp/harden_race.log 2>&1; rc=$?; wait; "
+                             "grep -E 'ERR|iptables' /tmp/harden_race.log | head -5; "
+                             "iptables -S i29_ratelimit | grep -q i29_web_lan_only && "
+                             "iptables -S input_rule | grep -q i29_ratelimit && [ $rc -eq 0 ]", timeout=600)
+        if out.strip():
+            print("    " + out.replace("\n", "\n    "), flush=True)
+        check(rc == 0, "harden_pro.sh survives concurrent firewall restarts (rules in place)")
         router.run("sleep 15")
 
         print("=== verify_on_device.sh with 2FA enabled", flush=True)

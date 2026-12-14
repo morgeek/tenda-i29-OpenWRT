@@ -23,6 +23,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - `i29prod` 2.6.0: shell helpers bounded by a 4 s timeout (hung `iw` no longer freezes the daemon); ARP/DHCP sniffers re-bind after `network restart`, BPF attached before bind; fewer NDR false positives; rDNS gate on monotonic time; no duplicate stations.
 - `i29acme` 1.1.1: SAN-based renewal check (CN-less certificates were re-issued every run), Cloudflare TXT cleanup, deSEC sub-zones **and apex domains**, CN > 64 chars, up to 32 SANs, top-level JSON `status`, new `i29acme version` command.
 - `libustream-mbedtls` 3.6.8-2: CA bundles with unsupported roots no longer disable all HTTPS client verification.
+- `harden_pro.sh` no longer fails (leaving SSH/web open to the WAN side) when a firewall reload runs at the same time: the rules are re-applied until they are verifiably in place.
 - Installer no longer aborts when `/etc/crontabs/root` is missing, and never replaces a real `/var/run/ubus.sock` with the compat symlink.
 - Installer: re-running `deploy_pro_stack.sh` keeps changed conffiles (`--keep-conf`, defaults saved as `*-opkg`).
 - Web UI: device-mode form no longer reset by polling, non-stacking polls with timeouts, network-first service worker (`i29pro-v4.2.2`), CSV export fixes.
