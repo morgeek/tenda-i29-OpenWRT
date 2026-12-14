@@ -125,6 +125,19 @@ reset_uhttpd
 run_guard broken
 [ "$(uci -q get uhttpd.main.redirect_https)" = "0" ] && ok "redirect disabled" || ko "lockout not prevented"
 
+echo "=== T3: HTTPS on a non-443 port (listen_https 0.0.0.0:8443) -> untouched"
+reset_uhttpd; uci -q delete uhttpd.main.listen_https; uci add_list uhttpd.main.listen_https='0.0.0.0:8443'; uci commit uhttpd
+echo C > /etc/uhttpd.crt; echo K > /etc/uhttpd.key
+echo '   1: 00000000:20FB 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1 1 0000000000000000 100 0 0 10 0' > $FAKE/net/tcp
+run_guard broken
+[ "$(uci -q get uhttpd.main.redirect_https)" = "1" ] && [ -s /etc/uhttpd.crt ] && [ ! -f $FAKE/restarts ] && ok "custom port honoured, nothing changed" || ko "acted on HTTPS served on :8443"
+
+echo "=== T3: existing (uploaded/ACME) certificate not served -> kept, redirect disabled"
+reset_uhttpd; echo MYCERT > /etc/uhttpd.crt; echo MYKEY > /etc/uhttpd.key
+run_guard broken
+[ "$(cat /etc/uhttpd.crt)" = "MYCERT" ] && [ "$(cat /etc/uhttpd.key)" = "MYKEY" ] && [ "$(uci -q get uhttpd.defaults.key_type)" = "ec" ] \
+	&& [ "$(uci -q get uhttpd.main.redirect_https)" = "0" ] && ok "certificate and key kept, redirect disabled" || ko "user certificate deleted or replaced"
+
 echo "=== T3: no listen_https -> redirect disabled"
 reset_uhttpd; uci -q delete uhttpd.main.listen_https; uci commit uhttpd
 run_guard broken
