@@ -1637,7 +1637,8 @@ end
 local function read_rollback_status()
 	local exp_raw = readfile("/tmp/i29_rollback.exp")
 	if not exp_raw then return { armed = false, remaining_sec = 0 } end
-	local exp = tonumber(exp_raw) or 0
+	-- Format: "<expiry_epoch> <watcher_token>" (legacy: "<expiry_epoch>")
+	local exp = tonumber(exp_raw:match("^(%d+)")) or 0
 	local rem = math.max(0, exp - os.time())
 	return { armed = true, remaining_sec = rem }
 end
@@ -1877,19 +1878,23 @@ local function do_config_guard(action)
 		fs.remove(EXP_FILE)
 		-- Preserve initial known-good snapshot if another unconfirmed change is already armed
 		if not fs.stat(ARM_FILE) then
-			os.execute("rm -rf " .. SNAP_DIR .. " && mkdir -p " .. SNAP_DIR .. "/cfg " .. SNAP_DIR .. "/tls")
+			-- Build the snapshot beside the live one, verify every copy byte-for-byte, and
+			-- only then rename it into place: a full /overlay must never yield a truncated
+			-- "known-good" config that the watcher or the S09 boot hook would later restore.
+			local NEW = SNAP_DIR .. ".new"
+			os.execute("rm -rf " .. NEW .. " && mkdir -p " .. NEW .. "/cfg " .. NEW .. "/tls")
+			local ok_snap = fs.stat(NEW .. "/cfg") ~= nil and fs.stat(NEW .. "/tls") ~= nil
+			local function snap(src, dst)
+				if not ok_snap or not fs.stat(src) then return end
+				os.execute(string.format("cp -p %s %s 2>/dev/null", src, dst))
+				local a, b = fs.readfile(src), fs.readfile(dst)
+				if a == nil or a ~= b then ok_snap = false end
+			end
 			for _, cfg in ipairs({ "network", "wireless", "firewall", "dhcp", "system", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
-				local p = "/etc/config/" .. cfg
-				if fs.stat(p) then
-					os.execute(string.format("cp -p %s %s/cfg/%s", p, SNAP_DIR, cfg))
-				end
+				snap("/etc/config/" .. cfg, NEW .. "/cfg/" .. cfg)
 			end
-			if fs.stat("/etc/uhttpd.crt") then
-				os.execute(string.format("cp -p /etc/uhttpd.crt %s/tls/uhttpd.crt", SNAP_DIR))
-			end
-			if fs.stat("/etc/uhttpd.key") then
-				os.execute(string.format("cp -p /etc/uhttpd.key %s/tls/uhttpd.key", SNAP_DIR))
-			end
+			snap("/etc/uhttpd.crt", NEW .. "/tls/uhttpd.crt")
+			snap("/etc/uhttpd.key", NEW .. "/tls/uhttpd.key")
 			local dns_en, td_en = "0\n", "0\n"
 			local rcd = fs.dir("/etc/rc.d")
 			if rcd then
@@ -1898,17 +1903,33 @@ local function do_config_guard(action)
 					if e:match("^S%d+td_client_ip$") then td_en = "1\n" end
 				end
 			end
-			writefile_atomic(SNAP_DIR .. "/dnsmasq_en", dns_en)
-			writefile_atomic(SNAP_DIR .. "/td_client_ip_en", td_en)
-			writefile_atomic(ARM_FILE, "1\n")
+			ok_snap = ok_snap and writefile_atomic(NEW .. "/dnsmasq_en", dns_en)
+				and writefile_atomic(NEW .. "/td_client_ip_en", td_en)
+				and writefile_atomic(NEW .. "/armed", "1\n")
+			if ok_snap then
+				os.execute("rm -rf " .. SNAP_DIR .. " && mv " .. NEW .. " " .. SNAP_DIR)
+				ok_snap = fs.stat(ARM_FILE) ~= nil
+			end
+			if not ok_snap then
+				os.execute("rm -rf " .. NEW)
+				-- Abort the caller before it touches the live config (dispatcher turns this
+				-- into a JSON error): never apply a change without a valid rollback point.
+				error("Config Guard snapshot failed (is /overlay full?): change not applied", 0)
+			end
 		end
 		local exp = os.time() + 60
-		writefile_atomic(EXP_FILE, tostring(exp))
+		-- Each watcher only acts if the expiry file still carries its own token, so a
+		-- watcher left over from a quick re-arm (pid file race) can never fire early.
+		local rnd = ""
+		local uf = io.open("/dev/urandom", "rb")
+		if uf then rnd = (uf:read(6) or ""):gsub(".", function(c) return string.format("%02x", c:byte()) end); uf:close() end
+		local tok = tostring(exp) .. "-" .. (rnd ~= "" and rnd or tostring(os.clock()):gsub("%D", ""))
+		writefile_atomic(EXP_FILE, tostring(exp) .. " " .. tok)
 		os.execute(
 			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
 			"echo $$ > /tmp/i29_rollback.pid; " ..
 			"sleep 60; " ..
-			"if [ -f /tmp/i29_rollback.exp ] && [ -f /etc/i29_rollback/armed ]; then " ..
+			"if [ \"$(cut -d\" \" -f2 /tmp/i29_rollback.exp 2>/dev/null)\" = \"" .. tok .. "\" ] && [ -f /etc/i29_rollback/armed ]; then " ..
 			"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
 			"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
 			"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
@@ -3303,12 +3324,25 @@ local methods = {
 			local function allowed_rel(p)
 				return restore_allowed_rel(p)
 			end
-			local count = 0
+			local count, total_bytes = 0, 0
+			local MAX_ENTRIES, MAX_BYTES = 512, 2 * 1024 * 1024
 			for line in list_out:gmatch("[^\r\n]+") do
 				local ftype = line:sub(1, 1)
 				if ftype ~= "-" and ftype ~= "d" then
 					fs.remove(tgz)
 					return { ok = false, error = "Unsafe entry type in archive: " .. line }
+				end
+				-- Bound the extracted size (tmpfs = RAM): a ~190 KB gzip of zeros would
+				-- otherwise expand to ~190 MB and OOM the router.
+				local esz = tonumber(line:match("^%S+%s+%S+%s+(%d+)%s+%d%d%d%d%-"))
+				if not esz then
+					fs.remove(tgz)
+					return { ok = false, error = "Unrecognized tar listing line" }
+				end
+				total_bytes = total_bytes + esz
+				if total_bytes > MAX_BYTES or count >= MAX_ENTRIES then
+					fs.remove(tgz)
+					return { ok = false, error = "Backup archive too large once extracted (max 2 MiB / 512 entries)" }
 				end
 				local entry = line:match("%d%d%d%d%-%d%d%-%d%d%s+%d%d:%d%d:%d%d%s+(.+)$")
 					or line:match("%d%d%d%d%-%d%d%-%d%d%s+%d%d:%d%d%s+(.+)$")
@@ -4937,7 +4971,10 @@ elseif arg[1] == "call" then
 		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
 		os.exit(0)
 	end
-	local res = m.call(args, { sid = sid })
+	local ok_call, res = pcall(m.call, args, { sid = sid })
+	if not ok_call then
+		res = { ok = false, error = (tostring(res):gsub("^[^:]*:%d+: ", "")) }
+	end
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
 		setTxPowerLimit=1, setCpuProfile=1,
