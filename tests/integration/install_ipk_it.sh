@@ -27,7 +27,7 @@ grep -q "PasswordAuth 'on'" /etc/config/dropbear-opkg || { echo "FAIL: dropbear-
 sh tools/install_ipk.sh --keep-conf packages/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
 sh tools/install_ipk.sh --keep-conf packages/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
 [ ! -e /etc/config/https-dns-proxy-opkg ] || { echo "FAIL: spurious -opkg for unchanged conffile"; fail=1; }
-ls /tmp | grep -q i29_ipk_conf && { echo "FAIL: temp dir leaked"; fail=1; }
+ls /tmp | grep -q "^i29_ipk\." && { echo "FAIL: temp dir leaked"; fail=1; }
 
 # 5. Without --keep-conf the old (first-deploy) behaviour is unchanged
 sh tools/install_ipk.sh "$DB" >/dev/null

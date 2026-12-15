@@ -109,6 +109,8 @@ def main():
         rc, out = router.run("cd /tmp && uclient-fetch -q -O payload.tar.gz http://192.168.1.2:8000/payload.tar.gz "
                              "&& tar -xzf payload.tar.gz && ls /tmp/pro/bin/i29prod", timeout=300)
         check(rc == 0, "payload fetched (repository + MIPS i29prod)")
+        # The VM runs from RAM without an overlay; the installer refuses to work without one.
+        router.run("mkdir -p /overlay && mount -t tmpfs -o size=24m tmpfs /overlay && mkdir -p /overlay/upper")
         rc, out = router.run("sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --harden > /tmp/deploy.log 2>&1; "
                              "rc=$?; if [ $rc -eq 0 ]; then tail -8 /tmp/deploy.log; else cat /tmp/deploy.log; fi; "
                              "[ $rc -eq 0 ]", timeout=900)

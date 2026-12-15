@@ -34,4 +34,7 @@ docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/
 echo "=== install_ipk.sh: conffile preservation under BusyBox"
 docker run --rm -v "$ROOT:/src:ro" alpine:3.20 sh /src/tests/integration/install_ipk_it.sh
 
+echo "=== overlay_guard.sh: backup/restore on a real overlayfs, full flash, damaged packages, upgrade gate"
+docker run --rm --privileged --tmpfs /tmp -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/integration/overlay_guard_it.sh
+
 echo "All integration tests PASSED"

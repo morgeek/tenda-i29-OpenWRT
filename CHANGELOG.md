@@ -35,6 +35,8 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - `harden_pro.sh` no longer fails (leaving SSH/web open to the WAN side) when a firewall reload runs at the same time: the rules are re-applied until they are verifiably in place.
 - Installer no longer aborts when `/etc/crontabs/root` is missing, and never replaces a real `/var/run/ubus.sock` with the compat symlink.
 - Installer: re-running `deploy_pro_stack.sh` keeps changed conffiles (`--keep-conf`, defaults saved as `*-opkg`).
+- **Safer upgrades.** Files are replaced one by one in a single step, and identical files are not written, so a power cut or a full flash leaves the previous version instead of half a file. `deploy_pro_stack.sh` first checks the packages and the free space (`--check` does only that), refuses to upgrade an existing install until a full `/overlay` backup is saved on the PC (`--backup-saved <sha256>`), and checks at the end that SSH and the web UI answer. `tools/overlay_guard.sh restore` puts the previous state back.
+- An upgrade without `--port80` no longer moves the web UI back to port 8080.
 - Web UI: device-mode form no longer reset by polling, non-stacking polls with timeouts, network-first service worker, CSV export fixes.
 - Reset button `guest_wifi` short press debounced (10 s).
 

@@ -20,18 +20,32 @@ done
 
 [ $# -ge 1 ] || { echo "Usage: $0 [--dry-run] [--keep-conf] <file.ipk> [...]" >&2; exit 1; }
 
-CONF_TMP=""
+WORK=""
 cleanup() {
-	if [ -n "$CONF_TMP" ] && [ -d "$CONF_TMP" ]; then rm -rf "${CONF_TMP:?}"; fi
+	if [ -n "$WORK" ] && [ -d "$WORK" ]; then rm -rf "${WORK:?}"; fi
 	return 0
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 # Lists conffiles of an ipk (absolute paths, one per line; empty if none).
 ipk_conffiles() {
 	tar -xzOf "$1" ./control.tar.gz | tar -xzOf - ./conffiles 2>/dev/null || true
 }
 
+mode_of() { ls -ld "$1" | cut -c1-10; }
+
+same_file() { # $1 = packaged, $2 = installed
+	if [ -L "$1" ]; then
+		[ -L "$2" ] && [ "$(readlink "$1")" = "$(readlink "$2")" ]
+	else
+		[ -f "$2" ] && [ ! -L "$2" ] && [ "$(mode_of "$1")" = "$(mode_of "$2")" ] && cmp -s "$1" "$2"
+	fi
+}
+
+# The flash is written file by file, and each file is replaced in one step (copy next to it, then
+# rename): a power cut or a full overlay leaves the previous version, never half a file.
+# Identical files are not written at all, so an unchanged SSH server is never put at risk.
 for ipk in "$@"; do
 	[ -f "$ipk" ] || { echo "ERR: missing $ipk" >&2; exit 1; }
 	echo "=== Installing $ipk (dry_run=$DRY keep_conf=$KEEP_CONF) ==="
@@ -40,32 +54,42 @@ for ipk in "$@"; do
 		continue
 	fi
 
-	kept=""
-	if [ "$KEEP_CONF" = "1" ]; then
-		CONF_TMP=$(mktemp -d /tmp/i29_ipk_conf.XXXXXX)
-		chmod 700 "$CONF_TMP"
-		for cf in $(ipk_conffiles "$ipk"); do
-			case "$cf" in /*) ;; *) continue ;; esac
-			if [ -f "$cf" ]; then
-				mkdir -p "$CONF_TMP$(dirname "$cf")"
-				cp -p "$cf" "$CONF_TMP$cf"
-				kept="$kept $cf"
-			fi
-		done
-	fi
+	WORK=$(mktemp -d /tmp/i29_ipk.XXXXXX)
+	chmod 700 "$WORK"
+	mkdir "$WORK/stage"
+	# In two steps: in a pipe, the failure of the first tar (truncated package) would be lost.
+	tar -xzOf "$ipk" ./data.tar.gz > "$WORK/data.tgz"
+	tar -xzf "$WORK/data.tgz" -C "$WORK/stage"
+	: > "$WORK/conffiles"
+	[ "$KEEP_CONF" = "0" ] || ipk_conffiles "$ipk" > "$WORK/conffiles"
 
-	tar -xzOf "$ipk" ./data.tar.gz | tar -xz -C /
-
-	for cf in $kept; do
-		if cmp -s "$CONF_TMP$cf" "$cf"; then
-			continue
+	( cd "$WORK/stage" && find . -type d ) | while read -r d; do
+		[ -d "/$d" ] || mkdir -p "/$d" || exit 1
+	done
+	( cd "$WORK/stage" && find . ! -type d ) | while read -r f; do
+		f=${f#./}
+		src="$WORK/stage/$f"
+		dst="/$f"
+		same_file "$src" "$dst" && continue
+		if [ -f "$dst" ] && grep -qxF "$dst" "$WORK/conffiles"; then
+			cmp -s "$src" "$dst" && continue	# only the mode differs: the admin's choice
+			echo "  kept existing $dst (package default saved as $dst-opkg)"
+			dst="$dst-opkg"
+		elif [ -d "$dst" ] && [ ! -L "$dst" ]; then
+			echo "ERR: $dst is a directory, the package has a file" >&2
+			exit 1
 		fi
-		mv "$cf" "$cf-opkg"
-		cp -p "$CONF_TMP$cf" "$cf"
-		echo "  kept existing $cf (package default saved as $cf-opkg)"
+		# `mv` onto a link to a directory would move the file INTO that directory.
+		if [ -L "$dst" ] && [ -d "$dst" ]; then rm -f "${dst:?}"; fi
+		rm -f "${dst:?}.i29new"
+		if ! cp -dp "$src" "$dst.i29new" || ! mv -f "$dst.i29new" "$dst"; then
+			rm -f "${dst:?}.i29new"
+			echo "ERR: could not write $dst (flash full?): the previous file is unchanged" >&2
+			exit 1
+		fi
 	done
 	cleanup
-	CONF_TMP=""
+	WORK=""
 done
 
 # Ensure dropbear multi-call symlinks exist when dropbear is installed

@@ -4,12 +4,18 @@
 #
 # Usage:
 #   sh deploy_pro_stack.sh [--ap-mode] [--debloat] [--port80] [--harden] [--keep-telnet] [--allow-http]
+#                               [--check] [--backup-saved <sha256>]
 #     --ap-mode     : keep dnsmasq & https-dns-proxy disabled (safe behind an upstream router, default)
 #     --debloat     : disable Tenda cloud/discovery services (keeps ppa, thermal guard, watchdog, steerd)
-#     --port80      : disable vendor httpd and move LuCI from :8080 to :80 (keeps :443 HTTPS active)
+#     --port80      : disable vendor httpd and move LuCI from :8080 to :80 (keeps :443 HTTPS active);
+#                     an upgrade without this flag keeps the HTTP port already in use
 #     --harden      : apply sysctl, iptables rate-limiting, cron health guard (runs harden_pro.sh)
 #     --keep-telnet : keep factory Telnet (:23) running instead of stopping it once SSH (:22) is up
 #     --allow-http  : keep uhttpd.main.redirect_https=0 instead of redirecting HTTP -> HTTPS
+#     --check       : only verify the packages and the free space, then stop (nothing is written to flash)
+#     --backup-saved <sha256> : needed to upgrade an existing Pro install. The first run makes a full
+#                     copy of /overlay in /tmp and stops; copy it to your PC, compute its SHA-256
+#                     THERE, and pass it here. This proves that a usable backup exists off the router.
 
 set -e
 
@@ -19,6 +25,8 @@ PORT80=0
 HARDEN=0
 KEEP_TELNET=0
 ALLOW_HTTP=0
+CHECK_ONLY=0
+BACKUP_SHA=""
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -29,12 +37,63 @@ while [ $# -gt 0 ]; do
 		--harden) HARDEN=1; shift ;;
 		--keep-telnet) KEEP_TELNET=1; shift ;;
 		--allow-http) ALLOW_HTTP=1; shift ;;
+		--check) CHECK_ONLY=1; shift ;;
+		--backup-saved)
+			[ $# -ge 2 ] || { echo "ERR: --backup-saved requires the SHA-256 of your copy" >&2; exit 1; }
+			BACKUP_SHA=$(echo "$2" | tr 'A-F' 'a-f'); shift 2 ;;
 		*) echo "Unknown flag: $1" >&2; exit 1 ;;
 	esac
 done
 
 BASE_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 [ -d "$BASE_DIR/packages" ] || { echo "ERR: packages/ not found in $BASE_DIR" >&2; exit 1; }
+
+GUARD="$BASE_DIR/tools/overlay_guard.sh"
+BACKUP=/tmp/i29-overlay-backup.tar.gz
+UPGRADE=0
+if [ -f /usr/libexec/rpcd/i29pro ]; then UPGRADE=1; fi
+
+echo "=== 0. Safety checks (nothing is written to flash yet) ==="
+sh "$GUARD" check "$BASE_DIR"
+if [ "$CHECK_ONLY" = "1" ]; then
+	echo "Check passed. Nothing was installed."
+	exit 0
+fi
+if [ "$UPGRADE" = "1" ]; then
+	if [ -z "$BACKUP_SHA" ]; then
+		sh "$GUARD" backup "$BACKUP"
+		cat <<MSG
+
+STOPPED ON PURPOSE: nothing was installed. This router already runs i29 Pro, save it first.
+  1. On your PC:      scp -O root@<ROUTER_IP>:$BACKUP .
+  2. On your PC:      sha256sum i29-overlay-backup.tar.gz
+                      (Windows: certutil -hashfile i29-overlay-backup.tar.gz SHA256)
+  3. On the router:   the same command as before, plus  --backup-saved <that SHA-256>
+The file holds your passwords and keys: keep it private.
+MSG
+		exit 3
+	fi
+	if [ ! -f "$BACKUP" ] || [ "$(sha256sum "$BACKUP" | cut -d' ' -f1)" != "$BACKUP_SHA" ]; then
+		echo "ERR: $BACKUP is missing or does not match this SHA-256: run again without --backup-saved" >&2
+		exit 1
+	fi
+	echo "Backup confirmed."
+fi
+
+# From here on the flash changes: whatever stops the script, say how to go back.
+finish() {
+	rc=$?
+	[ "$rc" = "0" ] && return 0
+	echo "" >&2
+	echo "ERR: the deployment did not finish (code $rc). Do NOT reboot and keep this session open." >&2
+	if [ "$UPGRADE" = "1" ]; then
+		echo "You can run the same command again. To put everything back as it was before:" >&2
+		echo "  sh $GUARD restore $BACKUP $BACKUP_SHA" >&2
+	fi
+	exit "$rc"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM HUP
 
 echo "=== 1. Backing up factory configs ==="
 mkdir -p /root/factory_backup
@@ -53,7 +112,7 @@ echo "=== 2. Installing Core Pro + LuCI + Material + mbedtls HTTPS packages ==="
 # Re-run on an existing Pro install: keep current configs (e.g. dropbear key-only auth, DHCP),
 # new package defaults are saved as <file>-opkg.
 IPK_OPTS=""
-if [ -f /usr/libexec/rpcd/i29pro ]; then
+if [ "$UPGRADE" = "1" ]; then
 	IPK_OPTS="--keep-conf"
 	echo "Existing i29 Pro install detected: preserving package conffiles"
 fi
@@ -67,33 +126,31 @@ fi
 
 echo "=== 3. Installing luci-app-i29-pro v3, /www/pro SPA & Prometheus /cgi-bin/metrics ==="
 mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d /usr/share/luci/menu.d /www/luci-static/resources/view/i29pro /www/cgi-bin /www/pro
-cp "$BASE_DIR/luci-app-i29-pro/usr/libexec/i29-rdns.sh" /usr/libexec/i29-rdns.sh
-cp "$BASE_DIR/luci-app-i29-pro/usr/libexec/rpcd/i29pro" /usr/libexec/rpcd/i29pro
-cp "$BASE_DIR/luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json" /usr/share/rpcd/acl.d/luci-app-i29-pro.json
-cp "$BASE_DIR/luci-app-i29-pro/usr/share/luci/menu.d/luci-app-i29-pro.json" /usr/share/luci/menu.d/luci-app-i29-pro.json
-cp "$BASE_DIR/luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js" /www/luci-static/resources/view/i29pro/overview.js
-cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/metrics" /www/cgi-bin/metrics
-cp "$BASE_DIR/luci-app-i29-pro/www/cgi-bin/status.json" /www/cgi-bin/status.json
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/index.html" /www/pro/index.html
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/theme-init.js" /www/pro/theme-init.js
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/style.css" /www/pro/style.css
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/i18n.js" /www/pro/i18n.js
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/app.js" /www/pro/app.js
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/manifest.json" /www/pro/manifest.json
-cp "$BASE_DIR/luci-app-i29-pro/www/pro/icon.svg" /www/pro/icon.svg
-[ -f "$BASE_DIR/luci-app-i29-pro/www/pro/sw.js" ] && cp "$BASE_DIR/luci-app-i29-pro/www/pro/sw.js" /www/pro/sw.js
-cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29prod" /etc/init.d/i29prod
-cp "$BASE_DIR/luci-app-i29-pro/etc/init.d/i29-rollback" /etc/init.d/i29-rollback
-cp "$BASE_DIR/luci-app-i29-pro/etc/rc.button/reset" /etc/rc.button/reset
-cp "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
-cp "$BASE_DIR/tools/tune_ap_modules.sh" /usr/sbin/i29-tune-ap-modules.sh
-chmod 755 /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/sbin/i29-health-guard.sh /usr/sbin/i29-tune-ap-modules.sh
-if [ -f "$BASE_DIR/bin/i29prod" ]; then
-	cp "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod
-	chmod 755 /usr/sbin/i29prod
-fi
-chmod 644 /usr/share/rpcd/acl.d/luci-app-i29-pro.json /usr/share/luci/menu.d/luci-app-i29-pro.json /www/luci-static/resources/view/i29pro/overview.js /www/pro/index.html /www/pro/theme-init.js /www/pro/style.css /www/pro/i18n.js /www/pro/app.js /www/pro/manifest.json /www/pro/icon.svg
-[ -f /www/pro/sw.js ] && chmod 644 /www/pro/sw.js
+# Replace a file in one step (copy next to it, then rename) and only when it changed: a power cut
+# or a full flash never leaves half a script behind.
+put() { # $1 = mode, $2 = source, $3 = destination
+	if ! cmp -s "$2" "$3"; then
+		rm -f "${3:?}.i29new"
+		cp "$2" "$3.i29new"
+		chmod "$1" "$3.i29new"
+		mv -f "$3.i29new" "$3"
+	fi
+	chmod "$1" "$3"
+}
+APP="$BASE_DIR/luci-app-i29-pro"
+for f in usr/libexec/i29-rdns.sh usr/libexec/rpcd/i29pro www/cgi-bin/metrics www/cgi-bin/status.json \
+         etc/init.d/i29prod etc/init.d/i29-rollback etc/rc.button/reset; do
+	put 755 "$APP/$f" "/$f"
+done
+for f in usr/share/rpcd/acl.d/luci-app-i29-pro.json usr/share/luci/menu.d/luci-app-i29-pro.json \
+         www/luci-static/resources/view/i29pro/overview.js www/pro/index.html www/pro/theme-init.js \
+         www/pro/style.css www/pro/i18n.js www/pro/app.js www/pro/manifest.json www/pro/icon.svg; do
+	put 644 "$APP/$f" "/$f"
+done
+if [ -f "$APP/www/pro/sw.js" ]; then put 644 "$APP/www/pro/sw.js" /www/pro/sw.js; fi
+put 755 "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
+put 755 "$BASE_DIR/tools/tune_ap_modules.sh" /usr/sbin/i29-tune-ap-modules.sh
+if [ -f "$BASE_DIR/bin/i29prod" ]; then put 755 "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod; fi
 chown -R root:root /www/pro 2>/dev/null || true
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
@@ -112,12 +169,14 @@ uci set rpcd.@rpcd[0].socket='/var/run/ubus/ubus.sock'
 uci commit rpcd
 
 uci set uhttpd.main.ubus_socket='/var/run/ubus/ubus.sock'
-uci -q delete uhttpd.main.listen_http || true
 if [ "$PORT80" = "1" ]; then
+	uci -q delete uhttpd.main.listen_http || true
 	/etc/init.d/httpd disable 2>/dev/null || true
 	/etc/init.d/httpd stop 2>/dev/null || true
 	uci add_list uhttpd.main.listen_http='0.0.0.0:80'
-else
+elif [ "$UPGRADE" = "0" ] || ! uci -q get uhttpd.main.listen_http >/dev/null; then
+	# An upgrade keeps the port in use: without --port80 it must not move the UI back to :8080.
+	uci -q delete uhttpd.main.listen_http || true
 	uci add_list uhttpd.main.listen_http='0.0.0.0:8080'
 fi
 uci -q delete uhttpd.main.listen_https || true
@@ -174,5 +233,20 @@ if [ "$HARDEN" = "1" ] && [ -f "$BASE_DIR/tools/harden_pro.sh" ]; then
 	echo "=== 6. Running Phase 1 security & health hardening ==="
 	sh "$BASE_DIR/tools/harden_pro.sh"
 fi
+
+echo "=== 7. Checking that the router is still reachable ==="
+wait_for() { # $1 = what, $2 = command
+	_i=0
+	while [ "$_i" -lt 15 ]; do
+		if sh -c "$2" >/dev/null 2>&1; then echo "  ok: $1"; return 0; fi
+		_i=$((_i + 1))
+		sleep 2
+	done
+	echo "ERR: $1: no answer" >&2
+	return 1
+}
+wait_for "SSH listening on :22" "netstat -lnt | grep -q ':22 '"
+wait_for "web server listening on :443" "netstat -lnt | grep -q ':443 '"
+wait_for "i29 Pro service answering" "ubus -s /var/run/ubus/ubus.sock call i29pro getHealth"
 
 echo "Deployment complete. Check 'netstat -tulnp' and 'df -h /overlay'."

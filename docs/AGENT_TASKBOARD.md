@@ -106,6 +106,11 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 ### T15 — Hardware validation 🔌 (human)
 Everything below is CI-green but has **never run on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
 
+**Before anything is installed (read-only, no flash write)**
+- [ ] `deploy_pro_stack.sh … --check` passes on the router (estimate from `main`: about 672 KiB needed + 256 KiB reserve, 1,128 KiB free at the last measurement)
+- [ ] `cat /lib/preinit/*failsafe* /etc/rc.button/failsafe; type system; ls -l $(which system firstboot)`: tells whether failsafe gives any access without a serial cable, and what the 5 s reset really does
+- [ ] `/overlay` backup copied to the PC and its SHA-256 computed there ([procedure](PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro))
+
 **Audit fixes (PR #2)**
 - [ ] 2FA on: a second browser session is sent back to login on any admin action
 - [ ] Restore a normal backup made by `createBackup`

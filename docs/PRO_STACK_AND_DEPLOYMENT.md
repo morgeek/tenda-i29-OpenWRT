@@ -90,6 +90,30 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
 >
 > **Re-running on an existing Pro install is safe for configs:** when `/usr/libexec/rpcd/i29pro` is already present, the installer runs `install_ipk.sh --keep-conf`, so package `conffiles` you changed (`/etc/config/dropbear` key-only SSH, `dhcp`, `uhttpd`, `rpcd`, `luci`…) are kept and the new package defaults are written next to them as `<file>-opkg`. Use `--keep-conf` yourself when calling `install_ipk.sh` manually on a configured router.
 
+### Upgrading a router that already runs i29 Pro
+
+An upgrade writes `/overlay` only: U-Boot, the kernel, the calibration data and the factory system in `/rom` are not touched. The worst realistic outcome is losing the web UI or SSH until the backup is restored. Do it over **wired Ethernet**, with the router on a stable power supply, and keep one SSH session open the whole time.
+
+1. **Check, without writing anything to flash:**
+   ```sh
+   sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --debloat --port80 --harden --check
+   ```
+   It opens every package (a damaged copy is refused) and compares the space needed with the free space.
+2. **Run the same command without `--check`.** It saves the whole `/overlay` to `/tmp/i29-overlay-backup.tar.gz` and **stops there on purpose** (exit code 3).
+3. **Copy the backup to the PC** (`scp -O root@<ROUTER_IP>:/tmp/i29-overlay-backup.tar.gz .`) and compute its SHA-256 **on the PC**. The file holds passwords and keys: keep it private, never commit it.
+4. **Run the command again with `--backup-saved <SHA-256>`.** Files are replaced one by one, each in a single step, and identical files are not written: the SSH server is the same in `main` and in this branch, so it is neither rewritten nor restarted.
+5. The script ends by checking that SSH, the web server and the i29 Pro service answer. Then open a **second** SSH session before closing the first one, and run `verify_on_device.sh`.
+
+**If it stops half way** (error, lost session, power cut): run the same command again. To go back to the previous state instead:
+```sh
+sh /tmp/pro/tools/overlay_guard.sh restore /tmp/i29-overlay-backup.tar.gz <SHA-256>   # restores, verifies, reboots
+```
+`/tmp` is emptied by a reboot: after one, copy the repository and the backup from the PC again first.
+
+**What was tested, and what was not.** On the virtual router: the upgrade from `main`, killed at three different moments, then finished, with SSH checked from outside each time (`tests/vm/router_upgrade_test.py`). On a real overlayfs: backup, restore, full flash, damaged package, wrong backup (`tests/integration/overlay_guard_it.sh`). Not tested: the real JFFS2 flash, the 4.9.206 kernel and a real reboot. `upgrade.sh` (Path B bundle) does not have this backup gate: run `overlay_guard.sh backup` first.
+
+### First deployment
+
 1. **Back up MTD partitions (`mtd0..mtd4`, `mtd8`) & `/etc/config/wireless` first** before making any persistent changes (`nc <MAC_IP> <PORT> < /dev/mtdXro` + `sha256sum` verification).
 2. **Install Core Pro (`tools/install_ipk.sh`):**
    ```sh
