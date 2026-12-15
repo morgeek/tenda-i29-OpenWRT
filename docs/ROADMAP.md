@@ -32,9 +32,9 @@ M2 (Node 24 actions pinned by SHA) is done.
 | Gate | State |
 |---|---|
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
-| **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only. Missing: the live handshake through the PoE socket. An SPI clip backup would settle the question on its own. |
+| **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. Missing: the live handshake through the PoE socket. An SPI clip backup would settle the question on its own. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree. The kernel is 189,959 B too large for the stock 2 MiB read; this does not affect RAM boot tests. |
-| **G4** hardware | Not started. First step: the RAM boot runbook [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md). |
+| **G4** hardware | Not started. The planned RAM boot through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)): another way must be found first. |
 
 Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
 
@@ -42,10 +42,9 @@ Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rul
 
 1. **T15**, the hardware session (checklist in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) §4).
 2. **SPI backup with a SOIC-8 clip** (axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)): recommended before any write below the kernel.
-3. **One environment write** to allow the RAM boot test of M7.
-4. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps).
-5. **Full `mtd0..mtd8` dump** for T22.
-6. **Tenda GPL request:** sent, no answer recorded. Send a reminder after 30 days. This is only a fallback now.
+3. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps). It erases nothing.
+4. **Full `mtd0..mtd8` dump** for T22.
+5. **Tenda GPL request:** sent, no answer recorded. Send a reminder after 30 days. This is only a fallback now.
 
 ## Decisions in force
 

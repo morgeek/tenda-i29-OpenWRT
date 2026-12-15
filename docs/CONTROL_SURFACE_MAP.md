@@ -25,7 +25,7 @@ Legend: **●** controlled (we write and run our own code there) · **◐** unde
 | L1 | SoC boot ROM / secure-boot fuses | Intel mask ROM | **◐** no secure-boot evidence in the SPL (static, §5 A4); fuses not read | §5 A4 |
 | L2 | SPL `U-Boot 2010.06-LANTIQ` (`mtd1@0x0`) | Tenda/Intel | **◐** identified only | `FLASH_LAYOUT…` §3 |
 | L3 | `U-Boot 2016.07-INTEL` + `TENDA_UPGRADE` listener | Tenda/Intel | **◐** fully disassembled, listener emulated, **live handshake not yet obtained** | `UBOOT_RECOVERY_G2.md`, PR #3/#5/#6 |
-| L4 | U-Boot environment (`mtd2/mtd3`) | Tenda defaults | **◐** decoded, writable from Linux, never written | `UBOOT_RECOVERY_G2.md` §5, `M7_RAM_BOOT_TEST.md` |
+| L4 | U-Boot environment (`mtd2/mtd3`) | Tenda defaults | **◐** decoded; U-Boot only reads `ethaddr` from it, so it gives no control | `M7_RAM_BOOT_TEST.md` |
 | L5 | GPHY firmware (`mtd1@0x26000`) | Intel blob | **○** located only | `FLASH_LAYOUT…` §3 |
 | L6 | Kernel `4.9.206` (stock, byte-identical) | Tenda/Intel UGW | **●/◐** own module loaded and unloaded from RAM (`i29_hello`, 2026-12-15); the kernel image itself is untouched | `src/kmod/i29_hello` |
 | L6′ | Kernel 6.12 (AX50 port) | community | **◐** i29 image builds in CI with the `gen6b` Wi-Fi patch, 9 % over 2 MiB, never booted | `KERNEL_FEASIBILITY_G1.md` |
@@ -63,7 +63,9 @@ stated) → risk**.
   compare with the `mtd0` dump already on the Mac (SHA-256 must match).
 - **Risk:** low if the board is unpowered and only the clip's 3.3 V is used; no PoE injector involved.
 
-### A2 — U-Boot environment from Linux: network boot with automatic fallback (L4) · priority 1
+### A2 — U-Boot environment from Linux: network boot with automatic fallback (L4) · **closed, impossible**
+
+> **Closed 2026-12-15:** U-Boot takes only `ethaddr` from the flash environment ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). The text below is the original idea.
 
 - **Why:** `bootcmd=run flash_flash` and `bootdelay=5` live in `mtd2`. U-Boot has `tftpboot`,
   `bootm` and env commands. A `bootcmd` such as
@@ -196,7 +198,7 @@ stated) → risk**.
    is kept below in case it must be replayed.
 2. **A1** (open the case, photograph the flash, read-only `flashrom`). This is the step that turns
    every later item from "risky" into "reversible".
-3. Only then **A2** writes (network boot with fallback) and the M7 kernel prototype.
+3. Only then the M7 kernel prototype (A2 is closed: U-Boot ignores the flash environment).
 
 ```sh
 # Read-only probe — run as root on the i29. Writes only to /tmp (RAM).
@@ -305,6 +307,6 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 ### Next steps (each needs the maintainer's go-ahead)
 
 1. A1: SPI flash backup with a SOIC-8 clip; read the DRAM chip marking at the same time.
-2. A2+A3: one env write (`fw_setenv`, redundant copy at `mtd2`+`0x2000`; see `M7_RAM_BOOT_TEST.md`) for a TFTP boot with flash fallback, first test kernel =
+2. ~~A2+A3~~ (impossible, see A2): one env write (`fw_setenv`, redundant copy at `mtd2`+`0x2000`; see `M7_RAM_BOOT_TEST.md`) for a TFTP boot with flash fallback, first test kernel =
    the stock kernel with `mem=224M@512M`. Cable on the switch-L port.
 3. A5: **done 2026-12-15** (see above).

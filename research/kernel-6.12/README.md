@@ -99,7 +99,7 @@ the i29 trim). None of them writes the i29 flash.
 
 RAM boot test over TFTP (no flash write; needs the maintainer's env decision, see
 `docs/KERNEL_FEASIBILITY_G1.md`): put the `…-tenda_i29-initramfs-kernel.bin` on the TFTP server
-(`serverip=192.168.1.66`), connected to the **PoE socket**, then
+(`serverip=192.168.2.2` at a UART prompt; the environment in flash is ignored), connected to the **PoE socket**, then
 `tftpboot 0x84000000 i29-initramfs.bin && bootm 0x84000000`. **Not** at `loadaddr` `0x80800000`:
 `bootm` unpacks to `0xa0020000` and does not reject an overlap. Keep every `.bin` outside the repo
 (AGENTS.md ground rule 1).

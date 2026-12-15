@@ -83,9 +83,9 @@ Consolidated engineering assessment across the three modernization tracks as of 
 ### M7 (`Linux 6.12`) Remaining Blockers
 
 1. **WAV600 `gen6b` (`8.4.2`) protocol port (`~2.5–4 weeks` estimated):** Not a simple firmware rename. The i29 `mtlk.ko` / firmware uses the `8.4.2` UMI numbering (without `SET_MIB`/`ACTIVATE`), requiring bring-up sequence adaptation; the upstream community `wave600_wifi` driver currently supports **1 SSID per radio**.
-2. **`mtd5` (`2 MiB`) kernel size ceiling:** With `-Os`, the `6.12` `uImage` currently builds at **`2,287,111 B` (`2.29 MB`, `109.1 %` of `2 MiB`, `+189,959 B` over)**. Because stock U-Boot `flash_flash` reads strictly `0x200000` (`2 MiB`) from `0x100000`, deploying to flash requires either trimming `~190 KiB` from the kernel or updating U-Boot `mtd2` env + DTS offsets.
+2. **`mtd5` (`2 MiB`) kernel size ceiling:** With `-Os`, the `6.12` `uImage` currently builds at **`2,287,111 B` (`2.29 MB`, `109.1 %` of `2 MiB`, `+189,959 B` over)**. Because stock U-Boot `flash_flash` reads strictly `0x200000` (`2 MiB`) from `0x100000`, deploying to flash requires either trimming `~190 KiB` from the kernel or a small loader in `mtd5` that reads the rest of the kernel (the U-Boot environment cannot be changed from flash, see `M7_RAM_BOOT_TEST.md`).
 3. **i29 DTS & PAE offload parity:** GSWIP-L/GSWIP-R port mapping (PoE port, GPHY mux) differs from the reference Archer AX50, and `flow_offloading_hw` throughput vs stock `ppa_api.ko` is unmeasured.
-4. **UART-less safety:** TFTP RAM boot (`0x84000000`, PoE port) is documented in `M7_RAM_BOOT_TEST.md` but not yet run live; an external SPI clip backup is recommended before any persistent flash/env modification.
+4. **UART-less safety:** The planned TFTP RAM boot is impossible without a UART console (`M7_RAM_BOOT_TEST.md`); an external SPI clip backup is recommended before any persistent flash/env modification.
 
 ### Practical Recommendation
 

@@ -101,7 +101,7 @@ Add `.github/workflows/publish-builder.yml` (release tags / manual dispatch) to 
 
 ### Pre-Flash Safety Checklist
 1. Attach 3.3 V USB-TTL adapter (`ttyLTQ0`, `115200 8N1`, TX/RX/GND only — leave VCC disconnected) to candidate header `J4` ([`i29-pcb-photos/6_i29_candidate_header_J4.jpg`](../i29-pcb-photos/6_i29_candidate_header_J4.jpg)).
-2. Power on router and verify U-Boot console + `bootdelay=5` interruption + wired TFTP reachability (`ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `kernel`/`rootfs` split ready from stock `1975` `.bin`).
+2. Power on router and verify U-Boot console + `bootdelay=5` interruption + wired TFTP reachability (`ipaddr=192.168.2.1`, `serverip=192.168.2.2`, `kernel`/`rootfs` split ready from stock `1975` `.bin`).
 3. Verify full `16 MiB` `mtd0` backup (`mtd1`–`mtd8` hashes archived off-device).
 
 ### Test Run 1: Clean Flash from Stock `V1.0.0.8(1975)` Web UI

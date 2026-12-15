@@ -1,6 +1,22 @@
 # M7 — RAM boot test of a Linux 6.12 kernel, without UART (runbook, not yet executed)
 
-Status: **prepared, not run.** Every step that writes flash is a **maintainer decision** (AGENTS.md;
+> [!CAUTION]
+> **Do not run this procedure: it cannot work (2026-12-15).** U-Boot ignores `bootcmd` in flash, so the
+> environment write of §3.3 would change nothing. `env_import` (`0xa040f34c`) only calls
+> `set_tenda_env_safe` (`0xa040f1d0`), which loads the environment **compiled into U-Boot** and then
+> takes a single variable from flash: `ethaddr`. Proven by running the real code:
+> [`tools/emu_uboot_recovery.py`](../tools/emu_uboot_recovery.py).
+>
+> Consequences:
+> - No U-Boot behaviour can be changed from Linux: not `bootcmd`, not `flash_flash`, not `bootdelay`, not the IP addresses.
+> - Losing the environment is **not** fatal: the stock kernel still boots, with the default MAC address.
+> - At a U-Boot prompt the addresses are `192.168.2.1` (router) and `192.168.2.2` (server), not `192.168.1.x`.
+>
+> What remains to boot a test kernel from RAM: a UART console (`tftpboot 0x84000000 …` then `bootm`, no flash
+> write at all), or a kernel module that starts another kernel from Linux (not studied yet). The facts in §1
+> about `bootm`, load addresses and the PoE socket stay valid.
+
+Former status: prepared, never run. Every step that writes flash is a **maintainer decision** (AGENTS.md;
 `KERNEL_FEASIBILITY_G1.md` next-steps row 8). Nothing here flashes a kernel: the test kernel only
 ever lives in RAM, and a power cycle with the TFTP server off returns to the stock firmware.
 

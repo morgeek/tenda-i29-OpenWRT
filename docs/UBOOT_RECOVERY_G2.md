@@ -20,6 +20,25 @@ image). Update 2026-12-14 evening: see [§ Live test and emulation](#live-test-a
 the trigger and the request/timeout path are confirmed by emulation; the live handshake from the
 Livebox socket (`eth1`) got no answer, as expected since U-Boot only brings up the internal L switch.
 
+## Offline safety tests (2026-12-15)
+
+[`tools/emu_uboot_recovery.py`](../tools/emu_uboot_recovery.py) runs the real U-Boot code on a simulated flash. All checks pass:
+
+| Situation | Result |
+|---|---|
+| Environment erased, half written or zeroed | Stock kernel boots, default MAC, nothing written |
+| Kernel corrupt, erased or larger than 2 MiB | Refused, nothing written; the listener is there at the next power-on |
+| Complete transfer | Image written from `0x100000`, plus 64 stray bytes after it; first 1 MiB never touched |
+| Cable pulled, last chunk missing, too slow | Failed, **flash untouched** |
+| One chunk lost or duplicated | **U-Boot does not notice and flashes a bad image.** The sender must compare the ack counter before it sends the last chunk |
+
+**Timing, now settled:** the 15 s window covers the whole transfer and is not re-armed per packet. The first window starts with
+U-Boot, not with the request, so it is too short for a factory image. The sender must wait for the first timeout, send a new request,
+then transfer: 10.9 MB at 1 ms per chunk takes about 11 s.
+
+Not proven offline: the Ethernet driver, the PoE socket link and the real throughput. The handshake test settles the first two
+without erasing anything.
+
 ## Inputs
 
 | MTD | Name (`/proc/mtd`) | Size | SHA-256 (router = Mac copy = 2026-12-12 backup) |
@@ -187,9 +206,8 @@ SPI programmer only — the network path cannot write them, which is also what m
    asked).
 2. **Handshake-only test (safe by analysis):** send one type-1 request and expect the `0x0d` ack;
    send no data → `Upgrade overtime` after 4 × 15 s, **nothing erased**, then power-cycle. Erasing
-   only starts after the last chunk (to be re-checked in `upgrade_flashing` before the test).
-3. Write the sender (`tools/`) and measure whether 14 MiB fits in 15 s; if not, re-read the timer
-   logic before any full transfer.
+   only starts after the last chunk (checked by emulation).
+3. Write the sender (`tools/`), check it against the emulator, and measure the real time per chunk before any full transfer.
 4. First full transfer with the **factory** image only. Then the lead decides on G2.
 
 ## Live test and emulation (2026-12-14)

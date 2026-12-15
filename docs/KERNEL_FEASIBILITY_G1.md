@@ -11,7 +11,7 @@ each one corrects the previous ones.
 | SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
 | Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware.** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. One SSID per radio upstream |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
-| Kernel size | **Run 3 (`Device/tenda_i29`, 2026-12-15): L1 trim = 2,696,715 B (128.6 %), L2 trim + `-Os` = 2,287,111 B (109.1 %, 189,959 B over).** **`flash_flash` settled** (env A and B, `docs/raw/2026-12-14/T21_findings.md`): `sf probe 1 25000000; sf read ${loadaddr} 100000 200000; run addmisc; bootm ${loadaddr}`, a **fixed 2 MiB read** from `0x100000` | With the stock env, a kernel image > 2 MiB is truncated and `bootm` rejects it (data CRC). Two options. (a) Fit ≤ 2,097,152 B. (b) **One env edit** (`sf read … 100000 <larger>`, plus a matching rootfs offset in our DTS); this is the same kind of write as the TFTP test loop. Prototyping is unaffected (TFTP RAM boot) |
+| Kernel size | **Run 3 (`Device/tenda_i29`, 2026-12-15): L1 trim = 2,696,715 B (128.6 %), L2 trim + `-Os` = 2,287,111 B (109.1 %, 189,959 B over).** **`flash_flash` settled** (env A and B, `docs/raw/2026-12-14/T21_findings.md`): `sf probe 1 25000000; sf read ${loadaddr} 100000 200000; run addmisc; bootm ${loadaddr}`, a **fixed 2 MiB read** from `0x100000` | With the stock env, a kernel image > 2 MiB is truncated and `bootm` rejects it (data CRC). Fit ≤ 2,097,152 B, or put a small loader in `mtd5` that reads the rest from flash. Changing `flash_flash` is impossible (see the correction below). A RAM boot is not limited |
 | Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
 | i29 DTS | First device tree written and built (`research/kernel-6.12/grx500_tenda_i29.dts`) | Untested. Port mapping (switch L/R, GPHY mux) differs from the AX50 |
 
@@ -23,17 +23,19 @@ each one corrects the previous ones.
 - `.scd` files are logger databases, never loaded.
 
 Hardest technical item: the first bring-up of the **gen6b** Wi-Fi path. Hardest process item: the first live test,
-which needs an env write or the listener, and a full backup beforehand.
+which needs a UART console, the listener or a loader started from Linux, and a full backup beforehand.
+
+> **Correction (2026-12-15, later):** U-Boot ignores the flash environment except `ethaddr` (proven by emulation, [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). Every "one env write" or "env edit" below, for the RAM boot or for a kernel larger than 2 MiB, is **impossible**.
 
 ## Next steps (2026-12-15)
 
 | # | Step | Owner | State |
 |---|---|---|---|
 | 1 | **SPI backup** (SOIC-8 clip, axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)) | Maintainer | Recommended before any write |
-| 2 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). First the **stock** kernel, then 6.12 | Maintainer (one env write) | Runbook ready, not run. Not limited by the 2 MiB kernel size |
+| 2 | **RAM boot of a test kernel.** The environment method is dead. Left: UART console, or a module that starts a kernel from Linux (own modules do load, `src/kmod/i29_hello`) | Lead (study), maintainer (UART) | Open |
 | 3 | **Listener handshake** through the PoE socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Static analysis and emulation done |
 | 4 | **Wi-Fi bring-up** with the `gen6b` patch | Lead | After step 2. Calibration format and preinit extraction still open (T22) |
-| 5 | **Kernel size for the flashed layout** | Lead | Two ways: (a) an L3 trim of about 190 KB, from the per-subsystem table in the run summary; (b) one env edit of `flash_flash` (`sf read … 100000 300000`); the `denx,uimage` split already places the rootfs after the kernel |
+| 5 | **Kernel size for the flashed layout** | Lead | Two ways: (a) an L3 trim of about 190 KB, from the per-subsystem table in the run summary; (b) a small first-stage loader in `mtd5` that reads the rest of the kernel from flash. Editing `flash_flash` is impossible |
 | 6 | **Offload performance** against the stock PPA; several SSIDs per radio | Lead | After step 4 |
 | 7 | Tenda GPL request for the i29 V1.0 source | Maintainer | Sent, no answer recorded. Reminder after 30 days, citing GPL v2 §3. Fallback only |
 
