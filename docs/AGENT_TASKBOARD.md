@@ -74,7 +74,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` | rpcd + i29acme + UI | L | **open**, design approved with changes (lead review at the top of [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md)) |
 | T15 | Hardware validation of PR #2 and of the M6 packages | device | M | **open**, human 🔌 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
-| T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **in progress**: checker and offline manifest pass on the existing full `mtd0`; JFFS2 path scan and final report review remain |
+| T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **in progress**: checker, 5/5 synthetic cases, JFFS2 path/size scan and restore report complete; paired reads/overlay tar are absent and Q5 boot validation needs hardware |
 | T23 | TLS client: test HTTPS **with verification** against the shipped CA bundle | web stack + tests | S | **test authored**; Linux/QEMU A/B execution pending (Docker/QEMU unavailable locally) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
@@ -133,8 +133,8 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 ### T22 — Full dump: preservation, decoding and remaining questions
 - **Files:** new `docs/FULL_DUMP_ANALYSIS.md`, new `tools/dump_check.py`, new `tests/test_dump_check.py`. The dump and everything extracted from it stay **outside** the repository; secrets and MACs are masked.
 - **Expected / acceptance:** everything in [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md). Q1–Q4 are already answered; what remains is the verified manifest, the per-device data inventory, the restore matrix, Q5–Q8, and the tool with a synthetic test.
-- **Current input:** `../mtd_backups_20261212/mtd0_full_16m.bin` is a full 16 MiB image; the matching `mtd1`–`mtd4`/`mtd8` slices and SHA-256 sidecar are present. The checker verifies them. No `.a`/`.b` double reads or overlay tar are in the input; the JFFS2 path/size scan remains open.
-- **Current report:** [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) records the manifest, static Q1–Q8 findings and recovery matrix; it also lists the remaining offline review items.
+- **Current input:** `../mtd_backups_20261212/mtd0_full_16m.bin` is a full 16 MiB image; the matching `mtd1`–`mtd4`/`mtd8` slices and SHA-256 sidecar are present. The checker verifies them and produces a CRC-checked JFFS2 path/size inventory without reading file payloads. No `.a`/`.b` double reads or overlay tar are in the input.
+- **Current report:** [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) records the manifest, JFFS2 metadata inventory, calibration extraction sequence, static Q1–Q8 findings and restore matrix. Remaining work is limited to boot validation, paired captures and a contemporaneous overlay backup.
 
 ### T23 — TLS client with verification
 - **Files:** `tests/integration/ubus_stack_ab.sh` and/or `tests/vm/router_vm_test.py`; `tools/build_ubus_stack.sh` only if a fix is needed.

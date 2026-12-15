@@ -1,6 +1,6 @@
 # i29 Full Flash Dump: Offline Analysis
 
-Status: **partial; the dump checker and the static manifest are complete, but T22 remains open**.
+Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. T22 remains open for unavailable paired reads and the final Q5 source review.**
 This analysis uses the maintainer's existing 2026-12-12 full-flash backup at
 `../mtd_backups_20261212/`. The binary files remain outside Git. This report contains only hashes,
 offsets, sizes, package metadata and conclusions; it contains no environment values, MAC suffixes,
@@ -15,7 +15,7 @@ inventory and boot log are used only where identified below; they are not a simu
 Command run from the repository root:
 
 ```sh
-python3 tools/dump_check.py ../mtd_backups_20261212 --output-dir /tmp/i29-dump-check-out
+python3 tools/dump_check.py ../mtd_backups_20261212 --overlay-inventory --output-dir /tmp/i29-t22-jffs2-report
 ```
 
 The checker confirmed the 16 MiB size, all supplied standalone partition slices, all sidecar hashes,
@@ -38,9 +38,9 @@ and `mtd3` as the older copy; no variable values are repeated here.
 | 8 | res (alias of the top of mtd7) | `0xf00000` | 1,048,576 | `9d7c7eafb728b1f15253cf52bf7148a51c5e75eef74144e5fbe3a8f8eea4cfde` |
 
 The superblock reports SquashFS 4.0, XZ compression, 262,144-byte blocks, and 8,965,272 bytes
-used. There are 872 non-erased bytes immediately after `bytes_used` and before `0xbc0000`; their
-purpose is not identified here. The documented erased reserve `0xbc0000..0xcfffff` is fully `0xff`.
-No image bytes were written during this check.
+used. The 872 bytes after `bytes_used` are all zero through the next 4 KiB boundary; the remainder
+to `0xbc0000` is erased (`0xff`). This is consistent with page-alignment padding. The documented
+erased reserve `0xbc0000..0xcfffff` is fully `0xff`. No image bytes were written during this check.
 
 ## Region Findings
 
@@ -51,7 +51,79 @@ No image bytes were written during this check.
 | `mtd4` calibration | Gzip → tar containing `wlanconfig.gz` (563 bytes) → gzip → tar containing one `cal_wlan0.bin` (2,048 bytes). The boot log confirms the driver requests this one file for both radio bands. Its binary calibration fields have not been decoded. Existing live analysis reports no MAC address in this partition. |
 | `mtd5` kernel | Standard uImage magic and both CRCs validate. Payload is LZMA, 2,076,560 bytes, with roughly 20 KiB left in the 2 MiB partition. Kernel/load details are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md). |
 | `mtd6` rootfs | SquashFS v4.0; 2,116 inodes, 1,708 regular files and 277 symlink/other entries. Its opkg control directory contains 216 package records with package, version and source fields. The table below lists that inventory and the direct ELF dependency map. |
-| `mtd7`/`mtd8` overlay | `mtd7` is the 3 MiB JFFS2 overlay at `0xd00000`; `mtd8` aliases its final 1 MiB. The marker is present. The overlay contains per-device configuration and secrets; this report does not inspect or list its file contents. Existing live space and path findings are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6. |
+| `mtd7`/`mtd8` overlay | `mtd7` is the 3 MiB JFFS2 overlay at `0xd00000`; `mtd8` aliases its final 1 MiB. The 2026-12-12 snapshot has a complete path/size-only inventory below. No file payloads were decoded. This older dump is not the simultaneous 2026-12-14 live capture; existing live space findings are in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6. |
+
+### JFFS2 metadata inventory (2026-12-12 snapshot)
+
+The 3 MiB region contains 48 eraseblocks of 64 KiB. The scanner validated 4,270 raw node headers,
+including 128 inode metadata records and 66 directory entries; it recognized 20 cleanmarker-only
+blocks, 28 blocks with other nodes and no fully erased blocks. The reachable namespace has 12
+directories and 55 non-directory entries (44 regular files, 4 symlinks, 7 other), totaling 102,283
+logical bytes. JFFS2 root inode 1 is implicit in this snapshot; Linux synthesizes that root when
+the medium has children but no root inode node ([v4.9 `readinode.c`](https://github.com/torvalds/linux/blob/v4.9/fs/jffs2/readinode.c)).
+The scanner follows the Linux v4.9 raw-node layout and block scan rules ([`jffs2.h`](https://github.com/torvalds/linux/blob/v4.9/include/uapi/linux/jffs2.h),
+[`scan.c`](https://github.com/torvalds/linux/blob/v4.9/fs/jffs2/scan.c)). Header, inode-metadata,
+dirent and name CRCs passed; file payloads and their data CRCs were not read or decoded. The paths
+and logical sizes below are metadata only; they do not establish that the 2026-12-14 live overlay
+has the same contents.
+
+| Path | Logical size (bytes) |
+|---|---:|
+| `/overlay/.fs_state` | 1 |
+| `/overlay/upper/etc/board.json` | 232 |
+| `/overlay/upper/etc/config/admin` | 161 |
+| `/overlay/upper/etc/config/apmng` | 235 |
+| `/overlay/upper/etc/config/ethernet` | 460 |
+| `/overlay/upper/etc/config/firewall` | 3,699 |
+| `/overlay/upper/etc/config/ipsec` | 15 |
+| `/overlay/upper/etc/config/iptv` | 568 |
+| `/overlay/upper/etc/config/led` | 241 |
+| `/overlay/upper/etc/config/msgd` | 50 |
+| `/overlay/upper/etc/config/network` | 936 |
+| `/overlay/upper/etc/config/ppa` | 490 |
+| `/overlay/upper/etc/config/qos` | 1,218 |
+| `/overlay/upper/etc/config/steerd` | 869 |
+| `/overlay/upper/etc/config/system` | 868 |
+| `/overlay/upper/etc/config/td_band_steer` | 230 |
+| `/overlay/upper/etc/config/uc` | 1,148 |
+| `/overlay/upper/etc/config/vlan` | 363 |
+| `/overlay/upper/etc/config/wireless` | 10,594 |
+| `/overlay/upper/etc/config/wireless_sdk` | 4,192 |
+| `/overlay/upper/etc/config_backups/wireless.config` | 10,594 |
+| `/overlay/upper/etc/crontabs/root` | 326 |
+| `/overlay/upper/etc/crontabs/root_tmp` | 326 |
+| `/overlay/upper/etc/database/default.bak.db` | 28,672 |
+| `/overlay/upper/etc/database/default.bak.db-journal` | 0 |
+| `/overlay/upper/etc/database/default.db` | 28,672 |
+| `/overlay/upper/etc/database/default.db-journal` | 0 |
+| `/overlay/upper/etc/database/network_topo.bak.db` | 18 |
+| `/overlay/upper/etc/database/network_topo.bak.db-journal` | 0 |
+| `/overlay/upper/etc/database/network_topo.db` | 18 |
+| `/overlay/upper/etc/database/network_topo.db-journal` | 0 |
+| `/overlay/upper/etc/group` | 137 |
+| `/overlay/upper/etc/hosts` | 110 |
+| `/overlay/upper/etc/igmpproxy.conf` | 23 |
+| `/overlay/upper/etc/inittab` | 99 |
+| `/overlay/upper/etc/openlldp.conf` | 139 |
+| `/overlay/upper/etc/passwd` | 272 |
+| `/overlay/upper/etc/profile` | 1,568 |
+| `/overlay/upper/etc/profile.d/intel.sh` | 206 |
+| `/overlay/upper/etc/rc.local` | 132 |
+| `/overlay/upper/etc/sh/check_openlldp_process.sh` | 1,468 |
+| `/overlay/upper/etc/sh/check_steerd_process.sh` | 327 |
+| `/overlay/upper/etc/sh/check_wifi_cfg_process.sh` | 1,504 |
+| `/overlay/upper/etc/shadow` | 178 |
+| `/overlay/upper/etc/shells` | 9 |
+| `/overlay/upper/etc/sysctl.conf` | 319 |
+| `/overlay/upper/etc/trace.conf` | 84 |
+| `/overlay/upper/etc/uci-defaults/10_migrate-shadow` | 0 |
+| `/overlay/upper/etc/uci-defaults/12_network-generate-ula` | 0 |
+| `/overlay/upper/etc/uci-defaults/13_fix_group_user` | 0 |
+| `/overlay/upper/etc/uci-defaults/ethernet` | 0 |
+| `/overlay/upper/etc/uci-defaults/firewall` | 0 |
+| `/overlay/upper/etc/uci-defaults/uhttpd` | 0 |
+| `/overlay/upper/etc/uci-defaults/users` | 0 |
+| `/overlay/upper/etc/urandom.seed` | 512 |
 
 ### PPA / MPE baseline (Q6)
 
@@ -62,6 +134,15 @@ The SquashFS opkg metadata and `/etc/modules.d/` confirm the stock modules `ppa_
 measurements record 2,048 PPA/MPE session entries. The dump establishes the package and init
 configuration, but does not independently measure a 6.12 PAE implementation.
 
+### Calibration extraction at preinit
+
+`mtd4` can be extracted without interpreting calibration values: read the 256 KiB partition to
+tmpfs, gunzip the outer stream to a tar archive, stream out its `wlanconfig.gz` member, gunzip
+that to the inner tar archive, then stream out `cal_wlan0.bin` to the firmware-request directory
+as `/tmp/wlanconfig/cal_wlan0.bin`. Confirm the extracted file is 2,048 bytes. The boot log shows
+the same file name requested for both radios. This sequence preserves and exposes the original
+payload unchanged; its binary fields remain undocumented.
+
 ### Questions Q1–Q8
 
 | Question | Offline finding | Confidence / remaining work |
@@ -70,9 +151,9 @@ configuration, but does not independently measure a 6.12 PAE implementation.
 | Q2 | The chip ID is `0x0910` (B0 / gen6b), with the 8.4.2 firmware interface. | Confirmed in [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md). |
 | Q3 | `PSD.bin` contains the `0x0910` / `0x61` / `0x45` platform block and 67 rows. | Confirmed by the existing factory-image analysis; the gen6b parser must accept 67 rows. |
 | Q4 | `.scd` files are logger databases and are not loaded by the firmware path. | Medium confidence; see [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md). |
-| Q5 | The live FDT is available as [`i29.dtb`](../dumps/2026-12-14/i29.dtb). The 6.12 i29 DTS is still explicitly an untested first draft. It includes the SPI NOR layout, PCIe RC0/RC1 reset GPIOs, switch PHY addresses, LEDs and reset key. Its watchdog, thermal, SSO LED and MPE/TOE details remain open in the DTS comments. | Static facts cross-checked against the live FDT; the 6.12 DTS still needs a source-level diff and boot validation. No DTB was recovered from the standalone flash dump. |
+| Q5 | The live FDT is available as [`i29.dtb`](../dumps/2026-12-14/i29.dtb). Comparing the draft with the [AX50 board DTS and GRX500 include at port revision `04bbf103`](https://github.com/mordesku/openwrt-tp-link-ax50/tree/04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2/target/linux/lantiq/files/arch/mips/boot/dts/lantiq) confirms intentional board changes: 128 MiB memory, two status LEDs and one reset key, only switch ports 1/5, and a SPI-NOR layout instead of the AX50 NAND layout. The draft keeps PCIe0/1 resets and disables unused PCIe2/USB. Remaining DTS risks are the GSWIP route tables after dropping ports 2–4, GPHY mux and WAN `phy-mode`, Wi-Fi/MPE reserved memory, and missing watchdog, thermal, SSO LED, swreset and MPE/TOE descriptions. Its dynamic `firmware` partition also needs reconciling with U-Boot's fixed 2 MiB kernel read and stock rootfs offset. | Source-level static comparison complete; first-draft syntax check only. Boot and driver validation still require a device. No DTB was recovered from the standalone flash dump. |
 | Q6 | Stock PPA/MPE module and service configuration is listed above. | High confidence from SquashFS package controls and init files. |
-| Q7 | Device-specific data is in the active environment (`mtd2`), calibration (`mtd4`) and overlay (`mtd7`, including its `mtd8` alias). `mtd3` is an older generic environment. The firmware and kernel regions are not treated as per-device data. | High confidence for the locations already identified; full overlay filename inventory is pending. |
+| Q7 | Device-specific data is in the active environment (`mtd2`), calibration (`mtd4`) and overlay (`mtd7`, including its `mtd8` alias). `mtd3` is an older generic environment. The firmware and kernel regions are not treated as per-device data. | High confidence for the locations already identified. The overlay table is path/size metadata from the 2026-12-12 dump; contents, paired reads and a contemporaneous overlay backup are unavailable. |
 | Q8 | 216 package records and the direct ELF consumer graph are included below. Package `Source` values come from the `.control` files. | Static inventory only; it does not prove which files are loaded at runtime or via `dlopen()`. |
 
 ## Recovery and Preservation
@@ -97,14 +178,13 @@ redacted analysis copies and are **not** restore images.
 
 - The checker verifies a single full flash and the available sidecar. It cannot prove two independent
   router/PC reads because no `.a`/`.b` captures or paired readback hashes are present in this input.
-- The JFFS2 payload has only been checked for its marker and hashed. A path/size-only inode and
-  directory scan is still needed; secret-bearing values must remain unread and unpublished.
-- The 872 non-erased bytes after SquashFS `bytes_used` need a harmless static classification.
-- The complete Q5 comparison against the 6.12 source DTS and the complete library consumer table
-  need final review. The inventory below is static `DT_NEEDED` evidence; it does not include
-  `dlopen()` edges.
-- Calibration archive extraction is reproducible from the known nested gzip/tar layout, but the
-  2,048-byte payload has not been decoded into a field map.
+- No overlay tar was supplied, so the 2026-12-14 live overlay cannot be compared against the older
+  2026-12-12 snapshot.
+- The DTS remains an untested first draft pending device boot and driver validation. The library
+  consumer table is static `DT_NEEDED` evidence and does not include `dlopen()` edges.
+- The calibration container layout and preinit extraction sequence are documented above. The
+  2,048-byte payload's internal fields remain undecoded; that is not needed to preserve or extract
+  the original calibration file.
 
 
 ## SquashFS Package Inventory
