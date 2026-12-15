@@ -38,6 +38,8 @@ def check(cond, what):
     print(("  ok: " if cond else "  FAIL: ") + what, flush=True)
     if not cond:
         failures.append(what)
+        if os.environ.get("GITHUB_ACTIONS"):  # job logs need a token; annotations are public
+            print("::error title=router-vm::" + what.replace("\n", " ")[:900], flush=True)
 
 
 def make_payload(workdir, i29prod):
@@ -155,8 +157,19 @@ def main():
         for path in args.expect_file:
             rc, _ = router.run(f"[ -e '{path}' ]")
             check(rc == 0, f"deployed: {path}")
-        rc, _ = router.run("uclient-fetch -q --no-check-certificate -O - https://127.0.0.1/cgi-bin/luci/ | grep -q luci_password")
-        check(rc == 0, "LuCI login page rendered by the Lua CGI over HTTPS")
+        # LuCI 22.03 answers the login page with "403 Forbidden" + X-LuCI-Login-Required, and
+        # uclient-fetch drops the body of a 403: check the page through the CGI itself, and the
+        # 403 login challenge through uhttpd over HTTPS.
+        rc, out = router.run("REQUEST_METHOD=GET SCRIPT_NAME=/cgi-bin/luci PATH_INFO=/ REQUEST_URI=/cgi-bin/luci/ "
+                             "SERVER_PROTOCOL=HTTP/1.1 HTTP_HOST=127.0.0.1 SERVER_PORT=443 REMOTE_ADDR=127.0.0.1 "
+                             "/www/cgi-bin/luci > /tmp/luci.out 2>&1; "
+                             "grep -q 'X-LuCI-Login-Required: yes' /tmp/luci.out && grep -q luci_password /tmp/luci.out", timeout=180)
+        check(rc == 0, "LuCI login page rendered by the Lua CGI (ubus, uci, jsonc, nixio, theme)")
+        if rc != 0:
+            _, diag = router.run("head -c 1500 /tmp/luci.out")
+            print("    " + diag.replace("\n", "\n    "), flush=True)
+        rc, out = router.run("uclient-fetch --no-check-certificate -O /dev/null https://127.0.0.1/cgi-bin/luci/ 2>&1 | grep -q 'HTTP error 403'")
+        check(rc == 0, "uhttpd runs the LuCI CGI over HTTPS (403 login challenge)")
         rc, _ = router.run("ubus call luci-rpc getNetworkDevices | grep -q '\"br-lan\"'")
         check(rc == 0, "rpcd-mod-luci: luci-rpc getNetworkDevices sees br-lan (netlink)")
         rc, _ = router.run("ubus call file list '{\"path\":\"/etc\"}' | grep -q '\"config\"'")
