@@ -2,6 +2,10 @@
 
 Open work only, maintained by the lead agent. State: **2026-12-15**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
+## Ultimate goal
+
+Produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release and preserves the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` firmware is the known-good baseline and compatibility reference, not the final destination. PR #2, T14/T22, and the other work on the current branch are intermediate steps toward this image. M7 is the kernel-migration track; its current Linux `6.12` research is a candidate, while recovery, hardware boot, and full feature parity remain required before acceptance or flashing.
+
 ---
 
 ## Where the project stands
@@ -23,7 +27,7 @@ Open work only, maintained by the lead agent. State: **2026-12-15**. Finished wo
 | **M4** | **Router-mode field validation** (AP → Router, QVLAN/PVID isolation, Guard rollback) | Not started | Live cutover on the device, after M1 | Documented cutover and rollback |
 | **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; board tasks T10, T14, T23; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
 | **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
-| **M7** | **Recent kernel keeping Wi-Fi 6 + hardware offload** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | See the gates below | G2, then G4 | Wi-Fi 6 and offload measured on the new kernel, recovery proven before the first flash |
+| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | Feasibility and CI build underway | G2, G4, image/partition fit, and full feature-parity validation | Replacement image accepted on hardware with a proven recovery path and the `main` feature set preserved, including Wi-Fi multi-SSID and PPA acceleration |
 
 M2 (Node 24 actions pinned by SHA) is done.
 
@@ -64,6 +68,6 @@ Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rul
 
 ## Hard Platform Ceilings (Honest Limits)
 
-- **Kernel `4.9.206` is locked for every shipped path:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. M7 studies a 6.12 port with other drivers. The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
+- **Existing validated firmware paths remain on kernel `4.9.206`:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. M7 studies a Linux 6.12 port with replacement drivers as a candidate for the final full-OS `.bin`; that image must preserve the `main` feature set before it replaces the current baseline. The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
 - **Physical `1 Gbps` Ethernet ceiling:** `eth1` and `eth0_4` are 1000BASE-T ports (`~940 Mbps` practical ceiling).
 - **`128 MiB` RAM & `16 MiB` SPI NOR (`3 MiB` JFFS2 overlay):** Any heavy on-router services (adblock DNS lists, full packet capture) must stay streaming/off-device or inside SquashFS builds.

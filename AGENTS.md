@@ -17,12 +17,14 @@ Technical rules and verified invariants for any contributor or AI agent working 
 
 - **Target SoC:** Intel/Lantiq **GRX350/GRX500 (`xrx500`)**, `MIPS interAptiv (multi) V2.0`, big-endian MIPS32r2, `musl` soft-float (`ld-musl-mips-sf.so.1`), `128 MiB` usable RAM (`mem=128M@512M`), `16 MiB` SPI NOR.
 - **ZERO MIPS16 instructions:** The i29 CPU implements `dsp mt eva` ASEs and **does not support MIPS16e**. Always fetch `mips_mips32` (`0x50001005`) packages from OpenWrt 19.07.1 or compile with `-EB -march=mips32 -mno-mips16 -msoft-float` — never use `mips_24kc` MIPS16 (`0x74001005`, causes `Bus error` / `SIGBUS`).
-- **Keep the factory `4.9.206` kernel byte-identical (`0x40..0x200040`):** Internal kernel uImage uses standard zlib CRC32 and boots Wi-Fi 6 (`mtlk.ko`) + Intel PPA hardware offload (`ppa_api.ko`, `MPEFW` on CPU#3).
-- **Preserve critical runtime invariants:**
+- **Ultimate project objective:** produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` kernel, while preserving the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` image remains the proven baseline until the replacement passes recovery, hardware, and feature-parity gates.
+- **Current validated images: keep the factory `4.9.206` kernel byte-identical (`0x40..0x200040`):** Internal kernel uImage uses standard zlib CRC32 and boots Wi-Fi 6 (`mtlk.ko`) + Intel PPA hardware offload (`ppa_api.ko`, `MPEFW` on CPU#3). This constraint protects today's proven image; it does not define the final project target.
+- **Current stock-kernel runtime invariants:**
   - `lib/modules/4.9.206/mtlk.ko`, `ppa_api.ko`, `/lib/firmware/*`
   - `usr/sbin/read_img` + `usr/lib/libsafec-3.3.so.3` + `etc/uci-defaults/13_fix_group_user` + `usr/lib/opkg/info/*.control` (needed for Wi-Fi 6 calibration & `nwk` user)
   - `sbin/limitTemperature.sh` (thermal protection at `105–110 °C`)
   - `etc/sh/ap_watchdog.sh`, `bin/steerd`, `usr/bin/switch_cli`, `sbin/ubusd`, `usr/sbin/hostapd`
+  The Linux 6.x replacement may use different implementations, but must preserve the user-visible and hardware functionality before it is accepted.
 - **`ubusd` socket compatibility:** Factory `ubusd` binds `/var/run/ubus/ubus.sock`. Configure `rpcd.@rpcd[0].socket` and `uhttpd.main.ubus_socket` accordingly and symlink `/var/run/ubus.sock` in `/etc/rc.local`.
 
 ## Image Format & Tooling (`build_final.py`, `tools/build_pro_firmware.py`)

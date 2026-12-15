@@ -2,6 +2,10 @@
 
 This board lets external agents (and humans) pick up self-contained tasks on this repository **in parallel** with the lead agent, without colliding with its work. Read [`AGENTS.md`](../AGENTS.md) and [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) first: their hardware invariants always win over anything here.
 
+## Ultimate project objective
+
+The final deliverable is a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release while preserving the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The audit, maintenance, and dump-analysis tasks on this board are intermediate work; full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP.md`](ROADMAP.md) for the migration gates.
+
 - **Lead agent** owns integration: `main`, the audit branch `fix/audit-p0` ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)), CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board.
 - **External agents** work only on their own `agent/*` branches and hand work back through draft PRs.
 
