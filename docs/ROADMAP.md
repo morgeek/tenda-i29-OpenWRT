@@ -60,6 +60,8 @@ Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rul
 
 ## Waiting for the maintainer
 
+The actions below are ranked by gain in [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTION_PLAN.md). T15 can now start with a RAM-only trial, block by block (`tools/ram_trial.sh`): nothing is written to flash and a reboot undoes it.
+
 1. **T15**, the hardware session (checklist in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) §4).
 2. **SPI backup with a SOIC-8 clip** (axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)): recommended before any write below the kernel.
 3. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps). It erases nothing.
