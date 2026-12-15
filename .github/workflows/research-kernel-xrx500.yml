@@ -11,6 +11,7 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # Run 3: builds the research Device/tenda_i29 (research/kernel-6.12/) instead of the AX50, i.e. the
 #     i29 DTS compiled by the kernel, a sysupgrade image and an initramfs image for a TFTP RAM test.
 #     Every size is also emitted as a ::notice:: annotation (readable without gh/auth).
+# Run 4+: also applies the wave600 gen6b patch (research/kernel-6.12/wave600-gen6b/).
 #
 # Levels measured in one job:
 #   L1  i29 trim: no NAND/UBI/UBIFS/USB/devmem/kallsyms/debugfs; SPI NOR + JFFS2 + mtdsplit kept
@@ -62,6 +63,13 @@ jobs:
           git fetch -q --depth 1 origin "$PORT_SHA"
           git checkout -q FETCH_HEAD
           git log -1 --format='%H %cI %s'
+
+      - name: Apply the gen6b (i29) firmware-interface patch to the wave600 driver
+        working-directory: port
+        run: |
+          # research/kernel-6.12/wave600-gen6b: 8.4.2 message IDs, payload layouts, CHI, firmware
+          # names. Keyed on chip 0x0910; the AX50 path is unchanged. Compile-tested here.
+          git apply --verbose ../i29/research/kernel-6.12/wave600-gen6b/0001-wave600-gen6b-i29-firmware-interface.patch
 
       - name: Apply the i29 trim (L1) to the xrx500 kernel config
         working-directory: port

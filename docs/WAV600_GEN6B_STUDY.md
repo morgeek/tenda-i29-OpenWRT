@@ -346,3 +346,15 @@ Not determinable statically: field layouts of equal-size structs other than the 
 | rest of 5.6 | unchanged |
 
 Effect on 5.5: the "6+ weeks, neither 8.4.2 nor 8.5.2" branch is ruled out and the struct work is now a mechanical copy from one known header set; the bring-up design risk drops because 8.5.2 `core.c` mirrors the stock order. Estimate 3 weeks focused (range 2.5-4); the remaining unknowns are the same-size field layouts, `StatisticsDb_t_wave600b`, and hardware iteration cost.
+
+## 7. Driver patch 0001 (2026-12-15, lead)
+
+The findings of sections 5 and 6 are implemented as a patch on the community driver:
+[`research/kernel-6.12/wave600-gen6b/`](../research/kernel-6.12/wave600-gen6b/README.md).
+
+- **What it covers:** message-ID translation (generated table), 13 payload layouts rewritten for
+  8.4.2, the 8.4.2 CHI vector area, the stock bring-up order, firmware/ProgModel names and the PSDB
+  caps.
+- **Status:** it compiles against Linux 6.12.112 and is built by the research CI. It has not been run
+  on hardware. The open points are listed in the patch README: the values of the 8.4.2-only fields,
+  the calibration-file extraction and the gen6b statistics.
