@@ -14,7 +14,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 ## 1. Rules of Engagement (mandatory)
 
 1. **Never** commit or push to `main` or `fix/audit-p0` (such commits bypass review; two of the three made on 2026-12-14 broke CI), never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
-2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory. On the maintainer's machine, a worktree is prepared for the open agent tasks (T10, T22) under `../i29-agents/T<NN>-<slug>/` (sibling of the main checkout), each on its local branch `agent/T<NN>-<slug>` based on `fix/audit-p0`: `cd` into **your task's** worktree and stay there. Run `git pull --rebase origin fix/audit-p0` (or `main` after PR #2 is merged) before starting. Never run `git checkout`/`switch` to another branch inside a worktree, and never touch `../tenda-i29-OpenWRT/` (lead checkout) or another task's worktree.
+2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory. On the maintainer's machine, a worktree is prepared for the open agent task (T22) under `../i29-agents/T<NN>-<slug>/` (sibling of the main checkout), each on its local branch `agent/T<NN>-<slug>` based on `fix/audit-p0`: `cd` into **your task's** worktree and stay there. Run `git pull --rebase origin fix/audit-p0` (or `main` after PR #2 is merged) before starting. Never run `git checkout`/`switch` to another branch inside a worktree, and never touch `../tenda-i29-OpenWRT/` (lead checkout) or another task's worktree.
 3. **Base branch:** `fix/audit-p0` while PR #2 is open; `main` once PR #2 is merged. Rebase on the base branch before marking your PR ready (no merge commits from the base).
 4. **Claiming a task = pushing a branch** named `agent/T<NN>-<short-slug>` and opening a **draft PR** titled `[T<NN>] <task title>` against the base branch. Check first that nobody claimed it:
    ```sh
@@ -74,12 +74,10 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T10 | `i29prod`: apply the existing Prometheus label escaping to **every** label | `i29prod` | S | **implemented on `fix/audit-p0`; local ASan/UBSan pass, MIPS CI pending** |
-| T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` | rpcd + i29acme + UI | L | **open**, design approved with changes (lead review at the top of [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md)) |
 | T15 | Hardware validation of PR #2 and of the M6 packages | device | M | **open**, human 🔌 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **in progress**: checker, 5/5 synthetic cases, JFFS2 path/size scan and restore report complete; paired reads/overlay tar are absent and Q5 boot validation needs hardware |
-| T23 | TLS client: test HTTPS **with verification** against the shipped CA bundle | web stack + tests | S | **test authored**; Linux/QEMU A/B execution pending (Docker/QEMU unavailable locally) |
+| T24 | `i29acme`: keep the domain key across ACME renewals, so fleet pins stay valid | i29acme | S | **open**, low priority, needs a maintainer decision (same key for longer, or a new pin every ~60 days) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -88,26 +86,15 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 | ID | Outcome |
 |---|---|
 | T01–T06, T08, T09, T11–T13, T17–T20 | Done and merged (`26bc530`, `46766cd`, lead fixes `fd8ba06`, `1559396`). Left undecided in T17: the hotplug `move` event, which needs the device ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) T4). |
+| T10 | Done (`a66288e`): every Prometheus label is escaped. Reviewed; unit tests and the MIPS CI build pass. |
+| T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware check in T15. |
+| T23 | Done (`7fbc3cb`, run on 2026-12-15): on the factory rootfs under QEMU, `uclient-fetch` refuses an unknown CA and accepts it once added to the shipped bundle, so the whole bundle is parsed. The `d445be6` patch is not needed. |
 | T07 | **Closed, not feasible with the stock modules** (2026-12-15). The device inventory ([`raw/2026-12-14/inventory_03_modules.txt`](raw/2026-12-14/inventory_03_modules.txt)) lists `xt_limit.ko` but neither `xt_hashlimit.ko` nor `xt_recent.ko`. The global SSH limit stays. |
 | T21 | Done (PR #3): [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), verdict *plausible*. The live handshake is a maintainer action, tracked in roadmap M7 (gate G2). |
 
 ---
 
 ## 4. Task details
-
-### T10 — `i29prod`: Prometheus label escaping
-- **Files:** `src/i29prod/i29prod.c` (`write_prom_file`), `src/i29prod/test_i29prod.c`.
-- **Implemented on `fix/audit-p0`:** `fputs_prom_label()` now applies the existing `\`, `"` and newline escaping to every dynamic label in switch, radio, station and network-interface metrics.
-- **Coverage:** a writer-level unit test feeds hostile values into those fields and checks the emitted metric lines. Local result: `25/25 suites, ASan/UBSan clean`; MIPS CI remains pending.
-
-### T14 — Fleet polling TLS pinning
-- **Files:** rpcd `manageFleetPeers` / `pollFleetPeers` / `manageNeighbors` (`sync_fleet`), `src/acme/i29acme.c` (+ tests), `www/pro/app.js` + `i18n.js` (Fleet UI), `tests/vm/router_vm_test.py`.
-- **Problem:** peers are polled with `--no-check-certificate` (self-signed uhttpd certs), so a LAN MITM can capture fleet bearer tokens. The token is also visible in the `uclient-fetch`/`wget` arguments (`ps`).
-- **Expected:** implement the *Lead review — decisions* of [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md) (SPKI pin entered out of band, `i29acme peer-get` with the token on stdin, unpinned peers not polled, `sync_fleet` too) and its definition of done. Touches `src/acme/i29acme.c`: rebuild and commit the `i29acme-ipk` artifact (the `Build ACME Client` workflow fails on a stale committed package).
-- **Implementation:** Fleet RPCs now share `i29acme peer-get`; pins are required and hidden from list responses, `cert-info` shows a copyable SPKI pin, existing unpinned peers require manual migration, and pin mismatches are surfaced in the UI. Both polling paths send the Bearer token through a mode-0600 FIFO to stdin.
-- **Local checks:** C unit tests pass (9 suites); the native host build matches the fixed certificate's OpenSSL SPKI pin and passes correct-pin / wrong-pin / `ps` smoke checks. Python VM tests compile.
-- **Build/VM handoff:** the SDK archive is cached at `/private/tmp/i29-sdk-cache/sdk.tar.xz` (SHA-256 `672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4`); pinned header archives are beside it (`mbedtls.tar.gz`: `ec72ecf39275327f52b5ee9787271313a0d2960e7342b488d223a118ba164caa`, `curl.tar.gz`: `cd6b8c8c8e9f0c66c72842ec921f800b4524c4b67822c6e4d779446005bc6d8d`). The MIPS GCC wrapper under `openwrt-sdk/staging_dir/toolchain-mips_24kc_gcc-7.5.0_musl/bin/` requires Linux's `ld-linux-x86-64.so.2`; this macOS host cannot execute it, and `qemu-system-mips` is absent. A host binary is at `/private/tmp/i29-sdk-cache/i29acme-host`; it uses host libcurl 8.14.1, so its successful pin smoke test does not verify the router backend.
-- **Pending:** on Linux x86-64, run the existing `Build ACME Client` workflow/build steps, commit the exact `i29acme_1.1.2-1_mips_mips32.ipk`, then run `tests/vm/router_vm_test.py` to verify libcurl 7.66 + mbedTLS 2.16.3 pin enforcement and the fleet poll scenarios.
 
 ### T15 — Hardware validation 🔌 (human)
 Everything below is CI-green but has **never run on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
@@ -122,6 +109,7 @@ Everything below is CI-green but has **never run on the router**. Run `sh /tmp/p
 - [ ] Restore a normal backup made by `createBackup`
 - [ ] Report shows `i29acme 1.1.2` and `client-supplied ubus_rpc_session is rejected`
 - [ ] `i29acme cert-info` starts, and a staging renewal succeeds
+- [ ] Fleet (only with a second i29): a peer added with its pin is ONLINE; with another pin it shows PIN MISMATCH
 - [ ] `network restart`, then NDR counters move again; `/pro/` stays responsive while `iw` is slow
 - [ ] `startIperf3` + a client test; the server exits after 5 min idle
 - [ ] Re-run `deploy_pro_stack.sh` on a hardened box: `PasswordAuth` stays `off`, `*-opkg` files appear
@@ -144,11 +132,10 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Current input:** `../mtd_backups_20261212/mtd0_full_16m.bin` is a full 16 MiB image; the matching `mtd1`–`mtd4`/`mtd8` slices and SHA-256 sidecar are present. The checker verifies them and produces a CRC-checked JFFS2 path/size inventory without reading file payloads. No `.a`/`.b` double reads or overlay tar are in the input.
 - **Current report:** [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) records the manifest, JFFS2 metadata inventory, calibration extraction sequence, static Q1–Q8 findings and restore matrix. Remaining work is limited to boot validation, paired captures and a contemporaneous overlay backup.
 
-### T23 — TLS client with verification
-- **Files:** `tests/integration/ubus_stack_ab.sh` and/or `tests/vm/router_vm_test.py`; `tools/build_ubus_stack.sh` only if a fix is needed.
-- **Problem:** every HTTPS client test uses `--no-check-certificate`, so nothing proves that the new `libustream-ssl` loads the shipped CA bundle. Upstream `__ustream_ssl_add_ca_crt_file()` rejects the **whole** bundle when a single root cannot be parsed. The former in-tree port tolerated that (`d445be6`); the tolerance was lost when the web stack was swapped (`858d9df`).
-- **Why it is not urgent:** the new mbedtls build enables P-521, and the committed 2026 bundle has one P-521 root and no Brainpool root (static check, 2026-12-15). Another bundle could still break verification for webhooks and `uclient-fetch`.
-- **Implemented in the A/B harness:** the server uses a local CA; `uclient-fetch` must fail before that CA is appended to the shipped bundle and succeed after. These two checks are required failures even though the harness keeps its two known QEMU-only KOs non-fatal. Linux/QEMU execution is still required; decide on the `d445be6` patch from that result.
+### T24 — ACME renewals and the fleet pin
+- **Files:** `src/acme/i29acme.c` (`generate_domain_key_and_csr`) + tests; rebuild and commit the `.ipk`.
+- **Problem:** every issue/renew creates a new P-256 key, so the pin stored by the other routers changes about every two months.
+- **Option:** reuse `/etc/uhttpd.key` when it is a P-256 key that matches the installed certificate, with a way to force a new key.
 
 ---
 

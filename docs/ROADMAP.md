@@ -4,7 +4,22 @@ Open work only, maintained by the lead agent. State: **2026-12-15**. Finished wo
 
 ## Ultimate goal
 
-Produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release and preserves the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` firmware is the known-good baseline and compatibility reference, not the final destination. PR #2, T14/T22, and the other work on the current branch are intermediate steps toward this image. M7 is the kernel-migration track; its current Linux `6.12` research is a candidate, while recovery, hardware boot, and full feature parity remain required before acceptance or flashing.
+Produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release and preserves the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` firmware is the known-good baseline and compatibility reference, not the final destination. PR #2, T22, and the other work on the current branch are intermediate steps toward this image. M7 is the kernel-migration track; its current Linux `6.12` research is a candidate, while recovery, hardware boot, and full feature parity remain required before acceptance or flashing.
+
+### Distance to the goal (2026-12-15)
+
+| The final `.bin` needs | Today | Missing | Router needed? |
+|---|---|---|---|
+| Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI | First boot. No way to start it without UART is known yet | Yes |
+| A kernel U-Boot can load | 2,287,111 B, limit 2,097,152 B | **−189,959 B**, or a small loader in `mtd5` | **No:** CI measures it |
+| Wi-Fi 6 on both bands | `gen6b` driver patch compiles | Bring-up on the real chip (about 3 weeks estimated) | Yes |
+| **Multi-SSID** | The community driver allows **one SSID per radio** (`-ENOSPC` on the second) | Several SSIDs per radio: guest and IoT networks of `main` depend on it | Code: no. Proof: yes |
+| Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
+| The `main` features on the new OS | Pro stack built for 4.9.206 | Inventory of what relies on `mtlk`, `/proc/ppa`, `switch_cli`, LuCI Lua and fw3, then a port of each | **No** for the inventory and most of the port |
+| A recovery path proven before the first flash (G2) | Listener proven by emulation | Live handshake, or an SPI clip backup | Yes |
+
+The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
+this list by itself: **work that needs no router should go first to the kernel size, the feature inventory and multi-SSID.**
 
 ---
 
@@ -25,7 +40,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | **M1** | **v4.3.0 "audit hardening" release** | Code, changelog and CI done | T15, merge PR #2, tag the release | CI green on `main`, Path A re-verified on the i29 V1.0, release notes with the behaviour changes |
 | **M3** | **Turnkey `i29_pro.bin`** | First-boot reconciliation, HTTPS guard, fail-closed builder, Docker builder and reproducible image done. First-boot setup page **on hold** | A hardware acceptance path. None is planned, so M3 ends at "CI-verified, never flashed" | Spec §4 test runs 1 **and** 2 pass on hardware |
 | **M4** | **Router-mode field validation** (AP → Router, QVLAN/PVID isolation, Guard rollback) | Not started | Live cutover on the device, after M1 | Documented cutover and rollback |
-| **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; board tasks T10, T14, T23; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
+| **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; board task T24; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
 | **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
 | **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | Feasibility and CI build underway | G2, G4, image/partition fit, and full feature-parity validation | Replacement image accepted on hardware with a proven recovery path and the `main` feature set preserved, including Wi-Fi multi-SSID and PPA acceleration |
 

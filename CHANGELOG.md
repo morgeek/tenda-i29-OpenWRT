@@ -9,6 +9,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - **Root shell injection in `restoreBackup`** via crafted archive member names (e.g. `etc/config/a';cmd;'/f`) fixed; decompression bombs refused (2 MiB / 512 entries).
 - Secrets never world-readable (TOTP, tokens, PSKs, ACME keys, `uhttpd.key.bak`, backups).
 - `scanRf` / `pollFleetPeers` require the write ACL; ACME webhook URL and bearer tokens redacted from API output and process listings.
+- **Multi-AP fleet: peers are identified by their public key.** Polling and the 802.11k import used `--no-check-certificate` with the token on the command line: anyone on the LAN able to intercept the connection could collect the peers' tokens. The key is now checked before the token is sent, and the token no longer appears in the process list.
 - Firmware builder: random MD5-crypt salt (the old salt leaked 32 bits of the password hash); release publishing of vendor-derived images removed.
 - SSH **and** web UI (80/443) accepted only from `br-lan` (managed firewall block of `harden_pro.sh` / `i29_pro.bin`).
 - `i29acme`: HTTPS-only libcurl, key/cert pair verified before install, crash-safe install with `.bak`, `flock()` single-instance lock (no PID-reuse race), no silent account-key replacement.
@@ -31,7 +32,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - `i29-https-guard` (Path C) never deletes an existing certificate/key and follows the configured HTTPS port; a failed restore no longer leaves its staging directory behind.
 - Config Guard snapshot is verified and atomic; a full `/overlay` refuses the change instead of storing a truncated "known-good" config; stale rollback watchers cannot fire early.
 - `i29prod` 2.6.0: shell helpers bounded by a 4 s timeout (hung `iw` no longer freezes the daemon); ARP/DHCP sniffers re-bind after `network restart`, BPF attached before bind; fewer NDR false positives; rDNS gate on monotonic time; no duplicate stations.
-- `i29acme` 1.1.1: SAN-based renewal check (CN-less certificates were re-issued every run), Cloudflare TXT cleanup, deSEC sub-zones **and apex domains**, CN > 64 chars, up to 32 SANs, top-level JSON `status`, new `i29acme version` command.
+- `i29acme` 1.1.1 (1.1.2 adds the fleet client and the key pin): SAN-based renewal check (CN-less certificates were re-issued every run), Cloudflare TXT cleanup, deSEC sub-zones **and apex domains**, CN > 64 chars, up to 32 SANs, top-level JSON `status`, new `i29acme version` command.
 - `harden_pro.sh` no longer fails (leaving SSH/web open to the WAN side) when a firewall reload runs at the same time: the rules are re-applied until they are verifiably in place.
 - Installer no longer aborts when `/etc/crontabs/root` is missing, and never replaces a real `/var/run/ubus.sock` with the compat symlink.
 - Installer: re-running `deploy_pro_stack.sh` keeps changed conffiles (`--keep-conf`, defaults saved as `*-opkg`).
@@ -52,11 +53,12 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - License: GPL-2.0-only for this repository's own code.
 
 ### Upgrade notes (Path A / Path B routers)
-1. Get the new binaries: `packages/*.ipk` and `packages/luci/*.ipk` (including `i29acme` 1.1.1 and the new web stack) are in the repository; `i29prod` 2.6.0 is **not** committed — take it from the `Build i29prod (MIPS32 BE)` workflow artifact, or from the builder image: `docker build -t i29-builder . && docker run --rm --entrypoint cat i29-builder /work/bin/i29prod > bin/i29prod`.
+1. Get the new binaries: `packages/*.ipk` and `packages/luci/*.ipk` (including `i29acme` 1.1.2 and the new web stack) are in the repository; `i29prod` 2.6.0 is **not** committed — take it from the `Build i29prod (MIPS32 BE)` workflow artifact, or from the builder image: `docker build -t i29-builder . && docker run --rm --entrypoint cat i29-builder /work/bin/i29prod > bin/i29prod`.
 2. Re-run `sh /tmp/pro/tools/deploy_pro_stack.sh …` (configs are now preserved) or `upgrade.sh`, then `sh /tmp/pro/tools/harden_pro.sh` to install the LAN-only firewall rules.
 3. Behaviour changes to expect:
    - with 2FA enabled, sessions opened before the upgrade are sent back to the login screen on the first admin action;
    - metrics bearer tokens must now be 20–64 characters (existing shorter tokens keep working until changed);
    - SSH and the web UI are refused from guest SSIDs and from the WAN side;
+   - fleet peers added before this version show "PIN REQUIRED" and are not polled until you enter their SPKI pin. Read it on each peer's own screen (Admin & Security → HTTPS & Certificates); the peer must run this version too. A peer that renews its certificate through ACME gets a new key, so its pin must be entered again;
    - `startIperf3` servers stop after 5 minutes without a client.
 4. Run `sh /tmp/pro/tools/verify_on_device.sh` — every line should be `[OK]` or an explained `[WARN]`.
