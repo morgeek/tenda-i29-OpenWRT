@@ -71,6 +71,18 @@ Tests: [`mock/`](mock/README.md).
 
 ## Known limits
 
-- 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127.
+- 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127. The 33rd is accepted by the
+  firmware and reported as connected, but the host has no entry for it: its traffic is dropped without an error.
+- **Changing the country while an AP runs** sends SET_TPC_CONFIG to a beaconing radio, which the authors of the driver report as a
+  crash of the LM core. Original behaviour (`wave600_set_country`), reproduced on the fake firmware with `iw reg set US`. Until it is
+  fixed, set the country before starting the APs.
 - Channel switch announcement (CSA) is written but not announced to cfg80211, so hostapd cannot use it. The original
-  driver has the same gap. `main` has a channel change without disconnection, and DFS needs it.
+  driver has the same gap (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`, `max_num_csa_counters`). `main` has a channel change without disconnection,
+  and DFS needs it. The bench announces it to test the code; whether the firmware handles the beacons correctly is unknown.
+
+## OpenWrt and hostapd side
+
+- The OpenWrt scripts detect a FullMAC driver, reuse an interface that is down for the first SSID (`find_reusable_wdev`) and create the
+  others. That is why VAP 0 is never deleted.
+- hostapd must be recent. Alpine 3.20's hostapd expects a monitor interface with this driver and then never receives authentication
+  frames; the commit packaged by the port (`ca266cc24d87`, 2025-08-26) works.

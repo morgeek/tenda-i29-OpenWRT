@@ -47,7 +47,7 @@ which needs a UART console, the listener or a loader started from Linux, and a f
 | uImage, L1 i29 trim (vmlinux 9,078,784 B, DTB 12,949 B) | 2,696,715 | 128.6 % |
 | uImage, L2 trim + `-Os` | 2,287,111 | 109.1 % (189,959 B over) |
 | uImage, L2 + OpenWrt `small_flash` (local build) | 2,079,397 | 99.2 % |
-| uImage, same without the `bpf()` system call (local build) | **1,878,554** | **89.6 %** (218,598 B free) |
+| uImage, same without the `bpf()` system call (local build) | **1,878,554** | **89.6 %** (218,598 B free). CI: 1,878,624 B |
 | sysupgrade | 7,930,127 | 54 % of 14 MiB |
 | rootfs | 5,127,150 | — |
 | initramfs (unpacks to 13,814,421 B: load it at `0x84000000`) | 7,483,820 | — |
@@ -73,7 +73,8 @@ stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.
 <https://gitlab.com/prpl-foundation/intel/linux>, branches `intel-4.9.206` (the i29's kernel version), `ugw_8.4.2` and later.
 Same group: `ppa_drv`, `directconnect_dp`, `feed_ppa`, `switch_cli`, `iwlwav-dev`.
 
-- It holds the sources of what the 6.12 port re-implements: datapath, switch API, CBM/TMU/UMT, PPA.
+- It holds the sources of what the 6.12 port re-implements: datapath (`drivers/net/datapath/dpm`, with `gswip30` for the GRX350),
+  switch API (`drivers/net/ethernet/lantiq/switch-api`), CBM/TMU/UMT (`cqm`, `tmu`, `umt`), `directconnect_dp`, PPA.
 - Used so far for the PMAC receive header and the ingress PMAC table (patch 0002).
 - Next use: compare the PAE session setup of the port with the stock PPA, for the offload parity.
 - Not checked: whether Tenda changed this kernel. Compare it with the stock modules before relying on a detail.

@@ -36,6 +36,13 @@ Livebox socket (`eth1`) got no answer, as expected since U-Boot only brings up t
 U-Boot, not with the request, so it is too short for a factory image. The sender must wait for the first timeout, send a new request,
 then transfer: 10.9 MB at 1 ms per chunk takes about 11 s.
 
+**Loading a kernel** ([`tools/emu_uboot_kernel.py`](../tools/emu_uboot_kernel.py)): the factory kernel and the Linux 6.12 one are read from
+flash, accepted and unpacked byte-identical.
+- The emulator must first move U-Boot to the top of RAM with its own `relocate_code()`, as on the board. At its link address
+  (`0xa0400000`) the unpacked kernel overwrites it, and the test crashes for a reason that does not exist on the router.
+- U-Boot accepts the factory image although 6 bytes follow the end of its LZMA stream.
+- It proves that a kernel loads, not that it starts.
+
 Not proven offline: the Ethernet driver, the PoE socket link and the real throughput. The handshake test settles the first two
 without erasing anything.
 

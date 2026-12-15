@@ -93,6 +93,29 @@ What each part does to a 6.12 kernel:
 2,097,152 B. Check any kernel against the real boot loader (about 5 minutes, no router):
 `python3 tools/emu_uboot_kernel.py <kernel uImage>`.
 
+### What was measured (2026-12-15)
+
+| Change | uImage | Gain |
+|---|---:|---:|
+| i29 trim + `-Os` | 2,286,862 B (CI: 2,287,111) | |
+| + `small_flash`, `/proc` not stripped | 2,079,397 B | 207 KB |
+| + no `bpf()` system call | 1,878,554 B (CI: 1,878,624) | 201 KB |
+| Other LZMA settings (`lc`, `fb`, `mc`) | -1.1 KB to +4.5 KB | none kept |
+
+Largest built-in parts left at that point: `net/` 2.2 MB, `kernel/` 1.7 MB, `drivers/` 1.0 MB, `fs/` 0.8 MB (uncompressed).
+For comparison, the factory kernel: 2,076,624 B, LZMA `lc1 lp2 pb2` with an 8 MiB dictionary, 7,054,367 B unpacked.
+
+### A faster loop than the CI
+
+The CI needs about an hour. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
+
+1. Work in a Docker **volume**, not in a Windows folder: the build needs a case-sensitive file system.
+2. Run the workflow steps up to `make defconfig`, then `make tools/install toolchain/install target/linux/compile`.
+3. After a change: `make target/linux/clean target/linux/compile`. Do not export `STAGING_DIR`, `ARCH` or `CROSS_COMPILE` around
+   OpenWrt's own `make`: it stops without a message.
+4. Measure: `objcopy -O binary` the `vmlinux`, append the DTB, `lzma e -lc1 -lp2 -pb2`, add 64 bytes. It matches the CI within 300 bytes.
+   Compare only kernels built the same way: the same configuration built outside OpenWrt's `make` was 21 KB larger.
+
 ## Building
 
 The research CI builds this device. Run 3 of

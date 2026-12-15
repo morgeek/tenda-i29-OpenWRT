@@ -42,7 +42,7 @@ list, ELF `DT_NEEDED`, file owner) stay outside Git; the lead keeps them for the
   | `ca-bundle` | **2019-01-10** (expired roots) |
   | `zlib` | 1.2.11 |
   | `libcurl` | 7.66.0 |
-  | `libmbedtls` | **2.16.4** (earlier docs said 2.16.3; `opkg` says 2.16.4) |
+  | `libmbedtls` | **2.16.4** for `opkg`; the library files are named `.so.2.16.3`. `i29acme` is built with the 2.16.3 headers and runs on the factory files |
   | `libopenssl` | **1.0.2t** (end of life 2019) |
   | `libnl` | 3.4.0 |
   | `libjson-c` | 0.12.1 |

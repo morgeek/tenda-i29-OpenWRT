@@ -144,6 +144,12 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Claim through a branch and a draft PR** (rule 4). The work that followed it since PR #3 merged without trouble; direct pushes before that broke CI twice.
 - **A hung test is not a pass.** `46766cd` was committed while its own test run was stuck on the GCC 12 ASan hang (§2).
 - **Never mount the lead checkout in a container**, and stop your containers: one ran at 100 % CPU for more than 5 h.
+- **Run a test before handing it over.** The T14 router VM scenario could not pass: the BusyBox console truncates a line over 1,024
+  characters. A test that was never run is only a draft; say so.
+- **Fetch before and during a long task.** T14 was written twice on 2026-12-15, by two agents, because the second one was pushed
+  directly to the branch while the first was being written.
+- **A test that mounts `/dev` in a chroot can erase the host's.** Check `/proc/mounts` before `rm -rf` (`ubus_stack_ab.sh`).
+- **Check that a test can fail.** The Wi-Fi isolation tests were run against a sabotaged driver before they were trusted.
 - **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it (redacted `mtd2`/`mtd3` have invalid CRCs).
 - **Orphan libraries** listed in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6 are **not** in `PURGE_PATHS` yet: each one needs a consumer check first.
 - **Running `tools/tenda_probe*.py` on the PoE socket is a maintainer action:** once the router acks, it waits in upgrade mode until it is power-cycled.

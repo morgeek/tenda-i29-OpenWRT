@@ -358,3 +358,30 @@ The findings of sections 5 and 6 are implemented as a patch on the community dri
 - **Status:** it compiles against Linux 6.12.112 and is built by the research CI. It has not been run
   on hardware. The open points are listed in the patch README: the values of the 8.4.2-only fields,
   the calibration-file extraction and the gen6b statistics.
+
+## 8. Several SSIDs: what the sources show (2026-12-15)
+
+Read for patch 0002. Vendor driver: `iwlwav-dev` branch `ugw_8.4.2`. Kernel: `prpl-foundation/intel/linux`, branch `intel-4.9.206`.
+
+| Fact | Where |
+|---|---|
+| Dual band: 8 VAPs and 127 stations per radio. VAP 7 is the vendor's hidden master VAP. Firmware maximum: 32 VAPs | `hw_mmb.c` `hw_radio_limits_db`, `GEN6_MAX_VAP` |
+| VAP IDs are local to a radio. In ring descriptors: VAP in bits 11:8 of word 0, station ID in bits 7:0, radio in the endpoint bit of word 1 | `TX_DATA_INFO_*`, `__wave_hw_rx_hd_decode()` |
+| The host tells the firmware the master VAP of each band in the card configuration. The port sends 0, which is its first SSID | `hw_mmb.c`, `master_vapid_band[]` |
+| Radio pre-activation is sent only when no VAP is active | `core.c` `_mtlk_mbss_preactivate_if_needed()` |
+| Group keys use station ID `0x1ff`. The VAP is in the request descriptor (bits 18-23), not in the message | `wave_core_get_all_sta_sid()`, `HIM_DESC_VAP` |
+| `mbssIdNumOfVapsInGroup` is 0 unless 11ax MBSSID is configured | `core_pdb_def.h` |
+| `UMI_802_1X_FILTER` starts with the status, then the station ID | `mhi_umi.h` |
+
+**Receive path through the switch** (DirectConnect, `grx500-datapath`):
+
+- The two radios share one DMA channel, so the source port in the PMAC header is the same for both. It does not identify the radio.
+- The header carries the source sub-interface: byte 4 bits 4:0 (high) and byte 5 (low), i.e. VAP << 8 | station (`struct pmac_rx_hdr`,
+  `include/net/datapath_api_gswip30.h`). The vendor driver reads it in `mtlk_mmb_dcdp_rx()`.
+- It is filled in because bit 2 of the ingress PMAC table word 4 is 0, "sub-interface from the DMA descriptor". Bits of that word
+  (`gsw_flow_core.c` `GSW_PMAC_IG_CfgSet`): 0 PMAC present, 1 default source port, 2 default sub-interface, 3 class enable,
+  4 port map enable, 5 default class, 6 default port map, 7 discard errored packets. The port writes 1, 4, 6 and 7.
+- MAC learning is off on all 16 ports of the right switch, and unknown traffic goes to the CPU. Linux therefore decides what one SSID
+  may send to another.
+
+All of this is read in sources, not measured on the chip.
