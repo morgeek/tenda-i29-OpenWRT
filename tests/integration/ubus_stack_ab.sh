@@ -15,8 +15,20 @@
 set -u
 [ $# -ge 2 ] || { echo "usage: $0 STOCK_ROOTFS_DIR file.ipk..." >&2; exit 2; }
 ROOTFS=$1; shift
-C=$(mktemp -d /tmp/i29ab.XXXXXX)
 QEMU=$(command -v qemu-mips-static || command -v qemu-mips) || { echo "qemu-mips not found" >&2; exit 2; }
+C=$(mktemp -d /tmp/i29ab.XXXXXX)
+L=$(mktemp -d /tmp/i29ab-log.XXXXXX)
+UBUSD_PID= RPCD_PID= UHTTPD_PID=
+
+cleanup() {
+	for pid in "$UHTTPD_PID" "$RPCD_PID" "$UBUSD_PID"; do
+		[ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+	done
+	sleep 1
+	umount "$C/proc" "$C/dev" 2>/dev/null
+	rm -rf "$C" "$L"
+}
+trap cleanup EXIT INT TERM
 
 cp -a "$ROOTFS"/. "$C"/
 for ipk in "$@"; do
@@ -27,28 +39,50 @@ done
 cp "$QEMU" "$C/qemu"
 mount -t proc proc "$C/proc"
 mount --bind /dev "$C/dev"
-cleanup() { pkill -x qemu; sleep 1; umount "$C/proc" "$C/dev" 2>/dev/null; rm -rf "$C"; }
-trap cleanup EXIT INT TERM
 
 Q() { chroot "$C" /qemu "$@"; }
 U() { Q /bin/ubus -s /var/run/ubus/ubus.sock "$@"; }
 mkdir -p "$C/var/run/ubus" "$C/tmp" "$C/var/lock"
 ln -sf /var/run/ubus/ubus.sock "$C/var/run/ubus.sock"   # what /etc/rc.local does on the i29
-L=$(mktemp -d)
 Q /sbin/ubusd -s /var/run/ubus/ubus.sock >"$L/ubusd.log" 2>&1 </dev/null &
+UBUSD_PID=$!
 sleep 2
 Q /sbin/rpcd -s /var/run/ubus/ubus.sock -t 30 >"$L/rpcd.log" 2>&1 </dev/null &
+RPCD_PID=$!
 sleep 3
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=i29 \
-	-keyout "$C/etc/uhttpd.key" -out "$C/etc/uhttpd.crt" >/dev/null 2>&1
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
+	-subj '/CN=i29 T23 Test Root' \
+	-addext 'basicConstraints=critical,CA:TRUE' \
+	-addext 'keyUsage=critical,keyCertSign,cRLSign' \
+	-keyout "$L/test-ca.key" -out "$L/test-ca.crt" >/dev/null 2>&1
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+	-subj '/CN=localhost' -keyout "$L/server.key" -out "$L/server.csr" >/dev/null 2>&1
+cat >"$L/server.ext" <<'EOF'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth
+subjectAltName=IP:127.0.0.1
+EOF
+openssl x509 -req -in "$L/server.csr" -CA "$L/test-ca.crt" -CAkey "$L/test-ca.key" \
+	-CAcreateserial -days 2 -extfile "$L/server.ext" -out "$L/server.crt" >/dev/null 2>&1
+cp "$L/server.key" "$C/etc/uhttpd.key"
+cp "$L/server.crt" "$C/etc/uhttpd.crt"
+chmod 600 "$C/etc/uhttpd.key"
+CA_BUNDLE="$C/etc/ssl/certs/ca-certificates.crt"
+[ -s "$CA_BUNDLE" ] || { echo "missing shipped CA bundle: $CA_BUNDLE" >&2; exit 2; }
 Q /usr/sbin/uhttpd -f -h /www -r i29 -x /cgi-bin -u /ubus -U /var/run/ubus/ubus.sock \
 	-p 127.0.0.1:8080 -s 127.0.0.1:8443 -C /etc/uhttpd.crt -K /etc/uhttpd.key >"$L/uhttpd.log" 2>&1 </dev/null &
+UHTTPD_PID=$!
 sleep 3
 
-ok=0; ko=0
+ok=0; ko=0; required_ko=0
 t() {
+	required=${3:-0}
 	if eval "$2" >"$L/t.out" 2>&1; then echo "  ok: $1"; ok=$((ok + 1))
-	else echo "  KO: $1"; sed 's/^/      /' "$L/t.out" | head -8; ko=$((ko + 1)); fi
+	else
+		echo "  KO: $1"; sed 's/^/      /' "$L/t.out" | head -8; ko=$((ko + 1))
+		[ "$required" = 1 ] && required_ko=$((required_ko + 1))
+	fi
 }
 t "ubus CLI (stock) lists the rpcd objects through the stock ubusd" \
 	"U list | grep -qx session && U list | grep -qx luci-rpc && U list | grep -qx file && U list | grep -qx iwinfo && U list | grep -qx uci"
@@ -67,8 +101,11 @@ t "/ubus JSON-RPC: anonymous session.access" \
 	"curl -sf -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"00000000000000000000000000000000\",\"session\",\"access\",{}]}' http://127.0.0.1:8080/ubus | grep -q '\"result\"'"
 t "/ubus refuses an unknown session" \
 	"curl -s -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"0123456789abcdef0123456789abcdef\",\"file\",\"list\",{\"path\":\"/\"}]}' http://127.0.0.1:8080/ubus | grep -q 'Access denied\\|\"result\":\\[6\\]'"
-t "uclient-fetch over HTTPS (libustream-ssl)" \
-	"Q /bin/uclient-fetch -q --no-check-certificate -O - https://127.0.0.1:8443/luci-static/bootstrap/cascade.css | grep -q '{'"
+t "uclient-fetch refuses the local TLS certificate without its CA" \
+	"! Q /bin/uclient-fetch -q -O /dev/null https://127.0.0.1:8443/luci-static/bootstrap/cascade.css" 1
+cat "$L/test-ca.crt" >> "$CA_BUNDLE"
+t "uclient-fetch verifies TLS against the shipped CA bundle" \
+	"Q /bin/uclient-fetch -q -O /dev/null https://127.0.0.1:8443/luci-static/bootstrap/cascade.css" 1
 t "Lua modules: ubus, luci.jsonc, luci.ip, iwinfo, nixio" \
 	"Q /usr/bin/lua -e 'local u=require \"ubus\"; local c=assert(u.connect(\"/var/run/ubus/ubus.sock\")); assert(c:call(\"uci\",\"configs\",{})); local j=require \"luci.jsonc\"; assert(j.parse(\"{\\\"a\\\":[1,2]}\").a[2]==2); local ip=require \"luci.ip\"; assert(ip.new(\"192.168.1.1/24\"):network():string()==\"192.168.1.0\"); require \"iwinfo\"; require \"nixio\"'"
 t "LuCI Lua CGI up to the login template (the board info needs procd: router VM test)" \
@@ -77,3 +114,4 @@ t "cgi-io refuses a request without session" \
 	"env REQUEST_METHOD=GET SCRIPT_NAME=/cgi-bin/cgi-download chroot $C /qemu /www/cgi-bin/cgi-download </dev/null | head -1 | grep -q 'Status: 40'"
 echo "web stack smoke: $ok ok, $ko KO (libubus: $(cd "$C/lib" && ls libubus.so.* 2>/dev/null | tr '\n' ' '))"
 rm -rf "$L"
+[ "$required_ko" -eq 0 ]
