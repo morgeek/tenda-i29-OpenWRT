@@ -18,17 +18,26 @@ ROOTFS=$1; shift
 QEMU=$(command -v qemu-mips-static || command -v qemu-mips) || { echo "qemu-mips not found" >&2; exit 2; }
 C=$(mktemp -d /tmp/i29ab.XXXXXX)
 L=$(mktemp -d /tmp/i29ab-log.XXXXXX)
-UBUSD_PID= RPCD_PID= UHTTPD_PID=
+UBUSD_PID="" RPCD_PID="" UHTTPD_PID=""
 
+# $C/dev is the host's /dev (bind mount): never delete the tree while anything is mounted in it.
 cleanup() {
+	trap - EXIT INT TERM
 	for pid in "$UHTTPD_PID" "$RPCD_PID" "$UBUSD_PID"; do
-		[ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+		[ -n "$pid" ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
 	done
-	sleep 1
-	umount "$C/proc" "$C/dev" 2>/dev/null
-	rm -rf "$C" "$L"
+	for m in proc dev; do
+		if grep -q " $C/$m " /proc/mounts; then umount "$C/$m" 2>/dev/null || umount -l "$C/$m"; fi
+	done
+	rm -rf "$L"
+	if grep -q " $C/" /proc/mounts; then
+		echo "still mounted, not deleted: $C" >&2
+	else
+		rm -rf --one-file-system "$C"
+	fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 cp -a "$ROOTFS"/. "$C"/
 for ipk in "$@"; do
@@ -44,10 +53,10 @@ Q() { chroot "$C" /qemu "$@"; }
 U() { Q /bin/ubus -s /var/run/ubus/ubus.sock "$@"; }
 mkdir -p "$C/var/run/ubus" "$C/tmp" "$C/var/lock"
 ln -sf /var/run/ubus/ubus.sock "$C/var/run/ubus.sock"   # what /etc/rc.local does on the i29
-Q /sbin/ubusd -s /var/run/ubus/ubus.sock >"$L/ubusd.log" 2>&1 </dev/null &
+chroot "$C" /qemu /sbin/ubusd -s /var/run/ubus/ubus.sock >"$L/ubusd.log" 2>&1 </dev/null &
 UBUSD_PID=$!
 sleep 2
-Q /sbin/rpcd -s /var/run/ubus/ubus.sock -t 30 >"$L/rpcd.log" 2>&1 </dev/null &
+chroot "$C" /qemu /sbin/rpcd -s /var/run/ubus/ubus.sock -t 30 >"$L/rpcd.log" 2>&1 </dev/null &
 RPCD_PID=$!
 sleep 3
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
@@ -70,7 +79,7 @@ cp "$L/server.crt" "$C/etc/uhttpd.crt"
 chmod 600 "$C/etc/uhttpd.key"
 CA_BUNDLE="$C/etc/ssl/certs/ca-certificates.crt"
 [ -s "$CA_BUNDLE" ] || { echo "missing shipped CA bundle: $CA_BUNDLE" >&2; exit 2; }
-Q /usr/sbin/uhttpd -f -h /www -r i29 -x /cgi-bin -u /ubus -U /var/run/ubus/ubus.sock \
+chroot "$C" /qemu /usr/sbin/uhttpd -f -h /www -r i29 -x /cgi-bin -u /ubus -U /var/run/ubus/ubus.sock \
 	-p 127.0.0.1:8080 -s 127.0.0.1:8443 -C /etc/uhttpd.crt -K /etc/uhttpd.key >"$L/uhttpd.log" 2>&1 </dev/null &
 UHTTPD_PID=$!
 sleep 3
@@ -113,5 +122,4 @@ t "LuCI Lua CGI up to the login template (the board info needs procd: router VM 
 t "cgi-io refuses a request without session" \
 	"env REQUEST_METHOD=GET SCRIPT_NAME=/cgi-bin/cgi-download chroot $C /qemu /www/cgi-bin/cgi-download </dev/null | head -1 | grep -q 'Status: 40'"
 echo "web stack smoke: $ok ok, $ko KO (libubus: $(cd "$C/lib" && ls libubus.so.* 2>/dev/null | tr '\n' ' '))"
-rm -rf "$L"
 [ "$required_ko" -eq 0 ]
