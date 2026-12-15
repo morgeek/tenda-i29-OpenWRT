@@ -27,7 +27,7 @@ jobs:
       - name: Install host build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make ca-certificates
+          sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make ca-certificates openssl
 
       - name: Run host unit tests (ASan + UBSan)
         run: |
@@ -189,7 +189,7 @@ jobs:
 
       - name: Build i29acme OpenWrt .ipk package
         run: |
-          python3 tools/build_packages.py --acme-only --acme-bin /tmp/acme-out/i29acme --acme-version "1.1.1-1" --out-dir dist
+          python3 tools/build_packages.py --acme-only --acme-bin /tmp/acme-out/i29acme --acme-version "1.1.2-1" --out-dir dist
           ls -lh dist/
           tar -tzf dist/*.ipk
           tar -xzOf dist/*.ipk ./data.tar.gz | tar -tvz

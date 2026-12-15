@@ -1,6 +1,7 @@
 #!/usr/bin/env lua
 
 local json = require "luci.jsonc"
+local nixio = require "nixio"
 local fs   = require "nixio.fs"
 
 local function readfile(path)
@@ -89,7 +90,7 @@ local function redact_url(u)
 	return base and (base .. "/...") or "configured"
 end
 
--- Bearer tokens must not leak through process listings (e.g. fleet polling argv).
+-- Redact legacy command text before it reaches any admin-facing audit or diagnostic output.
 local function redact_cmdline(cmd)
 	return (tostring(cmd or ""):gsub("([Bb]earer%s+)[^%s'\"]+", "%1***"))
 end
@@ -653,6 +654,64 @@ local function valid_rfc1918_ip(ip)
 	local a, b, _, _ = valid_ipv4(ip)
 	if not valid_host_ipv4(ip) then return false end
 	return (a == 10) or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
+end
+
+local function valid_peer_host(ip)
+	local a, b, c, d = valid_ipv4(ip)
+	return valid_rfc1918_ip(ip) and ip == string.format("%d.%d.%d.%d", a, b, c, d)
+end
+
+local function valid_spki_pin(pin)
+	if type(pin) ~= "string" or #pin ~= 52 or pin:sub(1, 8) ~= "sha256//" or pin:sub(52, 52) ~= "=" then
+		return false
+	end
+	local payload = pin:sub(9)
+	if not payload:match("^[A-Za-z0-9+/]+=$") or #payload ~= 44 then return false end
+	local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local last = alphabet:find(payload:sub(43, 43), 1, true)
+	return last ~= nil and ((last - 1) % 4) == 0
+end
+
+local function valid_peer_token(token)
+	if type(token) ~= "string" or #token < 8 or #token > 128 then return false end
+	for i = 1, #token do
+		local b = token:byte(i)
+		if b < 0x21 or b > 0x7e or b == 0x22 or b == 0x27 then return false end
+	end
+	return true
+end
+
+local fleet_fifo_seq = 0
+local function peer_status(p)
+	if type(p) ~= "table" or not valid_peer_host(p.host) then return nil, "invalid_request" end
+	local port = tonumber(p.port)
+	if not port or port ~= math.floor(port) or port < 1 or port > 65535 then return nil, "invalid_request" end
+	if not valid_spki_pin(p.pin) then return nil, p.pin and "invalid_pin" or "pin_required" end
+	if not valid_peer_token(p.token) then
+		return nil, "invalid_token"
+	end
+	if not fs.stat("/usr/sbin/i29acme") then return nil, "connection_failed" end
+	fleet_fifo_seq = fleet_fifo_seq + 1
+	local fifo = string.format("/var/run/i29peer-token-%d-%d", nixio.getpid(), fleet_fifo_seq)
+	local mk_rc = os.execute("umask 077; mkfifo '" .. fifo .. "' 2>/dev/null")
+	if mk_rc ~= 0 then return nil, "connection_failed" end
+	fs.chmod(fifo, 600)
+	local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, port)
+	local cmd = string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/sbin/i29acme peer-get '%s' '%s' < '%s' 2>/dev/null", url, p.pin, fifo)
+	local proc = io.popen(cmd, "r")
+	if not proc then fs.remove(fifo); return nil, "connection_failed" end
+	local writer = io.open(fifo, "w")
+	if not writer then proc:close(); fs.remove(fifo); return nil, "connection_failed" end
+	local write_ok = writer:write(p.token)
+	writer:close()
+	local output = proc:read("*a") or ""
+	proc:close()
+	fs.remove(fifo)
+	if not write_ok then return nil, "connection_failed" end
+	local ok_json, status = pcall(json.parse, output)
+	if not ok_json or type(status) ~= "table" then return nil, "invalid_response" end
+	if status._i29acme_error then return nil, tostring(status._i29acme_error) end
+	return status
 end
 
 local function read_dhcp_allow()
@@ -4604,7 +4663,7 @@ local methods = {
 		end
 	},
 	manageFleetPeers = {
-		args = { action = "string", id = "string", name = "string", host = "string", port = "number", token = "string" },
+		args = { action = "string", id = "string", name = "string", host = "string", port = "number", token = "string", pin = "string" },
 		call = function(args)
 			local act = tostring(args.action or "")
 			local path = "/etc/i29pro_fleet.json"
@@ -4615,17 +4674,29 @@ local methods = {
 				local host = tostring(args.host or ""):gsub("%s+", "")
 				local port = math.floor(tonumber(args.port) or 443)
 				local name = tostring(args.name or host):gsub("[\"'\r\n<>]", "")
-				local tok = tostring(args.token or ""):gsub("[\r\n'\"]", "")
-				if not valid_rfc1918_ip(host) then return { ok = false, error = "Peer host must be a valid RFC1918 LAN IP" } end
+				local tok = tostring(args.token or "")
+				local pin = tostring(args.pin or ""):match("^%s*(.-)%s*$") or ""
+				if not valid_peer_host(host) then return { ok = false, error = "Peer host must be a canonical RFC1918 LAN IP" } end
 				if port < 1 or port > 65535 then return { ok = false, error = "Invalid port (1-65535)" } end
 				if #name < 1 or #name > 32 then name = host end
-				if #tok < 8 or #tok > 128 or tok:find("%s") then return { ok = false, error = "Invalid Bearer token (8-128 chars, no spaces)" } end
+				if not valid_peer_token(tok) then return { ok = false, error = "Invalid Bearer token (8-128 printable ASCII chars, no quotes or spaces)" } end
+				if not valid_spki_pin(pin) then return { ok = false, error = "Invalid SPKI pin (sha256// followed by a Base64 SHA-256 digest)" } end
 				if #peers >= 6 then return { ok = false, error = "Maximum 6 fleet peers allowed" } end
 				local pid = host .. ":" .. tostring(port)
 				local out = {}
 				for _, p in ipairs(peers) do if p.id ~= pid then out[#out + 1] = p end end
-				out[#out + 1] = { id = pid, name = name, host = host, port = port, token = tok }
+				out[#out + 1] = { id = pid, name = name, host = host, port = port, token = tok, pin = pin }
 				peers = out
+				writefile_atomic(path, json.stringify(peers) or "[]", 600)
+			elseif act == "set_pin" then
+				local id = tostring(args.id or "")
+				local pin = tostring(args.pin or ""):match("^%s*(.-)%s*$") or ""
+				if not valid_spki_pin(pin) then return { ok = false, error = "Invalid SPKI pin (sha256// followed by a Base64 SHA-256 digest)" } end
+				local found = false
+				for _, p in ipairs(peers) do
+					if p.id == id then p.pin = pin; found = true; break end
+				end
+				if not found then return { ok = false, error = "Fleet peer not found" } end
 				writefile_atomic(path, json.stringify(peers) or "[]", 600)
 			elseif act == "delete" then
 				local id = tostring(args.id or "")
@@ -4637,11 +4708,12 @@ local methods = {
 				peers = {}
 				fs.remove(path)
 			elseif act ~= "list" then
-				return { ok = false, error = "Invalid action (add/delete/clear/list)" }
+				return { ok = false, error = "Invalid action (add/set_pin/delete/clear/list)" }
 			end
 			local safe = {}
 			for _, p in ipairs(peers) do
-				safe[#safe + 1] = { id = p.id, name = p.name, host = p.host, port = p.port, has_token = (p.token ~= nil and p.token ~= "") }
+				safe[#safe + 1] = { id = p.id, name = p.name, host = p.host, port = p.port,
+					has_token = (p.token ~= nil and p.token ~= ""), has_pin = valid_spki_pin(p.pin) }
 			end
 			return { ok = true, peers = safe }
 		end
@@ -4653,13 +4725,10 @@ local methods = {
 			if not ok_p or type(peers) ~= "table" then peers = {} end
 			local results = {}
 			for _, p in ipairs(peers) do
-				if type(p) == "table" and valid_rfc1918_ip(p.host) and tonumber(p.port)
-					and type(p.token) == "string" and p.token ~= "" and not p.token:find("[%s'\"]") then
-					local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, math.floor(tonumber(p.port)))
-					local cmd = string.format("uclient-fetch -qO- --no-check-certificate -T 3 --header='Authorization: Bearer %s' '%s' 2>/dev/null || wget -qO- --no-check-certificate -T 3 --header='Authorization: Bearer %s' '%s' 2>/dev/null", p.token, url, p.token, url)
-					local body = exec_out(cmd)
-					local ok_j, st = pcall(json.parse, body)
-					if ok_j and type(st) == "table" then
+				local port = type(p) == "table" and tonumber(p.port) or nil
+				if type(p) == "table" and valid_peer_host(p.host) and port and port == math.floor(port) and port >= 1 and port <= 65535 then
+					local st, err = peer_status(p)
+					if st then
 						local ch5, ch24 = "-", "-"
 						for _, r in ipairs(st.radios or {}) do
 							if r.band == "5 GHz" then ch5 = tostring(r.channel or "-")
@@ -4673,7 +4742,8 @@ local methods = {
 							ch5 = ch5, ch24 = ch24
 						}
 					else
-						results[#results + 1] = { id = p.id, name = p.name, host = p.host, port = p.port, online = false }
+						results[#results + 1] = { id = p.id, name = p.name, host = p.host, port = p.port,
+							online = false, error = err }
 					end
 				end
 			end
@@ -4798,14 +4868,13 @@ local methods = {
 				if not ok_f or type(peers) ~= "table" then peers = {} end
 				local polled, added = 0, 0
 				for _, p in ipairs(peers) do
-					if type(p) == "table" and valid_rfc1918_ip(p.host) and tonumber(p.port)
-					and type(p.token) == "string" and p.token ~= "" and not p.token:find("[%s'\"]") then
+					local port = type(p) == "table" and tonumber(p.port) or nil
+					if type(p) == "table" and valid_peer_host(p.host) and port and port == math.floor(port)
+					and port >= 1 and port <= 65535 and valid_spki_pin(p.pin)
+					and valid_peer_token(p.token) then
 						polled = polled + 1
-						local url = string.format("https://%s:%d/cgi-bin/status.json", p.host, math.floor(tonumber(p.port)))
-						local cmd = string.format("uclient-fetch -qO- --no-check-certificate -T 4 --header='Authorization: Bearer %s' '%s' 2>/dev/null || wget -qO- --no-check-certificate -T 4 --header='Authorization: Bearer %s' '%s' 2>/dev/null", p.token, url, p.token, url)
-						local body = exec_out(cmd)
-						local ok_j, st = pcall(json.parse, body)
-						if ok_j and type(st) == "table" then
+						local st = peer_status(p)
+						if st then
 							for _, r in ipairs(st.radios or {}) do
 								local bssid = tostring(r.bssid or ""):lower()
 								local ssid = tostring(r.ssid or "")
@@ -5053,6 +5122,10 @@ elseif arg[1] == "--export-test" then
 		valid_ipv4          = valid_ipv4,
 		valid_host_ipv4     = valid_host_ipv4,
 		valid_rfc1918_ip    = valid_rfc1918_ip,
+		valid_peer_host     = valid_peer_host,
+		valid_spki_pin      = valid_spki_pin,
+		valid_peer_token    = valid_peer_token,
+		peer_status         = peer_status,
 		valid_ipv6          = valid_ipv6,
 		valid_ipv6_cidr     = valid_ipv6_cidr,
 		valid_mac           = valid_mac,

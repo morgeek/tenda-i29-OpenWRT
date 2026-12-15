@@ -222,7 +222,7 @@ tail -1 /tmp/cut.log
         if kos:
             show(report)
         check(not kos, "verify_on_device.sh: no unexpected [KO] " + "; ".join(kos))
-        check("i29prod >= 2.6.0" in report and "i29acme 1.1.1" in report, "new versions running")
+        check("i29prod >= 2.6.0" in report and "i29acme 1.1.2" in report, "new versions running")
         rc, _ = router.run("uclient-fetch -q --no-check-certificate -O - https://127.0.0.1/pro/ | grep -q i18n.js")
         check(rc == 0, "/pro/ served over HTTPS")
         rc, _ = router.run("uclient-fetch --no-check-certificate -O /dev/null https://127.0.0.1/cgi-bin/luci/ 2>&1 | grep -q 'HTTP error 403'")

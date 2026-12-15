@@ -1967,12 +1967,22 @@
         var st = pmap[p.id] || {}, tr = ce('tr'), online = !!st.online;
         var tdAp = ce('td', '', p.name + ' (' + p.host + ':' + p.port + ')'); tdAp.dataset.label = t('fleet_ap');
         var tdSt = ce('td'); tdSt.dataset.label = t('th_state');
-        tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        var stateLabel = !p.has_pin ? t('fleet_pin_required') : (st.error === 'fingerprint_mismatch' ? t('fleet_pin_mismatch') : (doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), stateLabel));
         var tdTm = ce('td', 'mono', st.temp_c != null ? (st.temp_c + '°C') : '-'); tdTm.dataset.label = t('kpi_temp');
         var tdCp = ce('td', 'mono', st.cpu_pct != null ? (st.cpu_pct + '%') : '-'); tdCp.dataset.label = t('kpi_cpu');
         var tdCh = ce('td', 'mono', online ? ('Ch ' + (st.ch5 || '-') + ' / ' + (st.ch24 || '-')) : '-'); tdCh.dataset.label = '5G / 2.4G';
         var tdCl = ce('td', 'mono', st.clients != null ? String(st.clients) : '-'); tdCl.dataset.label = t('kpi_sta');
         var tdAc = ce('td'); tdAc.dataset.label = t('th_action');
+        var bPin = ce('button', 'btn btn-sm', t(p.has_pin ? 'fleet_pin_update' : 'fleet_pin_add')); bPin.type = 'button';
+        bPin.addEventListener('click', function () {
+          var pin = window.prompt(t('fleet_pin_prompt'));
+          if (pin == null || !pin.trim()) return;
+          callApi('manageFleetPeers', { action: 'set_pin', id: p.id, pin: pin.trim() }).then(function (r) {
+            toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { loadFleet(true); loadAuditLog(); }
+          });
+        });
         var bDel = ce('button', 'btn btn-sm btn-danger', t('remove')); bDel.type = 'button';
         bDel.addEventListener('click', function () {
           callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
@@ -1980,6 +1990,7 @@
             if (r.ok) { loadFleet(true); loadAuditLog(); }
           });
         });
+        tdAc.appendChild(bPin);
         tdAc.appendChild(bDel);
         tr.appendChild(tdAp); tr.appendChild(tdSt); tr.appendChild(tdTm); tr.appendChild(tdCp); tr.appendChild(tdCh); tr.appendChild(tdCl); tr.appendChild(tdAc);
         tb.appendChild(tr);
@@ -2138,12 +2149,15 @@
       if ($('tls-cert-info')) {
         var tci = sec.tls_cert;
         if (tci && tci.ok) {
-          $('tls-cert-info').textContent = t('tls_info_line', {
+          var tlsInfo = t('tls_info_line', {
             sub: tci.subject || '-',
             iss: tci.self_signed ? t('tls_info_self') : (tci.issuer || t('tls_info_trusted')),
             days: tci.days_left != null ? tci.days_left : '?',
             date: tci.not_after || '-'
           });
+          if (tci.spki_sha256) tlsInfo += '\n' + t('tls_info_spki') + tci.spki_sha256;
+          $('tls-cert-info').textContent = tlsInfo;
+          $('tls-cert-info').style.whiteSpace = 'pre-wrap';
         } else {
           $('tls-cert-info').textContent = sec.https_enabled ? tlsLabel : t('off');
         }
@@ -4197,10 +4211,11 @@
         name: $('fleet-name').value.trim(),
         host: $('fleet-host').value.trim(),
         port: Number($('fleet-port').value) || 443,
-        token: $('fleet-tok').value.trim()
+        token: $('fleet-tok').value.trim(),
+        pin: $('fleet-pin').value.trim()
       }).then(function (r) {
         toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
-        if (r.ok) { $('fleet-tok').value = ''; loadFleet(true); loadAuditLog(); }
+        if (r.ok) { $('fleet-tok').value = ''; $('fleet-pin').value = ''; loadFleet(true); loadAuditLog(); }
       });
     });
   }

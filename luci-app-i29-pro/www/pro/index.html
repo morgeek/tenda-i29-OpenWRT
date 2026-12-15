@@ -887,6 +887,8 @@
                 <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
                 <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
                 <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
+                <label class="field"><span data-i18n="fleet_pin_lbl">Peer SPKI Pin</span><input id="fleet-pin" type="text" inputmode="text" autocomplete="off" maxlength="52" placeholder="sha256//…" required></label>
+                <p class="muted" data-i18n="fleet_pin_help">Copy the sha256// SPKI pin from the peer’s HTTPS certificate screen.</p>
                 <div class="row-gap">
                   <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
                 </div>

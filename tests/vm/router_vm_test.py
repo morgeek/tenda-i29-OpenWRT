@@ -6,13 +6,14 @@ Usage (Linux with qemu-system-mips, network access for the kernel image and opkg
 
 What it covers without i29 hardware (real MIPS32 BE + musl userland, procd, netifd, uhttpd,
 rpcd, iptables): deploy_pro_stack.sh + harden_pro.sh with our mips_mips32 packages, i29prod
-2.6.0 sniffers and their re-bind after `network restart`, i29acme start-up against OpenWrt
-19.07 libcurl/mbedtls (same versions as the stock /rom), uhttpd EC certificate generation with
-the bundled px5g, the server-side 2FA gate through /ubus (verify_on_device.sh probe), the
+2.6.0 sniffers and their re-bind after `network restart`, i29acme start-up and fleet SPKI pinning
+against OpenWrt 19.07 libcurl/mbedtls (same versions as stock /rom), uhttpd EC certificate
+generation with the bundled px5g, the server-side 2FA gate through /ubus, the
 createBackup/restoreBackup round trip and the Config Guard confirm path.
 Not covered: kernel 4.9.206 specifics, interAptiv CPU, mtlk Wi-Fi, PPA, GSWIP, thermal sensors.
 """
 import argparse
+import base64
 import functools
 import http.server
 import os
@@ -40,6 +41,97 @@ def check(cond, what):
         failures.append(what)
         if os.environ.get("GITHUB_ACTIONS"):  # job logs need a token; annotations are public
             print("::error title=router-vm::" + what.replace("\n", " ")[:900], flush=True)
+
+
+def openssl_spki_pin(cert_path):
+    with open(cert_path, "rb") as fh:
+        cert = fh.read()
+    pub = subprocess.check_output(["openssl", "x509", "-pubkey", "-noout"], input=cert)
+    spki = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub)
+    digest = subprocess.check_output(["openssl", "dgst", "-sha256", "-binary"], input=spki)
+    return "sha256//" + base64.b64encode(digest).decode("ascii")
+
+
+def run_fleet_tls_scenario(router, fixed_pin):
+    fixture = "/tmp/pro/tests/fixtures/fleet-spki-cert.pem"
+    rc, out = router.run(f"/usr/sbin/i29acme cert-info {fixture}")
+    fixed_reported = re.search(r'"spki_sha256":"([^"]+)"', out)
+    check(rc == 0 and fixed_reported and fixed_reported.group(1) == fixed_pin,
+          "fixed certificate SPKI pin matches the OpenSSL public-key DER + SHA-256 reference")
+
+    print("=== T14 fleet TLS pin + stdin token scenario", flush=True)
+    backup_cmd = (
+        "mkdir -p /tmp/i29-t14 && cp /etc/i29pro_metrics.token /tmp/i29-t14/metrics.token && "
+        "cp /www/cgi-bin/status.json /tmp/i29-t14/status.json && "
+        "if [ -e /etc/i29pro_fleet.json ]; then cp /etc/i29pro_fleet.json /tmp/i29-t14/fleet.json && "
+        "touch /tmp/i29-t14/had-fleet; else rm -f /tmp/i29-t14/had-fleet; fi"
+    )
+    rc, out = router.run(backup_cmd)
+    check(rc == 0, "saved VM token, fleet config, and status CGI before T14 scenario")
+    if rc != 0:
+        return
+    try:
+        rc, cert_out = router.run("/usr/sbin/i29acme cert-info /etc/uhttpd.crt")
+        pin_match = re.search(r'"spki_sha256":"([^"]+)"', cert_out)
+        check(rc == 0 and pin_match is not None, "i29acme returns the active uhttpd SPKI pin")
+        if not pin_match:
+            return
+        pin = pin_match.group(1)
+        cgi = """cat > /www/cgi-bin/status.json <<'I29T14CGI'
+#!/bin/sh
+sleep 1
+expected=$(cat /etc/i29pro_metrics.token)
+if [ "${HTTP_AUTHORIZATION:-}" != "Bearer $expected" ]; then
+  printf 'Status: 401 Unauthorized\\r\\nContent-Type: application/json\\r\\n\\r\\n{"error":"unauthorized"}\\n'
+  exit 0
+fi
+printf 'Content-Type: application/json\\r\\nCache-Control: no-store\\r\\n\\r\\n{"radios":[{"band":"5 GHz","channel":36,"bssid":"02:00:00:00:00:01","ssid":"Fleet VM"}],"thermal":{"temp_c":42},"system":{"cpu_pct":11},"stations":[]}\\n'
+I29T14CGI
+chmod 755 /www/cgi-bin/status.json && printf '%s\\n' FleetTokenForVm_12345 > /etc/i29pro_metrics.token && chmod 600 /etc/i29pro_metrics.token
+"""
+        rc, out = router.run(cgi)
+        check(rc == 0, "installed a local authenticated JSON test endpoint")
+        if rc != 0:
+            return
+        wrong_pin = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        configure = (
+            "unset TOKEN PIN; TOKEN=$(cat /etc/i29pro_metrics.token); "
+            f"PIN=$(/usr/sbin/i29acme cert-info /etc/uhttpd.crt | jsonfilter -e '@.spki_sha256'); "
+            "printf '[{\\\"id\\\":\\\"192.168.1.1:443\\\",\\\"name\\\":\\\"VM peer\\\","
+            "\\\"host\\\":\\\"192.168.1.1\\\",\\\"port\\\":443,\\\"token\\\":\\\"%s\\\","
+            "\\\"pin\\\":\\\"%s\\\"}]\\n' \"$TOKEN\" \"$PIN\" > /etc/i29pro_fleet.json; chmod 600 /etc/i29pro_fleet.json; "
+            ": > /tmp/i29-t14/ps.txt; (ubus call i29pro pollFleetPeers > /tmp/i29-t14/poll-ok.json) & poll_pid=$!; "
+            "i=0; while kill -0 \"$poll_pid\" 2>/dev/null && [ \"$i\" -lt 100 ]; do ps w >> /tmp/i29-t14/ps.txt; i=$((i+1)); done; wait \"$poll_pid\"; "
+            "cat /tmp/i29-t14/poll-ok.json"
+        )
+        rc, poll_out = router.run(configure, timeout=15)
+        check(rc == 0 and '"online":true' in poll_out and '"ch5":"36"' in poll_out,
+              "router VM polls its own self-signed uhttpd successfully with the correct SPKI pin")
+        rc, ps_out = router.run("cat /tmp/i29-t14/ps.txt")
+        check(rc == 0 and "i29acme peer-get" in ps_out and "FleetTokenForVm_12345" not in ps_out,
+              "ps w sees the peer-get process during polling but never its Bearer token")
+
+        wrong = (
+            "unset TOKEN; TOKEN=$(cat /etc/i29pro_metrics.token); "
+            "printf '[{\\\"id\\\":\\\"192.168.1.1:443\\\",\\\"name\\\":\\\"VM peer\\\","
+            "\\\"host\\\":\\\"192.168.1.1\\\",\\\"port\\\":443,\\\"token\\\":\\\"%s\\\","
+            f"\\\"pin\\\":\\\"{wrong_pin}\\\"}}]\\n' \"$TOKEN\" > /etc/i29pro_fleet.json; "
+            "ubus call i29pro pollFleetPeers"
+        )
+        rc, wrong_out = router.run(wrong, timeout=15)
+        check(rc == 0 and '"online":false' in wrong_out and '"error":"fingerprint_mismatch"' in wrong_out,
+              "wrong SPKI pin is reported offline as fingerprint_mismatch")
+        rc, sync_out = router.run("ubus call i29pro manageNeighbors '{\"action\":\"sync_fleet\"}'", timeout=15)
+        check(rc == 0 and '"peers_polled":1' in sync_out and '"added":0' in sync_out,
+              "sync_fleet uses the same pinned client and adds no peer with a wrong pin")
+    finally:
+        restore = (
+            "cp /tmp/i29-t14/metrics.token /etc/i29pro_metrics.token && "
+            "cp /tmp/i29-t14/status.json /www/cgi-bin/status.json && "
+            "if [ -e /tmp/i29-t14/had-fleet ]; then cp /tmp/i29-t14/fleet.json /etc/i29pro_fleet.json; "
+            "else rm -f /etc/i29pro_fleet.json; fi; rm -rf /tmp/i29-t14"
+        )
+        router.run(restore)
 
 
 def make_payload(workdir, i29prod):
@@ -86,6 +178,10 @@ def main():
                     help="path that must exist on the router after deployment (repeatable; e.g. a library of "
                          "the package set under test, see .github/workflows/build-ubus-stack.yml)")
     args = ap.parse_args()
+
+    fixed_pin = openssl_spki_pin(os.path.join(REPO, "tests/fixtures/fleet-spki-cert.pem"))
+    check(fixed_pin == "sha256//lX3Ag4IajQ7WsX/8rGkGZWvvkvK6LlvTjg8VacjeDmQ=",
+          "fixed certificate matches the committed OpenSSL SPKI pin vector")
 
     work = tempfile.mkdtemp(prefix="i29vm_")
     make_payload(work, args.i29prod)
@@ -144,12 +240,14 @@ def main():
         kos = [l for l in report.splitlines() if l.startswith("[KO]")]
         unexpected = [l for l in kos if not any(p.search(l) for p in EXPECTED_KO)]
         check(not unexpected, "no unexpected [KO] (only platform differences): " + "; ".join(unexpected))
-        for needle in ("i29prod >= 2.6.0", "i29acme 1.1.1","i29acme starts", "HTTPS served on :443",
+        for needle in ("i29prod >= 2.6.0", "i29acme 1.1.2","i29acme starts", "HTTPS served on :443",
                        "ARP sniffer bound to br-lan", "DHCP sniffer bound to br-lan",
                        "refused admin calls (TOTP_REQUIRED)", "client-supplied ubus_rpc_session is rejected","SSH accepted only from br-lan",
                        "web UI accepted only from br-lan", "BusyBox tar listing format understood",
                        "iperf3 supports --idle-timeout"):
             check(any(needle in l and l.startswith("[OK]") for l in report.splitlines()), "report: " + needle)
+
+        run_fleet_tls_scenario(router, fixed_pin)
 
         print("=== web UIs over HTTPS (EC certificate generated by the bundled px5g on MIPS)", flush=True)
         rc, out = router.run("uclient-fetch -q --no-check-certificate -O - https://127.0.0.1/pro/ | grep -c 'i18n.js'")

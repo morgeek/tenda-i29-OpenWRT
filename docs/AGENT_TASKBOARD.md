@@ -100,6 +100,9 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 - **Files:** rpcd `manageFleetPeers` / `pollFleetPeers` / `manageNeighbors` (`sync_fleet`), `src/acme/i29acme.c` (+ tests), `www/pro/app.js` + `i18n.js` (Fleet UI), `tests/vm/router_vm_test.py`.
 - **Problem:** peers are polled with `--no-check-certificate` (self-signed uhttpd certs), so a LAN MITM can capture fleet bearer tokens. The token is also visible in the `uclient-fetch`/`wget` arguments (`ps`).
 - **Expected:** implement the *Lead review — decisions* of [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md) (SPKI pin entered out of band, `i29acme peer-get` with the token on stdin, unpinned peers not polled, `sync_fleet` too) and its definition of done. Touches `src/acme/i29acme.c`: rebuild and commit the `i29acme-ipk` artifact (the `Build ACME Client` workflow fails on a stale committed package).
+- **Implementation:** Fleet RPCs now share `i29acme peer-get`; pins are required and hidden from list responses, `cert-info` shows a copyable SPKI pin, existing unpinned peers require manual migration, and pin mismatches are surfaced in the UI. Both polling paths send the Bearer token through a mode-0600 FIFO to stdin.
+- **Local checks:** C unit tests pass (9 suites); the native host build matches the fixed certificate's OpenSSL SPKI pin and passes correct-pin / wrong-pin / `ps` smoke checks. Python VM tests compile.
+- **Pending:** rebuild and commit `i29acme_1.1.2-1_mips_mips32.ipk`, then run the router VM scenario against OpenWrt's libcurl 7.66 + mbedTLS 2.16.3. The available SDK is Linux x86-64 and this workspace runs macOS, so its MIPS compiler cannot run here; the VM executable is not installed locally.
 
 ### T15 — Hardware validation 🔌 (human)
 Everything below is CI-green but has **never run on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
@@ -112,7 +115,7 @@ Everything below is CI-green but has **never run on the router**. Run `sh /tmp/p
 **Audit fixes (PR #2)**
 - [ ] 2FA on: a second browser session is sent back to login on any admin action
 - [ ] Restore a normal backup made by `createBackup`
-- [ ] Report shows `i29acme 1.1.1` and `client-supplied ubus_rpc_session is rejected`
+- [ ] Report shows `i29acme 1.1.2` and `client-supplied ubus_rpc_session is rejected`
 - [ ] `i29acme cert-info` starts, and a staging renewal succeeds
 - [ ] `network restart`, then NDR counters move again; `/pro/` stays responsive while `iw` is slow
 - [ ] `startIperf3` + a client test; the server exits after 5 min idle

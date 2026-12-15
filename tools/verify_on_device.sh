@@ -137,7 +137,7 @@ if [ -x /usr/sbin/i29acme ]; then
 	if [ -n "$AV" ]; then
 		ok "i29acme $AV (audit + security-review fixes: SAN match, deSEC apex, flock lock)"
 	else
-		ko "i29acme predates 1.1.1: install packages/i29acme_1.1.1-1_mips_mips32.ipk"
+		ko "i29acme version command is unavailable: install packages/i29acme_1.1.2-1_mips_mips32.ipk"
 	fi
 	# Any JSON answer proves the dynamic loader resolved every symbol (BIND_NOW); a missing
 	# /rom curl/mbedtls symbol aborts before main() with no output.

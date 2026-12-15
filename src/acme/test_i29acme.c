@@ -140,6 +140,52 @@ static void test_validators(void)
 	assert(strcmp(base, "sub.example.com") == 0);
 }
 
+static void test_spki_pin_helpers(void)
+{
+	/* A complete TBSCertificate skeleton with SPKI at the expected position. */
+	static const uint8_t tbs[] = {
+		0x30, 0x15,
+		0xa0, 0x03, 0x02, 0x01, 0x02,
+		0x02, 0x01, 0x01,
+		0x30, 0x00, 0x30, 0x00, 0x30, 0x00, 0x30, 0x00,
+		0x30, 0x03, 0x30, 0x01, 0x00
+	};
+	const uint8_t *spki = NULL;
+	size_t spki_len = 0;
+	uint8_t zero_hash[32] = { 0 };
+	char b64[45];
+	static const char pin[] = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+	assert(acme_base64_encode(zero_hash, sizeof(zero_hash), b64, sizeof(b64)) == 44);
+	assert(strcmp(b64, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=") == 0);
+	assert(acme_extract_spki_der(tbs, sizeof(tbs), &spki, &spki_len) == 0);
+	assert(spki == tbs + 18);
+	assert(spki_len == 5);
+	assert(acme_valid_spki_pin(pin));
+	assert(acme_valid_peer_url("https://192.168.1.8:443/cgi-bin/status.json"));
+	assert(acme_valid_peer_url("https://10.0.0.9:8443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("http://192.168.1.8:443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("https://8.8.8.8:443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("https://192.168.1.8:443/cgi-bin/metrics"));
+	assert(!acme_valid_peer_url("https://192.168.001.8:443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("https://192.168.1.8:999999999999999999999999/cgi-bin/status.json"));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+"));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA A="));
+
+	{
+		uint8_t malformed[sizeof(tbs)];
+		memcpy(malformed, tbs, sizeof(tbs));
+		malformed[0] = 0x31;
+		assert(acme_extract_spki_der(malformed, sizeof(malformed), &spki, &spki_len) != 0);
+		memcpy(malformed, tbs, sizeof(tbs));
+		malformed[1] = 0x16; /* Outer length exceeds the provided DER buffer. */
+		assert(acme_extract_spki_der(malformed, sizeof(malformed), &spki, &spki_len) != 0);
+	}
+}
+
 static void test_san_der_builder(void)
 {
 	uint8_t der[300];
@@ -358,6 +404,7 @@ int main(void)
 	test_dns_provider_helpers();
 	test_csr_subject_selection();
 	test_config_and_jwk();
-	printf("i29acme unit tests PASSED (8/8 suites, ASan/UBSan clean).\n");
+	test_spki_pin_helpers();
+	printf("i29acme unit tests PASSED (9/9 suites, ASan/UBSan clean).\n");
 	return 0;
 }

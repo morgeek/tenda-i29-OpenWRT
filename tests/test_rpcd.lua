@@ -70,6 +70,7 @@ end
 
 package.preload["nixio"] = function()
 	return {
+		getpid = function() return 123 end,
 		bit = {
 			band = bit_band,
 			bor  = bit_bor,
@@ -171,9 +172,16 @@ assert(mod.redact_cfg_line("\toption key_type 'ec'") == "\toption key_type 'ec'"
 
 -- 3. Input validation tests
 assert(mod.valid_host_ipv4("192.168.1.7") and mod.valid_rfc1918_ip("192.168.1.7"))
+assert(mod.valid_peer_host("192.168.1.7") and not mod.valid_peer_host("192.168.001.7"))
 assert(mod.valid_rfc1918_ip("10.0.0.1") and mod.valid_rfc1918_ip("172.16.5.2"))
 assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.1"))
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
+local test_pin = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+assert(mod.valid_spki_pin(test_pin), "Canonical sha256 SPKI pin rejected")
+assert(not mod.valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="), "Non-canonical Base64 pad bits accepted")
+assert(not mod.valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="), "Padded SPKI pin accepted")
+assert(not mod.valid_spki_pin("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), "SPKI pin without algorithm prefix accepted")
+assert(mod.valid_peer_token("fleetSecret_123") and not mod.valid_peer_token("bad token 123"))
 assert(mod.valid_mac("02:00:00:00:00:aa") and not mod.valid_mac("zz:00:00:00:00:01") and not mod.valid_mac("02-00-00-00-00-01"))
 assert(mod.valid_txlimit(0) and mod.valid_txlimit(20) and mod.valid_txlimit(23) and mod.valid_txlimit(30))
 assert(not mod.valid_txlimit(7) and not mod.valid_txlimit(31) and not mod.valid_txlimit(20.5) and not mod.valid_txlimit("bad"))
@@ -224,4 +232,46 @@ assert(mod.restore_file_mode("etc/config/wireless", 600) == 600, "existing mode 
 assert(mod.restore_file_mode("etc/config/network", nil) == 644)
 assert(mod.restore_file_mode("etc/config/network", 4755) == 644, "setuid modes must not be restored")
 
-print("rpcd/i29pro Lua unit tests PASSED (TOTP RFC 6238, secret redaction, validators, restore safety).")
+-- 5. Fleet TLS pinning: the Bearer token goes through a FIFO stdin, never the command line.
+do
+	local fs_stub, nixio_stub = require "nixio.fs", require "nixio"
+	local old_stat, old_chmod, old_remove = fs_stub.stat, fs_stub.chmod, fs_stub.remove
+	local old_pid, old_execute = nixio_stub.getpid, os.execute
+	local old_open, old_popen = io.open, io.popen
+	local token = "fleetSecret_123"
+	local fifo_contents, command, launches = nil, nil, 0
+	fs_stub.stat = function() return { type = "reg" } end
+	fs_stub.chmod = function() return true end
+	fs_stub.remove = function() return true end
+	nixio_stub.getpid = function() return 321 end
+	os.execute = function(cmd) assert(cmd:find("mkfifo", 1, true)); return 0 end
+	io.open = function(path, mode)
+		assert(path:match("^/var/run/i29peer%-token%-321%-%d+$"), "Unexpected fleet FIFO path")
+		assert(mode == "w")
+		return {
+			write = function(_, value) fifo_contents = value; return true end,
+			close = function() return true end
+		}
+	end
+	io.popen = function(cmd, mode)
+		launches = launches + 1
+		command = cmd
+		assert(mode == "r")
+		return {
+			read = function() return "{}" end,
+			close = function() return true end
+		}
+	end
+	local status, err = mod.peer_status({ host = "192.168.1.8", port = 443, pin = test_pin, token = token })
+	assert(type(status) == "table" and not err)
+	assert(fifo_contents == token, "Bearer token was not sent on stdin")
+	assert(command and not command:find(token, 1, true), "Bearer token appeared on the command line")
+	assert(command:find(test_pin, 1, true) and command:find("https://192.168.1.8:443/cgi-bin/status.json", 1, true))
+	local missing, missing_err = mod.peer_status({ host = "192.168.1.8", port = 443, token = token })
+	assert(missing == nil and missing_err == "pin_required" and launches == 1, "Unpinned peer was polled")
+	fs_stub.stat, fs_stub.chmod, fs_stub.remove = old_stat, old_chmod, old_remove
+	nixio_stub.getpid, os.execute = old_pid, old_execute
+	io.open, io.popen = old_open, old_popen
+end
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning).")

@@ -42,7 +42,7 @@
 #endif
 
 #ifndef I29ACME_VERSION
-#define I29ACME_VERSION      "1.1.1"
+#define I29ACME_VERSION      "1.1.2"
 #endif
 #define ACME_CA_BUNDLE       "/etc/ssl/certs/ca-certificates.crt"
 #define ACME_CFG_DIR         "/etc/i29acme"
@@ -84,6 +84,7 @@ typedef struct {
 	char san_line[256];
 	char san_dns[ACME_MAX_SAN][254];   /* dNSName entries from the parsed certificate */
 	int san_count;
+	char spki_sha256[53];
 	char error[128];
 } acme_cert_info_t;
 
@@ -120,6 +121,212 @@ static int b64url_encode(const uint8_t *in, size_t len, char *out, size_t out_sz
 	}
 	out[o] = '\0';
 	return (int)o;
+}
+
+static int acme_base64_encode(const uint8_t *in, size_t len, char *out, size_t out_sz)
+{
+	static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	size_t i = 0, o = 0;
+
+	if ((!in && len) || !out || out_sz == 0)
+		return -1;
+	while (i < len) {
+		size_t rem = len - i;
+		uint32_t a = in[i++];
+		uint32_t b = (rem > 1) ? in[i++] : 0;
+		uint32_t c = (rem > 2) ? in[i++] : 0;
+		uint32_t triple = (a << 16) | (b << 8) | c;
+
+		if (o + 4 >= out_sz) {
+			out[0] = '\0';
+			return -1;
+		}
+		out[o++] = tbl[(triple >> 18) & 0x3f];
+		out[o++] = tbl[(triple >> 12) & 0x3f];
+		out[o++] = (rem > 1) ? tbl[(triple >> 6) & 0x3f] : '=';
+		out[o++] = (rem > 2) ? tbl[triple & 0x3f] : '=';
+	}
+	out[o] = '\0';
+	return (int)o;
+}
+
+static int acme_base64_value(unsigned char c)
+{
+	if (c >= 'A' && c <= 'Z') return c - 'A';
+	if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+	if (c >= '0' && c <= '9') return c - '0' + 52;
+	if (c == '+') return 62;
+	if (c == '/') return 63;
+	return -1;
+}
+
+static int acme_valid_spki_pin(const char *pin)
+{
+	size_t i;
+
+	if (!pin || strlen(pin) != 52 || memcmp(pin, "sha256//", 8) != 0 || pin[51] != '=')
+		return 0;
+	for (i = 8; i < 51; i++) {
+		if (acme_base64_value((unsigned char)pin[i]) < 0)
+			return 0;
+	}
+	/* 32 bytes produce 43 data characters and one '=', with two zero pad bits. */
+	return (acme_base64_value((unsigned char)pin[50]) & 0x03) == 0;
+}
+
+static int acme_der_read_tlv(const uint8_t **cursor, const uint8_t *end,
+			     uint8_t expected_tag, const uint8_t **der, size_t *der_len)
+{
+	const uint8_t *p;
+	size_t len = 0, n, i;
+	uint8_t first;
+
+	if (!cursor || !*cursor || !end || *cursor >= end)
+		return -1;
+	p = *cursor;
+	if (*p++ != expected_tag || p >= end)
+		return -1;
+	first = *p++;
+	if ((first & 0x80) == 0) {
+		len = first;
+	} else {
+		n = first & 0x7f;
+		if (n == 0 || n > sizeof(size_t) || (size_t)(end - p) < n || p[0] == 0)
+			return -1;
+		for (i = 0; i < n; i++) {
+			if (len > (SIZE_MAX >> 8))
+				return -1;
+			len = (len << 8) | p[i];
+		}
+		p += n;
+		if (len < 128)
+			return -1;
+	}
+	if (len > (size_t)(end - p))
+		return -1;
+	if (der)
+		*der = *cursor;
+	if (der_len)
+		*der_len = (size_t)(p - *cursor) + len;
+	*cursor = p + len;
+	return 0;
+}
+
+static int acme_extract_spki_der(const uint8_t *tbs, size_t tbs_len,
+				 const uint8_t **spki, size_t *spki_len)
+{
+	const uint8_t *p, *end, *outer, *spki_start;
+	size_t outer_len, len;
+	uint8_t next_tag;
+	int i;
+	static const uint8_t sequence_tags[] = { 0x30, 0x30, 0x30, 0x30 };
+
+	if (!tbs || !tbs_len || !spki || !spki_len)
+		return -1;
+	p = tbs;
+	end = tbs + tbs_len;
+	if (acme_der_read_tlv(&p, end, 0x30, &outer, &outer_len) != 0 || p != end)
+		return -1;
+	p = outer + 1;
+	/* Advance over the outer SEQUENCE length octets. */
+	{
+		size_t header_len = outer_len;
+		const uint8_t *q = outer + 1;
+		uint8_t first = *q++;
+		if (first & 0x80)
+			q += (first & 0x7f);
+		if ((size_t)(q - outer) >= header_len)
+			return -1;
+		p = q;
+		end = outer + header_len;
+	}
+	if (p >= end)
+		return -1;
+	if (*p == 0xa0 && acme_der_read_tlv(&p, end, 0xa0, NULL, NULL) != 0)
+		return -1;
+	if (acme_der_read_tlv(&p, end, 0x02, NULL, NULL) != 0)
+		return -1;
+	for (i = 0; i < 4; i++) {
+		if (acme_der_read_tlv(&p, end, sequence_tags[i], NULL, NULL) != 0)
+			return -1;
+	}
+	if (p >= end)
+		return -1;
+	next_tag = *p;
+	if (next_tag != 0x30)
+		return -1;
+	spki_start = p;
+	if (acme_der_read_tlv(&p, end, 0x30, NULL, &len) != 0)
+		return -1;
+	*spki = spki_start;
+	*spki_len = len;
+	return 0;
+}
+
+static int acme_valid_rfc1918_ipv4(const char *ip)
+{
+	unsigned int octet[4] = { 0, 0, 0, 0 };
+	int part = 0, digits = 0;
+	const unsigned char *p = (const unsigned char *)ip;
+
+	if (!ip || !*ip)
+		return 0;
+	for (;;) {
+		if (*p >= '0' && *p <= '9') {
+			if (digits == 0 && *p == '0' && p[1] >= '0' && p[1] <= '9')
+				return 0;
+			if (++digits > 3)
+				return 0;
+			octet[part] = octet[part] * 10 + (*p++ - '0');
+			if (octet[part] > 255)
+				return 0;
+		} else if (*p == '.' && digits > 0 && part < 3) {
+			part++;
+			digits = 0;
+			p++;
+		} else if (*p == '\0' && digits > 0 && part == 3) {
+			break;
+		} else {
+			return 0;
+		}
+	}
+	return octet[0] == 10 ||
+	       (octet[0] == 172 && octet[1] >= 16 && octet[1] <= 31) ||
+	       (octet[0] == 192 && octet[1] == 168);
+}
+
+static int acme_valid_peer_url(const char *url)
+{
+	const char *host, *port, *path;
+	char ip[16];
+	unsigned long port_num = 0;
+	size_t ip_len;
+
+	if (!url || strlen(url) > 80 || strncmp(url, "https://", 8) != 0)
+		return 0;
+	host = url + 8;
+	port = strchr(host, ':');
+	path = strchr(host, '/');
+	if (!port || !path || port > path || strcmp(path, "/cgi-bin/status.json") != 0)
+		return 0;
+	ip_len = (size_t)(port - host);
+	if (ip_len == 0 || ip_len >= sizeof(ip) || memchr(port + 1, ':', (size_t)(path - port - 1)))
+		return 0;
+	memcpy(ip, host, ip_len);
+	ip[ip_len] = '\0';
+	if (!acme_valid_rfc1918_ipv4(ip) || port + 1 == path)
+		return 0;
+	{
+		const char *p;
+		for (p = port + 1; p < path; p++) {
+			if (*p < '0' || *p > '9')
+				return 0;
+			port_num = port_num * 10 + (unsigned long)(*p - '0');
+			if (port_num > 65535)
+				return 0;
+		}
+	}
+	return port_num > 0;
 }
 
 static size_t json_escape(const char *in, char *out, size_t out_sz)
@@ -978,6 +1185,178 @@ static size_t write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
 	return add;
 }
 
+#define FLEET_MAX_BODY (256U * 1024U)
+
+typedef struct {
+	char *data;
+	size_t len;
+	int too_large;
+} fleet_body_t;
+
+static void acme_secure_clear(void *ptr, size_t len)
+{
+	volatile unsigned char *p = (volatile unsigned char *)ptr;
+	while (len--)
+		*p++ = 0;
+}
+
+static int fleet_read_token(char token[129])
+{
+	unsigned char raw[130];
+	size_t len, i;
+
+	memset(raw, 0, sizeof(raw));
+	memset(token, 0, 129);
+	len = fread(raw, 1, sizeof(raw), stdin);
+	if (ferror(stdin) || len == sizeof(raw))
+		goto invalid;
+	if (len > 0 && raw[len - 1] == '\n')
+		len--;
+	if (len < 8 || len > 128)
+		goto invalid;
+	for (i = 0; i < len; i++) {
+		if (raw[i] < 0x21 || raw[i] > 0x7e || raw[i] == '\'' || raw[i] == '"')
+			goto invalid;
+	}
+	if (!feof(stdin) && fgetc(stdin) != EOF)
+		goto invalid;
+	memcpy(token, raw, len);
+	token[len] = '\0';
+	acme_secure_clear(raw, sizeof(raw));
+	return 0;
+invalid:
+	acme_secure_clear(raw, sizeof(raw));
+	acme_secure_clear(token, 129);
+	return -1;
+}
+
+static size_t fleet_write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
+{
+	fleet_body_t *body = (fleet_body_t *)userdata;
+	size_t add;
+
+	if (size != 0 && nmemb > SIZE_MAX / size)
+		return 0;
+	add = size * nmemb;
+	if (add == 0)
+		return 0;
+	if (add > FLEET_MAX_BODY - body->len) {
+		body->too_large = 1;
+		return 0;
+	}
+	memcpy(body->data + body->len, ptr, add);
+	body->len += add;
+	body->data[body->len] = '\0';
+	return add;
+}
+
+static void fleet_free_headers(struct curl_slist *headers)
+{
+	struct curl_slist *cur;
+	for (cur = headers; cur; cur = cur->next) {
+		if (cur->data)
+			acme_secure_clear(cur->data, strlen(cur->data));
+	}
+	curl_slist_free_all(headers);
+}
+
+static int cmd_peer_get(const char *url, const char *pin)
+{
+	char token[129], auth[160];
+	char *body_data = NULL;
+	fleet_body_t body;
+	struct curl_slist *headers = NULL;
+	CURL *curl = NULL;
+	CURLcode curl_rc;
+	long http_code = 0;
+	const char *error = "connection_failed";
+	int result = 1;
+
+	memset(token, 0, sizeof(token));
+	memset(auth, 0, sizeof(auth));
+	memset(&body, 0, sizeof(body));
+	if (!acme_valid_peer_url(url) || !acme_valid_spki_pin(pin)) {
+		printf("{\"_i29acme_error\":\"invalid_request\"}\n");
+		return 2;
+	}
+	if (fleet_read_token(token) != 0) {
+		printf("{\"_i29acme_error\":\"invalid_token\"}\n");
+		return 2;
+	}
+	if (snprintf(auth, sizeof(auth), "Authorization: Bearer %s", token) >= (int)sizeof(auth))
+		goto transfer_error;
+	headers = curl_slist_append(NULL, auth);
+	if (!headers)
+		goto transfer_error;
+	acme_secure_clear(auth, sizeof(auth));
+	body_data = (char *)calloc(FLEET_MAX_BODY + 1U, 1);
+	if (!body_data)
+		goto transfer_error;
+	body.data = body_data;
+	curl = curl_easy_init();
+	if (!curl)
+		goto transfer_error;
+
+#define FLEET_SETOPT(option, value) \
+	do { if (curl_easy_setopt(curl, option, value) != CURLE_OK) goto transfer_error; } while (0)
+	FLEET_SETOPT(CURLOPT_URL, url);
+	FLEET_SETOPT(CURLOPT_USERAGENT, "i29acme/1.1 (Tenda-i29-Pro)");
+	FLEET_SETOPT(CURLOPT_CONNECTTIMEOUT, 4L);
+	FLEET_SETOPT(CURLOPT_TIMEOUT, 4L);
+	FLEET_SETOPT(CURLOPT_NOSIGNAL, 1L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	FLEET_SETOPT(CURLOPT_PROTOCOLS_STR, "https");
+#else
+	FLEET_SETOPT(CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
+	FLEET_SETOPT(CURLOPT_SSL_VERIFYPEER, 0L);
+	FLEET_SETOPT(CURLOPT_SSL_VERIFYHOST, 0L);
+	FLEET_SETOPT(CURLOPT_PINNEDPUBLICKEY, pin);
+	FLEET_SETOPT(CURLOPT_PROXY, "");
+	FLEET_SETOPT(CURLOPT_FOLLOWLOCATION, 0L);
+	FLEET_SETOPT(CURLOPT_FAILONERROR, 1L);
+	FLEET_SETOPT(CURLOPT_HTTPGET, 1L);
+	FLEET_SETOPT(CURLOPT_HTTPHEADER, headers);
+	FLEET_SETOPT(CURLOPT_WRITEFUNCTION, fleet_write_cb);
+	FLEET_SETOPT(CURLOPT_WRITEDATA, &body);
+	curl_rc = curl_easy_perform(curl);
+	if (body.too_large) {
+		error = "response_too_large";
+		goto transfer_error;
+	}
+	if (curl_rc == CURLE_SSL_PINNEDPUBKEYNOTMATCH) {
+		error = "fingerprint_mismatch";
+		goto transfer_error;
+	}
+	if (curl_rc != CURLE_OK || curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code) != CURLE_OK ||
+	    http_code != 200)
+		goto transfer_error;
+	if (body.len == 0)
+		goto transfer_error;
+	if (fwrite(body.data, 1, body.len, stdout) != body.len)
+		goto transfer_error;
+	if (body.data[body.len - 1] != '\n')
+		putchar('\n');
+	result = 0;
+	goto cleanup;
+
+transfer_error:
+	printf("{\"_i29acme_error\":\"%s\"}\n", error);
+#undef FLEET_SETOPT
+cleanup:
+	if (curl)
+		curl_easy_cleanup(curl);
+	if (headers)
+		fleet_free_headers(headers);
+	if (body_data) {
+		acme_secure_clear(body_data, body.len);
+		free(body_data);
+	}
+	acme_secure_clear(token, sizeof(token));
+	acme_secure_clear(auth, sizeof(auth));
+	return result;
+}
+
 typedef struct {
 	long http_code;
 	char *body;
@@ -1252,6 +1631,10 @@ static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 {
 	mbedtls_x509_crt crt;
 	char info[2048];
+	uint8_t hash[32];
+	char b64[45];
+	const uint8_t *spki;
+	size_t spki_len;
 	int rc;
 
 	memset(ci, 0, sizeof(*ci));
@@ -1273,6 +1656,16 @@ static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 		return -1;
 	}
 	acme_collect_crt_sans(&crt, ci);
+	if (!crt.tbs.p || acme_extract_spki_der(crt.tbs.p, crt.tbs.len, &spki, &spki_len) != 0 ||
+	    mbedtls_sha256_ret(spki, spki_len, hash, 0) != 0 ||
+	    acme_base64_encode(hash, sizeof(hash), b64, sizeof(b64)) != 44) {
+		mbedtls_x509_crt_free(&crt);
+		ci->ok = 0;
+		snprintf(ci->error, sizeof(ci->error), "Cannot extract certificate SPKI fingerprint");
+		return -1;
+	}
+	snprintf(ci->spki_sha256, sizeof(ci->spki_sha256), "sha256//%s", b64);
+	memset(hash, 0, sizeof(hash));
 	mbedtls_x509_crt_free(&crt);
 	return 0;
 }
@@ -1298,7 +1691,7 @@ static void write_status_json(const char *path, const char *stage, const char *a
 
 static void print_cert_info_json(const acme_cert_info_t *ci)
 {
-	char esub[384], eiss[384], esan[384], enb[64], ena[64], eerr[256];
+	char esub[384], eiss[384], esan[384], enb[64], ena[64], epin[64], eerr[256];
 
 	if (!ci->ok) {
 		json_escape(ci->error, eerr, sizeof(eerr));
@@ -1310,9 +1703,11 @@ static void print_cert_info_json(const acme_cert_info_t *ci)
 	json_escape(ci->san_line, esan, sizeof(esan));
 	json_escape(ci->not_before, enb, sizeof(enb));
 	json_escape(ci->not_after, ena, sizeof(ena));
+	json_escape(ci->spki_sha256, epin, sizeof(epin));
 	printf("{\"ok\":true,\"subject\":\"%s\",\"issuer\":\"%s\",\"san\":\"%s\","
-	       "\"not_before\":\"%s\",\"not_after\":\"%s\",\"days_left\":%d,\"self_signed\":%s}\n",
-	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false");
+	       "\"not_before\":\"%s\",\"not_after\":\"%s\",\"days_left\":%d,\"self_signed\":%s,"
+	       "\"spki_sha256\":\"%s\"}\n",
+	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false", epin);
 }
 
 static int load_config(acme_cfg_t *cfg)
@@ -2267,10 +2662,16 @@ int main(int argc, char **argv)
 		print_cert_info_json(&ci);
 		return rc;
 	}
+	if (strcmp(cmd, "peer-get") == 0 && argc != 4) {
+		printf("{\"_i29acme_error\":\"invalid_request\"}\n");
+		return 2;
+	}
 
 	curl_global_init(CURL_GLOBAL_DEFAULT);
 
-	if (strcmp(cmd, "self-test") == 0) {
+	if (strcmp(cmd, "peer-get") == 0) {
+		rc = cmd_peer_get(argv[2], argv[3]);
+	} else if (strcmp(cmd, "self-test") == 0) {
 		int staging = (argc >= 3 && strcmp(argv[2], "--staging") == 0) ? 1 : 0;
 		rc = cmd_self_test(staging);
 	} else if (strcmp(cmd, "issue") == 0) {
@@ -2280,7 +2681,7 @@ int main(int argc, char **argv)
 		int force = (argc >= 3 && strcmp(argv[2], "--force") == 0) ? 1 : 0;
 		rc = cmd_issue_or_renew(force);
 	} else {
-		fprintf(stderr, "Usage: i29acme <version|cert-info [pem]|self-test [--staging]|issue [--force]|renew [--force]>\n");
+		fprintf(stderr, "Usage: i29acme <version|cert-info [pem]|peer-get <https-url> <sha256//base64-pin>|self-test [--staging]|issue [--force]|renew [--force]>\n");
 		rc = 2;
 	}
 

@@ -1,6 +1,6 @@
 # Fleet TLS Certificate Pinning Design (T14)
 
-Status: **approved with the changes below (lead review, 2026-12-14)** — open for implementation.
+Status: **approved with the changes below (lead review, 2026-12-14); source implementation complete, MIPS package and router-VM verification pending.**
 
 ## Lead review — decisions (supersede the sections below where they differ)
 
