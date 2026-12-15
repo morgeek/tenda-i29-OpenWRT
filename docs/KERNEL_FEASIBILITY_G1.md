@@ -18,7 +18,7 @@ are *absence of evidence*, not proof. Verdict to be revisited when the items in 
 - `.scd` files are logger databases, never loaded.
 - **Revised estimate: about 3 weeks (2.5–4) to beaconing radios.** This is a protocol port, not a rename. The `mtlk.ko` disassembly (`WAV600_GEN6B_STUDY.md` §6) pins the i29 to the **8.4.2 generation**: new IDs, 8.4.2 structs and CHI. The struct work is therefore a copy from public headers. Limit: one SSID per radio upstream |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
-| Kernel size | Run 2 (trim L1/L2) green, sizes to transcribe. **`flash_flash` settled** (env A and B, `docs/raw/2026-12-14/T21_findings.md`): `sf probe 1 25000000; sf read ${loadaddr} 100000 200000; run addmisc; bootm ${loadaddr}`, a **fixed 2 MiB read** from `0x100000` | With the stock env, a kernel image > 2 MiB is truncated and `bootm` rejects it (data CRC). Two options. (a) Fit ≤ 2,097,152 B. (b) **One env edit** (`sf read … 100000 <larger>`, plus a matching rootfs offset in our DTS); this is the same kind of write as the TFTP test loop. Prototyping is unaffected (TFTP RAM boot) |
+| Kernel size | **Run 3 (`Device/tenda_i29`, 2026-12-15): L1 trim = 2,696,715 B (128.6 %), L2 trim + `-Os` = 2,287,111 B (109.1 %, 189,959 B over).** **`flash_flash` settled** (env A and B, `docs/raw/2026-12-14/T21_findings.md`): `sf probe 1 25000000; sf read ${loadaddr} 100000 200000; run addmisc; bootm ${loadaddr}`, a **fixed 2 MiB read** from `0x100000` | With the stock env, a kernel image > 2 MiB is truncated and `bootm` rejects it (data CRC). Two options. (a) Fit ≤ 2,097,152 B. (b) **One env edit** (`sf read … 100000 <larger>`, plus a matching rootfs offset in our DTS); this is the same kind of write as the TFTP test loop. Prototyping is unaffected (TFTP RAM boot) |
 | Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
 | i29 DTS | Facts gathered (`HARDWARE_MAP.md`); T22 Q5 to finish | Port mapping (switch L/R, GPHY mux) differs from the AX50 |
 
@@ -277,7 +277,21 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 | 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
 | 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
 | 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Delivered** — see the "U-Boot analysis (T21)" row below and [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) (guide: [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md)). |
-| 4 | **Size gate:** build the AX50 `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Done (stock config): does NOT fit** — 3,249,843 B = 155 % of 2 MiB. **Run 2 (trimmed i29 config, L1/L2) launched**, results pending. If still > 2 MiB: re-partition (needs `flash_flash`, T21). The run-1 `vmlinux.bin` measurement bug is fixed: the workflow now recomputes `vmlinux`+DTB → LZMA → uImage. |
+| 4 | **Size gate:** build the `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Run 3 done (49423162682, `Device/tenda_i29`, i29 DTS compiled by the kernel). The Wi-Fi + PAE gate passed.** uImage sizes (vmlinux+DTB, lzma):
+- stock AX50 config: 3,249,843 B (155 %);
+- L1 i29 trim: **2,696,715 B (128.6 %)**, with vmlinux 9,078,784 B and DTB 12,949 B;
+- L2 trim + `-Os`: **2,287,111 B (109.1 %, 189,959 B over)**.
+
+Images built:
+- sysupgrade: 7,930,127 B (54 % of 14 MiB);
+- rootfs: 5,127,150 B;
+- initramfs: 7,483,820 B, which unpacks to 13,814,421 B. It must therefore load at `0x84000000` (`M7_RAM_BOOT_TEST.md`).
+
+**Conclusion:** the kernel does not fit the stock 2 MiB read yet. There are two ways forward:
+- (a) an L3 trim of about 190 KB, which needs the per-subsystem table in the run's step summary;
+- (b) one env edit of `flash_flash` (`sf read … 100000 300000`). The `denx,uimage` split already places the rootfs after the kernel. This is the same kind of write as the RAM test.
+
+The RAM test (row 8) needs neither. |
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Topology **settled**: one dual-PCI chip, as on the AX50 (boot log). Card `0x61` rev E (AX50: rev F). |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. Inputs now available: live DTB (`EASY350 ANYWAN`, outside Git), GPIO/LED/port map. Still to add: the SSC/SPI NOR node. |
