@@ -70,12 +70,12 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T10 | `i29prod`: apply the existing Prometheus label escaping to **every** label | `i29prod` | S | **open** (partly done, see below) |
+| T10 | `i29prod`: apply the existing Prometheus label escaping to **every** label | `i29prod` | S | **implemented on `fix/audit-p0`; local ASan/UBSan pass, MIPS CI pending** |
 | T14 | Fleet polling: TLS certificate pinning instead of `--no-check-certificate` | rpcd + i29acme + UI | L | **open**, design approved with changes (lead review at the top of [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md)) |
 | T15 | Hardware validation of PR #2 and of the M6 packages | device | M | **open**, human 🔌 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
-| T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **open**, needs the maintainer's full `mtd0..mtd8` dump |
-| T23 | TLS client: test HTTPS **with verification** against the shipped CA bundle | web stack + tests | S | **open** |
+| T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **in progress**: checker and offline manifest pass on the existing full `mtd0`; JFFS2 path scan and final report review remain |
+| T23 | TLS client: test HTTPS **with verification** against the shipped CA bundle | web stack + tests | S | **test authored**; Linux/QEMU A/B execution pending (Docker/QEMU unavailable locally) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -93,10 +93,8 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 
 ### T10 — `i29prod`: Prometheus label escaping
 - **Files:** `src/i29prod/i29prod.c` (`write_prom_file`), `src/i29prod/test_i29prod.c`.
-- **Already there:** `fputs_prom_esc()` escapes `\`, `"` and newline, and is unit-tested. It is used for `i29_wifi_stations_count` only (`band`, `ifname`, `ssid`).
-- **Remaining:** the other metrics print `band`, `ifname`, `mac`, `ip`, `port`, `role` and `iface` with a raw `%s`. Low risk: these values come from the kernel or the admin's config, not from Wi-Fi clients.
-- **Expected:** use the helper for every label value that is not a literal.
-- **Acceptance:** a unit test that writes the file with a hostile `ifname` and finds it escaped in every metric; existing tests unchanged.
+- **Implemented on `fix/audit-p0`:** `fputs_prom_label()` now applies the existing `\`, `"` and newline escaping to every dynamic label in switch, radio, station and network-interface metrics.
+- **Coverage:** a writer-level unit test feeds hostile values into those fields and checks the emitted metric lines. Local result: `25/25 suites, ASan/UBSan clean`; MIPS CI remains pending.
 
 ### T14 — Fleet polling TLS pinning
 - **Files:** rpcd `manageFleetPeers` / `pollFleetPeers` / `manageNeighbors` (`sync_fleet`), `src/acme/i29acme.c` (+ tests), `www/pro/app.js` + `i18n.js` (Fleet UI), `tests/vm/router_vm_test.py`.
@@ -135,12 +133,14 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 ### T22 — Full dump: preservation, decoding and remaining questions
 - **Files:** new `docs/FULL_DUMP_ANALYSIS.md`, new `tools/dump_check.py`, new `tests/test_dump_check.py`. The dump and everything extracted from it stay **outside** the repository; secrets and MACs are masked.
 - **Expected / acceptance:** everything in [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md). Q1–Q4 are already answered; what remains is the verified manifest, the per-device data inventory, the restore matrix, Q5–Q8, and the tool with a synthetic test.
+- **Current input:** `../mtd_backups_20261212/mtd0_full_16m.bin` is a full 16 MiB image; the matching `mtd1`–`mtd4`/`mtd8` slices and SHA-256 sidecar are present. The checker verifies them. No `.a`/`.b` double reads or overlay tar are in the input; the JFFS2 path/size scan remains open.
+- **Current report:** [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) records the manifest, static Q1–Q8 findings and recovery matrix; it also lists the remaining offline review items.
 
 ### T23 — TLS client with verification
 - **Files:** `tests/integration/ubus_stack_ab.sh` and/or `tests/vm/router_vm_test.py`; `tools/build_ubus_stack.sh` only if a fix is needed.
 - **Problem:** every HTTPS client test uses `--no-check-certificate`, so nothing proves that the new `libustream-ssl` loads the shipped CA bundle. Upstream `__ustream_ssl_add_ca_crt_file()` rejects the **whole** bundle when a single root cannot be parsed. The former in-tree port tolerated that (`d445be6`); the tolerance was lost when the web stack was swapped (`858d9df`).
 - **Why it is not urgent:** the new mbedtls build enables P-521, and the committed 2026 bundle has one P-521 root and no Brainpool root (static check, 2026-12-15). Another bundle could still break verification for webhooks and `uclient-fetch`.
-- **Expected:** a test where `uclient-fetch` validates a server signed by a local CA placed in the shipped bundle, and refuses it without that CA. Then decide whether to carry `d445be6` as a patch in `build_ubus_stack.sh` (this changes the committed `.ipk`).
+- **Implemented in the A/B harness:** the server uses a local CA; `uclient-fetch` must fail before that CA is appended to the shipped bundle and succeed after. These two checks are required failures even though the harness keeps its two known QEMU-only KOs non-fatal. Linux/QEMU execution is still required; decide on the `d445be6` patch from that result.
 
 ---
 
