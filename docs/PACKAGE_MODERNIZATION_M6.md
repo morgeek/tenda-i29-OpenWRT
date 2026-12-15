@@ -171,8 +171,14 @@ and no `/rom` file is shadowed:
   The new `.ipk` set is 511 KB compressed (versus 313 KB replaced): the libraries no longer come from `/rom`.
 
 **Open:**
-- **CI:** `build-ubus-stack.yml` reruns the build and the gates, then the router VM test with the swapped set.
-  The VM test now also checks the LuCI login page, the `luci-rpc`/`file`/`uci`/`iwinfo` plugins and cgi-io.
+- **CI green** (`build-ubus-stack.yml`, run 49485641455): build, gates, then the **router VM test with the swapped set**,
+  on OpenWrt 19.07.1 malta-be (ubusd 2019-12-27) with `deploy_pro_stack.sh --ap-mode --harden`. Checks:
+  - the 2FA gate through `/ubus` and the forged `ubus_rpc_session`;
+  - HTTPS `:443`, `/pro/`, and the LuCI login page (CGI plus the 403 login challenge through uhttpd);
+  - `luci-rpc` netlink, rpcd `file`/`uci`/`iwinfo`, cgi-io;
+  - backup/restore, Config Guard, and the i29prod sniffers.
+
+  Same results with the old stack (local A/B in two VMs).
 - **Swap in `packages/`:** a maintainer decision (`python3 tools/ubus_stack.py swap --packages-dir packages --new DIR`),
   then T15 on the hardware: LuCI login, `/pro/`, 2FA, Wi-Fi pages.
 - **libustream-ssl size:** 381 KB uncompressed (299 KB for the current build), with the OpenWrt 25.12 mbedtls options.
