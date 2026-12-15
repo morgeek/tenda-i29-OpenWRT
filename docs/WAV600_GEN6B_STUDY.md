@@ -233,3 +233,116 @@ MIB/ACTIVATE bring-up is gone, so the "unchanged" scenario is ruled out (confide
 - Content of `HwRegs/WAVE600B/*` and `StatisticsDb_t_wave600b` (not diffed); the first-boot register/MemoryMap differences of section 2.
 - Whether the AX50 (community) firmware really is a later 8.4.1-lineage build: inferred from ID matches only; its binary was not inspected.
 - `mtlk.ko` was not searched for `.scd`/`checksum` strings (no `strings` tool); that conclusion rests on the vendor build tree.
+
+## 6. mtlk.ko disassembly (struct generation, IDs, bring-up)
+
+Date: 2026-12-15. Method: static disassembly of the stock i29 `mtlk.ko` (driver 6.1.0, MIPS32 BE, `.symtab` + `.rel.text` present; Python capstone + pyelftools in a throw-away container). Payload sizes read from the `man_entry` fields written after `mtlk_txmm_msg_init_with_empty_data` (id = halfword at +0, payload ptr at +4, payload size = halfword at +8). Header struct sizes computed with `mips-linux-gnu-gcc` (o32, big-endian, packed as declared) from `mhi_umi.h` of `ugw_8.4.2` and `ugw-8.5.2`, other headers from the `ugw-8.5.2-cleanup` clone. Sanity check of that method: all 8.4.2 sizes match the stock sizes (below), so the borrowed dependency headers are not distorting anything. 8.4.2, hotfix and 8.4.2-cleanup `mhi_umi.h`/`shram.h` are byte-identical. Many static functions have no symbol (gaps between named functions); those are identified by their message ID and strings. Nothing was run on hardware; no vendor binary or disassembly is in the repo.
+
+Verdict: **the i29 (FW 6.1.1.72, driver 6.1.0) is 8.4.2 generation: new message numbering, 8.4.2 struct layouts, 8.4.2 CHI layout. Not 8.5.2, not 8.4.1.**
+
+### 6.1 Q1 struct generation (confidence: high)
+
+Stock payload size = constant stored to `man_entry` size field (or memset length) at the send site. Rows where 8.4.2 and 8.5.2 differ:
+
+| Message | ID | Stock bytes (site) | 8.4.2 | 8.5.2 | Fits |
+|---|---|---|---|---|---|
+| UMI_SET_BSS | 0x413 | 68 (`mtlk_core_set_bss`, `core_on_rcvry_configure`) | 68 | 72 | 8.4.2 |
+| UMI_ADD_VAP | 0x411 | 71 (`mtlk_mbss_send_vap_activate` +0x700, `wave_radio_calibrate`) | 71 | 68 | 8.4.2 |
+| UMI_SET_KEY | 0x402 | 58 (`_core_set_umi_key`) | 58 | 60 | 8.4.2 |
+| UMI_CALIBRATE_PARAMS | 0x43a | 44 (`send_calibrate`) | 44 | 72 | 8.4.2 |
+| UMI_SET_WMM_PARAMETERS | 0x405 | 34 | 34 | 36 | 8.4.2 |
+| UMI_802_1X_FILTER | 0x42d | 5 (`_mtlk_send_filter_req`) | 5 | 8 | 8.4.2 |
+| UMI_MULTICAST_ACTION | 0x43d | 7 (`mtlk_core_mcast_notify_fw`) | 7 | 8 | 8.4.2 |
+| UMI_NFRP_CONFIG | 0x470 | 2 (`wave_core_set_nfrp_cfg`) | 2 | 4 | 8.4.2 |
+| UMI_UNSOLICITED_SET | 0x47c | 16 (`_wave_unsolicited_frame_template_push`) | 16 | 12 | 8.4.2 |
+| UMI_HDK_USER_DEMAND | 0x419 | 16 | 16 | 8 | 8.4.2 |
+| UMI_TS_VAP_CONFIGURE | 0x44c | 12; fields stored at vapId@1, enableBa@2, amsdu@3, windowSize@4, Status@8 | 12, same order | 12, windowSize@0 | 8.4.2 (field order) |
+| CHI `VECTOR_AREA` | - | memset 0x1b8 (440), card-cfg ext at +0x198 | 0x1b8 | 0x208 | 8.4.2 |
+
+Same size in both generations (not discriminating): UMI_STA_ADD 0x425 = 128 (memset 0x80; rssi stored at +0x7b, matches both layouts), UMI_SET_ANTENNAS 0x40d = 4 (status/reserved bytes zeroed), UMI_BF_MODE_CONFIG 0x453 = 4, UMI_HDK_SET_ANTENNA_REQ 0x464 = 8, UMI_ENABLE_RADIO 0x443 = 8, UMI_HW_DEPENDENT_CONFIG 0x40f = 16, UM_SET_CHAN_PARAMS 0x40b = 216, tpcAntParams 0x435 = 200, UMI_HDK_CONFIG 0x437 = 27, UMI_SET_REG_DOMAIN_CONFIG 0x46e = 4, UMI_ATF_QUOTAS 0x45f = 564, UMI_STATIC_PLAN_CONFIG 0x460 = 192, PLATFORM_TABLE 0x43f = 8. `UMI_MBSS_PRE_ACTIVATE` 0x439 is sent with 16 bytes (`mtlk_get_umi_mbss_pre_activate_size`). 11 discriminating structs, all 8.4.2, none 8.5.2. Residual risk: struct fields of equal size could still differ from the 8.4.2 header; checked field-by-field only for TS_VAP, STA_ADD (rssi) and SET_ANTENNAS.
+
+PLATFORM_DATA_FIELDS (0x43e): payload size is `nfields * 4` (variable, up to 64 words = 0x100); Status byte read at payload+0x100. Struct is 260 B in both generations.
+
+### 6.2 Q2 message IDs (confidence: high, NEW numbering confirmed)
+
+`mtlk_hw_psdb_send_fields`: `addiu $v1,$zero,0x43e` at +0x40 then `sh $v1,0($v0)` (man_entry->id) at +0x94, i.e. 0x043E = `UM_MAN_PLATFORM_DATA_FIELDS_REQ` (new numbering; old would be 0x0457). Same pattern in 121 send sites (script over the whole `.text`, ID constant + size halfword on the same base register). Function -> ID, all equal to `UMI_Msgs` index + 0x400 of `ugw_8.4.2`:
+
+| Function (stock symbol) | ID | Name |
+|---|---|---|
+| `mtlk_hw_psdb_send_fields` / `_send_table` | 0x43e / 0x43f | PLATFORM_DATA_FIELDS / PLATFORM_TABLE |
+| `mtlk_efuse_eeprom_load_to_hw` | 0x440 / 0x441 / 0x442 | SET_AFE_CALIBRATION_DATA / RFIC_CALIBRATION_DATA / RSSI_CAL_PARAMS (variable length: 1 length byte + data, so not size-discriminating) |
+| `mtlk_mbss_send_vap_activate` | 0x439, 0x411 | MBSS_PRE_ACTIVATE, ADD_VAP |
+| `mtlk_core_set_bss` | 0x413 | SET_BSS |
+| `wave_radio_calibrate` | 0x411, 0x412 | ADD_VAP (calibration VAP), REMOVE_VAP |
+| `core_cfg_send_set_chan` | 0x40b | SET_CHAN |
+| `_mtlk_mmb_send_hw_dep_cfg` | 0x40f | HW_DEPENDENT_CONFIG |
+| `mtlk_hw_send_hdk_antennas_config`, `mtlk_hw_send_hdk_prepare_ant_config` | 0x464, 0x465 | HDK_SET_ANT_CONFIG, HDK_PREPARE_ANT_CONFIG |
+| `wave_progmodel_load` | 0x40e | DOWNLOAD_PROG_MODEL_PERMISSION |
+| `wave_radio_read_hdk_config` | 0x437 | HDK_CONFIG |
+| `core_cfg_country_code_set` | 0x46e | SET_REG_DOMAIN_CONFIG |
+| `mtlk_core_cfg_send_active_ant_mask` | 0x40d | SET_ANTENNAS |
+| unnamed "EnableRadio FW request" handler | 0x443 | ENABLE_RADIO |
+| `mtlk_hw_mmb_stop_card_finalize` (teardown) | 0x407 | SW_RESET_MAC (exists, see 6.5) |
+| unnamed data-path step | 0x408 | DATA_PATH_INIT (88 B) |
+| `_mtlk_mmb_send_fw_log_severity` | 0x620 | DBG class: LOGGER_SET_SEVERITY (12 B) |
+| `core_ap_remove_sta`, `core_remove_sid` | 0x426, 0x42a | STA_REMOVE, REMOVE_SID |
+
+Full table: generate from `ugw_8.4.2` `_UMI_Msgs` (128 entries, `UMI_TOTAL_NUM_MSGS` 0x47e-0x400 = 126 requests). No ID of the old numbering (0x041F ADD_VAP, 0x0421 SET_BSS, 0x0457 ...) is used anywhere.
+
+### 6.3 Q3 CHI extension IDs (confidence: high for IDs and layout; medium for the unread caps extensions)
+
+The stock driver does not look extensions up by ID. It uses the fixed 8.4.2 `VECTOR_AREA` (0x1b8 bytes at `hw+0x5d0`, byte-swapped copy of the shared-RAM area) and, in the `HW_WAIT_CHI_MAGIC` check, validates `{magic 0xBEADFEED, id, size}` of six extensions in fixed order:
+
+| Extension | ID checked | Data size |
+|---|---|---|
+| CALIBR | 1 | 12 |
+| MIPS_CONTROL | 2 | 4 |
+| LOGGER | 3 | 8 |
+| LOGGER_BUF_INFO | 6 | 24 |
+| FRAGMENTATION_RING | 7 | 8 |
+| DEBUG | 8 | 12 |
+
+Offsets match the 8.4.2 `shram.h` exactly (basic 0xec, calibr +0xec, ..., card-config +0x198, total 0x1b8). The stations/vaps caps extensions (IDs 4, 5) are not in the check table; their consumers were not located. **Card configuration: ID 9**, written by the HOST before firmware load (header magic 0xBEADFEED, id 9, size 0x14, 5 data words: band cfg, PCIe cfg, platform type, master VAP id band0/band1), then the whole 0x1b8 block is copied to shared RAM (step `HW_CHI_INIT` precedes `HW_LOAD_FIRMWARE`; tying that writer to the step name is inferred). **No stats-manager extension exists** (ID 7 = fragmentation ring, 8 = debug); the community IDs 12/7 are an AX50-firmware artefact. The 8.5.2 extra extension (ID 10, WHM buffers; `VECTOR_AREA` 0x208) is absent.
+
+### 6.4 Q4 bring-up sequence (R = read in code, I = inferred)
+
+Phase A, driver probe (`mmb_drv INIT` step table, R, from STARTCTRL strings + call order):
+
+| # | Step | UMI messages |
+|---|---|---|
+| 1 | HW_CARD_INIT, PCI IRQ alloc, tasklets, MAC_RESET | none (R) |
+| 2 | `mtlk_hw_mmb_start_card`: POWER_ON, BIST_READ, INIT_PLL, CHI_INIT, LOAD_FIRMWARE, RUN_FIRMWARE, WAIT_CHI_MAGIC (6.3 check), rings (FifoQ/DAT/MAN/DBG/BSS, TX/RX), RX buffers, CALIBRATION_CACHE (uses `pPsdProgmodelAddress`), MIPS_CONTROL, FW_LOGGER | none (R) |
+| 3 | `wave_radio_init` (host objects, VAP/netdev create), TXMM_INIT, TXDM_INIT | none (R) |
+| 4 | `mtlk_hw_mmb_start_card_finalize`: TXMM start, TXDM start, DATA_PATH_REGISTER, DATA_PATH, HW_DEP_CFG, FW_LOG_SEVERITY, RX_PEND_TIMER, STATISTICS | DATA_PATH_INIT 0x408 (I: step), HW_DEP_CFG 0x40f, 0x620 (R) |
+| 5 | `wave_radio_init_finalize` (vap start, antenna cfg update) | none (R) |
+| 6 | `wave_radio_calibrate` ("Pre-calibration"): progmodel download, CCA threshold, efuse/eeprom data, PSDB, HDK ant, temporary VAP, calibrate per width, remove VAP | 0x40e; ProgModel_* data written through CCR, not UMI (R); CCA_TH 0x44f; AFE 0x440, RFIC 0x441, RSSI cal 0x442; PLATFORM_DATA_FIELDS 0x43e, PLATFORM_TABLE 0x43f x N; HDK_SET_ANT_CONFIG 0x464; ADD_VAP 0x411 (71 B); CALIBRATE 0x43a (I: inside the 20/40/80/160 MHz loops, callers unresolved); REMOVE_VAP 0x412 |
+| 7 | RCVRY_INIT_FINALIZE, BSS_TX_TIMER | none |
+
+Phase B, first VAP up (hostapd start; R unless noted): `core_cfg_set_chan` -> if core stopped `mtlk_mbss_send_vap_activate` [PRE_ACTIVATE 0x439, 16 B, only if needed] -> net state ACTIVATING -> ADD_VAP 0x411 (BSSID from PDB, basic rates) -> `core_cfg_set_tx_power_limit` (host) -> `core_cfg_send_set_chan`: `mtlk_core_radio_enable_if_needed` (ENABLE_RADIO 0x443, lazy: only when radio mode is OFF) -> SET_CHAN 0x40b (216 B). Then `mtlk_core_set_bss` SET_BSS 0x413 (68 B, from start_ap/change_bss, I), beacon template 0x427 via `wave_beacon_man_beacon_set` (I, size not measured), per station STA_ADD 0x425 (128 B). Optional config pushed after activation (order from `core_on_rcvry_configure`, R): aggregation (TS_VAP 0x44c), admission capacity, radar indication 0x444, test bus 0x447, agg rate limit 0x445, MU OFDMA BF 0x47d, max MPDU 0x452, AMSDU, MU operation 0x44e, RTS mode 0x451, BF mode 0x453, SSB 0x456, freq jump 0x45a, PD threshold 0x468, restricted AC 0x469, fast drop 0x46a, CCA adapt 0x458, coex 0x45e, power limit, duty cycle 0x471/0x449, TXOP 0x45c, retry limit 0x479, active antenna mask 0x40d.
+
+There is no SET_MIB / GET_MIB / ACTIVATE / VAP_DB / GET_MAC_VERSION. Stock function bodies for `core_cfg_set_chan`, `mtlk_mbss_send_vap_activate` and `mtlk_core_radio_enable_if_needed` match `core.c`/`core_config.c` of 8.5.2 in order, so the 8.5.2 sources are a usable reference for Phase B; the one ordering difference found: on 6.1.0 the progmodel is loaded in `wave_radio_calibrate` (Phase A), while 8.5.2 moved it into `mtlk_mbss_send_vap_activate`.
+
+### 6.5 Q5 and extras
+
+| Item | Result | Conf. |
+|---|---|---|
+| `.scd`, `shared_header_checksum`, `fw_signed_header` / secure boot strings in mtlk.ko | none (string section searched for `scd`, `checksum`, `signed`, `secure`; only EEPROM checksum text exists) | high |
+| Firmware file names requested | `ap_ram_%s%s%s_%s_phy.bin`, `host_interface_%s%s.bin`, `rx_handler_%s%s.bin`, `tx_sender_%s%s.bin`, `ProgModel_%s_%s%s.bin`, `cal_wlan%d.bin`, `PSD.bin` (also `tx_sender_%s.bin`, `rx_handler_%s.bin`) | high |
+| FW interface version gate at start-up | none: the version word is only printed (`base release %u, curr.release %u`, `hw_get_fw_version` extracts the `FW_` string); the only structural gate is the CHI magic + extension ID/size table of 6.3 | medium (indirect calls not all traced) |
+| SW_RESET_MAC 0x407 and DATA_PATH_INIT 0x408 | exist in the new numbering and the stock sends them (stop path / data-path step): correction of the 5.2 statement that SW_RESET_MAC and DATA_PATH_INIT are gone | high |
+| Driver identity | `6.1.0_bp.0.27.<git sha>.PcieG6.Release`, build path `iwlwav-driver-uci-release-6.1.0` | high |
+
+Not determinable statically: field layouts of equal-size structs other than the three checked (probe: dump one `UMI_STA_ADD`/`UMI_SET_BSS` payload from the stock driver with `mtlk_dump` enabled, or run the port and compare firmware CFM status), the exact point where DATA_PATH_INIT and CALIBRATE are sent (needs a UART message trace), the caps extensions (IDs 4, 5), and stats DB layout (`StatisticsDb_t_wave600b`, still not diffed).
+
+### 6.6 Updated concrete changes (replaces the affected rows of 5.6)
+
+| File | Change |
+|---|---|
+| `wave600_ipc.h` | Message IDs = `ugw_8.4.2` `_UMI_Msgs` verbatim (confirmed, not just "new generation"). Keep SW_RESET_MAC 0x407 and DATA_PATH_INIT 0x408; drop only MIB/ACTIVATE/VAP_DB/GET_MAC_VERSION |
+| `wave600_ipc.h` structs | Take struct bodies from `ugw_8.4.2` `mhi_umi.h` (not 8.5.2): SET_BSS 68, ADD_VAP 71, SET_KEY 58, CALIBRATE 44, WMM 34, 802_1X 5, MULTICAST_ACTION 7, NFRP 2, UNSOLICITED 16, HDK_USER_DEMAND 16, TS_VAP with windowSize@4, STA_ADD 128. Add `_Static_assert(sizeof(...))` for each |
+| `wave600_chi.h`, `wave600_fw.c` | Replace ext-ID lookup by the fixed 8.4.2 `VECTOR_AREA` (0x1b8): host writes card-config ext (magic 0xBEADFEED, id 9, size 0x14) before FW load; validate the six extension headers of 6.3 after CHI magic; no stats-manager ext |
+| `wave600_umi.c` | Bring-up per 6.4: Phase A (0x40e, 0x44f, 0x440-0x442, 0x43e/0x43f, 0x464, temp ADD_VAP/CALIBRATE/REMOVE_VAP) and Phase B (PRE_ACTIVATE, ADD_VAP, lazy ENABLE_RADIO, SET_CHAN, SET_BSS); progmodel data via direct memory write after 0x40e |
+| `wave600_psdb.c`, `wave600_cal.h` | as 5.6, plus send `nfields*4` bytes (payload size follows the field count) |
+| rest of 5.6 | unchanged |
+
+Effect on 5.5: the "6+ weeks, neither 8.4.2 nor 8.5.2" branch is ruled out and the struct work is now a mechanical copy from one known header set; the bring-up design risk drops because 8.5.2 `core.c` mirrors the stock order. Estimate 3 weeks focused (range 2.5-4); the remaining unknowns are the same-size field layouts, `StatisticsDb_t_wave600b`, and hardware iteration cost.
