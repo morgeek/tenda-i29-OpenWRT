@@ -65,3 +65,27 @@ To support sibling **Intel GRX350/GRX550 + WAV500/WAV600** devices (e.g. similar
    - Abstract hardcoded interface names (`eth1` = `gswr` uplink, `eth0_4` = `gswl` LAN, `wlan2.1` / `wlan0.1` = main radios) behind UCI config options with auto-detected defaults matching **Tenda i29 V1.0**.
 3. **Zero-Regression Priority:**
    - Keep Tenda i29 V1.0 hardware paths as first-class compiled-in defaults so binary footprint remains `< 50 KiB` and zero extra flash dependencies are added.
+
+---
+
+## 4. Overall Platform Feasibility Summary (2026-12-15)
+
+Consolidated engineering assessment across the three modernization tracks as of `fix/audit-p0` (`3656c8c`):
+
+| Track | Feasibility | Current Status | Key Gates / Remaining Risks |
+|---|---|---|---|
+| **Out-of-tree kernel modules on stock `4.9.206`** (`src/kmod/i29_hello`) | **Proven** | `i29_hello.ko` (`1,744 B`, reproducible) loaded cleanly in RAM on live i29 V1.0 (`insmod rc=0`, `tainted=0`) | Must preserve `0x180`-byte `struct module` layout (`check_layout.py`); flash writes remain out of scope without UART/SPI backup |
+| **M6 — Userland & web stack modernization on `4.9.206`** (`PACKAGE_MODERNIZATION_M6.md`) | **High (ready for HW check)** | `BusyBox 1.37.0`, `zlib 1.3.2`, `libnl 3.12.0`, `ca-bundle 20261203`, and OpenWrt 25.12 web stack (`uhttpd`, `rpcd`, `cgi-io`) are CI-green and router-VM verified (`c64dd94`) | Live hardware checklist (**T15** of PR #2) not yet executed on the physical unit |
+| **M7 — Full Linux `6.12` + OpenWrt `25.12` port** (`KERNEL_FEASIBILITY_G1.md`, `WAV600_GEN6B_STUDY.md`) | **Technically feasible, multi-week R&D** | `xrx500` `6.12` image + `wave600` `gen6b` patch compile in CI (`f4fc603`), RAM TFTP boot runbook prepared (`M7_RAM_BOOT_TEST.md`) | Four blockers remain before daily-driver use (see below) |
+
+### M7 (`Linux 6.12`) Remaining Blockers
+
+1. **WAV600 `gen6b` (`8.4.2`) protocol port (`~2.5–4 weeks` estimated):** Not a simple firmware rename. The i29 `mtlk.ko` / firmware uses the `8.4.2` UMI numbering (without `SET_MIB`/`ACTIVATE`), requiring bring-up sequence adaptation; the upstream community `wave600_wifi` driver currently supports **1 SSID per radio**.
+2. **`mtd5` (`2 MiB`) kernel size ceiling:** With `-Os`, the `6.12` `uImage` currently builds at **`2,287,111 B` (`2.29 MB`, `109.1 %` of `2 MiB`, `+189,959 B` over)**. Because stock U-Boot `flash_flash` reads strictly `0x200000` (`2 MiB`) from `0x100000`, deploying to flash requires either trimming `~190 KiB` from the kernel or updating U-Boot `mtd2` env + DTS offsets.
+3. **i29 DTS & PAE offload parity:** GSWIP-L/GSWIP-R port mapping (PoE port, GPHY mux) differs from the reference Archer AX50, and `flow_offloading_hw` throughput vs stock `ppa_api.ko` is unmeasured.
+4. **UART-less safety:** TFTP RAM boot (`0x84000000`, PoE port) is documented in `M7_RAM_BOOT_TEST.md` but not yet run live; an external SPI clip backup is recommended before any persistent flash/env modification.
+
+### Practical Recommendation
+
+- **Short term (production-safe):** Complete **PR #2 + M6** hardware verification (**T15**) on stock `4.9.206` to deliver a modernized, audited stack with minimal bricking risk.
+- **Medium term (R&D):** Treat **M7 (`Linux 6.12`)** strictly as RAM/TFTP prototyping until `gen6b` radio bring-up and the `<= 2 MiB` kernel budget are solved.
