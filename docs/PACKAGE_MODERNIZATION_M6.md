@@ -89,7 +89,7 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 | Priority | Item | Why | Risk |
 |---|---|---|---|
 | **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none. **Done (packaging):** `packages/ca-bundle_20261203-1_all.ipk`, built from curl.se `cacert-2026-12-03.pem` (113 roots, sha256 pinned), reproducible, checked in CI (`build-ca-bundle.yml`). Not yet installed on hardware (T15) |
-| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist. **Built (§6, CI `build-ubus-stack.yml`):** uhttpd, rpcd, cgi-io, plugins and libustream-ssl from OpenWrt 25.12 on json-c 0.18 + libubox/libubus/libuci with versioned SONAMEs; A/B on the stock rootfs identical; `packages/` not swapped yet (maintainer decision, then T15). LuCI 22.03 kept (25.12 LuCI needs ucode) |
+| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist. **Built (§6, CI `build-ubus-stack.yml`):** uhttpd, rpcd, cgi-io, plugins and libustream-ssl from OpenWrt 25.12 on json-c 0.18 + libubox/libubus/libuci with versioned SONAMEs; A/B on the stock rootfs identical; **swapped in `packages/luci/` 2026-12-15** (maintainer go), CI checks the 23 `.ipk` are byte-identical to a fresh build; T15 pending. LuCI 22.03 kept (25.12 LuCI needs ucode) |
 | **1** | `busybox` 1.30.1 → **1.37.0** | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working. **Built (CI `build-busybox.yml`):** OpenWrt 25.12 patch set (17 security fixes), config = OpenWrt defaults + the 131 stock applets (`tools/busybox_stock_applets.txt`), checked under qemu-mips; 533,940 B vs 462,901 B stock; the stock package's scripts (`cron`, `sysntpd`, `telnet`…) kept byte-identical. Not yet on hardware (T15) |
 | 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | **zlib 1.3.2 and libnl 3.12.0 (core + genl) built with the ABI gate** (`tools/abi/*.syms` = stock exports). `ncurses`/`readline`: only consumer is `dwpal_cli` (Intel debug CLI), low value, baselines ready. Wi-Fi regression test needed (libnl) |
 | 2 | `curl` 7.66 → 8.x within `.so.4` | Outgoing TLS (ACME) | `i29acme` link check (board rule), `spdtst` |
@@ -179,8 +179,10 @@ and no `/rom` file is shadowed:
   - backup/restore, Config Guard, and the i29prod sniffers.
 
   Same results with the old stack (local A/B in two VMs).
-- **Swap in `packages/`:** a maintainer decision (`python3 tools/ubus_stack.py swap --packages-dir packages --new DIR`),
-  then T15 on the hardware: LuCI login, `/pro/`, 2FA, Wi-Fi pages.
+- **Swapped in `packages/luci/` (2026-12-15, maintainer go).**
+  - The 23 committed `.ipk` files are built with fixed paths (`WORK=/tmp/ubx`, SDK in `/tmp/openwrt-sdk`).
+  - CI rebuilds them and fails unless they are byte-identical (`ubus_stack.py verify-committed`).
+  - Next: T15 on the hardware (LuCI login, `/pro/`, 2FA, Wi-Fi pages).
 - **libustream-ssl size:** 381 KB uncompressed (299 KB for the current build), with the OpenWrt 25.12 mbedtls options.
   It can be trimmed (DES, CMAC, NIST_KW, extra curves) if flash runs short.
 - Leftover files of the old packages on an upgraded router (`/usr/lib/libiwinfo.so` becomes a link, `hardware.txt`) are harmless.

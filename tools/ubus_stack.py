@@ -440,21 +440,24 @@ def packages_after_swap(packages_dir: str):
     others: Dict[str, Tuple[Dict[str, bytes], Dict[str, str]]] = {}
     replaced_files: Dict[str, str] = {}
     seen = set()
+    vers = source_versions()
     for dirpath, _, names in os.walk(packages_dir):
         for n in sorted(names):
             if not n.endswith(".ipk"):
                 continue
             control, files, links = read_ipk(os.path.join(dirpath, n))
             pkg = control.get("Package", n)
+            if pkg in PACKAGES and control.get("Version") == package_version(pkg, vers):
+                seen.add(pkg)  # already the new build (packages/ swapped)
+                continue
             if pkg in REPLACED:
                 seen.add(pkg)
                 for rel in list(files) + list(links):
                     replaced_files[rel] = pkg
             elif pkg not in PACKAGES:
                 others[pkg] = (files, links)
-    missing = sorted(set(REPLACED) - seen)
-    if missing:
-        print(f"  note: not in {packages_dir}: {', '.join(missing)}")
+    if not seen:
+        print(f"  note: no web stack package in {packages_dir}")
     return others, replaced_files
 
 
@@ -468,7 +471,8 @@ def swap(packages_dir: str, new_dir: str, use_git: bool) -> List[str]:
     for dirpath, _, names in os.walk(packages_dir):
         for n in sorted(names):
             p = os.path.join(dirpath, n)
-            if n.endswith(".ipk") and read_ipk(p)[0].get("Package") in REPLACED:
+            # the old packages, and the new ones of an earlier swap (idempotent: CI rebuilds them)
+            if n.endswith(".ipk") and read_ipk(p)[0].get("Package") in set(REPLACED) | set(PACKAGES):
                 if use_git:
                     subprocess.run(["git", "rm", "-q", "--cached", p], check=True)
                 os.remove(p)
@@ -496,15 +500,37 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     sw.add_argument("--packages-dir", required=True)
     sw.add_argument("--new", required=True, help="directory with the new .ipk files")
     sw.add_argument("--git", action="store_true", help="also update the git index (CI checkout only)")
+    vc = sub.add_parser("verify-committed", help="the committed new .ipk files equal a fresh build")
+    vc.add_argument("--packages-dir", required=True)
+    vc.add_argument("--built", required=True)
     args = ap.parse_args(list(argv) if argv is not None else None)
 
     if args.cmd == "swap":
         removed = swap(args.packages_dir, args.new, args.git)
         print(f"removed {len(removed)}: {', '.join(removed)}")
-        missing = sorted(set(REPLACED) - {n.split('_')[0] for n in removed})
-        if missing:
-            print(f"ERR: replaced packages not found: {missing}")
+        names = {n.split('_')[0] for n in removed}
+        if not (set(REPLACED) <= names or set(PACKAGES) <= names):
+            print(f"ERR: {args.packages_dir} holds neither the old nor the new web stack: {sorted(names)}")
             return 1
+        return 0
+
+    if args.cmd == "verify-committed":
+        # Reproducibility gate: the committed .ipk files are byte-identical to this build.
+        import hashlib
+        built = {n: hashlib.sha256(open(os.path.join(args.built, n), "rb").read()).hexdigest()
+                 for n in os.listdir(args.built) if n.endswith(".ipk")}
+        committed = {}
+        for dirpath, _, names in os.walk(args.packages_dir):
+            for n in names:
+                if n.endswith(".ipk") and n.split("_")[0] in PACKAGES:
+                    committed[n] = hashlib.sha256(open(os.path.join(dirpath, n), "rb").read()).hexdigest()
+        bad = sorted(set(built) ^ set(committed)) + sorted(n for n in built if n in committed and built[n] != committed[n])
+        for n in sorted(built):
+            print(f"{built[n]}  {n}  {'same' if committed.get(n) == built[n] else 'DIFFERENT'}")
+        if bad:
+            print(f"ERR: committed web stack differs from this build: {bad}")
+            return 1
+        print(f"{len(built)} committed .ipk files are byte-identical to this build")
         return 0
 
     if args.cmd == "package":

@@ -24,7 +24,7 @@ Authoritative technical reference combining **static binary reverse engineering*
 
 - **Why `mips_24kc` fails with `Bus error` (`SIGBUS`):** OpenWrt 19.07.1 `mips_24kc` packages are built with `-mips16` (`e_flags = 0x74001005`, `EF_MIPS_ARCH_ASE_M16`). Because the i29's `MIPS interAptiv` CPU does not implement MIPS16e, `dnsmasq`, `iperf3`, and `https-dns-proxy` from `mips_24kc` immediately raise `Bus error` (`exit 138`).
 - **Working binary target:** OpenWrt 19.07.1 **`mips_mips32`** (`e_flags = 0x50001005`, big-endian `musl` soft-float, **0 % MIPS16**), plus custom CI-built `dropbear_2026.95-1_mips_mips32.ipk` and `libustream-mbedtls20150806_3.6.8-1_mips_mips32.ipk` (`e_flags = 0x70001005`, zero MIPS16, `-march=mips32 -mno-mips16`).
-- **Target feed for `libiwinfo`:** `19.07.1/targets/brcm63xx/generic/packages/` provides non-MIPS16 `libiwinfo20181126` and `libiwinfo-lua` (`mips_mips32`).
+- **`libiwinfo`:** formerly `libiwinfo20181126` + `libiwinfo-lua` from `19.07.1/targets/brcm63xx/generic/packages/` (non-MIPS16). Since 2026-12-15 the web stack (`libiwinfo20230701`, uhttpd, rpcd, libustream-ssl…) is built from OpenWrt 25.12 sources by `tools/build_ubus_stack.sh` (see `docs/PACKAGE_MODERNIZATION_M6.md` §6).
 
 ---
 

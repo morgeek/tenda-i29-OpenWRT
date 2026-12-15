@@ -5,7 +5,8 @@ name: Build the web stack (uhttpd, rpcd, cgi-io) on a side-by-side library famil
 # libubus/libuci with versioned SONAMEs, next to the frozen stock copies (tools/build_ubus_stack.sh).
 # Gates: tools/ubus_stack.py check (ELF, DT_NEEDED closure, no /rom shadowing, one library family
 # per process), then the router VM test with the swapped package set.
-# Artifact only: packages/ is not changed by this workflow.
+# packages/luci holds the same .ipk files (swapped 2026-12-15); the build job checks they are
+# byte-identical to a fresh build.
 
 permissions:
   contents: read
@@ -55,14 +56,15 @@ jobs:
           rm -f /tmp/sdk.tar.xz
 
       - name: Build (pinned sources, zero MIPS16)
-        run: SDK=/tmp/openwrt-sdk WORK="$RUNNER_TEMP/ubx" sh tools/build_ubus_stack.sh
+        # Fixed paths (same as the lead's local build): __FILE__ strings end up in the binaries.
+        run: SDK=/tmp/openwrt-sdk WORK=/tmp/ubx sh tools/build_ubus_stack.sh
 
       - name: Gates (ELF, DT_NEEDED closure, /rom shadowing, TLS, parity, one family per process)
-        run: python3 tools/ubus_stack.py check --root "$RUNNER_TEMP/ubx/root" --packages-dir packages
+        run: python3 tools/ubus_stack.py check --root /tmp/ubx/root --packages-dir packages
 
       - name: Package .ipk
         run: |
-          python3 tools/ubus_stack.py package --root "$RUNNER_TEMP/ubx/root" --out-dir dist
+          python3 tools/ubus_stack.py package --root /tmp/ubx/root --out-dir dist
           (cd dist && sha256sum *.ipk)
           {
             echo "## Web stack (OpenWrt 25.12 sources)"
@@ -72,6 +74,10 @@ jobs:
             for f in dist/*.ipk; do echo "| \`$(basename "$f")\` | $(stat -c %s "$f") |"; done
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=web stack::$(ls dist/*.ipk | wc -l) packages, $(du -cb dist/*.ipk | tail -1 | cut -f1) B; gates passed"
+          echo "::notice title=web stack sha256::$(cd dist && sha256sum *.ipk | awk '{printf "%s %s / ", substr($1,1,16), $2}')"
+
+      - name: Reproducibility (committed packages/ = this build)
+        run: python3 tools/ubus_stack.py verify-committed --packages-dir packages --built dist
 
       - name: Upload .ipk artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -94,7 +100,7 @@ jobs:
           name: ubus-stack-ipk
           path: ${{ runner.temp }}/ubus-stack
 
-      - name: Swap the web stack packages (this checkout only)
+      - name: Put this build's web stack into packages/ (this checkout only)
         run: python3 tools/ubus_stack.py swap --packages-dir packages --new "$RUNNER_TEMP/ubus-stack" --git
 
       - name: Cross-build i29prod (Docker builder image)

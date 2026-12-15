@@ -17,6 +17,13 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - Web UI: the password-only session waiting for its 2FA code is destroyed when the page is closed.
 - CI supply chain: actions pinned by SHA (Node 24), esbuild pinned, all downloads checksum-verified.
 
+- **Web stack modernized (M6):** uhttpd, rpcd and their plugins, cgi-io, uclient-fetch, libustream-ssl and the LuCI C modules are rebuilt from OpenWrt 25.12 sources.
+  - They run on json-c 0.18 and libubox/libubus/libuci of 2025-2026. Before, they ran on the stock 2020 libubox and json-c 0.12.1, which has CVE-2020-12762, and both parse what `/ubus` receives.
+  - The new libraries have versioned SONAMEs and install next to the frozen `/rom` copies. No stock file is shadowed, and no process loads two copies of a library.
+  - Init scripts and configs are unchanged.
+  - Verified: router VM test in CI, and an A/B test on the factory rootfs with the stock `ubusd`. Hardware test (T15) pending.
+  - On an upgraded router, the old `libiwinfo.so`/`libubus.so.20210603` stay: `libubus.so.20210603` is still used by `i29prod`.
+
 ### Reliability fixes
 - `i29-https-guard` (Path C) never deletes an existing certificate/key and follows the configured HTTPS port; a failed restore no longer leaves its staging directory behind.
 - Config Guard snapshot is verified and atomic; a full `/overlay` refuses the change instead of storing a truncated "known-good" config; stale rollback watchers cannot fire early.
