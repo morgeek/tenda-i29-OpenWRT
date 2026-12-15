@@ -12,8 +12,13 @@ readable by any local process through `ps`. Both are fixed by the same change.
    (curl's `sha256//<b64>` format). It survives a certificate re-issue that keeps the key (px5g
    self-signed certs are generated once per device).
 2. **No TOFU window — out-of-band pin.** Each router shows its own pin in `/pro/` (System → HTTPS)
-   from `i29acme cert-info`, which gains `"spki_sha256":"<b64>"` (computed from `crt->pk_raw` with
-   `mbedtls_sha256_ret`: no new symbol). Adding a peer requires that pin (44-char base64,
+   from `i29acme cert-info`, which gains `"spki_sha256":"<b64>"`. The router's Mbed TLS 2.16.3
+   [`mbedtls_x509_crt` in 2.16.3](https://github.com/Mbed-TLS/mbedtls/blob/mbedtls-2.16.3/include/mbedtls/x509_crt.h)
+   has no `pk_raw` field; the parser stores the complete DER-encoded TBSCertificate in `crt->tbs`
+   ([2.16.3 parser](https://github.com/Mbed-TLS/mbedtls/blob/mbedtls-2.16.3/library/x509_crt.c)).
+   Extract the encoded SubjectPublicKeyInfo sequence from `crt->tbs` and hash those DER bytes with
+   the already-linked `mbedtls_sha256_ret`, so no Mbed TLS symbol is added. Adding a peer requires
+   that pin (44-char base64,
    validated); the operator copies it from the peer's screen. Optional convenience: the add dialog
    may show the fingerprint seen on first contact, but it is only saved after the operator
    confirms it matches the peer's screen.
