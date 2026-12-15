@@ -284,8 +284,9 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
   vermagic and no signature**; toolchain known (OpenWrt GCC 8.3.0, musl). No `/proc/config.gz`.
 - `kptr_restrict=0`, `/dev/mem` present, debugfs mounted. `td_multiap_steer` debug logs flood
   `dmesg`.
-- Next (not done): a "hello" module built for 4.9.206 MIPS32-BE, loaded with `insmod` from `/tmp`
-  (RAM only, gone at reboot).
+- **Done 2026-12-15:** `i29_hello` (built by `src/kmod/i29_hello/build.sh`) loaded from `/tmp`,
+  printed its message, unloaded cleanly, `tainted=0`, no reboot. Own kernel code runs on the stock
+  kernel from RAM. Device has `panic_on_oops=1`, `panic=3` (an oops reboots after 3 s).
 
 ### A7 / A8 / A10 — Hardware inventory
 
