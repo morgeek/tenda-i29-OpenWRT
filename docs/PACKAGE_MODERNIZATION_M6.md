@@ -14,7 +14,8 @@ list, ELF `DT_NEEDED`, file owner) stay outside Git; the lead keeps them for the
 - **Not in the stock image:** `uhttpd`, `rpcd`, `dnsmasq`, `dropbear`, `odhcpd`, LuCI. The stock web
   server is Tenda's `goahead 5.1.1` (+ `uhttpd_ap`). Everything the Pro stack serves is installed by the Pro
   installer into the overlay or the Pro image. Those packages are **ours to modernize freely**, as long as
-  they keep the side-by-side libraries (`libubus20210603`).
+  they never shadow a stock library. `libubus20210603` (side by side) stays for `i29prod`, which links it
+  with the stock `libubox.so`; the web stack moves to its own family (§6).
 - **Stock open-source userland worth modernizing:**
 
   | Package | Version |
@@ -71,7 +72,7 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 | Library (package) | Vendor consumers | Verdict |
 |---|---|---|
 | `libssl/libcrypto.so.1.0.0` (`libopenssl1.0.2t`) | **Intel `hostapd`** (`iwlwav-hostap-uci`), `spdtst` | **Frozen ABI.** OpenSSL 1.0.2 is EOL. Rebuild the last 1.0.2 tag (1.0.2u) with the same SONAME? It is a small gain, and `hostapd` must be tested. Real fix: none while Intel `hostapd` stays |
-| `libubox.so` (unversioned SONAME), `libubus.so` | `ap_common`, `apmanage`, `fapi_qos`, `led_ctl`, `qos`, `td_client_ip`, `tenda_ate`, `type_identify`, `ucloud` | **Frozen in `/rom`.** The Pro stack already uses `libubus20210603` side by side. Removing Tenda daemons (§4) shrinks this list |
+| `libubox.so` (unversioned SONAME), `libubus.so` | `ap_common`, `apmanage`, `fapi_qos`, `led_ctl`, `qos`, `td_client_ip`, `tenda_ate`, `type_identify`, `ucloud` | **Frozen in `/rom`.** The Pro web stack moves to a side-by-side family with versioned SONAMEs (§6); `i29prod` keeps `libubus20210603` + `libubox.so`. Removing Tenda daemons (§4) shrinks this list |
 | `libuci.so` | `ap_common`, `apmanage`, `msgapi`, `swpal_6x-uci` | **Frozen** (`swpal` is the Wi-Fi config layer) |
 | `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | **ABI-compatible bump verified:** libnl 3.12.0 `libnl-3` and `libnl-genl` export every stock symbol with the same version (`tools/abi_check.py`, CI `build-libs.yml`). Wi-Fi test still needed (T15) |
 | `libnl-route/nf-3.so.200` | **none** (no ELF links them) | The stock `libnl-route` carries Intel-only exports (`rtnl_flower_*`, `rtnl_colmark_*`, `rtnl_link_gem_*`) that upstream lacks: **not upgradable, but removable** (§4) |
@@ -88,7 +89,7 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 | Priority | Item | Why | Risk |
 |---|---|---|---|
 | **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none. **Done (packaging):** `packages/ca-bundle_20261203-1_all.ipk`, built from curl.se `cacert-2026-12-03.pem` (113 roots, sha256 pinned), reproducible, checked in CI (`build-ca-bundle.yml`). Not yet installed on hardware (T15) |
-| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist |
+| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist. **Built (§6, CI `build-ubus-stack.yml`):** uhttpd, rpcd, cgi-io, plugins and libustream-ssl from OpenWrt 25.12 on json-c 0.18 + libubox/libubus/libuci with versioned SONAMEs; A/B on the stock rootfs identical; `packages/` not swapped yet (maintainer decision, then T15). LuCI 22.03 kept (25.12 LuCI needs ucode) |
 | **1** | `busybox` 1.30.1 → **1.37.0** | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working. **Built (CI `build-busybox.yml`):** OpenWrt 25.12 patch set (17 security fixes), config = OpenWrt defaults + the 131 stock applets (`tools/busybox_stock_applets.txt`), checked under qemu-mips; 533,940 B vs 462,901 B stock; the stock package's scripts (`cron`, `sysntpd`, `telnet`…) kept byte-identical. Not yet on hardware (T15) |
 | 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | **zlib 1.3.2 and libnl 3.12.0 (core + genl) built with the ABI gate** (`tools/abi/*.syms` = stock exports). `ncurses`/`readline`: only consumer is `dwpal_cli` (Intel debug CLI), low value, baselines ready. Wi-Fi regression test needed (libnl) |
 | 2 | `curl` 7.66 → 8.x within `.so.4` | Outgoing TLS (ACME) | `i29acme` link check (board rule), `spdtst` |
@@ -118,3 +119,62 @@ and test Wi-Fi, LEDs and band steering.
 4. **Test:** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites, then T15 on hardware
    (Wi-Fi up, PPA counters moving, band steering, LEDs).
 5. **Ship** in `packages/` and the firmware builder, with a rollback path.
+
+## 6. Web stack on a side-by-side library family (uhttpd, rpcd, cgi-io)
+
+**Why a family.** uhttpd, rpcd and their plugins parse network input through libubox (`blobmsg`),
+`libblobmsg_json` and json-c. Until now they linked the **stock** copies: libubox 2020-01-20 and json-c
+0.12.1 (CVE-2020-12762). Those copies are linked by Tenda/Intel binaries and stay frozen in `/rom`.
+Current OpenWrt versions their SONAMEs. The new copies therefore install **next to** the stock ones,
+and no `/rom` file is shadowed:
+
+| Library | Stock (`/rom`, frozen) | Web stack (new) |
+|---|---|---|
+| libubox, libblobmsg_json, libjson_script | `libubox.so` (2020-01-20) | `libubox.so.20260213` (2026-11-02) |
+| libubus | `libubus.so` (2019-12-27); `libubus.so.20210603` for `i29prod` | `libubus.so.20251202` |
+| libuci | `libuci.so` (2019-09-01) | `libuci.so.20250120` |
+| json-c | `libjson-c.so.2` (0.12.1) | `libjson-c.so.5` (0.18) |
+| libnl-tiny | `libnl-tiny.so` (0.1) | `libnl-tiny.so.1` |
+| libuclient | `libuclient.so` (2019-05-30) | `libuclient.so.20201210` |
+
+**What is built** ([`tools/build_ubus_stack.sh`](../tools/build_ubus_stack.sh)):
+- 23 packages from the commits of the OpenWrt 25.12 Makefiles (git commit ids, tarball sha256):
+  - programs and plugins: uhttpd + `uhttpd-mod-ubus`, rpcd + `file`/`iwinfo`, cgi-io, `uclient-fetch`;
+  - libraries: libiwinfo, `libustream-mbedtls` (mbedtls 3.6.8 linked statically and kept private, TLS 1.3), the libraries above;
+  - LuCI C modules (`rpcd-mod-luci`, `luci-lib-jsonc`, `luci-lib-ip`): rebuilt from the installed LuCI sources (712bc8e) on the new family.
+- Toolchain: the 19.07.1 SDK (gcc 7.5, musl 1.1.24 = the i29 libc). Every ELF is zero-MIPS16 with RELRO and BIND_NOW.
+- The init scripts, configs and ACL are the 2020 ones, byte-identical ([`src/ubus-stack/files/`](../src/ubus-stack/files/)).
+  The 25.12 scripts add procd triggers that the 2020-01-24 procd of the i29 was never tested with.
+- `uclient-fetch` is replaced on purpose: it is the only stock program that `dlopen()`s `libustream-ssl.so`.
+  Without the replacement, that process would load both libubox families.
+- LuCI stays at 22.03 (Lua): the LuCI of 25.12 needs ucode, which is a separate step.
+
+**Gates** ([`tools/ubus_stack.py`](../tools/ubus_stack.py) `check`, unit tests [`tests/test_ubus_stack.py`](../tests/test_ubus_stack.py)):
+1. ELF32 big-endian MIPS, no MIPS16.
+2. Every `DT_NEEDED` is in the set or is base (`libc.so`, `libgcc_s.so.1`, `liblua.so.5.1.5`).
+3. No `/rom` path shadowed.
+4. libustream-ssl has no shared mbedtls, exports no mbedtls/psa symbol, and has TLS 1.3.
+5. Every file of the 13 replaced packages has a successor.
+6. **One SONAME per library family in each process**, over the Pro set after the swap: uhttpd (+ libustream-ssl, `uhttpd_ubus.so`),
+   rpcd (+ plugins, `libiwinfo.so`), the LuCI Lua CGI (all Lua modules), cgi-io, uclient-fetch.
+
+**Results (2026-12-15, lead, local Docker):**
+- Gates pass. The packages are reproducible (byte-identical across two builds).
+- **A/B on the real stock userland** ([`tests/integration/ubus_stack_ab.sh`](../tests/integration/ubus_stack_ab.sh)):
+  the factory rootfs runs under qemu-mips, with the stock `ubusd` 2019-12-27 and the stock musl.
+  - **13 ok / 2 KO for both stacks.** The 2 KO (iwinfo devices, `luci-rpc` netlink) are limits of qemu-user, the same in A and B.
+  - Checked: the new libubus talks to the stock ubusd; sessions; rpcd uci/file; HTTP; HTTPS TLS 1.3 (TLS 1.1 refused);
+    `/ubus` refuses an unknown session; uclient-fetch over HTTPS; the Lua modules; the LuCI CGI up to the login template; cgi-io.
+  - The new libubus defaults to `/var/run/ubus/ubus.sock`, the stock ubusd path, so the LuCI CGI no longer needs the `rc.local` link.
+- **Pro image** (`build_pro_firmware.py --build`, never flashed): all invariant assertions pass.
+  SquashFS 9,330,688 B, versus 9,207,808 B with `packages/` today: **+120 KiB**, leaving **1,155,072 B** of headroom.
+  The new `.ipk` set is 511 KB compressed (versus 313 KB replaced): the libraries no longer come from `/rom`.
+
+**Open:**
+- **CI:** `build-ubus-stack.yml` reruns the build and the gates, then the router VM test with the swapped set.
+  The VM test now also checks the LuCI login page, the `luci-rpc`/`file`/`uci`/`iwinfo` plugins and cgi-io.
+- **Swap in `packages/`:** a maintainer decision (`python3 tools/ubus_stack.py swap --packages-dir packages --new DIR`),
+  then T15 on the hardware: LuCI login, `/pro/`, 2FA, Wi-Fi pages.
+- **libustream-ssl size:** 381 KB uncompressed (299 KB for the current build), with the OpenWrt 25.12 mbedtls options.
+  It can be trimmed (DES, CMAC, NIST_KW, extra curves) if flash runs short.
+- Leftover files of the old packages on an upgraded router (`/usr/lib/libiwinfo.so` becomes a link, `hardware.txt`) are harmless.

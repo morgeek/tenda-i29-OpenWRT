@@ -58,7 +58,10 @@ def detect_version(c_path: str) -> str:
 
 
 def verify_mips32_be_elf(path: str) -> None:
-    data = open(path, "rb").read()
+    verify_mips32_be_elf_bytes(open(path, "rb").read(), path)
+
+
+def verify_mips32_be_elf_bytes(data: bytes, path: str) -> None:
     if len(data) < 40 or data[:4] != b"\x7fELF":
         raise ValueError(f"{path}: not an ELF binary")
     if data[4] != 1 or data[5] != 2:
