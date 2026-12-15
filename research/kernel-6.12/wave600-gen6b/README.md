@@ -42,3 +42,35 @@ images carry the patched driver.
 5. **Statistics:** `StatisticsDb_t_wave600b` is not implemented. Without the stats-manager extension
    the stats code skips itself.
 6. Firmware logger severity (`0x0620`) and the ProgModel ANT TX/RX messages are translated but unverified.
+
+# Patch 0002: several SSIDs per radio
+
+Applies on 0001. Up to 8 SSIDs per radio; before, the driver refused the second one. **Never run on hardware.**
+
+| Subject | Behaviour | Source |
+|---|---|---|
+| VAP IDs | 0..7 on each radio. VAP 0 is the interface created with the radio and is never deleted | vendor `hw_mmb.c` `hw_radio_limits_db`: 8 VAPs, 127 stations per radio |
+| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing radio crashes the LM core |
+| Last AP | Switches the radio off | |
+| Received frames | Attributed by address **and** by the VAP and station IDs of the PMAC header (byte 4, 5 low bits, and byte 5). No match: dropped | Intel kernel: `struct pmac_rx_hdr` (`datapath_api_gswip30.h`), `update_port_vap()`; vendor `mtlk_mmb_dcdp_rx()` |
+| Group keys | Station ID `0x1ff` on gen6b; the VAP is in the request descriptor | vendor `wave_core_get_all_sta_sid()` |
+| MBSSID group size | 0 (patch 0001 sent 1) | vendor `core_pdb_def.h` |
+| After a firmware crash | The interfaces are bound to the switch again. Without it they received nothing (bug of the original driver) | reproduced in `mock/` |
+
+The isolation between SSIDs is done by Linux (bridges, firewall): MAC learning is off on the right switch, so every
+frame that is not an offloaded session goes through the CPU.
+
+Tests: [`mock/`](mock/README.md).
+
+## To check on hardware
+
+1. The PMAC sub-interface field with two SSIDs. If it is not what the Intel sources say, all frames are dropped as
+   soon as a second SSID exists (`dyndbg` on `grx500-datapath` prints them). It fails closed.
+2. The AX50 firmware with a second VAP: its pre-activation messages (MIB) are sent for the first VAP only.
+3. Beacons, power save and broadcast traffic of each SSID.
+
+## Known limits
+
+- 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127.
+- Channel switch announcement (CSA) is written but not announced to cfg80211, so hostapd cannot use it. The original
+  driver has the same gap. `main` has a channel change without disconnection, and DFS needs it.

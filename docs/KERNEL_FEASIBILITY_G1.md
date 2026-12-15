@@ -9,7 +9,7 @@ each one corrects the previous ones.
 | Pillar | State | Remaining risk |
 |---|---|---|
 | SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
-| Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware.** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. One SSID per radio upstream |
+| Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware.** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. Several SSIDs per radio: written and tested on a fake firmware (patch 0002) |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
 | Kernel size | **Solved off-device (2026-12-15): 1,878,554 B, 218,598 B free.** U-Boot's `flash_flash` is a **fixed 2 MiB read** from `0x100000` ([`T21_findings.md`](raw/2026-12-14/T21_findings.md)) and cannot be changed. The kernel now fits it, and the real U-Boot unpacks it byte-identical in the emulator ([`tools/emu_uboot_kernel.py`](../tools/emu_uboot_kernel.py)) | The drivers still missing from the device tree (watchdog, thermal) will use part of the margin. Nothing has run on hardware |
 | Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
@@ -65,6 +65,18 @@ Other LZMA settings were tried and gain nothing (about 1 KB).
 
 **Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
 stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.
+
+---
+
+# Intel's own 4.9 kernel is public (found 2026-12-15)
+
+<https://gitlab.com/prpl-foundation/intel/linux>, branches `intel-4.9.206` (the i29's kernel version), `ugw_8.4.2` and later.
+Same group: `ppa_drv`, `directconnect_dp`, `feed_ppa`, `switch_cli`, `iwlwav-dev`.
+
+- It holds the sources of what the 6.12 port re-implements: datapath, switch API, CBM/TMU/UMT, PPA.
+- Used so far for the PMAC receive header and the ingress PMAC table (patch 0002).
+- Next use: compare the PAE session setup of the port with the stock PPA, for the offload parity.
+- Not checked: whether Tenda changed this kernel. Compare it with the stock modules before relying on a detail.
 
 ---
 

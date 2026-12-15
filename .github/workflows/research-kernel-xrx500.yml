@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', 'tools/emu_uboot*.py']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py']
 
 permissions:
   contents: read
@@ -64,12 +64,12 @@ jobs:
           git checkout -q FETCH_HEAD
           git log -1 --format='%H %cI %s'
 
-      - name: Apply the gen6b (i29) firmware-interface patch to the wave600 driver
+      - name: Apply the i29 patches to the wave600 driver (gen6b firmware, several SSIDs)
         working-directory: port
         run: |
           # research/kernel-6.12/wave600-gen6b: 8.4.2 message IDs, payload layouts, CHI, firmware
           # names. Keyed on chip 0x0910; the AX50 path is unchanged. Compile-tested here.
-          git apply --verbose ../i29/research/kernel-6.12/wave600-gen6b/0001-wave600-gen6b-i29-firmware-interface.patch
+          git apply --verbose ../i29/research/kernel-6.12/wave600-gen6b/000*.patch
 
       - name: Apply the i29 trim to the xrx500 kernel config
         working-directory: port

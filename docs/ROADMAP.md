@@ -13,13 +13,13 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI | First boot. No way to start it without UART is known yet | Yes |
 | A kernel U-Boot can load | **Solved off-device:** 1,878,554 B, 218,598 B under the 2 MiB limit. The real U-Boot loads it from flash in the emulator | — | No |
 | Wi-Fi 6 on both bands | `gen6b` driver patch compiles | Bring-up on the real chip (about 3 weeks estimated) | Yes |
-| **Multi-SSID** | The community driver allows **one SSID per radio** (`-ENOSPC` on the second) | Several SSIDs per radio: guest and IoT networks of `main` depend on it | Code: no. Proof: yes |
+| **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
 | The `main` features on the new OS | Pro stack built for 4.9.206 | Inventory of what relies on `mtlk`, `/proc/ppa`, `switch_cli`, LuCI Lua and fw3, then a port of each | **No** for the inventory and most of the port |
 | A recovery path proven before the first flash (G2) | Listener proven by emulation | Live handshake, or an SPI clip backup | Yes |
 
 The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
-this list by itself: **work that needs no router should go first to the feature inventory and multi-SSID.**
+this list by itself: **work that needs no router should go first to the feature inventory, then to the Wi-Fi gaps (clients per radio, channel switch).**
 
 ---
 
