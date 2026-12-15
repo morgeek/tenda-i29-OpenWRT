@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Path A on a virtual router: deploy and verify the i29 Pro stack on OpenWrt 19.07.1 malta-be.
 
-Usage (Linux with qemu-system-mips, network access for the kernel image and opkg):
+Usage (Linux with qemu-system-mips and openssl, network access for the kernel image and opkg):
     python3 tests/vm/router_vm_test.py --i29prod /path/to/mips/i29prod [--cache DIR]
 
 What it covers without i29 hardware (real MIPS32 BE + musl userland, procd, netifd, uhttpd,
@@ -15,7 +15,9 @@ Not covered: kernel 4.9.206 specifics, interAptiv CPU, mtlk Wi-Fi, PPA, GSWIP, t
 import argparse
 import base64
 import functools
+import hashlib
 import http.server
+import json
 import os
 import re
 import shutil
@@ -43,95 +45,63 @@ def check(cond, what):
             print("::error title=router-vm::" + what.replace("\n", " ")[:900], flush=True)
 
 
-def openssl_spki_pin(cert_path):
-    with open(cert_path, "rb") as fh:
-        cert = fh.read()
-    pub = subprocess.check_output(["openssl", "x509", "-pubkey", "-noout"], input=cert)
+def openssl_spki_pin(cert):
+    form = "PEM" if cert.startswith(b"-----") else "DER"
+    pub = subprocess.check_output(["openssl", "x509", "-inform", form, "-pubkey", "-noout"], input=cert)
     spki = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub)
-    digest = subprocess.check_output(["openssl", "dgst", "-sha256", "-binary"], input=spki)
-    return "sha256//" + base64.b64encode(digest).decode("ascii")
+    return "sha256//" + base64.b64encode(hashlib.sha256(spki).digest()).decode("ascii")
 
 
 def run_fleet_tls_scenario(router, fixed_pin):
+    """The whole chain on real libcurl 7.66 + mbedtls 2.16: UI pin, pinned poll, mismatch, no leak.
+
+    Keep each router.run() line under 1024 characters: the BusyBox console truncates longer ones."""
+    def call(method, params="{}"):
+        rc, out = router.run(f"ubus -t 40 call i29pro {method} '{params}'", timeout=60)
+        try:
+            return json.loads(out) if rc == 0 else {}
+        except ValueError:
+            return {"raw": out}
+
     fixture = "/tmp/pro/tests/fixtures/fleet-spki-cert.pem"
-    rc, out = router.run(f"/usr/sbin/i29acme cert-info {fixture}")
-    fixed_reported = re.search(r'"spki_sha256":"([^"]+)"', out)
-    check(rc == 0 and fixed_reported and fixed_reported.group(1) == fixed_pin,
-          "fixed certificate SPKI pin matches the OpenSSL public-key DER + SHA-256 reference")
+    rc, out = router.run(f"jsonfilter -s \"$(i29acme cert-info {fixture})\" -e @.spki_sha256", timeout=60)
+    check(out.strip() == fixed_pin, "fixed certificate SPKI pin matches the OpenSSL reference")
+    rc, token = router.run("cat /etc/i29pro_metrics.token")
+    token = token.strip()
+    rc, pin = router.run("jsonfilter -s \"$(i29acme cert-info)\" -e @.spki_sha256", timeout=60)
+    pin = pin.strip()
+    # Independent value, computed by OpenSSL on the host (uhttpd stores its own certificate as DER)
+    rc, crt = router.run("hexdump -ve '1/1 \"%02x\"' /etc/uhttpd.crt")
+    want = openssl_spki_pin(bytes.fromhex(crt.strip()))
+    check(pin == want, f"SPKI pin of the running uhttpd = OpenSSL ({pin} / {want})")
 
-    print("=== T14 fleet TLS pin + stdin token scenario", flush=True)
-    backup_cmd = (
-        "mkdir -p /tmp/i29-t14 && cp /etc/i29pro_metrics.token /tmp/i29-t14/metrics.token && "
-        "cp /www/cgi-bin/status.json /tmp/i29-t14/status.json && "
-        "if [ -e /etc/i29pro_fleet.json ]; then cp /etc/i29pro_fleet.json /tmp/i29-t14/fleet.json && "
-        "touch /tmp/i29-t14/had-fleet; else rm -f /tmp/i29-t14/had-fleet; fi"
-    )
-    rc, out = router.run(backup_cmd)
-    check(rc == 0, "saved VM token, fleet config, and status CGI before T14 scenario")
-    if rc != 0:
-        return
-    try:
-        rc, cert_out = router.run("/usr/sbin/i29acme cert-info /etc/uhttpd.crt")
-        pin_match = re.search(r'"spki_sha256":"([^"]+)"', cert_out)
-        check(rc == 0 and pin_match is not None, "i29acme returns the active uhttpd SPKI pin")
-        if not pin_match:
-            return
-        pin = pin_match.group(1)
-        cgi = """cat > /www/cgi-bin/status.json <<'I29T14CGI'
-#!/bin/sh
-sleep 1
-expected=$(cat /etc/i29pro_metrics.token)
-if [ "${HTTP_AUTHORIZATION:-}" != "Bearer $expected" ]; then
-  printf 'Status: 401 Unauthorized\\r\\nContent-Type: application/json\\r\\n\\r\\n{"error":"unauthorized"}\\n'
-  exit 0
-fi
-printf 'Content-Type: application/json\\r\\nCache-Control: no-store\\r\\n\\r\\n{"radios":[{"band":"5 GHz","channel":36,"bssid":"02:00:00:00:00:01","ssid":"Fleet VM"}],"thermal":{"temp_c":42},"system":{"cpu_pct":11},"stations":[]}\\n'
-I29T14CGI
-chmod 755 /www/cgi-bin/status.json && printf '%s\\n' FleetTokenForVm_12345 > /etc/i29pro_metrics.token && chmod 600 /etc/i29pro_metrics.token
-"""
-        rc, out = router.run(cgi)
-        check(rc == 0, "installed a local authenticated JSON test endpoint")
-        if rc != 0:
-            return
-        wrong_pin = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-        configure = (
-            "unset TOKEN PIN; TOKEN=$(cat /etc/i29pro_metrics.token); "
-            f"PIN=$(/usr/sbin/i29acme cert-info /etc/uhttpd.crt | jsonfilter -e '@.spki_sha256'); "
-            "printf '[{\\\"id\\\":\\\"192.168.1.1:443\\\",\\\"name\\\":\\\"VM peer\\\","
-            "\\\"host\\\":\\\"192.168.1.1\\\",\\\"port\\\":443,\\\"token\\\":\\\"%s\\\","
-            "\\\"pin\\\":\\\"%s\\\"}]\\n' \"$TOKEN\" \"$PIN\" > /etc/i29pro_fleet.json; chmod 600 /etc/i29pro_fleet.json; "
-            ": > /tmp/i29-t14/ps.txt; (ubus call i29pro pollFleetPeers > /tmp/i29-t14/poll-ok.json) & poll_pid=$!; "
-            "i=0; while kill -0 \"$poll_pid\" 2>/dev/null && [ \"$i\" -lt 100 ]; do ps w >> /tmp/i29-t14/ps.txt; i=$((i+1)); done; wait \"$poll_pid\"; "
-            "cat /tmp/i29-t14/poll-ok.json"
-        )
-        rc, poll_out = router.run(configure, timeout=15)
-        check(rc == 0 and '"online":true' in poll_out and '"ch5":"36"' in poll_out,
-              "router VM polls its own self-signed uhttpd successfully with the correct SPKI pin")
-        rc, ps_out = router.run("cat /tmp/i29-t14/ps.txt")
-        check(rc == 0 and "i29acme peer-get" in ps_out and "FleetTokenForVm_12345" not in ps_out,
-              "ps w sees the peer-get process during polling but never its Bearer token")
+    peer = '{"action":"add","name":"self","host":"192.168.1.1","port":443,"token":"%s"' % token
+    check(call("manageFleetPeers", peer + "}").get("ok") is False, "a peer without a fingerprint is refused")
+    # As stored by a version older than key pinning
+    router.run("printf '[{\"id\":\"192.168.1.1:443\",\"name\":\"old\",\"host\":\"192.168.1.1\",\"port\":443,"
+               "\"token\":\"%s\"}]' \"$(cat /etc/i29pro_metrics.token)\" > /etc/i29pro_fleet.json")
+    res = (call("pollFleetPeers").get("peers") or [{}])[0]
+    check(res.get("online") is False and res.get("error") == "pin_required", f"old peer without a fingerprint: not polled ({res})")
 
-        wrong = (
-            "unset TOKEN; TOKEN=$(cat /etc/i29pro_metrics.token); "
-            "printf '[{\\\"id\\\":\\\"192.168.1.1:443\\\",\\\"name\\\":\\\"VM peer\\\","
-            "\\\"host\\\":\\\"192.168.1.1\\\",\\\"port\\\":443,\\\"token\\\":\\\"%s\\\","
-            f"\\\"pin\\\":\\\"{wrong_pin}\\\"}}]\\n' \"$TOKEN\" > /etc/i29pro_fleet.json; "
-            "ubus call i29pro pollFleetPeers"
-        )
-        rc, wrong_out = router.run(wrong, timeout=15)
-        check(rc == 0 and '"online":false' in wrong_out and '"error":"fingerprint_mismatch"' in wrong_out,
-              "wrong SPKI pin is reported offline as fingerprint_mismatch")
-        rc, sync_out = router.run("ubus call i29pro manageNeighbors '{\"action\":\"sync_fleet\"}'", timeout=15)
-        check(rc == 0 and '"peers_polled":1' in sync_out and '"added":0' in sync_out,
-              "sync_fleet uses the same pinned client and adds no peer with a wrong pin")
-    finally:
-        restore = (
-            "cp /tmp/i29-t14/metrics.token /etc/i29pro_metrics.token && "
-            "cp /tmp/i29-t14/status.json /www/cgi-bin/status.json && "
-            "if [ -e /tmp/i29-t14/had-fleet ]; then cp /tmp/i29-t14/fleet.json /etc/i29pro_fleet.json; "
-            "else rm -f /etc/i29pro_fleet.json; fi; rm -rf /tmp/i29-t14"
-        )
-        router.run(restore)
+    call("manageFleetPeers", '{"action":"set_pin","id":"192.168.1.1:443","pin":"%s"}' % pin)
+    # Watch every command line while polling: the token must never be in one.
+    router.run("rm -f /tmp/argv.log; touch /tmp/argv.on; "
+               "(while [ -e /tmp/argv.on ]; do cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' '; done > /tmp/argv.log) & true")
+    res = (call("pollFleetPeers").get("peers") or [{}])[0]
+    sync = call("manageNeighbors", '{"action":"sync_fleet"}')
+    router.run("rm -f /tmp/argv.on; sleep 2")
+    check(res.get("online") is True, f"right fingerprint: peer online ({res})")
+    check(sync.get("ok") is True and sync.get("peers_polled") == 1, f"sync_fleet uses the same pinned fetch ({str(sync)[:200]})")
+    rc, seen = router.run("grep -c 'peer-get' /tmp/argv.log; grep -cF \"$(cat /etc/i29pro_metrics.token)\" /tmp/argv.log; rm -f /tmp/argv.log")
+    check(seen.split()[:1] != ["0"] and seen.split()[1:2] == ["0"], f"token never in a command line (peer-get seen / token seen: {seen.split()})")
+    rc, left = router.run("ls /var/run/i29peer-token-* 2>/dev/null | wc -l")
+    check(left.strip() == "0", "no token FIFO left by the poll")
+
+    wrong = "sha256//" + "A" * 43 + "="
+    call("manageFleetPeers", '{"action":"set_pin","id":"192.168.1.1:443","pin":"%s"}' % wrong)
+    res = (call("pollFleetPeers").get("peers") or [{}])[0]
+    check(res.get("online") is False and res.get("error") == "fingerprint_mismatch", f"other public key: offline, mismatch reported ({res})")
+    call("manageFleetPeers", '{"action":"clear"}')
 
 
 def make_payload(workdir, i29prod):
@@ -179,7 +149,8 @@ def main():
                          "the package set under test, see .github/workflows/build-ubus-stack.yml)")
     args = ap.parse_args()
 
-    fixed_pin = openssl_spki_pin(os.path.join(REPO, "tests/fixtures/fleet-spki-cert.pem"))
+    with open(os.path.join(REPO, "tests/fixtures/fleet-spki-cert.pem"), "rb") as fh:
+        fixed_pin = openssl_spki_pin(fh.read())
     check(fixed_pin == "sha256//lX3Ag4IajQ7WsX/8rGkGZWvvkvK6LlvTjg8VacjeDmQ=",
           "fixed certificate matches the committed OpenSSL SPKI pin vector")
 
@@ -247,6 +218,7 @@ def main():
                        "iperf3 supports --idle-timeout"):
             check(any(needle in l and l.startswith("[OK]") for l in report.splitlines()), "report: " + needle)
 
+        print("=== fleet polling: peer identified by its pinned public key (the router polls itself)", flush=True)
         run_fleet_tls_scenario(router, fixed_pin)
 
         print("=== web UIs over HTTPS (EC certificate generated by the bundled px5g on MIPS)", flush=True)

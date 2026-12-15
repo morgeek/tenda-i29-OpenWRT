@@ -26,6 +26,7 @@ local function b64decode(s)
 	return out
 end
 return {
+	getpid = function() return tonumber(io.open("/proc/self/stat"):read("*n")) end,
 	bin = { b64decode = b64decode },
 	bit = {
 		band = fold(function(x, y) return x == 1 and y == 1 end),

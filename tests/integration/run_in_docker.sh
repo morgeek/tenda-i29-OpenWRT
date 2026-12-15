@@ -21,6 +21,7 @@ run_ubuntu() { # $1 = label, $2 = command, $3 = extra docker args
 run_ubuntu "rpcd: server-side 2FA (gate, lockout, replay, rotation, audit)" "lua5.1 /src/tests/integration/rpcd_totp_it.lua"
 run_ubuntu "rpcd: restoreBackup (injection, decompression bomb, legit restore)" "bash /src/tests/integration/rpcd_restore_it.sh $PLUGIN"
 run_ubuntu "rpcd: ACME webhook URL redaction round-trip" "bash /src/tests/integration/rpcd_acme_webhook_it.sh"
+run_ubuntu "rpcd: fleet polling (pinned key, token off the command line, old peers and old helper)" "bash /src/tests/integration/rpcd_fleet_it.sh"
 if [ "$1" = "--with-guard" ]; then
 	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
 fi

@@ -282,10 +282,18 @@ async function main() {
     await page.fill('#fleet-name', 'Garage AP');
     await page.fill('#fleet-host', '192.168.1.9');
     await page.fill('#fleet-tok', 'peer_demo_token_1234');
+    await page.fill('#fleet-pin', 'sha256//tqxuj+UoLqpUQAUYoGlXVuJNHVTCxGDcWtkFfHAexTM=');
     await page.click('#fleet-add-btn');
     await page.locator('#fleet-tbody', { hasText: 'Garage AP' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#fleet-tbody tr:has-text("Garage AP") button').click();
+    await page.locator('#fleet-tbody tr:has-text("Garage AP") button.btn-danger').click();
     await page.locator('#fleet-tbody tr:has-text("Garage AP")').waitFor({ state: 'detached', timeout: 5000 });
+    // A peer stored before key pinning: never polled until the operator enters its fingerprint
+    const attic = page.locator('#fleet-tbody tr:has-text("Attic AP")');
+    await attic.locator('.badge-warn').waitFor({ state: 'visible', timeout: 5000 });
+    assert(!(await attic.textContent()).includes('ONLINE'), 'A peer without a fingerprint must not be polled');
+    page.once('dialog', (d) => d.accept('sha256//Hl4x7sEwBmAzCoj/O5o4pQXAnwjlqKpHVghJfGu+dL4='));
+    await attic.locator('button:not(.btn-danger)').click();
+    await attic.locator('.badge-ok', { hasText: 'ONLINE' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await page.locator('#wifi-subtabs [style], #tx-limit-card [style], #rf-diag-card [style], #nr-card [style]').count(), 0, 'Expected 0 inline style attributes in Wi-Fi sub-tabs');
 
     // 5b. Processes & Logs DBG spam filter
@@ -329,6 +337,7 @@ async function main() {
     await page.waitForSelector('#https-redir-form');
     const certInfoTxt = await page.textContent('#tls-cert-info');
     assert(certInfoTxt.includes('CN=i29-ap.lan') && certInfoTxt.includes('719'), `Unexpected #tls-cert-info: ${certInfoTxt}`);
+    assert(certInfoTxt.includes('sha256//Hl4x7sEwBmAzCoj/O5o4pQXAnwjlqKpHVghJfGu+dL4='), 'This AP must show its own SPKI pin');
     await page.check('#acme-en');
     await page.fill('#acme-domain', 'router.example.com');
     await page.selectOption('#acme-provider', 'cloudflare');

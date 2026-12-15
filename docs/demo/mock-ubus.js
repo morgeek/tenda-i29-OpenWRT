@@ -107,7 +107,7 @@
   var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1b:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
   var pausedMacs = [];
   var totpEnabled = false, totpSecret = 'JBSWY3DPEHPK3PXP';
-  var fleetPeers = [{ id: '192.168.1.8:443', name: 'Studio AP', host: '192.168.1.8', port: 443, has_token: true }];
+  var fleetPeers = [{ id: '192.168.1.8:443', name: 'Studio AP', host: '192.168.1.8', port: 443, has_token: true, has_pin: true }, { id: '192.168.1.7:443', name: 'Attic AP', host: '192.168.1.7', port: 443, has_token: true, has_pin: false }];
   var auditRows = [{ ts: nowSec - 120, action: 'setRadioConfig', detail: 'band=24g ch=11 ht=VHT20 tx=14' }];
   var knownMacs = ['a4:83:e7:11:22:33'];
   var steering = { enable: true, en_btm: true, dot11r: true, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
@@ -144,7 +144,7 @@
   var tlsCert = {
     ok: true, subject: 'CN=i29-ap.lan', issuer: 'CN=i29-ap.lan',
     san: 'DNS:i29-ap.lan', not_before: '2026-12-01 00:00:00', not_after: '2028-12-01 00:00:00',
-    days_left: 719, self_signed: true
+    days_left: 719, self_signed: true, spki_sha256: 'sha256//Hl4x7sEwBmAzCoj/O5o4pQXAnwjlqKpHVghJfGu+dL4='
   };
   var devMode = {
     mode: 'ap', wan_ifname: 'eth1', wan_proto: 'dhcp', wan_ip: '', wan_mask: '255.255.255.0', wan_gw: '', wan_dns: '',
@@ -303,7 +303,7 @@
       tlsCert = {
         ok: true, subject: 'CN=' + acmeCfg.domain, issuer: "CN=Let's Encrypt R10",
         san: 'DNS:' + acmeCfg.domain, not_before: '2026-12-13 00:00:00', not_after: '2027-03-13 00:00:00',
-        days_left: 89, self_signed: false
+        days_left: 89, self_signed: false, spki_sha256: 'sha256//tqxuj+UoLqpUQAUYoGlXVuJNHVTCxGDcWtkFfHAexTM='
       };
       acmeCfg.status = { ok: true, stage: 'installed', action: 'issued', message: 'Certificate issued and installed', days_left: 89 };
       return { ok: true, started: true };
@@ -373,17 +373,20 @@
       return { ok: true, entries: auditRows.slice() };
     }
     if (obj === 'i29pro' && method === 'manageFleetPeers') {
-      if (args.action === 'add' && args.host) {
+      if ((args.action === 'add' || args.action === 'set_pin') && !/^sha256\/\/[A-Za-z0-9+\/]{43}=$/.test(args.pin || '')) return { ok: false, error: 'Invalid SPKI pin' };
+      if (args.action === 'set_pin') {
+        fleetPeers.forEach(function (x) { if (x.id === args.id) x.has_pin = true; });
+      } else if (args.action === 'add' && args.host) {
         var pid = args.host + ':' + (args.port || 443);
         fleetPeers = fleetPeers.filter(function (x) { return x.id !== pid; });
-        fleetPeers.push({ id: pid, name: args.name || args.host, host: args.host, port: Number(args.port) || 443, has_token: true });
+        fleetPeers.push({ id: pid, name: args.name || args.host, host: args.host, port: Number(args.port) || 443, has_token: true, has_pin: true });
       } else if (args.action === 'delete') {
         fleetPeers = fleetPeers.filter(function (x) { return x.id !== args.id; });
       } else if (args.action === 'clear') fleetPeers = [];
       return { ok: true, peers: fleetPeers.slice() };
     }
     if (obj === 'i29pro' && method === 'pollFleetPeers') {
-      return { ok: true, peers: fleetPeers.map(function (p) { return { id: p.id, name: p.name, host: p.host, port: p.port, online: true, temp_c: 72, cpu_pct: 8, clients: 4, ch5: '44', ch24: '6' }; }) };
+      return { ok: true, peers: fleetPeers.map(function (p) { if (!p.has_pin) return { id: p.id, name: p.name, host: p.host, port: p.port, online: false, error: 'pin_required' }; return { id: p.id, name: p.name, host: p.host, port: p.port, online: true, temp_c: 72, cpu_pct: 8, clients: 4, ch5: '44', ch24: '6' }; }) };
     }
     if (obj === 'i29pro' && method === 'csaSwitchChannel') {
       var cb = args.band === '24g' ? '24g' : '5g';
@@ -434,7 +437,7 @@
           addedN = 1;
         }
         auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageNeighbors', detail: 'sync_fleet' });
-        return { ok: true, peers_polled: fleetPeers.length, added: addedN, neighbors: neighbors.slice() };
+        return { ok: true, peers_polled: fleetPeers.filter(function (p) { return p.has_pin; }).length, added: addedN, neighbors: neighbors.slice() };
       }
       if (args.action !== 'list') auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageNeighbors', detail: (args.action || '') + ' ' + (args.bssid || '') });
       return { ok: true, neighbors: neighbors.slice() };
