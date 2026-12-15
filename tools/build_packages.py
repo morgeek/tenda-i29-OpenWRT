@@ -393,9 +393,6 @@ def main() -> int:
     ap.add_argument("--dropbear-bin", default="", help="Compiled Dropbear multi-call MIPS32-BE binary")
     ap.add_argument("--dropbear-version", default="2026.95-1", help="Dropbear .ipk package version")
     ap.add_argument("--dropbear-only", action="store_true", help="Build only dropbear .ipk (requires --dropbear-bin)")
-    ap.add_argument("--ustream-ssl-so", default="", help="Compiled libustream-ssl.so (mbedtls 3.6 LTS) MIPS32-BE shared library")
-    ap.add_argument("--ustream-version", default="3.6.8-1", help="libustream-mbedtls .ipk package version")
-    ap.add_argument("--ustream-only", action="store_true", help="Build only libustream-mbedtls .ipk (requires --ustream-ssl-so)")
     ap.add_argument("--dnsmasq-bin", default="", help="Compiled dnsmasq MIPS32-BE binary")
     ap.add_argument("--dnsmasq-version", default="2.90-1", help="dnsmasq .ipk package version")
     ap.add_argument("--dnsmasq-only", action="store_true", help="Build only dnsmasq .ipk (requires --dnsmasq-bin)")
@@ -465,34 +462,6 @@ def main() -> int:
             return 0
     elif args.dropbear_only:
         raise ValueError("--dropbear-only requires --dropbear-bin")
-
-    if args.ustream_ssl_so:
-        if not os.path.isfile(args.ustream_ssl_so):
-            raise FileNotFoundError(f"libustream-ssl.so not found: {args.ustream_ssl_so}")
-        verify_mips32_be_elf(args.ustream_ssl_so)
-        us_ipk = os.path.join(args.out_dir, f"libustream-mbedtls20150806_{args.ustream_version}_mips_mips32.ipk")
-        sz_us = _write_ipk(
-            us_ipk,
-            {
-                "Package": "libustream-mbedtls20150806",
-                "Version": args.ustream_version,
-                "Depends": "libc, libubox",
-                "Provides": "libustream-ssl",
-                "License": "ISC",
-                "Section": "libs",
-                "Priority": "optional",
-                "Architecture": "mips_mips32",
-                "Maintainer": "tenda-i29-OpenWRT",
-                "Description": "ustream SSL library (OpenWrt 19.07.1 ABI) statically linked against mbedtls 3.6 LTS (TLS 1.3 + 1.2)",
-            },
-            [("lib/libustream-ssl.so", open(args.ustream_ssl_so, "rb").read(), 0o644)],
-            mtime,
-        )
-        print(f"Built {us_ipk} ({sz_us:,} B)")
-        if args.ustream_only:
-            return 0
-    elif args.ustream_only:
-        raise ValueError("--ustream-only requires --ustream-ssl-so")
 
     if args.dnsmasq_bin:
         import glob as _glob

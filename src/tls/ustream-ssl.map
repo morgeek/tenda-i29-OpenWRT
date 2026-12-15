@@ -1,4 +1,0 @@
-{
-  global: ustream_ssl_ops;
-  local: *;
-};

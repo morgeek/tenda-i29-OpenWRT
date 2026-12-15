@@ -118,11 +118,6 @@ else
 	echo "$RL" | grep -q 'i29_ssh_rl' && ok "SSH rate limit present" || warn "SSH rate limit missing"
 	iptables -S input_rule 2>/dev/null | grep -q 'i29_ratelimit' && ok "i29_ratelimit hooked into input_rule" || ko "i29_ratelimit not referenced from input_rule"
 fi
-MODDIR=/lib/modules/$(uname -r 2>/dev/null)
-HL=""; RC=""
-{ [ -e "$MODDIR/xt_hashlimit.ko" ] || lsmod 2>/dev/null | grep -q '^xt_hashlimit '; } && HL=1
-{ [ -e "$MODDIR/xt_recent.ko" ] || lsmod 2>/dev/null | grep -q '^xt_recent '; } && RC=1
-echo "       board T07 (per-source SSH limit): xt_hashlimit=$([ -n "$HL" ] && echo yes || echo no) xt_recent=$([ -n "$RC" ] && echo yes || echo no)"
 
 # ------------------------------------------------------------------ web / TLS
 section "Web UI / TLS"
