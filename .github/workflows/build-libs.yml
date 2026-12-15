@@ -48,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make pkg-config \
-            bison flex ca-certificates linux-libc-dev-mips-cross
+            bison flex ca-certificates
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
@@ -87,9 +87,12 @@ jobs:
             ;;
           libnl)
             # Same switches as OpenWrt's package (--disable-debug); no CLI tools, shared only.
-            # libnl 3.12 needs newer kernel UAPI than the SDK's 4.14 headers (e.g. linux/ila.h):
-            # put linux/ from Ubuntu's mips cross headers first; asm/ stays the SDK's.
-            mkdir -p /tmp/uapi && cp -r /usr/mips-linux-gnu/include/linux /tmp/uapi/
+            # libnl 3.12 needs one kernel UAPI header newer than the SDK's 4.14 set: linux/ila.h
+            # (ILA_ATTR_IDENT_TYPE/HOOK_TYPE). Taken from Linux v6.12, hash-pinned; everything
+            # else comes from libnl's own include/linux-private or the SDK (checked locally).
+            mkdir -p /tmp/uapi/linux
+            curl -fsSL https://raw.githubusercontent.com/torvalds/linux/v6.12/include/uapi/linux/ila.h -o /tmp/uapi/linux/ila.h
+            echo "1490f17bac2aad45d494d573dd9d02c9d1616328ca5645dda4c07835b58e3b1a  /tmp/uapi/linux/ila.h" | sha256sum -c -
             ./configure --host=mips-openwrt-linux-musl --prefix=/usr --disable-debug --disable-cli \
               --disable-static --enable-shared CPPFLAGS="-isystem /tmp/uapi" CFLAGS="$ARCH_CFLAGS" LDFLAGS="$ARCH_LDFLAGS"
             make -j"$(nproc)"

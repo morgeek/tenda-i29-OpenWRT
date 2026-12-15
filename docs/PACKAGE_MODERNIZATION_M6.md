@@ -73,11 +73,12 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 | `libssl/libcrypto.so.1.0.0` (`libopenssl1.0.2t`) | **Intel `hostapd`** (`iwlwav-hostap-uci`), `spdtst` | **Frozen ABI.** OpenSSL 1.0.2 is EOL. Rebuild the last 1.0.2 tag (1.0.2u) with the same SONAME? It is a small gain, and `hostapd` must be tested. Real fix: none while Intel `hostapd` stays |
 | `libubox.so` (unversioned SONAME), `libubus.so` | `ap_common`, `apmanage`, `fapi_qos`, `led_ctl`, `qos`, `td_client_ip`, `tenda_ate`, `type_identify`, `ucloud` | **Frozen in `/rom`.** The Pro stack already uses `libubus20210603` side by side. Removing Tenda daemons (§4) shrinks this list |
 | `libuci.so` | `ap_common`, `apmanage`, `msgapi`, `swpal_6x-uci` | **Frozen** (`swpal` is the Wi-Fi config layer) |
-| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | libnl keeps `.so.200` across 3.x: an **ABI-compatible bump** to the latest 3.x is plausible, but must be tested with Wi-Fi |
+| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | **ABI-compatible bump verified:** libnl 3.12.0 `libnl-3` and `libnl-genl` export every stock symbol with the same version (`tools/abi_check.py`, CI `build-libs.yml`). Wi-Fi test still needed (T15) |
+| `libnl-route/nf-3.so.200` | **none** (no ELF links them) | The stock `libnl-route` carries Intel-only exports (`rtnl_flower_*`, `rtnl_colmark_*`, `rtnl_link_gem_*`) that upstream lacks: **not upgradable, but removable** (§4) |
 | `libblobmsg_json.so` | `fapi_qos`, `led_ctl`, `qos`, `ucloud` | Frozen with libubox |
 | `libncursesw.so.6`, `libreadline.so.8` | `dwpal_6x-uci` | Same-SONAME bump possible (6.x / 8.x) |
 | `libsqlite3.so.0` | `libdbapi`, `ntdd`, `type_identify` | Consumers are Tenda legacy, to remove (§4); then `sqlite3` can go too |
-| `libz.so.1` | `apmanage`, `msgapi`, `spdtst`, `type_identify`, `ucloud` | zlib 1.3.x keeps `.so.1` ABI: **safe bump** |
+| `libz.so.1` | `apmanage`, `msgapi`, `spdtst`, `type_identify`, `ucloud` | zlib 1.3.x keeps `.so.1` ABI: **safe bump**. **Verified:** zlib 1.3.2 keeps every stock export (`build-libs.yml`) |
 | `libcurl.so.4` | `spdtst` only | Besides `spdtst`, `i29acme` (Pro) links it. Bump within `.so.4` is ABI-compatible in principle, but `i29acme` must stay on the symbols it uses |
 | `libmbed*` (2.16.4) | none (only `libcurl`) | Follows libcurl |
 | `libjson-c.so.2`, `libjson_script`, `libip4tc/ip6tc`, `libxtables`, `libmnl`, `libnetfilter_*`, `libelf`, `libpcap`, `libuuid`, `libuclient` | none | Free, within their open consumers (`procd`, `netifd`, `firewall`, `iptables`…) |
@@ -88,8 +89,8 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 |---|---|---|---|
 | **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none. **Done (packaging):** `packages/ca-bundle_20261203-1_all.ipk`, built from curl.se `cacert-2026-12-03.pem` (113 roots, sha256 pinned), reproducible, checked in CI (`build-ca-bundle.yml`). Not yet installed on hardware (T15) |
 | **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist |
-| **1** | `busybox` 1.30.1 → 1.36.x | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working; keep the applet set |
-| 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | Wi-Fi regression test needed (libnl) |
+| **1** | `busybox` 1.30.1 → **1.37.0** | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working. **Built (CI `build-busybox.yml`):** OpenWrt 25.12 patch set (17 security fixes), config = OpenWrt defaults + the 131 stock applets (`tools/busybox_stock_applets.txt`), checked under qemu-mips; 533,940 B vs 462,901 B stock; the stock package's scripts (`cron`, `sysntpd`, `telnet`…) kept byte-identical. Not yet on hardware (T15) |
+| 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | **zlib 1.3.2 and libnl 3.12.0 (core + genl) built with the ABI gate** (`tools/abi/*.syms` = stock exports). `ncurses`/`readline`: only consumer is `dwpal_cli` (Intel debug CLI), low value, baselines ready. Wi-Fi regression test needed (libnl) |
 | 2 | `curl` 7.66 → 8.x within `.so.4` | Outgoing TLS (ACME) | `i29acme` link check (board rule), `spdtst` |
 | 2 | `iptables`, `firewall`, `ip-full`/`tc`, `ethtool`, `iw`, `tcpdump-mini` | Tools; kernel 4.9 limits features | the managed `i29_ratelimit` block depends on fw3 |
 | 3 | `procd`, `netifd`, `ubus`/`ubusd`, `uci`, `fstools` | Core; Intel hooks possible; `ubusd` is an `AGENTS.md` invariant | high: keep, unless proven vanilla |
@@ -102,7 +103,8 @@ These Tenda daemons and libraries are disabled or unused:
 - `ucloud`, `ntdd`, `type_identify`, `td_client_ip` (UDP 67), `tenda_ate` (factory test), `spdtst`, `pupnp`, `openlldp`;
 - `libdbapi` + `libsqlite3-0` + `sqlite3-cli`;
 - `libstdcpp6` (no ELF consumer);
-- `uclibcxx`, `nand-utils`, `ubi-utils`.
+- `uclibcxx`, `nand-utils`, `ubi-utils`;
+- `libnl-route200` + `libnl-nf200`: no ELF consumer (checked with `DT_NEEDED` over the whole image).
 
 Several are already in `PURGE_PATHS`. Each removal must re-check the consumers in the ABI map above,
 and test Wi-Fi, LEDs and band steering.
