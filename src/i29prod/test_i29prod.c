@@ -149,6 +149,98 @@ static void test_scheduler_prom_and_health(void)
 	assert(strcmp(buf, "Home\\\"WiFi\\\\6\\nAP") == 0);
 }
 
+static void assert_prom_label(const char *metrics, const char *metric,
+			      const char *label, const char *value)
+{
+	char prefix[128], escaped[256], needle[320], line[1024];
+	const char *sample, *end;
+	FILE *tf = tmpfile();
+	size_t n;
+
+	assert(tf != NULL);
+	fputs_prom_esc(tf, value);
+	rewind(tf);
+	n = fread(escaped, 1, sizeof(escaped) - 1, tf);
+	assert(!ferror(tf));
+	escaped[n] = '\0';
+	fclose(tf);
+
+	assert(snprintf(prefix, sizeof(prefix), "\n%s{", metric) < (int)sizeof(prefix));
+	sample = strstr(metrics, prefix);
+	assert(sample != NULL);
+	++sample;
+	end = strchr(sample, '\n');
+	assert(end != NULL && (size_t)(end - sample) < sizeof(line));
+	memcpy(line, sample, (size_t)(end - sample));
+	line[end - sample] = '\0';
+	assert(snprintf(needle, sizeof(needle), "%s=\"%s\"", label, escaped) < (int)sizeof(needle));
+	assert(strstr(line, needle) != NULL);
+}
+
+static void test_prometheus_label_escaping(void)
+{
+	const char *hostile = "bad\"\\\nlabel";
+	char metrics[32768];
+	FILE *f;
+	size_t n;
+
+	memset(&g, 0, sizeof(g));
+	g.n_radios = 1;
+	str_copy(g.radios[0].band, sizeof(g.radios[0].band), hostile);
+	str_copy(g.radios[0].ifname, sizeof(g.radios[0].ifname), hostile);
+	str_copy(g.radios[0].ssid, sizeof(g.radios[0].ssid), hostile);
+	g.radios[0].has_airtime = true;
+	g.radios[0].channel_util_pct = 12;
+	g.radios[0].airtime_pct = 9;
+	g.radios[0].airtime_eff_bps = 1234;
+
+	g.n_stations = 1;
+	str_copy(g.stations[0].band, sizeof(g.stations[0].band), hostile);
+	str_copy(g.stations[0].ifname, sizeof(g.stations[0].ifname), hostile);
+	str_copy(g.stations[0].mac, sizeof(g.stations[0].mac), hostile);
+	str_copy(g.stations[0].ip, sizeof(g.stations[0].ip), hostile);
+	g.stations[0].has_signal = true;
+	g.stations[0].signal = -42;
+	g.stations[0].has_airtime = true;
+	g.stations[0].airtime_pct = 5;
+	g.stations[0].rx_bytes = 100;
+	g.stations[0].tx_bytes = 200;
+	g.stations[0].tx_retries = 3;
+
+	str_copy(g.ports[0].name, sizeof(g.ports[0].name), hostile);
+	str_copy(g.ports[0].role, sizeof(g.ports[0].role), hostile);
+	g.netdevs[0].present = true;
+	str_copy(g.netdevs[0].name, sizeof(g.netdevs[0].name), hostile);
+
+	write_prom_file();
+	f = fopen(PROM_PATH, "r");
+	assert(f != NULL);
+	n = fread(metrics, 1, sizeof(metrics) - 1, f);
+	assert(!ferror(f));
+	metrics[n] = '\0';
+	fclose(f);
+	(void)unlink(PROM_PATH);
+	(void)unlink(PROM_TMP_PATH);
+
+	assert_prom_label(metrics, "i29_switch_port_up", "port", hostile);
+	assert_prom_label(metrics, "i29_switch_port_up", "role", hostile);
+	assert_prom_label(metrics, "i29_switch_port_speed_mbps", "port", hostile);
+	assert_prom_label(metrics, "i29_switch_port_speed_mbps", "role", hostile);
+	assert_prom_label(metrics, "i29_wifi_stations_count", "band", hostile);
+	assert_prom_label(metrics, "i29_wifi_stations_count", "ifname", hostile);
+	assert_prom_label(metrics, "i29_wifi_stations_count", "ssid", hostile);
+	assert_prom_label(metrics, "i29_radio_channel_util_percent", "ifname", hostile);
+	assert_prom_label(metrics, "i29_radio_airtime_percent", "ifname", hostile);
+	assert_prom_label(metrics, "i29_radio_airtime_efficiency_bps", "ifname", hostile);
+	assert_prom_label(metrics, "i29_wifi_station_signal_dbm", "ifname", hostile);
+	assert_prom_label(metrics, "i29_wifi_station_airtime_percent", "ifname", hostile);
+	assert_prom_label(metrics, "i29_wifi_station_rx_bytes_total", "ifname", hostile);
+	assert_prom_label(metrics, "i29_wifi_station_tx_bytes_total", "ifname", hostile);
+	assert_prom_label(metrics, "i29_wifi_station_tx_retries_total", "ifname", hostile);
+	assert_prom_label(metrics, "i29_net_rx_bytes_total", "iface", hostile);
+	assert_prom_label(metrics, "i29_net_tx_bytes_total", "iface", hostile);
+}
+
 static void test_ping_parser(void)
 {
 	struct ping_stat ps;
@@ -673,6 +765,7 @@ int main(void)
 	test_ring_buffer_wraparound();
 	test_rdns_gate();
 	test_scheduler_prom_and_health();
+	test_prometheus_label_escaping();
 	test_ping_parser();
 	test_nl80211_parser();
 	test_passive_arp_parser();
@@ -691,6 +784,6 @@ int main(void)
 	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
 	test_rtt_saturation();
-	printf("i29prod unit tests PASSED (24/24 suites, ASan/UBSan clean).\n");
+	printf("i29prod unit tests PASSED (25/25 suites, ASan/UBSan clean).\n");
 	return 0;
 }

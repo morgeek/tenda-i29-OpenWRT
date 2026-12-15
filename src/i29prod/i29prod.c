@@ -3508,6 +3508,14 @@ static void fputs_prom_esc(FILE *f, const char *s)
 	}
 }
 
+static void fputs_prom_label(FILE *f, const char *name, const char *value)
+{
+	fputs(name, f);
+	fputc('"', f);
+	fputs_prom_esc(f, value);
+	fputc('"', f);
+}
+
 static void write_prom_file(void)
 {
 	FILE *f = fopen(PROM_TMP_PATH, "w");
@@ -3603,15 +3611,20 @@ static void write_prom_file(void)
 	fputs("# HELP i29_switch_port_up Ethernet switch port link state (1=up, 0=down)\n"
 	      "# TYPE i29_switch_port_up gauge\n", f);
 	for (int i = 0; i < MAX_PORTS; i++) {
-		fprintf(f, "i29_switch_port_up{port=\"%s\",role=\"%s\"} %d\n",
-			g.ports[i].name, g.ports[i].role,
-			g.ports[i].up ? 1 : 0);
+		fputs("i29_switch_port_up{", f);
+		fputs_prom_label(f, "port=", g.ports[i].name);
+		fputc(',', f);
+		fputs_prom_label(f, "role=", g.ports[i].role);
+		fprintf(f, "} %d\n", g.ports[i].up ? 1 : 0);
 	}
 	fputs("# HELP i29_switch_port_speed_mbps Ethernet switch port negotiated speed in Mbps\n"
 	      "# TYPE i29_switch_port_speed_mbps gauge\n", f);
 	for (int i = 0; i < MAX_PORTS; i++) {
-		fprintf(f, "i29_switch_port_speed_mbps{port=\"%s\",role=\"%s\"} %d\n",
-			g.ports[i].name, g.ports[i].role, g.ports[i].speed);
+		fputs("i29_switch_port_speed_mbps{", f);
+		fputs_prom_label(f, "port=", g.ports[i].name);
+		fputc(',', f);
+		fputs_prom_label(f, "role=", g.ports[i].role);
+		fprintf(f, "} %d\n", g.ports[i].speed);
 	}
 
 	for (int s = 0; s < g.n_stations; s++) {
@@ -3644,27 +3657,33 @@ static void write_prom_file(void)
 			for (int r = 0; r < g.n_radios; r++) {
 				if (!g.radios[r].has_airtime)
 					continue;
-				fprintf(f, "i29_radio_channel_util_percent{band=\"%s\",ifname=\"%s\"} %d\n",
-					g.radios[r].band, g.radios[r].ifname,
-					g.radios[r].channel_util_pct);
+				fputs("i29_radio_channel_util_percent{", f);
+				fputs_prom_label(f, "band=", g.radios[r].band);
+				fputc(',', f);
+				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
+				fprintf(f, "} %d\n", g.radios[r].channel_util_pct);
 			}
 			fputs("# HELP i29_radio_airtime_percent Radio total airtime percentage\n"
 			      "# TYPE i29_radio_airtime_percent gauge\n", f);
 			for (int r = 0; r < g.n_radios; r++) {
 				if (!g.radios[r].has_airtime)
 					continue;
-				fprintf(f, "i29_radio_airtime_percent{band=\"%s\",ifname=\"%s\"} %d\n",
-					g.radios[r].band, g.radios[r].ifname,
-					g.radios[r].airtime_pct);
+				fputs("i29_radio_airtime_percent{", f);
+				fputs_prom_label(f, "band=", g.radios[r].band);
+				fputc(',', f);
+				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
+				fprintf(f, "} %d\n", g.radios[r].airtime_pct);
 			}
 			fputs("# HELP i29_radio_airtime_efficiency_bps Radio airtime efficiency in bytes per second\n"
 			      "# TYPE i29_radio_airtime_efficiency_bps gauge\n", f);
 			for (int r = 0; r < g.n_radios; r++) {
 				if (!g.radios[r].has_airtime)
 					continue;
-				fprintf(f, "i29_radio_airtime_efficiency_bps{band=\"%s\",ifname=\"%s\"} %llu\n",
-					g.radios[r].band, g.radios[r].ifname,
-					(unsigned long long)g.radios[r].airtime_eff_bps);
+				fputs("i29_radio_airtime_efficiency_bps{", f);
+				fputs_prom_label(f, "band=", g.radios[r].band);
+				fputc(',', f);
+				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
+				fprintf(f, "} %llu\n", (unsigned long long)g.radios[r].airtime_eff_bps);
 			}
 		}
 	}
@@ -3680,10 +3699,15 @@ static void write_prom_file(void)
 				      "# TYPE i29_wifi_station_signal_dbm gauge\n", f);
 				wrote_hdr = true;
 			}
-			fprintf(f, "i29_wifi_station_signal_dbm{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %d\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				g.stations[s].signal);
+			fputs("i29_wifi_station_signal_dbm{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %d\n", g.stations[s].signal);
 		}
 		for (int s = 0; s < g.n_stations; s++) {
 			if (!g.stations[s].has_airtime)
@@ -3693,34 +3717,54 @@ static void write_prom_file(void)
 				      "# TYPE i29_wifi_station_airtime_percent gauge\n", f);
 				wrote_sta_air = true;
 			}
-			fprintf(f, "i29_wifi_station_airtime_percent{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %d\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				g.stations[s].airtime_pct);
+			fputs("i29_wifi_station_airtime_percent{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %d\n", g.stations[s].airtime_pct);
 		}
 		fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
 		      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
-			fprintf(f, "i29_wifi_station_rx_bytes_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %llu\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				(unsigned long long)g.stations[s].rx_bytes);
+			fputs("i29_wifi_station_rx_bytes_total{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].rx_bytes);
 		}
 		fputs("# HELP i29_wifi_station_tx_bytes_total Station transmitted bytes\n"
 		      "# TYPE i29_wifi_station_tx_bytes_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
-			fprintf(f, "i29_wifi_station_tx_bytes_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %llu\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				(unsigned long long)g.stations[s].tx_bytes);
+			fputs("i29_wifi_station_tx_bytes_total{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].tx_bytes);
 		}
 		fputs("# HELP i29_wifi_station_tx_retries_total Station TX retry count\n"
 		      "# TYPE i29_wifi_station_tx_retries_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
-			fprintf(f, "i29_wifi_station_tx_retries_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %u\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				g.stations[s].tx_retries);
+			fputs("i29_wifi_station_tx_retries_total{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %u\n", g.stations[s].tx_retries);
 		}
 	}
 
@@ -3729,18 +3773,18 @@ static void write_prom_file(void)
 	for (int i = 0; i < MAX_NETDEVS; i++) {
 		if (!g.netdevs[i].present)
 			continue;
-		fprintf(f, "i29_net_rx_bytes_total{iface=\"%s\"} %llu\n",
-			g.netdevs[i].name,
-			(unsigned long long)g.netdevs[i].rx_bytes);
+		fputs("i29_net_rx_bytes_total{", f);
+		fputs_prom_label(f, "iface=", g.netdevs[i].name);
+		fprintf(f, "} %llu\n", (unsigned long long)g.netdevs[i].rx_bytes);
 	}
 	fputs("# HELP i29_net_tx_bytes_total Network interface TX bytes\n"
 	      "# TYPE i29_net_tx_bytes_total counter\n", f);
 	for (int i = 0; i < MAX_NETDEVS; i++) {
 		if (!g.netdevs[i].present)
 			continue;
-		fprintf(f, "i29_net_tx_bytes_total{iface=\"%s\"} %llu\n",
-			g.netdevs[i].name,
-			(unsigned long long)g.netdevs[i].tx_bytes);
+		fputs("i29_net_tx_bytes_total{", f);
+		fputs_prom_label(f, "iface=", g.netdevs[i].name);
+		fprintf(f, "} %llu\n", (unsigned long long)g.netdevs[i].tx_bytes);
 	}
 
 	fprintf(f,
