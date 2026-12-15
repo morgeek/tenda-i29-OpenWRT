@@ -23,22 +23,25 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
   - Init scripts and configs are unchanged.
   - Verified: router VM test in CI, and an A/B test on the factory rootfs with the stock `ubusd`. Hardware test (T15) pending.
   - On an upgraded router, the old `libiwinfo.so`/`libubus.so.20210603` stay: `libubus.so.20210603` is still used by `i29prod`.
+- **`ca-bundle` 20261203:** current Mozilla roots replace the stock 2019 bundle. Hardware test (T15) pending.
+- **Built in CI, not shipped yet:** `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0.
+- The former in-tree TLS port (`src/tls`, `build-tls.yml`, `libustream-mbedtls20150806`) is removed: the web stack builds `libustream-ssl` itself.
 
 ### Reliability fixes
 - `i29-https-guard` (Path C) never deletes an existing certificate/key and follows the configured HTTPS port; a failed restore no longer leaves its staging directory behind.
 - Config Guard snapshot is verified and atomic; a full `/overlay` refuses the change instead of storing a truncated "known-good" config; stale rollback watchers cannot fire early.
 - `i29prod` 2.6.0: shell helpers bounded by a 4 s timeout (hung `iw` no longer freezes the daemon); ARP/DHCP sniffers re-bind after `network restart`, BPF attached before bind; fewer NDR false positives; rDNS gate on monotonic time; no duplicate stations.
 - `i29acme` 1.1.1: SAN-based renewal check (CN-less certificates were re-issued every run), Cloudflare TXT cleanup, deSEC sub-zones **and apex domains**, CN > 64 chars, up to 32 SANs, top-level JSON `status`, new `i29acme version` command.
-- `libustream-mbedtls` 3.6.8-2: CA bundles with unsupported roots no longer disable all HTTPS client verification.
 - `harden_pro.sh` no longer fails (leaving SSH/web open to the WAN side) when a firewall reload runs at the same time: the rules are re-applied until they are verifiably in place.
 - Installer no longer aborts when `/etc/crontabs/root` is missing, and never replaces a real `/var/run/ubus.sock` with the compat symlink.
 - Installer: re-running `deploy_pro_stack.sh` keeps changed conffiles (`--keep-conf`, defaults saved as `*-opkg`).
-- Web UI: device-mode form no longer reset by polling, non-stacking polls with timeouts, network-first service worker (`i29pro-v4.2.2`), CSV export fixes.
+- Web UI: device-mode form no longer reset by polling, non-stacking polls with timeouts, network-first service worker, CSV export fixes.
 - Reset button `guest_wifi` short press debounced (10 s).
 
 ### New
 - Flash layout verified on a live i29 (`docs/FLASH_LAYOUT_AND_UBOOT_NOTES.md`): `rootfs_data` is fixed at `0xD00000` by the stock kernel; the firmware builders now refuse a SquashFS above the 10 MiB ceiling.
-- U-Boot recovery analysis (`docs/UBOOT_RECOVERY_G2.md`): a raw-Ethernet `TENDA_UPGRADE` listener runs at every boot (not yet live-tested).
+- U-Boot recovery analysis (`docs/UBOOT_RECOVERY_G2.md`): a raw-Ethernet `TENDA_UPGRADE` listener runs at every boot (no live handshake yet).
+- Kernel research: a first-party module builds reproducibly and loads on the stock kernel (`src/kmod/i29_hello`); a Linux 6.12 image for the i29 builds in CI (never booted).
 - `/pro/` UI: clearer hierarchy, Wi-Fi/Security sub-tabs, chart scaling fix, plain-language labels (service worker cache `i29pro-v4.2.3`).
 - `tools/verify_on_device.sh` — on-router validation report.
 - `i29_pro.bin` (Path C, still **never flashed**): first-boot overlay reconciliation (`99-i29-pro-init`), HTTPS lockout guard (`i29-https-guard`), `/` landing to `/pro/`, fail-closed without `i29prod`, reproducible SquashFS, turnkey multi-stage `Dockerfile`.
@@ -47,7 +50,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - License: GPL-2.0-only for this repository's own code.
 
 ### Upgrade notes (Path A / Path B routers)
-1. Get the new binaries: `packages/i29acme_1.1.1-1_*.ipk` and `packages/luci/libustream-mbedtls20150806_3.6.8-2_*.ipk` are in the repository; `i29prod` 2.6.0 is **not** committed — take it from the `Build i29prod (MIPS32 BE)` workflow artifact, or from the builder image: `docker build -t i29-builder . && docker run --rm --entrypoint cat i29-builder /work/bin/i29prod > bin/i29prod`.
+1. Get the new binaries: `packages/*.ipk` and `packages/luci/*.ipk` (including `i29acme` 1.1.1 and the new web stack) are in the repository; `i29prod` 2.6.0 is **not** committed — take it from the `Build i29prod (MIPS32 BE)` workflow artifact, or from the builder image: `docker build -t i29-builder . && docker run --rm --entrypoint cat i29-builder /work/bin/i29prod > bin/i29prod`.
 2. Re-run `sh /tmp/pro/tools/deploy_pro_stack.sh …` (configs are now preserved) or `upgrade.sh`, then `sh /tmp/pro/tools/harden_pro.sh` to install the LAN-only firewall rules.
 3. Behaviour changes to expect:
    - with 2FA enabled, sessions opened before the upgrade are sent back to the login screen on the first admin action;

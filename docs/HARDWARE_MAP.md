@@ -1,6 +1,6 @@
 # Hardware map — Tenda i29 V1.0 (2026-12-14)
 
-Consolidated from: the live device tree (`/sys/firmware/fdt`, decompiled; kept outside Git), a
+Consolidated from: the live device tree (`/sys/firmware/fdt`, decompiled: [`raw/2026-12-14/i29.dts`](raw/2026-12-14/i29.dts)), a
 read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md)),
 the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC filing of the OEM twin
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
@@ -59,6 +59,6 @@ bands.
 2. U-Boot version is not passed to the kernel (`ubootver=` empty); PCIe link speed not logged.
 3. Which SSO outputs are actually wired.
 
-Boot log captured 41 s after a reboot on 2026-12-14 (kept outside Git, MACs masked). Harmless probe
+Boot log captured 41 s after a reboot on 2026-12-14 ([`BOOTLOG_2026-12-14.md`](BOOTLOG_2026-12-14.md), MACs masked). Harmless probe
 errors: `cqm`/prx300 driver, `ppa_directpath`, 2 DMA channels, a multicast callback. Watchdog reports
 `Not WDT reset`.

@@ -3,8 +3,8 @@
 Goal stated by the maintainer (2026-12-14): **total control of the device**, from the first
 instruction fetched out of SPI NOR to the last radio frame. This document maps every layer of the
 i29, says how far the project already reaches into it, and lists the **unexplored axes** with a
-first, read-only step for each. It is a planning document: nothing here has been run on hardware
-unless it links to an existing verified document.
+first, read-only step for each. The status table is current (2026-12-15); §2 is the original plan, and
+the results obtained since are in §5.
 
 Base: `fix/audit-p0` @ `8f6a3bc`. Sources: [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md),
 [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md),
@@ -22,18 +22,18 @@ Legend: **●** controlled (we write and run our own code there) · **◐** unde
 | # | Layer | Who runs code there today | Project reach | Reference |
 |---|---|---|---|---|
 | L0 | SPI NOR physical access (programmer, clip) | — | **○** never attempted | — |
-| L1 | SoC boot ROM / secure-boot fuses | Intel mask ROM | **○** unknown whether signed boot exists | — |
+| L1 | SoC boot ROM / secure-boot fuses | Intel mask ROM | **◐** no secure-boot evidence in the SPL (static, §5 A4); fuses not read | §5 A4 |
 | L2 | SPL `U-Boot 2010.06-LANTIQ` (`mtd1@0x0`) | Tenda/Intel | **◐** identified only | `FLASH_LAYOUT…` §3 |
 | L3 | `U-Boot 2016.07-INTEL` + `TENDA_UPGRADE` listener | Tenda/Intel | **◐** fully disassembled, listener emulated, **live handshake not yet obtained** | `UBOOT_RECOVERY_G2.md`, PR #3/#5/#6 |
-| L4 | U-Boot environment (`mtd2/mtd3`) | Tenda defaults | **◐** decoded read-only, never written | `UBOOT_RECOVERY_G2.md` §5 |
+| L4 | U-Boot environment (`mtd2/mtd3`) | Tenda defaults | **◐** decoded, writable from Linux, never written | `UBOOT_RECOVERY_G2.md` §5, `M7_RAM_BOOT_TEST.md` |
 | L5 | GPHY firmware (`mtd1@0x26000`) | Intel blob | **○** located only | `FLASH_LAYOUT…` §3 |
-| L6 | Kernel `4.9.206` (stock, byte-identical) | Tenda/Intel UGW | **◐** capabilities mapped, no own module loaded | `VERIFIED_FACTS.md` §4 |
-| L6′ | Kernel 6.12 (AX50 port) | community | **◐** CI build, does not fit 2 MiB yet, never booted | `KERNEL_FEASIBILITY_G1.md` |
-| L7 | MPE firmware on CPU#3 (`MPEFW`) | Intel blob | **◐** telemetry only (`/proc/ppa`) | `ROADMAP.md` Wave A |
+| L6 | Kernel `4.9.206` (stock, byte-identical) | Tenda/Intel UGW | **●/◐** own module loaded and unloaded from RAM (`i29_hello`, 2026-12-15); the kernel image itself is untouched | `src/kmod/i29_hello` |
+| L6′ | Kernel 6.12 (AX50 port) | community | **◐** i29 image builds in CI with the `gen6b` Wi-Fi patch, 9 % over 2 MiB, never booted | `KERNEL_FEASIBILITY_G1.md` |
+| L7 | MPE firmware on CPU#3 (`MPEFW`) | Intel blob | **◐** telemetry only (`/proc/ppa`) | `DELIVERED.md` Wave A |
 | L8 | PPA / PAE / TMU hardware data plane | `ppa_api.ko` | **◐** counters read, no rule or QoS programmed | `LOW_LEVEL_FEASIBILITY.md` |
-| L9 | GSWIP switches L/R | `switch_api` | **●/◐** RMON, link, MAC table, storm control, QVLAN; **no** PCE/ACL, mirroring | `ROADMAP.md` Track 3, item 5 |
-| L10 | WAV600 chip firmware (on-chip CPUs) + `calibration` MTD | Intel blob | **○** PCI ID / revision not even read; calibration gzip not decoded | `KERNEL_FEASIBILITY_G1.md` step 6 |
-| L11 | `mtlk.ko` + `hostapd` + `steerd` | Tenda/Intel | **◐** heavy telemetry and control through hostapd/nl80211/proc | `ROADMAP.md` |
+| L9 | GSWIP switches L/R | `switch_api` | **●/◐** RMON, link, MAC table, storm control, QVLAN; **no** PCE/ACL, mirroring | `DELIVERED.md` Track 3, item 5 |
+| L10 | WAV600 chip firmware (on-chip CPUs) + `calibration` MTD | Intel blob | **◐** one chip `0x0910` (B0), firmware interface identified (8.4.2), calibration archive unpacked, its content not decoded | `WAV600_GEN6B_STUDY.md` |
+| L11 | `mtlk.ko` + `hostapd` + `steerd` | Tenda/Intel | **◐** heavy telemetry and control through hostapd/nl80211/proc | `DELIVERED.md` |
 | L12 | EIP-97 crypto engine | `ltq_crypto.ko` | **◐** presence checked, never used | `LOW_LEVEL_FEASIBILITY.md` §2 |
 | L13 | Userland & management plane | **us** (Pro stack) + remaining Tenda binaries | **●** | everything else |
 | L14 | Vendor management protocols (cloud, controller, factory modes) | Tenda | **◐** disabled, **not reverse-engineered** | `FACTORY_VS_PRO_COMPARISON.md` |
@@ -192,12 +192,11 @@ stated) → risk**.
 
 ## 3. Suggested order
 
-1. **One read-only SSH session** (≈10 min, nothing written to flash) answering A3, A5, A6, A7, A8:
-   see the command block below.
-2. **A4** on the existing dumps (static, no device).
-3. **A1** (open the case, photograph the flash, read-only `flashrom`). This is the step that turns
+1. ~~One read-only SSH session (A3, A5, A6, A7, A8)~~ and ~~A4 on the dumps~~: **done**, see §5. The probe
+   is kept below in case it must be replayed.
+2. **A1** (open the case, photograph the flash, read-only `flashrom`). This is the step that turns
    every later item from "risky" into "reversible".
-4. Only then **A2** writes (network boot with fallback) and the M7 kernel prototype.
+3. Only then **A2** writes (network boot with fallback) and the M7 kernel prototype.
 
 ```sh
 # Read-only probe — run as root on the i29. Writes only to /tmp (RAM).
@@ -299,8 +298,8 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 - Calibration `mtd4`: only 563 bytes used: gzip → tar → tar → `cal_wlan0.bin` (2048 B), identical
   to `/tmp/wlanconfig`. **No MAC address in `mtd4`.** `cal_wlan2.bin` is a link to a missing file.
 - **Three hardware watchdogs** (timeouts 30 s, 3 s, 3 s): any custom kernel must feed them.
-- 25 controllable LEDs; GPIO 450 = reset button; USB VBUS GPIOs identified. DTB extracted
-  (binary, `dtc` not yet run).
+- 25 controllable LEDs; GPIO 450 = reset button; USB VBUS GPIOs identified. DTB extracted and decompiled
+  (`docs/raw/2026-12-14/i29.dts`).
 - CPU: 4 VPEs; Linux uses 3, the 4th runs the MPE firmware.
 
 ### Next steps (each needs the maintainer's go-ahead)
@@ -308,4 +307,4 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 1. A1: SPI flash backup with a SOIC-8 clip; read the DRAM chip marking at the same time.
 2. A2+A3: one env write (`fw_setenv`, redundant copy at `mtd2`+`0x2000`; see `M7_RAM_BOOT_TEST.md`) for a TFTP boot with flash fallback, first test kernel =
    the stock kernel with `mem=224M@512M`. Cable on the switch-L port.
-3. A5: "hello" kernel module loaded from `/tmp`.
+3. A5: **done 2026-12-15** (see above).

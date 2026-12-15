@@ -1,10 +1,9 @@
 # U-Boot recovery path without UART — analysis (M7 gate G2, task T21)
 
-**Date:** 2026-12-14. **Method:** static analysis of read-only dumps of the i29 V1.0 boot loader,
-following [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md). Nothing was written
-to the router's flash; no image was sent to the router. Dumps, the decompressed U-Boot, its symbol
-list and the annotated disassembly stay **outside Git** on the maintainer's machine
-(`~/Desktop/i29-dumps/`, report `T21_findings.md`).
+**Date:** 2026-12-14. **Method:** static analysis of read-only dumps of the i29 V1.0 boot loader. Nothing was written
+to the router's flash; no image was sent to the router. The dumps, the decompressed U-Boot, its symbol list and the
+annotated disassembly are in [`dumps/`](../dumps/README.md); the full findings are in
+[`raw/2026-12-14/T21_findings.md`](raw/2026-12-14/T21_findings.md).
 
 ## Verdict
 
@@ -56,7 +55,7 @@ symbols), so the Tenda functions below carry their real names. Addresses are lin
 | `0xD00000–0x1000000` | rootfs_data JFFS2 `/overlay` (3 MiB), **overlapping** the tail of rootfs and all of res |
 | `0xF00000–0x1000000` | res (1 MiB) — aliases the upper 1 MiB of rootfs_data: never erase it on its own |
 
-## Answers to the Step 3 checklist
+## Answers
 
 ### 1. Does a network upgrade mode exist? — **Yes (high confidence)**
 
@@ -183,7 +182,7 @@ SPI programmer only — the network path cannot write them, which is also what m
 
 ## Next steps
 
-1. **Passive capture (Step 4 of the guide):** `tcpdump -i <if> -e -w boot.pcap` while power-cycling
+1. **Passive capture:** `tcpdump -i <if> -e -w boot.pcap` while power-cycling
    — shows which port is live and the router's frames, if any (the listener may stay silent until
    asked).
 2. **Handshake-only test (safe by analysis):** send one type-1 request and expect the `0x0d` ack;
@@ -224,7 +223,7 @@ starts. → the listener is reachable **only through the PoE socket**.
 [`tools/tenda_probe_linux.py`](../tools/tenda_probe_linux.py) (Linux, `AF_PACKET`) can only emit the
 type-1 request (no `0x5252`, no type 2/4/5) and also accept an ack with EtherType `0x0000`;
 [`tools/emu_uboot.py`](../tools/emu_uboot.py) reproduces the emulation from the maintainer's own
-dump (`uboot_main.bin` + `syms.json`, never committed). Emulated result for a lone request, unicast
+dump (`uboot_main.bin` + `syms.json`, in `dumps/2026-12-14/`). Emulated result for a lone request, unicast
 and broadcast alike: state 0 → 6, ack 52 bytes type `0x0d` EtherType `0x0000` at 0 ms, 4 × 15 s
 timeouts, `Upgrade overtime` at 60 s, type `0x05` sent, `upgrade_led_on`; flash-path functions hit:
 none.
@@ -237,5 +236,4 @@ transfer of the factory image. Until then the `AGENTS.md` byte-identical kernel 
 Offsets, strings, function addresses and the annotated disassembly excerpts (`autoboot_command`,
 `net_loop` mode `0xe`, the `0x5151`/`0x5252` dispatcher, `upgrade_request`,
 `upgrade_data_handler`, `upgrade_update_state_machine`, `upgrade_flashing`) are in
-`T21_findings.md` §6.1–6.7 next to the dumps, outside the repository (no binary-derived code in
-Git).
+[`raw/2026-12-14/T21_findings.md`](raw/2026-12-14/T21_findings.md) §6.1–6.7.

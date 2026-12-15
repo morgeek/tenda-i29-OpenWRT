@@ -1,139 +1,70 @@
-# Engineering Roadmap — Tenda i29 V1.0 OpenWrt Pro
+# Roadmap — Tenda i29 V1.0 OpenWrt Pro
 
-This document captures verified hardware quick wins already delivered and concrete engineering tracks to push the **Intel/Lantiq GRX350 (`xrx500`) + WAV600 (`mtlk.ko`) + `128 MiB` RAM** platform even further while respecting its real silicon and kernel boundaries.
+Open work only, maintained by the lead agent. State: **2026-12-15**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
 ---
 
-## Program Status & Plan — 2026-12-14 (maintained by the lead agent)
-
-### Where the project really stands
+## Where the project stands
 
 | Delivery path | State | Gate to the next level |
 |---|---|---|
-| **Path A** — unlock image + `/overlay` Pro stack (`build_final.py` + `deploy_pro_stack.sh`) | Hardware-tested **before** the 2026-12-14 audit. The audit fixes ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2), branch `fix/audit-p0`) are CI-green but **not yet run on hardware**. | Hardware checklist of PR #2 (board task **T15**). |
-| **Path B** — non-destructive `upgrade.sh` bundle | Works for `i29prod` + `luci-app-i29-pro`; inherits PR #2 status. | Same as Path A. |
-| **Path C** — all-in-one `i29_pro.bin` | **CI synthetic build only.** First-boot tasks T1–T3 of [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) are **not implemented**; never flashed. **Not distributable.** | M3 below + UART acceptance protocol (spec §4). |
+| **Path A** — unlock image + `/overlay` Pro stack (`build_final.py` + `deploy_pro_stack.sh`) | Hardware-tested **before** the 2026-12-14 audit. The audit fixes and the new web stack ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2), `fix/audit-p0`) are CI-green, including the QEMU router, but **not yet run on hardware**. | T15 |
+| **Path B** — non-destructive `upgrade.sh` bundle | Works for `i29prod` + `luci-app-i29-pro`; inherits the status of PR #2. | T15 |
+| **Path C** — all-in-one `i29_pro.bin` | Builds, reproducible, checked by synthetic tests in CI. Never flashed. **Not distributable.** | Hardware acceptance ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) §4), which needs a UART |
 
-> [!WARNING]
-> **Correction of the 2026-12-13 audit summary below.** It stated that all P0–P2 items were "implemented and verified live", including the `restoreBackup` hardening (P1 #8). The 2026-12-14 full audit found, among others, an exploitable root shell injection in `restoreBackup` member names, a 2FA enforced only by the browser, world-readable secrets, a non-atomic Config Guard snapshot and an ACME renewal check that never matched SANs. All are fixed in PR #2 (with integration tests reproducing the flaws), but **any "verified live" statement about code changed by PR #2 must be re-verified on hardware (T15)**.
+**The bottleneck is T15.** PR #2, the v4.3.0 release, M4, M6 and the refresh of `VERIFIED_FACTS.md` all wait for one hardware session.
 
-### Milestones
+## Milestones
 
-| # | Milestone | Owner | Depends on | Exit criteria |
+| # | Milestone | State | Remaining | Exit criteria |
 |---|---|---|---|---|
-| **M1** | **v4.3.0 "audit hardening" release**: merge PR #2, changelog, version bumps (`luci-app-i29-pro`, `i29prod`, `sw.js` cache already `v4.2.2`) | Lead + human (T15) | T15 hardware checklist | PR #2 merged, CI green on `main`, Path A re-verified on `i29 V1.0`, release notes listing behaviour changes (2FA enforcement, LAN-only SSH, conffile preservation, 20-char metrics token). |
-| **M2** | ~~**CI runtime upgrade**~~ **done 2026-12-14** (`64dcd84`, SHAs verified against the official tags; `pages.yml` and `build-firmware.yml` are dispatch-only and still need one manual run): pin the Node 24 action releases (`checkout` v7.0.1, `cache` v6.1.0, `setup-python` v7.1.0, `upload-artifact` v7.0.2, `deploy-pages` v5.0.1, `upload-pages-artifact` v5.0.0) by full SHA across the workflows | Lead (workflows are lead-only) | - (separate branch, rebased after M1) | All 8 workflows green with SHA-pinned Node 24 actions. |
-| **M3** | **Turnkey `i29_pro.bin`** (spec T1–T8) | Lead: T1 first-boot setup page — **on hold** (2026-12-14: pointless while the image cannot be flashed), ~~T2~~ / ~~T3~~ done 2026-12-14 (CI-verified on an OpenWrt 19.07 userland). Agents: board T17–T20 (spec T4–T7). Human: UART cable + spec §4 | M1 (code base), UART access for acceptance | Spec §4 Test Run 1 **and** 2 pass on hardware; only then drop the "not flash-tested" caveat. **No UART is planned (2026-12-14): M3 therefore ends at "CI-verified, never flashed" and the image must not be flashed or distributed.** |
-| **M4** | **Router-mode field validation** (AP → Router cutover, QVLAN/PVID isolation, Guard rollback) | Human on device + lead for fixes | M1 | Documented live cutover + rollback on `i29 V1.0`; README table updated. |
-| **M6** | **Modernize every installed package** (maintainer goal, 2026-12-14; branch `fix/audit-p0`): rebuild the remaining 19.07-era userland (busybox, uhttpd, rpcd, libubox/ubus, odhcpd, curl, …) from current sources with the 19.07.1 toolchain (musl 1.1.24 ABI shared with the stock binaries), `mips32` no MIPS16, reproducible `.ipk`, each one verified on the QEMU router (`router-vm`) | Lead (+ board tasks per package) | — | Every package newer than 19.07 or justified; CI + router-vm green; no stock binary (hostapd, steerd, `mtlk` tools) broken. |
-| **M7** | **Recent kernel keeping Wi-Fi 6 + PPA** (maintainer goal, 2026-12-14). Binary modules cannot be re-targeted: needs the **sources**. Gates, in order: **G1** find WAV600 `mtlk` + PPA/MPEFW/GSW sources for a recent kernel (MaxLinear/Intel UGW, prplOS, Tenda GPL tarball) — feasibility report — second pass 2026-12-14: **Wi-Fi 6 on Linux 6.12 feasible** via the community AX50 (GRX350 + WAV654) port; PPA offload on 6.12 unknown; i29 blockers: **6.12 kernel image = 3.25 MB, 155 % of the 2 MiB kernel partition** (trim config or re-partition), firmware/DT, see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md); **G2** a recovery path **without UART** (U-Boot reset-button/TFTP, dual image, …) — until G2 holds, **no kernel image is flashed** and the `AGENTS.md` byte-identical kernel rule stays in force; **G3** kernel + drivers build in CI; **G4** hardware validation | Lead (research) + human (G2/G4 on device) | G1, G2 | Wi-Fi 6 AX3000 + PPA offload measured on the new kernel, recovery proven before the first flash. |
-| **M5** | **Maintenance tracks**: CVE watch for cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy, `/rom` curl 7.66 + mbedtls 2.16.3 used by `i29acme`), thermal / `hostapd` characterization, minor board tasks T01–T14 | Agents (board) + lead review | — | Continuous. |
+| **M1** | **v4.3.0 "audit hardening" release** | Code, changelog and CI done | T15, merge PR #2, tag the release | CI green on `main`, Path A re-verified on the i29 V1.0, release notes with the behaviour changes |
+| **M3** | **Turnkey `i29_pro.bin`** | First-boot reconciliation, HTTPS guard, fail-closed builder, Docker builder and reproducible image done. First-boot setup page **on hold** | A hardware acceptance path. None is planned, so M3 ends at "CI-verified, never flashed" | Spec §4 test runs 1 **and** 2 pass on hardware |
+| **M4** | **Router-mode field validation** (AP → Router, QVLAN/PVID isolation, Guard rollback) | Not started | Live cutover on the device, after M1 | Documented cutover and rollback |
+| **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; board tasks T10, T14, T23; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
+| **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
+| **M7** | **Recent kernel keeping Wi-Fi 6 + hardware offload** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | See the gates below | G2, then G4 | Wi-Fi 6 and offload measured on the new kernel, recovery proven before the first flash |
 
-**Decision points for the maintainer** (blocking or shaping the milestones above):
-1. ~~**M3 / T1 bootstrap model**~~ — decided 2026-12-14: LAN-only first-boot setup page (spec T1 item 5); **on hold** until a hardware acceptance path (UART) exists.
-4. **UART access** — none planned (2026-12-14): Path C cannot pass its hardware gate; Path A remains the supported install method.
-2. **Distribution channel C (binary delta patch)** — on hold: a delta against a *recompressed* SquashFS carries vendor file content, so it is not legally neutral (see the spec §2).
-3. **Board T07 (per-source SSH rate limit)** — needs `ls /lib/modules/4.9.206 | grep -E 'hashlimit|recent'` from the device.
+M2 (Node 24 actions pinned by SHA) is done.
 
-### Coordination
+### M7 gates
 
-Parallel work by other agents goes through [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) (own `agent/*` branches, draft PRs, file scopes, definition of done). The lead agent keeps `main`, integration branches, workflows, `VERIFIED_FACTS.md`, this plan and the board's status column.
+| Gate | State |
+|---|---|
+| **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
+| **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only. Missing: the live handshake through the PoE socket. An SPI clip backup would settle the question on its own. |
+| **G3** CI build | **Held.** The i29 6.12 image builds with its device tree. The kernel is 189,959 B too large for the stock 2 MiB read; this does not affect RAM boot tests. |
+| **G4** hardware | Not started. First step: the RAM boot runbook [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md). |
 
----
+Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
 
-## Audit 2026-12-13 — Status & Resolution Summary (historical, partially superseded — see the correction above)
+## Waiting for the maintainer
 
-Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/reliability/CI/doc fixes have now been implemented and verified live**, leaving only long-horizon cross-compilation / hardware flash testing items open:
+1. **T15**, the hardware session (checklist in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) §4).
+2. **SPI backup with a SOIC-8 clip** (axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)): recommended before any write below the kernel.
+3. **One environment write** to allow the RAM boot test of M7.
+4. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps).
+5. **Full `mtd0..mtd8` dump** for T22.
+6. **Tenda GPL request:** sent, no answer recorded. Send a reminder after 30 days. This is only a fallback now.
 
-### Resolved in Latest Hardening Pass (`main` post-`2889576`)
-- **P0 #2 (No default `'Tenda'` password):** `build_final.py`, `tools/build_pro_firmware.py`, and `.github/workflows/build-firmware.yml` no longer default to `'Tenda'` (auto-generate a 16-char random password once or require explicit `>= 12` chars; CI requires `ROOT_PW >= 12` and mandatory `sha256` on `firmware_url`). `setRootPassword` & `/pro/` password form now enforce `12–64` chars.
-- **P0 #3 (`deploy_pro_stack.sh` Telnet):** Automatically disables and stops `/etc/init.d/telnet` once Dropbear `:22` is listening (opt-out `--keep-telnet`).
-- **P1 #4 (Stored XSS prevention):** Wrapped all dynamic values in `luci-app-i29-pro/www/luci-static/resources/view/i29pro/overview.js` using `document.createTextNode()` and added `sanitize_hostname()` (`[A-Za-z0-9._-]`, max 63 chars) in both `i29prod.c` (with new ASan/UBSan unit test) and `rpcd/i29pro`.
-- **P1 #5 (Strict CSP & Frame-Busting):** Added strict `<meta http-equiv="Content-Security-Policy">` (`default-src 'self'; script-src 'self' ...`), externalized inline script + added frame-busting in `www/pro/theme-init.js`.
-- **P1 #6 (HTTPS Redirect Default On):** Set `redirect_https='1'` as default in `deploy_pro_stack.sh`, `harden_pro.sh` (opt-out `--allow-http`), and `build_pro_firmware.py`, plus added live **`setHttpsRedirect` RPC + `/pro/` toggle** under `60 s` Config Guard.
-- **P1 #7 (Fail-Closed Bearer-Only CGI Endpoints):** `/cgi-bin/metrics` and `/cgi-bin/status.json` now return `401 Unauthorized` whenever `/etc/i29pro_metrics.token` is absent, accept `Authorization: Bearer` headers ONLY (`?token=` removed), and emit `X-Content-Type-Options: nosniff`; installers auto-generate a unique 128-bit random token on first deploy/boot.
-- **P1 #8 (`restoreBackup` Symlink Escape Fix):** Pre-inspects archives with `tar -tvzf` rejecting non `-`/`d` entries (`"Unsafe entry type"`), extracts to staging dir `/tmp/i29_restore_stage`, and atomically copies only `lstat.type == "reg"` files within the allow-list while restoring `0600` permissions on keys/tokens/webhooks.
-- **P1 #10 & #11 (Double-Arm-Safe & Persistent Config Guard):** Moved Config Guard snapshot to `/etc/i29_rollback/` (preserves the initial known-good snapshot if another edit occurs within 60 s instead of overwriting it) and added early-boot `START=09` init hook `etc/init.d/i29-rollback` to automatically restore unconfirmed changes after a power loss.
-- **P1 #12 (Vendor Cron Defense-in-Depth):** Extended zero-write steady-state check in `tools/i29-health-guard.sh` to strip `iw_scan.sh`, `check_ucloud_process.sh`, `check_openlldp_process.sh`, `check_wifi_cfg_process.sh`, and `/etc/sh/schedulereboot` (live cold-boot check already confirmed only `iw_scan.sh` was re-injected before `43fd4a0`).
-- **P2 #19–#21 (CI Supply Chain, Static Analysis & Doc Alignment):** Added `permissions: contents: read` to `ci.yml` & `build-c-daemon.yml`, pinned exact SHA-256 hashes for OpenWrt SDK, `libubox`, and `ubus`, added `luacheck` + `shellcheck` gates to `ci.yml`, aligned `docs/HOME_ASSISTANT.md` to `/etc/i29pro_webhook.url` & HTTPS+Bearer, and harmonized `README.md` (`pre-built experimental` vs `not yet flash-tested` + next release prep).
-- **Live Field Clarifications (`192.168.1.7`):**
-  - *RAM (#15):* Live `MemAvailable` is **`~38.1 MiB` (`39,048 KiB`)** (`12 MiB` is `MemFree` excluding Linux reclaimable pagecache/buffers), and `i29-health-guard.sh` already monitors `MemAvailable < 15 MiB` / `< 12 MiB`.
-  - *GitHub Update Check (#22):* Only triggers manually when clicking the button in *System & Startup*.
+## Decisions in force
 
-### Recently Resolved Items (Post-`v3.0.0` → `main`)
-- **CI Workflow Hygiene (`v3.0.0` policy):** Release assets stay GitHub-Actions workflow-built cleanly without weak default credentials; zero `.bin`/`.cfg` files exist in Git.
-- **P1 #9 (Modernized Dropbear & mbedtls TLS 1.3 — Resolved & Verified Live):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, `mlkem768x25519-sha256` PQ KEX) via `.github/workflows/build-dropbear.yml` AND self-contained **`mbedtls 3.6.8 LTS` (`libustream-ssl.so` w/ native TLS 1.3 `CHACHA20-POLY1305` + TLS 1.2 ECDSA P-256, `69.2 ms` handshake)** via `.github/workflows/build-tls.yml` (19.07.1 `ustream_ssl_ops` ABI preserved, zero `libmbedtls.so.12` symbol collision); both verified live on `192.168.1.7`.
-- **P1 #13 / P2 #14 / P2 #16:** Periodic `mtlk` vs `nl80211` station field audit, `hostapd` syslog noise profiling, and idle SoC thermal characterization remain low-priority hardware tuning notes (`limitTemperature.sh` stays untouched).
+- No UART is planned (2026-12-14). Path C cannot be accepted and must not be flashed; Path A is the supported install method.
+- First-boot setup page: design direction chosen (LAN-only, one time), on hold for the same reason.
+- Binary delta patches (channel C): on hold, because a delta against a recompressed SquashFS carries vendor content.
+- 2FA covers `/pro/` only. LuCI classic, generic ubus objects and SSH are documented as not covered.
+- Per-source SSH rate limit (T07): closed, the stock kernel ships neither `xt_hashlimit` nor `xt_recent`.
 
----
+## Low-priority hardware research
 
-## Recently Completed Hardware Quick Wins
-
-- **GSWIP Hardware RMON on `eth1` (`switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15`):** Because >99 % of bridged traffic traverses Intel PPA/`MPEFW` hardware offload, Linux `/proc/net/dev` misses most bytes on `eth1`. `i29pro` now reads true Gigabit switch RMON byte, FCS error, and drop counters (cached 2 s), labeled `eth1 (HW)` in `/pro/`.
-- **Real Intel `mtlk` Wi-Fi 6 PHY Rates & SNR (`/proc/net/mtlk/<ifname>/PeerFlowStatus`):** Zero-fork `/proc` parser replaces the broken `6.0 MBit/s` / `1.0 MBit/s` `nl80211` `iw` output with real last TX/RX PHY bitrates (up to `1200+ Mbps`), per-antenna SNR (dB), and short-term RSSI fallback for sleeping stations.
-- **Persistent Auto-RPS across Wi-Fi reloads (`/etc/hotplug.d/net/99-i29-rps`):** Re-applies `rps_cpus=2` (`CPU1` only, leaving `Core 1` `CPU2`/`cbm_dqm` + `CPU3`/`MPEFW` uncontended) automatically whenever `eth1`, `eth0_4`, `wlan2.1`, or `wlan0.1` comes up.
-- **Hardware Red LED Health Indicator (`tools/i29-health-guard.sh`):** Monitors core services, `limitTemperature.sh`, radio temperature (`< 95 °C`), `MemAvailable`, and Intel PPA acceleration; blinks `/sys/class/leds/red_led` (`timer` trigger) on anomaly and clears it on recovery without disturbing the green LED night schedule.
-- **Installable PWA (`manifest.json` + `icon.svg`):** Lets phones and laptops install `/pro/` as a standalone app.
-- **Persistent In-RAM Telemetry Ring Buffer (`/tmp/i29_hist.json`, 0 flash writes):** Samples RMON `eth1`, Wi-Fi throughput, radio temp, CPU, and client counts (`120` slots, recorded during polls and 5-min cron) so `/pro/` sparklines open with populated history immediately.
-- **Radio Noise Floor, `mtlk` General Stats, Roaming Timeline & A/B RF Comparator:** `i29pro` collects `iw survey` noise floor (`-97 dBm` on 5 GHz), `/proc/net/mtlk/*/General` disconnections/RX drops, and `getRoamingEvents` from `hostapd` syslog; `/pro/` includes the live Roaming Timeline and a browser-persisted A/B RF Snapshot Comparator across `EN / FR / DE / ES`.
-- **Track 1 Completed & Extended — Native C `ubus` Daemon (`i29prod` v1.2.0) & Zero-Lua Prometheus Exporter:**
-  - Cross-compiled [`src/i29prod/i29prod.c`](../src/i29prod/i29prod.c) via GitHub Actions (OpenWrt 19.07.1 `malta/be` SDK, `-EB -march=mips32 -mno-mips16 -msoft-float`, `43 KiB` stripped binary, `e_flags=0x70001005` zero MIPS16, linked against `libubus.so.20210603` + `libubox.so`).
-  - Managed by `procd` (`/etc/init.d/i29prod`), consuming **`1,024 KiB` RSS** with an **adaptive low-CPU scheduler** (`2.5 s` / `10 s` active ticks while `/pro/` polls, backing off to `10 s` / `20 s` after `30 s` without `/ubus` traffic with `< 100 ms` wake-up), an in-RAM **24-hour ring buffer (`2,880 × 30 s` samples, 0 flash writes)** (`1h / 6h / 24h` selector in `/pro/`), and atomic `/tmp/i29prod.prom` generation.
-  - Live measured RPC latency drops from `148.70 ms` (Lua `i29pro.getFastStatus`) to **`14.13 ms` local / `15.57–16.64 ms` HTTP `/ubus` (`i29prod.getFast`)** and **`8.07–8.99 ms` HTTP `/ubus` (`i29prod.getHistory`)** — a **9.6–10.5× speedup**.
-  - `/pro/` displays **`C • X ms`**, hydrates sparklines on login via `i29prod.getHistory`, shows interactive SVG chart hover tooltips, wires `37/37` `ubus` RPCs (including the `i29prod.getStats` daemon card, Ethernet RMON FCS/drop error badges, Probe Drop `%`, and per-client **RF Health Score (`0–100`) / Weak-RF filter & RF Advisory alerts**), and automatically falls back to Lua `i29pro` if `i29prod` is unavailable; `/www/cgi-bin/metrics` serves `/tmp/i29prod.prom` via pure POSIX `/bin/sh` (`44.66 ms` live Bearer `200`, `401` unauth) with zero Lua VM spawn per scrape, feeding the **15-panel Grafana dashboard**.
-- **Track 2 Completed — Deep Intel `WAV600` Airtime & Utilization Telemetry:**
-  - `i29prod` v1.1.0 parses `/proc/net/mtlk/*/General` (`channel_load_pct`, `channel_util_pct`, `airtime_pct`, `airtime_eff_bps`, `probe_resp_sent`, `probe_resp_dropped`) and `PeerFlowStatus` per-STA `airtime_pct` / `airtime_eff_bps`, plus `eth0_4` HW RMON when linked.
-  - Exposes 4 new Prometheus gauges (`i29_radio_channel_util_percent`, `i29_radio_airtime_percent`, `i29_radio_airtime_efficiency_bps`, `i29_wifi_station_airtime_percent`) and renders them inside `/pro/` Wi-Fi & Clients views.
-- **Track 3 Completed — GRX350 Silicon Controls, Physical Button Short-Press & AP-Mode RAM Reclaim:**
-  - **Intel GSWIP Switch & `EIP-97` Console (`getHardwareOverview`):** Exposes the live GSWIP hardware MAC table (`47` live entries mapped to `eth1`, `Wi-Fi / PPA`, `eth0_4`), QoS port config, `bBroadcast` / `bMulticast` Storm Control toggles, and `SafeXcel`/`EIP-97` IPSec readiness (`ltq_crypto`, IRQ 27/28) in `/pro/`.
-  - **Physical Reset/WPS Short-Press (`< 3 s`, [`etc/rc.button/reset`](../luci-app-i29-pro/etc/rc.button/reset)):** Keeps factory reset (`>= 5 s`) intact while allowing `< 3 s` presses to toggle stealth front LED (`led_stealth`), Guest/IoT Wi-Fi (`guest_wifi`), or `none`, configurable in `/pro/`.
-  - **AP-Mode Kernel RAM Reclaim ([`tools/tune_ap_modules.sh`](../tools/tune_ap_modules.sh)):** Safely unloads `16` refcount-0 idle modules (`bonding`, `fuse`, `vxlan`, `xfrm*`, `af_key`, `speed_test`, `network_topology`, `os_identify`, `ah4`, `ipcomp`, `veth`, `ip_tunnel`) while preserving all `mtlk`/`ppa`/`netfilter`/`gpio_button` modules (**`+264 KiB` live `MemAvailable`**, zero `dmesg` warnings) with atomic `/etc/rc.local` `--persist` hook, complemented by `i29prod` self-healing & one-shot boot night-LED sync in [`tools/i29-health-guard.sh`](../tools/i29-health-guard.sh).
-- **Track 4 Completed — `esbuild` Asset Minification, CI Parity Gates & Native `i29prod` Firmware Bundling:**
-  - Created [`tools/minify_pro.py`](../tools/minify_pro.py) with `esbuild` AST minification + zero-dep Python fallback (reduces `/www/pro/` from **`212,853 B` → `163,695 B`**, **`-49,158 B` / `-23.1 %`**, JS verified by `node --check`), wired into `build_pro_firmware.py`, `ci.yml` (which also enforces 4-locale i18n parity & `37/37` RPC wiring), and `build-firmware.yml` (cross-compiling and bundling `i29prod` directly into `i29_pro.bin`).
-- **Track 5 Completed — `i29prod` v2.0.0 Zero-Fork (`nl80211`), Mini-SmokePing, Mini-IDS, Band Steering, Wi-Fi Schedule, `.ipk` Packager & Playwright E2E CI:**
-  - Upgraded `i29prod` to **v2.0.0** with direct `AF_NETLINK` / `nl80211` `NL80211_CMD_GET_STATION` polling (`0` fast-loop forks, `972 KiB` RSS, `~27–30.5 ms` fast collect — `-70 %` vs v1.3.0), startup hardware capability detection (`MTLK`/`PPA`/`GSWIP`/`EIP-97`), non-blocking Mini-SmokePing (gateway + `1.1.1.1` RTT/loss + 24 h history SVG chart), and `7/7` host ASan/UBSan C suites.
-  - Added Mini-IDS unknown Wi-Fi MAC allowlist (`/etc/i29pro_known_macs`, `manageKnownMacs`), Band Steering UI/RPC (`setBandSteering`), Wi-Fi Night Schedule (`setWifiSchedule`), `⌘K` Command Palette, Wallboard Kiosk mode, 1-click `.tar.gz` config restore (`restoreBackup`), custom PEM TLS upload (`uploadTlsCert`), Remote Syslog, anonymized diagnostic export, native `ntfy.sh` push alerts, Grafana v4 (**16 panels** + `$instance` Multi-AP), ready-to-paste HA YAML, pure-Python `.ipk` + `upgrade.sh` packager (`tools/build_packages.py`), and headless Playwright Chromium E2E CI (`tests/e2e_demo.mjs`, `42/42` RPCs, `500` keys/lang).
-- **Track 6 Completed — UI/UX Overhaul, In-Console Primary SSID/Radio/MAC/LAN Editors & Boot-Safe `iw_scan.sh` Neutralization:**
-  - Upgraded `/pro/` layout and visualizations: symmetric **3×2 KPI grid** (no orphan 6th card), crisp SVG icons across all 10 sidebar navigation entries, shared `1h/6h/24h` telemetry window bar above aligned chart cards, full-width responsive SVG charts (`preserveAspectRatio="none"`, `vector-effect="non-scaling-stroke"`, dynamic X-scaling from sample count, translucent area fill, and Y-axis scale labels), and an interactive **Client Detail `<dialog>` modal** (`Details` button -> Rename, Walk-Test, Approve IDS, Deny MAC, Kick).
-  - Added direct `60 s`-guarded editors in [`rpcd/i29pro`](../luci-app-i29-pro/usr/libexec/rpcd/i29pro) & `/pro/` (**`46/46` wired RPCs**, **`552` keys × 4 langs**) without ever exposing Wi-Fi secrets in `getStatus`: **`setPrimarySsid`** (`radio1_0`/`radio0_0`: SSID, WPA2/WPA3-SAE/Mixed/Open, optional passphrase with Show/Hide toggle, `maxassoc`, hidden, isolation, enable), **`setRadioConfig`** (channel/ACS, `VHT20/40/80/160`/Auto, hardware-clamped TX power, regulatory country), **`setMacFilter`** (`allow`/`deny`/`disabled` mapped to `macfilter_en` + `macfilter` + `maclist`), and **`setLanConfig`** (static/DHCP IPv4, netmask, gateway, DNS on `br-lan`).
-  - Stubbed `/etc/sh/iw_scan.sh` (`exit 0`), added zero-write steady-state auto-strip in [`tools/i29-health-guard.sh`](../tools/i29-health-guard.sh), and neutralized `# td acs schedule` inside SquashFS in [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py), preserving `/lib/netifd/wireless/mac80211.sh` untouched on live overlays while preventing 15-min background RF scans across cold reboots.
-
----
-
-## Future Research & Open Tracks
-
-- **Hardware Flash Verification of `i29_pro.bin` (Pending 3.3 V UART Serial Access):** Keep U-Boot untouched until a 3.3 V UART serial cable is available for recovery; flash-test the SquashFS image generated by [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py) end-to-end on Tenda i29 `V1.0` to remove the *not yet flash-tested* caveat and unlock `~3.46 MiB` free `/overlay`. Full turnkey distribution architecture, backlog (`T1`–`T8`), and UART acceptance protocol are specified in [`docs/FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md).
-- **Field Validation of Advanced Operating Modes:** Perform real-world hardware cutover tests for **AP Bridge → Wi-Fi Router** (`dnsmasq 2.90`, NAT, `eth1` WAN/LAN VLAN trunk, `60 s` Guard + `S09` boot rollback), multi-SSID **QVLAN / PVID** trunk isolation, and Router-mode **`strongSwan` IPSec offload via `SafeXcel` `EIP-97`**.
-- **CI Runtime & Cross-Compiled Binary Maintenance:** Upgrade GitHub Actions workflows from Node 20 actions (`actions/checkout@v4`, `actions/setup-python@v5`, `actions/cache@v4`, `actions/upload-artifact@v4`) to native Node 24 releases; track upstream CVEs for cross-compiled packages (`Dropbear`, `mbedtls 3.6.x LTS`, `dnsmasq 2.9x`, `iperf3`, `https-dns-proxy`); continue long-term SoC/RF thermal and `hostapd` syslog characterization.
-
-### 2026 Modernization Candidates (Feasibility Review Queue)
-
-Software-only enhancements that remain potentially achievable within the locked `4.9.206` kernel + `mips_mips32` ABI + `128 MiB` RAM / `3 MiB` JFFS2 overlay envelope (pending per-item feasibility checks):
-
-1. **Modern Cross-Compiled Dropbear SSH (`2026.95`, Post-Quantum KEX `mlkem768` / `sntrup761`) — Completed & Verified Live:**
-   - *Delivered:* Replaced OpenWrt `19.07.1` `dropbear 2019.78` with **`dropbear 2026.95`** cross-compiled via `.github/workflows/build-dropbear.yml` (`-EB -march=mips32 -mno-mips16 -msoft-float`, `280,792 B`, zero MIPS16, zero `libz` dependency) with OpenWrt `/etc/dropbear/authorized_keys` convention, `ssh-ed25519` host key generation, and `mlkem768x25519-sha256` PQ KEX verified live on `Tenda i29 V1.0` with zero OpenSSH warnings (`packages/dropbear_2026.95-1_mips_mips32.ipk`).
-2. **HTTP -> HTTPS Redirect & TLS 1.3 + Automated ACME (`DNS-01`) TLS Renewal (`Completed & Verified Live`):**
-   - *Delivered (TLS 1.3 + Redirect):* Native `mbedtls 3.6.8 LTS` `libustream-ssl.so` upgraded `uhttpd` on `:443` to TLS 1.3 (`redirect_https=1`) with zero flash bloat or `/rom` library collisions; HTTP->HTTPS redirect toggle wired under `Admin & Security` (`60 s` Guard).
-   - *Delivered (Track 4 — `i29acme` DNS-01):* Cross-compiled native RFC 8555 ACME v2 DNS-01 client (`/usr/sbin/i29acme`, `31,420 B`, `packages/i29acme_1.0.0-1_mips_mips32.ipk`) linked cleanly against `/rom` `libcurl.so.4`, `libmbedx509.so.0`, and `libmbedcrypto.so.3` (ES256 JWS, ECDSA P-256 SAN CSR, Cloudflare/DuckDNS/deSEC/Webhook DNS-01, PID lockfile, zero unnecessary flash writes on skip), `setAcmeConfig` / `runAcmeRenew` (`53/53` RPCs) + `/pro/` ACME card (`714` i18n keys × 4 langs), and live `cert-info` + `self-test --staging` verified against Let's Encrypt on `192.168.1.7`.
-3. **IPv6 Dual-Stack Visibility & Management in `/pro/` (`Completed & Verified Live`):**
-   - *Delivered:* Zero-fork `AF_NETLINK` `RTM_GETNEIGH` IPv6 neighbor discovery in `i29prod` (`fast_forks=0`), `/proc/net/{if_inet6,ipv6_route}` parsing and `lan6` (`dhcpv6`/`static`/`none`) UCI config under `60 s` Guard in `rpcd/i29pro` (`setIpv6Config`), full `/pro/` IPv6 UI (`routes6`/`neigh6`/`ipv6_addrs`), Playwright E2E coverage, and live hardware verification on `192.168.1.7`.
-4. **Multi-PSK (`wpa_psk_file`) Zero-Drop Manager (`Delivered & Verified Live`):**
-   - *Delivered:* `manageMultiPsk` (`add`/`delete`/`clear`) in `rpcd/i29pro`, automatic `/etc/hostapd.psk.<iface>` `0600` management, zero-drop `hostapd_cli reload_wpa_psk` hot-reload when active (with `60 s` Guard fallback on initial activation), backup/restore inclusion, full `/pro/` Multi-PSK panel (`en/fr/de/es`), and Playwright E2E coverage.
-   - *Hardware finding:* Stock `/usr/sbin/hostapd` omits `dynamic_vlan` and `/lib/netifd/hostapd.sh` binds `wpa_psk_file` to `psk` (`WPA2-PSK`) interfaces only (no per-passphrase dynamic VLAN or `sae` mixed mode on stock binary).
-5. **Full Per-Port Ethernet QVLAN & PVID Matrix Editor + Direct GSWIP `/dev/switch_api/{0,1}` `ioctl()` (`Completed & Verified Live`):**
-   - *Delivered (`i29prod` GSWIP `ioctl()`):* Bypassed `switch_cli` process forks for `GSW_RMON_PORT_GET` (`0xc0d04101`, `208 B` 64-bit RMON counters) and `GSW_PORT_LINK_CFG_GET` (`0xc02c520f`, `44 B` link speed/duplex/up) via direct persistent `/dev/switch_api/{0,1}` file descriptors with automatic `switch_cli` fallback, `gswip_direct_ioctl: true` telemetry, and ASan/UBSan big-endian decoder tests (`10/10` suites); verified live side-by-side against `switch_cli` (`> 6.7 GB` Rx / `> 9.1 GB` Tx 64-bit match) on `192.168.1.7`.
-   - *Delivered (`QVLAN Matrix Editor`):* Full `setQvlanConfig` RPC (`54/54`), `/etc/config/vlan` + per-SSID `vlanid` + `ebtables`/interface lockout-proof `60 s` Config Guard rollback, integrated `/pro/` matrix UI (`en/fr/de/es`, `734` keys), and Playwright E2E coverage.
-6. **Wave A, Wave B & Wave C Enterprise Modernization (`i29prod v2.3.0` — Completed & Verified Live):**
-   - *Delivered (Wave A):* `Morgeek's i29 Pro` branding & hardware identity (`GRX350 AX3000`), live C PPA/MPEFW offload telemetry (`bridge_hw`/`route_hw`/`hw_ratio_pct`), 4 WAV600 `hostapd_cli` RPCs (`getStaDetails`, `getRadioAdvanced`, zero-drop `802.11h` `csaSwitchChannel`, `802.11v` `steerStation`), and an interactive Live SVG Hardware & RF Topology Map in `/pro/`.
-   - *Delivered (Wave B):* BPF-filtered passive C Mini-NDR (`ARP Spoof`/`IP Conflict` + `Rogue DHCP`), 1-click L2 `ebtables` client Pause/Resume (`i29_pause` chain + reboot persistence in `i29-health-guard.sh`), pure-Lua RFC 6238 TOTP 2FA (`nixio.bit`), Security/Config Audit Trail (`/etc/i29pro_audit.log`), and RFC1918-restricted Federated Multi-AP Fleet view.
-   - *Delivered (Wave C, `v4.1.0` & `v4.2.0`, `i29prod v2.5.0`):* Smart Homelab Mini-NDR v2 in `i29prod` v2.3.0–2.4.0 (single dedicated LAN DHCP server false-positive fix + `/etc/i29pro_dhcp_allow` + `resetNdr` + immediate webhook push), zero-fork real-time `live_events` feed & accurate `bridge_hw_pct` client bridge offload (`20/20` ASan/UBSan C suites), Evil-Twin detection in `scanRf`, `auditClientsHe` Wi-Fi 6 / 160 MHz capability advisor, `manageNeighbors` `802.11k` neighbor reports + **`sync_fleet` Multi-AP BSSID auto-sync**, secret-redacted `getConfigDiff` + custom `saveConfigBaseline`, plain-language actionable alert explanations (`?demo_alert=1`), **1-click Guided Wi-Fi Troubleshooter**, **3-sensor thermal SoC + RF 2.4G/5G (`gPVT` + `gTemperature`)**, **zero-drop `nl80211` EU/FR TX power limits (`/etc/i29pro_txlimit`, `setTxPowerLimit`)**, **GRX350 CPUfreq profiles (`Performance` / `Balanced 600–800 MHz` / `Eco`, `setCpuProfile`, `/etc/i29pro_cpu.profile`)** persisted across reboots via `i29-health-guard.sh --hw-only`, Top Talkers Airtime chart, RF Grade (`A+`–`D`) + 1-click CSA optimize, `sw.js` PWA + smart reconnection banner, `td_multiap_steer: DBG` log filter, CSV telemetry export (`71/71` RPCs, `947` keys × 4 langs), Lua backend unit tests (`tests/test_rpcd.lua`), and CI synthetic firmware rebuild verification (`tests/test_firmware_build.py`).
-   - *Delivered (Post-`v4.2.0` — Mobile Responsive Overhaul, `sw.js` `i29pro-v4.2.1`, `950` keys × 4 langs):* Off-canvas slide-in navigation drawer (`#sidebar` with `inert` background lock, `Escape` / backdrop dismissal), collapsible mobile topbar utility menu (`⋯`), `viewport-fit=cover` safe-area insets, automatic `MutationObserver` `data-label` stamping across all 24 tables in stacked mobile card view (synchronized on `EN/FR/DE/ES` language switch), `min(100%, ...)` overflow-proof grids & forms (including wrapping `.inline-lbl` / `.diag-form > label`), scrollable SVG topology map (`.topo-scroll`), compact 2-column mobile KPI grid, `44 px` coarse touch targets, and automated Playwright mobile E2E CI (`375×812` across all 10 tabs + `360×800` login, `0 px` horizontal overflow).
-   - *Hardware tuning note (`192.168.1.7` 15-min soak):* `iw dev wlan{0,2} set txpower limit 2000/2300` caps TX power at legal EU/FR limits (`20 dBm` 2.4G / `23 dBm` 5G ch 36 vs stock `26–29 dBm`) with **zero Wi-Fi drops** while lowering RF/SoC temperatures by `1–2 °C`. Keeping CPUfreq floor at `600 MHz` (`Balanced`: `conservative` `600–800 MHz`) avoids the `4.5×` latency jump observed when idling down to `150 MHz`.
+- IPsec (strongSwan) offload through the `EIP-97` in router mode.
+- `mtlk` vs `nl80211` station field audit, `hostapd` syslog noise, idle thermal behaviour (`limitTemperature.sh` stays untouched).
+- The other axes of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md).
 
 ---
 
 ## Hard Platform Ceilings (Honest Limits)
 
-- **Kernel `4.9.206` is locked:** Closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) prevent upgrading to mainline OpenWrt 23.05/24.10 while keeping AX3000 + PPA offload. Kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
+- **Kernel `4.9.206` is locked for every shipped path:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. M7 studies a 6.12 port with other drivers. The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
 - **Physical `1 Gbps` Ethernet ceiling:** `eth1` and `eth0_4` are 1000BASE-T ports (`~940 Mbps` practical ceiling).
 - **`128 MiB` RAM & `16 MiB` SPI NOR (`3 MiB` JFFS2 overlay):** Any heavy on-router services (adblock DNS lists, full packet capture) must stay streaming/off-device or inside SquashFS builds.

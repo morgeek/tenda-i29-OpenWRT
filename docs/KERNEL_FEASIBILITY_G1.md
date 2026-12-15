@@ -1,29 +1,62 @@
 # M7 / Gate G1 — Recent kernel keeping Wi-Fi 6 (WAV600) + PPA: source availability
 
-Status: **second pass, 2026-12-14 — verdict revised, see the section below** (first pass: desk research). Several sources could not be read
-(OpenWrt i29 ToH page blocked, Tenda GPL pages 404, prpl GitLab search thin): most negative findings
-are *absence of evidence*, not proof. Verdict to be revisited when the items in "Next steps" return.
+Status: **2026-12-15. Gate G1 holds** (sources found) **and G3 holds** (the i29 image builds in CI). Nothing has run on hardware.
+The verdict and the next steps below are current. The numbered passes after them are the research log, kept as evidence:
+each one corrects the previous ones.
 
-## Current lead verdict (2026-12-14, late) — feasible, not yet proven
+## Current lead verdict (2026-12-15) — feasible, not yet proven
 
 | Pillar | State | Remaining risk |
 |---|---|---|
 | SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
-| Wi-Fi 6 | Same PCI ID, **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file) | **Revision B (`gen6b`, chip `0x0910` = B0; AX50 = A0 `0x0900`).** Per vendor `iwlwav` 8.5.2 ([`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md)), A0 and B0 share one card type and one code path; the differences are the file names, `HOST_IF_ACC` (`0xA0255000` → `0xA0257000`), host-IF counters and the stats layout. The B0 images fit the same IRAM windows.
-**Protocol comparison** ([`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) §5):
-- The community driver speaks the **old** UMI numbering (iwlwav `ugw-8.4.1`, with `SET_MIB`/`ACTIVATE`).
-- The i29 `mtlk.ko` uses the **new** numbering. Evidence: 8 out of 8 discriminating message IDs, found by a heuristic immediate scan, not by disassembly.
-- The new numbering has no MIB/`ACTIVATE`/`VAP_DB` messages, so the bring-up sequence must be redone.
-- The `PSD.bin` fix is simple: raise the 62-row cap and keep at most 31 single fields.
-- `.scd` files are logger databases, never loaded.
-- **Revised estimate: about 3 weeks (2.5–4) to beaconing radios.** This is a protocol port, not a rename. The `mtlk.ko` disassembly (`WAV600_GEN6B_STUDY.md` §6) pins the i29 to the **8.4.2 generation**: new IDs, 8.4.2 structs and CHI. The struct work is therefore a copy from public headers. Limit: one SSID per radio upstream |
+| Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware.** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. One SSID per radio upstream |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
 | Kernel size | **Run 3 (`Device/tenda_i29`, 2026-12-15): L1 trim = 2,696,715 B (128.6 %), L2 trim + `-Os` = 2,287,111 B (109.1 %, 189,959 B over).** **`flash_flash` settled** (env A and B, `docs/raw/2026-12-14/T21_findings.md`): `sf probe 1 25000000; sf read ${loadaddr} 100000 200000; run addmisc; bootm ${loadaddr}`, a **fixed 2 MiB read** from `0x100000` | With the stock env, a kernel image > 2 MiB is truncated and `bootm` rejects it (data CRC). Two options. (a) Fit ≤ 2,097,152 B. (b) **One env edit** (`sf read … 100000 <larger>`, plus a matching rootfs offset in our DTS); this is the same kind of write as the TFTP test loop. Prototyping is unaffected (TFTP RAM boot) |
 | Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
-| i29 DTS | Facts gathered (`HARDWARE_MAP.md`); T22 Q5 to finish | Port mapping (switch L/R, GPHY mux) differs from the AX50 |
+| i29 DTS | First device tree written and built (`research/kernel-6.12/grx500_tenda_i29.dts`) | Untested. Port mapping (switch L/R, GPHY mux) differs from the AX50 |
 
-Hardest technical item: the **gen6b** Wi-Fi path. Hardest process item: the first live test,
+**Protocol comparison** (details in [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) §5–§7):
+- The community driver speaks the **old** UMI numbering (iwlwav `ugw-8.4.1`, with `SET_MIB`/`ACTIVATE`).
+- The i29 `mtlk.ko` uses the **new** numbering and the 8.4.2 structs and CHI (confirmed by disassembly, §6). It has no
+  MIB/`ACTIVATE`/`VAP_DB` messages, so the bring-up sequence differs.
+- Patch 0001 (§7) translates the IDs, rewrites the payloads that differ, follows the stock bring-up order and raises the `PSD.bin` row cap.
+- `.scd` files are logger databases, never loaded.
+
+Hardest technical item: the first bring-up of the **gen6b** Wi-Fi path. Hardest process item: the first live test,
 which needs an env write or the listener, and a full backup beforehand.
+
+## Next steps (2026-12-15)
+
+| # | Step | Owner | State |
+|---|---|---|---|
+| 1 | **SPI backup** (SOIC-8 clip, axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)) | Maintainer | Recommended before any write |
+| 2 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). First the **stock** kernel, then 6.12 | Maintainer (one env write) | Runbook ready, not run. Not limited by the 2 MiB kernel size |
+| 3 | **Listener handshake** through the PoE socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Static analysis and emulation done |
+| 4 | **Wi-Fi bring-up** with the `gen6b` patch | Lead | After step 2. Calibration format and preinit extraction still open (T22) |
+| 5 | **Kernel size for the flashed layout** | Lead | Two ways: (a) an L3 trim of about 190 KB, from the per-subsystem table in the run summary; (b) one env edit of `flash_flash` (`sf read … 100000 300000`); the `denx,uimage` split already places the rootfs after the kernel |
+| 6 | **Offload performance** against the stock PPA; several SSIDs per radio | Lead | After step 4 |
+| 7 | Tenda GPL request for the i29 V1.0 source | Maintainer | Sent, no answer recorded. Reminder after 30 days, citing GPL v2 §3. Fallback only |
+
+**Size gate, run 3** (49423162682, `Device/tenda_i29`; the Wi-Fi + PAE gate passed). The limit is 2,097,152 B:
+
+| Image | Bytes | vs 2 MiB |
+|---|---:|---:|
+| uImage, stock AX50 config | 3,249,843 | 155 % |
+| uImage, L1 i29 trim (vmlinux 9,078,784 B, DTB 12,949 B) | 2,696,715 | 128.6 % |
+| uImage, L2 trim + `-Os` | **2,287,111** | **109.1 %** (189,959 B over) |
+| sysupgrade | 7,930,127 | 54 % of 14 MiB |
+| rootfs | 5,127,150 | — |
+| initramfs (unpacks to 13,814,421 B: load it at `0x84000000`) | 7,483,820 | — |
+
+**Done:** vendor source search (second pass), U-Boot analysis (T21) and the `flash_flash` value, size gate, PAE/UMT source read
+(third pass), PCI ID, topology and `PSD.bin` checks, `gen6b` patch (compile only), first i29 device tree.
+
+**Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
+stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.
+
+---
+
+# Research log
 
 ## Verdict (first pass — superseded for Wi-Fi 6 by the second pass)
 
@@ -82,7 +115,7 @@ through the GitHub API:
   U-Boot loads the kernel (fixed `mtd5` offset/size in `bootcmd`?) → needs the **T21** U-Boot
   analysis first, and raises the stakes of a recovery path without UART.
 
-**External agents' findings (2026-12-14, draft PRs [#3](https://github.com/morgeek/tenda-i29-OpenWRT/pull/3) T21 and [#5](https://github.com/morgeek/tenda-i29-OpenWRT/pull/5), not merged yet) — impact on M7:**
+**External agents' findings (2026-12-14, PRs [#3](https://github.com/morgeek/tenda-i29-OpenWRT/pull/3) and [#5](https://github.com/morgeek/tenda-i29-OpenWRT/pull/5), merged) — impact on M7:**
 - **G2 (recovery without UART): plausible, strongly supported statically, not yet proven.** The i29 U-Boot
   2016.07-INTEL runs a Tenda **raw-Ethernet upgrade listener** (EtherType `0x5151` request / `0x5252`
   data, `"TENDA_UPGRADE"`) for ~5 s at **every** power-on, before `bootcmd`. It writes the image
@@ -93,9 +126,7 @@ through the GitHub API:
 - **The 2 MiB kernel limit may be soft for a custom kernel:** the network upgrade writes kernel +
   rootfs as one contiguous payload, and a custom kernel defines its own partitions (DTS) instead
   of the U-Boot `mtdparts` (`2m(kernel),12m(rootfs)`). What remains fixed is how U-Boot reads the
-  kernel: **`bootcmd=run flash_flash` — the value of `flash_flash` (read offset/size: fixed
-  `0x200000`, or uImage-header driven?) is the open question** that decides whether the 3.25 MB
-  6.12 image can boot without touching U-Boot. To read from the existing `mtd2` dump.
+  kernel: `bootcmd=run flash_flash`. *Settled since: a fixed `0x200000` read, so the stock env truncates a larger kernel.*
 - Flash facts for any new layout: SPI NOR 64 KiB erase blocks; the stock kernel puts
   `rootfs_data` at a **fixed `0xD00000`** (3 MiB, overlapping `res`): SquashFS hard ceiling 10 MiB;
   a custom kernel could place `rootfs_data` after the SquashFS (one 13 MiB pool shared with the kernel).
@@ -159,12 +190,10 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
   - The i29's own firmware files are reused, extracted from the factory image like everything else
     (never committed). A public `wave_fw_bin` copy would matter only to pick a firmware version
     matching the shared header.
-  - **Open: topology.** On the AX50, **one** WAV654 in *dual-PCI* mode also shows **two** `09d0`
+  - **Topology** (settled since by the boot log: one dual-PCI chip). On the AX50, **one** WAV654 in *dual-PCI* mode also shows **two** `09d0`
     endpoints (main + data-only AUX endpoint reading `chip_id = 0`; see `wave600_pci.c`). The i29
     readout is compatible with **two chips (one per band)** and with **one dual-PCI chip**.
     `wlan0`/`wlan2` is the vendor naming in both cases.
-  - **Read-only check:** `dmesg | grep -iE 'aux|dual|chip|card'`
-    (the vendor prints `PCI AUX Initialization finished` for an AUX endpoint), or PCB inspection.
 - **i29 DTS gap:** `grx500.dtsi` has no SPI/SSC node (the AX50 is NAND). The kernel side is ready
   (`CONFIG_SPI_LANTIQ_SSC=y`, `CONFIG_MTD_SPI_NOR=y` in the lantiq config). The i29 DTS must add the
   SSC controller, the SPI NOR and its partitions.
@@ -175,7 +204,7 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
 - **L2** = L1 plus a kernel built with `-Os`.
 - The job **fails** if the Wi-Fi or PAE modules are missing.
 - It reports the per-subsystem built-in size, to show what to trim next.
-- Results go in the next-steps table (step 4).
+- Results are in the size table of the next steps.
 
 ## `PSD.bin` check (lead, 2026-12-14, factory image `V1.0.0.8(1975)`)
 
@@ -203,7 +232,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000; run flash_flash`
    boots a test kernel **from RAM**. With no TFTP server it falls back to the stock kernel
    (about 50 s of timeouts). Consequences:
-   - **Prototyping no longer needs `mtd5`.** The 2 MiB size gate (step 4) applies only to the final
+   - **Prototyping no longer needs `mtd5`.** The 2 MiB size gate applies only to the final
      flashed layout, not to boot tests.
    - The price is **one environment write**. Corrected method (2026-12-15): `fw_setenv`. U-Boot's
      redundant copy is `mtd2` + `0x2000` with boolean flags; `mtd3` is never read, so the earlier
@@ -231,7 +260,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 5. **DTS inputs exist.** The live DTB is extracted (model **"EASY350 ANYWAN (GRX350)"**, the Intel
    reference board). Other inputs: reset `gpio-450` active low, 25 LEDs, USB VBUS GPIOs, and the port map
    (`eth1` = R switch / Livebox socket, `eth0_1..5` = L switch, `eth0_4` = PoE socket).
-   This is the base for step 7 (the DTB stays outside Git).
+   This is the base of the i29 device tree (decompiled text: `docs/raw/2026-12-14/i29.dts`).
 6. **Wi-Fi topology: lead's reading differs from the agents' "two chips".**
    - The `calibration` MTD holds **only `cal_wlan0.bin`** (2,048 B). `cal_wlan2.bin` points to a
      missing file, yet 5 GHz works.
@@ -269,35 +298,3 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 3. **prplOS** — ✔ an `intel_mips` feed existed in prpl repositories in 2021 (RAX40 = GRX350 + WAV654 support commit, per the thread above); current state unread. ~ best lead for patches, probably 4.9 (4.14 at most).
 4. **Tenda GPL** — ~ Tenda GPL Code Center (<https://tenda.com.cn/downloads/gpl>, page not readable), requests by e-mail to `gpl@tendacn.com` (search-snippet level). No public i29 tarball found. GPL covers GPL parts only: `mtlk` may come as binaries.
 5. **Recovery without UART (gate G2)** — ✔ Tenda TX9 Pro (GRX500) U-Boot 2016.07-INTEL log shows `Wait for upgrade... use GRX500-Switch` / `tenda upgrade timeout` and the same `ubootconfigA/B` layout: <https://forum.openwrt.org/t/tenda-tx9-grx500/137905>. ~ suggests a network upgrade listener at boot on the switch port: **unverified, no documented procedure**. Dual-image failover via `ubootconfigA/B` not confirmed.
-
-## Next steps (state 2026-12-14, end of day)
-
-| # | Step | Owner | State |
-|---|---|---|---|
-| 1 | Tenda GPL request for the i29 V1.0 source | Maintainer | **Sent, no answer yet**; if nothing within 30 days, send a reminder citing GPL v2 §3. Now a fallback only (vendor 4.9 sources). |
-| 2 | Search prpl / UGW sources | Lead | **Done** (second pass above): vendor sources are 4.9-only; the AX50 6.12 port is the main path. |
-| 3 | U-Boot analysis: recovery without UART (gate G2) | External agent, board **T21** | **Delivered** — see the "U-Boot analysis (T21)" row below and [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) (guide: [`UBOOT_RECOVERY_ANALYSIS_GUIDE.md`](UBOOT_RECOVERY_ANALYSIS_GUIDE.md)). |
-| 4 | **Size gate:** build the `lantiq/xrx500` Linux 6.12 kernel in CI and compare its image with the i29's **2 MiB** `mtd5` kernel partition | Lead | **Run 3 done (49423162682, `Device/tenda_i29`, i29 DTS compiled by the kernel). The Wi-Fi + PAE gate passed.** uImage sizes (vmlinux+DTB, lzma):
-- stock AX50 config: 3,249,843 B (155 %);
-- L1 i29 trim: **2,696,715 B (128.6 %)**, with vmlinux 9,078,784 B and DTB 12,949 B;
-- L2 trim + `-Os`: **2,287,111 B (109.1 %, 189,959 B over)**.
-
-Images built:
-- sysupgrade: 7,930,127 B (54 % of 14 MiB);
-- rootfs: 5,127,150 B;
-- initramfs: 7,483,820 B, which unpacks to 13,814,421 B. It must therefore load at `0x84000000` (`M7_RAM_BOOT_TEST.md`).
-
-**Conclusion:** the kernel does not fit the stock 2 MiB read yet. There are two ways forward:
-- (a) an L3 trim of about 190 KB, which needs the per-subsystem table in the run's step summary;
-- (b) one env edit of `flash_flash` (`sf read … 100000 300000`). The `denx,uimage` split already places the rootfs after the kernel. This is the same kind of write as the RAM test.
-
-The RAM test (row 8) needs neither. |
-| 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
-| 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Topology **settled**: one dual-PCI chip, as on the AX50 (boot log). Card `0x61` rev E (AX50: rev F). |
-| 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. Inputs now available: live DTB (`EASY350 ANYWAN`, outside Git), GPIO/LED/port map. Still to add: the SSC/SPI NOR node. |
-| 8 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket | Maintainer decision (one env write, `mtd2` copies; runbook `M7_RAM_BOOT_TEST.md`) | Analysed statically (`CONTROL_SURFACE_MAP.md` §5 A2). Not done. Recommended prerequisite: SPI backup (A1). First test = the **stock** kernel from RAM, then 6.12. |
-| — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
-| — | Rebuild budget and `/overlay` audit | Maintainer's agent | **Delivered** (`1ac8e77`, [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6): repacked Pro SquashFS ~7.8 MiB (stock 8.75), floor with Wi-Fi 6 + PPA ~6.0 MiB; orphan libraries (`libstdc++`, `libcloud`, `libsqlite3`/`libdbapi`) are purge candidates. Input for M6 and for any re-partition. |
-
-**Rule until G2 holds:** no non-stock kernel is flashed; the `AGENTS.md` byte-identical kernel rule
-stays in force. M6 (package modernization on 4.9.206) proceeds in parallel.

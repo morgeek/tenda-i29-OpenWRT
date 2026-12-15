@@ -86,9 +86,9 @@ Independent disassembly of the decompressed `U-Boot 2016.07-INTEL-v-3.1.177` (`0
      - **`restore_flag == 0`:** `sf probe 1; sf erase 0x100000 0xC00000 && sf write 0x%x 0x100000 0x%x;` (erases `0x100000..0xCFFFFF`, i.e., `12 MiB`)
    - Neither path ever touches `0x000000..0x0FFFFF` (`mtd1`..`mtd4`).
 
-### Correction to Draft PR #3 (`agent/T21-uboot-recovery`)
+### What each erase path leaves in `rootfs_data`
 
-Because PR #3 assumed `rootfs_data` covered `0xC00000..0xF00000` rather than the live verified `0xD00000..0xFFFFFF` span:
+With the live verified span `0xD00000..0xFFFFFF`:
 
 - **`restore_flag == 0`** (`sf erase 0x100000 0xC00000`, ending at `0xCFFFFF`) **does not erase any part of `mtd7` (`0xD00000..0xFFFFFF`)** — user `/overlay` stays completely untouched.
 - **`restore_flag != 0`** (`sf erase 0x100000 0xE00000`, ending at `0xEFFFFF`) **only erases the lower `2 MiB` of `mtd7` (`0xD00000..0xEFFFFF`) and leaves the upper `1 MiB` (`0xF00000..0xFFFFFF`, shared with `mtd8`) un-erased.** Stale JFFS2 eraseblocks remain in `0xF00000..0xFFFFFF` after a `TENDA_UPGRADE` recovery flash unless wiped on boot via `firstboot` / `jffs2reset`.

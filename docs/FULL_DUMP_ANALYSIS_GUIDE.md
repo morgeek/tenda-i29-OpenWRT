@@ -6,8 +6,8 @@ The maintainer provides a **complete read-only dump** of a working Tenda i29 V1.
 goals:
 1. **Nothing can be lost.** Verify the dump is complete and consistent, inventory every piece of
    per-device data, and write a restore matrix (which region can be rewritten by which path).
-2. **Answer the M7 open questions** that only the dump can settle, for the Linux 6.12 port (Wi-Fi 6 +
-   PAE offload): see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md).
+2. **Answer the questions that only the dump can settle** for the Linux 6.12 port (Wi-Fi 6 +
+   PAE offload): see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md). Q1–Q4 are already answered (§4).
 
 Read first: [`AGENTS.md`](../AGENTS.md), [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md),
 [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md), [`HARDWARE_MAP.md`](HARDWARE_MAP.md),
@@ -17,7 +17,7 @@ Read first: [`AGENTS.md`](../AGENTS.md), [`VERIFIED_FACTS.md`](../VERIFIED_FACTS
 
 ## 0. Hard rules (any breach = PR rejected)
 
-1. **The dump never enters Git.** That covers whole images, partitions, extracted files, the DTB, `mtlk.ko`,
+1. **The dump never enters Git.** The existing `dumps/` directory is a one-time maintainer exception; do not add to it. That covers whole images, partitions, extracted files, the DTB, `mtlk.ko`,
    firmware blobs, `PSD.bin` and calibration. Work in a directory **outside** the clone, for example
    `~/i29-dumps/full-<date>/`. In the repository, commit only **documentation, hashes, offsets, sizes
    and tools**. Before every push, run `git status` and `git diff --stat`: no file above ~200 KB, and
@@ -100,7 +100,7 @@ For each region, give what it holds, its headers and CRCs, and whether it is per
 - **mtd2/mtd3:**
   - check the CRC32 of each copy (`0x0` over `0x5..0x2000`), and the flag byte;
   - list **every variable**, with secrets and MACs masked;
-  - **write out `flash_flash` and every variable it calls, in full** (Q1 below).
+  - compare `flash_flash` with the known value (Q1 below).
 - **mtd4:**
   - unpack the nested archive and give its size, structure and card ID CIS;
   - **settle the MAC question**: the flash-layout doc says "calibration & MAC data", the control-surface probe
@@ -121,11 +121,11 @@ Each answer needs **evidence** (offset, disassembly address, string, or command 
 
 | # | Question | Where to look |
 |---|---|---|
-| Q1 | *(Answered by the lead: a fixed 2 MiB `sf read` from `0x100000`. See `KERNEL_FEASIBILITY_G1.md`. T22 only confirms it from the new dump.)* **What does `flash_flash` do exactly?** Does U-Boot read the kernel from a fixed offset and fixed size (`0x100000`, 2 MiB?), or does it follow the uImage header length? Would a kernel larger than 2 MiB (for example 3.2 MB) boot if rootfs started later? | env mtd2/mtd3, U-Boot `bootm`/`sf read` code |
-| Q2 | **Which `gen6` / `gen6b` firmware set does the vendor driver pick, and from what?** Chip ID `0x0910` rev A1 is the boot-log value. Are there register offsets or shared-RAM sizes that differ between the gen6 and gen6b paths? | `mtlk.ko` in mtd6 (strings, Capstone around `gen6b`, `wrx_600b`, `host_interface_gen6b`), boot log |
-| Q3 | **Does `PSD.bin` hold a platform block for chip `0x0910` + card type `0x61` rev `E`?** Same parser as `wave600_psdb.c` in the 6.12 port (field `0x01` = chip ID, then hw type, then hw rev). | `/lib/firmware/PSD.bin` from mtd6 |
-| Q4 | **What do the `.scd` files and `shared_header_checksum.txt` hold?** Is the host↔firmware shared header versioned by a checksum that a 6.12 driver must match? | `/lib/firmware` from mtd6 |
-| Q5 | **The i29 DTS, as a list of facts:** partitions, SSC/SPI node, PCIe RC0/RC1 resets (`gpio-459`/`477`), switch L/R ports and PHY addresses, GPHY mux for the uplink socket, LEDs (`451`/`452`), reset `450`, watchdogs, reserved-memory (CBM, MPE, Wi-Fi). Diff it against the port's `grx500.dtsi` + `grx500_tplink_archer-ax50-v1.dts` at commit `04bbf10` (<https://github.com/mordesku/openwrt-tp-link-ax50>). | DTB from fdt / mtd5 (`dtc -I dtb -O dts`) |
+| Q1 | **Answered.** `flash_flash` is a fixed 2 MiB `sf read` from `0x100000`; a larger kernel is truncated. Only confirm the value. | [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md) |
+| Q2 | **Answered.** Chip `0x0910` = B0 = `gen6b`, 8.4.2 firmware interface. | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) §2, §6 |
+| Q3 | **Answered.** Yes: `PSD.bin` has the block `0x0910` / `0x61` / `E` (67 rows). | `KERNEL_FEASIBILITY_G1.md`, "`PSD.bin` check" |
+| Q4 | **Answered** (medium confidence). `.scd` files are logger databases, never loaded; the checksum is a shared-header fingerprint. | `WAV600_GEN6B_STUDY.md` Q3 |
+| Q5 | *(A first device tree exists: `research/kernel-6.12/grx500_tenda_i29.dts`, from `docs/raw/2026-12-14/i29.dts`. T22 checks it against the dump and lists what is wrong or missing.)* **The i29 DTS, as a list of facts:** partitions, SSC/SPI node, PCIe RC0/RC1 resets (`gpio-459`/`477`), switch L/R ports and PHY addresses, GPHY mux for the uplink socket, LEDs (`451`/`452`), reset `450`, watchdogs, reserved-memory (CBM, MPE, Wi-Fi). Diff it against the port's `grx500.dtsi` + `grx500_tplink_archer-ax50-v1.dts` at commit `04bbf10` (<https://github.com/mordesku/openwrt-tp-link-ax50>). | DTB from fdt / mtd5 (`dtc -I dtb -O dts`) |
 | Q6 | **The stock offload config:** which PPA/MPE/CBM modules and parameters load (`/etc/init.d`, `/etc/modules.d`, `ppa` scripts), the session table size, and Wi-Fi direct-path use. This is the baseline the 6.12 PAE offload must match. | mtd6 + overlay paths |
 | Q7 | **Is anything per-device stored outside mtd2–4 and mtd7?** Serial, MAC or keys in `res`, U-Boot, or anywhere else? | all regions |
 | Q8 | *(Mostly answered by the lead from the factory image, see `PACKAGE_MODERNIZATION_M6.md`. T22 only reports what the live dump **adds**: overlay packages and versions, and any differences from the factory image.)* **Package inventory for M6.** Give every package's name, version and `Source`. For every shared library in `/rom`, list the ELF consumers (`DT_NEEDED`) and mark which consumers are stock Intel/Tenda binaries. Output as a table in the report, which feeds [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md). | mtd6: `usr/lib/opkg/status`, `usr/lib/opkg/info/*.control`, `readelf -d` |
@@ -173,7 +173,7 @@ A small, standard-library-only Python 3 script (no network, no writes outside it
 - **The report contains:**
   - the manifest from §2;
   - the region decode from §3;
-  - Q1–Q8, each with evidence and confidence;
+  - Q5–Q8, each with evidence and confidence, and a confirmation of Q1;
   - the inventory and restore matrix from §5;
   - "not verified" items stated plainly.
 - **Acceptance:**
@@ -181,5 +181,5 @@ A small, standard-library-only Python 3 script (no network, no writes outside it
   - `timeout 120 python3 tests/test_dump_check.py` passes;
   - the result lines of `dump_check.py` run on the real dump are pasted in the PR, **masked**;
   - `git diff --stat` shows only the three files.
-- **Done when:** the lead can answer Q1 (does a > 2 MiB kernel boot) and Q2/Q3 (does revision B
-  need a different IPC, is there a PSD block for the card) from the report without opening the dump.
+- **Done when:** the restore matrix says what can be recovered with each path, and the calibration format (`mtd4`) is
+  documented well enough to extract it at preinit on Linux 6.12.

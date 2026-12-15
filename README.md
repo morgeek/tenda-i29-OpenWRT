@@ -5,21 +5,23 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
 > - **Validated Upgrade Baseline:** Developed and tested coming specifically from the **latest official stock Tenda i29 V1.0 firmware `V1.0.0.8(1975)`** (`US_i29V1.0in_V1.0.0.8(1975)`).
-> - **Clean Source Repository:** Zero `.bin` or `.cfg` files exist in Git. Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
+> - **No firmware image in Git:** you build from your own stock `.bin`. The only vendor binaries here are the read-only analysis dumps in [`dumps/`](dumps/README.md) (bootloader and environment, never to be flashed). Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
 
 ---
 
 ## Key Features
 
 - **Preserves Factory Wi-Fi 6 & Hardware Offload:** Keeps the stock `4.9.206` kernel, `mtlk.ko` AX3000 (`5 GHz 160 MHz` + `2.4 GHz`), and Intel `ppa_api.ko` / `MPEFW` offload (`2048/2048` entries) intact using `mips_mips32` (non-MIPS16) OpenWrt 19.07.1 packages.
-- **Fast `/pro/` Console + Classic LuCI Material (`Morgeek's i29 Pro`):** Mobile-responsive & installable PWA (`sw.js` `i29pro-v4.2.2`, slide-in mobile drawer, labeled stacked tables, `EN/FR/DE/ES`, `951` keys × 4 langs, `71/71` wired RPCs, dark/light, `⌘K` palette, Kiosk mode, smart AP reconnection banner & CSV telemetry export) with Live SVG Hardware/RF Topology Map, Top Talkers Airtime share, Live Network Activity Feed, Guided 1-Click Wi-Fi Troubleshooter, plain-language actionable alert explanations, Setup Wizard, dual-stack IPv6 tables & `br-lan` config, WAV600 zero-drop CSA (`802.11h`) / `nl80211` TX Power Limit (`20/23 dBm` EU/FR preset) / `802.11v` steer / `802.11k` Neighbor Reports w/ Multi-AP Fleet auto-sync / Wi-Fi 6 / 160 MHz Client Audit / HE station inspector & per-client sparklines / RF Grade (`A+`–`D`), CPUfreq profile switcher (`Performance` / `Balanced 600–800 MHz` / `Eco`), Federated Multi-AP Fleet view, Multi-PSK / QVLAN Matrix / Primary SSID / Radio / TX `%` / MAC filter / LAN / Guest VLAN editors, Walk-Test, and Wi-Fi QR generator.
-- **Native C Telemetry & Passive Mini-NDR (`i29prod` v2.5.0):** Zero-fork `nl80211` station polling, 3-sensor thermal telemetry (SoC `gPVT` + `wlan0`/`wlan2` RF `gTemperature`), zero-fork sysfs `CPUfreq` MHz/governor telemetry, VAP `bssid` exposure for Multi-AP `802.11k` sync, live Intel PPA/MPEFW HW offload (`bridge_hw_pct` client bridge HW ratio + `hw_ratio_pct`, `/proc/ppa/api/session`), direct `/dev/switch_api/{0,1}` GSWIP `ioctl()` RMON/link telemetry (`~1 MiB` RSS), smart homelab BPF-filtered passive L2/DHCP anomaly radar v2 (ARP spoofing / IP conflicts, homelab single-DHCP false-positive guard + `/etc/i29pro_dhcp_allow` allowlist, Evil-Twin SSID detection, plus instant webhook push on new Mini-NDR alerts), zero-fork real-time `live_events` activity ring (`sta_join`/`sta_leave`/`band_move`/`dhcp_srv`/`arp_new`/`gw_flap`), 24 h in-RAM ring buffer (`0` flash writes), passive L2 ARP + `.lan` client naming, and Mini-SmokePing.
+- **Fast `/pro/` Console + Classic LuCI Material (`Morgeek's i29 Pro`):** Mobile-responsive & installable PWA (`sw.js` `i29pro-v4.2.3`, slide-in mobile drawer, labeled stacked tables, `EN/FR/DE/ES`, `964` keys × 4 langs, `71/71` wired RPCs, dark/light, `⌘K` palette, Kiosk mode, smart AP reconnection banner & CSV telemetry export) with Live SVG Hardware/RF Topology Map, Top Talkers Airtime share, Live Network Activity Feed, Guided 1-Click Wi-Fi Troubleshooter, plain-language actionable alert explanations, Setup Wizard, dual-stack IPv6 tables & `br-lan` config, WAV600 zero-drop CSA (`802.11h`) / `nl80211` TX Power Limit (`20/23 dBm` EU/FR preset) / `802.11v` steer / `802.11k` Neighbor Reports w/ Multi-AP Fleet auto-sync / Wi-Fi 6 / 160 MHz Client Audit / HE station inspector & per-client sparklines / RF Grade (`A+`–`D`), CPUfreq profile switcher (`Performance` / `Balanced 600–800 MHz` / `Eco`), Federated Multi-AP Fleet view, Multi-PSK / QVLAN Matrix / Primary SSID / Radio / TX `%` / MAC filter / LAN / Guest VLAN editors, Walk-Test, and Wi-Fi QR generator.
+- **Native C Telemetry & Passive Mini-NDR (`i29prod` v2.6.0):** Zero-fork `nl80211` station polling, 3-sensor thermal telemetry (SoC `gPVT` + `wlan0`/`wlan2` RF `gTemperature`), zero-fork sysfs `CPUfreq` MHz/governor telemetry, VAP `bssid` exposure for Multi-AP `802.11k` sync, live Intel PPA/MPEFW HW offload (`bridge_hw_pct` client bridge HW ratio + `hw_ratio_pct`, `/proc/ppa/api/session`), direct `/dev/switch_api/{0,1}` GSWIP `ioctl()` RMON/link telemetry (`~1 MiB` RSS), smart homelab BPF-filtered passive L2/DHCP anomaly radar v2 (ARP spoofing / IP conflicts, homelab single-DHCP false-positive guard + `/etc/i29pro_dhcp_allow` allowlist, Evil-Twin SSID detection, plus instant webhook push on new Mini-NDR alerts), zero-fork real-time `live_events` activity ring (`sta_join`/`sta_leave`/`band_move`/`dhcp_srv`/`arp_new`/`gw_flap`), 24 h in-RAM ring buffer (`0` flash writes), passive L2 ARP + `.lan` client naming, and Mini-SmokePing.
 - **Hardened & Decloudified Stack:** Dropbear `2026.95` SSH (Ed25519 + ML-KEM-768 PQ KEX), `mbedtls 3.6.8 LTS` TLS 1.3 HTTPS (`redirect_https=1`) + native `i29acme` RFC 8555 ACME DNS-01 client (`31 KiB`), pure-Lua RFC 6238 TOTP 2FA on `/pro/`, 1-click L2 `ebtables` client pause, Security/Config Audit Log, secret-redacted UCI Config Drift viewer with custom clean baseline capture (`saveConfigBaseline`), `60 s` anti-lockout `configGuard` + `S09` boot rollback, `iptables` rate-limiting & LAN-only SSH (`br-lan`), Mini-IDS MAC allowlist, and vendor cloud/cron/scan cleanup.
-- **Reproducible Tooling & CI:** Pure-Python `.ipk` + non-destructive `upgrade.sh` packager, GitHub Actions `.bin` builder w/ pre-baked EU/FR TX & `Balanced` CPUfreq defaults, Docker build container, C ASan/UBSan tests (`22/22` `i29prod` + `8/8` `i29acme`), Lua unit tests (`tests/test_rpcd.lua`), containerised integration tests driving the real rpcd plugin & installer (`tests/integration/`: 2FA gate, restore safety, Config Guard, conffiles), synthetic firmware build verification (`tests/test_firmware_build.py`), and desktop + mobile (`375×812`/`360×800`) Playwright Chromium E2E tests.
+- **Reproducible Tooling & CI:** Pure-Python `.ipk` + non-destructive `upgrade.sh` packager, GitHub Actions `.bin` builder w/ pre-baked EU/FR TX & `Balanced` CPUfreq defaults, Docker build container, C ASan/UBSan tests (`24/24` `i29prod` + `8/8` `i29acme`), Lua unit tests (`tests/test_rpcd.lua`), containerised integration tests driving the real rpcd plugin & installer (`tests/integration/`: 2FA gate, restore safety, Config Guard, conffiles), synthetic firmware build verification (`tests/test_firmware_build.py`), and desktop + mobile (`375×812`/`360×800`) Playwright Chromium E2E tests.
 
 ---
 
 ## What Was Tested on Real Hardware vs. CI / Static Only
+
+> **"Tested on Real Hardware" means up to v4.2.0.** The v4.3.0 audit fixes, the new web stack (uhttpd/rpcd from OpenWrt 25.12) and `ca-bundle` 20261203 pass CI, including a QEMU MIPS router, but have not run on the i29 yet ([task T15](docs/AGENT_TASKBOARD.md)).
 
 | Scope | Status | Verification Details |
 |---|---|---|
@@ -36,7 +38,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 
 | Area | Stock Tenda i29 V1.0 | i29 OpenWrt Pro |
 |---|---|---|
-| **Web UI & Telemetry** | GoAhead HTTP + vendor forms | `esbuild`-Minified `Morgeek's i29 Pro` PWA (`sw.js`, `4` langs, `71/71` RPCs, Live SVG Topology, Events & Guided Wi-Fi Troubleshooter) + LuCI Material + `i29prod` v2.5.0 |
+| **Web UI & Telemetry** | GoAhead HTTP + vendor forms | `esbuild`-Minified `Morgeek's i29 Pro` PWA (`sw.js`, `4` langs, `71/71` RPCs, Live SVG Topology, Events & Guided Wi-Fi Troubleshooter) + LuCI Material + `i29prod` v2.6.0 |
 | **Remote Access & TLS** | Telnet locked, HTTP only | Dropbear `2026.95` SSH (`:22`, Ed25519 + PQ KEX) + `mbedtls 3.6.8` TLS 1.3 HTTPS (`:443`) + `redirect_https=1` |
 | **Vendor Cloud & Cron** | Cloud daemons, Sunday reboot, 15-min scan | Decloudified (`steerd` local IPC kept), forced reboot & periodic scan removed |
 | **Safety & Rollback** | None | `iptables` rate-limits, `60 s` `configGuard`, `S09` boot rollback, `.tar.gz` backup/restore |
@@ -95,13 +97,17 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 | [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) | Authoritative binary proofs, live measurements & boot invariants |
 | [`AGENTS.md`](AGENTS.md) | Contributor rules, MIPS32 ABI & recovery references |
 | [`docs/PRO_STACK_AND_DEPLOYMENT.md`](docs/PRO_STACK_AND_DEPLOYMENT.md) | `.ipk` SHA-256 inventory, post-flash steps & firmware builder |
-| [`docs/FIRMWARE_DISTRIBUTION_SPEC.md`](docs/FIRMWARE_DISTRIBUTION_SPEC.md) | Turnkey `i29_pro.bin` distribution architecture, backlog (T1–T8) & UART flash gate |
+| [`docs/FIRMWARE_DISTRIBUTION_SPEC.md`](docs/FIRMWARE_DISTRIBUTION_SPEC.md) | Turnkey `i29_pro.bin` distribution architecture, remaining backlog & UART flash gate |
 | [`docs/FACTORY_VS_PRO_COMPARISON.md`](docs/FACTORY_VS_PRO_COMPARISON.md) | Full `iperf3`, RPS CPU/IRQ, thermal & RPC benchmarks |
 | [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md) | SoC, `mtdparts`, switch split, Wi-Fi 6 & PPA details |
 | [`docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda `0x40` header, `0xebb480e0` CRC, upload & config format |
 | [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md) | Prometheus, Grafana v4 JSON, Home Assistant YAML & `ntfy.sh` |
 | [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) | Open tasks & rules for agents working in parallel (own branches, draft PRs) |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Delivered milestones, audit resolution log & open tracks |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Current state, open milestones, decisions & what waits for the maintainer |
+| [`docs/DELIVERED.md`](docs/DELIVERED.md) | Archive of delivered work up to v4.2.0 |
+| [`docs/PACKAGE_MODERNIZATION_M6.md`](docs/PACKAGE_MODERNIZATION_M6.md) | Package modernization on the stock kernel: inventory, ABI map, web stack |
+| [`docs/KERNEL_FEASIBILITY_G1.md`](docs/KERNEL_FEASIBILITY_G1.md) | Linux 6.12 research: verdict, next steps, log |
+| [`docs/CONTROL_SURFACE_MAP.md`](docs/CONTROL_SURFACE_MAP.md) | Layer-by-layer map of the device, with links to the hardware and bootloader analyses |
 | [`docs/LOW_LEVEL_FEASIBILITY.md`](docs/LOW_LEVEL_FEASIBILITY.md) | `nl80211`, GSWIP `ioctl()`, `EIP-97` & platform limits |
 
 ---
@@ -117,6 +123,6 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 ## License
 
-The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](LICENSE). The `src/tls/ustream-mbedtls.*` port is derived from OpenWrt `ustream-ssl` and keeps its original ISC license notice.
+The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](LICENSE).
 
-The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. No vendor (Tenda) firmware or binary is distributed by this repository.
+The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. No flashable vendor firmware is distributed by this repository. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.

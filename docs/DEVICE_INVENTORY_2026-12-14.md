@@ -1,8 +1,8 @@
 # Live device inventory — Tenda i29 V1.0 (read-only, 2026-12-14)
 
 Read-only SSH inventory of a running i29 (stock 4.9.206 kernel, Pro stack). Nothing was written:
-no flash, `uci`, `sysctl` or module change. Raw outputs and the DTB stay outside Git on the
-maintainer's machine (`i29-dumps/inventory_2026-12-14/`), with secrets filtered out. RAM, U-Boot
+no flash, `uci`, `sysctl` or module change. The redacted raw outputs are in
+[`raw/2026-12-14/`](raw/2026-12-14/README.md). RAM, U-Boot
 environment, kernel config, modules, DTB/GPIO and PCI are also covered by the control-surface probe
 of [PR #7](https://github.com/morgeek/tenda-i29-OpenWRT/pull/7) (`docs/CONTROL_SURFACE_MAP.md`):
 cross-check there.
@@ -60,7 +60,6 @@ cross-check there.
 
 ## Follow-ups
 
-1. `cal_wlan2.bin` anomaly: read `91_wireless_calib`/`read_img` logic (read-only) and the
-   calibration MTD layout.
-2. Review exposure of UDP 67 (`td_client_ip`) in AP mode and of `ate`/`telnet` init scripts.
-3. A boot-time `dmesg` capture at the next planned reboot.
+- **Open:** review the exposure of UDP 67 (`td_client_ip`) in AP mode and of the `ate`/`telnet` init scripts.
+- Solved since: the `cal_wlan2.bin` anomaly (one calibration file covers both bands, [`HARDWARE_MAP.md`](HARDWARE_MAP.md)) and
+  the boot-time `dmesg` capture ([`BOOTLOG_2026-12-14.md`](BOOTLOG_2026-12-14.md)).

@@ -27,6 +27,8 @@ Engineering assessment based on **live hardware probes** against **Tenda i29 Har
 | **GSWIP ports, RMON & Storm Control** | `/usr/bin/switch_cli` invocations cached per slow tick (`30 s`) / RPC | Direct `ioctl()` against `/dev/switch_api/0` & `/dev/switch_api/1` (`GSW_PORT_LINK_CFG_GET`, `GSW_RMON_PORT_GET`) | Eliminates `switch_cli` forks; enables `< 1 ms` live port counters | **Medium-High:** Struct layouts depend on exact Tenda GPL `switch_api` headers (`sizeof` mismatch would fail or misread registers; requires ABI size verification against `/usr/bin/switch_cli` disassembly via `tools/mdis.py`) |
 | **PPA Hardware Sessions** | Direct `/proc/ppa/...` read + `ppacmd` | Direct `/proc/ppa/...` + optional `/dev/ifx_ppa` ioctls | Marginal (already zero-fork in fast loop) | Not needed for telemetry; `/proc/ppa` parsing is safer |
 
+> **Status: both delivered** — `nl80211` polling in `i29prod` 2.0.0, direct `/dev/switch_api` ioctls since (see [`DELIVERED.md`](DELIVERED.md)). The study below is kept for its rationale.
+
 **Recommendation for `i29prod` v2.0:**
 1. Replace `iw dev ... station dump` in the `2.5 s` fast loop with direct **`nl80211` via `libnl-tiny.so`** (compiled against OpenWrt 19.07.1 `libnl-tiny` source in CI, zero vendor headers needed). Keep `iwinfo` / `switch_cli` in the `30 s` slow path where fork cost is `< 0.1 %` CPU.
 2. Only replace `switch_cli` via `/dev/switch_api/*` after extracting exact `ioctl` magic numbers & struct sizes from the device's `switch_cli` ELF using `tools/mdis.py`.
