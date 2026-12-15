@@ -12,18 +12,19 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 #     i29 DTS compiled by the kernel, a sysupgrade image and an initramfs image for a TFTP RAM test.
 #     Every size is also emitted as a ::notice:: annotation (readable without gh/auth).
 # Run 4+: also applies the wave600 gen6b patch (research/kernel-6.12/wave600-gen6b/).
+#     L1 (i29 trim) 2,696,715 B; L2 (L1 + -Os) 2,287,111 B: 189,959 B too large.
+# Run 7+: one build, with the configuration that fits: -Os, OpenWrt's small_flash feature and
+#     research/kernel-6.12/config-i29-trim. The kernel is then given to the real i29 U-Boot in an
+#     emulator (tools/emu_uboot_kernel.py).
 #
-# Levels measured in one job:
-#   L1  i29 trim: no NAND/UBI/UBIFS/USB/devmem/kallsyms/debugfs; SPI NOR + JFFS2 + mtdsplit kept
-#       built in; Wi-Fi, datapath/PAE/DSA and flow offload as modules (they live in the rootfs).
-#   L2  L1 + kernel built with -Os (CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE).
-# The job FAILS if the Wi-Fi or PAE offload modules are missing: a kernel without them is not a
+# The job FAILS if the kernel is over 2 MiB, or if U-Boot refuses it.
+# It also FAILS if the Wi-Fi or PAE offload modules are missing: a kernel without them is not a
 # candidate (maintainer requirement).
 on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', 'tools/emu_uboot*.py']
 
 permissions:
   contents: read
@@ -32,7 +33,6 @@ env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
-  ERASE_BLOCK: 65536                                    # SPI NOR erase block
 
 jobs:
   kernel:
@@ -71,27 +71,16 @@ jobs:
           # names. Keyed on chip 0x0910; the AX50 path is unchanged. Compile-tested here.
           git apply --verbose ../i29/research/kernel-6.12/wave600-gen6b/0001-wave600-gen6b-i29-firmware-interface.patch
 
-      - name: Apply the i29 trim (L1) to the xrx500 kernel config
+      - name: Apply the i29 trim to the xrx500 kernel config
         working-directory: port
         run: |
           CFG=target/linux/lantiq/xrx500/config-6.12
           # The i29 boots from 16 MiB SPI NOR (SquashFS + JFFS2 overlay): no NAND, no UBI, no USB.
           sed -i -E '/^CONFIG_(MTD_RAW_NAND|MTD_NAND_XWAY|MTD_NAND_ECC_SW_BCH|BCH|MTD_UBI[A-Z_]*|UBIFS_FS|DEVMEM|USB_LEDS_TRIGGER_USBPORT)=/d' "$CFG"
-          cat >> "$CFG" <<'EOF'
-          # --- i29 research trim (L1) ---
-          # CONFIG_MTD_RAW_NAND is not set
-          # CONFIG_MTD_UBI is not set
-          # CONFIG_UBIFS_FS is not set
-          # CONFIG_DEVMEM is not set
-          # CONFIG_USB_SUPPORT is not set
-          # CONFIG_PHY_LANTIQ_RCU_USB2 is not set
-          CONFIG_MTD_SPI_NOR=y
-          CONFIG_SPI_LANTIQ_SSC=y
-          CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y
-          CONFIG_JFFS2_FS=y
-          EOF
-          # target.mk FEATURES (nand) only drive userland/rootfs types, not the kernel config: kept so
-          # the AX50 image recipe still builds.
+          cat ../i29/research/kernel-6.12/config-i29-trim >> "$CFG"
+          # The i29 has no NAND. small_flash turns off the container and server features of the kernel.
+          sed -i 's/^FEATURES+=nand ramdisk$/FEATURES+=small_flash ramdisk/' target/linux/lantiq/xrx500/target.mk
+          grep -qx 'FEATURES+=small_flash ramdisk' target/linux/lantiq/xrx500/target.mk || { echo "::error::target.mk: small_flash not applied"; exit 1; }
           # Device packages: drop the AX50 USB modem stack, add nftables hardware flow offload.
           sed -i -E '/kmod-usb3 kmod-usb-dwc3/d; s/(wireless-regdb) \\$/\1 kmod-nft-offload/' target/linux/lantiq/image/xrx500.mk
           grep -n -A3 'DEVICE_PACKAGES' target/linux/lantiq/image/xrx500.mk
@@ -121,6 +110,9 @@ jobs:
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           # CONFIG_KERNEL_KALLSYMS is not set
           # CONFIG_KERNEL_DEBUG_FS is not set
+          CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
+          # small_flash would also strip /proc/net counters that the Pro console reads
+          # CONFIG_KERNEL_PROC_STRIPPED is not set
           CONFIG_PACKAGE_kmod-wave600-wifi=y
           CONFIG_PACKAGE_kmod-grx500-switch=y
           CONFIG_PACKAGE_kmod-nft-offload=y
@@ -143,14 +135,17 @@ jobs:
           fail=0
           for sym in CONFIG_WAVE600_WIFI=m CONFIG_CFG80211=m CONFIG_GRX500_DATAPATH=m CONFIG_GRX500_DSA=m \
                      CONFIG_NF_FLOW_TABLE=m CONFIG_MTD_SPI_NOR=y CONFIG_SPI_LANTIQ_SSC=y \
-                     CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y CONFIG_JFFS2_FS=y; do
+                     CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y CONFIG_JFFS2_FS=y CONFIG_OVERLAY_FS=y \
+                     CONFIG_NETFILTER_INGRESS=y CONFIG_IPV6=y CONFIG_BRIDGE=y CONFIG_VLAN_8021Q=y CONFIG_PACKET=y \
+                     CONFIG_CC_OPTIMIZE_FOR_SIZE=y; do
             grep -qx "$sym" "$LDIR/.config" && echo "ok   $sym" || { echo "MISS $sym ($(grep "^${sym%%=*}=" "$LDIR/.config" || echo unset))"; fail=1; }
           done
-          for sym in CONFIG_MTD_UBI CONFIG_UBIFS_FS CONFIG_MTD_RAW_NAND CONFIG_KALLSYMS; do
+          for sym in CONFIG_MTD_UBI CONFIG_UBIFS_FS CONFIG_MTD_RAW_NAND CONFIG_KALLSYMS CONFIG_BPF_SYSCALL CONFIG_CGROUPS \
+                     CONFIG_NAMESPACES CONFIG_MPTCP CONFIG_PROC_STRIPPED; do
             grep -q "^$sym=y" "$LDIR/.config" && echo "::warning::trim incomplete, still built in: $sym" || echo "ok   $sym off"
           done
           {
-            echo "## Gate: Wi-Fi 6 + PAE offload modules (L1)"
+            echo "## Gate: Wi-Fi 6 + PAE offload modules"
             echo
             echo "| Module | Bytes |"
             echo "|---|---:|"
@@ -171,7 +166,7 @@ jobs:
           ls -la bin/targets/lantiq/xrx500/packages/ 2>/dev/null | grep -E 'kmod-(wave600|grx500|nft-offload|nf-flow)' || true
           [ "$fail" = 0 ] || { echo "::error::Wi-Fi 6 / PAE offload requirement not met"; exit 1; }
 
-      - name: Measure L1 (trimmed) against the i29 2 MiB partition
+      - name: Measure the kernel against the i29 2 MiB partition
         working-directory: port
         run: |
           KDIR=$(ls -d build_dir/target-*/linux-lantiq_xrx500 | head -1)
@@ -182,11 +177,10 @@ jobs:
           # Same recipe as the image: kernel-bin | append-dtb | lzma (-lc1 -lp2 -pb2) | uImage (64 B header)
           cat "$KDIR/vmlinux" "$RUNNER_TEMP/board.dtb" > "$RUNNER_TEMP/k.bin"
           staging_dir/host/bin/lzma e "$RUNNER_TEMP/k.bin" -lc1 -lp2 -pb2 "$RUNNER_TEMP/k.lzma" >/dev/null 2>&1
-          L1=$(( $(stat -c %s "$RUNNER_TEMP/k.lzma") + 64 ))
-          echo "$L1" > "$RUNNER_TEMP/L1.size"
-          echo "::notice title=L1 uImage (i29 trim)::$L1 B = $(pct "$L1") of the 2 MiB kernel partition (vmlinux $(stat -c %s "$KDIR/vmlinux") B, DTB $(stat -c %s "$DTB") B)"
+          SZ=$(( $(stat -c %s "$RUNNER_TEMP/k.lzma") + 64 ))
+          echo "::notice title=i29 uImage (recomputed)::$SZ B = $(pct "$SZ") of the 2 MiB kernel partition (vmlinux $(stat -c %s "$KDIR/vmlinux") B, DTB $(stat -c %s "$DTB") B)"
           {
-            echo "## L1 — i29 trim, Linux 6.12 xrx500"
+            echo "## i29 kernel, Linux 6.12 xrx500"
             echo
             echo "Port: \`$PORT_SHA\` · stock AX50 config (run 1): 3,249,843 B = 155.0 %"
             echo
@@ -194,7 +188,7 @@ jobs:
             echo "|---|---:|---:|"
             echo "| \`vmlinux\` (raw binary) | $(stat -c %s "$KDIR/vmlinux") | $(pct "$(stat -c %s "$KDIR/vmlinux")") |"
             echo "| DTB | $(stat -c %s "$DTB") | |"
-            echo "| **uImage recomputed (vmlinux+DTB, lzma, +64 B)** | **$L1** | **$(pct "$L1")** |"
+            echo "| **uImage recomputed (vmlinux+DTB, lzma, +64 B)** | **$SZ** | **$(pct "$SZ")** |"
           } >> "$GITHUB_STEP_SUMMARY"
           for f in $(find "$KDIR" bin/targets -maxdepth 3 -type f \( -name '*kernel*.bin' -o -name '*uImage*' \) | sort -u); do
             sz=$(stat -c %s "$f"); echo "| \`${f#./}\` (built by OpenWrt) | $sz | $(pct "$sz") |" >> "$GITHUB_STEP_SUMMARY"
@@ -203,7 +197,7 @@ jobs:
           SIZE=$(ls staging_dir/toolchain-*/bin/*-size | head -1)
           {
             echo
-            echo "### L1 built-in code per subsystem (text+data+bss, uncompressed, top 25)"
+            echo "### Built-in code per subsystem (text+data+bss, uncompressed, top 25)"
             echo
             echo "| Subsystem | Bytes |"
             echo "|---|---:|"
@@ -220,7 +214,7 @@ jobs:
             echo "| rootfs \`$(basename "$f")\` (AX50 package set, not the i29 one) | $(stat -c %s "$f") | |" >> "$GITHUB_STEP_SUMMARY"
           done
           mkdir -p "$RUNNER_TEMP/out"
-          cp "$LDIR/.config" "$RUNNER_TEMP/out/kernel-6.12-xrx500-i29-L1.config"
+          cp "$LDIR/.config" "$RUNNER_TEMP/out/kernel-6.12-xrx500-i29.config"
 
       - name: Measure the i29 images (sysupgrade for flash, initramfs for a TFTP RAM test)
         working-directory: port
@@ -230,7 +224,7 @@ jobs:
           pct() { awk -v s="$1" -v p="$2" 'BEGIN { printf "%.1f %%", 100 * s / p }'; }
           {
             echo
-            echo "## i29 images (Device/tenda_i29, L1 config)"
+            echo "## i29 images (Device/tenda_i29)"
             echo
             echo "| Image | Bytes | Limit | Use |"
             echo "|---|---:|---:|---|"
@@ -279,45 +273,18 @@ jobs:
           cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
           (cd "$RUNNER_TEMP/images" && sha256sum * > SHA256SUMS 2>/dev/null || true)
 
-      - name: Rebuild the kernel only with -Os (L2)
-        working-directory: port
+      - name: Gate - the kernel fits 2 MiB and the real i29 U-Boot loads it from flash
         run: |
-          sed -i -E '/^(# )?CONFIG_KERNEL_CC_OPTIMIZE_FOR_(SIZE|PERFORMANCE)[ =]/d' .config
-          printf '%s\n' 'CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y' '# CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE is not set' >> .config
-          make defconfig
-          grep -E 'CONFIG_KERNEL_CC_OPTIMIZE' .config
-          make target/linux/clean
-          make -j"$(nproc)" target/linux/compile || make -j1 V=s target/linux/compile
-          make -j"$(nproc)" target/linux/install || echo "::warning::image step failed; L2 is measured from vmlinux"
-
-      - name: Measure L2 (-Os) and conclude
-        working-directory: port
-        run: |
-          KDIR=$(ls -d build_dir/target-*/linux-lantiq_xrx500 | head -1)
-          LDIR=$(ls -d "$KDIR"/linux-6.12* | head -1)
-          pct() { awk -v s="$1" -v p="$I29_KERNEL_PART" 'BEGIN { printf "%.1f %%", 100 * s / p }'; }
-          grep -q '^CONFIG_CC_OPTIMIZE_FOR_SIZE=y' "$LDIR/.config" && echo "kernel built with -Os" || echo "::warning::-Os not applied in the kernel .config"
-          cat "$KDIR/vmlinux" "$RUNNER_TEMP/board.dtb" > "$RUNNER_TEMP/k2.bin"
-          staging_dir/host/bin/lzma e "$RUNNER_TEMP/k2.bin" -lc1 -lp2 -pb2 "$RUNNER_TEMP/k2.lzma" >/dev/null 2>&1
-          L1=$(cat "$RUNNER_TEMP/L1.size")
-          L2=$(( $(stat -c %s "$RUNNER_TEMP/k2.lzma") + 64 ))
-          need() { echo $(( ( $1 + ERASE_BLOCK - 1 ) / ERASE_BLOCK * ERASE_BLOCK )); }
-          verdict() { [ "$1" -le "$I29_KERNEL_PART" ] && echo "fits mtd5" || echo "over by $(( $1 - I29_KERNEL_PART )) B; partition needed $(need "$1") B"; }
-          {
-            echo
-            echo "## L2 — L1 + \`-Os\`"
-            echo
-            echo "| Level | uImage bytes | vs 2 MiB | Verdict |"
-            echo "|---|---:|---:|---|"
-            echo "| Stock AX50 config (run 1) | 3249843 | 155.0 % | over |"
-            echo "| L1 i29 trim | $L1 | $(pct "$L1") | $(verdict "$L1") |"
-            echo "| L2 i29 trim + -Os | $L2 | $(pct "$L2") | $(verdict "$L2") |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "L1=$L1 L2=$L2"
-          echo "::notice title=L2 uImage (i29 trim + -Os)::$L2 B = $(pct "$L2"); $(verdict "$L2")"
-          cp "$LDIR/.config" "$RUNNER_TEMP/out/kernel-6.12-xrx500-i29-L2.config"
-          cp target/linux/lantiq/xrx500/config-6.12 "$RUNNER_TEMP/out/subtarget-config-6.12.trimmed"
-          ls -la bin/targets/lantiq/xrx500/ || true
+          K=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29*kernel.bin' ! -name '*initramfs*' | head -1)
+          [ -n "$K" ] || { echo "::error::no i29 kernel image"; exit 1; }
+          sz=$(stat -c %s "$K")
+          [ "$sz" -le "$I29_KERNEL_PART" ] || { echo "::error::kernel $sz B: over by $(( sz - I29_KERNEL_PART )) B"; exit 1; }
+          cp port/target/linux/lantiq/xrx500/config-6.12 "$RUNNER_TEMP/out/subtarget-config-6.12.trimmed"
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" -q install unicorn==2.1.4
+          set -o pipefail
+          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_kernel.py "$K" | tee "$RUNNER_TEMP/boot.txt"
+          { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
 
       - name: Upload kernel configs and package list (research artifact)
         if: always()

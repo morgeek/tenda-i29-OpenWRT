@@ -87,6 +87,12 @@ What each part does to a 6.12 kernel:
   (built-in `CONFIG_CMDLINE`); the port does not. If the first RAM boot shows no console, try adding
   `earlycon=lantiq,0x16600000` to the test `bootargs`.
 
+## Kernel size
+
+[`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage to 1,878,554 B, for a limit of
+2,097,152 B. Check any kernel against the real boot loader (about 5 minutes, no router):
+`python3 tools/emu_uboot_kernel.py <kernel uImage>`.
+
 ## Building
 
 The research CI builds this device. Run 3 of

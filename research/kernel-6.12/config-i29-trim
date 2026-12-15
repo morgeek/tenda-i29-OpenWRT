@@ -1,0 +1,19 @@
+# Kernel options of the i29, appended to the port's target/linux/lantiq/xrx500/config-6.12.
+# U-Boot reads a fixed 2 MiB at 0x100000, so kernel + DTB must stay below 2,097,152 bytes (LZMA).
+# The rest of the trim is OpenWrt's own `small_flash` feature: no cgroups, namespaces, MPTCP, SRv6, swap.
+#
+# 16 MiB SPI NOR with SquashFS + JFFS2: no NAND, no UBI, no USB.
+# CONFIG_MTD_RAW_NAND is not set
+# CONFIG_MTD_UBI is not set
+# CONFIG_UBIFS_FS is not set
+# CONFIG_DEVMEM is not set
+# CONFIG_USB_SUPPORT is not set
+# CONFIG_PHY_LANTIQ_RCU_USB2 is not set
+CONFIG_MTD_SPI_NOR=y
+CONFIG_SPI_LANTIQ_SSC=y
+CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y
+CONFIG_JFFS2_FS=y
+# The bpf() system call costs about 200 KB compressed and nothing on the i29 uses it. Classic socket
+# filters (i29prod's ARP and DHCP sniffers, tcpdump) do not need it.
+# CONFIG_BPF_SYSCALL is not set
+CONFIG_BPF_JIT=y

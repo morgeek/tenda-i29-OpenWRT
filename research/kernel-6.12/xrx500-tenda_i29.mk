@@ -5,7 +5,7 @@
 #
 # Flash: 0x100000..0xF00000 = "firmware" (denx,uimage in grx500_tenda_i29.dts), 14 MiB.
 # U-Boot's flash_flash reads a FIXED 2 MiB at 0x100000, so the uImage (kernel + DTB, lzma) must stay
-# <= 2 MiB for a flash boot. The CI measures that and does not fail the build on it.
+# <= 2 MiB for a flash boot. The CI fails above that (config-i29-trim).
 # RAM boot (TFTP, no flash write): the initramfs image, loaded at 0x84000000, not at loadaddr
 # 0x80800000 (see docs/KERNEL_FEASIBILITY_G1.md: bootm tolerates an overlap and the image would
 # unpack over itself).

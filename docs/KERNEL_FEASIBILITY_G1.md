@@ -11,7 +11,7 @@ each one corrects the previous ones.
 | SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
 | Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware.** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. One SSID per radio upstream |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
-| Kernel size | **Run 3 (`Device/tenda_i29`, 2026-12-15): L1 trim = 2,696,715 B (128.6 %), L2 trim + `-Os` = 2,287,111 B (109.1 %, 189,959 B over).** **`flash_flash` settled** (env A and B, `docs/raw/2026-12-14/T21_findings.md`): `sf probe 1 25000000; sf read ${loadaddr} 100000 200000; run addmisc; bootm ${loadaddr}`, a **fixed 2 MiB read** from `0x100000` | With the stock env, a kernel image > 2 MiB is truncated and `bootm` rejects it (data CRC). Fit ≤ 2,097,152 B, or put a small loader in `mtd5` that reads the rest from flash. Changing `flash_flash` is impossible (see the correction below). A RAM boot is not limited |
+| Kernel size | **Solved off-device (2026-12-15): 1,878,554 B, 218,598 B free.** U-Boot's `flash_flash` is a **fixed 2 MiB read** from `0x100000` ([`T21_findings.md`](raw/2026-12-14/T21_findings.md)) and cannot be changed. The kernel now fits it, and the real U-Boot unpacks it byte-identical in the emulator ([`tools/emu_uboot_kernel.py`](../tools/emu_uboot_kernel.py)) | The drivers still missing from the device tree (watchdog, thermal) will use part of the margin. Nothing has run on hardware |
 | Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
 | i29 DTS | First device tree written and built (`research/kernel-6.12/grx500_tenda_i29.dts`) | Untested. Port mapping (switch L/R, GPHY mux) differs from the AX50 |
 
@@ -35,7 +35,7 @@ which needs a UART console, the listener or a loader started from Linux, and a f
 | 2 | **RAM boot of a test kernel.** The environment method is dead. Left: UART console, or a module that starts a kernel from Linux (own modules do load, `src/kmod/i29_hello`) | Lead (study), maintainer (UART) | Open |
 | 3 | **Listener handshake** through the PoE socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Static analysis and emulation done |
 | 4 | **Wi-Fi bring-up** with the `gen6b` patch | Lead | After step 2. Calibration format and preinit extraction still open (T22) |
-| 5 | **Kernel size for the flashed layout** | Lead | Two ways: (a) an L3 trim of about 190 KB, from the per-subsystem table in the run summary; (b) a small first-stage loader in `mtd5` that reads the rest of the kernel from flash. Editing `flash_flash` is impossible |
+| 5 | **Kernel size for the flashed layout** | Lead | **Done off-device:** `small_flash` + no `bpf()` ([`config-i29-trim`](../research/kernel-6.12/config-i29-trim)) |
 | 6 | **Offload performance** against the stock PPA; several SSIDs per radio | Lead | After step 4 |
 | 7 | Tenda GPL request for the i29 V1.0 source | Maintainer | Sent, no answer recorded. Reminder after 30 days, citing GPL v2 §3. Fallback only |
 
@@ -45,10 +45,20 @@ which needs a UART console, the listener or a loader started from Linux, and a f
 |---|---:|---:|
 | uImage, stock AX50 config | 3,249,843 | 155 % |
 | uImage, L1 i29 trim (vmlinux 9,078,784 B, DTB 12,949 B) | 2,696,715 | 128.6 % |
-| uImage, L2 trim + `-Os` | **2,287,111** | **109.1 %** (189,959 B over) |
+| uImage, L2 trim + `-Os` | 2,287,111 | 109.1 % (189,959 B over) |
+| uImage, L2 + OpenWrt `small_flash` (local build) | 2,079,397 | 99.2 % |
+| uImage, same without the `bpf()` system call (local build) | **1,878,554** | **89.6 %** (218,598 B free) |
 | sysupgrade | 7,930,127 | 54 % of 14 MiB |
 | rootfs | 5,127,150 | — |
 | initramfs (unpacks to 13,814,421 B: load it at `0x84000000`) | 7,483,820 | — |
+
+**What the last two steps remove** (all kernel options; Wi-Fi, PAE, flow offload, IPv6, bridge and VLAN are unchanged):
+- `small_flash`: cgroups, namespaces, MPTCP, SRv6, swap, AIO, fanotify, core dumps, POSIX ACLs on JFFS2. They serve containers
+  and servers. `procd-ujail` goes with them: services are not jailed, as on the stock system.
+- `bpf()`: eBPF programs (XDP, qosify). Classic socket filters stay, so the `i29prod` sniffers and tcpdump still work.
+- `PROC_STRIPPED`, normally part of `small_flash`, is kept **off**: it removes network counters from `/proc`.
+
+Other LZMA settings were tried and gain nothing (about 1 KB).
 
 **Done:** vendor source search (second pass), U-Boot analysis (T21) and the `flash_flash` value, size gate, PAE/UMT source read
 (third pass), PCI ID, topology and `PSD.bin` checks, `gen6b` patch (compile only), first i29 device tree.

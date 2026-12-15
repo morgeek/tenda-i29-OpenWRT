@@ -83,11 +83,11 @@ Consolidated engineering assessment across the three modernization tracks as of 
 ### M7 (`Linux 6.12`) Remaining Blockers
 
 1. **WAV600 `gen6b` (`8.4.2`) protocol port (`~2.5–4 weeks` estimated):** Not a simple firmware rename. The i29 `mtlk.ko` / firmware uses the `8.4.2` UMI numbering (without `SET_MIB`/`ACTIVATE`), requiring bring-up sequence adaptation; the upstream community `wave600_wifi` driver currently supports **1 SSID per radio**.
-2. **`mtd5` (`2 MiB`) kernel size ceiling:** With `-Os`, the `6.12` `uImage` currently builds at **`2,287,111 B` (`2.29 MB`, `109.1 %` of `2 MiB`, `+189,959 B` over)**. Because stock U-Boot `flash_flash` reads strictly `0x200000` (`2 MiB`) from `0x100000`, deploying to flash requires either trimming `~190 KiB` from the kernel or a small loader in `mtd5` that reads the rest of the kernel (the U-Boot environment cannot be changed from flash, see `M7_RAM_BOOT_TEST.md`).
+2. **`mtd5` (`2 MiB`) kernel size ceiling: solved off-device (2026-12-15).** The `6.12` `uImage` is now `1,878,554 B` (`218,598 B` free), and the real U-Boot unpacks it from flash in the emulator. See [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md).
 3. **i29 DTS & PAE offload parity:** GSWIP-L/GSWIP-R port mapping (PoE port, GPHY mux) differs from the reference Archer AX50, and `flow_offloading_hw` throughput vs stock `ppa_api.ko` is unmeasured.
 4. **UART-less safety:** The planned TFTP RAM boot is impossible without a UART console (`M7_RAM_BOOT_TEST.md`); an external SPI clip backup is recommended before any persistent flash/env modification.
 
 ### Practical Recommendation
 
 - **Short term (production-safe):** Complete **PR #2 + M6** hardware verification (**T15**) on stock `4.9.206` to deliver a modernized, audited stack with minimal bricking risk.
-- **Medium term (R&D):** Treat **M7 (`Linux 6.12`)** strictly as RAM/TFTP prototyping until `gen6b` radio bring-up and the `<= 2 MiB` kernel budget are solved.
+- **Medium term (R&D):** Treat **M7 (`Linux 6.12`)** strictly as RAM/TFTP prototyping until `gen6b` radio bring-up is solved.

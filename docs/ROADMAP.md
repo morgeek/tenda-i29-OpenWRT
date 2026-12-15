@@ -11,7 +11,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | The final `.bin` needs | Today | Missing | Router needed? |
 |---|---|---|---|
 | Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI | First boot. No way to start it without UART is known yet | Yes |
-| A kernel U-Boot can load | 2,287,111 B, limit 2,097,152 B | **−189,959 B**, or a small loader in `mtd5` | **No:** CI measures it |
+| A kernel U-Boot can load | **Solved off-device:** 1,878,554 B, 218,598 B under the 2 MiB limit. The real U-Boot loads it from flash in the emulator | — | No |
 | Wi-Fi 6 on both bands | `gen6b` driver patch compiles | Bring-up on the real chip (about 3 weeks estimated) | Yes |
 | **Multi-SSID** | The community driver allows **one SSID per radio** (`-ENOSPC` on the second) | Several SSIDs per radio: guest and IoT networks of `main` depend on it | Code: no. Proof: yes |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
@@ -19,7 +19,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | A recovery path proven before the first flash (G2) | Listener proven by emulation | Live handshake, or an SPI clip backup | Yes |
 
 The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
-this list by itself: **work that needs no router should go first to the kernel size, the feature inventory and multi-SSID.**
+this list by itself: **work that needs no router should go first to the feature inventory and multi-SSID.**
 
 ---
 
@@ -52,7 +52,7 @@ M2 (Node 24 actions pinned by SHA) is done.
 |---|---|
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
 | **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. Missing: the live handshake through the PoE socket. An SPI clip backup would settle the question on its own. |
-| **G3** CI build | **Held.** The i29 6.12 image builds with its device tree. The kernel is 189,959 B too large for the stock 2 MiB read; this does not affect RAM boot tests. |
+| **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
 | **G4** hardware | Not started. The planned RAM boot through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)): another way must be found first. |
 
 Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
