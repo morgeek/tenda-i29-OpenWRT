@@ -90,7 +90,12 @@ def main() -> int:
     want_soname = os.path.basename(args.baseline)[: -len(".syms")]
     dyn = subprocess.check_output([args.readelf, "-d", args.lib], text=True)
     soname = soname_of(dyn)
-    syms = exported_symbols(subprocess.check_output([args.readelf, "-D", "-s", "-W", args.lib], text=True))
+    # --dyn-syms needs section headers (a rebuilt library keeps them) and prints symbol versions.
+    # "-D -s" works on sstripped files but may print the hash-bucket form without versions, so it
+    # is only the fallback (the stock baselines were taken that way from sstripped files).
+    syms = exported_symbols(subprocess.check_output([args.readelf, "--dyn-syms", "-W", args.lib], text=True))
+    if not syms:
+        syms = exported_symbols(subprocess.check_output([args.readelf, "-D", "-s", "-W", args.lib], text=True))
     missing, mismatched, added = compare(read_baseline(args.baseline), syms)
 
     rc = 0

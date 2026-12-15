@@ -48,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make pkg-config \
-            bison flex ca-certificates
+            bison flex ca-certificates linux-libc-dev-mips-cross
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
@@ -87,8 +87,11 @@ jobs:
             ;;
           libnl)
             # Same switches as OpenWrt's package (--disable-debug); no CLI tools, shared only.
+            # libnl 3.12 needs newer kernel UAPI than the SDK's 4.14 headers (e.g. linux/ila.h):
+            # put linux/ from Ubuntu's mips cross headers first; asm/ stays the SDK's.
+            mkdir -p /tmp/uapi && cp -r /usr/mips-linux-gnu/include/linux /tmp/uapi/
             ./configure --host=mips-openwrt-linux-musl --prefix=/usr --disable-debug --disable-cli \
-              --disable-static --enable-shared CFLAGS="$ARCH_CFLAGS" LDFLAGS="$ARCH_LDFLAGS"
+              --disable-static --enable-shared CPPFLAGS="-isystem /tmp/uapi" CFLAGS="$ARCH_CFLAGS" LDFLAGS="$ARCH_LDFLAGS"
             make -j"$(nproc)"
             ;;
           esac
@@ -101,6 +104,10 @@ jobs:
         run: |
           set -e
           rc=0
+          # libnl-route/libnl-nf: no ELF in the stock image links them, and the stock libnl-route
+          # carries Intel-only exports (rtnl_flower_*, rtnl_colmark_*, rtnl_link_gem_*) that
+          # upstream lacks. They are removal candidates, not upgrades: checked for information only.
+          SOFT=" libnl-route-3.so.200 libnl-nf-3.so.200 "
           for base in tools/abi/*.syms; do
             soname=$(basename "$base" .syms)
             f=$(ls /tmp/out/"$soname".* 2>/dev/null | head -1)
@@ -108,6 +115,12 @@ jobs:
             echo "== $soname -> $(basename "$f") ($(stat -c %s "$f") B)"
             python3 -c "import sys; sys.path.insert(0, 'tools'); import build_packages as b; b.verify_mips32_be_elf('$f'); print('ELF32-BE MIPS, no MIPS16 flag')"
             readelf -d "$f" | grep -E 'NEEDED|SONAME'
+            case "$SOFT" in
+              *" $soname "*)
+                python3 tools/abi_check.py --baseline "$base" --lib "$f" \
+                  || echo "::warning title=$soname::not ABI-compatible with the stock build (no consumer: remove rather than upgrade)"
+                continue;;
+            esac
             python3 tools/abi_check.py --baseline "$base" --lib "$f" || rc=1
             echo "$soname $(basename "$f")" >> /tmp/checked.txt
           done

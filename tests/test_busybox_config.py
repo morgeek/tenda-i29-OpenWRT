@@ -64,6 +64,7 @@ class TestBusyboxConfig(unittest.TestCase):
         self.assertEqual(bc.applet_symbol("start-stop-daemon"), "START_STOP_DAEMON")
         self.assertEqual(bc.applet_symbol("switch_root"), "SWITCH_ROOT")
         self.assertEqual(bc.applet_symbol("sha256sum"), "SHA256SUM")
+        self.assertEqual(bc.applet_symbol("sysctl"), "BB_SYSCTL")
 
     def test_checks(self):
         self.assertEqual(bc.missing_applets(["ls", "vi", "["], ["ls", "[", "cat"]), ["vi"])

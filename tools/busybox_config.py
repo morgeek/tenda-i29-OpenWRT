@@ -29,7 +29,14 @@ SPECIAL = {
     "sh": "SH_IS_ASH",
     "ash": "ASH",
     "start-stop-daemon": "START_STOP_DAEMON",
+    "sysctl": "BB_SYSCTL",  # BusyBox prefixes the symbol to avoid a clash with the kernel's SYSCTL
 }
+
+# Symbols forced on besides the applets. BUSYBOX = the "busybox" applet itself: without it
+# "busybox <applet>" and "busybox --list" fail (OpenWrt 25.12 leaves it off), and stock or Tenda
+# scripts may call BusyBox that way.
+# FEATURE_TFTP_GET/PUT: tftp and tftpd are compiled out unless one of them is on.
+EXTRA_ON = ["BUSYBOX", "FEATURE_TFTP_GET", "FEATURE_TFTP_PUT"]
 
 # Conditions that appear in "default y if <cond>" lines of Config-defaults.in, and their value for
 # the i29 (lantiq xrx500, IPv6 enabled in the stock image).
@@ -115,7 +122,7 @@ def main() -> int:
     args = ap.parse_args()
 
     applets = read_applets(args.applets)
-    symbols = [applet_symbol(a) for a in applets]
+    symbols = [applet_symbol(a) for a in applets] + EXTRA_ON
 
     if args.defaults and args.out:
         defaults = parse_defaults(open(args.defaults, encoding="utf-8").read())
