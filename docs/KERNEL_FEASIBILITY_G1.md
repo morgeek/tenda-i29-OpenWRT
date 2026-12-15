@@ -205,8 +205,9 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    (about 50 s of timeouts). Consequences:
    - **Prototyping no longer needs `mtd5`.** The 2 MiB size gate (step 4) applies only to the final
      flashed layout, not to boot tests.
-   - The price is **one environment write**. Proposed method: write copy **B** with flag `0x13`
-     and keep copy **A** untouched.
+   - The price is **one environment write**. Corrected method (2026-12-15): `fw_setenv`. U-Boot's
+     redundant copy is `mtd2` + `0x2000` with boolean flags; `mtd3` is never read, so the earlier
+     "copy B, flag `0x13`" plan would have done nothing. Runbook: [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
    - It works only through the **PoE socket (`eth0_4`, switch L)**, the only port U-Boot brings up.
    - Residual risk: a failure *during decompression*. The decompiled `do_bootm_states` settles what
      happens (lead check of `dumps/2026-12-14/uboot_full.dis`, 2026-12-15):
@@ -280,7 +281,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 | 5 | Read patches `418`/`419` (PAE, UMT) and the AX50 `files-6.12` driver tree: is there hardware NAT/offload (PPA equivalent) on 6.12? | Lead | **Done (third pass): yes**, PAE NAT/NAPT through nftables `flow_offloading_hw`, Wi-Fi included. Performance parity with the stock PPA not measured. |
 | 6 | WAV600 firmware/calibration compatibility of `wave600_wifi` with the i29 (`/lib/firmware`, `calibration` MTD) and the multi-SSID limit (upstream issue #1) | Lead | **PCI ID OK** (i29 = `8086:09d0` ×2, matched). **Remaining blocker: revision B** (`gen6b` firmware, sizes differ, see the third pass). This needs a `gen6b` path in `wave600_wifi`, using `iwlwav` B0 as the reference. Topology **settled**: one dual-PCI chip, as on the AX50 (boot log). Card `0x61` rev E (AX50: rev F). |
 | 7 | i29 device tree (SPI NOR layout, switch ports, LEDs, reset button) | Lead | After G2 and 4. Inputs now available: live DTB (`EASY350 ANYWAN`, outside Git), GPIO/LED/port map. Still to add: the SSC/SPI NOR node. |
-| 8 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket | Maintainer decision (env write to copy B) | Analysed statically (`CONTROL_SURFACE_MAP.md` §5 A2). Not done. Recommended prerequisite: SPI backup (A1). First test = the **stock** kernel from RAM, then 6.12. |
+| 8 | **RAM test loop:** TFTP boot of a test uImage with flash fallback, through the PoE socket | Maintainer decision (one env write, `mtd2` copies; runbook `M7_RAM_BOOT_TEST.md`) | Analysed statically (`CONTROL_SURFACE_MAP.md` §5 A2). Not done. Recommended prerequisite: SPI backup (A1). First test = the **stock** kernel from RAM, then 6.12. |
 | — | U-Boot analysis (T21) | Maintainer's agent | **Delivered** (PR #3, verdict *plausible*); live handshake test and sender tool to do. **Open question: value of `flash_flash`.** |
 | — | Rebuild budget and `/overlay` audit | Maintainer's agent | **Delivered** (`1ac8e77`, [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6): repacked Pro SquashFS ~7.8 MiB (stock 8.75), floor with Wi-Fi 6 + PPA ~6.0 MiB; orphan libraries (`libstdc++`, `libcloud`, `libsqlite3`/`libdbapi`) are purge candidates. Input for M6 and for any re-partition. |
 

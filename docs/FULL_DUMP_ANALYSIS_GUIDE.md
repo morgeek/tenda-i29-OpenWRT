@@ -72,7 +72,7 @@ Verified layout (`FLASH_LAYOUT_AND_UBOOT_NOTES.md` §1):
 |---|---|---|---|---|
 | mtd1 | uboot | `0x000000–0x07FFFF` | 512 KiB | SPL + LZMA U-Boot 2016.07 + GPHY FW. **Irreplaceable on this board.** |
 | mtd2 | ubootconfigA | `0x080000–0x09FFFF` | 128 KiB | Redundant env, copy A (active, flag `0x12`) |
-| mtd3 | ubootconfigB | `0x0A0000–0x0BFFFF` | 128 KiB | Env copy B (flag `0x03`) |
+| mtd3 | ubootconfigB | `0x0A0000–0x0BFFFF` | 128 KiB | Old env (flag `0x03`); **not read by U-Boot** (its redundant copy is `mtd2`+`0x2000`) |
 | mtd4 | calibration | `0x0C0000–0x0FFFFF` | 256 KiB | gzip → tar → tar → `cal_wlan0.bin`. **Per device, irreplaceable.** |
 | mtd5 | kernel | `0x100000–0x2FFFFF` | 2 MiB | uImage, 2,076,624 B used |
 | mtd6 | rootfs | `0x300000–0xEFFFFF` | 12 MiB | SquashFS `0x300000–0xBBFFFF`, then `0xFF` |

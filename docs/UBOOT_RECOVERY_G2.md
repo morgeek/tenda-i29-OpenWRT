@@ -148,6 +148,8 @@ to be measured.
 
 - Standard redundant environment: CRC32 over `0x2000` bytes + flag byte; both CRCs valid. Copy A
   flag `0x12` (current), copy B flag `0x03` (older: default MAC, no Tenda factory variables).
+  **Correction (lead, 2026-12-15):** U-Boot's `env_relocate_spec` reads `0x80000` and `0x82000`
+  (both in `mtd2`), never `mtd3`. "Copy B" in `mtd3` is a leftover; see `M7_RAM_BOOT_TEST.md` §3.1.
 - Relevant variables (A): `bootdelay=5`, `bootcmd=run flash_flash`, `ipaddr=192.168.1.1`,
   `serverip=192.168.1.66`, TFTP macros `update_kernel` / `update_rootfs` (serial console only),
   `RestoreFlag=1` and factory-test flags.

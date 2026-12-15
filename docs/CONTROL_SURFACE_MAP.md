@@ -75,7 +75,9 @@ stated) → risk**.
   `eth0_4` is initialised under U-Boot), whether `tftpboot` timeouts return cleanly to the next
   command, and how robust the redundant-env write is (power loss during `fw_setenv`).
 - **First step:** install `uboot-envtools` (`mips_mips32`) **without writing**: `fw_env.config`
-  with `/dev/mtd2 0x0 0x2000 0x10000` and `/dev/mtd3 0x0 0x2000 0x10000`, then `fw_printenv` and
+  with `/dev/mtd2 0x0 0x2000 0x10000` and `/dev/mtd2 0x2000 0x2000 0x10000` (**corrected
+  2026-12-15:** U-Boot's redundant copy is `mtd2` + `0x2000`, `mtd3` is never read; see
+  `M7_RAM_BOOT_TEST.md` §3.1), then `fw_printenv` and
   compare with the decoded dumps. Writing is a later, explicit decision (needs A1 or the listener as
   safety net first).
 - **Risk:** read-only: none. Writing the env: medium (a corrupt `bootcmd` with both copies bad =
@@ -252,9 +254,11 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 - Therefore `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000; run flash_flash`
   (`0x84000000` rather than `loadaddr`: a 6.12 initramfs image unpacks past `0x80800000`)
   falls back to flash when no TFTP server answers or the image is rejected. **Putting it in
-  `bootcmd` is a flash write** (env). Proposed method, not done: write the new env into copy **B**
-  with flag `0x13` (newer than A), keep **A** untouched as the fallback copy; prerequisite still
-  recommended: A1 (SPI backup).
+  `bootcmd` is a flash write** (env). Not done. **Corrected method (2026-12-15):** `fw_setenv`
+  with both copies in `mtd2` (`0x0` and `0x2000`), boolean flags (new copy `1`, old copy `0`).
+  The earlier proposal of "copy B = `mtd3`, flag `0x13`" would have been ignored by U-Boot. Both
+  copies share one 64 KiB erase block, so prerequisite A1 (SPI backup) still applies. Procedure:
+  [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
 
 ### A3 — RAM ✔ (static) / to confirm on the chip
 
@@ -301,6 +305,6 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 ### Next steps (each needs the maintainer's go-ahead)
 
 1. A1: SPI flash backup with a SOIC-8 clip; read the DRAM chip marking at the same time.
-2. A2+A3: write env copy B (flag `0x13`) for a TFTP boot with flash fallback, first test kernel =
+2. A2+A3: one env write (`fw_setenv`, redundant copy at `mtd2`+`0x2000`; see `M7_RAM_BOOT_TEST.md`) for a TFTP boot with flash fallback, first test kernel =
    the stock kernel with `mem=224M@512M`. Cable on the switch-L port.
 3. A5: "hello" kernel module loaded from `/tmp`.
