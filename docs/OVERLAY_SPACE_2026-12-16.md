@@ -76,4 +76,8 @@ Also out of any package: the old `libiwinfo.so` (71 KB) and `hardware.txt` (12 K
 4. Done in this PR: the guard counted the Pro app and `i29prod` twice when the artifacts directory also held them (1,531 KiB shown,
    1,379 KiB real). A path given twice is now counted once.
 
-Decision pending from the maintainer: is router mode needed on this i29? It decides whether `dnsmasq` stays.
+**Decision (maintainer, 2026-12-16): this i29 stays an access point, router mode is not needed.** Done in this PR:
+`dnsmasq`, `iperf3`, `https-dns-proxy`, `libcares` and `libev` moved to `packages/optional/`; `deploy_pro_stack.sh` installs them only
+with `--with-optional`, and an upgrade without it removes the exact copies an earlier install left (configs kept); `startIperf3` and
+`setDeviceMode router` answer with a clear error when the package is absent, and `/pro/` hides the iperf3 card and the router mode.
+Path C still embeds them. `luci-theme-bootstrap` stays (18 KiB, LuCI's fallback theme).

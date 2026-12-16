@@ -3,7 +3,7 @@
 set -e
 cd /src
 DB=packages/dropbear_2026.95-1_mips_mips32.ipk
-DM=packages/dnsmasq_2.90-1_mips_mips32.ipk
+DM=packages/optional/dnsmasq_2.90-1_mips_mips32.ipk
 fail=0
 
 sh -n tools/install_ipk.sh && echo "sh -n OK"
@@ -24,8 +24,8 @@ grep -q "PasswordAuth 'on'" /etc/config/dropbear-opkg || { echo "FAIL: dropbear-
 [ -x /usr/sbin/dropbear ] || { echo "FAIL: binary not installed"; fail=1; }
 
 # 4. Unchanged conffile: no spurious -opkg
-sh tools/install_ipk.sh --keep-conf packages/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
-sh tools/install_ipk.sh --keep-conf packages/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
+sh tools/install_ipk.sh --keep-conf packages/optional/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
+sh tools/install_ipk.sh --keep-conf packages/optional/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
 [ ! -e /etc/config/https-dns-proxy-opkg ] || { echo "FAIL: spurious -opkg for unchanged conffile"; fail=1; }
 ls /tmp | grep -q "^i29_ipk\." && { echo "FAIL: temp dir leaked"; fail=1; }
 

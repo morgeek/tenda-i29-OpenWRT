@@ -26,6 +26,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
   - On an upgraded router, the old `libiwinfo.so`/`libubus.so.20210603` stay: `libubus.so.20210603` is still used by `i29prod`.
 - **`ca-bundle` 20261203:** current Mozilla roots replace the stock 2019 bundle. Hardware test (T15) pending.
 - **Built in CI, not shipped yet:** `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0.
+- **Optional packages (flash space):** `dnsmasq`, `iperf3`, `https-dns-proxy`, `libcares`, `libev` move to `packages/optional/`. Path A installs them only with `deploy_pro_stack.sh --with-optional`; an upgrade without it removes them (about 313 KiB). `startIperf3` and router mode say so when they are missing, and `/pro/` hides them. Maintainer decision 2026-12-16: this i29 stays an access point.
 - **`overlay_guard.sh check` counts every package of the install**: extra `.ipk` files or directories (CI artifacts) can be passed after the repository and are listed with their size; the JFFS2 factor is 140 % of the gzip size (measured 1.37 on the i29), up from 125 %. Before, the full M6 set would have been accepted although it does not fit.
 - The former in-tree TLS port (`src/tls`, `build-tls.yml`, `libustream-mbedtls20150806`) is removed: the web stack builds `libustream-ssl` itself.
 

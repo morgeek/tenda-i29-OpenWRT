@@ -6,16 +6,18 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 ## 1. Core Pro Stack (`packages/`, 9 `.ipk`s, `559,868` B ≈ `546.7 KiB`)
 
+> **Optional since 2026-12-16** ([`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md)): `dnsmasq`, `iperf3`, `https-dns-proxy`, `libcares` and `libev` are in `packages/optional/`. `deploy_pro_stack.sh` installs them only with `--with-optional` (needed for router mode), and an upgrade without it removes the copies an earlier install left. `/pro/` hides the iperf3 card and the router mode when they are absent. The all-in-one image (Path C) still embeds them.
+
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
 | `dropbear_2026.95-1_mips_mips32.ipk` | 143,722 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `c845e9dd885cda43c9ca58a41bcbbe7e0d1dbe910d42d95a4c69b379d0b37c24` |
 | `i29acme_1.1.2-1_mips_mips32.ipk` | 21,394 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal, and fleet polling with pinned peer keys (`peer-get`); links the `/rom` libcurl and mbedtls, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live; 1.1.2 tested with the factory libraries under QEMU, hardware pending (T15)** | `4246dec340af559836b203eea2d1694354b61307fbb9803167af334c6f6d4d3f` (reproducible: the `Build ACME Client` workflow rebuilds it byte-for-byte and fails otherwise) |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `i29prod` dependency (with the stock `libubox.so`); the web stack uses `libubus.so.20251202` | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
-| `dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
-| `iperf3_3.17.1-1_mips_mips32.ipk` | 50,029 B | `0x70001005` (no) | Wi-Fi 6 / PPA throughput test (static `libiperf`/`libatomic`) — **verified live** | `b96a7307e496e5968614b24646be7001f8daf24005dfc70b9a0e262e5aa8160f` |
-| `libcares_1.15.0-5_mips_mips32.ipk` | 32,570 B | `0x50001005` (no) | `https-dns-proxy` dependency | `dc1cf8b8b40d2293b9f6fd86eb5495e8f45704fcd6fbb52d50d3c271c67b93b6` |
-| `libev_4.25-1_mips_mips32.ipk` | 21,680 B | `0x50001005` (no) | `https-dns-proxy` dependency | `054559b8bef37564a6b2ab86a49f7015d39eea5f4eaf33cba2cfed698b93d509` |
-| `https-dns-proxy_2021-09-27-1_mips_mips32.ipk` | 19,112 B | `0x50001005` (no) | DNS-over-HTTPS (DoH) — **verified live** | `0dea184d1e9d5572b43a682373caf969cceb9d2bba8150e0a59502f6c5b86a05` |
+| `optional/dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
+| `optional/iperf3_3.17.1-1_mips_mips32.ipk` | 50,029 B | `0x70001005` (no) | Wi-Fi 6 / PPA throughput test (static `libiperf`/`libatomic`) — **verified live** | `b96a7307e496e5968614b24646be7001f8daf24005dfc70b9a0e262e5aa8160f` |
+| `optional/libcares_1.15.0-5_mips_mips32.ipk` | 32,570 B | `0x50001005` (no) | `https-dns-proxy` dependency | `dc1cf8b8b40d2293b9f6fd86eb5495e8f45704fcd6fbb52d50d3c271c67b93b6` |
+| `optional/libev_4.25-1_mips_mips32.ipk` | 21,680 B | `0x50001005` (no) | `https-dns-proxy` dependency | `054559b8bef37564a6b2ab86a49f7015d39eea5f4eaf33cba2cfed698b93d509` |
+| `optional/https-dns-proxy_2021-09-27-1_mips_mips32.ipk` | 19,112 B | `0x50001005` (no) | DNS-over-HTTPS (DoH) — **verified live** | `0dea184d1e9d5572b43a682373caf969cceb9d2bba8150e0a59502f6c5b86a05` |
 | `ca-bundle_20261203-1_all.ipk` | 109,948 B | data only | Mozilla roots replacing the 2019 stock bundle; rebuilt in CI (`build-ca-bundle.yml`) — **pending T15** | `14df5ad45f1144decf4ada86b20ae8fd448a7fabf06c035877a595f598b95924` |
 
 ---

@@ -213,7 +213,10 @@ def inject_rc_local_hook(rc_txt, hook):
 
 
 def collect_repo_payload(repo_root):
-    ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk"))
+    # packages/optional/ (dnsmasq, iperf3, encrypted DNS) is left out of the Path A overlay install to save
+    # flash space, but the all-in-one image has room for it, so Path C keeps it.
+    ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk")
+                  + glob.glob(f"{repo_root}/packages/optional/*.ipk"))
     i29_files = sorted(
         p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True)
         if os.path.isfile(p) and not os.path.basename(p).startswith("._") and not p.endswith(".map")
