@@ -113,7 +113,9 @@ chmod 755 /etc/init.d/i29fake
 NORM='
 local cjson = require "cjson"
 local VOLATILE = { system = true, history = true, rollback = true, services = true, ts = true,
-	mem_avail_kb = true, cpufreq = true, iperf3_available = true }
+	mem_avail_kb = true, cpufreq = true, iperf3_available = true,
+	-- read from the host kernel of the test machine: /proc/modules, /proc/sys/net
+	ap_modules = true, crypto_eip97 = true, sysctl_hardened = true, leds = true }
 local function canon(v)
 	if type(v) == "table" then
 		local keys, arr = {}, (#v > 0)
