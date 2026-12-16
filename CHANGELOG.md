@@ -12,6 +12,10 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - The hardware session T15 was rehearsed on a virtual router with a 3 MiB JFFS2 `/overlay`, real reboots and the way back (`tests/vm/router_t15_rehearsal.py`).
 - `/pro/` shows the real 802.11r and 802.11k state, read from hostapd. It showed "802.11r: ON" from a `steerd` setting that has no effect.
 
+### New in `/pro/`
+- **RJ45 cable link card** on the overview: link state and speed of LAN0/PoE (`eth1`) and LAN1 (`eth0_4`), with a warning below 1 Gb/s and an alert when no cable is detected. It reads the port data the API already returned. Deployed on the maintainer's i29 on 2026-12-16.
+- **The sockets carry the names printed on the case:** LAN0/PoE and LAN1 instead of `eth1` and `eth0_4`, in all four languages. The Linux names stay next to them in the port list and the VLAN form. The CSV export keeps its `eth1_mbps` column.
+
 ### LEDs
 - **The white SYSTEM LED is solid with internet and blinks only without it.** It used to blink from every boot until the 07:00 schedule, because the kernel's default is kept once Tenda's `led_ctl` is disabled. `i29-health-guard.sh --led` runs every minute from cron and blinks after two failed checks in a row. An LED switched off by the night schedule, the button or `/pro/` stays off.
 - **The second LED is an alert light:** solid when no socket has a 1 Gb/s link (cable missing, damaged, or on a 100 Mb/s port), blinking on a health alert as before, off otherwise. The cable is not signalled while the LEDs are switched off. White blinking with the second LED solid means the cable; white blinking alone means the box or the provider.
