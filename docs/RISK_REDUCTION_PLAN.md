@@ -147,3 +147,4 @@ The track fails today for want of a **first boot**, not of code. The ordered unl
 | Buy a SOIC-8 clip and use the Raspberry Pi as programmer | Yes: the largest gain for the smallest cost |
 | Reconsider the UART (3 wires, no soldering if the pads take hook clips) | Yes, for track C |
 | Listener handshake through the PoE socket with a plain cable, router on its own adapter | Yes, if the i29 has a DC input |
+| Join attempt on the open base interfaces `wlan0`/`wlan2` from a second device ([report §8](LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)) | Yes: settles a possible password-free path into the LAN |

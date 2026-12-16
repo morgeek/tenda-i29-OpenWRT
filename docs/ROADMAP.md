@@ -66,7 +66,8 @@ The actions below are ranked by gain in [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTIO
 2. **SPI backup with a SOIC-8 clip** (axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)): recommended before any write below the kernel.
 3. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps). It erases nothing.
 4. **Full `mtd0..mtd8` dump** for T22: read twice from Linux on 2026-12-16, identical ([report](READONLY_TESTS_2026-12-16.md), test 3). The files are on the maintainer's Mac: keep a second copy elsewhere.
-5. **Tenda GPL request:** sent, no answer recorded. Send a reminder after 30 days. This is only a fallback now.
+5. **Open base Wi-Fi interfaces `wlan0`/`wlan2`** (`wpa=0`, bridged to `br-lan`): not seen in 10 passive scans on 2026-12-16, but a client that knows the SSID was not tried ([report §8](LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)). Next: join attempt from a second device; if it works, secure them.
+6. **Tenda GPL request:** sent, no answer recorded. Send a reminder after 30 days. This is only a fallback now.
 
 ## Decisions in force
 
