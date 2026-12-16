@@ -221,3 +221,16 @@ python3 tools/build_pro_firmware.py --analyze US_i29V1.0in_V1.0.0.8_ORIG.bin
 ROOT_PW='<Strong12CharPassword>' python3 tools/build_pro_firmware.py --build US_i29V1.0in_V1.0.0.8_ORIG.bin i29_pro.bin --i29prod-bin src/i29prod/i29prod
 # Note: i29_pro.bin passes static CRC/uImage/SquashFS + CI synthetic rebuild checks (tests/test_firmware_build.py + tools/verify_core.py); end-to-end flash on hardware is not yet tested
 ```
+
+## Hardening applied to the maintainer's i29 (2026-12-16)
+
+Two steps, at the maintainer's request. `harden_pro.sh` was **not** run as a whole: most of it was already in place, and it also rewrites cron, `rc.local` and the web server settings.
+
+1. `/etc/shadow` and `/etc/shadow-` set to `0600` (they were `0775`).
+2. The `i29-pro-ratelimit` block of `harden_pro.sh` installed in `/etc/firewall.user`. It adds two rules to the older one: SSH (22) and web (80, 443) are accepted only from `br-lan`.
+
+A timer would have restored the old rules after four minutes without a confirmation from a new SSH session. Checked after: new SSH connection, `/pro/`, internet, DNS and the services. The rules are still to be seen after a reboot.
+
+**What it protects:** today every active interface (both sockets and both Wi-Fi bands) is in `br-lan`, so nothing changes day to day. The rules matter once a guest network or the router mode adds another interface.
+
+**Not covered: IPv6.** `dropbear` also listens on IPv6, the rules are IPv4 only, and the stock system has no `ip6tables`. Password login over SSH is off, so a key is still required.
