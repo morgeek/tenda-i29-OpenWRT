@@ -1,4 +1,4 @@
-# Kernel of test_rescue_vm.py: maltaup_defconfig of the same 6.12 tree plus these options.
+# Kernel of test_rescue_vm.py and test_install_vm.py: maltaup_defconfig of the same 6.12 tree plus these options.
 
 # CONFIG_CPU_LITTLE_ENDIAN is not set
 CONFIG_CPU_BIG_ENDIAN=y
@@ -43,3 +43,9 @@ CONFIG_BINFMT_SCRIPT=y
 CONFIG_UNIX98_PTYS=y
 # CONFIG_MTD_SPLIT_SUPPORT is not set
 # CONFIG_IP_PNP_DHCP is not set
+CONFIG_MTD_BLOCK2MTD=y
+CONFIG_BLK_DEV_SD=y
+CONFIG_ATA=y
+CONFIG_ATA_PIIX=y
+CONFIG_ATA_SFF=y
+CONFIG_ATA_BMDMA=y

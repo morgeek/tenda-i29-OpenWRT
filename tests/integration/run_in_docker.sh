@@ -9,7 +9,8 @@
 set -e
 ROOT=${I29_REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}	# override for Docker Desktop/Windows
 PLUGIN=/src/luci-app-i29-pro/usr/libexec/rpcd/i29pro
-LUA_DEPS='apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends lua5.1 lua-cjson >/dev/null 2>&1'
+# The Ubuntu mirrors are down now and then (CI, 2026-12-16): try again before failing.
+LUA_DEPS='n=0; until apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends lua5.1 lua-cjson >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 6 ] || { echo "apt-get failed" >&2; exit 100; }; sleep $((n * 15)); done'
 LUA_PATH_IT='export LUA_PATH="/src/tests/integration/stubs/?.lua;/usr/share/lua/5.1/?.lua;;"'
 
 run_ubuntu() { # $1 = label, $2 = command, $3 = extra docker args

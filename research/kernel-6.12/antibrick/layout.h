@@ -19,6 +19,12 @@
 #define MAIN_OFF	0x410000
 #define MAIN_KERNEL_MAX	0x400000	/* largest kernel the guard reads from main (no 2 MiB limit any more) */
 
+/* First install only: a second copy of the rescue image, at the very end of the flash, where the factory
+ * system keeps its settings. It lets the installer replace the factory kernel by the guard in one block: from that
+ * moment on there is always a rescue system to start. The main system overwrites it later with /overlay. */
+#define STAGE_OFF	0xd10000	/* RESCUE_SIZE long */
+#define MAIN_INSTALL_MAX	0x900000	/* a first main image must end before it */
+
 /* State records. Bits can only go from 1 to 0 without an erase, so each event is a new record. */
 #define REC_SIZE	16
 #define REC_ATTEMPT	'A'	/* guard: about to start main */

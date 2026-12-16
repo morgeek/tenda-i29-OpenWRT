@@ -164,6 +164,23 @@ static int load(u32 off, u32 max)
 	return !sf("read", 1, IMAGE_RAM, off, 64 + be32(h + 12)) && image_ok(max);
 }
 
+/*
+ * The rescue image, from its place or from the copy of an installation that was cut. In that case finish the
+ * copy: the installer cannot, its main system is gone. If the power goes again, the copy is still there.
+ */
+static int load_rescue(void)
+{
+	if (load(RESCUE_OFF, RESCUE_SIZE))
+		return 1;
+	if (!load(STAGE_OFF, RESCUE_SIZE))
+		return 0;
+	say("installation was interrupted: copying the rescue image", 0);
+	if (sf("erase", 0, 0, RESCUE_OFF, RESCUE_SIZE) ||
+	    sf("write", 1, IMAGE_RAM, RESCUE_OFF, 64 + be32((const u8 *)IMAGE_RAM + 12)))
+		say("copy failed, starting it anyway", 0);
+	return 1;
+}
+
 static void start(const char *which, const char *why)	/* returns only if bootm refuses the image */
 {
 	char *p = put(cmd, "setenv bootargs console=ttyLTQ0,115200 ethaddr=${ethaddr} mem=128M@512M panic=3 i29.boot=");
@@ -269,7 +286,7 @@ int guard_main(void)
 	}
 	leds(LED_RED);
 	say("rescue: %s", why);
-	if (load(RESCUE_OFF, RESCUE_SIZE))
+	if (load_rescue())
 		start("rescue", why);
 	say("rescue image damaged", 0);
 	network();

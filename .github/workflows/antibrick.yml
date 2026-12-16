@@ -28,7 +28,7 @@ on:
 jobs:
   guard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +43,12 @@ jobs:
         working-directory: research/kernel-6.12/antibrick
         run: |
           python3 test_layout.py
-          shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh
+          shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh install/build.sh
           sh build.sh "$RUNNER_TEMP/out"
           "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
           "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
+      - name: First installation, with power cuts
+        working-directory: research/kernel-6.12/antibrick
+        run: |
+          sh install/build.sh "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/venv/bin/python" test_install.py "$RUNNER_TEMP/out/guard.img"

@@ -35,6 +35,7 @@ assert end == 0x1000000, "the flash is 16 MiB, the partitions end at %#x" % end
 for name, off, size in (("guard", "GUARD_OFF", "GUARD_SIZE"), ("rescue", "RESCUE_OFF", "RESCUE_SIZE"), ("bootstate", "STATE_OFF", "STATE_SIZE")):
     assert parts[name][:2] == (L[off], L[size]), name
 assert parts["firmware"][0] == L["MAIN_OFF"]
+assert L["STAGE_OFF"] + L["RESCUE_SIZE"] == 0x1000000 and L["MAIN_OFF"] + L["MAIN_INSTALL_MAX"] <= L["STAGE_OFF"], "copy of the rescue system during an installation"
 assert {n for n, p in parts.items() if not p[2]} == {"bootstate", "firmware"}, "everything below 4 MiB must be read-only"
 size = int(re.search(r"define Device/tenda_i29-guard.*?IMAGE_SIZE := (\d+)k", read("xrx500-tenda_i29-guard.mk"), re.S).group(1))
 assert size * 1024 == parts["firmware"][1], "IMAGE_SIZE"

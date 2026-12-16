@@ -4,7 +4,7 @@ State: 2026-12-16. Written and tested off the router. **Never run on an i29.** C
 
 ## The idea
 
-The factory U-Boot cannot be changed, and it always starts what is at flash `0x100000`. So a small program goes there, the **guard** (3.2 KB). It chooses what starts:
+The factory U-Boot cannot be changed, and it always starts what is at flash `0x100000`. So a small program goes there, the **guard** (3.5 KB). It chooses what starts:
 
 ```
 U-Boot (factory, never written)
@@ -39,6 +39,32 @@ start kernels. It contains no driver; it only reads the reset button and sets th
 | **This layout** | **about 4.1 MiB** |
 | Same, without a rescue system in flash (the guard could still load one over TFTP) | about 7 MiB |
 
+## The first installation
+
+`i29-install` (13 KB, one static program, no library) runs on the factory system, over SSH. It refuses anything that is not exactly the expected router: U-Boot hash, partition names, places and sizes, calibration
+present, image complete and with the right SHA-256. It opens the partitions `kernel`, `rootfs` and `rootfs_data` only, so U-Boot and the calibration cannot be reached by mistake.
+
+The flash changes one block at a time, and the new layout covers the old one. The order is chosen so that **something can always start**:
+
+| # | Written | If the power goes |
+|---|---|---|
+| 1 | A copy of the rescue system at the end of the flash, over the factory settings | The factory system starts, with lost settings |
+| **2** | **The guard, over the first block of the factory kernel** | **Nothing starts if the power goes during this one block, about a second.** Only the Tenda recovery through the PoE socket, or a programmer |
+| 3 | The rescue system at its place | The guard starts the copy, and finishes step 3 by itself |
+| 4 | The boot records, erased | The rescue system starts |
+| 5 | The main system, first block last | The rescue system starts |
+
+Before step 1 it stops every program except its own SSH session and makes `/overlay` read-only; if it cannot, it stops without writing. Before step 2 it reads the whole copy again. If the flash refuses the guard three
+times, it puts the factory block back. It can be run again after any cut.
+
+```sh
+python3 install/make_image.py guard.img rescue.img main-sysupgrade.bin i29-full.img     # on the PC. Never publish it: it holds vendor firmware
+/tmp/i29-install check /tmp/i29-full.img <SHA-256>          # on the router: checks everything, writes nothing
+/tmp/i29-install write /tmp/i29-full.img <SHA-256> ERASE    # installs, then restarts
+```
+
+**Not before gate G2 holds, a complete backup of the flash is off the router, and the rescue system has been started from RAM on this board.** Until then only `check` may run on the router.
+
 ## Who can log in to the rescue system
 
 | Situation | Login |
@@ -57,6 +83,8 @@ cuts in a row do not leave the router in rescue.
 | [`test_guard.py`](../research/kernel-6.12/antibrick/test_guard.py): the guard under the **real U-Boot**, emulated, with 128 MiB of RAM that repeats as on the board | 34 checks pass: damaged kernels, attempts, button, power cut at each flash write, full or garbage state sector, TFTP, real image sizes. Eight deliberate bugs: seven make it fail, the eighth only removes a second safety |
 | [`test_scripts.py`](../research/kernel-6.12/antibrick/test_scripts.py): `i29-state` and `i29-flash` under BusyBox | Guard and Linux read 40 boot histories the same way; wrong images are refused before anything is written |
 | [`test_rescue_vm.py`](../research/kernel-6.12/antibrick/test_rescue_vm.py): the rescue system on a virtual MIPS machine with NOR flash and JFFS2 (Linux 6.12) | Logins of the table above, writing an image, way back to main. Old files at the end of the flash do not come back after a reinstall, and do without the end marker. Run by hand: it needs the 6.12 toolchain |
+| [`test_install.py`](../research/kernel-6.12/antibrick/test_install.py): the code of the installer on a simulated factory flash, the power cut at 76 points outside the guard block, each result started by the real U-Boot | Something starts every time. Inside the guard block: nothing starts from the middle of the erase to the beginning of the write, as expected. Worn blocks and ten kinds of bad image too |
+| [`test_install_vm.py`](../research/kernel-6.12/antibrick/test_install_vm.py): the real `i29-install` program on a virtual MIPS machine with the factory partitions, while programs write to `/overlay`; then killed ten times, twice in each phase | Complete: byte-identical, main starts. Killed: the factory or the rescue system starts, U-Boot and calibration never touched. Run by hand |
 | The real `rescue.img` (2,111,367 B) started by the real U-Boot, emulated | Unpacked byte-identical |
 
 **Not proven:** anything on the board. Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the PoE socket is what remains), the real SPI
@@ -64,7 +92,7 @@ driver under the guard, and the button.
 
 ## Limits
 
-- **The first install is still the dangerous moment.** It writes the guard where the factory kernel is. A power cut there leaves only the Tenda recovery. Gate G2 stays in force: SPI clip backup or live handshake first.
+- **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. Gate G2 stays in force: SPI clip backup or live handshake first.
 - **A kernel that hangs without a panic needs a hand**: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s. There is no 6.12 driver for the GRX500 watchdog yet.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
 - **Button:** hold it from power-on until the LED turns red, about 12 s (U-Boot waits 10 s before it starts the guard). **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
@@ -77,7 +105,6 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
 ## Left to do
 
 1. `i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's `board.d/02_network`.
-2. The installer: check the U-Boot hash, and write main and rescue before the guard. From the first erase until the guard
-   is in place, the factory kernel is gone and only the Tenda recovery can help: the order of the writes must be studied with the emulator too.
+2. A main image for this layout: the CI builds the factory-layout one only. `i29-install` was tested with stand-in kernels and file systems of realistic sizes.
 3. First start on the board from RAM, with the UART, before any of this is written.
 4. The watchdog.
