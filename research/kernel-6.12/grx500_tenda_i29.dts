@@ -270,12 +270,9 @@
 
 
 	/*
-	 * Switch ports. i29 has only two sockets, named as printed on the case
-	 * (docs/UART_AND_PORTS_2026-12-16.md, maintainer, 2026-12-16):
-	 *   LAN0 = PoE-in socket = GSWIP-R port 1 / phy1 (stock eth1)
-	 *   LAN1 = GSWIP-L port 5 / phy5 (stock eth0_4), the only port U-Boot brings up
-	 * Both are bridged in br-lan (the i29 is an access point): no "wan" port, so
-	 * OpenWrt's firewall does not refuse SSH on the socket that carries the cable.
+	 * Switch ports. i29 has only two sockets:
+	 *   uplink  = GSWIP-R port 1 / phy1 (stock eth1, WAN path)
+	 *   PoE-in  = GSWIP-L port 5 / phy5 (stock eth0_4)  [HARDWARE_MAP.md]
 	 * GSWIP-L PHYs 2-4 exist in silicon but are not wired to a socket, so
 	 * their DSA ports are dropped. TODO verify: the DSA/datapath drivers may
 	 * need all ports present or the "lantiq,*-routes" tables adapted; the
@@ -304,14 +301,14 @@
 
 			port@1 {
 				reg = <1>;
-				label = "lan0"; /* LAN0, PoE-in socket */
+				label = "wan"; /* uplink socket */
 				phy-mode = "rgmii"; /* TODO verify: AX50 value; i29 uses internal GPHY? */
 				phy-handle = <&phy1>;
 			};
 
 			port@5 {
 				reg = <5>;
-				label = "lan1"; /* LAN1 socket */
+				label = "lan"; /* PoE-in socket */
 				phy-mode = "gmii";
 				phy-handle = <&phy5>;
 			};

@@ -23,7 +23,7 @@ check, no driver cross-check beyond reading the compatible strings.
 | `firmware` partition with `denx,uimage` | proposal | low-medium |
 | pcie0/pcie1 resets gpio1 11 / gpio1 29 and swap/shift | stock pcie nodes | high |
 | gswip/datapath/dma/umt/reserved-memory | copied from AX50 | medium (same SoC, board-specific route tables unverified) |
-| DSA ports: lan0 = port 1/phy1 (LAN0, PoE), lan1 = port 5/phy5 (LAN1) | HARDWARE_MAP.md, UART session 2026-12-16 | medium |
+| DSA ports: wan = port 1/phy1, lan = port 5/phy5 | HARDWARE_MAP.md | medium |
 | usb, watchdog, thermal, SSO LED, swreset | not covered | n/a |
 
 ## Open points
@@ -42,7 +42,7 @@ check, no driver cross-check beyond reading the compatible strings.
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
    differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
-3. **Switch port map.** Only two sockets: port 1 (R, LAN0, PoE-in, `lan0`) and port 5 (L, LAN1, `lan1`), both in `br-lan`.
+3. **Switch port map.** Only two sockets: port 1 (R, uplink, `wan`) and port 5 (L, PoE-in, `lan`).
    Ports 2-4 removed. Unknown whether the grx500 DSA/datapath drivers need all ports or the DQM/EQM route
    tables adjusted; possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
    AX50 (`rgmii`) is a guess. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
@@ -126,8 +126,7 @@ layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 M
 The research CI builds this device. Run 3 of
 [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) copies this DTS,
 appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) to the port's `image/xrx500.mk`, and adds
-`tenda,i29` to `board.d/02_network` (`lan0` = LAN0/PoE port 1 and `lan1` = LAN1 port 5, both in `br-lan`, no `wan`; MAC from `ethaddr`).
-It also copies [`files/`](files/) into the image: see [Pro stack on 6.12](#pro-stack-on-612).
+`tenda,i29` to `board.d/02_network` (`lan` = PoE-in port 5, `wan` = uplink port 1, MAC from `ethaddr`).
 It produces a sysupgrade image and an initramfs image, with their sizes as annotations. The
 AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
 the i29 trim). None of them writes the i29 flash.
@@ -141,7 +140,8 @@ RAM boot test over TFTP (no flash write; needs the maintainer's env decision, se
 
 ## Pro stack on 6.12
 
-The research CI copies [`files/`](files/) into the image (OpenWrt's `files/` overlay). With the `/pro/` back end
+[`files/`](files/) holds the image files that the Pro stack needs on 6.12. **Not copied into the image yet:** the build of the main image
+([PR 21](https://github.com/morgeek/tenda-i29-OpenWRT/pull/21), `port/apply.sh`) should copy it into OpenWrt's `files/` overlay. With the `/pro/` back end
 (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
 | File | Role |
@@ -150,11 +150,8 @@ The research CI copies [`files/`](files/) into the image (OpenWrt's `files/` ove
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
 | `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, every radio is capped at 10 dBm; below 105 °C the configured power comes back |
 
-**Network.** Both sockets are in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) and there is no `wan`: the i29 is an access point, and
-with the old `wan` port the only cable (on LAN0) would have landed in the zone where fw4 refuses SSH. The address is
-`I29_LAN_IP` in the workflow, **192.168.1.7**: the same as the stock i29 today, and not OpenWrt's 192.168.1.1, which is the home
-router's address on this network (stock PPA sessions of 2026-12-16). For the RAM boot test, a PC with a static
-`192.168.1.66/24` reaches it on either socket.
+**Network.** Left to PR 21, which puts both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) with no `wan`. The plugin
+reads the ports as `lan0` and `lan1`.
 
 Tests: [`tests/integration/image612_files_it.sh`](../../tests/integration/image612_files_it.sh) (OpenWrt 24.10 `uci` and `ash`), and
 the rate limit include through the real `nft -c` in [`rpcd_port612_it.sh`](../../tests/integration/rpcd_port612_it.sh).

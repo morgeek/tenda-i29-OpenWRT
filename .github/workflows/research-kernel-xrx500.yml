@@ -32,10 +32,6 @@ permissions:
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
-  # LAN address of the 6.12 image. LAN0 (PoE) carries the home network, whose router answers at
-  # 192.168.1.1 (stock PPA sessions of 2026-12-16): OpenWrt's default would clash with it. The stock
-  # i29 uses 192.168.1.7, which is free while the 6.12 image runs.
-  I29_LAN_IP: 192.168.1.7
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
 
 jobs:
@@ -96,19 +92,12 @@ jobs:
           cp ../i29/research/kernel-6.12/grx500_tenda_i29.dts target/linux/lantiq/files/arch/mips/boot/dts/lantiq/
           cat ../i29/research/kernel-6.12/xrx500-tenda_i29.mk >> target/linux/lantiq/image/xrx500.mk
           NET=target/linux/lantiq/xrx500/base-files/etc/board.d/02_network
-          # Two sockets, both in br-lan (the i29 is an access point): "lan0" = LAN0/PoE (GSWIP-R port 1),
-          # "lan1" = LAN1 (GSWIP-L port 5). No "wan": fw4 would refuse SSH on the socket with the cable.
-          # Address: I29_LAN_IP below (see research/kernel-6.12/README.md, "Pro stack on 6.12").
-          sed -i 's/^\t\*)$/\ttenda,i29)\n\t\tucidef_set_interface_lan "lan0 lan1"\n\t\tucidef_set_interface "lan" ipaddr "'"$I29_LAN_IP"'"\n\t\t;;\n\t*)/' "$NET"
-          # Same MAC source as the AX50 (ethaddr on the U-Boot cmdline, else ubootconfigA/B), LAN only.
+          # Two sockets: "wan" = GSWIP-R port 1 (uplink), "lan" = GSWIP-L port 5 (PoE-in).
+          sed -i 's/^\t\*)$/\ttenda,i29)\n\t\tucidef_set_interfaces_lan_wan "lan" "wan"\n\t\t;;\n\t*)/' "$NET"
+          # Same MAC source as the AX50: ethaddr on the U-Boot cmdline, else ubootconfigA/B.
           sed -i '/^xrx500_setup_macs/,$ s/^\ttplink,archer-ax50-v1)$/\ttplink,archer-ax50-v1|tenda,i29)/' "$NET"
-          sed -i 's/^\t\[ -n "\$wan_mac" \] \&\& ucidef_set_interface_macaddr "wan"/\t[ "$board" != "tenda,i29" ] \&\& [ -n "$wan_mac" ] \&\& ucidef_set_interface_macaddr "wan"/' "$NET"
           grep -n 'tenda,i29' "$NET"
-          [ "$(grep -c 'tenda,i29' "$NET")" = 3 ] || { echo "::error::board.d patch did not apply"; exit 1; }
-          sh -n "$NET"
-          # Files of the image: stock Wi-Fi section names for /pro/, fw4 rate limit, thermal guard.
-          mkdir -p files
-          cp -a ../i29/research/kernel-6.12/files/. files/
+          [ "$(grep -c 'tenda,i29' "$NET")" = 2 ] || { echo "::error::board.d patch did not apply"; exit 1; }
           tail -22 target/linux/lantiq/image/xrx500.mk
 
       - name: Configure lantiq/xrx500 (research Device/tenda_i29)
