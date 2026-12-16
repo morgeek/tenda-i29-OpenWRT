@@ -1,0 +1,440 @@
+$ cd /proc/ppa/api; for f in *; do [ -f $f ] && { echo; echo "### $f"; head -c 30000 $f; }; done; cd ..; for f in pkt_ctrs_lite0 violation_hit_ports violation_threshold_time; do echo; echo "### $f"; head -c 20000 $f; done
+
+### class2prio
+Class to Priority Map:
+  class	 :  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15
+  wlan0	 :  0  1  2  3  4  5  6  7  7  7  7  7  7  7  7  7
+  wlan1	 :  0  1  2  3  4  5  6  7  7  7  7  7  7  7  7  7
+  wlan2	 :  0  1  2  3  4  5  6  7  7  7  7  7  7  7  7  7
+  wlan3	 :  0  1  2  3  4  5  6  7  7  7  7  7  7  7  7  7
+
+### dbg
+err       (error print                             ):		enabled
+dbg       (debug print                             ):		disabled
+dbg2      (dbg2                                    ):		disabled
+assert    (assert                                  ):		disabled
+uc        (dump unicast routing session            ):		disabled
+mc        (dump multicast session                  ):		disabled
+br        (dump bridging session                   ):		disabled
+init      (dump init                               ):		disabled
+qos       (dbg qos                                 ):		disabled
+pwm       (dbg pwm                                 ):		disabled
+mfe       (dbg multiple field                      ):		disabled
+pri       (test qos queue via skb tos              ):		disabled
+mark      (test qos queue via skb mark             ):		disabled
+ssn       (dbg routing/bridge session              ):		disabled
+
+### filter
+
+### hook
+PPA routing
+  ppa_session_add		- hooked
+  ppa_session_delete		- hooked
+  ppa_inactivity_status	- hooked
+  ppa_set_session_inactivity	- hooked
+PPA bridging
+  ppa_bridge_entry_add		- hooked
+  ppa_bridge_entry_delete	- hooked
+  ppa_bridge_entry_hit_time	- hooked
+
+### inggrp
+Ingress Groups interfaces
+
+### netif
+NetIF List
+  no. 1
+	next			= 6519e000
+	status			= enabled
+	count			= 1
+	name			= wlan2.1
+	phys_netif_name		= wlan2.1
+	lower_ifname		= 
+	netif			= 61df0000
+	mac			= 02:00:00:aa:00:01
+	flags			= NETIF_UPDATED | NETIF_PHY_ETH | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_PHYS_PORT_GOT | NETIF_MAC_AVAILABLE | NETIF_DIRECTCONNECT_WIFI
+	vlan_layer		= 0
+	phys_port		= 7
+	mac_entry		= N/A
+	Bridge name		= br-lan
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 2
+	next			= 61d16600
+	status			= enabled
+	count			= 1
+	name			= wlan0.1
+	phys_netif_name		= wlan0.1
+	lower_ifname		= 
+	netif			= 651b5000
+	mac			= 02:00:00:aa:00:03
+	flags			= NETIF_UPDATED | NETIF_PHY_ETH | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_PHYS_PORT_GOT | NETIF_MAC_AVAILABLE | NETIF_DIRECTCONNECT_WIFI
+	vlan_layer		= 0
+	phys_port		= 7
+	mac_entry		= N/A
+	Bridge name		= br-lan
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 3
+	next			= 61d16000
+	status			= enabled
+	count			= 1
+	name			= br-lan
+	phys_netif_name		= br-lan
+	lower_ifname		= 
+	netif			= 641da000
+	mac			= 58:d9:d5:ae:1a:20
+	flags			= NETIF_BRIDGE | NETIF_UPDATED | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_MAC_AVAILABLE
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 4
+	next			= 61d17400
+	status			= disabled
+	count			= 1
+	name			= wlan2.4
+	phys_netif_name		= wlan2.4
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 5
+	next			= 6519f200
+	status			= disabled
+	count			= 1
+	name			= wlan2.3
+	phys_netif_name		= wlan2.3
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 6
+	next			= 6519e800
+	status			= disabled
+	count			= 1
+	name			= wlan2.2
+	phys_netif_name		= wlan2.2
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 7
+	next			= 61d16400
+	status			= disabled
+	count			= 1
+	name			= wlan0.7
+	phys_netif_name		= wlan0.7
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 8
+	next			= 61d16200
+	status			= disabled
+	count			= 1
+	name			= wlan0.6
+	phys_netif_name		= wlan0.6
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 9
+	next			= 6519f000
+	status			= disabled
+	count			= 1
+	name			= wlan0.5
+	phys_netif_name		= wlan0.5
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 10
+	next			= 6519f800
+	status			= disabled
+	count			= 1
+	name			= wlan0.4
+	phys_netif_name		= wlan0.4
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 11
+	next			= 6519e600
+	status			= disabled
+	count			= 1
+	name			= wlan0.3
+	phys_netif_name		= wlan0.3
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 12
+	next			= 625ce200
+	status			= disabled
+	count			= 1
+	name			= wlan0.2
+	phys_netif_name		= wlan0.2
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_LAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 13
+	next			= 625cfa00
+	status			= disabled
+	count			= 1
+	name			= ptm0
+	phys_netif_name		= ptm0
+	lower_ifname		= 
+	netif			= N/A
+	mac			= N/A
+	flags			= NETIF_WAN_IF | NETIF_PHY_IF_GOT
+	vlan_layer		= 0
+	phys_port		= N/A
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 14
+	next			= 625cf200
+	status			= enabled
+	count			= 2
+	name			= eth0_4
+	phys_netif_name		= eth0_4
+	lower_ifname		= 
+	netif			= 641ec000
+	mac			= 02:00:00:aa:00:05
+	flags			= NETIF_UPDATED | NETIF_PHY_ETH | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_PHYS_PORT_GOT | NETIF_MAC_AVAILABLE
+	vlan_layer		= 0
+	phys_port		= 5
+	mac_entry		= N/A
+	Bridge name		= br-lan
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 15
+	next			= 625cfe00
+	status			= enabled
+	count			= 2
+	name			= eth1
+	phys_netif_name		= eth1
+	lower_ifname		= 
+	netif			= 641ed000
+	mac			= 58:d9:d5:ae:1a:20
+	flags			= NETIF_UPDATED | NETIF_PHY_ETH | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_PHYS_PORT_GOT | NETIF_MAC_AVAILABLE
+	vlan_layer		= 0
+	phys_port		= 15
+	mac_entry		= N/A
+	Bridge name		= br-lan
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+  no. 16
+	next			=   (null)
+	status			= enabled
+	count			= 1
+	name			= lite0
+	phys_netif_name		= lite0
+	lower_ifname		= 
+	netif			= 631da000
+	mac			= 02:00:00:00:00:26
+	flags			= NETIF_UPDATED | NETIF_PHY_ETH | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_PHYS_PORT_GOT | NETIF_MAC_AVAILABLE
+	vlan_layer		= 0
+	phys_port		= 8
+	mac_entry		= N/A
+	HW MIB rx/tx		= 0/0(0:0/0:0)
+
+### phys_port
+Physical Port List
+  no. 1
+	mode		= CPU
+	type		= CPU
+	vlan		= no VLAN
+	port		= 0
+  no. 2
+	next		= 61c4af80
+	mode		= MIX (LAN/WAN)
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 7
+	ifname		= wlan2.1
+  no. 3
+	next		= 61c4a900
+	mode		= MIX (LAN/WAN)
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 8
+	ifname		= lite0
+  no. 4
+	next		= 61c4a880
+	mode		= WAN
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 15
+	ifname		= eth1
+  no. 5
+	next		= 61c4a800
+	mode		= LAN
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 5
+	ifname		= eth0_4
+  no. 6
+	next		= 61c4a780
+	mode		= LAN
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 4
+	ifname		= eth0_3
+  no. 7
+	next		= 61c4a700
+	mode		= LAN
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 3
+	ifname		= eth0_2
+  no. 8
+	next		= 61c4a680
+	mode		= LAN
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 2
+	ifname		= eth0_1
+  no. 9
+	next		=   (null)
+	mode		= LAN
+	type		= ETH
+	vlan		= outer VLAN
+	port		= 1
+	ifname		= eth0_0
+
+### queue_per_port
+This proc entry is disabled. You can enable it by doing
+echo enable > /proc/ppa/api/queue/per/port
+
+### session
+===================================================================================================================================================
+						Session List (Unicast Routing)
+===================================================================================================================================================
+   No.|         Session|          Src_IP|          Dst_IP|          Nat_IP|  Src_Port| Dst_Port| Proto| HW Flg| SW Flg|   Rx_If|   Tx_If| HW_Idx|
+===================================================================================================================================================
+     1|         643511c0|     192.168.1.7|    192.168.1.58|         0.0.0.0|       22|    63862|    TCP|      No|     Yes|      N/A|   br-lan|        0|
+     2|         643511c0|    192.168.1.58|     192.168.1.7|         0.0.0.0|    63862|       22|    TCP|      No|     Yes|   br-lan|       lo|        0|
+     3|         61c9cc40|     192.168.1.7|     192.168.1.1|         0.0.0.0|    55796|     4660|    TCP|      No|      No|      N/A|      N/A|        0|
+     3|         61c9cc40|     192.168.1.7|     192.168.1.1|         0.0.0.0|    55796|     4660|    TCP|      No|      No|      N/A|      N/A|        0|
+     4|         61c9c540|     192.168.1.7|     192.168.1.1|         0.0.0.0|    55798|     4660|    TCP|      No|      No|      N/A|      N/A|        0|
+===================================================================================================================================================
+						Session List (Bridging)
+===================================================================================================================================================
+      No.| Br_hlist|            Mac[6]|            Netif|        dest_ifid|  dslwan_qid| HW Flag| SW Flag| Timeout
+===================================================================================================================================================
+        1| 65955bc0| 02:00:00:00:00:15|             eth1|               15|           0|     Yes|      No|     300
+===================================================================================================================================================
+						Session List (Bridging)
+===================================================================================================================================================
+      No.| Br_hlist|            Mac[6]|            Netif|        dest_ifid|  dslwan_qid| HW Flag| SW Flag| Timeout
+===================================================================================================================================================
+        1| 65955bc0| 02:00:00:00:00:15|             eth1|               15|           0|     Yes|      No|     300
+        2| 642f4180| 02:00:00:00:00:11|          wlan2.1|                7|           0|     Yes|      No|     300
+        3| 64ea2a40| 02:00:00:00:00:04|          wlan0.1|                7|           0|     Yes|      No|     300
+        4| 65955440| 02:00:00:00:00:16|             eth1|               15|           0|     Yes|      No|     300
+        4| 65955440| 02:00:00:00:00:16|             eth1|               15|           0|     Yes|      No|     300
+        5| 65955180| 02:00:00:00:00:0f|          wlan0.1|                7|           0|     Yes|      No|     300
+        6| 642f42c0| 02:00:00:00:00:12|          wlan2.1|                7|           0|     Yes|      No|     300
+        7| 642f4500| 02:00:00:00:00:14|          wlan2.1|                7|           0|     Yes|      No|     300
+        8| 642f4600| 02:00:00:00:00:0c|          wlan0.1|                7|           0|     Yes|      No|     300
+        9| 642f4000| 02:00:00:00:00:09|          wlan0.1|                7|           0|     Yes|      No|     300
+       10| 65955380| 02:00:00:00:00:17|             eth1|               15|           0|     Yes|      No|     300
+       11| 65955140| 02:00:00:00:00:18|             eth1|               15|           0|     Yes|      No|     300
+       12| 659553c0| 02:00:00:00:00:19|             eth1|               15|           0|     Yes|      No|     300
+       12| 659553c0| 02:00:00:00:00:19|             eth1|               15|           0|     Yes|      No|     300
+       13| 65955c00| 02:00:00:00:00:1a|             eth1|               15|           0|     Yes|      No|     300
+       14| 64ea29c0| 02:00:00:00:00:05|          wlan0.1|                7|           0|     Yes|      No|     300
+       15| 642f4080| 02:00:00:00:00:0a|          wlan0.1|                7|           0|     Yes|      No|     300
+       16| 65955240| 02:00:00:00:00:1b|             eth1|               15|           0|     Yes|      No|     300
+       17| 65955400| 02:00:00:00:00:1c|             eth1|               15|           0|     Yes|      No|     300
+       18| 65955900| 02:00:00:00:00:1d|             eth1|               15|           0|     Yes|      No|     300
+       19| 64ea2cc0| 02:00:00:00:00:08|          wlan0.1|                7|           0|     Yes|      No|     300
+       20| 65955b80| 02:00:00:00:00:1e|             eth1|               15|           0|     Yes|      No|     300
+       20| 65955b80| 02:00:00:00:00:1e|             eth1|               15|           0|     Yes|      No|     300
+       21| 64ea2bc0| 02:00:00:00:00:01|          wlan0.1|                7|           0|     Yes|      No|     300
+       22| 64ea2940| 02:00:00:00:00:02|          wlan0.1|                7|           0|     Yes|      No|     300
+       23| 65955680| 02:00:00:00:00:0d|          wlan0.1|                7|           0|     Yes|      No|     300
+       24| 642f4200| 02:00:00:00:00:0b|          wlan0.1|                7|           0|     Yes|      No|     300
+       25| 64ea2e40| 02:00:00:00:00:06|          wlan0.1|                7|           0|     Yes|      No|     300
+       26| 65955e40| 02:00:00:00:00:1f|             eth1|               15|           0|     Yes|      No|     300
+       27| 65955080| 02:00:00:00:00:0e|          wlan0.1|                7|           0|     Yes|      No|     300
+       28| 642f4a80| 02:00:00:00:00:13|          wlan2.1|                7|           0|     Yes|      No|      -1
+       28| 642f4a80| 02:00:00:00:00:13|          wlan2.1|                7|           0|     Yes|      No|      -1
+       29| 64ea2ac0| 02:00:00:00:00:03|          wlan0.1|                7|           0|     Yes|      No|     300
+       30| 65955a40| 02:00:00:00:00:20|             eth1|               15|           0|     Yes|      No|     300
+       31| 65955d80| 02:00:00:00:00:21|             eth1|               15|           0|     Yes|      No|     300
+       32| 65955fc0| 02:00:00:00:00:10|          wlan0.1|                7|           0|     Yes|      No|     300
+       33| 64ea2f40| 02:00:00:00:00:07|          wlan0.1|                7|           0|     Yes|      No|     300
+
+### sw_fastpath
+software fastpath is = Enabled
+
+### tcp_litepath
+TCP litpath is = Enabled
+
+### tenda_port_filter
+Tenda Filter Port
+Port:0
+
+### tunnel_table
+
+Global Tunnel Table
+
+
+
+### pkt_ctrs_lite0
+=====================================================================
+
+		HW LitePath Statistics, port for lite0: 8
+
+		HW Litepath pkt counters:
+
+rx_fn_tx_if: 0 - DPsend: 0 - rx_fn_rx_if: 0
+
+		HW Litepath bytes Counters:
+
+rx_fn_tx_if: 0 - DPsend: 0 - rx_fn_rx_if: 0
+=====================================================================
+
+### violation_hit_ports
+=====================================================================
+The Violation Exception Ports are:-              : 
+=====================================================================
+
+### violation_threshold_time
+=====================================================================
+Mac Violation Threshold Time (ms)              : 100
+=====================================================================

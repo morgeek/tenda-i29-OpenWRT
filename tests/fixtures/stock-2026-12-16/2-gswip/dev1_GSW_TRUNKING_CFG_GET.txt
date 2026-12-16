@@ -1,0 +1,6 @@
+$ switch_cli dev=1 GSW_TRUNKING_CFG_GET
+GSW_TRUNKING_CFG_GET
+	                                 bIP_Src:	0
+	                                 bIP_Dst:	0
+	                                bMAC_Src:	0
+	                                bMAC_Dst:	0

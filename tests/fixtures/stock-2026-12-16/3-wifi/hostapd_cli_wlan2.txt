@@ -1,0 +1,147 @@
+$ for c in status get_config driver_flags get_hw_features radio_info get_dfs_stats get_restricted_chan get_failsafe_chan acs_report log_level get_blacklist; do echo; echo "### hostapd_cli -i wlan2 $c"; hostapd_cli -i wlan2 $c; done; for b in wlan2 wlan2.1; do for c in get_mesh_mode get_vendor_elements; do echo "### $c $b"; hostapd_cli -i wlan2 $c $b; done; done
+
+### hostapd_cli -i wlan2 status
+state=ENABLED
+phy=phy1
+freq=5180
+num_sta_non_erp=0
+num_sta_no_short_slot_time=4
+num_sta_no_short_preamble=4
+olbc=0
+num_sta_ht_no_gf=4
+num_sta_no_ht=0
+num_sta_ht_20_mhz=0
+num_sta_ht40_intolerant=0
+olbc_ht=0
+ht_op_mode=0x4
+cac_time_seconds=0
+cac_time_left_seconds=N/A
+channel=36
+secondary_channel=1
+ieee80211n=1
+ieee80211ac=1
+ieee80211ax=1
+beacon_int=100
+dtim_period=2
+vht_oper_chwidth=1
+vht_oper_centr_freq_seg0_idx=42
+vht_oper_centr_freq_seg1_idx=0
+vht_caps_info=03a000b2
+rx_vht_mcs_map=fffa
+tx_vht_mcs_map=fffa
+ht_caps_info=08ef
+ht_mcs_bitmask=ffff0000010000000000
+supported_rates=0c 12 18 24 30 48 60 6c
+max_txpower=30
+bss[0]=wlan2
+bssid[0]=02:00:00:aa:00:02
+ssid[0]=<ssid>
+beacon_int[0]=100
+beacon_set_done[0]=1
+num_sta[0]=0
+bss[1]=wlan2.1
+bssid[1]=02:00:00:aa:00:01
+ssid[1]=<ssid>
+beacon_int[1]=100
+beacon_set_done[1]=1
+num_sta[1]=4
+
+### hostapd_cli -i wlan2 get_config
+bssid=02:00:00:aa:00:02
+ssid=<ssid>
+wps_state=disabled
+
+### hostapd_cli -i wlan2 driver_flags
+00000400D362D1E0:
+SME
+AP
+SET_KEYS_AFTER_ASSOC_DONE
+HT_2040_COEX
+AP_TEARDOWN_SUPPORT
+SANE_ERROR_CODES
+OFFCHANNEL_TX
+DEAUTH_TX_STATUS
+PROBE_RESP_OFFLOAD
+AP_UAPSD
+AP_MLME
+SAE
+RADAR
+QOS_MAPPING
+AP_CSA
+SUPPORT_FILS
+
+### hostapd_cli -i wlan2 get_hw_features
+Allowed channel: mode=2 chan=36 freq=5180 MHz max_tx_power=30 dBm
+Allowed channel: mode=2 chan=40 freq=5200 MHz max_tx_power=30 dBm
+Allowed channel: mode=2 chan=44 freq=5220 MHz max_tx_power=30 dBm
+Allowed channel: mode=2 chan=48 freq=5240 MHz max_tx_power=30 dBm
+Allowed channel: mode=2 chan=52 freq=5260 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=56 freq=5280 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=60 freq=5300 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=64 freq=5320 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=100 freq=5500 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=104 freq=5520 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=108 freq=5540 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=112 freq=5560 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=116 freq=5580 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=120 freq=5600 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=124 freq=5620 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=128 freq=5640 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=132 freq=5660 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=136 freq=5680 MHz max_tx_power=30 dBm (DFS state = usable)
+Allowed channel: mode=2 chan=140 freq=5700 MHz max_tx_power=30 dBm (DFS state = usable)
+
+### hostapd_cli -i wlan2 radio_info
+Name=wlan2
+HostapdEnabled=1
+TxEnabled=1
+Channel=36
+BytesSent=72880281921
+BytesReceived=30827412282
+PacketsSent=57967781
+PacketsReceived=29563353
+ErrorsSent=0
+ErrorsReceived=0
+DiscardPacketsSent=0
+DiscardPacketsReceived=2859
+PLCPErrorCount=UNKNOWN
+FCSErrorCount=0
+InvalidMACCount=UNKNOWN
+PacketsOtherReceived=UNKNOWN
+Noise=-85
+BSS load=0
+TxPower=23.00
+RxAntennas=2
+TxAntennas=2
+Freq=5180
+OperatingChannelBandwidt=80
+Cf1=5210
+Dfs_chan=0
+
+### hostapd_cli -i wlan2 get_dfs_stats
+Sub Band DFS configured counter value 0
+Sub Band DFS current counter value 0
+Radar detection history, last 50 radar detections:
+
+### hostapd_cli -i wlan2 get_restricted_chan
+
+### hostapd_cli -i wlan2 get_failsafe_chan
+UNSPECIFIED
+
+### hostapd_cli -i wlan2 acs_report
+
+### hostapd_cli -i wlan2 log_level
+Current level: INFO
+Timestamp: 0
+
+### hostapd_cli -i wlan2 get_blacklist
+wlan2
+wlan2.1
+### get_mesh_mode wlan2
+mesh_mode=fAP (0)
+### get_vendor_elements wlan2
+vendor_elements=DD050009860100
+### get_mesh_mode wlan2.1
+mesh_mode=fAP (0)
+### get_vendor_elements wlan2.1
+vendor_elements=DD050009860100

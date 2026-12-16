@@ -1,0 +1,231 @@
+$ cd /proc/net/mtlk/wlan0.1; for f in General channel sta_list Debug/igmp Debug/wds_dbg; do echo; echo "### $f"; head -c 60000 $f; done
+
+### General
+
+Driver Statistics
+
+------------------+-----+------------------+--------------------------------------
+MAC               | SID | Packets received | Packets sent     | Rx packets dropped
+------------------+ ----+------------------+--------------------------------------
+02:00:00:00:00:0c | 144 | 323884           | 281720           | 0               
+02:00:00:00:00:0d | 137 | 40313            | 33095            | 0               
+02:00:00:00:00:10 | 148 | 42253            | 26634            | 0               
+02:00:00:00:00:05 | 132 | 571562           | 14015            | 0               
+02:00:00:00:00:0b | 141 | 96248            | 44488            | 0               
+02:00:00:00:00:0f | 145 | 185471           | 21344            | 0               
+02:00:00:00:00:04 | 131 | 13586719         | 10865060         | 0               
+02:00:00:00:00:09 | 138 | 534429           | 13496            | 0               
+02:00:00:00:00:0a | 139 | 553682           | 13919            | 0               
+02:00:00:00:00:06 | 133 | 1138807          | 1091803          | 0               
+02:00:00:00:00:07 | 134 | 180677           | 134717           | 0               
+02:00:00:00:00:08 | 136 | 671660           | 595223           | 0               
+02:00:00:00:00:0e | 135 | 155365           | 142532           | 0               
+02:00:00:00:00:03 | 130 | 15377204         | 11002704         | 0               
+02:00:00:00:00:01 | 128 | 35160            | 30882            | 0               
+02:00:00:00:00:02 | 129 | 181616           | 117610           | 0               
+Total Connected STA: 16
+------------------------+------------------+--------------------------------------
+Total                   | 33675050         | 24429242         | 0
+------------------------+------------------+--------------------------------------
+Broadcast/non-reliable multicast           | 869227           |
+------------------+------------------------+--------------------------------------
+
+       717 Disconnections: disconnect/deactivate
+            29594562 total packets sent
+            33041100 total packets received
+          7181836150 total bytes sent
+         27789758112 total bytes received
+               88296 total multicast packets received
+         0 data frames received
+         0 control frames received
+         0 management frames in reserved queue
+     90083 management frames sent
+     90083 management frames confirmed
+         0 management frames received
+         0 management frames dropped due to retries
+     16082 TX maximum consecutive dropped packets
+         0 MSDUs received, QoS priority 0
+         0 MSDUs received, QoS priority 1
+         0 MSDUs received, QoS priority 2
+         0 MSDUs received, QoS priority 3
+         0 MSDUs received, QoS priority 4
+         0 MSDUs received, QoS priority 5
+         0 MSDUs received, QoS priority 6
+         0 MSDUs received, QoS priority 7
+         0 MSDUs received, QoS priority 8
+         0 MSDUs received, QoS priority 9
+         0 MSDUs received, QoS priority 10
+         0 MSDUs received, QoS priority 11
+         0 MSDUs received, QoS priority 12
+         0 MSDUs received, QoS priority 13
+         0 MSDUs received, QoS priority 14
+         0 MSDUs received, QoS priority 15
+       193 MSDUs transmitted, QoS priority 0
+         0 MSDUs transmitted, QoS priority 1
+         0 MSDUs transmitted, QoS priority 2
+         0 MSDUs transmitted, QoS priority 3
+         0 MSDUs transmitted, QoS priority 4
+         0 MSDUs transmitted, QoS priority 5
+        14 MSDUs transmitted, QoS priority 6
+         0 MSDUs transmitted, QoS priority 7
+         0 MSDUs transmitted, QoS priority 8
+         0 MSDUs transmitted, QoS priority 9
+         0 MSDUs transmitted, QoS priority 10
+         0 MSDUs transmitted, QoS priority 11
+         0 MSDUs transmitted, QoS priority 12
+         0 MSDUs transmitted, QoS priority 13
+         0 MSDUs transmitted, QoS priority 14
+         0 MSDUs transmitted, QoS priority 15
+         0 MSDUs dropped, QoS priority 0
+         0 MSDUs dropped, QoS priority 1
+         0 MSDUs dropped, QoS priority 2
+         0 MSDUs dropped, QoS priority 3
+         0 MSDUs dropped, QoS priority 4
+         0 MSDUs dropped, QoS priority 5
+         0 MSDUs dropped, QoS priority 6
+         0 MSDUs dropped, QoS priority 7
+         0 MSDUs dropped, QoS priority 8
+         0 MSDUs dropped, QoS priority 9
+         0 MSDUs dropped, QoS priority 10
+         0 MSDUs dropped, QoS priority 11
+         0 MSDUs dropped, QoS priority 12
+         0 MSDUs dropped, QoS priority 13
+         0 MSDUs dropped, QoS priority 14
+         0 MSDUs dropped, QoS priority 15
+         0 MSDUs used, QoS priority 0
+         0 MSDUs used, QoS priority 1
+         0 MSDUs used, QoS priority 2
+         0 MSDUs used, QoS priority 3
+         0 MSDUs used, QoS priority 4
+         0 MSDUs used, QoS priority 5
+         0 MSDUs used, QoS priority 6
+         0 MSDUs used, QoS priority 7
+         0 MSDUs used, QoS priority 8
+         0 MSDUs used, QoS priority 9
+         0 MSDUs used, QoS priority 10
+         0 MSDUs used, QoS priority 11
+         0 MSDUs used, QoS priority 12
+         0 MSDUs used, QoS priority 13
+         0 MSDUs used, QoS priority 14
+         0 MSDUs used, QoS priority 15
+         0 packets received that should be forwarded to one or more STAs
+         0 bytes received that should be forwarded to one or more STAs
+        11 packets transmitted for forwarded data
+       754 bytes transmitted for forwarded data
+         0 forwarding (transmission) failures
+         0 forwarding (transmission): packet's cloning failures
+         0 reliable multicast (transmission) failures
+         0 packets replayed
+         0 BAR frames received
+
+TX errors statistic
+
+         0 packets dropped due to 'DROP ALL' filter
+     71507 packets dropped due to undefined MC index
+         0 packets dropped due to msg buffer overrun (SW path)
+         0 packets dropped due to HW send error (SW path)
+         0 packets dropped due to xmit error (DirectConnect)
+
+TXMM related statistic
+
+   4530090 FW MAN messages sent
+   4530090 FW MAN messages confirmed
+         5 FW MAN messages in peak
+      5157 FW DBG messages sent
+      5157 FW DBG messages confirmed
+         2 FW DBG messages in peak
+
+HW related statistic
+
+         1 BIST check passed
+         0 FW logger packets processed
+         0 FW logger packets dropped
+         0 TX MSDUs free
+         0 TX MSDUs usage peak
+         0 DGAF disabled: TX DHCP packets converted to Unicast
+         0 DGAF disabled: TX Broadcast packets dropped
+         0 Radars detected
+         0 Channel load [%]
+         8 Channel utilization [%]
+         7 Total Airtime [%]
+   2482357 Total Airtime Efficiency [bytes/sec]
+
+BSS mgmt. related statistic
+
+       128 BSS mgmt bds queue max size
+       128 BSS mgmt bds queue free entries
+        10 BSS mgmt bds queue peak usage
+       136 BSS mgmt bds queue max size (reserved queue)
+       136 BSS mgmt bds queue free entries (reserved queue)
+         0 BSS mgmt bds queue peak usage (reserved queue)
+         0 BSS mgmt msgs dropped TX que full (per VAP)
+     82554 Probe responses sent (per VAP)
+     10007 Probe responses dropped (per VAP)
+         0 BSS mgmt msgs dropped TX que full (per Radio)
+     82554 Probe responses sent (per Radio)
+     10007 Probe responses dropped (per Radio)
+
+LitePath related statistic
+
+         0 TX frames processed from LitePath
+         0 TX frames forwarded to LitePath
+         0 TX frames discarded: no peers
+         0 TX frames forward fail to LitePath
+         0 TX frames sent up from LitePath
+         0 TX frames dropped from LitePath
+         0 RX frames accepted by LitePath
+         0 RX frames rejected by LitePath
+
+DirectConnect related statistic (per HW)
+
+- no statistic is available -
+
+DirectConnect related statistic (per VAP)
+
+- no statistic is available -
+
+### channel
+width:           	  20
+center_freq1:    	2462
+chan.center_freq:	2462
+channum_from:    	  11
+channum_to:      	  11
+primary_channel: 	  11
+primary_chan_idx:	   0
+
+### sta_list
+
+Driver Statistics
+
+------------------+-----+-----+----------------------
+MAC               | AID | VAP | AUTH | 4 ADDR | NSS |
+------------------+-----+-----+------|--------|------
+02:00:00:00:00:0c | 145 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:0d | 138 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:10 | 149 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:05 | 133 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:0b | 142 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:0f | 146 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:04 | 132 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:09 | 139 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:0a | 140 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:06 | 134 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:07 | 135 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:08 | 137 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:0e | 136 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:03 | 131 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:01 | 129 | 0   | 1    | 0      | 1   |
+02:00:00:00:00:02 | 130 | 0   | 1    | 0      | 1   |
+------------------+-----+-----+------+--------+------
+
+### Debug/igmp
+IPv4 mcast group 239.255.255.250 : 1
+    02:00:00:00:00:0f
+    02:00:00:00:00:04
+    02:00:00:00:00:07
+--- HW table of group Indexes --- 
+group:1 IPv4 mcast: 0.0.0.0 --> 239.255.255.250
+
+### Debug/wds_dbg
+
+WDS is disabled

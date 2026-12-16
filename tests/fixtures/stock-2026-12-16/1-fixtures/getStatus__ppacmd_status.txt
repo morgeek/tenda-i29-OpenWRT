@@ -1,0 +1,13 @@
+  LAN Acceleration: enabled.
+  WAN Acceleration: enabled.
+  LAN max entries:2048(Collision:0)
+  WAN max entries:2048(Collision:0)
+  LAN hash index number:0, bucket number per index:0)
+  WAN hash index number:0, bucket number per index:0)
+  MC max entries:128
+  Bridge max entries:512
+  IPv6 address max entries:512
+  PPE FW max queue:0
+  6RD max entries:0
+  MF Flow max entries:0
+  Unicast/Multicast Session Mib in Byte

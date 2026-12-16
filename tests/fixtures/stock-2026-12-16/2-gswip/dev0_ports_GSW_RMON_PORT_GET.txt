@@ -1,0 +1,665 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=0 GSW_RMON_PORT_GET nPortId=$p; done
+### port 0
+GSW_RMON_PORT_GET
+nPortId                                 : 0
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 1
+GSW_RMON_PORT_GET
+nPortId                                 : 1
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 2
+GSW_RMON_PORT_GET
+nPortId                                 : 2
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 3
+GSW_RMON_PORT_GET
+nPortId                                 : 3
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 4
+GSW_RMON_PORT_GET
+nPortId                                 : 4
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 5
+GSW_RMON_PORT_GET
+nPortId                                 : 5
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 6
+GSW_RMON_PORT_GET
+nPortId                                 : 6
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 7
+GSW_RMON_PORT_GET
+nPortId                                 : 7
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 0
+nRxUnicastPkts							: 0
+nRxBroadcastPkts						: 0
+nRxMulticastPkts						: 0
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 0
+nRx64BytePkts							: 0
+nRx127BytePkts							: 0
+nRx255BytePkts							: 0
+nRx511BytePkts							: 0
+nRx1023BytePkts 						: 0
+nRxMaxBytePkts							: 0
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 0 (0x0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 0
+nTxUnicastPkts                          : 0
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 0
+nTx255BytePkts                          : 0
+nTx511BytePkts                          : 0
+nTx1023BytePkts                         : 0
+nTxMaxBytePkts                          : 0
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 0 (0x0)
+### port 8
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 9
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 10
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 11
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 12
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 13
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 14
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+
+### port 15
+GSW_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available. This parameter specifies for which MAC port the RMON1
+	counter is read. It has to be set by the application before calling
+	GSW_RMON_PORT_GET
+ePortType :
+	Port Type. This gives information which type of port to get RMON.
+	nPortId should be based on this field.
+	This is new in GSWIP-3.1. For GSWIP-2.1/2.2/3.0, this field is always
+	ZERO (GSW_LOGICAL_PORT).
+nSubIfIdGroup :
+	remarks	This field is valid when ef GSW_RMON_Port_cnt_t::ePortType is
+	GSW_portType_t::GSW_CTP_PORT.
+	Sub interface ID group is defined for each of ef GSW_LogicalPortMode_t.
+	For both GSW_LOGICAL_PORT_8BIT_WLAN and
+	GSW_LOGICAL_PORT_9BIT_WLAN, this field is VAP.
+	For GSW_LOGICAL_PORT_GPON, this field is GEM index.
+	For GSW_LOGICAL_PORT_EPON, this field is stream index.
+	For GSW_LOGICAL_PORT_GINT, this field is LLID.
+	For others, this field is 0.
+bPceBypass :
+	Separate set of CTP Tx counters when PCE is bypassed. GSWIP-3.1 only
+

@@ -1,0 +1,6 @@
+$ switch_cli dev=0 GSW_VLAN_PORT_MEMBER_READ
+GSW_VLAN_PORT_MEMBER_READ
+----------------------------
+ VLAN ID | Port | Tag Member
+----------------------------
+----------------------------

@@ -1,0 +1,55 @@
+$ for v in 0 1 2 3 4 5 10 20 100; do echo "### vid $v"; switch_cli dev=1 GSW_VLAN_ID_GET nVId=$v; done
+### vid 0
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	0
+	                                    nFId:	0
+### vid 1
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	1
+	                                    nFId:	0
+### vid 2
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	2
+	                                    nFId:	0
+### vid 3
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	3
+	                                    nFId:	0
+### vid 4
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	4
+	                                    nFId:	0
+### vid 5
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	5
+	                                    nFId:	0
+### vid 10
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	10 (0xa)
+	                                    nFId:	0
+### vid 20
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	20 (0x14)
+	                                    nFId:	0
+### vid 100
+GSW_VLAN_ID_GET
+Returned values:
+----------------
+	                                    nVId:	100 (0x64)
+	                                    nFId:	0

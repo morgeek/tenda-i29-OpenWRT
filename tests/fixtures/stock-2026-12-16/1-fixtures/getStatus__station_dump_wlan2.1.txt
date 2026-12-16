@@ -1,0 +1,92 @@
+Station 02:00:00:00:00:11 (on wlan2.1)
+	inactive time:	0 ms
+	rx bytes:	191714920
+	rx packets:	838462
+	tx bytes:	105565679
+	tx packets:	725306
+	tx retries:	16947
+	tx failed:	0
+	signal:  	-60 dBm
+	signal avg:	0 dBm
+	tx bitrate:	6.0 MBit/s
+	rx duration:	0 us
+	authorized:	yes
+	authenticated:	yes
+	associated:	yes
+	preamble:	long
+	WMM/WME:	yes
+	MFP:		yes
+	TDLS peer:	no
+	DTIM period:	3
+	beacon interval:100
+	short slot time:yes
+	connected time:	131922 seconds
+Station 02:00:00:00:00:12 (on wlan2.1)
+	inactive time:	0 ms
+	rx bytes:	7090152559
+	rx packets:	8230145
+	tx bytes:	2810507824
+	tx packets:	8543905
+	tx retries:	480234
+	tx failed:	0
+	signal:  	-72 dBm
+	signal avg:	-83 dBm
+	tx bitrate:	6.0 MBit/s
+	rx duration:	0 us
+	authorized:	yes
+	authenticated:	yes
+	associated:	yes
+	preamble:	long
+	WMM/WME:	yes
+	MFP:		yes
+	TDLS peer:	no
+	DTIM period:	3
+	beacon interval:100
+	short slot time:yes
+	connected time:	81921 seconds
+Station 02:00:00:00:00:13 (on wlan2.1)
+	inactive time:	0 ms
+	rx bytes:	9844410443
+	rx packets:	6614456
+	tx bytes:	13308401568
+	tx packets:	9586470
+	tx retries:	247911
+	tx failed:	0
+	signal:  	-128 dBm
+	signal avg:	-74 dBm
+	tx bitrate:	6.0 MBit/s
+	rx duration:	0 us
+	authorized:	yes
+	authenticated:	yes
+	associated:	yes
+	preamble:	long
+	WMM/WME:	yes
+	MFP:		yes
+	TDLS peer:	no
+	DTIM period:	3
+	beacon interval:100
+	short slot time:yes
+	connected time:	76489 seconds
+Station 02:00:00:00:00:14 (on wlan2.1)
+	inactive time:	0 ms
+	rx bytes:	3290255594
+	rx packets:	1060958
+	tx bytes:	794992397
+	tx packets:	5440763
+	tx retries:	399609
+	tx failed:	0
+	signal:  	-52 dBm
+	signal avg:	-52 dBm
+	tx bitrate:	6.0 MBit/s
+	rx duration:	0 us
+	authorized:	yes
+	authenticated:	yes
+	associated:	yes
+	preamble:	long
+	WMM/WME:	yes
+	MFP:		yes
+	TDLS peer:	no
+	DTIM period:	3
+	beacon interval:100
+	short slot time:yes
+	connected time:	74595 seconds

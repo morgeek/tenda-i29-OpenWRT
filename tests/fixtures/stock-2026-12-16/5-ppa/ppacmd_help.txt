@@ -1,0 +1,106 @@
+$ ppacmd 2>&1
+Usage: ppacmd <command> {options} 
+Commands: 
+
+---PPA Initialization/Status commands-------------------------------------------
+init [-f <filename>]
+exit
+control {--enable-lan|--disable-lan} {--enable-wan|--disable-wan} 
+status [-o outfile] 
+getversion [ -o file ] [ -a ]
+
+---PPA LAN/WAN Interface control commands---------------------------------------
+addwan -i <ifname>
+addlan -i <ifname>
+delwan -i <ifname>
+multiple interfaces can passed with -i <ifname>...
+dellan -i <ifname>
+getwan [-o outfile]
+getlan [ -o outfile ]
+setmac -i <ifname> -m <macaddr> 
+getmac -i <ifname> [-o outfile] 
+
+---PPA bridging related commands(For A4/D4/E4 Firmware and A5 Firmware in DSL WAN mode)
+addbr -m <macaddr> -i <ifname> 
+delbr -m <macaddr> 
+getbrnum [-o file ]
+getbrs  [-o file ]
+setbr [-f 0/1]
+getbrstatus [-o outfile]
+
+---PPA unicast routing acceleration related commands----------------------------
+getlansessionnum [-w | -s | n | a ] [-o file ]
+getlansessions [-w] [-s] [-a ] [-n ] [ -f ] [-o file ] [-d delay]
+getwansessionnum [-w | -s | n | a ] [-o file ]
+getwansessions [-w] [-s] [-a ] [-n ] [ -f ] [-o file ] [-d delay]
+summary [-w] [-p ]
+addsession
+delsession [-i IPv4/v6_address(source/destination)] [-m MAC_address(source/destination)]
+modifysession [-a ppa-session-address] [ -f 0 | 1 | 2 ] [-m 0 | 1] 
+getsessiontimer [-o save_file] 
+setsessiontimer [-a ppa-session-address] [-t polling_timer_in_seconds] 
+setppefp [-f 0/1]
+getppefpstatus [-o outfile]
+setswfp [-f 0/1]
+getswfpstatus [-o outfile]
+setswsession [-a session-address] [-f 0/1]
+getswsessionstatus [-a <session-address>] [-o outfile]
+
+---PPA multicast acceleration related commands----------------------------------
+addmc -g ip-group -l <down interface> -w<up-interface> -i< src-ip> -f<ssm_flag> ...
+getmcnum [-o file ]
+getmcgroups -g <multicast group > -s <source ip> -f <ssm flag> [-o file ]
+getmcextra -g <multicast group > [-o file ]
+setmcextra -g <multicast group> [-q <new dscp_value>] [-i <insert:<vlan_tag>|remove>] ...
+
+---PPA QOS related commands ( not for A4/D4/E4 Firmware)------------------------
+getqstatus [-o outfile]
+getqnum [-p portid] [-i ifname] [-o outfile]
+getqmib [-p portid] [-i ifname] <-q queuid> [-o outfile]
+addque {-p <port-id> -q <que-id> -i <ifname> -l <priority> -w <weight> -t <Tc> -v <FlowId> -T <Type>
+  Type: 1 - INGRESS, 0 - EGRESS
+  flags: 1 - Default Queue 
+delque -p <port-id> -q <que-id> -i <ifname> 
+modsubif2port {-p <port-id> | -i <ifname>} & {-l <priority> | -w <weight>}
+setctrlwfq [-p portid] [-i ifname] <-c enable | disable> [-m manual_wfq]
+getctrlwfq [-p portid] [-i ifname] [-o outfile]
+setwfq [-p portid] [-i ifname] <-q queuid> <-w weight-level>
+resetwfq [-p portid] [-i ifname] <-q queuid> 
+getwfq [-p portid] [-i ifname] <-q queuid> [-o outfile]
+setctrlrate [-p portid] [-i ifname] <-c enable | disable>
+getctrlrate [-p portid] [-i ifname] [-o outfile]
+setrate [-p portid] [-i ifname] [-q queuid | -g gamma_itf_id ] [-s shaperid | -r rate ] <-b burst>
+set '-q = -1' for setting Port Rate Shaper 
+resetrate [-p portid] [-i ifname] [ <-q queuid> | -g <gamma interface id> ] 
+Use '-q = -1' to reset port rate shaper 
+getrate [-p portid] [-i ifname] <-q queuid> [-o outfile]
+setshaper <-i ifname> <-s shaperid> <-r rate/PIR> <-c rate/CIR> <-b burst/PBS/CBS> <-m shapermode>
+      Use '-s = -1' to create Port rate shaper instance
+getshaper <-s shaperid> [-o outfile]
+
+---PPA hook manipulation related commands---------------------------------------
+gethooknum [-o outfile]
+gethooklist [-o outfile]
+sethook <-n hookname > <-c enable | disable >
+
+---PPA MIB related commands-----------------------------------------------------
+getdslmib
+cleardslmib
+getportmib
+clearmib
+
+---PPA miscellaneous commands---------------------------------------------------
+sethaldbg -f < 1 | 0>
+size
+getportid  <-i ifname>
+setvalue  <-n variable_name > <-v value>
+getvalue  <-n variable_name >
+r <-a address> [-n repeat] [-f offset] [-s size] [-o outfile]
+w <-a address>  <-v value> [-n repeat] [-f offset] [-s size] 
+d [-m mem_size_in_kbytes]
+setmibmode -i <mib-mode> ...
+
+* Note: Create a file /var/ppa_gdb_enable will enable ppacmd debug mode
+* Note: Any number inputs will be regarded as decial value without prefix 0x
+* Note: Please run "ppacmd <command name> -h" to get its detail usage
+

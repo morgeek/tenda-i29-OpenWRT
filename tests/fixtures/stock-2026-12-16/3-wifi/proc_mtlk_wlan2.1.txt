@@ -1,0 +1,206 @@
+$ cd /proc/net/mtlk/wlan2.1; for f in General channel sta_list Debug/igmp Debug/wds_dbg; do echo; echo "### $f"; head -c 60000 $f; done
+
+### General
+
+Driver Statistics
+
+------------------+-----+------------------+--------------------------------------
+MAC               | SID | Packets received | Packets sent     | Rx packets dropped
+------------------+ ----+------------------+--------------------------------------
+02:00:00:00:00:11 |   0 | 838801           | 725592           | 0               
+02:00:00:00:00:13 |   7 | 6616961          | 9588910          | 0               
+02:00:00:00:00:14 |   1 | 1061204          | 5440817          | 0               
+02:00:00:00:00:12 |   3 | 8230420          | 8544132          | 0               
+Total Connected STA: 4
+------------------------+------------------+--------------------------------------
+Total                   | 16747386         | 24299451         | 0
+------------------------+------------------+--------------------------------------
+Broadcast/non-reliable multicast           | 870364           |
+------------------+------------------------+--------------------------------------
+
+       589 Disconnections: disconnect/deactivate
+            57967693 total packets sent
+            29563275 total packets received
+         72880235440 total bytes sent
+         30827406692 total bytes received
+               55064 total multicast packets received
+         0 data frames received
+         0 control frames received
+         0 management frames in reserved queue
+     39764 management frames sent
+     39764 management frames confirmed
+         0 management frames received
+         0 management frames dropped due to retries
+      3120 TX maximum consecutive dropped packets
+         0 MSDUs received, QoS priority 0
+         0 MSDUs received, QoS priority 1
+         0 MSDUs received, QoS priority 2
+         0 MSDUs received, QoS priority 3
+         0 MSDUs received, QoS priority 4
+         0 MSDUs received, QoS priority 5
+         0 MSDUs received, QoS priority 6
+         0 MSDUs received, QoS priority 7
+         0 MSDUs received, QoS priority 8
+         0 MSDUs received, QoS priority 9
+         0 MSDUs received, QoS priority 10
+         0 MSDUs received, QoS priority 11
+         0 MSDUs received, QoS priority 12
+         0 MSDUs received, QoS priority 13
+         0 MSDUs received, QoS priority 14
+         0 MSDUs received, QoS priority 15
+      2227 MSDUs transmitted, QoS priority 0
+         0 MSDUs transmitted, QoS priority 1
+    115520 MSDUs transmitted, QoS priority 2
+         0 MSDUs transmitted, QoS priority 3
+         0 MSDUs transmitted, QoS priority 4
+         0 MSDUs transmitted, QoS priority 5
+         6 MSDUs transmitted, QoS priority 6
+         0 MSDUs transmitted, QoS priority 7
+         0 MSDUs transmitted, QoS priority 8
+         0 MSDUs transmitted, QoS priority 9
+         0 MSDUs transmitted, QoS priority 10
+         0 MSDUs transmitted, QoS priority 11
+         0 MSDUs transmitted, QoS priority 12
+         0 MSDUs transmitted, QoS priority 13
+         0 MSDUs transmitted, QoS priority 14
+         0 MSDUs transmitted, QoS priority 15
+         0 MSDUs dropped, QoS priority 0
+         0 MSDUs dropped, QoS priority 1
+         0 MSDUs dropped, QoS priority 2
+         0 MSDUs dropped, QoS priority 3
+         0 MSDUs dropped, QoS priority 4
+         0 MSDUs dropped, QoS priority 5
+         0 MSDUs dropped, QoS priority 6
+         0 MSDUs dropped, QoS priority 7
+         0 MSDUs dropped, QoS priority 8
+         0 MSDUs dropped, QoS priority 9
+         0 MSDUs dropped, QoS priority 10
+         0 MSDUs dropped, QoS priority 11
+         0 MSDUs dropped, QoS priority 12
+         0 MSDUs dropped, QoS priority 13
+         0 MSDUs dropped, QoS priority 14
+         0 MSDUs dropped, QoS priority 15
+         0 MSDUs used, QoS priority 0
+         0 MSDUs used, QoS priority 1
+         0 MSDUs used, QoS priority 2
+         0 MSDUs used, QoS priority 3
+         0 MSDUs used, QoS priority 4
+         0 MSDUs used, QoS priority 5
+         0 MSDUs used, QoS priority 6
+         0 MSDUs used, QoS priority 7
+         0 MSDUs used, QoS priority 8
+         0 MSDUs used, QoS priority 9
+         0 MSDUs used, QoS priority 10
+         0 MSDUs used, QoS priority 11
+         0 MSDUs used, QoS priority 12
+         0 MSDUs used, QoS priority 13
+         0 MSDUs used, QoS priority 14
+         0 MSDUs used, QoS priority 15
+         0 packets received that should be forwarded to one or more STAs
+         0 bytes received that should be forwarded to one or more STAs
+        53 packets transmitted for forwarded data
+      6551 bytes transmitted for forwarded data
+         0 forwarding (transmission) failures
+         0 forwarding (transmission): packet's cloning failures
+         0 reliable multicast (transmission) failures
+         0 packets replayed
+         0 BAR frames received
+
+TX errors statistic
+
+         0 packets dropped due to 'DROP ALL' filter
+     70130 packets dropped due to undefined MC index
+         0 packets dropped due to msg buffer overrun (SW path)
+         0 packets dropped due to HW send error (SW path)
+         0 packets dropped due to xmit error (DirectConnect)
+
+TXMM related statistic
+
+   4530110 FW MAN messages sent
+   4530110 FW MAN messages confirmed
+         5 FW MAN messages in peak
+      5157 FW DBG messages sent
+      5157 FW DBG messages confirmed
+         2 FW DBG messages in peak
+
+HW related statistic
+
+         1 BIST check passed
+         0 FW logger packets processed
+         0 FW logger packets dropped
+         0 TX MSDUs free
+         0 TX MSDUs usage peak
+         0 DGAF disabled: TX DHCP packets converted to Unicast
+         0 DGAF disabled: TX Broadcast packets dropped
+         0 Radars detected
+         0 Channel load [%]
+         4 Channel utilization [%]
+         4 Total Airtime [%]
+   2652250 Total Airtime Efficiency [bytes/sec]
+
+BSS mgmt. related statistic
+
+       128 BSS mgmt bds queue max size
+       128 BSS mgmt bds queue free entries
+        10 BSS mgmt bds queue peak usage
+       136 BSS mgmt bds queue max size (reserved queue)
+       136 BSS mgmt bds queue free entries (reserved queue)
+         0 BSS mgmt bds queue peak usage (reserved queue)
+         0 BSS mgmt msgs dropped TX que full (per VAP)
+     32676 Probe responses sent (per VAP)
+       315 Probe responses dropped (per VAP)
+         0 BSS mgmt msgs dropped TX que full (per Radio)
+     32676 Probe responses sent (per Radio)
+       315 Probe responses dropped (per Radio)
+
+LitePath related statistic
+
+         0 TX frames processed from LitePath
+         0 TX frames forwarded to LitePath
+         0 TX frames discarded: no peers
+         0 TX frames forward fail to LitePath
+         0 TX frames sent up from LitePath
+         0 TX frames dropped from LitePath
+         0 RX frames accepted by LitePath
+         0 RX frames rejected by LitePath
+
+DirectConnect related statistic (per HW)
+
+- no statistic is available -
+
+DirectConnect related statistic (per VAP)
+
+- no statistic is available -
+
+### channel
+width:           	  80
+center_freq1:    	5210
+chan.center_freq:	5180
+channum_from:    	  36
+channum_to:      	  48
+primary_channel: 	  36
+primary_chan_idx:	   0
+
+### sta_list
+
+Driver Statistics
+
+------------------+-----+-----+----------------------
+MAC               | AID | VAP | AUTH | 4 ADDR | NSS |
+------------------+-----+-----+------|--------|------
+02:00:00:00:00:11 | 1   | 0   | 1    | 0      | 2   |
+02:00:00:00:00:13 | 8   | 0   | 1    | 0      | 2   |
+02:00:00:00:00:14 | 2   | 0   | 1    | 0      | 2   |
+02:00:00:00:00:12 | 4   | 0   | 1    | 0      | 2   |
+------------------+-----+-----+------+--------+------
+
+### Debug/igmp
+IPv4 mcast group 239.255.255.250 : 1
+    02:00:00:00:00:12
+    02:00:00:00:00:13
+--- HW table of group Indexes --- 
+group:1 IPv4 mcast: 0.0.0.0 --> 239.255.255.250
+
+### Debug/wds_dbg
+
+WDS is disabled

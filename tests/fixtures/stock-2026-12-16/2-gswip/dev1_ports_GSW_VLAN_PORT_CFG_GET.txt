@@ -1,0 +1,177 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=1 GSW_VLAN_PORT_CFG_GET nPortId=$p; done
+### port 0
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 1
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 2
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 3
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 4
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 5
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 6
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 7
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 8
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 9
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 10
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 11
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 12
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 13
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 14
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 15
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE

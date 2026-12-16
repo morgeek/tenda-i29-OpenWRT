@@ -1,7 +1,8 @@
 # Hardware map — Tenda i29 V1.0 (2026-12-14)
 
 Consolidated from: the live device tree (`/sys/firmware/fdt`, decompiled: [`raw/2026-12-14/i29.dts`](raw/2026-12-14/i29.dts)), a
-read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md)),
+read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md)), the live read-only tests of
+2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md): RAM size, switches, Wi-Fi, kernel, PPA, calibration format),
 the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC filing of the OEM twin
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
 rebadge — photos in [`../i29-pcb-photos/`](../i29-pcb-photos/)) and Tenda's datasheet. RAM and

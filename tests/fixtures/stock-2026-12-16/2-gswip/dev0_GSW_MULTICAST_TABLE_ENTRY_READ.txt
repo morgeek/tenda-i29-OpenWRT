@@ -1,0 +1,14 @@
+$ switch_cli dev=0 GSW_MULTICAST_TABLE_ENTRY_READ
+GSW_MULTICAST_TABLE_ENTRY_READ
+-----------------------------------------------------------------------------------------------
+| Port |          Sub Id | FID |             GDA |             GSA | Member Mode | bExclSrcIP |
+-----------------------------------------------------------------------------------------------
+Command returns with error -2
+
+Command Description:
+--------------------
+Read out the multicast membership table that is located inside the switch
+hardware. The 'bInitial' parameter restarts the read operation at the
+beginning of the table. Every following GSW_MULTICAST_TABLE_ENTRY_READ
+call reads out the next found entry. The 'bLast' parameter is set by the
+switch API in case the last entry of the table is reached.
