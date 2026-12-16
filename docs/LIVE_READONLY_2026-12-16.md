@@ -66,7 +66,7 @@ Two commands failed on both switches: `GSW_MULTICAST_TABLE_ENTRY_READ` (error -2
 | Versions | driver 6.1.0, hostapd 2.9, loaded firmware `FW_WLAN6.1.1.72_CAE_20201204` (`/etc/wave_components.ver` says `20200903`) |
 | Firmware recoveries | 0 |
 | **Networks per radio** | **8** (`#{ managed, AP } <= 8`, one channel). The base interface (`wlan0`, `wlan2`) uses one, which leaves 7 |
-| Base interface | `wlan0` and `wlan2` are configured as open networks (`wpa=0`) bridged to `br-lan`, with no client. [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) describes a hidden master VAP in the vendor driver, which is probably this one. Whether it can be joined was not tested: to check |
+| Base interface | `wlan0` and `wlan2` are configured as open networks (`wpa=0`) bridged to `br-lan`, with no client. [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) describes a hidden master VAP in the vendor driver, which is probably this one. Passive scan from a Mac (10 scans, 13:30): neither base SSID is broadcast, although hostapd says `ignore_broadcast_ssid=0`, both ENABLED; see §8. Whether a client that knows the SSID can join was not tested: open security question |
 | Clients | `ap_max_num_sta=128` per radio; `max_num_sta` 64 on the 2.4 GHz network, 48 on the 5 GHz one |
 | **CSA** (channel change without disconnection) | **Yes**: driver flag `AP_CSA` |
 | **802.11v** (BSS transition) | **Yes**: `bss_transition=1` on every network |
@@ -184,3 +184,16 @@ No mismatch in any comparison.
 | A | No RAM to gain: the stock `mem=128M@512M` already gives everything |
 | B | Axis A3 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) is closed. `mem=224M` would make Linux use the same RAM twice and corrupt it |
 | C | Memory node `0x20000000` + `0x08000000`. The 6.12 image, its Wi-Fi firmware and buffers must fit in 128 MiB |
+
+## 8. Open base interfaces: passive scan (13:30)
+
+- Router (read only): `wlan0` (2.4 GHz, ch 11) and `wlan2` (5 GHz, ch 36) are ENABLED, `wpa=0`,
+  `ignore_broadcast_ssid=0`, bridged to `br-lan`, 0 clients.
+- Mac, 10 passive scans (`system_profiler` and the native macOS API, hidden networks included):
+  4 or 5 networks each time, **none open**; the two base SSIDs never appeared, while networks on the
+  same channels were received at -36/-39 dBm. macOS withheld BSSIDs, so the comparison is by SSID.
+- Reading: the vendor driver probably keeps the base (master) VAP silent despite the hostapd config.
+- **Not proven:** that it ignores a directed probe for its exact SSID. If it answered, a client knowing
+  the SSID would reach the LAN without a password. Next step (needs the owner's go-ahead): directed
+  probe, then a join attempt from a second device, never from the Mac on the i29's Wi-Fi. Mitigation
+  candidate if it answers: give the base VAPs WPA2/WPA3 or a random SSID (config write, owner decides).
