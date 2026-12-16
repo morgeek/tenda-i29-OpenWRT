@@ -1,6 +1,6 @@
 # i29 Full Flash Dump: Offline Analysis
 
-Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. T22 remains open for unavailable paired reads and the final Q5 source review.**
+Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3), which closes T22; checking the device tree on a booted kernel belongs to M7.**
 This analysis uses the maintainer's existing 2026-12-12 full-flash backup at
 `../mtd_backups_20261212/`. The binary files remain outside Git. This report contains only hashes,
 offsets, sizes, package metadata and conclusions; it contains no environment values, MAC suffixes,

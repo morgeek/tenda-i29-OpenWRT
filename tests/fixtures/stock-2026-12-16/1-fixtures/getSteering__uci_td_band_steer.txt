@@ -1,0 +1,9 @@
+td_band_steer.td_band_steer=bandsteer
+td_band_steer.td_band_steer.enable='1'
+td_band_steer.td_band_steer.debug='0'
+td_band_steer.td_band_steer.rssi_lmt_2g='0'
+td_band_steer.td_band_steer.rate_lmt='100'
+td_band_steer.td_band_steer.auth_reject_lmt='3'
+td_band_steer.td_band_steer.probe_reject_lmt='3'
+td_band_steer.td_band_steer.sta_num_5g_limit='30'
+td_band_steer.td_band_steer.rssi_lmt_5g='-75'

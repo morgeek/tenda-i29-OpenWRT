@@ -1,0 +1,261 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=0 GSW_PORT_LINK_CFG_GET nPortId=$p; done
+### port 0
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 1
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	1
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	10 (0xa)
+	                              bLinkForce:	FALSE
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
+### port 2
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	1
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	10 (0xa)
+	                              bLinkForce:	FALSE
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
+### port 3
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	1
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	10 (0xa)
+	                              bLinkForce:	FALSE
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
+### port 4
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	1
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	10 (0xa)
+	                              bLinkForce:	FALSE
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
+### port 5
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	1
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	10 (0xa)
+	                              bLinkForce:	FALSE
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
+### port 6
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	1
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	10 (0xa)
+	                              bLinkForce:	FALSE
+	                                   eLink:	1
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
+### port 7
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 8
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 9
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 10
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 11
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 12
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 13
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 14
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 15
+GSW_PORT_LINK_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port's speed, link status, and flow control status. The
+information for one single port 'nPortId' is returned. An error code is
+returned if the selected port does not exist.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.

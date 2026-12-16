@@ -1,0 +1,1 @@
+gTemperature:84 0 0 

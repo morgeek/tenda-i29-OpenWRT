@@ -1,0 +1,16 @@
+$ switch_cli dev=1 GSW_DEBUG_RMON_PORT_GET
+GSW_DEBUG_RMON_PORT_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the Ethernet port statistic counter (RMON counter). The zero-based
+'nPortId' structure element describes the logical/ctp/bridge switch port for the
+requested statistic information. - NOTE : used by test team and automation only
+
+Parameter:
+----------
+nPortId :
+ePortType : 
+

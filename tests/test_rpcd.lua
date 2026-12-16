@@ -274,4 +274,27 @@ do
 	io.open, io.popen = old_open, old_popen
 end
 
-print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning).")
+-- 802.11r/k: the real state comes from hostapd, not from steerd (real i29 captures of 2026-12-16)
+do
+	local dir = "tests/fixtures/stock-2026-12-16/"
+	local function slurp(path)
+		local f = assert(io.open(path, "r"), "missing fixture " .. path)
+		local s = f:read("*a")
+		f:close()
+		return s
+	end
+	assert(slurp(dir .. "1-fixtures/getSteering__uci_steerd.txt"):find("dot11r_enable='1'", 1, true), "fixture: steerd wants 802.11r")
+	for _, phy in ipairs({ "phy0", "phy1" }) do
+		local conf = slurp(dir .. "3-wifi/hostapd-" .. phy .. ".conf.redacted.txt")
+		assert(conf:find("wpa_key_mgmt=", 1, true), "fixture: no key management in " .. phy)
+		local r = mod.parse_hostapd_roaming(conf)
+		assert(r.dot11r == false and r.dot11k == false, "802.11r/k reported active on the stock config of " .. phy)
+	end
+	local on = mod.parse_hostapd_roaming("bss=wlan2.1\nwpa_key_mgmt=WPA-PSK FT-PSK SAE FT-SAE\nrrm_neighbor_report=1\n")
+	assert(on.dot11r == true and on.dot11k == true, "802.11r/k not detected when enabled")
+	assert(mod.parse_hostapd_roaming("wpa_key_mgmt=FT-PSK").dot11r == true, "FT-PSK alone not detected")
+	assert(mod.parse_hostapd_roaming("#wpa_key_mgmt=FT-PSK\nrrm_neighbor_report=0\nssid=FT-x").dot11r == false)
+	assert(mod.parse_hostapd_roaming(nil).dot11r == false)
+end
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state).")

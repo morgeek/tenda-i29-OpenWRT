@@ -1,0 +1,214 @@
+$ lsmod; echo; for m in /sys/module/*/parameters; do for p in $m/*; do [ -r $p ] && case $p in *key*|*psk*) ;; *) echo "$p=$(head -c 200 $p 2>/dev/null | tr "\n" " ")";; esac; done; done
+
+directpath_datapath 12952 0 - Live 0x63188000
+mac_violation_mirror 4032 0 - Live 0x625c6000
+ltq_mpe_hal_drv 79278 0 - Live 0x625a0000
+litepath_hw0 4017 0 - Live 0x62664000
+ppa_api_sw_accel_mod 14720 1 litepath_hw0, Live 0x62594000
+ppa_api 387370 2 mac_violation_mirror,ppa_api_sw_accel_mod, Live 0x62600000
+nf_conntrack_netlink 21664 0 - Live 0x62598000
+nf_conntrack_ipv6 7344 0 - Live 0x631a6000
+mtlk 1316606 0 - Live 0x63000000
+mac80211 427157 2 mtlk, Live 0x63d80000
+ltq_tmu_hal_drv 175308 1 ltq_mpe_hal_drv, Live 0x63d40000
+ltq_pae_hal 64496 1 mac_violation_mirror, Live 0x63d00000
+ltq_eth_drv_xrx500 24032 0 - Live 0x63c50000
+iptable_nat 944 1 - Live 0x64252000
+ipt_TRIGGER 2752 0 - Live 0x63c71000
+ipt_REJECT 976 2 - Live 0x640e3000
+ipt_MASQUERADE 1040 1 - Live 0x63cae000
+ebtable_nat 1040 0 - Live 0x63ca5000
+ebtable_filter 1040 0 - Live 0x64121000
+ebtable_broute 944 0 - Live 0x643bf000
+dc_mode_hw 26480 0 - Live 0x63c48000
+cfg80211 254420 2 mtlk,mac80211, Live 0x63cc0000
+xt_time 1744 0 - Live 0x64295000
+xt_tcpmss 1104 0 - Live 0x64291000
+xt_statistic 880 0 - Live 0x63c3e000
+xt_state 752 0 - Live 0x63c39000
+xt_nat 1200 0 - Live 0x63c34000
+xt_multiport 1872 2 - Live 0x6437e000
+xt_mark 720 0 - Live 0x64367000
+xt_mac 688 0 - Live 0x6427e000
+xt_limit 1088 3 - Live 0x6415e000
+xt_length 752 0 - Live 0x64277000
+xt_hl 848 0 - Live 0x6436c000
+xt_extmark 720 0 - Live 0x641f4000
+xt_ecn 1424 0 - Live 0x64237000
+xt_dscp 1072 0 - Live 0x64306000
+xt_conntrack 2224 14 - Live 0x642fd000
+xt_comment 560 65 - Live 0x6436a000
+xt_TCPMSS 2064 0 - Live 0x642de000
+xt_REDIRECT 976 0 - Live 0x6431d000
+xt_LOG 1104 0 - Live 0x6431e000
+xt_HL 1360 0 - Live 0x642e5000
+xt_DSCP 1488 0 - Live 0x642b9000
+xt_CLASSIFY 624 0 - Live 0x6433f000
+xrx500_phy_fw 6152 1 ltq_eth_drv_xrx500,[permanent], Live 0x6432c000
+ts_kmp 1392 0 - Live 0x642c0000
+ts_fsm 2704 0 - Live 0x64275000
+ts_bm 1456 0 - Live 0x642cc000
+ppa_drv_stack_al 41428 7 mac_violation_mirror,ltq_mpe_hal_drv,litepath_hw0,ppa_api_sw_accel_mod,ppa_api,ltq_tmu_hal_drv,ltq_pae_hal, Live 0x63c20000
+nfnetlink 4311 1 nf_conntrack_netlink, Live 0x641a6000
+nf_reject_ipv4 2339 1 ipt_REJECT, Live 0x64f52000
+nf_nat_redirect 1051 1 xt_REDIRECT, Live 0x64370000
+nf_nat_masquerade_ipv4 1532 1 ipt_MASQUERADE, Live 0x6413a000
+nf_conntrack_ipv4 6768 15 - Live 0x641e4000
+nf_nat_ipv4 4273 1 iptable_nat, Live 0x6425a000
+nf_nat 10844 5 ipt_TRIGGER,xt_nat,nf_nat_redirect,nf_nat_masquerade_ipv4,nf_nat_ipv4, Live 0x63c14000
+nf_log_ipv4 3312 0 - Live 0x64319000
+nf_log_common 2671 1 nf_log_ipv4, Live 0x64f7e000
+nf_defrag_ipv6 6318 1 nf_conntrack_ipv6, Live 0x6433a000
+nf_defrag_ipv4 886 1 nf_conntrack_ipv4, Live 0x642af000
+nf_conntrack_rtcache 3568 0 - Live 0x643bb000
+nf_conntrack 68381 10 nf_conntrack_netlink,nf_conntrack_ipv6,xt_state,xt_conntrack,ppa_drv_stack_al,nf_nat_masquerade_ipv4,nf_conntrack_ipv4,nf_nat_ipv4,nf_nat,nf_conntrack_rtcache, Live 0x63c00000
+mtlkroot 248193 1 mtlk, Live 0x643c0000
+libcrc32c 695 0 - Live 0x642dc000
+iptable_mangle 1136 0 - Live 0x64140000
+iptable_filter 1008 1 - Live 0x642eb000
+ipt_ECN 1488 0 - Live 0x6432f000
+ip_tables 11306 5 ppa_api,iptable_nat,iptable_mangle,iptable_filter, Live 0x64118000
+ebtables 15957 3 ebtable_nat,ebtable_filter,ebtable_broute, Live 0x643b0000
+ebt_vlan 1776 0 - Live 0x640ee000
+ebt_stp 1968 0 - Live 0x64176000
+ebt_snat 976 0 - Live 0x6419f000
+ebt_redirect 912 0 - Live 0x642ed000
+ebt_pkttype 624 0 - Live 0x6418b000
+ebt_mark_m 656 0 - Live 0x6419e000
+ebt_mark 752 0 - Live 0x642f7000
+ebt_limit 992 0 - Live 0x6424f000
+ebt_ip 1392 0 - Live 0x6411d000
+ebt_extmark_m 656 0 - Live 0x64113000
+ebt_extmark 752 0 - Live 0x643b4000
+ebt_dnat 848 0 - Live 0x64280000
+ebt_arpreply 1200 0 - Live 0x643b7000
+ebt_arp 1712 0 - Live 0x643ba000
+ebt_among 2544 0 - Live 0x643bc000
+ebt_802_3 784 0 - Live 0x641bf000
+directpath_dp_xrx500 189147 0 - Live 0x64380000
+directconnect_datapath 46377 2 mtlk,dc_mode_hw, Live 0x641b0000
+crc_ccitt 1067 0 - Live 0x6415f000
+compat 12450 4 mtlk,mac80211,cfg80211,mtlkroot, Live 0x641a8000
+br_netfilter 11089 0 - Live 0x64320000
+sch_teql 3696 0 - Live 0x642e9000
+sch_prio 4048 0 - Live 0x642e4000
+sch_pie 4400 0 - Live 0x642e0000
+sch_multiq 3440 0 - Live 0x642d7000
+em_text 1456 0 - Live 0x642b7000
+em_nbyte 816 0 - Live 0x64f68000
+em_cmp 816 0 - Live 0x6429f000
+act_simple 2272 0 - Live 0x6429c000
+act_police 3584 0 - Live 0x64293000
+act_pedit 3200 0 - Live 0x64290000
+act_ipt 4064 0 - Live 0x64288000
+act_gact 2784 0 - Live 0x64281000
+act_csum 5376 0 - Live 0x64282000
+sch_ingress 1264 0 - Live 0x64114000
+em_u32 624 0 - Live 0x64126000
+cls_route 4928 0 - Live 0x6425c000
+cls_matchall 2480 0 - Live 0x64254000
+cls_fw 3760 0 - Live 0x64f62000
+cls_flow 5680 0 - Live 0x64f74000
+cls_basic 3184 0 - Live 0x6411c000
+act_skbedit 2592 0 - Live 0x6424d000
+act_mirred 3840 0 - Live 0x641d7000
+ifb 3312 0 - Live 0x64195000
+tunnel4 1822 0 - Live 0x64152000
+xfrm_ipcomp 3453 0 - Live 0x6412a000
+nls_utf8 976 0 - Live 0x64124000
+nls_base 5360 1 nls_utf8, Live 0x6413c000
+udp_tunnel 2663 0 - Live 0x6411e000
+ip6_udp_tunnel 1623 0 - Live 0x64115000
+xcbc 2064 0 - Live 0x64f5b000
+sha512_generic 8185 0 - Live 0x640dc000
+sha1_generic 2293 0 - Live 0x64f67000
+md5 1840 0 - Live 0x64f77000
+echainiv 1552 0 - Live 0x64f70000
+ecb 1456 0 - Live 0x64f45000
+cbc 1968 0 - Live 0x640f7000
+ltq_crypto 576527 1 ltq_mpe_hal_drv, Live 0x64000000
+esp4 6240 1 ltq_crypto, Live 0x64ee8000
+xfrm_algo 3957 2 xfrm_ipcomp,esp4, Live 0x64eb7000
+des_generic 18411 1 ltq_crypto, Live 0x64ed8000
+authenc 3643 1 ltq_crypto, Live 0x64ecd000
+secure_service_driver 3923 0 - Live 0x64ea6000
+kmbase 20649 3 - Live 0x64eb0000
+guest_isolate 3870 0 - Live 0x64e98000
+gpio_button_hotplug 7440 0 - Live 0x64e9a000
+crc32c_generic 1328 1 - Live 0x64e8d000
+
+/sys/module/block/parameters/events_dfl_poll_msecs=0 
+/sys/module/brd/parameters/max_part=1 
+/sys/module/brd/parameters/rd_nr=1 
+/sys/module/brd/parameters/rd_size=30000 
+/sys/module/cfg80211/parameters/bss_entries_limit=1000 
+/sys/module/cfg80211/parameters/cfg80211_disable_40mhz_24ghz=N 
+/sys/module/cfg80211/parameters/ieee80211_regdom=00 
+/sys/module/compat/parameters/backported_kernel_name=Linux 
+/sys/module/compat/parameters/backported_kernel_version=v5.1-e93c9c99a629c61837d5a7fc2120cd2b6c70dbdd 
+/sys/module/compat/parameters/backports_version=v4.9.206 
+/sys/module/cryptomgr/parameters/notests=N 
+/sys/module/dynamic_debug/parameters/verbose=0 
+/sys/module/firmware_class/parameters/path=
+/sys/module/grx500_wdt/parameters/nowayout=N 
+/sys/module/grx500_wdt/parameters/timeout=3 
+/sys/module/ipv6/parameters/autoconf=1 
+/sys/module/ipv6/parameters/disable=0 
+/sys/module/ipv6/parameters/disable_ipv6=0 
+/sys/module/kernel/parameters/crash_kexec_post_notifiers=N 
+/sys/module/kernel/parameters/ignore_rlimit_data=N 
+/sys/module/kernel/parameters/initcall_debug=N 
+/sys/module/kernel/parameters/irqtime=-1 
+/sys/module/kernel/parameters/module_blacklist=(null) 
+/sys/module/kernel/parameters/panic=3 
+/sys/module/kernel/parameters/panic_on_warn=0 
+/sys/module/kernel/parameters/pause_on_oops=0 
+/sys/module/mac80211/parameters/beacon_loss_count=7 
+/sys/module/mac80211/parameters/ieee80211_default_rc_algo=minstrel_ht 
+/sys/module/mac80211/parameters/max_nullfunc_tries=2 
+/sys/module/mac80211/parameters/max_probe_tries=5 
+/sys/module/mac80211/parameters/minstrel_vht_only=Y 
+/sys/module/mac80211/parameters/probe_wait_ms=500 
+/sys/module/module/parameters/sig_enforce=N 
+/sys/module/mtlkroot/parameters/mtlk_genl_family_id=21 
+/sys/module/nf_conntrack/parameters/acct=N 
+/sys/module/nf_conntrack/parameters/expect_hashsize=1024 
+/sys/module/nf_conntrack/parameters/hashsize=2048 
+/sys/module/nf_conntrack/parameters/nf_conntrack_helper=N 
+/sys/module/nf_conntrack_ipv4/parameters/hashsize=2048 
+/sys/module/overlay/parameters/check_copy_up=N 
+/sys/module/printk/parameters/always_kmsg_dump=N 
+/sys/module/printk/parameters/console_suspend=Y 
+/sys/module/printk/parameters/ignore_loglevel=N 
+/sys/module/printk/parameters/time=Y 
+/sys/module/random/parameters/ratelimit_disable=0 
+/sys/module/rcupdate/parameters/rcu_cpu_stall_suppress=0 
+/sys/module/rcupdate/parameters/rcu_cpu_stall_timeout=60 
+/sys/module/rcutree/parameters/blimit=10 
+/sys/module/rcutree/parameters/dump_tree=N 
+/sys/module/rcutree/parameters/jiffies_till_first_fqs=1 
+/sys/module/rcutree/parameters/jiffies_till_next_fqs=1 
+/sys/module/rcutree/parameters/jiffies_till_sched_qs=5 
+/sys/module/rcutree/parameters/kthread_prio=0 
+/sys/module/rcutree/parameters/qhimark=10000 
+/sys/module/rcutree/parameters/qlowmark=100 
+/sys/module/rcutree/parameters/rcu_fanout_exact=N 
+/sys/module/rcutree/parameters/rcu_fanout_leaf=16 
+/sys/module/rcutree/parameters/rcu_kick_kthreads=N 
+/sys/module/rng_core/parameters/current_quality=0 
+/sys/module/rng_core/parameters/default_quality=0 
+/sys/module/spurious/parameters/irqfixup=0 
+/sys/module/spurious/parameters/noirqdebug=N 
+/sys/module/tcp_cubic/parameters/beta=717 
+/sys/module/tcp_cubic/parameters/bic_scale=41 
+/sys/module/tcp_cubic/parameters/fast_convergence=1 
+/sys/module/tcp_cubic/parameters/hystart=1 
+/sys/module/tcp_cubic/parameters/hystart_ack_delta=2 
+/sys/module/tcp_cubic/parameters/hystart_detect=3 
+/sys/module/tcp_cubic/parameters/hystart_low_window=16 
+/sys/module/tcp_cubic/parameters/initial_ssthresh=0 
+/sys/module/tcp_cubic/parameters/tcp_friendliness=1 
+/sys/module/workqueue/parameters/debug_force_rr_cpu=N 
+/sys/module/workqueue/parameters/disable_numa=N 
+/sys/module/workqueue/parameters/power_efficient=N 
+/sys/module/workqueue/parameters/watchdog_thresh=30 

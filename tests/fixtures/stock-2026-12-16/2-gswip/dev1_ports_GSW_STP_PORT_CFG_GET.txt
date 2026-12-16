@@ -1,0 +1,97 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=1 GSW_STP_PORT_CFG_GET nPortId=$p; done
+### port 0
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 1
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 2
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 3
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 4
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 5
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 6
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 7
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 8
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 9
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 10
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 11
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 12
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 13
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 14
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0
+### port 15
+GSW_STP_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              ePortState:	0

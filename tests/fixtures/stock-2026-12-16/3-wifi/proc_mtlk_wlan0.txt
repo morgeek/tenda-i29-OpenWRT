@@ -1,0 +1,1219 @@
+$ cd /proc/net/mtlk/wlan0; for f in General channel version sta_list tx_power radio_cfg eeprom_parsed PeerFlowStatus Debug/igmp Debug/qos_map Debug/surveys Debug/wds_dbg Debug/hw_limits Debug/hdk_config Debug/calibration Debug/he_mu_groups Debug/scan_request Debug/scan_support Debug/widan_blacklist Debug/multi_ap_blacklist Debug/serializer_dump; do echo; echo "### $f"; head -c 60000 $f; done
+
+### General
+
+Driver Statistics
+
+------------------+-----+------------------+--------------------------------------
+MAC               | SID | Packets received | Packets sent     | Rx packets dropped
+------------------+ ----+------------------+--------------------------------------
+Total Connected STA: 0
+------------------------+------------------+--------------------------------------
+Total                   | 0                | 0                | 0
+------------------------+------------------+--------------------------------------
+Broadcast/non-reliable multicast           | 0                |
+------------------+------------------------+--------------------------------------
+
+         0 Disconnections: disconnect/deactivate
+                   0 total packets sent
+                   0 total packets received
+                   0 total bytes sent
+                   0 total bytes received
+                   0 total multicast packets received
+         0 data frames received
+         0 control frames received
+         0 management frames in reserved queue
+         0 management frames sent
+         0 management frames confirmed
+         0 management frames received
+         0 management frames dropped due to retries
+         0 TX maximum consecutive dropped packets
+         0 MSDUs received, QoS priority 0
+         0 MSDUs received, QoS priority 1
+         0 MSDUs received, QoS priority 2
+         0 MSDUs received, QoS priority 3
+         0 MSDUs received, QoS priority 4
+         0 MSDUs received, QoS priority 5
+         0 MSDUs received, QoS priority 6
+         0 MSDUs received, QoS priority 7
+         0 MSDUs received, QoS priority 8
+         0 MSDUs received, QoS priority 9
+         0 MSDUs received, QoS priority 10
+         0 MSDUs received, QoS priority 11
+         0 MSDUs received, QoS priority 12
+         0 MSDUs received, QoS priority 13
+         0 MSDUs received, QoS priority 14
+         0 MSDUs received, QoS priority 15
+         0 MSDUs transmitted, QoS priority 0
+         0 MSDUs transmitted, QoS priority 1
+         0 MSDUs transmitted, QoS priority 2
+         0 MSDUs transmitted, QoS priority 3
+         0 MSDUs transmitted, QoS priority 4
+         0 MSDUs transmitted, QoS priority 5
+         0 MSDUs transmitted, QoS priority 6
+         0 MSDUs transmitted, QoS priority 7
+         0 MSDUs transmitted, QoS priority 8
+         0 MSDUs transmitted, QoS priority 9
+         0 MSDUs transmitted, QoS priority 10
+         0 MSDUs transmitted, QoS priority 11
+         0 MSDUs transmitted, QoS priority 12
+         0 MSDUs transmitted, QoS priority 13
+         0 MSDUs transmitted, QoS priority 14
+         0 MSDUs transmitted, QoS priority 15
+         0 MSDUs dropped, QoS priority 0
+         0 MSDUs dropped, QoS priority 1
+         0 MSDUs dropped, QoS priority 2
+         0 MSDUs dropped, QoS priority 3
+         0 MSDUs dropped, QoS priority 4
+         0 MSDUs dropped, QoS priority 5
+         0 MSDUs dropped, QoS priority 6
+         0 MSDUs dropped, QoS priority 7
+         0 MSDUs dropped, QoS priority 8
+         0 MSDUs dropped, QoS priority 9
+         0 MSDUs dropped, QoS priority 10
+         0 MSDUs dropped, QoS priority 11
+         0 MSDUs dropped, QoS priority 12
+         0 MSDUs dropped, QoS priority 13
+         0 MSDUs dropped, QoS priority 14
+         0 MSDUs dropped, QoS priority 15
+         0 MSDUs used, QoS priority 0
+         0 MSDUs used, QoS priority 1
+         0 MSDUs used, QoS priority 2
+         0 MSDUs used, QoS priority 3
+         0 MSDUs used, QoS priority 4
+         0 MSDUs used, QoS priority 5
+         0 MSDUs used, QoS priority 6
+         0 MSDUs used, QoS priority 7
+         0 MSDUs used, QoS priority 8
+         0 MSDUs used, QoS priority 9
+         0 MSDUs used, QoS priority 10
+         0 MSDUs used, QoS priority 11
+         0 MSDUs used, QoS priority 12
+         0 MSDUs used, QoS priority 13
+         0 MSDUs used, QoS priority 14
+         0 MSDUs used, QoS priority 15
+         0 packets received that should be forwarded to one or more STAs
+         0 bytes received that should be forwarded to one or more STAs
+         0 packets transmitted for forwarded data
+         0 bytes transmitted for forwarded data
+         0 forwarding (transmission) failures
+         0 forwarding (transmission): packet's cloning failures
+         0 reliable multicast (transmission) failures
+         0 packets replayed
+         0 BAR frames received
+
+TX errors statistic
+
+         0 packets dropped due to 'DROP ALL' filter
+         0 packets dropped due to undefined MC index
+         0 packets dropped due to msg buffer overrun (SW path)
+         0 packets dropped due to HW send error (SW path)
+         0 packets dropped due to xmit error (DirectConnect)
+
+TXMM related statistic
+
+   4530082 FW MAN messages sent
+   4530082 FW MAN messages confirmed
+         5 FW MAN messages in peak
+      5157 FW DBG messages sent
+      5157 FW DBG messages confirmed
+         2 FW DBG messages in peak
+
+HW related statistic
+
+         1 BIST check passed
+         0 FW logger packets processed
+         0 FW logger packets dropped
+         0 TX MSDUs free
+         0 TX MSDUs usage peak
+         0 DGAF disabled: TX DHCP packets converted to Unicast
+         0 DGAF disabled: TX Broadcast packets dropped
+         0 Radars detected
+         0 Channel load [%]
+        11 Channel utilization [%]
+         9 Total Airtime [%]
+   2598888 Total Airtime Efficiency [bytes/sec]
+
+BSS mgmt. related statistic
+
+       128 BSS mgmt bds queue max size
+       128 BSS mgmt bds queue free entries
+        10 BSS mgmt bds queue peak usage
+       136 BSS mgmt bds queue max size (reserved queue)
+       136 BSS mgmt bds queue free entries (reserved queue)
+         0 BSS mgmt bds queue peak usage (reserved queue)
+         0 BSS mgmt msgs dropped TX que full (per VAP)
+         0 Probe responses sent (per VAP)
+         0 Probe responses dropped (per VAP)
+         0 BSS mgmt msgs dropped TX que full (per Radio)
+     82554 Probe responses sent (per Radio)
+     10007 Probe responses dropped (per Radio)
+
+LitePath related statistic
+
+         0 TX frames processed from LitePath
+         0 TX frames forwarded to LitePath
+         0 TX frames discarded: no peers
+         0 TX frames forward fail to LitePath
+         0 TX frames sent up from LitePath
+         0 TX frames dropped from LitePath
+         0 RX frames accepted by LitePath
+         0 RX frames rejected by LitePath
+
+DirectConnect related statistic (per HW)
+
+- no statistic is available -
+
+DirectConnect related statistic (per VAP)
+
+- no statistic is available -
+
+### channel
+width:           	  20
+center_freq1:    	2462
+chan.center_freq:	2462
+channum_from:    	  11
+channum_to:      	  11
+primary_channel: 	  11
+primary_chan_idx:	   0
+
+### version
+Driver version:
+6.1.0_bp.0.27.5ee0c7f0c08ae08b64b7044206bccb89e0c97208.PcieG6.Release
+MAC/PHY versions:
+ap_ram_gen6b_wrx_600b_real_phy.bin: @@@ VERSION INFO @@@ version number: FW_WLAN6.1.1.72_CAE_20201204_054229  Upper CPU WAVE600 phy type: real phy on Dec  4 2020 at 06:19:07@@@ END @@@
+tx_sender_gen6b.bin: base release 24150, curr.release 0
+host_interface_gen6b_dc_mode0.bin: base release 5623, curr.release 0
+rx_handler_gen6b.bin: base release 35572, curr.release 0
+ProgModel: ProgModel_gen6b_Common.bin version 2104111429
+
+### sta_list
+
+Driver Statistics
+
+------------------+-----+-----+----------------------
+MAC               | AID | VAP | AUTH | 4 ADDR | NSS |
+------------------+-----+-----+------|--------|------
+------------------+-----+-----+------+--------+------
+
+### tx_power
+Current Country:        FR
+Current Channel Number: 11
+Current Channel Width:  20MHz
+Maximal Channel Width:  40MHz
+Maximal Antennas:       2
+Maximal Array Gain:     3.00 dB
+Current Antennas:       2
+Current Array Gain:     3.00 dB
+
+Total Tx power Regulatory limit:  30.00 dBm
+Total Tx power PSD limit:         30.00 dBm
+Total Tx power User set offset:    0.00 dB
+Total Tx power Configured limit:  20.00 dBm
+
+Single Chain Tx Power Calibration Data:
+Channel Width       20MHz  40MHz  80MHz 160MHz
+Ultimate EVM Power  23.00
+Maximal Power       25.00
+
+Total Tx Power Calibration Data:
+Channel Width       20MHz  40MHz  80MHz 160MHz
+Ultimate EVM Power  26.00
+Maximal Power       28.00
+
+Open loop:          Off
+
+Tx power targets per rate:
+ PhyMode   MCS NSS  20MHz  40MHz  80MHz 160MHz
+802.11b     0   1   20.00
+802.11a/g   0   1   20.00
+802.11a/g   1   1   20.00
+802.11a/g   2   1   20.00
+802.11a/g   3   1   20.00
+802.11a/g   4   1   20.00
+802.11a/g   5   1   20.00
+802.11a/g   6   1   20.00
+802.11a/g   7   1   20.00
+802.11n     0   1   20.00
+802.11n     1   1   20.00
+802.11n     2   1   20.00
+802.11n     3   1   20.00
+802.11n     4   1   20.00
+802.11n     5   1   20.00
+802.11n     6   1   20.00
+802.11n     7   1   20.00
+802.11n     8   2   20.00
+802.11n     9   2   20.00
+802.11n    10   2   20.00
+802.11n    11   2   20.00
+802.11n    12   2   20.00
+802.11n    13   2   20.00
+802.11n    14   2   20.00
+802.11n    15   2   20.00
+802.11n    16   3   20.00
+802.11n    17   3   20.00
+802.11n    18   3   20.00
+802.11n    19   3   20.00
+802.11n    20   3   20.00
+802.11n    21   3   20.00
+802.11n    22   3   20.00
+802.11n    23   3   20.00
+802.11n    24   4   20.00
+802.11n    25   4   20.00
+802.11n    26   4   20.00
+802.11n    27   4   20.00
+802.11n    28   4   20.00
+802.11n    29   4   20.00
+802.11n    30   4   20.00
+802.11n    31   4   20.00
+802.11n    32   1   20.00
+802.11ax    0   1   20.00
+802.11ax    0   2   20.00
+802.11ax    0   3   20.00
+802.11ax    0   4   20.00
+802.11ax    1   1   20.00
+802.11ax    1   2   20.00
+802.11ax    1   3   20.00
+802.11ax    1   4   20.00
+802.11ax    2   1   20.00
+802.11ax    2   2   20.00
+802.11ax    2   3   20.00
+802.11ax    2   4   20.00
+802.11ax    3   1   20.00
+802.11ax    3   2   20.00
+802.11ax    3   3   20.00
+802.11ax    3   4   20.00
+802.11ax    4   1   20.00
+802.11ax    4   2   20.00
+802.11ax    4   3   20.00
+802.11ax    4   4   20.00
+802.11ax    5   1   20.00
+802.11ax    5   2   20.00
+802.11ax    5   3   20.00
+802.11ax    5   4   20.00
+802.11ax    6   1   20.00
+802.11ax    6   2   20.00
+802.11ax    6   3   20.00
+802.11ax    6   4   20.00
+802.11ax    7   1   20.00
+802.11ax    7   2   20.00
+802.11ax    7   3   20.00
+802.11ax    7   4   20.00
+802.11ax    8   1   20.00
+802.11ax    8   2   20.00
+802.11ax    8   3   20.00
+802.11ax    8   4   20.00
+802.11ax    9   1   20.00
+802.11ax    9   2   20.00
+802.11ax    9   3   20.00
+802.11ax    9   4   20.00
+802.11ax   10   1   20.00
+802.11ax   10   2   20.00
+802.11ax   10   3   20.00
+802.11ax   10   4   20.00
+802.11ax   11   1   20.00
+802.11ax   11   2   20.00
+802.11ax   11   3   20.00
+802.11ax   11   4   20.00
+
+### radio_cfg
+band:           2.4GHz
+band cfg:       dual band 2x2
+first in card:  true
+zw-dfs ant:     false
+
+### eeprom_parsed
+
+EEPROM type   : FILE
+EEPROM version: 6.0
+EEPROM header : 40 bytes
+EEPROM MAC    : 02:00:00:00:00:22
+CAL_FILE type : Operational
+HW ID         : 0x1a30,0x910,0x0,0x0
+HW type       : 0x61
+HW revision   : 0x45 (E)
+is_asic       : 1
+is_pdxp       : 0
+is_fpga       : 0
+is_phy_dummy  : 0
+Serial number : <redacted>
+Week/Year     : 41/15
+
+EEPROM header binary dump:
+0000:  fc 1b 30 00 00 00 00 00
+
+### PeerFlowStatus
+
+### Debug/igmp
+--- HW table of group Indexes --- 
+group:1 IPv4 mcast: 0.0.0.0 --> 239.255.255.250
+
+### Debug/qos_map
+
+    DSCP mapping table:
+
+0000:  00 00 00 00 00 00 00 00 01 01 01 01 01 01 01 01
+0010:  02 02 02 02 02 02 02 02 03 03 03 03 03 03 03 03
+0020:  04 04 04 04 04 04 04 04 05 05 05 05 05 05 05 05
+0030:  06 06 06 06 06 06 06 06 07 07 07 07 07 07 07 07
+
+### Debug/surveys
+num_surveys: 0
+
+# idx	freq	num	noise	load
+
+### Debug/wds_dbg
+
+WDS is disabled
+
+### Debug/hw_limits
+HW specific limits:
+Domain Freq Spectrum PhyMode Limit
+ 0x10  2412    20       0     216
+ 0x10  2417    20       0     216
+ 0x10  2422    20       0     216
+ 0x10  2427    20       0     216
+ 0x10  2432    20       0     216
+ 0x10  2437    20       0     216
+ 0x10  2442    20       0     216
+ 0x10  2447    20       0     216
+ 0x10  2452    20       0     216
+ 0x10  2457    20       0     216
+ 0x10  2462    20       0     216
+ 0x10  2412    20       1     216
+ 0x10  2417    20       1     216
+ 0x10  2422    20       1     216
+ 0x10  2427    20       1     216
+ 0x10  2432    20       1     216
+ 0x10  2437    20       1     216
+ 0x10  2442    20       1     216
+ 0x10  2447    20       1     216
+ 0x10  2452    20       1     216
+ 0x10  2457    20       1     216
+ 0x10  2462    20       1     216
+ 0x10  2422    40       1     216
+ 0x10  2427    40       1     216
+ 0x10  2432    40       1     216
+ 0x10  2437    40       1     216
+ 0x10  2442    40       1     216
+ 0x10  2447    40       1     216
+ 0x10  2452    40       1     216
+ 0x30  2412    20       1     216
+ 0x30  2417    20       1     216
+ 0x30  2422    20       1     216
+ 0x30  2427    20       1     216
+ 0x30  2432    20       1     216
+ 0x30  2437    20       1     216
+ 0x30  2442    20       1     216
+ 0x30  2447    20       1     216
+ 0x30  2452    20       1     216
+ 0x30  2457    20       1     216
+ 0x30  2462    20       1     216
+ 0x30  2467    20       1     216
+ 0x30  2472    20       1     216
+ 0x30  2422    40       1     216
+ 0x30  2427    40       1     216
+ 0x30  2432    40       1     216
+ 0x30  2437    40       1     216
+ 0x30  2442    40       1     216
+ 0x30  2447    40       1     216
+ 0x30  2452    40       1     216
+ 0x30  2457    40       1     216
+ 0x30  2462    40       1     216
+ 0x10  5180    20       1     216
+ 0x10  5200    20       1     216
+ 0x10  5220    20       1     216
+ 0x10  5240    20       1     216
+ 0x10  5260    20       1     216
+ 0x10  5280    20       1     216
+ 0x10  5300    20       1     216
+ 0x10  5320    20       1     216
+ 0x10  5500    20       1     216
+ 0x10  5520    20       1     216
+ 0x10  5540    20       1     216
+ 0x10  5560    20       1     216
+ 0x10  5580    20       1     216
+ 0x10  5600    20       1     216
+ 0x10  5620    20       1     216
+ 0x10  5640    20       1     216
+ 0x10  5660    20       1     216
+ 0x10  5680    20       1     216
+ 0x10  5700    20       1     216
+ 0x10  5745    20       1     216
+ 0x10  5765    20       1     216
+ 0x10  5785    20       1     216
+ 0x10  5805    20       1     216
+ 0x10  5825    20       1     216
+ 0x10  5190    40       1     216
+ 0x10  5230    40       1     216
+ 0x10  5270    40       1     216
+ 0x10  5310    40       1     216
+ 0x10  5510    40       1     216
+ 0x10  5550    40       1     216
+ 0x10  5590    40       1     216
+ 0x10  5630    40       1     216
+ 0x10  5670    40       1     216
+ 0x10  5755    40       1     216
+ 0x10  5795    40       1     216
+ 0x10  5210    80       1     216
+ 0x10  5290    80       1     216
+ 0x10  5530    80       1     216
+ 0x10  5610    80       1     216
+ 0x10  5690    80       1     216
+ 0x10  5775    80       1     216
+ 0x10  5250   160       1     216
+ 0x10  5570   160       1     216
+ 0x30  5180    20       1     216
+ 0x30  5200    20       1     216
+ 0x30  5220    20       1     216
+ 0x30  5240    20       1     216
+ 0x30  5260    20       1     216
+ 0x30  5280    20       1     216
+ 0x30  5300    20       1     216
+ 0x30  5320    20       1     216
+ 0x30  5500    20       1     216
+ 0x30  5520    20       1     216
+ 0x30  5540    20       1     216
+ 0x30  5560    20       1     216
+ 0x30  5580    20       1     216
+ 0x30  5600    20       1     216
+ 0x30  5620    20       1     216
+ 0x30  5640    20       1     216
+ 0x30  5660    20       1     216
+ 0x30  5680    20       1     216
+ 0x30  5700    20       1     216
+ 0x30  5190    40       1     216
+ 0x30  5230    40       1     216
+ 0x30  5270    40       1     216
+ 0x30  5310    40       1     216
+ 0x30  5510    40       1     216
+ 0x30  5550    40       1     216
+ 0x30  5590    40       1     216
+ 0x30  5630    40       1     216
+ 0x30  5670    40       1     216
+ 0x30  5210    80       1     216
+ 0x30  5290    80       1     216
+ 0x30  5530    80       1     216
+ 0x30  5610    80       1     216
+ 0x30  5690    80       1     216
+ 0x30  5250   160       1     216
+ 0x30  5570   160       1     216
+ 0x46  2412    20       0     216
+ 0x46  2417    20       0     216
+ 0x46  2422    20       0     216
+ 0x46  2427    20       0     216
+ 0x46  2432    20       0     216
+ 0x46  2437    20       0     216
+ 0x46  2442    20       0     216
+ 0x46  2447    20       0     216
+ 0x46  2452    20       0     216
+ 0x46  2457    20       0     216
+ 0x46  2462    20       0     216
+ 0x46  2467    20       0     216
+ 0x46  2472    20       0     216
+ 0x46  2412    20       1     216
+ 0x46  2417    20       1     216
+ 0x46  2422    20       1     216
+ 0x46  2427    20       1     216
+ 0x46  2432    20       1     216
+ 0x46  2437    20       1     216
+ 0x46  2442    20       1     216
+ 0x46  2447    20       1     216
+ 0x46  2452    20       1     216
+ 0x46  2457    20       1     216
+ 0x46  2462    20       1     216
+ 0x46  2467    20       1     216
+ 0x46  2472    20       1     216
+ 0x46  2422    40       1     216
+ 0x46  2427    40       1     216
+ 0x46  2432    40       1     216
+ 0x46  2437    40       1     216
+ 0x46  2442    40       1     216
+ 0x46  2447    40       1     216
+ 0x46  2452    40       1     216
+ 0x46  2457    40       1     216
+ 0x46  2462    40       1     216
+ 0x46  5180    20       1     216
+ 0x46  5200    20       1     216
+ 0x46  5220    20       1     216
+ 0x46  5240    20       1     216
+ 0x46  5260    20       1     216
+ 0x46  5280    20       1     216
+ 0x46  5300    20       1     216
+ 0x46  5320    20       1     216
+ 0x46  5500    20       1     216
+ 0x46  5520    20       1     216
+ 0x46  5540    20       1     216
+ 0x46  5560    20       1     216
+ 0x46  5580    20       1     216
+ 0x46  5600    20       1     216
+ 0x46  5620    20       1     216
+ 0x46  5640    20       1     216
+ 0x46  5660    20       1     216
+ 0x46  5680    20       1     216
+ 0x46  5700    20       1     216
+ 0x46  5745    20       1     216
+ 0x46  5765    20       1     216
+ 0x46  5785    20       1     216
+ 0x46  5805    20       1     216
+ 0x46  5825    20       1     216
+ 0x46  5190    40       1     216
+ 0x46  5230    40       1     216
+ 0x46  5270    40       1     216
+ 0x46  5310    40       1     216
+ 0x46  5510    40       1     216
+ 0x46  5550    40       1     216
+ 0x46  5590    40       1     216
+ 0x46  5630    40       1     216
+ 0x46  5670    40       1     216
+ 0x46  5755    40       1     216
+ 0x46  5795    40       1     216
+ 0x46  5210    80       1     216
+ 0x46  5290    80       1     216
+ 0x46  5530    80       1     216
+ 0x46  5610    80       1     216
+ 0x46  5690    80       1     216
+ 0x46  5775    80       1     216
+ 0x46  5250   160       1     216
+ 0x46  5570   160       1     216
+ 0x40  2412    20       0     216
+ 0x40  2417    20       0     216
+ 0x40  2422    20       0     216
+ 0x40  2427    20       0     216
+ 0x40  2432    20       0     216
+ 0x40  2437    20       0     216
+ 0x40  2442    20       0     216
+ 0x40  2447    20       0     216
+ 0x40  2452    20       0     216
+ 0x40  2457    20       0     216
+ 0x40  2462    20       0     216
+ 0x40  2467    20       0     216
+ 0x40  2472    20       0     216
+ 0x40  2412    20       1     216
+ 0x40  2417    20       1     216
+ 0x40  2422    20       1     216
+ 0x40  2427    20       1     216
+ 0x40  2432    20       1     216
+ 0x40  2437    20       1     216
+ 0x40  2442    20       1     216
+ 0x40  2447    20       1     216
+ 0x40  2452    20       1     216
+ 0x40  2457    20       1     216
+ 0x40  2462    20       1     216
+ 0x40  2467    20       1     216
+ 0x40  2472    20       1     216
+ 0x40  2422    40       1     216
+ 0x40  2427    40       1     216
+ 0x40  2432    40       1     216
+ 0x40  2437    40       1     216
+ 0x40  2442    40       1     216
+ 0x40  2447    40       1     216
+ 0x40  2452    40       1     216
+ 0x40  2457    40       1     216
+ 0x40  2462    40       1     216
+ 0x40  5180    20       1     216
+ 0x40  5200    20       1     216
+ 0x40  5220    20       1     216
+ 0x40  5240    20       1     216
+ 0x40  5260    20       1     216
+ 0x40  5280    20       1     216
+ 0x40  5300    20       1     216
+ 0x40  5320    20       1     216
+ 0x40  5500    20       1     216
+ 0x40  5520    20       1     216
+ 0x40  5540    20       1     216
+ 0x40  5560    20       1     216
+ 0x40  5580    20       1     216
+ 0x40  5600    20       1     216
+ 0x40  5620    20       1     216
+ 0x40  5640    20       1     216
+ 0x40  5660    20       1     216
+ 0x40  5680    20       1     216
+ 0x40  5700    20       1     216
+ 0x40  5745    20       1     216
+ 0x40  5765    20       1     216
+ 0x40  5785    20       1     216
+ 0x40  5805    20       1     216
+ 0x40  5825    20       1     216
+ 0x40  5190    40       1     216
+ 0x40  5230    40       1     216
+ 0x40  5270    40       1     216
+ 0x40  5310    40       1     216
+ 0x40  5510    40       1     216
+ 0x40  5550    40       1     216
+ 0x40  5590    40       1     216
+ 0x40  5630    40       1     216
+ 0x40  5670    40       1     216
+ 0x40  5755    40       1     216
+ 0x40  5795    40       1     216
+ 0x40  5210    80       1     216
+ 0x40  5290    80       1     216
+ 0x40  5530    80       1     216
+ 0x40  5610    80       1     216
+ 0x40  5690    80       1     216
+ 0x40  5775    80       1     216
+ 0x40  5250   160       1     216
+ 0x40  5570   160       1     216
+ 0x50  2412    20       0     216
+ 0x50  2417    20       0     216
+ 0x50  2422    20       0     216
+ 0x50  2427    20       0     216
+ 0x50  2432    20       0     216
+ 0x50  2437    20       0     216
+ 0x50  2442    20       0     216
+ 0x50  2447    20       0     216
+ 0x50  2452    20       0     216
+ 0x50  2457    20       0     216
+ 0x50  2462    20       0     216
+ 0x50  2467    20       0     216
+ 0x50  2472    20       0     216
+ 0x50  2412    20       1     216
+ 0x50  2417    20       1     216
+ 0x50  2422    20       1     216
+ 0x50  2427    20       1     216
+ 0x50  2432    20       1     216
+ 0x50  2437    20       1     216
+ 0x50  2442    20       1     216
+ 0x50  2447    20       1     216
+ 0x50  2452    20       1     216
+ 0x50  2457    20       1     216
+ 0x50  2462    20       1     216
+ 0x50  2467    20       1     216
+ 0x50  2472    20       1     216
+ 0x50  2422    40       1     216
+ 0x50  2427    40       1     216
+ 0x50  2432    40       1     216
+ 0x50  2437    40       1     216
+ 0x50  2442    40       1     216
+ 0x50  2447    40       1     216
+ 0x50  2452    40       1     216
+ 0x50  2457    40       1     216
+ 0x50  2462    40       1     216
+ 0x50  5180    20       1     216
+ 0x50  5200    20       1     216
+ 0x50  5220    20       1     216
+ 0x50  5240    20       1     216
+ 0x50  5260    20       1     216
+ 0x50  5280    20       1     216
+ 0x50  5300    20       1     216
+ 0x50  5320    20       1     216
+ 0x50  5500    20       1     216
+ 0x50  5520    20       1     216
+ 0x50  5540    20       1     216
+ 0x50  5560    20       1     216
+ 0x50  5580    20       1     216
+ 0x50  5600    20       1     216
+ 0x50  5620    20       1     216
+ 0x50  5640    20       1     216
+ 0x50  5660    20       1     216
+ 0x50  5680    20       1     216
+ 0x50  5700    20       1     216
+ 0x50  5745    20       1     216
+ 0x50  5765    20       1     216
+ 0x50  5785    20       1     216
+ 0x50  5805    20       1     216
+ 0x50  5825    20       1     216
+ 0x50  5190    40       1     216
+ 0x50  5230    40       1     216
+ 0x50  5270    40       1     216
+ 0x50  5310    40       1     216
+ 0x50  5510    40       1     216
+ 0x50  5550    40       1     216
+ 0x50  5590    40       1     216
+ 0x50  5630    40       1     216
+ 0x50  5670    40       1     216
+ 0x50  5755    40       1     216
+ 0x50  5795    40       1     216
+ 0x50  5210    80       1     216
+ 0x50  5290    80       1     216
+ 0x50  5530    80       1     216
+ 0x50  5610    80       1     216
+ 0x50  5690    80       1     216
+ 0x50  5775    80       1     216
+ 0x50  5250   160       1     216
+ 0x50  5570   160       1     216
+ 0x44  2412    20       0     216
+ 0x44  2417    20       0     216
+ 0x44  2422    20       0     216
+ 0x44  2427    20       0     216
+ 0x44  2432    20       0     216
+ 0x44  2437    20       0     216
+ 0x44  2442    20       0     216
+ 0x44  2447    20       0     216
+ 0x44  2452    20       0     216
+ 0x44  2457    20       0     216
+ 0x44  2462    20       0     216
+ 0x44  2467    20       0     216
+ 0x44  2472    20       0     216
+ 0x44  2412    20       1     216
+ 0x44  2417    20       1     216
+ 0x44  2422    20       1     216
+ 0x44  2427    20       1     216
+ 0x44  2432    20       1     216
+ 0x44  2437    20       1     216
+ 0x44  2442    20       1     216
+ 0x44  2447    20       1     216
+ 0x44  2452    20       1     216
+ 0x44  2457    20       1     216
+ 0x44  2462    20       1     216
+ 0x44  2467    20       1     216
+ 0x44  2472    20       1     216
+ 0x44  2422    40       1     216
+ 0x44  2427    40       1     216
+ 0x44  2432    40       1     216
+ 0x44  2437    40       1     216
+ 0x44  2442    40       1     216
+ 0x44  2447    40       1     216
+ 0x44  2452    40       1     216
+ 0x44  2457    40       1     216
+ 0x44  2462    40       1     216
+ 0x44  5180    20       1     216
+ 0x44  5200    20       1     216
+ 0x44  5220    20       1     216
+ 0x44  5240    20       1     216
+ 0x44  5260    20       1     216
+ 0x44  5280    20       1     216
+ 0x44  5300    20       1     216
+ 0x44  5320    20       1     216
+ 0x44  5500    20       1     216
+ 0x44  5520    20       1     216
+ 0x44  5540    20       1     216
+ 0x44  5560    20       1     216
+ 0x44  5580    20       1     216
+ 0x44  5600    20       1     216
+ 0x44  5620    20       1     216
+ 0x44  5640    20       1     216
+ 0x44  5660    20       1     216
+ 0x44  5680    20       1     216
+ 0x44  5700    20       1     216
+ 0x44  5745    20       1     216
+ 0x44  5765    20       1     216
+ 0x44  5785    20       1     216
+ 0x44  5805    20       1     216
+ 0x44  5825    20       1     216
+ 0x44  5190    40       1     216
+ 0x44  5230    40       1     216
+ 0x44  5270    40       1     216
+ 0x44  5310    40       1     216
+ 0x44  5510    40       1     216
+ 0x44  5550    40       1     216
+ 0x44  5590    40       1     216
+ 0x44  5630    40       1     216
+ 0x44  5670    40       1     216
+ 0x44  5755    40       1     216
+ 0x44  5795    40       1     216
+ 0x44  5210    80       1     216
+ 0x44  5290    80       1     216
+ 0x44  5530    80       1     216
+ 0x44  5610    80       1     216
+ 0x44  5690    80       1     216
+ 0x44  5775    80       1     216
+ 0x44  5250   160       1     216
+ 0x44  5570   160       1     216
+ 0x45  2412    20       0     216
+ 0x45  2417    20       0     216
+ 0x45  2422    20       0     216
+ 0x45  2427    20       0     216
+ 0x45  2432    20       0     216
+ 0x45  2437    20       0     216
+ 0x45  2442    20       0     216
+ 0x45  2447    20       0     216
+ 0x45  2452    20       0     216
+ 0x45  2457    20       0     216
+ 0x45  2462    20       0     216
+ 0x45  2467    20       0     216
+ 0x45  2472    20       0     216
+ 0x45  2412    20       1     216
+ 0x45  2417    20       1     216
+ 0x45  2422    20       1     216
+ 0x45  2427    20       1     216
+ 0x45  2432    20       1     216
+ 0x45  2437    20       1     216
+ 0x45  2442    20       1     216
+ 0x45  2447    20       1     216
+ 0x45  2452    20       1     216
+ 0x45  2457    20       1     216
+ 0x45  2462    20       1     216
+ 0x45  2467    20       1     216
+ 0x45  2472    20       1     216
+ 0x45  2422    40       1     216
+ 0x45  2427    40       1     216
+ 0x45  2432    40       1     216
+ 0x45  2437    40       1     216
+ 0x45  2442    40       1     216
+ 0x45  2447    40       1     216
+ 0x45  2452    40       1     216
+ 0x45  2457    40       1     216
+ 0x45  2462    40       1     216
+ 0x45  5180    20       1     216
+ 0x45  5200    20       1     216
+ 0x45  5220    20       1     216
+ 0x45  5240    20       1     216
+ 0x45  5260    20       1     216
+ 0x45  5280    20       1     216
+ 0x45  5300    20       1     216
+ 0x45  5320    20       1     216
+ 0x45  5500    20       1     216
+ 0x45  5520    20       1     216
+ 0x45  5540    20       1     216
+ 0x45  5560    20       1     216
+ 0x45  5580    20       1     216
+ 0x45  5600    20       1     216
+ 0x45  5620    20       1     216
+ 0x45  5640    20       1     216
+ 0x45  5660    20       1     216
+ 0x45  5680    20       1     216
+ 0x45  5700    20       1     216
+ 0x45  5745    20       1     216
+ 0x45  5765    20       1     216
+ 0x45  5785    20       1     216
+ 0x45  5805    20       1     216
+ 0x45  5825    20       1     216
+ 0x45  5190    40       1     216
+ 0x45  5230    40       1     216
+ 0x45  5270    40       1     216
+ 0x45  5310    40       1     216
+ 0x45  5510    40       1     216
+ 0x45  5550    40       1     216
+ 0x45  5590    40       1     216
+ 0x45  5630    40       1     216
+ 0x45  5670    40       1     216
+ 0x45  5755    40       1     216
+ 0x45  5795    40       1     216
+ 0x45  5210    80       1     216
+ 0x45  5290    80       1     216
+ 0x45  5530    80       1     216
+ 0x45  5610    80       1     216
+ 0x45  5690    80       1     216
+ 0x45  5775    80       1     216
+ 0x45  5250   160       1     216
+ 0x45  5570   160       1     216
+ 0x20  2412    20       0     216
+ 0x20  2417    20       0     216
+ 0x20  2422    20       0     216
+ 0x20  2427    20       0     216
+ 0x20  2432    20       0     216
+ 0x20  2437    20       0     216
+ 0x20  2442    20       0     216
+ 0x20  2447    20       0     216
+ 0x20  2452    20       0     216
+ 0x20  2457    20       0     216
+ 0x20  2462    20       0     216
+ 0x20  2467    20       0     216
+ 0x20  2472    20       0     216
+ 0x20  2412    20       1     216
+ 0x20  2417    20       1     216
+ 0x20  2422    20       1     216
+ 0x20  2427    20       1     216
+ 0x20  2432    20       1     216
+ 0x20  2437    20       1     216
+ 0x20  2442    20       1     216
+ 0x20  2447    20       1     216
+ 0x20  2452    20       1     216
+ 0x20  2457    20       1     216
+ 0x20  2462    20       1     216
+ 0x20  2467    20       1     216
+ 0x20  2472    20       1     216
+ 0x20  2422    40       1     216
+ 0x20  2427    40       1     216
+ 0x20  2432    40       1     216
+ 0x20  2437    40       1     216
+ 0x20  2442    40       1     216
+ 0x20  2447    40       1     216
+ 0x20  2452    40       1     216
+ 0x20  2457    40       1     216
+ 0x20  2462    40       1     216
+ 0x20  5180    20       1     216
+ 0x20  5200    20       1     216
+ 0x20  5220    20       1     216
+ 0x20  5240    20       1     216
+ 0x20  5260    20       1     216
+ 0x20  5280    20       1     216
+ 0x20  5300    20       1     216
+ 0x20  5320    20       1     216
+ 0x20  5500    20       1     216
+ 0x20  5520    20       1     216
+ 0x20  5540    20       1     216
+ 0x20  5560    20       1     216
+ 0x20  5580    20       1     216
+ 0x20  5600    20       1     216
+ 0x20  5620    20       1     216
+ 0x20  5640    20       1     216
+ 0x20  5660    20       1     216
+ 0x20  5680    20       1     216
+ 0x20  5700    20       1     216
+ 0x20  5745    20       1     216
+ 0x20  5765    20       1     216
+ 0x20  5785    20       1     216
+ 0x20  5805    20       1     216
+ 0x20  5825    20       1     216
+ 0x20  5190    40       1     216
+ 0x20  5230    40       1     216
+ 0x20  5270    40       1     216
+ 0x20  5310    40       1     216
+ 0x20  5510    40       1     216
+ 0x20  5550    40       1     216
+ 0x20  5590    40       1     216
+ 0x20  5630    40       1     216
+ 0x20  5670    40       1     216
+ 0x20  5755    40       1     216
+ 0x20  5795    40       1     216
+ 0x20  5210    80       1     216
+ 0x20  5290    80       1     216
+ 0x20  5530    80       1     216
+ 0x20  5610    80       1     216
+ 0x20  5690    80       1     216
+ 0x20  5775    80       1     216
+ 0x20  5250   160       1     216
+ 0x20  5570   160       1     216
+ 0x33  2412    20       0     216
+ 0x33  2417    20       0     216
+ 0x33  2422    20       0     216
+ 0x33  2427    20       0     216
+ 0x33  2432    20       0     216
+ 0x33  2437    20       0     216
+ 0x33  2442    20       0     216
+ 0x33  2447    20       0     216
+ 0x33  2452    20       0     216
+ 0x33  2457    20       0     216
+ 0x33  2462    20       0     216
+ 0x33  2467    20       0     216
+ 0x33  2472    20       0     216
+ 0x33  2412    20       1     216
+ 0x33  2417    20       1     216
+ 0x33  2422    20       1     216
+ 0x33  2427    20       1     216
+ 0x33  2432    20       1     216
+ 0x33  2437    20       1     216
+ 0x33  2442    20       1     216
+ 0x33  2447    20       1     216
+ 0x33  2452    20       1     216
+ 0x33  2457    20       1     216
+ 0x33  2462    20       1     216
+ 0x33  2467    20       1     216
+ 0x33  2472    20       1     216
+ 0x33  2422    40       1     216
+ 0x33  2427    40       1     216
+ 0x33  2432    40       1     216
+ 0x33  2437    40       1     216
+ 0x33  2442    40       1     216
+ 0x33  2447    40       1     216
+ 0x33  2452    40       1     216
+ 0x33  2457    40       1     216
+ 0x33  2462    40       1     216
+ 0x33  5180    20       1     216
+ 0x33  5200    20       1     216
+ 0x33  5220    20       1     216
+ 0x33  5240    20       1     216
+ 0x33  5260    20       1     216
+ 0x33  5280    20       1     216
+ 0x33  5300    20       1     216
+ 0x33  5320    20       1     216
+ 0x33  5500    20       1     216
+ 0x33  5520    20       1     216
+ 0x33  5540    20       1     216
+ 0x33  5560    20       1     216
+ 0x33  5580    20       1     216
+ 0x33  5600    20       1     216
+ 0x33  5620    20       1     216
+ 0x33  5640    20       1     216
+ 0x33  5660    20       1     216
+ 0x33  5680    20       1     216
+ 0x33  5700    20       1     216
+ 0x33  5745    20       1     216
+ 0x33  5765    20       1     216
+ 0x33  5785    20       1     216
+ 0x33  5805    20       1     216
+ 0x33  5825    20       1     216
+ 0x33  5190    40       1     216
+ 0x33  5230    40       1     216
+ 0x33  5270    40       1     216
+ 0x33  5310    40       1     216
+ 0x33  5510    40       1     216
+ 0x33  5550    40       1     216
+ 0x33  5590    40       1     216
+ 0x33  5630    40       1     216
+ 0x33  5670    40       1     216
+ 0x33  5755    40       1     216
+ 0x33  5795    40       1     216
+ 0x33  5210    80       1     216
+ 0x33  5290    80       1     216
+ 0x33  5530    80       1     216
+ 0x33  5610    80       1     216
+ 0x33  5690    80       1     216
+ 0x33  5775    80       1     216
+ 0x33  5250   160       1     216
+ 0x33  5570   160       1     216
+
+### Debug/hdk_config
+calibrationBufferBaseAddress: 0x231e0000
+numTxAnts:                    2
+numRxAnts:                    2
+EEPROMVersion:                0x0600
+NumberOfPoints5GHz:           0
+NumberOfPoints2GHz:           0
+band:                         1 (2.4 GHz)
+offlineCalMask:               0xffffffff
+onlineCalMask:                0xffffffff
+
+### Debug/calibration
+param_algomask:  0x00000000
+param_oalgomask: 0x00000000
+
+# idx	num	calib_done_mask	calib_failed_mask
+    1	  1	           0x00	            0x00
+    2	  2	           0x00	            0x00
+    3	  3	           0x00	            0x00
+    4	  4	           0x00	            0x00
+    5	  5	           0x00	            0x00
+    6	  6	           0x00	            0x00
+    7	  7	           0x00	            0x00
+    8	  8	           0x00	            0x00
+    9	  9	           0x00	            0x00
+   10	 10	           0x00	            0x00
+   11	 11	           0x00	            0x00
+   12	 12	           0x00	            0x00
+   13	 13	           0x00	            0x00
+   14	 14	           0x00	            0x00
+   15	 34	           0x00	            0x00
+   16	 36	           0x00	            0x00
+   17	 38	           0x00	            0x00
+   18	 40	           0x00	            0x00
+   19	 42	           0x00	            0x00
+   20	 44	           0x00	            0x00
+   21	 46	           0x00	            0x00
+   22	 48	           0x00	            0x00
+   23	 52	           0x00	            0x00
+   24	 56	           0x00	            0x00
+   25	 60	           0x00	            0x00
+   26	 64	           0x00	            0x00
+   27	100	           0x00	            0x00
+   28	104	           0x00	            0x00
+   29	108	           0x00	            0x00
+   30	112	           0x00	            0x00
+   31	116	           0x00	            0x00
+   32	120	           0x00	            0x00
+   33	124	           0x00	            0x00
+   34	128	           0x00	            0x00
+   35	132	           0x00	            0x00
+   36	136	           0x00	            0x00
+   37	140	           0x00	            0x00
+   38	144	           0x00	            0x00
+   39	149	           0x00	            0x00
+   40	153	           0x00	            0x00
+   41	157	           0x00	            0x00
+   42	161	           0x00	            0x00
+   43	165	           0x00	            0x00
+   44	184	           0x00	            0x00
+   45	188	           0x00	            0x00
+   46	192	           0x00	            0x00
+   47	196	           0x00	            0x00
+
+### Debug/he_mu_groups
+
+### Debug/scan_request
+n_channels:     0
+flags:          0x00000000
+rates:          0x00000000 0x00000000
+interval:       0
+min_rssi_thold: 0
+n_ssids:        0
+ie_len:         0
+
+# idx	freq	num	 flags
+
+# ssid
+
+### Debug/scan_support
+orig_chandef.width:           	  20
+orig_chandef.center_freq1:    	   0
+orig_chandef.chan.center_freq:	   0
+orig_chandef.channum_from:    	4294966815
+orig_chandef.channum_to:      	4294966815
+orig_chandef.primary_channel: 	4294966815
+orig_chandef.primary_chan_idx:	   0
+flags:                   0x00000000
+ScanModifierFlags:       0x00000000
+passive_scan_time:       400
+active_scan_time:        400
+num_probe_reqs:          5
+probe_req_interval:      7
+passive_scan_valid_time: 0
+active_scan_valid_time:  0
+passive_scan_time_bg:    0
+active_scan_time_bg:     0
+num_probe_reqs_bg:       0
+probe_req_interval_bg:   0
+num_chans_in_chunk:      0
+num_chunk_interval:      0
+num_chunk_interval_busy: 0
+PassiveValid:            0
+ActiveValid:             0
+PassiveScanWaitTime:     0
+ActiveScanWaitTime:      0
+NumProbeReqs:            0
+ProbeReqInterval:        0
+scan_start_time:         0
+chan_in_chunk:           0
+last_probe_num:          0
+chan_flags:              0x00000000
+last_chan_idx:           -1
+last_chan_num:           0
+last_chan_band:          -1
+
+# idx	num	last_passive_scan_time	last_active_scan_time
+    1	  1	                     0	                    0
+    2	  2	                     0	                    0
+    3	  3	                     0	                    0
+    4	  4	                     0	                    0
+    5	  5	                     0	                    0
+    6	  6	                     0	                    0
+    7	  7	                     0	                    0
+    8	  8	                     0	                    0
+    9	  9	                     0	                    0
+   10	 10	                     0	                    0
+   11	 11	                     0	                    0
+   12	 12	                     0	                    0
+   13	 13	                     0	                    0
+   14	 14	                     0	                    0
+   15	 34	                     0	                    0
+   16	 36	                     0	                    0
+   17	 38	                     0	                    0
+   18	 40	                     0	                    0
+   19	 42	                     0	                    0
+   20	 44	                     0	                    0
+   21	 46	                     0	                    0
+   22	 48	                     0	                    0
+   23	 52	                     0	                    0
+   24	 56	                     0	                    0
+   25	 60	                     0	                    0
+   26	 64	                     0	                    0
+   27	100	                     0	                    0
+   28	104	                     0	                    0
+   29	108	                     0	                    0
+   30	112	                     0	                    0
+   31	116	                     0	                    0
+   32	120	                     0	                    0
+   33	124	                     0	                    0
+   34	128	                     0	                    0
+   35	132	                     0	                    0
+   36	136	                     0	                    0
+   37	140	                     0	                    0
+   38	144	                     0	                    0
+   39	149	                     0	                    0
+   40	153	                     0	                    0
+   41	157	                     0	                    0
+   42	161	                     0	                    0
+   43	165	                     0	                    0
+   44	184	                     0	                    0
+   45	188	                     0	                    0
+   46	192	                     0	                    0
+   47	196	                     0	                    0
+
+### Debug/widan_blacklist
+
+### Debug/multi_ap_blacklist
+
+### Debug/serializer_dump
+Serialized Commands:
+Curr Prio GID FID LID

@@ -1,0 +1,130 @@
+$ cd /proc/ppa/mpe; for f in version fwHdr accel genconf hw_res session_count session_action hit_mib itf_mib session_mib tc tc_mib IPv4_sessions IPv6_sessions multicast_vap_list ipsec/tunnel_info ipsec/eip97; do echo; echo "### $f"; head -c 30000 $f; done
+
+### version
+MPE Version: V.1.1.4.0(Silver)
+
+### fwHdr
+MPE FW HEADER :
+
+fw_endian			= 0x1
+compatible_id			= 0x12
+family				= 0x1
+package			= 0x1
+v_maj				= 0x1
+v_mid				= 0x1
+v_min				= 0x4
+v_tag				= 0x0
+genconf_offset			= 0x240a0
+hdr_size			= 0x128
+fw_code_size			= 0x28d2c
+fw_data_size			= 0x0
+fw_bss_size			= 0x0
+fw_stack_priv_data_size	= 0x8000
+fw_priv_data_size		= 0xd28
+fw_code_align			= 0x8000
+fw_priv_data_align		= 0x8000
+fw_priv_data_mapped_addr = 0xc0028000
+
+ MPE firmware code start address	= 0x62688000 
+
+TC 0 stack start address		= 0x62700000
+
+TC 1 stack start address		= 0x62708000
+
+TC 2 stack start address		= 0x62710000
+
+TC 3 stack start address		= 0x62718000
+
+TC 4 stack start address		= 0x62720000
+
+TC 5 stack start address		= 0x62728000
+
+TC 6 stack start address		= 0x62730000
+
+TC 7 stack start address		= 0x62738000
+
+TC 8 stack start address		= 0x62740000
+
+TC 9 stack start address		= 0x62748000
+
+
+### accel
+MPE accel : enable
+
+### genconf
+EVA mode: 7
+Segment control registers SEG0 = 0:002d0a0a SEG1 = 1:040d020a SEG2 = 2:0038004d
+vmb_fw_msg_base a0000218 fw_vmb_msg_base a0000210 Cpunum: 3
+IPV4 Compare table base 0x62000000
+IPV6 Compare table base 0x626c0000
+hw_act_num			= 0x1000
+hw_act_tbl_base			 = 0x625f4000
+Session hit table base 0x626ac238
+Session MIB table base 0x626ac2f8
+Interface MIB table base 0x626ac3c4
+Debug : 0
+Debug Flags : 0xf0
+dbg_mpe_q_id			= 0x0
+dbg_mpe_q_id_en			 = 0x0
+mc_cmp_mode			= mpe_fw_len0x2
+dispatch_q_buf_num		= 0xa
+	CDR in base address:		0x65b3e800
+	CDR out base address:		0x65b3e880
+	ACD in base address:		0x625c4600
+	ACD out base address:		0x625c4700
+	RDR base address:		0x62662800
+	Tunnel redir port:		9
+
+ipsec_input_flag array
+0000000000000000
+ipsec_output_flag array
+0000000000000000
+
+### hw_res
+Specific TC:
+	echo <tc-no> > /proc/ppa/mpe/hw_res
+All TC:
+	echo -1 > /proc/ppa/mpe/hw_res
+
+### session_count
+IPv4 session count = 0
+IPv6 session count = 0
+
+### session_action
+echo <Tbl typ> <idx> > /proc/ppa/mpe/session_action
+Tbl typ:
+	1 - IPv4 Table
+	2 - IPv6 Table
+	3 - Hardware Action Table
+
+### hit_mib
+Hit session(WK):	    0    1    2    3    4    5	 Total	 
+
+### itf_mib
+Interface(WK):	          0	          1	          2	          3	          4	          5			Total
+
+### session_mib
+Session(WK):           0	           1	           2	           3	           4	           5				Total			
+
+### tc
+echo start <vpe-no> <tc-type> > /proc/ppa/mpe/tc
+echo stop/pause/resume <vpe-no> <tc-no> > /proc/ppa/mpe/tc
+
+### tc_mib
+Hw_res:		 =	           0	          6	
+-------------------------------------------------------------------------------------------------------------------------
+	 acc_pkt		=	           0	          0	 	
+	 non_acc_pkt	=	      453788	          0	 	
+	 deq_cnt		=	      453788	     453788	 	
+	 enq_cnt		=	      453788	     453788	 	
+
+### IPv4_sessions
+
+### IPv6_sessions
+
+### multicast_vap_list
+echo clear > /proc/ppa/mpe/multicast_vap_list
+
+### ipsec/tunnel_info
+
+### ipsec/eip97

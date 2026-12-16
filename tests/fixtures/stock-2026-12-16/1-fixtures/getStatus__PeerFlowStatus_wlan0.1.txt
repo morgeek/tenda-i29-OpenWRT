@@ -1,0 +1,304 @@
+	02:00:00:00:00:0c : STA MAC
+	              144 : STA ID
+	           281463 : HW Number of packets transmitted
+	           323604 : HW Number of packets received
+	         37432638 : HW Number of bytes sent successfully
+	         45509819 : HW Number of bytes received
+	           5780.0 : Last data transmit rate
+	           3900.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -80 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -80 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               17 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               17 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:0d : STA MAC
+	              137 : STA ID
+	            33022 : HW Number of packets transmitted
+	            40227 : HW Number of packets received
+	         10885628 : HW Number of bytes sent successfully
+	          6890300 : HW Number of bytes received
+	           5780.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -73 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -77 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               24 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               19 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:10 : STA MAC
+	              148 : STA ID
+	            26508 : HW Number of packets transmitted
+	            42086 : HW Number of packets received
+	          3641322 : HW Number of bytes sent successfully
+	          1456622 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -79 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -72 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               18 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               26 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:05 : STA MAC
+	              132 : STA ID
+	            14012 : HW Number of packets transmitted
+	           571356 : HW Number of packets received
+	          1930392 : HW Number of bytes sent successfully
+	           828603 : HW Number of bytes received
+	           3600.0 : Last data transmit rate
+	           5400.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -56 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -50 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               33 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               32 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:0b : STA MAC
+	              141 : STA ID
+	            44463 : HW Number of packets transmitted
+	            96203 : HW Number of packets received
+	          2906184 : HW Number of bytes sent successfully
+	          1097767 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	            100.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -64 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -55 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               19 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               73 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:0f : STA MAC
+	              145 : STA ID
+	            21257 : HW Number of packets transmitted
+	           184953 : HW Number of packets received
+	           940238 : HW Number of bytes sent successfully
+	          5415966 : HW Number of bytes received
+	           8670.0 : Last data transmit rate
+	           6500.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -44 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -42 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               46 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               45 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:04 : STA MAC
+	              131 : STA ID
+	         10858958 : HW Number of packets transmitted
+	         13578752 : HW Number of packets received
+	      10433913712 : HW Number of bytes sent successfully
+	        680143819 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                5 : Air Time Used by RX/TX to/from STA [%]
+	          5169582 : Efficiency of used air time [bytes/sec]
+	              -32 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -31 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               43 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               42 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:09 : STA MAC
+	              138 : STA ID
+	            13491 : HW Number of packets transmitted
+	           534229 : HW Number of packets received
+	          1901748 : HW Number of bytes sent successfully
+	           794754 : HW Number of bytes received
+	           1100.0 : Last data transmit rate
+	           4800.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -75 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -83 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               22 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               13 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:0a : STA MAC
+	              139 : STA ID
+	            13914 : HW Number of packets transmitted
+	           553465 : HW Number of packets received
+	          1954108 : HW Number of bytes sent successfully
+	           820830 : HW Number of bytes received
+	           1100.0 : Last data transmit rate
+	           5400.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -53 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -58 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               38 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               36 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:06 : STA MAC
+	              133 : STA ID
+	          1091429 : HW Number of packets transmitted
+	          1138404 : HW Number of packets received
+	        127304728 : HW Number of bytes sent successfully
+	        301427177 : HW Number of bytes received
+	           8670.0 : Last data transmit rate
+	           6500.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -57 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -62 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               36 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               32 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:07 : STA MAC
+	              134 : STA ID
+	           134630 : HW Number of packets transmitted
+	           180529 : HW Number of packets received
+	         15540852 : HW Number of bytes sent successfully
+	         37034908 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -44 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -49 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               40 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               40 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:08 : STA MAC
+	              136 : STA ID
+	           595015 : HW Number of packets transmitted
+	           671428 : HW Number of packets received
+	         72066836 : HW Number of bytes sent successfully
+	         82477678 : HW Number of bytes received
+	           6500.0 : Last data transmit rate
+	           5200.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -79 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -76 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               18 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               21 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:0e : STA MAC
+	              135 : STA ID
+	           142482 : HW Number of packets transmitted
+	           155311 : HW Number of packets received
+	         18273359 : HW Number of bytes sent successfully
+	         12936364 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -72 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -74 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               25 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               23 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:03 : STA MAC
+	              130 : STA ID
+	         10996821 : HW Number of packets transmitted
+	         15370168 : HW Number of packets received
+	      16563210588 : HW Number of bytes sent successfully
+	        661739007 : HW Number of bytes received
+	           6500.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                2 : Air Time Used by RX/TX to/from STA [%]
+	          2813773 : Efficiency of used air time [bytes/sec]
+	              -67 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -72 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               30 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               24 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:01 : STA MAC
+	              128 : STA ID
+	            30870 : HW Number of packets transmitted
+	            35147 : HW Number of packets received
+	          8765333 : HW Number of bytes sent successfully
+	          7942907 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -35 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -39 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               36 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               36 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:02 : STA MAC
+	              129 : STA ID
+	           117569 : HW Number of packets transmitted
+	           181550 : HW Number of packets received
+	         25409432 : HW Number of bytes sent successfully
+	         24884548 : HW Number of bytes received
+	           7220.0 : Last data transmit rate
+	           7220.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	              -57 : Short-term RSSI average per antenna [dBm] [0]
+	             -128 : Short-term RSSI average per antenna [dBm] [1]
+	              -60 : Short-term RSSI average per antenna [dBm] [2]
+	             -128 : Short-term RSSI average per antenna [dBm] [3]
+	               22 : Signal to Noise ratio per antenna [dB] [0]
+	                0 : Signal to Noise ratio per antenna [dB] [1]
+	               23 : Signal to Noise ratio per antenna [dB] [2]
+	                0 : Signal to Noise ratio per antenna [dB] [3]
+

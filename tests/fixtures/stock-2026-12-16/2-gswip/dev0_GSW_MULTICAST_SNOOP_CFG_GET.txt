@@ -1,0 +1,17 @@
+$ switch_cli dev=0 GSW_MULTICAST_SNOOP_CFG_GET
+GSW_MULTICAST_SNOOP_CFG_GET
+Returned values:
+----------------
+	                              eIGMP_Mode:	0
+	                                 bIGMPv3:	FALSE
+	                              bCrossVLAN:	FALSE
+	                            eForwardPort:	0
+	                          nForwardPortId:	0
+	                         nClassOfService:	0
+	                                 nRobust:	3
+	                          nQueryInterval:	100 (0x64)
+	                 eSuppressionAggregation:	2
+	                              bFastLeave:	FALSE
+	                         bLearningRouter:	FALSE
+	                   bMulticastUnknownDrop:	FALSE
+	                       bMulticastFIDmode:	FALSE

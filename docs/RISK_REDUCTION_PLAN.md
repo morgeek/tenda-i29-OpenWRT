@@ -37,6 +37,7 @@ real install with 7. Item 6 runs in parallel at any time.
 
 **Run on the router on 2026-12-16: all six blocks passed, see [`RAM_TRIAL_2026-12-16.md`](RAM_TRIAL_2026-12-16.md).**
 Follow-up read-only tests the same day ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md)): **the full install does not fit in `/overlay` with the new `busybox`** (about 1,192 KiB needed, 1,124 KiB free), and `overlay_guard.sh` does not count the CI-built packages yet. One 6.12 device-tree interrupt was wrong and is fixed.
+A second read-only series ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md)) captured real stock outputs as test fixtures and measured the RAM: **128 MiB, nothing hidden**.
 
 Every file of the block is staged in `/tmp` and **bind-mounted** over the router's file. Before the first block, `/etc` is replaced by a
 RAM copy, so `uci commit`, passwords, crontabs and every other config change also stay in RAM. A reboot undoes everything.
@@ -107,7 +108,8 @@ not need PoE power: with the router powered by its own adapter, a plain Ethernet
 If the i29 can only be powered through PoE, this does not apply, and the clip (action 1) settles G2 instead. Runbook:
 [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
 
-**Then (read-only first):** real DRAM size from U-Boot's console once UART exists (axis A3), env copy B, and the ideas of axes A4–A8.
+**Then (read-only first):** env copy B, and the ideas of axes A4–A8. The DRAM size (axis A3) is settled: 128 MiB, measured on
+2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md#7-dram-size)).
 
 ## 5. Track C — Linux 6.12: from 30–40 % to ~50–60 %
 

@@ -1,0 +1,306 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=1 GSW_PORT_CFG_GET nPortId=$p; done
+### port 0
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 0
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 0
+	 bMulticastUnknownDrop	= 0
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 0
+	 bAging					= 1
+	 bLearning				= 1
+	 bLearningMAC_PortLock	= 0
+	 nLearningLimit			= 255
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 1
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 1
+	 eEnable				= 0
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 2
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 2
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 3
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 3
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 4
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 4
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 5
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 5
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 6
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 6
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 7
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 7
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 8
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 8
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 9
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 9
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 10
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 10
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 11
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 11
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 12
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 12
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 13
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 13
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 14
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 14
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 2
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0### port 15
+GSW_PORT_CFG_GET
+
+	 ePortType				= 0
+	 nPortId				= 15
+	 eEnable				= 1
+	 bUnicastUnknownDrop	= 1
+	 bMulticastUnknownDrop	= 1
+	 bReservedPacketDrop	= 0
+	 bBroadcastDrop			= 1
+	 bAging					= 1
+	 bLearning				= 0
+	 bLearningMAC_PortLock	= 1
+	 nLearningLimit			= 0
+	 bMAC_SpoofingDetection	= 0
+	 eFlowCtrl				= 4
+	 ePortMonitor			= 0
+	 bIfCounters			= 0
+	 nIfCountStartIdx		= 0
+	 eIfRMONmode			= 0

@@ -110,7 +110,7 @@
   var fleetPeers = [{ id: '192.168.1.8:443', name: 'Studio AP', host: '192.168.1.8', port: 443, has_token: true, has_pin: true }, { id: '192.168.1.7:443', name: 'Attic AP', host: '192.168.1.7', port: 443, has_token: true, has_pin: false }];
   var auditRows = [{ ts: nowSec - 120, action: 'setRadioConfig', detail: 'band=24g ch=11 ht=VHT20 tx=14' }];
   var knownMacs = ['a4:83:e7:11:22:33'];
-  var steering = { enable: true, en_btm: true, dot11r: true, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
+  var steering = { enable: true, en_btm: true, dot11r: false, dot11k: false, lrssi_5: -75, lrssi_2: -67, rssi_delta: 7, td_enable: true, td_rssi_5g: -75 };
   var wifiSched = { enabled: false, target: 'guest', off_hour: 0, on_hour: 7 };
   var radioCfg = {
     '5g': { channel: '36', htmode: 'VHT80', txpower: 16, min_txpower: 8, max_txpower: 16, country: 'FR', disabled: false },
@@ -224,7 +224,7 @@
       return { ok: true, count: knownMacs.length };
     }
     if (obj === 'i29pro' && method === 'setBandSteering') {
-      steering = { enable: !!args.enable, en_btm: !!args.en_btm, dot11r: steering.dot11r, lrssi_5: args.lrssi_5 || -75, lrssi_2: args.lrssi_2 || -67, rssi_delta: args.rssi_delta || 7, td_enable: steering.td_enable, td_rssi_5g: steering.td_rssi_5g };
+      steering = { enable: !!args.enable, en_btm: !!args.en_btm, dot11r: steering.dot11r, dot11k: steering.dot11k, lrssi_5: args.lrssi_5 || -75, lrssi_2: args.lrssi_2 || -67, rssi_delta: args.rssi_delta || 7, td_enable: steering.td_enable, td_rssi_5g: steering.td_rssi_5g };
       return { ok: true };
     }
     if (obj === 'i29pro' && method === 'setWifiSchedule') {

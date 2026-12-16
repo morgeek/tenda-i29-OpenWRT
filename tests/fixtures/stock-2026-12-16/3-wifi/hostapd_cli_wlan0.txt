@@ -1,0 +1,148 @@
+$ for c in status get_config driver_flags get_hw_features radio_info get_dfs_stats get_restricted_chan get_failsafe_chan acs_report log_level get_blacklist; do echo; echo "### hostapd_cli -i wlan0 $c"; hostapd_cli -i wlan0 $c; done; for b in wlan0 wlan0.1; do for c in get_mesh_mode get_vendor_elements; do echo "### $c $b"; hostapd_cli -i wlan0 $c $b; done; done
+
+### hostapd_cli -i wlan0 status
+state=ENABLED
+phy=phy0
+freq=2462
+num_sta_non_erp=0
+num_sta_no_short_slot_time=8
+num_sta_no_short_preamble=0
+olbc=0
+num_sta_ht_no_gf=13
+num_sta_no_ht=3
+num_sta_ht_20_mhz=11
+num_sta_ht40_intolerant=0
+olbc_ht=0
+ht_op_mode=0x17
+cac_time_seconds=0
+cac_time_left_seconds=N/A
+channel=11
+secondary_channel=0
+ieee80211n=1
+ieee80211ac=0
+ieee80211ax=1
+beacon_int=100
+dtim_period=2
+ht_caps_info=18ed
+ht_mcs_bitmask=ffff0000010000000000
+supported_rates=02 04 0b 16 0c 12 18 24 30 48 60 6c
+max_txpower=30
+bss[0]=wlan0
+bssid[0]=02:00:00:aa:00:04
+ssid[0]=<ssid>
+beacon_int[0]=100
+beacon_set_done[0]=1
+num_sta[0]=0
+bss[1]=wlan0.1
+bssid[1]=02:00:00:aa:00:03
+ssid[1]=<ssid>
+beacon_int[1]=100
+beacon_set_done[1]=1
+num_sta[1]=16
+
+### hostapd_cli -i wlan0 get_config
+bssid=02:00:00:aa:00:04
+ssid=<ssid>
+wps_state=disabled
+
+### hostapd_cli -i wlan0 driver_flags
+00000400D362D1E0:
+SME
+AP
+SET_KEYS_AFTER_ASSOC_DONE
+HT_2040_COEX
+AP_TEARDOWN_SUPPORT
+SANE_ERROR_CODES
+OFFCHANNEL_TX
+DEAUTH_TX_STATUS
+PROBE_RESP_OFFLOAD
+AP_UAPSD
+AP_MLME
+SAE
+RADAR
+QOS_MAPPING
+AP_CSA
+SUPPORT_FILS
+
+### hostapd_cli -i wlan0 get_hw_features
+Allowed channel: mode=1 chan=1 freq=2412 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=2 freq=2417 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=3 freq=2422 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=4 freq=2427 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=5 freq=2432 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=6 freq=2437 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=7 freq=2442 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=8 freq=2447 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=9 freq=2452 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=10 freq=2457 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=11 freq=2462 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=12 freq=2467 MHz max_tx_power=30 dBm
+Allowed channel: mode=1 chan=13 freq=2472 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=1 freq=2412 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=2 freq=2417 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=3 freq=2422 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=4 freq=2427 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=5 freq=2432 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=6 freq=2437 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=7 freq=2442 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=8 freq=2447 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=9 freq=2452 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=10 freq=2457 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=11 freq=2462 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=12 freq=2467 MHz max_tx_power=30 dBm
+Allowed channel: mode=0 chan=13 freq=2472 MHz max_tx_power=30 dBm
+
+### hostapd_cli -i wlan0 radio_info
+Name=wlan0
+HostapdEnabled=1
+TxEnabled=1
+Channel=11
+BytesSent=7181839689
+BytesReceived=27789786592
+PacketsSent=29594601
+PacketsReceived=33041143
+ErrorsSent=0
+ErrorsReceived=0
+DiscardPacketsSent=0
+DiscardPacketsReceived=4598
+PLCPErrorCount=UNKNOWN
+FCSErrorCount=0
+InvalidMACCount=UNKNOWN
+PacketsOtherReceived=UNKNOWN
+Noise=-94
+BSS load=1
+TxPower=20.00
+RxAntennas=2
+TxAntennas=2
+Freq=2462
+OperatingChannelBandwidt=20
+Cf1=2462
+Dfs_chan=0
+
+### hostapd_cli -i wlan0 get_dfs_stats
+Sub Band DFS configured counter value 0
+Sub Band DFS current counter value 0
+Radar detection history, last 50 radar detections:
+
+### hostapd_cli -i wlan0 get_restricted_chan
+
+### hostapd_cli -i wlan0 get_failsafe_chan
+UNSPECIFIED
+
+### hostapd_cli -i wlan0 acs_report
+
+### hostapd_cli -i wlan0 log_level
+Current level: INFO
+Timestamp: 0
+
+### hostapd_cli -i wlan0 get_blacklist
+wlan0
+wlan0.1
+### get_mesh_mode wlan0
+mesh_mode=fAP (0)
+### get_vendor_elements wlan0
+vendor_elements=DD050009860100
+### get_mesh_mode wlan0.1
+mesh_mode=fAP (0)
+### get_vendor_elements wlan0.1
+vendor_elements=DD050009860100

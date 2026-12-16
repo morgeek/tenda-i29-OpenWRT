@@ -1,7 +1,8 @@
 # Hardware map — Tenda i29 V1.0 (2026-12-14)
 
 Consolidated from: the live device tree (`/sys/firmware/fdt`, decompiled: [`raw/2026-12-14/i29.dts`](raw/2026-12-14/i29.dts)), a
-read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md)),
+read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md)), the live read-only tests of
+2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md): RAM size, switches, Wi-Fi, kernel, PPA, calibration format),
 the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC filing of the OEM twin
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
 rebadge — photos in [`../i29-pcb-photos/`](../i29-pcb-photos/)) and Tenda's datasheet. RAM and
@@ -12,7 +13,7 @@ kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_M
 ```
                      +------------------------------ GRX350 SoC (BGA, marking S0403N02 / SLMQ3) ---------------------------+
  W25Q128 16 MiB  <---| SPI @25 MHz                         MIPS interAptiv 2c x 2t, 800 MHz at boot                     |
- DDR (256/512?)  <---| DDR @666 MHz                          VPE0-2: Linux 4.9.206   VPE3: MPE firmware (PPA offload)    |
+ DDR 128 MiB     <---| DDR @666 MHz                          VPE0-2: Linux 4.9.206   VPE3: MPE firmware (PPA offload)    |
  UART ttyLTQ0    <---| 0x16600000, 115200 8N1 (J4 pads)     EIP97 crypto, 2 x USB (unused), watchdog (30 s, Linux)       |
                      |                                                                                                    |
  PoE socket  <-------| GSWIP-L port 5 / PHY 5  (eth0_4)  <- only port U-Boot brings up (network recovery path)            |
@@ -33,7 +34,7 @@ kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_M
 |---|---|---|---|
 | SoC | Intel/Lantiq **GRX350**, BGA (ball rows A–AC visible), marking `S0403N02` / `SLMQ3`; DT model `EASY350 ANYWAN (GRX350)` | photos 3–4, DT | high |
 | CPU | GRX500 rev 1.2, interAptiv, 2 cores × 2 threads, `cpu_clk=800000000` (OPP table 150/600/800 MHz; the 1 GHz figure is the PLL output, not a CPU clock), L1 32+32 KiB, L2 256 KiB; 3 VPEs for Linux, VPE3 runs the MPE (PPA) firmware `mpe_fw_be.img` | `/proc/cpuinfo`, DT | high |
-| RAM | DT declares 480 MiB @512 MiB (reference-board leftover); U-Boot hard-codes 224 MiB (`initdram` → `0x0e000000`, env `mem=224M`); kernel gets `mem=128M@512M` (~119 MB visible incl. 32 MiB CMA). Physical size **≥ 256 MiB** (power of two above U-Boot's 224 MiB); **512 MiB not excluded** (480 = 512 − 32 on the reference board). The kernel does not probe it (`User-defined physical RAM map: 08000000 @ 20000000`); all Linux, CBM (`0x25c00000`, `0x26e00000`) and Wi-Fi buffers sit in the first 128 MiB. Only the DDR marking settles it | DT, U-Boot, boot log | certain ≥ 224 MiB; size unknown |
+| RAM | **128 MiB physical DDR (measured 2026-12-16).** Read-only `/dev/mem` samples above `0x27FFFFFF` return the same words as the first 128 MiB (7 comparisons at +128, +256 and +384 MiB): the address space wraps every 128 MiB. DT declares 480 MiB (reference-board leftover); U-Boot hard-codes 224 MiB (`initdram` → `0x0e000000`, env `mem=224M`), which is wrong for this board; kernel gets `mem=128M@512M` (~119 MB visible incl. 32 MiB CMA), which is all the RAM there is. Never boot with `mem=224M`: everything above 128 MiB aliases RAM already in use. See [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md) | `/dev/mem` aliasing, DT, U-Boot, boot log | high (aliasing measured; chip marking not read) |
 | Flash | **Winbond W25Q128**, 16 MiB SPI NOR, 64 KiB erase, 25 MHz (`m25p80 spi32766.1: w25q128 (16384 Kbytes)`). DT NAND partitions are unused leftovers | boot log, DT | high |
 | Wi-Fi | **One** dual-band WAVE600 chip (WAV654 class: concurrent 2+2 2.4/5 GHz, PCIe Gen2/3 x1/x2, MRQFN 15×16 mm). Boot log: chip ID `0x0910` rev A1, card type `0x61` rev E, dual-band 2×2 + 2×2, antennas 0/2 = 2.4 GHz and 1/3 = 5 GHz, "dual PCI mode ON". Both `phy0` (2.4) and `phy1` (5) hang off `0000:01:00.0`; `0001:01:00.0` (same ID) is its second link with no netdev | boot log, sysfs, Intel product brief | high |
 | Wi-Fi FW | `FW_WLAN6.1.1.72_CAE_20201204`, gen6b "B", ThreadX on ARC; driver `mtlk` 6.1.0 | `/lib/firmware`, strings | high |
@@ -54,8 +55,8 @@ bands.
 
 ## Open questions
 
-1. Exact DDR size (256 or 512 MiB): DDR chip marking under the shield, or memory-controller
-   registers (not read).
+1. ~~Exact DDR size~~: **128 MiB**, measured by address aliasing on 2026-12-16. The DDR chip marking and
+   memory-controller registers were not read (optional cross-check).
 2. U-Boot version is not passed to the kernel (`ubootver=` empty); PCIe link speed: 5 GT/s x1 on both links (live config space, 2026-12-16).
 3. Which SSO outputs are actually wired.
 

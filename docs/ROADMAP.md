@@ -14,6 +14,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | A kernel U-Boot can load | **Solved off-device:** 1,878,554 B, 218,598 B under the 2 MiB limit. The real U-Boot loads it from flash in the emulator | — | No |
 | Wi-Fi 6 on both bands | `gen6b` driver patch compiles | Bring-up on the real chip (about 3 weeks estimated). The stock driver serves both bands from the first PCIe link's interrupt. Every firmware file the driver asks for is on the i29 | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
+| Memory | The i29 has 128 MiB, all of it declared in the device tree | Memory used by 6.12, the Wi-Fi firmware buffers and the Pro stack together: not measured | First measure: no |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
 | The `main` features on the new OS | Pro stack built for 4.9.206 | First inventory done ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)): 32 of 68 back-end methods have no stock dependency found, 14 share one helper, 22 need their own port | **No** for the inventory and most of the port |
 | A recovery path proven before the first flash (G2) | Listener proven by emulation | Live handshake, or an SPI clip backup | Yes |
@@ -62,7 +63,7 @@ Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rul
 
 The actions below are ranked by gain in [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTION_PLAN.md). T15 can now start with a RAM-only trial, block by block (`tools/ram_trial.sh`): nothing is written to flash and a reboot undoes it.
 
-1. **T15**, the hardware session (checklist in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) §4).
+1. **T15**, the hardware session: step-by-step runbook in [`HARDWARE_SESSION_T15.md`](HARDWARE_SESSION_T15.md). It is the only thing left before PR #2 can go to `main`.
 2. **SPI backup with a SOIC-8 clip** (axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)): recommended before any write below the kernel.
 3. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps). It erases nothing.
 4. **Full `mtd0..mtd8` dump** for T22: read twice from Linux on 2026-12-16, identical ([report](READONLY_TESTS_2026-12-16.md), test 3). The files are on the maintainer's Mac: keep a second copy elsewhere.

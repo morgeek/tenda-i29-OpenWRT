@@ -1516,7 +1516,11 @@
       if (sb2) {
         clearEl(sb2);
         sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
-        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-neutral' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
+        // Real state read from hostapd, not the steerd setting; '-' when the router cannot tell.
+        if ($('nr-off')) $('nr-off').hidden = st.dot11k !== false;
+        [['802.11r', st.dot11r], ['802.11k', st.dot11k]].forEach(function (x) {
+          sb2.appendChild(ce('span', 'badge ' + (x[1] ? 'badge-neutral' : ''), x[0] + ': ' + (x[1] == null ? '-' : (x[1] ? 'ON' : 'OFF'))));
+        });
         sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
       }
       if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;

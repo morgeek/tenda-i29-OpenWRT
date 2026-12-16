@@ -1,0 +1,9 @@
+Interface wlan2.1
+	ifindex 20
+	wdev 0x100000002
+	addr 02:00:00:aa:00:01
+	ssid <ssid>
+	type AP
+	wiphy 1
+	channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz
+	txpower 23.00 dBm

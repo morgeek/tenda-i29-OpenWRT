@@ -70,13 +70,13 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-15.
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-16.
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T15 | Hardware validation of PR #2 and of the M6 packages | device | M | **open**, human 🔌 |
+| T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
-| T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **in progress**: checker, 5/5 synthetic cases, JFFS2 path/size scan and restore report complete; paired reads/overlay tar are absent and Q5 boot validation needs hardware |
+| T25 | Run the real WAV600 calibration parser (iwlwav-dev) on the i29 calibration file, off the router | research + tool | M | **open**, agent (synthetic test in git), real file run by the maintainer |
 | T24 | `i29acme`: keep the domain key across ACME renewals, so fleet pins stay valid | i29acme | S | **open**, low priority, needs a maintainer decision (same key for longer, or a new pin every ~60 days) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
@@ -88,6 +88,9 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 | T01–T06, T08, T09, T11–T13, T17–T20 | Done and merged (`26bc530`, `46766cd`, lead fixes `fd8ba06`, `1559396`). Left undecided in T17: the hotplug `move` event, which needs the device ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) T4). |
 | T10 | Done (`a66288e`): every Prometheus label is escaped. Reviewed; unit tests and the MIPS CI build pass. |
 | T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware check in T15. |
+| T22 | Done (2026-12-16): manifest, decoding, restore matrix, then two identical reads of every partition and an `/overlay` backup ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3). The device tree check on a booted 6.12 belongs to M7. |
+| T26 | **Closed without a join test** (2026-12-16): the stock driver drops client frames sent to `wlan0`/`wlan2` ([report §8](LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)). |
+| T27 | Done (2026-12-16): 802.11r stays off (the stock script uses a public key between access points), 802.11k can be enabled if wanted ([report §9](LIVE_READONLY_2026-12-16.md#9-80211r-and-80211k-task-t27)). `/pro/` shows the real state. |
 | T23 | Done (`7fbc3cb`, run on 2026-12-15): on the factory rootfs under QEMU, `uclient-fetch` refuses an unknown CA and accepts it once added to the shipped bundle, so the whole bundle is parsed. The `d445be6` patch is not needed. |
 | T07 | **Closed, not feasible with the stock modules** (2026-12-15). The device inventory ([`raw/2026-12-14/inventory_03_modules.txt`](raw/2026-12-14/inventory_03_modules.txt)) lists `xt_limit.ko` but neither `xt_hashlimit.ko` nor `xt_recent.ko`. The global SSH limit stays. |
 | T21 | Done (PR #3): [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), verdict *plausible*. The live handshake is a maintainer action, tracked in roadmap M7 (gate G2). |
@@ -97,12 +100,14 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 ## 4. Task details
 
 ### T15 — Hardware validation 🔌 (human)
+**Follow [`HARDWARE_SESSION_T15.md`](HARDWARE_SESSION_T15.md)**: it orders the items below and says when to stop. The lists stay here to be ticked from its report.
+
 Everything below is CI-green but has **never been installed on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
 
 **RAM trial of 2026-12-16** ([report](RAM_TRIAL_2026-12-16.md)): in RAM only, it covered the `/overlay` backup with its SHA-256, the `i29acme 1.1.2` and `ubus_rpc_session` report lines, `uclient-fetch` with the new `ca-bundle`, and in part the web stack, `startIperf3`, `busybox` and failsafe items (failsafe files listed only). The boxes stay unticked until the real install; everything else below is untested.
 
 **Before anything is installed (read-only, no flash write)**
-- [ ] `deploy_pro_stack.sh … --check` passes on the router (estimate from `main`: about 672 KiB needed + 256 KiB reserve, 1,128 KiB free at the last measurement)
+- [ ] `deploy_pro_stack.sh … --check` passes on the router (2026-12-16 with `overlay_guard.sh` at 140 %: base 821 KiB needed, 1,124 KiB free; install **without** `--with-optional`, see [`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md))
 - [ ] `cat /lib/preinit/*failsafe* /etc/rc.button/failsafe; type system; ls -l $(which system firstboot)`: tells whether failsafe gives any access without a serial cable, and what the 5 s reset really does
 - [ ] `/overlay` backup copied to the PC and its SHA-256 computed there ([procedure](PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro))
 
@@ -117,6 +122,10 @@ Everything below is CI-green but has **never been installed on the router**. Run
 - [ ] Re-run `deploy_pro_stack.sh` on a hardened box: `PasswordAuth` stays `off`, `*-opkg` files appear
 - [ ] After `harden_pro.sh`: SSH works from the LAN (`br-lan`), refused from a guest SSID
 
+**After the real install (each step needs the maintainer's go-ahead)**
+- [ ] `verify_on_device.sh` report pasted in PR #2 (RAM trial gave 30 OK / 0 KO)
+- [ ] One reboot: everything comes back alone (SSH, `/pro/`, both radios, i29prod); `/overlay` still matches the post-install listing
+
 **M6 packages committed in `packages/`**
 - [ ] Web stack (uhttpd, rpcd, libraries): LuCI login, `/pro/`, 2FA, Wi-Fi pages
 - [ ] `ca-bundle` 20261203: `uclient-fetch -O /dev/null https://letsencrypt.org/` succeeds **without** `--no-check-certificate`
@@ -129,11 +138,10 @@ Everything below is CI-green but has **never been installed on the router**. Run
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
 Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA, new web stack, overlay use) after T15.
 
-### T22 — Full dump: preservation, decoding and remaining questions
-- **Files:** new `docs/FULL_DUMP_ANALYSIS.md`, new `tools/dump_check.py`, new `tests/test_dump_check.py`. The dump and everything extracted from it stay **outside** the repository; secrets and MACs are masked.
-- **Expected / acceptance:** everything in [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md). Q1–Q4 are already answered; what remains is the verified manifest, the per-device data inventory, the restore matrix, Q5–Q8, and the tool with a synthetic test.
-- **Current input:** `../mtd_backups_20261212/mtd0_full_16m.bin` is a full 16 MiB image; the matching `mtd1`–`mtd4`/`mtd8` slices and SHA-256 sidecar are present. The checker verifies them and produces a CRC-checked JFFS2 path/size inventory without reading file payloads. No `.a`/`.b` double reads or overlay tar are in the input.
-- **Current report:** [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) records the manifest, JFFS2 metadata inventory, calibration extraction sequence, static Q1–Q8 findings and restore matrix. Remaining work is limited to boot validation, paired captures and a contemporaneous overlay backup.
+### T25 — Calibration file through the real parser
+- **Why:** [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md) §6 says the open driver *should* accept `cal_wlan0.bin`, by reading its code only. Track C needs a real run.
+- **Files:** new `tools/wav600_cal_check/` (host build of the iwlwav-dev EEPROM/calibration parsing code with a minimal shim, no kernel), new `tests/test_wav600_cal_check.py` with a **synthetic** file built from the documented layout.
+- **Acceptance:** the synthetic file passes and a corrupted one fails with the same error as the driver would; the maintainer runs the tool on the real file on his Mac (the file never enters git) and pastes the verdict in the PR.
 
 ### T24 — ACME renewals and the fleet pin
 - **Files:** `src/acme/i29acme.c` (`generate_domain_key_and_csr`) + tests; rebuild and commit the `.ipk`.

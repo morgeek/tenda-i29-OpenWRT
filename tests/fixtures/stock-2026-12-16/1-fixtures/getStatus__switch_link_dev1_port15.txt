@@ -1,0 +1,14 @@
+GSW_PORT_LINK_CFG_GET
+Returned values:
+----------------
+)
+	                            bDuplexForce:	FALSE
+	                                 eDuplex:	0
+	                             bSpeedForce:	FALSE
+	                                  eSpeed:	1000 (0x3e8)
+	                              bLinkForce:	FALSE
+	                                   eLink:	0
+	                               eMII_Mode:	3
+	                               eMII_Type:	0
+	                                eClkMode:	0
+	                                    bLPI:	FALSE
