@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Offline tests of tools/hwtest/ (bench tests of 2026-12-19/20). No router, no serial port.
+
+- uart_check.py verdicts on synthetic captures;
+- the router-side shell snippets parse under a POSIX sh;
+- link_check.sh / button_watch.sh `fetch` summaries, with a fake ssh that runs commands locally;
+- an output folder inside a git repository is refused;
+- safety: nothing in tools/hwtest writes flash, memory, or asks for a factory reset.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HW = os.path.join(ROOT, "tools", "hwtest")
+sys.dont_write_bytecode = True
+sys.path.insert(0, HW)
+import uart_check  # noqa: E402
+
+fails = 0
+
+
+def check(cond, msg):
+    global fails
+    print(("ok   " if cond else "FAIL ") + msg)
+    if not cond:
+        fails += 1
+
+
+# ---- uart_check
+boot = (b"\r\nU-Boot 2016.07-INTEL-v-3.1.177 (Jan 01 2020)\r\nDRAM:  224 MiB\r\n"
+        b"Hit any key to stop autoboot:  5 \r\n## Booting kernel from Legacy Image at 80800000 ...\r\n"
+        b"Starting kernel ...\r\n[    0.000000] Linux version 4.9.206 (builder@host) #1 SMP\r\n") * 3
+check(uart_check.analyse(boot)["verdict"] == "TEXT", "boot log is TEXT")
+check("U-Boot banner" in uart_check.analyse(boot)["markers"], "U-Boot banner found")
+check("Linux banner" in uart_check.analyse(boot)["markers"], "Linux banner found")
+noise = bytes([0, 0, 0x7f, 0x13, 0, 0x80, 0xff, 0, 0x41, 0]) * 59  # like 2026-12-16: ~40-50 % 00, bursts
+check(uart_check.analyse(noise)["verdict"] == "NOISE", "contact noise is NOISE")
+check(uart_check.analyse(b"")["verdict"] == "EMPTY", "empty capture is EMPTY")
+garbage = bytes((i * 37 + 11) % 256 or 1 for i in range(5000))  # steady non-text bytes
+check(uart_check.analyse(garbage)["verdict"] == "WRONG_SPEED", "steady non-text is WRONG_SPEED")
+
+# ---- router-side snippets parse under sh
+sh = shutil.which("busybox")
+for name in ("link_check.sh", "button_watch.sh"):
+    src = open(os.path.join(HW, name)).read()
+    for body in re.findall(r"<<'EOF'\n(.*?)\nEOF", src, re.S):
+        cmd = [sh, "sh", "-n"] if sh else ["sh", "-n"]
+        r = subprocess.run(cmd, input=body, text=True, capture_output=True)
+        check(r.returncode == 0, "%s: router snippet parses (%s)" % (name, body.splitlines()[0][:40]))
+
+# ---- fake ssh: runs the remote command locally
+tmp = tempfile.mkdtemp()
+fakebin = os.path.join(tmp, "bin")
+os.mkdir(fakebin)
+with open(os.path.join(fakebin, "ssh"), "w") as f:
+    f.write('#!/bin/sh\n'
+            'for a in "$@"; do [ "$a" = "-O" ] && exit 0; done\n'
+            'last=""; for a in "$@"; do last="$a"; done\n'
+            'exec sh -c "$last"\n')
+os.chmod(os.path.join(fakebin, "ssh"), 0o755)
+out = os.path.join(tmp, "out")
+env = dict(os.environ, PATH=fakebin + ":" + os.environ["PATH"], I29_OUT=out,
+           I29_SOCK=os.path.join(tmp, "sock"), I29_TARGET="fake")
+
+with open("/tmp/i29-button.log", "w") as f:
+    f.write("start Sat Dec 19 10:00:00 CET 2026 for 120 s, usleep 200000\n"
+            "100.10 reg=0x20000c14 bit2=1 debugfs=hi green=1\n"
+            "104.30 reg=0x20000c10 bit2=0 debugfs=lo green=1\n"
+            "105.90 reg=0x20000c14 bit2=1 debugfs=hi green=1\n"
+            "106.10 reg=0x20000c14 bit2=1 debugfs=hi green=0\n"
+            "111.00 reg=0x20000c10 bit2=0 debugfs=lo green=0\n"
+            "112.20 reg=0x20000c14 bit2=1 debugfs=hi green=0\n"
+            "end Sat Dec 19 10:02:00 CET 2026\n")
+r = subprocess.run([os.path.join(HW, "button_watch.sh"), "fetch"], env=env, capture_output=True, text=True)
+check(r.returncode == 0, "button_watch fetch runs")
+check("held 1.6 s" in r.stdout and "held 1.2 s" in r.stdout, "button presses measured (1.6 s, 1.2 s)")
+check("0x20000c10" in r.stdout, "pressed register value shown")
+
+with open("/tmp/i29-linkwatch.log", "w") as f:
+    f.write("start\n"
+            "10:00:00 up=100 eth1=1/100/full/chg2/err0 eth0_4=0/-/-/chg0/err0\n"
+            "10:00:30 up=130 eth1=0/-/-/chg3/err0 eth0_4=0/-/-/chg0/err0\n"
+            "10:00:40 up=140 eth1=1/1000/full/chg4/err0 eth0_4=1/1000/full/chg1/err0\n"
+            "end\n")
+r = subprocess.run([os.path.join(HW, "link_check.sh"), "fetch"], env=env, capture_output=True, text=True)
+check(r.returncode == 0, "link_check fetch runs")
+check("eth1: carrier_changes seen: 2 3 4 ; speeds while up: 100 1000" in r.stdout, "LAN0 summary right")
+check("eth0_4: carrier_changes seen: 0 1 ; speeds while up: 1000" in r.stdout, "LAN1 summary right")
+for p in ("/tmp/i29-button.log", "/tmp/i29-linkwatch.log"):
+    os.remove(p)
+
+# output folder inside a git work tree is refused
+env_in = dict(env, I29_OUT=os.path.join(ROOT, "tmp-hwtest-out"))
+r = subprocess.run([os.path.join(HW, "link_check.sh"), "fetch"], env=env_in, capture_output=True, text=True)
+check(r.returncode != 0 and "inside a git repository" in r.stderr, "output inside the repository refused")
+shutil.rmtree(os.path.join(ROOT, "tmp-hwtest-out"), ignore_errors=True)
+shutil.rmtree(tmp)
+
+# ---- safety: no flash or memory write, no reset, no data frames
+forbidden = [r"mem\b[^\n]*-w", r"\bmtd\s+(write|erase)", r"flash_erase", r"firstboot", r"jffs2reset",
+             r"system reset", r"\breboot\b", r"of=/dev/", r"> */dev/mtd", r"uboot_env", r"fw_setenv",
+             r"0x5252[^\n]*send", r"--with-data"]
+for name in sorted(os.listdir(HW)):
+    if not os.path.isfile(os.path.join(HW, name)):
+        continue
+    text = open(os.path.join(HW, name)).read()
+    code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+    hits = [p for p in forbidden if re.search(p, code)]
+    check(not hits, "%s has no write/reset command %s" % (name, hits or ""))
+probe = open(os.path.join(ROOT, "tools", "tenda_probe.py")).read()
+check("TYPE_REQUEST = 1" in probe and "build_request" in probe and "def build_data" not in probe,
+      "tenda_probe.py can only build the type 1 request")
+
+print("\n%d failure(s)" % fails)
+sys.exit(1 if fails else 0)
