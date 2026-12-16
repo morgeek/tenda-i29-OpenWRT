@@ -31,7 +31,7 @@ Also read: output `+0x00` = `0x20000810`, direction `+0x08` = `0x20000818` (bits
 - The SoC pull-up of pin 34 is off and the pin reads 1, so something on the board most likely holds it high. That is good for the guard,
   which does not set a pull-up.
 - **The factory reset needs 8 s, not 5 s.** `/etc/rc.button/reset` returns 8 to procd, on the router and in this repository.
-  [`DELIVERED.md`](DELIVERED.md), [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md) and [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) say 5 s.
+  [`DELIVERED.md`](DELIVERED.md), [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md) and [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) said 5 s (corrected in the same PR).
   It starts at 8 s **while the button is still held**: releasing after that does not stop it.
 
 | Held, stock system running | Effect today |
