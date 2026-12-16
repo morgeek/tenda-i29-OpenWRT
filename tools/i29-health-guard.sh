@@ -7,6 +7,58 @@ ALERT=0
 HW_ONLY=0
 [ "${1:-}" = "--hw-only" ] && HW_ONLY=1
 
+# True when something on the internet answers. Uses the pings i29prod already makes every few
+# seconds, and sends its own only when that result is missing, old or negative.
+internet_up() {
+	_pf="/tmp/i29_ping.txt"
+	_age=$(( $(date +%s) - $(date -r "$_pf" +%s 2>/dev/null || echo 0) ))
+	if [ "$_age" -ge 0 ] && [ "$_age" -lt 90 ] &&
+	   sed '1,/---PING_SPLIT---/d' "$_pf" 2>/dev/null | grep -q ' [1-9][0-9]* packets received'; then
+		return 0
+	fi
+	for _h in 1.1.1.1 9.9.9.9 8.8.8.8; do
+		ping -c 1 -W 2 "$_h" >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+
+led_trigger() { sed -n 's/.*\[\(.*\)\].*/\1/p' "$LED/trigger" 2>/dev/null; }
+
+# An LED switched off by the night schedule, the button or the dashboard stays off.
+led_is_off() { [ "$(led_trigger)" = "none" ] && [ "$(cat "$LED/brightness" 2>/dev/null)" = "0" ]; }
+
+# SYSTEM LED (green_led in Linux, white on the i29): solid with internet, blinking without.
+# The kernel makes it blink from power-on, so it also turns solid at the end of a normal boot.
+led_internet() {
+	LED="/sys/class/leds/green_led"
+	_cnt="/tmp/i29_led_net.fails"
+	[ -w "$LED/trigger" ] || return 0
+	led_is_off && { rm -f "$_cnt"; return 0; }
+	if internet_up; then
+		rm -f "$_cnt"
+		# Read again: the pings take time, and the night schedule may have run meanwhile
+		[ "$(led_trigger)" = "timer" ] || return 0
+		echo default-on > "$LED/trigger"
+		logger -t i29-health "Internet reachable: SYSTEM LED solid"
+		return 0
+	fi
+	_n=$(( $(cat "$_cnt" 2>/dev/null || echo 0) + 1 ))
+	echo "$_n" > "$_cnt"
+	# Two failures in a row, so that one lost ping does not make it blink
+	[ "$_n" -ge 2 ] || return 0
+	[ "$(led_trigger)" = "timer" ] && return 0
+	led_is_off && return 0
+	echo timer > "$LED/trigger"
+	echo 500 > "$LED/delay_on" 2>/dev/null || true
+	echo 500 > "$LED/delay_off" 2>/dev/null || true
+	logger -t i29-health "Internet unreachable: SYSTEM LED blinking"
+}
+
+if [ "${1:-}" = "--led" ]; then
+	led_internet
+	exit 0
+fi
+
 apply_hw_persistence() {
 	# 1c. Re-apply zero-drop nl80211 TX power limits from /etc/i29pro_txlimit (idempotent, zero flash writes)
 	if [ -s /etc/i29pro_txlimit ] && command -v iw >/dev/null 2>&1; then
@@ -109,6 +161,13 @@ if [ -f /etc/crontabs/root ] && grep -qE "$VENDOR_CRON_RE" /etc/crontabs/root 2>
 	logger -t i29-health "Stripped re-injected vendor cron entries"
 fi
 
+# 1b-bis. Make sure the SYSTEM LED is checked every minute (one flash write, only when the line is missing)
+if [ -f /etc/crontabs/root ] && ! grep -qF 'i29-health-guard.sh --led' /etc/crontabs/root 2>/dev/null; then
+	echo '* * * * * /usr/sbin/i29-health-guard.sh --led' >> /etc/crontabs/root
+	/etc/init.d/cron restart >/dev/null 2>&1 || true
+	logger -t i29-health "Added the SYSTEM LED check to cron"
+fi
+
 # 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)
 for svc in rpcd uhttpd dropbear i29prod msgd msgagent steerd; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then
@@ -178,7 +237,7 @@ if command -v ppacmd >/dev/null 2>&1; then
 	esac
 fi
 
-# 7. Hardware Red LED indicator (never touches green_led or night stealth schedule)
+# 7. Hardware Red LED indicator (never touches green_led or night stealth schedule; green_led is led_internet above)
 if [ -w /sys/class/leds/red_led/trigger ]; then
 	if [ "$ALERT" = "1" ]; then
 		echo timer > /sys/class/leds/red_led/trigger 2>/dev/null || true
