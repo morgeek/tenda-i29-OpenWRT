@@ -735,12 +735,28 @@
     if (!list.length) { box.textContent = '—'; sub.textContent = '—'; return; }
     var anyUp = list.some(function (p) { return p.up; });
     var slow = list.some(function (p) { return p.up && p.speed < 1000; });
+    var nowSec = Date.now() / 1000;
+    // A drop in the last 24 h turns a working socket orange: the cable or the far port may be failing.
+    var recentDrop = function (p) { return (p.flaps || 0) > 0 && p.last_flap > 0 && (nowSec - p.last_flap) < 86400; };
+    var flapTxt = [];
     list.forEach(function (p) {
-      var cls = p.up ? (p.speed < 1000 ? 'badge-warn' : 'badge-ok') : (anyUp ? '' : 'badge-bad');
+      var cls = p.up ? ((p.speed < 1000 || recentDrop(p)) ? 'badge-warn' : 'badge-ok') : (anyUp ? '' : 'badge-bad');
       var txt = p.up ? fmtLinkSpeed(p.speed) + ' ' + p.duplex : t('link_none');
-      box.appendChild(ce('span', 'badge ' + cls, socketText(p.name) + ': ' + txt));
+      var badge = ce('span', 'badge ' + cls, socketText(p.name) + ': ' + txt);
+      if (p.flaps != null) badge.title = t('link_flaps_tip', { n: p.flaps });
+      box.appendChild(badge);
+      if (p.flaps > 0) {
+        var when = p.last_flap ? new Date(p.last_flap * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+        flapTxt.push(t('link_flaps', { sock: socketText(p.name), n: p.flaps, when: when }));
+      }
     });
     sub.textContent = t(!anyUp ? 'link_sub_down' : (slow ? 'link_sub_slow' : 'link_sub_ok'));
+    var fl = $('kpi-link-flaps');
+    if (fl) {
+      var counted = list.some(function (p) { return p.flaps != null; });
+      fl.textContent = flapTxt.length ? flapTxt.join(' · ') : (counted ? t('link_flaps_none') : '');
+      fl.className = 'kpi-sub' + (list.some(recentDrop) ? ' is-warn' : '');
+    }
   }
 
   function renderOverview(d) {
@@ -960,7 +976,7 @@
     }
     var names = getSavedNames(), staMap = {};
     (d.stations || []).forEach(function (s) { staMap[String(s.mac || '').toLowerCase()] = fmtClientHost(s.hostname); });
-    var kindMap = { sta_join: 'ev_sta_join', sta_leave: 'ev_sta_leave', band_move: 'ev_band_move', dhcp_srv: 'ev_dhcp_srv', arp_new: 'ev_arp_new', gw_flap: 'ev_gw_flap' };
+    var kindMap = { sta_join: 'ev_sta_join', sta_leave: 'ev_sta_leave', band_move: 'ev_band_move', dhcp_srv: 'ev_dhcp_srv', arp_new: 'ev_arp_new', gw_flap: 'ev_gw_flap', link_down: 'ev_link_down', link_up: 'ev_link_up' };
     evs.slice(0, 15).forEach(function (ev) {
       var tr = ce('tr');
       var dt = ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString() : '-';
@@ -968,7 +984,7 @@
       var tdK = ce('td'); tdK.dataset.label = t('th_event');
       var cls = ev.severity === 'critical' ? 'badge-bad' : (ev.severity === 'warn' ? 'badge-warn' : 'badge-neutral');
       tdK.appendChild(ce('span', 'badge ' + cls, kindMap[ev.kind] ? t(kindMap[ev.kind]) : (ev.kind || 'info')));
-      var det = String(ev.detail || '-');
+      var det = socketText(ev.detail || '-');
       det = det.replace(/([0-9a-f]{2}(?::[0-9a-f]{2}){5})/gi, function (m) {
         var low = m.toLowerCase(), nick = names[low] || staMap[low];
         return nick ? (nick + ' (' + low + ')') : m;

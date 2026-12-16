@@ -753,6 +753,47 @@ static void test_cpufreq_profile_helpers(void)
 	assert(strcmp(st.cpu_governor, "conservative") == 0);
 }
 
+static void test_port_flap_counter(void)
+{
+	struct port_flap f;
+
+	memset(&f, 0, sizeof(f));
+	/* A socket without cable at start-up is not a drop */
+	assert(port_flap_update(&f, false, 100, 1000) == 0);
+	assert(f.seen && !f.last_up && f.downs == 0 && f.last_down == 0);
+	/* Cable plugged in: link back, no drop counted */
+	assert(port_flap_update(&f, true, 110, 1010) == -1);
+	assert(f.downs == 0 && f.last_change == 110);
+	/* Same state: nothing changes */
+	assert(port_flap_update(&f, true, 120, 1020) == 0);
+	assert(f.last_change == 110);
+	/* Two drops */
+	assert(port_flap_update(&f, false, 130, 1030) == 1);
+	assert(f.downs == 1 && f.last_down == 1030 && f.last_change == 130);
+	assert(port_flap_update(&f, false, 140, 1040) == 0);
+	assert(port_flap_update(&f, true, 150, 1050) == -1);
+	assert(port_flap_update(&f, false, 160, 1060) == 1);
+	assert(f.downs == 2 && f.last_down == 1060);
+
+	/* Up at start-up, then a drop: counted */
+	memset(&f, 0, sizeof(f));
+	assert(port_flap_update(&f, true, 5, 500) == 0);
+	assert(port_flap_update(&f, false, 8, 508) == 1 && f.downs == 1);
+
+	/* refresh_ports() logs one live event per drop and per return */
+	memset(&g, 0, sizeof(g));
+	init_default_watch_if();
+	refresh_ports();            /* no switch_cli on the test host: both sockets read as down */
+	assert(g.port_flaps[0].seen && g.port_flaps[1].seen);
+	assert(g.live_ev_count == 0);
+	g.port_flaps[0].last_up = true;
+	refresh_ports();
+	assert(g.port_flaps[0].downs == 1 && g.port_flaps[1].downs == 0);
+	assert(g.live_ev_count == 1);
+	assert(strcmp(g.live_events[0].kind, "link_down") == 0);
+	assert(strstr(g.live_events[0].detail, "eth1") != NULL);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -771,6 +812,7 @@ int main(void)
 	test_passive_arp_parser();
 	test_ipv6_neigh_prefer_global();
 	test_gswip_ioctl_decoders();
+	test_port_flap_counter();
 	test_ppa_session_and_mpe_parsers();
 	test_ndr_arp_spoof_detector();
 	test_ndr_rogue_dhcp_parser();
@@ -784,6 +826,6 @@ int main(void)
 	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
 	test_rtt_saturation();
-	printf("i29prod unit tests PASSED (25/25 suites, ASan/UBSan clean).\n");
+	printf("i29prod unit tests PASSED (26/26 suites, ASan/UBSan clean).\n");
 	return 0;
 }

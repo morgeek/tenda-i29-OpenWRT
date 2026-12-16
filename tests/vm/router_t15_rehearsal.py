@@ -212,7 +212,7 @@ def main():
         ssh(key, "chmod 600 /etc/shadow /etc/shadow- 2>/dev/null; sync; reboot")
         check(r.rebooted(), "the router restarts by itself")
         check(connect(key), "SSH comes back, key login works")
-        check(version() == "2.6.0", "i29prod 2.6.0 running")
+        check(version() == "2.7.0", "i29prod 2.7.0 running")
         check(r.run("ls -l /etc/shadow | cut -c1-10")[1] == "-rw-------", "/etc/shadow still 0600")
         rc, out = r.run("uci get system.@system[0].hostname; uclient-fetch -q --no-check-certificate -O - https://127.0.0.1/pro/ | grep -c i18n.js")
         check("i29-salon" in out and out.split()[-1] != "0", "settings kept, /pro/ answers")

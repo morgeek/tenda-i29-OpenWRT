@@ -70,8 +70,8 @@
       thermal: { temp_c: 75 + (tick % 3), raw: 925, rf24_temp_c: 82 + (tick % 2), rf5_temp_c: 83, low_c: 105, high_c: 110, guard_running: true },
       ppa: { lan_enabled: true, wan_enabled: true, lan_max: 2048, lan_collisions: 0, wan_max: 2048, wan_collisions: 0, bridge_hw: 14, bridge_sw: 0, route_hw: 2, route_sw: 2, mpe_ipv4: 6, mpe_ipv6: 2, mpe_accel: true, hw_ratio_pct: 89, bridge_hw_pct: 100 },
       ports: [
-        { name: 'eth1', role: 'gswr', up: true, speed: 1000, duplex: 'Full' },
-        { name: 'eth0_4', role: 'gswl', up: false, speed: 0, duplex: 'Half' }
+        { name: 'eth1', role: 'gswr', up: true, speed: 1000, duplex: 'Full', flaps: 2, last_flap: nowSec - 3 * 86400, state_sec: 3 * 86400 },
+        { name: 'eth0_4', role: 'gswl', up: false, speed: 0, duplex: 'Half', flaps: 0, last_flap: 0, state_sec: 438910 }
       ],
       radios: [
         { ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1a:2e', ssid: 'HomeWiFi_6', type: 'AP', channel: 36, freq: 5180, width: '80 MHz', band: '5 GHz', txpower: txLimit.live_5_dbm, noise_dbm: -94, channel_load_pct: 5, channel_util_pct: 7, airtime_pct: 6, airtime_eff_bps: 6186598, disconnections: 2, rx_dropped: 0, probe_resp_sent: 820, probe_resp_dropped: 15 },
@@ -100,7 +100,9 @@
     { ts: nowSec - 18, kind: 'sta_join', severity: 'info', detail: 'a4:83:e7:11:22:33 on 5 GHz (-52 dBm)' },
     { ts: nowSec - 95, kind: 'band_move', severity: 'info', detail: '34:23:ba:44:55:66: 2.4 GHz -> 5 GHz' },
     { ts: nowSec - 240, kind: 'dhcp_srv', severity: 'info', detail: 'DHCP server 192.168.1.1' },
-    { ts: nowSec - 410, kind: 'arp_new', severity: 'info', detail: '192.168.1.24 (34:23:ba:44:55:66)' }
+    { ts: nowSec - 410, kind: 'arp_new', severity: 'info', detail: '192.168.1.24 (34:23:ba:44:55:66)' },
+    { ts: nowSec - 600, kind: 'link_up', severity: 'info', detail: 'eth1 cable link back, 1000 Mb/s Full' },
+    { ts: nowSec - 612, kind: 'link_down', severity: 'warn', detail: 'eth1 cable link lost (drop 2)' }
   ];
 
   var dhcpAllow = [];

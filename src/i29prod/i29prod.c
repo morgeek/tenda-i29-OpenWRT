@@ -44,7 +44,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.6.0"
+#define I29PROD_VERSION       "2.7.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -136,6 +136,16 @@ struct switch_port {
 	bool up;
 	int speed;
 	char duplex[8];
+};
+
+/* Cable drops per RJ45 socket, counted since i29prod started. Kept apart from
+ * struct switch_port because parse_switch_port() clears that one on each read. */
+struct port_flap {
+	bool seen;              /* at least one reading done */
+	bool last_up;
+	uint32_t downs;         /* up -> down transitions */
+	time_t last_down;       /* wall clock of the last drop, 0 = never */
+	time_t last_change;     /* monotonic time of the last up/down change */
 };
 
 struct netdev_info {
@@ -281,6 +291,7 @@ struct i29_state {
 	/* Medium cache (10s) */
 	struct ppa_info ppa;
 	struct switch_port ports[MAX_PORTS];
+	struct port_flap port_flaps[MAX_PORTS];
 	struct radio_info radios[MAX_RADIOS];
 	int n_radios;
 
@@ -2933,6 +2944,62 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 	str_copy(pt->duplex, sizeof(pt->duplex), (duplex == 0) ? "Full" : "Half");
 }
 
+/* Counts one drop each time a socket goes from link to no link. The first
+ * reading only primes the state: a cable missing at start-up is not a drop.
+ * Returns +1 on a drop, -1 when the link comes back, 0 otherwise. */
+static int port_flap_update(struct port_flap *f, bool up, time_t mono_now,
+			    time_t wall_now)
+{
+	int ret = 0;
+
+	if (!f->seen) {
+		f->seen = true;
+		f->last_up = up;
+		f->last_change = mono_now;
+		return 0;
+	}
+	if (f->last_up && !up) {
+		f->downs++;
+		f->last_down = wall_now;
+		ret = 1;
+	} else if (!f->last_up && up) {
+		ret = -1;
+	}
+	if (ret != 0)
+		f->last_change = mono_now;
+	f->last_up = up;
+	return ret;
+}
+
+/* Reads both RJ45 sockets and logs each cable drop and return. Called by the
+ * medium tick, and by the fast tick when the switch ioctl works (no fork), so
+ * a drop longer than about 2.5 s (10 s when nobody watches /pro/) is seen. */
+static void refresh_ports(void)
+{
+	static const int sw_dev[MAX_PORTS] = { 1, 0 };
+	static const int sw_port[MAX_PORTS] = { 15, 5 };
+	static const char *const sw_role[MAX_PORTS] = { "gswr", "gswl" };
+	time_t mono_now = mono_sec(), wall_now = time(NULL);
+
+	for (int i = 0; i < MAX_PORTS; i++) {
+		struct switch_port *pt = &g.ports[i];
+		char det[128];
+		int ch;
+
+		parse_switch_port(sw_dev[i], sw_port[i], g.watch_if[i], sw_role[i], pt);
+		ch = port_flap_update(&g.port_flaps[i], pt->up, mono_now, wall_now);
+		if (ch > 0) {
+			snprintf(det, sizeof(det), "%.15s cable link lost (drop %u)",
+				 pt->name, g.port_flaps[i].downs);
+			record_live_event("link_down", "warn", det);
+		} else if (ch < 0) {
+			snprintf(det, sizeof(det), "%.15s cable link back, %d Mb/s %.7s",
+				 pt->name, pt->speed, pt->duplex);
+			record_live_event("link_up", "info", det);
+		}
+	}
+}
+
 static bool extract_pipe_field(const char *line, const char *eol, int target_idx,
 			       char *out, size_t out_sz)
 {
@@ -3106,10 +3173,8 @@ static void collect_medium(void)
 	}
 
 	/* Switch ports */
-	if (g.cap_gswip) {
-		parse_switch_port(1, 15, g.watch_if[0], "gswr", &g.ports[0]);
-		parse_switch_port(0, 5, g.watch_if[1], "gswl", &g.ports[1]);
-	}
+	if (g.cap_gswip)
+		refresh_ports();
 
 	/* Temp moved here from fast loop so fast tick stays zero-fork */
 	collect_temp();
@@ -3626,6 +3691,15 @@ static void write_prom_file(void)
 		fputs_prom_label(f, "role=", g.ports[i].role);
 		fprintf(f, "} %d\n", g.ports[i].speed);
 	}
+	fputs("# HELP i29_switch_port_link_down_total Cable link drops seen on the port since i29prod started\n"
+	      "# TYPE i29_switch_port_link_down_total counter\n", f);
+	for (int i = 0; i < MAX_PORTS; i++) {
+		fputs("i29_switch_port_link_down_total{", f);
+		fputs_prom_label(f, "port=", g.ports[i].name);
+		fputc(',', f);
+		fputs_prom_label(f, "role=", g.ports[i].role);
+		fprintf(f, "} %u\n", g.port_flaps[i].downs);
+	}
 
 	for (int s = 0; s < g.n_stations; s++) {
 		for (int r = 0; r < g.n_radios; r++) {
@@ -3898,6 +3972,8 @@ static void collect_fast(void)
 	collect_sys_metrics();
 	collect_leds_and_rollback();
 	collect_netdev_and_rmon(false);
+	if (g.cap_gswip && g.gswip_ioctl_ok)
+		refresh_ports();
 	collect_stations();
 	eval_health();
 	push_ring_history(wall_now, mono_sec());
@@ -4020,6 +4096,11 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u8(&b, "up", g.ports[i].up);
 		blobmsg_add_u32(&b, "speed", (uint32_t)g.ports[i].speed);
 		blobmsg_add_string(&b, "duplex", g.ports[i].duplex);
+		blobmsg_add_u32(&b, "flaps", g.port_flaps[i].downs);
+		blobmsg_add_u64(&b, "last_flap", (uint64_t)g.port_flaps[i].last_down);
+		if (g.port_flaps[i].seen)
+			blobmsg_add_u32(&b, "state_sec",
+					(uint32_t)(mono_sec() - g.port_flaps[i].last_change));
 		blobmsg_close_table(&b, sub);
 	}
 	blobmsg_close_array(&b, arr);

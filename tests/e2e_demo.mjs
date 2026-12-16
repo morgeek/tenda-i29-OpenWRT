@@ -75,6 +75,10 @@ async function main() {
     assert.equal(linkBadges.length, 2, `Expected 2 RJ45 sockets, got ${JSON.stringify(linkBadges)}`);
     assert(linkBadges[0].t === 'LAN0/PoE: 1 Gb/s Full' && linkBadges[0].c.includes('badge-ok'), `Unexpected LAN0 link: ${JSON.stringify(linkBadges[0])}`);
     assert(linkBadges[1].t.startsWith('LAN1: ') && !/badge-(warn|bad)/.test(linkBadges[1].c), `Unexpected LAN1 link: ${JSON.stringify(linkBadges[1])}`);
+    // Cable drop counter: two drops on LAN0, the last one 3 days ago (older than 24 h, so no warning)
+    const flapTxt = await page.textContent('#kpi-link-flaps');
+    assert(/LAN0\/PoE: 2 \(/.test(flapTxt) && !flapTxt.includes('LAN1'), `Unexpected cable drop line: ${flapTxt}`);
+    assert(!(await page.getAttribute('#kpi-link-flaps', 'class')).includes('is-warn'), 'A drop older than 24 h must not warn');
 
     // The sockets carry the names printed on the case, not the Linux ones
     const topoLbl = await page.textContent('#topo-svg');
@@ -112,6 +116,8 @@ async function main() {
     assert(ppaTxt.includes('100% HW'), `Expected live PPA Bridge HW ratio in #kpi-ppa, got: ${ppaTxt}`);
     assert((await page.locator('#talkers-svg rect').count()) >= 1, 'Expected Top Talkers SVG segments');
     await page.locator('#live-ev-tbody', { hasText: 'Joined' }).waitFor({ state: 'visible', timeout: 5000 });
+    const dropRow = await page.locator('#live-ev-tbody tr', { hasText: 'Cable lost' }).textContent();
+    assert(dropRow.includes('LAN0/PoE cable link lost') && !dropRow.includes('eth1'), `Unexpected cable drop event: ${dropRow}`);
     assert(await page.isVisible('#export-csv-btn'), 'Expected #export-csv-btn visible');
     assert.equal(await page.locator('#live-events-card [style], #reconn-banner [style]').count(), 0, 'Expected 0 inline style attributes in live events / reconn banner');
     const topoClients = await page.locator('#topo-svg .topo-clickable').count();
