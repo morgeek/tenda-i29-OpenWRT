@@ -77,7 +77,6 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
-| T24 | `i29acme`: keep the domain key across ACME renewals, so fleet pins stay valid | i29acme | S | **open**, low priority, needs a maintainer decision (same key for longer, or a new pin every ~60 days) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -89,6 +88,7 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 | T10 | Done (`a66288e`): every Prometheus label is escaped. Reviewed; unit tests and the MIPS CI build pass. |
 | T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware check in T15. |
 | T22 | Done (2026-12-16): manifest, decoding, restore matrix, then two identical reads of every partition and an `/overlay` backup ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3). The device tree check on a booted 6.12 belongs to M7. |
+| T24 | **Closed without change** (maintainer, 2026-12-16): `i29acme` makes a new key at each renewal, so a fleet pin must be entered again about every two months. There is one i29 and no domain set, so nothing is affected today. If a fleet appears: reuse `/etc/uhttpd.key` when it is a P-256 key matching the installed certificate (`generate_domain_key_and_csr`), with a way to force a new key. |
 | T26 | **Closed without a join test** (2026-12-16): the stock driver drops client frames sent to `wlan0`/`wlan2` ([report §8](LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)). |
 | T27 | Done (2026-12-16): 802.11r stays off (the stock script uses a public key between access points), 802.11k can be enabled if wanted ([report §9](LIVE_READONLY_2026-12-16.md#9-80211r-and-80211k-task-t27)). `/pro/` shows the real state. |
 | T23 | Done (`7fbc3cb`, run on 2026-12-15): on the factory rootfs under QEMU, `uclient-fetch` refuses an unknown CA and accepts it once added to the shipped bundle, so the whole bundle is parsed. The `d445be6` patch is not needed. |
@@ -144,10 +144,6 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Left:** on the Mac that holds the dumps, `python3 tools/wav600_cal_check/check.py <mtd4 dump or cal_wlan0.bin>` and paste its output here or in a PR. The output holds no MAC, serial or calibration value; the file
   itself never enters Git. Expected: `RESULT: PASS`, 5 GHz with antennas 1,3 and 2.4 GHz with antennas 0,2.
 
-### T24 — ACME renewals and the fleet pin
-- **Files:** `src/acme/i29acme.c` (`generate_domain_key_and_csr`) + tests; rebuild and commit the `.ipk`.
-- **Problem:** every issue/renew creates a new P-256 key, so the pin stored by the other routers changes about every two months.
-- **Option:** reuse `/etc/uhttpd.key` when it is a P-256 key that matches the installed certificate, with a way to force a new key.
 
 ---
 

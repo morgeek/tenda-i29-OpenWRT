@@ -9,7 +9,7 @@ Status: **approved with the changes below (lead review, 2026-12-14); implemented
 - On the router VM: the whole chain through rpcd, with the command lines watched during a poll.
 
 **Known limit:** `i29acme` creates a new key at every ACME renewal. A peer with a Let's Encrypt certificate therefore
-changes its pin about every two months, and shows a mismatch until the new one is entered (board task T24).
+changes its pin about every two months, and shows a mismatch until the new one is entered (known and accepted: T24, closed 2026-12-16).
 
 ## Lead review — decisions (supersede the sections below where they differ)
 
