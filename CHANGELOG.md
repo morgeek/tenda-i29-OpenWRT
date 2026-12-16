@@ -14,6 +14,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 
 ### New in `/pro/`
 - **RJ45 cable link card** on the overview: link state and speed of LAN0/PoE (`eth1`) and LAN1 (`eth0_4`), with a warning below 1 Gb/s and an alert when no cable is detected. It reads the port data the API already returned. Deployed on the maintainer's i29 on 2026-12-16.
+- **The sockets carry the names printed on the case:** LAN0/PoE and LAN1 instead of `eth1` and `eth0_4`, in all four languages. The Linux names stay next to them in the port list and the VLAN form. The CSV export keeps its `eth1_mbps` column.
 
 ### Security fixes
 - **2FA enforced server-side.** The `/pro/` TOTP second factor was only a browser gate; now every admin `i29pro` method refuses `/ubus` sessions that did not pass `manageTotp verify` (5-failure / 5-min lockout, single-use codes, secret rotation requires the current code). Scope: `/pro/` admin RPCs — LuCI classic, generic ubus objects (`uci`, `file`) and SSH are *not* covered.

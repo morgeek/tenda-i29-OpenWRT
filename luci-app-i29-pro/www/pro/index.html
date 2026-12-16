@@ -444,12 +444,12 @@
             <div class="card-head">
               <div>
                 <h2 data-i18n="dm_title">Operating Mode (AP Bridge / Wi-Fi Router)</h2>
-                <p class="muted dm-sub" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the single eth1 RJ45 port under 60s Anti-Lockout Guard.</p>
+                <p class="muted dm-sub" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the LAN0 RJ45 port under 60s Anti-Lockout Guard.</p>
               </div>
               <button id="mode-wiz-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
             </div>
             <div id="mode-badges" class="badges-wrap mb-10"></div>
-            <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Router mode dedicates the single eth1 RJ45 PoE port to WAN (DHCP/Static IP, no PPPoE). Wired LAN management on eth1 disconnects unless using distinct WAN/LAN VLANs on a managed switch; manage via Wi-Fi. 60s auto-rollback is active.</div>
+            <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Router mode dedicates the LAN0/PoE RJ45 port to WAN (DHCP/Static IP, no PPPoE). Wired LAN management on LAN0 disconnects unless using distinct WAN/LAN VLANs on a managed switch; manage via Wi-Fi. 60s auto-rollback is active.</div>
             <form id="mode-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="dm_mode_lbl">Device Mode</span>
                 <select id="dm-mode">
@@ -466,7 +466,7 @@
               </div>
               <div id="dm-router-fields" class="guest-grid col-full" hidden>
                 <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option></select></label>
-                <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged eth1)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
+                <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged LAN0)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
                 <label class="field"><span data-i18n="dm_lan_vlan">LAN VLAN ID (optional trunk)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
                 <div id="dm-wan-static" class="guest-grid col-full" hidden>
                   <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.2"></label>
@@ -772,20 +772,20 @@
                 <label class="field"><span data-i18n="qvlan_list_lbl">Allowed VLAN IDs (space-separated)</span><input id="qvlan-list" type="text" maxlength="128" placeholder="1 10 20"></label>
                 <label class="field"><span data-i18n="qvlan_mgr_lbl">Management VLAN ID</span><input id="qvlan-mgr" type="number" min="1" max="4094" value="1"></label>
                 <label class="field"><span data-i18n="qvlan_pvid_lbl">Trunk Untagged PVID</span><input id="qvlan-pvid" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_lan0_mode">eth1 (PoE Uplink / Port 15)</span>
+                <label class="field"><span data-i18n="qvlan_lan0_mode">LAN0/PoE (eth1, Port 15)</span>
                   <select id="qvlan-lan0-mode">
                     <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
                     <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
                   </select>
                 </label>
-                <label class="field"><span data-i18n="qvlan_lan0_vid">eth1 Access PVID</span><input id="qvlan-lan0-vid" type="number" min="1" max="4094" value="1"></label>
-                <label class="field"><span data-i18n="qvlan_lan1_mode">eth0_4 (Secondary LAN / Port 5)</span>
+                <label class="field"><span data-i18n="qvlan_lan0_vid">LAN0 Access PVID</span><input id="qvlan-lan0-vid" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_lan1_mode">LAN1 (eth0_4, Port 5)</span>
                   <select id="qvlan-lan1-mode">
                     <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
                     <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
                   </select>
                 </label>
-                <label class="field"><span data-i18n="qvlan_lan1_vid">eth0_4 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_lan1_vid">LAN1 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
                 <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (radio1_0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
                 <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (radio0_0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
                 <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (radio1_1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
@@ -1383,11 +1383,11 @@
       <div class="wiz-cards">
         <button id="wiz-card-ap" type="button" class="wiz-card" data-wiz-mode="ap">
           <strong data-i18n="dm_opt_ap">Access Point (Bridge AP)</strong>
-          <span class="muted" data-i18n="wiz_ap_card">Bridges eth1 PoE port + Wi-Fi 6 into your existing router/box LAN. Ideal with upstream router or Pi-hole/AdGuard.</span>
+          <span class="muted" data-i18n="wiz_ap_card">Bridges LAN0/PoE port + Wi-Fi 6 into your existing router/box LAN. Ideal with upstream router or Pi-hole/AdGuard.</span>
         </button>
         <button id="wiz-card-router" type="button" class="wiz-card" data-wiz-mode="router">
           <strong data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</strong>
-          <span class="muted" data-i18n="wiz_rt_card">Uses the eth1 RJ45 port as WAN (DHCP/Static, no PPPoE) and serves a NAT/firewall Wi-Fi LAN with Intel PPA offload + dnsmasq.</span>
+          <span class="muted" data-i18n="wiz_rt_card">Uses the LAN0 RJ45 port as WAN (DHCP/Static, no PPPoE) and serves a NAT/firewall Wi-Fi LAN with Intel PPA offload + dnsmasq.</span>
         </button>
       </div>
       <div class="row-gap mt-10 jc-between">

@@ -76,6 +76,12 @@ async function main() {
     assert(linkBadges[0].t === 'LAN0/PoE: 1 Gb/s Full' && linkBadges[0].c.includes('badge-ok'), `Unexpected LAN0 link: ${JSON.stringify(linkBadges[0])}`);
     assert(linkBadges[1].t.startsWith('LAN1: ') && !/badge-(warn|bad)/.test(linkBadges[1].c), `Unexpected LAN1 link: ${JSON.stringify(linkBadges[1])}`);
 
+    // The sockets carry the names printed on the case, not the Linux ones
+    const topoLbl = await page.textContent('#topo-svg');
+    assert(topoLbl.includes('LAN0/PoE 1 Gb/s') && !topoLbl.includes('eth1'), `Expected LAN0/PoE in the topology map, got: ${topoLbl}`);
+    const portsTxt = await page.textContent('#ports-list');
+    assert(portsTxt.includes('LAN0/PoE (eth1)') && portsTxt.includes('LAN1 (eth0_4)'), `Unexpected port names: ${portsTxt}`);
+
     const pingTxt = await page.textContent('#ping-badges');
     assert(pingTxt.includes('GW 192.168.1.1') && pingTxt.includes('WAN 1.1.1.1'), `Missing ping badges: ${pingTxt}`);
     for (const id of ['#chart-tp', '#chart-tc', '#chart-ping']) {
@@ -178,7 +184,7 @@ async function main() {
     await page.selectOption('#dm-mode', 'router');
     assert(await page.isVisible('#dm-router-fields') && await page.isVisible('#dm-router-warn'), 'Router mode fields or warning missing');
     const topoTxt = await page.textContent('#dm-topo-preview');
-    assert(topoTxt.includes('eth1'), `Expected eth1 topology preview, got: ${topoTxt}`);
+    assert(topoTxt.includes('LAN0/PoE') && !topoTxt.includes('eth1'), `Expected LAN0/PoE topology preview, got: ${topoTxt}`);
     await page.selectOption('#dm-mode', 'ap');
     const inlineStyledCount = await page.locator('#mode-card [style], #wizard-dialog [style]').count();
     assert.equal(inlineStyledCount, 0, `Expected 0 inline style attributes in mode/wizard UI, got ${inlineStyledCount}`);
