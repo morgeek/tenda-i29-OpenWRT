@@ -1,0 +1,60 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# First program of the rescue system. Everything lives in RAM: the flash is only read, until i29-flash is used.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /tmp /mnt /root /etc/dropbear
+mount -t devpts devpts /dev/pts
+exec </dev/console >/dev/console 2>&1
+arg() { sed -n "s/.*$1=\([^ ]*\).*/\1/p" /proc/cmdline; }
+mtd() { sed -n "s/^\(mtd\)\([0-9]*\):.*\"$1\"\$/\2/p" /proc/mtd; }
+WHY=$(arg i29.why)
+MAC=$(arg ethaddr)
+echo "i29 rescue system, reason: ${WHY:-unknown}"
+for l in /sys/class/leds/*red*; do echo timer > "$l/trigger"; done 2>/dev/null
+
+# The password and the SSH keys of the main system, when they can still be read.
+n=$(mtd rootfs_data)
+if [ -n "$n" ] && mount -t jffs2 -o ro "/dev/mtdblock$n" /mnt 2>/dev/null; then
+	for d in /mnt/upper /mnt; do
+		[ -s "$d/etc/dropbear/authorized_keys" ] && [ ! -s /etc/dropbear/authorized_keys ] && cp "$d/etc/dropbear/authorized_keys" /etc/dropbear/
+		h=$(sed -n 's/^root:\([^:]*\):.*/\1/p' "$d/etc/shadow" 2>/dev/null | head -n 1)
+		case "$h" in '$'*) [ -s /etc/shadow ] || echo "root:$h:0:0:99999:7:::" > /etc/shadow ;; esac
+	done
+	umount /mnt
+fi
+chmod 755 /			# the RAM root is world-writable by default: Dropbear then refuses every key
+chmod 700 /etc/dropbear /root
+[ -f /etc/dropbear/authorized_keys ] && chmod 600 /etc/dropbear/authorized_keys
+
+# Without them, an open door only to someone standing at the router: reset button, or a PC that has just
+# sent this system through the PoE socket. After failed boots alone, nobody can log in without a key or password.
+OPTS=
+if [ ! -s /etc/shadow ]; then
+	case "$WHY" in
+		button|network) echo 'root::0:0:99999:7:::' > /etc/shadow; OPTS=-B; echo "no password known: login without password" ;;
+		*) echo 'root:*:0:0:99999:7:::' > /etc/shadow; echo "no password known: hold the reset button at power-on to log in" ;;
+	esac
+fi
+chmod 600 /etc/shadow
+
+# Both sockets: the address of the LAN if it gives one, and always 192.168.2.1 (the one of U-Boot).
+ip link set lo up
+for i in /sys/class/net/*; do
+	i=${i##*/}
+	case "$i" in lo|sit*|bond*|br*) continue ;; esac
+	[ -n "$MAC" ] && ip link set "$i" address "$MAC" 2>/dev/null
+	ip link set "$i" up 2>/dev/null
+	case "$i" in lan*|wan*|eth*) udhcpc -b -S -i "$i" -s /etc/udhcpc.sh -x hostname:i29-rescue >/dev/null 2>&1 & ;; esac
+done
+/etc/udhcpc.sh static
+dropbear -R $OPTS -D /etc/dropbear -p 22 && echo "SSH is ready"
+
+# Three power cuts in a row look like a broken system. If nobody comes within 15 minutes, try main again.
+if [ "$WHY" = fails ]; then
+	( sleep "${I29_WAIT:-900}"
+	  [ "$(pidof dropbear | wc -w)" -gt 1 ] || { i29-state retry; sync; reboot -f; } ) &
+fi
+while :; do setsid cttyhack sh -c 'echo "press Enter for a shell"; read -r _; exec login -f root' ; sleep 1; done

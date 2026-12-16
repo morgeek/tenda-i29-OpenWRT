@@ -116,6 +116,11 @@ The CI needs about an hour. Locally, after one build of the toolchain (about 30 
 4. Measure: `objcopy -O binary` the `vmlinux`, append the DTB, `lzma e -lc1 -lp2 -pb2`, add 64 bytes. It matches the CI within 300 bytes.
    Compare only kernels built the same way: the same configuration built outside OpenWrt's `make` was 21 KB larger.
 
+## Boot guard, rescue system and flash layout
+
+[`antibrick/`](antibrick/), explained in [`docs/ANTIBRICK_DESIGN.md`](../../docs/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
+layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 MiB kernel limit.
+
 ## Building
 
 The research CI builds this device. Run 3 of

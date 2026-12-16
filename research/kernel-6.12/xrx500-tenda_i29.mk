@@ -27,3 +27,14 @@ define Device/tenda_i29
   SUPPORTED_DEVICES += tenda,i29
 endef
 TARGET_DEVICES += tenda_i29
+
+# Same router with the boot guard (antibrick/): the main system starts at 0x410000, may use the rest of the flash, and its
+# kernel may be up to 4 MiB. Not selected by the CI yet; its device tree is checked by antibrick/test_layout.py.
+define Device/tenda_i29-guard
+  $(Device/tenda_i29)
+  DEVICE_VARIANT := V1.0 (boot guard)
+  DEVICE_DTS := grx500_tenda_i29-guard
+  IMAGE_SIZE := 12224k
+  SUPPORTED_DEVICES := tenda,i29-guard
+endef
+TARGET_DEVICES += tenda_i29-guard

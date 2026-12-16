@@ -1,0 +1,52 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Boot attempts, shared with the boot guard (layout.h): 16-byte records appended to the "bootstate" partition.
+#   i29-state status    what the guard will do at the next power-on
+#   i29-state ok        this system works: forget the failed attempts
+#   i29-state rescue    start the rescue system at the next reboot
+#   i29-state retry     give the main system one more chance (used by the rescue system)
+# Same files in the main and in the rescue system. Needs BusyBox only.
+DEV=${I29_STATE_DEV:-/dev/$(sed -n 's/^\(mtd[0-9]*\):.*"bootstate"$/\1/p' /proc/mtd 2>/dev/null)}
+ERASE=${I29_STATE_ERASE:-flash_eraseall -q}
+CLEAN_AT=4000		# of 4096: the guard erases by itself only when it is full
+
+die() { echo "i29-state: $*" >&2; exit 1; }
+[ -c "$DEV" ] || [ -f "$DEV" ] || die "no bootstate partition"
+# Only on a router started by the guard: with the factory layout this place is inside the Tenda system.
+grep -q 'i29\.boot=' "${I29_CMDLINE:-/proc/cmdline}" || die "not started by the boot guard: nothing is written"
+
+dump() { hexdump -v -e '16/1 "%02x" "\n"' "$DEV"; }
+used() { dump | awk '/^f+$/ {exit} {n++} END {print n + 0}'; }
+
+state() { # same rules as rescue_wanted() in guard.c
+	dump | awk '/^f+$/ {exit}
+		{t = substr($0, 1, 2)}
+		t == "4f" {f = 0; r = 0; next}
+		t == "54" {f = 2; r = 0; next}
+		t == "52" {r = 1; next}
+		{f++}
+		END {print f + 0, r + 0}'
+}
+
+add() { # $1 = letter
+	n=$(used)
+	if [ "$n" -ge "$CLEAN_AT" ]; then
+		$ERASE "$DEV" >/dev/null || die "cannot erase $DEV"
+		n=0
+	fi
+	printf '%s' "$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1" | dd of="$DEV" bs=16 seek="$n" conv=notrunc 2>/dev/null || die "cannot write $DEV"
+	[ "$(dd if="$DEV" bs=16 skip="$n" count=1 2>/dev/null | cut -c1)" = "$1" ] || die "record not written"
+}
+
+# shellcheck disable=SC2046
+set -- "${1:-status}" $(state)
+case "$1" in
+	status)
+		if [ "$3" = 1 ]; then echo "next boot: rescue system, as asked"
+		elif [ "$2" -ge 3 ]; then echo "next boot: rescue system, main did not work $2 times"
+		else echo "next boot: main system, $2 attempt(s) not confirmed"; fi ;;
+	ok) [ "$2$3" = 00 ] && [ "$(used)" -gt 0 ] || add O ;;
+	rescue) add R ;;
+	retry) add T ;;
+	*) die "status, ok, rescue or retry" ;;
+esac

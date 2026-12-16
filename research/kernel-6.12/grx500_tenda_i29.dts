@@ -379,7 +379,7 @@
 			spi-max-frequency = <25000000>; /* stock: 0x17d7840 */
 
 			/* stock mtdparts (cmdline): 512k uboot,128k A,128k B,256k calib,2m kernel,12m rootfs,-(res) */
-			partitions {
+			flash_parts: partitions {
 				compatible = "fixed-partitions";
 				#address-cells = <1>;
 				#size-cells = <1>;

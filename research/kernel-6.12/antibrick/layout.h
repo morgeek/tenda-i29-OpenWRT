@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-2.0-only
+ * Flash layout of the i29 with the boot guard. One definition for the guard, the tests and the docs.
+ *
+ *   0x000000  U-Boot, its environment, calibration      stock, never written
+ *   0x100000  guard   (64 KiB)   this program            written once, at the first install
+ *   0x110000  rescue  (3008 KiB) kernel + small system   written once, at the first install
+ *   0x400000  state   (64 KiB)   boot attempts           16-byte records, appended
+ *   0x410000  main    (to the end of the flash)          kernel, rootfs, /overlay: normal upgrades
+ *
+ * Everything needed to start and to repair the router is below 4 MiB, a limit at which the W25Q128 can also
+ * write-protect itself.
+ */
+#define GUARD_OFF	0x100000
+#define GUARD_SIZE	0x010000
+#define RESCUE_OFF	0x110000
+#define RESCUE_SIZE	0x2f0000
+#define STATE_OFF	0x400000
+#define STATE_SIZE	0x010000
+#define MAIN_OFF	0x410000
+#define MAIN_KERNEL_MAX	0x400000	/* largest kernel the guard reads from main (no 2 MiB limit any more) */
+
+/* State records. Bits can only go from 1 to 0 without an erase, so each event is a new record. */
+#define REC_SIZE	16
+#define REC_ATTEMPT	'A'	/* guard: about to start main */
+#define REC_OK		'O'	/* main system: it works */
+#define REC_RESCUE	'R'	/* main system: start the rescue system next time */
+#define REC_TRY		'T'	/* rescue system: give main one more chance */
+#define MAX_ATTEMPTS	3
+
+/* RAM (kseg0). The board has 128 MiB although U-Boot believes in 224: it runs at 0x8e000000, which is
+ * the same memory as 0x86000000, with its heap and stack below. 0x85a00000-0x86100000 must stay free. */
+#define GUARD_RAM	0x83800000
+#define IMAGE_RAM	0x84000000
+#define IMAGE_RAM_MAX	0x1a00000
+#define SCRATCH_RAM	0x83700000

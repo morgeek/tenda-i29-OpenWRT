@@ -1,0 +1,68 @@
+# Rescue kernel: these options on top of the main kernel's .config (config-i29-trim included).
+# Wired network and flash only, all built in. No Wi-Fi, PCIe, firewall, IPv6, SquashFS or /overlay.
+# INITRAMFS_SOURCE is the directory and the .list file made by build-root.sh. Image: LZMA -lc1 -lp2 -pb2, load 0xa0020000.
+
+CONFIG_GRX500_DATAPATH=y
+CONFIG_GRX500_DSA=y
+CONFIG_MDIO_GRX500_GSWIP=y
+CONFIG_NET_DSA_TAG_GRX500=y
+CONFIG_DEVTMPFS=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_BINFMT_SCRIPT=y
+CONFIG_MTD_BLOCK=y
+# CONFIG_NETFILTER is not set
+# CONFIG_WIRELESS is not set
+# CONFIG_CFG80211 is not set
+# CONFIG_WAVE600_WIFI is not set
+# CONFIG_PCI is not set
+# CONFIG_PCIE_GRX500 is not set
+# CONFIG_PCIEPORTBUS is not set
+# CONFIG_SQUASHFS is not set
+# CONFIG_OVERLAY_FS is not set
+# CONFIG_IPV6_MULTIPLE_TABLES is not set
+# CONFIG_IPV6_MROUTE is not set
+# CONFIG_IPV6_SUBTREES is not set
+# CONFIG_IP_MROUTE is not set
+# CONFIG_IP_MULTIPLE_TABLES is not set
+# CONFIG_IP_ADVANCED_ROUTER is not set
+# CONFIG_NET_SCHED is not set
+# CONFIG_XFRM_USER is not set
+# CONFIG_INET_DIAG is not set
+# CONFIG_TCP_CONG_ADVANCED is not set
+# CONFIG_PERF_EVENTS is not set
+# CONFIG_PROFILING is not set
+# CONFIG_KALLSYMS is not set
+# CONFIG_KALLSYMS_ALL is not set
+# CONFIG_FTRACE is not set
+# CONFIG_SENSORS_GRX500 is not set
+# CONFIG_HWMON is not set
+# CONFIG_MTD_CFI is not set
+# CONFIG_MTD_JEDECPROBE is not set
+# CONFIG_MTD_COMPLEX_MAPPINGS is not set
+# CONFIG_MTD_LANTIQ is not set
+# CONFIG_MTD_SPLIT_TPLINK_FW is not set
+# CONFIG_MTD_SPLIT_BRNIMAGE_FW is not set
+# CONFIG_MTD_SPLIT_EVA_FW is not set
+# CONFIG_JFFS2_FS_XATTR is not set
+# CONFIG_GPIO_SYSFS is not set
+# CONFIG_LEDS_CLASS_MULTICOLOR is not set
+# CONFIG_BPF_JIT is not set
+# CONFIG_IO_URING is not set
+# CONFIG_AIO is not set
+# CONFIG_PSTORE is not set
+# CONFIG_PPP is not set
+# CONFIG_HIGH_RES_TIMERS is not set
+# CONFIG_COREDUMP is not set
+# CONFIG_ELF_CORE is not set
+# CONFIG_MAGIC_SYSRQ is not set
+# CONFIG_BRIDGE_VLAN_FILTERING is not set
+# CONFIG_IPV6 is not set
+# CONFIG_RELAY is not set
+# CONFIG_DEBUG_FS is not set
+# CONFIG_CRYPTO_USER_API_HASH is not set
+# CONFIG_SECCOMP is not set
+# CONFIG_MPLS is not set
+# CONFIG_NET_L3_MASTER_DEV is not set
+# CONFIG_BINFMT_SCRIPT_X is not set
+# CONFIG_FW_LOADER_USER_HELPER is not set
+# CONFIG_ETHTOOL_NETLINK is not set

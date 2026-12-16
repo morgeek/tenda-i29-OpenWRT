@@ -274,7 +274,8 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
        uncompressed size exceeds `0x7E0000` (8,257,536 B) therefore **overwrites its own compressed
        source** while unpacking. A 6.12 initramfs image will exceed that.
      - **Rule for test images:** `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000`.
-       U-Boot's RAM ends at `0x8e000000` (`run_bootcore` uses it), so 64 MiB below it is free.
+       **Corrected 2026-12-16:** the image must end before `0x85a00000` (26 MiB). U-Boot moves itself to `0x8e000000`, heap and stack just
+       below, and on a 128 MiB board that is the same memory as `0x85b00000`–`0x86050000`.
    - Decision for the maintainer; an SPI backup (axis A1) is recommended first.
 2. **Watchdogs.** Three hardware watchdogs (30 s, 3 s, 3 s) are armed by Linux, not by U-Boot. A
    6.12 kernel must feed them if it arms them. A kernel that hangs early stays hung until a

@@ -17,7 +17,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | Memory | The i29 has 128 MiB, all of it declared in the device tree | Memory used by 6.12, the Wi-Fi firmware buffers and the Pro stack together: not measured | First measure: no |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
 | The `main` features on the new OS | Pro stack built for 4.9.206 | First inventory done ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)): 32 of 68 back-end methods have no stock dependency found, 14 share one helper, 22 need their own port | **No** for the inventory and most of the port |
-| A recovery path proven before the first flash (G2) | Listener proven by emulation | Live handshake, or an SPI clip backup | Yes |
+| A recovery path proven before the first flash (G2) | Listener proven by emulation. After the first install, a [boot guard and a rescue system](ANTIBRICK_DESIGN.md) take over: written, tested with the real U-Boot in an emulator | Live handshake, or an SPI clip backup | Yes |
 
 The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
 this list by itself: **work that needs no router should go first to the port of these features, then to the Wi-Fi gaps (clients per radio, channel switch, country change; see the

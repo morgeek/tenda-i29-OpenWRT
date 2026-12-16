@@ -1,0 +1,49 @@
+name: Boot guard (Linux 6.12 research, real U-Boot in an emulator)
+
+# research/kernel-6.12/antibrick: builds the guard, runs it under the i29's own U-Boot in an emulator,
+# and tests the scripts and the flash layout. No hardware, nothing shipped.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/audit-p0]
+    paths:
+      - 'research/kernel-6.12/antibrick/**'
+      - 'research/kernel-6.12/*.dts'
+      - 'research/kernel-6.12/*.mk'
+      - 'tools/emu_uboot*.py'
+      - '.github/workflows/antibrick.yml'
+  pull_request:
+    branches: [fix/audit-p0]
+    paths:
+      - 'research/kernel-6.12/antibrick/**'
+      - 'research/kernel-6.12/*.dts'
+      - 'research/kernel-6.12/*.mk'
+      - 'tools/emu_uboot*.py'
+      - '.github/workflows/antibrick.yml'
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the MIPS compiler and the emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mips-linux-gnu busybox shellcheck python3-venv
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install unicorn==2.0.1.post1 setuptools==75.6.0
+      - name: Build, then test the guard, the scripts and the layout
+        working-directory: research/kernel-6.12/antibrick
+        run: |
+          python3 test_layout.py
+          shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh
+          sh build.sh "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
+          "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
