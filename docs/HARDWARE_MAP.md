@@ -37,7 +37,7 @@ kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_M
 | Flash | **Winbond W25Q128**, 16 MiB SPI NOR, 64 KiB erase, 25 MHz (`m25p80 spi32766.1: w25q128 (16384 Kbytes)`). DT NAND partitions are unused leftovers | boot log, DT | high |
 | Wi-Fi | **One** dual-band WAVE600 chip (WAV654 class: concurrent 2+2 2.4/5 GHz, PCIe Gen2/3 x1/x2, MRQFN 15×16 mm). Boot log: chip ID `0x0910` rev A1, card type `0x61` rev E, dual-band 2×2 + 2×2, antennas 0/2 = 2.4 GHz and 1/3 = 5 GHz, "dual PCI mode ON". Both `phy0` (2.4) and `phy1` (5) hang off `0000:01:00.0`; `0001:01:00.0` (same ID) is its second link with no netdev | boot log, sysfs, Intel product brief | high |
 | Wi-Fi FW | `FW_WLAN6.1.1.72_CAE_20201204`, gen6b "B", ThreadX on ARC; driver `mtlk` 6.1.0 | `/lib/firmware`, strings | high |
-| Ethernet PHYs | internal GPHYs, ID `0xd565a409`, firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (also loaded by U-Boot) | sysfs, DT | high |
+| Ethernet PHYs | internal GPHYs, ID `0xd565a408` (live, on all six PHYs, 2026-12-16), firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (also loaded by U-Boot) | sysfs, DT | high |
 | Watchdogs | `wdt0` active (30 s, armed by Linux/procd; previous reset cause readable), `wdt1`/`wdt2` inactive (3 s); no watchdog in U-Boot | DT, sysfs, boot log | high |
 | Ports | 2 × GbE: uplink (R switch port 1, `eth1`) and PoE-in (L switch port 5, `eth0_4`); PoE 802.3at, 15.74 W max. `eth0_5` (L port 6) and `eth1` share one IRQ: the uplink socket is likely a single GPHY (GPHY4) muxed to either switch; U-Boot configures neither path | DT, datasheet, boot log | high / mux medium |
 | GPIO | reset `gpio-450`; LEDs green `gpio-451`, red `gpio-452` (U-Boot: blinking = upgrade OK, solid = failed); 24 SSO outputs mostly named after reference-board functions (DECT/LTE/VoIP), few wired | DT | high (button/LEDs) |
@@ -56,7 +56,7 @@ bands.
 
 1. Exact DDR size (256 or 512 MiB): DDR chip marking under the shield, or memory-controller
    registers (not read).
-2. U-Boot version is not passed to the kernel (`ubootver=` empty); PCIe link speed not logged.
+2. U-Boot version is not passed to the kernel (`ubootver=` empty); PCIe link speed: 5 GT/s x1 on both links (live config space, 2026-12-16).
 3. Which SSO outputs are actually wired.
 
 Boot log captured 41 s after a reboot on 2026-12-14 ([`BOOTLOG_2026-12-14.md`](BOOTLOG_2026-12-14.md), MACs masked). Harmless probe

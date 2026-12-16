@@ -36,6 +36,7 @@ real install with 7. Item 6 runs in parallel at any time.
 ### 3.1 RAM trial, block by block (`tools/ram_trial.sh`)
 
 **Run on the router on 2026-12-16: all six blocks passed, see [`RAM_TRIAL_2026-12-16.md`](RAM_TRIAL_2026-12-16.md).**
+Follow-up read-only tests the same day ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md)): **the full install does not fit in `/overlay` with the new `busybox`** (about 1,192 KiB needed, 1,124 KiB free), and `overlay_guard.sh` does not count the CI-built packages yet. One 6.12 device-tree interrupt was wrong and is fixed.
 
 Every file of the block is staged in `/tmp` and **bind-mounted** over the router's file. Before the first block, `/etc` is replaced by a
 RAM copy, so `uci commit`, passwords, crontabs and every other config change also stay in RAM. A reboot undoes everything.

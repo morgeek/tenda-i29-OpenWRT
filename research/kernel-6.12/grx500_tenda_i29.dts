@@ -187,7 +187,8 @@
 		compatible = "lantiq,dma-grx500";
 		reg = <0x1e300000 0x100000>;
 		interrupt-parent = <&gic>;
-		interrupts = <GIC_SHARED 77 IRQ_TYPE_LEVEL_HIGH>;
+		/* 69 as in the stock DT (0x45; live hwirq 76 = 69 + 7). The AX50 DTS kept the vendor +8 here only. */
+		interrupts = <GIC_SHARED 69 IRQ_TYPE_LEVEL_HIGH>;
 		lantiq,dma-pkt-arb = <2>;
 		lantiq,dma-burst = <16>;
 		lantiq,dma-polling-cnt = <24>;
