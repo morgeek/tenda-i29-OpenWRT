@@ -70,13 +70,16 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-15.
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-16.
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
 | T15 | Hardware validation of PR #2 and of the M6 packages | device | M | **open**, human 🔌 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T22 | Full router dump: preservation, decoding, remaining questions — **read-only, dump never in Git** | analysis + tool + docs | L | **in progress**: checker, 5/5 synthetic cases, JFFS2 path/size scan and restore report complete; paired reads/overlay tar are absent and Q5 boot validation needs hardware |
+| T25 | Run the real WAV600 calibration parser (iwlwav-dev) on the i29 calibration file, off the router | research + tool | M | **open**, agent (synthetic test in git), real file run by the maintainer |
+| T26 | Open base Wi-Fi interfaces `wlan0`/`wlan2`: can a client that knows the SSID join? | device | S | **open**, human 📱 (second device, not the Mac on the i29 Wi-Fi) |
+| T27 | 802.11r/k: steerd sets `dot11r_enable=1` but hostapd has neither; decide and design | analysis + docs | S | **open**, agent (read-only analysis), config change needs the maintainer |
 | T24 | `i29acme`: keep the domain key across ACME renewals, so fleet pins stay valid | i29acme | S | **open**, low priority, needs a maintainer decision (same key for longer, or a new pin every ~60 days) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
@@ -102,7 +105,7 @@ Everything below is CI-green but has **never been installed on the router**. Run
 **RAM trial of 2026-12-16** ([report](RAM_TRIAL_2026-12-16.md)): in RAM only, it covered the `/overlay` backup with its SHA-256, the `i29acme 1.1.2` and `ubus_rpc_session` report lines, `uclient-fetch` with the new `ca-bundle`, and in part the web stack, `startIperf3`, `busybox` and failsafe items (failsafe files listed only). The boxes stay unticked until the real install; everything else below is untested.
 
 **Before anything is installed (read-only, no flash write)**
-- [ ] `deploy_pro_stack.sh … --check` passes on the router (estimate from `main`: about 672 KiB needed + 256 KiB reserve, 1,128 KiB free at the last measurement)
+- [ ] `deploy_pro_stack.sh … --check` passes on the router (2026-12-16 with `overlay_guard.sh` at 140 %: base 821 KiB needed, 1,124 KiB free; install **without** `--with-optional`, see [`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md))
 - [ ] `cat /lib/preinit/*failsafe* /etc/rc.button/failsafe; type system; ls -l $(which system firstboot)`: tells whether failsafe gives any access without a serial cable, and what the 5 s reset really does
 - [ ] `/overlay` backup copied to the PC and its SHA-256 computed there ([procedure](PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro))
 
@@ -116,6 +119,10 @@ Everything below is CI-green but has **never been installed on the router**. Run
 - [ ] `startIperf3` + a client test; the server exits after 5 min idle
 - [ ] Re-run `deploy_pro_stack.sh` on a hardened box: `PasswordAuth` stays `off`, `*-opkg` files appear
 - [ ] After `harden_pro.sh`: SSH works from the LAN (`br-lan`), refused from a guest SSID
+
+**After the real install (each step needs the maintainer's go-ahead)**
+- [ ] `verify_on_device.sh` report pasted in PR #2 (RAM trial gave 30 OK / 0 KO)
+- [ ] One reboot: everything comes back alone (SSH, `/pro/`, both radios, i29prod); `/overlay` still matches the post-install listing
 
 **M6 packages committed in `packages/`**
 - [ ] Web stack (uhttpd, rpcd, libraries): LuCI login, `/pro/`, 2FA, Wi-Fi pages
@@ -134,6 +141,20 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Expected / acceptance:** everything in [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md). Q1–Q4 are already answered; what remains is the verified manifest, the per-device data inventory, the restore matrix, Q5–Q8, and the tool with a synthetic test.
 - **Current input:** `../mtd_backups_20261212/mtd0_full_16m.bin` is a full 16 MiB image; the matching `mtd1`–`mtd4`/`mtd8` slices and SHA-256 sidecar are present. The checker verifies them and produces a CRC-checked JFFS2 path/size inventory without reading file payloads. No `.a`/`.b` double reads or overlay tar are in the input.
 - **Current report:** [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) records the manifest, JFFS2 metadata inventory, calibration extraction sequence, static Q1–Q8 findings and restore matrix. Remaining work is limited to boot validation, paired captures and a contemporaneous overlay backup.
+
+### T25 — Calibration file through the real parser
+- **Why:** [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md) §6 says the open driver *should* accept `cal_wlan0.bin`, by reading its code only. Track C needs a real run.
+- **Files:** new `tools/wav600_cal_check/` (host build of the iwlwav-dev EEPROM/calibration parsing code with a minimal shim, no kernel), new `tests/test_wav600_cal_check.py` with a **synthetic** file built from the documented layout.
+- **Acceptance:** the synthetic file passes and a corrupted one fails with the same error as the driver would; the maintainer runs the tool on the real file on his Mac (the file never enters git) and pastes the verdict in the PR.
+
+### T26 — Open base Wi-Fi interfaces 📱 (human)
+- **Facts:** `wlan0` (2.4 GHz) and `wlan2` (5 GHz) are ENABLED, `wpa=0`, `ignore_broadcast_ssid=0`, bridged to `br-lan`; 10 passive scans from the Mac never saw them ([report §8](LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)).
+- **Test:** from a phone or second laptop, add the network by its exact SSID (read with `hostapd_cli -i wlan0 get_config` on the router) and try to join. Note whether it associates and gets a LAN address. Never from the Mac that uses the i29 Wi-Fi.
+- **If it joins:** propose (PR, maintainer decides) WPA2/WPA3 or `start_disabled` on the base VAPs, after checking what the vendor driver needs them for.
+
+### T27 — 802.11r/k
+- **Facts:** steerd config has `dot11r_enable=1`; hostapd for every VAP has no `ieee80211r`/`rrm_neighbor_report` ([report §3](LIVE_READONLY_2026-12-16.md#3-wi-fi)). CSA and 802.11v are available.
+- **Deliverable:** a short doc section: which hostapd options the mtlk driver supports (from the fixtures and the vendor hostapd binary), what the Pro stack already does for 802.11k (fleet import), and a proposed config with the Wi-Fi reload it implies. Read-only; no change on the router.
 
 ### T24 — ACME renewals and the fleet pin
 - **Files:** `src/acme/i29acme.c` (`generate_domain_key_and_csr`) + tests; rebuild and commit the `.ipk`.
