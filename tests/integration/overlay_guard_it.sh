@@ -105,6 +105,29 @@ umount /overlay
 echo "=== free space and package checks"
 mount_overlay 3m
 expect "check passes with 3 MiB free" 0 sh "$GUARD" check "$SRC"; cat /tmp/out.log
+# Extra packages (CI artifacts) are counted: a synthetic 1200 kB incompressible busybox no longer fits.
+mkdir -p /tmp/xp/data/bin /tmp/xp/outer /tmp/art /tmp/noart
+dd if=/dev/urandom of=/tmp/xp/data/bin/busybox bs=1000 count=1200 2>/dev/null
+tar -czf /tmp/xp/outer/data.tar.gz -C /tmp/xp/data ./bin
+echo 2.0 > /tmp/xp/outer/debian-binary
+tar -czf /tmp/xp/outer/control.tar.gz -C /tmp/xp/outer ./debian-binary
+tar -czf /tmp/art/busybox_9.9-1_mips_mips32.ipk -C /tmp/xp/outer ./debian-binary ./data.tar.gz ./control.tar.gz
+expect "check counts extra packages and refuses when they do not fit" 1 sh "$GUARD" check "$SRC" /tmp/art
+grep -q 'extra: busybox_9.9-1_mips_mips32.ipk' /tmp/out.log && ok "the extra package is listed with its size" || ko "extra package not listed"
+# The same files given twice (repo + artifact of the same package) are counted once.
+mkdir -p /tmp/dup/outer /tmp/duprepo
+tar -czf /tmp/dup/outer/data.tar.gz -C "$SRC/luci-app-i29-pro" .
+echo 2.0 > /tmp/dup/outer/debian-binary
+tar -czf /tmp/dup/outer/control.tar.gz -C /tmp/dup/outer ./debian-binary
+tar -czf /tmp/duprepo/luci-app-i29-pro_9_all.ipk -C /tmp/dup/outer ./debian-binary ./data.tar.gz ./control.tar.gz
+sh "$GUARD" check "$SRC" > /tmp/n1.log 2>&1 || true
+sh "$GUARD" check "$SRC" /tmp/duprepo > /tmp/n2.log 2>&1 || true
+n1=$(sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/n1.log); n2=$(sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/n2.log)
+[ -n "$n1" ] && [ "$n1" = "$n2" ] && ok "a package given twice is counted once ($n1 KiB)" || ko "duplicate counted twice ($n1 vs $n2 KiB)"
+rm -rf /tmp/dup /tmp/duprepo /tmp/n1.log /tmp/n2.log
+expect "check refuses an extra directory without packages" 1 sh "$GUARD" check "$SRC" /tmp/noart
+expect "check refuses a missing extra" 1 sh "$GUARD" check "$SRC" /tmp/nothing-here
+rm -rf /tmp/xp /tmp/art /tmp/noart
 umount /overlay; mount_overlay 600k
 expect "check refuses a nearly full overlay" 1 sh "$GUARD" check "$SRC"; tail -1 /tmp/out.log
 umount /overlay; mount_overlay 3m
@@ -118,6 +141,9 @@ echo "=== deploy gate"
 mkdir -p /usr/libexec/rpcd; echo old > /usr/libexec/rpcd/i29pro
 manifest /etc | md5sum > /tmp/etc.before
 expect "deploy --check stops before any change" 0 sh "$SRC/tools/deploy_pro_stack.sh" --ap-mode --check
+grep -q 'extra: dnsmasq_' /tmp/out.log && ko "optional packages counted without being asked for" || ok "optional packages left out by default"
+expect "deploy --router-mode --check passes" 0 sh "$SRC/tools/deploy_pro_stack.sh" --router-mode --check
+grep -q 'extra: dnsmasq_' /tmp/out.log && ok "router mode keeps dnsmasq (DHCP and DNS)" || ko "router mode would remove dnsmasq"
 expect "upgrade stops until the backup is saved" 3 sh "$SRC/tools/deploy_pro_stack.sh" --ap-mode
 grep -q 'nothing was installed' /tmp/out.log && ok "it says so" || ko "no explanation printed"
 expect "upgrade refuses a SHA-256 that does not match" 1 sh "$SRC/tools/deploy_pro_stack.sh" --ap-mode --backup-saved abcd

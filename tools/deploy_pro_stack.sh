@@ -12,6 +12,9 @@
 #     --harden      : apply sysctl, iptables rate-limiting, cron health guard (runs harden_pro.sh)
 #     --keep-telnet : keep factory Telnet (:23) running instead of stopping it once SSH (:22) is up
 #     --allow-http  : keep uhttpd.main.redirect_https=0 instead of redirecting HTTP -> HTTPS
+#     --with-optional : also install packages/optional/ (dnsmasq, iperf3, https-dns-proxy with
+#                     libcares/libev). Implied by --router-mode, which needs dnsmasq. Left out by default since 2026-12-16 to save flash space; an
+#                     upgrade without this flag removes the copies of them that an earlier install left
 #     --check       : only verify the packages and the free space, then stop (nothing is written to flash)
 #     --backup-saved <sha256> : needed to upgrade an existing Pro install. The first run makes a full
 #                     copy of /overlay in /tmp and stops; copy it to your PC, compute its SHA-256
@@ -25,6 +28,7 @@ PORT80=0
 HARDEN=0
 KEEP_TELNET=0
 ALLOW_HTTP=0
+WITH_OPTIONAL=0
 CHECK_ONLY=0
 BACKUP_SHA=""
 
@@ -37,6 +41,7 @@ while [ $# -gt 0 ]; do
 		--harden) HARDEN=1; shift ;;
 		--keep-telnet) KEEP_TELNET=1; shift ;;
 		--allow-http) ALLOW_HTTP=1; shift ;;
+		--with-optional) WITH_OPTIONAL=1; shift ;;
 		--check) CHECK_ONLY=1; shift ;;
 		--backup-saved)
 			[ $# -ge 2 ] || { echo "ERR: --backup-saved requires the SHA-256 of your copy" >&2; exit 1; }
@@ -54,7 +59,14 @@ UPGRADE=0
 if [ -f /usr/libexec/rpcd/i29pro ]; then UPGRADE=1; fi
 
 echo "=== 0. Safety checks (nothing is written to flash yet) ==="
-sh "$GUARD" check "$BASE_DIR"
+# Router mode needs dnsmasq for DHCP and DNS: never remove it from a router that serves them.
+if [ "$AP_MODE" = "0" ]; then WITH_OPTIONAL=1; fi
+OPTIONAL=""
+if [ "$WITH_OPTIONAL" = "1" ] && ls "$BASE_DIR"/packages/optional/*.ipk >/dev/null 2>&1; then
+	OPTIONAL="$BASE_DIR/packages/optional"
+fi
+# shellcheck disable=SC2086
+sh "$GUARD" check "$BASE_DIR" $OPTIONAL
 if [ "$CHECK_ONLY" = "1" ]; then
 	echo "Check passed. Nothing was installed."
 	exit 0
@@ -107,6 +119,43 @@ backup_once /etc/config/wireless /etc/config/wireless.factory.bak
 backup_once /etc/crontabs/root /root/factory_backup/crontab.root
 backup_once /etc/rc.local /root/factory_backup/rc.local
 
+# Optional packages left out: remove the copies an earlier install put in /overlay, if they are still
+# exactly ours (same bytes as the package). Configs are kept. Done after the backup gate.
+remove_optional() {
+	for ipk in "$BASE_DIR"/packages/optional/*.ipk; do
+		[ -f "$ipk" ] || continue
+		rw=$(mktemp -d /tmp/i29_opt.XXXXXX)
+		if tar -xzOf "$ipk" ./data.tar.gz > "$rw/data.tgz" 2>/dev/null && mkdir "$rw/d" && tar -xzf "$rw/data.tgz" -C "$rw/d" 2>/dev/null; then
+			for svc in "$rw"/d/etc/init.d/*; do
+				[ -f "$svc" ] || continue
+				n=$(basename "$svc")
+				if [ -x "/etc/init.d/$n" ] && cmp -s "$svc" "/etc/init.d/$n"; then
+					/etc/init.d/$n stop 2>/dev/null || true
+					/etc/init.d/$n disable 2>/dev/null || true
+				fi
+			done
+			( cd "$rw/d" && find . ! -type d ) | while read -r f; do
+				f=${f#./}
+				case "$f" in etc/config/*|etc/*.conf) continue ;; esac
+				if [ -L "$rw/d/$f" ]; then
+					# An `if`, not `&&`: on a second run the link is gone, and a false last test would
+					# end the loop in error and stop the whole upgrade (set -e).
+					if [ -L "/$f" ] && [ "$(readlink "/$f")" = "$(readlink "$rw/d/$f")" ]; then rm -f "/${f:?}"; fi
+				elif [ -f "/$f" ] && [ ! -L "/$f" ] && cmp -s "$rw/d/$f" "/$f"; then
+					rm -f "/${f:?}"
+				fi
+			done
+			echo "  removed: $(basename "$ipk")"
+		fi
+		rm -rf "${rw:?}"
+	done
+}
+if [ "$UPGRADE" = "1" ] && [ "$WITH_OPTIONAL" = "0" ]; then
+	echo "=== 1b. Removing the optional packages left by an earlier install (configs kept) ==="
+	killall iperf3 2>/dev/null || true
+	remove_optional
+fi
+
 echo "=== 2. Installing Core Pro + LuCI + Material + mbedtls HTTPS packages ==="
 # First deployment from stock: package defaults replace vendor configs (rpcd, uhttpd, luci...).
 # Re-run on an existing Pro install: keep current configs (e.g. dropbear key-only auth, DHCP),
@@ -118,6 +167,10 @@ if [ "$UPGRADE" = "1" ]; then
 fi
 # shellcheck disable=SC2086
 sh "$BASE_DIR/tools/install_ipk.sh" $IPK_OPTS "$BASE_DIR"/packages/*.ipk "$BASE_DIR"/packages/luci/*.ipk
+if [ -n "$OPTIONAL" ]; then
+	# shellcheck disable=SC2086
+	sh "$BASE_DIR/tools/install_ipk.sh" $IPK_OPTS "$OPTIONAL"/*.ipk
+fi
 
 if [ "$AP_MODE" = "1" ]; then
 	/etc/init.d/dnsmasq disable 2>/dev/null || true

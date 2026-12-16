@@ -99,6 +99,13 @@ for f in /etc/i29pro_totp.secret /etc/i29pro_metrics.token /etc/i29pro_webhook.u
 	esac
 done
 [ "$N_SECRETS" = "$N_OK$N_KO" ] && skip "no secret file present yet"
+for f in /etc/shadow /etc/shadow-; do
+	[ -e "$f" ] || continue
+	case "$(perm_of "$f")" in
+		-rw-------|-r--------) ok "$f not readable by other users" ;;
+		*) warn "$f is $(perm_of "$f"): the root password hash is readable by other users (stock Tenda mode; chmod 600 fixes it)" ;;
+	esac
+done
 [ -d /etc/i29acme ] && { [ "$(perm_of /etc/i29acme)" = "drwx------" ] && ok "/etc/i29acme 0700" || ko "/etc/i29acme is $(perm_of /etc/i29acme)"; }
 [ -s /etc/i29pro_metrics.token ] && {
 	TL=$(tr -d '\r\n' < /etc/i29pro_metrics.token | wc -c)

@@ -468,9 +468,9 @@ def main() -> int:
         if not os.path.isfile(args.dnsmasq_bin):
             raise FileNotFoundError(f"dnsmasq binary not found: {args.dnsmasq_bin}")
         verify_mips32_be_elf(args.dnsmasq_bin)
-        base_ipks = sorted(_glob.glob(os.path.join(REPO_ROOT, "packages", "dnsmasq_*.ipk")))
+        base_ipks = sorted(_glob.glob(os.path.join(REPO_ROOT, "packages", "optional", "dnsmasq_*.ipk")))
         if not base_ipks:
-            raise FileNotFoundError("Base dnsmasq_*.ipk template not found under packages/")
+            raise FileNotFoundError("Base dnsmasq_*.ipk template not found under packages/optional/")
         dm_files: List[Tuple[str, bytes, int]] = []
         dm_links: List[Tuple[str, str]] = []
         with tarfile.open(base_ipks[0], "r:*") as tf:

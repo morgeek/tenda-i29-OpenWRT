@@ -1850,6 +1850,7 @@ local function build_fast_status(cron_clean)
 		netdev         = nd,
 		history        = hist,
 		iperf3_running = services.iperf3,
+		iperf3_available = (fs.access("/usr/bin/iperf3") and true or false),
 		health         = health,
 		rollback       = read_rollback_status(),
 		system         = {
@@ -2262,6 +2263,10 @@ local methods = {
 	},
 	startIperf3 = {
 		call = function()
+			-- iperf3 is optional since 2026-12-16 (packages/optional/, flash space): say so instead of failing silently.
+			if not (fs.access("/usr/bin/iperf3") and true or false) then
+				return { ok = false, error = "iperf3 is not installed (optional package, left out to save flash space)" }
+			end
 			local svcs = scan_procs()
 			if not svcs.iperf3 then
 				-- One-shot server that also exits if no client connects within 5 min
@@ -2742,6 +2747,7 @@ local methods = {
 					ip6gw     = lan_o.ip6gw or ""
 				},
 				dns_services = {
+					dnsmasq_available = (fs.access("/usr/sbin/dnsmasq") and true or false),
 					dnsmasq_enabled = has_rc("dnsmasq"),
 					doh_enabled     = has_rc("https-dns-proxy"),
 					dnsmasq_running = (exec_out("pidof dnsmasq") ~= ""),
@@ -3897,6 +3903,10 @@ local methods = {
 			local mode = tostring(args.mode or "")
 			if mode ~= "ap" and mode ~= "router" then
 				return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
+			end
+			-- Router mode serves DHCP/DNS with dnsmasq, optional since 2026-12-16 (packages/optional/).
+			if mode == "router" and not (fs.access("/usr/sbin/dnsmasq") and true or false) then
+				return { ok = false, error = "Router mode needs dnsmasq, which is not installed (optional package: deploy with --with-optional)" }
 			end
 
 			local lan_proto = tostring(args.lan_proto or "static")

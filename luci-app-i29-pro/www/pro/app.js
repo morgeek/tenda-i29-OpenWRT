@@ -853,6 +853,9 @@
       if (!pb.children.length) pb.appendChild(ce('span', 'muted', '-'));
     }
 
+    // iperf3 is an optional package (flash space): hide its card when the router reports it absent.
+    var ibCard = $('iperf-btn') && $('iperf-btn').closest('article');
+    if (ibCard) ibCard.hidden = (d.iperf3_available === false);
     var ib = $('iperf-state');
     if (ib) { ib.textContent = d.iperf3_running ? t('listening_5201') : t('idle'); ib.className = 'badge ' + (d.iperf3_running ? 'badge-ok' : ''); }
     var ic = $('iperf-cmd');
@@ -2360,6 +2363,11 @@
         $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
       }
     }
+    // Router mode needs dnsmasq, an optional package (flash space): offer it only when it is installed.
+    var noDnsmasq = (ds.dnsmasq_available === false);
+    var rtOpt = $('dm-mode') && $('dm-mode').querySelector('option[value="router"]');
+    if (rtOpt) { rtOpt.disabled = noDnsmasq; rtOpt.hidden = noDnsmasq; }
+    if ($('wiz-card-router')) $('wiz-card-router').hidden = noDnsmasq;
     if (r.device_mode) hydrateDeviceModeForm(r.device_mode, false);
     var v6Form = $('ipv6-cfg-form');
     if (v6Form && r.ipv6_config && !v6Form.contains(document.activeElement)) {

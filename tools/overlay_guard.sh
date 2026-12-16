@@ -3,7 +3,10 @@
 # the kernel, the calibration data or /rom.
 #
 # Run ON THE ROUTER as root:
-#   sh overlay_guard.sh check <repo-dir>          packages readable + enough free space (no flash write)
+#   sh overlay_guard.sh check <repo-dir> [extra...] packages readable + enough free space (no flash write)
+#                                                 extra: more .ipk files, or directories of them (CI
+#                                                 artifacts: busybox, zlib, libnl, i29prod binary), that
+#                                                 will be installed too and must be counted
 #   sh overlay_guard.sh backup [file]             full copy of /overlay into RAM (no flash write)
 #   sh overlay_guard.sh restore <file> <sha256> [--no-reboot]
 #                                                 put /overlay back exactly as it was, then reboot
@@ -31,7 +34,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 die() { echo "ERR: $*" >&2; exit 1; }
-usage() { sed -n '5,9s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,12s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 mode_of() { ls -ld "$1" | cut -c1-10; }
 free_kb() { df -k "$1" 2>/dev/null | awk 'NR>1 && NF>=4 {print $(NF-2); exit}'; }
@@ -47,16 +50,54 @@ new_work() {
 	chmod 700 "$WORK"
 }
 
-# Adds the JFFS2 cost of every file under $1 that differs from the installed one ("new old" bytes).
+# Adds the JFFS2 cost of every file under $1 that differs from the installed one ("new old path";
+# new and old in bytes). A path given twice (repo + artifact of the same package) counts once: the last.
 cost_of_tree() {
 	( cd "$1" && find . ! -type d ) | while read -r f; do
 		f=${f#./}
-		[ -L "$1/$f" ] && { echo "200 0"; continue; }
+		[ -L "$1/$f" ] && { echo "200 0 $f"; continue; }
 		[ -f "/$f" ] && [ ! -L "/$f" ] && cmp -s "$1/$f" "/$f" && continue
 		old=0
 		[ -f "$OVERLAY/upper/$f" ] && [ ! -L "$OVERLAY/upper/$f" ] && old=$(gz_bytes "$OVERLAY/upper/$f")
-		echo "$(($(gz_bytes "$1/$f") + 200)) $old"
+		echo "$(($(gz_bytes "$1/$f") + 200)) $old $f"
 	done
+}
+
+# JFFS2 compresses 4 KiB pages one by one, so it needs more room than gzip on the whole file:
+# count new files at JFFS2_PCT % of their gzip size and the space given back by replaced files at 75 %
+# only. 140 %: on the i29 the overlay held 1,948 KiB for files that gzip to 1,417 KiB (x1.37, 2026-12-16).
+JFFS2_PCT=140
+kib_of() { # $1 = cost file ("new old path" per line)
+	awk -v p="$JFFS2_PCT" '{k = $3; for (i = 4; i <= NF; i++) k = k " " $i; nb[k] = $1; ob[k] = $2}
+		END {for (k in nb) {n += nb[k]; o += ob[k]}; v = (n * p / 100 - o * 0.75) / 1024; if (v < 0) v = 0; printf "%d", v + 1}' "$1"
+}
+
+cost_of_ipk() { # $1 = .ipk; prints its cost lines
+	mkdir "$WORK/stage"
+	# Not a plain pipe: the status of the first tar would be lost and a truncated package accepted.
+	tar -xzOf "$1" ./data.tar.gz > "$WORK/data.tgz" 2>/dev/null && [ -s "$WORK/data.tgz" ] \
+		&& tar -xzf "$WORK/data.tgz" -C "$WORK/stage" 2>/dev/null \
+		|| die "damaged package (copy it again): $1"
+	cost_of_tree "$WORK/stage"
+	rm -rf "${WORK:?}/stage" "${WORK:?}/data.tgz"
+}
+
+cost_of_i29prod() { # $1 = i29prod binary
+	mkdir -p "$WORK/stage/usr/sbin"
+	cp "$1" "$WORK/stage/usr/sbin/i29prod"
+	cost_of_tree "$WORK/stage"
+	rm -rf "${WORK:?}/stage"
+}
+
+extra_one() { # $1 = .ipk or i29prod binary; counts it and says how much it takes
+	case "$1" in
+		*.ipk) cost_of_ipk "$1" > "$WORK/one" ;;
+		*/i29prod|i29prod) cost_of_i29prod "$1" > "$WORK/one" ;;
+		*) die "not a .ipk or an i29prod binary: $1" ;;
+	esac
+	cat "$WORK/one" >> "$WORK/cost"
+	n=$((n + 1))
+	echo "  extra: $(basename "$1"), about $(kib_of "$WORK/one") KiB on its own (files already counted are not counted twice)"
 }
 
 cmd_check() {
@@ -68,26 +109,32 @@ cmd_check() {
 	: > "$WORK/cost"
 	for ipk in "$base"/packages/*.ipk "$base"/packages/luci/*.ipk; do
 		[ -f "$ipk" ] || die "missing package: $ipk"
-		mkdir "$WORK/stage"
-		# Not a plain pipe: the status of the first tar would be lost and a truncated package accepted.
-		tar -xzOf "$ipk" ./data.tar.gz > "$WORK/data.tgz" 2>/dev/null && [ -s "$WORK/data.tgz" ] \
-			&& tar -xzf "$WORK/data.tgz" -C "$WORK/stage" 2>/dev/null \
-			|| die "damaged package (copy it again): $ipk"
-		cost_of_tree "$WORK/stage" >> "$WORK/cost"
-		rm -rf "${WORK:?}/stage" "${WORK:?}/data.tgz"
+		cost_of_ipk "$ipk" >> "$WORK/cost"
 		n=$((n + 1))
 	done
-	if [ -f "$base/bin/i29prod" ]; then
-		mkdir -p "$WORK/stage/usr/sbin"
-		cp "$base/bin/i29prod" "$WORK/stage/usr/sbin/i29prod"
-		cost_of_tree "$WORK/stage" >> "$WORK/cost"
-		rm -rf "${WORK:?}/stage"
-	fi
+	[ -f "$base/bin/i29prod" ] && cost_of_i29prod "$base/bin/i29prod" >> "$WORK/cost"
 	cost_of_tree "$base/luci-app-i29-pro" >> "$WORK/cost"
 
-	# JFFS2 compresses 4 KiB pages one by one, so it needs more room than gzip on the whole file:
-	# count new files at 125 % and the space given back by replaced files at 75 % only.
-	need=$(awk '{n += $1; o += $2} END {v = (n * 1.25 - o * 0.75) / 1024; if (v < 0) v = 0; printf "%d", v + 1}' "$WORK/cost")
+	# Extra packages installed on top of the Pro stack (M6, CI artifacts): each one is counted and shown,
+	# because a full set can exceed the overlay (2026-12-16: about 1,192 KiB for 1,124 KiB free).
+	shift
+	for x in "$@"; do
+		if [ -d "$x" ]; then
+			found=0
+			for f in "$x"/*.ipk "$x"/i29prod "$x"/*/*.ipk "$x"/*/i29prod; do
+				[ -f "$f" ] || continue
+				found=1
+				extra_one "$f"
+			done
+			[ "$found" = "1" ] || die "no .ipk or i29prod in $x"
+		elif [ -f "$x" ]; then
+			extra_one "$x"
+		else
+			die "not found: $x"
+		fi
+	done
+
+	need=$(kib_of "$WORK/cost")
 	free=$(free_kb "$OVERLAY")
 	case "$free" in ''|*[!0-9]*) die "cannot read the free space of $OVERLAY" ;; esac
 	echo "Packages readable: $n. Space on $OVERLAY: ${free} KiB free, about ${need} KiB needed, ${MARGIN_KB} KiB kept in reserve."
@@ -191,7 +238,7 @@ cmd_restore() {
 }
 
 case "$1" in
-	check)   [ $# -eq 2 ] || usage; cmd_check "$2" ;;
+	check)   [ $# -ge 2 ] || usage; shift; cmd_check "$@" ;;
 	backup)  [ $# -le 2 ] || usage; cmd_backup "$2" ;;
 	restore) [ $# -ge 3 ] || usage; cmd_restore "$2" "$3" "$4" ;;
 	*) usage ;;

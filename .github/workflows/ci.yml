@@ -7,7 +7,8 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    # fix/audit-p0 too: agent pull requests target it, and the upgrade and integration tests run only here
+    branches: [ main, fix/audit-p0 ]
 
 jobs:
   validate:
@@ -20,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tools/dump_check.py tests/test_dump_check.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -39,6 +40,7 @@ jobs:
           sh -n tools/verify_on_device.sh
           sh -n tools/setup_guest_iot_ssid.sh
           sh -n tools/deploy_pro_stack.sh
+          sh -n tools/ram_trial.sh
           sh -n tools/harden_pro.sh
           sh -n tools/i29-health-guard.sh
           sh -n tools/tune_ap_modules.sh
@@ -66,7 +68,7 @@ jobs:
           node --check /tmp/pro-min/app.js
           rm -rf /tmp/pro-min
           for i in 1 2 3; do
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 lua-check shellcheck squashfs-tools && break
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1 lua-check shellcheck squashfs-tools busybox && break
             sleep 5
           done
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro tests/test_rpcd.lua
@@ -77,6 +79,7 @@ jobs:
           python3 tests/test_abi_check.py
           python3 tests/test_ubus_stack.py
           python3 tests/test_dump_check.py
+          python3 tests/test_ram_trial.py
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             luci-app-i29-pro/usr/libexec/i29-rdns.sh \
@@ -160,7 +163,7 @@ jobs:
           python3 - <<'PY'
           import glob, struct, tarfile
 
-          ipks = sorted(glob.glob("packages/*.ipk") + glob.glob("packages/luci/*.ipk"))
+          ipks = sorted(glob.glob("packages/*.ipk") + glob.glob("packages/luci/*.ipk") + glob.glob("packages/optional/*.ipk"))
           assert ipks, "No IPKs found"
           checked = 0
           for p in ipks:

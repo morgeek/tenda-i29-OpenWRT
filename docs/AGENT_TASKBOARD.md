@@ -97,7 +97,9 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 ## 4. Task details
 
 ### T15 — Hardware validation 🔌 (human)
-Everything below is CI-green but has **never run on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
+Everything below is CI-green but has **never been installed on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
+
+**RAM trial of 2026-12-16** ([report](RAM_TRIAL_2026-12-16.md)): in RAM only, it covered the `/overlay` backup with its SHA-256, the `i29acme 1.1.2` and `ubus_rpc_session` report lines, `uclient-fetch` with the new `ca-bundle`, and in part the web stack, `startIperf3`, `busybox` and failsafe items (failsafe files listed only). The boxes stay unticked until the real install; everything else below is untested.
 
 **Before anything is installed (read-only, no flash write)**
 - [ ] `deploy_pro_stack.sh … --check` passes on the router (estimate from `main`: about 672 KiB needed + 256 KiB reserve, 1,128 KiB free at the last measurement)
@@ -120,6 +122,7 @@ Everything below is CI-green but has **never run on the router**. Run `sh /tmp/p
 - [ ] `ca-bundle` 20261203: `uclient-fetch -O /dev/null https://letsencrypt.org/` succeeds **without** `--no-check-certificate`
 
 **M6 packages built in CI only** (install from the workflow artifacts, after the two lists above)
+- [ ] `overlay_guard.sh check <repo> <artifacts-dir>` passes **with these packages counted** (2026-12-16: the full set with `busybox` does not fit, see [`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md) §4)
 - [ ] `busybox` 1.37.0: DHCP client, cron, NTP, telnet, every Pro script
 - [ ] `zlib` 1.3.2 and `libnl` 3.12.0: both radios up, stations listed, band steering, PPA counters moving
 
@@ -148,6 +151,8 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
   characters. A test that was never run is only a draft; say so.
 - **Fetch before and during a long task.** T14 was written twice on 2026-12-15, by two agents, because the second one was pushed
   directly to the branch while the first was being written.
+- **Run the upgrade test before merging anything that touches `deploy_pro_stack.sh`.** PR #13 removed files in a loop that failed once they were
+  gone: the first upgrade worked, every later one stopped before installing. CI Checks did not run on pull requests to `fix/audit-p0`; since 2026-12-16 it does.
 - **A test that mounts `/dev` in a chroot can erase the host's.** Check `/proc/mounts` before `rm -rf` (`ubus_stack_ab.sh`).
 - **Check that a test can fail.** The Wi-Fi isolation tests were run against a sabotaged driver before they were trusted.
 - **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it (redacted `mtd2`/`mtd3` have invalid CRCs).

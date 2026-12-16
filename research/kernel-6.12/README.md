@@ -38,7 +38,7 @@ check, no driver cross-check beyond reading the compatible strings.
    - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
    - Still to prove on hardware: the SSC register layout of GRX500 equals VR9's (FIFO size mask, IRQ
      register offsets).
-2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 416, bank1 (0xc00100,
+2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
    differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
