@@ -1,0 +1,13 @@
+Wed Dec 16 16:18:45 CET 2026
+ gpio-450 (                    |reset               ) in  hi    
+ gpio-451 (                    |?                   ) out lo    
+ gpio-452 (                    |?                   ) out hi    
+green_led 1 none timer [default-on] netdev 
+red_led 0 [none] timer default-on netdev 
+== pinctrl debugfs, pins 34-36
+pin 34 (io-34): (MUX UNCLAIMED) gpiochip1:450
+pin 35 (io-35): (MUX UNCLAIMED) gpiochip1:451
+pin 36 (io-36): (MUX UNCLAIMED) gpiochip1:452
+pin 34 (io-34): PULL UP: 0
+pin 35 (io-35): PULL UP: 0
+pin 36 (io-36): PULL UP: 0

@@ -117,7 +117,7 @@ Add `.github/workflows/publish-builder.yml` (release tags / manual dispatch) to 
    - `df -k /overlay` shows **`>= 3,200 KiB` (`~3.1–3.5 MiB`)** free space.
 
 ### Test Run 2: Permanence Across Full Factory Reset
-1. Execute `firstboot -y && reboot` (and verify physical Reset button `>= 5 s` hold too).
+1. Execute `firstboot -y && reboot` (and verify physical Reset button `>= 8 s` hold too).
 2. Re-verify every item in Test Run 1 after cold boot from wiped `/overlay`:
    - Dropbear SSH recovers with regenerated host key (or first-boot flow works cleanly).
    - `/pro/` and HTTPS recover automatically with zero bricking and zero manual `/overlay` reinstall needed.

@@ -108,7 +108,7 @@ Everything below is CI-green but has **never been installed on the router**. Run
 
 **Before anything is installed (read-only, no flash write)**
 - [ ] `deploy_pro_stack.sh … --check` passes on the router (2026-12-16 with `overlay_guard.sh` at 140 %: base 821 KiB needed, 1,124 KiB free; install **without** `--with-optional`, see [`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md))
-- [ ] `cat /lib/preinit/*failsafe* /etc/rc.button/failsafe; type system; ls -l $(which system firstboot)`: tells whether failsafe gives any access without a serial cable, and what the 5 s reset really does
+- [ ] `cat /lib/preinit/*failsafe* /etc/rc.button/failsafe; type system; ls -l $(which system firstboot)`: tells whether failsafe gives any access without a serial cable, and what the reset press really does (answered 2026-12-16: < 3 s LED toggle, 8 s factory reset, failsafe hook disabled; [ANTIBRICK_READONLY](ANTIBRICK_READONLY_2026-12-16.md))
 - [ ] `/overlay` backup copied to the PC and its SHA-256 computed there ([procedure](PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro))
 
 **Audit fixes (PR #2)**

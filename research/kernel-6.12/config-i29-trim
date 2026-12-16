@@ -10,6 +10,8 @@
 # CONFIG_USB_SUPPORT is not set
 # CONFIG_PHY_LANTIQ_RCU_USB2 is not set
 CONFIG_MTD_SPI_NOR=y
+# 64 KiB blocks: with 4 KiB ones JFFS2 does not work well, and the partitions are cut for 64 KiB
+# CONFIG_MTD_SPI_NOR_USE_4K_SECTORS is not set
 CONFIG_SPI_LANTIQ_SSC=y
 CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y
 CONFIG_JFFS2_FS=y

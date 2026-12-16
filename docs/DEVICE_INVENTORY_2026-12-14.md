@@ -34,7 +34,7 @@ cross-check there.
   ([`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md)).
 - 2 USB controllers, no USB/I2C device attached.
 - **Reset button: `gpio-450`, active low, `KEY_RESTART`.** `/etc/rc.button`: `reset`, `failsafe`,
-  reboot after 5 s held, `rfkill`, `power`.
+  factory reset after 8 s held (corrected 2026-12-16, [ANTIBRICK_READONLY](ANTIBRICK_READONLY_2026-12-16.md)), `rfkill`, `power`.
 - Ports: `eth1` = Livebox socket (R switch, WAN path, 1 Gb/s); `eth0_1..eth0_5` = L switch ports
   2–6; `eth0_4` = **PoE socket** = L port 5 (no link at check time).
 

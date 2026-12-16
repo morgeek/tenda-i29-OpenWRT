@@ -67,9 +67,12 @@ driver under the guard, and the button.
 - **The first install is still the dangerous moment.** It writes the guard where the factory kernel is. A power cut there leaves only the Tenda recovery. Gate G2 stays in force: SPI clip backup or live handshake first.
 - **A kernel that hangs without a panic needs a hand**: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s. There is no 6.12 driver for the GRX500 watchdog yet.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
-- **Button:** hold it from power-on until the LED turns red, about 12 s (U-Boot waits 10 s before it starts the guard).
+- **Button:** hold it from power-on until the LED turns red, about 12 s (U-Boot waits 10 s before it starts the guard). **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** run `i29-flash erase yes` first. The Tenda recovery does not erase the last MiB, and the factory system would find old files there. It also removes the guard.
 - **U-Boot's memory:** it believes in 224 MiB and runs at `0x8e000000`, which on this board is the same memory as `0x86000000`. Nothing may be loaded between `0x85a00000` and `0x86100000`.
+
+**Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard; the button press is
+not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md).
 
 ## Left to do
 
