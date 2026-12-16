@@ -253,7 +253,7 @@ fi
 [ -f /etc/uhttpd.key ] && chmod 600 /etc/uhttpd.key
 # Tenda ships both with mode 0775: the root password hash was readable by every local account
 for _f in /etc/shadow /etc/shadow-; do
-	[ -f "$_f" ] && chmod 600 "$_f"
+	if [ -f "$_f" ]; then chmod 600 "$_f"; fi
 done
 [ -d /root/factory_backup ] && chmod 700 /root/factory_backup && chmod 600 /root/factory_backup/shadow.tenda 2>/dev/null || true
 
