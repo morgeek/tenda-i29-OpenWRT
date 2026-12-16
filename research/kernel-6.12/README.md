@@ -123,13 +123,19 @@ layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 M
 
 ## Building
 
-The research CI builds this device. Run 3 of
-[`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) copies this DTS,
-appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) to the port's `image/xrx500.mk`, and adds
-`tenda,i29` to `board.d/02_network` (`lan` = PoE-in port 5, `wan` = uplink port 1, MAC from `ethaddr`).
-It produces a sysupgrade image and an initramfs image, with their sizes as annotations. The
+The research CI builds two devices from one kernel: [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) runs
+[`port/apply.sh`](port/apply.sh), which copies both device trees, appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) and
+[`antibrick/xrx500-tenda_i29-guard.mk`](antibrick/xrx500-tenda_i29-guard.mk) to the port's `image/xrx500.mk`, and adds the i29 to the
+port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package `i29-bootstate` and a sysupgrade `platform.sh`.
+
+- `tenda_i29`: factory layout, for tests from RAM only (initramfs). Both sockets in `br-lan` (`lan0` = LAN0/PoE, port 1;
+  `lan1` = LAN1, port 5), `192.168.1.1`.
+- `tenda_i29-guard`: the main image of the boot guard's layout, the one `i29-install` needs. Same sockets, address by DHCP. The CI
+  installs it on a simulated factory flash and starts it with the real U-Boot (`antibrick/test_main_image.py`).
+
+It produces sysupgrade and initramfs images, with their sizes as annotations. The
 AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
-the i29 trim). None of them writes the i29 flash.
+the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these images is the AX50's (gen6), not the i29's (gen6b).
 
 RAM boot test over TFTP (no flash write; needs the maintainer's env decision, see
 `docs/KERNEL_FEASIBILITY_G1.md`): put the `…-tenda_i29-initramfs-kernel.bin` on the TFTP server
