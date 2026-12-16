@@ -820,7 +820,10 @@
     });
 
     var leds = d.leds || {};
-    $('led-state').textContent = (leds.green_brightness > 0) ? t('led_on_state', { trig: leds.green_trigger || 'on' }) : t('led_off_state');
+    var whiteTrig = leds.green_trigger || 'none';
+    $('led-state').textContent = (leds.green_brightness > 0 || whiteTrig !== 'none')
+      ? t(whiteTrig === 'timer' ? 'led_white_blink' : 'led_white_on')
+      : t(leds.red_brightness > 0 ? 'led_blue_on' : 'led_off_state');
     $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' });
 
     var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);

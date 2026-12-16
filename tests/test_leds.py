@@ -9,6 +9,10 @@ import unittest
 
 GUARD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "i29-health-guard.sh")
 TRIGGERS = ("none", "timer", "default-on", "netdev")
+# (white, blue)
+WHITE, WHITE_BLINK = ("default-on", "none"), ("timer", "none")
+BLUE, BLUE_BLINK, DARK = ("none", "default-on"), ("none", "timer"), ("none", "none")
+BUTTON = os.path.join(os.path.dirname(os.path.dirname(GUARD)), "luci-app-i29-pro/etc/rc.button/reset")
 PING = "gateway: 3 packets transmitted, 3 packets received\n---PING_SPLIT---\n3 packets transmitted, %d packets received, x%% loss\n"
 
 
@@ -87,11 +91,6 @@ class LedTest(unittest.TestCase):
         self.settle()
         return self.trigger()
 
-    def alert(self):
-        self.ping_file(3)
-        self.run_led()
-        return self.trigger(self.led2)
-
     def pings(self):
         p = os.path.join(self.d, "pings")
         return len(read(p).splitlines()) if os.path.exists(p) else 0
@@ -158,29 +157,77 @@ class LedTest(unittest.TestCase):
         self.run_led()
         self.assertEqual(self.run_led(), "timer")
 
-    def test_alert_led_follows_the_cable(self):
-        self.assertEqual(self.alert(), "none")
+    def leds(self, received=3, runs=1):
+        for _ in range(runs):
+            self.ping_file(received)
+            self.run_led()
+        return self.trigger(), self.trigger(self.led2)
+
+    def health(self, alert):
+        write(os.path.join(self.d, "tmp/i29_health.alert"), f"{int(alert)}\n")
+
+    def test_blue_replaces_white_on_a_slow_cable(self):
+        self.assertEqual(self.leds(), WHITE)
         self.cable("eth1", 100)
-        self.assertEqual(self.alert(), "default-on")
+        self.assertEqual(self.leds(), BLUE)
+        self.assertEqual(self.leds(runs=3), BLUE, "stable from one minute to the next")
+        self.cable("eth1", 1000)
+        self.assertEqual(self.leds(), WHITE)
         self.cable("eth1", None)
-        self.assertEqual(self.alert(), "default-on", "no cable at all")
         self.cable("eth0_4", 1000)
-        self.assertEqual(self.alert(), "none", "gigabit on the other socket")
+        self.assertEqual(self.leds(), WHITE, "gigabit on the other socket")
 
-    def test_health_alert_blinks_and_wins_over_the_cable(self):
+    def test_health_alert_wins_over_the_cable(self):
         self.cable("eth1", 100)
-        write(os.path.join(self.d, "tmp/i29_health.alert"), "1\n")
-        self.assertEqual(self.alert(), "timer")
-        write(os.path.join(self.d, "tmp/i29_health.alert"), "0\n")
-        self.assertEqual(self.alert(), "default-on")
+        self.health(True)
+        self.assertEqual(self.leds(), BLUE_BLINK)
+        self.health(False)
+        self.assertEqual(self.leds(), BLUE)
 
-    def test_slow_cable_is_quiet_at_night(self):
+    def test_internet_loss_wins_over_everything(self):
         self.cable("eth1", 100)
+        self.health(True)
+        self.assertEqual(self.leds(), BLUE_BLINK)
+        self.assertEqual(self.leds(received=0, runs=2), WHITE_BLINK)
+        self.assertEqual(self.leds(), BLUE_BLINK)
+
+    def test_switched_off_while_blue_stays_off(self):
+        self.cable("eth1", 100)
+        self.assertEqual(self.leds(), BLUE)
+        self.set_led("none", 0, self.led2)  # night schedule, button or dashboard
+        self.assertEqual(self.leds(runs=2), DARK)
+        self.assertEqual(self.leds(received=0, runs=3), DARK)
+        self.set_led("default-on", 1)  # 07:00
+        self.assertEqual(self.leds(), BLUE)
+
+    def test_health_alert_at_night_then_dark_again(self):
         self.set_led("none", 0)
-        self.assertEqual(self.alert(), "none")
+        self.health(True)
+        self.assertEqual(self.leds(runs=2), BLUE_BLINK)
+        self.health(False)
+        self.assertEqual(self.leds(runs=2), DARK)
+
+    def test_button_toggles_both(self):
+        self.cable("eth1", 100)
+        self.assertEqual(self.leds(), BLUE)
+        self.press()
+        self.assertEqual(self.leds(), DARK)
+        self.press()
+        self.assertEqual(self.leds(), BLUE)
+
+    def press(self):
+        src = read(BUTTON).replace("/sys/class/leds", os.path.join(self.d, "sys/class/leds"))
+        src = re.sub(r"^\. /lib/functions.sh$", "", src, flags=re.M)
+        src = src.replace("/dev/console", "/dev/null").replace("/etc/i29pro_button.mode", os.path.join(self.d, "nomode"))
+        btn = os.path.join(self.d, "button.sh")
+        write(btn, "uci() { :; }\n" + src)
+        env = dict(os.environ, ACTION="released", SEEN="1", PATH=f"{self.d}/bin:" + os.environ["PATH"])
+        subprocess.run(["sh", btn], env=env, timeout=30, capture_output=True)
+        self.settle()
 
     def locate(self, during=None):
         env = dict(os.environ, I29_LOCATE_SEC="2")
+        self.ping_file(3)
         p = subprocess.Popen(["sh", self.script, "--locate"], env=env)
         time.sleep(1)
         self.settle()
@@ -189,36 +236,36 @@ class LedTest(unittest.TestCase):
             during()
         self.assertEqual(p.wait(timeout=30), 0)
         self.settle()
-        return self.trigger(), self.trigger(self.led2)
+        return self.leds()
 
-    def test_locate_then_back_to_solid(self):
-        self.set_led("default-on", 1)
+    def test_locate_then_back(self):
+        self.assertEqual(self.leds(), WHITE)
+        self.assertEqual(self.locate(), WHITE)
         self.cable("eth1", 100)
-        self.assertEqual(self.locate(), ("default-on", "default-on"))
+        self.assertEqual(self.leds(), BLUE)
+        self.assertEqual(self.locate(), BLUE)
 
     def test_locate_at_night_then_dark_again(self):
         self.set_led("none", 0)
-        self.assertEqual(self.locate(), ("none", "none"))
+        self.assertEqual(self.locate(), DARK)
 
     def test_the_minute_check_leaves_locate_alone(self):
         self.set_led("default-on", 1)
-
-        def check():
-            self.ping_file(3)
-            self.run_led()
-            self.assertEqual((self.trigger(), self.trigger(self.led2)), ("timer", "timer"))
-        self.assertEqual(self.locate(check), ("default-on", "none"))
+        self.assertEqual(self.locate(lambda: self.assertEqual(self.leds(), ("timer", "timer"))), WHITE)
 
     def test_night_schedule_during_locate_wins(self):
         self.set_led("default-on", 1)
-        self.assertEqual(self.locate(lambda: self.set_led("none", 0)), ("none", "none"))
+
+        def night():
+            self.set_led("none", 0)
+            self.set_led("none", 0, self.led2)
+        self.assertEqual(self.locate(night), DARK)
 
     def test_flag_of_a_killed_locate_expires(self):
         flag = os.path.join(self.d, "tmp/i29_locate")
         write(flag, "")
         os.utime(flag, (time.time() - 300,) * 2)
-        self.ping_file(3)
-        self.assertEqual(self.run_led(), "default-on")
+        self.assertEqual(self.leds(), WHITE)
 
 
 if __name__ == "__main__":

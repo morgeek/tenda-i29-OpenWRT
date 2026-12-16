@@ -25,10 +25,18 @@ internet_up() {
 LED="/sys/class/leds/green_led"
 LED2="/sys/class/leds/red_led"
 
-led_trigger() { sed -n 's/.*\[\(.*\)\].*/\1/p' "${1:-$LED}/trigger" 2>/dev/null; }
+led_trigger() { sed 's/.*\[\(.*\)\].*/\1/' "${1:-$LED}/trigger" 2>/dev/null; }
 
-# An LED switched off by the night schedule, the button or the dashboard stays off.
-led_is_off() { [ "$(led_trigger)" = "none" ] && [ "$(cat "$LED/brightness" 2>/dev/null)" = "0" ]; }
+led_lit() { [ "$(led_trigger "$1")" != "none" ] || [ "$(cat "$1/brightness" 2>/dev/null)" != "0" ]; }
+
+# LEDs switched off by the night schedule, the button or the dashboard stay off. The white LED is also
+# dark while the blue one speaks: led_show leaves a flag then, valid as long as the blue one is lit.
+led_is_off() {
+	led_lit "$LED" && return 1
+	[ -f /tmp/i29_led_blue ] && led_lit "$LED2" && return 1
+	rm -f /tmp/i29_led_blue
+	return 0
+}
 
 led_blink() {
 	echo timer > "$1/trigger"
@@ -59,78 +67,95 @@ cable_degraded() {
 	return 0
 }
 
-# Second LED (red_led in Linux): blinking on a health alert, solid on a degraded cable, else off.
-# The cable is not worth a light at night: it stays quiet while the SYSTEM LED is switched off.
-led_alert() {
-	[ -w "$LED2/trigger" ] || return 0
-	led_locating && return 0
-	_want=none
-	if [ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ]; then
-		_want=timer
-	elif ! led_is_off && cable_degraded; then
-		_want=default-on
-	fi
-	[ "$(led_trigger "$LED2")" = "$_want" ] && return 0
-	case "$_want" in
-		timer) led_blink "$LED2" 500 ;;
-		none) led_dark "$LED2" ;;
-		*) echo "$_want" > "$LED2/trigger" ;;
+led_set() {
+	[ -w "$1/trigger" ] || return 0
+	[ "$(led_trigger "$1")" = "$2" ] && { [ "$2" != "none" ] || ! led_lit "$1"; } && return 0
+	case "$2" in
+		timer) led_blink "$1" 500 ;;
+		none) led_dark "$1" ;;
+		*) echo "$2" > "$1/trigger" ;;
 	esac
-	logger -t i29-health "Alert LED: $_want"
+	_changed=1
 }
 
-# Both LEDs blink fast for a minute, day or night, then go back to what they were.
+# $1 = white trigger, $2 = blue trigger, $3 = reason
+led_show() {
+	_changed=0
+	if [ "$1" = "none" ] && [ "$2" != "none" ]; then : > /tmp/i29_led_blue; else rm -f /tmp/i29_led_blue; fi
+	# Dark first, so that both colours are never lit together
+	if [ "$1" = "none" ]; then
+		led_set "$LED" none; led_set "$LED2" "$2"
+	else
+		led_set "$LED2" none; led_set "$LED" "$1"
+	fi
+	[ "$_changed" = "0" ] || logger -t i29-health "LED: $3"
+}
+
+# White (green_led in Linux, SYSTEM) and blue (red_led) share one spot in the middle of the case, so only
+# one is lit at a time. Most urgent first:
+#   white blinking  no internet
+#   blue blinking   health alert
+#   blue solid      internet works, but no socket has a 1 Gb/s link
+#   white solid     all good
+# The kernel makes the white one blink from power-on, so it turns solid at the end of a normal boot.
+led_refresh() {
+	[ -w "$LED/trigger" ] || return 0
+	led_locating && return 0
+	_cnt="/tmp/i29_led_net.fails"
+	_sick=0
+	[ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ] && _sick=1
+	if led_is_off; then
+		# At night only a health alert is worth a light; the flag is not set, so the white one stays off after it
+		rm -f "$_cnt"
+		if [ "$_sick" = "1" ]; then led_set "$LED2" timer; else led_set "$LED2" none; fi
+		return 0
+	fi
+	_lost=0
+	if internet_up; then
+		rm -f "$_cnt"
+	else
+		_n=$(( $(cat "$_cnt" 2>/dev/null || echo 0) + 1 ))
+		echo "$_n" > "$_cnt"
+		# Two failures in a row, so that one lost ping changes nothing
+		[ "$_n" -ge 2 ] || return 0
+		_lost=1
+	fi
+	# Read again: the pings take time, and the night schedule may have run meanwhile
+	led_is_off && return 0
+	led_locating && return 0
+	if [ "$_lost" = "1" ]; then
+		led_show timer none "no internet, white blinking"
+	elif [ "$_sick" = "1" ]; then
+		led_show none timer "health alert, blue blinking"
+	elif cable_degraded; then
+		led_show none default-on "cable below 1 Gb/s, blue solid"
+	else
+		led_show default-on none "all good, white solid"
+	fi
+}
+
+# Both LEDs blink fast for a minute, day or night, then go back to what the rules say.
 led_locate() {
 	[ -w "$LED/trigger" ] || return 0
 	led_locating && return 0
-	_was=$(led_trigger)
+	_was=on
 	led_is_off && _was=off
 	: > /tmp/i29_locate
+	rm -f /tmp/i29_led_blue
 	led_blink "$LED" 100
 	led_blink "$LED2" 100
 	sleep "${I29_LOCATE_SEC:-60}"
 	# Switched off or on meanwhile (night schedule, button, dashboard): that choice stands
 	if [ "$(led_trigger)" = "timer" ]; then
-		case "$_was" in
-			off) led_dark "$LED" ;;
-			timer) led_blink "$LED" 500 ;;
-			*) echo default-on > "$LED/trigger" ;;
-		esac
+		if [ "$_was" = "off" ]; then led_dark "$LED"; else echo default-on > "$LED/trigger"; fi
 	fi
 	led_dark "$LED2"
 	rm -f /tmp/i29_locate
-	led_alert
-}
-
-# SYSTEM LED (green_led in Linux, white on the i29): solid with internet, blinking without.
-# The kernel makes it blink from power-on, so it also turns solid at the end of a normal boot.
-led_internet() {
-	_cnt="/tmp/i29_led_net.fails"
-	[ -w "$LED/trigger" ] || return 0
-	led_locating && return 0
-	led_is_off && { rm -f "$_cnt"; return 0; }
-	if internet_up; then
-		rm -f "$_cnt"
-		# Read again: the pings take time, and the night schedule may have run meanwhile
-		[ "$(led_trigger)" = "timer" ] || return 0
-		led_locating && return 0
-		echo default-on > "$LED/trigger"
-		logger -t i29-health "Internet reachable: SYSTEM LED solid"
-		return 0
-	fi
-	_n=$(( $(cat "$_cnt" 2>/dev/null || echo 0) + 1 ))
-	echo "$_n" > "$_cnt"
-	# Two failures in a row, so that one lost ping does not make it blink
-	[ "$_n" -ge 2 ] || return 0
-	[ "$(led_trigger)" = "timer" ] && return 0
-	led_is_off && return 0
-	led_locating && return 0
-	led_blink "$LED" 500
-	logger -t i29-health "Internet unreachable: SYSTEM LED blinking"
+	led_refresh
 }
 
 case "${1:-}" in
-	--led) led_internet; led_alert; exit 0 ;;
+	--led) led_refresh; exit 0 ;;
 	--locate) led_locate; exit 0 ;;
 esac
 
@@ -312,9 +337,8 @@ if command -v ppacmd >/dev/null 2>&1; then
 	esac
 fi
 
-# 7. Alert LED: keep the result of this run for the check made every minute
+# 7. Keep the result of this run for the LED check made every minute (led_refresh)
 echo "$ALERT" > /tmp/i29_health.alert
-led_alert
 
 # 8. Record background RAM telemetry sample (0 flash writes, skip if i29prod runs)
 if ! pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1; then
@@ -349,6 +373,7 @@ if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/ro
 						[ -w /sys/class/leds/red_led/trigger ] && echo none > /sys/class/leds/red_led/trigger 2>/dev/null || true
 						[ -w /sys/class/leds/red_led/brightness ] && echo 0 > /sys/class/leds/red_led/brightness 2>/dev/null || true
 					fi
+					rm -f /tmp/i29_led_blue
 					logger -t i29-health "Applied boot LED night stealth state (hour=${CUR_H}, off=${OFF_H}, on=${ON_H})"
 				fi
 				;;

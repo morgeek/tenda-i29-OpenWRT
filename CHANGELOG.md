@@ -17,9 +17,14 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - **The sockets carry the names printed on the case:** LAN0/PoE and LAN1 instead of `eth1` and `eth0_4`, in all four languages. The Linux names stay next to them in the port list and the VLAN form. The CSV export keeps its `eth1_mbps` column.
 
 ### LEDs
-- **The white SYSTEM LED is solid with internet and blinks only without it.** It used to blink from every boot until the 07:00 schedule, because the kernel's default is kept once Tenda's `led_ctl` is disabled. `i29-health-guard.sh --led` runs every minute from cron and blinks after two failed checks in a row. An LED switched off by the night schedule, the button or `/pro/` stays off.
-- **The second LED is an alert light:** solid when no socket has a 1 Gb/s link (cable missing, damaged, or on a 100 Mb/s port), blinking on a health alert as before, off otherwise. The cable is not signalled while the LEDs are switched off. White blinking with the second LED solid means the cable; white blinking alone means the box or the provider.
-- **"Find Me" button** in `/pro/`: both LEDs blink fast for one minute, even at night, then go back to what they were.
+- **The white and blue LEDs now say what is wrong, one at a time** (they share one spot in the middle of the case). `i29-health-guard.sh --led` runs every minute from cron:
+  - white solid: all good;
+  - white blinking: no internet, after two failed checks in a row;
+  - blue solid: internet works, but no socket has a 1 Gb/s link;
+  - blue blinking: health alert.
+- Before, the white LED blinked from every boot until the 07:00 schedule. LEDs switched off by the night schedule, the button or `/pro/` stay off, except for a health alert.
+- **"Find Me" button** in `/pro/`: both LEDs blink fast for one minute, even at night, then the rules above apply again.
+- The button on the case switches both LEDs off or on, and `/pro/` says in words what the lit LED means.
 
 ### Security fixes
 - **2FA enforced server-side.** The `/pro/` TOTP second factor was only a browser gate; now every admin `i29pro` method refuses `/ubus` sessions that did not pass `manageTotp verify` (5-failure / 5-min lockout, single-use codes, secret rotation requires the current code). Scope: `/pro/` admin RPCs — LuCI classic, generic ubus objects (`uci`, `file`) and SSH are *not* covered.

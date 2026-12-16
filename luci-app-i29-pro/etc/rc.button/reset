@@ -51,14 +51,21 @@ released)
 		[ -r /etc/i29pro_button.mode ] && IFS= read -r MODE < /etc/i29pro_button.mode
 		case "$MODE" in
 			led_stealth)
-				BR=$(cat /sys/class/leds/green_led/brightness 2>/dev/null || echo 1)
-				echo none > /sys/class/leds/green_led/trigger 2>/dev/null || true
-				if [ "$BR" = "0" ]; then
-					echo 1 > /sys/class/leds/green_led/brightness
-					logger -t i29-button "Short press: green LED ON"
+				# White (green_led) and blue (red_led): lit or blinking, any of them counts as on
+				LIT=0
+				for L in green_led red_led; do
+					[ -r "/sys/class/leds/$L/trigger" ] || continue
+					grep -q '\[none\]' "/sys/class/leds/$L/trigger" && [ "$(cat "/sys/class/leds/$L/brightness")" = "0" ] || LIT=1
+				done
+				if [ "$LIT" = "0" ]; then
+					echo default-on > /sys/class/leds/green_led/trigger
+					logger -t i29-button "Short press: LEDs ON"
 				else
-					echo 0 > /sys/class/leds/green_led/brightness
-					logger -t i29-button "Short press: green LED stealth OFF"
+					for L in green_led red_led; do
+						echo none > "/sys/class/leds/$L/trigger" 2>/dev/null || true
+						echo 0 > "/sys/class/leds/$L/brightness" 2>/dev/null || true
+					done
+					logger -t i29-button "Short press: LEDs OFF"
 				fi
 				;;
 			guest_wifi)
