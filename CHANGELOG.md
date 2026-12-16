@@ -12,8 +12,10 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - The hardware session T15 was rehearsed on a virtual router with a 3 MiB JFFS2 `/overlay`, real reboots and the way back (`tests/vm/router_t15_rehearsal.py`).
 - `/pro/` shows the real 802.11r and 802.11k state, read from hostapd. It showed "802.11r: ON" from a `steerd` setting that has no effect.
 
-### SYSTEM LED
+### LEDs
 - **The white SYSTEM LED is solid with internet and blinks only without it.** It used to blink from every boot until the 07:00 schedule, because the kernel's default is kept once Tenda's `led_ctl` is disabled. `i29-health-guard.sh --led` runs every minute from cron and blinks after two failed checks in a row. An LED switched off by the night schedule, the button or `/pro/` stays off.
+- **The second LED is an alert light:** solid when no socket has a 1 Gb/s link (cable missing, damaged, or on a 100 Mb/s port), blinking on a health alert as before, off otherwise. The cable is not signalled while the LEDs are switched off. White blinking with the second LED solid means the cable; white blinking alone means the box or the provider.
+- **"Find Me" button** in `/pro/`: both LEDs blink fast for one minute, even at night, then go back to what they were.
 
 ### Security fixes
 - **2FA enforced server-side.** The `/pro/` TOTP second factor was only a browser gate; now every admin `i29pro` method refuses `/ubus` sessions that did not pass `manageTotp verify` (5-failure / 5-min lockout, single-use codes, secret rotation requires the current code). Scope: `/pro/` admin RPCs — LuCI classic, generic ubus objects (`uci`, `file`) and SSH are *not* covered.

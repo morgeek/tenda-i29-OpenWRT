@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SYSTEM LED rule of tools/i29-health-guard.sh --led, run with sh on a fake /sys, /tmp and ping."""
+"""LED rules of tools/i29-health-guard.sh (--led, --locate), run with sh on a fake /sys, /tmp and ping."""
 import os
 import re
 import subprocess
@@ -28,7 +28,9 @@ class LedTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         d = self.d = self.tmp.name
         self.led = os.path.join(d, "sys/class/leds/green_led")
-        for sub in ("sys/class/leds/green_led", "tmp", "bin"):
+        self.led2 = os.path.join(d, "sys/class/leds/red_led")
+        for sub in ("sys/class/leds/green_led", "sys/class/leds/red_led", "sys/class/net/eth1",
+                    "sys/class/net/eth0_4", "tmp", "bin"):
             os.makedirs(os.path.join(d, sub))
         self.online = os.path.join(d, "online")
         self.hook = os.path.join(d, "hook")
@@ -36,25 +38,32 @@ class LedTest(unittest.TestCase):
         self.exe("logger", f'echo "$*" >> "{d}/log"')
         src = read(GUARD)
         src = src.replace("PATH=/usr/sbin:/usr/bin:/sbin:/bin", f"PATH={d}/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1)
-        src = re.sub(r"/sys/class/leds", f"{d}/sys/class/leds", src)
+        src = re.sub(r"/sys/class/(leds|net)", rf"{d}/sys/class/\1", src)
         src = re.sub(r"/tmp/i29_", f"{d}/tmp/i29_", src)
         self.script = os.path.join(d, "guard.sh")
         write(self.script, src)
         self.set_led("timer", 0)
+        self.set_led("none", 0, self.led2)
+        self.cable("eth1", 1000)
+        self.cable("eth0_4", None)
+
+    def cable(self, port, speed):
+        write(os.path.join(self.d, "sys/class/net", port, "carrier"), "1\n" if speed else "0\n")
+        write(os.path.join(self.d, "sys/class/net", port, "speed"), f"{speed or 10}\n")
 
     def exe(self, name, body):
         p = os.path.join(self.d, "bin", name)
         write(p, "#!/bin/sh\n" + body + "\n")
         os.chmod(p, 0o755)
 
-    def set_led(self, trigger, brightness):
-        with open(os.path.join(self.led, "trigger"), "w") as f:
+    def set_led(self, trigger, brightness, led=None):
+        with open(os.path.join(led or self.led, "trigger"), "w") as f:
             f.write(" ".join(f"[{t}]" if t == trigger else t for t in TRIGGERS) + "\n")
-        with open(os.path.join(self.led, "brightness"), "w") as f:
+        with open(os.path.join(led or self.led, "brightness"), "w") as f:
             f.write(f"{brightness}\n")
 
-    def trigger(self):
-        return re.search(r"\[(.*)\]", read(os.path.join(self.led, "trigger"))).group(1)
+    def trigger(self, led=None):
+        return re.search(r"\[(.*)\]", read(os.path.join(led or self.led, "trigger"))).group(1)
 
     def net(self, up):
         if up:
@@ -67,12 +76,21 @@ class LedTest(unittest.TestCase):
         write(p, PING % received)
         os.utime(p, (time.time() - age,) * 2)
 
+    def settle(self):  # what the kernel does: the written name becomes the selected one
+        for led in (self.led, self.led2):
+            raw = read(os.path.join(led, "trigger")).strip()
+            if raw in TRIGGERS:
+                self.set_led(raw, 0 if raw == "none" else 1, led)
+
     def run_led(self):
         subprocess.run(["sh", self.script, "--led"], check=True, timeout=30)
-        raw = read(os.path.join(self.led, "trigger")).strip()
-        if raw in TRIGGERS:  # what the kernel does: the written name becomes the selected one
-            self.set_led(raw, 1)
+        self.settle()
         return self.trigger()
+
+    def alert(self):
+        self.ping_file(3)
+        self.run_led()
+        return self.trigger(self.led2)
 
     def pings(self):
         p = os.path.join(self.d, "pings")
@@ -139,6 +157,68 @@ class LedTest(unittest.TestCase):
         self.set_led("none", 1)
         self.run_led()
         self.assertEqual(self.run_led(), "timer")
+
+    def test_alert_led_follows_the_cable(self):
+        self.assertEqual(self.alert(), "none")
+        self.cable("eth1", 100)
+        self.assertEqual(self.alert(), "default-on")
+        self.cable("eth1", None)
+        self.assertEqual(self.alert(), "default-on", "no cable at all")
+        self.cable("eth0_4", 1000)
+        self.assertEqual(self.alert(), "none", "gigabit on the other socket")
+
+    def test_health_alert_blinks_and_wins_over_the_cable(self):
+        self.cable("eth1", 100)
+        write(os.path.join(self.d, "tmp/i29_health.alert"), "1\n")
+        self.assertEqual(self.alert(), "timer")
+        write(os.path.join(self.d, "tmp/i29_health.alert"), "0\n")
+        self.assertEqual(self.alert(), "default-on")
+
+    def test_slow_cable_is_quiet_at_night(self):
+        self.cable("eth1", 100)
+        self.set_led("none", 0)
+        self.assertEqual(self.alert(), "none")
+
+    def locate(self, during=None):
+        env = dict(os.environ, I29_LOCATE_SEC="2")
+        p = subprocess.Popen(["sh", self.script, "--locate"], env=env)
+        time.sleep(1)
+        self.settle()
+        self.assertEqual((self.trigger(), self.trigger(self.led2)), ("timer", "timer"))
+        if during:
+            during()
+        self.assertEqual(p.wait(timeout=30), 0)
+        self.settle()
+        return self.trigger(), self.trigger(self.led2)
+
+    def test_locate_then_back_to_solid(self):
+        self.set_led("default-on", 1)
+        self.cable("eth1", 100)
+        self.assertEqual(self.locate(), ("default-on", "default-on"))
+
+    def test_locate_at_night_then_dark_again(self):
+        self.set_led("none", 0)
+        self.assertEqual(self.locate(), ("none", "none"))
+
+    def test_the_minute_check_leaves_locate_alone(self):
+        self.set_led("default-on", 1)
+
+        def check():
+            self.ping_file(3)
+            self.run_led()
+            self.assertEqual((self.trigger(), self.trigger(self.led2)), ("timer", "timer"))
+        self.assertEqual(self.locate(check), ("default-on", "none"))
+
+    def test_night_schedule_during_locate_wins(self):
+        self.set_led("default-on", 1)
+        self.assertEqual(self.locate(lambda: self.set_led("none", 0)), ("none", "none"))
+
+    def test_flag_of_a_killed_locate_expires(self):
+        flag = os.path.join(self.d, "tmp/i29_locate")
+        write(flag, "")
+        os.utime(flag, (time.time() - 300,) * 2)
+        self.ping_file(3)
+        self.assertEqual(self.run_led(), "default-on")
 
 
 if __name__ == "__main__":

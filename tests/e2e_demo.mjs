@@ -70,6 +70,10 @@ async function main() {
     assert.equal(kpiBoxes.length, 6, 'Expected 6 KPI cards');
     assert(Math.abs(kpiBoxes[0].y - kpiBoxes[2].y) < 4 && Math.abs(kpiBoxes[3].y - kpiBoxes[5].y) < 4 && kpiBoxes[5].x > kpiBoxes[4].x, `Expected 3x2 KPI grid, got ${JSON.stringify(kpiBoxes)}`);
 
+    // "Find me" calls the router once, then stays disabled while the LEDs blink
+    await page.click('#led-find-btn');
+    await page.locator('#led-find-btn:disabled').waitFor({ timeout: 5000 });
+
     const pingTxt = await page.textContent('#ping-badges');
     assert(pingTxt.includes('GW 192.168.1.1') && pingTxt.includes('WAN 1.1.1.1'), `Missing ping badges: ${pingTxt}`);
     for (const id of ['#chart-tp', '#chart-tc', '#chart-ping']) {

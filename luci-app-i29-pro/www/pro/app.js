@@ -3231,6 +3231,14 @@
   // LEDs & Night Schedule
   $('led-on-btn').addEventListener('click', function () { callApi('setLed', { mode: 'on' }).then(function () { toast(t('toast_led_on')); refreshAll(false); }); });
   $('led-off-btn').addEventListener('click', function () { callApi('setLed', { mode: 'off' }).then(function () { toast(t('toast_led_off')); refreshAll(false); }); });
+  $('led-find-btn').addEventListener('click', function () {
+    var btn = this;
+    callApi('setLed', { mode: 'locate' }).then(function () {
+      toast(t('toast_led_find'));
+      btn.disabled = true;
+      setTimeout(function () { btn.disabled = false; refreshAll(false); }, 62000);
+    });
+  });
   $('led-sched-form').addEventListener('submit', function (e) {
     e.preventDefault();
     callApi('setLedSchedule', { enabled: $('led-sched-en').checked, off_hour: Number($('led-off-h').value), on_hour: Number($('led-on-h').value) }).then(function (r) {
@@ -4045,6 +4053,7 @@
     items.push({ lbl: t('walk_test_btn'), sub: 'RF', fn: function () { if ($('wt-open-btn')) $('wt-open-btn').click(); } });
     items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
     items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
+    items.push({ lbl: t('led_find_btn'), sub: 'LED', fn: function () { if ($('led-find-btn')) $('led-find-btn').click(); } });
     items.push({ lbl: t('kiosk_btn'), sub: 'View', fn: function () { setKiosk(!state.kiosk); } });
     items.push({ lbl: t('diag_anon_btn'), sub: 'Diag', fn: function () { if ($('diag-anon-btn')) $('diag-anon-btn').click(); } });
     ((state.lastData && state.lastData.stations) || []).forEach(function (s) {

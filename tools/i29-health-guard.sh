@@ -22,22 +22,98 @@ internet_up() {
 	return 1
 }
 
-led_trigger() { sed -n 's/.*\[\(.*\)\].*/\1/p' "$LED/trigger" 2>/dev/null; }
+LED="/sys/class/leds/green_led"
+LED2="/sys/class/leds/red_led"
+
+led_trigger() { sed -n 's/.*\[\(.*\)\].*/\1/p' "${1:-$LED}/trigger" 2>/dev/null; }
 
 # An LED switched off by the night schedule, the button or the dashboard stays off.
 led_is_off() { [ "$(led_trigger)" = "none" ] && [ "$(cat "$LED/brightness" 2>/dev/null)" = "0" ]; }
 
+led_blink() {
+	echo timer > "$1/trigger"
+	echo "$2" > "$1/delay_on" 2>/dev/null || true
+	echo "$2" > "$1/delay_off" 2>/dev/null || true
+}
+
+led_dark() {
+	echo none > "$1/trigger" 2>/dev/null || true
+	echo 0 > "$1/brightness" 2>/dev/null || true
+}
+
+# "Find me" is running: both LEDs belong to led_locate. The age check drops a flag left by a killed run.
+led_locating() {
+	[ -f /tmp/i29_locate ] || return 1
+	_la=$(( $(date +%s) - $(date -r /tmp/i29_locate +%s 2>/dev/null || echo 0) ))
+	[ "$_la" -ge 0 ] && [ "$_la" -lt 90 ] && return 0
+	rm -f /tmp/i29_locate
+	return 1
+}
+
+# True when no socket has a 1 Gb/s link: cable missing, damaged, or on a 100 Mb/s port.
+cable_degraded() {
+	for _if in eth1 eth0_4; do
+		[ "$(cat "/sys/class/net/$_if/carrier" 2>/dev/null)" = "1" ] || continue
+		[ "$(cat "/sys/class/net/$_if/speed" 2>/dev/null || echo 0)" -ge 1000 ] 2>/dev/null && return 1
+	done
+	return 0
+}
+
+# Second LED (red_led in Linux): blinking on a health alert, solid on a degraded cable, else off.
+# The cable is not worth a light at night: it stays quiet while the SYSTEM LED is switched off.
+led_alert() {
+	[ -w "$LED2/trigger" ] || return 0
+	led_locating && return 0
+	_want=none
+	if [ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ]; then
+		_want=timer
+	elif ! led_is_off && cable_degraded; then
+		_want=default-on
+	fi
+	[ "$(led_trigger "$LED2")" = "$_want" ] && return 0
+	case "$_want" in
+		timer) led_blink "$LED2" 500 ;;
+		none) led_dark "$LED2" ;;
+		*) echo "$_want" > "$LED2/trigger" ;;
+	esac
+	logger -t i29-health "Alert LED: $_want"
+}
+
+# Both LEDs blink fast for a minute, day or night, then go back to what they were.
+led_locate() {
+	[ -w "$LED/trigger" ] || return 0
+	led_locating && return 0
+	_was=$(led_trigger)
+	led_is_off && _was=off
+	: > /tmp/i29_locate
+	led_blink "$LED" 100
+	led_blink "$LED2" 100
+	sleep "${I29_LOCATE_SEC:-60}"
+	# Switched off or on meanwhile (night schedule, button, dashboard): that choice stands
+	if [ "$(led_trigger)" = "timer" ]; then
+		case "$_was" in
+			off) led_dark "$LED" ;;
+			timer) led_blink "$LED" 500 ;;
+			*) echo default-on > "$LED/trigger" ;;
+		esac
+	fi
+	led_dark "$LED2"
+	rm -f /tmp/i29_locate
+	led_alert
+}
+
 # SYSTEM LED (green_led in Linux, white on the i29): solid with internet, blinking without.
 # The kernel makes it blink from power-on, so it also turns solid at the end of a normal boot.
 led_internet() {
-	LED="/sys/class/leds/green_led"
 	_cnt="/tmp/i29_led_net.fails"
 	[ -w "$LED/trigger" ] || return 0
+	led_locating && return 0
 	led_is_off && { rm -f "$_cnt"; return 0; }
 	if internet_up; then
 		rm -f "$_cnt"
 		# Read again: the pings take time, and the night schedule may have run meanwhile
 		[ "$(led_trigger)" = "timer" ] || return 0
+		led_locating && return 0
 		echo default-on > "$LED/trigger"
 		logger -t i29-health "Internet reachable: SYSTEM LED solid"
 		return 0
@@ -48,16 +124,15 @@ led_internet() {
 	[ "$_n" -ge 2 ] || return 0
 	[ "$(led_trigger)" = "timer" ] && return 0
 	led_is_off && return 0
-	echo timer > "$LED/trigger"
-	echo 500 > "$LED/delay_on" 2>/dev/null || true
-	echo 500 > "$LED/delay_off" 2>/dev/null || true
+	led_locating && return 0
+	led_blink "$LED" 500
 	logger -t i29-health "Internet unreachable: SYSTEM LED blinking"
 }
 
-if [ "${1:-}" = "--led" ]; then
-	led_internet
-	exit 0
-fi
+case "${1:-}" in
+	--led) led_internet; led_alert; exit 0 ;;
+	--locate) led_locate; exit 0 ;;
+esac
 
 apply_hw_persistence() {
 	# 1c. Re-apply zero-drop nl80211 TX power limits from /etc/i29pro_txlimit (idempotent, zero flash writes)
@@ -237,15 +312,9 @@ if command -v ppacmd >/dev/null 2>&1; then
 	esac
 fi
 
-# 7. Hardware Red LED indicator (never touches green_led or night stealth schedule; green_led is led_internet above)
-if [ -w /sys/class/leds/red_led/trigger ]; then
-	if [ "$ALERT" = "1" ]; then
-		echo timer > /sys/class/leds/red_led/trigger 2>/dev/null || true
-	else
-		echo none > /sys/class/leds/red_led/trigger 2>/dev/null || true
-		[ -w /sys/class/leds/red_led/brightness ] && echo 0 > /sys/class/leds/red_led/brightness 2>/dev/null || true
-	fi
-fi
+# 7. Alert LED: keep the result of this run for the check made every minute
+echo "$ALERT" > /tmp/i29_health.alert
+led_alert
 
 # 8. Record background RAM telemetry sample (0 flash writes, skip if i29prod runs)
 if ! pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1; then
