@@ -11,6 +11,20 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
+## Next, for the agent at the router (lead, 2026-12-16, agreed with the maintainer)
+
+1. Take `fix/audit-p0` at `e273827` or later, in your own clone or worktree.
+2. **T25, 5 minutes, without the router:** `python3 tools/wav600_cal_check/check.py <dump of mtd4>`. Expected: `RESULT: PASS`. Paste the output in the PR.
+3. **T15:** follow [`HARDWARE_SESSION_T15.md`](HARDWARE_SESSION_T15.md) in order. It was updated after a full rehearsal on a virtual router, way back included.
+   - Ask the maintainer before steps 4, 7 and 9.
+   - Stop at the first result that is not the expected one, and report it. Do not fix anything on the router.
+   - Wait one minute after the reboot before `verify_on_device.sh`.
+4. Report in a draft PR to `fix/audit-p0` (branch `agent/T15-*`): one line per step, MAC addresses and SSIDs masked.
+
+Optional, with the maintainer at the router: the button test at the end of [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md). Hold it 1 to 2 s. **Never 8 s: that is the factory reset.**
+
+**Not for this session:** nothing of `research/kernel-6.12/`, and no write to U-Boot, calibration, kernel or rootfs. The lead is writing the boot guard's installer: please leave `research/kernel-6.12/antibrick/` to it.
+
 ## 1. Rules of Engagement (mandatory)
 
 1. **Never** commit or push to `main` or `fix/audit-p0` (such commits bypass review; two of the three made on 2026-12-14 broke CI), never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
