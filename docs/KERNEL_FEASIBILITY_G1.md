@@ -279,8 +279,8 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 2. **Watchdogs.** Three hardware watchdogs (30 s, 3 s, 3 s) are armed by Linux, not by U-Boot. A
    6.12 kernel must feed them if it arms them. A kernel that hangs early stays hung until a
    power cycle (no automatic reset).
-3. **RAM.** U-Boot hard-codes 224 MiB, but `addmisc` limits Linux to `mem=128M@512M`. A 6.12 test boot can try
-   `mem=224M@512M` (+96 MiB), checking the CBM/PPA/Wi-Fi buffer layout first.
+3. **RAM.** U-Boot hard-codes 224 MiB, but the board has **128 MiB** (aliasing measured 2026-12-16). The 6.12
+   DTS and cmdline must keep `mem=128M@512M`; never try `mem=224M`.
 4. **No kexec** on the stock kernel: kexec is not a path to the 6.12 kernel. **No secure-boot evidence** in the SPL.
 5. **DTS inputs exist.** The live DTB is extracted (model **"EASY350 ANYWAN (GRX350)"**, the Intel
    reference board). Other inputs: reset `gpio-450` active low, 25 LEDs, USB VBUS GPIOs, and the port map
@@ -314,7 +314,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
      - LEDs: green `gpio-451`, red `gpio-452`, reset button `gpio-450` (all active low);
      - uplink socket: probably one GPHY muxed between switch R (`eth1`) and switch L port 6.
    - **CPU** at 800 MHz at boot (1 GHz OPP later).
-   - **RAM** ≥ 256 MiB physical (possibly 512). All CBM and Wi-Fi buffers sit in the first 128 MiB.
+   - **RAM** 128 MiB physical (measured 2026-12-16, address aliasing). All CBM and Wi-Fi buffers sit in the first 128 MiB.
 
 ## Findings — first pass (✔ read on the page · ~ inference)
 

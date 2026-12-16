@@ -40,8 +40,8 @@
 		/*
 		 * stock cmdline: mem=128M@512M (boot log). Stock DT says 480 MiB
 		 * (reference-board leftover), U-Boot hard-codes 224 MiB.
-		 * TODO verify: 224 MiB (0x0e000000, as the AX50 dts) probably works;
-		 * keep 128 MiB until a first boot succeeds.
+		 * Measured 2026-12-16: the board has 128 MiB, addresses above
+		 * 0x27ffffff alias the first 128 MiB. Do NOT use 224 MiB (AX50 value).
 		 */
 		reg = <0x20000000 0x08000000>;
 	};

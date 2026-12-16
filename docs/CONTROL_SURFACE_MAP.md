@@ -95,6 +95,9 @@ stated) → risk**.
   `dram_size` strings and size detection code in the U-Boot disassembly already on the Mac, and a
   photo of the DRAM chips.
 - **Risk:** none for the reading. Changing `mem=` needs A2.
+- **Result 2026-12-16:** closed. The board has **128 MiB**: physical addresses above `0x27FFFFFF` alias the
+  first 128 MiB (see [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md)). `mem=128M@512M` already gives
+  Linux all the RAM; there is nothing to gain here.
 
 ### A4 — Secure boot and the SoC root of trust (L1/L2) · priority 2
 
@@ -261,17 +264,16 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
   copies share one 64 KiB erase block, so prerequisite A1 (SPI backup) still applies. Procedure:
   [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
 
-### A3 — RAM ✔ (static) / to confirm on the chip
+### A3 — RAM ✔ measured: 128 MiB
 
 - U-Boot does **not** probe DDR: `initdram` @ `0xa0401318` returns a hard-coded **224 MiB**
   (128 MiB when the CPU is not CPS).
 - The 32 MiB above it (physical `0x0E000000`) are reserved for the 4Kec boot-core kernel
   (`run_bootcore`), which `bootcmd` never starts.
-- Inference: **256 MiB physical DDR**; to be confirmed by reading the DRAM chip marking.
+- ~~Inference: 256 MiB physical DDR~~. **Wrong**: the 2026-12-16 `/dev/mem` aliasing test shows **128 MiB**.
 - The DTB's 480 MiB is the generic reference-board value, not a measurement.
-- Linux could go from 128 to **224 MiB** (`mem=224M@512M`, +96 MiB). Safe test: boot via TFTP
-  (A2) with that `bootargs`, never by editing `addmisc` first. Unknown: whether CBM/PPA/WAV buffers
-  assume the 128 MiB layout.
+- ~~Linux could go from 128 to 224 MiB~~. **No**: `mem=224M` would map 96 MiB that alias RAM already in
+  use and corrupt memory. Keep `mem=128M@512M`.
 
 ### A4 — Secure boot ✔ (static, no evidence)
 
@@ -306,7 +308,7 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 
 ### Next steps (each needs the maintainer's go-ahead)
 
-1. A1: SPI flash backup with a SOIC-8 clip; read the DRAM chip marking at the same time.
+1. A1: SPI flash backup with a SOIC-8 clip (the DRAM chip marking is now only an optional cross-check).
 2. ~~A2+A3~~ (impossible, see A2): one env write (`fw_setenv`, redundant copy at `mtd2`+`0x2000`; see `M7_RAM_BOOT_TEST.md`) for a TFTP boot with flash fallback, first test kernel =
-   the stock kernel with `mem=224M@512M`. Cable on the switch-L port.
+   the stock kernel unchanged (`mem=224M` is ruled out, the board has 128 MiB). Cable on the switch-L port.
 3. A5: **done 2026-12-15** (see above).
