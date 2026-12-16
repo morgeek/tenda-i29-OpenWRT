@@ -712,6 +712,30 @@
     }
   }
 
+  // Socket names printed on the case: eth1 = LAN0/PoE, eth0_4 = LAN1.
+  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1' };
+
+  function fmtLinkSpeed(mb) {
+    return mb >= 1000 ? (mb / 1000) + ' Gb/s' : (mb || 0) + ' Mb/s';
+  }
+
+  // Cable state of each RJ45 socket. An unused socket is not a fault as long as the other one has a link.
+  function renderLink(ports) {
+    var box = $('kpi-link'), sub = $('kpi-link-sub');
+    if (!box || !sub) return;
+    var list = (ports || []).filter(function (p) { return p && p.name; });
+    clearEl(box);
+    if (!list.length) { box.textContent = '—'; sub.textContent = '—'; return; }
+    var anyUp = list.some(function (p) { return p.up; });
+    var slow = list.some(function (p) { return p.up && p.speed < 1000; });
+    list.forEach(function (p) {
+      var cls = p.up ? (p.speed < 1000 ? 'badge-warn' : 'badge-ok') : (anyUp ? '' : 'badge-bad');
+      var txt = p.up ? fmtLinkSpeed(p.speed) + ' ' + p.duplex : t('link_none');
+      box.appendChild(ce('span', 'badge ' + cls, (PORT_SOCKETS[p.name] || p.name) + ': ' + txt));
+    });
+    sub.textContent = t(!anyUp ? 'link_sub_down' : (slow ? 'link_sub_slow' : 'link_sub_ok'));
+  }
+
   function renderOverview(d) {
     var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
     $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
@@ -752,6 +776,8 @@
     $('kpi-ppa-sub').textContent = hwFlows != null
       ? t('ppa_live', { hw: hwFlows, mpe: (ppa.mpe_ipv4 || 0) + (ppa.mpe_ipv6 || 0), max: ppa.lan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) })
       : t('ppa_entries', { lan: ppa.lan_max || 0, wan: ppa.wan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) });
+
+    renderLink(d.ports);
 
     var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'eth1 (HW)' : 'eth1';
     drawSpark('chart-tp', 'leg-tp', [

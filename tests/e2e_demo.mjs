@@ -70,6 +70,12 @@ async function main() {
     assert.equal(kpiBoxes.length, 6, 'Expected 6 KPI cards');
     assert(Math.abs(kpiBoxes[0].y - kpiBoxes[2].y) < 4 && Math.abs(kpiBoxes[3].y - kpiBoxes[5].y) < 4 && kpiBoxes[5].x > kpiBoxes[4].x, `Expected 3x2 KPI grid, got ${JSON.stringify(kpiBoxes)}`);
 
+    // RJ45 link: gigabit on LAN0, LAN1 unused and not reported as a fault
+    const linkBadges = await page.locator('#kpi-link .badge').evaluateAll((els) => els.map((e) => ({ t: e.textContent, c: e.className })));
+    assert.equal(linkBadges.length, 2, `Expected 2 RJ45 sockets, got ${JSON.stringify(linkBadges)}`);
+    assert(linkBadges[0].t === 'LAN0/PoE: 1 Gb/s Full' && linkBadges[0].c.includes('badge-ok'), `Unexpected LAN0 link: ${JSON.stringify(linkBadges[0])}`);
+    assert(linkBadges[1].t.startsWith('LAN1: ') && !/badge-(warn|bad)/.test(linkBadges[1].c), `Unexpected LAN1 link: ${JSON.stringify(linkBadges[1])}`);
+
     const pingTxt = await page.textContent('#ping-badges');
     assert(pingTxt.includes('GW 192.168.1.1') && pingTxt.includes('WAN 1.1.1.1'), `Missing ping badges: ${pingTxt}`);
     for (const id of ['#chart-tp', '#chart-tc', '#chart-ping']) {
