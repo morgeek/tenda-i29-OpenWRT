@@ -126,10 +126,11 @@ layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 M
 The research CI builds two devices from one kernel: [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) runs
 [`port/apply.sh`](port/apply.sh), which copies both device trees, appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) and
 [`antibrick/xrx500-tenda_i29-guard.mk`](antibrick/xrx500-tenda_i29-guard.mk) to the port's `image/xrx500.mk`, and adds the i29 to the
-port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package `i29-bootstate` and a sysupgrade `platform.sh`.
+port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package `i29-bootstate`, a sysupgrade `platform.sh`, and
+`files/` of this folder, when it exists, into every image.
 
-- `tenda_i29`: factory layout, for tests from RAM only (initramfs). Both sockets in `br-lan` (`lan0` = LAN0/PoE, port 1;
-  `lan1` = LAN1, port 5), `192.168.1.1`.
+- `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
+  direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.
 - `tenda_i29-guard`: the main image of the boot guard's layout, the one `i29-install` needs. Same sockets, address by DHCP. The CI
   installs it on a simulated factory flash and starts it with the real U-Boot (`antibrick/test_main_image.py`).
 

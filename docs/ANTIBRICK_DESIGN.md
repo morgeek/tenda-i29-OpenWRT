@@ -119,7 +119,7 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`. Its device tree i
 
 - **Network:** the i29 stays an access point. Both sockets (`lan0` = LAN0/PoE, `lan1` = LAN1) are in `br-lan`, which takes its address by
   **DHCP**: on the home network `192.168.1.1` is often the box. No `wan`, so no firewall zone that refuses SSH. The factory-layout image used
-  for RAM tests keeps `192.168.1.1` for a PC on a direct cable.
+  for RAM tests answers at `192.168.1.1` on LAN1 only, for a PC on a direct cable; LAN0 stays out of it.
 - **MAC:** `ethaddr` of U-Boot, which the guard passes on the command line.
 - **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
 - **sysupgrade:** writes `firmware` (0x410000 to the end) on `tenda,i29-guard` only, and refuses on any other board.
