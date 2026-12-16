@@ -1,0 +1,12 @@
+# Linux 6.12 image: fw4 version of the stock i29_ratelimit chain (tools/harden_pro.sh).
+# SSH and the web interface only from br-lan (both sockets and the Wi-Fi are in it), and a rate
+# limit on new connections. /pro/ reads the counters of the two "_rl" rules.
+chain i29_ratelimit {
+	iifname "lo" return
+	tcp dport 22 iifname != "br-lan" counter drop comment "i29_ssh_lan_only"
+	tcp dport 22 ct state new limit rate 6/minute burst 10 packets return
+	tcp dport 22 ct state new counter drop comment "i29_ssh_rl"
+	tcp dport { 80, 443 } iifname != "br-lan" ct state new counter drop comment "i29_web_lan_only"
+	tcp dport { 80, 443 } ct state new limit rate 30/second burst 60 packets return
+	tcp dport { 80, 443 } ct state new counter drop comment "i29_web_rl"
+}

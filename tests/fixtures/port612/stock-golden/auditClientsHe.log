@@ -1,0 +1,26 @@
+iw dev wlan2.1 station dump
+hostapd_cli -i wlan2.1 sta_measurements wlan2.1 02:00:00:00:00:11
+hostapd_cli -i wlan2.1 get_sta_he_caps 02:00:00:00:00:11
+hostapd_cli -i wlan2.1 get_he_phy_channel_width_set 02:00:00:00:00:11
+hostapd_cli -i wlan2.1 sta_measurements wlan2.1 02:00:00:00:00:12
+hostapd_cli -i wlan2.1 sta_measurements wlan2.1 02:00:00:00:00:13
+hostapd_cli -i wlan2.1 sta_measurements wlan2.1 02:00:00:00:00:14
+iw dev wlan0.1 station dump
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:01
+hostapd_cli -i wlan0.1 get_sta_he_caps 02:00:00:00:00:01
+hostapd_cli -i wlan0.1 get_he_phy_channel_width_set 02:00:00:00:00:01
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:02
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:03
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:04
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:05
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:06
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:07
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:08
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:09
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:0a
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:0b
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:0c
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:0d
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:0e
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:0f
+hostapd_cli -i wlan0.1 sta_measurements wlan0.1 02:00:00:00:00:10

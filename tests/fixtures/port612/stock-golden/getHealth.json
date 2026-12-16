@@ -1,0 +1,1 @@
+{"alerts":["limitTemperature.sh stopped","ap_watchdog.sh stopped","steerd stopped","Low \/overlay space (< 300 KiB)"],"checks":{"cron_clean":true,"mem_ok":true,"overlay_ok":false,"ppa_lan":true,"ppa_wan":true,"steerd":false,"temp_ok":true,"thermal_guard":false,"ucloud_stopped":true,"watchdog":false},"ok":false}

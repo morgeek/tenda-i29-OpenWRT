@@ -1,0 +1,3 @@
+Wed Dec 16 21:59:01 2026 daemon.notice hostapd: phy1-ap0: AP-STA-CONNECTED 02:00:00:00:00:11 auth_alg=sae
+Wed Dec 16 22:00:12 2026 daemon.notice hostapd: phy0-ap0: AP-STA-DISCONNECTED 02:00:00:00:00:01
+Wed Dec 16 22:01:00 2026 daemon.notice hostapd: phy1-ap0: DFS-RADAR-DETECTED freq=5260 ht_enabled=1 chan_offset=0 chan_width=3 cf1=5290 cf2=0

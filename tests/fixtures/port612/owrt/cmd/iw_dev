@@ -1,0 +1,26 @@
+phy#1
+	Interface phy1-ap0
+		ifindex 12
+		wdev 0x100000002
+		addr 58:d9:d5:ae:1a:22
+		ssid Home
+		type AP
+		channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz
+		txpower 20.00 dBm
+phy#0
+	Interface phy0-ap1
+		ifindex 11
+		wdev 0x3
+		addr 5a:d9:d5:ae:1a:21
+		ssid Guest
+		type AP
+		channel 11 (2462 MHz), width: 20 MHz, center1: 2462 MHz
+		txpower 20.00 dBm
+	Interface phy0-ap0
+		ifindex 10
+		wdev 0x2
+		addr 58:d9:d5:ae:1a:21
+		ssid Home
+		type AP
+		channel 11 (2462 MHz), width: 20 MHz, center1: 2462 MHz
+		txpower 20.00 dBm

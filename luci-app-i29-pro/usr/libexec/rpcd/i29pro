@@ -29,6 +29,365 @@ local function exec_out(cmd)
 	return out
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Platform layer (2026-12-16, port to Linux 6.12, docs/FEATURE_PORT_INVENTORY.md).
+-- The same plugin runs on two systems:
+--   "stock": the factory Linux 4.9.206 image (mtlk tools, Intel PPA, switch_cli, steerd,
+--            limitTemperature.sh, iptables/ebtables). Every stock branch below runs the exact
+--            commands this file ran before the port.
+--   "owrt" : OpenWrt 25.12 on Linux 6.12 (research/kernel-6.12): nl80211, hostapd over ubus,
+--            DSA ports lan0/lan1, hwmon, nftables (fw4).
+-- Anything that is not clearly the 6.12 image is "stock". I29_PLATFORM=stock|owrt forces one,
+-- and I29_SYSROOT prefixes the /sys paths read on the owrt side: both are for tests only.
+--
+-- Names seen by /pro/ stay the stock ones on both systems: the SSID slots wlan0.1 (2.4 GHz),
+-- wlan2.1 (5 GHz), wlan0.2, wlan2.2, and the netdev key "eth1" for the LAN0 (PoE) socket. On
+-- owrt, wifi_real() turns a slot name into the interface hostapd really runs (phy1-ap0...), found
+-- through the wireless section names radio0_0/radio1_0/radio0_1/radio1_1
+-- (research/kernel-6.12/files/usr/libexec/i29-wifi-compat gives them these names).
+-- ---------------------------------------------------------------------------------------------
+local function detect_platform()
+	local forced = os.getenv("I29_PLATFORM")
+	if forced == "stock" or forced == "owrt" then return forced end
+	if fs.stat("/proc/net/mtlk") or fs.stat("/usr/bin/switch_cli") then return "stock" end
+	local major = tonumber((readfile("/proc/sys/kernel/osrelease") or ""):match("^(%d+)%.")) or 0
+	if major >= 5 and fs.stat("/etc/openwrt_release") then return "owrt" end
+	return "stock"
+end
+
+local PLATFORM = detect_platform()
+local IS_STOCK = (PLATFORM == "stock")
+local SYSROOT = (not IS_STOCK) and (os.getenv("I29_SYSROOT") or "") or ""
+
+local function sysread(path)
+	return readfile(SYSROOT .. path)
+end
+
+local function shq(s)
+	return "'" .. (tostring(s):gsub("'", "'\\''")) .. "'"
+end
+
+-- Slot name <-> wireless section (stock names, kept on owrt by i29-wifi-compat).
+local SLOT_SECTION = { ["wlan0.1"] = "radio0_0", ["wlan2.1"] = "radio1_0", ["wlan0.2"] = "radio0_1", ["wlan2.2"] = "radio1_1" }
+local SECTION_SLOT = { radio0_0 = "wlan0.1", radio1_0 = "wlan2.1", radio0_1 = "wlan0.2", radio1_1 = "wlan2.2" }
+
+-- owrt: AP interfaces from netifd and their phy, read once per call of the plugin.
+local _wifi
+local function owrt_wifi()
+	if _wifi then return _wifi end
+	local w = { real = {}, slot = {}, band = {}, phy = {}, ap = {} }
+	local ok, data = pcall(json.parse, exec_out("ubus call network.wireless status"))
+	if ok and type(data) == "table" then
+		for _, r in pairs(data) do
+			local band = (type(r) == "table" and type(r.config) == "table") and r.config.band or nil
+			band = (band == "5g") and "5g" or ((band == "2g") and "24g" or nil)
+			for _, i in ipairs((type(r) == "table" and type(r.interfaces) == "table") and r.interfaces or {}) do
+				local ifn = type(i) == "table" and i.ifname
+				local mode = (type(i) == "table" and type(i.config) == "table" and i.config.mode) or "ap"
+				if type(ifn) == "string" and ifn:match("^[%w%-_%.]+$") and mode == "ap" then
+					w.ap[ifn] = true
+					w.band[ifn] = band
+					local slot = SECTION_SLOT[i.section or ""]
+					if slot then
+						w.real[slot] = ifn
+						w.slot[ifn] = slot
+					end
+				end
+			end
+		end
+	end
+	local phy
+	for line in exec_out("iw dev"):gmatch("[^\n]+") do
+		local p = line:match("^phy#(%d+)")
+		if p then phy = "phy" .. p end
+		local ifn = line:match("^%s*Interface%s+(%S+)")
+		if ifn and phy then w.phy[ifn] = phy end
+	end
+	_wifi = w
+	return w
+end
+
+-- Interface to pass to iw / hostapd for a name seen by /pro/ (slot name or real name).
+local function wifi_real(name)
+	name = tostring(name or "")
+	if IS_STOCK then return name end
+	return owrt_wifi().real[name] or name
+end
+
+-- Name shown to /pro/ for a real interface.
+local function wifi_slot(ifn)
+	if IS_STOCK then return ifn end
+	return owrt_wifi().slot[ifn] or ifn
+end
+
+-- Primary SSID interface of a band ("24g" | "5g"), as a /pro/ name.
+local function wifi_primary(band)
+	return (band == "5g") and "wlan2.1" or "wlan0.1"
+end
+
+-- Is this /pro/ name one of our running AP interfaces?
+local function wifi_is_ap(name)
+	name = tostring(name or "")
+	if IS_STOCK then return name:match("^wlan[02]%.[12]$") ~= nil end
+	local w = owrt_wifi()
+	return w.ap[wifi_real(name)] == true
+end
+
+local function wifi_band_label(name)
+	if IS_STOCK or tostring(name):match("^wlan[02]%.") then
+		return tostring(name):match("^wlan2") and "5 GHz" or "2.4 GHz"
+	end
+	return (owrt_wifi().band[name] == "5g") and "5 GHz" or "2.4 GHz"
+end
+
+-- owrt: talk to hostapd through its ubus object (hostapd_cli is not in the image).
+local function hapd_ubus(ifn, method, args)
+	local ok, enc = pcall(json.stringify, args or {})
+	local out = exec_out(string.format("ubus call hostapd.%s %s %s", ifn, method, shq(ok and enc or "{}")))
+	local okp, res = pcall(json.parse, out)
+	if okp and type(res) == "table" then return res, out end
+	return nil, out
+end
+
+-- owrt: does ubus answer for this hostapd method (a call without output means success)?
+local function hapd_ubus_ok(ifn, method, args)
+	local ok, enc = pcall(json.stringify, args or {})
+	local rc = os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus call hostapd.%s %s %s >/dev/null 2>&1",
+		ifn, method, shq(ok and enc or "{}")))
+	return rc == 0 or rc == true
+end
+
+-- TX power of a band, in dBm (0 = driver default).
+local function radio_set_txpower(band, dbm)
+	if IS_STOCK then
+		local dev = (band == "5g") and "wlan2" or "wlan0"
+		if dbm == 0 then
+			exec_out("iw dev " .. dev .. " set txpower auto >/dev/null 2>&1 || true")
+		else
+			exec_out(string.format("iw dev %s set txpower limit %d >/dev/null 2>&1 || true", dev, dbm * 100))
+		end
+		return
+	end
+	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
+	if phy then
+		if dbm == 0 then
+			exec_out("iw phy " .. phy .. " set txpower auto >/dev/null 2>&1 || true")
+		else
+			exec_out(string.format("iw phy %s set txpower limit %d >/dev/null 2>&1 || true", phy, dbm * 100))
+		end
+	end
+	-- netifd re-applies its own value on every Wi-Fi reload: keep it in the config too.
+	local rsec = (band == "5g") and "radio1" or "radio0"
+	if dbm == 0 then
+		exec_out(string.format("uci -q delete wireless.%s.txpower; uci commit wireless", rsec))
+	else
+		exec_out(string.format("uci set wireless.%s.txpower='%d' && uci commit wireless", rsec, dbm))
+	end
+end
+
+-- owrt temperatures: SoC from the first thermal zone, radios from the wave600 hwmon sensors,
+-- matched to the band through the PCIe device they hang on.
+local function owrt_temps()
+	local t = {}
+	local tz = tonumber(sysread("/sys/class/thermal/thermal_zone0/temp") or "")
+	if tz then t.soc_c = math.floor(tz / 1000 + 0.5) end
+	local function dev_of(path)
+		local rp = fs.realpath and fs.realpath(SYSROOT .. path .. "/device")
+		return rp
+	end
+	local w = owrt_wifi()
+	local band_dev = {}
+	for _, band in ipairs({ "24g", "5g" }) do
+		local phy = w.phy[wifi_real(wifi_primary(band))]
+		if phy then band_dev[band] = dev_of("/sys/class/ieee80211/" .. phy) end
+	end
+	local rf = {}
+	local it = fs.dir(SYSROOT .. "/sys/class/hwmon")
+	local names = {}
+	if it then for e in it do names[#names + 1] = e end end
+	table.sort(names)
+	for _, e in ipairs(names) do
+		local base = "/sys/class/hwmon/" .. e
+		local name = sysread(base .. "/name") or ""
+		local v = tonumber(sysread(base .. "/temp1_input") or "")
+		if v and name:find("wave600", 1, true) then
+			rf[#rf + 1] = { c = math.floor(v / 1000 + 0.5), dev = dev_of(base) }
+		elseif v and not t.soc_c and (name:find("grx", 1, true) or name:find("cpu", 1, true)) then
+			t.soc_c = math.floor(v / 1000 + 0.5)
+		end
+	end
+	for _, s in ipairs(rf) do
+		if s.dev and s.dev == band_dev["24g"] then t.rf24_c = s.c end
+		if s.dev and s.dev == band_dev["5g"] then t.rf5_c = s.c end
+	end
+	-- One chip on two PCIe links: without a path match, take them in order.
+	if not t.rf24_c and not t.rf5_c and #rf > 0 then
+		t.rf24_c = rf[1].c
+		t.rf5_c = (rf[2] or rf[1]).c
+	end
+	return t
+end
+
+-- Ethernet sockets. Stock: switch ports read with switch_cli. owrt: DSA ports in sysfs.
+-- LAN0 = PoE socket (GSWIP-R port 1, stock eth1), LAN1 = GSWIP-L port 5 (stock eth0_4).
+local OWRT_PORTS = {
+	{ dev = "lan0", key = "eth1", role = "gswr", socket = "LAN0" },
+	{ dev = "lan1", key = "eth0_4", role = "gswl", socket = "LAN1" }
+}
+
+local function owrt_port(p)
+	local base = "/sys/class/net/" .. p.dev
+	local up = (sysread(base .. "/carrier") == "1")
+	local speed = tonumber(sysread(base .. "/speed") or "") or 0
+	return {
+		name   = p.dev,
+		socket = p.socket,
+		role   = p.role,
+		up     = up,
+		speed  = (up and speed > 0) and speed or 0,
+		duplex = (sysread(base .. "/duplex") == "full") and "Full" or "Half"
+	}
+end
+
+local function owrt_netdev_counters(dev)
+	local base = "/sys/class/net/" .. dev .. "/statistics/"
+	local rx = tonumber(sysread(base .. "rx_bytes") or "")
+	local tx = tonumber(sysread(base .. "tx_bytes") or "")
+	if not rx or not tx then return nil end
+	return {
+		rx_bytes   = rx,
+		tx_bytes   = tx,
+		hw_rmon    = false,
+		rx_fcs_err = tonumber(sysread(base .. "rx_crc_errors") or "") or 0,
+		rx_drops   = tonumber(sysread(base .. "rx_dropped") or "") or 0,
+		tx_drops   = tonumber(sysread(base .. "tx_dropped") or "") or 0
+	}
+end
+
+-- owrt offload: OpenWrt's flow offload (PAE on the GRX350) instead of Intel PPA. Conntrack
+-- marks offloaded flows [OFFLOAD] (software fast path) or [HW_OFFLOAD] (PAE).
+local function owrt_offload()
+	local fw = exec_out("uci -q show firewall")
+	local sw_on = (fw:match("%.flow_offloading='?1'?") ~= nil)
+	local hw_on = (fw:match("%.flow_offloading_hw='?1'?") ~= nil)
+	local hw, sw, plain = 0, 0, 0
+	for line in (sysread("/proc/net/nf_conntrack") or ""):gmatch("[^\n]+") do
+		if line:find("[HW_OFFLOAD]", 1, true) then hw = hw + 1
+		elseif line:find("[OFFLOAD]", 1, true) then sw = sw + 1
+		else plain = plain + 1 end
+	end
+	local tot = hw + sw + plain
+	return {
+		backend        = "flowtable",
+		lan_enabled    = sw_on and hw_on,
+		wan_enabled    = sw_on and hw_on,
+		lan_max        = 0,
+		lan_collisions = 0,
+		wan_max        = 0,
+		wan_collisions = 0,
+		bridge_hw      = 0,
+		bridge_sw      = 0,
+		route_hw       = hw,
+		route_sw       = sw + plain,
+		mpe_ipv4       = 0,
+		mpe_ipv6       = 0,
+		mpe_accel      = hw_on,
+		hw_ratio_pct   = (tot > 0) and math.floor((hw * 100) / tot) or ((sw_on and hw_on) and 100 or 0)
+	}
+end
+
+-- Paused clients: ebtables on stock, an nftables bridge table on owrt (kmod-nft-bridge).
+local function owrt_apply_pause(list)
+	local lines = { "table bridge i29_pause", "delete table bridge i29_pause" }
+	if #list > 0 then
+		lines[#lines + 1] = "table bridge i29_pause {"
+		lines[#lines + 1] = "\tset paused { type ether_addr; elements = { " .. table.concat(list, ", ") .. " } }"
+		lines[#lines + 1] = "\tchain forward {"
+		lines[#lines + 1] = "\t\ttype filter hook forward priority -10; policy accept;"
+		lines[#lines + 1] = "\t\tether saddr @paused counter drop"
+		lines[#lines + 1] = "\t\tether daddr @paused counter drop"
+		lines[#lines + 1] = "\t}"
+		lines[#lines + 1] = "}"
+	end
+	local tmp = "/tmp/i29_pause.nft"
+	local f = io.open(tmp, "w")
+	if not f then return false end
+	f:write(table.concat(lines, "\n") .. "\n")
+	f:close()
+	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
+	os.remove(tmp)
+	return out:find("NFT_OK", 1, true) ~= nil
+end
+
+-- Broadcast / multicast storm limit. Stock: GSWIP meter through switch_cli. owrt: the DSA driver
+-- has no storm offload, so an nftables bridge rule drops what passes 10 Mbit/s per class.
+local function owrt_storm_state()
+	local t = exec_out("nft list table bridge i29_storm 2>/dev/null")
+	return {
+		broadcast = t:find("i29_storm_bc", 1, true) ~= nil,
+		multicast = t:find("i29_storm_mc", 1, true) ~= nil
+	}
+end
+
+local function owrt_apply_storm(bc, mc)
+	local lines = { "table bridge i29_storm", "delete table bridge i29_storm" }
+	if bc or mc then
+		lines[#lines + 1] = "table bridge i29_storm {"
+		lines[#lines + 1] = "\tchain forward {"
+		lines[#lines + 1] = "\t\ttype filter hook forward priority -5; policy accept;"
+		if bc then
+			lines[#lines + 1] = "\t\tether daddr ff:ff:ff:ff:ff:ff limit rate over 1250 kbytes/second burst 64 kbytes counter drop comment \"i29_storm_bc\""
+		end
+		if mc then
+			lines[#lines + 1] = "\t\tether daddr != ff:ff:ff:ff:ff:ff ether daddr & 01:00:00:00:00:00 == 01:00:00:00:00:00 limit rate over 1250 kbytes/second burst 64 kbytes counter drop comment \"i29_storm_mc\""
+		end
+		lines[#lines + 1] = "\t}"
+		lines[#lines + 1] = "}"
+	end
+	local tmp = "/tmp/i29_storm.nft"
+	local f = io.open(tmp, "w")
+	if not f then return false end
+	f:write(table.concat(lines, "\n") .. "\n")
+	f:close()
+	local out = exec_out("nft -f " .. tmp .. " && echo NFT_OK")
+	os.remove(tmp)
+	return out:find("NFT_OK", 1, true) ~= nil
+end
+
+-- owrt: bridge forwarding table, read from /sys/class/net/br-lan/brforward (struct __fdb_entry,
+-- 16 bytes: mac[6], port_no, is_local, ageing_timer_value (jiffies/100, host order), port_hi).
+local function owrt_bridge_fdb(limit)
+	local ports = {}
+	local it = fs.dir(SYSROOT .. "/sys/class/net/br-lan/brif")
+	if it then
+		for ifn in it do
+			local n = tonumber(sysread("/sys/class/net/br-lan/brif/" .. ifn .. "/port_no") or "")
+			if n then ports[n] = ifn end
+		end
+	end
+	local raw = fs.readfile(SYSROOT .. "/sys/class/net/br-lan/brforward") or ""
+	local res = {}
+	for off = 1, #raw - 15, 16 do
+		if #res >= limit then break end
+		local b = { raw:byte(off, off + 15) }
+		local mac = string.format("%02x:%02x:%02x:%02x:%02x:%02x", b[1], b[2], b[3], b[4], b[5], b[6])
+		local pno = b[7] + 256 * b[13]
+		local is_local = (b[8] ~= 0)
+		-- big-endian MIPS: host order of the u32 is big-endian.
+		local age = ((b[9] * 256 + b[10]) * 256 + b[11]) * 256 + b[12]
+		if not is_local then
+			res[#res + 1] = { mac = mac, port = pno, ifname = ports[pno] or ("port " .. pno), age = math.floor(age / 100) }
+		end
+	end
+	return res
+end
+
+-- owrt: has the Wi-Fi driver told cfg80211 it can announce a channel switch?
+local function owrt_phy_has_csa(phy)
+	local info = exec_out("iw phy " .. phy .. " info")
+	return info:find("channel_switch", 1, true) ~= nil
+end
+
 local function valid_ipv4(ip)
 	local a, b, c, d = tostring(ip or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
 	a, b, c, d = tonumber(a), tonumber(b), tonumber(c), tonumber(d)
@@ -151,6 +510,11 @@ local function read_cpufreq_info()
 end
 
 local function read_live_txpower(ifn)
+	if not IS_STOCK then
+		local real = wifi_real(ifn == "wlan2" and "wlan2.1" or "wlan0.1")
+		local dbm = tonumber(exec_out("iw dev " .. real .. " info 2>/dev/null"):match("txpower%s+([%d%.]+)"))
+		return dbm and math.floor(dbm + 0.5) or nil
+	end
 	local tp = fs.readfile("/proc/net/mtlk/" .. ifn .. "/tx_power") or ""
 	local lim = tonumber(tp:match("Configured limit:%s*([%d%.]+)"))
 	if lim then return math.floor(lim + 0.5) end
@@ -339,6 +703,10 @@ local function read_paused_macs()
 end
 
 local function apply_ebtables_pause(list)
+	if not IS_STOCK then
+		owrt_apply_pause(list)
+		return
+	end
 	exec_out("ebtables -t filter -D FORWARD -j i29_pause 2>/dev/null || true")
 	exec_out("ebtables -t filter -F i29_pause 2>/dev/null || true")
 	if #list == 0 then
@@ -724,7 +1092,74 @@ local function read_dhcp_allow()
 	return list
 end
 
+-- owrt: the same answer as probe_sta_he, from nl80211 (iw station get) and hostapd's ubus
+-- client flags. Fields only the vendor hostapd measured are left at 0.
+local function probe_sta_he_owrt(ifn, mac)
+	local real = wifi_real(ifn)
+	local get = exec_out(string.format("iw dev %s station get %s 2>/dev/null", real, mac))
+	if not get:find("Station", 1, true) then
+		return { ok = false, error = "Station measurements unavailable" }
+	end
+	local cl = hapd_ubus(real, "get_clients")
+	local c = (cl and type(cl.clients) == "table") and cl.clients[mac] or {}
+	local txr = get:match("tx bitrate:%s*([^\r\n]+)") or ""
+	local rxr = get:match("rx bitrate:%s*([^\r\n]+)") or ""
+	local he = (c.he == true) or txr:find("HE%-MCS") ~= nil or rxr:find("HE%-MCS") ~= nil
+	local vht = (c.vht == true) or txr:find("VHT%-MCS") ~= nil
+	local ht = (c.ht == true) or txr:find("MCS") ~= nil
+	local phy_id, phy_lbl = 1, "802.11g"
+	if he then phy_id, phy_lbl = 4, "Wi-Fi 6 (802.11ax)"
+	elseif vht then phy_id, phy_lbl = 3, "Wi-Fi 5 (802.11ac)"
+	elseif ht then phy_id, phy_lbl = 2, "Wi-Fi 4 (802.11n)" end
+	local nss = tonumber(txr:match("HE%-NSS%s+(%d+)") or txr:match("VHT%-NSS%s+(%d+)")
+		or rxr:match("HE%-NSS%s+(%d+)") or rxr:match("VHT%-NSS%s+(%d+)") or "")
+	if not nss then
+		local mcs = tonumber(txr:match("[^%-]MCS%s+(%d+)") or "")
+		nss = mcs and (math.floor(mcs / 8) + 1) or 1
+	end
+	local cbw = 0
+	for w in (txr .. " " .. rxr):gmatch("(%d+)MHz") do
+		local n = tonumber(w)
+		if n and n > cbw then cbw = n end
+	end
+	if cbw == 0 then cbw = 20 end
+	-- Key management is not in the client data: take it from the SSID's encryption.
+	local sec = SLOT_SECTION[ifn]
+	local enc = sec and unquote(exec_out("uci -q get wireless." .. sec .. ".encryption"):gsub("%s+$", "")) or ""
+	local auth_lbl = "Open/Other"
+	if enc:match("^sae%-mixed") then
+		auth_lbl = (c.mfp == true) and "WPA3-SAE" or "WPA2-PSK"
+	elseif enc:match("^sae") then auth_lbl = "WPA3-SAE"
+	elseif enc:match("^psk") then auth_lbl = "WPA2-PSK" end
+	local function mbps(r)
+		local v = tonumber(r:match("^([%d%.]+)%s*MBit/s") or "")
+		return v and (math.floor(v * 10 + 0.5) / 10) or 0
+	end
+	return {
+		ok             = true,
+		mac            = mac,
+		ifname         = ifn,
+		phy_mode       = phy_lbl,
+		phy_mode_id    = phy_id,
+		operating_std  = he and "ax" or (vht and "ac" or (ht and "n" or "")),
+		nss            = nss,
+		cbw_mhz        = cbw,
+		he_supported   = he,
+		he_widths      = "",
+		he_160_capable = he and cbw >= 160,
+		retrans_count  = 0,
+		retry_count    = tonumber(get:match("tx retries:%s*(%d+)") or "") or 0,
+		failed_retrans = tonumber(get:match("tx failed:%s*(%d+)") or "") or 0,
+		key_mgmt       = auth_lbl,
+		snr_chains     = "",
+		dl_rate_mbps   = mbps(txr),
+		ul_rate_mbps   = mbps(rxr),
+		source         = "nl80211"
+	}
+end
+
 local function probe_sta_he(ifn, mac)
+	if not IS_STOCK then return probe_sta_he_owrt(ifn, mac) end
 	local meas = exec_out(string.format("hostapd_cli -i %s sta_measurements %s %s 2>/dev/null", ifn, ifn, mac))
 	if not meas:find("MACAddress=", 1, true) then
 		return { ok = false, error = "Station measurements unavailable" }
@@ -768,7 +1203,34 @@ local function probe_sta_he(ifn, mac)
 	}
 end
 
+local function apply_neighbors_owrt(list)
+	-- rrm_nr_set replaces the whole list of one SSID: build it per interface.
+	local per_if = {}
+	for _, slot in ipairs({ "wlan2.1", "wlan0.1" }) do per_if[slot] = {} end
+	for _, n in ipairs(list) do
+		local bhex = tostring(n.bssid or ""):gsub(":", ""):lower()
+		local opc = tonumber(n.op_class) or ((tonumber(n.channel) or 36) <= 14 and 81 or 128)
+		local chn = tonumber(n.channel) or 36
+		local phy = tonumber(n.phy_type) or 14
+		local slot = tostring(n.ifname or "")
+		if #bhex == 12 and tostring(n.ssid or "") ~= "" and per_if[slot] and valid_mac(n.bssid) then
+			local nr = string.format("%s00000000%02x%02x%02x", bhex, opc, chn, phy)
+			per_if[slot][#per_if[slot] + 1] = { tostring(n.bssid):lower(), tostring(n.ssid), nr }
+		end
+	end
+	for slot, entries in pairs(per_if) do
+		local real = wifi_real(slot)
+		if owrt_wifi().ap[real] then
+			-- json.stringify turns an empty table into {}: ubus wants an array.
+			local ok, enc = pcall(json.stringify, { list = entries })
+			enc = (ok and enc or '{"list":[]}'):gsub('"list":{}', '"list":[]')
+			exec_out(string.format("ubus call hostapd.%s rrm_nr_set %s >/dev/null 2>&1 || true", real, shq(enc)))
+		end
+	end
+end
+
 local function apply_neighbors(list)
+	if not IS_STOCK then return apply_neighbors_owrt(list) end
 	for _, ifn in ipairs({ "wlan2.1", "wlan0.1" }) do
 		exec_out(string.format("hostapd_cli -i %s clean_neighbor_db_per_vap %s >/dev/null 2>&1 || true", ifn, ifn))
 	end
@@ -935,6 +1397,7 @@ local function read_ssid_slots()
 end
 
 local function read_eth1_rmon()
+	if not IS_STOCK then return owrt_netdev_counters("lan0") end
 	local cached = read_cache("/tmp/i29_rmon.json", 2)
 	if cached then return cached end
 
@@ -968,6 +1431,18 @@ local function read_netdev()
 				res[ifn] = { rx_bytes = vals[1], tx_bytes = vals[9] }
 			end
 		end
+	end
+	if not IS_STOCK then
+		-- Same keys as on stock: "eth1" = LAN0 socket, "eth0_4" = LAN1, wlanX.1 = primary SSIDs.
+		for _, p in ipairs(OWRT_PORTS) do
+			res[p.key] = owrt_netdev_counters(p.dev)
+		end
+		for _, slot in ipairs({ "wlan2.1", "wlan0.1" }) do
+			local c = owrt_netdev_counters(wifi_real(slot))
+			if c then res[slot] = { rx_bytes = c.rx_bytes, tx_bytes = c.tx_bytes } end
+		end
+		res["br-lan"] = owrt_netdev_counters("br-lan")
+		return res
 	end
 	local rmon = read_eth1_rmon()
 	if rmon then
@@ -1007,6 +1482,13 @@ local function scan_procs()
 				end
 				if cmd:find("/bin/ucloud", 1, true) then svcs.ucloud = true end
 				if cmd:find("iperf3 -s", 1, true) then svcs.iperf3 = true end
+				if not IS_STOCK then
+					-- 6.12: i29-thermal replaces limitTemperature.sh; usteer or DAWN replace steerd;
+					-- procd respawns hostapd, which is what ap_watchdog.sh did.
+					if cmd:find("i29-thermal", 1, true) then svcs.thermal = true end
+					if cmd:find("usteer", 1, true) or cmd:find("dawn", 1, true) then svcs.steerd = true end
+					if cmd:find("/sbin/procd", 1, true) then svcs.watchdog = true end
+				end
 			end
 		end
 	end
@@ -1166,11 +1648,18 @@ local function list_active_radios()
 		local surv = exec_out("iw dev " .. r.ifname .. " survey dump")
 		local noise = surv:match("noise:%s*(-?%d+)")
 		if noise then r.noise_dbm = tonumber(noise) end
-		local gen = fs.readfile("/proc/net/mtlk/" .. r.ifname .. "/General") or ""
-		local dis = gen:match("(%d+)%s+Disconnections:")
-		if dis then r.disconnections = tonumber(dis) end
-		local rxd = gen:match("Total%s*|%s*%d+%s*|%s*%d+%s*|%s*(%d+)")
-		if rxd then r.rx_dropped = tonumber(rxd) end
+		if IS_STOCK then
+			local gen = fs.readfile("/proc/net/mtlk/" .. r.ifname .. "/General") or ""
+			local dis = gen:match("(%d+)%s+Disconnections:")
+			if dis then r.disconnections = tonumber(dis) end
+			local rxd = gen:match("Total%s*|%s*%d+%s*|%s*%d+%s*|%s*(%d+)")
+			if rxd then r.rx_dropped = tonumber(rxd) end
+		else
+			r.rx_dropped = tonumber(sysread("/sys/class/net/" .. r.ifname .. "/statistics/rx_dropped") or "")
+			-- /pro/ keeps the stock slot names; the real interface stays in r.dev.
+			r.dev = r.ifname
+			r.ifname = wifi_slot(r.ifname)
+		end
 	end
 	return radios
 end
@@ -1249,8 +1738,8 @@ local function read_stations(radios)
 	local stations = {}
 	local ip_list = {}
 	for _, r in ipairs(radios) do
-		local pflow = read_mtlk_peer_flow(r.ifname)
-		local dump = exec_out("iw dev " .. r.ifname .. " station dump")
+		local pflow = IS_STOCK and read_mtlk_peer_flow(r.ifname) or {}
+		local dump = exec_out("iw dev " .. (r.dev or r.ifname) .. " station dump")
 		local st = nil
 		for line in dump:gmatch("[^\n]+") do
 			local mac = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
@@ -1287,6 +1776,12 @@ local function read_stations(radios)
 				if v then st.tx_bitrate = v:gsub("%s+$", "") end
 				v = line:match("^%s*connected time:%s*(%d+)")
 				if v then st.connected_sec = tonumber(v) end
+				if not IS_STOCK then
+					v = line:match("^%s*rx bitrate:%s*([%d%.]+)%s*MBit/s")
+					if v then st.rx_mbps = math.floor(tonumber(v) * 10 + 0.5) / 10 end
+					v = line:match("^%s*tx bitrate:%s*([%d%.]+)%s*MBit/s")
+					if v then st.tx_mbps = math.floor(tonumber(v) * 10 + 0.5) / 10 end
+				end
 			end
 		end
 		if st then
@@ -1307,6 +1802,14 @@ end
 local function read_med_cached()
 	local cached = read_cache("/tmp/i29_med.json", 15)
 	if cached then return cached end
+
+	if not IS_STOCK then
+		local ports = {}
+		for _, p in ipairs(OWRT_PORTS) do ports[#ports + 1] = owrt_port(p) end
+		local med = { ppa = owrt_offload(), ports = ports, radios = list_active_radios() }
+		write_cache("/tmp/i29_med.json", med)
+		return med
+	end
 
 	local ppa_raw = exec_out("ppacmd status")
 	local lan_en = ppa_raw:find("LAN Acceleration:%s*enabled") ~= nil
@@ -1366,6 +1869,23 @@ end
 local function read_hw_fast_cached(radios)
 	local cached = read_cache("/tmp/i29_hw_fast.json", 3)
 	if cached then return cached end
+
+	if not IS_STOCK then
+		local t = owrt_temps()
+		-- temp_c drives the alerts: the hottest radio, as gPVT is on stock.
+		local hot = t.rf5_c or t.rf24_c
+		if t.rf24_c and t.rf5_c then hot = math.max(t.rf24_c, t.rf5_c) end
+		local hw = {
+			temp_c      = hot or t.soc_c,
+			raw         = nil,
+			soc_temp_c  = t.soc_c,
+			rf24_temp_c = t.rf24_c,
+			rf5_temp_c  = t.rf5_c,
+			stations    = read_stations(radios)
+		}
+		write_cache("/tmp/i29_hw_fast.json", hw)
+		return hw
+	end
 
 	local pvt_raw = exec_out("iw wlan0 iwlwav gPVT")
 	local v_raw, t_c = pvt_raw:match("gPVT:%s*(-?%d+)%s+(-?%d+)")
@@ -1478,13 +1998,27 @@ end
 local function read_security_info()
 	local ssh_drops = 0
 	local web_drops = 0
-	local ipt = exec_out("iptables -L i29_ratelimit -n -v -x")
-	local rl_active = (ipt ~= "" and ipt:find("Chain i29_ratelimit", 1, true) ~= nil)
-	for line in ipt:gmatch("[^\n]+") do
-		local pkts = line:match("^%s*(%d+)%s+%d+%s+DROP%s+")
-		if pkts then
-			if line:find("i29_ssh_rl", 1, true) then ssh_drops = tonumber(pkts) or 0 end
-			if line:find("i29_web_rl", 1, true) then web_drops = tonumber(pkts) or 0 end
+	local rl_active
+	if IS_STOCK then
+		local ipt = exec_out("iptables -L i29_ratelimit -n -v -x")
+		rl_active = (ipt ~= "" and ipt:find("Chain i29_ratelimit", 1, true) ~= nil)
+		for line in ipt:gmatch("[^\n]+") do
+			local pkts = line:match("^%s*(%d+)%s+%d+%s+DROP%s+")
+			if pkts then
+				if line:find("i29_ssh_rl", 1, true) then ssh_drops = tonumber(pkts) or 0 end
+				if line:find("i29_web_rl", 1, true) then web_drops = tonumber(pkts) or 0 end
+			end
+		end
+	else
+		-- fw4: research/kernel-6.12/files/usr/share/nftables.d/ adds chain i29_ratelimit.
+		local nft = exec_out("nft list chain inet fw4 i29_ratelimit")
+		rl_active = nft:find("chain i29_ratelimit", 1, true) ~= nil
+		for line in nft:gmatch("[^\n]+") do
+			local pkts = line:match("counter packets (%d+)")
+			if pkts and line:find("drop", 1, true) then
+				if line:find("i29_ssh_rl", 1, true) then ssh_drops = tonumber(pkts) or 0 end
+				if line:find("i29_web_rl", 1, true) then web_drops = tonumber(pkts) or 0 end
+			end
 		end
 	end
 
@@ -1515,7 +2049,8 @@ local function read_security_info()
 	local cron_clean = (cron_txt:find("check_ucloud_process.sh", 1, true) == nil)
 	local sched_reboot_off = (cron_txt:find("schedulereboot", 1, true) == nil)
 	local bg_scan_off = (cron_txt:find("iw_scan.sh", 1, true) == nil)
-	local rps_val = readfile("/sys/class/net/wlan2.1/queues/rx-0/rps_cpus") or "0"
+	local rps_val = (IS_STOCK and readfile("/sys/class/net/wlan2.1/queues/rx-0/rps_cpus")
+		or sysread("/sys/class/net/" .. wifi_real("wlan2.1") .. "/queues/rx-0/rps_cpus")) or "0"
 	local rps_enabled = (rps_val ~= "" and rps_val ~= "0")
 	local led_sched = { enabled = false, off_hour = 23, on_hour = 7 }
 	local in_led = false
@@ -1767,6 +2302,35 @@ local function read_rollback_status()
 end
 
 local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb, cron_clean)
+	if not IS_STOCK then
+		-- 6.12: the i29 is an access point (maintainer, 2026-12-16), so flow offload only matters
+		-- in router mode; band steering only when it is switched on; no Tenda cloud exists.
+		local router = (exec_out("uci -q get network.wan.device") ~= "" or exec_out("uci -q get network.wan.ifname") ~= "")
+		local steer_on = exec_out("uci -q show usteer"):find("enabled='1'", 1, true) ~= nil
+			or exec_out("uci -q show dawn"):find("enabled='1'", 1, true) ~= nil
+		local checks = {
+			thermal_guard  = services.thermal == true,
+			temp_ok        = (thermal.temp_c ~= nil and thermal.temp_c < 95),
+			ppa_lan        = (not router) or ppa.lan_enabled == true,
+			ppa_wan        = (not router) or ppa.wan_enabled == true,
+			watchdog       = services.watchdog == true,
+			steerd         = (not steer_on) or services.steerd == true,
+			mem_ok         = (mem_avail_kb >= 15360),
+			overlay_ok     = (overlay_avl_kb >= 300),
+			ucloud_stopped = true,
+			cron_clean     = (cron_clean ~= false)
+		}
+		local alerts = {}
+		if not checks.thermal_guard then alerts[#alerts + 1] = "i29-thermal stopped" end
+		if not checks.temp_ok then alerts[#alerts + 1] = "Radio temperature >= 95C or unreadable" end
+		if not checks.ppa_lan or not checks.ppa_wan then alerts[#alerts + 1] = "Hardware flow offload disabled" end
+		if not checks.watchdog then alerts[#alerts + 1] = "procd not running" end
+		if not checks.steerd then alerts[#alerts + 1] = "Band steering daemon stopped" end
+		if not checks.mem_ok then alerts[#alerts + 1] = "Low available RAM (< 15 MiB)" end
+		if not checks.overlay_ok then alerts[#alerts + 1] = "Low /overlay space (< 300 KiB)" end
+		if not checks.cron_clean then alerts[#alerts + 1] = "Legacy ucloud cron entry present" end
+		return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
+	end
 	local checks = {
 		thermal_guard  = services.thermal == true,
 		temp_ok        = (thermal.temp_c ~= nil and thermal.temp_c < 95),
@@ -2064,8 +2628,8 @@ local function do_config_guard(action)
 			"    if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
 			"  fi; " ..
 			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
-			"  ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; " ..
-			"  for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+			"  ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
+			"  for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 			"  /etc/init.d/network reload 2>/dev/null; " ..
 			"  [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh 2>/dev/null || true; " ..
 			"  /sbin/wifi reload 2>/dev/null; " ..
@@ -2100,8 +2664,8 @@ local function do_config_guard(action)
 			"  if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
 			"fi; " ..
 			"rm -rf /etc/i29_rollback && " ..
-			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; " ..
-			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
+			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
@@ -2173,7 +2737,12 @@ local methods = {
 					end
 					if ev_type then
 						local mac = line:match("(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
-						local ifn = line:match("(wlan[02]%.%d+)") or "-"
+						local ifn = line:match("(wlan[02]%.%d+)")
+						if not ifn and not IS_STOCK then
+							local real = line:match("hostapd:%s*([%w%-_%.]+):")
+							ifn = real and wifi_slot(real) or nil
+						end
+						ifn = ifn or "-"
 						local ts = line:match("^(%a+%s+%a+%s+%d+%s+%d+:%d+:%d+)") or ""
 						if mac then
 							local ml = mac:lower()
@@ -2185,7 +2754,7 @@ local methods = {
 							raw_ev[#raw_ev + 1] = {
 								time   = ts,
 								ifname = ifn,
-								band   = ifn:match("^wlan2") and "5 GHz" or "2.4 GHz",
+								band   = wifi_band_label(ifn),
 								mac    = ml,
 								ip     = ip,
 								event  = ev_type,
@@ -2285,6 +2854,11 @@ local methods = {
 			end
 			if not valid_if then
 				return { error = "Invalid AP interface" }
+			end
+			if not IS_STOCK then
+				-- reason 8: disassociated because the station left; no ban.
+				local ok = hapd_ubus_ok(wifi_real(ifname), "del_client", { addr = mac, reason = 8, deauth = false, ban_time = 0 })
+				return { ok = ok, output = ok and "OK" or "FAIL" }
 			end
 			local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s disassociate %s", ifname, mac))
 			return { ok = out:find("OK", 1, true) ~= nil, output = out:gsub("%s+$", "") }
@@ -2821,8 +3395,11 @@ local methods = {
 				zones         = zones,
 				forwardings   = forwardings,
 				rules         = rules,
-				ratelimit_raw = exec_out("iptables -L i29_ratelimit -n -v"):gsub("%s+$", ""),
-				synflood_raw  = exec_out("iptables -L syn_flood -n -v"):gsub("%s+$", "")
+				ratelimit_raw = (IS_STOCK and exec_out("iptables -L i29_ratelimit -n -v")
+					or exec_out("nft list chain inet fw4 i29_ratelimit")):gsub("%s+$", ""),
+				synflood_raw  = (IS_STOCK and exec_out("iptables -L syn_flood -n -v")
+					or exec_out("nft list chain inet fw4 syn_flood")):gsub("%s+$", ""),
+				backend       = (not IS_STOCK) and "nftables" or nil
 			}
 		end
 	},
@@ -2863,7 +3440,9 @@ local methods = {
 				boot = true, done = true, network = true, system = true, sysctl = true,
 				ppa = true, limitTemperature = true, ap_watchdog = true, steerd = true,
 				wireless = true, dropbear = true, uhttpd = true, rpcd = true, firewall = true,
-				cron = true, log = true, urandom_seed = true, sysfixtime = true
+				cron = true, log = true, urandom_seed = true, sysfixtime = true,
+				-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
+				wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 			}
 			local services = {}
 			local init_it = fs.dir("/etc/init.d")
@@ -2923,9 +3502,10 @@ local methods = {
 				return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
 			end
 
-			local raw = exec_out("iw dev " .. ifn .. " scan ap-force 2>/dev/null")
+			local dev = wifi_real(ifn)
+			local raw = exec_out("iw dev " .. dev .. " scan ap-force 2>/dev/null")
 			if raw == "" then
-				raw = exec_out("iw dev " .. ifn .. " scan dump 2>/dev/null")
+				raw = exec_out("iw dev " .. dev .. " scan dump 2>/dev/null")
 			end
 
 			local function freq_to_ch(f)
@@ -3022,7 +3602,9 @@ local methods = {
 				boot = true, done = true, network = true, system = true, sysctl = true,
 				ppa = true, limitTemperature = true, ap_watchdog = true, steerd = true,
 				wireless = true, dropbear = true, uhttpd = true, rpcd = true, firewall = true,
-				cron = true, log = true, urandom_seed = true, sysfixtime = true
+				cron = true, log = true, urandom_seed = true, sysfixtime = true,
+				-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
+				wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 			}
 			if PROTECTED[name] and (act == "stop" or act == "disable") then
 				return { ok = false, error = "Refused: '" .. name .. "' is a protected system invariant" }
@@ -3219,7 +3801,25 @@ local methods = {
 			end
 			local hosts_map = resolve_hostnames({})
 			local macs = {}
-			local m_out = exec_out("switch_cli dev=1 GSW_MAC_TABLE_ENTRY_READ")
+			local m_out = IS_STOCK and exec_out("switch_cli dev=1 GSW_MAC_TABLE_ENTRY_READ") or ""
+			if not IS_STOCK then
+				-- 6.12: the switch learns nothing on its own (DSA, learning off on the right switch),
+				-- so the bridge table is the MAC table.
+				local SOCKET = { lan0 = "LAN0 (PoE)", lan1 = "LAN1" }
+				for _, e in ipairs(owrt_bridge_fdb(64)) do
+					local ip = arp_by_mac[e.mac] or "-"
+					local slot = wifi_slot(e.ifname)
+					macs[#macs + 1] = {
+						mac        = e.mac,
+						port       = e.port,
+						port_label = SOCKET[e.ifname] or (slot ~= e.ifname and ("Wi-Fi " .. slot) or e.ifname),
+						age        = e.age,
+						is_static  = false,
+						ip         = ip,
+						hostname   = (ip ~= "-" and hosts_map[ip]) or "-"
+					}
+				end
+			end
 			for line in m_out:gmatch("[^\r\n]+") do
 				local mac, port, age, stat = line:match("^%s*(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)%s*|%s*(%d+)%s*|%s*(%d+)%s*|%s*%d+%s*|%s*%d+%s*|%s*(%S+)")
 				if mac and #macs < 64 then
@@ -3240,15 +3840,21 @@ local methods = {
 				end
 			end
 
-			local s_out = exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET")
+			local s_out = IS_STOCK and exec_out("switch_cli dev=1 GSW_QOS_STORM_CFG_GET") or ""
 			local gswip_storm = {
 				meter_id        = tonumber(s_out:match("nMeterId:%s*(%d+)")) or 0,
 				broadcast       = (s_out:match("bBroadcast:%s*(%u+)") == "TRUE"),
 				multicast       = (s_out:match("bMulticast:%s*(%u+)") == "TRUE"),
 				unknown_unicast = (s_out:match("bUnknownUnicast:%s*(%u+)") == "TRUE")
 			}
+			if not IS_STOCK then
+				local st = owrt_storm_state()
+				gswip_storm.broadcast = st.broadcast
+				gswip_storm.multicast = st.multicast
+				gswip_storm.backend = "nftables"
+			end
 
-			local q_out = exec_out("switch_cli dev=1 GSW_QOS_PORT_CFG_GET nPortId=15")
+			local q_out = IS_STOCK and exec_out("switch_cli dev=1 GSW_QOS_PORT_CFG_GET nPortId=15") or ""
 			local gswip_qos = {
 				class_mode    = tonumber(q_out:match("eClassMode:%s*(%d+)")) or 0,
 				traffic_class = tonumber(q_out:match("nTrafficClass:%s*(%d+)")) or 0
@@ -3267,6 +3873,11 @@ local methods = {
 				loaded    = (mods_txt:match("ltq_crypto%s") ~= nil),
 				irq_total = eip_irqs
 			}
+			if not IS_STOCK then
+				-- 6.12: upstream driver crypto_safexcel, built in or as a module.
+				crypto_eip97.loaded = (mods_txt:match("crypto_safexcel%s") ~= nil)
+					or ((sysread("/proc/crypto") or ""):find("safexcel", 1, true) ~= nil)
+			end
 
 			local AP_SAFE = {
 				xfrm4_tunnel = true, xfrm4_mode_tunnel = true, xfrm4_mode_transport = true,
@@ -3293,11 +3904,11 @@ local methods = {
 				button_mode  = bmode,
 				tx_limit     = read_tx_limit(),
 				cpufreq      = read_cpufreq_info(),
-				rf_thermals  = {
+				rf_thermals  = IS_STOCK and {
 					soc_c  = tonumber(exec_out("iw wlan0 iwlwav gPVT"):match("gPVT:%s*-?%d+%s+(-?%d+)")),
 					rf24_c = parse_iwlwav_temp(exec_out("iw wlan0 iwlwav gTemperature")),
 					rf5_c  = parse_iwlwav_temp(exec_out("iw wlan2 iwlwav gTemperature"))
-				},
+				} or owrt_temps(),
 				ap_modules   = {
 					loaded_count   = #ap_list,
 					reclaimable_kb = ap_kb,
@@ -3324,6 +3935,18 @@ local methods = {
 		call = function(args)
 			local bc = (args.broadcast == true) and 1 or 0
 			local mc = (args.multicast == true) and 1 or 0
+			if not IS_STOCK then
+				local applied = owrt_apply_storm(bc == 1, mc == 1)
+				local st = owrt_storm_state()
+				return {
+					ok              = applied,
+					error           = (not applied) and "nftables refused the storm rules (kmod-nft-bridge missing?)" or nil,
+					broadcast       = st.broadcast,
+					multicast       = st.multicast,
+					meter_rate_kbps = (st.broadcast or st.multicast) and 10000 or 0,
+					backend         = "nftables"
+				}
+			end
 			if bc == 1 or mc == 1 then
 				exec_out("switch_cli dev=1 GSW_QOS_METER_CFG_SET bEnable=1 nMeterId=0 nCbs=65536 nEbs=65536 nRate=10000")
 				exec_out(string.format(
@@ -3373,7 +3996,14 @@ local methods = {
 			local seen = {}
 			for _, m in ipairs(cur_list) do seen[m] = true end
 			if act == "approve_all" then
-				for _, ifn in ipairs({ "wlan2.1", "wlan0.1" }) do
+				local ifs = { "wlan2.1", "wlan0.1" }
+				if not IS_STOCK then
+					-- every running SSID, guest ones included
+					ifs = {}
+					for real in pairs(owrt_wifi().ap) do ifs[#ifs + 1] = real end
+					table.sort(ifs)
+				end
+				for _, ifn in ipairs(ifs) do
 					for line in exec_out("iw dev " .. ifn .. " station dump"):gmatch("[^\n]+") do
 						local m = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
 						if m and not seen[m:lower()] then
@@ -4109,7 +4739,8 @@ local methods = {
 				end
 				local hot = false
 				if pfile_uci == target then
-					local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
+					local out = IS_STOCK and exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
+					or (hapd_ubus_ok(wifi_real(ifname), "reload") and "OK" or "FAIL")
 					hot = (out:find("OK", 1, true) ~= nil)
 				end
 				fs.remove("/tmp/i29_slow.json")
@@ -4148,7 +4779,8 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 
 			if pfile_uci == target then
-				local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
+				local out = IS_STOCK and exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
+					or (hapd_ubus_ok(wifi_real(ifname), "reload") and "OK" or "FAIL")
 				if out:find("OK", 1, true) then
 					return { ok = true, count = #entries, hot_reloaded = true }
 				end
@@ -4402,8 +5034,8 @@ local methods = {
 			os.execute(
 				"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; " ..
 				"ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; " ..
-				"ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; " ..
-				"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+				"ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
+				"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
 				"/etc/init.d/network reload;" .. qv_apply .. " /sbin/wifi reload) >/dev/null 2>&1 </dev/null &'"
 			)
 			return { ok = true, guard_armed = true, vlan = read_vlan_summary() }
@@ -4422,7 +5054,59 @@ local methods = {
 	},
 	getRadioAdvanced = {
 		call = function()
+			-- 6.12: nl80211 survey and interface counters; the vendor-only fields stay at 0.
+			local function probe_owrt(ifn)
+				local dev = wifi_real(ifn)
+				local info = exec_out("iw dev " .. dev .. " info 2>/dev/null")
+				local ch, freq, width = info:match("channel%s+(%d+)%s+%((%d+)%s+MHz%),%s*width:%s*(%d+)")
+				ch, freq = tonumber(ch) or 0, tonumber(freq) or 0
+				local noise, load = -95, 0
+				for blk in (exec_out("iw dev " .. dev .. " survey dump 2>/dev/null") .. "\nSurvey"):gmatch("(.-)\nSurvey") do
+					if blk:find("[in use]", 1, true) then
+						noise = tonumber(blk:match("noise:%s*(-?%d+)")) or noise
+						local act = tonumber(blk:match("channel active time:%s*(%d+)"))
+						local busy = tonumber(blk:match("channel busy time:%s*(%d+)"))
+						if act and busy and act > 0 then load = math.floor(busy * 100 / act) end
+					end
+				end
+				local phy = owrt_wifi().phy[dev]
+				local pinfo = phy and exec_out("iw phy " .. phy .. " info 2>/dev/null") or ""
+				local tx_m, rx_m = pinfo:match("Configured Antennas: TX 0x(%x+) RX 0x(%x+)")
+				local function bits(h)
+					local n, c = tonumber(h or "0", 16) or 0, 0
+					while n > 0 do c = c + n % 2; n = math.floor(n / 2) end
+					return c
+				end
+				local radar = {}
+				for line in exec_out("logread 2>/dev/null"):gmatch("[^\r\n]+") do
+					if line:find("DFS-RADAR-DETECTED", 1, true) and line:find(dev, 1, true) then
+						radar[#radar + 1] = line
+						if #radar > 10 then table.remove(radar, 1) end
+					end
+				end
+				local st = "/sys/class/net/" .. dev .. "/statistics/"
+				return {
+					ifname           = ifn,
+					channel          = ch,
+					freq             = freq,
+					bw_mhz           = tonumber(width) or 0,
+					noise_dbm        = noise,
+					bss_load_pct     = load,
+					tx_ant           = bits(tx_m),
+					rx_ant           = bits(rx_m),
+					dfs_chan         = (ch >= 52 and ch <= 144),
+					failsafe_chan    = "UNSPECIFIED",
+					dfs_radar_events = radar,
+					vap_agg_pkts     = 0,
+					vap_ack_fail     = 0,
+					vap_retrans      = 0,
+					vap_rx_errors    = tonumber(sysread(st .. "rx_errors") or "") or 0,
+					vap_mcast_tx     = tonumber(sysread(st .. "multicast") or "") or 0,
+					source           = "nl80211"
+				}
+			end
 			local function probe(ifn)
+				if not IS_STOCK then return probe_owrt(ifn) end
 				local ri = exec_out(string.format("hostapd_cli -i %s radio_info 2>/dev/null", ifn))
 				local vm = exec_out(string.format("hostapd_cli -i %s vap_measurements %s 2>/dev/null", ifn, ifn))
 				local df = exec_out(string.format("hostapd_cli -i %s get_dfs_stats 2>/dev/null", ifn))
@@ -4475,6 +5159,36 @@ local methods = {
 			end
 			if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
 				return { ok = false, error = "Invalid station MAC" }
+			end
+			if not IS_STOCK then
+				-- 6.12: BSS Transition Management through hostapd's ubus object.
+				local tgt
+				for _, r in ipairs(list_active_radios()) do
+					if r.ifname == dst then tgt = r end
+				end
+				if not tgt or not tgt.bssid then
+					return { ok = false, error = "Target BSS inactive or missing BSSID" }
+				end
+				local ch = tonumber(tgt.channel) or 0
+				local bw = tonumber(tostring(tgt.width or ""):match("(%d+)")) or 20
+				if ch == 0 then
+					return { ok = false, error = "Target radio channel unavailable" }
+				end
+				local op_class = 81
+				if ch > 14 then
+					if bw >= 160 then op_class = 129
+					elseif bw >= 80 then op_class = 128
+					elseif ch >= 100 then op_class = 121
+					elseif ch >= 52 then op_class = 118
+					else op_class = 115
+					end
+				end
+				local nr = string.format("%s00000000%02x%02x%02x", tgt.bssid:gsub(":", ""), op_class, ch, 14)
+				local ok = hapd_ubus_ok(wifi_real(src), "bss_transition_request", {
+					addr = mac, disassociation_imminent = (args.disassoc_imminent ~= false),
+					disassociation_timer = 100, validity_period = 100, neighbors = { nr }, abridged = true
+				})
+				return { ok = ok, output = ok and "OK" or "FAIL", target_bssid = tgt.bssid, target_channel = ch }
 			end
 			local st = exec_out(string.format("hostapd_cli -i %s status 2>/dev/null", dst))
 			local bssid = st:match("bssid=(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
@@ -4530,8 +5244,14 @@ local methods = {
 				return { ok = false, error = "Invalid band (expected '24g' or '5g')" }
 			end
 
-			local ri = exec_out(string.format("hostapd_cli -i %s radio_info 2>/dev/null", ifn))
-			local bw = tonumber(ri:match("OperatingChannelBandwidt=(%d+)")) or ((band == "5g") and 80 or 20)
+			local ri, bw
+			if IS_STOCK then
+				ri = exec_out(string.format("hostapd_cli -i %s radio_info 2>/dev/null", ifn))
+				bw = tonumber(ri:match("OperatingChannelBandwidt=(%d+)")) or ((band == "5g") and 80 or 20)
+			else
+				local info = exec_out("iw dev " .. wifi_real(ifn) .. " info 2>/dev/null")
+				bw = tonumber(info:match("width:%s*(%d+)")) or ((band == "5g") and 80 or 20)
+			end
 			local cf1 = freq
 			local mode_flag = (band == "5g") and "vht" or "ht"
 			if band == "24g" then
@@ -4558,6 +5278,29 @@ local methods = {
 				end
 			else
 				bw = 20
+			end
+
+			if not IS_STOCK then
+				-- The 6.12 Wi-Fi driver does not announce channel switching to cfg80211 yet
+				-- (research/kernel-6.12/wave600-gen6b/README.md, "Known limits"): refuse rather than
+				-- restart the radio, which would drop every client.
+				local dev = wifi_real(ifn)
+				local phy = owrt_wifi().phy[dev]
+				if not phy or not owrt_phy_has_csa(phy) then
+					return { ok = false, error = "Channel switch without disconnection is not supported by this Wi-Fi driver yet",
+						csa_supported = false, freq = freq, bw_mhz = bw, center_freq1 = cf1, persisted = false }
+				end
+				local ok = hapd_ubus_ok(dev, "switch_chan", {
+					freq = freq, bcn_count = 5, center_freq1 = cf1, bandwidth = bw,
+					ht = true, vht = (band == "5g"), he = true
+				})
+				local persisted = false
+				if ok and args.persist == true then
+					exec_out(string.format("uci set wireless.%s.channel='%d' && uci commit wireless", uci_sec, ch))
+					persisted = true
+				end
+				fs.remove("/tmp/i29_med.json")
+				return { ok = ok, output = ok and "OK" or "FAIL", freq = freq, bw_mhz = bw, center_freq1 = cf1, persisted = persisted }
 			end
 
 			local csa_cmd
@@ -4824,7 +5567,7 @@ local methods = {
 			local hosts_map = resolve_hostnames({})
 			for _, ifn in ipairs({ "wlan2.1", "wlan0.1" }) do
 				local band = (ifn == "wlan2.1") and "5 GHz" or "2.4 GHz"
-				for line in exec_out("iw dev " .. ifn .. " station dump 2>/dev/null"):gmatch("[^\n]+") do
+				for line in exec_out("iw dev " .. wifi_real(ifn) .. " station dump 2>/dev/null"):gmatch("[^\n]+") do
 					local m = line:match("^Station%s+(%x%x:%x%x:%x%x:%x%x:%x%x:%x%x)")
 					if m then
 						local mac = m:lower()
@@ -4963,16 +5706,8 @@ local methods = {
 				return { ok = false, error = "Failed to write /etc/i29pro_txlimit" }
 			end
 			if args.apply_now ~= false then
-				if tx24 == 0 then
-					exec_out("iw dev wlan0 set txpower auto >/dev/null 2>&1 || true")
-				else
-					exec_out(string.format("iw dev wlan0 set txpower limit %d >/dev/null 2>&1 || true", tx24 * 100))
-				end
-				if tx5 == 0 then
-					exec_out("iw dev wlan2 set txpower auto >/dev/null 2>&1 || true")
-				else
-					exec_out(string.format("iw dev wlan2 set txpower limit %d >/dev/null 2>&1 || true", tx5 * 100))
-				end
+				radio_set_txpower("24g", tx24)
+				radio_set_txpower("5g", tx5)
 			end
 			fs.remove("/tmp/i29_med.json")
 			local cur = read_tx_limit()

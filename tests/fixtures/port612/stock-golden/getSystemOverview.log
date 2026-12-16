@@ -1,0 +1,15 @@
+uci show system
+uci show vlan
+uci show wireless
+iptables -L i29_ratelimit -n -v -x
+uci -q get dropbear.@dropbear[0].PasswordAuth
+uci -q get uhttpd.defaults.key_type
+uci -q get uhttpd.main.listen_https
+uci -q get uhttpd.main.redirect_https
+uci show wireless
+uci show steerd
+uci show td_band_steer
+uci show wireless
+uci show wireless
+uci show wireless
+uci show wireless

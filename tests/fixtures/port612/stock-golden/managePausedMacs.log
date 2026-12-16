@@ -1,0 +1,6 @@
+ebtables -t filter -D FORWARD -j i29_pause
+ebtables -t filter -F i29_pause
+ebtables -t filter -N i29_pause
+ebtables -t filter -A i29_pause -s 02:00:00:00:00:01 -j DROP
+ebtables -t filter -A i29_pause -d 02:00:00:00:00:01 -j DROP
+ebtables -t filter -I FORWARD 1 -j i29_pause

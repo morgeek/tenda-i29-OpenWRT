@@ -1,0 +1,1 @@
+{"freq":5180,"clients":{"02:00:00:00:00:11":{"auth":true,"assoc":true,"authorized":true,"preauth":false,"wds":false,"wmm":true,"ht":true,"vht":true,"he":true,"wps":false,"mfp":true,"rrm":[0,0,0,0,0],"extended_capabilities":[],"aid":1,"signal":-51,"capabilities":{}}}}

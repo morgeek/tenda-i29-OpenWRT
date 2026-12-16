@@ -1,0 +1,8 @@
+hostapd_cli -i wlan2.1 radio_info
+hostapd_cli -i wlan2.1 vap_measurements wlan2.1
+hostapd_cli -i wlan2.1 get_dfs_stats
+hostapd_cli -i wlan2.1 get_failsafe_chan
+hostapd_cli -i wlan0.1 radio_info
+hostapd_cli -i wlan0.1 vap_measurements wlan0.1
+hostapd_cli -i wlan0.1 get_dfs_stats
+hostapd_cli -i wlan0.1 get_failsafe_chan

@@ -1,0 +1,2 @@
+hostapd_cli -i wlan2.1 radio_info
+hostapd_cli -i wlan2.1 chan_switch 5 5220 center_freq1=5210 bandwidth=80 vht

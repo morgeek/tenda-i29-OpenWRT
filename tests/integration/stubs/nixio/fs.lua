@@ -18,6 +18,12 @@ function M.mkdirr(p) return M.mkdir(p) end
 function M.chmod() return true end
 function M.remove(p) return os.remove(p) end
 function M.statvfs() return nil end
+function M.access(p) return os.execute("test -e " .. q(p)) == 0 or nil end
+function M.realpath(p)
+	if os.execute("test -e " .. q(p)) ~= 0 then return nil end
+	local h = io.popen("readlink -f " .. q(p)); local r = h:read("*l"); h:close()
+	return r
+end
 function M.dir(p)
 	if os.execute("test -d " .. q(p)) ~= 0 then return nil end
 	local h = io.popen("ls -A " .. q(p)); local names = {}
