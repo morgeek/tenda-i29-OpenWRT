@@ -13,7 +13,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Next, for the agent at the router (lead, 2026-12-16, agreed with the maintainer)
 
-1. Take `fix/audit-p0` at `e273827` or later, in your own clone or worktree.
+1. Take `fix/audit-p0` at `4bdaccb` or later, in your own clone or worktree.
 2. **T25, 5 minutes, without the router:** `python3 tools/wav600_cal_check/check.py <dump of mtd4>`. Expected: `RESULT: PASS`. Paste the output in the PR.
 3. **T15:** follow [`HARDWARE_SESSION_T15.md`](HARDWARE_SESSION_T15.md) in order. It was updated after a full rehearsal on a virtual router, way back included.
    - Ask the maintainer before steps 4, 7 and 9.
@@ -23,7 +23,23 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 Optional, with the maintainer at the router: the button test at the end of [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md). Hold it 1 to 2 s. **Never 8 s: that is the factory reset.**
 
-**Not for this session:** nothing of `research/kernel-6.12/`, and no write to U-Boot, calibration, kernel or rootfs. The lead is writing the boot guard's installer: please leave `research/kernel-6.12/antibrick/` to it.
+**Short on quota?** Steps 1 to 3 write nothing to flash: stopping after them is safe. Do steps 4 to 7 in one go. If it stops in the middle, do not reboot: run the same command again.
+
+**Not for this session:** nothing of `research/kernel-6.12/`, and no write to U-Boot, calibration, kernel or rootfs. Please leave `research/kernel-6.12/antibrick/` to the lead.
+
+### Where the lead stopped (2026-12-16, evening)
+
+Everything is pushed. Done today: boot guard, rescue system and installer ([`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md)), rehearsal of T15, 50 MB saved in the 6.12 Wi-Fi driver. None of it has run on the i29.
+
+**Maintainer, 2026-12-16:** no SOIC-8 clip for now; a UART is being looked into, not decided. With a UART, U-Boot's console can start 6.12 from RAM and rewrite everything above U-Boot over the PoE socket, so the clip is not required.
+
+Next for the lead, in this order, all without the router:
+
+1. Prepare the UART session: wiring (3 wires, 3.3 V), the image to start from RAM, and the exact U-Boot commands tried in the emulator, the way back to the Tenda system included.
+2. Board bring-up: calibration extracted at boot, the name of the Ethernet PHY firmware, the GRX500 watchdog.
+3. A complete 6.12 main image for the guard layout (`tenda_i29-guard`), built in the CI. The installer needs it.
+4. Wi-Fi 6.12: more than 32 stations per radio, country change on a running AP.
+5. The 22 back-end methods of `/pro/` that need their own port.
 
 ## 1. Rules of Engagement (mandatory)
 

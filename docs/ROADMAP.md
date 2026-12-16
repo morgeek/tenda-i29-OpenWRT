@@ -72,6 +72,7 @@ The actions below are ranked by gain in [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTIO
 ## Decisions in force
 
 - This i29 stays an access point; router mode is not needed (2026-12-16). `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
+- **Under review (2026-12-16):** the maintainer is looking into a UART; no SOIC-8 clip for now. Until that is decided, the next line stands.
 - No UART is planned (2026-12-14). Path C cannot be accepted and must not be flashed; Path A is the supported install method.
 - First-boot setup page: design direction chosen (LAN-only, one time), on hold for the same reason.
 - Binary delta patches (channel C): on hold, because a delta against a recompressed SquashFS carries vendor content.
