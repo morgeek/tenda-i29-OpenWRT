@@ -35,6 +35,8 @@ real install with 7. Item 6 runs in parallel at any time.
 
 ### 3.1 RAM trial, block by block (`tools/ram_trial.sh`)
 
+**Run on the router on 2026-12-16: all six blocks passed, see [`RAM_TRIAL_2026-12-16.md`](RAM_TRIAL_2026-12-16.md).**
+
 Every file of the block is staged in `/tmp` and **bind-mounted** over the router's file. Before the first block, `/etc` is replaced by a
 RAM copy, so `uci commit`, passwords, crontabs and every other config change also stay in RAM. A reboot undoes everything.
 `status` lists any file of `/overlay` (the flash) changed since the trial started, so the "nothing written" claim is checked, not assumed.
@@ -77,7 +79,7 @@ the real install, and `opkg` itself. Those are covered by `deploy_pro_stack.sh -
 
 Tested in CI-like conditions by [`tests/test_ram_trial.py`](../tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
 under BusyBox `ash`. It checks the plans, that unmounts are the exact reverse of mounts, the restarts, the timer and `confirm`, the
-BusyBox guard, the library symlink case, and that no file outside the RAM directory changes. **Not run on the router yet.**
+BusyBox guard, the library symlink case, and that no file outside the RAM directory changes.
 
 ### 3.2 Around the trial
 

@@ -97,7 +97,9 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 ## 4. Task details
 
 ### T15 — Hardware validation 🔌 (human)
-Everything below is CI-green but has **never run on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
+Everything below is CI-green but has **never been installed on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
+
+**RAM trial of 2026-12-16** ([report](RAM_TRIAL_2026-12-16.md)): in RAM only, it covered the `/overlay` backup with its SHA-256, the `i29acme 1.1.2` and `ubus_rpc_session` report lines, `uclient-fetch` with the new `ca-bundle`, and in part the web stack, `startIperf3`, `busybox` and failsafe items (failsafe files listed only). The boxes stay unticked until the real install; everything else below is untested.
 
 **Before anything is installed (read-only, no flash write)**
 - [ ] `deploy_pro_stack.sh … --check` passes on the router (estimate from `main`: about 672 KiB needed + 256 KiB reserve, 1,128 KiB free at the last measurement)
