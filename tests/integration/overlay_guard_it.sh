@@ -114,6 +114,17 @@ tar -czf /tmp/xp/outer/control.tar.gz -C /tmp/xp/outer ./debian-binary
 tar -czf /tmp/art/busybox_9.9-1_mips_mips32.ipk -C /tmp/xp/outer ./debian-binary ./data.tar.gz ./control.tar.gz
 expect "check counts extra packages and refuses when they do not fit" 1 sh "$GUARD" check "$SRC" /tmp/art
 grep -q 'extra: busybox_9.9-1_mips_mips32.ipk' /tmp/out.log && ok "the extra package is listed with its size" || ko "extra package not listed"
+# The same files given twice (repo + artifact of the same package) are counted once.
+mkdir -p /tmp/dup/outer /tmp/duprepo
+tar -czf /tmp/dup/outer/data.tar.gz -C "$SRC/luci-app-i29-pro" .
+echo 2.0 > /tmp/dup/outer/debian-binary
+tar -czf /tmp/dup/outer/control.tar.gz -C /tmp/dup/outer ./debian-binary
+tar -czf /tmp/duprepo/luci-app-i29-pro_9_all.ipk -C /tmp/dup/outer ./debian-binary ./data.tar.gz ./control.tar.gz
+sh "$GUARD" check "$SRC" > /tmp/n1.log 2>&1 || true
+sh "$GUARD" check "$SRC" /tmp/duprepo > /tmp/n2.log 2>&1 || true
+n1=$(sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/n1.log); n2=$(sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/n2.log)
+[ -n "$n1" ] && [ "$n1" = "$n2" ] && ok "a package given twice is counted once ($n1 KiB)" || ko "duplicate counted twice ($n1 vs $n2 KiB)"
+rm -rf /tmp/dup /tmp/duprepo /tmp/n1.log /tmp/n2.log
 expect "check refuses an extra directory without packages" 1 sh "$GUARD" check "$SRC" /tmp/noart
 expect "check refuses a missing extra" 1 sh "$GUARD" check "$SRC" /tmp/nothing-here
 rm -rf /tmp/xp /tmp/art /tmp/noart

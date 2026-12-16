@@ -143,6 +143,8 @@ The guard does not count the CI-built packages; they were measured with the guar
 - Replacing `busybox`, `zlib` and `libnl` frees nothing: the factory versions stay in the read-only image.
 - The 46 KiB margin is thin: the overlay now holds 1,948 KiB for files that gzip to 1,417 KiB, a ratio of 1.37, while the guard assumes 1.25.
 
+See also [`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md): what fills the overlay and what can be removed.
+
 **Follow-up, same day (`overlay_guard.sh`):** `check` now takes extra `.ipk` files or directories (`check <repo> <artifacts-dir>`),
 counts them, and prints the size of each one. Its JFFS2 factor goes from 125 % to **140 %** of the gzip size, after the 1.37 measured
 above. With that factor the figures of the table rise by about 12 %: the base install still fits (about 780 KiB + 256 KiB reserve for

@@ -50,15 +50,16 @@ new_work() {
 	chmod 700 "$WORK"
 }
 
-# Adds the JFFS2 cost of every file under $1 that differs from the installed one ("new old" bytes).
+# Adds the JFFS2 cost of every file under $1 that differs from the installed one ("new old path";
+# new and old in bytes). A path given twice (repo + artifact of the same package) counts once: the last.
 cost_of_tree() {
 	( cd "$1" && find . ! -type d ) | while read -r f; do
 		f=${f#./}
-		[ -L "$1/$f" ] && { echo "200 0"; continue; }
+		[ -L "$1/$f" ] && { echo "200 0 $f"; continue; }
 		[ -f "/$f" ] && [ ! -L "/$f" ] && cmp -s "$1/$f" "/$f" && continue
 		old=0
 		[ -f "$OVERLAY/upper/$f" ] && [ ! -L "$OVERLAY/upper/$f" ] && old=$(gz_bytes "$OVERLAY/upper/$f")
-		echo "$(($(gz_bytes "$1/$f") + 200)) $old"
+		echo "$(($(gz_bytes "$1/$f") + 200)) $old $f"
 	done
 }
 
@@ -66,8 +67,9 @@ cost_of_tree() {
 # count new files at JFFS2_PCT % of their gzip size and the space given back by replaced files at 75 %
 # only. 140 %: on the i29 the overlay held 1,948 KiB for files that gzip to 1,417 KiB (x1.37, 2026-12-16).
 JFFS2_PCT=140
-kib_of() { # $1 = cost file ("new old" bytes per line)
-	awk -v p="$JFFS2_PCT" '{n += $1; o += $2} END {v = (n * p / 100 - o * 0.75) / 1024; if (v < 0) v = 0; printf "%d", v + 1}' "$1"
+kib_of() { # $1 = cost file ("new old path" per line)
+	awk -v p="$JFFS2_PCT" '{k = $3; for (i = 4; i <= NF; i++) k = k " " $i; nb[k] = $1; ob[k] = $2}
+		END {for (k in nb) {n += nb[k]; o += ob[k]}; v = (n * p / 100 - o * 0.75) / 1024; if (v < 0) v = 0; printf "%d", v + 1}' "$1"
 }
 
 cost_of_ipk() { # $1 = .ipk; prints its cost lines
@@ -95,7 +97,7 @@ extra_one() { # $1 = .ipk or i29prod binary; counts it and says how much it take
 	esac
 	cat "$WORK/one" >> "$WORK/cost"
 	n=$((n + 1))
-	echo "  extra: $(basename "$1"), about $(kib_of "$WORK/one") KiB"
+	echo "  extra: $(basename "$1"), about $(kib_of "$WORK/one") KiB on its own (files already counted are not counted twice)"
 }
 
 cmd_check() {
