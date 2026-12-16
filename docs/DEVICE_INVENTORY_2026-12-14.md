@@ -12,8 +12,8 @@ cross-check there.
 - Present: `/usr/sbin/uboot_env`, `read_img`, `upgrade`, `upgraded`, `secure_upgrade.sh`,
   `uboot_img_vars.sh`. They extract `ubootconfigA/B` to `/tmp/ubootconfig`, check the CRC, `set_env`
   and write back to flash. Not executed (they write). No `/etc/fw_env.config`.
-- ⚠️ Changing `bootcmd` to a network boot (TFTP) is **only** viable with a data link on the **PoE
-  socket** (`eth0_4`): U-Boot brings up the internal L switch only, the Livebox-side socket (`eth1`)
+- ⚠️ Changing `bootcmd` to a network boot (TFTP) is **only** viable with a data link on the **LAN1
+  socket** (`eth0_4`): U-Boot brings up the internal L switch only, the LAN0/PoE socket (`eth1`)
   is dead under U-Boot ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)). Without it the router
   would no longer boot.
 
@@ -35,8 +35,8 @@ cross-check there.
 - 2 USB controllers, no USB/I2C device attached.
 - **Reset button: `gpio-450`, active low, `KEY_RESTART`.** `/etc/rc.button`: `reset`, `failsafe`,
   factory reset after 8 s held (corrected 2026-12-16, [ANTIBRICK_READONLY](ANTIBRICK_READONLY_2026-12-16.md)), `rfkill`, `power`.
-- Ports: `eth1` = Livebox socket (R switch, WAN path, 1 Gb/s); `eth0_1..eth0_5` = L switch ports
-  2–6; `eth0_4` = **PoE socket** = L port 5 (no link at check time).
+- Ports (sockets corrected 2026-12-16): `eth1` = LAN0/PoE socket, to the Livebox (R switch, WAN path, 1 Gb/s); `eth0_1..eth0_5` = L switch ports
+  2–6; `eth0_4` = **LAN1 socket** = L port 5 (no link at check time).
 
 ## 4. Wi-Fi
 

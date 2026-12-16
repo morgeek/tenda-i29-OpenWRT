@@ -49,7 +49,7 @@ The flash changes one block at a time, and the new layout covers the old one. Th
 | # | Written | If the power goes |
 |---|---|---|
 | 1 | A copy of the rescue system at the end of the flash, over the factory settings | The factory system starts, with lost settings |
-| **2** | **The guard, over the first block of the factory kernel** | **Nothing starts if the power goes during this one block, about a second.** Only the Tenda recovery through the PoE socket, or a programmer |
+| **2** | **The guard, over the first block of the factory kernel** | **Nothing starts if the power goes during this one block, about a second.** Only the Tenda recovery through the LAN1 socket, or a programmer |
 | 3 | The rescue system at its place | The guard starts the copy, and finishes step 3 by itself |
 | 4 | The boot records, erased | The rescue system starts |
 | 5 | The main system, first block last | The rescue system starts |
@@ -70,7 +70,7 @@ python3 install/make_image.py guard.img rescue.img main-sysupgrade.bin i29-full.
 | Situation | Login |
 |---|---|
 | `/overlay` of the main system can be read | Its root password and SSH keys |
-| It cannot, and the reset button was held, or a PC sent the system through the PoE socket | No password: someone is at the router |
+| It cannot, and the reset button was held, or a PC sent the system through the LAN1 socket | No password: someone is at the router |
 | It cannot, after failed boots | **Nobody**, until someone holds the button |
 
 Address: the one given by the LAN, and always `192.168.2.1`. After failed boots, if nobody logs in within 15 minutes, it gives main one more chance and restarts: three power
@@ -87,7 +87,7 @@ cuts in a row do not leave the router in rescue.
 | [`test_install_vm.py`](../research/kernel-6.12/antibrick/test_install_vm.py): the real `i29-install` program on a virtual MIPS machine with the factory partitions, while programs write to `/overlay`; then killed ten times, twice in each phase | Complete: byte-identical, main starts. Killed: the factory or the rescue system starts, U-Boot and calibration never touched. Run by hand |
 | The real `rescue.img` (2,111,367 B) started by the real U-Boot, emulated | Unpacked byte-identical |
 
-**Not proven:** anything on the board. Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the PoE socket is what remains), the real SPI
+**Not proven:** anything on the board. Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the LAN1 socket is what remains), the real SPI
 driver under the guard, and the button.
 
 ## Limits

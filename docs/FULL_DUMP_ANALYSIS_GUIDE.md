@@ -135,7 +135,7 @@ Each answer needs **evidence** (offset, disassembly address, string, or command 
 1. **Inventory of irreplaceable data.** Give each item's location, its size, and why it cannot be
    regenerated. At least: `mtd1`, the env (MAC), `mtd4` calibration, plus anything found in Q7.
 2. **Restore matrix.** Rows are regions; columns are the four rewrite paths:
-   - **Tenda network listener:** from `0x100000` upward only, PoE socket, see `UBOOT_RECOVERY_G2.md`;
+   - **Tenda network listener:** from `0x100000` upward only, LAN1 socket, see `UBOOT_RECOVERY_G2.md`;
    - **SPI clip:** everything;
    - **Linux `mtd write`:** whatever is not locked;
    - **UART:** none on this board.

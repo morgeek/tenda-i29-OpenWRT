@@ -73,7 +73,7 @@ stated) → risk**.
   from RAM** when a TFTP server answers, and fall back to the stock kernel otherwise. That is a
   UART-less kernel test loop (power-cycle = back to stock), i.e. the "prototype in RAM" path of M7
   without a serial cable.
-- **Unknown:** which port U-Boot's TFTP uses (the T21 live test showed only switch L / PoE port
+- **Unknown:** which port U-Boot's TFTP uses (the T21 live test showed only switch L / LAN1 port
   `eth0_4` is initialised under U-Boot), whether `tftpboot` timeouts return cleanly to the next
   command, and how robust the redundant-env write is (power loss during `fw_setenv`).
 - **First step:** install `uboot-envtools` (`mips_mips32`) **without writing**: `fw_env.config`
@@ -179,7 +179,7 @@ stated) → risk**.
 
 ### A12 — The U-Boot listener as an attack surface (L3) · priority 3
 
-- **Why:** anyone on the PoE/LAN port during the ~5 s window after power-on can reflash the kernel
+- **Why:** anyone on the LAN1 port during the ~5 s window after power-on can reflash the kernel
   and rootfs without authentication. For total control, the owner should be the only one able to do
   that: close or authenticate it in a custom U-Boot (requires A1).
 - **First step:** none on hardware; document the threat and the fix once A1 exists.

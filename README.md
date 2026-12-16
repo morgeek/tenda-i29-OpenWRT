@@ -117,7 +117,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 - **Strict compatibility:** **Hardware Version `V1.0` ONLY**, tested from official stock **`V1.0.0.8(1975)`**.
 - **Flashing precautions:** Always use wired Ethernet, stable power, and take a full `16 MiB` SPI backup (`mtd0`) before modifying `/overlay` or flashing custom images.
 - **Bootloader protection:** Web upgrades (`flash_upgradefw_ap`) never touch `uboot`, `ubootconfigA/B`, or `calibration`.
-- **Recovery paths:** OpenWrt Failsafe (`reset` button at boot), or `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J4` in [`i29-pcb-photos/`](i29-pcb-photos/README.md)) with U-Boot TFTP (`update_kernel` / `update_rootfs`).
+- **Recovery paths:** OpenWrt Failsafe (`reset` button at boot), or `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J1`, [pinout](docs/UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) with U-Boot TFTP (`update_kernel` / `update_rootfs`).
 
 ---
 

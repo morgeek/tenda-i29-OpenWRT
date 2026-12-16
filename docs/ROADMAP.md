@@ -53,7 +53,7 @@ M2 (Node 24 actions pinned by SHA) is done.
 | Gate | State |
 |---|---|
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
-| **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. Missing: the live handshake through the PoE socket. An SPI clip backup would settle the question on its own. |
+| **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. Missing: the live handshake through the LAN1 socket. An SPI clip backup would settle the question on its own. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
 | **G4** hardware | Not started. The planned RAM boot through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)): another way must be found first. |
 
@@ -65,7 +65,7 @@ The actions below are ranked by gain in [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTIO
 
 1. **T15**, the hardware session: step-by-step runbook in [`HARDWARE_SESSION_T15.md`](HARDWARE_SESSION_T15.md). It is the only thing left before PR #2 can go to `main`.
 2. **SPI backup with a SOIC-8 clip** (axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)): recommended before any write below the kernel.
-3. **Listener handshake** through the PoE socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps). It erases nothing.
+3. **Listener handshake** through the LAN1 socket ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), next steps). It erases nothing.
 4. **Full `mtd0..mtd8` dump** for T22: read twice from Linux on 2026-12-16, identical ([report](READONLY_TESTS_2026-12-16.md), test 3). The files are on the maintainer's Mac: keep a second copy elsewhere.
 5. **Tenda GPL request:** sent, no answer recorded. Send a reminder after 30 days. This is only a fallback now.
 

@@ -50,7 +50,7 @@ Format checks enforced by `flash_check_fw_type_and_crc_ap`:
 
 - **Present:** SquashFS v4.0 (XZ), JFFS2, OverlayFS, `xfrm_user` + `kmod-ipsec` + `ltq_crypto.ko` (EIP97 hardware crypto for **IPsec/strongSwan**), `iptables`/`fw3`/`ebtables`.
 - **Absent:** `CONFIG_TUN` (`tun.ko` absent → no OpenVPN without compiling `tun.ko`), `ppp_generic` (no PPPoE → WAN uses DHCP or static IP), `wireguard`, `nf_tables`.
-- **Switch separation:** `eth1` maps to `gswr` (`dev=1`, `nPortId=15`, trunk-capable) and `eth0_4` maps to `gswl` (`dev=0`, `nPortId=5`). Note `switch_cli` reports **`eLink: 0` when link is UP** and `1` when DOWN.
+- **Switch separation:** `eth1` (LAN0/PoE socket) maps to `gswr` (`dev=1`, `nPortId=15`, trunk-capable) and `eth0_4` (LAN1 socket, by elimination) maps to `gswl` (`dev=0`, `nPortId=5`). Note `switch_cli` reports **`eLink: 0` when link is UP** and `1` when DOWN.
 - **Watchdogs & thermal guard:**
   - `sbin/limitTemperature.sh`: monitors `iw wlan0 iwlwav gPVT`, throttles TX (`sCoCPower`) at `105–110 °C` — **keep enabled**.
   - `etc/sh/ap_watchdog.sh`: checks `eth1` RX counters via `switch_cli` and resets link only (never reboots).

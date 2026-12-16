@@ -14,11 +14,11 @@ kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_M
                      +------------------------------ GRX350 SoC (BGA, marking S0403N02 / SLMQ3) ---------------------------+
  W25Q128 16 MiB  <---| SPI @25 MHz                         MIPS interAptiv 2c x 2t, 800 MHz at boot                     |
  DDR 128 MiB     <---| DDR @666 MHz                          VPE0-2: Linux 4.9.206   VPE3: MPE firmware (PPA offload)    |
- UART ttyLTQ0    <---| 0x16600000, 115200 8N1 (J4 pads)     EIP97 crypto, 2 x USB (unused), watchdog (30 s, Linux)       |
+ UART ttyLTQ0    <---| 0x16600000, 115200 8N1 (J1 pads)     EIP97 crypto, 2 x USB (unused), watchdog (30 s, Linux)       |
                      |                                                                                                    |
- PoE socket  <-------| GSWIP-L port 5 / PHY 5  (eth0_4)  <- only port U-Boot brings up (network recovery path)            |
- (802.3at in)        | GSWIP-L PHY 2,3,4: present, not wired;  F24S switch: disabled                                      |
- Uplink socket <-----| GSWIP-R port 1 (eth1, WAN path)    <- dead under U-Boot                                             |
+ LAN1 socket <-------| GSWIP-L port 5 / PHY 5  (eth0_4)  <- only port U-Boot brings up (network recovery path)            |
+ (no PoE)            | GSWIP-L PHY 2,3,4: present, not wired;  F24S switch: disabled                                      |
+ LAN0/PoE socket <---| GSWIP-R port 1 (eth1, WAN path)    <- dead under U-Boot                                             |
                      |                                                                                                    |
                      | PCIe RC0 (reset gpio-459) ---- lane A ----+                                                        |
                      | PCIe RC1 (reset gpio-477) ---- lane B ----+--> Intel WAVE600 dual-band (WAV654-class), 8086:09d0   |
@@ -40,7 +40,7 @@ kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_M
 | Wi-Fi FW | `FW_WLAN6.1.1.72_CAE_20201204`, gen6b "B", ThreadX on ARC; driver `mtlk` 6.1.0 | `/lib/firmware`, strings | high |
 | Ethernet PHYs | internal GPHYs, ID `0xd565a408` (live, on all six PHYs, 2026-12-16), firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (also loaded by U-Boot) | sysfs, DT | high |
 | Watchdogs | `wdt0` active (30 s, armed by Linux/procd; previous reset cause readable), `wdt1`/`wdt2` inactive (3 s); no watchdog in U-Boot | DT, sysfs, boot log | high |
-| Ports | 2 × GbE: uplink (R switch port 1, `eth1`) and PoE-in (L switch port 5, `eth0_4`); PoE 802.3at, 15.74 W max. `eth0_5` (L port 6) and `eth1` share one IRQ: the uplink socket is likely a single GPHY (GPHY4) muxed to either switch; U-Boot configures neither path | DT, datasheet, boot log | high / mux medium |
+| Ports | 2 × GbE: **LAN0/PoE** = `eth1` (R switch port 1), seen live on 2026-12-16; **LAN1** = `eth0_4` (L switch port 5), by elimination ([report](UART_AND_PORTS_2026-12-16.md#2-the-two-sockets-were-swapped-in-our-documents)); PoE 802.3at, 15.74 W max. `eth0_5` (L port 6) and `eth1` share one IRQ: the uplink socket is likely a single GPHY (GPHY4) muxed to either switch; U-Boot configures neither path | DT, datasheet, boot log | high / mux medium |
 | GPIO | reset `gpio-450`; LEDs green `gpio-451`, red `gpio-452` (U-Boot: blinking = upgrade OK, solid = failed); 24 SSO outputs mostly named after reference-board functions (DECT/LTE/VoIP), few wired | DT | high (button/LEDs) |
 | RF power (FCC, PRO6LR) | 2.4 GHz 0.675 W peak conducted; 5.18–5.24 GHz 0.455 W; 5.745–5.825 GHz 0.649 W | FCC grant 2021-08-11 | high |
 
