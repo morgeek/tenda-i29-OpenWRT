@@ -37,7 +37,7 @@ If neither pad moves at boot, the serial output may be disconnected on the board
 | **LAN1** | `eth0_4` | L, port 5 / PHY 5 | **the only port brought up** |
 
 - **Seen live:** the maintainer's i29 has always had a single cable, on LAN0/PoE (switch → PoE injector → LAN0). With that cable alone, `eth1` has the link and `eth0_4` has none.
-- **By elimination:** `eth0_4` is therefore LAN1. Nobody has plugged a cable into LAN1 to confirm it.
+- **By elimination:** `eth0_4` is therefore LAN1. The maintainer confirms this mapping, and that LAN0 and LAN1 are the names printed on the case. Nobody has seen a link on LAN1 yet.
 
 **What it changes:** the recovery listener and the TFTP of U-Boot should answer on **LAN1**, not on the PoE socket. This makes the handshake test easier: LAN0 stays on the injector for power, and a plain cable goes from the PC to LAN1. No DC adapter and no injector data path are needed. U-Boot using only the L switch still rests on static analysis and emulation.
 
