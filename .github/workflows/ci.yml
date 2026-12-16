@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -284,6 +284,10 @@ jobs:
           git fetch --no-tags --depth=1 origin "$(sed -n 's/^OLD_COMMIT = "\([0-9a-f]*\)".*/\1/p' tests/vm/router_upgrade_test.py)"
           python3 -u tests/vm/router_upgrade_test.py --i29prod "$RUNNER_TEMP/i29prod" \
             --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-upgrade-console.log"
+      - name: Rehearsal of the hardware session (3 MiB JFFS2 /overlay, reboots, way back)
+        run: |
+          python3 -u tests/vm/router_t15_rehearsal.py --i29prod "$RUNNER_TEMP/i29prod" \
+            --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-t15-console.log"
       - name: Upload VM serial console log
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

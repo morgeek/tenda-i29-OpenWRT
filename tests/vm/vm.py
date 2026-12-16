@@ -40,11 +40,12 @@ def fetch_kernel(cache_dir):
 class RouterVM:
     """OpenWrt malta-be VM. Guest LAN 192.168.1.0/24, router 192.168.1.1, host 192.168.1.2."""
 
-    def __init__(self, kernel, serial_port=4555, mem_mb=256, hostfwd=None, log_path=None):
+    def __init__(self, kernel, serial_port=4555, mem_mb=256, hostfwd=None, log_path=None, append="console=ttyS0", extra_args=()):
         self.kernel = kernel
         self.serial_port = serial_port
         self.mem_mb = mem_mb
         self.hostfwd = hostfwd or {}
+        self.append, self.extra_args = append, list(extra_args)
         self.proc = None
         self.sock = None
         self.buf = b""
@@ -52,12 +53,12 @@ class RouterVM:
         self.log = open(log_path, "ab") if log_path else None
 
     # ------------------------------------------------------------------ lifecycle
-    def start(self, boot_timeout=300):
+    def start(self, boot_timeout=300, configure=True):
         fwd = "".join(f",hostfwd=tcp::{h}-192.168.1.1:{g}" for h, g in self.hostfwd.items())
         cmd = [
             "qemu-system-mips", "-M", "malta", "-m", str(self.mem_mb), "-nographic", "-vga", "none",
             "-kernel", self.kernel,
-            "-append", "console=ttyS0",
+            "-append", self.append, *self.extra_args,
             "-serial", f"tcp:127.0.0.1:{self.serial_port},server,nowait",
             "-monitor", "none",
             "-netdev", f"user,id=lan,net=192.168.1.0/24,host=192.168.1.2,dhcpstart=192.168.1.100{fwd}",
@@ -81,7 +82,8 @@ class RouterVM:
         self._wait_for(PROMPT, 30)
         self.run("dmesg -n 1; stty -echo 2>/dev/null; export TERM=dumb; true")
         self._wait_until("logread | grep -q 'init complete'", boot_timeout, "procd init")
-        self.configure_ap_mode()
+        if configure:
+            self.configure_ap_mode()
         self._wait_until("ifconfig br-lan 2>/dev/null | grep -q 'inet addr:192.168.1.1' "
                          "&& pidof rpcd >/dev/null && pidof uhttpd >/dev/null", 120, "br-lan + rpcd + uhttpd")
 

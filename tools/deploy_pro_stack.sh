@@ -65,8 +65,12 @@ OPTIONAL=""
 if [ "$WITH_OPTIONAL" = "1" ] && ls "$BASE_DIR"/packages/optional/*.ipk >/dev/null 2>&1; then
 	OPTIONAL="$BASE_DIR/packages/optional"
 fi
+FREED=""
+if [ "$UPGRADE" = "1" ] && [ "$WITH_OPTIONAL" = "0" ] && [ -d "$BASE_DIR/packages/optional" ]; then
+	FREED="--freed $BASE_DIR/packages/optional"	# removed at step 1b, before anything is installed
+fi
 # shellcheck disable=SC2086
-sh "$GUARD" check "$BASE_DIR" $OPTIONAL
+sh "$GUARD" check "$BASE_DIR" $OPTIONAL $FREED
 if [ "$CHECK_ONLY" = "1" ]; then
 	echo "Check passed. Nothing was installed."
 	exit 0

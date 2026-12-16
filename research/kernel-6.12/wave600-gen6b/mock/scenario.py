@@ -187,6 +187,8 @@ bssid={IOT}
 print(f"=== gen6b={GEN6B} dc={DC}: interfaces")
 rc, out = sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} && ip link set wlan0 address {HOME} && iw dev")
 check(rc == 0 and "wlan0" in out and "wlan1" in out, "one interface per radio at probe", out)
+rx_buffers = open("/sys/kernel/debug/wave600_mock/rx_buffers").read().strip()
+check(rx_buffers == ("0" if GEN6B == "1" and DC == "1" else "64"), "no host receive buffers when the switch takes the frames (20480 announced on the i29)", rx_buffers)
 phy = open("/sys/class/net/wlan0/phy80211/name").read().strip()
 rcs = [sh(f"iw phy {phy} interface add extra{i} type __ap")[0] for i in range(1, 9)]
 check(rcs == [0] * 7 + [rcs[7]] and rcs[7] != 0, "7 more interfaces, the 9th is refused", rcs)

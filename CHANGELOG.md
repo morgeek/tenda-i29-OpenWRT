@@ -8,6 +8,8 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - The i29 has **128 MiB of DRAM** (address aliasing above `0x27FFFFFF`): `mem=128M@512M` is all of it, `mem=224M` is ruled out.
 - 137 stock command outputs kept as test fixtures in `tests/fixtures/stock-2026-12-16/`.
 - Base Wi-Fi interfaces `wlan0`/`wlan2` are configured open, but a client cannot join them: the vendor driver drops its frames (dummy master VAP).
+- `deploy_pro_stack.sh --check` counts the room given back by the optional packages that the upgrade removes first. Without it, the check refused an upgrade that fits: the rehearsal below needed 76 KiB, 830 were announced.
+- The hardware session T15 was rehearsed on a virtual router with a 3 MiB JFFS2 `/overlay`, real reboots and the way back (`tests/vm/router_t15_rehearsal.py`).
 - `/pro/` shows the real 802.11r and 802.11k state, read from hostapd. It showed "802.11r: ON" from a `steerd` setting that has no effect.
 
 ### Security fixes

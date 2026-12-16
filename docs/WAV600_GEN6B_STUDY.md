@@ -385,3 +385,27 @@ Read for patch 0002. Vendor driver: `iwlwav-dev` branch `ugw_8.4.2`. Kernel: `pr
   may send to another.
 
 All of this is read in sources, not measured on the chip.
+
+## 9. Memory, and the two PCIe links (2026-12-16)
+
+**Will Linux 6.12 fit in 128 MiB? Computed from the code and the stock boot log, not measured on the board.**
+
+| Use | KiB | Source |
+|---|---:|---|
+| Kernel, code and data | 6,412 | `size vmlinux`, trimmed 6.12 |
+| Page descriptors and early allocations, about | 1,500 | 32 B per page |
+| Packet buffers of the switch (CBM) | 26,624 | Device tree; the stock kernel reserves the same two pools |
+| Modules, about | 900 | `size *.ko` |
+| Wi-Fi driver: rings, management buffers, statistics, about | 1,500 | Driver source |
+| **Wi-Fi driver: receive buffers, before patch 0003** | **about 50,000** | 20,480 buffers of 2.4 KB with their headers. `NumRdsInPool=20480` in the i29's own boot log |
+| Left for programs and caches before the patch | about 44,000 | |
+| **Left after it** | **about 94,000** | |
+
+- **Patch 0003 removes these buffers.** With DirectConnect the frames go to the CBM buffers and the firmware never uses the host's. The vendor driver allocates none in this mode. The AX50 has more RAM, so the waste
+  did not show there. The bench now announces 20,480 entries, as the i29 does.
+- **Without DirectConnect the i29 would still need these 50 MB.** If the switch driver fails to register, expect the Wi-Fi driver to run out of memory, and look at the switch driver first.
+- For comparison, the stock system has 121,712 KiB for Linux, 32,768 of them reserved for CBM, and about 33,600 available in use.
+
+**The two PCIe links.** Both bands belong to one chip with two links, and the stock driver takes its interrupts from the first one only. The port does the same: the link whose chip ID reads 0 is parked with its interrupt off
+(`wave600_pci.c`), the other one (`0x0910`) requests the interrupt and runs both radios. The i29's boot log agrees: `RCU_BOOT: 0x00003007`, so the strap field the port reads is 0, dual PCI; one `mtlk` interrupt; "PCI AUX Initialization
+finished" for the second link. Nothing to change.

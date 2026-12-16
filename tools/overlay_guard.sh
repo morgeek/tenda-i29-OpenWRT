@@ -7,6 +7,8 @@
 #                                                 extra: more .ipk files, or directories of them (CI
 #                                                 artifacts: busybox, zlib, libnl, i29prod binary), that
 #                                                 will be installed too and must be counted
+#                                                 --freed <dir>: packages removed before the install;
+#                                                 the room of their exact copies in /overlay is counted
 #   sh overlay_guard.sh backup [file]             full copy of /overlay into RAM (no flash write)
 #   sh overlay_guard.sh restore <file> <sha256> [--no-reboot]
 #                                                 put /overlay back exactly as it was, then reboot
@@ -34,7 +36,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 die() { echo "ERR: $*" >&2; exit 1; }
-usage() { sed -n '5,12s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,14s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 sha_of() { sha256sum "$1" | cut -d' ' -f1; }
 mode_of() { ls -ld "$1" | cut -c1-10; }
 free_kb() { df -k "$1" 2>/dev/null | awk 'NR>1 && NF>=4 {print $(NF-2); exit}'; }
@@ -100,6 +102,19 @@ extra_one() { # $1 = .ipk or i29prod binary; counts it and says how much it take
 	echo "  extra: $(basename "$1"), about $(kib_of "$WORK/one") KiB on its own (files already counted are not counted twice)"
 }
 
+freed_by_ipk() { # $1 = .ipk that deploy_pro_stack.sh removes first; same rules as its remove_optional()
+	mkdir "$WORK/stage"
+	tar -xzOf "$1" ./data.tar.gz > "$WORK/data.tgz" 2>/dev/null && tar -xzf "$WORK/data.tgz" -C "$WORK/stage" 2>/dev/null \
+		|| die "damaged package (copy it again): $1"
+	( cd "$WORK/stage" && find . -type f ) | while read -r f; do
+		f=${f#./}
+		case "$f" in etc/config/*|etc/*.conf) continue ;; esac
+		u="$OVERLAY/upper/$f"
+		if [ -f "$u" ] && [ ! -L "$u" ] && cmp -s "$WORK/stage/$f" "$u"; then echo "0 $(gz_bytes "$u") $f"; fi
+	done
+	rm -rf "${WORK:?}/stage" "${WORK:?}/data.tgz"
+}
+
 cmd_check() {
 	base=$1
 	[ -d "$base/packages" ] || die "packages/ not found in $base"
@@ -118,8 +133,19 @@ cmd_check() {
 	# Extra packages installed on top of the Pro stack (M6, CI artifacts): each one is counted and shown,
 	# because a full set can exceed the overlay (2026-12-16: about 1,192 KiB for 1,124 KiB free).
 	shift
-	for x in "$@"; do
-		if [ -d "$x" ]; then
+	while [ $# -gt 0 ]; do
+		x=$1
+		shift
+		if [ "$x" = "--freed" ]; then
+			[ -d "$1" ] || die "not found: $1"
+			: > "$WORK/freed"
+			for f in "$1"/*.ipk; do
+				if [ -f "$f" ]; then freed_by_ipk "$f" >> "$WORK/freed"; fi
+			done
+			shift
+			cat "$WORK/freed" >> "$WORK/cost"
+			echo "  optional packages removed first: about $(awk '{o += $2} END {printf "%d", o * 0.75 / 1024}' "$WORK/freed") KiB given back"
+		elif [ -d "$x" ]; then
 			found=0
 			for f in "$x"/*.ipk "$x"/i29prod "$x"/*/*.ipk "$x"/*/i29prod; do
 				[ -f "$f" ] || continue

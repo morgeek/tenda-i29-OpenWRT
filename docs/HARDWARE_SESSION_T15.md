@@ -3,6 +3,9 @@
 Runbook for the agent or person at the router. It is the only thing left before PR #2 can be merged into `main`.
 State: 2026-12-16. The RAM trial ([report](RAM_TRIAL_2026-12-16.md)) already proved every block in RAM; this session proves **the install in flash and the reboot**.
 
+**Rehearsed on 2026-12-16** on a virtual router with a 3 MiB JFFS2 `/overlay`, steps 1 to 7, 9 and R, over one shared SSH connection ([`router_t15_rehearsal.py`](../tests/vm/router_t15_rehearsal.py)): `main` used 2,064 KiB there (1,948 on the i29),
+the install added 64 to 76 KiB, and going back left no file different. Not rehearsed: the Tenda system underneath, Wi-Fi, and a power cut.
+
 ## Rules
 
 - Only `/overlay` is written. U-Boot, its environment, calibration, kernel and rootfs are never touched.
@@ -20,12 +23,12 @@ Use a checkout of `fix/audit-p0`, and `i29prod` from its latest `Build i29prod (
 | # | Do | Expected | If not |
 |---|---|---|---|
 | 1 | `ls -l` of `/lib/preinit/*failsafe*` and `/etc/rc.button/failsafe`, then `cat` them; `df -k /overlay`; `sha256sum /dev/mtd1ro /dev/mtd4ro /dev/mtd5ro` | About 1,124 KiB free. The three hashes equal [`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3 | Stop |
-| 2 | Copy the tree to `/tmp/pro` (`tools`, `packages`, `luci-app-i29-pro`, `bin`), then `sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --harden --check` (the options tested on the virtual router; the web port and the disabled Tenda services stay as they are) | `Check passed. Nothing was installed.` | Stop: not enough space or a damaged copy |
+| 2 | Copy the tree to `/tmp/pro` (`tools`, `packages`, `luci-app-i29-pro`, `bin`), then `sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --harden --check` (the options tested on the virtual router; the web port and the disabled Tenda services stay as they are) | A line `optional packages removed first`, then `Check passed. Nothing was installed.` The space announced is far above what the install takes | Stop: not enough space or a damaged copy |
 | 3 | Same command without `--check` | Exit code 3: it saved `/overlay` in `/tmp` and stopped. Copy the backup off the router and compute its SHA-256 **there** | Stop |
 | 4 | **Maintainer's go-ahead.** Same command with `--backup-saved <SHA-256>` | `Deployment complete.`, and the three `ok:` lines of section 7 | Run the same command again. If it fails twice: step R |
 | 5 | From a **second** SSH connection: `sh /tmp/pro/tools/verify_on_device.sh`; `df -k /overlay` | No `[KO]`. LAN-only rules now `[OK]`. At least 256 KiB free | Step R if SSH or `/pro/` does not answer |
 | 6 | Run the command of step 4 a **second** time, before any reboot (a reboot empties `/tmp`) | It finishes; `uci get dropbear.@dropbear[0].PasswordAuth` is unchanged; no iperf3 or dnsmasq in `/usr` | Report: this is the bug fixed on 2026-12-16 |
-| 7 | **Maintainer's go-ahead.** `chmod 600 /etc/shadow /etc/shadow-`, then `sync` and `reboot` (about 1 min without Wi-Fi) | SSH, `/pro/` and both Wi-Fi bands come back alone; same `verify` result; `ubus call i29prod getStats` says 2.6.0 | Wait 5 min, power-cycle once, then step R |
+| 7 | **Maintainer's go-ahead.** `chmod 600 /etc/shadow /etc/shadow-`, then `sync` and `reboot` (about 1 min without Wi-Fi). Open a new shared connection and copy the tree to `/tmp/pro` again | SSH, `/pro/` and both Wi-Fi bands come back alone; same `verify` result; `ubus call i29prod getStats` says 2.6.0. **Wait one minute before `verify`**: `i29prod` looks for the network every 30 s | Wait 5 min, power-cycle once, then step R |
 | 8 | The checks of the table below | As stated | Report, no need to undo |
 | 9 | **Maintainer's go-ahead.** `/etc/init.d/network restart` (Wi-Fi drops for a few seconds), then read the NDR counters of `i29prod` twice, 1 min apart | Counters move again; `/pro/` stays responsive | Report |
 

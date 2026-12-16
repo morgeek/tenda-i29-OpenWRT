@@ -72,6 +72,7 @@ Tests: [`mock/`](mock/README.md).
 
 ## Known limits
 
+- **DirectConnect is required on the i29.** Without the switch driver, the Wi-Fi driver allocates 20,480 receive buffers, about 50 MB of the 128. Patch 0003 removes them when DirectConnect is active.
 - 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127. The 33rd is accepted by the
   firmware and reported as connected, but the host has no entry for it: its traffic is dropped without an error.
 - **Changing the country while an AP runs** sends SET_TPC_CONFIG to a beaconing radio, which the authors of the driver report as a

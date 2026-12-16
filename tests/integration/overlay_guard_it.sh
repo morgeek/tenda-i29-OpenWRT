@@ -125,6 +125,17 @@ sh "$GUARD" check "$SRC" /tmp/duprepo > /tmp/n2.log 2>&1 || true
 n1=$(sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/n1.log); n2=$(sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/n2.log)
 [ -n "$n1" ] && [ "$n1" = "$n2" ] && ok "a package given twice is counted once ($n1 KiB)" || ko "duplicate counted twice ($n1 vs $n2 KiB)"
 rm -rf /tmp/dup /tmp/duprepo /tmp/n1.log /tmp/n2.log
+# Packages removed before the install (deploy, step 1b): only their exact copies in /overlay count as room.
+UP=/overlay/upper
+mkdir -p /tmp/opt "$UP/usr/sbin"; cp "$SRC"/packages/optional/dnsmasq_*.ipk /tmp/opt/
+need_of() { sed -n 's/.*about \([0-9]*\) KiB needed.*/\1/p' /tmp/out.log; }
+sh "$GUARD" check "$SRC" --freed /tmp/opt > /tmp/out.log 2>&1 || true; f0=$(need_of)
+tar -xzOf /tmp/opt/dnsmasq_*.ipk ./data.tar.gz | tar -xz -C "$UP" ./usr/sbin/dnsmasq
+sh "$GUARD" check "$SRC" --freed /tmp/opt > /tmp/out.log 2>&1 || true; f1=$(need_of)
+echo changed >> "$UP/usr/sbin/dnsmasq"
+sh "$GUARD" check "$SRC" --freed /tmp/opt > /tmp/out.log 2>&1 || true; f2=$(need_of)
+[ -n "$f0" ] && [ "$f0" -gt $((f1 + 60)) ] && [ "$f2" = "$f0" ] && ok "a package removed first gives its room back ($f0 -> $f1 KiB), a changed file does not" || ko "room given back: $f0 / $f1 / $f2 KiB"
+rm -rf /tmp/opt "$UP/usr/sbin/dnsmasq"
 expect "check refuses an extra directory without packages" 1 sh "$GUARD" check "$SRC" /tmp/noart
 expect "check refuses a missing extra" 1 sh "$GUARD" check "$SRC" /tmp/nothing-here
 rm -rf /tmp/xp /tmp/art /tmp/noart

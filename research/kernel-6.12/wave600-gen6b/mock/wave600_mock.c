@@ -41,7 +41,7 @@ static bool dc;
 module_param(dc, bool, 0444);
 MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the host rings");
 
-#define BAR_SIZE	0x40000
+#define BAR_SIZE	0x80000
 #define RING_REGS	0x1000	/* four rings, 0x40 apart */
 #define RD_POOL		0x10000
 #define MOCK_SIDS	64
@@ -605,7 +605,8 @@ static void mock_chi(struct wave600_dev *w)
 	}
 	w->chi.basic.rd_pool = (struct wave600_chi_rd_pool){
 		.pool_base_addr = RD_POOL, .rd_size = 16, .bd_index_offset = 4,
-		.num_rds = 64, .num_mgt_rds = 16,
+		.num_rds = gen6b && dc ? 20480 : 64,	/* 20480 on the i29 */
+		.num_mgt_rds = 16,
 	};
 }
 
@@ -633,16 +634,17 @@ static int __init mock_init(void)
 	spin_lock_init(&mdev->ipc.lock);
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
-	ret = wave600_dma_post_rx_pool(mdev);
-	ret = ret ?: wave600_dma_init(mdev);
-	ret = ret ?: wave600_dma_data_path_start(mdev);
-	if (ret)
-		return ret;
-	for (i = 0; dc && i < 2; i++) {
+	ret = wave600_dma_init(mdev);
+	for (i = 0; dc && i < 2; i++) {	/* what grx500_dcdp_register_radio() does */
 		g_grx500_dp->dcdp_ports[i].ep_id = GRX500_DCDP_EP_WLAN0 + i;
 		g_grx500_dp->dcdp_ports[i].active = true;
 		mdev->radios[i].dcdp_port = &g_grx500_dp->dcdp_ports[i];
 	}
+	mdev->dcdp_port = mdev->radios[0].dcdp_port;
+	ret = ret ?: wave600_dma_post_rx_pool(mdev);
+	ret = ret ?: wave600_dma_data_path_start(mdev);
+	if (ret)
+		return ret;
 	/* probe order of wave600_pci.c */
 	ret = wave600_cfg80211_init(mdev);
 	if (ret)
@@ -660,6 +662,7 @@ static int __init mock_init(void)
 	debugfs_create_file("log", 0400, mdir, NULL, &log_fops);
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
 	debugfs_create_u32("errors", 0400, mdir, &merrors);
+	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, ring_reg(0, 0));
 	return 0;
 }
