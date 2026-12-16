@@ -76,7 +76,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 |---|---|---|---|---|
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
-| T25 | Run the real WAV600 calibration parser (iwlwav-dev) on the i29 calibration file, off the router | research + tool | M | **open**, agent (synthetic test in git), real file run by the maintainer |
+| T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
 | T24 | `i29acme`: keep the domain key across ACME renewals, so fleet pins stay valid | i29acme | S | **open**, low priority, needs a maintainer decision (same key for longer, or a new pin every ~60 days) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
@@ -138,10 +138,11 @@ Everything below is CI-green but has **never been installed on the router**. Run
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
 Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA, new web stack, overlay use) after T15.
 
-### T25 — Calibration file through the real parser
-- **Why:** [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md) §6 says the open driver *should* accept `cal_wlan0.bin`, by reading its code only. Track C needs a real run.
-- **Files:** new `tools/wav600_cal_check/` (host build of the iwlwav-dev EEPROM/calibration parsing code with a minimal shim, no kernel), new `tests/test_wav600_cal_check.py` with a **synthetic** file built from the documented layout.
-- **Acceptance:** the synthetic file passes and a corrupted one fails with the same error as the driver would; the maintainer runs the tool on the real file on his Mac (the file never enters git) and pastes the verdict in the PR.
+### T25 — Calibration file through the real parsers
+- **Done:** [`tools/wav600_cal_check/check.py`](../tools/wav600_cal_check/check.py) compiles on a PC the parser of `wave600_wifi` (the 6.12 driver the i29 would run) and the one of MaxLinear's driver, and compares
+  what they keep. 11 synthetic cases pass. The factory fallback `cal_wlan0.bin.bk` is accepted by both, with the same values.
+- **Left:** on the Mac that holds the dumps, `python3 tools/wav600_cal_check/check.py <mtd4 dump or cal_wlan0.bin>` and paste its output here or in a PR. The output holds no MAC, serial or calibration value; the file
+  itself never enters Git. Expected: `RESULT: PASS`, 5 GHz with antennas 1,3 and 2.4 GHz with antennas 0,2.
 
 ### T24 — ACME renewals and the fleet pin
 - **Files:** `src/acme/i29acme.c` (`generate_domain_key_and_csr`) + tests; rebuild and commit the `.ipk`.

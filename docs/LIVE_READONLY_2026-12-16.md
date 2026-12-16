@@ -144,6 +144,10 @@ The content is identical to the live file.
 
 After the end marker there are leftovers of older sections. The parser stops before them.
 
+**Run for real (lead, same day).** [`tools/wav600_cal_check`](../tools/wav600_cal_check/check.py) compiles the parsers of both drivers on a PC, including the one of
+`wave600_wifi`, which is the 6.12 driver the i29 would use. The factory fallback file `cal_wlan0.bin.bk` is accepted by both, which keep exactly the same values.
+The i29's own file is still to be run (task T25). One difference to know: the 6.12 driver skips an RX section above 131 bytes, MaxLinear's takes up to 217; the tool reports it.
+
 | Track | Meaning |
 |---|---|
 | A | — |

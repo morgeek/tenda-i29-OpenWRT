@@ -11,13 +11,23 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['research/kernel-6.12/wave600-gen6b/**', '.github/workflows/wave600-mock.yml']
+    paths: ['research/kernel-6.12/wave600-gen6b/**', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', '.github/workflows/wave600-mock.yml']
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # same as research-kernel-xrx500.yml
 
 jobs:
+  calibration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Calibration parsers of both drivers on synthetic files (ASan, UBSan)
+        run: python3 tests/test_wav600_cal_check.py
+
   mock:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

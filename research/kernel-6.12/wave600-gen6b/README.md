@@ -38,7 +38,8 @@ images carry the patched driver.
 3. The response (CFM) payloads are read with the AX50 sizes. This is fine for prefix-compatible
    layouts; SET_BSS and TXOP confirmations are not parsed.
 4. **Calibration file:** the i29 keeps `cal_wlan0.bin` in the `calibration` partition (stock
-   `read_img`). Its format and the preinit extraction are still open; that needs the T22 full dump.
+   `read_img`), as `gzip(tar(wlanconfig.gz))`, itself `gzip(tar(cal_wlan0.bin))`. This driver's parser accepts the factory
+   fallback file with the same values as MaxLinear's (`tools/wav600_cal_check`). Open: the extraction script at boot.
 5. **Statistics:** `StatisticsDb_t_wave600b` is not implemented. Without the stats-manager extension
    the stats code skips itself.
 6. Firmware logger severity (`0x0620`) and the ProgModel ANT TX/RX messages are translated but unverified.
