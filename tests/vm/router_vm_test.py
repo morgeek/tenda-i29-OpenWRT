@@ -214,9 +214,14 @@ def main():
         for needle in ("i29prod >= 2.6.0", "i29acme 1.1.2","i29acme starts", "HTTPS served on :443",
                        "ARP sniffer bound to br-lan", "DHCP sniffer bound to br-lan",
                        "refused admin calls (TOTP_REQUIRED)", "client-supplied ubus_rpc_session is rejected","SSH accepted only from br-lan",
-                       "web UI accepted only from br-lan", "BusyBox tar listing format understood",
-                       "iperf3 supports --idle-timeout"):
+                       "web UI accepted only from br-lan", "BusyBox tar listing format understood"):
             check(any(needle in l and l.startswith("[OK]") for l in report.splitlines()), "report: " + needle)
+        # iperf3 and dnsmasq are optional since 2026-12-16 (packages/optional/, deploy --with-optional):
+        # a default deployment leaves them out, and the back end says so instead of failing silently.
+        check(any(l.startswith("[SKIP]") and "iperf3 not installed" in l for l in report.splitlines()),
+              "report: iperf3 left out by default")
+        rc, out = router.run("[ ! -e /usr/sbin/dnsmasq ] && ubus call i29pro startIperf3")
+        check(rc == 0 and "not installed" in out, "startIperf3 explains that iperf3 is not installed")
 
         print("=== fleet polling: peer identified by its pinned public key (the router polls itself)", flush=True)
         run_fleet_tls_scenario(router, fixed_pin)
