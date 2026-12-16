@@ -1,0 +1,169 @@
+Wed Dec 16 16:18:51 CET 2026
+Filesystem           1K-blocks      Used Available Use% Mounted on
+/dev/mtdblock7            3072      1948      1124  63% /overlay
+root=/overlay/upper
+== selected files
+-rwxr-xr-x    1 0        0              363 Mar 22  2022 etc/config/vlan
+-rwxr-xr-x    1 0        0              568 Mar 22  2022 etc/config/iptv
+-rw-------    1 0        0              172 Dec 12 16:14 etc/config/rpcd
+-rw-------    1 0        0              241 Apr 19  2024 etc/config/led
+-rw-------    1 0        0              460 Dec 31  1999 etc/config/ethernet
+-rw-------    1 0        0              936 Nov 18 09:33 etc/config/network
+-rw-r--r--    1 0        0             4192 Mar 22  2022 etc/config/wireless_sdk
+-rw-------    1 0        0              232 Dec 12 21:13 etc/config/td_band_steer
+-rw-------    1 0        0              161 Dec 26  2023 etc/config/admin
+-rw-------    1 0        0             3699 Dec 13 18:33 etc/config/firewall
+-rw-------    1 0        0              911 Dec 13 18:03 etc/config/system
+-rw-------    1 0        0              771 Dec 13 12:36 etc/config/uhttpd
+-rw-------    1 0        0               50 Mar  7  2026 etc/config/msgd
+-rw-------    1 0        0               94 Dec 12 18:13 etc/config/dropbear
+-rw-------    1 0        0              902 Dec 12 16:30 etc/config/luci
+-rw-------    1 0        0              235 Dec 31  1999 etc/config/apmng
+-rwxr-xr-x    1 0        0             1218 Sep 19  2023 etc/config/qos
+-rwxr-xr-x    1 0        0              490 Mar 22  2022 etc/config/ppa
+-rw-------    1 0        0            10599 Dec 13 18:33 etc/config/wireless
+-rw-------    1 0        0              869 Dec 12 21:13 etc/config/steerd
+-rw-------    1 0        0              828 Apr 20  2022 etc/config/https-dns-proxy
+-rw-------    1 0        0             1000 Apr 20  2022 etc/config/dhcp
+-rwxr-xr-x    1 0        0               15 Mar 22  2022 etc/config/ipsec
+-rw-r--r--    1 0        0              807 Apr 20  2022 etc/config/ucitrack
+-rw-------    1 0        0             1148 Nov 18 15:41 etc/config/uc
+-rw-------    1 0        0              805 Dec 12 16:03 etc/dropbear/dropbear_rsa_host_key
+-rw-------    1 0        0               90 Dec 13 17:14 etc/dropbear/dropbear_ed25519_host_key.pub
+-rw-------    1 0        0               83 Dec 13 17:14 etc/dropbear/dropbear_ed25519_host_key
+-rw-------    1 0        0             1144 Dec 12 19:55 etc/dropbear/authorized_keys
+-rw-r--r--    1 0        0              523 Dec 12 17:43 etc/uhttpd.crt
+-rw-------    1 0        0              121 Dec 12 17:43 etc/uhttpd.key
+-rw-------    1 0        0              755 Dec 14 18:58 etc/i29pro_audit.log
+-rw-------    1 0        0              929 Dec 13 21:37 etc/i29pro_baseline/network.base
+-rw-------    1 0        0            11435 Dec 13 21:37 etc/i29pro_baseline/wireless.base
+-rw-------    1 0        0              103 Dec 13 21:37 etc/i29pro_baseline/dropbear.base
+-rw-------    1 0        0               11 Dec 13 21:37 etc/i29pro_baseline/.ts
+-rw-------    1 0        0             3675 Dec 13 21:37 etc/i29pro_baseline/firewall.base
+-rw-------    1 0        0              359 Dec 13 21:37 etc/i29pro_baseline/vlan.base
+-rw-------    1 0        0              907 Dec 13 21:37 etc/i29pro_baseline/system.base
+-rw-------    1 0        0              779 Dec 13 21:37 etc/i29pro_baseline/uhttpd.base
+-rw-------    1 0        0               12 Dec 12 22:04 etc/i29pro_button.mode
+-rw-r--r--    1 0        0                9 Dec 13 23:00 etc/i29pro_cpu.profile
+-rw-------    1 0        0               33 Dec 12 21:22 etc/i29pro_metrics.token
+-rw-r--r--    1 0        0               15 Dec 13 23:00 etc/i29pro_txlimit
+-rwxrwxr-x    1 0        0              178 Dec 12 16:21 etc/shadow
+-rwxrwxr-x    1 0        0              272 Dec 12 16:21 etc/passwd
+-rw-rw-r--    1 0        0              137 Jul  9  2024 etc/group
+-rw-r--r--    1 0        0              618 Dec 14 22:50 etc/crontabs/root
+-rwxr-xr-x    1 0        0              733 Dec 13 23:00 etc/rc.local
+-rw-rw-r--    1 0        0              110 Jul  9  2024 etc/hosts
+== symlinks/whiteouts in etc
+lrwxrwxrwx    1 0        0               23 Dec 31  1999 etc/igmpproxy.conf -> /var/etc/igmpproxy.conf
+lrwxrwxrwx    1 0        0               18 Dec 12 16:02 etc/rc.d/K50dropbear -> ../init.d/dropbear
+c---------    1 0        0           0,   0 Dec 12 17:51 etc/rc.d/S90openlldpd
+c---------    1 0        0           0,   0 Dec 12 18:13 etc/rc.d/S36qos
+lrwxrwxrwx    1 0        0               17 Dec 12 21:51 etc/rc.d/K40i29prod -> ../init.d/i29prod
+c---------    1 0        0           0,   0 Dec 13 09:41 etc/rc.d/S135time_check_wifi_cfg
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S98ucloud
+lrwxrwxrwx    1 0        0               18 Dec 12 16:02 etc/rc.d/S19dropbear -> ../init.d/dropbear
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S92ntdd
+c---------    1 0        0           0,   0 Dec 12 16:05 etc/rc.d/S50telnet
+lrwxrwxrwx    1 0        0               16 Dec 12 16:13 etc/rc.d/S50uhttpd -> ../init.d/uhttpd
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S91ssdpd
+lrwxrwxrwx    1 0        0               18 Dec 13 11:21 etc/rc.d/S99msgagent -> ../init.d/msgagent
+lrwxrwxrwx    1 0        0               17 Dec 12 21:51 etc/rc.d/S60i29prod -> ../init.d/i29prod
+c---------    1 0        0           0,   0 Dec 12 17:51 etc/rc.d/S120uhttpd_ap
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S98apmng_svr
+lrwxrwxrwx    1 0        0               14 Dec 12 16:13 etc/rc.d/S12rpcd -> ../init.d/rpcd
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S98httpd
+lrwxrwxrwx    1 0        0               22 Dec 13 12:36 etc/rc.d/S09i29-rollback -> ../init.d/i29-rollback
+c---------    1 0        0           0,   0 Dec 12 17:51 etc/rc.d/S100time_check_ucloud
+lrwxrwxrwx    1 0        0               14 Dec 13 11:19 etc/rc.d/S24msgd -> ../init.d/msgd
+c---------    1 0        0           0,   0 Dec 13 09:41 etc/rc.d/S92led_ctl
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S97type_identify
+c---------    1 0        0           0,   0 Dec 12 16:21 etc/rc.d/S90ucloud_ctl
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/users
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/13_fix_group_user
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/ethernet
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/12_network-generate-ula
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/firewall
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/uhttpd
+c---------    1 0        0           0,   0 Dec 31  1999 etc/uci-defaults/10_migrate-shadow
+lrwxrwxrwx    1 0        0               18 Dec 31  1999 etc/database/network_topo.db -> /var/:network_topo
+lrwxrwxrwx    1 0        0               18 Dec 31  1999 etc/database/network_topo.bak.db -> /var/:network_topo
+== du per top directory
+215	./etc
+10	./root
+1978	./usr
+314	./lib
+1249	./www
+46	./sbin
+3811	.
+== du etc
+57	etc/database
+55	etc/init.d
+37	etc/config
+20	etc/i29pro_baseline
+11	etc/config_backups
+5	etc/rc.d
+4	etc/sh
+4	etc/dropbear
+3	etc/rc.button
+2	etc/profile
+2	etc/hotplug.d
+2	etc/firewall.user
+2	etc/dnsmasq.conf
+1	etc/urandom.seed
+1	etc/uhttpd.key
+1	etc/uhttpd.crt
+1	etc/trace.conf
+1	etc/sysctl.d
+1	etc/sysctl.conf
+1	etc/shells
+1	etc/shadow-
+1	etc/shadow
+1	etc/rc.local
+1	etc/profile.d
+1	etc/passwd-
+1	etc/passwd
+1	etc/openlldp.conf
+1	etc/inittab
+1	etc/igmpproxy.conf
+1	etc/i29pro_txlimit
+1	etc/i29pro_metrics.token
+1	etc/i29pro_cpu.profile
+1	etc/i29pro_button.mode
+1	etc/i29pro_audit.log
+1	etc/hosts
+1	etc/group
+1	etc/crontabs
+1	etc/board.json
+0	etc/uci-defaults
+0	etc/luci-uploads
+== sysupgrade keep list (names only)
+-rw-r--r--    1 root     root            97 Jul  9  2024 base-files
+-rw-rw-r--    1 root     root           170 Jul  9  2024 base-files-essential
+-rw-r--r--    1 root     root            17 Jul  9  2024 busybox
+-rwxrwxr-x    1 root     root            18 Jul  9  2024 db
+-rw-r--r--    1 root     root            22 Jul  9  2024 igmpproxy
+-rw-r--r--    1 root     root            18 Apr 20  2022 luci-base
+-rw-r--r--    1 root     root            32 Apr 20  2022 uhttpd
+/etc/config/
+/etc/config/network
+/etc/config/system
+/etc/crontabs/
+/etc/dropbear/
+/etc/profile.d
+# Essential files that will be always kept
+/etc/hosts
+/etc/inittab
+/etc/group
+/etc/passwd
+/etc/profile
+/etc/shadow
+/etc/shells
+/etc/sysctl.conf
+/etc/rc.local
+/etc/radio*
+/etc/syslog.conf
+/etc/db/sqlite.db
+/etc/config/igmpproxy
+/etc/luci-uploads
+/etc/uhttpd.crt
+/etc/uhttpd.key

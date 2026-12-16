@@ -71,6 +71,9 @@ driver under the guard, and the button.
 - **Going back to the Tenda firmware:** run `i29-flash erase yes` first. The Tenda recovery does not erase the last MiB, and the factory system would find old files there. It also removes the guard.
 - **U-Boot's memory:** it believes in 224 MiB and runs at `0x8e000000`, which on this board is the same memory as `0x86000000`. Nothing may be loaded between `0x85a00000` and `0x86100000`.
 
+**Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard; the button press is
+not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md).
+
 ## Left to do
 
 1. `i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's `board.d/02_network`.
