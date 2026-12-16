@@ -220,7 +220,7 @@ def main():
         # a default deployment leaves them out, and the back end says so instead of failing silently.
         check(any(l.startswith("[SKIP]") and "iperf3 not installed" in l for l in report.splitlines()),
               "report: iperf3 left out by default")
-        rc, out = router.run("[ ! -e /usr/sbin/dnsmasq ] && ubus call i29pro startIperf3")
+        rc, out = router.run("[ ! -e /usr/bin/iperf3 ] && ubus call i29pro startIperf3")
         check(rc == 0 and "not installed" in out, "startIperf3 explains that iperf3 is not installed")
 
         print("=== fleet polling: peer identified by its pinned public key (the router polls itself)", flush=True)
