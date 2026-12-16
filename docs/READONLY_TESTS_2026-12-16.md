@@ -143,6 +143,12 @@ The guard does not count the CI-built packages; they were measured with the guar
 - Replacing `busybox`, `zlib` and `libnl` frees nothing: the factory versions stay in the read-only image.
 - The 46 KiB margin is thin: the overlay now holds 1,948 KiB for files that gzip to 1,417 KiB, a ratio of 1.37, while the guard assumes 1.25.
 
+**Follow-up, same day (`overlay_guard.sh`):** `check` now takes extra `.ipk` files or directories (`check <repo> <artifacts-dir>`),
+counts them, and prints the size of each one. Its JFFS2 factor goes from 125 % to **140 %** of the gzip size, after the 1.37 measured
+above. With that factor the figures of the table rise by about 12 %: the base install still fits (about 780 KiB + 256 KiB reserve for
+1,124 KiB free), but **everything except `busybox` no longer fits either** (about 920 KiB + 256 KiB). So only the base install plus
+`i29prod` 2.6.0 is safe today; `zlib` and `libnl` need room to be made first. To be confirmed by running the new `check` on the router.
+
 ## Test 5 — throughput and offload
 
 **`iperf3`: not run** (not on the Mac, nothing installed). So there is no figure for the router alone, and no old/new stack comparison.

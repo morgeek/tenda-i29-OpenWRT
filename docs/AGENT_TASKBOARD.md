@@ -122,6 +122,7 @@ Everything below is CI-green but has **never been installed on the router**. Run
 - [ ] `ca-bundle` 20261203: `uclient-fetch -O /dev/null https://letsencrypt.org/` succeeds **without** `--no-check-certificate`
 
 **M6 packages built in CI only** (install from the workflow artifacts, after the two lists above)
+- [ ] `overlay_guard.sh check <repo> <artifacts-dir>` passes **with these packages counted** (2026-12-16: the full set with `busybox` does not fit, see [`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md) §4)
 - [ ] `busybox` 1.37.0: DHCP client, cron, NTP, telnet, every Pro script
 - [ ] `zlib` 1.3.2 and `libnl` 3.12.0: both radios up, stations listed, band steering, PPA counters moving
 

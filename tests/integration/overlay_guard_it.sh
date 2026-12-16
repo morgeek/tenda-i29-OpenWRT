@@ -105,6 +105,18 @@ umount /overlay
 echo "=== free space and package checks"
 mount_overlay 3m
 expect "check passes with 3 MiB free" 0 sh "$GUARD" check "$SRC"; cat /tmp/out.log
+# Extra packages (CI artifacts) are counted: a synthetic 700 kB incompressible busybox no longer fits.
+mkdir -p /tmp/xp/data/bin /tmp/xp/outer /tmp/art /tmp/noart
+dd if=/dev/urandom of=/tmp/xp/data/bin/busybox bs=1000 count=700 2>/dev/null
+tar -czf /tmp/xp/outer/data.tar.gz -C /tmp/xp/data ./bin
+echo 2.0 > /tmp/xp/outer/debian-binary
+tar -czf /tmp/xp/outer/control.tar.gz -C /tmp/xp/outer ./debian-binary
+tar -czf /tmp/art/busybox_9.9-1_mips_mips32.ipk -C /tmp/xp/outer ./debian-binary ./data.tar.gz ./control.tar.gz
+expect "check counts extra packages and refuses when they do not fit" 1 sh "$GUARD" check "$SRC" /tmp/art
+grep -q 'extra: busybox_9.9-1_mips_mips32.ipk' /tmp/out.log && ok "the extra package is listed with its size" || ko "extra package not listed"
+expect "check refuses an extra directory without packages" 1 sh "$GUARD" check "$SRC" /tmp/noart
+expect "check refuses a missing extra" 1 sh "$GUARD" check "$SRC" /tmp/nothing-here
+rm -rf /tmp/xp /tmp/art /tmp/noart
 umount /overlay; mount_overlay 600k
 expect "check refuses a nearly full overlay" 1 sh "$GUARD" check "$SRC"; tail -1 /tmp/out.log
 umount /overlay; mount_overlay 3m
