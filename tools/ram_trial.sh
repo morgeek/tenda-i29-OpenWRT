@@ -85,7 +85,9 @@ tmp_free_kb() { df -k "$R" 2>/dev/null | awk 'NR==2 {print $4}'; }
 
 bind() { # $1 = source in RAM, $2 = target
 	run $MOUNT -o bind "$1" "$2" || die "bind mount failed: $2 (run 'revert')"
-	[ "$DRY" = "1" ] || record_mount "$2"
+	[ "$DRY" = "1" ] && return 0
+	# /proc/mounts shows the resolved path of a symlink (libz.so.1 -> libz.so.1.2.11)
+	if [ -L "$2" ]; then record_mount "$(readlink -f "$2")"; else record_mount "$2"; fi
 }
 
 lock() {
@@ -114,8 +116,11 @@ stage_ipk() { # $1 = .ipk; extracts its data.tar.gz into $TREE
 }
 
 is_mips_be_elf() { # ELF32, big endian, e_machine 8 (MIPS)
-	[ "$(od -An -tx1 -N6 "$1" 2>/dev/null | tr -d ' \n')" = "7f454c460102" ] &&
-		[ "$(od -An -tx1 -j18 -N2 "$1" 2>/dev/null | tr -d ' \n')" = "0008" ]
+	# hexdump, not od: the stock BusyBox has no od applet
+	case "$(hexdump -v -n 20 -e '1/1 "%02x"' "$1" 2>/dev/null)" in
+		7f454c460102????????????????????????0008) return 0 ;;
+	esac
+	return 1
 }
 
 stage_block() { # $1 = block; fills $TREE
@@ -357,15 +362,27 @@ save_stock_busybox() {
 	run mkdir -p "$R/bin"
 	run cp "$T/bin/busybox" "$R/bin/busybox"
 	for a in sh ash mount umount grep cat kill sleep sed rm cp mkdir ls df find awk sort tail head date \
-	         cut tr test printf wc od cmp readlink dirname basename du mv chmod id uname rmdir; do
+	         cut tr test printf wc hexdump cmp readlink dirname basename du mv chmod id uname rmdir; do
 		run ln -sf busybox "$R/bin/$a"
+	done
+	# from here on (mounts, auto-revert timer) run on the saved copy, never on the new BusyBox
+	[ "$DRY" = "1" ] || { PATH="$R/bin:$PATH"; export PATH; hash -r; }
+}
+
+stock_applets() { # the stock BusyBox has no --list: fall back on the links that point to it
+	_l=$("$T/bin/busybox" --list 2>/dev/null)
+	if [ -n "$_l" ]; then echo "$_l"; return 0; fi
+	for l in "$T"/bin/* "$T"/sbin/* "$T"/usr/bin/* "$T"/usr/sbin/*; do
+		[ -L "$l" ] || continue
+		case "$(readlink "$l")" in busybox|*/busybox) basename "$l" ;; esac
 	done
 }
 
 check_new_busybox() { # $1 = staged busybox
 	[ -f "$1" ] || return 0
 	_old="$R/applets.old"; _new="$R/applets.new"
-	"$T/bin/busybox" --list 2>/dev/null | sort > "$_old"
+	stock_applets | sort -u > "$_old"
+	[ -s "$_old" ] || die "cannot list the stock BusyBox applets: not applied"
 	if ! "$1" --list 2>/dev/null | sort > "$_new" || [ ! -s "$_new" ]; then
 		die "the new BusyBox does not run from RAM: not applied"
 	fi
@@ -457,8 +474,13 @@ cmd_start() { # $1 = block
 	plan_block "$BLK"
 	print_plan "$BLK"
 
-	_need=$(du -sk "$TREE" | awk '{print $1}')
+	# $TREE is already in RAM, so MemAvailable below already counts it: add only the copies still to come.
+	_need=0
 	while IFS='|' read -r d s; do case "$s" in *[!0-9]*|'') ;; *) _need=$((_need + s)) ;; esac; done < "$DIRS"
+	while IFS='|' read -r a rel x; do
+		case "$a" in LIB|ETC) _need=$((_need + $(du -k "$x" | awk '{print $1}'))) ;; esac
+	done < "$PLAN"
+	[ "$BLK" = "6" ] && [ ! -x "$R/bin/busybox" ] && _need=$((_need + $(du -k "$T/bin/busybox" | awk '{print $1}')))
 	applied 2 || applied 3 || applied 4 || applied 5 || applied 6 || _need=$((_need + $(du -sk "$T/etc" | awk '{print $1}')))
 	_m=$(mem_avail_kb)
 	[ $((_m - _need)) -ge "$MIN_MEM_KB" ] || die "not enough RAM: needs ${_need} KiB, MemAvailable ${_m} KiB"

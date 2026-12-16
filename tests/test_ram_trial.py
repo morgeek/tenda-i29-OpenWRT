@@ -30,10 +30,27 @@ INIT = """#!/bin/sh
 echo "$(basename "$0") $1" >> "{log}"
 """
 
-FAKE_BUSYBOX = """#!/bin/sh
-[ "$1" = "--list" ] && printf '{applets}'
+# Called through an applet link (the saved copy in the RAM directory), both fakes hand over to the
+# system's tool, so the script keeps working when the saved BusyBox comes first in PATH.
+FAKE_APPLET = """#!/bin/sh
+name=${{0##*/}}
+if [ "$name" != busybox ]; then
+	echo "$0 $*" >> "{log}"
+	PATH=/usr/sbin:/usr/bin:/sbin:/bin
+	exec "$name" "$@"
+fi
+"""
+
+# The router's BusyBox has no --list: its applets are known from the links that point to it.
+STOCK_BUSYBOX = FAKE_APPLET + """echo "--list: applet not found" >&2
+exit 127
+"""
+
+NEW_BUSYBOX = FAKE_APPLET + """[ "$1" = "--list" ] && printf '{applets}'
 exit 0
 """
+
+STOCK_LINKS = {"bin/ash": "busybox", "bin/sh": "busybox", "sbin/mount": "../bin/busybox"}
 
 
 def make_ipk(path, files, links=None):
@@ -79,10 +96,11 @@ def tree_digest(root, skip):
 
 class RamTrialTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ramtrial-"))
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ramtrial-")).resolve()
         self.root = self.tmp / "root"
         self.log = self.tmp / "calls.log"
         self.svc = self.tmp / "services.log"
+        self.applet_log = self.tmp / "applets.log"
         r = self.root
         for d in ("etc/config", "etc/init.d", "www/pro", "usr/libexec/rpcd", "usr/share/rpcd/acl.d",
                   "usr/share/luci/menu.d", "www/luci-static/resources/view/i29pro", "www/cgi-bin",
@@ -100,8 +118,10 @@ class RamTrialTest(unittest.TestCase):
         os.symlink("libz.so.1.2.11", r / "usr/lib/libz.so.1")
         (r / "lib/ld-musl-mips-sf.so.1").write_text("musl\n")
         bb = r / "bin/busybox"
-        bb.write_text(FAKE_BUSYBOX.format(applets="ash\\nmount\\nsh\\n"))
+        bb.write_text(STOCK_BUSYBOX.format(log=self.applet_log))
         bb.chmod(0o755)
+        for link, target in STOCK_LINKS.items():
+            os.symlink(target, r / link)
         self.meminfo = self.tmp / "meminfo"
         self.meminfo.write_text("MemTotal: 125000 kB\nMemAvailable: 90000 kB\n")
         for name in ("mount", "umount"):
@@ -122,8 +142,8 @@ class RamTrialTest(unittest.TestCase):
                    I29_TRIAL_DIR_LIMIT_KB="4096")
         return env
 
-    def run_trial(self, *args, ok=True):
-        p = subprocess.run(SHELL + [str(SCRIPT), *args], env=self.env(), capture_output=True,
+    def run_trial(self, *args, ok=True, shell=None):
+        p = subprocess.run((shell or SHELL) + [str(SCRIPT), *args], env=self.env(), capture_output=True,
                            text=True, timeout=120)
         if ok:
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -133,6 +153,13 @@ class RamTrialTest(unittest.TestCase):
         if not self.log.exists():
             return []
         return [line.split(" ", 1)[1] for line in self.log.read_text().splitlines() if line.startswith(name + " ")]
+
+    def busybox_artifacts(self, applets):
+        art = self.tmp / "art"
+        art.mkdir(exist_ok=True)
+        bb = NEW_BUSYBOX.format(log=self.applet_log, applets="".join(a + "\\n" for a in applets)).encode()
+        make_ipk(art / "busybox_1.37.0-1_mips_mips32.ipk", {"bin/busybox": bb})
+        return art
 
     def assert_root_untouched(self):
         self.assertEqual(tree_digest(self.root, self.root / "tmp"), self.before,
@@ -209,15 +236,12 @@ class RamTrialTest(unittest.TestCase):
         self.assert_root_untouched()
 
     def test_libs_block_symlinked_library_and_busybox_guard(self):
-        art = self.tmp / "art"
-        art.mkdir()
+        art = self.busybox_artifacts(["ash", "sh"])  # drops "mount"
         make_ipk(art / "zlib_1.3.2-1_mips_mips32.ipk", {"usr/lib/libz.so.1.3.2": b"new zlib\n"},
                  {"usr/lib/libz.so.1": "libz.so.1.3.2"})
-        bb = FAKE_BUSYBOX.format(applets="ash\\nsh\\n").encode()  # drops "mount"
-        make_ipk(art / "busybox_1.37.0-1_mips_mips32.ipk", {"bin/busybox": bb})
         p = self.run_trial("start", "6", "--apply", "--artifacts", str(art), ok=False)
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("mount", p.stdout)  # the lost applet is named
+        self.assertIn("lacks these stock applets: mount", p.stdout)  # the lost applet is named
         self.assertEqual(self.calls("mount"), [])
 
         self.run_trial("start", "6", "--apply", "--artifacts", str(art), "--force", "--auto-revert", "0")
@@ -226,6 +250,10 @@ class RamTrialTest(unittest.TestCase):
         self.assertEqual(len(libz), 1)
         self.assertTrue(libz[0].split()[-2].endswith("usr/lib/libz.so.1.3.2"),
                         "the symlink must be bound to the staged library file")
+        # /proc/mounts shows the resolved path, so that is what must be recorded for `status`
+        recorded = (self.ram / "state/mounts").read_text().splitlines()
+        self.assertIn(str(self.root / "usr/lib/libz.so.1.2.11"), recorded)
+        self.assertNotIn(str(self.root / "usr/lib/libz.so.1"), recorded)
         path_file = self.ram / "etc/ld-musl-mips-sf.path"
         self.assertIn("/tmp/ram_trial/lib-extra", path_file.read_text())
         self.assertTrue((self.ram / "lib-extra/libz.so.1.3.2").exists())
@@ -233,6 +261,70 @@ class RamTrialTest(unittest.TestCase):
         self.run_trial("revert")
         self.assertFalse((self.ram / "bin").exists())
         self.assert_root_untouched()
+
+    def test_busybox_with_every_stock_applet_is_accepted(self):
+        art = self.busybox_artifacts(["ash", "mount", "sh", "vi"])
+        out = self.run_trial("start", "6", "--apply", "--artifacts", str(art), "--auto-revert", "0").stdout
+        self.assertIn("keeps every stock applet", out)
+        self.assertIn(str(self.root / "bin/busybox"), [c.split()[-1] for c in self.calls("mount")])
+        self.run_trial("revert")
+        self.assert_root_untouched()
+
+    def test_unknown_stock_applet_list_is_refused(self):
+        # neither --list nor links: an empty list would accept any BusyBox
+        for link in STOCK_LINKS:
+            (self.root / link).unlink()
+        art = self.busybox_artifacts(["ash", "mount", "sh"])
+        p = self.run_trial("start", "6", "--apply", "--artifacts", str(art), ok=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("cannot list the stock BusyBox applets", p.stderr)
+        self.assertEqual(self.calls("mount"), [])
+
+    def test_busybox_timer_runs_on_the_saved_copy(self):
+        # plain sh: BusyBox ash may run `sleep` as a built-in applet and never look it up in PATH
+        art = self.busybox_artifacts(["ash", "mount", "sh"])
+        self.run_trial("start", "6", "--apply", "--artifacts", str(art), "--auto-revert", "2", shell=["sh"])
+        deadline = time.time() + 30
+        while time.time() < deadline and (self.ram / "bin").exists():
+            time.sleep(0.5)
+        self.assertFalse((self.ram / "state/blocks").exists(), "the timer did not revert")
+        self.assertIn(f"{self.ram}/bin/sleep 2", self.applet_log.read_text().splitlines())
+        self.assert_root_untouched()
+
+    def test_staged_files_are_not_counted_twice(self):
+        floor = 24576
+        self.meminfo.write_text(f"MemAvailable: {floor} kB\n")  # no room for the copies to come
+        p = self.run_trial("start", "2", "--apply", ok=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("not enough RAM", p.stderr)
+        # block 2 stages several hundred KiB, already missing from MemAvailable at this point
+        self.meminfo.write_text(f"MemAvailable: {floor + 250} kB\n")
+        self.run_trial("start", "2", "--apply")
+        self.run_trial("revert")
+        self.assert_root_untouched()
+
+    def test_mips_elf_check_works_without_od(self):
+        probe = subprocess.run(SHELL + ["-c", "printf a | hexdump -v -n 1 -e '1/1 \"%02x\"'"], capture_output=True)
+        if probe.stdout != b"61":
+            self.skipTest("no hexdump")
+        src = SCRIPT.read_text()
+        start = src.index("is_mips_be_elf() {")
+        func = src[start:src.index("\n}\n", start) + 3]
+        # the router's BusyBox has no od applet
+        code = "od() { return 127; }\n" + func + 'is_mips_be_elf "$1"\n'
+
+        def header(ei_class, data, machine):
+            return b"\x7fELF" + bytes([ei_class, data, 1]) + bytes(9) + b"\x00\x02" + machine + bytes(32)
+
+        cases = {"mips-be": (header(1, 2, b"\x00\x08"), True), "mips-le": (header(1, 1, b"\x08\x00"), False),
+                 "arm-be": (header(1, 2, b"\x00\x28"), False), "script": (b"#!/bin/sh\necho not an ELF file\n", False),
+                 "short": (b"\x7fELF\x01\x02", False)}
+        for name, (content, want) in cases.items():
+            with self.subTest(name):
+                f = self.tmp / name
+                f.write_bytes(content)
+                rc = subprocess.run(SHELL + ["-c", code, "sh", str(f)], capture_output=True).returncode
+                self.assertEqual(rc == 0, want)
 
     def test_webstack_block_and_auto_revert_timer(self):
         self.assertIn("auto-revert in 300 s", self.run_trial("start", "5").stdout)
