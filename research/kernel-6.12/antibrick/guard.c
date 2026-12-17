@@ -246,7 +246,7 @@ static void note_attempt(void)
 		say("cannot write the attempt", 0);
 }
 
-/* ---- last resort: the network of U-Boot (PoE socket only) ------------------------------------------------------------ */
+/* ---- last resort: the network of U-Boot (LAN1 socket only) ----------------------------------------------------------- */
 static void network(void)
 {
 	run("setenv netretry no; setenv autostart no");

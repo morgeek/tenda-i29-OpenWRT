@@ -13,6 +13,7 @@ mtd() { sed -n "s/^\(mtd\)\([0-9]*\):.*\"$1\"\$/\2/p" /proc/mtd; }
 WHY=$(arg i29.why)
 MAC=$(arg ethaddr)
 echo "i29 rescue system, reason: ${WHY:-unknown}"
+[ -n "$(mtd bootstate)" ] || echo "Trial from RAM: for this kernel the whole flash is read-only"
 for l in /sys/class/leds/*red*; do echo timer > "$l/trigger"; done 2>/dev/null
 
 # The password and the SSH keys of the main system, when they can still be read.
@@ -30,7 +31,7 @@ chmod 700 /etc/dropbear /root
 [ -f /etc/dropbear/authorized_keys ] && chmod 600 /etc/dropbear/authorized_keys
 
 # Without them, an open door only to someone standing at the router: reset button, or a PC that has just
-# sent this system through the PoE socket. After failed boots alone, nobody can log in without a key or password.
+# sent this system through the LAN1 socket. After failed boots alone, nobody can log in without a key or password.
 OPTS=
 if [ ! -s /etc/shadow ]; then
 	case "$WHY" in
@@ -42,14 +43,8 @@ chmod 600 /etc/shadow
 
 # Both sockets: the address of the LAN if it gives one, and always 192.168.2.1 (the one of U-Boot).
 ip link set lo up
-for i in /sys/class/net/*; do
-	i=${i##*/}
-	case "$i" in lo|sit*|bond*|br*) continue ;; esac
-	[ -n "$MAC" ] && ip link set "$i" address "$MAC" 2>/dev/null
-	ip link set "$i" up 2>/dev/null
-	case "$i" in lan*|wan*|eth*) udhcpc -b -S -i "$i" -s /etc/udhcpc.sh -x hostname:i29-rescue >/dev/null 2>&1 & ;; esac
-done
-/etc/udhcpc.sh static
+[ -n "$MAC" ] && ip link set eth0 address "$MAC" 2>/dev/null	# the inside of the switch: before its ports start it
+/etc/net.sh "$MAC" &
 dropbear -R $OPTS -D /etc/dropbear -p 22 && echo "SSH is ready"
 
 # Three power cuts in a row look like a broken system. If nobody comes within 15 minutes, try main again.

@@ -52,7 +52,7 @@ jobs:
         run: |
           python3 test_layout.py
           python3 ../soc/test_grx500_wdt.py
-          shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh install/build.sh
+          shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/net.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh rescue/build.sh rescue/build-malta.sh install/build.sh
           shellcheck -S warning -e SC2154,SC3043 ../port/apply.sh ../pro/stage.sh
           shellcheck -s sh -S warning -e SC2034 main/platform.sh main/i29-confirm.init   # sourced by sysupgrade and rc.common
           sh build.sh "$RUNNER_TEMP/out"
@@ -65,3 +65,6 @@ jobs:
         run: |
           sh install/build.sh "$RUNNER_TEMP/out"
           "$RUNNER_TEMP/venv/bin/python" test_install.py "$RUNNER_TEMP/out/guard.img"
+      - name: Way back to Tenda's system, from each state of the flash
+        working-directory: research/kernel-6.12/antibrick
+        run: timeout 1200 "$RUNNER_TEMP/venv/bin/python" test_way_back.py "$RUNNER_TEMP/out/guard.img"

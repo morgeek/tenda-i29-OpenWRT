@@ -2,7 +2,7 @@
 """The serial console session of docs/UART_RAM_BOOT.md, typed into the real i29 boot loader in an emulator.
 
     pip install unicorn==2.0.1.post1 setuptools
-    python3 tools/emu_uboot_ramboot.py [INITRAMFS.uImage] [dumps/2026-12-14]
+    python3 tools/emu_uboot_ramboot.py [INITRAMFS.uImage] [--rescue rescue-ram.bin] [dumps/2026-12-14]
 
 U-Boot's own code runs every command, over its own ARP and TFTP code, against a small TFTP server written here and a
 simulated 16 MiB flash. The commands are read from the document, so the document cannot drift from what was tried.
@@ -20,6 +20,7 @@ import struct
 import sys
 
 args = sys.argv[1:]
+rescue_path = args.pop(args.index("--rescue") + 1) if "--rescue" in args else None
 image_path = next((a for a in args if os.path.isfile(a)), None)
 sys.argv = [sys.argv[0]] + [a for a in args if os.path.isdir(a)]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -167,20 +168,20 @@ def test_countdown():
         check((not hit) == stops, "%s: %s" % (name, "prompt" if stops else "ignored, the normal boot goes on"))
 
 
-def test_ram(image):
+def test_ram(image, section="ram", name="i29-ram.bin", title="RAM boot"):
     size, load, entry = struct.unpack(">III", image[12:24])
     raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(image[64:64 + size])
-    print("=== RAM boot: %d B over TFTP, unpacks to %d B at %#x" % (len(image), len(raw), load))
+    print("=== %s: %d B over TFTP, unpacks to %d B at %#x" % (title, len(image), len(raw), load))
     flash = factory_flash()
     before = bytes(flash)
-    b = Console(flash, {"i29-ram.bin": image})
-    for command in doc_commands("ram"):
+    b = Console(flash, {name: image})
+    for command in doc_commands(section):
         print("  # " + command)
         b.type(command)
         if command.startswith("tftpboot"):
             addr = int(command.split()[1], 16)
             phys = addr & 0x1fffffff
-            check(b.requests == ["i29-ram.bin"] and b.rd(addr, len(image)) == image, "image received intact at %#x" % addr)
+            check(b.requests == [name] and b.rd(addr, len(image)) == image, "image received intact at %#x" % addr)
             check(phys + len(image) <= RAM_END, "it ends at %#x, below U-Boot's own memory" % (phys + len(image)))
             check((load & 0x1fffffff) + len(raw) <= phys, "the unpacked kernel ends at %#x, below the image" % ((load & 0x1fffffff) + len(raw)))
     check(b.kernel is not None and not b.was_reset, "U-Boot starts the kernel")
@@ -193,6 +194,39 @@ def test_ram(image):
     check(not b.ops and bytes(flash) == before, "flash neither erased nor written")
     again = rec.power_on()
     check(again.kernel == rec.KERNEL[:12], "power off and on: the stock kernel starts")
+    return raw, line
+
+
+def test_rescue(image, real):
+    raw, line = test_ram(image, "rescue", "i29-rescue.bin", "the rescue system from RAM")
+    check("i29.why=network" in line and "i29.boot" not in line, "command line: started by a PC, and not by the boot guard")
+    if not real:
+        return
+    dtb = raw[raw.rindex(b"\xd0\x0d\xfe\xed"):]
+    check(b"tenda,i29\0" in dtb and b"tenda,i29-guard" not in dtb and b"bootstate" not in dtb, "device tree of Tenda's flash layout, not of the boot guard's")
+    # partition nodes: name, then properties up to the next node; "read-only" is named in the strings block
+    total, at, strings = struct.unpack(">III", dtb[4:16])
+    words, parts, node = dtb[at:strings], {}, None
+    pos = 0
+    while pos < len(words):
+        tok = struct.unpack(">I", words[pos:pos + 4])[0]
+        pos += 4
+        if tok == 1:
+            end = words.index(b"\0", pos)
+            node = words[pos:end].decode()
+            pos = (end + 4) & ~3
+            if node.startswith("partition@"):
+                parts[node] = []
+        elif tok == 3:
+            length, off = struct.unpack(">II", words[pos:pos + 8])
+            if node in parts:
+                parts[node].append(dtb[strings + off:dtb.index(b"\0", strings + off)].decode())
+            pos = (pos + 8 + length + 3) & ~3
+        elif tok == 2:
+            node = None
+        elif tok == 9:
+            break
+    check(len(parts) == 6 and all("read-only" in p for p in parts.values()), "every one of its %d partitions is read-only" % len(parts))
 
 
 def test_wifi(image):
@@ -280,6 +314,7 @@ if __name__ == "__main__":
     test_ram(img)
     small = rec.make_uimage(b"LINUX-6.12" + random.randbytes(300_000))
     test_wifi(img)
+    test_rescue(open(rescue_path, "rb").read() if rescue_path else rec.make_uimage(b"LINUX-6.12-RESCUE" + random.randbytes(2_000_000)), bool(rescue_path))
     test_trouble(small)
     test_restore()
     print("\n%s" % ("ALL OK" if not rec.failures else "%d FAILURE(S)" % len(rec.failures)))

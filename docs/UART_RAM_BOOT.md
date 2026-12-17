@@ -124,7 +124,44 @@ kill -STOP 1                       # freezes the process that feeds it
 Expected: the i29 restarts 30 to 45 s later, on its own, into Tenda's system. At the next 6.12 start, the log says `last reset: watchdog`.
 A restart before `kill`, or none after 2 minutes: the driver is wrong. Cut the power and keep the log.
 
-## 6. Way back to Tenda's system, if its kernel or root file system were ever overwritten
+## 6. Fourth start: the rescue system
+
+The rescue system is what will be left when a 6.12 installation goes wrong, so it must be seen working **before** anything is installed. This trial image holds the same kernel
+and the same programs as the one for the flash. Only its device tree differs: Tenda's layout, every partition read-only. On a virtual machine with such partitions, its
+own tools were asked directly to erase and write: all refused, flash identical afterwards.
+
+Once the first start has worked. File `rescue-ram.bin` of the same CI artifact (folder `rescue/`), **not** `rescue.img`, which is the one for the flash:
+
+```sh
+cp …/rescue/rescue-ram.bin ~/i29-tftp/i29-rescue.bin
+```
+
+<!-- emu:rescue -->
+```uboot
+# tftpboot 0x84000000 i29-rescue.bin
+# setenv bootargs console=ttyLTQ0,115200 ethaddr=${ethaddr} mem=128M@512M panic=3 i29.why=network
+# bootm 0x84000000
+```
+
+The console must say `Trial from RAM: for this kernel the whole flash is read-only`, then `address 192.168.2.1 on lan1` and `SSH is ready`. If the first line is missing, cut the power: wrong file.
+Press Enter for a shell. From the Mac, which still has `192.168.2.2`:
+
+```sh
+ssh -o UserKnownHostsFile=/dev/null root@192.168.2.1      # your usual key or password; none if it could not read them
+```
+
+| In that session | Expected | Proves |
+|---|---|---|
+| The SSH login itself | A prompt `i29-rescue#` | **The i29 can be repaired over the cable.** The most important result of the day |
+| `sha256sum /dev/mtd0` | `b73429de9a51…d32117` | The flash is read without an error (U-Boot, same checksum as in our dump) |
+| `cat /dev/mtd[0-9] > /dev/null; dmesg \| tail` | No error | The whole flash is readable |
+| `i29-flash erase yes` | `no boot guard in this flash … nothing is written` | The refusal works. It is safe to type: the kernel refuses too |
+| Cable moved from LAN1 to LAN0 (the injector's data socket) | `address 192.168.2.1 on lan0` on the console within 5 s | The rescue system follows the cable |
+
+`GPHY firmware unavailable` in `dmesg`, or no `lan0` and `lan1` in `/sys/class/net`: the Ethernet ports did not start. Keep the log. **No installation is possible until this works.**
+Then `reboot`, or cut the power: Tenda's system is back.
+
+## 7. Way back to Tenda's system, if its kernel or root file system were ever overwritten
 
 **Not needed after a RAM start**, which changes nothing. It is here because the serial console makes it possible, without a clip, as long as U-Boot is intact.
 It **erases the settings** (`/overlay`): the Pro stack is installed again afterwards from the backup.
@@ -145,3 +182,23 @@ dd if=US_i29V1.0in_V1.0.0.8_ORIG.bin of=~/i29-tftp/rootfs bs=64 skip=32769      
 
 Each command downloads first and erases only when the file has arrived: with no server, a missing file or a pulled cable, nothing is erased (emulator).
 **Do not cut the power between the erase and the end of the write.** If it happens, U-Boot still starts: ESC, and run the same commands again.
+
+**Then, once Tenda's system has started, clear the old settings.** In the serial console:
+
+```sh
+firstboot -y && reboot
+```
+
+Not optional after a 6.12 installation. U-Boot's commands leave the last 1 MiB of the flash, and Tenda's system takes what it finds there for its own settings: in the test, the password and all the files
+of the 6.12 system came back, network settings included. The login is then the **password of the 6.12 system**. If it does not work, press `f` and Enter during the failsafe message at power-on, and type the same
+command there. Do not erase that area from U-Boot instead: with one digit missing, `sf erase` would erase the calibration or U-Boot.
+
+| Rehearsed from | Result |
+|---|---|
+| 6.12 installed and used; main and rescue systems both destroyed; `i29-flash erase yes` | Tenda's kernel starts |
+| First installation cut in each of its phases, the guard block included, where nothing starts any more | Tenda's kernel starts |
+| Power cut in the middle of the way back, at each of its four erases and writes | The same commands again repair it |
+| Same starting points, through the Tenda listener on LAN1 instead of the console | Tenda's kernel starts, same `firstboot` needed. **The PC program that sends the file is not written yet** |
+
+Real U-Boot and real factory file, in an emulator ([`test_way_back.py`](../research/kernel-6.12/antibrick/test_way_back.py), in the CI with a stand-in file); Tenda's own `mount_root` and `firstboot` on a
+virtual machine ([`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py), by hand). **Never done on the board.**

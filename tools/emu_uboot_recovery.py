@@ -216,9 +216,10 @@ def frame(ethertype, kind, data=b"", last=False, restore=0):
     return eu.ROUTER + eu.PC + struct.pack(">H", ethertype) + bytes(p)
 
 
-def transfer(image, restore=0, ms=1.0, start=0, resync=False, edit=None):
-    """Send image to the listener. ms = time per acknowledged chunk; start = U-Boot uptime at the request."""
-    flash = bytearray(b"\xa5" * 0x1000000)
+def transfer(image, restore=0, ms=1.0, start=0, resync=False, edit=None, flash=None):
+    """Send image to the listener, on a flash made of 0xa5 or on the given one. ms = time per acknowledged chunk; start = U-Boot uptime at the request."""
+    flash = bytearray(b"\xa5" * 0x1000000) if flash is None else flash
+    low = bytes(flash[:0x100000])
     b = Board(flash)
     b.call("env_relocate")
     b.w32(eu.A("load_addr"), 0x80800000)
@@ -235,14 +236,15 @@ def transfer(image, restore=0, ms=1.0, start=0, resync=False, edit=None):
         b.stub(name, (lambda r: lambda e, a: (ctx.update(result=r), "STOP")[1])(res))
     rx = eu.A("eth_rx")
     b.stubs.pop(rx, None)
+    moved = eu.A("load_addr") - link_address("load_addr")      # where U-Boot has put itself, if it has
 
     def on_rx(u, *_):
         target = u.reg_read(UC_MIPS_REG_RA)
         if ctx["wait"]:
-            if b.r32(STATE) == 0:          # first window expired: the new request gets a full 15 s
+            if b.r32(STATE + moved) == 0:          # first window expired: the new request gets a full 15 s
                 ctx["wait"] = False
-                b.w32(RESTORE_FLAG, restore)
-                b.w32(STATE, 1)
+                b.w32(RESTORE_FLAG + moved, restore)
+                b.w32(STATE + moved, 1)
             else:
                 ctx["t"] += 50
         elif ctx["i"] < len(frames):
@@ -260,7 +262,7 @@ def transfer(image, restore=0, ms=1.0, start=0, resync=False, edit=None):
     b.call("upgrade_request", (REQBUF,))
     payload = image[0x40:]
     written = bytes(flash[0x100000:0x100000 + len(payload)]) == payload
-    low_intact = flash[:0x100000] == b"\xa5" * 0x100000
+    low_intact = flash[:0x100000] == low
     return ctx["result"], b.ops, written, low_intact
 
 

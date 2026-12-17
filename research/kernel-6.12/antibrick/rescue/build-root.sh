@@ -1,9 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Lays out the rescue root file system from static MIPS programs.
-#   sh build-root.sh <busybox> <busybox.links> <dropbearmulti> <output directory>
+#   sh build-root.sh <busybox> <busybox.links> <dropbearmulti> <output directory> <phy11g_ip_BE.bin>
+# The last one is the firmware of the Ethernet ports, from the port (base-files/lib/firmware/lantiq). Without it no socket works.
 # The output is a directory plus <output>.list, for CONFIG_INITRAMFS_SOURCE="<output> <output>.list".
 set -e
+fw=${5:?firmware of the Ethernet ports}
 here=$(cd "$(dirname "$0")" && pwd)
 out=$4
 rm -rf "${out:?}"
@@ -15,7 +17,10 @@ for a in dropbear dropbearkey scp; do ln -sf dropbearmulti "$out/bin/$a"; done
 ln -sf /bin/scp "$out/usr/bin/scp"
 install -m 755 "$here/init" "$out/init"
 install -m 755 "$here/i29-flash" "$here/../i29-state" "$out/sbin/"
-install -m 755 "$here/udhcpc.sh" "$out/etc/"
+install -m 755 "$here/udhcpc.sh" "$here/net.sh" "$out/etc/"
+mkdir -p "$out/lib/firmware/lantiq"
+[ "$(wc -c < "$fw")" -eq 65536 ] || { echo "$fw: 65536 bytes expected" >&2; exit 1; }	# the driver refuses any other size
+install -m 644 "$fw" "$out/lib/firmware/lantiq/phy11g_ip_BE.bin"
 echo 'root:x:0:0:root:/root:/bin/sh' > "$out/etc/passwd"
 echo 'root:x:0:' > "$out/etc/group"
 echo '/bin/sh' > "$out/etc/shells"
