@@ -292,29 +292,6 @@ jobs:
             echo "| guard layout sysupgrade | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=i29 main image, guard layout::not built"
           fi
-          # What the main system is made of: one line per package of the guard image, largest first (size of the package file,
-          # compressed: close to what it takes in the SquashFS). Where the next kilobytes for /overlay can come from.
-          MF=$(ls "$OUT"/*tenda_i29-guard*.manifest 2>/dev/null | head -1)
-          # Access point (T34): no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
-          [ -n "$MF" ] || echo "::warning::no manifest for the guard image: no package table"
-          for p in ppp ppp-mod-pppoe; do
-            [ -z "$MF" ] || ! grep -q "^$p " "$MF" || { echo "::error::$p is in the guard image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
-          done
-          if [ -n "$MF" ]; then
-            : > "$RUNNER_TEMP/pkgsizes"
-            for p in $(awk '{print $1}' "$MF"); do
-              f=$(find bin -name "$p-[0-9]*.apk" -o -name "${p}_[0-9]*.ipk" 2>/dev/null | head -1)
-              echo "$( [ -n "$f" ] && stat -c %s "$f" || echo 0) $p" >> "$RUNNER_TEMP/pkgsizes"
-            done
-            {
-              echo
-              echo "## Packages of the main system (guard image): $(wc -l < "$MF") packages, $(awk '{s+=$1} END {printf "%d KiB", s/1024}' "$RUNNER_TEMP/pkgsizes") compressed"
-              echo
-              echo "| Package | KiB |"
-              echo "|---|---:|"
-              sort -rn "$RUNNER_TEMP/pkgsizes" | awk '{printf "| `%s` | %.1f |\n", $2, $1/1024}'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
           mkdir -p "$RUNNER_TEMP/images"
           cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
           (cd "$RUNNER_TEMP/images" && sha256sum * > SHA256SUMS 2>/dev/null || true)
@@ -353,6 +330,37 @@ jobs:
           (cd i29/research/kernel-6.12/antibrick && timeout 1800 "$RUNNER_TEMP/venv-guard/bin/python" test_main_image.py "$RUNNER_TEMP/guard/guard.img" "$GITHUB_WORKSPACE/$GU") | tee "$RUNNER_TEMP/main.txt"
           { echo; echo "## Main image of the guard layout: installed, then started by the real U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/main.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
+
+      - name: Packages of the main image, by installed size
+        run: |
+          GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          [ -n "$GU" ] || exit 0
+          # The SquashFS starts on the first 64 KiB block after the kernel; the package database says what each package installs.
+          python3 - "$GU" "$RUNNER_TEMP/main.sqfs" <<'PY'
+          import sys
+          d = open(sys.argv[1], "rb").read()
+          off = next(o for o in range(0x10000, len(d), 0x10000) if d[o:o + 4] == b"hsqs")
+          open(sys.argv[2], "wb").write(d[off:])
+          PY
+          db=
+          for f in lib/apk/db/installed usr/lib/opkg/status; do
+            unsquashfs -cat "$RUNNER_TEMP/main.sqfs" "$f" > "$RUNNER_TEMP/pkgdb" 2>/dev/null && [ -s "$RUNNER_TEMP/pkgdb" ] && { db=$f; break; }
+          done
+          [ -n "$db" ] || { echo "::warning::no package database in the main image"; exit 0; }
+          # apk: P:name / I:size; opkg: Package: name / Installed-Size: size
+          awk '/^P:/ {p = substr($0, 3)} /^Package: / {p = $2} /^I:/ {print substr($0, 3), p} /^Installed-Size: / {print $2, p}' "$RUNNER_TEMP/pkgdb" | sort -rn > "$RUNNER_TEMP/pkgsizes"
+          # Access point (T34): no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
+          for p in ppp ppp-mod-pppoe; do
+            ! awk '{print $2}' "$RUNNER_TEMP/pkgsizes" | grep -qx "$p" || { echo "::error::$p is in the main image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
+          done
+          {
+            echo
+            echo "## Packages of the main image (guard layout): $(wc -l < "$RUNNER_TEMP/pkgsizes") packages, $(awk '{s += $1} END {printf "%d KiB", s / 1024}' "$RUNNER_TEMP/pkgsizes") installed (before SquashFS compression)"
+            echo
+            echo "| Package | KiB |"
+            echo "|---|---:|"
+            awk '{printf "| `%s` | %.1f |\n", $2, $1 / 1024}' "$RUNNER_TEMP/pkgsizes"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload kernel configs and package list (research artifact)
         if: always()
