@@ -1,6 +1,6 @@
 # MQTT 5 link to Home Assistant — specification (6.12 image)
 
-**Status: specification only, waiting for the maintainer's approval. Nothing is implemented, nothing runs on the router.**
+**Status: specification approved by the maintainer on 2026-12-17. Nothing is implemented yet, nothing runs on the router.**
 Written on 2026-12-17 from the maintainer's answers (three rounds of questions in the project thread). Proof level of everything below: *read* (repository and Home Assistant documentation), not emulated, not tested.
 
 ## 1. Decisions of the maintainer (2026-12-17)
@@ -18,6 +18,22 @@ Written on 2026-12-17 from the maintainer's answers (three rounds of questions i
 | Firmware update entity | **No.** |
 | Form | Separate daemon **`i29-mqttd`**, that can be switched on or off. |
 | UI | A *Home Assistant* page in `/pro/`, premium quality, UniFi / Apple style (§9). |
+
+## 1b. The real hardware, and what it means for this daemon
+
+Measured on the maintainer's i29 (details and sources: [`HARDWARE_MAP.md`](HARDWARE_MAP.md), [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)).
+
+| Part | Real value | Consequence for `i29-mqttd` |
+|---|---|---|
+| SoC / CPU | Intel GRX350 (GRX500 family), MIPS interAptiv 2 cores × 2 threads, **800 MHz** (OPP 800 / 600 / 150 MHz), big-endian, `musl` soft-float, **no MIPS16** | Build `-march=mips32 -mno-mips16 -msoft-float` (6.12 toolchain). No busy loop: one `poll()` loop, work only on timers and events, target < 1 % CPU on average. |
+| RAM | **128 MiB physical** (measured 2026-12-16 by address aliasing; the 256 MiB guess was wrong), 121.7 MiB seen by Linux | Resident memory < 2 MiB; bounded queues (at most 200 pending messages while the broker is away, oldest measurements dropped first, events kept). |
+| Flash | **Winbond W25Q128, 16 MiB SPI NOR**, 64 KiB erase; on 6.12 `/overlay` ≈ 6.3 MiB after first install (CI, 2026-12-17) | **Never write to flash in the loop**: counters and queues live in RAM (`/tmp`); only `/etc/config/i29mqtt` is written, and only when the user saves the page. Budget < 100 KiB. |
+| Wi-Fi | **One** dual-band Intel WAVE600 chip (WAV654 class, `8086:09d0`) on two PCIe links; 2×2 2.4 GHz + 2×2 5 GHz, firmware gen6b | Two radios in Home Assistant (2.4 and 5 GHz) from one chip; clients and stations come from the 6.12 `hostapd` ubus objects. |
+| Temperatures | `wave600` hwmon (radios) and `grx500` hwmon (SoC); `i29-thermal` limits power at 105 / 110 °C (radios) | Sensors: radio(s) + SoC. Thermal binary sensor follows `i29-thermal`. |
+| Ethernet | 2 × GbE: **LAN0 (PoE in, 802.3at)** = `lan0`, **LAN1** = `lan1`, both in `br-lan` on 6.12 (access point, no WAN) | Port names in HA: "LAN0 (PoE)" and "LAN1". The maintainer's i29 is powered over LAN0 (injector): a short link drop there is reported (as the drops of 2026-12-16), but a loss of power can only show afterwards, as a `reboot` event. |
+| LEDs / button | green `gpio-451`, red `gpio-452` (active low); reset button `gpio-450` (GPIO1 input `0x16c00104` bit 2); Tenda factory reset after 8 s | The LED switch drives the existing `/pro/` LED setting (both LEDs). The button is not exposed to HA. |
+| Watchdogs | 3 hardware watchdogs, `wdt0` armed (30 s) by procd; reset cause in RCU `0x16000014` | The daemon never touches the watchdog. The reset cause, when read by the 6.12 stack, goes into the `reboot` event. |
+| Power | PoE 802.3at, 15.74 W max (datasheet) | No power sensor exists on the board: none is published. |
 
 ## 2. Architecture
 
@@ -121,7 +137,7 @@ Retained discovery uses **device discovery** (`homeassistant/device/<id>/config`
 uptime, CPU load %, CPU frequency (when the 6.12 cpufreq work lands), free RAM, `/overlay` free space, health flag (from the health guard), gateway latency. Source: `i29prod getFast`.
 
 ### 6.2 Temperatures
-Both WAV600 radios (`hwmon`), `°C`, `device_class: temperature`. Binary sensor *thermal limit active* when `i29-thermal` lowers the transmit power (105 / 110 °C). Source: hwmon + `i29-thermal` state.
+WAVE600 radios (`wave600` hwmon) and SoC (`grx500` hwmon), `°C`, `device_class: temperature`. Binary sensor *thermal limit active* when `i29-thermal` lowers the transmit power (105 / 110 °C). Source: hwmon + `i29-thermal` state.
 
 ### 6.3 Wired ports (`lan0`, `lan1`)
 link up/down (binary sensor, connectivity), negotiated speed and duplex, RX/TX throughput (bit/s), cable drops since start, last drop time. Source: `i29prod` (`ports[].flaps/last_flap/state_sec`, counters).
