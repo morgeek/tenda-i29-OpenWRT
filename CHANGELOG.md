@@ -14,6 +14,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 
 ### New in `/pro/`
 - **RJ45 cable link card** on the overview: link state and speed of LAN0/PoE (`eth1`) and LAN1 (`eth0_4`), with a warning below 1 Gb/s and an alert when no cable is detected. It reads the port data the API already returned. Deployed on the maintainer's i29 on 2026-12-16.
+- **Cable drop counter per socket** (`i29prod` 2.7.0): the RJ45 card counts how many times LAN0/PoE and LAN1 lost their cable link since `i29prod` started, with the time of the last drop, and turns orange when the last drop is less than 24 h old. Each drop and return also shows in the live activity feed (`link_down`/`link_up`) and in Prometheus (`i29_switch_port_link_down_total`). The link is read every 2.5 s while `/pro/` is open, every 10 s otherwise (switch `ioctl`, no fork): a shorter drop can be missed. The count starts again at 0 when `i29prod` restarts or the router reboots.
 - **The sockets carry the names printed on the case:** LAN0/PoE and LAN1 instead of `eth1` and `eth0_4`, in all four languages. The Linux names stay next to them in the port list and the VLAN form. The CSV export keeps its `eth1_mbps` column.
 
 ### LEDs
