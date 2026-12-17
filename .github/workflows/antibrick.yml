@@ -52,12 +52,13 @@ jobs:
         run: |
           python3 test_layout.py
           python3 ../soc/test_grx500_wdt.py
-          shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh install/build.sh
+          shellcheck -S warning -e SC2154,SC3043 i29-state i29-cfgbackup build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh install/build.sh
           shellcheck -S warning -e SC2154,SC3043 ../port/apply.sh ../pro/stage.sh
-          shellcheck -s sh -S warning -e SC2034 main/platform.sh main/i29-confirm.init   # sourced by sysupgrade and rc.common
+          shellcheck -s sh -S warning -e SC2034 main/platform.sh main/i29-confirm.init main/i29-cfgbackup.init main/10-i29-cfgbackup.uci-defaults   # sourced by sysupgrade and rc.common
           sh build.sh "$RUNNER_TEMP/out"
           "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
           "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
+          python3 test_cfgbackup.py
       - name: Serial console session of docs/UART_RAM_BOOT.md, typed into the real U-Boot
         run: timeout 1500 "$RUNNER_TEMP/venv/bin/python" tools/emu_uboot_ramboot.py
       - name: First installation, with power cuts

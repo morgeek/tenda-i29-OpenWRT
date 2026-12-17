@@ -1,10 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Writes a new main system from the rescue system.
-#   i29-flash <image> <sha256>
-#   i29-flash erase yes             erases the main system and all its settings, before going back to the Tenda
-#                                   firmware: the Tenda recovery leaves the last MiB, with old files in it
-# Touches the "firmware" partition only: U-Boot, calibration, guard and rescue are read-only for this kernel.
+#   i29-flash <image> <sha256> [nosettings]
+#                                   the newest copy of the settings (i29-cfgbackup) comes back at the first start of the
+#                                   new main system, unless "nosettings"
+#   i29-flash erase yes             erases the main system and all its settings, the copy included, before going back to
+#                                   the Tenda firmware: the Tenda recovery leaves the last MiB, with old files in it
+# Touches the "firmware" and "cfgbackup" partitions only: U-Boot, calibration, guard and rescue are read-only for this kernel.
 PROC_MTD=${I29_PROC_MTD:-/proc/mtd}
 DEVDIR=${I29_DEV:-/dev}
 die() { echo "i29-flash: $*" >&2; exit 1; }
@@ -12,10 +14,11 @@ line=$(grep '"firmware"$' "$PROC_MTD") || die "no firmware partition"
 dev=${line%%:*}
 if [ "$*" = "erase yes" ]; then
 	${I29_ERASE:-flash_eraseall} "$DEVDIR/$dev" || die "erase failed: run the same command again"
-	echo "Main system erased. The router now always starts the rescue system."
+	i29-cfgbackup erase yes >/dev/null 2>&1 || ! grep -q '"cfgbackup"$' "$PROC_MTD" || die "settings copy not erased: run the same command again"
+	echo "Main system and settings erased. The router now always starts the rescue system."
 	exit 0
 fi
-[ $# -eq 2 ] && [ -f "$1" ] || die "usage: i29-flash <image> <sha256>"
+{ [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = nosettings ]; }; } && [ -f "$1" ] || die "usage: i29-flash <image> <sha256> [nosettings]"
 [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$(echo "$2" | tr 'A-F' 'a-f')" ] || die "wrong SHA-256: copy the file again"
 [ "$(hexdump -n 4 -e '1/1 "%02x"' "$1")" = 27051956 ] || die "this is not a main system image (a Tenda .bin is not one either)"
 size=$((0x$(echo "$line" | awk '{print $2}')))
@@ -24,4 +27,12 @@ len=$(wc -c < "$1")
 grep -q hsqs "$1" || die "no root file system in this image"
 echo "Writing $len bytes, about 2 minutes. If the power goes, the rescue system starts again."
 ${I29_FLASHCP:-flashcp} -v "$1" "$DEVDIR/$dev" || die "write failed: run the same command again"
-i29-state ok && echo "Done. Type: reboot"
+i29-state ok || exit 1
+if [ "$3" = nosettings ]; then
+	echo "The new main system starts with its default settings."
+elif i29-cfgbackup status 2>/dev/null | grep -q '^copy '; then
+	i29-cfgbackup request >/dev/null && echo "Settings: $(i29-cfgbackup status | head -n 1), restored at its first start."
+else
+	echo "No copy of the settings: the new main system starts with its default settings."
+fi
+echo "Done. Type: reboot"

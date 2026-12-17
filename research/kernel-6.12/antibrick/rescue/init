@@ -15,15 +15,24 @@ MAC=$(arg ethaddr)
 echo "i29 rescue system, reason: ${WHY:-unknown}"
 for l in /sys/class/leds/*red*; do echo timer > "$l/trigger"; done 2>/dev/null
 
-# The password and the SSH keys of the main system, when they can still be read.
-n=$(mtd rootfs_data)
-if [ -n "$n" ] && mount -t jffs2 -o ro "/dev/mtdblock$n" /mnt 2>/dev/null; then
-	for d in /mnt/upper /mnt; do
+# The password and the SSH keys of the main system, when they can still be read: from /overlay, else from the copy of
+# the settings that the main system keeps outside it (i29-cfgbackup).
+creds() {
+	for d in "$@"; do
 		[ -s "$d/etc/dropbear/authorized_keys" ] && [ ! -s /etc/dropbear/authorized_keys ] && cp "$d/etc/dropbear/authorized_keys" /etc/dropbear/
 		h=$(sed -n 's/^root:\([^:]*\):.*/\1/p' "$d/etc/shadow" 2>/dev/null | head -n 1)
 		case "$h" in '$'*) [ -s /etc/shadow ] || echo "root:$h:0:0:99999:7:::" > /etc/shadow ;; esac
 	done
+}
+n=$(mtd rootfs_data)
+if [ -n "$n" ] && mount -t jffs2 -o ro "/dev/mtdblock$n" /mnt 2>/dev/null; then
+	creds /mnt/upper /mnt
 	umount /mnt
+fi
+if [ ! -s /etc/shadow ] && [ ! -s /etc/dropbear/authorized_keys ] && i29-cfgbackup extract /tmp/cfg.tgz 2>/dev/null; then
+	mkdir -p /tmp/cfg && tar -xzf /tmp/cfg.tgz -C /tmp/cfg 2>/dev/null
+	creds /tmp/cfg && [ -s /etc/shadow ] && echo "password and keys from the copy of the settings"
+	rm -rf /tmp/cfg
 fi
 chmod 755 /			# the RAM root is world-writable by default: Dropbear then refuses every key
 chmod 700 /etc/dropbear /root

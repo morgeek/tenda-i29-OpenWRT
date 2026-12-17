@@ -26,7 +26,8 @@ start kernels. It contains no driver; it only reads the reset button and sets th
 | `0x100000` | 64 KiB | `guard` | once, at the first install |
 | `0x110000` | 3,008 KiB | `rescue` (today's image: 2,062 KiB) | once, at the first install |
 | `0x400000` | 64 KiB | `bootstate`: one 16-byte record per boot event | at each boot |
-| `0x410000` | 12,224 KiB | `firmware`: kernel, rootfs and `/overlay`, one after the other | at each upgrade |
+| `0x410000` | 12,096 KiB | `firmware`: kernel, rootfs and `/overlay`, one after the other | at each upgrade |
+| `0xFE0000` | 2 × 64 KiB | `cfgbackup`: a copy of the settings, outside `/overlay` ([below](#settings-backup-cfgbackup)) | when the settings change |
 
 - **The first 4 MiB never change after the first install.** Linux opens them read-only. The W25Q128 can also protect exactly that part by itself; not used for now,
   because the Tenda recovery could then no longer write its own firmware.
@@ -38,6 +39,25 @@ start kernels. It contains no driver; it only reads the reset button and sets th
 | Factory firmware today | 3 MiB |
 | **This layout** | **about 4.1 MiB** |
 | Same, without a rescue system in flash (the guard could still load one over TFTP) | about 7 MiB |
+
+## Settings backup (`cfgbackup`)
+
+`i29-cfgbackup` (main and rescue systems, BusyBox only) keeps a copy of the settings in the last 128 KiB of the flash, outside
+`/overlay`: the archive of `sysupgrade -b`, in two 64 KiB slots written in turn, each with a number and a SHA-256. A power cut while
+one is written leaves the other.
+
+- **Saved:** the main system checks every 10 minutes (service `i29-cfgbackup`) and writes only when the content of the settings
+  changed. One write = one erase of one block; the flash takes 100,000 per block.
+- **Restored:** `i29-flash` in the rescue system marks the newest copy (bits written over the erased `0xff`, no erase). At the first
+  start of the new main system, `/etc/uci-defaults/10-i29-cfgbackup` unpacks it before the network starts, then marks it done.
+  `i29-flash <image> <sha256> nosettings` skips it. A factory reset (`firstboot`, `sysupgrade -n`) asks nothing: defaults.
+- **Rescue login:** when `/overlay` cannot be read, the rescue system takes the root password and SSH keys from the copy.
+- **Going back to Tenda:** `i29-flash erase yes` erases the copy too.
+- **Cost:** 128 KiB of `/overlay`. **Limit:** if `/overlay` is lost without the rescue system (the main system formats it at boot),
+  the default settings are saved after 5 minutes over the older slot; the newer copy stays until the next change.
+  `i29-cfgbackup extract FILE` gives it back as a sysupgrade backup.
+- Tested by [`test_cfgbackup.py`](../research/kernel-6.12/antibrick/test_cfgbackup.py) on a NOR model, power cuts included.
+  **Not run on the i29.**
 
 ## The first installation
 
@@ -122,7 +142,7 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`. Its device tree i
   for RAM tests answers at `192.168.1.1` on LAN1 only, for a PC on a direct cable; LAN0 stays out of it.
 - **MAC:** `ethaddr` of U-Boot, which the guard passes on the command line.
 - **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
-- **sysupgrade:** writes `firmware` (0x410000 to the end) on `tenda,i29-guard` only, and refuses on any other board.
+- **sysupgrade:** writes `firmware` (0x410000 to 0xFE0000) on `tenda,i29-guard` only, and refuses on any other board.
 - **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
 
 `test_main_image.py`, run by the research CI on the image it has just built:

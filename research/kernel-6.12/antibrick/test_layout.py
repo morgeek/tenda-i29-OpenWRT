@@ -37,7 +37,8 @@ for name, off, size in (("guard", "GUARD_OFF", "GUARD_SIZE"), ("rescue", "RESCUE
     assert parts[name][:2] == (L[off], L[size]), name
 assert parts["firmware"][0] == L["MAIN_OFF"]
 assert L["STAGE_OFF"] + L["RESCUE_SIZE"] == 0x1000000 and L["MAIN_OFF"] + L["MAIN_INSTALL_MAX"] <= L["STAGE_OFF"], "copy of the rescue system during an installation"
-assert {n for n, p in parts.items() if not p[2]} == {"bootstate", "firmware"}, "everything below 4 MiB must be read-only"
+assert parts["cfgbackup"][:2] == (L["CFG_OFF"], L["CFG_SIZE"]) and L["CFG_SIZE"] == 2 * 0x10000, "cfgbackup: two 64 KiB slots"
+assert {n for n, p in parts.items() if not p[2]} == {"bootstate", "firmware", "cfgbackup"}, "everything below 4 MiB must be read-only"
 size = int(re.search(r"define Device/tenda_i29-guard.*?IMAGE_SIZE := (\d+)k", read("xrx500-tenda_i29-guard.mk"), re.S).group(1))
 assert size * 1024 == parts["firmware"][1], "IMAGE_SIZE"
 print("layout OK: %d KiB for kernel, rootfs and /overlay, %d KiB that are never written again" % (parts["firmware"][1] // 1024, L["STATE_OFF"] // 1024))

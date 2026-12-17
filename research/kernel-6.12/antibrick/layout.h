@@ -5,7 +5,8 @@
  *   0x100000  guard   (64 KiB)   this program            written once, at the first install
  *   0x110000  rescue  (3008 KiB) kernel + small system   written once, at the first install
  *   0x400000  state   (64 KiB)   boot attempts           16-byte records, appended
- *   0x410000  main    (to the end of the flash)          kernel, rootfs, /overlay: normal upgrades
+ *   0x410000  main    (12096 KiB)                        kernel, rootfs, /overlay: normal upgrades
+ *   0xfe0000  cfg     (2 x 64 KiB) settings backup        a copy of the settings, outside /overlay (i29-cfgbackup)
  *
  * Everything needed to start and to repair the router is below 4 MiB, a limit at which the W25Q128 can also
  * write-protect itself.
@@ -17,11 +18,14 @@
 #define STATE_OFF	0x400000
 #define STATE_SIZE	0x010000
 #define MAIN_OFF	0x410000
+#define CFG_OFF		0xfe0000	/* last 128 KiB: two slots, written in turn; the guard never reads them */
+#define CFG_SIZE	0x020000
 #define MAIN_KERNEL_MAX	0x400000	/* largest kernel the guard reads from main (no 2 MiB limit any more) */
 
 /* First install only: a second copy of the rescue image, at the very end of the flash, where the factory
  * system keeps its settings. It lets the installer replace the factory kernel by the guard in one block: from that
- * moment on there is always a rescue system to start. The main system overwrites it later with /overlay. */
+ * moment on there is always a rescue system to start. The main system overwrites it later with /overlay and the settings
+ * backup (the copy ends with the flash, so it covers the cfg slots too). */
 #define STAGE_OFF	0xd10000	/* RESCUE_SIZE long */
 #define MAIN_INSTALL_MAX	0x900000	/* a first main image must end before it */
 
