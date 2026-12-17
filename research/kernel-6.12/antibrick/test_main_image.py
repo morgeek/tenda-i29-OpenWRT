@@ -169,6 +169,9 @@ if listing is not None:
               "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
               "/usr/sbin/i29-thermal", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)
+    # Without them netifd has no Wi-Fi at all (2026-12-17: they were missing, found by starting this image on a virtual machine)
+    for f in ("/sbin/wifi", "/lib/netifd/wireless.uc", "/usr/share/hostap/common.uc", "/usr/share/hostap/hostapd.uc", "/usr/sbin/hostapd"):
+        check(f in names, f)
     # Settings backup outside /overlay (T35)
     for f in ("/usr/sbin/i29-cfgbackup", "/etc/uci-defaults/10-i29-cfgbackup"):
         check(f in names, f)

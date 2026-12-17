@@ -9,6 +9,8 @@
 # RAM boot (TFTP, no flash write): the initramfs image, loaded at 0x84000000, not at loadaddr
 # 0x80800000 (see docs/KERNEL_FEASIBILITY_G1.md: bootm tolerates an overlap and the image would
 # unpack over itself).
+# wifi-scripts: what netifd and hostapd start the Wi-Fi with. OpenWrt brings it with its own kmod-cfg80211; the driver of this port has
+# cfg80211 inside, so nothing else asks for it.
 define Device/tenda_i29
   DEVICE_VENDOR := Tenda
   DEVICE_MODEL := i29
@@ -23,7 +25,7 @@ define Device/tenda_i29
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | \
 	check-size | append-metadata
-  DEVICE_PACKAGES := kmod-wave600-wifi wpad-mbedtls iw wireless-regdb kmod-nft-offload kmod-nft-bridge kmod-grx500-hwmon usteer i29-pro
+  DEVICE_PACKAGES := kmod-wave600-wifi wifi-scripts wpad-mbedtls iw wireless-regdb kmod-nft-offload kmod-nft-bridge kmod-grx500-hwmon usteer i29-pro
   SUPPORTED_DEVICES += tenda,i29
 endef
 TARGET_DEVICES += tenda_i29

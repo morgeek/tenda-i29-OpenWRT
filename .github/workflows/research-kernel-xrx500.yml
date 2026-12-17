@@ -29,10 +29,10 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
   pull_request:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
 
 permissions:
   contents: read
@@ -132,8 +132,8 @@ jobs:
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
-          for p in i29-pro wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
-            grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/"; exit 1; }
+          for p in i29-pro wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+            grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/ or no Wi-Fi"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
 
@@ -360,6 +360,25 @@ jobs:
           (cd i29/research/kernel-6.12/antibrick && timeout 1800 "$RUNNER_TEMP/venv-guard/bin/python" test_main_image.py "$RUNNER_TEMP/guard/guard.img" "$GITHUB_WORKSPACE/$GU" --rescue "$RUNNER_TEMP/rescue/rescue.img") | tee "$RUNNER_TEMP/main.txt"
           { echo; echo "## Main image of the guard layout: installed, then started by the real U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/main.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
+
+      - name: Gate - the main image starts with its own scripts on a virtual machine (network, /pro/, Wi-Fi scripts, settings)
+        run: |
+          # The whole system but its kernel: malta cannot run the i29's. Found on 2026-12-17 that way: no Wi-Fi scripts in the image.
+          K=i29/research/kernel-6.12/antibrick
+          MORE="$GITHUB_WORKSPACE/$K/rescue/config-malta-systems" BOARD=tenda,i29-guard NAME=malta-main.elf sh "$K/rescue/build-malta.sh" port "$RUNNER_TEMP/malta"
+          rm -rf "$RUNNER_TEMP/malta/linux-malta"
+          GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin | head -1)
+          mkdir -p "$RUNNER_TEMP/vm612"
+          cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
+          python3 "$K/install/make_image.py" "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/rescue/rescue.img" "$GU" "$RUNNER_TEMP/vm612/full.img"
+          set -o pipefail
+          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py new612 main612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
+          { echo; echo "## Main image on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/vm612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # What the installation needs besides the images, built here because a Mac has no MIPS compiler
+          sh "$K/install/build.sh" "$RUNNER_TEMP/guard"
+          mkdir -p "$RUNNER_TEMP/images/install"
+          cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
+          (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
       - name: Packages of the main image, by installed size
         run: |

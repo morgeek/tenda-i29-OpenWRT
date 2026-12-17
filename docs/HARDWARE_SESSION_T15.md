@@ -4,7 +4,9 @@ Runbook for the agent or person at the router. It is the only thing left before 
 State: 2026-12-16. The RAM trial ([report](RAM_TRIAL_2026-12-16.md)) already proved every block in RAM; this session proves **the install in flash and the reboot**.
 
 **Rehearsed on 2026-12-16** on a virtual router with a 3 MiB JFFS2 `/overlay`, steps 1 to 7, 9 and R, over one shared SSH connection ([`router_t15_rehearsal.py`](../tests/vm/router_t15_rehearsal.py)): `main` used 2,064 KiB there (1,948 on the i29),
-the install added 64 to 76 KiB, and going back left no file different. Not rehearsed: the Tenda system underneath, Wi-Fi, and a power cut.
+the install added 64 to 76 KiB, and going back left no file different. Not rehearsed: Wi-Fi and a power cut.
+
+**Rehearsed again on 2026-12-17 on Tenda's own system**, from v4.2.0, steps 2 to 4, 6 and 7 ([`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)): all pass. After the restart of step 7, look at the line `i29_ratelimit` of `verify_on_device.sh`: it was missing there.
 
 ## Rules
 

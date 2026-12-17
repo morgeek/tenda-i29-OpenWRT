@@ -177,10 +177,11 @@ cmd_backup() {
 	# Second try: a file that changes while it is read makes tar fail.
 	tar -C "$OVERLAY" -czf "$out.part" upper || { sleep 2; tar -C "$OVERLAY" -czf "$out.part" upper; } \
 		|| { rm -f "${out:?}.part"; die "backup failed"; }
-	deleted_want=$(find "$OVERLAY/upper" -type c | wc -l)
-	deleted_have=$(tar -tvzf "$out.part" | grep -c '^c' || true)
-	[ "$deleted_have" -eq "$deleted_want" ] \
-		|| { rm -f "${out:?}.part"; die "incomplete backup ($deleted_have deleted-file markers, $deleted_want expected)"; }
+	# By name, not by type: a recent kernel makes them hard links of one another, and tar then says "link" for all but one.
+	deleted_lost=$({ tar -tzf "$out.part"; echo '='; (cd "$OVERLAY" && find upper -type c); } \
+		| awk '$0 == "=" {live = 1; next} !live {saved[$0]; next} !($0 in saved) {n++} END {print n + 0}')
+	[ "$deleted_lost" -eq 0 ] \
+		|| { rm -f "${out:?}.part"; die "incomplete backup ($deleted_lost deleted-file markers missing)"; }
 	have=$(tar -tzf "$out.part" | wc -l)
 	want=$(find "$OVERLAY/upper" | wc -l)
 	[ "$have" -gt 0 ] && [ "$((want - have))" -le 2 ] \
