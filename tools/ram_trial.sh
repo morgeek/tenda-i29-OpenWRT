@@ -520,7 +520,8 @@ cmd_start() { # $1 = block
 flash_changes() {
 	[ -f "$ST/stamp" ] || return 0
 	[ -d "$OVERLAY" ] || { say "flash: $OVERLAY not found"; return 0; }
-	_c=$(find "$OVERLAY" -newer "$ST/stamp" ! -type d 2>/dev/null | wc -l)
+	# $(( )) drops the spaces that the BSD wc puts before the number (tests on macOS)
+	_c=$(( $(find "$OVERLAY" -newer "$ST/stamp" ! -type d 2>/dev/null | wc -l) ))
 	if [ "$_c" = "0" ]; then say "flash: no file of $OVERLAY changed since the trial started"
 	else
 		say "flash: $_c file(s) of $OVERLAY changed since the trial started (stock daemons or the trial):"
@@ -582,6 +583,11 @@ cmd_revert() {
 		sed -n '1!G;h;$p' "$ST/services" | while IFS= read -r s; do
 			[ -x "$T/etc/init.d/$s" ] && { say "  - restart $s (stock files)"; "$T/etc/init.d/$s" restart; }
 		done
+	fi
+	# crond keeps its working directory in the RAM copy of /etc once it has reloaded its tables
+	# (seen on the i29 on 2026-12-17): restart it so it reads the router's own /etc again.
+	if [ -x "$T/etc/init.d/cron" ] && ! grep -qx cron "$ST/services" 2>/dev/null; then
+		say "  - restart cron (leave the RAM copy of /etc)"; "$T/etc/init.d/cron" restart
 	fi
 	rm -rf "${R:?}"/b[0-9] "${R:?}/etc" "${R:?}/lib-extra"
 	rm -f "$ST/mounts" "$ST/mounts.rev" "$ST/blocks" "$ST/services"
