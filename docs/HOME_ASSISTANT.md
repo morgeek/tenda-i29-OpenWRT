@@ -1,5 +1,7 @@
 # Home Assistant & Grafana Integration — Tenda i29 V1.0 Pro
 
+> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (not implemented yet). The methods below are for the current Pro stack.
+
 ## 1. Prometheus + Grafana
 
 `/cgi-bin/metrics` is **fail-closed** (`401 Unauthorized` unless `/etc/i29pro_metrics.token` exists and matches the `Authorization: Bearer <TOKEN>` header; `?token=` query strings are rejected). Set your token in `/pro/` (*Admin & Security → Prometheus Token*) or inspect the auto-generated `/etc/i29pro_metrics.token` over SSH, then point Prometheus to `https://<ROUTER_IP>/cgi-bin/metrics`:
