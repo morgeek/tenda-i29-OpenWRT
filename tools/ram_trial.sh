@@ -584,6 +584,11 @@ cmd_revert() {
 			[ -x "$T/etc/init.d/$s" ] && { say "  - restart $s (stock files)"; "$T/etc/init.d/$s" restart; }
 		done
 	fi
+	# crond keeps its working directory in the RAM copy of /etc once it has reloaded its tables
+	# (seen on the i29 on 2026-12-17): restart it so it reads the router's own /etc again.
+	if [ -x "$T/etc/init.d/cron" ] && ! grep -qx cron "$ST/services" 2>/dev/null; then
+		say "  - restart cron (leave the RAM copy of /etc)"; "$T/etc/init.d/cron" restart
+	fi
 	rm -rf "${R:?}"/b[0-9] "${R:?}/etc" "${R:?}/lib-extra"
 	rm -f "$ST/mounts" "$ST/mounts.rev" "$ST/blocks" "$ST/services"
 	log "revert done"
