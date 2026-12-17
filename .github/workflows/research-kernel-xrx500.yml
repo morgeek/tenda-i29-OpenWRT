@@ -295,9 +295,9 @@ jobs:
           # What the main system is made of: one line per package of the guard image, largest first (size of the package file,
           # compressed: close to what it takes in the SquashFS). Where the next kilobytes for /overlay can come from.
           MF=$(ls "$OUT"/*tenda_i29-guard*.manifest 2>/dev/null | head -1)
-          # Access point (T34): no DHCP/DNS server and no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
+          # Access point (T34): no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
           [ -n "$MF" ] || echo "::warning::no manifest for the guard image: no package table"
-          for p in dnsmasq odhcpd-ipv6only ppp ppp-mod-pppoe; do
+          for p in ppp ppp-mod-pppoe; do
             [ -z "$MF" ] || ! grep -q "^$p " "$MF" || { echo "::error::$p is in the guard image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
           done
           if [ -n "$MF" ]; then

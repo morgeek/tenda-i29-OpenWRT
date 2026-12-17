@@ -114,7 +114,7 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
 
 ### The main image (`tenda_i29-guard`)
 
-Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus the router packages (below). Its device tree is `grx500_tenda_i29-guard.dts`, so the board name is
+Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (below). Its device tree is `grx500_tenda_i29-guard.dts`, so the board name is
 `tenda,i29-guard` and a sysupgrade image of the factory layout is refused. In it:
 
 - **Network:** the i29 stays an access point. Both sockets (`lan0` = LAN0/PoE, `lan1` = LAN1) are in `br-lan`, which takes its address by
@@ -124,11 +124,9 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus the router 
 - **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
 - **sysupgrade:** writes `firmware` (0x410000 to the end) on `tenda,i29-guard` only, and refuses on any other board.
 - **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
-- **No router packages (T34):** no `dnsmasq`, `odhcpd` or `ppp`. An access point behind the home router serves no address, no
-  name and no PPPoE, and the space is left to `/overlay`, for `/pro/` and its add-ons. The i29's own lookups (NTP, ACME, packages) go to
-  the DNS servers of its DHCP lease: without `dnsmasq`, OpenWrt's `/etc/init.d/boot` links `/tmp/resolv.conf` to them. `/pro/` already
-  shows `dnsmasq` as absent and refuses router mode on 6.12. The RAM test image keeps all three, to give a PC on a direct cable an address.
-  The research CI lists the packages of the main image by size in its summary, and fails if one of the four comes back.
+- **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`
+  and its add-ons. `dnsmasq` and `odhcpd` stay (maintainer, 2026-12-17): small, and needed for a router mode; their DHCP is off in
+  access point mode. The research CI lists the packages of the main image by size in its summary, and fails if `ppp` comes back.
 
 `test_main_image.py`, run by the research CI on the image it has just built:
 
