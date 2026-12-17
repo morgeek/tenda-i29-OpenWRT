@@ -106,9 +106,9 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
 
 1. ~~`i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's board files.~~ Done: package `i29-bootstate`, [`port/apply.sh`](../research/kernel-6.12/port/apply.sh).
 2. ~~A main image for this layout.~~ Done: the research CI builds `tenda_i29-guard` with the same kernel as `tenda_i29`, and
-   [`test_main_image.py`](../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. **Still missing in it: the i29's own Wi-Fi
-   firmware** (`*_gen6b*`, vendor files that cannot be published). The CI image carries the port's AX50 files; the i29 ones must be added on the PC
-   from the owner's factory image before `make_image.py`. Not written yet.
+   [`test_main_image.py`](../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. The CI image carries the AX50's Wi-Fi
+   firmware. Give it the i29's own files (vendor files, never published) on the PC, from the owner's factory image, before `make_image.py`:
+   `python3 tools/i29_wifi_fw.py image FACTORY.bin …guard-squashfs-sysupgrade.bin main-i29.bin`.
 3. First start on the board from RAM, with the UART, before any of this is written.
 4. The watchdog.
 

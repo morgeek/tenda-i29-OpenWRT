@@ -29,11 +29,13 @@ right command line, and the flash is not written. The emulator does not cover th
 
 ```sh
 mkdir -p ~/i29-tftp && cp …-tenda_i29-initramfs-kernel.bin ~/i29-tftp/i29-ram.bin
+python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi.cpio      # for the second start
 sudo ifconfig enX 192.168.2.2 netmask 255.255.255.0          # enX = the USB-C adapter
 sudo python3 -I tools/tftp_serve.py ~/i29-tftp               # leave it running
 screen -L /dev/cu.usbmodemXXXX 115200                        # another terminal; -L keeps a log
 ```
 
+`i29_wifi_fw.py` takes the nine files from your factory image, checks them, and needs `brew install squashfs`. The result holds vendor files: never publish it.
 Keep the log out of the repository: it holds the MAC address. macOS may ask whether Python may receive connections: accept.
 
 ## 3. Stop U-Boot, load, start
@@ -47,6 +49,19 @@ The prompt appears. Then, one line at a time (without the leading `#`):
 # setenv bootargs console=ttyLTQ0,115200 ethaddr=${ethaddr} mem=128M@512M panic=3
 # bootm 0x84000000
 ```
+
+**Second start, with Wi-Fi.** Do the first one without it: if something fails, one thing less to look at. Same steps, with the i29's own Wi-Fi firmware as a second file
+that Linux adds to its system (made in part 2):
+
+<!-- emu:wifi -->
+```uboot
+# tftpboot 0x84000000 i29-ram.bin
+# tftpboot 0xa5000000 i29-wifi.cpio
+# setenv bootargs console=ttyLTQ0,115200 ethaddr=${ethaddr} mem=128M@512M panic=3 rd_start=0x65000000 rd_size=0x${filesize}
+# bootm 0x84000000
+```
+
+The order matters: `${filesize}` is the size of the last file received. `0xa5000000` and `0x65000000` are the same memory, seen by U-Boot (uncached) and by Linux.
 
 - `tftpboot` must end with `Bytes transferred`, with the size of the file. Otherwise **do not type `bootm`**: see the table.
 - Always `0x84000000`. At U-Boot's default address the kernel would unpack over its own image.
@@ -81,7 +96,15 @@ cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input
 | `lan0` and `lan1`, `carrier` = 1 with a cable | Ethernet. The PHY firmware in the image is the i29's own, byte for byte |
 | `cal_wlan0.bin` present | Wi-Fi calibration read from the flash |
 
-**Wi-Fi will not work in this first start:** the image carries the AX50's Wi-Fi firmware, the i29 needs its own files (task T32). Errors from `wave600` are expected.
+**No Wi-Fi in the first start:** the image carries the AX50's Wi-Fi firmware. Errors from `wave600` are expected. In the second start, check that the i29's files arrived and were used:
+
+```sh
+dmesg | grep -i -E 'initramfs|initrd|wave600'
+ls -l /lib/firmware/ap_ram_gen6b*; iw dev; iw phy | grep -E 'Wiphy|MHz \[' | head
+```
+
+`Initrd extends beyond end of memory` or no `Unpacking initramfs` line: `rd_start` was mistyped. The driver has never run on this chip: that it loads its firmware
+is already a result. Do not expect a working access point.
 
 From this system: no `sysupgrade`, no `mtd`, no `firstboot`, no `i29-install`. Then cut the power, put the Mac's adapter away, and check that Tenda's
 system is back.

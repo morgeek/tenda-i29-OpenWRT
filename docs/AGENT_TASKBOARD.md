@@ -54,7 +54,9 @@ Then, for the first start of 6.12 (points 1 and 2 below):
 - **Watchdog:** neither U-Boot nor the first stage touches its registers, and 6.12 has no driver for it. It cannot interrupt the first start. A driver is wanted later, for the boot guard.
 - **Calibration:** extracted at boot from the read-only partition (PR #21).
 
-Next for the lead: T32 (the i29's own Wi-Fi firmware in a local image), the SoC temperature sensor (`grx500_hwmon` of the port refuses any board but the AX50), then the watchdog driver. Points 3 and 5 are done, except T28 to T30 and T32.
+- **T32, the i29's own Wi-Fi firmware:** `tools/i29_wifi_fw.py` takes it from the owner's factory image, checks it, and puts it in a built image without a rebuild, or in a second file for the RAM start. The nine real files were unpacked by a real 6.12 kernel (QEMU) over the AX50's.
+
+Next for the lead: the SoC temperature sensor (`grx500_hwmon` of the port refuses any board but the AX50), then the watchdog driver. Points 3 and 5 are done, except T28 to T30 and T32.
 
 ### Where the lead stopped (2026-12-16, evening)
 
@@ -140,7 +142,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router |
 | T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **open**, no router |
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router |
-| T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **open**, no router |
+| T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **open**, needs a Mac (no router) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.

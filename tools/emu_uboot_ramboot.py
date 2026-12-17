@@ -195,6 +195,30 @@ def test_ram(image):
     check(again.kernel == rec.KERNEL[:12], "power off and on: the stock kernel starts")
 
 
+def test_wifi(image):
+    """The second file: where it lands, and what Linux will make of rd_start and rd_size (CONFIG_EVA address map of the port)."""
+    print("=== RAM boot with the Wi-Fi firmware as a second file")
+    cpio = b"070701" + random.randbytes(1_866_746)
+    flash = factory_flash()
+    b = Console(flash, {"i29-ram.bin": image, "i29-wifi.cpio": cpio})
+    for command in doc_commands("wifi"):
+        print("  # " + command)
+        b.type(command)
+    size, load = struct.unpack(">II", image[12:20])
+    raw = struct.unpack("<Q", image[69:77])[0]
+    line = b.getenv(b"bootargs").decode()
+    start, length = (int(re.search(r"\b%s=(0x[0-9a-fA-F]+)" % k, line)[1], 16) for k in ("rd_start", "rd_size"))
+    phys = start - 0x60000000                        # PAGE_OFFSET 0x60000000 is the first byte of RAM
+    check(b.kernel is not None and length == len(cpio), "U-Boot starts the kernel; rd_size = %d, the size of the second file" % length)
+    check(phys & 0xfff == 0 and b.rd(phys, length) == cpio, "rd_start, as Linux translates it, is where the second file is")
+    uncached = [c for c in doc_commands("wifi") if "wifi.cpio" in c][0].split()[1]
+    check(int(uncached, 16) >> 29 == 5, "it is written uncached (%s): Linux sees this memory at another physical address" % uncached)
+    check((load & 0x1fffffff) + raw + 0x400000 + 0x1A00000 + 0x2000 <= phys and phys + length <= RAM_END,
+          "clear of the kernel, of the 26 MiB that Linux reserves after it before it protects this file, and of U-Boot")
+    check((0x84000000 & 0x1fffffff) + 64 + size <= phys, "the first file ends before it")
+    check(not b.ops, "flash not written")
+
+
 def test_trouble(image):
     print("=== when something goes wrong: back at the prompt, flash untouched")
     fetch = [c for c in doc_commands("ram") if c.startswith("tftpboot")][0]
@@ -255,6 +279,7 @@ if __name__ == "__main__":
     img = open(image_path, "rb").read() if image_path else synthetic()
     test_ram(img)
     small = rec.make_uimage(b"LINUX-6.12" + random.randbytes(300_000))
+    test_wifi(img)
     test_trouble(small)
     test_restore()
     print("\n%s" % ("ALL OK" if not rec.failures else "%d FAILURE(S)" % len(rec.failures)))

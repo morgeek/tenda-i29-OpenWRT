@@ -12,6 +12,7 @@ mtd_backups*/
 # Build artifacts
 .work/
 *.sqsh
+*.cpio
 *.payload
 __pycache__/
 *.pyc
