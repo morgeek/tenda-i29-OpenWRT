@@ -520,7 +520,8 @@ cmd_start() { # $1 = block
 flash_changes() {
 	[ -f "$ST/stamp" ] || return 0
 	[ -d "$OVERLAY" ] || { say "flash: $OVERLAY not found"; return 0; }
-	_c=$(find "$OVERLAY" -newer "$ST/stamp" ! -type d 2>/dev/null | wc -l)
+	# $(( )) drops the spaces that the BSD wc puts before the number (tests on macOS)
+	_c=$(( $(find "$OVERLAY" -newer "$ST/stamp" ! -type d 2>/dev/null | wc -l) ))
 	if [ "$_c" = "0" ]; then say "flash: no file of $OVERLAY changed since the trial started"
 	else
 		say "flash: $_c file(s) of $OVERLAY changed since the trial started (stock daemons or the trial):"
