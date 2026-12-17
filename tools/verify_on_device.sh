@@ -126,6 +126,14 @@ else
 	iptables -S input_rule 2>/dev/null | grep -q 'i29_ratelimit' && ok "i29_ratelimit hooked into input_rule" || ko "i29_ratelimit not referenced from input_rule"
 fi
 
+# The rules above are IPv4 only and the stock system has no ip6tables: nothing may listen on IPv6.
+# BusyBox netstat does not show these sockets, /proc/net/tcp6 does (state 0A = LISTEN).
+V6=""
+for p in 0016:22 0050:80 01BB:443; do
+	grep -qE "^ *[0-9]+: [0-9A-F]{32}:${p%%:*} [0-9A-F]+:0000 0A " /proc/net/tcp6 2>/dev/null && V6="$V6 ${p#*:}"
+done
+[ -z "$V6" ] && ok "SSH and web UI do not listen on IPv6" || warn "listening on IPv6, where no rule filters it: port(s)$V6"
+
 # ------------------------------------------------------------------ web / TLS
 section "Web UI / TLS"
 [ "$(uci -q get uhttpd.main.ubus_prefix)" = "/ubus" ] && ok "uhttpd /ubus prefix" || ko "uhttpd ubus_prefix is not /ubus"

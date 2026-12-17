@@ -233,4 +233,4 @@ A timer would have restored the old rules after four minutes without a confirmat
 
 **What it protects:** today every active interface (both sockets and both Wi-Fi bands) is in `br-lan`, so nothing changes day to day. The rules matter once a guest network or the router mode adds another interface.
 
-**Not covered: IPv6.** `dropbear` also listens on IPv6, the rules are IPv4 only, and the stock system has no `ip6tables`. Password login over SSH is off, so a key is still required.
+**IPv6, closed on 2026-12-17 (T31).** The rules are IPv4 only and the stock system has no `ip6tables`, so nothing may listen on IPv6. `uhttpd` never did. `dropbear` did: its init script now passes `-p 0.0.0.0:22` when no `Interface` is set. `verify_on_device.sh` checks ports 22, 80 and 443. The price: the i29 can no longer be reached over its IPv6 link-local address. [Report](HOSTAPD_IPV6_2026-12-17.md#2-ssh-over-ipv6-t31).
