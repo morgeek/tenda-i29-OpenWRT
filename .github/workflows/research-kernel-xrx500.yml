@@ -16,6 +16,9 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # Run 7+: one build, with the configuration that fits: -Os, OpenWrt's small_flash feature and
 #     research/kernel-6.12/config-i29-trim. The kernel is then given to the real i29 U-Boot in an
 #     emulator (tools/emu_uboot_kernel.py).
+# Run 10+: two devices from the same kernel (research/kernel-6.12/port/apply.sh): tenda_i29 (factory layout,
+#     RAM tests only) and tenda_i29-guard, the main image that i29-install puts behind the boot guard. The guard
+#     image is installed on a simulated factory flash and started by the real U-Boot (antibrick/test_main_image.py).
 #
 # The job FAILS if the kernel is over 2 MiB, or if U-Boot refuses it.
 # It also FAILS if the Wi-Fi or PAE offload modules are missing: a kernel without them is not a
@@ -23,6 +26,9 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 on:
   workflow_dispatch:
   push:
+    branches: [fix/audit-p0]
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py']
+  pull_request:
     branches: [fix/audit-p0]
     paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py']
 
@@ -86,27 +92,23 @@ jobs:
           grep -n -A3 'DEVICE_PACKAGES' target/linux/lantiq/image/xrx500.mk
           tail -12 "$CFG"
 
-      - name: Add the research Device/tenda_i29 (DTS, image recipe, board.d)
+      - name: Add the i29 devices (device trees, image recipes, board files, i29-bootstate, sysupgrade)
         working-directory: port
         run: |
-          cp ../i29/research/kernel-6.12/grx500_tenda_i29.dts target/linux/lantiq/files/arch/mips/boot/dts/lantiq/
-          cat ../i29/research/kernel-6.12/xrx500-tenda_i29.mk >> target/linux/lantiq/image/xrx500.mk
-          NET=target/linux/lantiq/xrx500/base-files/etc/board.d/02_network
-          # Two sockets: "wan" = GSWIP-R port 1 (uplink), "lan" = GSWIP-L port 5 (PoE-in).
-          sed -i 's/^\t\*)$/\ttenda,i29)\n\t\tucidef_set_interfaces_lan_wan "lan" "wan"\n\t\t;;\n\t*)/' "$NET"
-          # Same MAC source as the AX50: ethaddr on the U-Boot cmdline, else ubootconfigA/B.
-          sed -i '/^xrx500_setup_macs/,$ s/^\ttplink,archer-ax50-v1)$/\ttplink,archer-ax50-v1|tenda,i29)/' "$NET"
-          grep -n 'tenda,i29' "$NET"
-          [ "$(grep -c 'tenda,i29' "$NET")" = 2 ] || { echo "::error::board.d patch did not apply"; exit 1; }
-          tail -22 target/linux/lantiq/image/xrx500.mk
+          sh ../i29/research/kernel-6.12/port/apply.sh . ../i29
+          tail -36 target/linux/lantiq/image/xrx500.mk
+          git status --short
 
-      - name: Configure lantiq/xrx500 (research Device/tenda_i29)
+      - name: Configure lantiq/xrx500 (Device/tenda_i29 and Device/tenda_i29-guard, one kernel)
         working-directory: port
         run: |
           cat > .config <<'EOF'
           CONFIG_TARGET_lantiq=y
           CONFIG_TARGET_lantiq_xrx500=y
-          CONFIG_TARGET_lantiq_xrx500_DEVICE_tenda_i29=y
+          CONFIG_TARGET_MULTI_PROFILE=y
+          CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+          CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_tenda_i29=y
+          CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_tenda_i29-guard=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           # CONFIG_KERNEL_KALLSYMS is not set
           # CONFIG_KERNEL_DEBUG_FS is not set
@@ -118,7 +120,10 @@ jobs:
           CONFIG_PACKAGE_kmod-nft-offload=y
           EOF
           make defconfig
-          grep -q '^CONFIG_TARGET_lantiq_xrx500_DEVICE_tenda_i29=y' .config || { echo "::error::tenda_i29 device not selected"; exit 1; }
+          for d in tenda_i29 tenda_i29-guard; do
+            grep -q "^CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_$d=y" .config || { echo "::error::$d device not selected"; exit 1; }
+          done
+          grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
 
       - name: Build tools, toolchain, kernel, packages and images
@@ -171,7 +176,7 @@ jobs:
         run: |
           KDIR=$(ls -d build_dir/target-*/linux-lantiq_xrx500 | head -1)
           LDIR=$(ls -d "$KDIR"/linux-6.12* | head -1)
-          DTB=$(ls "$KDIR"/image-*.dtb | head -1)
+          DTB=$(ls "$KDIR"/image-grx500_tenda_i29.dtb | head -1)
           cp "$DTB" "$RUNNER_TEMP/board.dtb"
           pct() { awk -v s="$1" -v p="$I29_KERNEL_PART" 'BEGIN { printf "%.1f %%", 100 * s / p }'; }
           # Same recipe as the image: kernel-bin | append-dtb | lzma (-lc1 -lp2 -pb2) | uImage (64 B header)
@@ -229,7 +234,7 @@ jobs:
             echo "| Image | Bytes | Limit | Use |"
             echo "|---|---:|---:|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          SU=$(ls "$OUT"/*tenda_i29*sysupgrade.bin 2>/dev/null | head -1)
+          SU=$(ls "$OUT"/*tenda_i29-squashfs-sysupgrade.bin 2>/dev/null | head -1)
           if [ -n "$SU" ]; then
             sz=$(stat -c %s "$SU")
             echo "| sysupgrade | $sz | 14336 KiB ($(pct "$sz" 14680064)) | flash layout 0x100000..0xF00000 |" >> "$GITHUB_STEP_SUMMARY"
@@ -244,7 +249,7 @@ jobs:
             echo "| rootfs squashfs (i29 package set) | $sz | | stock rootfs area is 12 MiB |" >> "$GITHUB_STEP_SUMMARY"
             echo "::notice title=i29 rootfs squashfs::$sz B ($(pct "$sz" 12582912) of 12 MiB)"
           fi
-          IR=$(ls "$OUT"/*tenda_i29*initramfs-kernel.bin 2>/dev/null | head -1)
+          IR=$(ls "$OUT"/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
           if [ -n "$IR" ]; then
             sz=$(stat -c %s "$IR")
             # Uncompressed size decides where U-Boot may load it: bootm unpacks to 0xa0020000 and
@@ -263,11 +268,20 @@ jobs:
             echo "| initramfs uImage | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=i29 initramfs image::not built"
           fi
-          K=$(find build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29*kernel.bin' ! -name '*initramfs*' 2>/dev/null | head -1)
+          K=$(find build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29-kernel.bin' 2>/dev/null | head -1)
           if [ -n "$K" ]; then
             sz=$(stat -c %s "$K")
             echo "| kernel uImage (built by OpenWrt) | $sz | 2 MiB ($(pct "$sz" "$I29_KERNEL_PART")) | flash_flash reads a fixed 2 MiB |" >> "$GITHUB_STEP_SUMMARY"
             echo "::notice title=i29 kernel uImage (OpenWrt build)::$sz B = $(pct "$sz" "$I29_KERNEL_PART") of 2 MiB"
+          fi
+          GU=$(ls "$OUT"/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          if [ -n "$GU" ]; then
+            sz=$(stat -c %s "$GU")
+            echo "| guard layout sysupgrade (main system) | $sz | 12224 KiB ($(pct "$sz" 12517376)) | flash 0x410000..end, behind the boot guard |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 main image, guard layout::$sz B = $(pct "$sz" 12517376) of the 12,224 KiB main area"
+          else
+            echo "| guard layout sysupgrade | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=i29 main image, guard layout::not built"
           fi
           mkdir -p "$RUNNER_TEMP/images"
           cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
@@ -275,7 +289,7 @@ jobs:
 
       - name: Gate - the kernel fits 2 MiB and the real i29 U-Boot loads it from flash
         run: |
-          K=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29*kernel.bin' ! -name '*initramfs*' | head -1)
+          K=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29-kernel.bin' | head -1)
           [ -n "$K" ] || { echo "::error::no i29 kernel image"; exit 1; }
           sz=$(stat -c %s "$K")
           [ "$sz" -le "$I29_KERNEL_PART" ] || { echo "::error::kernel $sz B: over by $(( sz - I29_KERNEL_PART )) B"; exit 1; }
@@ -285,6 +299,20 @@ jobs:
           timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_kernel.py "$K" | tee "$RUNNER_TEMP/boot.txt"
           { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
+
+      - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
+        run: |
+          GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          [ -n "$GU" ] || { echo "::error::no main image for the guard layout (tenda_i29-guard)"; exit 1; }
+          sudo apt-get install -y -qq --no-install-recommends gcc-mips-linux-gnu squashfs-tools || \
+            { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends gcc-mips-linux-gnu squashfs-tools; }
+          python3 -m venv "$RUNNER_TEMP/venv-guard"
+          "$RUNNER_TEMP/venv-guard/bin/pip" -q install unicorn==2.0.1.post1 setuptools==75.6.0
+          sh i29/research/kernel-6.12/antibrick/build.sh "$RUNNER_TEMP/guard"
+          set -o pipefail
+          (cd i29/research/kernel-6.12/antibrick && timeout 1800 "$RUNNER_TEMP/venv-guard/bin/python" test_main_image.py "$RUNNER_TEMP/guard/guard.img" "$GITHUB_WORKSPACE/$GU") | tee "$RUNNER_TEMP/main.txt"
+          { echo; echo "## Main image of the guard layout: installed, then started by the real U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/main.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
 
       - name: Upload kernel configs and package list (research artifact)
         if: always()

@@ -104,7 +104,35 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
 
 ## Left to do
 
-1. `i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's `board.d/02_network`.
-2. A main image for this layout: the CI builds the factory-layout one only. `i29-install` was tested with stand-in kernels and file systems of realistic sizes.
+1. ~~`i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's board files.~~ Done: package `i29-bootstate`, [`port/apply.sh`](../research/kernel-6.12/port/apply.sh).
+2. ~~A main image for this layout.~~ Done: the research CI builds `tenda_i29-guard` with the same kernel as `tenda_i29`, and
+   [`test_main_image.py`](../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. **Still missing in it: the i29's own Wi-Fi
+   firmware** (`*_gen6b*`, vendor files that cannot be published). The CI image carries the port's AX50 files; the i29 ones must be added on the PC
+   from the owner's factory image before `make_image.py`. Not written yet.
 3. First start on the board from RAM, with the UART, before any of this is written.
 4. The watchdog.
+
+### The main image (`tenda_i29-guard`)
+
+Same kernel and packages as `tenda_i29`, plus `i29-bootstate`. Its device tree is `grx500_tenda_i29-guard.dts`, so the board name is
+`tenda,i29-guard` and a sysupgrade image of the factory layout is refused. In it:
+
+- **Network:** the i29 stays an access point. Both sockets (`lan0` = LAN0/PoE, `lan1` = LAN1) are in `br-lan`, which takes its address by
+  **DHCP**: on the home network `192.168.1.1` is often the box. No `wan`, so no firewall zone that refuses SSH. The factory-layout image used
+  for RAM tests answers at `192.168.1.1` on LAN1 only, for a PC on a direct cable; LAN0 stays out of it.
+- **MAC:** `ethaddr` of U-Boot, which the guard passes on the command line.
+- **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
+- **sysupgrade:** writes `firmware` (0x410000 to the end) on `tenda,i29-guard` only, and refuses on any other board.
+- **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
+
+`test_main_image.py`, run by the research CI on the image it has just built:
+
+| Check | How |
+|---|---|
+| Kernel, SquashFS and end marker where the guard, mtdsplit and `make_image.py` look; kernel ≤ 4 MiB; first install ≤ 9 MiB | the image itself |
+| `supported_devices` is `tenda,i29-guard` only | sysupgrade metadata |
+| Partitions of `layout.h`, read-only below 4 MiB, 128 MiB of RAM | the device tree appended to the real kernel, the one Linux will use |
+| `i29-state`, `i29-confirm` enabled at boot, board files for `tenda,i29-guard` | the SquashFS |
+| Installed by the code of `i29-install` on a simulated factory flash, then the real U-Boot starts the guard, which starts main: the real kernel unpacked byte-identical, command line `... i29.boot=main i29.why=normal`, one attempt counted | emulator of `test_guard.py` |
+
+Not proven: that this kernel runs on the board.

@@ -301,14 +301,14 @@
 
 			port@1 {
 				reg = <1>;
-				label = "wan"; /* uplink socket */
+				label = "lan0"; /* LAN0/PoE socket: the only cable of an i29 wired as usual (UART_AND_PORTS_2026-12-16.md) */
 				phy-mode = "rgmii"; /* TODO verify: AX50 value; i29 uses internal GPHY? */
 				phy-handle = <&phy1>;
 			};
 
 			port@5 {
 				reg = <5>;
-				label = "lan"; /* PoE-in socket */
+				label = "lan1"; /* LAN1 socket, the one U-Boot brings up */
 				phy-mode = "gmii";
 				phy-handle = <&phy5>;
 			};

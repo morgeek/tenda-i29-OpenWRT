@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Adds the two i29 devices to a checkout of the community xrx500 port (Linux 6.12). Used by the research CI; can be run by hand.
+#   sh apply.sh <port checkout> <this repository>
+#
+#   tenda_i29        factory flash layout. Only for tests from RAM (initramfs): never flashed.
+#   tenda_i29-guard  layout of the boot guard (antibrick/layout.h): the main image that i29-install puts at 0x410000.
+#
+# Fails if the port has changed in a way the edits below do not expect: a half-applied port would build an image that
+# looks right and is not.
+set -eu
+port=$(cd "$1" && pwd)
+repo=$(cd "$2" && pwd)
+k=$repo/research/kernel-6.12
+lantiq=$port/target/linux/lantiq
+bf=$lantiq/xrx500/base-files
+fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
+
+# Device trees and image recipes
+cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
+cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"
+
+# Boot attempts shared with the guard: i29-state and i29-confirm, in the guard image only (DEVICE_PACKAGES)
+mkdir -p "$port/package/i29-bootstate/files"
+cp "$k/antibrick/main/Makefile" "$port/package/i29-bootstate/"
+cp "$k/antibrick/i29-state" "$k/antibrick/main/i29-confirm.init" "$port/package/i29-bootstate/files/"
+
+# Network. The i29 stays an access point (maintainer, 2026-12-16): no wan and no firewall zone that refuses SSH.
+# The guard image is installed on the home network, where 192.168.1.1 is often the box: both sockets in br-lan, address
+# by DHCP (the rescue system keeps 192.168.2.1). The RAM test image answers at 192.168.1.1 on LAN1 only, for a PC on a
+# direct cable (the socket U-Boot's TFTP uses): LAN0/PoE, on the home network, stays out of it so as not to clash with
+# the box.
+net=$bf/etc/board.d/02_network
+[ "$(grep -c '^	\*)$' "$net")" = 1 ] || fail "02_network: no single default case"
+sed -i 's/^\t\*)$/\ttenda,i29)\n\t\tucidef_set_interface_lan "lan1"\n\t\t;;\n\ttenda,i29-guard)\n\t\tucidef_set_interface_lan "lan0 lan1" "dhcp"\n\t\t;;\n\t*)/' "$net"
+# MAC: ethaddr on the command line (the guard passes U-Boot's), as on the AX50. LAN only: there is no wan.
+grep -q '^xrx500_setup_macs' "$net" || fail "02_network: xrx500_setup_macs not found"
+sed -i '/^xrx500_setup_macs/,$ s/^\tesac$/\ttenda,i29|tenda,i29-guard)\n\t\tlabel_mac=$(grep -o '"'"'ethaddr=[0-9a-fA-F:]*'"'"' \/proc\/cmdline 2>\/dev\/null | cut -d= -f2)\n\t\tlan_mac="$label_mac"\n\t\t;;\n\tesac/' "$net"
+[ "$(grep -c 'tenda,i29' "$net")" = 3 ] || fail "02_network: the i29 cases did not apply"
+
+# Wi-Fi calibration: same container as the AX50 (gzip, tar, wlanconfig.gz, cal_wlan0.bin) in the "calibration" partition.
+# Read only. Checked on the i29's own mtd4 dump by tools/wav600_cal_check (T25).
+cal=$bf/lib/preinit/15_extract_wifi_caldata.sh
+sed -i 's/^\ttplink,archer-ax50-v1)$/\ttplink,archer-ax50-v1|tenda,i29|tenda,i29-guard)/' "$cal"
+grep -q 'tenda,i29-guard)$' "$cal" || fail "15_extract_wifi_caldata.sh: the i29 case did not apply"
+
+# sysupgrade: the port has no platform.sh for xrx500. Only the guard layout may be upgraded from Linux.
+up=$bf/lib/upgrade/platform.sh
+[ ! -e "$up" ] || fail "the port has its own $up now: merge the i29 case into it"
+mkdir -p "$(dirname "$up")"
+cp "$k/antibrick/main/platform.sh" "$up"
+
+# Files of the Pro stack for 6.12 (research/kernel-6.12/files/, when present): OpenWrt puts files/ into every image.
+if [ -d "$k/files" ]; then
+	mkdir -p "$port/files"
+	cp -a "$k/files/." "$port/files/"
+fi
+
+echo "port/apply.sh: tenda_i29 and tenda_i29-guard added to $port"

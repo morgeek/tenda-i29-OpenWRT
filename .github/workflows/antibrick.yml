@@ -14,6 +14,7 @@ on:
       - 'research/kernel-6.12/antibrick/**'
       - 'research/kernel-6.12/*.dts'
       - 'research/kernel-6.12/*.mk'
+      - 'research/kernel-6.12/port/**'
       - 'tools/emu_uboot*.py'
       - '.github/workflows/antibrick.yml'
   pull_request:
@@ -22,6 +23,7 @@ on:
       - 'research/kernel-6.12/antibrick/**'
       - 'research/kernel-6.12/*.dts'
       - 'research/kernel-6.12/*.mk'
+      - 'research/kernel-6.12/port/**'
       - 'tools/emu_uboot*.py'
       - '.github/workflows/antibrick.yml'
 
@@ -44,6 +46,8 @@ jobs:
         run: |
           python3 test_layout.py
           shellcheck -S warning -e SC2154,SC3043 i29-state build.sh rescue/init rescue/udhcpc.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh install/build.sh
+          shellcheck -S warning -e SC2154,SC3043 ../port/apply.sh
+          shellcheck -s sh -S warning -e SC2034 main/platform.sh main/i29-confirm.init   # sourced by sysupgrade and rc.common
           sh build.sh "$RUNNER_TEMP/out"
           "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
           "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
