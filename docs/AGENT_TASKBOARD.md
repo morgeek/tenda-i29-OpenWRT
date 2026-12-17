@@ -31,7 +31,7 @@ Optional, with the maintainer at the router: the button test at the end of [`ANT
 
 Everything is pushed. Done today: boot guard, rescue system and installer ([`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md)), rehearsal of T15, 50 MB saved in the 6.12 Wi-Fi driver. None of it has run on the i29.
 
-**Maintainer, 2026-12-16:** no SOIC-8 clip for now; a UART is being looked into, not decided. With a UART, U-Boot's console can start 6.12 from RAM and rewrite everything above U-Boot over the PoE socket, so the clip is not required.
+**Maintainer, 2026-12-16:** no SOIC-8 clip for now; a UART is being looked into, not decided. With a UART, U-Boot's console can start 6.12 from RAM and rewrite everything above U-Boot over the LAN1 socket, so the clip is not required.
 
 Next for the lead, in this order, all without the router:
 
@@ -192,4 +192,4 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Check that a test can fail.** The Wi-Fi isolation tests were run against a sabotaged driver before they were trusted.
 - **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it (redacted `mtd2`/`mtd3` have invalid CRCs).
 - **Orphan libraries** listed in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6 are **not** in `PURGE_PATHS` yet: each one needs a consumer check first.
-- **Running `tools/tenda_probe*.py` on the PoE socket is a maintainer action:** once the router acks, it waits in upgrade mode until it is power-cycled.
+- **Running `tools/tenda_probe*.py` on the LAN1 socket is a maintainer action:** once the router acks, it waits in upgrade mode until it is power-cycled.

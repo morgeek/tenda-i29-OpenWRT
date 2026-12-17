@@ -14,7 +14,7 @@
 >
 > What remains to boot a test kernel from RAM: a UART console (`tftpboot 0x84000000 …` then `bootm`, no flash
 > write at all), or a kernel module that starts another kernel from Linux (not studied yet). The facts in §1
-> about `bootm`, load addresses and the PoE socket stay valid.
+> about `bootm`, load addresses and the LAN1 socket stay valid.
 
 Former status: prepared, never run. Every step that writes flash is a **maintainer decision** (AGENTS.md;
 `KERNEL_FEASIBILITY_G1.md` next-steps row 8). Nothing here flashes a kernel: the test kernel only
@@ -29,20 +29,20 @@ probes", item 1), `UBOOT_RECOVERY_G2.md`, `research/kernel-6.12/README.md`.
 |---|---|
 | `bootcmd=run flash_flash`, `bootdelay=5`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66` | env dump, `mtd2` copy 1 (flag `0x12`, the one U-Boot uses) |
 | U-Boot's redundant env = `mtd2` + `0x2000`, boolean flags; `mtd3` unused | `env_relocate_spec` @ `0xa040e8c0` (§3.1) |
-| U-Boot brings up only switch L: **the PoE socket (`eth0_4`)** carries TFTP | T21 live test, `CONTROL_SURFACE_MAP.md` |
+| U-Boot brings up only switch L: **the LAN1 socket (`eth0_4`)** carries TFTP | T21 live test, `CONTROL_SURFACE_MAP.md` |
 | A failed `tftpboot` returns an error to the hush shell (≈ 50 s, no retry), so `;` continues | `netboot_common` @ `0xa0405358` |
 | `bootm` rejects a bad header/CRC and returns; a decompression error **reboots** (`do_reset`) | `do_bootm_states` @ `0xa040d158` |
 | `CONFIG_SYS_BOOTM_LEN` = 64 MiB; **no overlap check** | `0xa040cdf0`; no "overlap" string |
 | Test images must be loaded at **`0x84000000`**, not `loadaddr` `0x80800000` | the kernel unpacks to `0xa0020000`; ≥ `0x7E0000` unpacked bytes would overwrite the image |
 | Watchdogs are armed by Linux, not U-Boot. The 6.12 test kernel has no grx500 watchdog driver, so nothing resets it | `KERNEL_FEASIBILITY_G1.md` item 2 |
-| The 6.12 image's network: `lan` = PoE socket (GSWIP-L port 5), OpenWrt default `192.168.1.1/24` on `br-lan` | `research/kernel-6.12/` (board.d) |
+| The 6.12 image's network: `lan` = LAN1 socket (GSWIP-L port 5), OpenWrt default `192.168.1.1/24` on `br-lan` | `research/kernel-6.12/` (board.d) |
 
 ## 2. Prerequisites
 
 1. **SPI backup (axis A1), recommended first.** Clip, two identical `flashrom -r` reads, SHA-256
    kept off-repo. With it, a corrupt environment is recoverable even without UART.
-2. A PC with **static `192.168.1.66/24`** on the **PoE socket** (through the PoE injector's data
-   port). TFTP server serving one file, e.g. `test.uImage`.
+2. A PC with **static `192.168.1.66/24`** on the **LAN1 socket** (plain cable; LAN0 stays on the
+   PoE injector, for power). TFTP server serving one file, e.g. `test.uImage`.
 3. Test images:
    - **stage 1:** the stock kernel itself. The bytes `0x40..0x200040` of the factory `.bin` are a
      standard uImage. This proves the loop with a kernel known to work.
@@ -104,7 +104,7 @@ After it, copy 2 holds the new value with flag `1` and copy 1 is marked `0`. Che
 ### 3.5 Stage 2: Linux 6.12 initramfs from RAM
 - Serve the 6.12 initramfs image as `test.uImage` and power-cycle.
 - Expected, without UART:
-  - `ping 192.168.1.1` answers through the PoE socket (DSA `lan`, `br-lan`);
+  - `ping 192.168.1.1` answers through the LAN1 socket (DSA `lan`, `br-lan`);
   - `ssh root@192.168.1.1` (OpenWrt initramfs default, empty password).
 - Collect, then copy to the PC: `dmesg`, `cat /proc/mtd`, `cat /proc/cmdline`, `lspci -nn`,
   `ls /sys/class/net`, `cat /proc/meminfo`, `cat /sys/kernel/debug/gpio` if available.

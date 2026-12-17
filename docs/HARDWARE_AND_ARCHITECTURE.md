@@ -37,8 +37,8 @@ Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` 
 
 ## 3. Ethernet Switch Hardware Split & Acceleration
 
-- **`eth1` (`gswr`, `switch_cli dev=1 nPortId=15`):** Primary Gigabit port, trunk-capable (`qvlan.sh`).
-- **`eth0_4` (`gswl`, `switch_cli dev=0 nPortId=5`):** Secondary Ethernet port.
+- **`eth1` (`gswr`, `switch_cli dev=1 nPortId=15`):** LAN0/PoE socket. Primary Gigabit port, trunk-capable (`qvlan.sh`).
+- **`eth0_4` (`gswl`, `switch_cli dev=0 nPortId=5`):** LAN1 socket. Secondary Ethernet port.
   - Note: `switch_cli ... GSW_PORT_LINK_CFG_GET` outputs **`eLink: 0` when link is UP** and `1` when DOWN.
 - **Intel PPA Offload (`ppa_api.ko`, `ltq_mpe_hal_drv.ko`, `ltq_pae_hal.ko`, `ltq_tmu_hal_drv.ko`):**
   - Hardware LAN & WAN flow acceleration active (`2048` LAN + `2048` WAN entries, verified `0` collisions on live hardware).
@@ -68,7 +68,7 @@ chip in dual PCI mode**: both `phy0` and `phy1` hang off `0000:01:00.0`, per the
 
 ## 5. Recovery & Safety Interfaces
 
-- **Serial Console:** `ttyLTQ0` (`115200 8N1`, 3.3 V USB-TTL, TX/RX/GND only — never connect VCC) on candidate header **`J4`** (see [`i29-pcb-photos/`](../i29-pcb-photos/)).
+- **Serial Console:** `ttyLTQ0` (`115200 8N1`, 3.3 V USB-TTL, TX/RX/GND only — never connect VCC) on the 4 pads of **`J1`** ([pinout](UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) (see [`i29-pcb-photos/`](../i29-pcb-photos/)).
 - **Pre-boot `TENDA_UPGRADE` Listener (`net_loop(14)`):** Before booting the kernel, U-Boot (`2016.07-INTEL-v-3.1.177`) listens on Ethernet (`GRX500-Switch`) for custom L2 frames (`0x5151` `"TENDA_UPGRADE"` / `0x5252` data), verifies `0x48844884` via `check_boot_head`, and flashes `0x100000` (`0xC00000` erase when `restore_flag == 0`, `0xE00000` erase when `restore_flag != 0` — leaving `0xF00000..0xFFFFFF` untouched; see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](./FLASH_LAYOUT_AND_UBOOT_NOTES.md)).
 - **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.2.1`, `serverip=192.168.2.2` (built-in values; UART console only), macros `update_kernel` / `update_rootfs`. Always split a full `.bin` into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before TFTP flashing `rootfs`.
 - **OpenWrt Failsafe:** 2-second boot window (`192.168.1.1/24`) via `reset` button or serial console (`firstboot -y && reboot`).

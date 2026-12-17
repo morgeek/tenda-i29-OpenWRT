@@ -11,7 +11,7 @@ never reach do_flash / "sf erase" because of it.
 Side effect when ACKed: U-Boot stays in upgrade mode (no boot), ends in
 "Upgrade overtime" then LED on -> MANUAL POWER CYCLE required afterwards.
 
-U-Boot only listens on the PoE socket (eth0_4, internal L switch); the uplink
+U-Boot only listens on the LAN1 socket (eth0_4, internal L switch); the LAN0/PoE
 socket (eth1) is dead under U-Boot. See docs/UBOOT_RECOVERY_G2.md.
 
 Needs root or CAP_NET_RAW. Docker example:

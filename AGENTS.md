@@ -37,6 +37,6 @@ Technical rules and verified invariants for any contributor or AI agent working 
 
 ## Recovery Paths
 
-- **UART serial:** `ttyLTQ0`, `115200 8N1`, 3.3 V USB-TTL (`J4` candidate pads shown in `i29-pcb-photos/6_i29_candidate_header_J4.jpg`).
+- **UART serial:** `ttyLTQ0`, `115200 8N1`, 3.3 V USB-TTL (4 pads of `J1`: pad 1 = GND, pad 4 = 3.3 V, never connected; pads 2 and 3 = TX/RX, not told apart yet: [`docs/UART_AND_PORTS_2026-12-16.md`](docs/UART_AND_PORTS_2026-12-16.md)).
 - **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.2.1`, `serverip=192.168.2.2` (built-in values: U-Boot ignores the flash environment except `ethaddr`), **needs the UART console**; split original firmware into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before flashing via `update_kernel` / `update_rootfs`.
 - **OpenWrt Failsafe:** 2-second boot window via `reset` button or serial (`192.168.1.1/24`), then `firstboot -y && reboot`.

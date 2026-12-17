@@ -12,7 +12,7 @@ each one corrects the previous ones.
 | Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware.** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. Several SSIDs per radio: written and tested on a fake firmware (patch 0002) |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
 | Kernel size | **Solved off-device (2026-12-15): 1,878,554 B, 218,598 B free.** U-Boot's `flash_flash` is a **fixed 2 MiB read** from `0x100000` ([`T21_findings.md`](raw/2026-12-14/T21_findings.md)) and cannot be changed. The kernel now fits it, and the real U-Boot unpacks it byte-identical in the emulator ([`tools/emu_uboot_kernel.py`](../tools/emu_uboot_kernel.py)) | The drivers still missing from the device tree (watchdog, thermal) will use part of the margin. Nothing has run on hardware |
-| Recovery without UART | Listener proven statically and by emulation, PoE socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
+| Recovery without UART | Listener proven statically and by emulation, LAN1 socket only; TFTP-with-fallback boot analysed | Live handshake not yet obtained; **SPI clip backup (A1)** is the real safety net |
 | i29 DTS | First device tree written and built (`research/kernel-6.12/grx500_tenda_i29.dts`) | Untested. Port mapping (switch L/R, GPHY mux) differs from the AX50 |
 
 **Protocol comparison** (details in [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) §5–§7):
@@ -33,7 +33,7 @@ which needs a UART console, the listener or a loader started from Linux, and a f
 |---|---|---|---|
 | 1 | **SPI backup** (SOIC-8 clip, axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)) | Maintainer | Recommended before any write |
 | 2 | **RAM boot of a test kernel.** The environment method is dead. Left: UART console, or a module that starts a kernel from Linux (own modules do load, `src/kmod/i29_hello`) | Lead (study), maintainer (UART) | Open |
-| 3 | **Listener handshake** through the PoE socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Static analysis and emulation done |
+| 3 | **Listener handshake** through the LAN1 socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Static analysis and emulation done |
 | 4 | **Wi-Fi bring-up** with the `gen6b` patch | Lead | After step 2. Calibration format and preinit extraction still open (T22) |
 | 5 | **Kernel size for the flashed layout** | Lead | **Done off-device:** `small_flash` + no `bpf()` ([`config-i29-trim`](../research/kernel-6.12/config-i29-trim)) |
 | 6 | **Offload performance** against the stock PPA; several SSIDs per radio | Lead | After step 4 |
@@ -262,7 +262,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    - The price is **one environment write**. Corrected method (2026-12-15): `fw_setenv`. U-Boot's
      redundant copy is `mtd2` + `0x2000` with boolean flags; `mtd3` is never read, so the earlier
      "copy B, flag `0x13`" plan would have done nothing. Runbook: [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
-   - It works only through the **PoE socket (`eth0_4`, switch L)**, the only port U-Boot brings up.
+   - It works only through the **LAN1 socket (`eth0_4`, switch L)**, the only port U-Boot brings up.
    - Residual risk: a failure *during decompression*. The decompiled `do_bootm_states` settles what
      happens (lead check of `dumps/2026-12-14/uboot_full.dis`, 2026-12-15):
      - `bootm_decomp_image` returning -1 leads to `do_reset` @ `0xa040d158`. U-Boot **reboots**, it
@@ -285,7 +285,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
 4. **No kexec** on the stock kernel: kexec is not a path to the 6.12 kernel. **No secure-boot evidence** in the SPL.
 5. **DTS inputs exist.** The live DTB is extracted (model **"EASY350 ANYWAN (GRX350)"**, the Intel
    reference board). Other inputs: reset `gpio-450` active low, 25 LEDs, USB VBUS GPIOs, and the port map
-   (`eth1` = R switch / Livebox socket, `eth0_1..5` = L switch, `eth0_4` = PoE socket).
+   (`eth1` = R switch / LAN0 PoE socket, `eth0_1..5` = L switch, `eth0_4` = LAN1 socket).
    This is the base of the i29 device tree (decompiled text: `docs/raw/2026-12-14/i29.dts`).
 6. **Wi-Fi topology: lead's reading differs from the agents' "two chips".**
    - The `calibration` MTD holds **only `cal_wlan0.bin`** (2,048 B). `cal_wlan2.bin` points to a

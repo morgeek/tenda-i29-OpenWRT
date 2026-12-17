@@ -12,7 +12,7 @@ enters its upgrade state machine and does NOT boot; with no data it ends in
 "Upgrade overtime" (about 15-60 s) then loops with the LED on. The router
 then needs a MANUAL POWER CYCLE to boot normally again.
 
-U-Boot only listens on the PoE socket (eth0_4, internal L switch); the uplink
+U-Boot only listens on the LAN1 socket (eth0_4, internal L switch); the LAN0/PoE
 socket (eth1) is dead under U-Boot. See docs/UBOOT_RECOVERY_G2.md.
 
 Usage (root needed for /dev/bpf*):

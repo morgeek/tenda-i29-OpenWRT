@@ -21,10 +21,10 @@ router waits for the maintainer's go-ahead, one step at a time.
 | # | Action | Tracks | Cost | Gain (estimate) | Needs the router? |
 |---|---|---|---|---|---|
 | 1 | **SOIC-8 clip + the Raspberry Pi as SPI programmer**: three identical reads of the 16 MiB flash | B, C, and A indirectly | ~10 € (clip) | B → ~95 %. Makes **everything** reversible, so G2 holds by itself | Yes, board unpowered |
-| 2 | **UART console on J4**, through the Raspberry Pi (or an ESP32) at 3.3 V | C, B | 0 € (3 wires) | C → ~50 %: the 6.12 kernel can be booted **from RAM** (`tftpboot` + `bootm`), nothing flashed, and its boot log read | Yes |
+| 2 | **UART console on J1**, through the Raspberry Pi (or an ESP32) at 3.3 V | C, B | 0 € (3 wires) | C → ~50 %: the 6.12 kernel can be booted **from RAM** (`tftpboot` + `bootm`), nothing flashed, and its boot log read | Yes |
 | 3 | **RAM trial of the Pro stack, block by block** (`tools/ram_trial.sh`, this PR) | A | 0 € | A → ~95 %: every block of PR #2 runs on the real router before anything is written to flash | Yes, RAM only |
 | 4 | **Wired SSH link** to a LAN port of the i29 during the trial | A | 0–15 € (cable or USB adapter) | Removes the main way to lose the session: the Mac is on 5 GHz Wi-Fi, and blocks 5 and 6 can touch Wi-Fi | Yes |
-| 5 | **Recovery listener handshake through the PoE socket, with a plain cable** | B, C | 0 € | G2 proven live without the clip (handshake only, nothing erased) | Yes |
+| 5 | **Recovery listener handshake through the LAN1 socket, with a plain cable** | B, C | 0 € | G2 proven live without the clip (handshake only, nothing erased) | Yes |
 | 6 | **Feature port and Wi-Fi gaps off-device** (QEMU, mock firmware) | C | Time only | Shortens the work left after first boot; no risk | **No** |
 | 7 | **One reboot test** after the real install (Path A) | A | 1 min of downtime | Proves the boot path (`rc.local`, `i29-rollback`, ubus socket link) that a RAM trial cannot | Yes |
 
@@ -103,9 +103,8 @@ BusyBox guard, the library symlink case, and that no file outside the RAM direct
 
 A CH341A also works, but only a 3.3 V version: the common black board drives its data lines at 5 V.
 
-**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the PoE socket (`eth0_4`). The handshake does
-not need PoE power: with the router powered by its own adapter, a plain Ethernet cable from the PC into that socket carries data only.
-If the i29 can only be powered through PoE, this does not apply, and the clip (action 1) settles G2 instead. Runbook:
+**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](UART_AND_PORTS_2026-12-16.md)).
+It carries no PoE: LAN0 stays on the injector for power, and a plain Ethernet cable goes from the PC into LAN1. No DC adapter is needed. Runbook:
 [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
 
 **Then (read-only first):** env copy B, and the ideas of axes A4–A8. The DRAM size (axis A3) is settled: 128 MiB, measured on
@@ -146,4 +145,4 @@ The track fails today for want of a **first boot**, not of code. The ordered unl
 | Go-ahead for block 1, then for each next block of the RAM trial | Yes, in order, one at a time |
 | Buy a SOIC-8 clip and use the Raspberry Pi as programmer | Yes: the largest gain for the smallest cost |
 | Reconsider the UART (3 wires, no soldering if the pads take hook clips) | Yes, for track C |
-| Listener handshake through the PoE socket with a plain cable, router on its own adapter | Yes, if the i29 has a DC input |
+| Listener handshake through the LAN1 socket with a plain cable, router powered by the injector on LAN0 | Yes |

@@ -9,7 +9,7 @@ simulated 16 MiB flash. Nothing here talks to a router. Exit code 1 if an expect
 
 Proves: which variables U-Boot takes from flash, what boots when the environment is lost or the
 kernel is bad, and what a TENDA_UPGRADE transfer erases and writes, complete or interrupted.
-Does not prove: the Ethernet driver, the PoE socket link, real flash timings, or Linux itself.
+Does not prove: the Ethernet driver, the LAN1 socket link, real flash timings, or Linux itself.
 """
 import lzma
 import os
