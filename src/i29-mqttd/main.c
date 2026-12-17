@@ -1,0 +1,789 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * i29-mqttd: MQTT 5 link from the Tenda i29 (OpenWrt 6.12 image) to Home Assistant.
+ * Specification: docs/MQTT_HOME_ASSISTANT_SPEC.md. One thread, one uloop: the MQTT socket, the ubus calls and the
+ * timers all run in it, so the core (core.c) needs no lock.
+ *
+ *   i29-mqttd [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v]
+ *
+ * -f reads getFast.json and haState.json from a directory instead of ubus, and appends commands to commands.log:
+ * used by tests/integration/mqttd_it.sh, never on the router.
+ */
+#include "core.h"
+
+#include <errno.h>
+#include <stdarg.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <syslog.h>
+#include <unistd.h>
+
+#include <libubox/blobmsg_json.h>
+#include <libubox/uloop.h>
+#include <libubus.h>
+#include <mosquitto.h>
+#include <mqtt_protocol.h>
+#include <uci.h>
+
+#define POLL_MS 5000		/* events reach Home Assistant within 5 s */
+#define UBUS_TIMEOUT_MS 3000
+#define CMD_TIMEOUT_MS 20000
+#define EVQ_MAX 50		/* events kept while the broker is away */
+#define RECENT_MAX 20
+#define BACKOFF_MAX 300
+
+static struct {
+	struct mq_cfg cfg;
+	struct mq_state st;
+	char host[128], user[64], pass[128], client_id[64];
+	int port;
+	bool enabled;
+	const char *confdir, *fixture, *status_file;
+	bool verbose;
+
+	struct ubus_context *ubus;
+	struct mosquitto *mosq;
+	struct uloop_fd mfd;
+	struct uloop_timeout t_poll, t_misc, t_reconn, t_soon;
+	bool connected, first_connect_done;
+	int backoff;
+	char status[16], reason[96];
+	time_t since, last_pub, last_fast, last_slow;
+	unsigned long sent;
+
+	json_object *fast, *ha;
+
+	struct { char topic[160]; char *payload; unsigned expiry; } evq[EVQ_MAX];
+	int n_evq;
+	struct { char topic[160]; unsigned size; time_t at; } recent[RECENT_MAX];
+	int recent_head, n_recent;
+} g;
+
+static void logm(int prio, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void logm(int prio, const char *fmt, ...)
+{
+	va_list ap;
+
+	if (prio == LOG_DEBUG && !g.verbose)
+		return;
+	va_start(ap, fmt);
+	if (g.fixture || g.verbose) {
+		vfprintf(stderr, fmt, ap);
+		fputc('\n', stderr);
+	} else {
+		vsyslog(prio, fmt, ap);
+	}
+	va_end(ap);
+}
+
+/* ---------- configuration ---------- */
+
+static const char *uopt(struct uci_context *u, struct uci_package *p, const char *sec, const char *opt)
+{
+	struct uci_section *s = uci_lookup_section(u, p, sec);
+
+	return s ? uci_lookup_option_string(u, s, opt) : NULL;
+}
+
+static int uint_opt(struct uci_context *u, struct uci_package *p, const char *sec, const char *opt, int def, int lo,
+		    int hi)
+{
+	const char *v = uopt(u, p, sec, opt);
+	long n = v ? strtol(v, NULL, 10) : def;
+
+	return n < lo ? lo : n > hi ? hi : (int)n;
+}
+
+static bool bool_opt(struct uci_context *u, struct uci_package *p, const char *sec, const char *opt, bool def)
+{
+	const char *v = uopt(u, p, sec, opt);
+
+	return v ? (!strcmp(v, "1") || !strcmp(v, "on") || !strcmp(v, "true") || !strcmp(v, "yes")) : def;
+}
+
+static void read_file_line(const char *path, char *out, size_t n)
+{
+	FILE *f = fopen(path, "r");
+
+	out[0] = 0;
+	if (!f)
+		return;
+	if (fgets(out, (int)n, f))
+		out[strcspn(out, "\r\n")] = 0;
+	fclose(f);
+}
+
+static void load_identity(void)
+{
+	char mac[32], line[160], mc[13];
+	FILE *f;
+
+	read_file_line(g.fixture ? "/dev/null" : "/sys/class/net/br-lan/address", mac, sizeof(mac));
+	if (!mq_mac_norm(mac, g.cfg.mac))
+		snprintf(g.cfg.mac, sizeof(g.cfg.mac), "02:00:00:00:00:29");
+	mq_mac_compact(g.cfg.mac, mc);
+	snprintf(g.cfg.id, sizeof(g.cfg.id), "i29_%s", mc);
+
+	/* Image version: DISTRIB_DESCRIPTION of /etc/openwrt_release */
+	f = fopen("/etc/openwrt_release", "r");
+	while (f && fgets(line, sizeof(line), f)) {
+		if (!strncmp(line, "DISTRIB_DESCRIPTION=", 20)) {
+			char *v = line + 20;
+
+			v[strcspn(v, "\r\n")] = 0;
+			if (*v == '\'' || *v == '"')
+				v++;
+			v[strcspn(v, "'\"")] = 0;
+			snprintf(g.cfg.fw, sizeof(g.cfg.fw), "%s", v);
+		}
+	}
+	if (f)
+		fclose(f);
+
+	/* /pro/ address on br-lan */
+	if (!g.fixture) {
+		struct ifaddrs *ifa, *i;
+
+		if (!getifaddrs(&ifa)) {
+			for (i = ifa; i; i = i->ifa_next)
+				if (i->ifa_addr && i->ifa_addr->sa_family == AF_INET && !strcmp(i->ifa_name, "br-lan")) {
+					char ip[INET_ADDRSTRLEN];
+
+					inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, ip, sizeof(ip));
+					snprintf(g.cfg.url, sizeof(g.cfg.url), "https://%s/pro/", ip);
+					break;
+				}
+			freeifaddrs(ifa);
+		}
+	}
+}
+
+static void load_known_macs(void)
+{
+	char line[64], path[512];
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s", "/etc/i29pro_known_macs");
+	if (g.fixture)
+		snprintf(path, sizeof(path), "%s/known_macs", g.fixture);
+	f = fopen(path, "r");
+
+	g.cfg.n_known = 0;
+	while (f && fgets(line, sizeof(line), f) && g.cfg.n_known < MQ_MAX_CLIENTS) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (mq_mac_norm(line + strspn(line, " \t"), g.cfg.known[g.cfg.n_known]))
+			g.cfg.n_known++;
+	}
+	if (f)
+		fclose(f);
+}
+
+static bool load_config(void)
+{
+	struct uci_context *u = uci_alloc_context();
+	struct uci_package *p = NULL;
+	struct uci_section *s;
+	const char *v;
+
+	mq_cfg_defaults(&g.cfg);
+	load_identity();
+	if (!u)
+		return false;
+	if (g.confdir)
+		uci_set_confdir(u, g.confdir);
+	if (uci_load(u, "i29mqtt", &p) || !p) {
+		uci_free_context(u);
+		return false;
+	}
+	g.enabled = bool_opt(u, p, "main", "enabled", false);
+	snprintf(g.host, sizeof(g.host), "%s", (v = uopt(u, p, "main", "host")) ? v : "");
+	g.port = uint_opt(u, p, "main", "port", 1883, 1, 65535);
+	snprintf(g.user, sizeof(g.user), "%s", (v = uopt(u, p, "main", "username")) ? v : "");
+	snprintf(g.pass, sizeof(g.pass), "%s", (v = uopt(u, p, "main", "password")) ? v : "");
+	snprintf(g.client_id, sizeof(g.client_id), "%s", (v = uopt(u, p, "main", "client_id")) && *v ? v : g.cfg.id);
+	if ((v = uopt(u, p, "main", "base_topic")) && *v && !strpbrk(v, "/#+"))
+		snprintf(g.cfg.base, sizeof(g.cfg.base), "%s", v);
+	if ((v = uopt(u, p, "main", "discovery_prefix")) && *v && !strpbrk(v, "/#+"))
+		snprintf(g.cfg.disc, sizeof(g.cfg.disc), "%s", v);
+	if ((v = uopt(u, p, "main", "name")) && *v)
+		snprintf(g.cfg.name, sizeof(g.cfg.name), "%s", v);
+	g.cfg.interval_fast = uint_opt(u, p, "main", "interval_fast", 30, 10, 3600);
+	g.cfg.interval_slow = uint_opt(u, p, "main", "interval_slow", 300, 60, 86400);
+	g.cfg.consider_home = uint_opt(u, p, "main", "consider_home", 180, 30, 3600);
+	v = uopt(u, p, "main", "trackers");
+	g.cfg.trackers = !v || !strcmp(v, "all") ? TRACK_ALL : !strcmp(v, "allowlist") ? TRACK_ALLOWLIST : TRACK_OFF;
+	s = uci_lookup_section(u, p, "main");
+	if (s) {
+		struct uci_option *o = uci_lookup_option(u, s, "allow");
+
+		g.cfg.n_allow = 0;
+		if (o && o->type == UCI_TYPE_LIST) {
+			struct uci_element *e;
+
+			uci_foreach_element(&o->v.list, e)
+				if (g.cfg.n_allow < MQ_MAX_LIST && mq_mac_norm(e->name, g.cfg.allow[g.cfg.n_allow]))
+					g.cfg.n_allow++;
+		}
+	}
+	for (int i = 0; i < EV_N; i++)
+		g.cfg.ev[i] = bool_opt(u, p, "events", mq_event_names[i], true);
+	for (int i = 0; i < CMD_N; i++)
+		g.cfg.cmd[i] = bool_opt(u, p, "commands", mq_cmd_names[i], i != CMD_CLIENT_BLOCK && i != CMD_REBOOT);
+	uci_free_context(u);
+	load_known_macs();
+	return true;
+}
+
+/* ---------- status file, read by the /pro/ page (rpcd i29pro getMqtt) ---------- */
+
+static void set_status(const char *st, const char *reason)
+{
+	if (strcmp(g.status, st))
+		g.since = time(NULL);
+	snprintf(g.status, sizeof(g.status), "%s", st);
+	snprintf(g.reason, sizeof(g.reason), "%s", reason ? reason : "");
+}
+
+static void write_status(void)
+{
+	json_object *o = json_object_new_object(), *arr = json_object_new_array();
+	char tmp[256];
+	FILE *f;
+
+	json_object_object_add(o, "state", json_object_new_string(g.status));
+	json_object_object_add(o, "reason", json_object_new_string(g.reason));
+	json_object_object_add(o, "since", json_object_new_int64(g.since));
+	json_object_object_add(o, "broker", json_object_new_string(g.host));
+	json_object_object_add(o, "port", json_object_new_int(g.port));
+	json_object_object_add(o, "client_id", json_object_new_string(g.client_id));
+	json_object_object_add(o, "device_id", json_object_new_string(g.cfg.id));
+	json_object_object_add(o, "sent", json_object_new_int64((int64_t)g.sent));
+	json_object_object_add(o, "refused", json_object_new_int64((int64_t)g.st.refused));
+	json_object_object_add(o, "last_publish", json_object_new_int64(g.last_pub));
+	json_object_object_add(o, "queued_events", json_object_new_int(g.n_evq));
+	json_object_object_add(o, "version", json_object_new_string(MQ_VERSION));
+	{
+		int tracked = 0, merged_hint = 0;
+
+		for (int i = 0; i < g.st.n_clients; i++)
+			if (g.st.clients[i].announced) {
+				tracked++;
+				merged_hint += g.st.clients[i].hostname[0] && strcmp(g.st.clients[i].hostname, "-");
+			}
+		json_object_object_add(o, "trackers", json_object_new_int(tracked));
+		json_object_object_add(o, "named_trackers", json_object_new_int(merged_hint));
+	}
+	for (int i = 0; i < g.n_recent; i++) {
+		int k = (g.recent_head - 1 - i + RECENT_MAX) % RECENT_MAX;
+		json_object *r = json_object_new_object();
+
+		json_object_object_add(r, "topic", json_object_new_string(g.recent[k].topic));
+		json_object_object_add(r, "size", json_object_new_int((int)g.recent[k].size));
+		json_object_object_add(r, "at", json_object_new_int64(g.recent[k].at));
+		json_object_array_add(arr, r);
+	}
+	json_object_object_add(o, "recent", arr);
+	snprintf(tmp, sizeof(tmp), "%s.tmp", g.status_file);
+	f = fopen(tmp, "w");
+	if (f) {
+		fputs(json_object_to_json_string_ext(o, JSON_C_TO_STRING_PLAIN | JSON_C_TO_STRING_NOSLASHESCAPE), f);
+		fclose(f);
+		rename(tmp, g.status_file);
+	}
+	json_object_put(o);
+}
+
+/* ---------- publishing ---------- */
+
+static void mfd_update(void);
+
+static void pub_now(const char *topic, const char *payload, bool retain, unsigned expiry)
+{
+	mosquitto_property *props = NULL;
+	int qos = retain || expiry == MQ_EVENT_EXPIRY ? 1 : 0, rc;
+
+	if (expiry)
+		mosquitto_property_add_int32(&props, MQTT_PROP_MESSAGE_EXPIRY_INTERVAL, expiry);
+	rc = mosquitto_publish_v5(g.mosq, NULL, topic, (int)strlen(payload), payload, qos, retain, props);
+	mosquitto_property_free_all(&props);
+	if (rc != MOSQ_ERR_SUCCESS) {
+		logm(LOG_WARNING, "publish %s: %s", topic, mosquitto_strerror(rc));
+		return;
+	}
+	g.sent++;
+	g.last_pub = time(NULL);
+	snprintf(g.recent[g.recent_head].topic, sizeof(g.recent[0].topic), "%s", topic);
+	g.recent[g.recent_head].size = (unsigned)strlen(payload);
+	g.recent[g.recent_head].at = g.last_pub;
+	g.recent_head = (g.recent_head + 1) % RECENT_MAX;
+	if (g.n_recent < RECENT_MAX)
+		g.n_recent++;
+	logm(LOG_DEBUG, "pub %s%s %s", topic, retain ? " (retained)" : "", payload);
+}
+
+static void pub_cb(void *ctx, const char *topic, const char *payload, bool retain, unsigned expiry)
+{
+	(void)ctx;
+	if (g.connected) {
+		pub_now(topic, payload, retain, expiry);
+		mfd_update();
+		return;
+	}
+	/* Broker away: keep the events (bounded, oldest dropped), drop the rest. Retained client states are sent
+	 * again by mq_clients_rediscover() when the link comes back. */
+	if (retain || expiry != MQ_EVENT_EXPIRY)
+		return;
+	if (g.n_evq == EVQ_MAX) {
+		free(g.evq[0].payload);
+		memmove(&g.evq[0], &g.evq[1], sizeof(g.evq[0]) * (EVQ_MAX - 1));
+		g.n_evq--;
+	}
+	snprintf(g.evq[g.n_evq].topic, sizeof(g.evq[0].topic), "%s", topic);
+	g.evq[g.n_evq].payload = strdup(payload);
+	g.evq[g.n_evq].expiry = expiry;
+	if (g.evq[g.n_evq].payload)
+		g.n_evq++;
+}
+
+/* ---------- data sources ---------- */
+
+static json_object *read_json_file(const char *path)
+{
+	return json_object_from_file(path);
+}
+
+struct call_res { json_object *o; };
+
+static void call_cb(struct ubus_request *req, int type, struct blob_attr *msg)
+{
+	struct call_res *r = req->priv;
+	char *s;
+
+	(void)type;
+	if (!msg)
+		return;
+	s = blobmsg_format_json(msg, true);
+	if (s) {
+		r->o = json_tokener_parse(s);
+		free(s);
+	}
+}
+
+static json_object *ubus_get(const char *obj, const char *method, struct blob_attr *args, int timeout)
+{
+	struct call_res r = { NULL };
+	uint32_t id;
+
+	if (!g.ubus || ubus_lookup_id(g.ubus, obj, &id))
+		return NULL;
+	if (ubus_invoke(g.ubus, id, method, args, call_cb, &r, timeout)) {
+		if (r.o)
+			json_object_put(r.o);
+		return NULL;
+	}
+	return r.o;
+}
+
+static void refresh(bool with_ha)
+{
+	json_object *f, *h = NULL;
+
+	if (g.fixture) {
+		char p[512];
+
+		snprintf(p, sizeof(p), "%s/getFast.json", g.fixture);
+		f = read_json_file(p);
+		if (with_ha) {
+			snprintf(p, sizeof(p), "%s/haState.json", g.fixture);
+			h = read_json_file(p);
+		}
+	} else {
+		if (!g.ubus) {
+			g.ubus = ubus_connect(NULL);
+			if (g.ubus)
+				ubus_add_uloop(g.ubus);
+		}
+		f = ubus_get("i29prod", "getFast", NULL, UBUS_TIMEOUT_MS);
+		if (with_ha)
+			h = ubus_get("i29pro", "haState", NULL, UBUS_TIMEOUT_MS);
+	}
+	if (f) {
+		if (g.fast)
+			json_object_put(g.fast);
+		g.fast = f;
+	}
+	if (h) {
+		if (g.ha)
+			json_object_put(g.ha);
+		g.ha = h;
+	}
+}
+
+/* ---------- commands ---------- */
+
+static int run_action(const struct mq_action *a, char *err, size_t n)
+{
+	if (g.fixture) {
+		char p[512];
+		FILE *f;
+
+		snprintf(p, sizeof(p), "%s/commands.log", g.fixture);
+		f = fopen(p, "a");
+		if (!f) {
+			snprintf(err, n, "log");
+			return -1;
+		}
+		fprintf(f, "%s %s %s %s\n", mq_cmd_names[a->cmd], a->on ? "on" : "off", a->mac[0] ? a->mac : "-",
+			a->ifname[0] ? a->ifname : "-");
+		fclose(f);
+		return 0;
+	} else {
+		struct blob_buf b = { 0 };
+		json_object *r, *ok, *e;
+		int ret = -1;
+
+		blob_buf_init(&b, 0);
+		blobmsg_add_string(&b, "cmd", mq_cmd_names[a->cmd]);
+		blobmsg_add_u8(&b, "on", a->on);
+		if (a->mac[0])
+			blobmsg_add_string(&b, "mac", a->mac);
+		if (a->ifname[0])
+			blobmsg_add_string(&b, "ifname", a->ifname);
+		blobmsg_add_string(&b, "source", g.client_id);
+		r = ubus_get("i29pro", "haCommand", b.head, CMD_TIMEOUT_MS);
+		blob_buf_free(&b);
+		if (!r) {
+			snprintf(err, n, "i29pro unreachable");
+			return -1;
+		}
+		if (json_object_object_get_ex(r, "ok", &ok) && json_object_get_boolean(ok))
+			ret = 0;
+		else
+			snprintf(err, n, "%s", json_object_object_get_ex(r, "error", &e) ? json_object_get_string(e) :
+				 "failed");
+		json_object_put(r);
+		return ret;
+	}
+}
+
+static void reply(const struct mosquitto_message *msg, const mosquitto_property *props, bool ok, const char *err)
+{
+	mosquitto_property *out = NULL;
+	char *rt = NULL, topic[200];
+	void *corr = NULL;
+	uint16_t corr_len = 0;
+	json_object *o = json_object_new_object();
+	const char *s;
+
+	json_object_object_add(o, "ok", json_object_new_boolean(ok));
+	if (!ok)
+		json_object_object_add(o, "error", json_object_new_string(err));
+	s = json_object_to_json_string_ext(o, JSON_C_TO_STRING_PLAIN);
+	mosquitto_property_read_string(props, MQTT_PROP_RESPONSE_TOPIC, &rt, false);
+	mosquitto_property_read_binary(props, MQTT_PROP_CORRELATION_DATA, &corr, &corr_len, false);
+	if (corr)
+		mosquitto_property_add_binary(&out, MQTT_PROP_CORRELATION_DATA, corr, corr_len);
+	snprintf(topic, sizeof(topic), "%s/result", msg->topic);
+	mosquitto_publish_v5(g.mosq, NULL, rt && *rt ? rt : topic, (int)strlen(s), s, 1, false, out);
+	mosquitto_property_free_all(&out);
+	free(rt);
+	free(corr);
+	json_object_put(o);
+}
+
+static void publish_all(bool state)
+{
+	refresh(true);
+	mq_discovery(&g.cfg, pub_cb, NULL);
+	if (g.fast)
+		mq_info(&g.cfg, g.fast, pub_cb, NULL);
+	mq_clients_rediscover(&g.cfg, &g.st, pub_cb, NULL);
+	if (state && g.fast) {
+		mq_snapshot(&g.cfg, &g.st, g.fast, g.ha, time(NULL), true, pub_cb, NULL);
+		g.last_fast = time(NULL);
+	}
+}
+
+static void on_message(struct mosquitto *m, void *ud, const struct mosquitto_message *msg,
+		       const mosquitto_property *props)
+{
+	char status_topic[64], err[96];
+	struct mq_action a;
+	const char *why;
+
+	(void)m;
+	(void)ud;
+	snprintf(status_topic, sizeof(status_topic), "%s/status", g.cfg.disc);
+	if (!strcmp(msg->topic, status_topic)) {
+		if (msg->payloadlen == 6 && !memcmp(msg->payload, "online", 6)) {
+			logm(LOG_INFO, "Home Assistant restarted: discovery sent again");
+			publish_all(true);
+		}
+		return;
+	}
+	if (msg->retain || !msg->payloadlen)	/* a retained command (old or new) never runs */
+		return;
+	if (mq_command(&g.cfg, &g.st, g.ha, msg->topic, msg->payload ? msg->payload : "", (size_t)msg->payloadlen,
+		       time(NULL), &a, &why)) {
+		logm(LOG_NOTICE, "command %s refused: %s", msg->topic, why);
+		reply(msg, props, false, why);
+		return;
+	}
+	if (run_action(&a, err, sizeof(err))) {
+		logm(LOG_WARNING, "command %s failed: %s", msg->topic, err);
+		reply(msg, props, false, err);
+		return;
+	}
+	logm(LOG_NOTICE, "command %s done", msg->topic);
+	reply(msg, props, true, NULL);
+	uloop_timeout_set(&g.t_soon, 1500);	/* show the new state quickly */
+}
+
+/* ---------- MQTT link ---------- */
+
+static void mfd_cb(struct uloop_fd *fd, unsigned int events)
+{
+	(void)fd;
+	if (events & ULOOP_READ)
+		mosquitto_loop_read(g.mosq, 10);
+	if (events & ULOOP_WRITE)
+		mosquitto_loop_write(g.mosq, 10);
+	mfd_update();
+}
+
+static void mfd_update(void)
+{
+	int s = g.mosq ? mosquitto_socket(g.mosq) : -1;
+
+	if (s < 0) {
+		if (g.mfd.registered)
+			uloop_fd_delete(&g.mfd);
+		return;
+	}
+	if (g.mfd.registered && g.mfd.fd != s)
+		uloop_fd_delete(&g.mfd);
+	g.mfd.fd = s;
+	g.mfd.cb = mfd_cb;
+	uloop_fd_add(&g.mfd, ULOOP_READ | (mosquitto_want_write(g.mosq) ? ULOOP_WRITE : 0));
+}
+
+static void on_connect(struct mosquitto *m, void *ud, int rc, int flags, const mosquitto_property *props)
+{
+	char t[160];
+
+	(void)ud;
+	(void)flags;
+	(void)props;
+	if (rc) {
+		set_status("refused", mosquitto_reason_string(rc));
+		logm(LOG_WARNING, "broker refused the connection: %s", mosquitto_reason_string(rc));
+		return;
+	}
+	g.connected = true;
+	g.backoff = 0;
+	set_status("connected", NULL);
+	logm(LOG_INFO, "connected to %s:%d as %s", g.host, g.port, g.client_id);
+	snprintf(t, sizeof(t), "%s/%s/availability", g.cfg.base, g.cfg.id);
+	pub_now(t, "online", true, 0);
+	snprintf(t, sizeof(t), "%s/%s/cmd/#", g.cfg.base, g.cfg.id);
+	/* Retain-as-published: a retained command keeps its flag, so it can be refused (below, on_message) */
+	mosquitto_subscribe_v5(m, NULL, t, 1, MQTT_SUB_OPT_NO_LOCAL | MQTT_SUB_OPT_RETAIN_AS_PUBLISHED, NULL);
+	snprintf(t, sizeof(t), "%s/status", g.cfg.disc);
+	mosquitto_subscribe_v5(m, NULL, t, 1, 0, NULL);
+	publish_all(true);
+	if (!g.first_connect_done) {
+		char cause[64] = "";
+
+		read_file_line(g.fixture ? "/dev/null" : "/tmp/i29_reset_cause", cause, sizeof(cause));
+		mq_started(&g.cfg, cause, pub_cb, NULL);
+		g.first_connect_done = true;
+	}
+	for (int i = 0; i < g.n_evq; i++) {
+		pub_now(g.evq[i].topic, g.evq[i].payload, false, g.evq[i].expiry);
+		free(g.evq[i].payload);
+	}
+	g.n_evq = 0;
+	write_status();
+}
+
+static void schedule_reconnect(void)
+{
+	g.backoff = g.backoff ? (g.backoff * 2 > BACKOFF_MAX ? BACKOFF_MAX : g.backoff * 2) : 2;
+	uloop_timeout_set(&g.t_reconn, g.backoff * 1000);
+}
+
+static void on_disconnect(struct mosquitto *m, void *ud, int rc, const mosquitto_property *props)
+{
+	(void)m;
+	(void)ud;
+	(void)props;
+	g.connected = false;
+	if (strcmp(g.status, "refused"))
+		set_status("connecting", rc ? mosquitto_reason_string(rc) : "closed");
+	logm(LOG_WARNING, "broker link lost (%s)", mosquitto_reason_string(rc));
+	if (g.mfd.registered)
+		uloop_fd_delete(&g.mfd);
+	write_status();
+	schedule_reconnect();
+}
+
+static void do_connect(void)
+{
+	mosquitto_property *props = NULL;
+	int rc;
+
+	set_status(strcmp(g.status, "refused") ? "connecting" : "refused", g.reason);
+	mosquitto_property_add_int32(&props, MQTT_PROP_SESSION_EXPIRY_INTERVAL, 0);
+	/* Blocking TCP connect: on the LAN it is quick, and this daemon has nothing else to do without a broker */
+	rc = mosquitto_connect_bind_v5(g.mosq, g.host, g.port, 60, NULL, props);
+	mosquitto_property_free_all(&props);
+	if (rc != MOSQ_ERR_SUCCESS) {
+		set_status("connecting", mosquitto_strerror(rc));
+		logm(LOG_WARNING, "cannot reach %s:%d: %s", g.host, g.port, mosquitto_strerror(rc));
+		write_status();
+		schedule_reconnect();
+		return;
+	}
+	mfd_update();
+}
+
+static void t_reconn_cb(struct uloop_timeout *t)
+{
+	(void)t;
+	if (!g.connected)
+		do_connect();
+}
+
+static void t_misc_cb(struct uloop_timeout *t)
+{
+	if (g.mosq && mosquitto_socket(g.mosq) >= 0) {
+		int rc = mosquitto_loop_misc(g.mosq);
+
+		if (rc == MOSQ_ERR_NO_CONN && g.connected)
+			on_disconnect(g.mosq, NULL, rc, NULL);
+		else if (mosquitto_want_write(g.mosq))
+			mosquitto_loop_write(g.mosq, 10);
+		mfd_update();
+	}
+	uloop_timeout_set(t, 1000);
+}
+
+static void tick(bool force_state)
+{
+	time_t now = time(NULL);
+	bool with_state = force_state || now - g.last_fast >= g.cfg.interval_fast;
+
+	refresh(with_state);
+	if (g.fast)
+		mq_snapshot(&g.cfg, &g.st, g.fast, g.ha, now, with_state, pub_cb, NULL);
+	if (with_state)
+		g.last_fast = now;
+	if (g.fast && now - g.last_slow >= g.cfg.interval_slow) {
+		mq_info(&g.cfg, g.fast, pub_cb, NULL);
+		g.last_slow = now;
+	}
+	write_status();
+}
+
+static void t_poll_cb(struct uloop_timeout *t)
+{
+	tick(false);
+	uloop_timeout_set(t, POLL_MS);
+}
+
+static void t_soon_cb(struct uloop_timeout *t)
+{
+	(void)t;
+	tick(true);
+}
+
+static void on_signal(int sig)
+{
+	(void)sig;
+	uloop_end();
+}
+
+int main(int argc, char **argv)
+{
+	char t[160];
+	int opt;
+
+	g.status_file = "/tmp/i29-mqttd.status";
+	while ((opt = getopt(argc, argv, "C:f:s:v")) != -1) {
+		switch (opt) {
+		case 'C': g.confdir = optarg; break;
+		case 'f': g.fixture = optarg; break;
+		case 's': g.status_file = optarg; break;
+		case 'v': g.verbose = true; break;
+		default:
+			fprintf(stderr, "usage: %s [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v]\n", argv[0]);
+			return 2;
+		}
+	}
+	openlog("i29-mqttd", LOG_PID, LOG_DAEMON);
+	mq_state_init(&g.st);
+	set_status("off", NULL);
+	if (!load_config()) {
+		logm(LOG_ERR, "no /etc/config/i29mqtt");
+		write_status();
+		return 1;
+	}
+	if (!g.enabled || !g.host[0]) {
+		set_status("off", g.host[0] ? "disabled" : "no broker");
+		write_status();
+		logm(LOG_INFO, "off (%s)", g.reason);
+		return 0;
+	}
+
+	signal(SIGPIPE, SIG_IGN);
+	mosquitto_lib_init();
+	g.mosq = mosquitto_new(g.client_id, true, NULL);
+	if (!g.mosq) {
+		logm(LOG_ERR, "mosquitto_new: %s", strerror(errno));
+		return 1;
+	}
+	mosquitto_int_option(g.mosq, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
+	if (g.user[0])
+		mosquitto_username_pw_set(g.mosq, g.user, g.pass[0] ? g.pass : NULL);
+	snprintf(t, sizeof(t), "%s/%s/availability", g.cfg.base, g.cfg.id);
+	mosquitto_will_set_v5(g.mosq, t, 7, "offline", 1, true, NULL);
+	mosquitto_connect_v5_callback_set(g.mosq, on_connect);
+	mosquitto_disconnect_v5_callback_set(g.mosq, on_disconnect);
+	mosquitto_message_v5_callback_set(g.mosq, on_message);
+
+	uloop_init();
+	signal(SIGTERM, on_signal);
+	signal(SIGINT, on_signal);
+	g.t_poll.cb = t_poll_cb;
+	g.t_misc.cb = t_misc_cb;
+	g.t_reconn.cb = t_reconn_cb;
+	g.t_soon.cb = t_soon_cb;
+	refresh(true);
+	if (g.fast)	/* prime the diffs: no flood of "client_join" for everyone already there */
+		mq_snapshot(&g.cfg, &g.st, g.fast, g.ha, time(NULL), false, pub_cb, NULL);
+	do_connect();
+	uloop_timeout_set(&g.t_poll, POLL_MS);
+	uloop_timeout_set(&g.t_misc, 1000);
+	uloop_run();
+
+	if (g.connected) {
+		pub_now(t, "offline", true, 0);
+		mosquitto_loop_write(g.mosq, 10);
+		mosquitto_disconnect_v5(g.mosq, MQTT_RC_NORMAL_DISCONNECTION, NULL);
+	}
+	set_status("off", "stopped");
+	write_status();
+	mosquitto_destroy(g.mosq);
+	mosquitto_lib_cleanup();
+	if (g.ubus)
+		ubus_free(g.ubus);
+	uloop_done();
+	return 0;
+}
