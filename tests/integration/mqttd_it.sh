@@ -160,6 +160,13 @@ pubha -t homeassistant/status -m online
 wait $SP
 [ "$(wc -l < "$W/rd")" = 2 ] && ok "discovery sent again on homeassistant/status" || ko "rediscovery: $(wc -l < "$W/rd")"
 
+echo "=== /pro/ buttons: republish (SIGUSR2)"
+( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!
+sleep 0.5
+kill -USR2 $DPID
+wait $SP
+[ "$(wc -l < "$W/rd")" = 2 ] && ok "republish on SIGUSR2" || ko "republish: $(wc -l < "$W/rd")"
+
 echo "=== the i29 vanishes (kill -9): Will"
 kill -9 $DPID; wait $DPID 2>/dev/null
 sleep 1
@@ -169,6 +176,22 @@ sleep 2
 kill -TERM $DPID; wait $DPID
 [ "$(sub "$B/availability" 1 3)" = "$B/availability offline" ] && ok "clean stop: offline, retained" || ko "offline"
 grep -q '"state":"off"' "$W/status" && ok "status off after stop" || ko "status after stop"
+
+echo "=== /pro/ button: remove from Home Assistant (SIGUSR1)"
+"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d4.log" 2>&1 & DPID=$!
+sleep 2
+kill -USR1 $DPID; wait $DPID
+v=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "homeassistant/#" --retained-only -W 2 -F '%t' 2>/dev/null)
+[ -z "$v" ] && ok "every retained discovery deleted, daemon stopped" || ko "still retained: $v $(grep -c "^pub homeassistant" "$W/d4.log") $(tail -3 "$W/d4.log")"
+
+echo "=== broker test of the /pro/ form (-T)"
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT "$BIN" -C "$W/cfg" -T)
+jcheck "$r" "d['ok'] is True" && ok "saved login: $r" || ko "-T: $r"
+printf 'wrong' > "$W/pw"; chmod 600 "$W/pw"
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT I29_MQTT_USER=i29 I29_MQTT_PASS_FILE="$W/pw" "$BIN" -C "$W/cfg" -T)
+jcheck "$r" "d['ok'] is False and d['error']=='Not authorized'" && ok "typed wrong password: $r" || ko "-T wrong: $r"
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=1 "$BIN" -C "$W/cfg" -T)
+jcheck "$r" "d['ok'] is False" && ok "nothing listening: $r" || ko "-T closed: $r"
 
 echo "=== wrong password"
 sed -i "s/test-i29-pw/wrong/" "$W/cfg/i29mqtt"

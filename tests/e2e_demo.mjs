@@ -394,6 +394,22 @@ async function main() {
     const hasCsp = await page.locator('meta[http-equiv="Content-Security-Policy"]').count();
     assert.equal(hasCsp, 1, 'Missing Content-Security-Policy meta tag');
 
+    // 7b. Home Assistant (MQTT 5): status hero, 5 sub-tabs, 8 events and 8 controls with switches, test button, no inline style
+    await page.click('.nav-btn[data-tab="homeassistant"]');
+    await page.locator('#ha-hero[data-state="connected"]').waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await page.locator('#ha-subtabs [role="tab"]').count(), 5, 'Expected 5 Home Assistant sub-tabs');
+    assert.equal(await page.inputValue('#ha-host'), '192.168.1.20');
+    assert.equal(await page.locator('#ha-events input[role="switch"]').count(), 8, 'Expected 8 event switches');
+    assert.equal(await page.locator('#ha-cmds input[role="switch"]').count(), 8, 'Expected 8 control switches');
+    assert.equal(await page.isChecked('#ha-cmd-reboot'), false, 'Restart must be off by default');
+    await page.click('#ha-test-btn');
+    await page.locator('#ha-test-res.is-ok').waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#hsub-tab-clients');
+    assert((await page.locator('#ha-client-list .set-row').count()) >= 1, 'Expected the Wi-Fi devices list');
+    await page.click('#hsub-tab-live');
+    assert((await page.locator('#ha-live .ha-live-row').count()) >= 1, 'Expected recent MQTT messages');
+    assert.equal(await page.locator('#tab-homeassistant [style]').count(), 0, 'Expected 0 inline style attributes in the Home Assistant page');
+
     // 8. Explainable Alert Mode (?demo_alert=1): health + Mini-NDR plain-language cards, toggle, FR translation & jump-to-tab
     await page.goto(`${baseUrl}?demo_alert=1`, { waitUntil: 'networkidle' });
     await page.locator('#health-banner').waitFor({ state: 'visible', timeout: 5000 });

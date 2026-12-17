@@ -154,6 +154,13 @@
     dhcp_enabled: false, dhcp_start: 100, dhcp_limit: 150, wizard_done: true, pppoe_supported: false
   };
 
+  var mqttCfg = {
+    enabled: true, host: '192.168.1.20', port: 1883, username: 'i29', has_password: true, name: 'Tenda i29',
+    interval_fast: 30, interval_slow: 300, consider_home: 180, trackers: 'all', allow: [],
+    events: { client_join: true, client_leave: true, unknown_client: true, link_down: true, link_up: true, thermal: true, reboot: true, gateway_flap: false },
+    commands: { led: true, guest_wifi: true, radio_24: true, radio_5: true, client_disconnect: true, client_block: false, config_backup: true, reboot: false }
+  };
+
   function respond(obj, method, args) {
     if (obj === 'session' && method === 'login') return { ubus_rpc_session: DEMO_SID };
     if (obj === 'i29pro' && method === 'getHealth') return health;
@@ -371,6 +378,29 @@
       if (args.action === 'disable') { totpEnabled = false; return { ok: true, enabled: false }; }
       return { ok: false };
     }
+    if (obj === 'i29pro' && method === 'getMqtt') {
+      var nowS = Math.round(Date.now() / 1000);
+      return { ok: true, installed: true, platform: 'owrt', config: mqttCfg, status: mqttCfg.enabled ? {
+        state: 'connected', reason: '', since: nowS - 3 * 3600 - 1260, broker: mqttCfg.host, port: mqttCfg.port, client_id: 'i29_58d9d5000001',
+        device_id: 'i29_58d9d5000001', sent: 18452 + tick * 3, refused: 0, last_publish: nowS - 2, queued_events: 0, version: '1.0.0',
+        trackers: 6, named_trackers: 4,
+        recent: [
+          { topic: 'i29/i29_58d9d5000001/state', size: 612, at: nowS - 2 },
+          { topic: 'i29/i29_58d9d5000001/client/3c970eaabbcc/attr', size: 171, at: nowS - 2 },
+          { topic: 'i29/i29_58d9d5000001/client/3423ba445566', size: 4, at: nowS - 64 },
+          { topic: 'i29/i29_58d9d5000001/event', size: 96, at: nowS - 64 },
+          { topic: 'i29/i29_58d9d5000001/info', size: 189, at: nowS - 240 },
+          { topic: 'homeassistant/device/i29_58d9d5000001/config', size: 11887, at: nowS - 3 * 3600 - 1260 }
+        ] } : { state: 'off' } };
+    }
+    if (obj === 'i29pro' && method === 'setMqtt') {
+      ['enabled', 'host', 'port', 'username', 'name', 'interval_fast', 'interval_slow', 'consider_home', 'trackers', 'events', 'commands'].forEach(function (k) { if (args[k] !== undefined) mqttCfg[k] = args[k]; });
+      if (args.password) mqttCfg.has_password = true;
+      mqttCfg.allow = String(args.allow || '').split(/\s+/).filter(Boolean);
+      return { ok: true };
+    }
+    if (obj === 'i29pro' && method === 'testMqtt') return args.host ? { ok: true, ms: 4 } : { ok: false, error: 'Invalid broker address' };
+    if (obj === 'i29pro' && method === 'mqttAction') { if (args.action === 'remove') mqttCfg.enabled = false; return { ok: true }; }
     if (obj === 'i29pro' && method === 'getAuditLog') {
       return { ok: true, entries: auditRows.slice() };
     }

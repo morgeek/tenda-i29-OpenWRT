@@ -73,6 +73,7 @@ jobs:
           done
           luac5.1 -p luci-app-i29-pro/usr/libexec/rpcd/i29pro tests/test_rpcd.lua
           lua5.1 tests/test_rpcd.lua
+          luac5.1 -p tests/test_rpcd_mqtt.lua && lua5.1 tests/test_rpcd_mqtt.lua
           luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro
           python3 tests/test_firmware_build.py
           python3 tests/test_busybox_config.py
@@ -233,6 +234,38 @@ jobs:
           cp -r _site /tmp/swsite/pro
           cp tests/sw_cache.mjs /tmp/pw/sw_cache.mjs
           cd /tmp/pw && SITE_DIR=/tmp/swsite node sw_cache.mjs
+
+  mqttd:
+    # i29-mqttd (MQTT 5 to Home Assistant): unit tests of the core under ASan/UBSan, then the daemon against a real
+    # Mosquitto broker (login + ACL) and a real ubusd. libubox, ubus and uci of OpenWrt are built from pinned commits.
+    runs-on: ubuntu-24.04
+    needs: validate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Host packages (Mosquitto, json-c, Lua)
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends mosquitto mosquitto-clients libmosquitto-dev libjson-c-dev cmake pkg-config && break
+            sleep 5
+          done
+          sudo systemctl stop mosquitto || true
+      - name: libubox, ubus, uci of OpenWrt (pinned)
+        run: |
+          set -e
+          b() { git init -q "/tmp/$1" && git -C "/tmp/$1" fetch -q --depth 1 "https://github.com/openwrt/$1" "$2" && git -C "/tmp/$1" checkout -q FETCH_HEAD
+                cmake -S "/tmp/$1" -B "/tmp/$1/build" -DBUILD_LUA=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTS=OFF >/dev/null
+                sudo cmake --build "/tmp/$1/build" --target install -j"$(nproc)" >/dev/null; }
+          b libubox 859f7dc923ed3bc9c4f33f8acbd4487fcf1d0bf7
+          b ubus faa929a7e720815e972768ce1bb04c4e572a1332
+          b uci 74f6277aabffc943d026f406df57c22595134c42
+          sudo ldconfig
+      - name: Unit tests of the core (ASan/UBSan)
+        run: make -C src/i29-mqttd check
+      - name: Daemon against Mosquitto and ubusd
+        run: |
+          make -C src/i29-mqttd i29-mqttd
+          gcc -std=gnu99 -Wall -Werror -o /tmp/fake_ubus tests/integration/mqttd/fake_ubus.c -lubus -lubox -lblobmsg_json -ljson-c
+          sudo sh tests/integration/mqttd_it.sh "$PWD/src/i29-mqttd/i29-mqttd" /tmp/fake_ubus
 
   integration:
     runs-on: ubuntu-24.04

@@ -4,7 +4,10 @@
  * Specification: docs/MQTT_HOME_ASSISTANT_SPEC.md. One thread, one uloop: the MQTT socket, the ubus calls and the
  * timers all run in it, so the core (core.c) needs no lock.
  *
- *   i29-mqttd [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v]
+ *   i29-mqttd [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v] [-T]
+ *
+ * -T tests a broker (saved settings, or I29_MQTT_HOST/PORT/USER/PASS_FILE) and prints one JSON line. SIGUSR1 removes
+ * every entity from Home Assistant and stops; SIGUSR2 sends the discovery again.
  *
  * -f reads getFast.json and haState.json from a directory instead of ubus, and appends commands to commands.log:
  * used by tests/integration/mqttd_it.sh, never on the router.
@@ -46,7 +49,8 @@ static struct {
 	int port;
 	bool enabled;
 	const char *confdir, *fixture, *status_file;
-	bool verbose;
+	bool verbose, test_mode;
+	volatile sig_atomic_t sig_remove, sig_republish;
 
 	struct ubus_context *ubus;
 	struct mosquitto *mosq;
@@ -304,6 +308,23 @@ static void write_status(void)
 
 static void mfd_update(void);
 
+static int g_unacked;
+
+static void on_publish(struct mosquitto *m, void *ud, int mid, int rc, const mosquitto_property *props)
+{
+	(void)m; (void)ud; (void)mid; (void)rc; (void)props;
+	if (g_unacked > 0)
+		g_unacked--;
+}
+
+/* Before leaving: let the broker acknowledge what was sent (removals, "offline"), at most 3 s */
+static void flush_out(void)
+{
+	for (int i = 0; i < 30 && (g_unacked > 0 || mosquitto_want_write(g.mosq)); i++)
+		if (mosquitto_loop(g.mosq, 100, 1) != MOSQ_ERR_SUCCESS)
+			break;
+}
+
 static void pub_now(const char *topic, const char *payload, bool retain, unsigned expiry)
 {
 	mosquitto_property *props = NULL;
@@ -318,6 +339,8 @@ static void pub_now(const char *topic, const char *payload, bool retain, unsigne
 		return;
 	}
 	g.sent++;
+	if (qos)
+		g_unacked++;
 	g.last_pub = time(NULL);
 	snprintf(g.recent[g.recent_head].topic, sizeof(g.recent[0].topic), "%s", topic);
 	g.recent[g.recent_head].size = (unsigned)strlen(payload);
@@ -581,6 +604,11 @@ static void on_connect(struct mosquitto *m, void *ud, int rc, int flags, const m
 	(void)ud;
 	(void)flags;
 	(void)props;
+	if (g.test_mode) {
+		set_status(rc ? "refused" : "connected", rc ? mosquitto_reason_string(rc) : NULL);
+		uloop_end();
+		return;
+	}
 	if (rc) {
 		set_status("refused", mosquitto_reason_string(rc));
 		logm(LOG_WARNING, "broker refused the connection: %s", mosquitto_reason_string(rc));
@@ -588,6 +616,7 @@ static void on_connect(struct mosquitto *m, void *ud, int rc, int flags, const m
 	}
 	g.connected = true;
 	g.backoff = 0;
+	g_unacked = 0;
 	set_status("connected", NULL);
 	logm(LOG_INFO, "connected to %s:%d as %s", g.host, g.port, g.client_id);
 	snprintf(t, sizeof(t), "%s/%s/availability", g.cfg.base, g.cfg.id);
@@ -663,6 +692,20 @@ static void t_reconn_cb(struct uloop_timeout *t)
 
 static void t_misc_cb(struct uloop_timeout *t)
 {
+	if (g.sig_republish) {
+		g.sig_republish = 0;
+		if (g.connected)
+			publish_all(true);
+	}
+	if (g.sig_remove) {
+		/* "Remove from Home Assistant" in /pro/: empty retained payloads for everything announced, then stop */
+		g.sig_remove = 0;
+		if (g.connected)
+			mq_remove_all(&g.cfg, &g.st, pub_cb, NULL);
+		logm(LOG_NOTICE, "removed from Home Assistant");
+		uloop_end();
+		return;
+	}
 	if (g.mosq && mosquitto_socket(g.mosq) >= 0) {
 		int rc = mosquitto_loop_misc(g.mosq);
 
@@ -706,8 +749,85 @@ static void t_soon_cb(struct uloop_timeout *t)
 
 static void on_signal(int sig)
 {
-	(void)sig;
+	if (sig == SIGUSR1)
+		g.sig_remove = 1;
+	else if (sig == SIGUSR2)
+		g.sig_republish = 1;
+	else
+		uloop_end();
+}
+
+static void t_test_cb(struct uloop_timeout *t)
+{
+	(void)t;
+	set_status("timeout", "no answer from the broker in 5 s");
 	uloop_end();
+}
+
+static void on_alarm(int sig)
+{
+	static const char msg[] = "{\"ok\":false,\"error\":\"no answer from the broker in 8 s\"}\n";
+
+	(void)sig;
+	(void)!write(1, msg, sizeof(msg) - 1);
+	_exit(0);
+}
+
+/* -T: one connection with the saved settings, or those of the environment (the /pro/ form), then one JSON line */
+static int test_broker(void)
+{
+	struct uloop_timeout tt = { .cb = t_test_cb };
+	const char *v;
+	struct timespec a, b;
+	json_object *o;
+	int rc;
+
+	if ((v = getenv("I29_MQTT_HOST")) && *v)
+		snprintf(g.host, sizeof(g.host), "%s", v);
+	if ((v = getenv("I29_MQTT_PORT")) && *v)
+		g.port = atoi(v);
+	if ((v = getenv("I29_MQTT_USER")))
+		snprintf(g.user, sizeof(g.user), "%s", v);
+	if ((v = getenv("I29_MQTT_PASS_FILE")) && *v)
+		read_file_line(v, g.pass, sizeof(g.pass));
+	snprintf(g.client_id + strlen(g.client_id), sizeof(g.client_id) - strlen(g.client_id), "-test");
+	/* The TCP connect blocks: a host that drops packets must not hold the /pro/ page for minutes */
+	signal(SIGALRM, on_alarm);
+	alarm(8);
+	mosquitto_lib_init();
+	g.mosq = mosquitto_new(g.client_id, true, NULL);
+	mosquitto_int_option(g.mosq, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
+	if (g.user[0])
+		mosquitto_username_pw_set(g.mosq, g.user, g.pass[0] ? g.pass : NULL);
+	mosquitto_connect_v5_callback_set(g.mosq, on_connect);
+	uloop_init();
+	g.t_misc.cb = t_misc_cb;
+	clock_gettime(CLOCK_MONOTONIC, &a);
+	set_status("timeout", "cannot reach the broker");
+	rc = mosquitto_connect_bind_v5(g.mosq, g.host, g.port, 10, NULL, NULL);
+	if (rc == MOSQ_ERR_SUCCESS) {
+		mfd_update();
+		uloop_timeout_set(&tt, 5000);
+		uloop_timeout_set(&g.t_misc, 1000);
+		uloop_run();
+	} else {
+		set_status("unreachable", mosquitto_strerror(rc));
+	}
+	clock_gettime(CLOCK_MONOTONIC, &b);
+	o = json_object_new_object();
+	json_object_object_add(o, "ok", json_object_new_boolean(!strcmp(g.status, "connected")));
+	if (strcmp(g.status, "connected"))
+		json_object_object_add(o, "error", json_object_new_string(g.reason));
+	else
+		json_object_object_add(o, "ms", json_object_new_int((int)((b.tv_sec - a.tv_sec) * 1000 +
+								      (b.tv_nsec - a.tv_nsec) / 1000000)));
+	puts(json_object_to_json_string_ext(o, JSON_C_TO_STRING_PLAIN));
+	json_object_put(o);
+	if (g.connected || !strcmp(g.status, "connected"))
+		mosquitto_disconnect(g.mosq);
+	mosquitto_destroy(g.mosq);
+	mosquitto_lib_cleanup();
+	return 0;
 }
 
 int main(int argc, char **argv)
@@ -716,25 +836,28 @@ int main(int argc, char **argv)
 	int opt;
 
 	g.status_file = "/tmp/i29-mqttd.status";
-	while ((opt = getopt(argc, argv, "C:f:s:v")) != -1) {
+	while ((opt = getopt(argc, argv, "C:f:s:vT")) != -1) {
 		switch (opt) {
 		case 'C': g.confdir = optarg; break;
 		case 'f': g.fixture = optarg; break;
 		case 's': g.status_file = optarg; break;
 		case 'v': g.verbose = true; break;
+		case 'T': g.test_mode = true; break;
 		default:
-			fprintf(stderr, "usage: %s [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v]\n", argv[0]);
+			fprintf(stderr, "usage: %s [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v] [-T]\n", argv[0]);
 			return 2;
 		}
 	}
 	openlog("i29-mqttd", LOG_PID, LOG_DAEMON);
 	mq_state_init(&g.st);
 	set_status("off", NULL);
-	if (!load_config()) {
+	if (!load_config() && !g.test_mode) {
 		logm(LOG_ERR, "no /etc/config/i29mqtt");
 		write_status();
 		return 1;
 	}
+	if (g.test_mode)
+		return test_broker();
 	if (!g.enabled || !g.host[0]) {
 		set_status("off", g.host[0] ? "disabled" : "no broker");
 		write_status();
@@ -757,10 +880,13 @@ int main(int argc, char **argv)
 	mosquitto_connect_v5_callback_set(g.mosq, on_connect);
 	mosquitto_disconnect_v5_callback_set(g.mosq, on_disconnect);
 	mosquitto_message_v5_callback_set(g.mosq, on_message);
+	mosquitto_publish_v5_callback_set(g.mosq, on_publish);
 
 	uloop_init();
 	signal(SIGTERM, on_signal);
 	signal(SIGINT, on_signal);
+	signal(SIGUSR1, on_signal);
+	signal(SIGUSR2, on_signal);
 	g.t_poll.cb = t_poll_cb;
 	g.t_misc.cb = t_misc_cb;
 	g.t_reconn.cb = t_reconn_cb;
@@ -775,7 +901,7 @@ int main(int argc, char **argv)
 
 	if (g.connected) {
 		pub_now(t, "offline", true, 0);
-		mosquitto_loop_write(g.mosq, 10);
+		flush_out();
 		mosquitto_disconnect_v5(g.mosq, MQTT_RC_NORMAL_DISCONNECTION, NULL);
 	}
 	set_status("off", "stopped");
