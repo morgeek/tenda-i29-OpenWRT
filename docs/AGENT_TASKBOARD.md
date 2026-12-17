@@ -18,7 +18,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
 - **Agent at the router:** read §0 of the handoff first: the 6.12 images older than `e4168e4` are not to be used. Then backup, bench tests, T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T41 and T42, in the table below. A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
+- **Agents without the router:** T42, in the table below. A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
@@ -98,8 +98,8 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](DTS_REVIEW.md). Two faults found on the flash controller, fixed |
 | T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **done** 2026-12-17 by the agent at the router, in PR #31, to be merged |
 | T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
-| T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **taken by the lead**, 2026-12-17 |
-| T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **open**, no router |
+| T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md). Three faults fixed |
+| T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **taken by the lead**, 2026-12-17, at the maintainer's request |
 | T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **open**, no router |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.

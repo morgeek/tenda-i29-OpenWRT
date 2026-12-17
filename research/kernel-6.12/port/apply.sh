@@ -49,6 +49,9 @@ sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of
 # SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
 cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
 
+# Faults of Linux itself with the memory layout of this chip (EVA), found by others on a GRX350 (docs/PORT_COMPARISON_6.18.md)
+cp "$k"/soc/99[234]-mips-*.patch "$lantiq/patches-6.12/"
+
 # Network. The i29 stays an access point (maintainer, 2026-12-16): no wan and no firewall zone that refuses SSH.
 # The guard image is installed on the home network, where 192.168.1.1 is often the box: both sockets in br-lan, address
 # by DHCP (the rescue system keeps 192.168.2.1). The RAM test image answers at 192.168.1.1 on LAN1 only, for a PC on a
