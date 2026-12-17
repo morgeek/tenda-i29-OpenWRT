@@ -28,9 +28,12 @@ if action == "prepare":
             fh.write(data)
     print("prepared, image %d KiB" % (len(img) // 1024))
     sys.exit(0)
+with open(os.path.join(folder, "stock.bin"), "rb") as fh:
+    factory = t.what_starts(fh.read())           # the stand-in, or the real kernel of Tenda (test_install_tenda_vm.py)
 for path in sorted(glob.glob(os.path.join(folder, "done.bin")) + glob.glob(os.path.join(folder, "cut-*.bin"))):
     with open(path, "rb") as fh:
         got = t.what_starts(fh.read())
+    got = "FACTORY" if got == factory else got
     name = os.path.basename(path)
     g.check(got == "MAIN" if name == "done.bin" else got in ("FACTORY", "RESCUE", "MAIN"), "%s: the real U-Boot starts %s" % (name, got))
 print("\n%s" % ("ALL OK" if not g.rec.failures else "%d FAILURE(S)" % len(g.rec.failures)))

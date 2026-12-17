@@ -360,39 +360,73 @@ static int is_kept(int pid)
 	return 0;
 }
 
-/* Everything that may write to the flash must be gone: programs first, then the garbage collector of JFFS2. */
-static void quiet_system(void)
+static int is_jffs2_thread(const char *stat)	/* "85 (jffs2_gcd_mtd7) S ..." */
+{
+	const char *want = "(jffs2_gcd";
+
+	while (*stat && *stat != '(')
+		stat++;
+	while (*want && *stat == *want)
+		stat++, want++;
+	return !*want;
+}
+
+/* Kills every program but ours, or, when asked, the thread of JFFS2. Returns how many it found. */
+static int kill_all(int jffs2)
 {
 	static u8 ents[4096];
 	static char path[64], txt[256], num[12];
-	sl me = S3(NR_getpid, 0, 0, 0), fd, n, r = -1;
+	sl me = S3(NR_getpid, 0, 0, 0), fd = S3(NR_open, "/proc", 0x10000, 0), n;
+	int found = 0;
+
+	while ((n = S3(NR_getdents64, fd, ents, sizeof(ents))) > 0) {
+		u8 *d;
+
+		for (d = ents; d < ents + n; d += (u32)d[16] << 8 | d[17]) {
+			const char *name = (const char *)d + 19;
+			int pid = 0, k, kernel;
+
+			for (k = 0; name[k] >= '0' && name[k] <= '9' && k < 10; k++)
+				pid = pid * 10 + name[k] - '0', num[k] = name[k];
+			num[k] = 0;
+			if (name[k] || pid <= 1 || pid == me || is_kept(pid))
+				continue;
+			kernel = slurp(cat3(path, "/proc/", num, "/cmdline"), txt, sizeof(txt)) <= 0;
+			if (kernel != jffs2 || (jffs2 && (slurp(cat3(path, "/proc/", num, "/stat"), txt, sizeof(txt)) <= 0 || !is_jffs2_thread(txt))))
+				continue;
+			found++;
+			S3(NR_kill, pid, 9, 0);
+		}
+	}
+	S3(NR_close, fd, 0, 0);
+	return found;
+}
+
+/*
+ * Everything that may write to the flash must be gone: programs first, then the garbage collector of JFFS2.
+ * Read-only is the clean way. Linux can refuse it for /overlay while the root file system is mounted over it (it does on 6.12,
+ * test_install_tenda_vm.py). Then: the root, the only way to /overlay for a program, is read-only; no program is left;
+ * and the thread of JFFS2, the last one that writes by itself, is stopped. It ends when it gets SIGKILL.
+ */
+static void quiet_system(void)
+{
 	struct { sl s, ns; } pause = { 0, 300000000 };
+	sl r = -1, root = -1;
 	int round;
 
 	for (round = 0; round < 10 && r < 0; round++) {
-		fd = S3(NR_open, "/proc", 0x10000, 0);
-		while ((n = S3(NR_getdents64, fd, ents, sizeof(ents))) > 0) {
-			u8 *d;
-
-			for (d = ents; d < ents + n; d += (u32)d[16] << 8 | d[17]) {
-				const char *name = (const char *)d + 19;
-				int pid = 0, k;
-
-				for (k = 0; name[k] >= '0' && name[k] <= '9' && k < 10; k++)
-					pid = pid * 10 + name[k] - '0', num[k] = name[k];
-				num[k] = 0;
-				if (name[k] || pid <= 1 || pid == me || is_kept(pid))
-					continue;
-				if (slurp(cat3(path, "/proc/", num, "/cmdline"), txt, sizeof(txt)) <= 0)
-					continue;			/* kernel thread */
-				S3(NR_kill, pid, 9, 0);
-			}
-		}
-		S3(NR_close, fd, 0, 0);
+		kill_all(0);
 		sys(NR_nanosleep, (sl)&pause, 0, 0, 0, 0, 0);
 		S3(NR_sync, 0, 0, 0);
-		sys(NR_mount, (sl)"", (sl)"/", 0, MS_REMOUNT | MS_RDONLY, 0, 0);
+		root = sys(NR_mount, (sl)"", (sl)"/", 0, MS_REMOUNT | MS_RDONLY, 0, 0);
 		r = sys(NR_mount, (sl)"", (sl)"/overlay", 0, MS_REMOUNT | MS_RDONLY, 0, 0);
+	}
+	for (round = 0; round < 10 && r < 0 && root >= 0; round++) {
+		kill_all(0);
+		S3(NR_sync, 0, 0, 0);
+		if (!kill_all(1))
+			r = 0;
+		sys(NR_nanosleep, (sl)&pause, 0, 0, 0, 0, 0);
 	}
 	if (r < 0)
 		die("/overlay is still in use and cannot be made read-only: try again, or restart the router first", "");
