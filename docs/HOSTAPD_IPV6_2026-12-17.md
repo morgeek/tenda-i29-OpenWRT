@@ -2,7 +2,7 @@
 
 **Both done on the i29.** `hostapd` runs both radios with the new `libnl`; the router is back on its stock libraries. SSH no longer listens on IPv6; that change is installed.
 
-Run from the maintainer's Mac, itself a Wi-Fi client of the i29. No reboot, nothing flashed.
+Run from the maintainer's Mac, itself a Wi-Fi client of the i29. Nothing flashed. Two reboots afterwards (§3).
 
 ## 1. `hostapd` with `libnl` 3.12.0, from RAM
 
@@ -49,4 +49,21 @@ The warnings and errors logged by `hostapd` are the same kinds with both librari
 **The price:** the rescue path over the IPv6 link-local address (used on 2026-12-16, when the cable was down) is gone. Instead, join the i29's Wi-Fi, give the computer a fixed address such as
 `192.168.1.250/24`, then `ssh root@192.168.1.7`.
 
-On the i29, only `/etc/init.d/dropbear` changed. A second SSH port and a 4-minute timer that restored the old script protected the change; both are removed. **Still to check: SSH after the next reboot.**
+On the i29, only `/etc/init.d/dropbear` changed. A second SSH port and a 4-minute timer that restored the old script protected the change; both are removed.
+
+## 3. After a reboot: the LAN-only rules were missing
+
+Two reboots, 20:15 and 20:20. No answer to ping for 66 s and 73 s.
+
+| Check | After the first | After the second, with the fix |
+|---|---|---|
+| SSH on IPv4, closed on IPv6 | **PASS** | **PASS** |
+| `/pro/`, both Wi-Fi bands, services | **PASS** | Bands and services: **PASS**. `/pro/` was only seen listening |
+| Rules `i29_ssh_lan_only`, `i29_web_lan_only` | **Missing** | **PASS**, both present |
+
+**Cause:** the firewall starts at `S19`, the network at `S23`. The block added the two rules only if `/sys/class/net/br-lan` existed. The firewall reloads when the network comes up, but that reload does not run `firewall.user` again.
+So since 2026-12-16 the rules held only until the next boot. Nothing was exposed in practice: no guest network and no router mode here.
+
+**Fix:** the block also accepts a `lan` network declared as a bridge in the configuration. Same block in `harden_pro.sh` and `build_pro_firmware.py`, and installed on the i29. `iptables` accepts a rule on an interface that does not exist yet.
+
+**Seen at boot, stock behaviour:** Tenda's scripts write `/etc/crontabs/root` and `/etc/config_backups/wireless.config` in flash. Some clients, the Mac included, moved to another access point of the house during the reboot and had not come back a minute later.

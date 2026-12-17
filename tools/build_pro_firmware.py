@@ -578,12 +578,14 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 "iptables -F i29_ratelimit\n"
                 "iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' || iptables -I input_rule 1 -j i29_ratelimit\n"
                 "iptables -A i29_ratelimit -i lo -j RETURN\n"
+                "# At boot the firewall starts before the network and this file is not run again: br-lan may not exist yet\n"
+                "if [ -d /sys/class/net/br-lan ] || [ \"$(uci -q get network.lan.type)\" = \"bridge\" ]; then I29_LAN_BR=1; else I29_LAN_BR=0; fi\n"
                 # SSH only from the LAN bridge (not WAN in router mode, not guest SSIDs). Done in the
                 # firewall rather than dropbear `Interface lan`, which only starts on a netifd ifup event.
-                "[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment \"i29_ssh_lan_only\" -j DROP\n"
+                "[ \"$I29_LAN_BR\" = \"1\" ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment \"i29_ssh_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment \"i29_ssh_rl\" -j DROP\n"
-                "[ -d /sys/class/net/br-lan ] && iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 ! -i br-lan -m conntrack --ctstate NEW -m comment --comment \"i29_web_lan_only\" -j DROP\n"
+                "[ \"$I29_LAN_BR\" = \"1\" ] && iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 ! -i br-lan -m conntrack --ctstate NEW -m comment --comment \"i29_web_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m comment --comment \"i29_web_rl\" -j DROP\n"
                 "# END i29-pro-ratelimit\n"

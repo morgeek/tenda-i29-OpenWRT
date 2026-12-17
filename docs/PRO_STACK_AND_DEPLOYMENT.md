@@ -229,7 +229,7 @@ Two steps, at the maintainer's request. `harden_pro.sh` was **not** run as a who
 1. `/etc/shadow` and `/etc/shadow-` set to `0600` (they were `0775`).
 2. The `i29-pro-ratelimit` block of `harden_pro.sh` installed in `/etc/firewall.user`. It adds two rules to the older one: SSH (22) and web (80, 443) are accepted only from `br-lan`.
 
-A timer would have restored the old rules after four minutes without a confirmation from a new SSH session. Checked after: new SSH connection, `/pro/`, internet, DNS and the services. The rules are still to be seen after a reboot.
+A timer would have restored the old rules after four minutes without a confirmation from a new SSH session. Checked after: new SSH connection, `/pro/`, internet, DNS and the services. **The two LAN-only rules did not survive a reboot** (seen on 2026-12-17): at boot the firewall runs before `br-lan` exists, and the block skipped them. Fixed in the block the same day, and checked by a second reboot.
 
 **What it protects:** today every active interface (both sockets and both Wi-Fi bands) is in `br-lan`, so nothing changes day to day. The rules matter once a guest network or the router mode adds another interface.
 
