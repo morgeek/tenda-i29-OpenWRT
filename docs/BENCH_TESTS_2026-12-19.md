@@ -1,6 +1,6 @@
 # Bench tests of 19-20 December 2026
 
-Step-by-step procedure for the maintainer at the router, with the scripts of [`tools/hwtest/`](../tools/hwtest/). It covers four open questions:
+Step-by-step procedure for the maintainer at the router, with the scripts of [`tools/hwtest/`](../tools/hwtest/). It covers six open questions, in the order of steps 1 to 3 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), plus two reads that only the router can give:
 
 | # | Question | Today | Tool |
 |---|---|---|---|
@@ -8,8 +8,10 @@ Step-by-step procedure for the maintainer at the router, with the scripts of [`t
 | B | The serial console on `J1` | pads 1 = GND, 4 = 3.3 V; TX is 2 or 3; only noise so far | `uart_capture.py`, `uart_check.py` |
 | C | Does U-Boot answer the Tenda recovery request on LAN1 (gate G2) | static analysis and emulation only | `uboot_lan1.sh listen/probe` |
 | D | The reset button: pressed level, short press, 8 s factory reset | pressed level not seen; 8 s read from the code | `button_watch.sh`, `full_backup.sh` |
+| E | Does U-Boot receive a whole factory file over LAN1, in time (gate G2, without writing) | emulation only; the macOS side of the sender never ran | `tenda_restore.py rehearse` |
+| F | After a cold start: SSH limit in place, SSH on IPv4 only, and Tenda's Wi-Fi as it works (T38) | `i29_ratelimit` missing after a restart on the virtual machine; T31 never restarted on the i29; T38 never taken | `verify_on_device.sh`, reads of part 5 |
 
-**Nothing here writes flash or a register.** The scripts read sysfs, debugfs, `mem -d`, `switch_cli *_GET` and `/dev/mtdNro`, and keep their logs in the router's `/tmp` (RAM). `uboot_lan1.sh probe` sends only the type 1 request of `tools/tenda_probe.py`, which carries no data. The one step that changes the router is the optional 8 s press of part D, last of all.
+**Nothing here writes flash or a register.** The scripts read sysfs, debugfs, `mem -d`, `switch_cli *_GET` and `/dev/mtdNro`, and keep their logs in the router's `/tmp` (RAM). `uboot_lan1.sh probe` sends only the type 1 request of `tools/tenda_probe.py`, which carries no data. `tenda_restore.py rehearse` sends the file into U-Boot's memory but never its last piece, so U-Boot never erases. The one step that changes the router is the optional 8 s press of part D, last of all.
 
 Results go to `~/Desktop/i29-dumps/weekend-2026-12-19/` (change with `I29_OUT`). The scripts refuse a folder inside a git repository: backups and boot logs hold passwords and keys.
 
@@ -19,7 +21,8 @@ Results go to `~/Desktop/i29-dumps/weekend-2026-12-19/` (change with `I29_OUT`).
 2. `ssh i29 true` must work (alias in `~/.ssh/config`). Otherwise: `export I29_TARGET=root@192.168.1.7 I29_KEY=~/.ssh/id_rsa_i29`.
 3. Plug the USB-C Ethernet adapter, then `networksetup -listallhardwareports`: note its device (`en5`, `en7`...). Below it is `enX`.
 4. Plug the Pico 2: `ls /dev/cu.usbmodem*` must show one port. Self-test: touch its RX (GP5) and GND wires together while running `python3 tools/uart_capture.py -o ~/Desktop/i29-dumps/weekend-2026-12-19 -t 10`: a few bytes must arrive.
-5. Have at hand: soldering iron, 4-pin header or thin wires, multimeter, one known-good Cat 5e/6 cable, a second cable, a USB key for the backup copy.
+5. The factory file `US_i29V1.0in_V1.0.0.8(1975)` on the Mac, outside the repository: `python3 tools/tenda_restore.py check FACTORY.bin` must recognise it (it compares its SHA-256). It is the file `rehearse` sends in part 4.5.
+6. Have at hand: soldering iron, 4-pin header or thin wires, multimeter, one known-good Cat 5e/6 cable, a second cable, a USB key for the backup copy.
 
 ## 1. Saturday morning: full backup (about 5 min)
 
@@ -119,7 +122,54 @@ then power on. The tool sends the type 1 request every 0.2 s and stops at the fi
 
 U-Boot's code writes flash only after data frames (EtherType `0x5252`) and a final "success" frame. The tool cannot build either; the emulation found no flash write on a request alone ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)).
 
-## 5. Sunday, last of all, optional: the 8 s press (factory reset)
+### 4.5 Power-on with the whole file, but not its last piece (part E)
+
+Only if 4.4 gave `U-Boot ANSWERED`. Same cable in LAN1, injector in LAN0. Power off, then on the Mac:
+```sh
+sudo python3 -I tools/tenda_restore.py rehearse enX FACTORY.bin 2>&1 | tee ~/Desktop/i29-dumps/weekend-2026-12-19/rehearse.log
+```
+then power on. It lets the first 15 s window pass, sends the file at full speed, checks that U-Boot counts every piece, keeps back the last one, and prints how long the transfer took. **Then cut and restore the power by hand**: U-Boot waits for that last piece, and Linux boots normally after the cut.
+
+| Result | Meaning | Then |
+|---|---|---|
+| Every piece counted, time well under 15 s | **Gate G2 proven without a write**: the factory system can be put back by cable alone | Note the time. `write` stays for a real emergency, with the unlocked image and `--other-image` ([why](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)) |
+| Counted, but close to 15 s | U-Boot's network is slow on this adapter | Try another adapter or a direct cable. Note it: a slow `write` could miss its window |
+| A count disagrees, or no answer | Pieces lost on the cable, or the macOS side of the sender has a fault (it never ran before) | Keep `rehearse.log`. Nothing was written. Stop part E |
+
+## 5. After the cold start: checks of part F (about 15 min)
+
+Parts B, C and E have cut the power several times. Once Linux is up again after the last cut, and before anything else changes, the Mac back on the i29's Wi-Fi. **Skip what was already done and recorded on 2026-12-17 in the evening.**
+
+### 5.1 SSH limit and IPv6 after a restart
+
+```sh
+ssh i29 true                                   # SSH answers after a restart (T31 changed /etc/init.d/dropbear)
+scp tools/verify_on_device.sh i29:/tmp/ && ssh i29 sh /tmp/verify_on_device.sh | tee ~/Desktop/i29-dumps/weekend-2026-12-19/verify-after-restart.txt
+```
+
+Look at the section "Firewall":
+- `SSH rate limit present` and `i29_ratelimit hooked into input_rule` must be `OK`. On the virtual machine of [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end), Tenda's `fw3` started without its user chains and the limit was gone after a restart. If it is gone here too, note it: `tools/harden_pro.sh` must then put it back at each start, before T15.
+- `SSH and web UI do not listen on IPv6` must be `OK` (line added with T31, PR #29). If `SSH` answers no more, join the i29's Wi-Fi with a fixed address such as `192.168.1.250/24` and use `ssh root@192.168.1.7` ([why](HOSTAPD_IPV6_2026-12-17.md#2-ssh-over-ipv6-t31)).
+
+### 5.2 Tenda's Wi-Fi as it works (T38, read-only)
+
+The reference for the day the 6.12 driver does not start ([task](AGENT_TASKBOARD.md#t38--tendas-wi-fi-when-it-works--read-only)). Only reads: no register write, no `mem -s`, no Wi-Fi restart. Into a folder on the Mac:
+
+```sh
+D=~/Desktop/i29-dumps/weekend-2026-12-19/t38 && mkdir -p "$D"
+ssh i29 'dmesg' > "$D/dmesg.txt"                                         # just after the cold start: the Wi-Fi part is still there
+ssh i29 'command -v lspci >/dev/null && lspci -vvxxx' > "$D/lspci.txt"
+ssh i29 'for d in /sys/bus/pci/devices/*; do echo "== $d"; cat $d/vendor $d/device; hexdump -C $d/config; done' > "$D/pci-config.txt"
+ssh i29 'cat /proc/interrupts; sleep 60; cat /proc/interrupts' > "$D/interrupts.txt"
+ssh i29 'cat /proc/iomem' > "$D/iomem.txt"
+ssh i29 'for f in /sys/module/mtlk*/parameters/*; do echo "$f=$(cat $f)"; done' > "$D/mtlk-params.txt"
+ssh i29 'ls -R /proc/net/mtlk* 2>/dev/null | head -200' > "$D/proc-net-mtlk-list.txt"
+ssh i29 'ls /sys/kernel/debug/ 2>/dev/null; cat /sys/kernel/debug/gpio 2>/dev/null; cat /sys/kernel/debug/clk/clk_summary 2>/dev/null' > "$D/debugfs.txt"
+```
+
+The raw files stay on the Mac: they hold MAC addresses and network names. For the repository, a masked copy goes to `tests/fixtures/stock-wifi-2026-12-19/` in a separate PR. The firmware version, HIM messages and calibration files under `/proc/net/mtlk*` are read one by one later, from the list above.
+
+## 6. Sunday, last of all, optional: the 8 s press (factory reset)
 
 **What it does:** `/etc/rc.button/reset` returns 8 to procd. At 8 s held, still pressed, it runs `system reset`, which erases `/overlay`: the Pro stack, the SSH server and key, the Wi-Fi settings. The i29 restarts with the image's own settings. Releasing after 8 s does not stop it.
 
