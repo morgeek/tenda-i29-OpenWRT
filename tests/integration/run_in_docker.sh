@@ -23,6 +23,10 @@ run_ubuntu "rpcd: server-side 2FA (gate, lockout, replay, rotation, audit)" "lua
 run_ubuntu "rpcd: restoreBackup (injection, decompression bomb, legit restore)" "bash /src/tests/integration/rpcd_restore_it.sh $PLUGIN"
 run_ubuntu "rpcd: ACME webhook URL redaction round-trip" "bash /src/tests/integration/rpcd_acme_webhook_it.sh"
 run_ubuntu "rpcd: fleet polling (pinned key, token off the command line, old peers and old helper)" "bash /src/tests/integration/rpcd_fleet_it.sh"
+echo "=== rpcd: port to Linux 6.12 (stock answers unchanged, fake OpenWrt 25.12, nftables syntax)"
+docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" ubuntu:24.04 sh -c "$(echo "$LUA_DEPS" | sed 's/lua-cjson/lua-cjson nftables/') && bash /src/tests/integration/rpcd_port612_it.sh"
+echo "=== Linux 6.12 image files: Wi-Fi section names, thermal guard (OpenWrt 24.10 uci and ash)"
+docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 if [ "$1" = "--with-guard" ]; then
 	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
 fi

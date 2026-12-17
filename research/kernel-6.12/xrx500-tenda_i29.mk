@@ -23,7 +23,7 @@ define Device/tenda_i29
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | \
 	check-size | append-metadata
-  DEVICE_PACKAGES := kmod-wave600-wifi wpad-basic-openssl iw wireless-regdb kmod-nft-offload
+  DEVICE_PACKAGES := kmod-wave600-wifi wpad-basic-openssl iw wireless-regdb kmod-nft-offload kmod-nft-bridge
   SUPPORTED_DEVICES += tenda,i29
 endef
 TARGET_DEVICES += tenda_i29

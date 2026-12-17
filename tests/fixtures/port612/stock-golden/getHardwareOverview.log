@@ -1,0 +1,8 @@
+switch_cli dev=1 GSW_MAC_TABLE_ENTRY_READ
+switch_cli dev=1 GSW_QOS_STORM_CFG_GET
+switch_cli dev=1 GSW_QOS_PORT_CFG_GET nPortId=15
+iw dev wlan0.1 info
+iw dev wlan2.1 info
+iw wlan0 iwlwav gPVT
+iw wlan0 iwlwav gTemperature
+iw wlan2 iwlwav gTemperature

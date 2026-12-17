@@ -75,7 +75,45 @@ Several write stock settings (`wireless` sections named `radio0`/`radio2`, `vlan
 Portable as they are: station polling (`nl80211`), the ARP and DHCP sniffers (classic socket filters, kept in the trimmed kernel),
 `rtnetlink`, `/proc/stat`, `/proc/meminfo`, `/proc/net/*`. The kernel is built with `PROC_STRIPPED` off for this reason.
 
+## Port of the 22 methods (2026-12-16)
+
+Done in `rpcd/i29pro` behind one platform check (`detect_platform()`, top of the file): **stock** keeps every command it ran
+before, **owrt** is the 6.12 image. `/pro/` keeps seeing the stock names (`wlan0.1`, `wlan2.1`, `wlan0.2`, `wlan2.2`, netdev key
+`eth1` for LAN0); on 6.12 the plugin maps them to the real interfaces through the wireless section names `radio0_0`...
+(`research/kernel-6.12/files/usr/libexec/i29-wifi-compat` gives those names to OpenWrt's config).
+
+Tested off the router by [`tests/integration/rpcd_port612_it.sh`](../tests/integration/rpcd_port612_it.sh): on the stock outputs of
+2026-12-16 the 22 methods answer and run exactly what they did before the port (golden files recorded with the old plugin); on a
+fake OpenWrt 25.12 (ubus, nl80211, sysfs, nftables) 37 checks pass; the nftables rules pass the real `nft -c`. Nothing ran on an i29.
+
+| Method | On 6.12 | Left to check on the board |
+|---|---|---|
+| `getStatus`, `getFastStatus`, `getHealth` | Ports from DSA sysfs (`lan0`, `lan1`), temperatures from the `wave600` hwmon sensors matched to the band through the PCIe path, offload counted from conntrack (`[HW_OFFLOAD]`), fw4 counters. Health: offload only in router mode, steering daemon only when enabled, `i29-thermal` instead of `limitTemperature.sh`, procd instead of `ap_watchdog.sh` | Sensor names and paths of the real driver |
+| `getHardwareOverview` | MAC table from `/sys/class/net/br-lan/brforward` (DSA learns nothing on its own), storm state from nftables, `crypto_safexcel` | |
+| `getSystemOverview`, `serviceAction` | Protected services also list `wpad`, `i29-thermal`, `i29-confirm`, `ubus` | |
+| `getFirewallOverview` | `nft list chain inet fw4 i29_ratelimit` / `syn_flood` | |
+| `getRadioAdvanced` | `iw` info, survey (noise, busy time), configured antennas, `DFS-RADAR-DETECTED` from the log. Vendor-only counters (aggregation, ACK failures, failsafe channel) are 0 | Whether the driver fills the survey |
+| `getRoamingEvents` | hostapd events of the real interface, shown under the slot name. Upstream hostapd logs no signal strength | |
+| `getStaDetails`, `auditClientsHe` | `iw station get` (rates, NSS, width, HE) + hostapd ubus flags (`he`, `mfp`). Key management from the SSID's encryption (`sae-mixed`: MFP means WPA3). No HE 160 MHz capability bit: inferred from the width in use | What `wave600` reports in `station get` |
+| `scanRf` | Same `iw` scan on the real interface | Whether a FullMAC scan works while beaconing |
+| `kickStation` | `ubus call hostapd.<if> del_client` (no `hostapd_cli` in the image) | |
+| `steerStation` | `bss_transition_request` through ubus, target from `iw dev` | |
+| `csaSwitchChannel` | **Refused** while the driver does not announce channel switching (`iw phy` lacks `channel_switch`); then `switch_chan` through ubus | Driver work: `WIPHY_FLAG_HAS_CHANNEL_SWITCH` |
+| `setTxPowerLimit` | `iw phy <phy> set txpower`, and `wireless.radioN.txpower` so that a Wi-Fi reload keeps it | Whether the driver applies it |
+| `setStormControl` | nftables bridge rule, 10 Mbit/s per class (GSWIP meters are not reachable through DSA) | CPU cost on the board |
+| `managePausedMacs` | nftables bridge set `i29_pause` instead of ebtables (`kmod-nft-bridge`, added to the image) | |
+| `manageNeighbors` | `rrm_nr_set` through ubus, one list per SSID | |
+| `manageKnownMacs` | Stations of every running SSID | |
+| `manageMultiPsk` | Hot reload through `ubus call hostapd.<if> reload` | That a reload keeps the clients connected |
+| `setBandSteering` | Not ported: writes `steerd`. To choose: `usteer` or DAWN | |
+| `startIperf3` | No change needed | |
+
+Still on the stock side only: `i29prod` (it already checks `cap_mtlk`, `cap_ppa`, `cap_gswip` and leaves those parts out, but has no 6.12
+source for temperatures and ports yet), the Config Guard helper (now also removes `bridge i29_pause` and `lan0.*`/`lan1.*` VLAN devices,
+still restarts `steerd`), and the 14 methods that write stock `wireless`/`vlan` options.
+
 ## Next
 
-1. Read each method of the last table and note what the 25.12 system offers instead.
-2. Write the missing parts behind one capability check, so that the same package runs on both systems.
+1. `i29prod`: hwmon temperatures and DSA ports, the same way as the plugin.
+2. Band steering on 6.12 (`setBandSteering`, `read_steering_cfg`): `usteer` or DAWN.
+3. The 14 Config Guard methods: check each stock option against OpenWrt 25.12 (`htmode` VHT/HE, `macfilter`, QVLAN on DSA).

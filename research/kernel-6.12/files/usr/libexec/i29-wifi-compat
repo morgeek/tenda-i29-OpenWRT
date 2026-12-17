@@ -1,0 +1,54 @@
+#!/bin/sh
+# Linux 6.12 image: give the Wi-Fi sections the names of the stock i29, which the /pro/ back end
+# (rpcd i29pro) and its backups use:
+#   wifi-device radio0 = 2.4 GHz, radio1 = 5 GHz;
+#   their access points radio0_0, radio0_1 and radio1_0, radio1_1, in config order.
+# Interface names stay OpenWrt's (phy0-ap0...): netifd would take a dotted name such as wlan0.1
+# for a VLAN. rpcd finds the real interface through `ubus call network.wireless status`.
+# Idempotent: run from uci-defaults and after every Wi-Fi detection.
+[ -f /etc/config/wireless ] || exit 0
+changed=0
+
+devices_with() { # $1 = option value of "device"
+	uci -q -X show wireless | sed -n "s/^wireless\.\([^.=]*\)\.device='$1'$/\1/p"
+}
+
+# 1. wifi-device names by band, through temporary names so that two radios can swap.
+for d in $(uci -q -X show wireless | sed -n "s/^wireless\.\([^.=]*\)=wifi-device$/\1/p"); do
+	case "$(uci -q get "wireless.$d.band")" in
+		2g) want=radio0 ;;
+		5g) want=radio1 ;;
+		*) continue ;;
+	esac
+	[ "$d" = "$want" ] && continue
+	uci -q get "wireless.i29tmp_$want" >/dev/null && continue	# two radios on one band: leave them
+	for i in $(devices_with "$d"); do uci set "wireless.$i.device=i29tmp_$want"; done
+	uci rename "wireless.$d=i29tmp_$want"
+	changed=1
+done
+for want in radio0 radio1; do
+	uci -q get "wireless.i29tmp_$want" >/dev/null || continue
+	if uci -q get "wireless.$want" >/dev/null; then
+		# the name is still held by a radio of no known band: keep the temporary name
+		continue
+	fi
+	for i in $(devices_with "i29tmp_$want"); do uci set "wireless.$i.device=$want"; done
+	uci rename "wireless.i29tmp_$want=$want"
+done
+
+# 2. access point names radioN_K, in the order of the config.
+for r in radio0 radio1; do
+	k=0
+	for i in $(devices_with "$r"); do
+		[ "$(uci -q get "wireless.$i.mode")" = "ap" ] || continue
+		want="${r}_$k"
+		k=$((k + 1))
+		[ "$i" = "$want" ] && continue
+		uci -q get "wireless.$want" >/dev/null && continue	# name taken: leave both alone
+		uci rename "wireless.$i=$want"
+		changed=1
+	done
+done
+
+[ "$changed" = 1 ] && uci commit wireless
+exit 0

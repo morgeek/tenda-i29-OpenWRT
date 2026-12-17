@@ -1,0 +1,4 @@
+iw dev wlan0 set txpower limit 1400
+iw dev wlan2 set txpower limit 2000
+iw dev wlan0.1 info
+iw dev wlan2.1 info

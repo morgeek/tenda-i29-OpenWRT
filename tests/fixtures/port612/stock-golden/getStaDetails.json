@@ -1,0 +1,1 @@
+{"cbw_mhz":80,"dl_rate_mbps":433.3,"failed_retrans":73,"he_160_capable":false,"he_supported":false,"he_widths":"","ifname":"wlan2.1","key_mgmt":"WPA2-PSK","mac":"02:00:00:00:00:11","nss":1,"ok":true,"operating_std":"a n ac","phy_mode":"Wi-Fi 5 (802.11ac)","phy_mode_id":3,"retrans_count":16947,"retry_count":22331,"snr_chains":"0 32 0 24","ul_rate_mbps":390}

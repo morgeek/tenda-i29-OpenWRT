@@ -1,0 +1,6 @@
+iw dev
+iw dev wlan2.1 survey dump
+iw dev wlan2 survey dump
+iw dev wlan0.1 survey dump
+iw dev wlan0 survey dump
+hostapd_cli -p /var/run/hostapd -i wlan2.1 disassociate 02:00:00:00:00:11

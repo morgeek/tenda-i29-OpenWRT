@@ -1,0 +1,4 @@
+iw dev wlan2.1 scan ap-force
+iw dev wlan2.1 scan dump
+iw dev
+uci show wireless

@@ -1,0 +1,7 @@
+firewall.cfg01e63d=defaults
+firewall.cfg01e63d.syn_flood='1'
+firewall.cfg01e63d.input='REJECT'
+firewall.cfg01e63d.output='ACCEPT'
+firewall.cfg01e63d.forward='REJECT'
+firewall.cfg01e63d.flow_offloading='1'
+firewall.cfg01e63d.flow_offloading_hw='1'

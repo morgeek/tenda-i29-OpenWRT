@@ -144,3 +144,21 @@ RAM boot test over TFTP (no flash write; needs the maintainer's env decision, se
 `tftpboot 0x84000000 i29-initramfs.bin && bootm 0x84000000`. **Not** at `loadaddr` `0x80800000`:
 `bootm` unpacks to `0xa0020000` and does not reject an overlap. Keep every `.bin` outside the repo
 (AGENTS.md ground rule 1).
+
+## Pro stack on 6.12
+
+[`files/`](files/) holds the image files that the Pro stack needs on 6.12. **Not copied into the image yet:** the build of the main image
+([PR 21](https://github.com/morgeek/tenda-i29-OpenWRT/pull/21), `port/apply.sh`) should copy it into OpenWrt's `files/` overlay. With the `/pro/` back end
+(`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
+
+| File | Role |
+|---|---|
+| `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
+| `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, every radio is capped at 10 dBm; below 105 °C the configured power comes back |
+
+**Network.** Left to PR 21, which puts both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) with no `wan`. The plugin
+reads the ports as `lan0` and `lan1`.
+
+Tests: [`tests/integration/image612_files_it.sh`](../../tests/integration/image612_files_it.sh) (OpenWrt 24.10 `uci` and `ash`), and
+the rate limit include through the real `nft -c` in [`rpcd_port612_it.sh`](../../tests/integration/rpcd_port612_it.sh).

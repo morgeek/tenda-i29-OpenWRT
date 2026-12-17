@@ -1,0 +1,16 @@
+ppacmd status
+switch_cli dev=1 GSW_PORT_LINK_CFG_GET nPortId=15
+switch_cli dev=0 GSW_PORT_LINK_CFG_GET nPortId=5
+iw dev
+iw dev wlan2.1 survey dump
+iw dev wlan2 survey dump
+iw dev wlan0.1 survey dump
+iw dev wlan0 survey dump
+iw wlan0 iwlwav gPVT
+iw wlan0 iwlwav gTemperature
+iw wlan2 iwlwav gTemperature
+iw dev wlan2.1 station dump
+iw dev wlan2 station dump
+iw dev wlan0.1 station dump
+iw dev wlan0 station dump
+switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15

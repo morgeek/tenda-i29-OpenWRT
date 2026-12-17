@@ -1,0 +1,16 @@
+Station 02:00:00:00:00:11 (on phy1-ap0)
+	inactive time:	10 ms
+	rx bytes:	191714920
+	rx packets:	160000
+	tx bytes:	2300000000
+	tx packets:	1700000
+	tx retries:	1200
+	tx failed:	3
+	signal:  	-51 [-53, -54] dBm
+	signal avg:	-52 [-54, -55] dBm
+	tx bitrate:	1200.9 MBit/s 80MHz HE-MCS 11 HE-NSS 2 HE-GI 0 HE-DCM 0
+	rx bitrate:	864.8 MBit/s 80MHz HE-MCS 9 HE-NSS 2 HE-GI 0 HE-DCM 0
+	authorized:	yes
+	authenticated:	yes
+	associated:	yes
+	connected time:	3600 seconds
