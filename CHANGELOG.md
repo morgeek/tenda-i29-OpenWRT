@@ -28,6 +28,7 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - The button on the case switches both LEDs off or on, and `/pro/` says in words what the lit LED means.
 
 ### Security fixes
+- `harden_pro.sh` sets `/etc/shadow` and `/etc/shadow-` to `0600`. Tenda ships them as `0775`, so every local account could read the root password hash.
 - **2FA enforced server-side.** The `/pro/` TOTP second factor was only a browser gate; now every admin `i29pro` method refuses `/ubus` sessions that did not pass `manageTotp verify` (5-failure / 5-min lockout, single-use codes, secret rotation requires the current code). Scope: `/pro/` admin RPCs — LuCI classic, generic ubus objects (`uci`, `file`) and SSH are *not* covered.
 - **Root shell injection in `restoreBackup`** via crafted archive member names (e.g. `etc/config/a';cmd;'/f`) fixed; decompression bombs refused (2 MiB / 512 entries).
 - Secrets never world-readable (TOTP, tokens, PSKs, ACME keys, `uhttpd.key.bak`, backups).
