@@ -16,7 +16,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
 - **Agent at the router:** backup, bench tests, then T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T25, T31, T33 in the table below. Nobody else touches the router.
+- **Agents without the router:** T31 in the table below. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at `b9fb95b` or later. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
@@ -86,13 +86,13 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 |---|---|---|---|---|
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
-| T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
+| T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **done** (2026-12-17): `RESULT: PASS`, both drivers keep the same values ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 | T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
 | T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](STEERING_6.12.md). Simulated radios only, not the i29 |
 | T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
-| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router |
+| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router. Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
-| T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **open**, needs a Mac (no router) |
+| T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 

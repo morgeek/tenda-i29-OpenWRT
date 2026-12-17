@@ -1,0 +1,21 @@
+packages:
+ca-bundle_20261203-1_all.ipk
+dropbear_2026.95-1_mips_mips32.ipk
+i29acme_1.1.2-1_mips_mips32.ipk
+libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk
+luci
+optional
+
+packages/optional:
+dnsmasq_2.90-1_mips_mips32.ipk
+https-dns-proxy_2021-09-27-1_mips_mips32.ipk
+iperf3_3.17.1-1_mips_mips32.ipk
+libcares_1.15.0-5_mips_mips32.ipk
+libev_4.25-1_mips_mips32.ipk
+--- as T15 (optional packages removed first)
+  optional packages removed first: about 191 KiB given back
+Packages readable: 41. Space on /overlay: 1124 KiB free, about 675 KiB needed, 256 KiB kept in reserve.
+rc=0
+--- nothing removed first
+Packages readable: 41. Space on /overlay: 1124 KiB free, about 866 KiB needed, 256 KiB kept in reserve.
+rc=0
