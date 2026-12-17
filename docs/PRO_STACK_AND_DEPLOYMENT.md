@@ -10,7 +10,7 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
-| `dropbear_2026.95-1_mips_mips32.ipk` | 143,722 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `c845e9dd885cda43c9ca58a41bcbbe7e0d1dbe910d42d95a4c69b379d0b37c24` |
+| `dropbear_2026.95-1_mips_mips32.ipk` | 143,896 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `77d663aede22e74dea82f8f04342d0e77c205993819bff1142ff3200cc040414` |
 | `i29acme_1.1.2-1_mips_mips32.ipk` | 21,394 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal, and fleet polling with pinned peer keys (`peer-get`); links the `/rom` libcurl and mbedtls, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live; 1.1.2 tested with the factory libraries under QEMU, hardware pending (T15)** | `4246dec340af559836b203eea2d1694354b61307fbb9803167af334c6f6d4d3f` (reproducible: the `Build ACME Client` workflow rebuilds it byte-for-byte and fails otherwise) |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `i29prod` dependency (with the stock `libubox.so`); the web stack uses `libubus.so.20251202` | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
 | `optional/dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
@@ -229,8 +229,8 @@ Two steps, at the maintainer's request. `harden_pro.sh` was **not** run as a who
 1. `/etc/shadow` and `/etc/shadow-` set to `0600` (they were `0775`).
 2. The `i29-pro-ratelimit` block of `harden_pro.sh` installed in `/etc/firewall.user`. It adds two rules to the older one: SSH (22) and web (80, 443) are accepted only from `br-lan`.
 
-A timer would have restored the old rules after four minutes without a confirmation from a new SSH session. Checked after: new SSH connection, `/pro/`, internet, DNS and the services. The rules are still to be seen after a reboot.
+A timer would have restored the old rules after four minutes without a confirmation from a new SSH session. Checked after: new SSH connection, `/pro/`, internet, DNS and the services. **The two LAN-only rules did not survive a reboot** (seen on 2026-12-17): at boot the firewall runs before `br-lan` exists, and the block skipped them. Fixed in the block the same day, and checked by a second reboot.
 
 **What it protects:** today every active interface (both sockets and both Wi-Fi bands) is in `br-lan`, so nothing changes day to day. The rules matter once a guest network or the router mode adds another interface.
 
-**Not covered: IPv6.** `dropbear` also listens on IPv6, the rules are IPv4 only, and the stock system has no `ip6tables`. Password login over SSH is off, so a key is still required.
+**IPv6, closed on 2026-12-17 (T31).** The rules are IPv4 only and the stock system has no `ip6tables`, so nothing may listen on IPv6. `uhttpd` never did. `dropbear` did: its init script now passes `-p 0.0.0.0:22` when no `Interface` is set. `verify_on_device.sh` checks ports 22, 80 and 443. The price: the i29 can no longer be reached over its IPv6 link-local address. [Report](HOSTAPD_IPV6_2026-12-17.md#2-ssh-over-ipv6-t31).

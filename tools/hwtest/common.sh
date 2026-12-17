@@ -40,7 +40,7 @@ i29_connect() {
 	# shellcheck disable=SC2207
 	opts=($(_ssh_opts))
 	ssh "${opts[@]}" -M -S "$I29_SOCK" -o ControlPersist=900 -fN "$I29_TARGET" \
-		|| die "no SSH to $I29_TARGET (cable down? try over the i29's Wi-Fi, or I29_TARGET=root@[fe80::5ad9:d5ff:feae:1a20%en0])"
+		|| die "no SSH to $I29_TARGET (cable down? join the i29's Wi-Fi and give the Mac a fixed address such as 192.168.1.250/24: SSH is IPv4 only since 2026-12-17)"
 }
 
 # Run a command on the router through the shared connection. stdin is passed through.

@@ -23,6 +23,12 @@ grep -q "custom lease" /etc/config/dhcp || { echo "FAIL: --keep-conf reverted dh
 grep -q "PasswordAuth 'on'" /etc/config/dropbear-opkg || { echo "FAIL: dropbear-opkg not written"; fail=1; }
 [ -x /usr/sbin/dropbear ] || { echo "FAIL: binary not installed"; fail=1; }
 
+# 3b. The installed init script keeps SSH off IPv6 (no ip6tables on the stock system) unless an Interface is set
+eval "$(sed -n '/^append_ports()/,/^}/p' /etc/init.d/dropbear)"
+procd_append_param() { shift; echo "$*"; }
+[ "$(append_ports "" 22)" = "-p 0.0.0.0:22" ] || { echo "FAIL: dropbear would listen on IPv6"; fail=1; }
+[ "$(append_ports "192.168.1.7" 22)" = "-p 192.168.1.7:22" ] || { echo "FAIL: dropbear Interface option broken"; fail=1; }
+
 # 4. Unchanged conffile: no spurious -opkg
 sh tools/install_ipk.sh --keep-conf packages/optional/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null
 sh tools/install_ipk.sh --keep-conf packages/optional/https-dns-proxy_2021-09-27-1_mips_mips32.ipk >/dev/null

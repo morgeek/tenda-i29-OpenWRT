@@ -316,6 +316,8 @@ def main():
         assert "! -i br-lan" in fw and "i29_ssh_lan_only" in fw, "SSH LAN-only rule missing"
         assert "i29_web_lan_only" in fw, "Web LAN-only rule missing"
         assert fw.index("i29_ssh_lan_only") < fw.index("i29_ssh_rl"), "LAN-only rule must precede SSH rate limit"
+        # seen on the i29 on 2026-12-17: br-lan does not exist yet when the firewall runs at boot
+        assert "uci -q get network.lan.type" in fw, "LAN-only rules would be missing after a boot"
 
         # Root hash: MD5-crypt ($1$, musl-compatible) with a random salt that verifies.
         root_hash = next(l for l in open(os.path.join(ex_dir, "etc/shadow")).read().splitlines()

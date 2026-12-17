@@ -102,8 +102,11 @@ append_ports()
 	local ipaddrs="$1"
 	local port="$2"
 
+	# No Interface set: IPv4 only. A bare port would also listen on IPv6, where nothing filters it
+	# (stock system without ip6tables); over IPv4, firewall.user accepts SSH from br-lan only.
+	# 0.0.0.0 rather than the LAN address, so that SSH survives a change of that address.
 	[ -z "$ipaddrs" ] && {
-		procd_append_param command -p "$port"
+		procd_append_param command -p "0.0.0.0:$port"
 		return
 	}
 

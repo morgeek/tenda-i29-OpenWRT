@@ -64,5 +64,6 @@ The link came back at about 21:49, after the cabling was handled again and **wit
 The link is now **100 Mb/s** instead of 1 Gb/s on 2026-12-14. The i29 offers 1000BASE-T, its link partner advertises 100BASE-TX at most. No receive errors.
 
 **Useful when the cable is down:** the i29 stays reachable over its own Wi-Fi without any IP setting, through its IPv6 link-local address: `ssh root@fe80::<from the br-lan MAC>%en0`.
+**No longer true since 2026-12-17** (T31: SSH listens on IPv4 only). Join the i29's Wi-Fi, give the computer a fixed address such as `192.168.1.250/24`, then use `ssh root@192.168.1.7`.
 
 The clock read 1999 until the link returned, then set itself by NTP.
