@@ -38,6 +38,8 @@ Steps 5 to 8 can be repeated as often as needed. Cutting the power always brings
 
 In the order of what it adds to our chances. Details in the [board](AGENT_TASKBOARD.md#3-open-tasks).
 
+More, with who can do each and what it should add: [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md).
+
 | Task | Why it helps |
 |---|---|
 | ~~**T37**~~ **Done**: our device tree against Tenda's ([result](DTS_REVIEW.md)) | It found two faults that made the flash unreadable with 6.12. The rest agrees |
