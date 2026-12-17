@@ -11,6 +11,14 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
+## Tomorrow, 2026-12-17: agents without the router
+
+**Read [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md) first.** It lists the eight open PRs (#16 to #23) and their merge order, the facts established on 2026-12-16 (LAN0/PoE = `eth1`, LAN1 = `eth0_4`, `J1` pads, 128 MiB of DRAM, tight flash), and the tasks T28 to T33 below.
+
+- Nobody touches the router: no SSH, no flash, no install, not even in RAM. Hardware checks wait for the bench session of 19-20 December with the maintainer.
+- One `agent/T<NN>-*` branch and one draft PR per task, against `fix/audit-p0`. Never push to `fix/audit-p0` or `main`.
+- The repository is public: no secret, dump, calibration or vendor firmware in Git.
+
 ## Next, for the agent at the router (lead, 2026-12-16, agreed with the maintainer)
 
 1. Take `fix/audit-p0` at `4bdaccb` or later, in your own clone or worktree.
@@ -107,6 +115,12 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
+| T28 | `i29prod` on Linux 6.12 | i29prod | L | **open**, no router. Base on PR #19's branch until it is merged |
+| T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router. After PR #22 |
+| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **open**, no router. After PR #22 |
+| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router. After PR #23 |
+| T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **open**, no router. After PR #21 |
+| T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **open**, needs a Mac (no router) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -174,6 +188,36 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Left:** on the Mac that holds the dumps, `python3 tools/wav600_cal_check/check.py <mtd4 dump or cal_wlan0.bin>` and paste its output here or in a PR. The output holds no MAC, serial or calibration value; the file
   itself never enters Git. Expected: `RESULT: PASS`, 5 GHz with antennas 1,3 and 2.4 GHz with antennas 0,2.
 
+
+### T28 — `i29prod` on Linux 6.12
+- **Why:** the daemon reads `/proc/net/mtlk`, `/proc/ppa`, `/dev/switch_api` and the stock thermal sensors ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md), `i29prod` table). None of them exists on 6.12.
+- **Do:** detect the platform at start-up as `rpcd/i29pro` does in PR #22, and read instead: nl80211 for radios and stations, `/sys/class/net/lan0|lan1` (DSA) and `ethtool -S` counters for ports, `hwmon` (`grx500`, `wave600`) for temperatures, nftables flow offload state for the offload counters (report "unknown" where 6.12 has no counter). Keep the JSON fields `/pro/` reads, including `ports[].flaps` of PR #19. The stock code path must not change.
+- **Scope:** `src/i29prod/`, `src/i29prod/test_stubs/`, `tests/`. **DoD:** C unit tests under ASan/UBSan with fixtures for both platforms; MIPS build green in CI.
+
+### T29 — Band steering on 6.12
+- **Why:** the stock `steerd` / `td_band_steer` do not exist on 6.12; `setBandSteering` and the Config Guard save their settings.
+- **Do:** a short decision record in `docs/` comparing `usteer` and `DAWN` on: OpenWrt 25.12 package, size in the image (the guard layout has a 9 MiB first-install limit, see PR #21), what the WAV600 driver must support (802.11v BSS transition, neighbour reports, nl80211 events), and how `/pro/` settings map to it. Then add the chosen package to `research/kernel-6.12/xrx500-tenda_i29.mk` and the `owrt` branch of `setBandSteering`.
+- **Scope:** `docs/`, `research/kernel-6.12/`, the one method in `rpcd/i29pro`. **DoD:** `tests/integration/rpcd_port612_it.sh` extended; stock answers unchanged.
+
+### T30 — Config Guard methods on 6.12
+- **Why:** 14 methods share `do_config_guard`, which saves and restores `vlan`, `steerd`, `td_band_steer` and resets `ebtables`; several write stock sections (`radio0`/`radio2`, `vlan`).
+- **Do:** port `do_config_guard` once (nftables instead of `ebtables`, the 25.12 `wireless` sections `radio0_0`... through `i29-wifi-compat` of PR #22, the T29 steering config), then check each of the 14 methods. Stock path unchanged.
+- **Scope:** `rpcd/i29pro` (hot file: one helper and the 14 methods only), `tests/integration/`. **DoD:** golden stock answers unchanged (PR #22 method), the fake 25.12 extended, `run_in_docker.sh --with-guard`.
+
+### T31 — IPv6 gap of the SSH and web rules (stock image)
+- **Why:** PR #23 limits SSH and the web UI to `br-lan` with `iptables`, but `dropbear` also listens on IPv6 and the stock kernel has no `ip6_tables.ko` ([module list](raw/2026-12-14/inventory_03_modules.txt)).
+- **Do:** compare and pick one, in the PR: bind `dropbear` and `uhttpd` to IPv4 only or to `br-lan` addresses only (check what the stock `dropbear` and `uhttpd` accept); turn IPv6 off on interfaces other than `br-lan` with `sysctl`; or build `ip6_tables`/`ip6table_filter` for 4.9.206 with the `src/kmod/i29_hello` recipe (count the flash cost). Then put it in `tools/harden_pro.sh`, keeping the `# BEGIN/END i29-pro-ratelimit` block identical in `tools/build_pro_firmware.py`.
+- **Scope:** `tools/harden_pro.sh`, `tools/build_pro_firmware.py` if needed, tests. **DoD:** `shellcheck`, `tests/test_firmware_build.py`, `tests/vm/router_vm_test.py` (QEMU), and a step for the bench session that checks it on the i29.
+
+### T32 — The i29's own `gen6b` Wi-Fi firmware in the 6.12 image
+- **Why:** the CI image carries the AX50's gen6 firmware; the i29 needs `ap_ram_gen6b_wrx_600b_real_phy.bin` and the other `*_gen6b*` files ([`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md)). They are vendor files: **never in Git, never in a CI artifact**.
+- **Do:** a script run on the maintainer's PC that takes the factory image or rootfs the maintainer already has, extracts the needed files, checks their names and SHA-256 against a list in Git (names and hashes only), and places them where `port/apply.sh` (PR #21) picks them up for a local build. Add a check that refuses to build if they are missing, and a guard against committing them.
+- **Scope:** `research/kernel-6.12/`, `tools/`, `.gitignore`. **DoD:** tested on a synthetic SquashFS with dummy files of the same names; no vendor byte in the PR.
+
+### T33 — `tests/test_ram_trial.py` on macOS
+- **Why:** PR #17 saw one failure on the maintainer's Mac, with or without its change. It passes on Linux and in CI.
+- **Do:** reproduce on macOS (BSD `sed`/`stat`/`mktemp` differences are likely), fix the test or the script if the script is wrong, or document why it is Linux-only. `tools/ram_trial.sh` itself runs on the router's BusyBox: do not change its behaviour there.
+- **Scope:** `tests/test_ram_trial.py`, `tools/ram_trial.sh` only if needed. **DoD:** passes on Linux and macOS; output pasted in the PR.
 
 ---
 
