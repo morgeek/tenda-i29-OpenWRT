@@ -12,6 +12,20 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
 - The hardware session T15 was rehearsed on a virtual router with a 3 MiB JFFS2 `/overlay`, real reboots and the way back (`tests/vm/router_t15_rehearsal.py`).
 - `/pro/` shows the real 802.11r and 802.11k state, read from hostapd. It showed "802.11r: ON" from a `steerd` setting that has no effect.
 
+### New in `/pro/`
+- **RJ45 cable link card** on the overview: link state and speed of LAN0/PoE (`eth1`) and LAN1 (`eth0_4`), with a warning below 1 Gb/s and an alert when no cable is detected. It reads the port data the API already returned. Deployed on the maintainer's i29 on 2026-12-16.
+- **The sockets carry the names printed on the case:** LAN0/PoE and LAN1 instead of `eth1` and `eth0_4`, in all four languages. The Linux names stay next to them in the port list and the VLAN form. The CSV export keeps its `eth1_mbps` column.
+
+### LEDs
+- **The white and blue LEDs now say what is wrong, one at a time** (they share one spot in the middle of the case). `i29-health-guard.sh --led` runs every minute from cron:
+  - white solid: all good;
+  - white blinking: no internet, after two failed checks in a row;
+  - blue solid: internet works, but no socket has a 1 Gb/s link;
+  - blue blinking: health alert.
+- Before, the white LED blinked from every boot until the 07:00 schedule. LEDs switched off by the night schedule, the button or `/pro/` stay off, except for a health alert.
+- **"Find Me" button** in `/pro/`: both LEDs blink fast for one minute, even at night, then the rules above apply again.
+- The button on the case switches both LEDs off or on, and `/pro/` says in words what the lit LED means.
+
 ### Security fixes
 - **2FA enforced server-side.** The `/pro/` TOTP second factor was only a browser gate; now every admin `i29pro` method refuses `/ubus` sessions that did not pass `manageTotp verify` (5-failure / 5-min lockout, single-use codes, secret rotation requires the current code). Scope: `/pro/` admin RPCs — LuCI classic, generic ubus objects (`uci`, `file`) and SSH are *not* covered.
 - **Root shell injection in `restoreBackup`** via crafted archive member names (e.g. `etc/config/a';cmd;'/f`) fixed; decompression bombs refused (2 MiB / 512 entries).

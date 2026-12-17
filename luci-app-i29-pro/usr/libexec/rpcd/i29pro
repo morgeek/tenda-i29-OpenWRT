@@ -2265,8 +2265,10 @@ local methods = {
 				writefile_direct("/sys/class/leds/red_led/brightness", "0")
 				writefile_direct("/sys/class/leds/green_led/trigger", "default-on")
 				writefile_direct("/sys/class/leds/green_led/brightness", "1")
+			elseif args.mode == "locate" then
+				os.execute("/usr/sbin/i29-health-guard.sh --locate >/dev/null 2>&1 </dev/null &")
 			else
-				return { error = "Invalid mode (expected 'on' or 'off')" }
+				return { error = "Invalid mode (expected 'on', 'off' or 'locate')" }
 			end
 			return { ok = true, leds = read_leds() }
 		end
@@ -3198,7 +3200,7 @@ local methods = {
 				local tr = line:gsub("^%s+", ""):gsub("%s+$", "")
 				if tr ~= "" then
 					lines[#lines + 1] = tr
-					if tr:find("/usr/sbin/i29-health-guard.sh", 1, true) then has_guard = true end
+					if tr:find("/usr/sbin/i29%-health%-guard%.sh$") then has_guard = true end
 				end
 			end
 			if not has_guard then

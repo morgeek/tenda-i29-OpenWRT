@@ -712,6 +712,37 @@
     }
   }
 
+  // Socket names printed on the case: eth1 = LAN0/PoE, eth0_4 = LAN1.
+  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1' };
+
+  // Replaces the Linux names by the socket names, in any text: 'eth1.20' reads 'LAN0/PoE VLAN 20'.
+  function socketText(txt) {
+    return String(txt == null ? '' : txt).replace(/\b(eth1|eth0_4)(?:\.(\d+))?(?![\w.])/g, function (m, name, vid) {
+      return PORT_SOCKETS[name] + (vid ? ' VLAN ' + vid : '');
+    });
+  }
+
+  function fmtLinkSpeed(mb) {
+    return mb >= 1000 ? (mb / 1000) + ' Gb/s' : (mb || 0) + ' Mb/s';
+  }
+
+  // Cable state of each RJ45 socket. An unused socket is not a fault as long as the other one has a link.
+  function renderLink(ports) {
+    var box = $('kpi-link'), sub = $('kpi-link-sub');
+    if (!box || !sub) return;
+    var list = (ports || []).filter(function (p) { return p && p.name; });
+    clearEl(box);
+    if (!list.length) { box.textContent = '—'; sub.textContent = '—'; return; }
+    var anyUp = list.some(function (p) { return p.up; });
+    var slow = list.some(function (p) { return p.up && p.speed < 1000; });
+    list.forEach(function (p) {
+      var cls = p.up ? (p.speed < 1000 ? 'badge-warn' : 'badge-ok') : (anyUp ? '' : 'badge-bad');
+      var txt = p.up ? fmtLinkSpeed(p.speed) + ' ' + p.duplex : t('link_none');
+      box.appendChild(ce('span', 'badge ' + cls, socketText(p.name) + ': ' + txt));
+    });
+    sub.textContent = t(!anyUp ? 'link_sub_down' : (slow ? 'link_sub_slow' : 'link_sub_ok'));
+  }
+
   function renderOverview(d) {
     var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
     $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
@@ -753,7 +784,9 @@
       ? t('ppa_live', { hw: hwFlows, mpe: (ppa.mpe_ipv4 || 0) + (ppa.mpe_ipv6 || 0), max: ppa.lan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) })
       : t('ppa_entries', { lan: ppa.lan_max || 0, wan: ppa.wan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) });
 
-    var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'eth1 (HW)' : 'eth1';
+    renderLink(d.ports);
+
+    var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'LAN0/PoE (HW)' : 'LAN0/PoE';
     drawSpark('chart-tp', 'leg-tp', [
       { label: ethLabel, color: '#0969da', data: state.hist.eth1 },
       { label: '5 GHz', color: '#2da44e', data: state.hist.w5g },
@@ -773,9 +806,9 @@
     var pl = $('ports-list'); clearEl(pl);
     (d.ports || []).forEach(function (p) {
       var row = ce('div', 'port-item');
-      row.appendChild(ce('span', 'mono', p.name + ' (' + p.role + ')'));
+      row.appendChild(ce('span', 'mono', socketText(p.name) + ' (' + p.name + ')'));
       var rw = ce('div', 'row-gap');
-      rw.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + p.speed + 'M ' + p.duplex) : 'DOWN'));
+      rw.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + fmtLinkSpeed(p.speed) + ' ' + p.duplex) : 'DOWN'));
       var ndp = d.netdev && d.netdev[p.name];
       if (ndp && ndp.hw_rmon) {
         var fcs = ndp.rx_fcs_err || 0, rxd = ndp.rx_drops || 0, txd = ndp.tx_drops || 0;
@@ -787,7 +820,10 @@
     });
 
     var leds = d.leds || {};
-    $('led-state').textContent = (leds.green_brightness > 0) ? t('led_on_state', { trig: leds.green_trigger || 'on' }) : t('led_off_state');
+    var whiteTrig = leds.green_trigger || 'none';
+    $('led-state').textContent = (leds.green_brightness > 0 || whiteTrig !== 'none')
+      ? t(whiteTrig === 'timer' ? 'led_white_blink' : 'led_white_on')
+      : t(leds.red_brightness > 0 ? 'led_blue_on' : 'led_off_state');
     $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' });
 
     var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);
@@ -988,7 +1024,7 @@
 
     // Gateway -> AP Trunk edge
     svg.appendChild(mk('line', { x1: 152, y1: 135, x2: 272, y2: 135, class: 'topo-edge ' + (p0.up !== false ? 'topo-edge-ok' : '') }));
-    svg.appendChild(mk('text', { x: 212, y: 124, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, (p0.name || 'eth1') + ' ' + (p0.speed || 1000) + 'M • ' + ethNow + ' Mbps'));
+    svg.appendChild(mk('text', { x: 212, y: 124, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, socketText(p0.name || 'eth1') + ' ' + (p0.up ? fmtLinkSpeed(p0.speed) : '—') + ' • ' + ethNow + ' Mbps'));
     var hwPct = (ppa.bridge_hw_pct != null) ? ppa.bridge_hw_pct : ppa.hw_ratio_pct;
     var hwRatio = (hwPct != null) ? ('PPA ' + hwPct + '% HW') : 'PPA HW';
     svg.appendChild(mk('text', { x: 212, y: 151, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, hwRatio));
@@ -1452,7 +1488,7 @@
     if (d.vlan) {
       var vs = $('vlan-summary'); clearEl(vs);
       vs.appendChild(ce('span', 'badge ' + (d.vlan.enabled ? 'badge-ok' : ''), t('vlan_engine') + ' ' + t(d.vlan.enabled ? 'enabled' : 'disabled')));
-      vs.appendChild(ce('span', 'badge', t('trunk_port') + ' ' + (d.vlan.trunk_port || 'eth1')));
+      vs.appendChild(ce('span', 'badge', t('trunk_port') + ' ' + socketText(d.vlan.trunk_port || 'eth1').replace(/^lan/, 'LAN')));
       vs.appendChild(ce('span', 'badge', t('mgmt_vlan') + ' ' + (d.vlan.mgr_vlan || 1)));
       if (d.vlan.vlanlist) vs.appendChild(ce('span', 'badge', t('list_lbl') + ' ' + d.vlan.vlanlist));
       if ($('qvlan-form') && !$('qvlan-form').contains(document.activeElement)) {
@@ -2285,7 +2321,7 @@
     var rtb = $('rt-tbody'); clearEl(rtb);
     (r.routes || []).forEach(function (rt) {
       var tr = ce('tr');
-      [[t('th_iface'), rt.iface, true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_mask'), rt.mask, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
+      [[t('th_iface'), socketText(rt.iface), true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_mask'), rt.mask, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
         var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
       });
       rtb.appendChild(tr);
@@ -2293,7 +2329,7 @@
     var atb = $('arp-tbody'); clearEl(atb);
     (r.arp || []).forEach(function (a) {
       var tr = ce('tr'), ven = lookupVendor(a.mac);
-      [[t('th_ip'), a.ip, true], [t('th_mac_ven'), a.mac + (ven ? ' (' + ven + ')' : ''), true], [t('th_hostname'), fmtClientHost(a.hostname) || '-', false], [t('th_device'), a.device, false]].forEach(function (v) {
+      [[t('th_ip'), a.ip, true], [t('th_mac_ven'), a.mac + (ven ? ' (' + ven + ')' : ''), true], [t('th_hostname'), fmtClientHost(a.hostname) || '-', false], [t('th_device'), socketText(a.device), false]].forEach(function (v) {
         var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
       });
       atb.appendChild(tr);
@@ -2307,7 +2343,7 @@
       } else {
         r6.forEach(function (rt) {
           var tr = ce('tr');
-          [[t('th_iface'), rt.iface, true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
+          [[t('th_iface'), socketText(rt.iface), true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
             var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
           });
           rt6tb.appendChild(tr);
@@ -2338,13 +2374,13 @@
     var ig = $('ifaces-grid'); clearEl(ig);
     (r.interfaces || []).forEach(function (inf) {
       var card = ce('article', 'card');
-      card.appendChild(ce('h2', '', inf.name + ' (' + inf.device + ')'));
+      card.appendChild(ce('h2', '', inf.name + ' (' + socketText(inf.device) + ')'));
       card.appendChild(ce('div', 'mono', 'IP: ' + inf.ipaddr + ' / ' + inf.netmask + ' • Proto: ' + inf.proto));
       if (inf.ipv6_addrs && inf.ipv6_addrs.length) {
         card.appendChild(ce('div', 'muted mono', 'IPv6: ' + inf.ipv6_addrs.join(', ')));
       }
       card.appendChild(ce('div', 'muted mono', 'GW: ' + inf.gateway + ' • DNS: ' + inf.dns));
-      card.appendChild(ce('div', 'muted mono', t('lbl_ports') + ' ' + inf.ifname + ' • MAC: ' + inf.macaddr));
+      card.appendChild(ce('div', 'muted mono', t('lbl_ports') + ' ' + socketText(inf.ifname) + ' • MAC: ' + inf.macaddr));
       card.appendChild(ce('div', 'muted', 'RX: ' + fmtBytes(inf.rx_bytes) + ' (' + inf.rx_packets + ' pkts) • TX: ' + fmtBytes(inf.tx_bytes) + ' (' + inf.tx_packets + ' pkts)'));
       ig.appendChild(card);
     });
@@ -2410,8 +2446,8 @@
       } else {
         var wv = Number($('dm-wan-vlan') && $('dm-wan-vlan').value) || 0;
         var lv = Number($('dm-lan-vlan') && $('dm-lan-vlan').value) || 0;
-        var wanIf = (wv > 0) ? ('eth1.' + wv) : 'eth1';
-        var lanIf = (wv > 0 && lv > 0) ? ('Wi-Fi + eth1.' + lv) : 'Wi-Fi (br-lan)';
+        var wanIf = socketText((wv > 0) ? ('eth1.' + wv) : 'eth1');
+        var lanIf = (wv > 0 && lv > 0) ? socketText('Wi-Fi + eth1.' + lv) : 'Wi-Fi (br-lan)';
         $('dm-topo-preview').textContent = t('dm_topo_rt', { wan: wanIf, lan: lanIf });
       }
     }
@@ -2422,7 +2458,7 @@
     if (mb && dm) {
       clearEl(mb);
       mb.appendChild(ce('span', 'badge badge-neutral', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
-      mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? ((dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (eth1)')));
+      mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? (socketText(dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (LAN0/PoE)')));
       mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-neutral' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
     }
     if (!form || !dm) return;
@@ -2476,7 +2512,7 @@
         var tr = ce('tr');
         [
           ['MAC', m.mac, true],
-          [t('th_port'), m.port_label || ('Port ' + m.port), false],
+          [t('th_port'), socketText(m.port_label) || ('Port ' + m.port), false],
           [t('th_ip'), m.ip || '-', true],
           [t('th_hostname'), fmtClientHost(m.hostname) || '-', true],
           [t('th_age'), String(m.age || 0) + 's', false],
@@ -3231,6 +3267,14 @@
   // LEDs & Night Schedule
   $('led-on-btn').addEventListener('click', function () { callApi('setLed', { mode: 'on' }).then(function () { toast(t('toast_led_on')); refreshAll(false); }); });
   $('led-off-btn').addEventListener('click', function () { callApi('setLed', { mode: 'off' }).then(function () { toast(t('toast_led_off')); refreshAll(false); }); });
+  $('led-find-btn').addEventListener('click', function () {
+    var btn = this;
+    callApi('setLed', { mode: 'locate' }).then(function () {
+      toast(t('toast_led_find'));
+      btn.disabled = true;
+      setTimeout(function () { btn.disabled = false; refreshAll(false); }, 62000);
+    });
+  });
   $('led-sched-form').addEventListener('submit', function (e) {
     e.preventDefault();
     callApi('setLedSchedule', { enabled: $('led-sched-en').checked, off_hour: Number($('led-off-h').value), on_hour: Number($('led-on-h').value) }).then(function (r) {
@@ -4045,6 +4089,7 @@
     items.push({ lbl: t('walk_test_btn'), sub: 'RF', fn: function () { if ($('wt-open-btn')) $('wt-open-btn').click(); } });
     items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
     items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
+    items.push({ lbl: t('led_find_btn'), sub: 'LED', fn: function () { if ($('led-find-btn')) $('led-find-btn').click(); } });
     items.push({ lbl: t('kiosk_btn'), sub: 'View', fn: function () { setKiosk(!state.kiosk); } });
     items.push({ lbl: t('diag_anon_btn'), sub: 'Diag', fn: function () { if ($('diag-anon-btn')) $('diag-anon-btn').click(); } });
     ((state.lastData && state.lastData.stations) || []).forEach(function (s) {

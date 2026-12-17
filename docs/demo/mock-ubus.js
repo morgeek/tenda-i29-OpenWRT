@@ -214,7 +214,7 @@
       return { channels: [{ channel: 36, count: 1, max_signal: -48 }, { channel: 52, count: 2, max_signal: -76 }], aps: [{ ssid: 'Neighbor_5G', channel: 52, freq: 5260, signal: -76, bssid: '00:11:22:33:44:55' }], evil_twins: [] };
     }
     if (obj === 'i29pro' && method === 'runDiag') return { ok: true, output: 'PING ' + (args.target || '1.1.1.1') + ': 56 data bytes\n64 bytes: seq=0 ttl=57 time=3.21 ms\n64 bytes: seq=1 ttl=57 time=3.08 ms\n64 bytes: seq=2 ttl=57 time=3.14 ms\n--- 0% packet loss (demo) ---' };
-    if (obj === 'i29pro' && method === 'setLed') { ledOn = args.mode === 'on'; return { ok: true }; }
+    if (obj === 'i29pro' && method === 'setLed') { if (args.mode !== 'locate') ledOn = args.mode === 'on'; return { ok: true }; }
     if (obj === 'i29pro' && method === 'setStormControl') { storm = { broadcast: !!args.broadcast, multicast: !!args.multicast }; return { ok: true }; }
     if (obj === 'i29pro' && method === 'setButtonAction') { btnMode = args.mode || 'led_stealth'; return { ok: true }; }
     if (obj === 'i29pro' && method === 'manageKnownMacs') {

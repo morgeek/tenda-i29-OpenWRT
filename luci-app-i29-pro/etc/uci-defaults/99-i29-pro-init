@@ -95,7 +95,7 @@ if [ -f "$_cron" ] && grep -qE "$_traps" "$_cron"; then
 	log "removed vendor cron traps"
 fi
 mkdir -p /etc/crontabs
-grep -qF '/usr/sbin/i29-health-guard.sh' "$_cron" 2>/dev/null || \
+grep -q '/usr/sbin/i29-health-guard\.sh$' "$_cron" 2>/dev/null || \
 	echo '*/5 * * * * /usr/sbin/i29-health-guard.sh' >> "$_cron"
 
 # 6. Bearer token for /cgi-bin/metrics and /cgi-bin/status.json (fail-closed CGIs).
