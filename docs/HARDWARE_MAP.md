@@ -41,7 +41,7 @@ kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_M
 | Ethernet PHYs | internal GPHYs, ID `0xd565a408` (live, on all six PHYs, 2026-12-16), firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (also loaded by U-Boot) | sysfs, DT | high |
 | Watchdogs | `wdt0` active (30 s, armed by Linux/procd; previous reset cause readable), `wdt1`/`wdt2` inactive (3 s); no watchdog in U-Boot | DT, sysfs, boot log | high |
 | Ports | 2 × GbE: **LAN0/PoE** = `eth1` (R switch port 1), seen live on 2026-12-16; **LAN1** = `eth0_4` (L switch port 5), by elimination ([report](UART_AND_PORTS_2026-12-16.md#2-the-two-sockets-were-swapped-in-our-documents)); PoE 802.3at, 15.74 W max. `eth0_5` (L port 6) and `eth1` share one IRQ: the uplink socket is likely a single GPHY (GPHY4) muxed to either switch; U-Boot configures neither path | DT, datasheet, boot log | high / mux medium |
-| GPIO | reset `gpio-450`; LEDs green `gpio-451`, red `gpio-452` (U-Boot: blinking = upgrade OK, solid = failed); 24 SSO outputs mostly named after reference-board functions (DECT/LTE/VoIP), few wired | DT | high (button/LEDs) |
+| GPIO | reset `gpio-450` (GPIO1 input register `0x16c00104`, bit 2; Tenda factory reset after 8 s held, read-only check 2026-12-16 in [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md)); reset-cause register RCU `0x16000014`; LEDs green `gpio-451`, red `gpio-452` (U-Boot: blinking = upgrade OK, solid = failed); 24 SSO outputs mostly named after reference-board functions (DECT/LTE/VoIP), few wired | DT | high (button/LEDs) |
 | RF power (FCC, PRO6LR) | 2.4 GHz 0.675 W peak conducted; 5.18–5.24 GHz 0.455 W; 5.745–5.825 GHz 0.649 W | FCC grant 2021-08-11 | high |
 
 ## Calibration (the "missing" `cal_wlan2.bin`) — solved
