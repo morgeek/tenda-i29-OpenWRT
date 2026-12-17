@@ -365,7 +365,7 @@ check("manageNeighbors", nb.ok == true and has(log("manageNeighbors"), "ubus cal
 local km = load("manageKnownMacs")
 check("manageKnownMacs", km.ok == true and #km.known_macs == 2, "stations of every SSID approved")
 local mp = load("manageMultiPsk")
-check("manageMultiPsk", mp.ok == true and mp.hot_reloaded == true and has(log("manageMultiPsk"), "ubus call hostapd.phy1-ap0 reload"), "PSK file reloaded through ubus")
+check("manageMultiPsk", mp.ok == true and has(log("manageMultiPsk"), "uci set wireless.i29psk_radio1_0_1=wifi-station") and has(log("manageMultiPsk"), "wireless.i29psk_radio1_0_1.iface=radio1_0"), "key written as a wifi-station section")
 check("serviceAction", load("serviceAction").ok == true, "init script run")
 check("startIperf3", load("startIperf3").ok == false, "iperf3 absent: says so")
 os.exit(bad == 0 and 0 or 1)

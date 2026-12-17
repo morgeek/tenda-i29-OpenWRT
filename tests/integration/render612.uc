@@ -36,6 +36,14 @@ append('driver', 'none');
 append('hw_mode', dev.band == '5g' ? 'a' : 'g');
 append('channel', dev.channel == 'auto' ? 0 : dev.channel);
 iface.default_macaddr = false;
-ap.generate(null, { config: dev, ap_start_disabled: false }, iface, {}, {}, {});
+let stas = {};
+c.foreach('wireless', 'wifi-station', (s) => {
+	if (!(section in (type(s.iface) == 'array' ? s.iface : [ s.iface ])))
+		return;
+	let cfg = plain(s);
+	validate('station', cfg);
+	stas[s['.name']] = { config: cfg };
+});
+ap.generate(null, { config: dev, ap_start_disabled: false }, iface, {}, stas, {});
 dump_config(out);
 print(`OK htmode=${dev.htmode} network=${iface.network}\n`);

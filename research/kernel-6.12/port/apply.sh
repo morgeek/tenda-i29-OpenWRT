@@ -31,6 +31,10 @@ cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 
+# usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
+mkdir -p "$port/package/usteer"
+cp -R "$k/usteer/." "$port/package/usteer/"
+
 # Watchdog of the SoC: driver, Kconfig entry, and on in the kernel configuration. Temperature sensor of the SoC: the port's
 # driver refuses any board but the AX50. Same chip, same register on the i29 (chiptop 0x16080000 + 0x100, stock device tree).
 mkdir -p "$lantiq/files/drivers/watchdog"

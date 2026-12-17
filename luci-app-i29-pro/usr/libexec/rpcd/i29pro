@@ -140,9 +140,15 @@ local function wifi_band_label(name)
 	return (owrt_wifi().band[name] == "5g") and "5 GHz" or "2.4 GHz"
 end
 
+-- luci.jsonc writes an empty table as [], which ubus refuses: no arguments is {}.
+local function ubus_args(args)
+	if args == nil or next(args) == nil then return true, "{}" end
+	return pcall(json.stringify, args)
+end
+
 -- owrt: talk to hostapd through its ubus object (hostapd_cli is not in the image).
 local function hapd_ubus(ifn, method, args)
-	local ok, enc = pcall(json.stringify, args or {})
+	local ok, enc = ubus_args(args)
 	local out = exec_out(string.format("ubus call hostapd.%s %s %s", ifn, method, shq(ok and enc or "{}")))
 	local okp, res = pcall(json.parse, out)
 	if okp and type(res) == "table" then return res, out end
@@ -151,7 +157,7 @@ end
 
 -- owrt: does ubus answer for this hostapd method (a call without output means success)?
 local function hapd_ubus_ok(ifn, method, args)
-	local ok, enc = pcall(json.stringify, args or {})
+	local ok, enc = ubus_args(args)
 	local rc = os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin ubus call hostapd.%s %s %s >/dev/null 2>&1",
 		ifn, method, shq(ok and enc or "{}")))
 	return rc == 0 or rc == true
@@ -416,7 +422,12 @@ end
 
 -- The stock image has the four SSID sections; OpenWrt creates one per radio.
 local function ensure_ssid_section(sec)
-	if IS_STOCK or exec_out("uci -q get wireless." .. sec):find("wifi%-iface") then return end
+	if IS_STOCK then return end
+	-- A new 25.12 has no country, and 5 GHz stays silent without one. /pro/ shows FR then: apply it.
+	local radio = "wireless." .. (sec:match("^radio%d") or "radio0")
+	local cty = exec_out("uci -q get " .. radio .. ".country"):gsub("%s+", "")
+	if cty == "" or cty == "00" then exec_out("uci set " .. radio .. ".country='FR'") end
+	if exec_out("uci -q get wireless." .. sec):find("wifi%-iface") then return end
 	exec_out(string.format("uci set wireless.%s=wifi-iface && uci set wireless.%s.device='%s' && uci set wireless.%s.mode='ap' && " ..
 		"uci set wireless.%s.network='lan' && uci set wireless.%s.disabled='1'", sec, sec, sec:match("^radio%d"), sec, sec, sec))
 end
@@ -495,6 +506,29 @@ end
 local function owrt_no_dhcp_server()
 	if exec_out("uci -q get dhcp.lan") == "" then return end
 	exec_out("uci set dhcp.lan.ignore='1' && uci set dhcp.lan.ra='disabled' && uci set dhcp.lan.dhcpv6='disabled' && uci commit dhcp")
+end
+
+-- Band steering: usteer in place of steerd (docs/STEERING_6.12.md). The /pro/ settings keep their meaning:
+--   2.4 GHz threshold  a client at least this strong on 2.4 GHz is invited to 5 GHz   band_steering_min_snr
+--   5 GHz threshold    a client weaker than this is invited to a better band          roam_trigger_snr
+--   difference         how much better the other band must be                         signal_diff_threshold
+-- Without 802.11v there is nothing to invite with: usteer only turns down an association when the
+-- other band hears the client better.
+local function owrt_steering_cmds(en, btm, l5, l2, delta)
+	local u = "usteer.@usteer[0]."
+	local set = {
+		enabled = en, local_mode = 1, signal_diff_threshold = delta,
+		band_steering_min_snr = l2, band_steering_interval = btm == 1 and 120000 or 0,
+		roam_trigger_snr = btm == 1 and l5 or 0, assoc_steering = btm == 1 and 0 or 1
+	}
+	local keys, cmds = {}, { "[ -f /etc/config/usteer ] || { touch /etc/config/usteer; uci add usteer usteer; uci set " .. u .. "network=lan; }" }
+	for k in pairs(set) do keys[#keys + 1] = k end
+	table.sort(keys)
+	for _, k in ipairs(keys) do cmds[#cmds + 1] = string.format("uci set %s%s='%d'", u, k, set[k]) end
+	-- off: the threshold stays readable for /pro/
+	cmds[#cmds + 1] = string.format("uci set %si29_lrssi_5='%d'", u, l5)
+	cmds[#cmds + 1] = "uci commit usteer"
+	return table.concat(cmds, "; ")
 end
 
 -- A backup holds network and Wi-Fi settings that only fit the system they come from. The 6.12 image
@@ -1395,7 +1429,26 @@ local function read_hostapd_roaming()
 	return all or {}
 end
 
+local function owrt_read_steering()
+	local roaming = read_hostapd_roaming()
+	local u = exec_out("uci -q show usteer")
+	local function num(k, def) return tonumber((u:match("%." .. k .. "='?(%-?%d+)'?"))) or def end
+	return {
+		enable     = num("enabled", 1) == 1 and u ~= "",
+		en_btm     = num("band_steering_interval", 120000) > 0,
+		dot11r     = roaming.dot11r,
+		dot11k     = roaming.dot11k,
+		lrssi_5    = num("i29_lrssi_5", -75),
+		lrssi_2    = num("band_steering_min_snr", -60),
+		rssi_delta = num("signal_diff_threshold", 0),
+		td_enable  = false,
+		td_rssi_5g = -75,
+		backend    = "usteer"
+	}
+end
+
 local function read_steering_cfg()
+	if not IS_STOCK then return owrt_read_steering() end
 	local roaming = read_hostapd_roaming()
 	local su = exec_out("uci show steerd")
 	local tu = exec_out("uci show td_band_steer")
@@ -2374,6 +2427,27 @@ local function write_psk_file(path, entries)
 	return writefile_atomic(path, table.concat(lines, "\n") .. "\n", "0600")
 end
 
+-- owrt: hostapd runs in a jail, as another user, and cannot read /etc/hostapd.psk.*. The extra keys are
+-- wifi-station sections, which netifd hands to it, and takes in without stopping the Wi-Fi. The
+-- file stays the list of /pro/ (labels, order).
+local function owrt_apply_psk(sec, entries)
+	local cmds = {}
+	for s in exec_out("uci show wireless"):gmatch("wireless%.(i29psk_" .. sec .. "_%d+)=") do
+		cmds[#cmds + 1] = "uci -q delete wireless." .. s
+	end
+	for i, e in ipairs(entries) do
+		local s = string.format("wireless.i29psk_%s_%d", sec, i)
+		cmds[#cmds + 1] = string.format("uci set %s=wifi-station; uci set %s.iface='%s'; uci add_list %s.mac='%s'; uci set %s.key=%s",
+			s, s, sec, s, tostring(e.mac):lower(), s, shq(e.key))
+	end
+	cmds[#cmds + 1] = "uci commit wireless"
+	exec_out("sh -c " .. shq(table.concat(cmds, "; ")))
+	fs.remove("/tmp/i29_slow.json")
+	fs.remove("/tmp/i29_med.json")
+	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+	return { ok = true, count = #entries, guard_armed = true }
+end
+
 local function read_multi_psk(u)
 	local w = u or exec_out("uci show wireless")
 	local res = {}
@@ -2385,7 +2459,7 @@ local function read_multi_psk(u)
 		local entries = parse_psk_file(target, false)
 		res[sec] = {
 			section    = sec,
-			enabled    = (pfile == target and fs.stat(target) ~= nil and #entries > 0),
+			enabled    = ((pfile == target or (not IS_STOCK and w:find("wireless.i29psk_" .. sec .. "_1=", 1, true) ~= nil)) and fs.stat(target) ~= nil and #entries > 0),
 			supported  = is_psk_file_supported(enc),
 			encryption = enc_for_ui(enc),
 			entries    = entries
@@ -2713,7 +2787,7 @@ local function do_config_guard(action)
 				local a, b = fs.readfile(src), fs.readfile(dst)
 				if a == nil or a ~= b then ok_snap = false end
 			end
-			for _, cfg in ipairs({ "network", "wireless", "firewall", "dhcp", "system", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer" }) do
+			for _, cfg in ipairs({ "network", "wireless", "firewall", "dhcp", "system", "uhttpd", "dropbear", "vlan", "steerd", "td_band_steer", "usteer" }) do
 				snap("/etc/config/" .. cfg, NEW .. "/cfg/" .. cfg)
 			end
 			snap("/etc/uhttpd.crt", NEW .. "/tls/uhttpd.crt")
@@ -2772,6 +2846,7 @@ local function do_config_guard(action)
 			"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
 			"  /etc/init.d/dropbear reload 2>/dev/null; " ..
 			"  /etc/init.d/steerd restart 2>/dev/null; " ..
+			"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
 			"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
 			"fi' >/dev/null 2>&1 </dev/null &"
 		)
@@ -2801,7 +2876,7 @@ local function do_config_guard(action)
 			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
 			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart) >/dev/null 2>&1 </dev/null &'"
+			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart) >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -4185,7 +4260,14 @@ local methods = {
 			if delta < 2 then delta = 2 elseif delta > 20 then delta = 20 end
 
 			if not IS_STOCK then
-				return { ok = false, error = "Band steering is not available on this system yet" }
+				if not fs.stat("/etc/init.d/usteer") then
+					return { ok = false, error = "usteer is not installed" }
+				end
+				do_config_guard("arm")
+				exec_out("sh -c " .. shq(owrt_steering_cmds(en, btm, l5, l2, delta)))
+				fs.remove("/tmp/i29_slow.json")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '/etc/init.d/usteer enable; /etc/init.d/usteer restart' >/dev/null 2>&1 </dev/null &")
+				return { ok = true, guard_armed = true, steering = read_steering_cfg() }
 			end
 			do_config_guard("arm")
 			exec_out(string.format(
@@ -4896,6 +4978,11 @@ local methods = {
 
 			local function clear_slot()
 				fs.remove(target)
+				if not IS_STOCK then
+					backup_once("wireless")
+					do_config_guard("arm")
+					return owrt_apply_psk(sec, {})
+				end
 				local armed = false
 				if pfile_uci ~= "" then
 					backup_once("wireless")
@@ -4923,10 +5010,14 @@ local methods = {
 				if not write_psk_file(target, entries) then
 					return { ok = false, error = "Failed to write " .. target }
 				end
+				if not IS_STOCK then
+					backup_once("wireless")
+					do_config_guard("arm")
+					return owrt_apply_psk(sec, entries)
+				end
 				local hot = false
 				if pfile_uci == target then
-					local out = IS_STOCK and exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
-					or (hapd_ubus_ok(wifi_real(ifname), "reload") and "OK" or "FAIL")
+					local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
 					hot = (out:find("OK", 1, true) ~= nil)
 				end
 				fs.remove("/tmp/i29_slow.json")
@@ -4963,10 +5054,14 @@ local methods = {
 				return { ok = false, error = "Failed to write " .. target }
 			end
 			fs.remove("/tmp/i29_slow.json")
+			if not IS_STOCK then
+				backup_once("wireless")
+				do_config_guard("arm")
+				return owrt_apply_psk(sec, entries)
+			end
 
 			if pfile_uci == target then
-				local out = IS_STOCK and exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
-					or (hapd_ubus_ok(wifi_real(ifname), "reload") and "OK" or "FAIL")
+				local out = exec_out(string.format("hostapd_cli -p /var/run/hostapd -i %s reload_wpa_psk", ifname))
 				if out:find("OK", 1, true) then
 					return { ok = true, count = #entries, hot_reloaded = true }
 				end
