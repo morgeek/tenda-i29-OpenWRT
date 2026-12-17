@@ -137,7 +137,7 @@ sq = os.path.join(tmp, "root.squashfs")
 with open(sq, "wb") as fh:
     fh.write(MAIN[root:root + used])
 files = ["usr/sbin/i29-state", "etc/init.d/i29-confirm", "etc/board.d/02_network", "lib/upgrade/platform.sh",
-         "lib/preinit/15_extract_wifi_caldata.sh"]
+         "lib/preinit/15_extract_wifi_caldata.sh", "etc/init.d/boot"]
 try:
     listing = subprocess.run(["unsquashfs", "-l", "-n", sq], check=True, capture_output=True, text=True).stdout
     subprocess.run(["unsquashfs", "-n", "-d", os.path.join(tmp, "r"), sq] + files, check=True, capture_output=True)
@@ -167,6 +167,11 @@ if listing is not None:
         check(f in names, f)
     for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd", "i29prod"):
         check(any(re.fullmatch(r"/etc/rc\.d/S\d+" + s, n) for n in names), s + " enabled at boot")
+    # An access point (T34): no DHCP/DNS server and no PPPoE, their space is left to /overlay
+    for f in ("/usr/sbin/dnsmasq", "/usr/sbin/odhcpd", "/usr/sbin/pppd", "/etc/init.d/dnsmasq", "/etc/init.d/odhcpd"):
+        check(f not in names, f + " is not in the image")
+    check("ln -sf /tmp/resolv.conf.d/resolv.conf.auto /tmp/resolv.conf" in text("etc/init.d/boot"),
+          "without dnsmasq the i29 asks the DNS servers of its DHCP lease (/etc/init.d/boot)")
 
 
 # --- 4. installed, then started -----------------------------------------------------------------------------------

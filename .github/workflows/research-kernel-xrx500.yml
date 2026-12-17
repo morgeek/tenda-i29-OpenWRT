@@ -292,6 +292,29 @@ jobs:
             echo "| guard layout sysupgrade | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=i29 main image, guard layout::not built"
           fi
+          # What the main system is made of: one line per package of the guard image, largest first (size of the package file,
+          # compressed: close to what it takes in the SquashFS). Where the next kilobytes for /overlay can come from.
+          MF=$(ls "$OUT"/*tenda_i29-guard*.manifest 2>/dev/null | head -1)
+          # Access point (T34): no DHCP/DNS server and no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
+          [ -n "$MF" ] || echo "::warning::no manifest for the guard image: no package table"
+          for p in dnsmasq odhcpd-ipv6only ppp ppp-mod-pppoe; do
+            [ -z "$MF" ] || ! grep -q "^$p " "$MF" || { echo "::error::$p is in the guard image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
+          done
+          if [ -n "$MF" ]; then
+            : > "$RUNNER_TEMP/pkgsizes"
+            for p in $(awk '{print $1}' "$MF"); do
+              f=$(find bin -name "$p-[0-9]*.apk" -o -name "${p}_[0-9]*.ipk" 2>/dev/null | head -1)
+              echo "$( [ -n "$f" ] && stat -c %s "$f" || echo 0) $p" >> "$RUNNER_TEMP/pkgsizes"
+            done
+            {
+              echo
+              echo "## Packages of the main system (guard image): $(wc -l < "$MF") packages, $(awk '{s+=$1} END {printf "%d KiB", s/1024}' "$RUNNER_TEMP/pkgsizes") compressed"
+              echo
+              echo "| Package | KiB |"
+              echo "|---|---:|"
+              sort -rn "$RUNNER_TEMP/pkgsizes" | awk '{printf "| `%s` | %.1f |\n", $2, $1/1024}'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           mkdir -p "$RUNNER_TEMP/images"
           cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
           (cd "$RUNNER_TEMP/images" && sha256sum * > SHA256SUMS 2>/dev/null || true)
