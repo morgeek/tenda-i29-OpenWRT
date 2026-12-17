@@ -214,7 +214,10 @@ def test_flash():
     part = os.path.join(tmp, "mtd5")
     mtd = os.path.join(tmp, "mtd")
     with open(mtd, "w") as fh:
-        fh.write('dev:    size   erasesize  name\nmtd5: 00bd0000 00010000 "firmware"\nmtd6: 00020000 00010000 "cfgbackup"\n')
+        fh.write('dev:    size   erasesize  name\nmtd2: 00010000 00010000 "guard"\nmtd5: 00bd0000 00010000 "firmware"\n'
+                 'mtd6: 00020000 00010000 "cfgbackup"\n')
+    with open(os.path.join(tmp, "mtd2"), "wb") as fh:     # i29-flash writes only behind an installed guard (its name at +32)
+        fh.write((bytes(32) + b"i29 boot guard").ljust(0x10000, b"\xff"))
     good = struct.pack(">I", 0x27051956) + random.randbytes(1500000) + b"hsqs" + random.randbytes(500000)
     img = os.path.join(tmp, "img")
     with open(img, "wb") as fh:

@@ -15,7 +15,7 @@ Results go to `~/Desktop/i29-dumps/weekend-2026-12-19/` (change with `I29_OUT`).
 
 ## 0. Before Saturday (on the Mac)
 
-1. Update the clone and use this branch: `cd ~/Downloads/i29/tenda-i29-telnet && git fetch && git checkout agent/weekend-hw-tests`. The UART capture tool comes from PR 16, which this branch includes.
+1. Update the clone and use `fix/audit-p0`: `cd ~/Downloads/i29/tenda-i29-telnet && git fetch && git checkout fix/audit-p0 && git pull --ff-only`. It has these scripts, the UART capture tool, and corrections made since.
 2. `ssh i29 true` must work (alias in `~/.ssh/config`). Otherwise: `export I29_TARGET=root@192.168.1.7 I29_KEY=~/.ssh/id_rsa_i29`.
 3. Plug the USB-C Ethernet adapter, then `networksetup -listallhardwareports`: note its device (`en5`, `en7`...). Below it is `enX`.
 4. Plug the Pico 2: `ls /dev/cu.usbmodem*` must show one port. Self-test: touch its RX (GP5) and GND wires together while running `python3 tools/uart_capture.py -o ~/Desktop/i29-dumps/weekend-2026-12-19 -t 10`: a few bytes must arrive.

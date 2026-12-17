@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""i29-state and i29-flash under BusyBox, and i29-state against the guard running in the emulator.
+"""i29-state, i29-flash and the network script of the rescue system under BusyBox, and i29-state against the guard running in the emulator.
 
     python3 test_scripts.py out/guard.img
 """
@@ -22,7 +22,7 @@ SIZE = g.L["STATE_SIZE"]
 tmp = tempfile.mkdtemp()
 bindir = os.path.join(tmp, "bin")
 os.mkdir(bindir)
-for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head"):
+for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "sleep"):
     os.symlink(shutil.which("busybox"), os.path.join(bindir, a))
 os.symlink(os.path.join(HERE, "i29-state"), os.path.join(bindir, "i29-state"))
 for name, text in (("erase", '#!/bin/sh\ntr "\\000-\\377" "\\377" < "$1" > "$1.n"; cat "$1.n" > "$1"\n'),
@@ -93,7 +93,9 @@ def test_flash():
     part = os.path.join(tmp, "mtd5")
     mtd = os.path.join(tmp, "mtd")
     with open(mtd, "w") as fh:
-        fh.write('dev:    size   erasesize  name\nmtd0: 00080000 00010000 "uboot"\nmtd5: 00bf0000 00010000 "firmware"\n')
+        fh.write('dev:    size   erasesize  name\nmtd0: 00080000 00010000 "uboot"\nmtd2: 00010000 00010000 "guard"\nmtd5: 00bf0000 00010000 "firmware"\n')
+    with open(os.path.join(tmp, "mtd2"), "wb") as fh:
+        fh.write(g.GUARD.ljust(0x10000, b"\xff"))
     good = struct.pack(">I", 0x27051956) + random.randbytes(1500000) + b"hsqs" + random.randbytes(500000)
     blank = b"\xff" * 0xbf0000
 
@@ -120,6 +122,58 @@ def test_flash():
                             ("larger than the partition", good + bytes(0xbf0000), None)):
         rc, out, p = run(data, sha)
         check(rc == 1 and p == blank, "%s: refused, nothing written" % name)
+    print("=== and on any flash without the boot guard")
+    with open(part, "wb") as fh:
+        fh.write(blank[:-4] + b"last")
+    before = open(part, "rb").read()
+    with open(mtd) as fh:
+        table = fh.read()
+    for name, text, first in (("Tenda's kernel where the guard should be", table, struct.pack(">I", 0x27051956) + bytes(28) + b"MIPS LTQCPE Linux-4.9.206"),
+                              ("erased guard", table, b""), ("trial from RAM: no guard partition", table.replace('"guard"', '"kernel"'), g.GUARD)):
+        with open(mtd, "w") as fh:
+            fh.write(text)
+        with open(os.path.join(tmp, "mtd2"), "wb") as fh:
+            fh.write(first.ljust(0x10000, b"\xff"))
+        for args in ([os.path.join(tmp, "img"), hashlib.sha256(open(os.path.join(tmp, "img"), "rb").read()).hexdigest()], ["erase", "yes"]):
+            rc, out = sh(os.path.join(HERE, "rescue", "i29-flash"), *args, I29_PROC_MTD=mtd, I29_DEV=tmp, I29_FLASHCP="flashcp", I29_ERASE="erase")
+            check(rc == 1 and "nothing is written" in out and open(part, "rb").read() == before, "%s, i29-flash %s: refused" % (name, "erase yes" if args[0] == "erase" else "<image>"))
+
+
+def test_network():
+    print("=== the rescue system's addresses, one socket after the other")
+    net, run_dir, calls = (os.path.join(tmp, n) for n in ("net", "run", "calls"))
+    os.mkdir(run_dir)
+    for name in ("ip", "udhcpc"):
+        with open(os.path.join(bindir, name), "w") as fh:
+            fh.write('#!/bin/sh\necho "%s $*" >> %s\n' % (name, calls))
+        os.chmod(os.path.join(bindir, name), 0o755)
+
+    def step(**carriers):
+        shutil.rmtree(net, ignore_errors=True)
+        for name, up in carriers.items():
+            os.makedirs(os.path.join(net, name))
+            with open(os.path.join(net, name, "carrier"), "w") as fh:
+                fh.write("%d\n" % up)
+        open(calls, "w").close()
+        rc, out = sh(os.path.join(HERE, "rescue", "net.sh"), "02:00:00:00:00:29", I29_NET=net, I29_RUN=run_dir, I29_ONCE="1", I29_CONSOLE="/dev/null")
+        assert rc == 0, out
+        import time
+        time.sleep(0.3)                                                   # udhcpc is started in the background
+        with open(calls) as fh:
+            return fh.read().splitlines()
+
+    added = "ip addr add 192.168.2.1/24 dev "
+    c = step(eth0=1, lan0=0, lan1=0)
+    check(added + "lan1" in c and not any("eth0" in x for x in c), "no cable yet: on LAN1, never on eth0, the inside of the switch")
+    check(sorted(x.split()[4] for x in c if x.startswith("udhcpc")) == ["lan0", "lan1"] and "ip link set lan0 address 02:00:00:00:00:29" in c, "both sockets up, own MAC, DHCP on each")
+    c = step(eth0=1, lan0=1, lan1=0)
+    check(added + "lan0" in c and "ip addr del 192.168.2.1/24 dev lan1" in c and not any("udhcpc" in x or " up" in x for x in c), "cable in LAN0 only: the address moves there, nothing is started twice")
+    check(not step(eth0=1, lan0=1, lan1=0) and not step(eth0=1, lan0=0, lan1=0), "nothing changes, or the cable is out for a moment: nothing is done")
+    check(added + "lan1" in step(eth0=1, lan0=1, lan1=1), "cables in both: LAN1, the socket of U-Boot")
+    shutil.rmtree(run_dir)
+    os.mkdir(run_dir)
+    check(not step(lo=1), "no socket yet: it waits")
+    check(added + "eth0" in step(eth0=1), "a machine without lan0 and lan1 (virtual): eth0")
 
 
 if __name__ == "__main__":
@@ -127,6 +181,7 @@ if __name__ == "__main__":
     test_same_rules()
     test_actions()
     test_flash()
+    test_network()
     shutil.rmtree(tmp)
     print("\n%s" % ("ALL OK" if not g.rec.failures else "%d FAILURE(S)" % len(g.rec.failures)))
     sys.exit(1 if g.rec.failures else 0)

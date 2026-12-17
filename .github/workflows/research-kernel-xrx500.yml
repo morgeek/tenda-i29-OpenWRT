@@ -19,6 +19,8 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # Run 10+: two devices from the same kernel (research/kernel-6.12/port/apply.sh): tenda_i29 (factory layout,
 #     RAM tests only) and tenda_i29-guard, the main image that i29-install puts behind the boot guard. The guard
 #     image is installed on a simulated factory flash and started by the real U-Boot (antibrick/test_main_image.py).
+# 2026-12-17: also the rescue system (antibrick/rescue/build.sh) from the same kernel: rescue.img for the flash, and its
+#     twin for a trial from RAM, which cannot write. Its programs run on a virtual MIPS machine (test_rescue_vm.py).
 #
 # The job FAILS if the kernel is over 2 MiB, or if U-Boot refuses it.
 # It also FAILS if the Wi-Fi or PAE offload modules are missing: a kernel without them is not a
@@ -130,7 +132,7 @@ jobs:
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
           grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
-          for p in i29-pro wpad-mbedtls kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+          for p in i29-pro wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
             grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
@@ -309,12 +311,40 @@ jobs:
           { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
 
+      - name: Build the rescue system (for the flash, and for a trial from RAM)
+        run: |
+          mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
+          curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 || \
+            curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://sources.openwrt.org/busybox-1.37.0.tar.bz2
+          curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.93.tar.bz2 || \
+            curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://dropbear.nl/mirror/releases/dropbear-2026.93.tar.bz2
+          cd "$GITHUB_WORKSPACE"
+          df -h / | tail -1
+          sh i29/research/kernel-6.12/antibrick/rescue/build.sh port "$RUNNER_TEMP/src" "$RUNNER_TEMP/rescue"
+          rm -rf "$RUNNER_TEMP/rescue/work"
+          sz=$(stat -c %s "$RUNNER_TEMP/rescue/rescue.img")
+          echo "::notice title=i29 rescue system::$sz B of 3080192"
+          [ "$sz" -le 3080192 ] || { echo "::error::the rescue system does not fit its partition"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/images/rescue"
+          cp "$RUNNER_TEMP/rescue/rescue.img" "$RUNNER_TEMP/rescue/rescue-ram.bin" "$RUNNER_TEMP/images/rescue/"
+          (cd "$RUNNER_TEMP/images/rescue" && sha256sum rescue.img rescue-ram.bin > SHA256SUMS)
+
+      - name: Gate - the rescue system on a virtual machine (logins, repair, and no write at all in the trial from RAM)
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client || \
+            { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client; }
+          sh i29/research/kernel-6.12/antibrick/rescue/build-malta.sh port "$RUNNER_TEMP/malta"
+          rm -rf "$RUNNER_TEMP/malta/linux-malta"
+          set -o pipefail
+          timeout 1800 python3 -u i29/research/kernel-6.12/antibrick/test_rescue_vm.py "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/malta/malta.elf" | tee "$RUNNER_TEMP/rescue.txt"
+          { echo; echo "## Rescue system on a virtual machine"; echo; echo '```'; cat "$RUNNER_TEMP/rescue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
           [ -n "$IR" ] || { echo "::error::no initramfs image for the RAM test"; exit 1; }
           set -o pipefail
-          timeout 2400 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$IR" | tee "$RUNNER_TEMP/ram.txt"
+          timeout 2400 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$IR" --rescue "$RUNNER_TEMP/rescue/rescue-ram.bin" | tee "$RUNNER_TEMP/ram.txt"
           { echo; echo "## RAM test image, serial console session (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/ram.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
@@ -327,7 +357,7 @@ jobs:
           "$RUNNER_TEMP/venv-guard/bin/pip" -q install unicorn==2.0.1.post1 setuptools==75.6.0
           sh i29/research/kernel-6.12/antibrick/build.sh "$RUNNER_TEMP/guard"
           set -o pipefail
-          (cd i29/research/kernel-6.12/antibrick && timeout 1800 "$RUNNER_TEMP/venv-guard/bin/python" test_main_image.py "$RUNNER_TEMP/guard/guard.img" "$GITHUB_WORKSPACE/$GU") | tee "$RUNNER_TEMP/main.txt"
+          (cd i29/research/kernel-6.12/antibrick && timeout 1800 "$RUNNER_TEMP/venv-guard/bin/python" test_main_image.py "$RUNNER_TEMP/guard/guard.img" "$GITHUB_WORKSPACE/$GU" --rescue "$RUNNER_TEMP/rescue/rescue.img") | tee "$RUNNER_TEMP/main.txt"
           { echo; echo "## Main image of the guard layout: installed, then started by the real U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/main.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
 

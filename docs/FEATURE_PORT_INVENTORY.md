@@ -104,8 +104,8 @@ fake OpenWrt 25.12 (ubus, nl80211, sysfs, nftables) 37 checks pass; the nftables
 | `managePausedMacs` | nftables bridge set `i29_pause` instead of ebtables (`kmod-nft-bridge`, added to the image) | |
 | `manageNeighbors` | `rrm_nr_set` through ubus, one list per SSID | |
 | `manageKnownMacs` | Stations of every running SSID | |
-| `manageMultiPsk` | Hot reload through `ubus call hostapd.<if> reload` | That a reload keeps the clients connected |
-| `setBandSteering` | Not ported: writes `steerd`. To choose: `usteer` or DAWN | |
+| `manageMultiPsk` | `wifi-station` sections: hostapd, in its jail, cannot read `/etc/hostapd.psk.*` | That a reload keeps the clients connected, as it does on simulated radios |
+| `setBandSteering` | `usteer` ([`STEERING_6.12.md`](STEERING_6.12.md)) | Whether the driver passes 802.11v frames and probe requests |
 | `startIperf3` | No change needed | |
 
 `i29prod` 2.8.0 is ported the same way (2026-12-17): same platform check, same names, DSA sockets and cable drops, hwmon temperatures matched by PCIe
@@ -136,5 +136,5 @@ On the stock side, 20 recorded cases give the same answers and the same commands
 ## Next
 
 1. ~~`i29prod`~~: done.
-2. Band steering on 6.12 (`setBandSteering`, `read_steering_cfg`): `usteer` or DAWN.
+2. ~~Band steering~~: done.
 3. ~~The 14 Config Guard methods~~: done.

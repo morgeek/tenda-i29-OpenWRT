@@ -11,68 +11,15 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
-## Tomorrow, 2026-12-17: agents without the router
+## Start here (lead, 2026-12-17)
 
-**Read [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md) first.** **PRs #16 to #24 are merged in `fix/audit-p0`** (lead, 2026-12-17): base your work on it, not on their branches. The note gives the facts established on 2026-12-16 (LAN0/PoE = `eth1`, LAN1 = `eth0_4`, `J1` pads, 128 MiB of DRAM, tight flash), and the tasks T28 to T33 below.
+**Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
-- Nobody touches the router: no SSH, no flash, no install, not even in RAM. Hardware checks wait for the bench session of 19-20 December with the maintainer.
-- One `agent/T<NN>-*` branch and one draft PR per task, against `fix/audit-p0`. Never push to `fix/audit-p0` or `main`.
-- The repository is public: no secret, dump, calibration or vendor firmware in Git.
+- **Agent at the router:** backup, bench tests, then T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
+- **Agents without the router:** T25, T31, T33 in the table below. Nobody else touches the router.
+- Base every branch on `fix/audit-p0`, at `b9fb95b` or later. Never push to it, nor to `main`.
 
-## Next, for the agent at the router (lead, 2026-12-16, agreed with the maintainer)
-
-1. Take `fix/audit-p0` at `4bdaccb` or later, in your own clone or worktree.
-2. **T25, 5 minutes, without the router:** `python3 tools/wav600_cal_check/check.py <dump of mtd4>`. Expected: `RESULT: PASS`. Paste the output in the PR.
-3. **T15:** follow [`HARDWARE_SESSION_T15.md`](HARDWARE_SESSION_T15.md) in order. It was updated after a full rehearsal on a virtual router, way back included.
-   - Ask the maintainer before steps 4, 7 and 9.
-   - Stop at the first result that is not the expected one, and report it. Do not fix anything on the router.
-   - Wait one minute after the reboot before `verify_on_device.sh`.
-4. Report in a draft PR to `fix/audit-p0` (branch `agent/T15-*`): one line per step, MAC addresses and SSIDs masked.
-
-Optional, with the maintainer at the router: the button test at the end of [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md). Hold it 1 to 2 s. **Never 8 s: that is the factory reset.**
-
-**Short on quota?** Steps 1 to 3 write nothing to flash: stopping after them is safe. Do steps 4 to 7 in one go. If it stops in the middle, do not reboot: run the same command again.
-
-**Not for this session:** nothing of `research/kernel-6.12/`, and no write to U-Boot, calibration, kernel or rootfs. Please leave `research/kernel-6.12/antibrick/` to the lead.
-
-### Lead, 2026-12-17
-
-PRs #16 to #24 reviewed and merged together, with these corrections:
-
-- **#22:** three test files had a `:` in their name, which Windows refuses: the branch could not be checked out there. Renamed, and the CI now refuses such names.
-- **#19:** a switch that does not answer was counted as a cable drop. It is no longer a reading.
-- **#22, `i29-thermal`:** the 10 dBm cap was set once. A Wi-Fi reload above 110 °C lifted it for good. It is now set again at each check.
-- **#21 + #22:** the 6.12 image had the ported back end's helpers but not `/pro/` itself. New package `i29-pro`, tested on a real OpenWrt 25.12 user space ([README](../research/kernel-6.12/README.md#pro-stack-on-612)).
-
-The scripts of the bench session ([`BENCH_TESTS_2026-12-19.md`](BENCH_TESTS_2026-12-19.md)) were read line by line: they write neither flash nor registers.
-
-Then, for the first start of 6.12 (points 1 and 2 below):
-
-- **Procedure ready: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md).** Its commands run in the real U-Boot, emulated, way back to Tenda's system included. Only after a readable boot log on the serial line.
-- **The RAM test image could have written the flash:** OpenWrt's `mount_root done` formats the settings area when it does not recognise it. All its partitions are now read-only.
-- **Ethernet PHY firmware:** the port's file is byte for byte the one in the i29's U-Boot and in its stock system (SHA-256 `d8269703…`). Nothing to do.
-- **Watchdog:** neither U-Boot nor the first stage touches its registers, and 6.12 has no driver for it. It cannot interrupt the first start. Driver written since (`research/kernel-6.12/soc/grx500_wdt.c`, from the register use of Lantiq's GPL driver): on with the boot guard, off in tests from RAM unless asked for. Tested against a model of the registers.
-- **Calibration:** extracted at boot from the read-only partition (PR #21).
-
-- **T32, the i29's own Wi-Fi firmware:** `tools/i29_wifi_fw.py` takes it from the owner's factory image, checks it, and puts it in a built image without a rebuild, or in a second file for the RAM start. The nine real files were unpacked by a real 6.12 kernel (QEMU) over the AX50's.
-
-- **Processor temperature:** the port's driver is opened to the i29 (same register) and `i29-thermal` also acts on it, at 115 °C as the stock kernel.
-
-Next for the lead: T29 (band steering), now possible since the image has the full hostapd. Points 3 and 5 are done, except T29.
-
-### Where the lead stopped (2026-12-16, evening)
-
-Everything is pushed. Done today: boot guard, rescue system and installer ([`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md)), rehearsal of T15, 50 MB saved in the 6.12 Wi-Fi driver. None of it has run on the i29.
-
-**Maintainer, 2026-12-16:** no SOIC-8 clip for now; a UART is being looked into, not decided. With a UART, U-Boot's console can start 6.12 from RAM and rewrite everything above U-Boot over the LAN1 socket, so the clip is not required.
-
-Next for the lead, in this order, all without the router:
-
-1. Prepare the UART session: wiring (3 wires, 3.3 V), the image to start from RAM, and the exact U-Boot commands tried in the emulator, the way back to the Tenda system included.
-2. Board bring-up: calibration extracted at boot, the name of the Ethernet PHY firmware, the GRX500 watchdog.
-3. A complete 6.12 main image for the guard layout (`tenda_i29-guard`), built in the CI. The installer needs it.
-4. Wi-Fi 6.12: more than 32 stations per radio, country change on a running AP.
-5. The 22 back-end methods of `/pro/` that need their own port.
+The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
 
 ## 1. Rules of Engagement (mandatory)
 
@@ -141,7 +88,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
 | T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
-| T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router |
+| T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](STEERING_6.12.md). Simulated radios only, not the i29 |
 | T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |

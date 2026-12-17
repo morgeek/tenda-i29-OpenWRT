@@ -1,22 +1,22 @@
 # Roadmap — Tenda i29 V1.0 OpenWrt Pro
 
-Open work only, maintained by the lead agent. State: **2026-12-16**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
+Open work only, maintained by the lead agent. State: **2026-12-17**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
 ## Ultimate goal
 
 Produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release and preserves the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` firmware is the known-good baseline and compatibility reference, not the final destination. PR #2, T22, and the other work on the current branch are intermediate steps toward this image. M7 is the kernel-migration track; its current Linux `6.12` research is a candidate, while recovery, hardware boot, and full feature parity remain required before acceptance or flashing.
 
-### Distance to the goal (2026-12-16)
+### Distance to the goal (2026-12-17)
 
 | The final `.bin` needs | Today | Missing | Router needed? |
 |---|---|---|---|
-| Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI; the tree was compared with the live hardware ([report](READONLY_TESTS_2026-12-16.md), test 1: one interrupt fixed, a few points to check) | First boot. No way to start it without UART is known yet | Yes |
+| Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI. The start from RAM over a serial console is written and rehearsed in the real U-Boot, emulated ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)); that image cannot write the flash | First boot. Needs a readable serial line (bench session of 19-20 December) | Yes |
 | A kernel U-Boot can load | **Solved off-device:** 1,878,554 B, 218,598 B under the 2 MiB limit. The real U-Boot loads it from flash in the emulator | — | No |
 | Wi-Fi 6 on both bands | `gen6b` driver patch compiles | Bring-up on the real chip (about 3 weeks estimated). The stock driver serves both bands from the first PCIe link's interrupt. Every firmware file the driver asks for is on the i29 | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Memory | The i29 has 128 MiB. Computed: about 94 MB left for programs and caches with 6.12, the switch and the Wi-Fi driver ([study §9](WAV600_GEN6B_STUDY.md#9-memory-and-the-two-pcie-links-2026-12-16)). The Wi-Fi driver wasted about 50 MB more: fixed by patch 0003 | Measure on the board | Yes |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
-| The `main` features on the new OS | Pro stack built for 4.9.206 | Inventory done ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)): 32 of 68 back-end methods have no stock dependency found, 14 share one helper, 22 needed their own port. **The 22 are ported** behind one platform check and tested off the router (stock answers unchanged, fake OpenWrt 25.12); `i29prod`, band steering and the 14 Config Guard methods remain | **No** for the inventory and most of the port |
+| The `main` features on the new OS | **`/pro/` complete in the image**, with `i29prod` and band steering, except the LED meanings ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)). Tested on a real OpenWrt 25.12 user space and on simulated radios; stock answers unchanged | Proof on the board; LED meanings | Proof: yes |
 | A recovery path proven before the first flash (G2) | Listener proven by emulation. After the first install, a [boot guard and a rescue system](ANTIBRICK_DESIGN.md) take over: written with its installer, tested with the real U-Boot in an emulator, power cuts included | Live handshake, or an SPI clip backup | Yes |
 
 The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
@@ -44,7 +44,7 @@ this list by itself: **work that needs no router should go first to the port of 
 | **M4** | **Router-mode field validation** (AP → Router, QVLAN/PVID isolation, Guard rollback) | **On hold:** this i29 stays an access point (maintainer, 2026-12-16) | Live cutover on the device, if it is ever needed | Documented cutover and rollback |
 | **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
 | **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI and tried from RAM on the i29. They do not all fit in `/overlay`: `busybox` needs a rebuilt image ([`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md)) | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
-| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | Feasibility and CI build underway | G2, G4, image/partition fit, and full feature-parity validation | Replacement image accepted on hardware with a proven recovery path and the `main` feature set preserved, including Wi-Fi multi-SSID and PPA acceleration |
+| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | Image, boot guard, rescue system, installer and features written and tested without the board | G2, G4, then Wi-Fi and offload on hardware | Replacement image accepted on hardware with a proven recovery path and the `main` feature set preserved, including Wi-Fi multi-SSID and PPA acceleration |
 
 M2 (Node 24 actions pinned by SHA) is done.
 
@@ -55,7 +55,7 @@ M2 (Node 24 actions pinned by SHA) is done.
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
 | **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. Missing: the live handshake through the LAN1 socket. An SPI clip backup would settle the question on its own. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
-| **G4** hardware | Not started. The planned RAM boot through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)): another way must be found first. |
+| **G4** hardware | Not started. Ready: start from RAM with a serial console ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)), no flash write, for the main system and for the rescue system. The way through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). |
 
 Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
 

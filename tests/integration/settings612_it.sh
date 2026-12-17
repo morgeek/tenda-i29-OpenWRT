@@ -16,7 +16,7 @@ echo "=== OpenWrt 25.12 with the packages of the image"
 mkdir -p /var/lock /var/run/ubus /var/run/hostapd /tmp/log /tmp/resolv.conf.d
 apk update >/dev/null 2>&1
 WPAD=$(grep -o 'wpad[a-z-]*' "$SRC/research/kernel-6.12/xrx500-tenda_i29.mk" | head -1)
-apk add "$WPAD" wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full ip-bridge >/tmp/apk.log 2>&1
+apk add "$WPAD" usteer wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full ip-bridge >/tmp/apk.log 2>&1
 [ -x /usr/sbin/hostapd ] && ok "$WPAD, the one of the image" || { ko "apk: $(tail -3 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage && cp -a /tmp/stage/. /
 # What config_generate and wifi-detect write for tenda,i29-guard, then the section names of the image
@@ -123,6 +123,7 @@ for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mg
 	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
 	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
 done
+[ "$(uci -q get wireless.radio1.country)" = FR ] && ok "country set as /pro/ shows it" || ko "country: '$(uci -q get wireless.radio1.country)'"
 call setPrimarySsid '{"band":"24g","ssid":"Open","encryption":"none","disabled":false}'; good "setPrimarySsid none"; confirm
 ap radio0_0 "2.4 GHz open" wpa=0; grep -q passphrase /tmp/ap.conf && ko "key left on an open SSID"
 
@@ -150,7 +151,14 @@ ap radio1_1 "guest SSID" wpa_passphrase=guest-key-1 ap_isolate=1
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"x","mac":"","key":"other-key-1"}'; bad "several keys refused on a WPA3 SSID" "WPA2-PSK"
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; confirm
 call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Tablette","mac":"","key":"other-key-1"}'; good "manageMultiPsk"; confirm
-ap radio1_0 "several keys" wpa_passphrase=secret-key-1 wpa_psk_file=/etc/hostapd.psk.radio1_0
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Amis","mac":"02:00:00:00:00:09","key":"it'"'"'s $HOME \"2\""}'; good "a key with quotes"; confirm
+ap radio1_0 "several keys" wpa_passphrase=secret-key-1 wpa_psk_file=/var/run/hostapd-wlantest.psk
+[ "$(cat /var/run/hostapd-wlantest.psk)" = "00:00:00:00:00:00 other-key-1
+02:00:00:00:00:09 it's \$HOME \"2\"" ] && ok "both keys reach hostapd, where it can read them" || ko "psk: $(cat /var/run/hostapd-wlantest.psk)"
+call manageMultiPsk '{"section":"radio1_0","action":"delete","id":1}'; good "one key removed"; confirm
+[ "$(uci show wireless | grep -c =wifi-station)" = 1 ] && ok "one left" || ko "$(uci show wireless | grep station)"
+call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; confirm
+uci show wireless | grep -q wifi-station && ko "keys left" || ok "none left"
 
 echo "=== network, applied by the real netifd"
 for i in lan0 lan1; do ip link add $i type veth peer name x$i; ip link set x$i up; done
@@ -211,7 +219,24 @@ call restoreBackup "{\"b64\":\"$B\"}"; good "own backup accepted"; confirm
 mv /etc/i29pro_platform /tmp/; call createBackup '{}'; B2=$(echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)'); mv /tmp/i29pro_platform /etc/
 call restoreBackup "{\"b64\":\"$B2\"}"; bad "backup of the stock system refused" "other system"
 R=$(echo "{\"b64\":\"$B\"}" | I29_PLATFORM=stock lua "$PLUGIN" call restoreBackup 2>&1); bad "and the other way round" "other system"
-call setBandSteering '{"enable":true}'; bad "band steering: says that it is not there" "not available"
+
+echo "=== band steering: usteer"
+uci -q get usteer.@usteer[0] >/dev/null && ok "usteer comes with the image" || ko "no usteer"
+sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"
+[ "$(uci get usteer.@usteer[0].enabled) $(uci get usteer.@usteer[0].local_mode)" = "0 1" ] && ok "off at first, never on the network" || ko "$(uci show usteer)"
+printf '#!/bin/sh\necho "usteer $*" >> /tmp/initd.log\n' > /etc/init.d/usteer
+cp /etc/config/usteer /tmp/us-before
+call setBandSteering '{"enable":true,"en_btm":true,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "setBandSteering"
+u() { uci -q get "usteer.@usteer[0].$1"; }
+[ "$(u enabled) $(u local_mode) $(u band_steering_min_snr) $(u roam_trigger_snr) $(u signal_diff_threshold) $(u band_steering_interval) $(u assoc_steering)" = "1 1 -64 -72 9 120000 0" ] && ok "thresholds handed to usteer" || ko "$(uci show usteer)"
+case $R in *'"lrssi_5":-72'*) ok "and shown again by /pro/" ;; *) ko "shown: $R" ;; esac
+call configGuard '{"action":"rollback"}'; sleep 3
+cmp -s /etc/config/usteer /tmp/us-before && grep -q "usteer restart" /tmp/initd.log && ok "the Config Guard puts it back and restarts usteer" || ko "guard: $(tail -3 /tmp/initd.log)"
+call setBandSteering '{"enable":true,"en_btm":false,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "without 802.11v"; confirm
+[ "$(u band_steering_interval) $(u roam_trigger_snr) $(u assoc_steering)" = "0 0 1" ] && ok "only at association then" || ko "$(uci show usteer)"
+case $R in *'"en_btm":false'*'"lrssi_5":-72'*|*'"lrssi_5":-72'*'"en_btm":false'*) ok "5 GHz threshold remembered" ;; *) ko "shown: $R" ;; esac
+call setBandSteering '{"enable":false}'; good "off again"; confirm
+[ "$(u enabled)" = 0 ] && ok "usteer off" || ko "still on"
 call setHttpsRedirect '{"enabled":true}'; good "setHttpsRedirect"; confirm
 [ "$(uci get uhttpd.main.redirect_https)" = 1 ] && ok "redirect on" || ko "redirect"
 

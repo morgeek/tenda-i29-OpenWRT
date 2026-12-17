@@ -10,7 +10,12 @@ CONFIG_DEVTMPFS=y
 CONFIG_BLK_DEV_INITRD=y
 CONFIG_BINFMT_SCRIPT=y
 CONFIG_MTD_BLOCK=y
+# No device for the whole flash: it would be writable whatever the partitions say
+# CONFIG_MTD_PARTITIONED_MASTER is not set
+CONFIG_INITRAMFS_COMPRESSION_NONE=y
+# CONFIG_INITRAMFS_COMPRESSION_LZMA is not set
 # CONFIG_NETFILTER is not set
+# CONFIG_WLAN is not set
 # CONFIG_WIRELESS is not set
 # CONFIG_CFG80211 is not set
 # CONFIG_WAVE600_WIFI is not set

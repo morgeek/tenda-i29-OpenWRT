@@ -10,6 +10,10 @@
 PROC_MTD=${I29_PROC_MTD:-/proc/mtd}
 DEVDIR=${I29_DEV:-/dev}
 die() { echo "i29-flash: $*" >&2; exit 1; }
+# Only behind the boot guard. On a router that still runs the Tenda system, "firmware" would be in the middle of it.
+guard=$(sed -n 's/^\(mtd[0-9]*\):.*"guard"$/\1/p' "$PROC_MTD")
+[ -n "$guard" ] && [ "$(dd if="$DEVDIR/$guard" bs=1 skip=32 count=14 2>/dev/null)" = "i29 boot guard" ] ||
+	die "no boot guard in this flash, or a trial from RAM: nothing is written"
 line=$(grep '"firmware"$' "$PROC_MTD") || die "no firmware partition"
 dev=${line%%:*}
 if [ "$*" = "erase yes" ]; then

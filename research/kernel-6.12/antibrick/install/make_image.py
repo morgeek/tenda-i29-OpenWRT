@@ -8,6 +8,7 @@ OUTPUT.img is what the installer (i29-install) takes. --tenda also writes it wit
 network recovery of the factory U-Boot skips. Both hold vendor Wi-Fi firmware if the main image does: never publish them.
 """
 import argparse
+import lzma
 import os
 import re
 import struct
@@ -26,6 +27,13 @@ def uimage_len(data, what):
     if zlib.crc32(data[:4] + bytes(4) + data[8:64]) != hcrc or zlib.crc32(data[64:64 + size]) != dcrc:
         raise SystemExit(what + ": damaged uImage")
     return 64 + size
+
+
+def check_rescue(data):
+    """The rescue system that goes into the flash, not its twin for a trial from RAM, which cannot write."""
+    raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(data[64:uimage_len(data, "rescue")])
+    if b"tenda,i29-guard\0" not in raw:
+        raise SystemExit("rescue: not made for the layout of the boot guard (is it the image for the trial from RAM?)")
 
 
 def main_part(data):
@@ -58,6 +66,7 @@ def main():
     for p in (args.guard, args.rescue, args.main):
         with open(p, "rb") as fh:
             parts.append(fh.read())
+    check_rescue(parts[1])
     img = build(*parts)
     with open(args.output, "wb") as fh:
         fh.write(img)

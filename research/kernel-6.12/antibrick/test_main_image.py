@@ -3,7 +3,7 @@
 """The real main image of the guard layout (CI build of Device/tenda_i29-guard): installed, then started by the real U-Boot.
 
     pip install unicorn==2.0.1.post1 setuptools      # as test_guard.py; unsquashfs (squashfs-tools) for the file checks
-    python3 test_main_image.py out/guard.img openwrt-...-tenda_i29-guard-squashfs-sysupgrade.bin
+    python3 test_main_image.py out/guard.img openwrt-...-tenda_i29-guard-squashfs-sysupgrade.bin [--rescue rescue.img]
 
 1. The image: kernel and root file system where the guard and make_image.py look for them, sizes within layout.h, and
    sysupgrade metadata for tenda,i29-guard only.
@@ -13,7 +13,8 @@
    real U-Boot starts the guard, the guard reads main at 0x410000, and U-Boot unpacks the real kernel, byte-identical,
    with the guard's command line.
 
-The rescue system is a stand-in of realistic size: it has its own tests. Does not prove that the kernel runs.
+5. With --rescue, the real rescue system too (rescue/build.sh): the reset button, then a destroyed main system, start it. Without it,
+   a stand-in of realistic size. Does not prove that the kernels run.
 """
 import json
 import lzma
@@ -25,6 +26,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+RESCUE_IMG = sys.argv.pop(sys.argv.index("--rescue") + 1) if "--rescue" in sys.argv else None
+sys.argv = [a for a in sys.argv if a != "--rescue"]
 GUARD_IMG, MAIN_IMG = sys.argv[1:3]
 sys.argv = [sys.argv[0], GUARD_IMG] + sys.argv[3:4]
 sys.path[:0] = [HERE]
@@ -164,7 +167,7 @@ if listing is not None:
     # The Pro stack: package i29-pro (pro/stage.sh) and the files/ of the image
     for f in ("/usr/libexec/rpcd/i29pro", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
               "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
-              "/usr/sbin/i29-thermal", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
+              "/usr/sbin/i29-thermal", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)
     # Settings backup outside /overlay (T35)
     for f in ("/usr/sbin/i29-cfgbackup", "/etc/uci-defaults/10-i29-cfgbackup"):
@@ -175,7 +178,12 @@ if listing is not None:
 
 # --- 4. installed, then started -----------------------------------------------------------------------------------
 print("=== installed on a factory flash, then started by the real U-Boot (emulated; a few minutes)")
-img = mk.build(g.GUARD, g.image(b"RESCUE", 2_000_000), MAIN)
+rescue = g.image(b"RESCUE", 2_000_000)
+if RESCUE_IMG:
+    with open(RESCUE_IMG, "rb") as fh:
+        rescue = fh.read()
+    mk.check_rescue(rescue)
+img = mk.build(g.GUARD, rescue, MAIN)
 stock = t.factory()
 with open(os.path.join(g.REPO, "dumps", "2026-12-14", "mtd1.bin"), "rb") as fh:
     stock[:0x80000] = fh.read()
@@ -191,6 +199,15 @@ check(b.bootargs.startswith("console=ttyLTQ0,115200 ethaddr=") and b.bootargs.en
       "command line: " + b.bootargs)
 check(" mem=128M@512M " in " %s " % b.bootargs and "root=" not in b.bootargs, "mem=128M@512M, no root= (OpenWrt finds rootfs by itself)")
 check(g.state_of(b.flash) == "A", "the guard counted one attempt; i29-confirm clears it once the system works")
+if RESCUE_IMG:
+    raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(rescue[64:])
+    print("=== the real rescue system (%d B, room for %d)" % (len(rescue), L["RESCUE_SIZE"]))
+    broken = bytearray(f.data)
+    broken[L["MAIN_OFF"] + 5000] ^= 1
+    for what, flash, why, kw in (("reset button held", bytearray(f.data), "button", {"button": True}), ("main system damaged", broken, "", {})):
+        b = g.boot(flash, **kw)
+        check(b.started is not None and b.rd(0xa0020000, len(raw)) == raw and " i29.boot=rescue i29.why=" + why in b.bootargs,
+              "%s: it starts, byte-identical, with %s" % (what, b.bootargs.split("panic=3 ")[-1]))
 
 print("\n%s" % ("ALL OK" if not g.rec.failures else "%d FAILURE(S)" % len(g.rec.failures)))
 sys.exit(1 if g.rec.failures else 0)

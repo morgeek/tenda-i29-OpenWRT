@@ -29,9 +29,10 @@ make -j"$(nproc)" CROSS_COMPILE="$CROSS" EXTRA_CFLAGS="$CF" >/dev/null 2>&1
 HOSTCC=gcc sh applets/busybox.mkll include/autoconf.h include/applets.h > busybox.links
 cd "$DB"
 cat > localoptions.h <<'H'
-/* ed25519 keys, curve25519 and ML-KEM key exchange, chacha20: what a current OpenSSH client uses */
+/* ed25519 and RSA keys (the main system may only know an RSA one), curve25519 and ML-KEM key exchange, chacha20: what a current OpenSSH client uses */
 #define DROPBEAR_DSS 0
-#define DROPBEAR_RSA 0
+#define DROPBEAR_RSA 1
+#define DROPBEAR_RSA_SHA1 0
 #define DROPBEAR_ECDSA 0
 #define DROPBEAR_ED25519 1
 #define DROPBEAR_3DES 0
