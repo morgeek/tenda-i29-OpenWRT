@@ -182,6 +182,12 @@ jobs:
           ls -la bin/targets/lantiq/xrx500/packages/ 2>/dev/null | grep -E 'kmod-(wave600|grx500|nft-offload|nf-flow)' || true
           [ "$fail" = 0 ] || { echo "::error::Wi-Fi 6 / PAE offload requirement not met"; exit 1; }
 
+      - name: Gate - the flash driver just compiled, against a model of the i29's controller (docs/DTS_REVIEW.md)
+        run: |
+          L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
+          python3 i29/research/kernel-6.12/soc/test_grx500_spi.py "$L"
+          grep -q ' grx500_ssc_isr$' "$L/System.map" || { echo "::error::the kernel does not contain the i29's flash driver"; exit 1; }
+
       - name: Measure the kernel against the i29 2 MiB partition
         working-directory: port
         run: |

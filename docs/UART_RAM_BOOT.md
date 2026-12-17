@@ -114,6 +114,7 @@ LAN1, the address of many home routers: if the Mac's Wi-Fi uses it too, turn the
 ```sh
 cat /proc/cmdline /proc/mtd /proc/meminfo
 cat /sys/class/mtd/mtd*/flags                  # no 0x400 (writeable) bit in any of them
+cat /sys/bus/spi/devices/spi*/spi-nor/partname; sha256sum /dev/mtd0
 dmesg
 ls /sys/class/net; cat /sys/class/net/lan*/carrier
 ls -l /lib/firmware/cal_wlan*; lspci -nn 2>/dev/null
@@ -123,7 +124,7 @@ cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input     # grx50
 | Expected | Proves |
 |---|---|
 | A shell | CPU, memory, timers, serial port |
-| `mtd` list with `firmware`, `kernel`, `rootfs` | flash chip readable, so a later installation is possible |
+| `mtd` list with `firmware`, `kernel`, `rootfs`; `w25q128`; checksum `b73429de9a51…d32117` | The flash chip is read without an error, so a later installation is possible. Never worked in images older than [T37](DTS_REVIEW.md) |
 | `lan0` and `lan1`, `carrier` = 1 with a cable | Ethernet. The PHY firmware in the image is the i29's own, byte for byte |
 | `grx500` between 50 000 and 100 000 (stock: about 85 °C) | The temperature sensor of the processor |
 | `cal_wlan0.bin` present | Wi-Fi calibration read from the flash |

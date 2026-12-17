@@ -18,7 +18,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
 - **Agent at the router:** backup, bench tests, then T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T37 first, then T39 and T31, in the table below. Nobody else touches the router.
+- **Agents without the router:** T39, then T31, in the table below. A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
@@ -95,7 +95,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router. Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
-| T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **open**, no router. The most useful one before the first start |
+| T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](DTS_REVIEW.md). Two faults found on the flash controller, fixed |
 | T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **open**, agent at the router 🔌, read-only. Before any installation |
 | T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **open**, no router. A study, no code |
 

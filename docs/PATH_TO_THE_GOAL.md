@@ -40,7 +40,7 @@ In the order of what it adds to our chances. Details in the [board](AGENT_TASKBO
 
 | Task | Why it helps |
 |---|---|
-| **T37** A second, independent reading of our device tree against Tenda's: interrupts, resets, clocks, GPIOs, PCIe | One wrong number there is the most likely reason for a kernel that does not start. Only one person has checked it so far |
+| ~~**T37**~~ **Done**: our device tree against Tenda's ([result](DTS_REVIEW.md)) | It found two faults that made the flash unreadable with 6.12. The rest agrees |
 | **T38** 🔌 read-only: what Tenda's Wi-Fi driver and PCIe look like when they work | The reference to compare with, the day ours does not. Must be taken on Tenda's system, before any installation |
 | **T39** Plan B for the Wi-Fi: how much work to bring the manufacturer's published driver to 6.12 | Turns a dead end into a choice |
 | Wi-Fi gaps known in advance: 32 clients per radio, channel change without disconnection | After the first start only: a driver that does not run needs no features |

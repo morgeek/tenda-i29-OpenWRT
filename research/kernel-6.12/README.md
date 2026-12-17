@@ -18,7 +18,7 @@ check, no driver cross-check beyond reading the compatible strings.
 | chosen stdout serial0 115200 | stock cmdline ttyLTQ0 | high |
 | leds green gpio1 3, red gpio1 4 (active low) | stock `gpioled` | high (pins), medium (colour/role naming) |
 | reset key gpio1 2 active low, KEY_RESTART | stock `gpio-keys-polled` (0x198) | high |
-| SSC SPI node (0x16800000, IRQ 14/15/16, CS1, 25 MHz) | stock `spi@800000` | high (addr, IRQ), low (compatible, clocks, pinmux) |
+| SSC SPI node (0x16800000, IRQ 14/15/16, CS1, 25 MHz) | stock `spi@800000`, Tenda's driver | high (addr, IRQ, CS, registers), medium (clocks, pinmux) |
 | SPI NOR partitions | stock mtdparts cmdline | high |
 | `firmware` partition with `denx,uimage` | proposal | low-medium |
 | pcie0/pcie1 resets gpio1 11 / gpio1 29 and swap/shift | stock pcie nodes | high |
@@ -30,16 +30,15 @@ check, no driver cross-check beyond reading the compatible strings.
 
 ## Open points
 
-1. **SSC compatible/binding: resolved on paper** (lead check of the port at `04bbf10`, 2026-12-15).
-   - **Compatible:** `lantiq,xrx100-spi`. The stock node has three IRQs (rx/tx/err), which is the
-     xrx layout; `intel,lgm-spi` uses one combined IRQ.
+1. **SPI controller: corrected 2026-12-17** ([`docs/DTS_REVIEW.md`](../../docs/DTS_REVIEW.md)). `lantiq,xrx100-spi` and the default `base-cs = 1`, chosen on paper on 2026-12-15, could not read the flash:
+   wrong interrupt register, wrong chip select.
+   - **Compatible:** `lantiq,grx500-spi`, added to the kernel's driver by [`soc/991-i29-grx500-spi.patch`](soc/991-i29-grx500-spi.patch), tested by [`soc/test_grx500_spi.py`](soc/test_grx500_spi.py) against a model.
    - **Clocks:** no `clocks` property is needed. `arch/mips/lantiq/grx500/sysctrl.c` registers a
      clkdev PMU gate for `16800000.spi` (con_id NULL, so it matches `"gate"`). `"freq"` comes from
      `clk_get_fpi()`, exported by `grx500/clk.c`.
-   - **Chip select:** the driver's default `base-cs` is 1, so `reg = <1>` drives SPI_CS1.
+   - **Chip select:** `base-cs = <0>`, so that `reg = <1>` drives output 1, as Tenda's kernel and U-Boot do.
    - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
-   - Still to prove on hardware: the SSC register layout of GRX500 equals VR9's (FIFO size mask, IRQ
-     register offsets).
+   - Still to prove on hardware: all of it.
 2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers

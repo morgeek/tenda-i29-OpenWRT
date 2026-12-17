@@ -348,13 +348,11 @@
 &{/ssx4@16000000} {
 	spi0: spi@800000 {
 		/*
-		 * The stock compatible is out-of-tree ("lantiq,spi-grx500").
-		 * Upstream spi-lantiq-ssc.c accepts lantiq,ase-spi, lantiq,falcon-spi,
-		 * lantiq,xrx100-spi and intel,lgm-spi. The stock node has three IRQs
-		 * (rx/tx/err), which is the xrx layout; LGM uses one combined IRQ.
-		 * So xrx100 is the best match (same SSC IP as VR9). Lead check, 2026-12-15.
+		 * Stock: "lantiq,spi-grx500", out of tree. Upstream's closest entry, lantiq,xrx100-spi, has the right three
+		 * interrupts but looks for pending events in the wrong register (0xfc, not 0xf8) and never acknowledges
+		 * them: with edge interrupts the second one never comes. Own entry: soc/991-i29-grx500-spi.patch. T37, 2026-12-17.
 		 */
-		compatible = "lantiq,xrx100-spi";
+		compatible = "lantiq,grx500-spi";
 		reg = <0x800000 0x400>;
 		interrupt-parent = <&gic>;
 		interrupts = <GIC_SHARED 14 IRQ_TYPE_EDGE_RISING>,
@@ -374,8 +372,10 @@
 		 * Pinmux (stock pinctrl groups spi0, spi0_cs1): the port has no grx500
 		 * pinctrl. It relies on U-Boot, which reads the kernel from this flash
 		 * ("sf probe 1"), so the pins are muxed before Linux starts.
-		 * Chip select: driver default base-cs = 1, so reg = <1> drives SPI_CS1.
+		 * Chip select: the driver's default, base-cs = 1, would turn reg = <1> into the controller's output 0. The stock
+		 * kernel and U-Boot both drive output 1 for chip select 1 (bit 1 of FPGO, bit 9 of GPOCON), hence base-cs = 0.
 		 */
+		base-cs = <0>;
 		status = "okay";
 
 		flash@1 {
