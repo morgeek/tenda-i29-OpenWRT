@@ -162,10 +162,10 @@ if listing is not None:
     check("tenda,i29-guard)" in text(files[4]), "Wi-Fi calibration read from the 'calibration' partition")
     # The Pro stack: package i29-pro (pro/stage.sh) and the files/ of the image
     for f in ("/usr/libexec/rpcd/i29pro", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
-              "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd",
+              "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
               "/usr/sbin/i29-thermal", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)
-    for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd"):
+    for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd", "i29prod"):
         check(any(re.fullmatch(r"/etc/rc\.d/S\d+" + s, n) for n in names), s + " enabled at boot")
 
 

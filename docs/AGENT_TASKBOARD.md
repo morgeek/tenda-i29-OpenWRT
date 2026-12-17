@@ -58,7 +58,7 @@ Then, for the first start of 6.12 (points 1 and 2 below):
 
 - **Processor temperature:** the port's driver is opened to the i29 (same register) and `i29-thermal` also acts on it, at 115 °C as the stock kernel.
 
-Next for the lead: T28 (`i29prod` on 6.12), then T30 (settings behind the Config Guard) and T29, unless an external agent takes them. Points 3 and 5 are done, except T28 to T30 and T32.
+Next for the lead: T30 (settings behind the Config Guard), then T29 (band steering), unless an external agent takes them. Points 3 and 5 are done, except T29 and T30.
 
 ### Where the lead stopped (2026-12-16, evening)
 
@@ -140,7 +140,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
-| T28 | `i29prod` on Linux 6.12 | i29prod | L | **open**, no router. Ready to start |
+| T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
 | T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router |
 | T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **open**, no router |
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router |

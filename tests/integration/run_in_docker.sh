@@ -29,6 +29,8 @@ echo "=== Linux 6.12 image files: Wi-Fi section names, thermal guard (OpenWrt 24
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 echo "=== Linux 6.12 image: the /pro/ stack on a real OpenWrt 25.12 (uhttpd, rpcd, Lua; needs network for apk)"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/pro612_stack_it.sh
+echo "=== Linux 6.12 image: i29prod on a real OpenWrt 25.12, next to the plugin (needs network for apk and two archives)"
+docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/i29prod612_it.sh
 if [ "$1" = "--with-guard" ]; then
 	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
 fi

@@ -4,7 +4,7 @@
 #   sh stage.sh <this repository> <destination root>
 # Used by port/apply.sh (the image) and tests/integration/pro612_stack_it.sh (the same files on a real OpenWrt 25.12).
 #
-# Left out, because they are for the stock system only: i29prod and its init script (task T28), i29-https-guard,
+# Left out, because they are for the stock system only: i29-https-guard,
 # 99-i29-pro-init and rc.button/reset (stock LED names; OpenWrt has its own), and the LuCI entry (no LuCI in this image).
 set -eu
 src=$1/luci-app-i29-pro
@@ -15,6 +15,7 @@ put 755 usr/libexec/rpcd/i29pro
 put 755 usr/libexec/i29-rdns.sh
 put 644 usr/share/rpcd/acl.d/luci-app-i29-pro.json
 put 755 etc/init.d/i29-rollback
+put 755 etc/init.d/i29prod
 put 755 www/cgi-bin/metrics
 put 755 www/cgi-bin/status.json
 for f in "$src"/www/pro/*; do put 644 "www/pro/${f##*/}"; done

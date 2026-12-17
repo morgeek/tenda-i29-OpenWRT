@@ -713,11 +713,11 @@
   }
 
   // Socket names printed on the case: eth1 = LAN0/PoE, eth0_4 = LAN1.
-  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1' };
+  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1', lan0: 'LAN0/PoE', lan1: 'LAN1' };   // stock names, then Linux 6.12's
 
   // Replaces the Linux names by the socket names, in any text: 'eth1.20' reads 'LAN0/PoE VLAN 20'.
   function socketText(txt) {
-    return String(txt == null ? '' : txt).replace(/\b(eth1|eth0_4)(?:\.(\d+))?(?![\w.])/g, function (m, name, vid) {
+    return String(txt == null ? '' : txt).replace(/\b(eth1|eth0_4|lan0|lan1)(?:\.(\d+))?(?![\w.])/g, function (m, name, vid) {
       return PORT_SOCKETS[name] + (vid ? ' VLAN ' + vid : '');
     });
   }

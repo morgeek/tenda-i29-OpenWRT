@@ -60,18 +60,14 @@
 
 		/* stock: gpioled/sys_led gpios=<&gpio1 3 ACTIVE_LOW> (= gpio-451), default on, timer */
 		led_green: led-green {
-			label = "green:status";
-			function = LED_FUNCTION_STATUS;
-			color = <LED_COLOR_ID_GREEN>;
+			label = "green_led"; /* stock name, used by /pro/; white on the i29 */
 			gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
 			default-state = "on";
 		};
 
 		/* stock: gpioled/lan_led (label "red_led") gpios=<&gpio1 4 ACTIVE_LOW> (= gpio-452), default off */
 		led_red: led-red {
-			label = "red:status";
-			function = LED_FUNCTION_STATUS;
-			color = <LED_COLOR_ID_RED>;
+			label = "red_led"; /* stock name; blue on the i29 */
 			gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
 			default-state = "off";
 		};

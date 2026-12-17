@@ -108,12 +108,15 @@ fake OpenWrt 25.12 (ubus, nl80211, sysfs, nftables) 37 checks pass; the nftables
 | `setBandSteering` | Not ported: writes `steerd`. To choose: `usteer` or DAWN | |
 | `startIperf3` | No change needed | |
 
-Still on the stock side only: `i29prod` (it already checks `cap_mtlk`, `cap_ppa`, `cap_gswip` and leaves those parts out, but has no 6.12
-source for temperatures and ports yet), the Config Guard helper (now also removes `bridge i29_pause` and `lan0.*`/`lan1.*` VLAN devices,
+`i29prod` 2.8.0 is ported the same way (2026-12-17): same platform check, same names, DSA sockets and cable drops, hwmon temperatures matched by PCIe
+device, conntrack offload counts, fw4 rate limits, channel load from the survey. What 6.12 does not count (airtime per client, SNR, probe answers,
+disconnections) is left out of the answer, not shown as 0.
+
+Still on the stock side only: the Config Guard helper (now also removes `bridge i29_pause` and `lan0.*`/`lan1.*` VLAN devices,
 still restarts `steerd`), and the 14 methods that write stock `wireless`/`vlan` options.
 
 ## Next
 
-1. `i29prod`: hwmon temperatures and DSA ports, the same way as the plugin.
+1. ~~`i29prod`~~: done.
 2. Band steering on 6.12 (`setBandSteering`, `read_steering_cfg`): `usteer` or DAWN.
 3. The 14 Config Guard methods: check each stock option against OpenWrt 25.12 (`htmode` VHT/HE, `macfilter`, QVLAN on DSA).

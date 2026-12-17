@@ -13,13 +13,13 @@ K=$SRC/research/kernel-6.12
 
 echo "=== packages and files of i29-pro"
 mkdir -p /var/lock /var/run/ubus /tmp/log
-DEPS=$(sed -n 's/^ *DEPENDS:=//p' "$K/pro/Makefile" | tr -d '+')
+DEPS=$(sed -n 's/^ *DEPENDS:=//p' "$K/pro/Makefile" | tr -d '+' | sed 's/ libub[a-z]*//g')
 apk update >/dev/null 2>&1
 # shellcheck disable=SC2086
 apk add $DEPS curl >/tmp/apk.log 2>&1 && ok "dependencies exist in OpenWrt 25.12: $DEPS" || { ko "apk add: $(tail -3 /tmp/apk.log)"; exit 1; }
 rm -rf /tmp/stage; sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
 cp -a /tmp/stage/. /
-[ -z "$(find /tmp/stage -path '*i29prod*')" ] && [ ! -e /tmp/stage/etc/rc.button ] && ok "no file of the stock system" || ko "stock files staged"
+[ ! -e /tmp/stage/etc/init.d/i29-https-guard ] && [ ! -e /tmp/stage/etc/rc.button ] && ok "no file of the stock system" || ko "stock files staged"
 
 echo "=== real uhttpd, ubusd and rpcd"
 for f in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/50-migrate-rpcd-ubus-sock.sh; do [ -f "$f" ] && sh "$f"; done

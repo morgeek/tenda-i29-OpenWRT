@@ -26,7 +26,8 @@ cp "$k/antibrick/main/Makefile" "$port/package/i29-bootstate/"
 cp "$k/antibrick/i29-state" "$k/antibrick/main/i29-confirm.init" "$port/package/i29-bootstate/files/"
 
 # The /pro/ interface and its back end, in both images (DEVICE_PACKAGES). Needs the "packages" and "luci" feeds for nixio and jsonc.
-mkdir -p "$port/package/i29-pro/files"
+mkdir -p "$port/package/i29-pro/files" "$port/package/i29-pro/src"
+cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 

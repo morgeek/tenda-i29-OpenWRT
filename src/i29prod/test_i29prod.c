@@ -817,6 +817,153 @@ static void test_port_flap_counter(void)
 	assert(strstr(g.live_events[0].detail, "eth1") != NULL);
 }
 
+/* Linux 6.12 side, on the fake OpenWrt 25.12 of tests/fixtures/port612 (also used for rpcd/i29pro).
+ * Run from the root of the repository, or with I29_REPO_ROOT set. */
+static void sh(const char *fmt, ...)
+{
+	char cmd[8192];
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(cmd, sizeof(cmd), fmt, ap);
+	va_end(ap);
+	assert(system(cmd) == 0);
+}
+
+static const struct radio_info *radio_named(const char *ifname)
+{
+	for (int i = 0; i < g.n_radios; i++)
+		if (strcmp(g.radios[i].ifname, ifname) == 0)
+			return &g.radios[i];
+	return NULL;
+}
+
+static void test_owrt_platform(void)
+{
+	const char *root = getenv("I29_REPO_ROOT") ? getenv("I29_REPO_ROOT") : ".";
+	const char *oldp = getenv("PATH");
+	char dir[] = "/tmp/i29owrtXXXXXX", env[512], old[400], fix[PATH_MAX + 64];
+	const struct station_info *sta = NULL;
+	const struct radio_info *r5, *r2;
+	char real_root[PATH_MAX];
+
+	snprintf(fix, sizeof(fix), "%s/tests/fixtures/port612/owrt/cmd/iw_dev", root);
+	if (access(fix, R_OK) != 0) {
+		printf("  NOT RUN: Linux 6.12 side (no tests/fixtures/port612 under %s)\n", root);
+		return;
+	}
+	assert(realpath(root, real_root) && mkdtemp(dir));
+	snprintf(old, sizeof(old), "%s", oldp ? oldp : "/usr/bin:/bin");
+	sh("cd %s && mkdir -p bin sys/class/net/lan0/statistics sys/class/net/lan1/statistics sys/class/net/br-lan/statistics "
+	   "sys/class/net/phy0-ap0/statistics sys/class/net/phy1-ap0/statistics sys/class/hwmon sys/class/ieee80211 proc/net etc/config "
+	   "sys/devices/pcie0 sys/devices/pcie1 sys/class/thermal", dir);
+	sh("cd %s/bin && for c in iw ubus nft iptables switch_cli ppacmd; do cp %s/tests/integration/port612_fake.sh $c; chmod 755 $c; done", dir, real_root);
+	sh("cd %s/sys/class && for n in net/lan0 net/lan1 net/br-lan net/phy0-ap0 net/phy1-ap0; do for c in rx_bytes tx_bytes rx_crc_errors rx_dropped tx_dropped; do "
+	   "echo 0 > $n/statistics/$c; done; done; echo 1000 > net/lan0/statistics/rx_bytes; echo 2000 > net/lan0/statistics/tx_bytes; echo 7 > net/lan0/statistics/rx_crc_errors; "
+	   "echo 5000 > net/phy0-ap0/statistics/rx_bytes; echo 4000 > net/phy1-ap0/statistics/tx_bytes; echo 9 > net/phy1-ap0/statistics/rx_dropped; "
+	   "echo 1 > net/lan0/carrier; echo 1000 > net/lan0/speed; echo full > net/lan0/duplex; echo 0 > net/lan1/carrier; echo -1 > net/lan1/speed", dir);
+	sh("cd %s/sys/class && for i in 0 1; do mkdir -p hwmon/hwmon$i ieee80211/phy$i; echo wave600 > hwmon/hwmon$i/name; "
+	   "ln -s ../../../devices/pcie$i ieee80211/phy$i/device; done; ln -s ../../../devices/pcie1 hwmon/hwmon0/device; ln -s ../../../devices/pcie0 hwmon/hwmon1/device; "
+	   "echo 79000 > hwmon/hwmon0/temp1_input; echo 83400 > hwmon/hwmon1/temp1_input; "
+	   "mkdir hwmon/hwmon2; echo grx500 > hwmon/hwmon2/name; echo 72000 > hwmon/hwmon2/temp1_input", dir);
+	sh("cd %s && printf 'ipv4 2 tcp 6 src=1 [HW_OFFLOAD] mark=0\\nipv4 2 tcp 6 src=4 [HW_OFFLOAD] mark=0\\nipv4 2 tcp 6 src=2 [OFFLOAD] mark=0\\nipv4 2 udp 17 src=3 mark=0\\n' > proc/net/nf_conntrack; "
+	   "printf \"config defaults\\n\\toption flow_offloading '1'\\n\\toption flow_offloading_hw '1'\\n\" > etc/config/firewall; "
+	   "printf \"config interface 'lan'\\n\\toption device 'br-lan'\\n\" > etc/config/network", dir);
+	snprintf(env, sizeof(env), "%s/bin:%s", dir, old);
+	setenv("PATH", env, 1);
+	snprintf(fix, sizeof(fix), "%s/tests/fixtures/port612/owrt/cmd", real_root);
+	setenv("I29_FAKE_DIR", fix, 1);
+	snprintf(fix, sizeof(fix), "%s/log", dir);
+	setenv("I29_FAKE_LOG", fix, 1);
+
+	memset(&g, 0, sizeof(g));
+	g.nl_sock = -1;
+	init_default_watch_if();
+	g.owrt = true;
+	g_sysroot = dir;
+	g.mem_avail_kb = 60000;
+	g.ov_avl_kb = 3000;
+	g.cron_clean = true;
+
+	collect_medium();
+	/* Radios under the stock names, guest SSID included */
+	r5 = radio_named("wlan2.1");
+	r2 = radio_named("wlan0.1");
+	assert(g.n_radios == 3 && r5 && r2 && radio_named("wlan0.2"));
+	assert(strcmp(r5->dev, "phy1-ap0") == 0 && r5->phy == 1 && strcmp(r5->band, "5 GHz") == 0);
+	assert(r5->has_noise && r5->noise_dbm == -92 && r5->has_load && r5->channel_util_pct == 23 && !r5->has_airtime);
+	assert(r5->has_rxd && r5->rx_dropped == 9);
+	/* Each temperature goes to its band through the PCIe device, not the hwmon order */
+	assert(g.has_rf5_temp && g.rf5_temp_c == 79 && g.has_rf24_temp && g.rf24_temp_c == 83);
+	assert(g.has_soc_temp && g.soc_temp_c == 72 && g.has_temp && g.temp_c == 83);
+	/* Sockets */
+	assert(strcmp(g.ports[0].name, "lan0") == 0 && g.ports[0].up && g.ports[0].speed == 1000 && strcmp(g.ports[0].duplex, "Full") == 0);
+	assert(strcmp(g.ports[1].name, "lan1") == 0 && !g.ports[1].up && g.ports[1].speed == 0);
+	assert(g.port_flaps[0].seen && g.port_flaps[0].downs == 0);
+	/* Counters under the stock keys */
+	assert(strcmp(g.netdevs[0].name, "eth1") == 0 && g.netdevs[0].rx_bytes == 1000 && g.netdevs[0].tx_bytes == 2000 && g.netdevs[0].rx_fcs_err == 7 && !g.netdevs[0].hw_rmon);
+	assert(strcmp(g.netdevs[3].name, "wlan2.1") == 0 && g.netdevs[3].tx_bytes == 4000);
+	assert(strcmp(g.netdevs[4].name, "wlan0.1") == 0 && g.netdevs[4].rx_bytes == 5000);
+	/* Flow offload */
+	assert(g.ppa.lan_enabled && g.ppa.mpe_accel && g.ppa.route_hw == 2 && g.ppa.route_sw == 2 && g.ppa.hw_ratio_pct == 50);
+
+	collect_stations();
+	for (int i = 0; i < g.n_stations; i++)
+		if (strcmp(g.stations[i].mac, "02:00:00:00:00:11") == 0)
+			sta = &g.stations[i];
+	assert(sta && strcmp(sta->ifname, "wlan2.1") == 0 && sta->signal == -51 && sta->tx_mbps == 1200.9 && sta->rx_mbps == 864.8);
+
+	/* Cable pulled, then the interface taken down by a network restart: one drop, not two */
+	sh("echo 0 > %s/sys/class/net/lan0/carrier", dir);
+	refresh_ports();
+	assert(g.port_flaps[0].downs == 1 && g.live_ev_count == 1 && strstr(g.live_events[0].detail, "lan0"));
+	sh("echo 1 > %s/sys/class/net/lan0/carrier", dir);
+	refresh_ports();
+	sh(": > %s/sys/class/net/lan0/carrier", dir);
+	refresh_ports();
+	assert(!g.ports[0].up && g.port_flaps[0].downs == 1);
+	sh("echo 1 > %s/sys/class/net/lan0/carrier", dir);
+
+	/* Rate limit counters of fw4; "lan only" rules are not counted */
+	{
+		char buf[4096];
+
+		assert(exec_cmd_buf("nft list chain inet fw4 i29_ratelimit", buf, sizeof(buf)) > 0);
+		owrt_parse_nft_ratelimit(buf);
+		assert(g.ssh_rl_drops == 176 && g.web_rl_drops == 4);
+	}
+
+	/* Health: an access point needs neither offload nor steering */
+	g.services.thermal = g.services.watchdog = true;
+	g.ppa.lan_enabled = g.ppa.wan_enabled = false;
+	eval_health();
+	assert(g.health_ok && g.chk_ppa_lan && g.chk_steerd);
+	g.services.thermal = false;
+	sh("printf \"\\nconfig interface 'wan'\\n\\toption device 'lan0'\\n\" >> %s/etc/config/network; printf \"config usteer\\n\\toption enabled '1'\\n\" > %s/etc/config/usteer", dir, dir);
+	eval_health();
+	assert(!g.health_ok && g.n_alerts == 3 && !g.chk_thermal_guard && !g.chk_ppa_lan && !g.chk_steerd);
+	assert(strcmp(g.alerts[0], "i29-thermal stopped") == 0);
+
+	/* No sensor: unknown, not 0 degrees */
+	sh("rm -rf %s/sys/class/hwmon/*", dir);
+	owrt_collect_temp();
+	assert(!g.has_temp && !g.has_soc_temp && !g.has_rf5_temp);
+
+	/* Nothing of the stock system was called */
+	sh("! grep -E 'switch_cli|ppacmd|iptables|iwlwav' %s/log", dir);
+	/* Damaged or hostile answers */
+	owrt_parse_wireless_status("{\"a\":{\"section\":\"radio0_0\",\"ifname\":\"");
+	owrt_parse_wireless_status("}}}]]]{{{{{{{{{{{{{{{{{{{{\"mode\":\"ap\"}}}}}}}}}}}}}}}}}}}}}}}}");
+	owrt_parse_wireless_status("[\\\"\\");
+
+	setenv("PATH", old, 1);
+	unsetenv("I29_FAKE_DIR");
+	unsetenv("I29_FAKE_LOG");
+	g_sysroot = "";
+	g.owrt = false;
+	sh("rm -rf %s", dir);
+}
+
 int main(void)
 {
 	(void)i29_obj;
@@ -849,6 +996,7 @@ int main(void)
 	test_exec_cmd_timeout();
 	test_arp_l2_match_and_rate_limit();
 	test_rtt_saturation();
-	printf("i29prod unit tests PASSED (26/26 suites, ASan/UBSan clean).\n");
+	test_owrt_platform();
+	printf("i29prod unit tests PASSED (27/27 suites, ASan/UBSan clean).\n");
 	return 0;
 }
