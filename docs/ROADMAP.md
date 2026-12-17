@@ -19,6 +19,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 | Memory | The i29 has 128 MiB. Computed: about 94 MB left for programs and caches with 6.12, the switch and the Wi-Fi driver ([study §9](WAV600_GEN6B_STUDY.md#9-memory-and-the-two-pcie-links-2026-12-16)). The Wi-Fi driver wasted about 50 MB more: fixed by patch 0003 | Measure on the board | Yes |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
 | The `main` features on the new OS | **`/pro/` complete in the image**, with `i29prod` and band steering, except the LED meanings ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)). Tested on a real OpenWrt 25.12 user space and on simulated radios; stock answers unchanged | Proof on the board; LED meanings | Proof: yes |
+| CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Compiled out in 6.12:** the port has the vendor clock-change code but no symbol, header or cpufreq driver, so the CPU stays at the boot clock ([plan, C0](FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612)) | A `grx500` cpufreq driver, GIC timer rescaling, kernel options, boot script for the profile | Proof: yes |
 | A recovery path proven before the first flash (G2) | Listener proven by emulation. After the first install, a [boot guard and a rescue system](ANTIBRICK_DESIGN.md) take over: written with its installer, tested with the real U-Boot in an emulator, power cuts included | Live handshake, or an SPI clip backup | Yes |
 
 The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
@@ -62,6 +63,20 @@ M2 (Node 24 actions pinned by SHA) is done.
 The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
 Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
+
+## Features planned for the 6.12 image
+
+Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this order. Details, current state and dependencies: [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md).
+
+| Priority | Feature | Blocked by |
+|---|---|---|
+| **C0** | Keep CPU frequency scaling from the stock image (profiles `performance` / `balanced` / `eco` in `/pro/`) | Kernel driver + GIC timer rescaling; proof on the board |
+| **1** | Fast roaming between access points: add 802.11r to the existing 802.11k/v | `wave600` passing FT and action frames to hostapd |
+| **2** | Isolated IoT network: own SSID, reaches only Home Assistant and the MQTT broker | Multi-SSID on the real chip; VLAN or bridge filtering choice |
+| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | The MQTT spec written separately (2026-12-17) |
+| 4 | Automatic channel choice at night (survey + CSA when idle) | Channel survey and CSA in the driver |
+| 5 | Logs and config backups to the Synology NAS | Nothing on the router side |
+| 6 | Guest Wi-Fi with QR code, schedule and rate limit | F2 |
 
 ## Waiting for the maintainer
 
