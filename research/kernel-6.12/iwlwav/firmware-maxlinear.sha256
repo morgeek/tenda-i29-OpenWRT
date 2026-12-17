@@ -1,0 +1,8 @@
+# MaxLinear's firmware for the WAV600 B0 that plan B's driver (iwlwav-dev fca8470) speaks to: tag
+# wlan_7.2.300@r1044+a+233+a+37-78e07d of https://github.com/maxlinear/wave_fw_bin (folder fw/bin), same version as
+# the driver. Names and checksums only: the files are under MaxLinear's licence and never enter this repository.
+# Used by tools/i29_wifi_fw.py --maxlinear. The i29's own PSD.bin and ProgModel_gen6b_* are kept.
+842aac8961024ef0b9aba67ade4d96bf1d9e6a1725488ea767ff9d25d7eac9d7  ap_ram_gen6b_cdb_wrx_600b_real_phy.bin
+213d6cfdbd96d0a8ffbb1dc0e0aebaa971846b49ffa025c2a971941523e02b0b  tx_sender_gen6b.bin
+b8ec04cc122ca5e37f47b9b6731ca79f35096f074531458b72f1ab5a1d3ebe76  rx_handler_gen6b.bin
+f46803b2de0eb5cbc95655bae119ae597fbcb98fae4a0f699e4c10f31b7dd5ed  host_interface_gen6b.bin

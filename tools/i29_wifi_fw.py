@@ -5,6 +5,12 @@
     python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi.cpio            for a start from RAM (docs/UART_RAM_BOOT.md)
     python3 tools/i29_wifi_fw.py image  FACTORY SYSUPGRADE.bin OUT.bin   for the main image of the boot guard's layout
 
+Plan B, MaxLinear's driver instead of wave600_wifi, from RAM only (docs/WIFI_PLAN_B.md):
+    python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi-b.cpio --maxlinear WAVE_FW_BIN --modules MODULES
+WAVE_FW_BIN: your clone of github.com/maxlinear/wave_fw_bin at tag wlan_7.2.300@r1044+a+233+a+37-78e07d (cloning it
+accepts MaxLinear's licence); MODULES: the folder wifi-plan-b of the artifact of the Research CI run of the same commit
+as the RAM image. The archive also tells the image to load these modules instead of wave600_wifi.
+
 FACTORY is the Tenda firmware file (US_i29V1.0in_V1.0.0.8_ORIG.bin), a dump of its root file system, or a folder with
 the files. The CI images carry the AX50's firmware, which the i29's Wi-Fi chip refuses: the i29's files belong to the
 vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
@@ -24,6 +30,10 @@ import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIST = os.path.join(REPO, "research", "kernel-6.12", "wave600-gen6b", "firmware-i29.sha256")
+MXL_LIST = os.path.join(REPO, "research", "kernel-6.12", "iwlwav", "firmware-maxlinear.sha256")
+MXL_MODULES = ("compat", "cfg80211", "mac80211", "mtlkroot", "mtlk")
+# Kept from the i29 for plan B: what describes the board, not the firmware's code
+I29_KEPT = re.compile(r"PSD\.bin|ProgModel_gen6b_\w+\.bin")
 BLOCK = 0x10000
 AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # replaced: never asked for by the i29's chip
 FWTOOL = 0x46577830                                                  # "FWx0", OpenWrt's fwtool
@@ -109,16 +119,51 @@ def save(path, data):
 
 
 def make_cpio(files):
-    """newc archive. Linux unpacks it over the system of the RAM image, so PSD.bin replaces the AX50's."""
+    """newc archive. Linux unpacks it over the system of the RAM image, so PSD.bin replaces the AX50's.
+    files: {name in lib/firmware or path with a /: content}."""
     out = bytearray()
     for ino, (name, data) in enumerate(list(files.items()) + [("TRAILER!!!", b"")]):
-        path = (("lib/firmware/" + name) if data else name).encode() + b"\0"
+        path = (name if "/" in name or not data else "lib/firmware/" + name).encode() + b"\0"
         mode = 0o100644 if data else 0
         out += b"070701" + b"".join(b"%08X" % v for v in (ino if data else 0, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(path), 0))
         out += path
         out += bytes(-len(out) % 4) + data
         out += bytes(-len(out) % 4)
     return bytes(out) + bytes(-len(out) % 512)
+
+
+def plan_b(files, fw_dir, mod_dir, listing):
+    """The files of the archive for MaxLinear's driver: its firmware, the i29's board files, the modules, and the list of
+    modules to load, which replaces the one of wave600_wifi."""
+    out = {n: c for n, c in files.items() if I29_KEPT.fullmatch(n)}
+    sub = os.path.join(fw_dir, "fw", "bin")
+    fw_dir = sub if os.path.isdir(sub) else fw_dir
+    for name, digest in wanted(listing).items():
+        data = read(os.path.join(fw_dir, name))
+        if hashlib.sha256(data).hexdigest() != digest:
+            die("%s is not MaxLinear's file of the version of the driver (tag wlan_7.2.300@r1044+a+233+a+37-78e07d)" % name)
+        out[name] = data
+    sums = {}
+    for line in read(os.path.join(mod_dir, "SHA256SUMS")).decode().splitlines():
+        digest, name = line.split()
+        sums[name.lstrip("*")] = digest
+    release = None
+    for m in MXL_MODULES:
+        data = read(os.path.join(mod_dir, m + ".ko"))
+        if sums.get(m + ".ko") != hashlib.sha256(data).hexdigest():
+            die("%s.ko does not match SHA256SUMS of its folder" % m)
+        magic = re.search(rb"vermagic=(\S+)", data)
+        if not magic:
+            die("%s.ko is not a kernel module" % m)
+        if release not in (None, magic[1]):
+            die("the modules were not built for the same kernel")
+        release = magic[1]
+        out["lib/modules/%s/%s.ko" % (release.decode(), m)] = data
+    # same file name as wave600_wifi's: the image loads MaxLinear's driver instead. cmac: for mac80211 (kmod-crypto-cmac)
+    out["etc/modules.d/60-wave600-wifi"] = b"cmac\ncompat\ncfg80211\nmac80211\nmtlkroot\nmtlk\n"
+    print("plan B: %d firmware files of MaxLinear, %d of the i29, modules for %s" %
+          (len(wanted(listing)), sum(1 for n in out if I29_KEPT.fullmatch(n)), release.decode()))
+    return out
 
 
 # --- the main image -----------------------------------------------------------------------------------------------
@@ -191,13 +236,20 @@ def main():
     ap.add_argument("action", choices=("check", "initrd", "image"))
     ap.add_argument("factory")
     ap.add_argument("files", nargs="*", metavar="FILE")
+    ap.add_argument("--maxlinear", metavar="WAVE_FW_BIN", help="plan B: MaxLinear's firmware folder (initrd only)")
+    ap.add_argument("--modules", metavar="MODULES", help="plan B: the modules built by the Research CI")
     ap.add_argument("--list", default=LIST, help=argparse.SUPPRESS)  # tests
+    ap.add_argument("--mxl-list", default=MXL_LIST, help=argparse.SUPPRESS)  # tests
     args = ap.parse_args()
     if len(args.files) != {"check": 0, "initrd": 1, "image": 2}[args.action]:
         ap.error("wrong number of files for '%s'" % args.action)
     if args.files:
         safe_output(args.files[-1])
+    if bool(args.maxlinear) != bool(args.modules) or (args.maxlinear and args.action != "initrd"):
+        ap.error("plan B needs both --maxlinear and --modules, and only for 'initrd'")
     files = firmware(args.factory, args.list)
+    if args.maxlinear:
+        files = plan_b(files, args.maxlinear, args.modules, args.mxl_list)
     if args.action == "initrd":
         save(args.files[0], make_cpio(files))
     elif args.action == "image":

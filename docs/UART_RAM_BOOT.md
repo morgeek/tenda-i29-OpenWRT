@@ -136,6 +136,10 @@ dmesg | grep -i -E 'initramfs|initrd|wave600'
 ls -l /lib/firmware/ap_ram_gen6b*; iw dev; iw phy | grep -E 'Wiphy|MHz \[' | head
 ```
 
+**Plan B, MaxLinear's driver, the same evening:** same lines with `i29-wifi-b.cpio` instead of `i29-wifi.cpio`
+([how to make it](../research/kernel-6.12/iwlwav/README.md#a-trial-from-ram-with-plan-b)). One archive per start, never both.
+In `dmesg`: `mtlk` instead of `wave600`; each radio has a hidden technical interface (`phy0-ap0`), as on Tenda's system.
+
 `Initrd extends beyond end of memory` or no `Unpacking initramfs` line: `rd_start` was mistyped. The driver has never run on this chip: that it loads its firmware
 is already a result. Do not expect a working access point.
 

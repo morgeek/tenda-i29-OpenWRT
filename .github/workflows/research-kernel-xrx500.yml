@@ -146,6 +146,19 @@ jobs:
           make -j"$(nproc)" download || make -j1 V=s download
           make -j"$(nproc)" || make -j1 V=s
 
+      - name: Plan B - MaxLinear's Wi-Fi driver built against this kernel (modules for a trial from RAM)
+        # Research: a failure here must not hide the gates of the images below
+        continue-on-error: true
+        run: |
+          sh i29/research/kernel-6.12/iwlwav/build.sh port "$RUNNER_TEMP/out/wifi-plan-b"
+          {
+            echo "### Plan B: MaxLinear's driver for Linux 6.12"
+            echo '```'
+            cat "$RUNNER_TEMP/out/wifi-plan-b/SHA256SUMS"
+            echo '```'
+            echo "Firmware not included (MaxLinear's licence): tools/i29_wifi_fw.py --maxlinear, docs/WIFI_PLAN_B.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Gate - Wi-Fi 6 and PAE hardware offload must be present
         working-directory: port
         run: |

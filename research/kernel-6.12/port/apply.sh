@@ -84,6 +84,10 @@ up=$bf/lib/upgrade/platform.sh
 mkdir -p "$(dirname "$up")"
 cp "$k/antibrick/main/platform.sh" "$up"
 
+# Wi-Fi scripts: addresses numbered like Tenda's (otherwise the second SSID of every radio of every i29 is 02:00:00:00:00:00),
+# and the technical first interface of MaxLinear's driver (plan B). research/kernel-6.12/wifi-scripts/i29.uc
+sh "$k/wifi-scripts/apply.sh" "$port/package/network/config/wifi-scripts/files-ucode"
+
 # Files of the Pro stack for 6.12 (research/kernel-6.12/files/, when present): OpenWrt puts files/ into every image.
 if [ -d "$k/files" ]; then
 	mkdir -p "$port/files"

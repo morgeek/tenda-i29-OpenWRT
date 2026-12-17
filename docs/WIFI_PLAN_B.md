@@ -5,6 +5,15 @@ Task T39, 2026-12-17, by the lead. A study from public sources. **Nothing was co
 **In short: feasible, and better than we thought.** We knew MaxLinear's driver as a 2020-2021 code for Linux 4.9. The manufacturer has published it again on GitHub, up to November 2026: it is based on the Wi-Fi code of **Linux 6.6**, still names **our exact chip**
 (`gen6b`, chip `0x0910`, PCI `8086:09d0`), and comes with a matching firmware. It is no longer only a way out if ours fails: it deserves a trial of its own. Along the way, two other projects turned up that matter to the whole port ([section 6](#6-two-other-projects-found-on-the-way)).
 
+**Update 2026-12-18 (T41, by the lead): built, and run on a simulated chip.** The driver builds for our 6.12 kernel with a
+patch of about 500 lines ([`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav/README.md)); the Research CI builds
+its modules. On a model of the i29's chip, inside the whole 6.12 OpenWrt system with 128 MB, it brings up 4 networks on both
+bands and a simulated client joins each one with WPA2 ([results](WIFI_DRIVERS_VM_2026-12-18.md)). The maintainer accepted
+MaxLinear's firmware licence on 2026-12-17: the matching version is `wlan_7.2.300@r1044+a+233+a+37`, to be put in an add-on
+archive on the Mac by `tools/i29_wifi_fw.py --maxlinear`. Its first test on the i29 is a start from RAM, the same evening as
+plan A. The risks of §4 below: **byte order** was a real fault (every register read backwards, fixed); **memory**: 1.5 MB
+once up, 57 MB free with the whole system in RAM; calibration and flash space: still open.
+
 ## 1. What exists
 
 | | Our road today | MaxLinear 2020 | **MaxLinear 2025** |

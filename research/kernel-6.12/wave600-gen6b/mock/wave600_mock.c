@@ -449,7 +449,7 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 	hd->info3 = cpu_to_le32(W600_TX_OWN | FIELD_PREP(W600_TX_LENGTH, len) |
 				FIELD_PREP(W600_TX_SOP_EOP, W600_NO_FRAG));
 	*ptr = (*ptr + 1) % r->size;
-	*bd = (*bd + 1) % (mgmt ? d->rd_mgmt_num : d->rd_pool_num);
+	*bd = (*bd + 1) % (mgmt ? d->rd_mgmt_num : d->rx_buf_num);
 	ring_done(r, 1);
 	fw_poll();
 	if (__raw_readl(r->out_cntr) != 1)

@@ -78,6 +78,38 @@ with tempfile.TemporaryDirectory() as d:
         rc, log = tool("check", src, "--list", sums)
         check(rc == 0, "also from a " + name)
 
+    # 1b. plan B: MaxLinear's firmware and modules
+    mxl = {n: random.randbytes(random.randint(3000, 9000)) for n in ("ap_ram_gen6b_cdb_wrx_600b_real_phy.bin", "tx_sender_gen6b.bin",
+                                                                   "rx_handler_gen6b.bin", "host_interface_gen6b.bin")}
+    mxl_sums = os.path.join(d, "mxl_sums")
+    put(mxl_sums, "".join("%s  %s\n" % (hashlib.sha256(c).hexdigest(), n) for n, c in mxl.items()), "w")
+    for n, c in mxl.items():
+        put(os.path.join(d, "wave_fw_bin/fw/bin", n), c)
+    mods = os.path.join(d, "mods")
+    ko = {m: b"\x7fELF" + random.randbytes(100) + b"\0vermagic=6.12.112 SMP mod_unload MIPS32_R2 32BIT \0" for m in fw.MXL_MODULES}
+    for m, c in ko.items():
+        put(os.path.join(mods, m + ".ko"), c)
+    put(os.path.join(mods, "SHA256SUMS"), "".join("%s  %s.ko\n" % (hashlib.sha256(c).hexdigest(), m) for m, c in ko.items()), "w")
+    outb = os.path.join(d, "wifi-b.cpio")
+    rc, log = tool("initrd", factory, outb, "--list", sums, "--mxl-list", mxl_sums, "--maxlinear", os.path.join(d, "wave_fw_bin"), "--modules", mods)
+    check(rc == 0, "plan B archive made" + ("" if rc == 0 else ": " + log))
+    xb = os.path.join(d, "xb")
+    os.makedirs(xb)
+    with open(outb, "rb") as fh:
+        subprocess.run(["cpio", "-idm", "--quiet"], input=fh.read(), cwd=xb, check=True)
+    fwb = {n: open(os.path.join(xb, "lib/firmware", n), "rb").read() for n in os.listdir(os.path.join(xb, "lib/firmware"))}
+    kept = {n: c for n, c in dummy.items() if n == "PSD.bin" or n.startswith("ProgModel_gen6b_")}
+    check(fwb == {**kept, **mxl}, "plan B: MaxLinear's four files, and only the i29's PSD.bin and ProgModel files")
+    check(all(open(os.path.join(xb, "lib/modules/6.12.112", m + ".ko"), "rb").read() == c for m, c in ko.items()),
+          "plan B: the modules in lib/modules of their kernel")
+    check(open(os.path.join(xb, "etc/modules.d/60-wave600-wifi")).read().split() == ["cmac", "compat", "cfg80211", "mac80211", "mtlkroot", "mtlk"],
+          "plan B: the image loads MaxLinear's driver instead of wave600_wifi")
+    put(os.path.join(d, "wave_fw_bin/fw/bin/tx_sender_gen6b.bin"), b"other version")
+    rc, log = tool("initrd", factory, outb + "2", "--list", sums, "--mxl-list", mxl_sums, "--maxlinear", os.path.join(d, "wave_fw_bin"), "--modules", mods)
+    check(rc != 0 and "tx_sender_gen6b.bin is not MaxLinear's file" in log, "plan B: another firmware version is refused")
+    rc, log = tool("image", factory, out, out + "3", "--maxlinear", os.path.join(d, "wave_fw_bin"), "--modules", mods)
+    check(rc != 0 and "only for 'initrd'" in log, "plan B: never in a flash image")
+
     # 2. the main image
     tree = os.path.join(d, "owrt")
     for n in ("ap_ram_gen6_wrx_600_real_phy.bin", "host_interface_gen6.bin", "host_interface_gen6_dc_mode0.bin", "tx_sender_gen6.bin",

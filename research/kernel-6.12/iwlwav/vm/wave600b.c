@@ -1,0 +1,995 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * A WAV600 revision B ("gen6b", chip 0x0910) for QEMU: enough of the chip and of its firmware to run MaxLinear's driver without
+ * the hardware. The firmware files are loaded by the driver and ignored here: what answers is fw_*() below.
+ *
+ * Register addresses: MaxLinear's headers (HwRegs/WAVE600B), computed by the compiler for the i29. Memory map, queue sizes, counter
+ * addresses, boot strap and answer time: the i29's own boot log (docs/STOCK_WIFI_REFERENCE_2026-12-17.md).
+ *
+ * -device wave600b            the first PCIe link, with the chip behind it
+ * -device wave600b,aux=on     the second link: chip identifier 0
+ * Environment: WAVE_LOG=file  every message between the driver and the firmware
+ *              WAVE_RDS=n     receive descriptors announced (default 20480, as on the i29)
+ *              WAVE_FW=i29    the interface of the i29's own firmware (6.1.1.72), for the driver wave600_wifi. Without it, the one
+ *                             of MaxLinear's 2025 firmware, for its driver.
+ *              WAVE_STA=list  a station joins these networks one after the other, then sends ARP and a ping to 192.168.7.1:
+ *                             "Guests;Home:password;5/Home:password" (WPA2 when there is a password, 5/ for the 5 GHz radio).
+ *                             The keys of the handshake must be those that the driver gives to the chip.
+ */
+#include "qemu/osdep.h"
+#include "qemu/log.h"
+#include "qemu/module.h"
+#include "qemu/timer.h"
+#include "qemu/units.h"
+#include "qemu/bswap.h"
+#include "hw/pci/pci_device.h"
+#include "hw/qdev-properties.h"
+#include "crypto/aes.h"
+#include "qom/object.h"
+#include "wave600b_msgs.h"
+
+#define TYPE_WAVE "wave600b"
+OBJECT_DECLARE_SIMPLE_TYPE(WaveState, WAVE)
+
+#define BAR_SIZE        (32 * MiB)
+#define MEM_SIZE        (16 * MiB)      /* what the driver can reach */
+
+#define R_LM0_CTL       0x200074
+#define R_LM1_CTL       0x210074
+#define R_UM_CTL        0x220074
+#define R_PLL_LOCK      0x220050
+#define R_CLOCK_SELECT  0x220058
+#define R_SYSTEM_INFO   0x220060
+#define R_IRQ_STATUS    0x238040
+#define R_IRQ_MASK      0x238044
+#define R_PHI_CLEAR     0x2380bc
+#define R_HYP_GPI       0x2380fc
+#define R_SOFT_RESET    0x270004
+#define R_RCU_BOOT      0x27000c
+#define R_EFUSE_DATA    0x270070
+#define R_EFUSE_STATUS  0x27007c
+#define R_FCSI_BUSY     0xb414d8
+#define R_TSF_LOW       0x900760
+#define R_TSF_HIGH      0x900764
+
+#define SHRAM           0x300000
+#define SHRAM_SIZE      0x50000
+#define MAGIC           0xBEADFEED
+
+/* Vector area */
+#define VA_FIFO         0x00
+#define VA_MAN          0x10
+#define VA_DBG          0x20
+#define VA_BSS          0x30
+#define VA_TX           0x40
+#define VA_RX           0x58
+#define VA_MTX          0x70
+#define VA_MRX          0x88
+#define VA_RD           0xa0
+#define VA_PD           0xbc
+#define VA_MAGIC        0xe8
+#define VA_CALIBR       0xec
+#define VA_MIPS         0x104
+#define VA_LOGGER       0x114
+#define VA_NSTA         0x128
+#define VA_NVAP         0x138
+#define VA_LOGBUF       0x148
+#define VA_FRAG         0x16c
+#define VA_DEBUG        0x180
+#define VA_CARD         0x19c
+#define VA_RINGS        0x238
+
+/* Messages in the shared memory (sizes of mhi_umi.h) */
+#define MAN_REQ_SZ      0x464
+#define MAN_IND_SZ      0x270
+#define DBG_SZ          0x210
+#define MAN_REQ_AT      0x2000
+#define MAN_IND_AT      0x3000
+#define MAN_INDS        8
+#define DBG_REQ_AT      0x5000
+#define DBG_IND_AT      0x5400
+/* Where the i29's firmware has them (its boot log); slots of 624 and 528 bytes */
+#define I29_MAN_REQ_AT  0x47cc
+#define I29_DBG_REQ_AT  0x4cc8
+#define I29_DBG_IND_AT  0x4ed8
+#define I29_MAN_IND_AT  0x50f0
+#define I29_MAN_SZ      0x270
+#define FIFO_REQ_AT     0x6470
+#define FIFO_IND_AT     0x64b0
+#define FIFO_N          16
+#define PROGMODEL_AT    0x8000
+#define MIPS_CTRL_AT    0x4e868
+
+#define T_MAN_IND       3
+#define MC_MAN_BEACON_TEMPLATE_WAS_SET_IND 0x3327
+#define T_MAN_REQ       4
+#define T_DBG_REQ       6
+
+#define RD_POOL         0x4aff60
+#define PD_POOL         0x400000
+#define RD_SIZE         0x20
+#define RD_BDINDEX      0x1c
+#define MGMT_RDS        128
+
+enum { C_RX, C_TX, C_MRX, C_MTX, C_MBOX, C_N };
+static const struct { hwaddr in_add, in_count, out_sub, out_count; uint32_t irq; } ctr[C_N] = {
+    [C_RX]   = { 0x2570c8, 0x257118, 0x2570f8, 0x257120, 1 << 1 },
+    [C_TX]   = { 0x2570cc, 0x25711c, 0x2570fc, 0x257124, 1 << 0 },
+    [C_MRX]  = { 0x2570d8, 0x257128, 0x257108, 0x257130, 1 << 3 },
+    [C_MTX]  = { 0x2570dc, 0x25712c, 0x25710c, 0x257134, 1 << 2 },
+    [C_MBOX] = { 0x2570e8, 0x257138, 0x257114, 0x25713c, 1 << 4 },
+};
+#define IRQ_CONTROL     (1 << 5)
+
+struct WaveState {
+    PCIDevice pdev;
+    MemoryRegion mmio;
+    uint8_t *mem;
+    bool aux;
+    bool i29;                   /* the i29's firmware: other message numbers, another description of the memory */
+    QEMUTimer *boot;
+    FILE *log;
+    bool running, control;
+    uint32_t mask, nrds;
+    uint32_t out[C_N];          /* filled by the firmware, not yet acknowledged by the driver */
+    uint32_t req_rd, ind_wr, ind_busy;
+    struct { uint32_t base, n, rd, wr; } ring[C_N];     /* in the memory of the host */
+    uint32_t mgmt_rd, data_rd, next_sid, given;
+    unsigned unknown;
+    /* What is on the air, from the beacons */
+    struct { uint8_t bssid[6]; char ssid[33]; int radio, vap; bool rsn; } bss[32];
+    unsigned nbss;
+    /* The station: one network of the list at a time */
+    QEMUTimer *sta;
+    enum { S_OFF, S_LOOK, S_AUTH, S_ASSOC, S_KEYS, S_UP, S_ARP, S_PING, S_NEXT } step;
+    char **plan;
+    int sta_radio, sta_vap, sta_sid, tries, at, joined;
+    uint8_t bssid[6], gw[6];
+    char ssid[33], psk[65];
+    uint8_t pmk[32], ptk[48], snonce[32], gtk[16], key_tk[16], key_gtk[16];
+    bool got_tk, got_gtk;
+};
+
+static const uint8_t sta_mac[6] = { 0x02, 0xc1, 0x1e, 0x47, 0x00, 0x01 };
+static const uint8_t sta_ip[4] = { 192, 168, 7, 50 }, ap_ip[4] = { 192, 168, 7, 1 };
+
+static void sta_go(WaveState *s, int step, int ms);
+static void sta_key(WaveState *s, int vap, const uint8_t *p);
+
+static void G_GNUC_PRINTF(2, 3) wlog(WaveState *s, const char *f, ...)
+{
+    va_list ap;
+
+    if (!s->log) {
+        return;
+    }
+    fprintf(s->log, "%10.4f ", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1e9);
+    va_start(ap, f);
+    vfprintf(s->log, f, ap);
+    va_end(ap);
+    fputc('\n', s->log);
+    fflush(s->log);
+}
+
+static void hexlog(WaveState *s, const char *what, const uint8_t *p, unsigned n)
+{
+    GString *g = g_string_new(NULL);
+    for (unsigned i = 0; i < n; i++) {
+        g_string_append_printf(g, "%02x%s", p[i], (i & 3) == 3 ? " " : "");
+    }
+    wlog(s, "    %s %s", what, g->str);
+    g_string_free(g, true);
+}
+
+static uint32_t irq_status(WaveState *s)
+{
+    uint32_t v = s->control ? IRQ_CONTROL : 0;
+    for (int i = 0; i < C_N; i++) {
+        v |= s->out[i] ? ctr[i].irq : 0;
+    }
+    return v;
+}
+
+static void irq_update(WaveState *s)
+{
+    pci_set_irq(&s->pdev, !s->aux && (irq_status(s) & s->mask));
+}
+
+/* The i29's firmware describes one more area before this one (sDAT), and 16 bytes less in the pool of descriptors. */
+static uint32_t va(WaveState *s, uint32_t at) { return s->i29 && at >= VA_MAN && at < VA_MAGIC ? at + 16 : at; }
+static uint32_t va_card(WaveState *s) { return s->i29 ? VA_CARD - 4 : VA_CARD; }
+
+static void put(WaveState *s, uint32_t at, uint32_t v) { stl_le_p(s->mem + SHRAM + va(s, at), v); }
+
+static void put_ext(WaveState *s, uint32_t at, uint32_t id, uint32_t size)
+{
+    put(s, at, MAGIC);
+    put(s, at + 4, id);
+    put(s, at + 8, size);
+    memset(s->mem + SHRAM + at + 12, 0, size);
+}
+
+static void put_ring(WaveState *s, uint32_t at, int c)
+{
+    put(s, at, ctr[c].in_add);
+    put(s, at + 4, ctr[c].in_count);
+    put(s, at + 8, ctr[c].out_sub);
+    put(s, at + 12, ctr[c].out_count);
+    put(s, at + 16, 0);
+    put(s, at + 20, 0);
+}
+
+/* The firmware starts: it describes its memory, then rings. */
+static void fw_boot(void *opaque)
+{
+    WaveState *s = opaque;
+    const uint8_t *card = s->mem + SHRAM + va_card(s);
+
+    s->running = true;
+    wlog(s, "firmware started; card configuration: magic %08x id %u bands %u pcie %u", ldl_le_p(card), ldl_le_p(card + 4),
+         ldl_le_p(card + 12), ldl_le_p(card + 16));
+    if (ldl_le_p(card) != MAGIC || ldl_le_p(card + 4) != 9) {
+        wlog(s, "BAD: the card configuration is not readable: byte order, or wrong place");
+        s->unknown++;
+    }
+    put(s, VA_FIFO, FIFO_IND_AT); put(s, VA_FIFO + 4, FIFO_N); put(s, VA_FIFO + 8, FIFO_REQ_AT); put(s, VA_FIFO + 12, FIFO_N);
+    put(s, VA_MAN, s->i29 ? I29_MAN_IND_AT : MAN_IND_AT); put(s, VA_MAN + 4, MAN_INDS);
+    put(s, VA_MAN + 8, s->i29 ? I29_MAN_REQ_AT : MAN_REQ_AT); put(s, VA_MAN + 12, 2);
+    put(s, VA_DBG, s->i29 ? I29_DBG_IND_AT : DBG_IND_AT); put(s, VA_DBG + 4, 1);
+    put(s, VA_DBG + 8, s->i29 ? I29_DBG_REQ_AT : DBG_REQ_AT); put(s, VA_DBG + 12, 1);
+    memset(s->mem + SHRAM + va(s, VA_BSS), 0, 16);
+    put_ring(s, VA_TX, C_TX); put_ring(s, VA_RX, C_RX); put_ring(s, VA_MTX, C_MTX); put_ring(s, VA_MRX, C_MRX);
+    put(s, VA_RD, RD_POOL); put(s, VA_RD + 4, RD_SIZE); put(s, VA_RD + 8, 0); put(s, VA_RD + 12, RD_BDINDEX);
+    put(s, VA_RD + 16, s->nrds); put(s, VA_RD + 20, MGMT_RDS); put(s, VA_RD + 24, 0);
+    put(s, VA_PD, PD_POOL); put(s, VA_PD + 4, 0); put(s, VA_PD + 8, 0x20); put(s, VA_PD + 12, 0x18); put(s, VA_PD + 16, 8);
+    put(s, VA_PD + 20, 0xffffff); put(s, VA_PD + 24, s->i29 ? 20480 : 0);
+    if (!s->i29) {
+        put(s, VA_PD + 28, 0); put(s, VA_PD + 32, 0); put(s, VA_PD + 36, 0); put(s, VA_PD + 40, 20480);
+    }
+    put_ext(s, VA_CALIBR, 1, 12); put(s, VA_CALIBR + 12, 0); put(s, VA_CALIBR + 16, 128770); put(s, VA_CALIBR + 20, PROGMODEL_AT);
+    put_ext(s, VA_MIPS, 2, 4); put(s, VA_MIPS + 12, MIPS_CTRL_AT);
+    put_ext(s, VA_LOGGER, 3, 8);
+    put_ext(s, VA_NSTA, 4, 4); put(s, VA_NSTA + 12, 256);
+    put_ext(s, VA_NVAP, 5, 4); put(s, VA_NVAP + 12, 32);
+    put_ext(s, VA_LOGBUF, 6, 24);
+    put_ext(s, VA_FRAG, 7, 8);
+    put_ext(s, VA_DEBUG, 8, s->i29 ? 12 : 16);
+    if (!s->i29) {
+        put_ext(s, VA_RINGS, 12, 16);
+    }
+    put(s, VA_MAGIC, MAGIC);
+    s->control = true;
+    irq_update(s);
+}
+
+static void fw_reset(WaveState *s)
+{
+    timer_del(s->boot);
+    s->running = s->control = false;
+    memset(s->out, 0, sizeof(s->out));
+    memset(s->ring, 0, sizeof(s->ring));
+    s->req_rd = s->ind_wr = s->ind_busy = s->mgmt_rd = s->data_rd = s->given = 0;
+    s->next_sid = 0;
+    s->step = S_OFF;
+    s->nbss = 0;
+    timer_del(s->sta);
+    irq_update(s);
+}
+
+static void push_mailbox(WaveState *s, uint32_t desc)
+{
+    uint8_t *slot = s->mem + SHRAM + FIFO_IND_AT + 4 * s->ind_wr;
+    if (ldl_le_p(slot)) {
+        wlog(s, "BAD: the driver does not empty the mailbox");
+        s->unknown++;
+    }
+    stl_le_p(slot, desc);
+    s->ind_wr = (s->ind_wr + 1) % FIFO_N;
+    s->out[C_MBOX]++;
+}
+
+static void set_ring(WaveState *s, int c, const uint8_t *p)
+{
+    s->ring[c].base = ldl_le_p(p);
+    s->ring[c].n = ldl_le_p(p + 4) / 20;
+    s->ring[c].rd = s->ring[c].wr = 0;
+}
+
+/* A message of the firmware's own. The driver gives the buffer back with the same descriptor. */
+static void indicate(WaveState *s, unsigned radio, unsigned vap, unsigned id, const uint8_t *p, unsigned n)
+{
+    unsigned i = ctz32(~s->ind_busy);
+    uint8_t *m = s->mem + SHRAM + (s->i29 ? I29_MAN_IND_AT : MAN_IND_AT) + i * MAN_IND_SZ;
+
+    if (i >= MAN_INDS) {
+        wlog(s, "BAD: the driver does not give the message buffers back");
+        s->unknown++;
+        return;
+    }
+    s->ind_busy |= 1u << i;
+    memset(m, 0, MAN_IND_SZ);
+    stw_le_p(m + 6, id);
+    memcpy(m + 16, p, n);
+    push_mailbox(s, T_MAN_IND | i << 5 | radio << 16 | vap << 18);
+}
+
+/* A beacon: the network is on the air. */
+static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned n)
+{
+    unsigned i;
+
+    if (b[0] != 0x80 || b[36] || !b[37] || b[37] > 32) {
+        return;
+    }
+    for (i = 0; i < s->nbss && memcmp(s->bss[i].bssid, b + 16, 6); i++) {
+    }
+    if (i == ARRAY_SIZE(s->bss)) {
+        return;
+    }
+    memset(&s->bss[i], 0, sizeof(s->bss[i]));
+    memcpy(s->bss[i].bssid, b + 16, 6);
+    memcpy(s->bss[i].ssid, b + 38, b[37]);
+    s->bss[i].radio = radio;
+    s->bss[i].vap = vap;
+    for (unsigned e = 38 + b[37]; e + 1 < n && e + 1 + b[e + 1] < n && (b[e] || b[e + 1]); e += 2 + b[e + 1]) {
+        s->bss[i].rsn |= b[e] == 48;
+    }
+    if (i == s->nbss) {
+        s->nbss++;
+        wlog(s, "on the air: '%s' radio %d vap %d, %s", s->bss[i].ssid, radio, vap, b[34] & 0x10 ? "encrypted" : "open");
+        if (getenv("WAVE_STA") && s->step == S_OFF) {
+            s->plan = s->plan ? s->plan : g_strsplit(getenv("WAVE_STA"), ";", 0);
+            sta_go(s, S_LOOK, 3000);
+        }
+    }
+}
+
+/* One request of the driver. Default: done, status 0, everything else as received. */
+static void fw_request(WaveState *s, uint32_t desc)
+{
+    unsigned type = desc & 31, idx = desc >> 5 & 1023, radio = desc >> 16 & 3, vap = desc >> 18 & 63;
+    uint8_t *m = s->mem + SHRAM + (s->i29 ? (type == T_MAN_REQ ? I29_MAN_REQ_AT + idx * I29_MAN_SZ : I29_DBG_REQ_AT) :
+                                   type == T_MAN_REQ ? MAN_REQ_AT + idx * MAN_REQ_SZ : DBG_REQ_AT + idx * DBG_SZ);
+    uint8_t *p = m + 16;
+    unsigned id = lduw_le_p(m + 6);
+    const char *name = NULL;
+
+    if (type == T_MAN_IND && idx < MAN_INDS) {
+        s->ind_busy &= ~(1u << idx);
+        return;
+    }
+    if ((type != T_MAN_REQ || idx > 1) && (type != T_DBG_REQ || idx > 0)) {
+        wlog(s, "BAD: descriptor %08x", desc);
+        s->unknown++;
+        return;
+    }
+    for (const struct wave_msg *w = s->i29 ? wave_msgs_i29 : wave_msgs; w->name; w++) {
+        if (w->id == id) {
+            name = w->name;
+        }
+    }
+    wlog(s, "radio %u vap %2u  %04x %s", radio, vap, id, name ? name : "BAD: unknown message");
+    for (const struct wave_msg *w = wave_msgs; s->i29 && name && w->name; w++) {
+        if (!strcmp(w->name, name)) {
+            id = w->id;                 /* from here on, the numbers of the 2025 interface */
+        }
+    }
+    if (!name) {
+        s->unknown++;
+    }
+    hexlog(s, "", p, 64);
+
+    switch (id) {
+    case UM_MAN_DATA_PATH_INIT_REQ:
+        set_ring(s, C_TX, p); set_ring(s, C_RX, p + 16); set_ring(s, C_MTX, p + 32); set_ring(s, C_MRX, p + 40);
+        wlog(s, "    rings: tx %x/%u rx %x/%u mgmt tx %x/%u mgmt rx %x/%u; buffers rx %u tx %u; mode %u, host %s endian",
+             s->ring[C_TX].base, s->ring[C_TX].n, s->ring[C_RX].base, s->ring[C_RX].n, s->ring[C_MTX].base, s->ring[C_MTX].n,
+             s->ring[C_MRX].base, s->ring[C_MRX].n, lduw_le_p(p + 78), lduw_le_p(p + 80), p[82], p[84] ? "big" : "little");
+        break;
+    case UM_MAN_REQUEST_SID_REQ:
+        if (!memcmp(p, sta_mac, 6)) {
+            s->sta_sid = s->next_sid;
+        }
+        stw_le_p(p + 6, s->next_sid++);      /* u16SID */
+        break;
+    case UM_MAN_SET_KEY_REQ:
+        sta_key(s, radio << 8 | vap, p);
+        break;
+    case UM_MAN_SET_BEACON_TEMPLATE_REQ: {
+        uint8_t b[512];
+        pci_dma_read(&s->pdev, ldl_le_p(p), b, sizeof(b));
+        hexlog(s, "beacon", b, 96);
+        beacon(s, radio, vap, b, sizeof(b));
+        break;
+    }
+    }
+    push_mailbox(s, desc);
+    if (id == UM_MAN_SET_BEACON_TEMPLATE_REQ) {
+        indicate(s, radio, vap, MC_MAN_BEACON_TEMPLATE_WAS_SET_IND + s->i29, p, 44);     /* the next beacon waits for this */
+    }
+}
+
+static uint32_t hd_vap(WaveState *s) { return (uint32_t)s->sta_vap << 8; }
+static uint32_t hd_ep(WaveState *s) { return (uint32_t)(s->sta_radio ^ 1) << 8; }
+
+/* A management frame from the air: in the next management buffer, followed by what the radio measured. */
+static void air_bss(WaveState *s, const uint8_t *f, unsigned len, uint32_t info)
+{
+    uint8_t hd[20] = { 0 }, phy[96] = { 0 };
+    const uint8_t *rd = s->mem + RD_POOL + RD_SIZE * (s->mgmt_rd % MGMT_RDS);
+    uint32_t addr = ldl_le_p(rd), at = (addr + len + 15) & ~15u;
+
+    s->mgmt_rd++;
+    pci_dma_write(&s->pdev, addr, f, len);
+    memset(phy + 8, -42, 8);                        /* signal */
+    memset(phy + 16, 0x10, 8);                      /* noise */
+    stl_le_p(phy + 48, 3);                          /* both measures are valid */
+    pci_dma_write(&s->pdev, at, phy, sizeof(phy));
+    stl_le_p(hd, hd_vap(s) | info);
+    stl_le_p(hd + 4, hd_ep(s));
+    stl_le_p(hd + 8, addr);
+    stl_le_p(hd + 12, len | 3u << 28 | 1u << 31);
+    stl_le_p(hd + 16, ldl_le_p(rd + RD_BDINDEX));
+    pci_dma_write(&s->pdev, s->ring[C_MRX].base + 20 * s->ring[C_MRX].wr, hd, 20);
+    s->ring[C_MRX].wr = (s->ring[C_MRX].wr + 1) % s->ring[C_MRX].n;
+    s->out[C_MRX]++;
+    irq_update(s);
+}
+
+static void air_mgmt(WaveState *s, const uint8_t *f, unsigned len)
+{
+    air_bss(s, f, len, 1 << 13 | (uint32_t)(f[0] >> 2 & 3) << 24 | (uint32_t)(f[0] >> 4) << 26);
+}
+
+/* A frame of the key handshake: as Ethernet, but through the management ring. */
+static void air_eapol(WaveState *s, const uint8_t *f, unsigned len)
+{
+    air_bss(s, f, len, s->sta_sid | 3 << 15 | 2 << 24);
+}
+
+/* A data frame from the station, already decrypted and turned into Ethernet, in the next buffer that the host gave. */
+static void air_data(WaveState *s, const uint8_t *f, unsigned len)
+{
+    uint8_t hd[20];
+    uint32_t at = s->ring[C_RX].base + 20 * s->ring[C_RX].wr;
+
+    if (s->data_rd == s->given) {
+        wlog(s, "BAD: no receive buffer left");
+        s->unknown++;
+        return;
+    }
+    s->data_rd++;
+    pci_dma_read(&s->pdev, at, hd, 20);
+    pci_dma_write(&s->pdev, ldl_le_p(hd + 8), f, len);
+    stl_le_p(hd, hd_vap(s) | s->sta_sid);
+    stl_le_p(hd + 4, hd_ep(s));
+    stl_le_p(hd + 12, len | 3u << 28 | 1u << 31);
+    pci_dma_write(&s->pdev, at, hd, 20);
+    s->ring[C_RX].wr = (s->ring[C_RX].wr + 1) % s->ring[C_RX].n;
+    s->out[C_RX]++;
+    irq_update(s);
+}
+
+static unsigned mgmt_head(WaveState *s, uint8_t *f, int subtype)
+{
+    memset(f, 0, 24);
+    f[0] = subtype << 4;
+    memcpy(f + 4, s->bssid, 6);
+    memcpy(f + 10, sta_mac, 6);
+    memcpy(f + 16, s->bssid, 6);
+    f[22] = s->tries << 4;
+    return 24;
+}
+
+static uint16_t csum(const uint8_t *p, unsigned n)
+{
+    uint32_t v = 0;
+    for (unsigned i = 0; i + 1 < n; i += 2) {
+        v += p[i] << 8 | p[i + 1];
+    }
+    while (v >> 16) {
+        v = (v & 0xffff) + (v >> 16);
+    }
+    return ~v;
+}
+
+/* --- WPA2, station side ------------------------------------------------------------------------------------------ */
+static const uint8_t rsn_ie[22] = { 0x30, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0 };
+
+static void hmac(const uint8_t *key, unsigned kn, const uint8_t *d, unsigned n, uint8_t out[20])
+{
+    GHmac *h = g_hmac_new(G_CHECKSUM_SHA1, key, kn);
+    gsize l = 20;
+
+    g_hmac_update(h, d, n);
+    g_hmac_get_digest(h, out, &l);
+    g_hmac_unref(h);
+}
+
+static void pmk_of(WaveState *s)
+{
+    uint8_t salt[36], u[20], x[40];
+    unsigned n = strlen(s->ssid), k = strlen(s->psk);
+
+    memcpy(salt, s->ssid, n);
+    for (int b = 1; b <= 2; b++) {
+        stl_be_p(salt + n, b);
+        hmac((uint8_t *)s->psk, k, salt, n + 4, u);
+        memcpy(x + 20 * (b - 1), u, 20);
+        for (int i = 1; i < 4096; i++) {
+            hmac((uint8_t *)s->psk, k, u, 20, u);
+            for (int j = 0; j < 20; j++) {
+                x[20 * (b - 1) + j] ^= u[j];
+            }
+        }
+    }
+    memcpy(s->pmk, x, 32);
+}
+
+static void ptk_of(WaveState *s, const uint8_t *anonce)
+{
+    uint8_t d[23 + 12 + 64 + 1], out[60];
+    bool ap_first = memcmp(s->bssid, sta_mac, 6) < 0, an_first = memcmp(anonce, s->snonce, 32) < 0;
+
+    memcpy(d, "Pairwise key expansion", 23);
+    memcpy(d + 23, ap_first ? s->bssid : sta_mac, 6);
+    memcpy(d + 29, ap_first ? sta_mac : s->bssid, 6);
+    memcpy(d + 35, an_first ? anonce : s->snonce, 32);
+    memcpy(d + 67, an_first ? s->snonce : anonce, 32);
+    for (int i = 0; i < 3; i++) {
+        d[99] = i;
+        hmac(s->pmk, 32, d, 100, out + 20 * i);
+    }
+    memcpy(s->ptk, out, 48);
+}
+
+/* RFC 3394. False if the check value is wrong. */
+static bool unwrap(const uint8_t *kek, const uint8_t *in, unsigned n, uint8_t *out)
+{
+    uint8_t a[8], b[16];
+    AES_KEY k;
+    int blocks = n / 8 - 1;
+
+    AES_set_decrypt_key(kek, 128, &k);
+    memcpy(a, in, 8);
+    memcpy(out, in + 8, 8 * blocks);
+    for (int j = 5; j >= 0; j--) {
+        for (int i = blocks; i >= 1; i--) {
+            memcpy(b, a, 8);
+            b[7] ^= blocks * j + i;
+            memcpy(b + 8, out + 8 * (i - 1), 8);
+            AES_decrypt(b, b, &k);
+            memcpy(a, b, 8);
+            memcpy(out + 8 * (i - 1), b + 8, 8);
+        }
+    }
+    return ldq_be_p(a) == 0xa6a6a6a6a6a6a6a6ull;
+}
+
+static void key_frame(WaveState *s, const uint8_t *replay, uint16_t info, const uint8_t *data, unsigned n)
+{
+    uint8_t f[256] = { 0 }, mic[20];
+
+    memcpy(f, s->bssid, 6); memcpy(f + 6, sta_mac, 6);
+    memcpy(f + 12, "\x88\x8e\x02\x03", 4);
+    stw_be_p(f + 16, 95 + n);
+    f[18] = 2;
+    stw_be_p(f + 19, info);
+    memcpy(f + 23, replay, 8);
+    if (n) {
+        memcpy(f + 31, s->snonce, 32);
+    }
+    stw_be_p(f + 111, n);
+    memcpy(f + 113, data, n);
+    hmac(s->ptk, 16, f + 14, 99 + n, mic);
+    memcpy(f + 95, mic, 16);
+    air_eapol(s, f, 113 + n);
+}
+
+static void sta_eapol(WaveState *s, const uint8_t *f, unsigned len)
+{
+    uint16_t info = lduw_be_p(f + 19), n = lduw_be_p(f + 111);
+    uint8_t copy[512], mic[20], plain[256];
+
+    if (len > sizeof(copy) || n > len - 113 || n > sizeof(plain)) {
+        return;
+    }
+    if (!(info & 0x100)) {
+        wlog(s, "station: handshake 1 of 4");
+        for (int i = 0; i < 32; i++) {
+            s->snonce[i] = i * 7 + s->at;
+        }
+        ptk_of(s, f + 31);
+        key_frame(s, f + 23, 0x010a, rsn_ie, sizeof(rsn_ie));
+        return;
+    }
+    memcpy(copy, f, len);
+    memset(copy + 95, 0, 16);
+    hmac(s->ptk, 16, copy + 14, 99 + n, mic);
+    if (memcmp(mic, f + 95, 16) || !unwrap(s->ptk + 16, f + 113, n, plain)) {
+        wlog(s, "BAD: handshake 3 of 4 is not signed with the key of the network");
+        s->unknown++;
+        return;
+    }
+    for (unsigned i = 0; i + 24 <= n - 8; i += 2 + plain[i + 1]) {
+        if (plain[i] == 0xdd && !memcmp(plain + i + 2, "\x00\x0f\xac\x01", 4)) {
+            memcpy(s->gtk, plain + i + 8, 16);
+        }
+    }
+    wlog(s, "station: handshake 3 of 4, signature right");
+    key_frame(s, f + 23, 0x030a, NULL, 0);
+    sta_go(s, S_UP, 1000);
+}
+
+/* UMI_SET_KEY: the driver gives a key to the chip. */
+static void sta_key(WaveState *s, int vap, const uint8_t *p)
+{
+    unsigned type = lduw_le_p(p + 4), sid = lduw_le_p(p + 2);
+
+    wlog(s, "    key: %s, station %u, cipher %u, index %u", type ? "group" : "pairwise", sid, lduw_le_p(p + 6), lduw_le_p(p + 8));
+    if (vap != (s->sta_radio << 8 | s->sta_vap)) {
+        return;
+    }
+    if (type == 0 && sid == s->sta_sid) {
+        memcpy(s->key_tk, p + (s->i29 ? 26 : 28), 16);
+        s->got_tk = true;
+    }
+}
+
+/* --- the station ------------------------------------------------------------------------------------------------- */
+static bool look(WaveState *s)
+{
+    const char *e = s->plan[s->at], *c;
+    int radio = -1;
+
+    if (g_str_has_prefix(e, "5/") || g_str_has_prefix(e, "2/")) {
+        radio = e[0] == '5';
+        e += 2;
+    }
+    c = strchr(e, ':');
+    g_strlcpy(s->psk, c ? c + 1 : "", sizeof(s->psk));
+    g_strlcpy(s->ssid, e, c ? MIN(c - e + 1, sizeof(s->ssid)) : sizeof(s->ssid));
+    for (unsigned i = 0; i < s->nbss; i++) {
+        if (!strcmp(s->bss[i].ssid, s->ssid) && s->bss[i].rsn == !!c && (radio < 0 || radio == s->bss[i].radio)) {
+            memcpy(s->bssid, s->bss[i].bssid, 6);
+            s->sta_radio = s->bss[i].radio;
+            s->sta_vap = s->bss[i].vap;
+            s->got_tk = false;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void sta_next(void *opaque)
+{
+    WaveState *s = opaque;
+    uint8_t f[256] = { 0 };
+    unsigned n;
+
+    if (!s->running || s->step == S_OFF || !s->plan[s->at]) {
+        return;
+    }
+    if (++s->tries > 10 && s->step != S_LOOK) {
+        wlog(s, "BAD: station: no answer from '%s', step %d", s->ssid, s->step);
+        s->unknown++;
+        sta_go(s, S_NEXT, 10);
+        return;
+    }
+    switch (s->step) {
+    case S_LOOK:
+        if (look(s)) {
+            wlog(s, "station: joins '%s' on radio %d%s", s->ssid, s->sta_radio, s->psk[0] ? " with WPA2" : ", open");
+            if (s->psk[0]) {
+                pmk_of(s);
+            }
+            sta_go(s, S_AUTH, 10);
+            return;
+        }
+        break;
+    case S_AUTH:
+        n = mgmt_head(s, f, 11);
+        f[n + 2] = 1;
+        air_mgmt(s, f, n + 6);
+        break;
+    case S_ASSOC:
+        n = mgmt_head(s, f, 0);
+        f[n] = s->psk[0] ? 0x31 : 0x21; f[n + 1] = 0x04; f[n + 2] = 10; n += 4;
+        f[n++] = 0; f[n++] = strlen(s->ssid); memcpy(f + n, s->ssid, strlen(s->ssid)); n += strlen(s->ssid);
+        if (s->sta_radio) {
+            memcpy(f + n, "\x01\x08\x8c\x12\x98\x24\xb0\x48\x60\x6c", 10); n += 10;
+        } else {
+            memcpy(f + n, "\x01\x08\x82\x84\x8b\x96\x0c\x12\x18\x24\x32\x04\x30\x48\x60\x6c", 16); n += 16;
+        }
+        if (s->psk[0]) {
+            memcpy(f + n, rsn_ie, sizeof(rsn_ie)); n += sizeof(rsn_ie);
+        }
+        memcpy(f + n, "\xdd\x07\x00\x50\xf2\x02\x00\x01\x00", 9); n += 9;
+        air_mgmt(s, f, n);
+        break;
+    case S_KEYS:
+        break;
+    case S_UP:
+        if (s->psk[0]) {
+            bool ok = s->got_tk && !memcmp(s->key_tk, s->ptk + 32, 16);
+            wlog(s, ok ? "station: OK, the chip was given the right key" : "BAD: the chip has no key for the station, or a wrong one");
+            s->unknown += !ok;
+        }
+        s->step = S_ARP;
+        s->tries = 1;
+        /* fall through */
+    case S_ARP:
+        memset(f, 0xff, 6); memcpy(f + 6, sta_mac, 6);
+        memcpy(f + 12, "\x08\x06\x00\x01\x08\x00\x06\x04\x00\x01", 10);
+        memcpy(f + 22, sta_mac, 6); memcpy(f + 28, sta_ip, 4); memcpy(f + 38, ap_ip, 4);
+        air_data(s, f, 60);
+        break;
+    case S_PING:
+        memcpy(f, s->gw, 6); memcpy(f + 6, sta_mac, 6);
+        memcpy(f + 12, "\x08\x00\x45\x00\x00\x54\x00\x01\x00\x00\x40\x01\x00\x00", 14);
+        memcpy(f + 26, sta_ip, 4); memcpy(f + 30, ap_ip, 4);
+        stw_be_p(f + 24, csum(f + 14, 20));
+        f[34] = 8; f[38] = 0x47; f[41] = 1;
+        for (int i = 42; i < 98; i++) {
+            f[i] = i;
+        }
+        stw_be_p(f + 36, csum(f + 34, 64));
+        air_data(s, f, 98);
+        break;
+    case S_NEXT:
+        if (s->tries == 1) {
+            n = mgmt_head(s, f, 12);
+            f[n] = 3;
+            air_mgmt(s, f, n + 2);
+            break;
+        }
+        s->at++;
+        if (!s->plan[s->at]) {
+            wlog(s, "station: end of the list, %d network(s) joined", s->joined);
+            return;
+        }
+        sta_go(s, S_LOOK, 10);
+        return;
+    default:
+        break;
+    }
+    timer_mod(s->sta, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 2000);
+}
+
+static void sta_go(WaveState *s, int step, int ms)
+{
+    s->step = step;
+    s->tries = 0;
+    timer_mod(s->sta, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + ms);
+}
+
+/* What the access point sends */
+static void sta_hears(WaveState *s, int c, const uint8_t *f, unsigned len)
+{
+    if (len >= 113 && !memcmp(f, sta_mac, 6) && f[12] == 0x88 && f[13] == 0x8e) {
+        if (s->step == S_KEYS) {
+            sta_eapol(s, f, len);
+        }
+    } else if (c == C_MTX && len >= 26 && !memcmp(f + 4, sta_mac, 6)) {
+        if (f[0] == 0xb0 && s->step == S_AUTH && !lduw_le_p(f + 28)) {
+            sta_go(s, S_ASSOC, 20);
+        } else if (f[0] == 0x10 && s->step == S_ASSOC) {
+            wlog(s, "station: association answered, status %u, AID %u", lduw_le_p(f + 26), lduw_le_p(f + 28) & 0x3fff);
+            if (!lduw_le_p(f + 26)) {
+                sta_go(s, s->psk[0] ? S_KEYS : S_UP, 1000);
+            }
+        } else if ((f[0] == 0xc0 || f[0] == 0xa0) && s->step != S_NEXT) {
+            wlog(s, "BAD: the access point sends the station away, reason %u", lduw_le_p(f + 24));
+            s->unknown++;
+        }
+    } else if (c == C_TX && len >= 42 && !memcmp(f, sta_mac, 6)) {
+        if (s->step == S_ARP && f[12] == 8 && f[13] == 6 && f[21] == 2 && !memcmp(f + 28, ap_ip, 4)) {
+            memcpy(s->gw, f + 22, 6);
+            sta_go(s, S_PING, 20);
+        } else if (s->step == S_PING && len >= 98 && f[12] == 8 && f[13] == 0 && f[23] == 1 && f[34] == 0 && f[97] == 97) {
+            wlog(s, "station: OK, '%s' answers ARP and ping, every byte as sent", s->ssid);
+            s->joined++;
+            sta_go(s, S_NEXT, 500);
+        }
+    }
+}
+
+static void host_tx(WaveState *s, int c)
+{
+    uint8_t hd[20], data[2048];
+    uint32_t len, addr;
+
+    if (!s->ring[c].n) {
+        wlog(s, "BAD: frame before the rings are known");
+        s->unknown++;
+        return;
+    }
+    pci_dma_read(&s->pdev, s->ring[c].base + 20 * s->ring[c].rd, hd, 20);
+    s->ring[c].rd = (s->ring[c].rd + 1) % s->ring[c].n;
+    addr = ldl_le_p(hd + 8);
+    len = MIN(ldl_le_p(hd + 12) & 0xffff, sizeof(data));
+    addr += ldl_le_p(hd + 12) >> 23 & 7;
+    pci_dma_read(&s->pdev, addr, data, len);
+    wlog(s, "%s frame: hd %08x %08x %08x %08x %08x len %u", c == C_TX ? "data" : "mgmt", ldl_le_p(hd), ldl_le_p(hd + 4), ldl_le_p(hd + 8),
+         ldl_le_p(hd + 12), ldl_le_p(hd + 16), len);
+    hexlog(s, "", data, MIN(len, 96));
+    sta_hears(s, c, data, len);
+    /* sent: the descriptor goes back, owned by the host */
+    if (c == C_MTX) {
+        stl_le_p(hd, ldl_le_p(hd) | 1u << 30);      /* acknowledged by the station */
+    }
+    stl_le_p(hd + 12, ldl_le_p(hd + 12) ^ 0x80000000u);
+    pci_dma_write(&s->pdev, s->ring[c].base + 20 * s->ring[c].wr, hd, 20);
+    s->ring[c].wr = (s->ring[c].wr + 1) % s->ring[c].n;
+    s->out[c]++;
+}
+
+/* An empty receive buffer, through the RX ring (RX_IN). Kept until a frame needs it. */
+static void host_gives_buffer(WaveState *s)
+{
+    uint8_t hd[20];
+
+    s->given++;
+    if (!s->ring[C_RX].n) {
+        return;                 /* before the rings are known: read later, in order */
+    }
+    pci_dma_read(&s->pdev, s->ring[C_RX].base + 20 * ((s->given - 1) % s->ring[C_RX].n), hd, 20);
+}
+
+static uint64_t wave_read(void *opaque, hwaddr a, unsigned size)
+{
+    WaveState *s = opaque;
+
+    if (a >= MEM_SIZE) {
+        return 0xffffffff;
+    }
+    if (size == 4) {
+        switch (a) {
+        case R_SYSTEM_INFO: return s->aux ? 0 : 0x0910;
+        case R_RCU_BOOT: return 0x3007;
+        case R_PLL_LOCK: return 1;
+        case R_EFUSE_STATUS: return 2;
+        case R_EFUSE_DATA: return 0;
+        case R_FCSI_BUSY: return 0;
+        case R_IRQ_STATUS: return irq_status(s);
+        case R_IRQ_MASK: return s->mask;
+        case R_TSF_LOW: return (uint32_t)qemu_clock_get_us(QEMU_CLOCK_VIRTUAL);
+        case R_TSF_HIGH: return qemu_clock_get_us(QEMU_CLOCK_VIRTUAL) >> 32;
+        }
+        for (int i = 0; i < C_N; i++) {
+            if (a == ctr[i].out_count) {
+                return s->out[i];
+            }
+        }
+    }
+    return ldn_le_p(s->mem + a, size);
+}
+
+static void wave_write(void *opaque, hwaddr a, uint64_t v, unsigned size)
+{
+    WaveState *s = opaque;
+
+    if (a >= MEM_SIZE) {
+        return;
+    }
+    stn_le_p(s->mem + a, size, v);
+    if (size != 4 || s->aux) {
+        return;
+    }
+    switch (a) {
+    case R_IRQ_MASK:
+        s->mask = v;
+        irq_update(s);
+        return;
+    case R_PHI_CLEAR:
+        s->control = false;
+        irq_update(s);
+        return;
+    case R_SOFT_RESET:
+        wlog(s, "chip reset");
+        fw_reset(s);
+        return;
+    case R_UM_CTL:
+        wlog(s, "upper processor: %s", v & 2 ? "reset" : v & 1 ? "released" : "?");
+        if (v & 2) {
+            fw_reset(s);
+        } else if (v & 1) {
+            timer_mod(s->boot, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 40);
+        }
+        return;
+    }
+    for (int i = 0; i < C_N; i++) {
+        if (a == ctr[i].out_sub) {
+            if (v > s->out[i]) {
+                wlog(s, "BAD: the driver acknowledges %u of %u on counter %d", (unsigned)v, s->out[i], i);
+                s->unknown++;
+                v = s->out[i];
+            }
+            s->out[i] -= v;
+            irq_update(s);
+            return;
+        }
+        if (a == ctr[i].in_add) {
+            if (!s->running && i != C_RX) {
+                wlog(s, "BAD: the driver rings while the firmware is stopped");
+                s->unknown++;
+                return;
+            }
+            while (v--) {
+                if (i == C_MBOX) {
+                    uint8_t *slot = s->mem + SHRAM + FIFO_REQ_AT + 4 * s->req_rd;
+                    uint32_t desc = ldl_le_p(slot);
+                    s->req_rd = (s->req_rd + 1) % FIFO_N;
+                    fw_request(s, desc);
+                } else if (i == C_TX || i == C_MTX) {
+                    host_tx(s, i);
+                } else if (i == C_RX) {
+                    host_gives_buffer(s);
+                }
+            }
+            irq_update(s);
+            return;
+        }
+    }
+}
+
+static const MemoryRegionOps wave_ops = {
+    .read = wave_read,
+    .write = wave_write,
+    /* The bridge of the i29 does not swap (lantiq,outbound-swap = 0): on this big-endian processor a register is read with its own
+     * value. The other order would hide a driver that swaps too much. */
+    .endianness = DEVICE_BIG_ENDIAN,
+    .impl = { .min_access_size = 1, .max_access_size = 4 },
+    .valid = { .min_access_size = 1, .max_access_size = 4 },
+};
+
+static void wave_realize(PCIDevice *pdev, Error **errp)
+{
+    WaveState *s = WAVE(pdev);
+    const char *e = getenv("WAVE_LOG");
+
+    s->mem = g_malloc0(MEM_SIZE);
+    s->nrds = getenv("WAVE_RDS") ? atoi(getenv("WAVE_RDS")) : 20480;
+    if (e && !s->aux) {
+        s->log = fopen(e, "w");
+    }
+    s->i29 = !g_strcmp0(getenv("WAVE_FW"), "i29");
+    stl_le_p(s->mem + R_CLOCK_SELECT, 1);       /* slow clock, until the driver starts the PLL */
+    s->boot = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_boot, s);
+    s->sta = timer_new_ms(QEMU_CLOCK_VIRTUAL, sta_next, s);
+    pci_config_set_interrupt_pin(pdev->config, 1);
+    memory_region_init_io(&s->mmio, OBJECT(s), &wave_ops, s, "wave600b", BAR_SIZE);
+    pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->mmio);
+}
+
+static Property wave_props[] = {
+    DEFINE_PROP_BOOL("aux", WaveState, aux, false),
+    DEFINE_PROP_END_OF_LIST(),
+};
+
+static void wave_class_init(ObjectClass *klass, void *data)
+{
+    DeviceClass *dc = DEVICE_CLASS(klass);
+    PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+
+    k->realize = wave_realize;
+    k->vendor_id = 0x8086;
+    k->device_id = 0x09d0;
+    k->subsystem_vendor_id = 0x8086;
+    k->subsystem_id = 0x09d0;
+    k->class_id = PCI_CLASS_NETWORK_OTHER;
+    device_class_set_props(dc, wave_props);
+    set_bit(DEVICE_CATEGORY_NETWORK, dc->categories);
+    dc->desc = "MaxLinear WAV600 rev. B, with a stand-in for its firmware";
+}
+
+static const TypeInfo wave_info = {
+    .name = TYPE_WAVE,
+    .parent = TYPE_PCI_DEVICE,
+    .instance_size = sizeof(WaveState),
+    .class_init = wave_class_init,
+    .interfaces = (InterfaceInfo[]) { { INTERFACE_CONVENTIONAL_PCI_DEVICE }, { } },
+};
+
+static void wave_register(void) { type_register_static(&wave_info); }
+type_init(wave_register)
