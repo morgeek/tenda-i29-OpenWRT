@@ -1,0 +1,218 @@
+#!/bin/bash
+# The settings of /pro/ behind the Config Guard (T30), on a real OpenWrt 25.12 user space, in a throwaway container:
+#   docker run --rm --privileged -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update; apk add bash; bash /src/tests/integration/settings612_it.sh"
+# /pro/ changes the configuration through the plugin; then OpenWrt's own programs judge the result:
+#   Wi-Fi    the schema and the generator of wifi-scripts, then hostapd itself reads the file;
+#   network  netifd applies it to a real bridge (veth pairs as lan0 and lan1); the bridge's VLAN table is read back.
+# No radio here: hostapd only parses. The VLAN part is said to be skipped when the kernel has no VLAN-aware bridge.
+fail=0
+ok() { echo "  ok   $*"; }
+ko() { echo "  FAIL $*"; fail=1; }
+SRC=${I29_REPO_ROOT:-/src}
+PLUGIN=$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro
+export I29_PLATFORM=owrt
+
+echo "=== OpenWrt 25.12 with the packages of the image"
+mkdir -p /var/lock /var/run/ubus /var/run/hostapd /tmp/log /tmp/resolv.conf.d
+apk update >/dev/null 2>&1
+WPAD=$(grep -o 'wpad[a-z-]*' "$SRC/research/kernel-6.12/xrx500-tenda_i29.mk" | head -1)
+apk add "$WPAD" wifi-scripts lua luci-lib-jsonc luci-lib-nixio ip-full ip-bridge >/tmp/apk.log 2>&1
+[ -x /usr/sbin/hostapd ] && ok "$WPAD, the one of the image" || { ko "apk: $(tail -3 /tmp/apk.log)"; exit 1; }
+rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage && cp -a /tmp/stage/. /
+# What config_generate and wifi-detect write for tenda,i29-guard, then the section names of the image
+cat > /etc/config/network <<'EOF'
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	list ipaddr '127.0.0.1/8'
+
+config device
+	option name 'br-lan'
+	option type 'bridge'
+	list ports 'lan0'
+	list ports 'lan1'
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto 'dhcp'
+
+config interface 'lan6'
+	option device 'br-lan'
+	option proto 'dhcpv6'
+EOF
+cat > /etc/config/dhcp <<'EOF'
+config dnsmasq
+	option leasefile '/tmp/dhcp.leases'
+
+config dhcp 'lan'
+	option interface 'lan'
+	option start '100'
+	option limit '150'
+	option leasetime '12h'
+	option dhcpv4 'server'
+	option dhcpv6 'server'
+	option ra 'server'
+EOF
+cat > /etc/config/wireless <<'EOF'
+config wifi-device 'radio0'
+	option type 'mac80211'
+	option path 'pci0000:00/0000:00:00.0/0000:01:00.0'
+	option band '5g'
+	option channel '36'
+	option htmode 'HE80'
+
+config wifi-iface 'default_radio0'
+	option device 'radio0'
+	option network 'lan'
+	option mode 'ap'
+	option ssid 'OpenWrt'
+	option encryption 'none'
+	option disabled '1'
+
+config wifi-device 'radio1'
+	option type 'mac80211'
+	option path 'pci0001:00/0001:00:00.0/0001:01:00.0'
+	option band '2g'
+	option channel '1'
+	option htmode 'HE20'
+
+config wifi-iface 'default_radio1'
+	option device 'radio1'
+	option network 'lan'
+	option mode 'ap'
+	option ssid 'OpenWrt'
+	option encryption 'none'
+	option disabled '1'
+EOF
+sh "$SRC/research/kernel-6.12/files/usr/libexec/i29-wifi-compat"
+# The plugin reloads services in the background: here the test does it when it wants to look
+for s in network uhttpd dropbear firewall dnsmasq cron; do printf '#!/bin/sh\necho "%s $*" >> /tmp/initd.log\n' "$s" > /etc/init.d/$s; chmod 755 /etc/init.d/$s; done
+printf '#!/bin/sh\necho "wifi $*" >> /tmp/initd.log\n' > /sbin/wifi; chmod 755 /sbin/wifi
+
+R=""
+call() { R=$(echo "$2" | lua "$PLUGIN" call "$1" 2>&1); }
+confirm() { echo '{"action":"confirm"}' | lua "$PLUGIN" call configGuard >/dev/null 2>&1; }
+good() { case $R in *'"ok":true'*) ok "$1" ;; *) ko "$1: $R" ;; esac; }
+bad() { case $R in *'"ok":false'*"$2"*) ok "$1" ;; *) ko "$1: $R" ;; esac; }
+ap() { # $1 = section, $2 = what; the rest: lines that hostapd's file must hold
+	local sec=$1 what=$2 o l; shift 2
+	rm -f /tmp/ap.conf
+	o=$(ucode -L /usr/share/ucode "$SRC/tests/integration/render612.uc" "$sec" /tmp/ap.conf 2>&1)
+	case $o in *"not present in the schema"*OK*|OK*) ;; *) ko "$what: netifd's scripts say: $o"; return ;; esac
+	for l in "$@"; do grep -qx -- "$l" /tmp/ap.conf || { ko "$what: no line '$l'"; grep -v '^$' /tmp/ap.conf | head -40; return; }; done
+	timeout 3 hostapd /tmp/ap.conf > /tmp/hostapd.log 2>&1
+	if grep -qE 'unknown configuration item|errors? found|Failed to set up interface with|Invalid|invalid' /tmp/hostapd.log; then ko "$what: hostapd says: $(head -3 /tmp/hostapd.log)"; else ok "$what: accepted by netifd's scripts and hostapd"; fi
+}
+
+echo "=== control: the stock values, written as they are, would leave no Wi-Fi"
+cp /etc/config/wireless /tmp/w0
+uci set wireless.radio1_0.macfilter='Disabled'; uci commit wireless
+ucode -L /usr/share/ucode "$SRC/tests/integration/render612.uc" radio1_0 /tmp/ap.conf 2>&1 | grep -q REFUSED && ok "macfilter 'Disabled' is refused" || ko "macfilter 'Disabled' accepted?"
+cp /tmp/w0 /etc/config/wireless
+uci set wireless.radio1_0.encryption='psk2-aes'; uci set wireless.radio1_0.key='secret-key-1'; uci commit wireless
+ucode -L /usr/share/ucode "$SRC/tests/integration/render612.uc" radio1_0 /tmp/ap.conf >/dev/null 2>&1
+grep -q '^wpa_passphrase=' /tmp/ap.conf && ko "psk2-aes understood?" || ok "encryption 'psk2-aes' gives an SSID without a key"
+cp /tmp/w0 /etc/config/wireless
+
+echo "=== main SSIDs"
+for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mgmt=SAE WPA-PSK WPA-PSK-SHA256|ieee80211w=1" "psk3-aes|wpa_key_mgmt=SAE|ieee80211w=2"; do
+	IFS='|' read -r enc mgmt mfp <<< "$e"
+	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":40,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
+	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=40
+	echo '{}' | lua "$PLUGIN" call getStatus > /tmp/st.json 2>/dev/null
+	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
+	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
+done
+call setPrimarySsid '{"band":"24g","ssid":"Open","encryption":"none","disabled":false}'; good "setPrimarySsid none"; confirm
+ap radio0_0 "2.4 GHz open" wpa=0; grep -q passphrase /tmp/ap.conf && ko "key left on an open SSID"
+
+echo "=== radio"
+call setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT160","txpower":15,"country":"FR"}'; good "setRadioConfig 5 GHz"; confirm
+[ "$(uci get wireless.radio1.htmode) $(uci get wireless.radio1.channel) $(uci get wireless.radio1.country)" = "HE160 100 FR" ] && ok "HE160, channel 100, FR" || ko "radio1: $(uci show wireless.radio1)"
+ap radio1_0 "5 GHz radio" hw_mode=a
+call setRadioConfig '{"band":"24g","channel":"auto","htmode":"auto","txpower":12,"country":"FR"}'; good "setRadioConfig auto"; confirm
+[ "$(uci get wireless.radio0.htmode)" = HE20 ] && ok "auto = HE20 on 2.4 GHz" || ko "auto: $(uci get wireless.radio0.htmode)"
+ap radio0_0 "2.4 GHz radio" hw_mode=g
+call setWifiTuning '{"dtim_period":3,"bss_transition":true}'; good "setWifiTuning"; confirm
+ap radio1_0 "802.11v and DTIM" bss_transition=1 dtim_period=3
+
+echo "=== MAC filter"
+call setMacFilter '{"section":"radio1_0","mode":"allow","macs":"02:00:00:00:00:01 02:00:00:00:00:02"}'; good "setMacFilter allow"; confirm
+ap radio1_0 "allow list" macaddr_acl=1 accept_mac_file=/var/run/hostapd-wlantest.maclist
+[ "$(grep -c : /var/run/hostapd-wlantest.maclist)" = 2 ] && ok "two addresses" || ko "list: $(cat /var/run/hostapd-wlantest.maclist)"
+call setMacFilter '{"section":"radio1_0","mode":"disabled","macs":""}'; good "setMacFilter disabled"; confirm
+ap radio1_0 "no filter"; grep -q mac_file /tmp/ap.conf && ko "filter still there" || ok "no filter left"
+
+echo "=== guest SSID and several keys"
+uci -q get wireless.radio1_1 >/dev/null && ko "guest section already there" || ok "no guest section at first, as on a new system"
+call configureGuestSsid '{"band":"5g","enabled":true,"ssid":"Invites","key":"guest-key-1","isolate":true}'; good "configureGuestSsid"; confirm
+ap radio1_1 "guest SSID" wpa_passphrase=guest-key-1 ap_isolate=1
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"x","mac":"","key":"other-key-1"}'; bad "several keys refused on a WPA3 SSID" "WPA2-PSK"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; confirm
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Tablette","mac":"","key":"other-key-1"}'; good "manageMultiPsk"; confirm
+ap radio1_0 "several keys" wpa_passphrase=secret-key-1 wpa_psk_file=/etc/hostapd.psk.radio1_0
+
+echo "=== network, applied by the real netifd"
+for i in lan0 lan1; do ip link add $i type veth peer name x$i; ip link set x$i up; done
+ubusd & sleep 1
+/sbin/netifd > /tmp/netifd.log 2>&1 & sleep 3
+apply() { ubus call network reload; sleep 4; }
+apply
+[ "$(ls /sys/class/net/br-lan/brif 2>/dev/null | sort | tr '\n' ' ')" = "lan0 lan1 " ] && ok "both sockets in br-lan" || ko "bridge: $(ls /sys/class/net/br-lan/brif 2>&1) $(tail -3 /tmp/netifd.log)"
+call setLanConfig '{"proto":"static","ipaddr":"192.168.77.2","netmask":"255.255.255.0","gateway":"192.168.77.1","dns":"9.9.9.9 1.1.1.1"}'; good "setLanConfig static"; confirm; apply
+ip -4 addr show br-lan | grep -q '192.168.77.2/24' && ok "address on br-lan" || ko "address: $(ip -4 addr show br-lan)"
+ip route | grep -q 'default via 192.168.77.1 dev br-lan' && ok "gateway" || ko "route: $(ip route)"
+grep -q 9.9.9.9 /tmp/resolv.conf.d/resolv.conf.auto 2>/dev/null && ok "DNS" || ko "dns: $(cat /tmp/resolv.conf.d/resolv.conf.auto 2>&1)"
+[ "$(uci get dhcp.lan.ignore) $(uci get dhcp.lan.ra)" = "1 disabled" ] && ok "no DHCP server and no IPv6 announcement on the home network" || ko "dhcp: $(uci show dhcp.lan)"
+call setLanDns '{"dns":"9.9.9.10"}'; good "setLanDns"; confirm; apply
+grep -q 9.9.9.10 /tmp/resolv.conf.d/resolv.conf.auto && ok "new DNS" || ko "dns"
+call setIpv6Config '{"mode":"static","ip6addr":"fd00:7::2/64","ip6gw":"fd00:7::1"}'; good "setIpv6Config static"; confirm; apply
+ip -6 addr show br-lan | grep -q 'fd00:7::2/64' && ok "IPv6 address" || ko "IPv6: $(ip -6 addr show br-lan)"
+call setIpv6Config '{"mode":"disabled"}'; good "setIpv6Config disabled"; confirm; apply
+[ "$(cat /proc/sys/net/ipv6/conf/br-lan/disable_ipv6)" = 1 ] && ok "IPv6 off on br-lan" || ko "IPv6 still on"
+call setIpv6Config '{"mode":"slaac"}'; good "setIpv6Config slaac"; confirm
+[ "$(uci get network.lan6.proto) $(uci get network.lan6.device)" = "dhcpv6 @lan" ] && ok "lan6 by DHCPv6 / router advertisements" || ko "lan6: $(uci show network.lan6)"
+call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode refused" "access point"
+call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode ap"; confirm; apply
+ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "access point mode applied" || ko "AP: $(ip -4 addr show br-lan)"
+
+mv /etc/config/dhcp /tmp/dhcp-aside; call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; confirm
+[ "$(sed -n "s/.*option ipaddr '\\(.*\\)'/\\1/p" /etc/config/network)" = 192.168.77.3 ] && ok "address written even without a DHCP configuration" || ko "not committed: $(cat /etc/config/network)"
+mv /tmp/dhcp-aside /etc/config/dhcp
+mkdir -p /tmp/sysinfo; echo tenda,i29-guard > /tmp/sysinfo/board_name
+uci set dhcp.lan.ignore=0; uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
+[ "$(uci get dhcp.lan.ignore)" = 1 ] && ok "DHCP server off from the first boot of the image" || ko "first boot"
+echo tenda,i29 > /tmp/sysinfo/board_name; uci set dhcp.lan.ignore=0; uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
+[ "$(uci get dhcp.lan.ignore)" = 0 ] && ok "left on in the RAM test image" || ko "RAM image"
+
+echo "=== VLANs: LAN0 trunk (untagged = 1), LAN1 in 20, guests in 30"
+cp /etc/config/network /tmp/net-before; cp /etc/config/wireless /tmp/wl-before
+call setQvlanConfig '{"enabled":true,"lan0_trunkflag":true,"lan0_vlanid":1,"lan1_trunkflag":false,"lan1_vlanid":20,"vlanlist":"1 20 30","mgr_vlan":1,"pvid":1,"ssid_vlans":{"radio1_1":30}}'; good "setQvlanConfig"
+[ "$(uci get network.lan.device) $(uci get wireless.radio1_0.network) $(uci get wireless.radio1_1.network) $(uci get network.qvn_30.device)" = "br-lan.1 lan qvn_30 br-lan.30" ] && ok "lan on VLAN 1, main SSID in lan, guests on VLAN 30" || ko "$(uci show network | grep -E 'qv|lan\.') $(uci show wireless | grep network)"
+ap radio1_1 "guest SSID in its VLAN"
+if [ -e /sys/class/net/br-lan/bridge/vlan_filtering ]; then
+	apply; sleep 2
+	V=$(bridge vlan show)
+	col() { echo "$V" | awk -v d="$1" '/^[^ \t]/ && NF { cur = $1 } { l = $0; sub(/^[^ \t]+/, "", l); if (cur == d && l ~ /[0-9]/) { gsub(/^[ \t]+|[ \t]+$/, "", l); gsub(/[ \t]+/, " ", l); printf "%s%s", (n++ ? "," : ""), l } }'; }
+	[ "$(col lan0)" = "1 PVID Egress Untagged,20,30" ] && ok "lan0: $(col lan0)" || ko "lan0: $(col lan0)"
+	[ "$(col lan1)" = "20 PVID Egress Untagged" ] && ok "lan1: $(col lan1)" || ko "lan1: $(col lan1)"
+	ip -4 addr show br-lan.1 2>/dev/null | grep -q '192.168.77.3/24' && ok "the i29 answers on its management VLAN" || ko "br-lan.1: $(ip -4 addr)"
+else echo "  skipped: no VLAN-aware bridge in this kernel (bridge table NOT checked)"; fi
+echo "=== the Config Guard puts it all back"
+call configGuard '{"action":"rollback"}'; good "rollback"; sleep 3
+cmp -s /etc/config/network /tmp/net-before && cmp -s /etc/config/wireless /tmp/wl-before && ok "network and Wi-Fi as before" || ko "not restored"
+[ "$(uci get vlan.global.enable)" = 0 ] && ok "VLANs off again" || ko "VLAN file not restored"
+apply; ip -4 addr show br-lan | grep -q '192.168.77.3/24' && [ ! -e /sys/class/net/br-lan.1 ] && ok "the i29 answers again without VLAN" || ko "after rollback: $(ip -4 addr show br-lan) $(sed -n "/interface .lan./,/^$/p" /etc/config/network) $(ls -la /tmp/.uci) $(tail -5 /tmp/netifd.log)"
+
+echo "=== backups do not cross systems"
+call createBackup '{}'; good "createBackup"
+B=$(echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)')
+call restoreBackup "{\"b64\":\"$B\"}"; good "own backup accepted"; confirm
+mv /etc/i29pro_platform /tmp/; call createBackup '{}'; B2=$(echo "$R" | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)'); mv /tmp/i29pro_platform /etc/
+call restoreBackup "{\"b64\":\"$B2\"}"; bad "backup of the stock system refused" "other system"
+R=$(echo "{\"b64\":\"$B\"}" | I29_PLATFORM=stock lua "$PLUGIN" call restoreBackup 2>&1); bad "and the other way round" "other system"
+call setBandSteering '{"enable":true}'; bad "band steering: says that it is not there" "not available"
+call setHttpsRedirect '{"enabled":true}'; good "setHttpsRedirect"; confirm
+[ "$(uci get uhttpd.main.redirect_https)" = 1 ] && ok "redirect on" || ko "redirect"
+
+[ "$fail" = 0 ] && echo "settings on OpenWrt 25.12 PASSED" || { echo "settings on OpenWrt 25.12 FAILED"; exit 1; }

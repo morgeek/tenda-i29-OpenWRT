@@ -382,6 +382,127 @@ local function owrt_bridge_fdb(limit)
 	return res
 end
 
+-- Settings on owrt (T30, 2026-12-17). /pro/ keeps sending and showing the stock values; they are
+-- translated here. Written as they are, netifd's schema would refuse the radio or hostapd would
+-- start without a key: no Wi-Fi at all. Checked against the real scripts of 25.12 by
+-- tests/integration/settings612_it.sh.
+local ENC_OWRT = { ["psk2-aes"] = "psk2+ccmp", ["psk3-mixed-aes"] = "sae-mixed", ["psk3-aes"] = "sae", ["none"] = "none" }
+local function enc_to_system(enc)
+	if IS_STOCK then return enc end
+	return ENC_OWRT[enc] or enc
+end
+local function enc_for_ui(enc)
+	enc = tostring(enc or "")
+	if IS_STOCK then return enc end
+	local base = enc:match("^[^+]+") or ""
+	if base == "psk2" or base == "psk" or base == "psk-mixed" then return "psk2-aes" end
+	if base == "sae-mixed" or base == "psk3-mixed" then return "psk3-mixed-aes" end
+	if base == "sae" or base == "psk3" then return "psk3-aes" end
+	return enc
+end
+
+-- Channel width: the stock names say VHT on both bands, the radios are Wi-Fi 6. No "auto" on owrt.
+local function htmode_to_system(ht, band)
+	if IS_STOCK then return ht end
+	if ht == "auto" then return (band == "5g") and "HE80" or "HE20" end
+	return (ht:gsub("^VHT", "HE"))
+end
+local function htmode_for_ui(ht)
+	ht = tostring(ht or "")
+	if IS_STOCK then return ht end
+	if ht == "NOHT" then return "VHT20" end
+	return (ht:gsub("^EHT", "VHT"):gsub("^HE", "VHT"):gsub("[+-]$", ""))
+end
+
+-- The stock image has the four SSID sections; OpenWrt creates one per radio.
+local function ensure_ssid_section(sec)
+	if IS_STOCK or exec_out("uci -q get wireless." .. sec):find("wifi%-iface") then return end
+	exec_out(string.format("uci set wireless.%s=wifi-iface && uci set wireless.%s.device='%s' && uci set wireless.%s.mode='ap' && " ..
+		"uci set wireless.%s.network='lan' && uci set wireless.%s.disabled='1'", sec, sec, sec:match("^radio%d"), sec, sec, sec))
+end
+
+-- Section of the bridge br-lan in /etc/config/network (it has no name).
+local function owrt_bridge_section()
+	local u = exec_out("uci show network")
+	local sec = u:match("network%.([^%.=\n]+)%.name='?br%-lan'?")
+	return sec and ("network." .. sec) or nil
+end
+
+-- VLANs: the stock script builds eth1.N interfaces and ebtables rules from /etc/config/vlan. Here the
+-- same file becomes a VLAN-aware bridge: one bridge-vlan per VLAN, "lan" on the management VLAN,
+-- one interface without address per VLAN that an SSID uses. Returns false when there is no bridge.
+local function owrt_apply_vlans()
+	local br = owrt_bridge_section()
+	if not br then return false end
+	local v = exec_out("uci show vlan")
+	local function opt(name, def)
+		return tonumber((v:match("vlan%." .. name .. "='?(%d+)'?"))) or def
+	end
+	local on = opt("global%.enable", 0) == 1
+	local mgr, pvid = opt("mgr_vlan%.vlanid", 1), opt("mgr_vlan%.pvid", 1)
+	local cmds = {}
+	for sec in exec_out("uci show network"):gmatch("network%.(qv[in]_%d+)=") do
+		cmds[#cmds + 1] = "uci -q delete network." .. sec
+	end
+	local w = exec_out("uci show wireless")
+	local ssid_net = {}
+	for _, sec in ipairs({ "radio0_0", "radio1_0", "radio0_1", "radio1_1" }) do
+		if w:find("wireless." .. sec .. "=wifi-iface", 1, true) then
+			local id = tonumber((w:match("wireless%." .. sec .. "%.vlanid='?(%d+)'?"))) or mgr
+			ssid_net[sec] = (on and id ~= mgr) and id or 0
+		end
+	end
+	if on then
+		local ids = {}
+		for id in (v:match("vlan%.global%.vlanlist=([^\n]+)") or ""):gmatch("%d+") do ids[tonumber(id)] = true end
+		ids[mgr] = true
+		local ports = {
+			{ dev = "lan0", trunk = opt("global%.lan0_trunkflag", 0) == 1, vid = opt("global%.lan0_vlanid", 1) },
+			{ dev = "lan1", trunk = opt("global%.lan1_trunkflag", 0) == 1, vid = opt("global%.lan1_vlanid", 1) }
+		}
+		local sorted = {}
+		for id in pairs(ids) do sorted[#sorted + 1] = id end
+		table.sort(sorted)
+		for _, id in ipairs(sorted) do
+			local sec = "network.qvi_" .. id
+			cmds[#cmds + 1] = string.format("uci set %s=bridge-vlan; uci set %s.device='br-lan'; uci set %s.vlan='%d'", sec, sec, sec, id)
+			for _, p in ipairs(ports) do
+				-- trunk: tagged, except the VLAN of untagged frames; access: its own VLAN, untagged
+				local how = p.trunk and ((id == pvid) and "u*" or "t") or ((id == p.vid) and "u*" or nil)
+				if how then cmds[#cmds + 1] = string.format("uci add_list %s.ports='%s:%s'", sec, p.dev, how) end
+			end
+		end
+		for _, id in pairs(ssid_net) do
+			if id > 0 then
+				cmds[#cmds + 1] = string.format("uci set network.qvn_%d=interface; uci set network.qvn_%d.proto='none'; uci set network.qvn_%d.device='br-lan.%d'", id, id, id, id)
+			end
+		end
+	end
+	cmds[#cmds + 1] = string.format("uci set %s.vlan_filtering='%d'", br, on and 1 or 0)
+	local lan_dev = on and ("br-lan." .. mgr) or "br-lan"
+	cmds[#cmds + 1] = string.format("uci set network.lan.device='%s'", lan_dev)
+	cmds[#cmds + 1] = string.format("[ -z \"$(uci -q get network.lan6)\" ] || uci set network.lan6.device='@lan'")
+	for sec, id in pairs(ssid_net) do
+		cmds[#cmds + 1] = string.format("uci set wireless.%s.network='%s'", sec, id > 0 and ("qvn_" .. id) or "lan")
+	end
+	cmds[#cmds + 1] = "uci commit network; uci commit wireless"
+	exec_out("sh -c " .. shq(table.concat(cmds, "; ")))
+	return true
+end
+
+-- An access point with a fixed address must not answer DHCP or announce IPv6 routes on a network
+-- that has a router. OpenWrt does both by default on a static "lan".
+local function owrt_no_dhcp_server()
+	if exec_out("uci -q get dhcp.lan") == "" then return end
+	exec_out("uci set dhcp.lan.ignore='1' && uci set dhcp.lan.ra='disabled' && uci set dhcp.lan.dhcpv6='disabled' && uci commit dhcp")
+end
+
+-- A backup holds network and Wi-Fi settings that only fit the system they come from. The 6.12 image
+-- carries /etc/i29pro_platform; a backup without it comes from the stock system.
+local function backup_platform(dir)
+	return (readfile(dir .. "/etc/i29pro_platform") == "owrt") and "owrt" or "stock"
+end
+
 -- owrt: has the Wi-Fi driver told cfg80211 it can announce a channel switch?
 local function owrt_phy_has_csa(phy)
 	local info = exec_out("iw phy " .. phy .. " info")
@@ -1387,7 +1508,7 @@ local function read_ssid_slots()
 				ifname     = s.ifname or "-",
 				ssid       = s.ssid or "-",
 				disabled   = (s.disabled == "1"),
-				encryption = s.encryption or "none",
+				encryption = enc_for_ui(s.encryption or "none"),
 				isolate    = (s.isolate == "1"),
 				vlanid     = tonumber(s.vlanid) or 0
 			}
@@ -2143,7 +2264,7 @@ local function read_radio_config()
 		local dis = (unquote(u:match("wireless%." .. rname .. "%.disabled=([^\n]+)")) == "1")
 		return {
 			channel     = (ch ~= "" and ch or "auto"),
-			htmode      = (ht ~= "" and ht or def_ht),
+			htmode      = (ht ~= "" and htmode_for_ui(ht) or def_ht),
 			txpower     = txp,
 			min_txpower = mn,
 			max_txpower = mx,
@@ -2164,7 +2285,7 @@ local function read_primary_ssids()
 		return {
 			section    = sec,
 			ssid       = unquote(u:match("wireless%." .. sec .. "%.ssid=([^\n]+)")),
-			encryption = unquote(u:match("wireless%." .. sec .. "%.encryption=([^\n]+)")),
+			encryption = enc_for_ui(unquote(u:match("wireless%." .. sec .. "%.encryption=([^\n]+)"))),
 			disabled   = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
 			hidden     = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
 			isolate    = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
@@ -2193,7 +2314,7 @@ local function read_mac_filter()
 			end
 		end
 		local mode = "disabled"
-		if en == "enabled" and (mf == "allow" or mf == "deny") then
+		if (en == "enabled" or not IS_STOCK) and (mf == "allow" or mf == "deny") then
 			mode = mf
 		end
 		res[sec] = { mode = mode, macs = macs }
@@ -2266,7 +2387,7 @@ local function read_multi_psk(u)
 			section    = sec,
 			enabled    = (pfile == target and fs.stat(target) ~= nil and #entries > 0),
 			supported  = is_psk_file_supported(enc),
-			encryption = enc,
+			encryption = enc_for_ui(enc),
 			entries    = entries
 		}
 	end
@@ -2491,6 +2612,20 @@ local function read_device_mode()
 	local lan_pro  = unquote(u_net:match("network%.lan%.proto=([^\n]+)"))
 	local lan_ip   = unquote(u_net:match("network%.lan%.ipaddr=([^\n]+)"))
 	local lan_mask = unquote(u_net:match("network%.lan%.netmask=([^\n]+)"))
+	if not IS_STOCK then
+		-- "192.168.1.1/24" in one option
+		local ip_, len = lan_ip:match("^([%d%.]+)/(%d+)")
+		len = tonumber(len)
+		if ip_ and len and len <= 32 then
+			lan_ip = ip_
+			local o = {}
+			for i = 1, 4 do
+				local b = math.max(0, math.min(8, len - 8 * (i - 1)))
+				o[i] = 256 - 2 ^ (8 - b)
+			end
+			lan_mask = string.format("%d.%d.%d.%d", o[1], o[2], o[3], o[4])
+		end
+	end
 	local lan_gw   = unquote(u_net:match("network%.lan%.gateway=([^\n]+)"))
 	local lan_dns  = unquote(u_net:match("network%.lan%.dns=([^\n]+)"))
 	local d_ign    = unquote(u_dhcp:match("dhcp%.lan%.ignore=([^\n]+)"))
@@ -2925,6 +3060,7 @@ local methods = {
 				"etc/i29pro_txlimit",
 				"etc/i29pro_cpu.profile",
 				"etc/i29pro_button.mode",
+				"etc/i29pro_platform",
 				"etc/hostapd.psk.radio1_0",
 				"etc/hostapd.psk.radio0_0",
 				"etc/hostapd.psk.radio1_1",
@@ -3056,13 +3192,14 @@ local methods = {
 
 			backup_once("wireless")
 			do_config_guard("arm")
+			ensure_ssid_section(sec)
 
 			if not enabled then
 				exec_out(string.format("uci set wireless.%s.disabled='1' && uci commit wireless", sec))
 			else
 				local isolate = (args.isolate == false) and "0" or "1"
 				local cmd = string.format(
-					"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='psk2-aes' && " ..
+					"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='" .. enc_to_system("psk2-aes") .. "' && " ..
 					"uci set wireless.%s.key='%s' && uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
 					sec, tostring(args.ssid), sec, sec, tostring(args.key), sec, isolate, sec
 				)
@@ -3071,6 +3208,7 @@ local methods = {
 				end
 				cmd = cmd .. " && uci commit wireless"
 				exec_out(cmd)
+				if not IS_STOCK then owrt_apply_vlans() end
 				exec_out(
 					"dirty=0; i=0; while n=$(uci -q get firewall.@zone[$i].name 2>/dev/null); do " ..
 					"if [ \"$n\" = \"guest\" ]; then " ..
@@ -4046,6 +4184,9 @@ local methods = {
 			if l2 < -95 then l2 = -95 elseif l2 > -50 then l2 = -50 end
 			if delta < 2 then delta = 2 elseif delta > 20 then delta = 20 end
 
+			if not IS_STOCK then
+				return { ok = false, error = "Band steering is not available on this system yet" }
+			end
 			do_config_guard("arm")
 			exec_out(string.format(
 				"uci set steerd.roam.enable='%d' && uci set steerd.roam.en_btm='%d' && uci set steerd.roam.lrssi_5='%d' && uci set steerd.roam.lrssi_2='%d' && uci set steerd.roam.rssi_delta='%d' && uci commit steerd",
@@ -4134,6 +4275,10 @@ local methods = {
 			os.execute("rm -rf " .. stage .. " && mkdir -p " .. stage)
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C " .. stage .. " -xzf " .. tgz .. " 2>/dev/null")
 			fs.remove(tgz)
+			if backup_platform(stage) ~= PLATFORM then
+				os.execute("rm -rf " .. stage)
+				return { ok = false, error = "This backup comes from the other system (Tenda's Linux 4.9 or the 6.12 image): its network and Wi-Fi settings would not work here" }
+			end
 
 			-- Walk extracted staging tree safely (lstat == reg only, never follows symlinks)
 			local copied = 0
@@ -4328,9 +4473,10 @@ local methods = {
 
 			backup_once("wireless")
 			do_config_guard("arm")
+			ensure_ssid_section(sec)
 			local cmds = {
 				string.format("uci set wireless.%s.ssid='%s'", sec, ssid),
-				string.format("uci set wireless.%s.encryption='%s'", sec, enc),
+				string.format("uci set wireless.%s.encryption='%s'", sec, enc_to_system(enc)),
 				string.format("uci set wireless.%s.ieee80211w='%s'", sec, wval),
 				string.format("uci set wireless.%s.hidden='%s'", sec, hid),
 				string.format("uci set wireless.%s.isolate='%s'", sec, iso),
@@ -4385,7 +4531,7 @@ local methods = {
 			do_config_guard("arm")
 			exec_out(string.format(
 				"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s' && uci commit wireless",
-				rname, ch, rname, ht, rname, txp, rname, cty
+				rname, ch, rname, htmode_to_system(ht, band), rname, txp, rname, cty
 			))
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
@@ -4425,7 +4571,17 @@ local methods = {
 			backup_once("wireless")
 			do_config_guard("arm")
 			exec_out("uci -q delete wireless." .. sec .. ".maclist || true")
-			if mode == "disabled" then
+			if not IS_STOCK then
+				-- 25.12 accepts "allow" or "deny" only: no filter = no option
+				if mode == "disabled" then
+					exec_out("uci -q delete wireless." .. sec .. ".macfilter || true")
+				else
+					exec_out(string.format("uci set wireless.%s.macfilter='%s'", sec, mode))
+					for _, m in ipairs(list) do
+						exec_out(string.format("uci add_list wireless.%s.maclist='%s'", sec, m))
+					end
+				end
+			elseif mode == "disabled" then
 				exec_out(string.format("uci set wireless.%s.macfilter_en='disabled' && uci set wireless.%s.macfilter='Disabled'", sec, sec))
 			else
 				exec_out(string.format("uci set wireless.%s.macfilter_en='enabled' && uci set wireless.%s.macfilter='%s'", sec, sec, mode))
@@ -4479,6 +4635,7 @@ local methods = {
 			if proto == "dhcp" then
 				exec_out("uci set network.lan.proto='dhcp' && uci -q delete network.lan.ipaddr || true; uci -q delete network.lan.netmask || true; uci -q delete network.lan.gateway || true")
 			else
+				if not IS_STOCK then exec_out("uci -q delete network.lan.ipaddr || true") end
 				exec_out(string.format("uci set network.lan.proto='static' && uci set network.lan.ipaddr='%s' && uci set network.lan.netmask='%s'", ip, mask))
 				if gw ~= "" then
 					exec_out(string.format("uci set network.lan.gateway='%s'", gw))
@@ -4492,6 +4649,7 @@ local methods = {
 				exec_out("uci -q delete network.lan.dns || true")
 			end
 			exec_out("uci commit network")
+			if not IS_STOCK then owrt_no_dhcp_server() end
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
 			return { ok = true, proto = proto, ipaddr = ip, guard_armed = true }
 		end
@@ -4520,7 +4678,18 @@ local methods = {
 			backup_once("network")
 			do_config_guard("arm")
 
-			if mode == "disabled" then
+			if not IS_STOCK then
+				-- 25.12: IPv6 of the access point is an interface of its own, lan6, on top of lan
+				local br = owrt_bridge_section()
+				exec_out("uci -q delete network.lan6 || true")
+				if br then exec_out(string.format("uci set %s.ipv6='%d'", br, mode == "disabled" and 0 or 1)) end
+				if mode == "slaac" then
+					exec_out("uci set network.lan6=interface && uci set network.lan6.proto='dhcpv6' && uci set network.lan6.device='@lan' && uci set network.lan6.reqprefix='no'")
+				elseif mode == "static" then
+					exec_out(string.format("uci set network.lan6=interface && uci set network.lan6.proto='static' && uci set network.lan6.device='@lan' && uci add_list network.lan6.ip6addr='%s'", addr))
+					if gw ~= "" then exec_out(string.format("uci set network.lan6.ip6gw='%s'", gw)) end
+				end
+			elseif mode == "disabled" then
 				exec_out("uci set network.lan.ipv6='0' && uci -q delete network.lan.ip6addr || true; uci -q delete network.lan.ip6gw || true")
 				writefile_direct("/proc/sys/net/ipv6/conf/br-lan/disable_ipv6", "1\n")
 			elseif mode == "slaac" then
@@ -4564,6 +4733,9 @@ local methods = {
 			local mode = tostring(args.mode or "")
 			if mode ~= "ap" and mode ~= "router" then
 				return { ok = false, error = "Invalid device mode (expected 'ap' or 'router')" }
+			end
+			if mode == "router" and not IS_STOCK then
+				return { ok = false, error = "Router mode is not available on this system: the i29 stays an access point" }
 			end
 			-- Router mode serves DHCP/DNS with dnsmasq, optional since 2026-12-16 (packages/optional/).
 			if mode == "router" and not (fs.access("/usr/sbin/dnsmasq") and true or false) then
@@ -4629,7 +4801,13 @@ local methods = {
 
 			if mode == "ap" then
 				exec_out("uci -q delete network.wan || true; uci -q delete network.wan6 || true")
-				exec_out("uci set network.lan.type='bridge' && uci set network.lan.ifname='eth1 eth0_4'")
+				if IS_STOCK then
+					exec_out("uci set network.lan.type='bridge' && uci set network.lan.ifname='eth1 eth0_4'")
+				else
+					local br = owrt_bridge_section()
+					if br then exec_out(string.format("uci -q delete %s.ports; uci add_list %s.ports='lan0' && uci add_list %s.ports='lan1'", br, br, br)) end
+					exec_out("uci -q delete network.lan.ipaddr || true")
+				end
 				if lan_proto == "dhcp" then
 					exec_out("uci set network.lan.proto='dhcp' && uci -q delete network.lan.ipaddr || true; uci -q delete network.lan.netmask || true; uci -q delete network.lan.gateway || true")
 				else
@@ -4645,7 +4823,13 @@ local methods = {
 				else
 					exec_out("uci -q delete network.lan.dns || true")
 				end
-				exec_out("uci set dhcp.lan.ignore='1' && uci set system.@system[0].workmode='ap' && uci commit network && uci commit dhcp && uci commit system")
+				if IS_STOCK then
+					exec_out("uci set dhcp.lan.ignore='1' && uci set system.@system[0].workmode='ap' && uci commit network && uci commit dhcp && uci commit system")
+				else
+					exec_out("uci commit network")
+					owrt_no_dhcp_server()
+					exec_out("uci set system.@system[0].workmode='ap' && uci commit system")
+				end
 				fs.remove("/tmp/i29_slow.json")
 				fs.remove("/tmp/i29_med.json")
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/dnsmasq stop 2>/dev/null; /etc/init.d/dnsmasq disable 2>/dev/null; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
@@ -5032,6 +5216,14 @@ local methods = {
 
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
+			if not IS_STOCK then
+				if not owrt_apply_vlans() then
+					do_config_guard("rollback")
+					return { ok = false, error = "No br-lan bridge in the network configuration: VLANs not applied" }
+				end
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &'")
+				return { ok = true, guard_armed = true, vlan = read_vlan_summary() }
+			end
 			local qv_apply = enabled and " [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh;" or ""
 			os.execute(
 				"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; " ..

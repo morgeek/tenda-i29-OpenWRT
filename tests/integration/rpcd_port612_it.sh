@@ -164,6 +164,50 @@ for c in "${CASES[@]}"; do
 		fail=1
 	fi
 done
+
+# The settings behind the Config Guard (T30). Each case has its own log, read after the commands that the plugin leaves
+# in the background one second later (network and Wi-Fi reload) have run. label|method|arguments
+GUARDED=(
+	"guard-guest-on|configureGuestSsid|{\"band\":\"5g\",\"enabled\":true,\"ssid\":\"Guests\",\"key\":\"guest-key-1\",\"isolate\":true,\"vlanid\":30}"
+	"guard-guest-off|configureGuestSsid|{\"band\":\"24g\",\"enabled\":false}"
+	"guard-dns|setLanDns|{\"dns\":\"9.9.9.9 1.1.1.1\"}"
+	"guard-tuning|setWifiTuning|{\"dtim_period\":3,\"bss_transition\":true}"
+	"guard-steering|setBandSteering|{\"enable\":true,\"en_btm\":true,\"lrssi_5\":-70,\"lrssi_2\":-65,\"rssi_delta\":6}"
+	"guard-https|setHttpsRedirect|{\"enabled\":true}"
+	"guard-ssid-wpa2|setPrimarySsid|{\"band\":\"5g\",\"ssid\":\"Home\",\"encryption\":\"psk2-aes\",\"key\":\"secret-key-1\",\"hidden\":false,\"isolate\":true,\"maxassoc\":40}"
+	"guard-ssid-wpa3|setPrimarySsid|{\"band\":\"24g\",\"ssid\":\"Home\",\"encryption\":\"psk3-mixed-aes\",\"key\":\"secret-key-1\"}"
+	"guard-ssid-open|setPrimarySsid|{\"band\":\"24g\",\"ssid\":\"Open\",\"encryption\":\"none\"}"
+	"guard-radio-5g|setRadioConfig|{\"band\":\"5g\",\"channel\":\"100\",\"htmode\":\"VHT80\",\"txpower\":15,\"country\":\"FR\"}"
+	"guard-radio-auto|setRadioConfig|{\"band\":\"24g\",\"channel\":\"auto\",\"htmode\":\"auto\",\"country\":\"FR\"}"
+	"guard-mac-allow|setMacFilter|{\"section\":\"radio1_0\",\"mode\":\"allow\",\"macs\":\"$STA5 $STA2\"}"
+	"guard-mac-off|setMacFilter|{\"section\":\"radio1_0\",\"mode\":\"disabled\",\"macs\":\"\"}"
+	"guard-lan-static|setLanConfig|{\"proto\":\"static\",\"ipaddr\":\"192.168.77.2\",\"netmask\":\"255.255.255.0\",\"gateway\":\"192.168.77.1\",\"dns\":\"9.9.9.9\"}"
+	"guard-lan-dhcp|setLanConfig|{\"proto\":\"dhcp\"}"
+	"guard-ipv6-static|setIpv6Config|{\"mode\":\"static\",\"ip6addr\":\"fd00:7::2/64\",\"ip6gw\":\"fd00:7::1\"}"
+	"guard-ipv6-off|setIpv6Config|{\"mode\":\"disabled\"}"
+	"guard-mode-ap|setDeviceMode|{\"mode\":\"ap\",\"lan_proto\":\"static\",\"lan_ip\":\"192.168.77.3\",\"lan_mask\":\"255.255.255.0\"}"
+	"guard-vlan-on|setQvlanConfig|{\"enabled\":true,\"lan0_trunkflag\":true,\"lan0_vlanid\":1,\"lan1_trunkflag\":false,\"lan1_vlanid\":20,\"vlanlist\":\"1 20 30\",\"mgr_vlan\":1,\"pvid\":1,\"ssid_vlans\":{\"radio1_1\":30}}"
+	"guard-vlan-off|setQvlanConfig|{\"enabled\":false}"
+)
+echo 1 > "$STOCK/$(key 'uci -q get firewall.@zone[0].name').rc"	# no firewall zone: the fake uci never fails by itself
+for c in "${GUARDED[@]}"; do
+	label=${c%%|*}; c=${c#*|}; meth=${c%%|*}; args=${c#*|}
+	rm -rf /tmp/i29_* /etc/i29pro_* /etc/i29_rollback*
+	log=/tmp/log.$label; : > "$log"
+	echo "$args" | I29_FAKE_LOG=$log lua5.1 "$PLUGIN" call "$meth" 2>&1 | lua5.1 -e "$NORM" > "$OUT/$label.json"
+	sleep 1.6
+	grep -v '^i29fake\|^logger' "$log" > "$OUT/$label.log"
+	if [ -n "$WRITE_GOLDEN" ]; then
+		cp "$OUT/$label.json" "$OUT/$label.log" "$FIX/stock-golden/"
+	elif [ -s "$OUT/$label.log" ] && cmp -s "$OUT/$label.json" "$FIX/stock-golden/$label.json" && cmp -s "$OUT/$label.log" "$FIX/stock-golden/$label.log"; then
+		echo "  ok   $label"
+	else
+		echo "  FAIL $label"
+		diff "$FIX/stock-golden/$label.json" "$OUT/$label.json" | head -5
+		diff "$FIX/stock-golden/$label.log" "$OUT/$label.log" | head -10
+		fail=1
+	fi
+done
 [ -n "$WRITE_GOLDEN" ] && { echo "golden written to $FIX/stock-golden"; exit 0; }
 
 # ---- 2. 6.12 --------------------------------------------------------------------------------

@@ -151,8 +151,8 @@ Both images carry `/pro/`: package `i29-pro` ([`pro/`](pro/)), made from `luci-a
 `nixio`, `jsonc`, `uhttpd` and `rpcd` of OpenWrt 25.12. [`pro612_stack_it.sh`](../../tests/integration/pro612_stack_it.sh) runs it on a real
 OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, and what sysupgrade keeps (the 2FA secret among others).
 `i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
-answer with the plugin's. **Not in it yet:** band steering (T29), the settings behind the Config Guard (T30),
-the LED meanings of the stock image (the LEDs keep their stock names).
+answer with the plugin's. The settings of /pro/ are translated for 25.12 and checked by OpenWrt's own
+programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). **Not in it yet:** band steering (T29), the LED meanings of the stock image (the LEDs keep their stock names).
 
 [`files/`](files/) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 

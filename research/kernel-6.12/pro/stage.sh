@@ -28,6 +28,27 @@ cat > "$dst/www/index.html" <<'EOF'
 EOF
 chmod 644 "$dst/www/index.html"
 
+# Marks the backups made here: their settings do not fit the stock system, nor the other way round.
+echo owrt > "$dst/etc/i29pro_platform"
+chmod 644 "$dst/etc/i29pro_platform"
+# VLAN settings of /pro/, same file as on the stock system. Off. Present from the start, so that the Config Guard
+# has something to go back to.
+mkdir -p "$dst/etc/config"
+cat > "$dst/etc/config/vlan" <<'EOF'
+config vlan 'global'
+	option enable '0'
+	option lan0_trunkflag '1'
+	option lan0_vlanid '1'
+	option lan1_trunkflag '0'
+	option lan1_vlanid '1'
+	option trunk_port 'lan0'
+
+config vlan 'mgr_vlan'
+	option vlanid '1'
+	option pvid '1'
+EOF
+chmod 644 "$dst/etc/config/vlan"
+
 # Kept by sysupgrade. Without this an upgrade would drop the 2FA secret, and with it the second factor, without a word.
 mkdir -p "$dst/lib/upgrade/keep.d"
 cat > "$dst/lib/upgrade/keep.d/i29-pro" <<'EOF'

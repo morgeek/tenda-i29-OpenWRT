@@ -112,11 +112,29 @@ fake OpenWrt 25.12 (ubus, nl80211, sysfs, nftables) 37 checks pass; the nftables
 device, conntrack offload counts, fw4 rate limits, channel load from the survey. What 6.12 does not count (airtime per client, SNR, probe answers,
 disconnections) is left out of the answer, not shown as 0.
 
-Still on the stock side only: the Config Guard helper (now also removes `bridge i29_pause` and `lan0.*`/`lan1.*` VLAN devices,
-still restarts `steerd`), and the 14 methods that write stock `wireless`/`vlan` options.
+### Settings behind the Config Guard (T30, 2026-12-17)
+
+`/pro/` keeps the stock values; the plugin translates them when it writes and when it reads. Written as they are, several would have left the
+i29 without Wi-Fi on 6.12.
+
+| Setting | Stock | 25.12 |
+|---|---|---|
+| Encryption | `psk2-aes`, `psk3-mixed-aes`, `psk3-aes` | `psk2+ccmp`, `sae-mixed`, `sae`. Unknown names give an SSID without a key |
+| Channel width | `VHT80`, `auto` | `HE80`; `auto` = 20 MHz at 2.4 GHz, 80 MHz at 5 GHz |
+| MAC filter | `macfilter_en`, `Disabled` | `macfilter` = `allow` or `deny`, absent otherwise. Any other value is refused and the radio stays off |
+| 802.11v | `bss_transition` | Same, but needs the full hostapd: the image now has `wpad-mbedtls` instead of `wpad-basic-openssl`, which also removes OpenSSL (6.5 MB before compression) |
+| Guest SSIDs | Sections always there | Created when first used |
+| VLANs | `eth1.N` and `ebtables` by `qvlan.sh` | VLAN-aware bridge: `bridge-vlan` per VLAN, `lan` on the management VLAN, one interface per VLAN of an SSID |
+| IPv6 | Options of `lan` | Interface `lan6` on top of `lan` |
+| Router mode | `setDeviceMode` | Refused: the i29 stays an access point |
+| DHCP server | Off in access point mode | Same, and off from the first boot: OpenWrt would serve addresses on the home network as soon as `lan` has a fixed one |
+| Backups | | Marked with their system (`/etc/i29pro_platform`); one system refuses the other's |
+
+Tested with OpenWrt's own programs: schema and generator of `wifi-scripts`, `hostapd` reading the file, `netifd` on a real bridge, VLAN table read back.
+On the stock side, 20 recorded cases give the same answers and the same commands as before. **Left to check on the board:** VLANs and 160 MHz through the real drivers.
 
 ## Next
 
 1. ~~`i29prod`~~: done.
 2. Band steering on 6.12 (`setBandSteering`, `read_steering_cfg`): `usteer` or DAWN.
-3. The 14 Config Guard methods: check each stock option against OpenWrt 25.12 (`htmode` VHT/HE, `macfilter`, QVLAN on DSA).
+3. ~~The 14 Config Guard methods~~: done.

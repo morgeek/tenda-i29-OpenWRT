@@ -100,7 +100,8 @@ jobs:
             research/kernel-6.12/files/usr/libexec/i29-wifi-compat \
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
-            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh \
+            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh \
+            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point \
             tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
 
       - name: Check that Windows can check out every file

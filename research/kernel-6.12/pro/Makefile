@@ -23,6 +23,10 @@ define Package/i29-pro/description
  The /pro/ single page interface of the Tenda i29, its rpcd plugin and its telemetry service i29prod. Both detect Linux 6.12.
 endef
 
+define Package/i29-pro/conffiles
+/etc/config/vlan
+endef
+
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -std=gnu99 -Wall -Wno-unused-result \
 		-o $(PKG_BUILD_DIR)/i29prod $(PKG_BUILD_DIR)/i29prod.c $(TARGET_LDFLAGS) -lubus -lubox

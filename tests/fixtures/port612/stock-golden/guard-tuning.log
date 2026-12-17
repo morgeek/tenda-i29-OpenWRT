@@ -1,0 +1,6 @@
+uci set wireless.radio0_0.dtim_period=3
+uci set wireless.radio1_0.dtim_period=3
+uci set wireless.radio0_0.bss_transition=1
+uci set wireless.radio1_0.bss_transition=1
+uci commit wireless
+wifi reload

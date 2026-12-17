@@ -58,7 +58,7 @@ Then, for the first start of 6.12 (points 1 and 2 below):
 
 - **Processor temperature:** the port's driver is opened to the i29 (same register) and `i29-thermal` also acts on it, at 115 °C as the stock kernel.
 
-Next for the lead: T30 (settings behind the Config Guard), then T29 (band steering), unless an external agent takes them. Points 3 and 5 are done, except T29 and T30.
+Next for the lead: T29 (band steering), now possible since the image has the full hostapd. Points 3 and 5 are done, except T29.
 
 ### Where the lead stopped (2026-12-16, evening)
 
@@ -142,7 +142,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
 | T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
 | T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router |
-| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **open**, no router |
+| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **open**, needs a Mac (no router) |
