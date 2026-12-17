@@ -8,7 +8,7 @@
 					"getProcesses", "getDmesg", "getNetworkOverview",
 					"getFirewallOverview", "getSystemOverview", "getHardwareOverview",
 					"getRoamingEvents", "getStaDetails", "getRadioAdvanced",
-					"getTotpStatus", "getAuditLog", "auditClientsHe", "getConfigDiff"
+					"getTotpStatus", "getAuditLog", "auditClientsHe", "getConfigDiff", "getMqtt"
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
@@ -29,7 +29,7 @@
 					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",
 					"steerStation", "csaSwitchChannel", "setTxPowerLimit", "setCpuProfile",
 					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors", "saveConfigBaseline",
-					"scanRf", "pollFleetPeers"
+					"scanRf", "pollFleetPeers", "setMqtt", "testMqtt", "mqttAction"
 				]
 			}
 		}

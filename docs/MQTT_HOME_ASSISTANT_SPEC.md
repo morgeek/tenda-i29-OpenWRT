@@ -1,6 +1,6 @@
 # MQTT 5 link to Home Assistant — specification (6.12 image)
 
-**Status: specification approved by the maintainer on 2026-12-17. Nothing is implemented yet, nothing runs on the router.**
+**Status: specification approved by the maintainer on 2026-12-17. Implemented on 2026-12-17 (daemon `src/i29-mqttd/`, rpcd methods, `/pro/` page, 6.12 package): proven on a PC against a real Mosquitto broker and ubusd (§11), not built by the 6.12 CI yet, never run on the router.** See §13 for what changed from the first draft.
 Written on 2026-12-17 from the maintainer's answers (three rounds of questions in the project thread). Proof level of everything below: *read* (repository and Home Assistant documentation), not emulated, not tested.
 
 ## 1. Decisions of the maintainer (2026-12-17)
@@ -167,13 +167,13 @@ Home Assistant **`event` entity** (MQTT `event` platform) on `i29/<id>/event`, `
 
 | Command | HA entity | Payload | Calls | Default |
 |---|---|---|---|---|
-| `led` | switch | `ON`/`OFF` | `i29pro setLedSchedule` | on |
-| `guest_wifi` | switch | `ON`/`OFF` | `i29pro configureGuestSsid` | on |
-| `radio_24`, `radio_5` | switch | `ON`/`OFF` | `i29pro setRadioConfig` | on |
-| `client_disconnect` | button per tracked client | `PRESS` | `hostapd.<if> del_client` (ban time 0) | on |
-| `client_block` | switch per tracked client | `ON`/`OFF` | `i29pro setMacFilter` | **off** |
-| `config_backup` | button | `PRESS` | `i29pro createBackup` | on |
-| `reboot` | button (`device_class: restart`) | `PRESS` | `i29pro rebootSystem` | **off** |
+| `led` | switch | `ON`/`OFF` | `i29pro haCommand` → `setLed` | on |
+| `guest_wifi` | switch | `ON`/`OFF` | `i29pro haCommand` → uci `radio0_1`/`radio1_1` + `wifi reload` | on |
+| `radio_24`, `radio_5` | switch | `ON`/`OFF` | `i29pro haCommand` → uci `radio0`/`radio1` + `wifi reload` | on |
+| `client_disconnect` | button per tracked client | `PRESS` | `i29pro haCommand` → `kickStation` | on |
+| `client_block` | switch per tracked client | `ON`/`OFF` | `i29pro haCommand` → paused MACs (pause / resume) | **off** |
+| `config_backup` | button | `PRESS` | `i29pro haCommand` → `i29-cfgbackup save` | on |
+| `reboot` | button (`device_class: restart`) | `PRESS` | `i29pro haCommand` → `rebootSystem` | **off** |
 
 Safety rules:
 - A command switched off in `/pro/` is **not published in discovery** and is refused if received anyway (`{"ok": false, "error": "disabled"}`).
@@ -194,13 +194,14 @@ Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-1
 
 ## 10. Size and packaging
 
-- New packages: `libmosquitto-nossl` (OpenWrt feed) + `i29-mqttd` (this repository, `src/i29-mqttd/`, built with the 6.12 toolchain), page and rpcd methods in `luci-app-i29-pro`.
+- New packages: `libmosquitto-nossl` (OpenWrt "packages" feed) + `i29-mqttd` (`research/kernel-6.12/mqttd/`: Makefile, procd init, default `/etc/config/i29mqtt` with `enabled 0`, mode 600), copied by `port/apply.sh`, in `DEVICE_PACKAGES` of both 6.12 images. Page and rpcd methods in `luci-app-i29-pro`.
+- The init script only starts the daemon under procd when `i29mqtt.main.enabled` is 1; otherwise it runs it once so that `/tmp/i29-mqttd.status` says "off" for `/pro/`. `setMqtt` restarts the service.
 - Budget: **under 100 KiB on `/overlay`** for the three together, to be measured by the CI like PR 25 (table of package sizes) before merge. RAM target: under 2 MiB resident.
 
 ## 11. Tests (before anything reaches the router)
 
-1. Unit tests of payload building (discovery, state, events) against fixtures, like `src/i29prod/test_i29prod.c`.
-2. Integration test in Docker: real Mosquitto broker + the fake 6.12 ubus of `tests/integration/port612_fake.sh`; check connect, Will, retained discovery, `homeassistant/status` republish, every command enabled / disabled, MQTT 5 expiry and response topic.
+1. **Done**: `make -C src/i29-mqttd check`, unit tests of the core (discovery, state, trackers, events, command checks) under ASan/UBSan. `tests/test_rpcd_mqtt.lua`: rpcd methods (validation, password never returned, command switches re-checked). CI job `mqttd` and `validate`.
+2. **Done, on a PC (not Docker)**: `tests/integration/mqttd_it.sh`, real Mosquitto 2.0 with login + ACL and a real ubusd with fake `i29prod`/`i29pro` objects (`tests/integration/mqttd/fake_ubus.c`): connect, Will, retained discovery, `homeassistant/status` republish, commands enabled / disabled / retained, MQTT 5 expiry and response topic, `-T` test, SIGUSR1 / SIGUSR2. Also run under ASan with no report.
 3. Discovery payloads loaded into a throw-away Home Assistant container; check entity count, device merge by MAC, removal.
 4. Fuzz of the command parser (`tests/fuzz/`).
 5. Only then, a RAM trial on the i29 with the usual auto-revert, with the maintainer's go-ahead.
@@ -208,3 +209,16 @@ Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-1
 ## 12. Out of scope (for now)
 
 TLS and client certificates (later option), firmware update from Home Assistant (refused), anything on the Tenda 4.9 system, a bridge to the NAS broker.
+
+## 13. Implementation notes (2026-12-17)
+
+What the code does where the first draft was vague or different:
+
+- **Events are found by comparing snapshots** of `i29prod getFast` and `i29pro haState` every 5 s (no ubus subscription yet), so an event can arrive up to 5 s late. `unknown_client` compares with `/etc/i29pro_known_macs`; `thermal` fires at 105 °C (10 °C under the passive trip).
+- **Commands go through one rpcd method, `i29pro haCommand`**, which checks the `/pro/` switches again before acting and writes the `/pro/` journal. HA commands do **not** arm the 60 s config guard of `/pro/`: they are single, small changes.
+- **Response topics must be under the base topic** (`i29/...`): the ACL of the HA account only lets the router write there. Replies without a response topic go to `<command topic>/result`.
+- Commands are subscribed with *no local* and *retain as published*; a retained or empty command is ignored, so a stale retained `reboot` can never fire at connect.
+- While the broker is unreachable, up to 50 events wait in memory (with their 5 min expiry); measurements are not queued.
+- Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
+- The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
+

@@ -32,6 +32,13 @@ cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 
+# i29-mqttd, the MQTT 5 link to Home Assistant (docs/MQTT_HOME_ASSISTANT_SPEC.md), in both images. Needs
+# libmosquitto-nossl from the "packages" feed.
+mkdir -p "$port/package/i29-mqttd/files" "$port/package/i29-mqttd/src"
+cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqttd/core.h" "$port/package/i29-mqttd/src/"
+cp "$k/mqttd/Makefile" "$port/package/i29-mqttd/"
+cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/package/i29-mqttd/files/"
+
 # usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
 mkdir -p "$port/package/usteer"
 cp -R "$k/usteer/." "$port/package/usteer/"

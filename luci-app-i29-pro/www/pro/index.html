@@ -77,6 +77,7 @@
         <div class="nav-grp" data-i18n="nav_grp_system">System</div>
         <button type="button" class="nav-btn" data-tab="system"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M9.5 1.5l.6 1.5c.4.2.8.4 1.2.7l1.5-.5 1.1 1.9-1.1 1c.1.4.1.9 0 1.4l1.1 1-1.1 1.9-1.5-.5c-.4.3-.8.5-1.2.7l-.6 1.5H6.5l-.6-1.5c-.4-.2-.8-.4-1.2-.7l-1.5.5-1.1-1.9 1.1-1c-.1-.4-.1-.9 0-1.4l-1.1-1 1.1-1.9 1.5.5c.4-.3.8-.5 1.2-.7l.6-1.5h3zM8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg><span data-i18n="tab_system">System &amp; Startup</span></button>
         <button type="button" class="nav-btn" data-tab="security"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1a3.5 3.5 0 00-3.5 3.5V6H3v8.5h10V6h-1.5V4.5A3.5 3.5 0 008 1zm-2 5V4.5a2 2 0 114 0V6H6z"/></svg><span data-i18n="tab_security">Admin &amp; Security</span></button>
+        <button type="button" class="nav-btn" data-tab="homeassistant"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1.2l6.6 5.6V14.6a.4.4 0 01-.4.4h-4V11a2.2 2.2 0 00-4.4 0v4h-4a.4.4 0 01-.4-.4V6.8L8 1.2z"/></svg><span data-i18n="tab_homeassistant">Home Assistant</span></button>
       </nav>
       <div class="side-foot">
         <button id="wizard-open-btn" type="button" class="side-link side-btn" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
@@ -1299,6 +1300,108 @@
               <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
             </article>
           </div>
+        </section>
+
+        <section id="tab-homeassistant" aria-label="Home Assistant" data-i18n-aria="tab_homeassistant" hidden>
+          <article id="ha-hero" class="card ha-hero" data-state="off">
+            <div class="ha-hero-main">
+              <div class="ha-orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5l9 7.6V21a.5.5 0 01-.5.5h-5.6v-5.2a2.9 2.9 0 00-5.8 0v5.2H3.5A.5.5 0 013 21V10.1l9-7.6z"/></svg></div>
+              <div class="ha-hero-text">
+                <h2 data-i18n="ha_title">Home Assistant</h2>
+                <p id="ha-state-line" class="ha-state-line"><i class="ha-dot" aria-hidden="true"></i><span id="ha-state-txt" data-i18n="ha_st_off">Off</span></p>
+                <p id="ha-broker-line" class="muted ha-sub">—</p>
+              </div>
+              <label class="sw ha-master" for="ha-enabled">
+                <input id="ha-enabled" type="checkbox" role="switch">
+                <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+                <span class="sr-only" data-i18n="ha_master">Link to Home Assistant</span>
+              </label>
+            </div>
+            <div class="ha-stats">
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_since">Connected for</span><strong id="ha-k-since">—</strong></div>
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_sent">Messages sent</span><strong id="ha-k-sent">—</strong></div>
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_trackers">Devices tracked</span><strong id="ha-k-trackers">—</strong></div>
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_last">Last message</span><strong id="ha-k-last">—</strong></div>
+            </div>
+            <p id="ha-not-installed" class="ha-note" hidden data-i18n="ha_not_installed">The link needs the Linux 6.12 image of the i29 (i29-mqttd). Nothing is sent from this system.</p>
+          </article>
+
+          <div id="ha-subtabs" class="subtabs" role="tablist" aria-label="Home Assistant sections" data-i18n-aria="aria_ha_subtabs">
+            <button id="hsub-tab-conn" type="button" class="subtab" role="tab" aria-selected="true" aria-controls="hsub-panel-conn" tabindex="0" data-i18n="hsub_conn">Connection</button>
+            <button id="hsub-tab-clients" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-clients" tabindex="-1" data-i18n="hsub_clients">Devices &amp; data</button>
+            <button id="hsub-tab-events" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-events" tabindex="-1" data-i18n="hsub_events">Events</button>
+            <button id="hsub-tab-cmds" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-cmds" tabindex="-1" data-i18n="hsub_cmds">Controls</button>
+            <button id="hsub-tab-live" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-live" tabindex="-1" data-i18n="hsub_live">Live</button>
+          </div>
+
+          <form id="ha-form" class="ha-form" autocomplete="off">
+            <div id="hsub-panel-conn" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-conn">
+              <h3 class="set-title" data-i18n="ha_g_broker">Broker (Mosquitto add-on)</h3>
+              <div class="set-group">
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_host">Address</span><input id="ha-host" type="text" maxlength="128" inputmode="url" spellcheck="false" placeholder="192.168.1.20" data-i18n-placeholder="ha_host_ph"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_port">Port</span><input id="ha-port" type="number" min="1" max="65535" value="1883"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_user">User</span><input id="ha-user" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="i29"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_pass">Password</span><input id="ha-pass" type="password" maxlength="128" autocomplete="new-password" placeholder="Unchanged" data-i18n-placeholder="ha_pass_ph"></label>
+                <div class="set-row set-row-act">
+                  <span id="ha-test-res" class="ha-test-res muted" aria-live="polite"></span>
+                  <button id="ha-test-btn" type="button" class="btn btn-sm" data-i18n="ha_test">Test connection</button>
+                </div>
+              </div>
+              <p class="set-foot" data-i18n="ha_broker_foot">MQTT 5 in clear on your LAN (port 1883). In the Mosquitto add-on, give this login access to i29/# and homeassistant/# only. The password stays on the router.</p>
+
+              <h3 class="set-title" data-i18n="ha_g_device">This router in Home Assistant</h3>
+              <div class="set-group">
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_name">Name</span><input id="ha-name" type="text" maxlength="48" value="Tenda i29"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_int_fast">Measurements every</span><span class="set-unit"><input id="ha-int-fast" type="number" min="10" max="3600" value="30"><span class="muted">s</span></span></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_int_slow">Slow facts every</span><span class="set-unit"><input id="ha-int-slow" type="number" min="60" max="86400" value="300"><span class="muted">s</span></span></label>
+              </div>
+              <p class="set-foot" data-i18n="ha_device_foot">Events always go out within 5 seconds. If the router stops, Home Assistant shows it as unavailable.</p>
+            </div>
+
+            <div id="hsub-panel-clients" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-clients" hidden>
+              <h3 class="set-title" data-i18n="ha_g_presence">Presence of Wi-Fi devices</h3>
+              <div class="set-group">
+                <div class="set-row">
+                  <span class="set-lbl" data-i18n="ha_trackers">Track</span>
+                  <div class="seg" role="radiogroup" aria-label="Track" data-i18n-aria="ha_trackers">
+                    <label><input type="radio" name="ha-trackers" value="all" checked><span data-i18n="ha_tr_all">All</span></label>
+                    <label><input type="radio" name="ha-trackers" value="allowlist"><span data-i18n="ha_tr_allow">Chosen</span></label>
+                    <label><input type="radio" name="ha-trackers" value="off"><span data-i18n="ha_tr_off">None</span></label>
+                  </div>
+                </div>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_away">Away after</span><span class="set-unit"><input id="ha-away" type="number" min="30" max="3600" value="180"><span class="muted">s</span></span></label>
+              </div>
+              <p class="set-foot" data-i18n="ha_merge_foot">Each device is matched by its MAC address: when Home Assistant already knows it (ESPHome, Shelly, bulbs…), presence is added to that device. Phones and computers use a private address and appear as new devices.</p>
+              <div class="set-group" id="ha-client-list" aria-live="polite"></div>
+            </div>
+
+            <div id="hsub-panel-events" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-events" hidden>
+              <h3 class="set-title" data-i18n="ha_g_events">Sent to Home Assistant as events</h3>
+              <div class="set-group" id="ha-events"></div>
+              <p class="set-foot" data-i18n="ha_events_foot">Use them as triggers in automations (entity “Event” of the router).</p>
+            </div>
+
+            <div id="hsub-panel-cmds" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-cmds" hidden>
+              <h3 class="set-title" data-i18n="ha_g_cmds">What Home Assistant may do</h3>
+              <div class="set-group" id="ha-cmds"></div>
+              <p class="set-foot" data-i18n="ha_cmds_foot">At most one action per second and one restart per 10 minutes. The last Wi-Fi radio can never be switched off. Every action is written in the audit log.</p>
+            </div>
+
+            <div id="hsub-panel-live" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-live" hidden>
+              <h3 class="set-title" data-i18n="ha_g_live">Last messages</h3>
+              <div class="set-group" id="ha-live"><div class="set-row muted" data-i18n="ha_live_none">Nothing sent yet.</div></div>
+              <h3 class="set-title" data-i18n="ha_g_tools">Tools</h3>
+              <div class="set-group">
+                <div class="set-row"><span class="set-lbl"><span data-i18n="ha_republish">Send the discovery again</span><small class="muted" data-i18n="ha_republish_sub">After renaming entities or restoring Home Assistant</small></span><button id="ha-republish-btn" type="button" class="btn btn-sm" data-i18n="ha_republish_btn">Send</button></div>
+                <div class="set-row"><span class="set-lbl"><span data-i18n="ha_remove">Remove from Home Assistant</span><small class="muted" data-i18n="ha_remove_sub">Deletes every entity of the router, then switches the link off</small></span><button id="ha-remove-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ha_remove_btn">Remove</button></div>
+              </div>
+            </div>
+
+            <div class="ha-savebar">
+              <span id="ha-dirty" class="muted" hidden data-i18n="ha_unsaved">Unsaved changes</span>
+              <button id="ha-save-btn" type="submit" class="btn btn-primary" data-i18n="ha_save">Save</button>
+            </div>
+          </form>
         </section>
       </main>
     </div>
