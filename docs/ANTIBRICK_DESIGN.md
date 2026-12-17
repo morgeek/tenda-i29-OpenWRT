@@ -127,7 +127,7 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
 
 ### The main image (`tenda_i29-guard`)
 
-Same kernel and packages as `tenda_i29`, plus `i29-bootstate`. Its device tree is `grx500_tenda_i29-guard.dts`, so the board name is
+Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (below). Its device tree is `grx500_tenda_i29-guard.dts`, so the board name is
 `tenda,i29-guard` and a sysupgrade image of the factory layout is refused. In it:
 
 - **Network:** the i29 stays an access point. Both sockets (`lan0` = LAN0/PoE, `lan1` = LAN1) are in `br-lan`, which takes its address by
@@ -137,6 +137,9 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`. Its device tree i
 - **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
 - **sysupgrade:** writes `firmware` (0x410000 to the end) on `tenda,i29-guard` only, and refuses on any other board.
 - **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
+- **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`
+  and its add-ons. `dnsmasq` and `odhcpd` stay (maintainer, 2026-12-17): small, and needed for a router mode; their DHCP is off in
+  access point mode. The research CI lists the packages of the main image by size in its summary, and fails if `ppp` comes back.
 
 `test_main_image.py`, run by the research CI on the image it has just built:
 
