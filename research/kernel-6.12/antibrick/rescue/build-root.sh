@@ -16,7 +16,7 @@ while read -r link; do ln -sf /bin/busybox "$out/$link"; done < "$2"
 for a in dropbear dropbearkey scp; do ln -sf dropbearmulti "$out/bin/$a"; done
 ln -sf /bin/scp "$out/usr/bin/scp"
 install -m 755 "$here/init" "$out/init"
-install -m 755 "$here/i29-flash" "$here/../i29-state" "$out/sbin/"
+install -m 755 "$here/i29-flash" "$here/../i29-state" "$here/../i29-cfgbackup" "$out/sbin/"
 install -m 755 "$here/udhcpc.sh" "$here/net.sh" "$out/etc/"
 mkdir -p "$out/lib/firmware/lantiq"
 [ "$(wc -c < "$fw")" -eq 65536 ] || { echo "$fw: 65536 bytes expected" >&2; exit 1; }	# the driver refuses any other size
@@ -26,6 +26,6 @@ echo 'root:x:0:' > "$out/etc/group"
 echo '/bin/sh' > "$out/etc/shells"
 cat > "$out/etc/profile" <<'P'
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin PS1='i29-rescue# '
-echo "i29 rescue system. i29-state status | i29-flash <image> <sha256> | reboot"
+echo "i29 rescue system. i29-state status | i29-cfgbackup status | i29-flash <image> <sha256> [nosettings] | reboot"
 P
 echo 'nod /dev/console 0600 0 0 c 5 1' > "$out.list"

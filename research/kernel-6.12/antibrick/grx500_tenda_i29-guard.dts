@@ -38,11 +38,18 @@
 		reg = <0x400000 0x010000>;
 	};
 
-	/* Kernel, rootfs and /overlay share everything up to the end of the flash, without a gap: mtdsplit puts each one
+	/* Kernel, rootfs and /overlay share everything up to the settings backup, without a gap: mtdsplit puts each one
 	 * right after the other. The factory "res" partition was only another name for the end of its /overlay. */
 	partition@410000 {
 		compatible = "denx,uimage";
 		label = "firmware";
-		reg = <0x410000 0xbf0000>;
+		reg = <0x410000 0xbd0000>;
+	};
+
+	/* Two 64 KiB slots for a copy of the settings, outside /overlay: a broken /overlay or a main system written again from
+	 * the rescue system does not lose them (i29-cfgbackup). */
+	partition@fe0000 {
+		label = "cfgbackup";
+		reg = <0xfe0000 0x020000>;
 	};
 };

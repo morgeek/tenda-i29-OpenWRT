@@ -1,4 +1,4 @@
-# Same router with the boot guard (antibrick/): the main system starts at 0x410000, may use the rest of the flash, and its
+# Same router with the boot guard (antibrick/): the main system starts at 0x410000, may use the flash up to the settings backup (0xfe0000), and its
 # kernel may be up to 4 MiB. Kept apart from xrx500-tenda_i29.mk; port/apply.sh appends both to the port and copies both .dts.
 # Built by the research CI, which starts its kernel through the guard under the real U-Boot (test_main_image.py).
 # i29-bootstate: i29-state and i29-confirm, without which the third boot would start the rescue system.
@@ -9,7 +9,7 @@ define Device/tenda_i29-guard
   $(Device/tenda_i29)
   DEVICE_VARIANT := V1.0-guard
   DEVICE_DTS := grx500_tenda_i29-guard
-  IMAGE_SIZE := 12224k
+  IMAGE_SIZE := 12096k
   DEVICE_PACKAGES += i29-bootstate -ppp -ppp-mod-pppoe
   SUPPORTED_DEVICES := tenda,i29-guard
 endef

@@ -288,8 +288,8 @@ jobs:
           GU=$(ls "$OUT"/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
           if [ -n "$GU" ]; then
             sz=$(stat -c %s "$GU")
-            echo "| guard layout sysupgrade (main system) | $sz | 12224 KiB ($(pct "$sz" 12517376)) | flash 0x410000..end, behind the boot guard |" >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice title=i29 main image, guard layout::$sz B = $(pct "$sz" 12517376) of the 12,224 KiB main area"
+            echo "| guard layout sysupgrade (main system) | $sz | 12096 KiB ($(pct "$sz" 12386304)) | flash 0x410000..0xfe0000, behind the boot guard |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 main image, guard layout::$sz B = $(pct "$sz" 12386304) of the 12,096 KiB main area"
           else
             echo "| guard layout sysupgrade | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=i29 main image, guard layout::not built"

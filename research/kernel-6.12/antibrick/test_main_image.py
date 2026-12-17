@@ -75,7 +75,7 @@ end = (root + used + BLOCK - 1) // BLOCK * BLOCK
 check(MAIN[end:end + 4] == b"\xde\xad\xc0\xde", "end marker after the root file system: /overlay starts empty")
 part = mk.main_part(MAIN)
 check(len(part) <= L["MAIN_INSTALL_MAX"], "first installation: %d of %d KiB" % (len(part) // 1024, L["MAIN_INSTALL_MAX"] // 1024))
-overlay = 0x1000000 - L["MAIN_OFF"] - len(part) + BLOCK
+overlay = L["CFG_OFF"] - L["MAIN_OFF"] - len(part) + BLOCK
 print("  /overlay after a first installation: %d KiB (JFFS2, before compression)" % (overlay // 1024))
 meta = metadata(MAIN)
 devices = ((meta or {}).get("supported_devices")) or []
@@ -125,11 +125,12 @@ for path, props in tree.items():
         parts[props["label"].rstrip(b"\0").decode()] = (off, size, "read-only" in props, props.get("compatible", b"").rstrip(b"\0"))
 print("  partitions: " + ", ".join("%s %#x+%#x%s" % (n, p[0], p[1], " ro" if p[2] else "") for n, p in sorted(parts.items(), key=lambda x: x[1][0])))
 want = {"guard": (L["GUARD_OFF"], L["GUARD_SIZE"]), "rescue": (L["RESCUE_OFF"], L["RESCUE_SIZE"]),
-        "bootstate": (L["STATE_OFF"], L["STATE_SIZE"]), "firmware": (L["MAIN_OFF"], 0x1000000 - L["MAIN_OFF"])}
+        "bootstate": (L["STATE_OFF"], L["STATE_SIZE"]), "firmware": (L["MAIN_OFF"], L["CFG_OFF"] - L["MAIN_OFF"]),
+        "cfgbackup": (L["CFG_OFF"], L["CFG_SIZE"])}
 for name, (off, size) in want.items():
     check(parts.get(name, (None, None))[:2] == (off, size), "%s at %#x, %#x bytes (layout.h)" % (name, off, size))
 check(parts.get("firmware", (0, 0, 0, b""))[3] == b"denx,uimage", "firmware split by mtdsplit (denx,uimage): kernel, rootfs, rootfs_data")
-check(all(p[2] for n, p in parts.items() if n not in ("bootstate", "firmware")), "everything below 4 MiB is read-only for Linux")
+check(all(p[2] for n, p in parts.items() if n not in ("bootstate", "firmware", "cfgbackup")), "everything below 4 MiB is read-only for Linux")
 check("res" not in parts and all(p[0] + p[1] <= 0x1000000 for p in parts.values()), "no factory 'res' partition, nothing past 16 MiB")
 
 
@@ -168,7 +169,10 @@ if listing is not None:
               "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
               "/usr/sbin/i29-thermal", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)
-    for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd", "i29prod"):
+    # Settings backup outside /overlay (T35)
+    for f in ("/usr/sbin/i29-cfgbackup", "/etc/uci-defaults/10-i29-cfgbackup"):
+        check(f in names, f)
+    for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd", "i29prod", "i29-cfgbackup"):
         check(any(re.fullmatch(r"/etc/rc\.d/S\d+" + s, n) for n in names), s + " enabled at boot")
     # An access point (T34): no PPPoE, its space is left to /overlay. dnsmasq and odhcpd stay, for a router mode.
     check("/usr/sbin/pppd" not in names, "/usr/sbin/pppd is not in the image")

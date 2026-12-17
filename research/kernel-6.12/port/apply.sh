@@ -20,10 +20,11 @@ fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
 cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"
 
-# Boot attempts shared with the guard: i29-state and i29-confirm, in the guard image only (DEVICE_PACKAGES)
+# Boot attempts shared with the guard (i29-state, i29-confirm) and the settings backup (i29-cfgbackup), in the guard image only
 mkdir -p "$port/package/i29-bootstate/files"
 cp "$k/antibrick/main/Makefile" "$port/package/i29-bootstate/"
-cp "$k/antibrick/i29-state" "$k/antibrick/main/i29-confirm.init" "$port/package/i29-bootstate/files/"
+cp "$k/antibrick/i29-state" "$k/antibrick/i29-cfgbackup" "$k/antibrick/main/i29-confirm.init" "$k/antibrick/main/i29-cfgbackup.init" \
+	"$k/antibrick/main/10-i29-cfgbackup.uci-defaults" "$port/package/i29-bootstate/files/"
 
 # The /pro/ interface and its back end, in both images (DEVICE_PACKAGES). Needs the "packages" and "luci" feeds for nixio and jsonc.
 mkdir -p "$port/package/i29-pro/files" "$port/package/i29-pro/src"
