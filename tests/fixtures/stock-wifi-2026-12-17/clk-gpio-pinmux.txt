@@ -1,0 +1,155 @@
+## clk_summary
+   clock                         enable_cnt  prepare_cnt        rate   accuracy   phase
+----------------------------------------------------------------------------------------
+ afeclk                                   1            1        8000          0 0  
+ VOICE_CLK                                0            0     8192000          0 0  
+ gate_pcie2                               0            0           0          0 0  
+ gate_pcie1                               1            1           0          0 0  
+ gate_pcie0                               1            1           0          0 0  
+ gate_gswip                               1            1           0          0 0  
+ gate_usb1                                0            0           0          0 0  
+ gate_pae                                 1            1           0          0 0  
+ gate_tdm                                 0            0           0          0 0  
+ gate_mpe                                 0            0           0          0 0  
+ gate_toe                                 1            1           0          0 0  
+ gate_eip123                              0            0           0          0 0  
+ gate_eip97                               1            1           0          0 0  
+ gate_urt                                 2            2           0          0 0  
+ gate_gptc2                               0            0           0          0 0  
+ gate_gptc1                               1            1           0          0 0  
+ gate_gptc0                               1            1           0          0 0  
+ gate_sso                                 1            1           0          0 0  
+ gate_ebu                                 0            0           0          0 0  
+ gate_cbm                                 0            0           0          0 0  
+ gate_spi0                                1            1           0          0 0  
+ gate_spi1                                0            0           0          0 0  
+ gate_usb0                                0            0           0          0 0  
+ gate_dma0                                1            1           0          0 0  
+ gate_vcodec                              0            0           0          0 0  
+ gate_xbar7                               0            0           0          0 0  
+ gate_xbar6                               0            0           0          0 0  
+ gate_xbar3                               0            0           0          0 0  
+ gate_xbar2                               0            0           0          0 0  
+ gate_xbar1                               0            0           0          0 0  
+ gate_xbar0                               0            0           0          0 0  
+ osc40M                                   1            1    40000000          0 0  
+    lcpll3                                0            0  4000000000          0 0  
+       pcieclk                            0            0   100000000          0 0  
+    pll0b                                 0            0  2000000000          0 0  
+       cpu1clk                            0            0  1000000000          0 0  
+       ddrclk                             0            0   666666666          0 0  
+       gswipclk                           0            0   333333333          0 0  
+       paeclk                             0            0   250000000          0 0  
+    pll0a                                 1            1  2400000000          0 0  
+       cpu0clk                            0            0   600000000          0 0  
+          cpu                             0            0   600000000          0 0  
+       ssx4clk                            2            2   200000000          0 0  
+       ngiclk                             0            0   300000000          0 0  
+       cbmclk                             0            0   600000000          0 0  
+## gpio
+gpiochip2: GPIOs 424-447, parent: platform/16d00000.ssogpio, intel-sso-gpio:
+ gpio-424 (                    |?                   ) out hi    
+ gpio-425 (                    |?                   ) out hi    
+ gpio-426 (                    |usb0_vbus           ) out hi    
+ gpio-427 (                    |usb1_vbus           ) out lo    
+ gpio-428 (                    |?                   ) out hi    
+ gpio-429 (                    |?                   ) out hi    
+ gpio-430 (                    |?                   ) out hi    
+ gpio-431 (                    |?                   ) out hi    
+ gpio-432 (                    |?                   ) out hi    
+ gpio-433 (                    |?                   ) out hi    
+ gpio-434 (                    |?                   ) out hi    
+ gpio-435 (                    |?                   ) out hi    
+ gpio-436 (                    |?                   ) out lo    
+ gpio-437 (                    |?                   ) out lo    
+ gpio-438 (                    |?                   ) out lo    
+ gpio-439 (                    |?                   ) out hi    
+ gpio-440 (                    |?                   ) out lo    
+ gpio-441 (                    |?                   ) out lo    
+ gpio-442 (                    |?                   ) out hi    
+ gpio-443 (                    |?                   ) out hi    
+ gpio-444 (                    |?                   ) out hi    
+ gpio-445 (                    |?                   ) out hi    
+ gpio-446 (                    |?                   ) out hi    
+ gpio-447 (                    |?                   ) out hi    
+
+gpiochip1: GPIOs 448-479, parent: platform/16c80000.pinctrl, gpiochip1:
+ gpio-450 (                    |reset               ) in  hi    
+ gpio-451 (                    |?                   ) out hi    
+ gpio-452 (                    |?                   ) out lo    
+ gpio-459 (                    |reset               ) out hi    
+ gpio-477 (                    |reset               ) out hi    
+
+gpiochip0: GPIOs 480-511, parent: platform/16c80000.pinctrl, gpiochip0:
+## pinctrl
+16c80000.pinctrl
+pinctrl-devices
+pinctrl-handles
+pinctrl-maps
+== /sys/kernel/debug/pinctrl/16c80000.pinctrl/pinmux-pins
+Pinmux settings per pin
+Format: pin (name): mux_owner gpio_owner hog?
+pin 0 (io-0): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 1 (io-1): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 2 (io-2): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 3 (io-3): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 4 (io-4): 16d00000.ssogpio (GPIO UNCLAIMED) function led group led
+pin 5 (io-5): 16d00000.ssogpio (GPIO UNCLAIMED) function led group led
+pin 6 (io-6): 16d00000.ssogpio (GPIO UNCLAIMED) function led group led
+pin 7 (io-7): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 8 (io-8): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 9 (io-9): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 10 (io-10): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 11 (io-11): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 12 (io-12): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 13 (io-13): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 14 (io-14): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 15 (io-15): 16800000.spi (GPIO UNCLAIMED) function spi0_cs1 group spi0_cs1
+pin 16 (io-16): 16800000.spi (GPIO UNCLAIMED) function spi0 group spi0
+pin 17 (io-17): 16800000.spi (GPIO UNCLAIMED) function spi0 group spi0
+pin 18 (io-18): 16800000.spi (GPIO UNCLAIMED) function spi0 group spi0
+pin 19 (io-19): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 20 (io-20): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 21 (io-21): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 22 (io-22): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 23 (io-23): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 24 (io-24): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 25 (io-25): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 26 (io-26): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 27 (io-27): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 28 (io-28): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 29 (io-29): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 30 (io-30): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 31 (io-31): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 32 (io-32): 1a000000.gswitch (GPIO UNCLAIMED) function mdio_r group mdio_r
+pin 33 (io-33): 1a000000.gswitch (GPIO UNCLAIMED) function mdio_r group mdio_r
+pin 34 (io-34): (MUX UNCLAIMED) gpiochip1:450
+pin 35 (io-35): (MUX UNCLAIMED) gpiochip1:451
+pin 36 (io-36): (MUX UNCLAIMED) gpiochip1:452
+pin 37 (io-37): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 38 (io-38): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 39 (io-39): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 40 (io-40): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 41 (io-41): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 42 (io-42): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 43 (io-43): (MUX UNCLAIMED) gpiochip1:459
+pin 44 (io-44): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 45 (io-45): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 46 (io-46): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 47 (io-47): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 48 (io-48): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 49 (io-49): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 50 (io-50): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 51 (io-51): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 52 (io-52): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 53 (io-53): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 54 (io-54): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 55 (io-55): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 56 (io-56): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 57 (io-57): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 58 (io-58): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 59 (io-59): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 60 (io-60): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 61 (io-61): (MUX UNCLAIMED) gpiochip1:477
+pin 62 (io-62): (MUX UNCLAIMED) (GPIO UNCLAIMED)
+pin 63 (io-63): (MUX UNCLAIMED) (GPIO UNCLAIMED)
