@@ -82,7 +82,7 @@ One cold boot can give the U-Boot log on the serial line and the U-Boot behaviou
 
 1. Power **off** (unplug the injector).
 2. Solder a header or three wires on `J1`: pad 1 (GND) and the TX pad found above. **Nothing on pad 4 (3.3 V).** Solder the Pico side too.
-3. Pico 2: pin 3 (GND) to pad 1, **GP5 (RX, pin 7) to the i29's TX**. Leave GP4 (TX) unconnected: a key sent during the countdown stops the boot.
+3. Pico 2: pin 3 (GND) to pad 1, **GP5 (RX, pin 7) to the i29's TX**. Leave GP4 (TX) unconnected: ESC sent during the countdown stops the boot.
 
 ### 4.3 Power-on, listening only
 
@@ -141,6 +141,11 @@ Then:
    ```
    It puts `/overlay` back as saved and restarts. This case, onto an empty overlay after a factory reset, is covered by `tests/integration/overlay_guard_it.sh`, not yet on the real flash.
 4. Check: `ssh i29 true`, `/pro/` answers, then `sh /tmp/pro/tools/verify_on_device.sh` as usual.
+
+## If the serial console gives a readable log
+
+The next step is ready: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), the first start of Linux 6.12 from RAM. It writes nothing to flash. Only after part B has given `TEXT`
+and the backup says `READY`. It can wait for another day.
 
 ## What to send back
 

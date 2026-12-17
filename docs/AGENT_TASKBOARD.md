@@ -46,7 +46,15 @@ PRs #16 to #24 reviewed and merged together, with these corrections:
 
 The scripts of the bench session ([`BENCH_TESTS_2026-12-19.md`](BENCH_TESTS_2026-12-19.md)) were read line by line: they write neither flash nor registers.
 
-Next for the lead: the exact U-Boot commands of the UART session tried in the emulator, then the Ethernet PHY firmware and the watchdog (points 1 and 2 below). Points 3 and 5 are done, except T28 to T30 and T32.
+Then, for the first start of 6.12 (points 1 and 2 below):
+
+- **Procedure ready: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md).** Its commands run in the real U-Boot, emulated, way back to Tenda's system included. Only after a readable boot log on the serial line.
+- **The RAM test image could have written the flash:** OpenWrt's `mount_root done` formats the settings area when it does not recognise it. All its partitions are now read-only.
+- **Ethernet PHY firmware:** the port's file is byte for byte the one in the i29's U-Boot and in its stock system (SHA-256 `d8269703…`). Nothing to do.
+- **Watchdog:** neither U-Boot nor the first stage touches its registers, and 6.12 has no driver for it. It cannot interrupt the first start. A driver is wanted later, for the boot guard.
+- **Calibration:** extracted at boot from the read-only partition (PR #21).
+
+Next for the lead: T32 (the i29's own Wi-Fi firmware in a local image), the SoC temperature sensor (`grx500_hwmon` of the port refuses any board but the AX50), then the watchdog driver. Points 3 and 5 are done, except T28 to T30 and T32.
 
 ### Where the lead stopped (2026-12-16, evening)
 

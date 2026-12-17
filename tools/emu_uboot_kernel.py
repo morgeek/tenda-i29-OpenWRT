@@ -19,8 +19,6 @@ image = open(sys.argv[1], "rb").read()
 sys.argv = [sys.argv[0]] + sys.argv[2:3]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu_uboot_recovery as rec  # noqa: E402
-from unicorn import UC_HOOK_CODE  # noqa: E402
-from unicorn.mips_const import UC_MIPS_REG_GP, UC_MIPS_REG_PC  # noqa: E402
 
 LIMIT, LOADADDR = 0x200000, 0x800000
 size, load, entry = struct.unpack(">III", image[12:24])
@@ -30,27 +28,6 @@ print(f"uImage {64 + size:,} B of {LIMIT:,} B ({LIMIT - 64 - size:+,} B free), u
 if phys + len(raw) > LOADADDR:
     print(f"note: the unpacked kernel ends {phys + len(raw) - LOADADDR:,} B past {LOADADDR:#x}, over the compressed image")
 rec.check(64 + size <= LIMIT, "fits the fixed 2 MiB read of flash_flash")
-
-
-# On the board U-Boot first moves itself to the top of RAM. Do the same, with its own relocate_code():
-# at its link address (phys 0x400000) the unpacked kernel would overwrite it.
-eu = rec.eu
-NEW_BASE, LINK_GP = 0xA6000000, 0xA0443E40
-link_address, link_stubs = eu.A, eu.common_stubs
-
-
-def relocate(board):
-    eu.A = link_address
-    board.wr(eu.BASE, eu.D)                 # the emulator cleared .bss, which overlays the relocation table
-    board.u.hook_add(UC_HOOK_CODE, board._code, begin=NEW_BASE, end=NEW_BASE + 0x50000)
-    eu.A = lambda name: link_address(name) + NEW_BASE - eu.BASE
-    board.stub("board_init_r", lambda _e, _a: "STOP")
-    board.u.reg_write(UC_MIPS_REG_GP, LINK_GP)
-    board.call(link_address("relocate_code"), (rec.STACK, rec.GD, NEW_BASE))
-    if board.u.reg_read(UC_MIPS_REG_PC) != eu.A("board_init_r"):
-        raise SystemExit("relocation of U-Boot failed")
-    board.wr(eu.BASE, b"\0" * len(eu.D))     # nothing may still run from the old copy
-    link_stubs(board)
 
 
 def keep_kernel(board, _args):
@@ -65,7 +42,7 @@ def patched_init(self, flash, init=rec.Board.__init__):
     self.stub("boot_selected_os", keep_kernel)
 
 
-eu.common_stubs = relocate
+rec.relocate_every_board()
 rec.Board.__init__ = patched_init
 board = rec.power_on(kernel=image)
 rec.check(board.unpacked is not None, "U-Boot accepts the image and hands over to the kernel")

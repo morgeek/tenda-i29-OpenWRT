@@ -17,6 +17,7 @@ on:
       - 'research/kernel-6.12/port/**'
       - 'research/kernel-6.12/pro/**'
       - 'tools/emu_uboot*.py'
+      - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
   pull_request:
     branches: [fix/audit-p0]
@@ -27,6 +28,7 @@ on:
       - 'research/kernel-6.12/port/**'
       - 'research/kernel-6.12/pro/**'
       - 'tools/emu_uboot*.py'
+      - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
 
 jobs:
@@ -53,6 +55,8 @@ jobs:
           sh build.sh "$RUNNER_TEMP/out"
           "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
           "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
+      - name: Serial console session of docs/UART_RAM_BOOT.md, typed into the real U-Boot
+        run: timeout 1500 "$RUNNER_TEMP/venv/bin/python" tools/emu_uboot_ramboot.py
       - name: First installation, with power cuts
         working-directory: research/kernel-6.12/antibrick
         run: |

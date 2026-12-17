@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/tftp_serve.py tests/test_tftp_serve.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -82,6 +82,7 @@ jobs:
           python3 tests/test_ram_trial.py
           python3 tests/test_leds.py
           python3 tests/test_hwtest.py
+          python3 tests/test_tftp_serve.py
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             tools/hwtest/*.sh \

@@ -138,12 +138,8 @@ It produces sysupgrade and initramfs images, with their sizes as annotations. Th
 AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
 the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these images is the AX50's (gen6), not the i29's (gen6b).
 
-RAM boot test over TFTP (no flash write; needs the maintainer's env decision, see
-`docs/KERNEL_FEASIBILITY_G1.md`): put the `…-tenda_i29-initramfs-kernel.bin` on the TFTP server
-(`serverip=192.168.2.2` at a UART prompt; the environment in flash is ignored), connected to the **LAN1** socket (the one U-Boot brings up, [`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)), then
-`tftpboot 0x84000000 i29-initramfs.bin && bootm 0x84000000`. **Not** at `loadaddr` `0x80800000`:
-`bootm` unpacks to `0xa0020000` and does not reject an overlap. Keep every `.bin` outside the repo
-(AGENTS.md ground rule 1).
+RAM boot test over TFTP, with the serial console: [`docs/UART_RAM_BOOT.md`](../../docs/UART_RAM_BOOT.md). The CI types its commands into the real
+U-Boot, in an emulator, with the image it has just built. In the `tenda_i29` device tree every flash partition is read-only.
 
 ## Pro stack on 6.12
 

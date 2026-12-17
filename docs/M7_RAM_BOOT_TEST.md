@@ -12,6 +12,8 @@
 > - Losing the environment is **not** fatal: the stock kernel still boots, with the default MAC address.
 > - At a U-Boot prompt the addresses are `192.168.2.1` (router) and `192.168.2.2` (server), not `192.168.1.x`.
 >
+> **With a serial console, use [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) instead.**
+>
 > What remains to boot a test kernel from RAM: a UART console (`tftpboot 0x84000000 …` then `bootm`, no flash
 > write at all), or a kernel module that starts another kernel from Linux (not studied yet). The facts in §1
 > about `bootm`, load addresses and the LAN1 socket stay valid.

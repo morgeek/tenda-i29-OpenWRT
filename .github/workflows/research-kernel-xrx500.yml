@@ -308,6 +308,14 @@ jobs:
           { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
 
+      - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
+        run: |
+          IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
+          [ -n "$IR" ] || { echo "::error::no initramfs image for the RAM test"; exit 1; }
+          set -o pipefail
+          timeout 2400 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$IR" | tee "$RUNNER_TEMP/ram.txt"
+          { echo; echo "## RAM test image, serial console session (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/ram.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)

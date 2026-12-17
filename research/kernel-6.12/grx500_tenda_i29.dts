@@ -418,10 +418,16 @@
 				 * Alternative: fixed "kernel" @0x100000 size 0x200000 and
 				 * "rootfs" @0x300000 size 0xc00000 (see README).
 				 */
+				/*
+				 * read-only, and so are the partitions that mtdsplit makes out of it: this device tree
+				 * is for tests from RAM on a router that still runs Tenda's system. Without it, OpenWrt's
+				 * "mount_root done" would format rootfs_data if it did not recognise Tenda's overlay.
+				 */
 				partition@100000 {
 					compatible = "denx,uimage";
 					label = "firmware";
 					reg = <0x100000 0xe00000>;
+					read-only;
 				};
 
 				partition@f00000 {

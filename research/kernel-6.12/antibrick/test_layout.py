@@ -23,6 +23,7 @@ def partitions(text):
 
 
 base, guard = partitions(read("..", "grx500_tenda_i29.dts")), partitions(read("grx500_tenda_i29-guard.dts"))
+assert all(p[2] for p in base.values()), "RAM tests on Tenda's layout: every partition must be read-only"
 parts = {k: v for k, v in base.items() if k not in ("firmware", "res")}
 assert len(parts) == 4, parts
 parts.update(guard)

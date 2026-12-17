@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu_uboot as eu  # noqa: E402  (reads its inputs from sys.argv)
 from unicorn import UC_HOOK_CODE  # noqa: E402
 from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3,  # noqa: E402
-                                UC_MIPS_REG_K0, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP,
+                                UC_MIPS_REG_GP, UC_MIPS_REG_K0, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP,
                                 UC_MIPS_REG_T9, UC_MIPS_REG_V0)
 
 # Work area high in RAM (phys 0x0cxxxxxx): a full firmware image is loaded at 0x80800000.
@@ -62,6 +62,40 @@ def make_uimage(payload, corrupt=None):
     if corrupt:
         img[{"magic": 0, "header": 9, "data": len(img) - 3}[corrupt]] ^= 0x55
     return bytes(img)
+
+
+# On the board U-Boot first moves itself to the top of RAM. relocate_every_board() does the same, with its own
+# relocate_code(): at its link address (phys 0x400000) an unpacked kernel would overwrite it.
+NEW_BASE, LINK_GP = 0xA6000000, 0xA0443E40
+link_address, link_stubs = eu.A, eu.common_stubs
+
+
+def _relocate(board):
+    eu.A = link_address
+    board.wr(eu.BASE, eu.D)                 # the emulator cleared .bss, which overlays the relocation table
+    # One hook per replaced function, not one over all the code: unpacking a kernel then runs about 100 times faster.
+    hooked, stub = set(), board.stub
+
+    def stub_and_hook(name_or_addr, fn):
+        stub(name_or_addr, fn)
+        addr = eu.A(name_or_addr) if isinstance(name_or_addr, str) else name_or_addr
+        if NEW_BASE <= addr < NEW_BASE + 0x50000 and addr not in hooked:
+            hooked.add(addr)
+            board.u.hook_add(UC_HOOK_CODE, board._code, begin=addr, end=addr)
+            board.u.ctl_remove_cache(addr, addr + 4)
+    board.stub = stub_and_hook
+    eu.A = lambda name: link_address(name) + NEW_BASE - eu.BASE
+    board.stub("board_init_r", lambda _e, _a: "STOP")
+    board.u.reg_write(UC_MIPS_REG_GP, LINK_GP)
+    board.call(link_address("relocate_code"), (STACK, GD, NEW_BASE))
+    if board.u.reg_read(UC_MIPS_REG_PC) != eu.A("board_init_r"):
+        raise SystemExit("relocation of U-Boot failed")
+    board.wr(eu.BASE, b"\0" * len(eu.D))     # nothing may still run from the old copy
+    link_stubs(board)
+
+
+def relocate_every_board():
+    eu.common_stubs = _relocate
 
 
 class Board(eu.Emu):
