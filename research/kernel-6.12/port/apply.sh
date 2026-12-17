@@ -30,6 +30,16 @@ mkdir -p "$port/package/i29-pro/files"
 cp "$k/pro/Makefile" "$port/package/i29-pro/"
 sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
 
+# Watchdog of the SoC: driver, Kconfig entry, and on in the kernel configuration. Temperature sensor of the SoC: the port's
+# driver refuses any board but the AX50. Same chip, same register on the i29 (chiptop 0x16080000 + 0x100, stock device tree).
+mkdir -p "$lantiq/files/drivers/watchdog"
+cp "$k/soc/grx500_wdt.c" "$lantiq/files/drivers/watchdog/"
+cp "$k/soc/990-i29-grx500-wdt.patch" "$lantiq/patches-6.12/"
+echo 'CONFIG_GRX500_WDT=y' >> "$lantiq/xrx500/config-6.12"
+hw=$lantiq/files/drivers/hwmon/grx500_hwmon.c
+sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of_machine_is_compatible("tplink,archer-ax50-v1") \&\& !of_machine_is_compatible("tenda,i29")) return/' "$hw"
+[ "$(grep -c '"tenda,i29"' "$hw")" = 1 ] || fail "grx500_hwmon.c: the i29 did not apply"
+
 # Network. The i29 stays an access point (maintainer, 2026-12-16): no wan and no firewall zone that refuses SSH.
 # The guard image is installed on the home network, where 192.168.1.1 is often the box: both sockets in br-lan, address
 # by DHCP (the rescue system keeps 192.168.2.1). The RAM test image answers at 192.168.1.1 on LAN1 only, for a PC on a

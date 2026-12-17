@@ -129,7 +129,7 @@ jobs:
             grep -q "^CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_$d=y" .config || { echo "::error::$d device not selected"; exit 1; }
           done
           grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
-          for p in i29-pro lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+          for p in i29-pro kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
             grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/"; exit 1; }
           done
           grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
@@ -148,7 +148,7 @@ jobs:
           fail=0
           for sym in CONFIG_WAVE600_WIFI=m CONFIG_CFG80211=m CONFIG_GRX500_DATAPATH=m CONFIG_GRX500_DSA=m \
                      CONFIG_NF_FLOW_TABLE=m CONFIG_MTD_SPI_NOR=y CONFIG_SPI_LANTIQ_SSC=y \
-                     CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y CONFIG_JFFS2_FS=y CONFIG_OVERLAY_FS=y \
+                     CONFIG_GRX500_WDT=y CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y CONFIG_JFFS2_FS=y CONFIG_OVERLAY_FS=y \
                      CONFIG_NETFILTER_INGRESS=y CONFIG_IPV6=y CONFIG_BRIDGE=y CONFIG_VLAN_8021Q=y CONFIG_PACKET=y \
                      CONFIG_CC_OPTIMIZE_FOR_SIZE=y; do
             grep -qx "$sym" "$LDIR/.config" && echo "ok   $sym" || { echo "MISS $sym ($(grep "^${sym%%=*}=" "$LDIR/.config" || echo unset))"; fail=1; }

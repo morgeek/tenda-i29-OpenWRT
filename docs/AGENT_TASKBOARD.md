@@ -51,12 +51,14 @@ Then, for the first start of 6.12 (points 1 and 2 below):
 - **Procedure ready: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md).** Its commands run in the real U-Boot, emulated, way back to Tenda's system included. Only after a readable boot log on the serial line.
 - **The RAM test image could have written the flash:** OpenWrt's `mount_root done` formats the settings area when it does not recognise it. All its partitions are now read-only.
 - **Ethernet PHY firmware:** the port's file is byte for byte the one in the i29's U-Boot and in its stock system (SHA-256 `d8269703…`). Nothing to do.
-- **Watchdog:** neither U-Boot nor the first stage touches its registers, and 6.12 has no driver for it. It cannot interrupt the first start. A driver is wanted later, for the boot guard.
+- **Watchdog:** neither U-Boot nor the first stage touches its registers, and 6.12 has no driver for it. It cannot interrupt the first start. Driver written since (`research/kernel-6.12/soc/grx500_wdt.c`, from the register use of Lantiq's GPL driver): on with the boot guard, off in tests from RAM unless asked for. Tested against a model of the registers.
 - **Calibration:** extracted at boot from the read-only partition (PR #21).
 
 - **T32, the i29's own Wi-Fi firmware:** `tools/i29_wifi_fw.py` takes it from the owner's factory image, checks it, and puts it in a built image without a rebuild, or in a second file for the RAM start. The nine real files were unpacked by a real 6.12 kernel (QEMU) over the AX50's.
 
-Next for the lead: the SoC temperature sensor (`grx500_hwmon` of the port refuses any board but the AX50), then the watchdog driver. Points 3 and 5 are done, except T28 to T30 and T32.
+- **Processor temperature:** the port's driver is opened to the i29 (same register) and `i29-thermal` also acts on it, at 115 °C as the stock kernel.
+
+Next for the lead: T28 (`i29prod` on 6.12), then T30 (settings behind the Config Guard) and T29, unless an external agent takes them. Points 3 and 5 are done, except T28 to T30 and T32.
 
 ### Where the lead stopped (2026-12-16, evening)
 

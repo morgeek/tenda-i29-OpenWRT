@@ -93,7 +93,7 @@ driver under the guard, and the button.
 ## Limits
 
 - **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. Gate G2 stays in force: SPI clip backup or live handshake first.
-- **A kernel that hangs without a panic needs a hand**: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s. There is no 6.12 driver for the GRX500 watchdog yet.
+- **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **Tested against a model of the registers, not on the chip.** A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
 - **Button:** hold it from power-on until the LED turns red, about 12 s (U-Boot waits 10 s before it starts the guard). **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** run `i29-flash erase yes` first. The Tenda recovery does not erase the last MiB, and the factory system would find old files there. It also removes the guard.
@@ -110,7 +110,7 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
    firmware. Give it the i29's own files (vendor files, never published) on the PC, from the owner's factory image, before `make_image.py`:
    `python3 tools/i29_wifi_fw.py image FACTORY.bin …guard-squashfs-sysupgrade.bin main-i29.bin`.
 3. First start on the board from RAM, with the UART, before any of this is written.
-4. The watchdog.
+4. ~~The watchdog.~~ Driver written, to be tried from RAM ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 5).
 
 ### The main image (`tenda_i29-guard`)
 

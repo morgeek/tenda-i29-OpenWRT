@@ -46,6 +46,15 @@
 		reg = <0x20000000 0x08000000>;
 	};
 
+	/*
+	 * Stock: watchdog@0,0, same compatible. Driver: soc/grx500_wdt.c. Off in tests from RAM, so that a fault in it cannot
+	 * be taken for a fault of the kernel; grx500_wdt.enable=1 on the command line turns it on. On with the boot guard.
+	 */
+	watchdog: watchdog {
+		compatible = "lantiq,grx500wdt";
+		tenda,off-by-default;
+	};
+
 	leds {
 		compatible = "gpio-leds";
 
@@ -478,7 +487,6 @@
 /* TODO verify: USB. The stock DT has regulators for two USB ports, but the i29 hardware map lists none; left disabled. */
 
 /*
- * Not covered (no 6.12 equivalent): grx500wdt watchdog (stock: timeout 5 s,
- * lantiq,wdt-rcu 0x10), thermal zone (passive 115 C / crit 125 C), SSO LED
+ * Not covered (no 6.12 equivalent): thermal zone (passive 115 C / crit 125 C), SSO LED
  * controller, ltq_swreset (gpio0 19), MPE/TOE firmware.
  */

@@ -24,7 +24,9 @@ check, no driver cross-check beyond reading the compatible strings.
 | pcie0/pcie1 resets gpio1 11 / gpio1 29 and swap/shift | stock pcie nodes | high |
 | gswip/datapath/dma/umt/reserved-memory | copied from AX50 | medium (same SoC, board-specific route tables unverified) |
 | DSA ports: wan = port 1/phy1, lan = port 5/phy5 | HARDWARE_MAP.md | medium |
-| usb, watchdog, thermal, SSO LED, swreset | not covered | n/a |
+| watchdog | `lantiq,grx500wdt`, driver [`soc/grx500_wdt.c`](soc/grx500_wdt.c): off in tests from RAM, on with the boot guard | ASUS Blue Cave GPL sources (same SoC) |
+| SoC temperature | the port's `grx500_hwmon`, opened to the i29 | stock DT: `chiptop` + 0x100 |
+| usb, thermal zone, SSO LED, swreset | not covered | n/a |
 
 ## Open points
 
@@ -62,7 +64,7 @@ check, no driver cross-check beyond reading the compatible strings.
    `partition@300000 { label = "rootfs"; reg = <0x300000 0xc00000>; }`.
    Whether U-Boot accepts a plain OpenWrt uImage (stock image has a Tenda wrapper) is untested; the
    stock cmdline also passes `root=/dev/mtdblock6` which must be dropped/adapted.
-7. Not covered: grx500 watchdog (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
+7. Watchdog: see the table above. Stock (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
    critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP), `ltq_swreset`.
 
 ## Boot command line (what U-Boot really passes)
@@ -157,7 +159,7 @@ the LED meanings of the stock image.
 |---|---|
 | `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
-| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, every radio is capped at 10 dBm, again at each check (a Wi-Fi reload would lift it); below 105 °C the configured power comes back |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio is capped at 10 dBm, again at each check (a Wi-Fi reload would lift it); below 105 and 110 °C the configured power comes back |
 
 **Network.** Left to PR 21, which puts both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) with no `wan`. The plugin
 reads the ports as `lan0` and `lan1`.

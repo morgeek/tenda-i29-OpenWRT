@@ -11,7 +11,7 @@ right command line, and the flash is not written. The emulator does not cover th
 - The image is loaded into RAM and started from there. **Cutting the power brings Tenda's system back**, whatever happened.
 - In this image every flash partition is read-only, enforced by the kernel. OpenWrt would otherwise format the settings area at the end of its boot
   if it did not recognise it.
-- If the 6.12 system freezes, it stays frozen: nobody arms the watchdog. Cut the power.
+- If the 6.12 system freezes, it stays frozen: the watchdog is left off in this image. Cut the power.
 
 **Never type these at the U-Boot prompt:** `saveenv`, `sf erase`, `sf write`, `upgrade`, `ubi`, and the scripts `update_uboot`, `update_bootloader`,
 `update_fullimage`, `update_totalimage`, `update_bootcore`, `reset_uboot_config`. `update_uboot` erases the boot loader: without a SOIC-8 clip there is no way back.
@@ -86,7 +86,7 @@ cat /sys/class/mtd/mtd*/flags                  # no 0x400 (writeable) bit in any
 dmesg
 ls /sys/class/net; cat /sys/class/net/lan*/carrier
 ls -l /lib/firmware/cal_wlan*; lspci -nn 2>/dev/null
-cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input
+cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input     # grx500 = processor
 ```
 
 | Expected | Proves |
@@ -94,6 +94,7 @@ cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input
 | A shell | CPU, memory, timers, serial port |
 | `mtd` list with `firmware`, `kernel`, `rootfs` | flash chip readable, so a later installation is possible |
 | `lan0` and `lan1`, `carrier` = 1 with a cable | Ethernet. The PHY firmware in the image is the i29's own, byte for byte |
+| `grx500` between 50 000 and 100 000 (stock: about 85 °C) | The temperature sensor of the processor |
 | `cal_wlan0.bin` present | Wi-Fi calibration read from the flash |
 
 **No Wi-Fi in the first start:** the image carries the AX50's Wi-Fi firmware. Errors from `wave600` are expected. In the second start, check that the i29's files arrived and were used:
@@ -109,7 +110,21 @@ is already a result. Do not expect a working access point.
 From this system: no `sysupgrade`, no `mtd`, no `firstboot`, no `i29-install`. Then cut the power, put the Mac's adapter away, and check that Tenda's
 system is back.
 
-## 5. Way back to Tenda's system, if its kernel or root file system were ever overwritten
+## 5. Third start, optional: the watchdog
+
+Only once the first start works. It tells whether a frozen 6.12 restarts by itself, which the boot guard counts on. Add ` grx500_wdt.enable=1` at the end of
+`bootargs` (`setenv bootargs ${bootargs} grx500_wdt.enable=1` just before `bootm`). Then, in the 6.12 console:
+
+```sh
+dmesg | grep grx500-wdt            # "on: the SoC restarts after about 10 s without a sign of life"
+sleep 60; echo still here          # it must not restart a healthy system
+kill -STOP 1                       # freezes the process that feeds it
+```
+
+Expected: the i29 restarts 30 to 45 s later, on its own, into Tenda's system. At the next 6.12 start, the log says `last reset: watchdog`.
+A restart before `kill`, or none after 2 minutes: the driver is wrong. Cut the power and keep the log.
+
+## 6. Way back to Tenda's system, if its kernel or root file system were ever overwritten
 
 **Not needed after a RAM start**, which changes nothing. It is here because the serial console makes it possible, without a clip, as long as U-Boot is intact.
 It **erases the settings** (`/overlay`): the Pro stack is installed again afterwards from the backup.

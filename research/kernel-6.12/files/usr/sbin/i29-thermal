@@ -1,23 +1,26 @@
 #!/bin/sh
 # i29-thermal: Wi-Fi thermal guard of the Linux 6.12 image, in place of the stock
 # /sbin/limitTemperature.sh (which watched `iw wlan0 iwlwav gPVT` and cut the TX power at 105-110 C).
-# Reads the wave600 hwmon sensors. At HIGH C or more, caps every Wi-Fi radio at CAP dBm; below LOW C,
+# Reads the wave600 hwmon sensors (radios) and grx500 (processor). At HIGH C or more on a radio, or SOC_HIGH C on the
+# processor (the stock kernel starts to slow down there), caps every Wi-Fi radio at CAP dBm; below LOW and SOC_LOW C,
 # gives the radios back their configured power (uci wireless.radioN.txpower, else driver default).
 #   i29-thermal          run forever (procd service)
 #   i29-thermal --once   one check, prints "<hottest C> <state>" (tests, debugging)
 # I29_SYSROOT prefixes /sys (tests).
 HIGH=${I29_THERMAL_HIGH:-110}
 LOW=${I29_THERMAL_LOW:-105}
+SOC_HIGH=${I29_THERMAL_SOC_HIGH:-115}
+SOC_LOW=${I29_THERMAL_SOC_LOW:-110}
 CAP=${I29_THERMAL_CAP_DBM:-10}
 PERIOD=${I29_THERMAL_PERIOD:-10}
 SYS=${I29_SYSROOT:-}
 STATE=/tmp/i29-thermal.state
 
-hottest() {
+hottest() { # $1 = sensor name
 	max=""
 	for h in "$SYS"/sys/class/hwmon/hwmon*; do
 		[ -r "$h/name" ] || continue
-		case "$(cat "$h/name")" in *wave600*) ;; *) continue ;; esac
+		case "$(cat "$h/name")" in *"$1"*) ;; *) continue ;; esac
 		t=$(cat "$h/temp1_input" 2>/dev/null) || continue
 		case "$t" in ''|*[!0-9-]*) continue ;; esac
 		t=$((t / 1000))
@@ -56,27 +59,28 @@ set_power() { # $1 = capped | normal
 apply() { # $1 = capped | normal
 	set_power "$1"
 	echo "$1" > "$STATE"
-	logger -t i29-thermal "Wi-Fi TX power $1 (hottest radio ${T} C, cap at ${HIGH} C, back below ${LOW} C)"
+	logger -t i29-thermal "Wi-Fi TX power $1 (hottest radio ${T:--} C, processor ${S:--} C; cap at ${HIGH}/${SOC_HIGH} C, back below ${LOW}/${SOC_LOW} C)"
 }
 
 check() {
-	T=$(hottest)
+	T=$(hottest wave600)
+	S=$(hottest grx500)
 	state=$(cat "$STATE" 2>/dev/null || echo normal)
-	if [ -z "$T" ]; then
+	if [ -z "$T$S" ]; then
 		echo "- $state"
 		return
 	fi
-	if [ "$state" != capped ] && [ "$T" -ge "$HIGH" ]; then
+	if [ "$state" != capped ] && { [ "${T:-0}" -ge "$HIGH" ] || [ "${S:-0}" -ge "$SOC_HIGH" ]; }; then
 		apply capped
 		state=capped
-	elif [ "$state" = capped ] && [ "$T" -lt "$LOW" ]; then
+	elif [ "$state" = capped ] && [ "${T:-0}" -lt "$LOW" ] && [ "${S:-0}" -lt "$SOC_LOW" ]; then
 		apply normal
 		state=normal
 	elif [ "$state" = capped ]; then
 		# A Wi-Fi reload or a change on /pro/ gives the radios their power back: cap them again.
 		set_power capped
 	fi
-	echo "$T $state"
+	echo "${T:--} $state"
 }
 
 if [ "${1:-}" = "--once" ]; then

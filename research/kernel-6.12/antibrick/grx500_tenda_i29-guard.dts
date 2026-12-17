@@ -12,6 +12,11 @@
 	compatible = "tenda,i29-guard", "tenda,i29", "lantiq,grx500", "lantiq,xrx500";
 };
 
+/* A frozen kernel restarts by itself, and the guard counts the attempt. */
+&watchdog {
+	/delete-property/ tenda,off-by-default;
+};
+
 &flash_parts {
 	/delete-node/ partition@100000;
 	/delete-node/ partition@f00000;
