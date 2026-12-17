@@ -783,11 +783,34 @@ static void test_port_flap_counter(void)
 	/* refresh_ports() logs one live event per drop and per return */
 	memset(&g, 0, sizeof(g));
 	init_default_watch_if();
-	refresh_ports();            /* no switch_cli on the test host: both sockets read as down */
-	assert(g.port_flaps[0].seen && g.port_flaps[1].seen);
-	assert(g.live_ev_count == 0);
-	g.port_flaps[0].last_up = true;
+	/* The switch does not answer (no switch_cli on the test host): not a reading, so no drop */
 	refresh_ports();
+	assert(!g.port_flaps[0].seen && !g.port_flaps[1].seen);
+	g.port_flaps[0].seen = g.port_flaps[0].last_up = true;
+	refresh_ports();
+	assert(!g.ports[0].up && g.port_flaps[0].downs == 0 && g.port_flaps[0].last_up);
+	assert(g.live_ev_count == 0);
+
+	/* It answers "no link" (eLink 1) on both sockets */
+	char dir[] = "/tmp/i29flapXXXXXX", path[64], env[512], old[400];
+	const char *oldp = getenv("PATH");
+	FILE *sh;
+
+	assert(mkdtemp(dir) != NULL);
+	snprintf(path, sizeof(path), "%s/switch_cli", dir);
+	sh = fopen(path, "w");
+	assert(sh != NULL);
+	fputs("#!/bin/sh\necho 'eLink: 1'\necho 'eSpeed: 1000'\necho 'eDuplex: 0'\n", sh);
+	fclose(sh);
+	assert(chmod(path, 0755) == 0);
+	snprintf(old, sizeof(old), "%s", oldp ? oldp : "/usr/bin:/bin");
+	snprintf(env, sizeof(env), "%s:%s", dir, old);
+	setenv("PATH", env, 1);
+	refresh_ports();
+	setenv("PATH", old, 1);
+	(void)unlink(path);
+	(void)rmdir(dir);
+	assert(g.port_flaps[1].seen);
 	assert(g.port_flaps[0].downs == 1 && g.port_flaps[1].downs == 0);
 	assert(g.live_ev_count == 1);
 	assert(strcmp(g.live_events[0].kind, "link_down") == 0);

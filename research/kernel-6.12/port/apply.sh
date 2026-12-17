@@ -25,6 +25,11 @@ mkdir -p "$port/package/i29-bootstate/files"
 cp "$k/antibrick/main/Makefile" "$port/package/i29-bootstate/"
 cp "$k/antibrick/i29-state" "$k/antibrick/main/i29-confirm.init" "$port/package/i29-bootstate/files/"
 
+# The /pro/ interface and its back end, in both images (DEVICE_PACKAGES). Needs the "packages" and "luci" feeds for nixio and jsonc.
+mkdir -p "$port/package/i29-pro/files"
+cp "$k/pro/Makefile" "$port/package/i29-pro/"
+sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
+
 # Network. The i29 stays an access point (maintainer, 2026-12-16): no wan and no firewall zone that refuses SSH.
 # The guard image is installed on the home network, where 192.168.1.1 is often the box: both sockets in br-lan, address
 # by DHCP (the rescue system keeps 192.168.2.1). The RAM test image answers at 192.168.1.1 on LAN1 only, for a PC on a

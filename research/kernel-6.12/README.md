@@ -126,8 +126,8 @@ layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 M
 The research CI builds two devices from one kernel: [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) runs
 [`port/apply.sh`](port/apply.sh), which copies both device trees, appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) and
 [`antibrick/xrx500-tenda_i29-guard.mk`](antibrick/xrx500-tenda_i29-guard.mk) to the port's `image/xrx500.mk`, and adds the i29 to the
-port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package `i29-bootstate`, a sysupgrade `platform.sh`, and
-`files/` of this folder, when it exists, into every image.
+port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the packages `i29-bootstate` and `i29-pro`, a sysupgrade
+`platform.sh`, and `files/` of this folder into every image.
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
   direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.
@@ -140,22 +140,26 @@ the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these im
 
 RAM boot test over TFTP (no flash write; needs the maintainer's env decision, see
 `docs/KERNEL_FEASIBILITY_G1.md`): put the `…-tenda_i29-initramfs-kernel.bin` on the TFTP server
-(`serverip=192.168.2.2` at a UART prompt; the environment in flash is ignored), connected to the **PoE socket**, then
+(`serverip=192.168.2.2` at a UART prompt; the environment in flash is ignored), connected to the **LAN1** socket (the one U-Boot brings up, [`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)), then
 `tftpboot 0x84000000 i29-initramfs.bin && bootm 0x84000000`. **Not** at `loadaddr` `0x80800000`:
 `bootm` unpacks to `0xa0020000` and does not reject an overlap. Keep every `.bin` outside the repo
 (AGENTS.md ground rule 1).
 
 ## Pro stack on 6.12
 
-[`files/`](files/) holds the image files that the Pro stack needs on 6.12. **Not copied into the image yet:** the build of the main image
-([PR 21](https://github.com/morgeek/tenda-i29-OpenWRT/pull/21), `port/apply.sh`) should copy it into OpenWrt's `files/` overlay. With the `/pro/` back end
-(`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
+Both images carry `/pro/`: package `i29-pro` ([`pro/`](pro/)), made from `luci-app-i29-pro/` by [`pro/stage.sh`](pro/stage.sh), with Lua 5.1,
+`nixio`, `jsonc`, `uhttpd` and `rpcd` of OpenWrt 25.12. [`pro612_stack_it.sh`](../../tests/integration/pro612_stack_it.sh) runs it on a real
+OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, and what sysupgrade keeps (the 2FA secret among others).
+**Not in it yet:** `i29prod` (task T28; the interface falls back to the plugin), band steering (T29), the settings behind the Config Guard (T30),
+the LED meanings of the stock image.
+
+[`files/`](files/) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
 | File | Role |
 |---|---|
 | `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
-| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, every radio is capped at 10 dBm; below 105 °C the configured power comes back |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, every radio is capped at 10 dBm, again at each check (a Wi-Fi reload would lift it); below 105 °C the configured power comes back |
 
 **Network.** Left to PR 21, which puts both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) with no `wan`. The plugin
 reads the ports as `lan0` and `lan1`.

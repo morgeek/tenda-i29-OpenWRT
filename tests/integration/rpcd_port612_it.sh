@@ -36,7 +36,7 @@ for c in $FAKES; do
 done
 mkdir -p /etc/init.d /etc/rc.d /etc/crontabs
 
-key() { printf '%s' "$*" | tr ' /' '__'; }
+key() { printf '%s' "$*" | tr ' /:' '__-'; }
 
 # ---- 1. stock ---------------------------------------------------------------------------------
 STOCK=/tmp/fake-stock
@@ -330,7 +330,12 @@ LUA
 # ---- 3. nftables syntax ----------------------------------------------------------------------
 echo "=== 3. nftables rules checked by the real nft"
 if [ -n "$REAL_NFT" ]; then
+	# nft -c asks the kernel: some (WSL 2) have no bridge tables. The GitHub runners have them.
+	BRIDGE=1
+	echo "table bridge i29_probe { }" > /tmp/probe.nft
+	"$REAL_NFT" -c -f /tmp/probe.nft >/dev/null 2>&1 || { BRIDGE=0; echo "  skipped: this kernel has no nftables bridge tables (storm control and pause rules NOT checked)"; }
 	for f in "$OUT/setStormControl.nft" "$OUT/managePausedMacs.nft"; do
+		[ "$BRIDGE" = 1 ] || break
 		if "$REAL_NFT" -c -f "$f" >/tmp/nft.err 2>&1; then echo "  ok   $(basename "$f")"
 		else echo "  FAIL $(basename "$f")"; cat /tmp/nft.err; fail=1; fi
 	done

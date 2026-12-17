@@ -38,7 +38,7 @@ configured() {
 	uci -q get "wireless.$r.txpower"
 }
 
-apply() { # $1 = capped | normal
+set_power() { # $1 = capped | normal
 	for p in $(phys); do
 		if [ "$1" = capped ]; then
 			iw phy "$p" set txpower limit $((CAP * 100)) 2>/dev/null
@@ -51,6 +51,10 @@ apply() { # $1 = capped | normal
 			fi
 		fi
 	done
+}
+
+apply() { # $1 = capped | normal
+	set_power "$1"
 	echo "$1" > "$STATE"
 	logger -t i29-thermal "Wi-Fi TX power $1 (hottest radio ${T} C, cap at ${HIGH} C, back below ${LOW} C)"
 }
@@ -68,6 +72,9 @@ check() {
 	elif [ "$state" = capped ] && [ "$T" -lt "$LOW" ]; then
 		apply normal
 		state=normal
+	elif [ "$state" = capped ]; then
+		# A Wi-Fi reload or a change on /pro/ gives the radios their power back: cap them again.
+		set_power capped
 	fi
 	echo "$T $state"
 }

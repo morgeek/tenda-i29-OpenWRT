@@ -2904,12 +2904,15 @@ static void collect_stations(void)
 	diff_stations_events();
 }
 
-static void parse_switch_port(int dev, int port_id, const char *name,
+/* Returns false when the switch gave no answer: the port is then shown without link, but that is
+ * not a reading, and must not count as a cable drop. */
+static bool parse_switch_port(int dev, int port_id, const char *name,
 			      const char *role, struct switch_port *pt)
 {
 	char cmd[96];
 	char buf[2048];
 	int elink = 1, speed = 0, duplex = 1;
+	bool answered = false;
 
 	memset(pt, 0, sizeof(*pt));
 	str_copy(pt->name, sizeof(pt->name), name);
@@ -2925,7 +2928,7 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 			if (ioctl(fd, GSW_IOCTL_PORT_LINK_CFG_GET, raw) == 0) {
 				gswip_decode_link_buf(raw, pt);
 				g.gswip_ioctl_ok = true;
-				return;
+				return true;
 			}
 		}
 	}
@@ -2935,13 +2938,14 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 		 "switch_cli dev=%d GSW_PORT_LINK_CFG_GET nPortId=%d 2>/dev/null",
 		 dev, port_id);
 	if (exec_cmd_buf(cmd, buf, sizeof(buf)) > 0) {
-		parse_int_after(buf, "eLink:", &elink);
+		answered = parse_int_after(buf, "eLink:", &elink);
 		parse_int_after(buf, "eSpeed:", &speed);
 		parse_int_after(buf, "eDuplex:", &duplex);
 	}
 	pt->up = (elink == 0);
 	pt->speed = pt->up ? speed : 0;
 	str_copy(pt->duplex, sizeof(pt->duplex), (duplex == 0) ? "Full" : "Half");
+	return answered;
 }
 
 /* Counts one drop each time a socket goes from link to no link. The first
@@ -2986,7 +2990,8 @@ static void refresh_ports(void)
 		char det[128];
 		int ch;
 
-		parse_switch_port(sw_dev[i], sw_port[i], g.watch_if[i], sw_role[i], pt);
+		if (!parse_switch_port(sw_dev[i], sw_port[i], g.watch_if[i], sw_role[i], pt))
+			continue;
 		ch = port_flap_update(&g.port_flaps[i], pt->up, mono_now, wall_now);
 		if (ch > 0) {
 			snprintf(det, sizeof(det), "%.15s cable link lost (drop %u)",

@@ -1,0 +1,90 @@
+#!/bin/sh
+# The /pro/ stack of the Linux 6.12 image on a real OpenWrt 25.12 user space, in a throwaway container with network (apk):
+#   docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/pro612_stack_it.sh
+# Installs the packages that i29-pro depends on and the files that research/kernel-6.12/pro/stage.sh puts in the image,
+# then goes through the real uhttpd, ubusd, rpcd and Lua 5.1, as a browser does: page, login, every read method, the write
+# methods that 6.12 answers without a radio, 2FA, metrics, and what sysupgrade keeps.
+# No radio and no i29 port here: what the methods read from the hardware is covered by rpcd_port612_it.sh.
+fail=0
+ok() { echo "  ok   $*"; }
+ko() { echo "  FAIL $*"; fail=1; }
+SRC=${I29_REPO_ROOT:-/src}
+K=$SRC/research/kernel-6.12
+
+echo "=== packages and files of i29-pro"
+mkdir -p /var/lock /var/run/ubus /tmp/log
+DEPS=$(sed -n 's/^ *DEPENDS:=//p' "$K/pro/Makefile" | tr -d '+')
+apk update >/dev/null 2>&1
+# shellcheck disable=SC2086
+apk add $DEPS curl >/tmp/apk.log 2>&1 && ok "dependencies exist in OpenWrt 25.12: $DEPS" || { ko "apk add: $(tail -3 /tmp/apk.log)"; exit 1; }
+rm -rf /tmp/stage; sh "$K/pro/stage.sh" "$SRC" /tmp/stage || { ko "stage.sh"; exit 1; }
+cp -a /tmp/stage/. /
+[ -z "$(find /tmp/stage -path '*i29prod*')" ] && [ ! -e /tmp/stage/etc/rc.button ] && ok "no file of the stock system" || ko "stock files staged"
+
+echo "=== real uhttpd, ubusd and rpcd"
+for f in /etc/uci-defaults/00_uhttpd_ubus /etc/uci-defaults/50-migrate-rpcd-ubus-sock.sh; do [ -f "$f" ] && sh "$f"; done
+ubusd & sleep 1
+rpcd & sleep 1
+PFX=$(uci -q get uhttpd.main.ubus_prefix)
+[ "$PFX" = /ubus ] && ok "uhttpd serves /ubus by default on 25.12" || ko "ubus_prefix=$PFX"
+uhttpd -f -p 127.0.0.1:80 -h "$(uci get uhttpd.main.home)" -x /cgi-bin -u /ubus & sleep 2
+ubus list i29pro >/dev/null 2>&1 && ok "rpcd registers the plugin" || ko "plugin not registered"
+
+curl -s http://127.0.0.1/ | grep -q 'url=/pro/' && ok "/ opens /pro/" || ko "/ does not open /pro/"
+curl -s http://127.0.0.1/pro/ > /tmp/page
+for f in $(grep -oE '(src|href)="[a-z0-9./-]+\.(js|css|svg|json)' /tmp/page | sed 's/.*"//' | grep -v cgi-bin); do
+	case $f in /*) u=$f ;; *) u=/pro/$f ;; esac
+	[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1$u")" = 200 ] || ko "$u not served"
+done
+[ -s /tmp/page ] && ok "/pro/ and its files are served"
+
+rpc() { # $1 = session, $2 = object, $3 = method, $4 = arguments
+	curl -s -m 60 -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",$4]}" http://127.0.0.1/ubus
+}
+NOBODY=00000000000000000000000000000000
+printf 'Bench-pass-1\nBench-pass-1\n' | passwd root >/dev/null 2>&1
+rpc $NOBODY i29pro getStatus '{}' | grep -q '"code":-32002\|"result":\[6\]' && ok "refused without login" || ko "answered without login"
+rpc $NOBODY session login '{"username":"root","password":"wrong"}' | grep -q ubus_rpc_session && ko "wrong password accepted" || ok "wrong password refused"
+login() { rpc $NOBODY session login '{"username":"root","password":"Bench-pass-1"}' | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p'; }
+SID=$(login)
+[ ${#SID} = 32 ] && ok "login with the root password" || ko "login"
+
+echo "=== every read method of the access list"
+READ=$(jsonfilter -i /usr/share/rpcd/acl.d/luci-app-i29-pro.json -e '@["luci-app-i29-pro"].read.ubus.i29pro[*]')
+for m in $READ; do
+	case $m in getStaDetails) a='{"mac":"02:00:00:00:00:01","ifname":"wlan0.1"}' ;; *) a='{}' ;; esac
+	r=$(rpc "$SID" i29pro "$m" "$a")
+	case $r in
+	*'"result":[0,{'*) ok "$m" ;;
+	*) ko "$m: $(echo "$r" | cut -c1-160) $(echo "$a" | lua /usr/libexec/rpcd/i29pro call "$m" 2>&1 | tail -2)" ;;
+	esac
+done
+rpc "$SID" i29pro getStatus '{}' > /tmp/st
+grep -q '"platform":"owrt"' /tmp/st && ok "the plugin runs as the 6.12 one" || ko "platform not detected: $(cut -c1-200 /tmp/st)"
+
+echo "=== settings"
+rpc "$SID" i29pro createBackup '{}' | grep -q '"result":\[0,{' && ok "createBackup" || ko "createBackup"
+R=$(rpc "$SID" i29pro setButtonAction '{"mode":"led_stealth"}'); echo "$R" | grep -q '"ok":true' && ok "setButtonAction" || ko "setButtonAction: $R"
+R=$(rpc "$SID" i29pro manageKnownMacs '{"action":"list"}'); echo "$R" | grep -q '"result":\[0,{' && ok "manageKnownMacs" || ko "manageKnownMacs: $R"
+
+echo "=== second factor"
+echo GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ > /etc/i29pro_totp.secret; chmod 600 /etc/i29pro_totp.secret
+S2=$(login)
+rpc "$S2" i29pro setLed '{"mode":"none-such"}' | grep -q TOTP_REQUIRED && ok "a session with the password only is refused" || ko "2FA gate open"
+rpc "$S2" i29pro setLed "{\"mode\":\"none-such\",\"ubus_rpc_session\":\"$SID\"}" | grep -q 'Invalid mode' && ko "forged session accepted" || ok "a forged session is refused"
+mkdir -p /tmp/i29_totp_ok && date +%s > "/tmp/i29_totp_ok/$S2"
+rpc "$S2" i29pro setLed '{"mode":"none-such"}' | grep -q 'Invalid mode' && ok "a verified session passes" || ko "verified session refused"
+
+echo "=== metrics token"
+sh -c '. /etc/init.d/i29-rollback; boot' 2>/dev/null
+T=$(cat /etc/i29pro_metrics.token 2>/dev/null)
+[ ${#T} = 32 ] && [ "$(stat -c %a /etc/i29pro_metrics.token 2>/dev/null || ls -l /etc/i29pro_metrics.token | cut -c1-10)" != 644 ] && ok "token made at boot" || ko "no token"
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/cgi-bin/status.json)" = 401 ] && ok "status.json refused without token" || ko "status.json open"
+curl -s -H "Authorization: Bearer $T" http://127.0.0.1/cgi-bin/status.json | grep -q '^{' && ok "status.json with the token" || ko "status.json with the token"
+
+echo "=== what sysupgrade keeps"
+# shellcheck disable=SC2046
+KEPT=$(find $(sed -ne '/^[[:space:]]*$/d; /^#/d; p' /lib/upgrade/keep.d/i29-pro) -type f 2>/dev/null)
+echo "$KEPT" | grep -q i29pro_totp.secret && echo "$KEPT" | grep -q i29pro_metrics.token && ok "2FA secret and token" || ko "kept: $KEPT"
+
+[ "$fail" = 0 ] && echo "/pro/ stack on OpenWrt 25.12 PASSED" || { echo "/pro/ stack on OpenWrt 25.12 FAILED"; exit 1; }

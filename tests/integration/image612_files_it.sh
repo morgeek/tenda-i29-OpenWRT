@@ -85,7 +85,7 @@ echo 110000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
 [ "$(th)" = "110 capped" ] && grep -q "phy phy0 set txpower limit 1000" /tmp/iw.log && grep -q "phy phy1 set txpower limit 1000" /tmp/iw.log && ok "110 C: both radios capped at 10 dBm" || ko "110 C"
 : > /tmp/iw.log
 echo 106000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
-[ "$(th)" = "106 capped" ] && [ ! -s /tmp/iw.log ] && ok "106 C: stays capped (hysteresis)" || ko "106 C"
+[ "$(th)" = "106 capped" ] && [ "$(grep -c "set txpower limit 1000" /tmp/iw.log)" = 2 ] && ! grep -v " info$" /tmp/iw.log | grep -qv "limit 1000" && ok "106 C: stays capped (hysteresis), cap set again in case the Wi-Fi restarted" || ko "106 C"
 echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
 [ "$(th)" = "104 normal" ] && grep -q "phy phy1 set txpower limit 2000" /tmp/iw.log && grep -q "phy phy0 set txpower limit 1400" /tmp/iw.log && ok "104 C: configured power back (20 and 14 dBm)" || ko "104 C"
 rm -rf "$SYS/sys/class/hwmon/hwmon0" "$SYS/sys/class/hwmon/hwmon1"

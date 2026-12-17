@@ -98,7 +98,12 @@ jobs:
             research/kernel-6.12/files/usr/libexec/i29-wifi-compat \
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
+            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh \
             tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
+
+      - name: Check that Windows can check out every file
+        run: |
+          if git ls-files | grep -E '[:*?"<>|\\]|[. ]$'; then echo "::error::file names above are refused by Windows"; exit 1; fi
 
       - name: Check i18n parity & RPC wiring
         run: |

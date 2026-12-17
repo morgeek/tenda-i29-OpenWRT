@@ -13,7 +13,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Tomorrow, 2026-12-17: agents without the router
 
-**Read [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md) first.** It lists the eight open PRs (#16 to #23) and their merge order, the facts established on 2026-12-16 (LAN0/PoE = `eth1`, LAN1 = `eth0_4`, `J1` pads, 128 MiB of DRAM, tight flash), and the tasks T28 to T33 below.
+**Read [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md) first.** **PRs #16 to #24 are merged in `fix/audit-p0`** (lead, 2026-12-17): base your work on it, not on their branches. The note gives the facts established on 2026-12-16 (LAN0/PoE = `eth1`, LAN1 = `eth0_4`, `J1` pads, 128 MiB of DRAM, tight flash), and the tasks T28 to T33 below.
 
 - Nobody touches the router: no SSH, no flash, no install, not even in RAM. Hardware checks wait for the bench session of 19-20 December with the maintainer.
 - One `agent/T<NN>-*` branch and one draft PR per task, against `fix/audit-p0`. Never push to `fix/audit-p0` or `main`.
@@ -34,6 +34,19 @@ Optional, with the maintainer at the router: the button test at the end of [`ANT
 **Short on quota?** Steps 1 to 3 write nothing to flash: stopping after them is safe. Do steps 4 to 7 in one go. If it stops in the middle, do not reboot: run the same command again.
 
 **Not for this session:** nothing of `research/kernel-6.12/`, and no write to U-Boot, calibration, kernel or rootfs. Please leave `research/kernel-6.12/antibrick/` to the lead.
+
+### Lead, 2026-12-17
+
+PRs #16 to #24 reviewed and merged together, with these corrections:
+
+- **#22:** three test files had a `:` in their name, which Windows refuses: the branch could not be checked out there. Renamed, and the CI now refuses such names.
+- **#19:** a switch that does not answer was counted as a cable drop. It is no longer a reading.
+- **#22, `i29-thermal`:** the 10 dBm cap was set once. A Wi-Fi reload above 110 °C lifted it for good. It is now set again at each check.
+- **#21 + #22:** the 6.12 image had the ported back end's helpers but not `/pro/` itself. New package `i29-pro`, tested on a real OpenWrt 25.12 user space ([README](../research/kernel-6.12/README.md#pro-stack-on-612)).
+
+The scripts of the bench session ([`BENCH_TESTS_2026-12-19.md`](BENCH_TESTS_2026-12-19.md)) were read line by line: they write neither flash nor registers.
+
+Next for the lead: the exact U-Boot commands of the UART session tried in the emulator, then the Ethernet PHY firmware and the watchdog (points 1 and 2 below). Points 3 and 5 are done, except T28 to T30 and T32.
 
 ### Where the lead stopped (2026-12-16, evening)
 
@@ -108,18 +121,18 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-16.
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-17.
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](HARDWARE_SESSION_T15.md)) | device | M | **open, next**, agent at the router with the maintainer 🔌. Blocks PR #2 |
 | T16 | Refresh `VERIFIED_FACTS.md` after T15 | docs | S | lead only, blocked by T15 |
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **open**, agent at the Mac. Tool and tests done; the factory fallback file passes |
-| T28 | `i29prod` on Linux 6.12 | i29prod | L | **open**, no router. Base on PR #19's branch until it is merged |
-| T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router. After PR #22 |
-| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **open**, no router. After PR #22 |
-| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router. After PR #23 |
-| T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **open**, no router. After PR #21 |
+| T28 | `i29prod` on Linux 6.12 | i29prod | L | **open**, no router. Ready to start |
+| T29 | Band steering on 6.12: `usteer` or `DAWN` | 6.12 / rpcd | M | **open**, no router |
+| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **open**, no router |
+| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router |
+| T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **open**, no router |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **open**, needs a Mac (no router) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.

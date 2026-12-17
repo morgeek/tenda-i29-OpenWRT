@@ -160,6 +160,13 @@ if listing is not None:
     check("tenda,i29-guard)\n\t\tucidef_set_interface_lan \"lan0 lan1\" \"dhcp\"" in text(files[2]), "network: both sockets in br-lan, address by DHCP")
     check("tenda,i29-guard) default_do_upgrade" in text(files[3]), "sysupgrade writes 'firmware' on tenda,i29-guard")
     check("tenda,i29-guard)" in text(files[4]), "Wi-Fi calibration read from the 'calibration' partition")
+    # The Pro stack: package i29-pro (pro/stage.sh) and the files/ of the image
+    for f in ("/usr/libexec/rpcd/i29pro", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
+              "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd",
+              "/usr/sbin/i29-thermal", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
+        check(f in names, f)
+    for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd"):
+        check(any(re.fullmatch(r"/etc/rc\.d/S\d+" + s, n) for n in names), s + " enabled at boot")
 
 
 # --- 4. installed, then started -----------------------------------------------------------------------------------
