@@ -23,6 +23,27 @@ image). Update 2026-12-14 evening: see [§ Live test and emulation](#live-test-a
 the trigger and the request/timeout path are confirmed by emulation; the live handshake from the
 Livebox socket (`eth1`) got no answer, as expected since U-Boot only brings up the internal L switch.
 
+## The sender: `tools/tenda_restore.py`
+
+Written 2026-12-17. Puts the factory firmware back with a cable in LAN1, without the serial console. **Tried on the real U-Boot in an emulator, never on the board.** macOS or Linux, as root.
+
+```sh
+python3 tools/tenda_restore.py check FACTORY.bin                        # the file only
+sudo python3 -I tools/tenda_restore.py rehearse enX FACTORY.bin         # everything but the last piece: nothing is written
+sudo python3 -I tools/tenda_restore.py write enX FACTORY.bin ERASE      # erases and writes
+```
+
+Start it, **then** power the i29 on. Cut the power afterwards in both cases: U-Boot waits for that. After `write`, type `firstboot -y && reboot` in Tenda's system.
+
+- **`rehearse` first.** It sends the real file at full speed into the i29's memory, checks that U-Boot counts every piece, and says how long it took, of the 15 s allowed. U-Boot erases only when it has
+  the last piece, and this mode never sends it. It is the closest proof of gate G2 that does not touch the flash.
+- **Against U-Boot's lack of checks**, each frame carries the number of its piece in bytes that U-Boot ignores and sends back. Number and count must agree every time. The last piece goes only after that, and no piece is ever sent twice.
+- It waits for the second window of 15 s, since the first one began at power-on. A failed attempt writes nothing and waits for the next window: three in all. If the adapter is slow, up to 4 pieces travel together.
+- It refuses any file but the known factory one, unless `--other-image` is given, and even then a damaged one.
+
+[`tests/test_tenda_restore.py`](../tests/test_tenda_restore.py), in the CI, with the factory file tried by hand too: pieces or answers lost or doubled, the last piece lost, cable pulled, adapter too slow. Either the flash is right byte
+for byte, or it is untouched. The Linux side also ran over a virtual cable. The macOS side (`/dev/bpf`) has not run yet.
+
 ## Offline safety tests (2026-12-15)
 
 [`tools/emu_uboot_recovery.py`](../tools/emu_uboot_recovery.py) runs the real U-Boot code on a simulated flash. All checks pass:
@@ -195,10 +216,12 @@ SPI programmer only — the network path cannot write them, which is also what m
 
 ## Recovery procedure (to be validated, not yet tested)
 
+Steps 2 to 5 are what `tools/tenda_restore.py` does.
+
 1. PC wired to the **LAN1 socket** with a plain cable, directly or through a plain switch. LAN0 stays on the
    injector, for power: it is `eth1`, which is deaf in U-Boot. Know the router's MAC
    (label / `ethaddr`).
-2. Sender (to be written, raw socket, root): build the request frame (§3) with
+2. Sender (raw socket, root): build the request frame (§3) with
    `restore_flag = 1`; prepare the **official Tenda `.bin`** (or a Pro image with the same layout);
    refuse it if `size − 0x40 > 0xC00000`.
 3. Power-cycle the router; from ~4.5 s after power-on, send the type-1 request every ~200 ms until a
@@ -217,7 +240,7 @@ SPI programmer only — the network path cannot write them, which is also what m
 2. **Handshake-only test (safe by analysis):** send one type-1 request and expect the `0x0d` ack;
    send no data → `Upgrade overtime` after 4 × 15 s, **nothing erased**, then power-cycle. Erasing
    only starts after the last chunk (checked by emulation).
-3. Write the sender (`tools/`), check it against the emulator, and measure the real time per chunk before any full transfer.
+3. ~~Write the sender, check it against the emulator.~~ Done. Measure the real time with `rehearse` before any full transfer.
 4. First full transfer with the **factory** image only. Then the lead decides on G2.
 
 ## Live test and emulation (2026-12-14)

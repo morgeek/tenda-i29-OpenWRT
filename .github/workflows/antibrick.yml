@@ -18,6 +18,8 @@ on:
       - 'research/kernel-6.12/pro/**'
       - 'research/kernel-6.12/soc/**'
       - 'tools/emu_uboot*.py'
+      - 'tools/tenda_restore.py'
+      - 'tests/test_tenda_restore.py'
       - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
   pull_request:
@@ -30,13 +32,15 @@ on:
       - 'research/kernel-6.12/pro/**'
       - 'research/kernel-6.12/soc/**'
       - 'tools/emu_uboot*.py'
+      - 'tools/tenda_restore.py'
+      - 'tests/test_tenda_restore.py'
       - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
 
 jobs:
   guard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +64,8 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
       - name: Serial console session of docs/UART_RAM_BOOT.md, typed into the real U-Boot
         run: timeout 1500 "$RUNNER_TEMP/venv/bin/python" tools/emu_uboot_ramboot.py
+      - name: Tenda's firmware sent back by cable (tools/tenda_restore.py), with faults on the cable
+        run: timeout 1200 "$RUNNER_TEMP/venv/bin/python" tests/test_tenda_restore.py
       - name: First installation, with power cuts
         working-directory: research/kernel-6.12/antibrick
         run: |

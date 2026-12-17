@@ -198,7 +198,7 @@ command there. Do not erase that area from U-Boot instead: with one digit missin
 | 6.12 installed and used; main and rescue systems both destroyed; `i29-flash erase yes` | Tenda's kernel starts |
 | First installation cut in each of its phases, the guard block included, where nothing starts any more | Tenda's kernel starts |
 | Power cut in the middle of the way back, at each of its four erases and writes | The same commands again repair it |
-| Same starting points, through the Tenda listener on LAN1 instead of the console | Tenda's kernel starts, same `firstboot` needed. **The PC program that sends the file is not written yet** |
+| Same starting points, through the Tenda listener on LAN1 instead of the console | Tenda's kernel starts, same `firstboot` needed. Program: [`tools/tenda_restore.py`](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy) |
 
 Real U-Boot and real factory file, in an emulator ([`test_way_back.py`](../research/kernel-6.12/antibrick/test_way_back.py), in the CI with a stand-in file); Tenda's own `mount_root` and `firstboot` on a
 virtual machine ([`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py), by hand). **Never done on the board.**
