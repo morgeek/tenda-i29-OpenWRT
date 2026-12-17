@@ -1,0 +1,1173 @@
+[    0.000000] Linux version 4.9.206 (root@ubuntu) (gcc version 8.3.0 (OpenWrt GCC 8.3.0 v19.07.1_intel) ) #0 SMP Wed Jul 10 08:17:48 UTC 2024
+[    0.000000] SoC: GRX500 rev 1.2
+[    0.000000] CPU0 revision is: 0001a120 (MIPS interAptiv (multi))
+[    0.000000] Enhanced Virtual Addressing (EVA 1GB) activated
+[    0.000000] MIPS: machine is EASY350 ANYWAN (GRX350) Main model
+[    0.000000] Coherence Manager IOCU detected
+[    0.000000] Hardware DMA cache coherency disabled
+[    0.000000] earlycon: lantiq0 at MMIO 0x16600000 (options '')
+[    0.000000] bootconsole [lantiq0] enabled
+[    0.000000] User-defined physical RAM map:
+[    0.000000]  memory: 08000000 @ 20000000 (usable)
+[    0.000000] Determined physical RAM map:
+[    0.000000]  memory: 08000000 @ 20000000 (usable)
+[    0.000000]  memory: 00007fef @ 206d2430 (reserved)
+[    0.000000] Initrd not found or empty - disabling initrd
+[    0.000000] cma: Reserved 32 MiB at 0x25c00000
+[    0.000000] SMPCMP: CPU0: cmp_smp_setup
+[    0.000000] VPE topology {2,2} total 4
+[    0.000000] Detected 3 available secondary CPU(s)
+[    0.000000] Primary instruction cache 32kB, VIPT, 4-way, linesize 32 bytes.
+[    0.000000] Primary data cache 32kB, 4-way, PIPT, no aliases, linesize 32 bytes
+[    0.000000] MIPS secondary cache 256kB, 8-way, linesize 32 bytes.
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000020000000-0x0000000027ffffff]
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000020000000-0x0000000027ffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000020000000-0x0000000027ffffff]
+[    0.000000] On node 0 totalpages: 32768
+[    0.000000] free_area_init_node: node 0, pgdat 6068f740, node_mem_map 608f1440
+[    0.000000]   DMA zone: 288 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 32768 pages, LIFO batch:7
+[    0.000000] percpu: Embedded 12 pages/cpu s17456 r8192 d23504 u49152
+[    0.000000] pcpu-alloc: s17456 r8192 d23504 u49152 alloc=12*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 32480
+[    0.000000] Kernel command line: earlycon=lantiq,0x16600000 nr_cpus=4 nocoherentio clk_ignore_unused root=/dev/mtdblock6 rw rootfstype=squashfs do_overlay console=ttyLTQ0,115200 ethaddr=02:00:00:00:00:01 panic=1 mtdparts=spi32766.1:512k(uboot),128k(ubootconfigA),128k(ubootconfigB),256k(calibration),2m(kernel),12m(rootfs),-(res) init=/etc/preinit active_bank= update_chk= maxcpus=4 pci=pcie_bus_perf ethwan= ubootver= mem=128M@512M 
+[    0.000000] PID hash table entries: 512 (order: -1, 2048 bytes)
+[    0.000000] Dentry cache hash table entries: 16384 (order: 4, 65536 bytes)
+[    0.000000] Inode-cache hash table entries: 8192 (order: 3, 32768 bytes)
+[    0.000000] Writing ErrCtl register=00000000
+[    0.000000] Readback ErrCtl register=00000000
+[    0.000000] Memory: 87656K/131072K available (5078K kernel code, 291K rwdata, 1264K rodata, 1288K init, 961K bss, 10648K reserved, 32768K cma-reserved)
+[    0.000000] SLUB: HWalign=32, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] Hierarchical RCU implementation.
+[    0.000000] NR_IRQS:527
+[    0.000000] EIC is off
+[    0.000000] VINT is on
+[    0.000000] CPU Clock: 800000000Hz  mips_hpt_frequency 400000000Hz
+[    0.000000] clocksource: gptc: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 9556302233 ns
+[    0.000010] sched_clock: 32 bits at 200MHz, resolution 5ns, wraps every 10737418237ns
+[    0.008263] Calibrating delay loop... 531.66 BogoMIPS (lpj=2658304)
+[    0.069297] pid_max: default: 32768 minimum: 301
+[    0.074089] Mount-cache hash table entries: 1024 (order: 0, 4096 bytes)
+[    0.080514] Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes)
+[    0.089029] CCA is coherent, multi-core is fine
+[    0.098013] [vmb_cpu_alloc]:[645] CPU vpet.cpu_status = 11
+[    0.108165] Primary instruction cache 32kB, VIPT, 4-way, linesize 32 bytes.
+[    0.108173] Primary data cache 32kB, 4-way, PIPT, no aliases, linesize 32 bytes
+[    0.108185] MIPS secondary cache 256kB, 8-way, linesize 32 bytes.
+[    0.108417] ITC Memory is already initialised for Core 0 at address 1c300000 !!!
+[    0.108418] CPU1 revision is: 0001a120 (MIPS interAptiv (multi))
+[    0.169103] [vmb_cpu_alloc]:[645] CPU vpet.cpu_status = 11
+[    0.212938] Primary instruction cache 32kB, VIPT, 4-way, linesize 32 bytes.
+[    0.212948] Primary data cache 32kB, 4-way, PIPT, no aliases, linesize 32 bytes
+[    0.212959] MIPS secondary cache 256kB, 8-way, linesize 32 bytes.
+[    0.213122] CPU2 revision is: 0001a120 (MIPS interAptiv (multi))
+[    0.268465] Brought up 3 CPUs
+[    0.307540] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[    0.316003] futex hash table entries: 1024 (order: 3, 32768 bytes)
+[    0.324926] pinctrl core: initialized pinctrl subsystem
+[    0.335997] NET: Registered protocol family 16
+[    0.352050] intel-pinctrl 16c80000.pinctrl: pinbank id: 0, reg: 0xb6c80000, pinbase: 0, pin number: 32, pinmap: 0xf1efefff
+[    0.361736] intel-pinctrl 16c80000.pinctrl: pinbank id: 1, reg: 0xb6c80100, pinbase: 32, pin number: 32, pinmap: 0x3bff0c1f
+[    0.373026] intel-pinctrl 16c80000.pinctrl: Total 18 groups, 18 functions
+[    0.379796] intel-pinctrl 16c80000.pinctrl: gpiochip membase: 0xb6c00000
+[    0.386714] intel-pinctrl 16c80000.pinctrl: gpiochip membase: 0xb6c00100
+[    0.438190] Lantiq MIPSInterAptiv MPS driver, version 1.0.0.0, (c) 2006-2013 Lantiq Deutschland GmbH
+[    0.446523] MPS: major Id 253
+[    0.449966] dma0-grx500 16e00000.dma: base address b6e00000 chained_irq 72 irq_base 109
+[    0.456823] dma0-grx500 16e00000.dma: Init done - hw rev: A, ports: 4, channels: 16
+[    0.465153] dma-grx500 1e300000.dma: dma3 base address be300000 chained_irq 29 irq_base 125
+[    0.474661] dma-grx500 1e300000.dma: Init done - rev: a, ports: 1, channels: 64
+[    0.480903] dma-grx500 1c100000.dma: dma2tx base address bc100000 chained_irq 39 irq_base 189
+[    0.489543] dma-grx500 1c100000.dma: Init done - rev: a, ports: 1, channels: 16
+[    0.496542] dma-grx500 1c200000.dma: dma2rx base address bc200000 chained_irq 40 irq_base 205
+[    0.505763] dma-grx500 1c200000.dma: Init done - rev: a, ports: 1, channels: 32
+[    0.512362] dma-grx500 1a100000.dma: dma1tx base address ba100000 chained_irq 41 irq_base 237
+[    0.521138] dma-grx500 1a100000.dma: Init done - rev: a, ports: 1, channels: 16
+[    0.528145] dma-grx500 1a200000.dma: dma1rx base address ba200000 chained_irq 42 irq_base 253
+[    0.536776] dma-grx500 1a200000.dma: Init done - rev: a, ports: 1, channels: 12
+[    0.544025] Unable to get node cqm for prx300-cqm
+[    0.548411] add_cqm_dev(#153): parse_dts fail for prx300-cqm
+[    0.554233] No rcu reset for cbm
+[    0.557222] No syscon phandle specified for wan mux
+[    0.632504] [cbm] { cbm_xrx500_probe : 5355 }reserving 18874368 bytes @ 65c00000 for CBM
+[    0.638156] random: fast init done
+[    0.673964] [cbm] { cbm_xrx500_probe : 5365 }reserving 8388608 bytes @ 66e00000 for CBM
+[    0.680582] [cbm] { cbm_xrx500_probe : 5376 }30 irq
+[    0.685522] [cbm] { cbm_xrx500_probe : 5399 }2
+[    0.689896] [drv_tmu_ll] { get_cbm_clock : 7813 }CBM Clock: 0Hz=0MHZ
+[    0.696209] [drv_tmu_ll] { get_cbm_clock : 7816 }Wrong cbm clock
+[    0.702226] Initializing TMU with Base Address=be700000: ...
+[    0.710899] TMU Initialization Done
+[    0.712905] 0x65c00000 0x1200000 0x800
+[    0.716634] 0x65c00000 0x1200000
+[    0.719866] 0x66e00000 0x800000 0x4000
+[    0.723578] 0x66e00000 0x800000
+[    0.727108] [cbm] { init_fsqm_buf_std : 833 }init fsqm std successfully
+[    0.733339] [cbm] { init_fsqm_buf_jumbo : 875 }init fsqm jbo successfully
+[    0.740092] [cbm] { init_fsqm : 898 }fsqm init successfully
+[    0.745627] [cbm] { init_cbm_basic : 933 }PHY ADDR STD 0x25c00000
+[    0.751720] [cbm] { init_cbm_basic : 934 }PHY ADDR JBO 0x26e00000
+[    0.757976] [cbm] { init_cbm_basic : 952 }init basic CBM successfully
+[    0.764224] [cbm] { cbm_hw_init : 1834 }CBM HW init
+[    0.769188] [cbm] { setup_DMA_p2p : 4801 }setup_DMA_p2p executed
+[    0.775057] [cbm] { reserved_ports_highest : 4860 }2 2 19 35
+[    0.780719] [cbm] { init_cbm_dqm_cpu_port : 1096 }2
+[    0.785586] [cbm] { assign_port_from_DT : 467 }0x0 2
+[    0.790522] [cbm] { assign_port_from_DT : 467 }0x20 2
+[    0.795771] [cbm] { cbm_add_to_list : 261 }1
+[    0.799817] [cbm] { reserved_ports_highest : 4860 }1 1 18 34
+[    0.805433] [cbm] { init_cbm_dqm_cpu_port : 1096 }1
+[    0.810324] [cbm] { assign_port_from_DT : 467 }0x80 1
+[    0.815333] [cbm] { reserved_ports_highest : 4860 }3 3 20 36
+[    0.820993] [cbm] { init_cbm_dqm_cpu_port : 1096 }3
+[    0.825844] [cbm] { assign_port_from_DT : 467 }0x2000000 3
+[    0.831319] [cbm] { cbm_add_to_list : 261 }1
+[    0.835557] [cbm] { reserved_ports_highest : 4860 }6 6 0 16
+[    0.841140] [cbm] { dma_port_enable : 4334 }6 0x4
+[    0.845811] [cbm] { reserved_ports_highest : 4860 }7 7 1 17
+[    0.851370] [cbm] { dma_port_enable : 4334 }7 0x4
+[    0.856052] [cbm] { reserved_ports_highest : 4860 }8 8 2 18
+[    0.861617] [cbm] { dma_port_enable : 4334 }8 0x4
+[    0.866295] [cbm] { reserved_ports_highest : 4860 }9 9 3 19
+[    0.871855] [cbm] { dma_port_enable : 4334 }9 0x4
+[    0.876537] [cbm] { reserved_ports_highest : 4860 }10 10 4 20
+[    0.882276] [cbm] { dma_port_enable : 4334 }10 0x4
+[    0.887041] [cbm] { reserved_ports_highest : 4860 }11 11 5 21
+[    0.892775] [cbm] { dma_port_enable : 4334 }11 0x4
+[    0.897543] [cbm] { reserved_ports_highest : 4860 }12 12 6 22
+[    0.903283] [cbm] { dma_port_enable : 4334 }12 0x4
+[    0.908064] [cbm] { reserved_ports_highest : 4860 }13 13 7 23
+[    0.913767] [cbm] { dma_port_enable : 4334 }13 0x4
+[    0.918568] [cbm] { reserved_ports_highest : 4860 }14 14 8 24
+[    0.924267] [cbm] { dma_port_enable : 4334 }14 0x4
+[    0.929071] [cbm] { reserved_ports_highest : 4860 }15 15 9 25
+[    0.934770] [cbm] { dma_port_enable : 4334 }15 0x4
+[    0.939578] [cbm] { reserved_ports_highest : 4860 }16 16 10 26
+[    0.945360] [cbm] { dma_port_enable : 4334 }16 0x4
+[    0.950164] [cbm] { reserved_ports_highest : 4860 }17 17 11 27
+[    0.955950] [cbm] { dma_port_enable : 4334 }17 0x4
+[    0.960758] [cbm] { reserved_ports_highest : 4860 }18 18 -16 0
+[    0.966540] [cbm] { dma_port_enable : 4334 }18 0x4
+[    0.971361] [cbm] { reserved_ports_highest : 4860 }19 19 12 28
+[    0.977130] [cbm] { dma_port_enable : 4334 }19 0x4
+[    0.981938] [cbm] { reserved_ports_highest : 4860 }20 20 13 29
+[    0.987720] [cbm] { dma_port_enable : 4334 }20 0x4
+[    0.992522] [cbm] { init_special_ports : 4867 }20
+[    0.997181] [cbm] { cbm_add_to_list : 261 }1
+[    1.001463] [cbm] { reserved_ports_highest : 4860 }21 21 14 30
+[    1.007250] [cbm] { dma_port_enable : 4334 }21 0x4
+[    1.012052] [cbm] { init_special_ports : 4867 }21
+[    1.016711] [cbm] { cbm_add_to_list : 261 }1
+[    1.020988] [cbm] { reserved_ports_highest : 4860 }22 22 25 41
+[    1.026781] [cbm] { dma_port_enable : 4334 }22 0x4
+[    1.031585] [cbm] { reserved_ports_highest : 4860 }23 23 15 31
+[    1.037371] [cbm] { init_cbm_dqm_ldma_port : 1129 }23
+[    1.042446] [cbm] { reserved_ports_highest : 4860 }5 5 21 37
+[    1.048067] [cbm] { init_cbm_dqm_scpu_port : 1110 }5
+[    1.053235] [cbm] { reserved_ports_highest : 4860 }4 4 16 32
+[    1.058654] [cbm] { init_cbm_dqm_cpu_port : 1096 }4
+[    1.063509] [cbm] { assign_port_from_DT : 467 }0x8 4
+[    1.068465] [cbm] { reserved_ports_highest : 4860 }24 24 22 38
+[    1.074261] [cbm] { init_cbm_dqm_cpu_port : 1096 }24
+[    1.079242] [cbm] { assign_port_from_DT : 467 }0x8 24
+[    1.084246] [cbm] { reserved_ports_highest : 4860 }25 25 23 39
+[    1.090077] [cbm] { init_cbm_dqm_cpu_port : 1096 }25
+[    1.095018] [cbm] { assign_port_from_DT : 467 }0x8 25
+[    1.100066] [cbm] { reserved_ports_highest : 4860 }26 26 24 40
+[    1.105857] [cbm] { init_cbm_dqm_cpu_port : 1096 }26
+[    1.110834] [cbm] { assign_port_from_DT : 467 }0x8 26
+[    1.115841] [cbm] { init_cbm_eqm_cpu_port : 959 }0
+[    1.120636] [cbm] { init_cbm_eqm_cpu_port : 959 }1
+[    1.125388] [cbm] { init_cbm_eqm_cpu_port : 959 }2
+[    1.130179] [cbm] { init_cbm_eqm_cpu_port : 959 }3
+[    1.134938] [cbm] { dma_port_enable : 4334 }5 0x1
+[    1.139651] [cbm] { dma_port_enable : 4334 }5 0x2
+[    1.144312] [cbm] { dma_port_enable : 4334 }6 0x1
+[    1.149017] [cbm] { dma_port_enable : 4334 }6 0x2
+[    1.153687] [cbm] { dma_port_enable : 4334 }7 0x1
+[    1.158396] [cbm] { dma_port_enable : 4334 }7 0x2
+[    1.163062] [cbm] { dma_port_enable : 4334 }8 0x1
+[    1.167749] [cbm] { dma_port_enable : 4334 }8 0x2
+[    1.172459] [cbm] { dma_toe_port_enable : 4361 }9 0x1
+[    1.177472] [cbm] { dma_vrx318_port_enable : 4374 }15 0x1
+[    1.182881] [cbm] { init_cbm_dqm_cpu_port : 1096 }0
+[    1.187712] [cbm] { init_cbm_dqm_cpu_port : 1096 }1
+[    1.192590] [cbm] { init_cbm_dqm_cpu_port : 1096 }2
+[    1.197439] Load spreader init successfully
+[    1.201726] [cbm] { cbm_xrx500_probe : 5455 }CBM Clock: 0Hz
+[    1.207156] [cbm] { cbm_xrx500_probe : 5457 }EQM delay Enabled
+[    1.212992] [cbm] { igp_delay_set : 4461 }port0 delay16
+[    1.218202] [cbm] { igp_delay_set : 4461 }port1 delay16
+[    1.223388] [cbm] { igp_delay_set : 4461 }port2 delay16
+[    1.228613] [cbm] { igp_delay_set : 4461 }port3 delay16
+[    1.233805] [cbm] { igp_delay_set : 4461 }port4 delay16
+[    1.239041] [cbm] { igp_delay_set : 4461 }port5 delay16
+[    1.244221] [cbm] { igp_delay_set : 4461 }port6 delay16
+[    1.249446] [cbm] { igp_delay_set : 4461 }port7 delay16
+[    1.254637] [cbm] { igp_delay_set : 4461 }port8 delay16
+[    1.259867] [cbm] { igp_delay_set : 4461 }port9 delay16
+[    1.265054] [cbm] { igp_delay_set : 4461 }port10 delay16
+[    1.270365] [cbm] { igp_delay_set : 4461 }port11 delay16
+[    1.275644] [cbm] { igp_delay_set : 4461 }port12 delay16
+[    1.280961] [cbm] { igp_delay_set : 4461 }port13 delay16
+[    1.286234] [cbm] { igp_delay_set : 4461 }port14 delay16
+[    1.291545] [cbm] { igp_delay_set : 4461 }port15 delay16
+[    1.296827] [cbm] { enqueue_dma_port_init : 4239 }5 0x2 2 0 30
+[    1.302683] [cbm] { enqueue_dma_port_init : 4239 }5 0x1 2 14 0
+[    1.308479] [cbm] { enqueue_dma_port_init : 4239 }6 0x2 2 0 31
+[    1.314278] [cbm] { enqueue_dma_port_init : 4239 }6 0x1 2 15 0
+[    1.320116] [cbm] { enqueue_dma_port_init : 4239 }7 0x2 1 0 6
+[    1.325823] [cbm] { enqueue_dma_port_init : 4239 }7 0x1 1 0 0
+[    1.331568] [cbm] { enqueue_dma_port_init : 4239 }8 0x2 1 0 11
+[    1.337368] [cbm] { enqueue_dma_port_init : 4239 }8 0x1 1 5 0
+[    1.343117] [cbm] { cbm_xrx500_probe : 5498 }CBM: Init Done !!
+[    1.390340] intel-sso-gpio 16d00000.ssogpio: sso_register_shift_clk: Invalid freq -1
+[    1.398863] try to register spd_mon driver
+[    1.401501] spdmon 16080110.speedm: base address: 0xb6080110	
+[    1.407041] spdmon 16080110.speedm: PHY base address: 0x16080110
+[    1.413370] spdmon 16080110.speedm: spd_mon driver : init done !!
+[    1.421577] spd_mon driver registered
+[    1.425255] clocksource: Switched to clocksource gptc
+[    1.431151] NET: Registered protocol family 2
+[    1.434969] TCP established hash table entries: 1024 (order: 0, 4096 bytes)
+[    1.441091] TCP bind hash table entries: 1024 (order: 1, 8192 bytes)
+[    1.447372] TCP: Hash tables configured (established 1024 bind 1024)
+[    1.453754] UDP hash table entries: 256 (order: 1, 8192 bytes)
+[    1.459536] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes)
+[    1.466032] NET: Registered protocol family 1
+[    1.470099] PCI: CLS 0 bytes, default 32
+[    1.472545] Crashlog allocated RAM at address 0x27fe0000
+[    1.477652] workingset: timestamp_bits=14 max_order=15 bucket_order=1
+[    1.494213] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    1.498687] jffs2: version 2.2 (NAND) (LZMA) (RTIME) (CMODE_PRIORITY) (c) 2001-2006 Red Hat, Inc.
+[    1.514413] io scheduler noop registered
+[    1.516946] io scheduler deadline registered (default)
+[    1.522821] intel-pcie-slim-phy 18500000.pciephy: PCIe slim phy[0] init success!
+[    1.529938] intel-pcie-slim-phy 18000000.pciephy: PCIe slim phy[1] init success!
+[    1.655261] OF: PCI: host bridge /pcie@18900000 ranges:
+[    1.659049] OF: PCI:   MEM 0xb8000000..0xbaffffff -> 0xb8000000
+[    1.664931] OF: PCI:    IO 0xbb800000..0xbb80ffff -> 0xbb800000
+[    1.673035] intel-pcie-slim-phy 18500000.pciephy: PCIe LCPLL SSC Mode Enabled
+[    1.925392] intel-pcie 18900000.pcie: PCI host bridge to bus 0000:00
+[    1.930286] pci_bus 0000:00: root bus resource [bus 00-08]
+[    1.935781] pci_bus 0000:00: root bus resource [mem 0xb8000000-0xbaffffff]
+[    1.942597] pci_bus 0000:00: root bus resource [io  0xbb800000-0xbb80ffff]
+[    1.949525] pci 0000:00:00.0: [1bef:0030] type 01 class 0x060400
+[    1.949654] pci 0000:00:00.0: supports D1 D2
+[    1.949664] pci 0000:00:00.0: PME# supported from D0 D1 D3hot D3cold
+[    1.949929] pci 0000:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+[    1.957677] pci 0000:01:00.0: [8086:09d0] type 00 class 0x0d8000
+[    1.957726] pci 0000:01:00.0: reg 0x10: [mem 0x00000000-0x01ffffff]
+[    1.957916] pci 0000:01:00.0: supports D1 D2
+[    1.957926] pci 0000:01:00.0: PME# supported from D0 D1 D3hot D3cold
+[    1.958124] pci 0000:00:00.0: PCI bridge to [bus 01-08]
+[    1.962657] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    1.962669] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    1.962681] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff pref]
+[    1.962696] pci_bus 0000:01: busn_res: [bus 01-08] end is updated to 01
+[    1.962932] pci 0000:00:00.0: BAR 8: assigned [mem 0xb8000000-0xb9ffffff]
+[    1.969473] pci 0000:00:00.0: BAR 9: assigned [mem 0xba000000-0xba0fffff pref]
+[    1.976651] pci 0000:00:00.0: BAR 7: assigned [io  0xbb800000-0xbb800fff]
+[    1.983403] pci 0000:01:00.0: BAR 0: assigned [mem 0xb8000000-0xb9ffffff]
+[    1.990197] pci 0000:00:00.0: PCI bridge to [bus 01]
+[    1.995119] pci 0000:00:00.0:   bridge window [io  0xbb800000-0xbb800fff]
+[    2.001915] pci 0000:00:00.0:   bridge window [mem 0xb8000000-0xb9ffffff]
+[    2.008684] pci 0000:00:00.0:   bridge window [mem 0xba000000-0xba0fffff pref]
+[    2.015905] pci 0000:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.024297] pci 0000:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.032795] intel-pcie 18900000.pcie: Intel AXI PCIe Root Complex Port 0 Init Done
+[    2.155252] OF: PCI: host bridge /pcie@18400000 ranges:
+[    2.159025] OF: PCI:   MEM 0xb4000000..0xb6ffffff -> 0xb4000000
+[    2.164913] OF: PCI:    IO 0xb7800000..0xb780ffff -> 0xb7800000
+[    2.171865] intel-pcie-slim-phy 18000000.pciephy: SSC has been enabled, count: 2!
+[    2.396335] intel-pcie 18400000.pcie: PCI host bridge to bus 0001:00
+[    2.401230] pci_bus 0001:00: root bus resource [bus 00-08]
+[    2.406735] pci_bus 0001:00: root bus resource [mem 0xb4000000-0xb6ffffff]
+[    2.413544] pci_bus 0001:00: root bus resource [io  0xb7800000-0xb780ffff]
+[    2.420466] pci 0001:00:00.0: [1bef:0030] type 01 class 0x060400
+[    2.420589] pci 0001:00:00.0: supports D1 D2
+[    2.420599] pci 0001:00:00.0: PME# supported from D0 D1 D3hot D3cold
+[    2.420846] pci 0001:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+[    2.428646] pci 0001:01:00.0: [8086:09d0] type 00 class 0x0d8000
+[    2.428699] pci 0001:01:00.0: reg 0x10: [mem 0x00000000-0x01ffffff]
+[    2.428892] pci 0001:01:00.0: supports D1 D2
+[    2.428902] pci 0001:01:00.0: PME# supported from D0 D1 D3hot D3cold
+[    2.429119] pci 0001:00:00.0: PCI bridge to [bus 01-08]
+[    2.433605] pci 0001:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.433617] pci 0001:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.433629] pci 0001:00:00.0:   bridge window [mem 0x00000000-0x000fffff pref]
+[    2.433644] pci_bus 0001:01: busn_res: [bus 01-08] end is updated to 01
+[    2.433918] pci 0001:00:00.0: BAR 8: assigned [mem 0xb4000000-0xb5ffffff]
+[    2.440430] pci 0001:00:00.0: BAR 9: assigned [mem 0xb6000000-0xb60fffff pref]
+[    2.447599] pci 0001:00:00.0: BAR 7: assigned [io  0xb7800000-0xb7800fff]
+[    2.454348] pci 0001:01:00.0: BAR 0: assigned [mem 0xb4000000-0xb5ffffff]
+[    2.461146] pci 0001:00:00.0: PCI bridge to [bus 01]
+[    2.466090] pci 0001:00:00.0:   bridge window [io  0xb7800000-0xb7800fff]
+[    2.472833] pci 0001:00:00.0:   bridge window [mem 0xb4000000-0xb5ffffff]
+[    2.479628] pci 0001:00:00.0:   bridge window [mem 0xb6000000-0xb60fffff pref]
+[    2.486850] pci 0001:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.495273] pci 0001:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.503718] intel-pcie 18400000.pcie: Intel AXI PCIe Root Complex Port 1 Init Done
+[    2.513542] [mips_tc_init] dma_zalloc_coherent dev->name=(null) sizeof(struct mips_tc_sg_mem)=1680 shared_phy_mem=2517b000
+[    2.523203] [mips_tc_init] dma_zalloc_coherent shared_vir_uncached_mem=a517b000 shared_vir_cached_mem=6517b000 shared_working_vir_mem=6517b000
+[    2.536183] =MIPS TC Shared memory: a517b000 6517b000 6517b000 | Data: a5190000
+[    2.543245] UMT initialize success on processor: 0 !
+[    2.548142] HW MCPY driver: Version: 1.1.0, Init Done!
+[    2.554075] 16600000.serial: ttyLTQ0 at MMIO 0x16600000 (irq = 64, base_baud = 0) is a lantiq,asc
+[    2.568933] console [ttyLTQ0] enabled
+[    2.574759] bootconsole [lantiq0] disabled
+[    2.583455] sysrst_init: Trying to register System Reset Driver ...
+[    2.589510] sysrst_pre_init: Detect InterAptiv CPU ...
+[    2.594570] sysrst_init: Lantiq CPE GRX500 System driver version 1.0.0
+[    2.600865] sysrst_init: GRX500 System Reset initialized successfully!
+[    2.608849] brd: module loaded
+[    2.622127] m25p80 spi32766.1: w25q128 (16384 Kbytes)
+[    2.627088] 7 cmdlinepart partitions found on MTD device spi32766.1
+[    2.631959] Creating 7 MTD partitions on "spi32766.1":
+[    2.637166] 0x000000000000-0x000000080000 : "uboot"
+[    2.643252] 0x000000080000-0x0000000a0000 : "ubootconfigA"
+[    2.648825] 0x0000000a0000-0x0000000c0000 : "ubootconfigB"
+[    2.654161] 0x0000000c0000-0x000000100000 : "calibration"
+[    2.659657] 0x000000100000-0x000000300000 : "kernel"
+[    2.664468] 0x000000300000-0x000000f00000 : "rootfs"
+[    2.669471] mtd: device 6 (rootfs) set to be root filesystem
+[    2.673937] 1 squashfs-split partitions found on MTD device rootfs
+[    2.680047] 0x000000d00000-0x000001000000 : "rootfs_data"
+[    2.686742] 0x000000f00000-0x000001000000 : "res"
+[    2.691319] Lantiq SoC SPI controller rev 9 (TXFS 32, RXFS 32, DMA 1)
+[    2.707576] libphy: Fixed MDIO Bus: probed
+[    2.716473] libphy: gswitch_mdio: probed
+[    2.722548] libphy: gswitch_mdio: probed
+[    2.726382] lro_sram_membase_res0 from DT: a2013000 
+[    2.730273] ltq_toe_membase: e2000000 and lro_sram_membase_res0: e2013000
+[    2.737499] TOE Init Done !!
+[    2.740969] ltq_thermal 16000000.ssx4:ts@080000: ltq_thermal_probe: is done
+[    2.747238] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[402] cpu_clk=800000000
+[    2.754099] grx500wdt 12000000.watchdog: [grx500wdt_probe]WDT reset is Bit31, RCU_IAP_WDT_RST_STAT=0x72c00008
+[    2.764035] grx500wdt 12000000.watchdog: [grx500wdt_probe]Not WDT reset.
+[    2.770709] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[487] grx500_wdt = 60a170d8
+[    2.778952] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[487] grx500_wdt = 60a230d8
+[    2.786678] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[487] grx500_wdt = 60a2f0d8
+[    2.794503] grx500wdt 12000000.watchdog: H/w Watchdog Timer: (max 5) (nowayout= 0)
+[    2.803148] of: dev_pm_opp_of_cpumask_add_table: failed to get cpu3 device
+[    2.816624] NET: Registered protocol family 10
+[    2.821180] NET: Registered protocol family 17
+[    2.824231] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[    2.837222] 8021q: 802.1Q VLAN Support v1.8
+[    2.845825] clk: Not disabling unused clocks
+[    2.861957] VFS: Mounted root (squashfs filesystem) readonly on device 31:6.
+[    2.872201] Freeing unused kernel: 1288k freed
+[    2.875342] This architecture does not have kernel memory protection.
+[    3.369279] random: crng init done
+[    3.886108] init: Console is alive
+[    3.888334] init: - watchdog -
+[    5.562665] kmodloader: loading kernel modules from /etc/modules-boot.d/*
+[    5.602122] Interface_Isolate insert seccessfully!
+[    5.607669] km_base_init 32: ##km base init success##
+[    5.614269] hook save is :   (null)
+[    5.616407] register new km netlink msg type:0x1013
+[    5.621159] ###spdtst init success###
+[    5.642307] Device IRQ: 26 line: 101
+[    5.644559] GlobalControl97_Capabilities_Get
+[    5.648773] EIP202: PEs=1 rings=4 64-bit=No, fill level extension=No
+[    5.648773] CF size=4 RF size=3 DMA len = 10 Align=0 HDW=0 HostIfc=3
+[    5.661378] EIP96 options:
+[    5.661378] AES: Yes with CFB/OFB: Yes Fast: Yes
+[    5.661378] DES: Yes with CFB/OFB: Yes Fast: No
+[    5.661378] ARCFOUR level: 3
+[    5.661378] MD5: Yes SHA1: Yes Fast: Yes SHA256: Yes SHA512: Yes
+[    5.661378] (X)CBC-MAC: Yes Fast: Yes All key sizes: No GHASH Yes
+[    5.688110] EIP97 options: PEs=1, In Dbuf size=6 In Tbuf size=5, Out Dbuf size=6, Out Tbuf size=4, 
+[    5.688110] Token Generator: No, Transform Record Cache: No
+[    5.702706] EIP206 options: PE type=0 InClassifier=0 OutClassifier=0 MAC chans=0 
+[    5.702706] InDBuf=0kB InTBuf=0kB OutDBuf=0kB OutTBuf=0kB
+[    5.715551] Global EIP-97 capabilities: EIP-97 v1.2p1  with EIP-202 v1.3p0 and EIP-96 v2.2p3, #PE=01 #rings=04
+[    5.725532] Global Status of the EIP-97
+[    5.729309] Packet Engine 0 Status
+[    5.732701] DFE Status: CD FIFO Words: 0, CDR ID: 15, DMA size: 0
+[    5.732701] AtDMA busy: false, DataDMA busy: false, DMA err: false
+[    5.744967] DSE Status: RD FIFO Words: 0, RDR ID: 15, DMA size: 0
+[    5.744967] Data flush  busy: false, DataDMA busy: false, DMA err: false
+[    5.757731] Token Status: Active: 0, loc available: true
+[    5.757731] res available: false, read active: false, ccache active: false
+[    5.757731] cntx fetch: false, res cntx: false
+[    5.757731] processing held: true, busy: false
+[    5.778745] Context Status: Err mask: 0000, Available: 0
+[    5.778745] Active cntx: false, next cntx: false, result cntx: false Err recov: false
+[    5.791852] Interrupt Status: input DMA err: false, output DMA err false 
+[    5.791852] pkt proc err: false, pkt timeout: false, f a t a l err: false, PE int out: false
+[    5.791852] inp DMA enable: false, outp DMA enable false, pkt proc enable: false
+[    5.791852] pkt timeout enable: false, f a t a l enable: false,PE int out enable: false
+[    5.822402] Output Transfer Status: availabe: 71, min: 8, max: 64, size mask: 252
+[    5.829863] PRNG Status: busy: true, res ready: false
+[    5.834873] Adapter_Lock_Alloc: Lock = spinlock
+[    5.839410] Adapter_Lock_Alloc: Lock = spinlock
+[    5.844189] Adapter_PECDev_Init: CDR fetch size 0x8, thresh 0x6, HDW=0, CFsize=4
+[    5.851784] Adapter_PECDev_Init: RDR fetch size 0x8, thresh 0x2, RFsize=3
+[    5.858564] Status of CDR/RDR interface 0
+[    5.862047] CDR Status: DMA err: false, err: false: ovf/under err: false
+[    5.862047] Threshold int: false, timeout int: false, FIFO count: 16
+[    5.875097] RDR Status: DMA err: false, err: false: ovf/under err: false
+[    5.875097] Buf ovf: false, Descriptor ovf false
+[    5.875097] Threshold int: false, timeout int: false, FIFO count: 8
+[    5.892959] LTQ Crypto Hardware Initialized ..
+[    5.901252] LTQ crypto driver version: 1.4.10
+[    5.905437] kmodloader: done loading kernel modules from /etc/modules-boot.d/*
+[    5.916999] init: - preinit -
+[    8.130559] mount_root: switching to jffs2 overlay
+[    8.174549] urandom-seed: Seeding with /etc/urandom.seed
+[    9.483998] procd: - early -
+[    9.486505] procd: - watchdog -
+[   10.248184] procd: - watchdog -
+[   10.250255] procd: - ubus -
+[   10.304863] procd: - init -
+[   10.742475] kmodloader: loading kernel modules from /etc/modules.d/*
+[   10.767313] NET: Registered protocol family 15
+[   10.770760] Initializing XFRM netlink socket
+[   10.794993] Ethernet Channel Bonding Driver: v3.7.1 (April 27, 2011)
+[   10.806154] Mirror/redirect action on
+[   10.817855] u32 classifier
+[   10.817868]     input device check on
+[   10.817871]     Actions configured
+[   10.828628] GACT probability on
+[   10.834207] Simple TC action Loaded
+[   10.862408] fuse init (API version 7.26)
+[   10.873169] Bridge firewalling registered
+[   10.876496] Loading modules backported from Linux version v5.1-e93c9c99a629c61837d5a7fc2120cd2b6c70dbdd
+[   10.876512] Backport generated by backports.git v4.9.206
+[   10.885043] MODULE ppa_api_directpath_init failed
+[   10.977821] Lantiq directpath datapath driver for XRX500, version lantiq_directpath_drv_xrx500.c:v1.1.1 
+[   10.977821] ,(c)2009 Lantiq AG
+[   10.996263] Ebtables v2.0 registered
+[   10.999062] ip_tables: (C) 2000-2006 Netfilter Core Team
+[   11.026266] [MTLKD] Allocated netdev rtlog0 addr 643c0800
+[   11.026554] [4294938399] mtlk0(mtlk_cdev_init:311): Max nodes set to 1048575
+[   11.041661] nf_conntrack version 0.5.0 (2048 buckets, 8192 max)
+[   11.113840] Netfilter messages via NETLINK v0.30.
+[   11.138679] phy-xrx500 1c003c00.phy-xrx500: requesting ltq_fw_PHY11G_IP_xRx5xx_A21.bin
+[   11.218291] phy-xrx500 1c003c00.phy-xrx500: booting GPHY0 firmware for GRX500
+[   11.218555] phy-xrx500 1c003c00.phy-xrx500: booting GPHY1 firmware for GRX500
+[   11.218818] phy-xrx500 1c003c00.phy-xrx500: booting GPHY2 firmware for GRX500
+[   11.218937] phy-xrx500 1c003c00.phy-xrx500: booting GPHY3 firmware for GRX500
+[   11.219222] phy-xrx500 1c003c00.phy-xrx500: booting GPHY4 firmware for GRX500
+[   11.360167] xt_time: kernel timezone is -0000
+[   11.416575] PMAC_EG_CFG_SET for GSW-L
+[   11.416787] PMAC_IG_CFG_SET for GSW-L
+[   11.416852] PMAC_EG_CFG_SET for GSW-R
+[   11.420296] PMAC_IG_CFG_SET for GSW-R
+[   11.420574] 
+[   11.420574] 	 GSW PMAC Init Done!!!
+[   11.420656] Property intel,extra-subif not exist for if eth0_0 0
+[   11.421035] dp_sub_proc_install ok
+[   11.421112] [cbm] { dp_port_alloc : 2876 }flags 0x2
+[   11.421133] [cbm] { cbm_add_to_list : 261 }2
+[   11.421153] [cbm] { dp_port_alloc : 3024 }disabling q 16 port 6
+[   11.421169] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   11.421585] [cbm] { dp_port_alloc : 3035 }1024
+[   11.421663] no interface attached to this interface!
+[   11.421669] xrx500_of_iface: rx csum offload is enabled !
+[   11.421723] [cbm] { dp_enable : 3368 }ep=1 tmu_port=6 queue=16 sid=0
+[   11.421734] [cbm] { dequeue_dma_port_init : 4297 }6 0x0 2 1
+[   11.421762] [cbm] { dequeue_dma_port_init : 4297 }12 0x0 2 9
+[   11.421801] [cbm] { dp_enable : 3433 }enable queue 16
+[   11.421807] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   11.423206] Property intel,extra-subif not exist for if eth0_1 0
+[   11.423237] [cbm] { dp_port_alloc : 2876 }flags 0x2
+[   11.423270] [cbm] { cbm_add_to_list : 261 }2
+[   11.423288] [cbm] { dp_port_alloc : 3024 }disabling q 17 port 7
+[   11.423304] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   11.423711] [cbm] { dp_port_alloc : 3035 }1024
+[   11.423929] xrx500_of_iface: rx csum offload is enabled !
+[   11.424004] trying to connect: eth0_1 to device: 0:02 with irq: 269
+[   11.562365] eth0_1: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:02, irq=269)
+[   11.573876] [cbm] { dp_enable : 3368 }ep=2 tmu_port=7 queue=17 sid=1
+[   11.573896] [cbm] { dequeue_dma_port_init : 4297 }7 0x0 2 2
+[   11.573928] [cbm] { dequeue_dma_port_init : 4297 }13 0x0 2 10
+[   11.573973] [cbm] { dp_enable : 3433 }enable queue 17
+[   11.573983] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   11.575784] Property intel,extra-subif not exist for if eth0_2 0
+[   11.575817] [cbm] { dp_port_alloc : 2876 }flags 0x2
+[   11.575839] [cbm] { cbm_add_to_list : 261 }2
+[   11.575858] [cbm] { dp_port_alloc : 3024 }disabling q 18 port 8
+[   11.575876] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   11.576275] [cbm] { dp_port_alloc : 3035 }1024
+[   11.576463] xrx500_of_iface: rx csum offload is enabled !
+[   11.576531] trying to connect: eth0_2 to device: 0:03 with irq: 270
+[   11.720497] eth0_2: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:03, irq=270)
+[   11.740810] [cbm] { dp_enable : 3368 }ep=3 tmu_port=8 queue=18 sid=2
+[   11.740834] [cbm] { dequeue_dma_port_init : 4297 }8 0x0 2 3
+[   11.740865] [cbm] { dequeue_dma_port_init : 4297 }14 0x0 2 11
+[   11.740909] [cbm] { dp_enable : 3433 }enable queue 18
+[   11.740918] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   11.742733] Property intel,extra-subif not exist for if eth0_3 0
+[   11.742771] [cbm] { dp_port_alloc : 2876 }flags 0x2
+[   11.742799] [cbm] { cbm_add_to_list : 261 }2
+[   11.742825] [cbm] { dp_port_alloc : 3024 }disabling q 19 port 9
+[   11.742846] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   11.743393] [cbm] { dp_port_alloc : 3035 }1024
+[   11.743642] xrx500_of_iface: rx csum offload is enabled !
+[   11.743728] trying to connect: eth0_3 to device: 0:04 with irq: 271
+[   11.877288] eth0_3: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:04, irq=271)
+[   11.888797] [cbm] { dp_enable : 3368 }ep=4 tmu_port=9 queue=19 sid=3
+[   11.888808] [cbm] { dequeue_dma_port_init : 4297 }9 0x0 2 4
+[   11.888834] [cbm] { dequeue_dma_port_init : 4297 }15 0x0 2 12
+[   11.888870] [cbm] { dp_enable : 3433 }enable queue 19
+[   11.888876] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   11.890395] Property intel,extra-subif not exist for if eth0_4 0
+[   11.890428] [cbm] { dp_port_alloc : 2876 }flags 0x2
+[   11.890451] [cbm] { cbm_add_to_list : 261 }2
+[   11.890471] [cbm] { dp_port_alloc : 3024 }disabling q 20 port 10
+[   11.890490] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   11.891064] [cbm] { dp_port_alloc : 3035 }1024
+[   11.891300] xrx500_of_iface: rx csum offload is enabled !
+[   11.891394] trying to connect: eth0_4 to device: 0:05 with irq: 272
+[   12.027320] eth0_4: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:05, irq=272)
+[   12.038830] [cbm] { dp_enable : 3368 }ep=5 tmu_port=10 queue=20 sid=4
+[   12.038841] [cbm] { dequeue_dma_port_init : 4297 }10 0x0 2 5
+[   12.038868] [cbm] { dequeue_dma_port_init : 4297 }16 0x0 2 13
+[   12.038904] [cbm] { dp_enable : 3433 }enable queue 20
+[   12.038910] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   12.040405] Property intel,extra-subif not exist for if eth0_5 0
+[   12.040437] [cbm] { dp_port_alloc : 2876 }flags 0x2
+[   12.040462] [cbm] { cbm_add_to_list : 261 }2
+[   12.040482] [cbm] { dp_port_alloc : 3024 }disabling q 21 port 11
+[   12.040500] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   12.041067] [cbm] { dp_port_alloc : 3035 }1024
+[   12.041309] xrx500_of_iface: rx csum offload is enabled !
+[   12.041403] trying to connect: eth0_5 to device: 0:06 with irq: 273
+[   12.175330] eth0_5: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:06, irq=273)
+[   12.185490] [cbm] { dp_enable : 3368 }ep=6 tmu_port=11 queue=21 sid=5
+[   12.185501] [cbm] { dequeue_dma_port_init : 4297 }11 0x0 2 6
+[   12.185527] [cbm] { dequeue_dma_port_init : 4297 }17 0x0 2 14
+[   12.185563] [cbm] { dp_enable : 3433 }enable queue 21
+[   12.185569] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   12.187080] Property intel,extra-subif not exist for if eth1 0
+[   12.187111] [cbm] { dp_port_alloc : 2876 }flags 0x4
+[   12.187133] [cbm] { cbm_add_to_list : 261 }1
+[   12.187152] [cbm] { dp_port_alloc : 3024 }disabling q 28 port 19
+[   12.187170] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   12.187745] [cbm] { dp_port_alloc : 3035 }1024
+[   12.187964] xrx500_of_iface: rx csum offload is enabled !
+[   12.188054] trying to connect: eth1 to device: 1:01 with irq: 273
+[   12.325227] eth1: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=1:01, irq=273)
+[   12.337420] [cbm] { dp_enable : 3368 }ep=15 tmu_port=19 queue=28 sid=12
+[   12.337440] [cbm] { dequeue_dma_port_init : 4297 }19 0x0 1 15
+[   12.337500] [cbm] { dp_enable : 3433 }enable queue 28
+[   12.337510] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   12.339154] Lantiq ethernet driver for XRX500 init.
+[   12.632780] TMU HAL Init.
+[   12.632838] [cbm] { reserved_ports_highest : 4860 }26 26 25 41
+[   12.632844] Total node : 544	and size of each node: 3192
+[   12.632849] Total allocated size=1736448
+[   12.639076] Total node : 544	and size of each node: 3192
+[   12.646831] <hal_init> Number of CPU TMU Ports are:1 
+[   12.646849] <hal_init> CPU TMU resources are Port:2 ,SB:19, Q:35 
+[   12.646859] <hal_init> Number of MPE TMU Ports are:1 
+[   12.646865] <hal_init> MPE TMU resources are Port:3 ,SB:20, Q:36 
+[   12.647447] TMU HAL Create Proc entries 
+[   12.647522] Done!!
+[   13.089307] [4294938605] mtlk0(__mtlk_print_endianess:9926): The system is Big endian (0xbeadfeed, 0xedfeadbe)
+[   13.089335] [4294938605] mtlk0(__mtlk_print_driver_version:9933): Driver version: 6.1.0_bp.0.27.5ee0c7f0c08ae08b64b7044206bccb89e0c97208.PcieG6.Release
+[   13.089558] [4294938605] mtlk0(mtlk_fast_mem_print_info:115): Using normal memory for hot context
+[   13.089614] pci 0000:00:00.0: enabling device (0000 -> 0003)
+[   13.089642] mtlk 0000:01:00.0: enabling device (0000 -> 0002)
+[   13.089691] [4294938605] mtlk0(_pci_mem_get:612): PCI Memory block 0: PA: 0xb8000000, VA: 0xf8000000, Len=0x2000000
+[   13.089701] [MTLKD] PCIE bus ChipVersion:A1 ChipID is:0x0910 address is:0xf8220060
+[   13.089713] [4294938605] mtlkW(_pci_start:708): CID-00: Detecting DUAL PCI mode...
+[   13.089723] [MTLKD] RCU_BOOT: 0x00003007, mspsStatus: 0x00, address: 0xf827000c
+[   13.089727] [MTLKD] DUAL PCI mode is detected
+[   13.089765] [MTLKD] PCIE bus ChipVersion:A1 ChipID is:0x0910 address is:0xf8220060
+[   13.089797] [MTLKD] PCIE bus ChipVersion:A1 ChipID is:0x0910 address is:0xf8220060
+[   13.089822] [4294938605] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('cal_wlan0.bin') is starting
+[   13.090344] [4294938605] mtlk0(_eeprom_parse:555): EEPROM info: ver 0x0600, cal_file_type Operational, device_id 0x0910, header size 40, data size 2048, 
+[   13.090367] [4294938605] mtlk0(mtlk_cis_data_parse:538): EEPROM Card ID: type 0x61, revision 0x45 (E)
+[   13.090386] [4294938605] mtlk0(_mtlk_cis_search_and_parse_rssi_v6:471): RSSI CIS found ant_mask 0x05, freq 2442, band 1
+[   13.090400] [4294938605] mtlk0(_mtlk_cis_search_and_parse_rssi_v6:471): RSSI CIS found ant_mask 0x0A, freq 5570, band 0
+[   13.090422] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 0, antenna 1
+[   13.090433] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 0, antenna 3
+[   13.090445] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 0, antenna 1
+[   13.090456] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 0, antenna 3
+[   13.090468] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 0, antenna 1
+[   13.090479] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 0, antenna 3
+[   13.090491] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 0, antenna 1
+[   13.090502] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 0, antenna 3
+[   13.090514] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 0, antenna 1
+[   13.090525] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 0, antenna 3
+[   13.090537] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 0, antenna 1
+[   13.090548] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 0, antenna 3
+[   13.090560] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 1, antenna 1
+[   13.090572] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 1, antenna 3
+[   13.090583] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 1, antenna 1
+[   13.090600] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 1, antenna 3
+[   13.090613] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 1, antenna 1
+[   13.090624] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 1, antenna 3
+[   13.090636] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 1, antenna 1
+[   13.090647] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 1, antenna 3
+[   13.090659] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 1, antenna 1
+[   13.090670] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 1, antenna 3
+[   13.090681] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 1, antenna 1
+[   13.090693] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 1, antenna 3
+[   13.090705] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 2, antenna 1
+[   13.090716] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 2, antenna 3
+[   13.090727] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 2, antenna 1
+[   13.090739] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 2, antenna 3
+[   13.090750] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 2, antenna 1
+[   13.090762] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 2, antenna 3
+[   13.090774] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 2, antenna 1
+[   13.090785] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 2, antenna 3
+[   13.090796] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 2, antenna 1
+[   13.090808] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 2, antenna 3
+[   13.090820] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 2, antenna 1
+[   13.090831] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 2, antenna 3
+[   13.090843] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 3, antenna 1
+[   13.090854] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 3, antenna 3
+[   13.090866] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 3, antenna 1
+[   13.090877] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 3, antenna 3
+[   13.090890] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 0, antenna 0
+[   13.090901] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 0, antenna 2
+[   13.090913] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 5, bw 1, antenna 0
+[   13.090924] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 5, bw 1, antenna 2
+[   13.090935] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 3, antenna 0
+[   13.090946] [4294938605] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 3, antenna 2
+[   13.091050] [4294938605] mtlk0(_mtlk_cis_area_parse_g6:409): EEPROM: TX antennas number 4, mask 0x0F
+[   13.091065] [4294938605] mtlk0(mtlk_cis_data_parse:593): EEPROM supported bands: 2.4 - Yes, 5.2 - Yes, 6.0 - NO
+[   13.091077] [4294938605] mtlkW(mtlk_cis_data_parse:598): EEPROM contain TPC data for two bands
+[   13.091102] [4294938605] mtlk0(_mtlk_pcieg6_efuse_access_check:2029): eFuse read: addr 0, size 128, buf 0x63652f80
+[   13.091294] [4294938605] mtlk0(_mtlk_hw_fill_card_info:3899): is_asic:1, is_emul:0, is_fpga:0, is_phy_dummy:0
+[   13.091305] [4294938605] mtlk0(_wave_hw_cfg_platform_type_set:7679): TestPlatformType: 0
+[   13.091322] [4294938605] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('PSD.bin') is starting
+[   13.128273] [4294938609] mtlk0(mtlk_psdb_file_read_and_parse:2084): PSDB Info: version 133 (0x00000085), revision 00
+[   13.128301] [4294938609] mtlk0(mtlk_psdb_file_read_and_parse:2093): Look for chip_id 0x0910, hw_type 0x61, hw_rev 0x45
+[   13.128710] [4294938609] mtlk0(psdb_parse_fields_array:1759): Parsed 67 items, found 13 fields and 25 tables
+[   13.134267] [4294938609] mtlk0(_mtlk_psdb_parse_ant_mask_per_chan_table:1632): Channel until  35 (including) mask is 0x05
+[   13.134280] [4294938609] mtlk0(_mtlk_psdb_parse_ant_mask_per_chan_table:1632): Channel until 255 (including) mask is 0x0A
+[   13.134300] [4294938609] mtlk0(_mtlk_psdb_parse_cdb_cfg_table:1381): CDB config[0] = 1 (CDB_CFG_2G)
+[   13.134312] [4294938609] mtlk0(_mtlk_psdb_parse_cdb_cfg_table:1381): CDB config[1] = 2 (CDB_CFG_5G)
+[   13.134343] [4294938609] mtlk0(psdb_parse_fields_array:1913): PSDB: TX/RX antennas number 4/4, mask 0x0F/0x0F
+[   13.134362] [4294938609] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1559): [0] band 1, channels 1 ... 14
+[   13.134378] [4294938609] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1565): [0] Antennas number 2, mask 05, sel_mask 11, factor 24
+[   13.134392] [4294938609] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1559): [1] band 0, channels 36 ... 165
+[   13.134406] [4294938609] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1565): [1] Antennas number 2, mask 0A, sel_mask 44, factor 24
+[   13.134778] [4294938609] mtlk0(_psdb_print_info:2019): PSDB Beamforming capabilities: 0x1C, bf_explicit=1
+[   13.134845] [4294938609] mtlk0(wave_rcvry_card_add:684): Creating dir FW
+[   13.134868] [4294938609] mtlk0(wave_rcvry_card_add:697): Number of files to create 32
+[   13.134985] [4294938609] mtlk0(_mmb_drv_radio_number_get:1427): card_idx:0, number of radios supported:2, configured:2
+[   13.135073] [4294938609] mtlk0(mtlk_hw_mmb_init_card:7752): card_idx:0, mmb_base:0xf8000000, mmb_pas:0xf8300000, mmb_base_phy:0xb8000000, fastpath supported:1 enabled:1 -> available:1
+[   13.135091] [4294938609] mtlk0(_wave_hw_radio_band_cfg_init:13333): band_cfg_sys_mode: WAVE_HW_RADIO_BAND_CFG_DB_2x2, ep_mask: 1, vap_mask: 15
+[   13.135104] [4294938609] mtlk0(_wave_hw_radio_band_cfg_init:13339): HW supports max VAPs 16 (32 in FW) max STAs 254
+[   13.135121] [4294938609] mtlk0(wave_radio_limits_set:3091): RadioID 0 supports max VAPs 8 max STAs 127 master VAP id 7
+[   13.135133] [4294938609] mtlk0(wave_radio_limits_set:3091): RadioID 1 supports max VAPs 8 max STAs 127 master VAP id 7
+[   13.135144] [4294938609] mtlk0(_wave_hw_dual_pci_mode_set:7665): dual PCI mode ON
+[   13.135164] [4294938609] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:0 VapID:7 --> ep_bit: 1, vap_id_fw 23
+[   13.135179] [4294938609] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:1 VapID:7 --> ep_bit: 0, vap_id_fw 7
+[   13.135191] [4294938609] mtlk0(_wave_hw_cfg_master_vap_index_set:7707): master vap idx: band0:23, band1:7
+[   13.135330] [4294938609] mtlk0(_mtlk_df_dcdp_get_host_capability:10945): DC DP library version: 0.0.0 (0x00000000)
+[   13.135349] [4294938610] mtlk0(_mtlk_df_dcdp_get_host_capability:10948): DC DP headers version: 5.0.0 (0x00050000)
+[   13.135360] [4294938610] mtlk0(_mtlk_df_dcdp_get_host_capability:10951): FastPath: supported
+[   13.135374] [4294938610] mtlk0(_mtlk_df_dcdp_get_host_capability:10954): supported HW DC mode: 0 (MODE_0)
+[   13.135385] [4294938610] mtlk0(_mtlk_df_dcdp_get_host_capability:10960): LitePath: supported
+[   13.135395] [4294938610] mtlk0(_mtlk_df_dcdp_get_host_capability:10961): SWPath: not supported
+[   13.135406] [4294938610] mtlk0(mtlk_df_dcdp_datapath_dev_init:11000): Activate fragmentation W/A
+[   13.135477] [4294938610] mtlk0(pci_irq_alloc:844): CID-00: Interrupt configuration: using legacy interrupt mode
+[   13.135499] [4294938610] mtlk0(_mtlk_pcieg6_reset_mac:798): Reset WLAN SOC: address is 0x00270004, value=0x00000001
+[   13.175350] [4294938614] mtlk0(__pcieg6_reset_cpu_lower:746): Reset LMAC0
+[   13.215264] [4294938618] mtlk0(__pcieg6_reset_cpu_lower:746): Reset LMAC1
+[   13.255252] [4294938622] mtlk0(_mtlk_pcieg6_put_cpus_to_reset:828): Reset UMAC
+[   13.295258] [4294938626] mtlk0(_mtlk_mmb_cleanup_reset_mac:5573): TELEMETRY: CID-00: FW CPU reset is done
+[   13.295337] [4294938626] mtlk0(_abb_central_fusing:1283): Trim by AFE data
+[   13.295343] [MTLKD] ibiastrim            0x0F
+[   13.295347] [MTLKD] vreftrim             0x0B
+[   13.295351] [MTLKD] ldo_central_pll1v8   0x04
+[   13.295355] [MTLKD] ldo_central_pllref   0x02
+[   13.295359] [MTLKD] ldo_central_pllpost  0x02
+[   13.295363] [MTLKD] iptattrim            0x07
+[   13.295368] [MTLKD] ldo_central_clkd     0x05
+[   13.295372] [MTLKD] ldo_central_clkin    0x05
+[   13.295379] [MTLKD] (1084) wrToAfeRegC addr 0x0040  value 0x0B7F
+[   13.295406] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x0040, data 0x0080
+[   13.295413] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x0040, data 0x0B7F
+[   13.295421] [MTLKD] (1084) wrToAfeRegC addr 0x0045  value 0x0005
+[   13.295447] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x0045, data 0x0008
+[   13.295453] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x0045, data 0x0005
+[   13.295461] [MTLKD] (1084) wrToAfeRegC addr 0x005E  value 0x0004
+[   13.295487] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x005E, data 0x0004
+[   13.295494] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x005E, data 0x0004
+[   13.295502] [MTLKD] (1084) wrToAfeRegC addr 0x005C  value 0x0002
+[   13.295527] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x005C, data 0x0008
+[   13.295534] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x005C, data 0x0002
+[   13.295541] [MTLKD] (1084) wrToAfeRegC addr 0x005D  value 0x0002
+[   13.295567] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x005D, data 0x0008
+[   13.295574] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x005D, data 0x0002
+[   13.295581] [MTLKD] (1084) wrToAfeRegC addr 0x0047  value 0x0005
+[   13.295607] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x0047, data 0x0008
+[   13.295613] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x0047, data 0x0005
+[   13.325269] [4294938629] mtlkW(_wave_hw_chi_area_write:4502): hdr 63ca8768, id 9
+[   13.325282] [4294938629] mtlkW(_wave_hw_chi_area_write:4508): dst 63ca8774, data 0x01
+[   13.325293] [4294938629] mtlkW(_wave_hw_chi_area_write:4508): dst 63ca8778, data 0x01
+[   13.325304] [4294938629] mtlkW(_wave_hw_chi_area_write:4508): dst 63ca877c, data 0x00
+[   13.325314] [4294938629] mtlkW(_wave_hw_chi_area_write:4508): dst 63ca8780, data 0x17
+[   13.325325] [4294938629] mtlkW(_wave_hw_chi_area_write:4508): dst 63ca8784, data 0x07
+[   13.325360] [4294938629] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ap_ram_gen6b_wrx_600b_real_phy.bin') is starting
+[   13.888879] [4294938685] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('tx_sender_gen6b.bin') is starting
+[   13.891862] [4294938685] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('tx_sender_gen6b.bin') is starting
+[   13.894665] [4294938685] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('host_interface_gen6b_dc_mode0.bin') is starting
+[   13.895667] [4294938686] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('rx_handler_gen6b.bin') is starting
+[   13.896514] [4294938686] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('rx_handler_gen6b.bin') is starting
+[   13.897252] [4294938686] mtlk0(__pcieg6_release_cpu_lower:758): Release LMAC0
+[   13.935275] [4294938690] mtlk0(__pcieg6_release_cpu_lower:758): Release LMAC1
+[   13.975260] [4294938694] mtlk0(_mtlk_pcieg6_release_cpus_reset:1585): Release UMAC
+[   14.005257] [4294938697] mtlk0(_mtlk_mmb_wait_chi_magic:4597): Wait for CHI Magic (5000 ms)...
+[   14.045389] [4294938701] mtlk0(__log_chi_area:4826): Line 8623: CHI: sFifoQ: is=0x64b0 in=16 rs=0x6470 rn=16
+[   14.045404] [4294938701] mtlk0(__log_chi_area:4826): Line 8624: CHI: sDAT: is=0x50e8 in=1 rs=0x0 rn=0
+[   14.045417] [4294938701] mtlk0(__log_chi_area:4826): Line 8625: CHI: sMAN: is=0x50f0 in=8 rs=0x47cc rn=2
+[   14.045431] [4294938701] mtlk0(__log_chi_area:4826): Line 8626: CHI: sDBG: is=0x4ed8 in=1 rs=0x4cc8 rn=1
+[   14.045454] [4294938701] mtlk0(__log_chi_ring:4846): Line 8628: CHI: sMangTxRING: inCounter=0x2570dc inStatus=0x25712c outCounter=0x25710c outStatus=0x257134 inCounter_BE=0x0 outFreedCounter_BE=0x0
+[   14.045474] [4294938701] mtlk0(__log_chi_ring:4846): Line 8629: CHI: sMangRxRING: inCounter=0x2570d8 inStatus=0x257128 outCounter=0x257108 outStatus=0x257130 inCounter_BE=0x0 outFreedCounter_BE=0x0
+[   14.045494] [4294938701] mtlk0(__log_chi_ring:4846): Line 8631: CHI: sTxRING: inCounter=0x2570cc inStatus=0x25711c outCounter=0x2570fc outStatus=0x257124 inCounter_BE=0x257254 outFreedCounter_BE=0x2572bc
+[   14.045514] [4294938701] mtlk0(__log_chi_ring:4846): Line 8632: CHI: sRxRING: inCounter=0x2570c8 inStatus=0x257118 outCounter=0x2570f8 outStatus=0x257120 inCounter_BE=0x257250 outFreedCounter_BE=0x2572b8
+[   14.045539] [4294938701] mtlk0(__log_chi_rdpool:4861): Line 8633: CHI: sRdPOOL: RdPoolBaseAddress=0x4aff60 RdSizeInBytes=0x20 PayloadAddressOffsetInRd=0x0 BdIndexOffsetInRd=0x1c NumRdsInPool=20480 NumMgmtRdsInPool=128 FirstMgmtRdIndex=0x0
+[   14.045564] [4294938701] mtlk0(__log_chi_pdpool:4876): Line 8634: CHI: sPdPOOL: PdPoolBaseAddress=0x400000 u32DataPdPoolOffsetFromBaseAddress=0x0 PdSizeInBytes=0x20 PayloadAddressOffsetInPd=0x18 NextPdPointerOffsetInPd=0x8 u32NextPdPointerFieldMask=16777215 MaxNumOfAvailablePds=20480
+[   14.045587] [4294938701] mtlk0(_mtlk_pcieg6_ccr_ctrl_ring_init:1798): [Ring Regs] p_IN_cntr:0xf82570e8, p_OUT_status:0xf825713c, p_OUT_cntr:0xf8257114
+[   14.045644] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [TX Ring Regs] p_IN_cntr:0xf82570cc, p_OUT_status:0xf8257124, p_OUT_cntr:0xf82570fc
+[   14.045661] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [RX Ring Regs] p_IN_cntr:0xf82570c8, p_OUT_status:0xf8257120, p_OUT_cntr:0xf82570f8
+[   14.049937] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_buffer:5023): [RxMgmt Ring] ring_size:128, ring_size_in_bytes:2560
+[   14.049979] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_buffer:5031): [RxMgmt Ring] dma_addr:0x23c9e000, base_addr:0xa3c9e000
+[   14.050004] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [RxMgmt Ring Regs] p_IN_cntr:0xf82570d8, p_OUT_status:0xf8257130, p_OUT_cntr:0xf8257108
+[   14.050187] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_buffer:5023): [TxMgmt Ring] ring_size:128, ring_size_in_bytes:2560
+[   14.050215] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_buffer:5031): [TxMgmt Ring] dma_addr:0x23d6b000, base_addr:0xa3d6b000
+[   14.050238] [4294938701] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [TxMgmt Ring Regs] p_IN_cntr:0xf82570dc, p_OUT_status:0xf8257134, p_OUT_cntr:0xf825710c
+[   14.050692] [4294938701] mtlk0(_mtlk_mmb_init_calibration_cache:5638): u32BufferRequestedSize 128770, pPsdProgmodelAddress 0x0014
+[   14.051258] [4294938701] mtlk0(_mtlk_mmb_allocate_calibration_buffers:5625): Calibration buffer: dma_addr 0x23620000, virt_addr 0x63620000, size 128770
+[   14.051510] [4294938701] mtlk0(wv_ieee80211_setup_register:4408): Registering mac80211 HW
+[   14.051565] [4294938701] mtlk0(_wv_mac80211_init_band:4346): 2.4 GHz band supported, up to 2 spatial streams
+[   14.051989] [4294938701] mtlkW(mtlk_vap_manager_get_master_vap:558): Master VAP is not selected
+[   14.052213] [4294938701] mtlk0(_wave_radio_master_vap_create:490): ndev_name wlan0, VapID 7
+[   14.052263] [4294938701] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:0 VapID:7 --> ep_bit: 1, vap_id_fw 23
+[   14.052328] [4294938701] mtlk0(mtlk_df_user_create:9007): Creating master netdev
+[   14.052386] [4294938701] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan0 secondary:0
+[   14.053094] [4294938701] mtlk0(mtlk_erp_create:855): ERP CREATE
+[   14.053110] [4294938701] mtlk0(_mtlk_erp_init:781): ERP INIT
+[   14.053123] [4294938701] mtlk0(_mtlk_erp_init:800): initial_state 0, interval 200
+[   14.053314] [4294938701] mtlk0(wv_ieee80211_setup_register:4408): Registering mac80211 HW
+[   14.053366] [4294938701] mtlk0(_wv_mac80211_init_band:4346): 5 GHz band supported, up to 2 spatial streams
+[   14.053754] [4294938701] mtlkW(mtlk_vap_manager_get_master_vap:558): Master VAP is not selected
+[   14.053980] [4294938701] mtlk0(_wave_radio_master_vap_create:490): ndev_name wlan2, VapID 7
+[   14.054010] [4294938701] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:1 VapID:7 --> ep_bit: 0, vap_id_fw 7
+[   14.054085] [4294938701] mtlk0(mtlk_df_user_create:9007): Creating master netdev
+[   14.054139] [4294938701] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan2 secondary:0
+[   14.054801] [4294938701] mtlk0(mtlk_erp_create:855): ERP CREATE
+[   14.054815] [4294938701] mtlk0(_mtlk_erp_init:781): ERP INIT
+[   14.054827] [4294938701] mtlk0(_mtlk_erp_init:800): initial_state 0, interval 200
+[   14.054912] [4294938701] mtlk0(mtlk_hw_mmb_start_card_finalize:8699):  mips_no:0, pas_offset:0x0004E868
+[   14.054925] [4294938701] mtlk0(mtlk_hw_mmb_start_card_finalize:8699):  mips_no:1, pas_offset:0x0004E86C
+[   14.054936] [4294938701] mtlk0(mtlk_hw_mmb_start_card_finalize:8699):  mips_no:2, pas_offset:0x0004E870
+[   14.054970] [4294938701] mtlk0(mtlk_df_dcdp_datapath_dev_register:11197): Registering DirectConnect dev_port 0
+[   14.054985] DC DP [dc_dp_alloc_port:157] owner=6312eb80, dev_port=0, dev=65999000, port_id=0, flags=0x00010110
+[   14.055001] [cbm] { dp_port_alloc : 2876 }flags 0x8
+[   14.055026] [cbm] { cbm_add_to_list : 261 }1
+[   14.055042] [cbm] { dp_port_alloc : 3024 }disabling q 32 port 4
+[   14.055057] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+[   14.055523] [cbm] { dp_port_alloc : 3035 }1024
+[   14.055572] DC DP [dc_dp_alloc_port:221] Success, returned port_id=7.
+[   14.055587] [4294938702] mtlk0(mtlk_df_dcdp_datapath_dev_register:11208): Registering DirectConnect dev_port 1
+[   14.055597] DC DP [dc_dp_alloc_port:157] owner=6312eb80, dev_port=1, dev=65998000, port_id=7, flags=0x00030110
+[   14.055603] DC DP [dc_dp_alloc_port:221] Success, returned port_id=16.
+[   14.055628] [4294938702] mtlk0(mtlk_df_dcdp_datapath_dev_register:11374): Registering network device wlan0 in DirectConnect...
+[   14.055644] DC DP [dc_dp_register_dev:245] owner=6312eb80, port_id=7, dev=65999000, datapathcb=6312a8b0, resources=63ca8fb0, devspec=63ca8e94, flags=0x00001000
+[   14.055668] DC DP [xrx500_dcmode0_register_dev_ex:1376] dev_ctx=  (null), owner=6312eb80, port_id=7, dev=65999000, datapathcb=6312a8b0, resources=63ca8fb0, dev_spec=63ca8e94, flags=0x00001000
+[   14.055713] DC DP [xrx500_setup_umt_port:1033] Configuring UMT HW.
+[   14.055731] DC DP [xrx500_setup_pmac_port:450] PMAC_EG_CFG_SET for GSW-R.
+[   14.056021] DC DP [xrx500_setup_pmac_port:482] PMAC_IG_CFG_SET for GSW-R.
+[   14.056044] DC DP [xrx500_setup_pmac_port:557] GSW PMAC Init Done.
+[   14.056051] DC DP [xrx500_dcmode0_register_dev_ex:1476] Configuring DMA1-Tx channel 0x1000007.
+[   14.056437] DC DP [xrx500_alloc_ring_buffers:591] Allocating 2048 DMA1-Tx buffer lists.
+[   14.056498] DC DP [xrx500_alloc_ring_buffers:599] Allocating 2048 DMA1-Tx buffer pools.
+[   14.058254] DC DP [xrx500_prepare_channel:669] Preparing channel 2.
+[   14.058260] DC DP [xrx500_prepare_channel:729] Prepared channel 2.
+[   14.058265] DC DP [xrx500_prepare_channel:669] Preparing channel 4.
+[   14.058379] DC DP [xrx500_prepare_channel:729] Prepared channel 4.
+[   14.058392] DC DP [dc_dp_register_dev:361] Returned 0.
+[   14.058414] [4294938702] mtlk0(mtlk_df_dcdp_datapath_dev_register:11397): Registering network device wlan2 in DirectConnect...
+[   14.058429] DC DP [dc_dp_register_dev:245] owner=6312eb80, port_id=16, dev=65998000, datapathcb=6312a8b0, resources=63ca8fb0, devspec=63ca8ebc, flags=0x00021000
+[   14.058447] DC DP [xrx500_dcmode0_register_dev_ex:1376] dev_ctx=  (null), owner=6312eb80, port_id=16, dev=65998000, datapathcb=6312a8b0, resources=63ca8fb0, dev_spec=63ca8ebc, flags=0x00021000
+[   14.058455] DC DP [dc_dp_register_dev:361] Returned 0.
+[   14.058471] [4294938702] mtlk0(mtlk_df_dcdp_datapath_dev_register:11439): DirectConnect accel type:2, ring type:2 --> FastPath
+[   14.058485] [4294938702] mtlk0(mtlk_df_dcdp_datapath_dev_register:11481): Network device wlan0 registered in DirectConnect
+[   14.058496] [4294938702] mtlk0(mtlk_df_dcdp_datapath_dev_register:11483): Network device wlan2 registered in DirectConnect
+[   14.062607] [4294938702] mtlk0(_mtlk_mmb_data_path_init:8360): card_idx:0, DP_port_id:7, dataPathPort:7
+[   14.062622] [4294938702] mtlk0(_mtlk_mmb_data_path_init:8379): DCDP: setup HW_MODE0 rings
+[   14.062642] [4294938702] mtlk0(_mtlk_mmb_data_path_init:8508): wlan0: Initializing data path (card_idx:0, rtlog max_nof_streams:1, logger_sid:255)
+[   14.063346] [4294938702] mtlk0(_mtlk_mmb_send_hw_dep_cfg:4665): XTAL value 0x5D, AFE values: 0x00000000, 0x00000000
+[   14.064776] [4294938702] mtlk0(_hw_init_phy_rx_status:7112): PhyRxStatus: max_sid 254, all_sta_sid 511
+[   14.064913] [4294938702] mtlk0(_mtlk_hw_statistics_init:7011): CID-00: Statistics data: size 114536, buffer 0x62540000, dma_addr 0x22540000, buff_copy 0x62560000
+[   14.064963] [4294938702] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_HALTED to NET_STATE_IDLE
+[   14.065368] [4294938703] mtlk0(_core_cfg_store_country_code:1450): CID-0007: Country Code set to: "US"
+[   14.065878] [4294938703] mtlk0(_mtlk_dut_core_irbd_register:710): CID-0007: Register DUT IRBD...
+[   14.066175] [4294938703] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_IDLE to NET_STATE_READY
+[   14.068798] [4294938703] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan0: Register DirectConnect subinterface (port_id=7, vap_id=7)
+[   14.068814] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=65999000, subif_id=63d03b1c, flags=0x00000000
+[   14.068836] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c84cfc, owner=6312eb80, dev=65999000, subif_id=63d03b1c, flags=0x00000000
+[   14.068842] DC DP [xrx500_dcmode0_register_subif:1610] Enabling UMT HW.
+[   14.068893] [cbm] { dp_enable : 3368 }ep=7 tmu_port=4 queue=32 sid=16
+[   14.068925] [cbm] { dp_enable : 3433 }enable queue 32
+[   14.068931] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+[   14.069034] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+[   14.069042] DC DP [dc_dp_register_subif:470] Success, returned 0.
+[   14.069057] [4294938703] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan0: DirectConnect subinterface is registered (port_id=7, vap_id=7)
+[   14.069643] [4294938703] mtlkW(mtlk_df_user_group_init:10278): wlan0: can't register multicast callback. Internal manager will be used
+[   14.069689] [4294938703] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_HALTED to NET_STATE_IDLE
+[   14.069885] [4294938703] mtlk0(_core_cfg_store_country_code:1450): CID-0107: Country Code set to: "US"
+[   14.070323] [4294938703] mtlk0(_mtlk_dut_core_irbd_register:710): CID-0107: Register DUT IRBD...
+[   14.070587] [4294938703] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_IDLE to NET_STATE_READY
+[   14.072837] [4294938703] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan2: Register DirectConnect subinterface (port_id=16, vap_id=7)
+[   14.072851] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=65998000, subif_id=63610b1c, flags=0x00000000
+[   14.072869] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c85010, owner=6312eb80, dev=65998000, subif_id=63610b1c, flags=0x00000000
+[   14.072932] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+[   14.072939] DC DP [dc_dp_register_subif:470] Success, returned 0.
+[   14.072953] [4294938703] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan2: DirectConnect subinterface is registered (port_id=16, vap_id=7)
+[   14.072971] [4294938703] mtlkW(mtlk_df_user_group_init:10278): wlan2: can't register multicast callback. Internal manager will be used
+[   14.072986] [4294938703] mtlk0(wave_radio_calibrate:4092): Processing RadioID 0
+[   14.073021] [4294938703] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Common.bin') is starting
+[   14.074078] [4294938703] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Tx.bin') is starting
+[   14.074457] [4294938703] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Rx.bin') is starting
+[   14.079988] [4294938704] mtlk0(prepare_progmodel_string:4297): CID-0007: ProgModel: ProgModel_gen6b_Common.bin version 2104111429
+[   14.079988] 
+[   14.083165] [4294938704] mtlk0(mtlk_hw_send_cal_rfic_data:12866): RFIC calibration data missing
+[   14.083589] [4294938704] mtlk0(_wave_radio_hdk_config_send:3485): band=1, offline_algo_mask=0xffffffff, online_algo_mask=0xffffffff
+[   14.083610] [4294938704] mtlkE(_wave_radio_hdk_config_send:3511): dump of HDK_CONFIG_REQ
+[   14.083625] [4294938704] mtlkE(_wave_radio_hdk_config_send:3511): cp= 0x6361be74 l=27
+[   14.083653] [4294938704] mtlkE(_wave_radio_hdk_config_send:3511): 0000:  00 00 62 23 00 00 00 00  02 02 00 06 00 00 01 ff
+[   14.083675] [4294938704] mtlkE(_wave_radio_hdk_config_send:3511): 0010:  ff ff ff ff ff ff ff 00  00 00 00
+[   14.093574] [4294938705] mtlk0(wave_radio_calibrate:4105): Pre-calibration for RadioID 0 succeeded
+[   14.093588] [4294938705] mtlk0(wave_radio_calibrate:4092): Processing RadioID 1
+[   14.093628] [4294938705] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Common.bin') is starting
+[   14.094303] [4294938705] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Tx.bin') is starting
+[   14.094471] [4294938705] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Rx.bin') is starting
+[   14.099727] [4294938706] mtlk0(prepare_progmodel_string:4297): CID-0007: ProgModel: ProgModel_gen6b_Common.bin version 2104111429
+[   14.099727] 
+[   14.102270] [4294938706] mtlk0(mtlk_hw_send_cal_rfic_data:12866): RFIC calibration data missing
+[   14.102692] [4294938706] mtlk0(_wave_radio_hdk_config_send:3485): band=0, offline_algo_mask=0xffffffff, online_algo_mask=0xffffffff
+[   14.102713] [4294938706] mtlkE(_wave_radio_hdk_config_send:3511): dump of HDK_CONFIG_REQ
+[   14.102728] [4294938706] mtlkE(_wave_radio_hdk_config_send:3511): cp= 0x6361c10c l=27
+[   14.102757] [4294938706] mtlkE(_wave_radio_hdk_config_send:3511): 0000:  00 00 62 23 00 00 00 00  02 02 00 06 00 00 00 ff
+[   14.102779] [4294938706] mtlkE(_wave_radio_hdk_config_send:3511): 0010:  ff ff ff ff ff ff ff 00  00 00 00
+[   14.112070] [4294938707] mtlk0(wave_radio_calibrate:4105): Pre-calibration for RadioID 1 succeeded
+[   14.112102] [4294938707] mtlk0(_wave_radio_dummy_vap_add:3634): Mac addr for calibration VAP is 02:00:00:00:00:02
+[   14.165106] [4294938712] mtlk0(_wave_radio_2G_calibrate:3869): 20Mhz channels
+[   14.593687] [4294938755] mtlk0(_wave_radio_2G_calibrate:3885): 40Mhz channels
+[   14.884731] [4294938784] mtlk0(_wave_radio_dummy_vap_del:3697): VAP is removed (status 0), result 0
+[   14.884750] [4294938784] mtlk0(wave_radio_calibrate:4128): Calibration for RadioID 0 succeeded
+[   14.884772] [4294938784] mtlk0(_wave_radio_dummy_vap_add:3634): Mac addr for calibration VAP is 02:00:00:00:00:03
+[   14.885750] [4294938785] mtlk0(_wave_radio_5G_calibrate:3908): 20Mhz channels
+[   15.608885] [4294938857] mtlk0(_wave_radio_5G_calibrate:3924): 40Mhz channels
+[   15.947434] [4294938891] mtlk0(_wave_radio_5G_calibrate:3940): 80Mhz channels
+[   16.093762] [4294938905] mtlk0(_wave_radio_5G_calibrate:3956): 160Mhz channels
+[   16.144969] [4294938910] mtlk0(_wave_radio_dummy_vap_del:3697): VAP is removed (status 0), result 0
+[   16.144986] [4294938910] mtlk0(wave_radio_calibrate:4128): Calibration for RadioID 1 succeeded
+[   16.145040] [4294938910] mtlk0(_wave_radio_bss_tx_timer_init:5944): radio 0
+[   16.145179] [4294938910] mtlk0(mtlk_fast_mem_print_info:115): Using normal memory for hot context
+[   16.145256] pci 0001:00:00.0: enabling device (0000 -> 0003)
+[   16.145284] mtlk 0001:01:00.0: enabling device (0000 -> 0002)
+[   16.145332] [4294938911] mtlk0(_pci_mem_get:612): PCI Memory block 0: PA: 0xb4000000, VA: 0xf4000000, Len=0x2000000
+[   16.145341] [MTLKD] PCIE bus ChipVersion:UNKNOWN ChipID is:0x0000 address is:0xf4220060
+[   16.145347] [MTLKD] PCI AUX Initialization finished
+[   16.154223] ctnetlink v0.93: registering with nfnetlink.
+[   16.182449] PPA API --- init successfully
+[   16.182684] PPA DRV --- init successfully
+[   16.308879] add "lite0" successfully
+[   16.308908] [cbm] { dp_port_alloc : 2876 }flags 0x20
+[   16.308928] [cbm] { cbm_add_to_list : 261 }1
+[   16.308999] [cbm] { dp_enable : 3368 }ep=8 tmu_port=2 queue=35 sid=19
+[   16.309007] [cbm] { dp_enable : 3400 }egp_type 0x20
+[   16.309400] [cbm] { dequeue_dma_port_init : 4297 }21 0x0 1 6
+[   16.309440] [cbm] { dequeue_dma_port_init : 4297 }20 0x0 1 5
+[   16.309497] [cbm] { dp_enable : 3433 }enable queue 35
+[   16.309503] [cbm] { dp_enable : 3434 }flag 1 refcnt 1488
+[   16.309594] lite0 open called!
+[   16.309858] MODULE HW litepath Init Success!
+[   16.462094] [ltq_mpe_hal_drv] { mpe_hal_run_fw : 5941 }Starting cpu
+[   16.476940] [ltq_mpe_hal_drv] { mpe_hal_set_fw_connectivity : 2948 }<mpe_hal_set_fw_connectivity> CPU TMU resources for MPE are Port:3 ,SB:20, Q:36 
+[   16.477288] [ltq_mpe_hal_drv] { mpe_hal_run_fw : 5957 }MPE HAL Run FW success .
+[   16.477296] MPE Proc Creation....!!!
+[   16.478982] [cbm] { dp_port_alloc : 2876 }flags 0x40
+[   16.479018] [cbm] { cbm_add_to_list : 261 }0
+[   16.479075] Failed dp_subif_lookup: loopdev0
+[   16.481935] <tmu_hal_setup_dp_ingress_connectivity> TMU resources for Checksum is Port:20 ,SB:13, Q:29 
+[   16.481979] For Loopdev device Q:30
+[   16.484602] [cbm] { dp_port_alloc : 2876 }flags 0x20
+[   16.484641] [cbm] { cbm_add_to_list : 261 }1
+[   16.484725] [cbm] { dp_enable : 3368 }ep=10 tmu_port=2 queue=35 sid=19
+[   16.484736] [cbm] { dp_enable : 3400 }egp_type 0x20
+[   16.485304] [cbm] { dequeue_dma_port_init : 4297 }21 0x0 1 6
+[   16.485321] hdma: dma1tx chan 6 in use
+[   16.487633] [cbm] { setup_DMA_channel : 4186 } setup_DMA_channel failed to open chan for chan16777222
+[   16.496963] [cbm] { dequeue_dma_port_init : 4297 }20 0x0 1 5
+[   16.496990] hdma: dma1tx chan 5 in use
+[   16.500632] [cbm] { setup_DMA_channel : 4186 } setup_DMA_channel failed to open chan for chan16777221
+[   16.509966] [cbm] { dp_enable : 3433 }enable queue 35
+[   16.509973] [cbm] { dp_enable : 3434 }flag 1 refcnt 2208
+[   16.510267] PPA Port Mirror for Wlan with Port Mirror 10 is configured
+[   16.510317] MODULE***************Mac Violation Port Mirror Init**********************
+[   16.654718] DP DP [ppa_api_directpath_init:1444] directpath start id: 0, end id: 272
+[   16.654734] directpath start id: 0, end id: 272
+[   16.654808] MODULE ************* directpath_datapath_api init
+[   16.897231] kmodloader: done loading kernel modules from /etc/modules.d/*
+[   27.157930] xrx500-eth 1e000000.ssx0:eth@a00000 eth1: Link is Up - 100Mbps/Full - flow control rx/tx
+[   28.878630] xrx500-eth 1e000000.ssx0:eth@a00000 eth1: Link is Down
+[   31.373234] Init Success
+[   31.373319] SWAC Init Success
+[   31.374056] Installed the ppa netfilter hooks
+[   31.374250] netif=lite0 portid=8 subifid=0
+[   31.377548] ppa_netif_add Success for ifname=lite0 (netif=6423d000)
+[   31.377588] ppa_init - init succeeded
+[   31.380188] ppa_netif_add Success for ifname=eth1 (netif=640dc000)
+[   31.381645] ppa_netif_add Success for ifname=eth0_4 (netif=640de000)
+[   31.382332] ppa_netif_add Success for ifname=ptm0 (netif=  (null))
+[   32.802293] ppa_netif_add Success for ifname=wlan0.1 (netif=  (null))
+[   32.865129] ppa_netif_add Success for ifname=wlan0.2 (netif=  (null))
+[   32.928052] ppa_netif_add Success for ifname=wlan0.3 (netif=  (null))
+[   33.001190] ppa_netif_add Success for ifname=wlan0.4 (netif=  (null))
+[   33.079444] ppa_netif_add Success for ifname=wlan0.5 (netif=  (null))
+[   33.115386] usb0_vbus: disabling
+[   33.115405] usb1_vbus: disabling
+[   33.143629] ppa_netif_add Success for ifname=wlan0.6 (netif=  (null))
+[   33.207216] ppa_netif_add Success for ifname=wlan0.7 (netif=  (null))
+[   33.277372] ppa_netif_add Success for ifname=wlan2.1 (netif=  (null))
+[   33.338152] ppa_netif_add Success for ifname=wlan2.2 (netif=  (null))
+[   33.401069] ppa_netif_add Success for ifname=wlan2.3 (netif=  (null))
+[   33.466820] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+[   33.524391] ppa_netif_remove Success for ifname=wlan2.4 (netif=  (null))
+[   33.530335] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+[   33.596314] ppa_netif_remove Success for ifname=wlan0.1 (netif=  (null))
+[   33.602122] ppa_netif_add Success for ifname=wlan0.1 (netif=  (null))
+[   33.661073] ppa_netif_remove Success for ifname=wlan0.2 (netif=  (null))
+[   33.668418] ppa_netif_add Success for ifname=wlan0.2 (netif=  (null))
+[   33.725662] ppa_netif_remove Success for ifname=wlan0.3 (netif=  (null))
+[   33.732494] ppa_netif_add Success for ifname=wlan0.3 (netif=  (null))
+[   33.789948] ppa_netif_remove Success for ifname=wlan0.4 (netif=  (null))
+[   33.797261] ppa_netif_add Success for ifname=wlan0.4 (netif=  (null))
+[   33.853435] ppa_netif_remove Success for ifname=wlan0.5 (netif=  (null))
+[   33.859545] ppa_netif_add Success for ifname=wlan0.5 (netif=  (null))
+[   33.917833] ppa_netif_remove Success for ifname=wlan0.6 (netif=  (null))
+[   33.923669] ppa_netif_add Success for ifname=wlan0.6 (netif=  (null))
+[   33.981496] ppa_netif_remove Success for ifname=wlan0.7 (netif=  (null))
+[   33.988001] ppa_netif_add Success for ifname=wlan0.7 (netif=  (null))
+[   34.053736] ppa_netif_remove Success for ifname=wlan2.1 (netif=  (null))
+[   34.059939] ppa_netif_add Success for ifname=wlan2.1 (netif=  (null))
+[   34.145079] ppa_netif_remove Success for ifname=wlan2.2 (netif=  (null))
+[   34.152497] ppa_netif_add Success for ifname=wlan2.2 (netif=  (null))
+[   34.213546] ppa_netif_remove Success for ifname=wlan2.3 (netif=  (null))
+[   34.219663] ppa_netif_add Success for ifname=wlan2.3 (netif=  (null))
+[   34.278389] ppa_netif_remove Success for ifname=wlan2.4 (netif=  (null))
+[   34.284251] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+[   34.342514] ppa_netif_remove Success for ifname=wlan2.4 (netif=  (null))
+[   34.348866] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+[   35.030339] Failed dp_subif_lookup: br-lan
+[   35.033000] ppa_netif_add Success for ifname=br-lan (netif=641fd000)
+[   35.036498] p2p channel turned ON !
+[   35.037097] br-lan: port 1(eth1) entered blocking state
+[   35.037106] br-lan: port 1(eth1) entered disabled state
+[   35.037459] device eth1 entered promiscuous mode
+[   35.039095] IPv6: ADDRCONF(NETDEV_UP): br-lan: link is not ready
+[   35.046487] p2p channel already ON !
+[   35.047745] br-lan: port 2(eth0_4) entered blocking state
+[   35.047762] br-lan: port 2(eth0_4) entered disabled state
+[   35.048209] device eth0_4 entered promiscuous mode
+[   35.359970] xrx500-eth 1e000000.ssx0:eth@a00000 eth1: Link is Up - 100Mbps/Full - flow control rx/tx
+[   35.365511] br-lan: port 1(eth1) entered blocking state
+[   35.365546] br-lan: port 1(eth1) entered listening state
+[   37.435311] br-lan: port 1(eth1) entered learning state
+[   38.475497] NET: Unregistered protocol family 15
+[   38.711098] bond0 (unregistering): Released all slaves
+[   39.135701] [4294941210] mtlk0(_wv_ieee80211_op_start:2083): phy0: First interface is starting
+[   39.135749] [4294941210] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan0, mac addr: 02:00:00:00:00:04. 
+[   39.136192] IPv6: ADDRCONF(NETDEV_UP): wlan0: link is not ready
+[   39.136692] [4294941210] mtlk0(_wv_ieee80211_op_start:2083): phy1: First interface is starting
+[   39.136725] [4294941210] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan2, mac addr: 02:00:00:00:00:05. 
+[   39.137119] IPv6: ADDRCONF(NETDEV_UP): wlan2: link is not ready
+[   39.138146] br-lan: port 3(wlan0) entered blocking state
+[   39.138158] br-lan: port 3(wlan0) entered disabled state
+[   39.138602] bridge info not updated for :[(null)]
+[   39.141849] device wlan0 entered promiscuous mode
+[   39.142165] br-lan: port 4(wlan2) entered blocking state
+[   39.142175] br-lan: port 4(wlan2) entered disabled state
+[   39.142567] bridge info not updated for :[(null)]
+[   39.146632] device wlan2 entered promiscuous mode
+[   39.146845] br-lan: port 4(wlan2) entered blocking state
+[   39.146857] br-lan: port 4(wlan2) entered listening state
+[   39.148864] [4294941211] mtlk0(_core_cfg_store_country_code:1450): CID-0007: Country Code set to: "FR"
+[   39.151827] [4294941211] mtlk0(_core_cfg_store_country_code:1450): CID-0107: Country Code set to: "FR"
+[   39.155412] [4294941212] mtlk0(_wv_ieee80211_op_set_frag_threshold:3722): TODO: mac80211 callback _wv_ieee80211_op_set_frag_threshold
+[   39.156489] [4294941212] mtlk0(_scan_do_scan:1336): wlan2: Beginning scan, requester_vap_index=7
+[   39.157143] [4294941212] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+[   39.157195] [4294941212] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0107: UMI_ADD_VAP, BSSID 02:00:00:00:00:05
+[   39.160422] [4294941212] mtlk0(_scan_do_scan:1380): radio mode 0
+[   39.160454] [4294941212] mtlk0(_mtlk_core_set_radio_mode_req:5644): CID-0107:EnableRadio FW request: Set 1 mode
+[   39.160887] [4294941212] mtlk0(_scan_do_scan:1410): AP foreground scan - orig_certain=0, has_stas_connected=0
+[   39.160914] [4294941212] mtlk0(_scan_do_scan:1606): wlan2: scan preparation - passive scan
+[   39.175461] [4294941214] mtlk0(_mtlk_core_activate:3243): CID-0007: open interface
+[   39.176043] [4294941214] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+[   39.176094] [4294941214] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0007: UMI_ADD_VAP, BSSID 02:00:00:00:00:04
+[   39.182345] [4294941214] mtlk0(_wv_ieee80211_op_config:1585): phy0: Channel config change. band=2Ghz, freq=2462, center_freq1=2462, center_freq2=0, is_scan_running=0, orig_channel=0, width=20
+[   39.183218] [4294941214] mtlk0(_mtlk_core_set_radio_mode_req:5644): CID-0007:EnableRadio FW request: Set 1 mode
+[   39.190343] [4294941215] mtlk0(_mtlk_coc_set_antennas:346): CID-0007: CoC power mode changed from TX2xRX2 to TX2xRX2
+[   39.190531] [4294941215] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan0: start_ap
+[   39.191826] [4294941215] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+[   39.194676] ppa_netif_remove Success for ifname=wlan0.1 (netif=  (null))
+[   39.194717] ppa_netif_add Success for ifname=wlan0.1 (netif=  (null))
+[   39.198345] ppa_netif_remove Success for ifname=wlan0.1 (netif=  (null))
+[   39.198499] Failed dp_subif_lookup: wlan0.1
+[   39.201268] ppa_netif_add Success for ifname=wlan0.1 (netif=64e26000)
+[   39.202264] IPv6: ADDRCONF(NETDEV_CHANGE): wlan0: link becomes ready
+[   39.202595] br-lan: port 3(wlan0) entered blocking state
+[   39.202610] br-lan: port 3(wlan0) entered listening state
+[   39.206211] br-lan: port 5(wlan0.1) entered blocking state
+[   39.206232] br-lan: port 5(wlan0.1) entered disabled state
+[   39.206910] bridge info not updated for :[(null)]
+[   39.210191] device wlan0.1 entered promiscuous mode
+[   39.211928] ppa_netif_remove Success for ifname=wlan0.1 (netif=64e26000)
+[   39.212068] Failed dp_subif_lookup: wlan0.1
+[   39.214895] ppa_netif_add Success for ifname=wlan0.1 (netif=64e26000)
+[   39.215000] [4294941217] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan0.1, mac addr: 02:00:00:00:00:06. 
+[   39.215199] [4294941217] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:0 VapID:0 --> ep_bit: 1, vap_id_fw 16
+[   39.215393] [4294941218] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan0.1 secondary:0
+[   39.215969] [4294941218] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_HALTED to NET_STATE_IDLE
+[   39.217803] [4294941218] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_IDLE to NET_STATE_READY
+[   39.217904] [4294941218] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan0.1: Register DirectConnect subinterface (port_id=7, vap_id=0)
+[   39.217927] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=64e26000, subif_id=63614b1c, flags=0x00000000
+[   39.217956] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c84cfc, owner=6312eb80, dev=64e26000, subif_id=63614b1c, flags=0x00000000
+[   39.218077] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+[   39.218088] DC DP [dc_dp_register_subif:470] Success, returned 0.
+[   39.218113] [4294941218] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan0.1: DirectConnect subinterface is registered (port_id=7, vap_id=0)
+[   39.218883] [4294941218] mtlkW(mtlk_df_user_group_init:10278): wlan0.1: can't register multicast callback. Internal manager will be used
+[   39.221075] IPv6: ADDRCONF(NETDEV_UP): wlan0.1: link is not ready
+[   39.221109] br-lan: port 5(wlan0.1) entered blocking state
+[   39.221121] br-lan: port 5(wlan0.1) entered listening state
+[   39.390809] fuse exit
+[   39.428822] [4294941239] mtlk0(_wv_ieee80211_op_config:1555): phy0: Power level change, power_level=20, max_power=30, max_reg_power=30
+[   39.441110] [4294941240] mtlk0(_mtlk_coc_set_antennas:346): CID-0007: CoC power mode changed from TX2xRX2 to TX2xRX2
+[   39.481471] [4294941244] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan0.1: start_ap
+[   39.481624] [4294941244] mtlk0(_mtlk_core_activate:3243): CID-0000: open interface
+[   39.481655] [4294941244] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+[   39.481698] [4294941244] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0000: UMI_ADD_VAP, BSSID 02:00:00:00:00:06
+[   39.484990] IPv6: ADDRCONF(NETDEV_CHANGE): wlan0.1: link becomes ready
+[   39.485597] ppa_netif_remove Success for ifname=wlan0.1 (netif=64e26000)
+[   39.485738] netif=wlan0.1 portid=7 subifid=2048
+[   39.488940] ppa_netif_add Success for ifname=wlan0.1 (netif=64e26000)
+[   39.490451] [4294941245] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+[   39.515366] br-lan: port 1(eth1) entered forwarding state
+[   39.515388] br-lan: topology change detected, propagating
+[   39.651233] #####tx kthread should stop###
+[   39.651252] #####rx should stop###
+[   39.651300] ###spdtst exit success###
+[   39.752460] [INFO][km_unregister_procfs_entry:108] name = show
+[   39.752493] [INFO][km_unregister_procfs_entry:115] parent_name = net_topo
+[   39.810613] IPv6: ADDRCONF(NETDEV_CHANGE): br-lan: link becomes ready
+[   39.833549] [4294941279] mtlk0(_mtlk_core_set_interfdet_do_params:7242): CID-0007: Interference detection is activated
+[   40.145952] br-lan: port 4(wlan2) entered disabled state
+[   40.753389] [4294941371] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   40.762398] [4294941372] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   40.819053] [4294941378] mtlk0(clean_up_after_this_scan:694): wlan2: Setting channel: 5180 to normal
+[   40.824864] [4294941378] mtlk0(_mtlk_coc_set_antennas:346): CID-0107: CoC power mode changed from TX2xRX2 to TX2xRX2
+[   40.832072] [4294941379] mtlk0(_wv_ieee80211_op_set_frag_threshold:3722): TODO: mac80211 callback _wv_ieee80211_op_set_frag_threshold
+[   40.846627] [4294941381] mtlk0(_wv_ieee80211_op_config:1585): phy1: Channel config change. band=5Ghz, freq=5180, center_freq1=5210, center_freq2=0, is_scan_running=0, orig_channel=5180, width=80
+[   40.853122] [4294941381] mtlk0(_mtlk_coc_set_antennas:346): CID-0107: CoC power mode changed from TX2xRX2 to TX2xRX2
+[   40.853299] [4294941381] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan2: start_ap
+[   40.854715] [4294941381] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+[   40.859517] ppa_netif_remove Success for ifname=wlan2.1 (netif=  (null))
+[   40.859551] ppa_netif_add Success for ifname=wlan2.1 (netif=  (null))
+[   40.862880] ppa_netif_remove Success for ifname=wlan2.1 (netif=  (null))
+[   40.863033] Failed dp_subif_lookup: wlan2.1
+[   40.865822] ppa_netif_add Success for ifname=wlan2.1 (netif=640eb000)
+[   40.871558] IPv6: ADDRCONF(NETDEV_CHANGE): wlan2: link becomes ready
+[   40.871851] br-lan: port 4(wlan2) entered blocking state
+[   40.871865] br-lan: port 4(wlan2) entered listening state
+[   40.876252] br-lan: port 6(wlan2.1) entered blocking state
+[   40.876271] br-lan: port 6(wlan2.1) entered disabled state
+[   40.876771] bridge info not updated for :[(null)]
+[   40.880025] device wlan2.1 entered promiscuous mode
+[   40.880355] ppa_netif_remove Success for ifname=wlan2.1 (netif=640eb000)
+[   40.880475] Failed dp_subif_lookup: wlan2.1
+[   40.884224] ppa_netif_add Success for ifname=wlan2.1 (netif=640eb000)
+[   40.884301] [4294941384] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan2.1, mac addr: 02:00:00:00:00:07. 
+[   40.884946] [4294941384] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:1 VapID:0 --> ep_bit: 0, vap_id_fw 0
+[   40.885040] [4294941384] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan2.1 secondary:0
+[   40.885775] [4294941385] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_HALTED to NET_STATE_IDLE
+[   40.889864] [4294941385] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_IDLE to NET_STATE_READY
+[   40.889934] [4294941385] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan2.1: Register DirectConnect subinterface (port_id=16, vap_id=0)
+[   40.889956] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=640eb000, subif_id=64211b1c, flags=0x00000000
+[   40.889985] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c85010, owner=6312eb80, dev=640eb000, subif_id=64211b1c, flags=0x00000000
+[   40.890098] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+[   40.890110] DC DP [dc_dp_register_subif:470] Success, returned 0.
+[   40.890134] [4294941385] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan2.1: DirectConnect subinterface is registered (port_id=16, vap_id=0)
+[   40.890174] [4294941385] mtlkW(mtlk_df_user_group_init:10278): wlan2.1: can't register multicast callback. Internal manager will be used
+[   40.894670] IPv6: ADDRCONF(NETDEV_UP): wlan2.1: link is not ready
+[   40.894702] br-lan: port 6(wlan2.1) entered blocking state
+[   40.894712] br-lan: port 6(wlan2.1) entered listening state
+[   40.911569] [4294941387] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   41.090640] [4294941405] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan2.1: start_ap
+[   41.095839] [4294941406] mtlk0(_mtlk_core_activate:3243): CID-0100: open interface
+[   41.095884] [4294941406] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+[   41.095926] [4294941406] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0100: UMI_ADD_VAP, BSSID 02:00:00:00:00:07
+[   41.102015] [4294941406] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+[   41.238865] IPv6: ADDRCONF(NETDEV_CHANGE): wlan2.1: link becomes ready
+[   41.239504] ppa_netif_remove Success for ifname=wlan2.1 (netif=640eb000)
+[   41.239667] netif=wlan2.1 portid=7 subifid=0
+[   41.242790] ppa_netif_add Success for ifname=wlan2.1 (netif=640eb000)
+[   41.243343] [4294941420] mtlk0(_wv_ieee80211_op_config:1555): phy1: Power level change, power_level=23, max_power=30, max_reg_power=30
+[   41.249154] [4294941421] mtlk0(_mtlk_coc_set_antennas:346): CID-0107: CoC power mode changed from TX2xRX2 to TX2xRX2
+[   41.266487] [4294941423] mtlk0(_mtlk_core_set_interfdet_do_params:7242): CID-0107: Interference detection is activated
+[   41.275296] br-lan: port 5(wlan0.1) entered learning state
+[   41.275425] br-lan: port 3(wlan0) entered learning state
+[   41.306143] [4294941427] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   41.557875] [4294941452] mtlk0(_handle_fw_debug_trace_event:11169): DBG TRACE: hostInterface_StaAdd - non qos sta, val1:0x00000000 val2:0x00000000 val3:0x00000000
+[   41.587607] [4294941455] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   41.596691] [4294941456] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   41.645760] [4294941461] mtlk0(_handle_fw_debug_trace_event:11169): DBG TRACE: hostInterface_StaAdd - non qos sta, val1:0x00000000 val2:0x00000000 val3:0x00000000
+[   41.689802] [4294941465] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   42.875314] br-lan: port 4(wlan2) entered learning state
+[   42.955312] br-lan: port 6(wlan2.1) entered learning state
+[   43.355286] br-lan: port 3(wlan0) entered forwarding state
+[   43.355330] br-lan: topology change detected, propagating
+[   43.355465] br-lan: port 5(wlan0.1) entered forwarding state
+[   43.355472] br-lan: topology change detected, propagating
+[   43.679059] 
+[   43.709591] [4294941667] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   44.043264] [4294941700] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan2.1: can't notify mcast helper about new STA
+[   44.947464] [4294941791] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   44.955350] br-lan: port 4(wlan2) entered forwarding state
+[   44.955371] br-lan: topology change detected, propagating
+[   45.035495] br-lan: port 6(wlan2.1) entered forwarding state
+[   45.035515] br-lan: topology change detected, propagating
+[   45.358407] [4294941832] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   45.499002] Driver test OK!
+[   45.697371] 
+[   45.697380] 
+[   46.013301] 
+[   46.013310] 
+[   46.172976] [4294941913] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   46.401312] 
+[   46.401320] 
+[   46.401327] 
+[   47.054897] [4294942001] mtlk0(_handle_fw_debug_trace_event:11169): DBG TRACE: hostInterface_StaAdd - non qos sta, val1:0x00000000 val2:0x00000000 val3:0x00000000
+[   47.106178] [4294942007] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   47.628095] [4294942059] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan2.1: can't notify mcast helper about new STA
+[   47.645859] [4294942061] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan2.1: can't notify mcast helper about new STA
+[   47.807929] 
+[   47.807938] 
+[   47.807945] 
+[   48.045426] [4294942101] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan2.1: can't notify mcast helper about new STA
+[   48.423259] 
+[   48.423387] 
+[   48.423468] 
+[   48.423480] 
+[   49.111833] [4294942207] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   51.655077] [4294942461] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+[   94.063605] TSO tasklet port = 0
+[   94.075459] TSO timer for  = 0
