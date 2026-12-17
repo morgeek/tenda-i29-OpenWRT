@@ -13,11 +13,13 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Start here (lead, 2026-12-17)
 
+**The plan:** [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), in what order, what to do with each result, and what helps most.
+
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
 - **Agent at the router:** backup, bench tests, then T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T31 in the table below. Nobody else touches the router.
-- Base every branch on `fix/audit-p0`, at `b9fb95b` or later. Never push to it, nor to `main`.
+- **Agents without the router:** T37 first, then T39 and T31, in the table below. Nobody else touches the router.
+- Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
 
@@ -93,6 +95,9 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **open**, no router. Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
+| T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **open**, no router. The most useful one before the first start |
+| T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **open**, agent at the router 🔌, read-only. Before any installation |
+| T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **open**, no router. A study, no code |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -185,6 +190,22 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 - **Why:** the CI image carries the AX50's gen6 firmware; the i29 needs `ap_ram_gen6b_wrx_600b_real_phy.bin` and the other `*_gen6b*` files ([`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md)). They are vendor files: **never in Git, never in a CI artifact**.
 - **Do:** a script run on the maintainer's PC that takes the factory image or rootfs the maintainer already has, extracts the needed files, checks their names and SHA-256 against a list in Git (names and hashes only), and places them where `port/apply.sh` (PR #21) picks them up for a local build. Add a check that refuses to build if they are missing, and a guard against committing them.
 - **Scope:** `research/kernel-6.12/`, `tools/`, `.gitignore`. **DoD:** tested on a synthetic SquashFS with dummy files of the same names; no vendor byte in the PR.
+
+### T37 — Second reading of the device tree
+
+**Goal:** find the wrong number before the board does. Someone who did not write [`grx500_tenda_i29.dts`](../research/kernel-6.12/grx500_tenda_i29.dts) compares it, node by node, with Tenda's ([`dumps/2026-12-14/i29.dtb`](../dumps/README.md), decompile it with `dtc`) and with `grx500.dtsi` and the AX50 file of the port
+(`mordesku/openwrt-tp-link-ax50`, commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)). For each of: serial port, timers, interrupt controller, the 8 and 7 interrupt offsets, SPI and its chip select, GPIO banks, resets, the two PCIe links, switch ports and PHY addresses, reserved memory: the value here, the value at
+Tenda, same or not, why. **Deliver** a table in `docs/DTS_REVIEW.md`, and nothing changed in the `.dts`: propose. Say what you could not decide. No router, no simulation counts as proof.
+
+### T38 — Tenda's Wi-Fi when it works 🔌 read-only
+
+**Goal:** a reference for the day our driver does not start. On Tenda's system, only reading: `dmesg` from a start (Wi-Fi part), `lspci -vvxxx` if present or `/sys/bus/pci/devices/*/config` (as root, `hexdump -C`), `/proc/interrupts` twice a minute apart, `/proc/iomem`, module parameters under `/sys/module/mtlk*/parameters`, what `/proc/net/mtlk*` and debugfs show
+about firmware version, HIM messages and calibration, the clocks and GPIO state of the two PCIe resets (debugfs). No register write, no `mem -s`, no Wi-Fi restart. **Deliver** a report and masked fixtures under `tests/fixtures/stock-wifi-<date>/`. MAC addresses, names and keys masked; the raw files stay on the Mac.
+
+### T39 — Plan B for the Wi-Fi
+
+**Goal:** know the price of the other road before we need it. MaxLinear publishes the sources of its driver for this chip family (`iwlwav-dev`), used to write our `gen6b` patch ([study](WAV600_GEN6B_STUDY.md)). Study, without writing code: which kernel and which `mac80211` it expects, its licence file by file, what it needs outside itself (the PPA and the switch
+interfaces of the vendor kernel, `hostapd` changes), whether it can run without them, and whether others have ported it. **Deliver** `docs/WIFI_PLAN_B.md`: feasible or not, a list of the work with sizes, and the first small experiment that would prove it. Public sources only.
 
 ### T33 — `tests/test_ram_trial.py` on macOS
 - **Why:** PR #17 saw one failure on the maintainer's Mac, with or without its change. It passes on Linux and in CI.

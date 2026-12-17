@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Updates of a virtual i29, from Tenda's firmware and from the modified firmware v4.2.0, up to Linux 6.12.
 
-    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base t15 tenda612 pro612 new612 main612
+    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base t15 tenda612 pro612 new612 main612 ram612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
     t15       base, then the steps of docs/HARDWARE_SESSION_T15.md with the files of this repository
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
     pro612    base -> Linux 6.12 with i29-install, over SSH
     new612    full.img in a flash, without any system before it (CI: no file of Tenda needed)
+    ram612    the system of the image for tests from RAM (ram-squashfs.bin: its sysupgrade twin; malta-ram.elf: BOARD=tenda,i29)
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
 
 DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29prod (current), i29-install,
@@ -309,6 +310,11 @@ def main612(d):
                         "uci commit wireless; wifi reload; sleep 60; iw dev | grep -E 'Interface|ssid|type|channel'; bridge link 2>/dev/null; logread | grep -iE 'hostapd|netifd: radio' | tail -n 14")
         print("        " + out.replace("\n", "\n        "))
         check(out.count("type AP") == 2 and "ssid i29-test0" in out and "ssid i29-test1" in out, "Wi-Fi: the image's scripts start an access point on each of two simulated radios", out)
+        rc, out = m.ssh("i29-report")
+        check("===== end of the report" in out and "sha256" not in out and "rehearsal42" not in out and "i29-test0" not in out and not re.search(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", out),
+              "i29-report: complete, no key, no Wi-Fi name, no MAC address (%d lines)" % out.count("\n"), out)
+        with open(os.path.join(d, "report.txt"), "w", encoding="utf-8") as fh:
+            fh.write(out)
         rc, out = m.ssh("uci set system.@system[0].hostname='i29-rehearsal'; uci commit system; echo secret-mark > /etc/config/i29mark; i29-cfgbackup save; i29-cfgbackup status")
         check("copy 1" in out or "copy 2" in out, "settings changed, and their copy written outside /overlay: %s" % out.splitlines()[-1], out)
         rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; sync; reboot")
@@ -326,9 +332,32 @@ def main612(d):
         m.stop()
 
 
+def ram612(d):
+    """Same files as the RAM test image (OpenWrt makes both from one root file system), on blank settings kept in RAM by the system itself."""
+    print("=== the system of the RAM test image")
+    with open(os.path.join(d, "ram-squashfs.bin"), "rb") as fh:
+        image = fh.read()
+    flash = bytearray(b"\xff" * 0x410000 + image).ljust(16 << 20, b"\xff")
+    disk = os.path.join(d, "ram612.flash")
+    with open(disk, "wb") as fh:
+        fh.write(flash)
+    m = v.I29(disk, os.path.join(d, "malta-ram.elf"), os.path.join(d, "rescue-root.cpio"), parts=layout612(flash), nic="lan1", key=os.path.join(d, "key"), net="192.168.1")
+    m.start(cpu=os.environ.get("CPU612", "74Kf"))
+    try:
+        need(m.wait_ssh(400), "SSH at 192.168.1.1 on LAN1, for a PC on a direct cable", m.text())
+        time.sleep(30)
+        rc, out = m.ssh("cat /tmp/sysinfo/board_name; uci get network.lan.ipaddr; ls /sys/class/net | tr '\\n' ' '; for x in i29-report wifi iw; do command -v $x; done")
+        check("tenda,i29\n" in out and "/sbin/wifi" in out and "i29-report" in out, "right board, Wi-Fi scripts and i29-report are there", out)
+        check(get("/pro/")[1] == 200, "/pro/ is served")
+        rc, out = m.ssh("i29-report")
+        check("===== end of the report" in out, "i29-report", out)
+    finally:
+        m.stop()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", nargs="+", choices=["base", "t15", "tenda612", "pro612", "new612", "main612"])
+    ap.add_argument("step", nargs="+", choices=["base", "t15", "tenda612", "pro612", "new612", "main612", "ram612"])
     ap.add_argument("--dir", required=True)
     a = ap.parse_args()
     for step in a.step:

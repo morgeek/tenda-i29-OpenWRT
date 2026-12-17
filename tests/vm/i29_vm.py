@@ -72,12 +72,12 @@ def tar(files):
 
 
 class I29:
-    def __init__(self, disk, kernel, rescue_root, parts=TENDA_PARTS, init="etc/preinit", nic="", key=None, more=""):
+    def __init__(self, disk, kernel, rescue_root, parts=TENDA_PARTS, init="etc/preinit", nic="", key=None, more="", net="192.168.2"):
         self.disk, self.kernel, self.root, self.parts, self.init, self.nic = disk, kernel, rescue_root, parts, init, nic
         self.work = tempfile.mkdtemp()
         self.log = os.path.join(self.work, "console")
         self.p = None
-        self.more = more
+        self.more, self.net = more, net
         self.key = key or os.path.join(self.work, "key")
         if not os.path.exists(self.key):
             subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
@@ -94,10 +94,10 @@ class I29:
         line = "console=ttyS0 rdinit=/s block2mtd.block2mtd=/dev/sda,65536,f mtdparts=f:" + self.parts + self.more
         if len(line) > 216:                                      # QEMU adds about 38 for the initrd, and cuts everything at 255
             raise SystemExit("command line of %d characters, too long for QEMU's malta" % len(line))
-        forward = "".join(",hostfwd=tcp:127.0.0.1:%d-192.168.2.1:%d" % x for x in ((SSH, 22), (TELNET, 23), (HTTP, 80), (HTTPS, 443)))
+        forward = "".join(",hostfwd=tcp:127.0.0.1:%d-%s.1:%d" % (x[0], self.net, x[1]) for x in ((SSH, 22), (TELNET, 23), (HTTP, 80), (HTTPS, 443)))
         cmd = ["qemu-system-mips", "-M", "malta", "-cpu", cpu, "-m", "128", "-nographic", "-vga", "none", "-no-reboot", "-kernel", self.kernel, "-initrd", rd,
                "-drive", "if=ide,index=0,media=disk,format=raw,cache=writethrough,file=" + self.disk, "-append", line,
-               "-netdev", "user,id=n,net=192.168.2.0/24,host=192.168.2.2,dhcpstart=192.168.2.1" + forward, "-device", "pcnet,netdev=n,romfile="]
+               "-netdev", "user,id=n,net=%s.0/24,host=%s.2,dhcpstart=%s.1%s" % (self.net, self.net, self.net, forward), "-device", "pcnet,netdev=n,romfile="]
         if extra:
             path = os.path.join(self.work, "extra")
             with open(path, "wb") as fh:

@@ -54,7 +54,13 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mount -t proc proc /proc; mount -t sysfs sysfs /sys
 echo 1 > /proc/sys/kernel/printk
 way=$(cat /tmp/way)
-[ "$way" = failsafe ] && { firstboot -y; echo "@FIRSTBOOT $?"; }		# the failsafe mode starts before /overlay is mounted
+[ "$way" = door ] && {		# the commands of docs/UART_RAM_BOOT.md, with /dev as small as there: Tenda's kernel started with init=/bin/sh
+	mkdir /tmp/dev; mount -o move /dev /tmp/dev; mount -t tmpfs tmpfs /dev
+	n=$(sed -n 's/^mtd\([0-9]*\):.*"rootfs_data"$/\1/p' /proc/mtd)
+	mknod /dev/mtd$n c 90 $((n * 2)); mknod /dev/mtdblock$n b 31 $n
+	firstboot -y; echo "@FIRSTBOOT $?"
+	umount /dev; mount -o move /tmp/dev /dev
+}
 PREINIT=1 mount_root
 mount_root done
 sleep 2
@@ -140,10 +146,10 @@ def main():
     check(got.get("OLD") == "0" and "OLDSYSTEM" not in got.get("SHADOW", "OLDSYSTEM") and "old612" not in got.get("NETWORK", "old612"), "after `firstboot -y` and a restart: factory settings")
     got, _ = run("look")
     check(got.get("MARK") == "kept" and got.get("OLD") == "0", "and /overlay works")
-    print("=== the same, from the failsafe mode of Tenda's system, for who cannot log in")
+    print("=== the same without a login: Tenda's kernel started with a shell")
     restore(bytearray(used), False)
-    got, _ = run("failsafe")
-    check(got.get("FIRSTBOOT") == "0" and got.get("OLD") == "0" and "OLDSYSTEM" not in got.get("SHADOW", "OLDSYSTEM"), "`firstboot -y` before /overlay is mounted: factory settings")
+    got, _ = run("door")
+    check(got.get("FIRSTBOOT") == "0" and got.get("OLD") == "0" and "OLDSYSTEM" not in got.get("SHADOW", "OLDSYSTEM"), "`firstboot -y` from that shell, before /overlay is mounted: factory settings")
     print("\n%s" % ("ALL OK" if not failures else "%d FAILURE(S)" % len(failures)))
     return 1 if failures else 0
 

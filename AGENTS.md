@@ -11,7 +11,9 @@ Technical rules and verified invariants for any contributor or AI agent working 
 2. **Source of truth:** [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) supersedes older assumptions.
 3. **`main` is the only version proven on the real router** (maintainer decision 2026-12-15): keep it as it is. All development happens on `fix/audit-p0`; agent branches are merged there, and only the maintainer merges to `main`.
 4. **Never risk a brick:** there is no SPI clip. Nothing that writes U-Boot, its environment, calibration, the kernel or the rootfs runs on the router until gate G2 holds ([`docs/ROADMAP.md`](docs/ROADMAP.md), M7). An upgrade touches `/overlay` only, and goes through the backup gate of `tools/deploy_pro_stack.sh` ([procedure](docs/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
-5. **Parallel work:** external agents pick tasks from [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) and follow its rules of engagement (own `agent/T<NN>-*` branch + draft PR, never push to `main` or the lead agent's branch).
+5. **Type a procedure before you publish it.** Every command meant for the router must have run in the emulator or on the virtual machines first (`tools/emu_uboot_ramboot.py` reads the ones of the documents), and a whole image must have been started, not only its parts ([why](docs/SIMULATION_FINDINGS.md)). Say where each thing is proven: read, emulated, virtual machine, or the i29.
+6. **The plan** is [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md). The first installation of 6.12 has its own conditions: [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md).
+7. **Parallel work:** external agents pick tasks from [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) and follow its rules of engagement (own `agent/T<NN>-*` branch + draft PR, never push to `main` or the lead agent's branch).
 
 ## Binary & Architecture Constraints
 

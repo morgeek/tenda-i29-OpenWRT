@@ -40,6 +40,7 @@ Start it, **then** power the i29 on. Cut the power afterwards in both cases: U-B
 - **Against U-Boot's lack of checks**, each frame carries the number of its piece in bytes that U-Boot ignores and sends back. Number and count must agree every time. The last piece goes only after that, and no piece is ever sent twice.
 - It waits for the second window of 15 s, since the first one began at power-on. A failed attempt writes nothing and waits for the next window: three in all. If the adapter is slow, up to 4 pieces travel together.
 - It refuses any file but the known factory one, unless `--other-image` is given, and even then a damaged one.
+- **For `write`, send your unlocked image** (`build_final.py`) with `--other-image`: nobody knows the root password of the plain factory system, so only its web page would be left to get in.
 
 [`tests/test_tenda_restore.py`](../tests/test_tenda_restore.py), in the CI, with the factory file tried by hand too: pieces or answers lost or doubled, the last piece lost, cable pulled, adapter too slow. Either the flash is right byte
 for byte, or it is untouched. The Linux side also ran over a virtual cable. The macOS side (`/dev/bpf`) has not run yet.
@@ -229,7 +230,7 @@ Steps 2 to 5 are what `tools/tenda_restore.py` does.
 4. Stream the image in ≤ 1 KiB `0x5252` chunks, each waiting for its ack (no blind retransmit), last
    one flagged `2`, as fast as possible (15 s budget).
 5. Wait for the final `4` (success; LED blinking) or `5` (failure; LED solid), then power-cycle.
-6. After the first boot, wipe the overlay (`firstboot -y && reboot`, or OpenWrt failsafe): the
+6. After the first boot, wipe the overlay (`firstboot -y && reboot`, or the reset button held 8 s; Tenda has disabled failsafe): the
    upper 1 MiB of `rootfs_data` was not erased.
 
 ## Next steps

@@ -366,19 +366,29 @@ jobs:
           # The whole system but its kernel: malta cannot run the i29's. Found on 2026-12-17 that way: no Wi-Fi scripts in the image.
           K=i29/research/kernel-6.12/antibrick
           MORE="$GITHUB_WORKSPACE/$K/rescue/config-malta-systems" BOARD=tenda,i29-guard NAME=malta-main.elf sh "$K/rescue/build-malta.sh" port "$RUNNER_TEMP/malta"
+          KERNEL_TREE="$RUNNER_TEMP/malta/linux-malta" NO_CLEAN=1 MORE="$GITHUB_WORKSPACE/$K/rescue/config-malta-systems" BOARD=tenda,i29 NAME=malta-ram.elf sh "$K/rescue/build-malta.sh" port "$RUNNER_TEMP/malta"
           rm -rf "$RUNNER_TEMP/malta/linux-malta"
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin | head -1)
           mkdir -p "$RUNNER_TEMP/vm612"
-          cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
+          cp "$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-squashfs-sysupgrade.bin | head -1)" "$RUNNER_TEMP/vm612/ram-squashfs.bin"
+          cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/malta/malta-ram.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
           python3 "$K/install/make_image.py" "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/rescue/rescue.img" "$GU" "$RUNNER_TEMP/vm612/full.img"
           set -o pipefail
-          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py new612 main612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
+          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
           { echo; echo "## Main image on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/vm612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # What the installation needs besides the images, built here because a Mac has no MIPS compiler
           sh "$K/install/build.sh" "$RUNNER_TEMP/guard"
           mkdir -p "$RUNNER_TEMP/images/install"
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
+
+      - name: What is needed to read a crash log of these images (tools/decode_oops.py)
+        run: |
+          L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
+          mkdir -p "$RUNNER_TEMP/images/debug"
+          cp "$L/System.map" "$RUNNER_TEMP/images/debug/"
+          zstd -q -19 -T0 "$L/vmlinux" -o "$RUNNER_TEMP/images/debug/vmlinux.zst"
+          ls -l "$RUNNER_TEMP/images/debug"
 
       - name: Packages of the main image, by installed size
         run: |

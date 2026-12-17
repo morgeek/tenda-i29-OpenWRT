@@ -6,6 +6,8 @@ Open work only, maintained by the lead agent. State: **2026-12-17**. Finished wo
 
 Produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release and preserves the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` firmware is the known-good baseline and compatibility reference, not the final destination. PR #2, T22, and the other work on the current branch are intermediate steps toward this image. M7 is the kernel-migration track; its current Linux `6.12` research is a candidate, while recovery, hardware boot, and full feature parity remain required before acceptance or flashing.
 
+**Order of the steps and what to do with each result: [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md).**
+
 ### Distance to the goal (2026-12-17)
 
 | The final `.bin` needs | Today | Missing | Router needed? |
@@ -56,6 +58,8 @@ M2 (Node 24 actions pinned by SHA) is done.
 | **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. The sender is written ([`tools/tenda_restore.py`](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)), with a rehearsal that writes nothing. Missing: the live handshake through the LAN1 socket, then that rehearsal. An SPI clip backup would settle the question on its own. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
 | **G4** hardware | Not started. Everything above the kernel was run on virtual machines ([`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md)). Ready: start from RAM with a serial console ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)), no flash write, for the main system and for the rescue system. The way through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). |
+
+The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
 Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
 

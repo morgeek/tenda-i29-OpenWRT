@@ -2,7 +2,7 @@
 
 State: 2026-12-17. For anyone who continues this project, or who ports OpenWrt to a router they cannot afford to brick.
 
-**In short:** nearly everything that can go wrong above the kernel was found without the router, including five faults that would each have ruined a session at the bench or an installation. None of this says that
+**In short:** nearly everything that can go wrong above the kernel was found without the router, including six faults that would each have ruined a session at the bench or an installation. None of this says that
 Linux 6.12 runs on the i29: its kernel and its drivers have never been executed on the chip, here or anywhere.
 
 ## 1. What is simulated, and what is real in it
@@ -27,6 +27,7 @@ Each one was invisible to the tests that existed before. All are fixed.
 | **`i29-install` refused to write on a running Tenda system**: Linux may refuse to make `/overlay` read-only under an overlay root | Running it among Tenda's own services | The installation stops on the day, nothing written |
 | **The RAM test image could format the settings of the stock system** | Following OpenWrt's `mount_root done` | The "harmless" first trial erases `/overlay` |
 | **A piece received twice went unnoticed** by the first version of `tenda_restore.py` | Faults put on the simulated cable | U-Boot writes a shifted system |
+| **The way back to Tenda led to a system nobody can log in to**: the plain factory image has an unknown root password, and Tenda has disabled the failsafe key we counted on | Reading the factory scripts, then typing our own commands in its system | Back on Tenda, locked out, with the settings of 6.12 in place. Now: the unlocked image, and a [start with a shell](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten) |
 | RSA keys refused by the rescue system | Comparing with the key used on this router | Locked out of the rescue system |
 | `sysupgrade`-style backup refused when deleted files are hard links of one another (recent kernels) | T15 on Tenda's system | `overlay_guard.sh` stops before the update. Not seen on the i29's 4.9 kernel |
 | `wpad-basic` has no 802.11v; stock encryption names leave no Wi-Fi; a static address starts a DHCP server; `usteer` moves no Linux or Android client | A true OpenWrt 25.12 with simulated radios ([`STEERING_6.12.md`](STEERING_6.12.md)) | Features that look right in `/pro/` and do nothing, or a second DHCP server at home |
@@ -43,6 +44,7 @@ Each one was invisible to the tests that existed before. All are fixed.
 **Tenda's system**
 - `/overlay` is at a fixed place whatever the size of the root file system, and takes the whole of that last 1 MiB. After a way back from another system it finds the old files again, **password included**: `firstboot -y` clears them.
 - It is a normal OpenWrt of its time. Unlocked, it starts on a virtual machine with all its services, which makes a complete rehearsal of T15 possible.
+- Its failsafe mode is disabled, and its root password unknown. Only the unlocked image lets someone in.
 - Tenda's start script restarts the router again and again if `/etc/config/wireless` is missing.
 
 **Linux 6.12 on this board** (from the sources and the device tree, not from the chip)

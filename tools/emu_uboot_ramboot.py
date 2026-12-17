@@ -197,6 +197,24 @@ def test_ram(image, section="ram", name="i29-ram.bin", title="RAM boot"):
     return raw, line
 
 
+def test_ladder():
+    """The lines for a start that fails: U-Boot takes them, even all together, and cuts nothing."""
+    print("=== the lines to try when the kernel does not reach a shell")
+    b = Console(factory_flash(), {})
+    b.type(next(c for c in doc_commands("ram") if c.startswith("setenv")))
+    first = b.getenv(b"bootargs").decode()
+    lines = doc_commands("ladder")
+    for command in lines:
+        b.type(first and "setenv bootargs " + first)
+        b.type(command)
+        added = command.split("${bootargs} ")[1]
+        got = b.getenv(b"bootargs").decode()
+        check(got == first + " " + added, "... " + added)
+    for command in lines:
+        b.type(command)
+    check(all(c.split("${bootargs} ")[1] in b.getenv(b"bootargs").decode() for c in lines) and not b.ops, "all together too (%d characters), flash not written" % len(b.getenv(b"bootargs")))
+
+
 def test_rescue(image, real):
     raw, line = test_ram(image, "rescue", "i29-rescue.bin", "the rescue system from RAM")
     check("i29.why=network" in line and "i29.boot" not in line, "command line: started by a PC, and not by the boot guard")
@@ -302,6 +320,19 @@ def test_restore():
         check(not b.ops, "%s: nothing erased" % name)
 
 
+def test_door():
+    print("=== a shell without password on Tenda's own system")
+    flash = factory_flash()
+    b = Console(flash)
+    b.w32(eu.A("load_addr"), int(b.getenv(b"loadaddr"), 16))
+    for command in doc_commands("door"):
+        print("  # " + command)
+        b.type(command)
+    line = b.getenv(b"bootargs").decode()
+    check(b.kernel is not None and line.split()[-1] == "init=/bin/sh" and "root=/dev/mtdblock6" in line, "Tenda's kernel starts from the flash, with init=/bin/sh last: the one Linux uses")
+    check(not b.ops, "flash not written")
+
+
 def synthetic():
     """About the size of the real initramfs image: 8 MB over the cable, far more than 8 MiB unpacked, which loadaddr cannot take."""
     return rec.make_uimage(b"LINUX-6.12-RAM-TEST" + b"".join(random.randbytes(1600) + bytes(2496) for _ in range(5000)))
@@ -314,8 +345,10 @@ if __name__ == "__main__":
     test_ram(img)
     small = rec.make_uimage(b"LINUX-6.12" + random.randbytes(300_000))
     test_wifi(img)
+    test_ladder()
     test_rescue(open(rescue_path, "rb").read() if rescue_path else rec.make_uimage(b"LINUX-6.12-RESCUE" + random.randbytes(2_000_000)), bool(rescue_path))
     test_trouble(small)
     test_restore()
+    test_door()
     print("\n%s" % ("ALL OK" if not rec.failures else "%d FAILURE(S)" % len(rec.failures)))
     sys.exit(1 if rec.failures else 0)

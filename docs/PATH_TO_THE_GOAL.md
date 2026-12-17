@@ -1,0 +1,56 @@
+# The way to the goal
+
+State: 2026-12-17, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.x and keeps everything `main` does today, several Wi-Fi networks and hardware acceleration included.
+
+**Where we are:** everything above the kernel is written and has run on virtual machines. What is left is on the board: the kernel, its Ethernet driver, its Wi-Fi driver. **The next useful result can only come from the router.** This page says in which order to ask it,
+what to do with each answer, and what can still be prepared meanwhile.
+
+## 1. The order, and why
+
+| # | Step | Risk for the router | It decides |
+|---|---|---|---|
+| 1 | Full backup, second copy | None | Everything after it |
+| 2 | Serial console, both ways ([bench](BENCH_TESTS_2026-12-19.md)) | None | Without it there is neither a start from RAM nor a way back: nothing else of this page is possible |
+| 3 | `tenda_restore.py rehearse` on LAN1 ([what it does](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)) | None: nothing is written | Gate G2, and whether U-Boot's network is fast and reliable |
+| 4 | **T15**: the current stack on today's system ([runbook](HARDWARE_SESSION_T15.md)) | Low: `/overlay` only, backup first | PR #2 goes to `main`, release v4.3.0 |
+| 5 | **Linux 6.12 from RAM**, without Wi-Fi ([procedure](UART_RAM_BOOT.md)) | None | Does the kernel run? Do the sockets work? |
+| 6 | Rescue system from RAM, SSH over the cable (part 6) | None | Can a failed installation be repaired? |
+| 7 | 6.12 from RAM with the i29's Wi-Fi firmware | None | The largest unknown of the project |
+| 8 | Watchdog, temperatures, an hour of use, then days from RAM | None | Is it stable? |
+| 9 | [First installation](FIRST_FLASH_6.12.md) | Real, with a rehearsed way back | Only when every line of its table is true |
+| 10 | Speed, number of clients, channel change, comparison with today's system | None | Feature parity (gate G4), then a release |
+
+Steps 5 to 8 can be repeated as often as needed. Cutting the power always brings Tenda's system back. **They are where time is best spent.**
+
+## 2. What to do with each answer
+
+| Answer | Next |
+|---|---|
+| 6.12 prints nothing | The [four lines to try](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try), in order, one log each. Then the lead works on the log, off the board |
+| 6.12 stops on a driver | `initcall_debug` names it. Try without it: everything else can still be tested |
+| A shell, but no Ethernet | `i29-report`. Continue with the Wi-Fi on the serial console: the two do not depend on each other |
+| Ethernet works, the Wi-Fi firmware does not start | Expected at first. `i29-report`, then the comparison with what Tenda's driver does (T38). Count on several rounds |
+| The Wi-Fi firmware starts, no access point | Close to the end: hostapd and the scripts are tested, the messages between driver and firmware remain |
+| The open driver goes nowhere after a month of rounds | Plan B (T39): the manufacturer's own driver, whose sources are published, brought to 6.12 |
+| Wi-Fi works | Days from RAM with the family on it, then step 9 |
+
+## 3. What can be prepared without the router
+
+In the order of what it adds to our chances. Details in the [board](AGENT_TASKBOARD.md#3-open-tasks).
+
+| Task | Why it helps |
+|---|---|
+| **T37** A second, independent reading of our device tree against Tenda's: interrupts, resets, clocks, GPIOs, PCIe | One wrong number there is the most likely reason for a kernel that does not start. Only one person has checked it so far |
+| **T38** 🔌 read-only: what Tenda's Wi-Fi driver and PCIe look like when they work | The reference to compare with, the day ours does not. Must be taken on Tenda's system, before any installation |
+| **T39** Plan B for the Wi-Fi: how much work to bring the manufacturer's published driver to 6.12 | Turns a dead end into a choice |
+| Wi-Fi gaps known in advance: 32 clients per radio, channel change without disconnection | After the first start only: a driver that does not run needs no features |
+
+## 4. What we learned about working on it
+
+1. **Start the whole system, not its parts.** That is how the missing Wi-Fi scripts were found. The CI does it at each build now.
+2. **Type the commands of a procedure before you publish it.** On 2026-12-17 alone, three written ways back were wrong: the failsafe key that Tenda has disabled, a missing device file, and a factory image in which nobody can log in. Each looked right on paper.
+3. **Prepare the failure.** For each step on the board, know before what to record and what to try next. A session is short, and the maintainer's evening too.
+4. **One change at a time on the board**, and the same commit for all the trials that count for the installation.
+5. **Say what is proven and where**: read in the code, run in an emulator, run on a virtual machine, run on the i29. Only the last one counts for the table of the first installation.
+
+Everything found by simulation is in [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md).

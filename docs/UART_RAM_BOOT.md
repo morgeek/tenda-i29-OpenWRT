@@ -75,7 +75,38 @@ The order matters: `${filesize}` is the size of the last file received. `0xa5000
 | Nothing after `Uncompressing Kernel Image ... OK` for 1 minute | The kernel died before its console | Cut the power. Once more, with ` earlycon=lantiq,0x16600000` added at the end of `bootargs`, and keep the log |
 | Kernel messages, then a restart after 3 s | Kernel panic | The log says why. That is a useful result |
 
+### If it does not reach a shell: learn the most from each try
+
+A start that fails is worth as much as one that works, if it says where. Each try costs two minutes and nothing else. Same first two commands as above, then **one** of these lines, then `bootm`. In this order:
+
+<!-- emu:ladder -->
+```uboot
+# setenv bootargs ${bootargs} earlycon=lantiq,0x16600000 ignore_loglevel initcall_debug
+# setenv bootargs ${bootargs} module_blacklist=wave600_wifi
+# setenv bootargs ${bootargs} module_blacklist=wave600_wifi,grx500_dsa,grx500_datapath,grx500_umt,grx500_pae,grx500_gswip,mdio_grx500
+# setenv bootargs ${bootargs} maxcpus=1
+```
+
+| Try | It says |
+|---|---|
+| 1. Everything the kernel can print | The last `calling …` line names the driver that stops it. Nothing at all: it dies before its serial port, or the port is at another address |
+| 2. Without the Wi-Fi driver | If it now starts: the Wi-Fi driver or PCIe is the cause. The rest can be tested without it |
+| 3. Without Wi-Fi and Ethernet | If it now starts: the Ethernet drivers. The console is enough to test flash, temperatures and watchdog |
+| 4. One processor core | If it now starts: the start of the other cores, or an interrupt sent to the wrong one |
+
+The log must be kept **whole** for each one (`screen -L`), with the line that was typed. A crash shows addresses without names, because this kernel has no room for them. With the folder `debug/` of the same CI artifact:
+
+```sh
+python3 tools/decode_oops.py debug/System.map screenlog.0
+```
+
 ## 4. Once it is up
+
+**First, one command** that gathers everything below and more, with MAC addresses, names and keys masked. Keep its output with the log:
+
+```sh
+i29-report
+```
 
 Press Enter in the serial console: a root shell, no password. The console is enough for everything here. Over the cable it answers at `192.168.1.1` on
 LAN1, the address of many home routers: if the Mac's Wi-Fi uses it too, turn the Wi-Fi off first.
@@ -166,11 +197,12 @@ Then `reboot`, or cut the power: Tenda's system is back.
 **Not needed after a RAM start**, which changes nothing. It is here because the serial console makes it possible, without a clip, as long as U-Boot is intact.
 It **erases the settings** (`/overlay`): the Pro stack is installed again afterwards from the backup.
 
-On the Mac, cut the factory file in two and serve both:
+**Use your unlocked Tenda image** (made by `build_final.py`, the one the Pro stack was installed on), not the plain factory file: the plain one has a root password nobody knows, no telnet and no SSH, so nobody could log in, even in the serial
+console. On the Mac, cut it in two and serve both (`i29_prepare_install.py` does it too):
 
 ```sh
-dd if=US_i29V1.0in_V1.0.0.8_ORIG.bin of=~/i29-tftp/uImage bs=64 skip=1 count=32768      # 2 MiB from 0x40
-dd if=US_i29V1.0in_V1.0.0.8_ORIG.bin of=~/i29-tftp/rootfs bs=64 skip=32769              # from 0x200040
+dd if=UNLOCKED.bin of=~/i29-tftp/uImage bs=64 skip=1 count=32768      # 2 MiB from 0x40
+dd if=UNLOCKED.bin of=~/i29-tftp/rootfs bs=64 skip=32769              # from 0x200040
 ```
 
 <!-- emu:restore -->
@@ -190,8 +222,29 @@ firstboot -y && reboot
 ```
 
 Not optional after a 6.12 installation. U-Boot's commands leave the last 1 MiB of the flash, and Tenda's system takes what it finds there for its own settings: in the test, the password and all the files
-of the 6.12 system came back, network settings included. The login is then the **password of the 6.12 system**. If it does not work, press `f` and Enter during the failsafe message at power-on, and type the same
-command there. Do not erase that area from U-Boot instead: with one digit missing, `sf erase` would erase the calibration or U-Boot.
+of the 6.12 system came back, network settings included. The login is then the **password of the 6.12 system**, or that of the unlocked image. If neither works:
+
+- hold the reset button 8 s once Tenda's system has started: its factory reset does the same thing;
+- or start Tenda's kernel with a shell instead of its system, which asks for no password. (Tenda has disabled the usual failsafe mode, the `f` key.) ESC at power-on, then:
+
+<!-- emu:door -->
+```uboot
+# sf probe 1 25000000
+# sf read ${loadaddr} 100000 200000
+# run addmisc
+# setenv bootargs ${bootargs} init=/bin/sh
+# bootm ${loadaddr}
+```
+
+```sh
+mount -t proc proc /proc; mount -t tmpfs tmpfs /dev
+grep rootfs_data /proc/mtd                   # must say mtd7; then 14 below is twice 7
+mknod /dev/mtd7 c 90 14; mknod /dev/mtdblock7 b 31 7
+firstboot -y                                 # must say: will be erased on next mount
+sync; reboot -f
+```
+
+Do not erase that area from U-Boot instead: with one digit missing, `sf erase` would erase the calibration or U-Boot.
 
 | Rehearsed from | Result |
 |---|---|
