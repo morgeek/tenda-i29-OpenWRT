@@ -31,7 +31,7 @@ Steps 5 to 8 can be repeated as often as needed. Cutting the power always brings
 | A shell, but no Ethernet | `i29-report`. Continue with the Wi-Fi on the serial console: the two do not depend on each other |
 | Ethernet works, the Wi-Fi firmware does not start | Expected at first. `i29-report`, then the comparison with what Tenda's driver does (T38). Count on several rounds |
 | The Wi-Fi firmware starts, no access point | Close to the end: hostapd and the scripts are tested, the messages between driver and firmware remain |
-| The open driver goes nowhere after a month of rounds | Plan B (T39): the manufacturer's own driver, whose sources are published, brought to 6.12 |
+| Our Wi-Fi driver does not start its firmware after a few rounds | [Plan B](WIFI_PLAN_B.md): MaxLinear's own driver and firmware, from RAM too |
 | Wi-Fi works | Days from RAM with the family on it, then step 9 |
 
 ## 3. What can be prepared without the router
@@ -42,7 +42,9 @@ In the order of what it adds to our chances. Details in the [board](AGENT_TASKBO
 |---|---|
 | ~~**T37**~~ **Done**: our device tree against Tenda's ([result](DTS_REVIEW.md)) | It found two faults that made the flash unreadable with 6.12. The rest agrees |
 | **T38** 🔌 read-only: what Tenda's Wi-Fi driver and PCIe look like when they work | The reference to compare with, the day ours does not. Must be taken on Tenda's system, before any installation |
-| **T39** Plan B for the Wi-Fi: how much work to bring the manufacturer's published driver to 6.12 | Turns a dead end into a choice |
+| **T40** Compare our port with the Linux 6.18 one that [runs on a real GRX350](WIFI_PLAN_B.md#6-two-other-projects-found-on-the-way) | The only known recent Linux on our processor. What it had to fix may be what stops us |
+| ~~**T39**~~ **Done**: [plan B for the Wi-Fi](WIFI_PLAN_B.md). **T41** builds it | MaxLinear still publishes its driver, with our chip in it and based on Linux 6.6. A second chance on the same evening, not after a month |
+| **T42** Take over the corrections made to our Wi-Fi driver on the AX50 | Tested by others on real hardware |
 | Wi-Fi gaps known in advance: 32 clients per radio, channel change without disconnection | After the first start only: a driver that does not run needs no features |
 
 ## 4. What we learned about working on it

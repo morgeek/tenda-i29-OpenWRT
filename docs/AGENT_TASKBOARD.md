@@ -18,7 +18,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
 - **Agent at the router:** backup, bench tests, then T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T39, then T31, in the table below. A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
+- **Agents without the router:** T40, T41, T42, then T31, in the table below. A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
@@ -97,7 +97,10 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 | T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](DTS_REVIEW.md). Two faults found on the flash controller, fixed |
 | T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **open**, agent at the router 🔌, read-only. Before any installation |
-| T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **open**, no router. A study, no code |
+| T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
+| T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **open**, no router. **The most useful one before the first start** |
+| T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **open**, no router |
+| T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **open**, no router |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -206,6 +209,20 @@ about firmware version, HIM messages and calibration, the clocks and GPIO state 
 
 **Goal:** know the price of the other road before we need it. MaxLinear publishes the sources of its driver for this chip family (`iwlwav-dev`), used to write our `gen6b` patch ([study](WAV600_GEN6B_STUDY.md)). Study, without writing code: which kernel and which `mac80211` it expects, its licence file by file, what it needs outside itself (the PPA and the switch
 interfaces of the vendor kernel, `hostapd` changes), whether it can run without them, and whether others have ported it. **Deliver** `docs/WIFI_PLAN_B.md`: feasible or not, a list of the work with sizes, and the first small experiment that would prove it. Public sources only.
+
+### T40 — Our port against the one that runs on a GRX350
+
+**Goal:** find what a working port does and ours does not, before the first start. Compare [`grische/linux`, branch `intel-mips-xrx500-v6.18`](https://github.com/grische/linux/tree/intel-mips-xrx500-v6.18) (device trees `xrx500.dtsi` and `seale_avm_fritz7560.dts`, `arch/mips/intel-mips`, PCIe, `mips-gic`, watchdog, Ethernet) with the port we use
+(commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)) and [`DTS_REVIEW.md`](DTS_REVIEW.md). Look first at its fixes about start-up: processors started through the firmware mailbox, interrupts owned by the firmware, memory seen without cache, EVA. For each: do we have the fault, yes, no, or cannot say.
+**Deliver** `docs/PORT_COMPARISON_6.18.md` with the list, the worst first. Propose changes, make none.
+
+### T41 — MaxLinear's driver against our kernel
+
+**Goal:** turn the sizes of [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) into facts: work item 1. Build `maxlinear/iwlwav-dev` for MIPS and our 6.12 kernel, without DirectConnect; fix what the compiler reports with small patches; give the size of the four modules. **Deliver** the patches and a build script in `research/kernel-6.12/iwlwav/`. Not the driver itself, and **no firmware**: do not download `wave_fw_bin`.
+
+### T42 — Corrections of `wave600_wifi` elsewhere
+
+**Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
 
 ### T33 — `tests/test_ram_trial.py` on macOS
 - **Why:** PR #17 saw one failure on the maintainer's Mac, with or without its change. It passes on Linux and in CI.
