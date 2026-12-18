@@ -141,6 +141,18 @@ type the same commands. Use it for any try that hangs or restarts without a read
   between: Tenda's system uses that memory, and a power cut empties it. That U-Boot leaves the area alone during these
   commands is checked in the emulator; whether its start after a restart does is not known until the first try.
 
+**The variant images**, in the folder `variants/` of the same CI artifact (S1): the same kernel and programs, one change
+each in the device tree, toward Tenda's value where reading could not decide. Copy one as `~/i29-tftp/i29-ram.bin` and
+type the same commands; one variant per try, so that the try says which change did it:
+
+| Symptom (with the normal image) | File | Changes |
+|---|---|---|
+| LAN1 has a carrier (the Mac sees the link) but receives nothing | `i29-ram-dma2rx-sram0.bin` | descriptors of `dma@1c200000` outside the DMA's internal memory, as Tenda (N2) |
+| LAN1 never has a carrier, or `lan1` reports no link | `i29-ram-lan1-rgmii.bin` | LAN1's `phy-mode` `rgmii`, as Tenda, instead of `gmii` |
+| It stops while the other processors start (after `Calibrating delay loop`), or try 4 (`maxcpus=1`) fixes it | `i29-ram-timer118-edge.bin` | the GPTC interrupt 118 by edge, as Tenda's three others |
+
+LAN0's pins (N1) cannot be set from the device tree in this port: they wait for test 7's reading of Tenda's value.
+
 The log must be kept **whole** for each one (`screen -L`), with the line that was typed. A crash shows addresses without names, because this kernel has no room for them. With the folder `debug/` of the same CI artifact:
 
 ```sh

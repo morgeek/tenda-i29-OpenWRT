@@ -404,6 +404,25 @@ jobs:
           cp "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" "$RUNNER_TEMP/images/debug/"
           echo "::notice title=i29 debug RAM image::$(stat -c %s "$RUNNER_TEMP/dbg/i29-ram-debug.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/dbg-start.txt")"
 
+      - name: Gate - the variant RAM test images (S1), one device tree change each, loaded by the real U-Boot and started
+        run: |
+          sh i29/research/kernel-6.12/variants/build.sh port "$RUNNER_TEMP/variants"
+          MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
+          for v in "$RUNNER_TEMP"/variants/i29-ram-*.bin; do
+            echo "=== $(basename "$v")"
+            timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$v" --ram-only > "$RUNNER_TEMP/v-uboot.txt" 2>&1 || true
+            tail -1 "$RUNNER_TEMP/v-uboot.txt"
+            timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$v" "$MAP" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt > "$RUNNER_TEMP/v-start.txt" 2>&1 || true
+            grep -E '^(  FAIL|RESULT)' "$RUNNER_TEMP/v-start.txt" || echo "no result (stopped?)"
+          done | tee "$RUNNER_TEMP/variants.txt"
+          { echo; echo "## Variant RAM test images (S1)"; echo; echo '```'; cat "$RUNNER_TEMP/variants.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          n=$(ls "$RUNNER_TEMP"/variants/i29-ram-*.bin | wc -l)
+          [ "$n" -ge 3 ] && [ "$(grep -c '^ALL OK' "$RUNNER_TEMP/variants.txt")" = "$n" ] && [ "$(grep -c '^RESULT: PASS' "$RUNNER_TEMP/variants.txt")" = "$n" ] \
+            || { echo "::error::a variant RAM test image failed (see the step summary)"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/images/variants"
+          cp "$RUNNER_TEMP"/variants/i29-ram-*.bin "$RUNNER_TEMP/images/variants/"
+          (cd "$RUNNER_TEMP/images/variants" && sha256sum i29-ram-*.bin > SHA256SUMS)
+
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
