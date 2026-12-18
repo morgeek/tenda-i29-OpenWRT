@@ -41,10 +41,14 @@ message, the kernel printed no warning and both radios started; `run-<plan>/` ke
 
 **Without the i29's antenna tables.** The CI has neither the i29's `PSD.bin` nor its `ProgModel` files. The synthetic
 `PSD.bin` holds the platform block of the chip and board (chip `0x0910`, the synthetic calibration's board `0x61`/`E`,
-bands, antenna masks) and no table. By reading the drivers: plan A takes the antennas from the masks, plan B falls back to
-its card defaults ("PSDB CDB config table missing. Use card config"). **Not run yet**: the first CI run says whether that
-is enough; the lead's runs of 2026-12-18 used the i29's own file. The `ProgModel` files are zeros of the i29's sizes: both drivers copy
-them to the chip without reading them, and the simulated chip runs no firmware.
+bands, antenna masks) and the two tables plan B cannot do without, both found by the first runs of 2026-12-18:
+power limits for the ETSI and FCC regions on channels 1-13 and 36-48, at the centre of every 20, 40 and 80 MHz channel
+(made-up values; without the table: "Number of tables (0) too small"; without the centres of the wide channels, 5190 and
+5210 MHz, the 5 GHz radio failed and the Wi-Fi was restarted in one run of two), and the antennas of each band, two per radio as on the i29, `0x05` and `0x0A` (without it plan B gives
+each radio the card's four antennas, a configuration of this chip it refuses at "MMB_HW_CARD_INIT"). Plan A runs without
+any table. The i29's own `PSD.bin` has both tables in the block of its board. The other tables are left out. The `ProgModel` files
+are zeros of the i29's sizes: both drivers copy them to the chip without reading them, and the simulated chip runs no
+firmware.
 
 Options: `WAVE600_SRC=` other `wave600` sources (they must carry patch 0004), `QEMU=` a QEMU already built with the chip,
 `I29_OVERLAY=1` (run.sh) adds `research/kernel-6.12/files` and the Wi-Fi scripts to a port built before they existed,

@@ -103,3 +103,18 @@ Everything is in [`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav
 - `vm/build.sh`, `vm/run.sh`, `vm/scenario.sh`, `vm/verdict.py`, `vm/make_firmware.py`: the whole run as a test, in the
   Research CI since 2026-12-18 (task T43), with dummy firmware and a synthetic `PSD.bin`: no vendor file. How to run it:
   the README, § "The virtual machine". Its table of measures is in the summary of each Research run.
+
+First local runs of that test (2026-12-18, the same scenario, dummy firmware and synthetic `PSD.bin`, both drivers at
+once on one computer):
+
+| Measure | Plan A | Plan B |
+|---|---:|---:|
+| Verdict, networks joined | pass, 4 | pass, 4 |
+| `wifi up` to two access points started | 9 s | 14 s |
+| Modules in memory | 0.53 MB | 2.58 MB |
+| Memory available before `wifi up` | 46.0 MB | 33.5 MB |
+| Taken by `wifi up` | 1.0 MB | 1.5 MB |
+| After rename, removal and 3 restarts | 0.0 MB | 0.1 MB |
+
+Same picture as §4. Plan B needed two tables in the synthetic `PSD.bin` (power limits, antennas per band) that the
+i29's own file has: see the README.

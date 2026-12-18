@@ -6,8 +6,10 @@
 - ProgModel files of the i29's sizes, zeros (the drivers copy them to the chip without reading them);
 - cal_wlan0.bin, the synthetic calibration file of tests/test_wav600_cal_check.py;
 - PSD.bin (platform data of the chip), synthetic: one platform block for chip 0x0910 and the board of the synthetic calibration file (tests/test_wav600_cal_check.py,
-type 0x61, revision 'E'), with the single fields the drivers read, and no table (no antenna or power tables: the
-simulated chip has no radio). Little-endian words, as the drivers expect.
+type 0x61, revision 'E'), with the single fields the drivers read, and the two tables plan B cannot do without: power
+limits per region and channel (made-up values: the simulated chip has no radio), and the antennas of each band, two per
+radio as on the i29 (0x05 for 2.4 GHz, 0x0A for 5 GHz, docs/FIRST_BOOT_ODDS_6.12.md W4): without it plan B gives each
+radio the four antennas of the card, a configuration of this chip it refuses. Little-endian words, as the drivers expect.
 
     python3 make_firmware.py <folder>
 """
@@ -31,6 +33,10 @@ FIRMWARE = (("ap_ram_gen6b_wrx_600b_real_phy.bin", 1572864),       # plan A, the
             ("ProgModel_gen6b_Ant_Rx.bin", 16000))
 
 PLATFORM = 0xAAAA5555
+TABLE = 0x66669999
+POWER_LIMITS = 0x010000          # field id of the regulatory table (kept by the driver, not sent to the firmware)
+ANT_MASK_PER_CHANNEL = 0x2A0000
+REGIONS = (0x30, 0x10)           # REGD_CODE_ETSI (France), REGD_CODE_FCC: mhi_umi_propr.h of the driver
 FIELDS = (
     (0x01, 0x0910),     # chip id
     (0x02, 0),          # chip revision
@@ -48,10 +54,35 @@ FIELDS = (
 )
 
 
+def power_table():
+    """Rows: region, centre of the channel in MHz (20, 40 or 80 MHz wide), width, mode (0 legacy, 1 HT and later), limit.
+    Every centre a channel of 1-13 or 36-48 can have, at every width."""
+    rows = []
+    for region in REGIONS:
+        for mhz in range(2412, 2473, 5):
+            rows += [(region, mhz, 20, 0, 160), (region, mhz, 20, 1, 160), (region, mhz, 40, 1, 160)]
+        for mhz in range(5170, 5251, 10):
+            rows += [(region, mhz, 20, 0, 160)] + [(region, mhz, width, 1, 160) for width in (20, 40, 80)]
+    return [TABLE, len(rows), 5] + [v for row in rows for v in row]
+
+
+def antenna_table():
+    """Rows: first channel no longer covered, antenna mask."""
+    rows = ((15, 0x05), (200, 0x0A))
+    return [TABLE, len(rows), 2] + [v for row in rows for v in row]
+
+
 def psd():
-    words = [1, 0, 0, PLATFORM, len(FIELDS), 2]           # version, revision hash; the block, its rows, 2 columns
+    tables = ((POWER_LIMITS, power_table()), (ANT_MASK_PER_CHANNEL, antenna_table()))
+    words = [1, 0, 0, PLATFORM, len(FIELDS) + len(tables), 2]   # version, revision hash; the block, its rows, 2 columns
     for field in FIELDS:
         words += field
+    offset = (len(words) + 2 * len(tables)) * 4                 # the tables follow the block
+    for field, table in tables:
+        words += [field, offset]
+        offset += len(table) * 4
+    for _, table in tables:
+        words += table
     return struct.pack("<%dI" % len(words), *words)
 
 

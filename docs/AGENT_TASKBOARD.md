@@ -100,7 +100,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
 | T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md). Three faults fixed |
 | T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](WIFI_DRIVERS_VM_2026-12-18.md)) |
-| T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **lead, in progress** (2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, Research CI step; first CI run pending: [below](#t43--the-simulated-wi-fi-chip-in-ci) |
+| T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **lead, in progress** (2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, both drivers pass locally with synthetic files; Research CI step non-blocking until its first green run, then blocking: [below](#t43--the-simulated-wi-fi-chip-in-ci) |
 | T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **open**, no router |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.

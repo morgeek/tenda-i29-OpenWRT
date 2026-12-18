@@ -71,6 +71,8 @@ cp "$M/include/config/kernel.release" "$out/kernel.release"
 # --- 3. Plan A: wave600_wifi ----------------------------------------------------------------------------------------
 W=${WAVE600_SRC:-$L/drivers/net/wireless/intel/wave600}
 grep -q WAVE600_GEN6B_MBOX_ADD "$W/wave600_regs.h" || { echo "$W: the wave600 sources lack the i29 patches (0004)" >&2; exit 1; }
+MK=$W/Makefile
+[ -f "$MK" ] || MK=$L/drivers/net/wireless/intel/wave600/Makefile	# WAVE600_SRC= may be the port's files/ folder
 D=$out/A-src
 rm -rf "${D:?}" && mkdir -p "$D/include/linux" "$out/A"
 for f in "$W"/*.c "$W"/*.h; do
@@ -87,7 +89,7 @@ static inline int ltq_dma_chan_irq_callback_cfg(u32 ch, irq_handler_t h, void *d
 EOF
 {
 	echo 'obj-m := wave600_wifi.o no_switch.o'
-	grep '^wave600_wifi-objs' "$W/Makefile"
+	grep '^wave600_wifi-objs' "$MK"
 	echo 'ccflags-y := -I$(src)/include -I$(src)'
 } > "$D/Makefile"
 make -s -C "$M" -j"$(nproc)" ARCH=mips CROSS_COMPILE="$cross" M="$D" modules

@@ -7,6 +7,24 @@ It does not repeat what is done or taken: T37 ([`DTS_REVIEW.md`](DTS_REVIEW.md))
 [`STOCK_WIFI_REFERENCE_2026-12-17.md`](STOCK_WIFI_REFERENCE_2026-12-17.md) once merged), the try ladder of [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try), and the plan of
 [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md). It builds on them.
 
+## Update of 2026-12-18 (lead): what changed, line by line
+
+Judgement again. The work of 17-18 December touched **the Wi-Fi only**; nothing in it changes the start of the kernel,
+the wired network, or the risk of the flash itself (which still waits for gate G2 and a start from RAM that passes,
+[`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).
+
+| What was done | Proven where | Effect |
+|---|---|---|
+| Four faults of our driver (plan A) that would each have stopped the Wi-Fi on the i29: wrong doorbell, wrong message size, management buffers where the firmware does not look, receive buffers ([details](WIFI_DRIVERS_VM_2026-12-18.md#2-faults-found)) | Read in Tenda's driver, then a simulated chip built from the i29's boot log; whole 6.12 system, 4 networks, a client on each | Wi-Fi at the first try: **~20 % → ~35 %**. The rest of the risk is what the model cannot see: the real firmware's answers, calibration, timings |
+| W2 in part: the second PCIe link is in the model (`aux=on`, chip id 0) and both drivers start with it | Virtual machine | Included above |
+| W3: legacy interrupt, MSI off, both drivers choose it | Reading | Included above |
+| W4 in the virtual machine: the i29's `PSD.bin` read by plan A's parser on 2026-12-17/18 (not yet on the Mac with `wav600_cal_check`) | Virtual machine | Included above |
+| W6: plan B ready as a second archive, `i29-wifi-b.cpio` | Built by the CI; plan B ran the same scenario | Wi-Fi **within the first evening: ~40 % → ~55 %** (two different drivers and firmware) |
+| Plan B archive loaded `mtlk` without `dual_pci` (fault 7, fixed 2026-12-18) | Tenda's module options | Without the fix, plan B's chance would have been much lower |
+| T43: the simulated chip in the Research CI, both drivers, every commit | CI (first runs 2026-12-18) | No gain by itself: it keeps the gains from being lost by a later change |
+
+Still open for the Wi-Fi: W1 (the mock refusing another start order), W5 (comparison tool), W7, T42.
+
 ## 0. Where we start
 
 Estimates of 2026-12-17, judgement and not measurement:
@@ -125,6 +143,7 @@ First the actions that remove faults, then those that prepare the tries. Judgeme
 | 3 | W1, W2, W3, W4 | A, V | | | | ~30 % |
 | 4 | K5, S1, S2, W5, K6, W6 | A | No change at the first try. **Within the first evening:** boot ~90 %, network + SSH ~85 %, Wi-Fi ~40 % | | | |
 | 5 | B1, N7, then the start from RAM | B | Real values replace these estimates | | | |
+| 2026-12-18 | Four plan A faults fixed, W2/W3/W4 in the virtual machine, W6 and fault 7 (see the update at the top) | A, V | unchanged | unchanged | unchanged | first try ~35 %, first evening ~55 % |
 
 The largest single gains: **K1** (the only way to see the kernel run before the board), **N3** (one wrong assumption would break Ethernet and Wi-Fi together), **N4** (SSH whatever the switch does), **W1** (the Wi-Fi start checked against the real order).
 
