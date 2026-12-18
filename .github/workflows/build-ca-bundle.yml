@@ -10,11 +10,8 @@ on:
       - '.github/workflows/build-ca-bundle.yml'
       - 'tools/build_packages.py'
       - 'packages/ca-bundle_*'
-  pull_request:
-    paths:
-      - '.github/workflows/build-ca-bundle.yml'
-      - 'tools/build_packages.py'
-      - 'packages/ca-bundle_*'
+  # No pull_request trigger: the open PR #2 (fix/audit-p0 -> main) matched these paths on every push, through the
+  # whole branch's diff. A change to these files is already built by the push trigger, on any branch.
 
 permissions:
   contents: read

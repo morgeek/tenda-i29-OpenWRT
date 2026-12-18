@@ -37,6 +37,12 @@ on:
       - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
 
+# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
+# do not touch each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   guard:
     runs-on: ubuntu-24.04

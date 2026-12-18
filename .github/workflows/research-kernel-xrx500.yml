@@ -29,10 +29,10 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
   pull_request:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
 
 permissions:
   contents: read
@@ -41,6 +41,12 @@ env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
+
+# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
+# do not touch each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   kernel:
