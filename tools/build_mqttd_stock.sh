@@ -50,6 +50,8 @@ SRC=$WORK/src
 STAGE=$WORK/stage
 OUT=$WORK/out
 mkdir -p "$SRC" "$STAGE/usr/include" "$STAGE/usr/lib" "$OUT"
+# Only the staged libraries are seen by pkg-config (libubox finds json-c through it), never the host's.
+export PKG_CONFIG_LIBDIR="$STAGE/usr/lib/pkgconfig" PKG_CONFIG_SYSROOT_DIR="$STAGE"
 
 log() { printf '\n=== %s\n' "$*"; }
 
