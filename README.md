@@ -72,7 +72,7 @@ The web upgrade of the stock firmware (`flash_upgradefw_ap`) is the only flashin
 
 ## Network Recovery Through LAN1 (U-Boot, No Serial Console)
 
-**New finding, not documented anywhere before this project:** the i29's U-Boot contains Tenda's raw-Ethernet upgrade listener, and it answers **on the LAN1 socket**, at every power-on, with no button, no serial console and no setting to change.
+**New finding of this project:** the i29's U-Boot contains Tenda's raw-Ethernet upgrade listener, and it answers **on the LAN1 socket**, at every power-on, with no button, no serial console and no setting to change. The only public trace we found is a serial log of the Tenda TX9, same GRX500 chip, showing `Wait for upgrade... use GRX500-Switch` and `tenda upgrade timeout.` ([OpenWrt forum](https://forum.openwrt.org/t/tenda-tx9-grx500/137905)). As far as we could find (2026-12-18), nobody had published the protocol, the port it listens on, or a tool to use it, for the i29 or any other model.
 
 - **Where:** only **LAN1** (`eth0_4`, port 5 of the internal L switch). U-Boot never brings up the other switch, so **LAN0 (the PoE/DATA socket, `eth1`) stays deaf** under U-Boot: the injector stays there, for power only, and the PC gets its own cable in LAN1.
 - **When:** after the 5 s autoboot countdown, before the kernel is read. No reply comes unless the PC asks first: U-Boot sends nothing on its own.
