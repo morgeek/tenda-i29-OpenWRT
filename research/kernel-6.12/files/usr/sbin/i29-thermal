@@ -4,6 +4,8 @@
 # Reads the wave600 hwmon sensors (radios) and grx500 (processor). At HIGH C or more on a radio, or SOC_HIGH C on the
 # processor (the stock kernel starts to slow down there), caps every Wi-Fi radio at CAP dBm; below LOW and SOC_LOW C,
 # gives the radios back their configured power (uci wireless.radioN.txpower, else driver default).
+# Processor at SOC_HIGH C or more: the CPU is also held at 150 MHz (scaling_max_freq), as the passive trip point of the
+# stock kernel; back to 800 MHz below SOC_LOW C. Only when the kernel offers CPU frequency (grx500-cpufreq).
 #   i29-thermal          run forever (procd service)
 #   i29-thermal --once   one check, prints "<hottest C> <state>" (tests, debugging)
 # I29_SYSROOT prefixes /sys (tests).
@@ -27,6 +29,13 @@ hottest() { # $1 = sensor name
 		if [ -z "$max" ] || [ "$t" -gt "$max" ]; then max=$t; fi
 	done
 	echo "$max"
+}
+
+cpu_limit() { # $1 = highest CPU frequency in kHz; written only when it changes
+	f=$SYS/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq
+	[ -w "$f" ] || return 0
+	[ "$(cat "$f" 2>/dev/null)" = "$1" ] && return 0
+	echo "$1" > "$f" 2>/dev/null && logger -t i29-thermal "CPU limited to $(($1 / 1000)) MHz (processor ${S:--} C)"
 }
 
 phys() {
@@ -66,6 +75,11 @@ check() {
 	T=$(hottest wave600)
 	S=$(hottest grx500)
 	state=$(cat "$STATE" 2>/dev/null || echo normal)
+	if [ -n "$S" ] && [ "$S" -ge "$SOC_HIGH" ]; then
+		cpu_limit 150000
+	elif [ -n "$S" ] && [ "$S" -lt "$SOC_LOW" ]; then
+		cpu_limit 800000
+	fi
 	if [ -z "$T$S" ]; then
 		echo "- $state"
 		return

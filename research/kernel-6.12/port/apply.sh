@@ -53,6 +53,13 @@ hw=$lantiq/files/drivers/hwmon/grx500_hwmon.c
 sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of_machine_is_compatible("tplink,archer-ax50-v1") \&\& !of_machine_is_compatible("tenda,i29")) return/' "$hw"
 [ "$(grep -c '"tenda,i29"' "$hw")" = 1 ] || fail "grx500_hwmon.c: the i29 did not apply"
 
+# CPU frequency (800, 600, 150 MHz as the stock kernel), and the GPTC as sched_clock. Options in config-i29-trim.
+mkdir -p "$lantiq/files/drivers/cpufreq"
+cp "$k/soc/grx500-cpufreq.c" "$lantiq/files/drivers/cpufreq/"
+cp "$k/soc/995-i29-grx500-cpufreq.patch" "$lantiq/patches-6.12/"
+grep -q 'clocksource_register_hz(&gptc_clocksource, gptc_rate);' "$lantiq/files/arch/mips/lantiq/grx500/timer.c" \
+	|| fail "grx500/timer.c: not the GPTC timer the cpufreq patch expects"
+
 # SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
 cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
 

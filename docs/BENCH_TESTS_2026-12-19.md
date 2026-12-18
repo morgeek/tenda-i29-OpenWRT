@@ -169,6 +169,21 @@ ssh i29 'ls /sys/kernel/debug/ 2>/dev/null; cat /sys/kernel/debug/gpio 2>/dev/nu
 
 The raw files stay on the Mac: they hold MAC addresses and network names. For the repository, a masked copy goes to `tests/fixtures/stock-wifi-2026-12-19/` in a separate PR. The firmware version, HIM messages and calibration files under `/proc/net/mtlk*` are read one by one later, from the list above.
 
+### 5.3 CPU clock register (read-only)
+
+For the CPU frequency driver of the 6.12 image ([C0](FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612)): the
+register it will write, read on Tenda's system at both of its speeds. Only reads, with the stock display tool `mem -d`
+(the one `tools/hwtest/button_watch.sh` uses); the busy loop only makes the `conservative` governor go up to 800 MHz.
+
+```sh
+D=~/Desktop/i29-dumps/weekend-2026-12-19 && mkdir -p "$D"
+ssh i29 'f=/sys/devices/system/cpu/cpu0/cpufreq; r() { echo "$(cat $f/scaling_cur_freq) kHz: $(/usr/sbin/mem -d -s 0x16200008 -r 1 -u | tr "\n" " ")"; }
+  r; sleep 2; r; cat /dev/urandom > /dev/null & p=$!; sleep 3; r; sleep 1; r; kill $p; sleep 5; r' > "$D/cpu-clock-register.txt"
+```
+
+Expected: the word at `0x16200008` has bits 12-15 = `3` at 600000 kHz and `2` at 800000 kHz (its fourth hex digit from the
+right), and bit 29 clear. Anything else: note it, the 6.12 driver will refuse to load until it is understood.
+
 ## 6. Sunday, last of all, optional: the 8 s press (factory reset)
 
 **What it does:** `/etc/rc.button/reset` returns 8 to procd. At 8 s held, still pressed, it runs `system reset`, which erases `/overlay`: the Pro stack, the SSH server and key, the Wi-Fi settings. The i29 restarts with the image's own settings. Releasing after 8 s does not stop it.

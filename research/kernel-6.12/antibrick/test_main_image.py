@@ -175,7 +175,7 @@ if listing is not None:
     # Settings backup outside /overlay (T35)
     for f in ("/usr/sbin/i29-cfgbackup", "/etc/uci-defaults/10-i29-cfgbackup"):
         check(f in names, f)
-    for s in ("i29-thermal", "i29-rollback", "uhttpd", "rpcd", "i29prod", "i29-cfgbackup"):
+    for s in ("i29-thermal", "i29-cpufreq", "i29-rollback", "uhttpd", "rpcd", "i29prod", "i29-cfgbackup"):
         check(any(re.fullmatch(r"/etc/rc\.d/S\d+" + s, n) for n in names), s + " enabled at boot")
     # An access point (T34): no PPPoE, its space is left to /overlay. dnsmasq and odhcpd stay, for a router mode.
     check("/usr/sbin/pppd" not in names, "/usr/sbin/pppd is not in the image")

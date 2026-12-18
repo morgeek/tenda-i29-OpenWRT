@@ -30,21 +30,49 @@ Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2,
   - `eco`: `conservative`, 150-800 MHz. Latency rose 4.5× at 150 MHz in the soak of 2026-12-13 ([DELIVERED](DELIVERED.md)).
 - Thermal: zone `cpu-thermal`, passive trip at **115 °C** that caps the CPU at OPP level 2 (150 MHz), critical trip at 125 °C. `limitTemperature.sh` acts on the Wi-Fi at 105-110 °C.
 
-### What the 6.12 image has today (read)
+### Done on 2026-12-18 (lead): driver, options, profile, thermal limit
 
-- The port (`mordesku/openwrt-tp-link-ax50` at `04bbf10`) carries the vendor clock-change code in `arch/mips/lantiq/grx500/clk.c` (`ltq_set_cpu_hz`, a D0-D3 transition table, rates from 1.2 GHz down, optional voltage scaling `CONFIG_LTQ_CPUFREQ_DVS`). All of it sits under `CONFIG_LTQ_CPU_FREQ`, a symbol the port never defines, and it includes `<cpufreq/ltq_cpufreq.h>`, which the port lacks. No cpufreq driver either. So `ltq_grx500_set_cpu_hz()` returns -1.
-- `config-i29-trim` does not enable `CONFIG_CPU_FREQ`. Our DTS has no OPP table and no thermal zone for the CPU.
-- Result: **on 6.12 the CPU stays at the clock U-Boot left (or `cpuclk=`)**. The `/pro/` profile switch already writes sysfs only, so it would work as soon as the kernel exposes `cpufreq`; today it finds nothing to write.
+Built in the local copy of the Research build; not yet run on the i29.
 
-### What it takes
+| Piece | Where | Proven where |
+|---|---|---|
+| Driver `grx500-cpufreq`, built in: 800, 600, 150 MHz, latency 500 us (stock device tree). It changes the CPU divider, bits 12-15 of `CGU_PLL0A_CFG1` (CGU + 0x8, physical `0x16200008`), and nothing else | [`soc/grx500-cpufreq.c`](../research/kernel-6.12/soc/grx500-cpufreq.c) | Compiled in the 6.12 kernel, no warning. Its C source against a model of the register: [`soc/test_grx500_cpufreq.py`](../research/kernel-6.12/soc/test_grx500_cpufreq.py), 19 checks |
+| Kernel options: `CPU_FREQ`, governors `userspace` (default), `performance`, `conservative`; `GRX500_GPTC_TIMER` now selects `CPU_SUPPORTS_CPUFREQ` and `MIPS_EXTERNAL_TIMER`, without which MIPS does not even offer the menu | [`config-i29-trim`](../research/kernel-6.12/config-i29-trim), [`soc/995-i29-grx500-cpufreq.patch`](../research/kernel-6.12/soc/995-i29-grx500-cpufreq.patch) | Research CI gate on the kernel `.config` |
+| Kernel size: 1,889,735 B, **+11,181 B**, 207,417 B left under 2 MiB | | Local build of 2026-12-18; the CI measures it again |
+| The GPTC (200 MHz) as `sched_clock`, as the stock kernel. With `CPU_FREQ` Linux refuses the R4K counter as `sched_clock` and would fall back to jiffies (10 ms) | same patch, `grx500/timer.c` | Compiled |
+| `/etc/init.d/i29-cpufreq` (START 20): applies `/etc/i29pro_cpu.profile`, same file and meaning as stock. **No file, nothing written** | [`files/etc/init.d/i29-cpufreq`](../research/kernel-6.12/files/etc/init.d/i29-cpufreq) | `tests/integration/image612_files_it.sh`, real OpenWrt `ash`, sysfs simulated |
+| `i29-thermal`: processor at 115 C, CPU held at 150 MHz (`scaling_max_freq`), back to 800 MHz below 110 C: the stock passive trip | [`files/usr/sbin/i29-thermal`](../research/kernel-6.12/files/usr/sbin/i29-thermal) | same test |
+| `/pro/` (`setCpuProfile`, the display) | unchanged: it already writes the same sysfs files | |
 
-1. **Kernel driver.** A small `grx500-cpufreq` driver: frequency table 150/600/800 MHz (the stock OPPs), `target_index` calling the port's `ltq_grx500_set_cpu_hz()`. Plus the missing header and Kconfig symbol so the `clk.c` path builds. `cpufreq-dt` does not fit as is: the Lantiq clocks are not `COMMON_CLK`, and the stock voltage names need vendor code. No voltage scaling: the i29 DT has no CPU regulator (to confirm on the board).
-2. **Timers: the main risk.** On this SoC the GIC timer runs from the CPU clock. The vendor code rescales the clocksource and clockevents by hand on every change, with a 4.9 vendor helper (`timekeeping_clocksource_update`) that 6.12 does not have. On 6.12 this has to go through the GIC timer driver's own path (`clockevents_update_freq`, and a clocksource that stays correct or is replaced by one that does not scale). Without it: clock drift, wrong timeouts, possible hangs. Check also that the change does not touch DDR or PCIe clocks (the vendor table also lists a DDR rate).
-3. **Kernel options:** `CPU_FREQ`, `CPU_FREQ_GOV_CONSERVATIVE`, `CPU_FREQ_GOV_PERFORMANCE`, `CPU_FREQ_STAT` off, `CPU_THERMAL`, plus the stock thermal zone and cooling map in our DTS. Size: the kernel has 218,598 B left under the 2 MiB read; estimate to measure in CI (a few tens of KiB at most).
-4. **User space:** a procd init script that applies `/etc/i29pro_cpu.profile` at boot (the 6.12 image has no `i29-health-guard.sh`), default `balanced`. `/pro/` and `i29prod` read the same sysfs files and need no change.
-5. **Optional, Wi-Fi aware:** `i29prod` knows the client count and airtime. It could drop the floor to 150 MHz only when no client is connected, and go back to 600 MHz as soon as one joins. Decide after measuring latency on the board.
+**Nothing changes at the first start.** The default governor is `userspace`, which keeps the clock U-Boot left (800 MHz in
+the stock boot log); the driver writes the register only when user space asks. It also refuses to load, and leaves the
+clock alone, on another board, without the GPTC timers, with the CPU on PLL0B (bit 29), or with a divider it does not know.
 
-**Proof:** emulation cannot change a PLL. On the i29, from RAM first: read `scaling_available_frequencies`, switch the governor, run `iperf3` and a ping latency test at each profile, check that `date` does not drift against NTP over an hour of switching, and that Wi-Fi and the switch keep working.
+### What the plan above got wrong (read on 2026-12-18)
+
+- **The vendor clock code in `grx500/clk.c` is not built at all** (not in its `Makefile`). The port uses the generic
+  `lantiq/clk.c`, which assumes a CPU fixed at 800 MHz. So there was nothing to switch on: the driver is new.
+- **The timers are not the risk.** The 6.12 port takes its time from the GPTC at a fixed 200 MHz (`grx500/timer.c`), as the
+  stock kernel (`clocksource: Switched to clocksource gptc`); the GIC timer is not used. `udelay()` and the R4K clock events
+  follow a change through Linux's own MIPS notifiers (`arch/mips/kernel/time.c`, `cevt-r4k.c`).
+- **The register sequence is the plain one.** The stock kernel (4.9) drives the CPU clock through Intel's `grx500-cpu-clk`
+  (stock device tree: `cpuclk`, `reg = <0x8>`, parents `cpu0clk` of PLL0A and `cpu1clk` of PLL0B). Intel's version of that
+  driver, posted to linux-mips in 2018, changes the rate with a read-modify-write of the divider field, with no bus
+  quiescing; its divider table gives 2 = /3, 3 = /4, 9 = /16 of 2.4 GHz. The older 3.10 code (`clk.c`, not built) also
+  stopped bus agents around the write. The stock 4.9 binary itself was not disassembled: the bench read below checks the
+  encoding on the chip.
+
+### Proof on the board
+
+1. **Saturday, read-only, on Tenda's system** ([bench, §5.3](BENCH_TESTS_2026-12-19.md#53-cpu-clock-register-read-only)):
+   the register at 600 and at 800 MHz. Expected: bits 12-15 = 3 at 600 MHz, 2 at 800 MHz, bit 29 = 0.
+2. **On 6.12 from RAM, once it runs**, after everything else of the evening: the kernel log line
+   `grx500-cpufreq: CPU at 800 MHz (CGU_PLL0A_CFG1 0x...)`, then
+   `echo performance > .../scaling_governor`, `echo 600000 > .../scaling_max_freq`, `cat .../scaling_cur_freq`, the
+   register again, `date` against the Mac, a ping; then 150 MHz; then back to 800. Then an hour of `conservative`
+   150-800 MHz with traffic, checking that `date` does not drift against NTP and that Wi-Fi and the switch keep working.
+   These sysfs commands have run only on a simulated sysfs (the test above), not on a 6.12 kernel.
+3. After that, the default can become `balanced` as on the stock system.
 
 ---
 
