@@ -11,14 +11,14 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
-## Start here (lead, 2026-12-17)
+## Start here (lead, 2026-12-18)
 
 **The plan:** [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), in what order, what to do with each result, and what helps most.
 
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
-- **Agent at the router:** read §0 of the handoff first: the 6.12 images older than `e4168e4` are not to be used. Then backup, bench tests, T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T42, in the table below. A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
+- **Agent at the router:** read §0 of the handoff first: the 6.12 images older than `e4168e4` are not to be used, and those older than `5db64c1` have no working Wi-Fi. Then backup, bench tests, T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
+- **Agents without the router:** T42, in the table below (T43 is the lead's). A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
@@ -82,7 +82,7 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-17.
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-18.
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
@@ -92,15 +92,15 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
 | T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](STEERING_6.12.md). Simulated radios only, not the i29 |
 | T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
-| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **done** 2026-12-17 and checked on the i29, in PR #29, to be merged. Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
+| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **done** 2026-12-17 and checked on the i29, merged (PR #29). Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 | T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](DTS_REVIEW.md). Two faults found on the flash controller, fixed |
-| T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **done** 2026-12-17 by the agent at the router, in PR #31, to be merged |
+| T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **done** 2026-12-17 by the agent at the router, merged (PR #31) |
 | T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
 | T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md). Three faults fixed |
 | T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](WIFI_DRIVERS_VM_2026-12-18.md)) |
-| T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **open**, no router: [below](#t43--the-simulated-wi-fi-chip-in-ci) |
+| T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **lead, in progress** (2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, Research CI step; first CI run pending: [below](#t43--the-simulated-wi-fi-chip-in-ci) |
 | T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **open**, no router |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
@@ -163,6 +163,21 @@ Everything below is CI-green but has **never been installed on the router**. Run
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
 Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA, new web stack, overlay use) after T15.
 
+### T43 — The simulated Wi-Fi chip in CI
+
+**Goal:** make the runs of [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) a job of the Research workflow, after the image build: QEMU 8.2 with
+`research/kernel-6.12/iwlwav/vm/wave600b.c`, the Malta test kernel, both drivers, the root of the RAM image, the scenario of the README (§ "The virtual machine, by hand").
+**Deliver:** the job and its script; it fails on any `BAD` in `wave.log`, any kernel warning, or fewer than 4 networks joined, for each driver. No vendor file:
+dummy firmware with the right names; `PSD.bin` and `ProgModel` are not needed if the job skips the antenna tables (say how).
+
+### T42 — Corrections of `wave600_wifi` elsewhere
+
+**Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
+
+### Done tasks
+
+Their details, kept for the record; the outcome is in the table of §3.
+
 ### T25 — Calibration file through the real parsers
 - **Done:** [`tools/wav600_cal_check/check.py`](../tools/wav600_cal_check/check.py) compiles on a PC the parser of `wave600_wifi` (the 6.12 driver the i29 would run) and the one of MaxLinear's driver, and compares
   what they keep. 11 synthetic cases pass. The factory fallback `cal_wlan0.bin.bk` is accepted by both, with the same values.
@@ -220,17 +235,6 @@ interfaces of the vendor kernel, `hostapd` changes), whether it can run without 
 ### T41 — MaxLinear's driver against our kernel
 
 **Goal:** turn the sizes of [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) into facts: work item 1. Build `maxlinear/iwlwav-dev` for MIPS and our 6.12 kernel, without DirectConnect; fix what the compiler reports with small patches; give the size of the four modules. **Deliver** the patches and a build script in `research/kernel-6.12/iwlwav/`. Not the driver itself, and **no firmware**: do not download `wave_fw_bin`.
-
-### T43 — The simulated Wi-Fi chip in CI
-
-**Goal:** make the runs of [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) a job of the Research workflow, after the image build: QEMU 8.2 with
-`research/kernel-6.12/iwlwav/vm/wave600b.c`, the Malta test kernel, both drivers, the root of the RAM image, the scenario of the README (§ "The virtual machine, by hand").
-**Deliver:** the job and its script; it fails on any `BAD` in `wave.log`, any kernel warning, or fewer than 4 networks joined, for each driver. No vendor file:
-dummy firmware with the right names; `PSD.bin` and `ProgModel` are not needed if the job skips the antenna tables (say how).
-
-### T42 — Corrections of `wave600_wifi` elsewhere
-
-**Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
 
 ### T33 — `tests/test_ram_trial.py` on macOS
 - **Why:** PR #17 saw one failure on the maintainer's Mac, with or without its change. It passes on Linux and in CI.

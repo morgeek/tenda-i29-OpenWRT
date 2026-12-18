@@ -29,7 +29,7 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 ### Recently Resolved Items (Post-`v3.0.0` → `main`)
 - **CI Workflow Hygiene (`v3.0.0` policy):** Release assets stay GitHub-Actions workflow-built cleanly without weak default credentials; zero `.bin`/`.cfg` files exist in Git.
-- **P1 #9 (Modernized Dropbear & mbedtls TLS 1.3 — Resolved & Verified Live):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, `mlkem768x25519-sha256` PQ KEX) via `.github/workflows/build-dropbear.yml` AND self-contained **`mbedtls 3.6.8 LTS` (`libustream-ssl.so` w/ native TLS 1.3 `CHACHA20-POLY1305` + TLS 1.2 ECDSA P-256, `69.2 ms` handshake)** via `.github/workflows/build-tls.yml` (19.07.1 `ustream_ssl_ops` ABI preserved, zero `libmbedtls.so.12` symbol collision); both verified live on `192.168.1.7`.
+- **P1 #9 (Modernized Dropbear & mbedtls TLS 1.3 — Resolved & Verified Live):** Cross-compiled upstream **`Dropbear v2026.95`** (MIPS32-BE, zero MIPS16, Ed25519 host keys, `mlkem768x25519-sha256` PQ KEX) via `.github/workflows/build-dropbear.yml` AND self-contained **`mbedtls 3.6.8 LTS` (`libustream-ssl.so` w/ native TLS 1.3 `CHACHA20-POLY1305` + TLS 1.2 ECDSA P-256, `69.2 ms` handshake)** via `.github/workflows/build-tls.yml`, since removed: `libustream-ssl` is now built with the web stack, see CHANGELOG (19.07.1 `ustream_ssl_ops` ABI preserved, zero `libmbedtls.so.12` symbol collision); both verified live on `192.168.1.7`.
 - **P1 #13 / P2 #14 / P2 #16:** Periodic `mtlk` vs `nl80211` station field audit, `hostapd` syslog noise profiling, and idle SoC thermal characterization remain low-priority hardware tuning notes (`limitTemperature.sh` stays untouched).
 
 ---

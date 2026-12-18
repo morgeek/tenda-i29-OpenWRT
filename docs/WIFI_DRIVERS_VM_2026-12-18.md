@@ -38,6 +38,7 @@ could not run our kernel on several, see §5), cache coherence (QEMU is coherent
 | 4 | A | Without the switch: 20480 receive buffers (35 MB) put in the pool, where the i29's firmware does not take data buffers | Only matters without DirectConnect (tests, fallback) | Stock `_mtlk_mmb_push_rx_data_buffer_to_ring` | `0004`: through the RX ring, 2047 |
 | 5 | B | `readl`/`writel` swap bytes: our kernel has `CONFIG_SWAP_IO_SPACE`, the bridge does not swap | **Every register read backwards**: the chip is not even recognised | Stock `mtlk.ko` reads with a plain `lw`, our build added `wsbh`+`ror` | `0001-linux-6.12-grx500.patch` (`mmb_ops.h`) |
 | 6 | Both | OpenWrt numbers the networks from the radio's address, and neither driver has one | Second network of every radio, on every i29: `02:00:00:00:00:00` | `common.uc` of wifi-scripts | [`wifi-scripts/i29.uc`](../research/kernel-6.12/wifi-scripts/i29.uc): Tenda's numbering, from the Ethernet address (+2 for 2.4 GHz, +11 for 5 GHz) |
+| 7 | B | The RAM image loaded `mtlk` without parameters, the virtual machine with `dual_pci=1,1,1,1 fastpath=0,0,0,0`. The driver leaves the second PCIe link off by default; Tenda loads it with `dual_pci=1,1` | Not known on the i29 (never run that way): at worst the 5 GHz radio or its data path missing | Tenda's `/etc/modules.d/iwlwav-driver-uci`, driver default `dual_pci = {0}` | `tools/i29_wifi_fw.py` writes the line the virtual machine runs (`PLAN_B_MODULES`); the CI test reads it from there |
 
 The model found faults 1, 2 and 5 only once it was given the i29's own behaviour (bridge, addresses, message sizes). Before
 that, both drivers "worked" on it. **A simulation is worth what its model of the board is worth**: each of these points was
@@ -99,5 +100,6 @@ Everything is in [`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav
 - `vm/no_switch.c`: plan A without the switch, for the virtual machine.
 - `build.sh`: plan B's modules against the port's kernel; the Research CI runs it and puts them in its artifact (`wifi-plan-b/`).
 
-The scripts that started the whole system were the lead's working files: the steps are in the README, they are to be turned
-into a CI job (task T43 on the board).
+- `vm/build.sh`, `vm/run.sh`, `vm/scenario.sh`, `vm/verdict.py`, `vm/make_firmware.py`: the whole run as a test, in the
+  Research CI since 2026-12-18 (task T43), with dummy firmware and a synthetic `PSD.bin`: no vendor file. How to run it:
+  the README, § "The virtual machine". Its table of measures is in the summary of each Research run.

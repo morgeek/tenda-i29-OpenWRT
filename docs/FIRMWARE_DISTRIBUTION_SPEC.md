@@ -84,7 +84,7 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
 `/etc/hotplug.d/net/99-i29-rps` only reacts to `ACTION=add`, in both `tools/harden_pro.sh` and `tools/build_pro_firmware.py`. Check on the device whether netifd emits `move` for the `wlan*.1` renames; if so, update **both** generators identically and add a test.
 
 ### T5 — publish the builder image
-Add `.github/workflows/publish-builder.yml` (release tags / manual dispatch) to push `ghcr.io/morgeek/tenda-i29-builder:<tag>` + `latest`. Lead only (workflow).
+**Not done yet (2026-12-18).** Add `.github/workflows/publish-builder.yml` (release tags / manual dispatch) to push `ghcr.io/morgeek/tenda-i29-builder:<tag>` + `latest`. Lead only (workflow).
 
 ### T8 (`P2`) — Safe Migration Path for Existing Path A `/overlay` Installs
 - Document and verify the upgrade flow for routers already running Path A (`deploy_pro_stack.sh` on top of unlocked `/overlay`):

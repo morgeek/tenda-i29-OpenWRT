@@ -1,6 +1,6 @@
 # Roadmap — Tenda i29 V1.0 OpenWrt Pro
 
-Open work only, maintained by the lead agent. State: **2026-12-17**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
+Open work only, maintained by the lead agent. State: **2026-12-18**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
 ## Ultimate goal
 
@@ -8,13 +8,13 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 
 **Order of the steps and what to do with each result: [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md).**
 
-### Distance to the goal (2026-12-17)
+### Distance to the goal (2026-12-18)
 
 | The final `.bin` needs | Today | Missing | Router needed? |
 |---|---|---|---|
 | Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI. The start from RAM over a serial console is written and rehearsed in the real U-Boot, emulated ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)); that image cannot write the flash | First boot. Needs a readable serial line (bench session of 19-20 December) | Yes |
 | A kernel U-Boot can load | **Solved off-device:** 1,878,554 B, 218,598 B under the 2 MiB limit. The real U-Boot loads it from flash in the emulator | — | No |
-| Wi-Fi 6 on both bands | `gen6b` driver patch compiles | Bring-up on the real chip (about 3 weeks estimated). The stock driver serves both bands from the first PCIe link's interrupt. Every firmware file the driver asks for is on the i29 | Yes |
+| Wi-Fi 6 on both bands | Two drivers: ours (`gen6b` patches 0001-0004, in the image) and MaxLinear's (plan B, built by the CI for a start from RAM). Both run the whole system on a simulated i29 chip: 4 networks, a client on each ([results](WIFI_DRIVERS_VM_2026-12-18.md)); four faults found that way and fixed | Bring-up on the real chip (about 3 weeks estimated). The stock driver serves both bands from the first PCIe link's interrupt. Every firmware file the driver asks for is on the i29 | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Memory | The i29 has 128 MiB. Computed: about 94 MB left for programs and caches with 6.12, the switch and the Wi-Fi driver ([study §9](WAV600_GEN6B_STUDY.md#9-memory-and-the-two-pcie-links-2026-12-16)). The Wi-Fi driver wasted about 50 MB more: fixed by patch 0003 | Measure on the board | Yes |
 | Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
@@ -43,7 +43,7 @@ this list by itself: **work that needs no router should go first to the port of 
 | # | Milestone | State | Remaining | Exit criteria |
 |---|---|---|---|---|
 | **M1** | **v4.3.0 "audit hardening" release** | Code, changelog and CI done | T15, merge PR #2, tag the release | CI green on `main`, Path A re-verified on the i29 V1.0, release notes with the behaviour changes |
-| **M3** | **Turnkey `i29_pro.bin`** | First-boot reconciliation, HTTPS guard, fail-closed builder, Docker builder and reproducible image done. First-boot setup page **on hold** | A hardware acceptance path. None is planned, so M3 ends at "CI-verified, never flashed" | Spec §4 test runs 1 **and** 2 pass on hardware |
+| **M3** | **Turnkey `i29_pro.bin`** | First-boot reconciliation, HTTPS guard, fail-closed builder, Docker builder and reproducible image done. First-boot setup page **on hold** | A hardware acceptance path: possible now that a UART is used (bench of 19-20 December), not scheduled. Until then M3 ends at "CI-verified, never flashed" | Spec §4 test runs 1 **and** 2 pass on hardware |
 | **M4** | **Router-mode field validation** (AP → Router, QVLAN/PVID isolation, Guard rollback) | **On hold:** this i29 stays an access point (maintainer, 2026-12-16) | Live cutover on the device, if it is ever needed | Documented cutover and rollback |
 | **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
 | **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI and tried from RAM on the i29. They do not all fit in `/overlay`: `busybox` needs a rebuilt image ([`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md)) | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
@@ -91,8 +91,7 @@ The actions below are ranked by gain in [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTIO
 ## Decisions in force
 
 - This i29 stays an access point; router mode is not needed (2026-12-16). `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
-- **Under review (2026-12-16):** the maintainer is looking into a UART; no SOIC-8 clip for now. Until that is decided, the next line stands.
-- No UART is planned (2026-12-14). Path C cannot be accepted and must not be flashed; Path A is the supported install method.
+- **UART (decided 2026-12-17):** a serial console is used for the bench session of 19-20 December ([`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), step 2); no SOIC-8 clip. Until hardware acceptance passes, Path C must not be flashed; Path A is the supported install method.
 - First-boot setup page: design direction chosen (LAN-only, one time), on hold for the same reason.
 - Binary delta patches (channel C): on hold, because a delta against a recompressed SquashFS carries vendor content.
 - 2FA covers `/pro/` only. LuCI classic, generic ubus objects and SSH are documented as not covered.

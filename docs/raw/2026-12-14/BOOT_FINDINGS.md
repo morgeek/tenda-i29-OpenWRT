@@ -1,5 +1,7 @@
 # i29: boot log captured right after a reboot (2026-12-14 22:43–22:45)
 
+> Raw notes of 2026-12-14, kept as taken. Later measurements supersede two points: the RAM is **128 MiB** (2026-12-16, `docs/LIVE_READONLY_2026-12-16.md`), and the CPU is **2 cores × 2 threads** (4 VPEs: Linux uses 3, the fourth runs the PPA firmware).
+
 The reboot was requested by the owner (`ssh i29 reboot` at 22:43:30). SSH came back at 22:44:40. dmesg was captured at uptime 40.9 s (1128 lines, complete from [0.000000]), plus logread and a second dmesg at uptime 78.6 s.
 Only read commands after the reboot. The last 3 bytes of the MACs are masked in the saved files.
 Files: dmesg_early.txt, dmesg_60s.txt, logread_early.txt, live_early.txt (meminfo, iomem, cmdline).

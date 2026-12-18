@@ -45,7 +45,7 @@ More, with who can do each and what it should add: [`FIRST_BOOT_ODDS_6.12.md`](F
 | ~~**T37**~~ **Done**: our device tree against Tenda's ([result](DTS_REVIEW.md)) | It found two faults that made the flash unreadable with 6.12. The rest agrees |
 | **T38** 🔌 read-only: what Tenda's Wi-Fi driver and PCIe look like when they work | The reference to compare with, the day ours does not. Must be taken on Tenda's system, before any installation |
 | ~~**T40**~~ **Done**: our port against the Linux 6.18 one that runs on another GRX350 ([result](PORT_COMPARISON_6.18.md)) | Three faults of Linux itself were in our kernel, one a crash under traffic. Fixed. All the addresses agree |
-| ~~**T39**~~ **Done**: [plan B for the Wi-Fi](WIFI_PLAN_B.md). **T41** builds it | MaxLinear still publishes its driver, with our chip in it and based on Linux 6.6. A second chance on the same evening, not after a month |
+| ~~**T39**~~ **Done**: [plan B for the Wi-Fi](WIFI_PLAN_B.md). ~~**T41**~~ **Done**: the CI builds it, and both drivers run on a simulated chip ([results](WIFI_DRIVERS_VM_2026-12-18.md)); T43 puts that test in the CI | MaxLinear still publishes its driver, with our chip in it and based on Linux 6.6. A second chance on the same evening, not after a month |
 | **T42** Take over the corrections made to our Wi-Fi driver on the AX50 | Tested by others on real hardware |
 | Wi-Fi gaps known in advance: 32 clients per radio, channel change without disconnection | After the first start only: a driver that does not run needs no features |
 

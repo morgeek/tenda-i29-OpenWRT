@@ -33,6 +33,10 @@ LIST = os.path.join(REPO, "research", "kernel-6.12", "wave600-gen6b", "firmware-
 MXL_LIST = os.path.join(REPO, "research", "kernel-6.12", "iwlwav", "firmware-maxlinear.sha256")
 MXL_MODULES = ("compat", "cfg80211", "mac80211", "mtlkroot", "mtlk")
 # Kept from the i29 for plan B: what describes the board, not the firmware's code
+# What the image loads for MaxLinear's driver, the line the simulated chip of the CI runs too (research/kernel-6.12/iwlwav/vm).
+# dual_pci: the i29's chip has two PCIe links; the driver leaves the second off by default (Tenda: dual_pci=1,1 in
+# /etc/modules.d/iwlwav-driver-uci). fastpath=0: no DirectConnect in Linux 6.12. cmac: for mac80211 (kmod-crypto-cmac).
+PLAN_B_MODULES = b"cmac\ncompat\ncfg80211\nmac80211\nmtlkroot\nmtlk dual_pci=1,1,1,1 fastpath=0,0,0,0\n"
 I29_KEPT = re.compile(r"PSD\.bin|ProgModel_gen6b_\w+\.bin")
 BLOCK = 0x10000
 AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # replaced: never asked for by the i29's chip
@@ -159,8 +163,8 @@ def plan_b(files, fw_dir, mod_dir, listing):
             die("the modules were not built for the same kernel")
         release = magic[1]
         out["lib/modules/%s/%s.ko" % (release.decode(), m)] = data
-    # same file name as wave600_wifi's: the image loads MaxLinear's driver instead. cmac: for mac80211 (kmod-crypto-cmac)
-    out["etc/modules.d/60-wave600-wifi"] = b"cmac\ncompat\ncfg80211\nmac80211\nmtlkroot\nmtlk\n"
+    # same file name as wave600_wifi's: the image loads MaxLinear's driver instead
+    out["etc/modules.d/60-wave600-wifi"] = PLAN_B_MODULES
     print("plan B: %d firmware files of MaxLinear, %d of the i29, modules for %s" %
           (len(wanted(listing)), sum(1 for n in out if I29_KEPT.fullmatch(n)), release.decode()))
     return out

@@ -1,5 +1,7 @@
 # Risk reduction plan — raising the odds of the three tracks
 
+> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); where they differ, it wins.
+
 State: **2026-12-15**. Requested by the maintainer: raise the chance of success of every track as far as it goes, and record it in Git.
 This plan ranks the actions by what they add, says what each costs, and links the tool or the runbook that carries it out.
 It changes no rule of [`AGENTS.md`](../AGENTS.md): nothing below the kernel is written before gate G2 holds, and every step on the

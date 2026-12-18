@@ -102,8 +102,8 @@ with tempfile.TemporaryDirectory() as d:
     check(fwb == {**kept, **mxl}, "plan B: MaxLinear's four files, and only the i29's PSD.bin and ProgModel files")
     check(all(open(os.path.join(xb, "lib/modules/6.12.112", m + ".ko"), "rb").read() == c for m, c in ko.items()),
           "plan B: the modules in lib/modules of their kernel")
-    check(open(os.path.join(xb, "etc/modules.d/60-wave600-wifi")).read().split() == ["cmac", "compat", "cfg80211", "mac80211", "mtlkroot", "mtlk"],
-          "plan B: the image loads MaxLinear's driver instead of wave600_wifi")
+    check(open(os.path.join(xb, "etc/modules.d/60-wave600-wifi")).read().splitlines() == ["cmac", "compat", "cfg80211", "mac80211", "mtlkroot", "mtlk dual_pci=1,1,1,1 fastpath=0,0,0,0"],
+          "plan B: the image loads MaxLinear's driver instead of wave600_wifi, with the second PCIe link on")
     put(os.path.join(d, "wave_fw_bin/fw/bin/tx_sender_gen6b.bin"), b"other version")
     rc, log = tool("initrd", factory, outb + "2", "--list", sums, "--mxl-list", mxl_sums, "--maxlinear", os.path.join(d, "wave_fw_bin"), "--modules", mods)
     check(rc != 0 and "tx_sender_gen6b.bin is not MaxLinear's file" in log, "plan B: another firmware version is refused")

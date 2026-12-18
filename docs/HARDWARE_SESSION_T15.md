@@ -1,5 +1,7 @@
 # Hardware session T15: install PR #2 on the i29 and close it
 
+> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); where they differ, it wins.
+
 Runbook for the agent or person at the router. It is the only thing left before PR #2 can be merged into `main`.
 State: 2026-12-16. The RAM trial ([report](RAM_TRIAL_2026-12-16.md)) already proved every block in RAM; this session proves **the install in flash and the reboot**.
 

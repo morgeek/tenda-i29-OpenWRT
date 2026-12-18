@@ -24,6 +24,7 @@ cd "$KERNEL_TREE"
 [ -n "${NO_CLEAN:-}" ] || k mrproper
 k maltaup_defconfig
 sed -n -e 's/^CONFIG_\([A-Z0-9_]*\)=y$/-e \1/p' -e 's/^# CONFIG_\([A-Z0-9_]*\) is not set$/-d \1/p' \
+	-e 's/^CONFIG_\([A-Z0-9_]*\)=m$/-m \1/p' -e 's/^CONFIG_\([A-Z0-9_]*\)=n$/-d \1/p' \
 	-e 's/^CONFIG_\([A-Z0-9_]*\)=\([0-9][0-9]*\)$/--set-val \1 \2/p' "$here/config-malta-test" ${MORE:+"$MORE"} | xargs scripts/config
 sed -i "s/compatible = .*\"mti,malta\";/compatible = ${BOARD:+\"$BOARD\", }\"mti,malta\";/" arch/mips/boot/dts/mti/malta.dts
 sed -i 's/strncmp(compat, "mti,malta", len)/0/' arch/mips/mti-malta/malta-dtshim.c		# it only knows its own name

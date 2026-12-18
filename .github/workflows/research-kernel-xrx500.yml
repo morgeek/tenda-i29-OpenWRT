@@ -29,10 +29,10 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
   pull_request:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
 
 permissions:
   contents: read
@@ -404,6 +404,41 @@ jobs:
           mkdir -p "$RUNNER_TEMP/images/install"
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
+
+      - name: Gate - both Wi-Fi drivers on a simulated i29 chip, whole system (four networks joined, no fault)
+        # First runs in CI (2026-12-18): a failure is reported but does not stop the steps below. To become blocking.
+        continue-on-error: true
+        run: |
+          # T43, docs/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
+          # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
+          pk="ninja-build libglib2.0-dev libpixman-1-dev libfdt-dev python3-venv pkg-config cpio"
+          sudo apt-get install -y -qq --no-install-recommends $pk || { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends $pk; }
+          V=i29/research/kernel-6.12/iwlwav/vm
+          W="$RUNNER_TEMP/wifivm"
+          sh "$V/build.sh" port "$W"
+          set +e
+          sh "$V/run.sh" port "$W" A > "$W/A.txt" 2>&1 &
+          a=$!
+          sh "$V/run.sh" port "$W" B > "$W/B.txt" 2>&1 &
+          b=$!
+          wait $a; ra=$?
+          wait $b; rb=$?
+          set -e
+          cat "$W/A.txt" "$W/B.txt"
+          mkdir -p "$RUNNER_TEMP/out/wifi-vm"
+          for p in A B; do
+            for f in console.txt wave.log "plan-$p.json"; do cp "$W/run-$p/$f" "$RUNNER_TEMP/out/wifi-vm/$p-$f" 2>/dev/null || true; done
+            mv "$RUNNER_TEMP/out/wifi-vm/$p-plan-$p.json" "$RUNNER_TEMP/out/wifi-vm/plan-$p.json" 2>/dev/null || true
+          done
+          {
+            echo; echo "## Both Wi-Fi drivers on a simulated i29 chip (the image's system, four networks, a simulated client)"; echo
+            python3 "$V/verdict.py" --table "$RUNNER_TEMP/out/wifi-vm"
+            echo; echo '```'; grep -hE '^(plan [AB]|  - )' "$W/A.txt" "$W/B.txt"; echo '```'
+            echo "A simulated chip, not the i29: it proves the drivers, the image's Wi-Fi scripts and their messages, not the radio."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ra" = 0 ] || echo "::error title=Wi-Fi plan A::wave600_wifi failed on the simulated chip (artifact out/wifi-vm)"
+          [ "$rb" = 0 ] || echo "::error title=Wi-Fi plan B::MaxLinear's driver failed on the simulated chip (artifact out/wifi-vm)"
+          [ "$ra" = 0 ] && [ "$rb" = 0 ]
 
       - name: What is needed to read a crash log of these images (tools/decode_oops.py)
         run: |

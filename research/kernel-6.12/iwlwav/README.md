@@ -11,6 +11,8 @@ Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`
 | `vm/gen_msgs.py` | Message names and numbers of both generations, for `wave600b.c` |
 | `vm/config-malta-wave`, `-release`, `-smp` | Test kernels for QEMU's Malta: with checks (lockdep, DMA debug, SLUB), without, several processors (does not start, see the results) |
 | `vm/no_switch.c` | Lets `wave600_wifi` load without the GRX500 switch driver |
+| `vm/build.sh`, `vm/run.sh` | The simulated chip as a test (task T43): QEMU with the chip, the malta kernel, both drivers; then the image's system with one driver, `vm/scenario.sh`, `vm/verdict.py`. Run by the Research CI |
+| `vm/make_firmware.py` | Dummy firmware files of both drivers, synthetic `PSD.bin` and `cal_wlan0.bin`: the test needs no file of Tenda nor of MaxLinear |
 
 ## A trial from RAM with plan B
 
@@ -20,21 +22,30 @@ Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`
 3. `python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi-b.cpio --maxlinear wave_fw_bin --modules <artifact>/out/wifi-plan-b`
 4. Same commands as for `i29-wifi.cpio` in [`docs/UART_RAM_BOOT.md`](../../../docs/UART_RAM_BOOT.md), with `i29-wifi-b.cpio`.
 
-## The virtual machine, by hand
+## The virtual machine
 
-The lead's runs (to be turned into a CI job, task T43):
+The Research CI runs it after the image build (step "Gate - both Wi-Fi drivers on a simulated i29 chip"); on Linux, with a
+built port:
 
-1. QEMU 8.2.2 sources, `wave600b.c` and `wave600b_msgs.h` in `hw/net/`, one line in `hw/net/meson.build`:
-   `system_ss.add(when: 'CONFIG_PCI', if_true: files('wave600b.c'))`; `configure --target-list=mips-softmmu`.
-2. A copy of the port's kernel tree, configured with `antibrick/rescue/config-malta-test`, `config-malta-systems`, then
-   `vm/config-malta-wave` (and `-release` to measure). `vmlinux` is the kernel of QEMU.
-3. The driver against it: `build.sh`'s steps with `KLIB_BUILD` = that tree and `KCFLAGS=-DCONFIG_SOC_GRX500`.
-   Plan A: `make -C <tree> M=<wave600 sources with patches 0001-0004 + vm/no_switch.c>`.
-4. The root file system of the 6.12 image (`build_dir/.../target-dir-*`), the modules, dummy firmware files with the right
-   names and sizes, the i29's `PSD.bin` and `ProgModel_gen6b_*` (from the factory file, never in Git), a synthetic
-   `cal_wlan0.bin` (`tests/test_wav600_cal_check.py`), `wifi-scripts/apply.sh` on it, `/etc/modules.d/60-wave600-wifi`
-   listing the modules to load.
-5. `qemu-system-mips -M malta -cpu 24KEc -m 128 -kernel vmlinux -initrd root.cpio.gz -append "console=ttyS0 rdinit=/sbin/init ethaddr=50:2b:73:00:00:f8" -net none -device wave600b -device wave600b,aux=on`
-   with `WAVE_LOG=wave.log`, `WAVE_STA="Invites;2/Maison:motdepasse;5/Maison:motdepasse;Bureau:motdepasse"`, and
-   `WAVE_FW=i29` for plan A. A script started by `/etc/rc.d` sets the networks with `uci` and `wifi up`.
-6. Pass: `station: end of the list, 4 network(s) joined` and no `BAD` in `wave.log`.
+```sh
+sh research/kernel-6.12/iwlwav/vm/build.sh <port> /tmp/wifivm      # QEMU 8.2.2 + chip, malta kernel, plan A and B modules
+sh research/kernel-6.12/iwlwav/vm/run.sh <port> /tmp/wifivm A      # then B; about 8 minutes each
+python3 research/kernel-6.12/iwlwav/vm/verdict.py --table /tmp/wifivm/run-A   # with the .json of both, the comparison
+```
+
+`build.sh` needs `ninja-build libglib2.0-dev libpixman-1-dev libfdt-dev python3-venv pkg-config cpio` besides the port's
+build tools, and the network (QEMU's sources and the two `mhi_umi.h`, pinned by checksum). `run.sh` takes the port's
+built root as it is (`build_dir/.../target-dir-*`) and adds only the driver's modules, the dummy firmware files and the
+scenario. **A run passes** when the scenario ends, the simulated client joins the 4 networks, the chip saw no `BAD`
+message, the kernel printed no warning and both radios started; `run-<plan>/` keeps `console.txt` and `wave.log`.
+
+**Without the i29's antenna tables.** The CI has neither the i29's `PSD.bin` nor its `ProgModel` files. The synthetic
+`PSD.bin` holds the platform block of the chip and board (chip `0x0910`, the synthetic calibration's board `0x61`/`E`,
+bands, antenna masks) and no table. By reading the drivers: plan A takes the antennas from the masks, plan B falls back to
+its card defaults ("PSDB CDB config table missing. Use card config"). **Not run yet**: the first CI run says whether that
+is enough; the lead's runs of 2026-12-18 used the i29's own file. The `ProgModel` files are zeros of the i29's sizes: both drivers copy
+them to the chip without reading them, and the simulated chip runs no firmware.
+
+Options: `WAVE600_SRC=` other `wave600` sources (they must carry patch 0004), `QEMU=` a QEMU already built with the chip,
+`I29_OVERLAY=1` (run.sh) adds `research/kernel-6.12/files` and the Wi-Fi scripts to a port built before they existed,
+`TIMEOUT=` seconds for one run (1500).
