@@ -7,6 +7,7 @@
 #     holds the CPU at 150 MHz
 #     with the processor at 115 C, back to 800 MHz below 110 C.
 #  3. i29-cpufreq applies the CPU profile of /pro/, and does nothing without one.
+#  5. 94-i29-leds runs the stock LED rules every minute.
 #  4. 93-i29-addresses adds the addresses the Mac always finds (169.254.29.29, fe80::29, and 192.168.2.1 in the RAM image).
 # Usage: docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 F=/src/research/kernel-6.12/files
@@ -160,5 +161,10 @@ sh "$F/etc/uci-defaults/93-i29-addresses"
 addr tenda,i29-guard
 [ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16" ] && [ "$(uci -q get network.i29ll.ip6addr)" = "fe80::29/64" ] \
 	&& ok "installed system (home network): only the addresses that never clash" || ko "guard addresses"
+
+echo "=== 5. the LED rules every minute (94-i29-leds)"
+rm -f /etc/crontabs/root
+sh "$F/etc/uci-defaults/94-i29-leds"; sh "$F/etc/uci-defaults/94-i29-leds"
+[ "$(grep -c 'i29-health-guard.sh --led' /etc/crontabs/root)" = 1 ] && ok "cron runs the LED rules every minute, once" || ko "LED cron line"
 
 [ "$fail" = 0 ] && echo "6.12 image files test PASSED" || { echo "6.12 image files test FAILED"; exit 1; }

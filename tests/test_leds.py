@@ -177,6 +177,16 @@ class LedTest(unittest.TestCase):
         self.cable("eth0_4", 1000)
         self.assertEqual(self.leds(), WHITE, "gigabit on the other socket")
 
+    def test_linux_612_socket_names(self):
+        self.cable("eth1", None)
+        os.makedirs(os.path.join(self.d, "sys/class/net/lan0"))
+        os.makedirs(os.path.join(self.d, "sys/class/net/lan1"))
+        self.cable("lan0", 100)
+        self.cable("lan1", None)
+        self.assertEqual(self.leds(), BLUE, "6.12: LAN0 at 100 Mb/s, no gigabit socket")
+        self.cable("lan1", 1000)
+        self.assertEqual(self.leds(), WHITE, "6.12: gigabit on LAN1")
+
     def test_health_alert_wins_over_the_cable(self):
         self.cable("eth1", 100)
         self.health(True)

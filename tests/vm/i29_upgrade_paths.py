@@ -349,6 +349,9 @@ def ram612(d):
         rc, out = m.ssh("cat /tmp/sysinfo/board_name; uci get network.lan.ipaddr; ls /sys/class/net | tr '\\n' ' '; for x in i29-report wifi iw; do command -v $x; done")
         check("tenda,i29\n" in out and "/sbin/wifi" in out and "i29-report" in out, "right board, Wi-Fi scripts and i29-report are there", out)
         check(get("/pro/")[1] == 200, "/pro/ is served")
+        rc, out = m.ssh("command -v i29-health-guard.sh; grep -c 'i29-health-guard.sh --led' /etc/crontabs/root; i29-health-guard.sh --led; echo rc=$?")
+        check("/usr/sbin/i29-health-guard.sh" in out and "\n1\n" in out and "rc=0" in out,
+              "the stock LED rules are there, run every minute by cron, and run without error", out)
         rc, out = m.ssh("ip addr show dev br-lan")
         check("169.254.29.29/16" in out and "192.168.2.1/24" in out and "fe80::29/64" in out,
               "the addresses the Mac always finds (N5): 169.254.29.29, 192.168.2.1, fe80::29 on br-lan", out)

@@ -116,6 +116,24 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ---
 
+## L1. The LEDs, as on main (done off-board, 2026-12-18)
+
+The i29 has two LEDs, white (`green_led`) and blue (`red_led`), both plain GPIOs (`gpio1` pins 3 and 4), already in the
+6.12 device tree under their stock names. The SSO shift register of Tenda's device tree is the Intel reference board's
+(gphy, dect, voip, lte...): nothing of it is known to be wired on the i29, and U-Boot never touches it.
+
+What was missing: the meaning. On `main`, `tools/i29-health-guard.sh --led` runs every minute (white solid = all good,
+white blinking = no internet, blue solid = no socket at 1 Gb/s, blue blinking = health alert), `--locate` serves the
+"find me" of `/pro/`, and `/pro/` switches the LEDs off at night. The 6.12 image had `/pro/` but not the script: "find me"
+failed without a word and the LEDs said nothing. Now:
+
+- `pro/stage.sh` puts the same `i29-health-guard.sh` into the image (only `--led` and `--locate` run there);
+- `94-i29-leds` adds the cron line; OpenWrt's own `led-boot`/`led-running` make the white one blink while it starts;
+- the cable rule also reads `lan0`/`lan1`, the 6.12 names (`tests/test_leds.py`).
+
+Not on 6.12 yet: the health alert itself (blue blinking), which comes from the full stock guard. Proven in tests and on
+a virtual machine (no LED there); on the i29, to check on the first evening.
+
 ## Order of work
 
 1. **C0** first: it is a feature the stock image has and the 6.12 image loses. The driver and the timer change can be written and built without the router; the proof waits for the first boot on the board.

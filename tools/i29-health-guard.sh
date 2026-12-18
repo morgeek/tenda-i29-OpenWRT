@@ -59,8 +59,9 @@ led_locating() {
 }
 
 # True when no socket has a 1 Gb/s link: cable missing, damaged, or on a 100 Mb/s port.
+# eth1/eth0_4 on the stock kernel, lan0/lan1 on Linux 6.12 (the same LED rules there, research/kernel-6.12/pro/stage.sh).
 cable_degraded() {
-	for _if in eth1 eth0_4; do
+	for _if in eth1 eth0_4 lan0 lan1; do
 		[ "$(cat "/sys/class/net/$_if/carrier" 2>/dev/null)" = "1" ] || continue
 		[ "$(cat "/sys/class/net/$_if/speed" 2>/dev/null || echo 0)" -ge 1000 ] 2>/dev/null && return 1
 	done
