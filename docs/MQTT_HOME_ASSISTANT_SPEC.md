@@ -222,3 +222,17 @@ What the code does where the first draft was vague or different:
 - Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
 - The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
 
+## 14. On the stock Tenda system (maintainer decision, 2026-12-18)
+
+The maintainer chose to run the link on the current system too (Tenda's 4.9 kernel with the Pro stack), so that Home
+Assistant gets the router before the 6.12 image boots. Same source, same `/pro/` page and rpcd methods (they already
+handle both systems):
+
+- `tools/build_mqttd_stock.sh` builds **one static binary** with the OpenWrt 19.07.1 SDK (musl 1.1.24, zero MIPS16,
+  checked on every symbol of libc too): libmosquitto 2.0.23 without TLS or threads, json-c, libubox, libubus and libuci are
+  linked in, so it needs no library of the router. CI job `build-i29-mqttd-stock`, artifact `i29-mqttd-stock-mips_mips32`.
+- `config_backup` has no backend on the stock system (`i29-cfgbackup` is 6.12 only): the command answers
+  `{"ok": false, "error": "no settings backup on this image"}`.
+- While the serial console does not work, the link runs **in RAM only** (`tools/ram_trial.sh` block 7,
+  [NO_UART_TESTS.md test 8](NO_UART_TESTS.md#test-8-mqtt-link-to-home-assistant-in-ram)); a restart removes it.
+

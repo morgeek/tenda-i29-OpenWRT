@@ -10,7 +10,7 @@
 #   sh /tmp/pro/tools/ram_trial.sh list                     the blocks and what they touch
 #   sh /tmp/pro/tools/ram_trial.sh start N                  dry run: print the plan, change nothing
 #   sh /tmp/pro/tools/ram_trial.sh start N --apply          apply block N in RAM
-#        [--artifacts DIR]   CI artifacts (blocks 4 and 6: i29prod, busybox/zlib/libnl .ipk)
+#        [--artifacts DIR]   CI artifacts (blocks 4, 6 and 7: i29prod, busybox/zlib/libnl .ipk, i29-mqttd)
 #        [--auto-revert S]   revert by itself after S seconds unless `confirm` is run
 #                            (default 300 for blocks 5 and 6, off for the others; 0 = off)
 #        [--force]           block 6: accept a BusyBox that drops stock applets
@@ -25,6 +25,9 @@
 #   4 i29prod    C daemon from the CI artifact; restarts i29prod
 #   5 webstack   uhttpd/rpcd/LuCI/libraries from packages/; restarts rpcd + uhttpd (SSH stays up)
 #   6 libs       busybox / zlib / libnl from the CI artifacts; nothing restarted
+#   7 mqttd      MQTT 5 link to Home Assistant: static i29-mqttd from the CI artifact (i29-mqttd-stock-mips_mips32),
+#                its init script and its config (off). Needs blocks 2 and 3 for the /pro/ page and rpcd methods.
+#                Switched on from /pro/ (Home Assistant tab); its config stays in the RAM copy of /etc.
 # Dropbear is never touched: SSH is the way back.
 #
 # If block 6 broke BusyBox, run the revert with the saved copy:
@@ -70,7 +73,7 @@ run() { # print, then execute unless dry run
 block_name() {
 	case "$1" in
 		1) echo checks ;; 2) echo ui ;; 3) echo backend ;;
-		4) echo i29prod ;; 5) echo webstack ;; 6) echo libs ;; *) return 1 ;;
+		4) echo i29prod ;; 5) echo webstack ;; 6) echo libs ;; 7) echo mqttd ;; *) return 1 ;;
 	esac
 }
 
@@ -169,6 +172,18 @@ stage_block() { # $1 = block; fills $TREE
 			esac
 		done
 		[ "$_n" -gt 0 ] || die "no busybox/zlib/libnl .ipk under $ARTIFACTS"
+		;;
+	7)
+		[ -n "$ARTIFACTS" ] || die "block 7 needs --artifacts DIR (CI artifact i29-mqttd-stock-mips_mips32)"
+		_bin=$(find "$ARTIFACTS" -name i29-mqttd -type f 2>/dev/null | head -n 1)
+		[ -n "$_bin" ] || die "no i29-mqttd binary under $ARTIFACTS"
+		stage_file 755 "$_bin" usr/sbin/i29-mqttd
+		if [ "$TESTING" = "0" ] && ! is_mips_be_elf "$TREE/usr/sbin/i29-mqttd"; then
+			die "usr/sbin/i29-mqttd is not a MIPS big-endian ELF"
+		fi
+		stage_file 755 "$BASE_DIR/research/kernel-6.12/mqttd/files/i29-mqttd.init" etc/init.d/i29-mqttd
+		# an existing config (earlier trial) is kept: only a missing one is staged
+		[ -f "$T/etc/config/i29mqtt" ] || stage_file 600 "$BASE_DIR/research/kernel-6.12/mqttd/files/i29mqtt.config" etc/config/i29mqtt
 		;;
 	esac
 }
@@ -456,7 +471,7 @@ checks_block() {
 
 cmd_start() { # $1 = block
 	BLK="$1"
-	block_name "$BLK" >/dev/null || die "unknown block '$BLK' (1-6)"
+	block_name "$BLK" >/dev/null || die "unknown block '$BLK' (1-7)"
 	[ "$DRY" = "1" ] && say "DRY RUN: nothing is changed. Add --apply to run block $BLK."
 	if [ "$BLK" = "1" ]; then
 		[ "$DRY" = "1" ] || { mkdir -p "$R"; }
@@ -481,7 +496,7 @@ cmd_start() { # $1 = block
 		case "$a" in LIB|ETC) _need=$((_need + $(du -k "$x" | awk '{print $1}'))) ;; esac
 	done < "$PLAN"
 	[ "$BLK" = "6" ] && [ ! -x "$R/bin/busybox" ] && _need=$((_need + $(du -k "$T/bin/busybox" | awk '{print $1}')))
-	applied 2 || applied 3 || applied 4 || applied 5 || applied 6 || _need=$((_need + $(du -sk "$T/etc" | awk '{print $1}')))
+	applied 2 || applied 3 || applied 4 || applied 5 || applied 6 || applied 7 || _need=$((_need + $(du -sk "$T/etc" | awk '{print $1}')))
 	_m=$(mem_avail_kb)
 	[ $((_m - _need)) -ge "$MIN_MEM_KB" ] || die "not enough RAM: needs ${_need} KiB, MemAvailable ${_m} KiB"
 
@@ -507,6 +522,8 @@ cmd_start() { # $1 = block
 		3) restart_service rpcd ;;
 		4) restart_service i29prod ;;
 		5) restart_service rpcd; restart_service uhttpd ;;
+		7) applied 3 || say "Block 3 is not applied: /pro/ cannot set up i29-mqttd (no getMqtt/setMqtt in rpcd)."
+		   say "Switch it on in /pro/, tab Home Assistant. Stop and remove it from HA there, or: kill -USR1 \$(pidof i29-mqttd)" ;;
 		6) say "New processes use the new files. hostapd keeps the old libnl until 'wifi' reloads it:"
 		   say "do that from a WIRED SSH session only (Wi-Fi clients are dropped)." ;;
 	esac
@@ -619,8 +636,8 @@ done
 
 case "$CMD" in
 	list)
-		for b in 1 2 3 4 5 6; do say "$b $(block_name "$b")"; done
-		say "Order: 1, 2, 3, 4, 5, 6. Dropbear (SSH) is never touched." ;;
+		for b in 1 2 3 4 5 6 7; do say "$b $(block_name "$b")"; done
+		say "Order: 1, 2, 3, 4, 5, 6 (7 after 2 and 3). Dropbear (SSH) is never touched." ;;
 	start)   [ -n "$BLOCK" ] || usage 1; cmd_start "$BLOCK" ;;
 	status)  cmd_status ;;
 	confirm) cmd_confirm ;;
