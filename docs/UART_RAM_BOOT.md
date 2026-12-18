@@ -170,9 +170,7 @@ i29-report
 ```
 
 Press Enter in the serial console: a root shell, no password. The console is enough for everything here. Over the cable it answers at `192.168.1.1` on
-LAN1, the address of many home routers: if the Mac's Wi-Fi uses it too, turn the Wi-Fi off first. It also answers, with nothing to change on the Mac
-(N5): at `192.168.2.1` (the Mac is still at `192.168.2.2` after the TFTP), at `169.254.29.29` (a Mac without DHCP gives itself an address there), and
-at `fe80::29%enX`.
+LAN1, the address of many home routers: if the Mac's Wi-Fi uses it too, turn the Wi-Fi off first.
 
 ```sh
 cat /proc/cmdline /proc/mtd /proc/meminfo

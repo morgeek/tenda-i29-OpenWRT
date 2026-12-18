@@ -8,7 +8,6 @@
 #     with the processor at 115 C, back to 800 MHz below 110 C.
 #  3. i29-cpufreq applies the CPU profile of /pro/, and does nothing without one.
 #  5. 94-i29-health runs the stock LED rules every minute.
-#  4. 93-i29-addresses adds the addresses the Mac always finds (169.254.29.29, fe80::29, and 192.168.2.1 in the RAM image).
 # Usage: docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 F=/src/research/kernel-6.12/files
 fail=0
@@ -150,20 +149,8 @@ echo turbo > /tmp/cpu.profile; echo userspace > "$CF/scaling_governor"; cfq
 [ "$(cat "$CF/scaling_governor")" = userspace ] && ok "unknown profile: nothing written" || ko "unknown profile"
 rm -rf "$SYS/sys/devices"; echo eco > /tmp/cpu.profile; cfq && ok "no CPU frequency in the kernel: nothing done, no error" || ko "no cpufreq"
 
-echo "=== 4. addresses the Mac always finds (93-i29-addresses, N5)"
-mkdir -p /tmp/sysinfo; [ -f /etc/config/network ] || : > /etc/config/network	# config_generate makes it before uci-defaults on the i29
-addr() { echo "$1" > /tmp/sysinfo/board_name; uci -q delete network.i29ll; uci commit network; sh "$F/etc/uci-defaults/93-i29-addresses"; }
-addr tenda,i29
-[ "$(uci -q get network.i29ll.device)" = "@lan" ] && [ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16 192.168.2.1/24" ] \
-	&& [ "$(uci -q get network.i29ll.ip6addr)" = "fe80::29/64" ] && ok "RAM test image: alias of lan with 169.254.29.29, 192.168.2.1, fe80::29" || ko "RAM image addresses"
-sh "$F/etc/uci-defaults/93-i29-addresses"
-[ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16 192.168.2.1/24" ] && ok "run twice: nothing added twice" || ko "run twice"
-addr tenda,i29-guard
-[ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16" ] && [ "$(uci -q get network.i29ll.ip6addr)" = "fe80::29/64" ] \
-	&& ok "installed system (home network): only the addresses that never clash" || ko "guard addresses"
-
 echo "=== 5. the health guard from cron: LED rules every minute, checks every 5 minutes (94-i29-health)"
-rm -f /etc/crontabs/root
+mkdir -p /tmp/sysinfo; rm -f /etc/crontabs/root
 sh "$F/etc/uci-defaults/94-i29-health"; sh "$F/etc/uci-defaults/94-i29-health"
 [ "$(grep -c 'i29-health-guard.sh --led' /etc/crontabs/root)" = 1 ] && ok "cron runs the LED rules every minute, once" || ko "LED cron line"
 [ "$(grep -c '^\*/5 \* \* \* \* /usr/sbin/i29-health-guard.sh ' /etc/crontabs/root)" = 1 ] && ok "and the health checks every 5 minutes, once" || ko "health cron line"

@@ -353,9 +353,6 @@ def ram612(d):
                         "i29-health-guard.sh; echo rc=$?; cat /tmp/i29_health.alert")
         check("/usr/sbin/i29-health-guard.sh" in out and "\n2\n" in out and out.count("rc=0") == 2 and re.search(r"rc=0\n[01]$", out),
               "the health guard is there, in cron (LEDs, checks), and both modes run without error (malta has no PAE: alert)", out)
-        rc, out = m.ssh("ip addr show dev br-lan")
-        check("169.254.29.29/16" in out and "192.168.2.1/24" in out and "fe80::29/64" in out,
-              "the addresses the Mac always finds (N5): 169.254.29.29, 192.168.2.1, fe80::29 on br-lan", out)
         rc, out = m.ssh("i29-report")
         check("===== end of the report" in out, "i29-report", out)
     finally:
