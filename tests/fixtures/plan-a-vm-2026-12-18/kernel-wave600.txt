@@ -1,0 +1,567 @@
+[   11.514691] wave600_wifi 0000:00:12.0: probing WAV654 802.11ax endpoint [8086:09d0]
+[   11.515003] wave600_wifi 0000:00:12.0: enabling device (0000 -> 0002)
+[   11.516301] wave600_wifi 0000:00:12.0: PCI COMMAND: 0x0006 (INTx ENABLED)
+[   11.517119] wave600_wifi 0000:00:12.0: BAR0 mapped: [mem 0x10000000-0x11ffffff flags 0x40200] -> edac04cb (sys_info: 0x00000910, Chip ID: 0x0910, Rev: 0x0000, gen6b / ugw 8.4.2 firmware interface)
+[   11.517919] wave600_wifi 0000:00:12.0: RCU_BOOT: 0x00003007, MSPS strap: 0 (DUAL PCI)
+[   11.518192] wave600_wifi 0000:00:12.0: performing hardware soft reset
+[   11.639005] wave600_wifi 0000:00:12.0: EFUSE timers configured: timer1=0x000101e0, timer2=0x0002000c (clock 40 MHz)
+[   11.640646] wave600_wifi 0000:00:12.0: eFuse AFE: trim_ind=0, clkin=0x0, clkd=0x0, pllref=0x0, pllpost=0x0, pll1v8=0x0, bias=0x0, vref=0x0
+[   11.642241] wave600_wifi 0000:00:12.0: AFE LDOs trimmed to default voltages (0.982V)
+[   11.668765] wave600_wifi 0000:00:12.0: LCPLL locked successfully after 0 ms (status 0x00000001)
+[   11.669165] wave600_wifi 0000:00:12.0: EFUSE timers configured: timer1=0x00051e00, timer2=0x002d0084 (clock 640 MHz)
+[   11.669426] wave600_wifi 0000:00:12.0: AFE LDOs trimmed, CPU/bus clock switched to 640 MHz Fast LCPLL (Milestone 1 PASS)
+[   11.669827] wave600_wifi 0000:00:12.0: initializing gen6b CHI Vector Area (size 440, card_cfg offset 0x198)
+[   11.670590] wave600_wifi 0000:00:12.0: requesting firmware 'ap_ram_gen6b_wrx_600b_real_phy.bin'...
+[   11.674486] wave600_wifi 0000:00:12.0: staging 'ap_ram_gen6b_wrx_600b_real_phy.bin' (1572864 bytes) to IRAM 0x00000000
+[   11.769053] wave600_wifi 0000:00:12.0: IRAM staging progress: 262144 / 1572864 bytes (16%)
+[   11.837440] wave600_wifi 0000:00:12.0: IRAM staging progress: 524288 / 1572864 bytes (33%)
+[   11.871355] wave600_wifi 0000:00:12.0: IRAM staging progress: 786432 / 1572864 bytes (50%)
+[   11.891912] wave600_wifi 0000:00:12.0: IRAM staging progress: 1048576 / 1572864 bytes (66%)
+[   11.914716] wave600_wifi 0000:00:12.0: IRAM staging progress: 1310720 / 1572864 bytes (83%)
+[   11.937123] wave600_wifi 0000:00:12.0: requesting firmware 'tx_sender_gen6b.bin'...
+[   11.937655] wave600_wifi 0000:00:12.0: staging 'tx_sender_gen6b.bin' (62464 bytes) to IRAM 0x00800000
+[   11.942492] wave600_wifi 0000:00:12.0: requesting firmware 'tx_sender_gen6b.bin'...
+[   11.942878] wave600_wifi 0000:00:12.0: staging 'tx_sender_gen6b.bin' (62464 bytes) to IRAM 0x00c00000
+[   11.947430] wave600_wifi 0000:00:12.0: requesting firmware 'host_interface_gen6b_dc_mode0.bin'...
+[   11.947776] wave600_wifi 0000:00:12.0: staging 'host_interface_gen6b_dc_mode0.bin' (12288 bytes) to IRAM 0x00230000
+[   11.949245] wave600_wifi 0000:00:12.0: requesting firmware 'rx_handler_gen6b.bin'...
+[   11.949580] wave600_wifi 0000:00:12.0: staging 'rx_handler_gen6b.bin' (16384 bytes) to IRAM 0x00820000
+[   11.951203] wave600_wifi 0000:00:12.0: requesting firmware 'rx_handler_gen6b.bin'...
+[   11.952045] wave600_wifi 0000:00:12.0: staging 'rx_handler_gen6b.bin' (16384 bytes) to IRAM 0x00c20000
+[   11.956618] wave600_wifi 0000:00:12.0: IRAM upper MAC vectors: 0x725f7061 0x675f6d61 0x62366e65 0x7872775f
+[   11.957661] wave600_wifi 0000:00:12.0: releasing ARC CPUs from reset on 640 MHz Fast LCPLL (Gen 6 release sequence)
+[   12.038841] wave600_wifi 0000:00:12.0: ARC CPUs MIPS_CTL status: LM0=0x00000001, LM1=0x00000001, UM=0x00000001 (BB_OPMODE=0x00000000)
+[   12.039225] wave600_wifi 0000:00:12.0: waiting for ARC firmware boot handshake (CHI Magic 0xBEADFEED)...
+[   12.078774] wave600_wifi 0000:00:12.0: ARC firmware boot handshake verified: 0xbeadfeed (Milestone 2 PASS)
+[   12.079104] wave600_wifi 0000:00:12.0: WAV654 ARC firmware booted successfully (Milestone 2 PASS)
+[   12.080059] wave600_wifi 0000:00:12.0: Shared RAM CHI magic verified: 0xbeadfeed
+[   12.080417] wave600_wifi 0000:00:12.0: CHI FIFO: Req=0x00306470 (16 elements), Ind=0x003064b0 (16 elements)
+[   12.080681] wave600_wifi 0000:00:12.0: CHI MAN: Req=0x003047cc (2 elements, stride 624 B), Ind=0x003050f0 (8 elements, stride 624 B)
+[   12.080985] wave600_wifi 0000:00:12.0: CHI DBG: Req=0x00304cc8 (1 elements, stride 528 B), Ind=0x00304ed8 (1 elements, stride 528 B)
+[   12.081523] wave600_wifi 0000:00:12.0: PCI cfg: IRQ 10, INT_PIN=1 INT_LINE=10, MSI cap@0x00 MsgCtl=0x0000
+[   12.081862] wave600_wifi 0000:00:12.0: Mailbox IPC initialized on IRQ 10 (host IRQ mask 0x0000003f)
+[   12.082200] wave600_wifi 0000:00:12.0: IRQ config: IRQ 10, MSI_ENA=0x00000000, LEGACY_ENA=0x00000001, HOST_IRQ_MASK=0x0000003f, INTR_VEC=0x00000000, AMBA_ORDR_WDT_INT=0x00000000
+[   12.083549] wave600_wifi 0000:00:12.0: loaded factory calibration profile (2048 bytes, sig=0x1bfc)
+[   12.084628] wave600_wifi 0000:00:12.0: cal: Card ID: hw_type 0x61, hw_rev 0x45 ('E')
+[   12.085484] wave600_wifi 0000:00:12.0: cal: RSSI CIS: band 0 (freq 2442), 65 bytes
+[   12.085712] wave600_wifi 0000:00:12.0: cal: RSSI CIS: band 1 (freq 5500), 65 bytes
+[   12.085972] wave600_wifi 0000:00:12.0: cal: XTAL CIS: 0x005c (92)
+[   12.086186] wave600_wifi 0000:00:12.0: cal: TSSI antenna 0: 3 channels (data size 9)
+[   12.086444] wave600_wifi 0000:00:12.0: cal: TSSI antenna 1: 20 channels (data size 9)
+[   12.086672] wave600_wifi 0000:00:12.0: cal: TSSI antenna 2: 3 channels (data size 9)
+[   12.086878] wave600_wifi 0000:00:12.0: cal: TSSI antenna 3: 20 channels (data size 9)
+[   12.087778] wave600_wifi 0000:00:12.0: PSDB: platform block at 0x0000c for chip 0x0910 hw_type 0x61 hw_rev 0x45 (13 fields, 1 tables)
+[   12.088156] wave600_wifi 0000:00:12.0: PSDB: radio segment 0 (cdb_cfg=6): tx=0x0f rx=0x0f sel=0x55
+[   12.088460] wave600_wifi 0000:00:12.0: PSDB: radio segment 1 (cdb_cfg=6): tx=0x0f rx=0x0f sel=0x55
+[   12.089126] wave600_wifi 0000:00:12.0: CHI RD pool raw: base=0x004aff60 rd_size=32 payload_off=0 idx_off=28 num_rds=20480 num_mgt=128
+[   12.089606] wave600_wifi 0000:00:12.0: TX ring: 2048 HDs (dma 0x03720000), CHI in=002570cc in_st=0025711c out=002570fc out_st=00257124 be_in=00000000 be_out=00000000
+[   12.090344] wave600_wifi 0000:00:12.0: RX ring: 2048 HDs (dma 0x03730000), CHI in=002570c8 in_st=00257118 out=002570f8 out_st=00257120 be_in=00000000 be_out=00000000
+[   12.090760] wave600_wifi 0000:00:12.0: Mgmt TX ring: 128 HDs (dma 0x03715000), CHI in=002570dc in_st=0025712c out=0025710c out_st=00257134 be_in=00000000 be_out=00000000
+[   12.091203] wave600_wifi 0000:00:12.0: Mgmt RX ring: 128 HDs (dma 0x03716000), CHI in=002570d8 in_st=00257128 out=00257108 out_st=00257130 be_in=00000000 be_out=00000000
+[   12.091804] wave600_wifi 0000:00:12.0: DirectConnect DC_MODE_0 radio0 unavailable (-19), using DC_NONE
+[   12.092099] wave600_wifi 0000:00:12.0: DirectConnect DC_MODE_0 radio1 unavailable (-19), using DC_NONE
+[   12.101614] wave600_wifi 0000:00:12.0: RD pool posted (pre-activation): 2047 data (1728 B) + 128 mgmt (2464 B) buffers, entry 32 B (payload +0, idx +28)
+[   12.102072] wave600_wifi 0000:00:12.0: CHI Calibration: req_buf=128770 B, psd_pm_addr=0x00008000, desc_loc=0x00000000
+[   12.102599] wave600_wifi 0000:00:12.0: allocated 128770 B coherent DMA calibration cache at 0x03c20000
+[   12.103337] wave600_wifi 0000:00:12.0: FW logger extension not published by firmware (num_descs=0, desc_loc=0x00000000) - FW logger buffers not posted
+[   12.103777] wave600_wifi 0000:00:12.0: WAV654 Mailbox IPC initialized successfully (Milestone 3 PASS)
+[   12.106988] wave600_wifi 0000:00:12.0: data path initialized (DATA_PATH_INIT confirmed)
+[   12.109550] wave600_wifi 0000:00:12.0: 2047 receive buffers given through the RX ring
+[   12.109979] wave600_wifi 0000:00:12.0: HW dependent config confirmed (xtal=0x005c)
+[   12.110252] wave600_wifi 0000:00:12.0: sending UM_DBG_LOGGER_SET_SEVERITY_REQ (0x0634): level 9, cpu 1...
+[   12.110941] wave600_wifi 0000:00:12.0: ipc dbg cfm 0x0620: word0=0x09000000 word1=0x01000000
+[   12.111339] wave600_wifi 0000:00:12.0: ipc dbg cfm 0x0620: word0=0x00000000 word1=0x00000000
+[   12.111699] wave600_wifi 0000:00:12.0: diag: GET severity cpu 0: newLevel=0 targetCPU=0 op=1 (raw 00 00 00 00 00 00 00 00 01 00 00 00)
+[   12.112097] wave600_wifi 0000:00:12.0: ipc dbg cfm 0x0620: word0=0x00000000 word1=0x01000000
+[   12.112543] wave600_wifi 0000:00:12.0: diag: GET severity cpu 1: newLevel=0 targetCPU=1 op=1 (raw 00 00 00 00 01 00 00 00 01 00 00 00)
+[   12.114300] wave600_wifi 0000:00:12.0: fw_stats init: CHI statistics manager extension not present (id=0 magic=0x00000000)
+[   12.115436] wave600_wifi 0000:00:12.0: FW statistics table init failed: -19
+[   12.116226] wave600_wifi 0000:00:12.0: failed to create fw_stats sysfs attribute: -19
+[   12.121748] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country '00' (initiator=0)
+[   12.122283] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[   12.123109] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[   12.123783] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[   12.128478] wave600_wifi 0000:00:12.0: cfg80211 wiphy registered for Radio 0 (2.4GHz, AP wlan0, MAC 02:50:43:00:00:01)
+[   12.129648] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country '00' (initiator=0)
+[   12.129919] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[   12.130288] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[   12.130542] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[   12.131565] wave600_wifi 0000:00:12.0: cfg80211 wiphy registered for Radio 1 (5GHz, AP wlan1, MAC 02:50:43:00:00:02)
+[   12.132205] wave600_wifi 0000:00:12.0: DBDC Wi-Fi ready: wlan0 (2.4 GHz) and wlan1 (5 GHz) registered
+[   12.133195] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'PL' -> regd_code 0x30, region 1
+[   12.134265] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[   12.135049] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[   12.136816] wave600_wifi 0000:00:12.0: requesting ProgModel download permission (0x041b)...
+[   12.176869] wave600_wifi 0000:00:12.0: downloading ProgModel 'ProgModel_gen6b_Common.bin' (56000 bytes) to SHRAM 0x00008000 (BAR0 0x00308000)
+[   12.188959] wave600_wifi 0000:00:12.0: ProgModel 'ProgModel_gen6b_Common.bin' downloaded successfully
+[   12.189356] wave600_wifi 0000:00:12.0: PHY_RX_TD_PHY_PROGMODEL_VER = 0 (0x0000)
+[   12.189812] wave600_wifi 0000:00:12.0: downloading ProgModel 'ProgModel_gen6b_Ant_Tx.bin' (8000 bytes) to SHRAM 0x00008000 (BAR0 0x00308000)
+[   12.190787] wave600_wifi 0000:00:12.0: ProgModel 'ProgModel_gen6b_Ant_Tx.bin' downloaded successfully
+[   12.191230] wave600_wifi 0000:00:12.0: downloading ProgModel 'ProgModel_gen6b_Ant_Rx.bin' (16000 bytes) to SHRAM 0x00008000 (BAR0 0x00308000)
+[   12.194104] wave600_wifi 0000:00:12.0: ProgModel 'ProgModel_gen6b_Ant_Rx.bin' downloaded successfully
+[   12.194556] wave600_wifi 0000:00:12.0: AFE calibration data not available (eFuse trim indicator unset)
+[   12.194847] wave600_wifi 0000:00:12.0: sending RSSI calibration data (band 0, 65 bytes)...
+[   12.195174] wave600_wifi 0000:00:12.0: RSSI calibration data accepted by firmware
+[   12.195462] wave600_wifi 0000:00:12.0: configuring HDK for Radio 0 (band 1 [2.4 GHz], 4x4, cal_dma=0x03c20000)...
+[   12.195831] wave600_wifi 0000:00:12.0: Radio 0 HDK configured successfully by firmware
+[   12.196072] wave600_wifi 0000:00:12.0: Radio 1: requesting ProgModel download permission (0x041b)...
+[   12.196666] wave600_wifi 0000:00:12.0: downloading ProgModel 'ProgModel_gen6b_Common.bin' (56000 bytes) to SHRAM 0x00008000 (BAR0 0x00308000)
+[   12.208848] wave600_wifi 0000:00:12.0: ProgModel 'ProgModel_gen6b_Common.bin' downloaded successfully
+[   12.209346] wave600_wifi 0000:00:12.0: downloading ProgModel 'ProgModel_gen6b_Ant_Tx.bin' (8000 bytes) to SHRAM 0x00008000 (BAR0 0x00308000)
+[   12.210286] wave600_wifi 0000:00:12.0: ProgModel 'ProgModel_gen6b_Ant_Tx.bin' downloaded successfully
+[   12.210669] wave600_wifi 0000:00:12.0: downloading ProgModel 'ProgModel_gen6b_Ant_Rx.bin' (16000 bytes) to SHRAM 0x00008000 (BAR0 0x00308000)
+[   12.212317] wave600_wifi 0000:00:12.0: ProgModel 'ProgModel_gen6b_Ant_Rx.bin' downloaded successfully
+[   12.212711] wave600_wifi 0000:00:12.0: AFE calibration data not available (eFuse trim indicator unset)
+[   12.213489] wave600_wifi 0000:00:12.0: sending RSSI calibration data (band 1, 65 bytes)...
+[   12.214013] wave600_wifi 0000:00:12.0: RSSI calibration data accepted by firmware
+[   12.214292] wave600_wifi 0000:00:12.0: configuring HDK for Radio 1 (band 0 [5 GHz], 4x4)...
+[   12.214620] wave600_wifi 0000:00:12.0: Radio 1 HDK configured successfully by firmware
+[   12.214954] wave600_wifi 0000:00:12.0: PSDB: HDK antenna configuration confirmed by firmware
+[   12.215392] wave600_wifi 0000:00:12.0: PSDB: radio 0 platform fields (28 words) confirmed by firmware
+[   12.215811] wave600_wifi 0000:00:12.0: gen6b: request 0x0458 has 4 bytes, 8.4.2 expects 8
+[   12.216104] wave600_wifi 0000:00:12.0: PSDB: radio 0 table 0x2a0000 (2 x 2, 24 bytes) confirmed by firmware
+[   12.216390] wave600_wifi 0000:00:12.0: PSDB: radio 0 platform data loaded to firmware (1 tables)
+[   12.216730] wave600_wifi 0000:00:12.0: PSDB: radio 1 platform fields (28 words) confirmed by firmware
+[   12.217019] wave600_wifi 0000:00:12.0: PSDB: radio 1 table 0x2a0000 (2 x 2, 24 bytes) confirmed by firmware
+[   12.217257] wave600_wifi 0000:00:12.0: PSDB: radio 1 platform data loaded to firmware (1 tables)
+[   12.217578] wave600_wifi 0000:00:12.0: adding dummy calibration VAP 0 (bssid 02:50:43:00:00:01) on radio 0...
+[   12.217940] wave600_wifi 0000:00:12.0: initiating Radio 0 RF calibration for 20 MHz channels (count 13)...
+[   12.218284] wave600_wifi 0000:00:12.0: Radio 0 20 MHz RF calibration verified (status: 0x00000000)
+[   12.218800] wave600_wifi 0000:00:12.0: initiating Radio 0 RF calibration for 40 MHz channels (count 9)...
+[   12.219133] wave600_wifi 0000:00:12.0: Radio 0 40 MHz RF calibration verified (status: 0x00000000)
+[   12.219388] wave600_wifi 0000:00:12.0: removing dummy calibration VAP 0 on radio 0...
+[   12.219688] wave600_wifi 0000:00:12.0: adding dummy calibration VAP 0 (bssid 02:50:43:00:00:03) on radio 1...
+[   12.220010] wave600_wifi 0000:00:12.0: initiating Radio 1 RF calibration for 20 MHz channels (count 25)...
+[   12.220597] wave600_wifi 0000:00:12.0: removing dummy calibration VAP 0 on radio 1...
+[   12.220858] wave600_wifi 0000:00:12.0: Radio 1 RF channel calibration completed successfully
+[   12.221118] wave600_wifi 0000:00:12.0: WAV654 RF Calibration completed successfully (Milestone 4 PASS)
+[   12.221423] wave600_wifi 0000:00:12.0: diag: GET_MAC_VERSION send failed: -122
+[   12.221707] wave600_wifi 0000:00:12.0: fw_state[post-init] CHI debug core info (boot snapshot): LM0=0x00000000 LM1=0x00000000 UM=0x00000000
+[   12.222125] wave600_wifi 0000:00:12.0: fw_state[post-init] CHI live re-read: magic=0xbeadfeed core0=0x00000000 core1=0x00000000 core2=0x00000000 (SHRAM >= 0x14 reused by ProgModel staging)
+[   12.223029] wave600_wifi 0000:00:12.0: fw_state[post-init] ARC MIPS_CTL: LM0=0x00000001 LM1=0x00000001 UM=0x00000001 (BB_OPMODE=0x00000000)
+[   12.223694] wave600_wifi 0000:00:12.0: fw_state[post-init] CHI MIPS ctrl (desc_loc=0x0004e868): core0=0x00000000 core1=0x00000000 core2=0x00000000
+[   12.224954] wave600_wifi 0000:00:12.0: fw_state[post-init] ring tx: in=0 in_st=0 out=0 out_st=0 (le) raw: in=0x00000000 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   12.225418] wave600_wifi 0000:00:12.0: fw_state[post-init] ring rx: in=16777216 in_st=0 out=0 out_st=0 (le) raw: in=0x00000001 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   12.225853] wave600_wifi 0000:00:12.0: fw_state[post-init] ring mtx: in=0 in_st=0 out=0 out_st=0 (le) raw: in=0x00000000 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   12.226289] wave600_wifi 0000:00:12.0: fw_state[post-init] ring mrx: in=0 in_st=0 out=0 out_st=0 (le) raw: in=0x00000000 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   12.226805] wave600_wifi 0000:00:12.0: fw_state[post-init] FW log pools: LM bp=0x00000000 (0 x 0 B), UM bp=0x00000000 (0 x 0 B)
+[   12.227621] wave600_wifi 0000:00:13.0: probing WAV654 802.11ax endpoint [8086:09d0]
+[   12.227850] wave600_wifi 0000:00:13.0: enabling device (0000 -> 0002)
+[   12.228597] wave600_wifi 0000:00:13.0: PCI COMMAND: 0x0006 (INTx ENABLED)
+[   12.229073] wave600_wifi 0000:00:13.0: BAR0 mapped: [mem 0x12000000-0x13ffffff flags 0x40200] -> 8d2a78d2 (sys_info: 0x00000000, Chip ID: 0x0000, Rev: 0x0000)
+[   12.229424] wave600_wifi 0000:00:13.0: RCU_BOOT: 0x00003007, MSPS strap: 0 (DUAL PCI)
+[   12.229672] wave600_wifi 0000:00:13.0: WAV654 AUX data endpoint parked (dual-PCI data port, no firmware)
+[   22.258812] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] CHI debug core info (boot snapshot): LM0=0x00000000 LM1=0x00000000 UM=0x00000000
+[   22.259377] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] CHI live re-read: magic=0xbeadfeed core0=0x00000000 core1=0x00000000 core2=0x00000000 (SHRAM >= 0x14 reused by ProgModel staging)
+[   22.259811] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] ARC MIPS_CTL: LM0=0x00000001 LM1=0x00000001 UM=0x00000001 (BB_OPMODE=0x00000000)
+[   22.260206] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] CHI MIPS ctrl (desc_loc=0x0004e868): core0=0x00000000 core1=0x00000000 core2=0x00000000
+[   22.260590] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] ring tx: in=0 in_st=0 out=0 out_st=0 (le) raw: in=0x00000000 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   22.261059] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] ring rx: in=16777216 in_st=0 out=0 out_st=0 (le) raw: in=0x00000001 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   22.261860] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] ring mtx: in=0 in_st=0 out=0 out_st=0 (le) raw: in=0x00000000 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   22.262783] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] ring mrx: in=0 in_st=0 out=0 out_st=0 (le) raw: in=0x00000000 in_st=0x00000000 out=0x00000000 out_st=0x00000000 (be freed: in=0x00000000 out=0x00000000)
+[   22.263567] wave600_wifi 0000:00:12.0: fw_state[10s-after-init] FW log pools: LM bp=0x00000000 (0 x 0 B), UM bp=0x00000000 (0 x 0 B)
+cfg80211              372736  1 wave600_wifi
+no_switch              12288  1 wave600_wifi
+wave600_wifi          147456  0 
+[   68.598811] wave600_wifi 0000:00:12.0 phy0-ap0: renamed from wlan0
+[   69.045483] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[   69.047764] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[   69.122551] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country 'FR' (initiator=1)
+[   69.122897] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[   69.123698] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[   69.123983] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[   69.124244] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country 'FR' (initiator=1)
+[   69.124492] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[   69.124783] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[   69.125027] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[   69.166079] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[   69.166368] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[   69.323870] wave600_wifi 0000:00:12.0: Radio 0 VAP 0 start_ap: SSID 'Invites' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[   69.325234] wave600_wifi 0000:00:12.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[   69.325623] wave600_wifi 0000:00:12.0: Radio 0 BF_MODE (0x046C): mode=4
+[   69.326442] wave600_wifi 0000:00:12.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm, tx_pwr=20 dBm)
+[   69.327105] wave600_wifi 0000:00:12.0: Radio 0 active antenna 0 TPC calibrated v2-24b (1 freq points, stride=24)
+[   69.327604] wave600_wifi 0000:00:12.0: Radio 0 active antenna 2 TPC calibrated v2-24b (1 freq points, stride=24)
+[   69.328097] wave600_wifi 0000:00:12.0: Radio 0 SET_CHAN: FW antenna mask 0x00 -> local 0x05
+[   69.328514] wave600_wifi 0000:00:12.0: Radio 0 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[   69.330626] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[   69.331047] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[   69.331621] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap0 (VAP 0, 2.4GHz, channel 11)
+[   69.510300] wave600_wifi 0000:00:12.0: Radio 0: interface phy0-ap1 created (VAP 1, 56:2b:73:00:00:fa)
+[   69.523133] wave600_wifi 0000:00:12.0 phy0-ap1: entered allmulticast mode
+[   69.548999] wave600_wifi 0000:00:12.0 phy0-ap1: entered promiscuous mode
+[   69.554063] wave600_wifi 0000:00:12.0 phy0-ap1: left allmulticast mode
+[   69.554319] wave600_wifi 0000:00:12.0 phy0-ap1: left promiscuous mode
+[   69.823482] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[   69.848796] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[   70.015116] wave600_wifi 0000:00:12.0: Radio 0 VAP 1 start_ap: SSID 'Maison' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[   70.015967] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[   70.016259] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[   70.016577] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap1 (VAP 1, 2.4GHz, channel 11)
+[   73.147887] wave600_wifi 0000:00:12.0 phy1-ap0: renamed from wlan1
+[   73.313207] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[   73.313833] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[   73.360820] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[   73.361168] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[   73.363996] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[   73.364636] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[   73.364948] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[   73.365310] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[   73.365648] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[   73.474812] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[   73.475398] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[   73.475706] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[   73.476028] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[   73.476279] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[   73.497038] wave600_wifi 0000:00:12.0 phy1-ap0: left allmulticast mode
+[   73.497299] wave600_wifi 0000:00:12.0 phy1-ap0: left promiscuous mode
+[   73.526028] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[   73.526514] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[   74.634824] wave600_wifi 0000:00:12.0: Radio 1 VAP 0 start_ap: SSID 'Maison' band 5GHz channel 36 (low 36, idx 0) width 2
+[   74.635270] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[   74.635660] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[   74.636009] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[   74.636530] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[   74.636886] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[   74.637291] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[   74.637593] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[   74.638184] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[   74.638701] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[   74.638967] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap0 (VAP 0, 5GHz, channel 36)
+[   74.709850] wave600_wifi 0000:00:12.0: Radio 1: interface phy1-ap1 created (VAP 1, 56:2b:73:00:01:03)
+[   74.741869] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[   74.743087] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[   74.767850] wave600_wifi 0000:00:12.0 phy1-ap1: left allmulticast mode
+[   74.768108] wave600_wifi 0000:00:12.0 phy1-ap1: left promiscuous mode
+[   74.803817] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[   74.804293] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[   75.165424] wave600_wifi 0000:00:12.0: Radio 1 VAP 1 start_ap: SSID 'Bureau' band 5GHz channel 36 (low 36, idx 0) width 2
+[   75.166242] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[   75.166539] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[   75.166815] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap1 (VAP 1, 5GHz, channel 36)
+[   75.797564] wave600_wifi 0000:00:12.0: Radio 0 SET_POWER_LIMIT (0x045F): offset=0 dBm
+[   77.638303] wave600_wifi 0000:00:12.0 phy0-ap1: entered allmulticast mode
+[   77.639273] wave600_wifi 0000:00:12.0 phy0-ap1: entered promiscuous mode
+[   78.726503] wave600_wifi 0000:00:12.0: Radio 1 SET_POWER_LIMIT (0x045F): offset=0 dBm
+[  136.793783] wave600_wifi 0000:00:12.0: Radio 0 SET_POWER_LIMIT (0x045F): offset=0 dBm
+[  137.620097] wave600_wifi 0000:00:12.0 phy0-ap1 (unregistering): left allmulticast mode
+[  137.621180] wave600_wifi 0000:00:12.0 phy0-ap1 (unregistering): left promiscuous mode
+[  138.237294] wave600_wifi 0000:00:12.0: Radio 0: interface phy0-ap1 created (VAP 1, 56:2b:73:00:00:fa)
+[  138.265526] wave600_wifi 0000:00:12.0 phy0-ap1: entered allmulticast mode
+[  138.267342] wave600_wifi 0000:00:12.0 phy0-ap1: entered promiscuous mode
+[  138.515565] wave600_wifi 0000:00:12.0: Radio 0 VAP 1 start_ap: SSID 'Maison2' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[  138.517299] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  138.518553] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  138.519790] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap1 (VAP 1, 2.4GHz, channel 11)
+[  139.231556] wave600_wifi 0000:00:12.0: Radio 1 SET_POWER_LIMIT (0x045F): offset=0 dBm
+[  162.473079] wave600_wifi 0000:00:12.0: Radio 0 SET_POWER_LIMIT (0x045F): offset=0 dBm
+[  163.252461] wave600_wifi 0000:00:12.0 phy0-ap1 (unregistering): left allmulticast mode
+[  163.252740] wave600_wifi 0000:00:12.0 phy0-ap1 (unregistering): left promiscuous mode
+[  187.669497] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[  187.669825] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[  188.756575] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left allmulticast mode
+[  188.756904] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left promiscuous mode
+[  188.979060] wave600_wifi 0000:00:12.0 phy1-ap0: left allmulticast mode
+[  188.979320] wave600_wifi 0000:00:12.0 phy1-ap0: left promiscuous mode
+[  188.983453] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country '00' (initiator=0)
+[  188.983794] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  188.984151] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  188.985075] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  188.985734] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country '00' (initiator=0)
+[  188.986399] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  188.986788] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  188.987483] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  188.989523] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  188.989856] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  188.990242] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  188.990531] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  188.990753] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  188.990998] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  188.991527] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  188.991778] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  206.402159] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[  206.406217] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[  206.592217] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[  206.593100] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[  207.461739] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[  207.469490] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[  207.648047] wave600_wifi 0000:00:12.0: Radio 0 VAP 0 start_ap: SSID 'Invites' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[  207.650880] wave600_wifi 0000:00:12.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  207.655938] wave600_wifi 0000:00:12.0: Radio 0 BF_MODE (0x046C): mode=4
+[  207.656847] wave600_wifi 0000:00:12.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm, tx_pwr=20 dBm)
+[  207.657621] wave600_wifi 0000:00:12.0: Radio 0 active antenna 0 TPC calibrated v2-24b (1 freq points, stride=24)
+[  207.658112] wave600_wifi 0000:00:12.0: Radio 0 active antenna 2 TPC calibrated v2-24b (1 freq points, stride=24)
+[  207.658945] wave600_wifi 0000:00:12.0: Radio 0 SET_CHAN: FW antenna mask 0x00 -> local 0x05
+[  207.661747] wave600_wifi 0000:00:12.0: Radio 0 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  207.663281] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  207.664137] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  207.664483] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap0 (VAP 0, 2.4GHz, channel 11)
+[  216.356165] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[  216.357127] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[  216.450611] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  216.457072] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  216.459019] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  216.462470] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  216.463887] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  216.469129] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  216.471806] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  216.579216] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  216.583215] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  216.584621] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  216.585930] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  216.586345] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  217.774013] wave600_wifi 0000:00:12.0 phy1-ap0: left allmulticast mode
+[  217.775088] wave600_wifi 0000:00:12.0 phy1-ap0: left promiscuous mode
+[  217.860726] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[  217.862073] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[  219.823081] wave600_wifi 0000:00:12.0: Radio 1 VAP 0 start_ap: SSID 'Maison' band 5GHz channel 36 (low 36, idx 0) width 2
+[  219.823632] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  219.824130] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  219.824480] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  219.825065] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  219.825483] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  219.826227] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  219.826601] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  219.827382] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  219.827785] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  219.828143] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap0 (VAP 0, 5GHz, channel 36)
+[  219.939333] wave600_wifi 0000:00:12.0: Radio 1: interface phy1-ap1 created (VAP 1, 56:2b:73:00:01:04)
+[  220.023180] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  220.024587] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  220.074268] wave600_wifi 0000:00:12.0 phy1-ap1: left allmulticast mode
+[  220.075179] wave600_wifi 0000:00:12.0 phy1-ap1: left promiscuous mode
+[  220.221556] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  220.223711] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  221.003983] wave600_wifi 0000:00:12.0: Radio 1 VAP 1 start_ap: SSID 'Bureau' band 5GHz channel 36 (low 36, idx 0) width 2
+[  221.006281] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  221.007412] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  221.008784] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap1 (VAP 1, 5GHz, channel 36)
+[  221.741477] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[  221.741801] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[  226.766825] wave600_wifi 0000:00:12.0: Radio 1 SET_POWER_LIMIT (0x045F): offset=0 dBm
+[  234.803708] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[  234.805205] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[  234.846308] wave600_wifi 0000:00:12.0: Radio 0 VAP 0 start_ap: SSID 'Invites' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[  234.848054] wave600_wifi 0000:00:12.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  234.849446] wave600_wifi 0000:00:12.0: Radio 0 BF_MODE (0x046C): mode=4
+[  234.850930] wave600_wifi 0000:00:12.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm, tx_pwr=20 dBm)
+[  234.852043] wave600_wifi 0000:00:12.0: Radio 0 active antenna 0 TPC calibrated v2-24b (1 freq points, stride=24)
+[  234.852528] wave600_wifi 0000:00:12.0: Radio 0 active antenna 2 TPC calibrated v2-24b (1 freq points, stride=24)
+[  234.852987] wave600_wifi 0000:00:12.0: Radio 0 SET_CHAN: FW antenna mask 0x00 -> local 0x05
+[  234.853318] wave600_wifi 0000:00:12.0: Radio 0 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  234.854109] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  234.854511] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  234.854872] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap0 (VAP 0, 2.4GHz, channel 11)
+[  249.839239] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[  249.840153] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[  250.886356] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left allmulticast mode
+[  250.887410] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left promiscuous mode
+[  251.391673] wave600_wifi 0000:00:12.0 phy1-ap0: left allmulticast mode
+[  251.392654] wave600_wifi 0000:00:12.0 phy1-ap0: left promiscuous mode
+[  251.402953] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country '00' (initiator=0)
+[  251.404058] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  251.406483] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  251.407505] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  251.408876] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country '00' (initiator=0)
+[  251.410014] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  251.411414] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  251.412437] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  251.413622] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  251.414542] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  251.415010] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  251.415354] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  251.415640] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  251.415930] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  251.416682] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  251.417584] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  270.930620] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[  270.931939] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[  271.116663] wave600_wifi 0000:00:12.0: Radio 0 VAP 0 start_ap: SSID 'Invites' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[  271.119905] wave600_wifi 0000:00:12.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  271.123278] wave600_wifi 0000:00:12.0: Radio 0 BF_MODE (0x046C): mode=4
+[  271.124108] wave600_wifi 0000:00:12.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm, tx_pwr=20 dBm)
+[  271.131097] wave600_wifi 0000:00:12.0: Radio 0 active antenna 0 TPC calibrated v2-24b (1 freq points, stride=24)
+[  271.131788] wave600_wifi 0000:00:12.0: Radio 0 active antenna 2 TPC calibrated v2-24b (1 freq points, stride=24)
+[  271.132479] wave600_wifi 0000:00:12.0: Radio 0 SET_CHAN: FW antenna mask 0x00 -> local 0x05
+[  271.135586] wave600_wifi 0000:00:12.0: Radio 0 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  271.136786] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  271.137231] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  271.137656] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap0 (VAP 0, 2.4GHz, channel 11)
+[  282.978502] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[  282.979790] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[  283.050400] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  283.051881] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  283.053453] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  283.055560] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  283.056886] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  283.063744] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  283.065043] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  283.169509] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  283.170428] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  283.170916] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  283.171386] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  283.171792] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  284.634777] wave600_wifi 0000:00:12.0: Radio 1 VAP 0 start_ap: SSID 'Maison' band 5GHz channel 36 (low 36, idx 0) width 2
+[  284.636254] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  284.637461] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  284.638262] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  284.642238] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  284.643930] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  284.645465] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  284.646761] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  284.651964] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  284.652377] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  284.652753] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap0 (VAP 0, 5GHz, channel 36)
+[  284.737693] wave600_wifi 0000:00:12.0: Radio 1: interface phy1-ap1 created (VAP 1, 56:2b:73:00:01:03)
+[  284.771476] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  284.772892] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  284.947267] wave600_wifi 0000:00:12.0 phy1-ap1: left allmulticast mode
+[  284.960558] wave600_wifi 0000:00:12.0 phy1-ap1: left promiscuous mode
+[  285.033956] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  285.034926] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  285.825639] wave600_wifi 0000:00:12.0: Radio 1 VAP 1 start_ap: SSID 'Bureau' band 5GHz channel 36 (low 36, idx 0) width 2
+[  285.828272] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  285.830226] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  285.831283] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap1 (VAP 1, 5GHz, channel 36)
+[  309.552789] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[  309.557193] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[  311.647928] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left allmulticast mode
+[  311.649474] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left promiscuous mode
+[  312.649710] wave600_wifi 0000:00:12.0 phy1-ap0: left allmulticast mode
+[  312.651026] wave600_wifi 0000:00:12.0 phy1-ap0: left promiscuous mode
+[  312.693738] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country '00' (initiator=0)
+[  312.696266] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  312.697487] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  312.702886] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  312.704232] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country '00' (initiator=0)
+[  312.705272] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  312.706458] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  312.707467] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  312.719386] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  312.720579] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  312.721835] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  312.722812] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  312.723736] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  312.724788] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  312.725739] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  312.726112] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  332.560942] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[  332.564378] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[  332.764981] wave600_wifi 0000:00:12.0: Radio 0 VAP 0 start_ap: SSID 'Invites' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[  332.769007] wave600_wifi 0000:00:12.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  332.769810] wave600_wifi 0000:00:12.0: Radio 0 BF_MODE (0x046C): mode=4
+[  332.773129] wave600_wifi 0000:00:12.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm, tx_pwr=20 dBm)
+[  332.774424] wave600_wifi 0000:00:12.0: Radio 0 active antenna 0 TPC calibrated v2-24b (1 freq points, stride=24)
+[  332.776814] wave600_wifi 0000:00:12.0: Radio 0 active antenna 2 TPC calibrated v2-24b (1 freq points, stride=24)
+[  332.778869] wave600_wifi 0000:00:12.0: Radio 0 SET_CHAN: FW antenna mask 0x00 -> local 0x05
+[  332.780396] wave600_wifi 0000:00:12.0: Radio 0 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  332.783099] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  332.784550] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  332.786092] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap0 (VAP 0, 2.4GHz, channel 11)
+[  347.079516] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[  347.081029] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[  347.161598] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  347.162950] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  347.165368] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  347.167734] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  347.172406] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  347.177395] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  347.178827] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  347.289149] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  347.291496] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  347.298067] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  347.305119] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  347.306140] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  349.200736] wave600_wifi 0000:00:12.0: Radio 1 VAP 0 start_ap: SSID 'Maison' band 5GHz channel 36 (low 36, idx 0) width 2
+[  349.205588] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  349.206821] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  349.207852] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  349.210328] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  349.210822] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  349.211478] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  349.211820] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  349.212705] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  349.213095] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  349.213478] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap0 (VAP 0, 5GHz, channel 36)
+[  349.334515] wave600_wifi 0000:00:12.0: Radio 1: interface phy1-ap1 created (VAP 1, 56:2b:73:00:01:04)
+[  349.369071] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  349.370448] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  349.500986] wave600_wifi 0000:00:12.0 phy1-ap1: left allmulticast mode
+[  349.501938] wave600_wifi 0000:00:12.0 phy1-ap1: left promiscuous mode
+[  349.662671] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  349.663950] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  350.365185] wave600_wifi 0000:00:12.0: Radio 1 VAP 1 start_ap: SSID 'Bureau' band 5GHz channel 36 (low 36, idx 0) width 2
+[  350.367164] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  350.367612] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  350.377626] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap1 (VAP 1, 5GHz, channel 36)
+[  370.142286] wave600_wifi 0000:00:12.0 phy0-ap0: left allmulticast mode
+[  370.143636] wave600_wifi 0000:00:12.0 phy0-ap0: left promiscuous mode
+[  372.155601] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left allmulticast mode
+[  372.156578] wave600_wifi 0000:00:12.0 phy1-ap1 (unregistering): left promiscuous mode
+[  373.091828] wave600_wifi 0000:00:12.0 phy1-ap0: left allmulticast mode
+[  373.093839] wave600_wifi 0000:00:12.0 phy1-ap0: left promiscuous mode
+[  373.105504] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country '00' (initiator=0)
+[  373.112164] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  373.113439] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  373.113901] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  373.114309] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country '00' (initiator=0)
+[  373.114716] wave600_wifi 0000:00:12.0: userspace regulatory domain: country '00' -> regd_code 0x30, region 1
+[  373.123164] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  373.124312] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  373.126688] wave600_wifi 0000:00:12.0: Radio 1 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  373.128376] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  373.130189] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  373.139323] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  373.140397] wave600_wifi 0000:00:12.0: Radio 0 reg_notifier: userspace requested country 'FR' (initiator=1)
+[  373.141602] wave600_wifi 0000:00:12.0: userspace regulatory domain: country 'FR' -> regd_code 0x32, region 1
+[  373.144051] wave600_wifi 0000:00:12.0: FW powerLimitOffset (0x045F GET) = 0 (0x00)
+[  373.145100] wave600_wifi 0000:00:12.0: SET_REG_DOMAIN_CONFIG confirmed: region=1 (ETSI)
+[  391.769883] wave600_wifi 0000:00:12.0 phy0-ap0: entered allmulticast mode
+[  391.771857] wave600_wifi 0000:00:12.0 phy0-ap0: entered promiscuous mode
+[  391.943416] wave600_wifi 0000:00:12.0: Radio 0 VAP 0 start_ap: SSID 'Invites' band 2.4GHz channel 11 (low 11, idx 0) width 0
+[  391.947443] wave600_wifi 0000:00:12.0: Radio 0 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  391.948882] wave600_wifi 0000:00:12.0: Radio 0 BF_MODE (0x046C): mode=4
+[  391.949883] wave600_wifi 0000:00:12.0: Radio 0 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=160, OFDM 20/40/80/160=[160 160 160 160] (1/8 dBm, tx_pwr=20 dBm)
+[  391.955178] wave600_wifi 0000:00:12.0: Radio 0 active antenna 0 TPC calibrated v2-24b (1 freq points, stride=24)
+[  391.956658] wave600_wifi 0000:00:12.0: Radio 0 active antenna 2 TPC calibrated v2-24b (1 freq points, stride=24)
+[  391.958121] wave600_wifi 0000:00:12.0: Radio 0 SET_CHAN: FW antenna mask 0x00 -> local 0x05
+[  391.959418] wave600_wifi 0000:00:12.0: Radio 0 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  391.961960] wave600_wifi 0000:00:12.0: Radio 0 WMM / EDCA parameters set (VAP transmit queues activated)
+[  391.963159] wave600_wifi 0000:00:12.0: Radio 0 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  391.971320] wave600_wifi 0000:00:12.0: Radio 0 AP started on phy0-ap0 (VAP 0, 2.4GHz, channel 11)
+[  402.844282] wave600_wifi 0000:00:12.0 phy1-ap0: entered allmulticast mode
+[  402.846862] wave600_wifi 0000:00:12.0 phy1-ap0: entered promiscuous mode
+[  402.895377] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  402.896538] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  402.897719] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  402.898787] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  402.900171] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  402.901410] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  402.902477] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  403.010854] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  403.011831] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  403.012336] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  403.014101] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  403.015433] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  404.280723] wave600_wifi 0000:00:12.0: Radio 1 VAP 0 start_ap: SSID 'Maison' band 5GHz channel 36 (low 36, idx 0) width 2
+[  404.282236] wave600_wifi 0000:00:12.0: Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122
+[  404.286288] wave600_wifi 0000:00:12.0: Radio 1 BF_MODE (0x046C): mode=4
+[  404.286693] wave600_wifi 0000:00:12.0: Radio 1 TPC configured v3-regd-FR (code 0x32, loop closed): 11b=0, OFDM 20/40/80/160=[184 184 184 184] (1/8 dBm, tx_pwr=23 dBm)
+[  404.287270] wave600_wifi 0000:00:12.0: Radio 1 active antenna 1 TPC calibrated v2-24b (3 freq points, stride=24)
+[  404.287690] wave600_wifi 0000:00:12.0: Radio 1 active antenna 3 TPC calibrated v2-24b (3 freq points, stride=24)
+[  404.288112] wave600_wifi 0000:00:12.0: Radio 1 SET_CHAN: FW antenna mask 0x00 -> local 0x0a
+[  404.288528] wave600_wifi 0000:00:12.0: Radio 1 CCA_TH (0x0468): -62 -62 -72 -72 -69
+[  404.290078] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  404.292121] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  404.295907] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap0 (VAP 0, 5GHz, channel 36)
+[  404.420585] wave600_wifi 0000:00:12.0: Radio 1: interface phy1-ap1 created (VAP 1, 56:2b:73:00:01:03)
+[  404.485432] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  404.487133] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  404.520832] wave600_wifi 0000:00:12.0 phy1-ap1: left allmulticast mode
+[  404.521653] wave600_wifi 0000:00:12.0 phy1-ap1: left promiscuous mode
+[  404.611495] wave600_wifi 0000:00:12.0 phy1-ap1: entered allmulticast mode
+[  404.612772] wave600_wifi 0000:00:12.0 phy1-ap1: entered promiscuous mode
+[  405.010360] wave600_wifi 0000:00:12.0: Radio 1 VAP 1 start_ap: SSID 'Bureau' band 5GHz channel 36 (low 36, idx 0) width 2
+[  405.013603] wave600_wifi 0000:00:12.0: Radio 1 WMM / EDCA parameters set (VAP transmit queues activated)
+[  405.014709] wave600_wifi 0000:00:12.0: Radio 1 TS_VAP_CONFIGURE (0x0465): BA=1 AMSDU=1 win=64
+[  405.015766] wave600_wifi 0000:00:12.0: Radio 1 AP started on phy1-ap1 (VAP 1, 5GHz, channel 36)

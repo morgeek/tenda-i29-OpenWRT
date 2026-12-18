@@ -437,7 +437,16 @@ change by change, against our tree with patches 0001-0004. Nothing of it was run
 associated. Our driver sends that request whenever the TX power changes, with any number of dB, and `i29-thermal` lowers
 the TX power precisely when it is hot, that is with clients connected. Whether the i29's firmware (6.1.1.72) has the same
 fault is unknown, and neither the fake firmware nor the simulated chip can show it. **On the first start from RAM with
-Wi-Fi: `iw phy phy0 set txpower limit 1000` with a phone connected, and watch whether the firmware restarts.** If it does,
-`i29-thermal` must cap another way before 6.12 is installed.
+Wi-Fi: `iw phy phy0 set txpower limit 1000` with a phone connected, and watch whether the firmware restarts.**
+
+**The way around it (2026-12-18).** Tenda's own `limitTemperature.sh` never changes the TX power: above 110 C it leaves one
+antenna per radio (`iw wlan0 iwlwav sCoCPower 0 1 1`), all of them again after 5 s at 105 C or less. Behind it is
+`MC_MAN_SET_ANTENNAS_REQ` (MaxLinear `mtlk_coc.c`), which the vendor driver's automatic power saving also sends all the time
+with stations connected. `i29-thermal` now does the same: one **transmit** antenna per radio (receiving stays on all of
+them, so the clients need not be told), through `iw phy X set antenna` with our driver (patch 0006 adds it), and the TX
+power only as a last resort. On the simulated chip: our driver switches both radios and back, the chip sees
+`MC_MAN_SET_ANTENNAS_REQ`. **Open for MaxLinear's driver (plan B):** its `mac80211` refuses `set antenna` on a running radio,
+and its CoC vendor command (the one behind `sCoCPower`, OUI `0xAC9A96`, subcommand 60) needs `iw-full` and still answers
+`EBUSY` on 6.12; so with plan B `i29-thermal` falls back to the TX power, through the vendor's own driver.
 
 Patch 0005: [`research/kernel-6.12/wave600-gen6b/0005-wave600-corrections-from-NexeliaWRT.patch`](../research/kernel-6.12/wave600-gen6b/0005-wave600-corrections-from-NexeliaWRT.patch).

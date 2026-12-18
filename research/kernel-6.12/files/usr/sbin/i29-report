@@ -4,9 +4,28 @@
 #   i29-report            prints it
 #   i29-report | nc ...   or copy /tmp/i29-report.txt, where it is kept too
 # MAC addresses, Wi-Fi names and keys are masked, so that it can be sent. Read it once before publishing it all the same.
+# How far did the Wi-Fi driver get, compared with Tenda's system? Give the file to the PC:
+#   python3 tools/compare_stock_wifi.py i29-report.txt     (first step not reached, PCIe and interrupt differences)
 mask() { sed -E -e 's/(([0-9a-fA-F]{2}:){3})([0-9a-fA-F]{2}:){2}[0-9a-fA-F]{2}/\1xx:xx:xx/g' -e 's/((ssid|SSID|key|psk|password)[^ =:]*[ =:]+).*/\1(masked)/'; }
 part() { echo; echo "===== $*"; }
 show() { for f in "$@"; do [ -r "$f" ] && echo "$f: $(tr '\000' ' ' < "$f" 2>/dev/null | head -c 400)"; done; }
+# PCI devices in the layout of tests/fixtures/stock-wifi-2026-12-17/pci.txt, which tools/compare_stock_wifi.py reads.
+pcidump() {
+	for d in /sys/bus/pci/devices/*; do
+		[ -d "$d" ] || continue
+		echo "##### $d"
+		for f in vendor device class subsystem_vendor subsystem_device irq enable msi_bus; do echo "$f:"; cat "$d/$f" 2>/dev/null; done
+		echo "resource:"; cat "$d/resource" 2>/dev/null
+		echo "driver:"; readlink "$d/driver" 2>/dev/null
+		echo "##### $d/config"
+		if command -v hexdump >/dev/null 2>&1; then hexdump -C "$d/config" 2>&1; else od -A x -t x1 "$d/config" 2>&1; fi
+	done
+}
+# The Wi-Fi interrupt lines: by name, and by the IRQ number of every Intel (8086) PCI device.
+wifiirq() {
+	irqs=; for d in /sys/bus/pci/devices/*; do [ "$(cat "$d/vendor" 2>/dev/null)" = 0x8086 ] && irqs="$irqs|^ *$(cat "$d/irq" 2>/dev/null):"; done
+	grep -iE "mtlk|wave600|pcie|wlan$irqs" /proc/interrupts
+}
 report() {
 	part "system"; cat /proc/version; cat /tmp/sysinfo/board_name 2>/dev/null; sed -n 's/^DISTRIB_\(RELEASE\|REVISION\)=//p' /etc/openwrt_release; uptime; cat /proc/cmdline
 	part "processor and memory"; grep -E 'system type|cpu model|processor|ASEs' /proc/cpuinfo; cat /proc/meminfo | head -n 8; cat /proc/interrupts
@@ -14,6 +33,9 @@ report() {
 	n=$(sed -n 's/^\(mtd[0-9]*\):.*"uboot"$/\1/p' /proc/mtd); [ -n "$n" ] && sha256sum "/dev/${n}ro" 2>/dev/null || sha256sum "/dev/$n" 2>/dev/null
 	part "Ethernet"; for i in /sys/class/net/*; do echo "${i##*/} carrier=$(cat "$i/carrier" 2>/dev/null) speed=$(cat "$i/speed" 2>/dev/null) state=$(cat "$i/operstate") rx=$(cat "$i/statistics/rx_packets") tx=$(cat "$i/statistics/tx_packets") err=$(cat "$i/statistics/rx_errors")/$(cat "$i/statistics/tx_errors")"; done; ip addr; ip route
 	part "PCI and Wi-Fi"; show /sys/bus/pci/devices/*/vendor /sys/bus/pci/devices/*/device; ls -l /lib/firmware | grep -iE 'gen6|cal_|PSD'; iw dev 2>&1; iw phy 2>/dev/null | grep -E 'Wiphy|MHz \[|antenn' | head -n 70; iw reg get 2>/dev/null | head -n 12; wifi status 2>/dev/null | grep -E '"(up|pending|retry_setup_failed)"'
+	pcidump
+	echo "## first"; wifiirq; sleep 10; echo "## 10 s later"; wifiirq
+	echo "-- Wi-Fi lines of the kernel log"; dmesg | grep -iE 'wave600|mtlk|wlan|pcie|CHI|PSD|firmware|calib'
 	part "temperatures, watchdog, LEDs"; for h in /sys/class/hwmon/hwmon*; do show "$h/name" "$h/temp1_input" "$h/temp2_input"; done; show /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp; dmesg | grep -i 'wdt\|watchdog'; ls /sys/class/leds
 	part "modules, with their addresses (for tools/decode_oops.py)"; cat /proc/modules
 	part "programs"; ps w | grep -v '\['; ubus list 2>/dev/null | tr '\n' ' '; echo

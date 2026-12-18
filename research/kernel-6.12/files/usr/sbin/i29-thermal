@@ -1,9 +1,15 @@
 #!/bin/sh
-# i29-thermal: Wi-Fi thermal guard of the Linux 6.12 image, in place of the stock
-# /sbin/limitTemperature.sh (which watched `iw wlan0 iwlwav gPVT` and cut the TX power at 105-110 C).
+# i29-thermal: Wi-Fi thermal guard of the Linux 6.12 image, in place of the stock /sbin/limitTemperature.sh, which watched
+# `iw wlan0 iwlwav gPVT` and above 110 C left one antenna per radio (`iwlwav sCoCPower 0 1 1`), all of them again after
+# 5 s at 105 C or less. It never changed the TX power.
 # Reads the wave600 hwmon sensors (radios) and grx500 (processor). At HIGH C or more on a radio, or SOC_HIGH C on the
-# processor (the stock kernel starts to slow down there), caps every Wi-Fi radio at CAP dBm; below LOW and SOC_LOW C,
-# gives the radios back their configured power (uci wireless.radioN.txpower, else driver default).
+# processor (the stock kernel starts to slow down there), each radio transmits on one antenna; below LOW and SOC_LOW C,
+# on all of them again. Receiving stays on all antennas, so the clients need not be told.
+#   wave600_wifi (plan A, patch 0006): `iw phy X set antenna`. MaxLinear's driver (plan B), whose mac80211 refuses that on
+#   a running radio: its CoC command, the one behind Tenda's sCoCPower (vendor OUI 0xAC9A96, SET_COC_POWER_MODE = 60). It
+#   needs iw-full and answered EBUSY on the simulated chip (2026-12-18): with plan B the TX power is the way for now.
+#   Neither: the TX power at CAP dBm, as before. NexeliaWRT saw a TX power change with a station connected make the AX50
+#   firmware assert (docs/WAV600_GEN6B_STUDY.md section 10): last resort only. I29_THERMAL_METHOD=txpower forces it.
 # Processor at SOC_HIGH C or more: the CPU is also held at 150 MHz (scaling_max_freq), as the passive trip point of the
 # stock kernel; back to 800 MHz below SOC_LOW C. Only when the kernel offers CPU frequency (grx500-cpufreq).
 #   i29-thermal          run forever (procd service)
@@ -15,8 +21,11 @@ SOC_HIGH=${I29_THERMAL_SOC_HIGH:-115}
 SOC_LOW=${I29_THERMAL_SOC_LOW:-110}
 CAP=${I29_THERMAL_CAP_DBM:-10}
 PERIOD=${I29_THERMAL_PERIOD:-10}
+METHOD=${I29_THERMAL_METHOD:-antennas}
 SYS=${I29_SYSROOT:-}
 STATE=/tmp/i29-thermal.state
+COC_OUI=0xac9a96
+COC_SET=0x3c
 
 hottest() { # $1 = sensor name
 	max=""
@@ -50,17 +59,66 @@ configured() {
 	uci -q get "wireless.$r.txpower"
 }
 
-set_power() { # $1 = capped | normal
-	for p in $(phys); do
-		if [ "$1" = capped ]; then
-			iw phy "$p" set txpower limit $((CAP * 100)) 2>/dev/null
+txpower() { # $1 = phy, $2 = capped | normal
+	if [ "$2" = capped ]; then
+		iw phy "$1" set txpower limit $((CAP * 100)) 2>/dev/null
+	else
+		c=$(configured "$1")
+		if [ -n "$c" ]; then
+			iw phy "$1" set txpower limit $((c * 100)) 2>/dev/null
 		else
-			c=$(configured "$p")
-			if [ -n "$c" ]; then
-				iw phy "$p" set txpower limit $((c * 100)) 2>/dev/null
-			else
-				iw phy "$p" set txpower auto 2>/dev/null
-			fi
+			iw phy "$1" set txpower auto 2>/dev/null
+		fi
+	fi
+}
+
+# Antennas the driver offers, as a mask (empty when it says nothing)
+available() { iw phy "$1" info 2>/dev/null | sed -n 's/.*Available Antennas: TX \(0x[0-9a-fA-F]*\).*/\1/p' | head -n 1; }
+
+# First interface of a phy, for a vendor command
+iface() { iw dev 2>/dev/null | awk -v p="phy#${1#phy}" '$1 ~ /^phy#/ { cur = $1 } $1 == "Interface" && cur == p { print $2; exit }'; }
+
+# Three integers as `iw vendor send` bytes, in the order of the i29's CPU (big-endian MIPS)
+ints() { for v in "$@"; do printf ' 0x00 0x00 0x00 0x%02x' "$v"; done; }
+
+antennas() { # $1 = phy, $2 = capped | normal; fails when the driver has no way to do it
+	a=$(available "$1")
+	if [ -n "$a" ] && [ "$((a))" -ne 0 ]; then
+		if [ "$2" = capped ]; then
+			iw phy "$1" set antenna "$(printf '0x%x' $((a & -a)))" "$a" 2>/dev/null && return 0
+		else
+			iw phy "$1" set antenna all 2>/dev/null && return 0
+		fi
+	fi
+	i=$(iface "$1")
+	[ -n "$i" ] || return 1
+	# auto mode off, TX antennas, RX antennas; the i29 has two antennas per band
+	if [ "$2" = capped ]; then
+		# shellcheck disable=SC2046
+		iw dev "$i" vendor send $COC_OUI $COC_SET $(ints 0 1 2) >/dev/null 2>&1
+	else
+		# shellcheck disable=SC2046
+		iw dev "$i" vendor send $COC_OUI $COC_SET $(ints 0 2 2) >/dev/null 2>&1
+	fi
+}
+
+set_power() { # $1 = capped | normal. /tmp/i29-thermal.<phy> keeps how each phy was capped, to undo it the same way
+	for p in $(phys); do
+		how=txpower
+		if [ "$1" = normal ]; then
+			how=$(cat "/tmp/i29-thermal.$p" 2>/dev/null)
+			[ -n "$how" ] || continue
+		elif [ "$METHOD" = antennas ] && antennas "$p" capped; then
+			how=antennas
+		elif [ "$METHOD" = antennas ]; then
+			logger -t i29-thermal "$p: no way to switch antennas off, TX power capped instead"
+		fi
+		if [ "$1" = capped ]; then
+			[ "$how" = txpower ] && txpower "$p" capped
+			echo "$how" > "/tmp/i29-thermal.$p"
+		else
+			if [ "$how" = antennas ]; then antennas "$p" normal; else txpower "$p" normal; fi
+			rm -f "/tmp/i29-thermal.$p"
 		fi
 	done
 }
@@ -68,7 +126,7 @@ set_power() { # $1 = capped | normal
 apply() { # $1 = capped | normal
 	set_power "$1"
 	echo "$1" > "$STATE"
-	logger -t i29-thermal "Wi-Fi TX power $1 (hottest radio ${T:--} C, processor ${S:--} C; cap at ${HIGH}/${SOC_HIGH} C, back below ${LOW}/${SOC_LOW} C)"
+	logger -t i29-thermal "Wi-Fi $1 (hottest radio ${T:--} C, processor ${S:--} C; cap at ${HIGH}/${SOC_HIGH} C, back below ${LOW}/${SOC_LOW} C)"
 }
 
 check() {

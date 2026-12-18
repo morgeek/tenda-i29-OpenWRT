@@ -24,7 +24,7 @@ MEASURES = (("montee_s", "`wifi up` to two access points started", "s", 1),
             ("fuite_kB", "change after rename, removal and 3 restarts", "MB", 1e3))
 
 
-def verdict(console, wave):
+def verdict(console, wave, name=""):
     m = {k: int(v) for k, v in re.findall(r"\b(\w+)=(-?\d+)", " ".join(re.findall(r"MESURE (.*)", console)))}
     joined = re.findall(r"station: end of the list, (\d+) network", wave)
     faults = []
@@ -38,6 +38,13 @@ def verdict(console, wave):
     warn = [line for line in console.splitlines() if KERNEL_FAULTS.search(line)]
     if warn:
         faults.append("%d kernel warning line(s), first: %s" % (len(warn), warn[0].strip()))
+    # The thermal guard must switch antennas with our driver (plan A, patch 0006). MaxLinear's (plan B) answers EBUSY to
+    # its CoC vendor command on 6.12 (2026-12-18, not understood yet), so i29-thermal falls back to the TX power there:
+    # reported in the measures, not a fault.
+    if "=== THERMAL" in console and m.get("antennes_restees", 1) != 0:
+        faults.append("thermal guard: %d radio(s) not back to all antennas when cool" % m.get("antennes_restees", -1))
+    if "=== THERMAL" in console and not name.endswith("B") and m.get("antennes", 0) < 2:
+        faults.append("thermal guard: %d of 2 radios on one antenna when hot" % m.get("antennes", 0))
     if m.get("ap_enabled", 0) < 2:
         faults.append("%d access point(s) started of 2 radios" % m.get("ap_enabled", 0))
     return {"ok": not faults, "faults": faults, "measures": m, "joined": int(joined[-1]) if joined else 0}
@@ -64,7 +71,7 @@ def main():
         return 0
     console = open(sys.argv[1], encoding="utf-8", errors="replace").read().replace("\r", "")
     wave = open(sys.argv[2], encoding="utf-8", errors="replace").read() if os.path.exists(sys.argv[2]) else ""
-    v = verdict(console, wave)
+    v = verdict(console, wave, sys.argv[3])
     with open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), sys.argv[3] + ".json"), "w") as fh:
         json.dump(v, fh, indent=1)
     print("%s: %s" % (sys.argv[3], "pass" if v["ok"] else "FAIL"))

@@ -48,6 +48,11 @@ drivers pass; plan A without the wait between two releases, or with the upper pr
 The wait only catches a missing sleep, not a shorter one: with `HZ=100` (the i29's kernel too) `msleep(2)` already lasts
 about 20 ms.
 
+**The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at
+112 C, then 100 C. With plan A `i29-thermal` must switch each radio to one transmit antenna and back, the chip seeing
+`MC_MAN_SET_ANTENNAS_REQ`, never a TX power change. Plan B may fall back to the TX power (its CoC vendor command answers
+`EBUSY` on 6.12, open): reported as `antennes=0`, not a fault; both plans must come back to all antennas.
+
 **Without the i29's antenna tables.** The CI has neither the i29's `PSD.bin` nor its `ProgModel` files. The synthetic
 `PSD.bin` holds the platform block of the chip and board (chip `0x0910`, the synthetic calibration's board `0x61`/`E`,
 bands, antenna masks) and the two tables plan B cannot do without, both found by the first runs of 2026-12-18:

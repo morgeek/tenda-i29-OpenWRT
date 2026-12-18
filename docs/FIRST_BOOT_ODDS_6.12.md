@@ -27,7 +27,11 @@ Done since, 2026-12-18: **W1** in the simulated chip (`iwlwav/vm/wave600b.c`), w
 the vendor's (secure unlock before each processor control write; lower 0, lower 1, upper; firmware copied; 20 ms between
 releases): both drivers pass, a driver changed on purpose fails. **T42**: three corrections of NexeliaWRT in patch 0005, and
 one risk found (TX power change with a station connected, [study §10](WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
-Still open: W5 (comparison tool), W7.
+**W5**: `tools/compare_stock_wifi.py` takes an `i29-report` of 6.12 and prints the first step of Tenda's Wi-Fi start that
+our log does not reach, and the PCIe and interrupt differences; `i29-report` now dumps the PCI configuration space and
+the Wi-Fi interrupt twice. Checked on the stock log and on the real plan A log of the simulated chip. **Thermal guard**:
+`i29-thermal` cools as Tenda does (one transmit antenna per radio), not by a TX power change that may crash the firmware.
+Still open: W7.
 
 ## 0. Where we start
 

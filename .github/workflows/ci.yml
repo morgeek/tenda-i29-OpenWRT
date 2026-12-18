@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -83,6 +83,7 @@ jobs:
           python3 tests/test_ram_trial.py
           python3 tests/test_leds.py
           python3 tests/test_hwtest.py
+          python3 tests/test_compare_stock_wifi.py
           python3 tests/test_tftp_serve.py
           python3 tests/test_i29_wifi_fw.py
           python3 tests/test_prepare_install.py

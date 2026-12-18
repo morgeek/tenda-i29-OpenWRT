@@ -76,7 +76,8 @@ Tests: [`mock/`](mock/README.md).
 - 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127. Since patch 0005 (from
   NexeliaWRT, T42) the 33rd is refused and removed from the firmware again; before, the firmware served it with no host entry.
 - **Changing the TX power while a station is connected** made the AX50's firmware assert (NexeliaWRT). Not known for the i29's
-  firmware; `i29-thermal` does exactly that when it is hot. To check on the first start from RAM
+  firmware. `i29-thermal` no longer does it: it switches transmit antennas off instead, as Tenda's thermal script, through
+  `set_antenna` (patch 0006). To check on the first start from RAM anyway
   ([study §10](../../../docs/WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
 - **Changing the country while an AP runs** sends SET_TPC_CONFIG to a beaconing radio, which the authors of the driver report as a
   crash of the LM core. Original behaviour (`wave600_set_country`), reproduced on the fake firmware with `iw reg set US`. Until it is

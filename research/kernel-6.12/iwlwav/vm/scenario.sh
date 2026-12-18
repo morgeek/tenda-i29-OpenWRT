@@ -64,6 +64,26 @@ grep -E "^(mtlk|mac80211|cfg80211|compat|mtlkroot|wave600_wifi|no_switch) " /pro
 echo "MESURE slab_kB=$(mem Slab)"
 
 state "after the first start"
+
+# The thermal guard (i29-thermal), as Tenda's limitTemperature.sh: one transmit antenna per radio when a radio is hot, all
+# of them again once it has cooled, on the real drivers and the simulated chip. A radio sensor made up at 112 C, then 100 C.
+echo "=== THERMAL"
+/etc/init.d/i29-thermal stop 2>/dev/null
+H=/tmp/hot
+mkdir -p $H/sys/class/hwmon/hwmon0
+echo wave600 > $H/sys/class/hwmon/hwmon0/name
+ln -s /sys/class/ieee80211 $H/sys/class/ieee80211
+echo 112000 > $H/sys/class/hwmon/hwmon0/temp1_input
+I29_SYSROOT=$H i29-thermal --once
+n=$(grep -l antennas /tmp/i29-thermal.phy* 2>/dev/null | wc -l)
+iw phy | grep -E "Wiphy|Configured Antennas"
+sleep 5
+echo 100000 > $H/sys/class/hwmon/hwmon0/temp1_input
+I29_SYSROOT=$H i29-thermal --once
+left=$(ls /tmp/i29-thermal.phy* 2>/dev/null | wc -l)
+echo "MESURE antennes=$n antennes_restees=$left"
+logread | grep i29-thermal | tail -n 4
+sleep 5
 uci set wireless.radio0_1.ssid=Maison2; uci commit; wifi reload; sleep 25
 state "renamed"; iw dev | grep -E "Interface|ssid|addr"
 uci set wireless.radio0_1.disabled=1; uci commit; wifi reload; sleep 25

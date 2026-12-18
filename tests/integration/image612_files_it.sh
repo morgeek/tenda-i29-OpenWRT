@@ -3,7 +3,8 @@
 # (real uci and BusyBox ash):
 #  1. i29-wifi-compat gives the stock section names to a Wi-Fi config written by OpenWrt, with the
 #     two radios in the "wrong" order, and changes nothing on a second run.
-#  2. i29-thermal caps the TX power at 110 C and gives the configured power back below 105 C; holds the CPU at 150 MHz
+#  2. i29-thermal leaves one transmit antenna per radio at 110 C (TX power only as a last resort), all again below 105 C;
+#     holds the CPU at 150 MHz
 #     with the processor at 115 C, back to 800 MHz below 110 C.
 #  3. i29-cpufreq applies the CPU profile of /pro/, and does nothing without one.
 # Usage: docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
@@ -70,33 +71,51 @@ SYS=/tmp/sys
 mkdir -p "$SYS/sys/class/hwmon/hwmon0" "$SYS/sys/class/hwmon/hwmon1" "$SYS/sys/class/ieee80211/phy0" "$SYS/sys/class/ieee80211/phy1" /tmp/bin
 echo wave600 > "$SYS/sys/class/hwmon/hwmon0/name"
 echo wave600 > "$SYS/sys/class/hwmon/hwmon1/name"
+# phy0 offers antennas (wave600_wifi with patch 0006); phy1 does not and has the interface wlan2 (MaxLinear's driver)
 cat > /tmp/bin/iw <<'EOF'
 #!/bin/sh
 echo "iw $*" >> /tmp/iw.log
 [ "$1 $2 $3" = "phy phy1 info" ] && echo "			* 5180.0 MHz [36] (23.0 dBm)"
-[ "$1 $2 $3" = "phy phy0 info" ] && echo "			* 2462.0 MHz [11] (20.0 dBm)"
+[ "$1 $2 $3" = "phy phy0 info" ] && { echo "			* 2462.0 MHz [11] (20.0 dBm)"; [ -n "$IW_NO_ANT" ] || echo "	Available Antennas: TX 0x5 RX 0x5"; }
+[ "$*" = dev ] && [ -z "$IW_NO_DEV" ] && printf 'phy#0\n\tInterface phy0-ap0\nphy#1\n\tInterface wlan2\n'
+case "$*" in *"set antenna"*) [ -n "$IW_NO_ANT" ] && exit 1 ;; esac
 exit 0
 EOF
 chmod 755 /tmp/bin/iw
 uci set wireless.radio1.txpower=20 && uci commit wireless	# 5 GHz: user limit; 2.4 GHz: 14 from above
 th() { PATH=/tmp/bin:$PATH I29_SYSROOT=$SYS sh "$F/usr/sbin/i29-thermal" --once; }
-rm -f /tmp/i29-thermal.state /tmp/iw.log
+V1="dev wlan2 vendor send 0xac9a96 0x3c 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x00 0x00 0x00 0x02"
+V2="dev wlan2 vendor send 0xac9a96 0x3c 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x02 0x00 0x00 0x00 0x02"
+capped_ant() { grep -q "phy phy0 set antenna 0x1 0x5" /tmp/iw.log && grep -qx "iw $V1" /tmp/iw.log && ! grep -q txpower /tmp/iw.log; }
+rm -f /tmp/i29-thermal.state /tmp/i29-thermal.phy0 /tmp/i29-thermal.phy1 /tmp/iw.log
 echo 98000 > "$SYS/sys/class/hwmon/hwmon0/temp1_input"; echo 101000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
 [ "$(th)" = "101 normal" ] && [ ! -s /tmp/iw.log ] && ok "101 C: nothing done" || ko "101 C"
 echo 110000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
-[ "$(th)" = "110 capped" ] && grep -q "phy phy0 set txpower limit 1000" /tmp/iw.log && grep -q "phy phy1 set txpower limit 1000" /tmp/iw.log && ok "110 C: both radios capped at 10 dBm" || ko "110 C"
+[ "$(th)" = "110 capped" ] && capped_ant && ok "110 C: one transmit antenna per radio (phy0 through cfg80211, phy1 through the CoC vendor command), TX power untouched" || ko "110 C"
 : > /tmp/iw.log
 echo 106000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
-[ "$(th)" = "106 capped" ] && [ "$(grep -c "set txpower limit 1000" /tmp/iw.log)" = 2 ] && ! grep -v " info$" /tmp/iw.log | grep -qv "limit 1000" && ok "106 C: stays capped (hysteresis), cap set again in case the Wi-Fi restarted" || ko "106 C"
+[ "$(th)" = "106 capped" ] && capped_ant && ok "106 C: stays capped (hysteresis), antennas set again in case the Wi-Fi restarted" || ko "106 C"
+: > /tmp/iw.log
 echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
-[ "$(th)" = "104 normal" ] && grep -q "phy phy1 set txpower limit 2000" /tmp/iw.log && grep -q "phy phy0 set txpower limit 1400" /tmp/iw.log && ok "104 C: configured power back (20 and 14 dBm)" || ko "104 C"
+[ "$(th)" = "104 normal" ] && grep -q "phy phy0 set antenna all" /tmp/iw.log && grep -qx "iw $V2" /tmp/iw.log && ! grep -q txpower /tmp/iw.log && ok "104 C: all antennas again, TX power untouched" || ko "104 C"
+: > /tmp/iw.log
+echo 110000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
+[ "$(PATH=/tmp/bin:$PATH I29_SYSROOT=$SYS I29_THERMAL_METHOD=txpower sh "$F/usr/sbin/i29-thermal" --once)" = "110 capped" ] && grep -q "phy phy0 set txpower limit 1000" /tmp/iw.log && grep -q "phy phy1 set txpower limit 1000" /tmp/iw.log && ! grep -q antenna /tmp/iw.log && ok "I29_THERMAL_METHOD=txpower: both radios capped at 10 dBm" || ko "txpower method"
+: > /tmp/iw.log
+echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
+[ "$(th)" = "104 normal" ] && grep -q "phy phy1 set txpower limit 2000" /tmp/iw.log && grep -q "phy phy0 set txpower limit 1400" /tmp/iw.log && ! grep -q antenna /tmp/iw.log && ok "undone the way it was capped: configured power back (20 and 14 dBm)" || ko "txpower back"
+: > /tmp/iw.log
+echo 110000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
+[ "$(PATH=/tmp/bin:$PATH IW_NO_ANT=1 IW_NO_DEV=1 I29_SYSROOT=$SYS sh "$F/usr/sbin/i29-thermal" --once)" = "110 capped" ] && grep -q "phy phy0 set txpower limit 1000" /tmp/iw.log && ok "a driver with no antenna control: TX power capped instead, as a last resort" || ko "fallback"
+echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"; PATH=/tmp/bin:$PATH IW_NO_ANT=1 IW_NO_DEV=1 I29_SYSROOT=$SYS sh "$F/usr/sbin/i29-thermal" --once >/dev/null
+: > /tmp/iw.log
 mkdir -p "$SYS/sys/class/hwmon/hwmon2"; echo grx500 > "$SYS/sys/class/hwmon/hwmon2/name"
 CF=$SYS/sys/devices/system/cpu/cpu0/cpufreq; mkdir -p "$CF"; echo 800000 > "$CF/scaling_max_freq"
 : > /tmp/iw.log
 echo 114000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
 [ "$(th)" = "104 normal" ] && [ ! -s /tmp/iw.log ] && ok "processor at 114 C: nothing done" || ko "processor at 114 C"
 echo 115000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
-[ "$(th)" = "104 capped" ] && grep -q "phy phy0 set txpower limit 1000" /tmp/iw.log && [ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "processor at 115 C: radios capped, CPU held at 150 MHz" || ko "processor at 115 C"
+[ "$(th)" = "104 capped" ] && capped_ant && [ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "processor at 115 C: radios on one transmit antenna, CPU held at 150 MHz" || ko "processor at 115 C"
 echo 111000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
 [ "$(th)" = "104 capped" ] && [ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "processor at 111 C: stays capped, CPU still at 150 MHz" || ko "processor at 111 C"
 echo 109000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
