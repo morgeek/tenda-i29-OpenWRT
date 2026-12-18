@@ -17,6 +17,10 @@ or env flag is needed, and the path never writes below flash offset `0x100000` (
 `ubootconfigA/B`, `calibration` are safe). It therefore recovers from any bad kernel or rootfs,
 including one that hangs, as long as `mtd1` and the environment are intact.
 
+> **Update 2026-12-18 evening:** the handshake is **proven on the device**: with the Mac on LAN1, U-Boot answered the type 1
+> request at power-on (`0x5151`, type `0x0d`, "TENDA_UPGRADE"), then waited until a manual power cycle; nothing written.
+> The full transfer is still to do. See [`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1).
+
 G2 should only be declared **held** after the live confirmation of [§ Next steps](#next-steps)
 (handshake answered on the **LAN1 port `eth0_4`**, and a full transfer of a known-good factory
 image). Update 2026-12-14 evening: see [§ Live test and emulation](#live-test-and-emulation-2026-12-14):

@@ -21,7 +21,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | 8 | **Both Wi-Fi bands work from RAM**: a phone connected to each for an hour, with Internet. Otherwise the installation takes away the Wi-Fi of the house and brings nothing | Second start | |
 | 9 | The rescue system started from RAM, and **SSH answered at `192.168.2.1`** | Part 6 | |
 | 10 | The watchdog restarted a frozen system by itself | Part 5 | |
-| 11 | The reset button reads "pressed" when it is pressed | [Bench, part D](BENCH_TESTS_2026-12-19.md) | |
+| 11 | The reset button reads "pressed" when it is pressed | [Bench, part D](BENCH_TESTS_2026-12-19.md) | 2026-12-18, [results](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses) |
 | 12 | The processor stays under 100 °C after an hour of 6.12 | `i29-report` | |
 | 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | |
 

@@ -12,9 +12,9 @@ Raw outputs: [`tests/fixtures/stock-clock-2026-12-18/`](../tests/fixtures/stock-
 | 0 | Full backup | **READY**: `mtd0`-`mtd8` read twice, identical; `/overlay` checked by SHA-256. Kept on the Mac only (it holds secrets) |
 | 1 | Clock and temperature registers, read-only | Done. CGU `0x16200008` = `0x40403863` at 600 MHz |
 | 2 | CPU at 800, 600, 150, 800 MHz | **As the 6.12 driver expects** (details below). Governor and limits put back: `conservative` 600000-800000 |
-| 3 | Reset button | Not run (needs someone at the router) |
+| 3 | Reset button | Done the same evening: reads 0 when pressed ([bench results](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses)) |
 | 4 | `i29-install check` | **Not run**: the CI artifact `xrx500-6.12-i29-trim-research`, `FACTORY.bin` and `UNLOCKED.bin` were not on the Mac |
-| 5 | U-Boot on LAN1 | Not run (no cable on LAN1) |
+| 5 | U-Boot on LAN1 | Done the same evening: **U-Boot answered** the recovery request on LAN1 ([bench results](BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)) |
 | 6 | Switch reference (N7), `--mask` | Done, maintainer's OK given on 2026-12-18. Findings below |
 | 7 | Identification registers | Done at 16:40 (added to the list by `361ed77`). Two differences from the emulator's model, below |
 
