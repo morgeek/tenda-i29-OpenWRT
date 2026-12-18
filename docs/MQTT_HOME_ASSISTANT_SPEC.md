@@ -233,6 +233,10 @@ handle both systems):
   linked in, so it needs no library of the router. CI job `build-i29-mqttd-stock`, artifact `i29-mqttd-stock-mips_mips32`.
 - `config_backup` has no backend on the stock system (`i29-cfgbackup` is 6.12 only): the command answers
   `{"ok": false, "error": "no settings backup on this image"}`.
+- **Part of the Pro stack** (maintainer, 2026-12-18): `i29-mqttd_<ver>_mips_mips32.ipk` (binary + init script, no config
+  file so that an upgrade never erases the user's settings) is built with the Pro packages and goes into the upgrade
+  bundle; `deploy_pro_stack.sh` installs `bin/i29-mqttd` when present, and `overlay_guard.sh` counts it. MIPS build of
+  2026-12-18: 277,036 B uncompressed, static, no MIPS16.
 - While the serial console does not work, the link runs **in RAM only** (`tools/ram_trial.sh` block 7,
   [NO_UART_TESTS.md test 8](NO_UART_TESTS.md#test-8-mqtt-link-to-home-assistant-in-ram)); a restart removes it.
 

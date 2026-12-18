@@ -95,5 +95,44 @@ class TestBusyboxPayload(unittest.TestCase):
             self.assertNotIn(b"\r", data)  # init scripts must keep LF line endings
 
 
+class MqttdPackageTest(unittest.TestCase):
+    """i29-mqttd_*.ipk (static binary of tools/build_mqttd_stock.sh) in the Pro packages and upgrade bundle."""
+
+    def test_mqttd_ipk_and_bundle(self):
+        import struct
+        import subprocess
+        import tarfile
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            elf = bytearray(64)
+            elf[:6] = b"\x7fELF\x01\x02"
+            struct.pack_into(">H", elf, 18, 8)          # EM_MIPS
+            struct.pack_into(">I", elf, 36, 0x50001007)  # mips32, no MIPS16 bit
+            binp = os.path.join(tmp, "i29-mqttd")
+            open(binp, "wb").write(bytes(elf))
+            out = os.path.join(tmp, "dist")
+            subprocess.run([sys.executable, os.path.join(TOOLS, "build_packages.py"), "--out-dir", out,
+                            "--no-daemon", "--mqttd-bin", binp], check=True, capture_output=True)
+            ipks = [f for f in os.listdir(out) if f.startswith("i29-mqttd_")]
+            self.assertEqual(len(ipks), 1)
+            with tarfile.open(os.path.join(out, ipks[0])) as tf:
+                data = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"))
+                names = {m.name.lstrip("./"): m.mode for m in data.getmembers() if m.isfile()}
+            self.assertEqual(names.get("usr/sbin/i29-mqttd"), 0o755)
+            self.assertEqual(names.get("etc/init.d/i29-mqttd"), 0o755)
+            self.assertFalse(any(n.startswith("etc/config/") for n in names),
+                             "upgrade.sh extracts over /: a config in the package would erase the user's")
+            bundle = [f for f in os.listdir(out) if f.startswith("i29-pro-upgrade-")][0]
+            with tarfile.open(os.path.join(out, bundle)) as tf:
+                self.assertIn("i29-pro-upgrade/" + ipks[0], tf.getnames())
+                up = tf.extractfile("i29-pro-upgrade/upgrade.sh").read().decode()
+            self.assertIn("/etc/init.d/i29-mqttd restart", up)
+            # a non-MIPS binary is refused
+            open(binp, "wb").write(b"\x7fELF\x02\x01" + bytes(58))
+            p = subprocess.run([sys.executable, os.path.join(TOOLS, "build_packages.py"), "--out-dir", out,
+                                "--no-daemon", "--mqttd-bin", binp], capture_output=True)
+            self.assertNotEqual(p.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

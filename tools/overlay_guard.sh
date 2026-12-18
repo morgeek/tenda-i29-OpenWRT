@@ -84,9 +84,9 @@ cost_of_ipk() { # $1 = .ipk; prints its cost lines
 	rm -rf "${WORK:?}/stage" "${WORK:?}/data.tgz"
 }
 
-cost_of_i29prod() { # $1 = i29prod binary
+cost_of_i29prod() { # $1 = i29prod or i29-mqttd binary (same name in /usr/sbin)
 	mkdir -p "$WORK/stage/usr/sbin"
-	cp "$1" "$WORK/stage/usr/sbin/i29prod"
+	cp "$1" "$WORK/stage/usr/sbin/$(basename "$1")"
 	cost_of_tree "$WORK/stage"
 	rm -rf "${WORK:?}/stage"
 }
@@ -94,7 +94,7 @@ cost_of_i29prod() { # $1 = i29prod binary
 extra_one() { # $1 = .ipk or i29prod binary; counts it and says how much it takes
 	case "$1" in
 		*.ipk) cost_of_ipk "$1" > "$WORK/one" ;;
-		*/i29prod|i29prod) cost_of_i29prod "$1" > "$WORK/one" ;;
+		*/i29prod|i29prod|*/i29-mqttd|i29-mqttd) cost_of_i29prod "$1" > "$WORK/one" ;;
 		*) die "not a .ipk or an i29prod binary: $1" ;;
 	esac
 	cat "$WORK/one" >> "$WORK/cost"
@@ -128,6 +128,7 @@ cmd_check() {
 		n=$((n + 1))
 	done
 	[ -f "$base/bin/i29prod" ] && cost_of_i29prod "$base/bin/i29prod" >> "$WORK/cost"
+	[ -f "$base/bin/i29-mqttd" ] && cost_of_i29prod "$base/bin/i29-mqttd" >> "$WORK/cost"
 	cost_of_tree "$base/luci-app-i29-pro" >> "$WORK/cost"
 
 	# Extra packages installed on top of the Pro stack (M6, CI artifacts): each one is counted and shown,
