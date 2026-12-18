@@ -13,6 +13,7 @@ of the home network).
 | D | Reset button, short presses | **Reads 0 when pressed**, as verdict 3 of [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md) said |
 | C | U-Boot on LAN1, listening only | No frame before Linux. Expected: U-Boot only answers |
 | C | U-Boot on LAN1, with the recovery request | **U-Boot answered.** Gate G2's handshake is proven on the device |
+| C | Full file over LAN1, `tenda_restore.py rehearse` | **Passed**: the whole 10.96 MB factory file fits in the window, **5.2 s of 15**. Nothing written |
 | B | Serial console on `J1` | Not done (needs soldering) |
 | D | 8 s press (factory reset) | Not done (optional) |
 
@@ -46,6 +47,14 @@ Mac on LAN1, LAN0 on the injector (PoE), the injector's power cut 10 s then rest
    No data frame (EtherType `0x5252`) was sent. The i29 then stayed in U-Boot, off the network (SSH: host down), as [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) predicted. A manual power cycle at about 20:00 gave a normal start: up at 20:01, both sockets at 1 Gb/s, `/overlay` intact, both Wi-Fi radios up, `/pro/` answering 200.
 
 **What this proves:** U-Boot's Tenda upgrade listener runs on LAN1 (`eth0_4`) at power-on, without the serial console, and a request alone does nothing to the flash. **What it does not:** a full transfer and write of an image (condition 4 of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)). G2 is not "held" until that is done once with the factory image.
+
+### Rehearsal of the full transfer (19:16)
+
+`sudo python3 -I tools/tenda_restore.py rehearse en13 "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin" --mac 58:d9:d5:ae:1a:20`, started before the power cut, then a manual power cycle. The tool printed `REHEARSAL PASSED: the whole file fits in the window (5.2 s of 15). Nothing was written.` First run of the tool on the real board and on macOS.
+
+The i29 runs the maintainer's own modified image, which must **not** be replaced by the factory one; the factory file was used only because `rehearse` stops before the last piece. Checked after the restart: `uboot`, `ubootconfigA/B`, `calibration`, `kernel` and `res` read back byte-identical to the 16:31 backup; the `rootfs` squashfs is unchanged (one 64 KiB block of the JFFS2 area after it differs, ordinary activity); `rootfs_data` differs, as a live overlay does. Links 1 Gb/s, both radios up, `/pro/` 200.
+
+Not tested: `write` (the erase and the last piece). It stays out of scope.
 
 ## Fixed during the session
 
