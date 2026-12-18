@@ -85,7 +85,7 @@ start)
 	i29_connect
 	remote_watcher | i29 "cat > $WATCH.sh"
 	i29 "if [ -f $WATCH.pid ] && kill -0 \$(cat $WATCH.pid) 2>/dev/null; then echo 'already running'; exit 1; fi
-	     nohup sh $WATCH.sh $secs > $WATCH.log 2>&1 < /dev/null & echo \$! > $WATCH.pid; echo started pid \$(cat $WATCH.pid)"
+	     (trap '' HUP; exec sh $WATCH.sh $secs) > $WATCH.log 2>&1 < /dev/null & echo \$! > $WATCH.pid; echo started pid \$(cat $WATCH.pid)"
 	note "watcher runs for $secs s on the router; it keeps going without SSH. Later: $0 fetch"
 	;;
 fetch)

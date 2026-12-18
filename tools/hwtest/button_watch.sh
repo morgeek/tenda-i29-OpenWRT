@@ -66,7 +66,7 @@ start)
 	i29_connect
 	{ remote_read; remote_loop; } | i29 "cat > $REC.sh"
 	i29 "if [ -f $REC.pid ] && kill -0 \$(cat $REC.pid) 2>/dev/null; then echo 'already running'; exit 1; fi
-	     nohup sh $REC.sh $secs > $REC.log 2>&1 < /dev/null & echo \$! > $REC.pid; echo started pid \$(cat $REC.pid)"
+	     (trap '' HUP; exec sh $REC.sh $secs) > $REC.log 2>&1 < /dev/null & echo \$! > $REC.pid; echo started pid \$(cat $REC.pid)"
 	note "recording for $secs s. Press the button 1 to 2 s, release, wait 5 s, press 1 to 2 s again. NEVER 8 s."
 	;;
 fetch)
