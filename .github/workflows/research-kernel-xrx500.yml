@@ -414,8 +414,6 @@ jobs:
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
       - name: Gate - both Wi-Fi drivers on a simulated i29 chip, whole system (four networks joined, no fault)
-        # First runs in CI (2026-12-18): a failure is reported but does not stop the steps below. To become blocking.
-        continue-on-error: true
         run: |
           # T43, docs/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
           # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
