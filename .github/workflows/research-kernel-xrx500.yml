@@ -391,6 +391,19 @@ jobs:
           { echo; echo "## The kernel's first steps, from U-Boot's jump (emulated processor)"; echo; echo '```'; cat "$RUNNER_TEMP/start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 kernel start (emulated)::$(grep '^RESULT' "$RUNNER_TEMP/start.txt")"
 
+      - name: Gate - the debug RAM test image (K5, S4) is built, loaded by the real U-Boot and starts like the RAM test image
+        run: |
+          # Same programs as the RAM test image; kernel with names, hang detectors, serial SysRq and ramoops (debug/config-debug)
+          sh i29/research/kernel-6.12/debug/build.sh port "$RUNNER_TEMP/dbg"
+          set -o pipefail
+          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" --ram-only | tee "$RUNNER_TEMP/dbg-uboot.txt"
+          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" | tee "$RUNNER_TEMP/dbg-start.txt"
+          { echo; echo "## Debug RAM test image"; echo; echo '```'; grep -E '^(===|  (ok|FAIL)|RESULT|ALL OK)' "$RUNNER_TEMP/dbg-uboot.txt" "$RUNNER_TEMP/dbg-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "nomap non-reusable ramoops@27f00000" "$RUNNER_TEMP/dbg-start.txt" || { echo "::error::the debug image does not reserve its ramoops area"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/images/debug"
+          cp "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" "$RUNNER_TEMP/images/debug/"
+          echo "::notice title=i29 debug RAM image::$(stat -c %s "$RUNNER_TEMP/dbg/i29-ram-debug.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/dbg-start.txt")"
+
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)

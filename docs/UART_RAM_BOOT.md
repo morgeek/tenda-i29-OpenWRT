@@ -129,6 +129,18 @@ A start that fails is worth as much as one that works, if it says where. Each tr
 | 3. Without Wi-Fi and Ethernet | If it now starts: the Ethernet drivers. The console is enough to test flash, temperatures and watchdog |
 | 4. One processor core | If it now starts: the start of the other cores, or an interrupt sent to the wrong one |
 
+**The debug image**, `i29-ram-debug.bin` in the folder `debug/` of the same CI artifact ([K5, S4](FIRST_BOOT_ODDS_6.12.md)):
+the same programs, a kernel that names its own functions in a crash report, reports a processor stuck for 20 s or a task
+blocked for 30 s with its stack, and keeps the console of the previous start. Copy it as `~/i29-tftp/i29-ram.bin` and
+type the same commands. Use it for any try that hangs or restarts without a readable reason:
+
+- **It hangs, no message:** in `screen`, `Ctrl-A b` sends a BREAK, then one letter: `l` (where each processor is),
+  `t` (every task), `w` (blocked tasks). Do not type anything else after a BREAK: the next letter is a command.
+- **It restarted by itself** (panic, watchdog): ESC at U-Boot's countdown, load the debug image again, then
+  `cat /sys/fs/pstore/*`: the console and crash report of the start before. Only if nothing but U-Boot ran in
+  between: Tenda's system uses that memory, and a power cut empties it. That U-Boot leaves the area alone during these
+  commands is checked in the emulator; whether its start after a restart does is not known until the first try.
+
 The log must be kept **whole** for each one (`screen -L`), with the line that was typed. A crash shows addresses without names, because this kernel has no room for them. With the folder `debug/` of the same CI artifact:
 
 ```sh

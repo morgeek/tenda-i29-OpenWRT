@@ -2,7 +2,9 @@
 """The serial console session of docs/UART_RAM_BOOT.md, typed into the real i29 boot loader in an emulator.
 
     pip install unicorn==2.0.1.post1 setuptools
-    python3 tools/emu_uboot_ramboot.py [INITRAMFS.uImage] [--rescue rescue-ram.bin] [dumps/2026-12-14]
+    python3 tools/emu_uboot_ramboot.py [INITRAMFS.uImage] [--rescue rescue-ram.bin] [--ram-only] [dumps/2026-12-14]
+
+--ram-only: only the RAM start of INITRAMFS (another image of the same procedure, such as i29-ram-debug.bin).
 
 U-Boot's own code runs every command, over its own ARP and TFTP code, against a small TFTP server written here and a
 simulated 16 MiB flash. The commands are read from the document, so the document cannot drift from what was tried.
@@ -20,6 +22,8 @@ import struct
 import sys
 
 args = sys.argv[1:]
+ram_only = "--ram-only" in args
+args = [a for a in args if a != "--ram-only"]
 rescue_path = args.pop(args.index("--rescue") + 1) if "--rescue" in args else None
 image_path = next((a for a in args if os.path.isfile(a)), None)
 sys.argv = [sys.argv[0]] + [a for a in args if os.path.isdir(a)]
@@ -34,7 +38,8 @@ rec.relocate_every_board()
 DOC = os.path.join(os.path.dirname(HERE), "docs", "UART_RAM_BOOT.md")
 PC_MAC, PC_IP, I29_IP = bytes.fromhex("020000000002"), bytes([192, 168, 2, 2]), bytes([192, 168, 2, 1])
 NETDEV = 0xACD80000
-RAM_END = 0x05A00000        # above it: U-Boot itself, its stack and heap (it runs at an alias of phys 0x06000000)
+RAM_END = 0x05A00000
+RAMOOPS = (0x07F00000, 0x00100000)  # research/kernel-6.12/debug/grx500_tenda_i29-debug.dts: 0x27f00000 for Linux        # above it: U-Boot itself, its stack and heap (it runs at an alias of phys 0x06000000)
 
 
 def doc_commands(section):
@@ -175,6 +180,8 @@ def test_ram(image, section="ram", name="i29-ram.bin", title="RAM boot"):
     flash = factory_flash()
     before = bytes(flash)
     b = Console(flash, {name: image})
+    keep = random.randbytes(RAMOOPS[1])              # what a previous start left in the ramoops area
+    b.wr(0xA0000000 | RAMOOPS[0], keep)
     for command in doc_commands(section):
         print("  # " + command)
         b.type(command)
@@ -185,6 +192,8 @@ def test_ram(image, section="ram", name="i29-ram.bin", title="RAM boot"):
             check(phys + len(image) <= RAM_END, "it ends at %#x, below U-Boot's own memory" % (phys + len(image)))
             check((load & 0x1fffffff) + len(raw) <= phys, "the unpacked kernel ends at %#x, below the image" % ((load & 0x1fffffff) + len(raw)))
     check(b.kernel is not None and not b.was_reset, "U-Boot starts the kernel")
+    check(b.rd(0xA0000000 | RAMOOPS[0], RAMOOPS[1]) == keep,
+          "the ramoops area of the debug image (%#x, 1 MiB) is left as it was by the whole session" % RAMOOPS[0])
     check(b.rd(load, len(raw)) == raw, "the kernel in RAM is byte-identical")
     line = b.getenv(b"bootargs").decode()
     print("  command line: " + re.sub(r"(ethaddr=\S{8})\S+", r"\1:..:..:..", line))
@@ -343,6 +352,9 @@ if __name__ == "__main__":
     test_countdown()
     img = open(image_path, "rb").read() if image_path else synthetic()
     test_ram(img)
+    if ram_only:
+        print("\n%s" % ("ALL OK" if not rec.failures else "%d FAILURE(S)" % len(rec.failures)))
+        sys.exit(1 if rec.failures else 0)
     small = rec.make_uimage(b"LINUX-6.12" + random.randbytes(300_000))
     test_wifi(img)
     test_ladder()
