@@ -45,6 +45,9 @@ def verdict(console, wave, name=""):
         faults.append("thermal guard: %d radio(s) not back to all antennas when cool" % m.get("antennes_restees", -1))
     if "=== THERMAL" in console and not name.endswith("B") and m.get("antennes", 0) < 2:
         faults.append("thermal guard: %d of 2 radios on one antenna when hot" % m.get("antennes", 0))
+    # N5: the addresses the Mac always finds, added by a hotplug script beside netifd (a netifd alias of lan broke plan B)
+    if "n5" in m and m["n5"] < 2:
+        faults.append("N5: %d of the 2 addresses (169.254.29.29, fe80::29) on br-lan" % m["n5"])
     if m.get("ap_enabled", 0) < 2:
         faults.append("%d access point(s) started of 2 radios" % m.get("ap_enabled", 0))
     return {"ok": not faults, "faults": faults, "measures": m, "joined": int(joined[-1]) if joined else 0}

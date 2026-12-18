@@ -1,6 +1,6 @@
 # First installation of Linux 6.12 in the i29's flash
 
-State: 2026-12-17. **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
+State: 2026-12-19 (conditions 4 and 11 seen on the router, the other 11 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
 the board. Only the maintainer decides to start, with the table below in hand.
 
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
@@ -14,7 +14,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | 1 | A full backup says `READY`, and a second copy is on another device | `tools/hwtest/full_backup.sh` | |
 | 2 | You have the unlocked Tenda image, and its root password | `build_final.py`; the password opened a session once | |
 | 3 | The serial console works **both ways**: the boot log is readable, ESC gives U-Boot's prompt | [Bench, part B](BENCH_TESTS_2026-12-19.md) | |
-| 4 | U-Boot receives a whole file over LAN1 without an error | `tftpboot` of the RAM image, or `tenda_restore.py rehearse` | |
+| 4 | U-Boot receives a whole file over LAN1 without an error | `tftpboot` of the RAM image, or `tenda_restore.py rehearse` | 2026-12-18, `rehearse` of the 10.96 MB factory file: every piece counted by U-Boot, 5.2 s of 15; the last piece is held back by design, so nothing was written ([results](BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) |
 | 5 | **The way back was really done once**: `run update_kernel` with Tenda's own kernel, then a normal start. Same kernel as today, settings kept | Section 2 | |
 | 6 | Linux 6.12 started from RAM **three times in a row from a cold power-on**, without a crash, one of them for an hour or more | [RAM procedure](UART_RAM_BOOT.md), `i29-report` | |
 | 7 | Both sockets work under 6.12, and the flash is read without an error | Same, part 4 | |

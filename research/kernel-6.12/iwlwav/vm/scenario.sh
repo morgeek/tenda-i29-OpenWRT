@@ -58,6 +58,8 @@ echo "MESURE montee_s=$((T1 - T0)) ap_enabled=$n"
 sleep 60
 echo "=== ETAT"
 iw dev | grep -E "Interface|ssid|addr"
+# N5 (hotplug 30-i29-addresses): still on br-lan after the reload of lan with its new address, next to the access points
+echo "MESURE n5=$(ip addr show dev br-lan 2>/dev/null | grep -cE ' (169\.254\.29\.29/16|fe80::29/64) ')"
 M1=$(mem MemAvailable)
 echo "MESURE mem_apres_kB=$M1 utilise_wifi_kB=$((M0 - M1))"
 grep -E "^(mtlk|mac80211|cfg80211|compat|mtlkroot|wave600_wifi|no_switch) " /proc/modules | awk '{s += $2} END {print "MESURE modules_B=" s}'

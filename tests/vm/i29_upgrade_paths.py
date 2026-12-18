@@ -289,6 +289,9 @@ def main612(d):
         rc, out = m.ssh("cat /tmp/sysinfo/board_name; . /etc/openwrt_release; echo $DISTRIB_RELEASE; grep ' /overlay ' /proc/mounts; df -k /overlay | tail -n 1; uci get network.lan.proto; uci show network | grep -c lan1")
         print("        " + out.replace("\n", "\n        "))
         check("tenda,i29-guard" in out and "jffs2" in out and "\ndhcp" in out, "right board, /overlay on the flash, access point with an address by DHCP", out)
+        rc, out = m.ssh("ip addr show dev br-lan")
+        check("169.254.29.29/16" in out and "fe80::29/64" in out and "192.168.2.1/" not in out,
+              "the addresses the Mac always finds (N5, hotplug) beside the DHCP one, and not 192.168.2.1 on a home network", out)
         time.sleep(30)
         rc, out = m.ssh("ps w | grep -E 'uhttpd|rpcd|i29prod|usteerd|dropbear|netifd|dnsmasq' | grep -v grep; ls /etc/uci-defaults; logread | grep -iE 'fail|error|denied' | tail -n 15")
         print("        " + out.replace("\n", "\n        "))
@@ -353,6 +356,9 @@ def ram612(d):
                         "i29-health-guard.sh; echo rc=$?; cat /tmp/i29_health.alert")
         check("/usr/sbin/i29-health-guard.sh" in out and "\n2\n" in out and out.count("rc=0") == 2 and re.search(r"rc=0\n[01]$", out),
               "the health guard is there, in cron (LEDs, checks), and both modes run without error (malta has no PAE: alert)", out)
+        rc, out = m.ssh("ip addr show dev br-lan")
+        check("169.254.29.29/16" in out and "192.168.2.1/24" in out and "fe80::29/64" in out,
+              "the addresses the Mac always finds (N5, hotplug): 169.254.29.29, 192.168.2.1, fe80::29 on br-lan", out)
         rc, out = m.ssh("i29-report")
         check("===== end of the report" in out, "i29-report", out)
     finally:

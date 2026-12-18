@@ -8,6 +8,8 @@
 #     with the processor at 115 C, back to 800 MHz below 110 C.
 #  3. i29-cpufreq applies the CPU profile of /pro/, and does nothing without one.
 #  5. 94-i29-health runs the stock LED rules every minute.
+#  4. hotplug 30-i29-addresses adds the addresses the Mac always finds (169.254.29.29, fe80::29, and 192.168.2.1 in the
+#     RAM image) with ip, each time lan comes up, without a netifd interface.
 # Usage: docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 F=/src/research/kernel-6.12/files
 fail=0
@@ -154,5 +156,37 @@ mkdir -p /tmp/sysinfo; rm -f /etc/crontabs/root
 sh "$F/etc/uci-defaults/94-i29-health"; sh "$F/etc/uci-defaults/94-i29-health"
 [ "$(grep -c 'i29-health-guard.sh --led' /etc/crontabs/root)" = 1 ] && ok "cron runs the LED rules every minute, once" || ko "LED cron line"
 [ "$(grep -c '^\*/5 \* \* \* \* /usr/sbin/i29-health-guard.sh ' /etc/crontabs/root)" = 1 ] && ok "and the health checks every 5 minutes, once" || ko "health cron line"
+
+echo "=== 4. addresses the Mac always finds (hotplug 30-i29-addresses, N5), ip only, no netifd interface"
+# A stand-in for ip that keeps the addresses of each device in a file and logs every add.
+FIP=/tmp/fip; rm -rf "$FIP"; mkdir -p "$FIP/bin"
+cat > "$FIP/bin/ip" <<'EOF2'
+#!/bin/sh
+fam=$1; shift
+[ "$1" = addr ] || exit 1
+case $2 in
+show) [ -f "/tmp/fip/$4$fam" ] && while read -r a; do
+	if [ "$fam" = -4 ]; then echo "    inet $a scope global $4"; else echo "    inet6 $a scope link"; fi
+	done < "/tmp/fip/$4$fam"; exit 0 ;;
+add) echo "$3" >> "/tmp/fip/$5$fam"; echo "add $fam $3 $5" >> /tmp/fip/log ;;
+esac
+EOF2
+chmod 755 "$FIP/bin/ip"
+hp() { env -i PATH="$FIP/bin:/usr/sbin:/usr/bin:/sbin:/bin" ACTION="$1" INTERFACE="$2" DEVICE="$3" \
+	sh "$F/etc/hotplug.d/iface/30-i29-addresses"; }
+adds() { grep -c '^add ' "$FIP/log" 2>/dev/null || echo 0; }
+echo tenda,i29 > /tmp/sysinfo/board_name
+hp ifup lan br-lan
+grep -qx '169.254.29.29/16' "$FIP/br-lan-4" && grep -qx '192.168.2.1/24' "$FIP/br-lan-4" && grep -qx 'fe80::29/64' "$FIP/br-lan-6" \
+	&& [ "$(adds)" = 3 ] && ok "RAM test image: 169.254.29.29, 192.168.2.1 and fe80::29 on br-lan" || ko "RAM image addresses: $(cat "$FIP/log")"
+hp ifupdate lan br-lan; hp ifup lan br-lan
+[ "$(adds)" = 3 ] && ok "lan changes or comes up again: nothing added twice" || ko "added twice: $(cat "$FIP/log")"
+hp ifup wan eth1; hp ifdown lan br-lan; hp ifup lan ""
+[ "$(adds)" = 3 ] && [ ! -f "$FIP/eth1-4" ] && ok "other interfaces, ifdown, no device: nothing done" || ko "acted outside lan ifup"
+rm -f "$FIP"/br-lan-* "$FIP/log"; echo tenda,i29-guard > /tmp/sysinfo/board_name
+hp ifup lan br-lan
+grep -qx '169.254.29.29/16' "$FIP/br-lan-4" && grep -qx 'fe80::29/64' "$FIP/br-lan-6" && ! grep -q 192.168.2.1 "$FIP/br-lan-4" \
+	&& ok "installed system (home network): only the addresses that never clash" || ko "guard addresses: $(cat "$FIP/log")"
+[ -z "$(uci -q show network 2>/dev/null | grep -i i29ll)" ] && ok "no netifd interface declared (it broke plan B)" || ko "netifd interface"
 
 [ "$fail" = 0 ] && echo "6.12 image files test PASSED" || { echo "6.12 image files test FAILED"; exit 1; }
