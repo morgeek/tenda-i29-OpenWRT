@@ -10,14 +10,15 @@ Technical rules and verified invariants for any contributor or AI agent working 
    - Only open-source scripts, documentation, custom `luci-app-i29-pro` code, and official open-source OpenWrt 19.07.1 `.ipk` packages belong in Git.
 2. **Source of truth:** [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) supersedes older assumptions.
 3. **`main` is the only version proven on the real router** (maintainer decision 2026-12-15): keep it as it is. All development happens on `fix/audit-p0`; agent branches are merged there, and only the maintainer merges to `main`.
-4. **Never risk a brick:** there is no SPI clip. Nothing that writes U-Boot, its environment, calibration, the kernel or the rootfs runs on the router until gate G2 holds ([`docs/ROADMAP.md`](docs/ROADMAP.md), M7). An upgrade touches `/overlay` only, and goes through the backup gate of `tools/deploy_pro_stack.sh` ([procedure](docs/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
+4. **Never risk a brick:** there is no SPI clip. Nothing that writes U-Boot, its environment, calibration, the kernel or the rootfs runs on the router until gate G2 holds ([`docs/ROADMAP.md`](docs/ROADMAP.md), M7), and the first 6.12 installation also needs every condition of [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md). An upgrade touches `/overlay` only, and goes through the backup gate of `tools/deploy_pro_stack.sh` ([procedure](docs/PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro)).
+   **While the serial console does not work** (maintainer decision 2026-12-18; the pads are not found yet), only tests that a restart undoes run on the router: [`docs/NO_UART_TESTS.md`](docs/NO_UART_TESTS.md). No write to flash, U-Boot settings, `/etc` or `/overlay`, no `uci commit`, no 8 s press of the reset button.
 5. **Type a procedure before you publish it.** Every command meant for the router must have run in the emulator or on the virtual machines first (`tools/emu_uboot_ramboot.py` reads the ones of the documents), and a whole image must have been started, not only its parts ([why](docs/SIMULATION_FINDINGS.md)). Say where each thing is proven: read, emulated, virtual machine, or the i29.
 6. **The plan** is [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md). The first installation of 6.12 has its own conditions: [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md).
 7. **Parallel work:** external agents pick tasks from [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) and follow its rules of engagement (own `agent/T<NN>-*` branch + draft PR, never push to `main` or the lead agent's branch).
 
 ## Binary & Architecture Constraints
 
-- **Target SoC:** Intel/Lantiq **GRX350/GRX500 (`xrx500`)**, `MIPS interAptiv (multi) V2.0`, big-endian MIPS32r2, `musl` soft-float (`ld-musl-mips-sf.so.1`), `128 MiB` usable RAM (`mem=128M@512M`), `16 MiB` SPI NOR.
+- **Target SoC:** Intel/Lantiq **GRX350/GRX500 (`xrx500`)**, `MIPS interAptiv (multi) V2.0`, 2 cores x 2 VPEs (Linux uses 3, the fourth runs the PPA firmware), big-endian MIPS32r2, `musl` soft-float (`ld-musl-mips-sf.so.1`), `128 MiB` of DRAM, all of it given to Linux (`mem=128M@512M`, measured), `16 MiB` SPI NOR (Winbond W25Q128, 64 KiB blocks).
 - **ZERO MIPS16 instructions:** The i29 CPU implements `dsp mt eva` ASEs and **does not support MIPS16e**. Always fetch `mips_mips32` (`0x50001005`) packages from OpenWrt 19.07.1 or compile with `-EB -march=mips32 -mno-mips16 -msoft-float` — never use `mips_24kc` MIPS16 (`0x74001005`, causes `Bus error` / `SIGBUS`).
 - **Ultimate project objective:** produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` kernel, while preserving the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` image remains the proven baseline until the replacement passes recovery, hardware, and feature-parity gates.
 - **Current validated images: keep the factory `4.9.206` kernel byte-identical (`0x40..0x200040`):** Internal kernel uImage uses standard zlib CRC32 and boots Wi-Fi 6 (`mtlk.ko`) + Intel PPA hardware offload (`ppa_api.ko`, `MPEFW` on CPU#3). This constraint protects today's proven image; it does not define the final project target.
@@ -29,6 +30,14 @@ Technical rules and verified invariants for any contributor or AI agent working 
   The Linux 6.x replacement may use different implementations, but must preserve the user-visible and hardware functionality before it is accepted.
 - **`ubusd` socket compatibility:** Factory `ubusd` binds `/var/run/ubus/ubus.sock`. Configure `rpcd.@rpcd[0].socket` and `uhttpd.main.ubus_socket` accordingly and symlink `/var/run/ubus.sock` in `/etc/rc.local`.
 
+## Linux 6.12 image (M7, `research/kernel-6.12/`)
+
+- **Nothing of it has run on the i29 yet.** Built by the Research CI from the community port `mordesku/openwrt-tp-link-ax50` at `04bbf10`, with our patches, device tree and packages. Say where each result comes from: build, emulator, virtual machine, or the i29.
+- **U-Boot reads a fixed 2 MiB at `0x100000`** for a flash start: kernel + DTB, LZMA uImage, at most 2,097,152 bytes (CI gate). The RAM test image is loaded at `0x84000000`, not at the load address.
+- **Time comes from the GPTC timers** at a fixed 200 MHz, as on the stock kernel; the CPU clock may change (`grx500-cpufreq`, off until a `/pro/` profile is chosen).
+- **Wi-Fi:** plan A is the port's `wave600_wifi` with our `gen6b` patches, plan B MaxLinear's driver; both are tested on a simulated i29 chip with synthetic files. Tenda's and MaxLinear's firmware files never go into Git or a published artifact.
+- **Installation, guard and rescue** ([`docs/ANTIBRICK_DESIGN.md`](docs/ANTIBRICK_DESIGN.md)): written and tested with the real U-Boot in an emulator and on virtual machines; never run on the router.
+
 ## Image Format & Tooling (`build_final.py`, `tools/build_pro_firmware.py`)
 
 - `0x00..0x40`: Tenda external uImage-like wrapper (`magic=0x27051956`, `sig@0x20=0200000001064010`, sizes `@0x0c` and `@0x28`, reflected CRC32 poly **`0xebb480e0`** at `@0x18` `dcrc` and `@0x04` `hcrc`).
@@ -39,7 +48,7 @@ Technical rules and verified invariants for any contributor or AI agent working 
 
 ## Recovery Paths
 
-- **UART serial:** `ttyLTQ0`, `115200 8N1`, 3.3 V USB-TTL (4 pads of `J1`: pad 1 = GND, pad 4 = 3.3 V, never connected; pads 2 and 3 = TX/RX, not told apart yet: [`docs/UART_AND_PORTS_2026-12-16.md`](docs/UART_AND_PORTS_2026-12-16.md)).
+- **UART serial:** `ttyLTQ0`, `115200 8N1`, 3.3 V USB-TTL (4 pads of `J1`: pad 1 = GND, pad 4 = 3.3 V, never connected; pads 2 and 3 = TX/RX, not told apart yet: [`docs/UART_AND_PORTS_2026-12-16.md`](docs/UART_AND_PORTS_2026-12-16.md)). **No readable log yet**: until there is one, none of the paths below that need it is available.
 - **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.2.1`, `serverip=192.168.2.2` (built-in values: U-Boot ignores the flash environment except `ethaddr`), **needs the UART console**; split original firmware into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before flashing via `update_kernel` / `update_rootfs`.
-- **Tenda network recovery, LAN1, no UART:** [`tools/tenda_restore.py`](tools/tenda_restore.py) ([procedure](docs/UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)). Emulator only so far: `rehearse` writes nothing, `write` erases the system and waits for gate G2.
-- **OpenWrt Failsafe:** 2-second boot window via `reset` button or serial (`192.168.1.1/24`), then `firstboot -y && reboot`.
+- **Tenda network recovery, LAN1, no UART:** [`tools/tenda_restore.py`](tools/tenda_restore.py) ([procedure](docs/UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)). Emulator only so far: `rehearse` writes nothing, `write` erases the system and waits for gate G2. The i29 is normally cabled on LAN0/PoE only: this path needs a cable from the PC to LAN1.
+- **No failsafe on the stock system:** its start-up has the failsafe wait disabled, so a press during start-up opens nothing ([`docs/ANTIBRICK_READONLY_2026-12-16.md`](docs/ANTIBRICK_READONLY_2026-12-16.md)). The reset button held **8 s** while it runs is a factory reset (settings lost); held from power-on it could end the same way. On the 6.12 guard image, the button held at power-on is meant to start the rescue system (design, not tested).
