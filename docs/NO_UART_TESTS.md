@@ -16,6 +16,8 @@ Never, until the serial console works both ways: anything that writes the flash 
 `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `tenda_restore.py rehearse` or `write`), `uci commit`, `mem -w`,
 the reset button held 8 s (factory reset: a restart does not bring the settings back), changes to `/etc` or `/overlay`.
 
+**Results of 2026-12-18** (tests 0, 1, 2, 6 and 7): [`NO_UART_RESULTS_2026-12-18.md`](NO_UART_RESULTS_2026-12-18.md).
+
 Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-12-19`), never into the repository.
 
 ## In this order
