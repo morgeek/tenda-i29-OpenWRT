@@ -1,0 +1,15 @@
+#!/bin/sh
+# Addresses the Mac always finds (N5 of docs/FIRST_BOOT_ODDS_6.12.md), none of which can clash with a home network:
+#   169.254.29.29   a Mac on a direct cable without DHCP gives itself an address in 169.254.0.0/16 and reaches it
+#   fe80::29        IPv6 link-local: ssh root@fe80::29%en7 (the Mac's interface)
+#   192.168.2.1     RAM test image only (on LAN1, a direct cable): the Mac is still at 192.168.2.2 after U-Boot's TFTP
+# An alias of lan: it follows br-lan whatever its own address (fixed in the RAM image, DHCP in the installed one).
+uci -q get network.i29ll >/dev/null && exit 0
+uci set network.i29ll=interface
+uci set network.i29ll.device='@lan'
+uci set network.i29ll.proto='static'
+uci add_list network.i29ll.ipaddr='169.254.29.29/16'
+uci add_list network.i29ll.ip6addr='fe80::29/64'
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "tenda,i29" ] && uci add_list network.i29ll.ipaddr='192.168.2.1/24'
+uci commit network
+exit 0

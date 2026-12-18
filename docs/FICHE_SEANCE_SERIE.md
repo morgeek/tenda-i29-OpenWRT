@@ -70,7 +70,11 @@ sont celles du démarrage émulé. À noter au passage :
 
 ## 5. Une fois le shell obtenu
 
-Appuyer sur Entrée dans la console : shell root, sans mot de passe. D'abord :
+Appuyer sur Entrée dans la console : shell root, sans mot de passe. Par le câble LAN1, l'image répond aussi en SSH, sans
+rien changer au Mac (N5) : `ssh root@192.168.2.1` (le Mac est encore en `192.168.2.2` après le TFTP), sinon
+`ssh root@169.254.29.29` ou `ssh root@fe80::29%enX`. Le système de secours répond aux deux dernières, et à `192.168.2.1`.
+
+D'abord :
 
 ```sh
 i29-report

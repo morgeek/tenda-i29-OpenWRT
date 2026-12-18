@@ -109,6 +109,7 @@ def main():
         rc, out = ssh("uname -m; id -u; cat /sys/class/net/eth0/address; ip addr show eth0")
         check(rc == 0 and "mips\n0" in out, "login without a password: someone is at the router")
         check("02:00:00:00:00:29" in out and "192.168.2.1/24" in out, "own MAC, and 192.168.2.1 on the first socket")
+        check("169.254.29.29/16" in out and "fe80::29/64" in out, "and the two addresses that never clash (N5): 169.254.29.29, fe80::29")
         rc, out = ssh("for t in i29-state i29-cfgbackup i29-flash flashcp flash_eraseall sha256sum tar wget tftp hexdump vi mount reboot scp; do command -v $t >/dev/null || echo MISSING $t; done")
         check(rc == 0 and "MISSING" not in out, "the repair tools are there " + out)
 

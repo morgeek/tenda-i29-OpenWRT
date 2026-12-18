@@ -7,6 +7,7 @@
 #     holds the CPU at 150 MHz
 #     with the processor at 115 C, back to 800 MHz below 110 C.
 #  3. i29-cpufreq applies the CPU profile of /pro/, and does nothing without one.
+#  4. 93-i29-addresses adds the addresses the Mac always finds (169.254.29.29, fe80::29, and 192.168.2.1 in the RAM image).
 # Usage: docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 F=/src/research/kernel-6.12/files
 fail=0
@@ -147,5 +148,17 @@ echo performance > /tmp/cpu.profile; cfq
 echo turbo > /tmp/cpu.profile; echo userspace > "$CF/scaling_governor"; cfq
 [ "$(cat "$CF/scaling_governor")" = userspace ] && ok "unknown profile: nothing written" || ko "unknown profile"
 rm -rf "$SYS/sys/devices"; echo eco > /tmp/cpu.profile; cfq && ok "no CPU frequency in the kernel: nothing done, no error" || ko "no cpufreq"
+
+echo "=== 4. addresses the Mac always finds (93-i29-addresses, N5)"
+mkdir -p /tmp/sysinfo; [ -f /etc/config/network ] || : > /etc/config/network	# config_generate makes it before uci-defaults on the i29
+addr() { echo "$1" > /tmp/sysinfo/board_name; uci -q delete network.i29ll; uci commit network; sh "$F/etc/uci-defaults/93-i29-addresses"; }
+addr tenda,i29
+[ "$(uci -q get network.i29ll.device)" = "@lan" ] && [ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16 192.168.2.1/24" ] \
+	&& [ "$(uci -q get network.i29ll.ip6addr)" = "fe80::29/64" ] && ok "RAM test image: alias of lan with 169.254.29.29, 192.168.2.1, fe80::29" || ko "RAM image addresses"
+sh "$F/etc/uci-defaults/93-i29-addresses"
+[ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16 192.168.2.1/24" ] && ok "run twice: nothing added twice" || ko "run twice"
+addr tenda,i29-guard
+[ "$(uci -q get network.i29ll.ipaddr)" = "169.254.29.29/16" ] && [ "$(uci -q get network.i29ll.ip6addr)" = "fe80::29/64" ] \
+	&& ok "installed system (home network): only the addresses that never clash" || ko "guard addresses"
 
 [ "$fail" = 0 ] && echo "6.12 image files test PASSED" || { echo "6.12 image files test FAILED"; exit 1; }

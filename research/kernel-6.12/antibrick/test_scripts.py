@@ -169,7 +169,10 @@ def test_network():
     c = step(eth0=1, lan0=1, lan1=0)
     check(added + "lan0" in c and "ip addr del 192.168.2.1/24 dev lan1" in c and not any("udhcpc" in x or " up" in x for x in c), "cable in LAN0 only: the address moves there, nothing is started twice")
     check(not step(eth0=1, lan0=1, lan1=0) and not step(eth0=1, lan0=0, lan1=0), "nothing changes, or the cable is out for a moment: nothing is done")
-    check(added + "lan1" in step(eth0=1, lan0=1, lan1=1), "cables in both: LAN1, the socket of U-Boot")
+    c = step(eth0=1, lan0=1, lan1=1)
+    check(added + "lan1" in c and "ip addr add 169.254.29.29/16 dev lan1" in c and "ip -6 addr add fe80::29/64 dev lan1" in c
+          and "ip -6 addr del fe80::29/64 dev lan0" in c,
+          "cables in both: LAN1, the socket of U-Boot, with 169.254.29.29 and fe80::29 (N5), moved from LAN0")
     shutil.rmtree(run_dir)
     os.mkdir(run_dir)
     check(not step(lo=1), "no socket yet: it waits")
