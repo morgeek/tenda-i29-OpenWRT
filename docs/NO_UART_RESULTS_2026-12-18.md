@@ -92,3 +92,18 @@ the SoC code) depends on one IOCU or on the chip id's low bits.
 - Tests 3 and 5 need hands and a cable on LAN1: weekend bench.
 - N7 status in [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) and T46 in the task board can be marked done by
   the lead.
+
+## What the lead did with these results (2026-12-18)
+
+- **Test 7:** the emulator's model now holds the i29's values (2 IOCUs, chip id `0x20020713`, ...); the emulated start
+  passes with them, and the CI runs it with `--ids` on this fixture. Nothing in the 6.12 start depends on the number of
+  IOCUs (DMA is not coherent, as at Tenda) nor on the chip id's low bits (only the part number and revision are read).
+- **Test 1, clock gates:** every gate is on under Tenda's kernel, even unused ones: the gates are on when the kernel
+  starts, as deduced for K3 ([KERNEL_START_EMULATION.md](KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6)).
+- **Temperature, bit 31:** `grx500_hwmon` of 6.12 does not read passively: it starts a conversion (a write to the
+  control register) and then waits up to 20 ms for bit 31, the protocol of Intel's `ltq_thermal`. A passive read with
+  bit 31 at 0 does not show that the bit never comes, and proving it needs a write, which waits for the serial console.
+  If it never comes, the processor reads nothing: `i29-thermal` now says so once in the log, and still guards the
+  radios (Tenda's own guard); the processor's guard would be missing. To check on the first evening:
+  `cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input`.
+- **Test 7 again**, with the 21-read version of `7cdd96e`: the pins 32/33 of the right switch (N1) and the gates.

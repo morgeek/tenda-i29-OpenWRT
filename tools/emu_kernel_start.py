@@ -93,22 +93,22 @@ uc.mem_write(ARGV, struct.pack(">%dI" % (len(ptrs) + 1), *ptrs, 0))
 # ---- devices -----------------------------------------------------------------------------------------------------------
 GCR = 0x12300000
 MODEL = {                                    # what a read returns until the kernel writes there
-    GCR + 0x0000: 0x00000101,                # GCR_CONFIG: 2 cores, 1 IOCU (U-Boot reads both fields; values: stock log)
+    GCR + 0x0000: 0x00080201,                # GCR_CONFIG: 2 cores, 2 IOCUs, 8 regions (read on the i29, test 7, 2026-12-18)
     GCR + 0x0008: 0x12300000,                # GCR_BASE: where U-Boot uses the CM (0xb2300000)
-    GCR + 0x0030: 0x00000600,                # GCR_REV: CM2 (assumed: interAptiv)
+    GCR + 0x0030: 0x00000600,                # GCR_REV: CM2 (i29, test 7)
     GCR + 0x0080: 0x12320001,                # GIC base, enabled: written by U-Boot
     GCR + 0x0088: 0x12310001,                # CPC base, enabled: written by U-Boot
     GCR + 0x00D0: 0x00000001,                # GIC present
     GCR + 0x00F0: 0x00000001,                # CPC present
     GCR + 0x2010: 0x00000001,                # this core: 2 VPEs   (stock log: VPE topology {2,2})
     GCR + 0x4010: 0x00000001,                # the other core: 2 VPEs
-    0x12320000: 0x001F0003,                  # GIC_SH_CONFIG: 256 sources (assumed), 4 VPEs
+    0x12320000: 0x081F0003,                  # GIC_SH_CONFIG: 256 sources, 4 VPEs (i29, test 7)
     0x12328000: 0x0000001E,                  # GIC_VL_CTL: timer, perf, swint and FDC routable through the GIC, EIC off.
     0x1232C000: 0x0000001E,                  # (and VO_CTL) On a GRX350 the GIC routes the CPU timer: the FRITZ!Box
                                              # port's fix e7ea0d988 is for that case. Stock log: "EIC is off"
     0x16200008: 0x00002000,                  # CGU PLL0A_CFG1: divider 2 = 800 MHz, PLL0A (C0 driver; stock: 800 MHz)
     0x16600048: 0x00000000,                  # ASC0 FSTAT: transmit FIFO empty
-    0x1F107344: 0x20020083,                  # MPS chip id: revision 2 of a GRX500 part (stock log: "GRX500 rev 1.2")
+    0x1F107344: 0x20020713,                  # MPS chip id (i29, test 7): "GRX500 rev 1.2", as the stock log
 }
 # The i29's own values, from tools/hwtest/soc_ids.sh: only the fields the chip fixes (read-only) replace the model's.
 I29_FIELDS = {0x12300000: 0xFFFFFFFF,       # GCR_CONFIG

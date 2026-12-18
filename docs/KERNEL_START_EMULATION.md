@@ -103,11 +103,11 @@ Two things deserve a word:
 
 ## What the model answers in place of the chip
 
-Each value is in the code with its source. All but three come from U-Boot's code or Tenda's log:
-
-- `GCR_REV`, CM2: assumed for an interAptiv.
-- `GIC_SH_CONFIG`, 256 sources: assumed.
-- `Config5` without MAAR: assumed.
+Each value is in the code with its source: U-Boot's code, Tenda's log, or **test 7, read on the i29 on 2026-12-18**
+([results](NO_UART_RESULTS_2026-12-18.md)): `GCR_CONFIG` `0x00080201` (2 cores, **2 IOCUs**, 8 regions; the model had
+1 IOCU), `GCR_REV` CM2, `GIC_SH_CONFIG` (256 sources, 4 VPEs), `GIC_VL_CTL` (the CPU timer is routable), the chip id
+`0x20020713`, and U-Boot's bases. The emulated start passes with these values, which the CI also passes with `--ids`.
+Still assumed: `Config5` without MAAR.
 
 Test 7 of [`NO_UART_TESTS.md`](NO_UART_TESTS.md) (`tools/hwtest/soc_ids.sh`) reads the real ones on Tenda's system,
 without the serial console; `--ids` then puts them in the model and prints those that differ.
@@ -189,7 +189,8 @@ Tenda's command line, word by word (U-Boot's part is in [`research/kernel-6.12/R
 ## Clock gates (K3), the right switch's pins (N1), the PHY firmware (N6)
 
 **Clock gates.** Neither U-Boot nor its first stage switches any gate on but the flash's SPI (bit 8,
-`spi_gpio_init`), yet U-Boot uses the switch: the gates are on when the kernel starts (deduced; test 7 and B1 read them).
+`spi_gpio_init`), yet U-Boot uses the switch: the gates are on when the kernel starts. Confirmed on the i29 (test 1,
+2026-12-18): under Tenda's kernel every gate is on (`0x1ef27fe4`, `0x02020002`), even those no 4.9 driver uses.
 Tenda's kernel never switches one off (`clk_ignore_unused`). The port's `ltq_soc_init`, in `time_init`, switches off
 every gate it registers as switchable; a driver switches its own back on when it binds:
 

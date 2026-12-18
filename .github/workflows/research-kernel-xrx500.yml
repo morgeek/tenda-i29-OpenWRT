@@ -387,7 +387,7 @@ jobs:
           MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
           [ -n "$IR" ] && [ -n "$MAP" ] || { echo "::error::no initramfs image or no System.map"; exit 1; }
           set -o pipefail
-          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$IR" "$MAP" | tee "$RUNNER_TEMP/start.txt"
+          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$IR" "$MAP" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt | tee "$RUNNER_TEMP/start.txt"
           { echo; echo "## The kernel's first steps, from U-Boot's jump (emulated processor)"; echo; echo '```'; cat "$RUNNER_TEMP/start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=i29 kernel start (emulated)::$(grep '^RESULT' "$RUNNER_TEMP/start.txt")"
 
@@ -397,7 +397,7 @@ jobs:
           sh i29/research/kernel-6.12/debug/build.sh port "$RUNNER_TEMP/dbg"
           set -o pipefail
           timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" --ram-only | tee "$RUNNER_TEMP/dbg-uboot.txt"
-          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" | tee "$RUNNER_TEMP/dbg-start.txt"
+          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt | tee "$RUNNER_TEMP/dbg-start.txt"
           { echo; echo "## Debug RAM test image"; echo; echo '```'; grep -E '^(===|  (ok|FAIL)|RESULT|ALL OK)' "$RUNNER_TEMP/dbg-uboot.txt" "$RUNNER_TEMP/dbg-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q "nomap non-reusable ramoops@27f00000" "$RUNNER_TEMP/dbg-start.txt" || { echo "::error::the debug image does not reserve its ramoops area"; exit 1; }
           mkdir -p "$RUNNER_TEMP/images/debug"

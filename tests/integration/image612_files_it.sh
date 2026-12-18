@@ -120,6 +120,12 @@ echo 111000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
 [ "$(th)" = "104 capped" ] && [ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "processor at 111 C: stays capped, CPU still at 150 MHz" || ko "processor at 111 C"
 echo 109000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
 [ "$(th)" = "104 normal" ] && [ "$(cat "$CF/scaling_max_freq")" = 800000 ] && ok "processor at 109 C: power back, CPU back to 800 MHz" || ko "processor at 109 C"
+printf '#!/bin/sh\necho "$*" >> /tmp/logger.log\n' > /tmp/bin/logger; chmod 755 /tmp/bin/logger; : > /tmp/logger.log
+rm -f "$SYS/sys/class/hwmon/hwmon2/temp1_input" /tmp/i29-thermal.state.nosoc
+th >/dev/null; th >/dev/null
+[ "$(grep -c 'no processor temperature' /tmp/logger.log)" = 1 ] && ok "processor sensor gives nothing: said once in the log" || ko "no processor temperature"
+echo 100000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; th >/dev/null
+[ ! -e /tmp/i29-thermal.state.nosoc ] && ok "processor sensor back: the warning can come again" || ko "processor sensor back"
 rm -rf "$SYS/sys/devices"
 [ "$(th)" = "104 normal" ] && ok "no CPU frequency in the kernel: nothing written" || ko "no cpufreq"
 rm -rf "$SYS/sys/class/hwmon/hwmon2"

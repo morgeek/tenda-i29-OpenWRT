@@ -133,6 +133,14 @@ check() {
 	T=$(hottest wave600)
 	S=$(hottest grx500)
 	state=$(cat "$STATE" 2>/dev/null || echo normal)
+	# The processor's sensor waits for a "valid" bit that a passive read on Tenda's system never showed (2026-12-18):
+	# if it gives nothing, say so once; the radios' guard (Tenda's own) still works, the processor's does not.
+	if [ -z "$S" ] && [ ! -e "$STATE.nosoc" ]; then
+		: > "$STATE.nosoc"
+		logger -t i29-thermal "no processor temperature (grx500 sensor): only the radios are watched"
+	elif [ -n "$S" ]; then
+		rm -f "$STATE.nosoc"
+	fi
 	if [ -n "$S" ] && [ "$S" -ge "$SOC_HIGH" ]; then
 		cpu_limit 150000
 	elif [ -n "$S" ] && [ "$S" -lt "$SOC_LOW" ]; then
