@@ -53,6 +53,7 @@ raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(img[64:64 + siz
 LINK = 0x60020000                      # _text: the kernel is linked in EVA's kernel segment
 syms = sorted((int(f[0], 16), f[2]) for f in (line.split() for line in open(args[1])) if len(f) == 3 and f[1] in "tTwW")
 SYM = {n: a for a, n in syms}
+KIND = {f[2]: f[1] for f in (line.split() for line in open(args[1])) if len(f) == 3}   # data addresses may differ
 ADDRS = [a for a, _ in syms]
 
 
@@ -99,11 +100,15 @@ MODEL = {                                    # what a read returns until the ker
     GCR + 0x2010: 0x00000001,                # this core: 2 VPEs   (stock log: VPE topology {2,2})
     GCR + 0x4010: 0x00000001,                # the other core: 2 VPEs
     0x12320000: 0x001F0003,                  # GIC_SH_CONFIG: 256 sources (assumed), 4 VPEs
+    0x12328000: 0x0000001E,                  # GIC_VL_CTL: timer, perf, swint and FDC routable through the GIC, EIC off.
+    0x1232C000: 0x0000001E,                  # (and VO_CTL) On a GRX350 the GIC routes the CPU timer: the FRITZ!Box
+                                             # port's fix e7ea0d988 is for that case. Stock log: "EIC is off"
     0x16200008: 0x00002000,                  # CGU PLL0A_CFG1: divider 2 = 800 MHz, PLL0A (C0 driver; stock: 800 MHz)
     0x16600048: 0x00000000,                  # ASC0 FSTAT: transmit FIFO empty
     0x1F107344: 0x20020083,                  # MPS chip id: revision 2 of a GRX500 part (stock log: "GRX500 rev 1.2")
 }
 serial, values, first, unmodeled = bytearray(), {}, collections.OrderedDict(), collections.OrderedDict()
+gic_local = []                               # every write to the GIC's VPE-local and VPE-other sections, in order
 stop = []
 
 
@@ -138,6 +143,8 @@ def io_write(u, off, size, v, base):
         serial.append(v & 0xFF)
     else:
         values[a] = v
+    if 0x12328000 <= a < 0x12330000:
+        gic_local.append((a, v))
     first.setdefault(("W", a), (v, name(u.reg_read(UC_MIPS_REG_PC))))
 
 
@@ -273,7 +280,7 @@ uc.hook_add(UC_HOOK_CODE, lambda u, a, s, _: (stop.append("reached " + STOP_AT),
 for fn in ("start_kernel", "setup_arch", "cpu_probe", "mips_cm_probe", "prom_init", "ltq_soc_detect", "mips_cpc_probe",
            "register_cps_smp_ops", "setup_early_printk", "plat_mem_setup", "early_init_dt_scan", "cpu_cache_init",
            "paging_init", "trap_init", "mm_core_init", "sched_init", "init_IRQ", "time_init", "plat_time_init",
-           "r4k_clockevent_init", "console_init"):
+           "r4k_clockevent_init", "console_init", "setcoherentio"):
     if fn in SYM:
         uc.hook_add(UC_HOOK_CODE, lambda u, a, s, f: reached.append(f), fn, SYM[fn], SYM[fn])
 
@@ -334,6 +341,29 @@ if log_path:
         for (kind, a), (v, w) in first.items():
             f.write("%s %#010x %#010x %s\n" % (kind, a, v, w))
 
+# ---- DMA: what the kernel decided, and its uncached address for a buffer, once the run is over --------------------------
+ended = list(stop)
+uncached = None
+if "arch_dma_set_uncached" in SYM:
+    BACK = 0xA0000000 | (STUB + 0x100)                       # a return address with a hook that stops the run
+    uc.hook_add(UC_HOOK_CODE, lambda u, a, s, _: u.emu_stop(), None, BACK, BACK)
+    uc.reg_write(UC_MIPS_REG_A0, 0x62000000)                 # a buffer in the kernel's memory: physical 0x22000000
+    uc.reg_write(UC_MIPS_REG_A1, 4096)
+    uc.reg_write(UC_MIPS_REG_RA, BACK)
+    stop.clear()
+    try:
+        uc.emu_start(SYM["arch_dma_set_uncached"], 0xFFFFFFFF, count=1000)
+        uncached = uc.reg_read(UC_MIPS_REG_V0)
+    except UcError:
+        pass
+
+
+def eva_phys(va):
+    """Physical address of a kseg0/kseg1 address under the SegCtl values the kernel wrote (512 MiB segments)."""
+    cfg = (segctl.get(3, 0) >> (16 if va < 0xA0000000 else 0)) & 0xFFFF   # SegCtl1: CFG3 for 0x8.., CFG2 for 0xa..
+    return ((cfg >> 9) & 0x7F) << 29 | (va & 0x1FFFFFFF)
+
+
 # ---- checks ------------------------------------------------------------------------------------------------------------
 K0 = 5
 STOCK = {2: 0x00280A0A | K0 << 16, 3: 0x0408020A | K0 << 16, 4: 0x00380048 | K0}   # Tenda's 4.9 kernel_entry, K0 inserted
@@ -344,7 +374,20 @@ check(signed.get("mips_cm_probe") == 0 and signed.get("mips_cpc_probe") == 0 and
       "Coherence Manager, CPC and CPS found")
 check("VPE topology {2,2} total 4" in console, "4 processors seen (2 cores of 2 VPEs), as Tenda's kernel")
 check(signed.get("r4k_clockevent_init") == 0, "the CPU timer is accepted as the first clock event")
-check(stop == ["reached " + STOP_AT], "reaches %s with no panic, no exception and no unknown address" % STOP_AT)
+# The FRITZ!Box port's hang before "Calibrating delay loop" (fixed by its e7ea0d988): the CPU timer's GIC map register
+# never written and its local interrupt left masked. Here: map (VL/VO + 0x48) to a pin, then set-mask bit 2 (VL/VO + 0x10).
+timer_map = [v for a, v in gic_local if a & 0x3FFF in (0x0048, 0x4048) and v & 0x80000000]
+timer_on = [v for a, v in gic_local if a & 0x3FFF in (0x0010, 0x4010) and v & (1 << 2)]
+check(bool(timer_map) and bool(timer_on), "the CPU timer's interrupt is mapped to a pin (%s) and unmasked in the GIC" %
+      ", ".join("%#x" % v for v in timer_map[:2]))
+check(ended == ["reached " + STOP_AT], "reaches %s with no panic, no exception and no unknown address" % STOP_AT)
+# dma_default_coherent starts at 0 (in .bss) and only setcoherentio() sets it: the System.map's data addresses belong to the
+# last kernel linked, which is not always this image, so the variable itself is not read.
+check(KIND.get("dma_default_coherent") in ("b", "B") and "setcoherentio" in SYM and "setcoherentio" not in reached,
+      "DMA handled as not coherent with the caches, as Tenda's 'nocoherentio' (dma_default_coherent stays 0)")
+check(uncached is not None and 0xA0000000 <= uncached < 0xC0000000 and eva_phys(uncached) == 0x22000000,
+      "an uncached DMA buffer (%s) reaches the same memory as the kernel's own address, through SegCtl1" %
+      ("%#x" % uncached if uncached is not None else "not computed"))
 print("  in delay slots, answered by Unicorn's P5600 itself: " + (", ".join(in_slot) or "none reached"))
 print("RESULT: %s" % ("FAIL: " + "; ".join(failures) if failures else "PASS"))
 sys.exit(1 if failures else 0)

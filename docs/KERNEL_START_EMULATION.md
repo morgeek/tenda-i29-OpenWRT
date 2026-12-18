@@ -1,4 +1,4 @@
-# The first steps of Linux 6.12, emulated from U-Boot's jump (K1, K2)
+# The first steps of Linux 6.12, emulated from U-Boot's jump (K1, K2), DMA and command line (N3, K4)
 
 State: 2026-12-18. Tasks K1 and K2 of [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md). **Proven in an emulator only:
 nothing of Linux 6.12 has run on the i29.** K2 is read in Tenda's U-Boot (`dumps/2026-12-14/uboot_full.dis`), in Tenda's
@@ -68,7 +68,10 @@ The checks, each with its failure case:
 | CM, CPC and CPS probes return 0 | the CM is not found. Before the CM was modelled, the run stopped at `panic: GRX500 SMP: CPS test requires CM`, with no console output: exactly the silent death K1 looks for |
 | `VPE topology {2,2} total 4`, as on Tenda's kernel | — |
 | The CPU timer is accepted as the first clock event (`r4k_clockevent_init` returns 0) | — |
+| The CPU timer's interrupt is mapped to a pin and unmasked in the GIC before `calibrate_delay` | the hang the FRITZ!Box port fixed (below). A mutant without the unmask write was caught: exit 1 |
 | Stops at `calibrate_delay` | a panic, an exception, an address with no model, or a fault of the emulator itself |
+| DMA treated as not coherent with the caches (`setcoherentio` never runs, so `dma_default_coherent` stays 0) | a `coherentio` word on the command line, or a configuration that makes DMA coherent by default |
+| `arch_dma_set_uncached` (run in the emulator after the stop) gives `0xa2000000` for a buffer at `0x62000000`; through SegCtl1 that is physical `0x22000000`, the same memory | the uncached alias of DMA rings points elsewhere under EVA |
 
 ## K2: the state U-Boot leaves, and what each kernel does with it
 
@@ -137,20 +140,52 @@ proof of SegCtl2: only the comparison with Tenda's values covers it.
      (`smp-cps.c`: no `core_entry` needed; core 1 is started through the vendor mailbox).
    - `ebase(0x22688000) should better be in KSeg0`. Under EVA, `EBase` (`0xa2688000`) reaches that address through
      SegCtl1, as on Tenda's kernel.
-3. **The first timer is not Tenda's.** Tenda's kernel starts its GPTC timer before `Calibrating delay loop`. Linux 6.12
-   registers the GPTC later (`arch_initcall`); until then it counts on the CPU timer, whose interrupt goes through the
-   GIC. If that interrupt does not arrive, the console stops right after `sched_clock: 32 bits at 100 Hz` (`Calibrating delay
-   loop...` has no line end until the calibration ends, and 6.12 holds an unfinished line back). The emulator reaches exactly this point and cannot
-   go further: this is the first thing the board itself will decide. The symptom is in the table of
-   [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md).
+3. **The first timer is not Tenda's, but it is the one the other ports start with on a real GRX350.** Tenda's kernel
+   starts its GPTC timer before `Calibrating delay loop`. Linux 6.12 registers the GPTC later (`arch_initcall`); until
+   then it counts on the CPU timer, whose interrupt goes through the GIC. This is not a risk of our own making:
+   - the port's own timer driver says so ("R4K boots the machine"), and reports counter jumps seen on hardware;
+   - the FRITZ!Box port, at work on a GRX350, starts with the same CPU timer through the GIC. Its fix `e7ea0d988`
+     ("irqchip/mips-gic: Fix local timer/perfctr/fdc on single-cluster systems") repairs a hang in `calibrate_delay`
+     caused by a Linux change (`d1cb143`) that left that interrupt masked. Our 6.12.112 does not have that change (the
+     guards are absent from `irq-mips-gic.c`), and the emulator now checks that the interrupt is mapped and unmasked.
+
+   So moving the GPTC earlier, as first proposed, was **not done**: it would have taken our kernel away from what runs on
+   hardware. If the console still stops right after `sched_clock: 32 bits at 100 Hz` (`Calibrating delay loop...` has no
+   line end until the calibration ends, and 6.12 holds an unfinished line back), the interrupt does not reach the
+   processor. The symptom is in the table of [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md).
+
+## DMA and the caches (N3), and Tenda's command line (K4)
+
+Tenda's 4.9 kernel prints `Coherence Manager IOCU detected` and `Hardware DMA cache coherency disabled`: the devices do
+not see the processor's caches, and the drivers write back and invalidate around each transfer. Linux 6.12 does the same:
+
+| | Tenda 4.9 | Linux 6.12 (port) |
+|---|---|---|
+| DMA and caches | not coherent, by the word `nocoherentio` built into its kernel | not coherent: `CONFIG_DMA_NONCOHERENT=y`, no `dma-coherent` in the device tree, `dma_default_coherent` stays 0 (checked by the emulator) |
+| Cache attribute of the kernel's memory | 5, coherent between the processors (U-Boot's K0, copied into SegCtl) | the same |
+| Uncached memory for DMA rings | | `__pa - PHYS_OFFSET + 0xa0000000` (the port's EVA fix): reaches the right memory (checked by the emulator) |
+| CM region 0 | routes `0xa0000000..0xa7ffffff` (MPE, ToE, MCPY) to IOCU2 | the same, in `arch_init_irq` (an address route for the processor, not DMA coherence) |
+| Ethernet datapath | | buffer pools mapped both ways for good; receive: `sync_for_cpu` before reading the frame, `sync_for_device` to the end of the 2 KiB frame before giving it back; send: `sync_for_device` of the 2 KiB frame. Right for a non-coherent DMA (read in `grx500-datapath.c`) |
+
+So no difference to fix. One point to remember: the interAptiv has no MAAR (assumed), so 6.12 does no invalidate
+after a transfer, only before. That is right as long as nothing reads a buffer while the device owns it, which the
+datapath respects.
+
+Tenda's command line, word by word (U-Boot's part is in [`research/kernel-6.12/README.md`](../research/kernel-6.12/README.md#boot-command-line-what-u-boot-really-passes)):
+
+| Word | Comes from | What 6.12 does with it |
+|---|---|---|
+| `earlycon=lantiq,0x16600000` | built into Tenda's kernel | not given to 6.12; its own early console (`prom_putchar`) prints from `setup_arch`, seen in the emulator. Ladder line if needed |
+| `nr_cpus=4`, `maxcpus=4` | built in; U-Boot | `NR_CPUS=4` already |
+| `nocoherentio` | built in | not given; 6.12's default is the same |
+| `clk_ignore_unused` | built in | not given; 6.12 has no common clock framework here, so it never switches unused clocks off |
+| `pci=pcie_bus_perf` | U-Boot (`addmisc`), so only when started from flash | absent from the RAM test's `bootargs`: PCIe payload sizes may differ between the RAM test and the flash start. The W5 comparison prints them |
+| `root=`, `init=`, `mtdparts=` | U-Boot | ignored by the RAM image; for the flash start see the README above |
 
 ## Next
 
-- A variant image to have ready if the console stops after `sched_clock`. It would get past the calibration with Tenda's
-  measured value `lpj=2658304`, so the GPTC timer can take over at `arch_initcall`. It needs one of two things:
-  - an emulator that delivers interrupts (QEMU with a model of this board, not Unicorn);
-  - or at least a run through `calibrate_delay` with `lpj`.
-
-  Neither is done: the line is not in the try ladder yet.
+- If the console stops after `sched_clock`, a ladder line could skip the calibration with Tenda's measured value
+  `lpj=2658304`, so that the GPTC timer takes over at `arch_initcall`. Lower priority now (point 3). Not tried: it
+  needs an emulator that delivers interrupts (QEMU with a model of this board), so it is not in the ladder.
 - Run it also on the flash kernel (`*tenda_i29-kernel.bin`) once the command line U-Boot builds for `flash_flash` is
   taken from U-Boot's environment.
