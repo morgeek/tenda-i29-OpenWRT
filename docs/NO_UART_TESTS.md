@@ -28,6 +28,7 @@ Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-1
 | 3 | Reset button, short presses only | `tools/hwtest/button_watch.sh` ([bench §3](BENCH_TESTS_2026-12-19.md#3-part-d-first-half-the-button-short-presses-10-min)) | 10 min | someone presses, **under 3 s** | Condition 11: the guard and the rescue system read this button |
 | 4 | The installer of the 6.12 image, `check` only, on this router | Below | 10 min | no | The one step of the installation that can be proven without the serial console: the real program on the real kernel, the flash layout it expects, the U-Boot the boot guard was built for |
 | 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1**: none on 2026-12-18 | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
+| 6 | The Ethernet switch at work, read-only (N7). **Waits for the maintainer's OK on the list** | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
 
 ### Test 4: the installer, check only
 
@@ -50,6 +51,65 @@ memory afterwards, remove them and restart before going on.
 Already run on virtual machines with Tenda's own system and layout (`antibrick/test_install_tenda_vm.py`,
 `test_install_vm.py`, both in CI); never on the i29.
 
+### Test 6: switch reference (N7)
+
+**Waits for the maintainer's OK on the list.** Nothing below runs until it is given. Task N7 of
+[FIRST_BOOT_ODDS_6.12.md](FIRST_BOOT_ODDS_6.12.md): a reference of the Ethernet switch at work on Tenda's system, like
+the Wi-Fi one, so that the 6.12 Ethernet can be compared with it. Written and tested offline only (fake `switch_cli`,
+fake `/sys`, `tests/test_hwtest.py`); not run on the i29 yet.
+
+**Only commands that read.** Nothing is written to flash, `/etc`, `/overlay` or a register. No `uci commit`, no counter
+is cleared, no `switch_cli` command that sets, adds, removes or clears anything. The `*_GET` and `*_READ` names were found
+in the strings of Tenda's own `switch_cli` (read from the factory image on the Mac, nothing copied into Git); every
+line with its arguments has already run on this router on 2026-12-16
+([fixtures](../tests/fixtures/stock-2026-12-16/2-gswip/)). `GSW_MDIO_DATA_READ`, `GSW_REGISTER_GET` and
+`GSW_DEBUG_RMON_PORT_GET` are left out on purpose: the first two read the chip's own registers (some bits clear when
+read), and the third needs arguments we do not know (it printed an error on 2026-12-16).
+
+To see the exact list before anything runs (it connects to nothing, it only prints):
+
+```sh
+tools/hwtest/switch_probe.sh list
+```
+
+The commands, run once on the router through one SSH connection (`sh -s`), in this order. Each is printed before its output;
+a missing tool is noted and the run goes on:
+
+1. `date`, `cat /proc/uptime`
+2. For `dev=0` (left switch) and `dev=1` (right switch) of `switch_cli`:
+   - one command each, no argument: `GSW_VERSION_GET`, `GSW_CAP_GET`, `GSW_CFG_GET`, `GSW_CPU_PORT_CFG_GET`,
+     `GSW_MDIO_CFG_GET`, `GSW_MONITOR_PORT_CFG_GET`, `GSW_MULTICAST_SNOOP_CFG_GET`, `GSW_PMAC_GLBL_CFG_GET`,
+     `GSW_QOS_FLOWCTRL_CFG_GET`, `GSW_QOS_STORM_CFG_GET`, `GSW_QOS_WRED_CFG_GET`, `GSW_SVLAN_CFG_GET`,
+     `GSW_TRUNKING_CFG_GET`, `GSW_VLAN_PORT_MEMBER_READ`, `GSW_MAC_TABLE_ENTRY_READ` (the MAC table),
+     `GSW_MULTICAST_TABLE_ENTRY_READ`, `GSW_MULTICAST_ROUTER_PORT_READ`
+   - `GSW_VLAN_ID_GET nVId=<v>` for v in 0 1 2 3 4 5 10 20 100
+   - for ports 0 to 15: `GSW_PORT_CFG_GET`, `GSW_PORT_LINK_CFG_GET` (link and speed), `GSW_RMON_PORT_GET` (the counters),
+     `GSW_STP_PORT_CFG_GET`, `GSW_VLAN_PORT_CFG_GET`, `GSW_QOS_PORT_CFG_GET`, each with `nPortId=<p>`
+3. `dmesg`, filtered with `grep -iE 'gsw|eth|phy|xrx500|pae|ppa|mdio|gphy|link is'`
+4. `cat /proc/interrupts`, a 10 s wait, `cat /proc/interrupts` again
+5. `ip -d link`, `cat /proc/net/dev`
+6. For each `eth*` interface: `ethtool <if>`, `ethtool -i <if>`, `ethtool -S <if>`, `ethtool -k <if>`, `ethtool -a <if>`
+   (show options only, no setting)
+7. If debugfs is mounted: `cat` of `/sys/kernel/debug/pinctrl/*/pinmux-pins`, `/sys/kernel/debug/gpio`,
+   `/sys/kernel/debug/clk/clk_summary` (read only; a missing file is only noted)
+
+Expected duration: about 30 s (about 250 short `switch_cli` calls and the one 10 s wait). The `switch_cli` part is the
+read of 2026-12-16 again, which ran without trouble; what is new is items 3 to 7.
+
+**What a restart undoes:** nothing is written anywhere, so there is nothing to undo. If the connection drops, the script
+stops by itself; nothing is left running and no file is left on the router (the commands go in by `sh -s`, not as a file).
+
+Run it with `--mask`, so that every MAC address is cut down to `xx:xx:xx:xx:xx:LL` (last byte kept, on the Mac, before
+anything is shown or saved):
+
+```sh
+tools/hwtest/switch_probe.sh read --mask
+```
+
+The report is saved in `$I29_OUT/eth/read.txt`, outside the repository. After a look for anything private (an IP address
+outside the LAN, a name), the masked report is copied to `tests/fixtures/stock-eth-<date>/`. A report made without `--mask`
+never goes into Git. Two different MAC addresses with the same last byte look alike after masking; that is accepted.
+
 **If test 2 is stopped half-way** (connection lost): the Pro stack's health guard puts the `/pro/` CPU profile back within
 5 minutes, or restart the router. **If test 5 gets an answer**, U-Boot then waits for data that never comes: cut the power
 and put it back, Tenda's system starts as usual.
@@ -61,6 +121,7 @@ and put it back, Tenda's system starts as usual.
   driver or formula must change, and the files say how.
 - The button log, as in the bench procedure.
 - The full output of test 4, and the two `free`.
+- Test 6, once approved: `eth/read.txt` made with `--mask`.
 - `uboot-lan1/` and the line printed by the probe: `U-Boot ANSWERED on LAN1`, or not.
 
 ## Left out on purpose

@@ -73,7 +73,9 @@ The order matters: `${filesize}` is the size of the last file received. `0xa5000
 | `File not found` | Wrong name in `~/i29-tftp` | Rename, try again |
 | `Bad Data CRC` | Damaged transfer | U-Boot restarts by itself. ESC again |
 | Nothing after `Uncompressing Kernel Image ... OK` for 1 minute | The kernel died before its console | Cut the power. Once more, with ` earlycon=lantiq,0x16600000` added at the end of `bootargs`, and keep the log |
+| Kernel messages, the last one `sched_clock: 32 bits at 100 Hz…`, then nothing | The kernel waits for its first timer tick: the CPU timer's interrupt does not arrive through the GIC. The emulator stops at the same point ([K1](KERNEL_START_EMULATION.md#what-it-means-for-the-first-evening)) | Cut the power, keep the log. No variant ready yet |
 | Kernel messages, then a restart after 3 s | Kernel panic | The log says why. That is a useful result |
+| `Failed to allocate CPS vectors`, `ebase(...) should better be in KSeg0` | Expected on the i29 ([why](KERNEL_START_EMULATION.md#what-it-means-for-the-first-evening)) | Nothing |
 
 ### If it does not reach a shell: learn the most from each try
 

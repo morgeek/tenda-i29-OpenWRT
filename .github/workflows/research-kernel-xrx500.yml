@@ -22,6 +22,9 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # 2026-12-17: also the rescue system (antibrick/rescue/build.sh) from the same kernel: rescue.img for the flash, and its
 #     twin for a trial from RAM, which cannot write. Its programs run on a virtual MIPS machine (test_rescue_vm.py).
 #
+# 2026-12-18: the RAM test image also runs on an emulated processor from U-Boot's jump to calibrate_delay
+#     (tools/emu_kernel_start.py, task K1): entry, EVA, CM/CPC/CPS, console, memory, interrupts, first timer.
+#
 # The job FAILS if the kernel is over 2 MiB, or if U-Boot refuses it.
 # It also FAILS if the Wi-Fi or PAE offload modules are missing: a kernel without them is not a
 # candidate (maintainer requirement).
@@ -29,10 +32,10 @@ on:
   workflow_dispatch:
   push:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
   pull_request:
     branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
 
 permissions:
   contents: read
@@ -377,6 +380,16 @@ jobs:
           set -o pipefail
           timeout 2400 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$IR" --rescue "$RUNNER_TEMP/rescue/rescue-ram.bin" | tee "$RUNNER_TEMP/ram.txt"
           { echo; echo "## RAM test image, serial console session (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/ram.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate - the RAM test image runs from U-Boot's jump to calibrate_delay (emulated processor, K1)
+        run: |
+          IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
+          MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
+          [ -n "$IR" ] && [ -n "$MAP" ] || { echo "::error::no initramfs image or no System.map"; exit 1; }
+          set -o pipefail
+          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$IR" "$MAP" | tee "$RUNNER_TEMP/start.txt"
+          { echo; echo "## The kernel's first steps, from U-Boot's jump (emulated processor)"; echo; echo '```'; cat "$RUNNER_TEMP/start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=i29 kernel start (emulated)::$(grep '^RESULT' "$RUNNER_TEMP/start.txt")"
 
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
         run: |

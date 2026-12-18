@@ -92,7 +92,9 @@ What each part does to a 6.12 kernel:
 
 [`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage to 1,878,554 B, for a limit of
 2,097,152 B. Check any kernel against the real boot loader (about 5 minutes, no router):
-`python3 tools/emu_uboot_kernel.py <kernel uImage>`.
+`python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
+`calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
+([what it proves](../../docs/KERNEL_START_EMULATION.md)).
 
 ### What was measured (2026-12-15)
 

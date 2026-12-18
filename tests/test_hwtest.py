@@ -45,7 +45,7 @@ check(uart_check.analyse(garbage)["verdict"] == "WRONG_SPEED", "steady non-text 
 
 # ---- router-side snippets parse under sh
 sh = shutil.which("busybox")
-for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh"):
+for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh", "switch_probe.sh"):
     src = open(os.path.join(HW, name)).read()
     for body in re.findall(r"<<'EOF'\n(.*?)\nEOF", src, re.S):
         cmd = [sh, "sh", "-n"] if sh else ["sh", "-n"]
@@ -146,6 +146,73 @@ r = subprocess.run([os.path.join(HW, "clock_probe.sh"), "speeds"], env=dict(cenv
                    capture_output=True, text=True)
 check("VERDICT: DIFFERENT" in r.stdout and "other bits changed 0x00000010" in r.stdout,
       "clock_probe speeds: another bit changing is reported")
+
+# ---- switch_probe.sh (N7): reads only. A fake switch_cli refuses (exit 99, marker file) any command not ending in _GET/_READ.
+swlog = os.path.join(tmp, "switch_calls.log")
+swbad = os.path.join(tmp, "switch_refused")
+fakesw = os.path.join(fakebin, "switch_cli")
+with open(fakesw, "w") as f:
+    f.write('#!/bin/sh\n'  # switch_cli dev=N COMMAND [arg=value]
+            'echo "$*" >> "%s"\n'
+            'case "$2" in\n'
+            ' *_GET|*_READ) ;;\n'
+            ' *) echo "$*" >> "%s"; echo "refused"; exit 99;;\n'
+            'esac\n'
+            'echo "$2"\n'
+            'case "$2" in GSW_MAC_TABLE_ENTRY_READ) echo "02:aa:bb:cc:dd:0E |   15 |  300 |  0 |  0 | FALSE";; esac\n'
+            % (swlog, swbad))
+os.chmod(fakesw, 0o755)
+for n, body in (("ip", 'echo "2: eth1: <BROADCAST> link/ether 00:11:22:33:44:55 brd ff:ff:ff:ff:ff:ff"\n'),
+                ("ethtool", 'echo "ethtool $* perm 00-11-22-33-44-66"\n'),
+                ("dmesg", 'echo "[ 1.0] eth1: gswip mac 00:11:22:33:44:77 link is up"\necho "[ 1.1] unrelated line"\n')):
+    with open(os.path.join(fakebin, n), "w") as f:
+        f.write("#!/bin/sh\n" + body)
+    os.chmod(os.path.join(fakebin, n), 0o755)
+swroot = os.path.join(tmp, "swroot")
+for d in ("proc/net", "sys/class/net/eth1", "sys/class/net/eth0_4", "sys/class/net/lo", "sys/kernel/debug/clk"):
+    os.makedirs(os.path.join(swroot, d))
+for n, v in (("proc/interrupts", " 273: 12 gphy eth1\n"), ("proc/uptime", "100.0 90.0\n"), ("proc/net/dev", "eth1: 1 2\n"),
+             ("sys/kernel/debug/clk/clk_summary", "clk 200000000\n")):
+    with open(os.path.join(swroot, n), "w") as f:
+        f.write(v)
+senv = dict(env, I29_SYSROOT=swroot, I29_GAP="0", I29_OUT=os.path.join(tmp, "out-sw"))
+SW = os.path.join(HW, "switch_probe.sh")
+r = subprocess.run([SW, "read"], env=senv, capture_output=True, text=True)
+check(r.returncode == 0 and "$ switch_cli dev=1 GSW_RMON_PORT_GET nPortId=15" in r.stdout
+      and "$ switch_cli dev=0 GSW_MAC_TABLE_ENTRY_READ" in r.stdout and "== end" in r.stdout, "switch_probe read: runs, shows each command")
+check(not os.path.exists(swbad), "switch_probe read: only _GET/_READ reached switch_cli")
+calls = open(swlog).read().split("\n")
+check(len([c for c in calls if c]) > 200 and all(c.split()[1].endswith(("_GET", "_READ")) for c in calls if c),
+      "switch_probe read: %d switch_cli calls, all _GET/_READ" % len([c for c in calls if c]))
+check("ethtool -S eth1" in r.stdout and "ethtool -S eth0_4" in r.stdout and "ethtool -S lo" not in r.stdout, "switch_probe read: ethtool on eth* only")
+check("[missing:" in r.stdout and "pinmux-pins" in r.stdout, "switch_probe read: a missing debugfs file is noted, not fatal")
+check(len(re.findall(r"273: 12 gphy eth1", r.stdout)) == 2, "switch_probe read: /proc/interrupts twice")
+check("unrelated line" not in r.stdout and "gswip mac" in r.stdout, "switch_probe read: dmesg filtered to the Ethernet part")
+check("02:aa:bb:cc:dd:0E" in r.stdout, "switch_probe read (no --mask): MAC kept as it is")
+rm = subprocess.run([SW, "read", "--mask"], env=senv, capture_output=True, text=True)
+macs = re.findall(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}", rm.stdout)
+check(rm.returncode == 0 and not macs, "switch_probe --mask: no full MAC left (%d found)" % len(macs))
+check("xx:xx:xx:xx:xx:0E" in rm.stdout and "xx:xx:xx:xx:xx:55" in rm.stdout and "xx:xx:xx:xx:xx:66" in rm.stdout
+      and "xx:xx:xx:xx:xx:77" in rm.stdout, "switch_probe --mask: last byte kept, in colon and dash forms")
+saved = open(os.path.join(tmp, "out-sw", "eth", "read.txt")).read()
+check(not re.search(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}", saved), "switch_probe --mask: the saved file has no full MAC either")
+# missing tools: no switch_cli, ip, ethtool, dmesg, no debugfs, no /proc at all
+bare = os.path.join(tmp, "bare")
+os.makedirs(os.path.join(bare, "sys", "class", "net", "eth1"))
+r = subprocess.run([SW, "read"], env=dict(senv, I29_SYSROOT=bare, I29_SWITCH_CLI="/nonexistent/switch_cli", I29_IP="nonexistent-ip",
+                   I29_ETHTOOL="nonexistent-ethtool", I29_DMESG="nonexistent-dmesg"), capture_output=True, text=True)
+check(r.returncode == 0 and "== end" in r.stdout and r.stdout.count("[missing: /nonexistent/switch_cli]") > 200
+      and "[missing: nonexistent-ip]" in r.stdout and "[missing: nonexistent-ethtool]" in r.stdout
+      and "[missing: nonexistent-dmesg]" in r.stdout and "[debugfs not mounted]" in r.stdout, "switch_probe read: survives missing tools")
+# list mode shows the same lines and runs nothing
+n0 = len(open(swlog).read().split("\n"))
+r = subprocess.run([SW, "list"], env=senv, capture_output=True, text=True)
+check(r.returncode == 0 and "$ switch_cli dev=1 GSW_VLAN_ID_GET nVId=100" in r.stdout and len(open(swlog).read().split("\n")) == n0,
+      "switch_probe list: prints the commands, calls nothing")
+# static: every GSW_ name in the script is a read command, and no write words
+src = open(SW).read()
+gsw = set(re.findall(r"\bGSW_[A-Z0-9_]+", src))
+check(gsw and all(g.endswith(("_GET", "_READ")) for g in gsw), "switch_probe.sh: every GSW_ name ends in _GET/_READ (%d)" % len(gsw))
 
 # output folder inside a git work tree is refused
 env_in = dict(env, I29_OUT=os.path.join(ROOT, "tmp-hwtest-out"))
