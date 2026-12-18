@@ -64,6 +64,7 @@ The checks, each with its failure case:
 | Check | Fails when |
 |---|---|
 | `Linux version 6.12` on the serial port | the kernel dies before its console |
+| The lines marked "yes" in the console table of [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md#the-console-line-by-line), in order (S2) | a change of the start, or a table that no longer matches the kernel |
 | SegCtl0-2 equal to the values of Tenda's 4.9 kernel | a change of the EVA layout. A mutant with SegCtl1 changed was caught: exit 1 |
 | CM, CPC and CPS probes return 0 | the CM is not found. Before the CM was modelled, the run stopped at `panic: GRX500 SMP: CPS test requires CM`, with no console output: exactly the silent death K1 looks for |
 | `VPE topology {2,2} total 4`, as on Tenda's kernel | — |
@@ -107,7 +108,9 @@ Each value is in the code with its source. All but three come from U-Boot's code
 - `GIC_SH_CONFIG`, 256 sources: assumed.
 - `Config5` without MAAR: assumed.
 
-The first evening checks most of them without any extra command, because 6.12 prints them:
+Test 7 of [`NO_UART_TESTS.md`](NO_UART_TESTS.md) (`tools/hwtest/soc_ids.sh`) reads the real ones on Tenda's system,
+without the serial console; `--ids` then puts them in the model and prints those that differ.
+The first evening also checks most of them without any extra command, because 6.12 prints them:
 
 - the `GRX500 EVA` line gives `Config0`, `Config5` and `SegCtl`;
 - the `GRX500 SMP` line gives the CM, GIC and CPC state;

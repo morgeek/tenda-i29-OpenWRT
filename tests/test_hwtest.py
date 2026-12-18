@@ -45,7 +45,7 @@ check(uart_check.analyse(garbage)["verdict"] == "WRONG_SPEED", "steady non-text 
 
 # ---- router-side snippets parse under sh
 sh = shutil.which("busybox")
-for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh", "switch_probe.sh"):
+for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh", "switch_probe.sh", "soc_ids.sh"):
     src = open(os.path.join(HW, name)).read()
     for body in re.findall(r"<<'EOF'\n(.*?)\nEOF", src, re.S):
         cmd = [sh, "sh", "-n"] if sh else ["sh", "-n"]
@@ -213,6 +213,29 @@ check(r.returncode == 0 and "$ switch_cli dev=1 GSW_VLAN_ID_GET nVId=100" in r.s
 src = open(SW).read()
 gsw = set(re.findall(r"\bGSW_[A-Z0-9_]+", src))
 check(gsw and all(g.endswith(("_GET", "_READ")) for g in gsw), "switch_probe.sh: every GSW_ name ends in _GET/_READ (%d)" % len(gsw))
+
+# ---- soc_ids.sh (test 7): one `mem -d` per register, nothing else; a fake mem that refuses anything but -d
+socmem = os.path.join(fakebin, "socmem")
+soclog = os.path.join(tmp, "socmem.log")
+with open(socmem, "w") as f:
+    f.write('#!/bin/sh\n'  # mem -d -s 0xADDR -r 1 -u ; the word is the address + 1, printed like "ADDR: WORD"
+            'echo "$*" >> "%s"\n'
+            '[ "$1" = "-d" ] || { echo "refused"; exit 99; }\n'
+            'printf "%%s: %%08X\\n" "${3#0x}" $(( $3 + 1 ))\n' % soclog)
+os.chmod(socmem, 0o755)
+SI = os.path.join(HW, "soc_ids.sh")
+r = subprocess.run([SI, "read"], env=dict(env, I29_MEM=socmem, I29_OUT=os.path.join(tmp, "out-soc")), capture_output=True,
+                   text=True)
+calls = [c for c in open(soclog).read().split("\n") if c]
+check(r.returncode == 0 and "0x12300030 0x12300031 GCR_REV" in r.stdout and "0x1f107344 0x1f107345 MPS_CHIPID" in r.stdout
+      and "== end" in r.stdout, "soc_ids read: each register shown with its word and name")
+check(len(calls) == 15 and all(c.startswith("-d -s 0x") and c.endswith(" -r 1 -u") for c in calls),
+      "soc_ids read: 15 reads, every one 'mem -d ... -r 1 -u'")
+check(os.path.exists(os.path.join(tmp, "out-soc", "soc", "read.txt")), "soc_ids read: report kept in I29_OUT/soc")
+n0 = len(calls)
+r = subprocess.run([SI, "list"], env=dict(env, I29_MEM=socmem), capture_output=True, text=True)
+check(r.returncode == 0 and r.stdout.count("/usr/sbin/mem -d -s 0x") == 15
+      and len([c for c in open(soclog).read().split("\n") if c]) == n0, "soc_ids list: prints the 15 reads, runs none")
 
 # output folder inside a git work tree is refused
 env_in = dict(env, I29_OUT=os.path.join(ROOT, "tmp-hwtest-out"))

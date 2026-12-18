@@ -2,7 +2,7 @@
 """The first instructions of the Linux 6.12 image, from U-Boot's jump to `calibrate_delay` (task K1).
 
     pip install unicorn==2.1.4          (2.0.1.post1 works too, with "setuptools<70")
-    python3 tools/emu_kernel_start.py IMAGE.uImage System.map [--log FILE]
+    python3 tools/emu_kernel_start.py IMAGE.uImage System.map [--log FILE] [--ids read.txt]
 
 IMAGE is the RAM test image (`*tenda_i29-initramfs-kernel.bin`) or the flash kernel; System.map comes from the same
 build. The image is unpacked where U-Boot puts it, the registers are set as U-Boot's `bootm` leaves them (read in
@@ -15,6 +15,8 @@ prints `Linux version 6.12...` on the serial port; it stops at `calibrate_delay`
 Does not prove: anything the model answers in place of the chip (listed at the end of each run), what comes after
 `calibrate_delay`, nor the other processors. Unicorn's P5600 stands for the interAptiv: the CP0 registers that differ and
 the MT instructions are answered here, each one listed in the code with its source.
+--ids takes the report of tools/hwtest/soc_ids.sh (test 7 of docs/NO_UART_TESTS.md, read on the i29): the read-only
+fields of the chip replace the model's assumed ones, and the registers U-Boot sets up are compared with its values.
 Exit code 1 on failure.
 """
 import bisect
@@ -33,7 +35,8 @@ from unicorn.mips_const import UC_CPU_MIPS32_P5600, UC_MIPS_REG_0, UC_MIPS_REG_A
 
 args = sys.argv[1:]
 log_path = args.pop(args.index("--log") + 1) if "--log" in args else None
-args = [a for a in args if a != "--log"]
+ids_path = args.pop(args.index("--ids") + 1) if "--ids" in args else None
+args = [a for a in args if a not in ("--log", "--ids")]
 if len(args) != 2:
     raise SystemExit(__doc__)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -107,6 +110,31 @@ MODEL = {                                    # what a read returns until the ker
     0x16600048: 0x00000000,                  # ASC0 FSTAT: transmit FIFO empty
     0x1F107344: 0x20020083,                  # MPS chip id: revision 2 of a GRX500 part (stock log: "GRX500 rev 1.2")
 }
+# The i29's own values, from tools/hwtest/soc_ids.sh: only the fields the chip fixes (read-only) replace the model's.
+I29_FIELDS = {0x12300000: 0xFFFFFFFF,       # GCR_CONFIG
+              0x12300030: 0xFFFFFFFF,       # GCR_REV
+              0x12302010: 0x000003FF,       # GCR_CL_CONFIG: VPEs of this core (and of the other one, assumed equal)
+              0x12320000: 0x00FF01FF,       # GIC_SH_CONFIG: number of sources and of VPEs (COUNTSTOP is writable)
+              0x12328000: 0x0000001E,       # GIC_VL_CTL: what is routable (EIC is writable)
+              0x1F107344: 0xFFFFFFFF}       # MPS chip id
+UBOOT = {0x12300008: 0x12300000, 0x12300060: 0x123F0001, 0x12300080: 0x12320001, 0x12300088: 0x12310001}
+i29_report = []
+if ids_path:
+    real = {int(m.group(1), 16): int(m.group(2), 16) for m in
+            re.finditer(r"^0x([0-9a-f]{8}) 0x([0-9a-f]{8}) \S+", open(ids_path).read(), re.M)}
+    for a, mask in I29_FIELDS.items():
+        if a in real:
+            new = (MODEL[a] & ~mask) | (real[a] & mask)
+            i29_report.append("%#x: model %#010x, i29 %#010x%s" % (a, MODEL[a], new, "" if new == MODEL[a] else "  <- differs"))
+            MODEL[a] = new
+            for alias in {0x12302010: (GCR + 0x4010,), 0x12328000: (0x1232C000,)}.get(a, ()):
+                MODEL[alias] = new
+    for a, v in UBOOT.items():
+        if a in real:
+            i29_report.append("%#x: U-Boot writes %#010x, the i29 has %#010x%s" % (a, v, real[a], "" if real[a] == v else "  <- differs"))
+    if 0x12300090 in real:
+        i29_report.append("CM region 0 under Tenda's kernel: base %#010x mask %#010x (6.12 sets 0xa0000000 / 0xf8000003)" %
+                          (real[0x12300090], real.get(0x12300098, 0)))
 serial, values, first, unmodeled = bytearray(), {}, collections.OrderedDict(), collections.OrderedDict()
 gic_local = []                               # every write to the GIC's VPE-local and VPE-other sections, in order
 stop = []
@@ -333,6 +361,8 @@ print("  functions reached: " + " ".join(dict.fromkeys(reached)))
 signed = {k: v - (1 << 32) if v & 0x80000000 else v for k, v in results.items()}
 print("  results: " + ", ".join("%s=%d" % kv for kv in signed.items()))
 print("  MT instructions answered: " + ", ".join(mt_ops))
+for line in i29_report:
+    print("  i29 (soc_ids.sh): " + line)
 print("  device registers the model does not know (read as 0): " +
       ", ".join("%#x (%s)" % (a, w) for a, w in unmodeled.items()))
 if log_path:
@@ -368,6 +398,18 @@ def eva_phys(va):
 K0 = 5
 STOCK = {2: 0x00280A0A | K0 << 16, 3: 0x0408020A | K0 << 16, 4: 0x00380048 | K0}   # Tenda's 4.9 kernel_entry, K0 inserted
 check(re.search(r"Linux version 6\.12\.\d+", console) is not None, "the serial port prints 'Linux version 6.12...'")
+expected = re.search(r"<!-- emu:expected -->\s*\n((?:\|.*\n)+)", open(DOC, encoding="utf-8").read())
+wanted = [m.group(1) for m in (re.match(r"\| `([^`]+)` \| yes \|", row) for row in (expected.group(1).splitlines()
+          if expected else [])) if m]
+pos, missing = 0, []
+for text in wanted:
+    at = console.find(text, pos)
+    if at < 0:
+        missing.append(text)
+    else:
+        pos = at + len(text)
+check(len(wanted) >= 10 and not missing, "the console shows the %d lines of UART_RAM_BOOT.md's table, in order%s" %
+      (len(wanted), ("; missing or out of order: " + " | ".join(missing)) if missing else ""))
 check(segctl == STOCK, "EVA: SegCtl0-2 = %s, the values of Tenda's 4.9 kernel" %
       " ".join("%08x" % segctl.get(i, 0) for i in (2, 3, 4)))
 check(signed.get("mips_cm_probe") == 0 and signed.get("mips_cpc_probe") == 0 and signed.get("register_cps_smp_ops") == 0,

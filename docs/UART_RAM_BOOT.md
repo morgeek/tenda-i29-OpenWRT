@@ -77,6 +77,39 @@ The order matters: `${filesize}` is the size of the last file received. `0xa5000
 | Kernel messages, then a restart after 3 s | Kernel panic | The log says why. That is a useful result |
 | `Failed to allocate CPS vectors`, `ebase(...) should better be in KSeg0` | Expected on the i29 ([why](KERNEL_START_EMULATION.md#what-it-means-for-the-first-evening)) | Nothing |
 
+### The console, line by line
+
+What 6.12 should print, in this order (task S2). The lines marked **yes** come out of the emulated start of this very
+image ([K1](KERNEL_START_EMULATION.md)), and the Research CI checks them, in this order, on every build. The lines marked
+*no* are later; their text is taken from the kernel source, not seen yet. Note the **last line you see**: the row says what
+had worked and where it stopped.
+
+<!-- emu:expected -->
+| Line (starts with) | Emulator | Means | If the log stops right after it |
+|---|---|---|---|
+| `Linux version 6.12.` | yes | Entry, memory layout (EVA), CM and CPC found, early console up. Printed all at once when the console starts | A fault in the device tree or the memory set-up: try 1 of the ladder, keep the log |
+| `GRX500 EVA: SegCtl0=002d0a0a SegCtl1=040d020a SegCtl2=0038004d` | yes | Same memory layout as Tenda's kernel, with U-Boot's cache attribute 5 | Other values: write them down, U-Boot left another state |
+| `LTQ_MPS_CHIPID raw=` | yes | The chip's id. Compare with test 7 of [`NO_UART_TESTS.md`](NO_UART_TESTS.md) | |
+| `GRX500 SMP: selected CPS` | yes | The Coherence Manager answers where U-Boot left it | |
+| `printk: legacy bootconsole [early0] enabled` | yes | The early console | |
+| `CPU0 revision is: 0001a120 (MIPS interAptiv (multi))` | yes | The processor, as on Tenda's kernel | |
+| `MIPS: machine is Tenda i29 V1.0` | yes | The device tree joined to the kernel is found | |
+| `VPE topology {2,2} total 4` | yes | Four processors seen, as on Tenda's kernel | |
+| `Failed to allocate CPS vectors` | yes | **Expected**, not a fault ([why](KERNEL_START_EMULATION.md#what-it-means-for-the-first-evening)) | |
+| `Primary data cache 32kB, 4-way, PIPT, no aliases` | yes | Caches as on Tenda's kernel | |
+| `MIPS secondary cache 256kB, 8-way` | yes | | |
+| `Kernel command line: console=ttyLTQ0,115200` | yes | The `bootargs` typed at the U-Boot prompt arrived | |
+| `ebase(` | yes | **Expected**, not a fault | |
+| `NR_IRQS: 527` | yes | Interrupt controller next | The interrupt controller (GIC): try 4 of the ladder |
+| `GRX500 CM2 REG0 configured for SSX7 IOCU2` | yes | | |
+| `CPU Clock: 800MHz` | yes | Clock unit read | |
+| `sched_clock: 32 bits at 100 Hz` | yes | The CPU timer is ready. **The emulator stops here** | The first timer tick never comes: see the table above |
+| `Calibrating delay loop... ` | no | Ends with `BogoMIPS (lpj=…)`: the timer ticks. Tenda's kernel: `531.66 BogoMIPS (lpj=2658304)` | |
+| `GRX500 CPS: core1 VMB handoff enabled` | no | Core 1 waits in the vendor mailbox, as expected. `primary-core-only fallback`: it does not, the kernel goes on with two processors | Starting the other processors: try 4 |
+| `Brought up 1 node, 4 CPUs` | no | Fewer than 4 is not fatal; note it | try 4 |
+| `grx500-gptc: vendor timer layout active` | no | The GPTC timers took over, as on Tenda's kernel | A `GRX500 GPTC:` panic names the cause (restart after 3 s) |
+| `Run /init as init process` | no | The kernel is done; the RAM image's programs start | The first program: keep the log |
+
 ### If it does not reach a shell: learn the most from each try
 
 A start that fails is worth as much as one that works, if it says where. Each try costs two minutes and nothing else. Same first two commands as above, then **one** of these lines, then `bootm`. In this order:
