@@ -19,7 +19,7 @@ put 755 etc/init.d/i29prod
 put 755 www/cgi-bin/metrics
 put 755 www/cgi-bin/status.json
 # The LED rules of the stock system (white solid = all good, white blinking = no internet, blue = slow cable or alert,
-# "find me" from /pro/): only its --led and --locate modes run here, from cron (93-i29-leds) and from i29pro.
+# "find me" from /pro/): only its --led and --locate modes run here, from cron (94-i29-leds) and from i29pro.
 mkdir -p "$dst/usr/sbin"
 cp "$1/tools/i29-health-guard.sh" "$dst/usr/sbin/i29-health-guard.sh"
 chmod 755 "$dst/usr/sbin/i29-health-guard.sh"
