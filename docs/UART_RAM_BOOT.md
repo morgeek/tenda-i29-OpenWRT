@@ -4,6 +4,8 @@
 ([`tools/emu_uboot_ramboot.py`](../tools/emu_uboot_ramboot.py), which reads the commands from this page): the image arrives intact, starts with the
 right command line, and the flash is not written. The emulator does not cover the Ethernet chip, the cable, or the kernel itself.
 
+In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md).
+
 **Only once the serial console shows a readable boot log** (part B of [`BENCH_TESTS_2026-12-19.md`](BENCH_TESTS_2026-12-19.md)). Not before.
 
 ## Why it is safe

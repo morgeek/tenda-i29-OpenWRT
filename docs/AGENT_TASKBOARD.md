@@ -110,6 +110,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T48 | K5/S4: debug RAM test image (names, hang detectors, serial SysRq, ramoops); K7: kernel version guard | 6.12 / CI | M | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/debug/`, CI step, [how to use it](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try). Not proven: that the RAM survives U-Boot's start after a restart (first try 🔌) |
 | T49 | K3 clock gates, N1 pins of the right switch, N6 PHY firmware | 6.12 | M | **done off-board** (lead, 2026-12-18): [table](KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6), patch `soc/996` (console clock never switched off), emulator checks the gates. N1 waits for test 7's pin values 🔌 |
 | T50 | S1: variant RAM test images, one device tree change each (N2, LAN1 `phy-mode`, timer 118) | 6.12 / CI | S | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/variants/`, CI step, [symptom table](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try) |
+| T51 | S6: the bench sheet in French for the first RAM start | docs | S | **done** (lead, 2026-12-18): [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md); `tests/test_bench_sheet.py` keeps its commands equal to the emulated ones |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
