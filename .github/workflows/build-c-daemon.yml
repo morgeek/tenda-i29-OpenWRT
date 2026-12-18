@@ -8,6 +8,8 @@ on:
   push:
     paths:
       - 'src/i29prod/**'
+      - 'src/i29-mqttd/**'
+      - 'tools/build_mqttd_stock.sh'
       - 'luci-app-i29-pro/**'
       - 'tools/build_packages.py'
       - 'tools/i29-health-guard.sh'
@@ -16,6 +18,8 @@ on:
 jobs:
   build-i29prod:
     runs-on: ubuntu-latest
+    # the Pro packages and upgrade bundle carry i29-mqttd too (maintainer, 2026-12-18)
+    needs: build-i29-mqttd-stock
     env:
       SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
       LIBUBOX_REV: 66195aee50424cbda0c2d858014e4cc58a2dc029
@@ -163,9 +167,14 @@ jobs:
           path: src/i29prod/i29prod
           retention-days: 30
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: i29-mqttd-stock-mips_mips32
+          path: ${{ runner.temp }}/mqttd
+
       - name: Build OpenWrt .ipk packages & non-destructive upgrade bundle
         run: |
-          python3 tools/build_packages.py --bin src/i29prod/i29prod --out-dir dist --use-esbuild
+          python3 tools/build_packages.py --bin src/i29prod/i29prod --mqttd-bin "$RUNNER_TEMP/mqttd/i29-mqttd" --out-dir dist --use-esbuild
           ls -lh dist/
           for f in dist/*.ipk; do
             echo "=== Inspecting $f ==="
@@ -178,4 +187,60 @@ jobs:
         with:
           name: i29-pro-packages
           path: dist/
+          retention-days: 30
+
+  build-i29-mqttd-stock:
+    # i29-mqttd (MQTT 5 to Home Assistant) for the stock Tenda system, one static binary
+    # (tools/build_mqttd_stock.sh; maintainer decision 2026-12-18).
+    runs-on: ubuntu-latest
+    env:
+      SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake git pkg-config curl xz-utils file binutils make ca-certificates
+
+      - name: Cache OpenWrt 19.07.1 malta/be SDK
+        id: cache-sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/openwrt-sdk
+          key: openwrt-sdk-19.07.1-malta-be-v2
+
+      - name: Download and extract OpenWrt SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          curl -fSL "$SDK_URL" -o /tmp/sdk.tar.xz
+          echo "672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4  /tmp/sdk.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
+          rm -f /tmp/sdk.tar.xz
+
+      - name: Build (static, pinned sources, zero MIPS16)
+        run: SDK=/tmp/openwrt-sdk WORK=/tmp/mq sh tools/build_mqttd_stock.sh
+
+      - name: Verify ELF32-BE MIPS, static, no MIPS16 flag
+        run: |
+          python3 - <<'PY'
+          import struct
+          d = open("/tmp/mq/out/i29-mqttd", "rb").read()
+          assert d[:4] == b"\x7fELF" and d[4] == 1 and d[5] == 2, "not ELF32-BE"
+          assert struct.unpack_from(">H", d, 18)[0] == 8, "not MIPS"
+          fl = struct.unpack_from(">I", d, 36)[0]
+          assert fl & 0x04000000 == 0, f"MIPS16 bit in e_flags 0x{fl:08x}"
+          print(f"OK e_flags=0x{fl:08x} size={len(d)} B")
+          PY
+          sha256sum /tmp/mq/out/i29-mqttd
+          echo "::notice title=i29-mqttd stock::$(stat -c %s /tmp/mq/out/i29-mqttd) B, sha256 $(sha256sum /tmp/mq/out/i29-mqttd | cut -c1-16)"
+
+      - name: Upload binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: i29-mqttd-stock-mips_mips32
+          path: /tmp/mq/out/i29-mqttd
           retention-days: 30

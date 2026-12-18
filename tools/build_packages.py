@@ -40,6 +40,8 @@ EXEC_PATHS = {
     "usr/libexec/i29-rdns.sh",
     "usr/libexec/rpcd/i29pro",
     "usr/sbin/i29prod",
+    "usr/sbin/i29-mqttd",
+    "etc/init.d/i29-mqttd",
     "usr/sbin/i29-health-guard.sh",
     "www/cgi-bin/metrics",
     "www/cgi-bin/status.json",
@@ -329,7 +331,7 @@ for ipk in "$HERE"/*.ipk; do
 	tar -xzOf "$ipk" ./data.tar.gz | tar -xz -C /
 done
 
-for p in /usr/sbin/i29prod /usr/sbin/i29acme /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
+for p in /usr/sbin/i29prod /usr/sbin/i29-mqttd /etc/init.d/i29-mqttd /usr/sbin/i29acme /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
 	[ -f "$p" ] && chmod 755 "$p"
 done
 
@@ -342,6 +344,8 @@ killall -9 rpcd 2>/dev/null || true
 [ -x /etc/init.d/i29-rollback ] && /etc/init.d/i29-rollback enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod start 2>/dev/null || true
+[ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd enable 2>/dev/null || true
+[ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd restart 2>/dev/null || true
 
 sleep 2
 echo "=== Post-upgrade verification ==="
@@ -412,6 +416,7 @@ def main() -> int:
     ap.add_argument("--ca-bundle-only", action="store_true", help="Build only ca-bundle .ipk (requires --ca-bundle-pem)")
     ap.add_argument("--use-esbuild", action="store_true", help="Allow npx esbuild when minifying /www/pro/")
     ap.add_argument("--no-daemon", action="store_true", help="Skip i29prod_*.ipk even if --bin exists")
+    ap.add_argument("--mqttd-bin", default="", help="Static i29-mqttd MIPS32-BE binary (tools/build_mqttd_stock.sh)")
     args = ap.parse_args()
 
     ver = args.version or detect_version(os.path.join(REPO_ROOT, "src", "i29prod", "i29prod.c"))
@@ -663,6 +668,40 @@ def main() -> int:
         print(f"Built {daemon_ipk} ({sz:,} B)")
     else:
         print(f"Skipping i29prod .ipk (--bin not present at {args.bin})")
+
+    if args.mqttd_bin:
+        if not os.path.isfile(args.mqttd_bin):
+            raise FileNotFoundError(f"i29-mqttd binary not found: {args.mqttd_bin}")
+        verify_mips32_be_elf(args.mqttd_bin)
+        mq_ver = "1.0.0"
+        m = re.search(r'#define\s+MQ_VERSION\s+"([^"]+)"',
+                      open(os.path.join(REPO_ROOT, "src", "i29-mqttd", "core.h"), encoding="utf-8").read())
+        if m:
+            mq_ver = m.group(1)
+        mq_ipk = os.path.join(args.out_dir, f"i29-mqttd_{mq_ver}-1_mips_mips32.ipk")
+        mq_init = os.path.join(REPO_ROOT, "research", "kernel-6.12", "mqttd", "files", "i29-mqttd.init")
+        # No /etc/config/i29mqtt in the package: upgrade.sh extracts over /, and rpcd setMqtt creates it (mode 600).
+        sz_mq = _write_ipk(
+            mq_ipk,
+            {
+                "Package": "i29-mqttd",
+                "Version": f"{mq_ver}-1",
+                "Depends": "libc",
+                "License": "GPL-2.0-only",
+                "Section": "net",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "MQTT 5 link from the Tenda i29 to Home Assistant (static, off until set up in /pro/)",
+            },
+            [
+                ("usr/sbin/i29-mqttd", open(args.mqttd_bin, "rb").read(), 0o755),
+                ("etc/init.d/i29-mqttd", open(mq_init, "rb").read(), 0o755),
+            ],
+            mtime,
+        )
+        built_ipks.append(mq_ipk)
+        print(f"Built {mq_ipk} ({sz_mq:,} B)")
 
     luci_ipk = os.path.join(args.out_dir, f"luci-app-i29-pro_{ver}_all.ipk")
     luci_files = collect_luci_files(REPO_ROOT, use_esbuild=args.use_esbuild)

@@ -208,6 +208,12 @@ if [ -f "$APP/www/pro/sw.js" ]; then put 644 "$APP/www/pro/sw.js" /www/pro/sw.js
 put 755 "$BASE_DIR/tools/i29-health-guard.sh" /usr/sbin/i29-health-guard.sh
 put 755 "$BASE_DIR/tools/tune_ap_modules.sh" /usr/sbin/i29-tune-ap-modules.sh
 if [ -f "$BASE_DIR/bin/i29prod" ]; then put 755 "$BASE_DIR/bin/i29prod" /usr/sbin/i29prod; fi
+# MQTT 5 link to Home Assistant (static binary of tools/build_mqttd_stock.sh): off until set up in /pro/,
+# no default config file (rpcd setMqtt creates it, mode 600)
+if [ -f "$BASE_DIR/bin/i29-mqttd" ]; then
+	put 755 "$BASE_DIR/bin/i29-mqttd" /usr/sbin/i29-mqttd
+	put 755 "$BASE_DIR/research/kernel-6.12/mqttd/files/i29-mqttd.init" /etc/init.d/i29-mqttd
+fi
 chown -R root:root /www/pro 2>/dev/null || true
 
 echo "=== 4. Applying uci-defaults & factory ubus socket compatibility ==="
@@ -284,6 +290,9 @@ killall -9 rpcd 2>/dev/null || true
 [ -d /root/factory_backup ] && chmod 700 /root/factory_backup && chmod 600 /root/factory_backup/shadow.tenda 2>/dev/null || true
 if [ -x /usr/sbin/i29prod ] && [ -x /etc/init.d/i29prod ]; then
 	/etc/init.d/i29prod enable && /etc/init.d/i29prod restart
+fi
+if [ -x /usr/sbin/i29-mqttd ] && [ -x /etc/init.d/i29-mqttd ]; then
+	/etc/init.d/i29-mqttd enable && /etc/init.d/i29-mqttd restart
 fi
 
 if [ "$HARDEN" = "1" ] && [ -f "$BASE_DIR/tools/harden_pro.sh" ]; then

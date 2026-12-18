@@ -32,6 +32,34 @@ Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-1
 | 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1**: none on 2026-12-18 | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
 | 6 | The Ethernet switch at work, read-only (N7). **Waits for the maintainer's OK on the list** | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
 | 7 | Identification registers of the chip, read-only | `tools/hwtest/soc_ids.sh read` ([Test 7](#test-7-identification-registers)) | a few seconds | no | The real values that the emulated start of 6.12 still assumes (Coherence Manager, GIC, timer routing, chip id), the pins of the right switch's management bus (N1), the clock gates (K3) |
+| 8 | MQTT link to Home Assistant, **in RAM only** (maintainer's choice of 2026-12-18) | `ram_trial.sh start 2`, `3`, then `7 --artifacts DIR` ([Test 8](#test-8-mqtt-link-to-home-assistant-in-ram)) | 15 min | someone creates the `i29` login in the Mosquitto add-on and types its password in `/pro/` | Home Assistant receives the i29 before the 6.12 image; proves the daemon on the real router |
+
+### Test 8: MQTT link to Home Assistant, in RAM
+
+`tools/ram_trial.sh` (on the router, from a copy of the repository in `/tmp/pro`) binds the new files over the old ones
+from RAM and replaces `/etc` by a RAM copy first, so the `/pro/` settings and their `uci commit` stay in RAM: **the flash,
+`/etc` and `/overlay` are not written**, and a restart (or `ram_trial.sh revert`) puts the router back as it was. Block 2
+brings the `/pro/` page with its *Home Assistant* tab, block 3 the rpcd methods, block 7 the static `i29-mqttd` from the
+CI artifact `i29-mqttd-stock-mips_mips32` (`tools/build_mqttd_stock.sh`), its init script and its config, off.
+
+```sh
+sh /tmp/pro/tools/ram_trial.sh start 2 --apply
+sh /tmp/pro/tools/ram_trial.sh start 3 --apply
+sh /tmp/pro/tools/ram_trial.sh start 7 --apply --artifacts /tmp/mqttd-artifact
+sh /tmp/pro/tools/ram_trial.sh status        # must say: no file of /overlay changed
+```
+
+Then in `/pro/`, tab *Home Assistant*: broker address, login `i29`, password (typed there by the maintainer only), *Test
+connection*, then the main switch. In the Mosquitto add-on, the `i29` login needs `readwrite i29/#`, `write homeassistant/#`,
+`read homeassistant/status`. Commands stay as set in `/pro/` (reboot and block off).
+
+To stop: *Remove from Home Assistant* in `/pro/` (the entities disappear from HA), then `ram_trial.sh revert`, or a restart
+(the entities then stay in HA as unavailable until removed there). The permanent installation waits for the serial
+console, like any write to the flash.
+
+Proven before: the same binary built on the PC against a real Mosquitto broker and ubusd (`tests/integration/mqttd_it.sh`),
+block 7 on a fake root (`tests/test_ram_trial.py`). The MIPS build is checked by the CI (static, no MIPS16). Not run in the
+router virtual machine.
 
 ### Test 4: the installer, check only
 

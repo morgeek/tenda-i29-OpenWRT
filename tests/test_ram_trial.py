@@ -235,6 +235,28 @@ class RamTrialTest(unittest.TestCase):
         self.run_trial("revert")
         self.assert_root_untouched()
 
+    def test_mqttd_block_stages_daemon_init_and_config_in_ram(self):
+        p = self.run_trial("start", "7", "--apply", ok=False)
+        self.assertIn("--artifacts", p.stderr)
+        art = self.tmp / "art-mq"
+        art.mkdir()
+        (art / "i29-mqttd").write_text("static mqtt daemon\n")
+        out = self.run_trial("start", "7", "--apply", "--artifacts", str(art)).stdout
+        self.assertIn("Block 3 is not applied", out)
+        mounts = [c.split()[-1] for c in self.calls("mount")]
+        self.assertEqual(mounts[0], str(self.root / "etc"), "the /etc RAM copy must come first")
+        etc = self.ram / "etc"
+        self.assertEqual((etc / "init.d/i29-mqttd").read_bytes(),
+                         (REPO / "research/kernel-6.12/mqttd/files/i29-mqttd.init").read_bytes())
+        cfg = (etc / "config/i29mqtt").read_text()
+        self.assertIn("option enabled '0'", cfg, "the link must stay off until set up in /pro/")
+        self.assertFalse(self.svc.exists(), "block 7 starts nothing by itself")
+        self.assertIn("7(mqttd)", self.run_trial("status").stdout)
+        self.assert_root_untouched()
+        self.run_trial("revert")
+        self.assertFalse(etc.exists())
+        self.assert_root_untouched()
+
     def test_libs_block_symlinked_library_and_busybox_guard(self):
         art = self.busybox_artifacts(["ash", "sh"])  # drops "mount"
         make_ipk(art / "zlib_1.3.2-1_mips_mips32.ipk", {"usr/lib/libz.so.1.3.2": b"new zlib\n"},
