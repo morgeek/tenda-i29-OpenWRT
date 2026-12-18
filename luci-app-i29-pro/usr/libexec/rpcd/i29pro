@@ -6117,7 +6117,7 @@ local methods = {
 }
 
 -- ---------------------------------------------------------------------------------------------
--- Home Assistant over MQTT 5 (i29-mqttd, docs/MQTT_HOME_ASSISTANT_SPEC.md). 6.12 image only.
+-- Home Assistant over MQTT 5 (i29-mqttd, docs/MQTT_HOME_ASSISTANT_SPEC.md). Both systems (stock 4.9 and 6.12).
 --   haState / haCommand: called by i29-mqttd over ubus (no session), and by nobody else in practice.
 --   getMqtt / setMqtt / testMqtt / mqttAction: the "Home Assistant" page of /pro/.
 -- The password never leaves the router: getMqtt only says whether one is set.
@@ -6176,7 +6176,6 @@ end
 
 methods.haState = {
 	call = function()
-		if IS_STOCK then return { ok = false, error = "Home Assistant link: 6.12 image only" } end
 		local st = ha_state()
 		st.ok = true
 		return st
@@ -6186,7 +6185,6 @@ methods.haState = {
 methods.haCommand = {
 	args = { cmd = "string", on = "boolean", mac = "string", ifname = "string", source = "string" },
 	call = function(args)
-		if IS_STOCK then return { ok = false, error = "6.12 image only" } end
 		local cmd = tostring(args.cmd or "")
 		local known = false
 		for _, c in ipairs(MQTT_CMDS) do if c == cmd then known = true end end
@@ -6265,7 +6263,6 @@ methods.setMqtt = {
 		clear_password = "boolean", name = "string", interval_fast = "number", interval_slow = "number",
 		consider_home = "number", trackers = "string", allow = "string", events = "table", commands = "table" },
 	call = function(args)
-		if IS_STOCK then return { ok = false, error = "6.12 image only" } end
 		local host = tostring(args.host or "")
 		if args.enabled == true and not valid_broker_host(host) then return { ok = false, error = "Invalid broker address" } end
 		if host ~= "" and not valid_broker_host(host) then return { ok = false, error = "Invalid broker address" } end

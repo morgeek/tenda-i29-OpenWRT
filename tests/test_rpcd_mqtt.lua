@@ -54,7 +54,7 @@ end
 local executed = {}
 os.execute = function(cmd) executed[#executed + 1] = cmd; return 0 end
 local real_getenv = os.getenv
-os.getenv = function(k) if k == "I29_PLATFORM" then return "owrt" end return real_getenv(k) end
+os.getenv = function(k) if k == "I29_PLATFORM" then return real_getenv("I29_TEST_PLATFORM") or "owrt" end return real_getenv(k) end
 
 package.preload["nixio.fs"] = function()
 	return {

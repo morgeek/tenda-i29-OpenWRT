@@ -483,6 +483,9 @@ cmd_start() { # $1 = block
 	applied "$BLK" && die "block $BLK is already applied (status / revert)"
 	[ -f "$ST/stamp" ] || { touch "$ST/stamp"; sleep 1; }
 
+	# Block 7 adds /usr/sbin/i29-mqttd: the stock /usr/sbin (5.3 MiB on 2026-12-18) must be copied to RAM whole
+	# for it, more than the default limit. The RAM check below still keeps MIN_MEM_KB free.
+	[ "$BLK" = "7" ] && [ -z "${I29_TRIAL_DIR_LIMIT_KB:-}" ] && DIR_LIMIT_KB=8192
 	TREE="$R/b$BLK/tree"; PLAN="$R/b$BLK/plan"; DIRS="$R/b$BLK/dirs.txt"
 	mkdir -p "$R/b$BLK"
 	stage_block "$BLK"
