@@ -1,9 +1,9 @@
 # Tenda i29 Hardware V1.0 — OpenWrt Pro Toolkit
 
-Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace vendor cloud/UI bloat with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, and add a fast `/pro/` management console powered by a native C telemetry daemon (`i29prod`).
-
 > [!TIP]
 > **The i29's U-Boot listens on LAN1 for a network recovery, no serial console needed.** At every power-on, after its 5 s countdown, U-Boot answers Tenda's raw-Ethernet upgrade request (EtherType `0x5151`, `"TENDA_UPGRADE"`) **on the LAN1 socket only**; LAN0, the PoE/DATA socket, stays deaf. Proven on the board on 2026-12-18 (handshake and a full no-write rehearsal of the factory image, 5.2 s of 15); the final write has not been tested yet. Details and tool: [Network Recovery Through LAN1](#network-recovery-through-lan1-u-boot-no-serial-console).
+
+Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace vendor cloud/UI bloat with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, and add a fast `/pro/` management console powered by a native C telemetry daemon (`i29prod`).
 
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
