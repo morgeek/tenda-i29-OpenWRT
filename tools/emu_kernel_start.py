@@ -136,7 +136,22 @@ if ids_path:
         i29_report.append("CM region 0 under Tenda's kernel: base %#010x mask %#010x (6.12 sets 0xa0000000 / 0xf8000003)" %
                           (real[0x12300090], real.get(0x12300098, 0)))
 serial, values, first, unmodeled = bytearray(), {}, collections.OrderedDict(), collections.OrderedDict()
-gic_local = []                               # every write to the GIC's VPE-local and VPE-other sections, in order
+gic_local = []
+# Clock gates of the CGU (K3). Neither U-Boot nor its first stage enables any but SPI0 (bit 8, spi_gpio_init), yet U-Boot
+# uses the switch: the gates are taken as on when the kernel starts. Each block below, reached while its gate is off,
+# would hang the bus on the chip (read), or be lost (write).
+gates = {0: 0xFFFFFFFF, 1: 0xFFFFFFFF}
+GATED = [(0, 5, 0x16E00000, "DMA0"), (0, 7, 0x16900000, "SPI1"), (0, 8, 0x16800000, "SPI0"), (0, 11, 0x16D00000, "SSO"),
+         (0, 12, 0x16B00000, "GPTC0"), (0, 13, 0x16300000, "GPTC1"), (0, 14, 0x16400000, "GPTC2"),
+         (0, 17, 0x16600000, "ASC0"), (0, 17, 0x16700000, "ASC0 (second UART)"), (0, 4, 0x16A00000, "I2C"),
+         (0, 25, 0x16500000, "TDM")]
+gate_off_access, gate_log = collections.OrderedDict(), []
+
+
+def gate_check(u, a, kind):
+    for module, bit, base, block in GATED:
+        if base <= a < base + 0x100000 and not gates[module] >> bit & 1:
+            gate_off_access.setdefault(block, "%s of %#x by %s" % (kind, a, name(u.reg_read(UC_MIPS_REG_PC))))                               # every write to the GIC's VPE-local and VPE-other sections, in order
 stop = []
 
 
@@ -157,6 +172,9 @@ def guarded(fn):
 @guarded
 def io_read(u, off, size, base):
     a = base + off
+    gate_check(u, a, "read")
+    if a in (0x16200120, 0x16200130):                       # gate status, as the enable/disable writes left it
+        return gates[(a - 0x16200120) // 0x10]
     v = values.get(a, MODEL.get(a, 0))
     if a not in MODEL and a not in values:
         unmodeled.setdefault(a, name(u.reg_read(UC_MIPS_REG_PC)))
@@ -167,6 +185,11 @@ def io_read(u, off, size, base):
 @guarded
 def io_write(u, off, size, v, base):
     a = base + off
+    gate_check(u, a, "write")
+    if a in (0x16200124, 0x16200128, 0x16200134, 0x16200138):  # gate enable / disable, modules 0 and 1
+        m = 0 if a < 0x16200130 else 1
+        gates[m] = gates[m] | v if a & 0xF == 4 else gates[m] & ~v
+        gate_log.append("%s %d:%#x by %s" % ("on " if a & 0xF == 4 else "off", m, v, name(u.reg_read(UC_MIPS_REG_PC))))
     if 0x16600020 <= a <= 0x16600023:        # ASC0 TBUF (a byte write at +0x23 on a big-endian CPU)
         serial.append(v & 0xFF)
     else:
@@ -361,6 +384,7 @@ print("  functions reached: " + " ".join(dict.fromkeys(reached)))
 signed = {k: v - (1 << 32) if v & 0x80000000 else v for k, v in results.items()}
 print("  results: " + ", ".join("%s=%d" % kv for kv in signed.items()))
 print("  MT instructions answered: " + ", ".join(mt_ops))
+print("  clock gates switched (module:bits): " + ", ".join(g.split(" by ")[0] for g in gate_log))
 for line in i29_report:
     print("  i29 (soc_ids.sh): " + line)
 print("  device registers the model does not know (read as 0): " +
@@ -422,6 +446,8 @@ timer_map = [v for a, v in gic_local if a & 0x3FFF in (0x0048, 0x4048) and v & 0
 timer_on = [v for a, v in gic_local if a & 0x3FFF in (0x0010, 0x4010) and v & (1 << 2)]
 check(bool(timer_map) and bool(timer_on), "the CPU timer's interrupt is mapped to a pin (%s) and unmasked in the GIC" %
       ", ".join("%#x" % v for v in timer_map[:2]))
+check(not gate_off_access, "no block is used while the kernel has switched its clock off%s" %
+      "".join("; %s: %s" % kv for kv in gate_off_access.items()))
 check(ended == ["reached " + STOP_AT], "reaches %s with no panic, no exception and no unknown address" % STOP_AT)
 # dma_default_coherent starts at 0 (in .bss) and only setcoherentio() sets it: the System.map's data addresses belong to the
 # last kernel linked, which is not always this image, so the variable itself is not read.

@@ -70,6 +70,7 @@ The checks, each with its failure case:
 | `VPE topology {2,2} total 4`, as on Tenda's kernel | — |
 | The CPU timer is accepted as the first clock event (`r4k_clockevent_init` returns 0) | — |
 | The CPU timer's interrupt is mapped to a pin and unmasked in the GIC before `calibrate_delay` | the hang the FRITZ!Box port fixed (below). A mutant without the unmask write was caught: exit 1 |
+| No block is reached while the kernel has switched its clock off (CGU gates modelled, all on at the start) | before patch 996: the early console wrote to the UART just after `time_init` switched its clock off |
 | Stops at `calibrate_delay` | a panic, an exception, an address with no model, or a fault of the emulator itself |
 | DMA treated as not coherent with the caches (`setcoherentio` never runs, so `dma_default_coherent` stays 0) | a `coherentio` word on the command line, or a configuration that makes DMA coherent by default |
 | `arch_dma_set_uncached` (run in the emulator after the stop) gives `0xa2000000` for a buffer at `0x62000000`; through SegCtl1 that is physical `0x22000000`, the same memory | the uncached alias of DMA rings points elsewhere under EVA |
@@ -184,6 +185,34 @@ Tenda's command line, word by word (U-Boot's part is in [`research/kernel-6.12/R
 | `clk_ignore_unused` | built in | not given; 6.12 has no common clock framework here, so it never switches unused clocks off |
 | `pci=pcie_bus_perf` | U-Boot (`addmisc`), so only when started from flash | absent from the RAM test's `bootargs`: PCIe payload sizes may differ between the RAM test and the flash start. The W5 comparison prints them |
 | `root=`, `init=`, `mtdparts=` | U-Boot | ignored by the RAM image; for the flash start see the README above |
+
+## Clock gates (K3), the right switch's pins (N1), the PHY firmware (N6)
+
+**Clock gates.** Neither U-Boot nor its first stage switches any gate on but the flash's SPI (bit 8,
+`spi_gpio_init`), yet U-Boot uses the switch: the gates are on when the kernel starts (deduced; test 7 and B1 read them).
+Tenda's kernel never switches one off (`clk_ignore_unused`). The port's `ltq_soc_init`, in `time_init`, switches off
+every gate it registers as switchable; a driver switches its own back on when it binds:
+
+| Gate (bit) | Block | Tenda (`clk_summary`) | 6.12 on the i29 |
+|---|---|---|---|
+| ASC0 (17) | **the console UART** | on (`gate_urt`, 2 users) | **was switched off at `time_init` while the early console still writes to it, until the serial driver binds**. Now never switched: patch [`996`](../research/kernel-6.12/soc/996-i29-grx500-console-clock.patch), as Tenda and as upstream Lantiq code. The AX50 port runs with the same code, so the chip may not stop the UART for it; not worth the bet |
+| SPI0 (8) | flash | on | off, then on by `spi-lantiq-ssc` (`devm_clk_get_enabled`) before any access |
+| GPTC0, GPTC1 (12, 13) | timers | on | off, then on by `grx500/timer.c` |
+| TOE (22), MPE (23) | DMA3, MPE | on, off | off, then on by `grx500/dma.c` and `grx500-umt.c` |
+| DMA0 (5), SSO (11), EIP97 (20) | DMA of the slow bus, LED shift register, crypto | on | off for good: no node in the i29's device tree uses them. If the LEDs sit on the SSO, 6.12 does not drive them (the open "LED meanings" point) |
+| VCODEC, I2C, USB0/1, SPI1, GPTC2, TDM | | off | off |
+| switches, CBM, EBU, PCIe 0-2 | | on (PCIe, switch) | never switched, as U-Boot leaves them |
+
+**The right switch's pins (N1).** Tenda's kernel gives pins 32 and 33 to the right switch's management bus (`mdio_r`).
+U-Boot sets pins 42 and 43 only (`config_mdio_gpio`), its first stage none: under 6.12, which has no pin driver here,
+32 and 33 keep their power-on function. Whether LAN0's PHY (right switch, address 1, inside the chip) needs them is not
+decided by reading. Test 7 now reads their function on Tenda's system; if it is not the power-on one, a variant image
+that sets it as Tenda (S1) is the next step.
+
+**The PHY firmware (N6).** `mdio-grx500` asks for `lantiq/phy11g_ip_BE.bin` (65,536 bytes, checked by the driver). In the
+RAM and main images it is a module loaded by the programs (`/etc/modules.d/40-grx500-switch`), after the file is
+there; in the rescue system it is built in, and 6.12's firmware loader waits for the initramfs (`wait_for_initramfs`).
+The file is in all three, 65,536 bytes. Nothing to change.
 
 ## Next
 

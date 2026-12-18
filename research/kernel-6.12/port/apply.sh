@@ -69,6 +69,11 @@ cp "$k/soc/995-i29-grx500-cpufreq.patch" "$lantiq/patches-6.12/"
 grep -q 'clocksource_register_hz(&gptc_clocksource, gptc_rate);' "$lantiq/files/arch/mips/lantiq/grx500/timer.c" \
 	|| fail "grx500/timer.c: not the GPTC timer the cpufreq patch expects"
 
+# The console's clock stays on (K3): the port switched it off at time_init while the early console still writes to it.
+cp "$k/soc/996-i29-grx500-console-clock.patch" "$lantiq/patches-6.12/"
+[ "$(grep -c 'clkdev_add_pmu("16[67]00000.serial", NULL, CGU_ON, CGU_REG_MODULE_0,' "$lantiq/files/arch/mips/lantiq/grx500/sysctrl.c")" = 2 ] \
+	|| fail "grx500/sysctrl.c: not the UART clock registration the console clock patch expects"
+
 # SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
 cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
 

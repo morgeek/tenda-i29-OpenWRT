@@ -229,13 +229,13 @@ r = subprocess.run([SI, "read"], env=dict(env, I29_MEM=socmem, I29_OUT=os.path.j
 calls = [c for c in open(soclog).read().split("\n") if c]
 check(r.returncode == 0 and "0x12300030 0x12300031 GCR_REV" in r.stdout and "0x1f107344 0x1f107345 MPS_CHIPID" in r.stdout
       and "== end" in r.stdout, "soc_ids read: each register shown with its word and name")
-check(len(calls) == 15 and all(c.startswith("-d -s 0x") and c.endswith(" -r 1 -u") for c in calls),
-      "soc_ids read: 15 reads, every one 'mem -d ... -r 1 -u'")
+check(len(calls) == 21 and all(c.startswith("-d -s 0x") and c.endswith(" -r 1 -u") for c in calls),
+      "soc_ids read: 21 reads, every one 'mem -d ... -r 1 -u'")
 check(os.path.exists(os.path.join(tmp, "out-soc", "soc", "read.txt")), "soc_ids read: report kept in I29_OUT/soc")
 n0 = len(calls)
 r = subprocess.run([SI, "list"], env=dict(env, I29_MEM=socmem), capture_output=True, text=True)
-check(r.returncode == 0 and r.stdout.count("/usr/sbin/mem -d -s 0x") == 15
-      and len([c for c in open(soclog).read().split("\n") if c]) == n0, "soc_ids list: prints the 15 reads, runs none")
+check(r.returncode == 0 and r.stdout.count("/usr/sbin/mem -d -s 0x") == 21
+      and len([c for c in open(soclog).read().split("\n") if c]) == n0, "soc_ids list: prints the 21 reads, runs none")
 
 # output folder inside a git work tree is refused
 env_in = dict(env, I29_OUT=os.path.join(ROOT, "tmp-hwtest-out"))

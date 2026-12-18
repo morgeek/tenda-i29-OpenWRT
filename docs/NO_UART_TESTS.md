@@ -29,7 +29,7 @@ Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-1
 | 4 | The installer of the 6.12 image, `check` only, on this router | Below | 10 min | no | The one step of the installation that can be proven without the serial console: the real program on the real kernel, the flash layout it expects, the U-Boot the boot guard was built for |
 | 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1**: none on 2026-12-18 | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
 | 6 | The Ethernet switch at work, read-only (N7). **Waits for the maintainer's OK on the list** | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
-| 7 | Identification registers of the chip, read-only | `tools/hwtest/soc_ids.sh read` ([Test 7](#test-7-identification-registers)) | a few seconds | no | The real values that the emulated start of 6.12 still assumes (Coherence Manager, GIC, timer routing, chip id) |
+| 7 | Identification registers of the chip, read-only | `tools/hwtest/soc_ids.sh read` ([Test 7](#test-7-identification-registers)) | a few seconds | no | The real values that the emulated start of 6.12 still assumes (Coherence Manager, GIC, timer routing, chip id), the pins of the right switch's management bus (N1), the clock gates (K3) |
 
 ### Test 4: the installer, check only
 
@@ -113,14 +113,14 @@ never goes into Git. Two different MAC addresses with the same last byte look al
 
 ### Test 7: identification registers
 
-Fifteen 32-bit reads with Tenda's `/usr/sbin/mem -d` (display, never `-w`), the way the registers of 2026-12-16 were
-read: the Coherence Manager's configuration, revision and bases, the GIC's configuration and what it can route, and the
-chip id. These registers describe the chip and what U-Boot set up; none is a status, pending or counter register, so
+Twenty-one 32-bit reads with Tenda's `/usr/sbin/mem -d` (display, never `-w`), the way the registers of 2026-12-16 were
+read: the Coherence Manager's configuration, revision and bases, the GIC's configuration and what it can route, the
+chip id, the function of pins 32, 33, 42 and 43 (N1), and the state of the clock gates (K3). These registers describe the chip and what U-Boot set up; none is a status, pending or counter register, so
 none changes when read. Nothing is written: a restart has nothing to undo. Written and tested offline only (fake `mem`
 that refuses anything but `-d`, `tests/test_hwtest.py`).
 
 ```sh
-tools/hwtest/soc_ids.sh list     # the 15 commands, runs nothing
+tools/hwtest/soc_ids.sh list     # the 21 commands, runs nothing
 tools/hwtest/soc_ids.sh read     # saves $I29_OUT/soc/read.txt
 ```
 

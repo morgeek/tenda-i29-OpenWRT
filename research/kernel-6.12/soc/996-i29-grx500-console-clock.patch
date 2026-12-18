@@ -1,0 +1,21 @@
+The i29's console clock is never switched off (task K3, docs/KERNEL_START_EMULATION.md). The port registers both UART
+gates as switchable and switches them off in ltq_soc_init (time_init); the early console then writes to a UART whose
+clock is off until the serial driver binds, much later. Tenda's kernel never switches it off (clk_ignore_unused, gate_urt
+on), nor does upstream Lantiq code for its serial ports. Added by research/kernel-6.12/port/apply.sh.
+
+--- a/arch/mips/lantiq/grx500/sysctrl.c
++++ b/arch/mips/lantiq/grx500/sysctrl.c
+@@ -328,9 +328,11 @@
+ 		CGU_GPTC1);
+ 	clkdev_add_pmu("16400000.gptu", NULL, CGU_ON, CGU_REG_MODULE_0,
+ 		CGU_GPTC2);
+-	clkdev_add_pmu("16600000.serial", NULL, CGU_ON, CGU_REG_MODULE_0,
++	/* i29: the console clock stays on, as under Tenda's kernel (clk_ignore_unused): the early console
++	 * writes to this UART from here until the serial driver binds. Neither UART gate is ever switched. */
++	clkdev_add_pmu("16600000.serial", NULL, 0, CGU_REG_MODULE_0,
+ 		CGU_ASC0);
+-	clkdev_add_pmu("16700000.serial", NULL, CGU_ON, CGU_REG_MODULE_0,
++	clkdev_add_pmu("16700000.serial", NULL, 0, CGU_REG_MODULE_0,
+ 		CGU_ASC0);
+ 	clkdev_add_pmu("1e100000.eip97", NULL, CGU_ON, CGU_REG_MODULE_0,
+ 		CGU_EIP97);

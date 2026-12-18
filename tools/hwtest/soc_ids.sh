@@ -13,7 +13,9 @@
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
-# address (without 0x), name. Coherence Manager (GCR) at 0x12300000, GIC at 0x12320000, MPS at 0x1f107000.
+# address (without 0x), name. Coherence Manager (GCR) at 0x12300000, GIC at 0x12320000, MPS at 0x1f107000. Pin function
+# of pins 32/33 (Tenda gives them to the right switch, mdio_r; U-Boot does not set them: N1) and 42/43 (set by U-Boot's
+# config_mdio_gpio), pin controller at 0x16c80000, bank 1 at +0x100. CGU gate status (K3), also in clock_probe.sh.
 REGS="12300000 GCR_CONFIG
 12300008 GCR_BASE
 12300030 GCR_REV
@@ -28,7 +30,13 @@ REGS="12300000 GCR_CONFIG
 12320000 GIC_SH_CONFIG
 12320020 GIC_SH_REVISION
 12328000 GIC_VL_CTL
-1f107344 MPS_CHIPID"
+1f107344 MPS_CHIPID
+16c80100 PINMUX_32_MDIO_R
+16c80104 PINMUX_33_MDIO_R
+16c80128 PINMUX_42_MDIO_UBOOT
+16c8012c PINMUX_43_MDIO_UBOOT
+16200120 CGU_GATES_1
+16200130 CGU_GATES_2"
 
 # On the router (BusyBox ash). I29_MEM exists for the offline test only.
 remote_read() {
