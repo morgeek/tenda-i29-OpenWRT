@@ -8,7 +8,7 @@
 IFACE: the adapter whose cable is in LAN1 (en7, eth1...). The injector stays in LAN0, for the power only.
 Start the program, THEN power the i29 on. `rehearse` and `write` need a power cut afterwards: U-Boot waits for one.
 
-Never run on a router yet: tried on the real U-Boot in an emulator (tests/test_tenda_restore.py).
+`rehearse` passed on the i29 on 2026-12-18 (macOS). `write` has only run on the real U-Boot in an emulator (tests/test_tenda_restore.py).
 
 How U-Boot receives a file (docs/UBOOT_RECOVERY_G2.md), and what follows from it:
 - It appends the pieces as they come, without a number nor a checksum. A lost or doubled piece gives a damaged system that it

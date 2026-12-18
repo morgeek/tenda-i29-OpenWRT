@@ -29,7 +29,7 @@ Livebox socket (`eth1`) got no answer, as expected since U-Boot only brings up t
 
 ## The sender: `tools/tenda_restore.py`
 
-Written 2026-12-17. Puts the factory firmware back with a cable in LAN1, without the serial console. **Tried on the real U-Boot in an emulator, never on the board.** macOS or Linux, as root.
+Written 2026-12-17. Puts the factory firmware back with a cable in LAN1, without the serial console. **`rehearse` passed on the board on 2026-12-18 (macOS, 5.2 s of 15, nothing written); `write` has only run on the real U-Boot in an emulator.** macOS or Linux, as root.
 
 ```sh
 python3 tools/tenda_restore.py check FACTORY.bin                        # the file only
