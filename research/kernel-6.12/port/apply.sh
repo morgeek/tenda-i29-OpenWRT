@@ -61,6 +61,11 @@ echo 'CONFIG_GRX500_WDT=y' >> "$lantiq/xrx500/config-6.12"
 hw=$lantiq/files/drivers/hwmon/grx500_hwmon.c
 sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of_machine_is_compatible("tplink,archer-ax50-v1") \&\& !of_machine_is_compatible("tenda,i29")) return/' "$hw"
 [ "$(grep -c '"tenda,i29"' "$hw")" = 1 ] || fail "grx500_hwmon.c: the i29 did not apply"
+# Sensor channel: Tenda's kernel (ltq_grx500_get_temp, read in the factory image) measures the processor on channel 0
+# (control bits 8-10 stay 0 between its readings, test 1 of 2026-12-18); the AX50 driver asks for channel 1. Same
+# start/valid-bit (bit 31)/stop protocol and the same formula otherwise.
+sed -i 's/| BIT(8) | BIT(0), s->base);/| (of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)) | BIT(0), s->base);/' "$hw"
+[ "$(grep -c 'of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)' "$hw")" = 1 ] || fail "grx500_hwmon.c: the sensor channel of the i29 did not apply"
 
 # CPU frequency (800, 600, 150 MHz as the stock kernel), and the GPTC as sched_clock. Options in config-i29-trim.
 mkdir -p "$lantiq/files/drivers/cpufreq"

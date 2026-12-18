@@ -100,10 +100,13 @@ the SoC code) depends on one IOCU or on the chip id's low bits.
   IOCUs (DMA is not coherent, as at Tenda) nor on the chip id's low bits (only the part number and revision are read).
 - **Test 1, clock gates:** every gate is on under Tenda's kernel, even unused ones: the gates are on when the kernel
   starts, as deduced for K3 ([KERNEL_START_EMULATION.md](KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6)).
-- **Temperature, bit 31:** `grx500_hwmon` of 6.12 does not read passively: it starts a conversion (a write to the
-  control register) and then waits up to 20 ms for bit 31, the protocol of Intel's `ltq_thermal`. A passive read with
-  bit 31 at 0 does not show that the bit never comes, and proving it needs a write, which waits for the serial console.
-  If it never comes, the processor reads nothing: `i29-thermal` now says so once in the log, and still guards the
-  radios (Tenda's own guard); the processor's guard would be missing. To check on the first evening:
-  `cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input`.
+- **Temperature, bit 31: settled by reading Tenda's own driver** (`ltq_grx500_get_temp` in the factory kernel, found
+  through its symbol table, which Tenda's kernel keeps uncompressed). It selects a channel (control bits 8-10), starts a
+  conversion (bit 0 on, bit 11 off), reads `0x16080104` **until bit 31 is set** (2 ms at most), then stops the
+  conversion (bit 11 on, bit 0 off), and uses the very formula of the 6.12 driver. So bit 31 does come during a
+  conversion; a passive read sees it at 0 because Tenda stops the conversion after each reading.
+- **But the channel differed:** Tenda measures the processor on **channel 0** (bits 8-10 stay 0 between its readings, in
+  all six readings of test 1); the AX50 driver of the port asked for channel 1, never read on the i29. `port/apply.sh`
+  now makes it use channel 0 on the i29. If it still reads nothing, `i29-thermal` says so once in the log and still
+  guards the radios. To check on the first evening: `cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input`.
 - **Test 7 again**, with the 21-read version of `7cdd96e`: the pins 32/33 of the right switch (N1) and the gates.
