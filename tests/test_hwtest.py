@@ -45,7 +45,7 @@ check(uart_check.analyse(garbage)["verdict"] == "WRONG_SPEED", "steady non-text 
 
 # ---- router-side snippets parse under sh
 sh = shutil.which("busybox")
-for name in ("link_check.sh", "button_watch.sh"):
+for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh"):
     src = open(os.path.join(HW, name)).read()
     for body in re.findall(r"<<'EOF'\n(.*?)\nEOF", src, re.S):
         cmd = [sh, "sh", "-n"] if sh else ["sh", "-n"]
@@ -92,6 +92,60 @@ check("eth1: carrier_changes seen: 2 3 4 ; speeds while up: 100 1000" in r.stdou
 check("eth0_4: carrier_changes seen: 0 1 ; speeds while up: 1000" in r.stdout, "LAN1 summary right")
 for p in ("/tmp/i29-button.log", "/tmp/i29-linkwatch.log"):
     os.remove(p)
+
+# ---- clock_probe.sh: a fake mem whose CPU clock word follows the frequency asked, a fake sysfs
+sysroot = os.path.join(tmp, "sysroot")
+cfd = os.path.join(sysroot, "sys", "devices", "system", "cpu", "cpu0", "cpufreq")
+tzd = os.path.join(sysroot, "sys", "class", "thermal", "thermal_zone0")
+os.makedirs(cfd)
+os.makedirs(tzd)
+
+
+def fake_cpufreq():
+    for n, v in (("scaling_governor", "conservative"), ("scaling_min_freq", "600000"), ("scaling_max_freq", "800000"),
+                 ("cpuinfo_min_freq", "150000"), ("cpuinfo_max_freq", "800000"),
+                 ("scaling_available_frequencies", "800000 600000 150000 "),
+                 ("scaling_available_governors", "conservative userspace performance")):
+        with open(os.path.join(cfd, n), "w") as f:
+            f.write(v + "\n")
+    cur = os.path.join(cfd, "scaling_cur_freq")
+    if os.path.lexists(cur):
+        os.remove(cur)
+    os.symlink("scaling_max_freq", cur)  # performance governor: the CPU runs at the upper limit
+
+
+fake_cpufreq()
+with open(os.path.join(tzd, "temp"), "w") as f:
+    f.write("60000\n")
+fakemem = os.path.join(fakebin, "mem")
+with open(fakemem, "w") as f:
+    f.write('#!/bin/sh\n'  # mem -d -s 0xADDR -r 1 -u (address = $3); prints like "ADDR: WORD"
+            'a=$3; cf=$I29_SYSROOT/sys/devices/system/cpu/cpu0/cpufreq\n'
+            'case $a in\n'
+            ' 0x16200008) case $(cat $cf/scaling_max_freq) in 800000) d=2;; 600000) d=3;; *) d=9;; esac\n'
+            '   w=$(( 0x40400869 | (d << 12) )); [ "$d" = 9 ] && [ -n "$I29_FAKE_OTHER" ] && w=$((w | 0x10))\n'
+            '   printf "16200008: %08X\\n" $w;;\n'
+            ' 0x16080104) echo "16080104: 80000E10";;\n'
+            ' *) printf "%s: 00000000\\n" "${a#0x}";;\n'
+            'esac\n')
+os.chmod(fakemem, 0o755)
+cenv = dict(env, I29_SYSROOT=sysroot, I29_MEM=fakemem, I29_GUARD_WAIT="0")
+r = subprocess.run([os.path.join(HW, "clock_probe.sh"), "read"], env=cenv, capture_output=True, text=True)
+check(r.returncode == 0 and "16200008 0x40402869" in r.stdout and "scaling_governor conservative" in r.stdout,
+      "clock_probe read: CPU clock word and cpufreq files")
+r = subprocess.run([os.path.join(HW, "clock_probe.sh"), "speeds"], env=cenv, capture_output=True, text=True)
+check(r.returncode == 0 and "VERDICT: as the 6.12 driver expects" in r.stdout, "clock_probe speeds: 2/3/9 seen, verdict right")
+check("divider field 9 (6.12 driver expects 9)" in r.stdout and "at 150000 cur=150000" in r.stdout, "150 MHz step read")
+g = open(os.path.join(cfd, "scaling_governor")).read().strip()
+lo = open(os.path.join(cfd, "scaling_min_freq")).read().strip()
+hi = open(os.path.join(cfd, "scaling_max_freq")).read().strip()
+check((g, lo, hi) == ("conservative", "600000", "800000"), "clock_probe speeds: governor and limits put back (%s %s-%s)" % (g, lo, hi))
+check("6.12 says 59.9 C, stock says 60.0 C" in r.stdout, "temperature: the 6.12 formula next to the stock value")
+fake_cpufreq()
+r = subprocess.run([os.path.join(HW, "clock_probe.sh"), "speeds"], env=dict(cenv, I29_FAKE_OTHER="1"),
+                   capture_output=True, text=True)
+check("VERDICT: DIFFERENT" in r.stdout and "other bits changed 0x00000010" in r.stdout,
+      "clock_probe speeds: another bit changing is reported")
 
 # output folder inside a git work tree is refused
 env_in = dict(env, I29_OUT=os.path.join(ROOT, "tmp-hwtest-out"))

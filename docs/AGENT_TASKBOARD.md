@@ -17,6 +17,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 **Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
 
+- **Agent at the router, while the serial console is not found:** only [`NO_UART_TESTS.md`](NO_UART_TESTS.md), tests that a restart undoes.
 - **Agent at the router:** read §0 of the handoff first: the 6.12 images older than `e4168e4` are not to be used, and those older than `5db64c1` have no working Wi-Fi. Then backup, bench tests, T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
 - **Agents without the router:** T42, in the table below (T43 is the lead's). A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.

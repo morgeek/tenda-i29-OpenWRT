@@ -64,8 +64,8 @@ clock alone, on another board, without the GPTC timers, with the CPU on PLL0B (b
 
 ### Proof on the board
 
-1. **Saturday, read-only, on Tenda's system** ([bench, §5.3](BENCH_TESTS_2026-12-19.md#53-cpu-clock-register-read-only)):
-   the register at 600 and at 800 MHz. Expected: bits 12-15 = 3 at 600 MHz, 2 at 800 MHz, bit 29 = 0.
+1. **On Tenda's system, no serial console needed** ([bench, §5.3](BENCH_TESTS_2026-12-19.md#53-cpu-clock-and-temperature-registers)):
+   `tools/hwtest/clock_probe.sh speeds`: the register at 800, 600 and 150 MHz. Expected: bits 12-15 = 2, 3, 9, bit 29 = 0, no other bit changes.
 2. **On 6.12 from RAM, once it runs**, after everything else of the evening: the kernel log line
    `grx500-cpufreq: CPU at 800 MHz (CGU_PLL0A_CFG1 0x...)`, then
    `echo performance > .../scaling_governor`, `echo 600000 > .../scaling_max_freq`, `cat .../scaling_cur_freq`, the
