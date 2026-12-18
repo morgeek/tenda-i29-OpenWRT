@@ -1,0 +1,12 @@
+#!/bin/sh
+# The health guard of the stock system on Linux 6.12 (/usr/sbin/i29-health-guard.sh, staged by pro/stage.sh), from cron:
+#   every minute, --led   white solid = all good, white blinking = no internet, blue solid = no socket at 1 Gb/s,
+#                         blue blinking = health alert
+#   every 5 minutes       the checks (services, i29-thermal, temperatures, memory, offload engine, unknown Wi-Fi clients,
+#                         webhook alert of /pro/), their 6.12 versions
+# OpenWrt itself makes the white one blink while it starts (led-boot / led-running in the device tree).
+mkdir -p /etc/crontabs
+grep -qF 'i29-health-guard.sh --led' /etc/crontabs/root 2>/dev/null || echo '* * * * * /usr/sbin/i29-health-guard.sh --led' >> /etc/crontabs/root
+grep -qF '/usr/sbin/i29-health-guard.sh >' /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/i29-health-guard.sh >/dev/null 2>&1' >> /etc/crontabs/root
+[ -x /etc/init.d/cron ] && /etc/init.d/cron enable
+exit 0

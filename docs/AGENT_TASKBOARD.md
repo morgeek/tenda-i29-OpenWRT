@@ -112,7 +112,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T50 | S1: variant RAM test images, one device tree change each (N2, LAN1 `phy-mode`, timer 118) | 6.12 / CI | S | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/variants/`, CI step, [symptom table](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try) |
 | T51 | S6: the bench sheet in French for the first RAM start | docs | S | **done** (lead, 2026-12-18): [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md); `tests/test_bench_sheet.py` keeps its commands equal to the emulated ones |
 | T52 | Temperature sensor channel; N5 addresses the Mac always finds | 6.12 | S | **done off-board** (lead, 2026-12-18): channel 0 as Tenda's `ltq_grx500_get_temp` ([why](NO_UART_RESULTS_2026-12-18.md#what-the-lead-did-with-these-results-2026-12-18)); `93-i29-addresses`, rescue `net.sh` |
-| T53 | LEDs on 6.12 as on main (rules, "find me", night) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-off-board-2026-12-18). The health alert (blue blinking) is not on 6.12 yet |
+| T53 | LEDs and health alert on 6.12 as on main (rules, "find me", night, checks, webhook) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-off-board-2026-12-18), `tests/test_health612.py` |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 

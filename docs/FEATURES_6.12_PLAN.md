@@ -127,12 +127,18 @@ white blinking = no internet, blue solid = no socket at 1 Gb/s, blue blinking = 
 "find me" of `/pro/`, and `/pro/` switches the LEDs off at night. The 6.12 image had `/pro/` but not the script: "find me"
 failed without a word and the LEDs said nothing. Now:
 
-- `pro/stage.sh` puts the same `i29-health-guard.sh` into the image (only `--led` and `--locate` run there);
-- `94-i29-leds` adds the cron line; OpenWrt's own `led-boot`/`led-running` make the white one blink while it starts;
+- `pro/stage.sh` puts the same `i29-health-guard.sh` into the image, and marks the image `owrt`;
+- `94-i29-health` adds its cron lines: `--led` every minute, the checks every 5 minutes; OpenWrt's own
+  `led-boot`/`led-running` make the white one blink while it starts;
 - the cable rule also reads `lan0`/`lan1`, the 6.12 names (`tests/test_leds.py`).
 
-Not on 6.12 yet: the health alert itself (blue blinking), which comes from the full stock guard. Proven in tests and on
-a virtual machine (no LED there); on the i29, to check on the first evening.
+**The health alert (blue blinking, and the webhook of `/pro/`)** now runs on 6.12 too. On an image marked `owrt` the
+guard skips what belongs to Tenda's system (its daemons `msgd`/`steerd`, `limitTemperature.sh`, `gPVT`, `ppacmd`, the TX
+limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uhttpd`, `dropbear`, `i29prod` running
+(started again if not), `i29-thermal` running, a radio at 95 C or the processor at 115 C (hwmon), the offload engine
+`grx500_pae` loaded, low memory, unknown Wi-Fi clients on any interface; same alert flag, same webhook and rate limit.
+`tests/test_health612.py` runs the real script in a sandbox, both platforms. Proven in tests and on a virtual machine
+(no LED there); on the i29, to check on the first evening.
 
 ## Order of work
 

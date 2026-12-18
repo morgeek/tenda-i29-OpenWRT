@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""The health checks of tools/i29-health-guard.sh on the Linux 6.12 image (/etc/i29pro_platform = owrt), and that the
+stock system's path is unchanged. The real script runs with sh in a sandbox: /etc, /tmp, /sys, /proc and /var moved
+into a temporary folder, fake services, fake ps/pidof/wget/logger."""
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GUARD = os.path.join(ROOT, "tools", "i29-health-guard.sh")
+
+
+def write(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+class Health612(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        d = self.d = self.tmp.name
+        src = open(GUARD, encoding="utf-8").read()
+        src = re.sub(r"(?<![\w.])/(etc|tmp|sys|proc|var)/", rf"{d}/\1/", src)    # first: {d} itself is under /tmp
+        src = src.replace("PATH=/usr/sbin:/usr/bin:/sbin:/bin", f"PATH={d}/bin:/usr/bin:/bin", 1)
+        write(os.path.join(d, "guard.sh"), src, 0o755)
+        self.running = {"rpcd", "uhttpd", "dropbear", "i29prod", "i29-thermal", "msgd", "msgagent", "steerd"}
+        self.exe("logger", f'echo "$*" >> "{d}/log"')
+        self.exe("wget", f'echo "$*" >> "{d}/webhook"')
+        self.exe("sync", "true")
+        self.exe("pidof", f'grep -qx "$1" "{d}/running"')
+        self.exe("ps", f'sed "s/^/ 1 root /" "{d}/running"')
+        for svc in ("rpcd", "uhttpd", "dropbear", "i29prod", "i29-thermal", "msgd", "steerd"):
+            write(os.path.join(d, "etc/rc.d/S50" + svc), "")
+            write(os.path.join(d, "etc/init.d", svc), f'#!/bin/sh\necho "{svc} $1" >> "{d}/started"\n', 0o755)
+        write(os.path.join(d, "etc/i29pro_webhook.url"), "https://example.invalid/hook\n")
+        write(os.path.join(d, "proc/meminfo"), "MemAvailable:   60000 kB\n")
+        write(os.path.join(d, "proc/modules"), "grx500_pae 40960 0 - Live 0x00000000\n")
+        write(os.path.join(d, "etc/modules.d/40-grx500-switch"), "grx500-datapath\ngrx500-pae\n")
+        os.makedirs(os.path.join(d, "tmp"))
+        os.makedirs(os.path.join(d, "proc/sys/vm"))
+        self.sensor("hwmon0", "wave600", 70)
+        self.sensor("hwmon1", "grx500", 80)
+        self.platform("owrt")
+
+    def exe(self, name, body):
+        write(os.path.join(self.d, "bin", name), "#!/bin/sh\n" + body + "\n", 0o755)
+
+    def sensor(self, hw, name, celsius):
+        write(os.path.join(self.d, "sys/class/hwmon", hw, "name"), name + "\n")
+        write(os.path.join(self.d, "sys/class/hwmon", hw, "temp1_input"), "%d\n" % (celsius * 1000))
+
+    def platform(self, value):
+        p = os.path.join(self.d, "etc/i29pro_platform")
+        if value:
+            write(p, value + "\n")
+        elif os.path.exists(p):
+            os.remove(p)
+
+    def run_guard(self):
+        write(os.path.join(self.d, "running"), "\n".join(sorted(self.running)) + "\n")
+        subprocess.run(["sh", os.path.join(self.d, "guard.sh")], check=True, timeout=60, capture_output=True)
+        def read(n):
+            p = os.path.join(self.d, n)
+            if not os.path.exists(p):
+                return ""
+            with open(p, encoding="utf-8") as f:
+                return f.read()
+        return read("tmp/i29_health.alert").strip(), read("started"), read("webhook"), read("log")
+
+    def test_all_good(self):
+        alert, started, hook, log = self.run_guard()
+        self.assertEqual((alert, started, hook), ("0", "", ""), log)
+
+    def test_a_service_stopped_is_started_again(self):
+        self.running.discard("rpcd")
+        alert, started, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("rpcd start", started)
+        self.assertIn("Core service rpcd was restarted", hook)
+
+    def test_stock_daemons_are_not_looked_for(self):
+        self.running -= {"msgd", "steerd"}
+        alert, started, hook, _ = self.run_guard()
+        self.assertEqual((alert, started), ("0", ""), "msgd and steerd are Tenda's, not on 6.12")
+
+    def test_i29_thermal_is_kept_running(self):
+        self.running.discard("i29-thermal")
+        alert, started, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("i29-thermal start", started)
+
+    def test_temperatures(self):
+        self.sensor("hwmon0", "wave600", 96)
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("High Wi-Fi radio temperature: 96C", hook)
+        self.sensor("hwmon0", "wave600", 70)
+        self.sensor("hwmon1", "grx500", 116)
+        os.remove(os.path.join(self.d, "tmp/i29_wh.ts"))
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("High processor temperature: 116C", hook)
+
+    def test_offload_engine_missing(self):
+        write(os.path.join(self.d, "proc/modules"), "")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("grx500_pae not loaded", hook)
+
+    def test_low_memory(self):
+        write(os.path.join(self.d, "proc/meminfo"), "MemAvailable:   10000 kB\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("Critical low RAM", hook)
+
+    def test_one_webhook_per_half_hour(self):
+        self.running -= {"rpcd", "uhttpd"}
+        _, started, hook, _ = self.run_guard()
+        self.assertIn("uhttpd start", started)
+        self.assertEqual(hook.count("\n"), 1, "two problems, one message: the rate limit of the stock guard")
+
+    def test_stock_system_unchanged(self):
+        self.platform(None)
+        self.running -= {"msgd"}
+        alert, started, _, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("msgd start", started, "on Tenda's system its daemons are still kept running")
+        self.sensor("hwmon1", "grx500", 116)
+        self.running.add("msgd")
+        os.remove(os.path.join(self.d, "started"))
+        alert, _, _, _ = self.run_guard()
+        self.assertEqual(alert, "0", "no hwmon check on the stock system")
+
+
+if __name__ == "__main__":
+    unittest.main()

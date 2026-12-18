@@ -160,6 +160,24 @@ case "${1:-}" in
 	--locate) led_locate; exit 0 ;;
 esac
 
+# Linux 6.12 image (research/kernel-6.12/pro/stage.sh marks it "owrt"): the checks of Tenda's system (its daemons,
+# limitTemperature.sh, gPVT, ppacmd, TX limits on wlan0/wlan2) are skipped, and their 6.12 equivalents run instead.
+OWRT=0
+[ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ] && OWRT=1
+
+# Highest temperature in C of the hwmon sensors whose name contains $1 (6.12: wave600 = radios, grx500 = processor)
+hwmon_max() {
+	_max=""
+	for _h in /sys/class/hwmon/hwmon*; do
+		case "$(cat "$_h/name" 2>/dev/null)" in *"$1"*) ;; *) continue ;; esac
+		_t=$(cat "$_h/temp1_input" 2>/dev/null) || continue
+		case "$_t" in ''|*[!0-9-]*) continue ;; esac
+		_t=$((_t / 1000))
+		if [ -z "$_max" ] || [ "$_t" -gt "$_max" ]; then _max=$_t; fi
+	done
+	echo "$_max"
+}
+
 apply_hw_persistence() {
 	# 1c. Re-apply zero-drop nl80211 TX power limits from /etc/i29pro_txlimit (idempotent, zero flash writes)
 	if [ -s /etc/i29pro_txlimit ] && command -v iw >/dev/null 2>&1; then
@@ -211,7 +229,7 @@ apply_hw_persistence() {
 	fi
 }
 
-apply_hw_persistence
+[ "$OWRT" = "1" ] || apply_hw_persistence	# 6.12: i29-cpufreq applies the CPU profile
 [ "$HW_ONLY" = "1" ] && exit 0
 
 send_alert() {
@@ -249,7 +267,7 @@ send_alert() {
 }
 
 # 1. Preserve factory ubusd socket compatibility symlink
-if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
+if [ "$OWRT" = "0" ] && [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
 	ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
 	logger -t i29-health "Recreated /var/run/ubus.sock symlink"
 fi
@@ -270,7 +288,9 @@ if [ -f /etc/crontabs/root ] && ! grep -qF 'i29-health-guard.sh --led' /etc/cron
 fi
 
 # 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)
-for svc in rpcd uhttpd dropbear i29prod msgd msgagent steerd; do
+SERVICES="rpcd uhttpd dropbear i29prod msgd msgagent steerd"
+[ "$OWRT" = "1" ] && SERVICES="rpcd uhttpd dropbear i29prod"
+for svc in $SERVICES; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then
 		if ! pidof "$svc" >/dev/null 2>&1; then
 			logger -t i29-health "Core service $svc not running; restarting"
@@ -291,8 +311,35 @@ if [ -x /sbin/limitTemperature.sh ]; then
 	fi
 fi
 
+# 3-bis. 6.12: its thermal guard, i29-thermal (procd service), in place of limitTemperature.sh
+if [ "$OWRT" = "1" ] && [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-thermal >/dev/null 2>&1; then
+	if ! ps w | grep -v grep | grep -q "i29-thermal"; then
+		logger -t i29-health "i29-thermal not running; starting"
+		/etc/init.d/i29-thermal start >/dev/null 2>&1 || true
+		send_alert "Thermal guard i29-thermal was restarted"
+		ALERT=1
+	fi
+fi
+
+# 4-bis. 6.12: radio and processor temperatures from hwmon (warn only). 95 C on a radio, as below; 115 C on the
+# processor, the passive trip point of the stock kernel (i29-thermal already slows it down there).
+if [ "$OWRT" = "1" ]; then
+	RT=$(hwmon_max wave600)
+	ST=$(hwmon_max grx500)
+	if [ -n "$RT" ] && [ "$RT" -ge 95 ]; then
+		logger -t i29-health "WARNING: high Wi-Fi radio temperature ${RT}C"
+		send_alert "High Wi-Fi radio temperature: ${RT}C"
+		ALERT=1
+	fi
+	if [ -n "$ST" ] && [ "$ST" -ge 115 ]; then
+		logger -t i29-health "WARNING: high processor temperature ${ST}C"
+		send_alert "High processor temperature: ${ST}C"
+		ALERT=1
+	fi
+fi
+
 # 4. Radio temperature check (warn only, never force reboot)
-if command -v iw >/dev/null 2>&1; then
+if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
 	TEMP_C=$(iw wlan0 iwlwav gPVT 2>/dev/null | awk -F'[ :]+' '/gPVT/{print $NF; exit}')
 	case "$TEMP_C" in
 		''|*[!0-9-]*) ;;
@@ -336,6 +383,13 @@ if command -v ppacmd >/dev/null 2>&1; then
 			ALERT=1
 			;;
 	esac
+fi
+
+# 6-bis. 6.12: the hardware offload engine (PAE) that the image loads must be there
+if [ "$OWRT" = "1" ] && grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^grx500_pae " /proc/modules; then
+	logger -t i29-health "WARNING: the hardware offload engine (grx500_pae) is not loaded"
+	send_alert "Hardware offload engine grx500_pae not loaded"
+	ALERT=1
 fi
 
 # 7. Keep the result of this run for the LED check made every minute (led_refresh)
@@ -388,7 +442,9 @@ KNOWN_FILE="/etc/i29pro_known_macs"
 IDS_SEEN="/tmp/i29_ids_seen.txt"
 if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 	[ -f "$IDS_SEEN" ] || : > "$IDS_SEEN"
-	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk '/Interface wlan/{print $2}'); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
+	IF_RE='/Interface wlan/'
+	[ "$OWRT" = "1" ] && IF_RE='/Interface /'
+	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk "${IF_RE}{print \$2}"); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
 	for _mac in $CUR_MACS; do
 		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
 			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then

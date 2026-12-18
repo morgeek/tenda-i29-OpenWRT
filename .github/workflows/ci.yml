@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py tools/emu_kernel_start.py tests/test_bench_sheet.py
+        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py tools/emu_kernel_start.py tests/test_bench_sheet.py tests/test_health612.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -89,6 +89,7 @@ jobs:
           python3 tests/test_prepare_install.py
           python3 tests/test_decode_oops.py
           python3 tests/test_bench_sheet.py
+          python3 tests/test_health612.py
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             tools/hwtest/*.sh \
@@ -107,7 +108,7 @@ jobs:
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
             research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh \
-            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/93-i29-addresses research/kernel-6.12/files/etc/uci-defaults/94-i29-leds research/kernel-6.12/antibrick/rescue/net.sh \
+            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/93-i29-addresses research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/antibrick/rescue/net.sh \
             tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
 
       - name: Check that Windows can check out every file

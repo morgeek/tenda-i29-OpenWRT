@@ -1,8 +1,0 @@
-#!/bin/sh
-# The LED rules of the stock system every minute (/usr/sbin/i29-health-guard.sh --led, staged by pro/stage.sh):
-# white solid = all good, white blinking = no internet, blue solid = no socket at 1 Gb/s, blue blinking = health alert.
-# OpenWrt itself makes the white one blink while it starts (led-boot / led-running in the device tree).
-mkdir -p /etc/crontabs
-grep -qF 'i29-health-guard.sh --led' /etc/crontabs/root 2>/dev/null || echo '* * * * * /usr/sbin/i29-health-guard.sh --led' >> /etc/crontabs/root
-[ -x /etc/init.d/cron ] && /etc/init.d/cron enable
-exit 0
