@@ -409,3 +409,35 @@ All of this is read in sources, not measured on the chip.
 **The two PCIe links.** Both bands belong to one chip with two links, and the stock driver takes its interrupts from the first one only. The port does the same: the link whose chip ID reads 0 is parked with its interrupt off
 (`wave600_pci.c`), the other one (`0x0910`) requests the interrupt and runs both radios. The i29's boot log agrees: `RCU_BOOT: 0x00003007`, so the strap field the port reads is 0, dual PCI; one `mtlk` interrupt; "PCI AUX Initialization
 finished" for the second link. Nothing to change.
+
+## 10. What NexeliaWRT changed in the driver (T42, 2026-12-18)
+
+[NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) continues the port we use, on Linux 7.3,
+and was run on a real AX50 (with the AX50's firmware, not the i29's). Its `wave600` folder against the port's `04bbf10`: 15
+files, a 2,460-line diff, from two commits (`26c5241`, staging of AX50 support; `cd75ae9`, Linux 7.3.7). Read on 2026-12-18,
+change by change, against our tree with patches 0001-0004. Nothing of it was run on an i29.
+
+| # | Change | Taken? | Why |
+|---|---|---|---|
+| 1 | Client (station) mode: authentication, association, SAE, its own VAP, timeouts | No | The i29 stays an access point; the code is written for one interface per radio, which 0002 replaced |
+| 2 | Radio-wide requests sent on VAP 0 | Already done | 0002 sends all of them on `WAVE600_RADIO_VAP` (0) |
+| 3 | Station table full: remove the station from the firmware again, return `-ENOSPC` | **Yes, 0005** | Our README's known limit: the 33rd station stayed in the firmware with no host entry |
+| 3a | `STA_ADD` refused when the confirmation has a non-zero status | Not yet | Where the i29's firmware writes that status is not known: log it on the first start first |
+| 4 | Power limit: only offsets of 0, 3, 6 or 9 dB, refused while a station is associated (the AX50 firmware asserts otherwise) | **No, but a risk to check** | See below |
+| 5 | TPC ceiling: 20/26 dBm targets, 26 dBm on DFS channels | No | AX50 numbers and a regulatory change that cannot be checked here |
+| 6 | 802.1X port closed again when a station loses "authorized" | Later | Depends on the firmware's starting state; to test with the first logs |
+| 7 | `get_station`: station flags and 64-bit byte counters; open-SSID stations authorized from the start | **Yes, 0005** | Without it every client of an open SSID shows "not authorized" |
+| 8 | Status bytes added to `ADD_VAP`, `TS_VAP`, `MSDU_IN_AMSDU` | No | Our gen6b adaptation already pads these requests: it would pad twice |
+| 9 | Read-only `fw_aggregation` file | Later | Needs 8 |
+| 10 | `cfg80211_rx_spurious_frame` only on AP and P2P GO interfaces | **Yes, 0005** | Our wiphy also advertises the station type, so the warning path is reachable |
+| 11 | MAC address from the calibration file; `wiphy->perm_addr` set | No / to check | The i29's calibration file has a generic MAC (the real one comes from `ethaddr`). `perm_addr` is unset in our tree: to look at on the virtual machine with netifd |
+| 12-16 | Dummy netdev allocator, Linux 7 API, a large struct off the stack, more logging, client-mode recovery | No | Linux 7 only, already done in 0002, or client mode |
+
+**The risk from row 4.** Nexelia found that the AX50 firmware asserts when the power limit changes while a station is
+associated. Our driver sends that request whenever the TX power changes, with any number of dB, and `i29-thermal` lowers
+the TX power precisely when it is hot, that is with clients connected. Whether the i29's firmware (6.1.1.72) has the same
+fault is unknown, and neither the fake firmware nor the simulated chip can show it. **On the first start from RAM with
+Wi-Fi: `iw phy phy0 set txpower limit 1000` with a phone connected, and watch whether the firmware restarts.** If it does,
+`i29-thermal` must cap another way before 6.12 is installed.
+
+Patch 0005: [`research/kernel-6.12/wave600-gen6b/0005-wave600-corrections-from-NexeliaWRT.patch`](../research/kernel-6.12/wave600-gen6b/0005-wave600-corrections-from-NexeliaWRT.patch).

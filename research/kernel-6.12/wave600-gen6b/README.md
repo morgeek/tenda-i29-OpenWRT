@@ -73,8 +73,11 @@ Tests: [`mock/`](mock/README.md).
 ## Known limits
 
 - **DirectConnect is required on the i29.** Without the switch driver, the Wi-Fi driver allocates 20,480 receive buffers, about 50 MB of the 128. Patch 0003 removes them when DirectConnect is active.
-- 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127. The 33rd is accepted by the
-  firmware and reported as connected, but the host has no entry for it: its traffic is dropped without an error.
+- 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127. Since patch 0005 (from
+  NexeliaWRT, T42) the 33rd is refused and removed from the firmware again; before, the firmware served it with no host entry.
+- **Changing the TX power while a station is connected** made the AX50's firmware assert (NexeliaWRT). Not known for the i29's
+  firmware; `i29-thermal` does exactly that when it is hot. To check on the first start from RAM
+  ([study §10](../../../docs/WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
 - **Changing the country while an AP runs** sends SET_TPC_CONFIG to a beaconing radio, which the authors of the driver report as a
   crash of the LM core. Original behaviour (`wave600_set_country`), reproduced on the fake firmware with `iw reg set US`. Until it is
   fixed, set the country before starting the APs.

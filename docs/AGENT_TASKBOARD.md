@@ -19,7 +19,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 - **Agent at the router, while the serial console is not found:** only [`NO_UART_TESTS.md`](NO_UART_TESTS.md), tests that a restart undoes.
 - **Agent at the router:** read §0 of the handoff first: the 6.12 images older than `e4168e4` are not to be used, and those older than `5db64c1` have no working Wi-Fi. Then backup, bench tests, T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T42, in the table below (T43 is the lead's). A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md) is welcome too. Nobody else touches the router.
+- **Agents without the router:** T42 is done (lead, 2026-12-18). A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md), or for patch 0005 and the start checks of `iwlwav/vm/wave600b.c`, is welcome. Nobody else touches the router.
 - Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
@@ -103,7 +103,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](WIFI_DRIVERS_VM_2026-12-18.md)) |
 | T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **lead, in progress** (2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, both drivers pass locally with synthetic files; Research CI step non-blocking until its first green run, then blocking: [below](#t43--the-simulated-wi-fi-chip-in-ci) |
 | T44 | CPU frequency on 6.12 (plan C0): driver, profiles, thermal limit | 6.12 | M | **done off-board** (lead, 2026-12-18): [C0](FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612). Proof on the i29: bench §5.3 (read-only), then from RAM 🔌 |
-| T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **open**, no router |
+| T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **done** (lead, 2026-12-18): table in [`WAV600_GEN6B_STUDY.md` §10](WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18), patch 0005, one risk to check on the first Wi-Fi start |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -172,7 +172,7 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 **Deliver:** the job and its script; it fails on any `BAD` in `wave.log`, any kernel warning, or fewer than 4 networks joined, for each driver. No vendor file:
 dummy firmware with the right names; `PSD.bin` and `ProgModel` are not needed if the job skips the antenna tables (say how).
 
-### T42 — Corrections of `wave600_wifi` elsewhere
+### T42 — Corrections of `wave600_wifi` elsewhere (done 2026-12-18)
 
 **Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
 

@@ -39,6 +39,15 @@ built root as it is (`build_dir/.../target-dir-*`) and adds only the driver's mo
 scenario. **A run passes** when the scenario ends, the simulated client joins the 4 networks, the chip saw no `BAD`
 message, the kernel printed no warning and both radios started; `run-<plan>/` keeps `console.txt` and `wave.log`.
 
+**The start of the chip is checked against the vendor's (W1, 2026-12-18).** As MaxLinear's own code for this chip does it
+(`_mtlk_pcie_put_cpus_to_reset`, `_mtlk_pcie_release_cpus_reset`) and in the order of the i29's boot log: each write to a
+processor's `MIPS_CTL` right after its secure unlock (`0xAAAA`, then `0x5555`); lower processor 0, lower 1, then upper held
+in reset; the firmware copied; lower 0, 20 ms, lower 1, 20 ms, then upper released. Otherwise the chip logs `BAD: start of
+the chip`, ignores a write that was not unlocked, and its firmware never answers, as the real chip most likely would. Both
+drivers pass; plan A without the wait between two releases, or with the upper processor released before lower 1, fails.
+The wait only catches a missing sleep, not a shorter one: with `HZ=100` (the i29's kernel too) `msleep(2)` already lasts
+about 20 ms.
+
 **Without the i29's antenna tables.** The CI has neither the i29's `PSD.bin` nor its `ProgModel` files. The synthetic
 `PSD.bin` holds the platform block of the chip and board (chip `0x0910`, the synthetic calibration's board `0x61`/`E`,
 bands, antenna masks) and the two tables plan B cannot do without, both found by the first runs of 2026-12-18:

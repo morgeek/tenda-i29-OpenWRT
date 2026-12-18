@@ -136,6 +136,12 @@ struct WaveState {
     struct { uint32_t base, n, rd, wr; } ring[C_N];     /* in the memory of the host */
     uint32_t mgmt_rd, data_rd, next_sid, given;
     unsigned unknown;
+    /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
+    int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
+    int64_t cpu_at[3];          /* virtual time of the last change, ms */
+    int key[3];                 /* secure unlock: 1 after 0xAAAA, 2 after 0x5555, open for the next write only */
+    uint64_t copied;            /* bytes written to the chip since the upper processor was held in reset */
+    bool start_failed;
     /* What is on the air, from the beacons */
     struct { uint8_t bssid[6]; char ssid[33]; int radio, vap; bool rsn; } bss[32];
     unsigned nbss;
@@ -197,6 +203,67 @@ static void irq_update(WaveState *s)
 
 /* The i29's firmware describes one more area before this one (sDAT), and 16 bytes less in the pool of descriptors. */
 static uint32_t va(WaveState *s, uint32_t at) { return s->i29 && at >= VA_MAN && at < VA_MAGIC ? at + 16 : at; }
+/*
+ * Start of the chip (task W1). What the vendor driver does for this chip (MaxLinear, mtlk_ccr_pcieg6_a0_b0_common_src.h:
+ * _mtlk_pcie_put_cpus_to_reset, _mtlk_pcie_release_cpus_reset; hw_mmb.c: mtlk_hw_mmb_start_card), and the order seen in the
+ * i29's own boot log (docs/STOCK_WIFI_REFERENCE_2026-12-17.md): each MIPS_CTL write right after the secure unlock of its
+ * processor (0xAAAA then 0x5555 at its SECURE_WRITE); lower 0, lower 1, then upper put in reset; the firmware copied; lower 0,
+ * 20 ms, lower 1, 20 ms, then upper released. A driver that does otherwise gets what the real chip would most likely give:
+ * an ignored write, or a firmware that never answers.
+ */
+static const hwaddr cpu_ctl[3] = { R_LM0_CTL, R_LM1_CTL, R_UM_CTL };
+static const char *const cpu_name[3] = { "lower processor 0", "lower processor 1", "upper processor" };
+#define CPU_SECURE(c)   (cpu_ctl[c] - 0x74 + 0x68)
+#define FW_MIN_BYTES    65536   /* the smallest firmware set of either driver is far larger */
+#define RELEASE_GAP_MS  19      /* the vendor driver sleeps 20 ms */
+
+static void start_bad(WaveState *s, const char *why, const char *what)
+{
+    wlog(s, "BAD: start of the chip: %s %s", what, why);
+    s->unknown++;
+    s->start_failed = true;
+}
+
+/* A write to the MIPS_CTL of processor c. Returns false when the chip ignores it. */
+static bool cpu_ctl_write(WaveState *s, int c, uint32_t v)
+{
+    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
+
+    if (s->key[c] != 2) {
+        start_bad(s, "written without its secure unlock (0xAAAA, then 0x5555): the chip ignores it", cpu_name[c]);
+        return false;
+    }
+    s->key[c] = 0;
+    if (v & 2) {
+        if (c == 2) {
+            s->start_failed = false;
+            s->copied = 0;
+        }
+        if (c > 0 && s->cpu[c - 1] != 1) {
+            start_bad(s, "held in reset before the one before it (vendor order: lower 0, lower 1, upper)", cpu_name[c]);
+        }
+        s->cpu[c] = 1;
+        s->cpu_at[c] = now;
+        wlog(s, "%s: reset", cpu_name[c]);
+    } else if (v & 1) {
+        if (s->cpu[c] != 1) {
+            start_bad(s, "released without being held in reset first", cpu_name[c]);
+        }
+        if (c > 0 && s->cpu[c - 1] != 2) {
+            start_bad(s, "released before the one before it (vendor order: lower 0, lower 1, upper)", cpu_name[c]);
+        } else if (c > 0 && now - s->cpu_at[c - 1] < RELEASE_GAP_MS) {
+            start_bad(s, "released less than 20 ms after the one before it (the vendor driver waits 20 ms)", cpu_name[c]);
+        }
+        if (c == 0 && s->copied < FW_MIN_BYTES) {
+            start_bad(s, "released with no firmware copied to the chip since the upper processor was held in reset", cpu_name[c]);
+        }
+        s->cpu[c] = 2;
+        s->cpu_at[c] = now;
+        wlog(s, "%s: released", cpu_name[c]);
+    }
+    return true;
+}
+
 static uint32_t va_card(WaveState *s) { return s->i29 ? VA_CARD - 4 : VA_CARD; }
 
 static void put(WaveState *s, uint32_t at, uint32_t v) { stl_le_p(s->mem + SHRAM + va(s, at), v); }
@@ -873,8 +940,33 @@ static void wave_write(void *opaque, hwaddr a, uint64_t v, unsigned size)
         return;
     }
     stn_le_p(s->mem + a, size, v);
-    if (size != 4 || s->aux) {
+    if (s->aux) {
         return;
+    }
+    s->copied += size;
+    if (size != 4) {
+        return;
+    }
+    for (int c = 0; c < 3; c++) {
+        if (a == CPU_SECURE(c)) {
+            s->key[c] = v == 0xAAAA ? 1 : v == 0x5555 && s->key[c] == 1 ? 2 : 0;
+            return;
+        }
+        if (a == cpu_ctl[c]) {
+            if (cpu_ctl_write(s, c, v) && c == 2) {
+                if (v & 2) {
+                    fw_reset(s);
+                } else if ((v & 1) && !s->start_failed) {
+                    timer_mod(s->boot, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 40);
+                } else if (v & 1) {
+                    wlog(s, "the firmware does not start");
+                }
+            }
+            return;
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        s->key[c] = 0;          /* the unlock is for the very next write only */
     }
     switch (a) {
     case R_IRQ_MASK:
@@ -888,14 +980,7 @@ static void wave_write(void *opaque, hwaddr a, uint64_t v, unsigned size)
     case R_SOFT_RESET:
         wlog(s, "chip reset");
         fw_reset(s);
-        return;
-    case R_UM_CTL:
-        wlog(s, "upper processor: %s", v & 2 ? "reset" : v & 1 ? "released" : "?");
-        if (v & 2) {
-            fw_reset(s);
-        } else if (v & 1) {
-            timer_mod(s->boot, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 40);
-        }
+        memset(s->cpu, 0, sizeof(s->cpu));
         return;
     }
     for (int i = 0; i < C_N; i++) {

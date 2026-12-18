@@ -23,7 +23,11 @@ the wired network, or the risk of the flash itself (which still waits for gate G
 | Plan B archive loaded `mtlk` without `dual_pci` (fault 7, fixed 2026-12-18) | Tenda's module options | Without the fix, plan B's chance would have been much lower |
 | T43: the simulated chip in the Research CI, both drivers, every commit | CI (first runs 2026-12-18) | No gain by itself: it keeps the gains from being lost by a later change |
 
-Still open for the Wi-Fi: W1 (the mock refusing another start order), W5 (comparison tool), W7, T42.
+Done since, 2026-12-18: **W1** in the simulated chip (`iwlwav/vm/wave600b.c`), which now refuses a start that differs from
+the vendor's (secure unlock before each processor control write; lower 0, lower 1, upper; firmware copied; 20 ms between
+releases): both drivers pass, a driver changed on purpose fails. **T42**: three corrections of NexeliaWRT in patch 0005, and
+one risk found (TX power change with a station connected, [study §10](WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
+Still open: W5 (comparison tool), W7.
 
 ## 0. Where we start
 
