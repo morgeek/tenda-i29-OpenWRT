@@ -1,5 +1,7 @@
 # Tenda i29 Hardware V1.0 — OpenWrt Pro Toolkit
 
+> 🛟 **Guide en français : [récupérer un i29 par le port LAN1, sans console série](docs/RECUPERATION_LAN1.md)** (principe, câblage, procédure pas à pas, ce qui est prouvé et ce qui ne l'est pas).
+
 > [!TIP]
 > **The i29's U-Boot listens on LAN1 for a network recovery, no serial console needed.** At every power-on, after its 5 s countdown, U-Boot answers Tenda's raw-Ethernet upgrade request (EtherType `0x5151`, `"TENDA_UPGRADE"`) **on the LAN1 socket only**; LAN0, the PoE/DATA socket, stays deaf. Proven on the board on 2026-12-18 (handshake and a full no-write rehearsal of the factory image, 5.2 s of 15); the final write has not been tested yet. Details and tool: [Network Recovery Through LAN1](#-network-recovery-through-lan1-u-boot-no-serial-console).
 
@@ -191,6 +193,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 | [`docs/PACKAGE_MODERNIZATION_M6.md`](docs/PACKAGE_MODERNIZATION_M6.md) | Package modernization on the stock kernel: inventory, ABI map, web stack |
 | [`docs/KERNEL_FEASIBILITY_G1.md`](docs/KERNEL_FEASIBILITY_G1.md) | Linux 6.12 research: verdict, next steps, log |
 | [`docs/CONTROL_SURFACE_MAP.md`](docs/CONTROL_SURFACE_MAP.md) | Layer-by-layer map of the device, with links to the hardware and bootloader analyses |
+| [`docs/RECUPERATION_LAN1.md`](docs/RECUPERATION_LAN1.md) | Community guide (French): recovering an i29 through LAN1 with `tenda_restore.py`, step by step |
 | [`docs/UBOOT_RECOVERY_G2.md`](docs/UBOOT_RECOVERY_G2.md) | U-Boot's Tenda network recovery on LAN1: disassembly, protocol, emulation, sender tool |
 | [`docs/BENCH_RESULTS_2026-12-18.md`](docs/BENCH_RESULTS_2026-12-18.md) | Bench session of 2026-12-18: cables, LAN1, reset button, U-Boot handshake and rehearsal on the board |
 | [`docs/LOW_LEVEL_FEASIBILITY.md`](docs/LOW_LEVEL_FEASIBILITY.md) | `nl80211`, GSWIP `ioctl()`, `EIP-97` & platform limits |
