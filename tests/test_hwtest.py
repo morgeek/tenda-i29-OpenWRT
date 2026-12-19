@@ -45,7 +45,7 @@ check(uart_check.analyse(garbage)["verdict"] == "WRONG_SPEED", "steady non-text 
 
 # ---- router-side snippets parse under sh
 sh = shutil.which("busybox")
-for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh", "switch_probe.sh", "soc_ids.sh"):
+for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh", "switch_probe.sh", "soc_ids.sh", "daemon_mem.sh"):
     src = open(os.path.join(HW, name)).read()
     for body in re.findall(r"<<'EOF'\n(.*?)\nEOF", src, re.S):
         cmd = [sh, "sh", "-n"] if sh else ["sh", "-n"]

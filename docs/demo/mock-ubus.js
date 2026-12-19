@@ -158,7 +158,8 @@
     enabled: true, host: '192.168.1.20', port: 1883, username: 'i29', has_password: true, name: 'Tenda i29',
     interval_fast: 30, interval_slow: 300, consider_home: 180, trackers: 'all', allow: [],
     events: { client_join: true, client_leave: true, unknown_client: true, link_down: true, link_up: true, thermal: true, reboot: true, gateway_flap: false },
-    commands: { led: true, guest_wifi: true, radio_24: true, radio_5: true, client_disconnect: true, client_block: false, config_backup: true, reboot: false }
+    commands: { led: true, guest_wifi: true, radio_24: true, radio_5: true, client_disconnect: true, client_block: false, config_backup: true, reboot: false },
+    health: { enabled: true, weak_rssi: -80, reconnect_limit: 6 }
   };
 
   function respond(obj, method, args) {
@@ -177,7 +178,7 @@
         { section: 'radio0_0', band: '2.4 GHz', ifname: 'wlan0.1', ssid: 'HomeWiFi_6', disabled: false, encryption: 'psk2+ccmp', isolate: false, vlanid: ssidVlans.radio0_0 },
         { section: 'radio0_1', band: '2.4 GHz', ifname: 'wlan0.2', ssid: 'IoT_Guest', disabled: false, encryption: 'psk2+ccmp', isolate: true, vlanid: ssidVlans.radio0_1 }
       ];
-      st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true };
+      st.wifi_tuning = { dtim_24g: 3, dtim_5g: 3, bss_24g: true, bss_5g: true, pmf_5g: true, beacon_int: 100, rts_threshold: 2347, fragm_threshold: 2346, short_preamble: true, max_inactivity: 900, wmm: true, uapsd: true };
       st.security = { sysctl_hardened: true, ratelimit_active: true, ssh_ratelimit_drops: 0, web_ratelimit_drops: 0, https_enabled: true, redirect_https: true, tls_key_type: 'ec', metrics_token_active: true, rps_enabled: true, sched_reboot_off: true, bg_scan_off: true, ssh_keys: [{ type: 'ssh-ed25519', comment: 'admin@workstation' }], led_schedule: { enabled: true, off_hour: 23, on_hour: 7 }, tls_cert: tlsCert, acme: acmeCfg };
       st.known_macs = knownMacs.slice();
       st.paused_macs = pausedMacs.slice();
@@ -208,7 +209,7 @@
       };
     }
     if (obj === 'i29pro' && method === 'getFirewallOverview') return { defaults: { input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', syn_flood: true }, zones: [{ name: 'lan', network: 'lan', input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT', masq: false }], forwardings: [], rules: [{ name: 'SSH_RateLimit', src: 'lan', proto: 'tcp', dest_port: '22', target: 'RETURN (6/min)' }], ratelimit_raw: 'Chain i29_ratelimit: 0 dropped', synflood_raw: 'SYN flood protection: active' };
-    if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_servers: 'pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', nas_backup: { enabled: true, key_set: true, key_type: 'ssh-ed25519', key_tail: 'q7Xn0dDemo42', exporter: true, last_pull: Math.floor(Date.now() / 1000) - 3600 }, services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
+    if (obj === 'i29pro' && method === 'getSystemOverview') return { hostname: 'i29-ap', timezone: 'CET-1CEST,M3.5.0,M10.5.0/3', log_size_kb: 128, log_ip: '', log_port: 514, log_proto: 'udp', ntp_enabled: true, ntp_servers: '0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org', cron: ['*/5 * * * * /usr/sbin/i29-health-guard.sh'], webhook_url_set: false, webhook_preview: '', nas_backup: { enabled: true, key_set: true, key_type: 'ssh-ed25519', key_tail: 'q7Xn0dDemo42', exporter: true, last_pull: Math.floor(Date.now() / 1000) - 3600 }, services: [{ name: 'dropbear', enabled: true, running: true, protected: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }, { name: 'rpcd', enabled: true, running: true, protected: true }, { name: 'i29prod', enabled: true, running: true, protected: false }, { name: 'steerd', enabled: true, running: true, protected: true }, { name: 'limitTemperature', enabled: true, running: true, protected: true }, { name: 'ap_watchdog', enabled: true, running: true, protected: true }, { name: 'tenda_ui', enabled: false, running: false, protected: false }] };
     if (obj === 'i29pro' && method === 'scanRf') {
       if (args.band === '24g') {
         return {
@@ -384,6 +385,10 @@
         state: 'connected', reason: '', since: nowS - 3 * 3600 - 1260, broker: mqttCfg.host, port: mqttCfg.port, client_id: 'i29_58d9d5000001',
         device_id: 'i29_58d9d5000001', sent: 18452 + tick * 3, refused: 0, last_publish: nowS - 2, queued_events: 0, version: '1.0.0',
         trackers: 6, named_trackers: 4,
+        health: mqttCfg.health && mqttCfg.health.enabled ? [
+          { mac: '7c:9e:bd:65:43:21', rssi: -81, reconnects_24h: 7, problem: 3 },
+          { mac: 'cc:50:e3:12:34:56', rssi: -68, reconnects_24h: 1, problem: 0 }
+        ] : undefined,
         recent: [
           { topic: 'i29/i29_58d9d5000001/state', size: 612, at: nowS - 2 },
           { topic: 'i29/i29_58d9d5000001/client/3c970eaabbcc/attr', size: 171, at: nowS - 2 },
@@ -394,7 +399,7 @@
         ] } : { state: 'off' } };
     }
     if (obj === 'i29pro' && method === 'setMqtt') {
-      ['enabled', 'host', 'port', 'username', 'name', 'interval_fast', 'interval_slow', 'consider_home', 'trackers', 'events', 'commands'].forEach(function (k) { if (args[k] !== undefined) mqttCfg[k] = args[k]; });
+      ['enabled', 'host', 'port', 'username', 'name', 'interval_fast', 'interval_slow', 'consider_home', 'trackers', 'events', 'commands', 'health'].forEach(function (k) { if (args[k] !== undefined) mqttCfg[k] = args[k]; });
       if (args.password) mqttCfg.has_password = true;
       mqttCfg.allow = String(args.allow || '').split(/\s+/).filter(Boolean);
       return { ok: true };
@@ -508,8 +513,13 @@
   var origFetch = window.fetch.bind(window);
   window.fetch = function (url, opts) {
     if (url === '/ubus' && opts && opts.body) {
-      var req = JSON.parse(opts.body), p = req.params || [];
-      return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id || 1, result: [0, respond(p[1], p[2], p[3] || {})] }), {
+      var req = JSON.parse(opts.body), p = req.params || [], m = p[2], a = p[3] || {};
+      var extra = null;
+      if (m === 'getExtendedStatus') extra = { conntrack_count: 142, conntrack_max: 2048, conntrack: [{ proto: 'tcp', src: '192.168.1.10', dst: '1.1.1.1', dport: '443', state: 'ESTABLISHED' }], mounts: [{ dev: '/dev/mtdblock7', total_kb: 3072, used_kb: 1944, avail_kb: 1128, use_pct: '63%', mount: '/overlay' }], dhcp_pool: { enabled: true, start: 100, limit: 150, leasetime: '12h' }, wan_mac: '', port_forwards: [] };
+      else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
+      else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade') extra = { ok: true, demo: true };
+      var body = extra !== null ? extra : respond(p[1], m, a);
+      return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id || 1, result: [0, body] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
       }));

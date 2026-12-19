@@ -406,6 +406,9 @@ async function main() {
     await page.locator('#ha-test-res.is-ok').waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#hsub-tab-clients');
     assert((await page.locator('#ha-client-list .set-row').count()) >= 1, 'Expected the Wi-Fi devices list');
+    assert.equal(await page.isChecked('#ha-health'), true, 'Expected the Wi-Fi health switch on in the demo');
+    assert.equal(await page.inputValue('#ha-weak'), '-80');
+    assert((await page.locator('#ha-client-list .ha-chip.is-warn').count()) >= 1, 'Expected a Wi-Fi problem chip');
     await page.click('#hsub-tab-live');
     assert((await page.locator('#ha-live .ha-live-row').count()) >= 1, 'Expected recent MQTT messages');
     assert.equal(await page.locator('#tab-homeassistant [style]').count(), 0, 'Expected 0 inline style attributes in the Home Assistant page');

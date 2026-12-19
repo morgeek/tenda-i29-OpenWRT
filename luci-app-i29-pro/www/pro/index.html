@@ -556,6 +556,44 @@
               </table>
             </div>
           </article>
+          <div class="grid-2">
+            <article class="card">
+              <h2 data-i18n="ext_dhcp_title">DHCP Pool (Router Mode)</h2>
+              <form id="dhcp-pool-form" class="guest-grid">
+                <label class="field"><span data-i18n="ext_dhcp_start">Start IP Offset</span><input id="dhcp-start" type="number" min="1" max="253" value="100"></label>
+                <label class="field"><span data-i18n="ext_dhcp_limit">Pool Limit</span><input id="dhcp-limit" type="number" min="1" max="254" value="150"></label>
+                <label class="field"><span data-i18n="ext_dhcp_lease">Lease Time</span><input id="dhcp-lease" type="text" maxlength="8" value="12h"></label>
+                <div class="row-gap">
+                  <label class="check-lbl"><input id="dhcp-en" type="checkbox" checked> <span data-i18n="ext_dhcp_en">Enable DHCP Server</span></label>
+                  <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+                </div>
+              </form>
+            </article>
+            <article class="card">
+              <h2 data-i18n="ext_mac_title">WAN MAC Clone</h2>
+              <form id="wan-mac-form" class="row-gap">
+                <label class="field"><span data-i18n="ext_mac_label">Cloned MAC (blank = factory)</span><input id="wan-mac-in" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </form>
+              <hr class="sep">
+              <h3 data-i18n="ext_port_title">LAN Port Speed (ethtool)</h3>
+              <form id="port-spd-form" class="row-gap">
+                <select id="port-spd-if"><option value="eth0_4">eth0_4</option><option value="eth1">eth1</option></select>
+                <select id="port-spd-mode"><option value="auto">Auto</option><option value="1000f">1000 Full</option><option value="100f">100 Full</option><option value="100h">100 Half</option><option value="10f">10 Full</option><option value="10h">10 Half</option></select>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </form>
+            </article>
+          </div>
+          <article class="card">
+            <h2 data-i18n="ext_qos_title">Bandwidth / QoS (tc)</h2>
+            <p id="qos-ppa-note" class="muted" data-i18n="ext_qos_ppa">Intel PPA hardware offload is active; offloaded flows bypass tc until measured.</p>
+            <form id="qos-form" class="row-gap">
+              <select id="qos-if"><option value="wlan0.1">wlan0.1</option><option value="wlan2.1">wlan2.1</option><option value="br-lan">br-lan</option></select>
+              <label class="inline-lbl"><span data-i18n="ext_qos_down">Rate Limit (kbps)</span><input id="qos-down" type="number" min="0" max="1000000" value="0"></label>
+              <label class="check-lbl"><input id="qos-en" type="checkbox"> <span data-i18n="ext_qos_en">Enable Rate Limit</span></label>
+              <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+            </form>
+          </article>
         </section>
 
         <!-- 6. WI-FI, VLAN & RF -->
@@ -720,15 +758,24 @@
               <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
               <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on primary radios.</p>
               <div id="wtune-badges" class="badges-wrap mb-10"></div>
-              <form id="wtune-form" class="row-gap">
+              <form id="wtune-form" class="guest-grid">
                 <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
                   <select id="wtune-dtim" aria-label="DTIM period" data-i18n-aria="aria_dtim">
                     <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
                     <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
                   </select>
                 </label>
-                <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
-                <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                <label class="field"><span data-i18n="wt_beacon">Beacon Interval (ms)</span><input id="wtune-beacon" type="number" min="40" max="1000" value="100"></label>
+                <label class="field"><span data-i18n="wt_rts">RTS Threshold</span><input id="wtune-rts" type="number" min="256" max="2347" value="2347"></label>
+                <label class="field"><span data-i18n="wt_frag">Fragmentation Threshold</span><input id="wtune-frag" type="number" min="256" max="2346" value="2346"></label>
+                <label class="field"><span data-i18n="wt_inact">Station Timeout (s)</span><input id="wtune-inact" type="number" min="60" max="3600" value="900"></label>
+                <div class="row-gap">
+                  <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+                  <label class="check-lbl"><input id="wtune-wmm" type="checkbox" checked> <span data-i18n="wt_wmm">WMM QoS</span></label>
+                  <label class="check-lbl"><input id="wtune-uapsd" type="checkbox" checked> <span data-i18n="wt_uapsd">u-APSD</span></label>
+                  <label class="check-lbl"><input id="wtune-pre" type="checkbox" checked> <span data-i18n="wt_preamble">Short Preamble</span></label>
+                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                </div>
               </form>
             </article>
             <article class="card">
@@ -959,6 +1006,18 @@
             <h2 data-i18n="fw_counters">Live Kernel Rate-Limit &amp; SYN Flood Counters</h2>
             <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect iptables counters.</pre>
           </article>
+          <article class="card">
+            <h2 data-i18n="ext_pf_title">Port Forwarding (DNAT)</h2>
+            <form id="pf-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_pf_name">Rule Name</span><input id="pf-name" type="text" maxlength="24" placeholder="web"></label>
+              <select id="pf-proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp udp">TCP+UDP</option></select>
+              <label class="field"><span data-i18n="ext_pf_ext">External Port</span><input id="pf-ext" type="number" min="1" max="65535" required></label>
+              <label class="field"><span data-i18n="ext_pf_ip">Internal IPv4</span><input id="pf-ip" type="text" maxlength="15" required placeholder="192.168.1.10"></label>
+              <label class="field"><span data-i18n="ext_pf_int">Internal Port</span><input id="pf-int" type="number" min="1" max="65535"></label>
+              <button type="submit" class="btn btn-sm btn-primary" data-i18n="ext_pf_add">Add Rule</button>
+            </form>
+            <div id="pf-list" class="badges-wrap"></div>
+          </article>
         </section>
 
         <!-- 8. DIAGNOSTICS -->
@@ -1020,7 +1079,9 @@
                     <option value="tcp">TCP</option>
                   </select>
                 </label>
+                <label class="field"><span data-i18n="sys_ntp_srv">NTP Servers</span><input id="sys-ntp-srv" type="text" maxlength="160" placeholder="0.openwrt.pool.ntp.org"></label>
                 <div class="row-gap">
+                  <label class="check-lbl"><input id="sys-ntp-en" type="checkbox" checked> <span data-i18n="sys_ntp_en">Enable NTP Sync</span></label>
                   <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button>
                   <button id="upd-check-btn" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
                   <span id="upd-status" class="muted mono"></span>
@@ -1074,6 +1135,23 @@
               </table>
             </div>
           </article>
+          <div class="grid-2">
+            <article class="card">
+              <h2 data-i18n="ext_ct_title">Active Connections (conntrack) &amp; Mounts</h2>
+              <div id="ext-ct-badges" class="badges-wrap mb-10"></div>
+              <pre id="ext-mounts-out" class="cli-box mono"></pre>
+            </article>
+            <article class="card">
+              <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
+              <div class="row-gap mb-10">
+                <button id="fw-check-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_check">Verify /tmp/i29_fw_upload.bin</button>
+                <label class="check-lbl"><input id="fw-keep-cfg" type="checkbox" checked> <span data-i18n="ext_fw_keep">Keep Settings</span></label>
+                <button id="fw-flash-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_fw_flash">Flash Firmware</button>
+                <button id="ext-reset-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_reset_btn">Factory Reset</button>
+              </div>
+              <pre id="fw-check-out" class="cli-box mono"></pre>
+            </article>
+          </div>
         </section>
 
         <!-- 10. ADMIN & SECURITY -->
@@ -1383,6 +1461,20 @@
                 </div>
                 <label class="set-row"><span class="set-lbl" data-i18n="ha_away">Away after</span><span class="set-unit"><input id="ha-away" type="number" min="30" max="3600" value="180"><span class="muted">s</span></span></label>
               </div>
+              <h3 class="set-title" data-i18n="ha_g_health">Wi-Fi health of each device</h3>
+              <div class="set-group">
+                <div class="set-row">
+                  <span class="set-lbl"><span data-i18n="ha_health">Signal, reconnections and alerts</span><small class="muted" data-i18n="ha_health_sub">Adds to each tracked device: Wi-Fi signal, band, reconnections over 24 h, last seen and a "Wi-Fi problem" alert</small></span>
+                  <label class="sw" for="ha-health">
+                    <input id="ha-health" type="checkbox" role="switch">
+                    <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+                    <span class="sr-only" data-i18n="ha_health">Signal, reconnections and alerts</span>
+                  </label>
+                </div>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_weak">Weak signal below</span><span class="set-unit"><input id="ha-weak" type="number" min="-95" max="-50" value="-80"><span class="muted">dBm</span></span></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_recon">Alert from</span><span class="set-unit"><input id="ha-recon" type="number" min="2" max="16" value="6"><span class="muted" data-i18n="ha_recon_unit">reconnections / 24 h</span></span></label>
+              </div>
+              <p class="set-foot" data-i18n="ha_health_foot">Read from the Wi-Fi driver every 5 seconds, nothing is changed on the Wi-Fi. The alert comes after 3 readings in a row below the threshold and clears 3 dB above it.</p>
               <p class="set-foot" data-i18n="ha_merge_foot">Each device is matched by its MAC address: when Home Assistant already knows it (ESPHome, Shelly, bulbs…), presence is added to that device. Phones and computers use a private address and appear as new devices.</p>
               <div class="set-group" id="ha-client-list" aria-live="polite"></div>
             </div>

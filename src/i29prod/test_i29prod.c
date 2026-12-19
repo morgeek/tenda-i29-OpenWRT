@@ -129,8 +129,23 @@ static void test_scheduler_prom_and_health(void)
 	g.ov_avl_kb = 1380;
 	g.services.ucloud = false;
 	g.cron_clean = true;
+	unlink("/tmp/i29_wifi.alert");
 	eval_health();
 	assert(g.health_ok && g.n_alerts == 0);
+
+	/* A Wi-Fi band down, as written by i29-health-guard.sh, is one more alert */
+	{
+		FILE *wf = fopen("/tmp/i29_wifi.alert", "w");
+
+		assert(wf);
+		fputs("Wi-Fi: 5 GHz down (wlan2)\n", wf);
+		fclose(wf);
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
+		unlink("/tmp/i29_wifi.alert");
+		eval_health();
+		assert(g.health_ok);
+	}
 
 	g.ppa.lan_enabled = false;
 	g.temp_c = 97;
