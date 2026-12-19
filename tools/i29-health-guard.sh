@@ -353,6 +353,47 @@ if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
 	esac
 fi
 
+# 4-ter. Stock: each enabled Wi-Fi band keeps its hostapd and its radio interface up. Detect and warn only, never
+# restart anything: Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
+# second restarter could fight them. Warned after two runs in a row (about 10 min), so that a restart by Tenda is not
+# reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add it to the health alerts, so
+# Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wlan2 ]; }; then
+	WIFI_MSG=""
+	WIFI_WANT=0
+	for _b in "2.4:radio0:wlan0" "5:radio1:wlan2"; do
+		_ghz=${_b%%:*}; _r=${_b#*:}; _rad=${_r%%:*}; _if=${_r#*:}
+		[ "$(uci -q get wireless.$_rad.disabled 2>/dev/null)" = "1" ] && continue
+		WIFI_WANT=$((WIFI_WANT + 1))
+		[ "$(cat /sys/class/net/$_if/operstate 2>/dev/null)" = "up" ] || WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }$_ghz GHz down ($_if)"
+	done
+	WIFI_HAVE=0
+	for _pf in /var/run/wifi-phy*.pid; do
+		_pid=$(cat "$_pf" 2>/dev/null)
+		case "$_pid" in ''|*[!0-9]*) continue ;; esac
+		grep -qs hostapd "/proc/$_pid/cmdline" && WIFI_HAVE=$((WIFI_HAVE + 1))
+	done
+	[ "$WIFI_HAVE" -lt "$WIFI_WANT" ] && WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }hostapd $WIFI_HAVE/$WIFI_WANT"
+	_fails=$(cat /tmp/i29_wifi.fails 2>/dev/null); case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
+	if [ -n "$WIFI_MSG" ]; then
+		_fails=$((_fails + 1)); echo "$_fails" > /tmp/i29_wifi.fails
+		if [ "$_fails" -ge 2 ]; then
+			WIFI_MSG=$(printf 'Wi-Fi: %s' "$WIFI_MSG" | cut -c1-60)
+			if [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" != "$WIFI_MSG" ]; then
+				logger -t i29-health "WARNING: $WIFI_MSG"
+				send_alert "$WIFI_MSG"
+			fi
+			echo "$WIFI_MSG" > /tmp/i29_wifi.alert
+			ALERT=1
+		fi
+	else
+		if [ -s /tmp/i29_wifi.alert ]; then
+			logger -t i29-health "Wi-Fi back: both bands up after: $(cat /tmp/i29_wifi.alert)"
+		fi
+		rm -f /tmp/i29_wifi.fails /tmp/i29_wifi.alert
+	fi
+fi
+
 # 5. Low-memory guard (MemAvailable in KiB)
 MEM_AVAIL=$(awk '/^MemAvailable:/{print $2; exit}' /proc/meminfo 2>/dev/null)
 case "$MEM_AVAIL" in

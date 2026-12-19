@@ -65,6 +65,8 @@
 #define FILE_BUF_SZ           32768
 #define PROM_TMP_PATH         "/tmp/i29prod.prom.tmp"
 #define PROM_PATH             "/tmp/i29prod.prom"
+/* Written by i29-health-guard.sh while a Wi-Fi band is down (stock system): one line, the alert text */
+#define WIFI_ALERT_PATH       "/tmp/i29_wifi.alert"
 
 struct radio_info {
 	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
@@ -4013,6 +4015,15 @@ static void eval_health(void)
 		str_copy(g.alerts[n++], 64, "Tenda ucloud running");
 	if (!g.chk_cron_clean && n < MAX_ALERTS)
 		str_copy(g.alerts[n++], 64, "Legacy ucloud cron entry present");
+	{
+		char wb[64];
+
+		if (read_file_buf(WIFI_ALERT_PATH, wb, sizeof(wb)) > 0) {
+			wb[strcspn(wb, "\r\n")] = '\0';
+			if (wb[0] && n < MAX_ALERTS)
+				str_copy(g.alerts[n++], 64, wb);
+		}
+	}
 
 	g.n_alerts = n;
 	g.health_ok = (n == 0);
