@@ -195,7 +195,7 @@ put() { # $1 = mode, $2 = source, $3 = destination
 	chmod "$1" "$3"
 }
 APP="$BASE_DIR/luci-app-i29-pro"
-for f in usr/libexec/i29-rdns.sh usr/libexec/rpcd/i29pro www/cgi-bin/metrics www/cgi-bin/status.json \
+for f in usr/libexec/i29-rdns.sh usr/libexec/i29-cfgexport usr/libexec/rpcd/i29pro www/cgi-bin/metrics www/cgi-bin/status.json \
          etc/init.d/i29prod etc/init.d/i29-rollback etc/rc.button/reset; do
 	put 755 "$APP/$f" "/$f"
 done

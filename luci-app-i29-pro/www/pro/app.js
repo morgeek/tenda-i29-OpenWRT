@@ -2693,6 +2693,22 @@
     state.services = r.services || [];
     renderServicesTable();
     $('wh-hint').textContent = r.webhook_url_set ? t('wh_active', { preview: r.webhook_preview }) : t('wh_off');
+    renderNasBackup(r.nas_backup);
+  }
+  // The Backup sub-panel sits in the Security tab: its webhook and NAS lines come from getSystemOverview.
+  function loadBackupCards() {
+    callApi('getSystemOverview').then(function (r) {
+      if (!r) return;
+      $('wh-hint').textContent = r.webhook_url_set ? t('wh_active', { preview: r.webhook_preview }) : t('wh_off');
+      renderNasBackup(r.nas_backup);
+    }).catch(function () {});
+  }
+  function renderNasBackup(nb) {
+    var h = $('nas-hint'); if (!h || !nb) return;
+    if (!nb.exporter) { h.textContent = t('nas_no_tool'); return; }
+    if (!nb.enabled) { h.textContent = t('nas_st_off'); return; }
+    var last = nb.last_pull > 0 ? new Date(nb.last_pull * 1000).toLocaleString() : t('nas_never');
+    h.textContent = t('nas_st_on', { key: nb.key_type + ' ...' + nb.key_tail, last: last });
   }
   function renderDaemonStats() {
     var db = $('daemon-badges'), dm = $('daemon-meta');
@@ -3422,7 +3438,7 @@
         try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
       }
       if (tab === 'wifi') { refreshAll(true); loadRadioAdvanced(); loadHardwareOverview(); loadFleet(true); loadNeighbors(); }
-      else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); if (state.lastData) renderNdrCard(state.lastData); }
+      else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); loadBackupCards(); if (state.lastData) renderNdrCard(state.lastData); }
       else if (tab === 'clients') loadRoamEvents();
       else if (tab === 'processes') loadProcessesTab();
       else if (tab === 'routes' || tab === 'network') loadNetworkAndRoutes();
@@ -3733,6 +3749,20 @@
   });
   $('wh-clear-btn').addEventListener('click', function () {
     callApi('setWebhookUrl', { url: '' }).then(function (r) { if (r.ok) { toast(t('toast_wh_off')); loadSystemTab(); } });
+  });
+
+  $('nas-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    callApi('setNasBackup', { enabled: true, key: $('nas-key-in').value.trim() }).then(function (r) {
+      if (r.ok) { $('nas-key-in').value = ''; renderNasBackup(r); toast(t('toast_nas_on')); }
+      else toast(r.error || t('failed'), true);
+    });
+  });
+  $('nas-off-btn').addEventListener('click', function () {
+    callApi('setNasBackup', { enabled: false }).then(function (r) {
+      if (r.ok) { renderNasBackup(r); toast(t('toast_nas_off')); }
+      else toast(r.error || t('failed'), true);
+    });
   });
 
   $('bk-btn').addEventListener('click', function () {

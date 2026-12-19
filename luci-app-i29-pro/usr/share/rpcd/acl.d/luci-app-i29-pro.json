@@ -29,7 +29,7 @@
 					"setDeviceMode", "setWizardDone", "manageMultiPsk", "setAcmeConfig", "runAcmeRenew", "setQvlanConfig",
 					"steerStation", "csaSwitchChannel", "setTxPowerLimit", "setCpuProfile",
 					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors", "saveConfigBaseline",
-					"scanRf", "pollFleetPeers", "setMqtt", "testMqtt", "mqttAction"
+					"scanRf", "pollFleetPeers", "setMqtt", "testMqtt", "mqttAction", "setNasBackup"
 				]
 			}
 		}
