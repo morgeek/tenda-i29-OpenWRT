@@ -165,6 +165,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 2. **Path B — Non-Destructive Upgrade (Existing Pro Installs):**
    Download `i29-pro-upgrade-*.tar.gz` from [GitHub Releases](https://github.com/morgeek/tenda-i29-OpenWRT/releases) (or the `i29-pro-packages` artifact from `Build i29prod`), extract to `/tmp/` on the router, and run `sh upgrade.sh` (preserves `/etc/config`, Wi-Fi, and SSH keys).
+   Check the download first against the release's `SHA256SUMS` asset: `sha256sum -c SHA256SUMS --ignore-missing` (Linux) or `shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS). The [`release-checksums.yml`](.github/workflows/release-checksums.yml) workflow adds that file to every published release; run it by hand for older ones.
 
 3. **Path C — Experimental All-in-One `.bin` (`Build Pro Firmware`):**
    Fork this repo, add secret `ROOT_PW` (`>= 12` chars), and run **Actions → Build Pro Firmware (.bin)** with your official stock `V1.0.0.8(1975)` URL + `sha256` (or run [`tools/build_pro_firmware.py`](tools/build_pro_firmware.py) / [`Dockerfile`](Dockerfile) on Linux).

@@ -33,6 +33,7 @@ Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-1
 | 6 | The Ethernet switch at work, read-only (N7). **Waits for the maintainer's OK on the list** | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
 | 7 | Identification registers of the chip, read-only | `tools/hwtest/soc_ids.sh read` ([Test 7](#test-7-identification-registers)) | a few seconds | no | The real values that the emulated start of 6.12 still assumes (Coherence Manager, GIC, timer routing, chip id), the pins of the right switch's management bus (N1), the clock gates (K3) |
 | 8 | MQTT link to Home Assistant, **in RAM only** (maintainer's choice of 2026-12-18) | `ram_trial.sh start 2`, `3`, then `7 --artifacts DIR` ([Test 8](#test-8-mqtt-link-to-home-assistant-in-ram)) | 15 min | someone creates the `i29` login in the Mosquitto add-on and types its password in `/pro/` | Home Assistant receives the i29 before the 6.12 image; proves the daemon on the real router |
+| 9 | Memory of Tenda's idle daemons, and what stopping them gives (plan A, maintainer's choice of 2026-12-19) | `tools/hwtest/daemon_mem.sh read`, then `stop` | 1 min, then 5 min of watching | no | Which Tenda services still run and what they cost in RAM, before deciding whether to switch them off for good (that would write `/etc`: separate OK). `kill` only; stops at the first change of the Wi-Fi (hostapd processes, steerd, msgd, interfaces) or of the gateway ping; a restart brings everything back |
 
 ### Test 8: MQTT link to Home Assistant, in RAM
 
@@ -180,3 +181,14 @@ and put it back, Tenda's system starts as usual.
   real U-Boot did otherwise, a restart would not repair it. Only once the serial console works.
 - Starting Linux 6.12: without the serial console, there is no way. Tenda's kernel has no `kexec`
   ([2026-12-16](LIVE_READONLY_2026-12-16.md)).
+
+### Test 9 result (2026-12-19, 09:23 Paris)
+
+Of the 11 default candidates, **10 were not running** (stopped earlier by `--debloat`). The only one, `td_client_ip`
+(TCP 127.0.0.1:10062, UDP 67), held 628 KiB RSS / 259 KiB PSS and was **respawned by procd within 10 s**: switching it
+off would need `/etc/init.d/td_client_ip disable` (a write to `/etc`). Free memory 30.3 MiB before, 30.5 MiB 5 min after,
+of 121.7 MiB: no measurable gain. Both hostapd kept their PIDs, wlan0/wlan2 up, gateway answering. The 25 largest
+processes total about 8.4 MiB PSS (hostapd ×2 1.8, uhttpd 0.9, rpcd 0.7, i29prod 0.6, i29-mqttd 0.6, steerd 0.5).
+`/etc/sh/ap_watchdog.sh` only watches LAN0 reception (bounces the port, never restarts the router). Raw files on the Mac
+(`~/Desktop/i29-dumps/weekend-2026-12-19/daemon-mem/`). Fixed after this run: the client count (hostapd here refuses
+`ALL_STA`; now `iw station dump`) and the PSS sort (busybox `sort -k` ignored; now sorted on the Mac).
