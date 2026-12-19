@@ -1558,9 +1558,20 @@
       wb.appendChild(ce('span', 'badge', '5G DTIM: ' + wt.dtim_5g));
       wb.appendChild(ce('span', 'badge ' + ((wt.bss_24g || wt.bss_5g) ? 'badge-neutral' : ''), '802.11v: ' + (wt.bss_5g ? 'ON' : 'OFF')));
       wb.appendChild(ce('span', 'badge ' + (wt.pmf_5g ? 'badge-neutral' : ''), '5G PMF: ' + (wt.pmf_5g ? 'Optional' : 'Off')));
-      if (document.activeElement !== $('wtune-dtim') && document.activeElement !== $('wtune-bss')) {
+      if (document.activeElement !== $('wtune-dtim') && document.activeElement !== $('wtune-bss') &&
+          document.activeElement !== $('wtune-beacon') && document.activeElement !== $('wtune-rts') &&
+          document.activeElement !== $('wtune-frag') && document.activeElement !== $('wtune-inact') &&
+          document.activeElement !== $('wtune-wmm') && document.activeElement !== $('wtune-uapsd') &&
+          document.activeElement !== $('wtune-pre')) {
         $('wtune-dtim').value = (wt.dtim_5g >= 3) ? '3' : '1';
         $('wtune-bss').checked = !!(wt.bss_24g || wt.bss_5g);
+        if ($('wtune-beacon')) $('wtune-beacon').value = String(wt.beacon_int || 100);
+        if ($('wtune-rts')) $('wtune-rts').value = String(wt.rts_threshold || 2347);
+        if ($('wtune-frag')) $('wtune-frag').value = String(wt.fragm_threshold || 2346);
+        if ($('wtune-inact')) $('wtune-inact').value = String(wt.max_inactivity || 900);
+        if ($('wtune-wmm')) $('wtune-wmm').checked = wt.wmm !== false;
+        if ($('wtune-uapsd')) $('wtune-uapsd').checked = wt.uapsd !== false;
+        if ($('wtune-pre')) $('wtune-pre').checked = wt.short_preamble !== false;
       }
     }
     if (d.steering) {
@@ -2690,6 +2701,8 @@
     if ($('sys-logip') && document.activeElement !== $('sys-logip')) $('sys-logip').value = r.log_ip || '';
     if ($('sys-logport') && document.activeElement !== $('sys-logport')) $('sys-logport').value = String(r.log_port || 514);
     if ($('sys-logproto') && document.activeElement !== $('sys-logproto')) $('sys-logproto').value = r.log_proto || 'udp';
+    if ($('sys-ntp-en') && document.activeElement !== $('sys-ntp-en')) $('sys-ntp-en').checked = r.ntp_enabled !== false;
+    if ($('sys-ntp-srv') && document.activeElement !== $('sys-ntp-srv')) $('sys-ntp-srv').value = (r.ntp_servers && r.ntp_servers !== '-') ? r.ntp_servers : '';
     state.services = r.services || [];
     renderServicesTable();
     $('wh-hint').textContent = r.webhook_url_set ? t('wh_active', { preview: r.webhook_preview }) : t('wh_off');
@@ -3813,10 +3826,18 @@
   $('wtune-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var dtim = Number($('wtune-dtim').value), bss = $('wtune-bss').checked;
+    var payload = { dtim_period: dtim, bss_transition: bss };
+    if ($('wtune-beacon')) payload.beacon_int = Number($('wtune-beacon').value || 100);
+    if ($('wtune-rts')) payload.rts_threshold = Number($('wtune-rts').value || 2347);
+    if ($('wtune-frag')) payload.fragm_threshold = Number($('wtune-frag').value || 2346);
+    if ($('wtune-inact')) payload.max_inactivity = Number($('wtune-inact').value || 900);
+    if ($('wtune-wmm')) payload.wmm = $('wtune-wmm').checked;
+    if ($('wtune-uapsd')) payload.uapsd = $('wtune-uapsd').checked;
+    if ($('wtune-pre')) payload.short_preamble = $('wtune-pre').checked;
     askConfirm(t('dlg_wt_t'), t('dlg_wt_b', { dtim: dtim, bss: bss ? 'ON' : 'OFF' }), t('dlg_apply_wifi'))
       .then(function (yes) {
         if (!yes) return;
-        callApi('setWifiTuning', { dtim_period: dtim, bss_transition: bss }).then(function (r) {
+        callApi('setWifiTuning', payload).then(function (r) {
           toast(r.ok ? t('toast_wt_ok') : (r.error || t('failed')), !r.ok);
           refreshAll(true);
         });
@@ -3825,14 +3846,17 @@
 
   $('sys-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    callApi('setSystemSettings', {
+    var sysPayload = {
       hostname: $('sys-host').value.trim(),
       timezone: $('sys-tz').value.trim(),
       log_size: Number($('sys-logsz').value),
       log_ip: $('sys-logip') ? $('sys-logip').value.trim() : '',
       log_port: $('sys-logport') ? Number($('sys-logport').value || 514) : 514,
       log_proto: $('sys-logproto') ? $('sys-logproto').value : 'udp'
-    }).then(function (r) {
+    };
+    if ($('sys-ntp-en')) sysPayload.ntp_enabled = $('sys-ntp-en').checked;
+    if ($('sys-ntp-srv') && $('sys-ntp-srv').value.trim()) sysPayload.ntp_servers = $('sys-ntp-srv').value.trim();
+    callApi('setSystemSettings', sysPayload).then(function (r) {
       toast(r.ok ? t('toast_sys_ok') : (r.error || t('failed')), !r.ok);
       loadSystemTab();
     });

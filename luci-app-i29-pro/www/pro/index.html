@@ -720,15 +720,24 @@
               <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
               <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on primary radios.</p>
               <div id="wtune-badges" class="badges-wrap mb-10"></div>
-              <form id="wtune-form" class="row-gap">
+              <form id="wtune-form" class="guest-grid">
                 <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
                   <select id="wtune-dtim" aria-label="DTIM period" data-i18n-aria="aria_dtim">
                     <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
                     <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
                   </select>
                 </label>
-                <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
-                <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                <label class="field"><span data-i18n="wt_beacon">Beacon Interval (ms)</span><input id="wtune-beacon" type="number" min="40" max="1000" value="100"></label>
+                <label class="field"><span data-i18n="wt_rts">RTS Threshold</span><input id="wtune-rts" type="number" min="256" max="2347" value="2347"></label>
+                <label class="field"><span data-i18n="wt_frag">Fragmentation Threshold</span><input id="wtune-frag" type="number" min="256" max="2346" value="2346"></label>
+                <label class="field"><span data-i18n="wt_inact">Station Timeout (s)</span><input id="wtune-inact" type="number" min="60" max="3600" value="900"></label>
+                <div class="row-gap">
+                  <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+                  <label class="check-lbl"><input id="wtune-wmm" type="checkbox" checked> <span data-i18n="wt_wmm">WMM QoS</span></label>
+                  <label class="check-lbl"><input id="wtune-uapsd" type="checkbox" checked> <span data-i18n="wt_uapsd">u-APSD</span></label>
+                  <label class="check-lbl"><input id="wtune-pre" type="checkbox" checked> <span data-i18n="wt_preamble">Short Preamble</span></label>
+                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                </div>
               </form>
             </article>
             <article class="card">
@@ -1020,7 +1029,9 @@
                     <option value="tcp">TCP</option>
                   </select>
                 </label>
+                <label class="field"><span data-i18n="sys_ntp_srv">NTP Servers</span><input id="sys-ntp-srv" type="text" maxlength="160" placeholder="0.openwrt.pool.ntp.org"></label>
                 <div class="row-gap">
+                  <label class="check-lbl"><input id="sys-ntp-en" type="checkbox" checked> <span data-i18n="sys_ntp_en">Enable NTP Sync</span></label>
                   <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button>
                   <button id="upd-check-btn" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
                   <span id="upd-status" class="muted mono"></span>

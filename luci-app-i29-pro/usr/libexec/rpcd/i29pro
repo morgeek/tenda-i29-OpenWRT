@@ -2269,15 +2269,21 @@ end
 
 local function read_wifi_tuning()
 	local u = exec_out("uci show wireless")
-	local wt = {
-		dtim_24g = tonumber(unquote(u:match("wireless%.radio0_0%.dtim_period=([^\n]+)"))) or 1,
-		dtim_5g  = tonumber(unquote(u:match("wireless%.radio1_0%.dtim_period=([^\n]+)"))) or 1,
-		bss_24g  = (unquote(u:match("wireless%.radio0_0%.bss_transition=([^\n]+)")) == "1"),
-		bss_5g   = (unquote(u:match("wireless%.radio1_0%.bss_transition=([^\n]+)")) == "1"),
-		pmf_24g  = tonumber(unquote(u:match("wireless%.radio0_0%.ieee80211w=([^\n]+)"))) or 0,
-		pmf_5g   = tonumber(unquote(u:match("wireless%.radio1_0%.ieee80211w=([^\n]+)"))) or 0
+	return {
+		dtim_24g        = tonumber(unquote(u:match("wireless%.radio0_0%.dtim_period=([^\n]+)"))) or 1,
+		dtim_5g         = tonumber(unquote(u:match("wireless%.radio1_0%.dtim_period=([^\n]+)"))) or 1,
+		bss_24g         = (unquote(u:match("wireless%.radio0_0%.bss_transition=([^\n]+)")) == "1"),
+		bss_5g          = (unquote(u:match("wireless%.radio1_0%.bss_transition=([^\n]+)")) == "1"),
+		pmf_24g         = tonumber(unquote(u:match("wireless%.radio0_0%.ieee80211w=([^\n]+)"))) or 0,
+		pmf_5g          = tonumber(unquote(u:match("wireless%.radio1_0%.ieee80211w=([^\n]+)"))) or 0,
+		beacon_int      = tonumber(unquote(u:match("wireless%.radio1%.beacon_int=([^\n]+)"))) or tonumber(unquote(u:match("wireless%.radio0%.beacon_int=([^\n]+)"))) or 100,
+		fragm_threshold = tonumber(unquote(u:match("wireless%.radio1%.fragm_threshold=([^\n]+)"))) or tonumber(unquote(u:match("wireless%.radio0%.fragm_threshold=([^\n]+)"))) or 2346,
+		rts_threshold   = tonumber(unquote(u:match("wireless%.radio1%.rts_threshold=([^\n]+)"))) or tonumber(unquote(u:match("wireless%.radio0%.rts_threshold=([^\n]+)"))) or 2347,
+		short_preamble  = (unquote(u:match("wireless%.radio0%.short_preamble=([^\n]+)")) ~= "0"),
+		max_inactivity  = tonumber(unquote(u:match("wireless%.radio1_0%.max_inactivity=([^\n]+)"))) or tonumber(unquote(u:match("wireless%.radio0_0%.max_inactivity=([^\n]+)"))) or 900,
+		wmm             = (unquote(u:match("wireless%.radio1_0%.wmm=([^\n]+)")) ~= "0"),
+		uapsd           = (unquote(u:match("wireless%.radio1_0%.uapsd=([^\n]+)")) ~= "0")
 	}
-	return wt
 end
 
 local function read_wifi_schedule()
@@ -3628,7 +3634,15 @@ local methods = {
 			local log_port  = tonumber(unquote(sys_uci:match("system%.@system%[0%]%.log_port=([^\n]+)"))) or 514
 			local log_proto = unquote(sys_uci:match("system%.@system%[0%]%.log_proto=([^\n]+)"))
 			if log_proto ~= "tcp" then log_proto = "udp" end
-			local ntp_srv   = unquote(sys_uci:match("system%.ntp%.server=([^\n]+)"))
+			local ntp_en_raw = unquote(sys_uci:match("system%.ntp%.enabled=([^\n]+)"))
+			local ntp_enabled = (ntp_en_raw ~= "0")
+			local ntp_raw = sys_uci:match("system%.ntp%.server=([^\n]+)") or ""
+			local ntp_list = {}
+			for tok in ntp_raw:gmatch("'([^']+)'") do ntp_list[#ntp_list + 1] = tok end
+			if #ntp_list == 0 and ntp_raw ~= "" then
+				for tok in ntp_raw:gmatch("%S+") do ntp_list[#ntp_list + 1] = tok end
+			end
+			local ntp_srv = table.concat(ntp_list, " ")
 
 			local cron_lines = {}
 			for line in (fs.readfile("/etc/crontabs/root") or ""):gmatch("[^\r\n]+") do
@@ -3695,6 +3709,7 @@ local methods = {
 				log_ip          = log_ip,
 				log_port        = log_port,
 				log_proto       = log_proto,
+				ntp_enabled     = ntp_enabled,
 				ntp_servers     = ntp_srv ~= "" and ntp_srv or "-",
 				cron            = cron_lines,
 				services        = services,
@@ -3896,7 +3911,11 @@ local methods = {
 		end
 	},
 	setSystemSettings = {
-		args = { hostname = "string", timezone = "string", log_size = "number", log_ip = "string", log_port = "number", log_proto = "string" },
+		args = {
+			hostname = "string", timezone = "string",
+			log_size = "number", log_ip = "string", log_port = "number", log_proto = "string",
+			ntp_enabled = "boolean", ntp_servers = "string"
+		},
 		call = function(args)
 			local host  = tostring(args.hostname or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			local tz    = tostring(args.timezone or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -3916,6 +3935,34 @@ local methods = {
 				return { ok = false, error = "Invalid remote syslog IPv4 address" }
 			end
 
+			local ntp_cmds = {}
+			local ntp_changed = false
+			local res = { ok = true, hostname = host, timezone = tz, log_size = lsz, log_ip = lip, log_port = lport, log_proto = lpro }
+			if args.ntp_enabled ~= nil then
+				local ne = (args.ntp_enabled == true) and "1" or "0"
+				ntp_cmds[#ntp_cmds + 1] = string.format("uci set system.ntp.enabled='%s'", ne)
+				res.ntp_enabled = (ne == "1")
+				ntp_changed = true
+			end
+			if args.ntp_servers ~= nil then
+				local raw_srv = tostring(args.ntp_servers or ""):gsub(",", " ")
+				local valid_srvs = {}
+				for tok in raw_srv:gmatch("%S+") do
+					if #tok > 128 or not tok:match("^[%w%.%-]+$") then
+						return { ok = false, error = "Invalid NTP server hostname or IP" }
+					end
+					if #valid_srvs < 4 then valid_srvs[#valid_srvs + 1] = tok end
+				end
+				if #valid_srvs > 0 then
+					ntp_cmds[#ntp_cmds + 1] = "uci -q delete system.ntp.server || true"
+					for _, s in ipairs(valid_srvs) do
+						ntp_cmds[#ntp_cmds + 1] = string.format("uci add_list system.ntp.server='%s'", s)
+					end
+					res.ntp_servers = table.concat(valid_srvs, " ")
+					ntp_changed = true
+				end
+			end
+
 			local su = exec_out("uci show system")
 			local old_lsz  = tonumber(unquote(su:match("system%.@system%[0%]%.log_size=([^\n]+)"))) or 64
 			local old_lip  = unquote(su:match("system%.@system%[0%]%.log_ip=([^\n]+)"))
@@ -3932,15 +3979,19 @@ local methods = {
 			else
 				log_cmd = "uci -q delete system.@system[0].log_ip; uci set system.@system[0].log_remote='0'"
 			end
+			local ntp_part = (#ntp_cmds > 0) and (table.concat(ntp_cmds, " && ") .. " && ") or ""
 			exec_out(string.format(
-				"uci set system.@system[0].hostname='%s' && uci set system.@system[0].timezone='%s' && uci set system.@system[0].log_size='%d' && %s && uci commit system",
-				host, tz, lsz, log_cmd
+				"uci set system.@system[0].hostname='%s' && uci set system.@system[0].timezone='%s' && uci set system.@system[0].log_size='%d' && %s && %suci commit system",
+				host, tz, lsz, log_cmd, ntp_part
 			))
 			writefile_direct("/proc/sys/kernel/hostname", host .. "\n")
 			if old_lsz ~= lsz or old_lip ~= lip or old_lpt ~= lport or old_lpr ~= lpro then
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/log restart >/dev/null 2>&1 </dev/null &")
 			end
-			return { ok = true, hostname = host, timezone = tz, log_size = lsz, log_ip = lip, log_port = lport, log_proto = lpro }
+			if ntp_changed then
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/sysntpd restart >/dev/null 2>&1 </dev/null &")
+			end
+			return res
 		end
 	},
 	setLanDns = {
@@ -3965,22 +4016,77 @@ local methods = {
 		end
 	},
 	setWifiTuning = {
-		args = { dtim_period = "number", bss_transition = "boolean" },
+		args = {
+			dtim_period = "number", bss_transition = "boolean",
+			beacon_int = "number", fragm_threshold = "number", rts_threshold = "number",
+			short_preamble = "boolean", max_inactivity = "number",
+			wmm = "boolean", uapsd = "boolean"
+		},
 		call = function(args)
 			local dtim = math.floor(tonumber(args.dtim_period) or 3)
 			if dtim < 1 then dtim = 1 elseif dtim > 5 then dtim = 5 end
 			local bss = (args.bss_transition == true) and "1" or "0"
+			local cmds = {
+				string.format("uci set wireless.radio0_0.dtim_period='%d'", dtim),
+				string.format("uci set wireless.radio1_0.dtim_period='%d'", dtim),
+				string.format("uci set wireless.radio0_0.bss_transition='%s'", bss),
+				string.format("uci set wireless.radio1_0.bss_transition='%s'", bss)
+			}
+			local res = { ok = true, dtim_period = dtim, bss_transition = (bss == "1"), guard_armed = true }
+			if args.beacon_int ~= nil then
+				local bi = math.floor(tonumber(args.beacon_int) or 100)
+				if bi < 40 then bi = 40 elseif bi > 1000 then bi = 1000 end
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0.beacon_int='%d'", bi)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1.beacon_int='%d'", bi)
+				res.beacon_int = bi
+			end
+			if args.fragm_threshold ~= nil then
+				local ft = math.floor(tonumber(args.fragm_threshold) or 2346)
+				if ft < 256 then ft = 256 elseif ft > 2346 then ft = 2346 end
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0.fragm_threshold='%d'", ft)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1.fragm_threshold='%d'", ft)
+				res.fragm_threshold = ft
+			end
+			if args.rts_threshold ~= nil then
+				local rt = math.floor(tonumber(args.rts_threshold) or 2347)
+				if rt < 256 then rt = 256 elseif rt > 2347 then rt = 2347 end
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0.rts_threshold='%d'", rt)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1.rts_threshold='%d'", rt)
+				res.rts_threshold = rt
+			end
+			if args.short_preamble ~= nil then
+				local sp = (args.short_preamble == true) and "1" or "0"
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0.short_preamble='%s'", sp)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1.short_preamble='%s'", sp)
+				res.short_preamble = (sp == "1")
+			end
+			if args.max_inactivity ~= nil then
+				local mi = math.floor(tonumber(args.max_inactivity) or 900)
+				if mi < 60 then mi = 60 elseif mi > 3600 then mi = 3600 end
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.max_inactivity='%d'", mi)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.max_inactivity='%d'", mi)
+				res.max_inactivity = mi
+			end
+			if args.wmm ~= nil then
+				local wm = (args.wmm == true) and "1" or "0"
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.wmm='%s'", wm)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.wmm='%s'", wm)
+				res.wmm = (wm == "1")
+			end
+			if args.uapsd ~= nil then
+				local ua = (args.uapsd == true) and "1" or "0"
+				cmds[#cmds + 1] = string.format("uci set wireless.radio0_0.uapsd='%s'", ua)
+				cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.uapsd='%s'", ua)
+				res.uapsd = (ua == "1")
+			end
+			cmds[#cmds + 1] = "uci commit wireless"
 			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_tune.bak 2>/dev/null || true")
 			do_config_guard("arm")
-			exec_out(string.format(
-				"uci set wireless.radio0_0.dtim_period='%d' && uci set wireless.radio1_0.dtim_period='%d' && " ..
-				"uci set wireless.radio0_0.bss_transition='%s' && uci set wireless.radio1_0.bss_transition='%s' && uci commit wireless",
-				dtim, dtim, bss, bss
-			))
+			exec_out(table.concat(cmds, " && "))
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
-			return { ok = true, dtim_period = dtim, bss_transition = (bss == "1"), guard_armed = true }
+			return res
 		end
 	},
 	saveCrontab = {
