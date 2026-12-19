@@ -32,7 +32,8 @@
 					"managePausedMacs", "manageTotp", "manageFleetPeers", "manageNdr", "manageNeighbors", "saveConfigBaseline",
 					"scanRf", "pollFleetPeers", "setMqtt", "testMqtt", "mqttAction", "setNasBackup",
 					"setDhcpPool", "managePortForward", "setWanMacClone", "setLanPortSpeed",
-					"factoryReset", "setQosConfig", "checkFirmwareImage", "applyFirmwareUpgrade"
+					"factoryReset", "setQosConfig", "checkFirmwareImage", "applyFirmwareUpgrade",
+					"setUplinkWatchdog", "setWebTimeout", "setRadiusSsid"
 				]
 			}
 		}

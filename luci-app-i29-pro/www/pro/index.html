@@ -1154,6 +1154,29 @@
               <pre id="fw-check-out" class="cli-box mono"></pre>
             </article>
           </div>
+          <article class="card">
+            <h2 data-i18n="ext_up_title">Uplink Watchdog, Session Timeout &amp; RADIUS</h2>
+            <form id="uplink-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_up_ip1">Target IPv4 1</span><input id="up-ip1" type="text" maxlength="15" value="192.168.1.1"></label>
+              <label class="field"><span data-i18n="ext_up_ip2">Target IPv4 2 (optional)</span><input id="up-ip2" type="text" maxlength="15"></label>
+              <label class="field"><span data-i18n="ext_up_int">Check Interval (s)</span><input id="up-int" type="number" min="10" max="600" value="60"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="up-en" type="checkbox"> <span data-i18n="ext_up_en">Enable Uplink Watchdog</span></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+            <form id="webto-form" class="row-gap mb-10">
+              <label class="inline-lbl"><span data-i18n="ext_wt_lbl">Web Session Timeout (s)</span><input id="webto-in" type="number" min="60" max="3600" value="300"></label>
+              <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+            </form>
+            <form id="radius-form" class="guest-grid">
+              <select id="rad-band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select>
+              <label class="field"><span data-i18n="ext_rad_srv">RADIUS Server IP</span><input id="rad-srv" type="text" maxlength="15" placeholder="192.168.1.10"></label>
+              <label class="field"><span data-i18n="ext_rad_port">Port</span><input id="rad-port" type="number" min="1" max="65535" value="1812"></label>
+              <label class="field"><span data-i18n="ext_rad_sec">Shared Secret</span><input id="rad-sec" type="password" maxlength="64"></label>
+              <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+            </form>
+          </article>
         </section>
 
         <!-- 10. ADMIN & SECURITY -->

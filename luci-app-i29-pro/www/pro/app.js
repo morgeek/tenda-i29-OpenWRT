@@ -4944,6 +4944,31 @@
       });
     });
   }
+  if ($('uplink-form')) {
+    $('uplink-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setUplinkWatchdog', { enabled: $('up-en').checked, ip1: $('up-ip1').value.trim(), ip2: $('up-ip2').value.trim(), interval_s: Number($('up-int').value || 60) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('webto-form')) {
+    $('webto-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setWebTimeout', { timeout_s: Number($('webto-in').value || 300) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('radius-form')) {
+    $('radius-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setRadiusSsid', { band: $('rad-band').value, auth_server: $('rad-srv').value.trim(), auth_port: Number($('rad-port').value || 1812), auth_secret: $('rad-sec').value }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) $('rad-sec').value = '';
+      });
+    });
+  }
 
   // Boot
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);

@@ -137,4 +137,6 @@ Delivered in `/pro/` (deployed & verified on i29 V1.0 for PR #46; `/cgi-bin/fw-u
 - **G5 (DHCP pool):** `setDhcpPool` + `getExtendedStatus`.
 - **G7 (router mode):** `managePortForward` (DNAT) and `setWanMacClone`.
 - **G9:** NTP (`ntp_enabled` + up to 4 servers in `setSystemSettings`), LAN port speed (`setLanPortSpeed` via `ethtool`), `conntrack` & `mounts` (`getExtendedStatus`), `factoryReset` (exact `RESET_FACTORY` confirm), and **browser firmware upload/check/flash** (`/cgi-bin/fw-upload` + `checkFirmwareImage` + `applyFirmwareUpgrade`).
-- **Still open before removing legacy UIs:** `G1` (wireless client/bridge mode — needs `wpa_supplicant`), `G3` (`snmpd`), `G6` (WPA-Enterprise/RADIUS), `G8` (uplink detection, web session timeout, AP load balancing), and bridged LAN↔Wi-Fi QoS vs PPA measurement.
+- **G6 (WPA-Enterprise / RADIUS):** stock `hostapd` confirmed to contain `EAP-PEAP` (read-only `strings` check); `setRadiusSsid` backend + UI added (not yet tested against a live RADIUS server).
+- **G8 (partial):** `setUplinkWatchdog` + `setWebTimeout` added (AP load balancing across APs still open).
+- **Still open before removing legacy UIs:** `G1` (wireless client/bridge mode — needs `wpa_supplicant`), `G3` (`snmpd`), `G8` (AP load balancing), and bridged LAN↔Wi-Fi QoS vs PPA measurement.
