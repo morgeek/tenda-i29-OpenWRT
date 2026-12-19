@@ -6713,6 +6713,7 @@ methods.setQosConfig = {
 		writefile_atomic("/etc/i29pro_qos.conf", conf, 600)
 		exec_out(string.format("tc qdisc del dev %s root 2>/dev/null || true", iface))
 		if en and down > 0 then
+			exec_out("lsmod | grep -q '^sch_tbf ' || modprobe sch_tbf 2>/dev/null || insmod /lib/modules/4.9.206/sch_tbf.ko 2>/dev/null || true")
 			exec_out(string.format("tc qdisc add dev %s root tbf rate %dkbit burst 64kbit latency 50ms 2>/dev/null || true", iface, down))
 		end
 		local ppa_hook = readfile("/proc/ppa/api/hook") or ""
