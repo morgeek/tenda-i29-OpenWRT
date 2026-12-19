@@ -517,6 +517,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "usr/libexec/rpcd/i29pro",
             "www/cgi-bin/metrics",
             "www/cgi-bin/status.json",
+            "www/cgi-bin/fw-upload",
             "etc/init.d/i29prod",
             "etc/init.d/i29-rollback",
             "etc/init.d/i29-https-guard",

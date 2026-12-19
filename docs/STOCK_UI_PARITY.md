@@ -127,3 +127,14 @@ Once `/pro/` reaches **confirmed parity with both the stock Tenda web UI and the
 - **Network:** `interfaces`, `wireless`, `dhcp`, `hosts`, `routes`, `switch`, `diagnostics`.
 - **Firewall:** `zones`, `rules`, `forwards`, `snats`, `custom`.
 - **System:** `system`, `password`, `dropbear`, `sshkeys`, `startup`, `crontab`, `leds`, `mounts`, **`flash`** *(currently the only browser firmware-flash path)*.
+
+## Implementation update (2026-12-20, PR #46 & PR #48)
+
+Delivered in `/pro/` (deployed & verified on i29 V1.0 for PR #46; `/cgi-bin/fw-upload` deployed & tested 405/401/403):
+
+- **G3 (WMM) & G4 (partial):** `setWifiTuning` / `read_wifi_tuning()` now expose `beacon_int`, `rts_threshold`, `fragm_threshold`, `short_preamble`, `max_inactivity`, `wmm`, and `uapsd` (alongside `dtim_period` and `bss_transition`).
+- **G2 (partial, QoS `tc tbf`):** `getQosConfig` / `setQosConfig` rate-limit `wlan0.1`/`wlan2.1`/`br-lan` (auto-loading `sch_tbf.ko`, proven live on router→Mac egress `76.33 → 17.65 Mbps`, with PPA bypass warning for bridged flows).
+- **G5 (DHCP pool):** `setDhcpPool` + `getExtendedStatus`.
+- **G7 (router mode):** `managePortForward` (DNAT) and `setWanMacClone`.
+- **G9:** NTP (`ntp_enabled` + up to 4 servers in `setSystemSettings`), LAN port speed (`setLanPortSpeed` via `ethtool`), `conntrack` & `mounts` (`getExtendedStatus`), `factoryReset` (exact `RESET_FACTORY` confirm), and **browser firmware upload/check/flash** (`/cgi-bin/fw-upload` + `checkFirmwareImage` + `applyFirmwareUpgrade`).
+- **Still open before removing legacy UIs:** `G1` (wireless client/bridge mode — needs `wpa_supplicant`), `G3` (`snmpd`), `G6` (WPA-Enterprise/RADIUS), `G8` (uplink detection, web session timeout, AP load balancing), and bridged LAN↔Wi-Fi QoS vs PPA measurement.

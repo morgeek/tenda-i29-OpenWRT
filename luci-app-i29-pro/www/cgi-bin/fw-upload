@@ -24,11 +24,24 @@ echo "$SID" | grep -qE '^[0-9a-fA-F]{32}$' || send_json "401 Unauthorized" '{"ok
 ACC=$(ubus call session access "{\"ubus_rpc_session\":\"$SID\",\"scope\":\"ubus\",\"object\":\"i29pro\",\"function\":\"checkFirmwareImage\"}" 2>/dev/null)
 echo "$ACC" | grep -q '"access":[[:space:]]*true' || send_json "403 Forbidden" '{"ok":false,"error":"Session lacks firmware upgrade permission"}'
 
+# Defense-in-depth: match rpcd/i29pro TOTP gate when 2FA is enabled.
+if [ -f /etc/i29pro_totp.secret ] && [ ! -f "/tmp/i29_totp_ok/$SID" ]; then
+	send_json "403 Forbidden" '{"ok":false,"totp_required":true,"error":"TOTP_REQUIRED"}'
+fi
+
 LEN="${CONTENT_LENGTH:-0}"
 case "$LEN" in
 	''|*[!0-9]*) send_json "400 Bad Request" '{"ok":false,"error":"Invalid Content-Length"}' ;;
 esac
 [ "$LEN" -ge 4194304 ] && [ "$LEN" -le 16777216 ] || send_json "400 Bad Request" '{"ok":false,"error":"Expected 4-16 MiB firmware image"}'
+
+# Require upload size + 4 MiB RAM headroom in /tmp before streaming bytes.
+TMP_AVAIL_KB=$(df -k /tmp 2>/dev/null | awk 'NR==2 {print $4}')
+NEED_KB=$(( (LEN / 1024) + 4096 ))
+case "$TMP_AVAIL_KB" in
+	''|*[!0-9]*) ;;
+	*) [ "$TMP_AVAIL_KB" -ge "$NEED_KB" ] || send_json "507 Insufficient Storage" '{"ok":false,"error":"Not enough free RAM in /tmp (need image + 4 MiB)"}' ;;
+esac
 
 TMP="/tmp/i29_fw_upload.bin.part"
 DST="/tmp/i29_fw_upload.bin"
