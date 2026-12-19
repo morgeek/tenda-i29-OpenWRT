@@ -2548,6 +2548,9 @@ local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb,
 	if not checks.overlay_ok then alerts[#alerts + 1] = "Low /overlay space (< 300 KiB)" end
 	if not checks.ucloud_stopped then alerts[#alerts + 1] = "Tenda ucloud running" end
 	if not checks.cron_clean then alerts[#alerts + 1] = "Legacy ucloud cron entry present" end
+	-- A Wi-Fi band down for 10 min, written by i29-health-guard.sh (detect and warn only)
+	local wifi_alert = ((fs.readfile("/tmp/i29_wifi.alert") or ""):match("^[^\r\n]+"))
+	if wifi_alert then alerts[#alerts + 1] = wifi_alert end
 
 	return {
 		ok     = (#alerts == 0),
