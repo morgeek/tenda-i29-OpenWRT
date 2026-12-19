@@ -51,11 +51,12 @@ wifi_state() { # one line per fact, compared before and after each stop
 	for s in steerd msgd msgagent apmng_svr; do echo "$s=$(pidof $s >/dev/null && echo up || echo down)"; done
 	for i in wlan0 wlan2; do echo "$i=$(cat /sys/class/net/$i/operstate 2>/dev/null || echo absent)"; done
 }
-wifi_clients() {
+wifi_clients() { # iw station dump, as i29prod reads stations on stock (this hostapd refuses ALL_STA)
 	n=0
-	for i in $(ls /var/run/hostapd 2>/dev/null); do
-		c=$(hostapd_cli -i "$i" all_sta 2>/dev/null | grep -cE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
-		n=$((n + c))
+	for d in /sys/class/net/wlan*; do
+		[ -e "$d" ] || continue
+		c=$(iw dev "${d##*/}" station dump 2>/dev/null | grep -c '^Station ')
+		n=$((n + ${c:-0}))
 	done
 	echo $n
 }
@@ -69,12 +70,12 @@ remote_read() {
 echo "== date"; date; cut -d' ' -f1 /proc/uptime
 echo "== meminfo"; grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached|Slab|SReclaimable|Shmem):' /proc/meminfo
 echo "== /tmp"; df -k /tmp 2>/dev/null | tail -1
-echo "== processes (pid rss_kb pss_kb command)"
+echo "== processes (pid rss_kb pss_kb command; sorted on the Mac, busybox sort ignores -k here)"
 for d in /proc/[0-9]*; do
 	p=${d#/proc/}; c=$(tr '\0' ' ' < $d/cmdline 2>/dev/null | cut -c1-90)
 	[ -n "$c" ] || continue
 	echo "$p $(rss_kb $p) $(pss_kb $p) $c"
-done | sort -k3 -n -r
+done
 echo "== listening sockets"; netstat -lntu 2>/dev/null
 echo "== enabled start scripts"; ls /etc/rc.d 2>/dev/null | tr '\n' ' '; echo
 echo "== cron"; cat /etc/crontabs/root 2>/dev/null
@@ -137,7 +138,7 @@ read)
 	note "inventory: $f"
 	sed -n '/== meminfo/,/== \/tmp/p' "$f"
 	echo "-- 15 largest processes by PSS (KiB):"
-	sed -n '/== processes/,/== listening/p' "$f" | sed '1d;$d' | head -15
+	sed -n '/== processes/,/== listening/p' "$f" | sed '1d;$d' | sort -k3,3 -n -r | head -15
 	;;
 check)
 	i29_connect

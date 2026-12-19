@@ -181,3 +181,14 @@ and put it back, Tenda's system starts as usual.
   real U-Boot did otherwise, a restart would not repair it. Only once the serial console works.
 - Starting Linux 6.12: without the serial console, there is no way. Tenda's kernel has no `kexec`
   ([2026-12-16](LIVE_READONLY_2026-12-16.md)).
+
+### Test 9 result (2026-12-19, 09:23 Paris)
+
+Of the 11 default candidates, **10 were not running** (stopped earlier by `--debloat`). The only one, `td_client_ip`
+(TCP 127.0.0.1:10062, UDP 67), held 628 KiB RSS / 259 KiB PSS and was **respawned by procd within 10 s**: switching it
+off would need `/etc/init.d/td_client_ip disable` (a write to `/etc`). Free memory 30.3 MiB before, 30.5 MiB 5 min after,
+of 121.7 MiB: no measurable gain. Both hostapd kept their PIDs, wlan0/wlan2 up, gateway answering. The 25 largest
+processes total about 8.4 MiB PSS (hostapd ×2 1.8, uhttpd 0.9, rpcd 0.7, i29prod 0.6, i29-mqttd 0.6, steerd 0.5).
+`/etc/sh/ap_watchdog.sh` only watches LAN0 reception (bounces the port, never restarts the router). Raw files on the Mac
+(`~/Desktop/i29-dumps/weekend-2026-12-19/daemon-mem/`). Fixed after this run: the client count (hostapd here refuses
+`ALL_STA`; now `iw station dump`) and the PSS sort (busybox `sort -k` ignored; now sorted on the Mac).
