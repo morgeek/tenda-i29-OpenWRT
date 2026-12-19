@@ -13,6 +13,7 @@ put() { mkdir -p "$dst/$(dirname "$2")"; cp "$src/$2" "$dst/$2"; chmod "$1" "$ds
 
 put 755 usr/libexec/rpcd/i29pro
 put 755 usr/libexec/i29-rdns.sh
+put 755 usr/libexec/i29-cfgexport
 put 644 usr/share/rpcd/acl.d/luci-app-i29-pro.json
 put 755 etc/init.d/i29-rollback
 put 755 etc/init.d/i29prod

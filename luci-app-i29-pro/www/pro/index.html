@@ -1243,6 +1243,18 @@
                 </div>
               </article>
             </div>
+            <div class="grid-2">
+              <article id="nas-card" class="card">
+                <h2 data-i18n="nas_title">Automatic Backup to the NAS</h2>
+                <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
+                <form id="nas-form" class="diag-form">
+                  <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
+                  <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
+                  <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
+                </form>
+                <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
+              </article>
+            </div>
           </div>
 
           <div id="ssub-panel-audit" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-audit" hidden>

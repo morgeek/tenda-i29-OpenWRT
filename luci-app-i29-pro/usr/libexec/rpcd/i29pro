@@ -929,6 +929,7 @@ local function safe_audit_summary(method, args, res)
 	elseif method == "saveCrontab" then return "crontab updated"
 	elseif method == "rebootSystem" then return "reboot requested"
 	elseif method == "createBackup" then return "configuration backup exported (contains secrets)"
+	elseif method == "setNasBackup" then return "enabled=" .. tostring(args.enabled == true) .. ((res and res.key_tail) and (" key=..." .. tostring(res.key_tail)) or "")
 	elseif method == "reclaimApModules" then return "persist=" .. tostring(args.persist == true)
 	end
 	return "ok"
@@ -2213,6 +2214,9 @@ local function read_security_info()
 		local tr = line:gsub("^%s+", ""):gsub("%s+$", "")
 		if tr ~= "" and tr:sub(1, 1) ~= "#" then
 			local ktype, _, comment = tr:match("^(%S+)%s+(%S+)%s*(.*)$")
+			if tr:sub(1, 9) == 'command="' and tr:find("i29-cfgexport", 1, true) then
+				ktype, comment = (tr:match(",restrict%s+(%S+)") or "ssh") .. " (NAS backup only)", "i29-nas-backup"
+			end
 			if ktype then
 				ssh_keys[#ssh_keys + 1] = { type = ktype, comment = (comment ~= "" and comment or "-") }
 			end
@@ -2887,6 +2891,67 @@ local function do_config_guard(action)
 	end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- NAS backup (2026-12-19, docs/NAS_BACKUP.md). The NAS pulls the settings over SSH with one key
+-- that can only run /usr/libexec/i29-cfgexport (forced command + "restrict"). Turning it on writes
+-- that one line into authorized_keys; turning it off removes it. The public key is kept in
+-- /etc/i29pro_nasbackup.pub so it can be turned on again without pasting it.
+local NAS_EXPORT = "/usr/libexec/i29-cfgexport"
+local NAS_TAG = "i29-nas-backup"
+local NAS_PUB = "/etc/i29pro_nasbackup.pub"
+local NAS_LAST = "/tmp/i29_nasbackup.last"
+
+-- "ssh-ed25519 AAAA... [comment]" -> "ssh-ed25519 AAAA..." (comment dropped), or nil, error
+local function nas_valid_pubkey(k)
+	k = tostring(k or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if #k < 20 or #k > 1024 or k:find("[%c]") then return nil, "Invalid SSH public key" end
+	local kt, b64 = k:match("^(%S+)%s+([A-Za-z0-9+/]+=*)%f[%s%z]")
+	if not kt then return nil, "Invalid SSH public key" end
+	if kt ~= "ssh-ed25519" and kt ~= "ecdsa-sha2-nistp256" and kt ~= "ssh-rsa" then
+		return nil, "Unsupported key type (expected ssh-ed25519, ecdsa-sha2-nistp256 or ssh-rsa)"
+	end
+	if #b64 < 60 then return nil, "Invalid SSH public key" end
+	return kt .. " " .. b64
+end
+
+local function nas_key_line(pub)
+	return 'command="' .. NAS_EXPORT .. '",restrict ' .. pub .. " " .. NAS_TAG
+end
+
+local function nas_is_line(line)
+	return line:sub(1, 9 + #NAS_EXPORT) == 'command="' .. NAS_EXPORT and line:find(NAS_TAG, 1, true) ~= nil
+end
+
+-- authorized_keys text without the NAS line(s); every other line is kept as it is
+local function nas_strip(ak)
+	local out = {}
+	for line in tostring(ak or ""):gmatch("[^\r\n]+") do
+		if not nas_is_line(line) then out[#out + 1] = line end
+	end
+	return (#out > 0) and (table.concat(out, "\n") .. "\n") or ""
+end
+
+local function nas_enabled(ak)
+	for line in tostring(ak or ""):gmatch("[^\r\n]+") do
+		if nas_is_line(line) then return true end
+	end
+	return false
+end
+
+local function nas_status()
+	local ak = fs.readfile("/etc/dropbear/authorized_keys") or ""
+	local pub = readfile(NAS_PUB) or ""
+	local last = tonumber(readfile(NAS_LAST) or "")
+	return {
+		enabled    = nas_enabled(ak),
+		key_set    = (pub ~= ""),
+		key_type   = pub:match("^(%S+)") or "",
+		key_tail   = (pub ~= "") and pub:sub(-12) or "",
+		exporter   = fs.access(NAS_EXPORT, "x") and true or false,
+		last_pull  = last or 0
+	}
+end
+
 local methods = {
 	getStatus = {
 		call = function()
@@ -3139,6 +3204,7 @@ local methods = {
 				"etc/i29pro_cpu.profile",
 				"etc/i29pro_button.mode",
 				"etc/i29pro_platform",
+				"etc/i29pro_nasbackup.pub",
 				"etc/hostapd.psk.radio1_0",
 				"etc/hostapd.psk.radio0_0",
 				"etc/hostapd.psk.radio1_1",
@@ -3703,6 +3769,7 @@ local methods = {
 				services        = services,
 				webhook_url_set = (wh_raw ~= ""),
 				webhook_preview = wh_preview,
+				nas_backup      = nas_status(),
 				security        = read_slow_cached().security
 			}
 		end
@@ -3829,6 +3896,35 @@ local methods = {
 			end
 			os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/%s %s >/dev/null 2>&1", name, act))
 			return { ok = true, name = name, action = act }
+		end
+	},
+	setNasBackup = {
+		args = { enabled = "boolean", key = "string" },
+		call = function(args)
+			local ak_path = "/etc/dropbear/authorized_keys"
+			local pub = readfile(NAS_PUB) or ""
+			if args.key ~= nil and tostring(args.key):match("%S") then
+				local k, err = nas_valid_pubkey(args.key)
+				if not k then return { ok = false, error = err } end
+				pub = k
+			end
+			local en = (args.enabled == true)
+			if en then
+				if pub == "" then return { ok = false, error = "Paste the NAS public key first" } end
+				if not fs.access(NAS_EXPORT, "x") then
+					return { ok = false, error = "i29-cfgexport is not installed on this router" }
+				end
+				writefile_atomic(NAS_PUB, pub .. "\n", 644)
+			end
+			os.execute("mkdir -p /etc/dropbear && chmod 700 /etc/dropbear")
+			local cur = fs.readfile(ak_path) or ""
+			local new = nas_strip(cur)
+			if en then new = new .. nas_key_line(pub) .. "\n" end
+			if new ~= cur then writefile_atomic(ak_path, new, 600) end
+			fs.remove("/tmp/i29_slow.json")
+			local st = nas_status()
+			st.ok = true
+			return st
 		end
 	},
 	manageSshKey = {
@@ -6446,7 +6542,7 @@ elseif arg[1] == "call" then
 		serviceAction=1, setSystemSettings=1, setButtonAction=1, setWifiSchedule=1, setLedSchedule=1,
 		manageKnownMacs=1, setLanDns=1, setWifiTuning=1, setWebhookUrl=1, setMetricsToken=1,
 		saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1,
-		setMqtt=1, mqttAction=1
+		setNasBackup=1, setMqtt=1, mqttAction=1
 	}
 	if AUD[arg[2]] and type(res) == "table" then
 		if res.ok == true then
@@ -6487,6 +6583,10 @@ elseif arg[1] == "--export-test" then
 		valid_ubus_sid      = valid_ubus_sid,
 		parse_iwlwav_temp   = parse_iwlwav_temp,
 		parse_hostapd_roaming = parse_hostapd_roaming,
+		nas_valid_pubkey    = nas_valid_pubkey,
+		nas_key_line        = nas_key_line,
+		nas_strip           = nas_strip,
+		nas_enabled         = nas_enabled,
 		methods             = methods
 	}
 end
