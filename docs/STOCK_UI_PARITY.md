@@ -78,3 +78,30 @@ While building this matrix, three earlier statements of the 2026-12-19 conversat
 1. "Pro has DTIM, **RTS** and 802.11v": Pro sets only `dtim_period` and `bss_transition`; the RTS hits of a keyword search were substrings of unrelated words.
 2. "No firmware upgrade control in Pro": there is a **"Flash Firmware (LuCI)"** link in the backup card.
 3. A `ratelimit` match in `rpcd` looked like QoS: it is the SSH/web brute-force limiter (`i29_ratelimit`).
+
+## Feasibility on the stock 4.9.206 system (read-only probe of the live i29, 2026-12-19)
+
+Goal set by the maintainer: **reach full parity, then remove the stock web UI.** Probe results per gap:
+
+| Gap | What the router offers | Cost | Verdict |
+|---|---|---|---|
+| G4 radio tuning, WMM (G3), preamble, APSD | `/etc/config/wireless` already carries `beacon_int` (100), `fragm_threshold` (2346), `rts_threshold` (2347), `short_preamble`, `short_gi_*`, `atf`, `max_inactivity`, and per-SSID `wmm`, `uapsd`, `isolate`; `iw phy` reports AP-side u-APSD | UCI only, no new binary | **Easy** |
+| G9 NTP servers, manual time | `system.ntp.server` (4 pool servers), `system.ntp.enabled`, `ntpd` and `/etc/init.d/sysntpd` present | UCI only | **Easy** |
+| G9 LAN port speed/duplex | `ethtool` present; `eth0_4` negotiates 1000 Mb/s full duplex | `ethtool -s` plus persistence | **Easy** (risk: lock-out, needs the 60 s guard) |
+| G5 DHCP pool, G7 port forward, MAC clone | `dnsmasq`, `iptables`, UCI `dhcp` / `firewall` / `network` | UCI only; router mode only | **Easy to medium** (needs the router-mode cutover, M4, not yet run on hardware) |
+| G8 uplink detection, web session timeout, client balancing | Shell loop in the health guard; session timeout is in `rpcd`/`uhttpd`; balancing = `maxassoc` plus kick policy | Small code | **Medium** |
+| G2 QoS per SSID / client | Kernel has `sch_htb`, `sch_sfq`, `sch_fq`, `sch_tbf`, `sch_hfsc`, `ifb`, `act_police`, `act_mirred`, `cls_u32`; `tc` present; stock ships `/etc/config/qos` and `qos` / `qosd` init scripts (the stock implementation to study) | Code only | **Medium, with one open risk:** `/proc/ppa/api` is active (sessions hooked, `queue_per_port`, `class2prio`), and PPA-offloaded flows can bypass `tc`. Must be measured: apply a limit, run `iperf3`, compare |
+| G1 wireless client / bridge mode | `iw phy` lists `managed` and `AP`; **no `wpa_supplicant` on the system** | New package (cross-build) plus driver behaviour untested | **Hard** |
+| G3 SNMP | **no `snmpd`** | New package (cross-build) | **Medium cost, low value** |
+| G6 WPA-Enterprise (RADIUS) | `hostapd` present; whether this build includes EAP is unknown | To check with `hostapd` strings | **Unknown** |
+
+### Constraint that decides the order: flash space
+
+`/overlay` has about **900 KiB free** (71 % used, down from 1,128 KiB earlier today). Every new package (`wpa_supplicant`, `snmpd`) comes out of that budget. Removing LuCI frees roughly 550–650 KiB, but `Flash Firmware (LuCI)` is today the only firmware-flash path, so LuCI cannot go before a flash path exists in `/pro/` (see `FLASH_LAYOUT_AND_UBOOT_NOTES.md` §6.3 for sizes).
+
+### Proposed waves (each wave = its own branch and PR, CI green, nothing deployed without the maintainer's go)
+
+1. **Wave 1, UCI only, zero new binary:** G4, WMM, G9 (NTP, port speed, time), G5, G7 (router-mode pages), G8. Includes i18n in 4 languages and the RPC wiring checks the CI enforces.
+2. **Wave 2, QoS (G2):** study the stock `qos` scripts, prototype with `tc` + `ifb`, measure against PPA on the router with the maintainer's agreement, then ship.
+3. **Wave 3, firmware flash from `/pro/`**, so that LuCI can be dropped and the stock UI gap closes completely.
+4. **Wave 4, only if flash budget allows:** G1 (needs `wpa_supplicant`), G3 (needs `snmpd`), G6 (EAP check). Likely to wait for the full-firmware rebuild, which gives about 2.8 MiB free instead of 0.9 MiB.
