@@ -240,3 +240,63 @@ handle both systems):
 - While the serial console does not work, the link runs **in RAM only** (`tools/ram_trial.sh` block 7,
   [NO_UART_TESTS.md test 8](NO_UART_TESTS.md#test-8-mqtt-link-to-home-assistant-in-ram)); a restart removes it.
 
+
+## 15. Wi-Fi health of each device (maintainer request, 2026-12-19)
+
+The maintainer asked for the Wi-Fi health of each device in Home Assistant, with an alert possible for fragile
+devices (the Mila lamp sits around -89 dBm on 2.4 GHz). It is part of `i29-mqttd`, **off by default**, switched on and
+tuned in `/pro/` (Home Assistant → Devices → "Wi-Fi health of each device").
+
+- **Source**: nothing new runs on the router. `i29prod getFast` already lists each station with `signal` and
+  `connected_sec`; on the stock system it reads them from `iw dev <if> station dump` (hostapd's `ALL_STA` is refused
+  there). Nothing is written to hostapd or the Wi-Fi driver.
+- **Configuration**:
+
+```
+config health 'health'
+	option enabled '0'
+	option weak_rssi '-80'       # dBm, -95..-50: below it for 3 readings in a row = weak signal; clears 3 dB above
+	option reconnect_limit '6'   # 2..16 reconnections in 24 h = a problem
+```
+
+- **Entities** added to each tracked device (only devices that have a `device_tracker`, so `trackers` applies),
+  all reading the retained JSON `i29/<id>/client/<mac>/health`:
+
+| Entity | Kind | Value |
+|---|---|---|
+| Wi-Fi signal | sensor, `signal_strength`, dBm | `rssi` (unknown while away) |
+| Wi-Fi band | sensor, diagnostic | `band` |
+| Wi-Fi reconnections (24 h) | sensor, diagnostic | `reconnects_24h` |
+| Wi-Fi last seen | sensor, `timestamp`, diagnostic | `last_seen` (UTC) |
+| Wi-Fi problem | binary_sensor, `problem` | on when `problem` is not empty: `weak_signal`, `reconnects` or both |
+
+  The router device gets **Wi-Fi devices with a problem** (`wifi_problems` in the state), for one alert on all of them.
+- **Reconnection**: the device leaves the station list and comes back within 10 minutes with a new connection, or its
+  `connected_sec` restarts between two readings (one every 5 s). A reading missed while `connected_sec` went on is not
+  counted; a return after more than 10 minutes is a return home, not a reconnection. The last 16 are kept per device.
+- **Traffic**: the health message is retained and sent at the state period only when something moved (2 dB of signal,
+  a reconnection, the problem) or every `interval_slow`, so a stable house sends about one message per device every
+  5 minutes.
+- **Switching off** publishes the device discoveries with each health component reduced to `{"platform": ...}` (Home
+  Assistant removes the entity) and clears the retained health topics.
+- `/pro/` shows a "Weak signal" / "N reconnections" chip beside each device with a problem (from the status file).
+- **Cost** (host build, x86-64): +3.9 KB of code, +20 KB of static memory (128 devices × reconnection ring). MIPS
+  static build: see the CI job `build-i29-mqttd-stock`.
+
+Example automation (Home Assistant):
+
+```yaml
+alias: Lampe Mila, Wi-Fi fragile
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.mila_lamp_wi_fi_problem
+    to: "on"
+    for: { minutes: 10 }
+actions:
+  - action: notify.notify
+    data:
+      message: >-
+        Lampe Mila : {{ state_attr('binary_sensor.mila_lamp_wi_fi_problem', 'problem') }},
+        signal {{ state_attr('binary_sensor.mila_lamp_wi_fi_problem', 'rssi') }} dBm,
+        {{ state_attr('binary_sensor.mila_lamp_wi_fi_problem', 'reconnects_24h') }} reconnexions en 24 h.
+```

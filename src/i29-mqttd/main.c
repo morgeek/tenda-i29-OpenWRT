@@ -236,6 +236,9 @@ static bool load_config(void)
 					g.cfg.n_allow++;
 		}
 	}
+	g.cfg.health = bool_opt(u, p, "health", "enabled", false);
+	g.cfg.weak_rssi = uint_opt(u, p, "health", "weak_rssi", -80, -95, -50);
+	g.cfg.recon_limit = uint_opt(u, p, "health", "reconnect_limit", 6, 2, MQ_RECON_RING);
 	for (int i = 0; i < EV_N; i++)
 		g.cfg.ev[i] = bool_opt(u, p, "events", mq_event_names[i], true);
 	for (int i = 0; i < CMD_N; i++)
@@ -282,6 +285,28 @@ static void write_status(void)
 				merged_hint += g.st.clients[i].hostname[0] && strcmp(g.st.clients[i].hostname, "-");
 			}
 		json_object_object_add(o, "trackers", json_object_new_int(tracked));
+		if (g.cfg.health) {	/* Wi-Fi health of the devices at home, for the /pro/ page */
+			json_object *h = json_object_new_array();
+			time_t now = time(NULL);
+
+			for (int i = 0; i < g.st.n_clients; i++) {
+				const struct mq_client *cl = &g.st.clients[i];
+				json_object *r;
+
+				if (!cl->announced || !cl->home)
+					continue;
+				r = json_object_new_object();
+				json_object_object_add(r, "mac", json_object_new_string(cl->mac));
+				if (cl->present && cl->signal < 0)
+					json_object_object_add(r, "rssi", json_object_new_int(cl->signal));
+				json_object_object_add(r, "reconnects_24h",
+						       json_object_new_int(mq_client_reconnects(cl, now)));
+				json_object_object_add(r, "problem",
+						       json_object_new_int((int)mq_client_problem(&g.cfg, cl, now)));
+				json_object_array_add(h, r);
+			}
+			json_object_object_add(o, "health", h);
+		}
 		json_object_object_add(o, "named_trackers", json_object_new_int(merged_hint));
 	}
 	for (int i = 0; i < g.n_recent; i++) {

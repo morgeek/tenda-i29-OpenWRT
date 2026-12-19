@@ -366,6 +366,141 @@ static void test_started(void)
 	CHECK(m && m->retain && strstr(m->payload, "\"firmware\":\"OpenWrt 25.12 i29\""), "info retained");
 }
 
+/* Wi-Fi health per device: off by default, then signal, reconnections, problem, quiet when nothing moves. */
+static void snap_sta(struct mq_cfg *c, struct mq_state *s, const char *sta, time_t t, bool with_state)
+{
+	json_object *f = fast_with(sta, true, 0, 80);
+
+	mq_snapshot(c, s, f, NULL, t, with_state, pub, NULL);
+	json_object_put(f);
+}
+
+#define LAMP(sig, conn) "{\"mac\":\"aa:bb:cc:00:00:01\",\"ifname\":\"wlan0.1\",\"band\":\"2.4 GHz\",\"ssid\":\"Home\"," \
+	"\"hostname\":\"mila-lamp\",\"ip\":\"192.168.1.50\",\"signal\":" #sig ",\"connected_sec\":" #conn "}"
+#define H_TOPIC "i29/i29_020000000029/client/aabbcc000001/health"
+
+static void test_health(void)
+{
+	struct mq_cfg c;
+	struct mq_state s;
+	struct msg *m;
+	time_t t = 2000000;
+
+	/* Off by default: the components are only "platform" stubs (removal) and the health topic is cleared */
+	cfg_init(&c);
+	CHECK(!c.health && c.weak_rssi == -80 && c.recon_limit == 6, "health defaults");
+	mq_state_init(&s);
+	reset();
+	snap_sta(&c, &s, LAMP(-89, 100), t, true);
+	m = find("homeassistant/device/i29_020000000029_aabbcc000001/config");
+	CHECK(m && strstr(m->payload, "\"wifi_signal\":{\"platform\":\"sensor\"}"), "off: stub removes the entity");
+	m = find(H_TOPIC);
+	CHECK(m && m->retain && !*m->payload, "off: retained health cleared");
+	m = find("i29/i29_020000000029/state");
+	CHECK(m && !strstr(m->payload, "wifi_problems"), "off: no problem count");
+	m = find("homeassistant/device/i29_020000000029/config");
+	CHECK(!m, "router discovery is not sent by a snapshot");
+	reset();
+	mq_discovery(&c, pub, NULL);
+	m = find("homeassistant/device/i29_020000000029/config");
+	CHECK(m && strstr(m->payload, "\"wifi_problems\":{\"platform\":\"sensor\"}"), "off: router stub");
+
+	/* On */
+	cfg_init(&c);
+	c.health = true;
+	mq_state_init(&s);
+	reset();
+	mq_discovery(&c, pub, NULL);
+	m = find("homeassistant/device/i29_020000000029/config");
+	CHECK(m && strstr(m->payload, "\"name\":\"Wi-Fi devices with a problem\""), "on: router problem count");
+	reset();
+	snap_sta(&c, &s, LAMP(-89, 100), t, true);
+	m = find("homeassistant/device/i29_020000000029_aabbcc000001/config");
+	CHECK(m && strstr(m->payload, "\"device_class\":\"signal_strength\"") &&
+	      strstr(m->payload, "\"unit_of_measurement\":\"dBm\"") &&
+	      strstr(m->payload, "\"state_topic\":\"" H_TOPIC "\""), "signal sensor");
+	CHECK(m && strstr(m->payload, "\"unique_id\":\"i29_020000000029_aabbcc000001_wifi_problem\"") &&
+	      strstr(m->payload, "\"device_class\":\"problem\""), "problem binary sensor");
+	CHECK(m && strstr(m->payload, "\"device_class\":\"timestamp\""), "last seen");
+	m = find(H_TOPIC);
+	CHECK(m && m->retain && strstr(m->payload, "\"rssi\":-89") && strstr(m->payload, "\"band\":\"2.4 GHz\"") &&
+	      strstr(m->payload, "\"reconnects_24h\":0") && strstr(m->payload, "\"problem\":\"\"") &&
+	      strstr(m->payload, "\"last_seen\":\"1970-01-24T03:33:20+00:00\""), "first health: %s",
+	      m ? m->payload : "none");
+
+	/* Weak after 3 readings in a row below -80 */
+	snap_sta(&c, &s, LAMP(-89, 105), t + 5, false);
+	snap_sta(&c, &s, LAMP(-90, 110), t + 10, false);
+	reset();
+	snap_sta(&c, &s, LAMP(-89, 140), t + 40, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"problem\":\"weak_signal\""), "weak signal: %s", m ? m->payload : "none");
+	m = find("i29/i29_020000000029/state");
+	CHECK(m && strstr(m->payload, "\"wifi_problems\":1"), "one device with a problem");
+
+	/* Quiet: same signal, same problem */
+	reset();
+	snap_sta(&c, &s, LAMP(-90, 170), t + 70, true);
+	CHECK(!find(H_TOPIC), "no message when nothing moved");
+	/* Back to -77 (threshold + 3): clears, and the 2 dB move is published */
+	reset();
+	snap_sta(&c, &s, LAMP(-77, 200), t + 100, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"rssi\":-77") && strstr(m->payload, "\"problem\":\"\""), "recovered");
+	/* -79 (between threshold and hysteresis): stays clear */
+	reset();
+	snap_sta(&c, &s, LAMP(-79, 230), t + 130, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"problem\":\"\""), "hysteresis keeps it clear");
+
+	/* A reading missed but the connection went on: not a reconnection */
+	snap_sta(&c, &s, "", t + 135, false);
+	snap_sta(&c, &s, LAMP(-70, 245), t + 140, false);
+	/* Connected time restarted between two readings: reconnection */
+	snap_sta(&c, &s, LAMP(-70, 3), t + 145, false);
+	/* Gone then back 20 s later with a new connection: reconnection */
+	snap_sta(&c, &s, "", t + 150, false);
+	reset();
+	snap_sta(&c, &s, LAMP(-70, 2), t + 170, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"reconnects_24h\":2"), "two reconnections: %s", m ? m->payload : "none");
+	CHECK(count_events("client_join") == 0, "a short drop is not a join");
+	/* Four more: 6 in 24 h is a problem */
+	for (int i = 0; i < 4; i++) {
+		snap_sta(&c, &s, "", t + 200 + i * 20, false);
+		snap_sta(&c, &s, LAMP(-70, 1), t + 210 + i * 20, false);
+	}
+	reset();
+	snap_sta(&c, &s, LAMP(-70, 30), t + 300, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"reconnects_24h\":6") && strstr(m->payload, "\"problem\":\"reconnects\""),
+	      "reconnections problem: %s", m ? m->payload : "none");
+	/* A day later they are forgotten */
+	reset();
+	snap_sta(&c, &s, LAMP(-70, 90000), t + 300 + 24 * 3600, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"reconnects_24h\":0") && strstr(m->payload, "\"problem\":\"\""), "window");
+
+	/* Gone home for a long time: not a reconnection, no problem while away, rssi null */
+	t += 300 + 24 * 3600;
+	reset();
+	snap_sta(&c, &s, "", t + 5, true);
+	snap_sta(&c, &s, "", t + 400, true);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"rssi\":null") && strstr(m->payload, "\"problem\":\"\""), "away: %s",
+	      m ? m->payload : "none");
+	reset();
+	snap_sta(&c, &s, LAMP(-60, 5), t + 4000, false);
+	m = find(H_TOPIC);
+	CHECK(m && strstr(m->payload, "\"reconnects_24h\":0"), "coming home is not a reconnection");
+
+	/* Removal clears the health topic */
+	reset();
+	mq_remove_all(&c, &s, pub, NULL);
+	m = find(H_TOPIC);
+	CHECK(m && !*m->payload, "remove clears health");
+}
+
 int main(void)
 {
 	test_mac();
@@ -374,6 +509,7 @@ int main(void)
 	test_ports_thermal();
 	test_commands();
 	test_started();
+	test_health();
 	reset();
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails ? 1 : 0;

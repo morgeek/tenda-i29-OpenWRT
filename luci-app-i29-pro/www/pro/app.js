@@ -3267,6 +3267,8 @@
     ha.allowDraft = ha.allowDraft || Object.assign({}, allow);
     if (!stas.length) { box.appendChild(ce('div', 'set-row muted', t('ha_no_clients'))); return; }
     var names = getSavedNames();
+    var health = {};
+    ((ha.status && ha.status.health) || []).forEach(function (h) { health[String(h.mac || '').toLowerCase()] = h; });
     stas.forEach(function (s) {
       var mac = String(s.mac || '').toLowerCase();
       var row = ce('label', 'set-row ha-client');
@@ -3277,6 +3279,13 @@
       lbl.appendChild(ce('small', 'muted mono', mac + ' · ' + (s.band || '') + (s.signal ? ' · ' + s.signal + ' dBm' : '')));
       main.appendChild(lbl);
       row.appendChild(main);
+      var hl = health[mac];
+      if (hl && hl.problem) {
+        var why = [];
+        if (hl.problem & 1) why.push(t('ha_chip_weak'));
+        if (hl.problem & 2) why.push(t('ha_chip_recon', { n: hl.reconnects_24h }));
+        row.appendChild(ce('span', 'ha-chip is-warn', why.join(' · ')));
+      }
       var named = s.hostname && s.hostname !== '-';
       row.appendChild(ce('span', 'ha-chip' + (named ? ' is-merged' : ''), named ? t('ha_chip_named') : t('ha_chip_mac')));
       if (mode === 'allowlist') {
@@ -3305,6 +3314,10 @@
     $('ha-int-fast').value = c.interval_fast || 30;
     $('ha-int-slow').value = c.interval_slow || 300;
     $('ha-away').value = c.consider_home || 180;
+    var hc = c.health || {};
+    $('ha-health').checked = !!hc.enabled;
+    $('ha-weak').value = hc.weak_rssi || -80;
+    $('ha-recon').value = hc.reconnect_limit || 6;
     var r = document.querySelector('input[name="ha-trackers"][value="' + (c.trackers || 'all') + '"]');
     if (r) r.checked = true;
     HA_EVENTS.forEach(function (it) { $('ha-ev-' + it.k).checked = !c.events || c.events[it.k] !== false; });
@@ -3344,7 +3357,12 @@
       trackers: (document.querySelector('input[name="ha-trackers"]:checked') || {}).value || 'all',
       allow: Object.keys(ha.allowDraft || {}).concat(ha.allowDraft ? [] : ((ha.cfg && ha.cfg.allow) || [])).join(' '),
       events: ev,
-      commands: cmd
+      commands: cmd,
+      health: {
+        enabled: $('ha-health').checked,
+        weak_rssi: Number($('ha-weak').value) || -80,
+        reconnect_limit: Number($('ha-recon').value) || 6
+      }
     };
     if ($('ha-pass').value) p.password = $('ha-pass').value;
     return p;

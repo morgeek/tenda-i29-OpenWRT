@@ -6257,6 +6257,12 @@ methods.getMqtt = {
 		for m in exec_out("uci -q get i29mqtt.main.allow"):gmatch("%S+") do cfg.allow[#cfg.allow + 1] = m end
 		for _, e in ipairs(MQTT_EVENTS) do cfg.events[e] = uget("i29mqtt.events." .. e) ~= "0" end
 		for _, c in ipairs(MQTT_CMDS) do cfg.commands[c] = mqtt_cmd_enabled(c) end
+		-- Wi-Fi health per device (off by default)
+		cfg.health = {
+			enabled = uget("i29mqtt.health.enabled") == "1",
+			weak_rssi = tonumber(uget("i29mqtt.health.weak_rssi")) or -80,
+			reconnect_limit = tonumber(uget("i29mqtt.health.reconnect_limit")) or 6
+		}
 		return { ok = true, installed = fs.access(MQTTD) and true or false, platform = PLATFORM, config = cfg, status = mqtt_status() }
 	end
 }
@@ -6264,7 +6270,8 @@ methods.getMqtt = {
 methods.setMqtt = {
 	args = { enabled = "boolean", host = "string", port = "number", username = "string", password = "string",
 		clear_password = "boolean", name = "string", interval_fast = "number", interval_slow = "number",
-		consider_home = "number", trackers = "string", allow = "string", events = "table", commands = "table" },
+		consider_home = "number", trackers = "string", allow = "string", events = "table", commands = "table",
+		health = "table" },
 	call = function(args)
 		local host = tostring(args.host or "")
 		if args.enabled == true and not valid_broker_host(host) then return { ok = false, error = "Invalid broker address" } end
@@ -6323,6 +6330,13 @@ methods.setMqtt = {
 			for _, k in ipairs(MQTT_CMDS) do
 				if args.commands[k] ~= nil then c[#c + 1] = string.format("uci set i29mqtt.commands.%s=%s", k, args.commands[k] == true and "1" or "0") end
 			end
+		end
+		if type(args.health) == "table" then
+			local h = args.health
+			c[#c + 1] = "uci -q get i29mqtt.health >/dev/null || uci set i29mqtt.health=health"
+			c[#c + 1] = "uci set i29mqtt.health.enabled=" .. ((h.enabled == true) and "1" or "0")
+			c[#c + 1] = "uci set i29mqtt.health.weak_rssi=" .. clamp(h.weak_rssi, -95, -50, -80)
+			c[#c + 1] = "uci set i29mqtt.health.reconnect_limit=" .. clamp(h.reconnect_limit, 2, 16, 6)
 		end
 		c[#c + 1] = "uci commit i29mqtt && chmod 600 /etc/config/i29mqtt"
 		exec_out(table.concat(c, " && "))
