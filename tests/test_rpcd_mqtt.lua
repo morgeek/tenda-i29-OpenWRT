@@ -152,6 +152,16 @@ r = M.setMqtt.call({ enabled = true, host = "192.168.1.20", port = 1883, usernam
 check(store["i29mqtt.main.password"] == "p'w$1", "empty password field keeps the saved one")
 r = M.setMqtt.call({ enabled = true, host = "192.168.1.20", port = 1883, username = "i29", name = "Tenda i29", clear_password = true })
 check(store["i29mqtt.main.password"] == nil, "password can be cleared")
+check(g.config.health.enabled == false and g.config.health.weak_rssi == -80 and g.config.health.reconnect_limit == 6,
+	"Wi-Fi health: off by default, -80 dBm, 6 reconnections")
+r = M.setMqtt.call({ enabled = true, host = "192.168.1.20", port = 1883, username = "i29", name = "Tenda i29",
+	health = { enabled = true, weak_rssi = -120, reconnect_limit = "4; reboot" } })
+check(r.ok and store["i29mqtt.health.enabled"] == "1" and store["i29mqtt.health.weak_rssi"] == "-95" and
+	store["i29mqtt.health.reconnect_limit"] == "6", "Wi-Fi health saved, values held in range")
+g = M.getMqtt.call()
+check(g.config.health.enabled == true and g.config.health.weak_rssi == -95, "Wi-Fi health read back")
+r = M.setMqtt.call({ enabled = true, host = "192.168.1.20", port = 1883, username = "i29", name = "Tenda i29" })
+check(store["i29mqtt.health.enabled"] == "1", "a form without the health part leaves it as it was")
 store["i29mqtt.commands.reboot"] = "1"
 store["i29mqtt.commands.led"] = "0"
 

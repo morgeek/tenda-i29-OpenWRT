@@ -193,6 +193,42 @@ jcheck "$r" "d['ok'] is False and d['error']=='Not authorized'" && ok "typed wro
 r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=1 "$BIN" -C "$W/cfg" -T)
 jcheck "$r" "d['ok'] is False" && ok "nothing listening: $r" || ko "-T closed: $r"
 
+echo "=== Wi-Fi health per device (section health)"
+printf "\nconfig health 'health'\n\toption enabled '1'\n\toption weak_rssi '-80'\n\toption reconnect_limit '2'\n" >> "$W/cfg/i29mqtt"
+L1='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"mila-lamp","ip":"192.168.1.50","signal":-89,"connected_sec":500}'
+L2='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"mila-lamp","ip":"192.168.1.50","signal":-89,"connected_sec":3}'
+fast "$L1" true
+"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d5.log" 2>&1 & DPID=$!
+sleep 2
+cdisc=$(sub "homeassistant/device/${ID}_aabbcc000001/config" 1 3 | cut -d' ' -f2-)
+jcheck "$cdisc" "d['components']['wifi_signal']['device_class']=='signal_strength' and d['components']['wifi_problem']['device_class']=='problem' and d['components']['wifi_signal']['state_topic']=='$B/client/aabbcc000001/health'" &&
+	ok "health entities on the lamp's device" || ko "health discovery: $cdisc"
+h=$(sub "$B/client/aabbcc000001/health" 1 3 | cut -d' ' -f2-)
+jcheck "$h" "d['rssi']==-89 and d['band']=='2.4 GHz' and d['reconnects_24h']==0 and 'last_seen' in d" && ok "health retained: $h" || ko "health: $h"
+sleep 12	# 3 readings below -80 (one every 5 s)
+fast "$L2" true	# connected time restarted: one reconnection
+sleep 6
+fast "" true; sleep 6; fast "$L2" true	# gone 6 s, back with a new connection: a second one
+sleep 11
+h=$(sub "$B/client/aabbcc000001/health" 1 3 | cut -d' ' -f2-)
+jcheck "$h" "d['reconnects_24h']==2 and d['problem']=='weak_signal,reconnects'" && ok "weak signal and reconnections: $h" || ko "health problem: $h"
+st=$(sub "$B/state" 1 12 | cut -d' ' -f2-)
+jcheck "$st" "d.get('wifi_problems')==1" && ok "router: 1 device with a problem" || ko "wifi_problems: $st"
+jcheck "$(cat "$W/status")" "d['health'][0]['problem']==3 and d['health'][0]['reconnects_24h']==2" && ok "status file for /pro/" || ko "status health: $(cat "$W/status")"
+kill -TERM $DPID; wait $DPID 2>/dev/null
+python3 - "$W/cfg/i29mqtt" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read(); i = s.index("config health")
+open(p, "w").write(s[:i] + s[i:].replace("option enabled '1'", "option enabled '0'"))
+PY
+"$BIN" -C "$W/cfg" -s "$W/status" > "$W/d6.log" 2>&1 & DPID=$!
+sleep 2
+cdisc=$(sub "homeassistant/device/${ID}_aabbcc000001/config" 1 3 | cut -d' ' -f2-)
+jcheck "$cdisc" "d['components']['wifi_signal']=={'platform':'sensor'}" && ok "switched off: entities removed" || ko "health off: $cdisc"
+v=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "$B/client/aabbcc000001/health" --retained-only -W 2 -F '%p' 2>/dev/null)
+[ -z "$v" ] && ok "switched off: retained health cleared" || ko "health still retained: $v"
+kill -TERM $DPID; wait $DPID 2>/dev/null
+
 echo "=== wrong password"
 sed -i "s/test-i29-pw/wrong/" "$W/cfg/i29mqtt"
 "$BIN" -C "$W/cfg" -s "$W/status" > "$W/d3.log" 2>&1 & DPID=$!
