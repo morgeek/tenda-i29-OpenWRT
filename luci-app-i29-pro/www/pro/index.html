@@ -1144,6 +1144,8 @@
             <article class="card">
               <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
               <div class="row-gap mb-10">
+                <input id="fw-file-in" type="file" accept=".bin">
+                <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
                 <button id="fw-check-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_check">Verify /tmp/i29_fw_upload.bin</button>
                 <label class="check-lbl"><input id="fw-keep-cfg" type="checkbox" checked> <span data-i18n="ext_fw_keep">Keep Settings</span></label>
                 <button id="fw-flash-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_fw_flash">Flash Firmware</button>

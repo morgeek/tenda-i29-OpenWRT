@@ -4901,6 +4901,21 @@
       });
     });
   }
+  if ($('fw-upload-btn') && $('fw-file-in')) {
+    $('fw-upload-btn').addEventListener('click', function () {
+      var f = $('fw-file-in').files && $('fw-file-in').files[0];
+      if (!f) { toast(t('failed'), true); return; }
+      fetch('/cgi-bin/fw-upload', {
+        method: 'POST',
+        headers: { 'X-Ubus-Sid': state.sid || '', 'Content-Type': 'application/octet-stream' },
+        body: f
+      }).then(function (resp) { return resp.json(); }).then(function (r) {
+        if ($('fw-check-out')) $('fw-check-out').textContent = JSON.stringify(r, null, 2);
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok && $('fw-check-btn')) $('fw-check-btn').click();
+      }).catch(function () { toast(t('failed'), true); });
+    });
+  }
   if ($('fw-check-btn')) {
     $('fw-check-btn').addEventListener('click', function () {
       callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
