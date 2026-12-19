@@ -8,7 +8,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
 > - **Validated Upgrade Baseline:** Developed and tested coming specifically from the **latest official stock Tenda i29 V1.0 firmware `V1.0.0.8(1975)`** (`US_i29V1.0in_V1.0.0.8(1975)`).
-> - **No firmware image in Git:** you build from your own stock `.bin`. The only vendor binaries here are the read-only analysis dumps in [`dumps/`](dumps/README.md) (bootloader and environment, never to be flashed). Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
+> - **No firmware image in Git:** you build from your own stock `.bin`, or download the prebuilt Telnet unlock image from the [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) (see [Quick Start](#quick-start)). The only vendor binaries in the Git tree are the read-only analysis dumps in [`dumps/`](dumps/README.md) (bootloader and environment, never to be flashed). Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
 
 ---
 
@@ -133,10 +133,17 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 ## Quick Start
 
-> **Root password policy:** Image builders require a `>= 12`-char password (`TELNET_PW` / `ROOT_PW`) or generate a one-time 16-char random password if omitted (legacy `v3.0.0` used an older default and is superseded).
+> **Root password policy:** Image builders require a `>= 12`-char password (`TELNET_PW` / `ROOT_PW`) or generate a one-time 16-char random password if omitted. The prebuilt images of the older releases were built with the former default **`Tenda`** (`v1.0.0` Telnet unlock image, `v3.0.0` `i29_pro.bin`): change it with `passwd root` at first login.
+
+> [!WARNING]
+> **Prebuilt unlock image (`v1.0.0` release): modified firmware, flash at your own risk.**
+> The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) ships `US_i29V1.0in_V1.0.0.8_telnet_access.bin`: Tenda's official `V1.0.0.8` firmware repacked by `build_final.py --b256` to open **root Telnet on the LAN only**. It is **not** the original Tenda firmware; it is the exact image flashed on the maintainer's own i29 V1.0 to get the first Telnet access, through which SSH was then installed.
+> - Hardware **`V1.0` only**, flash over wired Ethernet from the stock web UI. Unofficial, no warranty, a bad flash can brick the router.
+> - Root login over LAN Telnet: `root` / **`Tenda`**. Change it at once with `passwd root`, then install SSH and close Telnet.
+> - SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`
 
 1. **Path A — Hardware-Tested `/overlay` Install (from stock `V1.0.0.8(1975)`):**
-   Build the unlock image from your own official stock `.bin`, flash it via the stock Tenda web UI over wired Ethernet, back up MTD partitions, and run [`tools/deploy_pro_stack.sh`](tools/deploy_pro_stack.sh):
+   Build the unlock image from your own official stock `.bin` (or use the prebuilt [`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) image above), flash it via the stock Tenda web UI over wired Ethernet, back up MTD partitions, and run [`tools/deploy_pro_stack.sh`](tools/deploy_pro_stack.sh):
    ```sh
    sudo -E TELNET_PW='<Strong12CharPassword>' python3 -I build_final.py ORIG_1975.bin unlock_b256.bin
    # Copy repo + compiled i29prod (bin/i29prod) to /tmp/pro on the router, then run:
@@ -190,4 +197,4 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](LICENSE).
 
-The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. No flashable vendor firmware is distributed by this repository. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
+The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. The Git tree contains no flashable firmware. The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) distributes, by the maintainer's decision, a modified Tenda firmware (`US_i29V1.0in_V1.0.0.8_telnet_access.bin`, Telnet unlock), and the `v3.0.0` release an `i29_pro.bin`; both contain Tenda/Intel proprietary code not covered by the GPL. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
