@@ -15,11 +15,11 @@ send_json() {
 
 [ "$REQUEST_METHOD" = "POST" ] || send_json "405 Method Not Allowed" '{"ok":false,"error":"POST required"}'
 
-SID="${HTTP_X_UBUS_SID:-}"
-case "$SID" in
-	[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
-	*) send_json "401 Unauthorized" '{"ok":false,"error":"Valid X-Ubus-Sid header required"}' ;;
+SID=""
+case "${HTTP_AUTHORIZATION:-}" in
+	Bearer\ *) SID="${HTTP_AUTHORIZATION#Bearer }" ;;
 esac
+echo "$SID" | grep -qE '^[0-9a-fA-F]{32}$' || send_json "401 Unauthorized" '{"ok":false,"error":"Valid Authorization: Bearer <sid> header required"}'
 
 ACC=$(ubus call session access "{\"ubus_rpc_session\":\"$SID\",\"scope\":\"ubus\",\"object\":\"i29pro\",\"function\":\"checkFirmwareImage\"}" 2>/dev/null)
 echo "$ACC" | grep -q '"access":[[:space:]]*true' || send_json "403 Forbidden" '{"ok":false,"error":"Session lacks firmware upgrade permission"}'

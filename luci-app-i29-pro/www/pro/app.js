@@ -4907,7 +4907,7 @@
       if (!f) { toast(t('failed'), true); return; }
       fetch('/cgi-bin/fw-upload', {
         method: 'POST',
-        headers: { 'X-Ubus-Sid': state.sid || '', 'Content-Type': 'application/octet-stream' },
+        headers: { 'Authorization': 'Bearer ' + (state.sid || ''), 'Content-Type': 'application/octet-stream' },
         body: f
       }).then(function (resp) { return resp.json(); }).then(function (r) {
         if ($('fw-check-out')) $('fw-check-out').textContent = JSON.stringify(r, null, 2);
