@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Variant: LAN1 (left switch, port 5) with phy-mode "rgmii", Tenda's value, instead of "gmii".
+ * For a try where LAN1 has no carrier or no link at all (docs/UART_RAM_BOOT.md). */
+#include "grx500_tenda_i29.dts"
+
+&{/switch/ports/port@5} {
+	phy-mode = "rgmii";
+};

@@ -1,0 +1,165 @@
+name: Build same-SONAME libraries (zlib, libnl) with ABI check
+
+# M6 (docs/PACKAGE_MODERNIZATION_M6.md, priority 2): libraries that proprietary i29 binaries link
+# against are only replaced by builds that keep the SONAME and every stock export
+# (tools/abi_check.py against tools/abi/*.syms, extracted from the factory image).
+# Versions follow OpenWrt 25.12 (same source hashes as its package Makefiles).
+# Artifact only: nothing is committed or flashed until the hardware test (T15: Wi-Fi up for libnl).
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/abi_check.py'
+      - 'tools/abi/**'
+      - 'tools/build_packages.py'
+      - '.github/workflows/build-libs.yml'
+
+env:
+  SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
+  ARCH_CFLAGS: "-Os -EB -march=mips32 -mno-mips16 -msoft-float -fPIC -ffunction-sections -fdata-sections"
+  ARCH_LDFLAGS: "-EB -Wl,--gc-sections -Wl,-z,relro,-z,now"
+
+jobs:
+  lib:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: zlib
+            ver: "1.3.2"
+            url: https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.xz
+            sha256: d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3
+          - name: libnl
+            ver: "3.12.0"
+            url: https://github.com/thom311/libnl/releases/download/libnl3_12_0/libnl-3.12.0.tar.gz
+            sha256: fc51ca7196f1a3f5fdf6ffd3864b50f4f9c02333be28be4eeca057e103c0dd18
+    name: ${{ matrix.name }} ${{ matrix.ver }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make pkg-config \
+            bison flex ca-certificates
+
+      - name: Cache OpenWrt 19.07.1 malta/be SDK
+        id: cache-sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/openwrt-sdk
+          key: openwrt-sdk-19.07.1-malta-be-v2
+
+      - name: Download and extract OpenWrt SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          curl -fSL "$SDK_URL" -o /tmp/sdk.tar.xz
+          echo "672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4  /tmp/sdk.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
+          rm -f /tmp/sdk.tar.xz
+
+      - name: Download & verify source
+        run: |
+          curl -4 -fSL --retry 3 "${{ matrix.url }}" -o /tmp/src.tar
+          echo "${{ matrix.sha256 }}  /tmp/src.tar" | sha256sum -c -
+          mkdir -p /tmp/src && tar -xf /tmp/src.tar -C /tmp/src --strip-components=1
+
+      - name: Cross-compile (MIPS32 BE, zero MIPS16)
+        run: |
+          set -e
+          SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
+          export STAGING_DIR="$SDK/staging_dir" PATH="$TOOLCHAIN_DIR/bin:$PATH"
+          export CC=mips-openwrt-linux-musl-gcc AR=mips-openwrt-linux-musl-ar RANLIB=mips-openwrt-linux-musl-ranlib
+          cd /tmp/src
+          case "${{ matrix.name }}" in
+          zlib)
+            CHOST=mips-openwrt-linux-musl CFLAGS="$ARCH_CFLAGS" LDFLAGS="$ARCH_LDFLAGS" ./configure --prefix=/usr --shared
+            make -j"$(nproc)" "libz.so.${{ matrix.ver }}"
+            ;;
+          libnl)
+            # Same switches as OpenWrt's package (--disable-debug); no CLI tools, shared only.
+            # libnl 3.12 needs one kernel UAPI header newer than the SDK's 4.14 set: linux/ila.h
+            # (ILA_ATTR_IDENT_TYPE/HOOK_TYPE). Taken from Linux v6.12, hash-pinned; everything
+            # else comes from libnl's own include/linux-private or the SDK (checked locally).
+            mkdir -p /tmp/uapi/linux
+            curl -fsSL https://raw.githubusercontent.com/torvalds/linux/v6.12/include/uapi/linux/ila.h -o /tmp/uapi/linux/ila.h
+            echo "1490f17bac2aad45d494d573dd9d02c9d1616328ca5645dda4c07835b58e3b1a  /tmp/uapi/linux/ila.h" | sha256sum -c -
+            ./configure --host=mips-openwrt-linux-musl --prefix=/usr --disable-debug --disable-cli \
+              --disable-static --enable-shared CPPFLAGS="-isystem /tmp/uapi" CFLAGS="$ARCH_CFLAGS" LDFLAGS="$ARCH_LDFLAGS"
+            make -j"$(nproc)"
+            ;;
+          esac
+          mkdir -p /tmp/out
+          find . -name '*.so.*' -type f ! -name '*.py' -exec cp -v {} /tmp/out/ \;
+          for f in /tmp/out/*; do mips-openwrt-linux-musl-strip --strip-unneeded "$f"; done
+          ls -la /tmp/out
+
+      - name: ELF checks and ABI check against the stock export lists
+        run: |
+          set -e
+          rc=0
+          # libnl-route/libnl-nf: no ELF in the stock image links them, and the stock libnl-route
+          # carries Intel-only exports (rtnl_flower_*, rtnl_colmark_*, rtnl_link_gem_*) that
+          # upstream lacks. They are removal candidates, not upgrades: checked for information only.
+          SOFT=" libnl-route-3.so.200 libnl-nf-3.so.200 "
+          for base in tools/abi/*.syms; do
+            soname=$(basename "$base" .syms)
+            f=$(ls /tmp/out/"$soname".* 2>/dev/null | head -1)
+            [ -n "$f" ] || continue
+            echo "== $soname -> $(basename "$f") ($(stat -c %s "$f") B)"
+            python3 -c "import sys; sys.path.insert(0, 'tools'); import build_packages as b; b.verify_mips32_be_elf('$f'); print('ELF32-BE MIPS, no MIPS16 flag')"
+            readelf -d "$f" | grep -E 'NEEDED|SONAME'
+            case "$SOFT" in
+              *" $soname "*)
+                python3 tools/abi_check.py --baseline "$base" --lib "$f" \
+                  || echo "::warning title=$soname::not ABI-compatible with the stock build (no consumer: remove rather than upgrade)"
+                continue;;
+            esac
+            python3 tools/abi_check.py --baseline "$base" --lib "$f" || rc=1
+            echo "$soname $(basename "$f")" >> /tmp/checked.txt
+          done
+          [ -s /tmp/checked.txt ] || { echo "::error::no library matched a stock baseline"; exit 1; }
+          exit $rc
+
+      - name: Package .ipk (stock package names)
+        run: |
+          set -e
+          V="${{ matrix.ver }}-1"
+          ARGS=""
+          while read -r soname real; do
+            case "$soname" in
+              libz.so.1)            pkg=zlib;            dep=libc;;
+              libnl-3.so.200)       pkg=libnl-core200;   dep=libc;;
+              libnl-genl-3.so.200)  pkg=libnl-genl200;   dep="libc+libnl-core200";;
+              libnl-route-3.so.200) pkg=libnl-route200;  dep="libc+libnl-core200";;
+              libnl-nf-3.so.200)    pkg=libnl-nf200;     dep="libc+libnl-route200";;
+              *) continue;;
+            esac
+            python3 tools/build_packages.py --out-dir dist \
+              --lib-ipk "package=$pkg,version=$V,depends=$dep,soname=$soname,lib=/tmp/out/$real"
+          done < /tmp/checked.txt
+          sha256sum dist/*.ipk
+          {
+            echo "## ${{ matrix.name }} ${{ matrix.ver }}"
+            echo
+            echo "| Package | Bytes |"
+            echo "|---|---:|"
+            for f in dist/*.ipk; do echo "| \`$(basename "$f")\` | $(stat -c %s "$f") |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=${{ matrix.name }} ${{ matrix.ver }}::ABI check passed against the stock exports; $(ls dist/*.ipk | wc -l) package(s)"
+
+      - name: Upload .ipk artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}-${{ matrix.ver }}-ipk
+          path: dist/
+          retention-days: 30

@@ -1,0 +1,4 @@
+uci set network.lan.ipv6=1
+uci set network.lan.ip6addr=fd00:7::2/64
+uci set network.lan.ip6gw=fd00:7::1
+uci commit network

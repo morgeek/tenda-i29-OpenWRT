@@ -70,6 +70,7 @@ end
 
 package.preload["nixio"] = function()
 	return {
+		getpid = function() return 123 end,
 		bit = {
 			band = bit_band,
 			bor  = bit_bor,
@@ -110,6 +111,47 @@ assert(mod.totp_verify(b32_rfc, "287082", 59 + 30), "totp_verify +/-1 step windo
 assert(not mod.totp_verify(b32_rfc, "287082", 59 + 90), "totp_verify expired code accepted")
 assert(mod.totp_verify(b32_rfc, "081804", 1111111109), "RFC 6238 t=1111111109 failed")
 assert(mod.totp_verify(b32_rfc, "050471", 1111111111), "RFC 6238 t=1111111111 failed")
+assert(mod.totp_match_step(b32_rfc, "287082", 59) == 1, "totp_match_step must return the matched step")
+assert(mod.totp_match_step(b32_rfc, "287082", 89) == 1, "totp_match_step -1 window must return original step")
+assert(mod.totp_match_step(b32_rfc, "28708", 59) == nil, "5-digit code accepted")
+assert(mod.totp_match_step(b32_rfc, "000000", 59) == nil, "Wrong code accepted")
+assert(mod.totp_match_step("", "287082", 59) == nil, "Empty secret accepted")
+
+-- 1b. Server-side 2FA gate & brute-force throttle
+local SID = "0123456789abcdef0123456789abcdef"
+assert(mod.valid_ubus_sid(SID))
+assert(not mod.valid_ubus_sid("0123") and not mod.valid_ubus_sid(SID .. "0") and not mod.valid_ubus_sid("../../etc/shadow00000000000000000"))
+assert(not mod.totp_gate_blocks("rebootSystem", SID, false, false), "Gate must be open when 2FA is disabled")
+assert(mod.totp_gate_blocks("rebootSystem", SID, true, false), "Unverified session must be blocked on write methods")
+assert(mod.totp_gate_blocks("restoreBackup", SID, true, false))
+assert(mod.totp_gate_blocks("someFutureMethod", SID, true, false), "Unknown/new methods must be gated by default")
+assert(not mod.totp_gate_blocks("rebootSystem", SID, true, true), "Verified session must pass")
+assert(not mod.totp_gate_blocks("manageTotp", SID, true, false), "manageTotp (verify) must stay reachable")
+assert(not mod.totp_gate_blocks("getTotpStatus", SID, true, false))
+assert(not mod.totp_gate_blocks("getStatus", SID, true, false), "Read-only telemetry stays reachable")
+assert(not mod.totp_gate_blocks("rebootSystem", nil, true, false), "Local ubus callers (no sid) are not gated")
+for name, m in pairs(mod.methods) do
+	assert(type(m.call) == "function", "method without call: " .. name)
+end
+-- Every 2FA-exempt method must be a read-ACL method (or manageTotp itself): a write
+-- method must never be added to TOTP_UNGATED by mistake.
+do
+	local f = assert(io.open("luci-app-i29-pro/usr/share/rpcd/acl.d/luci-app-i29-pro.json"))
+	local acl = f:read("*a"); f:close()
+	local read_blk = assert(acl:match('"read"%s*:%s*(%b{})'), "ACL read block not found")
+	local i29_read = assert(read_blk:match('"i29pro"%s*:%s*(%b[])'), "ACL i29pro read list not found")
+	local readset = {}
+	for m in i29_read:gmatch('"([%w_]+)"') do readset[m] = true end
+	for m in pairs(mod.TOTP_UNGATED) do
+		assert(m == "manageTotp" or readset[m], "2FA-exempt method is not read-only in the ACL: " .. m)
+	end
+	assert(not readset.scanRf and not readset.pollFleetPeers, "scanRf/pollFleetPeers must require write ACL")
+end
+assert(mod.totp_fail_count(nil, 1000) == 0)
+assert(mod.totp_fail_count("4 1000", 1100) == 4)
+assert(mod.totp_fail_count("5 1000", 1300) == 5, "Lockout must hold for 300 s")
+assert(mod.totp_fail_count("5 1000", 1301) == 0, "Lockout must expire after 300 s")
+assert(mod.totp_fail_count("garbage", 1000) == 0)
 
 -- 2. Config Diff secret redaction tests
 local secrets = {
@@ -130,9 +172,16 @@ assert(mod.redact_cfg_line("\toption key_type 'ec'") == "\toption key_type 'ec'"
 
 -- 3. Input validation tests
 assert(mod.valid_host_ipv4("192.168.1.7") and mod.valid_rfc1918_ip("192.168.1.7"))
+assert(mod.valid_peer_host("192.168.1.7") and not mod.valid_peer_host("192.168.001.7"))
 assert(mod.valid_rfc1918_ip("10.0.0.1") and mod.valid_rfc1918_ip("172.16.5.2"))
 assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.1"))
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
+local test_pin = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+assert(mod.valid_spki_pin(test_pin), "Canonical sha256 SPKI pin rejected")
+assert(not mod.valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="), "Non-canonical Base64 pad bits accepted")
+assert(not mod.valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="), "Padded SPKI pin accepted")
+assert(not mod.valid_spki_pin("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), "SPKI pin without algorithm prefix accepted")
+assert(mod.valid_peer_token("fleetSecret_123") and not mod.valid_peer_token("bad token 123"))
 assert(mod.valid_mac("02:00:00:00:00:aa") and not mod.valid_mac("zz:00:00:00:00:01") and not mod.valid_mac("02-00-00-00-00-01"))
 assert(mod.valid_txlimit(0) and mod.valid_txlimit(20) and mod.valid_txlimit(23) and mod.valid_txlimit(30))
 assert(not mod.valid_txlimit(7) and not mod.valid_txlimit(31) and not mod.valid_txlimit(20.5) and not mod.valid_txlimit("bad"))
@@ -151,5 +200,101 @@ assert(not mod.restore_allowed_rel("../etc/shadow"), "Traversal must be rejected
 assert(not mod.restore_allowed_rel("etc/config/../../etc/shadow"), "Nested traversal must be rejected")
 assert(not mod.restore_allowed_rel("etc/shadow"), "etc/shadow must be rejected")
 assert(not mod.restore_allowed_rel("usr/bin/malicious"), "Non-config path must be rejected")
+assert(mod.restore_allowed_rel("etc/hostapd.psk.radio1_0") and mod.restore_allowed_rel("etc/i29acme/account.key"))
+assert(mod.restore_allowed_rel("etc/hotplug.d/net/99-i29-rps"))
+-- Shell metacharacters in allowlisted prefixes (previously reached `mkdir -p '%s'` / `chmod 600 %s`)
+for _, evil in ipairs({
+	"etc/config/a';reboot;'/f", "etc/hostapd.psk.x;reboot", "etc/config/$(reboot)",
+	"etc/config/`id`", "etc/config/a b", "etc/config/a\nb", "etc/config/a|b", "etc/config/a&b",
+	"etc/config/a\\b", "etc/config/a\"b", "etc/config//wireless", ""
+}) do
+	assert(not mod.restore_allowed_rel(evil), "Unsafe archive name accepted: " .. evil)
+end
 
-print("rpcd/i29pro Lua unit tests PASSED (TOTP RFC 6238, secret redaction, validators, restore safety).")
+-- 4a. Secret redaction in API output
+assert(mod.redact_url("") == "")
+assert(mod.redact_url("https://hooks.example.com/dns/SECRET?token=abc") == "https://hooks.example.com/...")
+assert(mod.redact_url("https://hooks.example.com?key=abc") == "https://hooks.example.com/...")
+assert(mod.redact_url("garbage") == "configured")
+local rc = mod.redact_cmdline("uclient-fetch -qO- --header=Authorization: Bearer s3cr3tTok_9 https://10.0.0.2:443/x")
+assert(not rc:find("s3cr3tTok_9", 1, true) and rc:find("Bearer ***", 1, true), rc)
+
+-- 4b. restoreBackup file modes: secrets 0600 even if previously looser, exec hooks kept executable
+assert(mod.restore_file_mode("etc/i29pro_totp.secret", 644) == 600)
+assert(mod.restore_file_mode("etc/i29pro_fleet.json", nil) == 600)
+assert(mod.restore_file_mode("etc/hostapd.psk.radio1_0", 644) == 600)
+assert(mod.restore_file_mode("etc/i29acme/account.key", nil) == 600)
+assert(mod.restore_file_mode("etc/dropbear/authorized_keys", nil) == 600)
+assert(mod.restore_file_mode("etc/rc.button/reset", 755) == 755, "reset button lost its exec bit")
+assert(mod.restore_file_mode("etc/rc.button/reset", nil) == 755)
+assert(mod.restore_file_mode("etc/hotplug.d/net/99-i29-rps", nil) == 755)
+assert(mod.restore_file_mode("etc/config/wireless", 600) == 600, "existing mode must be kept")
+assert(mod.restore_file_mode("etc/config/network", nil) == 644)
+assert(mod.restore_file_mode("etc/config/network", 4755) == 644, "setuid modes must not be restored")
+
+-- 5. Fleet TLS pinning: the Bearer token goes through a FIFO stdin, never the command line.
+do
+	local fs_stub, nixio_stub = require "nixio.fs", require "nixio"
+	local old_stat, old_chmod, old_remove = fs_stub.stat, fs_stub.chmod, fs_stub.remove
+	local old_pid, old_execute = nixio_stub.getpid, os.execute
+	local old_open, old_popen = io.open, io.popen
+	local token = "fleetSecret_123"
+	local fifo_contents, command, launches = nil, nil, 0
+	fs_stub.stat = function() return { type = "reg" } end
+	fs_stub.chmod = function() return true end
+	fs_stub.remove = function() return true end
+	nixio_stub.getpid = function() return 321 end
+	os.execute = function(cmd) assert(cmd:find("mkfifo", 1, true)); return 0 end
+	io.open = function(path, mode)
+		assert(path:match("^/var/run/i29peer%-token%-321%-%d+$"), "Unexpected fleet FIFO path")
+		assert(mode == "w")
+		return {
+			write = function(_, value) fifo_contents = value; return true end,
+			close = function() return true end
+		}
+	end
+	io.popen = function(cmd, mode)
+		launches = launches + 1
+		command = cmd
+		assert(mode == "r")
+		return {
+			read = function() return "{}" end,
+			close = function() return true end
+		}
+	end
+	local status, err = mod.peer_status({ host = "192.168.1.8", port = 443, pin = test_pin, token = token })
+	assert(type(status) == "table" and not err)
+	assert(fifo_contents == token, "Bearer token was not sent on stdin")
+	assert(command and not command:find(token, 1, true), "Bearer token appeared on the command line")
+	assert(command:find(test_pin, 1, true) and command:find("https://192.168.1.8:443/cgi-bin/status.json", 1, true))
+	local missing, missing_err = mod.peer_status({ host = "192.168.1.8", port = 443, token = token })
+	assert(missing == nil and missing_err == "pin_required" and launches == 1, "Unpinned peer was polled")
+	fs_stub.stat, fs_stub.chmod, fs_stub.remove = old_stat, old_chmod, old_remove
+	nixio_stub.getpid, os.execute = old_pid, old_execute
+	io.open, io.popen = old_open, old_popen
+end
+
+-- 802.11r/k: the real state comes from hostapd, not from steerd (real i29 captures of 2026-12-16)
+do
+	local dir = "tests/fixtures/stock-2026-12-16/"
+	local function slurp(path)
+		local f = assert(io.open(path, "r"), "missing fixture " .. path)
+		local s = f:read("*a")
+		f:close()
+		return s
+	end
+	assert(slurp(dir .. "1-fixtures/getSteering__uci_steerd.txt"):find("dot11r_enable='1'", 1, true), "fixture: steerd wants 802.11r")
+	for _, phy in ipairs({ "phy0", "phy1" }) do
+		local conf = slurp(dir .. "3-wifi/hostapd-" .. phy .. ".conf.redacted.txt")
+		assert(conf:find("wpa_key_mgmt=", 1, true), "fixture: no key management in " .. phy)
+		local r = mod.parse_hostapd_roaming(conf)
+		assert(r.dot11r == false and r.dot11k == false, "802.11r/k reported active on the stock config of " .. phy)
+	end
+	local on = mod.parse_hostapd_roaming("bss=wlan2.1\nwpa_key_mgmt=WPA-PSK FT-PSK SAE FT-SAE\nrrm_neighbor_report=1\n")
+	assert(on.dot11r == true and on.dot11k == true, "802.11r/k not detected when enabled")
+	assert(mod.parse_hostapd_roaming("wpa_key_mgmt=FT-PSK").dot11r == true, "FT-PSK alone not detected")
+	assert(mod.parse_hostapd_roaming("#wpa_key_mgmt=FT-PSK\nrrm_neighbor_report=0\nssid=FT-x").dot11r == false)
+	assert(mod.parse_hostapd_roaming(nil).dot11r == false)
+end
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state).")

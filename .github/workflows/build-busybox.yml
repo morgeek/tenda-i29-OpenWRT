@@ -1,0 +1,184 @@
+name: Build BusyBox 1.37.0 (stock applet set, MIPS32 BE)
+
+# M6 (docs/PACKAGE_MODERNIZATION_M6.md): replace the stock BusyBox 1.30.1-5 with 1.37.0 and the
+# OpenWrt 25.12 patch set (17 security/robustness fixes: tar path traversal CVE-2023-39810,
+# udhcpc, nslookup, awk...), keeping EVERY stock applet (tools/busybox_stock_applets.txt).
+# The applet set is checked by running the new binary under qemu-mips. Artifact only: nothing is
+# committed or flashed until the hardware test (T15).
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/busybox_config.py'
+      - 'tools/busybox_stock_applets.txt'
+      - 'tools/build_packages.py'
+      - 'src/busybox/**'
+      - '.github/workflows/build-busybox.yml'
+
+jobs:
+  build-busybox:
+    runs-on: ubuntu-latest
+    env:
+      SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
+      BB_VER: "1.37.0"
+      BB_SHA256: "3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4"
+      BB_PKG_VERSION: "1.37.0-1"
+      # openwrt-25.12, last commit touching package/utils/busybox (busybox 1.37.0-8), 2026-12-12
+      OWRT_SHA: b8e9f5fbd877d0e61e34ea412323f3ebf367edfc
+      OWRT_PATCHES_SHA256: "90ed639faaffb471c19c8e8986a2f3804c8e72c61e8b6b958a335a3cafc1554b"
+      OWRT_DEFAULTS_SHA256: "24cce9902ffc37f7e0284bf15f462902c03c889ac82e1045333e1ce8d0e2f222"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl xz-utils bzip2 file binutils python3 make patch ca-certificates
+          # Ubuntu >= 25.04 replaced qemu-user-static by a static qemu-user.
+          sudo apt-get install -y --no-install-recommends qemu-user-static || sudo apt-get install -y --no-install-recommends qemu-user
+          command -v qemu-mips-static || command -v qemu-mips
+
+      - name: Cache OpenWrt 19.07.1 malta/be SDK
+        id: cache-sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/openwrt-sdk
+          key: openwrt-sdk-19.07.1-malta-be-v2
+
+      - name: Download and extract OpenWrt SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          curl -fSL "$SDK_URL" -o /tmp/sdk.tar.xz
+          echo "672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4  /tmp/sdk.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
+          rm -f /tmp/sdk.tar.xz
+
+      - name: Download & verify BusyBox and the OpenWrt 25.12 patch set
+        run: |
+          set -e
+          curl -4 -fSL --retry 3 "https://busybox.net/downloads/busybox-${BB_VER}.tar.bz2" -o /tmp/bb.tar.bz2 \
+            || curl -4 -fSL --retry 3 "https://sources.openwrt.org/busybox-${BB_VER}.tar.bz2" -o /tmp/bb.tar.bz2
+          echo "${BB_SHA256}  /tmp/bb.tar.bz2" | sha256sum -c -
+          mkdir -p /tmp/bb-src && tar -xjf /tmp/bb.tar.bz2 -C /tmp/bb-src --strip-components=1
+
+          RAW="https://raw.githubusercontent.com/openwrt/openwrt/${OWRT_SHA}/package/utils/busybox"
+          curl -fsSL "$RAW/Config-defaults.in" -o /tmp/Config-defaults.in
+          echo "${OWRT_DEFAULTS_SHA256}  /tmp/Config-defaults.in" | sha256sum -c -
+          # Every patch of the pinned commit except 120 (LTO jobserver, build-system only) and
+          # 600 (SELinux login variant).
+          curl -fsSL "https://api.github.com/repos/openwrt/openwrt/contents/package/utils/busybox/patches?ref=${OWRT_SHA}" \
+            | python3 -c "import json,sys; print('\n'.join(x['name'] for x in json.load(sys.stdin)))" \
+            | grep -v -E '^(120-lto|600-loginutils)' > /tmp/patchlist.txt
+          mkdir -p /tmp/bb-patches
+          while read -r p; do curl -fsSL "$RAW/patches/$p" -o "/tmp/bb-patches/$p"; done < /tmp/patchlist.txt
+          (cd /tmp/bb-patches && cat $(cat /tmp/patchlist.txt)) | sha256sum | grep -q "^${OWRT_PATCHES_SHA256} " \
+            || { echo "::error::OpenWrt patch set hash mismatch"; exit 1; }
+          echo "$(wc -l < /tmp/patchlist.txt) patches verified"
+          cd /tmp/bb-src
+          while read -r p; do echo "== $p"; patch -p1 --no-backup-if-mismatch < "/tmp/bb-patches/$p"; done < /tmp/patchlist.txt
+
+      - name: Configure (OpenWrt defaults + every stock applet)
+        run: |
+          set -e
+          SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
+          export STAGING_DIR="$SDK/staging_dir" PATH="$TOOLCHAIN_DIR/bin:$PATH"
+          python3 tools/busybox_config.py --defaults /tmp/Config-defaults.in \
+            --applets tools/busybox_stock_applets.txt --out /tmp/bb-src/.config
+          cd /tmp/bb-src
+          # OpenWrt's Build/Configure answers "n" to every option it does not set.
+          yes n | make CROSS_COMPILE=mips-openwrt-linux-musl- oldconfig > /tmp/oldconfig.log 2>&1 || { tail -50 /tmp/oldconfig.log; exit 1; }
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/busybox_config.py --applets tools/busybox_stock_applets.txt --check-config /tmp/bb-src/.config
+          grep -c '=y$' /tmp/bb-src/.config
+
+      - name: Cross-compile BusyBox (MIPS32 BE, zero MIPS16)
+        run: |
+          set -e
+          SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
+          TARGET_DIR="$SDK/staging_dir/target-mips_24kc_musl"
+          export STAGING_DIR="$SDK/staging_dir" PATH="$TOOLCHAIN_DIR/bin:$PATH"
+          cd /tmp/bb-src
+          make -j"$(nproc)" CROSS_COMPILE=mips-openwrt-linux-musl- \
+            EXTRA_CFLAGS="-Os -EB -march=mips32 -mno-mips16 -msoft-float -ffunction-sections -fdata-sections -isystem ${TARGET_DIR}/usr/include" \
+            EXTRA_LDFLAGS="-EB -Wl,--gc-sections -Wl,-z,relro,-z,now" \
+            busybox > /tmp/build.log 2>&1 || { tail -80 /tmp/build.log; exit 1; }
+          grep -i 'warning' /tmp/build.log | head -20 || true
+          ls -la busybox busybox_unstripped
+
+      - name: Verify ELF32-BE, zero MIPS16, interpreter, DT_NEEDED & size
+        run: |
+          python3 - <<'PY'
+          import os, re, struct, subprocess
+          path = "/tmp/bb-src/busybox"
+          stock = 462901  # stock /bin/busybox 1.30.1-5, factory image
+          sz = os.path.getsize(path)
+          assert sz <= 640 * 1024, f"too large: {sz} B"
+          d = open(path, "rb").read()
+          assert d[:4] == b"\x7fELF" and d[4] == 1 and d[5] == 2, "not ELF32-BE"
+          assert struct.unpack_from(">H", d, 18)[0] == 8, "not MIPS"
+          e_flags = struct.unpack_from(">I", d, 36)[0]
+          assert (e_flags & 0x04000000) == 0, f"MIPS16 set (0x{e_flags:08x})"
+          assert "/lib/ld-musl-mips-sf.so.1" in subprocess.check_output(["readelf", "-l", path], text=True)
+          needed = re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", subprocess.check_output(["readelf", "-d", path], text=True))
+          assert needed and set(needed) <= {"libc.so", "libgcc_s.so.1"}, f"DT_NEEDED {needed}"
+          print(f"VERIFIED OK: {sz:,} B (stock {stock:,} B, {sz - stock:+,} B), e_flags=0x{e_flags:08x}, needed={needed}")
+          PY
+
+      - name: Run the new binary under qemu-mips (applet set + smoke tests)
+        run: |
+          set -e
+          SDK=/tmp/openwrt-sdk
+          TOOLCHAIN_DIR=$(find "$SDK/staging_dir" -maxdepth 1 -type d -name 'toolchain-mips_*' | head -n 1)
+          QEMU=$(command -v qemu-mips-static || command -v qemu-mips)
+          BB="$QEMU -L $TOOLCHAIN_DIR /tmp/bb-src/busybox"
+          $BB | head -1
+          $BB --list > /tmp/applets.new
+          echo "$(wc -l < /tmp/applets.new) applets in the new binary"
+          python3 tools/busybox_config.py --applets tools/busybox_stock_applets.txt --check-list /tmp/applets.new
+          # Smoke tests of applets the stock and Pro scripts rely on.
+          [ "$($BB sh -c 'a=1; [ "$a" = 1 ] && echo ok')" = ok ]
+          [ "$(echo 'x 2 3' | $BB awk '{print $2+$3}')" = 5 ]
+          [ "$(echo abc | $BB sed 's/b/B/')" = aBc ]
+          [ "$(printf '3\n1\n2\n' | $BB sort -n | $BB tr '\n' ' ')" = "1 2 3 " ]
+          echo hello | $BB gzip -c | $BB gunzip -c | grep -qx hello
+          echo '{"a":1}' | $BB grep -Eq '"a":[0-9]+'
+          $BB date -u > /dev/null
+          $BB --help 2>&1 | head -1
+
+      - name: Package busybox .ipk
+        run: |
+          python3 tools/build_packages.py --busybox-only --busybox-bin /tmp/bb-src/busybox \
+            --busybox-version "${BB_PKG_VERSION}" --out-dir dist
+          cp /tmp/bb-src/.config dist/busybox-${BB_VER}.config
+          for f in dist/*.ipk; do
+            echo "=== $f"; sha256sum "$f"
+            tar -xzOf "$f" ./control.tar.gz | tar -xzO ./control
+            tar -xzOf "$f" ./data.tar.gz | tar -tvz | head -n 12
+          done
+          {
+            echo "## BusyBox ${BB_VER} (OpenWrt 25.12 patch set, ${OWRT_SHA:0:10})"
+            echo
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| binary | $(stat -c %s /tmp/bb-src/busybox) B (stock 1.30.1: 462901 B) |"
+            echo "| applets | $(wc -l < /tmp/applets.new) (stock links: 131, all present) |"
+            echo "| ipk | $(stat -c %s dist/busybox_*.ipk) B |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=busybox ${BB_VER}::binary $(stat -c %s /tmp/bb-src/busybox) B (stock 462901 B), $(wc -l < /tmp/applets.new) applets, all 131 stock applets present"
+
+      - name: Upload busybox .ipk artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: busybox-ipk
+          path: dist/
+          retention-days: 30

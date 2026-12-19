@@ -1,0 +1,8 @@
+uci set steerd.roam.enable=1
+uci set steerd.roam.en_btm=1
+uci set steerd.roam.lrssi_5=-70
+uci set steerd.roam.lrssi_2=-65
+uci set steerd.roam.rssi_delta=6
+uci commit steerd
+uci show steerd
+uci show td_band_steer

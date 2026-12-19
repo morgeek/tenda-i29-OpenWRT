@@ -1,0 +1,33 @@
+# K6: on top of the port's arch/mips/configs/grx500_defconfig. Read by build.sh; every line must hold after olddefconfig.
+# Nothing can write the flash: no MTD at all (and the device tree describes no flash).
+# CONFIG_MTD is not set
+# No Wi-Fi, no PCIe
+# CONFIG_PCI is not set
+# CONFIG_USB_SUPPORT is not set
+# Ethernet (LAN1) built in: the RAM image has no modules
+CONFIG_NET_DSA=y
+CONFIG_NET_DSA_LANTIQ_GSWIP_XRX500=y
+# CONFIG_LEDS_LGM is not set
+# What the rescue system's programs need (antibrick/rescue/init, net.sh): devtmpfs, ptys for Dropbear, fe80::29
+CONFIG_DEVTMPFS=y
+CONFIG_UNIX98_PTYS=y
+CONFIG_IPV6=y
+CONFIG_PACKET=y
+# The kernel's messages on the serial console: the port's defconfig leaves it out (its console would be silent on the i29),
+# and earlycon on the command line. Then the diagnosis of our debug image (../debug/config-debug).
+CONFIG_SERIAL_LANTIQ_CONSOLE=y
+CONFIG_SERIAL_EARLYCON=y
+CONFIG_KALLSYMS=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_MAGIC_SYSRQ_SERIAL=y
+CONFIG_DEBUG_KERNEL=y
+# in the port's defconfig but asleep without DEBUG_KERNEL: kept asleep, as the port's author runs it
+# CONFIG_DEBUG_ATOMIC_SLEEP is not set
+# CONFIG_DEBUG_RT_MUTEXES is not set
+CONFIG_SOFTLOCKUP_DETECTOR=y
+CONFIG_DETECT_HUNG_TASK=y
+CONFIG_PSTORE=y
+CONFIG_PSTORE_CONSOLE=y
+CONFIG_PSTORE_RAM=y
+# Size: no debug information in vmlinux (System.map is kept)
+CONFIG_DEBUG_INFO_NONE=y

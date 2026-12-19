@@ -120,15 +120,39 @@ cat <<'EOF' >> "${FW_FILE}.tmp"
 iptables -N i29_ratelimit 2>/dev/null || true
 iptables -F i29_ratelimit
 iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' || iptables -I input_rule 1 -j i29_ratelimit
+iptables -A i29_ratelimit -i lo -j RETURN
+# At boot the firewall starts before the network and this file is not run again: br-lan may not exist yet
+if [ -d /sys/class/net/br-lan ] || [ "$(uci -q get network.lan.type)" = "bridge" ]; then I29_LAN_BR=1; else I29_LAN_BR=0; fi
+[ "$I29_LAN_BR" = "1" ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment "i29_ssh_lan_only" -j DROP
 iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN
 iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment "i29_ssh_rl" -j DROP
+[ "$I29_LAN_BR" = "1" ] && iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 ! -i br-lan -m conntrack --ctstate NEW -m comment --comment "i29_web_lan_only" -j DROP
 iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN
 iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m comment --comment "i29_web_rl" -j DROP
 # END i29-pro-ratelimit
 EOF
 mv "${FW_FILE}.tmp" "$FW_FILE"
 
-sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh
+# Apply now. A firewall reload running at the same time (hotplug after the service restarts
+# of the deploy) holds the xtables lock or flushes the chains, which makes the block fail half
+# way: retry until the jump and the last rule are really in place. Not `iptables -w` in the
+# block itself: fw3 runs firewall.user and must never wait on a lock there.
+_fw_ok=0
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+	sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$FW_FILE" | sh >/tmp/i29_fw_apply.log 2>&1 || true
+	if iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' &&
+	   iptables -L i29_ratelimit -n 2>/dev/null | grep -q 'i29_web_rl'; then
+		_fw_ok=1
+		break
+	fi
+	sleep 2
+done
+if [ "$_fw_ok" != "1" ]; then
+	cat /tmp/i29_fw_apply.log >&2
+	echo "ERR: could not install the i29_ratelimit firewall rules (see above)" >&2
+	exit 1
+fi
+rm -f /tmp/i29_fw_apply.log
 
 # Harden 'guest' firewall zone so it rejects unsolicited inbound/forwarded traffic by default
 if command -v uci >/dev/null 2>&1; then
@@ -229,6 +253,10 @@ if [ "$UHTTPD_DIRTY" = "1" ] && command -v uhttpd >/dev/null 2>&1; then
 	/etc/init.d/uhttpd restart
 fi
 [ -f /etc/uhttpd.key ] && chmod 600 /etc/uhttpd.key
+# Tenda ships both with mode 0775: the root password hash was readable by every local account
+for _f in /etc/shadow /etc/shadow-; do
+	if [ -f "$_f" ]; then chmod 600 "$_f"; fi
+done
 [ -d /root/factory_backup ] && chmod 700 /root/factory_backup && chmod 600 /root/factory_backup/shadow.tenda 2>/dev/null || true
 
 if [ -n "$METRICS_TOKEN" ]; then

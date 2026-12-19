@@ -1,0 +1,2 @@
+uci set uhttpd.main.redirect_https=1
+uci commit uhttpd

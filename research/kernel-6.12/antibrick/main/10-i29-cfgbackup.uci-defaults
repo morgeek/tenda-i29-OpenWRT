@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# First start of a main system written from the rescue system: the settings come back from their copy, when i29-flash
+# asked for it. A factory reset (firstboot, sysupgrade -n) asks nothing, so it keeps the default settings.
+# Runs before the network and the other services start, as a sysupgrade that keeps the settings would.
+/usr/sbin/i29-cfgbackup restore if-asked
+exit 0

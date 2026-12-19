@@ -1,0 +1,4 @@
+green_led/trigger none timer [default-on] netdev
+green_led/brightness 1
+red_led/trigger [none] timer default-on netdev
+red_led/brightness 0

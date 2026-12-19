@@ -1,0 +1,166 @@
+
+Driver Statistics
+
+------------------+-----+------------------+--------------------------------------
+MAC               | SID | Packets received | Packets sent     | Rx packets dropped
+------------------+ ----+------------------+--------------------------------------
+Total Connected STA: 0
+------------------------+------------------+--------------------------------------
+Total                   | 0                | 0                | 0
+------------------------+------------------+--------------------------------------
+Broadcast/non-reliable multicast           | 0                |
+------------------+------------------------+--------------------------------------
+
+         0 Disconnections: disconnect/deactivate
+                   0 total packets sent
+                   0 total packets received
+                   0 total bytes sent
+                   0 total bytes received
+                   0 total multicast packets received
+         0 data frames received
+         0 control frames received
+         0 management frames in reserved queue
+         0 management frames sent
+         0 management frames confirmed
+         0 management frames received
+         0 management frames dropped due to retries
+         0 TX maximum consecutive dropped packets
+         0 MSDUs received, QoS priority 0
+         0 MSDUs received, QoS priority 1
+         0 MSDUs received, QoS priority 2
+         0 MSDUs received, QoS priority 3
+         0 MSDUs received, QoS priority 4
+         0 MSDUs received, QoS priority 5
+         0 MSDUs received, QoS priority 6
+         0 MSDUs received, QoS priority 7
+         0 MSDUs received, QoS priority 8
+         0 MSDUs received, QoS priority 9
+         0 MSDUs received, QoS priority 10
+         0 MSDUs received, QoS priority 11
+         0 MSDUs received, QoS priority 12
+         0 MSDUs received, QoS priority 13
+         0 MSDUs received, QoS priority 14
+         0 MSDUs received, QoS priority 15
+         0 MSDUs transmitted, QoS priority 0
+         0 MSDUs transmitted, QoS priority 1
+         0 MSDUs transmitted, QoS priority 2
+         0 MSDUs transmitted, QoS priority 3
+         0 MSDUs transmitted, QoS priority 4
+         0 MSDUs transmitted, QoS priority 5
+         0 MSDUs transmitted, QoS priority 6
+         0 MSDUs transmitted, QoS priority 7
+         0 MSDUs transmitted, QoS priority 8
+         0 MSDUs transmitted, QoS priority 9
+         0 MSDUs transmitted, QoS priority 10
+         0 MSDUs transmitted, QoS priority 11
+         0 MSDUs transmitted, QoS priority 12
+         0 MSDUs transmitted, QoS priority 13
+         0 MSDUs transmitted, QoS priority 14
+         0 MSDUs transmitted, QoS priority 15
+         0 MSDUs dropped, QoS priority 0
+         0 MSDUs dropped, QoS priority 1
+         0 MSDUs dropped, QoS priority 2
+         0 MSDUs dropped, QoS priority 3
+         0 MSDUs dropped, QoS priority 4
+         0 MSDUs dropped, QoS priority 5
+         0 MSDUs dropped, QoS priority 6
+         0 MSDUs dropped, QoS priority 7
+         0 MSDUs dropped, QoS priority 8
+         0 MSDUs dropped, QoS priority 9
+         0 MSDUs dropped, QoS priority 10
+         0 MSDUs dropped, QoS priority 11
+         0 MSDUs dropped, QoS priority 12
+         0 MSDUs dropped, QoS priority 13
+         0 MSDUs dropped, QoS priority 14
+         0 MSDUs dropped, QoS priority 15
+         0 MSDUs used, QoS priority 0
+         0 MSDUs used, QoS priority 1
+         0 MSDUs used, QoS priority 2
+         0 MSDUs used, QoS priority 3
+         0 MSDUs used, QoS priority 4
+         0 MSDUs used, QoS priority 5
+         0 MSDUs used, QoS priority 6
+         0 MSDUs used, QoS priority 7
+         0 MSDUs used, QoS priority 8
+         0 MSDUs used, QoS priority 9
+         0 MSDUs used, QoS priority 10
+         0 MSDUs used, QoS priority 11
+         0 MSDUs used, QoS priority 12
+         0 MSDUs used, QoS priority 13
+         0 MSDUs used, QoS priority 14
+         0 MSDUs used, QoS priority 15
+         0 packets received that should be forwarded to one or more STAs
+         0 bytes received that should be forwarded to one or more STAs
+         0 packets transmitted for forwarded data
+         0 bytes transmitted for forwarded data
+         0 forwarding (transmission) failures
+         0 forwarding (transmission): packet's cloning failures
+         0 reliable multicast (transmission) failures
+         0 packets replayed
+         0 BAR frames received
+
+TX errors statistic
+
+         0 packets dropped due to 'DROP ALL' filter
+         0 packets dropped due to undefined MC index
+         0 packets dropped due to msg buffer overrun (SW path)
+         0 packets dropped due to HW send error (SW path)
+         0 packets dropped due to xmit error (DirectConnect)
+
+TXMM related statistic
+
+   4528658 FW MAN messages sent
+   4528658 FW MAN messages confirmed
+         5 FW MAN messages in peak
+      5155 FW DBG messages sent
+      5155 FW DBG messages confirmed
+         2 FW DBG messages in peak
+
+HW related statistic
+
+         1 BIST check passed
+         0 FW logger packets processed
+         0 FW logger packets dropped
+         0 TX MSDUs free
+         0 TX MSDUs usage peak
+         0 DGAF disabled: TX DHCP packets converted to Unicast
+         0 DGAF disabled: TX Broadcast packets dropped
+         0 Radars detected
+         0 Channel load [%]
+        26 Channel utilization [%]
+        23 Total Airtime [%]
+   4721043 Total Airtime Efficiency [bytes/sec]
+
+BSS mgmt. related statistic
+
+       128 BSS mgmt bds queue max size
+       128 BSS mgmt bds queue free entries
+        10 BSS mgmt bds queue peak usage
+       136 BSS mgmt bds queue max size (reserved queue)
+       136 BSS mgmt bds queue free entries (reserved queue)
+         0 BSS mgmt bds queue peak usage (reserved queue)
+         0 BSS mgmt msgs dropped TX que full (per VAP)
+         0 Probe responses sent (per VAP)
+         0 Probe responses dropped (per VAP)
+         0 BSS mgmt msgs dropped TX que full (per Radio)
+     82520 Probe responses sent (per Radio)
+     10002 Probe responses dropped (per Radio)
+
+LitePath related statistic
+
+         0 TX frames processed from LitePath
+         0 TX frames forwarded to LitePath
+         0 TX frames discarded: no peers
+         0 TX frames forward fail to LitePath
+         0 TX frames sent up from LitePath
+         0 TX frames dropped from LitePath
+         0 RX frames accepted by LitePath
+         0 RX frames rejected by LitePath
+
+DirectConnect related statistic (per HW)
+
+- no statistic is available -
+
+DirectConnect related statistic (per VAP)
+
+- no statistic is available -

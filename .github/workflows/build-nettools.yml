@@ -21,7 +21,7 @@ jobs:
       IPERF3_SHA256: "84404ca8431b595e86c473d8f23d8bb102810001f15feaf610effd3b318788aa"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install host build dependencies
         run: |
@@ -30,7 +30,7 @@ jobs:
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/openwrt-sdk
           key: openwrt-sdk-19.07.1-malta-be-v2
@@ -133,7 +133,7 @@ jobs:
           done
 
       - name: Upload nettools .ipk artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nettools-ipks
           path: dist/

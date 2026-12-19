@@ -1,10 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700	/* realpath() in musl 1.1 */
 #define _DEFAULT_SOURCE
 
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -12,8 +15,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>	/* strcasecmp: musl does not expose it through <string.h> here */
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __linux__
@@ -41,7 +46,7 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
-#define I29PROD_VERSION       "2.5.0"
+#define I29PROD_VERSION       "2.8.0"
 #define FAST_TICK_MS          2500
 #define FAST_IDLE_MS          10000
 #define MED_TICK_MS           10000
@@ -62,7 +67,10 @@
 #define PROM_PATH             "/tmp/i29prod.prom"
 
 struct radio_info {
-	char ifname[24];
+	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
+	char dev[24];			/* interface of the system; same as ifname on stock */
+	int phy;			/* N of phyN, -1 if unknown */
+	bool has_load;			/* channel load alone, without the stock airtime figures */
 	char bssid[20];
 	char ssid[68];
 	char type[16];
@@ -135,12 +143,23 @@ struct switch_port {
 	char duplex[8];
 };
 
+/* Cable drops per RJ45 socket, counted since i29prod started. Kept apart from
+ * struct switch_port because parse_switch_port() clears that one on each read. */
+struct port_flap {
+	bool seen;              /* at least one reading done */
+	bool last_up;
+	uint32_t downs;         /* up -> down transitions */
+	time_t last_down;       /* wall clock of the last drop, 0 = never */
+	time_t last_change;     /* monotonic time of the last up/down change */
+};
+
 struct netdev_info {
 	char name[16];
 	bool present;
 	uint64_t rx_bytes;
 	uint64_t tx_bytes;
 	bool hw_rmon;
+	bool has_errs;			/* error counters without hw_rmon (Linux 6.12) */
 	uint64_t rx_fcs_err;
 	uint64_t rx_drops;
 	uint64_t tx_drops;
@@ -203,6 +222,8 @@ struct ping_stat {
 
 #define MAX_NDR_EVENTS        16
 #define MAX_DHCP_SERVERS      8
+#define NDR_DHCP_SERVER_TTL   (24 * 3600)	/* forget non-baseline servers silent for 24 h */
+#define ARP_NEW_EVENTS_PER_MIN 20
 #define MAX_LIVE_EVENTS       32
 
 struct live_event {
@@ -229,6 +250,7 @@ struct ndr_state {
 	uint32_t arp_spoof_total;
 	uint32_t rogue_dhcp_total;
 	char dhcp_servers[MAX_DHCP_SERVERS][48];
+	time_t dhcp_seen[MAX_DHCP_SERVERS];	/* mono_sec() of last frame per server */
 	int n_dhcp_servers;
 	char dhcp_allow[MAX_DHCP_SERVERS][48];
 	int n_dhcp_allow;
@@ -265,6 +287,8 @@ struct i29_state {
 	int rf24_temp_c;
 	bool has_rf5_temp;
 	int rf5_temp_c;
+	bool has_soc_temp;		/* Linux 6.12 only */
+	int soc_temp_c;
 
 	/* CPUfreq */
 	uint32_t cpu_freq_khz;
@@ -275,6 +299,7 @@ struct i29_state {
 	/* Medium cache (10s) */
 	struct ppa_info ppa;
 	struct switch_port ports[MAX_PORTS];
+	struct port_flap port_flaps[MAX_PORTS];
 	struct radio_info radios[MAX_RADIOS];
 	int n_radios;
 
@@ -357,6 +382,8 @@ struct i29_state {
 	int cur_fast_ms;
 
 	/* Hardware auto-detection & zero-fork nl80211 */
+	bool owrt;			/* OpenWrt 25.12 on Linux 6.12, not the stock 4.9 system */
+	bool hw_offload;		/* fw4 flow offload to the hardware is on (6.12) */
 	bool cap_mtlk;
 	bool cap_ppa;
 	bool cap_gswip;
@@ -367,13 +394,16 @@ struct i29_state {
 	int nl_sock;
 	uint16_t nl80211_id;
 	uint32_t nl_seq;
-	char watch_if[MAX_NETDEVS][24];
+	char watch_if[MAX_NETDEVS][24];		/* names shown by /pro/ */
+	char watch_dev[MAX_NETDEVS][24];	/* the interfaces of Linux 6.12 behind them */
 
 	/* Passive L2 ARP cache */
 	struct learned_arp_entry learned_arp[MAX_HOSTS];
 	int n_learned_arp;
 	bool learned_arp_dirty;
 	time_t last_arp_flush;
+	time_t arp_new_win;	/* rate window for "arp_new" live events */
+	int arp_new_cnt;
 
 	/* Live network event feed (pack 2) */
 	struct live_event live_events[MAX_LIVE_EVENTS];
@@ -497,32 +527,123 @@ static ssize_t read_file_buf(const char *path, char *buf, size_t sz)
 	return (ssize_t)n;
 }
 
-static ssize_t exec_cmd_buf(const char *cmd, char *buf, size_t sz)
+static int64_t mono_ms(void)
 {
-	FILE *p;
-	size_t tot = 0;
-	size_t r;
+	struct timespec ts;
 
-	if (!buf || sz == 0)
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/*
+ * Run `cmd` via /bin/sh and capture stdout, with a hard deadline. i29prod is a
+ * single uloop thread: a hung command (mtlk `iw ... iwlwav` calls are known to
+ * stall) used to freeze ubus, the timers and the sniffers with popen(). On
+ * timeout the whole process group is SIGKILLed and the partial output returned.
+ */
+static ssize_t exec_cmd_buf_timeout(const char *cmd, char *buf, size_t sz, int timeout_ms)
+{
+	int pfd[2];
+	pid_t pid;
+	size_t tot = 0;
+	int64_t deadline;
+	bool kill_it = false;
+
+	if (!cmd || !buf || sz == 0)
 		return -1;
 	buf[0] = '\0';
-	p = popen(cmd, "r");
-	if (!p)
+	if (pipe(pfd) != 0)
 		return -1;
-	while (tot + 1 < sz) {
-		r = fread(buf + tot, 1, sz - 1 - tot, p);
-		if (r == 0) {
-			if (ferror(p) && errno == EINTR) {
-				clearerr(p);
-				continue;
-			}
+	fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
+	fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
+	pid = fork();
+	if (pid < 0) {
+		close(pfd[0]);
+		close(pfd[1]);
+		return -1;
+	}
+	if (pid == 0) {
+		int devnull = open("/dev/null", O_RDWR);
+
+		setpgid(0, 0);
+		dup2(pfd[1], STDOUT_FILENO);
+		if (devnull >= 0)
+			dup2(devnull, STDIN_FILENO);
+		signal(SIGPIPE, SIG_DFL);
+		execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+		_exit(127);
+	}
+	setpgid(pid, pid);	/* also from the parent: no race with kill(-pid) */
+	close(pfd[1]);
+	deadline = mono_ms() + timeout_ms;
+	for (;;) {
+		struct pollfd p = { .fd = pfd[0], .events = POLLIN };
+		int64_t left = deadline - mono_ms();
+		ssize_t r;
+		int pr;
+
+		if (left <= 0) {
+			kill_it = true;
 			break;
 		}
-		tot += r;
+		pr = poll(&p, 1, (int)left);
+		if (pr < 0) {
+			if (errno == EINTR)
+				continue;
+			kill_it = true;
+			break;
+		}
+		if (pr == 0) {
+			kill_it = true;
+			break;
+		}
+		if (tot + 1 >= sz) {
+			kill_it = true;	/* output cap reached: same truncation as before */
+			break;
+		}
+		r = read(pfd[0], buf + tot, sz - 1 - tot);
+		if (r < 0) {
+			if (errno == EINTR || errno == EAGAIN)
+				continue;
+			kill_it = true;
+			break;
+		}
+		if (r == 0)
+			break;	/* EOF */
+		tot += (size_t)r;
 	}
-	pclose(p);
+	close(pfd[0]);
 	buf[tot] = '\0';
+	/* Kill the whole group (sh and e.g. a hung iw) BEFORE reaping, never after:
+	 * once the leader is reaped its pgid could be reused. */
+	if (kill_it)
+		kill(-pid, SIGKILL);
+	/* Reap without blocking past the deadline: a child that closed stdout but
+	 * keeps running is killed with its process group. */
+	for (;;) {
+		pid_t w = waitpid(pid, NULL, kill_it ? 0 : WNOHANG);
+
+		if (w == pid || (w < 0 && errno == ECHILD))
+			break;
+		if (w < 0 && errno == EINTR)
+			continue;
+		if (!kill_it && mono_ms() < deadline) {
+			struct timespec nap = { 0, 10 * 1000000 };
+
+			nanosleep(&nap, NULL);
+			continue;
+		}
+		kill(-pid, SIGKILL);
+		kill_it = true;
+	}
 	return (ssize_t)tot;
+}
+
+#define EXEC_CMD_TIMEOUT_MS 4000
+
+static ssize_t exec_cmd_buf(const char *cmd, char *buf, size_t sz)
+{
+	return exec_cmd_buf_timeout(cmd, buf, sz, EXEC_CMD_TIMEOUT_MS);
 }
 
 static const char *skip_ws(const char *p)
@@ -592,6 +713,20 @@ static bool parse_int_after(const char *hay, const char *key, int *out)
 
 /* ---------- Collectors ---------- */
 
+/* Linux 6.12 side, defined together below: "What differs on Linux 6.12" */
+static bool detect_owrt(void);
+static void owrt_collect_netdev(void);
+static bool owrt_net_stat(const char *dev, const char *what, uint64_t *out);
+static bool owrt_read_port(const char *dev, struct switch_port *pt);
+static void owrt_collect_offload(void);
+static void owrt_map_wifi(void);
+static void owrt_collect_temp(void);
+static void owrt_parse_survey(const char *buf, struct radio_info *r);
+static void owrt_parse_nft_ratelimit(char *buf);
+static void owrt_eval_health(void);
+static void parse_uci_iface_override(const char *raw, const char *opt,
+				     char *dst, size_t dst_sz);
+
 static void collect_procs(void)
 {
 	DIR *d;
@@ -651,6 +786,16 @@ static void collect_procs(void)
 			sv.ucloud = true;
 		if (strstr(cmd, "iperf3 -s"))
 			sv.iperf3 = true;
+		if (g.owrt) {
+			/* i29-thermal replaces limitTemperature.sh, usteer or DAWN steerd, and
+			 * procd restarts hostapd, which is what ap_watchdog.sh did. */
+			if (strstr(cmd, "i29-thermal"))
+				sv.thermal = true;
+			if (strstr(cmd, "usteer") || strstr(cmd, "dawn"))
+				sv.steerd = true;
+			if (strncmp(cmd, "/sbin/procd", 11) == 0)
+				sv.watchdog = true;
+		}
 	}
 	closedir(d);
 	g.services = sv;
@@ -936,6 +1081,10 @@ static void collect_netdev_and_rmon(bool refresh_rmon)
 	char *line;
 	char *save = NULL;
 
+	if (g.owrt) {
+		owrt_collect_netdev();
+		return;
+	}
 	if (!refresh_rmon) {
 		for (int i = 0; i < 2; i++)
 			saved[i] = g.netdevs[i];
@@ -999,6 +1148,423 @@ static void collect_netdev_and_rmon(bool refresh_rmon)
 		if (g.ports[1].up)
 			read_gswip_rmon(0, 5, &g.netdevs[1], buf, sizeof(buf));
 	}
+}
+
+/* ---------- What differs on Linux 6.12 (OpenWrt 25.12) ----------
+ *
+ * Same rules and same names as the platform layer of rpcd/i29pro: /pro/ keeps the stock
+ * names (eth1 for the LAN0 socket, wlan0.1, wlan2.1...), whatever the interfaces are called.
+ * Everything is read from sysfs, procfs and nl80211; what 6.12 does not count is left out
+ * of the answer rather than shown as 0.
+ */
+
+/* Prefix of every path read here; set by the unit tests only. */
+static const char *g_sysroot = "";
+
+static ssize_t owrt_read(char *buf, size_t sz, const char *fmt, ...)
+	__attribute__((format(printf, 3, 4)));
+
+static ssize_t owrt_read(char *buf, size_t sz, const char *fmt, ...)
+{
+	char path[256];
+	va_list ap;
+	int n = snprintf(path, sizeof(path), "%s", g_sysroot);
+
+	va_start(ap, fmt);
+	vsnprintf(path + n, sizeof(path) - (size_t)n, fmt, ap);
+	va_end(ap);
+	return read_file_buf(path, buf, sz);
+}
+
+/* Anything that is not clearly the 6.12 image is the stock system. */
+static bool detect_owrt(void)
+{
+	char buf[128];
+
+	if (access("/proc/net/mtlk", F_OK) == 0 || access("/usr/bin/switch_cli", F_OK) == 0)
+		return false;
+	return read_file_buf("/proc/sys/kernel/osrelease", buf, sizeof(buf)) > 0 &&
+	       atoi(buf) >= 5 && access("/etc/openwrt_release", F_OK) == 0;
+}
+
+static bool owrt_net_stat(const char *dev, const char *what, uint64_t *out)
+{
+	char buf[64];
+
+	if (!dev[0] || owrt_read(buf, sizeof(buf), "/sys/class/net/%s/statistics/%s", dev, what) <= 0 ||
+	    !isdigit((unsigned char)buf[0]))
+		return false;
+	*out = strtoull(buf, NULL, 10);
+	return true;
+}
+
+static void owrt_collect_netdev(void)
+{
+	/* watch_if[3] and [4] (the main SSIDs) are found by owrt_map_wifi() */
+	static const char *const fixed[3] = { "lan0", "lan1", "br-lan" };
+
+	memset(g.netdevs, 0, sizeof(g.netdevs));
+	for (int i = 0; i < MAX_NETDEVS; i++) {
+		struct netdev_info *nd = &g.netdevs[i];
+		const char *dev = i < 3 ? fixed[i] : g.watch_dev[i];
+
+		str_copy(nd->name, sizeof(nd->name), g.watch_if[i]);
+		if (!owrt_net_stat(dev, "rx_bytes", &nd->rx_bytes) ||
+		    !owrt_net_stat(dev, "tx_bytes", &nd->tx_bytes))
+			continue;
+		nd->present = true;
+		nd->has_errs = i < 3 &&
+			       owrt_net_stat(dev, "rx_crc_errors", &nd->rx_fcs_err) &&
+			       owrt_net_stat(dev, "rx_dropped", &nd->rx_drops) &&
+			       owrt_net_stat(dev, "tx_dropped", &nd->tx_drops);
+	}
+}
+
+/* A socket of the DSA switch. The kernel refuses to read "carrier" while the interface is
+ * down (network restart): that is not a reading, and not a cable drop. */
+static bool owrt_read_port(const char *dev, struct switch_port *pt)
+{
+	char buf[32];
+
+	str_copy(pt->name, sizeof(pt->name), dev);
+	str_copy(pt->duplex, sizeof(pt->duplex), "Half");
+	if (owrt_read(buf, sizeof(buf), "/sys/class/net/%s/carrier", dev) <= 0 ||
+	    (buf[0] != '0' && buf[0] != '1'))
+		return false;
+	pt->up = buf[0] == '1';
+	if (pt->up) {
+		if (owrt_read(buf, sizeof(buf), "/sys/class/net/%s/speed", dev) > 0 && atoi(buf) > 0)
+			pt->speed = atoi(buf);
+		if (owrt_read(buf, sizeof(buf), "/sys/class/net/%s/duplex", dev) > 0 &&
+		    strncmp(buf, "full", 4) == 0)
+			str_copy(pt->duplex, sizeof(pt->duplex), "Full");
+	}
+	return true;
+}
+
+/* OpenWrt's flow offload (PAE on the GRX350) in place of Intel PPA: conntrack marks the flows. */
+static void owrt_collect_offload(void)
+{
+	static char buf[8192];
+	char val[8] = "", path[256];
+	uint32_t hw = 0, sw = 0, plain = 0, tot;
+	bool sw_on = false, hw_on = false;
+	FILE *f;
+
+	if (owrt_read(buf, sizeof(buf), "/etc/config/firewall") > 0) {
+		parse_uci_iface_override(buf, "flow_offloading", val, sizeof(val));
+		sw_on = strcmp(val, "1") == 0;
+		val[0] = '\0';
+		parse_uci_iface_override(buf, "flow_offloading_hw", val, sizeof(val));
+		hw_on = strcmp(val, "1") == 0;
+	}
+	snprintf(path, sizeof(path), "%s/proc/net/nf_conntrack", g_sysroot);
+	f = fopen(path, "r");
+	if (f) {
+		while (fgets(buf, sizeof(buf), f)) {
+			if (strstr(buf, "[HW_OFFLOAD]"))
+				hw++;
+			else if (strstr(buf, "[OFFLOAD]"))
+				sw++;
+			else
+				plain++;
+		}
+		fclose(f);
+	}
+	tot = hw + sw + plain;
+	memset(&g.ppa, 0, sizeof(g.ppa));
+	g.hw_offload = sw_on && hw_on;
+	g.ppa.lan_enabled = g.ppa.wan_enabled = g.hw_offload;
+	g.ppa.mpe_accel = hw_on;
+	g.ppa.route_hw = hw;
+	g.ppa.route_sw = sw + plain;
+	g.ppa.hw_ratio_pct = (uint8_t)(tot ? (uint64_t)hw * 100 / tot : (g.hw_offload ? 100 : 0));
+}
+
+static const struct {
+	const char *section, *slot;
+	int watch;	/* index in watch_if, -1 for a guest SSID */
+} OWRT_SLOTS[] = {
+	{ "radio0_0", "wlan0.1", 4 }, { "radio1_0", "wlan2.1", 3 },
+	{ "radio0_1", "wlan0.2", -1 }, { "radio1_1", "wlan2.2", -1 },
+};
+
+/* One access point of netifd: its wireless section tells the stock name. */
+static void owrt_add_slot(const char *section, const char *ifname, const char *mode)
+{
+	if (!section[0] || !ifname[0] || (mode[0] && strcmp(mode, "ap") != 0))
+		return;
+	for (size_t s = 0; s < ARRAY_SIZE(OWRT_SLOTS); s++) {
+		if (strcmp(OWRT_SLOTS[s].section, section) != 0)
+			continue;
+		if (OWRT_SLOTS[s].watch >= 0)
+			str_copy(g.watch_dev[OWRT_SLOTS[s].watch], sizeof(g.watch_dev[0]), ifname);
+		for (int i = 0; i < g.n_radios; i++)
+			if (strcmp(g.radios[i].dev, ifname) == 0)
+				str_copy(g.radios[i].ifname, sizeof(g.radios[i].ifname), OWRT_SLOTS[s].slot);
+	}
+}
+
+/* Reads "section", "ifname" and config.mode of each object of `ubus call network.wireless
+ * status`, without a JSON library: strings, nesting, and what follows a key. */
+static void owrt_parse_wireless_status(const char *js)
+{
+	enum { DEPTH = 12 };
+	struct { char section[24], ifname[24], mode[12]; } at[DEPTH];
+	char key[24] = "", str[64];
+	bool is_val = false;
+	int d = 0;
+
+	memset(at, 0, sizeof(at));
+	for (const char *p = js; *p; p++) {
+		if (*p == '"') {
+			size_t n = 0;
+
+			for (p++; *p && *p != '"'; p++) {
+				if (*p == '\\' && p[1])
+					p++;
+				if (n + 1 < sizeof(str))
+					str[n++] = *p;
+			}
+			str[n] = '\0';
+			if (!*p)
+				return;
+			if (!is_val) {
+				str_copy(key, sizeof(key), str);
+			} else if (d < DEPTH) {
+				if (strcmp(key, "section") == 0)
+					str_copy(at[d].section, sizeof(at[d].section), str);
+				else if (strcmp(key, "ifname") == 0)
+					str_copy(at[d].ifname, sizeof(at[d].ifname), str);
+				else if (strcmp(key, "mode") == 0)
+					str_copy(at[d].mode, sizeof(at[d].mode), str);
+			}
+		} else if (*p == ':') {
+			is_val = true;
+		} else if (*p == ',') {
+			is_val = false;
+		} else if (*p == '{' || *p == '[') {
+			d++;
+			is_val = *p == '[';
+			if (d < DEPTH)
+				memset(&at[d], 0, sizeof(at[d]));
+		} else if (*p == '}' || *p == ']') {
+			if (d > 0 && d < DEPTH) {
+				owrt_add_slot(at[d].section, at[d].ifname, at[d].mode);
+				/* config.mode belongs to the object around it */
+				if (at[d].mode[0] && !at[d - 1].mode[0])
+					str_copy(at[d - 1].mode, sizeof(at[d - 1].mode), at[d].mode);
+			}
+			if (d > 0)
+				d--;
+			is_val = true;
+		}
+	}
+}
+
+static void owrt_map_wifi(void)
+{
+	static char buf[CMD_BUF_SZ];
+
+	g.watch_dev[3][0] = g.watch_dev[4][0] = '\0';
+	if (exec_cmd_buf("ubus call network.wireless status 2>/dev/null", buf, sizeof(buf)) > 0)
+		owrt_parse_wireless_status(buf);
+}
+
+/* Noise and channel load of the channel in use. The times only grow: the load is taken
+ * between two readings. */
+static void owrt_parse_survey(const char *buf, struct radio_info *r)
+{
+	static struct { char dev[24]; uint64_t act, busy; } last[MAX_RADIOS];
+	const char *blk = strstr(buf, "[in use]");
+	const char *end;
+	char one[1024];
+	uint64_t act = 0, busy = 0;
+	int ns = 0, slot = -1;
+
+	if (!blk)
+		return;
+	end = strstr(blk, "Survey data");
+	snprintf(one, sizeof(one), "%.*s", end ? (int)(end - blk) : (int)strlen(blk), blk);
+	if (parse_int_after(one, "noise:", &ns)) {
+		r->noise_dbm = ns;
+		r->has_noise = true;
+	}
+	if (!parse_u64_after(one, "channel active time:", &act) ||
+	    !parse_u64_after(one, "channel busy time:", &busy) || act == 0)
+		return;
+	for (int i = 0; i < MAX_RADIOS && slot < 0; i++)
+		if (!last[i].dev[0] || strcmp(last[i].dev, r->dev) == 0)
+			slot = i;
+	if (slot >= 0) {
+		uint64_t a = act, b_ = busy;
+
+		if (last[slot].dev[0] && act > last[slot].act && busy >= last[slot].busy) {
+			a = act - last[slot].act;
+			b_ = busy - last[slot].busy;
+		}
+		str_copy(last[slot].dev, sizeof(last[slot].dev), r->dev);
+		last[slot].act = act;
+		last[slot].busy = busy;
+		act = a;
+		busy = b_;
+	}
+	r->channel_load_pct = r->channel_util_pct = (int)(busy >= act ? 100 : busy * 100 / act);
+	r->has_load = true;
+}
+
+static bool owrt_same_device(const char *hwmon, int phy)
+{
+	char p1[256], p2[256], r1[PATH_MAX], r2[PATH_MAX];
+
+	snprintf(p1, sizeof(p1), "%s/sys/class/hwmon/%s/device", g_sysroot, hwmon);
+	snprintf(p2, sizeof(p2), "%s/sys/class/ieee80211/phy%d/device", g_sysroot, phy);
+	return realpath(p1, r1) && realpath(p2, r2) && strcmp(r1, r2) == 0;
+}
+
+/* Radios: wave600 hwmon sensors, matched to the band through the PCIe device they share.
+ * Processor: thermal zone if there is one, else the grx500 sensor. */
+static void owrt_collect_temp(void)
+{
+	char buf[64], dir[128];
+	int loose[2], n_loose = 0;
+	int phy24 = -1, phy5 = -1;
+	struct dirent *de;
+	DIR *d;
+
+	g.has_temp = g.has_rf24_temp = g.has_rf5_temp = g.has_soc_temp = false;
+	for (int i = 0; i < g.n_radios; i++) {
+		if (g.radios[i].freq >= 5000)
+			phy5 = g.radios[i].phy;
+		else if (g.radios[i].freq > 0)
+			phy24 = g.radios[i].phy;
+	}
+	if (owrt_read(buf, sizeof(buf), "/sys/class/thermal/thermal_zone0/temp") > 0) {
+		g.soc_temp_c = (atoi(buf) + 500) / 1000;
+		g.has_soc_temp = true;
+	}
+	snprintf(dir, sizeof(dir), "%s/sys/class/hwmon", g_sysroot);
+	d = opendir(dir);
+	while (d && (de = readdir(d)) != NULL) {
+		char name[32];
+		int c;
+
+		if (de->d_name[0] == '.' ||
+		    owrt_read(name, sizeof(name), "/sys/class/hwmon/%.32s/name", de->d_name) <= 0 ||
+		    owrt_read(buf, sizeof(buf), "/sys/class/hwmon/%.32s/temp1_input", de->d_name) <= 0)
+			continue;
+		c = (atoi(buf) + 500) / 1000;
+		if (strstr(name, "grx500")) {
+			if (!g.has_soc_temp)
+				g.soc_temp_c = c;
+			g.has_soc_temp = true;
+		} else if (strstr(name, "wave600")) {
+			if (phy24 >= 0 && owrt_same_device(de->d_name, phy24)) {
+				g.rf24_temp_c = c;
+				g.has_rf24_temp = true;
+			} else if (phy5 >= 0 && owrt_same_device(de->d_name, phy5)) {
+				g.rf5_temp_c = c;
+				g.has_rf5_temp = true;
+			} else if (n_loose < 2) {
+				loose[n_loose++] = c;
+			}
+		}
+	}
+	if (d)
+		closedir(d);
+	/* temp_c drives the alerts: the hottest radio, as gPVT on stock */
+	if (g.has_rf24_temp || g.has_rf5_temp) {
+		g.temp_c = !g.has_rf5_temp || (g.has_rf24_temp && g.rf24_temp_c > g.rf5_temp_c) ?
+			   g.rf24_temp_c : g.rf5_temp_c;
+		g.has_temp = true;
+	} else if (n_loose) {
+		g.temp_c = n_loose == 2 && loose[1] > loose[0] ? loose[1] : loose[0];
+		g.has_temp = true;
+	} else if (g.has_soc_temp) {
+		g.temp_c = g.soc_temp_c;
+		g.has_temp = true;
+	}
+}
+
+static void owrt_parse_nft_ratelimit(char *buf)
+{
+	char *save = NULL;
+
+	for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+		uint64_t pkts = 0;
+
+		if (!strstr(line, " drop") || !parse_u64_after(line, "counter packets", &pkts))
+			continue;
+		if (strstr(line, "i29_ssh_rl"))
+			g.ssh_rl_drops += pkts;
+		else if (strstr(line, "i29_web_rl"))
+			g.web_rl_drops += pkts;
+	}
+}
+
+static bool owrt_option_is_on(const char *config)
+{
+	char buf[4096], val[8] = "";
+
+	if (owrt_read(buf, sizeof(buf), "/etc/config/%s", config) > 0)
+		parse_uci_iface_override(buf, "enabled", val, sizeof(val));
+	return strcmp(val, "1") == 0;
+}
+
+/* The i29 is an access point: without a wan interface, flow offload does not matter. */
+static bool owrt_is_router(void)
+{
+	static char buf[8192];
+	char *wan, *next, dev[24] = "";
+
+	if (owrt_read(buf, sizeof(buf), "/etc/config/network") <= 0)
+		return false;
+	wan = strstr(buf, "config interface 'wan'");
+	if (!wan)
+		return false;
+	next = strstr(wan + 1, "\nconfig ");
+	if (next)
+		*next = '\0';
+	parse_uci_iface_override(wan, "device", dev, sizeof(dev));
+	if (!dev[0])
+		parse_uci_iface_override(wan, "ifname", dev, sizeof(dev));
+	return dev[0] != '\0';
+}
+
+static void owrt_eval_health(void)
+{
+	bool router = owrt_is_router();
+	bool steer = owrt_option_is_on("usteer") || owrt_option_is_on("dawn");
+	int n = 0;
+
+	g.chk_thermal_guard = g.services.thermal;
+	g.chk_temp_ok = g.has_temp && g.temp_c < 95;
+	g.chk_ppa_lan = !router || g.ppa.lan_enabled;
+	g.chk_ppa_wan = !router || g.ppa.wan_enabled;
+	g.chk_watchdog = g.services.watchdog;
+	g.chk_steerd = !steer || g.services.steerd;
+	g.chk_mem_ok = g.mem_avail_kb >= 15360;
+	g.chk_overlay_ok = g.ov_avl_kb >= 300;
+	g.chk_ucloud_stopped = true;
+	g.chk_cron_clean = g.cron_clean;
+	{
+		const struct { bool ok; const char *msg; } c[] = {
+			{ g.chk_thermal_guard, "i29-thermal stopped" },
+			{ g.chk_temp_ok, "Radio temperature >= 95C or unreadable" },
+			{ g.chk_ppa_lan && g.chk_ppa_wan, "Hardware flow offload disabled" },
+			{ g.chk_watchdog, "procd not running" },
+			{ g.chk_steerd, "Band steering daemon stopped" },
+			{ g.chk_mem_ok, "Low available RAM (< 15 MiB)" },
+			{ g.chk_overlay_ok, "Low /overlay space (< 300 KiB)" },
+			{ g.chk_cron_clean, "Legacy ucloud cron entry present" },
+		};
+
+		for (size_t i = 0; i < ARRAY_SIZE(c) && n < MAX_ALERTS; i++)
+			if (!c[i].ok)
+				str_copy(g.alerts[n++], 64, c[i].msg);
+	}
+	g.n_alerts = n;
+	g.health_ok = n == 0;
 }
 
 static bool parse_iwlwav_temp(const char *buf, int *out_c)
@@ -1081,7 +1647,7 @@ static void collect_temp(void)
 	g.has_rf24_temp = false;
 	g.has_rf5_temp = false;
 
-	if (!g.cap_mtlk)
+	if (!g.cap_mtlk || g.owrt)	/* 6.12: owrt_collect_temp() */
 		return;
 
 	if (exec_cmd_buf("iw wlan0 iwlwav gPVT 2>/dev/null", buf, sizeof(buf)) > 0) {
@@ -1418,6 +1984,16 @@ static bool parse_dhcp_offer_frame(const uint8_t *ip_pkt, size_t len,
 	return is_ipv4_chars(srv_ip_out);
 }
 
+/* RTT in tenths of ms for the ring buffer, saturating (double->uint16 is UB when out of range). */
+static uint16_t rtt_ms_x10(double ms)
+{
+	if (!(ms > 0.0))
+		return 0;
+	if (ms >= 6553.0)
+		return 65535;
+	return (uint16_t)(ms * 10.0 + 0.5);
+}
+
 static void parse_dhcp_allow_buf(const char *buf, struct ndr_state *ndr)
 {
 	const char *p = buf;
@@ -1576,8 +2152,20 @@ static void load_dhcp_allowlist(void)
 {
 	char abuf[512];
 
-	if (read_file_buf("/etc/i29pro_dhcp_allow", abuf, sizeof(abuf)) >= 0)
+	ssize_t n = read_file_buf("/etc/i29pro_dhcp_allow", abuf, sizeof(abuf));
+
+	if (n >= 0) {
+		/* Buffer full: the last line may be a truncated IP (e.g. 10.0.0.1 of 10.0.0.12). */
+		if ((size_t)n >= sizeof(abuf) - 1) {
+			char *cut = strrchr(abuf, '\n');
+
+			if (cut)
+				cut[1] = '\0';
+			else
+				abuf[0] = '\0';
+		}
 		parse_dhcp_allow_buf(abuf, &g.ndr);
+	}
 	else
 		g.ndr.n_dhcp_allow = 0;
 }
@@ -1588,22 +2176,46 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 	bool in_allow = false;
 	bool is_rogue = false;
 
+	time_t now = mono_sec();
+	int idx = -1;
+
 	if (!srv_ip || !is_ipv4_chars(srv_ip))
 		return;
+	/*
+	 * Age out non-baseline servers (index >= 1) not heard from for 24 h, so a
+	 * one-off forged OFFER/ACK cannot keep the table "poisoned" forever. The
+	 * baseline (first server heard) is never aged: a quiet legitimate server
+	 * must not be replaced by a rogue one.
+	 */
+	for (int i = 1; i < g.ndr.n_dhcp_servers;) {
+		if (now - g.ndr.dhcp_seen[i] > NDR_DHCP_SERVER_TTL) {
+			for (int j = i; j + 1 < g.ndr.n_dhcp_servers; j++) {
+				memcpy(g.ndr.dhcp_servers[j], g.ndr.dhcp_servers[j + 1],
+				       sizeof(g.ndr.dhcp_servers[0]));
+				g.ndr.dhcp_seen[j] = g.ndr.dhcp_seen[j + 1];
+			}
+			g.ndr.n_dhcp_servers--;
+		} else {
+			i++;
+		}
+	}
 	for (int i = 0; i < g.ndr.n_dhcp_servers; i++) {
 		if (strcmp(g.ndr.dhcp_servers[i], srv_ip) == 0) {
 			seen = true;
+			idx = i;
 			break;
 		}
 	}
 	if (!seen && g.ndr.n_dhcp_servers < MAX_DHCP_SERVERS) {
 		char srv_det[128];
 
-		str_copy(g.ndr.dhcp_servers[g.ndr.n_dhcp_servers++],
-			 sizeof(g.ndr.dhcp_servers[0]), srv_ip);
+		idx = g.ndr.n_dhcp_servers++;
+		str_copy(g.ndr.dhcp_servers[idx], sizeof(g.ndr.dhcp_servers[0]), srv_ip);
 		snprintf(srv_det, sizeof(srv_det), "DHCP server %.45s", srv_ip);
 		record_live_event("dhcp_srv", "info", srv_det);
 	}
+	if (idx >= 0)
+		g.ndr.dhcp_seen[idx] = now;
 	if (g.ndr.n_dhcp_allow > 0) {
 		for (int i = 0; i < g.ndr.n_dhcp_allow; i++) {
 			if (strcmp(g.ndr.dhcp_allow[i], srv_ip) == 0) {
@@ -1613,8 +2225,12 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 		}
 		is_rogue = !in_allow;
 	} else {
-		/* Zero-config homelab safe: only alert when >= 2 distinct DHCP servers answer */
-		is_rogue = (g.ndr.n_dhcp_servers > 1);
+		/*
+		 * Zero-config homelab safe: the first DHCP server heard is the baseline;
+		 * only frames from any other server are rogue (the legitimate server is no
+		 * longer flagged "critical" as soon as a second one shows up).
+		 */
+		is_rogue = (idx != 0);
 	}
 	if (is_rogue) {
 		char detail[128];
@@ -1624,6 +2240,19 @@ static void ndr_observe_dhcp_server(const char *srv_ip, uint8_t msg_type)
 		if (ndr_record_event("rogue_dhcp", "critical", detail))
 			g.ndr.rogue_dhcp_total++;
 	}
+}
+
+/* At most ARP_NEW_EVENTS_PER_MIN "arp_new" live events per 60 s window (`now` = mono s). */
+static bool arp_new_event_allowed(time_t now)
+{
+	if (now - g.arp_new_win >= 60) {
+		g.arp_new_win = now;
+		g.arp_new_cnt = 0;
+	}
+	if (g.arp_new_cnt >= ARP_NEW_EVENTS_PER_MIN)
+		return false;
+	g.arp_new_cnt++;
+	return true;
 }
 
 static void upsert_learned_arp(const char *mac, const char *ip)
@@ -1667,12 +2296,28 @@ static void upsert_learned_arp(const char *mac, const char *ip)
 	str_copy(g.learned_arp[slot].ip, sizeof(g.learned_arp[slot].ip), ip);
 	g.learned_arp[slot].last_seen = now;
 	g.learned_arp_dirty = true;
-	if (g.start_time > 0 && (now - g.start_time) > 30) {
+	/* Rate-limited: a flood of fake senders must not rotate real events out of the ring */
+	if (g.start_time > 0 && (now - g.start_time) > 30 && arp_new_event_allowed(now)) {
 		char arp_det[128];
 
 		snprintf(arp_det, sizeof(arp_det), "%.45s (%.20s)", ip, mac);
 		record_live_event("arp_new", "info", arp_det);
 	}
+}
+
+/*
+ * An ARP sender hardware address that differs from the Ethernet source of the
+ * frame carrying it is forged (or proxied): never learn it as a host binding.
+ */
+static bool arp_sender_matches_l2(const char *arp_mac, const uint8_t *l2, size_t l2_len)
+{
+	char l2s[24];
+
+	if (!arp_mac || !l2 || l2_len != 6)
+		return false;
+	snprintf(l2s, sizeof(l2s), "%02x:%02x:%02x:%02x:%02x:%02x",
+		 l2[0], l2[1], l2[2], l2[3], l2[4], l2[5]);
+	return strcmp(arp_mac, l2s) == 0;
 }
 
 static int find_arp_mac_idx(const struct host_entry *arp, int n_arp, const char *mac)
@@ -1686,6 +2331,8 @@ static int find_arp_mac_idx(const struct host_entry *arp, int n_arp, const char 
 
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
 static struct uloop_fd arp_ufd;
+static unsigned int g_sniff_ifidx;	/* br-lan ifindex the sniffers are bound to */
+static bool g_sniff_rebind;		/* set on hard recv errors (ENETDOWN, ENXIO...) */
 
 static void on_arp_readable(struct uloop_fd *u, unsigned int events)
 {
@@ -1694,38 +2341,43 @@ static void on_arp_readable(struct uloop_fd *u, unsigned int events)
 
 	(void)events;
 	for (int i = 0; i < 32; i++) {
-		ssize_t n = recv(u->fd, pkt, sizeof(pkt), 0);
-		if (n <= 0)
+		struct sockaddr_ll from;
+		socklen_t flen = sizeof(from);
+		ssize_t n = recvfrom(u->fd, pkt, sizeof(pkt), 0,
+				     (struct sockaddr *)&from, &flen);
+		if (n <= 0) {
+			if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+				g_sniff_rebind = true;	/* e.g. ENETDOWN after br-lan re-creation */
 			break;
+		}
 		if (parse_arp_ipv4_frame(pkt, (size_t)n, mac, sizeof(mac),
-					 ip, sizeof(ip)))
+					 ip, sizeof(ip)) &&
+		    arp_sender_matches_l2(mac, from.sll_addr, from.sll_halen))
 			upsert_learned_arp(mac, ip);
 	}
 }
 
-static void arp_listener_init(void)
+static int arp_listener_init(unsigned int ifidx)
 {
-	unsigned int ifidx = if_nametoindex("br-lan");
 	struct sockaddr_ll sll;
 	int fd;
 
-	if (!ifidx)
-		return;
 	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
 		    htons(ETH_P_ARP));
 	if (fd < 0)
-		return;
+		return -1;
 	memset(&sll, 0, sizeof(sll));
 	sll.sll_family = AF_PACKET;
 	sll.sll_protocol = htons(ETH_P_ARP);
 	sll.sll_ifindex = (int)ifidx;
 	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) {
 		close(fd);
-		return;
+		return -1;
 	}
 	arp_ufd.fd = fd;
 	arp_ufd.cb = on_arp_readable;
 	uloop_fd_add(&arp_ufd, ULOOP_READ);
+	return 0;
 }
 
 static struct uloop_fd dhcp_ufd;
@@ -1739,17 +2391,19 @@ static void on_dhcp_readable(struct uloop_fd *u, unsigned int events)
 	(void)events;
 	for (int i = 0; i < 16; i++) {
 		ssize_t n = recv(u->fd, pkt, sizeof(pkt), 0);
-		if (n <= 0)
+		if (n <= 0) {
+			if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+				g_sniff_rebind = true;
 			break;
+		}
 		if (parse_dhcp_offer_frame(pkt, (size_t)n, srv_ip,
 					   sizeof(srv_ip), &msg_type))
 			ndr_observe_dhcp_server(srv_ip, msg_type);
 	}
 }
 
-static void dhcp_listener_init(void)
+static int dhcp_listener_init(unsigned int ifidx)
 {
-	unsigned int ifidx = if_nametoindex("br-lan");
 	struct sockaddr_ll sll;
 	/* Match IPv4 UDP sport=67 -> dport=68 cleanly with variable IHL */
 	static struct sock_filter bpf_code[] = {
@@ -1769,26 +2423,72 @@ static void dhcp_listener_init(void)
 	};
 	int fd;
 
-	if (!ifidx)
-		return;
-	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
-		    htons(ETH_P_IP));
+	/*
+	 * Protocol 0: the socket receives nothing until bind() sets ETH_P_IP, so the
+	 * BPF filter is in place before the first packet. Without the filter this
+	 * callback would see every IPv4 packet on br-lan: refuse to run unfiltered.
+	 */
+	fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
 	if (fd < 0)
-		return;
-	(void)setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &bpf, sizeof(bpf));
+		return -1;
+	if (setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &bpf, sizeof(bpf)) != 0) {
+		close(fd);
+		return -1;
+	}
 	memset(&sll, 0, sizeof(sll));
 	sll.sll_family = AF_PACKET;
 	sll.sll_protocol = htons(ETH_P_IP);
 	sll.sll_ifindex = (int)ifidx;
 	if (bind(fd, (struct sockaddr *)&sll, sizeof(sll)) < 0) {
 		close(fd);
-		return;
+		return -1;
 	}
 	dhcp_ufd.fd = fd;
 	dhcp_ufd.cb = on_dhcp_readable;
 	uloop_fd_add(&dhcp_ufd, ULOOP_READ);
+	return 0;
+}
+
+static void sniffer_close(struct uloop_fd *u)
+{
+	if (u->fd > 0) {
+		uloop_fd_delete(u);
+		close(u->fd);
+	}
+	u->fd = -1;
+}
+
+/*
+ * (Re)bind the passive ARP/DHCP sniffers to the current br-lan. Called at start
+ * and from the slow timer: br-lan may not exist yet at boot, and a
+ * `network restart` re-creates it with a new ifindex, which leaves sockets bound
+ * to the old one silently deaf.
+ */
+static void sniffers_maintain(void)
+{
+	unsigned int ifidx = if_nametoindex("br-lan");
+
+	if (ifidx == g_sniff_ifidx && !g_sniff_rebind &&
+	    (ifidx == 0 || (arp_ufd.fd > 0 && dhcp_ufd.fd > 0)))
+		return;
+	sniffer_close(&arp_ufd);
+	sniffer_close(&dhcp_ufd);
+	g_sniff_rebind = false;
+	g_sniff_ifidx = ifidx;
+	if (!ifidx)
+		return;
+	if (arp_listener_init(ifidx) != 0)
+		arp_ufd.fd = -1;
+	if (dhcp_listener_init(ifidx) != 0)
+		dhcp_ufd.fd = -1;
 }
 #endif
+
+static bool rdns_gate_allowed(time_t now, time_t last_trigger, time_t interval)
+{
+	return last_trigger == 0 ||
+	       (now >= last_trigger && (now - last_trigger) >= interval);
+}
 
 static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 				   const struct rdns_entry *rc, int n_rc)
@@ -1796,9 +2496,9 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 	char ip_args[512] = "";
 	size_t used = 0;
 	int missing = 0;
-	time_t now = time(NULL);
+	time_t now = mono_sec();
 
-	if (now - g.last_rdns_trigger < 30)
+	if (!rdns_gate_allowed(now, g.last_rdns_trigger, 30))
 		return;
 
 	for (int i = 0; i < g.n_stations && missing < 24; i++) {
@@ -1832,11 +2532,12 @@ static void trigger_rdns_if_needed(const struct host_entry *hosts, int n_hosts,
 	if (missing > 0) {
 		char cmd[1024];
 		FILE *f;
+		time_t wall_now = time(NULL);
 
 		g.last_rdns_trigger = now;
 		f = fopen("/tmp/i29_rdns.ts", "w");
 		if (f) {
-			fprintf(f, "%llu", (unsigned long long)now);
+			fprintf(f, "%llu", (unsigned long long)wall_now);
 			fclose(f);
 		}
 		if (access("/usr/libexec/i29-rdns.sh", X_OK) == 0) {
@@ -1894,11 +2595,13 @@ static void detect_hw_caps(void)
 	struct stat st;
 
 	init_default_watch_if();
+	g.owrt = detect_owrt();
 	g.cap_mtlk = (stat("/proc/net/mtlk", &st) == 0 && S_ISDIR(st.st_mode));
 	g.cap_ppa = (stat("/proc/ppa/api", &st) == 0 && S_ISDIR(st.st_mode));
 	g.cap_gswip = (access("/dev/switch_api/0", F_OK) == 0);
 	g.cap_eip97 = (read_file_buf("/proc/crypto", buf, sizeof(buf)) > 0 &&
-		       strstr(buf, "ltq_crypto") != NULL);
+		       (strstr(buf, "ltq_crypto") != NULL ||
+			(g.owrt && strstr(buf, "safexcel") != NULL)));
 
 	if (read_file_buf("/etc/config/i29pro", buf, sizeof(buf)) > 0) {
 		parse_uci_iface_override(buf, "uplink_iface", g.watch_if[0], sizeof(g.watch_if[0]));
@@ -2042,6 +2745,12 @@ static bool parse_nl80211_sta_payload(const uint8_t *buf, size_t len,
 						st->tx_retries = u32;
 					}
 					break;
+				case 14: { /* RX_BITRATE (stock: mtlk gives its own figure) */
+					uint32_t r100 = parse_nl80211_bitrate_100kbps(ipay, ipay_len);
+					if (g.owrt && r100 > 0)
+						st->rx_mbps = round1((double)r100 / 10.0);
+					break;
+				}
 				case 12: /* TX_FAILED */
 					if (ipay_len >= 4) {
 						memcpy(&u32, ipay, 4);
@@ -2150,7 +2859,7 @@ static bool nl80211_init(void)
 	g.nl_ready = false;
 	g.nl80211_id = 0;
 
-	g.nl_sock = socket(AF_NETLINK, SOCK_RAW, NETLINK_GENERIC);
+	g.nl_sock = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC);
 	if (g.nl_sock < 0)
 		return false;
 
@@ -2184,7 +2893,7 @@ static bool nl80211_init(void)
 		return false;
 
 	for (nlh = (struct nlmsghdr *)resp;
-	     NLMSG_OK(nlh, (unsigned int)n);
+	     n > 0 && NLMSG_OK(nlh, (unsigned int)n);
 	     nlh = NLMSG_NEXT(nlh, n)) {
 		if (nlh->nlmsg_type == NLMSG_ERROR ||
 		    nlh->nlmsg_seq != g.nl_seq ||
@@ -2218,7 +2927,7 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 	if (!g.nl_ready || g.nl_sock < 0 || !g.nl80211_id)
 		return false;
 
-	ifidx = if_nametoindex(rad->ifname);
+	ifidx = if_nametoindex(rad->dev);
 	if (ifidx == 0)
 		return false;
 
@@ -2243,11 +2952,15 @@ static bool collect_radio_stations_nl80211(const struct radio_info *rad,
 		if (n <= 0)
 			return false;
 		for (nlh = (struct nlmsghdr *)resp;
-		     NLMSG_OK(nlh, (unsigned int)n);
+		     n > 0 && NLMSG_OK(nlh, (unsigned int)n);
 		     nlh = NLMSG_NEXT(nlh, n)) {
 			if (nlh->nlmsg_seq != seq)
 				continue;
 			if (nlh->nlmsg_type == NLMSG_DONE) {
+				/* A dump that fails says so here: not an empty list */
+				if (nlh->nlmsg_len >= NLMSG_HDRLEN + sizeof(int) &&
+				    *(const int *)NLMSG_DATA(nlh) < 0)
+					return false;
 				done = true;
 				break;
 			}
@@ -2350,7 +3063,7 @@ static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
 	uint8_t resp[16384];
 	bool done = false;
 
-	fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+	fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
 	if (fd < 0)
 		return 0;
 	(void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
@@ -2379,7 +3092,7 @@ static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
 		if (n <= 0)
 			break;
 		for (nlh = (struct nlmsghdr *)resp;
-		     NLMSG_OK(nlh, (unsigned int)n);
+		     n > 0 && NLMSG_OK(nlh, (unsigned int)n);
 		     nlh = NLMSG_NEXT(nlh, n)) {
 			struct ndmsg *ndm;
 			struct rtattr *rta;
@@ -2430,6 +3143,17 @@ static int collect_ipv6_neighbors(struct ipv6_neigh *tbl, int max_cnt)
 	return 0;
 }
 #endif
+
+static bool station_mac_present(const char *mac)
+{
+	if (!mac)
+		return false;
+	for (int i = 0; i < g.n_stations; i++) {
+		if (strcasecmp(g.stations[i].mac, mac) == 0)
+			return true;
+	}
+	return false;
+}
 
 static void collect_stations(void)
 {
@@ -2492,7 +3216,7 @@ static void collect_stations(void)
 		if (collect_radio_stations_nl80211(rad, arp, n_arp, pflow, n_pf))
 			continue;
 		snprintf(cmd, sizeof(cmd), "iw dev %s station dump 2>/dev/null",
-			 rad->ifname);
+			 rad->dev);
 		if (exec_cmd_buf(cmd, buf, sizeof(buf)) <= 0)
 			continue;
 
@@ -2504,10 +3228,14 @@ static void collect_stations(void)
 			if (strncmp(line, "Station ", 8) == 0 &&
 			    is_mac_token(line + 8)) {
 				const char *ip_found = NULL;
+				char fallback_mac[24];
+				str_lower_mac(fallback_mac, sizeof(fallback_mac), line + 8);
 				if (st) {
 					enrich_station(st, pflow, n_pf);
 					st = NULL;
 				}
+				if (station_mac_present(fallback_mac))
+					continue;
 				if (g.n_stations >= MAX_STATIONS)
 					break;
 				st = &g.stations[g.n_stations++];
@@ -2550,6 +3278,10 @@ static void collect_stations(void)
 					str_copy(st->tx_bitrate,
 						 sizeof(st->tx_bitrate), v);
 					str_trim_right(st->tx_bitrate);
+					if (g.owrt)
+						st->tx_mbps = round1(strtod(v, NULL));
+				} else if (g.owrt && strncmp(p, "rx bitrate:", 11) == 0) {
+					st->rx_mbps = round1(strtod(skip_ws(p + 11), NULL));
 				} else if (sscanf(p, "connected time: %lu",
 						  &uval) == 1)
 					st->connected_sec = (uint32_t)uval;
@@ -2644,16 +3376,21 @@ static void collect_stations(void)
 	diff_stations_events();
 }
 
-static void parse_switch_port(int dev, int port_id, const char *name,
+/* Returns false when the switch gave no answer: the port is then shown without link, but that is
+ * not a reading, and must not count as a cable drop. */
+static bool parse_switch_port(int dev, int port_id, const char *name,
 			      const char *role, struct switch_port *pt)
 {
 	char cmd[96];
 	char buf[2048];
 	int elink = 1, speed = 0, duplex = 1;
+	bool answered = false;
 
 	memset(pt, 0, sizeof(*pt));
 	str_copy(pt->name, sizeof(pt->name), name);
 	str_copy(pt->role, sizeof(pt->role), role);
+	if (g.owrt)
+		return owrt_read_port(dev == 1 ? "lan0" : "lan1", pt);
 
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
 	{
@@ -2665,7 +3402,7 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 			if (ioctl(fd, GSW_IOCTL_PORT_LINK_CFG_GET, raw) == 0) {
 				gswip_decode_link_buf(raw, pt);
 				g.gswip_ioctl_ok = true;
-				return;
+				return true;
 			}
 		}
 	}
@@ -2675,13 +3412,71 @@ static void parse_switch_port(int dev, int port_id, const char *name,
 		 "switch_cli dev=%d GSW_PORT_LINK_CFG_GET nPortId=%d 2>/dev/null",
 		 dev, port_id);
 	if (exec_cmd_buf(cmd, buf, sizeof(buf)) > 0) {
-		parse_int_after(buf, "eLink:", &elink);
+		answered = parse_int_after(buf, "eLink:", &elink);
 		parse_int_after(buf, "eSpeed:", &speed);
 		parse_int_after(buf, "eDuplex:", &duplex);
 	}
 	pt->up = (elink == 0);
 	pt->speed = pt->up ? speed : 0;
 	str_copy(pt->duplex, sizeof(pt->duplex), (duplex == 0) ? "Full" : "Half");
+	return answered;
+}
+
+/* Counts one drop each time a socket goes from link to no link. The first
+ * reading only primes the state: a cable missing at start-up is not a drop.
+ * Returns +1 on a drop, -1 when the link comes back, 0 otherwise. */
+static int port_flap_update(struct port_flap *f, bool up, time_t mono_now,
+			    time_t wall_now)
+{
+	int ret = 0;
+
+	if (!f->seen) {
+		f->seen = true;
+		f->last_up = up;
+		f->last_change = mono_now;
+		return 0;
+	}
+	if (f->last_up && !up) {
+		f->downs++;
+		f->last_down = wall_now;
+		ret = 1;
+	} else if (!f->last_up && up) {
+		ret = -1;
+	}
+	if (ret != 0)
+		f->last_change = mono_now;
+	f->last_up = up;
+	return ret;
+}
+
+/* Reads both RJ45 sockets and logs each cable drop and return. Called by the
+ * medium tick, and by the fast tick when the switch ioctl works (no fork), so
+ * a drop longer than about 2.5 s (10 s when nobody watches /pro/) is seen. */
+static void refresh_ports(void)
+{
+	static const int sw_dev[MAX_PORTS] = { 1, 0 };
+	static const int sw_port[MAX_PORTS] = { 15, 5 };
+	static const char *const sw_role[MAX_PORTS] = { "gswr", "gswl" };
+	time_t mono_now = mono_sec(), wall_now = time(NULL);
+
+	for (int i = 0; i < MAX_PORTS; i++) {
+		struct switch_port *pt = &g.ports[i];
+		char det[128];
+		int ch;
+
+		if (!parse_switch_port(sw_dev[i], sw_port[i], g.watch_if[i], sw_role[i], pt))
+			continue;
+		ch = port_flap_update(&g.port_flaps[i], pt->up, mono_now, wall_now);
+		if (ch > 0) {
+			snprintf(det, sizeof(det), "%.15s cable link lost (drop %u)",
+				 pt->name, g.port_flaps[i].downs);
+			record_live_event("link_down", "warn", det);
+		} else if (ch < 0) {
+			snprintf(det, sizeof(det), "%.15s cable link back, %d Mb/s %.7s",
+				 pt->name, pt->speed, pt->duplex);
+			record_live_event("link_up", "info", det);
+		}
+	}
 }
 
 static bool extract_pipe_field(const char *line, const char *eol, int target_idx,
@@ -2818,6 +3613,7 @@ static void collect_medium(void)
 	char *save = NULL;
 	struct radio_info cur;
 	bool in_cur = false;
+	int phy = -1;
 
 	/* ppacmd status */
 	if (g.cap_ppa &&
@@ -2856,11 +3652,12 @@ static void collect_medium(void)
 		parse_ppa_mpe_buf(mpe_sc, mpe_ac, &g.ppa);
 	}
 
+	if (g.owrt)
+		owrt_collect_offload();
+
 	/* Switch ports */
-	if (g.cap_gswip) {
-		parse_switch_port(1, 15, g.watch_if[0], "gswr", &g.ports[0]);
-		parse_switch_port(0, 5, g.watch_if[1], "gswl", &g.ports[1]);
-	}
+	if (g.cap_gswip || g.owrt)
+		refresh_ports();
 
 	/* Temp moved here from fast loop so fast tick stays zero-fork */
 	collect_temp();
@@ -2873,7 +3670,9 @@ static void collect_medium(void)
 		     line = strtok_r(NULL, "\n", &save)) {
 			const char *p = skip_ws(line);
 
-			if (strncmp(p, "Interface ", 10) == 0) {
+			if (strncmp(p, "phy#", 4) == 0) {
+				phy = atoi(p + 4);
+			} else if (strncmp(p, "Interface ", 10) == 0) {
 				if (in_cur && strcmp(cur.type, "AP") == 0 &&
 				    strncmp(cur.ssid, "dump_ssid", 9) != 0 &&
 				    g.n_radios < MAX_RADIOS)
@@ -2882,6 +3681,8 @@ static void collect_medium(void)
 				in_cur = true;
 				if (sscanf(p + 10, "%23s", cur.ifname) != 1)
 					in_cur = false;
+				str_copy(cur.dev, sizeof(cur.dev), cur.ifname);
+				cur.phy = phy;
 			} else if (in_cur) {
 				int ch = 0, freq = 0;
 				double txp = 0.0;
@@ -2928,13 +3729,24 @@ static void collect_medium(void)
 			g.radios[g.n_radios++] = cur;
 	}
 
+	if (g.owrt) {
+		owrt_map_wifi();
+		owrt_collect_temp();
+	}
 	for (int i = 0; i < g.n_radios; i++) {
 		char cmd[96];
 		char path[96];
 		int ns = 0;
 
 		snprintf(cmd, sizeof(cmd), "iw dev %s survey dump 2>/dev/null",
-			 g.radios[i].ifname);
+			 g.radios[i].dev);
+		if (g.owrt) {
+			if (exec_cmd_buf(cmd, buf, sizeof(buf)) > 0)
+				owrt_parse_survey(buf, &g.radios[i]);
+			g.radios[i].has_rxd = owrt_net_stat(g.radios[i].dev, "rx_dropped",
+							    &g.radios[i].rx_dropped);
+			continue;
+		}
 		if (exec_cmd_buf(cmd, buf, sizeof(buf)) > 0 &&
 		    parse_int_after(buf, "noise:", &ns)) {
 			g.radios[i].noise_dbm = ns;
@@ -3137,7 +3949,11 @@ static void collect_slow(void)
 
 	g.ssh_rl_drops = 0;
 	g.web_rl_drops = 0;
-	if (exec_cmd_buf("iptables -L i29_ratelimit -n -v -x 2>/dev/null",
+	if (g.owrt) {
+		if (exec_cmd_buf("nft list chain inet fw4 i29_ratelimit 2>/dev/null",
+				 buf, sizeof(buf)) > 0)
+			owrt_parse_nft_ratelimit(buf);
+	} else if (exec_cmd_buf("iptables -L i29_ratelimit -n -v -x 2>/dev/null",
 			 buf, sizeof(buf)) > 0) {
 		for (line = strtok_r(buf, "\n", &save); line;
 		     line = strtok_r(NULL, "\n", &save)) {
@@ -3161,6 +3977,11 @@ static void collect_slow(void)
 static void eval_health(void)
 {
 	int n = 0;
+
+	if (g.owrt) {
+		owrt_eval_health();
+		return;
+	}
 
 	g.chk_thermal_guard = g.services.thermal;
 	g.chk_temp_ok = (g.has_temp && g.temp_c < 95);
@@ -3223,10 +4044,8 @@ static void push_ring_history(time_t wall_now, time_t mono_now)
 	s->temp = g.has_temp ? (int16_t)g.temp_c : 0;
 	s->cpu = g.cpu_pct;
 	s->sta = (uint16_t)g.n_stations;
-	s->gw_ms_x10 = (g.gw_ping.ok && g.gw_ping.rtt_ms > 0.0) ?
-		(uint16_t)(g.gw_ping.rtt_ms * 10.0 + 0.5) : 0;
-	s->wan_ms_x10 = (g.wan_ping.ok && g.wan_ping.rtt_ms > 0.0) ?
-		(uint16_t)(g.wan_ping.rtt_ms * 10.0 + 0.5) : 0;
+	s->gw_ms_x10 = g.gw_ping.ok ? rtt_ms_x10(g.gw_ping.rtt_ms) : 0;
+	s->wan_ms_x10 = g.wan_ping.ok ? rtt_ms_x10(g.wan_ping.rtt_ms) : 0;
 	g.last_hist_ts = mono_now;
 }
 
@@ -3259,6 +4078,14 @@ static void fputs_prom_esc(FILE *f, const char *s)
 		else
 			fputc(*s, f);
 	}
+}
+
+static void fputs_prom_label(FILE *f, const char *name, const char *value)
+{
+	fputs(name, f);
+	fputc('"', f);
+	fputs_prom_esc(f, value);
+	fputc('"', f);
 }
 
 static void write_prom_file(void)
@@ -3356,15 +4183,29 @@ static void write_prom_file(void)
 	fputs("# HELP i29_switch_port_up Ethernet switch port link state (1=up, 0=down)\n"
 	      "# TYPE i29_switch_port_up gauge\n", f);
 	for (int i = 0; i < MAX_PORTS; i++) {
-		fprintf(f, "i29_switch_port_up{port=\"%s\",role=\"%s\"} %d\n",
-			g.ports[i].name, g.ports[i].role,
-			g.ports[i].up ? 1 : 0);
+		fputs("i29_switch_port_up{", f);
+		fputs_prom_label(f, "port=", g.ports[i].name);
+		fputc(',', f);
+		fputs_prom_label(f, "role=", g.ports[i].role);
+		fprintf(f, "} %d\n", g.ports[i].up ? 1 : 0);
 	}
 	fputs("# HELP i29_switch_port_speed_mbps Ethernet switch port negotiated speed in Mbps\n"
 	      "# TYPE i29_switch_port_speed_mbps gauge\n", f);
 	for (int i = 0; i < MAX_PORTS; i++) {
-		fprintf(f, "i29_switch_port_speed_mbps{port=\"%s\",role=\"%s\"} %d\n",
-			g.ports[i].name, g.ports[i].role, g.ports[i].speed);
+		fputs("i29_switch_port_speed_mbps{", f);
+		fputs_prom_label(f, "port=", g.ports[i].name);
+		fputc(',', f);
+		fputs_prom_label(f, "role=", g.ports[i].role);
+		fprintf(f, "} %d\n", g.ports[i].speed);
+	}
+	fputs("# HELP i29_switch_port_link_down_total Cable link drops seen on the port since i29prod started\n"
+	      "# TYPE i29_switch_port_link_down_total counter\n", f);
+	for (int i = 0; i < MAX_PORTS; i++) {
+		fputs("i29_switch_port_link_down_total{", f);
+		fputs_prom_label(f, "port=", g.ports[i].name);
+		fputc(',', f);
+		fputs_prom_label(f, "role=", g.ports[i].role);
+		fprintf(f, "} %u\n", g.port_flaps[i].downs);
 	}
 
 	for (int s = 0; s < g.n_stations; s++) {
@@ -3395,29 +4236,35 @@ static void write_prom_file(void)
 			fputs("# HELP i29_radio_channel_util_percent Radio channel utilization percentage\n"
 			      "# TYPE i29_radio_channel_util_percent gauge\n", f);
 			for (int r = 0; r < g.n_radios; r++) {
-				if (!g.radios[r].has_airtime)
+				if (!g.radios[r].has_airtime && !g.radios[r].has_load)
 					continue;
-				fprintf(f, "i29_radio_channel_util_percent{band=\"%s\",ifname=\"%s\"} %d\n",
-					g.radios[r].band, g.radios[r].ifname,
-					g.radios[r].channel_util_pct);
+				fputs("i29_radio_channel_util_percent{", f);
+				fputs_prom_label(f, "band=", g.radios[r].band);
+				fputc(',', f);
+				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
+				fprintf(f, "} %d\n", g.radios[r].channel_util_pct);
 			}
 			fputs("# HELP i29_radio_airtime_percent Radio total airtime percentage\n"
 			      "# TYPE i29_radio_airtime_percent gauge\n", f);
 			for (int r = 0; r < g.n_radios; r++) {
 				if (!g.radios[r].has_airtime)
 					continue;
-				fprintf(f, "i29_radio_airtime_percent{band=\"%s\",ifname=\"%s\"} %d\n",
-					g.radios[r].band, g.radios[r].ifname,
-					g.radios[r].airtime_pct);
+				fputs("i29_radio_airtime_percent{", f);
+				fputs_prom_label(f, "band=", g.radios[r].band);
+				fputc(',', f);
+				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
+				fprintf(f, "} %d\n", g.radios[r].airtime_pct);
 			}
 			fputs("# HELP i29_radio_airtime_efficiency_bps Radio airtime efficiency in bytes per second\n"
 			      "# TYPE i29_radio_airtime_efficiency_bps gauge\n", f);
 			for (int r = 0; r < g.n_radios; r++) {
 				if (!g.radios[r].has_airtime)
 					continue;
-				fprintf(f, "i29_radio_airtime_efficiency_bps{band=\"%s\",ifname=\"%s\"} %llu\n",
-					g.radios[r].band, g.radios[r].ifname,
-					(unsigned long long)g.radios[r].airtime_eff_bps);
+				fputs("i29_radio_airtime_efficiency_bps{", f);
+				fputs_prom_label(f, "band=", g.radios[r].band);
+				fputc(',', f);
+				fputs_prom_label(f, "ifname=", g.radios[r].ifname);
+				fprintf(f, "} %llu\n", (unsigned long long)g.radios[r].airtime_eff_bps);
 			}
 		}
 	}
@@ -3433,10 +4280,15 @@ static void write_prom_file(void)
 				      "# TYPE i29_wifi_station_signal_dbm gauge\n", f);
 				wrote_hdr = true;
 			}
-			fprintf(f, "i29_wifi_station_signal_dbm{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %d\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				g.stations[s].signal);
+			fputs("i29_wifi_station_signal_dbm{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %d\n", g.stations[s].signal);
 		}
 		for (int s = 0; s < g.n_stations; s++) {
 			if (!g.stations[s].has_airtime)
@@ -3446,34 +4298,54 @@ static void write_prom_file(void)
 				      "# TYPE i29_wifi_station_airtime_percent gauge\n", f);
 				wrote_sta_air = true;
 			}
-			fprintf(f, "i29_wifi_station_airtime_percent{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %d\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				g.stations[s].airtime_pct);
+			fputs("i29_wifi_station_airtime_percent{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %d\n", g.stations[s].airtime_pct);
 		}
 		fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
 		      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
-			fprintf(f, "i29_wifi_station_rx_bytes_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %llu\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				(unsigned long long)g.stations[s].rx_bytes);
+			fputs("i29_wifi_station_rx_bytes_total{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].rx_bytes);
 		}
 		fputs("# HELP i29_wifi_station_tx_bytes_total Station transmitted bytes\n"
 		      "# TYPE i29_wifi_station_tx_bytes_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
-			fprintf(f, "i29_wifi_station_tx_bytes_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %llu\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				(unsigned long long)g.stations[s].tx_bytes);
+			fputs("i29_wifi_station_tx_bytes_total{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].tx_bytes);
 		}
 		fputs("# HELP i29_wifi_station_tx_retries_total Station TX retry count\n"
 		      "# TYPE i29_wifi_station_tx_retries_total counter\n", f);
 		for (int s = 0; s < g.n_stations; s++) {
-			fprintf(f, "i29_wifi_station_tx_retries_total{band=\"%s\",ifname=\"%s\",mac=\"%s\",ip=\"%s\"} %u\n",
-				g.stations[s].band, g.stations[s].ifname,
-				g.stations[s].mac, g.stations[s].ip,
-				g.stations[s].tx_retries);
+			fputs("i29_wifi_station_tx_retries_total{", f);
+			fputs_prom_label(f, "band=", g.stations[s].band);
+			fputc(',', f);
+			fputs_prom_label(f, "ifname=", g.stations[s].ifname);
+			fputc(',', f);
+			fputs_prom_label(f, "mac=", g.stations[s].mac);
+			fputc(',', f);
+			fputs_prom_label(f, "ip=", g.stations[s].ip);
+			fprintf(f, "} %u\n", g.stations[s].tx_retries);
 		}
 	}
 
@@ -3482,18 +4354,18 @@ static void write_prom_file(void)
 	for (int i = 0; i < MAX_NETDEVS; i++) {
 		if (!g.netdevs[i].present)
 			continue;
-		fprintf(f, "i29_net_rx_bytes_total{iface=\"%s\"} %llu\n",
-			g.netdevs[i].name,
-			(unsigned long long)g.netdevs[i].rx_bytes);
+		fputs("i29_net_rx_bytes_total{", f);
+		fputs_prom_label(f, "iface=", g.netdevs[i].name);
+		fprintf(f, "} %llu\n", (unsigned long long)g.netdevs[i].rx_bytes);
 	}
 	fputs("# HELP i29_net_tx_bytes_total Network interface TX bytes\n"
 	      "# TYPE i29_net_tx_bytes_total counter\n", f);
 	for (int i = 0; i < MAX_NETDEVS; i++) {
 		if (!g.netdevs[i].present)
 			continue;
-		fprintf(f, "i29_net_tx_bytes_total{iface=\"%s\"} %llu\n",
-			g.netdevs[i].name,
-			(unsigned long long)g.netdevs[i].tx_bytes);
+		fputs("i29_net_tx_bytes_total{", f);
+		fputs_prom_label(f, "iface=", g.netdevs[i].name);
+		fprintf(f, "} %llu\n", (unsigned long long)g.netdevs[i].tx_bytes);
 	}
 
 	fprintf(f,
@@ -3607,6 +4479,8 @@ static void collect_fast(void)
 	collect_sys_metrics();
 	collect_leds_and_rollback();
 	collect_netdev_and_rmon(false);
+	if (g.owrt || (g.cap_gswip && g.gswip_ioctl_ok))
+		refresh_ports();
 	collect_stations();
 	eval_health();
 	push_ring_history(wall_now, mono_sec());
@@ -3662,6 +4536,9 @@ static void on_slow_timer(struct uloop_timeout *t)
 {
 	collect_slow();
 	eval_health();
+#if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
+	sniffers_maintain();
+#endif
 	uloop_timeout_set(t, SLOW_TICK_MS);
 }
 
@@ -3687,8 +4564,11 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	tbl = blobmsg_open_table(&b, "thermal");
 	if (g.has_temp) {
 		blobmsg_add_u32(&b, "temp_c", (uint32_t)g.temp_c);
-		blobmsg_add_u32(&b, "raw", (uint32_t)g.temp_raw);
+		if (!g.owrt)
+			blobmsg_add_u32(&b, "raw", (uint32_t)g.temp_raw);
 	}
+	if (g.has_soc_temp)
+		blobmsg_add_u32(&b, "soc_temp_c", (uint32_t)g.soc_temp_c);
 	if (g.has_rf24_temp)
 		blobmsg_add_u32(&b, "rf24_temp_c", (uint32_t)g.rf24_temp_c);
 	if (g.has_rf5_temp)
@@ -3715,6 +4595,8 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u8(&b, "mpe_accel", g.ppa.mpe_accel);
 	blobmsg_add_u32(&b, "hw_ratio_pct", (uint32_t)g.ppa.hw_ratio_pct);
 	blobmsg_add_u32(&b, "bridge_hw_pct", (uint32_t)g.ppa.bridge_hw_pct);
+	if (g.owrt)
+		blobmsg_add_string(&b, "backend", "flowtable");
 	blobmsg_close_table(&b, tbl);
 
 	/* ports */
@@ -3726,6 +4608,11 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u8(&b, "up", g.ports[i].up);
 		blobmsg_add_u32(&b, "speed", (uint32_t)g.ports[i].speed);
 		blobmsg_add_string(&b, "duplex", g.ports[i].duplex);
+		blobmsg_add_u32(&b, "flaps", g.port_flaps[i].downs);
+		blobmsg_add_u64(&b, "last_flap", (uint64_t)g.port_flaps[i].last_down);
+		if (g.port_flaps[i].seen)
+			blobmsg_add_u32(&b, "state_sec",
+					(uint32_t)(mono_sec() - g.port_flaps[i].last_change));
 		blobmsg_close_table(&b, sub);
 	}
 	blobmsg_close_array(&b, arr);
@@ -3758,6 +4645,9 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 			blobmsg_add_u32(&b, "channel_util_pct", (uint32_t)r->channel_util_pct);
 			blobmsg_add_u32(&b, "airtime_pct", (uint32_t)r->airtime_pct);
 			blobmsg_add_u64(&b, "airtime_eff_bps", r->airtime_eff_bps);
+		} else if (r->has_load) {
+			blobmsg_add_u32(&b, "channel_load_pct", (uint32_t)r->channel_load_pct);
+			blobmsg_add_u32(&b, "channel_util_pct", (uint32_t)r->channel_util_pct);
 		}
 		if (r->has_probes) {
 			blobmsg_add_u64(&b, "probe_resp_sent", r->probe_resp_sent);
@@ -3820,6 +4710,8 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u64(&b, "tx_bytes", g.netdevs[i].tx_bytes);
 		if (g.netdevs[i].hw_rmon) {
 			blobmsg_add_u8(&b, "hw_rmon", true);
+		}
+		if (g.netdevs[i].hw_rmon || g.netdevs[i].has_errs) {
 			blobmsg_add_u64(&b, "rx_fcs_err", g.netdevs[i].rx_fcs_err);
 			blobmsg_add_u64(&b, "rx_drops", g.netdevs[i].rx_drops);
 			blobmsg_add_u64(&b, "tx_drops", g.netdevs[i].tx_drops);
@@ -4058,6 +4950,7 @@ static int handle_get_stats(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u8(&b, "gswip_direct_ioctl", g.gswip_ioctl_ok);
 	blobmsg_add_u32(&b, "fast_forks",
 			g.nl_ready ? 0u : (uint32_t)(g.n_radios > 0 ? g.n_radios : 2));
+	blobmsg_add_string(&b, "platform", g.owrt ? "owrt" : "stock");
 	tbl = blobmsg_open_table(&b, "caps");
 	blobmsg_add_u8(&b, "mtlk", g.cap_mtlk);
 	blobmsg_add_u8(&b, "ppa", g.cap_ppa);
@@ -4179,8 +5072,7 @@ int main(void)
 
 	uloop_init();
 #if defined(__linux__) && !defined(I29PROD_UNIT_TEST)
-	arp_listener_init();
-	dhcp_listener_init();
+	sniffers_maintain();
 #endif
 
 	for (int retry = 0; retry < 15; retry++) {

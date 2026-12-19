@@ -1,0 +1,242 @@
+# MQTT 5 link to Home Assistant — specification (6.12 image)
+
+**Status: specification approved by the maintainer on 2026-12-17. Implemented on 2026-12-17 (daemon `src/i29-mqttd/`, rpcd methods, `/pro/` page, 6.12 package): proven on a PC against a real Mosquitto broker and ubusd (§11), not built by the 6.12 CI yet, never run on the router.** See §13 for what changed from the first draft.
+Written on 2026-12-17 from the maintainer's answers (three rounds of questions in the project thread). Proof level of everything below: *read* (repository and Home Assistant documentation), not emulated, not tested.
+
+## 1. Decisions of the maintainer (2026-12-17)
+
+| Topic | Decision |
+|---|---|
+| Target | OpenWrt / Linux **6.12 image only**. Nothing for the Tenda 4.9 system. |
+| Broker | Existing **Mosquitto add-on on the Home Assistant machine**. The i29 is a client only. |
+| Transport | MQTT **5.0**, TCP **1883** in clear on the LAN, dedicated account. TLS (8883) is a later option. |
+| Discovery | **Yes**: the i29 appears by itself in Home Assistant as one device with its entities. |
+| Data | System state, temperatures + thermal alert, wired ports (state, speed, throughput, cable drops), Wi-Fi per band and per SSID, per-client presence. |
+| Clients | **All** Wi-Fi clients become `device_tracker` entities, **merged with devices Home Assistant already knows** when possible (§5). |
+| Events | Yes, sent at once, **each kind can be switched on or off in `/pro/`**. |
+| Commands | Yes: LED, reboot, guest Wi-Fi, each radio, disconnect / block a client, config backup. **Each can be switched on or off in `/pro/`**; reboot and block are **off by default**. |
+| Firmware update entity | **No.** |
+| Form | Separate daemon **`i29-mqttd`**, that can be switched on or off. |
+| UI | A *Home Assistant* page in `/pro/`, premium quality, UniFi / Apple style (§9). |
+
+## 1b. The real hardware, and what it means for this daemon
+
+Measured on the maintainer's i29 (details and sources: [`HARDWARE_MAP.md`](HARDWARE_MAP.md), [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)).
+
+| Part | Real value | Consequence for `i29-mqttd` |
+|---|---|---|
+| SoC / CPU | Intel GRX350 (GRX500 family), MIPS interAptiv 2 cores × 2 threads, **800 MHz** (OPP 800 / 600 / 150 MHz), big-endian, `musl` soft-float, **no MIPS16** | Build `-march=mips32 -mno-mips16 -msoft-float` (6.12 toolchain). No busy loop: one `poll()` loop, work only on timers and events, target < 1 % CPU on average. |
+| RAM | **128 MiB physical** (measured 2026-12-16 by address aliasing; the 256 MiB guess was wrong), 121.7 MiB seen by Linux | Resident memory < 2 MiB; bounded queues (at most 200 pending messages while the broker is away, oldest measurements dropped first, events kept). |
+| Flash | **Winbond W25Q128, 16 MiB SPI NOR**, 64 KiB erase; on 6.12 `/overlay` ≈ 6.3 MiB after first install (CI, 2026-12-17) | **Never write to flash in the loop**: counters and queues live in RAM (`/tmp`); only `/etc/config/i29mqtt` is written, and only when the user saves the page. Budget < 100 KiB. |
+| Wi-Fi | **One** dual-band Intel WAVE600 chip (WAV654 class, `8086:09d0`) on two PCIe links; 2×2 2.4 GHz + 2×2 5 GHz, firmware gen6b | Two radios in Home Assistant (2.4 and 5 GHz) from one chip; clients and stations come from the 6.12 `hostapd` ubus objects. |
+| Temperatures | `wave600` hwmon (radios) and `grx500` hwmon (SoC); `i29-thermal` limits power at 105 / 110 °C (radios) | Sensors: radio(s) + SoC. Thermal binary sensor follows `i29-thermal`. |
+| Ethernet | 2 × GbE: **LAN0 (PoE in, 802.3at)** = `lan0`, **LAN1** = `lan1`, both in `br-lan` on 6.12 (access point, no WAN) | Port names in HA: "LAN0 (PoE)" and "LAN1". The maintainer's i29 is powered over LAN0 (injector): a short link drop there is reported (as the drops of 2026-12-16), but a loss of power can only show afterwards, as a `reboot` event. |
+| LEDs / button | green `gpio-451`, red `gpio-452` (active low); reset button `gpio-450` (GPIO1 input `0x16c00104` bit 2); Tenda factory reset after 8 s | The LED switch drives the existing `/pro/` LED setting (both LEDs). The button is not exposed to HA. |
+| Watchdogs | 3 hardware watchdogs, `wdt0` armed (30 s) by procd; reset cause in RCU `0x16000014` | The daemon never touches the watchdog. The reset cause, when read by the 6.12 stack, goes into the `reboot` event. |
+| Power | PoE 802.3at, 15.74 W max (datasheet) | No power sensor exists on the board: none is published. |
+
+## 2. Architecture
+
+```
+ i29 (6.12)                                             HA machine
+ ┌───────────────────────────────────────────┐          ┌──────────────────────┐
+ │ i29prod  (getFast/getStats, live events)  │          │ Mosquitto add-on     │
+ │ rpcd i29pro (LED, guest, radios, backup)  │◄─ubus──┐ │  (1883, ACL)         │
+ │ hostapd.* (clients, del_client, ACL)      │        │ │        ▲             │
+ │ hwmon wave600 (temperatures)              │        │ │        │ MQTT 3/5    │
+ │                                           │        │ │ Home Assistant MQTT  │
+ │ i29-mqttd ──libmosquitto (MQTT 5)─────────┼────────┼─┼──►  integration      │
+ │   ▲ uci /etc/config/i29mqtt               │        │ └──────────────────────┘
+ │   └─ /pro/ "Home Assistant" page (rpcd) ──┘────────┘
+ └───────────────────────────────────────────┘
+```
+
+- `i29-mqttd` is a small C daemon run by procd, linked to **`libmosquitto-nossl`** (MQTT 5 support: `MOSQ_OPT_PROTOCOL_VERSION = MQTT_PROTOCOL_V5`, `mosquitto_publish_v5`). It **collects nothing itself**: it reads what the stack already measures through ubus, so numbers in Home Assistant, `/pro/` and Prometheus stay the same.
+- It is separate from `i29prod` on purpose: a broker outage, a bad packet or a crash of the MQTT side never stops the metrics, the link-drop counter or the health guard. procd restarts it with back-off.
+- Home Assistant may talk MQTT 3.1.1 or 5 to the broker: Mosquitto translates, the choice on the i29 side is independent.
+- Off by default after install: nothing leaves the router until the user fills the broker form and switches it on.
+
+## 3. Configuration (`/etc/config/i29mqtt`)
+
+```
+config mqtt 'main'
+	option enabled '0'
+	option host ''               # HA machine address, typed in /pro/
+	option port '1883'
+	option username 'i29'
+	option password ''           # never logged, never sent back to the browser
+	option client_id ''          # default: i29-<last 6 hex of the LAN MAC>
+	option base_topic 'i29'
+	option discovery_prefix 'homeassistant'
+	option interval_fast '30'    # seconds, measurements
+	option interval_slow '300'   # seconds, slow facts
+	option trackers 'all'        # all | allowlist | off
+	option consider_home '180'   # seconds before a client is "away"
+
+config events 'events'           # one switch per event kind (§7)
+	option client_join '1'
+	option client_leave '1'
+	option unknown_client '1'
+	option link_down '1'
+	option link_up '1'
+	option thermal '1'
+	option reboot '1'
+	option gateway_flap '1'
+
+config commands 'commands'       # one switch per command (§8)
+	option led '1'
+	option guest_wifi '1'
+	option radio_24 '1'
+	option radio_5 '1'
+	option client_disconnect '1'
+	option client_block '0'
+	option config_backup '1'
+	option reboot '0'
+```
+
+- File mode `600`, owner root. The password is write-only in the UI (the field shows "set" / "not set").
+- **No secret in Git**: tests use a throw-away broker with a generated password.
+- Broker side (documented for the user, not automated): one Mosquitto login `i29`, ACL `readwrite i29/#` and `write homeassistant/#` (plus `read homeassistant/status` to see HA restarts).
+
+## 4. Topics and MQTT 5 use
+
+`<id>` = `i29_<LAN MAC without colons>`, stable across reboots and reinstalls.
+
+| Topic | Direction | Retained | Content |
+|---|---|---|---|
+| `i29/<id>/availability` | out | yes | `online` / `offline` (offline = **Will**, and sent on clean stop) |
+| `i29/<id>/state` | out | no | JSON, every `interval_fast` (§6.1-6.4) |
+| `i29/<id>/info` | out | yes | JSON, at start and every `interval_slow` |
+| `i29/<id>/client/<mac>` | out | yes | `home` / `not_home` + attributes JSON on `.../attr` |
+| `i29/<id>/event` | out | no | JSON `{"event_type": "...", ...}` (§7) |
+| `i29/<id>/cmd/<name>` | in | no | command payload (§8) |
+| `i29/<id>/cmd/<name>/result` | out | no | `{"ok": true}` or `{"ok": false, "error": "..."}` |
+| `homeassistant/device/<id>/config` | out | yes | device discovery (all router entities in one payload) |
+| `homeassistant/device_tracker/<id>_<mac>/config` | out | yes | one per client (§5) |
+| `homeassistant/status` | in | — | on `online`, republish discovery and current state |
+
+MQTT 5 features used (the reason to require 5 rather than 3.1.1):
+- **Message expiry interval** on `state` (90 s) and `event` (300 s): a stale value is dropped by the broker instead of being delivered late after an outage.
+- **Response topic + correlation data** on commands: if Home Assistant (or a script) sets them, the result goes there; otherwise to `.../result`.
+- **Session expiry** 0 (clean) and **reason codes** logged in `/pro/` on refusal (bad password, ACL).
+- **User property** `fw=<image version>` on `info`, for debugging only.
+
+Retained discovery uses **device discovery** (`homeassistant/device/<id>/config`, one payload with all components, Home Assistant 2024.12 and later), so a firmware update that adds a sensor is one message. Removing the integration in `/pro/` publishes empty retained payloads, which deletes the entities in Home Assistant.
+
+## 5. Wi-Fi clients and merging with known devices
+
+- Each associated client becomes a `device_tracker` with `source_type: router`, state `home` / `not_home`. Attributes: IP, hostname (DHCP lease), SSID, band, RSSI, link rate, connected since.
+- `not_home` only after `consider_home` seconds without the client, so a roam between bands or a short drop does not flap.
+- **Merging**: each tracker's discovery carries `"device": {"connections": [["mac", "<mac>"]]}`. Home Assistant attaches the entity to an **existing device that already declares the same MAC** (ESPHome, Shelly, many Wi-Fi bulbs and plugs, the router integrations…), and creates a new device only when none matches.
+  Honest limits: phones and computers use a **private (random) MAC** per SSID; the HA Companion app does not declare the Wi-Fi MAC. Those clients appear as new devices; the user can then assign the tracker to the right person. `/pro/` shows which clients were merged and which were not.
+- `trackers = allowlist` publishes only MACs ticked in `/pro/`; `off` publishes none and removes the old ones.
+
+## 6. Data (sources and names)
+
+### 6.1 Router state (`interval_fast`)
+uptime, CPU load %, CPU frequency (when the 6.12 cpufreq work lands), free RAM, `/overlay` free space, health flag (from the health guard), gateway latency. Source: `i29prod getFast`.
+
+### 6.2 Temperatures
+WAVE600 radios (`wave600` hwmon) and SoC (`grx500` hwmon), `°C`, `device_class: temperature`. Binary sensor *thermal limit active* when `i29-thermal` lowers the transmit power (105 / 110 °C). Source: hwmon + `i29-thermal` state.
+
+### 6.3 Wired ports (`lan0`, `lan1`)
+link up/down (binary sensor, connectivity), negotiated speed and duplex, RX/TX throughput (bit/s), cable drops since start, last drop time. Source: `i29prod` (`ports[].flaps/last_flap/state_sec`, counters).
+
+### 6.4 Wi-Fi
+per radio: channel, width, transmit power, on/off; per band and per SSID: number of clients; guest network on/off. Source: `i29pro` rpcd + `hostapd.*` ubus.
+
+### 6.5 Slow facts (`info`, `interval_slow`, retained)
+image version, kernel, LAN MAC, IP, model, last reboot cause (RCU register, when read on 6.12), `/overlay` total. Shown as the Home Assistant device page (`sw_version`, `hw_version`, `configuration_url` = `/pro/`).
+
+Rough entity count for the router itself: about 30 (plus one tracker per client).
+
+## 7. Events
+
+Home Assistant **`event` entity** (MQTT `event` platform) on `i29/<id>/event`, `event_types` as below. Each kind has its own switch in `/pro/`. Most come straight from the live events `i29prod` already records.
+
+| `event_type` | Source | Payload extras |
+|---|---|---|
+| `client_join` / `client_leave` | `i29prod` `sta_join` / `sta_leave` | mac, hostname, ssid, band |
+| `unknown_client` | health guard Mini-IDS (MAC not in the known list of `/pro/`) | mac, ssid |
+| `link_down` / `link_up` | `i29prod` | port, speed, drops |
+| `thermal` | `i29-thermal` | radio, °C, power limit |
+| `reboot` | first publish after start | cause, uptime before (if known) |
+| `gateway_flap` | `i29prod` `gw_flap` | latency |
+
+## 8. Commands
+
+| Command | HA entity | Payload | Calls | Default |
+|---|---|---|---|---|
+| `led` | switch | `ON`/`OFF` | `i29pro haCommand` → `setLed` | on |
+| `guest_wifi` | switch | `ON`/`OFF` | `i29pro haCommand` → uci `radio0_1`/`radio1_1` + `wifi reload` | on |
+| `radio_24`, `radio_5` | switch | `ON`/`OFF` | `i29pro haCommand` → uci `radio0`/`radio1` + `wifi reload` | on |
+| `client_disconnect` | button per tracked client | `PRESS` | `i29pro haCommand` → `kickStation` | on |
+| `client_block` | switch per tracked client | `ON`/`OFF` | `i29pro haCommand` → paused MACs (pause / resume) | **off** |
+| `config_backup` | button | `PRESS` | `i29pro haCommand` → `i29-cfgbackup save` | on |
+| `reboot` | button (`device_class: restart`) | `PRESS` | `i29pro haCommand` → `rebootSystem` | **off** |
+
+Safety rules:
+- A command switched off in `/pro/` is **not published in discovery** and is refused if received anyway (`{"ok": false, "error": "disabled"}`).
+- At most one command per second; `reboot` at most once per 10 min; a radio cannot be switched off if it would leave **no** radio on.
+- Every command (accepted or refused) is logged in the `/pro/` journal with its source client id.
+- Discovery payloads of switches carry `optimistic: false`: the state shown in HA is the one the router reports after applying, not the one requested.
+
+## 9. `/pro/` page "Home Assistant"
+
+Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-14 UI audit (no stacked tables on desktop, sub-tabs instead of long pages).
+
+- **Header card**: big status pill (Connected / Connecting / Refused: reason code in plain words / Off), broker address, time since connected, messages sent, last publish, round-trip of a ping message. One master switch.
+- **Broker sheet**: address, port, login, password (write-only), client id; *Test connection* button with result in place (no page reload).
+- **Sub-tabs**: *Data* (groups with one switch each and the interval), *Clients* (all / allowlist / off, list of clients with "merged in HA" or "new device" badge, tick boxes for the allowlist), *Events* (one switch per kind with a sample payload), *Commands* (one switch each; reboot and block show a warning line).
+- **Live view**: the last 20 published topics with a size and a timestamp, collapsible; *Republish discovery* and *Remove from Home Assistant* (with confirmation) buttons.
+- Light / dark from the existing theme, mobile layout tested at 390 px, French and English strings in `i18n.js`.
+- Backed by new rpcd methods `getMqtt`, `setMqtt`, `testMqtt`, `mqttAction` (republish / remove), restricted by the existing ACL.
+
+## 10. Size and packaging
+
+- New packages: `libmosquitto-nossl` (OpenWrt "packages" feed) + `i29-mqttd` (`research/kernel-6.12/mqttd/`: Makefile, procd init, default `/etc/config/i29mqtt` with `enabled 0`, mode 600), copied by `port/apply.sh`, in `DEVICE_PACKAGES` of both 6.12 images. Page and rpcd methods in `luci-app-i29-pro`.
+- The init script only starts the daemon under procd when `i29mqtt.main.enabled` is 1; otherwise it runs it once so that `/tmp/i29-mqttd.status` says "off" for `/pro/`. `setMqtt` restarts the service.
+- Budget: **under 100 KiB on `/overlay`** for the three together, to be measured by the CI like PR 25 (table of package sizes) before merge. RAM target: under 2 MiB resident.
+
+## 11. Tests (before anything reaches the router)
+
+1. **Done**: `make -C src/i29-mqttd check`, unit tests of the core (discovery, state, trackers, events, command checks) under ASan/UBSan. `tests/test_rpcd_mqtt.lua`: rpcd methods (validation, password never returned, command switches re-checked). CI job `mqttd` and `validate`.
+2. **Done, on a PC (not Docker)**: `tests/integration/mqttd_it.sh`, real Mosquitto 2.0 with login + ACL and a real ubusd with fake `i29prod`/`i29pro` objects (`tests/integration/mqttd/fake_ubus.c`): connect, Will, retained discovery, `homeassistant/status` republish, commands enabled / disabled / retained, MQTT 5 expiry and response topic, `-T` test, SIGUSR1 / SIGUSR2. Also run under ASan with no report.
+3. Discovery payloads loaded into a throw-away Home Assistant container; check entity count, device merge by MAC, removal.
+4. Fuzz of the command parser (`tests/fuzz/`).
+5. Only then, a RAM trial on the i29 with the usual auto-revert, with the maintainer's go-ahead.
+
+## 12. Out of scope (for now)
+
+TLS and client certificates (later option), firmware update from Home Assistant (refused), anything on the Tenda 4.9 system, a bridge to the NAS broker.
+
+## 13. Implementation notes (2026-12-17)
+
+What the code does where the first draft was vague or different:
+
+- **Events are found by comparing snapshots** of `i29prod getFast` and `i29pro haState` every 5 s (no ubus subscription yet), so an event can arrive up to 5 s late. `unknown_client` compares with `/etc/i29pro_known_macs`; `thermal` fires at 105 °C (10 °C under the passive trip).
+- **Commands go through one rpcd method, `i29pro haCommand`**, which checks the `/pro/` switches again before acting and writes the `/pro/` journal. HA commands do **not** arm the 60 s config guard of `/pro/`: they are single, small changes.
+- **Response topics must be under the base topic** (`i29/...`): the ACL of the HA account only lets the router write there. Replies without a response topic go to `<command topic>/result`.
+- Commands are subscribed with *no local* and *retain as published*; a retained or empty command is ignored, so a stale retained `reboot` can never fire at connect.
+- While the broker is unreachable, up to 50 events wait in memory (with their 5 min expiry); measurements are not queued.
+- Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
+- The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
+
+## 14. On the stock Tenda system (maintainer decision, 2026-12-18)
+
+The maintainer chose to run the link on the current system too (Tenda's 4.9 kernel with the Pro stack), so that Home
+Assistant gets the router before the 6.12 image boots. Same source, same `/pro/` page and rpcd methods (they already
+handle both systems):
+
+- `tools/build_mqttd_stock.sh` builds **one static binary** with the OpenWrt 19.07.1 SDK (musl 1.1.24, zero MIPS16,
+  checked on every symbol of libc too): libmosquitto 2.0.23 without TLS or threads, json-c, libubox, libubus and libuci are
+  linked in, so it needs no library of the router. CI job `build-i29-mqttd-stock`, artifact `i29-mqttd-stock-mips_mips32`.
+- `config_backup` has no backend on the stock system (`i29-cfgbackup` is 6.12 only): the command answers
+  `{"ok": false, "error": "no settings backup on this image"}`.
+- **Part of the Pro stack** (maintainer, 2026-12-18): `i29-mqttd_<ver>_mips_mips32.ipk` (binary + init script, no config
+  file so that an upgrade never erases the user's settings) is built with the Pro packages and goes into the upgrade
+  bundle; `deploy_pro_stack.sh` installs `bin/i29-mqttd` when present, and `overlay_guard.sh` counts it. MIPS build of
+  2026-12-18: 277,036 B uncompressed, static, no MIPS16.
+- While the serial console does not work, the link runs **in RAM only** (`tools/ram_trial.sh` block 7,
+  [NO_UART_TESTS.md test 8](NO_UART_TESTS.md#test-8-mqtt-link-to-home-assistant-in-ram)); a restart removes it.
+

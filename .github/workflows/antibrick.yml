@@ -1,0 +1,84 @@
+name: Boot guard (Linux 6.12 research, real U-Boot in an emulator)
+
+# research/kernel-6.12/antibrick: builds the guard, runs it under the i29's own U-Boot in an emulator,
+# and tests the scripts and the flash layout. No hardware, nothing shipped.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/audit-p0]
+    paths:
+      - 'research/kernel-6.12/antibrick/**'
+      - 'research/kernel-6.12/*.dts'
+      - 'research/kernel-6.12/*.mk'
+      - 'research/kernel-6.12/port/**'
+      - 'research/kernel-6.12/pro/**'
+      - 'research/kernel-6.12/soc/**'
+      - 'tools/emu_uboot*.py'
+      - 'tools/tenda_restore.py'
+      - 'tests/test_tenda_restore.py'
+      - 'docs/UART_RAM_BOOT.md'
+      - '.github/workflows/antibrick.yml'
+  pull_request:
+    branches: [fix/audit-p0]
+    paths:
+      - 'research/kernel-6.12/antibrick/**'
+      - 'research/kernel-6.12/*.dts'
+      - 'research/kernel-6.12/*.mk'
+      - 'research/kernel-6.12/port/**'
+      - 'research/kernel-6.12/pro/**'
+      - 'research/kernel-6.12/soc/**'
+      - 'tools/emu_uboot*.py'
+      - 'tools/tenda_restore.py'
+      - 'tests/test_tenda_restore.py'
+      - 'docs/UART_RAM_BOOT.md'
+      - '.github/workflows/antibrick.yml'
+
+# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
+# do not touch each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the MIPS compiler and the emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mips-linux-gnu busybox shellcheck python3-venv
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install unicorn==2.0.1.post1 setuptools==75.6.0
+      - name: Build, then test the guard, the scripts and the layout
+        working-directory: research/kernel-6.12/antibrick
+        run: |
+          python3 test_layout.py
+          python3 ../soc/test_grx500_wdt.py
+          python3 ../soc/test_grx500_cpufreq.py
+          shellcheck -S warning -e SC2154,SC3043 i29-state i29-cfgbackup build.sh rescue/init rescue/udhcpc.sh rescue/net.sh rescue/i29-flash rescue/build-root.sh rescue/build-userspace.sh rescue/build.sh rescue/build-malta.sh install/build.sh
+          shellcheck -S warning -e SC2154,SC3043 ../port/apply.sh ../pro/stage.sh
+          shellcheck -s sh -S warning -e SC2034 main/platform.sh main/i29-confirm.init main/i29-cfgbackup.init main/10-i29-cfgbackup.uci-defaults   # sourced by sysupgrade and rc.common
+          sh build.sh "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/venv/bin/python" test_guard.py "$RUNNER_TEMP/out/guard.img"
+          "$RUNNER_TEMP/venv/bin/python" test_scripts.py "$RUNNER_TEMP/out/guard.img"
+          python3 test_cfgbackup.py
+      - name: Serial console session of docs/UART_RAM_BOOT.md, typed into the real U-Boot
+        run: timeout 1500 "$RUNNER_TEMP/venv/bin/python" tools/emu_uboot_ramboot.py
+      - name: Tenda's firmware sent back by cable (tools/tenda_restore.py), with faults on the cable
+        run: timeout 1200 "$RUNNER_TEMP/venv/bin/python" tests/test_tenda_restore.py
+      - name: First installation, with power cuts
+        working-directory: research/kernel-6.12/antibrick
+        run: |
+          sh install/build.sh "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/venv/bin/python" test_install.py "$RUNNER_TEMP/out/guard.img"
+      - name: Way back to Tenda's system, from each state of the flash
+        working-directory: research/kernel-6.12/antibrick
+        run: timeout 1200 "$RUNNER_TEMP/venv/bin/python" test_way_back.py "$RUNNER_TEMP/out/guard.img"

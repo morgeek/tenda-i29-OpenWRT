@@ -1,0 +1,14 @@
+ls: /proc/config.gz: No such file or directory
+modules_disabled=0
+kptr_restrict=0
+dmesg_restrict=1
+randomize_va_space=2
+kexec_syms=2
+6006c860 W sys_kexec_load
+ls: /dev/kmem: No such file or directory
+crw-------    1 root     root        1,   1 Jan  1  1970 /dev/mem
+crw-------    1 root     root        1,   4 Jan  1  1970 /dev/port
+0
+/sys/class/watchdog/watchdog0: Hardware Watchdog for GRX500 timeout=30 state=active nowayout=0 bootstatus=0
+/sys/class/watchdog/watchdog1: Hardware Watchdog for GRX500 timeout=3 state=inactive nowayout=0 bootstatus=0
+/sys/class/watchdog/watchdog2: Hardware Watchdog for GRX500 timeout=3 state=inactive nowayout=0 bootstatus=0

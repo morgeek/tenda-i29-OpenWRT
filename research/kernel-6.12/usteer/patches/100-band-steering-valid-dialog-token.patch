@@ -1,0 +1,20 @@
+ubus: send band steering requests with a valid dialog token
+
+IEEE 802.11 asks for a nonzero dialog token in a BSS Transition Management
+Request. wpa_supplicant, so Linux and Android clients, drops a request with
+token 0 without an answer: band steering never moved them. The roaming
+requests of usteer already use 1.
+
+Found on mac80211_hwsim by tests/vm/wifi612_vm.py.
+
+--- a/ubus.c
++++ b/ubus.c
+@@ -700,7 +700,7 @@ int usteer_ubus_band_steering_request(st
+ 
+ 	blob_buf_init(&b, 0);
+ 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
+-	blobmsg_add_u32(&b, "dialog_token", 0);
++	blobmsg_add_u32(&b, "dialog_token", 1);
+ 	blobmsg_add_u8(&b, "disassociation_imminent", false);
+ 	blobmsg_add_u8(&b, "abridged", false);
+ 	blobmsg_add_u32(&b, "validity_period", 100);

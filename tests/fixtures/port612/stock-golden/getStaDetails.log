@@ -1,0 +1,3 @@
+hostapd_cli -i wlan2.1 sta_measurements wlan2.1 02:00:00:00:00:11
+hostapd_cli -i wlan2.1 get_sta_he_caps 02:00:00:00:00:11
+hostapd_cli -i wlan2.1 get_he_phy_channel_width_set 02:00:00:00:00:11

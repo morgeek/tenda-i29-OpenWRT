@@ -1,0 +1,13 @@
+# sha256 of the files as committed
+c54d49e3065fce3297241587eac21dac55a678317dec936a39538b285d2a333a  i29.dtb
+b73429de9a51c2d5dbfea75162a032ce4cccea0a2a8d67b6968c9ea463d32117  mtd1.bin
+b5d36823df1810112e57d98e6c4e501deba2b85d2306b361829080b5c9f27cda  mtd2.bin
+4605b47b254f6013f1d648f281e95b77609300a5972c18ef5091f47333067bb8  mtd3.bin
+81a85a57f228a37e7320c39d99750b846688406bf2bc12fe008744148ef76162  syms.json
+e7c347a6dab801f339a227f1d7a25934c78ebcd235079adc839f3119c8546480  uboot_full.dis
+fa781d9f63621b42718c22784be87b85d1238df58ffd4d53bacee05d1209d632  uboot_main.bin
+
+# ORIGINAL (unredacted) dumps read from the device on 2026-12-14, for reference
+b73429de9a51c2d5dbfea75162a032ce4cccea0a2a8d67b6968c9ea463d32117  mtd1.bin (identical to the committed file)
+d5c3617f5ea9844555579d465b6253f318baf250e764435d639f84a9d90bfb0c  mtd2.bin (original, before redaction)
+21523f5a6f296e61c8c6bdfa16540f3c82d98d0799f75fa69a42fda03eb0c258  mtd3.bin (original, before redaction)

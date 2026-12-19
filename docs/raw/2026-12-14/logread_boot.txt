@@ -1,0 +1,1251 @@
+41.50 77.78
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.934830] [cbm] { dma_port_enable : 4334 }15 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.939639] [cbm] { reserved_ports_highest : 4860 }16 16 10 26
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.945420] [cbm] { dma_port_enable : 4334 }16 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.950224] [cbm] { reserved_ports_highest : 4860 }17 17 11 27
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.956010] [cbm] { dma_port_enable : 4334 }17 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.960819] [cbm] { reserved_ports_highest : 4860 }18 18 -16 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.966600] [cbm] { dma_port_enable : 4334 }18 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.971421] [cbm] { reserved_ports_highest : 4860 }19 19 12 28
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.977190] [cbm] { dma_port_enable : 4334 }19 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.981999] [cbm] { reserved_ports_highest : 4860 }20 20 13 29
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.987780] [cbm] { dma_port_enable : 4334 }20 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.992582] [cbm] { init_special_ports : 4867 }20
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    0.997241] [cbm] { cbm_add_to_list : 261 }1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.001524] [cbm] { reserved_ports_highest : 4860 }21 21 14 30
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.007311] [cbm] { dma_port_enable : 4334 }21 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.012112] [cbm] { init_special_ports : 4867 }21
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.016771] [cbm] { cbm_add_to_list : 261 }1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.021049] [cbm] { reserved_ports_highest : 4860 }22 22 25 41
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.026842] [cbm] { dma_port_enable : 4334 }22 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.031645] [cbm] { reserved_ports_highest : 4860 }23 23 15 31
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.037431] [cbm] { init_cbm_dqm_ldma_port : 1129 }23
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.042507] [cbm] { reserved_ports_highest : 4860 }5 5 21 37
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.048132] [cbm] { init_cbm_dqm_scpu_port : 1110 }5
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.053293] [cbm] { reserved_ports_highest : 4860 }4 4 16 32
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.058715] [cbm] { init_cbm_dqm_cpu_port : 1096 }4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.063569] [cbm] { assign_port_from_DT : 467 }0x8 4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.068525] [cbm] { reserved_ports_highest : 4860 }24 24 22 38
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.074321] [cbm] { init_cbm_dqm_cpu_port : 1096 }24
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.079303] [cbm] { assign_port_from_DT : 467 }0x8 24
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.084306] [cbm] { reserved_ports_highest : 4860 }25 25 23 39
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.090137] [cbm] { init_cbm_dqm_cpu_port : 1096 }25
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.095078] [cbm] { assign_port_from_DT : 467 }0x8 25
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.100126] [cbm] { reserved_ports_highest : 4860 }26 26 24 40
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.105918] [cbm] { init_cbm_dqm_cpu_port : 1096 }26
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.110894] [cbm] { assign_port_from_DT : 467 }0x8 26
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.115901] [cbm] { init_cbm_eqm_cpu_port : 959 }0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.120696] [cbm] { init_cbm_eqm_cpu_port : 959 }1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.125448] [cbm] { init_cbm_eqm_cpu_port : 959 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.130239] [cbm] { init_cbm_eqm_cpu_port : 959 }3
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.134998] [cbm] { dma_port_enable : 4334 }5 0x1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.139711] [cbm] { dma_port_enable : 4334 }5 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.144373] [cbm] { dma_port_enable : 4334 }6 0x1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.149077] [cbm] { dma_port_enable : 4334 }6 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.153748] [cbm] { dma_port_enable : 4334 }7 0x1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.158457] [cbm] { dma_port_enable : 4334 }7 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.163122] [cbm] { dma_port_enable : 4334 }8 0x1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.167809] [cbm] { dma_port_enable : 4334 }8 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.172518] [cbm] { dma_toe_port_enable : 4361 }9 0x1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.177532] [cbm] { dma_vrx318_port_enable : 4374 }15 0x1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.182942] [cbm] { init_cbm_dqm_cpu_port : 1096 }0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.187772] [cbm] { init_cbm_dqm_cpu_port : 1096 }1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.192650] [cbm] { init_cbm_dqm_cpu_port : 1096 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.197499] Load spreader init successfully
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.201787] [cbm] { cbm_xrx500_probe : 5455 }CBM Clock: 0Hz
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.207216] [cbm] { cbm_xrx500_probe : 5457 }EQM delay Enabled
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.213052] [cbm] { igp_delay_set : 4461 }port0 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.218263] [cbm] { igp_delay_set : 4461 }port1 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.223449] [cbm] { igp_delay_set : 4461 }port2 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.228674] [cbm] { igp_delay_set : 4461 }port3 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.233865] [cbm] { igp_delay_set : 4461 }port4 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.239101] [cbm] { igp_delay_set : 4461 }port5 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.244281] [cbm] { igp_delay_set : 4461 }port6 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.249507] [cbm] { igp_delay_set : 4461 }port7 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.254698] [cbm] { igp_delay_set : 4461 }port8 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.259928] [cbm] { igp_delay_set : 4461 }port9 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.265114] [cbm] { igp_delay_set : 4461 }port10 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.270426] [cbm] { igp_delay_set : 4461 }port11 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.275704] [cbm] { igp_delay_set : 4461 }port12 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.281021] [cbm] { igp_delay_set : 4461 }port13 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.286294] [cbm] { igp_delay_set : 4461 }port14 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.291606] [cbm] { igp_delay_set : 4461 }port15 delay16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.296887] [cbm] { enqueue_dma_port_init : 4239 }5 0x2 2 0 30
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.302744] [cbm] { enqueue_dma_port_init : 4239 }5 0x1 2 14 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.308540] [cbm] { enqueue_dma_port_init : 4239 }6 0x2 2 0 31
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.314339] [cbm] { enqueue_dma_port_init : 4239 }6 0x1 2 15 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.320177] [cbm] { enqueue_dma_port_init : 4239 }7 0x2 1 0 6
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.325883] [cbm] { enqueue_dma_port_init : 4239 }7 0x1 1 0 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.331628] [cbm] { enqueue_dma_port_init : 4239 }8 0x2 1 0 11
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.337428] [cbm] { enqueue_dma_port_init : 4239 }8 0x1 1 5 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.343177] [cbm] { cbm_xrx500_probe : 5498 }CBM: Init Done !!
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    1.390228] intel-sso-gpio 16d00000.ssogpio: sso_register_shift_clk: Invalid freq -1
+Fri Dec 31 17:00:07 1999 kern.alert kernel: [    1.398779] try to register spd_mon driver
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.401420] spdmon 16080110.speedm: base address: 0xb6080110
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.406962] spdmon 16080110.speedm: PHY base address: 0x16080110
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.413282] spdmon 16080110.speedm: spd_mon driver : init done !!
+Fri Dec 31 17:00:07 1999 kern.alert kernel: [    1.421291] spd_mon driver registered
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.424988] clocksource: Switched to clocksource gptc
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.430924] NET: Registered protocol family 2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.434740] TCP established hash table entries: 1024 (order: 0, 4096 bytes)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.440900] TCP bind hash table entries: 1024 (order: 1, 8192 bytes)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.447143] TCP: Hash tables configured (established 1024 bind 1024)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.453530] UDP hash table entries: 256 (order: 1, 8192 bytes)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.459311] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.465803] NET: Registered protocol family 1
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.469882] PCI: CLS 0 bytes, default 32
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    1.472314] Crashlog allocated RAM at address 0x27fe0000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.477481] workingset: timestamp_bits=14 max_order=15 bucket_order=1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.490876] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.495333] jffs2: version 2.2 (NAND) (LZMA) (RTIME) (CMODE_PRIORITY) (c) 2001-2006 Red Hat, Inc.
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.511060] io scheduler noop registered
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.513520] io scheduler deadline registered (default)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.519471] intel-pcie-slim-phy 18500000.pciephy: PCIe slim phy[0] init success!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.526578] intel-pcie-slim-phy 18000000.pciephy: PCIe slim phy[1] init success!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.654980] OF: PCI: host bridge /pcie@18900000 ranges:
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.658772] OF: PCI:   MEM 0xb8000000..0xbaffffff -> 0xb8000000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.664654] OF: PCI:    IO 0xbb800000..0xbb80ffff -> 0xbb800000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.672755] intel-pcie-slim-phy 18500000.pciephy: PCIe LCPLL SSC Mode Enabled
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.925099] intel-pcie 18900000.pcie: PCI host bridge to bus 0000:00
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.929984] pci_bus 0000:00: root bus resource [bus 00-08]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.935476] pci_bus 0000:00: root bus resource [mem 0xb8000000-0xbaffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.942301] pci_bus 0000:00: root bus resource [io  0xbb800000-0xbb80ffff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.949221] pci 0000:00:00.0: [1bef:0030] type 01 class 0x060400
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.949351] pci 0000:00:00.0: supports D1 D2
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.949361] pci 0000:00:00.0: PME# supported from D0 D1 D3hot D3cold
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.949610] pci 0000:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.957361] pci 0000:01:00.0: [8086:09d0] type 00 class 0x0d8000
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.957402] pci 0000:01:00.0: reg 0x10: [mem 0x00000000-0x01ffffff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.957583] pci 0000:01:00.0: supports D1 D2
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.957592] pci 0000:01:00.0: PME# supported from D0 D1 D3hot D3cold
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.957773] pci 0000:00:00.0: PCI bridge to [bus 01-08]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.962356] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.962368] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.962379] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff pref]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    1.962394] pci_bus 0000:01: busn_res: [bus 01-08] end is updated to 01
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.962615] pci 0000:00:00.0: BAR 8: assigned [mem 0xb8000000-0xb9ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.969167] pci 0000:00:00.0: BAR 9: assigned [mem 0xba000000-0xba0fffff pref]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.976349] pci 0000:00:00.0: BAR 7: assigned [io  0xbb800000-0xbb800fff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.983104] pci 0000:01:00.0: BAR 0: assigned [mem 0xb8000000-0xb9ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.989897] pci 0000:00:00.0: PCI bridge to [bus 01]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    1.994825] pci 0000:00:00.0:   bridge window [io  0xbb800000-0xbb800fff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.001611] pci 0000:00:00.0:   bridge window [mem 0xb8000000-0xb9ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.008376] pci 0000:00:00.0:   bridge window [mem 0xba000000-0xba0fffff pref]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.015602] pci 0000:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.024002] pci 0000:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.032495] intel-pcie 18900000.pcie: Intel AXI PCIe Root Complex Port 0 Init Done
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.164974] OF: PCI: host bridge /pcie@18400000 ranges:
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.168747] OF: PCI:   MEM 0xb4000000..0xb6ffffff -> 0xb4000000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.174637] OF: PCI:    IO 0xb7800000..0xb780ffff -> 0xb7800000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.181587] intel-pcie-slim-phy 18000000.pciephy: SSC has been enabled, count: 2!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.406039] intel-pcie 18400000.pcie: PCI host bridge to bus 0001:00
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.410921] pci_bus 0001:00: root bus resource [bus 00-08]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.416426] pci_bus 0001:00: root bus resource [mem 0xb4000000-0xb6ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.423245] pci_bus 0001:00: root bus resource [io  0xb7800000-0xb780ffff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.430157] pci 0001:00:00.0: [1bef:0030] type 01 class 0x060400
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.430278] pci 0001:00:00.0: supports D1 D2
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.430288] pci 0001:00:00.0: PME# supported from D0 D1 D3hot D3cold
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.430514] pci 0001:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.438308] pci 0001:01:00.0: [8086:09d0] type 00 class 0x0d8000
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.438348] pci 0001:01:00.0: reg 0x10: [mem 0x00000000-0x01ffffff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.438526] pci 0001:01:00.0: supports D1 D2
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.438535] pci 0001:01:00.0: PME# supported from D0 D1 D3hot D3cold
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.438729] pci 0001:00:00.0: PCI bridge to [bus 01-08]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.443294] pci 0001:00:00.0:   bridge window [io  0x0000-0x0fff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.443306] pci 0001:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.443318] pci 0001:00:00.0:   bridge window [mem 0x00000000-0x000fffff pref]
+Fri Dec 31 17:00:07 1999 kern.debug kernel: [    2.443332] pci_bus 0001:01: busn_res: [bus 01-08] end is updated to 01
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.443597] pci 0001:00:00.0: BAR 8: assigned [mem 0xb4000000-0xb5ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.450109] pci 0001:00:00.0: BAR 9: assigned [mem 0xb6000000-0xb60fffff pref]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.457287] pci 0001:00:00.0: BAR 7: assigned [io  0xb7800000-0xb7800fff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.464042] pci 0001:01:00.0: BAR 0: assigned [mem 0xb4000000-0xb5ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.470839] pci 0001:00:00.0: PCI bridge to [bus 01]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.475775] pci 0001:00:00.0:   bridge window [io  0xb7800000-0xb7800fff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.482529] pci 0001:00:00.0:   bridge window [mem 0xb4000000-0xb5ffffff]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.489316] pci 0001:00:00.0:   bridge window [mem 0xb6000000-0xb60fffff pref]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.496540] pci 0001:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.504962] pci 0001:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.513412] intel-pcie 18400000.pcie: Intel AXI PCIe Root Complex Port 1 Init Done
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    2.523101] [mips_tc_init] dma_zalloc_coherent dev->name=(null) sizeof(struct mips_tc_sg_mem)=1680 shared_phy_mem=25127000
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    2.532737] [mips_tc_init] dma_zalloc_coherent shared_vir_uncached_mem=a5127000 shared_vir_cached_mem=65127000 shared_working_vir_mem=65127000
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    2.545738] =MIPS TC Shared memory: a5127000 65127000 65127000 | Data: a5110000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.552803] UMT initialize success on processor: 2 !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.557698] HW MCPY driver: Version: 1.1.0, Init Done!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.563545] 16600000.serial: ttyLTQ0 at MMIO 0x16600000 (irq = 64, base_baud = 0) is a lantiq,asc
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.578465] console [ttyLTQ0] enabled
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.584290] bootconsole [lantiq0] disabled
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.592897] sysrst_init: Trying to register System Reset Driver ...
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.599012] sysrst_pre_init: Detect InterAptiv CPU ...
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.604096] sysrst_init: Lantiq CPE GRX500 System driver version 1.0.0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.610379] sysrst_init: GRX500 System Reset initialized successfully!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.618329] brd: module loaded
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.631461] m25p80 spi32766.1: w25q128 (16384 Kbytes)
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.636362] 7 cmdlinepart partitions found on MTD device spi32766.1
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.641299] Creating 7 MTD partitions on "spi32766.1":
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.646487] 0x000000000000-0x000000080000 : "uboot"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.652503] 0x000000080000-0x0000000a0000 : "ubootconfigA"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.658048] 0x0000000a0000-0x0000000c0000 : "ubootconfigB"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.663311] 0x0000000c0000-0x000000100000 : "calibration"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.668850] 0x000000100000-0x000000300000 : "kernel"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.673701] 0x000000300000-0x000000f00000 : "rootfs"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.678757] mtd: device 6 (rootfs) set to be root filesystem
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.683303] 1 squashfs-split partitions found on MTD device rootfs
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.689365] 0x000000d00000-0x000001000000 : "rootfs_data"
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    2.696032] 0x000000f00000-0x000001000000 : "res"
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.700500] Lantiq SoC SPI controller rev 9 (TXFS 32, RXFS 32, DMA 1)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.716282] libphy: Fixed MDIO Bus: probed
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.724618] libphy: gswitch_mdio: probed
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.730569] libphy: gswitch_mdio: probed
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.734159] lro_sram_membase_res0 from DT: a2013000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.738385] ltq_toe_membase: e2000000 and lro_sram_membase_res0: e2013000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.745464] TOE Init Done !!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.749120] ltq_thermal 16000000.ssx4:ts@080000: ltq_thermal_probe: is done
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.755214] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[402] cpu_clk=800000000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.762172] grx500wdt 12000000.watchdog: [grx500wdt_probe]WDT reset is Bit31, RCU_IAP_WDT_RST_STAT=0x72c00008
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.772265] grx500wdt 12000000.watchdog: [grx500wdt_probe]Not WDT reset.
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.778793] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[487] grx500_wdt = 60a170d8
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.786992] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[487] grx500_wdt = 60a230d8
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.794698] grx500wdt 12000000.watchdog: [grx500wdt_probe]:[487] grx500_wdt = 60a2f0d8
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.802609] grx500wdt 12000000.watchdog: H/w Watchdog Timer: (max 5) (nowayout= 0)
+Fri Dec 31 17:00:07 1999 kern.err kernel: [    2.811121] of: dev_pm_opp_of_cpumask_add_table: failed to get cpu3 device
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.822249] NET: Registered protocol family 10
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.827588] NET: Registered protocol family 17
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.830705] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.843600] 8021q: 802.1Q VLAN Support v1.8
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    2.851713] clk: Not disabling unused clocks
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.867580] VFS: Mounted root (squashfs filesystem) readonly on device 31:6.
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    2.877793] Freeing unused kernel: 1288k freed
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    2.880777] This architecture does not have kernel memory protection.
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [    3.388345] random: crng init done
+Fri Dec 31 17:00:07 1999 user.info kernel: [    3.877847] init: Console is alive
+Fri Dec 31 17:00:07 1999 user.info kernel: [    3.880052] init: - watchdog -
+Fri Dec 31 17:00:07 1999 user.info kernel: [    5.548283] kmodloader: loading kernel modules from /etc/modules-boot.d/*
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.587466] Interface_Isolate insert seccessfully!
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.592882] km_base_init 32: ##km base init success##
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.599537] hook save is :   (null)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.601567] register new km netlink msg type:0x1013
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.606493] ###spdtst init success###
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    5.627880] Device IRQ: 26 line: 101
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.630137] GlobalControl97_Capabilities_Get
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.634252] EIP202: PEs=1 rings=4 64-bit=No, fill level extension=No
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.634252] CF size=4 RF size=3 DMA len = 10 Align=0 HDW=0 HostIfc=3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.647041] EIP96 options:
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.647041] AES: Yes with CFB/OFB: Yes Fast: Yes
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.647041] DES: Yes with CFB/OFB: Yes Fast: No
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.647041] ARCFOUR level: 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.647041] MD5: Yes SHA1: Yes Fast: Yes SHA256: Yes SHA512: Yes
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.647041] (X)CBC-MAC: Yes Fast: Yes All key sizes: No GHASH Yes
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.673690] EIP97 options: PEs=1, In Dbuf size=6 In Tbuf size=5, Out Dbuf size=6, Out Tbuf size=4,
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.673690] Token Generator: No, Transform Record Cache: No
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.688287] EIP206 options: PE type=0 InClassifier=0 OutClassifier=0 MAC chans=0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.688287] InDBuf=0kB InTBuf=0kB OutDBuf=0kB OutTBuf=0kB
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.701135] Global EIP-97 capabilities: EIP-97 v1.2p1  with EIP-202 v1.3p0 and EIP-96 v2.2p3, #PE=01 #rings=04
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.711111] Global Status of the EIP-97
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.714893] Packet Engine 0 Status
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.718311] DFE Status: CD FIFO Words: 0, CDR ID: 15, DMA size: 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.718311] AtDMA busy: false, DataDMA busy: false, DMA err: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.730550] DSE Status: RD FIFO Words: 0, RDR ID: 15, DMA size: 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.730550] Data flush  busy: false, DataDMA busy: false, DMA err: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.743319] Token Status: Active: 0, loc available: true
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.743319] res available: false, read active: false, ccache active: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.743319] cntx fetch: false, res cntx: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.743319] processing held: true, busy: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.764319] Context Status: Err mask: 0000, Available: 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.764319] Active cntx: false, next cntx: false, result cntx: false Err recov: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.777433] Interrupt Status: input DMA err: false, output DMA err false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.777433] pkt proc err: false, pkt timeout: false, f a t a l err: false, PE int out: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.777433] inp DMA enable: false, outp DMA enable false, pkt proc enable: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.777433] pkt timeout enable: false, f a t a l enable: false,PE int out enable: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.807981] Output Transfer Status: availabe: 71, min: 8, max: 64, size mask: 252
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.815444] PRNG Status: busy: true, res ready: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.820455] Adapter_Lock_Alloc: Lock = spinlock
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.824988] Adapter_Lock_Alloc: Lock = spinlock
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.829780] Adapter_PECDev_Init: CDR fetch size 0x8, thresh 0x6, HDW=0, CFsize=4
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.837374] Adapter_PECDev_Init: RDR fetch size 0x8, thresh 0x2, RFsize=3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.844095] Status of CDR/RDR interface 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.847658] CDR Status: DMA err: false, err: false: ovf/under err: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.847658] Threshold int: false, timeout int: false, FIFO count: 16
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.860677] RDR Status: DMA err: false, err: false: ovf/under err: false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.860677] Buf ovf: false, Descriptor ovf false
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [    5.860677] Threshold int: false, timeout int: false, FIFO count: 8
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    5.878542] LTQ Crypto Hardware Initialized ..
+Fri Dec 31 17:00:07 1999 kern.info kernel: [    5.886952] LTQ crypto driver version: 1.4.10
+Fri Dec 31 17:00:07 1999 user.info kernel: [    5.890955] kmodloader: done loading kernel modules from /etc/modules-boot.d/*
+Fri Dec 31 17:00:07 1999 user.info kernel: [    5.898087] init: - preinit -
+Fri Dec 31 17:00:07 1999 user.info kernel: [    8.108458] mount_root: switching to jffs2 overlay
+Fri Dec 31 17:00:07 1999 user.warn kernel: [    8.154429] urandom-seed: Seeding with /etc/urandom.seed
+Fri Dec 31 17:00:07 1999 user.info kernel: [    9.670676] procd: - early -
+Fri Dec 31 17:00:07 1999 user.info kernel: [    9.672195] procd: - watchdog -
+Fri Dec 31 17:00:07 1999 user.info kernel: [   10.365631] procd: - watchdog -
+Fri Dec 31 17:00:07 1999 user.info kernel: [   10.367703] procd: - ubus -
+Fri Dec 31 17:00:07 1999 user.info kernel: [   10.421905] procd: - init -
+Fri Dec 31 17:00:07 1999 user.info kernel: [   10.834313] kmodloader: loading kernel modules from /etc/modules.d/*
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.859187] NET: Registered protocol family 15
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.862260] Initializing XFRM netlink socket
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.886297] Ethernet Channel Bonding Driver: v3.7.1 (April 27, 2011)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.897042] Mirror/redirect action on
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.907215] u32 classifier
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.907230]     input device check on
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.907234]     Actions configured
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.916328] GACT probability on
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.920921] Simple TC action Loaded
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.945653] fuse init (API version 7.26)
+Fri Dec 31 17:00:07 1999 kern.notice kernel: [   10.958856] Bridge firewalling registered
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.962276] Loading modules backported from Linux version v5.1-e93c9c99a629c61837d5a7fc2120cd2b6c70dbdd
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   10.962291] Backport generated by backports.git v4.9.206
+Fri Dec 31 17:00:07 1999 kern.err kernel: [   10.972742] MODULE ppa_api_directpath_init failed
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.117616] Lantiq directpath datapath driver for XRX500, version lantiq_directpath_drv_xrx500.c:v1.1.1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.117616] ,(c)2009 Lantiq AG
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.139213] Ebtables v2.0 registered
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.141215] ip_tables: (C) 2000-2006 Netfilter Core Team
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   11.170557] [MTLKD] Allocated netdev rtlog0 addr 64228000
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   11.170857] [4294938413] mtlk0(mtlk_cdev_init:311): Max nodes set to 1048575
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.185453] nf_conntrack version 0.5.0 (2048 buckets, 8192 max)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.243172] Netfilter messages via NETLINK v0.30.
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.271279] phy-xrx500 1c003c00.phy-xrx500: requesting ltq_fw_PHY11G_IP_xRx5xx_A21.bin
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.346704] phy-xrx500 1c003c00.phy-xrx500: booting GPHY0 firmware for GRX500
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.346946] phy-xrx500 1c003c00.phy-xrx500: booting GPHY1 firmware for GRX500
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.347175] phy-xrx500 1c003c00.phy-xrx500: booting GPHY2 firmware for GRX500
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.347229] phy-xrx500 1c003c00.phy-xrx500: booting GPHY3 firmware for GRX500
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.347457] phy-xrx500 1c003c00.phy-xrx500: booting GPHY4 firmware for GRX500
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.487227] xt_time: kernel timezone is -0000
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.540453] PMAC_EG_CFG_SET for GSW-L
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.540719] PMAC_IG_CFG_SET for GSW-L
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.540796] PMAC_EG_CFG_SET for GSW-R
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.545089] PMAC_IG_CFG_SET for GSW-R
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.545449]
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.545449] 	 GSW PMAC Init Done!!!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.545541] Property intel,extra-subif not exist for if eth0_0 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.545924] dp_sub_proc_install ok
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546006] [cbm] { dp_port_alloc : 2876 }flags 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546029] [cbm] { cbm_add_to_list : 261 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546049] [cbm] { dp_port_alloc : 3024 }disabling q 16 port 6
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546067] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546517] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546585] no interface attached to this interface!
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546592] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546648] [cbm] { dp_enable : 3368 }ep=1 tmu_port=6 queue=16 sid=0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546662] [cbm] { dequeue_dma_port_init : 4297 }6 0x0 2 1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546692] [cbm] { dequeue_dma_port_init : 4297 }12 0x0 2 9
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546733] [cbm] { dp_enable : 3433 }enable queue 16
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.546740] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548219] Property intel,extra-subif not exist for if eth0_1 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548248] [cbm] { dp_port_alloc : 2876 }flags 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548268] [cbm] { cbm_add_to_list : 261 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548288] [cbm] { dp_port_alloc : 3024 }disabling q 17 port 7
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548306] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548781] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.548983] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.549058] trying to connect: eth0_1 to device: 0:02 with irq: 269
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.691463] eth0_1: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:02, irq=269)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.716507] [cbm] { dp_enable : 3368 }ep=2 tmu_port=7 queue=17 sid=1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.716532] [cbm] { dequeue_dma_port_init : 4297 }7 0x0 2 2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.716562] [cbm] { dequeue_dma_port_init : 4297 }13 0x0 2 10
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.716633] [cbm] { dp_enable : 3433 }enable queue 17
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.716642] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.718447] Property intel,extra-subif not exist for if eth0_2 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.718481] [cbm] { dp_port_alloc : 2876 }flags 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.718504] [cbm] { cbm_add_to_list : 261 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.718522] [cbm] { dp_port_alloc : 3024 }disabling q 18 port 8
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.718540] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.719085] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.719334] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.719424] trying to connect: eth0_2 to device: 0:03 with irq: 270
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.855023] eth0_2: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:03, irq=270)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.866509] [cbm] { dp_enable : 3368 }ep=3 tmu_port=8 queue=18 sid=2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.866519] [cbm] { dequeue_dma_port_init : 4297 }8 0x0 2 3
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.866545] [cbm] { dequeue_dma_port_init : 4297 }14 0x0 2 11
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.866580] [cbm] { dp_enable : 3433 }enable queue 18
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.866587] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.867874] Property intel,extra-subif not exist for if eth0_3 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.867899] [cbm] { dp_port_alloc : 2876 }flags 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.867917] [cbm] { cbm_add_to_list : 261 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.867935] [cbm] { dp_port_alloc : 3024 }disabling q 19 port 9
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.867949] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.868355] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.868556] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   11.868627] trying to connect: eth0_3 to device: 0:04 with irq: 271
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.036120] eth0_3: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:04, irq=271)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.047631] [cbm] { dp_enable : 3368 }ep=4 tmu_port=9 queue=19 sid=3
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.047641] [cbm] { dequeue_dma_port_init : 4297 }9 0x0 2 4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.047667] [cbm] { dequeue_dma_port_init : 4297 }15 0x0 2 12
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.047703] [cbm] { dp_enable : 3433 }enable queue 19
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.047709] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.049225] Property intel,extra-subif not exist for if eth0_4 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.049270] [cbm] { dp_port_alloc : 2876 }flags 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.049300] [cbm] { cbm_add_to_list : 261 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.049326] [cbm] { dp_port_alloc : 3024 }disabling q 20 port 10
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.049350] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.049859] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.050089] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.050163] trying to connect: eth0_4 to device: 0:05 with irq: 272
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.186157] eth0_4: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:05, irq=272)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.197666] [cbm] { dp_enable : 3368 }ep=5 tmu_port=10 queue=20 sid=4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.197678] [cbm] { dequeue_dma_port_init : 4297 }10 0x0 2 5
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.197704] [cbm] { dequeue_dma_port_init : 4297 }16 0x0 2 13
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.197740] [cbm] { dp_enable : 3433 }enable queue 20
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.197747] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.199307] Property intel,extra-subif not exist for if eth0_5 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.199346] [cbm] { dp_port_alloc : 2876 }flags 0x2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.199375] [cbm] { cbm_add_to_list : 261 }2
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.199402] [cbm] { dp_port_alloc : 3024 }disabling q 21 port 11
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.199422] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.199931] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.200161] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.200234] trying to connect: eth0_5 to device: 0:06 with irq: 273
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.334841] eth0_5: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=0:06, irq=273)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.345006] [cbm] { dp_enable : 3368 }ep=6 tmu_port=11 queue=21 sid=5
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.345017] [cbm] { dequeue_dma_port_init : 4297 }11 0x0 2 6
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.345043] [cbm] { dequeue_dma_port_init : 4297 }17 0x0 2 14
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.345079] [cbm] { dp_enable : 3433 }enable queue 21
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.345086] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.346671] Property intel,extra-subif not exist for if eth1 0
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.346709] [cbm] { dp_port_alloc : 2876 }flags 0x4
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.346736] [cbm] { cbm_add_to_list : 261 }1
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.346756] [cbm] { dp_port_alloc : 3024 }disabling q 28 port 19
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.346775] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.347279] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.347484] xrx500_of_iface: rx csum offload is enabled !
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.347559] trying to connect: eth1 to device: 1:01 with irq: 273
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.486694] eth1: attached PHY [Lantiq XWAY VR9 GPHY 11G v1.4] (phy_addr=1:01, irq=273)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.498207] [cbm] { dp_enable : 3368 }ep=15 tmu_port=19 queue=28 sid=12
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.498222] [cbm] { dequeue_dma_port_init : 4297 }19 0x0 1 15
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.498283] [cbm] { dp_enable : 3433 }enable queue 28
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.498292] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.499976] Lantiq ethernet driver for XRX500 init.
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.782223] TMU HAL Init.
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   12.782282] [cbm] { reserved_ports_highest : 4860 }26 26 25 41
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.782288] Total node : 544	and size of each node: 3192
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.782293] Total allocated size=1736448
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.788223] Total node : 544	and size of each node: 3192
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.795791] <hal_init> Number of CPU TMU Ports are:1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.795810] <hal_init> CPU TMU resources are Port:2 ,SB:19, Q:35
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.795819] <hal_init> Number of MPE TMU Ports are:1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.795825] <hal_init> MPE TMU resources are Port:3 ,SB:20, Q:36
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.796402] TMU HAL Create Proc entries
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.796454] Done!!
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   12.825108] td_multiap_steer: DBG maps_init(2196), td_multiap_steer init finished.
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231154] [4294938619] mtlk0(__mtlk_print_endianess:9926): The system is Big endian (0xbeadfeed, 0xedfeadbe)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231184] [4294938619] mtlk0(__mtlk_print_driver_version:9933): Driver version: 6.1.0_bp.0.27.5ee0c7f0c08ae08b64b7044206bccb89e0c97208.PcieG6.Release
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231362] [4294938619] mtlk0(mtlk_fast_mem_print_info:115): Using normal memory for hot context
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   13.231407] pci 0000:00:00.0: enabling device (0000 -> 0003)
+Fri Dec 31 17:00:07 1999 kern.info kernel: [   13.231434] mtlk 0000:01:00.0: enabling device (0000 -> 0002)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231482] [4294938619] mtlk0(_pci_mem_get:612): PCI Memory block 0: PA: 0xb8000000, VA: 0xf8000000, Len=0x2000000
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231491] [MTLKD] PCIE bus ChipVersion:A1 ChipID is:0x0910 address is:0xf8220060
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231503] [4294938619] mtlkW(_pci_start:708): CID-00: Detecting DUAL PCI mode...
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231512] [MTLKD] RCU_BOOT: 0x00003007, mspsStatus: 0x00, address: 0xf827000c
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231516] [MTLKD] DUAL PCI mode is detected
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231560] [MTLKD] PCIE bus ChipVersion:A1 ChipID is:0x0910 address is:0xf8220060
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231593] [MTLKD] PCIE bus ChipVersion:A1 ChipID is:0x0910 address is:0xf8220060
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.231617] [4294938619] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('cal_wlan0.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232070] [4294938619] mtlk0(_eeprom_parse:555): EEPROM info: ver 0x0600, cal_file_type Operational, device_id 0x0910, header size 40, data size 2048,
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232095] [4294938619] mtlk0(mtlk_cis_data_parse:538): EEPROM Card ID: type 0x61, revision 0x45 (E)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232113] [4294938619] mtlk0(_mtlk_cis_search_and_parse_rssi_v6:471): RSSI CIS found ant_mask 0x05, freq 2442, band 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232127] [4294938619] mtlk0(_mtlk_cis_search_and_parse_rssi_v6:471): RSSI CIS found ant_mask 0x0A, freq 5570, band 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232149] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 0, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232160] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 0, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232172] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 0, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232183] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 0, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232195] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 0, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232206] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 0, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232218] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 0, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232229] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 0, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232241] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 0, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232253] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 0, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232275] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 0, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232287] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 0, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232299] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 1, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232310] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 1, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232321] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 1, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232333] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 1, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232344] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 1, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232356] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 1, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232367] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 1, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232378] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 1, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232390] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 1, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232401] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 1, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232413] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 1, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232424] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 1, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232436] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 2, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232447] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 2, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232458] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 2, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232470] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 52, bw 2, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232481] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 2, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232492] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 2, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232504] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 2, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232515] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 116, bw 2, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232527] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 2, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232538] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 132, bw 2, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232550] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 2, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232561] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 149, bw 2, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232573] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 3, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232584] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 36, bw 3, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232596] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 3, antenna 1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232607] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 100, bw 3, antenna 3
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232620] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 0, antenna 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232631] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 0, antenna 2
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232646] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 5, bw 1, antenna 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232657] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 5, bw 1, antenna 2
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232669] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 3, antenna 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232680] [4294938619] mtlk0(_parse_tpc_g6:333): TPC data for chan 7, bw 3, antenna 2
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232784] [4294938619] mtlk0(_mtlk_cis_area_parse_g6:409): EEPROM: TX antennas number 4, mask 0x0F
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232799] [4294938619] mtlk0(mtlk_cis_data_parse:593): EEPROM supported bands: 2.4 - Yes, 5.2 - Yes, 6.0 - NO
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232811] [4294938619] mtlkW(mtlk_cis_data_parse:598): EEPROM contain TPC data for two bands
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.232835] [4294938619] mtlk0(_mtlk_pcieg6_efuse_access_check:2029): eFuse read: addr 0, size 128, buf 0x63643200
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.233023] [4294938619] mtlk0(_mtlk_hw_fill_card_info:3899): is_asic:1, is_emul:0, is_fpga:0, is_phy_dummy:0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.233034] [4294938619] mtlk0(_wave_hw_cfg_platform_type_set:7679): TestPlatformType: 0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.233050] [4294938619] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('PSD.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.269165] [4294938623] mtlk0(mtlk_psdb_file_read_and_parse:2084): PSDB Info: version 133 (0x00000085), revision 00
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.269193] [4294938623] mtlk0(mtlk_psdb_file_read_and_parse:2093): Look for chip_id 0x0910, hw_type 0x61, hw_rev 0x45
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.269600] [4294938623] mtlk0(psdb_parse_fields_array:1759): Parsed 67 items, found 13 fields and 25 tables
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275302] [4294938624] mtlk0(_mtlk_psdb_parse_ant_mask_per_chan_table:1632): Channel until  35 (including) mask is 0x05
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275323] [4294938624] mtlk0(_mtlk_psdb_parse_ant_mask_per_chan_table:1632): Channel until 255 (including) mask is 0x0A
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275349] [4294938624] mtlk0(_mtlk_psdb_parse_cdb_cfg_table:1381): CDB config[0] = 1 (CDB_CFG_2G)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275367] [4294938624] mtlk0(_mtlk_psdb_parse_cdb_cfg_table:1381): CDB config[1] = 2 (CDB_CFG_5G)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275410] [4294938624] mtlk0(psdb_parse_fields_array:1913): PSDB: TX/RX antennas number 4/4, mask 0x0F/0x0F
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275437] [4294938624] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1559): [0] band 1, channels 1 ... 14
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275459] [4294938624] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1565): [0] Antennas number 2, mask 05, sel_mask 11, factor 24
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275477] [4294938624] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1559): [1] band 0, channels 36 ... 165
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275497] [4294938624] mtlk0(_mtlk_psdb_update_cdb_cfg_table:1565): [1] Antennas number 2, mask 0A, sel_mask 44, factor 24
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.275995] [4294938624] mtlk0(_psdb_print_info:2019): PSDB Beamforming capabilities: 0x1C, bf_explicit=1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276072] [4294938624] mtlk0(wave_rcvry_card_add:684): Creating dir FW
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276099] [4294938624] mtlk0(wave_rcvry_card_add:697): Number of files to create 32
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276176] [4294938624] mtlk0(_mmb_drv_radio_number_get:1427): card_idx:0, number of radios supported:2, configured:2
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276278] [4294938624] mtlk0(mtlk_hw_mmb_init_card:7752): card_idx:0, mmb_base:0xf8000000, mmb_pas:0xf8300000, mmb_base_phy:0xb8000000, fastpath supported:1 enabled:1 -> available:1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276296] [4294938624] mtlk0(_wave_hw_radio_band_cfg_init:13333): band_cfg_sys_mode: WAVE_HW_RADIO_BAND_CFG_DB_2x2, ep_mask: 1, vap_mask: 15
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276310] [4294938624] mtlk0(_wave_hw_radio_band_cfg_init:13339): HW supports max VAPs 16 (32 in FW) max STAs 254
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276326] [4294938624] mtlk0(wave_radio_limits_set:3091): RadioID 0 supports max VAPs 8 max STAs 127 master VAP id 7
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276339] [4294938624] mtlk0(wave_radio_limits_set:3091): RadioID 1 supports max VAPs 8 max STAs 127 master VAP id 7
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276350] [4294938624] mtlk0(_wave_hw_dual_pci_mode_set:7665): dual PCI mode ON
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276370] [4294938624] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:0 VapID:7 --> ep_bit: 1, vap_id_fw 23
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276385] [4294938624] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:1 VapID:7 --> ep_bit: 0, vap_id_fw 7
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276398] [4294938624] mtlk0(_wave_hw_cfg_master_vap_index_set:7707): master vap idx: band0:23, band1:7
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276418] [4294938624] mtlk0(_mtlk_df_dcdp_get_host_capability:10945): DC DP library version: 0.0.0 (0x00000000)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276431] [4294938624] mtlk0(_mtlk_df_dcdp_get_host_capability:10948): DC DP headers version: 5.0.0 (0x00050000)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276442] [4294938624] mtlk0(_mtlk_df_dcdp_get_host_capability:10951): FastPath: supported
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276455] [4294938624] mtlk0(_mtlk_df_dcdp_get_host_capability:10954): supported HW DC mode: 0 (MODE_0)
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276465] [4294938624] mtlk0(_mtlk_df_dcdp_get_host_capability:10960): LitePath: supported
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276476] [4294938624] mtlk0(_mtlk_df_dcdp_get_host_capability:10961): SWPath: not supported
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276486] [4294938624] mtlk0(mtlk_df_dcdp_datapath_dev_init:11000): Activate fragmentation W/A
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276547] [4294938624] mtlk0(pci_irq_alloc:844): CID-00: Interrupt configuration: using legacy interrupt mode
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.276569] [4294938624] mtlk0(_mtlk_pcieg6_reset_mac:798): Reset WLAN SOC: address is 0x00270004, value=0x00000001
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.315081] [4294938628] mtlk0(__pcieg6_reset_cpu_lower:746): Reset LMAC0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.354987] [4294938632] mtlk0(__pcieg6_reset_cpu_lower:746): Reset LMAC1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.394990] [4294938636] mtlk0(_mtlk_pcieg6_put_cpus_to_reset:828): Reset UMAC
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.434986] [4294938640] mtlk0(_mtlk_mmb_cleanup_reset_mac:5573): TELEMETRY: CID-00: FW CPU reset is done
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435063] [4294938640] mtlk0(_abb_central_fusing:1283): Trim by AFE data
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435068] [MTLKD] ibiastrim            0x0F
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435073] [MTLKD] vreftrim             0x0B
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435077] [MTLKD] ldo_central_pll1v8   0x04
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435081] [MTLKD] ldo_central_pllref   0x02
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435086] [MTLKD] ldo_central_pllpost  0x02
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435089] [MTLKD] iptattrim            0x07
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435094] [MTLKD] ldo_central_clkd     0x05
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435098] [MTLKD] ldo_central_clkin    0x05
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435106] [MTLKD] (1084) wrToAfeRegC addr 0x0040  value 0x0B7F
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435132] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x0040, data 0x0080
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435139] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x0040, data 0x0B7F
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435147] [MTLKD] (1084) wrToAfeRegC addr 0x0045  value 0x0005
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435173] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x0045, data 0x0008
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435179] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x0045, data 0x0005
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435187] [MTLKD] (1084) wrToAfeRegC addr 0x005E  value 0x0004
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435212] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x005E, data 0x0004
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435219] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x005E, data 0x0004
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435226] [MTLKD] (1084) wrToAfeRegC addr 0x005C  value 0x0002
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435251] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x005C, data 0x0008
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435258] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x005C, data 0x0002
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435266] [MTLKD] (1084) wrToAfeRegC addr 0x005D  value 0x0002
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435291] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x005D, data 0x0008
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435298] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x005D, data 0x0002
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435305] [MTLKD] (1084) wrToAfeRegC addr 0x0047  value 0x0005
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435331] [MTLKD] (1046) FCSI_READ  ms 1, rf 0, addr 0x0047, data 0x0008
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.435337] [MTLKD] (1058) FCSI_WRITE ms 1, rf 0, addr 0x0047, data 0x0005
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465003] [4294938643] mtlkW(_wave_hw_chi_area_write:4502): hdr 63630768, id 9
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465016] [4294938643] mtlkW(_wave_hw_chi_area_write:4508): dst 63630774, data 0x01
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465027] [4294938643] mtlkW(_wave_hw_chi_area_write:4508): dst 63630778, data 0x01
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465038] [4294938643] mtlkW(_wave_hw_chi_area_write:4508): dst 6363077c, data 0x00
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465049] [4294938643] mtlkW(_wave_hw_chi_area_write:4508): dst 63630780, data 0x17
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465059] [4294938643] mtlkW(_wave_hw_chi_area_write:4508): dst 63630784, data 0x07
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   13.465093] [4294938643] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ap_ram_gen6b_wrx_600b_real_phy.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.025531] [4294938699] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('tx_sender_gen6b.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.028509] [4294938699] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('tx_sender_gen6b.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.031276] [4294938699] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('host_interface_gen6b_dc_mode0.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.032026] [4294938699] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('rx_handler_gen6b.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.032877] [4294938699] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('rx_handler_gen6b.bin') is starting
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.033620] [4294938699] mtlk0(__pcieg6_release_cpu_lower:758): Release LMAC0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.065019] [4294938703] mtlk0(__pcieg6_release_cpu_lower:758): Release LMAC1
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.104989] [4294938707] mtlk0(_mtlk_pcieg6_release_cpus_reset:1585): Release UMAC
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.135008] [4294938710] mtlk0(_mtlk_mmb_wait_chi_magic:4597): Wait for CHI Magic (5000 ms)...
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.175119] [4294938714] mtlk0(__log_chi_area:4826): Line 8623: CHI: sFifoQ: is=0x64b0 in=16 rs=0x6470 rn=16
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.175134] [4294938714] mtlk0(__log_chi_area:4826): Line 8624: CHI: sDAT: is=0x50e8 in=1 rs=0x0 rn=0
+Fri Dec 31 17:00:07 1999 kern.warn kernel: [   14.175148] [4294938714] mtlk0(__log_chi_area:4826): Line 8625: CHI: sMAN: is=0x50f0 in=8 rs=0x47cc rn=2
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175162] [4294938714] mtlk0(__log_chi_area:4826): Line 8626: CHI: sDBG: is=0x4ed8 in=1 rs=0x4cc8 rn=1
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175184] [4294938714] mtlk0(__log_chi_ring:4846): Line 8628: CHI: sMangTxRING: inCounter=0x2570dc inStatus=0x25712c outCounter=0x25710c outStatus=0x257134 inCounter_BE=0x0 outFreedCounter_BE=0x0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175204] [4294938714] mtlk0(__log_chi_ring:4846): Line 8629: CHI: sMangRxRING: inCounter=0x2570d8 inStatus=0x257128 outCounter=0x257108 outStatus=0x257130 inCounter_BE=0x0 outFreedCounter_BE=0x0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175223] [4294938714] mtlk0(__log_chi_ring:4846): Line 8631: CHI: sTxRING: inCounter=0x2570cc inStatus=0x25711c outCounter=0x2570fc outStatus=0x257124 inCounter_BE=0x257254 outFreedCounter_BE=0x2572bc
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175243] [4294938714] mtlk0(__log_chi_ring:4846): Line 8632: CHI: sRxRING: inCounter=0x2570c8 inStatus=0x257118 outCounter=0x2570f8 outStatus=0x257120 inCounter_BE=0x257250 outFreedCounter_BE=0x2572b8
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175268] [4294938714] mtlk0(__log_chi_rdpool:4861): Line 8633: CHI: sRdPOOL: RdPoolBaseAddress=0x4aff60 RdSizeInBytes=0x20 PayloadAddressOffsetInRd=0x0 BdIndexOffsetInRd=0x1c NumRdsInPool=20480 NumMgmtRdsInPool=128 FirstMgmtRdIndex=0x0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175293] [4294938714] mtlk0(__log_chi_pdpool:4876): Line 8634: CHI: sPdPOOL: PdPoolBaseAddress=0x400000 u32DataPdPoolOffsetFromBaseAddress=0x0 PdSizeInBytes=0x20 PayloadAddressOffsetInPd=0x18 NextPdPointerOffsetInPd=0x8 u32NextPdPointerFieldMask=16777215 MaxNumOfAvailablePds=20480
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175315] [4294938714] mtlk0(_mtlk_pcieg6_ccr_ctrl_ring_init:1798): [Ring Regs] p_IN_cntr:0xf82570e8, p_OUT_status:0xf825713c, p_OUT_cntr:0xf8257114
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175370] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [TX Ring Regs] p_IN_cntr:0xf82570cc, p_OUT_status:0xf8257124, p_OUT_cntr:0xf82570fc
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.175387] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [RX Ring Regs] p_IN_cntr:0xf82570c8, p_OUT_status:0xf8257120, p_OUT_cntr:0xf82570f8
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.179661] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_buffer:5023): [RxMgmt Ring] ring_size:128, ring_size_in_bytes:2560
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.179702] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_buffer:5031): [RxMgmt Ring] dma_addr:0x23c79000, base_addr:0xa3c79000
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.179727] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [RxMgmt Ring Regs] p_IN_cntr:0xf82570d8, p_OUT_status:0xf8257130, p_OUT_cntr:0xf8257108
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.179899] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_buffer:5023): [TxMgmt Ring] ring_size:128, ring_size_in_bytes:2560
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.179927] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_buffer:5031): [TxMgmt Ring] dma_addr:0x231be000, base_addr:0xa31be000
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.179950] [4294938714] mtlk0(_mtlk_mmb_prepare_ring_counters:4988): [TxMgmt Ring Regs] p_IN_cntr:0xf82570dc, p_OUT_status:0xf8257134, p_OUT_cntr:0xf825710c
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.180401] [4294938714] mtlk0(_mtlk_mmb_init_calibration_cache:5638): u32BufferRequestedSize 128770, pPsdProgmodelAddress 0x0014
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.180974] [4294938714] mtlk0(_mtlk_mmb_allocate_calibration_buffers:5625): Calibration buffer: dma_addr 0x231E0000, virt_addr 0x631e0000, size 128770
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.181225] [4294938714] mtlk0(wv_ieee80211_setup_register:4408): Registering mac80211 HW
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.181280] [4294938714] mtlk0(_wv_mac80211_init_band:4346): 2.4 GHz band supported, up to 2 spatial streams
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.181703] [4294938714] mtlkW(mtlk_vap_manager_get_master_vap:558): Master VAP is not selected
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.181925] [4294938714] mtlk0(_wave_radio_master_vap_create:490): ndev_name wlan0, VapID 7
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.181958] [4294938714] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:0 VapID:7 --> ep_bit: 1, vap_id_fw 23
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.182038] [4294938714] mtlk0(mtlk_df_user_create:9007): Creating master netdev
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.182095] [4294938714] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan0 secondary:0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.182803] [4294938714] mtlk0(mtlk_erp_create:855): ERP CREATE
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.182818] [4294938714] mtlk0(_mtlk_erp_init:781): ERP INIT
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.182831] [4294938714] mtlk0(_mtlk_erp_init:800): initial_state 0, interval 200
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183028] [4294938714] mtlk0(wv_ieee80211_setup_register:4408): Registering mac80211 HW
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183085] [4294938714] mtlk0(_wv_mac80211_init_band:4346): 5 GHz band supported, up to 2 spatial streams
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183476] [4294938714] mtlkW(mtlk_vap_manager_get_master_vap:558): Master VAP is not selected
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183708] [4294938714] mtlk0(_wave_radio_master_vap_create:490): ndev_name wlan2, VapID 7
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183740] [4294938714] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:1 VapID:7 --> ep_bit: 0, vap_id_fw 7
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183807] [4294938714] mtlk0(mtlk_df_user_create:9007): Creating master netdev
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.183860] [4294938714] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan2 secondary:0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184520] [4294938714] mtlk0(mtlk_erp_create:855): ERP CREATE
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184533] [4294938714] mtlk0(_mtlk_erp_init:781): ERP INIT
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184545] [4294938714] mtlk0(_mtlk_erp_init:800): initial_state 0, interval 200
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184597] [4294938714] mtlk0(mtlk_hw_mmb_start_card_finalize:8699):  mips_no:0, pas_offset:0x0004E868
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184609] [4294938714] mtlk0(mtlk_hw_mmb_start_card_finalize:8699):  mips_no:1, pas_offset:0x0004E86C
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184644] [4294938714] mtlk0(mtlk_hw_mmb_start_card_finalize:8699):  mips_no:2, pas_offset:0x0004E870
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.184678] [4294938714] mtlk0(mtlk_df_dcdp_datapath_dev_register:11197): Registering DirectConnect dev_port 0
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.184693] DC DP [dc_dp_alloc_port:157] owner=6312eb80, dev_port=0, dev=65a90000, port_id=0, flags=0x00010110
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.184709] [cbm] { dp_port_alloc : 2876 }flags 0x8
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.184735] [cbm] { cbm_add_to_list : 261 }1
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.184750] [cbm] { dp_port_alloc : 3024 }disabling q 32 port 4
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.184766] [cbm] { dp_port_alloc : 3030 }first time LOOKUP prgrm
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185250] [cbm] { dp_port_alloc : 3035 }1024
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185289] DC DP [dc_dp_alloc_port:221] Success, returned port_id=7.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.185303] [4294938715] mtlk0(mtlk_df_dcdp_datapath_dev_register:11208): Registering DirectConnect dev_port 1
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185313] DC DP [dc_dp_alloc_port:157] owner=6312eb80, dev_port=1, dev=65a91000, port_id=7, flags=0x00030110
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185320] DC DP [dc_dp_alloc_port:221] Success, returned port_id=16.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.185344] [4294938715] mtlk0(mtlk_df_dcdp_datapath_dev_register:11374): Registering network device wlan0 in DirectConnect...
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185360] DC DP [dc_dp_register_dev:245] owner=6312eb80, port_id=7, dev=65a90000, datapathcb=6312a8b0, resources=63630fb0, devspec=63630e94, flags=0x00001000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185383] DC DP [xrx500_dcmode0_register_dev_ex:1376] dev_ctx=  (null), owner=6312eb80, port_id=7, dev=65a90000, datapathcb=6312a8b0, resources=63630fb0, dev_spec=63630e94, flags=0x00001000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185427] DC DP [xrx500_setup_umt_port:1033] Configuring UMT HW.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185445] DC DP [xrx500_setup_pmac_port:450] PMAC_EG_CFG_SET for GSW-R.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185735] DC DP [xrx500_setup_pmac_port:482] PMAC_IG_CFG_SET for GSW-R.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185758] DC DP [xrx500_setup_pmac_port:557] GSW PMAC Init Done.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.185765] DC DP [xrx500_dcmode0_register_dev_ex:1476] Configuring DMA1-Tx channel 0x1000007.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.186146] DC DP [xrx500_alloc_ring_buffers:591] Allocating 2048 DMA1-Tx buffer lists.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.186212] DC DP [xrx500_alloc_ring_buffers:599] Allocating 2048 DMA1-Tx buffer pools.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.187963] DC DP [xrx500_prepare_channel:669] Preparing channel 2.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.187970] DC DP [xrx500_prepare_channel:729] Prepared channel 2.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.187975] DC DP [xrx500_prepare_channel:669] Preparing channel 4.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.188089] DC DP [xrx500_prepare_channel:729] Prepared channel 4.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.188103] DC DP [dc_dp_register_dev:361] Returned 0.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.188126] [4294938715] mtlk0(mtlk_df_dcdp_datapath_dev_register:11397): Registering network device wlan2 in DirectConnect...
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.188141] DC DP [dc_dp_register_dev:245] owner=6312eb80, port_id=16, dev=65a91000, datapathcb=6312a8b0, resources=63630fb0, devspec=63630ebc, flags=0x00021000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.188158] DC DP [xrx500_dcmode0_register_dev_ex:1376] dev_ctx=  (null), owner=6312eb80, port_id=16, dev=65a91000, datapathcb=6312a8b0, resources=63630fb0, dev_spec=63630ebc, flags=0x00021000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.188166] DC DP [dc_dp_register_dev:361] Returned 0.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.188182] [4294938715] mtlk0(mtlk_df_dcdp_datapath_dev_register:11439): DirectConnect accel type:2, ring type:2 --> FastPath
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.188195] [4294938715] mtlk0(mtlk_df_dcdp_datapath_dev_register:11481): Network device wlan0 registered in DirectConnect
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.188206] [4294938715] mtlk0(mtlk_df_dcdp_datapath_dev_register:11483): Network device wlan2 registered in DirectConnect
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.192284] [4294938715] mtlk0(_mtlk_mmb_data_path_init:8360): card_idx:0, DP_port_id:7, dataPathPort:7
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.192297] [4294938715] mtlk0(_mtlk_mmb_data_path_init:8379): DCDP: setup HW_MODE0 rings
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.192316] [4294938715] mtlk0(_mtlk_mmb_data_path_init:8508): wlan0: Initializing data path (card_idx:0, rtlog max_nof_streams:1, logger_sid:255)
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.193024] [4294938715] mtlk0(_mtlk_mmb_send_hw_dep_cfg:4665): XTAL value 0x5D, AFE values: 0x00000000, 0x00000000
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.194560] [4294938715] mtlk0(_hw_init_phy_rx_status:7112): PhyRxStatus: max_sid 254, all_sta_sid 511
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.194702] [4294938715] mtlk0(_mtlk_hw_statistics_init:7011): CID-00: Statistics data: size 114536, buffer 0x62540000, dma_addr 0x22540000, buff_copy 0x62560000
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.194770] [4294938715] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_HALTED to NET_STATE_IDLE
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.195224] [4294938716] mtlk0(_core_cfg_store_country_code:1450): CID-0007: Country Code set to: "US"
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.195737] [4294938716] mtlk0(_mtlk_dut_core_irbd_register:710): CID-0007: Register DUT IRBD...
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.196025] [4294938716] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_IDLE to NET_STATE_READY
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.198640] [4294938716] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan0: Register DirectConnect subinterface (port_id=7, vap_id=7)
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198655] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=65a90000, subif_id=6503a31c, flags=0x00000000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198677] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c4ccfc, owner=6312eb80, dev=65a90000, subif_id=6503a31c, flags=0x00000000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198683] DC DP [xrx500_dcmode0_register_subif:1610] Enabling UMT HW.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198734] [cbm] { dp_enable : 3368 }ep=7 tmu_port=4 queue=32 sid=16
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198766] [cbm] { dp_enable : 3433 }enable queue 32
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198772] [cbm] { dp_enable : 3434 }flag 1 refcnt 1024
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198874] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.198881] DC DP [dc_dp_register_subif:470] Success, returned 0.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.198896] [4294938716] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan0: DirectConnect subinterface is registered (port_id=7, vap_id=7)
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.199479] [4294938716] mtlkW(mtlk_df_user_group_init:10278): wlan0: can't register multicast callback. Internal manager will be used
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.199525] [4294938716] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_HALTED to NET_STATE_IDLE
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.199745] [4294938716] mtlk0(_core_cfg_store_country_code:1450): CID-0107: Country Code set to: "US"
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.200186] [4294938716] mtlk0(_mtlk_dut_core_irbd_register:710): CID-0107: Register DUT IRBD...
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.200453] [4294938716] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_IDLE to NET_STATE_READY
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.202694] [4294938716] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan2: Register DirectConnect subinterface (port_id=16, vap_id=7)
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.202707] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=65a91000, subif_id=6503f31c, flags=0x00000000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.202724] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c4d010, owner=6312eb80, dev=65a91000, subif_id=6503f31c, flags=0x00000000
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.202779] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   14.202786] DC DP [dc_dp_register_subif:470] Success, returned 0.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.202800] [4294938716] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan2: DirectConnect subinterface is registered (port_id=16, vap_id=7)
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.202818] [4294938716] mtlkW(mtlk_df_user_group_init:10278): wlan2: can't register multicast callback. Internal manager will be used
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.202832] [4294938716] mtlk0(wave_radio_calibrate:4092): Processing RadioID 0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.202867] [4294938716] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Common.bin') is starting
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.203988] [4294938716] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Tx.bin') is starting
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.204333] [4294938716] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Rx.bin') is starting
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.209852] [4294938717] mtlk0(prepare_progmodel_string:4297): CID-0007: ProgModel: ProgModel_gen6b_Common.bin version 2104111429
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.209852]
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.213023] [4294938717] mtlk0(mtlk_hw_send_cal_rfic_data:12866): RFIC calibration data missing
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.213450] [4294938717] mtlk0(_wave_radio_hdk_config_send:3485): band=1, offline_algo_mask=0xffffffff, online_algo_mask=0xffffffff
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.213471] [4294938717] mtlkE(_wave_radio_hdk_config_send:3511): dump of HDK_CONFIG_REQ
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.213485] [4294938717] mtlkE(_wave_radio_hdk_config_send:3511): cp= 0x63683e74 l=27
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.213514] [4294938717] mtlkE(_wave_radio_hdk_config_send:3511): 0000:  00 00 1e 23 00 00 00 00  02 02 00 06 00 00 01 ff
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.213536] [4294938717] mtlkE(_wave_radio_hdk_config_send:3511): 0010:  ff ff ff ff ff ff ff 00  00 00 00
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.223387] [4294938718] mtlk0(wave_radio_calibrate:4105): Pre-calibration for RadioID 0 succeeded
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.223400] [4294938718] mtlk0(wave_radio_calibrate:4092): Processing RadioID 1
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.223440] [4294938718] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Common.bin') is starting
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.224129] [4294938718] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Tx.bin') is starting
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.224316] [4294938718] mtlk0(_mtlk_df_fw_request_firmware:36): Request Firmware ('ProgModel_gen6b_Ant_Rx.bin') is starting
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.229630] [4294938719] mtlk0(prepare_progmodel_string:4297): CID-0007: ProgModel: ProgModel_gen6b_Common.bin version 2104111429
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.229630]
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.232170] [4294938719] mtlk0(mtlk_hw_send_cal_rfic_data:12866): RFIC calibration data missing
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.232595] [4294938719] mtlk0(_wave_radio_hdk_config_send:3485): band=0, offline_algo_mask=0xffffffff, online_algo_mask=0xffffffff
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.232615] [4294938719] mtlkE(_wave_radio_hdk_config_send:3511): dump of HDK_CONFIG_REQ
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.232630] [4294938719] mtlkE(_wave_radio_hdk_config_send:3511): cp= 0x6368410c l=27
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.232659] [4294938719] mtlkE(_wave_radio_hdk_config_send:3511): 0000:  00 00 1e 23 00 00 00 00  02 02 00 06 00 00 00 ff
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.232681] [4294938719] mtlkE(_wave_radio_hdk_config_send:3511): 0010:  ff ff ff ff ff ff ff 00  00 00 00
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.241970] [4294938720] mtlk0(wave_radio_calibrate:4105): Pre-calibration for RadioID 1 succeeded
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.242002] [4294938720] mtlk0(_wave_radio_dummy_vap_add:3634): Mac addr for calibration VAP is AC:9A:96:xx:xx:xx
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.295052] [4294938726] mtlk0(_wave_radio_2G_calibrate:3869): 20Mhz channels
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   14.733514] [4294938769] mtlk0(_wave_radio_2G_calibrate:3885): 40Mhz channels
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   15.001748] [4294938796] mtlk0(_wave_radio_dummy_vap_del:3697): VAP is removed (status 0), result 0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   15.001766] [4294938796] mtlk0(wave_radio_calibrate:4128): Calibration for RadioID 0 succeeded
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   15.001789] [4294938796] mtlk0(_wave_radio_dummy_vap_add:3634): Mac addr for calibration VAP is AC:9A:96:xx:xx:xx
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   15.002768] [4294938796] mtlk0(_wave_radio_5G_calibrate:3908): 20Mhz channels
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   15.722745] [4294938868] mtlk0(_wave_radio_5G_calibrate:3924): 40Mhz channels
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.058811] [4294938902] mtlk0(_wave_radio_5G_calibrate:3940): 80Mhz channels
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.216902] [4294938918] mtlk0(_wave_radio_5G_calibrate:3956): 160Mhz channels
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271408] [4294938923] mtlk0(_wave_radio_dummy_vap_del:3697): VAP is removed (status 0), result 0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271429] [4294938923] mtlk0(wave_radio_calibrate:4128): Calibration for RadioID 1 succeeded
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271506] [4294938923] mtlk0(_wave_radio_bss_tx_timer_init:5944): radio 0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271692] [4294938923] mtlk0(mtlk_fast_mem_print_info:115): Using normal memory for hot context
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.271747] pci 0001:00:00.0: enabling device (0000 -> 0003)
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.271790] mtlk 0001:01:00.0: enabling device (0000 -> 0002)
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271853] [4294938923] mtlk0(_pci_mem_get:612): PCI Memory block 0: PA: 0xb4000000, VA: 0xf4000000, Len=0x2000000
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271861] [MTLKD] PCIE bus ChipVersion:UNKNOWN ChipID is:0x0000 address is:0xf4220060
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.271875] [MTLKD] PCI AUX Initialization finished
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.281651] ctnetlink v0.93: registering with nfnetlink.
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.309170] PPA API --- init successfully
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.309534] PPA DRV --- init successfully
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.433214] add "lite0" successfully
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.433255] [cbm] { dp_port_alloc : 2876 }flags 0x20
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.433283] [cbm] { cbm_add_to_list : 261 }1
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.433400] [cbm] { dp_enable : 3368 }ep=8 tmu_port=2 queue=35 sid=19
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.433412] [cbm] { dp_enable : 3400 }egp_type 0x20
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.433928] [cbm] { dequeue_dma_port_init : 4297 }21 0x0 1 6
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.433992] [cbm] { dequeue_dma_port_init : 4297 }20 0x0 1 5
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.434067] [cbm] { dp_enable : 3433 }enable queue 35
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.434076] [cbm] { dp_enable : 3434 }flag 1 refcnt 1488
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.434235] lite0 open called!
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.434662] MODULE HW litepath Init Success!
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.455212] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.578889] [ltq_mpe_hal_drv] { mpe_hal_run_fw : 5941 }Starting cpu
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.593710] [ltq_mpe_hal_drv] { mpe_hal_set_fw_connectivity : 2948 }<mpe_hal_set_fw_connectivity> CPU TMU resources for MPE are Port:3 ,SB:20, Q:36
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.593962] [ltq_mpe_hal_drv] { mpe_hal_run_fw : 5957 }MPE HAL Run FW success .
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.593968] MPE Proc Creation....!!!
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.595561] [cbm] { dp_port_alloc : 2876 }flags 0x40
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.595595] [cbm] { cbm_add_to_list : 261 }0
+Fri Dec 31 17:00:08 1999 kern.err kernel: [   16.595649] Failed dp_subif_lookup: loopdev0
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.598550] <tmu_hal_setup_dp_ingress_connectivity> TMU resources for Checksum is Port:20 ,SB:13, Q:29
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.598590] For Loopdev device Q:30
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.601093] [cbm] { dp_port_alloc : 2876 }flags 0x20
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.601131] [cbm] { cbm_add_to_list : 261 }1
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.601217] [cbm] { dp_enable : 3368 }ep=10 tmu_port=2 queue=35 sid=19
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.601227] [cbm] { dp_enable : 3400 }egp_type 0x20
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.601711] [cbm] { dequeue_dma_port_init : 4297 }21 0x0 1 6
+Fri Dec 31 17:00:08 1999 kern.err kernel: [   16.601728] hdma: dma1tx chan 6 in use
+Fri Dec 31 17:00:08 1999 kern.err kernel: [   16.604056] [cbm] { setup_DMA_channel : 4186 } setup_DMA_channel failed to open chan for chan16777222
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.613528] [cbm] { dequeue_dma_port_init : 4297 }20 0x0 1 5
+Fri Dec 31 17:00:08 1999 kern.err kernel: [   16.613602] hdma: dma1tx chan 5 in use
+Fri Dec 31 17:00:08 1999 kern.err kernel: [   16.617070] [cbm] { setup_DMA_channel : 4186 } setup_DMA_channel failed to open chan for chan16777221
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.626420] [cbm] { dp_enable : 3433 }enable queue 35
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.626435] [cbm] { dp_enable : 3434 }flag 1 refcnt 2208
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.626721] PPA Port Mirror for Wlan with Port Mirror 10 is configured
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.626765] MODULE***************Mac Violation Port Mirror Init**********************
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.765790] DP DP [ppa_api_directpath_init:1444] directpath start id: 0, end id: 272
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   16.765807] directpath start id: 0, end id: 272
+Fri Dec 31 17:00:08 1999 kern.info kernel: [   16.765888] MODULE ************* directpath_datapath_api init
+Fri Dec 31 17:00:08 1999 user.info kernel: [   17.002527] kmodloader: done loading kernel modules from /etc/modules.d/*
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   17.063962] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   17.275211] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   17.965177] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   18.075447] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   18.105175] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   18.305173] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:08 1999 kern.warn kernel: [   19.115194] Lite0 xmit function called, free/dropping skb
+Fri Dec 31 17:00:11 1999 kern.info kernel: [   21.659244] xrx500-eth 1e000000.ssx0:eth@a00000 eth1: Link is Up - 1Gbps/Full - flow control rx/tx
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S130rate_check: eth1_rate is 1000Mb/s >> /tmp/check_rate
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: sh: eth0_1: unknown operand
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: sh: eth0_2: unknown operand
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: sh: eth0_3: unknown operand
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: sh: eth0_4: unknown operand
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: sh: eth1: unknown operand
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: ERROR: Can't find port_queue for 1
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: GSW_QOS_SHAPER_CFG_SET
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Command returns with error -2
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Command Description:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: --------------------
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: This command configures a rate shaper instance with the rate and the burst
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: size. This instance can be assigned to QoS queues by using
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: GSW_QOS_SHAPER_QUEUE_ASSIGN. The total number of available rate shapers
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: can be retrieved by the capability list using GSW_CAP_GET.
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Parameter:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: ----------
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: nRateShaperId :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	Rate shaper index (zero-based counting).
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: bEnable :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	Enable/Disable the rate shaper.
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: bAVB :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	802.1Qav credit based shaper mode. This specific shaper algorithm mode is used
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	by the audio/video bridging (AVB)network (according to 802.1Qav). By default, an token
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	based shaper algorithm is used.
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: nCbs :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	Committed Burst Size (CBS [bytes])
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: nRate :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	Rate [kbit/s]
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: GSW_QOS_SHAPER_QUEUE_ASSIGN
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Command returns with error -2
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Command Description:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: --------------------
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Assign one rate shaper instance to a QoS queue. The function returns with an
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: error in case there already are too many shaper instances assigned to a queue.
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: The queue instance can be enabled and configured using
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: GSW_QOS_SHAPER_CFG_SET. To remove a rate shaper instance from a QoS
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: queue, please use GSW_QOS_SHAPER_QUEUE_DEASSIGN. The total number of
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: available rate shaper instances can be retrieved by the capability list using
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: GSW_CAP_GET.
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: Parameter:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: ----------
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: nRateShaperId :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	Rate shaper index (zero-based counting).
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh:
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: nQueueId :
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: 	QoS queue index (zero-based counting).
+Fri Dec 31 17:00:18 1999 daemon.notice procd: /etc/rc.d/S18swconfig.sh: uci: Entry not found
+Fri Dec 31 17:00:19 1999 authpriv.info dropbear[1791]: Not backgrounding
+Fri Dec 31 17:00:19 1999 daemon.notice procd: /etc/rc.d/S19firewall: /etc/rc.common: line 46: /etc/sh/update_firewall_wanip.sh: not found
+Fri Dec 31 17:00:19 1999 daemon.notice procd: /etc/rc.d/S20ppa: chown: unknown group ppa
+Fri Dec 31 17:00:19 1999 daemon.notice procd: /etc/rc.d/S20ppa: sh: ==: argument expected
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S20ppa: sh: ==: argument expected
+Fri Dec 31 17:00:20 1999 daemon.err procd: instance1: not starting capabilities as /usr/share/capabilities/ppa_cap.json is missing
+Fri Dec 31 17:00:20 1999 daemon.err procd: instance1: not starting pseudofs acl as /usr/share/pseudofs_acl/ppa_pseudofs_acl.json is missing
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 45: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 46: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 47: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 48: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 49: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 50: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 51: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 daemon.notice procd: /etc/rc.d/S22td_band_steer: /etc/rc.common: line 52: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:20 1999 kern.info kernel: [   31.251048] Init Success
+Fri Dec 31 17:00:20 1999 kern.warn kernel: [   31.251106] SWAC Init Success
+Fri Dec 31 17:00:20 1999 kern.info kernel: [   31.251708] Installed the ppa netfilter hooks
+Fri Dec 31 17:00:20 1999 kern.err kernel: [   31.251870] netif=lite0 portid=8 subifid=0
+Fri Dec 31 17:00:20 1999 kern.info kernel: [   31.254859] ppa_netif_add Success for ifname=lite0 (netif=631da000)
+Fri Dec 31 17:00:20 1999 kern.warn kernel: [   31.254870] ppa_init - init succeeded
+Fri Dec 31 17:00:20 1999 kern.info kernel: [   31.255870] ppa_netif_add Success for ifname=eth1 (netif=641ed000)
+Fri Dec 31 17:00:20 1999 kern.info kernel: [   31.256215] ppa_netif_add Success for ifname=eth0_4 (netif=641ec000)
+Fri Dec 31 17:00:20 1999 kern.info kernel: [   31.256655] ppa_netif_add Success for ifname=ptm0 (netif=  (null))
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: 8021ad
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: 8021q
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: macvlan
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: veth
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: bridge
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: Network device
+Fri Dec 31 17:00:21 1999 user.notice : Added device handler type: tunnel
+Fri Dec 31 17:00:21 1999 daemon.notice procd: /etc/rc.d/S24msgd: ifconfig: br-lan: error fetching interface information: Device not found
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   32.807622] ppa_netif_add Success for ifname=wlan0.1 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   32.871376] ppa_netif_add Success for ifname=wlan0.2 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   32.932731] ppa_netif_add Success for ifname=wlan0.3 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.011314] ppa_netif_add Success for ifname=wlan0.4 (netif=  (null))
+Fri Dec 31 17:00:22 1999 daemon.notice procd: /etc/rc.d/S24msgd: ifconfig: br-lan: error fetching interface information: Device not found
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.084041] ppa_netif_add Success for ifname=wlan0.5 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.125127] usb0_vbus: disabling
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.125145] usb1_vbus: disabling
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.148465] ppa_netif_add Success for ifname=wlan0.6 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.208798] ppa_netif_add Success for ifname=wlan0.7 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.279403] ppa_netif_add Success for ifname=wlan2.1 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.343316] ppa_netif_add Success for ifname=wlan2.2 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.410197] ppa_netif_add Success for ifname=wlan2.3 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.471920] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.529335] ppa_netif_remove Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:22 1999 kern.info kernel: [   33.535653] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.602619] ppa_netif_remove Success for ifname=wlan0.1 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.609644] ppa_netif_add Success for ifname=wlan0.1 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.665384] ppa_netif_remove Success for ifname=wlan0.2 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.671289] ppa_netif_add Success for ifname=wlan0.2 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.727761] ppa_netif_remove Success for ifname=wlan0.3 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.733703] ppa_netif_add Success for ifname=wlan0.3 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.790953] ppa_netif_remove Success for ifname=wlan0.4 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.797683] ppa_netif_add Success for ifname=wlan0.4 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.855395] ppa_netif_remove Success for ifname=wlan0.5 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.862147] ppa_netif_add Success for ifname=wlan0.5 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.919028] ppa_netif_remove Success for ifname=wlan0.6 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.926227] ppa_netif_add Success for ifname=wlan0.6 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.981859] ppa_netif_remove Success for ifname=wlan0.7 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   33.988475] ppa_netif_add Success for ifname=wlan0.7 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.056426] ppa_netif_remove Success for ifname=wlan2.1 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.063206] ppa_netif_add Success for ifname=wlan2.1 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.140473] ppa_netif_remove Success for ifname=wlan2.2 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.146682] ppa_netif_add Success for ifname=wlan2.2 (netif=  (null))
+Fri Dec 31 17:00:23 1999 daemon.notice procd: /etc/rc.d/S24msgd: ifconfig: br-lan: error fetching interface information: Device not found
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.215875] ppa_netif_remove Success for ifname=wlan2.3 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.222704] ppa_netif_add Success for ifname=wlan2.3 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.278644] ppa_netif_remove Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.284565] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.343738] ppa_netif_remove Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:23 1999 kern.info kernel: [   34.350840] ppa_netif_add Success for ifname=wlan2.4 (netif=  (null))
+Fri Dec 31 17:00:24 1999 kern.err kernel: [   35.007143] Failed dp_subif_lookup: br-lan
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.009858] ppa_netif_add Success for ifname=br-lan (netif=641da000)
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.013551] p2p channel turned ON !
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.014329] br-lan: port 1(eth1) entered blocking state
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.014343] br-lan: port 1(eth1) entered disabled state
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.014871] device eth1 entered promiscuous mode
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'lan' is enabled
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'lan' is setting up now
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'lan' is now up
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.017936] br-lan: port 1(eth1) entered blocking state
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.017959] br-lan: port 1(eth1) entered listening state
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.018145] IPv6: ADDRCONF(NETDEV_UP): br-lan: link is not ready
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'eth0_4' is enabled
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'loopback' is enabled
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'loopback' is setting up now
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'loopback' is now up
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.026444] p2p channel already ON !
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.027676] br-lan: port 2(eth0_4) entered blocking state
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.027691] br-lan: port 2(eth0_4) entered disabled state
+Fri Dec 31 17:00:24 1999 kern.info kernel: [   35.028234] device eth0_4 entered promiscuous mode
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Network device 'eth1' link is up
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Network device 'lo' link is up
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'loopback' has link connectivity
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'loopback' has link connectivity
+Fri Dec 31 17:00:24 1999 daemon.notice netifd: Interface 'loopback' is now up
+Fri Dec 31 17:00:25 1999 cron.info crond[2602]: crond (busybox 1.30.1) started, log level 5
+Fri Dec 31 17:00:25 1999 user.notice firewall: Reloading firewall due to ifup of lan (br-lan)
+Fri Dec 31 17:00:26 1999 daemon.notice netifd: radio1 (2456): command failed: Not supported (-122)
+Fri Dec 31 17:00:26 1999 daemon.notice netifd: radio0 (2455): command failed: Not supported (-122)
+Fri Dec 31 17:00:26 1999 kern.info kernel: [   37.035118] br-lan: port 1(eth1) entered learning state
+Fri Dec 31 17:00:26 1999 daemon.notice netifd: radio1 (2456): sh: out of range
+Fri Dec 31 17:00:26 1999 daemon.notice netifd: radio1 (2456): sh: 0: unknown operand
+Fri Dec 31 17:00:27 1999 daemon.notice netifd: radio0 (2455): sh: out of range
+Fri Dec 31 17:00:27 1999 daemon.notice netifd: radio0 (2455): sh: 0: unknown operand
+Fri Dec 31 17:00:27 1999 daemon.notice netifd: radio1 (2456): sh: out of range
+Fri Dec 31 17:00:27 1999 daemon.notice netifd: radio0 (2455): sh: out of range
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   38.765033] NET: Unregistered protocol family 15
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   38.917094] bond0 (unregistering): Released all slaves
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: Configuration file: /var/run/hostapd-phy1.conf
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: Configuration file: /var/run/hostapd-phy0.conf
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: rfkill: Cannot open RFKILL control device
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: rfkill: Cannot open RFKILL control device
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.029762] [4294941199] mtlk0(_wv_ieee80211_op_start:2083): phy0: First interface is starting
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.029809] [4294941199] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan0, mac addr: 58:D9:D5:xx:xx:xx.
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.030264] IPv6: ADDRCONF(NETDEV_UP): wlan0: link is not ready
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.030635] [4294941199] mtlk0(_wv_ieee80211_op_start:2083): phy1: First interface is starting
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.030666] [4294941199] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan2, mac addr: 58:D9:D5:xx:xx:xx.
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.030998] IPv6: ADDRCONF(NETDEV_UP): wlan2: link is not ready
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.032466] br-lan: port 3(wlan0) entered blocking state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.032479] br-lan: port 3(wlan0) entered disabled state
+Fri Dec 31 17:00:28 1999 kern.err kernel: [   39.033079] bridge info not updated for :[(null)]
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_NON_TRANSMIT_VAP: 0
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_MBSSID_NUM_VAPS_IN_GROUP: 0
+Fri Dec 31 17:00:28 1999 daemon.err hostapd:  nl80211: sending SET_HE_OPERATION
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: wlan0: interface state UNINITIALIZED->COUNTRY_UPDATE
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_NON_TRANSMIT_VAP: 0
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_MBSSID_NUM_VAPS_IN_GROUP: 0
+Fri Dec 31 17:00:28 1999 daemon.err hostapd:  nl80211: sending SET_HE_OPERATION
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: wlan2: interface state UNINITIALIZED->COUNTRY_UPDATE
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.036418] device wlan0 entered promiscuous mode
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.036723] br-lan: port 4(wlan2) entered blocking state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.036732] br-lan: port 4(wlan2) entered disabled state
+Fri Dec 31 17:00:28 1999 kern.err kernel: [   39.037116] bridge info not updated for :[(null)]
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.041016] device wlan2 entered promiscuous mode
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.041182] br-lan: port 4(wlan2) entered blocking state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.041193] br-lan: port 4(wlan2) entered listening state
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.042655] [4294941200] mtlk0(_core_cfg_store_country_code:1450): CID-0007: Country Code set to: "FR"
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: wlan2: interface state COUNTRY_UPDATE->HT_SCAN
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.046281] [4294941201] mtlk0(_core_cfg_store_country_code:1450): CID-0107: Country Code set to: "FR"
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.048207] [4294941201] mtlk0(_wv_ieee80211_op_set_frag_threshold:3722): TODO: mac80211 callback _wv_ieee80211_op_set_frag_threshold
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.049393] [4294941201] mtlk0(_scan_do_scan:1336): wlan2: Beginning scan, requester_vap_index=7
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.049958] [4294941201] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.049996] [4294941201] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0107: UMI_ADD_VAP, BSSID 58:D9:D5:xx:xx:xx
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.053083] [4294941201] mtlk0(_scan_do_scan:1380): radio mode 0
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.053110] [4294941201] mtlk0(_mtlk_core_set_radio_mode_req:5644): CID-0107:EnableRadio FW request: Set 1 mode
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.053536] [4294941201] mtlk0(_scan_do_scan:1410): AP foreground scan - orig_certain=0, has_stas_connected=0
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.053561] [4294941201] mtlk0(_scan_do_scan:1606): wlan2: scan preparation - passive scan
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_NON_TRANSMIT_VAP: 0
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_MBSSID_NUM_VAPS_IN_GROUP: 0
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: interface ID: 1
+Fri Dec 31 17:00:28 1999 daemon.err hostapd:  nl80211: sending SET_HE_OPERATION
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: Using interface wlan0 with hwaddr 58:d9:d5:xx:xx:xx and ssid <redacted>
+Fri Dec 31 17:00:28 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.063271] [4294941202] mtlk0(_mtlk_core_activate:3243): CID-0007: open interface
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.063878] [4294941202] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.063923] [4294941202] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0007: UMI_ADD_VAP, BSSID 58:D9:D5:xx:xx:xx
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: wpa_rtlogger: Notification message received from mtlkroot: cmd_id=0x0004
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.068872] [4294941203] mtlk0(_wv_ieee80211_op_config:1585): phy0: Channel config change. band=2Ghz, freq=2462, center_freq1=2462, center_freq2=0, is_scan_running=0, orig_channel=0, width=20
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.069648] [4294941203] mtlk0(_mtlk_core_set_radio_mode_req:5644): CID-0007:EnableRadio FW request: Set 1 mode
+Fri Dec 31 17:00:28 1999 daemon.warn hostapd: set sUdmaEnabled failed
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: wlan0: AP-ENABLED
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.076761] [4294941204] mtlk0(_mtlk_coc_set_antennas:346): CID-0007: CoC power mode changed from TX2xRX2 to TX2xRX2
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.076941] [4294941204] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan0: start_ap
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.078261] [4294941204] mtlk0(mtlk_core_set_net_state:718): wlan0: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.080926] ppa_netif_remove Success for ifname=wlan0.1 (netif=  (null))
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.080963] ppa_netif_add Success for ifname=wlan0.1 (netif=  (null))
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.083699] ppa_netif_remove Success for ifname=wlan0.1 (netif=  (null))
+Fri Dec 31 17:00:28 1999 kern.err kernel: [   39.083842] Failed dp_subif_lookup: wlan0.1
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.086649] ppa_netif_add Success for ifname=wlan0.1 (netif=651b5000)
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.088823] IPv6: ADDRCONF(NETDEV_CHANGE): wlan0: link becomes ready
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.089138] br-lan: port 3(wlan0) entered blocking state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.089153] br-lan: port 3(wlan0) entered listening state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.091869] br-lan: port 5(wlan0.1) entered blocking state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.091891] br-lan: port 5(wlan0.1) entered disabled state
+Fri Dec 31 17:00:28 1999 kern.err kernel: [   39.092495] bridge info not updated for :[(null)]
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.095839] device wlan0.1 entered promiscuous mode
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.097238] ppa_netif_remove Success for ifname=wlan0.1 (netif=651b5000)
+Fri Dec 31 17:00:28 1999 kern.err kernel: [   39.097379] Failed dp_subif_lookup: wlan0.1
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.100122] ppa_netif_add Success for ifname=wlan0.1 (netif=651b5000)
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.100215] [4294941206] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan0.1, mac addr: 58:D9:D5:xx:xx:xx.
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.100452] [4294941206] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:0 VapID:0 --> ep_bit: 1, vap_id_fw 16
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.100530] [4294941206] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan0.1 secondary:0
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.100999] [4294941206] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_HALTED to NET_STATE_IDLE
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.103930] [4294941206] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_IDLE to NET_STATE_READY
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.103991] [4294941206] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan0.1: Register DirectConnect subinterface (port_id=7, vap_id=0)
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.104006] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=651b5000, subif_id=651a7b1c, flags=0x00000000
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.104028] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c4ccfc, owner=6312eb80, dev=651b5000, subif_id=651a7b1c, flags=0x00000000
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.104127] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.104134] DC DP [dc_dp_register_subif:470] Success, returned 0.
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.104149] [4294941206] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan0.1: DirectConnect subinterface is registered (port_id=7, vap_id=0)
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.104766] [4294941206] mtlkW(mtlk_df_user_group_init:10278): wlan0.1: can't register multicast callback. Internal manager will be used
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.106382] IPv6: ADDRCONF(NETDEV_UP): wlan0.1: link is not ready
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.106416] br-lan: port 5(wlan0.1) entered blocking state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.106429] br-lan: port 5(wlan0.1) entered listening state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.115286] br-lan: port 1(eth1) entered forwarding state
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.115308] br-lan: topology change detected, propagating
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_NON_TRANSMIT_VAP: 0
+Fri Dec 31 17:00:28 1999 daemon.notice netifd: bridge 'br-lan' link is up
+Fri Dec 31 17:00:28 1999 daemon.notice netifd: Interface 'lan' has link connectivity
+Fri Dec 31 17:00:28 1999 daemon.notice netifd: Interface 'lan' has link connectivity
+Fri Dec 31 17:00:28 1999 kern.info kernel: [   39.125938] IPv6: ADDRCONF(NETDEV_CHANGE): br-lan: link becomes ready
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: nl80211: sending SET_MBSSID_NUM_VAPS_IN_GROUP: 0
+Fri Dec 31 17:00:28 1999 daemon.err hostapd:  nl80211: sending SET_HE_OPERATION
+Fri Dec 31 17:00:28 1999 daemon.err hostapd: Using interface wlan0.1 with hwaddr 58:d9:d5:xx:xx:xx and ssid <redacted>
+Fri Dec 31 17:00:28 1999 daemon.notice netifd: Interface 'lan' is now up
+Fri Dec 31 17:00:28 1999 daemon.notice netifd: radio0 (2455): /usr/bin/band_steer_add_bss.sh: line 81: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:28 1999 daemon.notice netifd: radio0 (2455): /usr/bin/band_steer_add_bss.sh: line 81: can't create /proc/td_wlan/band_steer: nonexistent directory
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.442151] [4294941240] mtlk0(_wv_ieee80211_op_config:1555): phy0: Power level change, power_level=20, max_power=30, max_reg_power=30
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.453865] [4294941241] mtlk0(_mtlk_coc_set_antennas:346): CID-0007: CoC power mode changed from TX2xRX2 to TX2xRX2
+Fri Dec 31 17:00:28 1999 user.notice i29-health: Applied TX limit 20 dBm on wlan0
+Fri Dec 31 17:00:28 1999 daemon.notice hostapd: nl80211: Receive LTQ vendor event: channel data, ctx=0x77541340
+Fri Dec 31 17:00:28 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.505687] [4294941247] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan0.1: start_ap
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.505868] [4294941247] mtlk0(_mtlk_core_activate:3243): CID-0000: open interface
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.505901] [4294941247] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.505945] [4294941247] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0000: UMI_ADD_VAP, BSSID 58:D9:D5:xx:xx:xx
+Fri Dec 31 17:00:28 1999 kern.warn kernel: [   39.510057] [4294941247] mtlk0(mtlk_core_set_net_state:718): wlan0.1: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+Fri Dec 31 17:00:29 1999 cron.info crond[3282]: crond (busybox 1.30.1) started, log level 5
+Fri Dec 31 17:00:29 1999 kern.info kernel: [   39.713229] IPv6: ADDRCONF(NETDEV_CHANGE): wlan0.1: link becomes ready
+Fri Dec 31 17:00:29 1999 kern.info kernel: [   39.713886] ppa_netif_remove Success for ifname=wlan0.1 (netif=651b5000)
+Fri Dec 31 17:00:29 1999 kern.err kernel: [   39.714050] netif=wlan0.1 portid=7 subifid=2048
+Fri Dec 31 17:00:29 1999 kern.info kernel: [   39.717456] ppa_netif_add Success for ifname=wlan0.1 (netif=651b5000)
+Fri Dec 31 17:00:29 1999 daemon.warn hostapd: set sUdmaEnabled failed
+Fri Dec 31 17:00:29 1999 daemon.notice hostapd: wlan0.1: AP-ENABLED
+Fri Dec 31 17:00:29 1999 daemon.notice hostapd: wlan0: interface state COUNTRY_UPDATE->ENABLED
+Fri Dec 31 17:00:29 1999 kern.warn kernel: [   39.725663] [4294941269] mtlk0(_mtlk_core_set_interfdet_do_params:7242): CID-0007: Interference detection is activated
+Fri Dec 31 17:00:29 1999 kern.debug kernel: [   39.789561] fuse exit
+Fri Dec 31 17:00:29 1999 daemon.notice netifd: radio0 (2455): uci: Entry not found
+Fri Dec 31 17:00:29 1999 authpriv.info dropbear[3328]: Child connection from 192.168.1.123:62685
+Fri Dec 31 17:00:29 1999 daemon.notice hostapd: nl80211: Receive LTQ vendor event: channel data, ctx=0x77541340
+Fri Dec 31 17:00:29 1999 daemon.notice netifd: radio1 (2456): Cannot find device "wlan2.1"
+Fri Dec 31 17:00:29 1999 kern.info kernel: [   40.035270] br-lan: port 4(wlan2) entered disabled state
+Fri Dec 31 17:00:29 1999 kern.warn kernel: [   40.093691] #####tx kthread should stop###
+Fri Dec 31 17:00:29 1999 kern.warn kernel: [   40.093711] #####rx should stop###
+Fri Dec 31 17:00:29 1999 kern.warn kernel: [   40.093760] ###spdtst exit success###
+Fri Dec 31 17:00:29 1999 daemon.notice netifd: radio0 (2455): uci: Entry not found
+Fri Dec 31 17:00:29 1999 kern.warn kernel: [   40.181339] [INFO][km_unregister_procfs_entry:108] name = show
+Fri Dec 31 17:00:29 1999 kern.warn kernel: [   40.181371] [INFO][km_unregister_procfs_entry:115] parent_name = net_topo
+Fri Dec 31 17:00:29 1999 kern.info kernel: [   40.201337] TSO tasklet port = 2
+Fri Dec 31 17:00:29 1999 kern.info kernel: [   40.215028] TSO timer for  = 2
+Fri Dec 31 17:00:29 1999 daemon.notice hostapd: nl80211: Receive LTQ vendor event: channel data, ctx=0x77541340
+Fri Dec 31 17:00:29 1999 authpriv.notice dropbear[3328]: Pubkey auth succeeded for 'root' with ssh-rsa key SHA256:gDaYMTQt03PpaFZaqyMTWRpS+jo4JAexsNlDJKIepDo from 192.168.1.123:62685
+Fri Dec 31 17:00:29 1999 authpriv.info dropbear[3328]: Exit (root) from <192.168.1.123:62685>: Disconnect received
+Fri Dec 31 17:00:29 1999 authpriv.info dropbear[3416]: Child connection from 192.168.1.123:62686
+Fri Dec 31 17:00:29 1999 user.notice firewall: Reloading firewall due to ifup of lan (br-lan)
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: interface ID: 0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wpa_rtlogger: Notification message received from mtlkroot: cmd_id=0x0004
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wpa_rtlogger: Notification message received from mtlkroot: cmd_id=0x0004
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-38
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-41
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-37
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-37
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-42
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-59
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 48:e1:e9:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=48:e1:e9:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.686285] td_multiap_steer: DBG td_steerd_rx_mgmt(3514), stype:[0], capab_info:[4]
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.686318] td_multiap_steer: DBG maps_assoc_handler(929), s_config.enable is 0
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.688599] td_multiap_steer: DBG td_steerd_rx_mgmt(3514), stype:[0], capab_info:[15]
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.688630] td_multiap_steer: DBG maps_assoc_handler(929), s_config.enable is 0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-37
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=0 addr=48:e1:e9:xx:xx:xx fail=0 event=1
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 28:f5:2b:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=28:f5:2b:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-42
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.709420] [4294941367] mtlk0(clean_up_after_this_scan:694): wlan2: Setting channel: 5180 to normal
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=0 addr=28:f5:2b:xx:xx:xx fail=0 event=1
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 48:e1:e9:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=48:e1:e9:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-29
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: nl80211: Receive LTQ vendor event: channel data, ctx=0x77541340
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.715384] td_multiap_steer: DBG td_steerd_rx_mgmt(3514), stype:[0], capab_info:[14]
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.715418] td_multiap_steer: DBG maps_assoc_handler(929), s_config.enable is 0
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.715799] [4294941368] mtlk0(_mtlk_coc_set_antennas:346): CID-0107: CoC power mode changed from TX2xRX2 to TX2xRX2
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 28:f5:2b:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=28:f5:2b:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-57
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=0 addr=38:01:46:xx:xx:xx fail=0 event=1
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=38:01:46:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 48:e1:e9:xx:xx:xx IEEE 802.11: associated (aid 129)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.734020] [4294941369] mtlk0(_wv_ieee80211_op_set_frag_threshold:3722): TODO: mac80211 callback _wv_ieee80211_op_set_frag_threshold
+Fri Dec 31 17:00:30 1999 authpriv.notice dropbear[3416]: Pubkey auth succeeded for 'root' with ssh-rsa key SHA256:gDaYMTQt03PpaFZaqyMTWRpS+jo4JAexsNlDJKIepDo from 192.168.1.123:62686
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=1 addr=48:e1:e9:xx:xx:xx fail=0 event=4
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 28:f5:2b:xx:xx:xx IEEE 802.11: associated (aid 130)
+Fri Dec 31 17:00:30 1999 daemon.err hostapd: nl80211: sending SET_NON_TRANSMIT_VAP: 0
+Fri Dec 31 17:00:30 1999 daemon.err hostapd: nl80211: sending SET_MBSSID_NUM_VAPS_IN_GROUP: 0
+Fri Dec 31 17:00:30 1999 daemon.err hostapd:  nl80211: sending SET_HE_OPERATION
+Fri Dec 31 17:00:30 1999 daemon.err hostapd: Using interface wlan2 with hwaddr 58:d9:d5:xx:xx:xx and ssid <redacted>
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=1 addr=28:f5:2b:xx:xx:xx fail=0 event=4
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-28
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.751826] td_multiap_steer: DBG td_steerd_rx_mgmt(3514), stype:[0], capab_info:[14]
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.751858] td_multiap_steer: DBG maps_assoc_handler(929), s_config.enable is 0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=0 addr=38:01:46:xx:xx:xx fail=0 event=1
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=38:01:46:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx IEEE 802.11: associated (aid 131)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.757529] [4294941372] mtlk0(_wv_ieee80211_op_config:1585): phy1: Channel config change. band=5Ghz, freq=5180, center_freq1=5210, center_freq2=0, is_scan_running=0, orig_channel=5180, width=80
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.763434] [4294941372] mtlk0(_mtlk_coc_set_antennas:346): CID-0107: CoC power mode changed from TX2xRX2 to TX2xRX2
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.763649] [4294941372] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan2: start_ap
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.765384] [4294941373] mtlk0(mtlk_core_set_net_state:718): wlan2: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: set sUdmaEnabled failed
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan2: AP-ENABLED
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.770495] IPv6: ADDRCONF(NETDEV_CHANGE): wlan2: link becomes ready
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.770832] br-lan: port 4(wlan2) entered blocking state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.770847] br-lan: port 4(wlan2) entered listening state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.772414] ppa_netif_remove Success for ifname=wlan2.1 (netif=  (null))
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.772455] ppa_netif_add Success for ifname=wlan2.1 (netif=  (null))
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.775605] ppa_netif_remove Success for ifname=wlan2.1 (netif=  (null))
+Fri Dec 31 17:00:30 1999 kern.err kernel: [   40.775760] Failed dp_subif_lookup: wlan2.1
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.778532] ppa_netif_add Success for ifname=wlan2.1 (netif=61df0000)
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.781646] br-lan: port 6(wlan2.1) entered blocking state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.781667] br-lan: port 6(wlan2.1) entered disabled state
+Fri Dec 31 17:00:30 1999 kern.err kernel: [   40.782277] bridge info not updated for :[(null)]
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.785669] device wlan2.1 entered promiscuous mode
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=1 addr=38:01:46:xx:xx:xx fail=0 event=4
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx IEEE 802.11: associated (aid 132)
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.793934] ppa_netif_remove Success for ifname=wlan2.1 (netif=61df0000)
+Fri Dec 31 17:00:30 1999 kern.err kernel: [   40.794077] Failed dp_subif_lookup: wlan2.1
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.797195] ppa_netif_add Success for ifname=wlan2.1 (netif=61df0000)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.797297] [4294941376] mtlk0(_wv_ieee80211_op_add_interface:2287): Adding interface wlan2.1, mac addr: 58:D9:D5:xx:xx:xx.
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.797492] [4294941376] mtlk0(wave_hw_band_hd_ep_bit_get:13410): band_cfg:WAVE_HW_RADIO_BAND_CFG_DB_2x2 RadioID:1 VapID:0 --> ep_bit: 0, vap_id_fw 0
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.797579] [4294941376] mtlk0(_mtlk_df_user_init:8933): netdev name:wlan2.1 secondary:0
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.798178] [4294941376] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_HALTED to NET_STATE_IDLE
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=1 addr=38:01:46:xx:xx:xx fail=0 event=4
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.808311] [4294941377] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_IDLE to NET_STATE_READY
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.808393] [4294941377] mtlk0(_mtlk_df_user_priv_subxface_start:1667): wlan2.1: Register DirectConnect subinterface (port_id=16, vap_id=0)
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.808416] DC DP [dc_dp_register_subif:375] owner=6312eb80, dev=61df0000, subif_id=61d52b1c, flags=0x00000000
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.808446] DC DP [xrx500_dcmode0_register_subif:1535] dev_ctx=63c4d010, owner=6312eb80, dev=61df0000, subif_id=61d52b1c, flags=0x00000000
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.808564] DC DP [xrx500_dcmode0_register_subif:1663] Returned 0.
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.808574] DC DP [dc_dp_register_subif:470] Success, returned 0.
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.808599] [4294941377] mtlk0(_mtlk_df_user_priv_subxface_start:1684): wlan2.1: DirectConnect subinterface is registered (port_id=16, vap_id=0)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   40.808635] [4294941377] mtlkW(mtlk_df_user_group_init:10278): wlan2.1: can't register multicast callback. Internal manager will be used
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.809515] IPv6: ADDRCONF(NETDEV_UP): wlan2.1: link is not ready
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.809547] br-lan: port 6(wlan2.1) entered blocking state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   40.809560] br-lan: port 6(wlan2.1) entered listening state
+Fri Dec 31 17:00:30 1999 daemon.err hostapd: nl80211: sending SET_NON_TRANSMIT_VAP: 0
+Fri Dec 31 17:00:30 1999 daemon.err hostapd: nl80211: sending SET_MBSSID_NUM_VAPS_IN_GROUP: 0
+Fri Dec 31 17:00:30 1999 daemon.err hostapd:  nl80211: sending SET_HE_OPERATION
+Fri Dec 31 17:00:30 1999 daemon.err hostapd: Using interface wlan2.1 with hwaddr 58:d9:d5:xx:xx:xx and ssid <redacted>
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: AP-STA-CONNECTED 38:01:46:xx:xx:xx nr_enabled=0 btm_supported=1 cell_capa=0 SignalStrength=-57 SupportedRates=2 4 11 22 12 18 24 36 48 72 96 108 HT_CAP=002C HT_MCS=FF 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 assoc_req=00003A0158D9D5xxxxxx380146A9CFDD58D9D5xxxxxxD04F3114050000084B656567726F6D36010802040B160C12182432043048606C2102001430140100000FAC040100000FAC040100000FAC020C002D1A2C001FFF000000010000000000000001000000000000000000007F0804000A0200000040460570000000003B025151DD070050F202000100 rrm_supported=1 band_2g_capable=1 band_5g_capable=0  band_6g_capable=0 max_ch_width=0 max_streams=0 phy_mode=7 max_mcs=7 max_tx_power=20 mu_mimo=0 rrm_cap=70 00 00 00 00
+Fri Dec 31 17:00:30 1999 authpriv.info dropbear[3416]: Exit (root) from <192.168.1.123:62686>: Disconnect received
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx RADIUS: starting accounting session 816AB3DE41BB829D
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx WPA: pairwise key handshake completed (RSN)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.016654] [4294941398] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: AP-STA-CONNECTED 48:e1:e9:xx:xx:xx nr_enabled=0 btm_supported=0 cell_capa=0 SignalStrength=-37 SupportedRates=130 132 139 150 12 18 24 36 48 72 96 108 HT_CAP=002C HT_MCS=FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 assoc_req=00003A0158D9D5xxxxxx48E1E925AB7E58D9D5xxxxxxA0953104010000084B656567726F6D36010882848B960C12182432043048606C2D1A2C0001FF000000000000000000000000000000000000000000007F0100DD07000C4306000000DD070050F20200010030140100000FAC040100000FAC040100000FAC020000 rrm_supported=0 band_2g_capable=1 band_5g_capable=0  band_6g_capable=0 max_ch_width=0 max_streams=0 phy_mode=7 max_mcs=7 max_tx_power=0 mu_mimo=0 rrm_cap=00 00 00 00 00
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.033681] [4294941399] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 48:e1:e9:xx:xx:xx RADIUS: starting accounting session 7AD351DD60356292
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 48:e1:e9:xx:xx:xx WPA: pairwise key handshake completed (RSN)
+Fri Dec 31 17:00:30 1999 authpriv.info dropbear[3535]: Child connection from 192.168.1.123:62687
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.055488] br-lan: port 6(wlan2.1) entered disabled state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.055955] ppa_netif_remove Success for ifname=wlan2.1 (netif=61df0000)
+Fri Dec 31 17:00:30 1999 kern.err kernel: [   41.056119] netif=wlan2.1 portid=7 subifid=0
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.059102] ppa_netif_add Success for ifname=wlan2.1 (netif=61df0000)
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: AP-STA-CONNECTED 38:01:46:xx:xx:xx nr_enabled=0 btm_supported=1 cell_capa=0 SignalStrength=-28 SupportedRates=2 4 11 22 12 18 24 36 48 72 96 108 HT_CAP=002C HT_MCS=FF 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 assoc_req=00003A0158D9D5xxxxxx380146AB330658D9D5xxxxxxF0503114050000084B656567726F6D36010802040B160C12182432043048606C2102001430140100000FAC040100000FAC040100000FAC020C002D1A2C001FFF000000010000000000000001000000000000000000007F0804000A0200000040460570000000003B025151DD070050F202000100 rrm_supported=1 band_2g_capable=1 band_5g_capable=0  band_6g_capable=0 max_ch_width=0 max_streams=0 phy_mode=7 max_mcs=7 max_tx_power=20 mu_mimo=0 rrm_cap=70 00 00 00 00
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx RADIUS: starting accounting session 19B6869570920BCE
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.063002] [4294941402] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 38:01:46:xx:xx:xx WPA: pairwise key handshake completed (RSN)
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: AP-STA-CONNECTED 28:f5:2b:xx:xx:xx nr_enabled=0 btm_supported=0 cell_capa=0 SignalStrength=-42 SupportedRates=130 132 139 150 12 18 24 36 48 72 96 108 HT_CAP=112C HT_MCS=FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 assoc_req=00003A0158D9D5xxxxxx28F52B801D8E58D9D5xxxxxx20033115030000084B656567726F6D36010882848B960C12182432043048606C30140100000FAC040100000FAC040100000FAC02000CDD070050F2020001002D1A2C111FFF00000000000000000000000000000000000000000000 rrm_supported=1 band_2g_capable=1 band_5g_capable=0  band_6g_capable=0 max_ch_width=0 max_streams=0 phy_mode=7 max_mcs=7 max_tx_power=0 mu_mimo=0 rrm_cap=00 00 00 00 00
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 28:f5:2b:xx:xx:xx RADIUS: starting accounting session 70FB6CA425802E4A
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 28:f5:2b:xx:xx:xx WPA: pairwise key handshake completed (RSN)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.077377] [4294941404] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.115056] br-lan: port 5(wlan0.1) entered learning state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.115400] br-lan: port 3(wlan0) entered learning state
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.143625] [4294941410] mtlk0(_wv_ieee80211_op_start_ap:5133): wlan2.1: start_ap
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.143846] [4294941410] mtlk0(_mtlk_core_activate:3243): CID-0100: open interface
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.143885] [4294941410] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_READY to NET_STATE_ACTIVATING
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.143940] [4294941410] mtlk0(mtlk_mbss_send_vap_activate:2315): CID-0100: UMI_ADD_VAP, BSSID 58:D9:D5:xx:xx:xx
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.149173] [4294941411] mtlk0(mtlk_core_set_net_state:718): wlan2.1: Going from NET_STATE_ACTIVATING to NET_STATE_CONNECTED
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.277546] [4294941424] mtlk0(_wv_ieee80211_op_config:1555): phy1: Power level change, power_level=23, max_power=30, max_reg_power=30
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.283521] [4294941424] mtlk0(_mtlk_coc_set_antennas:346): CID-0107: CoC power mode changed from TX2xRX2 to TX2xRX2
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.284072] IPv6: ADDRCONF(NETDEV_CHANGE): wlan2.1: link becomes ready
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.284378] br-lan: port 6(wlan2.1) entered blocking state
+Fri Dec 31 17:00:30 1999 kern.info kernel: [   41.284441] br-lan: port 6(wlan2.1) entered listening state
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: set sUdmaEnabled failed
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan2.1: AP-ENABLED
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan2: interface state HT_SCAN->ENABLED
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.294805] [4294941425] mtlk0(_mtlk_core_set_interfdet_do_params:7242): CID-0107: Interference detection is activated
+Fri Dec 31 17:00:30 1999 user.notice i29-health: Applied TX limit 23 dBm on wlan2
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-52
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-52
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.383864] td_multiap_steer: DBG td_steerd_rx_mgmt(3514), stype:[0], capab_info:[0]
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.383896] td_multiap_steer: DBG maps_assoc_handler(929), s_config.enable is 0
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 40:91:51:xx:xx:xx IEEE 802.11: authenticated
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=11 addr=40:91:51:xx:xx:xx fail=0 event=0
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: ssi_signal:-52
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=0 addr=40:91:51:xx:xx:xx fail=0 event=1
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:30 1999 daemon.warn hostapd: Device is trying to offload Interworking Probe Response while not supporting this
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 40:91:51:xx:xx:xx IEEE 802.11: associated (aid 133)
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.395821] [4294941436] mtlk0(_handle_fw_debug_trace_event:11169): DBG TRACE: hostInterface_StaAdd - non qos sta, val1:0x00000000 val2:0x00000000 val3:0x00000000
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: LTQ-REPORT-EVENT VAP=wlan0.1 VAP_BSSID=58:d9:d5:xx:xx:xx msg_type=1 addr=40:91:51:xx:xx:xx fail=0 event=4
+Fri Dec 31 17:00:30 1999 daemon.notice hostapd: wlan0.1: AP-STA-CONNECTED 40:91:51:xx:xx:xx nr_enabled=0 btm_supported=0 cell_capa=0 SignalStrength=-52 SupportedRates=139 150 130 132 12 24 48 96 108 18 36 72 assoc_req=00003C0058D9D5xxxxxx4091517C996258D9D5xxxxxx80463100640000084B656567726F6D3601088B9682840C18306030140100000FAC040100000FAC040100000FAC02000032046C1224482D1A2C111CFF00000000000000000000000100000000000000000000 rrm_supported=0 band_2g_capable=1 band_5g_capable=0  band_6g_capable=0 max_ch_width=0 max_streams=0 phy_mode=0 max_mcs=0 max_tx_power=0 mu_mimo=0 rrm_cap=00 00 00 00 00
+Fri Dec 31 17:00:30 1999 authpriv.notice dropbear[3535]: Pubkey auth succeeded for 'root' with ssh-rsa key SHA256:gDaYMTQt03PpaFZaqyMTWRpS+jo4JAexsNlDJKIepDo from 192.168.1.123:62687
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 40:91:51:xx:xx:xx RADIUS: starting accounting session 738784538D37EC54
+Fri Dec 31 17:00:30 1999 kern.warn kernel: [   41.449872] [4294941441] mtlkW(mtlk_df_mcast_notify_sta_connected:10337): wlan0.1: can't notify mcast helper about new STA
+Fri Dec 31 17:00:30 1999 daemon.info hostapd: wlan0.1: STA 40:91:51:xx:xx:xx WPA: pairwise key handshake completed (RSN)
+Fri Dec 31 17:00:30 1999 cron.info crond[3621]: crond (busybox 1.30.1) started, log level 5
+Fri Dec 31 17:00:31 1999 daemon.notice netifd: Network device 'wlan0' link is up
+Fri Dec 31 17:00:31 1999 daemon.notice netifd: VLAN 'wlan0.1' link is up

@@ -1,0 +1,118 @@
+Current Country:        FR
+Current Channel Number: 11
+Current Channel Width:  20MHz
+Maximal Channel Width:  40MHz
+Maximal Antennas:       2
+Maximal Array Gain:     3.00 dB
+Current Antennas:       2
+Current Array Gain:     3.00 dB
+
+Total Tx power Regulatory limit:  30.00 dBm
+Total Tx power PSD limit:         30.00 dBm
+Total Tx power User set offset:    0.00 dB
+Total Tx power Configured limit:  20.00 dBm
+
+Single Chain Tx Power Calibration Data:
+Channel Width       20MHz  40MHz  80MHz 160MHz
+Ultimate EVM Power  23.00
+Maximal Power       25.00
+
+Total Tx Power Calibration Data:
+Channel Width       20MHz  40MHz  80MHz 160MHz
+Ultimate EVM Power  26.00
+Maximal Power       28.00
+
+Open loop:          Off
+
+Tx power targets per rate:
+ PhyMode   MCS NSS  20MHz  40MHz  80MHz 160MHz
+802.11b     0   1   20.00
+802.11a/g   0   1   20.00
+802.11a/g   1   1   20.00
+802.11a/g   2   1   20.00
+802.11a/g   3   1   20.00
+802.11a/g   4   1   20.00
+802.11a/g   5   1   20.00
+802.11a/g   6   1   20.00
+802.11a/g   7   1   20.00
+802.11n     0   1   20.00
+802.11n     1   1   20.00
+802.11n     2   1   20.00
+802.11n     3   1   20.00
+802.11n     4   1   20.00
+802.11n     5   1   20.00
+802.11n     6   1   20.00
+802.11n     7   1   20.00
+802.11n     8   2   20.00
+802.11n     9   2   20.00
+802.11n    10   2   20.00
+802.11n    11   2   20.00
+802.11n    12   2   20.00
+802.11n    13   2   20.00
+802.11n    14   2   20.00
+802.11n    15   2   20.00
+802.11n    16   3   20.00
+802.11n    17   3   20.00
+802.11n    18   3   20.00
+802.11n    19   3   20.00
+802.11n    20   3   20.00
+802.11n    21   3   20.00
+802.11n    22   3   20.00
+802.11n    23   3   20.00
+802.11n    24   4   20.00
+802.11n    25   4   20.00
+802.11n    26   4   20.00
+802.11n    27   4   20.00
+802.11n    28   4   20.00
+802.11n    29   4   20.00
+802.11n    30   4   20.00
+802.11n    31   4   20.00
+802.11n    32   1   20.00
+802.11ax    0   1   20.00
+802.11ax    0   2   20.00
+802.11ax    0   3   20.00
+802.11ax    0   4   20.00
+802.11ax    1   1   20.00
+802.11ax    1   2   20.00
+802.11ax    1   3   20.00
+802.11ax    1   4   20.00
+802.11ax    2   1   20.00
+802.11ax    2   2   20.00
+802.11ax    2   3   20.00
+802.11ax    2   4   20.00
+802.11ax    3   1   20.00
+802.11ax    3   2   20.00
+802.11ax    3   3   20.00
+802.11ax    3   4   20.00
+802.11ax    4   1   20.00
+802.11ax    4   2   20.00
+802.11ax    4   3   20.00
+802.11ax    4   4   20.00
+802.11ax    5   1   20.00
+802.11ax    5   2   20.00
+802.11ax    5   3   20.00
+802.11ax    5   4   20.00
+802.11ax    6   1   20.00
+802.11ax    6   2   20.00
+802.11ax    6   3   20.00
+802.11ax    6   4   20.00
+802.11ax    7   1   20.00
+802.11ax    7   2   20.00
+802.11ax    7   3   20.00
+802.11ax    7   4   20.00
+802.11ax    8   1   20.00
+802.11ax    8   2   20.00
+802.11ax    8   3   20.00
+802.11ax    8   4   20.00
+802.11ax    9   1   20.00
+802.11ax    9   2   20.00
+802.11ax    9   3   20.00
+802.11ax    9   4   20.00
+802.11ax   10   1   20.00
+802.11ax   10   2   20.00
+802.11ax   10   3   20.00
+802.11ax   10   4   20.00
+802.11ax   11   1   20.00
+802.11ax   11   2   20.00
+802.11ax   11   3   20.00
+802.11ax   11   4   20.00

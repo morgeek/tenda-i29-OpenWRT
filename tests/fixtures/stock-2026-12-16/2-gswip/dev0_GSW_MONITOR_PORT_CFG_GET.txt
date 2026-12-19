@@ -1,0 +1,8 @@
+$ switch_cli dev=0 GSW_MONITOR_PORT_CFG_GET
+GSW_MONITOR_PORT_CFG_GET
+Returned values:
+----------------
+
+	nPortId 0	                            bMonitorPort:	FALSE
+
+	nSubIfId 0

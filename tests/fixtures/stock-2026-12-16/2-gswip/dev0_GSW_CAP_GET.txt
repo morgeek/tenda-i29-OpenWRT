@@ -1,0 +1,27 @@
+$ switch_cli dev=0 GSW_CAP_GET
+GSW_CAP_GET
+	Number of Ethernet ports : 7
+	Number of virtual ports : 1
+	Pcket buffer size[in Bytes]: : 131072
+	Buffer Segment size: : 256
+	Number of queues: : 32
+	Number of traffic meters: : 16
+	Number of rate shapers: : 32
+	Number of VLAN groups: : 64
+	Number of FIDs: : 64
+	Number of MAC entries: : 2048
+	Number of multicast entries : 64
+	Number of PPPoE sessions: : 16
+	Number of STAG VLAN groups: : 64
+	Number of PMACs: : 1
+	Number of entries in Payload Table size: : 64
+	Number of IF RMON Counters: : 256
+	Number of Egress VLAN Entries: : 256
+	Number of Routing Source-MAC Entries: : 64
+	Number of Routing Dest-MAC Entries: : 512
+	Number of Routing-PPPoE Entries: : 16
+	Number of Routing-NAT Entries: : 4096
+	Number of MTU Entries: : 8
+	Number of Tunnel Entries: : 16
+	Number of RTP Entries: : 64
+	Last Capability Index : 512

@@ -1,0 +1,71 @@
+secure_upgrade.sh
+sysupgrade
+uboot_img_vars.sh
+upgraded
+flash_erase
+flash_eraseall
+read_img
+uboot_env
+upgrade
+cat: can't open '/etc/fw_env.config': No such file or directory
+-rwxr-xr-x    1 root     root         16640 Jul  9  2024 /usr/sbin/read_img
+env_ucloud_A
+env_ucloud_B
+envmatch
+env_crc_update
+get_env
+read_env
+find_mtd
+ /usr/sbin/vol_mgmt ubootcfg_dump %s 0x%X ubootconfigA
+/tmp/ubootconfig
+/usr/sbin/vol_mgmt ubootcfg_dump %s 0x%X ubootconfigB
+For enviornment CRC32 is not OK
+add_env : the value of %s = %s alreay existes..
+set_env : setting %s=%s for %d bytes
+## Error: environment overflow, "%s" deleted
+set_env(): CRC updated
+set_env : the old value of %s = %s
+Saving enviornment failed for NAND
+Saving enviornment failed for NAND. bytes written = %d acutal size = %zd
+/usr/sbin/vol_mgmt ubootcfg_write %s ubootconfigA
+/usr/sbin/vol_mgmt ubootcfg_write %s ubootconfigB
+Saving enviornment with CRC 0x%08lx
+mtdparts
+getnenv part0_begin returned NULL
+getenv flash_end returned NULL
+/dev/mtd/%d
+Image contains header with name [%s]
+/usr/sbin/vol_mgmt upgrade_dualvol_stdin %s %u %s
+upgrade %s: unable to open file for writing
+upgrade %s: unable to complete writing
+ Image Name = %s
+uboot
+Can not upgrade the image %s
+Usage : read_image image_name output_file
+/usr/sbin/vol_mgmt read_cfg_gz sysconfig %s
+/usr/sbin/vol_mgmt read_calibration %s %s
+f_%s_addr
+f_%s_size
+Could not find the variable %s for the image %s
+mtd device could not be found for image %s with addr 0x%08lx
+Could not open device %s for image %s
+-rwxr-xr-x    1 root     root         20820 Jul  9  2024 /usr/sbin/upgrade
+mac_usage
+crc32_table
+env_crc_update
+Usage : upgrade file_name image_type expand_direction saveenv_copy [reboot]
+ubootconfig
+/usr/sbin/vol_mgmt ubootcfg_dump %s 0x%X ubootconfigA
+/tmp/ubootconfig
+/usr/sbin/vol_mgmt ubootcfg_dump %s 0x%X ubootconfigB
+For enviornment CRC32 is not OK
+set_env(): CRC updated
+/usr/sbin/vol_mgmt ubootcfg_write %s ubootconfigA
+/usr/sbin/vol_mgmt ubootcfg_write %s ubootconfigB
+Saving enviornment with CRC 0x%08lx
+mtdparts
+/dev/mtd/%d
+This is not kernel image and so removing header
+rootfs
+kernel
+uboot

@@ -22,12 +22,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
 #ifndef I29ACME_UNIT_TEST
 #include <signal.h>
+#include <sys/file.h>
 #include <curl/curl.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/ecdsa.h>
@@ -39,6 +41,9 @@
 #include <mbedtls/x509_csr.h>
 #endif
 
+#ifndef I29ACME_VERSION
+#define I29ACME_VERSION      "1.1.2"
+#endif
 #define ACME_CA_BUNDLE       "/etc/ssl/certs/ca-certificates.crt"
 #define ACME_CFG_DIR         "/etc/i29acme"
 #define ACME_CFG_PATH        "/etc/i29acme/config"
@@ -48,6 +53,8 @@
 #define ACME_PID_PATH        "/var/run/i29acme.pid"
 #define UHTTPD_CERT_PATH     "/etc/uhttpd.crt"
 #define UHTTPD_KEY_PATH      "/etc/uhttpd.key"
+
+#define ACME_MAX_SAN         32
 
 #define ACME_PROD_DIR        "https://acme-v02.api.letsencrypt.org/directory"
 #define ACME_STAGING_DIR     "https://acme-staging-v02.api.letsencrypt.org/directory"
@@ -75,6 +82,9 @@ typedef struct {
 	char not_before[64];
 	char not_after[64];
 	char san_line[256];
+	char san_dns[ACME_MAX_SAN][254];   /* dNSName entries from the parsed certificate */
+	int san_count;
+	char spki_sha256[53];
 	char error[128];
 } acme_cert_info_t;
 
@@ -111,6 +121,212 @@ static int b64url_encode(const uint8_t *in, size_t len, char *out, size_t out_sz
 	}
 	out[o] = '\0';
 	return (int)o;
+}
+
+static int acme_base64_encode(const uint8_t *in, size_t len, char *out, size_t out_sz)
+{
+	static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	size_t i = 0, o = 0;
+
+	if ((!in && len) || !out || out_sz == 0)
+		return -1;
+	while (i < len) {
+		size_t rem = len - i;
+		uint32_t a = in[i++];
+		uint32_t b = (rem > 1) ? in[i++] : 0;
+		uint32_t c = (rem > 2) ? in[i++] : 0;
+		uint32_t triple = (a << 16) | (b << 8) | c;
+
+		if (o + 4 >= out_sz) {
+			out[0] = '\0';
+			return -1;
+		}
+		out[o++] = tbl[(triple >> 18) & 0x3f];
+		out[o++] = tbl[(triple >> 12) & 0x3f];
+		out[o++] = (rem > 1) ? tbl[(triple >> 6) & 0x3f] : '=';
+		out[o++] = (rem > 2) ? tbl[triple & 0x3f] : '=';
+	}
+	out[o] = '\0';
+	return (int)o;
+}
+
+static int acme_base64_value(unsigned char c)
+{
+	if (c >= 'A' && c <= 'Z') return c - 'A';
+	if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+	if (c >= '0' && c <= '9') return c - '0' + 52;
+	if (c == '+') return 62;
+	if (c == '/') return 63;
+	return -1;
+}
+
+static int acme_valid_spki_pin(const char *pin)
+{
+	size_t i;
+
+	if (!pin || strlen(pin) != 52 || memcmp(pin, "sha256//", 8) != 0 || pin[51] != '=')
+		return 0;
+	for (i = 8; i < 51; i++) {
+		if (acme_base64_value((unsigned char)pin[i]) < 0)
+			return 0;
+	}
+	/* 32 bytes produce 43 data characters and one '=', with two zero pad bits. */
+	return (acme_base64_value((unsigned char)pin[50]) & 0x03) == 0;
+}
+
+static int acme_der_read_tlv(const uint8_t **cursor, const uint8_t *end,
+			     uint8_t expected_tag, const uint8_t **der, size_t *der_len)
+{
+	const uint8_t *p;
+	size_t len = 0, n, i;
+	uint8_t first;
+
+	if (!cursor || !*cursor || !end || *cursor >= end)
+		return -1;
+	p = *cursor;
+	if (*p++ != expected_tag || p >= end)
+		return -1;
+	first = *p++;
+	if ((first & 0x80) == 0) {
+		len = first;
+	} else {
+		n = first & 0x7f;
+		if (n == 0 || n > sizeof(size_t) || (size_t)(end - p) < n || p[0] == 0)
+			return -1;
+		for (i = 0; i < n; i++) {
+			if (len > (SIZE_MAX >> 8))
+				return -1;
+			len = (len << 8) | p[i];
+		}
+		p += n;
+		if (len < 128)
+			return -1;
+	}
+	if (len > (size_t)(end - p))
+		return -1;
+	if (der)
+		*der = *cursor;
+	if (der_len)
+		*der_len = (size_t)(p - *cursor) + len;
+	*cursor = p + len;
+	return 0;
+}
+
+static int acme_extract_spki_der(const uint8_t *tbs, size_t tbs_len,
+				 const uint8_t **spki, size_t *spki_len)
+{
+	const uint8_t *p, *end, *outer, *spki_start;
+	size_t outer_len, len;
+	uint8_t next_tag;
+	int i;
+	static const uint8_t sequence_tags[] = { 0x30, 0x30, 0x30, 0x30 };
+
+	if (!tbs || !tbs_len || !spki || !spki_len)
+		return -1;
+	p = tbs;
+	end = tbs + tbs_len;
+	if (acme_der_read_tlv(&p, end, 0x30, &outer, &outer_len) != 0 || p != end)
+		return -1;
+	p = outer + 1;
+	/* Advance over the outer SEQUENCE length octets. */
+	{
+		size_t header_len = outer_len;
+		const uint8_t *q = outer + 1;
+		uint8_t first = *q++;
+		if (first & 0x80)
+			q += (first & 0x7f);
+		if ((size_t)(q - outer) >= header_len)
+			return -1;
+		p = q;
+		end = outer + header_len;
+	}
+	if (p >= end)
+		return -1;
+	if (*p == 0xa0 && acme_der_read_tlv(&p, end, 0xa0, NULL, NULL) != 0)
+		return -1;
+	if (acme_der_read_tlv(&p, end, 0x02, NULL, NULL) != 0)
+		return -1;
+	for (i = 0; i < 4; i++) {
+		if (acme_der_read_tlv(&p, end, sequence_tags[i], NULL, NULL) != 0)
+			return -1;
+	}
+	if (p >= end)
+		return -1;
+	next_tag = *p;
+	if (next_tag != 0x30)
+		return -1;
+	spki_start = p;
+	if (acme_der_read_tlv(&p, end, 0x30, NULL, &len) != 0)
+		return -1;
+	*spki = spki_start;
+	*spki_len = len;
+	return 0;
+}
+
+static int acme_valid_rfc1918_ipv4(const char *ip)
+{
+	unsigned int octet[4] = { 0, 0, 0, 0 };
+	int part = 0, digits = 0;
+	const unsigned char *p = (const unsigned char *)ip;
+
+	if (!ip || !*ip)
+		return 0;
+	for (;;) {
+		if (*p >= '0' && *p <= '9') {
+			if (digits == 0 && *p == '0' && p[1] >= '0' && p[1] <= '9')
+				return 0;
+			if (++digits > 3)
+				return 0;
+			octet[part] = octet[part] * 10 + (*p++ - '0');
+			if (octet[part] > 255)
+				return 0;
+		} else if (*p == '.' && digits > 0 && part < 3) {
+			part++;
+			digits = 0;
+			p++;
+		} else if (*p == '\0' && digits > 0 && part == 3) {
+			break;
+		} else {
+			return 0;
+		}
+	}
+	return octet[0] == 10 ||
+	       (octet[0] == 172 && octet[1] >= 16 && octet[1] <= 31) ||
+	       (octet[0] == 192 && octet[1] == 168);
+}
+
+static int acme_valid_peer_url(const char *url)
+{
+	const char *host, *port, *path;
+	char ip[16];
+	unsigned long port_num = 0;
+	size_t ip_len;
+
+	if (!url || strlen(url) > 80 || strncmp(url, "https://", 8) != 0)
+		return 0;
+	host = url + 8;
+	port = strchr(host, ':');
+	path = strchr(host, '/');
+	if (!port || !path || port > path || strcmp(path, "/cgi-bin/status.json") != 0)
+		return 0;
+	ip_len = (size_t)(port - host);
+	if (ip_len == 0 || ip_len >= sizeof(ip) || memchr(port + 1, ':', (size_t)(path - port - 1)))
+		return 0;
+	memcpy(ip, host, ip_len);
+	ip[ip_len] = '\0';
+	if (!acme_valid_rfc1918_ipv4(ip) || port + 1 == path)
+		return 0;
+	{
+		const char *p;
+		for (p = port + 1; p < path; p++) {
+			if (*p < '0' || *p > '9')
+				return 0;
+			port_num = port_num * 10 + (unsigned long)(*p - '0');
+			if (port_num > 65535)
+				return 0;
+		}
+	}
+	return port_num > 0;
 }
 
 static size_t json_escape(const char *in, char *out, size_t out_sz)
@@ -151,6 +367,25 @@ static const char *skip_ws(const char *p)
 	return p;
 }
 
+static const char *skip_json_string(const char *p)
+{
+	if (!p || *p != '"')
+		return NULL;
+	p++;
+	while (*p) {
+		if (*p == '\\') {
+			if (!p[1])
+				return NULL;
+			p += 2;
+			continue;
+		}
+		if (*p == '"')
+			return p + 1;
+		p++;
+	}
+	return NULL;
+}
+
 static const char *read_json_str_at(const char *p, char *out, size_t out_sz)
 {
 	size_t o = 0;
@@ -185,27 +420,34 @@ static const char *read_json_str_at(const char *p, char *out, size_t out_sz)
 static const char *find_json_key_value(const char *json, const char *key)
 {
 	size_t klen;
-	const char *p = json;
-	int depth_quote = 0;
+	const char *p;
+	int depth = 1;
 
 	if (!json || !key || !*key)
 		return NULL;
+	p = skip_ws(json);
+	if (!p || *p != '{')
+		return NULL;
+	p++;
 	klen = strlen(key);
-	while (*p) {
-		if (*p == '\\' && depth_quote) {
-			p += p[1] ? 2 : 1;
+	while (*p && depth > 0) {
+		if (*p == '"') {
+			const char *end = skip_json_string(p);
+			if (!end)
+				return NULL;
+			if (depth == 1 && (size_t)(end - p - 2) == klen &&
+			    memcmp(p + 1, key, klen) == 0) {
+				const char *q = skip_ws(end);
+				if (*q == ':')
+					return skip_ws(q + 1);
+			}
+			p = end;
 			continue;
 		}
-		if (*p == '"') {
-			if (!depth_quote) {
-				if (strncmp(p + 1, key, klen) == 0 && p[1 + klen] == '"') {
-					const char *q = skip_ws(p + 2 + klen);
-					if (*q == ':')
-						return skip_ws(q + 1);
-				}
-			}
-			depth_quote = !depth_quote;
-		}
+		if (*p == '{' || *p == '[')
+			depth++;
+		else if (*p == '}' || *p == ']')
+			depth--;
 		p++;
 	}
 	return NULL;
@@ -222,6 +464,58 @@ static int json_find_string(const char *json, const char *key, char *out, size_t
 	if (!v || *v != '"')
 		return 0;
 	return read_json_str_at(v, out, out_sz) != NULL;
+}
+
+/*
+ * Like json_find_string() but at any nesting depth (first match in document order,
+ * strings skipped correctly). Only for diagnostics such as an authorization's
+ * challenges[].error.detail; protocol decisions ("status", URLs) use the top level.
+ */
+static int json_find_string_any(const char *json, const char *key, char *out, size_t out_sz)
+{
+	size_t klen;
+	const char *p = json;
+
+	if (!out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	if (!json || !key || !*key)
+		return 0;
+	klen = strlen(key);
+	while (p && *p) {
+		if (*p == '"') {
+			const char *end = skip_json_string(p);
+			if (!end)
+				return 0;
+			if ((size_t)(end - p - 2) == klen && memcmp(p + 1, key, klen) == 0) {
+				const char *q = skip_ws(end);
+				if (*q == ':') {
+					q = skip_ws(q + 1);
+					if (*q == '"')
+						return read_json_str_at(q, out, out_sz) != NULL;
+				}
+			}
+			p = end;
+			continue;
+		}
+		p++;
+	}
+	return 0;
+}
+
+/* String `key` inside the top-level object member `obj` ({"obj":{"key":"..."}}). */
+static int json_find_nested_string(const char *json, const char *obj, const char *key,
+                                   char *out, size_t out_sz)
+{
+	const char *v;
+
+	if (!out || out_sz == 0)
+		return 0;
+	out[0] = '\0';
+	v = find_json_key_value(json, obj);
+	if (!v || *v != '{')
+		return 0;
+	return json_find_string(v, key, out, out_sz);
 }
 
 static int json_find_first_array_str(const char *json, const char *key, char *out, size_t out_sz)
@@ -310,7 +604,9 @@ static int acme_valid_domain(const char *d)
 	if (d[0] == '*' && d[1] == '.')
 		s = d + 2;
 	len = strlen(s);
-	if (len < 3 || len > 253)
+	/* <= 200 incl. "*.": acme_build_san_ext() encodes lengths in the 1-byte 0x81 form,
+	 * which overflows for names close to the 253-char DNS maximum. */
+	if (len < 3 || strlen(d) > 200)
 		return 0;
 	for (i = 0; i < len; i++) {
 		unsigned char c = (unsigned char)s[i];
@@ -651,17 +947,173 @@ static int parse_x509_crt_info_text(const char *info, time_t now_utc, acme_cert_
 	return 1;
 }
 
+/* Record one dNSName (raw IA5String bytes) taken from the parsed certificate. */
+static int acme_cert_add_san(acme_cert_info_t *ci, const unsigned char *p, size_t len)
+{
+	size_t i;
+
+	if (!ci || !p || len == 0 || len >= sizeof(ci->san_dns[0]) || ci->san_count >= ACME_MAX_SAN)
+		return 0;
+	for (i = 0; i < len; i++) {
+		if (p[i] <= 0x20 || p[i] >= 0x7f)
+			return 0;
+	}
+	memcpy(ci->san_dns[ci->san_count], p, len);
+	ci->san_dns[ci->san_count][len] = '\0';
+	ci->san_count++;
+	return 1;
+}
+
+/* Extract the CN value from an mbedtls DN string such as "C=FR, O=x, CN=name". */
+static int acme_csr_subject(const char *base_dom, char *subject, size_t subject_sz)
+{
+	size_t len;
+
+	if (!base_dom || !subject || subject_sz == 0)
+		return 0;
+	len = strlen(base_dom);
+	if (len == 0)
+		return 0;
+	if (len <= 64) {
+		if (snprintf(subject, subject_sz, "CN=%s", base_dom) >= (int)subject_sz)
+			return 0;
+	} else {
+		subject[0] = '\0';
+	}
+	return 1;
+}
+
+static int acme_subject_cn(const char *subject, char *out, size_t out_sz)
+{
+	const char *p = subject;
+
+	while (p && *p) {
+		if (strncmp(p, "CN=", 3) == 0) {
+			const char *v = p + 3;
+			size_t n = strcspn(v, ",");
+			if (n == 0 || n >= out_sz)
+				return 0;
+			memcpy(out, v, n);
+			out[n] = '\0';
+			return 1;
+		}
+		p = strstr(p, ", ");
+		if (p)
+			p += 2;
+	}
+	return 0;
+}
+
+/*
+ * Is the installed certificate the one issued for `domain`? The CSR carries exactly
+ * one dNSName SAN equal to the configured domain (wildcards included), so require an
+ * exact case-insensitive SAN match. Per RFC 6125 the CN is only consulted when the
+ * certificate has no dNSName SAN at all (CAs are dropping the CN altogether).
+ */
+static int cloudflare_find_record_id(const char *json, const char *txt_val,
+                                     char *id_out, size_t id_sz)
+{
+	const char *p = json;
+	char id[128], content[256];
+
+	if (!json || !txt_val || !id_out || id_sz == 0)
+		return 0;
+	id_out[0] = '\0';
+	while ((p = strstr(p, "\"id\":\"")) != NULL) {
+		const char *obj_start = p;
+		const char *obj_end;
+		char obj[2048];
+		size_t olen;
+
+		while (obj_start > json && *obj_start != '{')
+			obj_start--;
+		obj_end = strchr(p, '}');
+		if (!obj_end)
+			break;
+		olen = (size_t)(obj_end - obj_start + 1);
+		if (olen >= sizeof(obj))
+			break;
+		memcpy(obj, obj_start, olen);
+		obj[olen] = '\0';
+		if (json_find_string(obj, "id", id, sizeof(id)) &&
+		    json_find_string(obj, "content", content, sizeof(content)) &&
+		    strstr(content, txt_val) != NULL) {
+			copy_str(id_out, id_sz, id);
+			return 1;
+		}
+		p++;
+	}
+	return 0;
+}
+
+static int desec_split_zone(const char *qname, const char *zones_json,
+                            char *zone_out, size_t zone_sz,
+                            char *subname_out, size_t subname_sz)
+{
+	const char *p = zones_json;
+	size_t best = 0;
+	char zone[256];
+
+	if (!qname || !zones_json || !zone_out || !subname_out)
+		return 0;
+	zone_out[0] = '\0';
+	subname_out[0] = '\0';
+	while ((p = strstr(p, "\"name\":\"")) != NULL) {
+		const char *v = p + 8;
+		const char *end = strchr(v, '"');
+		size_t n;
+		if (!end)
+			break;
+		n = (size_t)(end - v);
+		if (n == 0 || n >= sizeof(zone)) {
+			p = end;
+			continue;
+		}
+		memcpy(zone, v, n);
+		zone[n] = '\0';
+		if (n > best && strlen(qname) >= n &&
+		    strcasecmp(qname + strlen(qname) - n, zone) == 0 &&
+		    (strlen(qname) == n || qname[strlen(qname) - n - 1] == '.')) {
+			copy_str(zone_out, zone_sz, zone);
+			best = n;
+		}
+		p = end;
+	}
+	if (!best)
+		return 0;
+	{
+		/* subname = everything left of ".<zone>"; it must be "_acme-challenge" (apex or
+		 * wildcard-of-apex, the usual dedyn.io case) or "_acme-challenge.<labels>". */
+		const char *label = "_acme-challenge";
+		size_t llen = strlen(label);
+		size_t qlen = strlen(qname);
+		size_t zlen = strlen(zone_out);
+		size_t left_len = (qlen > zlen && qname[qlen - zlen - 1] == '.') ?
+		                  qlen - zlen - 1 : 0;
+		if (left_len < llen || strncmp(qname, label, llen) != 0 ||
+		    (left_len > llen && qname[llen] != '.') || left_len >= subname_sz)
+			return 0;
+		memcpy(subname_out, qname, left_len);
+		subname_out[left_len] = '\0';
+	}
+	return 1;
+}
+
 static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 {
-	char needle[300];
+	char cn[256];
+	int i;
 
 	if (!ci || !ci->ok || !domain || !*domain)
 		return 0;
-	snprintf(needle, sizeof(needle), "DNS:%s", domain);
-	if (ci->san_line[0] && strstr(ci->san_line, needle))
-		return 1;
-	snprintf(needle, sizeof(needle), "CN=%s", domain);
-	if (ci->subject[0] && strstr(ci->subject, needle))
+	if (ci->san_count > 0) {
+		for (i = 0; i < ci->san_count; i++) {
+			if (strcasecmp(ci->san_dns[i], domain) == 0)
+				return 1;
+		}
+		return 0;
+	}
+	if (acme_subject_cn(ci->subject, cn, sizeof(cn)) && strcasecmp(cn, domain) == 0)
 		return 1;
 	return 0;
 }
@@ -669,6 +1121,31 @@ static int cert_matches_domain(const acme_cert_info_t *ci, const char *domain)
 /* -------------------------------------------------------------------------
  * Live Router Runtime (#ifndef I29ACME_UNIT_TEST)
  * ------------------------------------------------------------------------- */
+/* Read one physical config line. Return 1 for a complete line, -1 for an
+ * over-long line that was discarded, and 0 at EOF. */
+static int read_config_line(FILE *fp, char *line, size_t line_sz)
+{
+	size_t len;
+	int c;
+
+	if (!fp || !line || line_sz < 2 || !fgets(line, (int)line_sz, fp))
+		return 0;
+	len = strlen(line);
+	if (len > 0 && line[len - 1] == '\n')
+		return 1;
+
+	/* A full buffer can still hold a complete final line or a line whose
+	 * newline is the next byte. Only discard it if more content follows. */
+	c = fgetc(fp);
+	if (c == EOF || c == '\n')
+		return 1;
+	while (c != EOF && c != '\n')
+		c = fgetc(fp);
+	fprintf(stderr, "i29acme: ignoring over-long config line\n");
+	line[0] = '\0';
+	return -1;
+}
+
 #ifndef I29ACME_UNIT_TEST
 
 static volatile sig_atomic_t g_got_signal = 0;
@@ -708,6 +1185,178 @@ static size_t write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
 	return add;
 }
 
+#define FLEET_MAX_BODY (256U * 1024U)
+
+typedef struct {
+	char *data;
+	size_t len;
+	int too_large;
+} fleet_body_t;
+
+static void acme_secure_clear(void *ptr, size_t len)
+{
+	volatile unsigned char *p = (volatile unsigned char *)ptr;
+	while (len--)
+		*p++ = 0;
+}
+
+static int fleet_read_token(char token[129])
+{
+	unsigned char raw[130];
+	size_t len, i;
+
+	memset(raw, 0, sizeof(raw));
+	memset(token, 0, 129);
+	len = fread(raw, 1, sizeof(raw), stdin);
+	if (ferror(stdin) || len == sizeof(raw))
+		goto invalid;
+	if (len > 0 && raw[len - 1] == '\n')
+		len--;
+	if (len < 8 || len > 128)
+		goto invalid;
+	for (i = 0; i < len; i++) {
+		if (raw[i] < 0x21 || raw[i] > 0x7e || raw[i] == '\'' || raw[i] == '"')
+			goto invalid;
+	}
+	if (!feof(stdin) && fgetc(stdin) != EOF)
+		goto invalid;
+	memcpy(token, raw, len);
+	token[len] = '\0';
+	acme_secure_clear(raw, sizeof(raw));
+	return 0;
+invalid:
+	acme_secure_clear(raw, sizeof(raw));
+	acme_secure_clear(token, 129);
+	return -1;
+}
+
+static size_t fleet_write_cb(void *ptr, size_t size, size_t nmemb, void *userdata)
+{
+	fleet_body_t *body = (fleet_body_t *)userdata;
+	size_t add;
+
+	if (size != 0 && nmemb > SIZE_MAX / size)
+		return 0;
+	add = size * nmemb;
+	if (add == 0)
+		return 0;
+	if (add > FLEET_MAX_BODY - body->len) {
+		body->too_large = 1;
+		return 0;
+	}
+	memcpy(body->data + body->len, ptr, add);
+	body->len += add;
+	body->data[body->len] = '\0';
+	return add;
+}
+
+static void fleet_free_headers(struct curl_slist *headers)
+{
+	struct curl_slist *cur;
+	for (cur = headers; cur; cur = cur->next) {
+		if (cur->data)
+			acme_secure_clear(cur->data, strlen(cur->data));
+	}
+	curl_slist_free_all(headers);
+}
+
+static int cmd_peer_get(const char *url, const char *pin)
+{
+	char token[129], auth[160];
+	char *body_data = NULL;
+	fleet_body_t body;
+	struct curl_slist *headers = NULL;
+	CURL *curl = NULL;
+	CURLcode curl_rc;
+	long http_code = 0;
+	const char *error = "connection_failed";
+	int result = 1;
+
+	memset(token, 0, sizeof(token));
+	memset(auth, 0, sizeof(auth));
+	memset(&body, 0, sizeof(body));
+	if (!acme_valid_peer_url(url) || !acme_valid_spki_pin(pin)) {
+		printf("{\"_i29acme_error\":\"invalid_request\"}\n");
+		return 2;
+	}
+	if (fleet_read_token(token) != 0) {
+		printf("{\"_i29acme_error\":\"invalid_token\"}\n");
+		return 2;
+	}
+	if (snprintf(auth, sizeof(auth), "Authorization: Bearer %s", token) >= (int)sizeof(auth))
+		goto transfer_error;
+	headers = curl_slist_append(NULL, auth);
+	if (!headers)
+		goto transfer_error;
+	acme_secure_clear(auth, sizeof(auth));
+	body_data = (char *)calloc(FLEET_MAX_BODY + 1U, 1);
+	if (!body_data)
+		goto transfer_error;
+	body.data = body_data;
+	curl = curl_easy_init();
+	if (!curl)
+		goto transfer_error;
+
+#define FLEET_SETOPT(option, value) \
+	do { if (curl_easy_setopt(curl, option, value) != CURLE_OK) goto transfer_error; } while (0)
+	FLEET_SETOPT(CURLOPT_URL, url);
+	FLEET_SETOPT(CURLOPT_USERAGENT, "i29acme/1.1 (Tenda-i29-Pro)");
+	FLEET_SETOPT(CURLOPT_CONNECTTIMEOUT, 4L);
+	FLEET_SETOPT(CURLOPT_TIMEOUT, 4L);
+	FLEET_SETOPT(CURLOPT_NOSIGNAL, 1L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	FLEET_SETOPT(CURLOPT_PROTOCOLS_STR, "https");
+#else
+	FLEET_SETOPT(CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
+	FLEET_SETOPT(CURLOPT_SSL_VERIFYPEER, 0L);
+	FLEET_SETOPT(CURLOPT_SSL_VERIFYHOST, 0L);
+	FLEET_SETOPT(CURLOPT_PINNEDPUBLICKEY, pin);
+	FLEET_SETOPT(CURLOPT_PROXY, "");
+	FLEET_SETOPT(CURLOPT_FOLLOWLOCATION, 0L);
+	FLEET_SETOPT(CURLOPT_FAILONERROR, 1L);
+	FLEET_SETOPT(CURLOPT_HTTPGET, 1L);
+	FLEET_SETOPT(CURLOPT_HTTPHEADER, headers);
+	FLEET_SETOPT(CURLOPT_WRITEFUNCTION, fleet_write_cb);
+	FLEET_SETOPT(CURLOPT_WRITEDATA, &body);
+	curl_rc = curl_easy_perform(curl);
+	if (body.too_large) {
+		error = "response_too_large";
+		goto transfer_error;
+	}
+	if (curl_rc == CURLE_SSL_PINNEDPUBKEYNOTMATCH) {
+		error = "fingerprint_mismatch";
+		goto transfer_error;
+	}
+	if (curl_rc != CURLE_OK || curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code) != CURLE_OK ||
+	    http_code != 200)
+		goto transfer_error;
+	if (body.len == 0)
+		goto transfer_error;
+	if (fwrite(body.data, 1, body.len, stdout) != body.len)
+		goto transfer_error;
+	if (body.data[body.len - 1] != '\n')
+		putchar('\n');
+	result = 0;
+	goto cleanup;
+
+transfer_error:
+	printf("{\"_i29acme_error\":\"%s\"}\n", error);
+#undef FLEET_SETOPT
+cleanup:
+	if (curl)
+		curl_easy_cleanup(curl);
+	if (headers)
+		fleet_free_headers(headers);
+	if (body_data) {
+		acme_secure_clear(body_data, body.len);
+		free(body_data);
+	}
+	acme_secure_clear(token, sizeof(token));
+	acme_secure_clear(auth, sizeof(auth));
+	return result;
+}
+
 typedef struct {
 	long http_code;
 	char *body;
@@ -745,6 +1394,11 @@ static int http_req(const char *method, const char *url,
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "i29acme/1.0 (Tenda-i29-Pro)");
 	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
 	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 45L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+#else
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
+#endif
 	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
 	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 	curl_easy_setopt(curl, CURLOPT_CAINFO, ACME_CA_BUNDLE);
@@ -796,38 +1450,191 @@ static int http_req(const char *method, const char *url,
 	return 0;
 }
 
-static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
+/* Flush a directory entry update (rename) to flash. Best effort. */
+static void fsync_parent_dir(const char *path)
 {
-	char tmp[512];
+	char dir[512];
+	char *slash;
+	int dfd;
+
+	snprintf(dir, sizeof(dir), "%s", path);
+	slash = strrchr(dir, '/');
+	if (!slash)
+		return;
+	if (slash == dir)
+		slash[1] = '\0';
+	else
+		*slash = '\0';
+	dfd = open(dir, O_RDONLY);
+	if (dfd >= 0) {
+		fsync(dfd);
+		close(dfd);
+	}
+}
+
+/* Create `path` fresh (never following a planted file/symlink), write, fsync. */
+static int write_file_synced(const char *path, const char *content, size_t len, mode_t mode)
+{
 	int fd;
 	size_t off = 0;
 
-	snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
-	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, mode);
+	unlink(path);
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
 	if (fd < 0)
 		return -1;
+	if (fchmod(fd, mode) != 0) {
+		close(fd);
+		unlink(path);
+		return -1;
+	}
 	while (off < len) {
 		ssize_t n = write(fd, content + off, len - off);
 		if (n <= 0) {
 			close(fd);
-			unlink(tmp);
+			unlink(path);
 			return -1;
 		}
 		off += (size_t)n;
 	}
-	fchmod(fd, mode);
-	close(fd);
+	if (fsync(fd) != 0 || close(fd) != 0) {
+		unlink(path);
+		return -1;
+	}
+	return 0;
+}
+
+static int atomic_write_file(const char *path, const char *content, size_t len, mode_t mode)
+{
+	char tmp[512];
+
+	snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
+	if (write_file_synced(tmp, content, len, mode) != 0)
+		return -1;
 	if (rename(tmp, path) != 0) {
 		unlink(tmp);
 		return -1;
 	}
+	fsync_parent_dir(path);
 	return 0;
+}
+
+/*
+ * Returns 0 when the leaf (first certificate of the PEM chain) carries the EC P-256
+ * public point `pub` (uncompressed, as exported at key generation), -1 when the chain
+ * does not parse, -2 on mismatch. Installing a mismatched pair would leave uhttpd
+ * unable to serve HTTPS.
+ *
+ * Deliberately uses only mbedtls symbols i29acme already links against (the router's
+ * /rom libmbedcrypto is not ours to extend): no pk_parse_key / pk_check_pair.
+ */
+static int acme_check_cert_key_pair(const char *crt_pem, size_t crt_len,
+                                    const uint8_t *pub, size_t pub_len)
+{
+	mbedtls_x509_crt crt;
+	uint8_t cert_pub[100];
+	size_t cert_pub_len = 0;
+	int rc = -2;
+
+	mbedtls_x509_crt_init(&crt);
+	if (mbedtls_x509_crt_parse(&crt, (const unsigned char *)crt_pem, crt_len + 1) != 0) {
+		rc = -1;
+	} else if (pub && pub_len > 0 &&
+	           crt.pk.pk_info == mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) {
+		mbedtls_ecp_keypair *ec = mbedtls_pk_ec(crt.pk);
+
+		if (ec->grp.id == MBEDTLS_ECP_DP_SECP256R1 &&
+		    mbedtls_ecp_point_write_binary(&ec->grp, &ec->Q, MBEDTLS_ECP_PF_UNCOMPRESSED,
+		                                   &cert_pub_len, cert_pub, sizeof(cert_pub)) == 0 &&
+		    cert_pub_len == pub_len && memcmp(cert_pub, pub, pub_len) == 0)
+			rc = 0;
+	}
+	mbedtls_x509_crt_free(&crt);
+	return rc;
+}
+
+/*
+ * Install a matching key/cert pair for uhttpd. Both files are fully written and
+ * fsync'ed as *.new before anything live is touched, the previous pair is kept
+ * as *.bak (key 0600), then cert and key are renamed back-to-back. If the second
+ * rename fails, the previous certificate is put back so uhttpd never ends up
+ * with a mismatched pair.
+ */
+static int install_cert_pair(const char *key_pem, size_t key_len,
+                             const char *crt_pem, size_t crt_len)
+{
+	const char *key_new = UHTTPD_KEY_PATH ".new", *crt_new = UHTTPD_CERT_PATH ".new";
+	const char *key_bak = UHTTPD_KEY_PATH ".bak", *crt_bak = UHTTPD_CERT_PATH ".bak";
+
+	if (write_file_synced(key_new, key_pem, key_len, 0600) != 0 ||
+	    write_file_synced(crt_new, crt_pem, crt_len, 0644) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	/* Keep the previous pair (best effort) for manual recovery. */
+	unlink(key_bak);
+	unlink(crt_bak);
+	if (link(UHTTPD_KEY_PATH, key_bak) == 0)
+		chmod(key_bak, 0600);
+	link(UHTTPD_CERT_PATH, crt_bak);
+
+	if (rename(crt_new, UHTTPD_CERT_PATH) != 0) {
+		unlink(key_new);
+		unlink(crt_new);
+		return -1;
+	}
+	if (rename(key_new, UHTTPD_KEY_PATH) != 0) {
+		/* Roll the certificate back to the one matching the still-live key. */
+		if (access(crt_bak, F_OK) == 0)
+			rename(crt_bak, UHTTPD_CERT_PATH);
+		unlink(key_new);
+		fsync_parent_dir(UHTTPD_CERT_PATH);
+		return -1;
+	}
+	fsync_parent_dir(UHTTPD_CERT_PATH);
+	return 0;
+}
+
+/*
+ * Collect dNSName ([2] IMPLICIT IA5String) entries from the parsed certificate. The
+ * text from mbedtls_x509_crt_info() is not usable for this: 2.16 prints bare
+ * comma-separated names and 2.28+/3.x print "dNSName : x" lines, never "DNS:x".
+ * 2.16 keeps only dNSName entries in subject_alt_names while 2.28+/3.x keep every
+ * GeneralName with its context tag, so filter on the tag for both.
+ */
+static void acme_collect_crt_sans(const mbedtls_x509_crt *crt, acme_cert_info_t *ci)
+{
+	const mbedtls_x509_sequence *cur;
+
+	for (cur = &crt->subject_alt_names; cur != NULL; cur = cur->next) {
+		if (cur->buf.p == NULL || cur->buf.len == 0)
+			continue;
+		if ((cur->buf.tag & 0xC0) != MBEDTLS_ASN1_CONTEXT_SPECIFIC || (cur->buf.tag & 0x1F) != 2)
+			continue;
+		acme_cert_add_san(ci, cur->buf.p, cur->buf.len);
+	}
+	/* 2.28+/3.x print SANs on continuation lines, leaving san_line empty: rebuild it. */
+	if (!ci->san_line[0] && ci->san_count > 0) {
+		size_t off = 0;
+		int i;
+		for (i = 0; i < ci->san_count && off < sizeof(ci->san_line); i++) {
+			int w = snprintf(ci->san_line + off, sizeof(ci->san_line) - off, "%s%s",
+			                 i ? ", " : "", ci->san_dns[i]);
+			if (w < 0)
+				break;
+			off += (size_t)w;
+		}
+	}
 }
 
 static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 {
 	mbedtls_x509_crt crt;
 	char info[2048];
+	uint8_t hash[32];
+	char b64[45];
+	const uint8_t *spki;
+	size_t spki_len;
 	int rc;
 
 	memset(ci, 0, sizeof(*ci));
@@ -839,13 +1646,27 @@ static int inspect_cert_file(const char *path, acme_cert_info_t *ci)
 		return -1;
 	}
 	rc = mbedtls_x509_crt_info(info, sizeof(info), "", &crt);
-	mbedtls_x509_crt_free(&crt);
 	if (rc < 0) {
+		mbedtls_x509_crt_free(&crt);
 		snprintf(ci->error, sizeof(ci->error), "Cannot format X.509 info");
 		return -1;
 	}
-	if (!parse_x509_crt_info_text(info, time(NULL), ci))
+	if (!parse_x509_crt_info_text(info, time(NULL), ci)) {
+		mbedtls_x509_crt_free(&crt);
 		return -1;
+	}
+	acme_collect_crt_sans(&crt, ci);
+	if (!crt.tbs.p || acme_extract_spki_der(crt.tbs.p, crt.tbs.len, &spki, &spki_len) != 0 ||
+	    mbedtls_sha256_ret(spki, spki_len, hash, 0) != 0 ||
+	    acme_base64_encode(hash, sizeof(hash), b64, sizeof(b64)) != 44) {
+		mbedtls_x509_crt_free(&crt);
+		ci->ok = 0;
+		snprintf(ci->error, sizeof(ci->error), "Cannot extract certificate SPKI fingerprint");
+		return -1;
+	}
+	snprintf(ci->spki_sha256, sizeof(ci->spki_sha256), "sha256//%s", b64);
+	memset(hash, 0, sizeof(hash));
+	mbedtls_x509_crt_free(&crt);
 	return 0;
 }
 
@@ -870,7 +1691,7 @@ static void write_status_json(const char *path, const char *stage, const char *a
 
 static void print_cert_info_json(const acme_cert_info_t *ci)
 {
-	char esub[384], eiss[384], esan[384], enb[64], ena[64], eerr[256];
+	char esub[384], eiss[384], esan[384], enb[64], ena[64], epin[64], eerr[256];
 
 	if (!ci->ok) {
 		json_escape(ci->error, eerr, sizeof(eerr));
@@ -882,22 +1703,27 @@ static void print_cert_info_json(const acme_cert_info_t *ci)
 	json_escape(ci->san_line, esan, sizeof(esan));
 	json_escape(ci->not_before, enb, sizeof(enb));
 	json_escape(ci->not_after, ena, sizeof(ena));
+	json_escape(ci->spki_sha256, epin, sizeof(epin));
 	printf("{\"ok\":true,\"subject\":\"%s\",\"issuer\":\"%s\",\"san\":\"%s\","
-	       "\"not_before\":\"%s\",\"not_after\":\"%s\",\"days_left\":%d,\"self_signed\":%s}\n",
-	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false");
+	       "\"not_before\":\"%s\",\"not_after\":\"%s\",\"days_left\":%d,\"self_signed\":%s,"
+	       "\"spki_sha256\":\"%s\"}\n",
+	       esub, eiss, esan, enb, ena, ci->days_left, ci->self_signed ? "true" : "false", epin);
 }
 
 static int load_config(acme_cfg_t *cfg)
 {
 	FILE *fp;
 	char line[768];
+	int line_rc;
 
 	acme_cfg_init(cfg);
 	fp = fopen(ACME_CFG_PATH, "r");
 	if (!fp)
 		return -1;
-	while (fgets(line, sizeof(line), fp))
-		acme_parse_config_line(line, cfg);
+	while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
+		if (line_rc > 0)
+			acme_parse_config_line(line, cfg);
+	}
 	fclose(fp);
 	return 0;
 }
@@ -909,6 +1735,7 @@ static int save_config_kid(const char *kid)
 	size_t cap = 4096, len = 0;
 	char line[768];
 	int replaced = 0;
+	int line_rc;
 
 	fp = fopen(ACME_CFG_PATH, "r");
 	if (!fp)
@@ -919,7 +1746,9 @@ static int save_config_kid(const char *kid)
 		return -1;
 	}
 	buf[0] = '\0';
-	while (fgets(line, sizeof(line), fp)) {
+	while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
+		if (line_rc < 0)
+			continue;
 		if (strncmp(line, "KID=", 4) == 0) {
 			snprintf(line, sizeof(line), "KID=%s\n", kid);
 			replaced = 1;
@@ -1119,10 +1948,15 @@ static int acme_signed_post(acme_ctx_t *ctx, const char *url, const char *payloa
 	return -1;
 }
 
-/* Generate CSR DER in out_b64 (Base64URL), and domain EC P-256 key PEM in key_pem */
+/*
+ * Generate CSR DER in out_b64 (Base64URL), and domain EC P-256 key PEM in key_pem.
+ * When pub_out is given, also export the uncompressed public point (65 bytes) so the
+ * issued certificate can later be matched against this key.
+ */
 static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
                                        char *key_pem, size_t key_pem_sz,
-                                       char *csr_b64, size_t csr_b64_sz)
+                                       char *csr_b64, size_t csr_b64_sz,
+                                       uint8_t *pub_out, size_t pub_sz, size_t *pub_len)
 {
 	mbedtls_pk_context dpk;
 	mbedtls_x509write_csr req;
@@ -1133,7 +1967,8 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 	int der_len, rc = -1;
 
 	acme_base_domain(domain, base_dom, sizeof(base_dom));
-	snprintf(subject, sizeof(subject), "CN=%s", base_dom);
+	if (!acme_csr_subject(base_dom, subject, sizeof(subject)))
+		return -1;
 	san_len = acme_build_san_ext(domain, san_der, sizeof(san_der));
 	if (san_len == 0)
 		return -1;
@@ -1148,10 +1983,18 @@ static int generate_domain_key_and_csr(acme_ctx_t *ctx, const char *domain,
 
 	if (mbedtls_pk_write_key_pem(&dpk, (unsigned char *)key_pem, key_pem_sz) != 0)
 		goto done;
+	if (pub_out && pub_len) {
+		mbedtls_ecp_keypair *ec = mbedtls_pk_ec(dpk);
+
+		if (mbedtls_ecp_point_write_binary(&ec->grp, &ec->Q, MBEDTLS_ECP_PF_UNCOMPRESSED,
+		                                   pub_len, pub_out, pub_sz) != 0)
+			goto done;
+	}
 
 	mbedtls_x509write_csr_set_md_alg(&req, MBEDTLS_MD_SHA256);
 	mbedtls_x509write_csr_set_key(&req, &dpk);
-	if (mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
+	if (subject[0] &&
+	    mbedtls_x509write_csr_set_subject_name(&req, subject) != 0)
 		goto done;
 	if (mbedtls_x509write_csr_set_extension(&req, "\x55\x1d\x11", 3, san_der, san_len) != 0)
 		goto done;
@@ -1206,17 +2049,28 @@ static int dns_cloudflare(const acme_cfg_t *cfg, int add, const char *txt_val, d
 			http_resp_free(&resp);
 			return -1;
 		}
-		json_find_string(resp.body, "id", st->record_id, sizeof(st->record_id));
+		/* Cloudflare: {"result":{"id":"<record id>",...},"success":true,...} */
+		json_find_nested_string(resp.body, "result", "id", st->record_id, sizeof(st->record_id));
 		http_resp_free(&resp);
 		st->active = 1;
 		return 0;
 	}
-	if (!st->record_id[0])
-		return 0;
-	snprintf(url, sizeof(url), "https://api.cloudflare.com/client/v4/zones/%s/dns_records/%s",
-	         cfg->zone_id, st->record_id);
-	http_req("DELETE", url, auth_hdr, NULL, NULL, NULL, &resp);
-	http_resp_free(&resp);
+	if (!st->record_id[0]) {
+		json_escape(st->fqdn, e_fqdn, sizeof(e_fqdn));
+		snprintf(url, sizeof(url),
+		         "https://api.cloudflare.com/client/v4/zones/%s/dns_records?type=TXT&name=%s",
+		         cfg->zone_id, e_fqdn);
+		if (http_req("GET", url, auth_hdr, NULL, NULL, NULL, &resp) == 0 &&
+		    resp.http_code >= 200 && resp.http_code < 300 && resp.body)
+			cloudflare_find_record_id(resp.body, txt_val, st->record_id, sizeof(st->record_id));
+		http_resp_free(&resp);
+	}
+	if (st->record_id[0]) {
+		snprintf(url, sizeof(url), "https://api.cloudflare.com/client/v4/zones/%s/dns_records/%s",
+		         cfg->zone_id, st->record_id);
+		http_req("DELETE", url, auth_hdr, NULL, NULL, NULL, &resp);
+		http_resp_free(&resp);
+	}
 	st->active = 0;
 	return 0;
 }
@@ -1237,6 +2091,13 @@ static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_
 		slen = sizeof(sub) - 1;
 	memcpy(sub, base, slen);
 	sub[slen] = '\0';
+	/* Both go into the query string unescaped: allow only their documented charsets. */
+	if (strspn(sub, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.") != strlen(sub) ||
+	    !cfg->api_token[0] ||
+	    strspn(cfg->api_token, "abcdefABCDEF0123456789-") != strlen(cfg->api_token)) {
+		snprintf(err, err_sz, "Invalid DuckDNS subdomain or token format");
+		return -1;
+	}
 
 	if (add) {
 		snprintf(url, sizeof(url), "https://www.duckdns.org/update?domains=%s&token=%s&txt=%s",
@@ -1262,16 +2123,24 @@ static int dns_duckdns(const acme_cfg_t *cfg, int add, const char *txt_val, dns_
 static int dns_desec(const acme_cfg_t *cfg, int add, const char *txt_val, dns_state_t *st, char *err, size_t err_sz)
 {
 	http_resp_t resp;
-	char auth_hdr[600], base[256], url[512], body[512], e_txt[160];
+	char auth_hdr[600], zone[256], subname[300], url[512], body[512], e_txt[160];
 
-	acme_base_domain(cfg->domain, base, sizeof(base));
 	snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Token %s", cfg->api_token);
-	snprintf(url, sizeof(url), "https://desec.io/api/v1/domains/%s/rrsets/_acme-challenge/TXT/", base);
+	if (http_req("GET", "https://desec.io/api/v1/domains/", auth_hdr, NULL, NULL, NULL, &resp) != 0 ||
+	    resp.http_code < 200 || resp.http_code >= 300 || !resp.body ||
+	    !desec_split_zone(st->fqdn, resp.body, zone, sizeof(zone), subname, sizeof(subname))) {
+		snprintf(err, err_sz, "deSEC registered zone lookup failed");
+		http_resp_free(&resp);
+		return -1;
+	}
+	http_resp_free(&resp);
+	snprintf(url, sizeof(url), "https://desec.io/api/v1/domains/%s/rrsets/%s/TXT/",
+	         zone, subname);
 	if (add) {
 		json_escape(txt_val, e_txt, sizeof(e_txt));
 		snprintf(body, sizeof(body),
-		         "{\"subname\":\"_acme-challenge\",\"type\":\"TXT\",\"ttl\":3600,\"records\":[\"\\\"%s\\\"\"]}",
-		         e_txt);
+		         "{\"subname\":\"%s\",\"type\":\"TXT\",\"ttl\":3600,\"records\":[\"\\\"%s\\\"\"]}",
+		         subname, e_txt);
 		if (http_req("PUT", url, auth_hdr, "Content-Type: application/json", NULL, body, &resp) != 0 ||
 		    resp.http_code < 200 || resp.http_code >= 300) {
 			snprintf(err, err_sz, "deSEC TXT PUT failed (HTTP %ld)", resp.http_code);
@@ -1369,7 +2238,8 @@ static int cmd_self_test(int staging)
 		goto out;
 	}
 	if (generate_domain_key_and_csr(&ctx, "test.example.invalid",
-	                                key_pem, sizeof(key_pem), csr_b64, sizeof(csr_b64)) != 0) {
+	                                key_pem, sizeof(key_pem), csr_b64, sizeof(csr_b64),
+	                                NULL, 0, NULL) != 0) {
 		printf("{\"ok\":false,\"error\":\"CSR generation failed\"}\n");
 		goto out;
 	}
@@ -1407,22 +2277,44 @@ out:
 	return rc;
 }
 
+/*
+ * Single-instance lock: an flock()ed lock file that is never unlinked (unlinking while
+ * another run has it open would let two runs hold locks on different inodes). The kernel
+ * drops the lock when the process exits, so a crashed run never leaves a stale lock.
+ * The file also carries our PID for rpcd's "running" indicator; it is emptied on exit.
+ */
+static int g_lock_fd = -1;
+
 static int acquire_pid_lock(void)
 {
-	FILE *fp = fopen(ACME_PID_PATH, "r");
-	if (fp) {
-		long pid = 0;
-		if (fscanf(fp, "%ld", &pid) == 1 && pid > 1) {
-			if (kill((pid_t)pid, 0) == 0 || errno == EPERM) {
-				fclose(fp);
-				return -1;
-			}
-		}
-		fclose(fp);
-	}
 	char pbuf[32];
-	snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
-	return atomic_write_file(ACME_PID_PATH, pbuf, strlen(pbuf), 0644);
+	int fd = open(ACME_PID_PATH, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+	ssize_t len;
+
+	if (fd < 0)
+		return -1;
+	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+		close(fd);
+		return -1;	/* another run is in progress */
+	}
+	len = snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
+	if (ftruncate(fd, 0) != 0 || pwrite(fd, pbuf, (size_t)len, 0) != len) {
+		close(fd);
+		return -1;
+	}
+	g_lock_fd = fd;
+	return 0;
+}
+
+static void release_pid_lock(void)
+{
+	if (g_lock_fd >= 0) {
+		if (ftruncate(g_lock_fd, 0) != 0) {
+			/* best effort: rpcd also checks /proc/<pid> */
+		}
+		close(g_lock_fd);	/* releases the flock */
+		g_lock_fd = -1;
+	}
 }
 
 static int cmd_issue_or_renew(int force)
@@ -1484,6 +2376,13 @@ static int cmd_issue_or_renew(int force)
 	/* Load or generate P-256 account key */
 	if (mbedtls_pk_parse_keyfile(&ctx.acct_pk, ACME_ACCT_KEY_PATH, NULL) != 0) {
 		unsigned char acct_pem[2048];
+		/* Only create a key when none exists: overwriting an existing-but-unreadable key
+		 * (transient I/O error, partial write) orphans the ACME account and burns the
+		 * CA's new-account rate limit. */
+		if (access(ACME_ACCT_KEY_PATH, F_OK) == 0) {
+			snprintf(err, sizeof(err), "Existing ACME account key is unreadable; not replacing it");
+			goto fail;
+		}
 		mbedtls_pk_free(&ctx.acct_pk);
 		mbedtls_pk_init(&ctx.acct_pk);
 		if (mbedtls_pk_setup(&ctx.acct_pk, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
@@ -1616,7 +2515,7 @@ static int cmd_issue_or_renew(int force)
 				}
 				if (strcmp(astatus, "invalid") == 0) {
 					char detail[160] = "";
-					json_find_string(resp.body, "detail", detail, sizeof(detail));
+					json_find_string_any(resp.body, "detail", detail, sizeof(detail));
 					http_resp_free(&resp);
 					snprintf(err, sizeof(err), "DNS-01 validation invalid%s%s",
 					         detail[0] ? ": " : "", detail);
@@ -1641,8 +2540,11 @@ static int cmd_issue_or_renew(int force)
 	write_status_json(ACME_TMP_STAT_PATH, "finalize", "running", 1,
 	                  "Generating ECDSA P-256 key & CSR", 0, cfg.domain);
 	char dom_key_pem[2048], csr_b64[4096], fin_pay[4200];
+	uint8_t dom_pub[100];
+	size_t dom_pub_len = 0;
 	if (generate_domain_key_and_csr(&ctx, cfg.domain, dom_key_pem, sizeof(dom_key_pem),
-	                                csr_b64, sizeof(csr_b64)) != 0) {
+	                                csr_b64, sizeof(csr_b64),
+	                                dom_pub, sizeof(dom_pub), &dom_pub_len) != 0) {
 		snprintf(err, sizeof(err), "Failed generating domain key/CSR");
 		goto fail;
 	}
@@ -1686,20 +2588,21 @@ static int cmd_issue_or_renew(int force)
 		goto fail;
 	}
 
-	mbedtls_x509_crt verify_crt;
-	mbedtls_x509_crt_init(&verify_crt);
 	size_t cert_len = strlen(resp.body);
-	int parse_rc = mbedtls_x509_crt_parse(&verify_crt, (const unsigned char *)resp.body, cert_len + 1);
-	mbedtls_x509_crt_free(&verify_crt);
-	if (parse_rc != 0) {
+	int pair_rc = acme_check_cert_key_pair(resp.body, cert_len, dom_pub, dom_pub_len);
+	if (pair_rc == -1) {
 		http_resp_free(&resp);
 		snprintf(err, sizeof(err), "Downloaded PEM failed X.509 verification");
 		goto fail;
 	}
+	if (pair_rc != 0) {
+		http_resp_free(&resp);
+		snprintf(err, sizeof(err), "Issued certificate does not match the generated domain key");
+		goto fail;
+	}
 
-	/* Atomic install + uhttpd reload */
-	if (atomic_write_file(UHTTPD_KEY_PATH, dom_key_pem, strlen(dom_key_pem), 0600) != 0 ||
-	    atomic_write_file(UHTTPD_CERT_PATH, resp.body, cert_len, 0644) != 0) {
+	/* Crash-safe install of the verified pair + uhttpd reload */
+	if (install_cert_pair(dom_key_pem, strlen(dom_key_pem), resp.body, cert_len) != 0) {
 		http_resp_free(&resp);
 		snprintf(err, sizeof(err), "Failed writing /etc/uhttpd.{crt,key}");
 		goto fail;
@@ -1733,7 +2636,7 @@ fail:
 	}
 
 cleanup:
-	unlink(ACME_PID_PATH);
+	release_pid_lock();
 	mbedtls_pk_free(&ctx.acct_pk);
 	mbedtls_ctr_drbg_free(&ctx.ctr_drbg);
 	mbedtls_entropy_free(&ctx.entropy);
@@ -1748,6 +2651,10 @@ int main(int argc, char **argv)
 	signal(SIGINT, on_sig);
 	signal(SIGTERM, on_sig);
 
+	if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0) {
+		printf("{\"ok\":true,\"version\":\"%s\"}\n", I29ACME_VERSION);
+		return 0;
+	}
 	if (strcmp(cmd, "cert-info") == 0) {
 		const char *path = (argc >= 3) ? argv[2] : UHTTPD_CERT_PATH;
 		acme_cert_info_t ci;
@@ -1755,10 +2662,16 @@ int main(int argc, char **argv)
 		print_cert_info_json(&ci);
 		return rc;
 	}
+	if (strcmp(cmd, "peer-get") == 0 && argc != 4) {
+		printf("{\"_i29acme_error\":\"invalid_request\"}\n");
+		return 2;
+	}
 
 	curl_global_init(CURL_GLOBAL_DEFAULT);
 
-	if (strcmp(cmd, "self-test") == 0) {
+	if (strcmp(cmd, "peer-get") == 0) {
+		rc = cmd_peer_get(argv[2], argv[3]);
+	} else if (strcmp(cmd, "self-test") == 0) {
 		int staging = (argc >= 3 && strcmp(argv[2], "--staging") == 0) ? 1 : 0;
 		rc = cmd_self_test(staging);
 	} else if (strcmp(cmd, "issue") == 0) {
@@ -1768,7 +2681,7 @@ int main(int argc, char **argv)
 		int force = (argc >= 3 && strcmp(argv[2], "--force") == 0) ? 1 : 0;
 		rc = cmd_issue_or_renew(force);
 	} else {
-		fprintf(stderr, "Usage: i29acme <cert-info [pem]|self-test [--staging]|issue [--force]|renew [--force]>\n");
+		fprintf(stderr, "Usage: i29acme <version|cert-info [pem]|peer-get <https-url> <sha256//base64-pin>|self-test [--staging]|issue [--force]|renew [--force]>\n");
 		rc = 2;
 	}
 

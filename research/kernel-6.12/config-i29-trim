@@ -1,0 +1,39 @@
+# Kernel options of the i29, appended to the port's target/linux/lantiq/xrx500/config-6.12.
+# U-Boot reads a fixed 2 MiB at 0x100000, so kernel + DTB must stay below 2,097,152 bytes (LZMA).
+# The rest of the trim is OpenWrt's own `small_flash` feature: no cgroups, namespaces, MPTCP, SRv6, swap.
+#
+# 16 MiB SPI NOR with SquashFS + JFFS2: no NAND, no UBI, no USB.
+# CONFIG_MTD_RAW_NAND is not set
+# CONFIG_MTD_UBI is not set
+# CONFIG_UBIFS_FS is not set
+# CONFIG_DEVMEM is not set
+# CONFIG_USB_SUPPORT is not set
+# CONFIG_PHY_LANTIQ_RCU_USB2 is not set
+CONFIG_MTD_SPI_NOR=y
+# 64 KiB blocks: with 4 KiB ones JFFS2 does not work well, and the partitions are cut for 64 KiB
+# CONFIG_MTD_SPI_NOR_USE_4K_SECTORS is not set
+CONFIG_SPI_LANTIQ_SSC=y
+CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y
+CONFIG_JFFS2_FS=y
+# The bpf() system call costs about 200 KB compressed and nothing on the i29 uses it. Classic socket
+# filters (i29prod's ARP and DHCP sniffers, tcpdump) do not need it.
+# CONFIG_BPF_SYSCALL is not set
+CONFIG_BPF_JIT=y
+
+# CPU frequency, as the stock kernel: 800, 600, 150 MHz (research/kernel-6.12/soc/grx500-cpufreq.c, docs/FEATURES_6.12_PLAN.md
+# C0). The default governor is userspace: the clock stays where U-Boot left it until /etc/init.d/i29-cpufreq, /pro/ or
+# i29-thermal asks. The GPTC timers do not follow the CPU clock (GRX500_GPTC_TIMER).
+CONFIG_GRX500_GPTC_TIMER=y
+CONFIG_CPU_FREQ=y
+CONFIG_GRX500_CPUFREQ=y
+CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y
+# CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE is not set
+CONFIG_CPU_FREQ_GOV_USERSPACE=y
+CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
+CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
+# CONFIG_CPU_FREQ_GOV_POWERSAVE is not set
+# CONFIG_CPU_FREQ_GOV_ONDEMAND is not set
+# CONFIG_CPU_FREQ_GOV_SCHEDUTIL is not set
+# CONFIG_CPU_FREQ_STAT is not set
+# CONFIG_CPUFREQ_DT is not set
+# CONFIG_BMIPS_CPUFREQ is not set

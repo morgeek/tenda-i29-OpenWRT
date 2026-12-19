@@ -7,6 +7,177 @@ ALERT=0
 HW_ONLY=0
 [ "${1:-}" = "--hw-only" ] && HW_ONLY=1
 
+# True when something on the internet answers. Uses the pings i29prod already makes every few
+# seconds, and sends its own only when that result is missing, old or negative.
+internet_up() {
+	_pf="/tmp/i29_ping.txt"
+	_age=$(( $(date +%s) - $(date -r "$_pf" +%s 2>/dev/null || echo 0) ))
+	if [ "$_age" -ge 0 ] && [ "$_age" -lt 90 ] &&
+	   sed '1,/---PING_SPLIT---/d' "$_pf" 2>/dev/null | grep -q ' [1-9][0-9]* packets received'; then
+		return 0
+	fi
+	for _h in 1.1.1.1 9.9.9.9 8.8.8.8; do
+		ping -c 1 -W 2 "$_h" >/dev/null 2>&1 && return 0
+	done
+	return 1
+}
+
+LED="/sys/class/leds/green_led"
+LED2="/sys/class/leds/red_led"
+
+led_trigger() { sed 's/.*\[\(.*\)\].*/\1/' "${1:-$LED}/trigger" 2>/dev/null; }
+
+led_lit() { [ "$(led_trigger "$1")" != "none" ] || [ "$(cat "$1/brightness" 2>/dev/null)" != "0" ]; }
+
+# LEDs switched off by the night schedule, the button or the dashboard stay off. The white LED is also
+# dark while the blue one speaks: led_show leaves a flag then, valid as long as the blue one is lit.
+led_is_off() {
+	led_lit "$LED" && return 1
+	[ -f /tmp/i29_led_blue ] && led_lit "$LED2" && return 1
+	rm -f /tmp/i29_led_blue
+	return 0
+}
+
+led_blink() {
+	echo timer > "$1/trigger"
+	echo "$2" > "$1/delay_on" 2>/dev/null || true
+	echo "$2" > "$1/delay_off" 2>/dev/null || true
+}
+
+led_dark() {
+	echo none > "$1/trigger" 2>/dev/null || true
+	echo 0 > "$1/brightness" 2>/dev/null || true
+}
+
+# "Find me" is running: both LEDs belong to led_locate. The age check drops a flag left by a killed run.
+led_locating() {
+	[ -f /tmp/i29_locate ] || return 1
+	_la=$(( $(date +%s) - $(date -r /tmp/i29_locate +%s 2>/dev/null || echo 0) ))
+	[ "$_la" -ge 0 ] && [ "$_la" -lt 90 ] && return 0
+	rm -f /tmp/i29_locate
+	return 1
+}
+
+# True when no socket has a 1 Gb/s link: cable missing, damaged, or on a 100 Mb/s port.
+# eth1/eth0_4 on the stock kernel, lan0/lan1 on Linux 6.12 (the same LED rules there, research/kernel-6.12/pro/stage.sh).
+cable_degraded() {
+	for _if in eth1 eth0_4 lan0 lan1; do
+		[ "$(cat "/sys/class/net/$_if/carrier" 2>/dev/null)" = "1" ] || continue
+		[ "$(cat "/sys/class/net/$_if/speed" 2>/dev/null || echo 0)" -ge 1000 ] 2>/dev/null && return 1
+	done
+	return 0
+}
+
+led_set() {
+	[ -w "$1/trigger" ] || return 0
+	[ "$(led_trigger "$1")" = "$2" ] && { [ "$2" != "none" ] || ! led_lit "$1"; } && return 0
+	case "$2" in
+		timer) led_blink "$1" 500 ;;
+		none) led_dark "$1" ;;
+		*) echo "$2" > "$1/trigger" ;;
+	esac
+	_changed=1
+}
+
+# $1 = white trigger, $2 = blue trigger, $3 = reason
+led_show() {
+	_changed=0
+	if [ "$1" = "none" ] && [ "$2" != "none" ]; then : > /tmp/i29_led_blue; else rm -f /tmp/i29_led_blue; fi
+	# Dark first, so that both colours are never lit together
+	if [ "$1" = "none" ]; then
+		led_set "$LED" none; led_set "$LED2" "$2"
+	else
+		led_set "$LED2" none; led_set "$LED" "$1"
+	fi
+	[ "$_changed" = "0" ] || logger -t i29-health "LED: $3"
+}
+
+# White (green_led in Linux, SYSTEM) and blue (red_led) share one spot in the middle of the case, so only
+# one is lit at a time. Most urgent first:
+#   white blinking  no internet
+#   blue blinking   health alert
+#   blue solid      internet works, but no socket has a 1 Gb/s link
+#   white solid     all good
+# The kernel makes the white one blink from power-on, so it turns solid at the end of a normal boot.
+led_refresh() {
+	[ -w "$LED/trigger" ] || return 0
+	led_locating && return 0
+	_cnt="/tmp/i29_led_net.fails"
+	_sick=0
+	[ "$(cat /tmp/i29_health.alert 2>/dev/null)" = "1" ] && _sick=1
+	if led_is_off; then
+		# At night only a health alert is worth a light; the flag is not set, so the white one stays off after it
+		rm -f "$_cnt"
+		if [ "$_sick" = "1" ]; then led_set "$LED2" timer; else led_set "$LED2" none; fi
+		return 0
+	fi
+	_lost=0
+	if internet_up; then
+		rm -f "$_cnt"
+	else
+		_n=$(( $(cat "$_cnt" 2>/dev/null || echo 0) + 1 ))
+		echo "$_n" > "$_cnt"
+		# Two failures in a row, so that one lost ping changes nothing
+		[ "$_n" -ge 2 ] || return 0
+		_lost=1
+	fi
+	# Read again: the pings take time, and the night schedule may have run meanwhile
+	led_is_off && return 0
+	led_locating && return 0
+	if [ "$_lost" = "1" ]; then
+		led_show timer none "no internet, white blinking"
+	elif [ "$_sick" = "1" ]; then
+		led_show none timer "health alert, blue blinking"
+	elif cable_degraded; then
+		led_show none default-on "cable below 1 Gb/s, blue solid"
+	else
+		led_show default-on none "all good, white solid"
+	fi
+}
+
+# Both LEDs blink fast for a minute, day or night, then go back to what the rules say.
+led_locate() {
+	[ -w "$LED/trigger" ] || return 0
+	led_locating && return 0
+	_was=on
+	led_is_off && _was=off
+	: > /tmp/i29_locate
+	rm -f /tmp/i29_led_blue
+	led_blink "$LED" 100
+	led_blink "$LED2" 100
+	sleep "${I29_LOCATE_SEC:-60}"
+	# Switched off or on meanwhile (night schedule, button, dashboard): that choice stands
+	if [ "$(led_trigger)" = "timer" ]; then
+		if [ "$_was" = "off" ]; then led_dark "$LED"; else echo default-on > "$LED/trigger"; fi
+	fi
+	led_dark "$LED2"
+	rm -f /tmp/i29_locate
+	led_refresh
+}
+
+case "${1:-}" in
+	--led) led_refresh; exit 0 ;;
+	--locate) led_locate; exit 0 ;;
+esac
+
+# Linux 6.12 image (research/kernel-6.12/pro/stage.sh marks it "owrt"): the checks of Tenda's system (its daemons,
+# limitTemperature.sh, gPVT, ppacmd, TX limits on wlan0/wlan2) are skipped, and their 6.12 equivalents run instead.
+OWRT=0
+[ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ] && OWRT=1
+
+# Highest temperature in C of the hwmon sensors whose name contains $1 (6.12: wave600 = radios, grx500 = processor)
+hwmon_max() {
+	_max=""
+	for _h in /sys/class/hwmon/hwmon*; do
+		case "$(cat "$_h/name" 2>/dev/null)" in *"$1"*) ;; *) continue ;; esac
+		_t=$(cat "$_h/temp1_input" 2>/dev/null) || continue
+		case "$_t" in ''|*[!0-9-]*) continue ;; esac
+		_t=$((_t / 1000))
+		if [ -z "$_max" ] || [ "$_t" -gt "$_max" ]; then _max=$_t; fi
+	done
+	echo "$_max"
+}
+
 apply_hw_persistence() {
 	# 1c. Re-apply zero-drop nl80211 TX power limits from /etc/i29pro_txlimit (idempotent, zero flash writes)
 	if [ -s /etc/i29pro_txlimit ] && command -v iw >/dev/null 2>&1; then
@@ -58,7 +229,7 @@ apply_hw_persistence() {
 	fi
 }
 
-apply_hw_persistence
+[ "$OWRT" = "1" ] || apply_hw_persistence	# 6.12: i29-cpufreq applies the CPU profile
 [ "$HW_ONLY" = "1" ] && exit 0
 
 send_alert() {
@@ -96,7 +267,7 @@ send_alert() {
 }
 
 # 1. Preserve factory ubusd socket compatibility symlink
-if [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
+if [ "$OWRT" = "0" ] && [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
 	ln -sf /var/run/ubus/ubus.sock /var/run/ubus.sock
 	logger -t i29-health "Recreated /var/run/ubus.sock symlink"
 fi
@@ -109,8 +280,17 @@ if [ -f /etc/crontabs/root ] && grep -qE "$VENDOR_CRON_RE" /etc/crontabs/root 2>
 	logger -t i29-health "Stripped re-injected vendor cron entries"
 fi
 
+# 1b-bis. Make sure the SYSTEM LED is checked every minute (one flash write, only when the line is missing)
+if [ -f /etc/crontabs/root ] && ! grep -qF 'i29-health-guard.sh --led' /etc/crontabs/root 2>/dev/null; then
+	echo '* * * * * /usr/sbin/i29-health-guard.sh --led' >> /etc/crontabs/root
+	/etc/init.d/cron restart >/dev/null 2>&1 || true
+	logger -t i29-health "Added the SYSTEM LED check to cron"
+fi
+
 # 2. Self-heal enabled core services without touching disabled vendor daemons (preserve IPC order for steerd)
-for svc in rpcd uhttpd dropbear i29prod msgd msgagent steerd; do
+SERVICES="rpcd uhttpd dropbear i29prod msgd msgagent steerd"
+[ "$OWRT" = "1" ] && SERVICES="rpcd uhttpd dropbear i29prod"
+for svc in $SERVICES; do
 	if ls /etc/rc.d/S*"$svc" >/dev/null 2>&1; then
 		if ! pidof "$svc" >/dev/null 2>&1; then
 			logger -t i29-health "Core service $svc not running; restarting"
@@ -131,8 +311,35 @@ if [ -x /sbin/limitTemperature.sh ]; then
 	fi
 fi
 
+# 3-bis. 6.12: its thermal guard, i29-thermal (procd service), in place of limitTemperature.sh
+if [ "$OWRT" = "1" ] && [ -x /etc/init.d/i29-thermal ] && ls /etc/rc.d/S*i29-thermal >/dev/null 2>&1; then
+	if ! ps w | grep -v grep | grep -q "i29-thermal"; then
+		logger -t i29-health "i29-thermal not running; starting"
+		/etc/init.d/i29-thermal start >/dev/null 2>&1 || true
+		send_alert "Thermal guard i29-thermal was restarted"
+		ALERT=1
+	fi
+fi
+
+# 4-bis. 6.12: radio and processor temperatures from hwmon (warn only). 95 C on a radio, as below; 115 C on the
+# processor, the passive trip point of the stock kernel (i29-thermal already slows it down there).
+if [ "$OWRT" = "1" ]; then
+	RT=$(hwmon_max wave600)
+	ST=$(hwmon_max grx500)
+	if [ -n "$RT" ] && [ "$RT" -ge 95 ]; then
+		logger -t i29-health "WARNING: high Wi-Fi radio temperature ${RT}C"
+		send_alert "High Wi-Fi radio temperature: ${RT}C"
+		ALERT=1
+	fi
+	if [ -n "$ST" ] && [ "$ST" -ge 115 ]; then
+		logger -t i29-health "WARNING: high processor temperature ${ST}C"
+		send_alert "High processor temperature: ${ST}C"
+		ALERT=1
+	fi
+fi
+
 # 4. Radio temperature check (warn only, never force reboot)
-if command -v iw >/dev/null 2>&1; then
+if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
 	TEMP_C=$(iw wlan0 iwlwav gPVT 2>/dev/null | awk -F'[ :]+' '/gPVT/{print $NF; exit}')
 	case "$TEMP_C" in
 		''|*[!0-9-]*) ;;
@@ -178,15 +385,15 @@ if command -v ppacmd >/dev/null 2>&1; then
 	esac
 fi
 
-# 7. Hardware Red LED indicator (never touches green_led or night stealth schedule)
-if [ -w /sys/class/leds/red_led/trigger ]; then
-	if [ "$ALERT" = "1" ]; then
-		echo timer > /sys/class/leds/red_led/trigger 2>/dev/null || true
-	else
-		echo none > /sys/class/leds/red_led/trigger 2>/dev/null || true
-		[ -w /sys/class/leds/red_led/brightness ] && echo 0 > /sys/class/leds/red_led/brightness 2>/dev/null || true
-	fi
+# 6-bis. 6.12: the hardware offload engine (PAE) that the image loads must be there
+if [ "$OWRT" = "1" ] && grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^grx500_pae " /proc/modules; then
+	logger -t i29-health "WARNING: the hardware offload engine (grx500_pae) is not loaded"
+	send_alert "Hardware offload engine grx500_pae not loaded"
+	ALERT=1
 fi
+
+# 7. Keep the result of this run for the LED check made every minute (led_refresh)
+echo "$ALERT" > /tmp/i29_health.alert
 
 # 8. Record background RAM telemetry sample (0 flash writes, skip if i29prod runs)
 if ! pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1; then
@@ -221,6 +428,7 @@ if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/ro
 						[ -w /sys/class/leds/red_led/trigger ] && echo none > /sys/class/leds/red_led/trigger 2>/dev/null || true
 						[ -w /sys/class/leds/red_led/brightness ] && echo 0 > /sys/class/leds/red_led/brightness 2>/dev/null || true
 					fi
+					rm -f /tmp/i29_led_blue
 					logger -t i29-health "Applied boot LED night stealth state (hour=${CUR_H}, off=${OFF_H}, on=${ON_H})"
 				fi
 				;;
@@ -234,7 +442,9 @@ KNOWN_FILE="/etc/i29pro_known_macs"
 IDS_SEEN="/tmp/i29_ids_seen.txt"
 if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 	[ -f "$IDS_SEEN" ] || : > "$IDS_SEEN"
-	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk '/Interface wlan/{print $2}'); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
+	IF_RE='/Interface wlan/'
+	[ "$OWRT" = "1" ] && IF_RE='/Interface /'
+	CUR_MACS=$(for _wif in $(iw dev 2>/dev/null | awk "${IF_RE}{print \$2}"); do iw dev "$_wif" station dump 2>/dev/null; done | awk '/^Station /{print tolower($2)}')
 	for _mac in $CUR_MACS; do
 		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
 			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then

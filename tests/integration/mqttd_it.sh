@@ -1,0 +1,209 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# i29-mqttd against a real Mosquitto broker (MQTT 5, login and ACL as documented for the Home Assistant add-on) and a
+# real ubusd, with fake i29prod and i29pro objects (tests/integration/mqttd/fake_ubus.c). Runs on any Linux host with
+# mosquitto, mosquitto-clients, python3 and the libubox, ubus and uci of OpenWrt installed (see the CI job "mqttd"):
+#   sh tests/integration/mqttd_it.sh <i29-mqttd binary> <fake_ubus binary>
+# Needs root for ubusd's default socket. Nothing here talks to the i29.
+set -u
+D=$(cd "$(dirname "$0")" && pwd)
+BIN=${1:?i29-mqttd binary}
+FAKE=${2:?fake_ubus binary}
+W=$(mktemp -d)
+PORT=18830
+ID=i29_020000000029	# no br-lan on the host: the daemon falls back to this MAC
+B=i29/$ID
+fail=0
+ok() { echo "  ok   $*"; }
+ko() { echo "  FAIL $*"; fail=1; }
+cleanup() { kill $(jobs -p) 2>/dev/null; [ -n "${PIDS:-}" ] && kill $PIDS 2>/dev/null; sleep 0.3; rm -rf "$W"; }
+trap cleanup EXIT
+
+# --- broker: one login for the i29, one for "Home Assistant", ACL as in the spec
+cat > "$W/acl" <<EOF
+user i29
+topic readwrite i29/#
+topic write homeassistant/#
+topic read homeassistant/status
+user ha
+topic readwrite #
+EOF
+: > "$W/passwd"; chmod 600 "$W/passwd"
+mosquitto_passwd -b "$W/passwd" i29 test-i29-pw >/dev/null 2>&1
+mosquitto_passwd -b "$W/passwd" ha test-ha-pw >/dev/null 2>&1
+chmod 600 "$W/acl" "$W/passwd"
+cat > "$W/mosquitto.conf" <<EOF
+listener $PORT 127.0.0.1
+allow_anonymous false
+password_file $W/passwd
+acl_file $W/acl
+persistence false
+user root
+EOF
+mosquitto -c "$W/mosquitto.conf" > "$W/broker.log" 2>&1 & PIDS="$!"
+sleep 0.5
+
+# --- bus and fake objects
+mkdir -p /var/run/ubus
+ubusd > "$W/ubusd.log" 2>&1 & PIDS="$PIDS $!"
+sleep 0.3
+mkdir -p "$W/fx" "$W/cfg"
+fast() {	# $1 = stations, $2 = LAN0 up
+	cat > "$W/fx/getFast.json.new" <<EOF
+{"system":{"uptime_sec":4000,"cpu_pct":5.0,"cpu_freq_mhz":800,"mem_avail_kb":38000,"overlay_avl_kb":5400,
+ "mem_total_kb":121712,"overlay_tot_kb":6336,"cpus":3},
+ "health":{"ok":true},"thermal":{"soc_temp_c":60,"rf24_temp_c":72,"rf5_temp_c":78,"low_c":105},
+ "ports":[{"name":"lan0","up":$2,"speed":1000,"flaps":1},{"name":"lan1","up":false,"speed":0,"flaps":0}],
+ "netdev":{"eth1":{"rx_bytes":1000,"tx_bytes":2000}},
+ "radios":[{"band":"2.4 GHz","channel":6},{"band":"5 GHz","channel":36}],
+ "ping":{"gw_ip":"192.168.1.254","gw_ok":true,"gw_rtt_ms":1.2},
+ "stations":[$1]}
+EOF
+	mv "$W/fx/getFast.json.new" "$W/fx/getFast.json"
+}
+A='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan2.1","band":"5 GHz","ssid":"Home","hostname":"mila-lamp","ip":"192.168.1.50","signal":-60}'
+N='{"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"-","ip":"-","signal":-75}'
+fast "$A" true
+echo '{"led":true,"guest_wifi":false,"radio_24":true,"radio_5":true,"blocked":[]}' > "$W/fx/haState.json"
+"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & PIDS="$PIDS $!"
+sleep 0.3
+ubus list | grep -qx i29prod && ok "fake i29prod on the bus" || { ko "fake objects: $(cat "$W/fake.log")"; exit 1; }
+
+cat > "$W/cfg/i29mqtt" <<EOF
+config mqtt 'main'
+	option enabled '1'
+	option host '127.0.0.1'
+	option port '$PORT'
+	option username 'i29'
+	option password 'test-i29-pw'
+	option interval_fast '10'
+
+config events 'events'
+
+config commands 'commands'
+EOF
+
+sub() {	# topic, count, timeout -> stdout "topic payload" lines
+	mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "$1" -C "$2" -W "$3" -F '%t %p' 2>/dev/null
+}
+pubha() { mosquitto_pub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw "$@"; }
+jcheck() {	# json, python expression on d
+	printf '%s' "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if ($2) else 1)" 2>/dev/null
+}
+
+echo "=== start"
+"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d.log" 2>&1 & DPID=$!
+sleep 2
+grep -q '"state":"connected"' "$W/status" && ok "connected (status file for /pro/)" || ko "status: $(cat "$W/status" 2>/dev/null) $(tail -5 "$W/d.log")"
+v=$(sub "$B/availability" 1 3)
+[ "$v" = "$B/availability online" ] && ok "availability online, retained" || ko "availability: '$v'"
+disc=$(sub "homeassistant/device/$ID/config" 1 3 | cut -d' ' -f2-)
+jcheck "$disc" "len(d['components'])>=30 and d['device']['connections']==[['mac','02:00:00:00:00:29']]" &&
+	ok "router discovery retained, $(printf '%s' "$disc" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["components"]))') entities" ||
+	ko "discovery: $disc"
+jcheck "$disc" "'reboot' not in d['components'] and 'led' in d['components']" && ok "reboot off, LED on by default" || ko "default commands"
+cdisc=$(sub "homeassistant/device/${ID}_aabbcc000001/config" 1 3 | cut -d' ' -f2-)
+jcheck "$cdisc" "d['device']['connections']==[['mac','aa:bb:cc:00:00:01']] and 'identifiers' not in d['device'] and d['components']['tracker']['platform']=='device_tracker'" &&
+	ok "client tracker merged by MAC" || ko "client discovery: $cdisc"
+[ "$(sub "$B/client/aabbcc000001" 1 3)" = "$B/client/aabbcc000001 home" ] && ok "client home" || ko "client state"
+st=$(sub "$B/state" 1 15 | cut -d' ' -f2-)
+jcheck "$st" "d['clients']==1 and d['led']=='ON' and d['lan0_link']=='ON' and d['rf5_temp']==78" && ok "state every 10 s" || ko "state: $st"
+grep -q 'connected to 127.0.0.1' "$W/d.log" && ok "log" || ko "log"
+
+echo "=== events"
+( sub "$B/event" 2 12 > "$W/events" ) & SP=$!
+sleep 0.5
+fast "$A,$N" false
+wait $SP
+grep -q '"event_type":"client_join"' "$W/events" && grep -q 'aa:bb:cc:00:00:09' "$W/events" && ok "client_join within 5 s" || ko "join: $(cat "$W/events")"
+grep -q '"event_type":"unknown_client"\|"event_type":"link_down"' "$W/events" && ok "unknown_client / link_down" || ko "events: $(cat "$W/events")"
+
+echo "=== commands"
+( sub "$B/resp/led" 1 6 > "$W/resp" ) & SP=$!	# the i29 may only write under i29/ (ACL)
+sleep 0.5
+pubha -t "$B/cmd/led" -m OFF -D PUBLISH response-topic "$B/resp/led" -D PUBLISH correlation-data abc
+wait $SP
+grep -q '{"ok":true}' "$W/resp" && ok "LED off: answer on the MQTT 5 response topic" || ko "resp: $(cat "$W/resp")"
+grep -q '"cmd":"led","on":false' "$W/fx/commands.log" && ok "i29pro haCommand called" || ko "commands.log: $(cat "$W/fx/commands.log" 2>/dev/null)"
+sleep 1.1
+( sub "$B/cmd/reboot/result" 1 6 > "$W/resp" ) & SP=$!
+sleep 0.5
+pubha -t "$B/cmd/reboot" -m PRESS
+wait $SP
+grep -q '"error":"disabled"' "$W/resp" && ok "reboot refused (off by default)" || ko "reboot: $(cat "$W/resp")"
+sleep 1.1
+n=$(wc -l < "$W/fx/commands.log")
+pubha -t "$B/cmd/led" -m ON -r
+sleep 1.5
+[ "$(wc -l < "$W/fx/commands.log")" = "$n" ] && ok "retained command ignored" || ko "a retained command ran"
+pubha -t "$B/cmd/led" -n -r	# clear it
+sleep 1.1
+touch "$W/fx/fail"
+( sub "$B/cmd/guest_wifi/result" 1 6 > "$W/resp" ) & SP=$!
+sleep 0.5
+pubha -t "$B/cmd/guest_wifi" -m ON
+wait $SP
+grep -q '"ok":false,"error":"fail"' "$W/resp" && ok "failure of i29pro passed back" || ko "fail: $(cat "$W/resp")"
+rm -f "$W/fx/fail"
+sleep 1.1
+( sub "$B/cmd/client_disconnect/aabbcc000009/result" 1 6 > "$W/resp" ) & SP=$!
+sleep 0.5
+pubha -t "$B/cmd/client_disconnect/aabbcc000009" -m PRESS
+wait $SP
+grep -q '{"ok":true}' "$W/resp" && grep -q '"cmd":"client_disconnect".*"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1"' "$W/fx/commands.log" &&
+	ok "client disconnect with its interface" || ko "disconnect: $(cat "$W/resp") $(tail -1 "$W/fx/commands.log")"
+
+echo "=== Home Assistant restarts"
+( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!	# retained copy + the new one
+sleep 0.5
+pubha -t homeassistant/status -m online
+wait $SP
+[ "$(wc -l < "$W/rd")" = 2 ] && ok "discovery sent again on homeassistant/status" || ko "rediscovery: $(wc -l < "$W/rd")"
+
+echo "=== /pro/ buttons: republish (SIGUSR2)"
+( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!
+sleep 0.5
+kill -USR2 $DPID
+wait $SP
+[ "$(wc -l < "$W/rd")" = 2 ] && ok "republish on SIGUSR2" || ko "republish: $(wc -l < "$W/rd")"
+
+echo "=== the i29 vanishes (kill -9): Will"
+kill -9 $DPID; wait $DPID 2>/dev/null
+sleep 1
+[ "$(sub "$B/availability" 1 3)" = "$B/availability offline" ] && ok "Will: offline as soon as the socket dies" || ko "Will"
+"$BIN" -C "$W/cfg" -s "$W/status" > "$W/d2.log" 2>&1 & DPID=$!
+sleep 2
+kill -TERM $DPID; wait $DPID
+[ "$(sub "$B/availability" 1 3)" = "$B/availability offline" ] && ok "clean stop: offline, retained" || ko "offline"
+grep -q '"state":"off"' "$W/status" && ok "status off after stop" || ko "status after stop"
+
+echo "=== /pro/ button: remove from Home Assistant (SIGUSR1)"
+"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d4.log" 2>&1 & DPID=$!
+sleep 2
+kill -USR1 $DPID; wait $DPID
+v=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "homeassistant/#" --retained-only -W 2 -F '%t' 2>/dev/null)
+[ -z "$v" ] && ok "every retained discovery deleted, daemon stopped" || ko "still retained: $v $(grep -c "^pub homeassistant" "$W/d4.log") $(tail -3 "$W/d4.log")"
+
+echo "=== broker test of the /pro/ form (-T)"
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT "$BIN" -C "$W/cfg" -T)
+jcheck "$r" "d['ok'] is True" && ok "saved login: $r" || ko "-T: $r"
+printf 'wrong' > "$W/pw"; chmod 600 "$W/pw"
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT I29_MQTT_USER=i29 I29_MQTT_PASS_FILE="$W/pw" "$BIN" -C "$W/cfg" -T)
+jcheck "$r" "d['ok'] is False and d['error']=='Not authorized'" && ok "typed wrong password: $r" || ko "-T wrong: $r"
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=1 "$BIN" -C "$W/cfg" -T)
+jcheck "$r" "d['ok'] is False" && ok "nothing listening: $r" || ko "-T closed: $r"
+
+echo "=== wrong password"
+sed -i "s/test-i29-pw/wrong/" "$W/cfg/i29mqtt"
+"$BIN" -C "$W/cfg" -s "$W/status" > "$W/d3.log" 2>&1 & DPID=$!
+sleep 2
+grep -q '"state":"refused"' "$W/status" && ok "refused, reason: $(python3 -c "import json;print(json.load(open('$W/status'))['reason'])")" || ko "refused: $(cat "$W/status")"
+kill -TERM $DPID; wait $DPID 2>/dev/null
+
+echo "=== off"
+sed -i "s/option enabled '1'/option enabled '0'/" "$W/cfg/i29mqtt"
+"$BIN" -C "$W/cfg" -s "$W/status"; rc=$?
+[ $rc = 0 ] && grep -q '"state":"off"' "$W/status" && ok "switched off: exits at once, nothing sent" || ko "off: rc $rc"
+
+[ $fail = 0 ] && echo "mqttd_it: all passed" || { echo "--- daemon log"; tail -30 "$W/d.log"; echo "mqttd_it: FAILED"; }
+exit $fail

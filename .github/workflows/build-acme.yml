@@ -18,14 +18,16 @@ jobs:
       SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
       MBEDTLS_HDR_URL: https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/mbedtls-2.16.3.tar.gz
       CURL_HDR_URL: https://github.com/curl/curl/archive/refs/tags/curl-7_66_0.tar.gz
+      MBEDTLS_HDR_SHA256: ec72ecf39275327f52b5ee9787271313a0d2960e7342b488d223a118ba164caa
+      CURL_HDR_SHA256: cd6b8c8c8e9f0c66c72842ec921f800b4524c4b67822c6e4d779446005bc6d8d
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install host build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make ca-certificates
+          sudo apt-get install -y --no-install-recommends curl xz-utils file binutils python3 make ca-certificates openssl
 
       - name: Run host unit tests (ASan + UBSan)
         run: |
@@ -36,7 +38,7 @@ jobs:
 
       - name: Cache OpenWrt 19.07.1 malta/be SDK
         id: cache-sdk
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/openwrt-sdk
           key: openwrt-sdk-19.07.1-malta-be-v2
@@ -55,9 +57,11 @@ jobs:
           mkdir -p /tmp/acme-link /tmp/acme-hdr/mbedtls /tmp/acme-hdr/curl
 
           curl -4 -fSL --retry 3 "$MBEDTLS_HDR_URL" -o /tmp/mbedtls-hdr.tar.gz
+          echo "${MBEDTLS_HDR_SHA256}  /tmp/mbedtls-hdr.tar.gz" | sha256sum -c -
           tar -xzf /tmp/mbedtls-hdr.tar.gz -C /tmp/acme-hdr/mbedtls --strip-components=1
 
           curl -4 -fSL --retry 3 "$CURL_HDR_URL" -o /tmp/curl-hdr.tar.gz
+          echo "${CURL_HDR_SHA256}  /tmp/curl-hdr.tar.gz" | sha256sum -c -
           tar -xzf /tmp/curl-hdr.tar.gz -C /tmp/acme-hdr/curl --strip-components=1
 
           rm -f /tmp/mbedtls-hdr.tar.gz /tmp/curl-hdr.tar.gz
@@ -134,7 +138,8 @@ jobs:
           mkdir -p /tmp/acme-out
           "$CC" -std=gnu99 -Os -EB -march=mips32 -mno-mips16 -msoft-float \
             -Wall -Wextra -Werror -ffunction-sections -fdata-sections \
-            -Wl,--gc-sections -Wl,--as-needed \
+            -fstack-protector-strong \
+            -Wl,--gc-sections -Wl,--as-needed -Wl,-z,relro,-z,now \
             -I/tmp/acme-hdr/mbedtls/include -I/tmp/acme-hdr/curl/include \
             src/acme/i29acme.c \
             -L/tmp/acme-link \
@@ -176,7 +181,7 @@ jobs:
           PY
 
       - name: Upload i29acme MIPS32 BE binary artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: i29acme-mips32-be
           path: /tmp/acme-out/i29acme
@@ -184,13 +189,25 @@ jobs:
 
       - name: Build i29acme OpenWrt .ipk package
         run: |
-          python3 tools/build_packages.py --acme-only --acme-bin /tmp/acme-out/i29acme --acme-version "1.0.0-1" --out-dir dist
+          python3 tools/build_packages.py --acme-only --acme-bin /tmp/acme-out/i29acme --acme-version "1.1.2-1" --out-dir dist
           ls -lh dist/
           tar -tzf dist/*.ipk
           tar -xzOf dist/*.ipk ./data.tar.gz | tar -tvz
 
+      - name: Committed package must be this exact build (reproducible)
+        run: |
+          # Packaging is deterministic (fixed timestamps, fixed gzip header): a different hash
+          # means packages/ holds a stale binary. Commit the i29acme-ipk artifact of this run.
+          built=$(sha256sum dist/i29acme_*.ipk | cut -d' ' -f1)
+          committed=$(sha256sum "packages/$(basename dist/i29acme_*.ipk)" 2>/dev/null | cut -d' ' -f1)
+          echo "built=$built committed=${committed:-<missing>}"
+          if [ "$built" != "$committed" ]; then
+            echo "::error::packages/$(basename dist/i29acme_*.ipk) is not the package built from this commit; commit the i29acme-ipk artifact"
+            exit 1
+          fi
+
       - name: Upload i29acme .ipk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: i29acme-ipk
           path: dist/

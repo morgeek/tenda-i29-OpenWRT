@@ -38,6 +38,8 @@ SQSH_MAGIC = b"hsqs"
 ORDER_PATTERN = bytes.fromhex("0200000001064010")
 TENDA_POLY = 0xebb480e0
 ROOTFS_PART_SIZE = 12 * 1024 * 1024
+# Stock kernel mtdsplit puts rootfs_data at a FIXED rootfs+0xA00000 (3 MiB), independent of SquashFS size
+# (docs/FLASH_LAYOUT_AND_UBOOT_NOTES.md section 5.1) -> hard SquashFS ceiling = 0xA00000 (10 MiB).
 MIN_OVERLAY_MARGIN = 2 * 1024 * 1024
 
 PURGE_PATHS = [
@@ -99,6 +101,21 @@ REQUIRED_INVARIANTS = [
 
 REQUIRED_PASSWD_USERS = ("dnsmasq",)
 
+LANDING_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="refresh" content="0; URL=pro/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenda i29 Pro</title>
+</head>
+<body>
+<p><a href="pro/">i29 Pro console</a> &middot; <a href="cgi-bin/luci/">LuCI</a></p>
+</body>
+</html>
+"""
+
 _TBL = []
 for _b in range(256):
     _c = _b
@@ -138,10 +155,71 @@ def verify_input_firmware(raw):
         sys.exit("ERR: missing SquashFS magic @0x200040")
 
 
+def safe_ipk_members(tf, label):
+    """Validate an .ipk data.tar member list: no absolute paths or '..' components, and no
+    hard links leaving the archive root. Same behaviour on every Python version (3.14 changes
+    the extractall() default filter; Debian bookworm's 3.11.2 has no filter argument)."""
+    members = tf.getmembers()
+    for m in members:
+        parts = m.name.replace("\\", "/").split("/")
+        if m.name.startswith("/") or ".." in parts:
+            sys.exit(f"ERR: unsafe path in {label}: {m.name}")
+        if m.islnk() and (m.linkname.startswith("/") or ".." in m.linkname.split("/")):
+            sys.exit(f"ERR: unsafe hard link in {label}: {m.name} -> {m.linkname}")
+        if not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
+            sys.exit(f"ERR: unexpected member type in {label}: {m.name}")
+    return members
+
+
+def _inside(root, path):
+    root = os.path.realpath(root)
+    path = os.path.realpath(path)
+    return path == root or path.startswith(root + os.sep)
+
+
+def extract_ipk_data(ipk, dest):
+    """Extract an .ipk data tar into the rootfs member by member, refusing anything that would
+    land outside `dest`: a path whose real location (following symlinks already extracted,
+    e.g. `a -> /` then `a/etc/x`) escapes the rootfs, or a symlink whose target escapes it.
+    Absolute link targets are resolved relative to the rootfs, as on the router."""
+    with tarfile.open(ipk, "r:*") as tf:
+        with tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz") as dtf:
+            label = os.path.basename(ipk)
+            for m in safe_ipk_members(dtf, label):
+                target = os.path.join(dest, m.name)
+                if not _inside(dest, os.path.dirname(target) or dest):
+                    sys.exit(f"ERR: {label}: {m.name} would be written outside the rootfs")
+                if m.issym():
+                    base = dest if m.linkname.startswith("/") else os.path.dirname(target)
+                    resolved = os.path.normpath(os.path.join(base, m.linkname.lstrip("/")))
+                    if not (resolved == os.path.normpath(dest) or
+                            resolved.startswith(os.path.normpath(dest) + os.sep)):
+                        sys.exit(f"ERR: {label}: symlink {m.name} -> {m.linkname} escapes the rootfs")
+                if hasattr(tarfile, "fully_trusted_filter"):
+                    # Members checked above; keep modes/owners/symlinks exactly as packaged.
+                    dtf.extract(m, dest, filter="fully_trusted")
+                else:
+                    dtf.extract(m, dest)
+
+
+def inject_rc_local_hook(rc_txt, hook):
+    """Insert `hook` (which ends with its own `exit 0`) in place of the FINAL top-level
+    `exit 0` line only; earlier `exit 0` inside conditionals must stay untouched."""
+    matches = list(re.finditer(r"(?m)^exit 0[ \t]*$", rc_txt))
+    if not matches:
+        return rc_txt.rstrip() + "\n" + hook + "\n"
+    last = matches[-1]
+    return rc_txt[:last.start()] + hook + rc_txt[last.end():]
+
+
 def collect_repo_payload(repo_root):
-    ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk"))
+    # packages/optional/ (dnsmasq, iperf3, encrypted DNS) is left out of the Path A overlay install to save
+    # flash space, but the all-in-one image has room for it, so Path C keeps it.
+    ipks = sorted(glob.glob(f"{repo_root}/packages/*.ipk") + glob.glob(f"{repo_root}/packages/luci/*.ipk")
+                  + glob.glob(f"{repo_root}/packages/optional/*.ipk"))
     i29_files = sorted(
-        p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True) if os.path.isfile(p)
+        p for p in glob.glob(f"{repo_root}/luci-app-i29-pro/**/*", recursive=True)
+        if os.path.isfile(p) and not os.path.basename(p).startswith("._") and not p.endswith(".map")
     )
     hg = os.path.join(repo_root, "tools", "i29-health-guard.sh")
     if not ipks:
@@ -212,7 +290,7 @@ def analyze(in_path, repo_root):
     est_saved_xz = int(purged_bytes * 0.35)
     est_added_xz = int(added_bytes * 0.42)
     est_sqsh = orig_sqsh - est_saved_xz + est_added_xz
-    est_overlay_free = ROOTFS_PART_SIZE - est_sqsh
+    est_sqsh_headroom = ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN - est_sqsh
 
     print(f"=== Static Pro Firmware Analysis ({os.path.basename(in_path)}) ===")
     print(f"  Input total size      : {len(raw):,} B (SquashFS: {orig_sqsh:,} B)")
@@ -221,7 +299,7 @@ def analyze(in_path, repo_root):
     print(f"  Embedded Pro+LuCI     : {len(ipks)} .ipks ({ipk_compressed:,} B) + {len(i29_files)} i29-pro files = {added_bytes:,} B uncompressed")
     print(f"  Net uncompressed delta: {added_bytes - purged_bytes:+,} B")
     print(f"  Est. SquashFS XZ      : ~{est_sqsh:,} B ({est_sqsh/1024/1024:.2f} MiB)")
-    print(f"  Est. /overlay free    : ~{est_overlay_free:,} B ({est_overlay_free/1024/1024:.2f} MiB out of 12.00 MiB rootfs)")
+    print(f"  Est. SquashFS headroom: ~{est_sqsh_headroom:,} B ({est_sqsh_headroom/1024/1024:.2f} MiB before fixed rootfs_data @0xD00000; /overlay = 3 MiB)")
     print("\nNote: full .bin image packing requires Linux `unsquashfs` + `mksquashfs` (run `--build IN.bin OUT.bin`).")
 
 
@@ -234,15 +312,80 @@ def assert_elf32_be_no_mips16(path):
     return pb
 
 
+MD5_CRYPT_SALT_ALPHABET = string.ascii_letters + string.digits + "./"
+
+
 def md5_crypt_pw(pw):
-    salt = re.sub(r"[^a-zA-Z0-9./]", "A", hashlib.sha256(pw.encode()).hexdigest()[:8])
+    # Target musl crypt() only supports DES and $1$ (MD5-crypt), see VERIFIED_FACTS.md.
+    # The salt MUST be random: a salt derived from the password is deterministic and
+    # leaks bits of it, letting an attacker holding the image pre-filter guesses cheaply.
+    salt = "".join(secrets.choice(MD5_CRYPT_SALT_ALPHABET) for _ in range(8))
     if crypt is not None:
-        return crypt.crypt(pw, f"$1${salt}")
-    out = subprocess.check_output(["openssl", "passwd", "-1", "-salt", salt, pw], text=True).strip()
+        out = crypt.crypt(pw, f"$1${salt}$")
+    else:
+        # Python >= 3.13 has no `crypt`: feed the password on stdin, never in argv (`ps`).
+        out = subprocess.run(
+            ["openssl", "passwd", "-1", "-salt", salt, "-stdin"],
+            input=pw + "\n", capture_output=True, text=True, check=True,
+        ).stdout.strip()
+    if not out or not out.startswith(f"$1${salt}$"):
+        sys.exit("ERR: unexpected MD5-crypt hash format")
     return out
 
 
-def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=None):
+def normalize_rootfs_metadata(rootfs):
+    fixed_mtime = 1700000000
+    for current, dirs, files in os.walk(rootfs):
+        os.utime(current, (fixed_mtime, fixed_mtime), follow_symlinks=False)
+        for name in dirs:
+            path = os.path.join(current, name)
+            os.utime(path, (fixed_mtime, fixed_mtime), follow_symlinks=False)
+        for name in files:
+            path = os.path.join(current, name)
+            os.utime(path, (fixed_mtime, fixed_mtime), follow_symlinks=False)
+
+
+def squashfs_reproducible_args():
+    base = ["-all-root", "-noappend", "-processors", "1"]
+    try:
+        out = subprocess.run(["mksquashfs", "-version"], capture_output=True, text=True, check=False)
+        text = (out.stdout + out.stderr).lower()
+        match = re.search(r"version\s+([0-9]+)\.([0-9]+)", text)
+        if match and (int(match.group(1)), int(match.group(2))) >= (4, 5):
+            base += ["-mkfs-time", "1700000000", "-all-time", "1700000000"]
+    except OSError:
+        pass
+    return base
+
+
+def resolve_i29prod_binary(repo_root, i29prod_bin=None, without_i29prod=False):
+    if without_i29prod:
+        if i29prod_bin:
+            sys.exit("ERR: --i29prod-bin and --without-i29prod cannot be used together")
+        return None
+
+    prod_src = i29prod_bin
+    if prod_src:
+        if not os.path.isfile(prod_src):
+            sys.exit(f"ERR: i29prod binary not found: {prod_src}")
+    else:
+        for cand in ("src/i29prod/i29prod", "bin/i29prod"):
+            cp = os.path.join(repo_root, cand)
+            if os.path.isfile(cp):
+                prod_src = cp
+                break
+
+    if not prod_src:
+        sys.exit("ERR: no i29prod binary found; build it or pass --i29prod-bin, or explicitly pass --without-i29prod")
+
+    assert_elf32_be_no_mips16(prod_src)
+    return prod_src
+
+
+def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=None,
+          without_i29prod=False):
+    prod_src = resolve_i29prod_binary(repo_root, i29prod_bin, without_i29prod)
+
     for tool in ("unsquashfs", "mksquashfs"):
         if not shutil.which(tool):
             sys.exit(f"ERR: `{tool}` not found in PATH. Run `--build` on Linux (or Docker/multipass) with squashfs-tools.")
@@ -310,9 +453,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         # 2. Extract IPKs into rootfs
         for ipk in ipks:
-            with tarfile.open(ipk, "r:*") as tf:
-                dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
-                dtf.extractall(rootfs)
+            extract_ipk_data(ipk, rootfs)
 
         # Create dropbear multi-call symlinks & assert modernized security binaries
         for lnk in ("usr/bin/dropbearkey", "usr/bin/dbclient", "usr/bin/ssh", "usr/bin/scp"):
@@ -351,15 +492,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             shutil.copy2(ap_mod_sh, ap_dst)
             os.chmod(ap_dst, 0o755)
 
-        prod_src = i29prod_bin
-        if not prod_src:
-            for cand in ("src/i29prod/i29prod", "bin/i29prod"):
-                cp = os.path.join(repo_root, cand)
-                if os.path.isfile(cp):
-                    prod_src = cp
-                    break
-        if prod_src and os.path.isfile(prod_src):
-            assert_elf32_be_no_mips16(prod_src)
+        if prod_src:
             pdst = os.path.join(rootfs, "usr/sbin/i29prod")
             os.makedirs(os.path.dirname(pdst), exist_ok=True)
             shutil.copy2(prod_src, pdst)
@@ -385,6 +518,8 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "www/cgi-bin/status.json",
             "etc/init.d/i29prod",
             "etc/init.d/i29-rollback",
+            "etc/init.d/i29-https-guard",
+            "etc/uci-defaults/99-i29-pro-init",
             "etc/rc.button/reset",
             "usr/sbin/i29prod",
             "usr/sbin/i29acme",
@@ -394,6 +529,12 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             ep = os.path.join(rootfs, exec_rel)
             if os.path.isfile(ep):
                 os.chmod(ep, 0o755)
+
+        # Landing page: `/` goes to the /pro/ console (luci-base's index.html only points to LuCI,
+        # and the vendor www/web UI is purged). Static, no script: CSP-clean.
+        with open(os.path.join(rootfs, "www/index.html"), "w") as lf:
+            lf.write(LANDING_HTML)
+        os.chmod(os.path.join(rootfs, "www/index.html"), 0o644)
 
         # Pre-bake safe EU/FR hardware defaults (user-overridable on /overlay via /pro/)
         tx_def = os.path.join(rootfs, "etc/i29pro_txlimit")
@@ -436,8 +577,15 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
                 "iptables -N i29_ratelimit 2>/dev/null || true\n"
                 "iptables -F i29_ratelimit\n"
                 "iptables -L input_rule -n 2>/dev/null | grep -q 'i29_ratelimit' || iptables -I input_rule 1 -j i29_ratelimit\n"
+                "iptables -A i29_ratelimit -i lo -j RETURN\n"
+                "# At boot the firewall starts before the network and this file is not run again: br-lan may not exist yet\n"
+                "if [ -d /sys/class/net/br-lan ] || [ \"$(uci -q get network.lan.type)\" = \"bridge\" ]; then I29_LAN_BR=1; else I29_LAN_BR=0; fi\n"
+                # SSH only from the LAN bridge (not WAN in router mode, not guest SSIDs). Done in the
+                # firewall rather than dropbear `Interface lan`, which only starts on a netifd ifup event.
+                "[ \"$I29_LAN_BR\" = \"1\" ] && iptables -A i29_ratelimit -p tcp --dport 22 ! -i br-lan -m comment --comment \"i29_ssh_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m limit --limit 6/minute --limit-burst 10 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp --dport 22 -m conntrack --ctstate NEW -m comment --comment \"i29_ssh_rl\" -j DROP\n"
+                "[ \"$I29_LAN_BR\" = \"1\" ] && iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 ! -i br-lan -m conntrack --ctstate NEW -m comment --comment \"i29_web_lan_only\" -j DROP\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m limit --limit 30/second --limit-burst 60 -j RETURN\n"
                 "iptables -A i29_ratelimit -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW -m comment --comment \"i29_web_rl\" -j DROP\n"
                 "# END i29-pro-ratelimit\n"
@@ -471,10 +619,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             "exit 0"
         )
         if "/var/run/ubus.sock" not in rc_txt:
-            if "exit 0" in rc_txt:
-                rc_txt = rc_txt.replace("exit 0", rps_hook)
-            else:
-                rc_txt = rc_txt.rstrip() + "\n" + rps_hook + "\n"
+            rc_txt = inject_rc_local_hook(rc_txt, rps_hook)
             open(rc_local, "w").write(rc_txt)
 
         hp_dir = os.path.join(rootfs, "etc/hotplug.d/net")
@@ -503,7 +648,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         # Enable i29-rollback, dropbear, rpcd, uhttpd in rc.d
         rcd = os.path.join(rootfs, "etc/rc.d")
-        rcd_links = [("S09i29-rollback", "../init.d/i29-rollback"), ("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd")]
+        rcd_links = [("S09i29-rollback", "../init.d/i29-rollback"), ("S12rpcd", "../init.d/rpcd"), ("S19dropbear", "../init.d/dropbear"), ("S50uhttpd", "../init.d/uhttpd"), ("S96i29-https-guard", "../init.d/i29-https-guard")]
         if os.path.isfile(os.path.join(rootfs, "usr/sbin/i29prod")):
             rcd_links.append(("S60i29prod", "../init.d/i29prod"))
         for sname, target in rcd_links:
@@ -583,7 +728,12 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
             assert f"{u}:" in p_txt, f"User lost from passwd: {u}"
 
         # 6. Pack SquashFS with factory parameters (-comp xz -b 262144)
-        subprocess.run(["mksquashfs", rootfs, sq_out, "-comp", "xz", "-b", "262144", "-noappend"], check=True)
+        normalize_rootfs_metadata(rootfs)
+        subprocess.run(
+            ["mksquashfs", rootfs, sq_out, "-comp", "xz", "-b", "262144"]
+            + squashfs_reproducible_args(),
+            check=True,
+        )
         sq_bytes = open(sq_out, "rb").read()
         assert len(sq_bytes) <= ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN, (
             f"SquashFS too large ({len(sq_bytes)} B) for {ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN} B budget"
@@ -601,7 +751,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         out_bytes = bytes(hdr) + payload
         open(out_path, "wb").write(out_bytes)
-        print(f"SUCCESS: wrote {out_path} ({len(out_bytes):,} B, SquashFS {len(sq_bytes):,} B, free /overlay {ROOTFS_PART_SIZE - len(sq_bytes):,} B, sha256={hashlib.sha256(out_bytes).hexdigest()})")
+        print(f"SUCCESS: wrote {out_path} ({len(out_bytes):,} B, SquashFS {len(sq_bytes):,} B, SquashFS headroom {ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN - len(sq_bytes):,} B (/overlay fixed 3 MiB), sha256={hashlib.sha256(out_bytes).hexdigest()})")
 
 
 def main():
@@ -612,7 +762,9 @@ def main():
     mode.add_argument("--build", nargs=2, metavar=("IN_BIN", "OUT_BIN"), help="Build clean Pro .bin (Linux unsquashfs+mksquashfs)")
     ap.add_argument("--root-pw", default=os.environ.get("ROOT_PW", ""), help="Root password in built firmware (>= 12 chars; random 16-char generated if omitted)")
     ap.add_argument("--keep-telnet", action="store_true", help="Keep Telnet enabled in built firmware")
-    ap.add_argument("--i29prod-bin", default=None, help="Path to prebuilt MIPS32-BE i29prod binary")
+    prod_mode = ap.add_mutually_exclusive_group()
+    prod_mode.add_argument("--i29prod-bin", default=None, help="Path to prebuilt MIPS32-BE i29prod binary")
+    prod_mode.add_argument("--without-i29prod", action="store_true", help="Explicitly build without the i29prod daemon")
     args = ap.parse_args()
 
     if args.analyze:
@@ -626,7 +778,8 @@ def main():
             alphabet = string.ascii_letters + string.digits
             pw = "".join(secrets.choice(alphabet) for _ in range(16))
             print(f"Generated one-time root password: {pw}")
-        build(args.build[0], args.build[1], repo_root, pw, args.keep_telnet, args.i29prod_bin)
+        build(args.build[0], args.build[1], repo_root, pw, args.keep_telnet,
+              args.i29prod_bin, args.without_i29prod)
 
 
 if __name__ == "__main__":

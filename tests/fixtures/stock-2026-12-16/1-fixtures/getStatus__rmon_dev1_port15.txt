@@ -1,0 +1,45 @@
+GSW_RMON_PORT_GET
+nPortId                                 : 15
+ePortType                              : GSW_LOGICAL_PORT
+nSubIfIdGroup                           : 0
+bPceBypass						       : 0
+
+
+nRxGoodPkts 							: 81932597
+nRxUnicastPkts							: 81283161
+nRxBroadcastPkts						: 418615
+nRxMulticastPkts						: 230821
+nRxFCSErrorPkts 						: 0
+nRxUnderSizeGoodPkts					: 0
+nRxOversizeGoodPkts 					: 0
+nRxUnderSizeErrorPkts					: 0
+nRxOversizeErrorPkts					: 0
+nRxFilteredPkts 						: 2
+nRx64BytePkts							: 1194161
+nRx127BytePkts							: 25756594
+nRx255BytePkts							: 1920912
+nRx511BytePkts							: 1462840
+nRx1023BytePkts 						: 759721
+nRxMaxBytePkts							: 50838369
+nRxDroppedPkts							: 0
+nRxExtendedVlanDiscardPkts				: 0
+nMtuExceedDiscardPkts					: 0
+nRxGoodBytes							: 77230857184 (0x11fb515be0)
+nRxBadBytes 							: 0 (0x0)
+
+
+nTxGoodPkts                             : 57826496
+nTxUnicastPkts                          : 57826496
+nTxBroadcastPkts                        : 0
+nTxMulticastPkts                        : 0
+nTx64BytePkts                           : 0
+nTx127BytePkts                          : 9174572
+nTx255BytePkts                          : 6385446
+nTx511BytePkts                          : 4618400
+nTx1023BytePkts                         : 6238018
+nTxMaxBytePkts                          : 31410060
+nTxDroppedPkts                          : 0
+nTxOversizeGoodPkts                     : 0
+nTxUnderSizeGoodPkts                    : 0
+nTxAcmDroppedPkts                       : 0
+nTxGoodBytes                            : 55954019561 (0xd071e94e9)

@@ -47,6 +47,36 @@ static void test_json_escape_and_find(void)
 	assert(strcmp(val, "https://acme-v02.api.letsencrypt.org/acme/new-acct") == 0);
 	assert(json_find_first_array_str(dir, "authorizations", arr, sizeof(arr)) == 1);
 	assert(strcmp(arr, "https://acme.test/authz/123") == 0);
+
+	const char *nested_status =
+		"{\"authorizations\":[{\"challenges\":[{\"status\":\"pending\"}]}],"
+		"\"detail\":\"escaped \\\"status\\\": \\\"invalid\\\"\","
+		"\"status\":\"valid\"}";
+	assert(json_find_string(nested_status, "status", val, sizeof(val)) == 1);
+	assert(strcmp(val, "valid") == 0);
+	assert(json_find_string("{\"nested\":{\"status\":\"pending\"}}",
+	                        "status", val, sizeof(val)) == 0);
+	assert(val[0] == '\0');
+
+	/* Cloudflare create response: the record id lives under "result" (TXT cleanup
+	 * depends on it); a top-level-only lookup must not be used for it. */
+	const char *cf =
+		"{\"result\":{\"id\":\"372e67954025e0ba6aaa6d586b9e0b59\",\"type\":\"TXT\","
+		"\"name\":\"_acme-challenge.ap.example.com\"},\"success\":true,\"errors\":[],\"messages\":[]}";
+	assert(json_find_string(cf, "id", val, sizeof(val)) == 0);
+	assert(json_find_nested_string(cf, "result", "id", val, sizeof(val)) == 1);
+	assert(strcmp(val, "372e67954025e0ba6aaa6d586b9e0b59") == 0);
+	assert(json_find_nested_string(cf, "missing", "id", val, sizeof(val)) == 0);
+
+	/* Invalid authorization: the reason is nested in challenges[].error.detail */
+	const char *authz =
+		"{\"identifier\":{\"type\":\"dns\",\"value\":\"ap.example.com\"},\"status\":\"invalid\","
+		"\"challenges\":[{\"type\":\"dns-01\",\"status\":\"invalid\",\"error\":{\"type\":"
+		"\"urn:ietf:params:acme:error:unauthorized\",\"detail\":\"No TXT record found\"}}]}";
+	assert(json_find_string(authz, "status", val, sizeof(val)) == 1 && strcmp(val, "invalid") == 0);
+	assert(json_find_string_any(authz, "detail", val, sizeof(val)) == 1);
+	assert(strcmp(val, "No TXT record found") == 0);
+	assert(json_find_string_any("{\"note\":\"\\\"detail\\\": fake\"}", "detail", val, sizeof(val)) == 0);
 }
 
 static void test_dns01_challenge_parser(void)
@@ -77,6 +107,19 @@ static void test_validators(void)
 	assert(acme_valid_domain("my-ap-01.home.arpa") == 1);
 	assert(acme_valid_domain("localhost") == 0);
 	assert(acme_valid_domain("bad;rm -rf /") == 0);
+	{
+		/* Length cap keeps the SAN DER within the 1-byte 0x81 length form */
+		char longd[260];
+		size_t o = 0;
+		while (o < 190) {
+			memcpy(longd + o, "abcdefghi.", 10);
+			o += 10;
+		}
+		memcpy(longd + o, "com", 4);           /* 193 chars */
+		assert(acme_valid_domain(longd) == 1);
+		memcpy(longd + o, "abcdefghi.com", 14); /* 203 chars */
+		assert(acme_valid_domain(longd) == 0);
+	}
 	assert(acme_valid_domain("foo..bar.com") == 0);
 	assert(acme_valid_domain("-bad.example.com") == 0);
 	assert(acme_valid_domain("*.*.example.com") == 0);
@@ -95,6 +138,52 @@ static void test_validators(void)
 	char base[64];
 	acme_base_domain("*.sub.example.com", base, sizeof(base));
 	assert(strcmp(base, "sub.example.com") == 0);
+}
+
+static void test_spki_pin_helpers(void)
+{
+	/* A complete TBSCertificate skeleton with SPKI at the expected position. */
+	static const uint8_t tbs[] = {
+		0x30, 0x15,
+		0xa0, 0x03, 0x02, 0x01, 0x02,
+		0x02, 0x01, 0x01,
+		0x30, 0x00, 0x30, 0x00, 0x30, 0x00, 0x30, 0x00,
+		0x30, 0x03, 0x30, 0x01, 0x00
+	};
+	const uint8_t *spki = NULL;
+	size_t spki_len = 0;
+	uint8_t zero_hash[32] = { 0 };
+	char b64[45];
+	static const char pin[] = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+	assert(acme_base64_encode(zero_hash, sizeof(zero_hash), b64, sizeof(b64)) == 44);
+	assert(strcmp(b64, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=") == 0);
+	assert(acme_extract_spki_der(tbs, sizeof(tbs), &spki, &spki_len) == 0);
+	assert(spki == tbs + 18);
+	assert(spki_len == 5);
+	assert(acme_valid_spki_pin(pin));
+	assert(acme_valid_peer_url("https://192.168.1.8:443/cgi-bin/status.json"));
+	assert(acme_valid_peer_url("https://10.0.0.9:8443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("http://192.168.1.8:443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("https://8.8.8.8:443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("https://192.168.1.8:443/cgi-bin/metrics"));
+	assert(!acme_valid_peer_url("https://192.168.001.8:443/cgi-bin/status.json"));
+	assert(!acme_valid_peer_url("https://192.168.1.8:999999999999999999999999/cgi-bin/status.json"));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+"));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="));
+	assert(!acme_valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA A="));
+
+	{
+		uint8_t malformed[sizeof(tbs)];
+		memcpy(malformed, tbs, sizeof(tbs));
+		malformed[0] = 0x31;
+		assert(acme_extract_spki_der(malformed, sizeof(malformed), &spki, &spki_len) != 0);
+		memcpy(malformed, tbs, sizeof(tbs));
+		malformed[1] = 0x16; /* Outer length exceeds the provided DER buffer. */
+		assert(acme_extract_spki_der(malformed, sizeof(malformed), &spki, &spki_len) != 0);
+	}
 }
 
 static void test_san_der_builder(void)
@@ -156,13 +245,99 @@ static void test_days_until_and_cert_info(void)
 		"subject name      : CN=OpenWrt-uhttpd\n"
 		"issued  on        : 2026-12-01 00:00:00\n"
 		"expires on        : 2027-01-12 00:00:00\n"
-		"subject alt name  : DNS:ap.example.com\n";
+		/* Real mbedtls 2.16 format: bare names, no "DNS:" prefix */
+		"subject alt name  : ap.example.com\n";
 	assert(parse_x509_crt_info_text(info, now, &ci) == 1);
 	assert(ci.ok == 1);
 	assert(ci.self_signed == 1);
 	assert(ci.days_left == 30);
+	assert(ci.san_count == 0); /* SANs come from the parsed cert, never from info text */
+
+	/* SAN path (filled by acme_collect_crt_sans() from the parsed certificate) */
+	assert(acme_cert_add_san(&ci, (const unsigned char *)"ap.example.com", 14) == 1);
 	assert(cert_matches_domain(&ci, "ap.example.com") == 1);
+	assert(cert_matches_domain(&ci, "AP.Example.COM") == 1);
 	assert(cert_matches_domain(&ci, "other.example.com") == 0);
+	assert(cert_matches_domain(&ci, "ap.example.co") == 0);      /* no substring match */
+	assert(cert_matches_domain(&ci, "OpenWrt-uhttpd") == 0);     /* CN ignored when SANs exist */
+
+	/* Wildcard order: CSR SAN is "*.example.com", CN is the base domain */
+	acme_cert_info_t wc;
+	const char *wc_info =
+		"issuer name       : C=US, O=Let's Encrypt, CN=R11\n"
+		"subject name      : CN=example.com\n"
+		"expires on        : 2027-03-01 00:00:00\n";
+	assert(parse_x509_crt_info_text(wc_info, now, &wc) == 1);
+	assert(wc.self_signed == 0);
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"*.example.com", 13) == 1);
+	assert(cert_matches_domain(&wc, "*.example.com") == 1);
+	assert(cert_matches_domain(&wc, "example.com") == 0);
+
+	/* No SAN at all (legacy cert): exact CN fallback only */
+	acme_cert_info_t cn_only;
+	const char *cn_info =
+		"issuer name       : CN=Some CA\n"
+		"subject name      : C=FR, O=Home, CN=ap.example.com\n"
+		"expires on        : 2027-03-01 00:00:00\n";
+	assert(parse_x509_crt_info_text(cn_info, now, &cn_only) == 1);
+	assert(cert_matches_domain(&cn_only, "ap.example.com") == 1);
+	assert(cert_matches_domain(&cn_only, "ap.example.co") == 0);
+	assert(cert_matches_domain(&cn_only, "example.com") == 0);
+
+	/* acme_cert_add_san rejects junk and enforces capacity */
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"", 0) == 0);
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"a b", 3) == 0);
+	assert(acme_cert_add_san(&wc, (const unsigned char *)"a\0b", 3) == 0);
+	for (int i = 0; i < ACME_MAX_SAN; i++)
+		acme_cert_add_san(&wc, (const unsigned char *)"x.example.com", 13);
+	assert(wc.san_count == ACME_MAX_SAN);
+}
+
+static void test_dns_provider_helpers(void)
+{
+	char id[128], zone[256], subname[300];
+	const char *cloudflare =
+		"{\"result\":[{\"id\":\"wrong\",\"type\":\"TXT\",\"content\":\"\\\"other\\\"\"},"
+		"{\"id\":\"right-id\",\"type\":\"TXT\",\"name\":\"_acme-challenge.ap.example.com\","
+		"\"content\":\"\\\"challenge-value\\\"\"}],\"success\":true}";
+	assert(cloudflare_find_record_id(cloudflare, "challenge-value", id, sizeof(id)));
+	assert(strcmp(id, "right-id") == 0);
+	assert(!cloudflare_find_record_id(cloudflare, "missing-value", id, sizeof(id)));
+
+	const char *desec =
+		"[{\"name\":\"dedyn.io\"},{\"name\":\"example.dedyn.io\"},"
+		"{\"name\":\"unrelated.example\"}]";
+	assert(desec_split_zone("_acme-challenge.ap.home.example.dedyn.io", desec,
+	                        zone, sizeof(zone), subname, sizeof(subname)));
+	assert(strcmp(zone, "example.dedyn.io") == 0);
+	assert(strcmp(subname, "_acme-challenge.ap.home") == 0);
+	assert(!desec_split_zone("_acme-challenge.ap.example.net", desec,
+	                         zone, sizeof(zone), subname, sizeof(subname)));
+	/* Apex / wildcard-of-apex (the usual dedyn.io case): subname is the bare label */
+	assert(desec_split_zone("_acme-challenge.example.dedyn.io", desec,
+	                        zone, sizeof(zone), subname, sizeof(subname)));
+	assert(strcmp(zone, "example.dedyn.io") == 0);
+	assert(strcmp(subname, "_acme-challenge") == 0);
+	/* One label below the zone */
+	assert(desec_split_zone("_acme-challenge.ap.example.dedyn.io", desec,
+	                        zone, sizeof(zone), subname, sizeof(subname)));
+	assert(strcmp(subname, "_acme-challenge.ap") == 0);
+	/* A look-alike label is not the challenge name */
+	assert(!desec_split_zone("_acme-challengeX.example.dedyn.io", desec,
+	                         zone, sizeof(zone), subname, sizeof(subname)));
+}
+
+static void test_csr_subject_selection(void)
+{
+	char subject[300];
+
+	assert(acme_csr_subject("ap.example.com", subject, sizeof(subject)));
+	assert(strcmp(subject, "CN=ap.example.com") == 0);
+	assert(acme_csr_subject("a.b." "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	                        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+	                        subject, sizeof(subject)));
+	assert(subject[0] == '\0');
+	assert(!acme_csr_subject("", subject, sizeof(subject)));
 }
 
 static void test_config_and_jwk(void)
@@ -188,6 +363,30 @@ static void test_config_and_jwk(void)
 	assert(strcmp(cfg.zone_id, "z123") == 0);
 	assert(strcmp(cfg.api_token, "tok_abc") == 0);
 
+	/* A long API_TOKEN line is discarded as one physical line; the next valid
+	 * setting must not be parsed from one of its continuation chunks. */
+	{
+		char overlong[900];
+		char line[768];
+		FILE *fp = tmpfile();
+		int line_rc;
+		assert(fp != NULL);
+		memcpy(overlong, "API_TOKEN=", 10);
+		memset(overlong + 10, 'x', sizeof(overlong) - 11);
+		overlong[sizeof(overlong) - 1] = '\0';
+		fputs(overlong, fp);
+		fputs("\nENABLED=1\n", fp);
+		rewind(fp);
+		acme_cfg_init(&cfg);
+		while ((line_rc = read_config_line(fp, line, sizeof(line))) != 0) {
+			if (line_rc > 0)
+				acme_parse_config_line(line, &cfg);
+		}
+		fclose(fp);
+		assert(cfg.enabled == 1);
+		assert(cfg.api_token[0] == '\0');
+	}
+
 	char jwk[256];
 	assert(acme_build_jwk("XXXX", "YYYY", jwk, sizeof(jwk)) > 0);
 	assert(strcmp(jwk, "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"XXXX\",\"y\":\"YYYY\"}") == 0);
@@ -202,7 +401,10 @@ int main(void)
 	test_san_der_builder();
 	test_header_parser();
 	test_days_until_and_cert_info();
+	test_dns_provider_helpers();
+	test_csr_subject_selection();
 	test_config_and_jwk();
-	printf("i29acme unit tests PASSED (8/8 suites, ASan/UBSan clean).\n");
+	test_spki_pin_helpers();
+	printf("i29acme unit tests PASSED (9/9 suites, ASan/UBSan clean).\n");
 	return 0;
 }

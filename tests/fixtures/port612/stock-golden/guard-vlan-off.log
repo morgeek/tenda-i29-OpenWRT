@@ -1,0 +1,17 @@
+uci set vlan.global.enable=0
+uci set vlan.global.lan0_trunkflag=1
+uci set vlan.global.lan0_vlanid=1
+uci set vlan.global.lan1_trunkflag=0
+uci set vlan.global.lan1_vlanid=1
+uci set vlan.global.trunk_port=lan0
+uci set vlan.global.vlanlist=1
+uci set vlan.mgr_vlan.vlanid=1
+uci set vlan.mgr_vlan.pvid=1
+uci commit vlan
+uci show vlan
+ebtables -t filter -F
+ebtables -t filter -P INPUT ACCEPT
+ebtables -t filter -P FORWARD ACCEPT
+ebtables -t filter -P OUTPUT ACCEPT
+nft delete table bridge i29_pause
+wifi reload

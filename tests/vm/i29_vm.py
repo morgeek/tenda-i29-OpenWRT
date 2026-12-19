@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""A virtual i29: 16 MiB of flash kept from one start to the next, and the system that is in it started by its own scripts.
+
+The machine is QEMU's big-endian malta with a Linux 6.12 made for it (research/kernel-6.12/antibrick/rescue/build-malta.sh with
+config-malta-systems): the i29's own kernels cannot run there. Everything above the kernel is the real thing: Tenda's root file
+system, or the one of the 6.12 image. The flash is a disk seen through block2mtd. The root file system runs from a copy in RAM,
+because SquashFS hangs on block2mtd; /overlay is on the flash.
+"""
+import io
+import os
+import socket
+import struct
+import subprocess
+import tarfile
+import tempfile
+import time
+
+MIB = 1 << 20
+SSH, TELNET, HTTP, HTTPS = 2230, 2231, 2232, 2233
+TENDA_PARTS = "512k(uboot),128k(ubootconfigA),128k(ubootconfigB),256k(calibration),2m(kernel),12m(rootfs),3m@13m(rootfs_data)"
+
+# "add" in the kernel command line: files of /add.tar go into /overlay first, as if someone had written them there before
+START = r"""#!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev
+exec </dev/console >/dev/console 2>&1
+part() { sed -n "s/^mtd\([0-9]*\):.*\"$1\"\$/\1/p" /proc/mtd; }
+while [ -z "$(part rootfs_data)" ]; do sleep 1; done
+ram=$(part "mtdram test device")
+if [ -f /add.tar ]; then
+	mount -t jffs2 /dev/mtdblock$(part rootfs_data) /mnt || echo CANNOT MOUNT OVERLAY
+	mkdir -p /mnt/upper /mnt/work
+	[ -L /mnt/.fs_state ] || ln -s 2 /mnt/.fs_state		# "in use": the system's mount_root would empty it otherwise
+	tar -xf /add.tar -C /mnt/upper
+	sync; sleep 12; umount /mnt				# JFFS2 erases a blank partition in the background
+fi
+dd if=/dev/mtd$(part rootfs) of=/dev/mtd$ram bs=64k 2>/dev/null
+mount -t squashfs /dev/mtdblock$ram /mnt || { echo CANNOT MOUNT ROOT; poweroff -f; }
+[ -z "$NIC" ] || ip link set eth0 name "$NIC"
+umount /sys; umount /proc; mount -o move /dev /mnt/dev
+exec switch_root -c /dev/console /mnt /INIT
+"""
+
+
+def cpio(files):
+    out = b""
+    for n, (name, data) in enumerate(list(files.items()) + [("TRAILER!!!", b"")]):
+        name = name.encode() + b"\0"
+        head = b"070701" + b"".join(b"%08X" % v for v in (900000 + n, 0o100755, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0))
+        out += (head + name).ljust((len(head + name) + 3) & ~3, b"\0") + data.ljust((len(data) + 3) & ~3, b"\0")
+    return out
+
+
+def tar(files):
+    """files: path -> bytes, (bytes, mode), or a folder on this computer"""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as t:
+        for path, data in files.items():
+            if isinstance(data, str):
+                t.add(data, path, filter=lambda i: (setattr(i, "uid", 0), setattr(i, "gid", 0), setattr(i, "uname", ""), setattr(i, "gname", ""), i)[-1])
+                continue
+            data, mode = data if isinstance(data, tuple) else (data, 0o644)
+            parts = path.split("/")
+            for i in range(1, len(parts)):
+                d = tarfile.TarInfo("/".join(parts[:i]))
+                d.type, d.mode = tarfile.DIRTYPE, 0o755
+                t.addfile(d)
+            info = tarfile.TarInfo(path)
+            info.size, info.mode = len(data), mode
+            t.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+class I29:
+    def __init__(self, disk, kernel, rescue_root, parts=TENDA_PARTS, init="etc/preinit", nic="", key=None, more="", net="192.168.2"):
+        self.disk, self.kernel, self.root, self.parts, self.init, self.nic = disk, kernel, rescue_root, parts, init, nic
+        self.work = tempfile.mkdtemp()
+        self.log = os.path.join(self.work, "console")
+        self.p = None
+        self.more, self.net = more, net
+        self.key = key or os.path.join(self.work, "key")
+        if not os.path.exists(self.key):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
+        self.pub = open(self.key + ".pub").read()
+
+    def start(self, add=None, cpu="24KEc", extra=None):
+        rd = os.path.join(self.work, "initrd")
+        with open(self.root, "rb") as fh, open(rd, "wb") as out:
+            data = fh.read()
+            files = {"s": START.replace("/INIT", "/" + self.init).replace('"$NIC"', '"%s"' % self.nic).encode()}
+            if add:
+                files["add.tar"] = tar(add)
+            out.write(data.ljust((len(data) + 511) & ~511, b"\0") + cpio(files))
+        line = "console=ttyS0 rdinit=/s block2mtd.block2mtd=/dev/sda,65536,f mtdparts=f:" + self.parts + self.more
+        if len(line) > 216:                                      # QEMU adds about 38 for the initrd, and cuts everything at 255
+            raise SystemExit("command line of %d characters, too long for QEMU's malta" % len(line))
+        forward = "".join(",hostfwd=tcp:127.0.0.1:%d-%s.1:%d" % (x[0], self.net, x[1]) for x in ((SSH, 22), (TELNET, 23), (HTTP, 80), (HTTPS, 443)))
+        cmd = ["qemu-system-mips", "-M", "malta", "-cpu", cpu, "-m", "128", "-nographic", "-vga", "none", "-no-reboot", "-kernel", self.kernel, "-initrd", rd,
+               "-drive", "if=ide,index=0,media=disk,format=raw,cache=writethrough,file=" + self.disk, "-append", line,
+               "-netdev", "user,id=n,net=%s.0/24,host=%s.2,dhcpstart=%s.1%s" % (self.net, self.net, self.net, forward), "-device", "pcnet,netdev=n,romfile="]
+        if extra:
+            path = os.path.join(self.work, "extra")
+            with open(path, "wb") as fh:
+                fh.write(extra.ljust((len(extra) + 0xfffff) & ~0xfffff, b"\0"))
+            cmd += ["-drive", "if=ide,index=1,media=disk,format=raw,file=" + path]
+        self.out = open(self.log, "wb")
+        self.p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=self.out, stderr=subprocess.STDOUT)
+
+    def text(self):
+        with open(self.log, "rb") as fh:
+            return fh.read().decode("latin1").replace("\r", "")
+
+    def gone(self, seconds=120):
+        try:
+            self.p.wait(seconds)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
+    def stop(self):
+        if self.p:
+            self.p.kill()
+            self.p.wait()
+
+    def ssh(self, command, data=None, seconds=300):
+        """One shared connection: the Pro stack accepts 6 new ones a minute."""
+        sock = os.path.join(self.work, "mux")
+        r = subprocess.run(["ssh", "-p", str(SSH), "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=20",
+                            "-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPath=" + sock, "-o", "ControlPersist=600", "root@127.0.0.1", command],
+                           input=data or b"", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds)
+        return r.returncode, r.stdout.decode("latin1").strip()
+
+    def wait_ssh(self, seconds=240):
+        end = time.time() + seconds
+        while time.time() < end and self.p.poll() is None:
+            try:
+                if self.ssh("echo up", seconds=30) == (0, "up"):
+                    return True
+            except subprocess.TimeoutExpired:
+                pass
+            time.sleep(12)
+        return False
+
+
+class Telnet:
+    """Enough of it for a login and commands on Tenda's telnetd."""
+
+    def __init__(self, user, password, seconds=240):
+        end = time.time() + seconds
+        while True:
+            try:
+                self.s = socket.create_connection(("127.0.0.1", TELNET), 10)
+                self.s.settimeout(5)
+                self.buf = b""
+                if self.until(b"login:", 20):
+                    break
+            except OSError:
+                pass
+            if time.time() > end:
+                raise TimeoutError("no telnet")
+            time.sleep(5)
+        self.s.sendall(user.encode() + b"\n")
+        self.until(b"assword:", 20)
+        self.s.sendall(password.encode() + b"\n")
+        self.ok = self.until(b"# ", 20)
+
+    def until(self, what, seconds):
+        end = time.time() + seconds
+        while what not in self.buf:
+            if time.time() > end:
+                return False
+            try:
+                d = self.s.recv(4096)
+            except TimeoutError:
+                continue
+            if not d:
+                return False
+            while b"\xff" in d:                                      # options: refuse them all
+                i = d.index(b"\xff")
+                if len(d) < i + 3:
+                    d += self.s.recv(3)
+                if d[i + 1] in (251, 253):
+                    self.s.sendall(bytes([255, 254 if d[i + 1] == 251 else 252, d[i + 2]]))
+                d = d[:i] + d[i + 3:]
+            self.buf += d
+        return True
+
+    def run(self, command, seconds=120):
+        """(exit code, output)"""
+        self.buf = b""
+        mark = "END%d" % (time.time() * 1000)
+        self.s.sendall(("%s; echo %s''$?.\n" % (command, mark)).encode())
+        import re
+        end = time.time() + seconds
+        while not re.search(mark.encode() + rb"(\d+)\.", self.buf):
+            if time.time() > end or not self.until(b".", max(0.1, end - time.time())):
+                return None, self.buf.decode("latin1")
+            m = re.search(mark.encode() + rb"(\d+)\.", self.buf)
+            if not m:
+                self.buf = self.buf.replace(b".", b"\x01")
+        m = re.search(mark.encode() + rb"(\d+)\.", self.buf)
+        return int(m[1]), self.buf[:m.start()].replace(b"\x01", b".").decode("latin1").replace("\r", "")
+
+
+def tenda_flash(image, uboot, rng):
+    """A flash as it leaves the factory, with this Tenda-format firmware in it."""
+    f = bytearray(b"\xff" * (16 * MIB))
+    f[:len(uboot)] = uboot
+    f[0x80000:0xC0000] = rng.randbytes(0x40000)
+    f[0xC0000:0x100000] = b"\x1f\x8b" + rng.randbytes(0x3FFFE)
+    f[0x100000:0x300000] = image[0x40:0x200040]
+    f[0x300000:0x300000 + len(image) - 0x200040] = image[0x200040:]
+    if struct.unpack(">I", image[0x40:0x44])[0] != 0x27051956:
+        raise SystemExit("not a Tenda firmware file")
+    return f

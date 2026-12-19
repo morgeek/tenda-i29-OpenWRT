@@ -1,0 +1,61 @@
+== /sys/bus/pci/devices/0000:00:00.0
+ vendor=0x1bef
+ device=0x0030
+ revision=
+ class=0x060400
+ subsystem_vendor=0x0000
+ subsystem_device=0x0000
+ irq=265
+ driver=
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+== /sys/bus/pci/devices/0000:01:00.0
+ vendor=0x8086
+ device=0x09d0
+ revision=
+ class=0x0d8000
+ subsystem_vendor=0x8086
+ subsystem_device=0x0000
+ irq=265
+ driver=mtlk
+0x00000000b8000000 0x00000000b9ffffff 0x0000000000040200
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+== /sys/bus/pci/devices/0001:00:00.0
+ vendor=0x1bef
+ device=0x0030
+ revision=
+ class=0x060400
+ subsystem_vendor=0x0000
+ subsystem_device=0x0000
+ irq=266
+ driver=
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+== /sys/bus/pci/devices/0001:01:00.0
+ vendor=0x8086
+ device=0x09d0
+ revision=
+ class=0x0d8000
+ subsystem_vendor=0x8086
+ subsystem_device=0x0000
+ irq=266
+ driver=mtlk
+0x00000000b4000000 0x00000000b5ffffff 0x0000000000040200
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+0x0000000000000000 0x0000000000000000 0x0000000000000000
+-- usb
+-- spi
+spi32766.1
+-- i2c
+/sys/class/mtd/mtd0 name=spi32766.1 size=16777216 erase=65536 type=nor offset= flags=0xc00
+/sys/class/mtd/mtd1 name=uboot size=524288 erase=65536 type=nor offset=0 flags=0xc00
+/sys/class/mtd/mtd2 name=ubootconfigA size=131072 erase=65536 type=nor offset=524288 flags=0xc00
+/sys/class/mtd/mtd3 name=ubootconfigB size=131072 erase=65536 type=nor offset=655360 flags=0xc00
+/sys/class/mtd/mtd4 name=calibration size=262144 erase=65536 type=nor offset=786432 flags=0xc00
+/sys/class/mtd/mtd5 name=kernel size=2097152 erase=65536 type=nor offset=1048576 flags=0xc00
+/sys/class/mtd/mtd6 name=rootfs size=12582912 erase=65536 type=nor offset=3145728 flags=0xc00
+/sys/class/mtd/mtd7 name=rootfs_data size=3145728 erase=65536 type=nor offset=13631488 flags=0xc00
+/sys/class/mtd/mtd8 name=res size=1048576 erase=65536 type=nor offset=15728640 flags=0xc00

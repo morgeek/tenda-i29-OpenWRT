@@ -1,0 +1,193 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=0 GSW_QOS_PORT_CFG_GET nPortId=$p; done
+### port 0
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 1
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 2
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 3
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 4
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 5
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 6
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 7
+GSW_QOS_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                              eClassMode:	0
+	                           nTrafficClass:	0
+### port 8
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 9
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 10
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 11
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 12
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 13
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 14
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 15
+GSW_QOS_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Read out the current Ethernet port traffic class of ingress packets. It is
+used to identify the packet priority and the related egress priority queue.
+The port configuration can be set using GSW_QOS_PORT_CFG_SET.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.

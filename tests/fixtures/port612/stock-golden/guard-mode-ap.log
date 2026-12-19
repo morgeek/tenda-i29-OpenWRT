@@ -1,0 +1,14 @@
+uci -q delete network.wan
+uci -q delete network.wan6
+uci set network.lan.type=bridge
+uci set network.lan.ifname=eth1 eth0_4
+uci set network.lan.proto=static
+uci set network.lan.ipaddr=192.168.77.3
+uci set network.lan.netmask=255.255.255.0
+uci -q delete network.lan.gateway
+uci -q delete network.lan.dns
+uci set dhcp.lan.ignore=1
+uci set system.@system[0].workmode=ap
+uci commit network
+uci commit dhcp
+uci commit system

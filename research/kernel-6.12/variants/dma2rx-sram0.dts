@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Variant N2: descriptors of dma@1c200000 outside the DMA's internal memory, as in Tenda's device tree.
+ * For a try where LAN1 has a carrier and receives nothing (docs/UART_RAM_BOOT.md). */
+#include "grx500_tenda_i29.dts"
+
+&dma2rx {
+	lantiq,dma-desc-in-sram = <0>;
+};

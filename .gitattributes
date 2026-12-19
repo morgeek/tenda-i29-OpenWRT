@@ -1,0 +1,11 @@
+# Everything in this repository runs on Linux/OpenWrt (sh, Lua, uhttpd, CI).
+# Force LF in working copies too, so a Windows checkout copied to the router
+# (deploy_pro_stack.sh, rpcd plugin, CGIs, init scripts) does not break on "\r".
+* text=auto eol=lf
+
+# Binary payloads
+*.ipk binary
+*.png binary
+*.jpg binary
+*.bin binary
+*.cfg binary

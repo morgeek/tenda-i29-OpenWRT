@@ -1,0 +1,10 @@
+$ switch_cli dev=1 GSW_CFG_GET
+GSW_CFG_GET
+Returned values:
+----------------
+	                      eMAC_TableAgeTimer:	3
+	                             bVLAN_Aware:	1
+	                           nMaxPacketLen:	9600 (0x2580)
+	                    bLearningLimitAction:	0
+	                       bPauseMAC_ModeSrc:	0
+	                           nPauseMAC_Src:	00:00:00:00:00:00

@@ -1,0 +1,10 @@
+Station 02:00:00:00:00:01 (on phy0-ap0)
+	inactive time:	2380 ms
+	rx bytes:	7942790
+	tx bytes:	12000000
+	tx retries:	40
+	tx failed:	0
+	signal:  	-63 dBm
+	tx bitrate:	72.2 MBit/s MCS 7 short GI
+	rx bitrate:	65.0 MBit/s MCS 7
+	connected time:	120 seconds

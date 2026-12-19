@@ -1,0 +1,90 @@
+Wed Dec 16 16:18:48 CET 2026
+crw-------    1 root     root       10, 130 Jan  1  1970 /dev/watchdog
+crw-------    1 root     root      252,   0 Jan  1  1970 /dev/watchdog0
+crw-------    1 root     root      252,   1 Jan  1  1970 /dev/watchdog1
+crw-------    1 root     root      252,   2 Jan  1  1970 /dev/watchdog2
+
+/sys/class/watchdog/:
+lrwxrwxrwx    1 root     root             0 Jan  1  1970 watchdog0 -> ../../devices/virtual/watchdog/watchdog0
+lrwxrwxrwx    1 root     root             0 Jan  1  1970 watchdog1 -> ../../devices/virtual/watchdog/watchdog1
+lrwxrwxrwx    1 root     root             0 Jan  1  1970 watchdog2 -> ../../devices/virtual/watchdog/watchdog2
+== /sys/class/watchdog/watchdog0
+identity=Hardware Watchdog for GRX500
+state=active
+status=0x8000
+timeout=30
+timeleft=4
+nowayout=0
+bootstatus=0
+== /sys/class/watchdog/watchdog1
+identity=Hardware Watchdog for GRX500
+state=inactive
+status=0x0
+timeout=3
+timeleft=5
+nowayout=0
+bootstatus=0
+== /sys/class/watchdog/watchdog2
+identity=Hardware Watchdog for GRX500
+state=inactive
+status=0x0
+timeout=3
+timeleft=5
+nowayout=0
+bootstatus=0
+== holders
+l-wx------    1 root     root            64 Dec 16 11:25 3 -> /watchdog
+lr-x------    1 root     root            64 Dec 16 16:18 10 -> /etc/sh/ap_watchdog.sh
+/proc/1 procd
+/proc/3827 sh
+== ubus
+{
+	"status": "running",
+	"timeout": 30,
+	"frequency": 5,
+	"magicclose": false
+}
+== log
+[149685.922294] grx500_wdt: grx500wdt_get_timeleft cpu=1 id=0 count0=c352d12e config0=23 map0=0x80000005 left=4
+[149685.971697] grx500_wdt: grx500wdt_get_timeleft cpu=1 id=1 count0=ffffffff config0=22 map0=0x80000005 left=5
+[149686.022106] grx500_wdt: grx500wdt_get_timeleft cpu=1 id=2 count0=ffffffff config0=22 map0=0x80000005 left=5
+Wed Dec 16 16:18:48 2026 kern.info kernel: [149685.922294] grx500_wdt: grx500wdt_get_timeleft cpu=1 id=0 count0=c352d12e config0=23 map0=0x80000005 left=4
+Wed Dec 16 16:18:48 2026 kern.info kernel: [149685.971697] grx500_wdt: grx500wdt_get_timeleft cpu=1 id=1 count0=ffffffff config0=22 map0=0x80000005 left=5
+Wed Dec 16 16:18:48 2026 kern.info kernel: [149686.022106] grx500_wdt: grx500wdt_get_timeleft cpu=1 id=2 count0=ffffffff config0=22 map0=0x80000005 left=5
+== uptime/last boot
+149690.14 396472.27
+ls: /sys/fs/pstore: No such file or directory
+3
+1
+== kallsyms wdt
+602d03ac t sysrst_probe
+602d03c0 t sysrst_remove
+602d0560 T sysrst_free
+602d069c T sysrst_register
+602d0b98 T sysrst_rst
+602d0c58 T sysrst_rststatus
+602d0e38 T sysrst_rst_async
+602d0ed8 t sysrst_rst_thread_function
+602d1084 t sysrst_ioctl
+602d1380 t proc_read_sysrst_dbg_seq_open
+602d13cc t proc_read_sysrst_dbg
+602d19c4 t proc_write_sysrst_dbg_seq
+602d1cf0 t sysrst_release
+602d1d38 t sysrst_open
+602d1e58 T sysrst_clrstatus
+602d2318 t proc_env_sysrst
+602d246c T sysrst_icc_init
+602d2580 T sysrst_icc_exit
+603b6e94 t wdt_is_visible
+603b8ae0 t Enable_WDT_intr
+603b8b48 t grx500wdt_irq
+603b8c58 t grx500wdt_stop
+603b8d4c t grx500wdt_shutdown
+603b8d54 t grx500wdt_start
+603b8e40 t grx500wdt_ping
+603b8eac t grx500wdt_get_timeleft
+603b9044 t grx500wdt_set_timeout
+603b9188 t grx500wdt_probe
+606b6afc t get_reset_cause
+606b7d8c t sysrst_init
+606ba498 t grx500wdt_driver_init

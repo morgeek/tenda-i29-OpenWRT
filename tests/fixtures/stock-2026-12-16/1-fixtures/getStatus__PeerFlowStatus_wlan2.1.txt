@@ -1,0 +1,76 @@
+	02:00:00:00:00:11 : STA MAC
+	                0 : STA ID
+	           725344 : HW Number of packets transmitted
+	           838504 : HW Number of packets received
+	        105575268 : HW Number of bytes sent successfully
+	        191723272 : HW Number of bytes received
+	          43330.0 : Last data transmit rate
+	          39000.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	             -128 : Short-term RSSI average per antenna [dBm] [0]
+	              -63 : Short-term RSSI average per antenna [dBm] [1]
+	             -128 : Short-term RSSI average per antenna [dBm] [2]
+	              -71 : Short-term RSSI average per antenna [dBm] [3]
+	                0 : Signal to Noise ratio per antenna [dB] [0]
+	               30 : Signal to Noise ratio per antenna [dB] [1]
+	                0 : Signal to Noise ratio per antenna [dB] [2]
+	               24 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:13 : STA MAC
+	                7 : STA ID
+	          9586607 : HW Number of packets transmitted
+	          6614598 : HW Number of packets received
+	      13308422627 : HW Number of bytes sent successfully
+	       9844472231 : HW Number of bytes received
+	          96070.0 : Last data transmit rate
+	         120090.0 : Last data receive rate
+	                1 : Air Time Used by RX/TX to/from STA [%]
+	          4727272 : Efficiency of used air time [bytes/sec]
+	             -128 : Short-term RSSI average per antenna [dBm] [0]
+	              -46 : Short-term RSSI average per antenna [dBm] [1]
+	             -128 : Short-term RSSI average per antenna [dBm] [2]
+	              -45 : Short-term RSSI average per antenna [dBm] [3]
+	                0 : Signal to Noise ratio per antenna [dB] [0]
+	               40 : Signal to Noise ratio per antenna [dB] [1]
+	                0 : Signal to Noise ratio per antenna [dB] [2]
+	               40 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:14 : STA MAC
+	                1 : STA ID
+	          5440788 : HW Number of packets transmitted
+	          1060992 : HW Number of packets received
+	        795011790 : HW Number of bytes sent successfully
+	       3290273423 : HW Number of bytes received
+	          86470.0 : Last data transmit rate
+	         108080.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	             -128 : Short-term RSSI average per antenna [dBm] [0]
+	              -47 : Short-term RSSI average per antenna [dBm] [1]
+	             -128 : Short-term RSSI average per antenna [dBm] [2]
+	              -49 : Short-term RSSI average per antenna [dBm] [3]
+	                0 : Signal to Noise ratio per antenna [dB] [0]
+	               38 : Signal to Noise ratio per antenna [dB] [1]
+	                0 : Signal to Noise ratio per antenna [dB] [2]
+	               36 : Signal to Noise ratio per antenna [dB] [3]
+
+	02:00:00:00:00:12 : STA MAC
+	                3 : STA ID
+	          8543909 : HW Number of packets transmitted
+	          8230153 : HW Number of packets received
+	       2810508136 : HW Number of bytes sent successfully
+	       7090153054 : HW Number of bytes received
+	          96070.0 : Last data transmit rate
+	          72050.0 : Last data receive rate
+	                0 : Air Time Used by RX/TX to/from STA [%]
+	                0 : Efficiency of used air time [bytes/sec]
+	             -128 : Short-term RSSI average per antenna [dBm] [0]
+	              -73 : Short-term RSSI average per antenna [dBm] [1]
+	             -128 : Short-term RSSI average per antenna [dBm] [2]
+	              -69 : Short-term RSSI average per antenna [dBm] [3]
+	                0 : Signal to Noise ratio per antenna [dB] [0]
+	               22 : Signal to Noise ratio per antenna [dB] [1]
+	                0 : Signal to Noise ratio per antenna [dB] [2]
+	               24 : Signal to Noise ratio per antenna [dB] [3]
+

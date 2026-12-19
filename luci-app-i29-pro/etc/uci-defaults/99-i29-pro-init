@@ -1,0 +1,107 @@
+#!/bin/sh
+# i29 Pro first-boot reconciliation (FIRMWARE_DISTRIBUTION_SPEC.md, task T2).
+#
+# The stock Tenda web upgrade (flash_upgradefw_ap) rewrites kernel + rootfs but never erases
+# the JFFS2 rootfs_data partition. When i29_pro.bin is flashed over a configured router without
+# `firstboot`, stale files left in /overlay shadow the image defaults in /rom (uhttpd without
+# /ubus, rpcd on the wrong socket, vendor cron traps, rc.local without the ubus symlink...).
+#
+# This script re-asserts only what the Pro stack needs. It never touches network/wireless
+# (the user's LAN and Wi-Fi), nor /etc/shadow (first-boot credentials are task T1). Every file
+# it replaces is copied to /etc/i29pro_premigration/ first. It is idempotent and exits 0, so
+# OpenWrt runs it once per /overlay (again after a factory reset).
+
+ROM=${I29_ROM:-/rom}
+BK=/etc/i29pro_premigration
+TAG=i29-pro-init
+
+log() { logger -t "$TAG" "$*" 2>/dev/null; echo "$TAG: $*"; }
+
+# Only on an i29_pro.bin image (Pro stack baked into /rom). On a Path A router (stock or unlock
+# image + /overlay install) the Pro files live only in /overlay: nothing to reconcile.
+[ -f "$ROM/usr/libexec/rpcd/i29pro" ] || exit 0
+
+backup() { # $1 = file to back up before replacing it
+	[ -f "$1" ] || return 0
+	mkdir -p "$BK" && chmod 700 "$BK"
+	[ -e "$BK/${1##*/}" ] || cp -p "$1" "$BK/${1##*/}"
+}
+
+# 1. Config files that must come from the Pro image when /overlay holds a foreign (stock) copy.
+#    A copy is "ours" when it carries the marker the Pro stack relies on.
+restore_if_foreign() { # $1 = /etc path, $2 = marker (fixed string)
+	[ -f "$ROM$1" ] || return 0
+	if [ ! -f "$1" ] || ! grep -qF "$2" "$1"; then
+		backup "$1"
+		cp -p "$ROM$1" "$1"
+		log "restored $1 from the image (missing or foreign copy in /overlay)"
+	fi
+}
+restore_if_foreign /etc/config/uhttpd "ubus_prefix"
+restore_if_foreign /etc/config/rpcd "/var/run/ubus/ubus.sock"
+restore_if_foreign /etc/config/luci "/luci-static/material"
+restore_if_foreign /etc/rc.local "i29-health-guard.sh --hw-only"
+
+# 2. Idempotent UCI assertions (only on sections that exist).
+if uci -q get uhttpd.main >/dev/null; then
+	uci set uhttpd.main.ubus_prefix='/ubus'
+	uci set uhttpd.main.ubus_socket='/var/run/ubus/ubus.sock'
+	uci -q get uhttpd.defaults >/dev/null && {
+		uci set uhttpd.defaults.key_type='ec'
+		uci set uhttpd.defaults.ec_curve='P-256'
+	}
+	uci commit uhttpd
+fi
+if uci -q get rpcd.@rpcd[0] >/dev/null; then
+	uci set rpcd.@rpcd[0].socket='/var/run/ubus/ubus.sock'
+	uci commit rpcd
+fi
+
+# 3. Guest zone: reject unsolicited inbound/forwarded traffic (same as harden_pro.sh).
+_zi=0
+_fw_dirty=0
+while _zn=$(uci -q get "firewall.@zone[$_zi].name"); do
+	if [ "$_zn" = "guest" ]; then
+		uci set "firewall.@zone[$_zi].input=REJECT"
+		uci set "firewall.@zone[$_zi].forward=REJECT"
+		_fw_dirty=1
+	fi
+	_zi=$((_zi + 1))
+done
+[ "$_fw_dirty" = "1" ] && uci commit firewall
+
+# 4. /etc/firewall.user: keep user lines, (re)install the image's managed i29-pro-ratelimit block.
+if [ -f "$ROM/etc/firewall.user" ] && grep -q '^# BEGIN i29-pro-ratelimit$' "$ROM/etc/firewall.user"; then
+	_fwu=/etc/firewall.user
+	_blk=$(sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$ROM/etc/firewall.user")
+	_cur=""
+	[ -f "$_fwu" ] && _cur=$(sed -n '/^# BEGIN i29-pro-ratelimit$/,/^# END i29-pro-ratelimit$/p' "$_fwu")
+	if [ "$_cur" != "$_blk" ]; then
+		backup "$_fwu"
+		{
+			[ -f "$_fwu" ] && awk '/^# BEGIN i29-pro-ratelimit$/{s=1;next} /^# END i29-pro-ratelimit$/{s=0;next} !s' "$_fwu"
+			printf '%s\n' "$_blk"
+		} > "$_fwu.tmp" && mv "$_fwu.tmp" "$_fwu"
+		log "installed the managed i29-pro-ratelimit block in $_fwu"
+	fi
+fi
+
+# 5. Cron: drop vendor traps (periodic ACS scans, forced reboots, cloud watchdogs), keep the health guard.
+_cron=/etc/crontabs/root
+_traps='/etc/sh/iw_scan\.sh|check_ucloud_process\.sh|check_openlldp_process\.sh|check_wifi_cfg_process\.sh|/etc/sh/schedulereboot'
+if [ -f "$_cron" ] && grep -qE "$_traps" "$_cron"; then
+	backup "$_cron"
+	grep -vE "$_traps" "$_cron" > "$_cron.tmp"; mv "$_cron.tmp" "$_cron"
+	log "removed vendor cron traps"
+fi
+mkdir -p /etc/crontabs
+grep -q '/usr/sbin/i29-health-guard\.sh$' "$_cron" 2>/dev/null || \
+	echo '*/5 * * * * /usr/sbin/i29-health-guard.sh' >> "$_cron"
+
+# 6. Bearer token for /cgi-bin/metrics and /cgi-bin/status.json (fail-closed CGIs).
+if [ ! -s /etc/i29pro_metrics.token ]; then
+	(umask 077; dd if=/dev/urandom bs=32 count=1 2>/dev/null | md5sum | cut -d' ' -f1 > /etc/i29pro_metrics.token)
+	chmod 600 /etc/i29pro_metrics.token
+fi
+
+exit 0

@@ -1,0 +1,561 @@
+name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
+
+# Builds the community OpenWrt 25.12 / Linux 6.12 xrx500 port (TP-Link Archer AX50 v1 = GRX350 +
+# WAV654) with an i29-oriented TRIMMED kernel config, to measure whether a 6.12 kernel image that
+# keeps Wi-Fi 6 (wave600_wifi) and hardware NAT offload (GRX500 PAE via nf_flow_table, the engine
+# the stock PPA drives) fits the i29's 2 MiB kernel partition (mtd5).
+#
+# Research only: nothing here is shipped or flashed. See docs/KERNEL_FEASIBILITY_G1.md.
+# Run 1 (stock AX50 config, 2026-12-14): kernel.bin 3,249,843 B = 155 % of 2 MiB.
+# Run 2 (49393310210, i29 trim on the AX50 device): gate passed; sizes in the step summary only.
+# Run 3: builds the research Device/tenda_i29 (research/kernel-6.12/) instead of the AX50, i.e. the
+#     i29 DTS compiled by the kernel, a sysupgrade image and an initramfs image for a TFTP RAM test.
+#     Every size is also emitted as a ::notice:: annotation (readable without gh/auth).
+# Run 4+: also applies the wave600 gen6b patch (research/kernel-6.12/wave600-gen6b/).
+#     L1 (i29 trim) 2,696,715 B; L2 (L1 + -Os) 2,287,111 B: 189,959 B too large.
+# Run 7+: one build, with the configuration that fits: -Os, OpenWrt's small_flash feature and
+#     research/kernel-6.12/config-i29-trim. The kernel is then given to the real i29 U-Boot in an
+#     emulator (tools/emu_uboot_kernel.py).
+# Run 10+: two devices from the same kernel (research/kernel-6.12/port/apply.sh): tenda_i29 (factory layout,
+#     RAM tests only) and tenda_i29-guard, the main image that i29-install puts behind the boot guard. The guard
+#     image is installed on a simulated factory flash and started by the real U-Boot (antibrick/test_main_image.py).
+# 2026-12-17: also the rescue system (antibrick/rescue/build.sh) from the same kernel: rescue.img for the flash, and its
+#     twin for a trial from RAM, which cannot write. Its programs run on a virtual MIPS machine (test_rescue_vm.py).
+#
+# 2026-12-18: the RAM test image also runs on an emulated processor from U-Boot's jump to calibrate_delay
+#     (tools/emu_kernel_start.py, task K1): entry, EVA, CM/CPC/CPS, console, memory, interrupts, first timer.
+#
+# The job FAILS if the kernel is over 2 MiB, or if U-Boot refuses it.
+# It also FAILS if the Wi-Fi or PAE offload modules are missing: a kernel without them is not a
+# candidate (maintainer requirement).
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/audit-p0]
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+  pull_request:
+    branches: [fix/audit-p0]
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+
+permissions:
+  contents: read
+
+env:
+  PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
+  I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
+
+# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
+# do not touch each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space (OpenWrt build needs ~30 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3-setuptools \
+            rsync swig unzip zlib1g-dev file wget xz-utils zstd lzma
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: i29
+          persist-credentials: false
+
+      - name: Fetch the port at the pinned commit
+        run: |
+          git init -q port && cd port
+          git remote add origin "$PORT_REPO"
+          git fetch -q --depth 1 origin "$PORT_SHA"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %cI %s'
+
+      - name: Apply the i29 patches to the wave600 driver (gen6b firmware, several SSIDs)
+        working-directory: port
+        run: |
+          # research/kernel-6.12/wave600-gen6b: 8.4.2 message IDs, payload layouts, CHI, firmware
+          # names. Keyed on chip 0x0910; the AX50 path is unchanged. Compile-tested here.
+          git apply --verbose ../i29/research/kernel-6.12/wave600-gen6b/000*.patch
+
+      - name: Apply the i29 trim to the xrx500 kernel config
+        working-directory: port
+        run: |
+          CFG=target/linux/lantiq/xrx500/config-6.12
+          # The i29 boots from 16 MiB SPI NOR (SquashFS + JFFS2 overlay): no NAND, no UBI, no USB.
+          sed -i -E '/^CONFIG_(MTD_RAW_NAND|MTD_NAND_XWAY|MTD_NAND_ECC_SW_BCH|BCH|MTD_UBI[A-Z_]*|UBIFS_FS|DEVMEM|USB_LEDS_TRIGGER_USBPORT)=/d' "$CFG"
+          cat ../i29/research/kernel-6.12/config-i29-trim >> "$CFG"
+          # The i29 has no NAND. small_flash turns off the container and server features of the kernel.
+          sed -i 's/^FEATURES+=nand ramdisk$/FEATURES+=small_flash ramdisk/' target/linux/lantiq/xrx500/target.mk
+          grep -qx 'FEATURES+=small_flash ramdisk' target/linux/lantiq/xrx500/target.mk || { echo "::error::target.mk: small_flash not applied"; exit 1; }
+          # Device packages: drop the AX50 USB modem stack, add nftables hardware flow offload.
+          sed -i -E '/kmod-usb3 kmod-usb-dwc3/d; s/(wireless-regdb) \\$/\1 kmod-nft-offload/' target/linux/lantiq/image/xrx500.mk
+          grep -n -A3 'DEVICE_PACKAGES' target/linux/lantiq/image/xrx500.mk
+          tail -12 "$CFG"
+
+      - name: Add the i29 devices (device trees, image recipes, board files, i29-bootstate, sysupgrade)
+        working-directory: port
+        run: |
+          sh ../i29/research/kernel-6.12/port/apply.sh . ../i29
+          # nixio and jsonc for the /pro/ back end, at the commit of feeds.conf.default
+          ./scripts/feeds update luci
+          ./scripts/feeds install luci-lib-nixio luci-lib-jsonc
+          # libmosquitto-nossl for i29-mqttd (MQTT 5 to Home Assistant)
+          ./scripts/feeds update packages
+          ./scripts/feeds install libmosquitto-nossl
+          tail -36 target/linux/lantiq/image/xrx500.mk
+          git status --short
+
+      - name: Configure lantiq/xrx500 (Device/tenda_i29 and Device/tenda_i29-guard, one kernel)
+        working-directory: port
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_TARGET_lantiq=y
+          CONFIG_TARGET_lantiq_xrx500=y
+          CONFIG_TARGET_MULTI_PROFILE=y
+          CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+          CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_tenda_i29=y
+          CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_tenda_i29-guard=y
+          CONFIG_TARGET_ROOTFS_INITRAMFS=y
+          # CONFIG_KERNEL_KALLSYMS is not set
+          # CONFIG_KERNEL_DEBUG_FS is not set
+          CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
+          # small_flash would also strip /proc/net counters that the Pro console reads
+          # CONFIG_KERNEL_PROC_STRIPPED is not set
+          # luasrcdiet is in the packages feed, not fetched here
+          # CONFIG_LUCI_SRCDIET is not set
+          CONFIG_PACKAGE_kmod-wave600-wifi=y
+          CONFIG_PACKAGE_kmod-grx500-switch=y
+          CONFIG_PACKAGE_kmod-nft-offload=y
+          EOF
+          make defconfig
+          for d in tenda_i29 tenda_i29-guard; do
+            grep -q "^CONFIG_TARGET_DEVICE_lantiq_xrx500_DEVICE_$d=y" .config || { echo "::error::$d device not selected"; exit 1; }
+          done
+          grep -q '^CONFIG_PACKAGE_i29-bootstate=[ym]' .config || { echo "::error::i29-bootstate not selected for the guard image"; exit 1; }
+          grep -q "^CONFIG_PACKAGE_wpad-basic" .config && { echo "::error::wpad-basic has no 802.11v: /pro/ would stop the Wi-Fi when it is switched on"; exit 1; }
+          for p in i29-pro i29-mqttd libmosquitto-nossl wifi-scripts wpad-mbedtls usteer kmod-grx500-hwmon lua luci-lib-nixio luci-lib-jsonc uhttpd-mod-ubus; do
+            grep -q "^CONFIG_PACKAGE_$p=[ym]" .config || { echo "::error::$p not selected: the image would have no /pro/ or no Wi-Fi"; exit 1; }
+          done
+          grep -E '^(# )?CONFIG_(TARGET_|KERNEL_(KALLSYMS|DEBUG_FS|CC_)|PACKAGE_kmod-(wave600|grx500|nft-offload|nf-flow))' .config | head -40
+
+      - name: Build tools, toolchain, kernel, packages and images
+        working-directory: port
+        run: |
+          make -j"$(nproc)" download || make -j1 V=s download
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Plan B - MaxLinear's Wi-Fi driver built against this kernel (modules for a trial from RAM)
+        # Research: a failure here must not hide the gates of the images below
+        continue-on-error: true
+        run: |
+          sh i29/research/kernel-6.12/iwlwav/build.sh port "$RUNNER_TEMP/out/wifi-plan-b"
+          {
+            echo "### Plan B: MaxLinear's driver for Linux 6.12"
+            echo '```'
+            cat "$RUNNER_TEMP/out/wifi-plan-b/SHA256SUMS"
+            echo '```'
+            echo "Firmware not included (MaxLinear's licence): tools/i29_wifi_fw.py --maxlinear, docs/WIFI_PLAN_B.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate - Wi-Fi 6 and PAE hardware offload must be present
+        working-directory: port
+        run: |
+          KDIR=$(ls -d build_dir/target-*/linux-lantiq_xrx500 | head -1)
+          LDIR=$(ls -d "$KDIR"/linux-6.12* | head -1)
+          fail=0
+          for sym in CONFIG_WAVE600_WIFI=m CONFIG_CFG80211=m CONFIG_GRX500_DATAPATH=m CONFIG_GRX500_DSA=m \
+                     CONFIG_NF_FLOW_TABLE=m CONFIG_MTD_SPI_NOR=y CONFIG_SPI_LANTIQ_SSC=y \
+                     CONFIG_GRX500_WDT=y CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y CONFIG_JFFS2_FS=y CONFIG_OVERLAY_FS=y \
+                     CONFIG_NETFILTER_INGRESS=y CONFIG_IPV6=y CONFIG_BRIDGE=y CONFIG_VLAN_8021Q=y CONFIG_PACKET=y \
+                     CONFIG_CC_OPTIMIZE_FOR_SIZE=y \
+                     CONFIG_CPU_FREQ=y CONFIG_GRX500_CPUFREQ=y CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y \
+                     CONFIG_CPU_FREQ_GOV_PERFORMANCE=y CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y CONFIG_GRX500_GPTC_TIMER=y; do
+            grep -qx "$sym" "$LDIR/.config" && echo "ok   $sym" || { echo "MISS $sym ($(grep "^${sym%%=*}=" "$LDIR/.config" || echo unset))"; fail=1; }
+          done
+          for sym in CONFIG_MTD_UBI CONFIG_UBIFS_FS CONFIG_MTD_RAW_NAND CONFIG_KALLSYMS CONFIG_BPF_SYSCALL CONFIG_CGROUPS \
+                     CONFIG_NAMESPACES CONFIG_MPTCP CONFIG_PROC_STRIPPED; do
+            grep -q "^$sym=y" "$LDIR/.config" && echo "::warning::trim incomplete, still built in: $sym" || echo "ok   $sym off"
+          done
+          {
+            echo "## Gate: Wi-Fi 6 + PAE offload modules"
+            echo
+            echo "| Module | Bytes |"
+            echo "|---|---:|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for m in drivers/net/wireless/intel/wave600/wave600_wifi.ko net/wireless/cfg80211.ko \
+                   drivers/net/ethernet/grx500-datapath.ko drivers/net/ethernet/grx500-pae.ko \
+                   drivers/net/ethernet/grx500-umt.ko drivers/net/ethernet/grx500-gswip.ko \
+                   drivers/net/ethernet/grx500-dsa.ko drivers/net/mdio/mdio-grx500.ko net/dsa/tag_grx500.ko \
+                   net/netfilter/nf_flow_table.ko net/netfilter/nft_flow_offload.ko; do
+            if [ -f "$LDIR/$m" ]; then
+              echo "| \`$(basename "$m")\` | $(stat -c %s "$LDIR/$m") |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| \`$(basename "$m")\` | **MISSING** |" >> "$GITHUB_STEP_SUMMARY"; echo "MISSING $m"; fail=1
+            fi
+          done
+          # The datapath must expose the nf_flow_table hardware hook (TC_SETUP_FT) used by PAE offload.
+          strings "$LDIR/drivers/net/ethernet/grx500-datapath.ko" | grep -qi 'pae' && echo "ok   datapath references PAE" || echo "warn: no PAE string in datapath"
+          ls -la bin/targets/lantiq/xrx500/packages/ 2>/dev/null | grep -E 'kmod-(wave600|grx500|nft-offload|nf-flow)' || true
+          [ "$fail" = 0 ] || { echo "::error::Wi-Fi 6 / PAE offload requirement not met"; exit 1; }
+
+      - name: Gate - the kernel just compiled (flash driver against a model of the i29's controller, faults on user memory)
+        run: |
+          L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
+          python3 i29/research/kernel-6.12/soc/test_grx500_spi.py "$L"
+          python3 i29/research/kernel-6.12/soc/check_extable.py "$L/vmlinux" "$(ls -d "$PWD"/port/staging_dir/toolchain-*/bin)/mips-openwrt-linux-musl-"   # docs/PORT_COMPARISON_6.18.md
+          grep -q ' grx500_ssc_isr$' "$L/System.map" || { echo "::error::the kernel does not contain the i29's flash driver"; exit 1; }
+
+      - name: Measure the kernel against the i29 2 MiB partition
+        working-directory: port
+        run: |
+          KDIR=$(ls -d build_dir/target-*/linux-lantiq_xrx500 | head -1)
+          LDIR=$(ls -d "$KDIR"/linux-6.12* | head -1)
+          DTB=$(ls "$KDIR"/image-grx500_tenda_i29.dtb | head -1)
+          cp "$DTB" "$RUNNER_TEMP/board.dtb"
+          pct() { awk -v s="$1" -v p="$I29_KERNEL_PART" 'BEGIN { printf "%.1f %%", 100 * s / p }'; }
+          # Same recipe as the image: kernel-bin | append-dtb | lzma (-lc1 -lp2 -pb2) | uImage (64 B header)
+          cat "$KDIR/vmlinux" "$RUNNER_TEMP/board.dtb" > "$RUNNER_TEMP/k.bin"
+          staging_dir/host/bin/lzma e "$RUNNER_TEMP/k.bin" -lc1 -lp2 -pb2 "$RUNNER_TEMP/k.lzma" >/dev/null 2>&1
+          SZ=$(( $(stat -c %s "$RUNNER_TEMP/k.lzma") + 64 ))
+          echo "::notice title=i29 uImage (recomputed)::$SZ B = $(pct "$SZ") of the 2 MiB kernel partition (vmlinux $(stat -c %s "$KDIR/vmlinux") B, DTB $(stat -c %s "$DTB") B)"
+          {
+            echo "## i29 kernel, Linux 6.12 xrx500"
+            echo
+            echo "Port: \`$PORT_SHA\` · stock AX50 config (run 1): 3,249,843 B = 155.0 %"
+            echo
+            echo "| Item | Bytes | vs 2 MiB |"
+            echo "|---|---:|---:|"
+            echo "| \`vmlinux\` (raw binary) | $(stat -c %s "$KDIR/vmlinux") | $(pct "$(stat -c %s "$KDIR/vmlinux")") |"
+            echo "| DTB | $(stat -c %s "$DTB") | |"
+            echo "| **uImage recomputed (vmlinux+DTB, lzma, +64 B)** | **$SZ** | **$(pct "$SZ")** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in $(find "$KDIR" bin/targets -maxdepth 3 -type f \( -name '*kernel*.bin' -o -name '*uImage*' \) | sort -u); do
+            sz=$(stat -c %s "$f"); echo "| \`${f#./}\` (built by OpenWrt) | $sz | $(pct "$sz") |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          # Where the bytes go: per-subsystem built-in text+data (uncompressed), top 25.
+          SIZE=$(ls staging_dir/toolchain-*/bin/*-size | head -1)
+          {
+            echo
+            echo "### Built-in code per subsystem (text+data+bss, uncompressed, top 25)"
+            echo
+            echo "| Subsystem | Bytes |"
+            echo "|---|---:|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          (cd "$LDIR" && for a in */built-in.a */*/built-in.a arch/mips/*/built-in.a; do
+             [ -f "$a" ] || continue
+             t=$("$OLDPWD/$SIZE" -t "$a" 2>/dev/null | awk '/TOTALS/ {print $4}')
+             [ -n "$t" ] && echo "$t ${a%/built-in.a}"
+           done) | sort -rn | awk '!seen[$2]++' | head -25 | while read -r b d; do
+             echo "| \`$d\` | $b |" >> "$GITHUB_STEP_SUMMARY"; echo "$b $d"
+           done
+          for f in $(find "$KDIR" -maxdepth 1 -name 'root.squashfs*'); do
+            echo "rootfs $(stat -c %s "$f") $f"
+            echo "| rootfs \`$(basename "$f")\` (AX50 package set, not the i29 one) | $(stat -c %s "$f") | |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$LDIR/.config" "$RUNNER_TEMP/out/kernel-6.12-xrx500-i29.config"
+
+      - name: Measure the i29 images (sysupgrade for flash, initramfs for a TFTP RAM test)
+        working-directory: port
+        run: |
+          OUT=bin/targets/lantiq/xrx500
+          ls -la "$OUT"
+          pct() { awk -v s="$1" -v p="$2" 'BEGIN { printf "%.1f %%", 100 * s / p }'; }
+          {
+            echo
+            echo "## i29 images (Device/tenda_i29)"
+            echo
+            echo "| Image | Bytes | Limit | Use |"
+            echo "|---|---:|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          SU=$(ls "$OUT"/*tenda_i29-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          if [ -n "$SU" ]; then
+            sz=$(stat -c %s "$SU")
+            echo "| sysupgrade | $sz | 14336 KiB ($(pct "$sz" 14680064)) | flash layout 0x100000..0xF00000 |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 sysupgrade image::$sz B = $(pct "$sz" 14680064) of the 14 MiB firmware area"
+          else
+            echo "| sysupgrade | **not built** (check-size failed or image step error) | | |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=i29 sysupgrade image::not built"
+          fi
+          RF=$(ls build_dir/target-*/linux-lantiq_xrx500/root.squashfs 2>/dev/null | head -1)
+          if [ -n "$RF" ]; then
+            sz=$(stat -c %s "$RF")
+            echo "| rootfs squashfs (i29 package set) | $sz | | stock rootfs area is 12 MiB |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 rootfs squashfs::$sz B ($(pct "$sz" 12582912) of 12 MiB)"
+          fi
+          IR=$(ls "$OUT"/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
+          if [ -n "$IR" ]; then
+            sz=$(stat -c %s "$IR")
+            # Uncompressed size decides where U-Boot may load it: bootm unpacks to 0xa0020000 and
+            # does not reject an overlap, so from loadaddr 0x80800000 the limit is 0x7E0000 bytes.
+            tail -c +65 "$IR" > "$RUNNER_TEMP/ir.lzma"
+            staging_dir/host/bin/lzma d "$RUNNER_TEMP/ir.lzma" "$RUNNER_TEMP/ir.raw" >/dev/null 2>&1 || true
+            unc=$(stat -c %s "$RUNNER_TEMP/ir.raw" 2>/dev/null || echo 0)
+            if [ "$unc" -gt 0 ] && [ "$unc" -le 8257536 ]; then
+              addr="0x80800000 (loadaddr) or 0x84000000"
+            else
+              addr="0x84000000 only (unpacked size > 0x7E0000)"
+            fi
+            echo "| initramfs uImage | $sz | unpacked $unc B; BOOTM_LEN 64 MiB | TFTP RAM test, load at $addr |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 initramfs image::$sz B, unpacked $unc B; tftpboot at $addr"
+          else
+            echo "| initramfs uImage | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=i29 initramfs image::not built"
+          fi
+          K=$(find build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29-kernel.bin' 2>/dev/null | head -1)
+          if [ -n "$K" ]; then
+            sz=$(stat -c %s "$K")
+            echo "| kernel uImage (built by OpenWrt) | $sz | 2 MiB ($(pct "$sz" "$I29_KERNEL_PART")) | flash_flash reads a fixed 2 MiB |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 kernel uImage (OpenWrt build)::$sz B = $(pct "$sz" "$I29_KERNEL_PART") of 2 MiB"
+          fi
+          GU=$(ls "$OUT"/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          if [ -n "$GU" ]; then
+            sz=$(stat -c %s "$GU")
+            echo "| guard layout sysupgrade (main system) | $sz | 12096 KiB ($(pct "$sz" 12386304)) | flash 0x410000..0xfe0000, behind the boot guard |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=i29 main image, guard layout::$sz B = $(pct "$sz" 12386304) of the 12,096 KiB main area"
+          else
+            echo "| guard layout sysupgrade | **not built** | | |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=i29 main image, guard layout::not built"
+          fi
+          mkdir -p "$RUNNER_TEMP/images"
+          cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
+          (cd "$RUNNER_TEMP/images" && sha256sum * > SHA256SUMS 2>/dev/null || true)
+
+      - name: Gate - the kernel fits 2 MiB and the real i29 U-Boot loads it from flash
+        run: |
+          K=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -type f -name '*tenda_i29-kernel.bin' | head -1)
+          [ -n "$K" ] || { echo "::error::no i29 kernel image"; exit 1; }
+          sz=$(stat -c %s "$K")
+          [ "$sz" -le "$I29_KERNEL_PART" ] || { echo "::error::kernel $sz B: over by $(( sz - I29_KERNEL_PART )) B"; exit 1; }
+          cp port/target/linux/lantiq/xrx500/config-6.12 "$RUNNER_TEMP/out/subtarget-config-6.12.trimmed"
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" -q install unicorn==2.1.4
+          set -o pipefail
+          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_kernel.py "$K" | tee "$RUNNER_TEMP/boot.txt"
+          { echo; echo "## Real i29 U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/boot.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=i29 boot loader::kernel $sz B, $(( I29_KERNEL_PART - sz )) B free; accepted and unpacked byte-identical by the real U-Boot (emulated)"
+
+      - name: Build the rescue system (for the flash, and for a trial from RAM)
+        run: |
+          mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
+          curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 || \
+            curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://sources.openwrt.org/busybox-1.37.0.tar.bz2
+          curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.93.tar.bz2 || \
+            curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://dropbear.nl/mirror/releases/dropbear-2026.93.tar.bz2
+          cd "$GITHUB_WORKSPACE"
+          df -h / | tail -1
+          sh i29/research/kernel-6.12/antibrick/rescue/build.sh port "$RUNNER_TEMP/src" "$RUNNER_TEMP/rescue"
+          rm -rf "$RUNNER_TEMP/rescue/work"
+          sz=$(stat -c %s "$RUNNER_TEMP/rescue/rescue.img")
+          echo "::notice title=i29 rescue system::$sz B of 3080192"
+          [ "$sz" -le 3080192 ] || { echo "::error::the rescue system does not fit its partition"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/images/rescue"
+          cp "$RUNNER_TEMP/rescue/rescue.img" "$RUNNER_TEMP/rescue/rescue-ram.bin" "$RUNNER_TEMP/images/rescue/"
+          (cd "$RUNNER_TEMP/images/rescue" && sha256sum rescue.img rescue-ram.bin > SHA256SUMS)
+
+      - name: Gate - the rescue system on a virtual machine (logins, repair, and no write at all in the trial from RAM)
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client || \
+            { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-mips openssh-client; }
+          sh i29/research/kernel-6.12/antibrick/rescue/build-malta.sh port "$RUNNER_TEMP/malta"
+          rm -rf "$RUNNER_TEMP/malta/linux-malta"
+          set -o pipefail
+          timeout 1800 python3 -u i29/research/kernel-6.12/antibrick/test_rescue_vm.py "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/malta/malta.elf" | tee "$RUNNER_TEMP/rescue.txt"
+          { echo; echo "## Rescue system on a virtual machine"; echo; echo '```'; cat "$RUNNER_TEMP/rescue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
+        run: |
+          IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
+          [ -n "$IR" ] || { echo "::error::no initramfs image for the RAM test"; exit 1; }
+          set -o pipefail
+          timeout 2400 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$IR" --rescue "$RUNNER_TEMP/rescue/rescue-ram.bin" | tee "$RUNNER_TEMP/ram.txt"
+          { echo; echo "## RAM test image, serial console session (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/ram.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate - the RAM test image runs from U-Boot's jump to calibrate_delay (emulated processor, K1)
+        run: |
+          IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
+          MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
+          [ -n "$IR" ] && [ -n "$MAP" ] || { echo "::error::no initramfs image or no System.map"; exit 1; }
+          set -o pipefail
+          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$IR" "$MAP" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt | tee "$RUNNER_TEMP/start.txt"
+          { echo; echo "## The kernel's first steps, from U-Boot's jump (emulated processor)"; echo; echo '```'; cat "$RUNNER_TEMP/start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=i29 kernel start (emulated)::$(grep '^RESULT' "$RUNNER_TEMP/start.txt")"
+
+      - name: Gate - the debug RAM test image (K5, S4) is built, loaded by the real U-Boot and starts like the RAM test image
+        run: |
+          # Same programs as the RAM test image; kernel with names, hang detectors, serial SysRq and ramoops (debug/config-debug)
+          sh i29/research/kernel-6.12/debug/build.sh port "$RUNNER_TEMP/dbg"
+          set -o pipefail
+          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" --ram-only | tee "$RUNNER_TEMP/dbg-uboot.txt"
+          timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt | tee "$RUNNER_TEMP/dbg-start.txt"
+          { echo; echo "## Debug RAM test image"; echo; echo '```'; grep -E '^(===|  (ok|FAIL)|RESULT|ALL OK)' "$RUNNER_TEMP/dbg-uboot.txt" "$RUNNER_TEMP/dbg-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "nomap non-reusable ramoops@27f00000" "$RUNNER_TEMP/dbg-start.txt" || { echo "::error::the debug image does not reserve its ramoops area"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/images/debug"
+          cp "$RUNNER_TEMP/dbg/i29-ram-debug.bin" "$RUNNER_TEMP/dbg/i29-ram-debug.System.map" "$RUNNER_TEMP/images/debug/"
+          echo "::notice title=i29 debug RAM image::$(stat -c %s "$RUNNER_TEMP/dbg/i29-ram-debug.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/dbg-start.txt")"
+
+      - name: Gate - the variant RAM test images (S1), one device tree change each, loaded by the real U-Boot and started
+        run: |
+          sh i29/research/kernel-6.12/variants/build.sh port "$RUNNER_TEMP/variants"
+          MAP=$(find port/build_dir/target-*/linux-lantiq_xrx500 -maxdepth 2 -name System.map | head -1)
+          for v in "$RUNNER_TEMP"/variants/i29-ram-*.bin; do
+            echo "=== $(basename "$v")"
+            timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py "$v" --ram-only > "$RUNNER_TEMP/v-uboot.txt" 2>&1 || true
+            tail -1 "$RUNNER_TEMP/v-uboot.txt"
+            timeout 900 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$v" "$MAP" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt > "$RUNNER_TEMP/v-start.txt" 2>&1 || true
+            grep -E '^(  FAIL|RESULT)' "$RUNNER_TEMP/v-start.txt" || echo "no result (stopped?)"
+          done | tee "$RUNNER_TEMP/variants.txt"
+          { echo; echo "## Variant RAM test images (S1)"; echo; echo '```'; cat "$RUNNER_TEMP/variants.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          n=$(ls "$RUNNER_TEMP"/variants/i29-ram-*.bin | wc -l)
+          [ "$n" -ge 3 ] && [ "$(grep -c '^ALL OK' "$RUNNER_TEMP/variants.txt")" = "$n" ] && [ "$(grep -c '^RESULT: PASS' "$RUNNER_TEMP/variants.txt")" = "$n" ] \
+            || { echo "::error::a variant RAM test image failed (see the step summary)"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/images/variants"
+          cp "$RUNNER_TEMP"/variants/i29-ram-*.bin "$RUNNER_TEMP/images/variants/"
+          (cd "$RUNNER_TEMP/images/variants" && sha256sum i29-ram-*.bin > SHA256SUMS)
+
+      - name: Gate - the second kernel (K6, FRITZ!Box 6.18 port) is built, loaded by the real U-Boot and starts to calibrate_delay
+        run: |
+          # docs/K6_SECOND_KERNEL.md: from RAM only, no flash driver, no Wi-Fi, the rescue system's programs inside
+          F=$(sed -n 's/^FRITZ_SHA=//p' i29/research/kernel-6.12/k6/build.sh)
+          git init -q "$RUNNER_TEMP/fritz"
+          git -C "$RUNNER_TEMP/fritz" fetch -q --depth 1 https://github.com/grische/linux.git "$F"
+          git -C "$RUNNER_TEMP/fritz" checkout -q FETCH_HEAD
+          sh i29/research/kernel-6.12/k6/build.sh "$RUNNER_TEMP/fritz" port "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/k6"
+          set -o pipefail
+          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py --k6 "$RUNNER_TEMP/k6/i29-k6-ram.bin" | tee "$RUNNER_TEMP/k6-uboot.txt"
+          timeout 3600 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/k6/i29-k6-ram.bin" "$RUNNER_TEMP/k6/i29-k6-ram.System.map" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt --k6 | tee "$RUNNER_TEMP/k6-start.txt"
+          { echo; echo "## Second kernel (K6)"; echo; echo '```'; grep -E '^(===|  (ok|FAIL)|RESULT|ALL OK)' "$RUNNER_TEMP/k6-uboot.txt" "$RUNNER_TEMP/k6-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/images/k6"
+          cp "$RUNNER_TEMP/k6/i29-k6-ram.bin" "$RUNNER_TEMP/k6/i29-k6-ram.System.map" "$RUNNER_TEMP/k6/i29-k6.config" "$RUNNER_TEMP/images/k6/"
+          (cd "$RUNNER_TEMP/images/k6" && sha256sum i29-k6-ram.bin > SHA256SUMS)
+          echo "::notice title=i29 second kernel (K6)::$(stat -c %s "$RUNNER_TEMP/k6/i29-k6-ram.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/k6-start.txt")"
+
+      - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
+        run: |
+          GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          [ -n "$GU" ] || { echo "::error::no main image for the guard layout (tenda_i29-guard)"; exit 1; }
+          sudo apt-get install -y -qq --no-install-recommends gcc-mips-linux-gnu squashfs-tools || \
+            { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends gcc-mips-linux-gnu squashfs-tools; }
+          python3 -m venv "$RUNNER_TEMP/venv-guard"
+          "$RUNNER_TEMP/venv-guard/bin/pip" -q install unicorn==2.0.1.post1 setuptools==75.6.0
+          sh i29/research/kernel-6.12/antibrick/build.sh "$RUNNER_TEMP/guard"
+          set -o pipefail
+          (cd i29/research/kernel-6.12/antibrick && timeout 1800 "$RUNNER_TEMP/venv-guard/bin/python" test_main_image.py "$RUNNER_TEMP/guard/guard.img" "$GITHUB_WORKSPACE/$GU" --rescue "$RUNNER_TEMP/rescue/rescue.img") | tee "$RUNNER_TEMP/main.txt"
+          { echo; echo "## Main image of the guard layout: installed, then started by the real U-Boot (emulated)"; echo; echo '```'; cat "$RUNNER_TEMP/main.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=i29 main image, guard layout::installed by i29-install's code and started through the guard by the real U-Boot (emulated)"
+
+      - name: Gate - the main image starts with its own scripts on a virtual machine (network, /pro/, Wi-Fi scripts, settings)
+        run: |
+          # The whole system but its kernel: malta cannot run the i29's. Found on 2026-12-17 that way: no Wi-Fi scripts in the image.
+          K=i29/research/kernel-6.12/antibrick
+          MORE="$GITHUB_WORKSPACE/$K/rescue/config-malta-systems" BOARD=tenda,i29-guard NAME=malta-main.elf sh "$K/rescue/build-malta.sh" port "$RUNNER_TEMP/malta"
+          KERNEL_TREE="$RUNNER_TEMP/malta/linux-malta" NO_CLEAN=1 MORE="$GITHUB_WORKSPACE/$K/rescue/config-malta-systems" BOARD=tenda,i29 NAME=malta-ram.elf sh "$K/rescue/build-malta.sh" port "$RUNNER_TEMP/malta"
+          rm -rf "$RUNNER_TEMP/malta/linux-malta"
+          GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin | head -1)
+          mkdir -p "$RUNNER_TEMP/vm612"
+          cp "$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-squashfs-sysupgrade.bin | head -1)" "$RUNNER_TEMP/vm612/ram-squashfs.bin"
+          cp "$RUNNER_TEMP/malta/malta-main.elf" "$RUNNER_TEMP/malta/malta-ram.elf" "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/vm612/"
+          python3 "$K/install/make_image.py" "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/rescue/rescue.img" "$GU" "$RUNNER_TEMP/vm612/full.img"
+          set -o pipefail
+          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py ram612 new612 main612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/vm612.txt"
+          { echo; echo "## Main image on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/vm612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # What the installation needs besides the images, built here because a Mac has no MIPS compiler
+          sh "$K/install/build.sh" "$RUNNER_TEMP/guard"
+          mkdir -p "$RUNNER_TEMP/images/install"
+          cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
+          (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
+
+      - name: Gate - both Wi-Fi drivers on a simulated i29 chip, whole system (four networks joined, no fault)
+        run: |
+          # T43, docs/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
+          # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
+          pk="ninja-build libglib2.0-dev libpixman-1-dev libfdt-dev python3-venv pkg-config cpio"
+          sudo apt-get install -y -qq --no-install-recommends $pk || { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends $pk; }
+          V=i29/research/kernel-6.12/iwlwav/vm
+          W="$RUNNER_TEMP/wifivm"
+          sh "$V/build.sh" port "$W"
+          set +e
+          sh "$V/run.sh" port "$W" A > "$W/A.txt" 2>&1 &
+          a=$!
+          sh "$V/run.sh" port "$W" B > "$W/B.txt" 2>&1 &
+          b=$!
+          wait $a; ra=$?
+          wait $b; rb=$?
+          set -e
+          cat "$W/A.txt" "$W/B.txt"
+          mkdir -p "$RUNNER_TEMP/out/wifi-vm"
+          for p in A B; do
+            for f in console.txt wave.log "plan-$p.json"; do cp "$W/run-$p/$f" "$RUNNER_TEMP/out/wifi-vm/$p-$f" 2>/dev/null || true; done
+            mv "$RUNNER_TEMP/out/wifi-vm/$p-plan-$p.json" "$RUNNER_TEMP/out/wifi-vm/plan-$p.json" 2>/dev/null || true
+          done
+          {
+            echo; echo "## Both Wi-Fi drivers on a simulated i29 chip (the image's system, four networks, a simulated client)"; echo
+            python3 "$V/verdict.py" --table "$RUNNER_TEMP/out/wifi-vm"
+            echo; echo '```'; grep -hE '^(plan [AB]|  - )' "$W/A.txt" "$W/B.txt"; echo '```'
+            echo "A simulated chip, not the i29: it proves the drivers, the image's Wi-Fi scripts and their messages, not the radio."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ra" = 0 ] || echo "::error title=Wi-Fi plan A::wave600_wifi failed on the simulated chip (artifact out/wifi-vm)"
+          [ "$rb" = 0 ] || echo "::error title=Wi-Fi plan B::MaxLinear's driver failed on the simulated chip (artifact out/wifi-vm)"
+          [ "$ra" = 0 ] && [ "$rb" = 0 ]
+
+      - name: What is needed to read a crash log of these images (tools/decode_oops.py)
+        run: |
+          L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
+          mkdir -p "$RUNNER_TEMP/images/debug"
+          cp "$L/System.map" "$RUNNER_TEMP/images/debug/"
+          zstd -q -19 -T0 "$L/vmlinux" -o "$RUNNER_TEMP/images/debug/vmlinux.zst"
+          ls -l "$RUNNER_TEMP/images/debug"
+
+      - name: Packages of the main image, by installed size
+        run: |
+          GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
+          [ -n "$GU" ] || exit 0
+          # The SquashFS starts on the first 64 KiB block after the kernel; the package database says what each package installs.
+          python3 - "$GU" "$RUNNER_TEMP/main.sqfs" <<'PY'
+          import sys
+          d = open(sys.argv[1], "rb").read()
+          off = next(o for o in range(0x10000, len(d), 0x10000) if d[o:o + 4] == b"hsqs")
+          open(sys.argv[2], "wb").write(d[off:])
+          PY
+          db=
+          for f in lib/apk/db/installed usr/lib/opkg/status; do
+            unsquashfs -cat "$RUNNER_TEMP/main.sqfs" "$f" > "$RUNNER_TEMP/pkgdb" 2>/dev/null && [ -s "$RUNNER_TEMP/pkgdb" ] && { db=$f; break; }
+          done
+          [ -n "$db" ] || { echo "::warning::no package database in the main image"; exit 0; }
+          # apk: P:name / I:size; opkg: Package: name / Installed-Size: size
+          awk '/^P:/ {p = substr($0, 3)} /^Package: / {p = $2} /^I:/ {print substr($0, 3), p} /^Installed-Size: / {print $2, p}' "$RUNNER_TEMP/pkgdb" | sort -rn > "$RUNNER_TEMP/pkgsizes"
+          # Access point (T34): no PPPoE in the main system (also checked in its SquashFS by test_main_image.py).
+          for p in ppp ppp-mod-pppoe; do
+            ! awk '{print $2}' "$RUNNER_TEMP/pkgsizes" | grep -qx "$p" || { echo "::error::$p is in the main image: it should be left out (xrx500-tenda_i29-guard.mk)"; exit 1; }
+          done
+          {
+            echo
+            echo "## Packages of the main image (guard layout): $(wc -l < "$RUNNER_TEMP/pkgsizes") packages, $(awk '{s += $1} END {printf "%d KiB", s / 1024}' "$RUNNER_TEMP/pkgsizes") installed (before SquashFS compression)"
+            echo
+            echo "| Package | KiB |"
+            echo "|---|---:|"
+            awk '{printf "| `%s` | %.1f |\n", $2, $1 / 1024}' "$RUNNER_TEMP/pkgsizes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload kernel configs and package list (research artifact)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xrx500-6.12-i29-trim-research
+          path: |
+            ${{ runner.temp }}/out/
+            ${{ runner.temp }}/images/
+            port/bin/targets/lantiq/xrx500/*.manifest
+            port/bin/targets/lantiq/xrx500/sha256sums
+          if-no-files-found: ignore
+          retention-days: 30

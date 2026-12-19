@@ -1,0 +1,11 @@
+Wiphy phy0
+	Available Antennas: TX 0xf RX 0xf
+	Configured Antennas: TX 0x3 RX 0x3
+	Band 1:
+		Frequencies:
+			* 2462.0 MHz [11] (23.0 dBm)
+	Supported commands:
+		 * new_interface
+		 * set_interface
+		 * new_station
+		 * set_wiphy

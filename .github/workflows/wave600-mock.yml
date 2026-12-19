@@ -1,0 +1,58 @@
+name: Wi-Fi driver on a fake firmware (Linux 6.12, several SSIDs)
+
+# Runs the real wave600 driver, with the patches of research/kernel-6.12/wave600-gen6b, in a Linux
+# 6.12 test kernel under QEMU: hostapd with three SSIDs, WPA2 clients, isolation between SSIDs,
+# firmware crash, removal. See mock/README.md. No hardware, nothing shipped.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/audit-p0]
+    paths: ['research/kernel-6.12/wave600-gen6b/**', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', '.github/workflows/wave600-mock.yml']
+
+env:
+  PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
+  PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # same as research-kernel-xrx500.yml
+
+jobs:
+  calibration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Calibration parsers of both drivers on synthetic files (ASan, UBSan)
+        run: python3 tests/test_wav600_cal_check.py
+
+  mock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: i29
+          persist-credentials: false
+
+      - name: Fetch the port at the pinned commit and apply the driver patches
+        run: |
+          git init -q port && cd port
+          git remote add origin "$PORT_REPO"
+          git fetch -q --depth 1 origin "$PORT_SHA"
+          git checkout -q FETCH_HEAD
+          git apply ../i29/research/kernel-6.12/wave600-gen6b/000*.patch
+
+      - name: Build the test kernel, hostapd and the userland
+        run: docker build -t wave600-mock i29/research/kernel-6.12/wave600-gen6b/mock
+
+      - name: Scenario (i29 and AX50 firmware interfaces, with and without the switch)
+        run: |
+          set -o pipefail
+          F=/port/target/linux/lantiq/files
+          docker run --rm -v "$PWD/port:/port:ro" -v "$PWD/i29:/i29:ro" wave600-mock \
+            sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh "$F/drivers/net/wireless/intel/wave600" \
+            "$F/drivers/net/ethernet/grx500-datapath.c" "$F/include/linux/grx500-dcdp.h" | tee mock.log
+          grep -a -E "^SCENARIO" mock.log | while read -r l; do echo "::notice title=wave600 mock::$l"; done

@@ -1,0 +1,5 @@
+uci -q delete wireless.radio1_0.maclist
+uci set wireless.radio1_0.macfilter_en=disabled
+uci set wireless.radio1_0.macfilter=Disabled
+uci commit wireless
+wifi reload

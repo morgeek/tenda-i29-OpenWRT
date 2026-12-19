@@ -1,0 +1,327 @@
+wifi: wave600: gen6b mailbox, message slots and receive buffers as the i29's firmware expects them
+
+Found by running the driver on a model of the chip wired like the i29 (research/kernel-6.12/iwlwav/vm,
+WAVE_FW=i29), then checked against the stock mtlk.ko (disassembly) and the ugw_8.4.2 sources. Without
+these changes the driver stops at its first message to the firmware on the i29.
+
+1. Mailbox. The gen6b firmware is told about a new request by its mailbox counter (BAR0 0x2570e8,
+   HOST_MAC_MAILBOX_ACCUM_ADD), not by the NPU2UPI doorbell of gen6. The host subtracts what it has read
+   from 0x257114 and listens to interrupt bit 4: the stock mask is 0x3f, ours was 0x2f. Stock mtlk.ko:
+   _mtlk_mmb_send_msg calls card_api+0x90, which writes 1 to the counter set by ctrl_ring_init
+   (0x2570e8, 0x25713c, 0x257114).
+2. Message slots: 624 bytes (SHRAM_MAN_MSG, SHRAM_IND_MSG) and 528 (SHRAM_DBG_MSG), as in the stock
+   driver. The driver derived them from the addresses, which gives 1170 bytes with the i29's layout
+   (MAN requests at 0x47cc, debug areas, then MAN indications at 0x50f0): the second request and every
+   indication after the first were read at the wrong place, at addresses that are not even word-aligned.
+3. RD pool. The management entries start at FirstMgmtRdIndex (0 on the i29) and the data entries follow
+   them (stock _mtlk_mmb_set_mgmt_pool_entry, _mtlk_mmb_set_rdpool_entry). The driver put them after the
+   20480 data entries: with DirectConnect the start of the pool stayed empty and the firmware would have
+   written probe requests and authentications to address 0.
+4. Without DirectConnect, the data buffers are given through the RX ring, as the stock driver does
+   (_mtlk_mmb_push_rx_data_buffer_to_ring), and no more than the ring holds (2047 instead of 20480, about
+   35 MB less).
+
+The AX50 (gen6) path is unchanged.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 4f7de6b..54968c8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -220,6 +220,7 @@ struct wave600_dev {
+ 	 */
+ 	bool gen6b;
+ 	u32 chi_pd_max;		/* gen6b CHI PD pool: max number of PDs */
++	u32 chi_first_mgmt_rd;	/* gen6b: first management entry of the RD pool */
+ 	u8 radio_idx;
+ 	bool aux;			/* parked dual-PCI AUX data endpoint */
+ 	char fw_version[128];
+@@ -331,6 +332,7 @@ static inline void wave600_chi_read(struct wave600_dev *wdev, void __iomem *shra
+ 	out->basic.rd_pool.num_mgt_rds = g.basic.rd_pool.num_mgt_rds;
+ 	out->basic.magic = g.basic.magic;
+ 	wdev->chi_pd_max = g.basic.pd_pool.max_num_pds;
++	wdev->chi_first_mgmt_rd = g.basic.rd_pool.first_mgt_rd_index;
+ 	out->calibr_ext = g.calibr_ext;
+ 	out->mips_control_ext = g.mips_control_ext;
+ 	out->logger_ext = g.logger_ext;
+@@ -406,6 +408,12 @@ static inline void wave600_write32(struct wave600_dev *wdev, u32 reg, u32 val)
+ 	__raw_writel(val, wdev->bar0 + reg);
+ }
+ 
++/* Interrupts the host listens to. gen6b announces its messages with the mailbox counter, so bit 4 as well (stock: 0x3f). */
++static inline u32 wave600_irq_all(struct wave600_dev *wdev)
++{
++	return WAVE600_IRQ_ALL | (wdev->gen6b ? WAVE600_IRQ_MAILBOX : 0);
++}
++
+ /*
+  * PAS (BAR0 Shared RAM / IRAM) byte-stream copy helpers, matching vendor
+  * _mtlk_mmb_memcpy_toio / _mtlk_mmb_memcpy_fromio (hw_mmb.c:1319-1425) and
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index c291045..f66af47 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -169,8 +169,15 @@ static void rd_pool_set_entry(struct wave600_dma *dma, u32 idx,
+ 	struct wave600_dev *wdev = dma->wdev;
+ 	u32 pool_off = dma->rd_pool_off;
+ 
+-	/* Mgmt entries follow the data entries in the same pool */
+-	if (mgmt)
++	/*
++	 * gen6b (stock mtlk.ko, ugw_8.4.2 _mtlk_mmb_set_mgmt_pool_entry and _set_rdpool_entry): the management entries start at
++	 * FirstMgmtRdIndex (0 on the i29), the data entries after them. The firmware takes its management buffers there: entries
++	 * left empty would make it write probe requests and authentications to address 0.
++	 * gen6: the management entries follow the data entries.
++	 */
++	if (wdev->gen6b)
++		pool_off += (wdev->chi_first_mgmt_rd + (mgmt ? 0 : dma->rd_mgmt_num)) * dma->rd_size;
++	else if (mgmt)
+ 		pool_off += dma->rd_pool_num * dma->rd_size;
+ 
+ 	/*
+@@ -939,7 +946,7 @@ static int wave600_dma_poll(struct napi_struct *napi, int budget)
+ 
+ 	if (work < budget) {
+ 		if (napi_complete_done(napi, work)) {
+-			u32 mask = WAVE600_IRQ_ALL;
++			u32 mask = wave600_irq_all(wdev);
+ 
+ 			if (dc_mode) {
+ 				u32 irq_st = wave600_read32(wdev,
+@@ -1349,6 +1356,26 @@ const struct net_device_ops wave600_netdev_ops = {
+  * position (after HDK/ProgModel/RF cal) left the pool empty during the
+  * entire calibration sequence.
+  */
++/* gen6b without DirectConnect: hand the data buffers to the firmware through the RX ring (stock _mtlk_mmb_push_rx_data_buffer_to_ring) */
++static void wave600_dma_give_rx_bufs(struct wave600_dev *wdev)
++{
++	struct wave600_dma *dma = &wdev->dma;
++	u32 i;
++
++	if (!wdev->gen6b || (wdev->dcdp_port && wdev->dcdp_port->active) || !dma->rx_bufs)
++		return;
++	for (i = 0; i < dma->rx_buf_num; i++) {
++		struct wave600_host_dsc hd = {};
++
++		hd.bd_index = cpu_to_le32(i);
++		hd.payload_addr = cpu_to_le32((u32)dma->rx_bufs[i].dma & ~7);
++		hd.info3 = cpu_to_le32(FIELD_PREP(W600_TX_LENGTH, dma->rx_bufs[i].size) |
++				       FIELD_PREP(W600_TX_OFFSET, (u32)dma->rx_bufs[i].dma & 7));
++		wave600_dma_ring_push(dma, &dma->rx, &hd);
++	}
++	dev_info(wdev->dev, "%u receive buffers given through the RX ring\n", dma->rx_buf_num);
++}
++
+ int wave600_dma_post_rx_pool(struct wave600_dev *wdev)
+ {
+ 	struct wave600_dma *dma = &wdev->dma;
+@@ -1384,6 +1411,12 @@ int wave600_dma_post_rx_pool(struct wave600_dev *wdev)
+ 	dma->rx_buf_num = dma->rd_pool_num;
+ 	if (wdev->gen6b && wdev->dcdp_port && wdev->dcdp_port->active)
+ 		dma->rx_buf_num = 0;
++	/*
++	 * gen6b without DirectConnect: the firmware takes its data buffers from the RX ring, as the stock driver gives them
++	 * (_mtlk_mmb_push_rx_data_buffer_to_ring), so no more than the ring holds. 20480 would be about 35 MB.
++	 */
++	else if (wdev->gen6b && dma->rx.size)
++		dma->rx_buf_num = min(dma->rd_pool_num, dma->rx.size - 1);
+ 
+ 	dma->rx_bufs = kcalloc(dma->rx_buf_num, sizeof(*dma->rx_bufs), GFP_KERNEL);
+ 	dma->mgmt_bufs = kcalloc(dma->rd_mgmt_num, sizeof(*dma->mgmt_bufs), GFP_KERNEL);
+@@ -1771,6 +1804,7 @@ int wave600_dma_data_path_start(struct wave600_dev *wdev)
+ 
+ 	dma->data_path_ready = true;
+ 	dev_info(wdev->dev, "data path initialized (DATA_PATH_INIT confirmed)\n");
++	wave600_dma_give_rx_bufs(wdev);
+ 	return 0;
+ }
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h
+index c396a83..bc59d4d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h
+@@ -46,6 +46,13 @@
+ #define WAVE600_GEN6B_UM_SET_AP_BEACON_INFO_REQ	0x047b
+ #define WAVE600_GEN6B_MC_SET_AP_BEACON_INFO_CFM	0x147b
+ 
++/*
++ * Message slots in the shared memory: sizeof(SHRAM_MAN_MSG), sizeof(SHRAM_IND_MSG) and sizeof(SHRAM_DBG_MSG), as in the stock
++ * mtlk.ko. They cannot be derived from the addresses, as on gen6: here the debug slots lie between the two management areas.
++ */
++#define WAVE600_GEN6B_MAN_SLOT			624
++#define WAVE600_GEN6B_DBG_SLOT			528
++
+ struct wave600_dev;
+ struct wave600_radio;
+ int wave600_gen6b_adapt_req(struct wave600_dev *wdev, u16 logical_id,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+index edadab4..9f7168f 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -76,6 +76,12 @@ static bool wave600_ipc_dbg_cfm_poll(struct wave600_dev *wdev)
+ 	return true;
+ }
+ 
++/* Tell the firmware that a descriptor was added to the Request FIFO */
++static void wave600_ipc_ring_doorbell(struct wave600_dev *wdev)
++{
++	wave600_write32(wdev, wdev->gen6b ? WAVE600_GEN6B_MBOX_ADD : WAVE600_MAC_GEN_NPU2UPI_SET, 1);
++}
++
+ /*
+  * Consume completed messages from the Indication FIFO.
+  * Serialized by ind_lock so both the IPC tasklet and NAPI poll can drain it.
+@@ -89,6 +95,9 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&ipc->ind_lock, flags);
++	if (wdev->gen6b)
++		max_to_process = min_t(u32, max_to_process,
++				       wave600_read32(wdev, WAVE600_GEN6B_MBOX_COUNT));
+ 	while (processed < max_to_process) {
+ 		u32 descr, type, idx, radio, vap;
+ 
+@@ -389,7 +398,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			mmiowb();
+ 
+ 			/* Ring doorbell */
+-			wave600_write32(wdev, WAVE600_MAC_GEN_NPU2UPI_SET, 0x1);
++			wave600_ipc_ring_doorbell(wdev);
+ 			mmiowb();
+ 			spin_unlock(&ipc->lock);
+ 		} else if (type == WAVE600_MSG_TYPE_DBG_IND) {
+@@ -471,7 +480,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			if (ipc->req_idx >= ipc->req_num)
+ 				ipc->req_idx = 0;
+ 			mmiowb();
+-			wave600_write32(wdev, WAVE600_MAC_GEN_NPU2UPI_SET, 0x1);
++			wave600_ipc_ring_doorbell(wdev);
+ 			mmiowb();
+ 			spin_unlock(&ipc->lock);
+ 		} else if (type == WAVE600_MSG_TYPE_DAT_LOGGER_IND) {
+@@ -522,13 +531,18 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			if (ipc->req_idx >= ipc->req_num)
+ 				ipc->req_idx = 0;
+ 			mmiowb();
+-			wave600_write32(wdev, WAVE600_MAC_GEN_NPU2UPI_SET, 0x1);
++			wave600_ipc_ring_doorbell(wdev);
+ 			mmiowb();
+ 			spin_unlock(&ipc->lock);
+ 		} else {
+ 			dev_dbg(wdev->dev, "unhandled descriptor type %u, index %u\n", type, idx);
+ 		}
+ 	}
++	/* The interrupt stays active until what was read is subtracted */
++	if (wdev->gen6b && processed) {
++		wave600_write32(wdev, WAVE600_GEN6B_MBOX_SUB, processed);
++		mmiowb();
++	}
+ 	spin_unlock_irqrestore(&ipc->ind_lock, flags);
+ 
+ 	return processed;
+@@ -603,7 +617,7 @@ static void wave600_ipc_tasklet_fn(struct tasklet_struct *t)
+ 
+ 	/* Re-enable host interrupts (vendor single-IRQ legacy mask MTLK_IRQ_ALL) */
+ 	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK,
+-			WAVE600_IRQ_ALL & ~wdev->dma.dc_irq_suppress);
++			wave600_irq_all(wdev) & ~wdev->dma.dc_irq_suppress);
+ 	mmiowb();
+ }
+ 
+@@ -653,7 +667,7 @@ irqreturn_t wave600_ipc_isr(int irq, void *dev_id)
+ 	ipc->isr_total++;
+ 	ipc->irq_status |= status;
+ 
+-	if (!(status & WAVE600_IRQ_ALL)) {
++	if (!(status & wave600_irq_all(wdev))) {
+ 		ipc->isr_spurious++;
+ 
+ 		/*
+@@ -681,7 +695,7 @@ irqreturn_t wave600_ipc_isr(int irq, void *dev_id)
+ 				ipc->isr_spurious, status, vec, wdt);
+ 		}
+ 
+-		wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, WAVE600_IRQ_ALL);
++		wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, wave600_irq_all(wdev));
+ 		mmiowb();
+ 		return IRQ_NONE;
+ 	}
+@@ -771,7 +785,7 @@ static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 r
+ 	mmiowb();
+ 
+ 	/* Ring doorbell to notify ARC coprocessor */
+-	wave600_write32(wdev, WAVE600_MAC_GEN_NPU2UPI_SET, 0x1);
++	wave600_ipc_ring_doorbell(wdev);
+ 	mmiowb();
+ 
+ 	spin_unlock_irqrestore(&ipc->lock, flags);
+@@ -946,6 +960,13 @@ int wave600_ipc_init(struct wave600_dev *wdev)
+ 	else
+ 		ipc->dbg_req_slot_size = ipc->dbg_ind_slot_size;
+ 
++	if (wdev->gen6b) {
++		ipc->man_req_slot_size = WAVE600_GEN6B_MAN_SLOT;
++		ipc->man_ind_slot_size = WAVE600_GEN6B_MAN_SLOT;
++		ipc->dbg_req_slot_size = WAVE600_GEN6B_DBG_SLOT;
++		ipc->dbg_ind_slot_size = WAVE600_GEN6B_DBG_SLOT;
++	}
++
+ 	dev_info(wdev->dev, "CHI FIFO: Req=0x%08x (%u elements), Ind=0x%08x (%u elements)\n",
+ 		 ipc->req_offset, ipc->req_num, ipc->ind_offset, ipc->ind_num);
+ 	dev_info(wdev->dev, "CHI MAN: Req=0x%08x (%u elements, stride %u B), Ind=0x%08x (%u elements, stride %u B)\n",
+@@ -1031,13 +1052,13 @@ int wave600_ipc_init(struct wave600_dev *wdev)
+ 	mmiowb();
+ 
+ 	/* Unmask host interrupts in MAC (vendor single-IRQ legacy mask MTLK_IRQ_ALL) */
+-	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, WAVE600_IRQ_ALL);
++	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, wave600_irq_all(wdev));
+ 	mmiowb();
+ 	(void)wave600_read32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK);
+ 	ipc->irq_enabled = true;
+ 
+ 	dev_info(wdev->dev, "Mailbox IPC initialized on IRQ %d (host IRQ mask 0x%08x)\n",
+-		 wdev->pdev->irq, (u32)WAVE600_IRQ_ALL);
++		 wdev->pdev->irq, wave600_irq_all(wdev));
+ 
+ 	/* Read back interrupt registers for verification */
+ 	dev_info(wdev->dev, "IRQ config: IRQ %d, MSI_ENA=0x%08x, LEGACY_ENA=0x%08x, HOST_IRQ_MASK=0x%08x, INTR_VEC=0x%08x, AMBA_ORDR_WDT_INT=0x%08x\n",
+@@ -1127,7 +1148,7 @@ int wave600_ipc_dbg_cmd(struct wave600_dev *wdev, u16 req_id, u16 cfm_id,
+ 		ipc->req_idx = 0;
+ 	mmiowb();
+ 
+-	wave600_write32(wdev, WAVE600_MAC_GEN_NPU2UPI_SET, 0x1);
++	wave600_ipc_ring_doorbell(wdev);
+ 	mmiowb();
+ 
+ 	spin_unlock_irqrestore(&ipc->lock, flags);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 37ab045..2a0f904 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -257,7 +257,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 	 */
+ 	wave600_write32(wdev, WAVE600_SOC_PCIE_LEGACY_INT_ENA, 0x1);
+ 	wave600_write32(wdev, WAVE600_MAC_GEN_PHI_IRQ_CLEAR, 0x1);
+-	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, WAVE600_IRQ_ALL);
++	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, wave600_irq_all(wdev));
+ 	mmiowb();
+ 	(void)wave600_read32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK);
+ 	wdev->ipc.irq_enabled = true;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_regs.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_regs.h
+index d12bcad..3a9115e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_regs.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_regs.h
+@@ -174,6 +174,14 @@
+ #define WAVE600_MAC_GEN_PHI_IRQ         (WAVE600_MAC_GEN_BASE + 0xB4)
+ #define WAVE600_MAC_GEN_PHI_IRQ_CLEAR   (WAVE600_MAC_GEN_BASE + 0xBC)
+ #define WAVE600_MAC_GEN_NPU2UPI_SET     (WAVE600_MAC_GEN_BASE + 0xC8) /* Doorbell to FW */
++/*
++ * Mailbox of the gen6b firmware (WAV600 B0): counters, like those of the data rings. The host adds 1 for each descriptor
++ * it posts and subtracts what it has read. The doorbell above is not used any more (stock mtlk.ko, ugw_8.4.2
++ * HOST_IF_ACC_HOST_MAC_MAILBOX_ACCUM_ADD, MAC_HOST_MAILBOX_ACCUM_SUB and _COUNT).
++ */
++#define WAVE600_GEN6B_MBOX_ADD		0x002570e8
++#define WAVE600_GEN6B_MBOX_SUB		0x00257114
++#define WAVE600_GEN6B_MBOX_COUNT	0x0025713c
+ #define WAVE600_MAC_GEN_NPU2UPI_CLEAR   (WAVE600_MAC_GEN_BASE + 0xCC)
+ #define WAVE600_MAC_GEN_SPARE_CONFIG_D2A (WAVE600_MAC_GEN_BASE + 0x178)
+ #define WAVE600_MAC_GEN_PHY_BAND_CONFIG (WAVE600_MAC_GEN_BASE + 0x1FC)

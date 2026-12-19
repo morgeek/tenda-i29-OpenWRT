@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree of the debug RAM test image: the factory-layout one (every flash partition read-only), plus a ramoops
+ * area in the last MiB of the RAM, where the previous start's console and crash report survive a warm restart.
+ * 0x27f00000 is physical 0x07f00000 for U-Boot: above U-Boot's own code, heap and stack (0x05a00000..0x06100000) and
+ * above everything the RAM trial loads (image at 0x04000000, kernel from 0x00020000). Tenda's kernel uses this memory:
+ * the log survives only if nothing but U-Boot runs between the two starts (ESC at U-Boot's prompt, docs/UART_RAM_BOOT.md).
+ */
+#include "grx500_tenda_i29.dts"
+
+&{/reserved-memory} {
+	ramoops@27f00000 {
+		compatible = "ramoops";
+		reg = <0x27f00000 0x100000>;
+		record-size = <0x20000>;	/* crash reports: 4 of 128 KiB */
+		console-size = <0x60000>;	/* the console of the previous start */
+		ecc-size = <16>;		/* says if U-Boot or the memory set-up changed the area */
+		no-map;
+	};
+};

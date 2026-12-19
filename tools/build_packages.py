@@ -18,9 +18,9 @@ import re
 import shutil
 import struct
 import sys
+import gzip
 import tarfile
 import tempfile
-import time
 from typing import Dict, List, Optional, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,10 +34,14 @@ import minify_pro  # noqa: E402
 EXEC_PATHS = {
     "etc/init.d/i29prod",
     "etc/init.d/i29-rollback",
+    "etc/init.d/i29-https-guard",
+    "etc/uci-defaults/99-i29-pro-init",
     "etc/rc.button/reset",
     "usr/libexec/i29-rdns.sh",
     "usr/libexec/rpcd/i29pro",
     "usr/sbin/i29prod",
+    "usr/sbin/i29-mqttd",
+    "etc/init.d/i29-mqttd",
     "usr/sbin/i29-health-guard.sh",
     "www/cgi-bin/metrics",
     "www/cgi-bin/status.json",
@@ -56,7 +60,10 @@ def detect_version(c_path: str) -> str:
 
 
 def verify_mips32_be_elf(path: str) -> None:
-    data = open(path, "rb").read()
+    verify_mips32_be_elf_bytes(open(path, "rb").read(), path)
+
+
+def verify_mips32_be_elf_bytes(data: bytes, path: str) -> None:
     if len(data) < 40 or data[:4] != b"\x7fELF":
         raise ValueError(f"{path}: not an ELF binary")
     if data[4] != 1 or data[5] != 2:
@@ -69,13 +76,106 @@ def verify_mips32_be_elf(path: str) -> None:
         raise ValueError(f"{path}: MIPS16 ASE bit is set in e_flags=0x{e_flags:08x}")
 
 
+DEFAULT_SOURCE_DATE_EPOCH = 1735689600  # 2025-01-01T00:00:00Z
+
+
+def verify_ca_bundle_pem(pem: bytes) -> None:
+    """A CA bundle must be PEM certificates only: enough roots, balanced markers, no key material."""
+    text = pem.decode("utf-8")  # raises on binary input; comments carry UTF-8 CA names
+    begins = text.count("-----BEGIN CERTIFICATE-----")
+    ends = text.count("-----END CERTIFICATE-----")
+    if begins < 100 or begins != ends:
+        raise ValueError(f"CA bundle looks wrong: {begins} BEGIN / {ends} END certificate markers")
+    if "PRIVATE KEY" in text:
+        raise ValueError("CA bundle contains private key material")
+
+
+def parse_lib_spec(spec: str) -> Dict[str, str]:
+    """Parse "key=value,key=value" for --lib-ipk; desc may not contain commas."""
+    fields: Dict[str, str] = {}
+    for part in spec.split(","):
+        if "=" not in part:
+            raise ValueError(f"bad --lib-ipk field {part!r} in {spec!r}")
+        k, v = part.split("=", 1)
+        fields[k.strip()] = v.strip()
+    for k in ("package", "version", "soname", "lib"):
+        if not fields.get(k):
+            raise ValueError(f"--lib-ipk needs {k}=: {spec!r}")
+    real = os.path.basename(fields["lib"])
+    if not real.startswith(fields["soname"]):
+        raise ValueError(f"{real} is not a {fields['soname']} file")
+    return fields
+
+
+def build_lib_ipk(f: Dict[str, str], out_dir: str, mtime: int) -> str:
+    """usr/lib/<real file> plus the SONAME link, as the stock OpenWrt library packages lay it out."""
+    verify_mips32_be_elf(f["lib"])
+    real = os.path.basename(f["lib"])
+    links = [] if real == f["soname"] else [(f"usr/lib/{f['soname']}", real)]
+    out = os.path.join(out_dir, f"{f['package']}_{f['version']}_mips_mips32.ipk")
+    _write_ipk(
+        out,
+        {
+            "Package": f["package"],
+            "Version": f["version"],
+            "Depends": f.get("depends", "libc").replace("+", ", "),  # "+" separates deps in a spec
+            "License": f.get("license", "see upstream"),
+            "Section": "libs",
+            "Priority": "optional",
+            "Architecture": "mips_mips32",
+            "Maintainer": "tenda-i29-OpenWRT",
+            "Description": f.get("desc", f"{f['soname']} rebuilt zero-MIPS16, same SONAME and ABI as stock"),
+        },
+        [(f"usr/lib/{real}", open(f["lib"], "rb").read(), 0o755)],
+        mtime,
+        symlinks=links,
+    )
+    return out
+
+
+BUSYBOX_STOCK_FILES = (
+    # Files of the stock busybox 1.30.1-5 package that are not applet links (factory image
+    # busybox.list). They are kept byte-identical: opkg removes files an upgrade no longer ships.
+    ("etc/init.d/cron", 0o755),
+    ("etc/init.d/sysntpd", 0o755),
+    ("etc/init.d/telnet", 0o755),  # stock: not enabled (no rc.d link)
+    ("lib/upgrade/keep.d/busybox", 0o644),
+    ("usr/sbin/ntpd-hotplug", 0o755),
+)
+
+
+def busybox_payload(binary: bytes) -> Tuple[List[Tuple[str, bytes, int]], List[Tuple[str, str]]]:
+    """bin/busybox, the stock package's scripts, and one relative link per stock applet."""
+    files: List[Tuple[str, bytes, int]] = [("bin/busybox", binary, 0o755)]
+    src = os.path.join(REPO_ROOT, "src", "busybox", "files")
+    for rel, mode in BUSYBOX_STOCK_FILES:
+        files.append((rel, open(os.path.join(src, rel), "rb").read(), mode))
+    links: List[Tuple[str, str]] = []
+    for line in open(os.path.join(SCRIPT_DIR, "busybox_stock_applets.txt"), encoding="utf-8"):
+        rel = line.strip()
+        if not rel or rel.startswith("#"):
+            continue
+        target = os.path.relpath("bin/busybox", os.path.dirname(rel)).replace(os.sep, "/")
+        links.append((rel, target))
+    return files, links
+
+
+def _gzip_fixed(raw: bytes, mtime: int) -> bytes:
+    """gzip with a fixed header mtime: tarfile's "w:gz" stores the current time in the gzip
+    header, so two builds of the same sources never produced byte-identical packages."""
+    out = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=mtime) as gz:
+        gz.write(raw)
+    return out.getvalue()
+
+
 def _tar_gz_bytes(
     entries: List[Tuple[str, bytes, int]],
     mtime: int,
     symlinks: Optional[List[Tuple[str, str]]] = None,
 ) -> bytes:
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         seen_dirs = set()
 
         def ensure_parent_dirs(arc_path: str) -> None:
@@ -122,7 +222,7 @@ def _tar_gz_bytes(
             ti.gname = "root"
             ti.mtime = mtime
             tf.addfile(ti)
-    return buf.getvalue()
+    return _gzip_fixed(buf.getvalue(), mtime)
 
 
 def _write_ipk(
@@ -149,7 +249,7 @@ def _write_ipk(
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         for name, blob in (
             ("./debian-binary", deb_bin),
             ("./data.tar.gz", data_tgz),
@@ -166,7 +266,7 @@ def _write_ipk(
             ti.mtime = mtime
             tf.addfile(ti, io.BytesIO(blob))
 
-    raw = buf.getvalue()
+    raw = _gzip_fixed(buf.getvalue(), mtime)
     with open(out_path, "wb") as fh:
         fh.write(raw)
     return len(raw)
@@ -231,7 +331,7 @@ for ipk in "$HERE"/*.ipk; do
 	tar -xzOf "$ipk" ./data.tar.gz | tar -xz -C /
 done
 
-for p in /usr/sbin/i29prod /usr/sbin/i29acme /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
+for p in /usr/sbin/i29prod /usr/sbin/i29-mqttd /etc/init.d/i29-mqttd /usr/sbin/i29acme /usr/sbin/i29-health-guard.sh /etc/init.d/i29prod /etc/init.d/i29-rollback /etc/rc.button/reset /usr/libexec/i29-rdns.sh /usr/libexec/rpcd/i29pro /www/cgi-bin/metrics /www/cgi-bin/status.json; do
 	[ -f "$p" ] && chmod 755 "$p"
 done
 
@@ -244,6 +344,8 @@ killall -9 rpcd 2>/dev/null || true
 [ -x /etc/init.d/i29-rollback ] && /etc/init.d/i29-rollback enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod enable 2>/dev/null || true
 [ -x /etc/init.d/i29prod ] && /etc/init.d/i29prod start 2>/dev/null || true
+[ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd enable 2>/dev/null || true
+[ -x /etc/init.d/i29-mqttd ] && /etc/init.d/i29-mqttd restart 2>/dev/null || true
 
 sleep 2
 echo "=== Post-upgrade verification ==="
@@ -266,7 +368,7 @@ def build_upgrade_bundle(
     entries.append(("i29-pro-upgrade/upgrade.sh", UPGRADE_SH.encode("utf-8"), 0o755))
 
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.USTAR_FORMAT, compresslevel=9) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
         for arc, data, mode in sorted(entries, key=lambda x: x[0]):
             ti = tarfile.TarInfo(arc)
             ti.type = tarfile.REGTYPE
@@ -278,7 +380,7 @@ def build_upgrade_bundle(
             ti.gname = "root"
             ti.mtime = mtime
             tf.addfile(ti, io.BytesIO(data))
-    raw = buf.getvalue()
+    raw = _gzip_fixed(buf.getvalue(), mtime)
     with open(out_path, "wb") as fh:
         fh.write(raw)
     return len(raw)
@@ -295,21 +397,32 @@ def main() -> int:
     ap.add_argument("--dropbear-bin", default="", help="Compiled Dropbear multi-call MIPS32-BE binary")
     ap.add_argument("--dropbear-version", default="2026.95-1", help="Dropbear .ipk package version")
     ap.add_argument("--dropbear-only", action="store_true", help="Build only dropbear .ipk (requires --dropbear-bin)")
-    ap.add_argument("--ustream-ssl-so", default="", help="Compiled libustream-ssl.so (mbedtls 3.6 LTS) MIPS32-BE shared library")
-    ap.add_argument("--ustream-version", default="3.6.8-1", help="libustream-mbedtls .ipk package version")
-    ap.add_argument("--ustream-only", action="store_true", help="Build only libustream-mbedtls .ipk (requires --ustream-ssl-so)")
     ap.add_argument("--dnsmasq-bin", default="", help="Compiled dnsmasq MIPS32-BE binary")
     ap.add_argument("--dnsmasq-version", default="2.90-1", help="dnsmasq .ipk package version")
     ap.add_argument("--dnsmasq-only", action="store_true", help="Build only dnsmasq .ipk (requires --dnsmasq-bin)")
     ap.add_argument("--iperf3-bin", default="", help="Compiled iperf3 MIPS32-BE binary")
     ap.add_argument("--iperf3-version", default="3.17.1-1", help="iperf3 .ipk package version")
     ap.add_argument("--iperf3-only", action="store_true", help="Build only iperf3 .ipk (requires --iperf3-bin)")
+    ap.add_argument("--busybox-bin", default="", help="Compiled BusyBox MIPS32-BE binary (all stock applets, see tools/busybox_config.py)")
+    ap.add_argument("--busybox-version", default="1.36.1-1", help="busybox .ipk package version")
+    ap.add_argument("--busybox-only", action="store_true", help="Build only busybox .ipk (requires --busybox-bin)")
+    ap.add_argument(
+        "--lib-ipk", action="append", default=[], metavar="SPEC",
+        help="Same-SONAME library package, repeatable: package=zlib,version=1.3.2-1,depends=libc,"
+             "soname=libz.so.1,lib=/path/libz.so.1.3.2[,desc=...]. Builds only these packages.",
+    )
+    ap.add_argument("--ca-bundle-pem", default="", help="Mozilla CA bundle (curl.se cacert-YYYY-MM-DD.pem, hash-checked by the caller)")
+    ap.add_argument("--ca-bundle-version", default="20261203-1", help="ca-bundle .ipk package version")
+    ap.add_argument("--ca-bundle-only", action="store_true", help="Build only ca-bundle .ipk (requires --ca-bundle-pem)")
     ap.add_argument("--use-esbuild", action="store_true", help="Allow npx esbuild when minifying /www/pro/")
     ap.add_argument("--no-daemon", action="store_true", help="Skip i29prod_*.ipk even if --bin exists")
+    ap.add_argument("--mqttd-bin", default="", help="Static i29-mqttd MIPS32-BE binary (tools/build_mqttd_stock.sh)")
     args = ap.parse_args()
 
     ver = args.version or detect_version(os.path.join(REPO_ROOT, "src", "i29prod", "i29prod.c"))
-    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))
+    # Fixed default timestamp: the same binary always gives a byte-identical package, so a
+    # committed .ipk can be checked against a CI rebuild. SOURCE_DATE_EPOCH still overrides.
+    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", DEFAULT_SOURCE_DATE_EPOCH))
     os.makedirs(args.out_dir, exist_ok=True)
     built_ipks: List[str] = []
 
@@ -355,42 +468,14 @@ def main() -> int:
     elif args.dropbear_only:
         raise ValueError("--dropbear-only requires --dropbear-bin")
 
-    if args.ustream_ssl_so:
-        if not os.path.isfile(args.ustream_ssl_so):
-            raise FileNotFoundError(f"libustream-ssl.so not found: {args.ustream_ssl_so}")
-        verify_mips32_be_elf(args.ustream_ssl_so)
-        us_ipk = os.path.join(args.out_dir, f"libustream-mbedtls20150806_{args.ustream_version}_mips_mips32.ipk")
-        sz_us = _write_ipk(
-            us_ipk,
-            {
-                "Package": "libustream-mbedtls20150806",
-                "Version": args.ustream_version,
-                "Depends": "libc, libubox",
-                "Provides": "libustream-ssl",
-                "License": "ISC",
-                "Section": "libs",
-                "Priority": "optional",
-                "Architecture": "mips_mips32",
-                "Maintainer": "tenda-i29-OpenWRT",
-                "Description": "ustream SSL library (OpenWrt 19.07.1 ABI) statically linked against mbedtls 3.6 LTS (TLS 1.3 + 1.2)",
-            },
-            [("lib/libustream-ssl.so", open(args.ustream_ssl_so, "rb").read(), 0o644)],
-            mtime,
-        )
-        print(f"Built {us_ipk} ({sz_us:,} B)")
-        if args.ustream_only:
-            return 0
-    elif args.ustream_only:
-        raise ValueError("--ustream-only requires --ustream-ssl-so")
-
     if args.dnsmasq_bin:
         import glob as _glob
         if not os.path.isfile(args.dnsmasq_bin):
             raise FileNotFoundError(f"dnsmasq binary not found: {args.dnsmasq_bin}")
         verify_mips32_be_elf(args.dnsmasq_bin)
-        base_ipks = sorted(_glob.glob(os.path.join(REPO_ROOT, "packages", "dnsmasq_*.ipk")))
+        base_ipks = sorted(_glob.glob(os.path.join(REPO_ROOT, "packages", "optional", "dnsmasq_*.ipk")))
         if not base_ipks:
-            raise FileNotFoundError("Base dnsmasq_*.ipk template not found under packages/")
+            raise FileNotFoundError("Base dnsmasq_*.ipk template not found under packages/optional/")
         dm_files: List[Tuple[str, bytes, int]] = []
         dm_links: List[Tuple[str, str]] = []
         with tarfile.open(base_ipks[0], "r:*") as tf:
@@ -438,6 +523,42 @@ def main() -> int:
     elif args.dnsmasq_only:
         raise ValueError("--dnsmasq-only requires --dnsmasq-bin")
 
+    if args.lib_ipk:
+        for spec in args.lib_ipk:
+            out = build_lib_ipk(parse_lib_spec(spec), args.out_dir, mtime)
+            print(f"Built {out} ({os.path.getsize(out):,} B)")
+        return 0
+
+    if args.busybox_bin:
+        if not os.path.isfile(args.busybox_bin):
+            raise FileNotFoundError(f"BusyBox binary not found: {args.busybox_bin}")
+        verify_mips32_be_elf(args.busybox_bin)
+        bb_files, bb_links = busybox_payload(open(args.busybox_bin, "rb").read())
+        bb_ipk = os.path.join(args.out_dir, f"busybox_{args.busybox_version}_mips_mips32.ipk")
+        sz_bb = _write_ipk(
+            bb_ipk,
+            {
+                "Package": "busybox",
+                "Version": args.busybox_version,
+                "Depends": "libc, jsonfilter",
+                "License": "GPL-2.0",
+                "Section": "base",
+                "Essential": "yes",
+                "Priority": "required",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "BusyBox (OpenWrt 24.10 patch set) with every applet of the stock i29 1.30.1 build, zero-MIPS16",
+            },
+            bb_files,
+            mtime,
+            symlinks=bb_links,
+        )
+        print(f"Built {bb_ipk} ({sz_bb:,} B, {len(bb_links)} applet links)")
+        if args.busybox_only:
+            return 0
+    elif args.busybox_only:
+        raise ValueError("--busybox-only requires --busybox-bin")
+
     if args.iperf3_bin:
         if not os.path.isfile(args.iperf3_bin):
             raise FileNotFoundError(f"iperf3 binary not found: {args.iperf3_bin}")
@@ -464,6 +585,33 @@ def main() -> int:
             return 0
     elif args.iperf3_only:
         raise ValueError("--iperf3-only requires --iperf3-bin")
+
+    if args.ca_bundle_pem:
+        pem = open(args.ca_bundle_pem, "rb").read()
+        verify_ca_bundle_pem(pem)
+        ca_ipk = os.path.join(args.out_dir, f"ca-bundle_{args.ca_bundle_version}_all.ipk")
+        sz_ca = _write_ipk(
+            ca_ipk,
+            {
+                "Package": "ca-bundle",
+                "Version": args.ca_bundle_version,
+                "Depends": "libc",
+                "License": "MPL-2.0",
+                "Section": "base",
+                "Priority": "optional",
+                "Architecture": "all",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "Mozilla root CA bundle (curl.se extract) replacing the 2019 stock ca-bundle on Tenda i29 V1.0",
+            },
+            [("etc/ssl/certs/ca-certificates.crt", pem, 0o644)],
+            mtime,
+            symlinks=[("etc/ssl/cert.pem", "certs/ca-certificates.crt")],
+        )
+        print(f"Built {ca_ipk} ({sz_ca:,} B)")
+        if args.ca_bundle_only:
+            return 0
+    elif args.ca_bundle_only:
+        raise ValueError("--ca-bundle-only requires --ca-bundle-pem")
 
     acme_src = args.acme_bin or os.path.join(REPO_ROOT, "src", "acme", "i29acme")
     if args.acme_only and not args.acme_bin:
@@ -520,6 +668,40 @@ def main() -> int:
         print(f"Built {daemon_ipk} ({sz:,} B)")
     else:
         print(f"Skipping i29prod .ipk (--bin not present at {args.bin})")
+
+    if args.mqttd_bin:
+        if not os.path.isfile(args.mqttd_bin):
+            raise FileNotFoundError(f"i29-mqttd binary not found: {args.mqttd_bin}")
+        verify_mips32_be_elf(args.mqttd_bin)
+        mq_ver = "1.0.0"
+        m = re.search(r'#define\s+MQ_VERSION\s+"([^"]+)"',
+                      open(os.path.join(REPO_ROOT, "src", "i29-mqttd", "core.h"), encoding="utf-8").read())
+        if m:
+            mq_ver = m.group(1)
+        mq_ipk = os.path.join(args.out_dir, f"i29-mqttd_{mq_ver}-1_mips_mips32.ipk")
+        mq_init = os.path.join(REPO_ROOT, "research", "kernel-6.12", "mqttd", "files", "i29-mqttd.init")
+        # No /etc/config/i29mqtt in the package: upgrade.sh extracts over /, and rpcd setMqtt creates it (mode 600).
+        sz_mq = _write_ipk(
+            mq_ipk,
+            {
+                "Package": "i29-mqttd",
+                "Version": f"{mq_ver}-1",
+                "Depends": "libc",
+                "License": "GPL-2.0-only",
+                "Section": "net",
+                "Priority": "optional",
+                "Architecture": "mips_mips32",
+                "Maintainer": "tenda-i29-OpenWRT",
+                "Description": "MQTT 5 link from the Tenda i29 to Home Assistant (static, off until set up in /pro/)",
+            },
+            [
+                ("usr/sbin/i29-mqttd", open(args.mqttd_bin, "rb").read(), 0o755),
+                ("etc/init.d/i29-mqttd", open(mq_init, "rb").read(), 0o755),
+            ],
+            mtime,
+        )
+        built_ipks.append(mq_ipk)
+        print(f"Built {mq_ipk} ({sz_mq:,} B)")
 
     luci_ipk = os.path.join(args.out_dir, f"luci-app-i29-pro_{ver}_all.ipk")
     luci_files = collect_luci_files(REPO_ROOT, use_esbuild=args.use_esbuild)

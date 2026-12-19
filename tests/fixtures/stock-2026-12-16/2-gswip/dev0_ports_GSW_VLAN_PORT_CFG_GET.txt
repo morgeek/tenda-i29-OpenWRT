@@ -1,0 +1,217 @@
+$ for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "### port $p"; switch_cli dev=0 GSW_VLAN_PORT_CFG_GET nPortId=$p; done
+### port 0
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 1
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 2
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 3
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 4
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 5
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 6
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 7
+GSW_VLAN_PORT_CFG_GET
+Returned values:
+----------------
+)
+	                                nPortVId:	0
+	                       bVLAN_UnknownDrop:	FALSE
+	                          bVLAN_ReAssign:	FALSE
+	                   eVLAN_MemberViolation:	0
+	                              eAdmitMode:	0
+	                                    bTVM:	FALSE
+### port 8
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 9
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 10
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 11
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 12
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 13
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 14
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.
+### port 15
+GSW_VLAN_PORT_CFG_GET
+ioctl returned with ERROR!
+Command returns with error -1
+
+Command Description:
+--------------------
+Get VLAN Port Configuration. This function returns the VLAN configuration of
+the given Port 'nPortId'.
+
+Parameter:
+----------
+nPortId :
+	Ethernet Port number (zero-based counting). The valid range is
+	hardware dependent. An error code is delivered if the selected port is
+	not available.

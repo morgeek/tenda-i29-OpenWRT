@@ -1,0 +1,128 @@
+name: Build the web stack (uhttpd, rpcd, cgi-io) on a side-by-side library family
+
+# M6 (docs/PACKAGE_MODERNIZATION_M6.md, priority 1): uhttpd, rpcd, their plugins, cgi-io, the
+# LuCI C modules and libustream-ssl rebuilt from OpenWrt 25.12 sources on json-c 0.18 and libubox/
+# libubus/libuci with versioned SONAMEs, next to the frozen stock copies (tools/build_ubus_stack.sh).
+# Gates: tools/ubus_stack.py check (ELF, DT_NEEDED closure, no /rom shadowing, one library family
+# per process), then the router VM test with the swapped package set.
+# packages/luci holds the same .ipk files (swapped 2026-12-15); the build job checks they are
+# byte-identical to a fresh build.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/build_ubus_stack.sh'
+      - 'tools/ubus_stack.py'
+      - 'tools/build_packages.py'
+      - 'src/ubus-stack/**'
+      - 'tests/vm/**'
+      - '.github/workflows/build-ubus-stack.yml'
+
+env:
+  SDK_URL: https://downloads.openwrt.org/releases/19.07.1/targets/malta/be/openwrt-sdk-19.07.1-malta-be_gcc-7.5.0_musl.Linux-x86_64.tar.xz
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake git pkg-config python3 file patch curl \
+            xz-utils bzip2 make ca-certificates
+
+      - name: Cache OpenWrt 19.07.1 malta/be SDK
+        id: cache-sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/openwrt-sdk
+          key: openwrt-sdk-19.07.1-malta-be-v2
+
+      - name: Download and extract OpenWrt SDK
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          curl -fSL "$SDK_URL" -o /tmp/sdk.tar.xz
+          echo "672940e9a664a18c2626760ade736742efa3d48b04d23fea840d467346f53bc4  /tmp/sdk.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sdk.tar.xz -C /tmp/openwrt-sdk --strip-components=1
+          rm -f /tmp/sdk.tar.xz
+
+      - name: Build (pinned sources, zero MIPS16)
+        # Fixed paths (same as the lead's local build): __FILE__ strings end up in the binaries.
+        run: SDK=/tmp/openwrt-sdk WORK=/tmp/ubx sh tools/build_ubus_stack.sh
+
+      - name: Gates (ELF, DT_NEEDED closure, /rom shadowing, TLS, parity, one family per process)
+        run: python3 tools/ubus_stack.py check --root /tmp/ubx/root --packages-dir packages
+
+      - name: Package .ipk
+        run: |
+          python3 tools/ubus_stack.py package --root /tmp/ubx/root --out-dir dist
+          (cd dist && sha256sum *.ipk)
+          {
+            echo "## Web stack (OpenWrt 25.12 sources)"
+            echo
+            echo "| Package | Bytes |"
+            echo "|---|---:|"
+            for f in dist/*.ipk; do echo "| \`$(basename "$f")\` | $(stat -c %s "$f") |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=web stack::$(ls dist/*.ipk | wc -l) packages, $(du -cb dist/*.ipk | tail -1 | cut -f1) B; gates passed"
+          echo "::notice title=web stack sha256::$(cd dist && sha256sum *.ipk | awk '{printf "%s %s / ", substr($1,1,16), $2}')"
+
+      - name: Reproducibility (committed packages/ = this build)
+        run: python3 tools/ubus_stack.py verify-committed --packages-dir packages --built dist
+
+      - name: Upload .ipk artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ubus-stack-ipk
+          path: dist/
+          retention-days: 30
+
+  router-vm:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ubus-stack-ipk
+          path: ${{ runner.temp }}/ubus-stack
+
+      - name: Put this build's web stack into packages/ (this checkout only)
+        run: python3 tools/ubus_stack.py swap --packages-dir packages --new "$RUNNER_TEMP/ubus-stack" --git
+
+      - name: Cross-build i29prod (Docker builder image)
+        run: |
+          docker build -t i29-builder .
+          cid=$(docker create i29-builder)
+          docker cp "$cid:/work/bin/i29prod" "$RUNNER_TEMP/i29prod"
+          docker rm "$cid"
+
+      - name: Path A with the new web stack on an OpenWrt 19.07.1 malta-be virtual router
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-mips
+          python3 -u tests/vm/router_vm_test.py --i29prod "$RUNNER_TEMP/i29prod" \
+            --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-console.log" \
+            --expect-file /lib/libubox.so.20260213 --expect-file /lib/libubus.so.20251202 \
+            --expect-file /usr/lib/libjson-c.so.5 --expect-file /lib/libuci.so.20250120
+
+      - name: Upload VM serial console log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: router-vm-console-ubus-stack
+          path: ${{ runner.temp }}/vm-console.log
+          retention-days: 14

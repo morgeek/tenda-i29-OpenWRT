@@ -1,0 +1,32 @@
+#!/bin/sh /etc/rc.common
+# CPU profile of /pro/ on the Linux 6.12 image (stock: tools/i29-health-guard.sh --hw-only), with the kernel's
+# grx500-cpufreq driver. Same file and same meaning as on the stock system, /etc/i29pro_cpu.profile:
+#   performance   800 MHz
+#   balanced      conservative, 600-800 MHz
+#   eco           conservative, 150-800 MHz
+# Without that file nothing is written: the kernel's default governor (userspace) keeps the clock U-Boot left.
+# i29-thermal holds the CPU at 150 MHz on its own when the processor reaches 115 C.
+# "apply" does the work without rc.common (tests); I29_SYSROOT prefixes /sys, I29_PROFILE replaces the file.
+START=20
+
+apply() {
+	cf=${I29_SYSROOT:-}/sys/devices/system/cpu/cpu0/cpufreq
+	profile=${I29_PROFILE:-/etc/i29pro_cpu.profile}
+	[ -w "$cf/scaling_governor" ] && [ -s "$profile" ] || return 0
+	case "$(head -n 1 "$profile" | tr -d ' \t\r\n')" in
+		performance) gov=performance; min=800000 ;;
+		balanced) gov=conservative; min=600000 ;;
+		eco) gov=conservative; min=150000 ;;
+		*) return 0 ;;
+	esac
+	echo "$gov" > "$cf/scaling_governor"
+	echo "$min" > "$cf/scaling_min_freq"
+	logger -t i29-cpufreq "CPU governor $gov, from $((min / 1000)) MHz" 2>/dev/null
+	return 0
+}
+
+start() {
+	apply
+}
+
+[ "${1:-}" = apply ] && [ -z "${initscript:-}" ] && { apply; exit $?; }

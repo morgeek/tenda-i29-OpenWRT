@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Verdict of one run of run.sh, and the table that compares the drivers.
+
+    python3 verdict.py <console.txt> <wave.log> <name>     # exit 1 on a fault; writes <name>.json next to console.txt
+    python3 verdict.py --table <dir>                       # Markdown table of the <name>.json files of <dir>
+
+A run passes when the scenario reached its end, the simulated client joined the 4 networks, the simulated chip saw no
+wrong message (BAD), the kernel printed no warning, and two access points started.
+"""
+import glob
+import json
+import os
+import re
+import sys
+
+KERNEL_FAULTS = re.compile(r"WARNING:|BUG:|Oops|Call Trace|Kernel panic|UBSAN|list_(add|del) corruption|"
+                           r"Unable to handle|unreferenced object|DMA-API:|INFO: task .* blocked|soft lockup|hung_task")
+NETWORKS = 4
+MEASURES = (("montee_s", "`wifi up` to two access points started", "s", 1),
+            ("modules_B", "modules in memory", "MB", 1e6),
+            ("mem_avant_kB", "memory available before `wifi up`", "MB", 1e3),
+            ("utilise_wifi_kB", "taken by `wifi up`", "MB", 1e3),
+            ("fuite_kB", "change after rename, removal and 3 restarts", "MB", 1e3))
+
+
+def verdict(console, wave, name=""):
+    m = {k: int(v) for k, v in re.findall(r"\b(\w+)=(-?\d+)", " ".join(re.findall(r"MESURE (.*)", console)))}
+    joined = re.findall(r"station: end of the list, (\d+) network", wave)
+    faults = []
+    if "=== FINI" not in console:
+        faults.append("the scenario did not reach its end")
+    if not joined or int(joined[-1]) < NETWORKS:
+        faults.append("the simulated client joined %s network(s) of %d" % (joined[-1] if joined else "no", NETWORKS))
+    bad = [line for line in wave.splitlines() if "BAD" in line]
+    if bad:
+        faults.append("%d wrong message(s) seen by the simulated chip, first: %s" % (len(bad), bad[0].strip()))
+    warn = [line for line in console.splitlines() if KERNEL_FAULTS.search(line)]
+    if warn:
+        faults.append("%d kernel warning line(s), first: %s" % (len(warn), warn[0].strip()))
+    # The thermal guard must switch antennas with our driver (plan A, patch 0006). MaxLinear's (plan B) answers EBUSY to
+    # its CoC vendor command on 6.12 (2026-12-18, not understood yet), so i29-thermal falls back to the TX power there:
+    # reported in the measures, not a fault.
+    if "=== THERMAL" in console and m.get("antennes_restees", 1) != 0:
+        faults.append("thermal guard: %d radio(s) not back to all antennas when cool" % m.get("antennes_restees", -1))
+    if "=== THERMAL" in console and not name.endswith("B") and m.get("antennes", 0) < 2:
+        faults.append("thermal guard: %d of 2 radios on one antenna when hot" % m.get("antennes", 0))
+    # N5: the addresses the Mac always finds, added by a hotplug script beside netifd (a netifd alias of lan broke plan B)
+    if "n5" in m and m["n5"] < 2:
+        faults.append("N5: %d of the 2 addresses (169.254.29.29, fe80::29) on br-lan" % m["n5"])
+    if m.get("ap_enabled", 0) < 2:
+        faults.append("%d access point(s) started of 2 radios" % m.get("ap_enabled", 0))
+    return {"ok": not faults, "faults": faults, "measures": m, "joined": int(joined[-1]) if joined else 0}
+
+
+def table(directory):
+    runs = {os.path.basename(p)[:-5]: json.load(open(p)) for p in sorted(glob.glob(os.path.join(directory, "*.json")))}
+    names = list(runs)
+    print("| Measure (simulated chip, 128 MB, one CPU) | " + " | ".join(names) + " |")
+    print("|---|" + "---:|" * len(names))
+    print("| Verdict | " + " | ".join("pass" if r["ok"] else "**FAIL**" for r in runs.values()) + " |")
+    print("| Networks joined by the client | " + " | ".join(str(r["joined"]) for r in runs.values()) + " |")
+    for key, label, unit, div in MEASURES:
+        cells = []
+        for r in runs.values():
+            v = r["measures"].get(key)
+            cells.append("—" if v is None else ("%d %s" % (v, unit) if div == 1 else "%.2f %s" % (v / div, unit)))
+        print("| %s | %s |" % (label, " | ".join(cells)))
+
+
+def main():
+    if sys.argv[1] == "--table":
+        table(sys.argv[2])
+        return 0
+    console = open(sys.argv[1], encoding="utf-8", errors="replace").read().replace("\r", "")
+    wave = open(sys.argv[2], encoding="utf-8", errors="replace").read() if os.path.exists(sys.argv[2]) else ""
+    v = verdict(console, wave, sys.argv[3])
+    with open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), sys.argv[3] + ".json"), "w") as fh:
+        json.dump(v, fh, indent=1)
+    print("%s: %s" % (sys.argv[3], "pass" if v["ok"] else "FAIL"))
+    for f in v["faults"]:
+        print("  - " + f)
+    print("  " + " ".join("%s=%s" % kv for kv in sorted(v["measures"].items())))
+    return 0 if v["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

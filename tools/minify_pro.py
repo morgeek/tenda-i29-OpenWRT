@@ -2,8 +2,8 @@
 """Safe static asset minifier for luci-app-i29-pro/www/pro/.
 
 Uses `esbuild` (when installed on PATH or `--use-esbuild` via `npx --yes esbuild`)
-for full JS/CSS AST minification, falling back cleanly to the zero-dependency
-Python minifier. Always validates generated JS via `node --check`.
+for full JS/CSS AST minification. The Python fallback minifies CSS and copies JS
+and HTML unchanged. Always validates generated JS via `node --check`.
 """
 
 import argparse
@@ -14,6 +14,10 @@ import shutil
 import subprocess
 import sys
 from typing import Optional
+
+# Pinned: `npx --yes esbuild` would otherwise fetch and run whatever version is latest
+# on npm at build time (supply chain). Keep in sync with build-firmware.yml.
+ESBUILD_VERSION = "0.28.2"
 
 
 def minify_css(txt: str) -> str:
@@ -32,22 +36,12 @@ def minify_html(txt: str) -> str:
     return txt.strip() + "\n"
 
 
-def minify_js(txt: str) -> str:
-    out = []
-    for line in txt.splitlines():
-        s = line.strip()
-        if not s or s.startswith("//"):
-            continue
-        out.append(s)
-    return "\n".join(out) + "\n"
-
-
 def run_esbuild(src_bytes: bytes, loader: str, allow_npx: bool) -> Optional[bytes]:
     esb = shutil.which("esbuild")
     if esb:
         cmd = [esb]
     elif allow_npx and shutil.which("npx"):
-        cmd = ["npx", "--yes", "esbuild"]
+        cmd = ["npx", "--yes", f"esbuild@{ESBUILD_VERSION}"]
     else:
         return None
 
@@ -67,6 +61,8 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
     tot_out = 0
     js_files = []
     esb_used = False
+    fallback_kinds = set()
+    pending_html = []
 
     for name in sorted(os.listdir(src_dir)):
         if name.startswith("."):
@@ -85,17 +81,19 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
                 esb_used = True
             else:
                 out = minify_css(raw.decode("utf-8")).encode("utf-8")
+                fallback_kinds.add("CSS (Python minification)")
             open(dp, "wb").write(out)
         elif name.endswith(".html"):
-            out = minify_html(raw.decode("utf-8")).encode("utf-8")
-            open(dp, "wb").write(out)
+            pending_html.append((dp, raw))
+            continue
         elif name.endswith(".js"):
             eb = run_esbuild(raw, "js", use_esbuild)
             if eb is not None:
                 out = eb
                 esb_used = True
             else:
-                out = minify_js(raw.decode("utf-8")).encode("utf-8")
+                out = raw
+                fallback_kinds.add("JS (copied unchanged)")
             open(dp, "wb").write(out)
             js_files.append(dp)
         elif name.endswith(".json"):
@@ -109,6 +107,15 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
             out = raw
         tot_out += len(out)
 
+    for dp, raw in pending_html:
+        if esb_used:
+            out = minify_html(raw.decode("utf-8")).encode("utf-8")
+        else:
+            out = raw
+            fallback_kinds.add("HTML (copied unchanged)")
+        open(dp, "wb").write(out)
+        tot_out += len(out)
+
     node = shutil.which("node")
     if node:
         for jf in js_files:
@@ -116,8 +123,12 @@ def minify_dir(src_dir: str, dst_dir: str, use_esbuild: bool = False) -> int:
 
     saved = tot_in - tot_out
     pct = (saved * 100.0 / tot_in) if tot_in else 0.0
-    mode = "esbuild" if esb_used else "python-safe"
+    mode = "esbuild" if esb_used else "python fallback"
+    if esb_used and fallback_kinds:
+        mode = "esbuild + fallback"
     print(f"Minified ({mode}) {src_dir} -> {dst_dir}: {tot_in:,} B -> {tot_out:,} B (saved {saved:,} B, {pct:.1f}%)")
+    if fallback_kinds:
+        print("Fallback used: " + ", ".join(sorted(fallback_kinds)))
     return 0
 
 

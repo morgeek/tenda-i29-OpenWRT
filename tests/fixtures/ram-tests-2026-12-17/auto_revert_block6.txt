@@ -1,0 +1,53 @@
+Thu Dec 17 15:28:55 CET 2026
+revert (auto-revert timer)
+  - umount /usr/lib/libz.so.1.2.11
+  - umount /usr/lib/libnl-genl-3.so.200.26.0
+  - umount /usr/lib/libnl-3.so.200.26.0
+  - umount -l /bin/busybox (was busy)
+  - umount -l /usr/sbin/uhttpd (was busy)
+  - umount /usr/libexec/cgi-io
+  - umount -l /usr/lib/uhttpd_ubus.so (was busy)
+  - umount -l /usr/lib/rpcd/luci.so (was busy)
+  - umount -l /usr/lib/rpcd/iwinfo.so (was busy)
+  - umount -l /usr/lib/rpcd/file.so (was busy)
+  - umount /usr/lib/lua/ubus.so
+  - umount /usr/lib/lua/luci/jsonc.so
+  - umount /usr/lib/lua/luci/ip.so
+  - umount /usr/lib/lua/iwinfo.so
+  - umount /usr/lib/libiwinfo.so
+  - umount -l /sbin/rpcd (was busy)
+  - umount -l /lib/libustream-ssl.so (was busy)
+  - umount /bin/uclient-fetch
+  - umount /usr/share/libiwinfo
+  - umount -l /usr/sbin/i29prod (was busy)
+  - umount /usr/share/rpcd/acl.d/luci-app-i29-pro.json
+  - umount /usr/sbin/i29acme
+  - umount /usr/libexec/rpcd/i29pro
+  - umount /www/pro/theme-init.js
+  - umount /www/pro/sw.js
+  - umount /www/pro/style.css
+  - umount /www/pro/manifest.json
+  - umount /www/pro/index.html
+  - umount /www/pro/icon.svg
+  - umount /www/pro/i18n.js
+  - umount /www/pro/app.js
+  - umount -l /etc (was busy)
+  - restart uhttpd (stock files)
+  - restart i29prod (stock files)
+  - restart rpcd (stock files)
+revert done
+Reverted: the router runs its own files again.
+flash: no file of /overlay changed since the trial started
+2026-12-17 15:23:50 start block 6 (libs)
+2026-12-17 15:23:51 block 6 applied
+2026-12-17 15:28:51 revert (auto-revert timer)
+2026-12-17 15:28:54 revert done
+No block applied.
+Nothing to revert.
+10
+0
+3429 3118 14482 14405 14450
+busybox: applet not found
+applets.new
+applets.old
+state

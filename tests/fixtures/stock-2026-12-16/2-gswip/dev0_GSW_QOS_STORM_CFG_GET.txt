@@ -1,0 +1,8 @@
+$ switch_cli dev=0 GSW_QOS_STORM_CFG_GET
+GSW_QOS_STORM_CFG_GET
+Returned values:
+----------------
+	                                nMeterId:	0
+	                              bBroadcast:	FALSE
+	                              bMulticast:	FALSE
+	                         bUnknownUnicast:	FALSE

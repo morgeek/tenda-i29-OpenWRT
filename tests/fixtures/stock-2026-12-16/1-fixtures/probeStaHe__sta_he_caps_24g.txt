@@ -1,0 +1,1 @@
+CTRL: GET_STA_HE_CAPS - STA doesn't have HE elements in assoc req

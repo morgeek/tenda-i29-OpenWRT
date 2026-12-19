@@ -1,0 +1,122 @@
+wifi: wave600: corrections taken over from NexeliaWRT
+
+Nexelia's port (experimental/ax50-linux-7.3, tested on a real AX50), task T42, docs/WAV600_GEN6B_STUDY.md section 10:
+
+- add_station: with the host table full, remove the station from the firmware again (STA_REMOVE, REMOVE_SID) and
+  return -ENOSPC. Before, the firmware kept serving it with no host entry.
+- add_station, get_station: stations of an open SSID are authorized from the start; get_station reports the station
+  flags (authenticated, associated, authorized, WME, MFP) and the 64-bit byte counters.
+- cfg80211_rx_spurious_frame only on AP and P2P GO interfaces.
+
+Compiled in the 6.12 image; run on the fake firmware (mock/) and the simulated chip (iwlwav/vm). Never on hardware.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -46,6 +46,8 @@
+ 	s8 signal;
+ 	s8 signal_avg;
+ 	bool is_authorized;
++	bool is_wme;
++	bool is_mfp;
+ 
+ 	/* Protocol and capability flags */
+ 	bool is_he;
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -371,7 +371,10 @@
+ 							"Class 3 Error: vap=%u addr=%pM\n",
+ 							err->entries[i].vap_id,
+ 							err->entries[i].addr);
+-						if (ndev)
++						/* Only an AP interface may report it: cfg80211 warns otherwise (T42, NexeliaWRT) */
++						if (ndev && ndev->ieee80211_ptr &&
++						    (ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_AP ||
++						     ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_P2P_GO))
+ 							cfg80211_rx_spurious_frame(ndev,
+ 										   err->entries[i].addr,
+ 										   GFP_ATOMIC);
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -382,18 +382,49 @@
+ 	}
+ 
+ 	sta = wave600_add_sta_entry(vif, mac, sid);
+-	if (sta) {
+-		sta->is_he = !!(req.flags_ext & W600_STA_FLAG_EXT_HE);
+-		sta->is_vht = !!(req.flags & W600_STA_FLAG_VHT);
+-		sta->is_ht = !!(req.flags & W600_STA_FLAG_HT);
+-		if (radio->sta_signal) {
+-			sta->signal = radio->sta_signal;
+-			sta->signal_avg = radio->sta_signal;
+-		}
++	if (!sta) {
++		/*
++		 * The host table is full (WAVE600_MAX_STATIONS for the radio). Before, the station stayed in the firmware with no
++		 * host entry: served by the chip, unknown to the driver, never removed. Undo it, as NexeliaWRT does (T42).
++		 */
++		struct wave600_umi_sta_remove srem_req, srem_cfm;
++		struct wave600_umi_remove_sid rem_req, rem_cfm;
++
++		dev_warn(wdev->dev, "Radio %u: %d stations already, %pM refused\n",
++			 radio->radio_idx, WAVE600_MAX_STATIONS, mac);
++		memset(&srem_req, 0, sizeof(srem_req));
++		srem_req.sid = sid_cfm.sid;
++		wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				      WAVE600_UM_MAN_STA_REMOVE_REQ,
++				      WAVE600_MC_MAN_STA_REMOVE_CFM,
++				      &srem_req, sizeof(srem_req),
++				      &srem_cfm, sizeof(srem_cfm), 2000,
++				      vif->vap_id);
++		usleep_range(2000, 4000);
++		memset(&rem_req, 0, sizeof(rem_req));
++		rem_req.sid = sid_cfm.sid;
++		wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				      WAVE600_UM_MAN_REMOVE_SID_REQ,
++				      WAVE600_MC_MAN_REMOVE_SID_CFM,
++				      &rem_req, sizeof(rem_req),
++				      &rem_cfm, sizeof(rem_cfm), 2000,
++				      vif->vap_id);
++		return -ENOSPC;
++	}
++	sta->is_he = !!(req.flags_ext & W600_STA_FLAG_EXT_HE);
++	sta->is_vht = !!(req.flags & W600_STA_FLAG_VHT);
++	sta->is_ht = !!(req.flags & W600_STA_FLAG_HT);
++	sta->is_wme = !!(req.flags & W600_STA_FLAG_WME);
++	sta->is_mfp = !!(req.flags & W600_STA_FLAG_MFP);
++	/* An open SSID has no handshake: its stations are authorized from the start (T42, NexeliaWRT) */
++	sta->is_authorized = !vif->is_secure;
++	if (radio->sta_signal) {
++		sta->signal = radio->sta_signal;
++		sta->signal_avg = radio->sta_signal;
+ 	}
+ 	dev_dbg(wdev->dev, "Radio %u STA_ADD %pM confirmed: status=%u sid=%u (flags=0x%02x flags_ext=0x%02x HE=%d VHT=%d HT=%d)\n",
+ 		radio->radio_idx, mac, cfm.status, sid, req.flags, req.flags_ext,
+-		sta ? sta->is_he : 0, sta ? sta->is_vht : 0, sta ? sta->is_ht : 0);
++		sta->is_he, sta->is_vht, sta->is_ht);
+ 
+ 	return 0;
+ }
+@@ -526,8 +557,22 @@
+ 			 BIT_ULL(NL80211_STA_INFO_CONNECTED_TIME) |
+ 			 BIT_ULL(NL80211_STA_INFO_RX_BYTES) |
+ 			 BIT_ULL(NL80211_STA_INFO_TX_BYTES) |
++			 BIT_ULL(NL80211_STA_INFO_RX_BYTES64) |
++			 BIT_ULL(NL80211_STA_INFO_TX_BYTES64) |
+ 			 BIT_ULL(NL80211_STA_INFO_RX_PACKETS) |
+-			 BIT_ULL(NL80211_STA_INFO_TX_PACKETS);
++			 BIT_ULL(NL80211_STA_INFO_TX_PACKETS) |
++			 BIT_ULL(NL80211_STA_INFO_STA_FLAGS);
++
++	/* What hostapd, iw and the /pro/ station list read: every station here is associated (T42, NexeliaWRT) */
++	sinfo->sta_flags.mask = BIT(NL80211_STA_FLAG_AUTHORIZED) | BIT(NL80211_STA_FLAG_AUTHENTICATED) |
++				BIT(NL80211_STA_FLAG_ASSOCIATED) | BIT(NL80211_STA_FLAG_WME) | BIT(NL80211_STA_FLAG_MFP);
++	sinfo->sta_flags.set = BIT(NL80211_STA_FLAG_AUTHENTICATED) | BIT(NL80211_STA_FLAG_ASSOCIATED);
++	if (sta->is_authorized)
++		sinfo->sta_flags.set |= BIT(NL80211_STA_FLAG_AUTHORIZED);
++	if (sta->is_wme)
++		sinfo->sta_flags.set |= BIT(NL80211_STA_FLAG_WME);
++	if (sta->is_mfp)
++		sinfo->sta_flags.set |= BIT(NL80211_STA_FLAG_MFP);
+ 
+ 	sinfo->inactive_time = jiffies_to_msecs(jiffies - sta->last_rx);
+ 	sinfo->connected_time = ktime_get_seconds() - sta->connect_time;

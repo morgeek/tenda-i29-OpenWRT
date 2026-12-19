@@ -1,0 +1,33 @@
+#!/bin/sh /etc/rc.common
+# i29-mqttd: MQTT 5 link to Home Assistant. Switched on and off from /pro/ (page Home Assistant), which writes
+# /etc/config/i29mqtt and restarts this service. When it is off, the daemon only writes its status for /pro/ and exits.
+
+START=95
+STOP=10
+USE_PROCD=1
+
+PROG=/usr/sbin/i29-mqttd
+
+start_service() {
+	[ -x "$PROG" ] || return 0
+	if [ "$(uci -q get i29mqtt.main.enabled)" != 1 ]; then
+		"$PROG" >/dev/null 2>&1
+		return 0
+	fi
+	procd_open_instance
+	procd_set_param command "$PROG"
+	# a broker that is down is handled inside the daemon (reconnect with back-off); respawn is for crashes only
+	procd_set_param respawn 3600 10 5
+	procd_set_param stdout 0
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger i29mqtt
+}
+
+reload_service() {
+	stop
+	start
+}

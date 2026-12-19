@@ -1,0 +1,13 @@
+$ switch_cli dev=0 GSW_QOS_WRED_CFG_GET
+GSW_QOS_WRED_CFG_GET
+Returned values:
+----------------
+	                                eProfile:	0
+	                                   eMode:	0
+	                             eThreshMode:	0
+	                                nRed_Min:	0
+	                                nRed_Max:	0
+	                             nYellow_Min:	0
+	                             nYellow_Max:	0
+	                              nGreen_Min:	1023 (0x3ff)
+	                              nGreen_Max:	1023 (0x3ff)

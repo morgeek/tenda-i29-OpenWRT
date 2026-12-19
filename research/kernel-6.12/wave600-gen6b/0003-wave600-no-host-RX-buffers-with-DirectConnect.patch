@@ -1,0 +1,112 @@
+wifi: wave600: no host receive buffers when DirectConnect is active (gen6b)
+
+With DirectConnect the received frames go to the CBM buffers, and the firmware
+never takes one from the host. The driver still allocated and posted one buffer
+per entry of the receive pool. The gen6b firmware of the i29 announces 20480
+entries: about 49 MB of buffers and headers on a board with 128 MiB of RAM.
+
+The vendor driver allocates none in this mode (hw_mmb.c,
+_mtlk_mmb_prealloc_rx_data_buffers: "DataPath driver allocates for FastPath").
+Do the same on gen6b. The AX50 (gen6 D2) and the mode without DirectConnect keep
+their buffers.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index ba92181..c291045 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -281,7 +281,7 @@ static int wave600_dma_rx(struct wave600_dma *dma, int budget)
+ 			continue;
+ 
+ 		bd = FIELD_GET(W600_TX_BD_INDEX, le32_to_cpu(hd->bd_index));
+-		if (bd >= dma->rd_pool_num) {
++		if (bd >= dma->rx_buf_num) {
+ 			dev_err(wdev->dev, "RX HD bad bd index %u\n", bd);
+ 			r->read_ptr = (r->read_ptr + 1) % r->size;
+ 			processed++;
+@@ -1374,18 +1374,29 @@ int wave600_dma_post_rx_pool(struct wave600_dev *wdev)
+ 		return -EINVAL;
+ 	}
+ 
+-	dma->rx_bufs = kcalloc(dma->rd_pool_num, sizeof(*dma->rx_bufs), GFP_KERNEL);
++	/*
++	 * With DirectConnect, received frames go to the CBM buffers and the firmware
++	 * never takes one from the host. The vendor driver allocates none then
++	 * (_mtlk_mmb_prealloc_rx_data_buffers: "DataPath driver allocates for
++	 * FastPath"). The gen6b firmware announces 20480 entries, about 49 MB of
++	 * buffers: too much for a board with 128 MiB.
++	 */
++	dma->rx_buf_num = dma->rd_pool_num;
++	if (wdev->gen6b && wdev->dcdp_port && wdev->dcdp_port->active)
++		dma->rx_buf_num = 0;
++
++	dma->rx_bufs = kcalloc(dma->rx_buf_num, sizeof(*dma->rx_bufs), GFP_KERNEL);
+ 	dma->mgmt_bufs = kcalloc(dma->rd_mgmt_num, sizeof(*dma->mgmt_bufs), GFP_KERNEL);
+ 	if (!dma->rx_bufs || !dma->mgmt_bufs) {
+ 		dev_err(wdev->dev,
+ 			"buf array kcalloc failed: data %u x %zu, mgmt %u x %zu\n",
+-			dma->rd_pool_num, sizeof(*dma->rx_bufs),
++			dma->rx_buf_num, sizeof(*dma->rx_bufs),
+ 			dma->rd_mgmt_num, sizeof(*dma->mgmt_bufs));
+ 		ret = -ENOMEM;
+ 		goto err_arrays;
+ 	}
+ 
+-	ret = rx_bufs_alloc(dma, dma->rx_bufs, dma->rd_pool_num,
++	ret = rx_bufs_alloc(dma, dma->rx_bufs, dma->rx_buf_num,
+ 			   WAVE600_DMA_RX_BUF_SIZE, false);
+ 	if (ret)
+ 		goto err_bufs;
+@@ -1397,13 +1408,13 @@ int wave600_dma_post_rx_pool(struct wave600_dev *wdev)
+ 	dma->pool_posted = true;
+ 	dev_info(wdev->dev,
+ 		 "RD pool posted (pre-activation): %u data (%u B) + %u mgmt (%u B) buffers, entry %u B (payload +%u, idx +%u)\n",
+-		 dma->rd_pool_num, WAVE600_DMA_RX_BUF_SIZE, dma->rd_mgmt_num,
++		 dma->rx_buf_num, WAVE600_DMA_RX_BUF_SIZE, dma->rd_mgmt_num,
+ 		 WAVE600_DMA_MGMT_BUF_SIZE, dma->rd_size,
+ 		 dma->rd_payload_off, dma->rd_idx_off);
+ 	return 0;
+ 
+ err_bufs:
+-	rx_bufs_free(dma, dma->rx_bufs, dma->rd_pool_num);
++	rx_bufs_free(dma, dma->rx_bufs, dma->rx_buf_num);
+ 	rx_bufs_free(dma, dma->mgmt_bufs, dma->rd_mgmt_num);
+ err_arrays:
+ 	kfree(dma->rx_bufs);
+@@ -1421,7 +1432,7 @@ void wave600_dma_repost_rx_pool(struct wave600_dev *wdev)
+ 	if (!dma->pool_posted || !dma->rx_bufs || !dma->mgmt_bufs)
+ 		return;
+ 
+-	for (i = 0; i < dma->rd_pool_num; i++) {
++	for (i = 0; i < dma->rx_buf_num; i++) {
+ 		if (dma->rx_bufs[i].skb)
+ 			rd_pool_set_entry(dma, i, dma->rx_bufs[i].dma, false);
+ 	}
+@@ -1889,7 +1900,7 @@ void wave600_dma_cleanup(struct wave600_dev *wdev)
+ 		wdev->dcdp_port = NULL;
+ 	}
+ 	dma->data_path_ready = false;
+-	rx_bufs_free(dma, dma->rx_bufs, dma->rd_pool_num);
++	rx_bufs_free(dma, dma->rx_bufs, dma->rx_buf_num);
+ 	rx_bufs_free(dma, dma->mgmt_bufs, dma->rd_mgmt_num);
+ 	kfree(dma->rx_bufs);
+ 	kfree(dma->mgmt_bufs);
+@@ -1897,6 +1908,7 @@ void wave600_dma_cleanup(struct wave600_dev *wdev)
+ 	dma->rx_bufs = NULL;
+ 	dma->mgmt_bufs = NULL;
+ 	dma->rd_pool_num = 0;
++	dma->rx_buf_num = 0;
+ 	dma->rd_mgmt_num = 0;
+ 	dma->pool_posted = false;
+ 	if (dma->mgmt_tx_pool) {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.h
+index 5c3ef75..f0a7a1f 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.h
+@@ -125,6 +125,7 @@ struct wave600_dma {
+ 
+ 	/* Host mirrors of the FW-side pool buffers */
+ 	struct wave600_dma_buf *rx_bufs;
++	u32 rx_buf_num;			/* data buffers owned by the host, 0 with DirectConnect */
+ 	struct wave600_dma_buf *mgmt_bufs;
+ 
+ 	/* TX bookkeeping: one mirror per ring slot + O(1) free BD stack */

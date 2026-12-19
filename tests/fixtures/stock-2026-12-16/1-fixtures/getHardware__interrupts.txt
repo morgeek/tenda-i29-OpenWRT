@@ -1,0 +1,215 @@
+           CPU0       CPU1       CPU2       
+ 10:          0   27454537          0  MIPS GIC 125  gptc_event1
+ 11:   27760853          0          0  MIPS GIC 167  gptc_event0
+ 12:          0          0   27686246  MIPS GIC 169  gptc_event2
+ 13:          0          0          0  MIPS GIC 171  gptc_yield_irq
+ 14:          0          0          0  MIPS GIC  94  fw_vmb_ipi1
+ 15:          0          0          0  MIPS GIC  95  fw_vmb_ipi2
+ 16:          1          0          0  MIPS GIC 117  fw_vmb_ipi3
+ 17:    9009040          0          0  MIPS GIC  63  IPI call
+ 18:          0    3703558          0  MIPS GIC  64  IPI call
+ 19:          0          0   15142195  MIPS GIC  65  IPI call
+ 20:          0          0          0  MIPS GIC  66  IPI call
+ 21:    6816441          0          0  MIPS GIC  67  IPI resched
+ 22:          0    8350860          0  MIPS GIC  68  IPI resched
+ 23:          0          0    8346085  MIPS GIC  69  IPI resched
+ 24:          0          0          0  MIPS GIC  70  IPI resched
+ 27:          0          0          0  MIPS GIC  97  SafeXcel
+ 28:          0          0          0  MIPS GIC  98  EIP97_IPSec
+ 30:          0          0          0  MIPS GIC 181  cbm_eqm
+ 31:          0          0          0  MIPS GIC 185  cbm_dqm
+ 32:          0          0          0  MIPS GIC 186  cbm_dqm
+ 33:          0          0     908359  MIPS GIC 187  cbm_dqm
+ 37:          0          0          0  MIPS GIC 222  mps2_mbx_0
+ 53:          0          0          0  MIPS GIC 159  pcie_ir0
+ 62:          0          0          0  MIPS GIC  56  pcie_ir1
+ 64:         94          0          0  MIPS GIC 110  asc_tx
+ 65:          0          0          0  MIPS GIC 112  asc_rx
+ 66:          0          0          0  MIPS GIC 113  asc_err
+ 67:    2237386          0          0  MIPS GIC  21  spi_rx
+ 68:      93407          0          0  MIPS GIC  22  spi_tx
+ 69:          0          0          0  MIPS GIC  23  spi_err
+ 75:          0          0          0  MIPS GIC Local   0  watchdog
+ 76:          0          0          0  MIPS GIC 253  mpe_dbg
+ 78:         14          0          0  MIPS GIC  79  tso_irq
+ 79:          0          7          0  MIPS GIC  80  tso_irq
+ 80:          0          0         54  MIPS GIC  81  tso_irq
+ 82:          0          0          0  MIPS GIC 189  lro_ovflow_irq
+ 83:          0          0          0  MIPS GIC 190  lro_except_irq
+ 84:          0          0          0  MIPS GIC 191  lro_irq
+ 85:          0          0          0  MIPS GIC 192  lro_irq
+ 86:          0          0          0  MIPS GIC 193  lro_irq
+ 87:          0          0          0  MIPS GIC 194  lro_irq
+ 88:          0          0          0  MIPS GIC 195  lro_irq
+ 89:          0          0          0  MIPS GIC 196  lro_irq
+ 90:          0          0          0  MIPS GIC 197  lro_irq
+ 91:          0          0          0  MIPS GIC 198  lro_irq
+ 92:          0          0          0  MIPS GIC 199  HWMCPY PORT 0
+ 93:          0          0          0  MIPS GIC 200  HWMCPY PORT 1
+ 94:          0          0          0  MIPS GIC 201  HWMCPY PORT 2
+100:          0          0          0  MIPS GIC 207  HWMCPY PORT 0
+101:          0          0          0  MIPS GIC 208  HWMCPY PORT 1
+102:          0          0          0  MIPS GIC 209  HWMCPY PORT 2
+104:          0          0          0  MIPS GIC 211  HWMCPY PORT 4
+105:          0          0          0  MIPS GIC 212  HWMCPY PORT 5
+106:          0          0          0  MIPS GIC 213  HWMCPY PORT 6
+107:          0          0          0  MIPS GIC 214  HWMCPY PORT 7
+109:          0          0          0  dma0_irq   0-mux       dma-core
+110:          0          0          0  dma0_irq   1-mux       dma-core
+111:          0          0          0  dma0_irq   2-mux       dma-core
+112:          0          0          0  dma0_irq   3-mux       dma-core
+113:          0          0          0  dma0_irq   4-mux       dma-core
+114:          0          0          0  dma0_irq   5-mux       dma-core
+121:          0          0          0  dma0_irq  12-mux       dma-core
+122:          0          0          0  dma0_irq  13-mux       dma-core
+123:          0          0          0  dma0_irq  14-mux       dma-core
+124:          0          0          0  dma0_irq  15-mux       dma-core
+125:          0          0          0   dma_irq   0-mux       dma3
+126:          0          0          0   dma_irq   1-mux       dma3
+127:          0          0          0   dma_irq   2-mux       dma3
+128:          0          0          0   dma_irq   3-mux       dma3
+129:          0          0          0   dma_irq   4-mux       dma3
+130:          0          0          0   dma_irq   5-mux       dma3
+131:          0          0          0   dma_irq   6-mux       dma3
+132:          0          0          0   dma_irq   7-mux       dma3
+133:          0          0          0   dma_irq   8-mux       dma3
+134:          0          0          0   dma_irq   9-mux       dma3
+135:          0          0          0   dma_irq  10-mux       dma3
+136:          0          0          0   dma_irq  11-mux       dma3
+137:          0          0          0   dma_irq  12-mux       dma3
+138:          0          0          0   dma_irq  13-mux       dma3
+139:          0          0          0   dma_irq  14-mux       dma3
+140:          0          0          0   dma_irq  15-mux       dma3
+141:          0          0          0   dma_irq  16-mux       dma3
+142:          0          0          0   dma_irq  17-mux       dma3
+143:          0          0          0   dma_irq  18-mux       dma3
+144:          0          0          0   dma_irq  19-mux       dma3
+145:          0          0          0   dma_irq  20-mux       dma3
+146:          0          0          0   dma_irq  21-mux       dma3
+147:          0          0          0   dma_irq  22-mux       dma3
+148:          0          0          0   dma_irq  23-mux       dma3
+149:          0          0          0   dma_irq  24-mux       dma3
+150:          0          0          0   dma_irq  25-mux       dma3
+151:          0          0          0   dma_irq  26-mux       dma3
+152:          0          0          0   dma_irq  27-mux       dma3
+153:          0          0          0   dma_irq  28-mux       dma3
+154:          0          0          0   dma_irq  29-mux       dma3
+155:          0          0          0   dma_irq  30-mux       dma3
+156:          0          0          0   dma_irq  31-mux       dma3
+157:          0          0          0   dma_irq  32-mux       dma3
+158:          0          0          0   dma_irq  33-mux       dma3
+159:          0          0          0   dma_irq  34-mux       dma3
+160:          0          0          0   dma_irq  35-mux       dma3
+161:          0          0          0   dma_irq  36-mux       dma3
+162:          0          0          0   dma_irq  37-mux       dma3
+163:          0          0          0   dma_irq  38-mux       dma3
+164:          0          0          0   dma_irq  39-mux       dma3
+165:          0          0          0   dma_irq  40-mux       dma3
+166:          0          0          0   dma_irq  41-mux       dma3
+167:          0          0          0   dma_irq  42-mux       dma3
+168:          0          0          0   dma_irq  43-mux       dma3
+169:          0          0          0   dma_irq  44-mux       dma3
+170:          0          0          0   dma_irq  45-mux       dma3
+171:          0          0          0   dma_irq  46-mux       dma3
+172:          0          0          0   dma_irq  47-mux       dma3
+173:          0          0          0   dma_irq  48-mux       dma3
+174:          0          0          0   dma_irq  49-mux       dma3
+175:          0          0          0   dma_irq  50-mux       dma3
+176:          0          0          0   dma_irq  51-mux       dma3
+177:          0          0          0   dma_irq  52-mux       dma3
+178:          0          0          0   dma_irq  53-mux       dma3
+179:          0          0          0   dma_irq  54-mux       dma3
+180:          0          0          0   dma_irq  55-mux       dma3
+181:          0          0          0   dma_irq  56-mux       dma3
+182:          0          0          0   dma_irq  57-mux       dma3
+183:          0          0          0   dma_irq  58-mux       dma3
+184:          0          0          0   dma_irq  59-mux       dma3
+185:          0          0          0   dma_irq  60-mux       dma3
+186:          0          0          0   dma_irq  61-mux       dma3
+187:          0          0          0   dma_irq  62-mux       dma3
+188:          0          0          0   dma_irq  63-mux       dma3
+189:          0          0          0   dma_irq   0-mux       dma2tx
+190:          0          0          0   dma_irq   1-mux       dma2tx
+191:          0          0          0   dma_irq   2-mux       dma2tx
+192:          0          0          0   dma_irq   3-mux       dma2tx
+193:          0          0          0   dma_irq   4-mux       dma2tx
+194:          0          0          0   dma_irq   5-mux       dma2tx
+195:          0          0          0   dma_irq   6-mux       dma2tx
+196:          0          0          0   dma_irq   7-mux       dma2tx
+197:          0          0          0   dma_irq   8-mux       dma2tx
+198:          0          0          0   dma_irq   9-mux       dma2tx
+199:          0          0          0   dma_irq  10-mux       dma2tx
+200:          0          0          0   dma_irq  11-mux       dma2tx
+201:          0          0          0   dma_irq  12-mux       dma2tx
+202:          0          0          0   dma_irq  13-mux       dma2tx
+203:          0          0          0   dma_irq  14-mux       dma2tx
+204:          0          0          0   dma_irq  15-mux       dma2tx
+205:          0          0          0   dma_irq   0-mux       dma2rx
+206:          0          0          0   dma_irq   1-mux       dma2rx
+207:          0          0          0   dma_irq   2-mux       dma2rx
+208:          0          0          0   dma_irq   3-mux       dma2rx
+209:          0          0          0   dma_irq   4-mux       dma2rx
+210:          0          0          0   dma_irq   5-mux       dma2rx
+211:          0          0          0   dma_irq   6-mux       dma2rx
+212:          0          0          0   dma_irq   7-mux       dma2rx
+213:          0          0          0   dma_irq   8-mux       dma2rx
+214:          0          0          0   dma_irq   9-mux       dma2rx
+215:          0          0          0   dma_irq  10-mux       dma2rx
+216:          0          0          0   dma_irq  11-mux       dma2rx
+217:          0          0          0   dma_irq  12-mux       dma2rx
+218:          0          0          0   dma_irq  13-mux       dma2rx
+219:          0          0          0   dma_irq  14-mux       dma2rx
+220:          0          0          0   dma_irq  15-mux       dma2rx
+221:          0          0          0   dma_irq  16-mux       dma2rx
+222:          0          0          0   dma_irq  17-mux       dma2rx
+223:          0          0          0   dma_irq  18-mux       dma2rx
+224:          0          0          0   dma_irq  19-mux       dma2rx
+225:          0          0          0   dma_irq  20-mux       dma2rx
+226:          0          0          0   dma_irq  21-mux       dma2rx
+227:          0          0          0   dma_irq  22-mux       dma2rx
+228:          0          0          0   dma_irq  23-mux       dma2rx
+229:          0          0          0   dma_irq  24-mux       dma2rx
+230:          0          0          0   dma_irq  25-mux       dma2rx
+231:          0          0          0   dma_irq  26-mux       dma2rx
+232:          0          0          0   dma_irq  27-mux       dma2rx
+233:          0          0          0   dma_irq  28-mux       dma2rx
+234:          0          0          0   dma_irq  29-mux       dma2rx
+235:          0          0          0   dma_irq  30-mux       dma2rx
+236:          0          0          0   dma_irq  31-mux       dma2rx
+237:          0          0          0   dma_irq   0-mux       dma1tx
+238:          0          0          0   dma_irq   1-mux       dma1tx
+239:          0          0          0   dma_irq   2-mux       dma1tx
+240:          0          0          0   dma_irq   3-mux       dma1tx
+241:          0          0          0   dma_irq   4-mux       dma1tx
+242:          0          0          0   dma_irq   5-mux       dma1tx
+243:          0          0          0   dma_irq   6-mux       dma1tx
+244:          0          0          0   dma_irq   7-mux       dma1tx
+245:          0          0          0   dma_irq   8-mux       dma1tx
+246:          0          0          0   dma_irq   9-mux       dma1tx
+247:          0          0          0   dma_irq  10-mux       dma1tx
+248:          0          0          0   dma_irq  11-mux       dma1tx
+249:          0          0          0   dma_irq  12-mux       dma1tx
+250:          0          0          0   dma_irq  13-mux       dma1tx
+251:          0          0          0   dma_irq  14-mux       dma1tx
+252:          0          0          0   dma_irq  15-mux       dma1tx
+253:          0          0          0   dma_irq   0-mux       dma1rx
+254:          0          0          0   dma_irq   1-mux       dma1rx
+255:          0          0          0   dma_irq   2-mux       dma1rx
+256:          0          0          0   dma_irq   3-mux       dma1rx
+257:          0          0          0   dma_irq   4-mux       dma1rx
+258:          0          0          0   dma_irq   5-mux       dma1rx
+259:          0          0          0   dma_irq   6-mux       dma1rx
+260:          0          0          0   dma_irq   7-mux       dma1rx
+261:          0          0          0   dma_irq   8-mux       dma1rx
+262:          0          0          0   dma_irq   9-mux       dma1rx
+263:          0          0          0   dma_irq  10-mux       dma1rx
+264:          0          0          0   dma_irq  11-mux       dma1rx
+265:    5895022          0          0  MIPS GIC 143  mtlk
+267:          0          0          0  MIPS GIC  55  gswip
+268:          0          0          0  MIPS GIC  52  gswip
+269:          1          0          0  MIPS GIC 119  phy_interrupt
+270:          1          0          0  MIPS GIC 120  phy_interrupt
+271:          1          0          0  MIPS GIC 133  phy_interrupt
+272:          1          0          0  MIPS GIC 134  phy_interrupt
+273:         19          0          0  MIPS GIC 118  phy_interrupt, phy_interrupt
+ERR:          0

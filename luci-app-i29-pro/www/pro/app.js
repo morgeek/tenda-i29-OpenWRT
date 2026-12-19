@@ -10,7 +10,7 @@
   var WIZ_KEY = 'i29_wizard_done';
   var ZERO_SID = '00000000000000000000000000000000';
   var MAX_HIST = 90;
-  var ALL_TABS = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security'];
+  var ALL_TABS = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security', 'homeassistant'];
 
   var OUI = {
     '00:17:f2':'Apple','28:cf:e9':'Apple','3c:22:fb':'Apple','a4:83:e7':'Apple','f0:18:98':'Apple',
@@ -324,16 +324,19 @@
     });
   }
 
-  function ubusRpc(sid, obj, method, params) {
+  function ubusRpc(sid, obj, method, params, timeoutMs) {
     var t0 = performance.now();
+    var ctl = (timeoutMs && window.AbortController) ? new AbortController() : null;
+    var tmr = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs) : null;
     return fetch('/ubus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params || {}] })
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [sid, obj, method, params || {}] }),
+      signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (j) {
+      return r.json();   // the timeout also covers a body that stalls after the headers
+    }).finally(function () { if (tmr) clearTimeout(tmr); }).then(function (j) {
       var ms = Math.round(performance.now() - t0);
       if (j.error) throw new Error(j.error.message || 'ubus RPC error');
       var res = j.result || [];
@@ -360,6 +363,10 @@
     stopPolling();
     if (typeof closeDrawer === 'function') closeDrawer(false);
     if (typeof setMoreActions === 'function') setMoreActions(false);
+    // Invalidate the rpcd session server-side (fire and forget): a leaked sid must not outlive logout.
+    [state.sid, state.pendingSid].forEach(function (s) {
+      if (s && s !== ZERO_SID) ubusRpc(s, 'session', 'destroy', {}).catch(function () {});
+    });
     state.sid = '';
     state.pendingSid = '';
     try { sessionStorage.removeItem(SID_KEY); } catch (e) {}
@@ -373,21 +380,25 @@
     $('login-pass').focus();
   }
 
-  function callApi(method, params) {
-    return ubusRpc(state.sid, 'i29pro', method, params).then(function (res) {
+  function callApi(method, params, timeoutMs) {
+    return ubusRpc(state.sid, 'i29pro', method, params, timeoutMs).then(function (res) {
+      // Backend refuses admin methods for sessions that did not pass 2FA (e.g. 2FA was
+      // enabled from another browser): force a fresh login with the TOTP code.
+      if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
       $('live-ms').textContent = res.ms + ' ms';
       $('live-pill').classList.remove('is-err');
       return res.data;
     }).catch(function (e) {
       if (e.message === 'SESSION_EXPIRED') logout(t('err_session'));
+      else if (e.message === 'TOTP_REQUIRED') logout(t('err_totp_required'));
       else $('live-pill').classList.add('is-err');
       throw e;
     });
   }
 
-  function callFast() {
-    if (!state.useC) return callApi('getFastStatus');
-    return ubusRpc(state.sid, 'i29prod', 'getFast').then(function (res) {
+  function callFast(timeoutMs) {
+    if (!state.useC) return callApi('getFastStatus', undefined, timeoutMs);
+    return ubusRpc(state.sid, 'i29prod', 'getFast', undefined, timeoutMs).then(function (res) {
       $('live-ms').textContent = 'C \u2022 ' + res.ms + ' ms';
       $('live-pill').classList.remove('is-err');
       return res.data;
@@ -397,13 +408,13 @@
         throw e;
       }
       state.useC = false;
-      return callApi('getFastStatus');
+      return callApi('getFastStatus', undefined, timeoutMs);
     });
   }
 
   function hydrateHistory(histList, force) {
     if (histList && histList.samples) histList = histList.samples;
-    if (!histList || histList.length < 2 || (!force && state.hist.temp.length > 0)) return;
+    if (!histList || histList.length < 2 || (!force && state.hist.temp.length >= 2)) return;
     if (force) state.hist = { ts: [], eth1: [], w5g: [], w24g: [], temp: [], cpu: [], gw_ms: [], wan_ms: [] };
     var slice = histList;
     if (slice.length > (MAX_HIST + 1)) {
@@ -437,10 +448,17 @@
     var w24g = (nd['wlan0.1'] && (nd['wlan0.1'].rx_bytes + nd['wlan0.1'].tx_bytes)) || 0;
     if (state.prevNet && now > state.prevNet.ts) {
       var dt = (now - state.prevNet.ts) / 1000;
+      if (dt < 1) {
+        state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
+        return;
+      }
       var mbps = function (a, b) { return Number((Math.max(0, a - b) * 8 / (dt * 1e6)).toFixed(2)); };
       state.hist.eth1.push(mbps(eth1, state.prevNet.eth1));
       state.hist.w5g.push(mbps(w5g, state.prevNet.w5g));
       state.hist.w24g.push(mbps(w24g, state.prevNet.w24g));
+    } else if (state.prevNet) {
+      state.prevNet = { ts: now, eth1: eth1, w5g: w5g, w24g: w24g };
+      return;
     } else {
       state.hist.eth1.push(0); state.hist.w5g.push(0); state.hist.w24g.push(0);
     }
@@ -543,6 +561,22 @@
       var maxLbl = (maxV >= 10 ? Math.round(maxV) : Number(maxV.toFixed(1))) + (unit ? ' ' + unit : '');
       scaleEl.appendChild(ce('span', '', maxLbl));
       scaleEl.appendChild(ce('span', '', '0'));
+    }
+    var axisEl = $(svgId.replace('chart-', 'axis-'));
+    if (axisEl) {
+      clearEl(axisEl);
+      var tsArr = state.hist.ts || [];
+      var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+      var fmtHm = function (ms) {
+        if (!ms) return '';
+        var d = new Date(ms);
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+      };
+      if (tsArr.length >= 2) {
+        axisEl.appendChild(ce('span', '', fmtHm(tsArr[0])));
+        axisEl.appendChild(ce('span', '', fmtHm(tsArr[Math.floor((tsArr.length - 1) / 2)])));
+        axisEl.appendChild(ce('span', '', fmtHm(tsArr[tsArr.length - 1])));
+      }
     }
     series.forEach(function (s, sIdx) {
       if (s.data.length >= 2) {
@@ -664,7 +698,10 @@
           if (it.targetId) {
             setTimeout(function () {
               var tgt = $(it.targetId);
-              if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              if (tgt) {
+                revealSubpanelFor(tgt);
+                tgt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
             }, 60);
           }
         });
@@ -672,6 +709,53 @@
         card.appendChild(go);
         hDet.appendChild(card);
       });
+    }
+  }
+
+  // Socket names printed on the case: eth1 = LAN0/PoE, eth0_4 = LAN1.
+  var PORT_SOCKETS = { eth1: 'LAN0/PoE', eth0_4: 'LAN1', lan0: 'LAN0/PoE', lan1: 'LAN1' };   // stock names, then Linux 6.12's
+
+  // Replaces the Linux names by the socket names, in any text: 'eth1.20' reads 'LAN0/PoE VLAN 20'.
+  function socketText(txt) {
+    return String(txt == null ? '' : txt).replace(/\b(eth1|eth0_4|lan0|lan1)(?:\.(\d+))?(?![\w.])/g, function (m, name, vid) {
+      return PORT_SOCKETS[name] + (vid ? ' VLAN ' + vid : '');
+    });
+  }
+
+  function fmtLinkSpeed(mb) {
+    return mb >= 1000 ? (mb / 1000) + ' Gb/s' : (mb || 0) + ' Mb/s';
+  }
+
+  // Cable state of each RJ45 socket. An unused socket is not a fault as long as the other one has a link.
+  function renderLink(ports) {
+    var box = $('kpi-link'), sub = $('kpi-link-sub');
+    if (!box || !sub) return;
+    var list = (ports || []).filter(function (p) { return p && p.name; });
+    clearEl(box);
+    if (!list.length) { box.textContent = '—'; sub.textContent = '—'; return; }
+    var anyUp = list.some(function (p) { return p.up; });
+    var slow = list.some(function (p) { return p.up && p.speed < 1000; });
+    var nowSec = Date.now() / 1000;
+    // A drop in the last 24 h turns a working socket orange: the cable or the far port may be failing.
+    var recentDrop = function (p) { return (p.flaps || 0) > 0 && p.last_flap > 0 && (nowSec - p.last_flap) < 86400; };
+    var flapTxt = [];
+    list.forEach(function (p) {
+      var cls = p.up ? ((p.speed < 1000 || recentDrop(p)) ? 'badge-warn' : 'badge-ok') : (anyUp ? '' : 'badge-bad');
+      var txt = p.up ? fmtLinkSpeed(p.speed) + ' ' + p.duplex : t('link_none');
+      var badge = ce('span', 'badge ' + cls, socketText(p.name) + ': ' + txt);
+      if (p.flaps != null) badge.title = t('link_flaps_tip', { n: p.flaps });
+      box.appendChild(badge);
+      if (p.flaps > 0) {
+        var when = p.last_flap ? new Date(p.last_flap * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+        flapTxt.push(t('link_flaps', { sock: socketText(p.name), n: p.flaps, when: when }));
+      }
+    });
+    sub.textContent = t(!anyUp ? 'link_sub_down' : (slow ? 'link_sub_slow' : 'link_sub_ok'));
+    var fl = $('kpi-link-flaps');
+    if (fl) {
+      var counted = list.some(function (p) { return p.flaps != null; });
+      fl.textContent = flapTxt.length ? flapTxt.join(' · ') : (counted ? t('link_flaps_none') : '');
+      fl.className = 'kpi-sub' + (list.some(recentDrop) ? ' is-warn' : '');
     }
   }
 
@@ -716,7 +800,9 @@
       ? t('ppa_live', { hw: hwFlows, mpe: (ppa.mpe_ipv4 || 0) + (ppa.mpe_ipv6 || 0), max: ppa.lan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) })
       : t('ppa_entries', { lan: ppa.lan_max || 0, wan: ppa.wan_max || 0, col: (ppa.lan_collisions || 0) + (ppa.wan_collisions || 0) });
 
-    var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'eth1 (HW)' : 'eth1';
+    renderLink(d.ports);
+
+    var ethLabel = (d.netdev && d.netdev.eth1 && d.netdev.eth1.hw_rmon) ? 'LAN0/PoE (HW)' : 'LAN0/PoE';
     drawSpark('chart-tp', 'leg-tp', [
       { label: ethLabel, color: '#0969da', data: state.hist.eth1 },
       { label: '5 GHz', color: '#2da44e', data: state.hist.w5g },
@@ -736,9 +822,9 @@
     var pl = $('ports-list'); clearEl(pl);
     (d.ports || []).forEach(function (p) {
       var row = ce('div', 'port-item');
-      row.appendChild(ce('span', 'mono', p.name + ' (' + p.role + ')'));
+      row.appendChild(ce('span', 'mono', socketText(p.name) + ' (' + p.name + ')'));
       var rw = ce('div', 'row-gap');
-      rw.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + p.speed + 'M ' + p.duplex) : 'DOWN'));
+      rw.appendChild(ce('span', 'badge ' + (p.up ? 'badge-ok' : ''), p.up ? ('UP ' + fmtLinkSpeed(p.speed) + ' ' + p.duplex) : 'DOWN'));
       var ndp = d.netdev && d.netdev[p.name];
       if (ndp && ndp.hw_rmon) {
         var fcs = ndp.rx_fcs_err || 0, rxd = ndp.rx_drops || 0, txd = ndp.tx_drops || 0;
@@ -750,7 +836,10 @@
     });
 
     var leds = d.leds || {};
-    $('led-state').textContent = (leds.green_brightness > 0) ? t('led_on_state', { trig: leds.green_trigger || 'on' }) : t('led_off_state');
+    var whiteTrig = leds.green_trigger || 'none';
+    $('led-state').textContent = (leds.green_brightness > 0 || whiteTrig !== 'none')
+      ? t(whiteTrig === 'timer' ? 'led_white_blink' : 'led_white_on')
+      : t(leds.red_brightness > 0 ? 'led_blue_on' : 'led_off_state');
     $('uptime-line').textContent = t('uptime_line', { up: fmtDur(sys.uptime_sec), load: sys.load || '-' });
 
     var svcs = sys.services || {}, sb = $('svc-badges'); clearEl(sb);
@@ -816,6 +905,9 @@
       if (!pb.children.length) pb.appendChild(ce('span', 'muted', '-'));
     }
 
+    // iperf3 is an optional package (flash space): hide its card when the router reports it absent.
+    var ibCard = $('iperf-btn') && $('iperf-btn').closest('article');
+    if (ibCard) ibCard.hidden = (d.iperf3_available === false);
     var ib = $('iperf-state');
     if (ib) { ib.textContent = d.iperf3_running ? t('listening_5201') : t('idle'); ib.className = 'badge ' + (d.iperf3_running ? 'badge-ok' : ''); }
     var ic = $('iperf-cmd');
@@ -884,15 +976,15 @@
     }
     var names = getSavedNames(), staMap = {};
     (d.stations || []).forEach(function (s) { staMap[String(s.mac || '').toLowerCase()] = fmtClientHost(s.hostname); });
-    var kindMap = { sta_join: 'ev_sta_join', sta_leave: 'ev_sta_leave', band_move: 'ev_band_move', dhcp_srv: 'ev_dhcp_srv', arp_new: 'ev_arp_new', gw_flap: 'ev_gw_flap' };
+    var kindMap = { sta_join: 'ev_sta_join', sta_leave: 'ev_sta_leave', band_move: 'ev_band_move', dhcp_srv: 'ev_dhcp_srv', arp_new: 'ev_arp_new', gw_flap: 'ev_gw_flap', link_down: 'ev_link_down', link_up: 'ev_link_up' };
     evs.slice(0, 15).forEach(function (ev) {
       var tr = ce('tr');
       var dt = ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString() : '-';
       var tdT = ce('td', 'mono', dt); tdT.dataset.label = t('th_time');
       var tdK = ce('td'); tdK.dataset.label = t('th_event');
-      var cls = ev.severity === 'critical' ? 'badge-bad' : (ev.severity === 'warn' ? 'badge-warn' : 'badge-ok');
+      var cls = ev.severity === 'critical' ? 'badge-bad' : (ev.severity === 'warn' ? 'badge-warn' : 'badge-neutral');
       tdK.appendChild(ce('span', 'badge ' + cls, kindMap[ev.kind] ? t(kindMap[ev.kind]) : (ev.kind || 'info')));
-      var det = String(ev.detail || '-');
+      var det = socketText(ev.detail || '-');
       det = det.replace(/([0-9a-f]{2}(?::[0-9a-f]{2}){5})/gi, function (m) {
         var low = m.toLowerCase(), nick = names[low] || staMap[low];
         return nick ? (nick + ' (' + low + ')') : m;
@@ -908,7 +1000,8 @@
     var rows = ['timestamp,eth1_mbps,wifi5g_mbps,wifi24g_mbps,temp_c,cpu_pct,gw_ms,wan_ms'];
     var n = (h.ts || []).length;
     for (var i = 0; i < n; i++) {
-      var iso = h.ts[i] ? new Date(h.ts[i] * 1000).toISOString() : '';
+      // state.hist.ts already holds milliseconds (hydrateHistory stores ts*1000, pushHistory Date.now())
+      var iso = h.ts[i] ? new Date(h.ts[i]).toISOString() : '';
       rows.push([iso, h.eth1[i] || 0, h.w5g[i] || 0, h.w24g[i] || 0, h.temp[i] || 0, h.cpu[i] || 0, h.gw_ms[i] || 0, h.wan_ms[i] || 0].join(','));
     }
     var blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
@@ -947,7 +1040,7 @@
 
     // Gateway -> AP Trunk edge
     svg.appendChild(mk('line', { x1: 152, y1: 135, x2: 272, y2: 135, class: 'topo-edge ' + (p0.up !== false ? 'topo-edge-ok' : '') }));
-    svg.appendChild(mk('text', { x: 212, y: 124, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, (p0.name || 'eth1') + ' ' + (p0.speed || 1000) + 'M • ' + ethNow + ' Mbps'));
+    svg.appendChild(mk('text', { x: 212, y: 124, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, socketText(p0.name || 'eth1') + ' ' + (p0.up ? fmtLinkSpeed(p0.speed) : '—') + ' • ' + ethNow + ' Mbps'));
     var hwPct = (ppa.bridge_hw_pct != null) ? ppa.bridge_hw_pct : ppa.hw_ratio_pct;
     var hwRatio = (hwPct != null) ? ('PPA ' + hwPct + '% HW') : 'PPA HW';
     svg.appendChild(mk('text', { x: 212, y: 151, 'text-anchor': 'middle', class: 'topo-edge-lbl' }, hwRatio));
@@ -1133,7 +1226,7 @@
       tdName.appendChild(ce('div', 'muted mono', subParts.join(' • ')));
 
       var tdBand = ce('td'); tdBand.dataset.label = t('th_band_ssid');
-      tdBand.appendChild(ce('span', 'badge ' + (s.band === '5 GHz' ? 'badge-ok' : ''), s.band || '-'));
+      tdBand.appendChild(ce('span', 'badge badge-neutral', s.band || '-'));
       tdBand.appendChild(ce('div', 'muted', s.ssid || '-'));
 
       var tdIp = ce('td'); tdIp.dataset.label = t('th_ip');
@@ -1157,7 +1250,7 @@
       var tdTraf = ce('td'); tdTraf.dataset.label = t('th_traffic');
       tdTraf.appendChild(ce('div', 'mono', fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)));
       var rt = s._rate || { rx: 0, tx: 0, total: 0 };
-      if (rt.total > 0) tdTraf.appendChild(ce('span', 'badge ' + (rt.total >= 1 ? 'badge-ok' : ''), fmtRate(rt.rx) + ' / ' + fmtRate(rt.tx)));
+      if (rt.total > 0) tdTraf.appendChild(ce('span', 'badge badge-neutral', fmtRate(rt.rx) + ' / ' + fmtRate(rt.tx)));
       else tdTraf.appendChild(ce('div', 'muted mono', '0 / 0'));
       var tdDur = ce('td', '', fmtDur(s.connected_sec)); tdDur.dataset.label = t('th_connected');
 
@@ -1411,7 +1504,7 @@
     if (d.vlan) {
       var vs = $('vlan-summary'); clearEl(vs);
       vs.appendChild(ce('span', 'badge ' + (d.vlan.enabled ? 'badge-ok' : ''), t('vlan_engine') + ' ' + t(d.vlan.enabled ? 'enabled' : 'disabled')));
-      vs.appendChild(ce('span', 'badge', t('trunk_port') + ' ' + (d.vlan.trunk_port || 'eth1')));
+      vs.appendChild(ce('span', 'badge', t('trunk_port') + ' ' + socketText(d.vlan.trunk_port || 'eth1').replace(/^lan/, 'LAN')));
       vs.appendChild(ce('span', 'badge', t('mgmt_vlan') + ' ' + (d.vlan.mgr_vlan || 1)));
       if (d.vlan.vlanlist) vs.appendChild(ce('span', 'badge', t('list_lbl') + ' ' + d.vlan.vlanlist));
       if ($('qvlan-form') && !$('qvlan-form').contains(document.activeElement)) {
@@ -1452,7 +1545,7 @@
           [t('th_vlan_id'), String(s.vlanid || 1), false]
         ].forEach(function (v) {
           var td = ce('td'); td.dataset.label = v[0];
-          if (v[2]) td.appendChild(ce('span', 'badge ' + (s.disabled ? '' : 'badge-ok'), v[1]));
+          if (v[2]) td.appendChild(ce('span', 'badge ' + (s.disabled ? '' : 'badge-neutral'), v[1]));
           else td.textContent = v[1];
           tr.appendChild(td);
         });
@@ -1463,8 +1556,8 @@
       var wt = d.wifi_tuning, wb = $('wtune-badges'); clearEl(wb);
       wb.appendChild(ce('span', 'badge', '2.4G DTIM: ' + wt.dtim_24g));
       wb.appendChild(ce('span', 'badge', '5G DTIM: ' + wt.dtim_5g));
-      wb.appendChild(ce('span', 'badge ' + ((wt.bss_24g || wt.bss_5g) ? 'badge-ok' : ''), '802.11v: ' + (wt.bss_5g ? 'ON' : 'OFF')));
-      wb.appendChild(ce('span', 'badge ' + (wt.pmf_5g ? 'badge-ok' : ''), '5G PMF: ' + (wt.pmf_5g ? 'Optional' : 'Off')));
+      wb.appendChild(ce('span', 'badge ' + ((wt.bss_24g || wt.bss_5g) ? 'badge-neutral' : ''), '802.11v: ' + (wt.bss_5g ? 'ON' : 'OFF')));
+      wb.appendChild(ce('span', 'badge ' + (wt.pmf_5g ? 'badge-neutral' : ''), '5G PMF: ' + (wt.pmf_5g ? 'Optional' : 'Off')));
       if (document.activeElement !== $('wtune-dtim') && document.activeElement !== $('wtune-bss')) {
         $('wtune-dtim').value = (wt.dtim_5g >= 3) ? '3' : '1';
         $('wtune-bss').checked = !!(wt.bss_24g || wt.bss_5g);
@@ -1474,8 +1567,12 @@
       var st = d.steering, sb2 = $('steer-badges');
       if (sb2) {
         clearEl(sb2);
-        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-ok' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
-        sb2.appendChild(ce('span', 'badge ' + (st.dot11r ? 'badge-ok' : ''), '802.11r: ' + (st.dot11r ? 'ON' : 'OFF')));
+        sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), 'steerd: ' + (st.enable ? 'ON' : 'OFF')));
+        // Real state read from hostapd, not the steerd setting; '-' when the router cannot tell.
+        if ($('nr-off')) $('nr-off').hidden = st.dot11k !== false;
+        [['802.11r', st.dot11r], ['802.11k', st.dot11k]].forEach(function (x) {
+          sb2.appendChild(ce('span', 'badge ' + (x[1] ? 'badge-neutral' : ''), x[0] + ': ' + (x[1] == null ? '-' : (x[1] ? 'ON' : 'OFF'))));
+        });
         sb2.appendChild(ce('span', 'badge', '5G: ' + st.lrssi_5 + ' dBm • 2.4G: ' + st.lrssi_2 + ' dBm'));
       }
       if ($('steer-en') && document.activeElement !== $('steer-en')) $('steer-en').checked = !!st.enable;
@@ -1613,7 +1710,7 @@
       var tr = ce('tr'), td = ce('td', 'muted', t('no_roam_events'));
       td.colSpan = 5; tr.appendChild(td); tb.appendChild(tr); return;
     }
-    var evMap = { connected: ['ev_connected', 'badge-ok'], disconnected: ['ev_disconnected', ''], rssi_disassoc: ['ev_rssi_disassoc', 'badge-warn'], btm: ['ev_btm', 'badge-ok'] };
+    var evMap = { connected: ['ev_connected', 'badge-neutral'], disconnected: ['ev_disconnected', ''], rssi_disassoc: ['ev_rssi_disassoc', 'badge-warn'], btm: ['ev_btm', 'badge-neutral'] };
     state.roamEvents.forEach(function (ev) {
       var tr = ce('tr');
       var info = evMap[ev.event] || ['ev_connected', ''];
@@ -1621,7 +1718,7 @@
       var host = hostFmt ? (hostFmt + ' (' + ev.mac + ')') : ev.mac;
       var tdT = ce('td', 'mono', ev.time || '-'); tdT.dataset.label = t('th_time');
       var tdB = ce('td'); tdB.dataset.label = t('th_band');
-      tdB.appendChild(ce('span', 'badge ' + (ev.band === '5 GHz' ? 'badge-ok' : ''), ev.band || '-'));
+      tdB.appendChild(ce('span', 'badge badge-neutral', ev.band || '-'));
       var tdE = ce('td'); tdE.dataset.label = t('th_event');
       tdE.appendChild(ce('span', 'badge ' + info[1], t(info[0])));
       var tdC = ce('td', 'mono', host); tdC.dataset.label = t('th_client');
@@ -1659,7 +1756,7 @@
       });
     }
     if (nab && allow.length) {
-      nab.appendChild(ce('span', 'badge badge-ok', t('ndr_allow_lbl') + ': ' + allow.join(', ')));
+      nab.appendChild(ce('span', 'badge badge-neutral', t('ndr_allow_lbl') + ': ' + allow.join(', ')));
       var bc = ce('button', 'btn btn-sm', t('ndr_clear_allow')); bc.type = 'button';
       bc.addEventListener('click', function () {
         callApi('manageNdr', { action: 'clear_allow' }).then(function (r) {
@@ -1767,8 +1864,8 @@
       var sm = (r && r.summary) || {}, clis = (r && r.clients) || [], names = getSavedNames();
       var staMap = {}; ((state.lastData && state.lastData.stations) || []).forEach(function (s) { staMap[String(s.mac || '').toLowerCase()] = s; });
       sum.appendChild(ce('span', 'badge', t('he_sum_tot', { n: sm.total || 0 })));
-      sum.appendChild(ce('span', 'badge badge-ok', t('he_sum_he', { n: sm.wifi6 || 0 })));
-      sum.appendChild(ce('span', 'badge ' + ((sm.he160 || 0) > 0 ? 'badge-ok' : ''), t('he_sum_160', { n: sm.he160 || 0 })));
+      sum.appendChild(ce('span', 'badge badge-neutral', t('he_sum_he', { n: sm.wifi6 || 0 })));
+      sum.appendChild(ce('span', 'badge ' + ((sm.he160 || 0) > 0 ? 'badge-neutral' : ''), t('he_sum_160', { n: sm.he160 || 0 })));
       sum.appendChild(ce('span', 'badge', t('he_sum_wpa3', { n: sm.wpa3 || 0 })));
       if (rec) {
         if ((sm.total || 0) > 0) {
@@ -1791,7 +1888,7 @@
         var tdP = ce('td', 'mono', c.phy_mode || '-'); tdP.dataset.label = t('cd_hw_phy');
         var tdC = ce('td', 'mono', (c.nss || 1) + 'x' + (c.nss || 1) + ' • ' + (c.cbw_mhz || 20) + ' MHz'); tdC.dataset.label = 'NSS / CBW';
         var td160 = ce('td'); td160.dataset.label = t('cd_hw_160');
-        td160.appendChild(ce('span', 'badge ' + (c.he_160_capable ? 'badge-ok' : ''), t(c.he_160_capable ? 'yes' : 'no')));
+        td160.appendChild(ce('span', 'badge ' + (c.he_160_capable ? 'badge-neutral' : ''), t(c.he_160_capable ? 'yes' : 'no')));
         var tdAuth = ce('td', 'mono', (c.key_mgmt || '-') + (c.dl_rate_mbps ? ' • ' + c.dl_rate_mbps + ' Mbps' : '')); tdAuth.dataset.label = t('cd_hw_auth');
         tr.appendChild(tdN); tr.appendChild(tdB); tr.appendChild(tdP); tr.appendChild(tdC); tr.appendChild(td160); tr.appendChild(tdAuth);
         tb.appendChild(tr);
@@ -1929,12 +2026,22 @@
         var st = pmap[p.id] || {}, tr = ce('tr'), online = !!st.online;
         var tdAp = ce('td', '', p.name + ' (' + p.host + ':' + p.port + ')'); tdAp.dataset.label = t('fleet_ap');
         var tdSt = ce('td'); tdSt.dataset.label = t('th_state');
-        tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        var stateLabel = !p.has_pin ? t('fleet_pin_required') : (st.error === 'fingerprint_mismatch' ? t('fleet_pin_mismatch') : (doPoll ? (online ? 'ONLINE' : 'OFFLINE') : 'CONFIGURED'));
+        tdSt.appendChild(ce('span', 'badge ' + (online ? 'badge-ok' : 'badge-warn'), stateLabel));
         var tdTm = ce('td', 'mono', st.temp_c != null ? (st.temp_c + '°C') : '-'); tdTm.dataset.label = t('kpi_temp');
         var tdCp = ce('td', 'mono', st.cpu_pct != null ? (st.cpu_pct + '%') : '-'); tdCp.dataset.label = t('kpi_cpu');
         var tdCh = ce('td', 'mono', online ? ('Ch ' + (st.ch5 || '-') + ' / ' + (st.ch24 || '-')) : '-'); tdCh.dataset.label = '5G / 2.4G';
         var tdCl = ce('td', 'mono', st.clients != null ? String(st.clients) : '-'); tdCl.dataset.label = t('kpi_sta');
         var tdAc = ce('td'); tdAc.dataset.label = t('th_action');
+        var bPin = ce('button', 'btn btn-sm', t(p.has_pin ? 'fleet_pin_update' : 'fleet_pin_add')); bPin.type = 'button';
+        bPin.addEventListener('click', function () {
+          var pin = window.prompt(t('fleet_pin_prompt'));
+          if (pin == null || !pin.trim()) return;
+          callApi('manageFleetPeers', { action: 'set_pin', id: p.id, pin: pin.trim() }).then(function (r) {
+            toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
+            if (r.ok) { loadFleet(true); loadAuditLog(); }
+          });
+        });
         var bDel = ce('button', 'btn btn-sm btn-danger', t('remove')); bDel.type = 'button';
         bDel.addEventListener('click', function () {
           callApi('manageFleetPeers', { action: 'delete', id: p.id }).then(function (r) {
@@ -1942,6 +2049,7 @@
             if (r.ok) { loadFleet(true); loadAuditLog(); }
           });
         });
+        tdAc.appendChild(bPin);
         tdAc.appendChild(bDel);
         tr.appendChild(tdAp); tr.appendChild(tdSt); tr.appendChild(tdTm); tr.appendChild(tdCp); tr.appendChild(tdCh); tr.appendChild(tdCl); tr.appendChild(tdAc);
         tb.appendChild(tr);
@@ -1959,7 +2067,7 @@
         var r = res.radios[pair[0]];
         if (!r) return;
         var card = ce('div', 'wav-sub-card');
-        card.appendChild(ce('div', 'badge ' + (r.dfs_chan ? 'badge-warn' : 'badge-ok'), pair[1] + ' • Ch ' + (r.channel || 0) + ' (' + (r.bw_mhz || 20) + ' MHz)'));
+        card.appendChild(ce('div', 'badge ' + (r.dfs_chan ? 'badge-warn' : 'badge-neutral'), pair[1] + ' • Ch ' + (r.channel || 0) + ' (' + (r.bw_mhz || 20) + ' MHz)'));
         var dg = ce('div', 'detail-grid mt-8');
         [
           [t('wav_noise'), (r.noise_dbm != null ? r.noise_dbm : -95) + ' dBm'],
@@ -2100,12 +2208,15 @@
       if ($('tls-cert-info')) {
         var tci = sec.tls_cert;
         if (tci && tci.ok) {
-          $('tls-cert-info').textContent = t('tls_info_line', {
+          var tlsInfo = t('tls_info_line', {
             sub: tci.subject || '-',
             iss: tci.self_signed ? t('tls_info_self') : (tci.issuer || t('tls_info_trusted')),
             days: tci.days_left != null ? tci.days_left : '?',
             date: tci.not_after || '-'
           });
+          if (tci.spki_sha256) tlsInfo += '\n' + t('tls_info_spki') + tci.spki_sha256;
+          $('tls-cert-info').textContent = tlsInfo;
+          $('tls-cert-info').style.whiteSpace = 'pre-wrap';
         } else {
           $('tls-cert-info').textContent = sec.https_enabled ? tlsLabel : t('off');
         }
@@ -2226,7 +2337,7 @@
     var rtb = $('rt-tbody'); clearEl(rtb);
     (r.routes || []).forEach(function (rt) {
       var tr = ce('tr');
-      [[t('th_iface'), rt.iface, true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_mask'), rt.mask, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
+      [[t('th_iface'), socketText(rt.iface), true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_mask'), rt.mask, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
         var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
       });
       rtb.appendChild(tr);
@@ -2234,7 +2345,7 @@
     var atb = $('arp-tbody'); clearEl(atb);
     (r.arp || []).forEach(function (a) {
       var tr = ce('tr'), ven = lookupVendor(a.mac);
-      [[t('th_ip'), a.ip, true], [t('th_mac_ven'), a.mac + (ven ? ' (' + ven + ')' : ''), true], [t('th_hostname'), fmtClientHost(a.hostname) || '-', false], [t('th_device'), a.device, false]].forEach(function (v) {
+      [[t('th_ip'), a.ip, true], [t('th_mac_ven'), a.mac + (ven ? ' (' + ven + ')' : ''), true], [t('th_hostname'), fmtClientHost(a.hostname) || '-', false], [t('th_device'), socketText(a.device), false]].forEach(function (v) {
         var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
       });
       atb.appendChild(tr);
@@ -2248,7 +2359,7 @@
       } else {
         r6.forEach(function (rt) {
           var tr = ce('tr');
-          [[t('th_iface'), rt.iface, true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
+          [[t('th_iface'), socketText(rt.iface), true], [t('th_dest'), rt.dest, true], [t('th_gw'), rt.gateway, true], [t('th_metric'), String(rt.metric), false]].forEach(function (v) {
             var td = ce('td', v[2] ? 'mono' : '', v[1]); td.dataset.label = v[0]; tr.appendChild(td);
           });
           rt6tb.appendChild(tr);
@@ -2279,19 +2390,19 @@
     var ig = $('ifaces-grid'); clearEl(ig);
     (r.interfaces || []).forEach(function (inf) {
       var card = ce('article', 'card');
-      card.appendChild(ce('h2', '', inf.name + ' (' + inf.device + ')'));
+      card.appendChild(ce('h2', '', inf.name + ' (' + socketText(inf.device) + ')'));
       card.appendChild(ce('div', 'mono', 'IP: ' + inf.ipaddr + ' / ' + inf.netmask + ' • Proto: ' + inf.proto));
       if (inf.ipv6_addrs && inf.ipv6_addrs.length) {
         card.appendChild(ce('div', 'muted mono', 'IPv6: ' + inf.ipv6_addrs.join(', ')));
       }
       card.appendChild(ce('div', 'muted mono', 'GW: ' + inf.gateway + ' • DNS: ' + inf.dns));
-      card.appendChild(ce('div', 'muted mono', t('lbl_ports') + ' ' + inf.ifname + ' • MAC: ' + inf.macaddr));
+      card.appendChild(ce('div', 'muted mono', t('lbl_ports') + ' ' + socketText(inf.ifname) + ' • MAC: ' + inf.macaddr));
       card.appendChild(ce('div', 'muted', 'RX: ' + fmtBytes(inf.rx_bytes) + ' (' + inf.rx_packets + ' pkts) • TX: ' + fmtBytes(inf.tx_bytes) + ' (' + inf.tx_packets + ' pkts)'));
       ig.appendChild(card);
     });
     var db = $('dns-badges'), ds = r.dns_services || {}; clearEl(db);
-    db.appendChild(ce('span', 'badge ' + (ds.dnsmasq_running ? 'badge-ok' : ''), 'dnsmasq: ' + (ds.dnsmasq_running ? 'ON' : 'OFF') + ' ' + t(ds.dnsmasq_enabled ? 'enabled_paren' : 'ap_off_paren')));
-    db.appendChild(ce('span', 'badge ' + (ds.doh_running ? 'badge-ok' : ''), 'https-dns-proxy: ' + (ds.doh_running ? 'ON' : 'OFF') + ' ' + t(ds.doh_enabled ? 'enabled_paren' : 'ap_off_paren')));
+    db.appendChild(ce('span', 'badge ' + (ds.dnsmasq_running ? 'badge-neutral' : ''), 'dnsmasq: ' + (ds.dnsmasq_running ? 'ON' : 'OFF') + ' ' + t(ds.dnsmasq_enabled ? 'enabled_paren' : 'ap_off_paren')));
+    db.appendChild(ce('span', 'badge ' + (ds.doh_running ? 'badge-neutral' : ''), 'https-dns-proxy: ' + (ds.doh_running ? 'ON' : 'OFF') + ' ' + t(ds.doh_enabled ? 'enabled_paren' : 'ap_off_paren')));
     db.appendChild(ce('span', 'badge', t('upstream_dns') + ' ' + (ds.upstream_dns || '-')));
     if (document.activeElement !== $('dns-in')) $('dns-in').value = (ds.upstream_dns && ds.upstream_dns !== '-') ? ds.upstream_dns : '';
 
@@ -2308,6 +2419,11 @@
         $('lan-ip').disabled = isDhcp; $('lan-mask').disabled = isDhcp; $('lan-gw').disabled = isDhcp;
       }
     }
+    // Router mode needs dnsmasq, an optional package (flash space): offer it only when it is installed.
+    var noDnsmasq = (ds.dnsmasq_available === false);
+    var rtOpt = $('dm-mode') && $('dm-mode').querySelector('option[value="router"]');
+    if (rtOpt) { rtOpt.disabled = noDnsmasq; rtOpt.hidden = noDnsmasq; }
+    if ($('wiz-card-router')) $('wiz-card-router').hidden = noDnsmasq;
     if (r.device_mode) hydrateDeviceModeForm(r.device_mode, false);
     var v6Form = $('ipv6-cfg-form');
     if (v6Form && r.ipv6_config && !v6Form.contains(document.activeElement)) {
@@ -2346,8 +2462,8 @@
       } else {
         var wv = Number($('dm-wan-vlan') && $('dm-wan-vlan').value) || 0;
         var lv = Number($('dm-lan-vlan') && $('dm-lan-vlan').value) || 0;
-        var wanIf = (wv > 0) ? ('eth1.' + wv) : 'eth1';
-        var lanIf = (wv > 0 && lv > 0) ? ('Wi-Fi + eth1.' + lv) : 'Wi-Fi (br-lan)';
+        var wanIf = socketText((wv > 0) ? ('eth1.' + wv) : 'eth1');
+        var lanIf = (wv > 0 && lv > 0) ? socketText('Wi-Fi + eth1.' + lv) : 'Wi-Fi (br-lan)';
         $('dm-topo-preview').textContent = t('dm_topo_rt', { wan: wanIf, lan: lanIf });
       }
     }
@@ -2357,12 +2473,15 @@
     var form = $('mode-cfg-form'), mb = $('mode-badges');
     if (mb && dm) {
       clearEl(mb);
-      mb.appendChild(ce('span', 'badge badge-ok', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
-      mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? ((dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (eth1)')));
-      mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-ok' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
+      mb.appendChild(ce('span', 'badge badge-neutral', dm.mode === 'router' ? t('dm_badge_rt') : t('dm_badge_ap')));
+      mb.appendChild(ce('span', 'badge', 'WAN: ' + (dm.mode === 'router' ? (socketText(dm.wan_ifname || 'eth1') + ' (' + (dm.wan_proto || 'dhcp').toUpperCase() + ')') : 'Bridge (LAN0/PoE)')));
+      mb.appendChild(ce('span', 'badge ' + (dm.dhcp_enabled ? 'badge-neutral' : ''), t('dm_badge_dhcp', { st: dm.dhcp_enabled ? 'ON' : 'OFF' })));
     }
     if (!form || !dm) return;
-    if (!force && form.contains(document.activeElement)) return;
+    // Never overwrite the user's unsaved edits with polled values (the 3 s refresh used to
+    // reset a freshly selected "router" mode back to "ap" as soon as focus left the form).
+    if (!force && (state.dmDirty || form.contains(document.activeElement))) return;
+    state.dmDirty = false;
     $('dm-mode').value = (dm.mode === 'router') ? 'router' : 'ap';
     $('dm-ap-proto').value = (dm.lan_proto === 'dhcp') ? 'dhcp' : 'static';
     $('dm-ap-ip').value = dm.lan_ip || '';
@@ -2394,10 +2513,10 @@
     if (hb) {
       clearEl(hb);
       var st = r.gswip_storm || {}, q = r.gswip_qos || {}, eip = r.crypto_eip97 || {};
-      hb.appendChild(ce('span', 'badge ' + (eip.loaded ? 'badge-ok' : ''), 'EIP-97 IPSec: ' + (eip.loaded ? 'Ready' : 'Off') + ' (IRQ: ' + (eip.irq_total || 0) + ')'));
+      hb.appendChild(ce('span', 'badge ' + (eip.loaded ? 'badge-neutral' : ''), 'EIP-97 IPSec: ' + (eip.loaded ? 'Ready' : 'Off') + ' (IRQ: ' + (eip.irq_total || 0) + ')'));
       hb.appendChild(ce('span', 'badge', 'GSWIP QoS Mode: ' + (q.class_mode || 0) + ' / Class: ' + (q.traffic_class || 0)));
-      hb.appendChild(ce('span', 'badge ' + (st.broadcast ? 'badge-ok' : ''), t('storm_bc') + ': ' + t(st.broadcast ? 'enabled' : 'disabled')));
-      hb.appendChild(ce('span', 'badge ' + (st.multicast ? 'badge-ok' : ''), t('storm_mc') + ': ' + t(st.multicast ? 'enabled' : 'disabled')));
+      hb.appendChild(ce('span', 'badge ' + (st.broadcast ? 'badge-neutral' : ''), t('storm_bc') + ': ' + t(st.broadcast ? 'enabled' : 'disabled')));
+      hb.appendChild(ce('span', 'badge ' + (st.multicast ? 'badge-neutral' : ''), t('storm_mc') + ': ' + t(st.multicast ? 'enabled' : 'disabled')));
     }
     if ($('storm-bc') && document.activeElement !== $('storm-bc')) $('storm-bc').checked = !!(r.gswip_storm && r.gswip_storm.broadcast);
     if ($('storm-mc') && document.activeElement !== $('storm-mc')) $('storm-mc').checked = !!(r.gswip_storm && r.gswip_storm.multicast);
@@ -2409,7 +2528,7 @@
         var tr = ce('tr');
         [
           ['MAC', m.mac, true],
-          [t('th_port'), m.port_label || ('Port ' + m.port), false],
+          [t('th_port'), socketText(m.port_label) || ('Port ' + m.port), false],
           [t('th_ip'), m.ip || '-', true],
           [t('th_hostname'), fmtClientHost(m.hostname) || '-', true],
           [t('th_age'), String(m.age || 0) + 's', false],
@@ -2478,7 +2597,7 @@
     fd.appendChild(ce('span', 'badge', t('th_input') + ': ' + (df.input || '-')));
     fd.appendChild(ce('span', 'badge', t('th_output') + ': ' + (df.output || '-')));
     fd.appendChild(ce('span', 'badge', t('th_forward') + ': ' + (df.forward || '-')));
-    fd.appendChild(ce('span', 'badge ' + (df.syn_flood ? 'badge-ok' : ''), 'SYN Flood: ' + (df.syn_flood ? 'ON' : 'OFF')));
+    fd.appendChild(ce('span', 'badge ' + (df.syn_flood ? 'badge-neutral' : ''), 'SYN Flood: ' + (df.syn_flood ? 'ON' : 'OFF')));
 
     var ztb = $('fwz-tbody'); clearEl(ztb);
     (r.zones || []).forEach(function (z) {
@@ -2515,7 +2634,7 @@
       var tr = ce('tr');
       var tdN = ce('td', 'mono', s.name); tdN.dataset.label = t('th_service');
       var tdE = ce('td'); tdE.dataset.label = t('th_startup');
-      tdE.appendChild(ce('span', 'badge ' + (s.enabled ? 'badge-ok' : ''), t(s.enabled ? 'enabled' : 'disabled')));
+      tdE.appendChild(ce('span', 'badge ' + (s.enabled ? 'badge-neutral' : ''), t(s.enabled ? 'enabled' : 'disabled')));
       var tdR = ce('td'); tdR.dataset.label = t('th_state');
       tdR.appendChild(ce('span', 'badge ' + (s.running ? 'badge-ok' : ''), t(s.running ? 'running_state' : 'stopped_state')));
       var tdA = ce('td'); tdA.dataset.label = t('th_actions');
@@ -2586,21 +2705,21 @@
       return;
     }
     var intervalSec = ((s.fast_interval_ms || 2500) / 1000).toFixed(1);
-    db.appendChild(ce('span', 'badge badge-ok', 'v' + (s.version || '?') + ' • ' + (s.rss_kb || 0) + ' KiB'));
-    db.appendChild(ce('span', 'badge ' + (s.idle_mode ? '' : 'badge-ok'), t(s.idle_mode ? 'daemon_mode_idle' : 'daemon_mode_active', { s: intervalSec })));
+    db.appendChild(ce('span', 'badge badge-neutral', 'v' + (s.version || '?') + ' • ' + (s.rss_kb || 0) + ' KiB'));
+    db.appendChild(ce('span', 'badge ' + (s.idle_mode ? '' : 'badge-neutral'), t(s.idle_mode ? 'daemon_mode_idle' : 'daemon_mode_active', { s: intervalSec })));
     db.appendChild(ce('span', 'badge', t('daemon_ring', { n: s.hist_count || 0, cap: s.hist_capacity || 2880 })));
     db.appendChild(ce('span', 'badge', t('daemon_lat', { avg: s.avg_fast_ms != null ? s.avg_fast_ms : '-', last: s.last_fast_ms != null ? Number(s.last_fast_ms).toFixed(1) : '-' })));
     db.appendChild(ce('span', 'badge', t('daemon_prom', { w: s.prom_writes || 0, age: s.prom_age_sec != null ? s.prom_age_sec : 0 })));
     if (s.nl80211_zero_fork != null) {
-      db.appendChild(ce('span', 'badge ' + (s.nl80211_zero_fork ? 'badge-ok' : 'badge-warn'),
+      db.appendChild(ce('span', 'badge ' + (s.nl80211_zero_fork ? 'badge-neutral' : 'badge-warn'),
         s.nl80211_zero_fork ? t('daemon_nl_on') : t('daemon_nl_fb', { n: s.fast_forks || 2 })));
     }
     if (s.gswip_direct_ioctl || (s.caps && s.caps.gswip_ioctl)) {
-      db.appendChild(ce('span', 'badge badge-ok', t('daemon_gswip_ioctl')));
+      db.appendChild(ce('span', 'badge badge-neutral', t('daemon_gswip_ioctl')));
     }
     if (s.caps) {
       ['mtlk', 'ppa', 'gswip', 'eip97'].forEach(function (k) {
-        if (s.caps[k]) db.appendChild(ce('span', 'badge badge-ok', k.toUpperCase()));
+        if (s.caps[k]) db.appendChild(ce('span', 'badge badge-neutral', k.toUpperCase()));
       });
     }
     dm.textContent = t('daemon_meta_line', {
@@ -2868,14 +2987,21 @@
       if ($('reconn-sec')) $('reconn-sec').textContent = String(Math.max(1, Math.round((Date.now() - state.failSince) / 1000)));
     }
   }
+  var POLL_FAST_TIMEOUT_MS = 8000, POLL_FULL_TIMEOUT_MS = 15000;
   function refreshAll(full) {
     if (!state.sid) return;
+    // Periodic ticks never stack: while the router is slow (scan, heavy getStatus) a new
+    // request every 3 s used to pile up and let stale responses overwrite fresh data.
+    if (!full && state.pollBusy) return;
     var needFull = full || (state.tick % 10 === 0);
     if (full || (state.tick % 20 === 0)) state.useC = true;
     state.tick++;
-    var req = needFull ? callApi('getStatus') : callFast();
-    req.then(onPollOk).catch(onPollErr);
-    if (full && state.useC) callFast().then(onPollOk).catch(function () {});
+    var req = needFull ? callApi('getStatus', undefined, POLL_FULL_TIMEOUT_MS) : callFast(POLL_FAST_TIMEOUT_MS);
+    state.pollBusy = true;
+    var done = function () { state.pollBusy = false; };
+    // done runs even if onPollErr itself throws: a stuck pollBusy would stop polling for good.
+    req.then(onPollOk).catch(onPollErr).then(done, done);
+    if (full && state.useC) callFast(POLL_FAST_TIMEOUT_MS).then(onPollOk).catch(function () {});
   }
 
   function startPolling() {
@@ -2884,10 +3010,24 @@
       if (!state.paused && document.visibilityState === 'visible') refreshAll(false);
     }, 3000);
   }
-  function stopPolling() { if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+  function stopPolling() { if (state.timer) { clearInterval(state.timer); state.timer = null; } state.pollBusy = false; }
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && state.sid && !state.paused) refreshAll(false);
+  });
+  // A password-only session waiting for its 2FA code is never stored, so it cannot be reused
+  // after this page goes away: destroy it now instead of leaving it alive until rpcd times it out.
+  window.addEventListener('pagehide', function () {
+    var ps = state.pendingSid;
+    if (!ps || ps === ZERO_SID) return;
+    state.pendingSid = '';
+    try {
+      fetch('/ubus', {
+        method: 'POST', keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: [ps, 'session', 'destroy', {}] })
+      }).catch(function () {});
+    } catch (e) {}
   });
 
   // Mobile drawer & topbar secondary actions
@@ -2972,6 +3112,302 @@
   }
   syncDrawerMode();
 
+  function selectSubtab(btn, focusTab) {
+    if (!btn || !btn.closest) return;
+    var list = btn.closest('[role="tablist"]');
+    if (!list) return;
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+    tabs.forEach(function (tBtn) {
+      var on = (tBtn === btn);
+      tBtn.setAttribute('aria-selected', on ? 'true' : 'false');
+      tBtn.setAttribute('tabindex', on ? '0' : '-1');
+      var pid = tBtn.getAttribute('aria-controls');
+      var pnl = pid ? $(pid) : null;
+      if (pnl) pnl.hidden = !on;
+    });
+    if (focusTab) btn.focus();
+  }
+
+  function revealSubpanelFor(el) {
+    if (!el || !el.closest) return;
+    var pnl = el.closest('.subpanel');
+    if (pnl && pnl.id) {
+      var sb = document.querySelector('.subtab[aria-controls="' + pnl.id + '"]');
+      if (sb) selectSubtab(sb, false);
+    }
+  }
+
+  document.querySelectorAll('.subtabs').forEach(function (list) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+    tabs.forEach(function (btn, idx) {
+      btn.addEventListener('click', function () { selectSubtab(btn, false); });
+      btn.addEventListener('keydown', function (e) {
+        var next = -1;
+        if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = tabs.length - 1;
+        if (next >= 0) {
+          e.preventDefault();
+          selectSubtab(tabs[next], true);
+        }
+      });
+    });
+  });
+
+  // ---------------------------------------------------------------------------------------------
+  // Home Assistant (MQTT 5, i29-mqttd). docs/MQTT_HOME_ASSISTANT_SPEC.md
+  // ---------------------------------------------------------------------------------------------
+  var HA_EVENTS = [
+    { k: 'client_join', ico: 'green', p: 'M6 10a4 4 0 118 0v1H6v-1zm4-8a3 3 0 110 6 3 3 0 010-6z' },
+    { k: 'client_leave', ico: 'gray', p: 'M6 10a4 4 0 118 0v1H6v-1zm4-8a3 3 0 110 6 3 3 0 010-6z' },
+    { k: 'unknown_client', ico: 'orange', p: 'M10 2l8 14H2L10 2zm-1 5v4h2V7H9zm0 5v2h2v-2H9z' },
+    { k: 'link_down', ico: 'red', p: 'M3 6h14v8H3V6zm3 2v4h2V8H6zm6 0v4h2V8h-2z' },
+    { k: 'link_up', ico: 'green', p: 'M3 6h14v8H3V6zm3 2v4h2V8H6zm6 0v4h2V8h-2z' },
+    { k: 'thermal', ico: 'red', p: 'M9 2h2v9.3a3 3 0 11-2 0V2z' },
+    { k: 'reboot', ico: 'blue', p: 'M10 3a7 7 0 11-6.3 4H2l3-3 3 3H5.8A5 5 0 1010 5V3z' },
+    { k: 'gateway_flap', ico: 'purple', p: 'M2 10h4l2-5 4 10 2-5h4' }
+  ];
+  var HA_CMDS = [
+    { k: 'led', ico: 'green', p: 'M10 2a5 5 0 013 9v2H7v-2a5 5 0 013-9zM7 15h6v2H7v-2z' },
+    { k: 'guest_wifi', ico: 'blue', p: 'M10 14a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM5.5 11a6.4 6.4 0 019 0l-1.2 1.2a4.7 4.7 0 00-6.6 0L5.5 11zM2.6 8a10.5 10.5 0 0114.8 0l-1.2 1.2a8.8 8.8 0 00-12.4 0L2.6 8z' },
+    { k: 'radio_24', ico: 'blue', p: 'M10 14a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM5.5 11a6.4 6.4 0 019 0l-1.2 1.2a4.7 4.7 0 00-6.6 0L5.5 11z' },
+    { k: 'radio_5', ico: 'blue', p: 'M10 14a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM2.6 8a10.5 10.5 0 0114.8 0l-1.2 1.2a8.8 8.8 0 00-12.4 0L2.6 8z' },
+    { k: 'client_disconnect', ico: 'orange', p: 'M3 3l14 14-1.4 1.4L1.6 4.4 3 3zm7 11a1.5 1.5 0 110 3 1.5 1.5 0 010-3z' },
+    { k: 'client_block', ico: 'red', p: 'M10 2a8 8 0 110 16 8 8 0 010-16zM4.5 6l9.5 9.5A6 6 0 004.5 6z', warn: true },
+    { k: 'config_backup', ico: 'purple', p: 'M4 3h9l3 3v11H4V3zm2 2v4h7V5H6z' },
+    { k: 'reboot', ico: 'red', p: 'M10 3a7 7 0 11-6.3 4H2l3-3 3 3H5.8A5 5 0 1010 5V3z', warn: true }
+  ];
+  var ha = { cfg: null, status: null, installed: false, dirty: false, timer: null, built: false };
+
+  function haIcon(color, path) {
+    var box = ce('span', 'set-ico ico-' + color);
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('aria-hidden', 'true');
+    var pa = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pa.setAttribute('d', path);
+    svg.appendChild(pa);
+    box.appendChild(svg);
+    return box;
+  }
+
+  function haSwitch(id, label) {
+    var lab = ce('label', 'sw');
+    lab.htmlFor = id;
+    var inp = ce('input');
+    inp.type = 'checkbox'; inp.id = id; inp.setAttribute('role', 'switch');
+    var tr = ce('span', 'sw-track'); tr.setAttribute('aria-hidden', 'true'); tr.appendChild(ce('span', 'sw-thumb'));
+    lab.appendChild(inp); lab.appendChild(tr); lab.appendChild(ce('span', 'sr-only', label));
+    return lab;
+  }
+
+  function haBuildRows() {
+    if (ha.built) return;
+    ha.built = true;
+    [['ha-events', HA_EVENTS, 'ha-ev-', 'ha_ev_'], ['ha-cmds', HA_CMDS, 'ha-cmd-', 'ha_cmd_']].forEach(function (g) {
+      var box = $(g[0]);
+      g[1].forEach(function (it) {
+        var row = ce('div', 'set-row');
+        var main = ce('div', 'set-main');
+        main.appendChild(haIcon(it.ico, it.p));
+        var lbl = ce('span', 'set-lbl');
+        lbl.appendChild(ce('span', '', t(g[3] + it.k)));
+        lbl.appendChild(ce('small', 'muted', t(g[3] + it.k + '_sub')));
+        if (it.warn) lbl.appendChild(ce('small', 'set-warn', t('ha_cmd_warn')));
+        main.appendChild(lbl);
+        row.appendChild(main);
+        row.appendChild(haSwitch(g[2] + it.k, t(g[3] + it.k)));
+        box.appendChild(row);
+      });
+    });
+  }
+
+  function haAgo(ts) {
+    if (!ts) return '—';
+    var s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+    return s < 5 ? t('ha_now') : t('ha_ago', { d: fmtDur(s) });
+  }
+
+  function haRenderStatus() {
+    var st = ha.status || { state: 'off' };
+    var hero = $('ha-hero');
+    var s = st.state || 'off';
+    hero.setAttribute('data-state', s);
+    var label = { connected: 'ha_st_connected', connecting: 'ha_st_connecting', refused: 'ha_st_refused', off: 'ha_st_off', timeout: 'ha_st_connecting' }[s] || 'ha_st_off';
+    var txt = t(label);
+    if ((s === 'refused' || s === 'connecting') && st.reason) txt += ' · ' + st.reason;
+    $('ha-state-txt').textContent = txt;
+    var c = ha.cfg || {};
+    $('ha-broker-line').textContent = c.host ? ('mqtt://' + c.host + ':' + (c.port || 1883) + (st.device_id ? '  ·  ' + st.device_id : '')) : t('ha_no_broker');
+    $('ha-k-since').textContent = s === 'connected' && st.since ? fmtDur(Math.max(0, Math.round(Date.now() / 1000 - st.since))) : '—';
+    $('ha-k-sent').textContent = st.sent != null ? Number(st.sent).toLocaleString() : '—';
+    $('ha-k-trackers').textContent = st.trackers != null ? String(st.trackers) : '—';
+    $('ha-k-last').textContent = haAgo(st.last_publish);
+    var live = $('ha-live');
+    clearEl(live);
+    var rec = st.recent || [];
+    if (!rec.length) live.appendChild(ce('div', 'set-row muted', t('ha_live_none')));
+    rec.forEach(function (r) {
+      var row = ce('div', 'set-row ha-live-row');
+      row.appendChild(ce('span', 'mono', r.topic));
+      row.appendChild(ce('span', 'muted', (r.size >= 1024 ? (r.size / 1024).toFixed(1) + ' KiB' : r.size + ' B') + ' · ' + haAgo(r.at)));
+      live.appendChild(row);
+    });
+  }
+
+  function haRenderClients() {
+    var box = $('ha-client-list');
+    if (!box || !ha.cfg) return;
+    clearEl(box);
+    var mode = (document.querySelector('input[name="ha-trackers"]:checked') || {}).value || 'all';
+    var stas = (state.lastData && state.lastData.stations) || [];
+    var allow = {};
+    (ha.cfg.allow || []).forEach(function (m) { allow[m] = true; });
+    ha.allowDraft = ha.allowDraft || Object.assign({}, allow);
+    if (!stas.length) { box.appendChild(ce('div', 'set-row muted', t('ha_no_clients'))); return; }
+    var names = getSavedNames();
+    stas.forEach(function (s) {
+      var mac = String(s.mac || '').toLowerCase();
+      var row = ce('label', 'set-row ha-client');
+      var main = ce('div', 'set-main');
+      var lbl = ce('span', 'set-lbl');
+      var nm = names[mac] || (s.hostname && s.hostname !== '-' ? s.hostname : mac);
+      lbl.appendChild(ce('span', '', nm));
+      lbl.appendChild(ce('small', 'muted mono', mac + ' · ' + (s.band || '') + (s.signal ? ' · ' + s.signal + ' dBm' : '')));
+      main.appendChild(lbl);
+      row.appendChild(main);
+      var named = s.hostname && s.hostname !== '-';
+      row.appendChild(ce('span', 'ha-chip' + (named ? ' is-merged' : ''), named ? t('ha_chip_named') : t('ha_chip_mac')));
+      if (mode === 'allowlist') {
+        var cb = ce('input');
+        cb.type = 'checkbox';
+        cb.checked = !!ha.allowDraft[mac];
+        cb.setAttribute('aria-label', t('ha_track_this', { n: nm }));
+        cb.addEventListener('change', function () { if (cb.checked) ha.allowDraft[mac] = true; else delete ha.allowDraft[mac]; haDirty(true); });
+        row.appendChild(cb);
+      }
+      box.appendChild(row);
+    });
+  }
+
+  function haDirty(on) { ha.dirty = on; $('ha-dirty').hidden = !on; }
+
+  function haFill() {
+    var c = ha.cfg || {};
+    $('ha-enabled').checked = !!c.enabled;
+    $('ha-host').value = c.host || '';
+    $('ha-port').value = c.port || 1883;
+    $('ha-user').value = c.username || '';
+    $('ha-pass').value = '';
+    $('ha-pass').placeholder = c.has_password ? t('ha_pass_ph') : t('ha_pass_none');
+    $('ha-name').value = c.name || 'Tenda i29';
+    $('ha-int-fast').value = c.interval_fast || 30;
+    $('ha-int-slow').value = c.interval_slow || 300;
+    $('ha-away').value = c.consider_home || 180;
+    var r = document.querySelector('input[name="ha-trackers"][value="' + (c.trackers || 'all') + '"]');
+    if (r) r.checked = true;
+    HA_EVENTS.forEach(function (it) { $('ha-ev-' + it.k).checked = !c.events || c.events[it.k] !== false; });
+    HA_CMDS.forEach(function (it) { $('ha-cmd-' + it.k).checked = !!(c.commands && c.commands[it.k]); });
+    ha.allowDraft = null;
+    var off = !ha.installed;
+    $('ha-not-installed').hidden = !off;
+    $('ha-form').querySelectorAll('input, button').forEach(function (el) { el.disabled = off; });
+    $('ha-enabled').disabled = off;
+    haDirty(false);
+  }
+
+  function loadHa(full) {
+    haBuildRows();
+    return callApi('getMqtt').then(function (d) {
+      ha.installed = !!d.installed;
+      ha.status = d.status || {};
+      if (full || !ha.dirty) { ha.cfg = d.config || {}; haFill(); }
+      haRenderStatus();
+      haRenderClients();
+    }).catch(function (e) { toast(t('ha_err_load', { err: e.message }), true); });
+  }
+
+  function haCollect() {
+    var ev = {}, cmd = {};
+    HA_EVENTS.forEach(function (it) { ev[it.k] = $('ha-ev-' + it.k).checked; });
+    HA_CMDS.forEach(function (it) { cmd[it.k] = $('ha-cmd-' + it.k).checked; });
+    var p = {
+      enabled: $('ha-enabled').checked,
+      host: $('ha-host').value.trim(),
+      port: Number($('ha-port').value) || 1883,
+      username: $('ha-user').value.trim(),
+      name: $('ha-name').value.trim() || 'Tenda i29',
+      interval_fast: Number($('ha-int-fast').value) || 30,
+      interval_slow: Number($('ha-int-slow').value) || 300,
+      consider_home: Number($('ha-away').value) || 180,
+      trackers: (document.querySelector('input[name="ha-trackers"]:checked') || {}).value || 'all',
+      allow: Object.keys(ha.allowDraft || {}).concat(ha.allowDraft ? [] : ((ha.cfg && ha.cfg.allow) || [])).join(' '),
+      events: ev,
+      commands: cmd
+    };
+    if ($('ha-pass').value) p.password = $('ha-pass').value;
+    return p;
+  }
+
+  function haSave() {
+    var p = haCollect();
+    if (p.enabled && !p.host) { toast(t('ha_err_host'), true); $('ha-host').focus(); return Promise.resolve(); }
+    $('ha-save-btn').disabled = true;
+    return callApi('setMqtt', p).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || 'error');
+      toast(t('ha_saved'));
+      haDirty(false);
+      setTimeout(function () { loadHa(true); }, 1500);
+    }).catch(function (e) { toast(t('ha_err_save', { err: e.message }), true); })
+      .finally(function () { $('ha-save-btn').disabled = !ha.installed; });
+  }
+
+  function startHaPoll() {
+    stopHaPoll();
+    ha.timer = setInterval(function () { if (state.tab === 'homeassistant' && !document.hidden) loadHa(false); }, 5000);
+  }
+  function stopHaPoll() { if (ha.timer) { clearInterval(ha.timer); ha.timer = null; } }
+
+  if ($('ha-form')) {
+    $('ha-form').addEventListener('submit', function (e) { e.preventDefault(); haSave(); });
+    $('ha-form').addEventListener('input', function (e) { if (e.target && e.target.type !== 'radio') haDirty(true); });
+    $('ha-form').addEventListener('change', function (e) {
+      haDirty(true);
+      if (e.target && e.target.name === 'ha-trackers') haRenderClients();
+    });
+    $('ha-enabled').addEventListener('change', function () {
+      // The master switch acts at once, like on a phone
+      if (!$('ha-enabled').checked || $('ha-host').value.trim()) haSave();
+      else { $('ha-enabled').checked = false; toast(t('ha_err_host'), true); $('ha-host').focus(); }
+    });
+    $('ha-test-btn').addEventListener('click', function () {
+      var res = $('ha-test-res');
+      res.className = 'ha-test-res muted';
+      res.textContent = t('ha_testing');
+      $('ha-test-btn').disabled = true;
+      callApi('testMqtt', { host: $('ha-host').value.trim(), port: Number($('ha-port').value) || 1883, username: $('ha-user').value.trim(), password: $('ha-pass').value }, 15000).then(function (r) {
+        if (r && r.ok) { res.className = 'ha-test-res is-ok'; res.textContent = t('ha_test_ok', { ms: r.ms != null ? r.ms : '?' }); }
+        else { res.className = 'ha-test-res is-bad'; res.textContent = t('ha_test_bad', { err: (r && r.error) || '?' }); }
+      }).catch(function (e) { res.className = 'ha-test-res is-bad'; res.textContent = e.message; })
+        .finally(function () { $('ha-test-btn').disabled = !ha.installed; });
+    });
+    $('ha-republish-btn').addEventListener('click', function () {
+      callApi('mqttAction', { action: 'republish' }).then(function (r) {
+        if (r && r.ok) toast(t('ha_republished')); else toast(t('ha_err_save', { err: (r && r.error) || '?' }), true);
+      }).catch(function (e) { toast(e.message, true); });
+    });
+    $('ha-remove-btn').addEventListener('click', function () {
+      askConfirm(t('ha_remove'), t('ha_remove_confirm'), t('ha_remove_btn')).then(function (ok) {
+        if (!ok) return;
+        return callApi('mqttAction', { action: 'remove' }).then(function (r) {
+          if (r && r.ok) { toast(t('ha_removed')); setTimeout(function () { loadHa(true); }, 2500); }
+          else toast(t('ha_err_save', { err: (r && r.error) || '?' }), true);
+        });
+      }).catch(function (e) { toast(e.message, true); });
+    });
+  }
+
   // Tab navigation + lazy tab loading
   document.querySelectorAll('.nav-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -2992,6 +3428,7 @@
       else if (tab === 'routes' || tab === 'network') loadNetworkAndRoutes();
       else if (tab === 'firewall') loadFirewallTab();
       else if (tab === 'system') { refreshAll(true); loadSystemTab(); }
+      if (tab === 'homeassistant') { loadHa(true); startHaPoll(); } else stopHaPoll();
     });
   });
 
@@ -3040,7 +3477,11 @@
         } else {
           setLoggedIn(sid);
         }
-      }).catch(function () { setLoggedIn(sid); });
+      }).catch(function (e) {
+        // Fail closed: if the 2FA state cannot be read, do not open the console.
+        ubusRpc(sid, 'session', 'destroy', {}).catch(function () {});
+        throw e;
+      });
     }).catch(function () {
       $('login-error').textContent = t('err_login'); $('login-error').hidden = false;
     }).finally(function () { $('login-btn').disabled = false; });
@@ -3075,7 +3516,13 @@
   });
   $('cli-export-btn').addEventListener('click', function () {
     var stas = (state.lastData && state.lastData.stations) || [], names = getSavedNames();
-    var csvEsc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    // Neutralise spreadsheet formulas (CSV injection): a hostname/alias/SSID starting with
+    // = + - @ TAB CR would otherwise be evaluated by Excel/LibreOffice when opened.
+    var csvEsc = function (v) {
+      var s = String(v == null ? '' : v);
+      if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;  // keep -55 dBm numeric
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
     var rows = [['Name', 'Hostname', 'Vendor', 'MAC', 'IP', 'Band', 'SSID', 'Signal_dBm', 'RF_Score', 'TX_Bitrate', 'RX_Bytes', 'TX_Bytes', 'Live_RX_Mbps', 'Live_TX_Mbps', 'Connected_Sec'].join(',')];
     stas.forEach(function (s) {
       var hostFmt = fmtClientHost(s.hostname);
@@ -3090,6 +3537,14 @@
   // LEDs & Night Schedule
   $('led-on-btn').addEventListener('click', function () { callApi('setLed', { mode: 'on' }).then(function () { toast(t('toast_led_on')); refreshAll(false); }); });
   $('led-off-btn').addEventListener('click', function () { callApi('setLed', { mode: 'off' }).then(function () { toast(t('toast_led_off')); refreshAll(false); }); });
+  $('led-find-btn').addEventListener('click', function () {
+    var btn = this;
+    callApi('setLed', { mode: 'locate' }).then(function () {
+      toast(t('toast_led_find'));
+      btn.disabled = true;
+      setTimeout(function () { btn.disabled = false; refreshAll(false); }, 62000);
+    });
+  });
   $('led-sched-form').addEventListener('submit', function (e) {
     e.preventDefault();
     callApi('setLedSchedule', { enabled: $('led-sched-en').checked, off_hour: Number($('led-off-h').value), on_hour: Number($('led-on-h').value) }).then(function (r) {
@@ -3612,6 +4067,9 @@
   if ($('dm-wan-vlan')) $('dm-wan-vlan').addEventListener('input', syncDeviceModeFields);
   if ($('dm-lan-vlan')) $('dm-lan-vlan').addEventListener('input', syncDeviceModeFields);
   if ($('mode-cfg-form')) {
+    ['input', 'change'].forEach(function (ev) {
+      $('mode-cfg-form').addEventListener(ev, function () { state.dmDirty = true; });
+    });
     $('mode-cfg-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var mode = $('dm-mode').value;
@@ -3645,7 +4103,7 @@
         if (!yes) return;
         callApi('setDeviceMode', payload).then(function (r) {
           toast(r.ok ? t('toast_dm_ok') : (r.error || t('failed')), !r.ok);
-          if (r.ok) { refreshAll(true); loadNetworkAndRoutes(); }
+          if (r.ok) { state.dmDirty = false; refreshAll(true); loadNetworkAndRoutes(); }
         });
       });
     });
@@ -3901,6 +4359,7 @@
     items.push({ lbl: t('walk_test_btn'), sub: 'RF', fn: function () { if ($('wt-open-btn')) $('wt-open-btn').click(); } });
     items.push({ lbl: t('led_on_btn'), sub: 'LED', fn: function () { if ($('led-on-btn')) $('led-on-btn').click(); } });
     items.push({ lbl: t('led_off_btn'), sub: 'LED', fn: function () { if ($('led-off-btn')) $('led-off-btn').click(); } });
+    items.push({ lbl: t('led_find_btn'), sub: 'LED', fn: function () { if ($('led-find-btn')) $('led-find-btn').click(); } });
     items.push({ lbl: t('kiosk_btn'), sub: 'View', fn: function () { setKiosk(!state.kiosk); } });
     items.push({ lbl: t('diag_anon_btn'), sub: 'Diag', fn: function () { if ($('diag-anon-btn')) $('diag-anon-btn').click(); } });
     ((state.lastData && state.lastData.stations) || []).forEach(function (s) {
@@ -4079,10 +4538,11 @@
         name: $('fleet-name').value.trim(),
         host: $('fleet-host').value.trim(),
         port: Number($('fleet-port').value) || 443,
-        token: $('fleet-tok').value.trim()
+        token: $('fleet-tok').value.trim(),
+        pin: $('fleet-pin').value.trim()
       }).then(function (r) {
         toast(r.ok ? t('toast_fleet_ok') : (r.error || t('failed')), !r.ok);
-        if (r.ok) { $('fleet-tok').value = ''; loadFleet(true); loadAuditLog(); }
+        if (r.ok) { $('fleet-tok').value = ''; $('fleet-pin').value = ''; loadFleet(true); loadAuditLog(); }
       });
     });
   }

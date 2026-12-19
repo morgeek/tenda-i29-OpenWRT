@@ -1,0 +1,64 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Lays out the files of the i29-pro package for Linux 6.12 from this repository: one source for the stock image and this one.
+#   sh stage.sh <this repository> <destination root>
+# Used by port/apply.sh (the image) and tests/integration/pro612_stack_it.sh (the same files on a real OpenWrt 25.12).
+#
+# Left out, because they are for the stock system only: i29-https-guard,
+# 99-i29-pro-init and rc.button/reset (stock LED names; OpenWrt has its own), and the LuCI entry (no LuCI in this image).
+set -eu
+src=$1/luci-app-i29-pro
+dst=$2
+put() { mkdir -p "$dst/$(dirname "$2")"; cp "$src/$2" "$dst/$2"; chmod "$1" "$dst/$2"; }
+
+put 755 usr/libexec/rpcd/i29pro
+put 755 usr/libexec/i29-rdns.sh
+put 644 usr/share/rpcd/acl.d/luci-app-i29-pro.json
+put 755 etc/init.d/i29-rollback
+put 755 etc/init.d/i29prod
+put 755 www/cgi-bin/metrics
+put 755 www/cgi-bin/status.json
+# The LED rules of the stock system (white solid = all good, white blinking = no internet, blue = slow cable or alert,
+# "find me" from /pro/) and its health checks, 6.12 versions where /etc/i29pro_platform says "owrt": --led every minute
+# and the checks every 5 minutes from cron (94-i29-health), --locate from i29pro.
+mkdir -p "$dst/usr/sbin"
+cp "$1/tools/i29-health-guard.sh" "$dst/usr/sbin/i29-health-guard.sh"
+chmod 755 "$dst/usr/sbin/i29-health-guard.sh"
+for f in "$src"/www/pro/*; do put 644 "www/pro/${f##*/}"; done
+
+# The address of the router alone opens /pro/.
+cat > "$dst/www/index.html" <<'EOF'
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>i29 Pro</title><meta http-equiv="refresh" content="0; url=/pro/"></head>
+<body><a href="/pro/">i29 Pro</a></body></html>
+EOF
+chmod 644 "$dst/www/index.html"
+
+# Marks the backups made here: their settings do not fit the stock system, nor the other way round.
+echo owrt > "$dst/etc/i29pro_platform"
+chmod 644 "$dst/etc/i29pro_platform"
+# VLAN settings of /pro/, same file as on the stock system. Off. Present from the start, so that the Config Guard
+# has something to go back to.
+mkdir -p "$dst/etc/config"
+cat > "$dst/etc/config/vlan" <<'EOF'
+config vlan 'global'
+	option enable '0'
+	option lan0_trunkflag '1'
+	option lan0_vlanid '1'
+	option lan1_trunkflag '0'
+	option lan1_vlanid '1'
+	option trunk_port 'lan0'
+
+config vlan 'mgr_vlan'
+	option vlanid '1'
+	option pvid '1'
+EOF
+chmod 644 "$dst/etc/config/vlan"
+
+# Kept by sysupgrade. Without this an upgrade would drop the 2FA secret, and with it the second factor, without a word.
+mkdir -p "$dst/lib/upgrade/keep.d"
+cat > "$dst/lib/upgrade/keep.d/i29-pro" <<'EOF'
+/etc/i29pro_*
+/etc/i29acme*
+EOF
+chmod 644 "$dst/lib/upgrade/keep.d/i29-pro"
