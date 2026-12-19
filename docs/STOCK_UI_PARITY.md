@@ -105,3 +105,25 @@ Goal set by the maintainer: **reach full parity, then remove the stock web UI.**
 2. **Wave 2, QoS (G2):** study the stock `qos` scripts, prototype with `tc` + `ifb`, measure against PPA on the router with the maintainer's agreement, then ship.
 3. **Wave 3, firmware flash from `/pro/`**, so that LuCI can be dropped and the stock UI gap closes completely.
 4. **Wave 4, only if flash budget allows:** G1 (needs `wpa_supplicant`), G3 (needs `snmpd`), G6 (EAP check). Likely to wait for the full-firmware rebuild, which gives about 2.8 MiB free instead of 0.9 MiB.
+
+---
+
+## Origin of the OS & LuCI footer
+
+After installing Telnet/SSH and the Pro stack, LuCI displays:
+
+`Powered by LuCI openwrt-19.07 branch (git-22.115.68448-712bc8e) / UGW 19.07.1 r10911-c155900f66 v19.07.1_intel`
+
+- **Stock Tenda i29 V1.0 base (`/rom`):** Intel **UGW `19.07.1`** (`r10911-c155900f66`, `v19.07.1_intel`, target `intel_mips/xrx500`, arch `mips_24kc_nomips16`, `ID_LIKE="lede openwrt"`), a vendor fork of OpenWrt `19.07.1` running Linux `4.9.206` with Tenda's GoAhead web UI and cloud daemons on top. **Tenda ships no LuCI** (`/rom/www/cgi-bin` and `/rom/usr/lib/lua/luci` do not exist).
+- **LuCI (`openwrt-19.07` branch, `git-22.115.68448-712bc8e`):** installed into `/overlay` by this toolkit (`packages/luci/luci-base_git-22.115.68448-712bc8e-1_mips_mips32.ipk`).
+
+## Exit criterion for removing legacy UIs (maintainer decision, 2026-12-19)
+
+Once `/pro/` reaches **confirmed parity with both the stock Tenda web UI and the installed LuCI views**, remove both legacy UIs and clean up their leftovers.
+
+### Installed LuCI views to match before removing LuCI (live inventory, 2026-12-19)
+
+- **Status:** `index`, `load`, `connections`, `bandwidth`, `routes`, `iptables`, `wireless`, `dmesg`, `syslog`, `processes` (+ overview includes `10_system`, `20_memory`, `30_network`, `40_dhcp`, `50_dsl` *(unused on i29)*, `60_wifi`).
+- **Network:** `interfaces`, `wireless`, `dhcp`, `hosts`, `routes`, `switch`, `diagnostics`.
+- **Firewall:** `zones`, `rules`, `forwards`, `snats`, `custom`.
+- **System:** `system`, `password`, `dropbear`, `sshkeys`, `startup`, `crontab`, `leds`, `mounts`, **`flash`** *(currently the only browser firmware-flash path)*.

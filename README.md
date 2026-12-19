@@ -3,7 +3,7 @@
 > [!TIP]
 > **The i29's U-Boot listens on LAN1 for a network recovery, no serial console needed.** At every power-on, after its 5 s countdown, U-Boot answers Tenda's raw-Ethernet upgrade request (EtherType `0x5151`, `"TENDA_UPGRADE"`) **on the LAN1 socket only**; LAN0, the PoE/DATA socket, stays deaf. Proven on the board on 2026-12-18 (handshake and a full no-write rehearsal of the factory image, 5.2 s of 15); the final write has not been tested yet. Details and tool: [Network Recovery Through LAN1](#network-recovery-through-lan1-u-boot-no-serial-console).
 
-Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace vendor cloud/UI bloat with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, and add a fast `/pro/` management console powered by a native C telemetry daemon (`i29prod`).
+Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`, factory OS **Intel UGW `19.07.1`** — a vendor fork of OpenWrt `19.07.1`), replace vendor cloud/UI bloat with **OpenWrt LuCI (`openwrt-19.07` branch) + Dropbear SSH**, and add a fast `/pro/` management console powered by a native C telemetry daemon (`i29prod`).
 
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
@@ -67,7 +67,7 @@ SPI NOR 16 MiB
 
 1. **U-Boot** (`2016.07-INTEL`, Tenda build) counts down 5 s, opens a short **network recovery window on LAN1** (see below), then loads the 2 MiB kernel from `0x100000`.
 2. **Tenda's Linux `4.9.206`** keeps every proprietary driver that makes the hardware useful: Wi-Fi 6 (`mtlk.ko`), switch and PPA hardware offload (`ppa_api.ko`, firmware on the fourth CPU thread).
-3. **The root file system** is the factory SquashFS, rebuilt once by [`build_final.py`](build_final.py) to open a root login. Everything else (OpenWrt 19.07.1 `mips_mips32` packages, Dropbear, LuCI, `/pro/`, `i29prod`) is installed into the writable `/overlay`, so the factory files stay underneath and a wipe of the overlay brings the device back to the unlocked base.
+3. **The root file system** is the factory SquashFS (**Intel UGW `19.07.1`**, `r10911-c155900f66`, `v19.07.1_intel`, target `intel_mips/xrx500`, arch `mips_24kc_nomips16` — a vendor fork of OpenWrt `19.07.1` with **no LuCI** and Tenda's proprietary GoAhead UI on top), rebuilt once by [`build_final.py`](build_final.py) to open a root login. Everything else (Dropbear, **LuCI** from `packages/luci/`, `/pro/`, `i29prod`) is installed into the writable `/overlay`, so the factory files stay underneath and a wipe of the overlay brings the device back to the unlocked base. That is why the LuCI footer reads `Powered by LuCI openwrt-19.07 branch (git-22.115.68448-712bc8e) / UGW 19.07.1 r10911-c155900f66 v19.07.1_intel`: the first half is the LuCI package installed by this toolkit, and the second half is Tenda's own `/etc/openwrt_release`.
 
 The web upgrade of the stock firmware (`flash_upgradefw_ap`) is the only flashing path used on the router so far, and it never touches the first 1 MiB of flash. The long-term goal, a full Linux 6.12 image, waits for a recovery path that is proven end to end ([`docs/ROADMAP.md`](docs/ROADMAP.md), gate G2): that is what the LAN1 work below is about.
 

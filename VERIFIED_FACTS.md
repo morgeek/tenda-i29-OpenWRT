@@ -11,6 +11,7 @@ State: 2026-12-18. Every fact here was seen on the i29 or read in its own binari
 | Metric / Property | Live Observed Value | Source on Device |
 |---|---|---|
 | **Kernel & Arch** | `Linux i29 4.9.206 #0 SMP ... mips GNU/Linux` | `uname -a` |
+| **Stock OS Base** | **Intel UGW `19.07.1`** (`r10911-c155900f66`, `v19.07.1_intel`, `ID_LIKE="lede openwrt"`, target `intel_mips/xrx500`, arch `mips_24kc_nomips16`, `base-files 204.2-v19.07.1_intel`). **No LuCI in `/rom`** (`/rom/www/cgi-bin` and `/rom/usr/lib/lua/luci` do not exist); LuCI (`luci-base_git-22.115.68448-712bc8e`) is installed into `/overlay` by this project's Pro stack | `/rom/etc/openwrt_release`, `/rom/etc/os-release`, `/rom/usr/lib/opkg/info/base-files.control` |
 | **CPU Model & ASEs** | `MIPS interAptiv (multi) V2.0`, VPE topology `{2,2}` (2 cores x 2 VPEs): `3` Linux CPUs, the fourth VPE (`cpu@3`) runs MPEFW, the PPA firmware. `ASEs: dsp mt eva` (**NO MIPS16**) | `/proc/cpuinfo`, boot log ([`docs/BOOTLOG_2026-12-14.md`](docs/BOOTLOG_2026-12-14.md)) |
 | **CPU clock** | `800 MHz` at boot (`CPU Clock: 800000000Hz`). `cpufreq-dt`, one table for all CPUs: 800, 600, 150 MHz, latency 500 us. `/pro/` profile `balanced` = `conservative` 600-800 MHz (seen at 600 MHz idle on 2026-12-16) | boot log, stock device tree, `/sys/.../cpufreq` |
 | **Time source** | `clocksource: Switched to clocksource gptc`; `sched_clock: 32 bits at 200MHz`. The time does not follow the CPU clock | boot log ([`tests/fixtures/stock-wifi-2026-12-17/dmesg-boot.txt`](tests/fixtures/stock-wifi-2026-12-17/dmesg-boot.txt)) |
