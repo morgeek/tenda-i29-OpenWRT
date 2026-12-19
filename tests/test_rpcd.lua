@@ -297,4 +297,66 @@ do
 	assert(mod.parse_hostapd_roaming(nil).dot11r == false)
 end
 
-print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state).")
+-- NAS backup: the key line is restricted to the exporter, and turning it off leaves every other key
+do
+	local k = "ssh-ed25519 " .. string.rep("A", 68) .. " admin@nas"
+	local pub = assert(mod.nas_valid_pubkey(k))
+	assert(pub == "ssh-ed25519 " .. string.rep("A", 68), "comment not dropped: " .. pub)
+	local line = mod.nas_key_line(pub)
+	assert(line == 'command="/usr/libexec/i29-cfgexport",restrict ' .. pub .. " i29-nas-backup", line)
+	assert(mod.nas_valid_pubkey("ssh-dss " .. string.rep("A", 68)) == nil, "DSA accepted")
+	assert(mod.nas_valid_pubkey('command="sh" ssh-ed25519 ' .. string.rep("A", 68)) == nil, "options accepted")
+	assert(mod.nas_valid_pubkey("ssh-ed25519 " .. string.rep("A", 68) .. "\nssh-rsa B") == nil, "newline accepted")
+	assert(mod.nas_valid_pubkey("ssh-ed25519 AAAA") == nil, "short key accepted")
+	local other = "ssh-ed25519 BBBB me@mac\n# note\n"
+	local ak = other .. line .. "\n"
+	assert(mod.nas_enabled(ak) and not mod.nas_enabled(other), "nas_enabled")
+	assert(mod.nas_strip(ak) == other, "strip changed other lines: " .. mod.nas_strip(ak))
+	assert(mod.nas_strip(line .. "\n") == "", "strip of a lone NAS line")
+	-- a normal key whose comment merely says i29-nas-backup is not the restricted line
+	assert(not mod.nas_enabled("ssh-ed25519 CCCC i29-nas-backup /usr/libexec/i29-cfgexport\n"))
+	local look = "ssh-ed25519 CCCC i29-nas-backup /usr/libexec/i29-cfgexport\n"
+	assert(mod.nas_strip(look) == look, "a normal key was removed")
+end
+
+-- NAS backup: setNasBackup on an in-memory /etc (turn on, other key kept, turn off, turn on again without the key)
+do
+	local fs_stub = require "nixio.fs"
+	local saved = { fs_stub.readfile, fs_stub.access, fs_stub.remove, fs_stub.chmod, io.open, os.rename, os.execute }
+	local files = { ["/etc/dropbear/authorized_keys"] = "ssh-ed25519 BBBB me@mac\n" }
+	local exporter = true
+	fs_stub.readfile = function(p) return files[p] end
+	fs_stub.access = function(p) return (p == "/usr/libexec/i29-cfgexport" and exporter) or files[p] ~= nil end
+	fs_stub.remove = function(p) files[p] = nil return true end
+	fs_stub.chmod = function() return true end
+	os.execute = function() return 0 end
+	io.open = function(p, m)
+		assert(m == "w", "unexpected open " .. p)
+		return { write = function(_, v) files[p] = v end, close = function() end }
+	end
+	os.rename = function(a, b) files[b] = files[a] files[a] = nil return true end
+	local set = mod.methods.setNasBackup.call
+	local key = "ssh-ed25519 " .. string.rep("K", 68)
+	local r = set({ enabled = true })
+	assert(r.ok == false and r.error:find("public key"), "turned on without a key")
+	exporter = false
+	r = set({ enabled = true, key = key })
+	assert(r.ok == false and r.error:find("i29%-cfgexport"), "turned on without the exporter")
+	exporter = true
+	r = set({ enabled = true, key = key .. " admin@ds923" })
+	local ak = files["/etc/dropbear/authorized_keys"]
+	assert(r.ok and r.enabled and r.key_type == "ssh-ed25519", "not enabled")
+	assert(ak == 'ssh-ed25519 BBBB me@mac\ncommand="/usr/libexec/i29-cfgexport",restrict ' .. key .. " i29-nas-backup\n", ak)
+	assert(files["/etc/i29pro_nasbackup.pub"] == key .. "\n")
+	r = set({ enabled = true, key = key })
+	assert(files["/etc/dropbear/authorized_keys"] == ak, "second turn-on added a line")
+	r = set({ enabled = false })
+	assert(r.ok and not r.enabled and files["/etc/dropbear/authorized_keys"] == "ssh-ed25519 BBBB me@mac\n", "not removed")
+	r = set({ enabled = true })
+	assert(r.ok and r.enabled and files["/etc/dropbear/authorized_keys"] == ak, "stored key not reused")
+	r = set({ enabled = true, key = "ssh-ed25519 " .. string.rep("K", 68) .. "\nssh-rsa X" })
+	assert(r.ok == false and files["/etc/dropbear/authorized_keys"] == ak, "bad key changed the file")
+	fs_stub.readfile, fs_stub.access, fs_stub.remove, fs_stub.chmod, io.open, os.rename, os.execute = unpack(saved)
+end
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key).")
