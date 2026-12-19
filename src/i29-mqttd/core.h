@@ -17,6 +17,7 @@
 #define MQ_MAX_LIST 64
 #define MQ_MAC_LEN 18
 #define MQ_EVENT_EXPIRY 300	/* seconds; events are the only messages with this expiry */
+#define MQ_RECON_RING 16	/* reconnections remembered per client (24 h window) */
 
 enum mq_event {
 	EV_CLIENT_JOIN, EV_CLIENT_LEAVE, EV_UNKNOWN_CLIENT, EV_LINK_DOWN, EV_LINK_UP, EV_THERMAL, EV_REBOOT,
@@ -47,6 +48,10 @@ struct mq_cfg {
 	int n_known;
 	bool ev[EV_N];
 	bool cmd[CMD_N];
+	/* Wi-Fi health per device (section "health", off by default) */
+	bool health;
+	int weak_rssi;		/* dBm: below it for 3 readings in a row = weak signal */
+	int recon_limit;	/* reconnections in 24 h that make a problem (<= MQ_RECON_RING) */
 };
 
 struct mq_client {
@@ -57,6 +62,16 @@ struct mq_client {
 	bool home;		/* state last published */
 	bool announced;		/* discovery published */
 	bool present;		/* in the latest snapshot */
+	bool prev_present;	/* in the one before */
+	/* Wi-Fi health */
+	unsigned conn_sec;		/* "connected time" of the last snapshot, 0 when unknown */
+	unsigned char weak_run;		/* readings in a row below weak_rssi */
+	bool weak;
+	unsigned char n_recon, recon_head;
+	time_t recon[MQ_RECON_RING];	/* times of the last reconnections */
+	int h_rssi, h_recon;		/* last health message: rssi, reconnections, problem, time */
+	unsigned char h_problem;
+	time_t h_at;
 };
 
 struct mq_port {
@@ -72,6 +87,7 @@ struct mq_state {
 	struct mq_client clients[MQ_MAX_CLIENTS];
 	int n_clients;
 	struct mq_port port[2];	/* LAN0, LAN1 */
+	int n_problems;		/* Wi-Fi health: clients at home with a problem */
 	bool thermal_limit;
 	bool gw_ok, gw_known;
 	time_t last_cmd, last_reboot_cmd;
@@ -108,6 +124,10 @@ void mq_snapshot(const struct mq_cfg *c, struct mq_state *s, json_object *fast, 
 void mq_started(const struct mq_cfg *c, const char *cause, mq_pub_fn pub, void *ctx);
 /* Republish the discovery of every known client (after Home Assistant restarts). */
 void mq_clients_rediscover(const struct mq_cfg *c, struct mq_state *s, mq_pub_fn pub, void *ctx);
+
+/* Wi-Fi health of a client: reconnections in the last 24 h, and problem bits (1 weak signal, 2 reconnections). */
+int mq_client_reconnects(const struct mq_client *cl, time_t now);
+unsigned mq_client_problem(const struct mq_cfg *c, const struct mq_client *cl, time_t now);
 
 /*
  * A message arrived on <base>/<id>/cmd/...: check it. Returns 0 and fills *a when it must run, or a negative

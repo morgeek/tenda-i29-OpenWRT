@@ -158,7 +158,8 @@
     enabled: true, host: '192.168.1.20', port: 1883, username: 'i29', has_password: true, name: 'Tenda i29',
     interval_fast: 30, interval_slow: 300, consider_home: 180, trackers: 'all', allow: [],
     events: { client_join: true, client_leave: true, unknown_client: true, link_down: true, link_up: true, thermal: true, reboot: true, gateway_flap: false },
-    commands: { led: true, guest_wifi: true, radio_24: true, radio_5: true, client_disconnect: true, client_block: false, config_backup: true, reboot: false }
+    commands: { led: true, guest_wifi: true, radio_24: true, radio_5: true, client_disconnect: true, client_block: false, config_backup: true, reboot: false },
+    health: { enabled: true, weak_rssi: -80, reconnect_limit: 6 }
   };
 
   function respond(obj, method, args) {
@@ -384,6 +385,10 @@
         state: 'connected', reason: '', since: nowS - 3 * 3600 - 1260, broker: mqttCfg.host, port: mqttCfg.port, client_id: 'i29_58d9d5000001',
         device_id: 'i29_58d9d5000001', sent: 18452 + tick * 3, refused: 0, last_publish: nowS - 2, queued_events: 0, version: '1.0.0',
         trackers: 6, named_trackers: 4,
+        health: mqttCfg.health && mqttCfg.health.enabled ? [
+          { mac: '7c:9e:bd:65:43:21', rssi: -81, reconnects_24h: 7, problem: 3 },
+          { mac: 'cc:50:e3:12:34:56', rssi: -68, reconnects_24h: 1, problem: 0 }
+        ] : undefined,
         recent: [
           { topic: 'i29/i29_58d9d5000001/state', size: 612, at: nowS - 2 },
           { topic: 'i29/i29_58d9d5000001/client/3c970eaabbcc/attr', size: 171, at: nowS - 2 },
@@ -394,7 +399,7 @@
         ] } : { state: 'off' } };
     }
     if (obj === 'i29pro' && method === 'setMqtt') {
-      ['enabled', 'host', 'port', 'username', 'name', 'interval_fast', 'interval_slow', 'consider_home', 'trackers', 'events', 'commands'].forEach(function (k) { if (args[k] !== undefined) mqttCfg[k] = args[k]; });
+      ['enabled', 'host', 'port', 'username', 'name', 'interval_fast', 'interval_slow', 'consider_home', 'trackers', 'events', 'commands', 'health'].forEach(function (k) { if (args[k] !== undefined) mqttCfg[k] = args[k]; });
       if (args.password) mqttCfg.has_password = true;
       mqttCfg.allow = String(args.allow || '').split(/\s+/).filter(Boolean);
       return { ok: true };

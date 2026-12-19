@@ -1371,6 +1371,20 @@
                 </div>
                 <label class="set-row"><span class="set-lbl" data-i18n="ha_away">Away after</span><span class="set-unit"><input id="ha-away" type="number" min="30" max="3600" value="180"><span class="muted">s</span></span></label>
               </div>
+              <h3 class="set-title" data-i18n="ha_g_health">Wi-Fi health of each device</h3>
+              <div class="set-group">
+                <div class="set-row">
+                  <span class="set-lbl"><span data-i18n="ha_health">Signal, reconnections and alerts</span><small class="muted" data-i18n="ha_health_sub">Adds to each tracked device: Wi-Fi signal, band, reconnections over 24 h, last seen and a "Wi-Fi problem" alert</small></span>
+                  <label class="sw" for="ha-health">
+                    <input id="ha-health" type="checkbox" role="switch">
+                    <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+                    <span class="sr-only" data-i18n="ha_health">Signal, reconnections and alerts</span>
+                  </label>
+                </div>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_weak">Weak signal below</span><span class="set-unit"><input id="ha-weak" type="number" min="-95" max="-50" value="-80"><span class="muted">dBm</span></span></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_recon">Alert from</span><span class="set-unit"><input id="ha-recon" type="number" min="2" max="16" value="6"><span class="muted" data-i18n="ha_recon_unit">reconnections / 24 h</span></span></label>
+              </div>
+              <p class="set-foot" data-i18n="ha_health_foot">Read from the Wi-Fi driver every 5 seconds, nothing is changed on the Wi-Fi. The alert comes after 3 readings in a row below the threshold and clears 3 dB above it.</p>
               <p class="set-foot" data-i18n="ha_merge_foot">Each device is matched by its MAC address: when Home Assistant already knows it (ESPHome, Shelly, bulbs…), presence is added to that device. Phones and computers use a private address and appear as new devices.</p>
               <div class="set-group" id="ha-client-list" aria-live="polite"></div>
             </div>
