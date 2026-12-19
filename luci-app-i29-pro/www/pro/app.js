@@ -3438,9 +3438,9 @@
       else if (tab === 'security') { refreshAll(true); loadHardwareOverview(); loadTotpUi(); loadAuditLog(); if (state.lastData) renderNdrCard(state.lastData); }
       else if (tab === 'clients') loadRoamEvents();
       else if (tab === 'processes') loadProcessesTab();
-      else if (tab === 'routes' || tab === 'network') loadNetworkAndRoutes();
-      else if (tab === 'firewall') loadFirewallTab();
-      else if (tab === 'system') { refreshAll(true); loadSystemTab(); }
+      else if (tab === 'routes' || tab === 'network') { loadNetworkAndRoutes(); if (tab === 'network') loadExtendedParity(); }
+      else if (tab === 'firewall') { loadFirewallTab(); loadExtendedParity(); }
+      else if (tab === 'system') { refreshAll(true); loadSystemTab(); loadExtendedParity(); }
       if (tab === 'homeassistant') { loadHa(true); startHaPoll(); } else stopHaPoll();
     });
   });
@@ -4764,6 +4764,123 @@
   }
   if ($('export-csv-btn')) $('export-csv-btn').addEventListener('click', exportTelemetryCsv);
   if ($('log-hide-dbg')) $('log-hide-dbg').addEventListener('change', renderLogsFiltered);
+
+  function loadExtendedParity() {
+    callApi('getExtendedStatus').then(function (r) {
+      if (!r) return;
+      if (r.dhcp_pool && $('dhcp-start') && document.activeElement !== $('dhcp-start') && document.activeElement !== $('dhcp-limit') && document.activeElement !== $('dhcp-lease')) {
+        $('dhcp-en').checked = r.dhcp_pool.enabled !== false;
+        $('dhcp-start').value = String(r.dhcp_pool.start || 100);
+        $('dhcp-limit').value = String(r.dhcp_pool.limit || 150);
+        $('dhcp-lease').value = r.dhcp_pool.leasetime || '12h';
+      }
+      if ($('wan-mac-in') && document.activeElement !== $('wan-mac-in')) $('wan-mac-in').value = r.wan_mac || '';
+      var pfl = $('pf-list');
+      if (pfl) {
+        clearEl(pfl);
+        (r.port_forwards || []).forEach(function (pf) {
+          var b = ce('span', 'badge', pf.name + ' ' + pf.proto + ' :' + pf.src_dport + ' -> ' + pf.dest_ip + ':' + pf.dest_port + ' ');
+          var del = ce('button', 'btn btn-xs btn-danger', '×');
+          del.type = 'button';
+          del.addEventListener('click', function () {
+            callApi('managePortForward', { action: 'delete', section: pf.section }).then(function (res) {
+              toast(res.ok ? t('ok') : (res.error || t('failed')), !res.ok);
+              loadExtendedParity();
+            });
+          });
+          b.appendChild(del);
+          pfl.appendChild(b);
+        });
+      }
+      var ctb = $('ext-ct-badges');
+      if (ctb) {
+        clearEl(ctb);
+        ctb.appendChild(ce('span', 'badge', 'conntrack: ' + (r.conntrack_count || 0) + '/' + (r.conntrack_max || 0)));
+      }
+      var mo = $('ext-mounts-out');
+      if (mo) {
+        mo.textContent = (r.mounts || []).map(function (m) {
+          return m.mount + '  ' + m.used_kb + '/' + m.total_kb + ' KiB (' + m.use_pct + ')  ' + m.dev;
+        }).join('\n');
+      }
+    }).catch(function () {});
+    callApi('getQosConfig').then(function (q) {
+      if (!q || !$('qos-en')) return;
+      $('qos-en').checked = !!q.enabled;
+      $('qos-if').value = q.iface || 'wlan0.1';
+      $('qos-down').value = String(q.down_kbps || 0);
+      if ($('qos-ppa-note')) $('qos-ppa-note').hidden = !q.ppa_active;
+    }).catch(function () {});
+  }
+  if ($('dhcp-pool-form')) {
+    $('dhcp-pool-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setDhcpPool', { enabled: $('dhcp-en').checked, start: Number($('dhcp-start').value), limit: Number($('dhcp-limit').value), leasetime: $('dhcp-lease').value.trim() }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('wan-mac-form')) {
+    $('wan-mac-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setWanMacClone', { mac: $('wan-mac-in').value.trim() }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('port-spd-form')) {
+    $('port-spd-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setLanPortSpeed', { iface: $('port-spd-if').value, mode: $('port-spd-mode').value }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('qos-form')) {
+    $('qos-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setQosConfig', { enabled: $('qos-en').checked, iface: $('qos-if').value, down_kbps: Number($('qos-down').value || 0), up_kbps: 0 }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('pf-form')) {
+    $('pf-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('managePortForward', { action: 'add', name: $('pf-name').value.trim() || 'pf', proto: $('pf-proto').value, src_dport: Number($('pf-ext').value), dest_ip: $('pf-ip').value.trim(), dest_port: Number($('pf-int').value || $('pf-ext').value) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) loadExtendedParity();
+      });
+    });
+  }
+  if ($('fw-check-btn')) {
+    $('fw-check-btn').addEventListener('click', function () {
+      callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
+        if ($('fw-check-out')) $('fw-check-out').textContent = JSON.stringify(r, null, 2);
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('fw-flash-btn')) {
+    $('fw-flash-btn').addEventListener('click', function () {
+      askConfirm('Flash Firmware', 'Flash /tmp/i29_fw_upload.bin via sysupgrade?', 'FLASH').then(function (yes) {
+        if (!yes) return;
+        callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE' }).then(function (r) {
+          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        });
+      });
+    });
+  }
+  if ($('ext-reset-btn')) {
+    $('ext-reset-btn').addEventListener('click', function () {
+      askConfirm('Factory Reset', 'Erase /overlay and reboot to defaults?', 'RESET').then(function (yes) {
+        if (!yes) return;
+        callApi('factoryReset', { confirm: 'RESET_FACTORY' }).then(function (r) {
+          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        });
+      });
+    });
+  }
 
   // Boot
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);

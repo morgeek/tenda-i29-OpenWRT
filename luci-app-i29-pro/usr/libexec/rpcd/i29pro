@@ -6481,6 +6481,299 @@ methods.mqttAction = {
 	end
 }
 
+methods.getExtendedStatus = {
+	call = function()
+		local ct_cnt = tonumber((readfile("/proc/sys/net/netfilter/nf_conntrack_count") or "0"):match("%d+")) or 0
+		local ct_max = tonumber((readfile("/proc/sys/net/netfilter/nf_conntrack_max") or "0"):match("%d+")) or 0
+		local conns = {}
+		local cf = io.open("/proc/net/nf_conntrack", "r") or io.open("/proc/net/ip_conntrack", "r")
+		if cf then
+			for line in cf:lines() do
+				if #conns >= 40 then break end
+				local proto = line:match("%s(tcp|udp|icmp)%s") or line:match("^%S+%s+%d+%s+(%S+)") or ""
+				local src = line:match("src=(%d+%.%d+%.%d+%.%d+)") or line:match("src=([%x:]+)") or "-"
+				local dst = line:match("dst=(%d+%.%d+%.%d+%.%d+)") or line:match("dst=([%x:]+)") or "-"
+				local dport = line:match("dport=(%d+)") or "-"
+				local state = line:match("%s(ESTABLISHED|TIME_WAIT|SYN_SENT|FIN_WAIT|CLOSE_WAIT|ASSURED)%s") or "-"
+				conns[#conns + 1] = { proto = proto, src = src, dst = dst, dport = dport, state = state }
+			end
+			cf:close()
+		end
+		local mounts = {}
+		local df_out = exec_out("df -k 2>/dev/null")
+		for line in df_out:gmatch("[^\n]+") do
+			local dev, total, used, avail, pct, mp = line:match("^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%S+)%s+(.+)$")
+			if dev and total and mp and mp:sub(1, 1) == "/" then
+				mounts[#mounts + 1] = {
+					dev = dev, total_kb = tonumber(total) or 0,
+					used_kb = tonumber(used) or 0, avail_kb = tonumber(avail) or 0,
+					use_pct = pct, mount = mp
+				}
+			end
+		end
+		local du = exec_out("uci show dhcp.lan 2>/dev/null")
+		local dhcp_pool = {
+			enabled   = (unquote(du:match("dhcp%.lan%.ignore=([^\n]+)")) ~= "1"),
+			start     = tonumber(unquote(du:match("dhcp%.lan%.start=([^\n]+)"))) or 100,
+			limit     = tonumber(unquote(du:match("dhcp%.lan%.limit=([^\n]+)"))) or 150,
+			leasetime = unquote(du:match("dhcp%.lan%.leasetime=([^\n]+)"))
+		}
+		if dhcp_pool.leasetime == "" then dhcp_pool.leasetime = "12h" end
+		local wan_mac = unquote(exec_out("uci -q get network.wan.macaddr 2>/dev/null"):gsub("%s+$", ""))
+		local fw_u = exec_out("uci show firewall 2>/dev/null")
+		local pf_sections, pf_order = {}, {}
+		for sec, key, val in fw_u:gmatch("firewall%.([^.=]+)%.([^=]+)=([^\n]+)") do
+			if pf_sections[sec] then pf_sections[sec][key] = unquote(val) end
+		end
+		for sec in fw_u:gmatch("firewall%.([^.=]+)=redirect") do
+			pf_sections[sec] = { section = sec }
+			pf_order[#pf_order + 1] = sec
+		end
+		local pfs = {}
+		for _, sec in ipairs(pf_order) do
+			local e = pf_sections[sec]
+			for key, val in fw_u:gmatch("firewall%." .. sec:gsub("%-", "%%-") .. "%.([^=]+)=([^\n]+)") do
+				e[key] = unquote(val)
+			end
+			pfs[#pfs + 1] = {
+				section   = sec,
+				name      = e.name or sec,
+				proto     = e.proto or "tcp",
+				src_dport = tonumber(e.src_dport) or 0,
+				dest_ip   = e.dest_ip or "",
+				dest_port = tonumber(e.dest_port) or tonumber(e.src_dport) or 0
+			}
+		end
+		return {
+			conntrack_count = ct_cnt,
+			conntrack_max   = ct_max,
+			conntrack       = conns,
+			mounts          = mounts,
+			dhcp_pool       = dhcp_pool,
+			wan_mac         = wan_mac,
+			port_forwards   = pfs
+		}
+	end
+}
+
+methods.setDhcpPool = {
+	args = { enabled = "boolean", start = "number", limit = "number", leasetime = "string" },
+	call = function(args)
+		local en = (args.enabled ~= false) and "0" or "1"
+		local st = math.floor(tonumber(args.start) or 100)
+		local lm = math.floor(tonumber(args.limit) or 150)
+		local lt = tostring(args.leasetime or "12h"):gsub("^%s+", ""):gsub("%s+$", "")
+		if st < 1 or st > 253 then return { ok = false, error = "Invalid DHCP start (1-253)" } end
+		if lm < 1 or lm > 254 then return { ok = false, error = "Invalid DHCP limit (1-254)" } end
+		if not lt:match("^%d+[smhd]$") then return { ok = false, error = "Invalid lease time (e.g. 12h, 24h, 60m)" } end
+		do_config_guard("arm")
+		exec_out(string.format(
+			"uci set dhcp.lan.ignore='%s' && uci set dhcp.lan.start='%d' && uci set dhcp.lan.limit='%d' && uci set dhcp.lan.leasetime='%s' && uci commit dhcp",
+			en, st, lm, lt
+		))
+		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/dnsmasq restart >/dev/null 2>&1 </dev/null &")
+		return { ok = true, enabled = (en == "0"), start = st, limit = lm, leasetime = lt, guard_armed = true }
+	end
+}
+
+methods.managePortForward = {
+	args = { action = "string", section = "string", name = "string", proto = "string", src_dport = "number", dest_ip = "string", dest_port = "number" },
+	call = function(args)
+		local act = tostring(args.action or "")
+		if act == "add" then
+			local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
+			if #nm < 1 then nm = "pf" end
+			local proto = tostring(args.proto or "tcp")
+			if proto ~= "tcp" and proto ~= "udp" and proto ~= "tcp udp" then
+				return { ok = false, error = "Invalid proto (tcp, udp, or tcp udp)" }
+			end
+			local sdp = math.floor(tonumber(args.src_dport) or 0)
+			local dpt = math.floor(tonumber(args.dest_port) or sdp)
+			local dip = tostring(args.dest_ip or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			if sdp < 1 or sdp > 65535 or dpt < 1 or dpt > 65535 then
+				return { ok = false, error = "Invalid port (1-65535)" }
+			end
+			if not valid_host_ipv4(dip) then
+				return { ok = false, error = "Invalid destination IPv4 address" }
+			end
+			local sec = "i29pf_" .. sdp .. "_" .. proto:gsub("%s+", "")
+			do_config_guard("arm")
+			exec_out(string.format(
+				"uci set firewall.%s=redirect && uci set firewall.%s.name='%s' && uci set firewall.%s.src='wan' && uci set firewall.%s.dest='lan' && " ..
+				"uci set firewall.%s.target='DNAT' && uci set firewall.%s.proto='%s' && uci set firewall.%s.src_dport='%d' && " ..
+				"uci set firewall.%s.dest_ip='%s' && uci set firewall.%s.dest_port='%d' && uci commit firewall",
+				sec, sec, nm, sec, sec, sec, sec, proto, sec, sdp, sec, dip, sec, dpt
+			))
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/firewall restart >/dev/null 2>&1 </dev/null &")
+			return { ok = true, section = sec, guard_armed = true }
+		elseif act == "delete" then
+			local sec = tostring(args.section or "")
+			if not sec:match("^[%w_]+$") then
+				return { ok = false, error = "Invalid firewall redirect section" }
+			end
+			do_config_guard("arm")
+			exec_out(string.format("uci -q delete firewall.%s && uci commit firewall", sec))
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/firewall restart >/dev/null 2>&1 </dev/null &")
+			return { ok = true, deleted = sec, guard_armed = true }
+		end
+		return { ok = false, error = "Invalid action (expected add or delete)" }
+	end
+}
+
+methods.setWanMacClone = {
+	args = { mac = "string" },
+	call = function(args)
+		local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+		if mac ~= "" and not valid_mac(mac) then
+			return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
+		end
+		backup_once("network")
+		do_config_guard("arm")
+		if mac == "" then
+			exec_out("uci -q delete network.wan.macaddr || true; uci commit network")
+		else
+			exec_out(string.format("uci set network.wan.macaddr='%s' && uci commit network", mac))
+		end
+		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(ifup wan >/dev/null 2>&1 || true)' </dev/null &")
+		return { ok = true, mac = mac, guard_armed = true }
+	end
+}
+
+methods.setLanPortSpeed = {
+	args = { iface = "string", mode = "string" },
+	call = function(args)
+		local iface = tostring(args.iface or "")
+		local mode = tostring(args.mode or "auto")
+		if iface ~= "eth0_4" and iface ~= "eth1" then
+			return { ok = false, error = "Invalid interface (eth0_4 or eth1)" }
+		end
+		local cmd_map = {
+			auto  = "autoneg on",
+			["1000f"] = "speed 1000 duplex full autoneg on",
+			["100f"]  = "speed 100 duplex full autoneg off",
+			["100h"]  = "speed 100 duplex half autoneg off",
+			["10f"]   = "speed 10 duplex full autoneg off",
+			["10h"]   = "speed 10 duplex half autoneg off"
+		}
+		local eth_args = cmd_map[mode]
+		if not eth_args then
+			return { ok = false, error = "Invalid speed mode" }
+		end
+		do_config_guard("arm")
+		local out = exec_out(string.format("ethtool -s %s %s 2>&1", iface, eth_args))
+		return { ok = true, iface = iface, mode = mode, output = out:gsub("%s+$", ""), guard_armed = true }
+	end
+}
+
+methods.factoryReset = {
+	args = { confirm = "string" },
+	call = function(args)
+		if tostring(args.confirm or "") ~= "RESET_FACTORY" then
+			return { ok = false, error = "Confirmation string RESET_FACTORY required" }
+		end
+		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; firstboot -y && reboot) >/dev/null 2>&1 </dev/null &' ")
+		return { ok = true, scheduled = true }
+	end
+}
+
+methods.getQosConfig = {
+	call = function()
+		local raw = readfile("/etc/i29pro_qos.conf") or ""
+		local en = (raw:match("enabled=(%d)") == "1")
+		local iface = raw:match("iface=([%w%.%-]+)") or "wlan0.1"
+		local down = tonumber(raw:match("down_kbps=(%d+)")) or 0
+		local up = tonumber(raw:match("up_kbps=(%d+)")) or 0
+		local ppa_hook = readfile("/proc/ppa/api/hook") or ""
+		local ppa_active = (ppa_hook:find("hooked", 1, true) ~= nil)
+		return {
+			enabled    = en,
+			iface      = iface,
+			down_kbps  = down,
+			up_kbps    = up,
+			ppa_active = ppa_active,
+			ppa_note   = ppa_active and "Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled." or ""
+		}
+	end
+}
+
+methods.setQosConfig = {
+	args = { enabled = "boolean", iface = "string", down_kbps = "number", up_kbps = "number" },
+	call = function(args)
+		local en = (args.enabled == true)
+		local iface = tostring(args.iface or "wlan0.1")
+		if iface ~= "br-lan" and iface ~= "wlan0.1" and iface ~= "wlan2.1" then
+			return { ok = false, error = "Invalid interface (br-lan, wlan0.1, or wlan2.1)" }
+		end
+		local down = math.floor(tonumber(args.down_kbps) or 0)
+		local up = math.floor(tonumber(args.up_kbps) or 0)
+		if down < 0 or down > 1000000 or up < 0 or up > 1000000 then
+			return { ok = false, error = "Invalid rate (0-1000000 kbps)" }
+		end
+		local conf = string.format("enabled=%d\niface=%s\ndown_kbps=%d\nup_kbps=%d\n", en and 1 or 0, iface, down, up)
+		writefile_atomic("/etc/i29pro_qos.conf", conf, 600)
+		exec_out(string.format("tc qdisc del dev %s root 2>/dev/null || true", iface))
+		if en and down > 0 then
+			exec_out(string.format("tc qdisc add dev %s root tbf rate %dkbit burst 64kbit latency 50ms 2>/dev/null || true", iface, down))
+		end
+		local ppa_hook = readfile("/proc/ppa/api/hook") or ""
+		local ppa_active = (ppa_hook:find("hooked", 1, true) ~= nil)
+		return { ok = true, enabled = en, iface = iface, down_kbps = down, up_kbps = up, ppa_active = ppa_active }
+	end
+}
+
+methods.checkFirmwareImage = {
+	args = { path = "string" },
+	call = function(args)
+		local p = tostring(args.path or "/tmp/i29_fw_upload.bin")
+		if p ~= "/tmp/i29_fw_upload.bin" then
+			return { ok = false, error = "Only /tmp/i29_fw_upload.bin is allowed" }
+		end
+		local st = fs.stat(p)
+		if not st or st.type ~= "reg" then
+			return { ok = false, error = "Firmware image not found at /tmp/i29_fw_upload.bin" }
+		end
+		if st.size < 4194304 or st.size > 16777216 then
+			return { ok = false, error = "Invalid firmware size (expected 4-16 MiB)" }
+		end
+		local sha = exec_out("sha256sum " .. p .. " 2>/dev/null"):match("^(%x+)") or ""
+		local f = io.open(p, "rb")
+		local hdr = f and f:read(4) or ""
+		if f then f:close() end
+		local is_tenda = (hdr == string.char(0x48, 0x84, 0x48, 0x84))
+		local is_uimg  = (hdr == string.char(0x27, 0x05, 0x19, 0x56))
+		local test_out = exec_out("sysupgrade -T " .. p .. " 2>&1")
+		local sysup_ok = (test_out == "" or test_out:find("Image metadata", 1, true) ~= nil)
+		return {
+			ok             = (is_tenda or is_uimg or sysup_ok),
+			size           = st.size,
+			sha256         = sha,
+			tenda_magic    = is_tenda,
+			uimage_magic   = is_uimg,
+			sysupgrade_msg = test_out:gsub("%s+$", "")
+		}
+	end
+}
+
+methods.applyFirmwareUpgrade = {
+	args = { path = "string", keep_config = "boolean", confirm = "string" },
+	call = function(args)
+		if tostring(args.confirm or "") ~= "FLASH_FIRMWARE" then
+			return { ok = false, error = "Confirmation string FLASH_FIRMWARE required" }
+		end
+		local p = tostring(args.path or "/tmp/i29_fw_upload.bin")
+		if p ~= "/tmp/i29_fw_upload.bin" then
+			return { ok = false, error = "Only /tmp/i29_fw_upload.bin is allowed" }
+		end
+		local st = fs.stat(p)
+		if not st or st.type ~= "reg" or st.size < 4194304 or st.size > 16777216 then
+			return { ok = false, error = "Valid firmware image missing at /tmp/i29_fw_upload.bin" }
+		end
+		local flag = (args.keep_config == false) and "-n " or ""
+		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s) >/dev/null 2>&1 </dev/null &' ", flag, p))
+		return { ok = true, scheduled = true, keep_config = (args.keep_config ~= false) }
+	end
+}
+
 local function parseInput()
 	local chunks = {}
 	while true do
@@ -6535,7 +6828,9 @@ elseif arg[1] == "call" then
 		serviceAction=1, setSystemSettings=1, setButtonAction=1, setWifiSchedule=1, setLedSchedule=1,
 		manageKnownMacs=1, setLanDns=1, setWifiTuning=1, setWebhookUrl=1, setMetricsToken=1,
 		saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1,
-		setMqtt=1, mqttAction=1
+		setMqtt=1, mqttAction=1,
+		setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
+		factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1
 	}
 	if AUD[arg[2]] and type(res) == "table" then
 		if res.ok == true then
