@@ -1,0 +1,48 @@
+name: Release checksums
+
+# Adds a SHA256SUMS asset to a GitHub release: one line per asset, in the format of `sha256sum`.
+# Runs by itself when a release is published. For a release made before this workflow, or after an
+# asset is added or replaced, run it by hand (Actions > Release checksums > Run workflow) with the tag.
+# It only reads the release's assets and uploads SHA256SUMS; it builds and changes nothing else.
+
+on:
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the release (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-checksums-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  sums:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the assets and write SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -eu
+          case "$TAG" in *[!A-Za-z0-9._-]*|'') echo "ERROR: unexpected tag name" >&2; exit 1 ;; esac
+          dir="$RUNNER_TEMP/assets"; mkdir -p "$dir"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern '*'
+          rm -f "$dir/SHA256SUMS"
+          if [ -z "$(ls -A "$dir")" ]; then echo "No asset on $TAG: nothing to sum"; exit 0; fi
+          (cd "$dir" && LC_ALL=C ls | while IFS= read -r f; do sha256sum -- "$f"; done) > "$RUNNER_TEMP/SHA256SUMS"
+          cat "$RUNNER_TEMP/SHA256SUMS"
+          (cd "$dir" && sha256sum -c "$RUNNER_TEMP/SHA256SUMS")
+          gh release upload "$TAG" "$RUNNER_TEMP/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
+          {
+            echo "### SHA256SUMS of $TAG"
+            echo '```'
+            cat "$RUNNER_TEMP/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

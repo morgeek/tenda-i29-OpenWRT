@@ -175,3 +175,24 @@ automation:
 printf '%s\n' "https://ntfy.sh/your-private-i29-topic" > /etc/i29pro_webhook.url
 chmod 600 /etc/i29pro_webhook.url
 ```
+
+---
+
+## 7. Alerts blueprint on the MQTT sensors (`i29-mqttd`, no router change)
+
+[`ha-blueprints/i29_alertes.yaml`](ha-blueprints/i29_alertes.yaml) (messages in French) uses only the entities that
+`i29-mqttd` already publishes through MQTT Discovery: processor and radio temperatures, free memory, free `/overlay`,
+`Health problem`, `Thermal power limit`, and availability (LWT). Nothing is added on the router.
+
+| Alert | Default |
+|---|---|
+| Processor temperature | above 105 °C for 3 min (Tenda caps the CPU at 115 °C) |
+| Either radio | above 95 °C for 3 min (same as `i29-health-guard.sh`) |
+| Free memory | below 12 MiB for 10 min (26-34 MiB measured in normal use) |
+| Free `/overlay` | below 256 KiB (the reserve kept by `overlay_guard.sh`) |
+| Health problem / thermal power limit | on for 5 min / on |
+| Offline | 5 min unavailable, then a "back online" message (not sent when Home Assistant itself restarts) |
+
+Install: copy the file to `/config/blueprints/automation/i29/`, then *Settings → Automations → Blueprints →
+i29 : alertes → Create automation*, pick the i29 entities and a notification action such as
+`notify.mobile_app_<phone>` with `message: "{{ message }}"`. Checked as YAML only; not yet loaded in a Home Assistant.
