@@ -3,8 +3,10 @@
 
     pip install unicorn==2.0.1.post1 setuptools
     python3 tools/emu_uboot_ramboot.py [INITRAMFS.uImage] [--rescue rescue-ram.bin] [--ram-only] [dumps/2026-12-14]
+    python3 tools/emu_uboot_ramboot.py --k6 i29-k6-ram.bin
 
 --ram-only: only the RAM start of INITRAMFS (another image of the same procedure, such as i29-ram-debug.bin).
+--k6: only the RAM start of the second kernel (research/kernel-6.12/k6), with its own commands (block emu:k6).
 
 U-Boot's own code runs every command, over its own ARP and TFTP code, against a small TFTP server written here and a
 simulated 16 MiB flash. The commands are read from the document, so the document cannot drift from what was tried.
@@ -25,6 +27,7 @@ args = sys.argv[1:]
 ram_only = "--ram-only" in args
 args = [a for a in args if a != "--ram-only"]
 rescue_path = args.pop(args.index("--rescue") + 1) if "--rescue" in args else None
+k6_path = args.pop(args.index("--k6") + 1) if "--k6" in args else None
 image_path = next((a for a in args if os.path.isfile(a)), None)
 sys.argv = [sys.argv[0]] + [a for a in args if os.path.isdir(a)]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -350,6 +353,12 @@ def synthetic():
 if __name__ == "__main__":
     random.seed(1)
     test_countdown()
+    if k6_path:
+        _, k6_line = test_ram(open(k6_path, "rb").read(), "k6", "i29-k6.bin", "the second kernel (K6) from RAM")
+        check(" earlycon " in " %s " % k6_line and "i29.why=network" in k6_line,
+              "command line: earlycon (K6 has no early console of its own), and the rescue system's login by the cable")
+        print("\n%s" % ("ALL OK" if not rec.failures else "%d FAILURE(S)" % len(rec.failures)))
+        sys.exit(1 if rec.failures else 0)
     img = open(image_path, "rb").read() if image_path else synthetic()
     test_ram(img)
     if ram_only:

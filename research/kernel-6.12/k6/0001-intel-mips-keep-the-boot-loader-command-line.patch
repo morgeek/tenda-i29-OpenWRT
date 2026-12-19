@@ -1,0 +1,19 @@
+From: i29 project
+Subject: [PATCH] MIPS: intel-mips: keep the boot loader's command line
+
+prom_init_cmdline() copies U-Boot's argv into arcs_cmdline, then plat_mem_setup() overwrote it with boot_command_line,
+which is still empty at that point (the device tree is scanned just after). bootcmdline_init() then found nothing: on a
+board whose U-Boot passes argc/argv (the Tenda i29), console=, earlycon, ethaddr= and every other argument were lost.
+Found by tools/emu_kernel_start.py --k6 (no earlycon output), 2026-12-19.
+
+--- a/arch/mips/intel-mips/prom.c
++++ b/arch/mips/intel-mips/prom.c
+@@ -126,8 +126,6 @@ void __init plat_mem_setup(void)
+
+ 	set_io_port_base((unsigned long)KSEG1);
+
+-	strscpy(arcs_cmdline, boot_command_line, COMMAND_LINE_SIZE);
+-
+ 	plat_early_init_devtree();
+ 	plat_setup_iocoherency();
+

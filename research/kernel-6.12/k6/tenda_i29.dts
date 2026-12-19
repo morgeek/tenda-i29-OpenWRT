@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Tenda i29 V1.0 (GRX350, 128 MiB, 16 MiB SPI NOR) for the FRITZ!Box 6.18 port (grische/linux,
+ * intel-mips-xrx500-v6.18): K6 of docs/FIRST_BOOT_ODDS_6.12.md, a second kernel to try FROM RAM ONLY if ours never
+ * starts. Translated from ../grx500_tenda_i29.dts to the names of xrx500.dtsi.
+ *
+ * What it can do on purpose: serial console, the two LEDs, the reset button, the LAN1 socket.
+ * What it cannot do, by construction:
+ *  - write the flash: no SPI controller and no flash node, so no MTD device exists;
+ *  - start the Wi-Fi: the PCIe root complexes stay disabled;
+ *  - restart by itself: the watchdog is disabled.
+ * Not described: the LAN0 socket (GSWIP-R port 1 under Tenda's kernel), whose PHY wiring on a GRX350 is not known.
+ */
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+#include "xrx500.dtsi"
+
+/ {
+	model = "Tenda i29 V1.0 (K6, FRITZ!Box 6.18 port)";
+	compatible = "tenda,i29-k6", "intel,xrx500";
+
+	/* Measured 2026-12-16: 128 MiB at 0x20000000; addresses above 0x27ffffff alias the first 128 MiB. */
+	memory@20000000 {
+		device_type = "memory";
+		reg = <0x20000000 0x08000000>;
+	};
+
+	aliases {
+		serial0 = &asc0;
+		led-boot = &led_green;
+		led-failsafe = &led_red;
+		led-running = &led_green;
+		led-upgrade = &led_green;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* The i29's first stage parks the other processors here (docs/PORT_COMPARISON_6.18.md): mailbox at 0xa0000000,
+		 * waiting loop at 0xa0001000, stacks 0xa0009000 to 0xa000f000. */
+		vmb_mailbox: vmb@20000000 {
+			reg = <0x20000000 0x1000>;
+			no-map;
+		};
+
+		ibl@20001000 {
+			reg = <0x20001000 0x1f000>;
+			no-map;
+		};
+
+		/* Same place and settings as the debug image of our port (../debug/grx500_tenda_i29-debug.dts). */
+		ramoops@27f00000 {
+			compatible = "ramoops";
+			reg = <0x27f00000 0x100000>;
+			record-size = <0x4000>;
+			console-size = <0x80000>;
+			mem-type = <1>;
+			ecc-size = <16>;
+		};
+
+		/* The buffer manager's pools, at the port's fixed addresses (its bus master window). */
+		cbm_std_pool: cbm-std-pool@23800000 {
+			reg = <0x23800000 0x1200000>;
+			no-map;
+		};
+
+		cbm_jbo_pool: cbm-jbo-pool@24a00000 {
+			reg = <0x24a00000 0x800000>;
+			no-map;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		/* stock: sys_led, gpio1 pin 3, active low; white on the i29 */
+		led_green: led-green {
+			label = "green_led";
+			gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+		};
+
+		/* stock: lan_led "red_led", gpio1 pin 4, active low; blue on the i29 */
+		led_red: led-red {
+			label = "red_led";
+			gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <100>;
+
+		/* stock: gpio1 pin 2, active low; reads 0 when pressed (bench 2026-12-18) */
+		button-reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&gpio1 2 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&{/watchdog} {
+	status = "disabled";
+};
+
+/*
+ * LAN1 = GSWIP-L port 5 (eth0_4 under Tenda's kernel, seen at 1 Gb/s on 2026-12-18). No gphy-fw node: the driver then
+ * leaves the integrated PHYs as U-Boot started them (U-Boot uses LAN1 for TFTP), and no PHY firmware file is needed.
+ */
+&gswl {
+	status = "okay";
+
+	mdio {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		gphy_lan1: ethernet-phy@5 {
+			compatible = "ethernet-phy-idd565.a409", "ethernet-phy-ieee802.3-c22";
+			reg = <0x05>;
+		};
+	};
+
+	ports {
+		port@5 {
+			reg = <5>;
+			label = "lan1";
+			phy-mode = "internal";
+			phy-handle = <&gphy_lan1>;
+		};
+	};
+};
+
+&cbm {
+	memory-region = <&cbm_std_pool>, <&cbm_jbo_pool>;
+	memory-region-names = "std-pool", "jumbo-pool";
+	status = "okay";
+};

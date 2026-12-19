@@ -2,7 +2,7 @@
 """The first instructions of the Linux 6.12 image, from U-Boot's jump to `calibrate_delay` (task K1).
 
     pip install unicorn==2.1.4          (2.0.1.post1 works too, with "setuptools<70")
-    python3 tools/emu_kernel_start.py IMAGE.uImage System.map [--log FILE] [--ids read.txt]
+    python3 tools/emu_kernel_start.py IMAGE.uImage System.map [--log FILE] [--ids read.txt] [--k6]
 
 IMAGE is the RAM test image (`*tenda_i29-initramfs-kernel.bin`) or the flash kernel; System.map comes from the same
 build. The image is unpacked where U-Boot puts it, the registers are set as U-Boot's `bootm` leaves them (read in
@@ -17,6 +17,9 @@ Does not prove: anything the model answers in place of the chip (listed at the e
 the MT instructions are answered here, each one listed in the code with its source.
 --ids takes the report of tools/hwtest/soc_ids.sh (test 7 of docs/NO_UART_TESTS.md, read on the i29): the read-only
 fields of the chip replace the model's assumed ones, and the registers U-Boot sets up are compared with its values.
+--k6: the image is the second kernel of research/kernel-6.12/k6 (the FRITZ!Box 6.18 port, linked at 0x80500000): its own
+banner, SegCtl values and processor start (the i29's first stage leaves the other processors waiting in the mailbox) are
+checked instead of those of our 6.12 kernel; UART_RAM_BOOT.md's table of console lines is not.
 Exit code 1 on failure.
 """
 import bisect
@@ -36,7 +39,8 @@ from unicorn.mips_const import UC_CPU_MIPS32_P5600, UC_MIPS_REG_0, UC_MIPS_REG_A
 args = sys.argv[1:]
 log_path = args.pop(args.index("--log") + 1) if "--log" in args else None
 ids_path = args.pop(args.index("--ids") + 1) if "--ids" in args else None
-args = [a for a in args if a not in ("--log", "--ids")]
+K6 = "--k6" in args
+args = [a for a in args if a not in ("--log", "--ids", "--k6")]
 if len(args) != 2:
     raise SystemExit(__doc__)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,16 +57,20 @@ def check(ok, what):
 img = open(args[0], "rb").read()
 size, load, entry = struct.unpack(">III", img[12:24])
 raw = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(img[64:64 + size])
-LINK = 0x60020000                      # _text: the kernel is linked in EVA's kernel segment
 syms = sorted((int(f[0], 16), f[2]) for f in (line.split() for line in open(args[1])) if len(f) == 3 and f[1] in "tTwW")
 SYM = {n: a for a, n in syms}
+LINK = SYM.get("_text", 0x60020000)     # ours: 0x60020000 in EVA's kernel segment; K6: 0x80500000 in kseg0
+PAGE_OFFSET = LINK & 0xF0000000          # the kernel's address of physical 0x20000000
 KIND = {f[2]: f[1] for f in (line.split() for line in open(args[1])) if len(f) == 3}   # data addresses may differ
 ADDRS = [a for a, _ in syms]
 
 
 def name(a):
     """Function and offset of an address, whether it runs at its link address or through U-Boot's kseg1 alias."""
-    a = a if 0x60000000 <= a < 0x80000000 else (a & 0x1FFFFFFF) + 0x40000000
+    if LINK >= 0x80000000:
+        a = (a & 0x1FFFFFFF) | 0x80000000
+    else:
+        a = a if 0x60000000 <= a < 0x80000000 else (a & 0x1FFFFFFF) + 0x40000000
     i = bisect.bisect_right(ADDRS, a) - 1
     return "%s+%#x" % (syms[i][1], a - syms[i][0]) if i >= 0 else "%#x" % a
 
@@ -77,9 +85,16 @@ for base in (0x00000000,                     # U-Boot's view: kseg0/kseg1 before
              0x60000000):                    # the kernel segment: Unicorn maps 0..0x7fffffff one to one, SegCtl2 is not
     uc.mem_map_ptr(base, DDR, UC_PROT_ALL, ctypes.addressof(ddr))   # applied there; PA would be 0x20000000 (same bytes)
 uc.mem_write(load & 0x1FFFFFFF, raw)
+if K6:
+    # The i29's first stage parks the three other processors in the mailbox at physical 0x20000000, 176 bytes each, status
+    # 8 = "waiting" (its mtd1 disassembled, docs/PORT_COMPARISON_6.18.md). Our 6.12 kernel starts them through the CPC and
+    # does not read it; the FRITZ!Box port does, in prom_init.
+    for cpu in (1, 2, 3):
+        uc.mem_write(176 * cpu, struct.pack(">I", 8))
 
 # ---- the command line as U-Boot hands it over: argv[0] = NULL, one word each, in U-Boot's heap ------------------------
-block = re.search(r"<!-- emu:ram -->\s*```uboot\n(.*?)```", open(DOC, encoding="utf-8").read(), re.S).group(1)
+block = re.search(r"<!-- emu:%s -->\s*```uboot\n(.*?)```" % ("k6" if K6 else "ram"), open(DOC, encoding="utf-8").read(),
+                  re.S).group(1)
 cmdline = next(line.split("bootargs ", 1)[1] for line in block.splitlines() if "setenv bootargs" in line)
 cmdline = cmdline.replace("${ethaddr}", "02:00:00:00:00:01").strip()     # a made-up, locally administered MAC
 ARGV = 0x05B00000                            # bi_boot_params = malloc(256 KiB): U-Boot's heap, above 0x05a00000
@@ -107,9 +122,16 @@ MODEL = {                                    # what a read returns until the ker
     0x1232C000: 0x0000001E,                  # (and VO_CTL) On a GRX350 the GIC routes the CPU timer: the FRITZ!Box
                                              # port's fix e7ea0d988 is for that case. Stock log: "EIC is off"
     0x16200008: 0x00002000,                  # CGU PLL0A_CFG1: divider 2 = 800 MHz, PLL0A (C0 driver; stock: 800 MHz)
-    0x16600048: 0x00000000,                  # ASC0 FSTAT: transmit FIFO empty
+    0x16600048: 0x10100000,                  # ASC0 FSTAT, idle: 16 free places in each FIFO (TXFREE, RXFREE: what the 6.18
+                                             # driver of K6 waits for), nothing in them (TXFFL, RXFFL: what ours reads)
     0x1F107344: 0x20020713,                  # MPS chip id (i29, test 7): "GRX500 rev 1.2", as the stock log
 }
+if K6:
+    # K6's clock driver computes the CPU clock (hence the timer's) from the PLL registers that our 6.12 kernel does not read.
+    # Read on the i29 under Tenda's kernel (tools/hwtest/clock_probe.sh, tests/fixtures/stock-clock-2026-12-18); the CPU
+    # divider (bits 12-15 of PLL0A_CFG1) put back to 2, 800 MHz, as U-Boot leaves it (it read 3, 600 MHz, under cpufreq).
+    MODEL.update({0x16200004: 0x000000F3, 0x16200008: 0x40402863, 0x16200034: 0x000000CB, 0x16200038: 0x40401556,
+                  0x162000C4: 0x00008084})
 # The i29's own values, from tools/hwtest/soc_ids.sh: only the fields the chip fixes (read-only) replace the model's.
 I29_FIELDS = {0x12300000: 0xFFFFFFFF,       # GCR_CONFIG
               0x12300030: 0xFFFFFFFF,       # GCR_REV
@@ -331,7 +353,7 @@ uc.hook_add(UC_HOOK_CODE, lambda u, a, s, _: (stop.append("reached " + STOP_AT),
 for fn in ("start_kernel", "setup_arch", "cpu_probe", "mips_cm_probe", "prom_init", "ltq_soc_detect", "mips_cpc_probe",
            "register_cps_smp_ops", "setup_early_printk", "plat_mem_setup", "early_init_dt_scan", "cpu_cache_init",
            "paging_init", "trap_init", "mm_core_init", "sched_init", "init_IRQ", "time_init", "plat_time_init",
-           "r4k_clockevent_init", "console_init", "setcoherentio"):
+           "r4k_clockevent_init", "console_init", "setcoherentio", "register_vmb_smp_ops", "plat_smp_setup"):
     if fn in SYM:
         uc.hook_add(UC_HOOK_CODE, lambda u, a, s, f: reached.append(f), fn, SYM[fn], SYM[fn])
 
@@ -344,8 +366,10 @@ def result_of(fn):
     uc.hook_add(UC_HOOK_CODE, enter, None, SYM[fn], SYM[fn])
 
 
-for fn in ("mips_cm_probe", "mips_cpc_probe", "register_cps_smp_ops", "c0_compare_int_usable", "r4k_clockevent_init"):
-    result_of(fn)
+for fn in ("mips_cm_probe", "mips_cpc_probe", "register_cps_smp_ops", "register_vmb_smp_ops", "c0_compare_int_usable",
+           "r4k_clockevent_init"):
+    if fn in SYM:
+        result_of(fn)
 last = collections.deque(maxlen=12)
 uc.hook_add(UC_HOOK_BLOCK, lambda u, a, s, _: last.append(a))
 
@@ -401,7 +425,7 @@ uncached = None
 if "arch_dma_set_uncached" in SYM:
     BACK = 0xA0000000 | (STUB + 0x100)                       # a return address with a hook that stops the run
     uc.hook_add(UC_HOOK_CODE, lambda u, a, s, _: u.emu_stop(), None, BACK, BACK)
-    uc.reg_write(UC_MIPS_REG_A0, 0x62000000)                 # a buffer in the kernel's memory: physical 0x22000000
+    uc.reg_write(UC_MIPS_REG_A0, PAGE_OFFSET + 0x02000000)   # a buffer in the kernel's memory: physical 0x22000000
     uc.reg_write(UC_MIPS_REG_A1, 4096)
     uc.reg_write(UC_MIPS_REG_RA, BACK)
     stop.clear()
@@ -421,7 +445,11 @@ def eva_phys(va):
 # ---- checks ------------------------------------------------------------------------------------------------------------
 K0 = 5
 STOCK = {2: 0x00280A0A | K0 << 16, 3: 0x0408020A | K0 << 16, 4: 0x00380048 | K0}   # Tenda's 4.9 kernel_entry, K0 inserted
-check(re.search(r"Linux version 6\.12\.\d+", console) is not None, "the serial port prints 'Linux version 6.12...'")
+# K6 (mach-intel-mips/kernel-entry-init.h): kseg0 and kseg1 both reach physical 0x20000000, kuseg mapped, K0 inserted
+FRITZ = {2: 0x00280A0A | K0 << 16, 3: 0x0208020A | K0 << 16, 4: 0x00380038 | K0 << 16 | K0}
+version = "6.18" if K6 else "6.12"
+check(re.search(r"Linux version %s\.\d+" % re.escape(version), console) is not None,
+      "the serial port prints 'Linux version %s...'" % version)
 expected = re.search(r"<!-- emu:expected -->\s*\n((?:\|.*\n)+)", open(DOC, encoding="utf-8").read())
 wanted = [m.group(1) for m in (re.match(r"\| `([^`]+)` \| yes \|", row) for row in (expected.group(1).splitlines()
           if expected else [])) if m]
@@ -432,13 +460,21 @@ for text in wanted:
         missing.append(text)
     else:
         pos = at + len(text)
-check(len(wanted) >= 10 and not missing, "the console shows the %d lines of UART_RAM_BOOT.md's table, in order%s" %
-      (len(wanted), ("; missing or out of order: " + " | ".join(missing)) if missing else ""))
-check(segctl == STOCK, "EVA: SegCtl0-2 = %s, the values of Tenda's 4.9 kernel" %
-      " ".join("%08x" % segctl.get(i, 0) for i in (2, 3, 4)))
-check(signed.get("mips_cm_probe") == 0 and signed.get("mips_cpc_probe") == 0 and signed.get("register_cps_smp_ops") == 0,
-      "Coherence Manager, CPC and CPS found")
-check("VPE topology {2,2} total 4" in console, "4 processors seen (2 cores of 2 VPEs), as Tenda's kernel")
+if K6:
+    check(segctl == FRITZ, "EVA: SegCtl0-2 = %s, the values of the FRITZ!Box port's kernel_entry" %
+          " ".join("%08x" % segctl.get(i, 0) for i in (2, 3, 4)))
+    check(eva_phys(0x80000000) == 0x20000000 and eva_phys(0xA0000000) == 0x20000000,
+          "kseg0 and kseg1 reach the i29's memory at physical 0x20000000")
+    check(signed.get("register_vmb_smp_ops") == 0 and "VPE topology {2,2} total 4, 4 released by the firmware" in console,
+          "the other 3 processors found waiting in the mailbox, as the i29's first stage leaves them (VMB)")
+else:
+    check(len(wanted) >= 10 and not missing, "the console shows the %d lines of UART_RAM_BOOT.md's table, in order%s" %
+          (len(wanted), ("; missing or out of order: " + " | ".join(missing)) if missing else ""))
+    check(segctl == STOCK, "EVA: SegCtl0-2 = %s, the values of Tenda's 4.9 kernel" %
+          " ".join("%08x" % segctl.get(i, 0) for i in (2, 3, 4)))
+    check(signed.get("mips_cm_probe") == 0 and signed.get("mips_cpc_probe") == 0 and signed.get("register_cps_smp_ops") == 0,
+          "Coherence Manager, CPC and CPS found")
+    check("VPE topology {2,2} total 4" in console, "4 processors seen (2 cores of 2 VPEs), as Tenda's kernel")
 check(signed.get("r4k_clockevent_init") == 0, "the CPU timer is accepted as the first clock event")
 # The FRITZ!Box port's hang before "Calibrating delay loop" (fixed by its e7ea0d988): the CPU timer's GIC map register
 # never written and its local interrupt left masked. Here: map (VL/VO + 0x48) to a pin, then set-mask bit 2 (VL/VO + 0x10).

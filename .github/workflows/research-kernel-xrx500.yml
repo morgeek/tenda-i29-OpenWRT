@@ -423,6 +423,23 @@ jobs:
           cp "$RUNNER_TEMP"/variants/i29-ram-*.bin "$RUNNER_TEMP/images/variants/"
           (cd "$RUNNER_TEMP/images/variants" && sha256sum i29-ram-*.bin > SHA256SUMS)
 
+      - name: Gate - the second kernel (K6, FRITZ!Box 6.18 port) is built, loaded by the real U-Boot and starts to calibrate_delay
+        run: |
+          # docs/K6_SECOND_KERNEL.md: from RAM only, no flash driver, no Wi-Fi, the rescue system's programs inside
+          F=$(sed -n 's/^FRITZ_SHA=//p' i29/research/kernel-6.12/k6/build.sh)
+          git init -q "$RUNNER_TEMP/fritz"
+          git -C "$RUNNER_TEMP/fritz" fetch -q --depth 1 https://github.com/grische/linux.git "$F"
+          git -C "$RUNNER_TEMP/fritz" checkout -q FETCH_HEAD
+          sh i29/research/kernel-6.12/k6/build.sh "$RUNNER_TEMP/fritz" port "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/k6"
+          set -o pipefail
+          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py --k6 "$RUNNER_TEMP/k6/i29-k6-ram.bin" | tee "$RUNNER_TEMP/k6-uboot.txt"
+          timeout 3600 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/k6/i29-k6-ram.bin" "$RUNNER_TEMP/k6/i29-k6-ram.System.map" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt --k6 | tee "$RUNNER_TEMP/k6-start.txt"
+          { echo; echo "## Second kernel (K6)"; echo; echo '```'; grep -E '^(===|  (ok|FAIL)|RESULT|ALL OK)' "$RUNNER_TEMP/k6-uboot.txt" "$RUNNER_TEMP/k6-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/images/k6"
+          cp "$RUNNER_TEMP/k6/i29-k6-ram.bin" "$RUNNER_TEMP/k6/i29-k6-ram.System.map" "$RUNNER_TEMP/k6/i29-k6.config" "$RUNNER_TEMP/images/k6/"
+          (cd "$RUNNER_TEMP/images/k6" && sha256sum i29-k6-ram.bin > SHA256SUMS)
+          echo "::notice title=i29 second kernel (K6)::$(stat -c %s "$RUNNER_TEMP/k6/i29-k6-ram.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/k6-start.txt")"
+
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)

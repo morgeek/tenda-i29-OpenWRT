@@ -155,6 +155,23 @@ type the same commands; one variant per try, so that the try says which change d
 
 LAN0's pins (N1) cannot be set from the device tree in this port: they wait for test 7's reading of Tenda's value.
 
+**The second kernel (K6)**, `i29-k6-ram.bin` in the folder `k6/` of the same CI artifact: only when neither the normal nor
+the debug image gets past `Starting kernel`, or every try above stops at the same place. Another port of Linux, 6.18, the
+one its author runs on a FRITZ!Box 7560 (GRX350), with the rescue system's programs inside: **no flash driver at all**, no
+Wi-Fi, LAN1 only ([K6_SECOND_KERNEL.md](K6_SECOND_KERNEL.md)). Copy it as `~/i29-tftp/i29-k6.bin`:
+
+<!-- emu:k6 -->
+```uboot
+# tftpboot 0x84000000 i29-k6.bin
+# setenv bootargs console=ttyLTQ0,115200 earlycon ethaddr=${ethaddr} mem=128M@512M panic=3 i29.why=network
+# bootm 0x84000000
+```
+
+`earlycon` is needed: this kernel has no early console of its own, and would print nothing before its serial driver.
+Expected: `Linux version 6.18.64`, `vmb-smp: VPE topology {2,2} total 4, 4 released by the firmware`, then the rescue
+system's lines (`i29 rescue system, reason: network`, `Trial from RAM: ...`, `SSH is ready`, SSH at `192.168.2.1`). If it
+gets further than ours, keep both logs: where they part names the cause.
+
 The log must be kept **whole** for each one (`screen -L`), with the line that was typed. A crash shows addresses without names, because this kernel has no room for them. With the folder `debug/` of the same CI artifact:
 
 ```sh
