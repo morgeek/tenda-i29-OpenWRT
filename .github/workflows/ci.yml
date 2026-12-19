@@ -45,6 +45,8 @@ jobs:
           sh -n tools/i29-health-guard.sh
           sh -n tools/tune_ap_modules.sh
           sh -n luci-app-i29-pro/usr/libexec/i29-rdns.sh
+          sh -n luci-app-i29-pro/usr/libexec/i29-cfgexport
+          sh -n tools/nas/i29-nas-pull.sh
           sh -n luci-app-i29-pro/www/cgi-bin/metrics
           sh -n luci-app-i29-pro/www/cgi-bin/status.json
           sh -n luci-app-i29-pro/etc/init.d/i29prod
@@ -90,10 +92,12 @@ jobs:
           python3 tests/test_decode_oops.py
           python3 tests/test_bench_sheet.py
           python3 tests/test_health612.py
+          python3 tests/test_nas_backup.py
           shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 \
             tools/*.sh \
             tools/hwtest/*.sh \
             luci-app-i29-pro/usr/libexec/i29-rdns.sh \
+            luci-app-i29-pro/usr/libexec/i29-cfgexport tools/nas/i29-nas-pull.sh \
             luci-app-i29-pro/www/cgi-bin/metrics \
             luci-app-i29-pro/www/cgi-bin/status.json \
             luci-app-i29-pro/etc/init.d/i29prod \
