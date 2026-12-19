@@ -19,7 +19,7 @@ def write(path, text, mode=0o644):
     os.chmod(path, mode)
 
 
-class Health612(unittest.TestCase):
+class Sandbox(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -46,6 +46,16 @@ class Health612(unittest.TestCase):
         self.sensor("hwmon0", "wave600", 70)
         self.sensor("hwmon1", "grx500", 80)
         self.platform("owrt")
+        # Tenda's Wi-Fi as seen on 2026-12-19: wlan0 (2.4 GHz) and wlan2 (5 GHz) up, one hostapd per phy
+        self.uci_disabled = {}
+        for ifn in ("wlan0", "wlan2"):
+            self.iface(ifn, "up")
+        for phy, pid in (("phy0", 3476), ("phy1", 3203)):
+            write(os.path.join(d, "var/run/wifi-%s.pid" % phy), "%d\n" % pid)
+            write(os.path.join(d, "proc/%d/cmdline" % pid), "/usr/sbin/hostapd\0-s\0-B\0")
+
+    def iface(self, ifn, state):
+        write(os.path.join(self.d, "sys/class/net", ifn, "operstate"), state + "\n")
 
     def exe(self, name, body):
         write(os.path.join(self.d, "bin", name), "#!/bin/sh\n" + body + "\n", 0o755)
@@ -63,6 +73,8 @@ class Health612(unittest.TestCase):
 
     def run_guard(self):
         write(os.path.join(self.d, "running"), "\n".join(sorted(self.running)) + "\n")
+        cases = "".join('  "wireless.%s.disabled") echo 1; exit 0 ;;\n' % r for r, v in self.uci_disabled.items() if v)
+        self.exe("uci", 'k="$3"; [ "$2" = get ] || k="$2"\ncase "$k" in\n%s  *) exit 1 ;;\nesac' % cases)
         subprocess.run(["sh", os.path.join(self.d, "guard.sh")], check=True, timeout=60, capture_output=True)
         def read(n):
             p = os.path.join(self.d, n)
@@ -72,6 +84,8 @@ class Health612(unittest.TestCase):
                 return f.read()
         return read("tmp/i29_health.alert").strip(), read("started"), read("webhook"), read("log")
 
+
+class Health612(Sandbox):
     def test_all_good(self):
         alert, started, hook, log = self.run_guard()
         self.assertEqual((alert, started, hook), ("0", "", ""), log)
@@ -135,6 +149,59 @@ class Health612(unittest.TestCase):
         os.remove(os.path.join(self.d, "started"))
         alert, _, _, _ = self.run_guard()
         self.assertEqual(alert, "0", "no hwmon check on the stock system")
+
+
+
+class StockWifiBands(Sandbox):
+    """Stock system (no /etc/i29pro_platform): a Wi-Fi band down is detected and warned about, never restarted."""
+
+    def setUp(self):
+        super().setUp()
+        self.platform(None)
+
+    def wifi_alert(self):
+        p = os.path.join(self.d, "tmp/i29_wifi.alert")
+        return open(p, encoding="utf-8").read().strip() if os.path.exists(p) else ""
+
+    def test_bands_up_no_alert(self):
+        alert, started, hook, _ = self.run_guard()
+        self.assertEqual((alert, started, hook, self.wifi_alert()), ("0", "", "", ""))
+
+    def test_band_down_warned_on_second_run_then_cleared(self):
+        self.iface("wlan2", "down")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual((alert, hook, self.wifi_alert()), ("0", "", ""), "one run: Tenda may be restarting it")
+        alert, started, hook, log = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertEqual(self.wifi_alert(), "Wi-Fi: 5 GHz down (wlan2)")
+        self.assertIn("Wi-Fi: 5 GHz down (wlan2)", hook)
+        self.assertEqual(started, "", "detect and warn only: nothing is restarted")
+        self.iface("wlan2", "up")
+        alert, _, _, log = self.run_guard()
+        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
+        self.assertIn("Wi-Fi back", log)
+
+    def test_hostapd_missing(self):
+        os.remove(os.path.join(self.d, "proc/3203/cmdline"))
+        self.run_guard()
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertEqual(self.wifi_alert(), "Wi-Fi: hostapd 1/2")
+
+    def test_band_switched_off_is_not_an_alert(self):
+        self.uci_disabled["radio1"] = True
+        self.iface("wlan2", "down")
+        os.remove(os.path.join(self.d, "proc/3203/cmdline"))
+        self.run_guard()
+        alert, _, _, _ = self.run_guard()
+        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
+
+    def test_not_on_612(self):
+        self.platform("owrt")
+        self.iface("wlan2", "down")
+        self.run_guard()
+        alert, _, _, _ = self.run_guard()
+        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
 
 
 if __name__ == "__main__":
