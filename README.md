@@ -1,18 +1,18 @@
 # Tenda i29 Hardware V1.0 — OpenWrt Pro Toolkit
 
 > [!TIP]
-> **The i29's U-Boot listens on LAN1 for a network recovery, no serial console needed.** At every power-on, after its 5 s countdown, U-Boot answers Tenda's raw-Ethernet upgrade request (EtherType `0x5151`, `"TENDA_UPGRADE"`) **on the LAN1 socket only**; LAN0, the PoE/DATA socket, stays deaf. Proven on the board on 2026-12-18 (handshake and a full no-write rehearsal of the factory image, 5.2 s of 15); the final write has not been tested yet. Details and tool: [Network Recovery Through LAN1](#network-recovery-through-lan1-u-boot-no-serial-console).
+> **The i29's U-Boot listens on LAN1 for a network recovery, no serial console needed.** At every power-on, after its 5 s countdown, U-Boot answers Tenda's raw-Ethernet upgrade request (EtherType `0x5151`, `"TENDA_UPGRADE"`) **on the LAN1 socket only**; LAN0, the PoE/DATA socket, stays deaf. Proven on the board on 2026-12-18 (handshake and a full no-write rehearsal of the factory image, 5.2 s of 15); the final write has not been tested yet. Details and tool: [Network Recovery Through LAN1](#-network-recovery-through-lan1-u-boot-no-serial-console).
 
 Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, Linux `4.9.206`), replace vendor cloud/UI bloat with **OpenWrt 19.07.1 LuCI + Dropbear SSH**, and add a fast `/pro/` management console powered by a native C telemetry daemon (`i29prod`).
 
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
 > - **Validated Upgrade Baseline:** Developed and tested coming specifically from the **latest official stock Tenda i29 V1.0 firmware `V1.0.0.8(1975)`** (`US_i29V1.0in_V1.0.0.8(1975)`).
-> - **No firmware image in Git:** you build from your own stock `.bin`. The only vendor binaries here are the read-only analysis dumps in [`dumps/`](dumps/README.md) (bootloader and environment, never to be flashed). Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
+> - **No firmware image in Git:** you build from your own stock `.bin`, or download the prebuilt Telnet unlock image from the [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) (see [Quick Start](#-quick-start)). The only vendor binaries in the Git tree are the read-only analysis dumps in [`dumps/`](dumps/README.md) (bootloader and environment, never to be flashed). Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
 
 ---
 
-## Key Features
+## ✨ Key Features
 
 - **Preserves Factory Wi-Fi 6 & Hardware Offload:** Keeps the stock `4.9.206` kernel, `mtlk.ko` AX3000 (`5 GHz 160 MHz` + `2.4 GHz`), and Intel `ppa_api.ko` / `MPEFW` offload (`2048/2048` entries) intact using `mips_mips32` (non-MIPS16) OpenWrt 19.07.1 packages.
 - **Fast `/pro/` Console + Classic LuCI Material (`Morgeek's i29 Pro`):** Mobile-responsive & installable PWA (`sw.js` `i29pro-v4.2.3`, slide-in mobile drawer, labeled stacked tables, `EN/FR/DE/ES`, `971` keys × 4 langs, `71/71` wired RPCs, dark/light, `⌘K` palette, Kiosk mode, smart AP reconnection banner & CSV telemetry export) with Live SVG Hardware/RF Topology Map, Top Talkers Airtime share, Live Network Activity Feed, Guided 1-Click Wi-Fi Troubleshooter, plain-language actionable alert explanations, Setup Wizard, dual-stack IPv6 tables & `br-lan` config, WAV600 zero-drop CSA (`802.11h`) / `nl80211` TX Power Limit (`20/23 dBm` EU/FR preset) / `802.11v` steer / `802.11k` Neighbor Reports w/ Multi-AP Fleet auto-sync / Wi-Fi 6 / 160 MHz Client Audit / HE station inspector & per-client sparklines / RF Grade (`A+`–`D`), CPUfreq profile switcher (`Performance` / `Balanced 600–800 MHz` / `Eco`), Federated Multi-AP Fleet view, Multi-PSK / QVLAN Matrix / Primary SSID / Radio / TX `%` / MAC filter / LAN / Guest VLAN editors, Walk-Test, and Wi-Fi QR generator.
@@ -22,22 +22,22 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 
 ---
 
-## What Was Tested on Real Hardware vs. CI / Static Only
+## 🧪 What Was Tested on Real Hardware vs. CI / Static Only
 
 > **"Tested on Real Hardware" means up to v4.2.0.** The v4.3.0 audit fixes, the new web stack (uhttpd/rpcd from OpenWrt 25.12) and `ca-bundle` 20261203 pass CI, including a QEMU MIPS router, but have not run on the i29 yet ([task T15](docs/AGENT_TASKBOARD.md)).
 
 | Scope | Status | Verification Details |
 |---|---|---|
-| **Unlock Image (`build_final.py`)** | **Tested on Real Hardware** | Flashed via stock Tenda `V1.0.0.8(1975)` web UI on `i29 V1.0`; `/rom` Telnet unlock + clean JFFS2 `/overlay` verified. |
-| **Full Pro `/overlay` Stack (`deploy_pro_stack.sh` + `harden_pro.sh`)** | **Tested on Real Hardware** | `mips_mips32` zero-MIPS16 `.ipk`s, Dropbear `2026.95` key-only SSH (Ed25519 + ML-KEM-768 PQ KEX), `mbedtls 3.6.8` TLS 1.3 HTTPS + redirect, `i29acme` `cert-info` & Let's Encrypt Staging DNS-01 self-test (`ES256`/`SAN`/`libcurl.so.4`), LuCI Material, `/pro/` `esbuild`-minified PWA (`sw.js`, `71/71` RPCs), Multi-PSK (`wpa_psk_file`), QVLAN Matrix validation, WAV600 HE/DFS/160 MHz audit & `802.11k` neighbor reports, zero-drop `nl80211` `20/23 dBm` EU/FR TX limits & CPUfreq profiles, `i29prod` v2.5.0 (`nl80211`, 3-sensor thermal, CPUfreq, `bridge_hw_pct`, direct GSWIP `ioctl()`, smart homelab Mini-NDR v2, `live_events`, `.lan`, IPv6 NDP, SmokePing) running live in AP Bridge mode. |
-| **Editors, Safety Guards & Endpoints** | **Tested on Real Hardware** | Primary SSID / Radio / TX `%` & `nl80211` limit / CPUfreq / MAC filter / LAN editors, RFC 6238 TOTP vectors natively verified on router `nixio.bit`, L2 `ebtables` Pause/Audit/Fleet/NDR allowlist/Config Baseline & Drift RPCs, `60 s` `configGuard` + `S09i29-rollback`, symlink-safe `restoreBackup`, fail-closed Bearer `/cgi-bin/metrics` & `/cgi-bin/status.json` verified live. |
-| **Hardening, Offload & Stress Tests** | **Tested on Real Hardware** | Decloudification, `iw_scan.sh` neutralization, `steerd` + `msgd`/`msgagent`, RPS on `CPU1`, AP kernel module reclaim, cold-reboot persistence, `iperf3`, 15-min TX-limit & CPUfreq soak, and thermal stress verified live. |
-| **Wi-Fi Router Mode (`AP Bridge → Router` cutover)** | **CI / Static / Negative Only** | Input/VLAN validation tested live (safe negative checks), UI & `60 s` guard verified in Playwright E2E, `td_client_ip` `:67` stop/restore wired in code — **live NAT/DHCP Router cutover not run on production AP**. |
-| **All-in-One SquashFS `.bin` (`build_pro_firmware.py`)** | **CI / Synthetic Build & Static Only** | `i29_pro.bin` passes `verify_core.py` + CI synthetic SquashFS rebuild test (`tests/test_firmware_build.py`, uImage magic, `0xebb480e0` CRC, XZ SquashFS `-b 262144`, `ubus_prefix /ubus`, MbedTLS 3.6.8, zero MIPS16 ELFs, boot invariants) — **all-in-one `.bin` not yet flashed end-to-end on hardware**. |
+| **Unlock Image (`build_final.py`)** | ✅ **Tested on Real Hardware** | Flashed via stock Tenda `V1.0.0.8(1975)` web UI on `i29 V1.0`; `/rom` Telnet unlock + clean JFFS2 `/overlay` verified. |
+| **Full Pro `/overlay` Stack (`deploy_pro_stack.sh` + `harden_pro.sh`)** | ✅ **Tested on Real Hardware** | `mips_mips32` zero-MIPS16 `.ipk`s, Dropbear `2026.95` key-only SSH (Ed25519 + ML-KEM-768 PQ KEX), `mbedtls 3.6.8` TLS 1.3 HTTPS + redirect, `i29acme` `cert-info` & Let's Encrypt Staging DNS-01 self-test (`ES256`/`SAN`/`libcurl.so.4`), LuCI Material, `/pro/` `esbuild`-minified PWA (`sw.js`, `71/71` RPCs), Multi-PSK (`wpa_psk_file`), QVLAN Matrix validation, WAV600 HE/DFS/160 MHz audit & `802.11k` neighbor reports, zero-drop `nl80211` `20/23 dBm` EU/FR TX limits & CPUfreq profiles, `i29prod` v2.5.0 (`nl80211`, 3-sensor thermal, CPUfreq, `bridge_hw_pct`, direct GSWIP `ioctl()`, smart homelab Mini-NDR v2, `live_events`, `.lan`, IPv6 NDP, SmokePing) running live in AP Bridge mode. |
+| **Editors, Safety Guards & Endpoints** | ✅ **Tested on Real Hardware** | Primary SSID / Radio / TX `%` & `nl80211` limit / CPUfreq / MAC filter / LAN editors, RFC 6238 TOTP vectors natively verified on router `nixio.bit`, L2 `ebtables` Pause/Audit/Fleet/NDR allowlist/Config Baseline & Drift RPCs, `60 s` `configGuard` + `S09i29-rollback`, symlink-safe `restoreBackup`, fail-closed Bearer `/cgi-bin/metrics` & `/cgi-bin/status.json` verified live. |
+| **Hardening, Offload & Stress Tests** | ✅ **Tested on Real Hardware** | Decloudification, `iw_scan.sh` neutralization, `steerd` + `msgd`/`msgagent`, RPS on `CPU1`, AP kernel module reclaim, cold-reboot persistence, `iperf3`, 15-min TX-limit & CPUfreq soak, and thermal stress verified live. |
+| **Wi-Fi Router Mode (`AP Bridge → Router` cutover)** | 🧪 **CI / Static / Negative Only** | Input/VLAN validation tested live (safe negative checks), UI & `60 s` guard verified in Playwright E2E, `td_client_ip` `:67` stop/restore wired in code — **live NAT/DHCP Router cutover not run on production AP**. |
+| **All-in-One SquashFS `.bin` (`build_pro_firmware.py`)** | 🧪 **CI / Synthetic Build & Static Only** | `i29_pro.bin` passes `verify_core.py` + CI synthetic SquashFS rebuild test (`tests/test_firmware_build.py`, uImage magic, `0xebb480e0` CRC, XZ SquashFS `-b 262144`, `ubus_prefix /ubus`, MbedTLS 3.6.8, zero MIPS16 ELFs, boot invariants) — **all-in-one `.bin` not yet flashed end-to-end on hardware**. |
 
 ---
 
-## Stock vs. OpenWrt Pro (At a Glance)
+## ⚖️ Stock vs. OpenWrt Pro (At a Glance)
 
 | Area | Stock Tenda i29 V1.0 | i29 OpenWrt Pro |
 |---|---|---|
@@ -48,12 +48,24 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 | **Wi-Fi 6 & PPA Offload** | `mtlk.ko` + Intel `PPA/MPEFW` | 100 % preserved + Direct SSID / Radio / TX `%` / MAC Filter / Guest VLAN / Schedule |
 | **Homelab & Monitoring** | None | Bearer-only Prometheus + JSON API, Grafana (`16` panels), Home Assistant YAML, `ntfy.sh` |
 | **Live Resources** | `~33.3 MiB` free RAM | `~37.8–38.5 MiB` `MemAvailable` (`+4.5–5.2 MiB`), `~1.1 MiB` live / `~3.4 MiB` `.bin` free `/overlay` |
+| **Flash Partitions (16 MiB SPI NOR)** | `kernel` 2 MiB @`0x100000` · `rootfs` 12 MiB @`0x300000` · `/overlay` JFFS2 3 MiB @`0xD00000` (top 1 MiB aliased by `res`) | **Unchanged** — same stock layout and `4.9.206` kernel; only the SquashFS content and `/overlay` differ (see below) |
+
+### 🗂️ Flash Partitions: Stock vs. Each Image
+
+| Range | Stock Tenda `V1.0.0.8` | Unlock image `v1.0.0` · Pro `/overlay` stack · `i29_pro.bin` | Linux 6.12 image with boot guard (🧪 planned, never flashed) |
+|---|---|---|---|
+| `0x000000–0x0FFFFF` (1 MiB) | 🔒 U-Boot 512 KiB · env A/B 2×128 KiB · Wi-Fi calibration 256 KiB | 🔒 Same, never written | 🔒 Same, never written |
+| `0x100000–0x2FFFFF` (2 MiB) | `kernel`: Linux `4.9.206` uImage | Same stock kernel | `guard` 64 KiB @`0x100000` · `rescue` 3008 KiB @`0x110000` (up to `0x3FFFFF`), both written once at install |
+| `0x300000–0xCFFFFF` (10 MiB) | `rootfs`: SquashFS `/rom` (~8.75 MiB used) | Rebuilt SquashFS (`-b 262144`): Telnet unlock, or Pro packages baked in (`i29_pro.bin`) | `bootstate` 64 KiB @`0x400000` (boot-attempt journal) · `firmware` from `0x410000`: OpenWrt 6.12 kernel + rootfs + `/overlay` back to back (~11.8 MiB in total, sysupgrade) |
+| `0xD00000–0xFFFFFF` (3 MiB) | `rootfs_data`: JFFS2 `/overlay` at a fixed offset (`res` aliases its last 1 MiB) | Same; the Pro stack lives here (~1.1 MiB free) | End of `firmware` · `cfg` 2×64 KiB @`0xFE0000` (settings backup, `i29-cfgbackup`) |
+
+📌 The stock-based images keep Tenda's partition table as is: they flash through Tenda's own upgrade page and stay within what U-Boot's LAN1 recovery writes. The 6.12 layout ([`research/kernel-6.12/antibrick/layout.h`](research/kernel-6.12/antibrick/layout.h)) replaces everything above 1 MiB to make room for a rescue system and a bigger `/overlay`; it has **not** been written to an i29 yet. Details: [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md).
 
 Full `iperf3`, per-CPU RPS, thermal, and HTTP/ubus latency benchmarks are recorded in [`docs/FACTORY_VS_PRO_COMPARISON.md`](docs/FACTORY_VS_PRO_COMPARISON.md).
 
 ---
 
-## How It Works
+## ⚙️ How It Works
 
 The i29 boots in three stages, and the project changes only what it needs to at each one:
 
@@ -73,7 +85,7 @@ The web upgrade of the stock firmware (`flash_upgradefw_ap`) is the only flashin
 
 ---
 
-## Network Recovery Through LAN1 (U-Boot, No Serial Console)
+## 🛟 Network Recovery Through LAN1 (U-Boot, No Serial Console)
 
 **New finding of this project:** the i29's U-Boot contains Tenda's raw-Ethernet upgrade listener, and it answers **on the LAN1 socket**, at every power-on, with no button, no serial console and no setting to change. The only public trace we found is a serial log of the Tenda TX9, same GRX500 chip, showing `Wait for upgrade... use GRX500-Switch` and `tenda upgrade timeout.` ([OpenWrt forum](https://forum.openwrt.org/t/tenda-tx9-grx500/137905)). As far as we could find (2026-12-18), nobody had published the protocol, the port it listens on, or a tool to use it, for the i29 or any other model.
 
@@ -113,7 +125,7 @@ Start the tool, **then** power the i29 on; cut the power afterwards in every cas
 
 ---
 
-## Screenshots (`/pro/` Console)
+## 📸 Screenshots (`/pro/` Console)
 
 Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostnames):
 
@@ -131,12 +143,19 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 ---
 
-## Quick Start
+## 🚀 Quick Start
 
-> **Root password policy:** Image builders require a `>= 12`-char password (`TELNET_PW` / `ROOT_PW`) or generate a one-time 16-char random password if omitted (legacy `v3.0.0` used an older default and is superseded).
+> **Root password policy:** Image builders require a `>= 12`-char password (`TELNET_PW` / `ROOT_PW`) or generate a one-time 16-char random password if omitted. The prebuilt images of the older releases were built with the former default **`Tenda`** (`v1.0.0` Telnet unlock image, `v3.0.0` `i29_pro.bin`): change it with `passwd root` at first login.
+
+> [!WARNING]
+> ⚠️ **Prebuilt unlock image (`v1.0.0` release): modified firmware, flash at your own risk.**
+> The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) ships `US_i29V1.0in_V1.0.0.8_telnet_access.bin`: Tenda's official `V1.0.0.8` firmware repacked by `build_final.py --b256` to open **root Telnet on the LAN only**. It is **not** the original Tenda firmware; it is the exact image flashed on the maintainer's own i29 V1.0 to get the first Telnet access, through which SSH was then installed.
+> - Hardware **`V1.0` only**, flash over wired Ethernet from the stock web UI. Unofficial, no warranty, a bad flash can brick the router.
+> - Root login over LAN Telnet: `root` / **`Tenda`**. Change it at once with `passwd root`, then install SSH and close Telnet.
+> - SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`
 
 1. **Path A — Hardware-Tested `/overlay` Install (from stock `V1.0.0.8(1975)`):**
-   Build the unlock image from your own official stock `.bin`, flash it via the stock Tenda web UI over wired Ethernet, back up MTD partitions, and run [`tools/deploy_pro_stack.sh`](tools/deploy_pro_stack.sh):
+   Build the unlock image from your own official stock `.bin` (or use the prebuilt [`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) image above), flash it via the stock Tenda web UI over wired Ethernet, back up MTD partitions, and run [`tools/deploy_pro_stack.sh`](tools/deploy_pro_stack.sh):
    ```sh
    sudo -E TELNET_PW='<Strong12CharPassword>' python3 -I build_final.py ORIG_1975.bin unlock_b256.bin
    # Copy repo + compiled i29prod (bin/i29prod) to /tmp/pro on the router, then run:
@@ -152,7 +171,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 ---
 
-## Documentation
+## 📚 Documentation
 
 | Document | Contents |
 |---|---|
@@ -177,17 +196,17 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 ---
 
-## Safety & Recovery
+## 🛡️ Safety & Recovery
 
 - **Strict compatibility:** **Hardware Version `V1.0` ONLY**, tested from official stock **`V1.0.0.8(1975)`**.
 - **Flashing precautions:** Always use wired Ethernet, stable power, and take a full `16 MiB` SPI backup (`mtd0`) before modifying `/overlay` or flashing custom images.
 - **Bootloader protection:** Web upgrades (`flash_upgradefw_ap`) never touch `uboot`, `ubootconfigA/B`, or `calibration`.
-- **Recovery paths:** no failsafe on the stock system (its start-up hook is disabled; the `reset` button held 8 s is a factory reset). Without the serial console, U-Boot's Tenda network listener on **LAN1** answers at power-on (handshake and full rehearsal proven 2026-12-18, write never tested: [above](#network-recovery-through-lan1-u-boot-no-serial-console)). The other way back is the `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J1`, [pinout](docs/UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) with U-Boot TFTP (`update_kernel` / `update_rootfs`); no readable serial log yet (2026-12-18).
+- **Recovery paths:** no failsafe on the stock system (its start-up hook is disabled; the `reset` button held 8 s is a factory reset). Without the serial console, U-Boot's Tenda network listener on **LAN1** answers at power-on (handshake and full rehearsal proven 2026-12-18, write never tested: [above](#-network-recovery-through-lan1-u-boot-no-serial-console)). The other way back is the `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J1`, [pinout](docs/UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) with U-Boot TFTP (`update_kernel` / `update_rootfs`); no readable serial log yet (2026-12-18).
 
 ---
 
-## License
+## 📜 License
 
 The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](LICENSE).
 
-The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. No flashable vendor firmware is distributed by this repository. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
+The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. The Git tree contains no flashable firmware. The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) distributes, by the maintainer's decision, a modified Tenda firmware (`US_i29V1.0in_V1.0.0.8_telnet_access.bin`, Telnet unlock), and the `v3.0.0` release an `i29_pro.bin`; both contain Tenda/Intel proprietary code not covered by the GPL. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
