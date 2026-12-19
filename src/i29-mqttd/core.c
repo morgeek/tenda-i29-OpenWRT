@@ -3,6 +3,7 @@
 #include "core.h"
 
 #include <ctype.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -19,6 +20,10 @@ static const char *const port_key[2] = { "lan0", "lan1" };
 #define STATE_EXPIRY 90
 #define FORGET_SEC (24 * 3600)
 #define REBOOT_MIN_GAP 600
+#define RECON_WINDOW (24 * 3600)
+#define RECON_GAP_MAX 600	/* back within 10 minutes = a reconnection, not a return home */
+#define WEAK_RUN 3		/* readings in a row below the threshold before "weak" */
+#define WEAK_HYST 3		/* dB above the threshold to clear "weak" */
 
 /* ---------- small helpers ---------- */
 
@@ -143,6 +148,9 @@ void mq_cfg_defaults(struct mq_cfg *c)
 		c->cmd[i] = true;
 	c->cmd[CMD_CLIENT_BLOCK] = false;
 	c->cmd[CMD_REBOOT] = false;
+	c->health = false;
+	c->weak_rssi = -80;
+	c->recon_limit = 6;
 }
 
 void mq_state_init(struct mq_state *s)
@@ -183,6 +191,14 @@ static json_object *origin_obj(void)
 	add_s(o, "name", "i29-mqttd");
 	add_s(o, "sw_version", MQ_VERSION);
 	add_s(o, "support_url", "https://github.com/morgeek/tenda-i29-OpenWRT/blob/fix/audit-p0/docs/MQTT_HOME_ASSISTANT_SPEC.md");
+	return o;
+}
+
+static json_object *stub(const char *platform)
+{
+	json_object *o = json_object_new_object();
+
+	add_s(o, "platform", platform);
 	return o;
 }
 
@@ -286,6 +302,11 @@ void mq_discovery(const struct mq_cfg *c, mq_pub_fn pub, void *ctx)
 	C("gw_rtt", "sensor", "gw_rtt", "Gateway latency", "duration", "ms", "measurement", true, "mdi:timer-outline");
 	C("health", "binary_sensor", "health", "Health problem", "problem", NULL, NULL, false, NULL);
 	C("thermal_limit", "binary_sensor", "thermal_limit", "Thermal power limit", "heat", NULL, NULL, false, NULL);
+	if (c->health)
+		C("wifi_problems", "sensor", "wifi_problems", "Wi-Fi devices with a problem", NULL, NULL, "measurement",
+		  false, "mdi:wifi-alert");
+	else	/* only "platform": Home Assistant removes the entity if it was there */
+		json_object_object_add(cmps, "wifi_problems", stub("sensor"));
 	for (int p = 0; p < 2; p++) {
 		snprintf(key, sizeof(key), "%s_link", port_key[p]);
 		snprintf(name, sizeof(name), "%s link", port_label[p]);
@@ -354,6 +375,165 @@ static void client_topic(char *out, size_t n, const struct mq_cfg *c, const char
 
 	mq_mac_compact(mac, mc);
 	snprintf(out, n, "%s/%s/client/%s%s%s", c->base, c->id, mc, leaf ? "/" : "", leaf ? leaf : "");
+}
+
+/* ---------- Wi-Fi health per device (section "health" of the configuration) ---------- */
+
+static const struct {
+	const char *key, *platform, *name, *dev_class, *unit, *state_class, *tmpl, *icon;
+	bool diag;
+} health_comps[] = {
+	{ "wifi_signal", "sensor", "Wi-Fi signal", "signal_strength", "dBm", "measurement",
+	  "{{ value_json.rssi }}", NULL, false },
+	{ "wifi_band", "sensor", "Wi-Fi band", NULL, NULL, NULL, "{{ value_json.band }}", "mdi:wifi-settings", true },
+	{ "wifi_reconnects", "sensor", "Wi-Fi reconnections (24 h)", NULL, NULL, "measurement",
+	  "{{ value_json.reconnects_24h }}", "mdi:wifi-refresh", true },
+	{ "wifi_last_seen", "sensor", "Wi-Fi last seen", "timestamp", NULL, NULL, "{{ value_json.last_seen }}", NULL,
+	  true },
+	{ "wifi_problem", "binary_sensor", "Wi-Fi problem", "problem", NULL, NULL,
+	  "{{ 'ON' if value_json.problem else 'OFF' }}", NULL, false },
+};
+
+static void client_topic(char *out, size_t n, const struct mq_cfg *c, const char *mac, const char *leaf);
+
+static void client_health_comps(const struct mq_cfg *c, const struct mq_client *cl, json_object *cmps,
+				mq_pub_fn pub, void *ctx)
+{
+	char buf[192], mc[13];
+
+	mq_mac_compact(cl->mac, mc);
+	for (size_t i = 0; i < sizeof(health_comps) / sizeof(health_comps[0]); i++) {
+		json_object *o;
+
+		if (!c->health) {	/* only "platform": Home Assistant removes the entity if it was there */
+			json_object_object_add(cmps, health_comps[i].key, stub(health_comps[i].platform));
+			continue;
+		}
+		o = json_object_new_object();
+		add_s(o, "platform", health_comps[i].platform);
+		snprintf(buf, sizeof(buf), "%s_%s_%s", c->id, mc, health_comps[i].key);
+		add_s(o, "unique_id", buf);
+		add_s(o, "name", health_comps[i].name);
+		client_topic(buf, sizeof(buf), c, cl->mac, "health");
+		add_s(o, "state_topic", buf);
+		add_s(o, "value_template", health_comps[i].tmpl);
+		if (!strcmp(health_comps[i].key, "wifi_problem"))
+			add_s(o, "json_attributes_topic", buf);
+		if (health_comps[i].dev_class)
+			add_s(o, "device_class", health_comps[i].dev_class);
+		if (health_comps[i].unit)
+			add_s(o, "unit_of_measurement", health_comps[i].unit);
+		if (health_comps[i].state_class)
+			add_s(o, "state_class", health_comps[i].state_class);
+		if (health_comps[i].icon)
+			add_s(o, "icon", health_comps[i].icon);
+		if (health_comps[i].diag)
+			add_s(o, "entity_category", "diagnostic");
+		json_object_object_add(cmps, health_comps[i].key, o);
+	}
+	if (!c->health) {	/* no stale retained health message left behind */
+		client_topic(buf, sizeof(buf), c, cl->mac, "health");
+		pub(ctx, buf, "", true, 0);
+	}
+}
+
+static int recon_24h(const struct mq_client *cl, time_t now)
+{
+	int n = 0;
+
+	for (int i = 0; i < cl->n_recon; i++)
+		if (now - cl->recon[i] < RECON_WINDOW)
+			n++;
+	return n;
+}
+
+static void recon_add(struct mq_client *cl, time_t now)
+{
+	cl->recon[cl->recon_head] = now;
+	cl->recon_head = (unsigned char)((cl->recon_head + 1) % MQ_RECON_RING);
+	if (cl->n_recon < MQ_RECON_RING)
+		cl->n_recon++;
+}
+
+/* 0 none, 1 weak signal, 2 too many reconnections, 3 both */
+static unsigned char health_problem(const struct mq_cfg *c, const struct mq_client *cl, time_t now)
+{
+	if (!cl->home)
+		return 0;
+	return (unsigned char)((cl->present && cl->weak ? 1 : 0) | (recon_24h(cl, now) >= c->recon_limit ? 2 : 0));
+}
+
+/* Update the health of a client seen in this snapshot. */
+static void health_seen(const struct mq_cfg *c, struct mq_client *cl, bool was_present, time_t prev_seen,
+			unsigned conn_sec, bool has_signal, time_t now)
+{
+	/*
+	 * Reconnection: gone from a snapshot and back soon (unless its "connected time" went on through the gap:
+	 * then only a reading was missed), or its "connected time" restarted between two snapshots.
+	 */
+	if (!was_present && prev_seen && now - prev_seen <= RECON_GAP_MAX &&
+	    !(conn_sec && cl->conn_sec && conn_sec + 5 >= cl->conn_sec + (now - prev_seen)))
+		recon_add(cl, now);
+	else if (was_present && conn_sec && cl->conn_sec && conn_sec + 2 < cl->conn_sec)
+		recon_add(cl, now);
+	cl->conn_sec = conn_sec;
+	if (!has_signal)
+		return;
+	if (cl->signal < c->weak_rssi) {
+		if (cl->weak_run < 255)
+			cl->weak_run++;
+		if (cl->weak_run >= WEAK_RUN)
+			cl->weak = true;
+	} else {
+		cl->weak_run = 0;
+		if (cl->signal >= c->weak_rssi + WEAK_HYST)
+			cl->weak = false;
+	}
+}
+
+int mq_client_reconnects(const struct mq_client *cl, time_t now)
+{
+	return recon_24h(cl, now);
+}
+
+unsigned mq_client_problem(const struct mq_cfg *c, const struct mq_client *cl, time_t now)
+{
+	return c->health ? health_problem(c, cl, now) : 0;
+}
+
+static void client_health(const struct mq_cfg *c, struct mq_client *cl, time_t now, bool force, mq_pub_fn pub,
+			  void *ctx)
+{
+	json_object *o;
+	unsigned char prob = health_problem(c, cl, now);
+	int rc = recon_24h(cl, now), rssi = cl->present && cl->signal < 0 ? cl->signal : 0;
+	char buf[192], ts[32];
+	struct tm tm;
+
+	/* Quiet unless something moved: 2 dB of signal, a reconnection, a problem, or the slow period */
+	if (!force && cl->h_at && rc == cl->h_recon && prob == cl->h_problem &&
+	    (rssi ? cl->h_rssi && abs(rssi - cl->h_rssi) < 2 : !cl->h_rssi) &&
+	    now - cl->h_at < c->interval_slow)
+		return;
+	cl->h_rssi = rssi;
+	cl->h_recon = rc;
+	cl->h_problem = prob;
+	cl->h_at = now;
+
+	o = json_object_new_object();
+	if (rssi)
+		json_object_object_add(o, "rssi", json_object_new_int(rssi));
+	else
+		json_object_object_add(o, "rssi", NULL);
+	add_s(o, "band", cl->band);
+	json_object_object_add(o, "reconnects_24h", json_object_new_int(rc));
+	gmtime_r(&cl->last_seen, &tm);
+	strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S+00:00", &tm);
+	add_s(o, "last_seen", ts);
+	add_s(o, "problem", prob == 3 ? "weak_signal,reconnects" : prob == 2 ? "reconnects" : prob == 1 ? "weak_signal" : "");
+	json_object_object_add(o, "weak_rssi", json_object_new_int(c->weak_rssi));
+	client_topic(buf, sizeof(buf), c, cl->mac, "health");
+	emit(pub, ctx, buf, o, true, 0);
 }
 
 static void client_discovery(const struct mq_cfg *c, const struct mq_client *cl, mq_pub_fn pub, void *ctx)
@@ -425,6 +605,7 @@ static void client_discovery(const struct mq_cfg *c, const struct mq_client *cl,
 		add_s(o, "entity_category", "config");
 		json_object_object_add(cmps, "block", o);
 	}
+	client_health_comps(c, cl, cmps, pub, ctx);
 	json_object_object_add(root, "components", cmps);
 	client_disc_topic(buf, sizeof(buf), c, cl->mac);
 	emit(pub, ctx, buf, root, true, 0);
@@ -441,6 +622,8 @@ static void client_remove(const struct mq_cfg *c, const struct mq_client *cl, mq
 	client_topic(buf, sizeof(buf), c, cl->mac, "attr");
 	pub(ctx, buf, "", true, 0);
 	client_topic(buf, sizeof(buf), c, cl->mac, "blocked");
+	pub(ctx, buf, "", true, 0);
+	client_topic(buf, sizeof(buf), c, cl->mac, "health");
 	pub(ctx, buf, "", true, 0);
 }
 
@@ -560,17 +743,25 @@ static void do_clients(const struct mq_cfg *c, struct mq_state *s, json_object *
 	int nst = st && json_object_is_type(st, json_type_array) ? (int)json_object_array_length(st) : 0;
 	char mac[MQ_MAC_LEN];
 
-	for (int i = 0; i < s->n_clients; i++)
+	for (int i = 0; i < s->n_clients; i++) {
+		s->clients[i].prev_present = s->clients[i].present;
 		s->clients[i].present = false;
+	}
 	for (int i = 0; i < nst; i++) {
 		json_object *e = json_object_array_get_idx(st, i);
 		struct mq_client *cl;
+		bool was_present;
+		time_t prev_seen;
 
 		if (!mq_mac_norm(jstr(e, "mac", ""), mac))
 			continue;
 		cl = client_find(s, mac);
 		if (!cl && !(cl = client_add(s, mac, now)))
 			continue;
+		if (cl->last_seen == now && cl->present)
+			continue;	/* same MAC twice in one snapshot (two radios): keep the first */
+		was_present = s->primed && cl->prev_present;
+		prev_seen = cl->last_seen;
 		if (!cl->home && cl->last_seen && now - cl->last_seen >= c->consider_home)
 			cl->first_seen = now;	/* back after an absence */
 		cl->present = true;
@@ -581,6 +772,9 @@ static void do_clients(const struct mq_cfg *c, struct mq_state *s, json_object *
 		cpy(cl->hostname, sizeof(cl->hostname), jstr(e, "hostname", ""));
 		cpy(cl->ip, sizeof(cl->ip), jstr(e, "ip", ""));
 		cl->signal = (int)jnum(e, "signal", 0);
+		if (c->health)
+			health_seen(c, cl, was_present, prev_seen, (unsigned)jnum(e, "connected_sec", 0),
+				    jhas_num(e, "signal"), now);
 	}
 
 	for (int i = 0; i < s->n_clients; i++) {
@@ -616,7 +810,11 @@ static void do_clients(const struct mq_cfg *c, struct mq_state *s, json_object *
 				client_attr(c, cl, now, pub, ctx);
 			if (with_state && c->cmd[CMD_CLIENT_BLOCK] && ha)
 				client_blocked(c, cl, blocked_in(ha, cl->mac), pub, ctx);
+			if (c->health && (with_state || changed))
+				client_health(c, cl, now, changed, pub, ctx);
 		}
+		if (c->health && cl->home && health_problem(c, cl, now))
+			s->n_problems++;
 	}
 
 	/* Forget clients away for a day that are not announced in Home Assistant */
@@ -636,6 +834,8 @@ void mq_clients_rediscover(const struct mq_cfg *c, struct mq_state *s, mq_pub_fn
 		if (s->clients[i].announced) {
 			client_discovery(c, &s->clients[i], pub, ctx);
 			client_state(c, &s->clients[i], pub, ctx);
+			if (c->health)
+				s->clients[i].h_at = 0;	/* health again at the next state */
 		}
 }
 
@@ -828,6 +1028,7 @@ void mq_snapshot(const struct mq_cfg *c, struct mq_state *s, json_object *fast, 
 	json_object *state = with_state ? json_object_new_object() : NULL;
 	json_object *sys = jget(fast, "system"), *health = jget(fast, "health");
 
+	s->n_problems = 0;
 	do_clients(c, s, fast, ha, now, with_state, pub, ctx);
 	do_ports(c, s, fast, now, state, pub, ctx);
 	do_thermal(c, s, fast, state, pub, ctx);
@@ -849,6 +1050,8 @@ void mq_snapshot(const struct mq_cfg *c, struct mq_state *s, json_object *fast, 
 	if (health)
 		add_s(state, "health", jbool(health, "ok", true) ? "OFF" : "ON");
 	do_wifi(fast, state);
+	if (c->health)
+		json_object_object_add(state, "wifi_problems", json_object_new_int(s->n_problems));
 	if (ha) {
 		static const enum mq_cmd sw[] = { CMD_LED, CMD_GUEST_WIFI, CMD_RADIO_24, CMD_RADIO_5 };
 
