@@ -1,11 +1,16 @@
 name: Build Nettools (dnsmasq + iperf3, MIPS32 BE)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main, fix/audit-p0 ]
     paths:
       - 'tools/build_packages.py'
       - '.github/workflows/build-nettools.yml'

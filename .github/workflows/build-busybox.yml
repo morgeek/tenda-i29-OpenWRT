@@ -6,12 +6,17 @@ name: Build BusyBox 1.37.0 (stock applet set, MIPS32 BE)
 # The applet set is checked by running the new binary under qemu-mips. Artifact only: nothing is
 # committed or flashed until the hardware test (T15).
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main, fix/audit-p0 ]
     paths:
       - 'tools/busybox_config.py'
       - 'tools/busybox_stock_applets.txt'

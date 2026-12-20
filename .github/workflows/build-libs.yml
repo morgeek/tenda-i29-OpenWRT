@@ -6,12 +6,17 @@ name: Build same-SONAME libraries (zlib, libnl) with ABI check
 # Versions follow OpenWrt 25.12 (same source hashes as its package Makefiles).
 # Artifact only: nothing is committed or flashed until the hardware test (T15: Wi-Fi up for libnl).
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main, fix/audit-p0 ]
     paths:
       - 'tools/abi_check.py'
       - 'tools/abi/**'

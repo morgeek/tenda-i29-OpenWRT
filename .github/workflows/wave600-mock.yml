@@ -4,6 +4,10 @@ name: Wi-Fi driver on a fake firmware (Linux 6.12, several SSIDs)
 # 6.12 test kernel under QEMU: hostapd with three SSIDs, WPA2 clients, isolation between SSIDs,
 # firmware crash, removal. See mock/README.md. No hardware, nothing shipped.
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
