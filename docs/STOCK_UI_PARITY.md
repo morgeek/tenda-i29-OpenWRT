@@ -127,3 +127,17 @@ Once `/pro/` reaches **confirmed parity with both the stock Tenda web UI and the
 - **Network:** `interfaces`, `wireless`, `dhcp`, `hosts`, `routes`, `switch`, `diagnostics`.
 - **Firewall:** `zones`, `rules`, `forwards`, `snats`, `custom`.
 - **System:** `system`, `password`, `dropbear`, `sshkeys`, `startup`, `crontab`, `leds`, `mounts`, **`flash`** *(currently the only browser firmware-flash path)*.
+
+## Implementation update (2026-12-20, PR #46 & PR #48)
+
+Delivered in `/pro/` (deployed & verified on i29 V1.0 for PR #46; `/cgi-bin/fw-upload` deployed & tested 405/401/403):
+
+- **G3 (WMM) & G4 (partial):** `setWifiTuning` / `read_wifi_tuning()` now expose `beacon_int`, `rts_threshold`, `fragm_threshold`, `short_preamble`, `max_inactivity`, `wmm`, and `uapsd` (alongside `dtim_period` and `bss_transition`).
+- **G2 (partial, QoS `tc tbf`):** `getQosConfig` / `setQosConfig` rate-limit `wlan0.1`/`wlan2.1`/`br-lan` (auto-loading `sch_tbf.ko`, proven live on router→Mac egress `76.33 → 17.65 Mbps`, with PPA bypass warning for bridged flows).
+- **G5 (DHCP pool):** `setDhcpPool` + `getExtendedStatus`.
+- **G7 (router mode):** `managePortForward` (DNAT) and `setWanMacClone`.
+- **G9:** NTP (`ntp_enabled` + up to 4 servers in `setSystemSettings`), LAN port speed (`setLanPortSpeed` via `ethtool`), `conntrack` & `mounts` (`getExtendedStatus`), `factoryReset` (exact `RESET_FACTORY` confirm), and **browser firmware upload/check/flash** (`/cgi-bin/fw-upload` + `checkFirmwareImage` + `applyFirmwareUpgrade`).
+- **G6 (WPA-Enterprise / RADIUS):** stock `hostapd` confirmed to contain `EAP-PEAP` (read-only `strings` check); `setRadiusSsid` backend + UI added (not yet tested against a live RADIUS server).
+- **G8 (complete config layer):** `setUplinkWatchdog`, `setWebTimeout`, and `setLoadBalance` added.
+- **G1 & G3 (complete config layer, external binaries optional):** `setStaBridge` (checks `which wpa_supplicant` cleanly) and `setSnmpConfig` (checks `which snmpd` cleanly) added with UI/i18n/RPC parity without inflating `/overlay`.
+- **Note before removing legacy UIs:** UI/config parity is now complete across `G1`–`G9`. Live runtime verification remains pending for RADIUS, `snmpd`/`wpa_supplicant` (only if installed later), and bridged LAN↔Wi-Fi QoS vs PPA.

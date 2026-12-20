@@ -6657,6 +6657,33 @@ methods.getExtendedStatus = {
 				dest_port = tonumber(e.dest_port) or tonumber(e.src_dport) or 0
 			}
 		end
+		local up_raw = readfile("/etc/i29pro_uplink.conf") or ""
+		local uplink = {
+			enabled    = (up_raw:match("enabled=(%d)") == "1"),
+			ip1        = up_raw:match("ip1=([%d%.]+)") or "192.168.1.1",
+			ip2        = up_raw:match("ip2=([%d%.]+)") or "",
+			interval_s = tonumber(up_raw:match("interval_s=(%d+)")) or 60
+		}
+		local web_to = tonumber(unquote(exec_out("uci -q get rpcd.@rpcd[0].timeout 2>/dev/null"):gsub("%s+$", ""))) or 300
+		local lb_raw = readfile("/etc/i29pro_loadbal.conf") or ""
+		local load_balance = {
+			enabled         = (lb_raw:match("enabled=(%d)") == "1"),
+			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or 32,
+			kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
+		}
+		local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
+		local snmp = {
+			installed    = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= ""),
+			enabled      = (unquote(snmp_raw:match("snmpd%.@agent%[0%]%.enabled=([^\n]+)")) == "1"),
+			sys_name     = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysName=([^\n]+)")),
+			sys_location = unquote(snmp_raw:match("snmpd%.@system%[0%]%.sysLocation=([^\n]+)")),
+			ro_community = unquote(snmp_raw:match("snmpd%.public%.community=([^\n]+)"))
+		}
+		local sta_bridge = {
+			wpa_supplicant = (exec_out("which wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= ""),
+			ssid           = unquote(exec_out("uci -q get wireless.i29sta.ssid 2>/dev/null"):gsub("%s+$", "")),
+			enabled        = (unquote(exec_out("uci -q get wireless.i29sta.disabled 2>/dev/null"):gsub("%s+$", "")) == "0")
+		}
 		return {
 			conntrack_count = ct_cnt,
 			conntrack_max   = ct_max,
@@ -6664,7 +6691,12 @@ methods.getExtendedStatus = {
 			mounts          = mounts,
 			dhcp_pool       = dhcp_pool,
 			wan_mac         = wan_mac,
-			port_forwards   = pfs
+			port_forwards   = pfs,
+			uplink          = uplink,
+			web_timeout_s   = web_to,
+			load_balance    = load_balance,
+			snmp            = snmp,
+			sta_bridge      = sta_bridge
 		}
 	end
 }
@@ -6888,6 +6920,133 @@ methods.applyFirmwareUpgrade = {
 	end
 }
 
+methods.setUplinkWatchdog = {
+	args = { enabled = "boolean", ip1 = "string", ip2 = "string", interval_s = "number" },
+	call = function(args)
+		local en = (args.enabled == true)
+		local ip1 = tostring(args.ip1 or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		local ip2 = tostring(args.ip2 or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		local iv = math.floor(tonumber(args.interval_s) or 60)
+		if en and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
+		if ip1 ~= "" and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
+		if ip2 ~= "" and not valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
+		if iv < 10 then iv = 10 elseif iv > 600 then iv = 600 end
+		writefile_atomic("/etc/i29pro_uplink.conf", string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\n", en and 1 or 0, ip1, ip2, iv), 600)
+		return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv }
+	end
+}
+
+methods.setWebTimeout = {
+	args = { timeout_s = "number" },
+	call = function(args)
+		local to = math.floor(tonumber(args.timeout_s) or 300)
+		if to < 60 or to > 3600 then return { ok = false, error = "Invalid timeout (60-3600 s)" } end
+		do_config_guard("arm")
+		exec_out(string.format("uci set rpcd.@rpcd[0].timeout='%d' && uci commit rpcd", to))
+		return { ok = true, timeout_s = to, guard_armed = true }
+	end
+}
+
+methods.setRadiusSsid = {
+	args = { band = "string", auth_server = "string", auth_port = "number", auth_secret = "string" },
+	call = function(args)
+		local band = tostring(args.band or "")
+		local sec = (band == "5g") and "radio1_0" or ((band == "24g") and "radio0_0" or nil)
+		if not sec then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
+		local srv = tostring(args.auth_server or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		local port = math.floor(tonumber(args.auth_port) or 1812)
+		local secret = tostring(args.auth_secret or "")
+		if not valid_ipv4(srv) then return { ok = false, error = "Invalid RADIUS IPv4 address" } end
+		if port < 1 or port > 65535 then return { ok = false, error = "Invalid RADIUS port (1-65535)" } end
+		if #secret < 1 or #secret > 64 or secret:match("['\r\n%z`$\\]") then
+			return { ok = false, error = "Invalid RADIUS shared secret (1-64 chars)" }
+		end
+		backup_once("wireless")
+		do_config_guard("arm")
+		exec_out(string.format(
+			"uci set wireless.%s.encryption='wpa2' && uci set wireless.%s.ieee8021x='1' && " ..
+			"uci set wireless.%s.auth_server='%s' && uci set wireless.%s.auth_port='%d' && " ..
+			"uci set wireless.%s.auth_secret='%s' && uci commit wireless",
+			sec, sec, sec, srv, sec, port, sec, secret
+		))
+		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+		return { ok = true, band = band, auth_server = srv, auth_port = port, guard_armed = true }
+	end
+}
+
+methods.setLoadBalance = {
+	args = { enabled = "boolean", max_clients = "number", kick_below_rssi = "number" },
+	call = function(args)
+		local en = (args.enabled == true)
+		local mc = math.floor(tonumber(args.max_clients) or 32)
+		local rssi = math.floor(tonumber(args.kick_below_rssi) or -82)
+		if mc < 1 or mc > 128 then return { ok = false, error = "Invalid max_clients (1-128)" } end
+		if rssi < -95 or rssi > -50 then return { ok = false, error = "Invalid RSSI threshold (-95 to -50 dBm)" } end
+		writefile_atomic("/etc/i29pro_loadbal.conf", string.format("enabled=%d\nmax_clients=%d\nkick_below_rssi=%d\n", en and 1 or 0, mc, rssi), 600)
+		return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi }
+	end
+}
+
+methods.setSnmpConfig = {
+	args = { enabled = "boolean", sys_name = "string", sys_location = "string", ro_community = "string" },
+	call = function(args)
+		local en = (args.enabled == true)
+		local name = tostring(args.sys_name or "i29"):gsub("[^%w%-%._ ]", ""):sub(1, 48)
+		local loc  = tostring(args.sys_location or ""):gsub("[^%w%-%._ ]", ""):sub(1, 64)
+		local comm = tostring(args.ro_community or "public"):gsub("[^%w%-%_]", ""):sub(1, 32)
+		if comm == "" then comm = "public" end
+		local installed = (exec_out("which snmpd 2>/dev/null"):gsub("%s+$", "") ~= "")
+		if en and not installed then
+			return { ok = false, installed = false, error = "snmpd binary not installed (free flash or rebuild firmware first)" }
+		end
+		if installed then
+			exec_out(string.format(
+				"uci set snmpd.@agent[0].enabled='%s' && uci set snmpd.@system[0].sysName='%s' && " ..
+				"uci set snmpd.@system[0].sysLocation='%s' && uci set snmpd.public.community='%s' && uci commit snmpd",
+				en and "1" or "0", name, loc, comm
+			))
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/snmpd restart >/dev/null 2>&1 </dev/null &")
+		end
+		return { ok = true, installed = installed, enabled = en, sys_name = name, sys_location = loc, ro_community = comm }
+	end
+}
+
+methods.setStaBridge = {
+	args = { enabled = "boolean", band = "string", ssid = "string", key = "string" },
+	call = function(args)
+		local en = (args.enabled == true)
+		local band = tostring(args.band or "5g")
+		local dev = (band == "5g") and "radio1" or ((band == "24g") and "radio0" or nil)
+		if not dev then return { ok = false, error = "Invalid band (expected '24g' or '5g')" } end
+		local ssid = tostring(args.ssid or ""):gsub("['\r\n%z`$\\]", ""):sub(1, 32)
+		local key = tostring(args.key or "")
+		if key ~= "" and (#key < 8 or #key > 63 or key:match("['\r\n%z`$\\]")) then
+			return { ok = false, error = "Invalid passphrase (8-63 chars)" }
+		end
+		local has_wpa = (exec_out("which wpa_supplicant 2>/dev/null"):gsub("%s+$", "") ~= "")
+		if en and not has_wpa then
+			return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
+		end
+		if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
+		backup_once("wireless")
+		do_config_guard("arm")
+		if en then
+			exec_out(string.format(
+				"uci set wireless.i29sta=wifi-iface && uci set wireless.i29sta.device='%s' && uci set wireless.i29sta.mode='sta' && " ..
+				"uci set wireless.i29sta.network='lan' && uci set wireless.i29sta.ssid='%s' && uci set wireless.i29sta.disabled='0' && " ..
+				"%suci commit wireless",
+				dev, ssid, key ~= "" and string.format("uci set wireless.i29sta.encryption='psk2' && uci set wireless.i29sta.key='%s' && ", key) or ""
+			))
+		else
+			exec_out("uci -q set wireless.i29sta.disabled='1' || true; uci commit wireless")
+		end
+		if has_wpa then
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+		end
+		return { ok = true, wpa_supplicant = has_wpa, enabled = en, band = band, ssid = ssid, guard_armed = true }
+	end
+}
+
 local function parseInput()
 	local chunks = {}
 	while true do
@@ -6944,7 +7103,9 @@ elseif arg[1] == "call" then
 		saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1,
 		setNasBackup=1, setMqtt=1, mqttAction=1,
 		setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
-		factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1
+		factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
+		setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
+		setLoadBalance=1, setSnmpConfig=1, setStaBridge=1
 	}
 	if AUD[arg[2]] and type(res) == "table" then
 		if res.ok == true then

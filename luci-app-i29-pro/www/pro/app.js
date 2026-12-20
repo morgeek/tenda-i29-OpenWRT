@@ -4901,6 +4901,21 @@
       });
     });
   }
+  if ($('fw-upload-btn') && $('fw-file-in')) {
+    $('fw-upload-btn').addEventListener('click', function () {
+      var f = $('fw-file-in').files && $('fw-file-in').files[0];
+      if (!f) { toast(t('failed'), true); return; }
+      fetch('/cgi-bin/fw-upload', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + (state.sid || ''), 'Content-Type': 'application/octet-stream' },
+        body: f
+      }).then(function (resp) { return resp.json(); }).then(function (r) {
+        if ($('fw-check-out')) $('fw-check-out').textContent = JSON.stringify(r, null, 2);
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok && $('fw-check-btn')) $('fw-check-btn').click();
+      }).catch(function () { toast(t('failed'), true); });
+    });
+  }
   if ($('fw-check-btn')) {
     $('fw-check-btn').addEventListener('click', function () {
       callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
@@ -4926,6 +4941,56 @@
         callApi('factoryReset', { confirm: 'RESET_FACTORY' }).then(function (r) {
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
         });
+      });
+    });
+  }
+  if ($('uplink-form')) {
+    $('uplink-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setUplinkWatchdog', { enabled: $('up-en').checked, ip1: $('up-ip1').value.trim(), ip2: $('up-ip2').value.trim(), interval_s: Number($('up-int').value || 60) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('webto-form')) {
+    $('webto-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setWebTimeout', { timeout_s: Number($('webto-in').value || 300) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('radius-form')) {
+    $('radius-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setRadiusSsid', { band: $('rad-band').value, auth_server: $('rad-srv').value.trim(), auth_port: Number($('rad-port').value || 1812), auth_secret: $('rad-sec').value }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) $('rad-sec').value = '';
+      });
+    });
+  }
+  if ($('lb-form')) {
+    $('lb-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setLoadBalance', { enabled: $('lb-en').checked, max_clients: Number($('lb-max').value || 32), kick_below_rssi: Number($('lb-rssi').value || -82) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('snmp-form')) {
+    $('snmp-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setSnmpConfig', { enabled: $('snmp-en').checked, sys_name: $('snmp-name').value.trim(), sys_location: $('snmp-loc').value.trim(), ro_community: $('snmp-comm').value.trim() }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('sta-form')) {
+    $('sta-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setStaBridge', { enabled: $('sta-en').checked, band: $('sta-band').value, ssid: $('sta-ssid').value.trim(), key: $('sta-key').value }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) $('sta-key').value = '';
       });
     });
   }
