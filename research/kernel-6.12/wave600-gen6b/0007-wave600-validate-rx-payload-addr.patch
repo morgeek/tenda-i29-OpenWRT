@@ -36,9 +36,18 @@ instead of panicking the kernel.
 +				dev_warn_ratelimited(wdev->dev,
 +					"RX: invalid payload_addr=0x%08x off=%u len=%u\n",
 +					payload_addr, offset, len);
-+				continue;
++				goto recycle_mgmt;
 +			}
 +			data = (u8 *)phys_to_virt(payload_addr + offset);
 +			eth = (struct ethhdr *)data;
  			u32 info0 = le32_to_cpu(hd->info0);
  			u32 info1 = le32_to_cpu(hd->info1);
+@@ -668,7 +680,8 @@
+ 			dma_sync_single_for_device(wdev->dev, (dma_addr_t)payload_addr,
+ 						   sync_len, DMA_FROM_DEVICE);
+ 		}
+ 
++	recycle_mgmt:
+ 		recycle_hd = *hd;
+ 		recycle_hd.info3 &= ~cpu_to_le32(W600_TX_OWN);
+ 		r->read_ptr = (r->read_ptr + 1) % r->size;
