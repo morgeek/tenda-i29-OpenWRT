@@ -1,0 +1,150 @@
+# Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
+
+Captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git.
+
+## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
+
+Date: `Sun Dec 20 11:21:16 UTC 2026` (`/usr/sbin/mem -d -s 0x... -r 1 -u`, read-only display mode).
+
+| Address | Value | Name | Note |
+|---|---|---|---|
+| `0x12300000` | `0x00080201` | `GCR_CONFIG` | |
+| `0x12300008` | `0x12300000` | `GCR_BASE` | |
+| `0x12300030` | `0x00000600` | `GCR_REV` | |
+| `0x12300060` | `0x123f0001` | `GCR_CUSTOM_BASE` | |
+| `0x12300080` | `0x12320001` | `GCR_GIC_BASE` | |
+| `0x12300088` | `0x12310001` | `GCR_CPC_BASE` | |
+| `0x12300090` | `0xa0000000` | `GCR_REG0_BASE` | |
+| `0x12300098` | `0xf8000003` | `GCR_REG0_MASK` | |
+| `0x123000d0` | `0x00000001` | `GCR_GIC_STATUS` | |
+| `0x123000f0` | `0x00000001` | `GCR_CPC_STATUS` | |
+| `0x12302010` | `0x00000001` | `GCR_CL_CONFIG` | |
+| `0x12320000` | `0x081f0003` | `GIC_SH_CONFIG` | Bit 27 confirmed set on this i29 |
+| `0x12320020` | `0x00000300` | `GIC_SH_REVISION` | |
+| `0x12328000` | `0x0000001e` | `GIC_VL_CTL` | |
+| `0x1f107344` | `0x20020713` | `MPS_CHIPID` | |
+| **`0x16c80100`** | **`0x00000001`** | **`PINMUX_32_MDIO_R`** | **N1 resolved:** Tenda sets pin 32 to mux function `1` (`mdio_r`) for `LAN0` (right switch) |
+| **`0x16c80104`** | **`0x00000001`** | **`PINMUX_33_MDIO_R`** | **N1 resolved:** Tenda sets pin 33 to mux function `1` (`mdio_r`) for `LAN0` (right switch) |
+| `0x16c80128` | `0x00000000` | `PINMUX_42_MDIO_UBOOT` | Set by U-Boot `config_mdio_gpio` |
+| `0x16c8012c` | `0x00000000` | `PINMUX_43_MDIO_UBOOT` | Set by U-Boot `config_mdio_gpio` |
+| **`0x16200120`** | **`0x1ef27fe4`** | **`CGU_GATES_1`** | **K3 confirmed:** exact live clock gate mask |
+| **`0x16200130`** | **`0x02020002`** | **`CGU_GATES_2`** | **K3 confirmed:** exact live clock gate mask |
+
+## 2. `ltq_swreset` resolved: unbound leftover DT node
+
+- Decompressed stock kernel from local `mtd5.bin` (`uImage`, `ih_comp=3`, LZMA alone `6d000080...`, uncompressed `7,054,367 B`): the only `swreset` strings are in the appended device tree (`\x01ltq_swreset`, `lantiq,ltq_swreset`, `swreset_pin`, `swreset_bit`).
+- Live kernel check: `grep -i swreset /proc/kallsyms` returned **nothing**.
+- `/sys/devices/platform/ltq_swreset/` has **no `driver` symlink** (`modalias`: `of:Nltq_swresetT<NULL>Clantiq,ltq_swreset`).
+- **Conclusion:** `ltq_swreset` has no driver bound in Tenda's stock `4.9.206` kernel on the i29 V1.0. Nothing needs to be ported to Linux `6.12`.
+
+## 3. Live GPIO snapshot (`/sys/kernel/debug/gpio`)
+
+- `gpiochip2` (`424–447`, `16d00000.ssogpio`, `intel-sso-gpio`):
+  - `out hi`: `424, 425, 426 (usb0_vbus), 428–435, 439, 442–447`
+  - `out lo`: `427 (usb1_vbus), 436, 437, 438, 440, 441`
+- `gpiochip1` (`448–479`, `16c80000.pinctrl`):
+  - `gpio-450` (offset 2, `reset`): `in hi` (reset button)
+  - `gpio-451` (offset 3): `out lo`
+  - `gpio-452` (offset 4): `out hi`
+  - `gpio-459` (offset 11, `reset`): `out hi`
+  - `gpio-477` (offset 29, `reset`): `out hi`
+- `gpiochip0` (`480–511`, `16c80000.pinctrl`): no lines claimed.
+
+## 4. Real i29 Wave600 calibration check (`tools/wav600_cal_check/check.py`)
+
+Both `PSD.bin` (`108,828 B`) and `cal_wlan0.bin` (`2,048 B`, from `/tmp/wlanconfig/cal_wlan0.bin`) were kept strictly off-Git in the private backup folder (`chmod 0600`). `/lib/firmware/cal_wlan2.bin` points to a non-existent `/tmp/wlanconfig/cal_wlan2.bin` (both radios share `cal_wlan0.bin`).
+
+Output of `python3 tools/wav600_cal_check/check.py cal_wlan0.bin` (run on macOS against the live file):
+
+```text
+Calibration file: 2048 bytes
+Linux 6.12 driver (wave600_wifi): accepted
+MaxLinear driver (iwlwav-dev):    accepted
+  2.4 GHz: TX power 6 entries, antennas 0,2; RX 51 bytes
+  5 GHz: TX power 40 entries, antennas 1,3; RX 80 bytes
+Both drivers keep exactly the same values.
+RESULT: PASS
+```
+
+## 5. Live Device Tree: timers, DMA & Ethernet `phy-mode`
+
+- **`GPTC` interrupts** (both controllers use trigger `0x01`, `IRQ_TYPE_EDGE_RISING`):
+  - `gptc@b00000`: IRQs `118` (`0x76`), `120` (`0x78`), `122` (`0x7a`)
+  - `gptc@300000`: IRQs `160` (`0xa0`), `162` (`0xa2`), `164` (`0xa4`)
+  - Live `/proc/interrupts`: `gptc_event0` (GIC `167`), `gptc_event1` (GIC `125`), `gptc_event2` (GIC `169`) actively ticking on CPUs 0–2 (`30M+` each).
+- **`DMA` nodes** (`ssx0/1/2/4`): all 6 active nodes use trigger `0x04` (`IRQ_TYPE_LEVEL_HIGH`). `ssx0@1E000000/dma@400000` is `disabled`.
+- **Ethernet `phy-mode`**: all 7 interfaces under `ssx0@1E000000/eth@a00000/` use `rgmii`.
+
+## 6. Wave600 PCIe topology, `wifi_disable_0..2` & `PSD.bin` header
+
+- **`ssogpio@d00000/ssoled/wifi_disable_*`**:
+  - `wifi_disable_0` (`wifi0:green`): `intel,led-pin = 12` (`0x0c`), `intel,sso-brightness = 0`
+  - `wifi_disable_1` (`wifi1:green`): `intel,led-pin = 16` (`0x10`), `intel,sso-brightness = 0`
+  - `wifi_disable_2` (`wifi2:green`): `intel,led-pin = 17` (`0x11`), `intel,sso-brightness = 0`
+- **PCIe active links**:
+  - `0000:01:00.0` (`8086:09d0`, `mtlk`, IRQ `265`, GIC `159` `pcie_ir0`): BAR0 `0xb8000000–0xb9ffffff` (`32 MiB`)
+  - `0001:01:00.0` (`8086:09d0`, `mtlk`, IRQ `266`, GIC `56` `pcie_ir1`): BAR0 `0xb4000000–0xb5ffffff` (`32 MiB`)
+- **`PSD.bin` header** (`108,828 B`, kept off-Git): byte 0 = `0x85` (`133`), magic `0x5555aaaa` at offset `12` (matches T38 expected version `133`).
+
+## 7. Live clock gates & loaded kernel modules (`4.9.206`)
+
+- **`clk_summary` gates**:
+  - **ON (`1`)**: `gate_pcie0`, `gate_pcie1`, `gate_gswip`, `gate_pae`, `gate_toe`, `gate_eip97`, `gate_urt` (count `2`), `gate_gptc0`, `gate_gptc1`, `gate_sso`, `gate_spi0`, `gate_dma0`.
+  - **OFF (`0`)**: `gate_pcie2`, `gate_gptc2`, `gate_spi1`.
+  - **Frequencies**: `pcieclk = 100 MHz`, `gswipclk = 333.33 MHz`, `paeclk = 250 MHz`.
+- **`/proc/modules`**: `137` modules loaded. Largest: `mtlk` (`1.32 MiB`), `ltq_crypto` (`576 KiB`), `mac80211` (`427 KiB`), `ppa_api` (`387 KiB`), `cfg80211` (`254 KiB`), `mtlkroot` (`248 KiB`), `directpath_dp_xrx500` (`189 KiB`), `ltq_tmu_hal_drv` (`175 KiB`).
+- Note: `sch_pie` (`4.4 KiB`) is already loaded on stock `4.9.206`.
+
+## 8. Wave600 PCIe configuration space (first 64 bytes)
+
+| Device | Vendor:Device / Subsys | Class | BAR0 | IRQ line / pin | Cap ptr |
+|---|---|---|---|---|---|
+| `0000:00:00.0` (bridge 0) | `1bef:0030` | `0x060400` | — | `0x09` / `INTA#` | `0x40` |
+| `0000:01:00.0` (Wave600 #0) | `8086:09d0` / `8086:0000` | `0x0d8000` | `0xb8000000` (`32 MiB`) | `0x09` / `INTA#` | `0x40` |
+| `0001:00:00.0` (bridge 1) | `1bef:0030` | `0x060400` | — | `0x0a` / `INTA#` | `0x40` |
+| `0001:01:00.0` (Wave600 #1) | `8086:09d0` / `8086:0000` | `0x0d8000` | `0xb4000000` (`32 MiB`) | `0x0a` / `INTA#` | `0x40` |
+
+## 9. SPI NOR flash & MTD erase geometry
+
+- Chip: `spi32766.1`, `jedec,spi-nor`, **`16 MiB`**, uniform **`64 KiB` erase blocks** (`erasesize=65536`, `flags=0xc00`).
+- Partition offsets & sizes confirmed: `uboot` (`0x0`, `512 KiB`), `ubootconfigA` (`0x80000`, `128 KiB`), `ubootconfigB` (`0xa0000`, `128 KiB`), `calibration` (`0xc0000`, `256 KiB`), `kernel` (`0x100000`, `2 MiB`), `rootfs` (`0x300000`, `12 MiB`), `rootfs_data` (`0xd00000`, `3 MiB`), `res` (`0xf00000`, `1 MiB`).
+
+## 10. U-Boot environment (`mtd2.bin` / `mtd3.bin`, parsed offline)
+
+No MAC addresses, serial numbers, passwords, or PIN codes recorded.
+
+- `92` env variables total; `ubootconfigA` (`mtd2`, byte4 `0x12`) and `ubootconfigB` (`mtd3`, byte4 `0x03`) differ (redundant U-Boot env).
+- Confirmed recovery commands:
+  - `update_kernel`: `if tftp ${loadaddr} ${tftppath}uImage;then sf probe 1; sf erase 100000 200000; sf write 80800000 100000 ${filesize};else echo Image not Found !!;fi`
+  - `update_rootfs`: `if tftp ${loadaddr} ${tftppath}rootfs;then sf probe 1; sf erase 300000 C00000; sf write 80800000 300000 ${filesize};else echo Image not Found !!;fi`
+  - `update_fullimage`: `if tftp ${loadaddr} ${tftppath}fullimage.img;then sf probe 1; sf erase 100000 E00000; sf write 80800000 100000 ${filesize};else echo fullimage.img not Found !!;fi;reset`
+- Key defaults: `loadaddr=0x80800000`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `bootdelay=5`, `baudrate=115200`, `console=ttyLTQ0`.
+- Factory typos noted: `gatewayip=192.162.1.1` and `update_bootcore` uses `sf wrtie`.
+
+## 11. Live thermal, CPUfreq & Ethernet state
+
+- `thermal_zone0` (`cpu-thermal`): `86.2 °C`, `trip0 = 115 °C`, `trip1 = 125 °C`.
+- `cpufreq`: `150 / 600 / 800 MHz`, `conservative` @ `600 MHz`.
+- Ethernet: `eth1` (`LAN0` PoE) `up` `1000/full` (`carrier=1`), `eth0_4` (`LAN1`) `down` (`carrier=0`, unplugged).
+
+## 12. Cross-check against Linux `6.12` (`research/kernel-6.12/grx500_tenda_i29.dts`)
+
+- **`ltq_swreset`**: confirmed unbound in stock `4.9.206` → no driver needed on `6.12`.
+- **`N1` (`PINMUX_32/33_MDIO_R = 0x1`)**: exact mux value recorded if `LAN0` lacks link on `6.12`.
+- **`GPTC` (`0x01` edge rising)** & **`phy-mode` (`rgmii` on all 7 stock nodes vs `gmii` on `lan1` in DTS)**: both already covered by the `S1` variant images; no unverified blind edit made before RAM boot.
+- **Wave600 calibration (`cal_wlan0.bin`)**: `RESULT: PASS` on both `wave600_wifi` (`6.12`) and `iwlwav-dev`. `PSD.bin` version `133` matches `T38`.
+
+## 13. Stock kernel module ELF analysis (5 priority 1 & 2 modules, offline)
+
+Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in private backup folder, `chmod 0600`):
+
+| Module | Size | Verified role (ELF symbols & `.rodata`) | Linux `6.12` impact |
+|---|---|---|---|
+| `secure_service_driver.ko` | `9.0 KiB` | Char-device crypto wrapper (`sse_ioctl`, `sse_poll`, `Encrypt`/`Decrypt`). No SoC or Wave600 unlock role. | **Nothing to port.** |
+| `xrx500_phy_fw.ko` | `11 KiB` | Reads `intel,syscon` / `cgu` / `chipid` / `aspa`, loads FW via `request_firmware` + `dmam_alloc_coherent`, drives `reset_control`, exports `is_xway_gphy_fw_loaded`. | Confirms GPHY FW must be present before Ethernet probe. |
+| `ltq_eth_drv_xrx500.ko` | `36 KiB` | Depends on `xrx500_phy_fw`; uses `of_get_phy_mode`, `of_phy_connect`, `cbm_turn_on_DMA_p2p`, `dp_register_dev_ext`, `gsw_get_swcore_ops`/`mac_ops`. **No `pinmux` calls.** | Confirms **`PINMUX_32/33 = 0x1` (`N1`)** comes from pinctrl/platform init, not the Ethernet driver. |
+| `directpath-dp-xrx500.ko` | `9.7 KiB` | Glue between `ppa_drv_directpath_*` and `dp_*` / `tmu_hal_*`. | **Obsolete on `6.12`** (standard stack + `flow_offloading_hw`). |
+| `dc_mode-hw.ko` | `30 KiB` | DirectConnect mode 0 (`cbm_get_wlan_umt_pid`, `ltq_umt_*`, `ltq_request_dma`, `ltq_dma_chan_desc_alloc`, `gsw_api_kioctl`). | **UGW `4.9`-only**: `wave600_wifi` uses PCIe/`mac80211` directly on `6.12`. |
+
+
+
