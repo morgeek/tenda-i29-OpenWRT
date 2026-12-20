@@ -155,3 +155,27 @@ Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in
 - **Module parameters**: `dual_pci`, `band_cfg_sys_mode`, `fastpath`, `rx_ring_size`, `tx_ring_size`, `mgmttx_en`, `panic_on_fw_error`, `disable_11d_hint`, `ahb_off`, `bcl`, `loggersid`, `interface_index`, `dut`, `ap`.
 - **Firmware naming**: `cal_wlan%d.bin`, `rx_handler_%s[_dc_mode0..3].bin`, `tx_sender_%s[_dc_mode0..3].bin`.
 - **Key dual-PCI / antenna / TX-power symbols**: `_wave_hw_dual_pci_mode_set`, `_mtlk_coc_set_antennas`, `wave_radio_antenna_set`, `wave_hw_cdb_antenna_cfg_req`, `mtlk_hw_send_hdk_antennas_config`, `core_cfg_set_tx_power_limit`, `_mtlk_core_set_tx_power_limit_offset`.
+
+## 15. Verified UART `J1` pinout & `B1` U-Boot register diff
+
+Location: bottom edge of front PCB (`10049638 V1.0`), between inductors `100` (left) and `4R7`/`L72` (right), ~1 cm right of `TP5` (`3V3`) and `TP31` (`GND`). Parameters: **`115200 8N1`**, **`3.3 V` TTL only**.
+
+| Pin | Pad | Function (i29 `J1`) | Pico 2 (`debugprobe`) wire |
+| :---: | --- | --- | --- |
+| **1** | **Square** (near `100` / `C292`) | **`3.3 V`** (linked to `TP5`) | **Leave empty** |
+| **2** | Round (middle) | **`TX`** (i29 → PC) | **Yellow** (`GP5`, `UART1 RX`, pin 7) |
+| **3** | Round (middle) | **`RX`** (PC → i29) | **Blue** (`GP4`, `UART1 TX`, pin 6) |
+| **4** | Round (next to `J1` label) | **`GND`** (linked to `TP31`) | **Green** (`GND`, pin 3) |
+
+Confirmed live at `GRX500 #` prompt (`U-Boot 2016.07-INTEL-v-3.1.177`, flash **Winbond `W25Q128BV`** `manuf ef / jedec 4018`, internal PHY FW **`0x8548`**):
+
+| Register | Address | Under U-Boot (`md.l`) | Under Tenda Linux (`4.9.206`) | Note |
+| --- | --- | :---: | :---: | --- |
+| `PINMUX_32_MDIO_R` | `0x16c80100` | **`0x00000000`** | **`0x00000001`** | **N1 proven:** U-Boot does NOT enable pin 32 (`LAN0`) |
+| `PINMUX_33_MDIO_R` | `0x16c80104` | **`0x00000000`** | **`0x00000001`** | **N1 proven:** U-Boot does NOT enable pin 33 (`LAN0`) |
+| `PINMUX_42_MDIO_UBOOT` | `0x16c80128` | **`0x00000001`** | **`0x00000000`** | Enabled by U-Boot for `LAN1`, cleared by Tenda Linux |
+| `PINMUX_43_MDIO_UBOOT` | `0x16c8012c` | **`0x00000001`** | **`0x00000000`** | Enabled by U-Boot for `LAN1`, cleared by Tenda Linux |
+| `CGU_GATES_1` | `0x16200120` | `0x1ef27fe4` | `0x1ef27fe4` | Identical (clocks already enabled by U-Boot) |
+| `CGU_GATES_2` | `0x16200130` | `0x02020002` | `0x02020002` | Identical |
+| `GIC_SH_CONFIG` | `0x12320000` | `0x081f0003` | `0x081f0003` | Identical |
+| `MPS_CHIPID` | `0x1f107344` | `0x20020713` | `0x20020713` | Identical |
