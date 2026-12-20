@@ -307,3 +307,33 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - `tx_in[00..07]` populated (`00000900`/`00000800`, `dw3=0x3100xxxx`), while `tx_out` and `tx_done` remained `0`.
   - **Decision:** keep `6.12.112` off flash tonight (`9/13` gate; `#8` remains open). Next step is a targeted diagnostic/fix patch for `grx500-datapath.c` RX PMAC/`sppid` and `tx_in` doorbell (`umt=0`).
 
+## 20. Flashed 6.12.112, antibrick recovery, and dual-band Wi-Fi 6 data path (PR #62)
+
+- **First flash and guard confirmation:**
+  - Assembled `i29-full.img` (`9,437,184 B`, SHA-256 `daeea2d89aa9...`) from green CI artifact `50650866680` (tree of PR #61, prior to PR #59 merge).
+  - Installed via `i29-install` behind the `antibrick` boot guard; first boot confirmed cleanly (`i29-state status`: `next boot: main system, 0 attempt(s) not confirmed`; `i29-cfgbackup`: `copy 2`, `8,616 B`).
+- **Real-world `antibrick` boot guard recovery proof:**
+  - PR #57's `pfn_valid()` guard in `wave600_dma_mgmt_rx()` executed `continue;` without advancing `r->read_ptr` or incrementing `processed`, producing a tight infinite loop (~4.8M callbacks/s, CPU 0 RCU stall) when clients sent EAPOL M2 (`payload_addr=0x00000008`).
+  - After 3 failed boots, the guard automatically booted the rescue system (`192.168.2.1`), and `i29-flash` cleanly restored `main-i29.bin` (`nosettings`) with zero `J1` intervention.
+  - Fixed in PR #62 (`0007`): jump to `recycle_mgmt:` instead of `continue;`.
+- **Root cause #1 — RX (`0008`, `wave600_dma.c`, `wave600_gen6b.c`):**
+  - Stock Tenda `mtlk.ko` disassembly (`_mtlk_mmb_data_path_init`, `0x14fd4..0x1506c`) and `dc_mode-hw.ko` (`Allocating %d DMA1-Tx buffer pools`) proved that in GRX350 `DC_MODE_0`, WAV654 `gen6b` still requires host DRAM RX buffers written into `sRdPOOL[first_mgt_rd_index + num_mgt_rds + i]` matching `numOfAllocatedRxHds` (`0x408`, offset 74).
+  - Leaving `rx_buf_num = 0` produced all-zero DHCP payloads and `payload_addr=0x00000008` on EAPOL M2. Fixed by allocating `min_t(u32, dma->rd_pool_num, wdev->dcdp_port->rx_out.entries)` (`2048 × 1,728 B` on i29; remains `0` in `wave600_mock`).
+- **Root cause #2 — TX (`0008`, `grx500-datapath.c`):**
+  - `wave600_wifi` (`60-wave600-wifi`) probed at `t=35s` before `netifd` opened `eth0` at `t=65s`.
+  - When `eth0` opened, `grx500_start()` re-ran `grx500_tmu_prepare()`, `grx500_cbm_prepare_cpu_qidt()` (resetting QIDT to `0xffffffff` = drop queue 255), and `grx500_cbm_prepare_switches()`, wiping WLAN DCDP state and dropping 100% of Wi-Fi TX (`qidt_ep8=ffffffff`, `dqpc=0`, `umt_sw writes=0`).
+  - Fixed with `grx500_dcdp_replay_registered()` called right before `dp->started = true`.
+- **Root cause #3 — Calibration preinit order (`port/apply.sh`):**
+  - `15_extract_wifi_caldata.sh` ran in `preinit_main` at priority `15`, before `80_mount_root` mounted the writable overlay on flash boots.
+  - Fixed to register both `preinit_mount_root` (writable overlay on flash boots) and `initramfs` (RAM boots).
+- **Live verification on flashed `6.12.112` (SSH only, no `J1`):**
+  - `qidt_ep8=24242424` (queue `36`), `dqm4_regs` `dqpc=00001ddd`, `umt_sw` `writes=6007` / `total=7645`, `dc_rx_read=472`.
+  - `RD pool posted (pre-activation): 2048 data (1728 B) + 128 mgmt (2464 B) buffers`; **`0` `invalid payload_addr`**; zero RCU stalls, asserts, panics, or oopses.
+  - **14 real clients** completed `EAPOL-4WAY-HS-COMPLETED` (`authorized: yes`) across both bands:
+    - 2.4 GHz (WPA2, ch 11 `HE20`, `14 dBm`): `12` clients, `8.55 MB RX / 1.09 MB TX`, `0` errors.
+    - 5 GHz (WPA3-mixed MFP, ch 36 `HE80`, `16 dBm`): `2` clients, `1.02 MB RX / 551 KB TX`, `0` errors.
+    - Bridge MACs learned on ports `3` and `4`; PoE `lan0` uplink `1.24 MB RX / 9.79 MB TX`, `0` errors.
+  - Health: `38.5 MiB` free / `26.3 MiB` available RAM, `64.6 °C` (`hwmon1/temp1_input`), `/overlay` `5.5 MiB` free (`8%`), `/pro/` HTTP `200` (`401` on APIs with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`).
+  - Gate updated to **`10/13`** (`#8` PASS); remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (single green CI commit after PR #62 merges).
+
+
