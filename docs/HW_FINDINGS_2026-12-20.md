@@ -336,4 +336,37 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - Health: `38.5 MiB` free / `26.3 MiB` available RAM, `64.6 °C` (`hwmon1/temp1_input`), `/overlay` `5.5 MiB` free (`8%`), `/pro/` HTTP `200` (`401` on APIs with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`).
   - Gate updated to **`10/13`** (`#8` PASS); remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (single green CI commit after PR #62 merges).
 
+## 21. 5 GHz WPA3-SAE rejection, post-recovery DCDP/UMT blackout, and DC RX activity (patch `0009`)
+
+- **Symptoms observed after sustained household load:**
+  - 5 GHz (`phy1-ap0`, `sae-mixed` / `ieee80211w=1`) quickly rejected phones, and connected 5 GHz clients entered a 20–30 s connect→disconnect loop passing only EAPOL (`2 RX / 2 TX` packets).
+  - Active clients on both bands showed `inactive time == connected time` and were evicted by `hostapd` every 300 s (`deauthenticated due to inactivity`).
+- **Three root causes confirmed live:**
+  1. **Post-recovery `DMA1-TX ch 7` / `UMT` / `GTK` blackout + missing `151db5c`/`660f2c2` guards:**
+     - Live `dmesg` captured `FW MAC_EVENT_IND (0x3338): event=4 core=0 line/cause=244 file=2 group=34 origin=1` triggering `WAV654 HARDWARE FAULT RECOVERY` on two separate boots (`t=1530 s` and `t=280.5 s`).
+     - `wave600_dma_reset_rings()` zeroed `rx_out` without resetting `DMA1-TX ch 7`, `DQM4`, or `UMT`, leaving `cdptnrd` frozen (zero data RX post-recovery; only mgmt-ring EAPOL continued).
+     - `wave600_cfg80211_restore_ap()` did not restore group keys (GTK), did not `dma_sync_single_for_device()` `beacon_buf`, did not preserve `he_bss_color` or replay `reg_domain_region`, and re-enabled carrier/queues before `wave600_dma_bind_all()` and `wave600_dma_enable_napi()`.
+     - `wave600_cfg80211_change_station()` never closed the 802.1X filter on deauth and re-sent redundant `SET_802_1X_FILTER(1)` on `WPA_REAUTH`; `wave600_cfg80211_set_txpower()` sent `SET_POWER_LIMIT (0x045F)` even when unchanged or while stations were connected.
+  2. **`beacon_prot=1` auto-enabled without driver/FW BIGTK support:**
+     - OpenWrt `25.12` (`/usr/share/ucode/wifi/ap.uc`) defaults `beacon_prot=1` whenever `ieee80211w >= 1`.
+     - `wave600_wifi` does not advertise `BEACON_PROTECTION` and ignores `key_index >= 4` (IGTK/BIGTK), so beacons lack a valid BIGTK MMIE and WPA3-R3 clients reject/drop the AP.
+  3. **DirectConnect RX never updated station activity:**
+     - On `gen6b` firmware (`FW statistics table init failed: -19`), `wave600_vif_rx_match()` did not update `sta->last_rx` or `sta->rx_packets`.
+- **Fixes (`0009-wave600-grx500-recovery-reauth-rx-activity.patch` + `beacon_prot=0`):**
+  - Ported upstream `mordesku` commits `151db5c` and `660f2c2` onto the multi-VIF tree: `grx500_dcdp_reset_port()` / `grx500_dcdp_reset_dqm_cpu_port()`, `grx500_umt_enable()` `dq_idx` resync, GTK/HE BSS color/regdomain preservation, IPC tasklet kill during isolation, rebind before NAPI/carrier + `napi_schedule()`, `802.1X` filter sync, and `set_txpower` guards.
+  - Updated `sta->last_rx` and `sta->rx_packets` in `wave600_vif_rx_match()` once a frame matches the station (keeping the function signature unchanged for `wave600_mock`).
+  - Added `grx500_dcdp_reset_port()` stubs in `mock/wave600_mock.c` and `iwlwav/vm/no_switch.c`.
+  - Set `uci set wireless.radio1_0.beacon_prot='0'` on the live AP (confirmed `beacon_prot=0` in `/var/run/hostapd-phy1.conf`) and saved to `i29-cfgbackup` (`copy 6`, `8,829 B`).
+  - Verified sequential `git apply` of `0001..0009` on a clean `04bbf10` worktree.
+- **Live verification on flashed `6.12.112` (SSH only, no `J1`):**
+  - `i29-state status`: `next boot: main system, 0 attempt(s) not confirmed`.
+  - `RD pool posted: 2048 data (1728 B) + 128 mgmt (2464 B)`, `0` `invalid payload_addr`, `rx_bad_descriptor=0`.
+  - Forced `recovery_trigger` (`t=137 s`), spontaneous `APP_FATAL` #1 (`t=144.5 s`, `core=2 line=1031 file=20 group=4`), and spontaneous `APP_FATAL` #2 (`t=352.3 s`, `core=0 line=244 file=2 group=34`) all completed cleanly in **~4 s**:
+    - `dma1tx_ch7 cdptnrd` continues advancing; `umt_sw dq_idx == dqm4 dqpc` (`72205 == 72205`, zero underflow); `gswipr_p9 rx_u` advances cleanly.
+    - 5 GHz (`phy1-ap0`, WPA3 `auth_alg=sae`, `MFP: yes`): `3` clients, **`23.3 MB RX / 269.5 MB TX`**, `0` errors; primary client sustained `25,334` RX packets / `263.9 MB` TX in 63 s post-recovery with `inactive time: 30 ms`.
+    - 2.4 GHz (`phy0-ap0`, WPA2): `14–15` clients, **`32.1 MB RX / 4.6 MB TX`**, `0` errors, `inactive time: 20–4800 ms`.
+- **Open items to track:**
+  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path.
+  - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`.
+
 
