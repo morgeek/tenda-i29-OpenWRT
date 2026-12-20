@@ -160,12 +160,24 @@ Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in
 
 Location: bottom edge of front PCB (`10049638 V1.0`), between inductors `100` (left) and `4R7`/`L72` (right), ~1 cm right of `TP5` (`3V3`) and `TP31` (`GND`). Parameters: **`115200 8N1`**, **`3.3 V` TTL only**.
 
-| Pin | Pad | Function (i29 `J1`) | Pico 2 (`debugprobe`) wire |
+| Pin | Pad | Function (i29 `J1`) | USB-UART adapter (`3.3 V` TTL) |
 | :---: | --- | --- | --- |
-| **1** | **Square** (near `100` / `C292`) | **`3.3 V`** (linked to `TP5`) | **Leave empty** |
-| **2** | Round (middle) | **`TX`** (i29 → PC) | **Yellow** (`GP5`, `UART1 RX`, pin 7) |
-| **3** | Round (middle) | **`RX`** (PC → i29) | **Blue** (`GP4`, `UART1 TX`, pin 6) |
-| **4** | Round (next to `J1` label) | **`GND`** (linked to `TP31`) | **Green** (`GND`, pin 3) |
+| **1** | **Square** (near `100` / `C292`) | **`3.3 V`** (linked to `TP5`) | **Leave empty (do NOT connect)** |
+| **2** | Round (middle) | **`TX`** (i29 → PC) | Adapter **`RX`** |
+| **3** | Round (middle) | **`RX`** (PC → i29) | Adapter **`TX`** |
+| **4** | Round (next to `J1` label) | **`GND`** (linked to `TP31`) | Adapter **`GND`** |
+
+```text
+Tenda i29 V1.0 — Header J1 (115200 8N1, 3.3 V TTL)
+(front PCB 10049638 V1.0, between inductors 100 and 4R7)
+
+  [inductor 100]
+  [1] ■  3.3 V  <── DO NOT CONNECT (linked to TP5)
+  [2] ○  TX     ───► Adapter RX
+  [3] ○  RX     ◄─── Adapter TX
+  [4] ○  GND    ───  Adapter GND (linked to TP31)
+    "J1"  [inductor 4R7]
+```
 
 Confirmed live at `GRX500 #` prompt (`U-Boot 2016.07-INTEL-v-3.1.177`, flash **Winbond `W25Q128BV`** `manuf ef / jedec 4018`, internal PHY FW **`0x8548`**):
 

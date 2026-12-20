@@ -21,8 +21,15 @@ In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_S
 ## 1. What you need
 
 - The backup of part 1 of the bench session (`READY`), copied to a second place.
-- The serial adapter on `J1`: pad 1 = GND, TX and RX as found during the listening session. **The third wire is now needed:** adapter TX (GP4, pin 6)
-  to the i29's RX, the remaining pad. Still nothing on pad 4 (3.3 V).
+- The serial adapter (`3.3 V` TTL, `115200 8N1`) on header **`J1`** (front PCB `10049638 V1.0`, between inductors `100` and `4R7`):
+  ```text
+  [inductor 100]
+  [1] ■  3.3 V  <── DO NOT CONNECT (linked to TP5)
+  [2] ○  TX     ───► Adapter RX
+  [3] ○  RX     ◄─── Adapter TX
+  [4] ○  GND    ───  Adapter GND (linked to TP31)
+    "J1"  [inductor 4R7]
+  ```
 - The injector in **LAN0**, for power. The Mac's USB-C adapter in **LAN1**: U-Boot brings up no other socket.
 - The image `…-tenda_i29-initramfs-kernel.bin` of the CI (artifact of *Research - xrx500 Linux 6.12*, checksum in `SHA256SUMS`). **Not** the `guard` one, whose
   device tree would see writable partitions in the middle of Tenda's system.
