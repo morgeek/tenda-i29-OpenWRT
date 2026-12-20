@@ -474,6 +474,7 @@ int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data) { return -EOP
 int grx500_dcdp_register_radio(u32 ep, struct net_device *dev, u32 dst, u32 entries,
 			       struct grx500_dcdp_port **out) { return -ENODEV; }
 void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port) { }
+int grx500_dcdp_reset_port(struct grx500_dcdp_port *port) { return 0; }
 
 int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif, struct sk_buff *skb)
 {

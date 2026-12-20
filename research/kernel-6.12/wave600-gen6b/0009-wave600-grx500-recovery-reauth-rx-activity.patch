@@ -1,0 +1,509 @@
+wifi: wave600/grx500: fix fault recovery DCDP/UMT/GTK restore, 802.1X reauth, and DC RX activity
+
+Live testing on flashed Tenda i29 V1.0 (Linux 6.12.112, GRX350 + WAV654 gen6b)
+uncovered three defects affecting 5 GHz WPA3-SAE stability and post-recovery
+operation:
+
+1. Post-recovery DCDP/DMA1-TX/UMT/GTK blackout (ports upstream mordesku
+   commits 151db5c and 660f2c2 onto the multi-VIF wave600 tree):
+   - Add grx500_dcdp_reset_port() / grx500_dcdp_reset_dqm_cpu_port() and call
+     it from wave600_dma_reset_rings() so DMA1-TX ch 7 (cdptnrd) and DQM
+     CPU port 4 reset together with WAV654's rx_out/tx_in rings.
+   - Resync port->dq_idx from DQPC in grx500_umt_enable(..., true) to prevent
+     unsigned underflow after DQM reset.
+   - Preserve and restore AP group keys (GTK), default group key index, HE BSS
+     color, and regulatory domain across recovery; sync the cached beacon DMA
+     buffer; kill the IPC tasklet during isolation; rebind VAPs before
+     enabling NAPI/carrier/queues and kick napi_schedule().
+
+2. Reauthentication and TX-power APP_FATAL guards (151db5c):
+   - Sync 802.1X filter open and close in wave600_cfg80211_change_station()
+     and skip redundant SET_802_1X_FILTER IPCs when sta->is_authorized
+     already matches.
+   - Gate live SET_POWER_LIMIT (0x045F) in wave600_cfg80211_set_txpower() on
+     tx_power_dbm change, W600_STATE_RUNNING, !in_recovery, !cac_in_progress,
+     and 0 connected stations.
+
+3. DirectConnect RX station activity tracking (wave600_vif_rx_match):
+   - On gen6b firmware where FW statistics table init returns -ENODEV (-19),
+     DirectConnect RX never updated sta->last_rx or sta->rx_packets, causing
+     hostapd to deauthenticate active stations every 300 s due to inactivity.
+   - Update sta->last_rx and sta->rx_packets in wave600_vif_rx_match() once a
+     received frame is matched to the station.
+
+Verified live on flashed Tenda i29 V1.0 (no J1, SSH only):
+- Both 2.4 GHz (WPA2) and 5 GHz (WPA3-SAE, beacon_prot=0) show live per-STA
+  rx_packets and sub-second inactive_time.
+- Forced hardware fault recovery (recovery_trigger) followed by sustained
+  traffic: dma1tx_ch7 cdptnrd advances freely, umt_sw dq_idx matches dqm4
+  dqpc with zero underflow, and 5 GHz WPA3-SAE sustained >260 MB TX / >22 MB
+  RX in 63 s post-recovery with zero errors.
+
+---
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -64,6 +64,7 @@
+ 			       u32 umt_dst_phys, u32 rx_ring_entries,
+ 			       struct grx500_dcdp_port **out_port);
+ void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port);
++int grx500_dcdp_reset_port(struct grx500_dcdp_port *port);
+ int grx500_dcdp_bind_netdev(struct grx500_dcdp_port *port,
+ 			    struct net_device *ndev,
+ 			    grx500_dcdp_get_subif_fn get_subif,
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c
+@@ -361,6 +361,10 @@
+ 	}
+ 
+ 	WRITE_ONCE(port->enabled, enable);
++	if (enable && port->dqpc_reg) {
++		port->dq_idx = __raw_readl(port->dqpc_reg);
++		port->sw_last_dqpc = port->dq_idx;
++	}
+ 	if (!port->dqpc_reg)
+ 		grx500_umt_hw_enable(ctx, umt_id, enable);
+ 	spin_unlock_irqrestore(&port->lock, flags);
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -3060,6 +3060,81 @@
+ }
+ EXPORT_SYMBOL_GPL(grx500_dcdp_unregister_radio);
+ 
++static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp,
++					   u32 tmu_port)
++{
++	void __iomem *dqm = dp->base[GRX500_DQM];
++	u32 off = tmu_port * GRX500_CBM_CPU_PORT_STRIDE;
++	u32 i;
++
++	__raw_writel(0, dqm + GRX500_DQM_CPU_CFG + off);
++	wmb();
++	__raw_writel(0x1fU, dqm + GRX500_DQM_CPU_DPTR + off);
++	__raw_writel(0, dqm + GRX500_DQM_CPU_RESV2_0 + off);
++	__raw_writel(0, dqm + GRX500_DQM_CPU_DQPC + off);
++	__raw_writel(0, dqm + GRX500_DQM_CPU_BPRC + off);
++	wmb();
++	for (i = 0; i < 32; i++) {
++		void __iomem *d = dqm + GRX500_DQM_CPU_DESC + off + i * 16;
++
++		__raw_writel(0, d + 0);
++		__raw_writel(0, d + 4);
++		__raw_writel(0, d + 8);
++		__raw_writel(0, d + 12);
++	}
++	__raw_writel(0x107U | ((tmu_port & 0x1fU) << 16),
++		     dqm + GRX500_DQM_CPU_CFG + off);
++	wmb();
++}
++
++int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++	int ret = 0;
++
++	if (!dp || !port)
++		return 0;
++
++	mutex_lock(&dp->dcdp_lock);
++	if (!port->active || port->shared_res) {
++		mutex_unlock(&dp->dcdp_lock);
++		return 0;
++	}
++
++	grx500_umt_enable(port->umt_id, port->ep_id, false);
++
++	if (port->dma_ch_open) {
++		ltq_dma_chan_close(port->dma_ch);
++		ltq_dma_chan_reset(port->dma_ch);
++	}
++
++	if (port->rx_out.virt)
++		memset(port->rx_out.virt, 0,
++		       (size_t)port->rx_out.entries * port->rx_out.entry_size);
++
++	grx500_dcdp_reset_dqm_cpu_port(dp, port->tmu_port);
++
++	if (port->dma_ch_open) {
++		ret = ltq_dma_chan_open(port->dma_ch);
++		if (ret) {
++			dev_err(dp->dev,
++				"DCDP reset: ltq_dma_chan_open(ch=%u) failed: %d\n",
++				port->dma_ch, ret);
++			port->dma_ch_open = false;
++			mutex_unlock(&dp->dcdp_lock);
++			return ret;
++		}
++	}
++
++	ret = grx500_umt_enable(port->umt_id, port->ep_id, true);
++	if (ret)
++		dev_err(dp->dev, "DCDP reset: umt_enable failed: %d\n", ret);
++
++	mutex_unlock(&dp->dcdp_lock);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(grx500_dcdp_reset_port);
++
+ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		     struct sk_buff *skb)
+ {
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -143,7 +143,17 @@
+ 	/* Preserved across recovery */
+ 	u16 beacon_interval;
+ 	u16 dtim_period;
++	u8 he_bss_color;
++	bool has_he_bss_color;
+ 	struct wave600_umi_beacon_set beacon_set_params;
++
++	/* Group keys preserved across recovery (indices 0..3) */
++	struct {
++		bool valid;
++		struct wave600_umi_set_key req;
++	} group_keys[4];
++	bool has_default_group_key;
++	u8 default_group_key_idx;
+ };
+ 
+ struct wave600_ndev_priv {
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -1518,10 +1518,13 @@
+ 		dma->tx_free_bds[i] = WAVE600_DMA_RING_SIZE - 1 - i;
+ 	dma->tx_free_top = WAVE600_DMA_RING_SIZE;
+ 	dma->dc_rx_read = 0;
+-	if (wdev->dcdp_port && wdev->dcdp_port->rx_out.virt)
+-		memset(wdev->dcdp_port->rx_out.virt, 0,
+-		       (size_t)wdev->dcdp_port->rx_out.entries *
+-		       wdev->dcdp_port->rx_out.entry_size);
++	if (wdev->dcdp_port && wdev->dcdp_port->active) {
++		int dc_ret = grx500_dcdp_reset_port(wdev->dcdp_port);
++
++		if (dc_ret)
++			dev_warn(wdev->dev, "DCDP port reset during recovery failed: %d\n",
++				 dc_ret);
++	}
+ 	dev_info(wdev->dev, "DMA host descriptor rings reset for recovery\n");
+ }
+ 
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -151,6 +151,8 @@
+ 	/* ------------------------------------------------------------------ */
+ 	wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK, 0);
+ 	mmiowb();
++	wdev->ipc.irq_enabled = false;
++	tasklet_kill(&wdev->ipc.tasklet);
+ 
+ 	cancel_delayed_work(&wdev->telemetry_work);
+ 	wave600_dma_stop_netdev(wdev);
+@@ -214,12 +216,7 @@
+ 	/* ------------------------------------------------------------------ */
+ 	/* 2. Hardware Reset & Core Bring-up                                   */
+ 	/* ------------------------------------------------------------------ */
+-	wave600_hw_put_cpus_to_reset(wdev);
+-	msleep(20);
+-
+-	wave600_write32(wdev, WAVE600_MAC_GEN_PHI_IRQ_CLEAR, 0x1);
+-	mmiowb();
+-
++	/* wave600_hw_init() calls wave600_hw_reset() first */
+ 	ret = wave600_hw_init(wdev);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "recovery: hardware re-init failed: %d\n", ret);
+@@ -282,6 +279,12 @@
+ 	/* ------------------------------------------------------------------ */
+ 	/* 4. RF Re-configuration & Calibration                                */
+ 	/* ------------------------------------------------------------------ */
++	if (wdev->cal_buf && wdev->cal_buf_size)
++		memset(wdev->cal_buf, 0, wdev->cal_buf_size);
++
++	if (wdev->reg_domain_region)
++		wave600_send_reg_domain_config(wdev, wdev->reg_domain_region);
++
+ 	ret = wave600_cal_init(wdev);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "recovery: RF calibration re-init failed: %d\n", ret);
+@@ -316,9 +319,23 @@
+ 	/* ------------------------------------------------------------------ */
+ 	/* 6. Finalize: enable NAPI, resume network, flush stale STAs          */
+ 	/* ------------------------------------------------------------------ */
+-	wave600_dma_enable_napi(wdev);
+-	/* step 1 unbound the interfaces: without this they receive nothing */
++	/* step 1 unbound the interfaces: rebind before enabling NAPI and carrier */
+ 	wave600_dma_bind_all(wdev);
++	wave600_dma_enable_napi(wdev);
++	napi_schedule(&wdev->dma.napi);
++
++	for (i = 0; i < 2; i++) {
++		int v;
++
++		for (v = 0; v < WAVE600_MAX_VIFS; v++) {
++			struct wave600_vif *vif = &wdev->radios[i].vifs[v];
++
++			if (vif->ap_started && vif->ndev) {
++				netif_carrier_on(vif->ndev);
++				netif_tx_wake_all_queues(vif->ndev);
++			}
++		}
++	}
+ 
+ 	wdev->state = W600_STATE_RUNNING;
+ 	atomic_set(&wdev->in_recovery, 0);
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -161,6 +161,15 @@
+ 	}
+ 	vif->beacon_interval = settings->beacon_interval ? settings->beacon_interval : 100;
+ 	vif->dtim_period = settings->dtim_period ? settings->dtim_period : 2;
++	if (settings->he_oper) {
++		u32 oper_params = le32_to_cpu(settings->he_oper->he_oper_params);
++
++		vif->he_bss_color = (u8)((oper_params & IEEE80211_HE_OPERATION_BSS_COLOR_MASK) >>
++					 IEEE80211_HE_OPERATION_BSS_COLOR_OFFSET);
++		vif->has_he_bss_color = true;
++	} else {
++		vif->has_he_bss_color = false;
++	}
+ 
+ 	dev_info(wdev->dev, "Radio %u VAP %u start_ap: SSID '%.*s' band %s channel %d (low %u, idx %u) width %d\n",
+ 		 radio->radio_idx, vif->vap_id, (int)settings->ssid_len, settings->ssid,
+@@ -236,6 +245,9 @@
+ 	return 0;
+ }
+ 
++static int wave600_set_default_key_idx(struct wave600_vif *vif,
++				       u16 key_type, u8 key_index);
++
+ /* After a firmware restart: bring one AP back, with the radio if it is the first. */
+ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ {
+@@ -264,6 +276,9 @@
+ 	}
+ 
+ 	if (vif->beacon_dma && vif->beacon_set_params.part1_len) {
++		if (vif->beacon_buf && vif->beacon_len)
++			dma_sync_single_for_device(wdev->dev, vif->beacon_dma,
++						   vif->beacon_len, DMA_TO_DEVICE);
+ 		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+ 					    WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ,
+ 					    WAVE600_MC_MAN_SET_BEACON_TEMPLATE_CFM,
+@@ -288,8 +303,36 @@
+ 
+ 	wave600_send_ts_vap_configure(vif, 1, 1, 64);
+ 
+-	netif_carrier_on(vif->ndev);
+-	netif_tx_wake_all_queues(vif->ndev);
++	/* Restore AP group keys (GTK) and default key index after AP setup */
++	{
++		int k;
++
++		for (k = 0; k < WAVE600_MAX_HW_KEY_INDEX && k < ARRAY_SIZE(vif->group_keys); k++) {
++			struct wave600_umi_set_key kcfm;
++
++			if (!vif->group_keys[k].valid)
++				continue;
++
++			memset(&kcfm, 0, sizeof(kcfm));
++			ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++						    WAVE600_UM_MAN_SET_KEY_REQ,
++						    WAVE600_MC_MAN_SET_KEY_CFM,
++						    &vif->group_keys[k].req,
++						    sizeof(vif->group_keys[k].req),
++						    &kcfm, sizeof(kcfm), 2000,
++						    vif->vap_id);
++			if (ret || kcfm.status)
++				dev_warn(wdev->dev,
++					 "Radio %u VAP %u restore SET_KEY idx=%d failed: ret=%d status=%u\n",
++					 radio->radio_idx, vif->vap_id, k, ret,
++					 le16_to_cpu(kcfm.status));
++		}
++
++		if (vif->has_default_group_key)
++			wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY,
++						    vif->default_group_key_idx);
++	}
++
+ 	dev_info(wdev->dev, "Radio %u AP %s restored successfully after recovery\n",
+ 		 radio->radio_idx, vif->ndev->name);
+ 	return 0;
+@@ -1010,6 +1053,11 @@
+ 		return -EIO;
+ 	}
+ 
++	if (!pairwise && key_index < ARRAY_SIZE(vif->group_keys)) {
++		vif->group_keys[key_index].valid = true;
++		vif->group_keys[key_index].req = req;
++	}
++
+ 	dev_dbg(wdev->dev, "Radio %u SET_KEY confirmed: sid=0x%04x key_type=%u key_idx=%u\n",
+ 		radio->radio_idx, sid, key_type, key_index);
+ 
+@@ -1072,7 +1120,16 @@
+ 	dev_dbg(radio->wdev->dev, "Radio %u set_default_key: key_idx=%u unicast=%d multicast=%d\n",
+ 		radio->radio_idx, key_index, unicast, multicast);
+ 
+-	return wave600_set_default_key_idx(wave600_ndev_to_vif(ndev), WAVE600_UMI_RSN_GROUP_KEY, key_index);
++	{
++		struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
++		int ret = wave600_set_default_key_idx(vif, WAVE600_UMI_RSN_GROUP_KEY, key_index);
++
++		if (!ret) {
++			vif->has_default_group_key = true;
++			vif->default_group_key_idx = key_index;
++		}
++		return ret;
++	}
+ }
+ 
+ static int wave600_cfg80211_set_default_mgmt_key(struct wiphy *wiphy,
+@@ -1116,7 +1173,9 @@
+ 					int mbm)
+ {
+ 	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
++	struct wave600_dev *wdev_dev = radio->wdev;
+ 	int max_dbm = (radio->radio_idx == 0) ? 20 : 23;
++	int old_dbm = radio->tx_power_dbm;
+ 
+ 	if (type == NL80211_TX_POWER_AUTOMATIC) {
+ 		radio->tx_power_dbm = max_dbm;
+@@ -1124,7 +1183,12 @@
+ 		radio->tx_power_dbm = clamp(mbm / 100, 1, max_dbm);
+ 	}
+ 
+-	if (wave600_radio_ap_running(radio)) {
++	if (radio->tx_power_dbm != old_dbm &&
++	    wdev_dev->state == W600_STATE_RUNNING &&
++	    !atomic_read(&wdev_dev->in_recovery) &&
++	    !radio->cac_in_progress &&
++	    wave600_radio_ap_running(radio) &&
++	    radio->num_stations == 0) {
+ 		/*
+ 		 * Live path: SET_POWER_LIMIT (0x045F) with offset in dBm —
+ 		 * the vendor way to change TX power on an active radio.
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -966,6 +966,8 @@
+ 		u32 oper_params = le32_to_cpu(settings->he_oper->he_oper_params);
+ 		p.he_bss_color = (u8)((oper_params & IEEE80211_HE_OPERATION_BSS_COLOR_MASK) >>
+ 				      IEEE80211_HE_OPERATION_BSS_COLOR_OFFSET);
++	} else if (vif->has_he_bss_color) {
++		p.he_bss_color = vif->he_bss_color;
+ 	} else {
+ 		p.he_bss_color = 1;
+ 	}
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -444,36 +444,44 @@
+ 		radio->radio_idx, mac, params ? params->aid : 0, params ? params->sta_flags_set : 0, sid);
+ 
+ 	/*
+-	 * When station completes 4-way handshake, hostapd authorizes the station:
+-	 * Open the 802.1X filter via UM_MAN_SET_802_1X_FILTER_REQ (0x0446).
+-	 * Vendor core.c:9674-9690 _mtlk_send_filter_req.
++	 * Sync 802.1X filter state via UM_MAN_SET_802_1X_FILTER_REQ (0x0446),
++	 * matching vendor core.c:9752-9778 (_mtlk_send_filter_req):
++	 *  - Close filter (0) when NL80211_STA_FLAG_AUTHORIZED is cleared (e.g. WPA_REAUTH).
++	 *  - Open filter (1) when NL80211_STA_FLAG_AUTHORIZED is set.
++	 *  - Skip redundant IPC if the filter is already in the requested state.
+ 	 */
+-	if (sid >= 0 && params && (params->sta_flags_set & BIT(NL80211_STA_FLAG_AUTHORIZED)) && vif->is_secure) {
+-		struct wave600_umi_802_1x_filter req;
+-		struct wave600_umi_802_1x_filter cfm;
+-		int ret;
++	if (sta && sid >= 0 && params &&
++	    (params->sta_flags_mask & BIT(NL80211_STA_FLAG_AUTHORIZED)) &&
++	    vif->is_secure) {
++		bool authorize = !!(params->sta_flags_set & BIT(NL80211_STA_FLAG_AUTHORIZED));
+ 
+-		memset(&req, 0, sizeof(req));
+-		req.sid = cpu_to_le16((u16)sid);
+-		req.is_filter_open = 1;
++		if (sta->is_authorized != authorize) {
++			struct wave600_umi_802_1x_filter req;
++			struct wave600_umi_802_1x_filter cfm;
++			int ret;
+ 
+-		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-					    WAVE600_UM_MAN_SET_802_1X_FILTER_REQ,
+-					    WAVE600_MC_MAN_SET_802_1X_FILTER_CFM,
+-					    &req, sizeof(req),
+-					    &cfm, sizeof(cfm), 2000,
+-					    vif->vap_id);
+-		if (ret)
+-			dev_warn(wdev->dev, "Radio %u SET_802_1X_FILTER IPC failed: %d\n",
+-				 radio->radio_idx, ret);
+-		else if (cfm.status)
+-			dev_warn(wdev->dev, "Radio %u SET_802_1X_FILTER rejected by FW: status=%u\n",
+-				 radio->radio_idx, le16_to_cpu(cfm.status));
+-		else {
+-			if (sta)
+-				sta->is_authorized = true;
+-			dev_dbg(wdev->dev, "Radio %u SET_802_1X_FILTER %pM (sid %u) OPENED\n",
+-				radio->radio_idx, mac, sid);
++			memset(&req, 0, sizeof(req));
++			req.sid = cpu_to_le16((u16)sid);
++			req.is_filter_open = authorize ? 1 : 0;
++
++			ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++						    WAVE600_UM_MAN_SET_802_1X_FILTER_REQ,
++						    WAVE600_MC_MAN_SET_802_1X_FILTER_CFM,
++						    &req, sizeof(req),
++						    &cfm, sizeof(cfm), 2000,
++						    vif->vap_id);
++			if (ret) {
++				dev_warn(wdev->dev, "Radio %u SET_802_1X_FILTER IPC failed: %d\n",
++					 radio->radio_idx, ret);
++			} else if (cfm.status) {
++				dev_warn(wdev->dev, "Radio %u SET_802_1X_FILTER rejected by FW: status=%u\n",
++					 radio->radio_idx, le16_to_cpu(cfm.status));
++			} else {
++				sta->is_authorized = authorize;
++				dev_dbg(wdev->dev, "Radio %u SET_802_1X_FILTER %pM (sid %u) %s\n",
++					radio->radio_idx, mac, sid,
++					authorize ? "OPENED" : "CLOSED");
++			}
+ 		}
+ 	}
+ 
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -85,9 +85,13 @@
+ 	if (!sta)
+ 		return false;
+ 	wdev = vif->radio->wdev;
+-	if (READ_ONCE(wdev->radios[0].num_vifs) <= 1 && READ_ONCE(wdev->radios[1].num_vifs) <= 1)
+-		return true;
+-	return subif == wave600_vif_subif(vif, sta->sid);
++	if (READ_ONCE(wdev->radios[0].num_vifs) > 1 || READ_ONCE(wdev->radios[1].num_vifs) > 1) {
++		if (subif != wave600_vif_subif(vif, sta->sid))
++			return false;
++	}
++	WRITE_ONCE(sta->last_rx, jiffies);
++	sta->rx_packets++;
++	return true;
+ }
+ 
+ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id)
+@@ -200,6 +204,10 @@
+ 		wave600_vif_forget_stations(vif);
+ 		vif->vap_added = false;
+ 		vif->ap_started = false;
++		vif->is_secure = false;
++		memset(vif->group_keys, 0, sizeof(vif->group_keys));
++		vif->has_default_group_key = false;
++		vif->default_group_key_idx = 0;
+ 		if (!wave600_radio_has_vap(radio))
+ 			radio->radio_enabled = false;
+ 		return;
+@@ -243,6 +251,9 @@
+ 	wave600_vif_free_beacon(vif);
+ 	vif->ap_started = false;
+ 	vif->is_secure = false;
++	memset(vif->group_keys, 0, sizeof(vif->group_keys));
++	vif->has_default_group_key = false;
++	vif->default_group_key_idx = 0;
+ }
+ 
+ /* ------------------------------------------------------------------ */
