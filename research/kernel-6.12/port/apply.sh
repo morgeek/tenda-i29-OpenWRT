@@ -102,6 +102,7 @@ sed -i '/^xrx500_setup_macs/,$ s/^\tesac$/\ttenda,i29|tenda,i29-guard)\n\t\tlabe
 # Read only. Checked on the i29's own mtd4 dump by tools/wav600_cal_check (T25).
 cal=$bf/lib/preinit/15_extract_wifi_caldata.sh
 sed -i 's/^\ttplink,archer-ax50-v1)$/\ttplink,archer-ax50-v1|tenda,i29|tenda,i29-guard)/' "$cal"
+grep -q '^\. /lib/functions\.sh$' "$cal" || sed -i 's|^\. /lib/functions/system\.sh$|. /lib/functions.sh\n. /lib/functions/system.sh|' "$cal"
 grep -q 'tenda,i29-guard)$' "$cal" || fail "15_extract_wifi_caldata.sh: the i29 case did not apply"
 
 # sysupgrade: the port has no platform.sh for xrx500. Only the guard layout may be upgraded from Linux.
