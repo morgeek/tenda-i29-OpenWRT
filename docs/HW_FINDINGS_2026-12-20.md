@@ -206,7 +206,7 @@ Loaded `i29-ram.bin` + `i29-wifi.cpio` (`9` verified vendor firmware files, `1,8
 
 - **Milestone 1 PASS**: `LCPLL locked in 0 ms`, `640 MHz Fast LCPLL`.
 - **Milestone 2 PASS**: `FW_WLAN6.1.1.72_CAE_20201204_054229` staged (`ap_ram`, `tx_sender`, `host_interface_gen6b_dc_mode0`, `rx_handler`); ARC CPUs released (`LM0/LM1/UM = 0x6`); **CHI handshake `0xBEADFEED` verified**; Mailbox IPC on IRQ `38`.
-- **One gap spotted & verified live**: `wave600_wifi` stopped at `cal_wlan0.bin not found (-2)` (because `cal_wlan0.bin` was not auto-extracted from `mtd3ro` in the RAM image). After placing `cal_wlan0.bin` (`2,048 B`) in `/lib/firmware/` and running `rmmod wave600_wifi && modprobe wave600_wifi`:
+- **One gap spotted & verified live**: `wave600_wifi` stopped at `cal_wlan0.bin not found (-2)` (`research/kernel-6.12/port/apply.sh` patches `lib/preinit/15_extract_wifi_caldata.sh` for `tenda,i29`, so verify on the next boot why `cal_wlan0.bin` was missing when `wave600_wifi` probed at `t=17.8s`). After placing `cal_wlan0.bin` (`2,048 B`) in `/lib/firmware/` and running `rmmod wave600_wifi && modprobe wave600_wifi`:
   - **PSDB**: `23` tables loaded and confirmed by firmware.
   - **Milestone 4 PASS**: Radio 0 `20 MHz` + `40 MHz` RF calibration `status: 0x00000000`; Radio 1 `20 MHz` RF calibration completed successfully.
   - **Both AP interfaces registered**:
