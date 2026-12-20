@@ -200,3 +200,19 @@ Zero flash writes (read-only RAM image `i29-ram.bin`, `5,970,862 B`, CI run `506
 - **Memory & temperature**: `MemTotal 96,684 KiB`, `MemFree 62,676 KiB`, `MemAvailable 38,732 KiB`; `hwmon0` (`grx500`) **`53.0–56.1 °C`** (no radios up).
 - **Clean `dmesg`**: zero oops, zero panic, zero timeout; full `1,262`-line `i29-report` saved off-Git.
 
+## 17. First real Wave600 Wi-Fi 6 bring-up on Linux `6.12.112` (2026-12-20)
+
+Loaded `i29-ram.bin` + `i29-wifi.cpio` (`9` verified vendor firmware files, `1,866,752 B`, SHA-256 `efbb9529ea912c0de0d5d8b986990d45e297ac60a77c15bb7b29c8bfcff5d403`, kept off-Git) at `0xa5000000` (`rd_start=0x65000000 rd_size=0x1c7c00`):
+
+- **Milestone 1 PASS**: `LCPLL locked in 0 ms`, `640 MHz Fast LCPLL`.
+- **Milestone 2 PASS**: `FW_WLAN6.1.1.72_CAE_20201204_054229` staged (`ap_ram`, `tx_sender`, `host_interface_gen6b_dc_mode0`, `rx_handler`); ARC CPUs released (`LM0/LM1/UM = 0x6`); **CHI handshake `0xBEADFEED` verified**; Mailbox IPC on IRQ `38`.
+- **One gap spotted & verified live**: `wave600_wifi` stopped at `cal_wlan0.bin not found (-2)` (because `cal_wlan0.bin` was not auto-extracted from `mtd3ro` in the RAM image). After placing `cal_wlan0.bin` (`2,048 B`) in `/lib/firmware/` and running `rmmod wave600_wifi && modprobe wave600_wifi`:
+  - **PSDB**: `23` tables loaded and confirmed by firmware.
+  - **Milestone 4 PASS**: Radio 0 `20 MHz` + `40 MHz` RF calibration `status: 0x00000000`; Radio 1 `20 MHz` RF calibration completed successfully.
+  - **Both AP interfaces registered**:
+    - `phy#0`: **`wlan0`** (`type AP`, `txpower 20.00 dBm`, `2.4 GHz`)
+    - `phy#1`: **`wlan1`** (`type AP`, `txpower 23.00 dBm`, `5 GHz`)
+  - `0000:03:00.0`: `AUX data endpoint parked (dual-PCI data port, no firmware)`.
+  - Minor diagnostic note: `diag: GET_MAC_VERSION send failed: -122`.
+
+
