@@ -134,4 +134,17 @@ No MAC addresses, serial numbers, passwords, or PIN codes recorded.
 - **`GPTC` (`0x01` edge rising)** & **`phy-mode` (`rgmii` on all 7 stock nodes vs `gmii` on `lan1` in DTS)**: both already covered by the `S1` variant images; no unverified blind edit made before RAM boot.
 - **Wave600 calibration (`cal_wlan0.bin`)**: `RESULT: PASS` on both `wave600_wifi` (`6.12`) and `iwlwav-dev`. `PSD.bin` version `133` matches `T38`.
 
+## 13. Stock kernel module ELF analysis (5 priority 1 & 2 modules, offline)
+
+Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in private backup folder, `chmod 0600`):
+
+| Module | Size | Verified role (ELF symbols & `.rodata`) | Linux `6.12` impact |
+|---|---|---|---|
+| `secure_service_driver.ko` | `9.0 KiB` | Char-device crypto wrapper (`sse_ioctl`, `sse_poll`, `Encrypt`/`Decrypt`). No SoC or Wave600 unlock role. | **Nothing to port.** |
+| `xrx500_phy_fw.ko` | `11 KiB` | Reads `intel,syscon` / `cgu` / `chipid` / `aspa`, loads FW via `request_firmware` + `dmam_alloc_coherent`, drives `reset_control`, exports `is_xway_gphy_fw_loaded`. | Confirms GPHY FW must be present before Ethernet probe. |
+| `ltq_eth_drv_xrx500.ko` | `36 KiB` | Depends on `xrx500_phy_fw`; uses `of_get_phy_mode`, `of_phy_connect`, `cbm_turn_on_DMA_p2p`, `dp_register_dev_ext`, `gsw_get_swcore_ops`/`mac_ops`. **No `pinmux` calls.** | Confirms **`PINMUX_32/33 = 0x1` (`N1`)** comes from pinctrl/platform init, not the Ethernet driver. |
+| `directpath-dp-xrx500.ko` | `9.7 KiB` | Glue between `ppa_drv_directpath_*` and `dp_*` / `tmu_hal_*`. | **Obsolete on `6.12`** (standard stack + `flow_offloading_hw`). |
+| `dc_mode-hw.ko` | `30 KiB` | DirectConnect mode 0 (`cbm_get_wlan_umt_pid`, `ltq_umt_*`, `ltq_request_dma`, `ltq_dma_chan_desc_alloc`, `gsw_api_kioctl`). | **UGW `4.9`-only**: `wave600_wifi` uses PCIe/`mac80211` directly on `6.12`. |
+
+
 
