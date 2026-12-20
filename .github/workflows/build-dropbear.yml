@@ -1,11 +1,16 @@
 name: Build Dropbear (MIPS32 BE)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main ]
     paths:
       - 'src/dropbear/**'
       - 'tools/build_packages.py'

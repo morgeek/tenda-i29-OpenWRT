@@ -1,11 +1,16 @@
 name: Build i29prod (MIPS32 BE)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main ]
     paths:
       - 'src/i29prod/**'
       - 'luci-app-i29-pro/**'

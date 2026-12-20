@@ -1,11 +1,16 @@
 name: Build ACME Client (MIPS32 BE)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main ]
     paths:
       - 'src/acme/**'
       - 'tools/build_packages.py'
