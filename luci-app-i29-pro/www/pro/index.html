@@ -1177,6 +1177,35 @@
               <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
             </form>
           </article>
+          <article class="card">
+            <h2 data-i18n="ext_adv_title">Load Balancing, SNMP &amp; STA Client Bridge</h2>
+            <form id="lb-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_lb_max">Max Clients</span><input id="lb-max" type="number" min="1" max="128" value="32"></label>
+              <label class="field"><span data-i18n="ext_lb_rssi">Kick RSSI (dBm)</span><input id="lb-rssi" type="number" min="-95" max="-50" value="-82"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="lb-en" type="checkbox"> <span data-i18n="ext_lb_en">Enable Load Balancing</span></label>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+            <form id="snmp-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_snmp_name">SNMP System Name</span><input id="snmp-name" type="text" maxlength="48" value="i29"></label>
+              <label class="field"><span data-i18n="ext_snmp_loc">Location</span><input id="snmp-loc" type="text" maxlength="64"></label>
+              <label class="field"><span data-i18n="ext_snmp_comm">RO Community</span><input id="snmp-comm" type="text" maxlength="32" value="public"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="snmp-en" type="checkbox"> <span data-i18n="ext_snmp_en">Enable SNMP</span></label>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+            <form id="sta-form" class="guest-grid">
+              <select id="sta-band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select>
+              <label class="field"><span data-i18n="ext_sta_ssid">Uplink SSID</span><input id="sta-ssid" type="text" maxlength="32"></label>
+              <label class="field"><span data-i18n="ext_sta_key">Passphrase</span><input id="sta-key" type="password" maxlength="63"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="sta-en" type="checkbox"> <span data-i18n="ext_sta_en">Enable STA Bridge</span></label>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+          </article>
         </section>
 
         <!-- 10. ADMIN & SECURITY -->

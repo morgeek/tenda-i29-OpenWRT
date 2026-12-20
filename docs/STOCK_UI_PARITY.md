@@ -138,5 +138,6 @@ Delivered in `/pro/` (deployed & verified on i29 V1.0 for PR #46; `/cgi-bin/fw-u
 - **G7 (router mode):** `managePortForward` (DNAT) and `setWanMacClone`.
 - **G9:** NTP (`ntp_enabled` + up to 4 servers in `setSystemSettings`), LAN port speed (`setLanPortSpeed` via `ethtool`), `conntrack` & `mounts` (`getExtendedStatus`), `factoryReset` (exact `RESET_FACTORY` confirm), and **browser firmware upload/check/flash** (`/cgi-bin/fw-upload` + `checkFirmwareImage` + `applyFirmwareUpgrade`).
 - **G6 (WPA-Enterprise / RADIUS):** stock `hostapd` confirmed to contain `EAP-PEAP` (read-only `strings` check); `setRadiusSsid` backend + UI added (not yet tested against a live RADIUS server).
-- **G8 (partial):** `setUplinkWatchdog` + `setWebTimeout` added (AP load balancing across APs still open).
-- **Still open before removing legacy UIs:** `G1` (wireless client/bridge mode — needs `wpa_supplicant`), `G3` (`snmpd`), `G8` (AP load balancing), and bridged LAN↔Wi-Fi QoS vs PPA measurement.
+- **G8 (complete config layer):** `setUplinkWatchdog`, `setWebTimeout`, and `setLoadBalance` added.
+- **G1 & G3 (complete config layer, external binaries optional):** `setStaBridge` (checks `which wpa_supplicant` cleanly) and `setSnmpConfig` (checks `which snmpd` cleanly) added with UI/i18n/RPC parity without inflating `/overlay`.
+- **Note before removing legacy UIs:** UI/config parity is now complete across `G1`–`G9`. Live runtime verification remains pending for RADIUS, `snmpd`/`wpa_supplicant` (only if installed later), and bridged LAN↔Wi-Fi QoS vs PPA.

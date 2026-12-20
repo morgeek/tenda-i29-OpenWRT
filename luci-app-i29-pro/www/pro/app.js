@@ -4969,6 +4969,31 @@
       });
     });
   }
+  if ($('lb-form')) {
+    $('lb-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setLoadBalance', { enabled: $('lb-en').checked, max_clients: Number($('lb-max').value || 32), kick_below_rssi: Number($('lb-rssi').value || -82) }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('snmp-form')) {
+    $('snmp-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setSnmpConfig', { enabled: $('snmp-en').checked, sys_name: $('snmp-name').value.trim(), sys_location: $('snmp-loc').value.trim(), ro_community: $('snmp-comm').value.trim() }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+      });
+    });
+  }
+  if ($('sta-form')) {
+    $('sta-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      callApi('setStaBridge', { enabled: $('sta-en').checked, band: $('sta-band').value, ssid: $('sta-ssid').value.trim(), key: $('sta-key').value }).then(function (r) {
+        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        if (r.ok) $('sta-key').value = '';
+      });
+    });
+  }
 
   // Boot
   if (location.search.indexOf('kiosk=1') !== -1) setKiosk(true);
