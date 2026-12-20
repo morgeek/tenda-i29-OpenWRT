@@ -9,9 +9,9 @@ what to do with each answer, and what can still be prepared meanwhile.
 
 | # | Step | Risk for the router | It decides |
 |---|---|---|---|
-| 1 | Full backup, second copy | None | Everything after it |
+| 1 | ~~Full backup, second copy~~ **Done 2026-12-20** (local + NAS `11/11` SHA-256 OK) | None | Everything after it |
 | 2 | Serial console, both ways ([bench](BENCH_TESTS_2026-12-19.md)) | None | Without it there is neither a start from RAM nor a way back: nothing else of this page is possible |
-| 3 | `tenda_restore.py rehearse` on LAN1 ([what it does](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)) | None: nothing is written | Gate G2, and whether U-Boot's network is fast and reliable |
+| 3 | ~~`tenda_restore.py rehearse` on LAN1~~ **Done 2026-12-18** ([results](BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) | None: nothing is written | Gate G2, and whether U-Boot's network is fast and reliable |
 | 4 | **T15**: the current stack on today's system ([runbook](HARDWARE_SESSION_T15.md)) | Low: `/overlay` only, backup first | PR #2 goes to `main`, release v4.3.0 |
 | 5 | **Linux 6.12 from RAM**, without Wi-Fi ([procedure](UART_RAM_BOOT.md)) | None | Does the kernel run? Do the sockets work? |
 | 6 | Rescue system from RAM, SSH over the cable (part 6) | None | Can a failed installation be repaired? |

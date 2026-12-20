@@ -64,7 +64,7 @@ check, no driver cross-check beyond reading the compatible strings.
    Whether U-Boot accepts a plain OpenWrt uImage (stock image has a Tenda wrapper) is untested; the
    stock cmdline also passes `root=/dev/mtdblock6` which must be dropped/adapted.
 7. Watchdog: see the table above. Stock (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
-   critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP), `ltq_swreset`.
+   critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
 
 ## Boot command line (what U-Boot really passes)
 
