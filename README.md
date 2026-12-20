@@ -5,7 +5,7 @@ Toolkit to unlock **Tenda i29 (Hardware Revision V1.0 ONLY)** routers (Intel/Lan
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
 > - **Validated Upgrade Baseline:** Developed and tested coming specifically from the **latest official stock Tenda i29 V1.0 firmware `V1.0.0.8(1975)`** (`US_i29V1.0in_V1.0.0.8(1975)`).
-> - **Clean Source Repository:** Zero `.bin` or `.cfg` files exist in Git. Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
+> - **Clean `main` Branch:** Zero `.bin` or `.cfg` files are tracked on `main`. (The prebuilt Telnet unlock `.bin` is published in the [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0); read-only bootloader/env analysis dumps live under `dumps/` on the `fix/audit-p0` branch.) Try the UI with synthetic data on the **[Live GitHub Pages Demo](https://morgeek.github.io/tenda-i29-OpenWRT/)**.
 
 ---
 
