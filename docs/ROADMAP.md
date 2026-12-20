@@ -14,7 +14,7 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 |---|---|---|---|
 | Linux 6.x that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | 3× cold boots (`#6`), `< 100 °C` 1 h (`#12`) | Yes |
 | A kernel U-Boot can load | **Solved:** `<= 2 MiB`, loaded by real U-Boot both in emulator and on hardware (`tftp` + `bootm` / `run update_kernel`) | — | No |
-| Wi-Fi 6 on both bands | **Live bring-up almost done (2026-12-20):** Milestones `1/2/4 PASS`, `HE160` / `MCS 0–11`, `antenna 0x5↔0x1` & `0xa↔0x2`, beacons seen. Client-connect DBE (`wave600_dma.c:537–543`) + `cal_wlan0.bin` (`. /lib/functions.sh`) patched in PR #57 | Validate PR #57 in RAM with phone on both bands (`#8`) | Yes |
+| Wi-Fi 6 on both bands | **Proven live on both bands (2026-12-20, PR #62):** 14 real clients connected (`EAPOL-4WAY-HS-COMPLETED`) across 2.4 GHz WPA2 (`8.55 MB RX / 1.09 MB TX`) and 5 GHz WPA3-mixed MFP (`1.02 MB RX / 551 KB TX`), `0` errors, `0` `invalid payload_addr` | 1 h soak + throughput benchmark | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations | Measure peak under Wi-Fi load | Yes |
 | Hardware acceleration | PAE NAT offload through `nftables` built as modules; `VLAN 802.1Q` + `nftables` OK. Local `LAN1` TCP is `44.7 Mbps` vs `88.1 Mbps` on `4.9.206` (HW crypto `EIP-97` absent) | Explain `LAN1` gap; benchmark real routed NAT offload | Yes |
@@ -58,11 +58,11 @@ M2 (Node 24 actions pinned by SHA) is done.
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
 | **G2** recovery | **Held (2026-12-20).** `J1` UART verified bidirectionally, `#5 run update_kernel` executed live (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` booted intact), `#9` rescue RAM (`192.168.2.1`, read-only, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
-| **G4** hardware | **In progress (`9/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #9, #10, #11` PASS live on hardware. Remaining: `#8` (Wi-Fi 2-band client connect on PR #57), `#6` (3× cold boots), `#12` (`< 100 °C` 1 h), `#13` (single green CI commit). |
+| **G4** hardware | **In progress (`10/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #8, #9, #10, #11` PASS live on hardware (`#8` live on flashed `6.12.112`, PR #62; `#9` rescue also proven on flash). Remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (single green CI commit after PR #62 merges). |
 
 The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
-G2 now holds on hardware (`#5`, `#9`, `#10`). **Only condition `#8` (Wi-Fi client connect without crash) and `#6/#12/#13` still gate the first flash of `6.12`.**
+G2 now holds on hardware (`#5`, `#9`, `#10`) and dual-band Wi-Fi 6 (`#8`) is proven live. **Only `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), and `#13` (single green CI commit) remain before merging to `main`.**
 
 ## Features planned for the 6.12 image
 
