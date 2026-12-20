@@ -1,16 +1,20 @@
 name: Build i29prod (MIPS32 BE)
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main, fix/audit-p0 ]
     paths:
       - 'src/i29prod/**'
       - 'src/i29-mqttd/**'
       - 'tools/build_mqttd_stock.sh'
-      - 'luci-app-i29-pro/**'
       - 'tools/build_packages.py'
       - 'tools/i29-health-guard.sh'
       - '.github/workflows/build-c-daemon.yml'

@@ -8,12 +8,17 @@ name: Build the web stack (uhttpd, rpcd, cgi-io) on a side-by-side library famil
 # packages/luci holds the same .ipk files (swapped 2026-12-15); the build job checks they are
 # byte-identical to a fresh build.
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
   push:
+    branches: [ main, fix/audit-p0 ]
     paths:
       - 'tools/build_ubus_stack.sh'
       - 'tools/ubus_stack.py'

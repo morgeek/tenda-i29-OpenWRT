@@ -6,12 +6,17 @@ name: Build ca-bundle (Mozilla roots)
 on:
   workflow_dispatch:
   push:
+    branches: [ main, fix/audit-p0 ]
     paths:
       - '.github/workflows/build-ca-bundle.yml'
       - 'tools/build_packages.py'
       - 'packages/ca-bundle_*'
   # No pull_request trigger: the open PR #2 (fix/audit-p0 -> main) matched these paths on every push, through the
-  # whole branch's diff. A change to these files is already built by the push trigger, on any branch.
+  # whole branch's diff. A change to these files is built by the push trigger on main or fix/audit-p0.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
