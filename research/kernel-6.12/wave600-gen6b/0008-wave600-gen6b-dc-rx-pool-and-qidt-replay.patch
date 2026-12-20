@@ -1,0 +1,121 @@
+wifi: wave600/grx500: populate gen6b DC RX RD pool and replay DCDP config on datapath start
+
+Live testing on flashed Tenda i29 V1.0 (Linux 6.12.112, GRX350 + WAV654 gen6b)
+revealed two independent data-path defects preventing Wi-Fi RX and TX:
+
+1. RX data buffers (wave600_dma.c, wave600_gen6b.c):
+   Stock Tenda mtlk.ko disassembly (_mtlk_mmb_data_path_init, 0x14fd4..0x1506c)
+   shows that in GRX350 DC_MODE_0 the gen6b firmware still requires host DRAM
+   RX buffers written into sRdPOOL[first_mgt_rd_index + num_mgt_rds + i]
+   matching numOfAllocatedRxHds in DATA_PATH_INIT (0x408, offset 74). Leaving
+   rx_buf_num = 0 produced all-zero DHCP payloads and payload_addr=0x00000008
+   on EAPOL M2 frames. Allocate min_t(u32, rd_pool_num, rx_out.entries)
+   (2048 x 1728 B on i29; stays 0 when rx_out.entries == 0 in wave600_mock).
+
+2. TX DCDP config wiped at eth0 open (grx500-datapath.c):
+   wave600_wifi probes before netifd opens eth0, registering ep=8/9 into CBM,
+   TMU (port 4, queue 36), QIDT, and GSWIP-R. When eth0 subsequently opens,
+   grx500_start() re-runs grx500_tmu_prepare(),
+   grx500_cbm_prepare_cpu_qidt() (filling all 4096 QIDT words with 0xffffffff),
+   and grx500_cbm_prepare_switches(), silently dropping every Wi-Fi TX frame
+   (qidt_ep8=ffffffff, dqpc=0, umt_sw writes=0). Replay all active registered
+   DCDP WLAN ports right before dp->started = true.
+
+Verified live on flashed Tenda i29 V1.0 (no J1, SSH only):
+- qidt_ep8=24242424 (queue 36), dqm4 dqpc > 0, umt_sw writes > 6000
+- RD pool posted: 2048 data (1728 B) + 128 mgmt (2464 B), 0 invalid payload_addr
+- 14 real clients connected with EAPOL-4WAY-HS-COMPLETED across both 2.4 GHz
+  (WPA2, 8.55 MB RX / 1.09 MB TX, 0 errors) and 5 GHz (WPA3-mixed, 1.02 MB RX /
+  551 KB TX, 0 errors), bridge MACs learned on ports 3 and 4.
+
+---
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index 6ffdcc1..e59fb76 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -439,6 +439,47 @@ static void grx500_cbm_release_p2p(struct grx500_datapath *dp)
+  * GSWIP-L CPU egress into shared buffers; DMA1TX0-3 injects into GSWIP-R. This is
+  * the ordinary LAN receive path, not optional PPA acceleration.
+  */
++static int grx500_tmu_setup_flat_path(struct grx500_datapath *dp, u32 port, u32 queue);
++static void grx500_dcdp_set_cbm_wlan_ep(struct grx500_datapath *dp,
++					u32 ep_id, u32 tmu_port);
++static void grx500_dcdp_set_qidt_ep(struct grx500_datapath *dp,
++				    u32 ep_id, u32 queue);
++
++static int grx500_dcdp_replay_registered(struct grx500_datapath *dp)
++{
++	int i, ret;
++
++	mutex_lock(&dp->dcdp_lock);
++	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
++		struct grx500_dcdp_port *port = &dp->dcdp_ports[i];
++
++		if (!port->active)
++			continue;
++		if (dp->gswip[1]) {
++			ret = grx500_gswip_configure_wlan_port(dp->gswip[1],
++							       port->ep_id,
++							       port->dma_cid);
++			if (ret) {
++				mutex_unlock(&dp->dcdp_lock);
++				return ret;
++			}
++		}
++		if (!port->shared_res) {
++			grx500_dcdp_set_cbm_wlan_ep(dp, port->ep_id,
++						    port->tmu_port);
++			ret = grx500_tmu_setup_flat_path(dp, port->tmu_port,
++							 port->tmu_queue);
++			if (ret) {
++				mutex_unlock(&dp->dcdp_lock);
++				return ret;
++			}
++		}
++		grx500_dcdp_set_qidt_ep(dp, port->ep_id, port->tmu_queue);
++	}
++	mutex_unlock(&dp->dcdp_lock);
++	return 0;
++}
++
+ static int grx500_cbm_start_p2p(struct grx500_datapath *dp)
+ {
+ 	int i, ret;
+@@ -1734,6 +1775,9 @@ static int grx500_start(struct grx500_datapath *dp)
+ 			goto err_ports;
+ 	}
+ 	ret = grx500_gswip_enable_port(dp->gswip[0], false, 0);
++	if (ret)
++		goto err_ports;
++	ret = grx500_dcdp_replay_registered(dp);
+ 	if (ret)
+ 		goto err_ports;
+ 	dp->started = true;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index c51a0d4..cc7d494 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -1423,7 +1423,8 @@ int wave600_dma_post_rx_pool(struct wave600_dev *wdev)
+ 	 */
+ 	dma->rx_buf_num = dma->rd_pool_num;
+ 	if (wdev->gen6b && wdev->dcdp_port && wdev->dcdp_port->active)
+-		dma->rx_buf_num = 0;
++		dma->rx_buf_num = min_t(u32, dma->rd_pool_num,
++					wdev->dcdp_port->rx_out.entries);
+ 	/*
+ 	 * gen6b without DirectConnect: the firmware takes its data buffers from the RX ring, as the stock driver gives them
+ 	 * (_mtlk_mmb_push_rx_data_buffer_to_ring), so no more than the ring holds. 20480 would be about 35 MB.
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+index 1ea93f8..897b174 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -186,7 +186,8 @@ int wave600_gen6b_adapt_req(struct wave600_dev *wdev, u16 logical_id,
+ 		rx_hds = wdev->chi.basic.rd_pool.num_rds;
+ 		tx_hds = wdev->chi_pd_max;
+ 		if (wdev->dcdp_port && wdev->dcdp_port->active) {
+-			rx_hds = wdev->dcdp_port->rx_out.entries;
++			rx_hds = wdev->dma.rx_buf_num ? wdev->dma.rx_buf_num :
++				 wdev->dcdp_port->rx_out.entries;
+ 			if (wdev->dcdp_port->tx_in.entries && (!tx_hds || wdev->dcdp_port->tx_in.entries < tx_hds))
+ 				tx_hds = wdev->dcdp_port->tx_in.entries;
+ 		}
