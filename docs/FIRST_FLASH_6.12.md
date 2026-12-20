@@ -1,6 +1,6 @@
 # First installation of Linux 6.12 in the i29's flash
 
-State: 2026-12-20 (conditions 4 and 11 seen on the router; condition 1 local backup `READY`, 2nd off-Mac copy pending; the other 10 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
+State: 2026-12-20 (conditions 1, 4, and 11 validated (local + NAS backup `READY`, `11/11` SHA-256 OK); the other 10 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
 the board. Only the maintainer decides to start, with the table below in hand.
 
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
@@ -11,7 +11,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 
 | # | Condition | How to know | Seen on |
 |---|---|---|---|
-| 1 | A full backup says `READY`, and a second copy is on another device | `tools/hwtest/full_backup.sh` | 2026-12-20: local copy `READY` (`mtd0..mtd8` ×2 + SHA-256 + `/overlay` + `/etc`, kept off-Git in private backup folder); **2nd copy on USB/NAS still pending** |
+| 1 | A full backup says `READY`, and a second copy is on another device | `tools/hwtest/full_backup.sh` | 2026-12-20: local copy `READY` (`mtd0..mtd8` ×2 + SHA-256 + `/overlay` + `/etc`, kept off-Git in private backup folder); **2nd copy on NAS verified `11/11` SHA-256 OK (2026-12-20)** |
 | 2 | You have the unlocked Tenda image, and its root password | `build_final.py`; the password opened a session once | |
 | 3 | The serial console works **both ways**: the boot log is readable, ESC gives U-Boot's prompt | [Bench, part B](BENCH_TESTS_2026-12-19.md) | |
 | 4 | U-Boot receives a whole file over LAN1 without an error | `tftpboot` of the RAM image, or `tenda_restore.py rehearse` | 2026-12-18, `rehearse` of the 10.96 MB factory file: every piece counted by U-Boot, 5.2 s of 15; the last piece is held back by design, so nothing was written ([results](BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) |
