@@ -48,6 +48,11 @@ cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqtt
 cp "$k/mqttd/Makefile" "$port/package/i29-mqttd/"
 cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/package/i29-mqttd/files/"
 
+# i29-acme, the ACME / Let's Encrypt HTTPS client for /pro/, in both images. Needs libcurl from the "packages" feed.
+mkdir -p "$port/package/i29-acme/src"
+cp "$repo/src/acme/i29acme.c" "$port/package/i29-acme/src/"
+cp "$k/acme/Makefile" "$port/package/i29-acme/"
+
 # usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
 mkdir -p "$port/package/usteer"
 cp -R "$k/usteer/." "$port/package/usteer/"
