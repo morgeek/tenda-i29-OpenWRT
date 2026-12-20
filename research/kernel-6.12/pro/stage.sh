@@ -19,13 +19,20 @@ put 755 etc/init.d/i29-rollback
 put 755 etc/init.d/i29prod
 put 755 www/cgi-bin/metrics
 put 755 www/cgi-bin/status.json
+put 755 www/cgi-bin/fw-upload
 # The LED rules of the stock system (white solid = all good, white blinking = no internet, blue = slow cable or alert,
 # "find me" from /pro/) and its health checks, 6.12 versions where /etc/i29pro_platform says "owrt": --led every minute
 # and the checks every 5 minutes from cron (94-i29-health), --locate from i29pro.
 mkdir -p "$dst/usr/sbin"
 cp "$1/tools/i29-health-guard.sh" "$dst/usr/sbin/i29-health-guard.sh"
 chmod 755 "$dst/usr/sbin/i29-health-guard.sh"
-for f in "$src"/www/pro/*; do put 644 "www/pro/${f##*/}"; done
+if command -v python3 >/dev/null 2>&1 && [ -f "$1/tools/minify_pro.py" ]; then
+	mkdir -p "$dst/www/pro"
+	python3 "$1/tools/minify_pro.py" "$src/www/pro" "$dst/www/pro"
+	chmod 644 "$dst"/www/pro/*
+else
+	for f in "$src"/www/pro/*; do put 644 "www/pro/${f##*/}"; done
+fi
 
 # The address of the router alone opens /pro/.
 cat > "$dst/www/index.html" <<'EOF'
