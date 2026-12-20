@@ -219,6 +219,21 @@ Loaded `i29-ram.bin` + `i29-wifi.cpio` (`9` verified vendor firmware files, `1,8
   - **`i29-612-5g`** (`phy1-ap0`, ch `36`, `HE80`, `23.00 dBm`, antennas `0x0a`) started cleanly and was visible on a phone.
   - Non-blocking note: `Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122`.
 - **Real client connect attempt**: phone saw both SSIDs but could not join; shortly after, the RAM system **rebooted cleanly back to stock `4.9.206`** (via `panic=3`, zero flash damage). **Next step:** capture live UART (ideally with `i29-ram-debug.bin` / `KALLSYMS`) while tapping Connect on the phone to pinpoint the exact fault line (and/or test Plan B `i29-wifi-b.cpio`).
+- **Exact crash trace captured live on `J1` (2026-12-20 retry, `panic=10`, full log off-Git `uart_wifi_crash.log`)**:
+  ```text
+  [   89.423586] ==================== MIPS CM2 BUS ERROR ====================
+  [   89.428856] CPU0 epc=63bc670c badvaddr=60590000 is_fixup=0
+  [   89.453990] Data bus error, epc == 63bc670c, ra == 63bc66f0
+  [   89.459525] Oops[#1]:
+  [   89.461776] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O       6.12.112 #0
+  [   89.524492] epc   : 63bc670c 0x63bc670c [wave600_wifi@5d409497+0x15000]
+  [   89.531059] ra    : 63bc66f0 0x63bc66f0 [wave600_wifi@5d409497+0x15000]
+  [   89.541772] Cause : 1080001c (ExcCode 07)
+  [   89.733322] Code: 3c034000  00622021  8c840030 <7c840640> 108001cb  00008825  24630048  00431021  90440001
+  [   89.749053] Kernel panic - not syncing: Fatal exception in interrupt
+  ```
+  - **Root cause clue**: `ExcCode 07` (**Data Bus Error**) in **interrupt context** inside **`wave600_wifi`** (`lw $a0, 0x30($a0)` followed by `ext $a0, $a0, 25, 1` / `if (val & BIT(25))`).
+  - **Also confirmed**: `mtd4.bin` (`calibration`) **does** contain `wlanconfig.gz` at root — check why `/lib/preinit/15_extract_wifi_caldata.sh` skipped creating `/lib/firmware/cal_wlan0.bin` at boot (`dd bs=64k count=4` / `tar -xzf` in preinit).
 
 
 
