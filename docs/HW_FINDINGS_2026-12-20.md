@@ -148,3 +148,10 @@ Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in
 
 
 
+
+## 14. `mtlk.ko` offline metadata (`1,730,044 B`, off-Git)
+
+- **Depends**: `mac80211`, `cfg80211`, `mtlkroot`, `compat`, `directconnect_datapath`.
+- **Module parameters**: `dual_pci`, `band_cfg_sys_mode`, `fastpath`, `rx_ring_size`, `tx_ring_size`, `mgmttx_en`, `panic_on_fw_error`, `disable_11d_hint`, `ahb_off`, `bcl`, `loggersid`, `interface_index`, `dut`, `ap`.
+- **Firmware naming**: `cal_wlan%d.bin`, `rx_handler_%s[_dc_mode0..3].bin`, `tx_sender_%s[_dc_mode0..3].bin`.
+- **Key dual-PCI / antenna / TX-power symbols**: `_wave_hw_dual_pci_mode_set`, `_mtlk_coc_set_antennas`, `wave_radio_antenna_set`, `wave_hw_cdb_antenna_cfg_req`, `mtlk_hw_send_hdk_antennas_config`, `core_cfg_set_tx_power_limit`, `_mtlk_core_set_tx_power_limit_offset`.
