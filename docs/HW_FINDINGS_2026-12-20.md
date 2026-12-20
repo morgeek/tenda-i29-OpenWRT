@@ -179,3 +179,24 @@ Confirmed live at `GRX500 #` prompt (`U-Boot 2016.07-INTEL-v-3.1.177`, flash **W
 | `CGU_GATES_2` | `0x16200130` | `0x02020002` | `0x02020002` | Identical |
 | `GIC_SH_CONFIG` | `0x12320000` | `0x081f0003` | `0x081f0003` | Identical |
 | `MPS_CHIPID` | `0x1f107344` | `0x20020713` | `0x20020713` | Identical |
+
+## 16. First real Linux `6.12.112` / OpenWrt `25.12.6` RAM boot on i29 V1.0 (2026-12-20)
+
+Zero flash writes (read-only RAM image `i29-ram.bin`, `5,970,862 B`, CI run `50616925818`, commit `1339c04`, SHA-256 `2becc735ed8b9146de6c9ed08993c41b6a551812a301d720cea2ea59277cd761`).
+
+- **TFTP transfer (`GRX500-Switch`, `LAN1`)**: `998 KiB/s`, `5,970,862 B` (`done`).
+- **Kernel & SMP**: `Linux version 6.12.112` (`OpenWrt 25.12.6 r33311-981c978eff`, GCC `14.3.0`), **`4/4` CPUs UP** (`gptc_clockevent_0..3` ticking on CPUs 0–3).
+- **Console & SSH**: `root@OpenWrt:~#` on `J1` (`115200 8N1`); **`SSH root@192.168.2.1` OK** on first try.
+- **Ethernet (`lan1`)**: `up`, **`1000 Mbps`**, `ping 192.168.2.1` → `0.0%` loss (`0.845 / 1.384 / 1.695 ms`). `lan0` `down` (no cable / `N1` pinmux check next).
+- **Services & UI**: `rpcd`, `dropbear`, `uhttpd`, `i29prod` running; `ubus` exposes `i29pro`, `i29prod`, `ax50.hwmon`, `hostapd`, `wpa_supplicant`; **`http://192.168.2.1/pro/` → HTTP `200` in `14.8 ms`**.
+- **SPI NOR flash (`W25Q128BV`, bit-exact SHA-256 match vs `4.9.206` backup)**:
+  - `uboot` (`mtd0ro`): `b73429de9a51c2d5dbfea75162a032ce4cccea0a2a8d67b6968c9ea463d32117` ✅
+  - `ubootconfigA` (`mtd1ro`): `d5c3617f5ea9844555579d465b6253f318baf250e764435d639f84a9d90bfb0c` ✅
+  - `ubootconfigB` (`mtd2ro`): `21523f5a6f296e61c8c6bdfa16540f3c82d98d0799f75fa69a42fda03eb0c258` ✅
+  - `calibration` (`mtd3ro`): `998486dd0f1b2521ea9fa6fc4ba0275bde16adaa25e37035e3611220b01a84e5` ✅
+- **Wave600 dual-PCI probe (without `i29-wifi.cpio`)**:
+  - `0000:01:00.0`: `Chip ID 0x0910`, `Rev 0x0009`, `gen6b`, `eFuse AFE` trimmed, **`LCPLL locked in 0 ms`**, **640 MHz Fast LCPLL (`Milestone 1 PASS`)**; stopped at missing `ap_ram_gen6b_wrx_600b_real_phy.bin` (expected before `i29-wifi.cpio` boot).
+  - `0000:03:00.0`: `AUX data endpoint parked (dual-PCI data port, no firmware)`.
+- **Memory & temperature**: `MemTotal 96,684 KiB`, `MemFree 62,676 KiB`, `MemAvailable 38,732 KiB`; `hwmon0` (`grx500`) **`53.0–56.1 °C`** (no radios up).
+- **Clean `dmesg`**: zero oops, zero panic, zero timeout; full `1,262`-line `i29-report` saved off-Git.
+
