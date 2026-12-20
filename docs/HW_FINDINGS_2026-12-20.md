@@ -95,3 +95,43 @@ RESULT: PASS
 - **`/proc/modules`**: `137` modules loaded. Largest: `mtlk` (`1.32 MiB`), `ltq_crypto` (`576 KiB`), `mac80211` (`427 KiB`), `ppa_api` (`387 KiB`), `cfg80211` (`254 KiB`), `mtlkroot` (`248 KiB`), `directpath_dp_xrx500` (`189 KiB`), `ltq_tmu_hal_drv` (`175 KiB`).
 - Note: `sch_pie` (`4.4 KiB`) is already loaded on stock `4.9.206`.
 
+## 8. Wave600 PCIe configuration space (first 64 bytes)
+
+| Device | Vendor:Device / Subsys | Class | BAR0 | IRQ line / pin | Cap ptr |
+|---|---|---|---|---|---|
+| `0000:00:00.0` (bridge 0) | `1bef:0030` | `0x060400` | — | `0x09` / `INTA#` | `0x40` |
+| `0000:01:00.0` (Wave600 #0) | `8086:09d0` / `8086:0000` | `0x0d8000` | `0xb8000000` (`32 MiB`) | `0x09` / `INTA#` | `0x40` |
+| `0001:00:00.0` (bridge 1) | `1bef:0030` | `0x060400` | — | `0x0a` / `INTA#` | `0x40` |
+| `0001:01:00.0` (Wave600 #1) | `8086:09d0` / `8086:0000` | `0x0d8000` | `0xb4000000` (`32 MiB`) | `0x0a` / `INTA#` | `0x40` |
+
+## 9. SPI NOR flash & MTD erase geometry
+
+- Chip: `spi32766.1`, `jedec,spi-nor`, **`16 MiB`**, uniform **`64 KiB` erase blocks** (`erasesize=65536`, `flags=0xc00`).
+- Partition offsets & sizes confirmed: `uboot` (`0x0`, `512 KiB`), `ubootconfigA` (`0x80000`, `128 KiB`), `ubootconfigB` (`0xa0000`, `128 KiB`), `calibration` (`0xc0000`, `256 KiB`), `kernel` (`0x100000`, `2 MiB`), `rootfs` (`0x300000`, `12 MiB`), `rootfs_data` (`0xd00000`, `3 MiB`), `res` (`0xf00000`, `1 MiB`).
+
+## 10. U-Boot environment (`mtd2.bin` / `mtd3.bin`, parsed offline)
+
+No MAC addresses, serial numbers, passwords, or PIN codes recorded.
+
+- `92` env variables total; `ubootconfigA` (`mtd2`, byte4 `0x12`) and `ubootconfigB` (`mtd3`, byte4 `0x03`) differ (redundant U-Boot env).
+- Confirmed recovery commands:
+  - `update_kernel`: `if tftp ${loadaddr} ${tftppath}uImage;then sf probe 1; sf erase 100000 200000; sf write 80800000 100000 ${filesize};else echo Image not Found !!;fi`
+  - `update_rootfs`: `if tftp ${loadaddr} ${tftppath}rootfs;then sf probe 1; sf erase 300000 C00000; sf write 80800000 300000 ${filesize};else echo Image not Found !!;fi`
+  - `update_fullimage`: `if tftp ${loadaddr} ${tftppath}fullimage.img;then sf probe 1; sf erase 100000 E00000; sf write 80800000 100000 ${filesize};else echo fullimage.img not Found !!;fi;reset`
+- Key defaults: `loadaddr=0x80800000`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `bootdelay=5`, `baudrate=115200`, `console=ttyLTQ0`.
+- Factory typos noted: `gatewayip=192.162.1.1` and `update_bootcore` uses `sf wrtie`.
+
+## 11. Live thermal, CPUfreq & Ethernet state
+
+- `thermal_zone0` (`cpu-thermal`): `86.2 °C`, `trip0 = 115 °C`, `trip1 = 125 °C`.
+- `cpufreq`: `150 / 600 / 800 MHz`, `conservative` @ `600 MHz`.
+- Ethernet: `eth1` (`LAN0` PoE) `up` `1000/full` (`carrier=1`), `eth0_4` (`LAN1`) `down` (`carrier=0`, unplugged).
+
+## 12. Cross-check against Linux `6.12` (`research/kernel-6.12/grx500_tenda_i29.dts`)
+
+- **`ltq_swreset`**: confirmed unbound in stock `4.9.206` → no driver needed on `6.12`.
+- **`N1` (`PINMUX_32/33_MDIO_R = 0x1`)**: exact mux value recorded if `LAN0` lacks link on `6.12`.
+- **`GPTC` (`0x01` edge rising)** & **`phy-mode` (`rgmii` on all 7 stock nodes vs `gmii` on `lan1` in DTS)**: both already covered by the `S1` variant images; no unverified blind edit made before RAM boot.
+- **Wave600 calibration (`cal_wlan0.bin`)**: `RESULT: PASS` on both `wave600_wifi` (`6.12`) and `iwlwav-dev`. `PSD.bin` version `133` matches `T38`.
+
+
