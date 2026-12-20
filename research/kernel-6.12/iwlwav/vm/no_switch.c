@@ -10,6 +10,8 @@ int grx500_dcdp_register_radio(u32 ep_id, struct net_device *dev, u32 umt_dst_ph
 EXPORT_SYMBOL_GPL(grx500_dcdp_register_radio);
 void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port) { }
 EXPORT_SYMBOL_GPL(grx500_dcdp_unregister_radio);
+int grx500_dcdp_reset_port(struct grx500_dcdp_port *port) { return 0; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_reset_port);
 int grx500_dcdp_bind_netdev(struct grx500_dcdp_port *port, struct net_device *ndev, grx500_dcdp_get_subif_fn get_subif, grx500_dcdp_rx_match_fn rx_match)
 {
 	return -ENODEV;
