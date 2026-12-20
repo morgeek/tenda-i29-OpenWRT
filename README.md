@@ -74,7 +74,17 @@ Full `iperf3`, per-CPU RPS, thermal, and HTTP/ubus latency benchmarks are record
 
 - **Latest read-only findings ([`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md)):** full 21-register SoC probe (`N1` `PINMUX_32/33_MDIO_R = 0x1`, `K3` `CGU_GATES_1 = 0x1ef27fe4`, `CGU_GATES_2 = 0x02020002`), `ltq_swreset` confirmed unbound (nothing to port), live GPIO snapshot, Wave600 PCIe config space, SPI NOR `64 KiB` erase geometry, U-Boot env recovery commands, real `cal_wlan0.bin` validated via `wav600_cal_check` (**`RESULT: PASS`** on both `wave600_wifi` and `iwlwav-dev`), `PSD.bin` v133 verified, and offline ELF analysis of 6 stock kernel modules (including `mtlk.ko`).
 - **Live AQM check (`4.9.206`):** `sch_pie` (`4.4 KiB`) is built-in/loaded and attaches cleanly on `wlan2.1`.
-- **First flash gate ([`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md)):** **`4/13`** conditions validated (`#1` local + NAS backup verified `11/11` SHA-256 OK, `#2` unlocked image + password confirmed off-Git, `#4` LAN1 U-Boot transfer rehearsal, `#11` reset button). **Remaining blocker:** condition `#3` (bidirectional UART on PCB header **`J1`**, now visually located next to `TP5`/`TP31`).
+- **First flash gate ([`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md)):** **`6/13`** conditions validated (`#1` local + NAS backup `11/11` SHA-256 OK, `#2` unlocked image + password confirmed off-Git, `#3` bidirectional UART on **`J1`**, `#4` LAN1 U-Boot transfer rehearsal, `#7` **`lan0` PoE `1 Gbps` + `lan1` `1 Gbps` + `9/9` MTD full read**, `#11` reset button). **Remaining:** Wi-Fi 6 client-connect fix (**PR #57**), `run update_kernel` (`#5`), rescue `192.168.2.1` (`#9`), watchdog (`#10`), 1 h soak & thermal (`#6`, `#8`, `#12`), and green release commit (`#13`).
+- **Live Linux `6.12.112` / OpenWrt `25.12.6` milestone (RAM-only, 2026-12-20):** booted cleanly on real i29 V1.0 (`4/4` CPUs, `lan0` + `lan1` `1 Gbps`, `SSH`, `/pro/` HTTP `200` in `14.8 ms`, `VLAN 802.1Q` + `nftables`, `cpufreq 800/600/150 MHz`, LEDs, `Wave600` Milestones `1/2/4 PASS` + antenna control `0x5↔0x1` / `0xa↔0x2` + `HE160`).
+- **Verified UART `J1` pinout (`115200 8N1`, `3.3 V` TTL — front PCB `10049638 V1.0`, between inductors `100` & `4R7`):**
+  ```text
+  [inductor 100]
+  [1] ■  3.3 V  <── DO NOT CONNECT (linked to TP5)
+  [2] ○  TX     ───► Adapter RX
+  [3] ○  RX     ◄─── Adapter TX
+  [4] ○  GND    ───  Adapter GND (linked to TP31)
+    "J1"  [inductor 4R7]
+  ```
 - **Roadmap & boot odds:** [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md) · [`docs/FIRST_BOOT_ODDS_6.12.md`](docs/FIRST_BOOT_ODDS_6.12.md).
 
 ---

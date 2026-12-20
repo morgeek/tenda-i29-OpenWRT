@@ -1,6 +1,6 @@
 # First installation of Linux 6.12 in the i29's flash
 
-State: 2026-12-20 (conditions 1, 2, 3, 4, and 11 validated; the other 8 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
+State: 2026-12-20 (conditions 1, 2, 3, 4, 7, and 11 validated; the other 7 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
 the board. Only the maintainer decides to start, with the table below in hand.
 
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
@@ -17,7 +17,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | 4 | U-Boot receives a whole file over LAN1 without an error | `tftpboot` of the RAM image, or `tenda_restore.py rehearse` | 2026-12-18, `rehearse` of the 10.96 MB factory file: every piece counted by U-Boot, 5.2 s of 15; the last piece is held back by design, so nothing was written ([results](BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) |
 | 5 | **The way back was really done once**: `run update_kernel` with Tenda's own kernel, then a normal start. Same kernel as today, settings kept | Section 2 | |
 | 6 | Linux 6.12 started from RAM **three times in a row from a cold power-on**, without a crash, one of them for an hour or more | [RAM procedure](UART_RAM_BOOT.md), `i29-report` | |
-| 7 | Both sockets work under 6.12, and the flash is read without an error | Same, part 4 | |
+| 7 | Both sockets work under 6.12, and the flash is read without an error | Same, part 4 | 2026-12-20: `lan0` (`1 Gbps/Full`, `rx=69`, `tx=7`, `phy/rgmii`) + `lan1` (`1 Gbps/Full`, `phy/gmii`) both UP & passing traffic; `9/9` MTD partitions read cleanly to EOF (`4/4` SHA-256 bit-exact vs `4.9` backup). Note: add `lan0` to `br-lan` in `02_network` |
 | 8 | **Both Wi-Fi bands work from RAM**: a phone connected to each for an hour, with Internet. Otherwise the installation takes away the Wi-Fi of the house and brings nothing | Second start | |
 | 9 | The rescue system started from RAM, and **SSH answered at `192.168.2.1`** | Part 6 | |
 | 10 | The watchdog restarted a frozen system by itself | Part 5 | |

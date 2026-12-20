@@ -160,12 +160,24 @@ Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in
 
 Location: bottom edge of front PCB (`10049638 V1.0`), between inductors `100` (left) and `4R7`/`L72` (right), ~1 cm right of `TP5` (`3V3`) and `TP31` (`GND`). Parameters: **`115200 8N1`**, **`3.3 V` TTL only**.
 
-| Pin | Pad | Function (i29 `J1`) | Pico 2 (`debugprobe`) wire |
+| Pin | Pad | Function (i29 `J1`) | USB-UART adapter (`3.3 V` TTL) |
 | :---: | --- | --- | --- |
-| **1** | **Square** (near `100` / `C292`) | **`3.3 V`** (linked to `TP5`) | **Leave empty** |
-| **2** | Round (middle) | **`TX`** (i29 → PC) | **Yellow** (`GP5`, `UART1 RX`, pin 7) |
-| **3** | Round (middle) | **`RX`** (PC → i29) | **Blue** (`GP4`, `UART1 TX`, pin 6) |
-| **4** | Round (next to `J1` label) | **`GND`** (linked to `TP31`) | **Green** (`GND`, pin 3) |
+| **1** | **Square** (near `100` / `C292`) | **`3.3 V`** (linked to `TP5`) | **Leave empty (do NOT connect)** |
+| **2** | Round (middle) | **`TX`** (i29 → PC) | Adapter **`RX`** |
+| **3** | Round (middle) | **`RX`** (PC → i29) | Adapter **`TX`** |
+| **4** | Round (next to `J1` label) | **`GND`** (linked to `TP31`) | Adapter **`GND`** |
+
+```text
+Tenda i29 V1.0 — Header J1 (115200 8N1, 3.3 V TTL)
+(front PCB 10049638 V1.0, between inductors 100 and 4R7)
+
+  [inductor 100]
+  [1] ■  3.3 V  <── DO NOT CONNECT (linked to TP5)
+  [2] ○  TX     ───► Adapter RX
+  [3] ○  RX     ◄─── Adapter TX
+  [4] ○  GND    ───  Adapter GND (linked to TP31)
+    "J1"  [inductor 4R7]
+```
 
 Confirmed live at `GRX500 #` prompt (`U-Boot 2016.07-INTEL-v-3.1.177`, flash **Winbond `W25Q128BV`** `manuf ef / jedec 4018`, internal PHY FW **`0x8548`**):
 
@@ -235,5 +247,34 @@ Loaded `i29-ram.bin` + `i29-wifi.cpio` (`9` verified vendor firmware files, `1,8
   - **Root cause clue**: `ExcCode 07` (**Data Bus Error**) in **interrupt context** inside **`wave600_wifi`** (`lw $a0, 0x30($a0)` followed by `ext $a0, $a0, 25, 1` / `if (val & BIT(25))`).
   - **Also confirmed**: `mtd4.bin` (`calibration`) **does** contain `wlanconfig.gz` at root — check why `/lib/preinit/15_extract_wifi_caldata.sh` skipped creating `/lib/firmware/cal_wlan0.bin` at boot (`dd bs=64k count=4` / `tar -xzf` in preinit).
 
+## 18. Extended live `6.12.112` tests, crash decode & parity audit (2026-12-20)
+
+All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`, commit `1339c04`). Full raw logs kept off-Git in `~/i29-backups/backup-20261220-002033/live-6.12-dump/`.
+
+- **Live Wave600 client-connect crash decoded (`wave600_dma.c:537–543`)**:
+  - `ExcCode 07` Data Bus Error in interrupt context (`epc=0x63bc670c`, `badvaddr=0x60590000`, `lw a0, 0x30(a0); ext a0, a0, 25, 1`).
+  - Fix opened in **PR #57** (`0007-wave600-validate-rx-payload-addr.patch`): guards `payload_addr` span with `pfn_valid()` and logs rejected descriptors.
+- **`15_extract_wifi_caldata.sh` root cause found**: sourced only `/lib/functions/system.sh`, missing `/lib/functions.sh` (`board_name` / `find_mtd_part` undefined). Verified live that with `/lib/functions.sh`, `board=tenda,i29` and `mtd_cal=/dev/mtdblock3` resolve and extract `wlanconfig.gz` (`563 B`) → `cal_wlan0.bin` (`2,048 B`). Fix included in **PR #57**.
+- **Antenna control (`0006-wave600-active-antennas.patch`) PASS**:
+  - `phy0` (`2.4 GHz`): `0x5 → 0x1 → 0x5` ✅
+  - `phy1` (`5 GHz`): `0xa → 0x2 → 0xa` ✅
+  - `PSDB: HDK antenna configuration confirmed by firmware`, `RSSI calibration data accepted`.
+- **Wi-Fi 6 `160 MHz` capability**: `phy1` (`5 GHz`) exposes `HE40/HE80/HE160`, `VHT 160 MHz`, `LDPC`, `STBC`, `MCS 0–11`, `Max MPDU 11454`.
+- **Full SPI NOR read check**: `mtd0ro..mtd8ro` (`9/9` partitions) read cleanly to EOF (`8, 2, 2, 4, 224, 32, 192, 55, 16` × `64 KiB` blocks, zero errors).
+- **Hardware controls PASS**:
+  - `cpufreq`: live switch `800 → 600 → 150 → 800 MHz` OK (`temp 62.5–67.1 °C`).
+  - `leds`: `green_led` + `red_led` writable & restored (`green=1, red=0`).
+  - `reset` button hooks present under `/etc/rc.button/`.
+- **Segmentation & firewall**: `VLAN 802.1Q` (`br-lan.99`) **OK**; `nftables` (`iifname "br-lan.99" oifname "br-lan" drop`) **OK**.
+- **Local `LAN1` throughput benchmark (`128 MiB`, `dd | nc`, TCP)**:
+  - `Linux 6.12.112`: **`44.7 Mbps`** (`0` errors) — unchanged after moving `IRQ 47` (`grx500-ports`) to `CPU2` and `RPS lan1` to `CPU1` (proves ceiling is local TX/syscall overhead, not IRQ contention). Compare `Linux 4.9.206`: **`88.1 Mbps`**.
+- **100% parity audit (`4.9.206` → `6.12.112` RAM image `1339c04`)**:
+  - Present: `i29prod`, `i29-mqttd`, `i29-report`, `dropbear` (`:22`), `uhttpd` (`:80`/`:443`), `rpcd`, `dnsmasq`, `hostapd`, `/cgi-bin/{metrics,status.json}`, `ubus call i29pro getHealth` (`10/10` `true`), `hwmon0`/`hwmon1`, `leds`, `cpufreq`, `nft`, `ucode`, `apk`.
+  - Gaps tracked in **Issue #55**: `85/92` RPCs + missing `/cgi-bin/fw-upload` (fixed once rebuilt after PR #48/#57), `i29acme`, `iperf3`, `tc` (`CAKE`/`PIE`/`TBF`), `/www/pro/` `esbuild` minification (`647 KiB` → `~525 KiB`), `i29-cfgbackup` (check on `guard`), and hardware crypto **`EIP-97`** (SW-only in `/proc/crypto` today).
 
 
+
+
+- **Condition `#7` (`LAN0` PoE + `LAN1` + flash) PASS (2026-12-20):**
+  - `lan0` (`phy1`, `0xd565a409`, `phy/rgmii`): `ip link set lan0 up` → **`Link is Up - 1Gbps/Full - flow control rx/tx`**, `carrier=1`, `rx=69`, `tx=7` (**no `N1` pinmux patch required!**).
+  - Reason `lan0` was down at boot: `/etc/config/network` only had `list ports 'lan1'` (missing `lan0`).
