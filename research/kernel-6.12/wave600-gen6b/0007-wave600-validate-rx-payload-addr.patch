@@ -1,0 +1,44 @@
+wifi: wave600: validate RX payload_addr before phys_to_virt() on EVA
+
+On a real Tenda i29 V1.0 (Linux 6.12.112, EVA 1GB, PAGE_OFFSET=0x60000000,
+PHYS_OFFSET=0x20000000), a client association attempt triggered a fatal Data
+Bus Error (ExcCode 07) in interrupt context right inside wave600_dma.c:537-541:
+
+  epc: 63bc670c [wave600_wifi], ra: 63bc66f0, badvaddr: 60590000
+  Code: 3c034000  00622021  8c840030 <7c840640> 108001cb  00008825  24630048
+        lui v1,0x4000; addu a0,v1,v0; lw a0,0x30(a0); ext a0,a0,25,1; ... +0x48
+
+This maps byte-for-byte to:
+  u32 *status0 = (u32 *)phys_to_virt(payload_addr + metrics_off + 48);  // +0x30
+  if ((le32_to_cpu(*status0) >> 1) & 1) { // ext a0, a0, 25, 1 (MIPS BE)
+      s8 *fdrssi = (s8 *)phys_to_virt(payload_addr + metrics_off + 72); // +0x48
+
+Guard payload_addr with pfn_valid() over the full descriptor span before calling
+phys_to_virt() / dma_sync_single_for_cpu(), and log any rejected descriptor so
+the next live UART run reveals the exact address returned by gen6b firmware
+instead of panicking the kernel.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -510,6 +510,17 @@
+ 
+ 		if (hd->payload_addr && len > 0 && offset + len <= WAVE600_DMA_MGMT_BUF_SIZE) {
+ 			u32 payload_addr = le32_to_cpu(hd->payload_addr);
+-			u8 *data = (u8 *)phys_to_virt(payload_addr + offset);
+-			struct ethhdr *eth = (struct ethhdr *)data;
++			u32 metrics_off_chk = offset + len + 16 - ((offset + len) & 15);
++			u32 span_end = (metrics_off_chk + 80 <= WAVE600_DMA_MGMT_BUF_SIZE) ?
++				       (metrics_off_chk + 80) : (offset + len);
++			u8 *data;
++			struct ethhdr *eth;
++			if (!pfn_valid(payload_addr >> PAGE_SHIFT) ||
++			    !pfn_valid((payload_addr + span_end - 1) >> PAGE_SHIFT)) {
++				dev_warn_ratelimited(wdev->dev,
++					"RX: invalid payload_addr=0x%08x off=%u len=%u\n",
++					payload_addr, offset, len);
++				continue;
++			}
++			data = (u8 *)phys_to_virt(payload_addr + offset);
++			eth = (struct ethhdr *)data;
+ 			u32 info0 = le32_to_cpu(hd->info0);
+ 			u32 info1 = le32_to_cpu(hd->info1);
