@@ -65,3 +65,33 @@ MaxLinear driver (iwlwav-dev):    accepted
 Both drivers keep exactly the same values.
 RESULT: PASS
 ```
+
+## 5. Live Device Tree: timers, DMA & Ethernet `phy-mode`
+
+- **`GPTC` interrupts** (both controllers use trigger `0x01`, `IRQ_TYPE_EDGE_RISING`):
+  - `gptc@b00000`: IRQs `118` (`0x76`), `120` (`0x78`), `122` (`0x7a`)
+  - `gptc@300000`: IRQs `160` (`0xa0`), `162` (`0xa2`), `164` (`0xa4`)
+  - Live `/proc/interrupts`: `gptc_event0` (GIC `167`), `gptc_event1` (GIC `125`), `gptc_event2` (GIC `169`) actively ticking on CPUs 0–2 (`30M+` each).
+- **`DMA` nodes** (`ssx0/1/2/4`): all 6 active nodes use trigger `0x04` (`IRQ_TYPE_LEVEL_HIGH`). `ssx0@1E000000/dma@400000` is `disabled`.
+- **Ethernet `phy-mode`**: all 7 interfaces under `ssx0@1E000000/eth@a00000/` use `rgmii`.
+
+## 6. Wave600 PCIe topology, `wifi_disable_0..2` & `PSD.bin` header
+
+- **`ssogpio@d00000/ssoled/wifi_disable_*`**:
+  - `wifi_disable_0` (`wifi0:green`): `intel,led-pin = 12` (`0x0c`), `intel,sso-brightness = 0`
+  - `wifi_disable_1` (`wifi1:green`): `intel,led-pin = 16` (`0x10`), `intel,sso-brightness = 0`
+  - `wifi_disable_2` (`wifi2:green`): `intel,led-pin = 17` (`0x11`), `intel,sso-brightness = 0`
+- **PCIe active links**:
+  - `0000:01:00.0` (`8086:09d0`, `mtlk`, IRQ `265`, GIC `159` `pcie_ir0`): BAR0 `0xb8000000–0xb9ffffff` (`32 MiB`)
+  - `0001:01:00.0` (`8086:09d0`, `mtlk`, IRQ `266`, GIC `56` `pcie_ir1`): BAR0 `0xb4000000–0xb5ffffff` (`32 MiB`)
+- **`PSD.bin` header** (`108,828 B`, kept off-Git): byte 0 = `0x85` (`133`), magic `0x5555aaaa` at offset `12` (matches T38 expected version `133`).
+
+## 7. Live clock gates & loaded kernel modules (`4.9.206`)
+
+- **`clk_summary` gates**:
+  - **ON (`1`)**: `gate_pcie0`, `gate_pcie1`, `gate_gswip`, `gate_pae`, `gate_toe`, `gate_eip97`, `gate_urt` (count `2`), `gate_gptc0`, `gate_gptc1`, `gate_sso`, `gate_spi0`, `gate_dma0`.
+  - **OFF (`0`)**: `gate_pcie2`, `gate_gptc2`, `gate_spi1`.
+  - **Frequencies**: `pcieclk = 100 MHz`, `gswipclk = 333.33 MHz`, `paeclk = 250 MHz`.
+- **`/proc/modules`**: `137` modules loaded. Largest: `mtlk` (`1.32 MiB`), `ltq_crypto` (`576 KiB`), `mac80211` (`427 KiB`), `ppa_api` (`387 KiB`), `cfg80211` (`254 KiB`), `mtlkroot` (`248 KiB`), `directpath_dp_xrx500` (`189 KiB`), `ltq_tmu_hal_drv` (`175 KiB`).
+- Note: `sch_pie` (`4.4 KiB`) is already loaded on stock `4.9.206`.
+
