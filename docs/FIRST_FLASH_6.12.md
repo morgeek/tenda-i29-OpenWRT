@@ -1,6 +1,6 @@
 # First installation of Linux 6.12 in the i29's flash
 
-State: 2026-12-20 (conditions 1, 2, 4, and 11 validated; the other 9 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
+State: 2026-12-20 (conditions 1, 2, 3, 4, and 11 validated; the other 8 still open). **Not allowed yet.** It replaces Tenda's system and erases the settings. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), never on
 the board. Only the maintainer decides to start, with the table below in hand.
 
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
@@ -13,7 +13,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 |---|---|---|---|
 | 1 | A full backup says `READY`, and a second copy is on another device | `tools/hwtest/full_backup.sh` | 2026-12-20: local copy `READY` (`mtd0..mtd8` ×2 + SHA-256 + `/overlay` + `/etc`, kept off-Git in private backup folder); **2nd copy on NAS verified `11/11` SHA-256 OK (2026-12-20)** |
 | 2 | You have the unlocked Tenda image, and its root password | `build_final.py`; the password opened a session once | 2026-12-20: unlocked image `US_i29V1.0in_V1.0.0.8_telnet_b256.bin` present locally (`11,063,360 B`), root password confirmed by maintainer (kept off-Git) |
-| 3 | The serial console works **both ways**: the boot log is readable, ESC gives U-Boot's prompt | [Bench, part B](BENCH_TESTS_2026-12-19.md) | |
+| 3 | The serial console works **both ways**: the boot log is readable, ESC gives U-Boot's prompt | [Bench, part B](BENCH_TESTS_2026-12-19.md) | 2026-12-20: verified on `J1` (`115200 8N1`, Pico 2 debugprobe): full U-Boot/Linux boot log, `i29 login:`, `ESC` → `GRX500 #`, `version` & `md.l` ([findings](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)) |
 | 4 | U-Boot receives a whole file over LAN1 without an error | `tftpboot` of the RAM image, or `tenda_restore.py rehearse` | 2026-12-18, `rehearse` of the 10.96 MB factory file: every piece counted by U-Boot, 5.2 s of 15; the last piece is held back by design, so nothing was written ([results](BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) |
 | 5 | **The way back was really done once**: `run update_kernel` with Tenda's own kernel, then a normal start. Same kernel as today, settings kept | Section 2 | |
 | 6 | Linux 6.12 started from RAM **three times in a row from a cold power-on**, without a crash, one of them for an hour or more | [RAM procedure](UART_RAM_BOOT.md), `i29-report` | |

@@ -155,3 +155,85 @@ Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in
 - **Module parameters**: `dual_pci`, `band_cfg_sys_mode`, `fastpath`, `rx_ring_size`, `tx_ring_size`, `mgmttx_en`, `panic_on_fw_error`, `disable_11d_hint`, `ahb_off`, `bcl`, `loggersid`, `interface_index`, `dut`, `ap`.
 - **Firmware naming**: `cal_wlan%d.bin`, `rx_handler_%s[_dc_mode0..3].bin`, `tx_sender_%s[_dc_mode0..3].bin`.
 - **Key dual-PCI / antenna / TX-power symbols**: `_wave_hw_dual_pci_mode_set`, `_mtlk_coc_set_antennas`, `wave_radio_antenna_set`, `wave_hw_cdb_antenna_cfg_req`, `mtlk_hw_send_hdk_antennas_config`, `core_cfg_set_tx_power_limit`, `_mtlk_core_set_tx_power_limit_offset`.
+
+## 15. Verified UART `J1` pinout & `B1` U-Boot register diff
+
+Location: bottom edge of front PCB (`10049638 V1.0`), between inductors `100` (left) and `4R7`/`L72` (right), ~1 cm right of `TP5` (`3V3`) and `TP31` (`GND`). Parameters: **`115200 8N1`**, **`3.3 V` TTL only**.
+
+| Pin | Pad | Function (i29 `J1`) | Pico 2 (`debugprobe`) wire |
+| :---: | --- | --- | --- |
+| **1** | **Square** (near `100` / `C292`) | **`3.3 V`** (linked to `TP5`) | **Leave empty** |
+| **2** | Round (middle) | **`TX`** (i29 → PC) | **Yellow** (`GP5`, `UART1 RX`, pin 7) |
+| **3** | Round (middle) | **`RX`** (PC → i29) | **Blue** (`GP4`, `UART1 TX`, pin 6) |
+| **4** | Round (next to `J1` label) | **`GND`** (linked to `TP31`) | **Green** (`GND`, pin 3) |
+
+Confirmed live at `GRX500 #` prompt (`U-Boot 2016.07-INTEL-v-3.1.177`, flash **Winbond `W25Q128BV`** `manuf ef / jedec 4018`, internal PHY FW **`0x8548`**):
+
+| Register | Address | Under U-Boot (`md.l`) | Under Tenda Linux (`4.9.206`) | Note |
+| --- | --- | :---: | :---: | --- |
+| `PINMUX_32_MDIO_R` | `0x16c80100` | **`0x00000000`** | **`0x00000001`** | **N1 proven:** U-Boot does NOT enable pin 32 (`LAN0`) |
+| `PINMUX_33_MDIO_R` | `0x16c80104` | **`0x00000000`** | **`0x00000001`** | **N1 proven:** U-Boot does NOT enable pin 33 (`LAN0`) |
+| `PINMUX_42_MDIO_UBOOT` | `0x16c80128` | **`0x00000001`** | **`0x00000000`** | Enabled by U-Boot for `LAN1`, cleared by Tenda Linux |
+| `PINMUX_43_MDIO_UBOOT` | `0x16c8012c` | **`0x00000001`** | **`0x00000000`** | Enabled by U-Boot for `LAN1`, cleared by Tenda Linux |
+| `CGU_GATES_1` | `0x16200120` | `0x1ef27fe4` | `0x1ef27fe4` | Identical (clocks already enabled by U-Boot) |
+| `CGU_GATES_2` | `0x16200130` | `0x02020002` | `0x02020002` | Identical |
+| `GIC_SH_CONFIG` | `0x12320000` | `0x081f0003` | `0x081f0003` | Identical |
+| `MPS_CHIPID` | `0x1f107344` | `0x20020713` | `0x20020713` | Identical |
+
+## 16. First real Linux `6.12.112` / OpenWrt `25.12.6` RAM boot on i29 V1.0 (2026-12-20)
+
+Zero flash writes (read-only RAM image `i29-ram.bin`, `5,970,862 B`, CI run `50616925818`, commit `1339c04`, SHA-256 `2becc735ed8b9146de6c9ed08993c41b6a551812a301d720cea2ea59277cd761`).
+
+- **TFTP transfer (`GRX500-Switch`, `LAN1`)**: `998 KiB/s`, `5,970,862 B` (`done`).
+- **Kernel & SMP**: `Linux version 6.12.112` (`OpenWrt 25.12.6 r33311-981c978eff`, GCC `14.3.0`), **`4/4` CPUs UP** (`gptc_clockevent_0..3` ticking on CPUs 0–3).
+- **Console & SSH**: `root@OpenWrt:~#` on `J1` (`115200 8N1`); **`SSH root@192.168.2.1` OK** on first try.
+- **Ethernet (`lan1`)**: `up`, **`1000 Mbps`**, `ping 192.168.2.1` → `0.0%` loss (`0.845 / 1.384 / 1.695 ms`). `lan0` `down` (no cable / `N1` pinmux check next).
+- **Services & UI**: `rpcd`, `dropbear`, `uhttpd`, `i29prod` running; `ubus` exposes `i29pro`, `i29prod`, `ax50.hwmon`, `hostapd`, `wpa_supplicant`; **`http://192.168.2.1/pro/` → HTTP `200` in `14.8 ms`**.
+- **SPI NOR flash (`W25Q128BV`, bit-exact SHA-256 match vs `4.9.206` backup)**:
+  - `uboot` (`mtd0ro`): `b73429de9a51c2d5dbfea75162a032ce4cccea0a2a8d67b6968c9ea463d32117` ✅
+  - `ubootconfigA` (`mtd1ro`): `d5c3617f5ea9844555579d465b6253f318baf250e764435d639f84a9d90bfb0c` ✅
+  - `ubootconfigB` (`mtd2ro`): `21523f5a6f296e61c8c6bdfa16540f3c82d98d0799f75fa69a42fda03eb0c258` ✅
+  - `calibration` (`mtd3ro`): `998486dd0f1b2521ea9fa6fc4ba0275bde16adaa25e37035e3611220b01a84e5` ✅
+- **Wave600 dual-PCI probe (without `i29-wifi.cpio`)**:
+  - `0000:01:00.0`: `Chip ID 0x0910`, `Rev 0x0009`, `gen6b`, `eFuse AFE` trimmed, **`LCPLL locked in 0 ms`**, **640 MHz Fast LCPLL (`Milestone 1 PASS`)**; stopped at missing `ap_ram_gen6b_wrx_600b_real_phy.bin` (expected before `i29-wifi.cpio` boot).
+  - `0000:03:00.0`: `AUX data endpoint parked (dual-PCI data port, no firmware)`.
+- **Memory & temperature**: `MemTotal 96,684 KiB`, `MemFree 62,676 KiB`, `MemAvailable 38,732 KiB`; `hwmon0` (`grx500`) **`53.0–56.1 °C`** (no radios up).
+- **Clean `dmesg`**: zero oops, zero panic, zero timeout; full `1,262`-line `i29-report` saved off-Git.
+
+## 17. First real Wave600 Wi-Fi 6 bring-up on Linux `6.12.112` (2026-12-20)
+
+Loaded `i29-ram.bin` + `i29-wifi.cpio` (`9` verified vendor firmware files, `1,866,752 B`, SHA-256 `efbb9529ea912c0de0d5d8b986990d45e297ac60a77c15bb7b29c8bfcff5d403`, kept off-Git) at `0xa5000000` (`rd_start=0x65000000 rd_size=0x1c7c00`):
+
+- **Milestone 1 PASS**: `LCPLL locked in 0 ms`, `640 MHz Fast LCPLL`.
+- **Milestone 2 PASS**: `FW_WLAN6.1.1.72_CAE_20201204_054229` staged (`ap_ram`, `tx_sender`, `host_interface_gen6b_dc_mode0`, `rx_handler`); ARC CPUs released (`LM0/LM1/UM = 0x6`); **CHI handshake `0xBEADFEED` verified**; Mailbox IPC on IRQ `38`.
+- **One gap spotted & verified live**: `wave600_wifi` stopped at `cal_wlan0.bin not found (-2)` (`research/kernel-6.12/port/apply.sh` patches `lib/preinit/15_extract_wifi_caldata.sh` for `tenda,i29`, so verify on the next boot why `cal_wlan0.bin` was missing when `wave600_wifi` probed at `t=17.8s`). After placing `cal_wlan0.bin` (`2,048 B`) in `/lib/firmware/` and running `rmmod wave600_wifi && modprobe wave600_wifi`:
+  - **PSDB**: `23` tables loaded and confirmed by firmware.
+  - **Milestone 4 PASS**: Radio 0 `20 MHz` + `40 MHz` RF calibration `status: 0x00000000`; Radio 1 `20 MHz` RF calibration completed successfully.
+  - **Both AP interfaces registered**:
+    - `phy#0`: **`wlan0`** (`type AP`, `txpower 20.00 dBm`, `2.4 GHz`)
+    - `phy#1`: **`wlan1`** (`type AP`, `txpower 23.00 dBm`, `5 GHz`)
+  - `0000:03:00.0`: `AUX data endpoint parked (dual-PCI data port, no firmware)`.
+  - Minor diagnostic note: `diag: GET_MAC_VERSION send failed: -122`.
+- **Live dual-band AP beacons (`uci` + `hostapd` + `country=FR`)**:
+  - **`i29-612-2g`** (`phy0-ap0`, ch `1`, `HE20`, `20.00 dBm`, antennas `0x05`) started cleanly and was visible on a phone.
+  - **`i29-612-5g`** (`phy1-ap0`, ch `36`, `HE80`, `23.00 dBm`, antennas `0x0a`) started cleanly and was visible on a phone.
+  - Non-blocking note: `Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122`.
+- **Real client connect attempt**: phone saw both SSIDs but could not join; shortly after, the RAM system **rebooted cleanly back to stock `4.9.206`** (via `panic=3`, zero flash damage). **Next step:** capture live UART (ideally with `i29-ram-debug.bin` / `KALLSYMS`) while tapping Connect on the phone to pinpoint the exact fault line (and/or test Plan B `i29-wifi-b.cpio`).
+- **Exact crash trace captured live on `J1` (2026-12-20 retry, `panic=10`, full log off-Git `uart_wifi_crash.log`)**:
+  ```text
+  [   89.423586] ==================== MIPS CM2 BUS ERROR ====================
+  [   89.428856] CPU0 epc=63bc670c badvaddr=60590000 is_fixup=0
+  [   89.453990] Data bus error, epc == 63bc670c, ra == 63bc66f0
+  [   89.459525] Oops[#1]:
+  [   89.461776] CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O       6.12.112 #0
+  [   89.524492] epc   : 63bc670c 0x63bc670c [wave600_wifi@5d409497+0x15000]
+  [   89.531059] ra    : 63bc66f0 0x63bc66f0 [wave600_wifi@5d409497+0x15000]
+  [   89.541772] Cause : 1080001c (ExcCode 07)
+  [   89.733322] Code: 3c034000  00622021  8c840030 <7c840640> 108001cb  00008825  24630048  00431021  90440001
+  [   89.749053] Kernel panic - not syncing: Fatal exception in interrupt
+  ```
+  - **Root cause clue**: `ExcCode 07` (**Data Bus Error**) in **interrupt context** inside **`wave600_wifi`** (`lw $a0, 0x30($a0)` followed by `ext $a0, $a0, 25, 1` / `if (val & BIT(25))`).
+  - **Also confirmed**: `mtd4.bin` (`calibration`) **does** contain `wlanconfig.gz` at root — check why `/lib/preinit/15_extract_wifi_caldata.sh` skipped creating `/lib/firmware/cal_wlan0.bin` at boot (`dd bs=64k count=4` / `tar -xzf` in preinit).
+
+
+
