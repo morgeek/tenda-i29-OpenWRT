@@ -38,6 +38,8 @@ SQSH_MAGIC = b"hsqs"
 ORDER_PATTERN = bytes.fromhex("0200000001064010")
 TENDA_POLY = 0xebb480e0
 ROOTFS_PART_SIZE = 12 * 1024 * 1024
+# Stock kernel mtdsplit puts rootfs_data at a FIXED rootfs+0xA00000 (3 MiB), independent of SquashFS size
+# (docs/FLASH_LAYOUT_AND_UBOOT_NOTES.md section 5.1) -> hard SquashFS ceiling = 0xA00000 (10 MiB).
 MIN_OVERLAY_MARGIN = 2 * 1024 * 1024
 
 PURGE_PATHS = [
@@ -212,7 +214,7 @@ def analyze(in_path, repo_root):
     est_saved_xz = int(purged_bytes * 0.35)
     est_added_xz = int(added_bytes * 0.42)
     est_sqsh = orig_sqsh - est_saved_xz + est_added_xz
-    est_overlay_free = ROOTFS_PART_SIZE - est_sqsh
+    est_sqsh_headroom = ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN - est_sqsh
 
     print(f"=== Static Pro Firmware Analysis ({os.path.basename(in_path)}) ===")
     print(f"  Input total size      : {len(raw):,} B (SquashFS: {orig_sqsh:,} B)")
@@ -221,7 +223,7 @@ def analyze(in_path, repo_root):
     print(f"  Embedded Pro+LuCI     : {len(ipks)} .ipks ({ipk_compressed:,} B) + {len(i29_files)} i29-pro files = {added_bytes:,} B uncompressed")
     print(f"  Net uncompressed delta: {added_bytes - purged_bytes:+,} B")
     print(f"  Est. SquashFS XZ      : ~{est_sqsh:,} B ({est_sqsh/1024/1024:.2f} MiB)")
-    print(f"  Est. /overlay free    : ~{est_overlay_free:,} B ({est_overlay_free/1024/1024:.2f} MiB out of 12.00 MiB rootfs)")
+    print(f"  Est. SquashFS headroom: ~{est_sqsh_headroom:,} B ({est_sqsh_headroom/1024/1024:.2f} MiB before fixed rootfs_data @0xD00000; /overlay = 3 MiB)")
     print("\nNote: full .bin image packing requires Linux `unsquashfs` + `mksquashfs` (run `--build IN.bin OUT.bin`).")
 
 
@@ -601,7 +603,7 @@ def build(in_path, out_path, repo_root, root_pw, keep_telnet=False, i29prod_bin=
 
         out_bytes = bytes(hdr) + payload
         open(out_path, "wb").write(out_bytes)
-        print(f"SUCCESS: wrote {out_path} ({len(out_bytes):,} B, SquashFS {len(sq_bytes):,} B, free /overlay {ROOTFS_PART_SIZE - len(sq_bytes):,} B, sha256={hashlib.sha256(out_bytes).hexdigest()})")
+        print(f"SUCCESS: wrote {out_path} ({len(out_bytes):,} B, SquashFS {len(sq_bytes):,} B, SquashFS headroom {ROOTFS_PART_SIZE - MIN_OVERLAY_MARGIN - len(sq_bytes):,} B (/overlay fixed 3 MiB), sha256={hashlib.sha256(out_bytes).hexdigest()})")
 
 
 def main():
