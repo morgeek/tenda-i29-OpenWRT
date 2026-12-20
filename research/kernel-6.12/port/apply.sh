@@ -103,6 +103,8 @@ sed -i '/^xrx500_setup_macs/,$ s/^\tesac$/\ttenda,i29|tenda,i29-guard)\n\t\tlabe
 cal=$bf/lib/preinit/15_extract_wifi_caldata.sh
 sed -i 's/^\ttplink,archer-ax50-v1)$/\ttplink,archer-ax50-v1|tenda,i29|tenda,i29-guard)/' "$cal"
 grep -q '^\. /lib/functions\.sh$' "$cal" || sed -i 's|^\. /lib/functions/system\.sh$|. /lib/functions.sh\n. /lib/functions/system.sh|' "$cal"
+# initramfs RAM boots skip preinit_mount_root; run in preinit_main so cal_wlan0.bin auto-extracts on both RAM and flash boots.
+sed -i 's/boot_hook_add preinit_mount_root extract_wifi_caldata/boot_hook_add preinit_main extract_wifi_caldata/' "$cal"
 grep -q 'tenda,i29-guard)$' "$cal" || fail "15_extract_wifi_caldata.sh: the i29 case did not apply"
 
 # sysupgrade: the port has no platform.sh for xrx500. Only the guard layout may be upgraded from Linux.
