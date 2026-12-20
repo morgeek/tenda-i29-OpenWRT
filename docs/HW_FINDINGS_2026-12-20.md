@@ -262,3 +262,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 
 
 
+
+- **Condition `#7` (`LAN0` PoE + `LAN1` + flash) PASS (2026-12-20):**
+  - `lan0` (`phy1`, `0xd565a409`, `phy/rgmii`): `ip link set lan0 up` → **`Link is Up - 1Gbps/Full - flow control rx/tx`**, `carrier=1`, `rx=69`, `tx=7` (**no `N1` pinmux patch required!**).
+  - Reason `lan0` was down at boot: `/etc/config/network` only had `list ports 'lan1'` (missing `lan0`).
