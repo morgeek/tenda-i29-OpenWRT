@@ -277,4 +277,33 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 
 - **Condition `#7` (`LAN0` PoE + `LAN1` + flash) PASS (2026-12-20):**
   - `lan0` (`phy1`, `0xd565a409`, `phy/rgmii`): `ip link set lan0 up` → **`Link is Up - 1Gbps/Full - flow control rx/tx`**, `carrier=1`, `rx=69`, `tx=7` (**no `N1` pinmux patch required!**).
-  - Reason `lan0` was down at boot: `/etc/config/network` only had `list ports 'lan1'` (missing `lan0`).
+  - Reason `lan0` was down at boot: `tenda,i29` (RAM image) intentionally omits `lan0` from `br-lan`; `tenda,i29-guard` already configures `ucidef_set_interface_lan "lan0 lan1" "dhcp"`.
+
+## 19. Live PR #57 (`wave600_wifi`), Plan B (`mtlk` `7.2.300`) & `dc_diag` Root-Cause Findings (2026-12-20)
+
+- **PR #57 (`fix/wave600-rx-dbe`, run `50638382194`, `9/9` CI green, merged `b9042a0`) verified live on hardware:**
+  - `i29-ram.bin` SHA-256: `3878b647e850b6245049f1428b7b54ce6c86c46289f90c323925cc1a3d8be76f`.
+  - **DBE panic eliminated:** zero crash, zero panic, zero `RX: invalid` warnings across 4 full phone auth/assoc cycles on both `i29-612-2g` (`ch 1`, `20 MHz`, `20 dBm`) and `i29-612-5g` (`ch 36`, `80 MHz`, `23 dBm`), signal `-34 dBm`.
+  - `hostapd` logged `AP-STA-CONNECTED` cleanly on both `phy0-ap0` and `phy1-ap0`; phone dropped after ~18 s due to no DHCP reply (`dnsmasq` saw zero `DHCPDISCOVER`).
+- **`15_extract_wifi_caldata.sh` second bug found live (affects both Plan A and Plan B on `initramfs`):**
+  - `. /lib/functions.sh` (PR #57) is present, and manual extraction from `/dev/mtd3` (`wlanconfig.gz` → `/lib/firmware/cal_wlan0.bin`, `2048 B`) succeeds cleanly.
+  - However, line 29 hooks `preinit_mount_root`, which OpenWrt skips during `initramfs` RAM boots. Fixed to `preinit_main` in `research/kernel-6.12/port/apply.sh`.
+- **Plan B (`mtlk` / MaxLinear `wlan_7.2.300@r1044+a+233+a+37-78e07d`) tested live on hardware:**
+  - `i29-wifi-b.cpio` built on Proxmox `LXC 110` (`4,994,560 B`, SHA-256 `945706272899c8f499935d7053c7a29972139d0ea469802edbd922bd02492893`).
+  - Passed PCIe `0x0910` (`DUAL PCI mode`), `cal_wlan0.bin`, `PSD.bin`, `ProgModel`, and created `wlan0` and `wlan2`.
+  - **Failed at `data_path_init` (`MSG id = 0x0407`, `size = 92`):**
+    - `mtlkE(_rcvry_process_mac_code:2830): CID-00: MAC event: From FW_CORE0: FW Error Code: [GroupID: 74, FileID: 2, Line: 57], TS 0x66445`
+    - `mtlkE(_mtlk_mmb_data_path_init:6461): Error initializing data path parameters, res = -4 status=0`
+- **Plan A (`wave600_wifi` `gen6b`) `dc_diag` smoking-gun findings (both RX and TX):**
+  - Bridge state is clean: `phy0-ap0`, `phy1-ap0`, and `lan1` all `carrier=1`, `operstate=up`, `forwarding`, `dp_ready=1`, `stuck=0`.
+  - **RX routing / PMAC offset bug (`grx500-datapath.c:1450–1485`):**
+    - During a live phone transition from `5 GHz` → `2.4 GHz`, `phy0-ap0 rx` stayed **`0`** while **`phy1-ap0 rx` incremented `15 → 18 → 20`**, matching **`dc_rx_read = 15 → 18 → 20`**.
+    - `brctl showmacs br-lan` never learned the phone's MAC on either port 2 (`phy0-ap0`) or port 3 (`phy1-ap0`).
+    - Proves `get_subif()` never matched `eh->h_source` and every RX frame fell back to `slot = sppid & 1 = 1` (`phy1-ap0`). Indicates a `GRX500_PMAC_SIZE` (8 B) / `sppid` offset mismatch for `gen6b` RX exceptions.
+  - **TX consumer stall (`tx_in` / `tx_out`):**
+    - `bar0=0xb8000000 dp_ready=1 stats rx=0 tx=8 tx_done=0 tx_drop=0 dc_rx_read=29`
+    - `tx  in=00000002 in_st=00000000 out=00000000 out_st=00000000 be_in=00000000 be_out=00000000`
+    - `dcdp active=1 ep=8 pid=0 tmu_port=4 q=36 umt=0 dma_cid=7 tx_in=0x1e7d4100 tx_out=0x1e7d4080 rx_out=0x23c78000`
+    - `tx_in[00..07]` populated (`00000900`/`00000800`, `dw3=0x3100xxxx`), while `tx_out` and `tx_done` remained `0`.
+  - **Decision:** keep `6.12.112` off flash tonight (`9/13` gate; `#8` remains open). Next step is a targeted diagnostic/fix patch for `grx500-datapath.c` RX PMAC/`sppid` and `tx_in` doorbell (`umt=0`).
+
