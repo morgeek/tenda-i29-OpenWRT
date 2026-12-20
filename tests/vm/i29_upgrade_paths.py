@@ -279,7 +279,7 @@ def main612(d):
     shutil.copy(os.path.join(d, "pro612.flash"), disk)
     with open(disk, "rb") as fh:
         parts = layout612(fh.read())
-    m = v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), more=" i29.boot=main")
+    m = v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), more=" i29.boot=main", net="192.168.1")
 
     def start(what):
         m.start(cpu=os.environ.get("CPU612", "74Kf"))
