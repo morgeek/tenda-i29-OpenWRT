@@ -26,7 +26,7 @@ define Device/tenda_i29
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | \
 	check-size | append-metadata
-  DEVICE_PACKAGES := kmod-wave600-wifi wifi-scripts wpad-mbedtls iw wireless-regdb kmod-nft-offload kmod-nft-bridge kmod-grx500-hwmon usteer i29-pro i29-mqttd i29-acme iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-crypto-cmac
+  DEVICE_PACKAGES := kmod-wave600-wifi wifi-scripts wpad-mbedtls iw wireless-regdb kmod-nft-offload kmod-nft-bridge kmod-grx500-hwmon usteer i29-pro i29-mqttd iperf3 tc-tiny kmod-sched-cake kmod-sched-pie kmod-crypto-cmac
   SUPPORTED_DEVICES += tenda,i29
 endef
 TARGET_DEVICES += tenda_i29
