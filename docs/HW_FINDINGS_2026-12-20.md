@@ -214,5 +214,11 @@ Loaded `i29-ram.bin` + `i29-wifi.cpio` (`9` verified vendor firmware files, `1,8
     - `phy#1`: **`wlan1`** (`type AP`, `txpower 23.00 dBm`, `5 GHz`)
   - `0000:03:00.0`: `AUX data endpoint parked (dual-PCI data port, no firmware)`.
   - Minor diagnostic note: `diag: GET_MAC_VERSION send failed: -122`.
+- **Live dual-band AP beacons (`uci` + `hostapd` + `country=FR`)**:
+  - **`i29-612-2g`** (`phy0-ap0`, ch `1`, `HE20`, `20.00 dBm`, antennas `0x05`) started cleanly and was visible on a phone.
+  - **`i29-612-5g`** (`phy1-ap0`, ch `36`, `HE80`, `23.00 dBm`, antennas `0x0a`) started cleanly and was visible on a phone.
+  - Non-blocking note: `Radio 1 HE_MU_OPERATION (0x047A) enable=1 failed: -122`.
+- **Real client connect attempt**: phone saw both SSIDs but could not join; shortly after, the RAM system **rebooted cleanly back to stock `4.9.206`** (via `panic=3`, zero flash damage). **Next step:** capture live UART (ideally with `i29-ram-debug.bin` / `KALLSYMS`) while tapping Connect on the phone to pinpoint the exact fault line (and/or test Plan B `i29-wifi-b.cpio`).
+
 
 
