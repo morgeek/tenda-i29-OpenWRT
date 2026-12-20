@@ -63,7 +63,7 @@ None of these explains a kernel that does not start. Think of them if something 
 
 | Point | What we know |
 |---|---|
-| `ltq_swreset` | A driver inside Tenda's kernel, tied to pin 19 of GPIO bank 0. What it does on this board is unknown. Nothing here |
+| `ltq_swreset` | **Resolved 2026-12-20 ([findings](HW_FINDINGS_2026-12-20.md#2-ltq_swreset-resolved-unbound-leftover-dt-node)):** unbound leftover DT node (`no driver` symlink, absent from `/proc/kallsyms`) in Tenda's `4.9.206` kernel. Nothing to port |
 | `wifi_disable_0`, `_1`, `_2` | Three outputs of Tenda's light controller, held at 0. Probably wired to nothing on the i29. If a radio never answers, look here |
 | `phy-mode` | `rgmii` for LAN0 and `gmii` for LAN1 here, `rgmii` for both at Tenda, although both PHYs are inside the chip |
 | PCIe PHY, `intel,phy-mode = 5` | At Tenda only. The port sets the PHY up by itself, and works so on the AX50 |
