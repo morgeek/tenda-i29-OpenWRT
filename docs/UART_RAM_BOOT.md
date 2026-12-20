@@ -169,7 +169,7 @@ Wi-Fi, LAN1 only ([K6_SECOND_KERNEL.md](K6_SECOND_KERNEL.md)). Copy it as `~/i29
 
 <!-- emu:k6 -->
 ```uboot
-# tftpboot 0x84000000 i29-k6.bin
+# tftp 0x84000000 i29-k6.bin
 # setenv bootargs console=ttyLTQ0,115200 earlycon ethaddr=${ethaddr} mem=128M@512M panic=3 i29.why=network
 # bootm 0x84000000
 ```
@@ -241,7 +241,7 @@ Only once the first start works. It tells whether a frozen 6.12 restarts by itse
 ```sh
 dmesg | grep grx500-wdt            # "on: the SoC restarts after about 10 s without a sign of life"
 sleep 60; echo still here          # it must not restart a healthy system
-kill -STOP 1                       # freezes the process that feeds it
+ubus call system watchdog '{"stop":true}'  # stops petting /dev/watchdog (Linux ignores SIGSTOP on PID 1)
 ```
 
 Expected: the i29 restarts 30 to 45 s later, on its own, into Tenda's system. At the next 6.12 start, the log says `last reset: watchdog`.
@@ -261,7 +261,7 @@ cp …/rescue/rescue-ram.bin ~/i29-tftp/i29-rescue.bin
 
 <!-- emu:rescue -->
 ```uboot
-# tftpboot 0x84000000 i29-rescue.bin
+# tftp 0x84000000 i29-rescue.bin
 # setenv bootargs console=ttyLTQ0,115200 ethaddr=${ethaddr} mem=128M@512M panic=3 i29.why=network
 # bootm 0x84000000
 ```

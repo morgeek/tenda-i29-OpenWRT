@@ -11,16 +11,13 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
-## Start here (lead, 2026-12-18)
+## Start here (lead, 2026-12-20)
 
-**The plan:** [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), in what order, what to do with each result, and what helps most.
+**Current state:** `J1` UART is verified bidirectionally, Linux `6.12.112` / OpenWrt `25.12.6` boots from RAM, **G2 holds**, and the First Flash Gate is at **`9/13` validated** (`#1–#5, #7, #9–#11` PASS; see [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) and **Issue #55**).
 
-**Read [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md).** It gives the state of `fix/audit-p0`, the order of the bench session of 19-20 December, what to watch for in the first start of Linux 6.12 from RAM, and the tasks left without the router.
-
-- **Agent at the router, while the serial console is not found:** only [`NO_UART_TESTS.md`](NO_UART_TESTS.md), tests that a restart undoes.
-- **Agent at the router:** read §0 of the handoff first: the 6.12 images older than `e4168e4` are not to be used, and those older than `5db64c1` have no working Wi-Fi. Then backup, bench tests, T15. The start from RAM only after a readable serial log, with the maintainer. Ask before anything that writes. Never hold the reset button 8 s.
-- **Agents without the router:** T42 is done (lead, 2026-12-18). A second reader for [`DTS_REVIEW.md`](DTS_REVIEW.md), or for patch 0005 and the start checks of `iwlwav/vm/wave600b.c`, is welcome. Nobody else touches the router.
-- Base every branch on `fix/audit-p0`, at its latest commit. Never push to it, nor to `main`.
+- **Active PRs (`fix/audit-p0`):** **PR #57** (`wave600_dma.c` DBE guard + `. /lib/functions.sh` caldata fix), **PR #59** (`fw-upload`, minified `/pro/`, `i29-acme`, `iperf3`, `tc-tiny`, `CAKE`/`PIE`), **PR #60** (`9/13` gate, `ROADMAP.md`, `UART_RAM_BOOT.md` fixes, `OPENWRT_STATUS_2026-12-20.md`).
+- **Next hardware step:** boot PR #57's `i29-ram.bin` with `i29-wifi.cpio` and verify both Wi-Fi bands with a phone (`#8`).
+- **Agents without the router:** review `wave600_dma.c` RX descriptor handling and the `LAN1` TCP gap (`44.7 Mbps` vs `88.1 Mbps` on `4.9.206`). Nobody touches the router or pushes to `main` / `fix/audit-p0`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
 

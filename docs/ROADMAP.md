@@ -1,6 +1,6 @@
 # Roadmap — Tenda i29 V1.0 OpenWrt Pro
 
-Open work only, maintained by the lead agent. State: **2026-12-18**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
+Open work only, maintained by the lead agent. State: **2026-12-20**. Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
 ## Ultimate goal
 
@@ -8,19 +8,19 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 
 **Order of the steps and what to do with each result: [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md).**
 
-### Distance to the goal (2026-12-18)
+### Distance to the goal (2026-12-20)
 
 | The final `.bin` needs | Today | Missing | Router needed? |
 |---|---|---|---|
-| Linux 6.x that boots on the i29 | 6.12 image with an i29 device tree builds in CI. The start from RAM over a serial console is written and rehearsed in the real U-Boot, emulated ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)); that image cannot write the flash | First boot. Needs a readable serial line (bench session of 19-20 December) | Yes |
-| A kernel U-Boot can load | **Solved off-device:** 1,878,554 B, 218,598 B under the 2 MiB limit. The real U-Boot loads it from flash in the emulator | — | No |
-| Wi-Fi 6 on both bands | Two drivers: ours (`gen6b` patches 0001-0004, in the image) and MaxLinear's (plan B, built by the CI for a start from RAM). Both run the whole system on a simulated i29 chip: 4 networks, a client on each ([results](WIFI_DRIVERS_VM_2026-12-18.md)); four faults found that way and fixed | Bring-up on the real chip (about 3 weeks estimated). The stock driver serves both bands from the first PCIe link's interrupt. Every firmware file the driver asks for is on the i29 | Yes |
+| Linux 6.x that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | 3× cold boots (`#6`), `< 100 °C` 1 h (`#12`) | Yes |
+| A kernel U-Boot can load | **Solved:** `<= 2 MiB`, loaded by real U-Boot both in emulator and on hardware (`tftp` + `bootm` / `run update_kernel`) | — | No |
+| Wi-Fi 6 on both bands | **Live bring-up almost done (2026-12-20):** Milestones `1/2/4 PASS`, `HE160` / `MCS 0–11`, `antenna 0x5↔0x1` & `0xa↔0x2`, beacons seen. Client-connect DBE (`wave600_dma.c:537–543`) + `cal_wlan0.bin` (`. /lib/functions.sh`) patched in PR #57 | Validate PR #57 in RAM with phone on both bands (`#8`) | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
-| Memory | The i29 has 128 MiB. Computed: about 94 MB left for programs and caches with 6.12, the switch and the Wi-Fi driver ([study §9](WAV600_GEN6B_STUDY.md#9-memory-and-the-two-pcie-links-2026-12-16)). The Wi-Fi driver wasted about 50 MB more: fixed by patch 0003 | Measure on the board | Yes |
-| Hardware acceleration | PAE NAT offload through nftables, built as modules | Throughput and session count compared with the stock PPA | Yes |
-| The `main` features on the new OS | **`/pro/` complete in the image**, with `i29prod` and band steering, except the LED meanings ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)). Tested on a real OpenWrt 25.12 user space and on simulated radios; stock answers unchanged | Proof on the board; LED meanings | Proof: yes |
-| CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Driver written and built (2026-12-18):** 800/600/150 MHz as stock, `/pro/` profiles applied at boot, CPU held at 150 MHz at 115 C as stock. Nothing changes at boot until a profile is chosen. Kernel +11 KB ([C0](FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612)) | Read the register on Tenda's system (bench §5.3), then switch speeds on 6.12 from RAM | Proof: yes |
-| A recovery path proven before the first flash (G2) | Listener proven by emulation. After the first install, a [boot guard and a rescue system](ANTIBRICK_DESIGN.md) take over: written with its installer, tested with the real U-Boot in an emulator, power cuts included | Live handshake, or an SPI clip backup | Yes |
+| Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations | Measure peak under Wi-Fi load | Yes |
+| Hardware acceleration | PAE NAT offload through `nftables` built as modules; `VLAN 802.1Q` + `nftables` OK. Local `LAN1` TCP is `44.7 Mbps` vs `88.1 Mbps` on `4.9.206` (HW crypto `EIP-97` absent) | Explain `LAN1` gap; benchmark real routed NAT offload | Yes |
+| The `main` features on the new OS | **`/pro/` live in RAM (`14.8 ms`, `getHealth 10/10`)**. Remaining parity gaps (`fw-upload`, minified `/pro/`, `i29-acme`, `iperf3`, `tc-tiny`, `CAKE`/`PIE`) staged in PR #59 | Merge PR #59 & verify on flash | Proof: yes |
+| CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` (`62.1 °C` idle) | — | No |
+| A recovery path proven before the first flash (G2) | **HELD (2026-12-20):** `#5 run update_kernel` (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` rebooted intact), `#9` rescue RAM (`read-only`, `dropbear` on `192.168.2.1`, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware | — | No |
 
 The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
 this list by itself: **work that needs no router should go first to the port of these features, then to the Wi-Fi gaps (clients per radio, channel switch, country change; see the
@@ -56,13 +56,13 @@ M2 (Node 24 actions pinned by SHA) is done.
 | Gate | State |
 |---|---|
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
-| **G2** recovery without UART | **Not held.** The U-Boot network listener is proven by static analysis and emulation only, full transfers and failures included. The sender is written ([`tools/tenda_restore.py`](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)), with a rehearsal that writes nothing. On the board on 2026-12-18: U-Boot answered on the LAN1 socket and the rehearsal of the factory file passed (5.2 s of 15, nothing written, [results](BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)). Missing: one real `write` of a known-good image. An SPI clip backup would settle the question on its own. |
+| **G2** recovery | **Held (2026-12-20).** `J1` UART verified bidirectionally, `#5 run update_kernel` executed live (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` booted intact), `#9` rescue RAM (`192.168.2.1`, read-only, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
-| **G4** hardware | Not started. Everything above the kernel was run on virtual machines ([`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md)). Ready: start from RAM with a serial console ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)), no flash write, for the main system and for the rescue system. The way through the U-Boot environment is impossible ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). |
+| **G4** hardware | **In progress (`9/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #9, #10, #11` PASS live on hardware. Remaining: `#8` (Wi-Fi 2-band client connect on PR #57), `#6` (3× cold boots), `#12` (`< 100 °C` 1 h), `#13` (single green CI commit). |
 
 The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
-Until G2 holds, **no kernel image is flashed** and the byte-identical kernel rule of [`AGENTS.md`](../AGENTS.md) stays in force.
+G2 now holds on hardware (`#5`, `#9`, `#10`). **Only condition `#8` (Wi-Fi client connect without crash) and `#6/#12/#13` still gate the first flash of `6.12`.**
 
 ## Features planned for the 6.12 image
 
@@ -70,7 +70,7 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 
 | Priority | Feature | Blocked by |
 |---|---|---|
-| **C0** | Keep CPU frequency scaling from the stock image (profiles `performance` / `balanced` / `eco` in `/pro/`) | **Written and built 2026-12-18**; proof on the board (the timers do not follow the CPU clock: no rescaling needed) |
+| **C0** | Keep CPU frequency scaling from the stock image (profiles `performance` / `balanced` / `eco` in `/pro/`) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` |
 | **1** | Fast roaming between access points: add 802.11r to the existing 802.11k/v | `wave600` passing FT and action frames to hostapd |
 | **2** | Isolated IoT network: own SSID, reaches only Home Assistant and the MQTT broker | Multi-SSID on the real chip; VLAN or bridge filtering choice |
 | **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | The MQTT spec written separately (2026-12-17) |
