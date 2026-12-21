@@ -47,7 +47,7 @@ jobs:
           git remote add origin "$PORT_REPO"
           git fetch -q --depth 1 origin "$PORT_SHA"
           git checkout -q FETCH_HEAD
-          git apply ../i29/research/kernel-6.12/wave600-gen6b/000*.patch
+          git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
 
       - name: Build the test kernel, hostapd and the userland
         run: docker build -t wave600-mock i29/research/kernel-6.12/wave600-gen6b/mock

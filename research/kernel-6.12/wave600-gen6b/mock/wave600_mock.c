@@ -481,13 +481,24 @@ int grx500_dcdp_register_radio(u32 ep, struct net_device *dev, u32 dst, u32 entr
 void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port) { }
 int grx500_dcdp_reset_port(struct grx500_dcdp_port *port) { return 0; }
 
+/*
+ * DW0 as the firmware reads it in DirectConnect mode (iwlwav ugw_8.4.2, mtlk_df_user.c, TX_DEV_SPEC_INFO_*): group flag
+ * in bit 13, VAP in 12:8, group index in 5:0 or station ID in 7:0. A group frame without the flag is unicast to a
+ * station for the firmware (0xff: none, so dropped: the broadcast blackout of the i29, patch 0010).
+ */
 int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif, struct sk_buff *skb)
 {
 	int radio = port->ep_id & 1;
-	u32 vap = subif >> 8, sid = subif & 0xff;
+	bool mcf = subif & BIT(13);
+	u32 vap = (subif >> 8) & 0x1f, sid = subif & 0xff;
 
-	ml_frame("DCTX", radio, vap, sid == 0xff ? "mc" : "sid", sid, skb->data, skb->len);
-	if (sid != 0xff && (!fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
+	ml_frame("DCTX", radio, vap, mcf ? "mc" : "sid", mcf ? (subif & 0x3f) : sid, skb->data, skb->len);
+	if (is_multicast_ether_addr(skb->data) && !mcf)
+		violation("group frame %pM sent without the group flag (DW0 %#06x): unicast to station %u for the firmware",
+			  skb->data, subif, sid);
+	else if (!is_multicast_ether_addr(skb->data) && mcf)
+		violation("unicast frame %pM sent with the group flag (DW0 %#06x)", skb->data, subif);
+	else if (!mcf && (!fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
 		violation("frame for station %u through VAP %d.%u", sid, radio, vap);
 	dev_consume_skb_any(skb);
 	return 0;

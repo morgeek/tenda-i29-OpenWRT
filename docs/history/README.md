@@ -1,12 +1,11 @@
 # History
 
-Documents that were true on their date and are no longer the way to work: plans, handoffs, session runbooks and
-results of 2026-12-14 to 2026-12-19, before the i29 ran Linux 6.12 (2026-12-20). Kept as they were, links updated.
-For the current state see [`../ROADMAP.md`](../ROADMAP.md), for the plan [`../PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md),
+Historical plans, handoffs, session records and completed task details are kept here with their original dates. Most records describe work before the i29 moved to Linux 6.12 on 2026-12-20. For the current state see [`../ROADMAP.md`](../ROADMAP.md), for the plan [`../PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md),
 for the 6.12 system on the board [`../HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS_2026-12-20.md). Index of all documents: [`../README.md`](../README.md).
 
 | Document | What it was |
 |---|---|
+| [`AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](AGENT_TASKBOARD_COMPLETED_2026-12-21.md) | Completed agent task rows and briefs moved out of the active queue |
 | [`PATH_TO_THE_GOAL_2026-12-17.md`](PATH_TO_THE_GOAL_2026-12-17.md) | The plan before the first start, with what to do after each answer of the board |
 | [`RISK_REDUCTION_PLAN.md`](RISK_REDUCTION_PLAN.md) | The plan of 2026-12-15, ranked by gain (already replaced by the plan of 2026-12-17) |
 | [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md), [`HANDOFF_2026-12-17.md`](HANDOFF_2026-12-17.md), [`HANDOFF_2026-12-18.md`](HANDOFF_2026-12-18.md) | Handoffs between agents, each replaced by the next one, then by the start section of the [task board](../AGENT_TASKBOARD.md) |

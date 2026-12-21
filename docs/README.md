@@ -1,9 +1,11 @@
 # Documents
 
-Index by role, 2026-12-21. The project's i29 runs Linux 6.12 installed behind a boot guard since 2026-12-20; branch `main`
-(Tenda's 4.9 system with the Pro stack) stays valid for other units. Rules for agents: [`../AGENTS.md`](../AGENTS.md);
-facts that win over everything else: [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md). Finished plans, handoffs and session
-records: [`history/`](history/README.md).
+Index by role, updated 2026-12-21. The bench i29 runs Linux 6.12 behind the boot guard; `main` remains the Linux 4.9
+reference for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
+[`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation results and blockers, and
+[`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the ordered work plan. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
+is authoritative for hardware facts. Contributor rules: [`../AGENTS.md`](../AGENTS.md). Historical plans, handoffs and
+session records: [`history/`](history/README.md).
 
 ## State and plan (one document each)
 

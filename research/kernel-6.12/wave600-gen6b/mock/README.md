@@ -16,7 +16,7 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
-# PORT = the OpenWrt port with the patches 000*.patch applied
+# PORT = the OpenWrt port with the patches 00*.patch applied
 F=/port/target/linux/lantiq/files
 docker run --rm -v "$PORT:/port:ro" -v "$PWD:/i29:ro" wave600-mock \
   sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh $F/drivers/net/wireless/intel/wave600 \

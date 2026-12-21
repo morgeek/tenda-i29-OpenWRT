@@ -1,0 +1,31 @@
+wifi: wave600: DC_MODE_0 stuck-IRQ diagnostic must not read a ring that is not there
+
+wave600_dma_poll() prints, once, the first eight words of the DirectConnect receive ring (rx_out) when an interrupt
+looks stuck with no work. It read them without checking the ring: rx_out.virt is NULL after the port is unregistered
+(grx500_dcdp_unregister_radio) and on the fake firmware, which has no ring. The CI caught the result now and then:
+"BUG: kernel NULL pointer dereference, address: 000000000000001c" in wave600_dma_poll() (descs[7]), in softirq, right
+after interfaces are deleted (docs/STABILITY_STATUS.md, D4). On the i29 the same reading can happen while a port is
+reset or removed (wifi reload, firmware recovery).
+
+Print zeros when the ring is missing or has fewer than two entries. Code of the port's driver, not of our patches.
+
+Proven: the fake firmware (mock/) ran the DirectConnect scenarios repeatedly; the crash, seen in 3 of 9 interface
+phases before, did not come back (see the commit adding this patch). Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index a11bf72..d45b912 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -979,7 +979,11 @@ static int wave600_dma_poll(struct napi_struct *napi, int budget)
+ 
+ 				if (work == 0 && stuck) {
+ 					if (dma->dc_irq_stuck == 0) {
+-						u32 *descs = (u32 *)wdev->dcdp_port->rx_out.virt;
++						/* The ring may be gone (unregistered, being reset, or none at all): print zeros then */
++						static const u32 no_ring[8];
++						const u32 *descs = (wdev->dcdp_port->rx_out.virt &&
++								    wdev->dcdp_port->rx_out.entries >= 2) ?
++								   (const u32 *)wdev->dcdp_port->rx_out.virt : no_ring;
+ 						const struct wave600_chi_ring *txc = &wdev->chi.basic.tx_ring;
+ 						const struct wave600_chi_ring *rxc = &wdev->chi.basic.rx_ring;
+ 

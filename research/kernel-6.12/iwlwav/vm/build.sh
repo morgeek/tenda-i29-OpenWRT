@@ -8,7 +8,7 @@
 #   malta-wifi.elf     the port's Linux 6.12 for QEMU's malta board, Wi-Fi as modules, without the debug checks
 #                      (rescue/config-malta-test, config-malta-systems, config-malta-wave, config-malta-release)
 #   A/                 plan A: cfg80211.ko of that kernel, wave600_wifi.ko (the port's sources, patched by the image
-#                      build with wave600-gen6b/000*.patch), no_switch.ko (stubs of the GRX500 switch)
+#                      build with wave600-gen6b/00*.patch), no_switch.ko (stubs of the GRX500 switch)
 #   B/                 plan B: MaxLinear's driver against that kernel (../build.sh), with the i29's register accessors
 #                      (not built with PLANS=A)
 #   kernel.release     to put the modules where the kernel looks for them

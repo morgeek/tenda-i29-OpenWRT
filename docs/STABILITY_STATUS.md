@@ -10,8 +10,9 @@ duration and log.
 
 **What runs on the router** (2026-12-21): the image of CI run `50650866680` (source: tag `i29-installed-2026-12-20` =
 `4528e58`, tree of PR #61, before PR #59), installed behind the boot guard on 2026-12-20, **plus** Wi-Fi modules with patches
-`0001`-`0009` and a diagnostic module (`dc_mcast_sid`) copied by hand, `beacon_prot=0` and TX power 20/23 dBm set by hand. So
-no result below is yet tied to one CI build: that is release criterion R13.
+`0001`-`0009` and a diagnostic module (`dc_mcast_sid`) copied by hand, `beacon_prot=0` and TX power 20/23 dBm set by hand.
+The installed system is therefore not an unchanged CI artifact; individual results below name the image or test used. R15 tracks
+the remaining requirement to install one CI build unchanged.
 
 ## Release acceptance gate (roadmap §5)
 
@@ -22,7 +23,7 @@ no result below is yet tied to one CI build: that is release criterion R13.
 | R3 | Recovery: failed boots lead to the rescue system, which restores | **HARDWARE TESTED** | 3 failed boots → rescue at `192.168.2.1` → `i29-flash` restored `main-i29.bin`, no serial console needed, 2026-12-20 ([HWF §20](HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)) | Reset button at power-on: not tested |
 | R4 | A software `reboot` always restarts | **CI PASS** (fix not on the router) | Hang seen after a Wi-Fi firmware recovery, PoE power cut needed ([HWF §22](HW_FINDINGS_2026-12-20.md#22-overnight-soak-directconnect-broadcastmulticast-blackout--reboot-hang-root-cause-2026-12-21)). Fix `d60fe62`: watchdog kept running through reboot; `soc/test_grx500_wdt.py` covers it | Next image on the router, then reboots after a forced recovery |
 | R5 | 24 h on each band, and both bands at once | **IN PROGRESS** | Both bands at once, **7 h 50**, 2.32 GB + 1.02 GB, 0 interface errors, 2026-12-21 ([HWF §22](HW_FINDINGS_2026-12-20.md#22-overnight-soak-directconnect-broadcastmulticast-blackout--reboot-hang-root-cause-2026-12-21)) | 24 h × 3, on one CI build |
-| R6 | WPA2 and WPA3 | **HARDWARE TESTED** (functional) | 2.4 GHz WPA2, 5 GHz WPA3 `sae-mixed` with MFP, real clients, 2026-12-20/21 ([HWF §21](HW_FINDINGS_2026-12-20.md#21-5-ghz-wpa3-sae-rejection-post-recovery-dcdpumt-blackout-and-dc-rx-activity-patch-0009)) | WPA3 needed `beacon_prot=0` (driver has no beacon key): in the image since `d60fe62`, not yet on the router. Rekey and reconnect counts not recorded |
+| R6 | WPA2 and WPA3 | **HARDWARE TESTED** (functional) | 2.4 GHz WPA2, 5 GHz WPA3 `sae-mixed` with MFP, real clients, 2026-12-20/21 ([HWF §21](HW_FINDINGS_2026-12-20.md#21-5-ghz-wpa3-sae-rejection-post-recovery-dcdpumt-blackout-and-dc-rx-activity-patch-0009)) | WPA3 needed `beacon_prot=0` (driver has no beacon key); this setting was applied manually on the router and is included in `d60fe62`, which is not yet installed there. Rekey and reconnect counts not recorded |
 | R7 | Up to 15 clients per radio | **IN PROGRESS** | 2.4 GHz: 14-15 clients; 5 GHz: 3-5 ([HWF §21-22](HW_FINDINGS_2026-12-20.md#21-5-ghz-wpa3-sae-rejection-post-recovery-dcdpumt-blackout-and-dc-rx-activity-patch-0009)) | 15 on 5 GHz. Driver limit: 32 stations per radio (`WAVE600_MAX_STATIONS`) |
 | R8 | 100 recovery or reconnect cycles | **IN PROGRESS** | About 11 Wi-Fi firmware recoveries seen, each about 4 s, data path back: 1 forced + 2 spontaneous (HWF §21), 8 spontaneous overnight (HWF §22) | A counted series of 100, and their cause (`APP_FATAL`, see D2) |
 | R9 | DHCP, DNS, VLAN, LAN/WAN, required packages | **IN PROGRESS** | VLAN 802.1Q + nftables: HARDWARE TESTED on RAM image `1339c04` ([HWF §18](HW_FINDINGS_2026-12-20.md#18-extended-live-612112-tests-crash-decode--parity-audit-2026-12-20)). The AP takes its address by DHCP. `iperf3`, `tc-tiny`, CAKE/PIE in the image since PR #59 (`1c9a0b7`): CI PASS, **not on the router** (installed tree is before PR #59) | **LAN/WAN: not applicable** (the i29 stays an access point, maintainer 2026-12-16): accepted limitation. Clients' DNS through the home router: not recorded |

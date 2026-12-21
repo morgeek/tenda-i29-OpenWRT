@@ -1,13 +1,13 @@
 # Agent Task Board — Parallel Work Without Disturbing the Lead Agent
 
-This board lets external agents (and humans) pick up self-contained tasks on this repository **in parallel** with the lead agent, without colliding with its work. Read [`AGENTS.md`](../AGENTS.md) and [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) first: their hardware invariants always win over anything here.
+This board is the queue for agent-sized tasks. Read [`AGENTS.md`](../AGENTS.md) for contributor rules and source-of-truth links, then [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) for hardware constraints. Current validation results live in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 ## Ultimate project objective
 
-The final deliverable is a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release while preserving the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The audit, maintenance, and dump-analysis tasks on this board are intermediate work; full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP.md`](ROADMAP.md) for the migration gates.
+The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration through the PAE. Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
 
-- **Lead agent** owns integration: `main`, the audit branch `fix/audit-p0` ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)), CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board.
-- **External agents** work only on their own `agent/*` branches and hand work back through draft PRs.
+- **Lead agent** owns integration on `fix/audit-p0`, CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board. Only the maintainer merges to `main`.
+- **External agents** work only on their own `agent/*` branches based on `fix/audit-p0` and hand work back through draft PRs.
 
 ---
 
@@ -15,19 +15,17 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 **Direction:** Linux 4.9 is legacy; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), its results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). New tasks serve its release gate.
 
-**Current state:** the i29 **runs Linux `6.12.112` installed behind the boot guard** since 2026-12-20, with Wi-Fi 6 on both bands and a 7 h 50 overnight soak at 83 °C ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §20-22). The guard's fallback to the rescue system and `i29-flash` restored a broken main system for real. First Flash Gate: **`10/13`** (open: 6, 12, 13; the installation itself was made at 9/13, see [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)). PRs #57 to #64 are merged.
+**Current state:** the bench i29 runs Linux `6.12.112` behind the boot guard. Its installed build and manual changes, the release-gate results, and open defects are recorded in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The ordered next steps are in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); maintainer milestones are in [`ROADMAP.md`](ROADMAP.md).
 
-- **Open on the board:** Wi-Fi firmware asserts (`APP_FATAL core=0 line=244`, recovered in about 4 s); broadcast and multicast not delivered to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing); `LAN1` TCP throughput (`44.7` vs `88.1 Mbps` on `4.9.206`).
-- **Fixed by the audit of 2026-12-21, waiting for the next image:** `reboot` hang (the watchdog was stopped before the reset, `soc/grx500_wdt.c`), `beacon_prot` off by default for the 6.12 driver (`wifi-scripts/i29.uc`; it was set by hand on the router), `/pro/` firmware flash (6.12 guard board only, image checked by `sysupgrade -T`, same SHA-256 flashed) and port-forward delete (redirects only).
-- **Agents without the router:** the `dc_mode0` group traffic (`wave600_dma_start_xmit()` sub-interface `0x00ff` vs `0x1FF`), tests for the 16 rpcd methods added on 2026-12-19/20 (none has a behaviour test). Nobody touches the router or pushes to `main` / `fix/audit-p0`.
+This board lists agent-sized work only. Tasks that require the physical router are marked; external agents do not assume hardware access. Historical completed task rows and briefs are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
 
-The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](history/HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
+Historical handoffs are indexed in [`history/README.md`](history/README.md).
 
 ## 1. Rules of Engagement (mandatory)
 
 1. **Never** commit or push to `main` or `fix/audit-p0` (such commits bypass review; two of the three made on 2026-12-14 broke CI), never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
-2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory. On the maintainer's machine, a worktree is prepared for the open agent task (T22) under `../i29-agents/T<NN>-<slug>/` (sibling of the main checkout), each on its local branch `agent/T<NN>-<slug>` based on `fix/audit-p0`: `cd` into **your task's** worktree and stay there. Run `git pull --rebase origin fix/audit-p0` (or `main` after PR #2 is merged) before starting. Never run `git checkout`/`switch` to another branch inside a worktree, and never touch `../tenda-i29-OpenWRT/` (lead checkout) or another task's worktree.
-3. **Base branch:** `fix/audit-p0` while PR #2 is open; `main` once PR #2 is merged. Rebase on the base branch before marking your PR ready (no merge commits from the base).
+2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory or another task's worktree. Keep your worktree on your own `agent/T<NN>-<slug>` branch based on `fix/audit-p0`. Never switch branches inside a task worktree.
+3. **Base branch:** `fix/audit-p0`. Rebase on it before marking your PR ready; do not merge `main` into the task branch.
 4. **Claiming a task = pushing a branch** named `agent/T<NN>-<short-slug>` and opening a **draft PR** titled `[T<NN>] <task title>` against the base branch. Check first that nobody claimed it:
    ```sh
    git ls-remote --heads origin 'agent/T<NN>-*'
@@ -82,41 +80,15 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-21.
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-21. Only unfinished tasks appear here; completed rows are in the archive linked above.
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](history/HARDWARE_SESSION_T15.md)) | device | M | **no longer possible on this i29**: it runs Linux 6.12 since 2026-12-20. Needs another i29 on Tenda's system, or the maintainer's decision for PR #2 |
+| T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](history/HARDWARE_SESSION_T15.md)) | device | M | **parked** (not possible on this i29): it runs Linux 6.12 since 2026-12-20. Needs another i29 on Tenda's system, or the maintainer's decision for PR #2 |
 | T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing): the group sub-interface of `wave600_dma_start_xmit()` (`0x00ff` vs `0x1FF`) | 6.12 driver | M | **open** ([HW_FINDINGS §22](HW_FINDINGS_2026-12-20.md)); the live try of `dc_mcast_sid` needs the router 🔌 |
 | T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
 | T57 | Several networks per radio and hardware offload (PAE, `flow_offloading_hw`) checked on the installed 6.12 system | device | S | **open**, 🔌 |
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
-| T16 | Refresh `VERIFIED_FACTS.md` for the 6.12 system now on the i29 | docs | S | lead only, **open** (the `J1` pinout was refreshed on 2026-12-21) |
-| T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **done** (2026-12-17): `RESULT: PASS`, both drivers keep the same values ([report](history/RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
-| T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
-| T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](STEERING_6.12.md). Simulated radios only, not the i29 |
-| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](history/FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
-| T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **done** 2026-12-17 and checked on the i29, merged (PR #29). Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](history/RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
-| T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
-| T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](history/RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
-| T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](history/DTS_REVIEW.md). Two faults found on the flash controller, fixed |
-| T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **done** 2026-12-17 by the agent at the router, merged (PR #31) |
-| T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
-| T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](history/PORT_COMPARISON_6.18.md). Three faults fixed |
-| T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](history/WIFI_DRIVERS_VM_2026-12-18.md)) |
-| T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **done** (lead, 2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, both drivers pass with synthetic files, green in CI on `d7c9bd1`, now a blocking step of the Research CI; the chip also checks the start sequence (W1): [below](#t43--the-simulated-wi-fi-chip-in-ci) |
-| T44 | CPU frequency on 6.12 (plan C0): driver, profiles, thermal limit | 6.12 | M | **done off-board** (lead, 2026-12-18): [C0](FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612). Proof on the i29: bench §5.3 (read-only), then from RAM 🔌 |
-| T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **done** (lead, 2026-12-18): table in [`WAV600_GEN6B_STUDY.md` §10](WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18), patch 0005, one risk to check on the first Wi-Fi start |
-| T45 | K1/K2/K4/N3: the 6.12 kernel's first steps on an emulated processor, from U-Boot's jump; the CPU state U-Boot leaves; DMA coherence and Tenda's command line | 6.12 / CI | M | **done** (lead, 2026-12-18): [`KERNEL_START_EMULATION.md`](KERNEL_START_EMULATION.md), `tools/emu_kernel_start.py`, a Research CI step. Reaches `calibrate_delay`; going further needs interrupts (QEMU board model) |
-| T46 | N7: the Ethernet switch at work on Tenda's system, read-only | device | S | **done** (2026-12-18, agent with network access, PR #36): [results](history/NO_UART_RESULTS_2026-12-18.md) |
-| T47 | Test 7: identification registers of the chip, read-only, for the emulator (`--ids`); S2: the console line by line | device / 6.12 | S | **script ready, S2 done** (2026-12-18): `tools/hwtest/soc_ids.sh`, [test 7](NO_UART_TESTS.md#test-7-identification-registers), [console table](UART_RAM_BOOT.md#the-console-line-by-line). Test 7 run on 2026-12-18 (15 reads, PR #36); the 21-read version (pins, gates) is still to run 🔌 |
-| T48 | K5/S4: debug RAM test image (names, hang detectors, serial SysRq, ramoops); K7: kernel version guard | 6.12 / CI | M | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/debug/`, CI step, [how to use it](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try). Not proven: that the RAM survives U-Boot's start after a restart (first try 🔌) |
-| T49 | K3 clock gates, N1 pins of the right switch, N6 PHY firmware | 6.12 | M | **done off-board** (lead, 2026-12-18): [table](KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6), patch `soc/996` (console clock never switched off), emulator checks the gates. N1 waits for test 7's pin values 🔌 |
-| T50 | S1: variant RAM test images, one device tree change each (N2, LAN1 `phy-mode`, timer 118) | 6.12 / CI | S | **done off-board** (lead, 2026-12-18): `research/kernel-6.12/variants/`, CI step, [symptom table](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try) |
-| T51 | S6: the bench sheet in French for the first RAM start | docs | S | **done** (lead, 2026-12-18): [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md); `tests/test_bench_sheet.py` keeps its commands equal to the emulated ones |
-| T52 | Temperature sensor channel; N5 addresses the Mac always finds | 6.12 | S | **done off-board** (lead, 2026-12-18): channel 0 as Tenda's `ltq_grx500_get_temp` ([why](history/NO_UART_RESULTS_2026-12-18.md#what-the-lead-did-with-these-results-2026-12-18)); rescue `net.sh`; RAM and main images by the hotplug script `30-i29-addresses` (2026-12-19; a netifd alias had broken plan B, see `HANDOFF_2026-12-18.md`) |
-| T54 | K6: a second kernel ready to try from RAM (FRITZ!Box 6.18 port) | 6.12 / CI | M | **done off-board** (lead, 2026-12-19): `research/kernel-6.12/k6/`, CI step, [`K6_SECOND_KERNEL.md`](K6_SECOND_KERNEL.md) |
-| T53 | LEDs and health alert on 6.12 as on main (rules, "find me", night, checks, webhook) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-2026-12-18-leds-checked-on-the-board-hwf-18), `tests/test_health612.py` |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -139,125 +111,20 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 
 ## 4. Task details
 
+Active task scope is listed in the queue above. Completed briefs are kept in the archive linked at the top of this board.
+
+
 ### T15 — Hardware validation 🔌 (human)
-**No longer possible on this i29** (it runs Linux 6.12 since 2026-12-20). Kept for an i29 still on Tenda's system.
-**Follow [`HARDWARE_SESSION_T15.md`](history/HARDWARE_SESSION_T15.md)**: it orders the items below and says when to stop. The lists stay here to be ticked from its report.
-
-Everything below is CI-green but has **never been installed on the router**. Run `sh /tmp/pro/tools/verify_on_device.sh`, paste its report in PR #2, then go through:
-
-**RAM trial of 2026-12-16** ([report](history/RAM_TRIAL_2026-12-16.md)): in RAM only, it covered the `/overlay` backup with its SHA-256, the `i29acme 1.1.2` and `ubus_rpc_session` report lines, `uclient-fetch` with the new `ca-bundle`, and in part the web stack, `startIperf3`, `busybox` and failsafe items (failsafe files listed only). The boxes stay unticked until the real install; everything else below is untested.
-
-**Before anything is installed (read-only, no flash write)**
-- [ ] `deploy_pro_stack.sh … --check` passes on the router (2026-12-16 with `overlay_guard.sh` at 140 %: base 821 KiB needed, 1,124 KiB free; install **without** `--with-optional`, see [`OVERLAY_SPACE_2026-12-16.md`](history/OVERLAY_SPACE_2026-12-16.md))
-- [ ] `cat /lib/preinit/*failsafe* /etc/rc.button/failsafe; type system; ls -l $(which system firstboot)`: tells whether failsafe gives any access without a serial cable, and what the reset press really does (answered 2026-12-16: < 3 s LED toggle, 8 s factory reset, failsafe hook disabled; [ANTIBRICK_READONLY](ANTIBRICK_READONLY_2026-12-16.md))
-- [ ] `/overlay` backup copied to the PC and its SHA-256 computed there ([procedure](PRO_STACK_AND_DEPLOYMENT.md#upgrading-a-router-that-already-runs-i29-pro))
-
-**Audit fixes (PR #2)**
-- [ ] 2FA on: a second browser session is sent back to login on any admin action
-- [ ] Restore a normal backup made by `createBackup`
-- [ ] Report shows `i29acme 1.1.2` and `client-supplied ubus_rpc_session is rejected`
-- [ ] `i29acme cert-info` starts, and a staging renewal succeeds
-- [ ] Fleet (only with a second i29): a peer added with its pin is ONLINE; with another pin it shows PIN MISMATCH
-- [ ] `network restart`, then NDR counters move again; `/pro/` stays responsive while `iw` is slow
-- [ ] `startIperf3` + a client test; the server exits after 5 min idle
-- [ ] Re-run `deploy_pro_stack.sh` on a hardened box: `PasswordAuth` stays `off`, `*-opkg` files appear
-- [ ] After `harden_pro.sh`: SSH works from the LAN (`br-lan`), refused from a guest SSID
-
-**After the real install (each step needs the maintainer's go-ahead)**
-- [ ] `verify_on_device.sh` report pasted in PR #2 (RAM trial gave 30 OK / 0 KO)
-- [ ] One reboot: everything comes back alone (SSH, `/pro/`, both radios, i29prod); `/overlay` still matches the post-install listing
-
-**M6 packages committed in `packages/`**
-- [ ] Web stack (uhttpd, rpcd, libraries): LuCI login, `/pro/`, 2FA, Wi-Fi pages
-- [ ] `ca-bundle` 20261203: `uclient-fetch -O /dev/null https://letsencrypt.org/` succeeds **without** `--no-check-certificate`
-
-**M6 packages built in CI only** (install from the workflow artifacts, after the two lists above)
-- [ ] `overlay_guard.sh check <repo> <artifacts-dir>` passes **with these packages counted** (2026-12-16: the full set with `busybox` does not fit, see [`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md) §4)
-- [ ] `busybox` 1.37.0: DHCP client, cron, NTP, telnet, every Pro script
-- [ ] `zlib` 1.3.2 and `libnl` 3.12.0: both radios up, stations listed, band steering, PPA counters moving
+Parked: this task needs another i29 still running Tenda Linux 4.9 or a maintainer decision. The bench unit now runs Linux 6.12. The previous runbook remains in [`history/HARDWARE_SESSION_T15.md`](history/HARDWARE_SESSION_T15.md).
 
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
-Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA, new web stack, overlay use) after T15.
+Done 2026-12-21: the 6.12 system and verified J1 status are recorded in [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) (commits `cd8b667` and `1570565`). Current validation results remain in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 ### T43 — The simulated Wi-Fi chip in CI
-
-**Goal:** make the runs of [`WIFI_DRIVERS_VM_2026-12-18.md`](history/WIFI_DRIVERS_VM_2026-12-18.md) a job of the Research workflow, after the image build: QEMU 8.2 with
-`research/kernel-6.12/iwlwav/vm/wave600b.c`, the Malta test kernel, both drivers, the root of the RAM image, the scenario of the README (§ "The virtual machine, by hand").
-**Deliver:** the job and its script; it fails on any `BAD` in `wave.log`, any kernel warning, or fewer than 4 networks joined, for each driver. No vendor file:
-dummy firmware with the right names; `PSD.bin` and `ProgModel` are not needed if the job skips the antenna tables (say how).
-
-### T42 — Corrections of `wave600_wifi` elsewhere (done 2026-12-18)
-
-**Goal:** profit from the tests of others. List what [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) changed in `wave600_wifi` since the commit we use: what, why, and whether it applies to `gen6b`. **Deliver** a table in `docs/WAV600_GEN6B_STUDY.md`, and as patches those that apply, with the mock tests of `wave600-gen6b/mock` still green.
-
-### Done tasks
-
-Their details, kept for the record; the outcome is in the table of §3.
-
-### T25 — Calibration file through the real parsers
-- **Done:** [`tools/wav600_cal_check/check.py`](../tools/wav600_cal_check/check.py) compiles on a PC the parser of `wave600_wifi` (the 6.12 driver the i29 would run) and the one of MaxLinear's driver, and compares
-  what they keep. 11 synthetic cases pass. The factory fallback `cal_wlan0.bin.bk` is accepted by both, with the same values.
-- **Left:** on the Mac that holds the dumps, `python3 tools/wav600_cal_check/check.py <mtd4 dump or cal_wlan0.bin>` and paste its output here or in a PR. The output holds no MAC, serial or calibration value; the file
-  itself never enters Git. Expected: `RESULT: PASS`, 5 GHz with antennas 1,3 and 2.4 GHz with antennas 0,2.
-
-
-### T28 — `i29prod` on Linux 6.12
-- **Why:** the daemon reads `/proc/net/mtlk`, `/proc/ppa`, `/dev/switch_api` and the stock thermal sensors ([`FEATURE_PORT_INVENTORY.md`](history/FEATURE_PORT_INVENTORY.md), `i29prod` table). None of them exists on 6.12.
-- **Do:** detect the platform at start-up as `rpcd/i29pro` does in PR #22, and read instead: nl80211 for radios and stations, `/sys/class/net/lan0|lan1` (DSA) and `ethtool -S` counters for ports, `hwmon` (`grx500`, `wave600`) for temperatures, nftables flow offload state for the offload counters (report "unknown" where 6.12 has no counter). Keep the JSON fields `/pro/` reads, including `ports[].flaps` of PR #19. The stock code path must not change.
-- **Scope:** `src/i29prod/`, `src/i29prod/test_stubs/`, `tests/`. **DoD:** C unit tests under ASan/UBSan with fixtures for both platforms; MIPS build green in CI.
-
-### T29 — Band steering on 6.12
-- **Why:** the stock `steerd` / `td_band_steer` do not exist on 6.12; `setBandSteering` and the Config Guard save their settings.
-- **Do:** a short decision record in `docs/` comparing `usteer` and `DAWN` on: OpenWrt 25.12 package, size in the image (the guard layout has a 9 MiB first-install limit, see PR #21), what the WAV600 driver must support (802.11v BSS transition, neighbour reports, nl80211 events), and how `/pro/` settings map to it. Then add the chosen package to `research/kernel-6.12/xrx500-tenda_i29.mk` and the `owrt` branch of `setBandSteering`.
-- **Scope:** `docs/`, `research/kernel-6.12/`, the one method in `rpcd/i29pro`. **DoD:** `tests/integration/rpcd_port612_it.sh` extended; stock answers unchanged.
-
-### T30 — Config Guard methods on 6.12
-- **Why:** 14 methods share `do_config_guard`, which saves and restores `vlan`, `steerd`, `td_band_steer` and resets `ebtables`; several write stock sections (`radio0`/`radio2`, `vlan`).
-- **Do:** port `do_config_guard` once (nftables instead of `ebtables`, the 25.12 `wireless` sections `radio0_0`... through `i29-wifi-compat` of PR #22, the T29 steering config), then check each of the 14 methods. Stock path unchanged.
-- **Scope:** `rpcd/i29pro` (hot file: one helper and the 14 methods only), `tests/integration/`. **DoD:** golden stock answers unchanged (PR #22 method), the fake 25.12 extended, `run_in_docker.sh --with-guard`.
-
-### T31 — IPv6 gap of the SSH and web rules (stock image)
-- **Why:** PR #23 limits SSH and the web UI to `br-lan` with `iptables`, but `dropbear` also listens on IPv6 and the stock kernel has no `ip6_tables.ko` ([module list](raw/2026-12-14/inventory_03_modules.txt)).
-- **Do:** compare and pick one, in the PR: bind `dropbear` and `uhttpd` to IPv4 only or to `br-lan` addresses only (check what the stock `dropbear` and `uhttpd` accept); turn IPv6 off on interfaces other than `br-lan` with `sysctl`; or build `ip6_tables`/`ip6table_filter` for 4.9.206 with the `src/kmod/i29_hello` recipe (count the flash cost). Then put it in `tools/harden_pro.sh`, keeping the `# BEGIN/END i29-pro-ratelimit` block identical in `tools/build_pro_firmware.py`.
-- **Scope:** `tools/harden_pro.sh`, `tools/build_pro_firmware.py` if needed, tests. **DoD:** `shellcheck`, `tests/test_firmware_build.py`, `tests/vm/router_vm_test.py` (QEMU), and a step for the bench session that checks it on the i29.
-
-### T32 — The i29's own `gen6b` Wi-Fi firmware in the 6.12 image
-- **Why:** the CI image carries the AX50's gen6 firmware; the i29 needs `ap_ram_gen6b_wrx_600b_real_phy.bin` and the other `*_gen6b*` files ([`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md)). They are vendor files: **never in Git, never in a CI artifact**.
-- **Do:** a script run on the maintainer's PC that takes the factory image or rootfs the maintainer already has, extracts the needed files, checks their names and SHA-256 against a list in Git (names and hashes only), and places them where `port/apply.sh` (PR #21) picks them up for a local build. Add a check that refuses to build if they are missing, and a guard against committing them.
-- **Scope:** `research/kernel-6.12/`, `tools/`, `.gitignore`. **DoD:** tested on a synthetic SquashFS with dummy files of the same names; no vendor byte in the PR.
-
-### T37 — Second reading of the device tree
-
-**Goal:** find the wrong number before the board does. Someone who did not write [`grx500_tenda_i29.dts`](../research/kernel-6.12/grx500_tenda_i29.dts) compares it, node by node, with Tenda's ([`dumps/2026-12-14/i29.dtb`](../dumps/README.md), decompile it with `dtc`) and with `grx500.dtsi` and the AX50 file of the port
-(`mordesku/openwrt-tp-link-ax50`, commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)). For each of: serial port, timers, interrupt controller, the 8 and 7 interrupt offsets, SPI and its chip select, GPIO banks, resets, the two PCIe links, switch ports and PHY addresses, reserved memory: the value here, the value at
-Tenda, same or not, why. **Deliver** a table in `docs/history/DTS_REVIEW.md`, and nothing changed in the `.dts`: propose. Say what you could not decide. No router, no simulation counts as proof.
+Detailed brief moved to [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md#t43--the-simulated-wi-fi-chip-in-ci).
 
 ### T38 — Tenda's Wi-Fi when it works 🔌 read-only
-
-**Goal:** a reference for the day our driver does not start. On Tenda's system, only reading: `dmesg` from a start (Wi-Fi part), `lspci -vvxxx` if present or `/sys/bus/pci/devices/*/config` (as root, `hexdump -C`), `/proc/interrupts` twice a minute apart, `/proc/iomem`, module parameters under `/sys/module/mtlk*/parameters`, what `/proc/net/mtlk*` and debugfs show
-about firmware version, HIM messages and calibration, the clocks and GPIO state of the two PCIe resets (debugfs). No register write, no `mem -s`, no Wi-Fi restart. **Deliver** a report and masked fixtures under `tests/fixtures/stock-wifi-<date>/`. MAC addresses, names and keys masked; the raw files stay on the Mac.
-
-### T39 — Plan B for the Wi-Fi
-
-**Goal:** know the price of the other road before we need it. MaxLinear publishes the sources of its driver for this chip family (`iwlwav-dev`), used to write our `gen6b` patch ([study](WAV600_GEN6B_STUDY.md)). Study, without writing code: which kernel and which `mac80211` it expects, its licence file by file, what it needs outside itself (the PPA and the switch
-interfaces of the vendor kernel, `hostapd` changes), whether it can run without them, and whether others have ported it. **Deliver** `docs/WIFI_PLAN_B.md`: feasible or not, a list of the work with sizes, and the first small experiment that would prove it. Public sources only.
-
-### T40 — Our port against the one that runs on a GRX350
-
-**Goal:** find what a working port does and ours does not, before the first start. Compare [`grische/linux`, branch `intel-mips-xrx500-v6.18`](https://github.com/grische/linux/tree/intel-mips-xrx500-v6.18) (device trees `xrx500.dtsi` and `seale_avm_fritz7560.dts`, `arch/mips/intel-mips`, PCIe, `mips-gic`, watchdog, Ethernet) with the port we use
-(commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)) and [`DTS_REVIEW.md`](history/DTS_REVIEW.md). Look first at its fixes about start-up: processors started through the firmware mailbox, interrupts owned by the firmware, memory seen without cache, EVA. For each: do we have the fault, yes, no, or cannot say.
-**Deliver** `docs/history/PORT_COMPARISON_6.18.md` with the list, the worst first. Propose changes, make none.
-
-### T41 — MaxLinear's driver against our kernel
-
-**Goal:** turn the sizes of [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) into facts: work item 1. Build `maxlinear/iwlwav-dev` for MIPS and our 6.12 kernel, without DirectConnect; fix what the compiler reports with small patches; give the size of the four modules. **Deliver** the patches and a build script in `research/kernel-6.12/iwlwav/`. Not the driver itself, and **no firmware**: do not download `wave_fw_bin`.
-
-### T33 — `tests/test_ram_trial.py` on macOS
-- **Why:** PR #17 saw one failure on the maintainer's Mac, with or without its change. It passes on Linux and in CI.
-- **Do:** reproduce on macOS (BSD `sed`/`stat`/`mktemp` differences are likely), fix the test or the script if the script is wrong, or document why it is Linux-only. `tools/ram_trial.sh` itself runs on the router's BusyBox: do not change its behaviour there.
-- **Scope:** `tests/test_ram_trial.py`, `tools/ram_trial.sh` only if needed. **DoD:** passes on Linux and macOS; output pasted in the PR.
-
----
+Historical task brief: [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md#t38--tendas-wi-fi-when-it-works--read-only).
 
 ## 5. Lessons from past reviews
 

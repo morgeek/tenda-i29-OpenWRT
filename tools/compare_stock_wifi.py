@@ -26,7 +26,7 @@ DEFAULT_FIXTURES = os.path.join(ROOT, "tests", "fixtures", "stock-wifi-2026-12-1
 # lines); the step is reached when every regex matches at least that many lines of the kernel log.
 #   "B" = plan B and the stock system: the log lines of the mtlk driver, taken from the stock log
 #         tests/fixtures/stock-wifi-2026-12-17/dmesg-boot.txt (line numbers in the comments).
-#   "A" = plan A: from the dev_info/dev_err strings of research/kernel-6.12/wave600-gen6b/000*.patch, and the two
+#   "A" = plan A: from the dev_info/dev_err strings of research/kernel-6.12/wave600-gen6b/00*.patch, and the two
 #         lines the lead named ("releasing ARC CPUs", "ARC CPUs MIPS_CTL status"). Since 2026-12-18 they are the lines of its console on the simulated chip.
 #   "opt" = plans for which the step is optional: that plan may not log it at all. Such a step that is not found
 #         is shown as "not logged" and does not count as missing.
