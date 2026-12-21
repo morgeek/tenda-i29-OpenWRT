@@ -400,5 +400,20 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 - **CI status:**
   - `fix/audit-p0` (`e82fd24`) passed `Research - xrx500 Linux 6.12` (2 h 09 m) and `CI Checks`; fixed the `wave600_mock.c` regression (`wave600_hw_init()` now calls `wave600_hw_put_cpus_to_reset()`) in `103bbfb`, restoring **10/10 green CI** (`CI Checks` + `Wi-Fi driver on a fake firmware`).
 
+## 23. Live `i29-rescue` proof, `0007` loop catch, and `0010` (`W600_DC_MCF`) verification (2026-12-21)
+
+- **Real-world automatic anti-brick rescue proven:**
+  - A diagnostic Proxmox build of `wave600_wifi.ko` accidentally used a pre-`0007`-fix `continue;` instead of `goto recycle_mgmt;` in `wave600_dma_mgmt_rx()`, causing a `5,071,963`-callback `softirq` freeze on `invalid payload_addr=0x00000008`.
+  - After 3 failed boots, the **boot guard automatically started `i29-rescue`** (`reason: fails`, `main did not work 3 times`), bringing up SSH on both `lan1` (`192.168.2.1`) and `lan0` (`192.168.1.7`) without needing `J1`.
+  - Confirmed `J1` captured the exact offending line immediately, and renaming the module + `i29-state retry` + PoE power-cycle restored the main system cleanly (`i29-state: 0 attempt(s) not confirmed`).
+- **Missing `0008` in diagnostic build tree caught live:**
+  - With `rx_buf_num = 0` (`RD pool: 0 data + 128 mgmt`), every EAPOL M2 frame (`len=135/141`) arrived with `payload_addr=0x00000008` and was safely dropped by `0007` (`goto recycle_mgmt;`) without freezing the CPU.
+  - Restoring `0008` (`RD pool posted: 2048 data (1728 B) + 128 mgmt (2464 B)`) brought `invalid payload_addr` back to **`0`** with immediate client connections across both bands (`12` stations on 2.4 GHz, `2+` on 5 GHz, `20/23 dBm` EU-max).
+- **Live test of `0010` (`W600_DC_MCF` bit 13, `dc_group_flag=Y`) + `0011` (`dc_diag` null guard):**
+  - Partial improvement from the AP itself (`br-lan`): one 2.4 GHz client resolved fresh ARP and answered **`0%` loss (`2.6–3.5 ms`, `REACHABLE`)**, and one 5 GHz client reached **`REACHABLE`** (vs `0/7` before `0010`).
+  - However, **fresh broadcast ARP from wired LAN hosts still failed (`100%` loss / `INCOMPLETE`)** to verified-alive Wi-Fi clients (whose **unicast** static-MAC ping answered **`0%` loss, `2.2–3.5 ms`**), and the Brother printer remained unreachable on ports `631`/`9100`/`80` despite being discovered over mDNS.
+  - Next step under test: **`dc_mcast_to_ucast`** replication in `wave600_dma_start_xmit()` (replicating group frames as unicast to each authorized station using `subif_id = (vap_id << 8) | sid`, already proven `0%` loss / `2.2 ms`).
+
+
 
 
