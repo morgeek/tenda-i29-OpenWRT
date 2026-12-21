@@ -1,13 +1,15 @@
-wifi: wave600: replicate broadcast and multicast frames as unicast in DirectConnect mode
+wifi: wave600: replicate ARP, IPv6 ND and mDNS in DirectConnect mode
 
 On the i29 (GRX350, WAV654 gen6b, DirectConnect mode 0), setting the DW0 group flag
 W600_DC_MCF (bit 13, patch 0010) was not enough to restore wired-to-Wi-Fi broadcast ARP
 and multicast discovery from the LAN: fresh broadcast ARP from a wired host still timed out
 100% of the time (INCOMPLETE) while unicast worked at 2-4 ms.
 
-Replicate group frames (broadcast/multicast, skb->len >= ETH_HLEN) as PTK-encrypted unicast
-DirectConnect frames to each valid, authorized station on the same VAP, rewriting the
-Ethernet destination address to sta->mac and skipping echo back to the source station.
+Replicate only ARP, IPv6 Neighbor Solicitation/Advertisement, and mDNS (UDP destination
+port 5353 to the mDNS group) as PTK-encrypted unicast DirectConnect frames to each valid,
+authorized station on the same VAP. Rewrite the Ethernet destination to sta->mac and skip
+echo back to the source station. Other multicast/broadcast frames keep using the normal
+DirectConnect group-frame path. Decode up to two VLAN tags before classifying the packet.
 
 Controlled A/B test on the live i29 (2026-12-21, 6.12.112, DirectConnect mode 0,
 dc_group_flag=Y):
@@ -17,35 +19,131 @@ dc_group_flag=Y):
   5 GHz IPv6 link-local ND + ICMPv6 reached 2/2 (0% loss, 2.2-3.1 ms), and mDNS AirPrint
   discovery (_ipp._tcp) resolved the Brother printer hostname in 1 ms.
 
-The module parameter dc_mcast_to_ucast=0 restores the group-frame path (patch 0010) without
-rebuilding.
+The broad predecessor of this filter was A/B-tested live for these same protocols. This
+narrowed revision still needs a board check. The module parameter dc_mcast_to_ucast=0
+restores the group-frame path (patch 0010) without rebuilding.
 ---
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
-@@ -46,6 +46,16 @@
+@@ -40,4 +40,10 @@
++#include <linux/if_vlan.h>
++#include <linux/in.h>
++#include <linux/ipv6.h>
++#include <linux/udp.h>
++#include <net/ip.h>
++#include <net/ndisc.h>
+ #include "wave600_chi.h"
+ #include "wave600_ipc.h"
+ #include "wave600_dma.h"
+ #include "wave600_sta.h"
+@@ -46,6 +52,99 @@
  module_param(dc_group_flag, bool, 0644);
  MODULE_PARM_DESC(dc_group_flag, "DirectConnect: send group frames with the group flag and the broadcast group index (default 1)");
  
 +/*
-+ * On the i29 (gen6b DirectConnect mode 0), the DW0 group flag alone (patch 0010) did not
-+ * deliver wired-to-Wi-Fi broadcast ARP frames to associated clients. Replicate broadcast
-+ * and multicast frames as unicast to each authorized station on the VAP (skipping echo
-+ * back to the source). 0 restores the group-frame path, to compare on the board.
++ * On the i29 (gen6b DirectConnect mode 0), patch 0010's group flag did not deliver
++ * wired-to-Wi-Fi broadcast ARP to associated clients. Replicate only ARP, IPv6 NS/NA,
++ * and mDNS to each authorized station on the VAP. Other group traffic keeps the normal
++ * DirectConnect group path. 0 disables replication for the A/B comparison.
 + */
 +static bool dc_mcast_to_ucast = true;
 +module_param(dc_mcast_to_ucast, bool, 0644);
-+MODULE_PARM_DESC(dc_mcast_to_ucast, "DirectConnect: replicate broadcast/multicast frames as unicast to each authorized station (default 1)");
++MODULE_PARM_DESC(dc_mcast_to_ucast, "DirectConnect: replicate ARP, IPv6 NS/NA and mDNS to authorized stations (default 1)");
++
++#define WAVE600_MDNS_PORT 5353
++
++static bool wave600_dc_mcast_to_ucast_allowed(const struct sk_buff *skb)
++{
++	static const u8 mdns_ipv6[16] = {
++		0xff, 0x02, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0xfb,
++	};
++	struct ethhdr eth;
++	__be16 proto;
++	unsigned int offset = ETH_HLEN;
++	int vlan_depth = 0;
++
++	if (skb->len < ETH_HLEN || skb_copy_bits(skb, 0, &eth, sizeof(eth)))
++		return false;
++
++	proto = eth.h_proto;
++	while (proto == htons(ETH_P_8021Q) || proto == htons(ETH_P_8021AD)) {
++		struct vlan_hdr vlan;
++
++		if (vlan_depth++ >= 2 ||
++		    skb_copy_bits(skb, offset, &vlan, sizeof(vlan)))
++			return false;
++		proto = vlan.h_vlan_encapsulated_proto;
++		offset += sizeof(vlan);
++	}
++
++	if (proto == htons(ETH_P_ARP))
++		return true;
++
++	if (proto == htons(ETH_P_IP)) {
++		struct iphdr ip;
++		struct udphdr udp;
++		unsigned int ihl;
++
++		if (skb_copy_bits(skb, offset, &ip, sizeof(ip)) ||
++		    ip.version != 4 || ip.ihl < 5 || ip.protocol != IPPROTO_UDP ||
++		    ip.daddr != htonl(0xe00000fb) ||
++		    (ip.frag_off & htons(IP_MF | IP_OFFSET)))
++			return false;
++
++		ihl = ip.ihl * 4;
++		if (ntohs(ip.tot_len) < ihl + sizeof(udp))
++			return false;
++		offset += ihl;
++		if (skb_copy_bits(skb, offset, &udp, sizeof(udp)))
++			return false;
++
++		return udp.dest == htons(WAVE600_MDNS_PORT);
++	}
++
++	if (proto == htons(ETH_P_IPV6)) {
++		struct ipv6hdr ip6;
++
++		if (skb_copy_bits(skb, offset, &ip6, sizeof(ip6)))
++			return false;
++		offset += sizeof(ip6);
++
++		if (ip6.nexthdr == IPPROTO_ICMPV6) {
++			struct icmp6hdr icmp6;
++
++			if (ntohs(ip6.payload_len) < sizeof(icmp6) ||
++			    skb_copy_bits(skb, offset, &icmp6, sizeof(icmp6)))
++				return false;
++
++			return icmp6.icmp6_type == NDISC_NEIGHBOUR_SOLICITATION ||
++			       icmp6.icmp6_type == NDISC_NEIGHBOUR_ADVERTISEMENT;
++		}
++
++		if (ip6.nexthdr == IPPROTO_UDP &&
++		    !memcmp(ip6.daddr.s6_addr, mdns_ipv6, sizeof(mdns_ipv6)) &&
++		    ntohs(ip6.payload_len) >= sizeof(struct udphdr)) {
++			struct udphdr udp;
++
++			if (skb_copy_bits(skb, offset, &udp, sizeof(udp)))
++				return false;
++			return udp.dest == htons(WAVE600_MDNS_PORT);
++		}
++	}
++
++	return false;
++}
 +
  #define W600_OWN_POLL_ITERS	1000
  
  /* ------------------------------------------------------------------ */
-@@ -1122,6 +1132,45 @@
+@@ -1122,6 +1221,46 @@
  	}
  
  	if (radio->dcdp_port && radio->dcdp_port->active) {
 +		if (dc_mcast_to_ucast && skb->len >= ETH_HLEN &&
-+		    is_multicast_ether_addr(skb->data)) {
++		    is_multicast_ether_addr(skb->data) &&
++		    wave600_dc_mcast_to_ucast_allowed(skb)) {
 +			u32 skb_len = skb->len;
 +			int i;
 +
