@@ -88,7 +88,24 @@ Not changed, and still to be proven on the router: LED on/off/locate and schedul
 
 Only when nobody else uses the router. For every line: note the value, change it from `/pro/`, take the proof **outside** `/pro/` (SSH or a client), restore, check the restored value. Note the result here with the image's commit.
 
-Before: `sysupgrade -b /tmp/before.tar.gz`, copied off the router, and the serial console open.
+### Put these files on the router, without writing them to flash
+
+[`tools/hwtest/pro_ui_trial.sh`](../tools/hwtest/pro_ui_trial.sh) mounts the branch's files over the installed ones from `/tmp`. A restart or `stop` brings the installed version back. Tried in a 25.12 container (start, refusals, stop); not on the i29.
+
+```sh
+# on the computer, in the repository
+sh tools/hwtest/pro_ui_trial.sh pack > /tmp/pro-trial.tar.gz
+cat /tmp/pro-trial.tar.gz | ssh root@ROUTER 'cat > /tmp/pro-trial.tar.gz'
+cat tools/hwtest/pro_ui_trial.sh | ssh root@ROUTER 'cat > /tmp/pro_ui_trial.sh'
+ssh root@ROUTER 'sh /tmp/pro_ui_trial.sh start'
+ssh root@ROUTER 'cat /tmp/pro-trial-before.tar.gz' > i29-before.tar.gz    # secrets inside: never in git
+# at the end
+ssh root@ROUTER 'sh /tmp/pro_ui_trial.sh stop'      # lists the configuration files that changed
+```
+
+Two limits. Settings saved during the trial are written to flash like any other: restore each one, and compare with the list of `stop`. And the trial ends at a restart, so part D needs an image that contains the branch, installed through the boot guard.
+
+Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E only on request.
 
 ### A. No interruption
 
