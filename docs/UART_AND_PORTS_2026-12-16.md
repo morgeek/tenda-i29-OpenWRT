@@ -6,6 +6,11 @@ Evening session on the opened i29. The serial line was only listened to. Over SS
 
 ## 1. Serial port (`J1`)
 
+> **Pinout superseded (2026-12-21).** The console works since 2026-12-20: GND is the pad next to the `J1` marking (as
+> below), the **square pad at the other end is 3.3 V**, and between them TX then RX, counted from the square pad. The
+> later documents number the pads from the square one (pad 1 = 3.3 V, pad 4 = GND): never mix the two numberings.
+> [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff).
+
 Four bare pads in a row, next to the `J1` marking. Measured by the maintainer with a multimeter, router off:
 
 | Pad | Role | How we know |

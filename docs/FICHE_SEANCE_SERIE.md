@@ -27,7 +27,7 @@ qu'elles le restent.
 - [ ] Le fichier Wi-Fi pour le deuxième démarrage, fait depuis votre image d'usine (ne jamais le publier) :
       `python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi.cpio`
 - [ ] **Un câble entre l'adaptateur USB-C du Mac et LAN1.** U-Boot ne charge l'image que par LAN1. Le PoE reste sur LAN0.
-- [ ] L'adaptateur série sur `J1` : pastille 1 = masse, TX et RX trouvés à l'écoute, **rien sur la pastille 4 (3,3 V)**.
+- [ ] L'adaptateur série sur `J1` : la masse sur la pastille **à côté du marquage `J1`**, le RX de l'adaptateur sur la pastille TX du i29 (voisine de la carrée), le TX de l'adaptateur sur la pastille RX (voisine de la masse), **rien sur la pastille carrée à l'autre bout (3,3 V)** ([brochage vérifié](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)).
       Il faut maintenant le troisième fil : TX de l'adaptateur vers le RX de l'i29.
 
 ## 2. Sur le Mac

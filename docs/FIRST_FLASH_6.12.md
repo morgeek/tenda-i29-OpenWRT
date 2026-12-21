@@ -2,6 +2,13 @@
 
 State: 2026-12-20 (**10/13 validated**: conditions 1, 2, 3, 4, 5, 7, 8, 9, 10, and 11; 3 still open: 6, 12, 13). Dual-band Wi-Fi 6 data path (condition 8) now passes on real hardware with PR #62; 1 h soak / 3× cold boots (6), 1 h thermal (12), and a single green CI commit (13) remain. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), and conditions 1–5, 7–11 were verified directly on the board. Only the maintainer decides to start, with the table below in hand.
 
+> **Installed on 2026-12-20** with `i29-install` behind the boot guard, image from CI run `50650866680`
+> ([HW_FINDINGS §20](HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)), when 9 of the
+> 13 conditions below held: 8 was confirmed afterwards, on the installed system; 6, 12 and 13 are still open. No written
+> decision to waive the rule of section 1 was found (audit of 2026-12-21). This page now applies to another i29 still on
+> Tenda's layout; on this one, a new system goes in by the guard's paths (`sysupgrade` of a `tenda_i29-guard` image, or
+> `i29-flash` from the rescue system).
+
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
 
 ## 1. Go or no-go

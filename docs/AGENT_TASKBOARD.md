@@ -11,13 +11,13 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
-## Start here (lead, 2026-12-20)
+## Start here (lead, 2026-12-21)
 
-**Current state:** `J1` UART is verified bidirectionally, Linux `6.12.112` / OpenWrt `25.12.6` boots from RAM, **G2 holds**, and the First Flash Gate is at **`9/13` validated** (`#1–#5, #7, #9–#11` PASS; see [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) and **Issue #55**).
+**Current state:** the i29 **runs Linux `6.12.112` installed behind the boot guard** since 2026-12-20, with Wi-Fi 6 on both bands and a 7 h 50 overnight soak at 83 °C ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §20-22). The guard's fallback to the rescue system and `i29-flash` restored a broken main system for real. First Flash Gate: **`10/13`** (open: 6, 12, 13; the installation itself was made at 9/13, see [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)). PRs #57 to #64 are merged.
 
-- **Active PRs (`fix/audit-p0`):** **PR #57** (`wave600_dma.c` DBE guard + `. /lib/functions.sh` caldata fix), **PR #59** (`fw-upload`, minified `/pro/`, `i29-acme`, `iperf3`, `tc-tiny`, `CAKE`/`PIE`), **PR #60** (`9/13` gate, `ROADMAP.md`, `UART_RAM_BOOT.md` fixes, `OPENWRT_STATUS_2026-12-20.md`).
-- **Next hardware step:** boot PR #57's `i29-ram.bin` with `i29-wifi.cpio` and verify both Wi-Fi bands with a phone (`#8`).
-- **Agents without the router:** review `wave600_dma.c` RX descriptor handling and the `LAN1` TCP gap (`44.7 Mbps` vs `88.1 Mbps` on `4.9.206`). Nobody touches the router or pushes to `main` / `fix/audit-p0`.
+- **Open on the board:** Wi-Fi firmware asserts (`APP_FATAL core=0 line=244`, recovered in about 4 s); broadcast and multicast not delivered to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing); `LAN1` TCP throughput (`44.7` vs `88.1 Mbps` on `4.9.206`).
+- **Fixed by the audit of 2026-12-21, waiting for the next image:** `reboot` hang (the watchdog was stopped before the reset, `soc/grx500_wdt.c`), `beacon_prot` off by default for the 6.12 driver (`wifi-scripts/i29.uc`; it was set by hand on the router), `/pro/` firmware flash (6.12 guard board only, image checked by `sysupgrade -T`, same SHA-256 flashed) and port-forward delete (redirects only).
+- **Agents without the router:** the `dc_mode0` group traffic (`wave600_dma_start_xmit()` sub-interface `0x00ff` vs `0x1FF`), tests for the 16 rpcd methods added on 2026-12-19/20 (none has a behaviour test). Nobody touches the router or pushes to `main` / `fix/audit-p0`.
 
 The notes of 2026-12-16 are in [`HANDOFF_2026-12-16.md`](HANDOFF_2026-12-16.md). Its facts (§3) hold; its tasks T28, T29, T30 and T32 are done.
 

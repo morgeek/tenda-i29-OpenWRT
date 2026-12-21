@@ -77,6 +77,9 @@ One cold boot can give the U-Boot log on the serial line and the U-Boot behaviou
 
 ### 4.1 Find TX (router powered, case open)
 
+> **Numbering (2026-12-21):** in this part "pad 1" is the pad **next to the `J1` marking** (GND), as on 2026-12-16. The
+> verified pinout numbers the pads the other way (pad 1 = the square one = 3.3 V): [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff).
+
 1. Multimeter in DC volts, black probe on pad 1 (GND).
 2. Red probe on pad 2, cut and restore the power: the pad whose voltage **flickers during the first 20 s** is TX (it idles at about 3.3 V and drops while sending). Repeat on pad 3.
 3. If neither moves, the serial output may not be wired on the board: note it and skip to 4.3 without the UART.
