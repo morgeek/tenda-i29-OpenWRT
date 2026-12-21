@@ -1,0 +1,377 @@
+wifi: wave600: the switch, not the CPU, returns DirectConnect receive buffers to the firmware
+
+In DirectConnect mode 0 the firmware puts a received frame in a buffer and hands it to DMA1-TX channel 7, which feeds the
+switch. The driver gave the buffer back to the firmware as soon as the OWN bit of its descriptor cleared. The DMA clears
+OWN when it prefetches a descriptor (lantiq,dma-lab-cnt = <2>), before it has read the frame. The firmware could then
+fill the buffer again, and the switch forwarded the new frame in place of the old one: Wi-Fi to wired packets replaced
+or duplicated under load.
+
+Return the buffers as the vendor driver does (CONFIG_LTQ_UMT_SW_MODE): the UMT hardware counts the descriptors the
+channel has finished (MSG0) and writes the count to the firmware's RX_IN counter. The software timer keeps the TX_IN
+counter, 4 bytes further. The channel is switched on without a CPU interrupt, the CPU no longer reads the ring, and the
+CBM field that would make the hardware write the TX_IN counter too stays 0.
+
+This is the second half of mordesku/openwrt-tp-link-ax50 83b3300 (2026-12-21), adapted to the patches 0001-0012. Its
+first half (switch port 15, EQM and TMU settings of the WAN port) is a separate change and is not taken. Added here: the
+probe fails if the two counters are not adjacent. They are on WAVE600 and WAVE600B (vendor HostIfAccRegs.h: RX_IN 0xc8,
+TX_IN 0xcc).
+
+After this patch dc_rx_read in dc_diag stays 0: it no longer shows that Wi-Fi frames arrive.
+
+Proven: on the fake firmware (mock/), with descriptors prefetched but frames not read: the old code returns all 8 buffers,
+the new one none. The UMT and the DMA channel themselves are not simulated. Not yet on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+index 2b0a7dcfc3..cd917c33e4 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -2738,31 +2738,32 @@ static DEVICE_ATTR_RO(status);
+ static void grx500_dcdp_set_cbm_wlan_ep(struct grx500_datapath *dp,
+ 					u32 ep_id, u32 tmu_port)
+ {
+-	u32 val, mask, shift;
++	u32 val, mask;
+ 
+ 	switch (tmu_port) {
+ 	case 4:
+ 		mask = 0x00f00000U;
+-		shift = 20;
+ 		break;
+ 	case 24:
+ 		mask = 0x0000f000U;
+-		shift = 12;
+ 		break;
+ 	case 25:
+ 		mask = 0x00000f00U;
+-		shift = 8;
+ 		break;
+ 	case 26:
+ 		mask = 0x000000f0U;
+-		shift = 4;
+ 		break;
+ 	default:
+ 		return;
+ 	}
+ 
+ 	val = __raw_readl(dp->base[GRX500_CBM] + GRX500_CBM_CTRL);
+-	val = (val & ~mask) | ((ep_id << shift) & mask);
++	/*
++	 * Vendor cbm.c:2939 (CONFIG_LTQ_UMT_SW_MODE): the field stays 0, so the
++	 * CBM raises no hardware MSG1. The software timer writes that counter;
++	 * both would count the same frames twice.
++	 */
++	val &= ~mask;
+ 	__raw_writel(val, dp->base[GRX500_CBM] + GRX500_CBM_CTRL);
+ }
+ 
+@@ -2987,7 +2988,8 @@ int grx500_dcdp_register_radio(u32 ep_id, struct net_device *dev,
+ 	ret = grx500_umt_enable(port->umt_id, ep_id, true);
+ 	if (ret)
+ 		goto err_free_rx;
+-	ret = ltq_dma_chan_open(port->dma_ch);
++	/* Vendor dc_mode0_xrx500.c:1597: on without CPU interrupt, UMT MSG0 returns the buffers */
++	ret = ltq_dma_chan_on(port->dma_ch);
+ 	if (ret)
+ 		goto err_free_rx;
+ 	port->dma_ch_open = true;
+@@ -3114,11 +3116,15 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
+ 
+ 	grx500_dcdp_reset_dqm_cpu_port(dp, port->tmu_port);
+ 
++	ret = grx500_umt_enable(port->umt_id, port->ep_id, true);
++	if (ret)
++		dev_err(dp->dev, "DCDP reset: umt_enable failed: %d\n", ret);
++
+ 	if (port->dma_ch_open) {
+-		ret = ltq_dma_chan_open(port->dma_ch);
++		ret = ltq_dma_chan_on(port->dma_ch);
+ 		if (ret) {
+ 			dev_err(dp->dev,
+-				"DCDP reset: ltq_dma_chan_open(ch=%u) failed: %d\n",
++				"DCDP reset: ltq_dma_chan_on(ch=%u) failed: %d\n",
+ 				port->dma_ch, ret);
+ 			port->dma_ch_open = false;
+ 			mutex_unlock(&dp->dcdp_lock);
+@@ -3126,10 +3132,6 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
+ 		}
+ 	}
+ 
+-	ret = grx500_umt_enable(port->umt_id, port->ep_id, true);
+-	if (ret)
+-		dev_err(dp->dev, "DCDP reset: umt_enable failed: %d\n", ret);
+-
+ 	mutex_unlock(&dp->dcdp_lock);
+ 	return ret;
+ }
+diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c
+index f46743a825..df71bfb7d8 100644
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-umt.c
+@@ -56,6 +56,7 @@ struct grx500_umt_port {
+ 	u32 dma_cid;
+ 	u32 dst_phys;
+ 	u32 period_us;
++	enum grx500_umt_mode umt_mode;
+ 	bool enabled;
+ 	void __iomem *dqpc_reg;
+ 	void __iomem *dst_iomem;
+@@ -265,6 +266,17 @@ void grx500_umt_sw_set_dqpc(u32 umt_id, void __iomem *dqpc_reg)
+ }
+ EXPORT_SYMBOL_GPL(grx500_umt_sw_set_dqpc);
+ 
++static void grx500_umt_hw_reset_cnt(struct grx500_umt_ctx *ctx, u32 id,
++				    enum grx500_umt_mode mode)
++{
++	/* Toggle mode while disabled to reset internal UMT counter (vendor umt_reset_umt). */
++	grx500_umt_hw_enable(ctx, id, false);
++	grx500_umt_hw_set_mode(ctx, id,
++			       mode == GRX500_UMT_SELFCNT_MODE ?
++			       GRX500_UMT_USER_MODE : GRX500_UMT_SELFCNT_MODE);
++	grx500_umt_hw_set_mode(ctx, id, mode);
++}
++
+ int grx500_umt_set_mode(u32 umt_id, u32 ep_id, enum grx500_umt_mode umt_mode,
+ 			enum grx500_umt_msg_mode msg_mode, u32 phy_dst,
+ 			u32 period_us, bool enable)
+@@ -273,7 +285,12 @@ int grx500_umt_set_mode(u32 umt_id, u32 ep_id, enum grx500_umt_mode umt_mode,
+ 	struct grx500_umt_port *port;
+ 	void __iomem *old_iomem = NULL;
+ 	void __iomem *new_iomem = NULL;
+-	u32 pa = phy_dst;
++	/*
++	 * Vendor CONFIG_LTQ_UMT_SW_MODE hybrid layout (ltq_umt_expand.c:330-340, 1151):
++	 *   - phy_dst + 0: HW UMT MSG0 (DMA1TX ch 7 -> rx_ring.in_counter_addr)
++	 *   - phy_dst + 4: SW UMT MSG1 (CBM DQM4 DQPC -> tx_ring.in_counter_addr)
++	 */
++	u32 sw_pa = phy_dst + 4;
+ 	unsigned long flags;
+ 
+ 	if (!ctx)
+@@ -285,8 +302,8 @@ int grx500_umt_set_mode(u32 umt_id, u32 ep_id, enum grx500_umt_mode umt_mode,
+ 	if (port->sw_timer_init)
+ 		hrtimer_cancel(&port->sw_timer);
+ 
+-	if (port->dqpc_reg && port->dst_mapped_phys != pa) {
+-		new_iomem = ioremap(pa, 4);
++	if (port->dqpc_reg && port->dst_mapped_phys != sw_pa) {
++		new_iomem = ioremap(sw_pa, 4);
+ 		if (!new_iomem)
+ 			return -ENOMEM;
+ 	}
+@@ -302,28 +319,24 @@ int grx500_umt_set_mode(u32 umt_id, u32 ep_id, enum grx500_umt_mode umt_mode,
+ 	if (new_iomem) {
+ 		old_iomem = port->dst_iomem;
+ 		port->dst_iomem = new_iomem;
+-		port->dst_mapped_phys = pa;
++		port->dst_mapped_phys = sw_pa;
+ 	}
+ 
+-	grx500_umt_hw_enable(ctx, umt_id, false);
+-	/* Toggle mode while disabled to reset internal UMT counter (vendor umt_reset_umt). */
+-	grx500_umt_hw_set_mode(ctx, umt_id,
+-			       umt_mode == GRX500_UMT_SELFCNT_MODE ?
+-			       GRX500_UMT_USER_MODE : GRX500_UMT_SELFCNT_MODE);
++	grx500_umt_hw_reset_cnt(ctx, umt_id, umt_mode);
++	port->umt_mode = umt_mode;
+ 	port->dst_phys = phy_dst;
+ 	port->period_us = period_us;
+ 	WRITE_ONCE(port->enabled, enable);
+ 
+-	grx500_umt_hw_set_mode(ctx, umt_id, umt_mode);
+ 	grx500_umt_hw_set_msgmode(ctx, umt_id, msg_mode);
+ 	grx500_umt_hw_set_dst(ctx, umt_id, phy_dst);
+ 	grx500_umt_hw_set_period(ctx, umt_id, period_us);
+-	if (!port->dqpc_reg)
+-		grx500_umt_hw_enable(ctx, umt_id, enable);
++	grx500_umt_hw_enable(ctx, umt_id, enable);
+ 	dev_info(ctx->dev,
+-		 "UMT%u configured (%s): ep=%u cbm_pid=%u dma_cid=%u dst=0x%08x period=%uus en=%u gctrl=0x%08x mux=0x%08x\n",
+-		 umt_id, port->dqpc_reg ? "SW_MODE" : "HW",
++		 "UMT%u configured (%s): ep=%u cbm_pid=%u dma_cid=%u dst=0x%08x sw_dst=0x%08x period=%uus en=%u gctrl=0x%08x mux=0x%08x\n",
++		 umt_id, port->dqpc_reg ? "HW+SW" : "HW",
+ 		 ep_id, port->cbm_pid, port->dma_cid, phy_dst,
++		 port->dqpc_reg ? sw_pa : 0,
+ 		 period_us, enable, grx500_umt_read(ctx, GRX500_MCPY_GCTRL),
+ 		 grx500_umt_read(ctx, GRX500_MCPY_UMT_TRG_MUX));
+ 	spin_unlock_irqrestore(&port->lock, flags);
+@@ -365,8 +378,10 @@ int grx500_umt_enable(u32 umt_id, u32 ep_id, bool enable)
+ 		port->dq_idx = __raw_readl(port->dqpc_reg);
+ 		port->sw_last_dqpc = port->dq_idx;
+ 	}
+-	if (!port->dqpc_reg)
+-		grx500_umt_hw_enable(ctx, umt_id, enable);
++	if (!enable)
++		grx500_umt_hw_reset_cnt(ctx, umt_id, port->umt_mode);
++	else
++		grx500_umt_hw_enable(ctx, umt_id, true);
+ 	spin_unlock_irqrestore(&port->lock, flags);
+ 
+ 	if (port->dqpc_reg && enable && port->sw_timer_init)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index 6b9c6b4333..9165e965f0 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -997,57 +997,6 @@ int wave600_dma_mgmt_tx_eapol(struct wave600_vif *vif, const u8 *buf, size_t len
+ 	return 0;
+ }
+ 
+-static int wave600_dma_rx_dc_mode0(struct wave600_dma *dma, int budget)
+-{
+-	struct wave600_dev *wdev = dma->wdev;
+-	struct grx500_dcdp_port *port = wdev->dcdp_port;
+-	void __iomem *descs;
+-	int processed = 0;
+-	u32 recycled = 0;
+-
+-	if (!port || !port->active || !port->rx_out.virt)
+-		return 0;
+-
+-	/*
+-	 * Hardware DMA1-TX mode: WAV654 writes rx_out descriptors directly
+-	 * into the DMA1-TX channel ring, which feeds CBM -> GSWIP-R PAE.
+-	 * port->rx_out.virt is uncached (ioremap) so we can read/clear
+-	 * individual 16-byte descriptors without 32-byte cache-line collisions.
+-	 * Reclaim descriptors already consumed by DMA1-TX (dw3 OWN bit
+-	 * cleared to 0, dw3 != 0) and return the count to rx_ring.in_cntr.
+-	 */
+-	descs = (void __iomem *)port->rx_out.virt;
+-	while (processed < budget) {
+-		u32 idx = dma->dc_rx_read;
+-		void __iomem *d = descs + idx * 16;
+-		u32 dw2 = __raw_readl(d + 8);
+-
+-		if ((dw2 & BIT(31)) || !dw2)
+-			break;
+-
+-		__raw_writel(0, d + 8);
+-		__raw_writel(0, d + 12);
+-
+-		dma->dc_rx_read = (idx + 1) % port->rx_out.entries;
+-		recycled++;
+-		processed++;
+-	}
+-
+-	if (recycled > 0 && dma->rx.in_cntr) {
+-		wmb();
+-		__raw_writel(recycled, dma->rx.in_cntr);
+-		mmiowb();
+-	}
+-
+-	if (processed > 0) {
+-		u32 hds = ring_hds_to_process(&dma->rx);
+-
+-		if (hds > 0)
+-			ring_clear_interrupt(&dma->rx, min_t(u32, processed, hds));
+-	}
+-	return processed;
+-}
+-
+ static int wave600_dma_poll(struct napi_struct *napi, int budget)
+ {
+ 	struct wave600_dma *dma = container_of(napi, struct wave600_dma, napi);
+@@ -1061,8 +1010,13 @@ static int wave600_dma_poll(struct napi_struct *napi, int budget)
+ 		wave600_dma_tx_clean(dma, WAVE600_DMA_RING_SIZE);
+ 	wave600_dma_mgmt_tx_clean(dma, WAVE600_DMA_MGMT_RING_SIZE);
+ 	wave600_dma_mgmt_rx(dma, WAVE600_DMA_MGMT_RING_SIZE);
++	/*
++	 * DC_MODE_0: the DMA1-TX channel and UMT MSG0 give the receive buffers
++	 * back to the firmware. The CPU must not: OWN clears when the DMA
++	 * prefetches a descriptor, before it has read the frame.
++	 */
+ 	if (dc_mode)
+-		work = wave600_dma_rx_dc_mode0(dma, budget);
++		work = 0;
+ 	else
+ 		work = wave600_dma_rx(dma, budget);
+ 
+@@ -1119,16 +1073,6 @@ static int wave600_dma_poll(struct napi_struct *napi, int budget)
+ 			wave600_write32(wdev, WAVE600_MAC_GEN_HOST_IRQ_MASK,
+ 					mask);
+ 			mmiowb();
+-
+-			if (dc_mode && wdev->dcdp_port->rx_out.virt) {
+-				void __iomem *ro = (void __iomem *)wdev->dcdp_port->rx_out.virt;
+-				u32 dw2;
+-
+-				ltq_dma_chan_irq_enable(wdev->dcdp_port->dma_ch);
+-				dw2 = __raw_readl(ro + dma->dc_rx_read * 16 + 8);
+-				if (dw2 && !(dw2 & BIT(31)))
+-					napi_schedule(&dma->napi);
+-			}
+ 		}
+ 	}
+ 
+@@ -1897,6 +1841,16 @@ int wave600_dma_init(struct wave600_dev *wdev)
+ 	rx_ring_size = min_t(u32, WAVE600_DMA_RING_SIZE,
+ 			     wdev->chi.basic.rd_pool.num_rds);
+ 
++	/* WAVE600 and WAVE600B: RX_IN_HD_ACCUM_ADD 0xc8, TX_IN_HD_ACCUM_ADD 0xcc */
++	if (!wdev->aux &&
++	    wdev->chi.basic.tx_ring.in_counter_addr !=
++	    wdev->chi.basic.rx_ring.in_counter_addr + 4) {
++		dev_err(wdev->dev, "ring counters rx_in=%08x tx_in=%08x are not adjacent: the UMT cannot serve them\n",
++			wdev->chi.basic.rx_ring.in_counter_addr,
++			wdev->chi.basic.tx_ring.in_counter_addr);
++		return -EINVAL;
++	}
++
+ 	ret = wave600_dma_ring_alloc(wdev, &dma->tx, WAVE600_DMA_RING_SIZE,
+ 				     &wdev->chi.basic.tx_ring, "TX");
+ 	if (ret)
+@@ -1922,9 +1876,13 @@ int wave600_dma_init(struct wave600_dev *wdev)
+ 		goto err_pool;
+ 	}
+ 
+-	if (!wdev->aux && wdev->bar0_phys && wdev->chi.basic.tx_ring.in_counter_addr) {
++	/*
++	 * One UMT destination serves both counters: MSG0 (receive buffers read
++	 * by DMA1-TX channel 7) at +0, MSG1 (frames queued by the switch) at +4.
++	 */
++	if (!wdev->aux && wdev->bar0_phys && wdev->chi.basic.rx_ring.in_counter_addr) {
+ 		u32 umt_dst = (u32)(wdev->bar0_phys +
+-				    wdev->chi.basic.tx_ring.in_counter_addr);
++				    wdev->chi.basic.rx_ring.in_counter_addr);
+ 		int i;
+ 
+ 		for (i = 0; i < 2; i++) {
+@@ -2032,18 +1990,6 @@ void wave600_dma_attach(struct wave600_dev *wdev)
+ 	wave600_dma_bind_all(wdev);
+ }
+ 
+-static irqreturn_t wave600_dcdp_dma_irq(int irq, void *dev_id)
+-{
+-	struct wave600_dev *wdev = dev_id;
+-	struct wave600_dma *dma = &wdev->dma;
+-
+-	if (wdev->dcdp_port && wdev->dcdp_port->active)
+-		ltq_dma_chan_irq_disable(wdev->dcdp_port->dma_ch);
+-	if (dma->data_path_ready && dma->napi_added)
+-		napi_schedule(&dma->napi);
+-	return IRQ_HANDLED;
+-}
+-
+ void wave600_dma_enable_napi(struct wave600_dev *wdev)
+ {
+ 	struct wave600_dma *dma = &wdev->dma;
+@@ -2053,12 +1999,6 @@ void wave600_dma_enable_napi(struct wave600_dev *wdev)
+ 	netif_napi_add(&dma->napi_dev, &dma->napi, wave600_dma_poll);
+ 	napi_enable(&dma->napi);
+ 	dma->napi_added = true;
+-	if (wdev->dcdp_port && wdev->dcdp_port->active) {
+-		if (ltq_dma_chan_irq_callback_cfg(wdev->dcdp_port->dma_ch,
+-						  wave600_dcdp_dma_irq,
+-						  wdev) == 0)
+-			ltq_dma_chan_irq_enable(wdev->dcdp_port->dma_ch);
+-	}
+ }
+ 
+ void wave600_dma_stop_netdev(struct wave600_dev *wdev)
+@@ -2066,8 +2006,6 @@ void wave600_dma_stop_netdev(struct wave600_dev *wdev)
+ 	struct wave600_dma *dma = &wdev->dma;
+ 	int i, v;
+ 
+-	if (wdev->dcdp_port && wdev->dcdp_port->active)
+-		ltq_dma_chan_irq_disable(wdev->dcdp_port->dma_ch);
+ 	if (dma->napi_added) {
+ 		dma->napi_added = false;
+ 		napi_disable(&dma->napi);

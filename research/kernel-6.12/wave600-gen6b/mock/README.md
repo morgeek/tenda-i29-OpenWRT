@@ -7,6 +7,8 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **DirectConnect frames:** the fake firmware reads DW0 of a frame sent through DirectConnect as the real one does (iwlwav ugw_8.4.2: group flag bit 13, VAP 12:8, group index or station ID): a group frame without the flag, or a unicast one with it, is a violation. That is how the broadcast blackout of the i29 shows here without patch `0010`. **Fixed CI finding:** the intermittent `NULL pointer dereference` in `wave600_dma_poll()` (D4) came from a diagnostic reading a ring that the fake firmware does not have; patch `0011`.
 
+**DirectConnect receive buffers:** the `prefetch` command gives the driver a DMA1-TX ring whose descriptors are read (OWN cleared) but whose frames are not. A buffer returned to the firmware then is a violation: without patch `0013` the driver returns all 8. The hardware that returns them instead (UMT, DMA channel) is **not** simulated.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the three interface-lookup functions of `grx500-datapath.c`. The fake
   firmware keeps track of VAPs and stations and counts every request the vendor driver would not send.

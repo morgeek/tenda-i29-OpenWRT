@@ -313,6 +313,11 @@ if DC == "1":
         check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0],
               f"unrelated {label} stays on the group-frame path", lines)
 
+    cmd("prefetch")
+    lines = [line for line in log() if line.startswith("PREFETCH")]
+    check(lines == ["PREFETCH returned=0 cleared=0"],
+          "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
+
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)
 where[VISITOR] = sid_of(lines, VISITOR)
