@@ -13,7 +13,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Start here (lead, 2026-12-21)
 
-**Direction:** Linux 4.9 is legacy; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), its results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). New tasks serve its release gate.
+**Direction (maintainer, 2026-12-21):** all development and validation work on Linux 4.9 is discontinued. The 4.9 stack is a feature reference only; do not open or resume 4.9 tasks. New tasks serve the Linux 6.12 release gate in [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), with results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 **Current state:** the bench i29 runs Linux `6.12.112` behind the boot guard. Its installed build and manual changes, the release-gate results, and open defects are recorded in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The ordered next steps are in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); maintainer milestones are in [`ROADMAP.md`](ROADMAP.md).
 
@@ -84,10 +84,9 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](history/HARDWARE_SESSION_T15.md)) | device | M | **parked** (not possible on this i29): it runs Linux 6.12 since 2026-12-20. Needs another i29 on Tenda's system, or the maintainer's decision for PR #2 |
 | T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **fixed in code** (lead, 2026-12-21): patch `0010`, group flag in DirectConnect's DW0 as the vendor driver; the fake firmware checks it. **Verification on the router** 🔌 with the next image ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
 | T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
-| T57 | Several networks per radio and hardware offload (PAE, `flow_offloading_hw`) checked on the installed 6.12 system | device | S | **open**, 🔌 |
+| T57 | Verify several networks per radio on the i29; verify PAE hardware offload after the Wi-Fi flow-setup bug is fixed | device | M | **partly open / partly blocked**: multi-SSID hardware validation is open; PAE validation is blocked while `flow_offloading_hw` stays disabled ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
@@ -98,7 +97,8 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 |---|---|
 | T01–T06, T08, T09, T11–T13, T17–T20 | Done and merged (`26bc530`, `46766cd`, lead fixes `fd8ba06`, `1559396`). Left undecided in T17: the hotplug `move` event, which needs the device ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) T4). |
 | T10 | Done (`a66288e`): every Prometheus label is escaped. Reviewed; unit tests and the MIPS CI build pass. |
-| T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware validation remains undone; T15 is parked until another i29 running Tenda 4.9 is available or the maintainer decides otherwise. |
+| T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware validation on the 4.9 stack was not done and is discontinued by the maintainer's 2026-12-21 decision. |
+| T15 | **Closed without hardware validation** (maintainer, 2026-12-21): all Linux 4.9 development and validation tasks are discontinued. PR #2 was not installed in stock flash; its runbook remains in [`history/HARDWARE_SESSION_T15.md`](history/HARDWARE_SESSION_T15.md) as a historical procedure. |
 | T22 | Done (2026-12-16): manifest, decoding, restore matrix, then two identical reads of every partition and an `/overlay` backup ([`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 3). The device tree check on a booted 6.12 belongs to M7. |
 | T24 | **Closed without change** (maintainer, 2026-12-16): `i29acme` makes a new key at each renewal, so a fleet pin must be entered again about every two months. There is one i29 and no domain set, so nothing is affected today. If a fleet appears: reuse `/etc/uhttpd.key` when it is a P-256 key matching the installed certificate (`generate_domain_key_and_csr`), with a way to force a new key. |
 | T26 | **Closed without a join test** (2026-12-16): the stock driver drops client frames sent to `wlan0`/`wlan2` ([report §8](history/LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)). |
@@ -111,11 +111,8 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 
 ## 4. Task notes and historical pointers
 
-The parked T15 task and lead-owned T16 note are summarized below. Full briefs for completed tasks are in the archive linked at the top of this board.
+The lead-owned T16 note is summarized below. Full briefs for completed tasks are in the archive linked at the top of this board.
 
-
-### T15 — Hardware validation 🔌 (human)
-Parked: this task needs another i29 still running Tenda Linux 4.9 or a maintainer decision. The bench unit now runs Linux 6.12. The previous runbook remains in [`history/HARDWARE_SESSION_T15.md`](history/HARDWARE_SESSION_T15.md).
 
 ### T16 — `VERIFIED_FACTS.md` refresh (lead agent only)
 Done 2026-12-21: the 6.12 system and verified J1 status are recorded in [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) (commits `cd8b667` and `1570565`). Current validation results remain in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).

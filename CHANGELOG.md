@@ -2,17 +2,17 @@
 
 ## Unreleased (`fix/audit-p0`): Linux 6.12 on the i29
 
-Direction (maintainer, 2026-12-21): Linux 4.9 is legacy/reference; new work targets Linux 6.12 ([roadmap](docs/ROADMAP-LINUX-6.12-STABILITY.md), results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md)). `main` keeps the 4.9 stack. Documentation and fixes since 2026-12-19:
+Direction (maintainer, 2026-12-21): all development and validation tasks for Linux 4.9 are stopped; `main` remains a reference for existing Tenda 4.9 installations. New work targets Linux 6.12 ([roadmap](docs/ROADMAP-LINUX-6.12-STABILITY.md), results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md)). The v4.3.0 4.9 work was not released and is discontinued. Documentation and fixes since 2026-12-19:
 - Linux `6.12.112` / OpenWrt `25.12.6` booted from RAM, then installed in flash behind the boot guard on 2026-12-20; the serial console on `J1` works, and the rescue system and guard fallback were proven on the board (`4d3797a`, `932ffd6`, `dfed3bd`, `b98a15c`).
 - Wi-Fi 6 plan A (`wave600_wifi` with the `gen6b` patches) live on both bands, with fixes to the RX path, DCDP replay, recovery and 802.1X reauth (`530c886`, `e82fd24`, `b9042a0`).
 - Parity gaps closed in the 6.12 image: firmware upload, minified `/pro/`, `iperf3`, QoS (`1c9a0b7`; `i29-acme` deferred until its mbedtls 3.6 port); firmware flash from `/pro/`, port-forward delete, reboot hang and WPA3 beacon protection fixed in code (`d60fe62`).
 - On the installed image, broadcast/multicast still fails and software reboot can hang after firmware recovery. Patch `0010` addresses group-frame encoding but is not yet board-validated; `d60fe62` fixes reboot in code. `APP_FATAL` remains unexplained. Patch `0011` fixes the simulated-chip NULL path locally; CI confirmation is pending.
 - Documents: the 6.12 stability roadmap (`5a58658`, `ea9daa6`), dated documents moved to `docs/history/` (`6ef322e`), one direction and the claims checked (`bc071ef`).
 
-## v4.3.0 - "audit hardening" (unreleased; hardware validation parked)
-> T15 is parked because the bench i29 now runs Linux 6.12. The 4.9 post-audit stack passed CI/QEMU and a RAM trial, but was not installed in stock flash; hardware validation needs another i29 still running Tenda 4.9 or a maintainer decision.
+## v4.3.0 - "audit hardening" (unreleased; discontinued by maintainer decision)
+> The maintainer stopped all 4.9 development and validation on 2026-12-21. The post-audit stack passed CI/QEMU and a RAM trial, but was not installed in stock flash; no release or further hardware validation is planned.
 
-Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)). **Run `tools/verify_on_device.sh` on the router after upgrading** and attach its report to the PR/issue.
+Historical result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)). The intended post-upgrade check was `tools/verify_on_device.sh`; it was not run on stock flash, and the maintainer has discontinued this 4.9 release.
 
 ### Findings 2026-12-16 (read-only live tests, [report](docs/history/LIVE_READONLY_2026-12-16.md))
 - The i29 has **128 MiB of DRAM** (address aliasing above `0x27FFFFFF`): `mem=128M@512M` is all of it, `mem=224M` is ruled out.
@@ -58,9 +58,9 @@ Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i2
   - They run on json-c 0.18 and libubox/libubus/libuci of 2025-2026. Before, they ran on the stock 2020 libubox and json-c 0.12.1, which has CVE-2020-12762, and both parse what `/ubus` receives.
   - The new libraries have versioned SONAMEs and install next to the frozen `/rom` copies. No stock file is shadowed, and no process loads two copies of a library.
   - Init scripts and configs are unchanged.
-  - Verified in CI/QEMU and an A/B test on the factory rootfs with the stock `ubusd`. No stock-flash result exists; T15 hardware validation is parked.
+  - Verified in CI/QEMU and an A/B test on the factory rootfs with the stock `ubusd`. No stock-flash result exists; further 4.9 work was discontinued.
   - On an upgraded router, the old `libiwinfo.so`/`libubus.so.20210603` stay: `libubus.so.20210603` is still used by `i29prod`.
-- **`ca-bundle` 20261203:** current Mozilla roots replace the stock 2019 bundle. It has not been installed on stock hardware; T15 validation is parked.
+- **`ca-bundle` 20261203:** current Mozilla roots replace the stock 2019 bundle. It has not been installed on stock hardware; further 4.9 validation was discontinued.
 - **Built in CI, not shipped yet:** `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0.
 - **Optional packages (flash space):** `dnsmasq`, `iperf3`, `https-dns-proxy`, `libcares`, `libev` move to `packages/optional/`. Path A installs them only with `deploy_pro_stack.sh --with-optional` or `--router-mode`; an upgrade without it removes them (about 313 KiB). `startIperf3` and router mode say so when they are missing, and `/pro/` hides them. Maintainer decision 2026-12-16: this i29 stays an access point.
 - **`overlay_guard.sh check` counts every package of the install**: extra `.ipk` files or directories (CI artifacts) can be passed after the repository and are listed with their size; the JFFS2 factor is 140 % of the gzip size (measured 1.37 on the i29), up from 125 %. Before, the full M6 set would have been accepted although it does not fit.

@@ -1,11 +1,11 @@
 # Fleet TLS Certificate Pinning Design (T14)
 
-Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15.** Hardware validation was planned under T15, but T15 is parked because the bench i29 now runs Linux 6.12. No hardware result is recorded; another unit still running Tenda 4.9 or a maintainer decision is needed. See [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md) and [RAM_TRIAL_2026-12-16.md](history/RAM_TRIAL_2026-12-16.md).
+Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15.** Hardware validation on the 4.9 stack was not done and is discontinued by the maintainer's 2026-12-21 decision. See [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md) and [RAM_TRIAL_2026-12-16.md](history/RAM_TRIAL_2026-12-16.md).
 
 **Verified:**
 - With the factory i29 libcurl 7.66 and mbedtls ([`tests/integration/peer_pin_stock.py`](../tests/integration/peer_pin_stock.py)):
   the pin is enforced with `VERIFYPEER=0`, for EC and RSA keys. With another key the server receives no request, so
-  the token is never sent. Run this test again before any libcurl or mbedtls upgrade (M6).
+  the token is never sent. This test covers the discontinued 4.9 package stack and is not an active upgrade task.
 - On the router VM: the whole chain through rpcd, with the command lines watched during a poll.
 
 **Known limit:** `i29acme` creates a new key at every ACME renewal. A peer with a Let's Encrypt certificate therefore

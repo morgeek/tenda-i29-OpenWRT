@@ -1,9 +1,8 @@
 # M6 — Package modernization: inventory and method
 
-> **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `main`, release v1.0.0), for units still running Tenda 4.9. The project i29 now runs Linux 6.12, so T15 hardware validation of this 4.9 package set is parked; it needs another stock 4.9 i29 or a maintainer decision. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `main`, release v1.0.0), for units still running Tenda 4.9. The maintainer stopped all 4.9 development and validation on 2026-12-21; this inventory remains a reference for existing units. The project i29 now runs Linux 6.12. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
-Goal (maintainer, 2026-12-14): modernize **every installed package** on the stock 4.9.206 system
-**without breaking anything**. See [`ROADMAP.md`](ROADMAP.md) M6.
+Historical goal (maintainer, 2026-12-14): modernize every package on the stock 4.9.206 system without breaking it. M6 was closed incomplete when 4.9 work stopped; see [`ROADMAP.md`](ROADMAP.md).
 
 **Source of the facts below.** The factory image `US_i29V1.0in_V1.0.0.8(1975)_CN&EN_TDE01_HighPower.bin`
 was read offline (kept outside Git). Method: SquashFS at `0x200040`, then `usr/lib/opkg/status`,
@@ -76,7 +75,7 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 | `libssl/libcrypto.so.1.0.0` (`libopenssl1.0.2t`) | **Intel `hostapd`** (`iwlwav-hostap-uci`), `spdtst` | **Frozen ABI.** OpenSSL 1.0.2 is EOL. Rebuild the last 1.0.2 tag (1.0.2u) with the same SONAME? It is a small gain, and `hostapd` must be tested. Real fix: none while Intel `hostapd` stays |
 | `libubox.so` (unversioned SONAME), `libubus.so` | `ap_common`, `apmanage`, `fapi_qos`, `led_ctl`, `qos`, `td_client_ip`, `tenda_ate`, `type_identify`, `ucloud` | **Frozen in `/rom`.** The Pro web stack moves to a side-by-side family with versioned SONAMEs (§6); `i29prod` keeps `libubus20210603` + `libubox.so`. Removing Tenda daemons (§4) shrinks this list |
 | `libuci.so` | `ap_common`, `apmanage`, `msgapi`, `swpal_6x-uci` | **Frozen** (`swpal` is the Wi-Fi config layer) |
-| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | **ABI-compatible bump verified:** libnl 3.12.0 `libnl-3` and `libnl-genl` export every stock symbol with the same version (`tools/abi_check.py`, CI `build-libs.yml`). Run on the i29 from RAM on 2026-12-17 with both radios and 25 clients ([report](history/HOSTAPD_IPV6_2026-12-17.md)); not installed on stock flash, T15 parked |
+| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | **ABI-compatible bump verified:** libnl 3.12.0 `libnl-3` and `libnl-genl` export every stock symbol with the same version (`tools/abi_check.py`, CI `build-libs.yml`). Run on the i29 from RAM on 2026-12-17 with both radios and 25 clients ([report](history/HOSTAPD_IPV6_2026-12-17.md)); not installed on stock flash; further 4.9 validation discontinued |
 | `libnl-route/nf-3.so.200` | **none** (no ELF links them) | The stock `libnl-route` carries Intel-only exports (`rtnl_flower_*`, `rtnl_colmark_*`, `rtnl_link_gem_*`) that upstream lacks: **not upgradable, but removable** (§4) |
 | `libblobmsg_json.so` | `fapi_qos`, `led_ctl`, `qos`, `ucloud` | Frozen with libubox |
 | `libncursesw.so.6`, `libreadline.so.8` | `dwpal_6x-uci` | Same-SONAME bump possible (6.x / 8.x) |
@@ -90,9 +89,9 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 
 | Priority | Item | Why | Risk |
 |---|---|---|---|
-| **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none. **Done (packaging):** `packages/ca-bundle_20261203-1_all.ipk`, built from curl.se `cacert-2026-12-03.pem` (113 roots, sha256 pinned), reproducible, checked in CI (`build-ca-bundle.yml`). Not installed on stock hardware; T15 is parked |
-| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist. **Built (§6, CI `build-ubus-stack.yml`):** uhttpd, rpcd, cgi-io, plugins and libustream-ssl from OpenWrt 25.12 on json-c 0.18 + libubox/libubus/libuci with versioned SONAMEs; A/B on the stock rootfs identical; **swapped in `packages/luci/` 2026-12-15** (maintainer go), CI checks the 23 `.ipk` are byte-identical to a fresh build. Stock-flash validation is parked with T15. LuCI `openwrt-19.07` branch kept (`git-22.115.68448-712bc8e`; 25.12 LuCI needs `ucode`) |
-| **1** | `busybox` 1.30.1 → **1.37.0** | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working. **Built (CI `build-busybox.yml`):** OpenWrt 25.12 patch set (17 security fixes), config = OpenWrt defaults + the 131 stock applets (`tools/busybox_stock_applets.txt`), checked under qemu-mips; 533,940 B vs 462,901 B stock; the stock package's scripts (`cron`, `sysntpd`, `telnet`…) kept byte-identical. Not installed on stock hardware; T15 is parked |
+| **1** | `ca-bundle` → current | Expired 2019 roots break TLS to modern servers; pure data | none. **Done (packaging):** `packages/ca-bundle_20261203-1_all.ipk`, built from curl.se `cacert-2026-12-03.pem` (113 roots, sha256 pinned), reproducible, checked in CI (`build-ca-bundle.yml`). Not installed on stock hardware; further 4.9 validation discontinued |
+| **1** | Pro overlay packages: `uhttpd`, `rpcd`, `odhcpd` (if used), LuCI kept or dropped | Exposed on the LAN; not tied to vendor binaries | low: full rpcd/uhttpd tests and `router-vm` exist. **Built (§6, CI `build-ubus-stack.yml`):** uhttpd, rpcd, cgi-io, plugins and libustream-ssl from OpenWrt 25.12 on json-c 0.18 + libubox/libubus/libuci with versioned SONAMEs; A/B on the stock rootfs identical; **swapped in `packages/luci/` 2026-12-15** (maintainer go), CI checks the 23 `.ipk` are byte-identical to a fresh build. Stock-flash validation was discontinued by the maintainer on 2026-12-21. LuCI `openwrt-19.07` branch kept (`git-22.115.68448-712bc8e`; 25.12 LuCI needs `ucode`) |
+| **1** | `busybox` 1.30.1 → **1.37.0** | `udhcpc`, `ntpd`, shell; many CVEs | medium: every stock and Pro script must keep working. **Built (CI `build-busybox.yml`):** OpenWrt 25.12 patch set (17 security fixes), config = OpenWrt defaults + the 131 stock applets (`tools/busybox_stock_applets.txt`), checked under qemu-mips; 533,940 B vs 462,901 B stock; the stock package's scripts (`cron`, `sysntpd`, `telnet`…) kept byte-identical. Not installed on stock hardware; further 4.9 validation discontinued |
 | 2 | `zlib`, `ncurses`, `readline`, `libnl` (same SONAME) | ABI-compatible bumps | **zlib 1.3.2 and libnl 3.12.0 (core + genl) built with the ABI gate** (`tools/abi/*.syms` = stock exports). `ncurses`/`readline`: only consumer is `dwpal_cli` (Intel debug CLI), low value, baselines ready. Wi-Fi regression test needed (libnl) |
 | 2 | `curl` 7.66 → 8.x within `.so.4` | Outgoing TLS (ACME, fleet) | `i29acme` link check (board rule), **`tests/integration/peer_pin_stock.py`** (the pin is the only check on a fleet peer), `spdtst` |
 | 2 | `iptables`, `firewall`, `ip-full`/`tc`, `ethtool`, `iw`, `tcpdump-mini` | Tools; kernel 4.9 limits features | the managed `i29_ratelimit` block depends on fw3 |
@@ -118,7 +117,7 @@ and test Wi-Fi, LEDs and band steering.
 2. **Target:** the current OpenWrt release of the package (24.10 / 25.12 feeds) or upstream, and the
    patches needed to build with the 19.07.1 SDK (gcc 7.x/8.x, musl 1.1.24: newer libc symbols are absent).
 3. **Build in CI** with `tools/build_packages.py`: reproducible, `e_flags=0x70001005` (no MIPS16), `DT_NEEDED`/SONAME checked.
-4. **Test:** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites. The planned T15 stock-flash check is parked until another i29 on Tenda 4.9 is available or the maintainer decides otherwise.
+4. **Test:** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites. T15 stock-flash validation was closed without execution by maintainer decision on 2026-12-21.
    (Wi-Fi up, PPA counters moving, band steering, LEDs).
 5. **Ship** in `packages/` and the firmware builder, with a rollback path.
 
@@ -184,7 +183,7 @@ and no `/rom` file is shadowed:
 - **Swapped in `packages/luci/` (2026-12-15, maintainer go).**
   - The 23 committed `.ipk` files are built with fixed paths (`WORK=/tmp/ubx`, SDK in `/tmp/openwrt-sdk`).
   - CI rebuilds them and fails unless they are byte-identical (`ubus_stack.py verify-committed`).
-  - Next hardware check: parked with T15 (LuCI login, `/pro/`, 2FA, Wi-Fi pages) until another stock 4.9 i29 is available or the maintainer decides otherwise.
+  - No 4.9 hardware check is planned (LuCI login, `/pro/`, 2FA, Wi-Fi pages); this track was discontinued on 2026-12-21.
 - **libustream-ssl size:** 381 KB uncompressed (299 KB for the current build), with the OpenWrt 25.12 mbedtls options.
   It can be trimmed (DES, CMAC, NIST_KW, extra curves) if flash runs short.
 - Leftover files of the old packages on an upgraded router (`/usr/lib/libiwinfo.so` becomes a link, `hardware.txt`) are harmless.

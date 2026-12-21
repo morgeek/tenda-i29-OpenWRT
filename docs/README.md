@@ -1,7 +1,7 @@
 # Documents
 
-Index by role, updated 2026-12-21. The bench i29 runs Linux 6.12 behind the boot guard; `main` remains the Linux 4.9
-reference for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
+Index by role, updated 2026-12-21. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
+development and validation on 2026-12-21; `main` remains a reference for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
 [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation results and blockers, and
 [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the ordered work plan. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
 is authoritative for hardware facts. Contributor rules: [`../AGENTS.md`](../AGENTS.md). Historical plans, handoffs and
@@ -71,7 +71,7 @@ session records: [`history/`](history/README.md).
 | [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md), [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) | Home Assistant and Grafana; the MQTT link's specification |
 | [`NAS_BACKUP.md`](NAS_BACKUP.md) | Settings backup pulled by the NAS |
 | [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md) | Pinned TLS between several i29 |
-| [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md), [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md) | The turnkey `i29_pro.bin` and the package updates, both for Tenda's 4.9 system |
+| [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md), [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md) | Reference specifications for the discontinued 4.9 image and package work |
 
 ## Data
 

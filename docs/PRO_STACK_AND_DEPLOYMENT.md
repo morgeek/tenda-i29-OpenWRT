@@ -1,6 +1,6 @@
 # OpenWrt Pro Stack, Deployment & Clean Firmware Builder
 
-> **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `main`, release v1.0.0), for units still running Tenda 4.9. T15 revalidation of the 4.9 stack is parked because the project i29 now runs Linux 6.12; it needs another stock 4.9 unit or a maintainer decision. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `main`, release v1.0.0), for units still running Tenda 4.9. The maintainer stopped all 4.9 development and validation on 2026-12-21. This guide remains a reference for units still running Tenda 4.9. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), live post-flash deployment guide, Prometheus exporter setup, Multi-SSID/VLAN helper, and debloated firmware generator — **strictly for Tenda i29 Hardware Revision `V1.0` ONLY**, with the upgrade path tested coming from the latest stock Tenda firmware **`V1.0.0.8(1975)`**.
 
@@ -13,14 +13,14 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
 | `dropbear_2026.95-1_mips_mips32.ipk` | 143,896 B | `0x70001005` (no) | SSH / SCP (Ed25519 + ML-KEM-768 / sntrup761 PQ KEX) — **verified live** | `77d663aede22e74dea82f8f04342d0e77c205993819bff1142ff3200cc040414` |
-| `i29acme_1.1.2-1_mips_mips32.ipk` | 21,394 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal, and fleet polling with pinned peer keys (`peer-get`); links the `/rom` libcurl and mbedtls, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live; 1.1.2 tested with the factory libraries under QEMU, no stock-flash result (T15 parked)** | `4246dec340af559836b203eea2d1694354b61307fbb9803167af334c6f6d4d3f` (reproducible: the `Build ACME Client` workflow rebuilds it byte-for-byte and fails otherwise) |
+| `i29acme_1.1.2-1_mips_mips32.ipk` | 21,394 B | `0x70001005` (no) | RFC 8555 ACME v2 DNS-01 TLS renewal, and fleet polling with pinned peer keys (`peer-get`); links the `/rom` libcurl and mbedtls, hardened (RELRO/BIND_NOW/SSP) — **1.0.0 verified live; 1.1.2 tested with the factory libraries under QEMU, no stock-flash result; further 4.9 validation discontinued** | `4246dec340af559836b203eea2d1694354b61307fbb9803167af334c6f6d4d3f` (reproducible: the `Build ACME Client` workflow rebuilds it byte-for-byte and fails otherwise) |
 | `libubus20210603_2022-02-21-b32a0e17-1_mips_mips32.ipk` | 11,137 B | `0x50001005` (no) | `i29prod` dependency (with the stock `libubox.so`); the web stack uses `libubus.so.20251202` | `03235097f5ae65d3bd467b57ceea59db0f4e1c1e8d3ea9407b1bcc2d2c51df18` |
 | `optional/dnsmasq_2.90-1_mips_mips32.ipk` | 152,576 B | `0x70001005` (no) | Local DHCP / DNS (OpenWrt 19.07 SDK) — **verified live** | `96f045abc7eeb8dc8500fce2f74778628c5b4daeb2b6c05ac3c0c92489851aa6` |
 | `optional/iperf3_3.17.1-1_mips_mips32.ipk` | 50,029 B | `0x70001005` (no) | Wi-Fi 6 / PPA throughput test (static `libiperf`/`libatomic`) — **verified live** | `b96a7307e496e5968614b24646be7001f8daf24005dfc70b9a0e262e5aa8160f` |
 | `optional/libcares_1.15.0-5_mips_mips32.ipk` | 32,570 B | `0x50001005` (no) | `https-dns-proxy` dependency | `dc1cf8b8b40d2293b9f6fd86eb5495e8f45704fcd6fbb52d50d3c271c67b93b6` |
 | `optional/libev_4.25-1_mips_mips32.ipk` | 21,680 B | `0x50001005` (no) | `https-dns-proxy` dependency | `054559b8bef37564a6b2ab86a49f7015d39eea5f4eaf33cba2cfed698b93d509` |
 | `optional/https-dns-proxy_2021-09-27-1_mips_mips32.ipk` | 19,112 B | `0x50001005` (no) | DNS-over-HTTPS (DoH) — **verified live** | `0dea184d1e9d5572b43a682373caf969cceb9d2bba8150e0a59502f6c5b86a05` |
-| `ca-bundle_20261203-1_all.ipk` | 109,948 B | data only | Mozilla roots replacing the 2019 stock bundle; rebuilt in CI (`build-ca-bundle.yml`) — **not installed on stock hardware; T15 parked** | `14df5ad45f1144decf4ada86b20ae8fd448a7fabf06c035877a595f598b95924` |
+| `ca-bundle_20261203-1_all.ipk` | 109,948 B | data only | Mozilla roots replacing the 2019 stock bundle; rebuilt in CI (`build-ca-bundle.yml`) — **not installed on stock hardware; further 4.9 validation discontinued** | `14df5ad45f1144decf4ada86b20ae8fd448a7fabf06c035877a595f598b95924` |
 
 ---
 
@@ -32,7 +32,7 @@ Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-
   - `uhttpd`, `rpcd` (+ `file`/`iwinfo`/`luci` plugins), `cgi-io`, `uclient-fetch`, `libustream-mbedtls`, `libiwinfo`, the Lua bindings and `luci-lib-jsonc`/`luci-lib-ip` are built from OpenWrt 25.12 sources by [`tools/build_ubus_stack.sh`](../tools/build_ubus_stack.sh).
   - They run on a side-by-side library family: `libubox.so.20260213`, `libubus.so.20251202`, `libuci.so.20250120`, `libjson-c.so.5`, `libnl-tiny.so.1`, `libuclient.so.20201210`. The stock `/rom` copies are untouched.
   - CI (`build-ubus-stack.yml`) rebuilds these 23 `.ipk` files **byte-for-byte**, then runs the router VM test.
-  - No stock-flash hardware result; T15 validation is parked.
+  - No stock-flash hardware result; further 4.9 validation was discontinued.
 - `packages/libubus20210603_*.ipk` stays: `i29prod` links it with the stock `libubox.so`.
 - The other LuCI packages are unchanged: LuCI `git-22.115.68448-712bc8e`, `lua`/`liblua5.1.5`, `liblucihttp`, `nixio`, themes and `px5g-mbedtls` from `19.07.1/packages/mips_mips32/{base,packages,luci}`.
 

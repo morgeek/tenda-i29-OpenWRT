@@ -1,8 +1,8 @@
 # Turnkey Firmware Distribution & Agent Handoff Specification (`i29_pro.bin`)
 
-> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The i29 of this project runs Linux 6.12 since 2026-12-20: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this specification remains a reference for existing stock installations. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
-Actionable engineering specification for an AI agent or contributor to take [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py), [`Dockerfile`](../Dockerfile), [`.github/workflows/build-firmware.yml`](../.github/workflows/build-firmware.yml), and hardware acceptance testing from *"CI synthetic build only"* to **turnkey, end-to-end distributable, flash-tested firmware** for **Tenda i29 Hardware Revision `V1.0` ONLY**.
+Historical engineering specification for the discontinued Linux 4.9 Pro image. Its open distribution and hardware-acceptance tasks were closed by the maintainer on 2026-12-21; do not use this document to start or resume 4.9 work. The Linux 6.12 release plan is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md).
 
 > [!IMPORTANT]
 > Read [`AGENTS.md`](../AGENTS.md) and [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) before touching any firmware build code. Never write `.bin` or `.cfg` files into Git, never touch U-Boot (`mtd1`, `mtd2`, `mtd3`) or `calibration` (`mtd4`), and do not mark `i29_pro.bin` production-ready without **3.3 V UART serial recovery ready**.
@@ -38,30 +38,30 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
    - End users download the official stock `V1.0.0.8(1975)` `.bin` and run a single command to produce their own `i29_pro.bin` locally (verified via `tools/verify_core.py`) in ~10 seconds without installing an OpenWrt SDK or Linux VM.
 2. **Channel B (Zero-Install Cloud — Fork + GitHub Actions `Build Pro Firmware (.bin)`):**
    - Users fork the repository and dispatch [`.github/workflows/build-firmware.yml`](../.github/workflows/build-firmware.yml) supplying `firmware_url` + `sha256` (or a private draft release asset) to download `i29_pro.bin` + `i29_pro.bin.sha256` as an artifact.
-3. **Channel C (ON HOLD — Deterministic Binary Delta Patch `xdelta3` / `bsdiff`):**
+3. **Channel C (discontinued with the 4.9 track on 2026-12-21 — Deterministic Binary Delta Patch `xdelta3` / `bsdiff`):**
    - Idea: publish a small binary delta patch (`v4.x_from_1975.xdelta`) from stock `V1.0.0.8(1975)` (`sha256=7aad4bb7...`) to `i29_pro.bin`, validated client-side via exact input/output SHA-256 checks.
-   - **On hold (2026-12-14 review):** `i29_pro.bin` re-packs the whole SquashFS (XZ, new block layout), so the compressed vendor files do not match the stock image byte-wise and the delta must carry them as literal data. Such a patch is therefore **not** "transformations only" and does not avoid redistributing vendor content. Channel A/B (users build locally from their own stock `.bin`) remain the only distribution channels until this is re-assessed.
+   - **Historical rejection (2026-12-14 review):** `i29_pro.bin` re-packs the whole SquashFS (XZ, new block layout), so the compressed vendor files do not match the stock image byte-wise and the delta must carry them as literal data. Such a patch is therefore **not** "transformations only" and does not avoid redistributing vendor content. At the time, Channel A/B (users build locally from their own stock `.bin`) were the only planned distribution channels; the entire 4.9 distribution track was later discontinued.
 
-*(Note: Even if a user chooses to share pre-built `i29_pro.bin` privately among owned hardware, **all technical tasks T1–T8 and the Section 4 UART flash gate below remain mandatory** before distributing any image.)*
+*(Historical note: the T1–T8 checklist and Section 4 UART flash gate describe the discontinued 4.9 image. They do not authorize or request further work on that stack.)*
 
 ---
 
-## 3. Engineering backlog (state 2026-12-15)
+## 3. Historical engineering backlog (snapshot 2026-12-15; closed 2026-12-21)
 
 | Task | State |
 |---|---|
-| T1 first-boot credential setup | **On hold** (below) |
-| T2 dirty-overlay reconciliation | Done (`99-i29-pro-init`), tested in a 19.07.10 container; hardware check left |
-| T3 HTTPS certificate guard, `/` landing page | Done (`i29-https-guard`); hardware check left |
-| T4 builder parity and fail-closed guards | Done, except the hotplug `move` decision (below) |
-| T5 turnkey Docker builder | Done and smoke-tested in CI; **publishing to GHCR not done** (below) |
+| T1 first-boot credential setup | **Discontinued** (was on hold; see historical design below) |
+| T2 dirty-overlay reconciliation | Done (`99-i29-pro-init`), tested in a 19.07.10 container; remaining hardware check discontinued |
+| T3 HTTPS certificate guard, `/` landing page | Done (`i29-https-guard`); remaining hardware check discontinued |
+| T4 builder parity and fail-closed guards | Done; remaining hotplug `move` decision discontinued |
+| T5 turnkey Docker builder | Done and smoke-tested in CI; GHCR publishing discontinued |
 | T6 synthetic firmware tests | Done |
-| T7 reproducible SquashFS | Done; the delta patch stays on hold with channel C |
-| T8 migration path for Path A installs | **Open**, needs hardware (below) |
+| T7 reproducible SquashFS | Done; delta patch discontinued with channel C |
+| T8 migration path for Path A installs | **Discontinued** (was open; hardware work not done) |
 
-### T1 (`P0`, ON HOLD since 2026-12-14) — First-Boot Credential Setup (No Hardcoded Default Password)
+### T1 (historical P0 design; discontinued 2026-12-21) — First-Boot Credential Setup (No Hardcoded Default Password)
 
-> On hold by maintainer decision: without UART access the image cannot pass §4 and must not be flashed, so a bootstrap flow would only add untested, unauthenticated surface. Keep `--root-pw` / `ROOT_PW` builds. Resume when a hardware acceptance path exists.
+> Historical decision from 2026-12-14: without UART access the image could not pass §4 and must not be flashed. The maintainer discontinued this 4.9 image track on 2026-12-21; the bootstrap design below is retained for history and is not to be implemented.
 
 - **Current state:** [`build_pro_firmware.py`](../tools/build_pro_firmware.py) generates a random 16-char password if `--root-pw` / `ROOT_PW` is omitted (which is unreadable if a batch image is flashed without console capture), and [`build-firmware.yml`](../.github/workflows/build-firmware.yml) hard-fails unless repository secret `ROOT_PW` (`>= 12` chars) is set.
 - **Required work:**
@@ -77,16 +77,16 @@ To make firmware distribution **ready to use with zero manual SDK setup** while 
      - `build-firmware.yml` no longer publishes release assets; do not re-add publishing before T1 ships and Channel C/legal questions are settled.
   5. **Decision (maintainer, 2026-12-14): first-boot setup page** — option (a): a LAN-only (`br-lan`) one-time setup flow that exists only while `/etc/i29pro_unconfigured` is present; `--root-pw` / `ROOT_PW` builds stay supported and skip the bootstrap. Design (lead agent) must be approved in a PR before implementation; it must cover the first-boot race (first LAN client to reach the page wins), rate limiting, and removal of the endpoint once initialized.
 
-### Hardware checks left by T2 and T3
+### Historical hardware checks left by T2 and T3 (discontinued 2026-12-21)
 - An upgrade without wipe over a real stock overlay: stock `httpd` writes `kernel` + `rootfs`, never `0xdeadc0de`, so stale `/overlay` files survive ([`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md) §3). `99-i29-pro-init` restores the Pro `uhttpd`/`rpcd`/`luci`/`rc.local` files, keeps backups in `/etc/i29pro_premigration/`, and never touches `network`, `wireless` or `shadow`.
 - The stock `/rom` `px5g` generates an ECDSA P-256 certificate at first boot (the guard falls back to RSA, then disables the redirect).
 - `S19dropbear` creates its Ed25519 host key on an empty `/overlay`.
 
-### T4 — hotplug `move`
+### T4 — hotplug `move` (historical; discontinued 2026-12-21)
 `/etc/hotplug.d/net/99-i29-rps` only reacts to `ACTION=add`, in both `tools/harden_pro.sh` and `tools/build_pro_firmware.py`. Check on the device whether netifd emits `move` for the `wlan*.1` renames; if so, update **both** generators identically and add a test.
 
-### T5 — publish the builder image
-**Not done yet (2026-12-18).** Add `.github/workflows/publish-builder.yml` (release tags / manual dispatch) to push `ghcr.io/morgeek/tenda-i29-builder:<tag>` + `latest`. Lead only (workflow).
+### T5 — publish the builder image (historical; discontinued 2026-12-21)
+**Not done as of 2026-12-18.** The proposed `.github/workflows/publish-builder.yml` is not to be added for the discontinued 4.9 image.
 
 ### T8 (`P2`) — Safe Migration Path for Existing Path A `/overlay` Installs
 - Document and verify the upgrade flow for routers already running Path A (`deploy_pro_stack.sh` on top of unlocked `/overlay`):

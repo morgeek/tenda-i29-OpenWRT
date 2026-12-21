@@ -2,7 +2,7 @@
 
 Question answered: **does the Pro console (`/pro/`) expose everything the stock Tenda i29 web UI exposes?**
 Answer: **no.** Everyday use is covered and Pro adds a lot the stock UI never had, but a set of advanced settings is
-missing. This file is the gap list.
+missing. This file is the gap list. It remains relevant as a reference for 6.12 feature parity; the separate M4 router-mode task on the 4.9 Pro stack was discontinued on 2026-12-21.
 
 **Status on the 6.12 image (2026-12-21):** this matrix compares the stock UI with `/pro/` on the 4.9 stack. On the 6.12 image on the i29, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18 shows `/pro/` answering (HTTP 200), `getHealth` 10/10 true and 85 of 92 RPCs present, VLAN 802.1Q and the firewall rule working. Not checked there: the gap rows below, one by one, and the RPCs still missing (Issue #55).
 
@@ -90,7 +90,7 @@ Goal set by the maintainer: **reach full parity, then remove the stock web UI.**
 | G4 radio tuning, WMM (G3), preamble, APSD | `/etc/config/wireless` already carries `beacon_int` (100), `fragm_threshold` (2346), `rts_threshold` (2347), `short_preamble`, `short_gi_*`, `atf`, `max_inactivity`, and per-SSID `wmm`, `uapsd`, `isolate`; `iw phy` reports AP-side u-APSD | UCI only, no new binary | **Easy** |
 | G9 NTP servers, manual time | `system.ntp.server` (4 pool servers), `system.ntp.enabled`, `ntpd` and `/etc/init.d/sysntpd` present | UCI only | **Easy** |
 | G9 LAN port speed/duplex | `ethtool` present; `eth0_4` negotiates 1000 Mb/s full duplex | `ethtool -s` plus persistence | **Easy** (risk: lock-out, needs the 60 s guard) |
-| G5 DHCP pool, G7 port forward, MAC clone | `dnsmasq`, `iptables`, UCI `dhcp` / `firewall` / `network` | UCI only; router mode only | **Easy to medium** (needs the router-mode cutover, M4, not yet run on hardware) |
+| G5 DHCP pool, G7 port forward, MAC clone | `dnsmasq`, `iptables`, UCI `dhcp` / `firewall` / `network` | UCI only; router mode only | **Unverified on 6.12; legacy 4.9 M4 cutover discontinued** |
 | G8 uplink detection, web session timeout, client balancing | Shell loop in the health guard; session timeout is in `rpcd`/`uhttpd`; balancing = `maxassoc` plus kick policy | Small code | **Medium** |
 | G2 QoS per SSID / client | Kernel has `sch_htb`, `sch_sfq`, `sch_fq`, `sch_tbf`, `sch_hfsc`, `ifb`, `act_police`, `act_mirred`, `cls_u32`; `tc` present; stock ships `/etc/config/qos` and `qos` / `qosd` init scripts (the stock implementation to study) | Code only | **Medium, with one open risk:** `/proc/ppa/api` is active (sessions hooked, `queue_per_port`, `class2prio`), and PPA-offloaded flows can bypass `tc`. Must be measured: apply a limit, run `iperf3`, compare |
 | G1 wireless client / bridge mode | `iw phy` lists `managed` and `AP`; **no `wpa_supplicant` on the system** | New package (cross-build) plus driver behaviour untested | **Hard** |

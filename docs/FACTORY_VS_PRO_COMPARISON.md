@@ -1,6 +1,6 @@
 # Comparison — Factory Tenda i29 V1.0 vs Boosted i29 OpenWrt Pro
 
-> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The i29 of this project runs Linux 6.12 since 2026-12-20: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this comparison is retained as a feature reference. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hardened i29 OpenWrt Pro stack** running live on the same hardware (`128 MiB` RAM, `16 MiB` SPI NOR, Intel/Lantiq GRX350, kernel `4.9.206`).
 

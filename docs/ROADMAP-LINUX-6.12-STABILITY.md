@@ -3,7 +3,7 @@
 **Target platform:** Tenda i29 V1.0  
 **Development baseline:** OpenWrt 25.12.x / Linux 6.12.x  
 **Status:** Engineering plan — validation results must be recorded separately  
-**Decision:** Linux 4.9 is legacy/reference only. New development and acceptance work targets Linux 6.12.  
+**Decision (maintainer, 2026-12-21):** all development and validation tasks for Linux 4.9 are discontinued; 4.9 remains a feature reference only. All active work and acceptance target Linux 6.12.
 **Branch:** all Linux 6.12 code is on `fix/audit-p0` (`main` holds the 4.9 stack only).  
 **Results:** [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the living matrix of §8. **Facts checked on 2026-12-21** are marked *(checked 2026-12-21)* below.
 
@@ -15,7 +15,7 @@ Do not treat historical test figures as guarantees. Every result must identify f
 
 ## 2. Baseline and known work
 
-The project has two tracks: OpenWrt 19.07.1 / Linux 4.9.206 and OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `fix/audit-p0` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-22.
+The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `fix/audit-p0` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-22.
 
 ### Wi-Fi / WAV600
 
@@ -50,7 +50,7 @@ Details and next steps: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects
 ### Phase 0 — Establish the Linux 6.12 source of truth
 - Inventory branches, tags, open/merged PRs, patches, build configs and CI workflows.
 - Record exact kernel/OpenWrt revisions and board configuration.
-- Reconcile documentation that still describes Linux 4.9; mark it LEGACY or archive it without deleting factory, bootloader or recovery knowledge.
+- Keep Linux 4.9 documentation clearly marked as historical reference; retain factory, bootloader and recovery knowledge without reopening 4.9 implementation or validation work.
 - Create a current feature-parity matrix and hardware test baseline.
 
 ### Phase 1 — Wi-Fi correctness and recovery

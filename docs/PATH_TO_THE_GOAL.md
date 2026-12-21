@@ -25,7 +25,7 @@ real-router validation. What is left is to make it as good as today's system, th
 | 6 | First installation behind the boot guard, then the guard's fallback to the rescue system and `i29-flash` for real | 2026-12-20: 9/13 conditions at installation, now 10/13 ([FIRST_FLASH](FIRST_FLASH_6.12.md)) |
 | 7 | Wi-Fi on both bands with real clients (plan A, patches `0001`-`0009`), a 7 h 50 night at 83 °C | 2026-12-20/21 (HW_FINDINGS §20-22) |
 
-T15 (installing the 4.9 Pro stack of PR #2 on this i29) no longer applies: the 4.9 system is not on it any more.
+The maintainer discontinued all Linux 4.9 stack work on 2026-12-21. T15 and the remaining PR #2 hardware checks are closed without validation; the 4.9 code remains a feature reference for the 6.12 parity goal.
 
 ## 2. What is left, in order
 
@@ -34,7 +34,7 @@ T15 (installing the 4.9 Pro stack of PR #2 on this i29) no longer applies: the 4
 | 1 | **Confirm patches `0010` and `0011` in Research CI**. The fake-firmware scenarios pass locally; CI still needs to confirm the group-frame encoding fix and the null-ring crash fix | None: no router action | D4 CI confirmation and a green Research run toward R14; R12 still needs on-router stability and memory evidence, and reproducibility remains to be checked |
 | 2 | **Install one green CI build, unchanged, through the guard** (`sysupgrade` of a `tenda_i29-guard` image). It must include the 2026-12-21 audit fixes (reboot hang, `beacon_prot`, `/pro/` flash guard) and patches `0010`/`0011` | Low: use the proven guard and rescue path | R15 (one unchanged CI build on the router); test broadcast/multicast on the board (D1 in [`STABILITY_STATUS.md`](STABILITY_STATUS.md)); then FIRST_FLASH condition 6 (three cold starts) and 12 (one hour below 100 °C) |
 | 3 | **Wi-Fi firmware asserts** (`APP_FATAL core=0 line=244`, recovered in about 4 s) | None | Whether they cost clients; their cause on the firmware side |
-| 4 | **Several networks per radio** (main + guest) and **hardware offload** (PAE, `flow_offloading_hw`) on the board | None | The two features of `main` the goal names; neither is checked on 6.12 yet |
+| 4 | **Several networks per radio** (main + guest) and **hardware offload** (PAE, `flow_offloading_hw`) on the board | Keep hardware offload disabled until the known Wi-Fi flow-setup bug is fixed; enabling it now could affect Wi-Fi forwarding | The two features of `main` the goal names; neither is checked on 6.12 yet |
 | 5 | **LAN1 throughput** (44.7 vs 88.1 Mb/s on 4.9) and the speed, clients and channel-change comparison with Tenda's system ([reference](STOCK_WIFI_REFERENCE_2026-12-17.md)) | None | Feature parity (gate G4) |
 | 6 | `/pro/` on 6.12: the [UI gap list](STOCK_UI_PARITY.md) checked on the board, not only built | None | Parity of the interface |
 | 7 | **The release gate's long runs** on that one build: 30 cold boots, 24 h per band and both, 100 recovery cycles, 12 h of iperf3 (the tools come first, tried on virtual machines) | None | The release gate (§5 of the stability roadmap) |
