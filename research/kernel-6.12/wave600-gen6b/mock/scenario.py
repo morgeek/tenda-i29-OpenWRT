@@ -344,6 +344,11 @@ if DC == "1":
     check(len(lines) == 1 and group in lines[0], "dc_mcast_to_ucast=0: ARP on the group path", lines)
     set_param("dc_mcast_to_ucast", 1)
 
+    cmd("prefetch")
+    lines = [line for line in log() if line.startswith("PREFETCH")]
+    check(lines == ["PREFETCH returned=0 cleared=0"],
+          "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
+
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)
 where[VISITOR] = sid_of(lines, VISITOR)
