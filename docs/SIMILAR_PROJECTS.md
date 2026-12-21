@@ -28,16 +28,16 @@ read only. **Nothing here was run on the i29, and no driver change was made.** D
 | Commit | Content | State for the i29 |
 |---|---|---|
 | [`151db5c`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/151db5c39d), [`660f2c2`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/660f2c23aa) (12-18) | Reload, reauthentication and recovery | Already ported in `0009` |
-| [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) (12-21) | **Wi-Fi receive buffers reused before DMA1-TX had read them: packets substituted or duplicated.** Also a WAN queue fix. Together, on the AX50: upload from 192 to about 800 Mb/s | **Candidate.** Our base has the same code (`wave600_dma_rx_dc_mode0()`, `dma-lab-cnt = <2>` in our device tree). Effect on the i29 not measured; no link with D2 shown. The WAN part (switch port 15) appears not to apply to our two sockets |
+| [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) (12-21) | **Wi-Fi receive buffers reused before DMA1-TX had read them: packets substituted or duplicated.** Also a WAN queue fix. Together, on the AX50: upload from 192 to about 800 Mb/s | **Candidate.** Our base has the same code (`wave600_dma_rx_dc_mode0()`, `dma-lab-cnt = <2>` in our device tree). Effect on the i29 not measured; no link with D2 shown. The WAN part (switch port 15) mainly serves the hardware offload, which is off on the i29, but our LAN0/PoE socket uses the same WAN path: to test separately |
 | [`c5be1b3`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/c5be1b33e4b340fed796ac81ef8451d74ee2f62d) (12-21) | Firmware status checks, locking, scan, beacon buffers, management ring full | To review after `83b3300` |
 
 Moving the base is not a drop-in: applied in order on `83b3300`, patches `0001`, `0002`, `0005`, `0009`, `0010` and `0012` have rejected
 hunks (143 for `0002`; mordesku now has its own multi-VAP code). All twelve apply on `04bbf10`.
-Taking `83b3300` alone onto our base with the twelve patches is much smaller: one hunk is rejected (`wave600_dma.c`, near
-line 1856). This was a patch application check only: neither compiled nor run.
+Taking `83b3300` alone onto our base with the twelve patches is much smaller: two hunks are rejected
+(`wave600_dma.c`, near lines 1856 and 1890).
 
-**Not decided:** the maintainer has not chosen to port either commit. If ported: fake firmware first, then on the i29 a
-numbered UDP stream from a Wi-Fi client to a wired host, counting missing, duplicated and altered packets before and after.
+**State (2026-12-21):** the receive-buffer half of `83b3300` is ported as patch `0013` in #69 (draft; fake firmware only,
+not on the i29). `c5be1b3` and the WAN half are not ported. Still to do on the i29 for `0013`: a numbered UDP stream from a Wi-Fi client to a wired host, counting missing, duplicated and altered packets before and after.
 
 ## Limits
 
