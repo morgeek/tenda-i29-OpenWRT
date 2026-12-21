@@ -1,6 +1,6 @@
 # Hardware, Kernel & Switch Architecture — Tenda i29 V1.0
 
-Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification.
+Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification. This describes the **stock** system; the Linux `6.12` system now installed on the board is in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) (sections 16-22).
 
 ---
 
@@ -16,7 +16,7 @@ Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combini
 
 ## 2. SPI NOR Flash Partitioning (`16 MiB`)
 
-Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` (`spi32766.1`), and raw `mtd0..mtd8` dumps (see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](./FLASH_LAYOUT_AND_UBOOT_NOTES.md) for byte-level verification):
+Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` (`spi32766.1`), and raw `mtd0..mtd8` dumps (see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) for byte-level verification):
 
 | MTD | Name | Offset | Size | Purpose | Touched by Web Flash? |
 |---|---|---|---|---|---|
@@ -68,7 +68,7 @@ chip in dual PCI mode**: both `phy0` and `phy1` hang off `0000:01:00.0`, per the
 
 ## 5. Recovery & Safety Interfaces
 
-- **Serial Console:** `ttyLTQ0` (`115200 8N1`, 3.3 V USB-TTL, TX/RX/GND only — never connect VCC) on the 4 pads of **`J1`** ([pinout](UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) (see [`i29-pcb-photos/`](../i29-pcb-photos/)).
-- **Pre-boot `TENDA_UPGRADE` Listener (`net_loop(14)`):** Before booting the kernel, U-Boot (`2016.07-INTEL-v-3.1.177`) listens on Ethernet (`GRX500-Switch`) for custom L2 frames (`0x5151` `"TENDA_UPGRADE"` / `0x5252` data), verifies `0x48844884` via `check_boot_head`, and flashes `0x100000` (`0xC00000` erase when `restore_flag == 0`, `0xE00000` erase when `restore_flag != 0` — leaving `0xF00000..0xFFFFFF` untouched; see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](./FLASH_LAYOUT_AND_UBOOT_NOTES.md)).
+- **Serial Console:** `ttyLTQ0` (`115200 8N1`, 3.3 V USB-TTL, TX/RX/GND only — never connect VCC) on the 4 pads of **`J1`** ([pinout by position: GND next to the `J1` marking, TX next to the square 3.3 V pad, RX next to GND](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff); the console works since 2026-12-20) (see [`i29-pcb-photos/`](../i29-pcb-photos)).
+- **Pre-boot `TENDA_UPGRADE` Listener (`net_loop(14)`):** Before booting the kernel, U-Boot (`2016.07-INTEL-v-3.1.177`) listens on Ethernet (`GRX500-Switch`) for custom L2 frames (`0x5151` `"TENDA_UPGRADE"` / `0x5252` data), verifies `0x48844884` via `check_boot_head`, and flashes `0x100000` (`0xC00000` erase when `restore_flag == 0`, `0xE00000` erase when `restore_flag != 0` — leaving `0xF00000..0xFFFFFF` untouched; see [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md)).
 - **U-Boot TFTP (`bootdelay=5`):** `ipaddr=192.168.2.1`, `serverip=192.168.2.2` (built-in values; UART console only), macros `update_kernel` / `update_rootfs`. Always split a full `.bin` into `kernel` (`0x40..0x200040`) and `rootfs` (`0x200040..EOF`) before TFTP flashing `rootfs`.
-- **OpenWrt Failsafe:** 2-second boot window (`192.168.1.1/24`) via `reset` button or serial console (`firstboot -y && reboot`).
+- **OpenWrt Failsafe:** **disabled** on the stock system (no 2-second window; a press during start-up opens nothing, see [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md)). The `reset` button held **8 s** while it runs is a **factory reset** (settings lost). Linux `6.12` on the boot guard has its own rescue system: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62).

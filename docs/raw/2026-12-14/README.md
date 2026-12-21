@@ -1,6 +1,6 @@
 # Raw text artifacts of the 2026-12-14 analysis (T21 and follow-ups)
 
-These are the text outputs behind docs/UBOOT_RECOVERY_G2.md, docs/HARDWARE_MAP.md, docs/BOOTLOG_2026-12-14.md and docs/DEVICE_INVENTORY_2026-12-14.md. They are kept for context and future cross-checks.
+These are the text outputs behind docs/UBOOT_RECOVERY_G2.md, docs/HARDWARE_MAP.md, docs/history/BOOTLOG_2026-12-14.md and docs/history/DEVICE_INVENTORY_2026-12-14.md. They are kept for context and future cross-checks.
 Everything was collected **read-only** on the i29 (`ssh i29`; no flash, uci, sysctl or module change), except the one reboot (`ssh i29 reboot`, 22:43:30) that the owner asked for.
 
 **Excluded on purpose** (AGENTS.md, public repo): every binary, namely mtd1/2/3 dumps, uboot_main.bin, i29.dtb, pcap, `.venv`. Also excluded: syms.json and uboot_full.dis (the full disassembly of the proprietary U-Boot). They remain on the maintainer's machine (~/Desktop/i29-dumps/).

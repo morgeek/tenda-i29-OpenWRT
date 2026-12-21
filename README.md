@@ -29,7 +29,7 @@ Full **hardware reverse engineering** and **OpenWrt porting project** for the **
 
 ## 🧪 What Was Tested on Real Hardware vs. CI / Static Only
 
-> **"Tested on Real Hardware" means up to v4.2.0.** The v4.3.0 audit fixes, the new web stack (uhttpd/rpcd from OpenWrt 25.12) and `ca-bundle` 20261203 pass CI, including a QEMU MIPS router, but have not run on the i29 yet ([task T15](docs/AGENT_TASKBOARD.md)).
+> **"Tested on Real Hardware" means up to v4.2.0 for the stock-system stack.** The v4.3.0 audit fixes, the new web stack (uhttpd/rpcd from OpenWrt 25.12) and `ca-bundle` 20261203 pass CI, including a QEMU MIPS router, and ran on the i29 from RAM, but were never installed on Tenda's system: since 2026-12-20 the project's i29 runs the Linux 6.12 image instead ([state](docs/ROADMAP.md)).
 
 | Scope | Status | Verification Details |
 |---|---|---|
@@ -57,7 +57,7 @@ Full **hardware reverse engineering** and **OpenWrt porting project** for the **
 
 ### 🗂️ Flash Partitions: Stock vs. Each Image
 
-| Range | Stock Tenda `V1.0.0.8` | Unlock image `v1.0.0` · Pro `/overlay` stack · `i29_pro.bin` | Linux 6.12 image with boot guard (🧪 planned, never flashed) |
+| Range | Stock Tenda `V1.0.0.8` | Unlock image `v1.0.0` · Pro `/overlay` stack · `i29_pro.bin` | Linux 6.12 image with boot guard (installed on the project's i29 since 2026-12-20) |
 |---|---|---|---|
 | `0x000000–0x0FFFFF` (1 MiB) | 🔒 U-Boot 512 KiB · env A/B 2×128 KiB · Wi-Fi calibration 256 KiB | 🔒 Same, never written | 🔒 Same, never written |
 | `0x100000–0x2FFFFF` (2 MiB) | `kernel`: Linux `4.9.206` uImage | Same stock kernel | `guard` 64 KiB @`0x100000` · `rescue` 3008 KiB @`0x110000` (up to `0x3FFFFF`), both written once at install |
@@ -74,8 +74,8 @@ Full `iperf3`, per-CPU RPS, thermal, and HTTP/ubus latency benchmarks are record
 
 - **Latest read-only findings ([`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md)):** full 21-register SoC probe (`N1` `PINMUX_32/33_MDIO_R = 0x1`, `K3` `CGU_GATES_1 = 0x1ef27fe4`, `CGU_GATES_2 = 0x02020002`), `ltq_swreset` confirmed unbound (nothing to port), live GPIO snapshot, Wave600 PCIe config space, SPI NOR `64 KiB` erase geometry, U-Boot env recovery commands, real `cal_wlan0.bin` validated via `wav600_cal_check` (**`RESULT: PASS`** on both `wave600_wifi` and `iwlwav-dev`), `PSD.bin` v133 verified, and offline ELF analysis of 6 stock kernel modules (including `mtlk.ko`).
 - **Live AQM check (`4.9.206`):** `sch_pie` (`4.4 KiB`) is built-in/loaded and attaches cleanly on `wlan2.1`.
-- **First flash gate ([`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md)):** **`6/13`** conditions validated (`#1` local + NAS backup `11/11` SHA-256 OK, `#2` unlocked image + password confirmed off-Git, `#3` bidirectional UART on **`J1`**, `#4` LAN1 U-Boot transfer rehearsal, `#7` **`lan0` PoE `1 Gbps` + `lan1` `1 Gbps` + `9/9` MTD full read**, `#11` reset button). **Remaining:** Wi-Fi 6 client-connect fix (**PR #57**), `run update_kernel` (`#5`), rescue `192.168.2.1` (`#9`), watchdog (`#10`), 1 h soak & thermal (`#6`, `#8`, `#12`), and green release commit (`#13`).
-- **Live Linux `6.12.112` / OpenWrt `25.12.6` milestone (RAM-only, 2026-12-20):** booted cleanly on real i29 V1.0 (`4/4` CPUs, `lan0` + `lan1` `1 Gbps`, `SSH`, `/pro/` HTTP `200` in `14.8 ms`, `VLAN 802.1Q` + `nftables`, `cpufreq 800/600/150 MHz`, LEDs, `Wave600` Milestones `1/2/4 PASS` + antenna control `0x5↔0x1` / `0xa↔0x2` + `HE160`).
+- **First flash gate ([`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md)):** **`10/13`** conditions validated; the image was installed on 2026-12-20 behind the boot guard (at 9 of 13). Open: three cold boots (`#6`), an hour under 100 °C recorded (`#12`), the installed image from one green CI run (`#13`). Current state and what is left: [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
+- **Live Linux `6.12.112` / OpenWrt `25.12.6` (from RAM, then installed in flash, 2026-12-20; Wi-Fi 6 on both bands with real clients):** booted cleanly on real i29 V1.0 (`4/4` CPUs, `lan0` + `lan1` `1 Gbps`, `SSH`, `/pro/` HTTP `200` in `14.8 ms`, `VLAN 802.1Q` + `nftables`, `cpufreq 800/600/150 MHz`, LEDs, `Wave600` Milestones `1/2/4 PASS` + antenna control `0x5↔0x1` / `0xa↔0x2` + `HE160`).
 - **Verified UART `J1` pinout (`115200 8N1`, `3.3 V` TTL — front PCB `10049638 V1.0`, between inductors `100` & `4R7`):**
   ```text
   [inductor 100]
@@ -105,7 +105,7 @@ SPI NOR 16 MiB
 2. **Tenda's Linux `4.9.206`** keeps every proprietary driver that makes the hardware useful: Wi-Fi 6 (`mtlk.ko`), switch and PPA hardware offload (`ppa_api.ko`, firmware on the fourth CPU thread).
 3. **The root file system** is the factory SquashFS (**Intel UGW `19.07.1`**, `r10911-c155900f66`, `v19.07.1_intel`, target `intel_mips/xrx500`, arch `mips_24kc_nomips16` — a vendor fork of OpenWrt `19.07.1` with **no LuCI** and Tenda's proprietary GoAhead UI on top), rebuilt once by [`build_final.py`](build_final.py) to open a root login. Everything else (Dropbear, **LuCI** from `packages/luci/`, `/pro/`, `i29prod`) is installed into the writable `/overlay`, so the factory files stay underneath and a wipe of the overlay brings the device back to the unlocked base. That is why the LuCI footer reads `Powered by LuCI openwrt-19.07 branch (git-22.115.68448-712bc8e) / UGW 19.07.1 r10911-c155900f66 v19.07.1_intel`: the first half is the LuCI package installed by this toolkit, and the second half is Tenda's own `/etc/openwrt_release`.
 
-The web upgrade of the stock firmware (`flash_upgradefw_ap`) is the only flashing path used on the router so far, and it never touches the first 1 MiB of flash. The long-term goal, a full Linux 6.12 image, waits for a recovery path that is proven end to end ([`docs/ROADMAP.md`](docs/ROADMAP.md), gate G2): that is what the LAN1 work below is about.
+On Tenda's system, the web upgrade of the stock firmware (`flash_upgradefw_ap`) is the flashing path, and it never touches the first 1 MiB of flash. The full Linux 6.12 image went in only after recovery paths were proven on the board (serial console with U-Boot TFTP, the boot guard and its rescue system; [`docs/ROADMAP.md`](docs/ROADMAP.md), gate G2); the LAN1 work below is the way back without a serial console.
 
 ---
 
@@ -151,7 +151,7 @@ Start the tool, **then** power the i29 on; cut the power afterwards in every cas
 
 ## 📸 Screenshots (`/pro/` Console)
 
-Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostnames):
+Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostnames), on 2026-12-14: the pages added on 2026-12-19/20 ([parity list](docs/STOCK_UI_PARITY.md)) are not shown.
 
 | Dark Mode (`EN`) | Light Mode (`FR` — `EN/FR/DE/ES`) |
 |---|---|
@@ -235,4 +235,4 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](LICENSE).
 
-The bundled OpenWrt packages under [`packages/`](packages/) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. The Git tree contains no flashable firmware. The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) distributes, by the maintainer's decision, a modified Tenda firmware (`US_i29V1.0in_V1.0.0.8_telnet_access.bin`, Telnet unlock), and the `v3.0.0` release an `i29_pro.bin`; both contain Tenda/Intel proprietary code not covered by the GPL. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
+The bundled OpenWrt packages under [`packages/`](packages) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. The Git tree contains no flashable firmware. The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) distributes, by the maintainer's decision, a modified Tenda firmware (`US_i29V1.0in_V1.0.0.8_telnet_access.bin`, Telnet unlock), and the `v3.0.0` release an `i29_pro.bin`; both contain Tenda/Intel proprietary code not covered by the GPL. The analysis dumps in [`dumps/`](dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.

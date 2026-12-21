@@ -1,5 +1,7 @@
 # M6 — Package modernization: inventory and method
 
+> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The i29 of this project runs Linux 6.12 since 2026-12-20: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Goal (maintainer, 2026-12-14): modernize **every installed package** on the stock 4.9.206 system
 **without breaking anything**. See [`ROADMAP.md`](ROADMAP.md) M6.
 
@@ -74,7 +76,7 @@ only ABI-compatibly, or a newer copy ships **side by side** under another SONAME
 | `libssl/libcrypto.so.1.0.0` (`libopenssl1.0.2t`) | **Intel `hostapd`** (`iwlwav-hostap-uci`), `spdtst` | **Frozen ABI.** OpenSSL 1.0.2 is EOL. Rebuild the last 1.0.2 tag (1.0.2u) with the same SONAME? It is a small gain, and `hostapd` must be tested. Real fix: none while Intel `hostapd` stays |
 | `libubox.so` (unversioned SONAME), `libubus.so` | `ap_common`, `apmanage`, `fapi_qos`, `led_ctl`, `qos`, `td_client_ip`, `tenda_ate`, `type_identify`, `ucloud` | **Frozen in `/rom`.** The Pro web stack moves to a side-by-side family with versioned SONAMEs (§6); `i29prod` keeps `libubus20210603` + `libubox.so`. Removing Tenda daemons (§4) shrinks this list |
 | `libuci.so` | `ap_common`, `apmanage`, `msgapi`, `swpal_6x-uci` | **Frozen** (`swpal` is the Wi-Fi config layer) |
-| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | **ABI-compatible bump verified:** libnl 3.12.0 `libnl-3` and `libnl-genl` export every stock symbol with the same version (`tools/abi_check.py`, CI `build-libs.yml`). Run on the i29 from RAM on 2026-12-17 with both radios and 25 clients ([report](HOSTAPD_IPV6_2026-12-17.md)); not installed yet |
+| `libnl-3/genl-3.so.200` (`libnl 3.4`) | `iwlwav` hostapd/iw/tools, `dwpal` | **ABI-compatible bump verified:** libnl 3.12.0 `libnl-3` and `libnl-genl` export every stock symbol with the same version (`tools/abi_check.py`, CI `build-libs.yml`). Run on the i29 from RAM on 2026-12-17 with both radios and 25 clients ([report](history/HOSTAPD_IPV6_2026-12-17.md)); not installed yet |
 | `libnl-route/nf-3.so.200` | **none** (no ELF links them) | The stock `libnl-route` carries Intel-only exports (`rtnl_flower_*`, `rtnl_colmark_*`, `rtnl_link_gem_*`) that upstream lacks: **not upgradable, but removable** (§4) |
 | `libblobmsg_json.so` | `fapi_qos`, `led_ctl`, `qos`, `ucloud` | Frozen with libubox |
 | `libncursesw.so.6`, `libreadline.so.8` | `dwpal_6x-uci` | Same-SONAME bump possible (6.x / 8.x) |
@@ -143,7 +145,7 @@ and no `/rom` file is shadowed:
   - libraries: libiwinfo, `libustream-mbedtls` (mbedtls 3.6.8 linked statically and kept private, TLS 1.3), the libraries above;
   - LuCI C modules (`rpcd-mod-luci`, `luci-lib-jsonc`, `luci-lib-ip`): rebuilt from the installed LuCI sources (712bc8e) on the new family.
 - Toolchain: the 19.07.1 SDK (gcc 7.5, musl 1.1.24 = the i29 libc). Every ELF is zero-MIPS16 with RELRO and BIND_NOW.
-- The init scripts, configs and ACL are the 2020 ones, byte-identical ([`src/ubus-stack/files/`](../src/ubus-stack/files/)).
+- The init scripts, configs and ACL are the 2020 ones, byte-identical ([`src/ubus-stack/files/`](../src/ubus-stack/files)).
   The 25.12 scripts add procd triggers that the 2020-01-24 procd of the i29 was never tested with.
 - `uclient-fetch` is replaced on purpose: it is the only stock program that `dlopen()`s `libustream-ssl.so`.
   Without the replacement, that process would load both libubox families.

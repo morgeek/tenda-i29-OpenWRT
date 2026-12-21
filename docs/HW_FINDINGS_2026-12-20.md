@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git.
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-22 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -118,7 +118,7 @@ No MAC addresses, serial numbers, passwords, or PIN codes recorded.
   - `update_kernel`: `if tftp ${loadaddr} ${tftppath}uImage;then sf probe 1; sf erase 100000 200000; sf write 80800000 100000 ${filesize};else echo Image not Found !!;fi`
   - `update_rootfs`: `if tftp ${loadaddr} ${tftppath}rootfs;then sf probe 1; sf erase 300000 C00000; sf write 80800000 300000 ${filesize};else echo Image not Found !!;fi`
   - `update_fullimage`: `if tftp ${loadaddr} ${tftppath}fullimage.img;then sf probe 1; sf erase 100000 E00000; sf write 80800000 100000 ${filesize};else echo fullimage.img not Found !!;fi;reset`
-- Key defaults: `loadaddr=0x80800000`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `bootdelay=5`, `baudrate=115200`, `console=ttyLTQ0`.
+- Key defaults (as stored in the flash environment; the running U-Boot ignores it except `ethaddr` and uses its built-in `ipaddr=192.168.2.1` / `serverip=192.168.2.2`): `loadaddr=0x80800000`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `bootdelay=5`, `baudrate=115200`, `console=ttyLTQ0`.
 - Factory typos noted: `gatewayip=192.162.1.1` and `update_bootcore` uses `sf wrtie`.
 
 ## 11. Live thermal, CPUfreq & Ethernet state
@@ -130,7 +130,7 @@ No MAC addresses, serial numbers, passwords, or PIN codes recorded.
 ## 12. Cross-check against Linux `6.12` (`research/kernel-6.12/grx500_tenda_i29.dts`)
 
 - **`ltq_swreset`**: confirmed unbound in stock `4.9.206` → no driver needed on `6.12`.
-- **`N1` (`PINMUX_32/33_MDIO_R = 0x1`)**: exact mux value recorded if `LAN0` lacks link on `6.12`.
+- **`N1` (`PINMUX_32/33_MDIO_R = 0x1`)**: exact mux value recorded if `LAN0` lacks link on `6.12` (later result, [§18](#18-extended-live-612112-tests-crash-decode--parity-audit-2026-12-20): `lan0` links at 1 Gb/s without it, so N1 is not needed).
 - **`GPTC` (`0x01` edge rising)** & **`phy-mode` (`rgmii` on all 7 stock nodes vs `gmii` on `lan1` in DTS)**: both already covered by the `S1` variant images; no unverified blind edit made before RAM boot.
 - **Wave600 calibration (`cal_wlan0.bin`)**: `RESULT: PASS` on both `wave600_wifi` (`6.12`) and `iwlwav-dev`. `PSD.bin` version `133` matches `T38`.
 
@@ -157,6 +157,8 @@ Analyzed offline from `/lib/modules/4.9.206/` (binaries kept strictly off-Git in
 - **Key dual-PCI / antenna / TX-power symbols**: `_wave_hw_dual_pci_mode_set`, `_mtlk_coc_set_antennas`, `wave_radio_antenna_set`, `wave_hw_cdb_antenna_cfg_req`, `mtlk_hw_send_hdk_antennas_config`, `core_cfg_set_tx_power_limit`, `_mtlk_core_set_tx_power_limit_offset`.
 
 ## 15. Verified UART `J1` pinout & `B1` U-Boot register diff
+
+Pads by position: GND next to the `J1` marking; 3.3 V = the square pad at the other end, never connected; TX next to the square pad; RX next to GND. This section numbers the pads from the square pad (pad 1 = 3.3 V); older documents number them from the `J1` marking (pad 1 = GND).
 
 Location: bottom edge of front PCB (`10049638 V1.0`), between inductors `100` (left) and `4R7`/`L72` (right), ~1 cm right of `TP5` (`3V3`) and `TP31` (`GND`). Parameters: **`115200 8N1`**, **`3.3 V` TTL only**.
 

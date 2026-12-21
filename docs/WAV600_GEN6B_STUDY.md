@@ -1,6 +1,8 @@
 # WAV600 gen6 vs gen6b (chip B0): study for the community `wave600_wifi` driver
 
-Date: 2026-12-14. Status: desk research, nothing built or run on hardware.
+> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
+Date: 2026-12-14. Status when written: desk research, nothing built or run on hardware (plan A has run on the i29 since 2026-12-20).
 
 ## 1. Sources
 
@@ -135,7 +137,7 @@ against, and the UMI/CHI structures in the community code were validated only ag
 Date: 2026-12-14. Method: local clone of `ugw-8.5.2-cleanup` (b6ae17b) plus raw `mhi_umi.h`, `shram.h` from `ugw-8.4.1`, `ugw_8.4.2`,
 `hotfix/merge_prplmesh_patches_to_latest`, `ugw-8.4.2-cleanup`, `ugw-8.5.2`; message-ID enums computed by script (not read by eye);
 the i29 stock `mtlk.ko` (1,730,044 B, from the V1.0.0.8 image, squashfs at 0x200040) and `PSD.bin` (108,828 B) were extracted and scanned.
-Nothing was run on hardware. Scratch files live in the session scratchpad only (nothing added to the repo).
+At the time, nothing was run on hardware. Scratch files live in the session scratchpad only (nothing added to the repo).
 
 ### 5.1 Branches (answers step 1)
 
@@ -415,7 +417,7 @@ finished" for the second link. Nothing to change.
 [NexeliaWRT](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3) continues the port we use, on Linux 7.3,
 and was run on a real AX50 (with the AX50's firmware, not the i29's). Its `wave600` folder against the port's `04bbf10`: 15
 files, a 2,460-line diff, from two commits (`26c5241`, staging of AX50 support; `cd75ae9`, Linux 7.3.7). Read on 2026-12-18,
-change by change, against our tree with patches 0001-0004. Nothing of it was run on an i29.
+change by change, against our tree with patches 0001-0004. Nothing of it was run on an i29 at the time of writing.
 
 | # | Change | Taken? | Why |
 |---|---|---|---|

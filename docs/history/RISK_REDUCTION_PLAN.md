@@ -1,10 +1,10 @@
 # Risk reduction plan — raising the odds of the three tracks
 
-> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); where they differ, it wins.
+> The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md); where they differ, it wins.
 
 State: **2026-12-15**. Requested by the maintainer: raise the chance of success of every track as far as it goes, and record it in Git.
 This plan ranks the actions by what they add, says what each costs, and links the tool or the runbook that carries it out.
-It changes no rule of [`AGENTS.md`](../AGENTS.md): nothing below the kernel is written before gate G2 holds, and every step on the
+It changes no rule of [`AGENTS.md`](../../AGENTS.md): nothing below the kernel is written before gate G2 holds, and every step on the
 router waits for the maintainer's go-ahead, one step at a time.
 
 > **The percentages are estimates, not measurements.** They come from what is known today (CI results, emulation, the
@@ -61,7 +61,7 @@ sh /tmp/pro/tools/ram_trial.sh revert               # or reboot
 |---|---|---|---|---|
 | 1 `checks` | Read-only: kernel, free RAM, bind self-test in `/tmp`, `overlay_guard.sh check`, `verify_on_device.sh --no-probe`, failsafe facts, plans of blocks 2, 3 and 5 | — | The report | — |
 | 2 `ui` | `/www/pro` SPA, LuCI view and menu | — | `/pro/` loads (empty the cache: the service worker keeps old files) | off |
-| 3 `backend` | `rpcd/i29pro`, `cgi-bin`, init scripts, reset button, health guard, `i29acme` | `rpcd` | The PR #2 audit checklist of [T15](AGENT_TASKBOARD.md#t15--hardware-validation--human), 2FA from a second browser | off |
+| 3 `backend` | `rpcd/i29pro`, `cgi-bin`, init scripts, reset button, health guard, `i29acme` | `rpcd` | The PR #2 audit checklist of [T15](../AGENT_TASKBOARD.md#t15--hardware-validation--human), 2FA from a second browser | off |
 | 4 `i29prod` | C daemon from the CI artifact | `i29prod` | `ubus call i29prod …`, NDR counters, `status.json` | off |
 | 5 `webstack` | uhttpd, rpcd, LuCI and libraries of `packages/` (25.12 sources) | `rpcd`, `uhttpd` | LuCI login, `/pro/`, 2FA, `uclient-fetch https://letsencrypt.org/` | **300 s** |
 | 6 `libs` | `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 from the CI artifacts | — | New shells, cron, DHCP; Wi-Fi only from a wired session | **300 s** |
@@ -81,7 +81,7 @@ Rules built into the tool:
 What the RAM trial **cannot** prove: the boot path (`rc.local`, `S09i29-rollback`, the ubus socket link at boot), the JFFS2 space after
 the real install, and `opkg` itself. Those are covered by `deploy_pro_stack.sh --check`, its backup gate, and action 7.
 
-Tested in CI-like conditions by [`tests/test_ram_trial.py`](../tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
+Tested in CI-like conditions by [`tests/test_ram_trial.py`](../../tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
 under BusyBox `ash`. It checks the plans, that unmounts are the exact reverse of mounts, the restarts, the timer and `confirm`, the
 BusyBox guard, the library symlink case, and that no file outside the RAM directory changes.
 
@@ -93,7 +93,7 @@ BusyBox guard, the library symlink case, and that no file outside the RAM direct
 
 ## 4. Track B — hardware control: from ~80 % to ~95 %
 
-**Action 1, SPI backup with the Raspberry Pi** ([`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) axis A1):
+**Action 1, SPI backup with the Raspberry Pi** ([`CONTROL_SURFACE_MAP.md`](../CONTROL_SURFACE_MAP.md) axis A1):
 
 1. Open the case, photograph the flash chip marking (W25Q128 expected, SOIC-8 or WSON-8). WSON-8 cannot take a clip: stop there.
 2. Wire the clip to the Pi's SPI0 (3.3 V logic): CS → GPIO 8 (pin 24), MISO/DO → GPIO 9 (pin 21), MOSI/DI → GPIO 10 (pin 19),
@@ -105,9 +105,9 @@ BusyBox guard, the library symlink case, and that no file outside the RAM direct
 
 A CH341A also works, but only a 3.3 V version: the common black board drives its data lines at 5 V.
 
-**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](UART_AND_PORTS_2026-12-16.md)).
+**Action 5, listener handshake with a plain cable.** The only port U-Boot initialises is the LAN1 socket (`eth0_4`, [corrected 2026-12-16](../UART_AND_PORTS_2026-12-16.md)).
 It carries no PoE: LAN0 stays on the injector for power, and a plain Ethernet cable goes from the PC into LAN1. No DC adapter is needed. Runbook:
-[`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
+[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md); once acked, U-Boot waits until power-cycled.
 
 **Then (read-only first):** env copy B, and the ideas of axes A4–A8. The DRAM size (axis A3) is settled: 128 MiB, measured on
 2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md#7-dram-size)).
@@ -130,8 +130,8 @@ The track fails today for want of a **first boot**, not of code. The ordered unl
    5. one SSID on one band, then both bands;
    6. multi-SSID, then the PAE NAT offload, compared with the stock PPA.
 4. **Off-device now (action 6):** the 22 back-end methods with their own dependency
-   ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)), the Config Guard helper, then the Wi-Fi gaps of the
-   [driver README](../research/kernel-6.12/wave600-gen6b/README.md) (clients per radio, channel switch, country change).
+   ([`FEATURE_PORT_INVENTORY.md`](../FEATURE_PORT_INVENTORY.md)), the Config Guard helper, then the Wi-Fi gaps of the
+   [driver README](../../research/kernel-6.12/wave600-gen6b/README.md) (clients per radio, channel switch, country change).
 
 ## 6. What would lower the odds
 

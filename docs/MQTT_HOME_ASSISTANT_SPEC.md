@@ -1,7 +1,7 @@
 # MQTT 5 link to Home Assistant — specification (6.12 image)
 
-**Status: specification approved by the maintainer on 2026-12-17. Implemented on 2026-12-17 (daemon `src/i29-mqttd/`, rpcd methods, `/pro/` page, 6.12 package): proven on a PC against a real Mosquitto broker and ubusd (§11), not built by the 6.12 CI yet, never run on the router.** See §13 for what changed from the first draft.
-Written on 2026-12-17 from the maintainer's answers (three rounds of questions in the project thread). Proof level of everything below: *read* (repository and Home Assistant documentation), not emulated, not tested.
+**Status: specification approved by the maintainer on 2026-12-17. Implemented on 2026-12-17 (daemon `src/i29-mqttd/`, rpcd methods, `/pro/` page, 6.12 package): proven on a PC against a real Mosquitto broker and ubusd (§11), `i29-mqttd` is in the 6.12 image running on the i29 since 2026-12-20 ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18); MQTT traffic to a broker on the board is not verified.** See §13 for what changed from the first draft.
+Written on 2026-12-17 from the maintainer's answers (three rounds of questions in the project thread). Proof level of the design below, when written: *read* (repository and Home Assistant documentation); the implementation was then tested as the status line says.
 
 ## 1. Decisions of the maintainer (2026-12-17)
 

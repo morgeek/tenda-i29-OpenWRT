@@ -5,14 +5,14 @@
 > environment write of §3.3 would change nothing. `env_import` (`0xa040f34c`) only calls
 > `set_tenda_env_safe` (`0xa040f1d0`), which loads the environment **compiled into U-Boot** and then
 > takes a single variable from flash: `ethaddr`. Proven by running the real code:
-> [`tools/emu_uboot_recovery.py`](../tools/emu_uboot_recovery.py).
+> [`tools/emu_uboot_recovery.py`](../../tools/emu_uboot_recovery.py).
 >
 > Consequences:
 > - No U-Boot behaviour can be changed from Linux: not `bootcmd`, not `flash_flash`, not `bootdelay`, not the IP addresses.
 > - Losing the environment is **not** fatal: the stock kernel still boots, with the default MAC address.
 > - At a U-Boot prompt the addresses are `192.168.2.1` (router) and `192.168.2.2` (server), not `192.168.1.x`.
 >
-> **With a serial console, use [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) instead.**
+> **With a serial console, use [`UART_RAM_BOOT.md`](../UART_RAM_BOOT.md) instead.**
 >
 > What remains to boot a test kernel from RAM: a UART console (`tftpboot 0x84000000 …` then `bootm`, no flash
 > write at all), or a kernel module that starts another kernel from Linux (not studied yet). The facts in §1

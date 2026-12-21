@@ -1,5 +1,7 @@
 # 🛟 Récupérer un Tenda i29 V1.0 par le port LAN1, sans console série
 
+> **Au 2026-12-21 :** un i29 qui tourne déjà sous l'image Linux 6.12 avec le garde de démarrage a son propre système de secours (prouvé le 2026-12-20, voir [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md)) ; `write` effacerait ce système pour remettre celui de Tenda.
+
 Guide pour la communauté. Il explique comment parler au chargeur de démarrage (U-Boot) de l'i29 par un simple câble
 Ethernet branché sur **LAN1**, pour y renvoyer le firmware de Tenda quand le système ne démarre plus. Pas de soudure, pas
 d'adaptateur série, pas de pince SOIC-8.

@@ -1,5 +1,7 @@
 # Our port, compared with two others on the same chip
 
+> **History (2026-12-21):** Comparison of our 6.12 port with two others, 2026-12-17, before any boot; 6.12 has since run on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Task T40, 2026-12-17, by the lead. The question: what did others have to repair on a real GRX350, and do we have the same fault?
 
 | | Compared | How |
@@ -9,11 +11,11 @@ Task T40, 2026-12-17, by the lead. The question: what did others have to repair 
 | **NexeliaWRT** | [`experimental/ax50-linux-7.3`](https://github.com/nexelia/NexeliaWRT/tree/experimental/ax50-linux-7.3), which continues the port we use | Difference of the shared drivers |
 | **The i29 itself** | Its first boot stage (`mtd1`), disassembled | To know in what state it leaves the processors |
 
-**Result: three faults of Linux itself were in our kernel, all three fixed.** The addresses, interrupts and resets of our device tree agree with a third, independent source. The i29 parks its other processors exactly as our kernel expects. Nothing here has run on the i29.
+**Result: three faults of Linux itself were in our kernel, all three fixed.** The addresses, interrupts and resets of our device tree agree with a third, independent source. The i29 parks its other processors exactly as our kernel expects. Nothing here had run on the i29 on 2026-12-17 (6.12 has run on it since 2026-12-20).
 
 ## 1. Faults we had, now fixed
 
-They come from the memory layout of this chip (EVA: the kernel and the programs use different instructions to reach memory). The corrections are those of the FRITZ!Box port, under its author's name, in [`soc/`](../research/kernel-6.12/soc/).
+They come from the memory layout of this chip (EVA: the kernel and the programs use different instructions to reach memory). The corrections are those of the FRITZ!Box port, under its author's name, in [`soc/`](../research/kernel-6.12/soc).
 
 | Fault | What would have happened on the i29 | Patch |
 |---|---|---|

@@ -5,13 +5,15 @@ to the router's flash; no image was sent to the router. The dumps, the decompres
 annotated disassembly are in [`dumps/`](../dumps/README.md); the full findings are in
 [`raw/2026-12-14/T21_findings.md`](raw/2026-12-14/T21_findings.md).
 
+> **State on 2026-12-21:** the handshake and a full `rehearse` of the factory file passed on the board on 2026-12-18 (nothing written); `write` has never run on the board and still waits for gate G2. This i29 now runs Linux 6.12 behind the boot guard (installed 2026-12-20), and the guard's rescue system (proven 2026-12-20) is the first way back; a `write` of the factory file would erase that system. The UART console works since 2026-12-20 ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)), so "without UART" below describes the situation of 2026-12-14.
+
 ## Verdict
 
 > **Corrected 2026-12-16:** `eth0_4`, the only port U-Boot brings up, is the **LAN1** socket, not the PoE one. The PoE
 > socket (LAN0) is `eth1`, which is dead under U-Boot. See [the report](UART_AND_PORTS_2026-12-16.md#2-the-two-sockets-were-swapped-in-our-documents).
 
 **Recovery without UART: plausible, strongly supported by static analysis — not yet proven on the
-device.** The i29 U-Boot runs a Tenda raw-Ethernet upgrade listener (EtherType `0x5151`/`0x5252`)
+device** (as of 2026-12-14; handshake and `rehearse` proven 2026-12-18, `write` still not run). The i29 U-Boot runs a Tenda raw-Ethernet upgrade listener (EtherType `0x5151`/`0x5252`)
 for ~5 s at **every** power-on, after the autoboot countdown and before `bootcmd`. No button, GPIO
 or env flag is needed, and the path never writes below flash offset `0x100000` (`uboot`,
 `ubootconfigA/B`, `calibration` are safe). It therefore recovers from any bad kernel or rootfs,

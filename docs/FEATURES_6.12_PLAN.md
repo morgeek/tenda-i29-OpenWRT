@@ -2,7 +2,9 @@
 
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
-Nothing here has run on the i29. Each item says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
+On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (present; MQTT traffic to a broker not verified) and `i29-cfgbackup` are in the image and answer on the board; usteer, 802.11r and the other items below were not run there. Each item says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
+
+Entry point for features: the UI gap list is [STOCK_UI_PARITY.md](STOCK_UI_PARITY.md); the method and history of the inventory are in [FEATURE_PORT_INVENTORY.md](FEATURE_PORT_INVENTORY.md).
 
 Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2, F3**, then F4 to F6.
 
@@ -32,7 +34,7 @@ Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2,
 
 ### Done on 2026-12-18 (lead): driver, options, profile, thermal limit
 
-Built in the local copy of the Research build; not yet run on the i29.
+Built in the local copy of the Research build. Run on the i29 afterwards: the cpufreq switch (HW_FINDINGS §18); the rest of this section was not re-checked there.
 
 | Piece | Where | Proven where |
 |---|---|---|
@@ -64,14 +66,14 @@ clock alone, on another board, without the GPTC timers, with the CPU on PLL0B (b
 
 ### Proof on the board
 
-1. **On Tenda's system, no serial console needed** ([bench, §5.3](BENCH_TESTS_2026-12-19.md#53-cpu-clock-and-temperature-registers)):
+1. **On Tenda's system, no serial console needed** ([bench, §5.3](history/BENCH_TESTS_2026-12-19.md#53-cpu-clock-and-temperature-registers)):
    `tools/hwtest/clock_probe.sh speeds`: the register at 800, 600 and 150 MHz. Expected: bits 12-15 = 2, 3, 9, bit 29 = 0, no other bit changes.
 2. **On 6.12 from RAM, once it runs**, after everything else of the evening: the kernel log line
    `grx500-cpufreq: CPU at 800 MHz (CGU_PLL0A_CFG1 0x...)`, then
    `echo performance > .../scaling_governor`, `echo 600000 > .../scaling_max_freq`, `cat .../scaling_cur_freq`, the
    register again, `date` against the Mac, a ping; then 150 MHz; then back to 800. Then an hour of `conservative`
    150-800 MHz with traffic, checking that `date` does not drift against NTP and that Wi-Fi and the switch keep working.
-   These sysfs commands have run only on a simulated sysfs (the test above), not on a 6.12 kernel.
+   These sysfs commands first ran on a simulated sysfs (the test above); the live switch 800 → 600 → 150 → 800 MHz on the 6.12 kernel passed on the board ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18); the hour of `conservative` with traffic was not run.
 3. After that, the default can become `balanced` as on the stock system.
 
 ---
@@ -96,7 +98,7 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
 
 - Per client: signal, rates, retries and errors, connect and disconnect events with reason codes, band and access point. `i29prod` already keeps a 24 h ring buffer and per-client sparklines; the history per device and the disconnect reasons are new.
-- Sent over **MQTT to Home Assistant**. The transport (broker, topics, Discovery, account) is defined by **the MQTT spec being written separately** (2026-12-17, not merged yet). This feature only adds its data to that spec; it does not define its own transport.
+- Sent over **MQTT to Home Assistant**. The transport (broker, topics, Discovery, account) is defined by **the MQTT spec** ([`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md), approved and implemented 2026-12-17). This feature only adds its data to that spec; it does not define its own transport.
 - Flash: stays in RAM, as today. History over days lives in Home Assistant.
 
 ## F4. Automatic channel choice at night

@@ -24,8 +24,8 @@ again over one shared connection. **Any tool that opens many SSH or scp connecti
 ## Test 1 — live hardware vs the 6.12 device tree
 
 Read: live FDT, `/proc/{iomem,interrupts,cmdline,cpuinfo,mtd}`, debugfs `gpio`, `clk`, `pinctrl`, `irq_domain_mapping`, `dma*/ctrl_cfg`,
-PCI config space. **The live DTB is identical to [`dumps/2026-12-14/`](../dumps/)`i29.dtb`** (SHA-256 `c54d49e3…2a333a`), already
-decompiled in [`raw/2026-12-14/i29.dts`](raw/2026-12-14/i29.dts). `grx500.dtsi`, the AX50 DTS and parts of the port's drivers were read at
+PCI config space. **The live DTB is identical to [`dumps/2026-12-14/`](../../dumps)`i29.dtb`** (SHA-256 `c54d49e3…2a333a`), already
+decompiled in [`raw/2026-12-14/i29.dts`](../raw/2026-12-14/i29.dts). `grx500.dtsi`, the AX50 DTS and parts of the port's drivers were read at
 the commit pinned by the CI (`04bbf103`).
 
 Live interrupt numbers are the device tree "shared" number + 7 (SPI 14/15/16 show as 21/22/23). This holds for every interrupt compared.
@@ -61,20 +61,20 @@ Live interrupt numbers are the device tree "shared" number + 7 (SPI 14/15/16 sho
 
 ### New PCIe facts
 
-- Both links run at **5 GT/s, one lane** (now in [`HARDWARE_MAP.md`](HARDWARE_MAP.md)).
+- Both links run at **5 GT/s, one lane** (now in [`HARDWARE_MAP.md`](../HARDWARE_MAP.md)).
 - MSI is off. The stock driver uses INTA of the **first** link only (5.6 million interrupts); the second link's interrupt is mapped but
   never requested. **The 6.12 driver must serve both bands from the first link's interrupt.**
 
 ### Doc corrections made in this PR
 
-- [`research/kernel-6.12/README.md`](../research/kernel-6.12/README.md): GPIO bank 0 starts at **480**, not 416 (424–447 is the LED
+- [`research/kernel-6.12/README.md`](../../research/kernel-6.12/README.md): GPIO bank 0 starts at **480**, not 416 (424–447 is the LED
   controller). Bank 1 at 448 was right, so no pin changes.
-- [`HARDWARE_MAP.md`](HARDWARE_MAP.md): PHY ID `0xd565a408` on the six PHYs, not `…a409`.
+- [`HARDWARE_MAP.md`](../HARDWARE_MAP.md): PHY ID `0xd565a408` on the six PHYs, not `…a409`.
 
 ## Test 2 — Wi-Fi firmware and calibration
 
 Names, sizes and SHA-256 only; no file copied. The boot is no longer in the kernel buffer, so the files really requested come from
-[`raw/2026-12-14/dmesg_boot_full.txt`](raw/2026-12-14/dmesg_boot_full.txt).
+[`raw/2026-12-14/dmesg_boot_full.txt`](../raw/2026-12-14/dmesg_boot_full.txt).
 
 | File expected by the 6.12 driver | On the i29 | Size | SHA-256 (start) |
 |---|---|---:|---|
@@ -113,7 +113,7 @@ Names, sizes and SHA-256 only; no file copied. The boot is no longer in the kern
 | `mtd8` res | 1,048,576 | `55f218600a5e97ce375dc4cec95efdbeedca144561c8620b870a17906ab53ec5` | yes | differs (overlay) |
 
 - **Every partition is identical across the two reads**, the live overlay included.
-- `mtd0`, `mtd6`, `mtd7`, `mtd8` differ from [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) (dump of 2026-12-12): they all contain the
+- `mtd0`, `mtd6`, `mtd7`, `mtd8` differ from [`FULL_DUMP_ANALYSIS.md`](../FULL_DUMP_ANALYSIS.md) (dump of 2026-12-12): they all contain the
   overlay, which changed since. The 2026-12-12 dump is not on the Mac, so their read-only part was not compared with it.
 - Reference: the factory SquashFS alone (8,965,272 bytes at `0x300000`) is `f447c74c4c5fc1a5aea27e7a1e562ee6671c06632e77dcb26ca102391965e862`.
 - These are the paired reads T22 lacked, taken from inside Linux. They do not replace a read with the SPI clip.

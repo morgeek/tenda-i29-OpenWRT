@@ -1,11 +1,13 @@
 # Bench tests of 19-20 December 2026
 
-Step-by-step procedure for the maintainer at the router, with the scripts of [`tools/hwtest/`](../tools/hwtest/). It covers six open questions, in the order of steps 1 to 3 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), plus two reads that only the router can give:
+> **History (2026-12-21):** Procedure for the 19-20 December bench tests on Tenda's 4.9 system; its questions were answered on 2026-12-18 to 20 and the board now runs 6.12. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
+Step-by-step procedure for the maintainer at the router, with the scripts of [`tools/hwtest/`](../../tools/hwtest). It covers six open questions, in the order of steps 1 to 3 of [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md), plus two reads that only the router can give:
 
 | # | Question | Today | Tool |
 |---|---|---|---|
 | A | Why LAN0 fell from 1 Gb/s to 100 Mb/s, and does LAN1 work | 100 Mb/s since 2026-12-16; LAN1 never plugged | `link_check.sh`, `uboot_lan1.sh link` |
-| B | The serial console on `J1` | pads 1 = GND, 4 = 3.3 V; TX is 2 or 3; only noise so far | `uart_capture.py`, `uart_check.py` |
+| B | The serial console on `J1` | pads numbered from the `J1` marking: 1 = GND, 4 = 3.3 V; TX is 2 or 3; only noise so far. *Found 2026-12-20: by position, GND next to the `J1` marking, 3.3 V = the square pad at the other end, TX next to the square pad, RX next to GND ([§15](../HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff))* | `uart_capture.py`, `uart_check.py` |
 | C | Does U-Boot answer the Tenda recovery request on LAN1 (gate G2) | static analysis and emulation only | `uboot_lan1.sh listen/probe` |
 | D | The reset button: pressed level, short press, 8 s factory reset | pressed level not seen; 8 s read from the code | `button_watch.sh`, `full_backup.sh` |
 | E | Does U-Boot receive a whole factory file over LAN1, in time (gate G2, without writing) | emulation only; the macOS side of the sender never ran | `tenda_restore.py rehearse` |
@@ -69,7 +71,7 @@ tools/hwtest/button_watch.sh start 120
 
 Then, **with a watch**: hold the button 1 to 2 s, release, wait 5 s, hold 1 to 2 s again. **Never more than 3 s.** Then `tools/hwtest/button_watch.sh fetch`.
 
-Expected: two presses of 1 to 2 s, register `0x20000c10` while pressed (bit 2 = 0), debugfs `lo`, the green LED toggled at each release (`led_stealth` mode). That proves verdict 3 of [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md): the button reads 0 when pressed.
+Expected: two presses of 1 to 2 s, register `0x20000c10` while pressed (bit 2 = 0), debugfs `lo`, the green LED toggled at each release (`led_stealth` mode). That proves verdict 3 of [`ANTIBRICK_READONLY_2026-12-16.md`](../ANTIBRICK_READONLY_2026-12-16.md): the button reads 0 when pressed.
 
 ## 4. Parts B and C together: one power-on, two recordings
 
@@ -78,7 +80,7 @@ One cold boot can give the U-Boot log on the serial line and the U-Boot behaviou
 ### 4.1 Find TX (router powered, case open)
 
 > **Numbering (2026-12-21):** in this part "pad 1" is the pad **next to the `J1` marking** (GND), as on 2026-12-16. The
-> verified pinout numbers the pads the other way (pad 1 = the square one = 3.3 V): [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff).
+> verified pinout numbers the pads the other way (pad 1 = the square one = 3.3 V): [`HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff).
 
 1. Multimeter in DC volts, black probe on pad 1 (GND).
 2. Red probe on pad 2, cut and restore the power: the pad whose voltage **flickers during the first 20 s** is TX (it idles at about 3.3 V and drops while sending). Repeat on pad 3.
@@ -123,7 +125,7 @@ then power on. The tool sends the type 1 request every 0.2 s and stops at the fi
 | Linux frames only, no answer | U-Boot does not listen there, or the window was missed (the adapter's link can take 2 to 3 s to come up) | Try once more. Then stop and keep the files |
 | Nothing at all | No link on LAN1 | Back to part A, step 4 |
 
-U-Boot's code writes flash only after data frames (EtherType `0x5252`) and a final "success" frame. The tool cannot build either; the emulation found no flash write on a request alone ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)).
+U-Boot's code writes flash only after data frames (EtherType `0x5252`) and a final "success" frame. The tool cannot build either; the emulation found no flash write on a request alone ([`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md)).
 
 ### 4.5 Power-on with the whole file, but not its last piece (part E)
 
@@ -135,7 +137,7 @@ then power on. It lets the first 15 s window pass, sends the file at full speed,
 
 | Result | Meaning | Then |
 |---|---|---|
-| Every piece counted, time well under 15 s | **Gate G2 proven without a write**: the factory system can be put back by cable alone | Note the time. `write` stays for a real emergency, with the unlocked image and `--other-image` ([why](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)) |
+| Every piece counted, time well under 15 s | **Gate G2 proven without a write**: the factory system can be put back by cable alone | Note the time. `write` stays for a real emergency, with the unlocked image and `--other-image` ([why](../UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy)) |
 | Counted, but close to 15 s | U-Boot's network is slow on this adapter | Try another adapter or a direct cable. Note it: a slow `write` could miss its window |
 | A count disagrees, or no answer | Pieces lost on the cable, or the macOS side of the sender has a fault (it never ran before) | Keep `rehearse.log`. Nothing was written. Stop part E |
 
@@ -151,12 +153,12 @@ scp tools/verify_on_device.sh i29:/tmp/ && ssh i29 sh /tmp/verify_on_device.sh |
 ```
 
 Look at the section "Firewall":
-- `SSH rate limit present` and `i29_ratelimit hooked into input_rule` must be `OK`. On the virtual machine of [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end), Tenda's `fw3` started without its user chains and the limit was gone after a restart. If it is gone here too, note it: `tools/harden_pro.sh` must then put it back at each start, before T15.
+- `SSH rate limit present` and `i29_ratelimit hooked into input_rule` must be `OK`. On the virtual machine of [`SIMULATION_FINDINGS.md`](../SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end), Tenda's `fw3` started without its user chains and the limit was gone after a restart. If it is gone here too, note it: `tools/harden_pro.sh` must then put it back at each start, before T15.
 - `SSH and web UI do not listen on IPv6` must be `OK` (line added with T31, PR #29). If `SSH` answers no more, join the i29's Wi-Fi with a fixed address such as `192.168.1.250/24` and use `ssh root@192.168.1.7` ([why](HOSTAPD_IPV6_2026-12-17.md#2-ssh-over-ipv6-t31)).
 
 ### 5.2 Tenda's Wi-Fi as it works (T38, read-only)
 
-The reference for the day the 6.12 driver does not start ([task](AGENT_TASKBOARD.md#t38--tendas-wi-fi-when-it-works--read-only)). Only reads: no register write, no `mem -s`, no Wi-Fi restart. Into a folder on the Mac:
+The reference for the day the 6.12 driver does not start ([task](../AGENT_TASKBOARD.md#t38--tendas-wi-fi-when-it-works--read-only)). Only reads: no register write, no `mem -s`, no Wi-Fi restart. Into a folder on the Mac:
 
 ```sh
 D=~/Desktop/i29-dumps/weekend-2026-12-19/t38 && mkdir -p "$D"
@@ -175,7 +177,7 @@ The raw files stay on the Mac: they hold MAC addresses and network names. For th
 ### 5.3 CPU clock and temperature registers
 
 For the CPU frequency driver and the temperature formula of the 6.12 image: `tools/hwtest/clock_probe.sh read`, then
-`speeds`, then `report` ([what each does](NO_UART_TESTS.md)). Nothing written outside the kernel's RAM; a restart undoes it.
+`speeds`, then `report` ([what each does](../NO_UART_TESTS.md)). Nothing written outside the kernel's RAM; a restart undoes it.
 Expected: `VERDICT: as the 6.12 driver expects`, and the two temperatures within 2 C. Skip it if it was already done
 without the serial console.
 
@@ -204,7 +206,7 @@ Then:
 
 ## If the serial console gives a readable log
 
-The next step is ready: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), the first start of Linux 6.12 from RAM. It writes nothing to flash. Only after part B has given `TEXT`
+The next step is ready: [`UART_RAM_BOOT.md`](../UART_RAM_BOOT.md), the first start of Linux 6.12 from RAM. It writes nothing to flash. Only after part B has given `TEXT`
 and the backup says `READY`. It can wait for another day.
 
 ## What to send back

@@ -26,7 +26,7 @@ Compile check: Linux 6.12.112 MIPS BE, `make M=` with the port headers, no warni
 inside the full OpenWrt image, and the Wi-Fi 6 + PAE gate passes. The i29 initramfs and sysupgrade
 images carry the patched driver.
 
-## Not done / to verify on hardware (RAM test, `docs/M7_RAM_BOOT_TEST.md`)
+## Not done / to verify on hardware (RAM test, `docs/history/M7_RAM_BOOT_TEST.md`)
 
 1. The values of fields that only exist in 8.4.2 are guesses:
    - card-config `pcie_cfg` (dual-PCI board!) and the master VAP fields;

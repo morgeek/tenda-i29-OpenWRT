@@ -1,6 +1,6 @@
 # Boot guard, rescue system and flash layout for the Linux 6.x image
 
-State: 2026-12-17. Written and tested off the router. **Never run on an i29.** Code: [`research/kernel-6.12/antibrick/`](../research/kernel-6.12/antibrick/).
+State: 2026-12-17, updated 2026-12-21. Written and tested off the router, then **run on the i29 on 2026-12-20**: the guard and `i29-install` installed 6.12 in flash (board `tenda,i29-guard`), the fallback (3 failed boots -> rescue system at 192.168.2.1) and `i29-flash` restoring the main system were proven, `i29-cfgbackup` ran, and the U-Boot TFTP way back (`run update_kernel`) and the watchdog reset worked ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)). **Not tested: the reset button held at power-on starting the rescue system.** The text below is the 2026-12-17 design and its tests. Code: [`research/kernel-6.12/antibrick/`](../research/kernel-6.12/antibrick).
 
 ## The idea
 
@@ -57,7 +57,7 @@ one is written leaves the other.
   the default settings are saved after 5 minutes over the older slot; the newer copy stays until the next change.
   `i29-cfgbackup extract FILE` gives it back as a sysupgrade backup.
 - Tested by [`test_cfgbackup.py`](../research/kernel-6.12/antibrick/test_cfgbackup.py) on a NOR model, power cuts included.
-  **Not run on the i29.**
+  Not run on the i29 on 2026-12-17; `i29-cfgbackup` ran on it on 2026-12-20.
 
 ## The first installation
 
@@ -119,7 +119,7 @@ Until then the rescue system would have started **deaf**, and the earlier tests 
 | [`test_way_back.py`](../research/kernel-6.12/antibrick/test_way_back.py): Tenda's kernel and root file system put back by the real U-Boot, through the serial console and through the Tenda listener | From 8 states, the cut inside the guard block included, and with the power cut during the way back itself: Tenda's kernel starts every time |
 | [`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py): Tenda's `mount_root` and `firstboot` on what is left in the last 1 MiB | All the files and the password of the 6.12 system come back. `firstboot -y` removes them, from the normal system and from failsafe. By hand: it needs the factory file |
 
-**Not proven:** anything on the board. Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the LAN1 socket is what remains), the real SPI
+**Not proven on 2026-12-17:** anything on the board (since 2026-12-20: Ethernet driver, rescue system and SPI driver under the guard proven; the button still not tested). Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the LAN1 socket is what remains), the real SPI
 driver under the guard, and the button.
 
 ## Limits
@@ -172,4 +172,4 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
 | `i29-state`, `i29-confirm` enabled at boot, board files for `tenda,i29-guard` | the SquashFS |
 | Installed by the code of `i29-install` on a simulated factory flash, then the real U-Boot starts the guard, which starts main: the real kernel unpacked byte-identical, command line `... i29.boot=main i29.why=normal`, one attempt counted | emulator of `test_guard.py` |
 
-Not proven: that this kernel runs on the board.
+Not proven on 2026-12-17: that this kernel runs on the board (it ran on 2026-12-20).

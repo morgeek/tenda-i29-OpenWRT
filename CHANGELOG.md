@@ -4,7 +4,7 @@
 
 Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)). **Run `tools/verify_on_device.sh` on the router after upgrading** and attach its report to the PR/issue.
 
-### Findings 2026-12-16 (read-only live tests, [report](docs/LIVE_READONLY_2026-12-16.md))
+### Findings 2026-12-16 (read-only live tests, [report](docs/history/LIVE_READONLY_2026-12-16.md))
 - The i29 has **128 MiB of DRAM** (address aliasing above `0x27FFFFFF`): `mem=128M@512M` is all of it, `mem=224M` is ruled out.
 - 137 stock command outputs kept as test fixtures in `tests/fixtures/stock-2026-12-16/`.
 - Base Wi-Fi interfaces `wlan0`/`wlan2` are configured open, but a client cannot join them: the vendor driver drops its frames (dummy master VAP).

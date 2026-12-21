@@ -3,7 +3,7 @@
 Read-only hardware verification captured from a live Tenda i29 V1.0 router (`ssh`, `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline`, raw `mtd0..mtd8` dumps) combined with static MIPS disassembly of the decompressed U-Boot stage (`0xa0400000`).
 
 > [!WARNING]
-> **`mtd7` (`rootfs_data`) overlaps `mtd8` (`res`) on the live system.** Never erase or overwrite `mtd8` (`0xF00000..0xFFFFFF`), and never flash U-Boot (`mtd1`) or calibration (`mtd4`) without verified backup dumps and a serial UART (`J4`) connection.
+> **`mtd7` (`rootfs_data`) overlaps `mtd8` (`res`) on the live system.** Never erase or overwrite `mtd8` (`0xF00000..0xFFFFFF`), and never flash U-Boot (`mtd1`) or calibration (`mtd4`) without verified backup dumps and a serial UART (`J1`) connection (the console works since 2026-12-20).
 
 ---
 
@@ -128,7 +128,7 @@ The partition name pointer `0x605f6d34` resolves to `"rootfs_data"`. Result: `mt
 |---|---|---|
 | Gap `0xBC0000..0xCFFFFF` (between SquashFS end and fixed `rootfs_data`) | **`1,280 KiB`** | **Yes**: the only real gain (it is also the SquashFS growth headroom) |
 | `mtd5` tail after uImage | `~20 KiB` | Not worth it (U-Boot `bootcmd` loads the kernel from `0x100000`) |
-| `mtd1` erased tail `0x030000..0x07FFFF` | `320 KiB` | **No**: U-Boot partition, no serial access |
+| `mtd1` erased tail `0x030000..0x07FFFF` | `320 KiB` | **No**: U-Boot partition (the serial console now works, but there is no SPI clip) |
 | `mtd3` (backup env) | `128 KiB` | **No**: used by U-Boot env redundancy |
 | `mtd4` (calibration) | `256 KiB` | **Never**: unique per unit |
 | `mtd7`/`mtd8` overlap | `0` | Same `1 MiB` listed twice; nothing to gain |

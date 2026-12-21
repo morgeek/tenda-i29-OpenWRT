@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/wav600_cal_check on synthetic calibration files (layout of docs/LIVE_READONLY_2026-12-16.md §6).
+"""tools/wav600_cal_check on synthetic calibration files (layout of docs/history/LIVE_READONLY_2026-12-16.md §6).
 
 Needs a C compiler and, the first time, network access for the pinned driver sources.
 """

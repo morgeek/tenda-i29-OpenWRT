@@ -4,7 +4,7 @@ Run over SSH on the maintainer's router (stock kernel 4.9.206, Pro stack install
 13:13. They follow the first series of the day ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md)).
 Nothing was written to flash or to `/overlay`: no `uci commit`, no service restart, no Wi-Fi reload, no reboot.
 
-Raw outputs of items 1 to 5: [`tests/fixtures/stock-2026-12-16/`](../tests/fixtures/stock-2026-12-16/README.md) (identifiers redacted).
+Raw outputs of items 1 to 5: [`tests/fixtures/stock-2026-12-16/`](../../tests/fixtures/stock-2026-12-16/README.md) (identifiers redacted).
 The outputs of items 6 and 7 stay off Git: the calibration belongs to one device, and the memory log holds raw words of Linux RAM.
 
 ## Summary
@@ -66,7 +66,7 @@ Two commands failed on both switches: `GSW_MULTICAST_TABLE_ENTRY_READ` (error -2
 | Versions | driver 6.1.0, hostapd 2.9, loaded firmware `FW_WLAN6.1.1.72_CAE_20201204` (`/etc/wave_components.ver` says `20200903`) |
 | Firmware recoveries | 0 |
 | **Networks per radio** | **8** (`#{ managed, AP } <= 8`, one channel). The base interface (`wlan0`, `wlan2`) uses one, which leaves 7 |
-| Base interface | `wlan0` and `wlan2` are configured as open networks (`wpa=0`) bridged to `br-lan`, with no client. [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) describes a hidden master VAP in the vendor driver, which is probably this one. Passive scan from a Mac (10 scans, 13:30): neither base SSID is broadcast, although hostapd says `ignore_broadcast_ssid=0`, both ENABLED. **A client cannot join them**: the driver drops its frames, see [§8](#8-open-base-interfaces-passive-scan-1330) |
+| Base interface | `wlan0` and `wlan2` are configured as open networks (`wpa=0`) bridged to `br-lan`, with no client. [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md) describes a hidden master VAP in the vendor driver, which is probably this one. Passive scan from a Mac (10 scans, 13:30): neither base SSID is broadcast, although hostapd says `ignore_broadcast_ssid=0`, both ENABLED. **A client cannot join them**: the driver drops its frames, see [§8](#8-open-base-interfaces-passive-scan-1330) |
 | Clients | `ap_max_num_sta=128` per radio; `max_num_sta` 64 on the 2.4 GHz network, 48 on the 5 GHz one |
 | **CSA** (channel change without disconnection) | **Yes**: driver flag `AP_CSA` |
 | **802.11v** (BSS transition) | **Yes**: `bss_transition=1` on every network |
@@ -77,7 +77,7 @@ Two commands failed on both switches: `GSW_MULTICAST_TABLE_ENTRY_READ` (error -2
 |---|---|
 | A | Up to 7 SSIDs per band can be offered next to the base interface. Do not show 802.11r as active on the strength of the `steerd` setting. See [§9](#9-80211r-and-80211k-task-t27) before enabling it |
 | B | — |
-| C | Feature target for `gen6b`: 8 networks, 128 clients and CSA. The open driver is below that on clients and CSA today ([known limits](../research/kernel-6.12/wave600-gen6b/README.md#known-limits)) |
+| C | Feature target for `gen6b`: 8 networks, 128 clients and CSA. The open driver is below that on clients and CSA today ([known limits](../../research/kernel-6.12/wave600-gen6b/README.md#known-limits)) |
 
 ## 4. Kernel
 
@@ -144,7 +144,7 @@ The content is identical to the live file.
 
 After the end marker there are leftovers of older sections. The parser stops before them.
 
-**Run for real (lead, same day).** [`tools/wav600_cal_check`](../tools/wav600_cal_check/check.py) compiles the parsers of both drivers on a PC, including the one of
+**Run for real (lead, same day).** [`tools/wav600_cal_check`](../../tools/wav600_cal_check/check.py) compiles the parsers of both drivers on a PC, including the one of
 `wave600_wifi`, which is the 6.12 driver the i29 would use. The factory fallback file `cal_wlan0.bin.bk` is accepted by both, which keep exactly the same values.
 The i29's own file is still to be run (task T25). One difference to know: the 6.12 driver skips an RX section above 131 bytes, MaxLinear's takes up to 217; the tool reports it.
 
@@ -186,7 +186,7 @@ No mismatch in any comparison.
 | Track | Meaning |
 |---|---|
 | A | No RAM to gain: the stock `mem=128M@512M` already gives everything |
-| B | Axis A3 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) is closed. `mem=224M` would make Linux use the same RAM twice and corrupt it |
+| B | Axis A3 of [`CONTROL_SURFACE_MAP.md`](../CONTROL_SURFACE_MAP.md) is closed. `mem=224M` would make Linux use the same RAM twice and corrupt it |
 | C | Memory node `0x20000000` + `0x08000000`. The 6.12 image, its Wi-Fi firmware and buffers must fit in 128 MiB |
 
 ## 8. Open base interfaces: passive scan (13:30)
@@ -205,7 +205,7 @@ No mismatch in any comparison.
 
 | Source | What it shows |
 |---|---|
-| Counters of this router ([`proc_mtlk_wlan0.txt`](../tests/fixtures/stock-2026-12-16/3-wifi/proc_mtlk_wlan0.txt), `wlan2`) | 82,554 probe responses sent on 2.4 GHz and 32,676 on 5 GHz, **all** by `wlan0.1` and `wlan2.1`. `wlan0` and `wlan2`: 0 sent, 0 dropped, and no packet ever received or sent |
+| Counters of this router ([`proc_mtlk_wlan0.txt`](../../tests/fixtures/stock-2026-12-16/3-wifi/proc_mtlk_wlan0.txt), `wlan2`) | 82,554 probe responses sent on 2.4 GHz and 32,676 on 5 GHz, **all** by `wlan0.1` and `wlan2.1`. `wlan0` and `wlan2`: 0 sent, 0 dropped, and no packet ever received or sent |
 | The stock `mtlk.ko`, disassembled (build `5ee0c7f0…`, the one this router reports) | It holds the messages `Dummy Master VAP, not setting beacon info in FW`. In the receive path (`.text` offset `0x7211c`), a management frame sent to the master VAP is dropped unless it is a probe response: authentication and association requests never reach hostapd |
 | Public source of the same driver ([`iwlwav-dev`](https://github.com/maxlinear/iwlwav-dev) `fca84700`, `core.c`) | Same rule, with its comment: "drop unicast frames sent to a dummy master VAP" |
 

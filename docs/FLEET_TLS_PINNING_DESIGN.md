@@ -1,6 +1,6 @@
 # Fleet TLS Certificate Pinning Design (T14)
 
-Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15. Hardware check in T15.**
+Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15. Hardware check planned in T15 (see [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md)); no result for it in [RAM_TRIAL_2026-12-16.md](history/RAM_TRIAL_2026-12-16.md): not run on the board.**
 
 **Verified:**
 - With the factory i29 libcurl 7.66 and mbedtls ([`tests/integration/peer_pin_stock.py`](../tests/integration/peer_pin_stock.py)):

@@ -5,7 +5,7 @@
     python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base t15 tenda612 pro612 new612 main612 ram612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
-    t15       base, then the steps of docs/HARDWARE_SESSION_T15.md with the files of this repository
+    t15       base, then the steps of docs/history/HARDWARE_SESSION_T15.md with the files of this repository
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
     pro612    base -> Linux 6.12 with i29-install, over SSH
     new612    full.img in a flash, without any system before it (CI: no file of Tenda needed)

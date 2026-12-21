@@ -1,7 +1,7 @@
 # Stock firmware outputs, 2026-12-16
 
 Raw outputs of read-only commands on a Tenda i29 V1.0 (stock kernel 4.9.206, Pro stack installed), for use as parser
-fixtures. Report and interpretation: [`docs/LIVE_READONLY_2026-12-16.md`](../../../docs/LIVE_READONLY_2026-12-16.md).
+fixtures. Report and interpretation: [`docs/history/LIVE_READONLY_2026-12-16.md`](../../../docs/history/LIVE_READONLY_2026-12-16.md).
 
 ## Redaction
 

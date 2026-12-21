@@ -1,5 +1,7 @@
 # What `main` does that depends on the stock system
 
+> **History (2026-12-21):** first inventory of 2026-12-15 of what `main` does that depends on the stock system; feature status now lives in [FEATURES_6.12_PLAN.md](FEATURES_6.12_PLAN.md). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 First inventory for the Linux 6.x image (2026-12-15). Goal: know what must be rewritten so that the new OS keeps the features of `main`
 ([`ROADMAP.md`](ROADMAP.md), *Distance to the goal*).
 
@@ -57,7 +59,7 @@ Several write stock settings (`wireless` sections named `radio0`/`radio2`, `vlan
 | `mtlk`, `iwlwav` tools, `hostapd_cli` of the stock hostapd | Radio state, station details, steering, channel switch, TX limit | `nl80211` and the upstream hostapd. Channel switch: the driver does not announce it yet |
 | `/proc/ppa`, `ppacmd` | Offload counters | PAE sessions through nftables flow offload. No counters exposed yet, to check |
 | `switch_cli`, `/dev/switch_api` | Ports, RMON, storm control, VLAN | DSA: `ethtool -S`, `bridge vlan`, `tc` |
-| `steerd`, `td_band_steer` | Band steering | To choose: hostapd neighbour reports, `usteer` or `dawn` |
+| `steerd`, `td_band_steer` | Band steering | `usteer` chosen ([STEERING_6.12.md](STEERING_6.12.md)), with hostapd neighbour reports |
 | `gPVT`, `gTemperature`, `limitTemperature.sh` | Temperatures, thermal protection | `hwmon` (`grx500`, `wave600`) exists. **The thermal protection must be rebuilt** before long runs |
 | `iptables`, `ebtables`, fw3 | Rate limits, client pause, isolation | fw4 / nftables |
 | LuCI 22.03 (Lua), `rpcd` Lua plugin | The UI and this back end | LuCI of 25.12 needs ucode. Keep Lua for the plugin or port it |

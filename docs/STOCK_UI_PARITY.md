@@ -4,6 +4,8 @@ Question answered: **does the Pro console (`/pro/`) expose everything the stock 
 Answer: **no.** Everyday use is covered and Pro adds a lot the stock UI never had, but a set of advanced settings is
 missing. This file is the gap list.
 
+**Status on the 6.12 image (2026-12-21):** this matrix compares the stock UI with `/pro/` on the 4.9 stack. On the 6.12 image on the i29, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18 shows `/pro/` answering (HTTP 200), `getHealth` 10/10 true and 85 of 92 RPCs present, VLAN 802.1Q and the firewall rule working. Not checked there: the gap rows below, one by one, and the RPCs still missing (Issue #55).
+
 ## Method and limit
 
 - Stock side: the 55 page files of the factory image, `www/web/pages/*.html` (read from the live `/rom`, read-only): their

@@ -1,5 +1,7 @@
 # Low-Level Feasibility Study — Tenda i29 V1.0 (`GRX350` + `WAV600` + `EIP-97`)
 
+> **History (2026-12-21):** Low-level feasibility study of 2026-12-15 on the stock 4.9 system; UART, RAM boot and the 6.12 installation have since happened. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Engineering assessment based on **live hardware probes** against **Tenda i29 Hardware V1.0** (`Intel/Lantiq GRX350 xrx500`, `MIPS interAptiv V2.0` 2C/4T `mips_mips32` no-MIPS16, Linux `4.9.206`, `128 MiB` RAM).
 
 ---
@@ -78,14 +80,14 @@ Consolidated engineering assessment across the three modernization tracks as of 
 |---|---|---|---|
 | **Out-of-tree kernel modules on stock `4.9.206`** (`src/kmod/i29_hello`) | **Proven** | `i29_hello.ko` (`1,744 B`, reproducible) loaded cleanly in RAM on live i29 V1.0 (`insmod rc=0`, `tainted=0`) | Must preserve `0x180`-byte `struct module` layout (`check_layout.py`); flash writes remain out of scope without UART/SPI backup |
 | **M6 — Userland & web stack modernization on `4.9.206`** (`PACKAGE_MODERNIZATION_M6.md`) | **High (ready for HW check)** | `BusyBox 1.37.0`, `zlib 1.3.2`, `libnl 3.12.0`, `ca-bundle 20261203`, and OpenWrt 25.12 web stack (`uhttpd`, `rpcd`, `cgi-io`) are CI-green and router-VM verified (`c64dd94`) | Live hardware checklist (**T15** of PR #2) not yet executed on the physical unit |
-| **M7 — Full Linux `6.12` + OpenWrt `25.12` port** (`KERNEL_FEASIBILITY_G1.md`, `WAV600_GEN6B_STUDY.md`) | **Technically feasible, multi-week R&D** | `xrx500` `6.12` image + `wave600` `gen6b` patch compile in CI (`f4fc603`), RAM TFTP boot runbook prepared (`M7_RAM_BOOT_TEST.md`) | Four blockers remain before daily-driver use (see below) |
+| **M7 — Full Linux `6.12` + OpenWrt `25.12` port** (`KERNEL_FEASIBILITY_G1.md`, `WAV600_GEN6B_STUDY.md`) | **Technically feasible, multi-week R&D** | `xrx500` `6.12` image + `wave600` `gen6b` patch compile in CI (`f4fc603`), RAM TFTP boot runbook prepared (`M7_RAM_BOOT_TEST.md`) | Four blockers were listed on 2026-12-15 (see below, with their 2026-12-21 state) |
 
-### M7 (`Linux 6.12`) Remaining Blockers
+### M7 (`Linux 6.12`) Remaining Blockers (as of 2026-12-15)
 
 1. **WAV600 `gen6b` (`8.4.2`) protocol port (`~2.5–4 weeks` estimated):** Not a simple firmware rename. The i29 `mtlk.ko` / firmware uses the `8.4.2` UMI numbering (without `SET_MIB`/`ACTIVATE`), requiring bring-up sequence adaptation; the upstream community `wave600_wifi` driver currently supports **1 SSID per radio**.
 2. **`mtd5` (`2 MiB`) kernel size ceiling: solved off-device (2026-12-15).** The `6.12` `uImage` is now `1,878,554 B` (`218,598 B` free), and the real U-Boot unpacks it from flash in the emulator. See [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md).
 3. **i29 DTS & PAE offload parity:** GSWIP-L/GSWIP-R port mapping (PoE port, GPHY mux) differs from the reference Archer AX50, and `flow_offloading_hw` throughput vs stock `ppa_api.ko` is unmeasured.
-4. **UART-less safety:** The planned TFTP RAM boot is impossible without a UART console (`M7_RAM_BOOT_TEST.md`); an external SPI clip backup is recommended before any persistent flash/env modification.
+4. **UART-less safety:** The planned TFTP RAM boot is impossible without a UART console (`M7_RAM_BOOT_TEST.md`); an external SPI clip backup is recommended before any persistent flash/env modification. *Update 2026-12-21: the serial console works since 2026-12-20, the RAM boot ran, and 6.12 is installed behind the boot guard, whose rescue system and `i29-flash` were proven; no SPI clip yet. Blockers 1 and 3 are partly answered (Wi-Fi plan A live; LAN0/LAN1 1 Gb/s), with open items in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §22.*
 
 ### Practical Recommendation
 

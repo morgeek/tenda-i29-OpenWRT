@@ -1,6 +1,6 @@
 # K6: a second kernel, ready to try from RAM
 
-Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29.**
+Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29, and it was not needed:** our 6.12 kernel started on 2026-12-20. Kept ready, built by each Research CI run.
 Proven in emulators only: the real U-Boot, then the kernel's first instructions to `calibrate_delay`.
 
 ## What it is for

@@ -1,12 +1,14 @@
 # OpenWrt Pro Stack, Deployment & Clean Firmware Builder
 
+> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The i29 of this project runs Linux 6.12 since 2026-12-20: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), live post-flash deployment guide, Prometheus exporter setup, Multi-SSID/VLAN helper, and debloated firmware generator — **strictly for Tenda i29 Hardware Revision `V1.0` ONLY**, with the upgrade path tested coming from the latest stock Tenda firmware **`V1.0.0.8(1975)`**.
 
 ---
 
 ## 1. Core Pro Stack (`packages/`, 9 `.ipk`s, `559,868` B ≈ `546.7 KiB`)
 
-> **Optional since 2026-12-16** ([`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md)): `dnsmasq`, `iperf3`, `https-dns-proxy`, `libcares` and `libev` are in `packages/optional/`. `deploy_pro_stack.sh` installs them only with `--with-optional` (implied by `--router-mode`, which needs `dnsmasq`), and an upgrade without it removes the copies an earlier install left. `/pro/` hides the iperf3 card and the router mode when they are absent. The all-in-one image (Path C) still embeds them.
+> **Optional since 2026-12-16** ([`OVERLAY_SPACE_2026-12-16.md`](history/OVERLAY_SPACE_2026-12-16.md)): `dnsmasq`, `iperf3`, `https-dns-proxy`, `libcares` and `libev` are in `packages/optional/`. `deploy_pro_stack.sh` installs them only with `--with-optional` (implied by `--router-mode`, which needs `dnsmasq`), and an upgrade without it removes the copies an earlier install left. `/pro/` hides the iperf3 card and the router mode when they are absent. The all-in-one image (Path C) still embeds them.
 
 | Package (`packages/`) | Size | ELF Flags (MIPS16) | Role & Hardware Status | SHA-256 |
 |---|---:|---|---|---|
@@ -233,4 +235,4 @@ A timer would have restored the old rules after four minutes without a confirmat
 
 **What it protects:** today every active interface (both sockets and both Wi-Fi bands) is in `br-lan`, so nothing changes day to day. The rules matter once a guest network or the router mode adds another interface.
 
-**IPv6, closed on 2026-12-17 (T31).** The rules are IPv4 only and the stock system has no `ip6tables`, so nothing may listen on IPv6. `uhttpd` never did. `dropbear` did: its init script now passes `-p 0.0.0.0:22` when no `Interface` is set. `verify_on_device.sh` checks ports 22, 80 and 443. The price: the i29 can no longer be reached over its IPv6 link-local address. [Report](HOSTAPD_IPV6_2026-12-17.md#2-ssh-over-ipv6-t31).
+**IPv6, closed on 2026-12-17 (T31).** The rules are IPv4 only and the stock system has no `ip6tables`, so nothing may listen on IPv6. `uhttpd` never did. `dropbear` did: its init script now passes `-p 0.0.0.0:22` when no `Interface` is set. `verify_on_device.sh` checks ports 22, 80 and 443. The price: the i29 can no longer be reached over its IPv6 link-local address. [Report](history/HOSTAPD_IPV6_2026-12-17.md#2-ssh-over-ipv6-t31).

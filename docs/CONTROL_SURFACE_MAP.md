@@ -1,9 +1,11 @@
 # Control Surface Map — what is still outside our control on the Tenda i29 V1.0
 
+> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Goal stated by the maintainer (2026-12-14): **total control of the device**, from the first
 instruction fetched out of SPI NOR to the last radio frame. This document maps every layer of the
 i29, says how far the project already reaches into it, and lists the **unexplored axes** with a
-first, read-only step for each. The status table is current (2026-12-15); §2 is the original plan, and
+first, read-only step for each. The status table is the one of 2026-12-15 (since then: serial console working, 6.12 installed behind the boot guard, see the banner above and the cells marked *2026-12-21*); §2 is the original plan, and
 the results obtained since are in §5.
 
 Base: `fix/audit-p0` @ `8f6a3bc`. Sources: [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md),
@@ -21,14 +23,14 @@ Legend: **●** controlled (we write and run our own code there) · **◐** unde
 
 | # | Layer | Who runs code there today | Project reach | Reference |
 |---|---|---|---|---|
-| L0 | SPI NOR physical access (programmer, clip) | — | **○** never attempted | — |
+| L0 | SPI NOR physical access (programmer, clip) | — | **○** never attempted (still no SOIC clip; the serial console and the guard's rescue system now cover part of the need, *2026-12-21*) | — |
 | L1 | SoC boot ROM / secure-boot fuses | Intel mask ROM | **◐** no secure-boot evidence in the SPL (static, §5 A4); fuses not read | §5 A4 |
 | L2 | SPL `U-Boot 2010.06-LANTIQ` (`mtd1@0x0`) | Tenda/Intel | **◐** identified only | `FLASH_LAYOUT…` §3 |
-| L3 | `U-Boot 2016.07-INTEL` + `TENDA_UPGRADE` listener | Tenda/Intel | **◐** fully disassembled, listener emulated, **live handshake not yet obtained** | `UBOOT_RECOVERY_G2.md`, PR #3/#5/#6 |
+| L3 | `U-Boot 2016.07-INTEL` + `TENDA_UPGRADE` listener | Tenda/Intel | **◐** fully disassembled, listener emulated, **live handshake obtained and a full `rehearse` passed on the board 2026-12-18; `write` never run** (*2026-12-21*) | `UBOOT_RECOVERY_G2.md`, PR #3/#5/#6 |
 | L4 | U-Boot environment (`mtd2/mtd3`) | Tenda defaults | **◐** decoded; U-Boot only reads `ethaddr` from it, so it gives no control | `M7_RAM_BOOT_TEST.md` |
 | L5 | GPHY firmware (`mtd1@0x26000`) | Intel blob | **○** located only | `FLASH_LAYOUT…` §3 |
 | L6 | Kernel `4.9.206` (stock, byte-identical) | Tenda/Intel UGW | **●/◐** own module loaded and unloaded from RAM (`i29_hello`, 2026-12-15); the kernel image itself is untouched | `src/kmod/i29_hello` |
-| L6′ | Kernel 6.12 (AX50 port) | community | **◐** i29 image builds in CI with the `gen6b` Wi-Fi patch, 9 % over 2 MiB, never booted | `KERNEL_FEASIBILITY_G1.md` |
+| L6′ | Kernel 6.12 (AX50 port) | community | **◐** i29 image builds in CI with the `gen6b` Wi-Fi patch, 9 % over 2 MiB (since trimmed under 2 MiB); **booted from RAM and installed in flash behind the boot guard on 2026-12-20** (*2026-12-21*) | `KERNEL_FEASIBILITY_G1.md` |
 | L7 | MPE firmware on CPU#3 (`MPEFW`) | Intel blob | **◐** telemetry only (`/proc/ppa`) | `DELIVERED.md` Wave A |
 | L8 | PPA / PAE / TMU hardware data plane | `ppa_api.ko` | **◐** counters read, no rule or QoS programmed | `LOW_LEVEL_FEASIBILITY.md` |
 | L9 | GSWIP switches L/R | `switch_api` | **●/◐** RMON, link, MAC table, storm control, QVLAN; **no** PCE/ACL, mirroring | `DELIVERED.md` Track 3, item 5 |
@@ -51,6 +53,8 @@ stated) → risk**.
 
 ### A1 — External SPI NOR programming (L0) · priority 1
 
+> *2026-12-21:* still no SOIC clip, but the serial console works (2026-12-20) and the 6.12 boot guard has a rescue system, so A1 is no longer the only way back. It stays the only path that also covers a broken `mtd1`/environment.
+
 - **Why:** a SOIC-8 test clip + CH341A/`flashrom` (or a Raspberry Pi SPI bus) reads and writes the
   whole 16 MiB with the board **unpowered**, without UART, without U-Boot, without the network
   listener. It is the only recovery path that also covers a broken `mtd1`/environment
@@ -65,7 +69,7 @@ stated) → risk**.
 
 ### A2 — U-Boot environment from Linux: network boot with automatic fallback (L4) · **closed, impossible**
 
-> **Closed 2026-12-15:** U-Boot takes only `ethaddr` from the flash environment ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). The text below is the original idea.
+> **Closed 2026-12-15:** U-Boot takes only `ethaddr` from the flash environment ([`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md)). The text below is the original idea.
 
 - **Why:** `bootcmd=run flash_flash` and `bootdelay=5` live in `mtd2`. U-Boot has `tftpboot`,
   `bootm` and env commands. A `bootcmd` such as
@@ -96,7 +100,7 @@ stated) → risk**.
   photo of the DRAM chips.
 - **Risk:** none for the reading. Changing `mem=` needs A2.
 - **Result 2026-12-16:** closed. The board has **128 MiB**: physical addresses above `0x27FFFFFF` alias the
-  first 128 MiB (see [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md)). `mem=128M@512M` already gives
+  first 128 MiB (see [`LIVE_READONLY_2026-12-16.md`](history/LIVE_READONLY_2026-12-16.md)). `mem=128M@512M` already gives
   Linux all the RAM; there is nothing to gain here.
 
 ### A4 — Secure boot and the SoC root of trust (L1/L2) · priority 2
@@ -262,7 +266,7 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
   with both copies in `mtd2` (`0x0` and `0x2000`), boolean flags (new copy `1`, old copy `0`).
   The earlier proposal of "copy B = `mtd3`, flag `0x13`" would have been ignored by U-Boot. Both
   copies share one 64 KiB erase block, so prerequisite A1 (SPI backup) still applies. Procedure:
-  [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
+  [`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md).
 
 ### A3 — RAM ✔ measured: 128 MiB
 

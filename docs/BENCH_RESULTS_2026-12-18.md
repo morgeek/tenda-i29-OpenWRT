@@ -1,7 +1,9 @@
 # Results of the bench session, 2026-12-18 evening
 
+> **History (2026-12-21):** Record of the bench session of 2026-12-18 on Tenda's 4.9 system; the serial console was found on 2026-12-20 and 6.12 is now installed on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Run on the i29 on Friday 2026-12-18 between 19:30 and 20:05 (Paris), maintainer at the router, from the Mac, with the
-scripts of [`BENCH_TESTS_2026-12-19.md`](BENCH_TESTS_2026-12-19.md) at `c11c562`. Router on Tenda's 4.9 kernel with the
+scripts of [`BENCH_TESTS_2026-12-19.md`](history/BENCH_TESTS_2026-12-19.md) at `c11c562`. Router on Tenda's 4.9 kernel with the
 Pro stack. **Nothing was written** to flash, U-Boot, `/etc` or `/overlay`. The router was powered off and on twice by
 hand (parts C below). Raw outputs stay on the Mac in `~/Desktop/i29-dumps/bench-2026-12-18/` (they hold MAC addresses
 of the home network).
@@ -64,5 +66,5 @@ from `link_check.sh snapshot`, direct `sysfs` reads and `button_watch.sh live`, 
 
 ## Still to do
 
-- Part B: find TX on `J1` (pads 2 or 3), solder, capture a cold boot.
+- Part B: find TX on `J1` (pads 2 or 3; found 2026-12-20: TX is the pad next to the square 3.3 V pad, see [§15](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)), solder, capture a cold boot.
 - Part D, optional: the 8 s press, only with a `READY` backup of the same day and the restore hour available.

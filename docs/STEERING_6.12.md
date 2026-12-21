@@ -28,7 +28,7 @@ Decision of 2026-12-17 (task T29). The stock `steerd` and `td_band_steer` are Te
 ## The patch
 
 `usteer` sends its band steering invitations with the dialog token 0, which IEEE 802.11 does not allow. `wpa_supplicant`, so Linux and Android, drops them without an answer:
-20 invitations sent, none followed. With token 1 the client moves at once. [`research/kernel-6.12/usteer/`](../research/kernel-6.12/usteer/) is the package of OpenWrt 25.12 with
+20 invitations sent, none followed. With token 1 the client moves at once. [`research/kernel-6.12/usteer/`](../research/kernel-6.12/usteer) is the package of OpenWrt 25.12 with
 that one-line change. The latest `usteer` (`e6549816`, 2026-12-16) still sends 0. The report is written, **not sent**: [`upstream/usteer-dialog-token.md`](upstream/usteer-dialog-token.md).
 
 ## What was tried

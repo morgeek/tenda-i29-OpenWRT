@@ -18,7 +18,7 @@
 #   sh /tmp/pro/tools/ram_trial.sh confirm                  cancel the auto-revert timer
 #   sh /tmp/pro/tools/ram_trial.sh revert                   undo every block (LIFO), restart services
 #
-# Blocks (see docs/RISK_REDUCTION_PLAN.md, track A):
+# Blocks (see docs/history/RISK_REDUCTION_PLAN.md, track A):
 #   1 checks     read-only checks, bind-mount self-test in /tmp, plans of blocks 2-5
 #   2 ui         /www/pro SPA + LuCI view and menu
 #   3 backend    rpcd i29pro, cgi-bin, init scripts, health guard, i29acme; restarts rpcd

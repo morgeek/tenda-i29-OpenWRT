@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearsal of docs/HARDWARE_SESSION_T15.md: install in flash, reboot, and the way back.
+"""Rehearsal of docs/history/HARDWARE_SESSION_T15.md: install in flash, reboot, and the way back.
 
 Usage (Linux with qemu-system-mips, git and an OpenSSH client, network access):
     python3 tests/vm/router_t15_rehearsal.py --i29prod /path/to/mips/i29prod [--cache DIR]

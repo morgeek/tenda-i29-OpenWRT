@@ -1,12 +1,12 @@
 # First start of Linux 6.12 on the i29, from RAM, with the serial console
 
-**Not run on the board yet.** Every U-Boot command below was typed into the real U-Boot of the i29 in an emulator
+**Run on the board on 2026-12-20** (HW_FINDINGS §15-19): the RAM image, the rescue system, the way back and the watchdog. This page stays the procedure for a start from RAM. Every U-Boot command below was also typed into the real U-Boot of the i29 in an emulator
 ([`tools/emu_uboot_ramboot.py`](../tools/emu_uboot_ramboot.py), which reads the commands from this page): the image arrives intact, starts with the
 right command line, and the flash is not written. The emulator does not cover the Ethernet chip, the cable, or the kernel itself.
 
 In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md).
 
-**Only once the serial console shows a readable boot log** (part B of [`BENCH_TESTS_2026-12-19.md`](BENCH_TESTS_2026-12-19.md)). Not before.
+**Only with the serial console working** (wiring: [HW_FINDINGS §15](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)).
 
 ## Why it is safe
 

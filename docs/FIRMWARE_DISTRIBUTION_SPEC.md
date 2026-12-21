@@ -1,5 +1,7 @@
 # Turnkey Firmware Distribution & Agent Handoff Specification (`i29_pro.bin`)
 
+> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The i29 of this project runs Linux 6.12 since 2026-12-20: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Actionable engineering specification for an AI agent or contributor to take [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py), [`Dockerfile`](../Dockerfile), [`.github/workflows/build-firmware.yml`](../.github/workflows/build-firmware.yml), and hardware acceptance testing from *"CI synthetic build only"* to **turnkey, end-to-end distributable, flash-tested firmware** for **Tenda i29 Hardware Revision `V1.0` ONLY**.
 
 > [!IMPORTANT]

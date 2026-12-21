@@ -1,6 +1,8 @@
 # i29 Full Flash Dump: Offline Analysis
 
-Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md), test 3), which closes T22; checking the device tree on a booted kernel belongs to M7.**
+> **History (2026-12-21):** Offline analysis of the 2026-12-12 flash backup and the restore matrix; the listener handshake, the UART console and the 6.12 installation have followed. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
+Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 3), which closes T22; checking the device tree on a booted kernel belongs to M7.**
 This analysis uses the maintainer's existing 2026-12-12 full-flash backup at
 `../mtd_backups_20261212/`. The binary files remain outside Git. This report contains only hashes,
 offsets, sizes, package metadata and conclusions; it contains no environment values, MAC suffixes,
@@ -163,13 +165,13 @@ payload unchanged; its binary fields remain undocumented.
 | `mtd1` U-Boot | No; listener writes from `0x100000` onward. | Yes, with a full verified backup. | Not confirmed safe; a write here can remove the only bootloader. | Device cannot reach the network listener; SPI restore is required. |
 | `mtd2`/`mtd3` environment | No. | Yes. | `fw_setenv` can update the active environment on a booted device; raw writes are not part of this procedure. | Boot defaults may lose the unit MAC and boot settings; recovery may require SPI access. |
 | `mtd4` calibration | No. | Yes. | Not confirmed safe; keep it read-only. | Per-device Wi-Fi calibration is lost; recovery needs the original partition. |
-| `mtd5` kernel | Static U-Boot path supports it as part of the firmware payload; the live handshake is not proven. | Yes. | Only through the normal upgrade path on a working system. | The listener is a plausible recovery path after power cycling; live transfer remains unverified. |
-| `mtd6` rootfs | Static U-Boot path supports it as part of the firmware payload; the live handshake is not proven. | Yes. | Only through the normal upgrade path on a working system. | The listener is a plausible recovery path; live transfer remains unverified. |
+| `mtd5` kernel | Static U-Boot path supports it as part of the firmware payload; the live handshake was proven on the board on 2026-12-18 (`write` never run). | Yes. | Only through the normal upgrade path on a working system. | The listener is a plausible recovery path after power cycling; the write itself has never run on the board. |
+| `mtd6` rootfs | Static U-Boot path supports it as part of the firmware payload; the live handshake was proven on the board on 2026-12-18 (`write` never run). | Yes. | Only through the normal upgrade path on a working system. | The listener is a plausible recovery path; the write itself has never run on the board. |
 | `mtd7` overlay | A normal (`restore_flag=0`) listener update preserves it; the other erase mode clears only `0xd00000..0xefffff`. | Yes; `mtd8` is physically part of this span. | Normal overlay tools while booted; raw writes are not advised. | User configuration and installed Pro files can be lost. The top 1 MiB can remain stale after the wider listener erase. |
 | `mtd8` alias | Not independently addressed; it is within the flash update span. | Yes, only as part of the full chip or full overlay restore. | Never write it independently; it aliases live overlay blocks. | A separate write would corrupt the upper overlay MiB. |
 
 The network listener can restore the kernel and rootfs, but cannot repair damage to U-Boot, the
-environment or calibration. No UART recovery is planned. Keep the original `mtd0_full_16m.bin`,
+environment or calibration. Serial-console recovery now exists (UART working since 2026-12-20, [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)). Keep the original `mtd0_full_16m.bin`,
 the standalone `mtd1`–`mtd4` files, the `mtd8` slice, their checksum sidecar and a separate `/overlay`
 backup in two offline locations. The committed `dumps/2026-12-14/mtd2.bin` and `mtd3.bin` are
 redacted analysis copies and are **not** restore images.

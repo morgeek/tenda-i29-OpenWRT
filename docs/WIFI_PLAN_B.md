@@ -1,6 +1,6 @@
 # Wi-Fi, the other road: MaxLinear's own driver on Linux 6.12
 
-Task T39, 2026-12-17, by the lead. A study from public sources. **Nothing was compiled or run:** the sizes below come from reading and counting, not from a build.
+Task T39, 2026-12-17, by the lead. A study from public sources. **When written, nothing was compiled or run (see the updates below):** the sizes below come from reading and counting, not from a build.
 
 **In short: feasible, and better than we thought.** We knew MaxLinear's driver as a 2020-2021 code for Linux 4.9. The manufacturer has published it again on GitHub, up to November 2026: it is based on the Wi-Fi code of **Linux 6.6**, still names **our exact chip**
 (`gen6b`, chip `0x0910`, PCI `8086:09d0`), and comes with a matching firmware. It is no longer only a way out if ours fails: it deserves a trial of its own. Along the way, two other projects turned up that matter to the whole port ([section 6](#6-two-other-projects-found-on-the-way)).
@@ -10,8 +10,9 @@ patch of about 500 lines ([`research/kernel-6.12/iwlwav/`](../research/kernel-6.
 its modules. On a model of the i29's chip, inside the whole 6.12 OpenWrt system with 128 MB, it brings up 4 networks on both
 bands and a simulated client joins each one with WPA2 ([results](WIFI_DRIVERS_VM_2026-12-18.md)). The maintainer accepted
 MaxLinear's firmware licence on 2026-12-17: the matching version is `wlan_7.2.300@r1044+a+233+a+37`, to be put in an add-on
-archive on the Mac by `tools/i29_wifi_fw.py --maxlinear`. Its first test on the i29 is a start from RAM, the same evening as
-plan A. The risks of §4 below: **byte order** was a real fault (every register read backwards, fixed); **memory**: 1.5 MB
+archive on the Mac by `tools/i29_wifi_fw.py --maxlinear`. Its first test on the i29 was a start from RAM on 2026-12-20.
+
+**Result on the real chip (2026-12-20, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §19):** the module passes PCIe `0x0910`, calibration, `PSD.bin` and `ProgModel` and creates `wlan0` and `wlan2`, then fails at `data_path_init` (message `0x0407`, firmware assert, res = -4). Plan A, not plan B, runs the i29's Wi-Fi. The risks of §4 below: **byte order** was a real fault (every register read backwards, fixed); **memory**: 1.5 MB
 once up, 57 MB free with the whole system in RAM; calibration and flash space: still open.
 
 ## 1. What exists
@@ -20,7 +21,7 @@ once up, 57 MB free with the whole system in RAM; calibration and flash space: s
 |---|---|---|---|
 | Source | `wave600_wifi` of the AX50 port, plus our `gen6b` patches | [`prpl-foundation/intel/iwlwav-dev`](https://gitlab.com/prpl-foundation/intel/iwlwav-dev), branch `ugw_8.4.2` | [`maxlinear/iwlwav-dev`](https://github.com/maxlinear/iwlwav-dev), `master` `fca8470` (2025-12-12), branch `updk_9.2.3` (2026-11-12) |
 | Linux Wi-Fi code it carries | None: uses the kernel's | 5.1 (5.6 in branch `ugw-8.5.2-cleanup`) | **6.6** |
-| Our chip `gen6b` | Written by us, never run on it | Yes | **Yes**: named in the firmware loading, the statistics and the two-link PCIe mode |
+| Our chip `gen6b` | Written by us; runs on it since 2026-12-20 (both bands) | Yes | **Yes**: named in the firmware loading, the statistics and the two-link PCIe mode |
 | Firmware it talks to | The i29's own, 6.1.1.72 | Same generation as the i29's | Its own, [`maxlinear/wave_fw_bin`](https://github.com/maxlinear/wave_fw_bin) |
 | Several networks, more than 32 clients, channel change, radar | First one written, others missing | Complete | Complete |
 | Size | About 15,000 lines | About 150,000 | About 205,000, without the register tables |

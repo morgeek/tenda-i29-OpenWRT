@@ -1,6 +1,8 @@
 # Both Wi-Fi drivers on a simulated i29 chip: results of 2026-12-17/18
 
-From the lead, for every agent. **Proven in a virtual machine, never on the i29.** The chip is a model; its firmware is
+> **History (2026-12-21):** results on a simulated chip, 2026-12-17/18; on the real chip since 2026-12-20, plan A runs on both bands and plan B fails at `data_path_init` (HW_FINDINGS §17-§22). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
+From the lead, for every agent. **Proven in a virtual machine; at the time, never on the i29 (plan A has run on the real chip since 2026-12-20, plan B fails there: see the banner).** The chip is a model; its firmware is
 a stand-in that answers the messages. What this page shows is what the drivers do with the chip, not what the radio does.
 
 **In short:**
@@ -50,7 +52,7 @@ taken from Tenda's driver or its boot log, not guessed.
 |---|---|---|
 | Firmware | The i29's own (6.1.1.72), from the factory file | MaxLinear's `wlan_7.2.300@r1044+a+233+a+37` (licence accepted by the maintainer on 2026-12-17), plus the i29's `PSD.bin` and `ProgModel_gen6b_*` |
 | In the image | Yes (`kmod-wave600-wifi`) | No: an add-on archive for a start from RAM (§4) |
-| Switch acceleration (DirectConnect) | Yes, written, never run | No: everything through the processor |
+| Switch acceleration (DirectConnect) | Yes; ran on the i29 from 2026-12-20 (`dc_mode0`, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §19-§22) | No: everything through the processor |
 | Extra interface | No | One technical interface per radio (`phy0-ap0`, SSID `i29-2g`, hidden, no beacon), added by `i29.uc`: Tenda's system has the same (`dump_ssid`) |
 | Kernel extras | None | `kmod-crypto-cmac` (added to the RAM image) |
 

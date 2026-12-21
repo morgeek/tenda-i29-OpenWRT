@@ -1,6 +1,6 @@
 # Tenda i29 V1.0: hardware map (read-only analysis, 2026-12-14)
 
-> Raw notes of 2026-12-14, kept as taken. Later measurements supersede two points: the RAM is **128 MiB** (2026-12-16, `docs/LIVE_READONLY_2026-12-16.md`), and the CPU is **2 cores × 2 threads** (4 VPEs: Linux uses 3, the fourth runs the PPA firmware).
+> Raw notes of 2026-12-14, kept as taken. Later measurements supersede two points: the RAM is **128 MiB** (2026-12-16, `docs/history/LIVE_READONLY_2026-12-16.md`), and the CPU is **2 cores × 2 threads** (4 VPEs: Linux uses 3, the fourth runs the PPA firmware).
 
 Sources: live DTB (/sys/firmware/fdt → i29.dts, 1532 lines), /proc and /sys over `ssh i29` (read-only), switch_cli MDIO reads (read-only), U-Boot dumps, and the 12/12 backup of the calibration partition.
 Nothing was written to the router. No /dev/mem access.

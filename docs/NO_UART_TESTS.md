@@ -1,5 +1,7 @@
 # Tests without the serial console, on the running i29
 
+> **History (2026-12-21):** the restart-safe tests for an i29 on Tenda's 4.9 system without a serial console (2026-12-18/19). This i29 now has a working console and runs 6.12; the scripts (`tools/hwtest/`) still fit an i29 on Tenda's system. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 State: 2026-12-18. For the agent that reaches the i29 over the network while the serial console is not found yet, the
 router on its current homemade firmware (Tenda's 4.9 kernel and the Pro stack). Asked by the maintainer: **if anything goes
 wrong, a restart puts everything back.**
@@ -16,7 +18,7 @@ Never, until the serial console works both ways: anything that writes the flash 
 `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `tenda_restore.py rehearse` or `write`), `uci commit`, `mem -w`,
 the reset button held 8 s (factory reset: a restart does not bring the settings back), changes to `/etc` or `/overlay`.
 
-**Results of 2026-12-18** (tests 0, 1, 2, 6 and 7): [`NO_UART_RESULTS_2026-12-18.md`](NO_UART_RESULTS_2026-12-18.md).
+**Results of 2026-12-18** (tests 0, 1, 2, 6 and 7): [`NO_UART_RESULTS_2026-12-18.md`](history/NO_UART_RESULTS_2026-12-18.md).
 
 Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-12-19`), never into the repository.
 
@@ -24,12 +26,12 @@ Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-1
 
 | # | Test | Command (on the Mac) | Time | Hands needed | What it gives the project |
 |---|---|---|---|---|---|
-| 0 | Full backup, if none from today | `tools/hwtest/full_backup.sh` ([bench §1](BENCH_TESTS_2026-12-19.md#1-saturday-morning-full-backup-about-5-min)) | 5 min | no | Condition 1 of the [first installation](FIRST_FLASH_6.12.md) |
+| 0 | Full backup, if none from today | `tools/hwtest/full_backup.sh` ([bench §1](history/BENCH_TESTS_2026-12-19.md#1-saturday-morning-full-backup-about-5-min)) | 5 min | no | Condition 1 of the [first installation](FIRST_FLASH_6.12.md) |
 | 1 | Clock and temperature registers, read-only | `tools/hwtest/clock_probe.sh read` | 15 s | no | Checks the temperature formula of the 6.12 image against Tenda's own value; the clock registers the 6.12 kernel assumes |
 | 2 | The CPU at 800, 600, 150 MHz | `tools/hwtest/clock_probe.sh speeds` | under 1 min | no | Proves on the chip the register values the 6.12 CPU frequency driver writes (2, 3, 9 in bits 12-15, nothing else changes) |
-| 3 | Reset button, short presses only | `tools/hwtest/button_watch.sh` ([bench §3](BENCH_TESTS_2026-12-19.md#3-part-d-first-half-the-button-short-presses-10-min)) | 10 min | someone presses, **under 3 s** | Condition 11: the guard and the rescue system read this button |
+| 3 | Reset button, short presses only | `tools/hwtest/button_watch.sh` ([bench §3](history/BENCH_TESTS_2026-12-19.md#3-part-d-first-half-the-button-short-presses-10-min)) | 10 min | someone presses, **under 3 s** | Condition 11: the guard and the rescue system read this button |
 | 4 | The installer of the 6.12 image, `check` only, on this router | Below | 10 min | no | The one step of the installation that can be proven without the serial console: the real program on the real kernel, the flash layout it expects, the U-Boot the boot guard was built for |
-| 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1**: none on 2026-12-18 | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
+| 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1**: none on 2026-12-18 | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](history/BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
 | 6 | The Ethernet switch at work, read-only (N7). **Waits for the maintainer's OK on the list** | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
 | 7 | Identification registers of the chip, read-only | `tools/hwtest/soc_ids.sh read` ([Test 7](#test-7-identification-registers)) | a few seconds | no | The real values that the emulated start of 6.12 still assumes (Coherence Manager, GIC, timer routing, chip id), the pins of the right switch's management bus (N1), the clock gates (K3) |
 | 8 | MQTT link to Home Assistant, **in RAM only** (maintainer's choice of 2026-12-18) | `ram_trial.sh start 2`, `3`, then `7 --artifacts DIR` ([Test 8](#test-8-mqtt-link-to-home-assistant-in-ram)) | 15 min | someone creates the `i29` login in the Mosquitto add-on and types its password in `/pro/` | Home Assistant receives the i29 before the 6.12 image; proves the daemon on the real router |
@@ -94,7 +96,7 @@ fake `/sys`, `tests/test_hwtest.py`); not run on the i29 yet.
 is cleared, no `switch_cli` command that sets, adds, removes or clears anything. The `*_GET` and `*_READ` names were found
 in the strings of Tenda's own `switch_cli` (read from the factory image on the Mac, nothing copied into Git); every
 line with its arguments has already run on this router on 2026-12-16
-([fixtures](../tests/fixtures/stock-2026-12-16/2-gswip/)). `GSW_MDIO_DATA_READ`, `GSW_REGISTER_GET` and
+([fixtures](../tests/fixtures/stock-2026-12-16/2-gswip)). `GSW_MDIO_DATA_READ`, `GSW_REGISTER_GET` and
 `GSW_DEBUG_RMON_PORT_GET` are left out on purpose: the first two read the chip's own registers (some bits clear when
 read), and the third needs arguments we do not know (it printed an error on 2026-12-16).
 
@@ -176,11 +178,11 @@ and put it back, Tenda's system starts as usual.
 
 ## Left out on purpose
 
-- [Bench §4.5](BENCH_TESTS_2026-12-19.md#45-power-on-with-the-whole-file-but-not-its-last-piece-part-e) (`rehearse`): it
+- [Bench §4.5](history/BENCH_TESTS_2026-12-19.md#45-power-on-with-the-whole-file-but-not-its-last-piece-part-e) (`rehearse`): it
   sends the whole firmware into U-Boot's memory. The emulator says U-Boot writes nothing without the last piece, but if the
   real U-Boot did otherwise, a restart would not repair it. Only once the serial console works.
 - Starting Linux 6.12: without the serial console, there is no way. Tenda's kernel has no `kexec`
-  ([2026-12-16](LIVE_READONLY_2026-12-16.md)).
+  ([2026-12-16](history/LIVE_READONLY_2026-12-16.md)).
 
 ### Test 9 result (2026-12-19, 09:23 Paris)
 

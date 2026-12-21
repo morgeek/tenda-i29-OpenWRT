@@ -1,13 +1,12 @@
-# Tenda i29 V1.0 device tree for OpenWrt Linux 6.12 (xrx500 port) - FIRST DRAFT
+# Tenda i29 V1.0 device tree for OpenWrt Linux 6.12 (xrx500 port)
 
 File: `grx500_tenda_i29.dts`. Includes the port's `grx500.dtsi`; the SoC-level blocks
 (DMA, GSWIP, datapath, UMT, reserved memory) are copied from the AX50 dts because they live
 there, not in the dtsi. Source of truth for values: `docs/raw/2026-12-14/i29.dts` (stock 4.9 DT),
 `dmesg_boot_full.txt`, `docs/HARDWARE_MAP.md`.
 
-Status: syntax-checked only. `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) compile it to a DTB
-with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`). Not booted, no bindings
-check, no driver cross-check beyond reading the compatible strings.
+Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
+with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no bindings check.
 
 ## Coverage
 
@@ -121,7 +120,7 @@ The CI needs about an hour. Locally, after one build of the toolchain (about 30 
 
 ## Boot guard, rescue system and flash layout
 
-[`antibrick/`](antibrick/), explained in [`docs/ANTIBRICK_DESIGN.md`](../../docs/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
+[`antibrick/`](antibrick), explained in [`docs/ANTIBRICK_DESIGN.md`](../../docs/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
 layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 MiB kernel limit.
 
 ## Building
@@ -148,7 +147,7 @@ U-Boot, in an emulator, with the image it has just built. In the `tenda_i29` dev
 
 ## Pro stack on 6.12
 
-Both images carry `/pro/`: package `i29-pro` ([`pro/`](pro/)), made from `luci-app-i29-pro/` by [`pro/stage.sh`](pro/stage.sh), with Lua 5.1,
+Both images carry `/pro/`: package `i29-pro` ([`pro/`](pro)), made from `luci-app-i29-pro/` by [`pro/stage.sh`](pro/stage.sh), with Lua 5.1,
 `nixio`, `jsonc`, `uhttpd` and `rpcd` of OpenWrt 25.12. [`pro612_stack_it.sh`](../../tests/integration/pro612_stack_it.sh) runs it on a real
 OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, and what sysupgrade keeps (the 2FA secret among others).
 `i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
@@ -156,7 +155,7 @@ answer with the plugin's. The settings of /pro/ are translated for 25.12 and che
 programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
 ([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). **Not in it yet:** the LED meanings of the stock image (the LEDs keep their stock names).
 
-[`files/`](files/) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
+[`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
 | File | Role |
 |---|---|

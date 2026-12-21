@@ -1,20 +1,22 @@
 # Results of the tests without the serial console, 2026-12-18
 
+> **History (2026-12-21):** results on Tenda's 4.9 system, 2026-12-18; true on that date. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 Run on the i29 on 2026-12-18 between 16:30 and 16:35 (Paris), from the maintainer's Mac, with the scripts of
-[`NO_UART_TESTS.md`](NO_UART_TESTS.md) at `6b78c5c` (fixtures committed on top of `092dcbb`). Router on Tenda's 4.9 kernel with the Pro stack, up 20 h before the
+[`NO_UART_TESTS.md`](../NO_UART_TESTS.md) at `6b78c5c` (fixtures committed on top of `092dcbb`). Router on Tenda's 4.9 kernel with the Pro stack, up 20 h before the
 tests. **Nothing was written** to flash, U-Boot, `/etc` or `/overlay`; no restart; `hostapd` kept the same processes.
-Raw outputs: [`tests/fixtures/stock-clock-2026-12-18/`](../tests/fixtures/stock-clock-2026-12-18/) and
-[`tests/fixtures/stock-eth-2026-12-18/`](../tests/fixtures/stock-eth-2026-12-18/) (MAC addresses masked) and
-[`tests/fixtures/stock-soc-2026-12-18/`](../tests/fixtures/stock-soc-2026-12-18/).
+Raw outputs: [`tests/fixtures/stock-clock-2026-12-18/`](../../tests/fixtures/stock-clock-2026-12-18) and
+[`tests/fixtures/stock-eth-2026-12-18/`](../../tests/fixtures/stock-eth-2026-12-18) (MAC addresses masked) and
+[`tests/fixtures/stock-soc-2026-12-18/`](../../tests/fixtures/stock-soc-2026-12-18).
 
 | # | Test | Result |
 |---|---|---|
 | 0 | Full backup | **READY**: `mtd0`-`mtd8` read twice, identical; `/overlay` checked by SHA-256. Kept on the Mac only (it holds secrets) |
 | 1 | Clock and temperature registers, read-only | Done. CGU `0x16200008` = `0x40403863` at 600 MHz |
 | 2 | CPU at 800, 600, 150, 800 MHz | **As the 6.12 driver expects** (details below). Governor and limits put back: `conservative` 600000-800000 |
-| 3 | Reset button | Done the same evening: reads 0 when pressed ([bench results](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses)) |
+| 3 | Reset button | Done the same evening: reads 0 when pressed ([bench results](../BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses)) |
 | 4 | `i29-install check` | **Not run**: the CI artifact `xrx500-6.12-i29-trim-research`, `FACTORY.bin` and `UNLOCKED.bin` were not on the Mac |
-| 5 | U-Boot on LAN1 | Done the same evening: **U-Boot answered** the recovery request on LAN1 ([bench results](BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)) |
+| 5 | U-Boot on LAN1 | Done the same evening: **U-Boot answered** the recovery request on LAN1 ([bench results](../BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1)) |
 | 6 | Switch reference (N7), `--mask` | Done, maintainer's OK given on 2026-12-18. Findings below |
 | 7 | Identification registers | Done at 16:40 (added to the list by `361ed77`). Two differences from the emulator's model, below |
 
@@ -62,7 +64,7 @@ need the bit.
   one `dev=1` port; `GSW_MULTICAST_TABLE_ENTRY_READ` on both (code 254, dmesg: "IGMP snoop is not enabled");
   `ethtool eth0_0` (code 75) and `ethtool -a eth0_0` (code 76). No other Ethernet line in `dmesg`.
 - debugfs `pinmux-pins`, `gpio` and `clk_summary` were read: they are in the fixture, to compare with the pins and
-  clocks of the 6.12 device tree ([`DTS_REVIEW.md`](DTS_REVIEW.md)).
+  clocks of the 6.12 device tree ([`DTS_REVIEW.md`](../DTS_REVIEW.md)).
 
 ## Test 7: identification registers (K1, K2, K4)
 
@@ -88,9 +90,9 @@ the SoC code) depends on one IOCU or on the chip id's low bits.
 ## Left for the next session at the router
 
 - Test 4 (`i29-install check`): put the CI artifact, `FACTORY.bin` and `UNLOCKED.bin` on the Mac first
-  ([preparation](FIRST_FLASH_6.12.md#3-prepare-the-files-the-day-before)).
+  ([preparation](../FIRST_FLASH_6.12.md#3-prepare-the-files-the-day-before)).
 - Tests 3 and 5 need hands and a cable on LAN1: weekend bench.
-- N7 status in [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) and T46 in the task board can be marked done by
+- N7 status in [`FIRST_BOOT_ODDS_6.12.md`](../FIRST_BOOT_ODDS_6.12.md) and T46 in the task board can be marked done by
   the lead.
 
 ## What the lead did with these results (2026-12-18)
@@ -99,7 +101,7 @@ the SoC code) depends on one IOCU or on the chip id's low bits.
   passes with them, and the CI runs it with `--ids` on this fixture. Nothing in the 6.12 start depends on the number of
   IOCUs (DMA is not coherent, as at Tenda) nor on the chip id's low bits (only the part number and revision are read).
 - **Test 1, clock gates:** every gate is on under Tenda's kernel, even unused ones: the gates are on when the kernel
-  starts, as deduced for K3 ([KERNEL_START_EMULATION.md](KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6)).
+  starts, as deduced for K3 ([KERNEL_START_EMULATION.md](../KERNEL_START_EMULATION.md#clock-gates-k3-the-right-switchs-pins-n1-the-phy-firmware-n6)).
 - **Temperature, bit 31: settled by reading Tenda's own driver** (`ltq_grx500_get_temp` in the factory kernel, found
   through its symbol table, which Tenda's kernel keeps uncompressed). It selects a channel (control bits 8-10), starts a
   conversion (bit 0 on, bit 11 off), reads `0x16080104` **until bit 31 is set** (2 ms at most), then stops the

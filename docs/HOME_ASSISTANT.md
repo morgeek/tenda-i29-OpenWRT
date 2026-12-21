@@ -1,6 +1,6 @@
 # Home Assistant & Grafana Integration — Tenda i29 V1.0 Pro
 
-> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (not implemented yet). The methods below are for the current Pro stack.
+> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, present in the 6.12 image and on the stock stack; traffic to a broker on the i29 not verified). The methods below are for the current Pro stack.
 
 ## 1. Prometheus + Grafana
 

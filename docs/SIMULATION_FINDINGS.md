@@ -2,20 +2,20 @@
 
 State: 2026-12-17. For anyone who continues this project, or who ports OpenWrt to a router they cannot afford to brick.
 
-**In short:** nearly everything that can go wrong above the kernel was found without the router, including seven faults that would each have ruined a session at the bench or an installation. None of this says that
-Linux 6.12 runs on the i29: its kernel and its drivers have never been executed on the chip, here or anywhere.
+**In short:** nearly everything that can go wrong above the kernel was found without the router, including seven faults that would each have ruined a session at the bench or an installation. When written (2026-12-17), none of this said that
+Linux 6.12 runs on the i29. It has run there since 2026-12-20, then was installed ([HW_FINDINGS](HW_FINDINGS_2026-12-20.md) §16-22).
 
 ## 1. What is simulated, and what is real in it
 
 | Simulator | Real in it | Replaced | Runs |
 |---|---|---|---|
-| **U-Boot in Unicorn** ([`tools/emu_uboot*.py`](../tools/)) | The i29's own boot loader, instruction by instruction: countdown, commands, TFTP, Tenda recovery, flash commands | Ethernet driver, flash chip, serial port | CI |
-| **Boot guard and installer** ([`antibrick/test_*.py`](../research/kernel-6.12/antibrick/)) | The guard under that U-Boot; the installer's code; a power cut at any write | The flash | CI |
+| **U-Boot in Unicorn** ([`tools/emu_uboot*.py`](../tools)) | The i29's own boot loader, instruction by instruction: countdown, commands, TFTP, Tenda recovery, flash commands | Ethernet driver, flash chip, serial port | CI |
+| **Boot guard and installer** ([`antibrick/test_*.py`](../research/kernel-6.12/antibrick)) | The guard under that U-Boot; the installer's code; a power cut at any write | The flash | CI |
 | **Rescue system on QEMU** ([`test_rescue_vm.py`](../research/kernel-6.12/antibrick/test_rescue_vm.py)) | Its programs, its logins, JFFS2 | Kernel for another board, network card | CI |
 | **Tenda's whole system on QEMU** ([`i29_vm.py`](../tests/vm/i29_vm.py), [`i29_upgrade_paths.py`](../tests/vm/i29_upgrade_paths.py)) | Root file system of the factory firmware, started by its own scripts: `procd`, `ucloud`, `steerd`, telnet, firewall, `/overlay` in flash | Kernel 4.9.206, Wi-Fi, switch | By hand: needs the owner's factory file |
 | **The whole 6.12 system on QEMU** (same script) | Root file system of the image built by the CI, its first start, `/pro/`, `hostapd` | Kernel for another board, simulated radios | CI |
 | **Flash driver against a model of the controller** ([`test_grx500_spi.py`](../research/kernel-6.12/soc/test_grx500_spi.py)) | The kernel's driver, as patched for the i29 | The chip, modelled from Tenda's driver | CI |
-| **Wi-Fi driver against a fake firmware** ([`wave600-gen6b/mock`](../research/kernel-6.12/wave600-gen6b/)) | Our changes to the 6.12 driver | The chip and its firmware | CI |
+| **Wi-Fi driver against a fake firmware** ([`wave600-gen6b/mock`](../research/kernel-6.12/wave600-gen6b)) | Our changes to the 6.12 driver | The chip and its firmware | CI |
 
 ## 2. Faults found that way
 
@@ -62,7 +62,7 @@ With the real files: the factory firmware 1.0.0.8 (1975), the modified firmware 
 | From | To | Result |
 |---|---|---|
 | Tenda, unlocked by `build_final.py` | Pro stack v4.2.0 | Installs over telnet. 2,092 KiB of `/overlay` used (1,948 on the i29). SSH, HTTPS, `/pro/` after a restart |
-| v4.2.0 | Current stack, steps of [T15](HARDWARE_SESSION_T15.md) | Every step passes, settings kept, 864 KiB left |
+| v4.2.0 | Current stack, steps of [T15](history/HARDWARE_SESSION_T15.md) | Every step passes, settings kept, 864 KiB left |
 | Tenda, unlocked only | Linux 6.12 | Installed over telnet, byte for byte; the real U-Boot then starts it |
 | v4.2.0 | Linux 6.12 | The same over SSH; the system starts, `/pro/` answers, the guard is told that it works, settings survive a restart |
 | Any state, a cut installation included | Back to Tenda | [Eight states, two ways](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten) |

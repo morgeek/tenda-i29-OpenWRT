@@ -3,7 +3,7 @@
 Taken on the i29 running Tenda's system (Linux 4.9.206, driver 6.1.0), about two minutes after a normal start, both bands up with 18 clients. **Only reading.**
 Use it on the day the 6.12 driver does not start: find the last step of the table in §1 that our log reaches, then compare.
 
-Files: [`tests/fixtures/stock-wifi-2026-12-17/`](../tests/fixtures/stock-wifi-2026-12-17/). MAC addresses, network names and the card's serial number are masked.
+Files: [`tests/fixtures/stock-wifi-2026-12-17/`](../tests/fixtures/stock-wifi-2026-12-17). MAC addresses, network names and the card's serial number are masked.
 
 ## 1. The start, step by step
 

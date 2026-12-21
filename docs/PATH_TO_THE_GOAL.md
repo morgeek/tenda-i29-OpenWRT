@@ -1,60 +1,52 @@
 # The way to the goal
 
-State: 2026-12-17, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.x and keeps everything `main` does today, several Wi-Fi networks and hardware acceleration included.
+State: 2026-12-21, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.x and keeps
+everything `main` does today, several Wi-Fi networks and hardware acceleration included. This page is **the plan**: what is
+left, in order. The state of each part is in [`ROADMAP.md`](ROADMAP.md), the facts seen on the board in
+[`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md).
 
-**Where we are:** everything above the kernel is written and has run on virtual machines. What is left is on the board: the kernel, its Ethernet driver, its Wi-Fi driver. **The next useful result can only come from the router.** This page says in which order to ask it,
-what to do with each answer, and what can still be prepared meanwhile.
+**Where we are:** the i29 runs Linux 6.12.112 / OpenWrt 25.12.6, installed in its flash behind the boot guard since
+2026-12-20, with Wi-Fi 6 on both bands, the serial console on `J1`, and a rescue system that has already repaired it once.
+What is left is to make it as good as today's system, then to make it something others can install.
 
-## 1. The order, and why
+## 1. Done
+
+| # | Step | When, where proven |
+|---|---|---|
+| 1 | Full backup, second copy | 2026-12-20, local + NAS ([FIRST_FLASH](FIRST_FLASH_6.12.md) row 1) |
+| 2 | Serial console, both ways | 2026-12-20 ([HW_FINDINGS §15](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)) |
+| 3 | U-Boot's LAN1 recovery: handshake and full `rehearse` (`write` never run on the board) | 2026-12-18 ([results](BENCH_RESULTS_2026-12-18.md)) |
+| 4 | Linux 6.12 from RAM, both sockets, flash read | 2026-12-20 (HW_FINDINGS §16-18) |
+| 5 | Rescue system from RAM, SSH at `192.168.2.1`; way back `run update_kernel`; watchdog reset | 2026-12-20 (FIRST_FLASH rows 5, 9, 10) |
+| 6 | First installation behind the boot guard, then the guard's fallback to the rescue system and `i29-flash` for real | 2026-12-20, at 9 of 13 conditions (HW_FINDINGS §20, [FIRST_FLASH](FIRST_FLASH_6.12.md)) |
+| 7 | Wi-Fi on both bands with real clients (plan A, patches `0001`-`0009`), a 7 h 50 night at 83 °C | 2026-12-20/21 (HW_FINDINGS §20-22) |
+
+T15 (installing the 4.9 Pro stack of PR #2 on this i29) no longer applies: the 4.9 system is not on it any more.
+
+## 2. What is left, in order
 
 | # | Step | Risk for the router | It decides |
 |---|---|---|---|
-| 1 | ~~Full backup, second copy~~ **Done 2026-12-20** (local + NAS `11/11` SHA-256 OK) | None | Everything after it |
-| 2 | Serial console, both ways ([bench](BENCH_TESTS_2026-12-19.md)) | None | Without it there is neither a start from RAM nor a way back: nothing else of this page is possible |
-| 3 | ~~`tenda_restore.py rehearse` on LAN1~~ **Done 2026-12-18** ([results](BENCH_RESULTS_2026-12-18.md#rehearsal-of-the-full-transfer-1916)) | None: nothing is written | Gate G2, and whether U-Boot's network is fast and reliable |
-| 4 | **T15**: the current stack on today's system ([runbook](HARDWARE_SESSION_T15.md)) | Low: `/overlay` only, backup first | PR #2 goes to `main`, release v4.3.0 |
-| 5 | **Linux 6.12 from RAM**, without Wi-Fi ([procedure](UART_RAM_BOOT.md)) | None | Does the kernel run? Do the sockets work? |
-| 6 | Rescue system from RAM, SSH over the cable (part 6) | None | Can a failed installation be repaired? |
-| 7 | 6.12 from RAM with the i29's Wi-Fi firmware | None | The largest unknown of the project |
-| 8 | Watchdog, temperatures, an hour of use, then days from RAM | None | Is it stable? |
-| 9 | [First installation](FIRST_FLASH_6.12.md) | Real, with a rehearsed way back | Only when every line of its table is true |
-| 10 | Speed, number of clients, channel change, comparison with today's system | None | Feature parity (gate G4), then a release |
+| 1 | **Broadcast and multicast to Wi-Fi clients** (`dc_mode0`: ARP, mDNS, printing fail) | None: a module parameter tried live, then a patch | The house's printers and discovery. The largest functional gap today |
+| 2 | **The next image from one green CI run** through the guard (`sysupgrade` of a `tenda_i29-guard` image): brings the audit fixes of 2026-12-21 (reboot that hung, `beacon_prot` in the image, `/pro/` flash guard) and makes the router run a commit again, not hand-made changes | Low: the guard and the rescue system are proven | FIRST_FLASH conditions 13, then 6 (three cold starts) and 12 (an hour under 100 °C, recorded) on that image |
+| 3 | **Wi-Fi firmware asserts** (`APP_FATAL core=0 line=244`, recovered in about 4 s) | None | Whether they cost clients; their cause on the firmware side |
+| 4 | **Several networks per radio** (main + guest) and **hardware offload** (PAE, `flow_offloading_hw`) on the board | None | The two features of `main` the goal names; neither is checked on 6.12 yet |
+| 5 | **LAN1 throughput** (44.7 vs 88.1 Mb/s on 4.9) and the speed, clients and channel-change comparison with Tenda's system ([reference](STOCK_WIFI_REFERENCE_2026-12-17.md)) | None | Feature parity (gate G4) |
+| 6 | `/pro/` on 6.12: the [UI gap list](STOCK_UI_PARITY.md) checked on the board, not only built | None | Parity of the interface |
+| 7 | **Release**: an image others can install (`i29_prepare_install.py` puts the i29's own Wi-Fi firmware in it, never published), the recovery guides, then the maintainer's decision for `main` | For others' routers: the FIRST_FLASH table stays mandatory for them | The goal |
 
-Steps 5 to 8 can be repeated as often as needed. Cutting the power always brings Tenda's system back. **They are where time is best spent.**
+Without the router, agents can take: the `dc_mode0` group traffic in the driver (`wave600_dma_start_xmit()`, sub-interface
+`0x00ff` vs `0x1FF`), behaviour tests for the `/pro/` methods added on 2026-12-19/20, and step 7's documents
+([`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md)).
 
-## 2. What to do with each answer
-
-| Answer | Next |
-|---|---|
-| 6.12 prints nothing | The [four lines to try](UART_RAM_BOOT.md#if-it-does-not-reach-a-shell-learn-the-most-from-each-try), in order, one log each. Then the lead works on the log, off the board |
-| 6.12 stops on a driver | `initcall_debug` names it. Try without it: everything else can still be tested |
-| A shell, but no Ethernet | `i29-report`. Continue with the Wi-Fi on the serial console: the two do not depend on each other |
-| Ethernet works, the Wi-Fi firmware does not start | Expected at first. `i29-report`, then the comparison with what Tenda's driver does (T38). Count on several rounds |
-| The Wi-Fi firmware starts, no access point | Close to the end: hostapd and the scripts are tested, the messages between driver and firmware remain |
-| Our Wi-Fi driver does not start its firmware after a few rounds | [Plan B](WIFI_PLAN_B.md): MaxLinear's own driver and firmware, from RAM too |
-| Wi-Fi works | Days from RAM with the family on it, then step 9 |
-
-## 3. What can be prepared without the router
-
-In the order of what it adds to our chances. Details in the [board](AGENT_TASKBOARD.md#3-open-tasks).
-
-More, with who can do each and what it should add: [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md).
-
-| Task | Why it helps |
-|---|---|
-| ~~**T37**~~ **Done**: our device tree against Tenda's ([result](DTS_REVIEW.md)) | It found two faults that made the flash unreadable with 6.12. The rest agrees |
-| **T38** 🔌 read-only: what Tenda's Wi-Fi driver and PCIe look like when they work | The reference to compare with, the day ours does not. Must be taken on Tenda's system, before any installation |
-| ~~**T40**~~ **Done**: our port against the Linux 6.18 one that runs on another GRX350 ([result](PORT_COMPARISON_6.18.md)) | Three faults of Linux itself were in our kernel, one a crash under traffic. Fixed. All the addresses agree |
-| ~~**T39**~~ **Done**: [plan B for the Wi-Fi](WIFI_PLAN_B.md). ~~**T41**~~ **Done**: the CI builds it, and both drivers run on a simulated chip ([results](WIFI_DRIVERS_VM_2026-12-18.md)); T43 puts that test in the CI | MaxLinear still publishes its driver, with our chip in it and based on Linux 6.6. A second chance on the same evening, not after a month |
-| **T42** Take over the corrections made to our Wi-Fi driver on the AX50 | Tested by others on real hardware |
-| Wi-Fi gaps known in advance: 32 clients per radio, channel change without disconnection | After the first start only: a driver that does not run needs no features |
-
-## 4. What we learned about working on it
+## 3. What we learned about working on it
 
 1. **Start the whole system, not its parts.** That is how the missing Wi-Fi scripts were found. The CI does it at each build now.
 2. **Type the commands of a procedure before you publish it.** On 2026-12-17 alone, three written ways back were wrong: the failsafe key that Tenda has disabled, a missing device file, and a factory image in which nobody can log in. Each looked right on paper.
 3. **Prepare the failure.** For each step on the board, know before what to record and what to try next. A session is short, and the maintainer's evening too.
 4. **One change at a time on the board**, and the same commit for all the trials that count for the installation.
 5. **Say what is proven and where**: read in the code, run in an emulator, run on a virtual machine, run on the i29. Only the last one counts for the table of the first installation.
+6. **A setting that fixes a fault on the router goes into the image the same day** (`beacon_prot`, 2026-12-21): otherwise the next installation loses it.
 
-Everything found by simulation is in [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md).
+Everything found by simulation is in [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md). The plan of 2026-12-17, with what to do
+after each answer of the first start, is in [`history/`](history/README.md).

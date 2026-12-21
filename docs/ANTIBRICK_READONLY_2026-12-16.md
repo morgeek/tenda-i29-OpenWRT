@@ -2,7 +2,7 @@
 
 Checks of [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md) on the live i29 (stock kernel 4.9.206), 16:18 to 16:20 CET, nobody at the router.
 Nothing was written to flash, `/overlay` or any register; no reboot, no service or Wi-Fi restart. `/overlay` (`mtd7`) still has the SHA-256
-of [that morning's read](READONLY_TESTS_2026-12-16.md). Outputs: [`tests/fixtures/antibrick-2026-12-16/`](../tests/fixtures/antibrick-2026-12-16/).
+of [that morning's read](history/READONLY_TESTS_2026-12-16.md). Outputs: [`tests/fixtures/antibrick-2026-12-16/`](../tests/fixtures/antibrick-2026-12-16).
 
 **Nothing contradicts the guard.** The pressed state of the button and everything that needs the guard to run stay unproven.
 

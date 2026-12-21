@@ -1,0 +1,80 @@
+# Documents
+
+Index by role, 2026-12-21. The project's i29 runs Linux 6.12 installed behind a boot guard since 2026-12-20; branch `main`
+(Tenda's 4.9 system with the Pro stack) stays valid for other units. Rules for agents: [`../AGENTS.md`](../AGENTS.md);
+facts that win over everything else: [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md). Finished plans, handoffs and session
+records: [`history/`](history/README.md).
+
+## State and plan (one document each)
+
+| Document | Role |
+|---|---|
+| [`ROADMAP.md`](ROADMAP.md) | **The current state**: milestones, gates, what waits for the maintainer |
+| [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan**: what is left, in order |
+| [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
+| [`DELIVERED.md`](DELIVERED.md) | Finished work (archive of the roadmap) |
+| [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | Summary to share with the OpenWrt port maintainers |
+
+## Procedures on the router
+
+| Document | When |
+|---|---|
+| [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) | Installing 6.12 on an i29 still on Tenda's layout: the 13 conditions and the steps |
+| [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) | Starting an image from RAM with the serial console; the rescue system; the way back with U-Boot (French: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md)) |
+| [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md) | The boot guard, the rescue system, `i29-flash`, the flash layout of the 6.12 image |
+| [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) | U-Boot's network recovery on LAN1, without a serial console (French community guide: [`RECUPERATION_LAN1.md`](RECUPERATION_LAN1.md)) |
+| [`K6_SECOND_KERNEL.md`](K6_SECOND_KERNEL.md) | A second kernel kept ready, if ours ever stops starting |
+| [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md) | The Pro stack on Tenda's 4.9 system (`main`) |
+| [`NO_UART_TESTS.md`](NO_UART_TESTS.md) | Restart-safe tests for an i29 on Tenda's system without a serial console |
+
+## Facts about the hardware
+
+| Document | Holds |
+|---|---|
+| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-22), `J1` pinout (§15) |
+| [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
+| [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
+| [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) | The SPI flash layout and U-Boot, disassembled |
+| [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda's image format and services |
+| [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) | The full flash dump, decoded |
+| [`STOCK_WIFI_REFERENCE_2026-12-17.md`](STOCK_WIFI_REFERENCE_2026-12-17.md) | Tenda's Wi-Fi when it works: the reference to compare with |
+| [`UART_AND_PORTS_2026-12-16.md`](UART_AND_PORTS_2026-12-16.md), [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md), [`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md) | Dated records that other rules still point to (sockets, failsafe and button, LAN1 recovery on the board) |
+| [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) | What is under our control, layer by layer (table of 2026-12-15, updated cells) |
+
+## The Linux 6.12 system
+
+| Document | Holds |
+|---|---|
+| [`../research/kernel-6.12/README.md`](../research/kernel-6.12/README.md) | The device tree and the build |
+| [`DTS_REVIEW.md`](DTS_REVIEW.md), [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md) | Our device tree against Tenda's; our port against the FRITZ!Box one |
+| [`KERNEL_START_EMULATION.md`](KERNEL_START_EMULATION.md), [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md) | The emulators run on each image, and what simulation taught |
+| [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) | The work list for the first start (done; scripts link to its task names) |
+| [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md), [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md) | The feasibility studies of 2026-12-15, with their research log |
+
+## Wi-Fi
+
+| Document | Holds |
+|---|---|
+| [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
+| [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
+| [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) | Both drivers on a simulated chip (the CI runs it) |
+| [`STEERING_6.12.md`](STEERING_6.12.md) | Band steering: `usteer` |
+
+## Features
+
+| Document | Holds |
+|---|---|
+| [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md) | **What is done on 6.12**, feature by feature |
+| [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | Tenda's web UI against `/pro/`: the gap list |
+| [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md) | What `main` does that depended on Tenda's system, and how it was ported |
+| [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md) | Tenda's firmware against the Pro stack (4.9) |
+| [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md), [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) | Home Assistant and Grafana; the MQTT link's specification |
+| [`NAS_BACKUP.md`](NAS_BACKUP.md) | Settings backup pulled by the NAS |
+| [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md) | Pinned TLS between several i29 |
+| [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md), [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md) | The turnkey `i29_pro.bin` and the package updates, both for Tenda's 4.9 system |
+
+## Data
+
+[`raw/`](raw/2026-12-14/README.md) (Tenda's system, 2026-12-14), [`screenshots/`](screenshots/) (`/pro/` on 2026-12-14),
+[`demo/`](demo/) (the mock used by the online demo and the CI), [`ha-blueprints/`](ha-blueprints/), [`upstream/`](upstream/)
+(a bug report for `usteer`, not sent yet).
