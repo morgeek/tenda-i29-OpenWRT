@@ -353,7 +353,6 @@ int wave600_ipc_dbg_set_severity(struct wave600_dev *wdev, u32 level, u32 cpu) {
 int wave600_ipc_fw_logger_init(struct wave600_dev *wdev) { return 0; }
 void wave600_ipc_service_control(struct wave600_dev *wdev) { }
 int wave600_hw_send_dep_cfg(struct wave600_dev *wdev) { return 0; }
-int wave600_hw_init(struct wave600_dev *wdev) { return 0; }
 int wave600_cal_init(struct wave600_dev *wdev) { return 0; }
 int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13]) { return -ENOENT; }
 
@@ -364,6 +363,12 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	memset(fw, 0, sizeof(fw));
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
 	mutex_unlock(&mock_lock);
+}
+
+int wave600_hw_init(struct wave600_dev *wdev)
+{
+	wave600_hw_put_cpus_to_reset(wdev);
+	return 0;
 }
 
 int wave600_fw_load_and_boot(struct wave600_dev *wdev) { return 0; }
