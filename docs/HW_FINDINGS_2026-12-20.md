@@ -472,3 +472,24 @@ Raw logs (UART, `dmesg`, `logread`, `dc_diag`) stay with the maintainer: they ho
 - **Client limit:** `WAVE600_MAX_STATIONS` is 32 per radio (`wave600.h`); the vendor driver takes 127. 16 clients were connected, so it was not reached.
   Raising it also needs the two arrays of `wave600_recovery_work_fn()` moved off the stack (448 bytes at 32, 1,778 at 127).
 - **MQTT on 6.12:** the broker first refused the login; with the credentials entered again, `connected`, 67 messages sent, 0 refused.
+
+### 26.1 Before the trial image: detection off with real traffic, Wi-Fi speed, rescue round trip (2026-12-22, 00:00 local)
+
+Baseline for the image of `agent/trial-2026-12-22`. Same installed driver, RPS spread as above.
+
+- **Detection off, second run, healthy system.** Same one-byte module, loaded at uptime `1073 s`: **no 244/2/34 until `2646 s` (26 min)**, about seven due (last one before: `909.6 s`).
+  This time traffic flowed: 4 to 7 of 12 clients answered before, during and after. So one driver reload on a healthy system did **not** block the data path; the cause of that outage stays unknown.
+  Unloading gave another assert, `core=2 line=2302`. Side effects of having no interferer detection were not measured.
+- **Speed test on a phone (Google test, Turin server), detection off.** Both bands have the same SSID and the phone chose 2.4 GHz; for the second test it was refused on 2.4 GHz for 10 minutes (`del_client` with `ban_time`).
+  The band is confirmed by the interface counters.
+
+  | Band | Signal | Down, Mb/s | Up, Mb/s |
+  |---|---|---|---|
+  | 2.4 GHz, channel 11, HE20 | about -45 dBm | 46.4 | 51.8 |
+  | 5 GHz, channel 36, HE80 | about -50 dBm | 120.1 (220 over the best 5 s) | **15.8** |
+
+  Busiest core at 53 % during the 5 GHz download: here the CPU is not the limit. One test per band, so only large differences mean something.
+- **Pings from LAN1 to four 2.4 GHz clients**, eight flows of 1,500 numbered packets at 10/s (56 and 1,400 bytes): 2.5 to 7.2 % lost, 0 duplicates, no altered payload reported. Round trip: it does not say which direction loses.
+- **Rescue round trip.** `i29-state rescue` + watchdog reset: rescue started (`i29.why=asked`), SSH with the main system's key on LAN0's address. The complete `firmware` partition saved on the PC
+  (12,386,304 bytes) fits in its RAM with the right SHA-256; **it was not written**. `i29-state retry; reboot -f` came back to main, confirmed after about 3 minutes, Wi-Fi, `/pro/` and MQTT working. No power cycle.
+  Before that confirmation `i29-state` says "main did not work 3 times": normal after `retry`, do not cut the power then.
