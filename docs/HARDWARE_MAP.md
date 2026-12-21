@@ -1,13 +1,13 @@
-# Hardware map — Tenda i29 V1.0 (2026-12-14)
+# Hardware map — Tenda i29 V1.0
 
-Consolidated from: the live device tree (`/sys/firmware/fdt`, decompiled: [`raw/2026-12-14/i29.dts`](raw/2026-12-14/i29.dts)), a
+Consolidated from measurements and analysis dated 2026-12-14 through 2026-12-20: the live device tree (`/sys/firmware/fdt`, decompiled: [`raw/2026-12-14/i29.dts`](raw/2026-12-14/i29.dts)), a
 read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](history/DEVICE_INVENTORY_2026-12-14.md)), the live read-only tests of
 2026-12-16 ([`LIVE_READONLY_2026-12-16.md`](history/LIVE_READONLY_2026-12-16.md): RAM size, switches, Wi-Fi, kernel, PPA, calibration format),
 the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC filing of the OEM twin
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
 rebadge — photos in [`../i29-pcb-photos/`](../i29-pcb-photos)) and Tenda's datasheet. RAM and
 kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_MAP.md`).
-This map describes the **stock** system; the Linux 6.12 system installed on the board since 2026-12-20 (real-time source, ports, Wi-Fi) is in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-22.
+This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-22.
 
 ## Block diagram
 
@@ -45,21 +45,23 @@ This map describes the **stock** system; the Linux 6.12 system installed on the 
 | GPIO | reset `gpio-450` (GPIO1 input register `0x16c00104`, bit 2; Tenda factory reset after 8 s held, read-only check 2026-12-16 in [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md)); reset-cause register RCU `0x16000014`; LEDs green `gpio-451`, red `gpio-452` (U-Boot: blinking = upgrade OK, solid = failed); 24 SSO outputs mostly named after reference-board functions (DECT/LTE/VoIP), few wired | DT | high (button/LEDs) |
 | RF power (FCC, PRO6LR) | 2.4 GHz 0.675 W peak conducted; 5.18–5.24 GHz 0.455 W; 5.745–5.825 GHz 0.649 W | FCC grant 2021-08-11 | high |
 
-## Calibration (the "missing" `cal_wlan2.bin`) — solved
+## Stock Wi-Fi calibration (the "missing" `cal_wlan2.bin`)
 
 The `calibration` MTD holds only **688 bytes**: a nested archive whose only member is
 `cal_wlan0.bin` (2048 bytes). The boot log shows the driver only ever requests `cal_wlan0.bin`, which
 holds the calibration **for both bands** of the single dual-band chip; `cal_wlan2.bin` is never
 requested. "RFIC calibration data missing" only means the chip runs its own RFIC self-calibration at
-boot, which succeeds on both radios. For an `iwlwav` port (M7): one calibration file covers both
-bands.
+boot, which succeeds on both radios. This resolves the stock `mtlk` lookup only; it does not establish
+how the Linux 6.12 `iwlwav` port must load calibration. Verify that separately before claiming parity.
 
 ## Open questions
 
 1. ~~Exact DDR size~~: **128 MiB**, measured by address aliasing on 2026-12-16. The DDR chip marking and
    memory-controller registers were not read (optional cross-check).
-2. U-Boot version is not passed to the kernel (`ubootver=` empty); PCIe link speed: 5 GT/s x1 on both links (live config space, 2026-12-16).
+2. U-Boot version is not passed to the kernel (`ubootver=` empty).
 3. Which SSO outputs are actually wired.
+
+Measured fact, not an open question: both PCIe links negotiated 5 GT/s x1 (live config space, 2026-12-16).
 
 Boot log captured 41 s after a reboot on 2026-12-14 ([`BOOTLOG_2026-12-14.md`](history/BOOTLOG_2026-12-14.md), MACs masked). Harmless probe
 errors: `cqm`/prx300 driver, `ppa_directpath`, 2 DMA channels, a multicast callback. Watchdog reports

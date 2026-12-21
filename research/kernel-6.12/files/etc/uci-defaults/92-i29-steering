@@ -1,6 +1,6 @@
 #!/bin/sh
-# Band steering (usteer): off until it is switched on in /pro/, as band steering needs both bands under one name. And
-# never on the network: out of the box usteer runs and talks to other access points over UDP; there is only one i29.
+# Band steering (usteer): disabled until switched on in /pro/, as it needs both bands under one SSID. When enabled,
+# local_mode keeps this single i29 from exchanging steering state with other access points.
 uci -q get usteer.@usteer[0] >/dev/null || exit 0
 uci set usteer.@usteer[0].enabled='0'
 uci set usteer.@usteer[0].local_mode='1'

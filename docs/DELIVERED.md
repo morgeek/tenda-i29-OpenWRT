@@ -1,10 +1,10 @@
-# Delivered work (archive)
+# Delivered work (historical archive)
 
-History of what was built up to v4.2.0 and the 2026-12-13 audit pass, moved verbatim out of [`ROADMAP.md`](ROADMAP.md) on 2026-12-15.
-Nothing here is a task. Counters and versions are those of the time. For later work, see [`CHANGELOG.md`](../CHANGELOG.md) (v4.3.0) and the roadmap.
+Historical record of Linux 4.9 / Pro work, including the 2026-12-13 audit notes and entries through the v4.2.x series. Extracted from [`ROADMAP.md`](ROADMAP.md) on 2026-12-15.
+Nothing here is a task or the current project status. Counters, versions, and hardware claims below reflect the time they were recorded; this archive is not evidence for the Linux 6.12 acceptance gate. See [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation, [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the ordered plan, and [`CHANGELOG.md`](../CHANGELOG.md) for later changes.
 
 > [!WARNING]
-> **"Verified live" below means: before the 2026-12-14 audit.** That audit found flaws in code listed here as verified, among them a root shell injection in `restoreBackup`, a 2FA enforced only by the browser, world-readable secrets, a non-atomic Config Guard snapshot and an ACME renewal check that never matched SANs. All are fixed in [PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2). Code changed since then must be re-verified on hardware (board task T15).
+> **"Verified live" below refers to stock Linux 4.9 before the 2026-12-14 audit.** That audit found flaws in code listed here as verified, among them a root shell injection in `restoreBackup`, a 2FA enforced only by the browser, world-readable secrets, a non-atomic Config Guard snapshot and an ACME renewal check that never matched SANs. Fixes were included in [PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2). The post-audit stack passed CI and QEMU checks and ran from RAM on the i29 on 2026-12-16, but was not installed in flash. T15 flash validation is parked because the bench i29 now runs Linux 6.12; see [`ROADMAP.md`](ROADMAP.md). The older labels below do not validate the post-audit code on stock flash.
 
 ---
 
@@ -77,9 +77,9 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 ---
 
-## 2026 modernization candidates (all six delivered)
+## Linux 4.9 modernization work (historical)
 
-Software-only enhancements that remain potentially achievable within the locked `4.9.206` kernel + `mips_mips32` ABI + `128 MiB` RAM / `3 MiB` JFFS2 overlay envelope (pending per-item feasibility checks):
+Software-only enhancements for the stock `4.9.206` system. The items below were recorded as delivered at the time; see the warning above before treating any "verified live" claim as current.
 
 1. **Modern Cross-Compiled Dropbear SSH (`2026.95`, Post-Quantum KEX `mlkem768` / `sntrup761`) — Completed & Verified Live:**
    - *Delivered:* Replaced OpenWrt `19.07.1` `dropbear 2019.78` with **`dropbear 2026.95`** cross-compiled via `.github/workflows/build-dropbear.yml` (`-EB -march=mips32 -mno-mips16 -msoft-float`, `280,792 B`, zero MIPS16, zero `libz` dependency) with OpenWrt `/etc/dropbear/authorized_keys` convention, `ssh-ed25519` host key generation, and `mlkem768x25519-sha256` PQ KEX verified live on `Tenda i29 V1.0` with zero OpenSSH warnings (`packages/dropbear_2026.95-1_mips_mips32.ipk`).

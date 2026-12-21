@@ -1,8 +1,8 @@
-# New features for the 6.12 image
+# Feature plan for the 6.12 image
 
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
-On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (present; MQTT traffic to a broker not verified) and `i29-cfgbackup` are in the image and answer on the board; usteer, 802.11r and the other items below were not run there. Each item says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
+On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (present; MQTT traffic to a broker not verified) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios, but not on the WAVE600; 802.11r has not started. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
 Entry point for features: the UI gap list is [STOCK_UI_PARITY.md](STOCK_UI_PARITY.md); the method and history of the inventory are in [FEATURE_PORT_INVENTORY.md](history/FEATURE_PORT_INVENTORY.md).
 
@@ -11,14 +11,14 @@ Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2,
 | # | Feature | What exists today | Main dependency | State on 2026-12-21 |
 |---|---|---|---|---|
 | **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: driver `grx500-cpufreq` | A grx500 cpufreq driver + timer rescaling | **Done on the board**: 800/600/150 MHz switching (HWF §18). Open: an hour of `conservative` under traffic; default stays `userspace` |
-| **F1** | Fast roaming between access points (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | **Not started** (802.11r); 802.11k/v read only, not run on the board |
-| **F2** | Isolated IoT network (ESP32, smart devices) | Guest/IoT SSID wizard with a `guest` zone (stock) | Multi-SSID on 6.12 + fw4 rules | **Done in code, not on the board**: 3 SSIDs on the simulated firmware (CI); several networks per radio never on the real chip |
+| **F1** | Roaming and band steering (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | VM-tested band steering between simulated 2.4/5 GHz BSSs; multi-AP roaming and 802.11r not tested; FullMAC behavior unverified on the board |
+| **F2** | Isolated IoT network (ESP32, smart devices) | Stock guest wizard; 6.12 multi-SSID support and standard fw4/VLAN building blocks | Bring up multiple SSIDs on WAVE600, then define and verify the IoT firewall policy | **Not proven end to end**: CI brings up 3 SSIDs on simulated firmware; VLAN 802.1Q + nftables were tested on the i29 from RAM. No IoT SSID or guest-to-LAN isolation policy has been verified on the real WAVE600/router |
 | **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **done in code, not on the board** (`i29-mqttd`, CI against Mosquitto); per-device history **not started** |
 | F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
 | F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | **Not started** on 6.12 (the pieces are in the image; NAS side untested) |
 | F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **Not started**; `tc-tiny`, CAKE/PIE in the image (CI), not on the router |
 
-Sources of the state column: [STABILITY_STATUS.md](STABILITY_STATUS.md) (features F4, F6, F7, F9) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) (HWF) §18-§22.
+State sources: [STABILITY_STATUS.md](STABILITY_STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) for board evidence; [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../tests/vm/wifi612_vm.py) for the virtual steering test; [FEATURE_PORT_INVENTORY.md](history/FEATURE_PORT_INVENTORY.md) for the initial port survey.
 
 ---
 
@@ -79,19 +79,19 @@ Still open:
 
 ## F1. Fast roaming between access points (802.11r, k, v)
 
-**State:** not started (802.11r). 802.11k/v: in `/pro/` and usteer, read only; not run on the i29 ([STABILITY_STATUS.md](STABILITY_STATUS.md), no row; header of this page).
+**State:** the `/pro/` integration and patched `usteer` were tested in a full OpenWrt 25.12 VM with simulated radios. On the i29, the `wave600` FullMAC path has not been checked for 802.11k/v action and probe frames. 802.11r has not started. See [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../tests/vm/wifi612_vm.py).
 
 The goal is that a phone or an ESP32 moves from one access point to another without dropping, which matches the reconnection failures seen on 2026-12-16/17.
 
 - **Have:** 802.11v (BSS transition) and 802.11k (neighbour reports, with fleet auto-sync) in `/pro/`; usteer on 6.12 turns both on in hostapd by itself ([STEERING_6.12.md](STEERING_6.12.md)).
 - **Missing:** 802.11r (Fast BSS Transition). On 6.12 with full hostapd (`wpad-mbedtls`): `ieee80211r=1`, one `mobility_domain` shared by all access points, `ft_over_ds=0` (over the air is the safer start), `ft_psk_generate_local=1` for WPA2-PSK so no key exchange between APs is needed. The other access points must use the same SSID, PSK and mobility domain.
 - **Risk:** some old clients (and some ESP32 SDK versions) fail on an SSID that advertises FT. Offer it per SSID, off for the IoT SSID by default.
-- **Depends on** the `wave600` driver being FullMAC: it must pass authentication frames of type FT and 802.11k/v action frames to hostapd. Same open question as steering.
+- **Driver dependency:** `wave600` is FullMAC; it must pass authentication frames of type FT and 802.11k/v action frames to hostapd. This still needs validation on the i29.
 - **`/pro/`:** a switch per SSID, mobility domain derived from the SSID, shown in the fleet view.
 
 ## F2. Isolated IoT network
 
-**State:** VLAN 802.1Q + nftables HARDWARE TESTED on the RAM image (HWF §18); the IoT SSID itself done in code only: several networks per radio were never run on the real chip (STABILITY_STATUS F4). Not started on the board.
+**State:** VLAN 802.1Q + nftables were tested on the i29 from a RAM image (HWF §18). CI tests three SSIDs on simulated firmware, but several networks per radio have never been run on the real WAVE600. The IoT-specific SSID and its guest-to-LAN isolation policy have not been verified end to end on the router (STABILITY_STATUS F4).
 
 - A dedicated SSID (2.4 GHz, WPA2-PSK, PMF optional, no 802.11r) on its own bridge or VLAN.
 - fw4 rules: IoT clients can reach the internet (or not, per choice), DHCP/DNS, **Home Assistant and the MQTT broker only** (addresses and ports set in `/pro/`), and nothing else on the LAN. Client isolation on the SSID (`isolate=1`). mDNS reflection off by default.
@@ -158,5 +158,5 @@ limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uh
 Set on 2026-12-17; state on 2026-12-21:
 
 1. **C0**: done on the board, except the hour of `conservative` under traffic.
-2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) not started. They now follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md) (Wi-Fi data path first: D1, D2 of STABILITY_STATUS).
+2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate Wi-Fi data path defects D1, D2 and D4 first. Patches `0010`/`0011` address D1/D4 in code; Research CI and D1 on the board remain pending ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md)).
 3. **F4 to F6**: not started. F5 needs no router feature and can go anytime.

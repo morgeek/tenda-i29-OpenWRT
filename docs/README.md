@@ -16,7 +16,7 @@ session records: [`history/`](history/README.md).
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: direction, milestones, gates, what waits for the maintainer |
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan**: what is left, in order |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
-| [`DELIVERED.md`](DELIVERED.md) | Finished work (archive of the roadmap) |
+| [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
 | [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | Summary to share with the OpenWrt port maintainers |
 
 ## Procedures on the router

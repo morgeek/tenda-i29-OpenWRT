@@ -1,6 +1,6 @@
 # What the simulations taught us
 
-State: 2026-12-17. For anyone who continues this project, or who ports OpenWrt to a router they cannot afford to brick.
+State: 2026-12-17. **Historical simulation record:** its T15 rehearsal and first-boot estimates predate the successful Linux 6.12 RAM boot and flash installation on 2026-12-20. Use [STABILITY_STATUS.md](STABILITY_STATUS.md) for current proof and [PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md) for the current plan; T15 for the stock 4.9 stack is parked.
 
 **In short:** nearly everything that can go wrong above the kernel was found without the router, including seven faults that would each have ruined a session at the bench or an installation. When written (2026-12-17), none of this said that
 Linux 6.12 runs on the i29. It has run there since 2026-12-20, then was installed ([HW_FINDINGS](HW_FINDINGS_2026-12-20.md) §16-22).

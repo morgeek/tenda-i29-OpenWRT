@@ -1,6 +1,6 @@
 # Hardware, Kernel & Switch Architecture — Tenda i29 V1.0
 
-Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification. This describes the **stock** system; the Linux `6.12` system now installed on the board is in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) (sections 16-22).
+Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification. Sections 1–4 describe the **stock** system. Section 5 records project build settings and runtime invariants, not just hardware facts. The Linux `6.12` system now installed on the board is covered by [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) (sections 16-22).
 
 ---
 
@@ -31,7 +31,7 @@ Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` 
 | `mtd8` | `res` | `0xF00000` | `1 MiB` (`0x00100000`) | Aliases top `1 MiB` of `mtd7` (`/overlay` JFFS2 blocks) — **NEVER ERASE** | **No** |
 
 > **Critical Overlap (`mtd7` / `mtd8`):** Live `/sys/class/mtd/mtd7` spans `0xD00000..0xFFFFFF`, physically overlapping `mtd8` (`0xF00000..0xFFFFFF`). Never erase or write `mtd8`, or you will destroy the upper `1 MiB` of `/overlay`.
-> Always dump `mtd0..mtd4` and `mtd8` over SSH/Telnet and verify SHA-256 checksums before modifying flash.
+> Before any persistent change, use the approved backup and deployment procedure: [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md#first-deployment) for the stock 4.9 overlay path and [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) for the first 6.12 flash. Keep raw dumps outside Git. This table is a map, not authorization to write partitions. Never erase or write `mtd8`.
 
 ---
 
@@ -43,7 +43,7 @@ Confirmed via `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline` 
 - **Intel PPA Offload (`ppa_api.ko`, `ltq_mpe_hal_drv.ko`, `ltq_pae_hal.ko`, `ltq_tmu_hal_drv.ko`):**
   - Hardware LAN & WAN flow acceleration active (`2048` LAN + `2048` WAN entries, verified `0` collisions on live hardware).
 - **Multi-SSID & 802.1Q VLANs (`/etc/sh/qvlan.sh`):**
-  - Supports `ebtables` + `ip link ... type vlan proto 802.1q` over `eth1` and `radio0_0..6` (2.4 GHz) / `radio1_0..4` (5 GHz).
+  - The stock VLAN helper uses `ebtables` + `ip link ... type vlan proto 802.1q` over `eth1` and the named wireless sections `radio0_0..6` (2.4 GHz) / `radio1_0..4` (5 GHz). These names describe the helper's slots, not the radio's maximum network count; the stock driver reports 8 networks per radio ([`STOCK_WIFI_REFERENCE_2026-12-17.md`](STOCK_WIFI_REFERENCE_2026-12-17.md)).
 
 ---
 

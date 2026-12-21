@@ -17,7 +17,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 **Current state:** the bench i29 runs Linux `6.12.112` behind the boot guard. Its installed build and manual changes, the release-gate results, and open defects are recorded in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The ordered next steps are in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); maintainer milestones are in [`ROADMAP.md`](ROADMAP.md).
 
-This board lists agent-sized work only. Tasks that require the physical router are marked; external agents do not assume hardware access. Historical completed task rows and briefs are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
+The Open tasks table lists only unfinished agent-sized work. Tasks that require the physical router are marked; external agents do not assume hardware access. The Closed table below keeps short outcome notes; completed task briefs and older queue rows are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
 
 Historical handoffs are indexed in [`history/README.md`](history/README.md).
 
@@ -98,7 +98,7 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 |---|---|
 | T01–T06, T08, T09, T11–T13, T17–T20 | Done and merged (`26bc530`, `46766cd`, lead fixes `fd8ba06`, `1559396`). Left undecided in T17: the hotplug `move` event, which needs the device ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) T4). |
 | T10 | Done (`a66288e`): every Prometheus label is escaped. Reviewed; unit tests and the MIPS CI build pass. |
-| T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware check in T15. |
+| T14 | Done (`b4f1a32`, then package, demo and tests by the lead): fleet peers are identified by their pinned public key. See [`FLEET_TLS_PINNING_DESIGN.md`](FLEET_TLS_PINNING_DESIGN.md). Hardware validation remains undone; T15 is parked until another i29 running Tenda 4.9 is available or the maintainer decides otherwise. |
 | T22 | Done (2026-12-16): manifest, decoding, restore matrix, then two identical reads of every partition and an `/overlay` backup ([`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 3). The device tree check on a booted 6.12 belongs to M7. |
 | T24 | **Closed without change** (maintainer, 2026-12-16): `i29acme` makes a new key at each renewal, so a fleet pin must be entered again about every two months. There is one i29 and no domain set, so nothing is affected today. If a fleet appears: reuse `/etc/uhttpd.key` when it is a P-256 key matching the installed certificate (`generate_domain_key_and_csr`), with a way to force a new key. |
 | T26 | **Closed without a join test** (2026-12-16): the stock driver drops client frames sent to `wlan0`/`wlan2` ([report §8](history/LIVE_READONLY_2026-12-16.md#8-open-base-interfaces-passive-scan-1330)). |
@@ -109,9 +109,9 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 
 ---
 
-## 4. Task details
+## 4. Task notes and historical pointers
 
-Active task scope is listed in the queue above. Completed briefs are kept in the archive linked at the top of this board.
+The parked T15 task and lead-owned T16 note are summarized below. Full briefs for completed tasks are in the archive linked at the top of this board.
 
 
 ### T15 — Hardware validation 🔌 (human)

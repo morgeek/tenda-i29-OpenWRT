@@ -1,6 +1,6 @@
 # Fleet TLS Certificate Pinning Design (T14)
 
-Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15. Hardware check planned in T15 (see [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md)); no result for it in [RAM_TRIAL_2026-12-16.md](history/RAM_TRIAL_2026-12-16.md): not run on the board.**
+Status: **approved with the changes below (lead review, 2026-12-14); implemented and verified off-device on 2026-12-15.** Hardware validation was planned under T15, but T15 is parked because the bench i29 now runs Linux 6.12. No hardware result is recorded; another unit still running Tenda 4.9 or a maintainer decision is needed. See [AGENT_TASKBOARD.md](AGENT_TASKBOARD.md) and [RAM_TRIAL_2026-12-16.md](history/RAM_TRIAL_2026-12-16.md).
 
 **Verified:**
 - With the factory i29 libcurl 7.66 and mbedtls ([`tests/integration/peer_pin_stock.py`](../tests/integration/peer_pin_stock.py)):
