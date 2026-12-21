@@ -137,13 +137,18 @@ ap radio0_0 "2.4 GHz radio" hw_mode=g
 call setWifiTuning '{"dtim_period":3,"bss_transition":true}'; good "setWifiTuning"; confirm
 ap radio1_0 "802.11v and DTIM" bss_transition=1 dtim_period=3
 call setWifiTuning '{"dtim_period":2,"bss_transition":false,"beacon_int":200,"rts_threshold":500,"fragm_threshold":1000,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'; good "setWifiTuning, every field"; confirm
-ap radio1_0 "every tuning field reaches hostapd" beacon_int=200 rts_threshold=500 preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
+ap radio1_0 "every tuning field reaches hostapd" preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
+# Options of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads both on the wifi-device
+for r in radio0 radio1; do
+	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 500" ] && ok "$r: beacon and RTS set where OpenWrt reads them" || ko "$r: $(uci show wireless.$r)"
+done
 uci show wireless | grep -qE 'fragm_threshold|\.wmm=|radio[01]\.short_preamble' && ko "options that OpenWrt ignores: $(uci show wireless | grep -E 'fragm|wmm|preamble')" || ok "no option that OpenWrt ignores is written"
 call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; good "setRadiusSsid"; confirm
 ap radio1_0 "WPA-Enterprise" auth_server_addr=192.168.77.9 auth_server_port=1812 auth_server_shared_secret=radius-secret
 grep -q '^wpa_key_mgmt=.*WPA-EAP' /tmp/ap.conf && ok "with EAP" || ko "key management: $(grep key_mgmt /tmp/ap.conf)"
 call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; good "back to a passphrase"; confirm
 ap radio1_0 "WPA2 again" wpa_key_mgmt=WPA-PSK; grep -q auth_server /tmp/ap.conf && ko "RADIUS server left" || ok "no RADIUS left"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk3-aes","key":"secret-key-1","disabled":false}'; confirm
 
 echo "=== MAC filter"
 call setMacFilter '{"section":"radio1_0","mode":"allow","macs":"02:00:00:00:00:01 02:00:00:00:00:02"}'; good "setMacFilter allow"; confirm
@@ -186,7 +191,7 @@ call setIpv6Config '{"mode":"static","ip6addr":"fd00:7::2/64","ip6gw":"fd00:7::1
 ip -6 addr show br-lan | grep -q 'fd00:7::2/64' && ok "IPv6 address" || ko "IPv6: $(ip -6 addr show br-lan)"
 call setIpv6Config '{"mode":"disabled"}'; good "setIpv6Config disabled"; confirm; apply
 [ "$(cat /proc/sys/net/ipv6/conf/br-lan/disable_ipv6)" = 1 ] && ok "IPv6 off on br-lan" || ko "IPv6 still on"
-call setIpv6Config '{"mode":"slaac"}'; good "setIpv6Config slaac"; confirm
+call setIpv6Config '{"mode":"slaac"}'; good "setIpv6Config slaac"; confirm; apply
 [ "$(uci get network.lan6.proto) $(uci get network.lan6.device)" = "dhcpv6 @lan" ] && ok "lan6 by DHCPv6 / router advertisements" || ko "lan6: $(uci show network.lan6)"
 echo '{}' | lua "$PLUGIN" call getNetworkOverview > /tmp/no.json 2>/dev/null
 j() { jsonfilter -i /tmp/no.json -e "$1"; }
