@@ -160,19 +160,6 @@ jobs:
           make -j"$(nproc)" download || make -j1 V=s download
           make -j"$(nproc)" || make -j1 V=s
 
-      - name: Plan B - MaxLinear's Wi-Fi driver built against this kernel (modules for a trial from RAM)
-        # Research: a failure here must not hide the gates of the images below
-        continue-on-error: true
-        run: |
-          sh i29/research/kernel-6.12/iwlwav/build.sh port "$RUNNER_TEMP/out/wifi-plan-b"
-          {
-            echo "### Plan B: MaxLinear's driver for Linux 6.12"
-            echo '```'
-            cat "$RUNNER_TEMP/out/wifi-plan-b/SHA256SUMS"
-            echo '```'
-            echo "Firmware not included (MaxLinear's licence): tools/i29_wifi_fw.py --maxlinear, docs/WIFI_PLAN_B.md."
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Gate - Wi-Fi 6 and PAE hardware offload must be present
         working-directory: port
         run: |
@@ -428,23 +415,6 @@ jobs:
           cp "$RUNNER_TEMP"/variants/i29-ram-*.bin "$RUNNER_TEMP/images/variants/"
           (cd "$RUNNER_TEMP/images/variants" && sha256sum i29-ram-*.bin > SHA256SUMS)
 
-      - name: Gate - the second kernel (K6, FRITZ!Box 6.18 port) is built, loaded by the real U-Boot and starts to calibrate_delay
-        run: |
-          # docs/K6_SECOND_KERNEL.md: from RAM only, no flash driver, no Wi-Fi, the rescue system's programs inside
-          F=$(sed -n 's/^FRITZ_SHA=//p' i29/research/kernel-6.12/k6/build.sh)
-          git init -q "$RUNNER_TEMP/fritz"
-          git -C "$RUNNER_TEMP/fritz" fetch -q --depth 1 https://github.com/grische/linux.git "$F"
-          git -C "$RUNNER_TEMP/fritz" checkout -q FETCH_HEAD
-          sh i29/research/kernel-6.12/k6/build.sh "$RUNNER_TEMP/fritz" port "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/k6"
-          set -o pipefail
-          timeout 1800 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_uboot_ramboot.py --k6 "$RUNNER_TEMP/k6/i29-k6-ram.bin" | tee "$RUNNER_TEMP/k6-uboot.txt"
-          timeout 3600 "$RUNNER_TEMP/venv/bin/python" i29/tools/emu_kernel_start.py "$RUNNER_TEMP/k6/i29-k6-ram.bin" "$RUNNER_TEMP/k6/i29-k6-ram.System.map" --ids i29/tests/fixtures/stock-soc-2026-12-18/read.txt --k6 | tee "$RUNNER_TEMP/k6-start.txt"
-          { echo; echo "## Second kernel (K6)"; echo; echo '```'; grep -E '^(===|  (ok|FAIL)|RESULT|ALL OK)' "$RUNNER_TEMP/k6-uboot.txt" "$RUNNER_TEMP/k6-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p "$RUNNER_TEMP/images/k6"
-          cp "$RUNNER_TEMP/k6/i29-k6-ram.bin" "$RUNNER_TEMP/k6/i29-k6-ram.System.map" "$RUNNER_TEMP/k6/i29-k6.config" "$RUNNER_TEMP/images/k6/"
-          (cd "$RUNNER_TEMP/images/k6" && sha256sum i29-k6-ram.bin > SHA256SUMS)
-          echo "::notice title=i29 second kernel (K6)::$(stat -c %s "$RUNNER_TEMP/k6/i29-k6-ram.bin") B, $(grep '^RESULT' "$RUNNER_TEMP/k6-start.txt")"
-
       - name: Gate - the main image of the guard layout, installed, then started by the real U-Boot through the guard
         run: |
           GU=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin 2>/dev/null | head -1)
@@ -480,38 +450,31 @@ jobs:
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
 
-      - name: Gate - both Wi-Fi drivers on a simulated i29 chip, whole system (four networks joined, no fault)
+      - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)
         run: |
           # T43, docs/history/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
           # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
+          # Plan B (MaxLinear's driver) and K6 left the CI on 2026-12-21 (maintainer): plan A runs on the i29.
           pk="ninja-build libglib2.0-dev libpixman-1-dev libfdt-dev python3-venv pkg-config cpio"
           sudo apt-get install -y -qq --no-install-recommends $pk || { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends $pk; }
           V=i29/research/kernel-6.12/iwlwav/vm
           W="$RUNNER_TEMP/wifivm"
-          sh "$V/build.sh" port "$W"
+          PLANS=A sh "$V/build.sh" port "$W"
           set +e
-          sh "$V/run.sh" port "$W" A > "$W/A.txt" 2>&1 &
-          a=$!
-          sh "$V/run.sh" port "$W" B > "$W/B.txt" 2>&1 &
-          b=$!
-          wait $a; ra=$?
-          wait $b; rb=$?
+          sh "$V/run.sh" port "$W" A > "$W/A.txt" 2>&1
+          ra=$?
           set -e
-          cat "$W/A.txt" "$W/B.txt"
+          cat "$W/A.txt"
           mkdir -p "$RUNNER_TEMP/out/wifi-vm"
-          for p in A B; do
-            for f in console.txt wave.log "plan-$p.json"; do cp "$W/run-$p/$f" "$RUNNER_TEMP/out/wifi-vm/$p-$f" 2>/dev/null || true; done
-            mv "$RUNNER_TEMP/out/wifi-vm/$p-plan-$p.json" "$RUNNER_TEMP/out/wifi-vm/plan-$p.json" 2>/dev/null || true
-          done
+          for f in console.txt wave.log; do cp "$W/run-A/$f" "$RUNNER_TEMP/out/wifi-vm/A-$f" 2>/dev/null || true; done
+          cp "$W/run-A/plan-A.json" "$RUNNER_TEMP/out/wifi-vm/plan-A.json" 2>/dev/null || true
           {
-            echo; echo "## Both Wi-Fi drivers on a simulated i29 chip (the image's system, four networks, a simulated client)"; echo
+            echo; echo "## The i29's Wi-Fi driver (plan A) on a simulated i29 chip (the image's system, four networks, a simulated client)"; echo
             python3 "$V/verdict.py" --table "$RUNNER_TEMP/out/wifi-vm"
-            echo; echo '```'; grep -hE '^(plan [AB]|  - )' "$W/A.txt" "$W/B.txt"; echo '```'
-            echo "A simulated chip, not the i29: it proves the drivers, the image's Wi-Fi scripts and their messages, not the radio."
+            echo; echo '```'; grep -hE '^(plan A|  - )' "$W/A.txt"; echo '```'
+            echo "A simulated chip, not the i29: it proves the driver, the image's Wi-Fi scripts and their messages, not the radio."
           } >> "$GITHUB_STEP_SUMMARY"
-          [ "$ra" = 0 ] || echo "::error title=Wi-Fi plan A::wave600_wifi failed on the simulated chip (artifact out/wifi-vm)"
-          [ "$rb" = 0 ] || echo "::error title=Wi-Fi plan B::MaxLinear's driver failed on the simulated chip (artifact out/wifi-vm)"
-          [ "$ra" = 0 ] && [ "$rb" = 0 ]
+          [ "$ra" = 0 ] || { echo "::error title=Wi-Fi plan A::wave600_wifi failed on the simulated chip (artifact out/wifi-vm)"; exit 1; }
 
       - name: What is needed to read a crash log of these images (tools/decode_oops.py)
         run: |

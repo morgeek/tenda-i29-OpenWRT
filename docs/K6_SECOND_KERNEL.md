@@ -1,6 +1,6 @@
 # K6: a second kernel, ready to try from RAM
 
-Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](history/FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29, and it was not needed:** our 6.12 kernel started on 2026-12-20. Kept ready, built by each Research CI run.
+Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](history/FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29, and it was not needed:** our 6.12 kernel started on 2026-12-20. Kept ready; not in the CI since 2026-12-21 (maintainer), build it with `k6/build.sh` if ever needed.
 Proven in emulators only: the real U-Boot, then the kernel's first instructions to `calibrate_delay`.
 
 ## What it is for
@@ -17,7 +17,7 @@ says in two minutes whether the fault is in our port or in what both assume. Wit
 | Device tree | [`research/kernel-6.12/k6/tenda_i29.dts`](../research/kernel-6.12/k6/tenda_i29.dts): the i29's, in that port's names. Console, the two LEDs, the reset button, LAN1 |
 | Configuration | the port's `grx500_defconfig` plus [`config-k6`](../research/kernel-6.12/k6/config-k6) |
 | Programs | those of our rescue system (BusyBox, Dropbear, `init`, `net.sh`): a shell on the console, SSH at `192.168.2.1`, `169.254.29.29`, `fe80::29` |
-| Image | `i29-k6-ram.bin`, about 2.7 MB, LZMA uImage loaded and started at `0x80500000`. CI artifact of the Research workflow, folder `k6/` |
+| Image | `i29-k6-ram.bin`, about 2.7 MB, LZMA uImage loaded and started at `0x80500000`. Built by `k6/build.sh` (about 3 minutes with the port's toolchain). The Research CI built and checked it until 2026-12-21, then it left the CI (maintainer's decision); the last CI copy is in the artifact of run `50694937396`, folder `k6/` |
 | Build | [`k6/build.sh`](../research/kernel-6.12/k6/build.sh), with the toolchain of our port, about 3 minutes |
 
 **What it cannot do, by construction:** write the flash (no SPI controller and no flash node in its device tree, and no

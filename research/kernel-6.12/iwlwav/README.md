@@ -20,7 +20,7 @@ Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`
 
 Done once, on 2026-12-20 (result above); kept as the procedure if plan B is taken up again.
 
-1. The RAM image and the artifact of the **same** Research CI run (`gh run download <id> -n xrx500-6.12-i29-trim-research`).
+1. The RAM image of a Research CI run, and plan B's modules built from the same port with `sh iwlwav/build.sh` (the CI no longer builds them since 2026-12-21).
 2. MaxLinear's firmware, **on your computer, never in Git** (cloning it accepts MaxLinear's licence; the maintainer did on 2026-12-17):
    `git clone https://github.com/maxlinear/wave_fw_bin && git -C wave_fw_bin checkout 'wlan_7.2.300@r1044+a+233+a+37-78e07d'`
 3. `python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi-b.cpio --maxlinear wave_fw_bin --modules <artifact>/out/wifi-plan-b`
@@ -28,8 +28,9 @@ Done once, on 2026-12-20 (result above); kept as the procedure if plan B is take
 
 ## The virtual machine
 
-The Research CI runs it after the image build (step "Gate - both Wi-Fi drivers on a simulated i29 chip"); on Linux, with a
-built port:
+The Research CI runs it after the image build for plan A only (step "Gate - the Wi-Fi driver of the i29 (plan A) on a simulated
+i29 chip"; plan B left the CI on 2026-12-21, maintainer's decision). `PLANS=A` builds plan A only; the default builds both. On
+Linux, with a built port:
 
 ```sh
 sh research/kernel-6.12/iwlwav/vm/build.sh <port> /tmp/wifivm      # QEMU 8.2.2 + chip, malta kernel, plan A and B modules

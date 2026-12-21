@@ -8,8 +8,8 @@ Task T39, 2026-12-17, by the lead. A study from public sources. **When written, 
 (`gen6b`, chip `0x0910`, PCI `8086:09d0`), and comes with a matching firmware. It is no longer only a way out if ours fails: it deserves a trial of its own. Along the way, two other projects turned up that matter to the whole port ([section 6](#6-two-other-projects-found-on-the-way)).
 
 **Update 2026-12-18 (T41, by the lead): built, and run on a simulated chip.** The driver builds for our 6.12 kernel with a
-patch of about 500 lines ([`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav/README.md)); the Research CI builds
-its modules. On a model of the i29's chip, inside the whole 6.12 OpenWrt system with 128 MB, it brings up 4 networks on both
+patch of about 500 lines ([`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav/README.md)); the Research CI built
+its modules until 2026-12-21 (removed from the CI then, maintainer's decision; `PLANS=A B sh iwlwav/vm/build.sh` still builds them). On a model of the i29's chip, inside the whole 6.12 OpenWrt system with 128 MB, it brings up 4 networks on both
 bands and a simulated client joins each one with WPA2 ([results](history/WIFI_DRIVERS_VM_2026-12-18.md)). The maintainer accepted
 MaxLinear's firmware licence on 2026-12-17: the matching version is `wlan_7.2.300@r1044+a+233+a+37`, to be put in an add-on
 archive on the Mac by `tools/i29_wifi_fw.py --maxlinear`. Its first test on the i29 was a start from RAM on 2026-12-20.

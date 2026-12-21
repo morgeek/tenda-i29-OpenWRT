@@ -105,13 +105,16 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 ## Waiting for the maintainer
 
 1. **Wi-Fi group traffic** (`dc_mode0`): try the module parameter `dc_mcast_sid` live on the router (values in [HW_FINDINGS §22](HW_FINDINGS_2026-12-20.md)), so that the driver patch is written against a measured value. The diagnostic module and its source exist only on the router and the build container: commit the source.
-2. **The next image from one green CI run**, installed through the guard (`sysupgrade` of a `tenda_i29-guard` image), then the three cold starts and the hour under 100 °C recorded on it: closes FIRST_FLASH 6, 12, 13, and gives every later result one build to refer to.
-3. **`main` and PR #2**: with 4.9 now legacy, decide what `main` receives (PR #2 as it is, the `backport/main-4.9-fixes` branch, or only the 6.12 release when its gate passes). `fix/audit-p0` already contains everything that is on `main` (merged 2026-12-21) and the backport's fixes.
-4. **Tenda GPL request:** sent, no answer recorded. A fallback only.
+2. **The next image from one green CI run**, installed through the guard by an agent with the maintainer present and the console connected (`sysupgrade` of a `tenda_i29-guard` image), then the three cold starts and the hour under 100 °C recorded on it: closes FIRST_FLASH 6, 12, 13, and gives every later result one build to refer to.
+3. **Tenda GPL request:** sent, no answer recorded. A fallback only.
 
 ## Decisions in force
 
 - **Linux 4.9 is legacy and reference only; new development and acceptance target Linux 6.12 (2026-12-21,** [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)**).**
+- **`main` waits for the 6.12 release (2026-12-21):** it keeps the 4.9 stack (v1.0.0); `fix/audit-p0` goes to `main` only when the release gate of the stability roadmap passes. PR #2 and `backport/main-4.9-fixes` stay pending.
+- **CI scope (2026-12-21):** plan B (MaxLinear's driver) and K6 (second kernel) are out of the CI; their code stays. The simulated chip runs plan A only.
+- **Installing on the router (2026-12-21):** an agent may run the `sysupgrade` through the guard only with the maintainer present and the serial console on `J1` connected; agents prepare the image, its SHA-256 and the procedure.
+- **Work order (2026-12-21):** Wi-Fi broadcast and multicast first (T55), then the other open defects.
 - This i29 stays an access point; router mode is not needed (2026-12-16). LAN/WAN tests of the stability roadmap are therefore an accepted limitation. `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
 - **UART (decided 2026-12-17):** a serial console on `J1`, used since 2026-12-20; no SOIC-8 clip. Path C (`i29_pro.bin`, 4.9) is not flashed. This i29 runs the 6.12 image with the boot guard (installed 2026-12-20 at 9 of 13 conditions, [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).
 - First-boot setup page: design direction chosen (LAN-only, one time), on hold for the same reason.

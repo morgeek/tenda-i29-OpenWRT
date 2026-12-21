@@ -10,6 +10,7 @@
 #   A/                 plan A: cfg80211.ko of that kernel, wave600_wifi.ko (the port's sources, patched by the image
 #                      build with wave600-gen6b/000*.patch), no_switch.ko (stubs of the GRX500 switch)
 #   B/                 plan B: MaxLinear's driver against that kernel (../build.sh), with the i29's register accessors
+#                      (not built with PLANS=A)
 #   kernel.release     to put the modules where the kernel looks for them
 # WAVE600_SRC= other wave600 sources than the port's built ones. QEMU= an already built qemu-system-mips with wave600b.
 set -eu
@@ -99,7 +100,11 @@ done
 rm -rf "${D:?}"
 
 # --- 4. Plan B: MaxLinear's driver, with the i29's register accessors (CONFIG_SOC_GRX500 is not set on malta) -------
-KERNEL=$M KCFLAGS=-DCONFIG_SOC_GRX500 sh "$here/../build.sh" "$port" "$out/B"
+# PLANS=A skips it (the CI since 2026-12-21: plan B is on hold, maintainer's decision)
+case " ${PLANS:-A B} " in
+*" B "*) KERNEL=$M KCFLAGS=-DCONFIG_SOC_GRX500 sh "$here/../build.sh" "$port" "$out/B" ;;
+esac
 
 rm -rf "${M:?}"
-ls -l "$out" "$out/A" "$out/B"
+ls -l "$out" "$out/A"
+[ ! -d "$out/B" ] || ls -l "$out/B"

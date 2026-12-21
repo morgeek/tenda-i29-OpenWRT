@@ -46,8 +46,8 @@ no result below is yet tied to one CI build: that is release criterion R13.
 | F7 | LEDs, reset button hooks | HARDWARE TESTED | HWF §18; button reads on Tenda's system (BENCH_RESULTS) | — |
 | F8 | `/pro/` interface | IN PROGRESS | HTTP 200 on the installed system (HWF §20); `getHealth` 10/10 and 85 of 92 methods on RAM image `1339c04` (HWF §18) | Parity rows of [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) not checked on 6.12; i29-acme deferred (mbedtls 3.6 port) |
 | F9 | Home Assistant link (`i29-mqttd`) | CI PASS | Against a real Mosquitto broker on a PC (`tests/integration/mqttd_it.sh`) | Broker traffic from the router not checked |
-| F10 | Plan B Wi-Fi (MaxLinear driver) | BLOCKED | Builds; passes on the simulated chip; on the real chip stops at `data_path_init` (message `0x0407`) ([HWF §19](HW_FINDINGS_2026-12-20.md#19-live-pr-57-wave600_wifi-plan-b-mtlk-72300--dc_diag-root-cause-findings-2026-12-20)) | Not needed while plan A works |
-| F11 | Second kernel K6 (FRITZ!Box port) | CI PASS | Real U-Boot and kernel start emulated ([K6](K6_SECOND_KERNEL.md)) | Not needed: plan kept ready |
+| F10 | Plan B Wi-Fi (MaxLinear driver) | BLOCKED | On hold, out of the CI since 2026-12-21 (maintainer). Built; passed on the simulated chip; on the real chip stops at `data_path_init` (message `0x0407`) ([HWF §19](HW_FINDINGS_2026-12-20.md#19-live-pr-57-wave600_wifi-plan-b-mtlk-72300--dc_diag-root-cause-findings-2026-12-20)) | Not needed while plan A works |
+| F11 | Second kernel K6 (FRITZ!Box port) | CI PASS (until 2026-12-21) | Real U-Boot and kernel start emulated ([K6](K6_SECOND_KERNEL.md)); out of the CI since 2026-12-21 (maintainer) | Not needed: kept ready, built by hand |
 
 ## Open defects
 
