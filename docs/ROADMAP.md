@@ -39,10 +39,10 @@ Wi-Fi gaps (clients per radio, channel switch, country change: [driver README](.
 
 | Defect | Seen | Where it stands |
 |---|---|---|
-| Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Router, both bands | Suspect: group sub-interface `0x00ff` vs gen6b's `0x1FF`; task T55 |
+| Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Router, both bands | **Fixed in code** (patch `0010`: the group flag of DirectConnect's DW0), not yet on the router |
 | Firmware asserts `APP_FATAL core=0 line=244` | Router, intermittent | Recovered in about 4 s; cause not known |
 | `reboot` hangs after a firmware recovery | Router | Fixed in `d60fe62`, not yet on the router |
-| `NULL pointer dereference` in `wave600_dma_poll()` | CI, simulated chip (gen6b + DirectConnect, the i29's case), intermittent | Not analysed yet |
+| `NULL pointer dereference` in `wave600_dma_poll()` | CI, simulated chip (gen6b + DirectConnect, the i29's case), intermittent | **Fixed in code** (patch `0011`: a diagnostic read a missing ring) |
 | LAN1 sending half as fast as 4.9 | Router | Not measured with iperf3 yet |
 
 Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).

@@ -1,4 +1,4 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0009`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0011`)
 
 **State (2026-12-21):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). With patches `0001` to `0009` it runs on the
 bench i29, installed in flash since 2026-12-20, on both bands: 2.4 GHz WPA2 with 14-15 clients, 5 GHz WPA3 with 3-5, a
@@ -18,17 +18,17 @@ where the board has answered them.
 | `0007` | Check a received descriptor's `payload_addr` before `phys_to_virt()`: the Data Bus Error seen at the first client; a bad descriptor is recycled | On the board ([§20](../../../docs/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62); PR #57's first version looped, the boot guard caught it) |
 | `0008` | gen6b in DirectConnect mode 0 still needs **2,048** host receive buffers (1,728 B, `min(rd_pool_num, rx_out.entries)`); DirectConnect configuration replayed when `eth0` opens after the Wi-Fi | On the board: the data path on both bands (§20) |
 | `0009` | Fault recovery restores DirectConnect, UMT, DMA and group keys; 802.1X filter in step with the station; TX power not changed with stations connected; station activity from received frames (no more deauthentication every 300 s) | On the board: forced and spontaneous recoveries, WPA3 traffic ([§21](../../../docs/HW_FINDINGS_2026-12-20.md#21-5-ghz-wpa3-sae-rejection-post-recovery-dcdpumt-blackout-and-dc-rx-activity-patch-0009)) |
+| `0010` | Group frames through DirectConnect carry the group flag of DW0 (bit 13) and group index 0, as the vendor driver of the i29's generation does: they went out as unicast to station 255, so broadcast and multicast never reached Wi-Fi clients. `dc_group_flag=0` restores the old encoding to compare | Fake firmware, which now reads DW0 as the firmware does; **not on the board yet** |
+| `0011` | The port's "stuck IRQ" diagnostic in `wave600_dma_poll()` no longer reads a DirectConnect ring that is not there (the intermittent NULL pointer of the CI) | Fake firmware: 16 of 16 scenarios, no fault |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
 ## Open defects (2026-12-21)
 
-- **Broadcast and multicast are not delivered to Wi-Fi clients** (ARP, mDNS, printing), both bands, even with one SSID per
-  radio. Suspect: `wave600_dma_start_xmit()` sends group frames with sub-interface `(vap << 8) | 0xff`, while gen6b uses
-  station ID `0x1ff` for all stations (see "Group keys" in the `0002` table below). Task T55.
+- **Broadcast and multicast were not delivered to Wi-Fi clients** (ARP, mDNS, printing), both bands: the driver sent group
+  frames through DirectConnect as unicast to station 255. **Fixed in code by `0010`**, to check on the board (T55).
 - **Firmware asserts** `APP_FATAL core=0 line=244 file=2 group=34`, intermittent, recovered by `0009` in about 4 s. Cause not known.
-- **`NULL pointer dereference` in `wave600_dma_poll()`** on the fake firmware with gen6b and DirectConnect (the i29's case),
-  intermittent, seen in CI. Not analysed yet.
+- The intermittent **`NULL pointer dereference` in `wave600_dma_poll()`** seen in CI: **fixed by `0011`**.
 - `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes).
 
 Target: the community `wave600_wifi` driver of the OpenWrt xrx500 / Linux 6.12 port

@@ -85,7 +85,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
 | T15 | Hardware validation of PR #2: install in flash, reboot, checks ([runbook](history/HARDWARE_SESSION_T15.md)) | device | M | **parked** (not possible on this i29): it runs Linux 6.12 since 2026-12-20. Needs another i29 on Tenda's system, or the maintainer's decision for PR #2 |
-| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing): the group sub-interface of `wave600_dma_start_xmit()` (`0x00ff` vs `0x1FF`) | 6.12 driver | M | **open** ([HW_FINDINGS §22](HW_FINDINGS_2026-12-20.md)); the live try of `dc_mcast_sid` needs the router 🔌 |
+| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **fixed in code** (lead, 2026-12-21): patch `0010`, group flag in DirectConnect's DW0 as the vendor driver; the fake firmware checks it. **Verification on the router** 🔌 with the next image ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
 | T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
 | T57 | Several networks per radio and hardware offload (PAE, `flow_offloading_hw`) checked on the installed 6.12 system | device | S | **open**, 🔌 |
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
