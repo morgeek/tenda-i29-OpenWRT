@@ -752,6 +752,7 @@ function O.caps()
 		ap_modules   = false,
 		wmm_switch   = false,
 		frag         = false,
+		tx_scale     = false, -- one power control, the limit card
 		qos_lan      = false,
 		luci         = fs.stat("/www/cgi-bin/luci") ~= nil,
 		snmp         = O.has_cmd("snmpd"),

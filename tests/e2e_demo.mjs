@@ -532,6 +532,59 @@ async function main() {
     assert(loginOverflow.sw <= loginOverflow.vw, `Login view overflow at 360px: ${JSON.stringify(loginOverflow)}`);
     await mCtx.close();
 
+    // The same console on Linux 6.12 (?owrt=1): nothing may be offered that the image cannot do.
+    const oCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const o = await oCtx.newPage();
+    o.on('console', (x) => { if (x.type() === 'error') consoleErrs.push('owrt: ' + x.text()); });
+    o.on('pageerror', (x) => pageErrs.push('owrt: ' + x.message));
+    await o.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+    await o.waitForSelector('#app-shell:not([hidden])');
+    await o.locator('#kpi-link', { hasText: 'LAN0/PoE' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(!(await o.isVisible('#kpi-ppa')), '6.12: the PPA tile is shown');
+    assert.equal(await o.locator('a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: a dead LuCI link is shown');
+    const shown = async (tab, yes, no) => {
+      await o.click(`.nav-btn[data-tab="${tab}"]`);
+      for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
+      for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
+    };
+    await shown('network', ['#port-spd-form', '#qos-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
+    await o.selectOption('#port-spd-if', 'lan1');
+    await o.selectOption('#port-spd-mode', '100f');
+    await o.click('#port-spd-form button[type=submit]');
+    await o.locator('#port-spd-badges', { hasText: 'limited' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await o.inputValue('#port-spd-mode'), '100f', '6.12: the saved port speed is not shown again');
+    assert.equal(await o.locator('#qos-if option:not([disabled])').count(), 2, '6.12: br-lan rate limit offered');
+    await o.fill('#qos-down', '50000');
+    await o.check('#qos-en');
+    await o.click('#qos-form button[type=submit]');
+    await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
+    await shown('firewall', ['#fw-raw'], ['#pf-form']);
+    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
+    assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
+    await o.selectOption('#rcfg-band', '24g');
+    assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
+    await o.click('#wsub-tab-rf');
+    assert(!(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
+    await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
+    await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.check('#up-en');
+    await o.click('#uplink-form button[type=submit]');
+    await o.locator('#uplink-badges', { hasText: 'Connection up' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.click('#fw-check-btn');
+    await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    await shown('security', ['#sec-subtabs'], []);
+    await o.click('#ssub-tab-backup');
+    assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
+    assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
+    await o.click('.nav-btn[data-tab="system"]');
+    await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
+    await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
+    await o.click('#webto-form button[type=submit]');
+    await o.waitForSelector('#login-view:not([hidden])', { timeout: 15000 });
+    assert.equal(await o.locator('#login-view a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: LuCI link on the login page');
+    await oCtx.close();
+
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);
     assert.deepEqual(pageErrs, [], `Uncaught pageerrors: ${pageErrs.join('; ')}`);
     assert.deepEqual(httpErrs, [], `HTTP >=400 errors: ${httpErrs.join('; ')}`);
