@@ -187,9 +187,10 @@ def nd_packet(kind):
     return mac_dst, 0x86DD, ipv6_packet(dst, 58, icmp)
 
 
+ARP = ("ff:ff:ff:ff:ff:ff", 0x0806, arp_probe())
 # What a client needs to join the network and to find devices: always copied to each station
 ESSENTIAL = [
-    ("ARP", "ff:ff:ff:ff:ff:ff", 0x0806, arp_probe()),
+    ("ARP", *ARP),
     ("DHCP reply", *udp4("ff:ff:ff:ff:ff:ff", "255.255.255.255", 68)),
     ("IPv4 mDNS", *udp4("01:00:5e:00:00:fb", "224.0.0.251", 5353)),
     ("SSDP", *udp4("01:00:5e:7f:ff:fa", "239.255.255.250", 1900)),
@@ -339,7 +340,7 @@ if DC == "1":
         check(len(lines) == 1 and one in lines[0], f"dc_mcast_rate=0: {protocol} still copied", lines)
     set_param("dc_mcast_rate", 100)
     set_param("dc_mcast_to_ucast", 0)
-    lines = send("wlan0", *ESSENTIAL[0])
+    lines = send("wlan0", *ARP)
     check(len(lines) == 1 and group in lines[0], "dc_mcast_to_ucast=0: ARP on the group path", lines)
     set_param("dc_mcast_to_ucast", 1)
 
@@ -353,9 +354,9 @@ check(heard == ["wlan0-iot"], "its frames now reach IoT", heard)
 if DC == "1":
     log()
     both = {f"sid{where[sta][1]}" for sta in (LAMP, VISITOR)}
-    lines = send("wlan0-iot", *ESSENTIAL[0])
+    lines = send("wlan0-iot", *ARP)
     check(len(lines) == 2 and {line.split()[2] for line in lines} == both, "ARP copied to both clients of IoT", lines)
-    lines = send("wlan0-iot", *ESSENTIAL[0], src=VISITOR)
+    lines = send("wlan0-iot", *ARP, src=VISITOR)
     check(len(lines) == 1 and f" sid{where[LAMP][1]} " in lines[0], "a client's own broadcast does not come back to it", lines)
 
 print("=== firmware crash")

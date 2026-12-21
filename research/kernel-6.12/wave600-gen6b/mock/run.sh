@@ -37,7 +37,8 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t debugfs debugfs /sys/kernel/debug; mount -t tmpfs tmp /tmp; mount -t tmpfs run /run
 dmesg -n 1; ip link set lo up
 for w in $(cat /proc/cmdline); do case $w in mock=*) a=${w#mock=};; esac; done
-python3 /scenario.py "${a%:*}" "${a#*:}"
+# Stopped by a kernel oops ("Segmentation fault") or by an exception: the console is quiet, so say what the kernel saw
+python3 /scenario.py "${a%:*}" "${a#*:}" || { echo "scenario stopped, end of dmesg:"; dmesg | tail -n 80; }
 poweroff -f
 I
 chmod +x $R/init; (cd $R && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/initrd.gz
