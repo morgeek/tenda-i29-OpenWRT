@@ -2,7 +2,7 @@
 
 Authoritative technical reference combining **static binary reverse engineering** and **live hardware runtime verification** strictly for **Tenda i29 Hardware Revision V1.0 ONLY** (upgrade baseline verified coming from the latest stock Tenda firmware **`V1.0.0.8(1975)`**, `US_i29V1.0in_V1.0.0.8(1975)`).
 
-State: 2026-12-18. Every fact here was seen on the i29 or read in its own binaries; each line says where. **Nothing of Linux 6.12 has run on the i29 yet**: what is known about it comes from emulators, virtual machines and builds ([`docs/ROADMAP.md`](docs/ROADMAP.md)).
+State: 2026-12-21. Every stock-`4.9.206` fact below was seen on the i29 or read in its own binaries; each line says where. **Linux `6.12.112` has been flashed and running on the bench i29 behind the boot guard since 2026-12-20** (with working `J1` UART console, `i29-rescue` verified on flash, and dual-band Wi-Fi 6 Plan A; see [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md) §§21–22 for live `6.12` measurements and open issues).
 
 ---
 
