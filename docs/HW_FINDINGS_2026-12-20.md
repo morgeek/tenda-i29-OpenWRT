@@ -440,7 +440,35 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 - The capture did not include the final recovery steps or post-recovery station counters. SSH readback was blocked by a changed host key; the mismatch was not bypassed. Therefore this confirms a fresh `APP_FATAL`, but does **not** establish whether RX returned after this recovery.
 - This short capture does not establish an event at `206.04 s`; the available repo reference to `206.04` is an older Mbps throughput result, not a seconds-based recovery trace.
 
+## 26. Interferer detection off, Wi-Fi data path stuck until a reset, wired throughput and client limit (2026-12-21, evening)
 
+Installed system of 2026-12-20 with the hand-copied `wave600_wifi.ko` of 20:30 UTC (SHA-256 `f6957588...`), over SSH and J1. Nothing was written to flash.
+Raw logs (UART, `dmesg`, `logread`, `dc_diag`) stay with the maintainer: they hold client MAC addresses.
 
+- **`APP_FATAL` 244/2/34 is periodic here.** Nine in a row, 207.7 to 207.8 s apart (212.2 s once, during throughput tests), up to uptime `14221.77 s`.
+  After the restart below: `283.2`, `491.0`, `701.7 s`. This regularity fits a detection that never gets its response (hypothesis 2 of T59); it is not a proof.
+- **Test D of T59, detection off.** The installed module with one byte changed (`is_continuous_interferer_detection_needed = 0` in `wave600_send_set_chan()`),
+  loaded from `/tmp`: **no 244/2/34 from uptime `14297` to `15674 s` (23 min)**, where about six were due. Limit: Wi-Fi data did not flow during this run (next item),
+  so it must be repeated with real traffic. Patch `0014` gives the same choice as a module parameter.
+- **Wi-Fi data path stuck.** Clients associated and finished the 4-way handshake, then left; about 10 connections a minute. 0 of 12 clients answered a ping, from the router or from LAN1.
+  Frames from clients still arrived (counters and bridge table). A phone could not join.
+  - Not cured by: the original module reloaded, `recovery_trigger`, the previous module, `dc_mcast_to_ucast=0`.
+  - Cured by a SoC reset: 6 of 12, then 3 to 5 of 12 answered (sleeping devices do not), with real traffic on both bands. It still flowed after three later `APP_FATAL` recoveries.
+  - The log from before the test already showed the same rate of reconnections, so it probably started earlier; no ping was made before the first reload, so this is not proven.
+    The cause is **not known**. Reloading `wave600_wifi` does not reset the SoC side of the path. Check whether a reload on a healthy system causes it.
+  - Every `wifi down` before `rmmod` gave the known assert `core=2 line=137 file=5 group=33`.
+- **Restart that does not hang after recoveries:** `sync; ubus call system watchdog '{"stop":true}'`. The hardware watchdog reset the SoC, the guard started main, SSH was back in about 2 min and the boot was confirmed.
+- **Wired throughput is limited by one CPU core.** `lan0` and `lan1` are on two switches, so traffic between them goes through the CPU. macOS `networkQuality` over LAN1 to the internet:
+  `cpu0` at 100 % softirq, the other three nearly idle.
 
+  | Setting (runtime only) | Down, Mb/s | Up, Mb/s |
+  |---|---|---|
+  | As installed: RPS `eth0=1`, `lan0=lan1=0` | 184, 191 | 182, 190 |
+  | RPS `eth0=0`, `lan0=lan1=e` | 281, 315 | 311, 314 |
+  | Threaded NAPI on `eth0`, no RPS (one run) | 267 | 230 |
 
+  The internet line may cap the best figures. Sent by the router itself (`nc </dev/zero`): 56 to 67 Mb/s with one stream, 184 to 188 with three: the 44.7 Mb/s of §18 is the limit of one process, not of LAN1.
+  Received by the router: 168 to 180 Mb/s. Not measured: Wi-Fi throughput, iperf3, LAN to LAN without the internet line, the same tests on 4.9.
+- **Client limit:** `WAVE600_MAX_STATIONS` is 32 per radio (`wave600.h`); the vendor driver takes 127. 16 clients were connected, so it was not reached.
+  Raising it also needs the two arrays of `wave600_recovery_work_fn()` moved off the stack (448 bytes at 32, 1,778 at 127).
+- **MQTT on 6.12:** the broker first refused the login; with the credentials entered again, `connected`, 67 messages sent, 0 refused.
