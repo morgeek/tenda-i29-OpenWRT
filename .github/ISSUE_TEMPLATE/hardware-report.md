@@ -7,7 +7,7 @@ labels: ["hardware"]
 
 ## Hardware & Firmware
 - Hardware revision on label: `V1.0` (only supported revision)
-- Running track: `stock 4.9.206` / `4.9.206 + Pro` / `Linux 6.12 RAM boot`
+- Running track: `stock 4.9.206` / `4.9.206 + Pro` / `Linux 6.12 RAM boot` / `Linux 6.12 installed in flash`
 - Commit / release tag:
 
 ## What You Did

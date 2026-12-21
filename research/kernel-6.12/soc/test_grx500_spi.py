@@ -5,7 +5,7 @@
     python3 test_grx500_spi.py <kernel tree, already patched, or its spi-lantiq-ssc.c>
 
 The kernel's file is compiled as it is, with small stand-ins for its headers. The model follows what Tenda's kernel does with the
-registers (docs/DTS_REVIEW.md): events kept at 0xf8 until written back, interrupt lines seen on their rising edge only, flash
+registers (docs/history/DTS_REVIEW.md): events kept at 0xf8 until written back, interrupt lines seen on their rising edge only, flash
 on output 1. Interrupts come late by random amounts. Does not prove: the chip itself.
 """
 import os

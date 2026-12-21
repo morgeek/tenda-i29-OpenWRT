@@ -30,7 +30,7 @@ local function exec_out(cmd)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Platform layer (2026-12-16, port to Linux 6.12, docs/FEATURE_PORT_INVENTORY.md).
+-- Platform layer (2026-12-16, port to Linux 6.12, docs/history/FEATURE_PORT_INVENTORY.md).
 -- The same plugin runs on two systems:
 --   "stock": the factory Linux 4.9.206 image (mtlk tools, Intel PPA, switch_cli, steerd,
 --            limitTemperature.sh, iptables/ebtables). Every stock branch below runs the exact

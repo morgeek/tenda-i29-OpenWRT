@@ -81,7 +81,7 @@ m probeStaHe__sta_he_caps_24g.txt "hostapd_cli -i wlan0.1 get_sta_he_caps $STA2"
 m probeStaHe__he_width_set_24g.txt "hostapd_cli -i wlan0.1 get_he_phy_channel_width_set $STA2"
 printf 'OK\n' > "$STOCK/$(key "hostapd_cli -i wlan2.1 sta_steer $STA5 02:00:00:aa:00:03 pref=1 neighbor=02:00:00:aa:00:03,0x00000000,81,11,14,255 disassoc_imminent=1 disassoc_timer=100")"
 
-# The 22 methods of docs/FEATURE_PORT_INVENTORY.md ("Own dependency"), with arguments.
+# The 22 methods of docs/history/FEATURE_PORT_INVENTORY.md ("Own dependency"), with arguments.
 CASES=(
 	"getStatus|{}"
 	"getFastStatus|{}"

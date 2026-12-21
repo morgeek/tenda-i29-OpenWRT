@@ -1,6 +1,8 @@
 # Plan B: MaxLinear's Wi-Fi driver on Linux 6.12, and the simulated chip
 
-Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`docs/WIFI_DRIVERS_VM_2026-12-18.md`](../../../docs/WIFI_DRIVERS_VM_2026-12-18.md).
+Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`docs/history/WIFI_DRIVERS_VM_2026-12-18.md`](../../../docs/history/WIFI_DRIVERS_VM_2026-12-18.md).
+
+**Status 2026-12-21:** plan B is on hold; plan A (the port's `wave600_wifi` + `gen6b` patches) runs the i29's Wi-Fi. On the real chip plan B stops at `data_path_init` (message `0x0407`), [HWF §19](../../../docs/HW_FINDINGS_2026-12-20.md). What the simulated chip proves today (Research CI): both drivers build, load, start the radios, bring up 4 networks and a simulated client joins each with WPA2, with no `BAD` message and no kernel warning. It does **not** prove that the real firmware answers the same way (it runs no firmware), nor throughput, RF behaviour or the real chip's data path; plan A's real-chip results are in [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md). The CI also caught an intermittent `NULL pointer dereference` in `wave600_dma_poll()` here (D4 there), not yet analysed.
 
 | File | What |
 |---|---|
@@ -15,6 +17,8 @@ Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`
 | `vm/make_firmware.py` | Dummy firmware files of both drivers, synthetic `PSD.bin` and `cal_wlan0.bin`: the test needs no file of Tenda nor of MaxLinear |
 
 ## A trial from RAM with plan B
+
+Done once, on 2026-12-20 (result above); kept as the procedure if plan B is taken up again.
 
 1. The RAM image and the artifact of the **same** Research CI run (`gh run download <id> -n xrx500-6.12-i29-trim-research`).
 2. MaxLinear's firmware, **on your computer, never in Git** (cloning it accepts MaxLinear's licence; the maintainer did on 2026-12-17):

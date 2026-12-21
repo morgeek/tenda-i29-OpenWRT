@@ -41,7 +41,7 @@ no result below is yet tied to one CI build: that is release criterion R13.
 | F2 | Both sockets at 1 Gb/s (`lan0` rgmii, `lan1` gmii) | HARDWARE TESTED | HWF §16, §18 | Throughput: R10 |
 | F3 | Wi-Fi both bands (plan A: `wave600_wifi` + `0001`-`0009`) | HARDWARE TESTED | HWF §20-22 | D1, D2 |
 | F4 | Several networks per radio | CI PASS | Three SSIDs with clients on the simulated firmware (`wave600-gen6b/mock`) | Never on the real chip |
-| F5 | Hardware offload (PAE, `flow_offloading_hw`) | NOT STARTED | `kmod-nft-offload` in the image | Never checked on the board. `flow_offloading_hw` is off in our images: with a Wi-Fi interface it reads the wrong structure (NexeliaWRT's fix, [PORT_COMPARISON](PORT_COMPARISON_6.18.md) §3), not taken over yet |
+| F5 | Hardware offload (PAE, `flow_offloading_hw`) | NOT STARTED | `kmod-nft-offload` in the image | Never checked on the board. `flow_offloading_hw` is off in our images: with a Wi-Fi interface it reads the wrong structure (NexeliaWRT's fix, [PORT_COMPARISON](history/PORT_COMPARISON_6.18.md) §3), not taken over yet |
 | F6 | CPU frequency 800/600/150 MHz | HARDWARE TESTED | HWF §18 | An hour under the `conservative` governor with traffic |
 | F7 | LEDs, reset button hooks | HARDWARE TESTED | HWF §18; button reads on Tenda's system (BENCH_RESULTS) | — |
 | F8 | `/pro/` interface | IN PROGRESS | HTTP 200 on the installed system (HWF §20); `getHealth` 10/10 and 85 of 92 methods on RAM image `1339c04` (HWF §18) | Parity rows of [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) not checked on 6.12; i29-acme deferred (mbedtls 3.6 port) |

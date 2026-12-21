@@ -71,7 +71,7 @@ Review of `main` at `bb27251` — **all actionable P0, P1, and P2 security/relia
 
 - **Kernel size:** the 6.12 kernel fits the 2 MiB U-Boot reads (1,878,624 B), and the real U-Boot loads it in the emulator.
 - **Several SSIDs per radio** in the 6.12 Wi-Fi driver (patch 0002), with a fake-firmware bench in CI.
-- **Feature inventory** of what must be ported: [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md).
+- **Feature inventory** of what must be ported: [`FEATURE_PORT_INVENTORY.md`](history/FEATURE_PORT_INVENTORY.md).
 - **On the 4.9.206 stack:** fleet peers identified by their public key (T14), HTTPS verification proven with the shipped CA bundle (T23),
   Prometheus labels escaped (T10).
 

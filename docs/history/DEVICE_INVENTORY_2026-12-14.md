@@ -4,7 +4,7 @@ Read-only SSH inventory of a running i29 (stock 4.9.206 kernel, Pro stack). Noth
 no flash, `uci`, `sysctl` or module change. The redacted raw outputs are in
 [`raw/2026-12-14/`](../raw/2026-12-14/README.md). RAM, U-Boot
 environment, kernel config, modules, DTB/GPIO and PCI are also covered by the control-surface probe
-of [PR #7](https://github.com/morgeek/tenda-i29-OpenWRT/pull/7) (`docs/CONTROL_SURFACE_MAP.md`):
+of [PR #7](https://github.com/morgeek/tenda-i29-OpenWRT/pull/7) (`docs/history/CONTROL_SURFACE_MAP.md`):
 cross-check there.
 
 ## 1. U-Boot environment is writable from Linux

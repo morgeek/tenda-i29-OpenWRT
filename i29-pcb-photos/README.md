@@ -11,7 +11,7 @@ Source: FCC filing **`2ABZM-PRO6LR`** (IP-COM PRO6LR), *Internal Photos* exhibit
 | `6_i29_candidate_header_J4.jpg` | Area near `J4`, first taken for the UART. The UART pads are at `J1` ([pinout](../docs/UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)), not in this photo (`ttyLTQ0`, 115200 8N1, 3.3 V) |
 | `5_i29_xtal_designators.jpg` | ~40 MHz crystal & silkscreen R/C reference designators |
 
-> Screen-resolution captures from public FCC exhibits. Exact UART TX/RX pinout is not silkscreen-labeled and must be probed with a multimeter before connecting a 3.3 V USB-TTL adapter (never connect VCC).
+> Screen-resolution captures from public FCC exhibits. The `J1` UART pads are not silkscreen-labeled: the verified pinout (by position, console working since 2026-12-20) is in [`HW_FINDINGS_2026-12-20.md`](../docs/HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff). Never connect the 3.3 V pad (the square one).
 
 ## The maintainer's own board (2026-12-16)
 

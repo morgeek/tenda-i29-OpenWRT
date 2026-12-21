@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# K6 of docs/FIRST_BOOT_ODDS_6.12.md: a second kernel, ready to try FROM RAM if ours never starts. The FRITZ!Box 6.18 port
+# K6 of docs/history/FIRST_BOOT_ODDS_6.12.md: a second kernel, ready to try FROM RAM if ours never starts. The FRITZ!Box 6.18 port
 # (grische/linux, branch intel-mips-xrx500-v6.18, at $FRITZ_SHA), which its author runs on a GRX350, with the i29's device
 # tree in its names (tenda_i29.dts) and the programs of our rescue system inside (console shell, SSH on LAN1). No flash
 # driver, no Wi-Fi: docs/K6_SECOND_KERNEL.md.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (`fix/audit-p0`): Linux 6.12 on the i29
+
+Direction (maintainer, 2026-12-21): Linux 4.9 is legacy/reference; new work targets Linux 6.12 ([roadmap](docs/ROADMAP-LINUX-6.12-STABILITY.md), results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md)). `main` keeps the 4.9 stack. Documentation and fixes since 2026-12-19:
+- Linux `6.12.112` / OpenWrt `25.12.6` booted from RAM, then installed in flash behind the boot guard on 2026-12-20; the serial console on `J1` works, and the rescue system and guard fallback were proven on the board (`4d3797a`, `932ffd6`, `dfed3bd`, `b98a15c`).
+- Wi-Fi 6 plan A (`wave600_wifi` with the `gen6b` patches) live on both bands, with fixes to the RX path, DCDP replay, recovery and 802.1X reauth (`530c886`, `e82fd24`, `b9042a0`).
+- Parity gaps closed in the 6.12 image: firmware upload, minified `/pro/`, `iperf3`, QoS (`1c9a0b7`; `i29-acme` deferred until its mbedtls 3.6 port); firmware flash from `/pro/`, port-forward delete, reboot hang and WPA3 beacon protection fixed in code (`d60fe62`).
+- Open defects: `dc_mode0` broadcast/multicast blackout and reboot watchdog finding (`a560242`), `APP_FATAL` asserts, a CI NULL pointer in `wave600_dma_poll()`.
+- Documents: the 6.12 stability roadmap (`5a58658`, `ea9daa6`), dated documents moved to `docs/history/` (`6ef322e`), one direction and the claims checked (`bc071ef`).
+
 ## v4.3.0 — "audit hardening" (unreleased, pending hardware validation T15)
 
 Result of the 2026-12-14 full audit ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2)). **Run `tools/verify_on_device.sh` on the router after upgrading** and attach its report to the PR/issue.

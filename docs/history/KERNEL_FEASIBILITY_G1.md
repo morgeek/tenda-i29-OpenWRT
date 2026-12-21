@@ -1,6 +1,6 @@
 # M7 / Gate G1 — Recent kernel keeping Wi-Fi 6 (WAV600) + PPA: source availability
 
-> **History (2026-12-21):** Gate G1 study of 2026-12-15 (sources, size, plan); 6.12 has since booted and been installed on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Gate G1 study of 2026-12-15 (sources, size, plan); 6.12 has since booted and been installed on the board. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
 
 Status: **2026-12-15. Gate G1 holds** (sources found) **and G3 holds** (the i29 image builds in CI). Nothing had run on hardware on that date (since 2026-12-20: RAM boot and flash installation of 6.12, see the banner).
 The verdict and the next steps below are those of 2026-12-15; the 2026-12-21 state is noted in the cells. The numbered passes after them are the research log, kept as evidence:
@@ -11,13 +11,13 @@ each one corrects the previous ones.
 | Pillar | State | Remaining risk |
 |---|---|---|
 | SoC + kernel 6.12 | Community port boots GRX350 (SMP, EVA, CPS) | Port is "bring-up" quality, one maintainer |
-| Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware on 2026-12-15 (plan A is live since 2026-12-20).** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. Several SSIDs per radio: written and tested on a fake firmware (patch 0002) |
+| Wi-Fi 6 | Same PCI ID and **same topology** as the AX50 (one dual-PCI WAVE600, one calibration file). The i29 chip is revision B (`0x0910`, `gen6b`) and its firmware speaks the **8.4.2** interface. The `gen6b` patch is written and compiles in the full image (run 4, [`research/kernel-6.12/wave600-gen6b`](../../research/kernel-6.12/wave600-gen6b/README.md)) | **Never run on hardware on 2026-12-15 (plan A is live since 2026-12-20).** Some 8.4.2-only fields are guesses. Estimate about 3 weeks (2.5–4) to beaconing radios. Several SSIDs per radio: written and tested on a fake firmware (patch 0002) |
 | PPA-equivalent offload | PAE NAT/NAPT via nftables `flow_offloading_hw`, Wi-Fi included, built as modules (CI gate green, run 2) | Throughput and session parity with the stock PPA not measured |
-| Kernel size | **Solved off-device (2026-12-15): 1,878,554 B, 218,598 B free.** U-Boot's `flash_flash` is a **fixed 2 MiB read** from `0x100000` ([`T21_findings.md`](raw/2026-12-14/T21_findings.md)) and cannot be changed. The kernel now fits it, and the real U-Boot unpacks it byte-identical in the emulator ([`tools/emu_uboot_kernel.py`](../tools/emu_uboot_kernel.py)) | The drivers still missing from the device tree (watchdog, thermal) will use part of the margin. Nothing has run on hardware |
+| Kernel size | **Solved off-device (2026-12-15): 1,878,554 B, 218,598 B free.** U-Boot's `flash_flash` is a **fixed 2 MiB read** from `0x100000` ([`T21_findings.md`](../raw/2026-12-14/T21_findings.md)) and cannot be changed. The kernel now fits it, and the real U-Boot unpacks it byte-identical in the emulator ([`tools/emu_uboot_kernel.py`](../../tools/emu_uboot_kernel.py)) | The drivers still missing from the device tree (watchdog, thermal) will use part of the margin. Nothing has run on hardware |
 | Recovery without UART | Listener proven statically and by emulation, LAN1 socket only; TFTP-with-fallback boot analysed | Live handshake obtained and a full `rehearse` passed on 2026-12-18 (`write` never run); the guard's rescue system proven 2026-12-20. **SPI clip backup (A1)** still recommended (2026-12-21) |
 | i29 DTS | First device tree written and built (`research/kernel-6.12/grx500_tenda_i29.dts`) | Untested on 2026-12-15 (booted 2026-12-20). Port mapping (switch L/R, GPHY mux) differs from the AX50 |
 
-**Protocol comparison** (details in [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) §5–§7):
+**Protocol comparison** (details in [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md) §5–§7):
 - The community driver speaks the **old** UMI numbering (iwlwav `ugw-8.4.1`, with `SET_MIB`/`ACTIVATE`).
 - The i29 `mtlk.ko` uses the **new** numbering and the 8.4.2 structs and CHI (confirmed by disassembly, §6). It has no
   MIB/`ACTIVATE`/`VAP_DB` messages, so the bring-up sequence differs.
@@ -27,7 +27,7 @@ each one corrects the previous ones.
 Hardest technical item: the first bring-up of the **gen6b** Wi-Fi path. Hardest process item: the first live test,
 which needs a UART console, the listener or a loader started from Linux, and a full backup beforehand.
 
-> **Correction (2026-12-15, later):** U-Boot ignores the flash environment except `ethaddr` (proven by emulation, [`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md)). Every "one env write" or "env edit" below, for the RAM boot or for a kernel larger than 2 MiB, is **impossible**.
+> **Correction (2026-12-15, later):** U-Boot ignores the flash environment except `ethaddr` (proven by emulation, [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). Every "one env write" or "env edit" below, for the RAM boot or for a kernel larger than 2 MiB, is **impossible**.
 
 ## Next steps (2026-12-15)
 
@@ -35,9 +35,9 @@ which needs a UART console, the listener or a loader started from Linux, and a f
 |---|---|---|---|
 | 1 | **SPI backup** (SOIC-8 clip, axis A1 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md)) | Maintainer | Still recommended; not done (2026-12-21) |
 | 2 | **RAM boot of a test kernel.** The environment method is dead. Left: UART console, or a module that starts a kernel from Linux (own modules do load, `src/kmod/i29_hello`) | Lead (study), maintainer (UART) | Done 2026-12-20 (UART working, RAM boot ran) |
-| 3 | **Listener handshake** through the LAN1 socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Handshake + `rehearse` done on the board 2026-12-18; `write` not run |
+| 3 | **Listener handshake** through the LAN1 socket, then a sender tool and a transfer of the factory image (gate G2, [`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md)) | Maintainer, then lead | Handshake + `rehearse` done on the board 2026-12-18; `write` not run |
 | 4 | **Wi-Fi bring-up** with the `gen6b` patch | Lead | Done for plan A 2026-12-20 (calibration check passed); open items in `HW_FINDINGS_2026-12-20.md` §22 |
-| 5 | **Kernel size for the flashed layout** | Lead | **Done off-device:** `small_flash` + no `bpf()` ([`config-i29-trim`](../research/kernel-6.12/config-i29-trim)) |
+| 5 | **Kernel size for the flashed layout** | Lead | **Done off-device:** `small_flash` + no `bpf()` ([`config-i29-trim`](../../research/kernel-6.12/config-i29-trim)) |
 | 6 | **Offload performance** against the stock PPA; several SSIDs per radio | Lead | Open (2026-12-21) |
 | 7 | Tenda GPL request for the i29 V1.0 source | Maintainer | Sent, no answer recorded. Reminder after 30 days, citing GPL v2 §3. Fallback only |
 
@@ -122,7 +122,7 @@ through the GitHub API:
   `KERNEL := kernel-bin | append-dtb | lzma | uImage lzma`, packages `kmod-wave600-wifi
   wpad-basic-openssl iw wireless-regdb` + USB. An i29 device needs its own DTS (SPI NOR
   layout of `VERIFIED_FACTS.md`) and an image recipe producing the Tenda external wrapper.
-- Size gate: CI workflow [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)
+- Size gate: CI workflow [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml)
   builds this port as is and reports every kernel image size against the i29's 2,097,152-byte
   `mtd5` in the run summary (research only, nothing shipped).
 
@@ -225,7 +225,7 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
   (`CONFIG_SPI_LANTIQ_SSC=y`, `CONFIG_MTD_SPI_NOR=y` in the lantiq config). The i29 DTS must add the
   SSC controller, the SPI NOR and its partitions.
 
-**Trimmed-config CI** ([`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml), run 2):
+**Trimmed-config CI** ([`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml), run 2):
 - **L1** = AX50 build vehicle with the i29 trim. Removed: NAND/UBI/UBIFS/BCH, USB, `/dev/mem`, kallsyms, debugfs.
   Kept built in: SPI NOR, SSC, JFFS2, `mtdsplit`. Added: `kmod-nft-offload`.
 - **L2** = L1 plus a kernel built with `-Os`.
@@ -250,8 +250,8 @@ Read from the port's tree (`target/linux/lantiq/{patches-6.12,files,xrx500,modul
 
 ## Impact of the agents' live probes on M7 (merged 2026-12-14)
 
-Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENTORY_2026-12-14.md`](history/DEVICE_INVENTORY_2026-12-14.md),
-[`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) ("Live test and emulation"). Lead's reading:
+Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md),
+[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md) ("Live test and emulation"). Lead's reading:
 
 1. **A UART-less test loop for the 6.12 kernel exists: TFTP boot from RAM with flash fallback.**
    U-Boot has `tftpboot`, the hush parser (`&&`, `;`), and `bootm`, which rejects a bad header/CRC and
@@ -263,7 +263,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
      flashed layout, not to boot tests.
    - The price is **one environment write**. Corrected method (2026-12-15): `fw_setenv`. U-Boot's
      redundant copy is `mtd2` + `0x2000` with boolean flags; `mtd3` is never read, so the earlier
-     "copy B, flag `0x13`" plan would have done nothing. Runbook: [`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md).
+     "copy B, flag `0x13`" plan would have done nothing. Runbook: [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
    - It works only through the **LAN1 socket (`eth0_4`, switch L)**, the only port U-Boot brings up.
    - Residual risk: a failure *during decompression*. The decompiled `do_bootm_states` settles what
      happens (lead check of `dumps/2026-12-14/uboot_full.dis`, 2026-12-15):
@@ -300,7 +300,7 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    - Confirm with `dmesg` captured **right after a boot**, before `td_multiap_steer` floods the
      ring buffer (look for `AUX`), or with a PCB photo.
    - This matters for the port: a single firmware/calibration path, like the AX50.
-   - **✔ Confirmed by the boot log** ([`HARDWARE_MAP.md`](HARDWARE_MAP.md), merged `d01505d`): **one**
+   - **✔ Confirmed by the boot log** ([`HARDWARE_MAP.md`](../HARDWARE_MAP.md), merged `d01505d`): **one**
      dual-band WAVE600, "dual PCI mode ON". `phy0` (2.4 GHz) and `phy1` (5 GHz) both hang off
      `0000:01:00.0`. `0001:01:00.0` is the second link, with no netdev. The driver only ever requests
      `cal_wlan0.bin`, and that file covers both bands. **The i29 topology = the AX50 topology.**

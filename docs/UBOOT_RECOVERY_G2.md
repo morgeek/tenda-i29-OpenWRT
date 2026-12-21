@@ -124,7 +124,7 @@ symbols), so the Tenda functions below carry their real names. Addresses are lin
   `Tenda upgrade success`, `upgrade flashing: 0x%x--0x%x`), writer `upgrade_flashing`
   (`0xa0431470`), image handling `upgrade_img` (`0xa040ec30`), LED feedback
   `upgrade_led_blink`/`upgrade_led_on`, `set_tenda_env_safe` (`0xa040f1d0`).
-- Same strings as the Tenda TX9 Pro log quoted in [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md) §5.
+- Same strings as the Tenda TX9 Pro log quoted in [`KERNEL_FEASIBILITY_G1.md`](history/KERNEL_FEASIBILITY_G1.md) §5.
 
 ### 2. Trigger — **every boot, unconditional (high confidence)**
 

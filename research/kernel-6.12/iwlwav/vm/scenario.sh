@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Played inside the virtual machine by run.sh, from /etc/rc.d once the system is up: the networks of
-# docs/WIFI_DRIVERS_VM_2026-12-18.md set with uci, then renamed, removed, and the Wi-Fi stopped and started again.
+# docs/history/WIFI_DRIVERS_VM_2026-12-18.md set with uci, then renamed, removed, and the Wi-Fi stopped and started again.
 # Lines "MESURE name=value" are read by verdict.py; "=== FINI" says the scenario reached its end.
 mem() { awk "/^$1:/ {print \$2}" /proc/meminfo; }
 state() { echo "--- $1: $(grep -E 'MemFree|MemAvail|Slab:' /proc/meminfo | tr -s ' ' | tr '\n' ' ')"; }

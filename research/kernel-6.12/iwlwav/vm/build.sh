@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# What run.sh needs to start the 6.12 image on a simulated i29 Wi-Fi chip (docs/WIFI_DRIVERS_VM_2026-12-18.md):
+# What run.sh needs to start the 6.12 image on a simulated i29 Wi-Fi chip (docs/history/WIFI_DRIVERS_VM_2026-12-18.md):
 #   sh build.sh <port checkout, built> <output folder>
 # Output:
 #   qemu-system-mips   QEMU 8.2.2 with the simulated chip (wave600b.c) and its message table (gen_msgs.py, from the two

@@ -5,10 +5,10 @@
 > [!TIP]
 > **The i29's U-Boot listens on LAN1 for a network recovery, no serial console needed.** At every power-on, after its 5 s countdown, U-Boot answers Tenda's raw-Ethernet upgrade request (EtherType `0x5151`, `"TENDA_UPGRADE"`) **on the LAN1 socket only**; LAN0, the PoE/DATA socket, stays deaf. Proven on the board on 2026-12-18 (handshake and a full no-write rehearsal of the factory image, 5.2 s of 15); the final write has not been tested yet. Details and tool: [Network Recovery Through LAN1](#-network-recovery-through-lan1-u-boot-no-serial-console).
 
-Full **hardware reverse engineering** and **OpenWrt porting project** for the **Tenda i29 (Hardware Revision V1.0 ONLY)** (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, `16 MiB` SPI NOR, factory OS **Intel UGW `19.07.1`** / Linux `4.9.206`). The project runs on two tracks:
+Full **hardware reverse engineering** and **OpenWrt porting project** for the **Tenda i29 (Hardware Revision V1.0 ONLY)** (Intel/Lantiq GRX350 `xrx500`, Wi-Fi 6 AX3000 `mtlk.ko`, `16 MiB` SPI NOR, factory OS **Intel UGW `19.07.1`** / Linux `4.9.206`). The project runs on two tracks. **Direction (maintainer, 2026-12-21): Linux `4.9` is legacy/reference only; new development and acceptance target Linux `6.12`** ([`docs/ROADMAP-LINUX-6.12-STABILITY.md`](docs/ROADMAP-LINUX-6.12-STABILITY.md)); `main` keeps the `4.9` stack (release `v1.0.0`) for units still on Tenda's system.
 
-1. **Production track (Linux `4.9.206` — `main` / `/overlay` stack):** preserves factory Wi-Fi 6 and Intel PPA hardware offload, adds Dropbear SSH, hardened TLS, a native C telemetry daemon (`i29prod`), and a fast `/pro/` management console (`1165` i18n keys/lang, `92/92` wired RPCs, full stock UI parity, `/cgi-bin/fw-upload`, optional `remove_luci.sh`, and native `sch_pie` AQM validated live).
-2. **Reverse-engineering & OpenWrt `25.12` / Linux `6.12` track (`fix/audit-p0`):** documents the full hardware/software stack (U-Boot `0x5151`/`0x5252` LAN1 recovery, SPI NOR layout & `mtdsplit`, SoC pinmux/clock gates, Wave600 `cal_wlan0.bin`/`PSD.bin`, stock kernel modules, PCB `J1` UART) and prepares a full Linux `6.12` OS replacement with a boot guard and rescue system (**never flashed yet** — gated by [`FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md), currently **`4/13`** conditions validated).
+1. **Legacy track (Linux `4.9.206` — `main` / `/overlay` stack, hardware-proven):** preserves factory Wi-Fi 6 and Intel PPA hardware offload, adds Dropbear SSH, hardened TLS, a native C telemetry daemon (`i29prod`), and a fast `/pro/` management console (`1165` i18n keys/lang, `92/92` wired RPCs, full stock UI parity, `/cgi-bin/fw-upload`, optional `remove_luci.sh`, and native `sch_pie` AQM validated live).
+2. **Target track: OpenWrt `25.12` / Linux `6.12` (`fix/audit-p0`):** documents the full hardware/software stack (U-Boot `0x5151`/`0x5252` LAN1 recovery, SPI NOR layout & `mtdsplit`, SoC pinmux/clock gates, Wave600 `cal_wlan0.bin`/`PSD.bin`, stock kernel modules, PCB `J1` UART) and prepares a full Linux `6.12` OS replacement with a boot guard and rescue system (**flashed on the project's i29 since 2026-12-20**, behind the boot guard, at `9/13` of the conditions of [`FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md), now **`10/13`**; Wi-Fi 6 runs on both bands but has open defects, see [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md)).
 
 > [!IMPORTANT]
 > - **Hardware Revision `V1.0` ONLY:** Check `Hardware Version: V1.0` on the physical label before flashing anything. Other revisions are incompatible and risk bricking the device.
@@ -64,7 +64,7 @@ Full **hardware reverse engineering** and **OpenWrt porting project** for the **
 | `0x300000–0xCFFFFF` (10 MiB) | `rootfs`: SquashFS `/rom` (~8.75 MiB used) | Rebuilt SquashFS (`-b 262144`): Telnet unlock, or Pro packages baked in (`i29_pro.bin`) | `bootstate` 64 KiB @`0x400000` (boot-attempt journal) · `firmware` from `0x410000`: OpenWrt 6.12 kernel + rootfs + `/overlay` back to back (~11.8 MiB in total, sysupgrade) |
 | `0xD00000–0xFFFFFF` (3 MiB) | `rootfs_data`: JFFS2 `/overlay` at a fixed offset (`res` aliases its last 1 MiB) | Same; the Pro stack lives here (~1.1 MiB free) | End of `firmware` · `cfg` 2×64 KiB @`0xFE0000` (settings backup, `i29-cfgbackup`) |
 
-📌 The stock-based images keep Tenda's partition table as is: they flash through Tenda's own upgrade page and stay within what U-Boot's LAN1 recovery writes. The 6.12 layout ([`research/kernel-6.12/antibrick/layout.h`](research/kernel-6.12/antibrick/layout.h)) replaces everything above 1 MiB to make room for a rescue system and a bigger `/overlay`; it has **not** been written to an i29 yet. Details: [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md).
+📌 The stock-based images keep Tenda's partition table as is: they flash through Tenda's own upgrade page and stay within what U-Boot's LAN1 recovery writes. The 6.12 layout ([`research/kernel-6.12/antibrick/layout.h`](research/kernel-6.12/antibrick/layout.h)) replaces everything above 1 MiB to make room for a rescue system and a bigger `/overlay`; it has been on the project's i29 since 2026-12-20. Details: [`docs/HARDWARE_AND_ARCHITECTURE.md`](docs/HARDWARE_AND_ARCHITECTURE.md).
 
 Full `iperf3`, per-CPU RPS, thermal, and HTTP/ubus latency benchmarks are recorded in [`docs/FACTORY_VS_PRO_COMPARISON.md`](docs/FACTORY_VS_PRO_COMPARISON.md).
 
@@ -76,16 +76,16 @@ Full `iperf3`, per-CPU RPS, thermal, and HTTP/ubus latency benchmarks are record
 - **Live AQM check (`4.9.206`):** `sch_pie` (`4.4 KiB`) is built-in/loaded and attaches cleanly on `wlan2.1`.
 - **First flash gate ([`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md)):** **`10/13`** conditions validated; the image was installed on 2026-12-20 behind the boot guard (at 9 of 13). Open: three cold boots (`#6`), an hour under 100 °C recorded (`#12`), the installed image from one green CI run (`#13`). Current state and what is left: [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
 - **Live Linux `6.12.112` / OpenWrt `25.12.6` (from RAM, then installed in flash, 2026-12-20; Wi-Fi 6 on both bands with real clients):** booted cleanly on real i29 V1.0 (`4/4` CPUs, `lan0` + `lan1` `1 Gbps`, `SSH`, `/pro/` HTTP `200` in `14.8 ms`, `VLAN 802.1Q` + `nftables`, `cpufreq 800/600/150 MHz`, LEDs, `Wave600` Milestones `1/2/4 PASS` + antenna control `0x5↔0x1` / `0xa↔0x2` + `HE160`).
-- **Verified UART `J1` pinout (`115200 8N1`, `3.3 V` TTL — front PCB `10049638 V1.0`, between inductors `100` & `4R7`):**
+- **Verified UART `J1` pinout (`115200 8N1`, `3.3 V` TTL — front PCB `10049638 V1.0`, between inductors `100` & `4R7`; the console works since 2026-12-20):** by position, from the end with the `J1` marking: **GND** (next to the marking), **RX**, **TX**, then the **square pad = 3.3 V, never connected** (`TX` is the i29's output: it goes to the adapter's RX).
   ```text
   [inductor 100]
-  [1] ■  3.3 V  <── DO NOT CONNECT (linked to TP5)
-  [2] ○  TX     ───► Adapter RX
-  [3] ○  RX     ◄─── Adapter TX
-  [4] ○  GND    ───  Adapter GND (linked to TP31)
+  [square] ■  3.3 V  <── DO NOT CONNECT (linked to TP5)
+  [next]   ○  TX     ───► Adapter RX
+  [next]   ○  RX     ◄─── Adapter TX
+  [last]   ○  GND    ───  Adapter GND (linked to TP31), next to the "J1" marking
     "J1"  [inductor 4R7]
   ```
-- **Roadmap & boot odds:** [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md) · [`docs/FIRST_BOOT_ODDS_6.12.md`](docs/FIRST_BOOT_ODDS_6.12.md).
+- **Objective, plan & results:** [`docs/ROADMAP-LINUX-6.12-STABILITY.md`](docs/ROADMAP-LINUX-6.12-STABILITY.md) · [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md) · [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md).
 
 ---
 
@@ -200,7 +200,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 | Document | Contents |
 |---|---|
-| [`CHANGELOG.md`](CHANGELOG.md) | Release notes & upgrade notes (v4.3.0 audit hardening) |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes & upgrade notes (v4.3.0 audit hardening, unreleased; the 6.12 work of `fix/audit-p0`) |
 | [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) | Authoritative binary proofs, live measurements & boot invariants |
 | [`AGENTS.md`](AGENTS.md) | Contributor rules, MIPS32 ABI & recovery references |
 | [`docs/PRO_STACK_AND_DEPLOYMENT.md`](docs/PRO_STACK_AND_DEPLOYMENT.md) | `.ipk` SHA-256 inventory, post-flash steps & firmware builder |
@@ -210,15 +210,17 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 | [`docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda `0x40` header, `0xebb480e0` CRC, upload & config format |
 | [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md) | Prometheus, Grafana v4 JSON, Home Assistant YAML & `ntfy.sh` |
 | [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) | Open tasks & rules for agents working in parallel (own branches, draft PRs) |
+| [`docs/README.md`](docs/README.md) | Index of the documents; dated ones are in [`docs/history/`](docs/history/README.md) |
+| [`docs/ROADMAP-LINUX-6.12-STABILITY.md`](docs/ROADMAP-LINUX-6.12-STABILITY.md) | The objective: stability of the Linux 6.12 image; results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Current state, open milestones, decisions & what waits for the maintainer |
 | [`docs/DELIVERED.md`](docs/DELIVERED.md) | Archive of delivered work up to v4.2.0 |
 | [`docs/PACKAGE_MODERNIZATION_M6.md`](docs/PACKAGE_MODERNIZATION_M6.md) | Package modernization on the stock kernel: inventory, ABI map, web stack |
-| [`docs/KERNEL_FEASIBILITY_G1.md`](docs/KERNEL_FEASIBILITY_G1.md) | Linux 6.12 research: verdict, next steps, log |
-| [`docs/CONTROL_SURFACE_MAP.md`](docs/CONTROL_SURFACE_MAP.md) | Layer-by-layer map of the device, with links to the hardware and bootloader analyses |
+| [`docs/history/KERNEL_FEASIBILITY_G1.md`](docs/history/KERNEL_FEASIBILITY_G1.md) | Linux 6.12 research of 2026-12-15 (history): verdict, research log |
+| [`docs/history/CONTROL_SURFACE_MAP.md`](docs/history/CONTROL_SURFACE_MAP.md) | Layer-by-layer map of the device on 2026-12-15 (history), with links to the hardware and bootloader analyses |
 | [`docs/RECUPERATION_LAN1.md`](docs/RECUPERATION_LAN1.md) | Community guide (French): recovering an i29 through LAN1 with `tenda_restore.py`, step by step |
 | [`docs/UBOOT_RECOVERY_G2.md`](docs/UBOOT_RECOVERY_G2.md) | U-Boot's Tenda network recovery on LAN1: disassembly, protocol, emulation, sender tool |
 | [`docs/BENCH_RESULTS_2026-12-18.md`](docs/BENCH_RESULTS_2026-12-18.md) | Bench session of 2026-12-18: cables, LAN1, reset button, U-Boot handshake and rehearsal on the board |
-| [`docs/LOW_LEVEL_FEASIBILITY.md`](docs/LOW_LEVEL_FEASIBILITY.md) | `nl80211`, GSWIP `ioctl()`, `EIP-97` & platform limits |
+| [`docs/history/LOW_LEVEL_FEASIBILITY.md`](docs/history/LOW_LEVEL_FEASIBILITY.md) | `nl80211`, GSWIP `ioctl()`, `EIP-97` & platform limits, 2026-12-15 (history) |
 
 ---
 
@@ -227,7 +229,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 - **Strict compatibility:** **Hardware Version `V1.0` ONLY**, tested from official stock **`V1.0.0.8(1975)`**.
 - **Flashing precautions:** Always use wired Ethernet, stable power, and take a full `16 MiB` SPI backup (`mtd0`) before modifying `/overlay` or flashing custom images.
 - **Bootloader protection:** Web upgrades (`flash_upgradefw_ap`) never touch `uboot`, `ubootconfigA/B`, or `calibration`.
-- **Recovery paths:** no failsafe on the stock system (its start-up hook is disabled; the `reset` button held 8 s is a factory reset). Without the serial console, U-Boot's Tenda network listener on **LAN1** answers at power-on (handshake and full rehearsal proven 2026-12-18, write never tested: [above](#-network-recovery-through-lan1-u-boot-no-serial-console)). The other way back is the `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J1`, [pinout](docs/UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) with U-Boot TFTP (`update_kernel` / `update_rootfs`); no readable serial log yet (2026-12-18).
+- **Recovery paths:** no failsafe on the stock system (its start-up hook is disabled; the `reset` button held 8 s is a factory reset). Without the serial console, U-Boot's Tenda network listener on **LAN1** answers at power-on (handshake and full rehearsal proven 2026-12-18, write never tested: [above](#-network-recovery-through-lan1-u-boot-no-serial-console)). The other way back is the `3.3 V` UART serial (`ttyLTQ0`, `115200 8N1`, header `J1`, [pinout](docs/UART_AND_PORTS_2026-12-16.md#1-serial-port-j1)) with U-Boot TFTP (`update_kernel` / `update_rootfs`); the serial console works since 2026-12-20 (boot log and U-Boot prompt).
 
 ---
 

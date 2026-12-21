@@ -138,7 +138,7 @@ A start that fails is worth as much as one that works, if it says where. Each tr
 | 3. Without Wi-Fi and Ethernet | If it now starts: the Ethernet drivers. The console is enough to test flash, temperatures and watchdog |
 | 4. One processor core | If it now starts: the start of the other cores, or an interrupt sent to the wrong one |
 
-**The debug image**, `i29-ram-debug.bin` in the folder `debug/` of the same CI artifact ([K5, S4](FIRST_BOOT_ODDS_6.12.md)):
+**The debug image**, `i29-ram-debug.bin` in the folder `debug/` of the same CI artifact ([K5, S4](history/FIRST_BOOT_ODDS_6.12.md)):
 the same programs, a kernel that names its own functions in a crash report, reports a processor stuck for 20 s or a task
 blocked for 30 s with its stack, and keeps the console of the previous start. Copy it as `~/i29-tftp/i29-ram.bin` and
 type the same commands. Use it for any try that hangs or restarts without a readable reason:
@@ -211,7 +211,7 @@ cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input     # grx50
 | Expected | Proves |
 |---|---|
 | A shell | CPU, memory, timers, serial port |
-| `mtd` list with `firmware`, `kernel`, `rootfs`; `w25q128`; checksum `b73429de9a51…d32117` | The flash chip is read without an error, so a later installation is possible. Never worked in images older than [T37](DTS_REVIEW.md) |
+| `mtd` list with `firmware`, `kernel`, `rootfs`; `w25q128`; checksum `b73429de9a51…d32117` | The flash chip is read without an error, so a later installation is possible. Never worked in images older than [T37](history/DTS_REVIEW.md) |
 | `lan0` and `lan1`, `carrier` = 1 with a cable | Ethernet. The PHY firmware in the image is the i29's own, byte for byte |
 | `grx500` between 50 000 and 100 000 (stock: about 85 °C) | The temperature sensor of the processor |
 | `cal_wlan0.bin` present | Wi-Fi calibration read from the flash |

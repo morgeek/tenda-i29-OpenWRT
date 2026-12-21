@@ -1,6 +1,6 @@
 # The first steps of Linux 6.12, emulated from U-Boot's jump (K1, K2), DMA and command line (N3, K4)
 
-State: 2026-12-18. Tasks K1 and K2 of [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md). **Proven in an emulator only** (on 2026-12-18,
+State: 2026-12-18. Tasks K1 and K2 of [`FIRST_BOOT_ODDS_6.12.md`](history/FIRST_BOOT_ODDS_6.12.md). **Proven in an emulator only** (on 2026-12-18,
 before the first start on the i29 of 2026-12-20, recorded in [HW_FINDINGS §16](HW_FINDINGS_2026-12-20.md)). The emulator stays the check of each new image in CI. K2 is read in Tenda's U-Boot (`dumps/2026-12-14/uboot_full.dis`), in Tenda's
 4.9 kernel (factory image, read on the PC, nothing copied into Git) and in the port's 6.12 source.
 

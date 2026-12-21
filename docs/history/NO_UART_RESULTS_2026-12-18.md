@@ -64,7 +64,7 @@ need the bit.
   one `dev=1` port; `GSW_MULTICAST_TABLE_ENTRY_READ` on both (code 254, dmesg: "IGMP snoop is not enabled");
   `ethtool eth0_0` (code 75) and `ethtool -a eth0_0` (code 76). No other Ethernet line in `dmesg`.
 - debugfs `pinmux-pins`, `gpio` and `clk_summary` were read: they are in the fixture, to compare with the pins and
-  clocks of the 6.12 device tree ([`DTS_REVIEW.md`](../DTS_REVIEW.md)).
+  clocks of the 6.12 device tree ([`DTS_REVIEW.md`](DTS_REVIEW.md)).
 
 ## Test 7: identification registers (K1, K2, K4)
 
@@ -92,7 +92,7 @@ the SoC code) depends on one IOCU or on the chip id's low bits.
 - Test 4 (`i29-install check`): put the CI artifact, `FACTORY.bin` and `UNLOCKED.bin` on the Mac first
   ([preparation](../FIRST_FLASH_6.12.md#3-prepare-the-files-the-day-before)).
 - Tests 3 and 5 need hands and a cable on LAN1: weekend bench.
-- N7 status in [`FIRST_BOOT_ODDS_6.12.md`](../FIRST_BOOT_ODDS_6.12.md) and T46 in the task board can be marked done by
+- N7 status in [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) and T46 in the task board can be marked done by
   the lead.
 
 ## What the lead did with these results (2026-12-18)

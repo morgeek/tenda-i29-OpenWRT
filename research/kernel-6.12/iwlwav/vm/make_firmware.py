@@ -8,7 +8,7 @@
 - PSD.bin (platform data of the chip), synthetic: one platform block for chip 0x0910 and the board of the synthetic calibration file (tests/test_wav600_cal_check.py,
 type 0x61, revision 'E'), with the single fields the drivers read, and the two tables plan B cannot do without: power
 limits per region and channel (made-up values: the simulated chip has no radio), and the antennas of each band, two per
-radio as on the i29 (0x05 for 2.4 GHz, 0x0A for 5 GHz, docs/FIRST_BOOT_ODDS_6.12.md W4): without it plan B gives each
+radio as on the i29 (0x05 for 2.4 GHz, 0x0A for 5 GHz, docs/history/FIRST_BOOT_ODDS_6.12.md W4): without it plan B gives each
 radio the four antennas of the card, a configuration of this chip it refuses. Little-endian words, as the drivers expect.
 
     python3 make_firmware.py <folder>

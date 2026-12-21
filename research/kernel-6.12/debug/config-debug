@@ -1,4 +1,4 @@
-# Debug RAM test image (K5, S4 of docs/FIRST_BOOT_ODDS_6.12.md): these options on top of the main kernel's .config.
+# Debug RAM test image (K5, S4 of docs/history/FIRST_BOOT_ODDS_6.12.md): these options on top of the main kernel's .config.
 # Only for a trial from RAM; never in an image for the flash (no 2 MiB limit here).
 
 # Function names in the kernel's own crash reports and stack dumps

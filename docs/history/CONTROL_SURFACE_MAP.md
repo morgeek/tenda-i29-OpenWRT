@@ -1,6 +1,6 @@
 # Control Surface Map — what is still outside our control on the Tenda i29 V1.0
 
-> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Layer-by-layer control map of 2026-12-15; several statuses (U-Boot handshake, 6.12, UART) have since moved. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
 
 Goal stated by the maintainer (2026-12-14): **total control of the device**, from the first
 instruction fetched out of SPI NOR to the last radio frame. This document maps every layer of the
@@ -8,11 +8,11 @@ i29, says how far the project already reaches into it, and lists the **unexplore
 first, read-only step for each. The status table is the one of 2026-12-15 (since then: serial console working, 6.12 installed behind the boot guard, see the banner above and the cells marked *2026-12-21*); §2 is the original plan, and
 the results obtained since are in §5.
 
-Base: `fix/audit-p0` @ `8f6a3bc`. Sources: [`VERIFIED_FACTS.md`](../VERIFIED_FACTS.md),
-[`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md),
-[`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md),
-[`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md),
-[`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md), [`ROADMAP.md`](ROADMAP.md).
+Base: `fix/audit-p0` @ `8f6a3bc`. Sources: [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md),
+[`HARDWARE_AND_ARCHITECTURE.md`](../HARDWARE_AND_ARCHITECTURE.md),
+[`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../FLASH_LAYOUT_AND_UBOOT_NOTES.md),
+[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md), [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md),
+[`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md), [`ROADMAP.md`](../ROADMAP.md).
 
 ---
 
@@ -69,7 +69,7 @@ stated) → risk**.
 
 ### A2 — U-Boot environment from Linux: network boot with automatic fallback (L4) · **closed, impossible**
 
-> **Closed 2026-12-15:** U-Boot takes only `ethaddr` from the flash environment ([`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md)). The text below is the original idea.
+> **Closed 2026-12-15:** U-Boot takes only `ethaddr` from the flash environment ([`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md)). The text below is the original idea.
 
 - **Why:** `bootcmd=run flash_flash` and `bootdelay=5` live in `mtd2`. U-Boot has `tftpboot`,
   `bootm` and env commands. A `bootcmd` such as
@@ -100,7 +100,7 @@ stated) → risk**.
   photo of the DRAM chips.
 - **Risk:** none for the reading. Changing `mem=` needs A2.
 - **Result 2026-12-16:** closed. The board has **128 MiB**: physical addresses above `0x27FFFFFF` alias the
-  first 128 MiB (see [`LIVE_READONLY_2026-12-16.md`](history/LIVE_READONLY_2026-12-16.md)). `mem=128M@512M` already gives
+  first 128 MiB (see [`LIVE_READONLY_2026-12-16.md`](LIVE_READONLY_2026-12-16.md)). `mem=128M@512M` already gives
   Linux all the RAM; there is nothing to gain here.
 
 ### A4 — Secure boot and the SoC root of trust (L1/L2) · priority 2
@@ -266,7 +266,7 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
   with both copies in `mtd2` (`0x0` and `0x2000`), boolean flags (new copy `1`, old copy `0`).
   The earlier proposal of "copy B = `mtd3`, flag `0x13`" would have been ignored by U-Boot. Both
   copies share one 64 KiB erase block, so prerequisite A1 (SPI backup) still applies. Procedure:
-  [`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md).
+  [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
 
 ### A3 — RAM ✔ measured: 128 MiB
 
@@ -297,7 +297,7 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 
 ### A7 / A8 / A10 — Hardware inventory
 
-- **Correction (boot log, [`HARDWARE_MAP.md`](HARDWARE_MAP.md)): one dual-band WAV600 in dual PCI
+- **Correction (boot log, [`HARDWARE_MAP.md`](../HARDWARE_MAP.md)): one dual-band WAV600 in dual PCI
   mode.** The second `09d0` endpoint is its second link, not a second chip.
 - **Two WAV600 PCIe endpoints, `8086:09d0`**, one per PCIe port (this answers the open "PCI ID" question of
   `KERNEL_FEASIBILITY_G1.md` step 6; `09d0` is the ID the 6.12 `wave600_wifi` driver knows, the

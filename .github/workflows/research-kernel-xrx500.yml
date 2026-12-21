@@ -5,7 +5,7 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 # keeps Wi-Fi 6 (wave600_wifi) and hardware NAT offload (GRX500 PAE via nf_flow_table, the engine
 # the stock PPA drives) fits the i29's 2 MiB kernel partition (mtd5).
 #
-# Research only: nothing here is shipped or flashed. See docs/KERNEL_FEASIBILITY_G1.md.
+# Research only: nothing here is shipped or flashed. See docs/history/KERNEL_FEASIBILITY_G1.md.
 # Run 1 (stock AX50 config, 2026-12-14): kernel.bin 3,249,843 B = 155 % of 2 MiB.
 # Run 2 (49393310210, i29 trim on the AX50 device): gate passed; sizes in the step summary only.
 # Run 3: builds the research Device/tenda_i29 (research/kernel-6.12/) instead of the AX50, i.e. the
@@ -218,7 +218,7 @@ jobs:
         run: |
           L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
           python3 i29/research/kernel-6.12/soc/test_grx500_spi.py "$L"
-          python3 i29/research/kernel-6.12/soc/check_extable.py "$L/vmlinux" "$(ls -d "$PWD"/port/staging_dir/toolchain-*/bin)/mips-openwrt-linux-musl-"   # docs/PORT_COMPARISON_6.18.md
+          python3 i29/research/kernel-6.12/soc/check_extable.py "$L/vmlinux" "$(ls -d "$PWD"/port/staging_dir/toolchain-*/bin)/mips-openwrt-linux-musl-"   # docs/history/PORT_COMPARISON_6.18.md
           grep -q ' grx500_ssc_isr$' "$L/System.map" || { echo "::error::the kernel does not contain the i29's flash driver"; exit 1; }
 
       - name: Measure the kernel against the i29 2 MiB partition
@@ -482,7 +482,7 @@ jobs:
 
       - name: Gate - both Wi-Fi drivers on a simulated i29 chip, whole system (four networks joined, no fault)
         run: |
-          # T43, docs/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
+          # T43, docs/history/WIFI_DRIVERS_VM_2026-12-18.md. No file of Tenda nor of MaxLinear: dummy firmware, synthetic PSD.bin
           # and calibration (vm/make_firmware.py). The root is this image's; the kernel is the same 6.12 for malta.
           pk="ninja-build libglib2.0-dev libpixman-1-dev libfdt-dev python3-venv pkg-config cpio"
           sudo apt-get install -y -qq --no-install-recommends $pk || { sleep 60; sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends $pk; }

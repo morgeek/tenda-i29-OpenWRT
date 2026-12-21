@@ -1,6 +1,6 @@
 # Our port, compared with two others on the same chip
 
-> **History (2026-12-21):** Comparison of our 6.12 port with two others, 2026-12-17, before any boot; 6.12 has since run on the board. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** Comparison of our 6.12 port with two others, 2026-12-17, before any boot; 6.12 has since run on the board. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
 
 Task T40, 2026-12-17, by the lead. The question: what did others have to repair on a real GRX350, and do we have the same fault?
 
@@ -15,15 +15,15 @@ Task T40, 2026-12-17, by the lead. The question: what did others have to repair 
 
 ## 1. Faults we had, now fixed
 
-They come from the memory layout of this chip (EVA: the kernel and the programs use different instructions to reach memory). The corrections are those of the FRITZ!Box port, under its author's name, in [`soc/`](../research/kernel-6.12/soc).
+They come from the memory layout of this chip (EVA: the kernel and the programs use different instructions to reach memory). The corrections are those of the FRITZ!Box port, under its author's name, in [`soc/`](../../research/kernel-6.12/soc).
 
 | Fault | What would have happened on the i29 | Patch |
 |---|---|---|
-| **The kernel cannot read its own code to repair an unaligned access** that falls just after a branch | The kernel stops. Network and Wi-Fi drivers do such accesses, so it would look like a random crash under traffic. **Captured by its author on a GRX350** | [`992`](../research/kernel-6.12/soc/992-mips-branch-read-kernel-instruction-under-eva.patch) |
-| Reading 8 bytes or more of kernel memory "safely" uses the instructions meant for programs | Crash while reading memory for a diagnosis, such as `/dev/mem` | [`993`](../research/kernel-6.12/soc/993-mips-asm-eva-kernel-doubleword-access.patch) |
-| Some accesses to a program's memory are watched at the wrong instruction | A program that fails with a bad stack stops the whole router instead of being killed. **Seen in our own compiled kernel: 16 places**, in the delivery of signals | [`994`](../research/kernel-6.12/soc/994-mips-uaccess-eva-offset.patch) |
+| **The kernel cannot read its own code to repair an unaligned access** that falls just after a branch | The kernel stops. Network and Wi-Fi drivers do such accesses, so it would look like a random crash under traffic. **Captured by its author on a GRX350** | [`992`](../../research/kernel-6.12/soc/992-mips-branch-read-kernel-instruction-under-eva.patch) |
+| Reading 8 bytes or more of kernel memory "safely" uses the instructions meant for programs | Crash while reading memory for a diagnosis, such as `/dev/mem` | [`993`](../../research/kernel-6.12/soc/993-mips-asm-eva-kernel-doubleword-access.patch) |
+| Some accesses to a program's memory are watched at the wrong instruction | A program that fails with a bad stack stops the whole router instead of being killed. **Seen in our own compiled kernel: 16 places**, in the delivery of signals | [`994`](../../research/kernel-6.12/soc/994-mips-uaccess-eva-offset.patch) |
 
-[`check_extable.py`](../research/kernel-6.12/soc/check_extable.py) counts those places in a compiled kernel. The CI runs it.
+[`check_extable.py`](../../research/kernel-6.12/soc/check_extable.py) counts those places in a compiled kernel. The CI runs it.
 
 ## 2. Checked, nothing to change
 

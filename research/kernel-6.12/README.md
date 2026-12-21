@@ -13,7 +13,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
 | node | source | confidence |
 |---|---|---|
 | model / compatible `tenda,i29` | task, AX50 pattern | high |
-| memory 128 MiB @ 0x20000000 | stock cmdline `mem=128M@512M` | high (size); 224 MiB untested |
+| memory 128 MiB @ 0x20000000 | stock cmdline `mem=128M@512M` | high (size); 224 MiB ruled out |
 | chosen stdout serial0 115200 | stock cmdline ttyLTQ0 | high |
 | leds green gpio1 3, red gpio1 4 (active low) | stock `gpioled` | high (pins), medium (colour/role naming) |
 | reset key gpio1 2 active low, KEY_RESTART | stock `gpio-keys-polled` (0x198) | high |
@@ -29,7 +29,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
 
 ## Open points
 
-1. **SPI controller: corrected 2026-12-17** ([`docs/DTS_REVIEW.md`](../../docs/DTS_REVIEW.md)). `lantiq,xrx100-spi` and the default `base-cs = 1`, chosen on paper on 2026-12-15, could not read the flash:
+1. **SPI controller: corrected 2026-12-17** ([`docs/history/DTS_REVIEW.md`](../../docs/history/DTS_REVIEW.md)). `lantiq,xrx100-spi` and the default `base-cs = 1`, chosen on paper on 2026-12-15, could not read the flash:
    wrong interrupt register, wrong chip select.
    - **Compatible:** `lantiq,grx500-spi`, added to the kernel's driver by [`soc/991-i29-grx500-spi.patch`](soc/991-i29-grx500-spi.patch), tested by [`soc/test_grx500_spi.py`](soc/test_grx500_spi.py) against a model.
    - **Clocks:** no `clocks` property is needed. `arch/mips/lantiq/grx500/sysctrl.c` registers a
@@ -37,7 +37,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
      `clk_get_fpi()`, exported by `grx500/clk.c`.
    - **Chip select:** `base-cs = <0>`, so that `reg = <1>` drives output 1, as Tenda's kernel and U-Boot do.
    - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
-   - Still to prove on hardware: all of it.
+   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20 (`sysupgrade` through the guard: not yet).
 2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
@@ -45,14 +45,14 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
 3. **Switch port map.** Only two sockets: port 1 (R, uplink, `wan`) and port 5 (L, PoE-in, `lan`).
    Ports 2-4 removed. Unknown whether the grx500 DSA/datapath drivers need all ports or the DQM/EQM route
    tables adjusted; possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
-   AX50 (`rgmii`) is a guess. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
+   AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
    vs the dtsi `lantiq/phy11g_ip_BE.bin`).
 4. **PCIe resets.** Pins taken from stock, polarity ACTIVE_LOW as stock `reset-gpios` flag 1. The AX50
    port uses the same pins so the driver semantic matches; dual-PCI WAVE600 needs both RCs probed in
    the right order and the `wave600` driver to accept one chip on two RCs (not checked).
 5. **Reserved memory.** CBM pools copied from AX50 (18 MiB + 8 MiB, dynamic placement). Stock boot log shows
    CBM at 0x25c00000 / 0x26e00000, inside 128 MiB, consistent. Wi-Fi/MPE reservations not modelled.
-   Stock DT says 480 MiB, U-Boot says 224 MiB, kernel cmdline 128 MiB; real DRAM size unknown.
+   Stock DT says 480 MiB, U-Boot says 224 MiB, kernel cmdline 128 MiB; the real size is 128 MiB (address wrap test, 2026-12-16; [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md)).
 6. **Flash layout.** Task text said rootfs to end of flash; the stock cmdline shows rootfs 12 MiB at
    0x300000 and a 1 MiB `res` at 0xF00000, so the draft keeps `res` read-only. U-Boot reads exactly 2 MiB
    at 0x100000, so the OpenWrt uImage (lzma) must be <= 2 MiB; with `denx,uimage` mtdsplit the rootfs then
@@ -155,7 +155,7 @@ answer with the plugin's. The settings of /pro/ are translated for 25.12 and che
 programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
 ([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). **Not in it yet:** the LED meanings of the stock image (the LEDs keep their stock names).
 
-[`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
+[`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/history/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
 | File | Role |
 |---|---|

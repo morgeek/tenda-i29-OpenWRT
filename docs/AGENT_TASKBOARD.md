@@ -95,15 +95,15 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T25 | Run `tools/wav600_cal_check` on the i29's own calibration file | research | S (5 min) | **done** (2026-12-17): `RESULT: PASS`, both drivers keep the same values ([report](history/RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
 | T28 | `i29prod` on Linux 6.12 | i29prod | L | **done** (lead, 2026-12-17): `i29prod` 2.8.0, in the 6.12 image. Tested on an OpenWrt 25.12 user space, not on the i29 |
 | T29 | Band steering on 6.12 | 6.12 / rpcd | M | **done** (lead, 2026-12-17): `usteer` with a fix, [`STEERING_6.12.md`](STEERING_6.12.md). Simulated radios only, not the i29 |
-| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
+| T30 | The 14 Config Guard methods on 6.12 | rpcd | L | **done** (lead, 2026-12-17), see [`FEATURE_PORT_INVENTORY.md`](history/FEATURE_PORT_INVENTORY.md#settings-behind-the-config-guard-t30-2026-12-17). Not on the i29 |
 | T31 | IPv6 gap of the SSH and web rules on the stock image | security | M | **done** 2026-12-17 and checked on the i29, merged (PR #29). Measured on the i29 on 2026-12-17: only SSH answers over IPv6, `uhttpd` does not ([report](history/RAM_TESTS_2026-12-17.md#b-t31-ipv6)) |
 | T32 | Local step that puts the i29's own `gen6b` Wi-Fi firmware into the 6.12 image | 6.12 build | M | **done** (lead, 2026-12-17): `tools/i29_wifi_fw.py`. Not run on the i29 |
 | T33 | `tests/test_ram_trial.py` fails once on macOS | tests | S | **done** (2026-12-17): padding of BSD `wc`, 12 of 12 on macOS ([report](history/RAM_TESTS_2026-12-17.md#a-on-the-mac)) |
-| T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](DTS_REVIEW.md). Two faults found on the flash controller, fixed |
+| T37 | Second reading of `grx500_tenda_i29.dts` against Tenda's device tree | 6.12 | M | **done 2026-12-17** by the lead: [`DTS_REVIEW.md`](history/DTS_REVIEW.md). Two faults found on the flash controller, fixed |
 | T38 | What Tenda's Wi-Fi driver and PCIe look like when they work | 6.12 / device | S | **done** 2026-12-17 by the agent at the router, merged (PR #31) |
 | T39 | Plan B for the Wi-Fi: the manufacturer's published driver on 6.12 | 6.12 | M | **done 2026-12-17** by the lead: [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md). Feasible; a current version exists |
-| T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md). Three faults fixed |
-| T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](WIFI_DRIVERS_VM_2026-12-18.md)) |
+| T40 | Compare our port with the Linux 6.18 one that runs on a real GRX350 | 6.12 | M | **done 2026-12-17** by the lead: [`PORT_COMPARISON_6.18.md`](history/PORT_COMPARISON_6.18.md). Three faults fixed |
+| T41 | Build MaxLinear's 2025 driver against our 6.12 kernel | 6.12 | M | **done 2026-12-18** by the lead: builds, CI makes its modules, runs on a simulated chip with both drivers ([results](history/WIFI_DRIVERS_VM_2026-12-18.md)) |
 | T43 | The simulated Wi-Fi chip in CI: both drivers, whole system, same scenario | 6.12 / CI | M | **done** (lead, 2026-12-18): scripts in `research/kernel-6.12/iwlwav/vm/`, both drivers pass with synthetic files, green in CI on `d7c9bd1`, now a blocking step of the Research CI; the chip also checks the start sequence (W1): [below](#t43--the-simulated-wi-fi-chip-in-ci) |
 | T44 | CPU frequency on 6.12 (plan C0): driver, profiles, thermal limit | 6.12 | M | **done off-board** (lead, 2026-12-18): [C0](FEATURES_6.12_PLAN.md#c0-cpu-frequency-scaling-keep-it-on-612). Proof on the i29: bench §5.3 (read-only), then from RAM 🔌 |
 | T42 | Corrections of `wave600_wifi` made by NexeliaWRT | 6.12 | S | **done** (lead, 2026-12-18): table in [`WAV600_GEN6B_STUDY.md` §10](WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18), patch 0005, one risk to check on the first Wi-Fi start |
@@ -116,7 +116,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T51 | S6: the bench sheet in French for the first RAM start | docs | S | **done** (lead, 2026-12-18): [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_SERIE.md); `tests/test_bench_sheet.py` keeps its commands equal to the emulated ones |
 | T52 | Temperature sensor channel; N5 addresses the Mac always finds | 6.12 | S | **done off-board** (lead, 2026-12-18): channel 0 as Tenda's `ltq_grx500_get_temp` ([why](history/NO_UART_RESULTS_2026-12-18.md#what-the-lead-did-with-these-results-2026-12-18)); rescue `net.sh`; RAM and main images by the hotplug script `30-i29-addresses` (2026-12-19; a netifd alias had broken plan B, see `HANDOFF_2026-12-18.md`) |
 | T54 | K6: a second kernel ready to try from RAM (FRITZ!Box 6.18 port) | 6.12 / CI | M | **done off-board** (lead, 2026-12-19): `research/kernel-6.12/k6/`, CI step, [`K6_SECOND_KERNEL.md`](K6_SECOND_KERNEL.md) |
-| T53 | LEDs and health alert on 6.12 as on main (rules, "find me", night, checks, webhook) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-off-board-2026-12-18), `tests/test_health612.py` |
+| T53 | LEDs and health alert on 6.12 as on main (rules, "find me", night, checks, webhook) | 6.12 | S | **done off-board** (lead, 2026-12-18): [L1](FEATURES_6.12_PLAN.md#l1-the-leds-as-on-main-done-2026-12-18-leds-checked-on-the-board-hwf-18), `tests/test_health612.py` |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
@@ -181,7 +181,7 @@ Update the live measurements (i29prod 2.6.0, hardened binaries, server-side 2FA,
 
 ### T43 — The simulated Wi-Fi chip in CI
 
-**Goal:** make the runs of [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) a job of the Research workflow, after the image build: QEMU 8.2 with
+**Goal:** make the runs of [`WIFI_DRIVERS_VM_2026-12-18.md`](history/WIFI_DRIVERS_VM_2026-12-18.md) a job of the Research workflow, after the image build: QEMU 8.2 with
 `research/kernel-6.12/iwlwav/vm/wave600b.c`, the Malta test kernel, both drivers, the root of the RAM image, the scenario of the README (§ "The virtual machine, by hand").
 **Deliver:** the job and its script; it fails on any `BAD` in `wave.log`, any kernel warning, or fewer than 4 networks joined, for each driver. No vendor file:
 dummy firmware with the right names; `PSD.bin` and `ProgModel` are not needed if the job skips the antenna tables (say how).
@@ -202,7 +202,7 @@ Their details, kept for the record; the outcome is in the table of §3.
 
 
 ### T28 — `i29prod` on Linux 6.12
-- **Why:** the daemon reads `/proc/net/mtlk`, `/proc/ppa`, `/dev/switch_api` and the stock thermal sensors ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md), `i29prod` table). None of them exists on 6.12.
+- **Why:** the daemon reads `/proc/net/mtlk`, `/proc/ppa`, `/dev/switch_api` and the stock thermal sensors ([`FEATURE_PORT_INVENTORY.md`](history/FEATURE_PORT_INVENTORY.md), `i29prod` table). None of them exists on 6.12.
 - **Do:** detect the platform at start-up as `rpcd/i29pro` does in PR #22, and read instead: nl80211 for radios and stations, `/sys/class/net/lan0|lan1` (DSA) and `ethtool -S` counters for ports, `hwmon` (`grx500`, `wave600`) for temperatures, nftables flow offload state for the offload counters (report "unknown" where 6.12 has no counter). Keep the JSON fields `/pro/` reads, including `ports[].flaps` of PR #19. The stock code path must not change.
 - **Scope:** `src/i29prod/`, `src/i29prod/test_stubs/`, `tests/`. **DoD:** C unit tests under ASan/UBSan with fixtures for both platforms; MIPS build green in CI.
 
@@ -230,7 +230,7 @@ Their details, kept for the record; the outcome is in the table of §3.
 
 **Goal:** find the wrong number before the board does. Someone who did not write [`grx500_tenda_i29.dts`](../research/kernel-6.12/grx500_tenda_i29.dts) compares it, node by node, with Tenda's ([`dumps/2026-12-14/i29.dtb`](../dumps/README.md), decompile it with `dtc`) and with `grx500.dtsi` and the AX50 file of the port
 (`mordesku/openwrt-tp-link-ax50`, commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)). For each of: serial port, timers, interrupt controller, the 8 and 7 interrupt offsets, SPI and its chip select, GPIO banks, resets, the two PCIe links, switch ports and PHY addresses, reserved memory: the value here, the value at
-Tenda, same or not, why. **Deliver** a table in `docs/DTS_REVIEW.md`, and nothing changed in the `.dts`: propose. Say what you could not decide. No router, no simulation counts as proof.
+Tenda, same or not, why. **Deliver** a table in `docs/history/DTS_REVIEW.md`, and nothing changed in the `.dts`: propose. Say what you could not decide. No router, no simulation counts as proof.
 
 ### T38 — Tenda's Wi-Fi when it works 🔌 read-only
 
@@ -245,8 +245,8 @@ interfaces of the vendor kernel, `hostapd` changes), whether it can run without 
 ### T40 — Our port against the one that runs on a GRX350
 
 **Goal:** find what a working port does and ours does not, before the first start. Compare [`grische/linux`, branch `intel-mips-xrx500-v6.18`](https://github.com/grische/linux/tree/intel-mips-xrx500-v6.18) (device trees `xrx500.dtsi` and `seale_avm_fritz7560.dts`, `arch/mips/intel-mips`, PCIe, `mips-gic`, watchdog, Ethernet) with the port we use
-(commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)) and [`DTS_REVIEW.md`](DTS_REVIEW.md). Look first at its fixes about start-up: processors started through the firmware mailbox, interrupts owned by the firmware, memory seen without cache, EVA. For each: do we have the fault, yes, no, or cannot say.
-**Deliver** `docs/PORT_COMPARISON_6.18.md` with the list, the worst first. Propose changes, make none.
+(commit in [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml)) and [`DTS_REVIEW.md`](history/DTS_REVIEW.md). Look first at its fixes about start-up: processors started through the firmware mailbox, interrupts owned by the firmware, memory seen without cache, EVA. For each: do we have the fault, yes, no, or cannot say.
+**Deliver** `docs/history/PORT_COMPARISON_6.18.md` with the list, the worst first. Propose changes, make none.
 
 ### T41 — MaxLinear's driver against our kernel
 

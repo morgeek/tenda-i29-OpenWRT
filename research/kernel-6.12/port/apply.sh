@@ -16,7 +16,7 @@ lantiq=$port/target/linux/lantiq
 bf=$lantiq/xrx500/base-files
 fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 
-# K7 (docs/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one every test of this repository ran on. Linux d1cb143
+# K7 (docs/history/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one every test of this repository ran on. Linux d1cb143
 # ("irqchip/mips-gic: Prevent indirect access to clusters without CPU cores"), in later kernels, leaves the CPU timer's
 # interrupt masked on a single-cluster chip like the GRX350: the start then hangs in calibrate_delay, with no message
 # (fixed by e7ea0d988 in the FRITZ!Box port). A newer 6.12 needs that fix, or a check that irq-mips-gic.c has no
@@ -82,7 +82,7 @@ cp "$k/soc/996-i29-grx500-console-clock.patch" "$lantiq/patches-6.12/"
 # SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
 cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
 
-# Faults of Linux itself with the memory layout of this chip (EVA), found by others on a GRX350 (docs/PORT_COMPARISON_6.18.md)
+# Faults of Linux itself with the memory layout of this chip (EVA), found by others on a GRX350 (docs/history/PORT_COMPARISON_6.18.md)
 cp "$k"/soc/99[234]-mips-*.patch "$lantiq/patches-6.12/"
 
 # Network. The i29 stays an access point (maintainer, 2026-12-16): no wan and no firewall zone that refuses SSH.

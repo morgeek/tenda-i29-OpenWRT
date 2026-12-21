@@ -7,11 +7,11 @@ goals:
 1. **Nothing can be lost.** Verify the dump is complete and consistent, inventory every piece of
    per-device data, and write a restore matrix (which region can be rewritten by which path).
 2. **Answer the questions that only the dump can settle** for the Linux 6.12 port (Wi-Fi 6 +
-   PAE offload): see [`KERNEL_FEASIBILITY_G1.md`](../KERNEL_FEASIBILITY_G1.md). Q1–Q4 are already answered (§4).
+   PAE offload): see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md). Q1–Q4 are already answered (§4).
 
 Read first: [`AGENTS.md`](../../AGENTS.md), [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md),
 [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](../FLASH_LAYOUT_AND_UBOOT_NOTES.md), [`HARDWARE_MAP.md`](../HARDWARE_MAP.md),
-[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md), [`CONTROL_SURFACE_MAP.md`](../CONTROL_SURFACE_MAP.md) §5.
+[`UBOOT_RECOVERY_G2.md`](../UBOOT_RECOVERY_G2.md), [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5.
 
 ---
 
@@ -121,7 +121,7 @@ Each answer needs **evidence** (offset, disassembly address, string, or command 
 
 | # | Question | Where to look |
 |---|---|---|
-| Q1 | **Answered.** `flash_flash` is a fixed 2 MiB `sf read` from `0x100000`; a larger kernel is truncated. Only confirm the value. | [`KERNEL_FEASIBILITY_G1.md`](../KERNEL_FEASIBILITY_G1.md) |
+| Q1 | **Answered.** `flash_flash` is a fixed 2 MiB `sf read` from `0x100000`; a larger kernel is truncated. Only confirm the value. | [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md) |
 | Q2 | **Answered.** Chip `0x0910` = B0 = `gen6b`, 8.4.2 firmware interface. | [`WAV600_GEN6B_STUDY.md`](../WAV600_GEN6B_STUDY.md) §2, §6 |
 | Q3 | **Answered.** Yes: `PSD.bin` has the block `0x0910` / `0x61` / `E` (67 rows). | `KERNEL_FEASIBILITY_G1.md`, "`PSD.bin` check" |
 | Q4 | **Answered** (medium confidence). `.scd` files are logger databases, never loaded; the checksum is a shared-header fingerprint. | `WAV600_GEN6B_STUDY.md` Q3 |

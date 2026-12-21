@@ -93,7 +93,7 @@ BusyBox guard, the library symlink case, and that no file outside the RAM direct
 
 ## 4. Track B — hardware control: from ~80 % to ~95 %
 
-**Action 1, SPI backup with the Raspberry Pi** ([`CONTROL_SURFACE_MAP.md`](../CONTROL_SURFACE_MAP.md) axis A1):
+**Action 1, SPI backup with the Raspberry Pi** ([`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) axis A1):
 
 1. Open the case, photograph the flash chip marking (W25Q128 expected, SOIC-8 or WSON-8). WSON-8 cannot take a clip: stop there.
 2. Wire the clip to the Pi's SPI0 (3.3 V logic): CS → GPIO 8 (pin 24), MISO/DO → GPIO 9 (pin 21), MOSI/DI → GPIO 10 (pin 19),
@@ -130,7 +130,7 @@ The track fails today for want of a **first boot**, not of code. The ordered unl
    5. one SSID on one band, then both bands;
    6. multi-SSID, then the PAE NAT offload, compared with the stock PPA.
 4. **Off-device now (action 6):** the 22 back-end methods with their own dependency
-   ([`FEATURE_PORT_INVENTORY.md`](../FEATURE_PORT_INVENTORY.md)), the Config Guard helper, then the Wi-Fi gaps of the
+   ([`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md)), the Config Guard helper, then the Wi-Fi gaps of the
    [driver README](../../research/kernel-6.12/wave600-gen6b/README.md) (clients per radio, channel switch, country change).
 
 ## 6. What would lower the odds

@@ -1,6 +1,6 @@
 # K6: a second kernel, ready to try from RAM
 
-Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29, and it was not needed:** our 6.12 kernel started on 2026-12-20. Kept ready, built by each Research CI run.
+Task K6 of [`FIRST_BOOT_ODDS_6.12.md`](history/FIRST_BOOT_ODDS_6.12.md), 2026-12-19, by the lead. **Nothing of it has run on the i29, and it was not needed:** our 6.12 kernel started on 2026-12-20. Kept ready, built by each Research CI run.
 Proven in emulators only: the real U-Boot, then the kernel's first instructions to `calibrate_delay`.
 
 ## What it is for
@@ -13,7 +13,7 @@ says in two minutes whether the fault is in our port or in what both assume. Wit
 
 | | |
 |---|---|
-| Kernel | [`grische/linux`, `intel-mips-xrx500-v6.18`](https://github.com/grische/linux/tree/intel-mips-xrx500-v6.18) at `821da2d9f` (Linux 6.18.64), which its author runs on a FRITZ!Box 7560 (GRX350, as the i29). Written apart from our port ([`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md)) |
+| Kernel | [`grische/linux`, `intel-mips-xrx500-v6.18`](https://github.com/grische/linux/tree/intel-mips-xrx500-v6.18) at `821da2d9f` (Linux 6.18.64), which its author runs on a FRITZ!Box 7560 (GRX350, as the i29). Written apart from our port ([`PORT_COMPARISON_6.18.md`](history/PORT_COMPARISON_6.18.md)) |
 | Device tree | [`research/kernel-6.12/k6/tenda_i29.dts`](../research/kernel-6.12/k6/tenda_i29.dts): the i29's, in that port's names. Console, the two LEDs, the reset button, LAN1 |
 | Configuration | the port's `grx500_defconfig` plus [`config-k6`](../research/kernel-6.12/k6/config-k6) |
 | Programs | those of our rescue system (BusyBox, Dropbear, `init`, `net.sh`): a shell on the console, SSH at `192.168.2.1`, `169.254.29.29`, `fe80::29` |

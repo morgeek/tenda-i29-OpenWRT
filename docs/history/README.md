@@ -20,3 +20,10 @@ for the 6.12 system on the board [`../HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS
 | [`HOSTAPD_IPV6_2026-12-17.md`](HOSTAPD_IPV6_2026-12-17.md) | `hostapd` with the new `libnl` and the IPv6 rules, on Tenda's 4.9 system |
 | [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md) | The brief of task T22; its result is [`../FULL_DUMP_ANALYSIS.md`](../FULL_DUMP_ANALYSIS.md) |
 | [`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md), [`BOOTLOG_2026-12-14.md`](BOOTLOG_2026-12-14.md) | First inventory and boot log of Tenda's system; the raw data is in [`../raw/2026-12-14/`](../raw/2026-12-14/README.md), the synthesis in [`../HARDWARE_MAP.md`](../HARDWARE_MAP.md) |
+| [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) | The work list for the first start (K1-K7, S1-S6, N1-N7); the start happened on 2026-12-20. Scripts still name its tasks |
+| [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md), [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md) | The feasibility studies of 2026-12-15, with the research log of gate G1 |
+| [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) | What was under our control, layer by layer, on 2026-12-15 (cells updated 2026-12-21) |
+| [`DTS_REVIEW.md`](DTS_REVIEW.md) | Task T37: our device tree against Tenda's (two flash controller faults found and fixed) |
+| [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md) | Task T40: our port against the FRITZ!Box 6.18 one (three Linux faults fixed; the offload warning still holds) |
+| [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) | Tasks T41/T43: both Wi-Fi drivers on a simulated chip, 2026-12-17/18 (the CI still runs it) |
+| [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md) | What `main` did that depended on Tenda's system, and how it was ported; feature status now in [`../FEATURES_6.12_PLAN.md`](../FEATURES_6.12_PLAN.md) |

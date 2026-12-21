@@ -186,7 +186,7 @@ No mismatch in any comparison.
 | Track | Meaning |
 |---|---|
 | A | No RAM to gain: the stock `mem=128M@512M` already gives everything |
-| B | Axis A3 of [`CONTROL_SURFACE_MAP.md`](../CONTROL_SURFACE_MAP.md) is closed. `mem=224M` would make Linux use the same RAM twice and corrupt it |
+| B | Axis A3 of [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) is closed. `mem=224M` would make Linux use the same RAM twice and corrupt it |
 | C | Memory node `0x20000000` + `0x08000000`. The 6.12 image, its Wi-Fi firmware and buffers must fit in 128 MiB |
 
 ## 8. Open base interfaces: passive scan (13:30)

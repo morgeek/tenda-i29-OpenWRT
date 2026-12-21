@@ -87,7 +87,7 @@ for base in (0x00000000,                     # U-Boot's view: kseg0/kseg1 before
 uc.mem_write(load & 0x1FFFFFFF, raw)
 if K6:
     # The i29's first stage parks the three other processors in the mailbox at physical 0x20000000, 176 bytes each, status
-    # 8 = "waiting" (its mtd1 disassembled, docs/PORT_COMPARISON_6.18.md). Our 6.12 kernel starts them through the CPC and
+    # 8 = "waiting" (its mtd1 disassembled, docs/history/PORT_COMPARISON_6.18.md). Our 6.12 kernel starts them through the CPC and
     # does not read it; the FRITZ!Box port does, in prom_init.
     for cpu in (1, 2, 3):
         uc.mem_write(176 * cpu, struct.pack(">I", 8))

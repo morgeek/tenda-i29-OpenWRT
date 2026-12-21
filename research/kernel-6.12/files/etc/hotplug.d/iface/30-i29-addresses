@@ -1,5 +1,5 @@
 #!/bin/sh
-# Addresses the Mac always finds (N5 of docs/FIRST_BOOT_ODDS_6.12.md), none of which can clash with a home network:
+# Addresses the Mac always finds (N5 of docs/history/FIRST_BOOT_ODDS_6.12.md), none of which can clash with a home network:
 #   169.254.29.29   a Mac on a direct cable without DHCP gives itself an address in 169.254.0.0/16 and reaches it
 #   fe80::29        IPv6 link-local: ssh root@fe80::29%en7 (the Mac's interface)
 #   192.168.2.1     RAM test image only (board "tenda,i29", on LAN1 by a direct cable): the Mac is still at

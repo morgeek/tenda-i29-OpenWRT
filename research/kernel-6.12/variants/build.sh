@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Variant RAM test images (S1 of docs/FIRST_BOOT_ODDS_6.12.md): the RAM test image of a finished build of the port, same
+# Variant RAM test images (S1 of docs/history/FIRST_BOOT_ODDS_6.12.md): the RAM test image of a finished build of the port, same
 # kernel and programs, with one change each in its device tree (variants/*.dts). Stock U-Boot cannot change a device
 # tree, so each doubt that reading could not settle gets its own file, ready before the evening at the serial console.
 #

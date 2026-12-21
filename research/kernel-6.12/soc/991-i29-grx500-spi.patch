@@ -1,4 +1,4 @@
-SPI controller of the GRX350/GRX500, driven as the vendor kernel does (docs/DTS_REVIEW.md). The boards this port was written
+SPI controller of the GRX350/GRX500, driven as the vendor kernel does (docs/history/DTS_REVIEW.md). The boards this port was written
 for have NAND: nobody had used this controller with Linux 6.12 on this SoC.
 
 --- a/drivers/spi/spi-lantiq-ssc.c

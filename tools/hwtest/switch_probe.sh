@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reference of the Ethernet switch at work on Tenda's stock system (task N7 of docs/FIRST_BOOT_ODDS_6.12.md), read on the
+# Reference of the Ethernet switch at work on Tenda's stock system (task N7 of docs/history/FIRST_BOOT_ODDS_6.12.md), read on the
 # running i29 (4.9 kernel with the Pro stack), to compare with what Linux 6.12 does with the same hardware.
 # Needs no serial console. ONLY commands that read: switch_cli *_GET and *_READ, dmesg, /proc, /sys, ip, ethtool (show
 # options), debugfs files. Nothing is written to flash, to /etc, to /overlay or to a register, no counter is cleared:

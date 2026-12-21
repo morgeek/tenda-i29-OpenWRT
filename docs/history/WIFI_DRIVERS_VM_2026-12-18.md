@@ -1,6 +1,6 @@
 # Both Wi-Fi drivers on a simulated i29 chip: results of 2026-12-17/18
 
-> **History (2026-12-21):** results on a simulated chip, 2026-12-17/18; on the real chip since 2026-12-20, plan A runs on both bands and plan B fails at `data_path_init` (HW_FINDINGS §17-§22). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** results on a simulated chip, 2026-12-17/18; on the real chip since 2026-12-20, plan A runs on both bands and plan B fails at `data_path_init` (HW_FINDINGS §17-§22). Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
 
 From the lead, for every agent. **Proven in a virtual machine; at the time, never on the i29 (plan A has run on the real chip since 2026-12-20, plan B fails there: see the banner).** The chip is a model; its firmware is
 a stand-in that answers the messages. What this page shows is what the drivers do with the chip, not what the radio does.
@@ -10,13 +10,13 @@ a stand-in that answers the messages. What this page shows is what the drivers d
 - Both drivers now run the same scenario on the whole 6.12 OpenWrt system: 4 networks on both bands (one open, three WPA2), a
   simulated client joins each one, its WPA2 keys reach the chip intact, then ARP and a ping go through, byte for byte.
 - On the way, **four faults that would have stopped the Wi-Fi on the i29** were found and fixed: three in our driver
-  `wave600_wifi` (plan A, patch [`0004`](../research/kernel-6.12/wave600-gen6b/0004-wave600-gen6b-mailbox-and-receive-buffers.patch)),
+  `wave600_wifi` (plan A, patch [`0004`](../../research/kernel-6.12/wave600-gen6b/0004-wave600-gen6b-mailbox-and-receive-buffers.patch)),
   one in MaxLinear's (plan B, byte order). Every one was checked against Tenda's own driver (`mtlk.ko`, disassembled).
 - A fifth, in OpenWrt's scripts, would have given every i29 the same Wi-Fi address on its second network. Fixed for both drivers.
 
 ## 1. The simulated chip
 
-[`research/kernel-6.12/iwlwav/vm/wave600b.c`](../research/kernel-6.12/iwlwav/vm/wave600b.c), a PCI device of QEMU 8.2 (MIPS Malta,
+[`research/kernel-6.12/iwlwav/vm/wave600b.c`](../../research/kernel-6.12/iwlwav/vm/wave600b.c), a PCI device of QEMU 8.2 (MIPS Malta,
 big-endian, our 6.12 kernel built for it):
 
 | Part | Like the i29 because | Source |
@@ -39,7 +39,7 @@ could not run our kernel on several, see §5), cache coherence (QEMU is coherent
 | 3 | A | Management buffers of the pool put after the 20480 data entries; the i29's firmware takes them at `FirstMgmtRdIndex` = 0 | With the switch (DirectConnect), the start of the pool is empty: **the firmware writes probe requests and authentications to address 0**. No client ever connects | Stock `_mtlk_mmb_set_mgmt_pool_entry`, T38 `FirstMgmtRdIndex=0x0` | `0004` |
 | 4 | A | Without the switch: 20480 receive buffers (35 MB) put in the pool, where the i29's firmware does not take data buffers | Only matters without DirectConnect (tests, fallback) | Stock `_mtlk_mmb_push_rx_data_buffer_to_ring` | `0004`: through the RX ring, 2047 |
 | 5 | B | `readl`/`writel` swap bytes: our kernel has `CONFIG_SWAP_IO_SPACE`, the bridge does not swap | **Every register read backwards**: the chip is not even recognised | Stock `mtlk.ko` reads with a plain `lw`, our build added `wsbh`+`ror` | `0001-linux-6.12-grx500.patch` (`mmb_ops.h`) |
-| 6 | Both | OpenWrt numbers the networks from the radio's address, and neither driver has one | Second network of every radio, on every i29: `02:00:00:00:00:00` | `common.uc` of wifi-scripts | [`wifi-scripts/i29.uc`](../research/kernel-6.12/wifi-scripts/i29.uc): Tenda's numbering, from the Ethernet address (+2 for 2.4 GHz, +11 for 5 GHz) |
+| 6 | Both | OpenWrt numbers the networks from the radio's address, and neither driver has one | Second network of every radio, on every i29: `02:00:00:00:00:00` | `common.uc` of wifi-scripts | [`wifi-scripts/i29.uc`](../../research/kernel-6.12/wifi-scripts/i29.uc): Tenda's numbering, from the Ethernet address (+2 for 2.4 GHz, +11 for 5 GHz) |
 | 7 | B | The RAM image loaded `mtlk` without parameters, the virtual machine with `dual_pci=1,1,1,1 fastpath=0,0,0,0`. The driver leaves the second PCIe link off by default; Tenda loads it with `dual_pci=1,1` | Not known on the i29 (never run that way): at worst the 5 GHz radio or its data path missing | Tenda's `/etc/modules.d/iwlwav-driver-uci`, driver default `dual_pci = {0}` | `tools/i29_wifi_fw.py` writes the line the virtual machine runs (`PLAN_B_MODULES`); the CI test reads it from there |
 
 The model found faults 1, 2 and 5 only once it was given the i29's own behaviour (bridge, addresses, message sizes). Before
@@ -52,7 +52,7 @@ taken from Tenda's driver or its boot log, not guessed.
 |---|---|---|
 | Firmware | The i29's own (6.1.1.72), from the factory file | MaxLinear's `wlan_7.2.300@r1044+a+233+a+37` (licence accepted by the maintainer on 2026-12-17), plus the i29's `PSD.bin` and `ProgModel_gen6b_*` |
 | In the image | Yes (`kmod-wave600-wifi`) | No: an add-on archive for a start from RAM (§4) |
-| Switch acceleration (DirectConnect) | Yes; ran on the i29 from 2026-12-20 (`dc_mode0`, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §19-§22) | No: everything through the processor |
+| Switch acceleration (DirectConnect) | Yes; ran on the i29 from 2026-12-20 (`dc_mode0`, [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md) §19-§22) | No: everything through the processor |
 | Extra interface | No | One technical interface per radio (`phy0-ap0`, SSID `i29-2g`, hidden, no beacon), added by `i29.uc`: Tenda's system has the same (`dump_ssid`) |
 | Kernel extras | None | `kmod-crypto-cmac` (added to the RAM image) |
 
@@ -81,7 +81,7 @@ could not be measured meaningfully here: QEMU emulates the processor itself, so 
 feature set (radar, more clients, channel change) and its own firmware. Both are worth one start from RAM; the board decides.
 
 What a virtual machine cannot compare: radio range and speed, stability over days, behaviour with 20 clients, radar
-channels. Those need the i29: see [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) §5 for the decision table.
+channels. Those need the i29: see [`WIFI_PLAN_B.md`](../WIFI_PLAN_B.md) §5 for the decision table.
 
 ## 5. Checked by reading, because QEMU cannot
 
@@ -95,7 +95,7 @@ channels. Those need the i29: see [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) §5 for the
 
 ## 6. Running it again
 
-Everything is in [`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav/README.md):
+Everything is in [`research/kernel-6.12/iwlwav/`](../../research/kernel-6.12/iwlwav/README.md):
 
 - `vm/wave600b.c`: the chip, for QEMU 8.2 (`hw/net/`, with `wave600b_msgs.h` made by `gen_msgs.py`).
 - `vm/config-malta-*`: the test kernels (with checks, without checks).

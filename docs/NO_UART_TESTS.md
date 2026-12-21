@@ -88,7 +88,7 @@ Already run on virtual machines with Tenda's own system and layout (`antibrick/t
 ### Test 6: switch reference (N7)
 
 **Waits for the maintainer's OK on the list.** Nothing below runs until it is given. Task N7 of
-[FIRST_BOOT_ODDS_6.12.md](FIRST_BOOT_ODDS_6.12.md): a reference of the Ethernet switch at work on Tenda's system, like
+[FIRST_BOOT_ODDS_6.12.md](history/FIRST_BOOT_ODDS_6.12.md): a reference of the Ethernet switch at work on Tenda's system, like
 the Wi-Fi one, so that the 6.12 Ethernet can be compared with it. Written and tested offline only (fake `switch_cli`,
 fake `/sys`, `tests/test_hwtest.py`); not run on the i29 yet.
 

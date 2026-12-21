@@ -4,19 +4,21 @@ Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
 On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (present; MQTT traffic to a broker not verified) and `i29-cfgbackup` are in the image and answer on the board; usteer, 802.11r and the other items below were not run there. Each item says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
-Entry point for features: the UI gap list is [STOCK_UI_PARITY.md](STOCK_UI_PARITY.md); the method and history of the inventory are in [FEATURE_PORT_INVENTORY.md](FEATURE_PORT_INVENTORY.md).
+Entry point for features: the UI gap list is [STOCK_UI_PARITY.md](STOCK_UI_PARITY.md); the method and history of the inventory are in [FEATURE_PORT_INVENTORY.md](history/FEATURE_PORT_INVENTORY.md).
 
 Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2, F3**, then F4 to F6.
 
-| # | Feature | What exists today | Main dependency | Router needed? |
+| # | Feature | What exists today | Main dependency | State on 2026-12-21 |
 |---|---|---|---|---|
-| **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: **compiled out** | A grx500 cpufreq driver + timer rescaling | Proof: yes |
-| **F1** | Fast roaming between access points (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | Proof: yes |
-| **F2** | Isolated IoT network (ESP32, smart devices) | Guest/IoT SSID wizard with a `guest` zone (stock) | Multi-SSID on 6.12 + fw4 rules | Proof: yes |
-| **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec (separate, in progress) | Proof: yes |
-| F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | Yes |
-| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | No |
-| F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | Proof: yes |
+| **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: driver `grx500-cpufreq` | A grx500 cpufreq driver + timer rescaling | **Done on the board**: 800/600/150 MHz switching (HWF §18). Open: an hour of `conservative` under traffic; default stays `userspace` |
+| **F1** | Fast roaming between access points (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | **Not started** (802.11r); 802.11k/v read only, not run on the board |
+| **F2** | Isolated IoT network (ESP32, smart devices) | Guest/IoT SSID wizard with a `guest` zone (stock) | Multi-SSID on 6.12 + fw4 rules | **Done in code, not on the board**: 3 SSIDs on the simulated firmware (CI); several networks per radio never on the real chip |
+| **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **done in code, not on the board** (`i29-mqttd`, CI against Mosquitto); per-device history **not started** |
+| F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
+| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | **Not started** on 6.12 (the pieces are in the image; NAS side untested) |
+| F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **Not started**; `tc-tiny`, CAKE/PIE in the image (CI), not on the router |
+
+Sources of the state column: [STABILITY_STATUS.md](STABILITY_STATUS.md) (features F4, F6, F7, F9) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) (HWF) §18-§22.
 
 ---
 
@@ -66,19 +68,18 @@ clock alone, on another board, without the GPTC timers, with the CPU on PLL0B (b
 
 ### Proof on the board
 
-1. **On Tenda's system, no serial console needed** ([bench, §5.3](history/BENCH_TESTS_2026-12-19.md#53-cpu-clock-and-temperature-registers)):
-   `tools/hwtest/clock_probe.sh speeds`: the register at 800, 600 and 150 MHz. Expected: bits 12-15 = 2, 3, 9, bit 29 = 0, no other bit changes.
-2. **On 6.12 from RAM, once it runs**, after everything else of the evening: the kernel log line
-   `grx500-cpufreq: CPU at 800 MHz (CGU_PLL0A_CFG1 0x...)`, then
-   `echo performance > .../scaling_governor`, `echo 600000 > .../scaling_max_freq`, `cat .../scaling_cur_freq`, the
-   register again, `date` against the Mac, a ping; then 150 MHz; then back to 800. Then an hour of `conservative`
-   150-800 MHz with traffic, checking that `date` does not drift against NTP and that Wi-Fi and the switch keep working.
-   These sysfs commands first ran on a simulated sysfs (the test above); the live switch 800 → 600 → 150 → 800 MHz on the 6.12 kernel passed on the board ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18); the hour of `conservative` with traffic was not run.
-3. After that, the default can become `balanced` as on the stock system.
+State, 2026-12-21: **done on the board** for the switch itself ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18: 800 → 600 → 150 → 800 MHz live on 6.12.112, 62-67 °C idle with switching). Register bits on Tenda's system: [bench, §5.3](history/BENCH_TESTS_2026-12-19.md#53-cpu-clock-and-temperature-registers) (`tools/hwtest/clock_probe.sh speeds`). The sysfs sequence first ran on a simulated sysfs (`tests/integration/image612_files_it.sh`).
+
+Still open:
+
+1. An hour of `conservative` 150-800 MHz with traffic, checking that `date` does not drift against NTP and that Wi-Fi and the switch keep working.
+2. Only after that, the default can become `balanced` as on the stock system (today `userspace`, the clock U-Boot left).
 
 ---
 
 ## F1. Fast roaming between access points (802.11r, k, v)
+
+**State:** not started (802.11r). 802.11k/v: in `/pro/` and usteer, read only; not run on the i29 ([STABILITY_STATUS.md](STABILITY_STATUS.md), no row; header of this page).
 
 The goal is that a phone or an ESP32 moves from one access point to another without dropping, which matches the reconnection failures seen on 2026-12-16/17.
 
@@ -90,12 +91,16 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F2. Isolated IoT network
 
+**State:** VLAN 802.1Q + nftables HARDWARE TESTED on the RAM image (HWF §18); the IoT SSID itself done in code only: several networks per radio were never run on the real chip (STABILITY_STATUS F4). Not started on the board.
+
 - A dedicated SSID (2.4 GHz, WPA2-PSK, PMF optional, no 802.11r) on its own bridge or VLAN.
 - fw4 rules: IoT clients can reach the internet (or not, per choice), DHCP/DNS, **Home Assistant and the MQTT broker only** (addresses and ports set in `/pro/`), and nothing else on the LAN. Client isolation on the SSID (`isolate=1`). mDNS reflection off by default.
 - In access-point mode the i29 does not route: isolation means a VLAN to the router, or bridge filtering (nftables `bridge` family, `kmod-nft-bridge` is already in the image). Decide with the maintainer which one fits the home network.
-- Builds on the stock Guest/IoT wizard (`configureGuestSsid`) and on multi-SSID in `gen6b` (up to 8 per radio, proven on a mock only).
+- Builds on the stock Guest/IoT wizard (`configureGuestSsid`) and on multi-SSID in `gen6b` (up to 8 per radio, proven on a mock only: [`wave600-gen6b/mock`](../research/kernel-6.12/wave600-gen6b/mock/README.md)).
 
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
+
+**State:** transport (`i29-mqttd`) in the image and tested against a real Mosquitto on a PC (STABILITY_STATUS F9); broker traffic from the i29 not checked. Per-device history and disconnect reasons: not started.
 
 - Per client: signal, rates, retries and errors, connect and disconnect events with reason codes, band and access point. `i29prod` already keeps a 24 h ring buffer and per-client sparklines; the history per device and the disconnect reasons are new.
 - Sent over **MQTT to Home Assistant**. The transport (broker, topics, Discovery, account) is defined by **the MQTT spec** ([`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md), approved and implemented 2026-12-17). This feature only adds its data to that spec; it does not define its own transport.
@@ -103,22 +108,28 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F4. Automatic channel choice at night
 
+**State:** not started; `csaSwitchChannel` still refused on 6.12.
+
 - A scan of the band (survey of channel busy time), then a channel switch with CSA (no disconnect) at a quiet hour, only when no client is active or traffic is under a threshold. Keep DFS rules; avoid 160 MHz moves that hit radar channels unless asked.
-- **Depends on** the driver: channel survey and CSA. `csaSwitchChannel` is refused on 6.12 until the driver announces CSA ([inventory](FEATURE_PORT_INVENTORY.md)).
+- **Depends on** the driver: channel survey and CSA. `csaSwitchChannel` is refused on 6.12 until the driver announces CSA ([inventory](history/FEATURE_PORT_INVENTORY.md)).
 
 ## F5. Logs and config backups to the Synology
+
+**State:** not started on 6.12. `i29-cfgbackup` is in the image and answers on the board (HWF §20-§22, see the header); no push to a NAS and no remote syslog test there.
 
 - Logs: `logd` remote syslog (UDP or TCP) to the Synology Log Center. The field already exists in `/pro/` (`log_ip`, `log_port`, `log_proto`); it needs to work on 6.12 and be tested there.
 - Config: on each saved change (after the Config Guard confirms it), push a `sysupgrade -b` archive to the NAS (SFTP with a dedicated key, or HTTPS to a small container). Keep the last N on the NAS. Nothing extra written to flash.
 
 ## F6. Guest Wi-Fi with QR code
 
+**State:** not started. `tc-tiny` and CAKE/PIE are in the image since `1c9a0b7` (CI PASS), not on the router (STABILITY_STATUS R9).
+
 - QR code shown in `/pro/` (the generator exists), on/off schedule (stock Wi-Fi schedules exist), rate limit per client or per SSID (nftables or `tc`; the stock kernel lacked `sch_cake`, 6.12 can have it, size to check).
 - Uses the same isolation as F2.
 
 ---
 
-## L1. The LEDs, as on main (done off-board, 2026-12-18)
+## L1. The LEDs, as on main (done 2026-12-18; LEDs checked on the board, HWF §18)
 
 The i29 has two LEDs, white (`green_led`) and blue (`red_led`), both plain GPIOs (`gpio1` pins 3 and 4), already in the
 6.12 device tree under their stock names. The SSO shift register of Tenda's device tree is the Intel reference board's
@@ -140,10 +151,12 @@ limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uh
 (started again if not), `i29-thermal` running, a radio at 95 C or the processor at 115 C (hwmon), the offload engine
 `grx500_pae` loaded, low memory, unknown Wi-Fi clients on any interface; same alert flag, same webhook and rate limit.
 `tests/test_health612.py` runs the real script in a sandbox, both platforms. Proven in tests and on a virtual machine
-(no LED there); on the i29, to check on the first evening.
+(no LED there). On the i29: LEDs HARDWARE TESTED (HWF §18, STABILITY_STATUS F7); the health alert itself was not re-checked there.
 
 ## Order of work
 
-1. **C0** first: it is a feature the stock image has and the 6.12 image loses. The driver and the timer change can be written and built without the router; the proof waits for the first boot on the board.
-2. **F1, F2, F3**: configuration and `/pro/` work can be done and tested on the OpenWrt VM and the hostapd mock without the router. F3 waits for the MQTT spec.
-3. **F4 to F6** after that. F5 needs no router feature and can go anytime.
+Set on 2026-12-17; state on 2026-12-21:
+
+1. **C0**: done on the board, except the hour of `conservative` under traffic.
+2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) not started. They now follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md) (Wi-Fi data path first: D1, D2 of STABILITY_STATUS).
+3. **F4 to F6**: not started. F5 needs no router feature and can go anytime.

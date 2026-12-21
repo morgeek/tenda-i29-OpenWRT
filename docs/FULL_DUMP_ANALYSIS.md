@@ -149,7 +149,7 @@ payload unchanged; its binary fields remain undocumented.
 
 | Question | Offline finding | Confidence / remaining work |
 |---|---|---|
-| Q1 | `flash_flash` reads a fixed 2 MiB from `0x100000`; an oversized kernel is truncated. | Confirmed by existing U-Boot disassembly; see [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md). |
+| Q1 | `flash_flash` reads a fixed 2 MiB from `0x100000`; an oversized kernel is truncated. | Confirmed by existing U-Boot disassembly; see [`KERNEL_FEASIBILITY_G1.md`](history/KERNEL_FEASIBILITY_G1.md). |
 | Q2 | The chip ID is `0x0910` (B0 / gen6b), with the 8.4.2 firmware interface. | Confirmed in [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md). |
 | Q3 | `PSD.bin` contains the `0x0910` / `0x61` / `0x45` platform block and 67 rows. | Confirmed by the existing factory-image analysis; the gen6b parser must accept 67 rows. |
 | Q4 | `.scd` files are logger databases and are not loaded by the firmware path. | Medium confidence; see [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md). |

@@ -41,25 +41,22 @@ records: [`history/`](history/README.md).
 | [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) | The full flash dump, decoded |
 | [`STOCK_WIFI_REFERENCE_2026-12-17.md`](STOCK_WIFI_REFERENCE_2026-12-17.md) | Tenda's Wi-Fi when it works: the reference to compare with |
 | [`UART_AND_PORTS_2026-12-16.md`](UART_AND_PORTS_2026-12-16.md), [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md), [`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md) | Dated records that other rules still point to (sockets, failsafe and button, LAN1 recovery on the board) |
-| [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) | What is under our control, layer by layer (table of 2026-12-15, updated cells) |
 
 ## The Linux 6.12 system
 
 | Document | Holds |
 |---|---|
 | [`../research/kernel-6.12/README.md`](../research/kernel-6.12/README.md) | The device tree and the build |
-| [`DTS_REVIEW.md`](DTS_REVIEW.md), [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md) | Our device tree against Tenda's; our port against the FRITZ!Box one |
 | [`KERNEL_START_EMULATION.md`](KERNEL_START_EMULATION.md), [`SIMULATION_FINDINGS.md`](SIMULATION_FINDINGS.md) | The emulators run on each image, and what simulation taught |
-| [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) | The work list for the first start (done; scripts link to its task names) |
-| [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md), [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md) | The feasibility studies of 2026-12-15, with their research log |
 
 ## Wi-Fi
 
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
+| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0009`, where each is proven, open defects, known limits |
+| [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
-| [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) | Both drivers on a simulated chip (the CI runs it) |
 | [`STEERING_6.12.md`](STEERING_6.12.md) | Band steering: `usteer` |
 
 ## Features
@@ -68,7 +65,6 @@ records: [`history/`](history/README.md).
 |---|---|
 | [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md) | **What is done on 6.12**, feature by feature |
 | [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | Tenda's web UI against `/pro/`: the gap list |
-| [`FEATURE_PORT_INVENTORY.md`](FEATURE_PORT_INVENTORY.md) | What `main` does that depended on Tenda's system, and how it was ported |
 | [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md) | Tenda's firmware against the Pro stack (4.9) |
 | [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md), [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) | Home Assistant and Grafana; the MQTT link's specification |
 | [`NAS_BACKUP.md`](NAS_BACKUP.md) | Settings backup pulled by the NAS |
@@ -77,6 +73,6 @@ records: [`history/`](history/README.md).
 
 ## Data
 
-[`raw/`](raw/2026-12-14/README.md) (Tenda's system, 2026-12-14), [`screenshots/`](screenshots/) (`/pro/` on 2026-12-14),
-[`demo/`](demo/) (the mock used by the online demo and the CI), [`ha-blueprints/`](ha-blueprints/), [`upstream/`](upstream/)
+[`raw/`](raw/2026-12-14/README.md) (Tenda's system, 2026-12-14), [`screenshots/`](screenshots) (`/pro/` on 2026-12-14),
+[`demo/`](demo) (the mock used by the online demo and the CI), [`ha-blueprints/`](ha-blueprints), [`upstream/`](upstream)
 (a bug report for `usteer`, not sent yet).

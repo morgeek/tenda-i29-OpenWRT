@@ -3,6 +3,10 @@
 Runs the real driver code without the chip. It shows what the driver asks the firmware and what it does with
 the frames. It does **not** show that the real firmware answers the same way.
 
+**What it proves today (CI):** the driver's logic with several SSIDs, WPA2 clients, a firmware crash and recovery, and module removal, under KASAN, lockdep and kmemleak, on a fake firmware. The real i29 has run the same driver (plan A) on both bands with real clients since 2026-12-20, but several networks per radio were never run on the real chip ([`docs/STABILITY_STATUS.md`](../../../../docs/STABILITY_STATUS.md) F4). What it does **not** prove: the real firmware's replies, the DirectConnect broadcast/multicast path (D1 there), the firmware asserts seen on the board (D2), throughput or RF.
+
+**Known CI finding:** the Research CI caught an intermittent `NULL pointer dereference` in `wave600_dma_poll()` (gen6b with DirectConnect, the i29's case) on the simulated chip; not yet analysed ([`docs/STABILITY_STATUS.md`](../../../../docs/STABILITY_STATUS.md) D4).
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the three interface-lookup functions of `grx500-datapath.c`. The fake
   firmware keeps track of VAPs and stations and counts every request the vendor driver would not send.

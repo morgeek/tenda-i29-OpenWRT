@@ -1,4 +1,35 @@
-# wave600 driver: gen6b (i29) firmware interface — patch 0001 (research, untested on hardware)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0009`)
+
+**State (2026-12-21):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). With patches `0001` to `0009` it runs on the
+bench i29, installed in flash since 2026-12-20, on both bands: 2.4 GHz WPA2 with 14-15 clients, 5 GHz WPA3 with 3-5, a
+7 h 50 night at 83 °C, firmware faults recovered in about 4 s ([HW_FINDINGS §20-22](../../../docs/HW_FINDINGS_2026-12-20.md)).
+Open defects and release criteria: [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md) (D1-D4, R5-R8, R12).
+The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
+where the board has answered them.
+
+| Patch | What it does | Proven where |
+|---|---|---|
+| `0001` | gen6b (chip `0x0910`, firmware 6.1.1.72) message IDs and layouts, bring-up order, CHI area, firmware names, PSD.bin | On the board (2026-12-20) |
+| `0002` | Up to 8 SSIDs per radio, frames attributed by VAP and station IDs | Fake firmware ([`mock/`](mock/README.md)) with three SSIDs; **not on the real chip yet** |
+| `0003` | With DirectConnect, no 20,480 host receive buffers (about 49 MB): the vendor driver allocates none for the data path | Simulated chip; refined by `0008` |
+| `0004` | gen6b mailbox counter (`0x2570e8`), 624/528-byte message slots, management entries first in the RD pool | Simulated chip, then the board: without it the driver stops at its first message |
+| `0005` | NexeliaWRT's corrections: station table full, open-SSID stations authorized, station flags and 64-bit counters | Simulated chip, then the board |
+| `0006` | Active antennas through cfg80211 (`iw phy X set antenna`), for the thermal guard as Tenda's `limitTemperature.sh` | On the board: antenna `0x5↔0x1` / `0xa↔0x2` switch ([HW_FINDINGS §18](../../../docs/HW_FINDINGS_2026-12-20.md)) |
+| `0007` | Check a received descriptor's `payload_addr` before `phys_to_virt()`: the Data Bus Error seen at the first client; a bad descriptor is recycled | On the board ([§20](../../../docs/HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62); PR #57's first version looped, the boot guard caught it) |
+| `0008` | gen6b in DirectConnect mode 0 still needs **2,048** host receive buffers (1,728 B, `min(rd_pool_num, rx_out.entries)`); DirectConnect configuration replayed when `eth0` opens after the Wi-Fi | On the board: the data path on both bands (§20) |
+| `0009` | Fault recovery restores DirectConnect, UMT, DMA and group keys; 802.1X filter in step with the station; TX power not changed with stations connected; station activity from received frames (no more deauthentication every 300 s) | On the board: forced and spontaneous recoveries, WPA3 traffic ([§21](../../../docs/HW_FINDINGS_2026-12-20.md#21-5-ghz-wpa3-sae-rejection-post-recovery-dcdpumt-blackout-and-dc-rx-activity-patch-0009)) |
+
+Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
+
+## Open defects (2026-12-21)
+
+- **Broadcast and multicast are not delivered to Wi-Fi clients** (ARP, mDNS, printing), both bands, even with one SSID per
+  radio. Suspect: `wave600_dma_start_xmit()` sends group frames with sub-interface `(vap << 8) | 0xff`, while gen6b uses
+  station ID `0x1ff` for all stations (see "Group keys" in the `0002` table below). Task T55.
+- **Firmware asserts** `APP_FATAL core=0 line=244 file=2 group=34`, intermittent, recovered by `0009` in about 4 s. Cause not known.
+- **`NULL pointer dereference` in `wave600_dma_poll()`** on the fake firmware with gen6b and DirectConnect (the i29's case),
+  intermittent, seen in CI. Not analysed yet.
+- `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes).
 
 Target: the community `wave600_wifi` driver of the OpenWrt xrx500 / Linux 6.12 port
 (`target/linux/lantiq/files/drivers/net/wireless/intel/wave600`, pinned port commit in
@@ -26,7 +57,12 @@ Compile check: Linux 6.12.112 MIPS BE, `make M=` with the port headers, no warni
 inside the full OpenWrt image, and the Wi-Fi 6 + PAE gate passes. The i29 initramfs and sysupgrade
 images carry the patched driver.
 
-## Not done / to verify on hardware (RAM test, `docs/history/M7_RAM_BOOT_TEST.md`)
+## Not done / to verify on hardware (2026-12-15, before the board)
+
+Answered since: the firmware starts, both radios beacon and carry traffic with these values (2026-12-20); the calibration
+file is extracted at boot (`15_extract_wifi_caldata.sh`, fixed for flash boots in PR #62). Still unverified one by one:
+the fields below, and the statistics.
+
 
 1. The values of fields that only exist in 8.4.2 are guesses:
    - card-config `pcie_cfg` (dual-PCI board!) and the master VAP fields;
@@ -46,7 +82,7 @@ images carry the patched driver.
 
 # Patch 0002: several SSIDs per radio
 
-Applies on 0001. Up to 8 SSIDs per radio; before, the driver refused the second one. **Never run on hardware.**
+Applies on 0001. Up to 8 SSIDs per radio; before, the driver refused the second one. **Not run on the real chip yet** (one SSID per radio there, 2026-12-21).
 
 | Subject | Behaviour | Source |
 |---|---|---|
@@ -63,21 +99,21 @@ frame that is not an offloaded session goes through the CPU.
 
 Tests: [`mock/`](mock/README.md).
 
-## To check on hardware
+## To check on hardware (several SSIDs: still open on 2026-12-21)
 
 1. The PMAC sub-interface field with two SSIDs. If it is not what the Intel sources say, all frames are dropped as
    soon as a second SSID exists (`dyndbg` on `grx500-datapath` prints them). It fails closed.
 2. The AX50 firmware with a second VAP: its pre-activation messages (MIB) are sent for the first VAP only.
-3. Beacons, power save and broadcast traffic of each SSID.
+3. Beacons, power save and broadcast traffic of each SSID (broadcast already fails with one SSID: see the open defects).
 
 ## Known limits
 
-- **DirectConnect is required on the i29.** Without the switch driver, the Wi-Fi driver allocates 20,480 receive buffers, about 50 MB of the 128. Patch 0003 removes them when DirectConnect is active.
+- **DirectConnect is required on the i29.** Without the switch driver, the Wi-Fi driver allocates 20,480 receive buffers, about 50 MB of the 128. Patch 0003 removes them when DirectConnect is active; patch 0008 gives the firmware the 2,048 it still needs in that mode (about 3.5 MB).
 - 32 stations per radio for all SSIDs together (`WAVE600_MAX_STATIONS`); the vendor driver takes 127. Since patch 0005 (from
   NexeliaWRT, T42) the 33rd is refused and removed from the firmware again; before, the firmware served it with no host entry.
-- **Changing the TX power while a station is connected** made the AX50's firmware assert (NexeliaWRT). Not known for the i29's
-  firmware. `i29-thermal` no longer does it: it switches transmit antennas off instead, as Tenda's thermal script, through
-  `set_antenna` (patch 0006). To check on the first start from RAM anyway
+- **Changing the TX power while a station is connected** made the AX50's firmware assert (NexeliaWRT). Since `0009` the driver
+  does not send it then. `i29-thermal` switches transmit antennas off instead, as Tenda's thermal script, through
+  `set_antenna` (patch 0006, works on the board). The TX power was raised on the board to 20/23 dBm (France's limits, HW_FINDINGS §22)
   ([study §10](../../../docs/WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
 - **Changing the country while an AP runs** sends SET_TPC_CONFIG to a beaconing radio, which the authors of the driver report as a
   crash of the LM core. Original behaviour (`wave600_set_country`), reproduced on the fake firmware with `iw reg set US`. Until it is
