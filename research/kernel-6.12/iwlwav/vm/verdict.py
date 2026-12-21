@@ -45,6 +45,10 @@ def verdict(console, wave, name=""):
         faults.append("thermal guard: %d radio(s) not back to all antennas when cool" % m.get("antennes_restees", -1))
     if "=== THERMAL" in console and not name.endswith("B") and m.get("antennes", 0) < 2:
         faults.append("thermal guard: %d of 2 radios on one antenna when hot" % m.get("antennes", 0))
+    # Beacon protection off on the WPA3 network with our driver (plan A, wifi-scripts/i29.uc), which has no beacon key;
+    # MaxLinear's (plan B) keeps OpenWrt's default
+    if "beacon_prot_on" in m and not name.endswith("B") and (m["beacon_prot_on"] > 0 or m.get("beacon_prot_off", 0) < 1):
+        faults.append("beacon protection: %d network(s) with it on, %d off" % (m["beacon_prot_on"], m.get("beacon_prot_off", 0)))
     # N5: the addresses the Mac always finds, added by a hotplug script beside netifd (a netifd alias of lan broke plan B)
     if "n5" in m and m["n5"] < 2:
         faults.append("N5: %d of the 2 addresses (169.254.29.29, fe80::29) on br-lan" % m["n5"])

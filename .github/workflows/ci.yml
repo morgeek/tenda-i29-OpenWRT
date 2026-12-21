@@ -82,6 +82,7 @@ jobs:
           luac5.1 -p tests/test_rpcd_mqtt.lua && lua5.1 tests/test_rpcd_mqtt.lua && I29_TEST_PLATFORM=stock lua5.1 tests/test_rpcd_mqtt.lua
           luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro
           python3 tests/test_firmware_build.py
+          python3 tests/test_fw_upload.py
           python3 tests/test_busybox_config.py
           python3 tests/test_abi_check.py
           python3 tests/test_ubus_stack.py

@@ -58,6 +58,8 @@ echo "MESURE montee_s=$((T1 - T0)) ap_enabled=$n"
 sleep 60
 echo "=== ETAT"
 iw dev | grep -E "Interface|ssid|addr"
+# Beacon protection off (wifi-scripts/i29.uc): the 5 GHz network is WPA3 (sae-mixed), so OpenWrt would turn it on
+echo "MESURE beacon_prot_on=$(cat /var/run/hostapd-*.conf 2>/dev/null | grep -c '^beacon_prot=1') beacon_prot_off=$(cat /var/run/hostapd-*.conf 2>/dev/null | grep -c '^beacon_prot=0')"
 # N5 (hotplug 30-i29-addresses): still on br-lan after the reload of lan with its new address, next to the access points
 echo "MESURE n5=$(ip addr show dev br-lan 2>/dev/null | grep -cE ' (169\.254\.29\.29/16|fe80::29/64) ')"
 M1=$(mem MemAvailable)

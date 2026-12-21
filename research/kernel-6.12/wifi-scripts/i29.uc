@@ -9,6 +9,11 @@
 // 2. MaxLinear's driver ("mtlk") keeps the first interface of a radio for itself: it sends no beacon and drops the frames.
 //    Tenda's system has one too (wlan0, wlan2, SSID "dump_ssid"). Here it is added on the fly, so that the settings, LuCI and
 //    /pro/ only show real networks, and the first one really is on the air.
+// 3. Beacon protection off unless asked for, with the port's driver (wave600_wifi, plan A) only. OpenWrt turns it on with
+//    management frame protection (WPA3), but that driver neither announces it nor installs the beacon key: WPA3 phones then
+//    reject or drop the network (seen on the i29, docs/HW_FINDINGS_2026-12-20.md section 21). beacon_prot set in
+//    /etc/config/wireless still wins. Not with MaxLinear's driver: there, on the simulated chip, the same change made a
+//    WPA2 network of the other radio refuse its client (2026-12-21, cause not found); it keeps OpenWrt's default.
 
 import { log } from 'wifi.common';
 import * as fs from 'fs';
@@ -46,6 +51,11 @@ function add(mac, n) {
 export function prepare(data) {
 	let config = data.config;
 	let sys = `/sys/class/ieee80211/${data.phy}`;
+
+	if (fs.basename(fs.readlink(sys + '/device/driver') ?? '') == 'wave600_wifi')
+		for (let k, v in data.interfaces)
+			if (v.config.beacon_prot == null)
+				v.config.beacon_prot = false;
 
 	if (read(sys + '/macaddress') == NONE && !config.macaddr_base) {
 		let mac = ethernet_address();

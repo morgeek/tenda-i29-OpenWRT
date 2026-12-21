@@ -4918,7 +4918,9 @@
   }
   if ($('fw-check-btn')) {
     $('fw-check-btn').addEventListener('click', function () {
+      state.fwSha = null;
       callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
+        state.fwSha = (r && r.ok && r.sha256) ? r.sha256 : null;   // the image flashed must be the one checked
         if ($('fw-check-out')) $('fw-check-out').textContent = JSON.stringify(r, null, 2);
         toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
       });
@@ -4926,9 +4928,11 @@
   }
   if ($('fw-flash-btn')) {
     $('fw-flash-btn').addEventListener('click', function () {
-      askConfirm('Flash Firmware', 'Flash /tmp/i29_fw_upload.bin via sysupgrade?', 'FLASH').then(function (yes) {
+      if (!state.fwSha) { toast('Check the image first', true); return; }
+      askConfirm('Flash Firmware', 'Flash /tmp/i29_fw_upload.bin (SHA-256 ' + state.fwSha.slice(0, 12) + '…) via sysupgrade?', 'FLASH').then(function (yes) {
         if (!yes) return;
-        callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE' }).then(function (r) {
+        callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {
+          state.fwSha = null;
           toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
         });
       });

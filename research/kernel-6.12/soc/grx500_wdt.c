@@ -136,7 +136,13 @@ static int grx500_wdt_probe(struct platform_device *pdev)
 	w->wdd.bootstatus = stat & RCU_RST_STAT_WDT ? WDIOF_CARDRESET : 0;
 	watchdog_set_drvdata(&w->wdd, w);
 	watchdog_set_nowayout(&w->wdd, nowayout);
-	watchdog_stop_on_reboot(&w->wdd);
+	/*
+	 * Not stopped on reboot (no watchdog_stop_on_reboot()): the core would stop it at the start of kernel_restart(), before
+	 * the drivers shut down and RCU_RD_SRST is written. A shutdown that hangs then waited for a hand on the power: seen on
+	 * the i29 on 2026-12-21 after a Wi-Fi firmware recovery (docs/HW_FINDINGS_2026-12-20.md section 22). Left running, it
+	 * resets the SoC about 10 s after the last ping. A poweroff then restarts instead of staying off: an access point has
+	 * no use for that.
+	 */
 
 	/* On from here: the core feeds it until user space takes over, so a frozen kernel restarts during the boot too. */
 	ltq_rcu_w32(0xf, RCU_IAP_WDT_RST_EN);

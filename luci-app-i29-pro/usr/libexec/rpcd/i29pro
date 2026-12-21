@@ -6756,6 +6756,10 @@ methods.managePortForward = {
 			if not sec:match("^[%w_]+$") then
 				return { ok = false, error = "Invalid firewall redirect section" }
 			end
+			-- Only a port forward: never a zone, a default or a rule (anonymous cfgXXXXXX sections match the pattern above)
+			if (exec_out(string.format("uci -q get firewall.%s", sec)):gsub("%s+$", "")) ~= "redirect" then
+				return { ok = false, error = "Not a port forward: " .. sec }
+			end
 			do_config_guard("arm")
 			exec_out(string.format("uci -q delete firewall.%s && uci commit firewall", sec))
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/firewall restart >/dev/null 2>&1 </dev/null &")
@@ -6867,56 +6871,95 @@ methods.setQosConfig = {
 	end
 }
 
+-- Firmware from /pro/: only on the Linux 6.12 image with the boot guard (board "tenda,i29-guard"). There, sysupgrade checks
+-- the image's metadata against the board, writes the "firmware" partition only, and the guard starts the rescue system
+-- after three failed starts. On Tenda's system, what its sysupgrade would write was never checked: its own web upgrade is
+-- the way, and nothing here may risk a brick (AGENTS.md rule 4). The image is checked by sysupgrade's exit code, and the
+-- one flashed is the one checked: same SHA-256, moved aside first so that a new upload cannot replace it.
+local FW_UPLOAD = "/tmp/i29_fw_upload.bin"
+local FW_APPLY = "/tmp/i29_fw_apply.bin"
+
+local function fw_board()
+	return readfile("/tmp/sysinfo/board_name") or ""
+end
+
+local function fw_sha256(p)
+	return exec_out("sha256sum " .. p):match("^(%x+)") or ""
+end
+
+local function fw_sysupgrade_test(p)
+	local out = exec_out("sysupgrade -T " .. p .. " 2>&1; echo \"i29rc=$?\"")
+	local rc = tonumber(out:match("i29rc=(%d+)%s*$"))
+	return rc == 0, (out:gsub("i29rc=%d+%s*$", ""):gsub("%s+$", ""))
+end
+
 methods.checkFirmwareImage = {
 	args = { path = "string" },
 	call = function(args)
-		local p = tostring(args.path or "/tmp/i29_fw_upload.bin")
-		if p ~= "/tmp/i29_fw_upload.bin" then
-			return { ok = false, error = "Only /tmp/i29_fw_upload.bin is allowed" }
+		local p = tostring(args.path or FW_UPLOAD)
+		if p ~= FW_UPLOAD then
+			return { ok = false, error = "Only " .. FW_UPLOAD .. " is allowed" }
+		end
+		local board = fw_board()
+		if board ~= "tenda,i29-guard" then
+			return { ok = false, board = board, error = "Firmware from /pro/ only on the Linux 6.12 image with the boot guard; on Tenda's system use its own web upgrade" }
 		end
 		local st = fs.stat(p)
 		if not st or st.type ~= "reg" then
-			return { ok = false, error = "Firmware image not found at /tmp/i29_fw_upload.bin" }
+			return { ok = false, error = "Firmware image not found at " .. FW_UPLOAD }
 		end
 		if st.size < 4194304 or st.size > 16777216 then
 			return { ok = false, error = "Invalid firmware size (expected 4-16 MiB)" }
 		end
-		local sha = exec_out("sha256sum " .. p .. " 2>/dev/null"):match("^(%x+)") or ""
-		local f = io.open(p, "rb")
-		local hdr = f and f:read(4) or ""
-		if f then f:close() end
-		local is_tenda = (hdr == string.char(0x48, 0x84, 0x48, 0x84))
-		local is_uimg  = (hdr == string.char(0x27, 0x05, 0x19, 0x56))
-		local test_out = exec_out("sysupgrade -T " .. p .. " 2>&1")
-		local sysup_ok = (test_out == "" or test_out:find("Image metadata", 1, true) ~= nil)
+		local passed, msg = fw_sysupgrade_test(p)
 		return {
-			ok             = (is_tenda or is_uimg or sysup_ok),
+			ok             = passed,
+			error          = (not passed) and "sysupgrade refuses this image" or nil,
 			size           = st.size,
-			sha256         = sha,
-			tenda_magic    = is_tenda,
-			uimage_magic   = is_uimg,
-			sysupgrade_msg = test_out:gsub("%s+$", "")
+			sha256         = fw_sha256(p),
+			board          = board,
+			sysupgrade_msg = msg
 		}
 	end
 }
 
 methods.applyFirmwareUpgrade = {
-	args = { path = "string", keep_config = "boolean", confirm = "string" },
+	args = { path = "string", keep_config = "boolean", confirm = "string", sha256 = "string" },
 	call = function(args)
 		if tostring(args.confirm or "") ~= "FLASH_FIRMWARE" then
 			return { ok = false, error = "Confirmation string FLASH_FIRMWARE required" }
 		end
-		local p = tostring(args.path or "/tmp/i29_fw_upload.bin")
-		if p ~= "/tmp/i29_fw_upload.bin" then
-			return { ok = false, error = "Only /tmp/i29_fw_upload.bin is allowed" }
+		local p = tostring(args.path or FW_UPLOAD)
+		if p ~= FW_UPLOAD then
+			return { ok = false, error = "Only " .. FW_UPLOAD .. " is allowed" }
+		end
+		if fw_board() ~= "tenda,i29-guard" then
+			return { ok = false, error = "Firmware from /pro/ only on the Linux 6.12 image with the boot guard; on Tenda's system use its own web upgrade" }
+		end
+		local want = tostring(args.sha256 or ""):lower()
+		if not want:match("^" .. string.rep("%x", 64) .. "$") then
+			return { ok = false, error = "Check the image first: its SHA-256 is required" }
 		end
 		local st = fs.stat(p)
 		if not st or st.type ~= "reg" or st.size < 4194304 or st.size > 16777216 then
-			return { ok = false, error = "Valid firmware image missing at /tmp/i29_fw_upload.bin" }
+			return { ok = false, error = "Valid firmware image missing at " .. FW_UPLOAD }
+		end
+		fs.remove(FW_APPLY)
+		if not os.rename(p, FW_APPLY) then
+			return { ok = false, error = "Could not set the image aside" }
+		end
+		if fw_sha256(FW_APPLY) ~= want then
+			fs.remove(FW_APPLY)
+			return { ok = false, error = "The image changed since it was checked: upload and check it again" }
+		end
+		local passed, msg = fw_sysupgrade_test(FW_APPLY)
+		if not passed then
+			fs.remove(FW_APPLY)
+			return { ok = false, error = "sysupgrade refuses this image", sysupgrade_msg = msg }
 		end
 		local flag = (args.keep_config == false) and "-n " or ""
-		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s) >/dev/null 2>&1 </dev/null &' ", flag, p))
-		return { ok = true, scheduled = true, keep_config = (args.keep_config ~= false) }
+		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s) >/dev/null 2>&1 </dev/null &' ", flag, FW_APPLY))
+		return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
 	end
 }
 

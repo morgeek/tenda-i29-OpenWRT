@@ -131,7 +131,11 @@ int main(void)
 	core->ops->start(core); run(10.1); check(hw.reset, "10.1 s of silence: the SoC is reset");
 	check(power_on(0xa0000008) == 0 && core->bootstatus == WDIOF_CARDRESET, "after such a reset: reported as a watchdog reset");
 	core->ops->stop(core); run(1000); check(!hw.reset && !(hw.config & 1), "stopped: never resets");
-	check(core->stop_on_reboot, "stopped by the kernel on a normal reboot");
+	/* A reboot that hangs (a driver stuck in its shutdown, or a reset write that does not take): the kernel stops the
+	 * watchdog at the start of a restart only if the driver asked for it, then nothing pings any more. */
+	check(!core->stop_on_reboot, "not stopped by the kernel on reboot");
+	core->ops->start(core); if (core->stop_on_reboot) core->ops->stop(core);
+	run(10.1); check(hw.reset, "a reboot that hangs: the watchdog resets the SoC about 10 s after the last ping");
 	cpu_clk.rate = 400000000; core->ops->start(core); check(hw.initial == 4000000000u, "slower clock: the countdown still fits 32 bits"); cpu_clk.rate = 800000000;
 	register_fails = 1; check(power_on(0) < 0 && !(hw.config & 1), "registration refused: not left running"); register_fails = 0;
 	cpu_clk.rate = 3000000000u; check(power_on(0) < 0 && hw.config == 0, "absurd clock: refused"); cpu_clk.rate = 800000000;

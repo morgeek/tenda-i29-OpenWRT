@@ -359,4 +359,70 @@ do
 	fs_stub.readfile, fs_stub.access, fs_stub.remove, fs_stub.chmod, io.open, os.rename, os.execute = unpack(saved)
 end
 
-print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key).")
+-- Firmware from /pro/ (audit 2026-12-21): only on the 6.12 image with the boot guard, only an image sysupgrade accepts by
+-- its exit code, and only the very image that was checked (SHA-256, set aside first). Port forward delete: redirects only.
+do
+	local fs_stub = require "nixio.fs"
+	local saved = { fs_stub.readfile, fs_stub.stat, fs_stub.remove, io.popen, io.open, os.rename, os.execute }
+	local UP, AP = "/tmp/i29_fw_upload.bin", "/tmp/i29_fw_apply.bin"
+	local board, files, test_rc, ran, uci_type = "tenda,i29-guard", {}, 0, {}, {}
+	local SHA_A, SHA_B = string.rep("a", 64), string.rep("b", 64)
+	fs_stub.readfile = function(p) if p == "/tmp/sysinfo/board_name" then return board .. "\n" end return nil end
+	fs_stub.stat = function(p) local f = files[p] return f and { type = "reg", size = f.size } or nil end
+	fs_stub.remove = function(p) files[p] = nil return true end
+	os.rename = function(a, b) if not files[a] then return nil end files[b] = files[a] files[a] = nil return true end
+	os.execute = function(c) ran[#ran + 1] = c return 0 end
+	io.open = function() return { write = function() end, read = function() return "" end, close = function() end } end
+	io.popen = function(cmd)
+		local out = ""
+		local sp = cmd:match("sha256sum (%S+)")
+		local tp = cmd:match("sysupgrade %-T (%S+)")
+		local sec = cmd:match("uci %-q get firewall%.([%w_]+)")
+		if sp then out = files[sp] and (files[sp].sha .. "  " .. sp .. "\n") or ""
+		elseif tp then out = "Image check failed.\n" .. "i29rc=" .. test_rc .. "\n"
+		elseif sec then out = uci_type[sec] and (uci_type[sec] .. "\n") or ""
+		elseif cmd:find("uci -q delete", 1, true) then ran[#ran + 1] = cmd end
+		return { read = function() return out end, close = function() end }
+	end
+	local check, apply = mod.methods.checkFirmwareImage.call, mod.methods.applyFirmwareUpgrade.call
+	local function flashed() for _, c in ipairs(ran) do if c:find("sysupgrade ", 1, true) and not c:find("-T", 1, true) then return c end end end
+
+	files[UP] = { size = 8 * 1048576, sha = SHA_A }
+	board = "tenda,i29"
+	assert(check({}).ok == false and apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A }).ok == false and not flashed(),
+		"firmware accepted on a board without the boot guard (Tenda's system)")
+	board = "tenda,i29-guard"
+	test_rc = 1
+	local r = check({})
+	assert(r.ok == false and r.sha256 == SHA_A, "an image sysupgrade refuses was called ok")
+	r = apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A })
+	assert(r.ok == false and not flashed() and files[AP] == nil, "an image sysupgrade refuses was flashed")
+	files[UP] = { size = 8 * 1048576, sha = SHA_A }
+	test_rc = 0
+	assert(check({}).ok == true, "a good image was refused")
+	assert(apply({ confirm = "FLASH_FIRMWARE" }).ok == false and not flashed(), "flashed without the checked SHA-256")
+	assert(apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A, path = "/tmp/x.bin" }).ok == false and not flashed(), "other path flashed")
+	r = apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_B })
+	assert(r.ok == false and r.error:find("changed") and not flashed(), "an image other than the checked one was flashed")
+	files[UP] = { size = 8 * 1048576, sha = SHA_A }
+	r = apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A })
+	assert(r.ok == true and files[UP] == nil and files[AP] ~= nil, "the checked image was not set aside")
+	assert(flashed():find("sysupgrade " .. AP, 1, true), "sysupgrade did not get the image set aside: " .. tostring(flashed()))
+	assert(not flashed():find("-n", 1, true), "settings dropped without being asked")
+
+	local pf = mod.methods.managePortForward.call
+	uci_type = { cfg02dc81 = "zone", defaults = "defaults", i29pf_8080_tcp = "redirect" }
+	ran = {}
+	assert(pf({ action = "delete", section = "cfg02dc81" }).ok == false, "a firewall zone was deleted as a port forward")
+	assert(pf({ action = "delete", section = "nosuch" }).ok == false, "a missing section was 'deleted'")
+	local deleted = false
+	for _, c in ipairs(ran) do if c:find("uci -q delete", 1, true) then deleted = true end end
+	assert(not deleted, "uci delete ran for a section that is not a redirect")
+	-- A real port forward passes the type check and reaches the config guard (whose snapshot needs the real /etc)
+	local okc, res = pcall(pf, { action = "delete", section = "i29pf_8080_tcp" })
+	assert((okc and res.ok) or (not okc and tostring(res):find("Config Guard", 1, true)),
+		"a port forward was refused by the type check: " .. tostring(okc and res.error or res))
+	fs_stub.readfile, fs_stub.stat, fs_stub.remove, io.popen, io.open, os.rename, os.execute = unpack(saved)
+end
+
+print("rpcd/i29pro Lua unit tests PASSED (TOTP, secret redaction, validators, restore safety, fleet pinning, 802.11r/k state, NAS backup key, firmware and port-forward guards).")
