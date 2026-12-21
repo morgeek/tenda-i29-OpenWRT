@@ -342,12 +342,22 @@ static void on_publish(struct mosquitto *m, void *ud, int mid, int rc, const mos
 		g_unacked--;
 }
 
-/* Before leaving: let the broker acknowledge what was sent (removals, "offline"), at most 3 s */
+/*
+ * Before leaving: let the broker acknowledge what was sent (removals, "offline"), at most 3 s. The limit is a time, not
+ * a number of rounds: libmosquitto wakes itself up once per message published, so a round can take no time at all.
+ */
 static void flush_out(void)
 {
-	for (int i = 0; i < 30 && (g_unacked > 0 || mosquitto_want_write(g.mosq)); i++)
+	struct timespec t;
+	time_t end;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	end = t.tv_sec + 3;
+	while ((g_unacked > 0 || mosquitto_want_write(g.mosq)) && t.tv_sec < end) {
 		if (mosquitto_loop(g.mosq, 100, 1) != MOSQ_ERR_SUCCESS)
 			break;
+		clock_gettime(CLOCK_MONOTONIC, &t);
+	}
 }
 
 static void pub_now(const char *topic, const char *payload, bool retain, unsigned expiry)
