@@ -27,6 +27,9 @@ html { scroll-padding-top: calc(4rem + env(safe-area-inset-top, 0px)); }
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 body { overflow-wrap: break-word; }
 h1, h2, h3 { text-wrap: balance; }
+.card h3 { font-size: 14px; margin: 18px 0 6px; }
+pre.cli-box:empty { display: none; }
+#hw-gswip-badges { padding: 0 14px; }
 code, pre, .mono { font-family: var(--mono); font-size: 12px; }
 :where(a, code, .mono) { overflow-wrap: anywhere; }
 img, svg { max-inline-size: 100%; }

@@ -90,8 +90,9 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
 | T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **open**, use passive capture and controlled reproduction; verify recovery and soak on hardware 🔌 |
 | T60 | Fix and verify safe country/channel/width/DFS/CSA handling on Wave600 | 6.12 driver | L | **open**; country changes while AP is active can assert the firmware; reproduce in mock/VM before hardware work ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
-| T61 | Reconcile and validate Wi-Fi controls in `/pro/` on 6.12 (WMM, radio tuning, QoS, RADIUS, bridge-mode scope) | `/pro/` | L | **open**; separate controls present in code from real-radio behavior ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
+| T61 | Reconcile and validate Wi-Fi controls in `/pro/` on 6.12 (WMM, radio tuning, QoS, RADIUS, bridge-mode scope) | `/pro/` | L | **open**; code side done by T69; separate controls present in code from real-radio behavior ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
 | T62 | Validate 802.11k/v steering on the real FullMAC driver; assess 802.11r separately | Wi-Fi features | L | **open**; current steering proof is a VM with simulated radios ([`STEERING_6.12.md`](STEERING_6.12.md), [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
+| T69 | Every `/pro/` control acts on 6.12 or is not offered: audit, fixes, router test | `/pro/` | L | **code done, simulated and demo tests green** (2026-12-21); test of each control on the router open 🔌 ([`PRO_UI_AUDIT_6.12.md`](PRO_UI_AUDIT_6.12.md)) |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 
