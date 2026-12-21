@@ -96,7 +96,7 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 - A dedicated SSID (2.4 GHz, WPA2-PSK, PMF optional, no 802.11r) on its own bridge or VLAN.
 - fw4 rules: IoT clients can reach the internet (or not, per choice), DHCP/DNS, **Home Assistant and the MQTT broker only** (addresses and ports set in `/pro/`), and nothing else on the LAN. Client isolation on the SSID (`isolate=1`). mDNS reflection off by default.
 - In access-point mode the i29 does not route: isolation means a VLAN to the router, or bridge filtering (nftables `bridge` family, `kmod-nft-bridge` is already in the image). Decide with the maintainer which one fits the home network.
-- Builds on the stock Guest/IoT wizard (`configureGuestSsid`) and on multi-SSID in `gen6b` (up to 8 per radio, proven on a mock only: [`wave600-gen6b/mock`](../research/kernel-6.12/wave600-gen6b/mock/README.md)).
+- Builds on the stock Guest/IoT wizard (`configureGuestSsid`) and the `gen6b` driver target of up to 8 VAPs per radio; the mock CI scenario currently exercises 3 SSIDs only ([`wave600-gen6b/mock`](../research/kernel-6.12/wave600-gen6b/mock/README.md)).
 
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
 
@@ -158,5 +158,5 @@ limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uh
 Set on 2026-12-17; state on 2026-12-21:
 
 1. **C0**: done on the board, except the hour of `conservative` under traffic.
-2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate Wi-Fi data path defects D1, D2 and D4 first. Patches `0010`/`0011` address D1/D4 in code; Research CI and D1 on the board remain pending ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md)).
+2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) has not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate Wi-Fi data path defects D1, D2 and D4 first. Patches `0010`/`0011` pass Wave600 mock CI #17 and Research build #98; D1 on the board and D2 diagnosis remain open ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
 3. **F4 to F6**: not started. F5 needs no router feature and can go anytime.

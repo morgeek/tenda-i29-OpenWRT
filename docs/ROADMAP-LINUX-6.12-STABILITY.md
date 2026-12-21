@@ -5,7 +5,7 @@
 **Status:** Engineering plan — validation results must be recorded separately  
 **Decision (maintainer, 2026-12-21):** all development and validation tasks for Linux 4.9 are discontinued; 4.9 remains a feature reference only. All active work and acceptance target Linux 6.12.
 **Branch:** all Linux 6.12 code is on `fix/audit-p0` (`main` holds the 4.9 stack only).  
-**Results:** [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the living matrix of §8. **Facts checked on 2026-12-21** are marked *(checked 2026-12-21)* below.
+**Results:** [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for all release gates and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) for the Wi-Fi feature scope and acceptance plan. **Facts checked on 2026-12-21** are marked *(checked 2026-12-21)* below.
 
 ## 1. Objectives and rules
 
@@ -37,11 +37,11 @@ A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.2
 
 ### Open board issues and fixes awaiting validation *(state checked 2026-12-21)*
 
-- Broadcast and multicast still fail on the installed image in `dc_mode0` (ARP, mDNS, printing), both bands. Patch `0010` fixes the DirectConnect group-frame encoding in code; its fake-firmware scenarios pass 16/16, but it has not been tested on the board.
+- Broadcast and multicast still fail on the installed image in `dc_mode0` (ARP, mDNS, printing), both bands. Patch `0010` fixes DirectConnect group-frame encoding in code; local fake-firmware scenarios and Wave600 mock CI #17 pass, but the patch has not been tested on the board.
 - Intermittent firmware asserts `APP_FATAL core=0 line=244`, each recovered in about 4 s.
 - A software `reboot` hung after a firmware recovery on the installed image. Fix `d60fe62` passes CI but has not been tested on the router.
 - WPA3 currently needs `beacon_prot=0`, which was set manually on the router. `d60fe62` adds it to the image configuration; that change is not installed yet.
-- The simulated-chip CI found an intermittent `NULL pointer dereference` in `wave600_dma_poll()`. Patch `0011` passes 16/16 local fake-firmware scenarios; CI has not yet confirmed the fix (see R14).
+- The simulated-chip CI found an intermittent `NULL pointer dereference` in `wave600_dma_poll()`. Patch `0011` passes local fake-firmware scenarios and Wave600 mock CI #17; hardware validation is still required.
 
 Details and next steps: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects).
 

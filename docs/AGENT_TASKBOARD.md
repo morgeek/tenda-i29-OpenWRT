@@ -13,7 +13,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Start here (lead, 2026-12-21)
 
-**Direction (maintainer, 2026-12-21):** all development and validation work on Linux 4.9 is discontinued. The 4.9 stack is a feature reference only; do not open or resume 4.9 tasks. New tasks serve the Linux 6.12 release gate in [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), with results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
+**Direction (maintainer, 2026-12-21):** all development and validation work on Linux 4.9 is discontinued. The 4.9 stack is a feature reference only; do not open or resume 4.9 tasks. Wi-Fi feature scope and acceptance are in [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md); the Linux 6.12 release gate is in [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), with results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 **Current state:** the bench i29 runs Linux `6.12.112` behind the boot guard. Its installed build and manual changes, the release-gate results, and open defects are recorded in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The ordered next steps are in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); maintainer milestones are in [`ROADMAP.md`](ROADMAP.md).
 
@@ -84,10 +84,14 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **fixed in code** (lead, 2026-12-21): patch `0010`, group flag in DirectConnect's DW0 as the vendor driver; the fake firmware checks it. **Verification on the router** 🔌 with the next image ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
+| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **fixed in code; mock CI green** (lead, 2026-12-21): patch `0010`, group flag in DirectConnect's DW0 as the vendor driver; Wave600 mock run #17 passes. **Verification on the router** 🔌 with the next image ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
 | T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
-| T57 | Verify several networks per radio on the i29; verify PAE hardware offload after the Wi-Fi flow-setup bug is fixed | device | M | **partly open / partly blocked**: multi-SSID hardware validation is open; PAE validation is blocked while `flow_offloading_hw` stays disabled ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
+| T57 | Verify multiple SSIDs and the client limit per radio on the i29; PAE offload remains blocked by the Wi-Fi flow-setup bug | device | L | **open / blocked**: multi-SSID and the 32-versus-127 station limit need hardware validation; PAE stays disabled until the flow bug is fixed ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md), [`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
+| T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **open**, use passive capture and controlled reproduction; verify recovery and soak on hardware 🔌 |
+| T60 | Fix and verify safe country/channel/width/DFS/CSA handling on Wave600 | 6.12 driver | L | **open**; country changes while AP is active can assert the firmware; reproduce in mock/VM before hardware work ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
+| T61 | Reconcile and validate Wi-Fi controls in `/pro/` on 6.12 (WMM, radio tuning, QoS, RADIUS, bridge-mode scope) | `/pro/` | L | **open**; separate controls present in code from real-radio behavior ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
+| T62 | Validate 802.11k/v steering on the real FullMAC driver; assess 802.11r separately | Wi-Fi features | L | **open**; current steering proof is a VM with simulated radios ([`STEERING_6.12.md`](STEERING_6.12.md), [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 

@@ -211,6 +211,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 | [`docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](docs/FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda `0x40` header, `0xebb480e0` CRC, upload & config format |
 | [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md) | Prometheus, Grafana v4 JSON, Home Assistant YAML & `ntfy.sh` |
 | [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) | Open tasks & rules for agents working in parallel (own branches, draft PRs) |
+| [`docs/WIFI_6.12_PARITY.md`](docs/WIFI_6.12_PARITY.md) | Wi-Fi feature scope, evidence and acceptance plan for Linux 6.12 |
 | [`docs/README.md`](docs/README.md) | Index of the documents; dated ones are in [`docs/history/`](docs/history/README.md) |
 | [`docs/ROADMAP-LINUX-6.12-STABILITY.md`](docs/ROADMAP-LINUX-6.12-STABILITY.md) | The objective: stability of the Linux 6.12 image; results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Current state, open milestones, decisions & what waits for the maintainer |

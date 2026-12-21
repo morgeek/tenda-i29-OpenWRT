@@ -42,6 +42,7 @@ session records: [`history/`](history/README.md).
 | [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda's image format and services |
 | [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) | The full flash dump, decoded |
 | [`STOCK_WIFI_REFERENCE_2026-12-17.md`](STOCK_WIFI_REFERENCE_2026-12-17.md) | Tenda's Wi-Fi when it works: the reference to compare with |
+| [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Wi-Fi feature scope, current evidence and acceptance plan for Linux 6.12 |
 | [`UART_AND_PORTS_2026-12-16.md`](UART_AND_PORTS_2026-12-16.md), [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md), [`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md) | Dated records that other rules still point to (sockets, failsafe and button, LAN1 recovery on the board) |
 
 ## The Linux 6.12 system
