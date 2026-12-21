@@ -414,6 +414,25 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - However, **fresh broadcast ARP from wired LAN hosts still failed (`100%` loss / `INCOMPLETE`)** to verified-alive Wi-Fi clients (whose **unicast** static-MAC ping answered **`0%` loss, `2.2–3.5 ms`**), and the Brother printer remained unreachable on ports `631`/`9100`/`80` despite being discovered over mDNS.
   - Next step under test: **`dc_mcast_to_ucast`** replication in `wave600_dma_start_xmit()` (replicating group frames as unicast to each authorized station using `subif_id = (vap_id << 8) | sid`, already proven `0%` loss / `2.2 ms`).
 
+## 24. DirectConnect multicast-to-unicast fix (`0012`), A/B proof & protocol verification (2026-12-21)
+
+- **Patch `0012-wave600-dc-mcast-to-ucast.patch`:**
+  - Replicates broadcast/multicast frames (`skb->len >= ETH_HLEN && is_multicast_ether_addr(skb->data)`) in `wave600_dma_start_xmit()` as unicast DirectConnect frames (`subif_id = wave600_vif_subif(vif, sta->sid)`) to every valid, authorized station on the same VAP, rewriting `eth->h_dest = sta->mac` and skipping echo back to the source (`ether_addr_equal(sta->mac, skb->data + ETH_ALEN)`).
+  - Controlled by module parameter `dc_mcast_to_ucast` (default `1`; setting `0` falls back to the `0010` `W600_DC_MCF` group-frame path without rebooting).
+  - Live module verified on flashed `6.12.112`: `RD pool posted: 2048 data (1728 B) + 128 mgmt (2464 B)`, `0` `invalid payload_addr`, `i29-state: 0 attempt(s) not confirmed`, `12` stations on `phy0-ap0` (2.4 GHz) and `3` on `phy1-ap0` (5 GHz).
+- **Controlled A/B proof (wired LAN host → 2.4 GHz clients, fresh ARP deleted before each ping):**
+  - `dc_mcast_to_ucast=0` (`dc_group_flag=Y`): **Client A `0/3` (`100%` loss, `INCOMPLETE`)**, **Client B `0/3` (`100%` loss, `INCOMPLETE`)**.
+  - `dc_mcast_to_ucast=1` (`dc_group_flag=Y`): **Client A `3/3` (`0%` loss, avg `3.686 ms`, `REACHABLE`)**, **Client B `3/3` (`0%` loss, avg `4.118 ms`, `REACHABLE`)**.
+- **5 GHz & IPv6 Neighbor Discovery (multicast) / ICMPv6:**
+  - Wired LAN host → 5 GHz client fresh IPv4 ARP: **`REACHABLE`** (client drops IPv4 ICMP by policy).
+  - Wired LAN host → two 5 GHz clients IPv6 link-local (`fe80::...`): **`2/2` (`0%` loss, avg `3.130 ms`)** and **`2/2` (`0%` loss, avg `2.237 ms`)**.
+- **mDNS / AirPrint discovery:**
+  - `dns-sd -B _ipp._tcp` and `dns-sd -L` resolved the Brother DCP-L2530DW series printer (`<printer>.local.:631`) in **`1 ms`**, and its ARP entry appeared on the client.
+- **Remaining client-side sleep / telemetry notes:**
+  - With `dtim_period=3` and `uapsd_advertisement_enabled=1` on both radios, deeply sleeping devices (some ESP IoT nodes and the Brother printer in standby) can still fail ICMP / TCP `631` probes intermittently even with static ARP (`252 ms` wake latency observed on one ESP). Worth checking `dtim_period=1` on 2.4 GHz during final tuning.
+  - `wave600_vif_rx_match()` still does not update `sta->rx_bytes` or `inactive time` for DirectConnect data frames (`rx packets` stays at `2` in `iw station dump`).
+
+
 
 
 

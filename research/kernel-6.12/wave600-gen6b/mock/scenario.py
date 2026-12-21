@@ -255,7 +255,10 @@ for name, good, bad in (("wlan0", LAPTOP, VISITOR), ("wlan0-guest", VISITOR, LAP
     lines = send(name, bad)
     check(lines == [], f"{name} does not transmit to another SSID's client", lines)
     lines = send(name, "ff:ff:ff:ff:ff:ff")
-    check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0], f"{name}: broadcast leaves on its own VAP", lines)
+    if DC == "1":
+        check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: broadcast replicated as unicast on its own VAP", lines)
+    else:
+        check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0], f"{name}: broadcast leaves on its own VAP", lines)
 
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)

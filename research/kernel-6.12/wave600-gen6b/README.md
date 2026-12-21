@@ -1,4 +1,4 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0011`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0012`)
 
 **State (2026-12-21):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). With patches `0001` to `0009` it runs on the
 bench i29, installed in flash since 2026-12-20, on both bands: 2.4 GHz WPA2 with 14-15 clients, 5 GHz WPA3 with 3-5, a
@@ -20,14 +20,13 @@ where the board has answered them.
 | `0009` | Fault recovery restores DirectConnect, UMT, DMA and group keys; 802.1X filter in step with the station; TX power not changed with stations connected; station activity from received frames (no more deauthentication every 300 s) | On the board: forced and spontaneous recoveries, WPA3 traffic ([§21](../../../docs/HW_FINDINGS_2026-12-20.md#21-5-ghz-wpa3-sae-rejection-post-recovery-dcdpumt-blackout-and-dc-rx-activity-patch-0009)) |
 | `0010` | Group frames through DirectConnect carry the group flag of DW0 (bit 13) and group index 0, as the vendor driver of the i29's generation does: they went out as unicast to station 255, so broadcast and multicast never reached Wi-Fi clients. `dc_group_flag=0` restores the old encoding to compare | Local fake-firmware scenarios and Wave600 mock CI #17 (`7340206`); **not on the board yet** |
 | `0011` | The port's "stuck IRQ" diagnostic in `wave600_dma_poll()` no longer reads a DirectConnect ring that is not there (the intermittent NULL pointer of the CI) | 16/16 local fake-firmware scenarios and Wave600 mock CI #17 (`7340206`); **not hardware-tested** |
+| `0012` | DirectConnect multicast-to-unicast replication: replicates broadcast and multicast frames as PTK-encrypted unicast frames to each authorized station on the VAP (skipping source echo), restoring wired-to-Wi-Fi ARP, IPv6 ND, and mDNS discovery. `dc_mcast_to_ucast=0` restores the `0010` group-frame path | On the board (2026-12-21, controlled A/B proof, [HW_FINDINGS §24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)) |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
 ## Open defects (state checked 2026-12-21)
 
-- **Broadcast and multicast are not delivered to Wi-Fi clients** (ARP, mDNS, printing), both bands: the installed image
-  sends group frames through DirectConnect as unicast to station 255. **Fixed in code and mock CI by `0010`**, to check on
-  the board (T55).
+- **Broadcast and multicast delivery to Wi-Fi clients** (ARP, IPv6 ND, mDNS/AirPrint), both bands: `0010` (`W600_DC_MCF` bit 13) alone did not deliver wired-to-Wi-Fi broadcast ARP. **Fixed on the board by `0012`** (`dc_mcast_to_ucast=1`, A/B verified; [§24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)). Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
 - **Firmware asserts** `APP_FATAL core=0 line=244 file=2 group=34`, intermittent, recovered by `0009` in about 4 s. Cause not known.
 - The intermittent **`NULL pointer dereference` in `wave600_dma_poll()`** seen in CI: **fixed in code and mock CI by `0011`**; hardware validation remains open.
 - `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes).

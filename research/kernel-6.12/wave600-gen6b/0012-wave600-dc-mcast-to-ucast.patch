@@ -1,0 +1,88 @@
+wifi: wave600: replicate broadcast and multicast frames as unicast in DirectConnect mode
+
+On the i29 (GRX350, WAV654 gen6b, DirectConnect mode 0), setting the DW0 group flag
+W600_DC_MCF (bit 13, patch 0010) was not enough to restore wired-to-Wi-Fi broadcast ARP
+and multicast discovery from the LAN: fresh broadcast ARP from a wired host still timed out
+100% of the time (INCOMPLETE) while unicast worked at 2-4 ms.
+
+Replicate group frames (broadcast/multicast, skb->len >= ETH_HLEN) as PTK-encrypted unicast
+DirectConnect frames to each valid, authorized station on the same VAP, rewriting the
+Ethernet destination address to sta->mac and skipping echo back to the source station.
+
+Controlled A/B test on the live i29 (2026-12-21, 6.12.112, DirectConnect mode 0,
+dc_group_flag=Y):
+- dc_mcast_to_ucast=0: wired LAN -> Wi-Fi clients with fresh ARP failed 0/3 (100% loss,
+  INCOMPLETE) on both test devices.
+- dc_mcast_to_ucast=1: same test immediately reached 3/3 (0% loss, 3.7-4.1 ms, REACHABLE),
+  5 GHz IPv6 link-local ND + ICMPv6 reached 2/2 (0% loss, 2.2-3.1 ms), and mDNS AirPrint
+  discovery (_ipp._tcp) resolved the Brother printer hostname in 1 ms.
+
+The module parameter dc_mcast_to_ucast=0 restores the group-frame path (patch 0010) without
+rebuilding.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -46,6 +46,16 @@
+ module_param(dc_group_flag, bool, 0644);
+ MODULE_PARM_DESC(dc_group_flag, "DirectConnect: send group frames with the group flag and the broadcast group index (default 1)");
+ 
++/*
++ * On the i29 (gen6b DirectConnect mode 0), the DW0 group flag alone (patch 0010) did not
++ * deliver wired-to-Wi-Fi broadcast ARP frames to associated clients. Replicate broadcast
++ * and multicast frames as unicast to each authorized station on the VAP (skipping echo
++ * back to the source). 0 restores the group-frame path, to compare on the board.
++ */
++static bool dc_mcast_to_ucast = true;
++module_param(dc_mcast_to_ucast, bool, 0644);
++MODULE_PARM_DESC(dc_mcast_to_ucast, "DirectConnect: replicate broadcast/multicast frames as unicast to each authorized station (default 1)");
++
+ #define W600_OWN_POLL_ITERS	1000
+ 
+ /* ------------------------------------------------------------------ */
+@@ -1122,6 +1132,45 @@
+ 	}
+ 
+ 	if (radio->dcdp_port && radio->dcdp_port->active) {
++		if (dc_mcast_to_ucast && skb->len >= ETH_HLEN &&
++		    is_multicast_ether_addr(skb->data)) {
++			u32 skb_len = skb->len;
++			int i;
++
++			for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
++				struct wave600_station *sta = &radio->stations[i];
++				struct sk_buff *copy;
++				u16 ucast_subif;
++				int r;
++
++				if (!smp_load_acquire(&sta->valid) ||
++				    sta->vif != vif || !sta->is_authorized)
++					continue;
++				if (ether_addr_equal(sta->mac, skb->data + ETH_ALEN))
++					continue;
++				copy = skb_copy(skb, GFP_ATOMIC);
++				if (!copy)
++					continue;
++				memcpy(copy->data, sta->mac, ETH_ALEN);
++				ucast_subif = wave600_vif_subif(vif, sta->sid);
++				r = grx500_dcdp_xmit(radio->dcdp_port, ucast_subif, copy);
++				if (r == 0) {
++					sta->tx_packets++;
++					sta->tx_bytes += skb_len;
++					dma->tx_packets++;
++					ndev->stats.tx_packets++;
++					ndev->stats.tx_bytes += skb_len;
++				} else {
++					if (r == -EBUSY)
++						dev_kfree_skb_any(copy);
++					dma->tx_dropped++;
++					ndev->stats.tx_dropped++;
++				}
++			}
++			dev_kfree_skb_any(skb);
++			return NETDEV_TX_OK;
++		}
++
+ 		u16 subif_id = dc_group_flag ?
+ 			(u16)(((u16)vif->vap_id << 8) | W600_DC_MCF |
+ 			      FIELD_PREP(W600_DC_MCIDX, W600_DC_MCIDX_BROADCAST)) :
