@@ -369,4 +369,34 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path.
   - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`.
 
+## 22. Overnight soak, DirectConnect broadcast/multicast blackout & reboot hang root cause (2026-12-21)
+
+- **Overnight live soak with patch `0009`:**
+  - Uptime **`7h50m`**, SoC temperature **`83.2 °C`** (well below `100 °C`), **`23.4 MiB`** RAM available of `96.7 MiB`, `i29-state status = 0 attempt(s) not confirmed`.
+  - Traffic passed with **`0` interface errors**:
+    - `phy0-ap0` (2.4 GHz, 14 stations): **`2.32 GB RX / 332 MB TX`**.
+    - `phy1-ap0` (5 GHz, 5 stations): **`301 MB RX / 720 MB TX`**.
+    - `lan0`: **`1.01 GB RX / 6.92 GB TX`**.
+  - **Spontaneous `APP_FATAL` assertions still occur intermittently:** 7 identical events in the ring buffer between `t=14877 s` and `t=20365 s` (11–22 min spacing) plus one at `t=28421.8 s`, all with `event=4 core=0 line/cause=244 status=0xee85647f epc=0x91d2228d file=2 group=34 origin=1 if=0`; then a 2 h 09 m clean window with zero crashes. Every recovery completed in **~4 s** with zero data-path freeze, disconnecting clients briefly via broadcast Deauth.
+  - One additional signature observed during `wifi down`: `event=4 core=2 line/cause=137 status=0xee85647f epc=0x91d2228d file=5 group=33 origin=1 if=0`.
+- **DirectConnect (`dc_mode0`) broadcast/multicast TX blackout (100% reproduced, both bands):**
+  - Reported symptom: network printing / local discovery protocols (AirPrint / IPP / mDNS / WSD / ARP) fail on both 2.4 GHz and 5 GHz.
+  - Controlled proof from a wired LAN host to 7 live Wi-Fi clients across both radios:
+    - **Fresh broadcast ARP** (`ff:ff:ff:ff:ff:ff`, sent via `wave600_dma_start_xmit()` → `grx500_dcdp_xmit(port, wave600_vif_subif(vif, 0xff), skb)`): **`7/7 = 100% loss (ARP INCOMPLETE)`** from both the wired host and the AP itself (`br-lan`).
+    - **Static MAC unicast** (same wired host → same Wi-Fi clients, bypassing broadcast ARP): **`0% loss`** (**`2.8 ms`** avg on 2.4 GHz, **`43.1 ms`** avg on 5 GHz).
+    - **Wired AP → wired LAN host**: **`0% loss`**, **`5.5 ms`**.
+  - Note: the `fw4` firewall does not filter bridged L2 frames (`net.bridge` / `bridge-nf-call-*` absent, `i29_ratelimit` drops = `0`). `br-lan` has `multicast_snooping=0`, `hairpin_mode=1` on both AP ports, `ap_isolate=0`.
+  - Root-cause suspect: in `dc_mode0`, `wave600_dma_start_xmit()` passes `subif_id = (vap_id << 8) | 0xff` (`0x00ff`), whereas `gen6b` firmware uses `WAVE600_GEN6_ALL_STA_SID = 0x1FF` for group operations — or the GTK / group queue drops `0x00ff`.
+  - Diagnostic `wave600_wifi.ko` built on Proxmox `LXC 110` with writable module param `dc_mcast_sid` (default `0xff`, allows testing `0x00`/`0x7f`/`0x80`/`0xfe`/`0x1ff` live without reboot) and deployed to the router (SHA-256 `0ebca2ed540244b1c08a1d8e4bbd7c79a68f53df01778faee1a3957d3693fdb6`).
+- **EU/FR regulatory max TX power applied:**
+  - Raised from `14 dBm` (2.4 GHz) / `16 dBm` (5 GHz) to **`20 dBm` (2.4 GHz ch 11, HE20)** / **`23 dBm` (5 GHz ch 36, HE80)**, verified live in TPC (`v3-regd-FR, loop closed`) and saved via `i29-cfgbackup save`.
+- **Minor telemetry defect noted:**
+  - `wave600_vif_rx_match()` updates `sta->last_rx` and `sta->rx_packets` but not `sta->rx_bytes` (`iw station dump` stays at `248–269 B`).
+- **Software `reboot` / `reboot -f` hang root cause identified:**
+  - Both graceful `reboot` and `reboot -f` hung after a post-`APP_FATAL`-recovery state, requiring a PoE power-cycle.
+  - `drivers/watchdog/grx500_wdt.c:139` calls `watchdog_stop_on_reboot(&w->wdd)`, disabling the hardware watchdog right before `ltq_machine_restart()` (`arch/mips/lantiq/grx500/reset.c:366`) writes `RCU_RD_SRST` without any post-write wait or watchdog fallback. Keeping the watchdog armed through reboot prevents indefinite hangs if `RCU_RD_SRST` stalls.
+- **CI status:**
+  - `fix/audit-p0` (`e82fd24`) passed `Research - xrx500 Linux 6.12` (2 h 09 m) and `CI Checks`; fixed the `wave600_mock.c` regression (`wave600_hw_init()` now calls `wave600_hw_put_cpus_to_reset()`) in `103bbfb`, restoring **10/10 green CI** (`CI Checks` + `Wi-Fi driver on a fake firmware`).
+
+
 
