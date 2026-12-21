@@ -9,6 +9,7 @@ records: [`history/`](history/README.md).
 
 | Document | Role |
 |---|---|
+| [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) | **The objective** (maintainer, 2026-12-21): a stable, performant, reproducible 6.12 firmware; work phases, test plan, release acceptance gate |
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: milestones, gates, what waits for the maintainer |
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan**: what is left, in order |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
