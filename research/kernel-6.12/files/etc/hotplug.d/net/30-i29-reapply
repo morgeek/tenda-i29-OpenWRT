@@ -1,0 +1,11 @@
+#!/bin/sh
+# A new Wi-Fi interface (boot, "wifi reload") comes without its rate limit and without its 802.11k neighbours, and a
+# boot loses the nftables rules of /pro/ (paused clients, storm limit): put them back once hostapd is up.
+[ "$ACTION" = add ] || exit 0
+case "$INTERFACE" in phy*-ap*) ;; *) exit 0 ;; esac
+for f in /etc/i29pro_paused_macs /etc/i29pro_storm.conf /etc/i29pro_qos.conf /etc/i29pro_neighbors.json; do
+	[ -s "$f" ] || continue
+	( sleep 10; /usr/libexec/rpcd/i29pro --reapply ) >/dev/null 2>&1 </dev/null &
+	break
+done
+exit 0
