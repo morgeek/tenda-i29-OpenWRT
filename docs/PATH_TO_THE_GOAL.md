@@ -1,8 +1,10 @@
 # The way to the goal
 
-State: 2026-12-21, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.x and keeps
-everything `main` does today, several Wi-Fi networks and hardware acceleration included. This page is **the plan**: what is
-left, in order. The state of each part is in [`ROADMAP.md`](ROADMAP.md), the facts seen on the board in
+State: 2026-12-21, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
+everything `main` does today, several Wi-Fi networks and hardware acceleration included, accepted by the release gate of
+[`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) (Linux 4.9 is legacy since 2026-12-21). This page is
+**the plan**: what is left, in order, following that roadmap's priorities (Wi-Fi, Ethernet, recovery, tests, release).
+Results, criterion by criterion: [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The state of each part is in [`ROADMAP.md`](ROADMAP.md), the facts seen on the board in
 [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md).
 
 **Where we are:** the i29 runs Linux 6.12.112 / OpenWrt 25.12.6, installed in its flash behind the boot guard since
@@ -27,13 +29,14 @@ T15 (installing the 4.9 Pro stack of PR #2 on this i29) no longer applies: the 4
 
 | # | Step | Risk for the router | It decides |
 |---|---|---|---|
-| 1 | **Broadcast and multicast to Wi-Fi clients** (`dc_mode0`: ARP, mDNS, printing fail) | None: a module parameter tried live, then a patch | The house's printers and discovery. The largest functional gap today |
+| 1 | **Broadcast and multicast to Wi-Fi clients** (`dc_mode0`: ARP, mDNS, printing fail), and the **crash in `wave600_dma_poll()`** that the CI catches now and then on the simulated chip | None: a module parameter tried live, then patches; the crash is found without the router | The house's printers and discovery; a driver that never crashes (release gate: no Oops) |
 | 2 | **The next image from one green CI run** through the guard (`sysupgrade` of a `tenda_i29-guard` image): brings the audit fixes of 2026-12-21 (reboot that hung, `beacon_prot` in the image, `/pro/` flash guard) and makes the router run a commit again, not hand-made changes | Low: the guard and the rescue system are proven | FIRST_FLASH conditions 13, then 6 (three cold starts) and 12 (an hour under 100 °C, recorded) on that image |
 | 3 | **Wi-Fi firmware asserts** (`APP_FATAL core=0 line=244`, recovered in about 4 s) | None | Whether they cost clients; their cause on the firmware side |
 | 4 | **Several networks per radio** (main + guest) and **hardware offload** (PAE, `flow_offloading_hw`) on the board | None | The two features of `main` the goal names; neither is checked on 6.12 yet |
 | 5 | **LAN1 throughput** (44.7 vs 88.1 Mb/s on 4.9) and the speed, clients and channel-change comparison with Tenda's system ([reference](STOCK_WIFI_REFERENCE_2026-12-17.md)) | None | Feature parity (gate G4) |
 | 6 | `/pro/` on 6.12: the [UI gap list](STOCK_UI_PARITY.md) checked on the board, not only built | None | Parity of the interface |
-| 7 | **Release**: an image others can install (`i29_prepare_install.py` puts the i29's own Wi-Fi firmware in it, never published), the recovery guides, then the maintainer's decision for `main` | For others' routers: the FIRST_FLASH table stays mandatory for them | The goal |
+| 7 | **The release gate's long runs** on that one build: 30 cold boots, 24 h per band and both, 100 recovery cycles, 12 h of iperf3 (the tools come first, tried on virtual machines) | None | The release gate (§5 of the stability roadmap) |
+| 8 | **Release**: an image others can install (`i29_prepare_install.py` puts the i29's own Wi-Fi firmware in it, never published), the recovery guides, then the maintainer's decision for `main` | For others' routers: the FIRST_FLASH table stays mandatory for them | The goal |
 
 Without the router, agents can take: the `dc_mode0` group traffic in the driver (`wave600_dma_start_xmit()`, sub-interface
 `0x00ff` vs `0x1FF`), behaviour tests for the `/pro/` methods added on 2026-12-19/20, and step 7's documents

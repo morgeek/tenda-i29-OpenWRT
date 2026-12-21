@@ -1,10 +1,19 @@
 # Roadmap — Tenda i29 V1.0 OpenWrt Pro
 
-Open work only, maintained by the lead agent. State: **2026-12-21**. **The current state of the project is this page**; the plan (what is left, in order) is [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
+Open work only, maintained by the lead agent. State: **2026-12-21**. **The current state of the project is this page**; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), the results against it [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the plan (what is left, in order) [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
-## Ultimate goal
+## Direction
 
-Produce a flashable `.bin` that replaces the i29's complete OS with a recent Linux `6.x` release and preserves the functionality already present on Git `main`, including Wi-Fi multi-SSID and Intel PPA hardware acceleration. The current Linux `4.9.206` firmware is the known-good baseline and compatibility reference, not the final destination. PR #2, T22, and the other work on the current branch are intermediate steps toward this image. M7 is the kernel-migration track; its current Linux `6.12` research is a candidate, while recovery, hardware boot, and full feature parity remain required before acceptance or flashing.
+**Decision of the maintainer (2026-12-21): Linux 4.9 is legacy and reference only; all new development and acceptance work
+targets Linux 6.12** ([`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)). The branch that carries it is
+`fix/audit-p0`, the most advanced one: the bench i29 runs its 6.12 image, installed in flash behind the boot guard since
+2026-12-20. `main` holds the 4.9 stack (release v1.0.0) for i29 units still on Tenda's system.
+
+The deliverable: a reproducible, stable and fast Linux 6.12 firmware that replaces the i29's whole system and keeps what
+`main` does, several Wi-Fi networks per radio and hardware acceleration included (the PAE in place of Tenda's PPA). It is
+accepted only by the release gate of the stability roadmap (§5), on the hardware. Priorities, in its order: (1) Wi-Fi
+reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run stability, (4) automated regression tests,
+(5) reproducible release builds.
 
 **What is left, in order: [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md).**
 
@@ -12,19 +21,31 @@ Produce a flashable `.bin` that replaces the i29's complete OS with a recent Lin
 
 | The final `.bin` needs | Today | Missing | Router needed? |
 |---|---|---|---|
-| Linux 6.x that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`), then **installed in flash behind the boot guard on 2026-12-20** (runs since). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | 3× cold boots (`#6`) and `< 100 °C` 1 h recorded (`#12`) on an image from one green CI run (`#13`) | Yes |
+| Linux 6.12 that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`), then **installed in flash behind the boot guard on 2026-12-20** (runs since). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | 3× cold boots (`#6`) and `< 100 °C` 1 h recorded (`#12`) on an image from one green CI run (`#13`) | Yes |
 | A kernel U-Boot can load | **Solved:** `<= 2 MiB`, loaded by real U-Boot both in emulator and on hardware (`tftp` + `bootm` / `run update_kernel`) | — | No |
-| Wi-Fi 6 on both bands | **Proven live on both bands + fault recovery (2026-12-20, PR #62 + patch `0009`):** `beacon_prot=0` on 5 GHz, `grx500_dcdp_reset_port()`, UMT `dq_idx` resync, GTK/HE BSS color/regdomain restore, 802.1X filter sync, `set_txpower` guards, and DC RX activity tracking. `14–15` 2.4 GHz WPA2 clients (`32.1 MB RX / 4.6 MB TX`) + `3` 5 GHz WPA3-SAE clients (`23.3 MB RX / 269.5 MB TX`, `inactive time: 30 ms`), forced & spontaneous `APP_FATAL` recoveries (~4 s) | Broadcast/multicast not delivered to Wi-Fi clients (`dc_mode0`: ARP, mDNS, printing); occasional `APP_FATAL`; throughput benchmark. `beacon_prot=0` was set by hand: in the image since `d60fe62` | Yes |
+| Wi-Fi 6 on both bands | **Proven live on both bands + fault recovery (2026-12-20, PR #62 + patch `0009`):** `grx500_dcdp_reset_port()`, UMT `dq_idx` resync, GTK/HE BSS color/regdomain restore, 802.1X filter sync, `set_txpower` guards, and DC RX activity tracking; `beacon_prot=0` set by hand for WPA3 (in the image since `d60fe62`). `14–15` 2.4 GHz WPA2 clients (`32.1 MB RX / 4.6 MB TX`) + `3` 5 GHz WPA3-SAE clients (`23.3 MB RX / 269.5 MB TX`, `inactive time: 30 ms`), forced & spontaneous `APP_FATAL` recoveries (~4 s) | Broadcast/multicast not delivered to Wi-Fi clients (`dc_mode0`: ARP, mDNS, printing); occasional `APP_FATAL`; throughput benchmark. `beacon_prot=0` was set by hand: in the image since `d60fe62` | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations | Measure peak under Wi-Fi load | Yes |
-| Hardware acceleration | PAE NAT offload through `nftables` built as modules; `VLAN 802.1Q` + `nftables` OK. Local `LAN1` TCP is `44.7 Mbps` vs `88.1 Mbps` on `4.9.206` (HW crypto `EIP-97` absent) | Explain `LAN1` gap; benchmark real routed NAT offload | Yes |
-| The `main` features on the new OS | **`/pro/` live in RAM (`14.8 ms`, `getHealth 10/10`)**. Parity gaps closed in code (PR #59 merged, [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them on the installed system | Proof: yes |
+| Hardware acceleration | PAE offload modules (`kmod-nft-offload`) in the image, **never checked on the board**; `flow_offloading_hw` off (a known fault with Wi-Fi interfaces, [`PORT_COMPARISON_6.18.md`](PORT_COMPARISON_6.18.md) §3). `VLAN 802.1Q` + `nftables` OK. LAN1: `44.7 Mbps` vs `88.1 Mbps` on `4.9.206`, measured with `dd \| nc` sent by the router itself, not iperf3. `EIP-97` crypto absent | iperf3 matrix; offload on the board | Yes |
+| The `main` features on the new OS | **`/pro/` answers on the installed system** (HTTP 200); `getHealth 10/10` in RAM. Parity gaps closed in code (PR #59 merged, [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them on the installed system | Proof: yes |
 | CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` (`62.1 °C` idle) | — | No |
 | A recovery path proven before the first flash (G2) | **HELD (2026-12-20):** `#5 run update_kernel` (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` rebooted intact), `#9` rescue RAM (`read-only`, `dropbear` on `192.168.2.1`, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware | — | No |
 
-The work on 4.9.206 (PR #2, M5, M6) protects the baseline and defines the feature set to reproduce. It does not shorten
-this list by itself: **work that needs no router should go first to the port of these features, then to the Wi-Fi gaps (clients per radio, channel switch, country change; see the
-[driver README](../research/kernel-6.12/wave600-gen6b/README.md)).**
+The work on 4.9.206 (PR #2, M1, M3, M6) is legacy: it defines the feature set to reproduce, nothing more. **Work that needs
+no router goes first to the open defects below, in the order of the stability roadmap (Wi-Fi first), then to the remaining
+Wi-Fi gaps (clients per radio, channel switch, country change: [driver README](../research/kernel-6.12/wave600-gen6b/README.md)).**
+
+### Open defects (2026-12-21)
+
+| Defect | Seen | Where it stands |
+|---|---|---|
+| Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Router, both bands | Suspect: group sub-interface `0x00ff` vs gen6b's `0x1FF`; task T55 |
+| Firmware asserts `APP_FATAL core=0 line=244` | Router, intermittent | Recovered in about 4 s; cause not known |
+| `reboot` hangs after a firmware recovery | Router | Fixed in `d60fe62`, not yet on the router |
+| `NULL pointer dereference` in `wave600_dma_poll()` | CI, simulated chip (gen6b + DirectConnect, the i29's case), intermittent | Not analysed yet |
+| LAN1 sending half as fast as 4.9 | Router | Not measured with iperf3 yet |
+
+Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 ---
 
@@ -32,23 +53,23 @@ this list by itself: **work that needs no router should go first to the port of 
 
 | Delivery path | State | Gate to the next level |
 |---|---|---|
-| **Path A** — unlock image + `/overlay` Pro stack (`build_final.py` + `deploy_pro_stack.sh`) | Hardware-tested **before** the 2026-12-14 audit. The audit fixes and the new web stack ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2), `fix/audit-p0`) are CI-green, including the QEMU router, and **ran on the i29 from RAM** on 2026-12-16 ([report](history/RAM_TRIAL_2026-12-16.md)): six blocks pass, flash unchanged. Not installed in flash. **This i29 now runs 6.12**, so T15 cannot be done on it any more. | Another i29 on Tenda's system |
-| **Path B** — non-destructive `upgrade.sh` bundle | Works for `i29prod` + `luci-app-i29-pro`; inherits the status of PR #2. | Same as Path A |
-| **Path C** — all-in-one `i29_pro.bin` | Builds, reproducible, checked by synthetic tests in CI. Never flashed. **Not distributable.** | Hardware acceptance ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) §4), which needs a UART |
+| **Path A** (legacy 4.9) — unlock image + `/overlay` Pro stack (`build_final.py` + `deploy_pro_stack.sh`) | Hardware-tested **before** the 2026-12-14 audit. The audit fixes and the new web stack ([PR #2](https://github.com/morgeek/tenda-i29-OpenWRT/pull/2), `fix/audit-p0`) are CI-green, including the QEMU router, and **ran on the i29 from RAM** on 2026-12-16 ([report](history/RAM_TRIAL_2026-12-16.md)): six blocks pass, flash unchanged. Not installed in flash. **This i29 now runs 6.12**, so T15 cannot be done on it any more. | Another i29 on Tenda's system |
+| **Path B** (legacy 4.9) — non-destructive `upgrade.sh` bundle | Works for `i29prod` + `luci-app-i29-pro`; inherits the status of PR #2. | Same as Path A |
+| **Path C** (legacy 4.9) — all-in-one `i29_pro.bin` | Builds, reproducible, checked by synthetic tests in CI. Never flashed. **Not distributable.** | Hardware acceptance ([`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md) §4), which needs a UART |
 | **Linux 6.12 image** with boot guard and rescue system (`research/kernel-6.12/`) | **Installed on this i29 on 2026-12-20** (at 9 of 13 conditions), Wi-Fi 6 on both bands, guard fallback and `i29-flash` proven for real. | [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) 6, 12, 13; [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) |
 
-**What decides the next weeks:** Wi-Fi group traffic in `dc_mode0`, and the next image from one green CI run on the router (steps 1 and 2 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md)). PR #2 and the v4.3.0 release (4.9 stack) can no longer be re-verified on this i29: that needs another unit, or the maintainer's decision.
+**What decides the next weeks:** the Wi-Fi defects (group traffic in `dc_mode0`, the CI crash in `wave600_dma_poll()`), and the next image from one green CI run on the router (steps 1 and 2 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md)). PR #2 and the v4.3.0 release (4.9 stack) can no longer be re-verified on this i29: that needs another unit, or the maintainer's decision.
 
 ## Milestones
 
 | # | Milestone | State | Remaining | Exit criteria |
 |---|---|---|---|---|
-| **M1** | **v4.3.0 "audit hardening" release** | Code, changelog and CI done | Path A re-verified on an i29 still on Tenda's system (this one runs 6.12), merge PR #2, tag the release | CI green on `main`, Path A re-verified on the i29 V1.0, release notes with the behaviour changes |
-| **M3** | **Turnkey `i29_pro.bin`** | First-boot reconciliation, HTTPS guard, fail-closed builder, Docker builder and reproducible image done. First-boot setup page **on hold** | A hardware acceptance path: possible now that a UART is used (bench of 19-20 December), not scheduled. Until then M3 ends at "CI-verified, never flashed" | Spec §4 test runs 1 **and** 2 pass on hardware |
+| **M1** | **v4.3.0 "audit hardening" release** (legacy 4.9) | Code, changelog and CI done | Path A re-verified on an i29 still on Tenda's system (this one runs 6.12), merge PR #2, tag the release | CI green on `main`, Path A re-verified on the i29 V1.0, release notes with the behaviour changes |
+| **M3** | **Turnkey `i29_pro.bin`** (legacy 4.9) | First-boot reconciliation, HTTPS guard, fail-closed builder, Docker builder and reproducible image done. First-boot setup page **on hold** | A hardware acceptance path: possible now that a UART is used (bench of 19-20 December), not scheduled. Until then M3 ends at "CI-verified, never flashed" | Spec §4 test runs 1 **and** 2 pass on hardware |
 | **M4** | **Router-mode field validation** (AP → Router, QVLAN/PVID isolation, Guard rollback) | **On hold:** this i29 stays an access point (maintainer, 2026-12-16) | Live cutover on the device, if it is ever needed | Documented cutover and rollback |
 | **M5** | **Maintenance** | Continuous | CVE watch for the cross-built packages (Dropbear, mbedtls 3.6 LTS, dnsmasq, iperf3, https-dns-proxy) and for the stock libcurl 7.66 / mbedtls 2.16 used by `i29acme`; one manual run of `pages.yml` and `build-firmware.yml`, which are dispatch-only and have not run since the move to Node 24 actions | — |
-| **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI and tried from RAM on the i29. They do not all fit in `/overlay`: `busybox` needs a rebuilt image ([`OVERLAY_SPACE_2026-12-16.md`](history/OVERLAY_SPACE_2026-12-16.md)) | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
-| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | **Installed on the i29 2026-12-20**, Wi-Fi 6 on both bands; G1-G3 held, G4 10/13 | Wi-Fi group traffic, multi-SSID and offload on the board, G4 6/12/13, a release others can install | Replacement image accepted on hardware with a proven recovery path and the `main` feature set preserved, including Wi-Fi multi-SSID and PPA acceleration |
+| **M6** | **Modernize every package** on 4.9.206 (legacy; on 6.12 the packages are OpenWrt 25.12's) ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | Web stack and `ca-bundle` committed; `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 built in CI and tried from RAM on the i29. They do not all fit in `/overlay`: `busybox` needs a rebuilt image ([`OVERLAY_SPACE_2026-12-16.md`](history/OVERLAY_SPACE_2026-12-16.md)) | T15 for all of them; then curl 8.x, iptables/fw3, `ip`/`tc`, ethtool, iw, tcpdump; removal of the Tenda leftovers (§4 of the doc) | Every package newer than 19.07 or justified; no stock binary broken |
+| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md)) | **Installed on the i29 2026-12-20**, Wi-Fi 6 on both bands; G1-G3 held, G4 10/13 | Wi-Fi group traffic, multi-SSID and offload on the board, G4 6/12/13, a release others can install | The release gate of [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) §5 passed on the hardware, with the `main` feature set preserved, including Wi-Fi multi-SSID and hardware acceleration |
 
 M2 (Node 24 actions pinned by SHA) is done.
 
@@ -56,7 +77,7 @@ M2 (Node 24 actions pinned by SHA) is done.
 
 | Gate | State |
 |---|---|
-| **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 needs the `gen6b` patch, which is written and compiles. NAT offload exists through the PAE. |
+| **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 runs on the board with the `gen6b` patches `0001`-`0009`. NAT offload exists through the PAE (not checked on the board). |
 | **G2** recovery | **Held (2026-12-20).** `J1` UART verified bidirectionally, `#5 run update_kernel` executed live (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` booted intact), `#9` rescue RAM (`192.168.2.1`, read-only, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,554 B). The CI fails if it grows past the limit or if U-Boot refuses it. |
 | **G4** hardware | **In progress (`10/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #8, #9, #10, #11` PASS live on hardware (`#8` live on flashed `6.12.112`, PR #62; `#9` rescue also proven on flash). Remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (the installed image from one green CI run: today the router runs the CI image of `50650866680` plus modules and settings changed by hand). |
@@ -64,6 +85,8 @@ M2 (Node 24 actions pinned by SHA) is done.
 The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
 G2 holds on hardware and the 6.12 image is installed (2026-12-20, at 9 of 13 conditions). **Open: `#6`, `#12`, `#13`**, closed together by the next image from one green CI run ([`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), step 2).
+
+**Installing is not releasing.** The 13 conditions of FIRST_FLASH say when 6.12 may go into an i29's flash. A release needs the much stricter gate of the stability roadmap (§5: 30 cold boots, 24 h per band, 100 recovery cycles, iperf3, no Oops, reproducible build); its state, criterion by criterion, is in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
 ## Features planned for the 6.12 image
 
@@ -81,15 +104,15 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 
 ## Waiting for the maintainer
 
-1. **Wi-Fi group traffic** (`dc_mode0`): try the module parameter `dc_mcast_sid` live on the router (values in [HW_FINDINGS §22](HW_FINDINGS_2026-12-20.md)), so that the driver patch is written against a measured value.
-2. **The next image from one green CI run**, installed through the guard (`sysupgrade` of a `tenda_i29-guard` image), then the three cold starts and the hour under 100 °C recorded on it: closes FIRST_FLASH 6, 12, 13.
-3. **AGENTS.md** still describes the router before 2026-12-20 (no serial console, nothing of 6.12 run, restart-safe tests only). Its rule 4 is the maintainer's to rewrite: agents may not change it.
-4. **`main`**: the branch `backport/main-4.9-fixes` (2FA server-side, restore injection, file permissions, ACL) has no PR; PR #65 is on `main` but not on `fix/audit-p0`.
-5. **Tenda GPL request:** sent, no answer recorded. A fallback only.
+1. **Wi-Fi group traffic** (`dc_mode0`): try the module parameter `dc_mcast_sid` live on the router (values in [HW_FINDINGS §22](HW_FINDINGS_2026-12-20.md)), so that the driver patch is written against a measured value. The diagnostic module and its source exist only on the router and the build container: commit the source.
+2. **The next image from one green CI run**, installed through the guard (`sysupgrade` of a `tenda_i29-guard` image), then the three cold starts and the hour under 100 °C recorded on it: closes FIRST_FLASH 6, 12, 13, and gives every later result one build to refer to.
+3. **`main` and PR #2**: with 4.9 now legacy, decide what `main` receives (PR #2 as it is, the `backport/main-4.9-fixes` branch, or only the 6.12 release when its gate passes). `fix/audit-p0` already contains everything that is on `main` (merged 2026-12-21) and the backport's fixes.
+4. **Tenda GPL request:** sent, no answer recorded. A fallback only.
 
 ## Decisions in force
 
-- This i29 stays an access point; router mode is not needed (2026-12-16). `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
+- **Linux 4.9 is legacy and reference only; new development and acceptance target Linux 6.12 (2026-12-21,** [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)**).**
+- This i29 stays an access point; router mode is not needed (2026-12-16). LAN/WAN tests of the stability roadmap are therefore an accepted limitation. `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
 - **UART (decided 2026-12-17):** a serial console on `J1`, used since 2026-12-20; no SOIC-8 clip. Path C (`i29_pro.bin`, 4.9) is not flashed. This i29 runs the 6.12 image with the boot guard (installed 2026-12-20 at 9 of 13 conditions, [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).
 - First-boot setup page: design direction chosen (LAN-only, one time), on hold for the same reason.
 - Binary delta patches (channel C): on hold, because a delta against a recompressed SquashFS carries vendor content.
@@ -107,5 +130,5 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 ## Hard Platform Ceilings (Honest Limits)
 
 - **The stock firmware paths (`main`) remain on kernel `4.9.206`:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. The Linux 6.12 image uses replacement drivers (`wave600_wifi`, the PAE for offload) and runs on this i29 since 2026-12-20; it must preserve the `main` feature set before it replaces the baseline for others (offload and multi-SSID not yet checked on the board). The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
-- **Physical `1 Gbps` Ethernet ceiling:** `eth1` and `eth0_4` are 1000BASE-T ports (`~940 Mbps` practical ceiling).
+- **Physical `1 Gbps` Ethernet ceiling:** `lan0` and `lan1` (`eth1` and `eth0_4` on Tenda's system) are 1000BASE-T ports (`~940 Mbps` practical ceiling).
 - **`128 MiB` RAM & `16 MiB` SPI NOR (`3 MiB` JFFS2 overlay on Tenda's layout; about 5.5 MiB free on the 6.12 guard layout):** Any heavy on-router services (adblock DNS lists, full packet capture) must stay streaming/off-device or inside SquashFS builds.

@@ -3,7 +3,9 @@
 **Target platform:** Tenda i29 V1.0  
 **Development baseline:** OpenWrt 25.12.x / Linux 6.12.x  
 **Status:** Engineering plan — validation results must be recorded separately  
-**Decision:** Linux 4.9 is legacy/reference only. New development and acceptance work targets Linux 6.12.
+**Decision:** Linux 4.9 is legacy/reference only. New development and acceptance work targets Linux 6.12.  
+**Branch:** all Linux 6.12 code is on `fix/audit-p0` (`main` holds the 4.9 stack only).  
+**Results:** [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the living matrix of §8. **Facts checked on 2026-12-21** are marked *(checked 2026-12-21)* below.
 
 ## 1. Objectives and rules
 
@@ -13,25 +15,34 @@ Do not treat historical test figures as guarantees. Every result must identify f
 
 ## 2. Baseline and known work
 
-The project history contains two tracks: OpenWrt 19.07.1 / Linux 4.9.206 and experimental OpenWrt 25.12.6 / Linux 6.12.112. Linux 6.12 has been reported to boot on hardware, with Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery exercised. Reconfirm each capability against current main before release.
+The project history contains two tracks: OpenWrt 19.07.1 / Linux 4.9.206 and experimental OpenWrt 25.12.6 / Linux 6.12.112. Linux 6.12 has been reported to boot on hardware, with Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery exercised. Reconfirm each capability on the release candidate of `fix/audit-p0` before release. *(checked 2026-12-21: each of these is recorded in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §16-22, with dates; since 2026-12-20 the bench i29 runs 6.12 installed in flash behind the boot guard.)*
 
 ### Wi-Fi / WAV600
 
-- PR #57 addressed a Data Bus Error associated with an invalid physical address.
-- PR #62 addressed RX/TX datapath handling, RX buffers (reported as 2048 × 1728 bytes), DMA and DCDP/TMU/GSWIP interactions.
-- PR #64 proposed recovery and datapath improvements: DCDP/UMT/GTK recovery, DMA blackout handling, UMT/DQM synchronization, GTK key preservation, regulatory domain, 802.1X, station RX activity and WPA3 beacon handling. Its merge state must be checked before relying on it.
+- PR #57 addressed a Data Bus Error associated with an invalid physical address. *(checked 2026-12-21: its first guard looped on an EAPOL frame, an RCU stall that the boot guard caught; replaced by patch `0007` in PR #62.)*
+- PR #62 addressed RX/TX datapath handling, RX buffers (2048 × 1728 bytes, *checked 2026-12-21 in patch `0008`*), DMA and DCDP/TMU/GSWIP interactions.
+- PR #64 proposed recovery and datapath improvements: DCDP/UMT/GTK recovery, DMA blackout handling, UMT/DQM synchronization, GTK key preservation, regulatory domain, 802.1X, station RX activity and WPA3 beacon handling. *(checked 2026-12-21: merged into `fix/audit-p0` as `e82fd24`. Its "WPA3 beacon handling" was `beacon_prot=0`, set by hand on the router; it is in the image for the port's driver since `d60fe62`.)*
 - Historical spot checks reported 14–15 clients on 2.4 GHz (RX 32.1 MB, TX 4.6 MB, zero reported errors) and 3 clients on 5 GHz (RX 23.3 MB, TX 269.5 MB, zero reported errors). These are limited observations, not soak-test evidence.
 
 ### Ethernet / datapath
 
-A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.206 versus 44.7 Mbps on Linux 6.12.112 (approximately 49% lower). Reproduce this under controlled, identical conditions. Investigate GRX350, GSWIP, DCDP, CBM/DQM, TMU, DMA, IRQ affinity/coalescing and hardware/software offload. Linux 4.9 figures are a diagnostic reference, not a development target.
+A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.206 versus 44.7 Mbps on Linux 6.12.112 (approximately 49% lower). *(checked 2026-12-21: both figures come from `dd | nc` of 128 MiB sent by the router itself over LAN1, not iperf3 and not traffic through the switch; moving IRQ 47 and RPS changed nothing. It measures the router's own sending path.)* Reproduce this under controlled, identical conditions, with iperf3. Investigate GRX350, GSWIP, DCDP, CBM/DQM, TMU, DMA, IRQ affinity/coalescing and hardware/software offload. Linux 4.9 figures are a diagnostic reference, not a development target.
 
 ### Recovery and feature parity
 
-- PR #63 reportedly added anti-brick recovery after three failed boots, with rescue access at 192.168.2.1. Validate on hardware.
-- PR #59 reportedly added iperf3, tc, i29-acme and QoS-related functionality.
-- Earlier RPC parity tracking reported 85/92 checks. Re-run and publish a current inventory, including RPC, EIP-97 and required network packages.
-- A previous First Flash Gate report was 10/13 validations. Recalculate from current tests; do not carry the old count forward as current status.
+- Anti-brick recovery after three failed boots, with rescue access at 192.168.2.1. *(checked 2026-12-21: written in `research/kernel-6.12/antibrick/` from 2026-12-17; PR #63 only documented it. Validated on hardware on 2026-12-20: three failed boots started the rescue system, which restored the main system with `i29-flash`, HW_FINDINGS §20.)*
+- PR #59 added iperf3, `tc-tiny`, CAKE/PIE, `fw-upload` and the minified `/pro/`. *(checked 2026-12-21: i29-acme was deferred in the same PR, until its mbedtls 3.6 port. The image installed on the router predates PR #59.)*
+- Earlier RPC parity tracking reported 85/92 checks *(on RAM image `1339c04`, before PRs #59-#64)*. Re-run and publish a current inventory, including RPC, EIP-97 and required network packages.
+- A previous First Flash Gate report was 10/13 validations. Recalculate from current tests; do not carry the old count forward as current status. *(checked 2026-12-21: 10/13 in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md); the installation itself was made at 9/13. Those 13 conditions are for installing, not this release gate.)*
+
+### Known open defects *(added 2026-12-21)*
+
+- Broadcast and multicast not delivered to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing), both bands.
+- Intermittent firmware asserts `APP_FATAL core=0 line=244`, each recovered in about 4 s.
+- A software `reboot` hung after a firmware recovery (fixed in `d60fe62`, not yet on the router).
+- `NULL pointer dereference` in `wave600_dma_poll()` on the simulated chip in CI, intermittent.
+
+Details and next steps: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects).
 
 ## 3. Work phases
 
@@ -51,7 +62,7 @@ A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.2
 ### Phase 2 — Ethernet and datapath performance
 - Reproduce the reported throughput regression with controlled iperf3 tests.
 - Profile CPU utilization, IRQ distribution, DMA, queueing, packet drops and offload paths.
-- Test LAN-LAN, LAN-WAN, LAN-Wi-Fi and Wi-Fi-LAN paths.
+- Test LAN-LAN, LAN-WAN, LAN-Wi-Fi and Wi-Fi-LAN paths (LAN-WAN only if router mode is ever wanted: the i29 stays an access point, maintainer decision 2026-12-16).
 - Fix correctness issues before tuning throughput. Record before/after numbers and configuration.
 
 ### Phase 3 — Stability, memory and recovery
@@ -86,7 +97,7 @@ A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.2
 
 ### Ethernet and network matrix
 - iperf3 TCP and UDP in both directions; record throughput, retransmits, jitter and loss.
-- LAN-LAN, LAN-WAN, wired-to-Wi-Fi and Wi-Fi-to-wired paths.
+- LAN-LAN, LAN-WAN, wired-to-Wi-Fi and Wi-Fi-to-wired paths (LAN-WAN: not applicable to an access point).
 - Test VLAN, QoS/tc and offload both enabled and disabled where applicable.
 - Compare identical endpoints, cables, MTU, CPU governor and firmware settings.
 
@@ -106,7 +117,7 @@ A release candidate is not accepted until all applicable items are demonstrated 
 - 24-hour stable operation on each Wi-Fi band and simultaneous dual-band operation.
 - WPA2 and WPA3 validation; up to 15 clients per radio under the defined test conditions.
 - 100 successful recovery/reconnect cycles.
-- DHCP, DNS, VLAN, LAN/WAN and required packages verified.
+- DHCP, DNS, VLAN, LAN/WAN and required packages verified (LAN/WAN: accepted limitation while the i29 stays an access point).
 - Ethernet Gigabit path performance measured and regression explained; no unexplained severe regression.
 - Sustained TCP/UDP tests complete without interface lockup or unbounded packet loss.
 - No unexplained memory growth, DMA errors, kernel panic, Oops, RCU stall or lockup.
@@ -141,6 +152,6 @@ Roles may be assigned to people or coding agents; ownership does not imply that 
 
 ## 8. Required status reporting
 
-Maintain a living matrix with one row per feature/test and these fields: status (NOT STARTED / IN PROGRESS / CI PASS / HARDWARE TESTED / BLOCKED), commit, hardware revision, test date, test duration, result, log/artifact link and known limitations.
+Maintain a living matrix ([`STABILITY_STATUS.md`](STABILITY_STATUS.md)) with one row per feature/test and these fields: status (NOT STARTED / IN PROGRESS / CI PASS / HARDWARE TESTED / BLOCKED), commit, hardware revision, test date, test duration, result, log/artifact link and known limitations.
 
 This roadmap defines intended work and acceptance criteria. It does not assert that the phases or release gate have already been completed.

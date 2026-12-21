@@ -13,6 +13,8 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ## Start here (lead, 2026-12-21)
 
+**Direction:** Linux 4.9 is legacy; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), its results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). New tasks serve its release gate.
+
 **Current state:** the i29 **runs Linux `6.12.112` installed behind the boot guard** since 2026-12-20, with Wi-Fi 6 on both bands and a 7 h 50 overnight soak at 83 °C ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §20-22). The guard's fallback to the rescue system and `i29-flash` restored a broken main system for real. First Flash Gate: **`10/13`** (open: 6, 12, 13; the installation itself was made at 9/13, see [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)). PRs #57 to #64 are merged.
 
 - **Open on the board:** Wi-Fi firmware asserts (`APP_FATAL core=0 line=244`, recovered in about 4 s); broadcast and multicast not delivered to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing); `LAN1` TCP throughput (`44.7` vs `88.1 Mbps` on `4.9.206`).
