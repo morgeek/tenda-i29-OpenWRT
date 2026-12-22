@@ -230,6 +230,8 @@
       $('page-title').textContent = t('tab_' + state.tab);
       $('poll-btn').textContent = state.paused ? t('resume') : t('pause');
     }
+    // Controls never tried on a real i29: take data-untried off the title in index.html once a trial has succeeded.
+    document.documentElement.style.setProperty('--untried', JSON.stringify(t('untried')));
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
     syncCsaBtn();
   }

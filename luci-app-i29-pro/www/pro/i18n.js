@@ -6,6 +6,7 @@
 
   var DICT = {
     en: {
+      untried: 'not tried on the i29 yet',
       guard_active_ow: 'Guard active (acts at {high} °C)',
       net_sub_ow: 'Interfaces, counters, DNS and DHCP',
       mpsk_hot_ready_ow: 'On',
@@ -1270,6 +1271,7 @@
       ha_err_host: 'Enter the address of the broker first'
     },
     fr: {
+      untried: 'pas encore essayé sur l’i29',
       guard_active_ow: 'Garde active (agit à {high} °C)',
       net_sub_ow: 'Interfaces, compteurs, DNS et DHCP',
       mpsk_hot_ready_ow: 'Activé',
@@ -2534,6 +2536,7 @@
       ha_err_host: 'Indiquez d\'abord l\'adresse du broker'
     },
     de: {
+      untried: 'noch nicht auf dem i29 erprobt',
       guard_active_ow: 'Schutz aktiv (greift bei {high} °C)',
       net_sub_ow: 'Schnittstellen, Zähler, DNS und DHCP',
       mpsk_hot_ready_ow: 'Ein',
@@ -3798,6 +3801,7 @@
       ha_err_host: 'Zuerst die Adresse des Brokers eingeben'
     },
     es: {
+      untried: 'aún sin probar en el i29',
       guard_active_ow: 'Guardia activa (actúa a {high} °C)',
       net_sub_ow: 'Interfaces, contadores, DNS y DHCP',
       mpsk_hot_ready_ow: 'Activado',

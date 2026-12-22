@@ -488,7 +488,7 @@
             </form>
           </article>
           <article class="card">
-            <h2 data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
+            <h2 data-untried data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
             <p class="muted" data-i18n="lan_cfg_desc">Configure the access point LAN IPv4 address, netmask, gateway and upstream DNS under 60s Anti-Lockout Config Guard.</p>
             <form id="lan-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="lan_proto">Mode</span><select id="lan-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp" data-i18n="lan_dhcp">DHCP Client</option></select></label>
@@ -502,7 +502,7 @@
             </form>
           </article>
           <article class="card">
-            <h2 data-i18n="ipv6_cfg_title">IPv6 Configuration (br-lan)</h2>
+            <h2 data-untried data-i18n="ipv6_cfg_title">IPv6 Configuration (br-lan)</h2>
             <p class="muted" data-i18n="ipv6_cfg_desc">Manage dual-stack IPv6 (SLAAC auto-configuration, static ULA/global CIDR, or disable IPv6 on br-lan) under 60s Anti-Lockout Guard.</p>
             <form id="ipv6-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="ipv6_mode_lbl">IPv6 Mode</span>
@@ -558,7 +558,7 @@
           </article>
           <div class="grid-2">
             <article class="card">
-              <h2 data-i18n="ext_port_title">LAN Port Speed</h2>
+              <h2 data-untried data-i18n="ext_port_title">LAN Port Speed</h2>
               <p class="muted" data-i18n="ext_port_desc">Automatic suits every healthy cable. Limit a port only to work around a bad cable or an old device: the link drops for a few seconds.</p>
               <div id="port-spd-badges" class="badges-wrap mb-10"></div>
               <form id="port-spd-form" class="row-gap">
@@ -626,7 +626,7 @@
             </div>
             <div class="grid-2">
               <article class="card">
-                <h2 data-i18n="pssid_title">Primary Wi-Fi SSID (2.4 GHz / 5 GHz)</h2>
+                <h2 data-untried data-i18n="pssid_title">Primary Wi-Fi SSID (2.4 GHz / 5 GHz)</h2>
                 <p class="muted" data-i18n="pssid_desc">Edit primary SSID name, WPA2/WPA3 security, visibility and client limits. Leave passphrase blank to keep current password.</p>
                 <form id="primary-ssid-form" class="guest-grid">
                   <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="pssid-band"><option value="5g">5 GHz (radio1_0)</option><option value="24g">2.4 GHz (radio0_0)</option></select></label>
@@ -698,7 +698,7 @@
               </form>
             </article>
             <article class="card">
-              <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
+              <h2 data-untried data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
               <p class="muted" data-i18n="guest_desc">Adds a second network on one band; the main networks are not modified. Without a VLAN, guests stay on your home network: client isolation only separates them from each other.</p>
               <form id="guest-form" class="guest-grid">
                 <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
@@ -762,7 +762,7 @@
               </div>
             </article>
             <article class="card">
-              <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
+              <h2 data-untried data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
               <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on primary radios.</p>
               <div id="wtune-badges" class="badges-wrap mb-10"></div>
               <form id="wtune-form" class="guest-grid">
@@ -787,7 +787,7 @@
               </form>
             </article>
             <article class="card">
-              <h2 data-i18n="steer_title">Band Steering &amp; Roaming</h2>
+              <h2 data-untried data-i18n="steer_title">Band Steering &amp; Roaming</h2>
               <p class="muted" data-i18n="steer_desc">Tune 5 GHz / 2.4 GHz RSSI roaming thresholds on band steering.</p>
               <div id="steer-badges" class="badges-wrap mb-10"></div>
               <form id="steer-form" class="guest-grid">
@@ -822,7 +822,7 @@
 
           <div id="wsub-panel-access" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-access" hidden>
             <article class="card">
-              <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
+              <h2 data-untried data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
               <div id="vlan-summary" class="badges-wrap mb-10"></div>
               <form id="qvlan-form" class="guest-grid">
                 <label class="check-lbl"><input id="qvlan-en" type="checkbox"> <span data-i18n="qvlan_en_lbl">Enable 802.1Q QVLAN Engine</span></label>
@@ -853,7 +853,7 @@
               </form>
             </article>
             <article class="card">
-              <h2 data-i18n="macf_title">Wi-Fi MAC Access Filter (Allow / Deny)</h2>
+              <h2 data-untried data-i18n="macf_title">Wi-Fi MAC Access Filter (Allow / Deny)</h2>
               <p class="muted" data-i18n="macf_desc">Enforce MAC allowlist or blocklist per SSID (one MAC per line).</p>
               <form id="macf-form" class="guest-grid">
                 <label class="field"><span data-i18n="th_section">SSID Slot</span>
@@ -880,7 +880,7 @@
               </form>
             </article>
             <article class="card">
-              <h2 data-i18n="mpsk_title">Multi-PSK (Multiple Passphrases per SSID)</h2>
+              <h2 data-untried data-i18n="mpsk_title">Multi-PSK (Multiple Passphrases per SSID)</h2>
               <p class="muted" data-i18n="mpsk_desc">Assign distinct revocable Wi-Fi passphrases on a single WPA2-PSK SSID without extra beacon overhead (hot-reloaded without dropping connected clients).</p>
               <div id="mpsk-status" class="badges-wrap mb-10"></div>
               <form id="mpsk-form" class="guest-grid">
@@ -909,7 +909,7 @@
               </div>
             </article>
             <article class="card">
-              <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
+              <h2 data-untried data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
               <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs via schedule.</p>
               <form id="wsched-form" class="row-gap">
                 <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
@@ -929,7 +929,7 @@
           <div id="wsub-panel-fleet" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-fleet" hidden>
             <article id="fleet-card" class="card">
               <div class="card-head">
-                <h2 data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
+                <h2 data-untried data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
                 <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Poll Fleet</button>
               </div>
               <p class="muted" data-i18n="fleet_desc">Monitor multiple i29 Pro APs over LAN HTTPS directly from this console (local LAN IPs only).</p>
@@ -954,7 +954,7 @@
             </article>
             <article id="nr-card" class="card">
               <div class="card-head">
-                <h2 data-i18n="nr_title">802.11k Neighbor Reports</h2>
+                <h2 data-untried data-i18n="nr_title">802.11k Neighbor Reports</h2>
                 <div class="row-gap">
                   <button id="btn-nbr-sync-fleet" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
                   <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to AP</button>
@@ -1152,7 +1152,7 @@
               <pre id="ext-mounts-out" class="cli-box mono"></pre>
             </article>
             <article class="card">
-              <h2 data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
+              <h2 data-untried data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
               <div class="row-gap mb-10">
                 <input id="fw-file-in" type="file" accept=".bin">
                 <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
@@ -1193,7 +1193,7 @@
             </form>
           </article>
           <article class="card">
-            <h2 data-i18n="ext_adv_title">Client Limit &amp; Weak Signals</h2>
+            <h2 data-untried data-i18n="ext_adv_title">Client Limit &amp; Weak Signals</h2>
             <p class="muted" data-i18n="ext_lb_desc">Limits the devices on each band, and disconnects those whose signal stays under the threshold so that they come back on a better band.</p>
             <form id="lb-form" class="guest-grid mb-10">
               <label class="field"><span data-i18n="ext_lb_max">Max devices per band</span><input id="lb-max" type="number" min="1" max="128" value="32"></label>
@@ -1240,7 +1240,7 @@
           <div id="ssub-panel-posture" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-posture">
             <div class="grid-2">
               <article class="card">
-                <h2 data-i18n="pw_title">Change Root Password</h2>
+                <h2 data-untried data-i18n="pw_title">Change Root Password</h2>
                 <p class="muted" data-i18n="pw_desc">Updates SSH &amp; LuCI password via passwd root (never logged in arguments).</p>
                 <form id="pw-form" class="diag-form">
                   <input id="pw-new" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="New root password (12–64 chars)" data-i18n-placeholder="pw_new_ph" required>
@@ -1249,7 +1249,7 @@
                 </form>
               </article>
               <article class="card">
-                <h2 data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
+                <h2 data-untried data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
                 <div id="ssh-keys-list" class="ports-list"></div>
                 <form id="ssh-add-form" class="diag-form">
                   <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" data-i18n-placeholder="ph_ssh_key" aria-label="New SSH public key" data-i18n-aria="aria_ssh_key" class="flex-1">
@@ -1260,7 +1260,7 @@
             <div class="grid-2">
               <article id="totp-card" class="card">
                 <div class="card-head">
-                  <h2 data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
+                  <h2 data-untried data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
                   <span id="totp-state-badge" class="badge">—</span>
                 </div>
                 <p class="muted" data-i18n="totp_desc">Protect /pro/ web console logins with a 6-digit authenticator app (Apple Passwords, Google Auth, 1Password).</p>
@@ -1296,7 +1296,7 @@
           <div id="ssub-panel-tls" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-tls" hidden>
             <div class="grid-2">
               <article class="card">
-                <h2 data-i18n="tls_title">Custom HTTPS Certificate (PEM)</h2>
+                <h2 data-untried data-i18n="tls_title">Custom HTTPS Certificate (PEM)</h2>
                 <p class="muted" data-i18n="tls_desc">Upload a custom uhttpd X.509 certificate and private key.</p>
                 <div id="tls-cert-info" class="muted mono mb-8">—</div>
                 <form id="tls-form">
@@ -1373,7 +1373,7 @@
             </div>
             <div class="grid-2">
               <article class="card">
-                <h2 data-i18n="btn_mode_title">Physical Button Short-Press (&lt; 3s)</h2>
+                <h2 data-untried data-i18n="btn_mode_title">Physical Button Short-Press (&lt; 3s)</h2>
                 <p class="muted" data-i18n="btn_mode_desc">Select action when pressing the hardware Reset/WPS button briefly (&gt;= 5s factory reset stays intact).</p>
                 <form id="btn-mode-form" class="diag-form">
                   <select id="btn-mode-sel" aria-label="Button short press action" data-i18n-aria="aria_btn_mode" class="flex-1">
@@ -1396,7 +1396,7 @@
             </div>
             <div class="grid-2">
               <article id="nas-card" class="card">
-                <h2 data-i18n="nas_title">Automatic Backup to the NAS</h2>
+                <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
                 <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
                 <form id="nas-form" class="diag-form">
                   <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">

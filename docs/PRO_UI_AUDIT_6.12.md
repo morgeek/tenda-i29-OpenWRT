@@ -112,7 +112,7 @@ Every page was read again, desktop and phone width, next to what the i29 really 
 
 The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
 
-**Offered, but never tried on the i29:** channels 52 to 140, 160 MHz and the country (the page says so for these three); network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet with a second access point, the button, the automatic NAS backup from end to end. See the plan below.
+**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet, 802.11k neighbours, MAC filter, Wi-Fi tuning (its fix), LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below.
 
 **To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
 

@@ -565,6 +565,10 @@ async function main() {
       for (const sub of subs) { await o.click('#' + sub); await o.waitForTimeout(100); await seen(`${id}/${sub}`); }
       if (subs.length) await o.click('#' + subs[0]);
     }
+    // Never tried on a real i29: said next to the title, and only there
+    const untried = (sel) => o.evaluate((s) => getComputedStyle(document.querySelector(s), '::after').content, sel);
+    assert.equal(await untried('h2[data-i18n="guest_title"]'), '"not tried on the i29 yet"');
+    assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
     const shown = async (tab, yes, no) => {
       await o.click(`.nav-btn[data-tab="${tab}"]`);
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
