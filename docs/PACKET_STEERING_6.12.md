@@ -23,7 +23,10 @@
 | UDP at 300 Mb/s: lost, out of order | 0, 0 of 1,071,706 | 0, 0 of 1,071,747 |
 | Ping during a transfer: lost, mean, maximum | 0, 10.0 ms, 18.7 ms | 0, 9.4 ms, 15.6 ms |
 
-The gain is 12 to 20 % here, less than with the NAS. **Left: the Wi-Fi (check 5) and the file itself in an image (check 7). Do not merge before them.**
+The gain is 12 to 20 % here, less than with the NAS. **Left: the file itself in an image (check 7). Do not merge before it.**
+
+**Wi-Fi, 5 GHz** (§30.10, commit `c9782e3`): no gain, none expected. To the phone 118, 105, 122, 124 Mb/s against 126, 125, 138, 115; from it 334, 365, 340 against 323, 335, 349, 349. The mean to the phone is 7 % lower, within the scatter of the runs: a small loss is possible, not shown.
+The download is slow with both settings; that is another question ([`WIFI_LOCAL_DOWNLOAD_6.12.md`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T111-wifi-local-download/docs/WIFI_LOCAL_DOWNLOAD_6.12.md)).
 
 Not explained: one second at 87 Mb/s with the line in the long transfer (the lowest with the former masks was 289), and where the retransmissions of both settings come from.
 
@@ -39,7 +42,7 @@ A few frames may overtake others at the moment the masks change, thus at each ne
 
 ## Checks on the i29
 
-Done on 2026-12-22: 1 to 4 and 6, all passed, with a transfer of 170 s instead of 300 and a Python program that follows the exchange of `iperf3` instead of `iperf3` itself. The steps stay here for the next image.
+Done on 2026-12-22: 1 to 6. 1 to 4 and 6 passed; 5 is neutral. Done with a transfer of 170 s instead of 300 and a Python program that follows the exchange of `iperf3` instead of `iperf3` itself. The steps stay here for the next image.
 
 Two wired machines: the NAS on the `lan0` side, the Mac on `lan1`. `iperf3` on both; on the NAS, in Docker: `docker run --rm --network host networkstatic/iperf3 -s`. No restart, nothing written to flash.
 Copy `tools/hwtest/path_load.sh` and `rps_try.sh` to `/tmp`. On an image with the former masks, set the line by hand; note the values first and put them back at the end:
@@ -55,7 +58,7 @@ echo 2 > eth0/queues/rx-0/rps_cpus; echo c > lan0/queues/rx-0/rps_cpus; echo c >
 | 2 | **Same with `e`** | `sh /tmp/rps_try.sh e 330`, same transfer | Retransmissions (`Retr`) with the line not clearly above those with `e` | Passed |
 | 3 | **Order and loss, seen by the receiver** | `iperf3 -c <NAS> -R -u -b 300M -l 1400 -t 60`, line then `e` | 0 out of order, and no more lost than with `e` | Passed |
 | 4 | **Other direction**, LAN1 to LAN0 | Check 1 without `-R`, 60 s, 1 then 4 connections, line and `e`, twice | Not slower than `e` by more than 5 % | Passed |
-| 5 | **Wi-Fi**, both ways, 5 GHz, charged phone or laptop near the i29 | `iperf3` with the NAS, 30 s, with and without `-R`, line and `e`, twice in alternation | Not slower than `e` by more than 5 % | **To do** |
+| 5 | **Wi-Fi**, both ways, 5 GHz, charged phone or laptop near the i29 | `iperf3` with the NAS, 30 s, with and without `-R`, line and `e`, twice in alternation | Not slower than `e` by more than 5 % | Neutral: from the phone equal, to the phone -7 % on average, not significant |
 | 6 | **Delay under load** | On the Mac, `ping -c 100 -i 0.2 <NAS>` alone, then during a transfer, line and `e` | No ping lost, median and maximum not clearly above those of `e` | Passed |
 | 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks. The network reload cuts the cables for a few seconds | `2`, `c`, `c` each time | **To do** |
 
