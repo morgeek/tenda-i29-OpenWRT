@@ -592,3 +592,19 @@ Image `c234dd0`, detection off, during the `/pro/` checks that reload the Wi-Fi.
 - **The 5 GHz band does transmit**: two scans from the Mac see it on channel 36, 80 MHz, at -26 dBm, beacon interval 100.
 - **Not settled:** a radio that sends but no longer receives fits all of this; clients that simply stayed on 2.4 GHz fit it too. A phone that tries next to the router decides: an attempt must show up in the log.
 
+### 29.1 Confirmed deaf, a restart cures it; what limits LAN1 (09:34 to 09:48 local)
+
+- **Reload of the 5 GHz radio alone** (`wifi down radio1`, `wifi up radio1`): applied without error and without crash, but still 0 client, no authentication and the received-packet counter at 368255 after 3 min. **It does not cure the fault.**
+- **Plain `reboot`:** SSH back in 112 s; two clients on 5 GHz by 83 s of uptime, received packets counting again. Same clients, same settings: the radio **sent beacons but received nothing**, and only the restart
+  restored it (a driver reload was not tried). D11 is confirmed. The phone test is no longer needed for this point.
+- After this restart: `i29-mqttd` had the right identity, detection off, RPS 0/e/e, no crash in 9 min. Second plain `reboot` after a recovery that worked (R4).
+- **LAN1, one direction at a time, Internet test from the Mac, 3 s samples on the i29:**
+
+  | Direction | LAN1 rate seen by the i29 | cpu0 | busiest other core |
+  |---|---|---|---|
+  | download (to the Mac) | 293 to 362 Mb/s | 77 to 91 % | 66 % |
+  | upload (from the Mac) | 323 to 358 Mb/s, steady | 89 to 100 % | 51 % |
+
+  **The limit is `cpu0` of the i29, near 360 Mb/s**, at least for the upload; the Internet line is not what stops it there. The two-way test (263 to 300) shares the same core.
+- **Local download** from a wired machine of the house over HTTPS: 157 (1 flow), 219 to 239 Mb/s (4 and 8 flows), cpu0 at 44 to 58 %. Not limited by the i29, probably by the server: a lower bound only.
+
