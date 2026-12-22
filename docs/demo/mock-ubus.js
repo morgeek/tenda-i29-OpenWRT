@@ -70,8 +70,8 @@
         { name: 'eth0_4', role: 'gswl', up: false, speed: 0, duplex: 'Half' }
       ],
       radios: [
-        { ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1a:2e', ssid: 'HomeWiFi_6', type: 'AP', channel: 36, freq: 5180, width: '80 MHz', band: '5 GHz', txpower: txLimit.live_5_dbm, noise_dbm: -94, channel_load_pct: 5, channel_util_pct: 7, airtime_pct: 6, airtime_eff_bps: 6186598, disconnections: 2, rx_dropped: 0, probe_resp_sent: 820, probe_resp_dropped: 15 },
-        { ifname: 'wlan0.1', bssid: '58:d9:d5:ae:1a:28', ssid: 'HomeWiFi_6', type: 'AP', channel: 1, freq: 2412, width: '20 MHz', band: '2.4 GHz', txpower: txLimit.live_24_dbm, noise_dbm: -88, channel_load_pct: 11, channel_util_pct: 14, airtime_pct: 11, airtime_eff_bps: 1468006, disconnections: 1, rx_dropped: 0, probe_resp_sent: 960, probe_resp_dropped: 18 }
+        { ifname: 'wlan2.1', bssid: '58:d9:d5:00:00:2e', ssid: 'HomeWiFi_6', type: 'AP', channel: 36, freq: 5180, width: '80 MHz', band: '5 GHz', txpower: txLimit.live_5_dbm, noise_dbm: -94, channel_load_pct: 5, channel_util_pct: 7, airtime_pct: 6, airtime_eff_bps: 6186598, disconnections: 2, rx_dropped: 0, probe_resp_sent: 820, probe_resp_dropped: 15 },
+        { ifname: 'wlan0.1', bssid: '58:d9:d5:00:00:28', ssid: 'HomeWiFi_6', type: 'AP', channel: 1, freq: 2412, width: '20 MHz', band: '2.4 GHz', txpower: txLimit.live_24_dbm, noise_dbm: -88, channel_load_pct: 11, channel_util_pct: 14, airtime_pct: 11, airtime_eff_bps: 1468006, disconnections: 1, rx_dropped: 0, probe_resp_sent: 960, probe_resp_dropped: 18 }
       ],
       stations: stas,
       system: { cpu_pct: 10 + (tick % 6), cpus: 3, cpu_freq_mhz: cpuProfile === 'eco' ? 150 : 800, cpu_min_mhz: cpuProfile === 'performance' ? 800 : (cpuProfile === 'eco' ? 150 : 600), cpu_max_mhz: 800, cpu_governor: cpuProfile === 'performance' ? 'performance' : 'conservative', load: '0.24 0.21 0.18', uptime_sec: 438910 + tick * 2, mem_total_kb: 121712, mem_avail_kb: 39312, overlay_tot_kb: 3072, overlay_use_kb: 1692, overlay_avl_kb: 1380, overlay_pct: '55%', services: { dropbear: true, uhttpd: true, rpcd: true, steerd: true, thermal: true, watchdog: true, tenda_ui: false, ucloud: false } },
@@ -100,7 +100,7 @@
   ];
 
   var dhcpAllow = [];
-  var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1b:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
+  var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:00:01:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
   var pausedMacs = [];
   var totpEnabled = false, totpSecret = 'JBSWY3DPEHPK3PXP';
   var fleetPeers = [{ id: '192.168.1.8:443', name: 'Studio AP', host: '192.168.1.8', port: 443, has_token: true }];
@@ -345,7 +345,7 @@
         target.ifname = args.target_ifname;
         target.band = args.target_ifname === 'wlan2.1' ? '5 GHz' : '2.4 GHz';
       }
-      return { ok: true, output: 'OK', target_bssid: '58:d9:d5:ae:1a:2e', target_channel: args.target_ifname === 'wlan2.1' ? 36 : 11 };
+      return { ok: true, output: 'OK', target_bssid: '58:d9:d5:00:00:2e', target_channel: args.target_ifname === 'wlan2.1' ? 36 : 11 };
     }
     if (obj === 'i29pro' && method === 'managePausedMacs') {
       var pm = String(args.mac || '').toLowerCase();
