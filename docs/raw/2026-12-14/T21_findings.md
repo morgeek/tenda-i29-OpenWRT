@@ -35,7 +35,7 @@ Format: redundant env. CRC32 is big-endian at 0x0 and covers bytes 0x5..0x2000 (
 - A: CRC 0xc5f494e6 **valid**, flag **0x12**. 4505 bytes used.
 - B: CRC 0xd1c8b12a **valid**, flag **0x03**. 4340 bytes used.
 - The highest flag wins, so **A is the current copy**. B is an older one: it still has the default ethaddr 00:90:4C:xx and ucloud_sn, and lacks the Tenda factory variables (RFTestFlag, pin_code, serialnumber, RestoreFlag...).
-- MAC addresses are truncated below. Nothing else is masked.
+- MAC addresses are truncated below. The factory test dates and the values marked `<redacted>` are masked too.
 
 ```
 ===== mtd2.bin 131072
@@ -126,12 +126,12 @@ first 8 bytes: c5f494e612616464
    update_totalimage=run ubi_init;if tftpboot ${loadaddr} ${tftppath}${totalimage};then upgrade ${loadaddr} ${filesize}; else echo Image not Found !!;fi
    update_uboot=if tftp ${loadaddr} ${tftppath}${u-boot};then sf probe 1; sf erase 0 0x80000;sf write ${loadaddr} 0 ${filesize};else echo Image not Found !!;fi;reset
    wl0_ssid=<redacted>
-   RFTestFlag=20221109190232372
-   ThroughputTestFlag=20230808134406626
+   RFTestFlag=<redacted>
+   ThroughputTestFlag=<redacted>
    ethaddr=58:D9:D5:xx:xx:xx
    pin_code=<redacted>
    serialnumber=<redacted>
-   FinishTestFlag=20230808134538669
+   FinishTestFlag=<redacted>
    RestoreFlag=1
 bytes used: 4505 rest nonFF/non0: 0
 ===== mtd3.bin 131072

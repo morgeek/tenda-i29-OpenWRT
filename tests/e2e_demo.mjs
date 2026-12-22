@@ -296,7 +296,7 @@ async function main() {
     // Multi-AP Fleet sub-tab
     await page.click('#wsub-tab-fleet');
     await page.waitForSelector('#wsub-panel-fleet:not([hidden])');
-    await page.locator('#nr-tbody', { hasText: '58:d9:d5:ae:1b:02' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#nr-tbody', { hasText: '58:d9:d5:00:01:02' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#btn-nbr-sync-fleet');
     await page.locator('#nr-tbody', { hasText: '02:00:00:00:01:24' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.fill('#nr-bssid', 'aa:bb:cc:dd:ee:01');
