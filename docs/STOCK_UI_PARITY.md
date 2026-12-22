@@ -4,7 +4,7 @@ Question answered: **does the Pro console (`/pro/`) expose everything the stock 
 Answer: **no.** Everyday use is covered and Pro adds a lot the stock UI never had, but a set of advanced settings is
 missing. This file is the gap list. It remains relevant as a reference for 6.12 feature parity; the separate M4 router-mode task on the 4.9 Pro stack was discontinued on 2026-12-21.
 
-**Status on the 6.12 image (2026-12-21):** this matrix compares the stock UI with `/pro/` on the 4.9 stack. On the 6.12 image on the i29, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18 shows `/pro/` answering (HTTP 200), `getHealth` 10/10 true and 85 of 92 RPCs present, VLAN 802.1Q and the firewall rule working. Not checked there: the gap rows below, one by one, and the RPCs still missing (Issue #55).
+**Status on the 6.12 image (2026-12-21):** this matrix compares the stock UI with `/pro/` on the 4.9 stack. On the i29, with a 6.12 image started from RAM on 2026-12-20 (`1339c04`), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18 shows `/pro/` answering (HTTP 200), `getHealth` 10/10 true and 85 of 92 RPCs present, VLAN 802.1Q and the firewall rule working. Not checked there: the gap rows below, one by one, and the RPCs still missing (Issue #55). The table is the state of 2026-12-19: rows G1 to G9 were closed in code the next day (last section). A control-by-control audit on 6.12 is in `PRO_UI_AUDIT_6.12.md`, branch `agent/T69-pro-ui-audit`.
 
 ## Method and limit
 
@@ -49,7 +49,7 @@ Legend: ✅ covered · 🟡 partial · ❌ missing · ⛔ removed on purpose.
 | `system_time@bridge_ap` | time zone, NTP/manual time | `setSystemSettings.timezone` | 🟡 | NTP servers are displayed read-only (`system.ntp.server`); no setter for them and no manual time |
 | `log_setting@ap`, `system_log@bridge_ap` | log type, remote server (`ip`, `port`, `logsnum`) | `getLogs`, `setSystemSettings` (`log_ip`, `log_port`, `log_proto`, `log_size`) | ✅ | |
 | `system_password@bridge_ap`, `password`, `login` | admin password | `setRootPassword`, login | ✅ | Pro also has TOTP 2FA and SSH keys |
-| `device_maintain@ap/bridge` | reboot, factory reset, backup/restore, firmware upgrade | `rebootSystem`, `createBackup`, `restoreBackup`; firmware: link **"Flash Firmware (LuCI)"** | 🟡 | Reboot, backup and restore are covered. **No factory-reset action in `/pro/`** (only the hardware button, held 5 s). The firmware flash is done in LuCI, not in `/pro/` |
+| `device_maintain@ap/bridge` | reboot, factory reset, backup/restore, firmware upgrade | `rebootSystem`, `createBackup`, `restoreBackup`; firmware: link **"Flash Firmware (LuCI)"** | 🟡 | Reboot, backup and restore are covered. `factoryReset` and the firmware flash (`/cgi-bin/fw-upload`) were added to `/pro/` on 2026-12-20 (see the update below). Hardware button on Tenda's system: held 8 s |
 | `custom_reboot@ap` | `rebootType`, `intervalTime`, `rebootTime` | `saveCrontab` | ✅ | |
 | `diagnose@ap`, `diagnose@bridge` | ping, packet size/count, rate test | `runDiag`, `startIperf3` | ✅ | |
 | `channel_scan@ap`, `spectrum_analysis@ap` | scan table, spectrum chart | `scanRf`, RF Advisor, spectrum survey | 🟡 | Scan is covered; the live spectrum chart of the stock page was not compared |

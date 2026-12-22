@@ -839,6 +839,14 @@ void mq_clients_rediscover(const struct mq_cfg *c, struct mq_state *s, mq_pub_fn
 		}
 }
 
+void mq_remove_client(const struct mq_cfg *c, const char *mac, mq_pub_fn pub, void *ctx)
+{
+	struct mq_client cl = { .n_recon = 0 };
+
+	cpy(cl.mac, sizeof(cl.mac), mac);
+	client_remove(c, &cl, pub, ctx);
+}
+
 void mq_remove_all(const struct mq_cfg *c, const struct mq_state *s, mq_pub_fn pub, void *ctx)
 {
 	char buf[160];

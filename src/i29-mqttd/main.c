@@ -4,13 +4,13 @@
  * Specification: docs/MQTT_HOME_ASSISTANT_SPEC.md. One thread, one uloop: the MQTT socket, the ubus calls and the
  * timers all run in it, so the core (core.c) needs no lock.
  *
- *   i29-mqttd [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v] [-T]
+ *   i29-mqttd [-C uci_confdir] [-f fixture_dir] [-n net_dir] [-s status_file] [-v] [-T]
  *
  * -T tests a broker (saved settings, or I29_MQTT_HOST/PORT/USER/PASS_FILE) and prints one JSON line. SIGUSR1 removes
  * every entity from Home Assistant and stops; SIGUSR2 sends the discovery again.
  *
- * -f reads getFast.json and haState.json from a directory instead of ubus, and appends commands to commands.log:
- * used by tests/integration/mqttd_it.sh, never on the router.
+ * -f reads getFast.json and haState.json from a directory instead of ubus, and appends commands to commands.log.
+ * -n replaces /sys/class/net. Both are for tests, never for the router.
  */
 #include "core.h"
 
@@ -38,9 +38,13 @@
 #define POLL_MS 5000		/* events reach Home Assistant within 5 s */
 #define UBUS_TIMEOUT_MS 3000
 #define CMD_TIMEOUT_MS 20000
+#define REMOVE_QUIET_MS 1000	/* removal: no other client on the broker for that long = all seen */
+#define REMOVE_ACK_MS 5000
 #define EVQ_MAX 50		/* events kept while the broker is away */
 #define RECENT_MAX 20
 #define BACKOFF_MAX 300
+
+#define WAIT_LAN "waiting for the address of br-lan"
 
 static struct {
 	struct mq_cfg cfg;
@@ -48,15 +52,16 @@ static struct {
 	char host[128], user[64], pass[128], client_id[64];
 	int port;
 	bool enabled;
-	const char *confdir, *fixture, *status_file;
-	bool verbose, test_mode;
+	const char *confdir, *fixture, *status_file, *netdir;
+	bool verbose, test_mode, own_client_id;
 	volatile sig_atomic_t sig_remove, sig_republish;
 
 	struct ubus_context *ubus;
 	struct mosquitto *mosq;
 	struct uloop_fd mfd;
-	struct uloop_timeout t_poll, t_misc, t_reconn, t_soon;
-	bool connected, first_connect_done;
+	struct uloop_timeout t_poll, t_misc, t_reconn, t_soon, t_remove;
+	bool connected, first_connect_done, removing;
+	int remove_mid;
 	int backoff;
 	char status[16], reason[96];
 	time_t since, last_pub, last_fast, last_slow;
@@ -124,19 +129,40 @@ static void read_file_line(const char *path, char *out, size_t n)
 	fclose(f);
 }
 
-static void load_identity(void)
+/*
+ * The identity in Home Assistant comes from the address of br-lan. At boot this daemon can run before the bridge has its
+ * address: false then, and the caller tries again. Never a made-up address: Home Assistant would show a second i29.
+ * The carrier says that a port has joined the bridge; before that, its address is a random one of the kernel.
+ */
+static bool load_identity(void)
 {
-	char mac[32], line[160], mc[13];
-	FILE *f;
+	char path[256], mac[32] = "02:00:00:00:00:29", carrier[8], mc[13];
 
-	read_file_line(g.fixture ? "/dev/null" : "/sys/class/net/br-lan/address", mac, sizeof(mac));
-	if (!mq_mac_norm(mac, g.cfg.mac))
-		snprintf(g.cfg.mac, sizeof(g.cfg.mac), "02:00:00:00:00:29");
+	if (!g.fixture) {
+		snprintf(path, sizeof(path), "%s/br-lan/carrier", g.netdir);
+		read_file_line(path, carrier, sizeof(carrier));
+		if (strcmp(carrier, "1"))
+			return false;
+		snprintf(path, sizeof(path), "%s/br-lan/address", g.netdir);
+		read_file_line(path, mac, sizeof(mac));
+	}
+	if (!mq_mac_norm(mac, g.cfg.mac) || !strcmp(g.cfg.mac, "00:00:00:00:00:00")) {
+		g.cfg.mac[0] = 0;
+		return false;
+	}
 	mq_mac_compact(g.cfg.mac, mc);
 	snprintf(g.cfg.id, sizeof(g.cfg.id), "i29_%s", mc);
+	if (!g.own_client_id)
+		snprintf(g.client_id, sizeof(g.client_id), "%s", g.cfg.id);
+	return true;
+}
 
-	/* Image version: DISTRIB_DESCRIPTION of /etc/openwrt_release */
-	f = fopen("/etc/openwrt_release", "r");
+/* Image version: DISTRIB_DESCRIPTION of /etc/openwrt_release */
+static void load_version(void)
+{
+	char line[160];
+	FILE *f = fopen("/etc/openwrt_release", "r");
+
 	while (f && fgets(line, sizeof(line), f)) {
 		if (!strncmp(line, "DISTRIB_DESCRIPTION=", 20)) {
 			char *v = line + 20;
@@ -150,23 +176,24 @@ static void load_identity(void)
 	}
 	if (f)
 		fclose(f);
+}
 
-	/* /pro/ address on br-lan */
-	if (!g.fixture) {
-		struct ifaddrs *ifa, *i;
+/* /pro/ address on br-lan: read before each discovery, since the lease can come after the start */
+static void load_url(void)
+{
+	struct ifaddrs *ifa, *i;
 
-		if (!getifaddrs(&ifa)) {
-			for (i = ifa; i; i = i->ifa_next)
-				if (i->ifa_addr && i->ifa_addr->sa_family == AF_INET && !strcmp(i->ifa_name, "br-lan")) {
-					char ip[INET_ADDRSTRLEN];
+	if (g.fixture || getifaddrs(&ifa))
+		return;
+	for (i = ifa; i; i = i->ifa_next)
+		if (i->ifa_addr && i->ifa_addr->sa_family == AF_INET && !strcmp(i->ifa_name, "br-lan")) {
+			char ip[INET_ADDRSTRLEN];
 
-					inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, ip, sizeof(ip));
-					snprintf(g.cfg.url, sizeof(g.cfg.url), "https://%s/pro/", ip);
-					break;
-				}
-			freeifaddrs(ifa);
+			inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, ip, sizeof(ip));
+			snprintf(g.cfg.url, sizeof(g.cfg.url), "https://%s/pro/", ip);
+			break;
 		}
-	}
+	freeifaddrs(ifa);
 }
 
 static void load_known_macs(void)
@@ -197,7 +224,7 @@ static bool load_config(void)
 	const char *v;
 
 	mq_cfg_defaults(&g.cfg);
-	load_identity();
+	load_version();
 	if (!u)
 		return false;
 	if (g.confdir)
@@ -211,7 +238,10 @@ static bool load_config(void)
 	g.port = uint_opt(u, p, "main", "port", 1883, 1, 65535);
 	snprintf(g.user, sizeof(g.user), "%s", (v = uopt(u, p, "main", "username")) ? v : "");
 	snprintf(g.pass, sizeof(g.pass), "%s", (v = uopt(u, p, "main", "password")) ? v : "");
-	snprintf(g.client_id, sizeof(g.client_id), "%s", (v = uopt(u, p, "main", "client_id")) && *v ? v : g.cfg.id);
+	v = uopt(u, p, "main", "client_id");
+	g.own_client_id = v && *v;
+	snprintf(g.client_id, sizeof(g.client_id), "%s", g.own_client_id ? v : "");
+	load_identity();
 	if ((v = uopt(u, p, "main", "base_topic")) && *v && !strpbrk(v, "/#+"))
 		snprintf(g.cfg.base, sizeof(g.cfg.base), "%s", v);
 	if ((v = uopt(u, p, "main", "discovery_prefix")) && *v && !strpbrk(v, "/#+"))
@@ -270,7 +300,7 @@ static void write_status(void)
 	json_object_object_add(o, "broker", json_object_new_string(g.host));
 	json_object_object_add(o, "port", json_object_new_int(g.port));
 	json_object_object_add(o, "client_id", json_object_new_string(g.client_id));
-	json_object_object_add(o, "device_id", json_object_new_string(g.cfg.id));
+	json_object_object_add(o, "device_id", json_object_new_string(g.cfg.mac[0] ? g.cfg.id : ""));
 	json_object_object_add(o, "sent", json_object_new_int64((int64_t)g.sent));
 	json_object_object_add(o, "refused", json_object_new_int64((int64_t)g.st.refused));
 	json_object_object_add(o, "last_publish", json_object_new_int64(g.last_pub));
@@ -396,7 +426,7 @@ static void pub_cb(void *ctx, const char *topic, const char *payload, bool retai
 	}
 	/* Broker away: keep the events (bounded, oldest dropped), drop the rest. Retained client states are sent
 	 * again by mq_clients_rediscover() when the link comes back. */
-	if (retain || expiry != MQ_EVENT_EXPIRY)
+	if (retain || expiry != MQ_EVENT_EXPIRY || !g.cfg.mac[0])	/* no identity yet: no topic to send it to */
 		return;
 	if (g.n_evq == EVQ_MAX) {
 		free(g.evq[0].payload);
@@ -559,6 +589,7 @@ static void reply(const struct mosquitto_message *msg, const mosquitto_property 
 static void publish_all(bool state)
 {
 	refresh(true);
+	load_url();
 	mq_discovery(&g.cfg, pub_cb, NULL);
 	if (g.fast)
 		mq_info(&g.cfg, g.fast, pub_cb, NULL);
@@ -572,17 +603,26 @@ static void publish_all(bool state)
 static void on_message(struct mosquitto *m, void *ud, const struct mosquitto_message *msg,
 		       const mosquitto_property *props)
 {
-	char status_topic[64], err[96];
+	char status_topic[64], clients[96], mac[MQ_MAC_LEN], err[96];
 	struct mq_action a;
 	const char *why;
+	size_t n;
 
 	(void)m;
 	(void)ud;
 	snprintf(status_topic, sizeof(status_topic), "%s/status", g.cfg.disc);
 	if (!strcmp(msg->topic, status_topic)) {
-		if (msg->payloadlen == 6 && !memcmp(msg->payload, "online", 6)) {
+		if (!g.removing && msg->payloadlen == 6 && !memcmp(msg->payload, "online", 6)) {
 			logm(LOG_INFO, "Home Assistant restarted: discovery sent again");
 			publish_all(true);
+		}
+		return;
+	}
+	n = (size_t)snprintf(clients, sizeof(clients), "%s/%s/client/", g.cfg.base, g.cfg.id);
+	if (!strncmp(msg->topic, clients, n)) {	/* subscribed by remove_start() only */
+		if (g.removing && msg->retain && msg->payloadlen && mq_mac_norm(msg->topic + n, mac)) {
+			mq_remove_client(&g.cfg, mac, pub_cb, NULL);
+			uloop_timeout_set(&g.t_remove, REMOVE_QUIET_MS);
 		}
 		return;
 	}
@@ -601,10 +641,18 @@ static void on_message(struct mosquitto *m, void *ud, const struct mosquitto_mes
 	}
 	logm(LOG_NOTICE, "command %s done", msg->topic);
 	reply(msg, props, true, NULL);
-	uloop_timeout_set(&g.t_soon, 1500);	/* show the new state quickly */
+	if (!g.removing)
+		uloop_timeout_set(&g.t_soon, 1500);	/* show the new state quickly */
 }
 
 /* ---------- MQTT link ---------- */
+
+static void on_subscribe(struct mosquitto *m, void *ud, int mid, int n, const int *qos, const mosquitto_property *props)
+{
+	(void)m; (void)ud; (void)n; (void)qos; (void)props;
+	if (g.removing && mid == g.remove_mid)
+		uloop_timeout_set(&g.t_remove, REMOVE_QUIET_MS);
+}
 
 static void mfd_cb(struct uloop_fd *fd, unsigned int events)
 {
@@ -698,11 +746,48 @@ static void on_disconnect(struct mosquitto *m, void *ud, int rc, const mosquitto
 	schedule_reconnect();
 }
 
+/* The MQTT client, once the identity is known: its id, its topics and its Will all carry it. */
+static bool link_new(void)
+{
+	char t[160];
+
+	g.mosq = mosquitto_new(g.client_id, true, NULL);
+	if (!g.mosq) {
+		logm(LOG_ERR, "mosquitto_new: %s", strerror(errno));
+		return false;
+	}
+	mosquitto_int_option(g.mosq, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
+	if (g.user[0])
+		mosquitto_username_pw_set(g.mosq, g.user, g.pass[0] ? g.pass : NULL);
+	snprintf(t, sizeof(t), "%s/%s/availability", g.cfg.base, g.cfg.id);
+	mosquitto_will_set_v5(g.mosq, t, 7, "offline", 1, true, NULL);
+	mosquitto_connect_v5_callback_set(g.mosq, on_connect);
+	mosquitto_disconnect_v5_callback_set(g.mosq, on_disconnect);
+	mosquitto_message_v5_callback_set(g.mosq, on_message);
+	mosquitto_publish_v5_callback_set(g.mosq, on_publish);
+	mosquitto_subscribe_v5_callback_set(g.mosq, on_subscribe);
+	return true;
+}
+
 static void do_connect(void)
 {
 	mosquitto_property *props = NULL;
 	int rc;
 
+	if (!g.mosq) {
+		if (!load_identity()) {
+			if (strcmp(g.reason, WAIT_LAN))
+				logm(LOG_INFO, "%s", WAIT_LAN);
+			set_status("connecting", WAIT_LAN);
+			write_status();
+			uloop_timeout_set(&g.t_reconn, 1000);
+			return;
+		}
+		if (!link_new()) {
+			schedule_reconnect();
+			return;
+		}
+	}
 	set_status(strcmp(g.status, "refused") ? "connecting" : "refused", g.reason);
 	mosquitto_property_add_int32(&props, MQTT_PROP_SESSION_EXPIRY_INTERVAL, 0);
 	/* Blocking TCP connect: on the LAN it is quick, and this daemon has nothing else to do without a broker */
@@ -725,21 +810,52 @@ static void t_reconn_cb(struct uloop_timeout *t)
 		do_connect();
 }
 
+/*
+ * "Remove from Home Assistant" in /pro/: empty retained payloads for everything announced, then stop. An earlier run of
+ * the daemon may have announced clients that this one never saw. The router's login cannot read homeassistant/ (ACL of
+ * the specification), but it can read its own topics: every announced client has a retained state there.
+ */
+static void remove_start(void)
+{
+	char t[160];
+
+	if (!g.connected) {
+		logm(LOG_WARNING, "not connected to the broker: nothing removed from Home Assistant");
+		uloop_end();
+		return;
+	}
+	g.removing = true;
+	uloop_timeout_cancel(&g.t_poll);	/* nothing new may be announced from here on */
+	uloop_timeout_cancel(&g.t_soon);
+	snprintf(t, sizeof(t), "%s/%s/client/+", g.cfg.base, g.cfg.id);
+	mosquitto_subscribe_v5(g.mosq, &g.remove_mid, t, 1, MQTT_SUB_OPT_NO_LOCAL, NULL);
+	mfd_update();
+	uloop_timeout_set(&g.t_remove, REMOVE_ACK_MS);
+}
+
+static void t_remove_cb(struct uloop_timeout *t)
+{
+	(void)t;
+	if (g.connected) {
+		mq_remove_all(&g.cfg, &g.st, pub_cb, NULL);
+		logm(LOG_NOTICE, "removed from Home Assistant");
+	} else {
+		logm(LOG_WARNING, "broker link lost: not everything was removed from Home Assistant");
+	}
+	uloop_end();
+}
+
 static void t_misc_cb(struct uloop_timeout *t)
 {
 	if (g.sig_republish) {
 		g.sig_republish = 0;
-		if (g.connected)
+		if (g.connected && !g.removing)
 			publish_all(true);
 	}
 	if (g.sig_remove) {
-		/* "Remove from Home Assistant" in /pro/: empty retained payloads for everything announced, then stop */
 		g.sig_remove = 0;
-		if (g.connected)
-			mq_remove_all(&g.cfg, &g.st, pub_cb, NULL);
-		logm(LOG_NOTICE, "removed from Home Assistant");
-		uloop_end();
-		return;
+		if (!g.removing)
+			remove_start();
 	}
 	if (g.mosq && mosquitto_socket(g.mosq) >= 0) {
 		int rc = mosquitto_loop_misc(g.mosq);
@@ -825,6 +941,8 @@ static int test_broker(void)
 		snprintf(g.user, sizeof(g.user), "%s", v);
 	if ((v = getenv("I29_MQTT_PASS_FILE")) && *v)
 		read_file_line(v, g.pass, sizeof(g.pass));
+	if (!g.client_id[0])
+		snprintf(g.client_id, sizeof(g.client_id), "i29");
 	snprintf(g.client_id + strlen(g.client_id), sizeof(g.client_id) - strlen(g.client_id), "-test");
 	/* The TCP connect blocks: a host that drops packets must not hold the /pro/ page for minutes */
 	signal(SIGALRM, on_alarm);
@@ -871,15 +989,18 @@ int main(int argc, char **argv)
 	int opt;
 
 	g.status_file = "/tmp/i29-mqttd.status";
-	while ((opt = getopt(argc, argv, "C:f:s:vT")) != -1) {
+	g.netdir = "/sys/class/net";
+	while ((opt = getopt(argc, argv, "C:f:n:s:vT")) != -1) {
 		switch (opt) {
 		case 'C': g.confdir = optarg; break;
 		case 'f': g.fixture = optarg; break;
+		case 'n': g.netdir = optarg; break;
 		case 's': g.status_file = optarg; break;
 		case 'v': g.verbose = true; break;
 		case 'T': g.test_mode = true; break;
 		default:
-			fprintf(stderr, "usage: %s [-C uci_confdir] [-f fixture_dir] [-s status_file] [-v] [-T]\n", argv[0]);
+			fprintf(stderr, "usage: %s [-C uci_confdir] [-f fixture_dir] [-n net_dir] [-s status_file] [-v] [-T]\n",
+				argv[0]);
 			return 2;
 		}
 	}
@@ -902,21 +1023,6 @@ int main(int argc, char **argv)
 
 	signal(SIGPIPE, SIG_IGN);
 	mosquitto_lib_init();
-	g.mosq = mosquitto_new(g.client_id, true, NULL);
-	if (!g.mosq) {
-		logm(LOG_ERR, "mosquitto_new: %s", strerror(errno));
-		return 1;
-	}
-	mosquitto_int_option(g.mosq, MOSQ_OPT_PROTOCOL_VERSION, MQTT_PROTOCOL_V5);
-	if (g.user[0])
-		mosquitto_username_pw_set(g.mosq, g.user, g.pass[0] ? g.pass : NULL);
-	snprintf(t, sizeof(t), "%s/%s/availability", g.cfg.base, g.cfg.id);
-	mosquitto_will_set_v5(g.mosq, t, 7, "offline", 1, true, NULL);
-	mosquitto_connect_v5_callback_set(g.mosq, on_connect);
-	mosquitto_disconnect_v5_callback_set(g.mosq, on_disconnect);
-	mosquitto_message_v5_callback_set(g.mosq, on_message);
-	mosquitto_publish_v5_callback_set(g.mosq, on_publish);
-
 	uloop_init();
 	signal(SIGTERM, on_signal);
 	signal(SIGINT, on_signal);
@@ -926,6 +1032,7 @@ int main(int argc, char **argv)
 	g.t_misc.cb = t_misc_cb;
 	g.t_reconn.cb = t_reconn_cb;
 	g.t_soon.cb = t_soon_cb;
+	g.t_remove.cb = t_remove_cb;
 	refresh(true);
 	if (g.fast)	/* prime the diffs: no flood of "client_join" for everyone already there */
 		mq_snapshot(&g.cfg, &g.st, g.fast, g.ha, time(NULL), false, pub_cb, NULL);
@@ -935,13 +1042,15 @@ int main(int argc, char **argv)
 	uloop_run();
 
 	if (g.connected) {
+		snprintf(t, sizeof(t), "%s/%s/availability", g.cfg.base, g.cfg.id);
 		pub_now(t, "offline", true, 0);
 		flush_out();
 		mosquitto_disconnect_v5(g.mosq, MQTT_RC_NORMAL_DISCONNECTION, NULL);
 	}
 	set_status("off", "stopped");
 	write_status();
-	mosquitto_destroy(g.mosq);
+	if (g.mosq)
+		mosquitto_destroy(g.mosq);
 	mosquitto_lib_cleanup();
 	if (g.ubus)
 		ubus_free(g.ubus);
