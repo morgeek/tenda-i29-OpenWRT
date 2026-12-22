@@ -138,9 +138,9 @@ call setWifiTuning '{"dtim_period":3,"bss_transition":true}'; good "setWifiTunin
 ap radio1_0 "802.11v and DTIM" bss_transition=1 dtim_period=3
 call setWifiTuning '{"dtim_period":2,"bss_transition":false,"beacon_int":200,"rts_threshold":500,"fragm_threshold":1000,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'; good "setWifiTuning, every field"; confirm
 ap radio1_0 "every tuning field reaches hostapd" preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
-# Options of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads both on the wifi-device
+# Beacon, an option of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads it on the wifi-device
 for r in radio0 radio1; do
-	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 500" ] && ok "$r: beacon and RTS set where OpenWrt reads them" || ko "$r: $(uci show wireless.$r)"
+	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 " ] && ok "$r: beacon set where OpenWrt reads it, no RTS threshold (refused by the driver)" || ko "$r: $(uci show wireless.$r)"
 done
 uci show wireless | grep -qE 'fragm_threshold|\.wmm=|radio[01]\.short_preamble' && ko "options that OpenWrt ignores: $(uci show wireless | grep -E 'fragm|wmm|preamble')" || ok "no option that OpenWrt ignores is written"
 call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; good "setRadiusSsid"; confirm

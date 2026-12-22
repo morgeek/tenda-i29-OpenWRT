@@ -3918,7 +3918,7 @@
     var dtim = Number($('wtune-dtim').value), bss = $('wtune-bss').checked;
     var payload = { dtim_period: dtim, bss_transition: bss };
     if ($('wtune-beacon')) payload.beacon_int = Number($('wtune-beacon').value || 100);
-    if ($('wtune-rts')) payload.rts_threshold = Number($('wtune-rts').value || 2347);
+    if ($('wtune-rts') && cap('rts')) payload.rts_threshold = Number($('wtune-rts').value || 2347);
     if ($('wtune-frag') && cap('frag')) payload.fragm_threshold = Number($('wtune-frag').value || 2346);
     if ($('wtune-inact')) payload.max_inactivity = Number($('wtune-inact').value || 900);
     if ($('wtune-wmm') && cap('wmm_switch')) payload.wmm = $('wtune-wmm').checked;
