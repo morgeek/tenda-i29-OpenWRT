@@ -2,6 +2,8 @@
 
 Technical rules and verified invariants for any contributor or AI agent working on this repository. Read this before modifying scripts, packages, or firmware build logic.
 
+**Working in parallel?** Read [`docs/PARALLEL_WORK_2026-12-22.md`](docs/PARALLEL_WORK_2026-12-22.md) before your next push or merge.
+
 **Auditing the project?** Start with [`docs/AUDIT_BRIEF_2026-12-22.md`](docs/AUDIT_BRIEF_2026-12-22.md).
 
 ## Ground Rules
