@@ -31,7 +31,7 @@ Historical handoffs are indexed in [`history/README.md`](history/README.md). Wor
 ### Branches that wait for a review or for the router (2026-12-22)
 
 These results are in git but not in `fix/audit-p0`. Read the branch before you start something similar. Nothing in this table has run on the i29, except where it says so.
-T71, T80, T83, T95 and T96 have no pull request yet (no GitHub login on the machine that wrote them): the branch is complete all the same.
+T71, T80, T83, T95, T96 and T98 have no pull request yet (no GitHub login on the machine that wrote them): the branch is complete all the same.
 
 | Branch | What it holds | Proof | What the router must tell |
 |---|---|---|---|
@@ -40,6 +40,7 @@ T71, T80, T83, T95 and T96 have no pull request yet (no GitHub login on the mach
 | `agent/T87-recovery-vs-reload` | `0018`: a recovery and a Wi-Fi reload no longer cross | Fake firmware | Whether it prevents D11 |
 | `agent/T71-hw-offload` | Forwarding without the processor: why the PAE cannot, the road of Tenda's system (`HW_BRIDGE_OFFLOAD_6.12.md`), a bench switch `right_fdb`, the flowtable bug fixed | Vendor's GPL source read, simulated | Do `lan0` and `lan1` exchange frames without the CPU? |
 | `agent/T95-hardware-max`, then `agent/T96-queues-and-bench` | `HARDWARE_MAX_6.12.md`: where the time of `cpu0` goes, lighter copies, checksums by the switch, limit and losses of the output queues. Seven patches, off by default. `net_bench.sh` tries each switch in one pass | Whole driver simulated under KASAN, compiled for the i29 | First the losses, readable **today** on the installed image; then one pass of the script |
+| `agent/T98-frame-cost` (on top of T96) | What one forwarded frame costs the processor, function by function (`research/kernel-6.12/datapath/profile`), and an optional patch that compiles this path for speed (-10 % of time, 19 KB) | Simulated: real driver, DSA and bridge, caches of the i29's size | GRO off, possible **today** on the installed image: is `cpu0` less busy? |
 | `agent/T83-nas-real-ssh` | NAS backup that holds every setting, Home Assistant included; restore | The real programs of both sides, in containers | A fetch from the i29, then a restore |
 | `agent/T85-mqttd-identity-and-removal` (#85) | D9 and D10 of `i29-mqttd` | Container | Same identity after a restart |
 | `agent/T69-pro-ui-audit` (#74) | `/pro/` audited on 6.12, control by control | Partly on the i29 (its page says which) | See its page |
@@ -51,9 +52,10 @@ T71, T80, T83, T95 and T96 have no pull request yet (no GitHub login on the mach
 - **`flow_offloading_hw` will not speed up this router**, even with its bug fixed: the PAE takes routed traffic only.
 - **A simulator only knows the rules someone put in it.** `0015`, then `0019`, passed both simulators and would have stopped the real firmware. For each new request, read first in which state the firmware accepts it
   ([table](WIFI_VAP_RULES_REVIEW_0019.md#the-firmwares-rules)), then teach the simulator.
-- **One frame costs the processor 33 µs at 360 Mb/s** (calculated). Two whole copies and one checksum pass are in it. That is where to look for speed.
+- **One frame costs the processor 33 µs at 360 Mb/s** (calculated). In simulation the two copies are 41 % of it, and GRO with its checksum pass 15 %, for nothing on an access point.
+  Turning GRO off needs no new image: `HARDWARE_MAX_6.12.md`, "GRO off, possible today", on the T98 branch.
 
-**Order proposed for the router**, one change at a time: (1) image 11, for the asserts; (2) the reading of the output queues; (3) the `right_fdb` test between the two sockets; (4) `net_bench.sh` on an image that holds the T95 and T96 patches.
+**Order proposed for the router**, one change at a time: (1) image 11, for the asserts; (2) the reading of the output queues, then GRO off, both on the installed image; (3) the `right_fdb` test between the two sockets; (4) `net_bench.sh` on an image that holds the T95 and T96 patches.
 
 ## 1. Rules of Engagement (mandatory)
 
