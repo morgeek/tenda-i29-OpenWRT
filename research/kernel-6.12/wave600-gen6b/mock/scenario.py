@@ -142,14 +142,50 @@ def receive(vap, sid, src, subif=None, radio=0):
     return ears.heard()
 
 
-def send(name, dst):
-    frame = mac(dst) + b"\x02\xbb\0\0\0\1" + b"\x88\xb5" + b"reply".ljust(60, b".")
+def send(name, dst, proto=0x88B5, payload=None):
+    payload = (b"reply" if payload is None else payload).ljust(46, b".")
+    frame = mac(dst) + b"\x02\xbb\0\0\0\1" + struct.pack("!H", proto) + payload
     sk = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
     sk.bind((name, 0))
     sk.send(frame)
     sk.close()
     time.sleep(0.1)
     return [line for line in log() if re.match(r"(TX|DCTX) ", line)]
+
+
+def arp_probe():
+    src = b"\xc0\x00\x02\x01"
+    dst = b"\xc0\x00\x02\x02"
+    return struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1) + b"\x02\xbb\0\0\0\1" + src + bytes(6) + dst
+
+
+def mdns4(port=5353):
+    udp = struct.pack("!HHHH", 5353, port, 20, 0) + bytes(12)
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 255, 17, 0,
+                     b"\xc0\x00\x02\x01", b"\xe0\x00\x00\xfb")
+    return "01:00:5e:00:00:fb", 0x0800, ip + udp
+
+
+def ipv6_packet(dst, next_header, payload):
+    ip = struct.pack("!IHBB16s16s", 6 << 28, len(payload), next_header, 255,
+                     bytes.fromhex("fe800000000000000000000000000001"), bytes.fromhex(dst))
+    return ip + payload
+
+
+def mdns6():
+    udp = struct.pack("!HHHH", 5353, 5353, 20, 0) + bytes(12)
+    return "33:33:00:00:00:fb", 0x86DD, ipv6_packet("ff0200000000000000000000000000fb", 17, udp)
+
+
+def nd_packet(kind):
+    if kind == 135:
+        dst = "ff0200000000000000000001ff000002"
+        mac_dst = "33:33:ff:00:00:02"
+    else:
+        dst = "ff020000000000000000000000000001"
+        mac_dst = "33:33:00:00:00:01"
+    icmp = bytes((kind, 0)) + bytes(22)
+    return mac_dst, 0x86DD, ipv6_packet(dst, 58, icmp)
 
 
 def sid_of(lines, sta):
@@ -255,10 +291,32 @@ for name, good, bad in (("wlan0", LAPTOP, VISITOR), ("wlan0-guest", VISITOR, LAP
     lines = send(name, bad)
     check(lines == [], f"{name} does not transmit to another SSID's client", lines)
     lines = send(name, "ff:ff:ff:ff:ff:ff")
+    check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0],
+          f"{name}: unrelated broadcast stays on the group-frame path", lines)
     if DC == "1":
-        check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: broadcast replicated as unicast on its own VAP", lines)
-    else:
-        check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0], f"{name}: broadcast leaves on its own VAP", lines)
+        allowed = [("ARP", "ff:ff:ff:ff:ff:ff", 0x0806, arp_probe())]
+        allowed += [("IPv4 mDNS", *mdns4()), ("IPv6 mDNS", *mdns6()),
+                    ("IPv6 NS", *nd_packet(135)), ("IPv6 NA", *nd_packet(136))]
+        for protocol, destination, ethertype, payload in allowed:
+            lines = send(name, destination, ethertype, payload)
+            check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0],
+                  f"{name}: {protocol} is replicated only to its own VAP station", lines)
+
+if DC == "1":
+    vap, sid = where[LAPTOP]
+    for label, destination, ethertype, payload in (
+        ("non-mDNS IPv4 UDP", "01:00:5e:00:00:fb", 0x0800, mdns4(5354)[2]),
+        ("IPv6 echo", *nd_packet(128)),
+        ("unrelated Ethernet protocol", "ff:ff:ff:ff:ff:ff", 0x88B5, b"test"),
+    ):
+        lines = send("wlan0", destination, ethertype, payload)
+        check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0],
+              f"unrelated {label} stays on the group-frame path", lines)
+
+    cmd("prefetch")
+    lines = [line for line in log() if line.startswith("PREFETCH")]
+    check(lines == ["PREFETCH returned=0 cleared=0"],
+          "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
 
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)
@@ -278,6 +336,12 @@ lines = join(0, HOME, LAPTOP, "Home", "home-password")
 where[LAPTOP] = sid_of(lines, LAPTOP)
 heard = receive(*where[LAPTOP], LAPTOP) if where[LAPTOP][0] is not None else None
 check(heard == ["wlan0"], "a client reconnects and its frames arrive", (heard, lines))
+
+if DC == "1":
+    cmd("port")
+    lines = [line for line in log() if line.startswith("PORT")]
+    check(lines == ["PORT resets=1 open=1 on=1 ring=1 irq=0x0 umt=1"],
+          "the switch port and its DMA channel are on again after the crash", lines)
 
 print("=== channel switch, removal of one SSID, stop")
 rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")

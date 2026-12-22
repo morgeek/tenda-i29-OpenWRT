@@ -1,4 +1,4 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0012`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0013`)
 
 **State (2026-12-21):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). With patches `0001` to `0009` it runs on the
 bench i29, installed in flash since 2026-12-20, on both bands: 2.4 GHz WPA2 with 14-15 clients, 5 GHz WPA3 with 3-5, a
@@ -21,6 +21,7 @@ where the board has answered them.
 | `0010` | Group frames through DirectConnect carry the group flag of DW0 (bit 13) and group index 0, as the vendor driver of the i29's generation does: they went out as unicast to station 255, so broadcast and multicast never reached Wi-Fi clients. `dc_group_flag=0` restores the old encoding to compare | Local fake-firmware scenarios and Wave600 mock CI #17 (`7340206`); **not on the board yet** |
 | `0011` | The port's "stuck IRQ" diagnostic in `wave600_dma_poll()` no longer reads a DirectConnect ring that is not there (the intermittent NULL pointer of the CI) | 16/16 local fake-firmware scenarios and Wave600 mock CI #17 (`7340206`); **not hardware-tested** |
 | `0012` | Replicates only ARP, IPv6 NS/NA, and mDNS (UDP/5353 to the mDNS group) as PTK-encrypted unicast to authorized stations on the VAP; other group traffic keeps the `0010` DirectConnect path. Supports up to two VLAN tags | Its broad predecessor passed the live A/B in [HW_FINDINGS §24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21); the narrowed filter still needs hardware validation |
+| `0013` | With DirectConnect, the switch hardware (UMT MSG0) returns the receive buffers to the firmware, no longer the CPU: it returned them when the DMA had read the descriptor, not the frame, so Wi-Fi to wired packets could be replaced or duplicated. Second half of mordesku's `83b3300` (2026-12-21); its WAN half is not taken. `dc_rx_read` in `dc_diag` now stays 0 | Fake firmware: 8 of 8 buffers returned too early before the patch, none after; UMT and DMA transfers are not simulated. **First version failed on the board (2026-12-22):** after the first firmware crash the DMA channel stayed off and no client had a network until a reboot. Fixed and now checked on the fake firmware; **the fixed version is not on the board yet**, and the defect itself was never measured on the i29 |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 

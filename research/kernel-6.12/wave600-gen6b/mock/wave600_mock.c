@@ -15,6 +15,8 @@
  *            rxm <radio> <vap> <hex frame>         802.11 management frame
  *            rxe <radio> <vap> <hex frame>         EAPOL frame
  *            dc  <port> <sub-interface> <hex frame>  data frame through the switch
+ *            prefetch                              frames the switch has not read yet, see dc_prefetch()
+ *            port                                  state of the switch port and its DMA1-TX channel
  *            crash                                 firmware crash and recovery
  */
 #include <linux/debugfs.h>
@@ -42,7 +44,7 @@ module_param(dc, bool, 0444);
 MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the host rings");
 
 #define BAR_SIZE	0x80000
-#define RING_REGS	0x1000	/* four rings, 0x40 apart */
+#define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
 #define MOCK_SIDS	64
 
@@ -377,8 +379,6 @@ int wave600_fw_load_and_boot(struct wave600_dev *wdev) { return 0; }
 /* Fake firmware: rings                                                */
 /* ------------------------------------------------------------------ */
 
-static u32 *ring_reg(int ring, int reg) { return (u32 *)((u8 __force *)mdev->bar0 + RING_REGS + ring * 0x40 + reg * 4); }
-
 static void ring_done(struct wave600_dma_ring *r, u32 n)
 {
 	__raw_writel(0, r->out_cntr);
@@ -464,6 +464,52 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 }
 
 /* ------------------------------------------------------------------ */
+/* DMA1-TX channel: the real grx500/dma.c functions on fake registers   */
+/* ------------------------------------------------------------------ */
+
+enum { DMA_CS, DMA_CCTRL, DMA_CDBA, DMA_CDLEN, DMA_CIS, DMA_CIE, DMA_REGS };
+#define DMA_CCTRL_ON	BIT(0)
+#define DMA_CCTRL_RST	BIT(1)
+#define DMA_CI_EOP	BIT(1)
+#define DMA_CI_DESCPT	BIT(3)
+#define DMA_CI_ALL	GENMASK(5, 1)
+
+struct dma_ctrl {
+	spinlock_t ctrl_lock;
+	struct device *dev;
+	const char *name;
+	u32 regs[DMA_REGS];
+};
+static struct dma_ctrl dma1tx = { .ctrl_lock = __SPIN_LOCK_UNLOCKED(dma1tx.ctrl_lock), .name = "DMA1TX" };
+
+struct dmax_chan {
+	int nr, onoff, rst, curr_desc, prev_desc, desc_len;
+	dma_addr_t desc_phys;
+	bool desc_configured;
+};
+static struct dmax_chan dc_chan = { .nr = 7, .desc_len = 2048, .desc_phys = 0x1000000 };
+static unsigned int dc_chan_resets;
+
+static struct dma_ctrl *dma_chan_get_controller(struct dmax_chan *ch) { return &dma1tx; }
+static struct dmax_chan *dma_chan_l2p(u32 chan) { return &dc_chan; }
+static bool dma_chan_rx(struct dmax_chan *ch) { return false; }
+static void dma_chan_desc_reset(struct dmax_chan *ch) { dc_chan_resets++; }
+static u32 ltq_dma_r32(struct dma_ctrl *c, u32 reg) { return c->regs[reg]; }
+static void ltq_dma_w32(struct dma_ctrl *c, u32 val, u32 reg) { c->regs[reg] = val; }
+static void ltq_dma_w32_mask(struct dma_ctrl *c, u32 clr, u32 set, u32 reg)
+{
+	c->regs[reg] = (c->regs[reg] & ~clr) | set;
+	if (reg == DMA_CCTRL)
+		c->regs[reg] &= ~DMA_CCTRL_RST;		/* the reset is over at once */
+}
+
+int ltq_dma_chan_on(u32 chan);
+int ltq_dma_chan_reset(u32 chan);
+int ltq_dma_chan_open(u32 chan);
+int ltq_dma_chan_close(u32 chan);
+#include "dma_extract.h"
+
+/* ------------------------------------------------------------------ */
 /* Switch: the real grx500-datapath functions, extracted by run.sh      */
 /* ------------------------------------------------------------------ */
 
@@ -471,15 +517,19 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 struct grx500_datapath {
 	struct grx500_dcdp_port dcdp_ports[GRX500_DCDP_MAX_RADIOS];
 	struct mutex dcdp_lock;
+	struct device *dev;
 };
 static struct grx500_datapath *g_grx500_dp;
+static bool umt_enabled;
+
+static int grx500_umt_enable(u32 umt_id, u32 ep_id, bool enable) { umt_enabled = enable; return 0; }
+static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp, u32 tmu_port) { }
 #include "dcdp_extract.h"
 
 int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data) { return -EOPNOTSUPP; }
 int grx500_dcdp_register_radio(u32 ep, struct net_device *dev, u32 dst, u32 entries,
 			       struct grx500_dcdp_port **out) { return -ENODEV; }
 void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port) { }
-int grx500_dcdp_reset_port(struct grx500_dcdp_port *port) { return 0; }
 
 /*
  * DW0 as the firmware reads it in DirectConnect mode (iwlwav ugw_8.4.2, mtlk_df_user.c, TX_DEV_SPEC_INFO_*): group flag
@@ -531,6 +581,60 @@ static void dc_receive(u32 port, u16 subif, const u8 *frame, u32 len)
 	kfree(data);
 }
 
+/* Without its channel or its UMT the port moves no received frame: every client associates, none has a network */
+static int dc_port_state(void)
+{
+	struct grx500_dcdp_port *port = mdev->dcdp_port;
+	bool on = dma1tx.regs[DMA_CCTRL] & DMA_CCTRL_ON;
+
+	if (!port)
+		return -EINVAL;
+	ml("PORT resets=%u open=%d on=%d ring=%d irq=%#x umt=%d\n", dc_chan_resets, port->dma_ch_open, on,
+	   dma1tx.regs[DMA_CDBA] == dc_chan.desc_phys && dma1tx.regs[DMA_CDLEN] == dc_chan.desc_len,
+	   dma1tx.regs[DMA_CIE], umt_enabled);
+	if (!on || !port->dma_ch_open || !umt_enabled)
+		violation("switch port dead: channel %d, open %d, UMT %d", on, port->dma_ch_open, umt_enabled);
+	return 0;
+}
+
+/*
+ * Frames received by the firmware and handed to the DMA1-TX channel, which has read the descriptors (OWN cleared) but
+ * not yet the frames: it prefetches descriptors (dma-lab-cnt). A receive buffer the driver returns now is filled again
+ * before the switch has its frame, so the switch forwards another one (patch 0013).
+ */
+#define PREFETCHED	8
+static int dc_prefetch(void)
+{
+	struct grx500_dcdp_port *port = mdev->dcdp_port;
+	void __iomem *returned = mdev->dma.rx.in_cntr;
+	u32 *ring, before, cleared = 0;
+	typeof(port->rx_out) saved;
+	int i;
+
+	if (!port)
+		return -EINVAL;
+	ring = kcalloc(PREFETCHED, 16, GFP_KERNEL);
+	if (!ring)
+		return -ENOMEM;
+	for (i = 0; i < PREFETCHED; i++)
+		ring[i * 4 + 2] = 0x30000000 | 1500;	/* first and last part of a frame, no OWN (bit 31) */
+	before = __raw_readl(returned);
+	__raw_writel(0, returned);
+	saved = port->rx_out;
+	port->rx_out.entries = PREFETCHED;
+	port->rx_out.virt = (__force typeof(port->rx_out.virt))ring;
+	fw_poll();
+	port->rx_out = saved;
+	for (i = 0; i < PREFETCHED; i++)
+		cleared += !ring[i * 4 + 2];
+	ml("PREFETCH returned=%u cleared=%u\n", __raw_readl(returned), cleared);
+	if (__raw_readl(returned) || cleared)
+		violation("%u receive buffers returned before the switch has read their frames", __raw_readl(returned));
+	__raw_writel(before, returned);
+	kfree(ring);
+	return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Controls                                                            */
 /* ------------------------------------------------------------------ */
@@ -568,6 +672,10 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		dc_receive(a[0], a[1], frame, len);
 	else if (!strcmp(tok[0], "crash"))
 		wave600_recovery_trigger(mdev, "mock");
+	else if (!strcmp(tok[0], "prefetch"))
+		ret = dc_prefetch() ?: n;
+	else if (!strcmp(tok[0], "port"))
+		ret = dc_port_state() ?: n;
 	else
 bad:		ret = -EINVAL;
 	kfree(frame);
@@ -612,13 +720,17 @@ static void mock_chi(struct wave600_dev *w)
 {
 	struct wave600_chi_ring *r[] = { &w->chi.basic.tx_ring, &w->chi.basic.rx_ring,
 					 &w->chi.basic.mang_tx_ring, &w->chi.basic.mang_rx_ring };
+	/* The chip has RX_IN_HD_ACCUM_ADD (0xc8) just before TX_IN_HD_ACCUM_ADD (0xcc): one UMT writes both */
+	static const u32 in_counter[] = { 4, 0, 0xc, 8 };
 	int i;
 
 	for (i = 0; i < 4; i++) {
-		r[i]->in_counter_addr = RING_REGS + i * 0x40;
-		r[i]->in_status_addr = r[i]->in_counter_addr + 4;
-		r[i]->out_counter_addr = r[i]->in_counter_addr + 8;
-		r[i]->out_status_addr = r[i]->in_counter_addr + 12;
+		u32 other = RING_REGS + 0x40 + i * 0x10;
+
+		r[i]->in_counter_addr = RING_REGS + in_counter[i];
+		r[i]->in_status_addr = other;
+		r[i]->out_counter_addr = other + 4;
+		r[i]->out_status_addr = other + 8;
 	}
 	w->chi.basic.rd_pool = (struct wave600_chi_rd_pool){
 		.pool_base_addr = RD_POOL, .rd_size = 16, .bd_index_offset = 4,
@@ -658,6 +770,14 @@ static int __init mock_init(void)
 		mdev->radios[i].dcdp_port = &g_grx500_dp->dcdp_ports[i];
 	}
 	mdev->dcdp_port = mdev->radios[0].dcdp_port;
+	if (dc) {
+		g_grx500_dp->dev = dma1tx.dev = mdev->dev;
+		g_grx500_dp->dcdp_ports[1].shared_res = true;
+		dma_chan_desc_hw_cfg(&dc_chan, dc_chan.desc_phys, dc_chan.desc_len);
+		umt_enabled = true;
+		ret = ret ?: ltq_dma_chan_on(0);
+		g_grx500_dp->dcdp_ports[0].dma_ch_open = true;
+	}
 	ret = ret ?: wave600_dma_post_rx_pool(mdev);
 	ret = ret ?: wave600_dma_data_path_start(mdev);
 	if (ret)
@@ -680,7 +800,7 @@ static int __init mock_init(void)
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
 	debugfs_create_u32("errors", 0400, mdir, &merrors);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
-	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, ring_reg(0, 0));
+	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;
 }
 
