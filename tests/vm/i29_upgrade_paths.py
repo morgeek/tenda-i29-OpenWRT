@@ -2,17 +2,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Updates of a virtual i29, from Tenda's firmware and from the modified firmware v4.2.0, up to Linux 6.12.
 
-    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base t15 tenda612 pro612 new612 main612 ram612
+    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
-    t15       base, then the steps of docs/history/HARDWARE_SESSION_T15.md with the files of this repository
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
     pro612    base -> Linux 6.12 with i29-install, over SSH
     new612    full.img in a flash, without any system before it (CI: no file of Tenda needed)
     ram612    the system of the image for tests from RAM (ram-squashfs.bin: its sysupgrade twin; malta-ram.elf: BOARD=tenda,i29)
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
 
-DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29prod (current), i29-install,
+DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
 full.img (make_image.py), malta-tenda.elf, malta-main.elf (BOARD=tenda,i29-guard), rescue-root.cpio. It receives the flash after each step: STEP.flash. By hand only: it
 needs the owner's factory file. See i29_vm.py for what is real in this machine. The Wi-Fi, the switch and the 4.9.206 kernel are not.
 """
@@ -134,52 +133,6 @@ def base(d):
         need(m.wait_ssh(), "after the restart: SSH", m.text())
         stack(m, "2.5.0")
         m.ssh("echo 'kept' > /etc/i29-test-mark; sync; poweroff")
-        m.gone()
-    finally:
-        m.stop()
-
-
-def t15(d):
-    print("=== from v4.2.0 to the current Pro stack, step by step as in HARDWARE_SESSION_T15.md")
-    disk = os.path.join(d, "t15.flash")
-    shutil.copy(os.path.join(d, "base.flash"), disk)
-    m = machine(d, disk)
-    files = v.tar(dict(tree(REPO), **{"pro/bin/i29prod": (open(os.path.join(d, "i29prod"), "rb").read(), 0o755)}))
-    m.start()
-    try:
-        need(m.wait_ssh(), "SSH", m.text())
-        print("        " + m.ssh("df -k /overlay | tail -n 1")[1])
-        m.ssh("tar -xf - -C /tmp", files)
-        # On this machine fw3 starts without its user chains (input_rule...), and has them after a stop and a start. The i29 has them.
-        m.ssh("fw3 -q stop; fw3 -q start")
-        deploy = "sh /tmp/pro/tools/deploy_pro_stack.sh --ap-mode --harden"
-        rc, out = m.ssh(deploy + " --check")
-        need(rc == 0 and "Check passed. Nothing was installed." in out, "step 2, check", out)
-        rc, out = m.ssh(deploy)
-        need(rc == 3, "step 3: it saves /overlay and stops (exit %s)" % rc, out)
-        backup = re.search(r"/tmp/\S*overlay\S*\.tar\.gz", out)
-        path = backup[0] if backup else "/tmp/i29-overlay-backup.tar.gz"
-        rc, digest = m.ssh("sha256sum %s | cut -d' ' -f1" % path)
-        rc, out = m.ssh("%s --backup-saved %s" % (deploy, digest), seconds=900)
-        need(rc == 0 and "Deployment complete" in out, "step 4, install", out)
-        rc, out = m.ssh("sh /tmp/pro/tools/verify_on_device.sh; df -k /overlay | tail -n 1")
-        print("        " + "\n        ".join(x for x in out.splitlines() if "[KO]" in x or "OK=" in x or "overlay" in x))
-        rc, out = m.ssh("%s --backup-saved %s" % (deploy, digest), seconds=900)
-        check(rc == 0, "step 6, the same command again", out)
-        m.ssh("chmod 600 /etc/shadow /etc/shadow-; sync; reboot")
-        check(m.gone(), "step 7, restart")
-    finally:
-        m.stop()
-    m.start()
-    try:
-        need(m.wait_ssh(), "SSH comes back alone", m.text())
-        stack(m, "2.8.0")
-        check(m.ssh("cat /etc/i29-test-mark") == (0, "kept"), "the settings are kept")
-        m.ssh("tar -xf - -C /tmp", files)
-        time.sleep(45)
-        rc, out = m.ssh("sh /tmp/pro/tools/verify_on_device.sh; df -k /overlay | tail -n 1")
-        print("        " + "\n        ".join(x for x in out.splitlines() if "[KO]" in x or "OK=" in x or "overlay" in x))
-        m.ssh("sync; poweroff")
         m.gone()
     finally:
         m.stop()
@@ -367,7 +320,7 @@ def ram612(d):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", nargs="+", choices=["base", "t15", "tenda612", "pro612", "new612", "main612", "ram612"])
+    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612"])
     ap.add_argument("--dir", required=True)
     a = ap.parse_args()
     for step in a.step:

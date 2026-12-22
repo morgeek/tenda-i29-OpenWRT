@@ -16,6 +16,8 @@ session records: [`history/`](history/README.md).
 | [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | First trial image `349a500`, **superseded**: contents, checks made before the installation, why it was dropped |
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: direction, milestones, gates, what waits for the maintainer |
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan and the only list of open work**, with priority, proof and who acts; review of the roadmap documents |
+| [`MAIN_PROPOSAL_2026-12-22.md`](MAIN_PROPOSAL_2026-12-22.md) | What goes on `main`, what to archive or delete (in French), with the maintainer's decisions |
+| [`PRO_STACK_4.9_README.md`](PRO_STACK_4.9_README.md) | The former README: the Pro stack on Tenda's 4.9 system, no longer developed |
 | [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) | **For the agent of the full audit**: task, order, proof, limits |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
@@ -75,6 +77,7 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md) | **What is done on 6.12**, feature by feature |
+| [`PRO_UI_AUDIT_6.12.md`](PRO_UI_AUDIT_6.12.md) | `/pro/` on 6.12: what each control really does, and how to prove it on the router |
 | [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | Tenda's web UI against `/pro/`: the gap list |
 | [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md) | Tenda's firmware against the Pro stack (4.9) |
 | [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md), [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) | Home Assistant and Grafana; the MQTT link's specification |

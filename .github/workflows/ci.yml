@@ -25,7 +25,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/build_pro_firmware.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/build_packages.py tools/busybox_config.py tools/abi_check.py tools/ubus_stack.py tests/test_firmware_build.py tests/test_busybox_config.py tests/test_abi_check.py tests/test_ubus_stack.py tests/vm/router_vm_test.py tests/vm/router_upgrade_test.py tests/vm/router_t15_rehearsal.py tools/dump_check.py tests/test_dump_check.py tests/test_ram_trial.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py tools/emu_kernel_start.py tests/test_bench_sheet.py tests/test_health612.py
+        run: python3 -m py_compile build_final.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/dump_check.py tests/test_dump_check.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/uboot_dump.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py tools/emu_kernel_start.py tests/test_bench_sheet.py tests/test_health612.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -39,15 +39,8 @@ jobs:
 
       - name: Check POSIX shell scripts syntax
         run: |
-          sh -n tools/install_ipk.sh
           sh -n tools/overlay_guard.sh
-          sh -n tools/verify_on_device.sh
-          sh -n tools/setup_guest_iot_ssid.sh
-          sh -n tools/deploy_pro_stack.sh
-          sh -n tools/ram_trial.sh
-          sh -n tools/harden_pro.sh
           sh -n tools/i29-health-guard.sh
-          sh -n tools/tune_ap_modules.sh
           sh -n luci-app-i29-pro/usr/libexec/i29-rdns.sh
           sh -n luci-app-i29-pro/usr/libexec/i29-cfgexport
           sh -n tools/nas/i29-nas-pull.sh
@@ -58,7 +51,6 @@ jobs:
           sh -n luci-app-i29-pro/etc/rc.button/reset
           sh -n luci-app-i29-pro/etc/init.d/i29-https-guard
           sh -n luci-app-i29-pro/etc/uci-defaults/99-i29-pro-init
-          sh -n src/dropbear/etc/init.d/dropbear
 
       - name: Check JavaScript, Lua, ShellCheck & Minifier output
         run: |
@@ -81,13 +73,8 @@ jobs:
           lua5.1 tests/test_rpcd.lua
           luac5.1 -p tests/test_rpcd_mqtt.lua && lua5.1 tests/test_rpcd_mqtt.lua && I29_TEST_PLATFORM=stock lua5.1 tests/test_rpcd_mqtt.lua
           luacheck --globals arg --ignore 211 212 213 542 --std lua51 --no-max-line-length --no-unused-args --no-redefined luci-app-i29-pro/usr/libexec/rpcd/i29pro
-          python3 tests/test_firmware_build.py
           python3 tests/test_fw_upload.py
-          python3 tests/test_busybox_config.py
-          python3 tests/test_abi_check.py
-          python3 tests/test_ubus_stack.py
           python3 tests/test_dump_check.py
-          python3 tests/test_ram_trial.py
           python3 tests/test_leds.py
           python3 tests/test_hwtest.py
           python3 tests/test_compare_stock_wifi.py
@@ -110,14 +97,13 @@ jobs:
             luci-app-i29-pro/etc/rc.button/reset \
             luci-app-i29-pro/etc/init.d/i29-https-guard \
             luci-app-i29-pro/etc/uci-defaults/99-i29-pro-init \
-            src/dropbear/etc/init.d/dropbear \
             research/kernel-6.12/files/usr/sbin/i29-thermal \
             research/kernel-6.12/files/etc/init.d/i29-cpufreq \
             research/kernel-6.12/files/usr/libexec/i29-wifi-compat \
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
             research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh \
-            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/files/etc/hotplug.d/iface/30-i29-addresses research/kernel-6.12/antibrick/rescue/net.sh \
+            research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/files/etc/hotplug.d/iface/30-i29-addresses research/kernel-6.12/files/etc/hotplug.d/net/30-i29-reapply research/kernel-6.12/files/etc/rc.button/reset research/kernel-6.12/files/etc/uci-defaults/95-i29-rpcd-timeout research/kernel-6.12/antibrick/rescue/net.sh \
             tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
 
       - name: Check that Windows can check out every file
@@ -185,35 +171,10 @@ jobs:
 
       - name: Enforce zero proprietary .bin/.cfg files
         run: |
-          if find . \( -path ./.git -o -path ./dumps \) -prune -o \( -iname "*.bin" -o -iname "*.cfg" \) -print | grep -q .; then
+          if find . -path ./.git -prune -o \( -iname "*.bin" -o -iname "*.cfg" \) -print | grep -q .; then
             echo "ERROR: proprietary .bin/.cfg file detected in repo"
             exit 1
           fi
-
-      - name: Verify zero MIPS16 instructions in all bundled IPK ELFs
-        run: |
-          python3 - <<'PY'
-          import glob, struct, tarfile
-
-          ipks = sorted(glob.glob("packages/*.ipk") + glob.glob("packages/luci/*.ipk") + glob.glob("packages/optional/*.ipk"))
-          assert ipks, "No IPKs found"
-          checked = 0
-          for p in ipks:
-              with tarfile.open(p, "r:*") as tf:
-                  dtf = tarfile.open(fileobj=tf.extractfile("./data.tar.gz"), mode="r:gz")
-                  for m in dtf.getmembers():
-                      if not m.isfile():
-                          continue
-                      d = dtf.extractfile(m).read()
-                      if d[:4] == b"\x7fELF":
-                          checked += 1
-                          assert d[4] == 1 and d[5] == 2, f"Not ELF32-BE: {p}:{m.name}"
-                          e_mach = struct.unpack_from(">H", d, 18)[0]
-                          e_flags = struct.unpack_from(">I", d, 36)[0]
-                          assert e_mach == 8, f"Not MIPS: {p}:{m.name}"
-                          assert (e_flags & 0x04000000) == 0, f"MIPS16 bit set in {p}:{m.name} (0x{e_flags:08x})"
-          print(f"Verified {len(ipks)} IPKs, {checked} ELFs, zero MIPS16.")
-          PY
 
   e2e-demo:
     runs-on: ubuntu-24.04
@@ -288,16 +249,6 @@ jobs:
       - name: rpcd plugin & installer integration tests (throwaway containers)
         run: sh tests/integration/run_in_docker.sh --with-guard
 
-  builder-image:
-    runs-on: ubuntu-24.04
-    needs: validate
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the turnkey Docker builder image (cross-builds i29prod) and smoke-test it
-        run: |
-          docker build -t i29-builder .
-          docker run --rm --entrypoint sh i29-builder /work/tests/integration/builder_image_it.sh
-
   fuzz-smoke:
     runs-on: ubuntu-24.04
     needs: validate
@@ -323,39 +274,4 @@ jobs:
           name: fuzz-crashes
           path: fuzz-out/*-crash-*
           if-no-files-found: ignore
-          retention-days: 14
-
-  router-vm:
-    runs-on: ubuntu-24.04
-    needs: validate
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Cross-build i29prod (Docker builder image)
-        run: |
-          docker build -t i29-builder .
-          cid=$(docker create i29-builder)
-          docker cp "$cid:/work/bin/i29prod" "$RUNNER_TEMP/i29prod"
-          docker rm "$cid"
-      - name: Path A on an OpenWrt 19.07.1 malta-be virtual router (QEMU MIPS32 BE)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-mips
-          python3 -u tests/vm/router_vm_test.py --i29prod "$RUNNER_TEMP/i29prod" \
-            --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-console.log"
-      - name: Upgrade from main (the version proven on hardware), interrupted then finished
-        run: |
-          git fetch --no-tags --depth=1 origin "$(sed -n 's/^OLD_COMMIT = "\([0-9a-f]*\)".*/\1/p' tests/vm/router_upgrade_test.py)"
-          python3 -u tests/vm/router_upgrade_test.py --i29prod "$RUNNER_TEMP/i29prod" \
-            --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-upgrade-console.log"
-      - name: Rehearsal of the hardware session (3 MiB JFFS2 /overlay, reboots, way back)
-        run: |
-          python3 -u tests/vm/router_t15_rehearsal.py --i29prod "$RUNNER_TEMP/i29prod" \
-            --cache "$RUNNER_TEMP/vm-cache" --log "$RUNNER_TEMP/vm-t15-console.log"
-      - name: Upload VM serial console log
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: router-vm-console
-          path: ${{ runner.temp }}/vm-*console.log
           retention-days: 14
