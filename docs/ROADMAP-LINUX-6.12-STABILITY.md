@@ -4,7 +4,7 @@
 **Development baseline:** OpenWrt 25.12.x / Linux 6.12.x  
 **Status:** Engineering plan — validation results must be recorded separately  
 **Decision (maintainer, 2026-12-21):** all development and validation tasks for Linux 4.9 are discontinued; 4.9 remains a feature reference only. All active work and acceptance target Linux 6.12.
-**Branch:** all Linux 6.12 code is on `fix/audit-p0` (`main` holds the 4.9 stack only).  
+**Branch:** Linux 6.12 is integrated on `fix/audit-p0`; `main` takes it as a test version (maintainer, 2026-12-22). The 4.9 stack is on `legacy-4.9`.  
 **Results:** [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for all release gates and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) for the Wi-Fi feature scope and acceptance plan. **Facts checked on 2026-12-21** are marked *(checked 2026-12-21)* below.
 
 ## 1. Objectives and rules

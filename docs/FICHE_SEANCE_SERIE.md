@@ -99,7 +99,7 @@ cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input     # grx50
 | Un shell | Processeur, mémoire, minuteurs, port série |
 | `w25q128`, la somme `b73429de9a51…d32117` | La flash se lit : une installation sera possible |
 | `lan0` et `lan1`, `carrier` = 1 avec un câble | L'Ethernet |
-| La LED blanche clignote au démarrage, puis reste fixe (bleue fixe si aucun port n'est à 1 Gb/s) | Les LED et leurs règles, comme sur `main` |
+| La LED blanche clignote au démarrage, puis reste fixe (bleue fixe si aucun port n'est à 1 Gb/s) | Les LED et leurs règles, comme sur le système 4.9 |
 | `grx500` entre 50 000 et 100 000 | Le capteur du processeur, lu sur le canal 0 comme Tenda. **S'il manque** : `i29-thermal` le signale dans `logread`, et seules les radios sont surveillées |
 
 Deuxième démarrage, avec le Wi-Fi : mêmes étapes avec le fichier Wi-Fi en plus.

@@ -6,10 +6,10 @@ Current state and open work, maintained by the lead agent. State: **2026-12-22**
 
 **Decision of the maintainer (2026-12-21): all Linux 4.9 development and validation tasks are discontinued; 4.9 is reference only. All active development and acceptance work targets Linux 6.12** ([`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)). The branch that carries it is
 `fix/audit-p0`, the most advanced one: the bench i29 runs its 6.12 image, installed in flash behind the boot guard since
-2026-12-20. `main` holds the 4.9 stack (release v1.0.0) for i29 units still on Tenda's system.
+2026-12-20. `main` takes it as a test version. The 4.9 stack (release v1.0.0) is on the branch `legacy-4.9`, for i29 units still on Tenda's system.
 
 The deliverable: a reproducible, stable and fast Linux 6.12 firmware that replaces the i29's whole system and keeps what
-`main` does, several Wi-Fi networks per radio and hardware acceleration included (in place of Tenda's PPA: the address table of the switch, since the PAE only takes routed traffic and the i29 is a bridge). It is
+the 4.9 stack does, several Wi-Fi networks per radio and hardware acceleration included (in place of Tenda's PPA: the address table of the switch, since the PAE only takes routed traffic and the i29 is a bridge). It is
 accepted only by the release gate of the stability roadmap (§5), on the hardware. Priorities, in its order: (1) Wi-Fi
 reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run stability, (4) automated regression tests,
 (5) reproducible release builds.
@@ -26,7 +26,7 @@ reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run 
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations. 21 to 25 MB available with about 16 Wi-Fi clients (HWF §27) | The trend over a long run | Yes |
 | Hardware acceleration | The 6.12 build includes the GRX500 PAE driver (`grx500-pae.ko`, in `kmod-grx500-switch`) and nft flow-offload modules (`kmod-nft-offload`), confirmed by the CI build gate. No flow uses it on the board (`pae_bind=0`), and it only takes routed traffic, while the i29 is a bridge. `flow_offloading_hw` stays off; its Wi-Fi flow-setup bug is fixed in code on `agent/T71-hw-offload`. Basic `VLAN 802.1Q` + `nftables` work. Through LAN1: 293-362 Mb/s down, 323-358 up, limited by `cpu0` (4.9 with PPA: 439-550 Mb/s at 15-18 % of the processor). `EIP-97` crypto absent | Try on the board: the hardware bridge (`right_fdb`, `HW_BRIDGE_OFFLOAD_6.12.md` on the same branch) and the packet-path patches (`HARDWARE_MAX_6.12.md`; everything is on `agent/T101-follow-the-bridge`), all off by default; run the iperf3 matrix | Yes |
-| The `main` features on the new OS | **`/pro/` answers on the installed system** (HTTP 200); `getHealth 10/10` in RAM. Parity gaps closed in code (PR #59, in the installed image; [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them one by one on the installed system; `/pro/` is being audited on 6.12 (PR #74, not merged) | Proof: yes |
+| The features of the 4.9 stack on the new OS | **`/pro/` answers on the installed system** (HTTP 200); `getHealth 10/10` in RAM. Parity gaps closed in code (PR #59, in the installed image; [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them one by one on the installed system; `/pro/` is being audited on 6.12 (PR #74, not merged) | Proof: yes |
 | CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` (`62.1 °C` idle) | — | No |
 | A recovery path proven before the first flash (G2) | **HELD (2026-12-20):** `#5 run update_kernel` (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` rebooted intact), `#9` rescue RAM (`read-only`, `dropbear` on `192.168.2.1`, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware | — | No |
 
@@ -111,7 +111,7 @@ image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). 
 ## Decisions in force
 
 - **Linux 4.9 is legacy and reference only; new development and acceptance target Linux 6.12 (2026-12-21,** [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)**).**
-- **`main` stays unchanged** as the Linux 4.9 reference. PR #2 and `backport/main-4.9-fixes` are discontinued; only the 6.12 release may be considered for `main`, after the stability roadmap gate passes and the maintainer approves it.
+- **`main` takes the 6.12 system as a test version, before the release gate (2026-12-22):** PR 102, then PR 2. It is not a release: the first one waits for the gate of the stability roadmap and for the maintainer. The 4.9 system is frozen on `legacy-4.9`. This replaces the decision of 2026-12-21, which kept 4.9 on `main` until the gate.
 - **CI scope (2026-12-21):** plan B (MaxLinear's driver) and K6 (second kernel) are out of the CI; their code stays. The simulated chip runs plan A only.
 - **Installing on the router (2026-12-21):** an agent may run the `sysupgrade` through the guard only with the maintainer present and the serial console on `J1` connected; agents prepare the image, its SHA-256 and the procedure.
 - **Work order (2026-12-21):** Wi-Fi broadcast and multicast first (T55; done on the router on 2026-12-22), then the other open defects.
@@ -132,6 +132,6 @@ image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). 
 
 ## Hard Platform Ceilings (Honest Limits)
 
-- **The stock firmware paths (`main`) remain on kernel `4.9.206`:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. The Linux 6.12 image uses replacement drivers (`wave600_wifi`, the PAE for offload) and runs on this i29 since 2026-12-20; it must preserve the `main` feature set before it replaces the baseline for others (offload and multi-SSID not yet checked on the board). The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
+- **The stock firmware paths (`legacy-4.9`) remain on kernel `4.9.206`:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. The Linux 6.12 image uses replacement drivers (`wave600_wifi`, the PAE for offload) and runs on this i29 since 2026-12-20; it must preserve the feature set of the 4.9 stack before it replaces the baseline for others (offload and multi-SSID not yet checked on the board). The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
 - **Physical `1 Gbps` Ethernet ceiling:** `lan0` and `lan1` (`eth1` and `eth0_4` on Tenda's system) are 1000BASE-T ports (`~940 Mbps` practical ceiling).
 - **`128 MiB` RAM & `16 MiB` SPI NOR (`3 MiB` JFFS2 overlay on Tenda's layout; about 5.5 MiB free on the 6.12 guard layout):** Any heavy on-router services (adblock DNS lists, full packet capture) must stay streaming/off-device or inside SquashFS builds.

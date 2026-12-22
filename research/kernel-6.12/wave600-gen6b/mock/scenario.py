@@ -438,7 +438,16 @@ if GEN6B == "1":
           "the hidden VAP comes and goes with the band, never started", "\n".join(lines))
 
 before = violations()
-rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan freq 2412")
+# Not "iw scan": it listens for the end of the scan after it has started it, and waits for ever if a busy computer makes it miss it
+with open("/tmp/events", "w") as fh:
+    events = subprocess.Popen(["iw", "event"], stdout=fh)
+time.sleep(2)
+rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan trigger freq 2412")
+deadline = time.time() + 30
+while time.time() < deadline and "scan finished" not in open("/tmp/events").read():
+    time.sleep(0.1)
+events.terminate()
+check(rc == 0 and "scan finished" in open("/tmp/events").read(), "a scan says when it ends", (rc, out, open("/tmp/events").read()))
 sh("iw dev probe del")
 lines = log()
 check(count(lines, "^ADD_VAP 0.[1-6] ") == 1 and count(lines, "^REMOVE_VAP 0.[1-6]") == 1 and violations() == before,
