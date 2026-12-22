@@ -37,3 +37,6 @@ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
 # CONFIG_CPU_FREQ_STAT is not set
 # CONFIG_CPUFREQ_DT is not set
 # CONFIG_BMIPS_CPUFREQ is not set
+
+# PHY of the two sockets (ID d565a409): its own driver, with soc/997. Without it the generic PHY code drives them.
+CONFIG_INTEL_XWAY_PHY=y
