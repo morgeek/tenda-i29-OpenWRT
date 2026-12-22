@@ -105,8 +105,8 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 
 ## Waiting for the maintainer
 
-In the single list, [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left), lines marked *maintainer* or *router*. First: the night on the installed
-image (N1), the switch port of `lan0` (N4), the privacy PRs (N5). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
+In the single list, [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left), lines marked *maintainer* or *router*. First: the next
+image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
 
 ## Decisions in force
 
