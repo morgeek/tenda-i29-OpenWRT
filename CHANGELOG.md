@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (`fix/audit-p0`): Linux 6.12 on the i29
+## Unreleased: Linux 6.12 on the i29 (test version, on `main` since 2026-12-22)
 
 Direction (maintainer, 2026-12-21): all development and validation tasks for Linux 4.9 are stopped; `main` remains a reference for existing Tenda 4.9 installations. New work targets Linux 6.12 ([roadmap](docs/ROADMAP-LINUX-6.12-STABILITY.md), results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md)). The v4.3.0 4.9 work was not released and is discontinued. Documentation and fixes since 2026-12-19:
 - Linux `6.12.112` / OpenWrt `25.12.6` booted from RAM, then installed in flash behind the boot guard on 2026-12-20; the serial console on `J1` works, and the rescue system and guard fallback were proven on the board (`4d3797a`, `932ffd6`, `dfed3bd`, `b98a15c`).

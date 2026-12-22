@@ -31,13 +31,13 @@ name: Research - xrx500 Linux 6.12 kernel size, i29 trimmed config (M7)
 on:
   workflow_dispatch:
   push:
-    branches: [fix/audit-p0]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    branches: [main, fix/audit-p0]
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
   pull_request:
-    branches: [fix/audit-p0]
+    branches: [main, fix/audit-p0]
     # Note: luci-app-i29-pro/** stays on push: [fix/audit-p0] only so UI/CSS/CGI PRs
     # do not trigger a ~1h45m kernel build before merge (stage.sh picks it up after merge).
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**']
 
 permissions:
   contents: read
@@ -74,6 +74,9 @@ jobs:
         with:
           path: i29
           persist-credentials: false
+
+      - name: Tenda's U-Boot for the emulator (not in the tree, checked by SHA-256)
+        run: python3 i29/tools/uboot_dump.py
 
       - name: Fetch the port at the pinned commit
         run: |

@@ -20,6 +20,8 @@ import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DUMPS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "dumps", "2026-12-14")
+if not os.path.exists(os.path.join(DUMPS, "uboot_main.bin")):
+    sys.exit("Tenda's U-Boot is not in the tree: run python3 tools/uboot_dump.py first (dumps/README.md)")
 sys.argv = [sys.argv[0], os.path.join(DUMPS, "uboot_main.bin"), os.path.join(DUMPS, "syms.json")]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emu_uboot as eu  # noqa: E402  (reads its inputs from sys.argv)
