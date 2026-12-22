@@ -1,0 +1,73 @@
+#!/bin/sh
+# Reset button of the i29, in place of OpenWrt's own script (which restarts the router on a short press):
+#   less than 3 s     what /pro/ says (System > physical button, /etc/i29pro_button.mode):
+#                       led_stealth  LEDs off, or on again (default)
+#                       guest_wifi   guest SSIDs on / off (radio0_1, radio1_1)
+#                       reboot       restart, as OpenWrt does
+#                       none         nothing
+#   5 s and more      factory reset, as in OpenWrt
+# Without /etc/i29pro_platform (an image without /pro/) a short press restarts, as in OpenWrt.
+. /lib/functions.sh
+
+OVERLAY="$(grep ' /overlay ' /proc/mounts)"
+L=${I29_SYSROOT:-}/sys/class/leds
+
+lit() { ! grep -q '\[none\]' "$L/$1/trigger" 2>/dev/null || [ "$(cat "$L/$1/brightness" 2>/dev/null)" != 0 ]; }
+
+short_press() {
+	mode=reboot
+	[ -f /etc/i29pro_platform ] && mode=led_stealth
+	[ -s /etc/i29pro_button.mode ] && mode=$(head -n 1 /etc/i29pro_button.mode)
+	case "$mode" in
+	led_stealth)
+		if lit green_led || lit red_led; then
+			for l in green_led red_led; do
+				echo none > "$L/$l/trigger"
+				echo 0 > "$L/$l/brightness"
+			done
+			rm -f /tmp/i29_led_blue
+			logger -t i29-button "Short press: LEDs off"
+		else
+			echo default-on > "$L/green_led/trigger"
+			logger -t i29-button "Short press: LEDs on"
+		fi ;;
+	guest_wifi)
+		# One state for both bands: all off when one is on
+		want=0 found=0
+		for s in radio0_1 radio1_1; do
+			uci -q get "wireless.$s" >/dev/null || continue
+			found=1
+			[ "$(uci -q get "wireless.$s.disabled")" = 1 ] || want=1
+		done
+		[ "$found" = 1 ] || { logger -t i29-button "Short press: no guest Wi-Fi is set up"; return; }
+		for s in radio0_1 radio1_1; do
+			uci -q get "wireless.$s" >/dev/null && uci set "wireless.$s.disabled=$want"
+		done
+		uci commit wireless
+		rm -f /tmp/i29_slow.json
+		wifi reload >/dev/null 2>&1 &
+		logger -t i29-button "Short press: guest Wi-Fi $([ "$want" = 1 ] && echo off || echo on)" ;;
+	reboot)
+		echo "REBOOT" > /dev/console
+		sync
+		reboot ;;
+	esac
+}
+
+case "$ACTION" in
+pressed)
+	[ -z "$OVERLAY" ] && return 0
+	return 5 ;;
+timeout)
+	. /etc/diag.sh
+	set_state failsafe ;;
+released)
+	if [ "${SEEN:-0}" -lt 3 ]; then
+		short_press
+	elif [ "$SEEN" -ge 5 ] && [ -n "$OVERLAY" ]; then
+		echo "FACTORY RESET" > /dev/console
+		factoryreset -y && reboot &
+	fi ;;
+esac
+
+return 0

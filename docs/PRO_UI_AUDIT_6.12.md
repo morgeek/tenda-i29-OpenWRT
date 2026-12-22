@@ -1,0 +1,158 @@
+# `/pro/` on Linux 6.12: does every control really work?
+
+Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
+
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. **None of this has been tried on the i29 yet**: the router test is the [last section](#test-on-the-i29).
+
+## How to read the proof column
+
+| Mark | Meaning |
+|---|---|
+| **read** | The code path was read to its end. Nothing was run. |
+| **sim** | Run against fake commands and a fake `/sys`: `rpcd_port612_it.sh` (section 2b), `test_health612.py`. Proves what is asked of the system, not that the system does it. |
+| **25.12** | Run on the real OpenWrt 25.12 userland (`netifd`, `hostapd` config, `procd`) in a container or in CI: `settings612_it.sh`. No Wave600 radio. |
+| **demo** | The page itself, in Chrome, with a simulated router (`tests/e2e_demo.mjs`, `?owrt=1`). |
+| **i29** | Seen on the physical router. A cell without this mark has not been. |
+
+## The rule from now on
+
+1. `getStatus` returns `caps`: what this image can do (`O.caps()` in the plugin). The stock system returns none, and keeps every control.
+2. In the page, `data-cap="x"` hides a control when `caps.x` is false; `data-cap-only="x"` shows it only when it is true.
+3. The method refuses too. "OK" without an effect is a bug.
+4. After a write, the page shows what the system reports (the governor in `/sys`, `tc qdisc show`, the port in `/sys/class/net`), not what was asked.
+
+## Most serious defect
+
+**Web session timeout could lock `/pro/`.** The field accepted 60 to 3600 s and wrote it to `rpcd`'s own `timeout`, which is the limit of one call and not of a session. `rpcd` of 25.12 refuses to start above 600 (`Invalid execution timeout specified`, exit 255; checked in a 25.12 container: 600 starts, 601 and 3600 do not). The next restart would have left no way to sign in, short of SSH.
+
+Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value is never raised, and `95-i29-rpcd-timeout` repairs a value above 600 kept by a sysupgrade.
+
+## Controls that had no effect
+
+| Control | Why | Now | Proof |
+|---|---|---|---|
+| CPU profile | Shown as available with an invented default (800 MHz, "performance") without a cpufreq driver; the kernel's refusal was ignored | Real governor and clock; "nothing chosen" is said; refused without a driver; governor and minimum read back; thermal slow-down shown | sim, demo |
+| Connection watch (uplink watchdog) | The setting was saved, nothing read it | Checked from the one-minute cron line; two failures raise a health alert, a webhook and the Home Assistant problem state. It restarts nothing | sim, demo |
+| Client limit and weak signals ("load balancing") | Saved, nothing read it | Limit written for hostapd (32 at most, the driver's limit); a client under the threshold twice in a row is disconnected | sim, demo |
+| Rate limit (QoS) | Applied to stock interface names, errors hidden | `cake` on the interface hostapd runs, read back from the kernel, put back when the interface returns. LAN bridge no longer offered | sim, demo |
+| LAN port speed | Called `ethtool`, absent, on stock names | `netifd` port settings on `lan0`/`lan1`, negotiation kept on; live link state shown | sim, demo; 25.12 in CI |
+| Physical button | OpenWrt's own script restarted the router on any short press | Own script: LEDs, guest Wi-Fi, restart or nothing under 3 s; factory reset from 5 s | sim |
+| Wi-Fi tuning: fragmentation, WMM | OpenWrt ignores these options | Hidden; no longer written | sim, demo; 25.12 in CI |
+| Wi-Fi tuning: short preamble | Written on the radio, read on the SSID | Written on the SSID | sim; 25.12 in CI |
+| WPA-Enterprise | Accepted whatever `hostapd` was built with | Offered only if `hostapd -veap` says yes; its options are removed when a passphrase comes back | sim; 25.12 in CI |
+| Router mode, DHCP pool, WAN MAC, port forwarding | The image is an access point. Turning the DHCP pool on would have put a **second DHCP server** on the home network | Hidden and refused | sim, demo |
+| Kernel module "RAM reclaim" | Stock modules only | Hidden and refused | sim, demo |
+| SNMP, ACME certificate, client bridge | `snmpd`, `i29acme`, client mode are not in the image | Hidden until they are | sim, demo |
+| Channel switch without a cut | The driver does not announce it to cfg80211 | Button shown per band, only if the driver announces it | demo |
+| LuCI links (4) | LuCI is not in the image | Hidden, on the sign-in page too | demo |
+
+## Values that were false or missing
+
+| Where | Was | Now | Proof |
+|---|---|---|---|
+| Radio form | Transmit power bounds 14/16 dBm: saving the channel lowered the power from 20/23 | A channel change leaves the power alone. One power control, the limit card | sim, demo |
+| Maximum clients | 64 or 128 offered, the driver takes 32 | 32 | sim, demo |
+| Interfaces tab | Address, mask, gateway empty with DHCP; IPv6 mode wrong | Read from `netifd` | sim; 25.12 in CI |
+| Services | Scripts that run once at boot shown as stopped | "Runs once at start-up"; state from `procd` | sim, demo |
+| Connections | IPv6 and state missing | Read from the 6.12 format | read |
+| Intel PPA tile and labels | Tenda's accelerator, absent | Hidden | demo |
+| Alerts | Texts named Tenda's scripts | Own texts for thermal, steering and connection | demo |
+| Tuning form | Invented defaults | Read from the running `hostapd` configuration | sim |
+| Diagnostics | Empty box when a command failed | The error is shown | sim |
+| Session, watch and client-limit forms | Always showed defaults, so saving again erased the settings | Filled with the saved values | demo |
+
+## Effects that were lost
+
+| Setting | Lost when | Now | Proof |
+|---|---|---|---|
+| Paused clients, storm limit | Restart, or rollback | Put back (`i29pro --reapply`, from hotplug and the health check) | sim |
+| 802.11k neighbours, rate limit | Every `wifi reload` | Put back 10 s after the interface returns | sim |
+| Guest VLAN set to 0 | Never removed | Removed | sim |
+| Time zone | OpenWrt's `zonename` won | `zonename` removed | sim |
+| Crontab | Saving could add a second health line | One line | sim |
+
+## Nothing wrong found by reading
+
+Not changed, and still to be proven on the router: LED on/off/locate and schedule, kick, Wake-on-LAN, iperf3, VLAN, MAC filter, multiple passphrases, HTTPS redirect, SSH keys, root password, 2FA, audit log, webhook, MQTT, NAS backup, backup and restore, configuration diff, logs, kernel log, processes, roaming log, temperatures, firmware check and flash, fleet, NDR, RF scan.
+
+## Known limits, not fixed here
+
+- **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
+- **Country change** with the radios on can crash the Wi-Fi firmware (T60). The control is still offered, under the 60 s guard.
+- **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
+- **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
+- **Webhook.** The image's `wget` is `uclient-fetch`; that it can POST has not been checked.
+- **Firmware check.** The page accepts a CI image that still holds the AX50 Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
+
+## Test on the i29
+
+Only when nobody else uses the router. For every line: note the value, change it from `/pro/`, take the proof **outside** `/pro/` (SSH or a client), restore, check the restored value. Note the result here with the image's commit.
+
+### Put these files on the router, without writing them to flash
+
+[`tools/hwtest/pro_ui_trial.sh`](../tools/hwtest/pro_ui_trial.sh) mounts the branch's files over the installed ones from `/tmp`. A restart or `stop` brings the installed version back. Tried in a 25.12 container (start, refusals, stop); not on the i29.
+
+```sh
+# on the computer, in the repository
+sh tools/hwtest/pro_ui_trial.sh pack > /tmp/pro-trial.tar.gz
+cat /tmp/pro-trial.tar.gz | ssh root@ROUTER 'cat > /tmp/pro-trial.tar.gz'
+cat tools/hwtest/pro_ui_trial.sh | ssh root@ROUTER 'cat > /tmp/pro_ui_trial.sh'
+ssh root@ROUTER 'sh /tmp/pro_ui_trial.sh start'
+ssh root@ROUTER 'cat /tmp/pro-trial-before.tar.gz' > i29-before.tar.gz    # secrets inside: never in git
+# at the end
+ssh root@ROUTER 'sh /tmp/pro_ui_trial.sh stop'      # lists the configuration files that changed
+```
+
+Two limits. Settings saved during the trial are written to flash like any other: restore each one, and compare with the list of `stop`. And the trial ends at a restart, so part D needs an image that contains the branch, installed through the boot guard.
+
+Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E only on request.
+
+### While the image of PR #72 is on the router: nothing that reloads the Wi-Fi
+
+A Wi-Fi firmware crash on that image leaves the house without Wi-Fi until a restart (defect of patch `0013`, reported 2026-12-22). Postponed until it is replaced:
+
+- all of C, transmit power, RF scan, and a restart of `network` or `wpad`;
+- MAC filter, client limit and weak clients, the button's guest mode, the Wi-Fi schedule: these run `wifi reload` too;
+- everything under the 60 s guard, since its rollback reloads the Wi-Fi if nobody confirms in time: DNS, LAN port speed, band steering, HTTPS redirect, TLS certificate.
+
+What remains: the rest of A, then kick and pause of a test phone, restart of `i29prod`, and the button's LED and "none" modes.
+
+### A. No interruption
+
+| Control | Proof | Restore |
+|---|---|---|
+| CPU profile: eco, performance | `cat /sys/devices/system/cpu/cpu0/cpufreq/{scaling_governor,scaling_min_freq,scaling_cur_freq}` idle, then under `iperf3`; timed `sha256sum` of a fixed file for the real speed | delete `/etc/i29pro_cpu.profile`, `/etc/init.d/i29-cpufreq restart` |
+| LEDs, locate, schedule | Look at the front | saved mode |
+| Rate limit, 5 GHz at 50 Mb/s | `tc -s qdisc show dev phy1-ap0` counts bytes **and** `iperf3 -R` from a client falls to 50 | off |
+| Storm limit | `nft list table bridge i29_storm` | off |
+| Connection watch on an unused address | Alert after two minutes, `logread -e i29-health`; then `192.168.1.1` clears it | off |
+| Automatic sign-out at 60 s | The page signs out | 0 |
+| NTP, time zone, syslog | `date`, `logread` | saved values |
+| Diagnostics, logs, processes, connections, interfaces, services list | Compare with the command over SSH | none |
+| Crontab, metrics token, webhook, backup, diff, audit log | File, `curl`, received message, archive listed with `tar t` | saved values |
+
+### B. Cuts one client or a few seconds: announce first
+
+| Control | Proof | Restore |
+|---|---|---|
+| Kick, pause, MAC filter, on a test phone | The phone loses the network; `nft list ruleset`, `hostapd_cli` | resume, filter off |
+| Paused client after `wifi reload` | Still blocked | resume |
+| Transmit power limit | `iw dev phy1-ap0 info`, and the signal seen by a client | saved values |
+| DNS (confirm the guard at once) | `cat /tmp/resolv.conf.d/*` | saved value |
+| RF scan | List against `iw dev phy1-ap0 scan dump` | none |
+| Weak clients, threshold above the test phone's signal | `logread -e i29-health` names it | off |
+| Port speed, LAN1 at 100 | `cat /sys/class/net/lan1/speed` | auto |
+| Service restart (`i29prod`) | New PID | none |
+| Button: each short-press mode | LEDs, guest SSID, log line | saved mode |
+
+### C. Cuts all Wi-Fi for up to a minute: agree on a time
+
+Channel and width, SSID and passphrase, guest network, tuning, steering, multiple passphrases, VLAN, Wi-Fi schedule, LAN address, IPv6. Proof: `/var/run/hostapd-phy*.conf`, and a client that connects again. Restore: let the 60 s guard roll back once (which tests the guard), then confirm once and set the old value.
+
+### D. Restart
+
+Restart from `/pro/`, then check that pause, storm limit, rate limit, CPU profile, port speed, power limit and LED mode are back.
+
+### E. Only with the maintainer's explicit agreement
+
+Factory reset, firmware flash, restore of a backup, root password, SSH keys, country change.

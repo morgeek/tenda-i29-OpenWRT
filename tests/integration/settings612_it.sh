@@ -118,7 +118,7 @@ echo "=== main SSIDs"
 for e in "psk2-aes|wpa_key_mgmt=WPA-PSK|ieee80211w=0" "psk3-mixed-aes|wpa_key_mgmt=SAE WPA-PSK WPA-PSK-SHA256|ieee80211w=1" "psk3-aes|wpa_key_mgmt=SAE|ieee80211w=2"; do
 	IFS='|' read -r enc mgmt mfp <<< "$e"
 	call setPrimarySsid "{\"band\":\"5g\",\"ssid\":\"Maison é\",\"encryption\":\"$enc\",\"key\":\"secret-key-1\",\"hidden\":true,\"isolate\":true,\"maxassoc\":40,\"disabled\":false}"; good "setPrimarySsid $enc"; confirm
-	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=40
+	ap radio1_0 "5 GHz $enc" "$mgmt" "$mfp" wpa_passphrase=secret-key-1 wpa_pairwise=CCMP ignore_broadcast_ssid=1 ap_isolate=1 max_num_sta=32
 	echo '{}' | lua "$PLUGIN" call getStatus > /tmp/st.json 2>/dev/null
 	shown=$(lua -e 'local j=require"luci.jsonc".parse(io.open("/tmp/st.json"):read("*a")) local function find(t) for k,v in pairs(t) do if k=="primary_ssids" or k=="primary_ssid" then return v end if type(v)=="table" then local r=find(v) if r then return r end end end end local p=find(j) print(p and p["5g"] and p["5g"].encryption)')
 	[ "$shown" = "$enc" ] && ok "/pro/ shows $enc" || ko "/pro/ shows '$shown' for $enc"
@@ -136,6 +136,19 @@ call setRadioConfig '{"band":"24g","channel":"auto","htmode":"auto","txpower":12
 ap radio0_0 "2.4 GHz radio" hw_mode=g
 call setWifiTuning '{"dtim_period":3,"bss_transition":true}'; good "setWifiTuning"; confirm
 ap radio1_0 "802.11v and DTIM" bss_transition=1 dtim_period=3
+call setWifiTuning '{"dtim_period":2,"bss_transition":false,"beacon_int":200,"rts_threshold":500,"fragm_threshold":1000,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'; good "setWifiTuning, every field"; confirm
+ap radio1_0 "every tuning field reaches hostapd" preamble=1 ap_max_inactivity=600 uapsd_advertisement_enabled=1 dtim_period=2
+# Options of the radio: render612.uc writes the access point only; hostapd.uc of 25.12 reads both on the wifi-device
+for r in radio0 radio1; do
+	[ "$(uci -q get wireless.$r.beacon_int) $(uci -q get wireless.$r.rts_threshold)" = "200 500" ] && ok "$r: beacon and RTS set where OpenWrt reads them" || ko "$r: $(uci show wireless.$r)"
+done
+uci show wireless | grep -qE 'fragm_threshold|\.wmm=|radio[01]\.short_preamble' && ko "options that OpenWrt ignores: $(uci show wireless | grep -E 'fragm|wmm|preamble')" || ok "no option that OpenWrt ignores is written"
+call setRadiusSsid '{"band":"5g","auth_server":"192.168.77.9","auth_port":1812,"auth_secret":"radius-secret"}'; good "setRadiusSsid"; confirm
+ap radio1_0 "WPA-Enterprise" auth_server_addr=192.168.77.9 auth_server_port=1812 auth_server_shared_secret=radius-secret
+grep -q '^wpa_key_mgmt=.*WPA-EAP' /tmp/ap.conf && ok "with EAP" || ko "key management: $(grep key_mgmt /tmp/ap.conf)"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk2-aes","key":"secret-key-1","disabled":false}'; good "back to a passphrase"; confirm
+ap radio1_0 "WPA2 again" wpa_key_mgmt=WPA-PSK; grep -q auth_server /tmp/ap.conf && ko "RADIUS server left" || ok "no RADIUS left"
+call setPrimarySsid '{"band":"5g","ssid":"Maison","encryption":"psk3-aes","key":"secret-key-1","disabled":false}'; confirm
 
 echo "=== MAC filter"
 call setMacFilter '{"section":"radio1_0","mode":"allow","macs":"02:00:00:00:00:01 02:00:00:00:00:02"}'; good "setMacFilter allow"; confirm
@@ -178,8 +191,18 @@ call setIpv6Config '{"mode":"static","ip6addr":"fd00:7::2/64","ip6gw":"fd00:7::1
 ip -6 addr show br-lan | grep -q 'fd00:7::2/64' && ok "IPv6 address" || ko "IPv6: $(ip -6 addr show br-lan)"
 call setIpv6Config '{"mode":"disabled"}'; good "setIpv6Config disabled"; confirm; apply
 [ "$(cat /proc/sys/net/ipv6/conf/br-lan/disable_ipv6)" = 1 ] && ok "IPv6 off on br-lan" || ko "IPv6 still on"
-call setIpv6Config '{"mode":"slaac"}'; good "setIpv6Config slaac"; confirm
+call setIpv6Config '{"mode":"slaac"}'; good "setIpv6Config slaac"; confirm; apply
 [ "$(uci get network.lan6.proto) $(uci get network.lan6.device)" = "dhcpv6 @lan" ] && ok "lan6 by DHCPv6 / router advertisements" || ko "lan6: $(uci show network.lan6)"
+echo '{}' | lua "$PLUGIN" call getNetworkOverview > /tmp/no.json 2>/dev/null
+j() { jsonfilter -i /tmp/no.json -e "$1"; }
+[ "$(j '@.interfaces[@.name="lan"].device') $(j '@.interfaces[@.name="lan"].ipaddr') $(j '@.interfaces[@.name="lan"].netmask') $(j '@.interfaces[@.name="lan"].gateway')" = "br-lan 192.168.77.2 255.255.255.0 192.168.77.1" ] && ok "/pro/ shows the lan as netifd runs it" || ko "shown: $(j '@.interfaces[*]')"
+[ "$(j '@.ipv6_config.mode')" = slaac ] && ok "and its IPv6 mode" || ko "IPv6 shown: $(j '@.ipv6_config')"
+call setLanPortSpeed '{"iface":"lan1","mode":"100f"}'; good "setLanPortSpeed"; confirm
+[ "$(uci get network.i29port_lan1.speed) $(uci get network.i29port_lan1.duplex) $(uci get network.i29port_lan1.autoneg)" = "100 1 1" ] && ok "written for netifd" || ko "$(uci show network | grep i29port)"
+apply; [ -e /sys/class/net/br-lan/brif/lan1 ] && ok "lan1 still in the bridge" || ko "lan1 lost"
+call getExtendedStatus '{}'; case $R in *'"mode":"100f"'*) ok "shown again by /pro/" ;; *) ko "ports: $R" ;; esac
+call setLanPortSpeed '{"iface":"lan1","mode":"auto"}'; good "back to automatic"; confirm
+uci -q get network.i29port_lan1.speed >/dev/null && ko "speed left" || ok "no limit left"
 call setDeviceMode '{"mode":"router","lan_ip":"192.168.10.1"}'; bad "router mode refused" "access point"
 call setDeviceMode '{"mode":"ap","lan_proto":"static","lan_ip":"192.168.77.3","lan_mask":"255.255.255.0"}'; good "setDeviceMode ap"; confirm; apply
 ip -4 addr show br-lan | grep -q '192.168.77.3/24' && ok "access point mode applied" || ko "AP: $(ip -4 addr show br-lan)"
