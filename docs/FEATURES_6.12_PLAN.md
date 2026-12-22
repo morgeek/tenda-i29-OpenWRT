@@ -13,7 +13,7 @@ Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2,
 | **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: driver `grx500-cpufreq` | A grx500 cpufreq driver + timer rescaling | **Done on the board**: 800/600/150 MHz switching (HWF §18). Open: an hour of `conservative` under traffic; default stays `userspace` |
 | **F1** | Roaming and band steering (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | VM-tested band steering between simulated 2.4/5 GHz BSSs; multi-AP roaming and 802.11r not tested; FullMAC behavior unverified on the board |
 | **F2** | Isolated IoT network (ESP32, smart devices) | Stock guest wizard; 6.12 multi-SSID support and standard fw4/VLAN building blocks | Bring up multiple SSIDs on WAVE600, then define and verify the IoT firewall policy | **Not proven end to end**: CI brings up 3 SSIDs on simulated firmware; VLAN 802.1Q + nftables were tested on the i29 from RAM. No IoT SSID or guest-to-LAN isolation policy has been verified on the real WAVE600/router |
-| **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed in code only). Per-device health (signal, reconnections in 24 h, problem flag) in code, not checked on the board; disconnect reasons and history over days **not started** |
+| **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed on the router, HWF §30). Per-device health (signal, reconnections in 24 h, problem flag) in code, not checked on the board; disconnect reasons and history over days **not started** |
 | F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
 | F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**, not from the i29 ([NAS_BACKUP.md](NAS_BACKUP.md), `agent/T83-nas-real-ssh`); remote logs **not started** on 6.12 |
 | F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **Not started**; `tc-tiny`, CAKE/PIE in the image (CI), not on the router |
@@ -100,7 +100,7 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
 
-**State:** transport (`i29-mqttd`) in the image and tested against a real Mosquitto on a PC (STABILITY_STATUS F9); on the i29 it connected to the household broker on 2026-12-21, 67 messages (HWF §26). Two defects found there, D9 and D10, are fixed in code only (PR #85). Per-device health is in code ([MQTT spec](MQTT_HOME_ASSISTANT_SPEC.md) §15); disconnect reasons and history over days: not started.
+**State:** transport (`i29-mqttd`) in the image and tested against a real Mosquitto on a PC (STABILITY_STATUS F9); on the i29 it connected to the household broker on 2026-12-21, 67 messages (HWF §26). Two defects found there, D9 and D10, are fixed on the router since 2026-12-22 (PR #79, HWF §30). Per-device health is in code ([MQTT spec](MQTT_HOME_ASSISTANT_SPEC.md) §15); disconnect reasons and history over days: not started.
 
 - Per client: signal, rates, retries and errors, connect and disconnect events with reason codes, band and access point. `i29prod` already keeps a 24 h ring buffer and per-client sparklines; the history per device and the disconnect reasons are new.
 - Sent over **MQTT to Home Assistant**. The transport (broker, topics, Discovery, account) is defined by **the MQTT spec** ([`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md), approved and implemented 2026-12-17). This feature only adds its data to that spec; it does not define its own transport.
@@ -148,7 +148,7 @@ failed without a word and the LEDs said nothing. Now:
 **The health alert (blue blinking, and the webhook of `/pro/`)** now runs on 6.12 too. On an image marked `owrt` the
 guard skips what belongs to Tenda's system (its daemons `msgd`/`steerd`, `limitTemperature.sh`, `gPVT`, `ppacmd`, the TX
 limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uhttpd`, `dropbear`, `i29prod` running
-(started again if not), `i29-thermal` running, a radio at 95 C or the processor at 115 C (hwmon), the offload engine
+(started again if not), `i29-thermal` running, a radio at 95 C (not available: this driver answers "Not supported" for the radios, 2026-12-22) or the processor at 115 C (hwmon), the offload engine
 `grx500_pae` loaded, low memory, unknown Wi-Fi clients on any interface; same alert flag, same webhook and rate limit.
 `tests/test_health612.py` runs the real script in a sandbox, both platforms. Proven in tests and on a virtual machine
 (no LED there). On the i29: LEDs HARDWARE TESTED (HWF §18, STABILITY_STATUS F7); the health alert itself was not re-checked there.

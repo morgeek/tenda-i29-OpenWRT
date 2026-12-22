@@ -49,7 +49,7 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 16 clients au plus vus |
 | Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
 | Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
-| Capteurs de température | **Utilisé** : processeur et radios, avec protection | mesuré | Rien |
+| Capteurs de température | **Processeur seulement**, avec protection à 115 °C. Les capteurs des radios répondent « Not supported » avec ce pilote (corrigé le 22 décembre au soir) | mesuré | Pas de protection contre une radio trop chaude |
 | Voyants | **Utilisé** | mesuré | Rien |
 | Bouton | **Vu** ; le nouveau script n'est testé qu'en simulation | mesuré, simulé | Un essai à la main |
 | Watchdog | **Utilisé** : un seul, armé par Linux ; les autres étaient inactifs en 4.9 aussi | mesuré | Rien |

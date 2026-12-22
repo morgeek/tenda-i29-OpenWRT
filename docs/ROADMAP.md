@@ -1,6 +1,6 @@
 # Roadmap — i29 Pro (Tenda i29 V1.0, based on OpenWrt)
 
-Current state and open work, maintained by the lead agent. State: **2026-12-22**. **The current state of the project is this page**; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), the results against it [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the plan (what is left, in order) [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
+Current state and open work, maintained by the lead agent. State: **2026-12-22**. **The current state of the project is this page**; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), the results against it [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the plan and the only list of open work [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
 ## Direction
 
@@ -9,7 +9,7 @@ Current state and open work, maintained by the lead agent. State: **2026-12-22**
 2026-12-20. `main` holds the 4.9 stack (release v1.0.0) for i29 units still on Tenda's system.
 
 The deliverable: a reproducible, stable and fast Linux 6.12 firmware that replaces the i29's whole system and keeps what
-`main` does, several Wi-Fi networks per radio and hardware acceleration included (the PAE in place of Tenda's PPA). It is
+`main` does, several Wi-Fi networks per radio and hardware acceleration included (in place of Tenda's PPA: the address table of the switch, since the PAE only takes routed traffic and the i29 is a bridge). It is
 accepted only by the release gate of the stability roadmap (§5), on the hardware. Priorities, in its order: (1) Wi-Fi
 reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run stability, (4) automated regression tests,
 (5) reproducible release builds.
@@ -22,10 +22,10 @@ reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run 
 |---|---|---|---|
 | Linux 6.12 that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`), then **installed in flash behind the boot guard on 2026-12-20** (runs since). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | On the CI image that runs since 2026-12-22 (`c234dd0`): 3× cold boots (`#6`) and `< 100 °C` for 1 h (`#12`), recorded | Yes |
 | A kernel U-Boot can load | **Solved:** `<= 2 MiB`, loaded by real U-Boot both in emulator and on hardware (`tftp` + `bootm` / `run update_kernel`) | — | No |
-| Wi-Fi 6 on both bands | **Proven live on both bands + fault recovery (2026-12-20, PR #62 + patch `0009`):** `grx500_dcdp_reset_port()`, UMT `dq_idx` resync, GTK/HE BSS color/regdomain restore, 802.1X filter sync, `set_txpower` guards, and DC RX activity tracking; `beacon_prot` off for WPA3, in the image since `d60fe62`. `14-15` 2.4 GHz WPA2 clients (`32.1 MB RX / 4.6 MB TX`) + `3` 5 GHz WPA3-SAE clients (`23.3 MB RX / 269.5 MB TX`, `inactive time: 30 ms`), forced & spontaneous `APP_FATAL` recoveries (~4 s). **2026-12-22, image `c234dd0`:** broadcast and multicast reach clients (`0012`), phone on 5 GHz 267.8 / 289.2 Mb/s | The firmware asserts (244/2/34 every 208 s with the interferer detection on, 2302 on a reload): cause read in the firmware, fix `0019` + `0020` simulated, not on the i29. 5 GHz deaf after some reloads (D11). Wi-Fi parity plan: [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Yes |
+| Wi-Fi 6 on both bands | **Proven live on both bands + fault recovery (2026-12-20, PR #62 + patch `0009`):** `grx500_dcdp_reset_port()`, UMT `dq_idx` resync, GTK/HE BSS color/regdomain restore, 802.1X filter sync, `set_txpower` guards, and DC RX activity tracking; `beacon_prot` off for WPA3, in the image since `d60fe62`. `14-15` 2.4 GHz WPA2 clients (`32.1 MB RX / 4.6 MB TX`) + `3` 5 GHz WPA3-SAE clients (`23.3 MB RX / 269.5 MB TX`, `inactive time: 30 ms`), forced & spontaneous `APP_FATAL` recoveries (~4 s). **2026-12-22, image `c234dd0`:** broadcast and multicast reach clients (`0012`), phone on 5 GHz 267.8 / 289.2 Mb/s | The firmware asserts (244/2/34 every 208 s with the interferer detection on, 2302 on a reload): cause read in the firmware, fix `0019` + `0020` on the i29 since 2026-12-22, no assert in 2 h 56, a night still needed. 5 GHz deaf after some reloads (D11). Wi-Fi parity plan: [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
 | Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations. 21 to 25 MB available with about 16 Wi-Fi clients (HWF §27) | The trend over a long run | Yes |
-| Hardware acceleration | The 6.12 build includes the GRX500 PAE driver (`grx500-pae.ko`, in `kmod-grx500-switch`) and nft flow-offload modules (`kmod-nft-offload`), confirmed by the CI build gate. No flow uses it on the board (`pae_bind=0`), and it only takes routed traffic, while the i29 is a bridge. `flow_offloading_hw` stays off; its Wi-Fi flow-setup bug is fixed in code on `agent/T71-hw-offload`. Basic `VLAN 802.1Q` + `nftables` work. Through LAN1: 293-362 Mb/s down, 323-358 up, limited by `cpu0` (4.9 with PPA: 439-550 Mb/s at 15-18 % of the processor). `EIP-97` crypto absent | Try on the board: the hardware bridge (`right_fdb`, `HW_BRIDGE_OFFLOAD_6.12.md` on the same branch) and the packet-path patches (`HARDWARE_MAX_6.12.md` on `agent/T96-queues-and-bench`), all off by default; run the iperf3 matrix | Yes |
+| Hardware acceleration | The 6.12 build includes the GRX500 PAE driver (`grx500-pae.ko`, in `kmod-grx500-switch`) and nft flow-offload modules (`kmod-nft-offload`), confirmed by the CI build gate. No flow uses it on the board (`pae_bind=0`), and it only takes routed traffic, while the i29 is a bridge. `flow_offloading_hw` stays off; its Wi-Fi flow-setup bug is fixed in code on `agent/T71-hw-offload`. Basic `VLAN 802.1Q` + `nftables` work. Through LAN1: 293-362 Mb/s down, 323-358 up, limited by `cpu0` (4.9 with PPA: 439-550 Mb/s at 15-18 % of the processor). `EIP-97` crypto absent | Try on the board: the hardware bridge (`right_fdb`, `HW_BRIDGE_OFFLOAD_6.12.md` on the same branch) and the packet-path patches (`HARDWARE_MAX_6.12.md`; everything is on `agent/T101-follow-the-bridge`), all off by default; run the iperf3 matrix | Yes |
 | The `main` features on the new OS | **`/pro/` answers on the installed system** (HTTP 200); `getHealth 10/10` in RAM. Parity gaps closed in code (PR #59, in the installed image; [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them one by one on the installed system; `/pro/` is being audited on 6.12 (PR #74, not merged) | Proof: yes |
 | CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` (`62.1 °C` idle) | — | No |
 | A recovery path proven before the first flash (G2) | **HELD (2026-12-20):** `#5 run update_kernel` (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` rebooted intact), `#9` rescue RAM (`read-only`, `dropbear` on `192.168.2.1`, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware | — | No |
@@ -43,9 +43,10 @@ The 4.9.206 stack remains the reference for features to preserve; it has no acti
 | `beacon_prot` must be off for WPA3 clients | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`, in image `c234dd0`) |
 | `NULL pointer dereference` in `wave600_dma_poll()` | Simulated-chip CI, intermittent | Patch `0011` fixes the missing-ring diagnostic; local scenarios and Wave600 mock CI #17 pass. On the router since 2026-12-21, without a test of its own |
 | LAN1 slower than on 4.9 | Router | Explained: `cpu0` handles every frame. Hardware bridge and packet-path patches written, not tried on the router; iperf3 matrix not done |
-| `i29-mqttd`: second i29 in Home Assistant after a restart (D9), clients left behind by a removal (D10) | Router, 2026-12-22 | Fixed in code (PR #85), not on the router |
+| `i29-mqttd`: second i29 in Home Assistant after a restart (D9), clients left behind by a removal (D10) | Router, 2026-12-22 | **Both fixed on the router** since 2026-12-22 (PR #79, in image `d3a1ee2`) |
 
-Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
+Also open since 2026-12-22: `lan0` loses its link several times a day (D12), slow 2.4 GHz (D13), no protection against a hot radio.
+Each defect, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md); what to do about it is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#2-everything-that-is-left).
 
 ---
 
@@ -97,17 +98,15 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 | **C0** | Keep CPU frequency scaling from the stock image (profiles `performance` / `balanced` / `eco` in `/pro/`) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` |
 | **1** | Fast roaming between access points: add 802.11r to the existing 802.11k/v | `wave600` passing FT and action frames to hostapd |
 | **2** | Isolated IoT network: own SSID, reaches only Home Assistant and the MQTT broker | Multi-SSID on the real chip; VLAN or bridge filtering choice |
-| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | Done in code (`i29-mqttd`, [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md)); connected to the household broker from the i29 on 2026-12-21. D9 fixed on the router, D10 in the installed image but not tried |
+| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | Done in code (`i29-mqttd`, [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md)); connected to the household broker from the i29 on 2026-12-21. D9 and D10 fixed on the router (2026-12-22) |
 | 4 | Automatic channel choice at night (survey + CSA when idle) | Channel survey and CSA in the driver |
 | 5 | Logs and config backups to the Synology NAS | Settings backup done in code ([`NAS_BACKUP.md`](NAS_BACKUP.md)) and tested in a container with the real parts of both sides (`agent/T83-nas-real-ssh`); no fetch from the i29 yet |
 | 6 | Guest Wi-Fi with QR code, schedule and rate limit | F2 |
 
 ## Waiting for the maintainer
 
-1. **A night on the installed image** (`d3a1ee2`, patches `0019` and `0020`), interferer detection on, clients on both bands. The first 2 h 56 are clean ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). **Never install images 8, 9 and 10.**
-2. **Three cold starts and an hour under 100 °C** recorded on the installed CI image: closes FIRST_FLASH 6 and 12, and 13 with them.
-3. **Two readings that change nothing**, possible on the present image: the losses of the switch's output queues towards the Wi-Fi (towards LAN1: none), and the state of the hardware bridge ([task board](AGENT_TASKBOARD.md#branches-that-wait-for-a-review-or-for-the-router-2026-12-22)).
-4. **Tenda GPL request:** sent, no answer recorded. A fallback only.
+In the single list, [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left), lines marked *maintainer* or *router*. First: the night on the installed
+image (N1), the switch port of `lan0` (N4), the privacy PRs (N5). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
 
 ## Decisions in force
 

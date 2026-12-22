@@ -4,7 +4,7 @@ This board is the queue for agent-sized tasks. Read [`AGENTS.md`](../AGENTS.md) 
 
 ## Ultimate project objective
 
-The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration through the PAE. Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
+The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration (by the address table of the switch: the PAE only takes routed traffic, and the i29 is a bridge). Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
 
 - **Lead agent** owns integration on `fix/audit-p0`, CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board. Only the maintainer merges to `main`.
 - **External agents** work only on their own `agent/*` branches based on `fix/audit-p0` and hand work back through draft PRs.
@@ -31,8 +31,9 @@ Historical handoffs are indexed in [`history/README.md`](history/README.md). Wor
 ### Branches that wait for a review or for the router (2026-12-22)
 
 These results are in git but not in `fix/audit-p0`. Read the branch before you start something similar. Nothing in this table has run on the i29, except where it says so.
-T71, T80, T83, T95, T96 and T98 to T101 have no pull request yet (no GitHub login on the machine that wrote them): the branches are complete all the same, but the CI has never run on them.
-**T71 and T95 to T101 follow one another: `agent/T101-follow-the-bridge` holds them all.** Take that one for a test image.
+**The list of all open work, with priorities, is [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left).**
+T71, T83, T95, T96, T98 to T101, T103 and T105 have no pull request yet (no GitHub login on the machine that wrote them): the branches are complete all the same, but the CI has never run on them.
+**T71 and T95 to T101 follow one another: `agent/T101-follow-the-bridge` holds them all.** Take that one for a test image, at `ac20a1f` or later: its last commit fixes `0009`.
 
 | Branch | What it holds | Proof | What the router must tell |
 |---|---|---|---|
@@ -46,7 +47,9 @@ T71, T80, T83, T95, T96 and T98 to T101 have no pull request yet (no GitHub logi
 | `agent/T100-spread-reception` (on top of T99) | `cpu0` no longer does all the work: `rx_spread` gives each connection to one processor, off by default. In simulation `cpu0` keeps about 2,000 cycles per frame instead of up to 42,000 | Real driver on 2 and 4 processors under KASAN and KCSAN, no frame lost or overtaken during 217 changes of the setting; 13 bugs put in on purpose are found | Is `cpu0` freed, and is the total rate higher with several connections? Step 3 of the test |
 | `agent/T101-follow-the-bridge` (on top of T100) | The automatic hardware bridge: `right_auto`, off at each start. The driver writes into the switch the addresses that the software bridge learns on `lan0` and `lan1`, and steps aside by itself (guest network, rules, VLAN, limits) | Real switch driver in front of the real bridge of Linux 6.12.112, real `ip`, `bridge` and `tc` commands; the switch itself is simulated | First `right_fdb`: does the switch forward at all? Then `right_auto` for a night |
 | `agent/T83-nas-real-ssh` | NAS backup that holds every setting, Home Assistant included; restore | The real programs of both sides, in containers | A fetch from the i29, then a restore |
-| `agent/T85-mqttd-identity-and-removal` (#85) | D9 and D10 of `i29-mqttd` | Container; **both on the i29** ([§30](HW_FINDINGS_2026-12-20.md#302-points-closed-without-a-wi-fi-cut-1525-to-1535-local-same-start-as-301-uptime-about-1-h-10)) | — |
+| `agent/T103-web-server-hole` | The packages of OpenWrt 25.12.7 (17, `uhttpd` alone in the first commit): security fixes | Read; applies on the port | Build, then the next image |
+| `agent/T105-upgrade-keeps-choices` | An upgrade keeps the band steering and DHCP server choices | Integration test | One upgrade |
+| `agent/T85-mqttd-identity-and-removal` (#79) | D9 and D10 of `i29-mqttd` | Container; **both on the i29** ([§30](HW_FINDINGS_2026-12-20.md#302-points-closed-without-a-wi-fi-cut-1525-to-1535-local-same-start-as-301-uptime-about-1-h-10)) | — |
 | `agent/T69-pro-ui-audit` (#74) | `/pro/` audited on 6.12, control by control | Partly on the i29 (its page says which) | See its page |
 
 **Found while reading, useful to others:**

@@ -3,7 +3,7 @@
 Index by role, updated 2026-12-22. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
 development and validation on 2026-12-21; `main` remains a reference for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
 [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation results and blockers, and
-[`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the ordered work plan. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
+[`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the plan and the only list of open work. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
 is authoritative for hardware facts. Contributor rules: [`../AGENTS.md`](../AGENTS.md). Historical plans, handoffs and
 session records: [`history/`](history/README.md).
 
@@ -15,7 +15,7 @@ session records: [`history/`](history/README.md).
 | [`STABILITY_STATUS.md`](STABILITY_STATUS.md) | **The results** against that objective: every release criterion and feature, its status and its proof; the open defects |
 | [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | First trial image `349a500`, **superseded**: contents, checks made before the installation, why it was dropped |
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: direction, milestones, gates, what waits for the maintainer |
-| [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan**: what is left, in order |
+| [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan and the only list of open work**, with priority, proof and who acts; review of the roadmap documents |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
 | [`UPSTREAMING.md`](UPSTREAMING.md) | What can be offered to OpenWrt, where, and the rules to follow |
@@ -37,7 +37,7 @@ session records: [`history/`](history/README.md).
 
 | Document | Holds |
 |---|---|
-| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-29), `J1` pinout (§15) |
+| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-30), `J1` pinout (§15) |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
 | [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
