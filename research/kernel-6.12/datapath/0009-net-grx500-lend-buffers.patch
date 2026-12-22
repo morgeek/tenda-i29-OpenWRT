@@ -193,7 +193,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 +	bool local, lent;
  
  	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
- 		ndev = grx500_dcdp_rx_netdev(dp, pmac);
+ 		ndev = grx500_dcdp_rx_netdev(dp, pmac, len);
 @@ -1901,13 +2009,18 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
  		ndev = port ? port->user : NULL;
  	}

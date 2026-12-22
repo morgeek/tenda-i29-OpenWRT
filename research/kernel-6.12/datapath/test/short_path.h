@@ -127,8 +127,11 @@ static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif)
 	return 0;
 }
 
-static bool wlan_match(struct net_device *d, const u8 *src, u16 subif)
+static u32 wlan_bytes;	/* what the Wi-Fi driver counts for its clients */
+static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len)
 {
+	if (d == wlan)
+		wlan_bytes += len;
 	return d == wlan;
 }
 
@@ -261,13 +264,13 @@ static void test_forward(void)
 	static const u16 lens[] = { 60, 61, 100, 511, 512, 513, 700, 1000, 1499, 1500, 1513, 1514 };
 	static const u8 in[] = { 15, 5, 8 };
 	struct net_device *dev[] = { lan0, lan1, wlan };
-	u32 level, i, o, l, lost = 0, want = 0, big = 0, made, resent;
+	u32 level, i, o, l, lost = 0, want = 0, big = 0, heard, made, resent;
 	char text[2] = {};
 
 	for (level = 0; level <= 3; level++) {
 		text[0] = '0' + level;
 		CHECK(!path_set(text));
-		sent_good = sent_bad = want = big = 0;
+		sent_good = sent_bad = want = big = wlan_bytes = heard = 0;
 		made = atomic_read(&dp->loans_made);
 		resent = dp->loans_sent;
 		/* Without the short way, frames of the cables go to eth0: only Wi-Fi is left */
@@ -277,10 +280,11 @@ static void test_forward(void)
 					what(FORWARD, dev[o]);
 					lost += !burst(7, lens[l], in[i], other_mac) || !all_back();
 					want += 7;
+					heard += dev[i] == wlan ? 7 * lens[l] : 0;
 					big += lens[l] >= GRX500_LEND_MIN ? 7 : 0;
 				}
 		pr_info("TEST level %u: %u frames to carry, %u sent, %u damaged, %u lost\n", level, want, sent_good, sent_bad, lost);
-		CHECK(!lost && !sent_bad && sent_good == want);
+		CHECK(!lost && !sent_bad && sent_good == want && wlan_bytes == heard);
 		CHECK(atomic_read(&dp->loans_made) - made == (level >= 2 ? big : 0));
 		CHECK(dp->loans_sent - resent == (level == 3 ? big : 0));
 	}

@@ -205,7 +205,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 +	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
 +		u32 wlan_len = len - GRX500_PMAC_SIZE;
 +
-+		wlan_ndev = grx500_dcdp_rx_netdev(dp, data);
++		wlan_ndev = grx500_dcdp_rx_netdev(dp, data, len);
 +		if (!wlan_ndev) {
 +			/* No SSID claims the frame: never guess a network */
 +			dev_dbg_ratelimited(dp->dev, "WLAN frame dropped: source %pM, sub-interface %02x%02x\n",
@@ -348,7 +348,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 -			if (sppid == GRX500_DCDP_EP_WLAN0 ||
 -			    sppid == GRX500_DCDP_EP_WLAN1) {
 -				wlan = true;
--				wlan_ndev = grx500_dcdp_rx_netdev(dp, data);
+-				wlan_ndev = grx500_dcdp_rx_netdev(dp, data, len);
 -			}
 -
 -			if (wlan_ndev && len > GRX500_PMAC_SIZE) {
