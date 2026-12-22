@@ -1,0 +1,330 @@
+net: grx500-datapath: show what the output queues lose, and let their limit change
+
+When an output queue is full the TMU drops the frame and tells nobody: the driver has already counted it as sent. Every
+frame that the CPU sends has no colour, and such frames may take 32 buffers per queue (QTTH0 = 4, in units of 8 buffers).
+Both Wi-Fi radios share one queue. Nothing showed these losses.
+
+Add the file "queues" beside cpu_cost. Reading it gives, for each queue in use, its limit, what waits, what went in and
+out, and what the queue and its port dropped, by colour; then the total, and how often no buffer was free to send.
+Writing "<queue> <buffers>" changes one limit (8 to 2048, by 8), "default" puts them all back. A limit survives a restart
+of the radio. Without a write, the values given to the hardware are the ones of before.
+
+The registers and the meaning of the thresholds come from Intel's GPL driver (UGW patch 7015, ltq_tmu_hal). Raising the
+limit of one queue is the idea of mordesku's 83b3300, here for any of them.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers), compiled for MIPS
+against 6.12.112. Not on the i29: neither the meaning of the counters nor a gain is confirmed there.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -87,6 +87,8 @@
+ #define GRX500_TMU_QMTC_QOW	0x00000800
+ #define GRX500_TMU_QMTC_QDW	0x00002000
+ #define GRX500_TMU_QMTC_QFW	0x00004000
++#define GRX500_TMU_QMTC_QOR	0x00080000
++#define GRX500_TMU_QMTC_QDR	0x00200000
+ #define GRX500_TMU_QMTC_QEW	0x00000100
+ #define GRX500_TMU_QMTC_QSW	0x00000200
+ #define GRX500_TMU_QMTC_QEV	0x01000000
+@@ -109,6 +111,7 @@
+ #define GRX500_TMU_EPMTC_EOW	0x00000200
+ #define GRX500_TMU_EPMTC_ETW	0x00000400
+ #define GRX500_TMU_EPMTC_EDW	0x00000800
++#define GRX500_TMU_EPMTC_EDR	0x00080000
+ #define GRX500_TMU_EPMTC_EMV	0x01000000
+ #define GRX500_TMU_EPMTC_EOV	0x02000000
+ #define GRX500_TMU_EPMTC_ETV	0x04000000
+@@ -123,6 +126,8 @@
+ #define GRX500_TMU_TBSTC_WRITE	0x00030000
+ #define GRX500_TMU_TBSTC_VALID	0x00040000
+ #define GRX500_TMU_TABLE_TIMEOUT_US	1000
++#define GRX500_TMU_QUEUES	48	/* 0..47: every queue this driver sets up */
++#define GRX500_TMU_COLOURS	4	/* none, green, yellow, red: descriptor DW1 bits 13:12 */
+ #define GRX500_QIDT_WORDS	4096
+ #define GRX500_CBM_CTRL		0x210
+ #define GRX500_EQM_CTRL		0x0
+@@ -343,7 +348,9 @@ struct grx500_datapath {
+ 	u64 tx_bytes;
+ 	u64 tx_dropped;
+ 	atomic_long_t tx_timeout_dropped;
++	atomic_t tx_no_buffer;
+ 	u32 rx_bad_descriptor;
++	u32 rx_colours[GRX500_TMU_COLOURS];
+ 	struct grx500_rx_csum_stats rx_csum;
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+@@ -351,6 +358,7 @@ struct grx500_datapath {
+ 	spinlock_t tx_lock;
+ 	void __iomem *base[GRX500_RESOURCE_COUNT];
+ 	spinlock_t tmu_lock;
++	u16 queue_limit[GRX500_TMU_QUEUES]; /* in units of 8 buffers, 0: the default. dcdp_lock */
+ 	phys_addr_t pool_phys[GRX500_POOL_COUNT];
+ 	resource_size_t pool_size[GRX500_POOL_COUNT];
+ 	int irq[GRX500_CBM_IRQS];
+@@ -742,6 +750,27 @@ static int __maybe_unused grx500_tmu_table_write_words(struct grx500_datapath *d
+ 	return ret;
+ }
+ 
++static int grx500_tmu_table_read(struct grx500_datapath *dp, u32 data_reg,
++				 u32 control_reg, u32 command, u32 valid,
++				 u32 index, u32 *words, unsigned int count)
++{
++	void __iomem *base = dp->base[GRX500_TMU];
++	unsigned long flags;
++	unsigned int i;
++	u32 status;
++	int ret;
++
++	spin_lock_irqsave(&dp->tmu_lock, flags);
++	__raw_writel(command | index, base + control_reg);
++	ret = read_poll_timeout_atomic(__raw_readl, status, status & valid,
++				       1, GRX500_TMU_TABLE_TIMEOUT_US, false,
++				       base + control_reg);
++	for (i = 0; i < count; i++)
++		words[i] = __raw_readl(base + data_reg + i * sizeof(u32));
++	spin_unlock_irqrestore(&dp->tmu_lock, flags);
++	return ret;
++}
++
+ static int __maybe_unused grx500_tmu_prepare_packet_pointers(struct grx500_datapath *dp)
+ {
+ 	u32 words[4] = { 0 };
+@@ -1043,6 +1072,45 @@ static int grx500_tmu_cfgcmd(struct grx500_datapath *dp, u32 cmd)
+ 	return -ETIMEDOUT;
+ }
+ 
++/*
++ * How many buffers may wait in a queue. The TMU drops what comes above it, and tells
++ * nobody: the driver has already counted the frame as sent. Frames without a colour
++ * hit QTTH0 (all those the CPU sends), green and yellow ones hit MATH0 and MATH1,
++ * with random early drops from half of it.
++ */
++static int grx500_tmu_set_limit(struct grx500_datapath *dp, u32 queue)
++{
++	u32 threshold[] = {
++		BIT(31) | 0x00011320, 0x00120012,
++		0x00240024, 0x0fff0fff, 0x00000004,
++	};
++	/* Frames coming back through EQM8 have no colour. The default of 32 buffers
++	 * drops bursts; 1024 stay well below the 2304 of the port (EPTT). Only with
++	 * the detour: without it nothing changes.
++	 */
++	static const u32 wan_threshold[] = {
++		BIT(31) | 0x00011320, 0x00400040,
++		0x00800080, 0x0fff0fff, 0x00800080,
++	};
++	u32 limit = queue < GRX500_TMU_QUEUES ? dp->queue_limit[queue] : 0;
++
++	if (limit) {
++		u32 max = max_t(u32, limit, 0x24);
++
++		threshold[1] = (max / 2) << 16 | max / 2;
++		threshold[2] = max << 16 | max;
++		threshold[4] = limit;
++	} else if (dp->has_gswr_wan_eqm && queue == dp->wan_dqm.tmu_queue) {
++		memcpy(threshold, wan_threshold, sizeof(threshold));
++	}
++	return grx500_tmu_table_write_words(dp, GRX500_TMU_QTHT,
++					    GRX500_TMU_QMTC,
++					    GRX500_TMU_QMTC_QTW,
++					    GRX500_TMU_QMTC_QTV,
++					    queue, threshold,
++					    ARRAY_SIZE(threshold));
++}
++
+ static int grx500_tmu_setup_flat_path(struct grx500_datapath *dp,
+ 				      u32 port, u32 queue)
+ {
+@@ -1054,20 +1122,6 @@ static int grx500_tmu_setup_flat_path(struct grx500_datapath *dp,
+ 	const u32 scheduler_input[] = {
+ 		BIT(31) | queue, 255, 0, 0,
+ 	};
+-	static const u32 default_threshold[] = {
+-		BIT(31) | 0x00011320, 0x00120012,
+-		0x00240024, 0x0fff0fff, 0x00000004,
+-	};
+-	/* Frames coming back through EQM8 have no colour and hit QTTH0, in units of 8
+-	 * buffers. The default of 32 buffers drops bursts; 1024 stay well below the
+-	 * 2304 of the port (EPTT). Only with the detour: without it nothing changes.
+-	 */
+-	static const u32 wan_threshold[] = {
+-		BIT(31) | 0x00011320, 0x00400040,
+-		0x00800080, 0x0fff0fff, 0x00800080,
+-	};
+-	const u32 *threshold = dp->has_gswr_wan_eqm && queue == dp->wan_dqm.tmu_queue ?
+-			       wan_threshold : default_threshold;
+ 	int ret;
+ 
+ 	ret = grx500_tmu_table_write_words(dp, GRX500_TMU_SBOTR,
+@@ -1104,12 +1158,7 @@ static int grx500_tmu_setup_flat_path(struct grx500_datapath *dp,
+ 					   ARRAY_SIZE(scheduler_input));
+ 	if (ret)
+ 		return ret;
+-	ret = grx500_tmu_table_write_words(dp, GRX500_TMU_QTHT,
+-					   GRX500_TMU_QMTC,
+-					   GRX500_TMU_QMTC_QTW,
+-					   GRX500_TMU_QMTC_QTV,
+-					   queue, threshold,
+-					   ARRAY_SIZE(default_threshold));
++	ret = grx500_tmu_set_limit(dp, queue);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -1803,6 +1852,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 		flags = __raw_readl(ls + 12);
+ 		len = flags & 0xffff;
+ 		offset = (flags >> 23) & 7;
++		dp->rx_colours[(dw1 >> 12) & 3]++;
+ 		pool = grx500_cbm_frame_base(dp, ptr, &frame);
+ 		if (pool != GRX500_STANDARD_POOL ||
+ 		    ptr + offset + len > frame + 2048 ||
+@@ -1977,6 +2027,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+ 	if (ret) {
++		atomic_inc(&dp->tx_no_buffer);
+ 		netif_stop_queue(ndev);
+ 		mod_timer(&dp->tx_wake_timer, jiffies + 1);
+ 		return NETDEV_TX_BUSY;
+@@ -3219,8 +3270,129 @@ static ssize_t rx_csum_store(struct device *dev, struct device_attribute *attr,
+ }
+ static DEVICE_ATTR_RW(rx_csum);
+ 
++struct grx500_queue_ref {
++	u32 queue;
++	u32 port;
++	u32 endpoint;
++};
++
++#define GRX500_QUEUE_REFS	(1 + GRX500_PORTS + GRX500_DCDP_MAX_RADIOS)
++
++/* The queues in use: to the CPU, to each cable, to the Wi-Fi. Under dcdp_lock. */
++static int grx500_queue_refs(struct grx500_datapath *dp,
++			     struct grx500_queue_ref *refs)
++{
++	int i, n = 0;
++
++	refs[n++] = (struct grx500_queue_ref){ dp->cpu_dqm_queue, dp->cpu_dqm_port, 0 };
++	for (i = 1; i < GRX500_PORTS; i++)
++		refs[n++] = (struct grx500_queue_ref){ dp->lan_dqm[i].tmu_queue,
++						       dp->lan_dqm[i].port, i + 1 };
++	refs[n++] = (struct grx500_queue_ref){ dp->wan_dqm.tmu_queue, dp->wan_dqm.port,
++					       GRX500_WAN_ENDPOINT };
++	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
++		const struct grx500_dcdp_port *port = &dp->dcdp_ports[i];
++
++		if (port->active && !port->shared_res)
++			refs[n++] = (struct grx500_queue_ref){ port->tmu_queue,
++							       port->tmu_port, port->ep_id };
++	}
++	return n;
++}
++
++static ssize_t queues_show(struct device *dev,
++			   struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	struct grx500_queue_ref refs[GRX500_QUEUE_REFS];
++	void __iomem *tmu = dp->base[GRX500_TMU];
++	int i, n, ret = 0, len = 0;
++
++	if (!dp->started)
++		return sysfs_emit(buf, "started=0\n");
++	mutex_lock(&dp->dcdp_lock);
++	n = grx500_queue_refs(dp, refs);
++	for (i = 0; i < n; i++) {
++		u32 q = refs[i].queue, limit = dp->queue_limit[q] * 8;
++		u32 waiting[2] = {}, dropped[4] = {}, port[4] = {};
++
++		if (!limit)
++			limit = dp->has_gswr_wan_eqm && q == dp->wan_dqm.tmu_queue ? 1024 : 32;
++		ret = grx500_tmu_table_read(dp, GRX500_TMU_QOCT, GRX500_TMU_QMTC,
++					    GRX500_TMU_QMTC_QOR, GRX500_TMU_QMTC_QOV,
++					    q, waiting, ARRAY_SIZE(waiting));
++		if (!ret)
++			ret = grx500_tmu_table_read(dp, GRX500_TMU_QDCT, GRX500_TMU_QMTC,
++						    GRX500_TMU_QMTC_QDR, GRX500_TMU_QMTC_QDV,
++						    q, dropped, ARRAY_SIZE(dropped));
++		if (!ret)
++			ret = grx500_tmu_table_read(dp, GRX500_TMU_EPDT, GRX500_TMU_EPMTC,
++						    GRX500_TMU_EPMTC_EDR, GRX500_TMU_EPMTC_EDV,
++						    refs[i].port, port, ARRAY_SIZE(port));
++		if (ret)
++			break;
++		len += sysfs_emit_at(buf, len,
++				     "queue=%u to=ep%u limit=%u waiting=%u in=%u out=%u dropped=%u,%u,%u,%u port_dropped=%u,%u,%u,%u\n",
++				     q, refs[i].endpoint, limit, waiting[1] & 0x7fff,
++				     __raw_readl(dp->base[GRX500_QEQCNT] + q * sizeof(u32)),
++				     __raw_readl(dp->base[GRX500_QDQCNT] + q * sizeof(u32)),
++				     dropped[0], dropped[1], dropped[2], dropped[3],
++				     port[0], port[1], port[2], port[3]);
++	}
++	mutex_unlock(&dp->dcdp_lock);
++	if (ret)
++		return ret;
++	len += sysfs_emit_at(buf, len, "all waiting=%u dropped=%u,%u,%u,%u\n",
++			     __raw_readl(tmu + GRX500_TMU_GOCCR) & 0x7fff,
++			     __raw_readl(tmu + GRX500_TMU_GPDCR),
++			     __raw_readl(tmu + GRX500_TMU_GPDCR + 4),
++			     __raw_readl(tmu + GRX500_TMU_GPDCR + 8),
++			     __raw_readl(tmu + GRX500_TMU_GPDCR + 12));
++	len += sysfs_emit_at(buf, len, "cpu sent=%u no_buffer=%u received=%u,%u,%u,%u\n",
++			     __raw_readl(dp->base[GRX500_EQM] + GRX500_EQM_CPU_EQPC),
++			     atomic_read(&dp->tx_no_buffer),
++			     READ_ONCE(dp->rx_colours[0]), READ_ONCE(dp->rx_colours[1]),
++			     READ_ONCE(dp->rx_colours[2]), READ_ONCE(dp->rx_colours[3]));
++	return len;
++}
++
++/* "<queue> <buffers>" changes one limit, "default" puts them all back */
++static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	struct grx500_queue_ref refs[GRX500_QUEUE_REFS];
++	u32 queue = 0, limit = 0;
++	int i, n, ret = 0;
++	bool all, found = false;
++
++	all = sysfs_streq(buf, "default");
++	if (!all && (sscanf(buf, "%u %u", &queue, &limit) != 2 ||
++		     limit < 8 || limit > 2048 || limit % 8))
++		return -EINVAL;
++	if (!dp->started)
++		return -ENETDOWN;
++	mutex_lock(&dp->dcdp_lock);
++	if (all)	/* also the queue of a radio that is down at the moment */
++		memset(dp->queue_limit, 0, sizeof(dp->queue_limit));
++	n = grx500_queue_refs(dp, refs);
++	for (i = 0; i < n && !ret; i++) {
++		if (!all && refs[i].queue != queue)
++			continue;
++		found = true;
++		dp->queue_limit[refs[i].queue] = limit / 8;
++		ret = grx500_tmu_set_limit(dp, refs[i].queue);
++	}
++	mutex_unlock(&dp->dcdp_lock);
++	if (ret)
++		return ret;
++	return found ? count : -EINVAL;
++}
++static DEVICE_ATTR_RW(queues);
++
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
++	&dev_attr_queues.attr,
+ 	&dev_attr_rx_csum.attr,
+ 	&dev_attr_wan_detour.attr,
+ 	NULL
+@@ -3661,8 +3833,10 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+-	if (ret)
++	if (ret) {
++		atomic_inc(&dp->tx_no_buffer);
+ 		return -EBUSY;
++	}
+ 
+ 	addr = frame + GRX500_CBM_FRAME_OFFSET;
+ 	len = max_t(u32, skb->len, ETH_ZLEN);

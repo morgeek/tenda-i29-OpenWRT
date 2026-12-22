@@ -1,14 +1,17 @@
-# Getting the most out of the i29's network hardware on Linux 6.12 (T95)
+# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96)
 
 State on 2026-12-22, written without the router. **No gain is measured yet.** Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
 
-**Answer.** The wired ports stop near 360 Mb/s because one CPU, `cpu0`, handles every received frame (measured). There are two roads:
+**Answer.** The wired ports stop near 360 Mb/s, where Tenda's system reached 439 to 550. One CPU, `cpu0`, handles every received frame: it was 89 to 100 % busy
+in the upload test and 77 to 91 % in the download test (measured). There are two roads:
 
 1. **Do not use the CPU at all** for bridged traffic: the MAC table of the right switch ([T71](HW_BRIDGE_OFFLOAD_6.12.md)). Largest gain, most unknowns.
 2. **Make each frame cheaper** for the CPU. Smaller gain, useful for all traffic, guests and limited clients included. That is this page.
 
-Six patches prepare both, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
+Seven patches prepare both, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
+
+**If you have the router:** [read the losses on the image you already run](#output-queues-32-buffers), then [one script](#test-on-the-i29) measures everything else in a single pass.
 
 ## Budget per frame
 
@@ -35,10 +38,56 @@ Six patches prepare both, in [`research/kernel-6.12/datapath/`](../research/kern
 | Copy engine (MCPY) | Serves only the Wi-Fi relay (UMT) | **No.** The vendor's driver starts each copy and waits for an interrupt: too much for 1,500 bytes | read, deduced |
 | PAE (routing engine) | No session | Of no use to a bridge | measured |
 | TOE, EIP-97 encryption, MPE | Off | No use for an access point | read |
-| Transmit queues and shapers (TMU) | One queue per port, 32 buffers | Hardware rate limits are possible, only useful after T71 | read |
+| **Output queues (TMU)** | 32 buffers for each cable and 32 for both Wi-Fi bands together, silent losses above | Patch `0007`: count the losses, then try more. See [below](#output-queues-32-buffers) | read, simulated |
+| Output shapers (TMU) | Unused | Hardware rate limits are possible, only useful after T71 | read |
 | CPU, 4 threads | All given to Linux | Nothing more to gain: 800 MHz is Tenda's maximum | measured |
 
 Wi-Fi (beamforming, 160 MHz, more than 32 clients) belongs to T84 and the Wi-Fi tasks and is not covered here.
+
+## Output queues: 32 buffers
+
+Found on 2026-12-22 (T96), read in the driver and in the vendor's source. **Whether the i29 loses frames there is not known: nobody has read it.**
+
+- Every frame the CPU sends waits in a queue of the transmission manager (TMU): 28 for `lan0`, 20 for `lan1`, and 36 for **both Wi-Fi bands**.
+- Our driver gives these frames no "colour", and such frames may take only 32 buffers per queue. Above that the TMU drops the frame. The driver has already
+  counted it as sent, so no Linux counter shows the loss.
+- The vendor's driver keeps the colour the switch gave to a received frame. Green frames may take 288 buffers, with random early drops from 144.
+- 32 frames are little for a download from the Internet: at 300 Mb/s and 15 ms, about 360 frames are on their way (calculated). A cable at 1 Gb/s empties the queue about
+  as fast as the CPU fills it, so losses are more likely towards Wi-Fi or a 100 Mb/s device (deduced).
+- It may explain why the download test on LAN1 stopped at 293 to 362 Mb/s although `cpu0` was not full (hypothesis).
+- On the AX50, mordesku raised queue 28 from 32 to 1024 buffers. It is one of the two corrections behind the rates quoted in the sources.
+
+**Read it today, without a new image.** While a download runs from a wired PC to a Wi-Fi client:
+
+<!-- run.sh: start -->
+```sh
+s=$(ls /sys/bus/platform/drivers/grx500-datapath/*/status)
+count() { sed -n 's/.*eqm_cpu_enqueued=\([0-9]*\) q20_enq=\([0-9]*\) .* q36_enq=\([0-9]*\) .*/\1 \2 \3/p' $s; cat /sys/class/net/lan0/statistics/tx_packets; }
+a=$(count)
+sleep 30
+set -- $a $(count)
+echo "sent by the CPU $(($5 - $1)), lan0 $(($8 - $4)), lan1 $(($6 - $2)), Wi-Fi $(($7 - $3)), missing $(($5 - $1 - $8 + $4 - $6 + $2 - $7 + $3))"
+```
+<!-- run.sh: end -->
+
+`missing` is what the queues of `lan1` and Wi-Fi dropped, within a few hundred frames because the counters are not read at the same instant. Losses towards `lan0` are not in
+it: compare the rise of `tx_packets` with the frames sent in `ethtool -S lan0`.
+
+**With patch `0007`**, the file `queues` gives the limit, what waits and what was dropped, queue by queue, and changes the limit:
+
+<!-- run.sh: start -->
+```sh
+d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost))
+cat $d/queues
+echo "36 256" > $d/queues
+sleep 30
+cat $d/queues
+echo default > $d/queues
+```
+<!-- run.sh: end -->
+
+`dropped` and `port_dropped` are given by colour: none, green, yellow, red. `received` shows the colours the switch gives: if frames arrive green, keeping that colour as the
+vendor does is another way out. More buffers also mean more delay: 256 frames last 10 ms at 300 Mb/s (calculated).
 
 ## The patches
 
@@ -50,52 +99,57 @@ Wi-Fi (beamforming, 160 MHz, more than 32 clients) belongs to T84 and the Wi-Fi 
 | `0004` checksum | 0 off, 1 observe (software checks the switch), 2 use | `rx_csum` |
 | `0005` jumbo pool | Accepts 256 KiB to 8 MiB | Size in the device tree, unchanged |
 | `0006` `lan0` detour | mordesku's correction for the AX50 | Device tree property, absent |
+| `0007` output queues | Losses of each output queue, and its limit | `queues` |
 
-`0002`, `0003` and `0004` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
+`0002`, `0003`, `0004` and `0007` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches three bugs put in on purpose.
-The drivers compile for the i29, and the build script applies everything, with and without the Wi-Fi patch `0019`. **Not checked:** a complete image, speed, and what the real switch answers.
+The drivers compile for the i29, and `port/apply.sh` applies everything, with and without the Wi-Fi patch `0019`. **Not checked:** a complete image, speed, and what the real switch answers.
 
 ## Test on the i29
 
-For the person who has the router and `J1`. Use an image built with these patches, two wired PCs, and `iperf3` from the `lan1` side to the `lan0` side.
-Keep `iperf3` running for the whole test, and change one thing at a time.
+For the person who has the router and `J1`. Use an image built with these patches, two wired PCs, and `iperf3` from the `lan1` side to the `lan0` side
+(`iperf3 -c <other PC> -P 4 -t 600`). Keep it running for the whole test.
 
-**1. What does `cpu0` do?** Then the same with the prefetch.
+**1. One pass, about 4 minutes.** [`tools/hwtest/net_bench.sh`](../tools/hwtest/net_bench.sh) tries each switch in turn, twice, and puts everything back, even if it is killed.
+It writes nothing outside `/tmp`.
+
+```sh
+ssh root@<i29> 'cat > /tmp/net_bench.sh' < tools/hwtest/net_bench.sh
+ssh root@<i29> sh /tmp/net_bench.sh
+ssh root@<i29> cat /tmp/net_bench.txt
+```
+
+The report holds no address and no network name: it can be put in the repository. How to read it:
+
+| Seen in the table | What it says |
+|---|---|
+| `us0` lower than in `base`, by more than the `+-` | That switch saves time of `cpu0`. It counts even when the rate does not move |
+| `rx_copy` is most of `poll` | Copies are the cost: "No copy on reception", below |
+| `rx_stack` is most of `poll` | Checksums and spreading come first |
+| `drop` in `base`, none in `queues` | The 32 buffers lose frames |
+| `no_buffer` above 0 | The driver found no buffer to send, and stopped for up to 10 ms |
+
+Then the same with small frames (`iperf3 -u -b 0 -l 64`), where `short` should show most, and with a Wi-Fi client instead of one PC.
+If connections break or `iperf3` reports errors while a switch is on, note which one: that would be a cache fault.
+
+**2. One switch by hand**, here the prefetch. The short write-back is `tx_short_sync`, in the same place.
 
 <!-- run.sh: start -->
 ```sh
-d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost))
 p=/sys/module/grx500_datapath/parameters
-echo 1 > $d/cpu_cost
-sleep 30
-cat $d/cpu_cost
 echo Y > $p/rx_prefetch
 echo 1 > $d/cpu_cost
 sleep 30
 cat $d/cpu_cost
 echo N > $p/rx_prefetch
-```
-<!-- run.sh: end -->
-
-`poll` contains `rx_copy`, `rx_stack` and `rx_return`. `rx_stack` also contains the sending when RPS is off. Compare `ns_per_frame`, and the rate of `iperf3`.
-
-**2. Short write-back.** Look at `tx_sync`. Run it with small frames too (`iperf3 -u -l 64`), where it should show most.
-
-<!-- run.sh: start -->
-```sh
-echo Y > $p/tx_short_sync
-echo 1 > $d/cpu_cost
-sleep 30
-cat $d/cpu_cost
-echo N > $p/tx_short_sync
 echo 0 > $d/cpu_cost
 ```
 <!-- run.sh: end -->
 
-If connections break or `iperf3` reports errors while a switch is on, turn it off and note it: that would be a cache fault.
+`poll` contains `rx_copy`, `rx_stack` and `rx_return`. `rx_stack` also contains the sending when RPS is off.
 
-**3. Checksums, observe only.** The CPU load rises, which is normal: software checks everything a second time.
+**3. Checksums, observe only.** The script does it too (case `csum`). The CPU load rises, which is normal: software checks everything a second time.
 
 <!-- run.sh: start -->
 ```sh
@@ -113,7 +167,7 @@ echo 0 > $d/rx_csum
 | `missed` above 0 | **Never use mode 2.** `dmesg` shows the first cases |
 
 Damaged frames: from a Linux PC, `tc qdisc add dev <port> root netem corrupt 1%` (not tried by us), then the same reading. `bad` must rise and `missed` stay at 0.
-Only then try mode 2 and compare `rx_stack`.
+Only then try mode 2 (`net_bench.sh -c "base trust"`) and compare `rx_stack`.
 
 **4. Jumbo pool.** `free_jumbo` in `cpu_cost` must never move under load, on cable and Wi-Fi. If so, a test image can carry a 1 MiB pool
 (`cbm_jumbo_pool` in the device tree). If the network goes silent with it, the chip does use it.
@@ -123,7 +177,7 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 
 ## In what order
 
-1. The measurement (step 1 above). It decides the rest: if `rx_copy` dominates, work on copies; if `rx_stack` does, checksums and spreading.
+1. The loss reading, possible today, then the single pass (step 1 above). They decide the rest.
 2. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
 3. The switches that show a gain become the default, one commit each, after a night without error.
 
@@ -137,4 +191,5 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 
 - Our measurements: `HW_FINDINGS_2026-12-20.md` §§26-29 (branch `agent/T69-live-findings-2026-12-21`), `HARDWARE_USE_6.12.md` (branch `agent/hardware-use-6.12`).
 - Vendor's GPL source, Intel UGW: [`paldier/K3C`](https://github.com/paldier/K3C/tree/ca7353eb397090c363632409d9ca568d3cca09c7/ugw/target/linux/lantiq), patches 7015 to 7025.
+- Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.

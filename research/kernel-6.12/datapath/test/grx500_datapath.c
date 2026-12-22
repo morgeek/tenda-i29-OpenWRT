@@ -78,7 +78,7 @@ static gro_result_t sim_gro_receive(struct napi_struct *napi, struct sk_buff *sk
 #define FRAMES		(POOL_SIZE / 2048)
 
 static struct grx500_datapath *dp;
-static struct net_device *wired, *wlan;
+static struct net_device *wired, *wlan, *lan0;
 static struct page *pool;
 static u32 free_frames[FRAMES], n_free;
 static DEFINE_SPINLOCK(sim_lock);
@@ -92,7 +92,12 @@ static size_t sync_size;
 static phys_addr_t sync_addr;
 static const u8 *pf_start, *pf_end;
 static u32 pf_count, pf_outside;
-static u32 qtht[5], qtht_q28[5];
+
+/* The queue manager: its tables, and what becomes of a frame that the CPU sends */
+#define QUEUES 48
+static u32 qtht[QUEUES][5], qoct[QUEUES][3], qdct[QUEUES][4], epdt[72][4];
+static u32 q_buf[QUEUES][2048], q_len[QUEUES];
+static bool model;
 
 /* ---- simulated hardware ---- */
 static bool in_block(const volatile void __iomem *addr, int id, u32 *off)
@@ -111,8 +116,11 @@ static u32 sim_readl(const volatile void __iomem *addr)
 	unsigned long flags;
 	u32 off, val;
 
-	if (in_block(addr, GRX500_TMU, &off))
-		return ~0u;	/* every table command is done at once */
+	/* Every table command is done at once */
+	if (in_block(addr, GRX500_TMU, &off) &&
+	    (off == GRX500_TMU_QMTC || off == GRX500_TMU_EPMTC || off == GRX500_TMU_PPTC || off == GRX500_TMU_SBITC ||
+	     off == GRX500_TMU_SBOTC || off == GRX500_TMU_TBSTC || off == GRX500_TMU_CFGCMD))
+		return ~0u;
 	if (in_block(addr, GRX500_LS, &off)) {
 		if (off == ls + GRX500_LS_PORT_STATUS)
 			return READ_ONCE(ls_pending) ? BIT(7) : 0;
@@ -142,9 +150,48 @@ static void sim_free(u32 frame)
 	spin_unlock_irqrestore(&sim_lock, flags);
 }
 
+static void bump(int block, u32 off)
+{
+	(*(u32 *)(dp->base[block] + off))++;
+}
+
+/* A frame without a colour is dropped when its queue already holds QTTH0 x 8 buffers (our reading of the vendor's header) */
+static void queue_frame(u32 ep, u32 frame)
+{
+	u32 q = ep == 8 ? 36 : ep == 15 ? 28 : 15 + ep;
+
+	if (q_len[q] >= (qtht[q][4] & 0xfff) * 8) {
+		qdct[q][0]++;
+		sim_free(frame);
+		return;
+	}
+	q_buf[q][q_len[q]++] = frame;
+	qoct[q][1] = q_len[q];
+	bump(GRX500_QEQCNT, q * 4);
+}
+
+static void queue_drain(u32 q)
+{
+	while (q_len[q]) {
+		sim_free(q_buf[q][--q_len[q]]);
+		bump(GRX500_QDQCNT, q * 4);
+	}
+	qoct[q][1] = 0;
+}
+
+static void table(u32 val, u32 write, u32 read, u32 *row, u32 reg, u32 words)
+{
+	u32 *regs = (u32 *)(dp->base[GRX500_TMU] + reg);
+
+	if (val & write)
+		memcpy(row, regs, words * 4);
+	if (val & read)
+		memcpy(regs, row, words * 4);
+}
+
 static void sim_writel(u32 val, volatile void __iomem *addr)
 {
-	u32 off;
+	u32 off, n = val & 0xff;
 
 	*(volatile u32 *)addr = val;
 	if (in_block(addr, GRX500_DQM, &off) && off == GRX500_DQM_CPU_PTR_RTN) {
@@ -153,15 +200,20 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 	}
 	if (in_block(addr, GRX500_EQM, &off) && off >= GRX500_EQM_CPU_DESC && off < GRX500_EQM_CPU_DESC + 16) {
 		tx_desc[(off - GRX500_EQM_CPU_DESC) / 4] = val;
-		if (off == GRX500_EQM_CPU_DESC + 12)
+		if (off == GRX500_EQM_CPU_DESC + 12) {
 			tx_count++;
+			bump(GRX500_EQM, GRX500_EQM_CPU_EQPC);
+			if (model)
+				queue_frame((tx_desc[1] >> 8) & 0xf, tx_desc[2] & ~2047u);
+		}
 	}
-	if (in_block(addr, GRX500_TMU, &off)) {
-		if (off >= GRX500_TMU_QTHT && off < GRX500_TMU_QTHT + 20)
-			qtht[(off - GRX500_TMU_QTHT) / 4] = val;
-		if (off == GRX500_TMU_QMTC && val == (GRX500_TMU_QMTC_QTW | 28))
-			memcpy(qtht_q28, qtht, sizeof(qtht));
+	if (in_block(addr, GRX500_TMU, &off) && off == GRX500_TMU_QMTC && n < QUEUES) {
+		table(val, GRX500_TMU_QMTC_QTW, 0, qtht[n], GRX500_TMU_QTHT, 5);
+		table(val, GRX500_TMU_QMTC_QOW, GRX500_TMU_QMTC_QOR, qoct[n], GRX500_TMU_QOCT, 3);
+		table(val, GRX500_TMU_QMTC_QDW, GRX500_TMU_QMTC_QDR, qdct[n], GRX500_TMU_QDCT, 4);
 	}
+	if (in_block(addr, GRX500_TMU, &off) && off == GRX500_TMU_EPMTC && n < 72)
+		table(val, GRX500_TMU_EPMTC_EDW, GRX500_TMU_EPMTC_EDR, epdt[n], GRX500_TMU_EPDT, 4);
 }
 
 static void sim_sync(phys_addr_t addr, size_t size)
@@ -302,8 +354,9 @@ static void test_copy(u8 *f)
 		pf_count = pf_outside = 0;
 		for (len = 60; len <= 1600; len += len < 400 ? 1 : 37) {
 			get_random_bytes(f, len);
-			f[12] = 0x88;
-			f[13] = 0xb5;
+			/* Not a VLAN tag, which the kernel would take off: on eth0 the type is read behind the PMAC header */
+			f[4] = f[12] = 0x88;
+			f[5] = f[13] = 0xb5;
 			if (!receive(f, len, len & 1 ? 8 : 5, 0, 0, 0))
 				lost++;
 			/* The Wi-Fi interface gets the bare frame, the conduit gets it behind the 8 bytes of the PMAC header */
@@ -482,6 +535,75 @@ static void test_cost(u8 *f, char *page)
 	CHECK(a->store(dp->dev, a, "x", 1) < 0);
 }
 
+static void send_wifi(u32 n)
+{
+	while (n--) {
+		struct sk_buff *skb = alloc_skb(1500, GFP_KERNEL | __GFP_NOFAIL);
+
+		skb_put_zero(skb, 1500);
+		if (grx500_dcdp_xmit(&dp->dcdp_ports[0], 1, skb))
+			kfree_skb(skb);
+	}
+}
+
+static bool queue_line(char *page, const char *line)
+{
+	struct device_attribute *a = &dev_attr_queues;
+
+	return a->show(dp->dev, a, page) > 0 && strstr(page, line);
+}
+
+static ssize_t queue_set(const char *text)
+{
+	struct device_attribute *a = &dev_attr_queues;
+
+	return a->store(dp->dev, a, text, strlen(text));
+}
+
+static void test_queues(u8 *f, char *page)
+{
+	static const u32 vendor[] = { BIT(31) | 0x00011320, 0x00120012, 0x00240024, 0x0fff0fff, 4 };
+	static const u32 set_1024[] = { BIT(31) | 0x00011320, 0x00400040, 0x00800080, 0x0fff0fff, 0x80 };
+	u32 free = n_free, sent = tx_count, i;
+
+	model = true;
+	CHECK(!grx500_tmu_setup_flat_path(dp, 4, 36) && !memcmp(qtht[36], vendor, sizeof(vendor)));
+	CHECK(!grx500_tmu_setup_flat_path(dp, 10, 20) && !memcmp(qtht[20], vendor, sizeof(vendor)));
+	send_wifi(40);
+	epdt[4][1] = 7;
+	CHECK(queue_line(page, "queue=36 to=ep8 limit=32 waiting=32 in=32 out=0 dropped=8,0,0,0 port_dropped=0,7,0,0\n"));
+	queue_drain(36);
+	CHECK(queue_line(page, "queue=36 to=ep8 limit=32 waiting=0 in=32 out=32 dropped=8,0,0,0 "));
+	CHECK(queue_line(page, "queue=35 to=ep0 limit=32 ") && queue_line(page, "queue=20 to=ep5 limit=32 "));
+	CHECK(queue_line(page, "queue=28 to=ep15 limit=32 "));
+	CHECK(queue_set("36 1024\n") > 0 && !memcmp(qtht[36], set_1024, sizeof(set_1024)));
+	CHECK(!memcmp(qtht[20], vendor, sizeof(vendor)));		/* no other queue */
+	CHECK(!grx500_tmu_setup_flat_path(dp, 4, 36) && !memcmp(qtht[36], set_1024, sizeof(set_1024)));
+	send_wifi(40);
+	CHECK(queue_line(page, "queue=36 to=ep8 limit=1024 waiting=40 in=72 out=32 dropped=8,0,0,0 "));
+	queue_drain(36);
+	CHECK(queue_set("36 256") > 0 && qtht[36][4] == 32 && qtht[36][2] == 0x00240024 && qtht[36][1] == 0x00120012);
+	CHECK(queue_set("36 32") > 0 && !memcmp(qtht[36], vendor, sizeof(vendor)));
+	CHECK(queue_set("36 512") > 0 && queue_set("20 64") > 0 && qtht[20][4] == 8);
+	dp->dcdp_ports[0].active = false;				/* Wi-Fi down when everything is put back */
+	CHECK(queue_set("default") > 0 && !memcmp(qtht[20], vendor, sizeof(vendor)));
+	dp->dcdp_ports[0].active = true;
+	CHECK(!grx500_tmu_setup_flat_path(dp, 4, 36) && !memcmp(qtht[36], vendor, sizeof(vendor)));
+	CHECK(queue_set("36") < 0 && queue_set("36 0") < 0 && queue_set("36 100") < 0 && queue_set("36 2056") < 0);
+	CHECK(queue_set("37 64") < 0 && queue_set("-1 64") < 0 && queue_set("4294967295 64") < 0 && queue_set("") < 0);
+	for (i = 0; i < 4; i++)						/* one frame of each colour received */
+		receive(f, 100, 8, 0, 0, i << 12);
+	CHECK(dp->rx_colours[1] == 1 && dp->rx_colours[2] == 1 && dp->rx_colours[3] == 1);
+	i = n_free;
+	n_free = 0;							/* the pool is empty */
+	send_wifi(1);
+	n_free = i;
+	snprintf(page + 3000, 90, "cpu sent=%u no_buffer=1 received=%u,1,1,1\n", tx_count, dp->rx_colours[0]);
+	CHECK(queue_line(page, page + 3000));
+	CHECK(tx_count == sent + 80 && n_free == free);
+	model = false;
+}
+
 static int pools(resource_size_t jumbo)
 {
 	sim_rmem[0].base = 0x21000000;
@@ -511,13 +633,11 @@ static void test_pools_and_detour(void)
 	dp->pool_phys[0] = phys;
 	dp->pool_size[0] = POOL_SIZE;
 
-	dp->wan_dqm.tmu_queue = 28;
-	dp->wan_dqm.port = 19;
 	CHECK(grx500_cbm_prepare_switches(dp) == 0 && !qmap_calls && !bm_mask);
-	CHECK(grx500_tmu_setup_flat_path(dp, 19, 28) == 0 && qtht_q28[4] == 0x4);
+	CHECK(grx500_tmu_setup_flat_path(dp, 19, 28) == 0 && qtht[28][4] == 0x4);
 	dp->has_gswr_wan_eqm = true;
 	CHECK(grx500_cbm_prepare_switches(dp) == 0 && qmap_calls == 32 && qmap_bypass == 16 && bm_mask == BIT(31));
-	CHECK(grx500_tmu_setup_flat_path(dp, 19, 28) == 0 && qtht_q28[4] == 0x00800080);
+	CHECK(grx500_tmu_setup_flat_path(dp, 19, 28) == 0 && qtht[28][4] == 0x00800080);
 	dp->has_gswr_wan_eqm = false;
 }
 
@@ -531,7 +651,9 @@ static int traffic_fn(void *arg)
 		u32 len = make_frame(f, 0, false, 900, false);
 
 		receive(f, len, 8, 0x4e, 0x28, 0);
-		msleep(5);
+		send_wifi(48);		/* a burst larger than the default limit of a queue */
+		queue_drain(36);
+		msleep(100);		/* this machine is slow: leave it time for the rest */
 	}
 	kfree(f);
 	return 0;
@@ -563,6 +685,7 @@ static int sim_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, dp);
 	spin_lock_init(&dp->tx_lock);
 	spin_lock_init(&dp->tmu_lock);
+	mutex_init(&dp->dcdp_lock);
 	u64_stats_init(&dp->rx_syncp);
 	u64_stats_init(&dp->tx_syncp);
 	timer_setup(&dp->tx_wake_timer, grx500_tx_wake_timer_cb, 0);
@@ -571,24 +694,39 @@ static int sim_probe(struct platform_device *pdev)
 	for_each_possible_cpu(i)
 		u64_stats_init(&per_cpu_ptr(&grx500_cost, i)->syncp);
 	pool = alloc_pages(GFP_KERNEL | GFP_DMA32, POOL_ORDER);
-	if (!pool || !page || !f || devm_device_add_group(&pdev->dev, &grx500_bench_group))
+	if (!pool || !page || !f || devm_device_add_group(&pdev->dev, &grx500_bench_group) ||
+	    device_create_file(&pdev->dev, &dev_attr_status))
 		return -ENOMEM;
 	dp->pool_phys[0] = page_to_phys(pool);
 	dp->pool_size[0] = POOL_SIZE;
 	for (i = 0; i < FRAMES; i++)
 		sim_free(dp->pool_phys[0] + i * 2048);
-	wired = make_dev("eth9", &sim_ops);
+	wired = make_dev("eth0", &sim_ops);
 	wlan = make_dev("wlan9", &sim_ops);
+	lan0 = make_dev("lan0", &sim_ops);	/* only its counters are read, by the procedure */
 	dp->ndev = wired;
 	netif_napi_add(wired, &dp->napi, grx500_poll);
 	rtnl_lock();
-	CHECK(!register_netdevice(wired) && !register_netdevice(wlan));
+	CHECK(!register_netdevice(wired) && !register_netdevice(wlan) && !register_netdevice(lan0));
 	CHECK(!dev_open(wired, NULL) && !dev_open(wlan, NULL));
 	CHECK(!netdev_rx_handler_register(wired, capture, NULL) && !netdev_rx_handler_register(wlan, capture, NULL));
 	rtnl_unlock();
 	napi_enable(&dp->napi);
 	dp->dcdp_ports[0].active = true;
 	dp->dcdp_ports[0].ep_id = 8;
+	dp->dcdp_ports[0].tmu_queue = 36;
+	dp->dcdp_ports[0].tmu_port = 4;
+	dp->cpu_dqm_queue = 35;
+	dp->cpu_dqm_port = 2;
+	dp->wan_dqm.tmu_queue = 28;
+	dp->wan_dqm.port = 19;
+	for (i = 0; i < GRX500_LAN_DQM_ROUTES; i++) {
+		dp->lan_dqm[i].port = 6 + i;
+		dp->lan_dqm[i].tmu_queue = 16 + i;
+	}
+	for (i = 0; i < GRX500_LAN_EQM_ROUTES; i++)
+		dp->lan_eqm[i].port = 5 + i;
+	dp->gswr_eqm.port = 7;
 	dp->dcdp_ports[0].dev = wlan;
 	dp->started = true;
 	g_grx500_dp = dp;
@@ -602,10 +740,14 @@ static int sim_probe(struct platform_device *pdev)
 	TIMED(test_copy(f));
 	TIMED(test_csum(f));
 	TIMED(test_tx());
+	TIMED(test_queues(f, page));
 	TIMED(test_pools_and_detour());
 	CHECK(n_free == FRAMES);
 	kfree(f);
 	free_page((unsigned long)page);
+	for (i = 0; i < QUEUES; i++)
+		qdct[i][0] = 0;
+	model = true;
 	traffic = kthread_run(traffic_fn, NULL, "traffic");
 	pr_info("TEST RESULT: %s\n", failed ? "FAIL" : "PASS");
 	return 0;
@@ -615,7 +757,9 @@ static void sim_remove(struct platform_device *pdev)
 {
 	int i;
 
+	device_remove_file(&pdev->dev, &dev_attr_status);
 	kthread_stop(traffic);
+	pr_info("TEST buffers after the traffic: %s\n", n_free == FRAMES ? "all back" : "LOST");
 	napi_disable(&dp->napi);
 	kfree_skb(got);
 	rtnl_lock();
@@ -623,10 +767,12 @@ static void sim_remove(struct platform_device *pdev)
 	netdev_rx_handler_unregister(wlan);
 	unregister_netdevice(wired);
 	unregister_netdevice(wlan);
+	unregister_netdevice(lan0);
 	rtnl_unlock();
 	netif_napi_del(&dp->napi);
 	free_netdev(wired);
 	free_netdev(wlan);
+	free_netdev(lan0);
 	timer_shutdown_sync(&dp->tx_wake_timer);
 	__free_pages(pool, POOL_ORDER);
 	for (i = 0; i < GRX500_RESOURCE_COUNT; i++)
