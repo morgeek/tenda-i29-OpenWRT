@@ -1,4 +1,4 @@
-# What one frame costs the processor (T98, T99)
+# What one frame costs the processor (T98, T99, T100)
 
 Counts, function by function, what the CPU of the i29 does to carry one TCP frame from `lan0` to `lan1`. It says where the time goes and what a change
 brings, without the router. Results and what follows from them: [`docs/HARDWARE_MAX_6.12.md`](../../../../docs/HARDWARE_MAX_6.12.md#where-the-time-goes-simulated).
@@ -38,6 +38,8 @@ You need the port, after `port/apply.sh` and built (its toolchain, kernel and ro
    - `-Os` is how the port compiles its modules; `-O2` goes with a kernel that has [patch `997`](../../soc/optional/997-net-packet-path-for-speed.patch).
    - `100 32 4`: 100 bursts of 32 data frames, from 4 connections. Add `nogro`, `csum`, `prefetch`, `short`, `noqueue` (`eth0` without `fq_codel`) or `path=3`
      (`short_path`) to turn a switch on. `wifi` puts the client on the Wi-Fi, `up` makes it send.
+   - `spread` turns `rx_spread` on. The kernel has one processor, so the two halves of the work run in turn, each with its own L1 caches. The report says what the
+     interrupted core keeps and what the other one gets. The interrupt between them, and the time one waits for the other, are missing.
    - `SRC=<another checkout>` in front of the line takes the network files from there: this is how to measure a change of the driver.
    - A last argument `l1i=16,l1d=16` halves the L1 caches. On the i29 two threads share them, so the truth lies between the two.
 
@@ -60,7 +62,8 @@ QEMU=$PWD/qemu sh research/kernel-6.12/datapath/profile/check.sh <port> <new fol
   47,000 (calculated from `HW_FINDINGS_2026-12-20.md` §26, on the T69 branch).
 - The first version gave 46,400: it left in the caches the lines that the driver had given back to the hardware. Do not compare figures of the two versions.
 - Prefetch instructions are invisible to the plugin: **the bench cannot judge `rx_prefetch`.**
-- Not modelled: the load spreader and the queues of the chip, the other CPUs and the traffic between their caches, the TLB, the Wi-Fi driver, and a second cache clean-up of received frames that Linux adds on processors
+- Two runs at the same time as something heavy on the same PC differ by up to 14 %: the timer ticks go on while the frames wait. Compare only runs made side by side on a quiet computer.
+- Not modelled: the load spreader and the queues of the chip, more than two cores, the interrupts between them, the TLB, the Wi-Fi driver, and a second cache clean-up of received frames that Linux adds on processors
   with the MAAR feature. Nobody has read whether the i29 has it: `dmesg | grep MAAR` tells.
 - The first version let a timer tick start the driver while the frames of the next burst were being made, and lost frames in long bursts. `fwd.c` now prevents both and
   warns if the first one comes back.

@@ -8,7 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 begin=$(date +%s)
 files=$1/target/linux/lantiq/files
 m=/tmp/datapath; rm -rf "$m"; mkdir -p "$m/include"
-cp "$here/grx500_datapath.c" "$here/short_path.h" "$m/"
+cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
 cp -R "$files/include/linux" "$m/include/"
 cp "$files/arch/mips/include/asm/mach-lantiq/grx500/lantiq_dmax.h" "$m/include/"
@@ -46,14 +46,14 @@ cat > "$r/init" <<'I'
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t debugfs debugfs /sys/kernel/debug
 insmod /grx500_datapath.ko
 d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost)); p=/sys/module/grx500_datapath/parameters
-state() { echo $(cat $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum $d/short_path; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
+state() { echo $(cat /sys/class/net/wlan9/queues/rx-0/rps_cpus $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum $d/short_path; head -n 1 $d/rx_spread; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
 export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
-echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; before=$(state)
+echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; echo 2 > /sys/class/net/wlan9/queues/rx-0/rps_cpus; before=$(state)
 case $(cat /proc/cmdline) in
 *part=doc*)	# the commands of the page
 	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end" ;;
 *part=bench*)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
-	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend" 2>&1 | sed "s/^/BENCH /"
+	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend+whole" 2>&1 | sed "s/^/BENCH /"
 	sed "s/^/REPORT /" /bench.txt
 	[ "$(state)" = "$before" ] && echo "BENCH state restored"
 	sh /net_bench.sh -t 60 -c "queues" 2>/dev/null & pid=$!
@@ -67,7 +67,7 @@ poweroff -f
 I
 # The commands of the bench procedure, read from the page itself
 doc=$here/../../../../docs/HARDWARE_MAX_6.12.md
-sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/' > "$r/doc.sh"
+sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/' > "$r/doc.sh"	# this machine has two processors
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/datapath.gz
@@ -93,6 +93,7 @@ grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 0, lan1 0, Wi-Fi [1-9][0-9]*, mi
 grep -q "^DOC queue=36 to=ep8 limit=32 .* dropped=[1-9][0-9]*,0,0,0 " /tmp/datapath.doc || fail "procedure: queues shows nothing"
 grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: the limit does not change"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
+grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
 for t in "state restored" "a case is on" "state restored after kill -9"; do
 	grep -q "^BENCH $t\$" /tmp/datapath.bench || fail "net_bench: no \"$t\""

@@ -1,20 +1,22 @@
-# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96, T98, T99)
+# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96, T98, T99, T100)
 
 State on 2026-12-22, written without the router. **No gain is measured yet.** Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
 
 **Answer.** The wired ports stop near 360 Mb/s, where Tenda's system reached 439 to 550. One CPU, `cpu0`, handles every received frame: it was 89 to 100 % busy
-in the upload test and 77 to 91 % in the download test (measured). There are two roads:
+in the upload test and 77 to 91 % in the download test (measured). There are three roads, which add up:
 
 1. **Do not use the CPU at all** for bridged traffic: the MAC table of the right switch ([T71](HW_BRIDGE_OFFLOAD_6.12.md)). Largest gain, most unknowns.
 2. **Make each frame cheaper** for the CPU, guests and limited clients included. That is this page. In simulation a frame can cross the i29
    [without any copy](#frames-that-only-pass-no-copy-at-all), for **57 % less CPU time**, and 69 % less with two smaller steps.
+3. **Share the work between the CPUs**, [connection by connection](#several-cpus-receive-connection-by-connection). In simulation `cpu0` then spends about **2,000 cycles per
+   frame instead of up to 42,000**.
 
-Twelve patches prepare both, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
+Fourteen patches prepare them, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
 
 **If you have the router**, two things can be tried on the image you already run: [turn GRO off](#gro-off-possible-today), and [read the losses](#output-queues-32-buffers) towards the Wi-Fi.
 Towards LAN1 they were read on 2026-12-22: there are almost none.
-Then, with an image that has the patches, [one script](#test-on-the-i29) measures the switches in a single pass, and `short_path` is tried [level by level](#test-on-the-i29).
+Then, with an image that has the patches, [one script](#test-on-the-i29) measures the switches in a single pass, and `short_path` and `rx_spread` are tried [step by step](#test-on-the-i29).
 
 ## Budget per frame
 
@@ -94,6 +96,43 @@ What only the i29 can tell:
 that receive, release and change the level at the same time; and through the real bridge, DSA and TCP frames on an emulated MIPS whose caches are watched for stale lines. In both, bugs put in on purpose
 are found: 13 of 13. The Wi-Fi driver with patch `0012` passes its [fake firmware](../research/kernel-6.12/wave600-gen6b/mock/README.md).
 
+## Several CPUs receive, connection by connection
+
+Patches `0013` and `0014` (T100). Today `cpu0` receives every frame, and RPS hands it over to another CPU only then: `cpu0` is full while the others wait. With the file
+`rx_spread`, `cpu0` only reads the descriptor and the headers of a frame, and leaves everything else to the CPU of its connection.
+
+| | Copy, checksum, GRO, DSA | Bridge, sending | Good for |
+|---|---|---|---|
+| Today | `cpu0` | CPU chosen by RPS | |
+| `rx_spread` = `e`, RPS as found | CPU of the connection | another one, chosen by RPS | one large transfer: two CPUs work on it |
+| `rx_spread` = `e`, RPS off | CPU of the connection | the same one | many connections: the least work in all |
+
+What a data frame and its half ACK cost (simulated, in cycles):
+
+| `short_path` | `cpu0`, sharing off, RPS off | `cpu0`, sharing on | The CPU of the connection |
+|---|---|---|---|
+| 0 | 41,600 | **2,000** | 40,100 |
+| 1 | 34,200 | **2,000** | 32,900 |
+| 2 | 31,500 | **2,000** | 30,300 |
+| 3 | 17,600 | **1,900** | 16,500 |
+| 3, with `-O2` and `eth0` without `fq_codel` | 13,400 | **1,800** | 11,700 |
+
+- **What it may mean** (calculated): `cpu0` is no longer the limit. At level 3 one CPU alone would carry close to 600 Mb/s for its connections, and three of them more than the
+  cable. Two CPUs of the i29 share one core, so expect less than the sum.
+- **A single connection gains little by the sharing itself.** Today two CPUs already work on it, about half each. Its gain comes from `short_path`.
+- **Order.** The frames of a connection always take the same CPU: none overtakes another, not even when the CPUs are changed under traffic (simulated). Frames that are
+  neither TCP nor UDP, and fragments, go by their MAC addresses.
+- **Limits built in.** 512 frames may wait for each CPU. A CPU that is too slow loses the ones beyond, and `rx_spread` counts them.
+- **The queue of an interface can fill up**, now that several CPUs put frames in it while one empties it. In simulation, with four CPUs and room for 1,000 frames, up to 374 of 8,141
+  were lost there; none with more room. OpenWrt's `fq_codel` holds 4 MB, about 1,500 large frames (read, calculated). `tc -s qdisc` shows its `dropped`.
+- **Not simulated:** the interrupt from one CPU to the other, and the time that a core waits for data that the other core has changed. Only the i29 tells their cost.
+
+**Checked in simulation:** TCP and UDP over IPv4 and IPv6, with and without a VLAN tag, all levels of `short_path`, with two and with four processors. Every frame leaves once,
+whole and in order, while the CPUs and the level change under traffic. A CPU that stops loses only its own frames. The test closes each received frame until the driver says that the
+CPU may read it.
+The 13 bugs put in on purpose are all found. KCSAN, which looks for unprotected accesses from two CPUs, reports none in the driver, and reports the rings once their
+protection is taken away. It did not see a protection that is only too weak: for that, the code was read, not tested.
+
 ## What the chip offers and we do not use
 
 | Block | Today | Verdict | Proof |
@@ -103,7 +142,7 @@ are found: 13 of 13. The Wi-Fi driver with patch `0012` passes its [fake firmwar
 | **Checksum on reception** | The verdict comes with each frame and is thrown away | Patch `0004`: observe, then use | read, simulated |
 | Checksum and TCP segmentation when sending | Off | Little use: only for traffic made by the router itself. Bridged frames already carry their checksum | read |
 | **"Jumbo" pool, 8 MiB** | Reserved, probably never used | Patch `0005` lets it shrink, up to 7.75 MiB back out of about 97 MB | read, simulated |
-| Load spreader (4 outputs towards the CPUs) | One output, one interrupt | Not by turns: frames of a connection would change order. By flow it needs switch rules. After the measurements | read |
+| Load spreader (4 outputs towards the CPUs) | One output, one interrupt | Not by turns: frames of a connection would change order. By flow it needs switch rules that nobody has tried. Patch `0014` shares the frames [in software](#several-cpus-receive-connection-by-connection) instead | read |
 | Copy engine (MCPY) | Serves only the Wi-Fi relay (UMT) | **No.** The vendor's driver starts each copy and waits for an interrupt: too much for 1,500 bytes | read, deduced |
 | PAE (routing engine) | No session | Of no use to a bridge | measured |
 | TOE, EIP-97 encryption, MPE | Off | No use for an access point | read |
@@ -219,8 +258,10 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0009` lend | No copy on reception | `short_path` 2 |
 | `0010` resend | No copy on sending | `short_path` 3 |
 | `0011`, `0012` Wi-Fi | The same towards the Wi-Fi. `0012` touches the Wi-Fi driver: seven lines | with `short_path` 2 and 3 |
+| `0013` | Preparation: one function per frame, counters for several CPUs. Changes nothing by itself | |
+| `0014` sharing | Received frames shared between CPUs, connection by connection | `rx_spread` |
 
-`0002`, `0003`, `0004` and `0007` to `0012` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
+`0002`, `0003`, `0004` and `0007` to `0014` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
 The drivers compile for the i29, and `port/apply.sh` applies everything, with and without the Wi-Fi patch `0019`. **Not checked:** a complete image, speed, and what the real switch answers.
@@ -231,7 +272,7 @@ For the person who has the router and `J1`. Use an image built with these patche
 (`iperf3 -c <other PC> -P 4 -t 600`). Keep it running for the whole test.
 
 **1. One pass, about 4 minutes.** [`tools/hwtest/net_bench.sh`](../tools/hwtest/net_bench.sh) tries each switch in turn, twice, and puts everything back, even if it is killed.
-It writes nothing outside `/tmp`. `short_path` is not in this pass: it has its own step, the second.
+It writes nothing outside `/tmp`. `short_path` and `rx_spread` are not in this pass: they have their own steps, the second and the third.
 
 ```sh
 ssh root@<i29> 'cat > /tmp/net_bench.sh' < tools/hwtest/net_bench.sh
@@ -283,7 +324,31 @@ cat $d/short_path $d/cpu_cost
 Then a real file of at least 1 GB, cable to cable, and cable to Wi-Fi both ways, with `sha256sum` on each side: `iperf3` does not look at what it receives. Last, the gain:
 `sh /tmp/net_bench.sh -c "base direct lend resend"`.
 
-**3. One switch by hand**, here the prefetch. The short write-back is `tx_short_sync`, in the same place.
+**3. Several CPUs.** This step does not need the second one, but do them apart: one change at a time.
+
+<!-- run.sh: start -->
+```sh
+echo e > $d/rx_spread
+sleep 30
+cat $d/rx_spread
+echo 0 > $d/rx_spread
+cat $d/rx_spread
+```
+<!-- run.sh: end -->
+
+`e` means `cpu1`, `cpu2` and `cpu3`, as in `rps_cpus`.
+
+| Seen | Meaning |
+|---|---|
+| `frames` rises on several CPUs, `waiting` stays low, `dropped` at 0 | It works |
+| `frames` rises on one CPU only | One connection, or few: run `iperf3` with `-P 8` |
+| `dropped` rises | One CPU does not follow. Look at its load: too many connections on it, or another task |
+| `iperf3 -u` reports frames out of order, and none with `rx_spread` at 0 | A fault of ours: tell us |
+
+Then the gain, with one connection (`iperf3` without `-P`) and with eight (`-P 8`): `sh /tmp/net_bench.sh -c "base spread whole"`. `whole` also turns RPS off on the ports, and puts
+it back. Once steps 2 and 3 have both worked, all together: `sh /tmp/net_bench.sh -c "base resend resend+spread resend+whole resend+whole+noqueue"`.
+
+**4. One switch by hand**, here the prefetch. The short write-back is `tx_short_sync`, in the same place.
 
 <!-- run.sh: start -->
 ```sh
@@ -299,7 +364,7 @@ echo 0 > $d/cpu_cost
 
 `poll` contains `rx_copy`, `rx_stack` and `rx_return`. `rx_stack` also contains the sending when RPS is off.
 
-**4. Checksums, observe only.** The script does it too (case `csum`). The CPU load rises, which is normal: software checks everything a second time.
+**5. Checksums, observe only.** The script does it too (case `csum`). The CPU load rises, which is normal: software checks everything a second time.
 
 <!-- run.sh: start -->
 ```sh
@@ -319,10 +384,10 @@ echo 0 > $d/rx_csum
 Damaged frames: from a Linux PC, `tc qdisc add dev <port> root netem corrupt 1%` (not tried by us), then the same reading. `bad` must rise and `missed` stay at 0.
 Only then try mode 2 (`net_bench.sh -c "base trust"`) and compare `rx_stack`.
 
-**5. Jumbo pool.** `free_jumbo` in `cpu_cost` must never move under load, on cable and Wi-Fi. If so, a test image can carry a 1 MiB pool
+**6. Jumbo pool.** `free_jumbo` in `cpu_cost` must never move under load, on cable and Wi-Fi. If so, a test image can carry a 1 MiB pool
 (`cbm_jumbo_pool` in the device tree). If the network goes silent with it, the chip does use it.
 
-**6. `lan0` detour.** Only with T71, and on a test image with `lantiq,gswr-wan-eqm-route = <8 1 5 0 2>` in the datapath node. The CPU's own frames to `lan0` use
+**7. `lan0` detour.** Only with T71, and on a test image with `lantiq,gswr-wan-eqm-route = <8 1 5 0 2>` in the datapath node. The CPU's own frames to `lan0` use
 the same queue, so test the plain bridge first. The file `wan_detour` shows the counters; `redir_rx_drop` and `redir_tx_drop` must stay at 0.
 
 ## In what order
@@ -330,13 +395,15 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 1. The loss reading towards the Wi-Fi, possible today, then the single pass (step 1 of the test). They decide the rest.
 2. GRO off, possible today as well. If it helps, it can become the default without any patch.
 3. `short_path`, level by level (step 2). It needs no rule in the switch, works for guests and limited clients, and towards the Wi-Fi.
-4. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
-5. The switches that show a gain become the default, one commit each, after a night without error.
+4. `rx_spread` (step 3), with one connection and with eight.
+5. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
+6. The switches that show a gain become the default, one commit each, after a night without error.
 
 ## Later, only if the measurement justifies it
 
 - **Tagged frames without a copy.** With a VLAN on the cable, a frame loses or gains 4 bytes on its way and is copied when it leaves. Intel's driver sends such a frame as it is (read). Easy to allow, once level 3 has worked on the i29.
-- **Spread by flow.** The load spreader accepts a map from flow number to CPU (read), but switch rules must give the numbers.
+- **Sharing in hardware.** The load spreader accepts a map from flow number to CPU (read), but switch rules must give the numbers. Only worth it if `cpu0` is still full with `rx_spread`.
+- **Sending from several CPUs at once.** They all share the one queue of `eth0` and one lock of the driver. With `rx_spread` this could become the next limit: the case `resend+whole+noqueue` would show it.
 - **`bridger`** cannot run: the kernel has no BPF. Adding it costs about 200 KB (estimate) of a kernel limited to 2 MiB.
 
 ## Sources
@@ -344,5 +411,6 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 - Our measurements: `HW_FINDINGS_2026-12-20.md` §§26-29 (branch `agent/T69-live-findings-2026-12-21`), `HARDWARE_USE_6.12.md` (branch `agent/hardware-use-6.12`).
 - Vendor's GPL source, Intel UGW: [`paldier/K3C`](https://github.com/paldier/K3C/tree/ca7353eb397090c363632409d9ca568d3cca09c7/ugw/target/linux/lantiq), patches 7015 to 7025.
 - Received frames sent in their own buffer: patch 7016 of the same source (`cbm_cpu_pkt_tx()`, `cbm_setup_desc()`). The loans follow `struct ubuf_info` of Linux 6.12, as `drivers/vhost/net.c` uses it.
+- Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
 - Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.

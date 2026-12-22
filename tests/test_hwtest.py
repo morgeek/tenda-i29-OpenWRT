@@ -104,6 +104,8 @@ NB_SWITCHES = {"module/grx500_datapath/parameters/rx_prefetch": "N", "module/grx
                "bus/platform/drivers/grx500-datapath/x/queues":
                "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=0,0,0,0 port_dropped=0,0,0,0",
                "bus/platform/drivers/grx500-datapath/x/short_path": "level=0 lent=0 loans=0 refused=0 resent=0",
+               "bus/platform/drivers/grx500-datapath/x/rx_spread": "cpus=0\ncpu1 frames=5 waiting=0 dropped=0",
+               "class/net/lan0/queues/rx-0/rps_cpus": "e", "class/net/lan1/queues/rx-0/rps_cpus": "e",
                "tc": "qdisc fq_codel 0: root refcnt 2"}
 
 
@@ -136,6 +138,7 @@ def nb_tick(root, stop):
         drv = "sys/bus/platform/drivers/grx500-datapath/x/"
         nb_put(root, drv + "queues", "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=%d,0,0,0 port_dropped=0,%d,0,0\n"
                "all waiting=0 dropped=0,0,0,0\ncpu sent=0 no_buffer=%d received=0,%d,0,0" % (t * 200, t * 100, t * 40, t * 40000))
+        nb_put(root, drv + "rx_spread", "cpus=0\ncpu0 frames=0 waiting=0 dropped=0\ncpu1 frames=%d waiting=0 dropped=%d" % (t * 9000, t * 70))
         nb_put(root, drv + "cpu_cost", "on=1\ncpu0 rx_copy frames=300 busy_ms=3 ns_per_frame=9000\n"
                "cpu1 rx_copy frames=100 busy_ms=1 ns_per_frame=5000")
         time.sleep(0.005)
@@ -158,7 +161,7 @@ def nb_root(name):
     os.chmod(os.path.join(root, "bin/tc"), 0o755)
     for k, v in NB_SWITCHES.items():
         nb_put(root, "sys/" + k, v)
-    for k, v in (("proc/uptime", "5.00 1.00"), ("proc/stat", "cpu0 0 0 0 1 0 0 0 0"), ("proc/net/softnet_stat", "0 0 0 0"),
+    for k, v in (("proc/uptime", "5.00 1.00"), ("proc/stat", "\n".join("cpu%d 0 0 0 1 0 0 0 0" % c for c in range(4))), ("proc/net/softnet_stat", "0 0 0 0"),
                  ("sys/bus/platform/drivers/grx500-datapath/x/cpu_cost", "on=0")):
         nb_put(root, k, v)
     return root, dict(os.environ, I29_BENCH_ROOT=root, I29_BENCH_IF="lan0 lan1", I29_BENCH_OUT=os.path.join(root, "report"), I29_BENCH_TC=os.path.join(root, "bin/tc"))
@@ -187,10 +190,10 @@ def nb_checks():
     clock.start()
     run = subprocess.Popen(NB + ["-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
     killed = []
-    back = ["N", "Y", "0", "0", "20 32", "0", "qdisc fq_codel 0: root refcnt 2"]
+    back = ["N", "Y", "0", "0", "20 32", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2"]
     # The switch of each case, and its value while the case runs
     cases = (("kill -9", "thread", 2, "1"), ("Ctrl-C", "light", 0, "Y"), ("kill -9", "queues", 4, "20 256"), ("kill -9", "resend", 5, "3"),
-             ("Ctrl-C", "noqueue", 6, "qdisc noqueue 8001: root refcnt 2"))
+             ("Ctrl-C", "noqueue", 9, "qdisc noqueue 8001: root refcnt 2"), ("Ctrl-C", "spread", 6, "e"), ("kill -9", "resend+whole", 8, "0"))
     for how, case, where, value in cases:
         kroot, kenv = nb_root("nb-" + case)
         p = subprocess.Popen(NB + ["-t", "60", "-c", case], env=kenv, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -217,9 +220,10 @@ def nb_checks():
         check(near(b["cpu0"], 80) and near(b["cpu1"], 20) and b["cpu2"] == 0 and near(q["cpu0"], 60), "net_bench: load of each CPU")
         check(near(b["us0"], 20) and near(q["us0"], 15) and near(b["us"], 25), "net_bench: 20 us of cpu0 per frame, 15 with prefetch (%s, %s)" % (b["us0"], q["us0"]))
         check(b["rx_copy"] == 8000, "net_bench: cost of a stage weighted by the frames of each CPU (%s)" % b["rx_copy"])
-        check(near(b["drop"], 300) and near(b["no_buffer"], 40) and near(b["squeeze"], 50), "net_bench: lost frames (%s, %s, %s)" % (b["drop"], b["no_buffer"], b["squeeze"]))
+        check(near(b["drop"], 300) and near(b["no_buffer"], 40) and near(b["squeeze"], 50) and near(b["ring"], 70),
+              "net_bench: lost frames (%s, %s, %s, %s)" % (b["drop"], b["no_buffer"], b["squeeze"], b["ring"]))
         check("WARNING" not in report and nb_state(root)[:4] == ["N", "Y", "0", "0"], "net_bench: switches back after the run")
-    for args, code, text in ((["-h"], 0, "iperf3 -c"), (["-c", "base nonsense"], 1, "unknown case: nonsense"), (["-t", "0"], 1, "start at 1"),
+    for args, code, text in ((["-h"], 0, "iperf3 -c"), (["-c", "base nonsense"], 1, "unknown case: nonsense"), (["-c", "base resend+wrong"], 1, "unknown case: wrong"), (["-t", "0"], 1, "start at 1"),
                              (["-r", "x"], 1, "take a number")):
         r = subprocess.run(NB + args, env=nbenv, capture_output=True, text=True)
         check(r.returncode == code and text in r.stdout + r.stderr, "net_bench %s: %s" % (" ".join(args), text))

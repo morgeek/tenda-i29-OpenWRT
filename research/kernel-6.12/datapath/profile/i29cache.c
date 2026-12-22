@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * QEMU plugin: what one part of a MIPS kernel costs on caches the size of those of the i29.
- * L1 32 KB instructions + 32 KB data, 4 ways; L2 256 KB, 8 ways; lines of 32 bytes (boot log of the i29). LRU, one CPU.
+ * L1 32 KB instructions + 32 KB data, 4 ways; L2 256 KB, 8 ways; lines of 32 bytes (boot log of the i29). LRU.
  *
  * fwd.c marks its own code with instructions that do nothing (sll $0, $0, N):
  *   27 stop and write the counts, 28 start, 29 the hardware starts to work, 30 it has finished,
  *   25 and 26 around one access per line that the driver has just written back and invalidated,
- *   24 before two accesses that give the first and the last byte of the frame buffers.
+ *   24 before two accesses that give the first and the last byte of the frame buffers,
+ *   22 from here on, another core of the i29 does the work; 23 the first one again (rx_spread). QEMU runs both in turn.
  * What the "hardware" executes is not counted. What it writes leaves the caches, as the frames that a DMA writes.
  *
  * Coherence. QEMU has no caches, so a forgotten write-back would go unseen. Here every line of the frame buffers that the
  * processor touched counts as cached until the driver gives it back, however long that takes. Two faults are reported in
  * OUT.coherence: the hardware reads a line that the processor changed, or writes a line that the processor may still hold.
  *
- * Output, one line per instruction address:  A address runs l1i_miss l1i_l2_miss l1d_miss l1d_l2_miss
- * Not modelled: the second thread that shares the L1, the other core that shares the L2, the TLB, the write buffers.
+ * Output, one line per instruction address and core:  A address runs l1i_miss l1i_l2_miss l1d_miss l1d_l2_miss word core
+ * Each core has its L1, both share the L2. A line that one core writes leaves the L1 of the other, whose next access to it
+ * is counted as one to the L2.
+ * Not modelled: the second thread that shares the L1, the TLB, the write buffers, the time that one core waits for the other.
  * The set is taken from the virtual address, also for modules, which are not mapped one to one.
  */
 #include <glib.h>
@@ -28,9 +31,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 
 #define LINE 5
 struct cache { unsigned ways, sets; uint32_t *tag; uint64_t *used; };
-struct insn { uint32_t pc, word; uint64_t n[5]; };
+struct insn { uint32_t pc, word; uint64_t n[2][5]; };
 
-static struct cache l1i, l1d, l2;
+static struct cache l1i[2], l1d[2], l2;
+static int core;
 static uint64_t now;
 static GHashTable *insns;
 static qemu_plugin_id_t id;
@@ -77,10 +81,10 @@ static void run(unsigned int cpu, void *p)
 
 	if (device || syncing)
 		return;
-	in->n[0] += on;
-	if (touch(&l1i, in->pc, false)) {
-		in->n[1] += on;
-		in->n[2] += touch(&l2, in->pc, false) && on;
+	in->n[core][0] += on;
+	if (touch(&l1i[core], in->pc, false)) {
+		in->n[core][1] += on;
+		in->n[core][2] += touch(&l2, in->pc, false) && on;
 	}
 }
 
@@ -117,21 +121,19 @@ static void mem(unsigned int cpu, qemu_plugin_meminfo_t info, uint64_t vaddr, vo
 	}
 	if (held && a >= pool && a <= pool_end)
 		check(a, in->pc, qemu_plugin_mem_is_store(info));
-	if (syncing) {
-		touch(&l1d, a, true);
+	if (syncing || (device && qemu_plugin_mem_is_store(info))) {
+		touch(&l1d[0], a, true);
+		touch(&l1d[1], a, true);
 		touch(&l2, a, true);
 		return;
 	}
-	if (device) {
-		if (qemu_plugin_mem_is_store(info)) {
-			touch(&l1d, a, true);
-			touch(&l2, a, true);
-		}
+	if (device)
 		return;
-	}
-	if (touch(&l1d, a, false)) {
-		in->n[3] += on;
-		in->n[4] += touch(&l2, a, false) && on;
+	if (qemu_plugin_mem_is_store(info))
+		touch(&l1d[!core], a, true);
+	if (touch(&l1d[core], a, false)) {
+		in->n[core][3] += on;
+		in->n[core][4] += touch(&l2, a, false) && on;
 	}
 }
 
@@ -139,9 +141,10 @@ static void write_line(gpointer key, gpointer val, gpointer f)
 {
 	struct insn *in = val;
 
-	if (in->n[0])
-		fprintf(f, "A %08x %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %08x\n", in->pc,
-			in->n[0], in->n[1], in->n[2], in->n[3], in->n[4], in->word);
+	for (int c = 0; c < 2; c++)
+		if (in->n[c][0])
+			fprintf(f, "A %08x %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %08x %d\n", in->pc,
+				in->n[c][0], in->n[c][1], in->n[c][2], in->n[c][3], in->n[c][4], in->word, c);
 	memset(in->n, 0, sizeof(in->n));
 }
 
@@ -179,6 +182,10 @@ static void mark(unsigned int cpu, void *p)
 				fprintf(f, " first %s: %08x at %08x", k ? "write" : "read", first[k].addr, first[k].pc);
 		fprintf(f, "\n");
 		fclose(f);
+		break;
+	case 22:
+	case 23:
+		core = GPOINTER_TO_INT(p) == 22;
 		break;
 	case 24:
 		ranging = 1;
@@ -221,7 +228,7 @@ static void translate(qemu_plugin_id_t i, struct qemu_plugin_tb *tb)
 			qemu_plugin_register_vcpu_insn_exec_cb(q, run, QEMU_PLUGIN_CB_NO_REGS, in);
 			qemu_plugin_register_vcpu_mem_cb(q, mem, QEMU_PLUGIN_CB_NO_REGS, QEMU_PLUGIN_MEM_RW, in);
 		}
-		if (!(word & ~0x7c0u) && (word >> 6) >= 24 && (word >> 6) <= 30)
+		if (!(word & ~0x7c0u) && (word >> 6) >= 22 && (word >> 6) <= 30)
 			qemu_plugin_register_vcpu_insn_exec_cb(q, mark, QEMU_PLUGIN_CB_NO_REGS, GINT_TO_POINTER(word >> 6));
 	}
 }
@@ -242,8 +249,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t i, const qemu_info_t
 		else
 			return -1;
 	}
-	make(&l1i, kb[0], 4);
-	make(&l1d, kb[1], 4);
+	for (int k = 0; k < 2; k++) {
+		make(&l1i[k], kb[0], 4);
+		make(&l1d[k], kb[1], 4);
+	}
 	make(&l2, kb[2], 8);
 	insns = g_hash_table_new(NULL, NULL);
 	id = i;

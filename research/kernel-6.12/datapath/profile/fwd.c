@@ -34,6 +34,8 @@
 #define DEVICE_OFF()	MARK(30)
 #define SYNC_ON()	MARK(25)
 #define SYNC_OFF()	MARK(26)
+#define OTHER_CORE()	do { MARK(22); first_core = false; } while (0)
+#define FIRST_CORE()	do { MARK(23); first_core = true; } while (0)
 
 /* The driver gives a part of a buffer back to the hardware: tell the plugin which lines left the caches */
 static void sim_sync(struct device *dev, dma_addr_t addr, size_t size, enum dma_data_direction dir)
@@ -72,6 +74,9 @@ static struct page *pool;
 static u32 free_ring[FRAMES], free_in, free_out;
 static u32 rxq[RXQ][4], rx_in, rx_out;
 static u32 tx_desc[4];
+static u32 n_first[2];		/* registers read and written by the core that the hardware interrupts */
+static bool first_core = true;
+static int (*real_poll)(struct napi_struct *napi, int budget);
 static u32 n_rx, n_data, n_ack, n_bad, n_read, n_write, n_seen;
 static u32 client_ep = 5;	/* where the client is: 5 lan1, 8 Wi-Fi */
 static bool upload, flood;	/* the client sends the data; the bridge does not know where it is */
@@ -157,6 +162,7 @@ static noinline u32 sim_readl(const volatile void __iomem *addr)
 	DEVICE_ON();
 	WARN_ON_ONCE(feeding);
 	n_read++;
+	n_first[0] += first_core;
 	val = hw_read(addr);
 	DEVICE_OFF();
 	return val;
@@ -166,6 +172,7 @@ static noinline void sim_writel(u32 val, volatile void __iomem *addr)
 {
 	DEVICE_ON();
 	n_write++;
+	n_first[1] += first_core;
 	hw_write(val, addr);
 	DEVICE_OFF();
 }
@@ -244,7 +251,11 @@ static noinline void burst(u32 frames, u32 flows)
 	feeding = false;
 	DEVICE_OFF();
 	local_irq_disable();
+	if (real_poll)
+		FIRST_CORE();
 	grx500_irq(0, dp);
+	if (real_poll)
+		OTHER_CORE();
 	local_irq_enable();
 	local_bh_enable();	/* the frames are received, bridged and sent here */
 	for (i = 0; rx_in != rx_out && !WARN_ON_ONCE(i > 100); i++) {	/* a longer burst takes the kernel several rounds */
@@ -297,10 +308,23 @@ static u32 buffers_lost(void)
 	return lost;
 }
 
+/* The core that the hardware interrupts */
+static int first_core_poll(struct napi_struct *napi, int budget)
+{
+	int done;
+
+	FIRST_CORE();
+	done = real_poll(napi, budget);
+	OTHER_CORE();
+	return done;
+}
+
 /*
  * echo "BURSTS FRAMES FLOWS [words]" > /sys/module/fwd/parameters/run
  * Words: nogro (ethtool -K ... gro off on eth0, lan0 and lan1), csum (rx_csum=2), prefetch, short (the switches of T95),
- * path=N (short_path), wifi (the client is on wlan9, not on lan1), up (the client sends).
+ * path=N (short_path), wifi (the client is on wlan9, not on lan1), up (the client sends),
+ * spread (rx_spread): grx500_poll() runs on one core, all the rest on the other. This kernel has one processor, so both work
+ * in turn: what each of them has to do is counted, not the time that they gain, nor the interrupt from one to the other.
  * noqueue is read by run.sh: eth0 without fq_codel.
  * To test rather than to measure: flood (the bridge sends each frame to lan1 and wlan9), tap (tcpdump), peek (a filter)
  */
@@ -331,10 +355,15 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	if (strstr(val, "peek") && nf_register_net_hook(&init_net, &peek_ops))
 		return -EINVAL;
 	rtnl_lock();
-	i = grx500_set_short_path(dp, path);
+	i = grx500_set_short_path(dp, path) ?: grx500_set_spread(dp, strstr(val, "spread") ? 1 : 0);
 	rtnl_unlock();
 	if (i)
 		return -EINVAL;
+	if (strstr(val, "spread")) {
+		real_poll = dp->napi.poll;
+		dp->napi.poll = first_core_poll;
+		OTHER_CORE();
+	}
 	COUNT_START();		/* the caches fill up, and the plugin wakes up */
 	msleep(20);		/* it sees the accesses of code translated after that */
 	asm volatile(".set push\n.set noreorder\nsll $0, $0, 24\nlbu %0, 0(%1)\nlbu %0, 0(%2)\n.set pop" : "=&r" (i) :
@@ -346,7 +375,7 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	}
 	msleep(20);		/* ksoftirqd may still hold some of them */
 	COUNT_STOP();
-	n_rx = n_data = n_ack = n_bad = n_read = n_write = 0;
+	n_rx = n_data = n_ack = n_bad = n_read = n_write = n_first[0] = n_first[1] = 0;
 	COUNT_START();
 	for (i = 0; i < bursts; i++) {
 		burst(frames, flows);
@@ -357,8 +386,9 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	pr_info("fwd: %s\n", strim(strcpy(name, val)));
 	pr_info("fwd: frames=%u flows=%u in=%u data=%u ack=%u bad=%u reads=%u writes=%u left=%u\n", frames, flows, n_rx,
 		n_data, n_ack, n_bad, n_read, n_write, rx_in - rx_out);
+	pr_info("fwd: first core reads=%u writes=%u\n", n_first[0], n_first[1]);
 	pr_info("fwd: buffers lost=%u, lent %u times, %d still lent, %u sent as they were, %u seen by others\n", buffers_lost(),
-		dp->loans_made, atomic_read(&dp->lent), dp->loans_sent, n_seen);
+		atomic_read(&dp->loans_made), atomic_read(&dp->lent), dp->loans_sent, n_seen);
 	return 0;
 }
 static const struct kernel_param_ops run_ops = { .set = run_set };
@@ -496,7 +526,6 @@ static int fwd_probe(struct platform_device *pdev)
 	dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
 	dp->dev = &pdev->dev;
 	spin_lock_init(&dp->tx_lock);
-	u64_stats_init(&dp->rx_syncp);
 	u64_stats_init(&dp->tx_syncp);
 	mutex_init(&dp->dcdp_lock);
 	timer_setup(&dp->tx_wake_timer, grx500_tx_wake_timer_cb, 0);
@@ -512,6 +541,7 @@ static int fwd_probe(struct platform_device *pdev)
 
 	strscpy(eth0->name, "eth0", IFNAMSIZ);
 	eth0->netdev_ops = &eth0_ops;
+	eth0->pcpu_stat_type = NETDEV_PCPU_STAT_TSTATS;
 	eth0->max_mtu = 1536;
 	eth0->features &= ~(NETIF_F_SG | NETIF_F_HW_CSUM | NETIF_F_TSO);
 	eth_hw_addr_set(eth0, "\x02\0\0\0\0\x29");

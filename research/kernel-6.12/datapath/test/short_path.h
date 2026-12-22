@@ -17,6 +17,9 @@ static struct net_device *bridge_to;
 static struct sk_buff_head kept;	/* frames that somebody holds for a while */
 static struct sk_buff_head seen;	/* and those of a listener */
 static atomic_t up_good, up_bad;
+static bool conns_on;		/* spread.h: the frames are those of connections */
+static void conn_note(struct sk_buff *skb);
+static void conn_leaves(const u8 *f, u32 len);
 
 #define TYPE 0x88b5	/* of our frames */
 #define OURS 0x20261222	/* skb->mark. The kernel's own frames are dropped (some have another value there) */
@@ -75,7 +78,9 @@ static void send_now(void)
 	u32 pmac = tx_desc[1] >> 8 == 8 ? 0 : 8, len = (tx_desc[3] & 0xffff) - pmac;
 	const u8 *f = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7)) + pmac;
 
-	if (good(f, len, true))
+	if (conns_on && get_unaligned_be16(f + 12) != TYPE)
+		conn_leaves(f, len);
+	else if (good(f, len, true))
 		sent_good++;
 	else if (len == ETH_ZLEN && good(f, CUT, false) && !memchr_inv(f + CUT, 0, len - CUT))
 		sent_cut++;
@@ -141,7 +146,9 @@ static rx_handler_result_t bridge_in(struct sk_buff **pskb)
 	struct sk_buff *skb = *pskb, *other;
 	int act = READ_ONCE(bridge_does);
 
-	if (skb->protocol != htons(TYPE)) {
+	if (conns_on && (skb->protocol == htons(ETH_P_IP) || skb->protocol == htons(ETH_P_IPV6))) {
+		conn_note(skb);
+	} else if (skb->protocol != htons(TYPE)) {
 		kfree_skb(skb);
 		return RX_HANDLER_CONSUMED;
 	}
@@ -240,7 +247,7 @@ static bool all_back(void)
 
 	for (i = 0; i < 500 && (READ_ONCE(n_free) != FRAMES || atomic_read(&dp->lent)); i++)
 		usleep_range(100, 200);
-	return n_free == FRAMES && !atomic_read(&dp->lent);
+	return READ_ONCE(n_free) == FRAMES && !atomic_read(&dp->lent);
 }
 
 static void what(int does, struct net_device *to)
@@ -261,7 +268,7 @@ static void test_forward(void)
 		text[0] = '0' + level;
 		CHECK(!path_set(text));
 		sent_good = sent_bad = want = big = 0;
-		made = dp->loans_made;
+		made = atomic_read(&dp->loans_made);
 		resent = dp->loans_sent;
 		/* Without the short way, frames of the cables go to eth0: only Wi-Fi is left */
 		for (i = level ? 0 : 2; i < 3; i++)
@@ -274,7 +281,7 @@ static void test_forward(void)
 				}
 		pr_info("TEST level %u: %u frames to carry, %u sent, %u damaged, %u lost\n", level, want, sent_good, sent_bad, lost);
 		CHECK(!lost && !sent_bad && sent_good == want);
-		CHECK(dp->loans_made - made == (level >= 2 ? big : 0));
+		CHECK(atomic_read(&dp->loans_made) - made == (level >= 2 ? big : 0));
 		CHECK(dp->loans_sent - resent == (level == 3 ? big : 0));
 	}
 }
@@ -292,7 +299,7 @@ static void test_others(void)
 	CHECK(n == 3 && wired->features & NETIF_F_SG);
 
 	/* For the router itself, for everybody, by a port that is down, or when DSA has more to do: never lent */
-	made = dp->loans_made;
+	made = atomic_read(&dp->loans_made);
 	what(DROP, NULL);
 	bad += !burst(5, 1000, 15, br9->dev_addr) || !burst(5, 1000, 8, br9->dev_addr) || !burst(5, 1000, 5, lan1->dev_addr);
 	bad += !burst(5, 1000, 15, "\xff\xff\xff\xff\xff\xff") || !burst(5, 1000, 8, "\x01\0\x5e\0\0\1");
@@ -306,7 +313,7 @@ static void test_others(void)
 	sim_ds.untag_bridge_pvid = true;
 	bad += !burst(5, 1000, 5, other_mac);
 	sim_ds.untag_bridge_pvid = false;
-	CHECK(!bad && dp->loans_made == made && all_back());
+	CHECK(!bad && atomic_read(&dp->loans_made) == made && all_back());
 
 	for (level = 1; level <= 3; level++) {
 		text[0] = '0' + level;
@@ -411,14 +418,14 @@ static void test_operations(void)
 /* The switches must never run out of buffers, whoever keeps the frames */
 static void test_limit(void)
 {
-	u32 made = dp->loans_made, refused = dp->loans_refused, i, bad = 0;
+	u32 made = atomic_read(&dp->loans_made), refused = atomic_read(&dp->loans_refused), i, bad = 0;
 	struct sk_buff *skb;
 
 	what(KEEP, NULL);
 	for (i = 0; i < 1100; i += 20)
 		bad += !burst(20, 1400, 15, other_mac);
 	CHECK(!bad && atomic_read(&dp->lent) == GRX500_LEND_MAX && n_free == FRAMES - GRX500_LEND_MAX);
-	CHECK(dp->loans_made - made == GRX500_LEND_MAX && dp->loans_refused - refused == 1100 - GRX500_LEND_MAX);
+	CHECK(atomic_read(&dp->loans_made) - made == GRX500_LEND_MAX && atomic_read(&dp->loans_refused) - refused == 1100 - GRX500_LEND_MAX);
 	/* Off: those that are out stay good, and come back */
 	CHECK(!path_set("0") && !(lan0->features & NETIF_F_SG) && !(wlan->features & NETIF_F_SG));
 	while ((skb = skb_dequeue(&kept))) {
@@ -469,7 +476,7 @@ static void test_together(void)
 	static const u8 in[] = { 15, 5, 8 };
 	unsigned long end = jiffies + 6 * HZ;
 	struct task_struct *a, *b;
-	u32 wrong = 0, lost = 0, n = 0, made = dp->loans_made, resent = dp->loans_sent;
+	u32 wrong = 0, lost = 0, n = 0, made = atomic_read(&dp->loans_made), resent = dp->loans_sent;
 	struct sk_buff *skb;
 
 	what(ANY, NULL);
@@ -500,10 +507,12 @@ static void test_together(void)
 	dev_remove_pack(&up_type);
 	path_set("0");
 	pr_info("TEST together: %u frames sent, %u cut, %u damaged, %u loans, %u sent as they were, %u wrong, %u lost\n",
-		sent_good, sent_cut, sent_bad, dp->loans_made - made, dp->loans_sent - resent, wrong, lost);
+		sent_good, sent_cut, sent_bad, atomic_read(&dp->loans_made) - made, dp->loans_sent - resent, wrong, lost);
 	CHECK(all_back() && !sent_bad && !wrong && !lost && !atomic_read(&up_bad) && !twice);
-	CHECK(sent_good > 100 && dp->loans_made - made > 50 && dp->loans_sent != resent);
+	CHECK(sent_good > 100 && atomic_read(&dp->loans_made) - made > 50 && dp->loans_sent != resent);
 }
+
+#include "spread.h"
 
 /* The driver leaves: it waits for the last loan */
 static struct completion stopped;
@@ -516,13 +525,19 @@ static int stop_fn(void *arg)
 
 static void test_stop(void)
 {
+	int i;
+
 	init_completion(&stopped);
-	CHECK(!path_set("3"));
+	CHECK(!path_set("3") && !spread_set("3"));
 	what(KEEP, NULL);
-	CHECK(burst(5, 1400, 15, other_mac) && atomic_read(&dp->lent) == 5);
+	CHECK(burst(5, 1400, 15, other_mac));
+	for (i = 0; i < 1000 && atomic_read(&dp->lent) != 5; i++)
+		usleep_range(20, 50);
+	CHECK(atomic_read(&dp->lent) == 5);
 	kthread_run(stop_fn, NULL, "stop");
 	msleep(300);
 	CHECK(!completion_done(&stopped) && dp->short_path == 0 && path_set("2") == -ENODEV);
+	CHECK(!dp->spread && spread_set("1") == -ENODEV);
 	skb_queue_purge(&kept);
 	CHECK(wait_for_completion_timeout(&stopped, HZ) && all_back());
 	dp->leaving = false;
@@ -601,7 +616,13 @@ static void test_short_path(char *page)
 	test_operations();
 	test_limit();
 	test_together();
+	test_spread(page);
 	test_stop();
+	/* As when the driver leaves. The procedure of the router then starts from new counters */
+	rtnl_lock();
+	grx500_spread_free(dp);
+	rtnl_unlock();
+	CHECK(!dp->rx_queues);
 
 	CHECK(!path_set("0") && all_back() && !twice);
 	unregister_netdevice_notifier(&dp->netdev_nb);

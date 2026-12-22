@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Tries each switch of the packet path (T95, T96, T99) in turn, measures, and puts everything back. Linux 6.12 only.
+# Tries each switch of the packet path (T95, T96, T99, T100) in turn, measures, and puts everything back. Linux 6.12 only.
 # Runs ON THE ROUTER, as root. Nothing is written outside /tmp, no service is restarted, no setting is saved.
 #
 #   ssh root@<i29> 'cat > /tmp/net_bench.sh' < tools/hwtest/net_bench.sh
@@ -21,6 +21,7 @@ OUT=${I29_BENCH_OUT:-/tmp/net_bench.txt}
 TC=${I29_BENCH_TC:-tc}		# a false tc, for the tests: some busybox prefer their own to the one of the PATH
 LIMIT=256			# buffers per output queue in the case "queues"
 NOQUEUE=			# set when the case "noqueue" is asked for
+RPS=				# set when the case "whole" is asked for
 
 usage() {
 	sed -n '2,/^set -u/p' "$0" | grep '^#' | cut -c3-
@@ -42,6 +43,12 @@ with somebody beside the i29. Watch the iperf3 window: a transfer that stops or 
   direct    a received frame goes straight to its port, instead of twice through the network stack
   lend      and is not copied on reception, if it only passes
   resend    and leaves in the buffer it came in: no copy at all
+
+Nor the sharing of the received frames between CPUs (rx_spread), connection by connection. cpu0 only sorts them:
+  spread    RPS stays as found: one CPU receives a frame, a second one forwards it. For a single connection
+  whole     RPS off: the same CPU does both. For many connections
+
+Several at once: join them with "+", for example  -c "base resend resend+spread resend+whole+noqueue"
 T
 	exit "${1:-0}"
 }
@@ -66,14 +73,19 @@ NET=$ROOT/sys/class/net
 THREADED=$NET/eth0/threaded
 [ -n "$IF" ] || IF=$(cd "$NET" && ls -d lan[0-9]* phy*-ap* 2>/dev/null)
 QUEUES=; [ ! -e "$D/queues" ] || QUEUES=$D/queues
+RINGS=; [ ! -e "$D/rx_spread" ] || RINGS=$D/rx_spread
+OTHERS=$(printf %x $(((1 << $(grep -c '^cpu[0-9]' "$ROOT/proc/stat")) - 2)))	# every CPU but cpu0, as in rps_cpus
 
-for c in $CASES; do
+for c in $(echo "$CASES" | tr + ' '); do
 	case $c in
 	base|prefetch|short|light|csum|trust) ;;
 	queues) [ -e "$D/queues" ] || die "no 'queues' file: choose the cases with -c" ;;
 	noqueue) $TC qdisc show dev eth0 2>/dev/null | grep -q " 0: root" || die "no tc command, or eth0 has settings of its own: choose the cases with -c"
 		NOQUEUE=1 ;;
 	direct|lend|resend) [ -e "$D/short_path" ] || die "no 'short_path' file: this image does not have the patch 0008" ;;
+	spread|whole) [ -e "$D/rx_spread" ] || die "no 'rx_spread' file: this image does not have the patch 0014"
+		[ "$OTHERS" != 0 ] || die "there is only one CPU"
+		[ "$c" = spread ] || RPS=1 ;;
 	thread) [ -e "$THREADED" ] || die "no $THREADED: choose the cases with -c" ;;
 	*) die "unknown case: $c" ;;
 	esac
@@ -88,9 +100,16 @@ limits() { get "$D/queues" | sed -n 's/^queue=\([0-9]*\) .* limit=\([0-9]*\) .*/
 PREFETCH0=$(get $P/rx_prefetch) SHORT0=$(get $P/tx_short_sync) THREAD0=$(get "$THREADED")
 CSUM0=$(get "$D/rx_csum" | sed -n 's/^mode=\([0-9]\).*/\1/p')
 PATH0=$(get "$D/short_path" | sed -n 's/^level=\([0-9]\).*/\1/p')
+SPREAD0=$(get "$D/rx_spread" | sed -n 's/^cpus=//p')
 limits > "$T/limits"
+for i in $IF; do
+	f=$NET/$i/queues/rx-0/rps_cpus
+	[ ! -e "$f" ] || echo "$f $(cat "$f")"
+done > "$T/rps"
 restore() {
 	put "$D/short_path" "${PATH0:-0}"
+	put "$D/rx_spread" "${SPREAD0:-0}"
+	[ -z "$RPS" ] || while read -r f m; do put "$f" "$m"; done < "$T/rps"
 	[ -z "$NOQUEUE" ] || $TC qdisc del dev eth0 root 2>/dev/null	# back to the default, or already there
 	put "$P/rx_prefetch" "$PREFETCH0"
 	put "$P/tx_short_sync" "$SHORT0"
@@ -99,7 +118,10 @@ restore() {
 	put "$D/cpu_cost" 0
 	while read -r q n; do echo "$q $n" > "$D/queues"; done < "$T/limits"
 }
-apply() {
+apply() { # one or more cases, joined by +
+	for one in $(echo "$1" | tr + ' '); do switch "$one"; done
+}
+switch() {
 	case $1 in
 	prefetch) put "$P/rx_prefetch" Y ;;
 	short) put "$P/tx_short_sync" Y ;;
@@ -112,6 +134,8 @@ apply() {
 	direct) put "$D/short_path" 1 ;;
 	lend) put "$D/short_path" 2 ;;
 	resend) put "$D/short_path" 3 ;;
+	spread) put "$D/rx_spread" "$OTHERS" ;;
+	whole) put "$D/rx_spread" "$OTHERS"; while read -r f _; do put "$f" 0; done < "$T/rps" ;;
 	esac
 }
 
@@ -146,13 +170,15 @@ snap() {
 	echo "softnet_drop $d"; echo "softnet_squeeze $s"
 	awk '
 		function sum(s,   a, i, n, t) { n = split(s, a, ","); for (i = 1; i <= n; i++) t += a[i]; return t }
+		/^cpu[0-9]* frames=.* dropped=/ { ring += substr($NF, 9); next }
 		/^cpu[0-9]/ { s = 0; for (i = 2; i <= 9; i++) s += $i
 			print $1 "_all", s; print $1 "_idle", $5 + $6; next }
 		/=/ { split("", v); for (i = 1; i <= NF; i++) { n = index($i, "="); if (n) v[substr($i, 1, n - 1)] = substr($i, n + 1) } }
 		/^queue=/ { print "q" v["queue"] "_drop", sum(v["dropped"]) + sum(v["port_dropped"]); print "q" v["queue"] "_in", v["in"] }
 		/^all waiting=/ { print "all_drop", sum(v["dropped"]) }
 		/^cpu sent=/ { print "cpu_sent", v["sent"]; print "no_buffer", v["no_buffer"]
-			n = split(v["received"], a, ","); for (i = 1; i <= n; i++) print "colour" i - 1, a[i] }' "$ROOT/proc/stat" $QUEUES
+			n = split(v["received"], a, ","); for (i = 1; i <= n; i++) print "colour" i - 1, a[i] }
+		END { print "ring", ring + 0 }' "$ROOT/proc/stat" $QUEUES $RINGS
 }
 
 measure() { # $1 = case, $2 = round
@@ -190,16 +216,16 @@ measure() { # $1 = case, $2 = round
 			if (f) printf " us0=%.1f us=%.1f", first * 1e4 * sec / f, all * 1e4 * sec / f
 			for (k in frames) if (frames[k]) printf " %s=%.0f", k, ns[k] / frames[k]
 			for (k in q) printf " %s=%d", k, q[k]
-			printf " ifdrop=%d all_drop=%d no_buffer=%d squeeze=%d softdrop=%d colours=%d,%d,%d,%d\n", lost, v["all_drop"], v["no_buffer"],
+			printf " ring=%d ifdrop=%d all_drop=%d no_buffer=%d squeeze=%d softdrop=%d colours=%d,%d,%d,%d\n", v["ring"], lost, v["all_drop"], v["no_buffer"],
 				v["softnet_squeeze"], v["softnet_drop"], v["colour0"], v["colour1"], v["colour2"], v["colour3"]
 		}' "$T/a" "$T/b" "$T/cost" >> "$T/results"
 	[ "$1" != csum ] || sed "s/^/checksum, round $2: /" "$T/csum" >> "$T/notes"
-	case $1 in direct|lend|resend)
+	case $1 in *direct*|*lend*|*resend*)
 		echo "short path, round $2: $(get "$D/short_path")" >> "$T/notes"
 		put "$D/short_path" 0; sleep 1
 		echo "short path, round $2, one second after: $(get "$D/short_path")" >> "$T/notes" ;;
 	esac
-	tail -1 "$T/results" | sed 's/^R case=\([a-z]*\) round=\([0-9]*\) sec=[^ ]* in=\([^ ]*\) .* cpu0=\([0-9]*\).*/\1 (round \2): \3 Mb\/s in, cpu0 \4 %/' >&2
+	tail -1 "$T/results" | sed 's/^R case=\([a-z+]*\) round=\([0-9]*\) sec=[^ ]* in=\([^ ]*\) .* cpu0=\([0-9]*\).*/\1 (round \2): \3 Mb\/s in, cpu0 \4 %/' >&2
 }
 
 temperature() { for h in "$ROOT"/sys/class/hwmon/hwmon*/temp1_input; do [ ! -r "$h" ] || echo "$(($(cat "$h") / 1000))"; done | tr '\n' ' '; }
@@ -223,6 +249,7 @@ restore
 	echo
 	echo "us0 = time of cpu0 per frame, us = of all CPUs together (lower is better, also when the line limits the rate)."
 	echo "The next columns are nanoseconds per frame and stage; poll contains the three rx ones. drop = frames lost in the output queues."
+	echo "ring = frames that a CPU was too slow to take (rx_spread)."
 	echo "Each figure is the mean of the rounds; +- is half the gap between the lowest and the highest round."
 	echo
 	awk '
@@ -234,13 +261,13 @@ restore
 		function mean(c, k) { return sum[c, k] / n_[c] }
 		function gap(c, k) { return (hi[c, k] - lo[c, k]) / 2 }
 		END {
-			printf "%-9s %13s %6s %5s %5s %5s %5s %12s %12s %6s %7s %8s %9s %7s %7s %6s %9s %7s\n", "case", "Mb/s in", "out", "cpu0", "cpu1", "cpu2", "cpu3", \
-				"us0", "us", "poll", "rx_copy", "rx_stack", "rx_return", "tx_copy", "tx_sync", "drop", "no_buffer", "squeeze"
+			printf "%-9s %13s %6s %5s %5s %5s %5s %12s %12s %6s %7s %8s %9s %7s %7s %6s %5s %9s %7s\n", "case", "Mb/s in", "out", "cpu0", "cpu1", "cpu2", "cpu3", \
+				"us0", "us", "poll", "rx_copy", "rx_stack", "rx_return", "tx_copy", "tx_sync", "drop", "ring", "no_buffer", "squeeze"
 			for (i = 1; i <= cases; i++) { c = order[i]
-				printf "%-9s %7.1f+-%-4.1f %6.1f %5.0f %5.0f %5.0f %5.0f %6.1f+-%-4.1f %6.1f+-%-4.1f %6.0f %7.0f %8.0f %9.0f %7.0f %7.0f %6.0f %9.0f %7.0f\n", c, mean(c, "in"), gap(c, "in"), mean(c, "out"), \
+				printf "%-9s %7.1f+-%-4.1f %6.1f %5.0f %5.0f %5.0f %5.0f %6.1f+-%-4.1f %6.1f+-%-4.1f %6.0f %7.0f %8.0f %9.0f %7.0f %7.0f %6.0f %5.0f %9.0f %7.0f\n", c, mean(c, "in"), gap(c, "in"), mean(c, "out"), \
 					mean(c, "cpu0"), mean(c, "cpu1"), mean(c, "cpu2"), mean(c, "cpu3"), mean(c, "us0"), gap(c, "us0"), mean(c, "us"), gap(c, "us"), \
 					mean(c, "poll"), mean(c, "rx_copy"), mean(c, "rx_stack"), mean(c, "rx_return"), mean(c, "tx_copy"), mean(c, "tx_sync"), \
-					mean(c, "drop"), mean(c, "no_buffer"), mean(c, "squeeze")
+					mean(c, "drop"), mean(c, "ring"), mean(c, "no_buffer"), mean(c, "squeeze")
 				if (mean(c, "in") < 50) weak = 1 }
 			if (weak) print "\nWARNING: less than 50 Mb/s received. Was iperf3 running? These figures say little."
 		}' "$T/results"

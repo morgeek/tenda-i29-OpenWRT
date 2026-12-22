@@ -51,6 +51,7 @@ def judge(out):
         raise Fault("cache fault: " + faults)
     if re.search(r"BUG|WARNING|Oops", console):
         raise Fault("the kernel complained")
+    r["first"] = tuple(map(int, re.search(r"fwd: first core reads=(\d+) writes=(\d+)", console).groups()))
     r["note"] = re.search(r"lent (\d+) times, 0 still lent, (\d+) sent as they were", console).groups()
     return r
 
@@ -73,17 +74,19 @@ def load(out):
         names[a] = min(names.get(a, n), n, key=lambda s: (s != "memcpy", s.startswith("_"), len(s)))
     kernel = sorted(names.items())
     at = [k[0] for k in kernel]
-    fn = {}
+    fn, core = {}, [[0] * 5, [0] * 5]
     for line in open(out + "/counts.1"):
         p = line.split()
         i = bisect.bisect_right(at, int(p[1], 16)) - 1
         name = re.sub(r"\.(isra|constprop|part|cold)\.\d+$|\.cold$", "", kernel[i][1])
+        for k in range(5):
+            core[int(p[8])][k] += int(p[2 + k]) * (not re.search(GROUPS[0][1], name))
         f = fn.setdefault({"__raw_copy_to_user": "memcpy", "__raw_copy_from_user": "memcpy"}.get(name, name), [0] * 7)     # one body for the three
         for k in range(5):
             f[k] += int(p[2 + k])
         f[5] += int(p[2]) if int(p[7], 16) >> 26 == 0x2F else 0     # cache instructions
         f[6] += int(p[2]) if int(p[7], 16) & 0xFC00003F == 0x0F else 0     # sync
-    return r, fn
+    return r, fn, core
 
 
 def group(name):
@@ -108,7 +111,7 @@ if "--check" in args:
 HEAD = "%-34s %7s %7s %7s %7s %7s %6s %5s %8s" % ("per data frame", "instr", "l1i", "l1i>dram", "l1d", "l1d>dram", "cache", "sync", "~cycles")
 runs = [(o,) + load(o) for o in args]
 totals = []
-for out, r, fn in runs:
+for out, r, fn, core in runs:
     n = r["data"]
     print("\n%s: %d data frames, %d ACKs, bursts of %d, %d flows" % (out, r["data"], r["ack"], r["frames"], r["flows"]))
     print(HEAD)
@@ -125,6 +128,10 @@ for out, r, fn in runs:
     print("%-34s %61s %8.0f" % ("registers: %.1f read, %.1f written" % (r["reads"] / n, r["writes"] / n), "", regs))
     total = [sum(v[k] for v in sums.values()) for k in range(7)]
     line("TOTAL without the registers", total)
+    if core[1][0]:      # rx_spread: which core does what
+        first = r["first"][0] * READ + r["first"][1] * WRITE
+        print("%-34s %61s %8.0f" % ("of which the interrupted core", "", (cycles(core[0]) + first) / n))
+        print("%-34s %61s %8.0f" % ("         the other one", "", cycles(core[1]) / n + regs - first / n))
     totals.append((out, [x / n for x in total], cycles(total) / n + regs))
     if top:
         print()

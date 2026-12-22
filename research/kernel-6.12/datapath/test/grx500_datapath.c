@@ -7,6 +7,7 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
+#include <linux/fs.h>
 #include <linux/if_vlan.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
@@ -35,6 +36,7 @@ static int failed;
 static u32 sim_readl(const volatile void __iomem *addr);
 static void sim_writel(u32 val, volatile void __iomem *addr);
 static void sim_sync(phys_addr_t addr, size_t size);
+static void sim_sync_cpu(phys_addr_t addr, size_t size);
 static void sim_prefetch(const void *p);
 static struct reserved_mem sim_rmem[2];
 static int sim_rmem_next;
@@ -53,18 +55,20 @@ static struct sk_buff *sim_alloc_skb(struct napi_struct *napi, u32 len)
 static int handed;
 static gro_result_t sim_gro_receive(struct napi_struct *napi, struct sk_buff *skb)
 {
-	handed = skb->ip_summed;
+	WRITE_ONCE(handed, skb->ip_summed);
 	return napi_gro_receive(napi, skb);
 }
 
 #undef __raw_readl
 #undef __raw_writel
 #undef dma_sync_single_for_device
+#undef dma_sync_single_for_cpu
 #undef prefetch
 #undef module_platform_driver
 #define __raw_readl sim_readl
 #define __raw_writel sim_writel
 #define dma_sync_single_for_device(dev, addr, size, dir) sim_sync(addr, size)
+#define dma_sync_single_for_cpu(dev, addr, size, dir) sim_sync_cpu(addr, size)
 #define prefetch(p) sim_prefetch(p)
 #define napi_alloc_skb(napi, len) sim_alloc_skb(napi, len)
 #define napi_gro_receive(napi, skb) sim_gro_receive(napi, skb)
@@ -95,7 +99,8 @@ static DEFINE_SPINLOCK(sim_lock);
 #define RING 64
 static u32 ls_ring[RING][4], ls_head, ls_tail;
 static struct sk_buff *got;
-static u32 tx_desc[4], tx_count, returns, wrong_port;
+static u32 tx_desc[4], tx_count;
+static atomic_t wrong_port;
 static size_t sync_size;
 static phys_addr_t sync_addr;
 static const u8 *pf_start, *pf_end;
@@ -125,7 +130,15 @@ static u32 ls_waiting(void)
 	return smp_load_acquire(&ls_head) - smp_load_acquire(&ls_tail);
 }
 
-/* A buffer of the hardware holds garbage, and KASAN reports whoever reads or writes it */
+/* Closes memory to the CPU, or opens it again: KASAN reports whoever reads or writes what is closed */
+static void gate(const void *p, size_t size, bool closed)
+{
+#ifdef CONFIG_KASAN
+	__memset(kasan_mem_to_shadow(p), closed ? 0xff : 0, size >> KASAN_SHADOW_SCALE_SHIFT);
+#endif
+}
+
+/* A buffer of the hardware holds garbage and is closed */
 static void own(u32 frame, bool hw)
 {
 	u32 i = (frame - (u32)page_to_phys(pool)) / 2048;
@@ -134,7 +147,7 @@ static void own(u32 frame, bool hw)
 	twice += hw_owns[i] == hw;	/* given back twice, or taken twice */
 	if (hw)
 		__memset(p, 0xa5, 2048);
-	__memset(kasan_mem_to_shadow(p), hw ? 0xff : 0, 2048 >> KASAN_SHADOW_SCALE_SHIFT);
+	gate(p, 2048, hw);
 	hw_owns[i] = hw;
 }
 
@@ -226,8 +239,8 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 
 	*(volatile u32 *)addr = val;
 	if (in_block(addr, GRX500_DQM, &off) && off % GRX500_CBM_CPU_PORT_STRIDE == GRX500_DQM_CPU_PTR_RTN % GRX500_CBM_CPU_PORT_STRIDE) {
-		returns++;
-		wrong_port += off != GRX500_DQM_CPU_PTR_RTN + raw_smp_processor_id() * GRX500_CBM_CPU_PORT_STRIDE;
+		if (off != GRX500_DQM_CPU_PTR_RTN + raw_smp_processor_id() * GRX500_CBM_CPU_PORT_STRIDE)
+			atomic_inc(&wrong_port);
 		sim_free(val);
 	}
 	if (in_block(addr, GRX500_EQM, &off) && off >= GRX500_EQM_CPU_DESC && off < GRX500_EQM_CPU_DESC + 16) {
@@ -252,8 +265,16 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 
 static void sim_sync(phys_addr_t addr, size_t size)
 {
-	sync_addr = addr;
-	sync_size = size;
+	WRITE_ONCE(sync_addr, addr);
+	WRITE_ONCE(sync_size, size);
+}
+
+/* The processor may read these lines of a received frame, which feed() has closed */
+static void sim_sync_cpu(phys_addr_t addr, size_t size)
+{
+	phys_addr_t from = round_down(addr, 32);
+
+	gate(phys_to_virt(from), round_up(addr + size, 32) - from, false);
 }
 
 static void sim_prefetch(const void *p)
@@ -313,6 +334,7 @@ static bool feed(const u8 *eth, u32 len, u8 port, u8 pmac0, u8 pmac1, u32 dw1)
 	p[1] = pmac1;
 	p[2] = port << 4;
 	memcpy(p + 8, eth, len);
+	gate(phys_to_virt(frame), 2048, true);
 	pf_start = p;
 	pf_end = p + 8 + len;
 	desc[0] = 0;
@@ -385,6 +407,19 @@ static u32 make_frame(u8 *f, u8 type, bool vlan, u32 payload, bool corrupt)
 	return l4 + l4len;
 }
 
+/* The counters of rx_csum, over all processors */
+static struct grx500_rx_csum_stats csum_sum(void)
+{
+	struct grx500_rx_csum_stats sum = {};
+	u32 *to = (u32 *)&sum, i;
+	int cpu;
+
+	for_each_possible_cpu(cpu)
+		for (i = 0; i < sizeof(sum) / 4; i++)
+			to[i] += ((u32 *)per_cpu_ptr(&grx500_rx_csum_stats, cpu))[i];
+	return sum;
+}
+
 static void csum_mode(const char *m)
 {
 	struct device_attribute *a = &dev_attr_rx_csum;
@@ -443,16 +478,16 @@ static void test_csum(u8 *f)
 			receive(f, len, 15, b0, b1, BIT(19));
 		}
 	CHECK(n == 8);
-	CHECK(dp->rx_csum.good == 8 && dp->rx_csum.bad == 8);
-	CHECK(!dp->rx_csum.missed && !dp->rx_csum.false_alarm && !dp->rx_csum.other && !dp->rx_csum.unverified);
+	CHECK(csum_sum().good == 8 && csum_sum().bad == 8);
+	CHECK(!csum_sum().missed && !csum_sum().false_alarm && !csum_sum().other && !csum_sum().unverified);
 
 	/* A switch that is wrong must be seen */
 	len = make_frame(f, 0, false, 100, true);
 	receive(f, len, 8, 0x4e, 0x28, 0);
-	CHECK(dp->rx_csum.missed == 1);
+	CHECK(csum_sum().missed == 1);
 	len = make_frame(f, 0, false, 100, false);
 	receive(f, len, 8, 0x4e, 0x28, BIT(19));
-	CHECK(dp->rx_csum.false_alarm == 1);
+	CHECK(csum_sum().false_alarm == 1);
 
 	csum_mode("2");
 	receive(f, len, 8, 0x4e, 0x28, 0);
@@ -467,10 +502,10 @@ static void test_csum(u8 *f)
 	CHECK(handed == CHECKSUM_NONE);
 	receive(f, len, 8, 0x4e, 0x29, 0);	/* says UDP */
 	CHECK(handed == CHECKSUM_NONE);
-	CHECK(dp->rx_csum.unverified == 3);
+	CHECK(csum_sum().unverified == 3);
 	f[20] = 0x20;				/* first fragment */
 	receive(f, len, 8, 0x4e, 0x28, 0);
-	CHECK(handed == CHECKSUM_NONE && dp->rx_csum.other == 1);
+	CHECK(handed == CHECKSUM_NONE && csum_sum().other == 1);
 
 	/* Any bytes, in buffers of each length: KASAN watches their end */
 	for (n = 1; n < ARRAY_SIZE(buf); n++)
@@ -508,7 +543,7 @@ static void test_csum(u8 *f)
 	CHECK(wrong > 1000);	/* enough of them went as far as the checksum */
 	csum_mode("0");
 	receive(f, len, 8, 0x4e, 0x28, 0);
-	CHECK(handed == CHECKSUM_NONE && !dp->rx_csum.good);
+	CHECK(handed == CHECKSUM_NONE && !csum_sum().good);
 	CHECK(dev_attr_rx_csum.store(dp->dev, &dev_attr_rx_csum, "3", 1) == -EINVAL);
 }
 
@@ -713,6 +748,8 @@ static struct net_device *make_dev(const char *name, const struct net_device_ops
 
 	strscpy(d->name, name, IFNAMSIZ);
 	d->netdev_ops = ops;
+	/* Several processors at once can fill the usual 1000. fq_codel, on the i29, has a limit of 10240 and 4 MB */
+	d->tx_queue_len = 10240;
 	eth_hw_addr_random(d);
 	*(struct grx500_datapath **)netdev_priv(d) = dp;
 	return d;
@@ -739,7 +776,6 @@ static int sim_probe(struct platform_device *pdev)
 	spin_lock_init(&dp->tx_lock);
 	spin_lock_init(&dp->tmu_lock);
 	mutex_init(&dp->dcdp_lock);
-	u64_stats_init(&dp->rx_syncp);
 	u64_stats_init(&dp->tx_syncp);
 	timer_setup(&dp->tx_wake_timer, grx500_tx_wake_timer_cb, 0);
 	for (i = 0; i < GRX500_RESOURCE_COUNT; i++)
@@ -762,7 +798,7 @@ static int sim_probe(struct platform_device *pdev)
 	wlan->hw_features |= NETIF_F_SG;		/* as wave600_vif_create() */
 	lan0 = make_dev("lan0", &port_ops);
 	lan1 = make_dev("lan1", &port_ops);
-	lan0->pcpu_stat_type = lan1->pcpu_stat_type = NETDEV_PCPU_STAT_TSTATS;
+	wired->pcpu_stat_type = lan0->pcpu_stat_type = lan1->pcpu_stat_type = NETDEV_PCPU_STAT_TSTATS;
 	lan0->priv_flags |= IFF_NO_QUEUE;		/* as dsa_user_create() */
 	lan1->priv_flags |= IFF_NO_QUEUE;
 	lan0->lltx = lan1->lltx = true;
@@ -805,7 +841,7 @@ static int sim_probe(struct platform_device *pdev)
 	TIMED(test_queues(f, page));
 	TIMED(test_pools_and_detour());
 	TIMED(test_short_path(page));
-	CHECK(n_free == FRAMES && !wrong_port);
+	CHECK(n_free == FRAMES && !atomic_read(&wrong_port));
 	kfree(f);
 	free_page((unsigned long)page);
 	for (i = 0; i < QUEUES; i++)
@@ -833,6 +869,7 @@ static void sim_remove(struct platform_device *pdev)
 	unregister_netdevice(lan0);
 	unregister_netdevice(lan1);
 	rtnl_unlock();
+	grx500_spread_free(dp);
 	netif_napi_del(&dp->napi);
 	free_netdev(wired);
 	free_netdev(wlan);
