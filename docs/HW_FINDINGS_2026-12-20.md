@@ -431,7 +431,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 - **Remaining client-side sleep / telemetry notes:**
   - With `dtim_period=3` and `uapsd_advertisement_enabled=1` on both radios, deeply sleeping devices (some ESP IoT nodes and the Brother printer in standby) can still fail ICMP / TCP `631` probes intermittently even with static ARP (`252 ms` wake latency observed on one ESP). Worth checking `dtim_period=1` on 2.4 GHz during final tuning.
   - `wave600_vif_rx_match()` still does not update `sta->rx_bytes` or `inactive time` for DirectConnect data frames (`rx packets` stays at `2` in `iw station dump`).
-- **Repository scope update (2026-12-21):** patch `0012` now replicates only ARP, IPv6 NS/NA, and mDNS; other multicast/broadcast frames remain on the `0010` group-frame path. The live A/B above used the broad predecessor before this classifier was added, so it does not yet validate the narrowed revision.
+- **Repository scope update (2026-12-21):** patch `0012` copies every group frame again, as in the A/B above, now with a limit of `dc_mcast_rate` (100) frames per second and SSID beyond which only ARP, ICMPv6, DHCP and discovery protocols are copied. (For a few hours it copied only ARP, IPv6 NS/NA and mDNS: IPv6 router advertisements, broadcast DHCP, SSDP and WS-Discovery were left on the `0010` path.) The version with the limit is not validated on the board.
 
 ## 25. Fresh `APP_FATAL` during patch-scope check (2026-12-21)
 
