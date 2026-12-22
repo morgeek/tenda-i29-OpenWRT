@@ -1,4 +1,4 @@
-/* Service Worker for Morgeek's i29 Pro PWA */
+/* Service Worker for i29 Pro PWA */
 'use strict';
 
 var CACHE = 'i29pro-v4.2.3';

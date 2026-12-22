@@ -67,6 +67,8 @@
 #define PROM_PATH             "/tmp/i29prod.prom"
 /* Written by i29-health-guard.sh while a Wi-Fi band is down (stock system): one line, the alert text */
 #define WIFI_ALERT_PATH       "/tmp/i29_wifi.alert"
+/* Written by i29-health-guard.sh --led while the targets of the uplink watchdog do not answer (Linux 6.12) */
+#define UPLINK_ALERT_PATH     "/tmp/i29_uplink.alert"
 
 struct radio_info {
 	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
@@ -1564,6 +1566,15 @@ static void owrt_eval_health(void)
 		for (size_t i = 0; i < ARRAY_SIZE(c) && n < MAX_ALERTS; i++)
 			if (!c[i].ok)
 				str_copy(g.alerts[n++], 64, c[i].msg);
+	}
+	{
+		char ub[64];
+
+		if (read_file_buf(UPLINK_ALERT_PATH, ub, sizeof(ub)) > 0) {
+			ub[strcspn(ub, "\r\n")] = '\0';
+			if (ub[0] && n < MAX_ALERTS)
+				str_copy(g.alerts[n++], 64, ub);
+		}
 	}
 	g.n_alerts = n;
 	g.health_ok = n == 0;
@@ -4319,9 +4330,10 @@ static void write_prom_file(void)
 			fputs_prom_label(f, "ip=", g.stations[s].ip);
 			fprintf(f, "} %d\n", g.stations[s].airtime_pct);
 		}
-		fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
-		      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
-		for (int s = 0; s < g.n_stations; s++) {
+		if (!g.owrt)
+			fputs("# HELP i29_wifi_station_rx_bytes_total Station received bytes\n"
+			      "# TYPE i29_wifi_station_rx_bytes_total counter\n", f);
+		for (int s = 0; !g.owrt && s < g.n_stations; s++) {
 			fputs("i29_wifi_station_rx_bytes_total{", f);
 			fputs_prom_label(f, "band=", g.stations[s].band);
 			fputc(',', f);
@@ -4345,9 +4357,10 @@ static void write_prom_file(void)
 			fputs_prom_label(f, "ip=", g.stations[s].ip);
 			fprintf(f, "} %llu\n", (unsigned long long)g.stations[s].tx_bytes);
 		}
-		fputs("# HELP i29_wifi_station_tx_retries_total Station TX retry count\n"
-		      "# TYPE i29_wifi_station_tx_retries_total counter\n", f);
-		for (int s = 0; s < g.n_stations; s++) {
+		if (!g.owrt)
+			fputs("# HELP i29_wifi_station_tx_retries_total Station TX retry count\n"
+			      "# TYPE i29_wifi_station_tx_retries_total counter\n", f);
+		for (int s = 0; !g.owrt && s < g.n_stations; s++) {
 			fputs("i29_wifi_station_tx_retries_total{", f);
 			fputs_prom_label(f, "band=", g.stations[s].band);
 			fputc(',', f);
@@ -4584,8 +4597,11 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_u32(&b, "rf24_temp_c", (uint32_t)g.rf24_temp_c);
 	if (g.has_rf5_temp)
 		blobmsg_add_u32(&b, "rf5_temp_c", (uint32_t)g.rf5_temp_c);
-	blobmsg_add_u32(&b, "low_c", 105);
-	blobmsg_add_u32(&b, "high_c", 110);
+	/* i29-thermal acts on the processor (115 C) when the radios give no
+	 * temperature, as on the i29. */
+	bool soc_only = g.owrt && !g.has_rf24_temp && !g.has_rf5_temp;
+	blobmsg_add_u32(&b, "low_c", soc_only ? 110 : 105);
+	blobmsg_add_u32(&b, "high_c", soc_only ? 115 : 110);
 	blobmsg_add_u8(&b, "guard_running", g.services.thermal);
 	blobmsg_close_table(&b, tbl);
 
@@ -4694,10 +4710,15 @@ static int handle_get_fast(struct ubus_context *ctx, struct ubus_object *obj,
 		}
 		if (s->tx_bitrate[0])
 			blobmsg_add_string(&b, "tx_bitrate", s->tx_bitrate);
-		blobmsg_add_u64(&b, "rx_bytes", s->rx_bytes);
+		/* 6.12: the driver gives 269 bytes for 17,861 packets, and 0
+		 * for the retries and failures of every client. */
+		if (!g.owrt)
+			blobmsg_add_u64(&b, "rx_bytes", s->rx_bytes);
 		blobmsg_add_u64(&b, "tx_bytes", s->tx_bytes);
-		blobmsg_add_u32(&b, "tx_retries", s->tx_retries);
-		blobmsg_add_u32(&b, "tx_failed", s->tx_failed);
+		if (!g.owrt) {
+			blobmsg_add_u32(&b, "tx_retries", s->tx_retries);
+			blobmsg_add_u32(&b, "tx_failed", s->tx_failed);
+		}
 		blobmsg_add_u32(&b, "inactive_ms", s->inactive_ms);
 		blobmsg_add_u32(&b, "connected_sec", s->connected_sec);
 		blobmsg_close_table(&b, sub);
