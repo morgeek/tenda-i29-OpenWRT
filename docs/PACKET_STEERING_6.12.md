@@ -11,18 +11,26 @@
 
 **Measured on the i29** (`HW_FINDINGS_2026-12-20.md` §30.8, commit `0e872b7` of `agent/T69-live-findings-2026-12-21`): NAS to LAN1, masks set by hand, 430-438 Mb/s against 298-378. `cpu0` stays full: this is not the end of the road.
 
-**Not measured:** the other direction, the Wi-Fi, the order of the packets, the delay under load, a long transfer. **Do not merge before the checks below.**
+**Checked over the wire the same evening** (§30.9, commit `32c2b69`, a PC on the `lan0` side, masks set by hand):
+
+| | `0`, `e`, `e` | `2`, `c`, `c` |
+|---|---|---|
+| LAN0 to LAN1, 1 connection, 170 s | 370 Mb/s | **413 Mb/s** |
+| LAN1 to LAN0, 1 connection | 367, 355 | **416, 422** |
+| LAN1 to LAN0, 4 connections | 355, 332 | **408, 416** |
+| Frames missing in the output queues | 0 of 6,388,896 | 0 of 7,615,483 |
+| TCP retransmissions in 170 s | 1491 | 1512, for more data |
+| UDP at 300 Mb/s: lost, out of order | 0, 0 of 1,071,706 | 0, 0 of 1,071,747 |
+| Ping during a transfer: lost, mean, maximum | 0, 10.0 ms, 18.7 ms | 0, 9.4 ms, 15.6 ms |
+
+The gain is 12 to 20 % here, less than with the NAS. **Left: the Wi-Fi (check 5) and the file itself in an image (check 7). Do not merge before them.**
+
+Not explained: one second at 87 Mb/s with the line in the long transfer (the lowest with the former masks was 289), and where the retransmissions of both settings come from.
 
 ## Does the line lose frames?
 
-**Not proven, neither way.** `path_load.sh` gave 753, 294, -440 and 227 missing frames in about a million each.
-
-- **A loss is never negative.** The -440 shows that the reading alone is wrong by several hundred frames.
-- **Where this comes from (read):** the frames sent to `lan0` and those sent by the CPU are read one after the other, by two programs. The acknowledgements that leave in between are counted once only. At thousands of frames per second, 20 ms are enough for hundreds of frames, and a busy CPU makes this time vary.
-- **All four together:** 834 in about 3.7 million, 0.02 %. That is within the scatter of the four readings, but a small loss of this size would look the same.
-- **A real loss is possible:** the output queue to LAN1 holds 32 buffers, and the line fills it faster.
-
-So the long transfer is read **from quiet to quiet** (check 1): nothing moves at the moment of the readings, and the error falls to a few frames.
+**No, not in the output queues.** `path_load.sh` had first given 753, 294, -440 and 227 missing frames in about a million each. That was the error of the reading: the frames sent to `lan0` and those sent by the CPU are read one after the other, and what leaves in between is counted once only.
+Read **from quiet to quiet**, nothing moves at the moment of the readings, and the count is exact: 0 missing. Use the same method for any new measure.
 
 ## Order of the packets
 
@@ -30,6 +38,8 @@ By construction (read in `net/core/dev.c` and the flow dissector), the frames of
 A few frames may overtake others at the moment the masks change, thus at each network or firewall change, as before.
 
 ## Checks on the i29
+
+Done on 2026-12-22: 1 to 4 and 6, all passed, with a transfer of 170 s instead of 300 and a Python program that follows the exchange of `iperf3` instead of `iperf3` itself. The steps stay here for the next image.
 
 Two wired machines: the NAS on the `lan0` side, the Mac on `lan1`. `iperf3` on both; on the NAS, in Docker: `docker run --rm --network host networkstatic/iperf3 -s`. No restart, nothing written to flash.
 Copy `tools/hwtest/path_load.sh` and `rps_try.sh` to `/tmp`. On an image with the former masks, set the line by hand; note the values first and put them back at the end:
@@ -39,15 +49,15 @@ cd /sys/class/net; for i in eth0 lan0 lan1; do echo $i $(cat $i/queues/rx-0/rps_
 echo 2 > eth0/queues/rx-0/rps_cpus; echo c > lan0/queues/rx-0/rps_cpus; echo c > lan1/queues/rx-0/rps_cpus
 ```
 
-| # | Check | How | Passes when |
-|---|---|---|---|
-| 1 | **Loss, long transfer** | Everything quiet: `sh /tmp/path_load.sh 330 line`. Ten seconds later, on the Mac: `iperf3 -c <NAS> -R -t 300`. It must end before the reading does | `missing` under 100, 0 refused by the backlogs. Rate at least 400 Mb/s |
-| 2 | **Same with `e`** | `sh /tmp/rps_try.sh e 330`, same transfer | Retransmissions (`Retr`) with the line not clearly above those with `e` |
-| 3 | **Order and loss, seen by the receiver** | `iperf3 -c <NAS> -R -u -b 300M -l 1400 -t 60`, line then `e` | 0 out of order, and no more lost than with `e` |
-| 4 | **Other direction**, LAN1 to LAN0 | Check 1 without `-R`, 60 s, 1 then 4 connections, line and `e`, twice | Not slower than `e` by more than 5 % |
-| 5 | **Wi-Fi**, both ways, 5 GHz, charged phone or laptop near the i29 | `iperf3` with the NAS, 30 s, with and without `-R`, line and `e`, twice in alternation | Not slower than `e` by more than 5 % |
-| 6 | **Delay under load** | On the Mac, `ping -c 100 -i 0.2 <NAS>` alone, then during a transfer, line and `e` | No ping lost, median and maximum not clearly above those of `e` |
-| 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks. The network reload cuts the cables for a few seconds | `2`, `c`, `c` each time |
+| # | Check | How | Passes when | State |
+|---|---|---|---|---|
+| 1 | **Loss, long transfer** | Everything quiet: `sh /tmp/path_load.sh 330 line`. Ten seconds later, on the Mac: `iperf3 -c <NAS> -R -t 300`. It must end before the reading does | `missing` under 100, 0 refused by the backlogs. Rate at least 400 Mb/s | Passed |
+| 2 | **Same with `e`** | `sh /tmp/rps_try.sh e 330`, same transfer | Retransmissions (`Retr`) with the line not clearly above those with `e` | Passed |
+| 3 | **Order and loss, seen by the receiver** | `iperf3 -c <NAS> -R -u -b 300M -l 1400 -t 60`, line then `e` | 0 out of order, and no more lost than with `e` | Passed |
+| 4 | **Other direction**, LAN1 to LAN0 | Check 1 without `-R`, 60 s, 1 then 4 connections, line and `e`, twice | Not slower than `e` by more than 5 % | Passed |
+| 5 | **Wi-Fi**, both ways, 5 GHz, charged phone or laptop near the i29 | `iperf3` with the NAS, 30 s, with and without `-R`, line and `e`, twice in alternation | Not slower than `e` by more than 5 % | **To do** |
+| 6 | **Delay under load** | On the Mac, `ping -c 100 -i 0.2 <NAS>` alone, then during a transfer, line and `e` | No ping lost, median and maximum not clearly above those of `e` | Passed |
+| 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks. The network reload cuts the cables for a few seconds | `2`, `c`, `c` each time | **To do** |
 
 Checks 1 to 6 need no new image. They only change the conditions of a stability trial for a while; the cleanest is after it. If 1 or 3 fails, try `c` (`eth0` at 0, `lan0` and `lan1` at `c`, 375-385 Mb/s) before giving up.
 
