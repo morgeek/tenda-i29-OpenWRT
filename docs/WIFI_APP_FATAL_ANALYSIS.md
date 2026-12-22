@@ -1,22 +1,21 @@
 # Wi-Fi firmware assert `APP_FATAL core=0 line=244 file=2 group=34`: what it means (T59)
 
 Date: 2026-12-21. Desk research on `fix/audit-p0` at `c122001`: **nothing here was run on the i29**, and no driver code was changed.
-**Continued on 2026-12-22 by T80:** cause, fix and simulation in [§7](#7-cause-t80), not run on the i29 either.
+**Continued on 2026-12-22 by T80:** causes, fix and simulation in §7 to §10, not run on the i29 either.
 Defect: D2 in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). Captures: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §21, §22, §25.
 
 ## In short
 
-> **WITHDRAWN on 2026-12-22: do not install an image that holds patch `0015` (trial image 8, #86).** The cause below stands, the values 16 and 0 do not.
-> The upper processor leaves both master VAPs out of its list of active VAPs (`0xa15ac`: UM `0x5f1a2`, `0x5ee8c`), and a station request with that
-> list empty is the assert 2302 / group 71 (UM `0x42866`). With 16 and 0 and one SSID per band, both real VAPs are left out: **the first client would stop the
-> firmware**. The stock driver gives a hidden VAP without clients (23 and 7). Read in the firmware, not run. The simulated chip does not know this rule, which is why every
-> simulated test passed.
+> **Do not install an image that holds patch `0015` (trial image 8, #86): it is withdrawn.** With one SSID per band, the first client would stop the
+> firmware (2302/0/71). Patch [`0019`](../research/kernel-6.12/wave600-gen6b/0019-wave600-gen6b-hidden-master-vap.patch) replaces it.
 
-**Cause found by reading (T80, 2026-12-22), not yet tried on the i29:** `wave600_wifi` gives the firmware a wrong "master VAP" for
-radio 0. The driver does answer each indication, but the firmware hands the answer to the other radio. Radio 0 then waits
-for ever, fills its queue of 32 and stops on purpose. Patch `0015` was
-meant to fix it and is withdrawn (above). See [§7](#7-cause-t80). Sections 2 to 5 are T59's, kept as
-written the day before.
+**One cause for three asserts, read in the firmware and simulated (T80, 2026-12-22), not yet tried on the i29.** The firmware wants one "master VAP" per
+radio that belongs to that radio and has no client. `wave600_wifi` named VAP 0 of the 5 GHz radio, a real SSID, for both:
+
+- 244/2/34 (core 0): the answers for 2.4 GHz go to 5 GHz ([§7](#7-cause-t80));
+- 2302/0/71 and 137/5/33 (core 2): a client comes or goes while the main 5 GHz SSID is the only VAP left ([§8](#8-the-asserts-of-wi-fi-reloads-2302071-and-137533)).
+
+`0019` adds a hidden VAP 7 on each radio, as the stock driver does. Sections 2 to 5 are T59's, kept as written the day before.
 
 ## 1. Decoding
 
@@ -122,7 +121,8 @@ So the content of the answer does not matter; the VAP decides who gets it.
 |---|---|---|---|
 | Stock, on the i29 | 23 (its VAP 7) | 7 (its VAP 7) | [`dmesg_60s.txt`](raw/2026-12-14/dmesg_60s.txt) lines 669 to 671 and 712 to 717 |
 | `wave600_wifi` before `0015` | **0** | 0 | `wave600_fw_init_chi()`, which said "NOT verified against the stock driver" |
-| With `0015` | 16 (its VAP 0) | 0 (its VAP 0) | |
+| `0015`, withdrawn | 16 (its VAP 0) | 0 (its VAP 0) | Right radio, but both have clients: §8 |
+| With `0019` | 23 (its VAP 7) | 7 (its VAP 7) | As stock |
 
 With 0, LM0 asks in the name of a VAP of radio 1 and LM1 gets the answers. This explains the facts seen on the i29:
 **always core 0** (0 was right for radio 1 by luck), a **steady period** (no answer ever arrives, so the crash comes 33 samples after the first),
@@ -130,29 +130,58 @@ and nothing with the detection off. 207.75 s / 33 gives one sample every 6.3 s; 
 
 Hypothesis 2 of §4 was the right one. The threshold is not the cause: it only changes how soon the queue fills.
 
-### Simulated
+## 8. The asserts of Wi-Fi reloads: 2302/0/71 and 137/5/33
 
-The virtual machine of [`iwlwav/vm`](../research/kernel-6.12/iwlwav/vm) runs the real driver on a simulated chip, which now has this detection,
-**written from the reading above**. So it proves what the driver writes and answers, and that this is enough to cause the assert under these rules.
-It does not prove that the rules were read correctly: only the i29 can.
+`TxManager.c` line 2302, on core 2, the upper processor. All offsets below are in UM.
 
-| Driver (port + `0001` to `0013`) | Sample period | Result |
+| Where | What it does |
+|---|---|
+| `0x32cac` | Copies words 3 and 4 of the card configuration to `0x69422` and `0x69423`: the two master VAPs |
+| `0x5f148` | VAP added: sets its bit in the list of active VAPs at `0xa15ac`, **unless it is a master VAP** (`0x5f1a2`, `0x5f1aa`) |
+| `0x5edf4` | VAP removed: clears its bit, with the same exception. Nothing else writes this list |
+| `0x42844` | New station ID: goes through the listed VAPs one by one. **Empty list: assert 2302/0/71** (`0x42866`) |
+| `0x428f8` | Station removed: same walk without that test; the search for the first bit (`0x457fc`) then **asserts 137/5/33** |
+
+The first handler is reached from the station ID request (`REQUEST_SID`): the lower processor allocates the ID at `0xdd904`, then message 480 (UM `0x5a7bc`) and message 425 lead there.
+
+With 0 as the master VAP of both radios, the main 5 GHz SSID never enters the list. The main 2.4 GHz SSID hid the fault: it kept the list non-empty.
+So the firmware stops when a client joins or leaves 5 GHz **while 2.4 GHz is down**, on a unit with one SSID per band. This fits what was seen:
+
+- 2026-12-22, 09:05, during a Wi-Fi reload: 2302, with `Radio 1 REQUEST_SID IPC failed: -129` (hardware log §29);
+- `wifi down` before `rmmod`: 137/5/33 (§26). The driver removes the stations of each SSID as it goes down;
+- both with the interferer detection off.
+
+The vendor's public driver says what a master VAP is (`iwlwav-dev`, `ugw_8.4.2`, `59664018b791`): VAP 7 of 8 in dual band (`hw_radio_limits_db`), and in `core.c`
+"Master VAP is used as a dummy VAP [...] so that the dummy VAPs will not send beacons". The stock boot log shows it added first on each radio
+(`CID-0007` and `CID-0107: UMI_ADD_VAP`).
+
+## 9. Simulated
+
+The virtual machine of [`iwlwav/vm`](../research/kernel-6.12/iwlwav/vm) runs the real driver on a simulated chip, which now has the detection and the list of
+active VAPs, **written from the reading above**. So it proves what the driver does under these rules, not that the rules were read correctly: only the i29 can.
+It already missed the fault of `0015`, because it did not know the second rule then.
+
+| Driver (port + `0001` to `0013`) | 2.4 and 5 GHz up, detection on | 5 GHz alone, a client joins |
 |---|---|---|
-| without `0015` | 250 ms | **244/2/34 on core 0** about 9 s after each start, again after each recovery. Radio 0: 1 message, 0 answers. Radio 1: 33 messages, 34 answers |
-| with `0015` | 250 ms | No assert. Radio 0: 200 messages, 200 answers. Radio 1: 100 and 100 at the same check. Queues empty |
-| without `0015`, detection silent | none | No assert (control) |
-| with `0015`, full scenario of the CI | 1 s | Pass: four networks, clients, renames, restarts |
+| No fix (master VAPs 0 and 0) | **244/2/34** on core 0, again after each recovery | **2302/0/71** on core 2, again after each recovery |
+| `0015` (16 and 0) | **2302/0/71** as soon as the first client joins | Not run |
+| `0019` (23 and 7, hidden VAP added) | No assert, 200 messages and 200 answers on radio 0 | No assert, `wifi down` included |
 
-The first three rows use a cut-down scenario (both radios up, 45 s). Its simulated client gets "no answer from 'Invites'", with `0015` and in the
-control without samples alike, so this is not linked to the detection; the full scenario has no such message.
-The mock scenarios of `wave600-gen6b/mock` pass with
-`0015` in their four configurations. The simulated detection stays on in the CI (`WAVE_INTERF_MS`, 1 s by default), so this fault cannot come back unseen.
+Samples come every 250 ms instead of about 6.3 s; the detection was off for the run without a fix on 5 GHz alone. These short scenarios end with "no answer from 'Invites'" from the simulated client, also in a control without samples, so this is not
+linked to the detection. The full scenario of the CI passes with `0019` (four networks, clients, renames, restarts; 300 messages and 300 answers on each radio), without that message. The four mock configurations of `wave600-gen6b/mock` pass with `0019`. 137/5/33 is in the simulated chip but no run set it off.
 
-### Left open
+## 10. Left open
 
-- **Not run on the i29.** Test: image or module with `0015`, detection **on** (`interferer_detect=1` or no parameter), both bands up. The crash used to come
-  about 208 s after the last one, and at 280 to 318 s of uptime. No 244/2/34 in 30 min confirms the fix; then leave it on overnight.
-- The same byte serves other messages of the lower processors, among them the radar indication `0x3318`. For the 5 GHz radio it was already right.
-  The other uses were not studied: watch for any change of behaviour on 2.4 GHz.
+- **Not run on the i29.** Test, maintainer present and `J1` connected, with an image that holds `0019`, not `0015`:
+  1. Both bands up, detection **on** (`interferer_detect=1` or no parameter): no 244/2/34 in 30 min, then overnight. It used to come at 280 to 318 s of uptime, then about every 208 s.
+  2. `wifi down radio0`, then join 5 GHz with a phone and leave it: no 2302 and no 137. Then `wifi up radio0`.
+  3. Five Wi-Fi reloads with clients around: no assert, clients back on both bands.
+  - Way back: the previous image, or the rescue system.
+- Test 2 on the image **without** `0019` should set off 2302 at will: a cheap check of this whole reading. It crashes the Wi-Fi; end it with a restart.
+- The hidden VAP gets no `SET_BSS`, which the vendor sends. No code was found that needs it, but the lower processors also use the master VAP to read a per-VAP hardware table (LM0 `0xfad6c`) and
+  in a frame template (LM0 `0xe4582`); neither was studied to the end.
+- It leaves 7 SSIDs per radio on the i29. An 8th interface can be created but its access point is refused.
+- 207.75 s / 33 gives one sample every 6.3 s; this period was not read in the code.
 - Word 1 also differs: the stock driver declares two PCIe links, ours one. Not touched here.
-- The other asserts (4/20/1031, 33/5/137, 71/?/2302) are separate defects.
+- Why 5 GHz stays deaf after a recovery inside a reload (D11) is not explained; `0019` should only remove what sets it off.
+- The other assert, 4/20/1031 (`HwEventsApbTimeout`), is a separate defect.

@@ -143,6 +143,7 @@ struct WaveState {
     /* The detection of continuous interferers of the i29's firmware, one per lower processor (interf_sample() below) */
     QEMUTimer *interf;
     struct { bool on, waiting; unsigned queued, sent, answered; } det[2];
+    uint32_t vaps;              /* added VAPs, in the firmware's numbering */
     /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
     int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
     int64_t cpu_at[3];          /* virtual time of the last change, ms */
@@ -354,6 +355,7 @@ static void fw_reset(WaveState *s)
     timer_del(s->sta);
     timer_del(s->interf);
     memset(s->det, 0, sizeof(s->det));
+    s->vaps = 0;
     irq_update(s);
 }
 
@@ -433,6 +435,30 @@ static void interf_answer(WaveState *s, unsigned radio, unsigned vap)
     }
 }
 
+static void fw_assert(WaveState *s, unsigned core, unsigned line, unsigned file, unsigned group)
+{
+    uint8_t ev[44] = { 0 };             /* MAC_EVENT: APP_FATAL */
+
+    wlog(s, "BAD: firmware assert %u/%u/%u on processor %u", line, file, group, core);
+    s->unknown++;
+    s->det[0].on = s->det[1].on = false;
+    stl_le_p(ev, 4); stl_le_p(ev + 8, core); stl_le_p(ev + 16, line); stl_le_p(ev + 28, file); stl_le_p(ev + 32, group);
+    stl_le_p(ev + 36, 1);
+    indicate(s, core != 1 ? 0 : 1, 0, MC_MAN_MAC_EVENT_IND_I29, ev, sizeof(ev));
+    irq_update(s);
+}
+
+/*
+ * The upper processor (2) keeps a list of the active VAPs of both radios, without the two master VAPs. A station that comes or
+ * goes is reported to each of them: with an empty list it stops, 2302/0/71 for a new station ID, 137/5/33 for a removal.
+ */
+static bool no_active_vap(WaveState *s)
+{
+    const uint8_t *card = s->mem + SHRAM + va_card(s);
+
+    return s->i29 && !(s->vaps & ~(1u << (ldl_le_p(card + 24) & 31) | 1u << (ldl_le_p(card + 28) & 31)));
+}
+
 static void interf_sample(void *opaque)
 {
     WaveState *s = opaque;
@@ -446,16 +472,9 @@ static void interf_sample(void *opaque)
         } else if (s->det[lm].queued < INTERF_QUEUE) {
             s->det[lm].queued++;
         } else {
-            uint8_t ev[44] = { 0 };     /* MAC_EVENT: APP_FATAL */
-
-            wlog(s, "BAD: firmware assert 244/2/34 on lower processor %u: queue full, messages %u, answers %u (lower processor %u: "
-                 "messages %u, answers %u)", lm, s->det[lm].sent, s->det[lm].answered, !lm, s->det[!lm].sent, s->det[!lm].answered);
-            s->unknown++;
-            s->det[0].on = s->det[1].on = false;
-            stl_le_p(ev, 4); stl_le_p(ev + 8, lm); stl_le_p(ev + 16, 244); stl_le_p(ev + 28, 2); stl_le_p(ev + 32, 34);
-            stl_le_p(ev + 36, 1);
-            indicate(s, lower_of(vap_of_fw(lm, 0)), 0, MC_MAN_MAC_EVENT_IND_I29, ev, sizeof(ev));
-            irq_update(s);
+            wlog(s, "queue full on lower processor %u: messages %u, answers %u (lower processor %u: messages %u, answers %u)", lm,
+                 s->det[lm].sent, s->det[lm].answered, !lm, s->det[!lm].sent, s->det[!lm].answered);
+            fw_assert(s, lm, 244, 2, 34);
             return;
         }
     }
@@ -539,7 +558,23 @@ static void fw_request(WaveState *s, uint32_t desc)
              s->ring[C_TX].base, s->ring[C_TX].n, s->ring[C_RX].base, s->ring[C_RX].n, s->ring[C_MTX].base, s->ring[C_MTX].n,
              s->ring[C_MRX].base, s->ring[C_MRX].n, lduw_le_p(p + 78), lduw_le_p(p + 80), p[82], p[84] ? "big" : "little");
         break;
+    case UM_MAN_ADD_VAP_REQ:
+        s->vaps |= 1u << vap_of_fw(radio, p[6]);
+        break;
+    case UM_MAN_REMOVE_VAP_REQ:
+        s->vaps &= ~(1u << vap_of_fw(radio, p[2]));
+        break;
+    case UM_MAN_STA_REMOVE_REQ:
+        if (no_active_vap(s)) {
+            fw_assert(s, 2, 137, 5, 33);
+            return;
+        }
+        break;
     case UM_MAN_REQUEST_SID_REQ:
+        if (no_active_vap(s)) {
+            fw_assert(s, 2, 2302, 0, 71);
+            return;                          /* no confirmation */
+        }
         if (!memcmp(p, sta_mac, 6)) {
             s->sta_sid = s->next_sid;
         }
