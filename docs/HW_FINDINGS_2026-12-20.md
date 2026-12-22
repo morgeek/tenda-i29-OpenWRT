@@ -565,5 +565,17 @@ without this flag. `dma_chan_reset()` has already programmed the descriptors aga
   This is the level of LAN1 (263-291 / 285-300). Without `0013`: 120.1 / 15.8. One test per image, same phone and same test server, position not controlled: the upload gain fits `0013`; the download gain between the two
   images is not attributed (PR 77 spreads the CPU load the same way as the setting made by hand on `349a500`).
 - The phone also answered 4 of 4 pings at 08:09, but it joined the i29 only afterwards: that is **not** evidence for `0012`.
-- **Not done:** MQTT removal messages (needs a reader on the household broker, and removes the entities from Home Assistant for a moment); numbered UDP from Wi-Fi (no Wi-Fi client under control); DHCP renewal.
+- **Not done** (MQTT: see §28.2): numbered UDP from Wi-Fi (no Wi-Fi client under control); DHCP renewal.
+
+### 28.2 `i29-mqttd` on the household broker: PR 70 works, wrong identity after a restart of the router (08:12 to 08:14 local)
+
+Image `c234dd0`, a second MQTT 5 client on the Mac reading the retained and live messages, with the owner's agreement. Credentials not copied anywhere.
+
+- **Clean stop** (`/etc/init.d/i29-mqttd stop`): `offline`, retained, reached the reader 0.2 s after the command, and is what the broker keeps. Discovery messages stay, as intended. After `start`: `online`.
+- **Removal** (SIGUSR1, what the `/pro/` button sends): all 18 discovery topics announced by that process received an empty message and none of them was still retained; the process left in about 1 s. PR 70 does what it says, one run.
+  procd then started the daemon again and the 30 discovery topics present before were all back, unchanged. The button itself also sets `enabled=0`; it was not pressed.
+- **Defect: orphans after a removal.** 12 of the 30 retained discovery topics were still there after the removal: clients announced by an earlier process and not by the running one. "Remove from Home Assistant" therefore leaves them behind.
+- **Defect: wrong identity after a router restart.** After the 07:58 `reboot`, the daemon connected as `i29_020000000029`. `load_identity()` reads `/sys/class/net/br-lan/address` once and falls back to a fixed `02:00:00:00:00:29`
+  when it cannot; the network was not up yet (its first line is `Network unreachable`). Until the daemon was restarted at 08:12, the real device was `offline` for Home Assistant and a second one, with 18 discovery topics, had taken its place.
+  The second one is still retained on the broker, `offline`. Other starts seen in the saved logs of that night used the real address, so it is a race. Fix to make: no fallback on real hardware, wait for the address (or read it from flash).
 
