@@ -6,7 +6,8 @@ Technical rules and verified invariants for any contributor or AI agent working 
 
 1. **No proprietary firmware or personal data in Git:**
    - **NEVER** commit original or rebuilt `.bin` firmware files, `.cfg` router config backups, SPI MTD dumps, private keys, or personal passwords. Keep all `.bin`/`.cfg` files outside the repo.
-   - Exception (maintainer decision 2026-12-14): read-only analysis dumps under `dumps/` (U-Boot `mtd1`, redacted `mtd2`/`mtd3`, decompressed U-Boot, DTB, disassembly). Never flash them back.
+   - Exception (maintainer decision 2026-12-14): read-only analysis dumps under `dumps/` (U-Boot `mtd1`, decompressed U-Boot, DTB, disassembly). Never flash them back.
+   - Never commit data that identifies one router: its MAC address in any form (also Wi-Fi BSSIDs and IPv6 link-local addresses), serial number, PIN, or its U-Boot environment (`mtd2`/`mtd3`). In fixtures use the made-up `58:d9:d5:00:00:NN`.
    - Only open-source scripts, documentation, custom `luci-app-i29-pro` code, and official open-source OpenWrt 19.07.1 `.ipk` packages belong in Git.
 2. **Sources of truth:** [`VERIFIED_FACTS.md`](VERIFIED_FACTS.md) is authoritative for hardware facts; [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) is authoritative for current validation results and blockers; [`docs/ROADMAP.md`](docs/ROADMAP.md) is the project summary.
 3. **Branch and hardware baseline:** the maintainer stopped all development and validation tasks for the Linux 4.9 stack on 2026-12-21. Keep `main` as a reference for units still running Tenda's system; do not start new 4.9 work. The bench i29 now runs Linux 6.12 behind the boot guard. All new development and acceptance work targets Linux 6.12 on `fix/audit-p0`; agent work uses task branches and is integrated there. Only the maintainer merges to `main`.

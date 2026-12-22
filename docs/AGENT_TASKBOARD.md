@@ -140,6 +140,6 @@ Historical task brief: [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](histo
   gone: the first upgrade worked, every later one stopped before installing. CI Checks did not run on pull requests to `fix/audit-p0`; since 2026-12-16 it does.
 - **A test that mounts `/dev` in a chroot can erase the host's.** Check `/proc/mounts` before `rm -rf` (`ubus_stack_ab.sh`).
 - **Check that a test can fail.** The Wi-Fi isolation tests were run against a sabotaged driver before they were trusted.
-- **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it (redacted `mtd2`/`mtd3` have invalid CRCs).
+- **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it. The U-Boot environments (`mtd2`/`mtd3`) are not published.
 - **Orphan libraries** listed in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6 are **not** in `PURGE_PATHS` yet: each one needs a consumer check first.
 - **Running `tools/tenda_probe*.py` on the LAN1 socket is a maintainer action:** once the router acks, it waits in upgrade mode until it is power-cycled.

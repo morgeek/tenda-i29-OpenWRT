@@ -173,8 +173,8 @@ payload unchanged; its binary fields remain undocumented.
 The network listener can restore the kernel and rootfs, but cannot repair damage to U-Boot, the
 environment or calibration. Serial-console recovery now exists (UART working since 2026-12-20, [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)). Keep the original `mtd0_full_16m.bin`,
 the standalone `mtd1`–`mtd4` files, the `mtd8` slice, their checksum sidecar and a separate `/overlay`
-backup in two offline locations. The committed `dumps/2026-12-14/mtd2.bin` and `mtd3.bin` are
-redacted analysis copies and are **not** restore images.
+backup in two offline locations. `mtd2` and `mtd3` are not in the repository: they
+hold data of one router.
 
 ## Remaining Work (T22 stays open)
 

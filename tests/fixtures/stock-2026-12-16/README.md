@@ -7,7 +7,7 @@ fixtures. Report and interpretation: [`docs/history/LIVE_READONLY_2026-12-16.md`
 
 - Client MACs and BSSIDs are replaced by **stable fake ones**: `02:00:00:00:00:NN` (clients, card) and
   `02:00:00:aa:00:NN` (BSSIDs). The same device keeps the same fake MAC in every file, so joins between files still work.
-- The router's own MAC `58:d9:d5:ae:1a:20` is kept. `11:22:33:44:55:66` is a value found in the stock `steerd` config.
+- The router's own MAC is replaced by the made-up `58:d9:d5:00:00:20` (Tenda prefix, same in every file). `11:22:33:44:55:66` is a value found in the stock `steerd` config.
 - SSIDs are `<ssid>`. Wi-Fi keys, the SAE password, NAS identifiers and the card serial are `<redacted>`.
 - Private IPv4 addresses (`192.168.1.x`) are kept.
 
