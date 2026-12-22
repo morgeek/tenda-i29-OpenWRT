@@ -2,6 +2,7 @@
 # Build the wave600 driver against the fake firmware and run scenario.py in QEMU.
 # Usage, in the container of ./Dockerfile:  run.sh DRIVER_DIR GRX500_DATAPATH_C GRX500_DCDP_H [gen6b:dc ...]
 set -e
+grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: see kernel.config"; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 DRV=$1 DATAPATH=$2 DCDP_H=$3; shift 3
 [ $# -gt 0 ] || set -- 1:1 1:0 0:1 0:0
