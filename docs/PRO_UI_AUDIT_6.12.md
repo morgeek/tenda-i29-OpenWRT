@@ -187,6 +187,8 @@ Afterwards: every configuration file, name, channel, width and power as before. 
 
 The settings that were not reached need another run (`pro_ui_wifi.sh rest`), with the fix.
 
+**Image `d3a1ee2` (PR 93), read on 2026-12-22 at 17:05 local, 2 h 44 min after its last start, nothing changed.** `pro_ui_check.sh read`: 28 lines pass, 0 failures. `i29pro` is the one of `3c7e0b3` (md5 `30c630d9…`), with nothing over it in the overlay, so the RTS and CPU profile fixes are in the image. 5 GHz (channel 36, 80 MHz) has 6 clients and 2.4 GHz (channel 11, 20 MHz) has 15; both counters move in both directions. No firmware crash, recovery or kernel warning since that start. The Wi-Fi settings above are still to be tried on it. This image still offers "Auto (ACS)": do not pick it.
+
 ### A. No interruption
 
 `tools/hwtest/pro_ui_check.sh`, mode `write`, does the scriptable rows of this table in about 6 minutes and puts every setting back. Rehearsed in an OpenWrt 25.12 container without radio, LEDs or cron.
