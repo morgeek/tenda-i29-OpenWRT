@@ -254,6 +254,20 @@ static void test_prometheus_label_escaping(void)
 	assert_prom_label(metrics, "i29_wifi_station_tx_retries_total", "ifname", hostile);
 	assert_prom_label(metrics, "i29_net_rx_bytes_total", "iface", hostile);
 	assert_prom_label(metrics, "i29_net_tx_bytes_total", "iface", hostile);
+
+	/* 6.12: the counters that the driver does not keep are left out */
+	g.owrt = true;
+	write_prom_file();
+	g.owrt = false;
+	f = fopen(PROM_PATH, "r");
+	assert(f != NULL);
+	n = fread(metrics, 1, sizeof(metrics) - 1, f);
+	metrics[n] = '\0';
+	fclose(f);
+	(void)unlink(PROM_PATH);
+	assert(strstr(metrics, "i29_wifi_station_tx_bytes_total{"));
+	assert(!strstr(metrics, "i29_wifi_station_rx_bytes_total"));
+	assert(!strstr(metrics, "i29_wifi_station_tx_retries_total"));
 }
 
 static void test_ping_parser(void)

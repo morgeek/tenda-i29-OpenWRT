@@ -61,8 +61,8 @@ async function main() {
 
     // 1. Overview: Morgeek's i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
     const title = await page.title();
-    assert(title.includes("Morgeek's i29 Pro") && title.includes('GRX350'), `Unexpected title: ${title}`);
-    assert.equal((await page.textContent('.side-title')).trim(), "Morgeek's i29 Pro");
+    assert(title.includes('i29 Pro') && !/OpenWrt Pro|Morgeek/.test(title), `Unexpected title: ${title}`);
+    assert.equal((await page.textContent('.side-title')).trim(), 'i29 Pro');
     const kpiBoxes = await page.locator('#tab-overview .kpi-grid .kpi').evaluateAll((els) => els.map((e) => {
       const r = e.getBoundingClientRect();
       return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
@@ -542,6 +542,20 @@ async function main() {
     await o.locator('#kpi-link', { hasText: 'LAN0/PoE' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(!(await o.isVisible('#kpi-ppa')), '6.12: the PPA tile is shown');
     assert.equal(await o.locator('a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: a dead LuCI link is shown');
+    // No page may speak of what only the stock system has, nor give a number the driver does not measure.
+    const STOCK_ONLY = /\bPPA\b|EIP-?97|GSWIP|MTLK|iwlwav|steerd|limitTemperature|ap_watchdog|ucloud|Tenda ?UI|\b4\.9\b|SNR|OpenWrt Pro|undefined|NaN|\bnull\b/i;
+    const seen = async (where) => {
+      const bad = (await o.evaluate(() => document.querySelector('#app-shell').innerText)).split('\n').filter((l) => STOCK_ONLY.test(l));
+      assert.deepEqual(bad, [], `6.12: ${where} shows: ${bad.join(' | ')}`);
+    };
+    for (const id of await o.locator('.nav-btn[data-tab]').evaluateAll((els) => els.map((e) => e.dataset.tab))) {
+      await o.click(`.nav-btn[data-tab="${id}"]`);
+      await o.waitForTimeout(250);
+      await seen(id);
+      const subs = await o.locator('.subtab:visible').evaluateAll((els) => els.map((e) => e.id));
+      for (const sub of subs) { await o.click('#' + sub); await o.waitForTimeout(100); await seen(`${id}/${sub}`); }
+      if (subs.length) await o.click('#' + subs[0]);
+    }
     const shown = async (tab, yes, no) => {
       await o.click(`.nav-btn[data-tab="${tab}"]`);
       for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });

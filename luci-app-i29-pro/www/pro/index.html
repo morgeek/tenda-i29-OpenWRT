@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0969da">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <script src="theme-init.js"></script>
-  <title>Morgeek's i29 Pro — Tenda i29 V1.0 GRX350 AX3000 Console</title>
+  <title>i29 Pro — Tenda i29 V1.0</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
@@ -18,7 +18,7 @@
       <div class="login-top">
         <div class="brand-mark">
           <span class="badge badge-ok">AX3000</span>
-          <span class="muted">Tenda i29 V1.0 • Intel GRX350 • OpenWrt Pro</span>
+          <span class="muted">Tenda i29 V1.0 • OpenWrt</span>
         </div>
         <select id="login-lang" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
           <option value="en">EN</option>
@@ -27,8 +27,8 @@
           <option value="es">ES</option>
         </select>
       </div>
-      <h1 id="login-title" data-i18n="login_title">Morgeek's i29 Pro</h1>
-      <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 (xrx500 / WAV600) — Direct /ubus hardware console.</p>
+      <h1 id="login-title" data-i18n="login_title">i29 Pro</h1>
+      <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 — administration console.</p>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
         <span data-i18n="username">Username</span>
@@ -56,7 +56,7 @@
     <aside id="sidebar" class="sidebar">
       <div class="side-head">
         <div>
-          <div class="side-title">Morgeek's i29 Pro</div>
+          <div class="side-title">i29 Pro</div>
           <div class="side-sub">Tenda i29 V1.0 • GRX350 AX3000</div>
         </div>
         <button id="drawer-close-btn" type="button" class="btn btn-sm drawer-close" aria-label="Close navigation menu" data-i18n-aria="aria_menu_close">✕</button>
@@ -321,7 +321,7 @@
             <div tabindex="0" role="region" aria-labelledby="he-cap" class="table-wrapper">
               <table>
                 <caption id="he-cap" class="sr-only" data-i18n="he_title">Wi-Fi 6 capability audit</caption>
-                <thead><tr><th data-i18n="th_client">Client</th><th data-i18n="th_band">Band</th><th data-i18n="cd_hw_phy">PHY</th><th>NSS / CBW</th><th data-i18n="cd_hw_160">160 MHz HE</th><th data-i18n="cd_hw_auth">Auth / Rate</th></tr></thead>
+                <thead><tr><th data-i18n="th_client">Client</th><th data-i18n="th_band">Band</th><th data-i18n="cd_hw_phy">PHY</th><th>NSS / CBW</th><th data-cap="he160" data-i18n="cd_hw_160">160 MHz HE</th><th data-i18n="cd_hw_auth">Auth / Rate</th></tr></thead>
                 <tbody id="he-audit-tbody"></tbody>
               </table>
             </div>
@@ -360,7 +360,7 @@
                   <option value="100">100</option>
                   <option value="200">200</option>
                 </select>
-                <label class="check-lbl"><input id="log-hide-dbg" type="checkbox" checked> <span data-i18n="log_hide_dbg">Hide steer DBG spam</span></label>
+                <label class="check-lbl" data-cap="ppa"><input id="log-hide-dbg" type="checkbox" checked> <span data-i18n="log_hide_dbg">Hide steer DBG spam</span></label>
                 <button id="log-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
                 <button id="log-copy-btn" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
               </div>
@@ -658,7 +658,7 @@
                 <h2 data-i18n="radio_cfg_title">Radio Settings</h2>
                 <p class="muted" data-i18n="radio_cfg_desc">Configure radio channel, channel width (VHT20/40/80/160), and regulatory country.</p>
                 <form id="radio-cfg-form" class="guest-grid">
-                  <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz (radio1 / wlan2)</option><option value="24g">2.4 GHz (radio0 / wlan0)</option></select></label>
+                  <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
                   <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
                   <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
                   <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
@@ -769,6 +769,7 @@
                 <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
                   <select id="wtune-dtim" aria-label="DTIM period" data-i18n-aria="aria_dtim">
                     <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
+                    <option value="2" data-i18n="dtim_2">2 (OpenWrt default)</option>
                     <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
                   </select>
                 </label>
@@ -969,7 +970,7 @@
                 </table>
               </div>
               <form id="nr-form" class="guest-grid">
-                <label class="field"><span data-i18n="th_interface">Interface</span><select id="nr-ifname"><option value="wlan2.1">5 GHz (wlan2.1)</option><option value="wlan0.1">2.4 GHz (wlan0.1)</option></select></label>
+                <label class="field"><span data-i18n="th_interface">Interface</span><select id="nr-ifname"><option value="wlan2.1">5 GHz</option><option value="wlan0.1">2.4 GHz</option></select></label>
                 <label class="field"><span>BSSID</span><input id="nr-bssid" type="text" maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" required></label>
                 <label class="field"><span>SSID</span><input id="nr-ssid" type="text" maxlength="32" placeholder="HomeWiFi_6" required></label>
                 <label class="field"><span data-i18n="th_channel">Channel</span><input id="nr-chan" type="number" min="1" max="165" value="36" required></label>
@@ -1090,7 +1091,7 @@
                 <div class="row-gap">
                   <label class="check-lbl"><input id="sys-ntp-en" type="checkbox" checked> <span data-i18n="sys_ntp_en">Enable NTP Sync</span></label>
                   <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button>
-                  <button id="upd-check-btn" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
+                  <button id="upd-check-btn" data-cap="updates" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
                   <span id="upd-status" class="muted mono"></span>
                 </div>
               </form>
@@ -1680,12 +1681,12 @@
       <p class="muted" data-i18n="wiz_s2_desc">Review your active Wi-Fi radios and tune novice-friendly transmit power (%) without rebooting.</p>
       <div id="wiz-wifi-summary" class="badges-wrap mb-10"></div>
       <div class="field">
-        <span data-i18n="wiz_tx_quick">Quick 5 GHz TX Power</span>
+        <span data-cap="tx_scale" data-i18n="wiz_tx_quick">Quick 5 GHz TX Power</span>
         <div class="row-gap mt-4">
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="25">25%</button>
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="50">50%</button>
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="75">75%</button>
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="100">100%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="25">25%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="50">50%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="75">75%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="100">100%</button>
           <button id="wiz-go-wifi-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_wifi_tab">Open Wi-Fi &amp; RF…</button>
         </div>
       </div>

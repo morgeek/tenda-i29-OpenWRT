@@ -373,7 +373,7 @@
       return { ok: true, enabled: totpEnabled, pending: false };
     }
     if (obj === 'i29pro' && method === 'manageTotp') {
-      if (args.action === 'setup') return { ok: true, secret: totpSecret, otpauth_uri: 'otpauth://totp/Morgeek%20i29%20Pro:i29-ap?secret=' + totpSecret + '&issuer=Morgeek%20i29%20Pro' };
+      if (args.action === 'setup') return { ok: true, secret: totpSecret, otpauth_uri: 'otpauth://totp/i29%20Pro:i29-ap?secret=' + totpSecret + '&issuer=i29%20Pro' };
       if (args.action === 'enable') { totpEnabled = true; auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageTotp', detail: 'action=enable' }); return { ok: true, enabled: true }; }
       if (args.action === 'verify') return { ok: true, enabled: totpEnabled, verified: true };
       if (args.action === 'disable') { totpEnabled = false; return { ok: true, enabled: false }; }
@@ -515,7 +515,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, tx_scale: false, qos_lan: false,
+      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false,
       cpufreq: true, qos: true, button_reboot: true, max_clients: 32
     },
@@ -539,13 +539,35 @@
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (!body) return body;
+    body = JSON.parse(JSON.stringify(body));   // the stock demo keeps its own values
+    // What the wave600 driver and the 6.12 kernel do not give: noise, airtime, retries, bytes received from a client
+    (body.stations || []).forEach(function (s) {
+      ['rx_bytes', 'tx_retries', 'tx_failed', 'snr_db', 'airtime_pct', 'airtime_eff_bps'].forEach(function (k) { delete s[k]; });
+    });
+    if (Array.isArray(body.radios)) body.radios.forEach(function (r) {
+      Object.keys(r).forEach(function (k) { if (['ifname', 'bssid', 'ssid', 'type', 'channel', 'freq', 'width', 'band', 'txpower'].indexOf(k) < 0) delete r[k]; });
+    });
+    if (body.thermal) { body.thermal.low_c = 110; body.thermal.high_c = 115; delete body.thermal.rf24_temp_c; delete body.thermal.rf5_temp_c; }
+    if (body.live_events) body.live_events.forEach(function (e) { e.detail = e.detail.replace('eth1', 'lan0'); });
+    if (m === 'getStats') { body.version = '2.8.0'; body.gswip_direct_ioctl = false; body.caps = { mtlk: false, ppa: false, gswip: false, gswip_ioctl: false, eip97: false, nl80211: true }; }
+    if (m === 'getLogs' || m === 'getDmesg') return { lines: ['[demo] i29prod: started, nl80211, 0 forks in the fast loop', '[demo] hostapd: wlan2.1: AP-STA-CONNECTED a4:83:e7:11:22:33', '[demo] netifd: Network device \'lan0\' link is up'] };
+    if (m === 'getProcesses') body.list = body.list.filter(function (x) { return x.cmd !== '/bin/steerd'; });
+    if (m === 'getRadioAdvanced') Object.keys(body.radios).forEach(function (b) {
+      var r = body.radios[b]; body.radios[b] = { ifname: r.ifname, channel: r.channel, freq: r.freq, bw_mhz: r.bw_mhz, tx_ant: r.tx_ant, rx_ant: r.rx_ant, dfs_chan: false, dfs_radar_events: [] };
+    });
     if (body.ppa) body.ppa = { lan_enabled: false, wan_enabled: false };
     if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
     if (m === 'getStatus') {
       body.caps = OW.caps; body.web_timeout_s = OW.webTimeout;
-      body.steering = Object.assign({ backend: 'usteer' }, body.steering);
+      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: false });
+      ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(32, body.primary_ssids[b].maxassoc); });
     }
-    if (m === 'getHardwareOverview') Object.assign(body.cpufreq, { available: true, throttled: false }, OW.cpu === 'default' ? { profile: 'default', governor: 'schedutil', min_mhz: 150 } : {});
+    if (m === 'getHardwareOverview') {
+      body.crypto_eip97 = { loaded: false, irq_total: 0 };
+      body.rf_thermals = { soc_c: body.rf_thermals.soc_c };
+      body.gswip_macs.forEach(function (x, i) { x.port_label = i ? 'lan0' : 'wlan2.1'; });
+    }
+    if (m === 'getHardwareOverview') Object.assign(body.cpufreq, { available: true, throttled: false }, OW.cpu === 'default' ? { profile: 'default', governor: 'userspace', min_mhz: 150 } : {});
     if (m === 'getSystemOverview') body.services = [
       { name: 'i29-thermal', enabled: true, running: true }, { name: 'i29prod', enabled: true, running: true }, { name: 'usteer', enabled: true, running: true },
       { name: 'sysctl', enabled: true, running: false, oneshot: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }

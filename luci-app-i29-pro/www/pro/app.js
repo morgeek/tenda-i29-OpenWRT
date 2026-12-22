@@ -155,6 +155,10 @@
     if (mbps >= 0.05) return mbps.toFixed(1) + ' Mbps';
     return Math.round(mbps * 1000) + ' kbps';
   }
+  // The 6.12 driver does not count what a client sends, nor retries: those fields are then absent, never zero.
+  function staTraffic(s) { return (s.rx_bytes != null ? fmtBytes(s.rx_bytes) + ' / ' : '') + fmtBytes(s.tx_bytes); }
+  function staRate(s) { var r = s._rate || { rx: 0, tx: 0 }; return (s.rx_bytes != null ? fmtRate(r.rx) + ' / ' : '') + fmtRate(r.tx); }
+  function staRetries(s) { return s.tx_retries == null ? '' : t('retries_fail', { r: s.tx_retries, f: s.tx_failed || 0 }); }
   function calcStaRates(stations, nowMs) {
     (stations || []).forEach(function (s) {
       var rx = s.rx_bytes || 0, tx = s.tx_bytes || 0;
@@ -221,6 +225,11 @@
     if (c) document.querySelectorAll('[data-cap]').forEach(function (el) { show(el, c[el.getAttribute('data-cap')] !== false); });
     document.querySelectorAll('[data-cap-only]').forEach(function (el) { show(el, !!(c && c[el.getAttribute('data-cap-only')])); });
     if (!c) return;
+    if (I18N && I18N.setVariant && !state.variant) {   // the texts of the 6.12 image, from the first answer on
+      state.variant = '_ow'; I18N.setVariant('_ow'); I18N.applyDom(document);
+      $('page-title').textContent = t('tab_' + state.tab);
+      $('poll-btn').textContent = state.paused ? t('resume') : t('pause');
+    }
     if (c.max_clients) ['pssid-max', 'lb-max'].forEach(function (id) { if ($(id)) $(id).max = String(c.max_clients); });
     syncCsaBtn();
   }
@@ -792,7 +801,7 @@
   function renderOverview(d) {
     var th = d.thermal || {}, sys = d.system || {}, ppa = d.ppa || {}, stas = d.stations || [];
     $('kpi-temp').textContent = (th.temp_c != null ? th.temp_c + ' °C' : 'N/A');
-    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105 });
+    var guardStr = t(th.guard_running ? 'guard_active' : 'guard_stopped', { limit: th.low_c || 105, high: th.high_c || 110 });
     if (th.rf24_temp_c != null || th.rf5_temp_c != null) {
       guardStr += ' · ' + t('kpi_rf_sub', {
         t24: th.rf24_temp_c != null ? th.rf24_temp_c : '-',
@@ -803,7 +812,7 @@
     $('kpi-cpu').textContent = (sys.cpu_pct != null ? sys.cpu_pct + '%' : '—');
     var cpuPrefix = sys.cpu_freq_mhz ? (sys.cpu_freq_mhz + ' MHz ' + (sys.cpu_governor || '') + ' · ') : '';
     $('kpi-cpu-sub').textContent = cpuPrefix + t('load_cpus', { load: sys.load || '-', cpus: sys.cpus || 3 });
-    $('kpi-cpu-sub').title = t('load_tip');
+    $('kpi-cpu-sub').title = cap('ppa') ? t('load_tip') : '';
 
     var memTot = sys.mem_total_kb || 1, memAvl = sys.mem_avail_kb || 0;
     var memPct = Math.round(((memTot - memAvl) / memTot) * 100);
@@ -877,7 +886,10 @@
       ['dropbear', 'svc_dropbear', true], ['uhttpd', 'svc_uhttpd', true], ['rpcd', 'svc_rpcd', true],
       ['steerd', 'svc_steerd', true], ['thermal', 'svc_thermal', true], ['watchdog', 'svc_watchdog', true],
       ['tenda_ui', 'svc_tenda_ui', false], ['ucloud', 'svc_ucloud', false]
-    ].filter(function (it) { return cap('ppa') || (it[0] !== 'tenda_ui' && it[0] !== 'ucloud'); }).forEach(function (it) {
+    ].filter(function (it) {
+      if (it[0] === 'steerd' && !cap('ppa') && d.steering && !d.steering.enable) return false;   // off by choice, not a fault
+      return cap('ppa') || (it[0] !== 'tenda_ui' && it[0] !== 'ucloud');
+    }).forEach(function (it) {
       var val = !!svcs[it[0]], ok = it[2] ? val : !val;
       sb.appendChild(ce('span', 'badge ' + (ok ? 'badge-ok' : 'badge-warn'), t(it[1]) + ': ' + (val ? 'ON' : 'OFF')));
     });
@@ -1103,7 +1115,7 @@
       svg.appendChild(mk('rect', { x: 518, y: y, width: 142, height: 76, rx: 10, class: 'topo-node-box' }));
       svg.appendChild(mk('text', { x: 589, y: y + 24, 'text-anchor': 'middle', class: 'topo-lbl' }, title));
       svg.appendChild(mk('text', { x: 589, y: y + 43, 'text-anchor': 'middle', class: 'topo-sub' }, r ? ('Ch ' + r.channel + ' • ' + r.width) : '-'));
-      svg.appendChild(mk('text', { x: 589, y: y + 61, 'text-anchor': 'middle', class: 'topo-sub' }, cnt + ' STAs • ' + (r && r.noise_dbm != null ? (r.noise_dbm + ' dBm') : '-')));
+      svg.appendChild(mk('text', { x: 589, y: y + 61, 'text-anchor': 'middle', class: 'topo-sub' }, cnt + ' STAs' + (cap('air_stats') ? ' • ' + (r && r.noise_dbm != null ? (r.noise_dbm + ' dBm') : '-') : '')));
     });
 
     function drawBandClients(list, radioY, baseY) {
@@ -1117,7 +1129,7 @@
         var disp = names[s.mac] || host || s.mac;
         var g = mk('g', { class: 'topo-node topo-clickable', tabindex: '0', role: 'button', 'aria-label': disp + ' (' + (s.signal || -99) + ' dBm, RF ' + rf.score + ')' });
         g.appendChild(mk('rect', { x: 690, y: py, width: 158, height: 26, rx: 7, class: pillCls }));
-        g.appendChild(mk('text', { x: 698, y: py + 17, class: 'topo-sub' }, trunc(disp, 13) + ' ' + (s.signal != null ? s.signal : -99) + 'd'));
+        g.appendChild(mk('text', { x: 698, y: py + 17, class: 'topo-sub' }, trunc(disp, 13) + ' ' + (s.signal != null ? s.signal : -99) + ' dBm'));
         var unk = hasKnown && !knownSet[s.mac.toLowerCase()];
         g.addEventListener('click', function () { openClientDetail(s, unk); });
         g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openClientDetail(s, unk); } });
@@ -1273,15 +1285,14 @@
       var tdRate = ce('td'); tdRate.dataset.label = t('th_rate_ret');
       var rateTxt = (s.tx_mbps > 0 && s.rx_mbps > 0) ? (s.tx_mbps + ' / ' + s.rx_mbps + ' Mbps') : (s.tx_bitrate || '-');
       tdRate.appendChild(ce('div', 'mono', rateTxt));
-      var retTxt = t('retries_fail', { r: s.tx_retries || 0, f: s.tx_failed || 0 });
-      if (s.airtime_pct > 0) retTxt += ' • ' + t('airtime_short', { p: s.airtime_pct });
-      tdRate.appendChild(ce('div', 'muted', retTxt));
+      var retTxt = [staRetries(s), s.airtime_pct > 0 ? t('airtime_short', { p: s.airtime_pct }) : ''].filter(Boolean).join(' • ');
+      if (retTxt) tdRate.appendChild(ce('div', 'muted', retTxt));
 
       var tdTraf = ce('td'); tdTraf.dataset.label = t('th_traffic');
-      tdTraf.appendChild(ce('div', 'mono', fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes)));
+      tdTraf.appendChild(ce('div', 'mono', staTraffic(s)));
       var rt = s._rate || { rx: 0, tx: 0, total: 0 };
-      if (rt.total > 0) tdTraf.appendChild(ce('span', 'badge badge-neutral', fmtRate(rt.rx) + ' / ' + fmtRate(rt.tx)));
-      else tdTraf.appendChild(ce('div', 'muted mono', '0 / 0'));
+      if (rt.total > 0) tdTraf.appendChild(ce('span', 'badge badge-neutral', staRate(s)));
+      else tdTraf.appendChild(ce('div', 'muted mono', staRate(s)));
       var tdDur = ce('td', '', fmtDur(s.connected_sec)); tdDur.dataset.label = t('th_connected');
 
       var tdAct = ce('td'); tdAct.dataset.label = t('th_action');
@@ -1341,12 +1352,12 @@
       [t('th_ipv6'), (s.ipv6 && s.ipv6 !== '-') ? s.ipv6 : '-'],
       [t('cd_noise_lbl'), (s.signal != null ? s.signal : -99) + ' dBm • RF ' + rf.score + '/100' + (s.snr_db > 0 ? ' • SNR ' + s.snr_db + ' dB' : '')],
       [t('cd_phy_lbl'), (s.tx_mbps > 0 && s.rx_mbps > 0) ? (s.tx_mbps + ' / ' + s.rx_mbps + ' Mbps') : (s.tx_bitrate || '-')],
-      [t('cd_retries_lbl'), (s.tx_retries || 0) + ' / ' + (s.tx_failed || 0) + (s.airtime_pct > 0 ? ' (' + s.airtime_pct + '% air)' : '')],
-      [t('cd_traffic_lbl'), fmtBytes(s.rx_bytes) + ' / ' + fmtBytes(s.tx_bytes) + ' (' + fmtRate(rt.rx) + ' / ' + fmtRate(rt.tx) + ')'],
+      s.tx_retries == null ? null : [t('cd_retries_lbl'), s.tx_retries + ' / ' + (s.tx_failed || 0) + (s.airtime_pct > 0 ? ' (' + s.airtime_pct + '% air)' : '')],
+      [t('cd_traffic_lbl'), staTraffic(s) + ' (' + staRate(s) + ')'],
       [t('th_connected'), fmtDur(s.connected_sec)],
       [t('cd_ids_lbl'), knownList.length ? t(isUnknown ? 'cd_ids_unknown' : 'cd_ids_known') : 'OFF']
     ];
-    rows.forEach(function (rw) {
+    rows.filter(Boolean).forEach(function (rw) {
       var box = ce('div');
       box.appendChild(ce('div', 'detail-lbl', rw[0]));
       box.appendChild(ce('div', 'mono', rw[1]));
@@ -1402,11 +1413,11 @@
         [
           [t('cd_hw_phy'), det.phy_mode || '-'],
           [t('cd_hw_nss'), (det.nss || 1) + 'x' + (det.nss || 1) + ' • ' + (det.cbw_mhz || 20) + ' MHz'],
-          [t('cd_hw_160'), t(det.he_160_capable ? 'yes' : 'no') + (det.he_widths ? ' (' + det.he_widths + ')' : '')],
+          [cap('he160') ? t('cd_hw_160') : '', t(det.he_160_capable ? 'yes' : 'no') + (det.he_widths ? ' (' + det.he_widths + ')' : '')],
           [t('cd_hw_auth'), det.key_mgmt || '-'],
           [t('cd_hw_rates'), (det.dl_rate_mbps || 0) + ' / ' + (det.ul_rate_mbps || 0) + ' Mbps'],
           [t('cd_hw_retrans'), (det.retrans_count || 0) + ' / ' + (det.failed_retrans || 0)]
-        ].forEach(function (rw) {
+        ].filter(function (rw) { return rw[0]; }).forEach(function (rw) {
           var box = ce('div');
           box.appendChild(ce('div', 'detail-lbl', rw[0]));
           box.appendChild(ce('div', 'mono', rw[1]));
@@ -1506,12 +1517,13 @@
       var c = ce('article', 'card');
       var gr = calcRadioGrade(r);
       var rh = ce('div', 'rf-grade-row');
-      rh.appendChild(ce('h2', '', t('radio_title', { band: r.band, ifname: r.ifname })));
-      rh.appendChild(ce('span', 'badge ' + gr.cls, t('rf_grade_lbl', { g: gr.grade, s: gr.score })));
+      rh.appendChild(ce('h2', '', t('radio_title', { band: r.band, ifname: r.dev || r.ifname })));
+      // No grade without a measurement: noise, channel load and probe counters can all be missing (6.12)
+      if (r.noise_dbm != null || r.channel_util_pct != null) rh.appendChild(ce('span', 'badge ' + gr.cls, t('rf_grade_lbl', { g: gr.grade, s: gr.score })));
       c.appendChild(rh);
       c.appendChild(ce('div', '', 'SSID: ' + (r.ssid || '-')));
       var rcfg = d.radio_config && d.radio_config[r.band === '5 GHz' ? '5g' : '24g'];
-      var txDisp = rcfg
+      var txDisp = !cap('tx_scale') ? (r.txpower != null ? r.txpower + ' dBm' : '-') : rcfg
         ? (txDbmToPct(rcfg.txpower, rcfg.min_txpower, rcfg.max_txpower) + '% (' + rcfg.txpower + ' dBm)')
         : (r.txpower + ' dBm');
       c.appendChild(ce('div', 'muted mono', t('th_channel') + ' ' + r.channel + ' (' + r.freq + ' MHz) • ' + r.width + ' • TX: ' + txDisp));
@@ -1593,7 +1605,7 @@
           document.activeElement !== $('wtune-frag') && document.activeElement !== $('wtune-inact') &&
           document.activeElement !== $('wtune-wmm') && document.activeElement !== $('wtune-uapsd') &&
           document.activeElement !== $('wtune-pre')) {
-        $('wtune-dtim').value = (wt.dtim_5g >= 3) ? '3' : '1';
+        $('wtune-dtim').value = String(Math.max(1, Math.min(3, wt.dtim_5g || 1)));
         $('wtune-bss').checked = !!(wt.bss_24g || wt.bss_5g);
         if ($('wtune-beacon')) $('wtune-beacon').value = String(wt.beacon_int || 100);
         if ($('wtune-rts')) $('wtune-rts').value = String(wt.rts_threshold || 2347);
@@ -1925,10 +1937,10 @@
       var staMap = {}; ((state.lastData && state.lastData.stations) || []).forEach(function (s) { staMap[String(s.mac || '').toLowerCase()] = s; });
       sum.appendChild(ce('span', 'badge', t('he_sum_tot', { n: sm.total || 0 })));
       sum.appendChild(ce('span', 'badge badge-neutral', t('he_sum_he', { n: sm.wifi6 || 0 })));
-      sum.appendChild(ce('span', 'badge ' + ((sm.he160 || 0) > 0 ? 'badge-neutral' : ''), t('he_sum_160', { n: sm.he160 || 0 })));
+      if (cap('he160')) sum.appendChild(ce('span', 'badge ' + ((sm.he160 || 0) > 0 ? 'badge-neutral' : ''), t('he_sum_160', { n: sm.he160 || 0 })));
       sum.appendChild(ce('span', 'badge', t('he_sum_wpa3', { n: sm.wpa3 || 0 })));
       if (rec) {
-        if ((sm.total || 0) > 0) {
+        if (cap('he160') && (sm.total || 0) > 0) {
           rec.className = 'banner ' + (sm.recommend_160 ? 'banner-ok' : 'banner-warn') + ' mb-10';
           rec.textContent = t(sm.recommend_160 ? 'he_rec_160' : 'he_rec_80', { h5: sm.he160_5g || 0, t5: sm.total_5g || 0 });
           rec.hidden = false;
@@ -1950,7 +1962,7 @@
         var td160 = ce('td'); td160.dataset.label = t('cd_hw_160');
         td160.appendChild(ce('span', 'badge ' + (c.he_160_capable ? 'badge-neutral' : ''), t(c.he_160_capable ? 'yes' : 'no')));
         var tdAuth = ce('td', 'mono', (c.key_mgmt || '-') + (c.dl_rate_mbps ? ' • ' + c.dl_rate_mbps + ' Mbps' : '')); tdAuth.dataset.label = t('cd_hw_auth');
-        tr.appendChild(tdN); tr.appendChild(tdB); tr.appendChild(tdP); tr.appendChild(tdC); tr.appendChild(td160); tr.appendChild(tdAuth);
+        tr.appendChild(tdN); tr.appendChild(tdB); tr.appendChild(tdP); tr.appendChild(tdC); if (cap('he160')) tr.appendChild(td160); tr.appendChild(tdAuth);
         tb.appendChild(tr);
       });
     }).catch(function () {
@@ -2123,27 +2135,28 @@
     callApi('getRadioAdvanced', {}).then(function (res) {
       if (!res || !res.ok || !res.radios) return;
       clearEl(grid);
-      [['5g', '5 GHz (wlan2.1)'], ['24g', '2.4 GHz (wlan0.1)']].forEach(function (pair) {
+      [['5g', '5 GHz'], ['24g', '2.4 GHz']].forEach(function (pair) {
         var r = res.radios[pair[0]];
         if (!r) return;
         var card = ce('div', 'wav-sub-card');
         card.appendChild(ce('div', 'badge ' + (r.dfs_chan ? 'badge-warn' : 'badge-neutral'), pair[1] + ' • Ch ' + (r.channel || 0) + ' (' + (r.bw_mhz || 20) + ' MHz)'));
         var dg = ce('div', 'detail-grid mt-8');
         [
-          [t('wav_noise'), (r.noise_dbm != null ? r.noise_dbm : -95) + ' dBm'],
-          [t('wav_bss_load'), (r.bss_load_pct != null ? r.bss_load_pct : 0) + '%'],
+          [t('wav_noise'), r.noise_dbm != null ? r.noise_dbm + ' dBm' : null],
+          [t('wav_bss_load'), r.bss_load_pct != null ? r.bss_load_pct + '%' : null],
           [t('wav_antennas'), (r.tx_ant || 2) + 'T' + (r.rx_ant || 2) + 'R'],
-          [t('wav_agg_pkts'), String(r.vap_agg_pkts || 0)],
-          [t('wav_ack_fail'), String(r.vap_ack_fail || 0)],
-          [t('wav_failsafe'), String(r.failsafe_chan || 'UNSPECIFIED')],
+          [t('wav_agg_pkts'), r.vap_agg_pkts != null ? String(r.vap_agg_pkts) : null],
+          [t('wav_ack_fail'), r.vap_ack_fail != null ? String(r.vap_ack_fail) : null],
+          [t('wav_failsafe'), r.failsafe_chan || null],
           [t('wav_dfs'), (r.dfs_radar_events && r.dfs_radar_events.length) ? r.dfs_radar_events.join('; ') : '0']
-        ].forEach(function (rw) {
+        ].filter(function (rw) { return rw[1] != null; }).forEach(function (rw) {
           var box = ce('div');
           box.appendChild(ce('div', 'detail-lbl', rw[0]));
           box.appendChild(ce('div', 'mono', rw[1]));
           dg.appendChild(box);
         });
         card.appendChild(dg);
+        if (r.noise_dbm == null) card.appendChild(ce('p', 'muted', t('wav_no_survey')));
         grid.appendChild(card);
       });
     }).catch(function () {});
@@ -2163,12 +2176,12 @@
     var d = state.lastData; if (!d) return null;
     var r5 = null, r2 = null;
     (d.radios || []).forEach(function (r) { if (r.band === '5 GHz') r5 = r; else r2 = r; });
-    var stas = d.stations || [], c5 = 0, c2 = 0, sigSum = 0, sigCnt = 0, snrSum = 0, snrCnt = 0, retSum = 0;
+    var stas = d.stations || [], c5 = 0, c2 = 0, sigSum = 0, sigCnt = 0, snrSum = 0, snrCnt = 0, retSum = null;
     stas.forEach(function (s) {
       if (s.band === '5 GHz') c5++; else c2++;
       if (s.signal != null && s.signal > -128) { sigSum += s.signal; sigCnt++; }
       if (s.snr_db != null && s.snr_db > 0) { snrSum += s.snr_db; snrCnt++; }
-      retSum += (s.tx_retries || 0);
+      if (s.tx_retries != null) retSum = (retSum || 0) + s.tx_retries;
     });
     var fmtR = function (r) { return r ? ('Ch ' + r.channel + ' / ' + r.width + (r.noise_dbm != null ? ' (' + r.noise_dbm + ' dBm)' : '')) : '-'; };
     return {
@@ -2204,10 +2217,10 @@
       [t('ab_r24g'), a.r2 || '-', b.r2 || '-', '-'],
       [t('ab_clients'), (a.c5 != null ? (a.c5 + ' / ' + a.c2) : '-'), (b.c5 != null ? (b.c5 + ' / ' + b.c2) : '-'), '-'],
       [t('ab_avg_rssi'), a.avgRssi != null ? (a.avgRssi + ' dBm') : '-', b.avgRssi != null ? (b.avgRssi + ' dBm') : '-', diffNum(a.avgRssi, b.avgRssi, 'dB')],
-      [t('ab_avg_snr'), a.avgSnr != null ? (a.avgSnr + ' dB') : '-', b.avgSnr != null ? (b.avgSnr + ' dB') : '-', diffNum(a.avgSnr, b.avgSnr, 'dB')],
-      [t('ab_retries'), a.retries != null ? String(a.retries) : '-', b.retries != null ? String(b.retries) : '-', diffNum(a.retries, b.retries, '')],
+      !cap('air_stats') ? null : [t('ab_avg_snr'), a.avgSnr != null ? (a.avgSnr + ' dB') : '-', b.avgSnr != null ? (b.avgSnr + ' dB') : '-', diffNum(a.avgSnr, b.avgSnr, 'dB')],
+      !cap('air_stats') ? null : [t('ab_retries'), a.retries != null ? String(a.retries) : '-', b.retries != null ? String(b.retries) : '-', diffNum(a.retries, b.retries, '')],
       [t('ab_temp'), a.temp != null ? (a.temp + ' °C') : '-', b.temp != null ? (b.temp + ' °C') : '-', diffNum(a.temp, b.temp, '°C')]
-    ].forEach(function (row) {
+    ].filter(Boolean).forEach(function (row) {
       var tr = ce('tr');
       [[t('ab_metric'), row[0]], [t('ab_snap_a'), row[1]], [t('ab_snap_b'), row[2]], [t('ab_delta'), row[3]]].forEach(function (cell, idx) {
         var td = ce('td', idx > 0 ? 'mono' : '', cell[1]); td.dataset.label = cell[0]; tr.appendChild(td);
@@ -2324,7 +2337,8 @@
     var itb = $('inv-tbody'); clearEl(itb);
     var keys = ['thermal_guard', 'temp_ok', 'ppa_lan', 'ppa_wan', 'watchdog', 'steerd', 'mem_ok', 'overlay_ok', 'ucloud_stopped', 'cron_clean'];
     var ch = hl.checks || {};
-    if (!cap('ppa')) keys = keys.filter(function (k) { return k !== 'ppa_lan' && k !== 'ppa_wan' && k !== 'ucloud_stopped'; });
+    if (d.steering && !d.steering.enable) keys = keys.filter(function (k) { return k !== 'steerd'; });   // off by choice: nothing to check
+    if (!cap('ppa')) keys = keys.filter(function (k) { return k !== 'ppa_lan' && k !== 'ppa_wan' && k !== 'ucloud_stopped' && k !== 'cron_clean'; });
     keys.forEach(function (k) {
       var tr = ce('tr');
       var td1 = ce('td', '', t('inv_' + k)); td1.dataset.label = t('th_invariant');
@@ -2574,7 +2588,7 @@
     if (hb) {
       clearEl(hb);
       var st = r.gswip_storm || {}, q = r.gswip_qos || {}, eip = r.crypto_eip97 || {};
-      hb.appendChild(ce('span', 'badge ' + (eip.loaded ? 'badge-neutral' : ''), 'EIP-97 IPSec: ' + (eip.loaded ? 'Ready' : 'Off') + ' (IRQ: ' + (eip.irq_total || 0) + ')'));
+      if (cap('ppa')) hb.appendChild(ce('span', 'badge ' + (eip.loaded ? 'badge-neutral' : ''), 'EIP-97 IPSec: ' + (eip.loaded ? 'Ready' : 'Off') + ' (IRQ: ' + (eip.irq_total || 0) + ')'));
       if (cap('ppa')) hb.appendChild(ce('span', 'badge', 'GSWIP QoS Mode: ' + (q.class_mode || 0) + ' / Class: ' + (q.traffic_class || 0)));
       hb.appendChild(ce('span', 'badge ' + (st.broadcast ? 'badge-neutral' : ''), t('storm_bc') + ': ' + t(st.broadcast ? 'enabled' : 'disabled')));
       hb.appendChild(ce('span', 'badge ' + (st.multicast ? 'badge-neutral' : ''), t('storm_mc') + ': ' + t(st.multicast ? 'enabled' : 'disabled')));
@@ -2745,7 +2759,7 @@
       ['tune_scan', sec.bg_scan_off],
       ['tune_ecdsa', sec.tls_key_type === 'ec'],
       ['tune_sysctl', sec.sysctl_hardened]
-    ].forEach(function (it) {
+    ].filter(function (it) { return cap('ppa') || (it[0] !== 'tune_reboot' && it[0] !== 'tune_scan'); }).forEach(function (it) {
       tb.appendChild(ce('span', 'badge ' + (it[1] ? 'badge-ok' : 'badge-warn'), t(it[0]) + ': ' + (it[1] ? 'ON' : 'OFF')));
     });
 
@@ -2869,7 +2883,7 @@
     $('wt-bar').style.width = Math.max(0, Math.min(100, Math.round((sig + 95) * 2))) + '%';
     var rf = cur._rf || calcRfHealth(cur, Date.now());
     var scEl = $('wt-score'); scEl.className = 'badge ' + rf.cls; scEl.textContent = t('rf_score_lbl', { s: rf.score });
-    $('wt-snr').textContent = 'SNR: ' + (cur.snr_db || 0) + ' dB';
+    $('wt-snr').textContent = cur.snr_db > 0 ? 'SNR: ' + cur.snr_db + ' dB' : '';
     $('wt-phy').textContent = (cur.tx_mbps > 0 ? cur.tx_mbps + ' Mbps' : (cur.tx_bitrate || '-'));
     $('wt-band').textContent = (cur.band || '-') + (cur.ip ? ' • ' + cur.ip : '');
     stEl.textContent = t('wt_stats_fmt', { min: minV, avg: avgV, max: maxV, n: state.wtHist.length });
@@ -3058,7 +3072,7 @@
     else if (d.thermal && d.thermal.temp_c >= 90) msg = t('alt_temp_high_w', { temp: d.thermal.temp_c, lim: (d.thermal.low_c || 95) });
     if (msg && !state.alertSeen[msg]) {
       state.alertSeen[msg] = true;
-      try { new Notification("Morgeek's i29 Pro", { body: msg }); } catch (e) {}
+      try { new Notification('i29 Pro', { body: msg }); } catch (e) {}
     }
   }
 
@@ -4570,7 +4584,7 @@
       if (r5) {
         var pct5 = txDbmToPct(r5.txpower, r5.min_txpower, r5.max_txpower);
         ws.appendChild(ce('span', 'badge', t('ch_short') + ' ' + r5.channel + ' (' + r5.htmode + ')'));
-        ws.appendChild(ce('span', 'badge badge-ok', 'TX: ' + pct5 + '% (' + r5.txpower + ' dBm)'));
+        ws.appendChild(ce('span', 'badge badge-ok', 'TX: ' + (cap('tx_scale') ? pct5 + '% (' + r5.txpower + ' dBm)' : r5.txpower + ' dBm')));
       }
       if (!ws.children.length) ws.appendChild(ce('span', 'muted', '-'));
     }
@@ -4582,9 +4596,9 @@
       [
         [t('wiz_sec_https'), !!(sec.https_enabled && sec.redirect_https)],
         [t('wiz_sec_guard'), true],
-        [t('wiz_sec_cron'), sec.cron_clean !== false],
+        [cap('ppa') ? t('wiz_sec_cron') : '', sec.cron_clean !== false],
         [t('wiz_sec_tok'), !!sec.metrics_token_active]
-      ].forEach(function (row) {
+      ].filter(function (row) { return row[0]; }).forEach(function (row) {
         var item = ce('div', 'wiz-check-item');
         item.appendChild(ce('span', '', row[0]));
         item.appendChild(ce('span', 'badge ' + (row[1] ? 'badge-ok' : 'badge-warn'), row[1] ? t('wiz_sec_active') : 'OFF'));
@@ -4809,7 +4823,7 @@
         findings.push({ cls: 'diag-bad-item', ttl: t('rf_diag_ppa_ttl', { hw: hwPct }), desc: t('rf_diag_ppa_desc'), tab: 'network', btn: t('tab_network') });
       }
       var minMhz = (hw.cpufreq && hw.cpufreq.min_mhz) || sys.cpu_min_mhz || 600;
-      if (minMhz <= 200) {
+      if (hw.cpufreq && hw.cpufreq.profile ? hw.cpufreq.profile === 'eco' : minMhz <= 200) {
         findings.push({ cls: 'diag-warn-item', ttl: t('rf_diag_cpu_ttl', { mhz: sys.cpu_freq_mhz || minMhz }), desc: t('rf_diag_cpu_desc'), tab: 'system', btn: t('rf_diag_go_sys') });
       }
       if (png.wan_ok && (png.wan_rtt_ms > 50 || png.wan_jitter_ms > 15)) {

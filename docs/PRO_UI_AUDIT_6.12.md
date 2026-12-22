@@ -92,6 +92,30 @@ Read on 2026-12-22, after the RTS cut: hostapd at the image's commit (`ca266cc24
 | WMM queues | `set_txq_params` | Not fatal, the driver sends its own values |
 | Client limit, hidden name, several passphrases, WPA3, 802.11v, U-APSD, DTIM, beacon interval | nothing needed | hostapd or `start_ap` does it |
 
+## Texts and displayed values, second reading (2026-12-22)
+
+Every page was read again, desktop and phone width, next to what the i29 really answered (image of PR 93, reads only). Fixes proven by the tests and the demo only: **not on the i29 yet**, they come with the next image.
+
+| Shown before | Fact on the i29 | Now on 6.12 |
+|---|---|---|
+| Names and texts of the stock system: PPA, EIP-97, GSWIP, `limitTemperature.sh`, `ap_watchdog.sh`, ucloud, three temperature sensors, "Morgeek's i29 Pro", "OpenWrt Pro" | None of it exists in the image | 53 texts of their own (`_ow` keys, 4 languages), the rest hidden; the project is "i29 Pro" |
+| Noise -95 dBm, channel load 0 %, SNR | The driver has no survey: invented values | Left out, and the page says that the driver does not measure them |
+| Bytes received from a client, retries, failures | 269 bytes for 17,861 packets; retries and failures 0 for every client | Left out of `/pro/`, `i29prod` and `/metrics` |
+| "Radio temperature", guard at 105 °C | The radio sensors answer "Not supported"; `i29-thermal` acts on the processor, at 115 °C | "Chip temperature", 115 °C |
+| DNS `192.168.1.2' '192.168.1.3`, firewall networks `wan' 'wan6` | Two values in a UCI list | Read as a list; saving the form no longer sends the quotes |
+| 64 devices per network | The driver stops at 32 | 32; the form was refused by the browser before |
+| DTIM 2 shown as 1 | 2 is OpenWrt's default; saving the card changed it to 1 | 1, 2 and 3 |
+| "Eco floor" warning with no profile chosen | The clock may go down to 150 MHz in the default setting too | Only with the Eco profile |
+| "Kernel not hardened" | `rp_filter` is off, as OpenWrt leaves it, and the i29 is no router | Judged on SYN cookies |
+| Band steering in orange, or "OK", while switched off | Off by choice | Not listed |
+| Update check, 160 MHz audit of the clients, power presets of the wizard, Wi-Fi client bridge | The published release is the stock image; nl80211 does not tell a client's 160 MHz ability; one power control is enough; client mode never proven, and a client cannot join `br-lan` without WDS | Hidden, and the client bridge is refused |
+
+The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
+
+**Offered, but never tried on the i29:** channels 52 to 140, 160 MHz and the country (the page says so for these three); network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet with a second access point, the button, the automatic NAS backup from end to end. See the plan below.
+
+**To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
+
 ## Known limits, not fixed here
 
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
