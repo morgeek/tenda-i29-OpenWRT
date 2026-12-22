@@ -94,7 +94,7 @@ Read on 2026-12-22, after the RTS cut: hostapd at the image's commit (`ca266cc24
 
 ## Texts and displayed values, second reading (2026-12-22)
 
-Every page was read again, desktop and phone width, next to what the i29 really answered (image of PR 93, reads only). Fixes proven by the tests and the demo only: **not on the i29 yet**, they come with the next image.
+Every page was read again, desktop and phone width, next to what the i29 really answered (image of PR 93, reads only). Fixes proven by the tests and the demo; the values were read again on the i29 with the image of PR 96, the page itself has not been looked at there.
 
 | Shown before | Fact on the i29 | Now on 6.12 |
 |---|---|---|
@@ -112,7 +112,7 @@ Every page was read again, desktop and phone width, next to what the i29 really 
 
 The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
 
-**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet, 802.11k neighbours, MAC filter, Wi-Fi tuning, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)): their note can go with the next change of the page. Name, passphrases, guests and steering keep it until a device has used them.
+**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, fleet, 802.11k neighbours, MAC filter, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)) and no longer carry the note. Name, passphrases, guests and steering keep it until a device has used them.
 
 **To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
 
@@ -254,6 +254,8 @@ Afterwards: configuration files, names, channels, widths, power and bridge as be
 **Open.** 15 stations before and after on 2.4 GHz; on 5 GHz 7 before, 2 at the end and still 2 eight minutes later. 5 GHz is not deaf: about 281,000 packets received in five minutes. The missing devices did not all show up on 2.4 GHz, and where they went is not known. About ten minutes after the run the maintainer's phone was back on 5 GHz, so the band takes clients again.
 
 The script started to put everything back while the guard was still finishing its own rollback (7 s apart). The end state is right; the script now waits.
+
+**Image `6cdeea5` (PR 96, with this page), read on 2026-12-22 at 20:47 UTC, three minutes after its start, nothing changed: 0 failures.** `pro_ui_check.sh read` at `6c55b2f`; `i29pro` is the one of git, nothing over it in the overlay. The corrected values are right on the router: no received bytes, retries or failures for any of the 16 stations, in `i29pro`, `i29prod` and the metrics file; guard limits 110 and 115 °C, processor temperature only; DNS and firewall lists without quotes; 32 devices on both bands; "hardened"; no invented noise or load; automatic channel, 160 MHz audit, update check and client bridge off. Not proven: what a browser shows, and stability (three minutes).
 
 ### A. No interruption
 
