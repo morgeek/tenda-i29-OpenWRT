@@ -75,13 +75,6 @@ The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH
 - *Seen on the way:* a run whose first complaint is `handle_edge_irq` under `cpu_detect` does not count. It is a false alarm of the emulator's first moments (KASAN with five levels of page tables), and it switches KASAN
   and lockdep off for the rest of the run. `-cpu max,la57=off` removes it: done in T112 and T101.
 
-**A8. A client that the firmware refuses is announced as connected.** *(read)*
-`wave600_sta.c:425`: the answer to `STA_ADD` holds a status, which goes to a debug line and nowhere else. The device then believes it is connected and gets no traffic.
-- *Reproduce:* fake firmware, answer `STA_ADD` with a status other than 0.
-- *Fix:* undo the client as the same function does when its table is full (lines 384-412), and return an error to `hostapd`.
-- *Careful:* the driver looks at byte 3 of the answer, which is where the AX50 has it. The i29's message has it at byte 124, after the end of what the driver keeps (`wave600_gen6b.c:118`). Read first in the firmware which
-  byte it writes: with the wrong one, every client would be refused.
-
 **A9. Group frames and the queue of 32 do not go together.** *(read; the effect is deduced)*
 A group frame (ARP, mDNS…) is copied once per client, always from the start of the table (`wave600_dma.c:1204`). All the copies enter one queue, which both bands share and which holds 32 frames; above that the chip
 drops them, and no Linux counter shows it. With 20 clients, two group frames in a row are enough, and **the same devices lose each time**: those that joined last.
@@ -121,10 +114,13 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 
 ### Minor
 
+A8 stood among the serious ones in the first version of this page. Reading the firmware settled it.
+
 All *read*, unless noted.
 
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|
+| A8 | `wave600_sta.c:425` | The answer to `STA_ADD` holds a status that the driver does not test. **Without effect on the i29:** its firmware 6.1.1.72 never refuses a client there. It writes 0 at byte 124, and 2 at byte 3 only for a wrong kind of WDS client, which we never ask for (*read in the firmware*). When it has no room left, the refusal comes one step before, from `REQUEST_SID` (34 at byte 8), and that one is obeyed | With W8: test byte 3, as Intel's driver does, and undo the client |
 | A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | None yet: `hostapd` sees the error of the start, but nothing starts it again |
 | A22 | `wave600_pci.c:346` | Removing the module when the firmware is dead can use freed memory: the recovery is stopped before the last requests. Simulated: the kernel stops (page fault) after `rmmod`. Never done on the router | Patch `0026` (T112): no recovery can start once the removal has begun |
 | A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit |
@@ -170,7 +166,7 @@ All *read*, unless noted.
 | **`0019` + `0020`**, other requests in a wrong state? | None found among those the driver sends today. The temperature request (`0025`) is served whatever the radios do. The statistics request needs a network on the air: Intel's driver checks it first | Read in the firmware and in Intel's source |
 | **D1**, cost of the copies | With 30 clients, one group frame fills the queue (A9). The limit of 100 per second drops what lies above, except what networks need to work: a video stream in multicast (about 360 frames per second at 4 Mb/s) would lose most of it | Read, calculated |
 | **D12**, another difference with Tenda's system? | None found in the way the socket is started: the PHY's firmware is the same file, byte for byte (SHA-256 `d8269703…`), written to the same registers in the same order. Not the energy saving of Ethernet either: our switch driver turns it off at each start of a port. Tenda's PHY driver writes nothing more than the lights, the interrupt mask and the "multi-port" bit of PR 96. That one was tried on the i29 meanwhile: **two more drops in 40 minutes**. What is left is the line itself; `phy_line` (`agent/T115-line-quality`) reads its quality and which side loses the signal first, without cutting anything | Read in Tenda's module and kernel; measured (`agent/T69-live-findings-2026-12-21`, hardware log §31) |
-| **D13**, what else differs? | Beam forming: ours turns it off on both bands and announces nothing, Intel's announces it. The answer to `STA_ADD` is ignored (A8). Neither is proven to be the cause | Read |
+| **D13**, what else differs? | Beam forming: ours turns it off on both bands and announces nothing, Intel's announces it. Not proven to be the cause | Read |
 | **150 Mb/s** from the cable to Wi-Fi | Not the CPU, under 40 % busy. The queue of 32 shared by both bands was the first suspect, but two downloads showed next to no frame missing. One doubt is left: the maker's public source does not say whether the counter used there rises before or after a drop. The file `queues` (patch `0007`) reads the drops themselves. `agent/T111-wifi-local-download` holds the readings that settle it | Measured (`agent/T69-live-findings-2026-12-21`, hardware log §30.7 and §30.10), read |
 | **Hot radio**, can the firmware tell? | **Yes.** One sensor for the chip, the one Tenda's `limitTemperature.sh` reads, with a message that needs no radio on. With `0025`, `i29-thermal` works as it is, with Tenda's limits (110 and 105 °C) | Read in the firmware, simulated |
 | **Country, radar, 160 MHz**, what to refuse? | Until W7: changing the country while a network is on the air, and channels 52 to 140. See also A26 and A27 | Read |

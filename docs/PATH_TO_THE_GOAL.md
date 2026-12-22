@@ -61,7 +61,7 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 | W5 | P1 | Several networks per radio (main + guest, then up to 8) on the real chip: DHCP, isolation, group frames, reload, recovery | i29: a second network on 5 GHz is on the air (PR 74), no device joined it; 3 networks simulated | Router |
 | W6 | P1 | Guest and IoT isolation: not isolated without a VLAN, nor from one band to the other. Fix or state it in `/pro/`, then verify | Read | Agents, router |
 | W7 | P1 | Country, channel and radar changes: T82/T60, patch number `0016`. Covers CSA, channels 52-140, 160 MHz, a country change on a running AP (can assert the firmware) | None | Hardware agent, router |
-| W8 | P1 | More than 32 clients per band (Tenda: 127): T84/T57, patch number `0017`; or accept a lower limit. First the queue of 32 frames that every group frame fills (audit A9) and the refused clients (audit A8). [Plan for 64](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients) | Read | Hardware agent, maintainer |
+| W8 | P1 | More than 32 clients per band (Tenda: 127): T84/T57, patch number `0017`; or accept a lower limit. First the queue of 32 frames that every group frame fills (audit A9). [Plan for 64](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients) | Read | Hardware agent, maintainer |
 | W9 | P1 | End of D1: SSDP, a printed page, DHCP renewal, a numbered UDP stream through `0013`, the group limit | i29 for ARP and mDNS | Router |
 | W10 | P1 | WPA2/WPA3: counts of association, PMF, rekey and reconnection on the installed image (R6) | i29, not counted | Router |
 | W11 | P2 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS (T61) | CI | Agents, router |
@@ -169,7 +169,7 @@ The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_20
 |---|---|---|---|---|
 | A3 | P1 | Nobody is told that a Wi-Fi band is down. **Solved in code:** `agent/T113-wifi-band-alert` (guard, `i29prod`, so `/pro/` and Home Assistant). Left: the same alert in the `/pro/` plugin, `i29pro:2783`; an image, then switch a network off with `ip link set phy0-ap1 down` and wait 10 minutes | Simulated, with OpenWrt's own programs | Agents (`/pro/`), router |
 | A6 | P1 | `i29-thermal` stops when the Wi-Fi driver does not answer. **Solved in code:** `agent/T114-heat-guard-never-waits`. Left: a thermal zone in the kernel | Simulated | Agents |
-| A8 | P1 | A client that the firmware refuses is announced as connected | Read | Hardware agent |
+| A8 | P2 | Test the status of `STA_ADD`, as Intel's driver does, with W8. No effect today: the i29's firmware never refuses a client at that step | Read in the firmware | Hardware agent |
 | A9 | P1 | Group frames: one copy per client in a queue of 32 shared by both bands. The last clients lose theirs, always the same ones. Read the losses (S1) during a burst of mDNS | Read, effect deduced | Router, then hardware agent |
 | A10 | P1 | Plan the move from Linux 6.12.112 to 6.12.122 or later: first a CI test in place of K7 | Read | Agents, after the stability trials |
 | A11 | P1 | Rescue system: dropbear 2026.95 | Read | Agents (workflow: lead) |
