@@ -2,9 +2,10 @@
 
 > **Superseded: do not install this image again.** It was installed on 2026-12-22 at 02:53 (Paris). After the first `APP_FATAL`, `0013` left the Wi-Fi without
 > traffic until a restart (hardware log, section 27, on branch `agent/T69-live-findings-2026-12-21`). PR 72 was closed without merging. The image that replaces it is `c234dd0`
-> ([PR 78](https://github.com/morgeek/tenda-i29-OpenWRT/pull/78)), with `0013` corrected, not yet tried on the i29 when this was written.
+> ([PR 78](https://github.com/morgeek/tenda-i29-OpenWRT/pull/78)), with `0013` corrected, installed the same morning.
 >
-> The simulated driver test had passed: its DMA functions are stubs, so it cannot see this kind of fault.
+> The simulated driver test had passed: its DMA functions were stubs then. PR 69 put the real channel functions in, with a check
+> of the channel after a crash.
 
 One image with the open Wi-Fi and MQTT fixes, built to be tried on the bench i29. The rest of this page is the record made **before** the
 installation: what the image holds and what was checked.
