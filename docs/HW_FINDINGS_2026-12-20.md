@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-29 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-30 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -717,3 +717,41 @@ Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 samp
 - **Tenda's record is not comparable.** No unexplained drop in about 23 h up to 2026-12-18 19:32 (`carrier_changes` 3, all at boot), but at 100 Mb/s because of the old cable. No long record at 1 Gb/s.
 - **Next:** an image with the Lantiq PHY driver and a way to read EEE and the PHY registers. Another port of the switch is still worth a try: nothing was seen on the switch by the owner.
 
+### 30.7 Local paths measured one by one, without the Internet (19:25 to 19:42 local)
+
+Image `d3a1ee2`, RPS 0/e/e (Wi-Fi interfaces: `4`), CPU at 800 MHz. Read with `path_load.sh` (branch `agent/hardware-use-6.12`) for 14 to 18 s inside each transfer. Rates are those of the i29's interfaces. NAS on the LAN0 side at 1 Gb/s (its own link not read),
+Mac on LAN1 at 1 Gb/s, phone on 5 GHz, 80 MHz, -36 dBm. HTTP over TCP, not iperf3.
+
+| Path | Streams | Mb/s | cpu0 | cpu1 | cpu2 | cpu3 | missing in the queues |
+|---|---|---|---|---|---|---|---|
+| LAN0 to LAN1 | 1 | 328 | 93 % | 32 % | 4 % | 39 % | 79 |
+| LAN0 to LAN1 | 4 | 322 | 100 % | 61 % | 31 % | 2 % | -11 |
+| LAN0 to LAN1, second pass | 1 | 353 | 93 % | 8 % | 64 % | 4 % | 61 |
+| LAN0 to LAN1, second pass | 4 | 311 | 99 % | 51 % | 48 % | 40 % | 86 |
+| LAN1 to Wi-Fi | 4 | 156 | 39 % | 13 % | 6 % | 8 % | -6 |
+| Wi-Fi to LAN1 | 4 | 317 | 77 % | 10 % | 42 % | 7 % | 4 |
+| LAN0 to Wi-Fi | 4 | 149 | 36 % | 18 % | 7 % | 9 % | 21 |
+
+- **LAN0 to LAN1: `cpu0` is the limit**, with one stream as with four; the other cores have room left. RPS already moves the later part of the work to cpu1-3. What stays on cpu0 is the single receive queue of `eth0`.
+- **Towards Wi-Fi: another limit, near 150 Mb/s, with cpu0 under 40 %.** Same with both sources (Mac, NAS), no drop counted. Yet Internet downloads on the same phone, 30 min earlier, passed at 270 to 359 Mb/s (§30.5). Not explained: short round trip and bursts, Wi-Fi aggregation, the test page or the phone (battery under 20 %).
+  To repeat with iperf3 before drawing a conclusion.
+- **Wi-Fi to LAN1:** 317 Mb/s, cpu0 at 77 %.
+- One pass only for the Wi-Fi paths. Not measured: LAN1 to LAN0 and Wi-Fi to LAN0 without the Internet (nothing to receive on the LAN0 side), 2.4 GHz, the Mac's adapter without the i29. No setting changed, no Wi-Fi crash.
+
+### 30.8 Four ways to share the forwarding between the cores (20:03 to 20:11 local, runtime only)
+
+Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and `path_load.sh` of `agent/hardware-use-6.12` (`76621d3`), 20 s per case, each series run twice. `now` is measured first and last in each series. cpu0 and cpu1 are two threads of one core (`thread_siblings_list` = `0-1`). Rate out of `lan1`, Mb/s:
+
+| Case | RPS `eth0` / `lan0` / `lan1` | 1 stream | 4 streams | cpu0 | cpu1 |
+|---|---|---|---|---|---|
+| `now` | 0 / e / e | 378, 324, 320, 312 (mean 334) | 346, 298, 317, 310 (mean 318) | 96-100 % | 7-74 % |
+| `c` | 0 / c / c | 381, 385 | 375, 380 | 97-100 % | 2-6 % |
+| **`line`** | **2 / c / c** | **438, 430** | **436, 430** | 95-99 % | 78-82 % |
+| `flow` | e / 0 / 0 | 294, 273 | 397, 424 | 64-100 % | 77-99 % |
+
+- **`line` is the best and the steadiest: 430 to 438 Mb/s, +30 % with one stream and +36 % with four**, against the mean of `now`. cpu2 and cpu3 stay under 70 %; cpu0 is still full.
+- **`c` alone gives about +15 to +19 %** : keeping cpu1 free helps cpu0, its twin. This also explains why `now` varies: it depends on whether the flow lands on cpu1.
+- `flow` is worse than `now` with one stream.
+- **Output queues:** `missing` up to 753 of 930,000 with `line` (753, 294, -440, 227), within -18 to 192 elsewhere. The reading margin is a few hundred, so not settled: to check over a longer run before making it permanent.
+- Masks back to 0/e/e after each case and at the end. No crash, no restart, 20 to 21 MB free.
+- Not measured: the other direction, traffic to and from Wi-Fi with these masks, packets out of order, latency under load.
