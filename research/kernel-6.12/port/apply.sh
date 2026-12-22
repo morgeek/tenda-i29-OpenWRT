@@ -82,6 +82,9 @@ cp "$k/soc/996-i29-grx500-console-clock.patch" "$lantiq/patches-6.12/"
 [ "$(grep -c 'clkdev_add_pmu("16[67]00000.serial", NULL, CGU_ON, CGU_REG_MODULE_0,' "$lantiq/files/arch/mips/lantiq/grx500/sysctrl.c")" = 2 ] \
 	|| fail "grx500/sysctrl.c: not the UART clock registration the console clock patch expects"
 
+# PHY of the two sockets: its own driver instead of the generic one, with Tenda's negotiation setting (D12, a trial)
+cp "$k/soc/997-i29-xway-phy-multi-port.patch" "$lantiq/patches-6.12/"
+
 # SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
 cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
 
