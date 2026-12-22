@@ -1,11 +1,17 @@
 # Trial image of 2026-12-22
 
-One image with the open Wi-Fi and MQTT fixes, built to be tried on the bench i29. This page says what it holds and what was
-checked **before** any installation. The result on the board belongs in the hardware log.
+> **Superseded: do not install this image again.** It was installed on 2026-12-22 at 02:53 (Paris). After the first `APP_FATAL`, `0013` left the Wi-Fi without
+> traffic until a restart (hardware log, section 27, on branch `agent/T69-live-findings-2026-12-21`). PR 72 was closed without merging. The image that replaces it is `c234dd0`
+> ([PR 78](https://github.com/morgeek/tenda-i29-OpenWRT/pull/78)), with `0013` corrected, not yet tried on the i29 when this was written.
+>
+> The simulated driver test had passed: its DMA functions are stubs, so it cannot see this kind of fault.
+
+One image with the open Wi-Fi and MQTT fixes, built to be tried on the bench i29. The rest of this page is the record made **before** the
+installation: what the image holds and what was checked.
 
 | | |
 |---|---|
-| Source | branch `agent/trial-2026-12-22`, commit `349a500` ([PR 72](https://github.com/morgeek/tenda-i29-OpenWRT/pull/72), not to be merged), on `fix/audit-p0` at `c122001` |
+| Source | branch `agent/trial-2026-12-22`, commit `349a500` ([PR 72](https://github.com/morgeek/tenda-i29-OpenWRT/pull/72), closed), on `fix/audit-p0` at `c122001` |
 | Build | [run 50915839565](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50915839565), success; artifact `xrx500-6.12-i29-trim-research`, SHA-256 of the zip `54b1f993267423d53ed3a8c49be035634d0d8a648903e20e66a4a4a389d8c4aa`, kept until 2027-01-20 |
 | Main image | 6,357,263 B, 51.3 % of its area; kernel 1,908,196 B, 91.0 % of 2 MiB |
 
