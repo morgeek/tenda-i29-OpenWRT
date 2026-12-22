@@ -39,6 +39,9 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 | Physical button | OpenWrt's own script restarted the router on any short press | Own script: LEDs, guest Wi-Fi, restart or nothing under 3 s; factory reset from 5 s | sim |
 | Wi-Fi tuning: fragmentation, WMM | OpenWrt ignores these options | Hidden; no longer written | sim, demo; 25.12 in CI |
 | Wi-Fi tuning: RTS threshold | **Cut the Wi-Fi**: the driver has no `set_wiphy_params`, so hostapd refuses to start the band. The page sent 2347 with every save of the tuning card, touched or not | Hidden; never written; a saved value is removed at the next save | cut seen on the i29; fix: sim |
+| 5 GHz and 2.4 GHz channel "Auto (ACS)" | **Would turn the band off**: hostapd's channel choice needs a survey, the driver has no `dump_survey`, and hostapd then disables the interface ("ACS: Failed to get survey data") | Not offered, refused; pick a channel | sources; sim, demo; not tried on the i29 |
+| Channel width on 132, 136 and 140 | 80 or 160 MHz (40 on 140) leaves the European band: hostapd would not start. "Auto" width asked for 80 | Impossible widths not offered, refused; "Auto" takes the widest that fits | sources; sim, demo |
+| Channels 52 to 140, or 160 MHz | 5 GHz is silent for 60 s (600 s around 120 to 128) for the radar check, at least as long as the 60 s guard: from a 5 GHz device the change was always undone | The dialog says how long; the guard waits for the end of the check plus 90 s | sources; sim, demo |
 | Wi-Fi tuning: short preamble | Written on the radio, read on the SSID | Written on the SSID | sim; 25.12 in CI |
 | WPA-Enterprise | Accepted whatever `hostapd` was built with | Offered only if `hostapd -veap` says yes; its options are removed when a passphrase comes back | sim; 25.12 in CI |
 | Router mode, DHCP pool, WAN MAC, port forwarding | The image is an access point. Turning the DHCP pool on would have put a **second DHCP server** on the home network | Hidden and refused | sim, demo |
@@ -76,9 +79,48 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 
 Not changed, and still to be proven on the router: LED on/off/locate and schedule, kick, Wake-on-LAN, iperf3, VLAN, MAC filter, multiple passphrases, HTTPS redirect, SSH keys, root password, 2FA, audit log, webhook, MQTT, NAS backup, backup and restore, configuration diff, logs, kernel log, processes, roaming log, temperatures, firmware check and flash, fleet, NDR, RF scan.
 
+## Settings checked against the driver's missing operations
+
+Read on 2026-12-22, after the RTS cut: hostapd at the image's commit (`ca266cc24d87`), the wave600 driver, netifd and wifi-scripts of 25.12. Nothing below was tried on the i29 for this list.
+
+| Setting | Missing in the driver | Consequence |
+|---|---|---|
+| RTS, fragmentation | `set_wiphy_params` | Fatal in hostapd: never written |
+| Automatic channel | `dump_survey` | Fatal in hostapd: refused |
+| Client isolation, short preamble | `change_bss` | Not fatal, hostapd ignores the error. Isolation still works through Linux: netifd turns `hairpin_mode` off on the SSID's bridge port. It covers one SSID on one band: a 2.4 GHz guest can still reach a 5 GHz guest |
+| MAC filter | `set_mac_acl` | None: hostapd filters by itself |
+| WMM queues | `set_txq_params` | Not fatal, the driver sends its own values |
+| Client limit, hidden name, several passphrases, WPA3, 802.11v, U-APSD, DTIM, beacon interval | nothing needed | hostapd or `start_ap` does it |
+
+## Texts and displayed values, second reading (2026-12-22)
+
+Every page was read again, desktop and phone width, next to what the i29 really answered (image of PR 93, reads only). Fixes proven by the tests and the demo only: **not on the i29 yet**, they come with the next image.
+
+| Shown before | Fact on the i29 | Now on 6.12 |
+|---|---|---|
+| Names and texts of the stock system: PPA, EIP-97, GSWIP, `limitTemperature.sh`, `ap_watchdog.sh`, ucloud, three temperature sensors, "Morgeek's i29 Pro", "OpenWrt Pro" | None of it exists in the image | 53 texts of their own (`_ow` keys, 4 languages), the rest hidden; the project is "i29 Pro" |
+| Noise -95 dBm, channel load 0 %, SNR | The driver has no survey: invented values | Left out, and the page says that the driver does not measure them |
+| Bytes received from a client, retries, failures | 269 bytes for 17,861 packets; retries and failures 0 for every client | Left out of `/pro/`, `i29prod` and `/metrics` |
+| "Radio temperature", guard at 105 °C | The radio sensors answer "Not supported"; `i29-thermal` acts on the processor, at 115 °C | "Chip temperature", 115 °C |
+| DNS `192.168.1.2' '192.168.1.3`, firewall networks `wan' 'wan6` | Two values in a UCI list | Read as a list; saving the form no longer sends the quotes |
+| 64 devices per network | The driver stops at 32 | 32; the form was refused by the browser before |
+| DTIM 2 shown as 1 | 2 is OpenWrt's default; saving the card changed it to 1 | 1, 2 and 3 |
+| "Eco floor" warning with no profile chosen | The clock may go down to 150 MHz in the default setting too | Only with the Eco profile |
+| "Kernel not hardened" | `rp_filter` is off, as OpenWrt leaves it, and the i29 is no router | Judged on SYN cookies |
+| Band steering in orange, or "OK", while switched off | Off by choice | Not listed |
+| Update check, 160 MHz audit of the clients, power presets of the wizard, Wi-Fi client bridge | The published release is the stock image; nl80211 does not tell a client's 160 MHz ability; one power control is enough; client mode never proven, and a client cannot join `br-lan` without WDS | Hidden, and the client bridge is refused |
+
+The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
+
+**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet, 802.11k neighbours, MAC filter, Wi-Fi tuning (its fix), LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below.
+
+**To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
+
 ## Known limits, not fixed here
 
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
+- **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
+- **Radar.** Channels 52 to 140 and 160 MHz have never been tried on the i29.
 - **Country change** with the radios on can crash the Wi-Fi firmware (T60). The control is still offered, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
@@ -163,11 +205,13 @@ So the clock really changes: "eco" rests at 150 MHz, a task that starts there ta
 | Radio tuning | **both bands down for about two minutes**, until the restore. See below |
 | Name, passphrases, client limit, guests, schedule, steering, VLANs | not reached |
 
-Afterwards: every configuration file, name, channel, width and power as before. 18 stations before (12 + 6), 15 two and a half minutes after the restore, all on 2.4 GHz. hostapd reports 5 GHz `ENABLED`, but no client had tried it at 08:11 UTC: open.
+Afterwards: every configuration file, name, channel, width and power as before. 18 stations before (12 + 6), 15 two and a half minutes after the restore, all on 2.4 GHz. hostapd reports 5 GHz `ENABLED` and the Mac hears a 5 GHz network that fits it, but eleven minutes later no client had tried to join and the receive counter had not moved. **Open: 5 GHz may send without receiving.** The likely cause, not proven: netifd and hostapd tore `phy1` down and started it again (08:05:03) while the recovery from the firmware crash was still calibrating that radio (08:05:00 to 08:05:04).
 
 **The tuning card cuts the Wi-Fi.** hostapd logged `Could not set RTS threshold for kernel driver`, then `Interface initialization failed`. The wave600 driver's `cfg80211_ops` has no `set_wiphy_params`; the kernel then answers `EOPNOTSUPP` (`nl80211_set_wiphy()`), and hostapd takes that as fatal for any value. The test asked for 500, but the page adds 2347 to every save, so **any** save of that card on the image `c234dd0` should do the same; the 60 s guard then puts the old configuration back if nobody confirms. A firmware `APP_FATAL` (`line/cause=2302 group=71`) came in the same second, on the third reload in about 9 s; whether the failed start or the close reloads caused it is not known. The next run waits 20 s between two changes.
 
 The settings that were not reached need another run (`pro_ui_wifi.sh rest`), with the fix.
+
+**Image `d3a1ee2` (PR 93), read on 2026-12-22 at 17:05 local, 2 h 44 min after its last start, nothing changed.** `pro_ui_check.sh read`: 28 lines pass, 0 failures. `i29pro` is the one of `3c7e0b3` (md5 `30c630d9…`), with nothing over it in the overlay, so the RTS and CPU profile fixes are in the image. 5 GHz (channel 36, 80 MHz) has 6 clients and 2.4 GHz (channel 11, 20 MHz) has 15; both counters move in both directions. No firmware crash, recovery or kernel warning since that start. The Wi-Fi settings above are still to be tried on it. This image still offers "Auto (ACS)": do not pick it.
 
 ### A. No interruption
 

@@ -745,7 +745,6 @@ end
 function O.caps()
 	if IS_STOCK then return nil end
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
-	local modes = (i5 ~= "" and i5 or i24):match("Supported interface modes:(.-)\n%s*[%a][^\n]*:") or ""
 	return {
 		router_mode  = false,
 		ppa          = false,
@@ -753,12 +752,16 @@ function O.caps()
 		wmm_switch   = false,
 		frag         = false,
 		rts          = false, -- see setWifiTuning
+		acs          = false, -- see O.radio_plan
+		he160        = false, -- nl80211 gives the width in use, not what a client could do
+		air_stats    = false, -- no noise, airtime, SNR nor retries from the wave600 driver
+		updates      = false, -- the published release is the stock 4.9 image
 		tx_scale     = false, -- one power control, the limit card
 		qos_lan      = false,
 		luci         = fs.stat("/www/cgi-bin/luci") ~= nil,
 		snmp         = O.has_cmd("snmpd"),
 		acme         = O.has_cmd("i29acme"),
-		sta_bridge   = O.has_cmd("wpa_supplicant") and modes:find("managed", 1, true) ~= nil,
+		sta_bridge   = false, -- client mode never proven on this driver, and a client cannot join br-lan without WDS
 		radius       = exec_out("sh -c 'hostapd -veap && echo YES'"):find("YES", 1, true) ~= nil,
 		csa_24       = i24:find("channel_switch", 1, true) ~= nil,
 		csa_5        = i5:find("channel_switch", 1, true) ~= nil,
@@ -767,6 +770,27 @@ function O.caps()
 		button_reboot = true,
 		max_clients  = O.MAX_STA
 	}
+end
+
+-- Can the wave600 radio start on this channel and width? Returns nil and the reason, or the width in MHz and the
+-- radar check in seconds: the band is silent for that long (EN 301 893: 60 s, 600 s around channels 120 to 128).
+-- "auto" needs dump_survey, which the driver does not have: hostapd logs "ACS: Failed to get survey data" and
+-- disables the interface. Above channel 128 the block of 80 MHz (and 40 MHz on 140) leaves the European band.
+function O.radio_plan(band, ch, ht)
+	local n = tonumber(ch)
+	if not n then return nil, "This Wi-Fi driver cannot choose a channel by itself: the band would stay off. Pick a channel." end
+	local w = tonumber(tostring(ht):match("(%d+)$"))
+	if band ~= "5g" then return w or 20, 0 end
+	local top = (n == 140 and 20) or (n >= 132 and 40) or 160
+	w = w or math.min(80, top)
+	if w > top then return nil, string.format("Channel %d allows %d MHz at most", n, top) end
+	local base = (n >= 100) and 100 or 36
+	local first = base + math.floor((n - base) / (w / 5)) * (w / 5)
+	local last = first + w / 5 - 4
+	local cac = 0
+	if last >= 52 then cac = 60 end
+	if first <= 128 and last >= 120 then cac = 600 end
+	return w, cac
 end
 
 -- The kernel takes a new scaling_min_freq from a work queue (cpufreq_notifier_min in drivers/cpufreq/cpufreq.c):
@@ -997,7 +1021,8 @@ end
 
 local function unquote(v)
 	if not v then return "" end
-	return (v:gsub("^'(.*)'$", "%1"):gsub('^"(.*)"$', "%1"))
+	-- "uci show" writes a list as 'a' 'b': return "a b"
+	return (v:gsub("^'(.*)'$", "%1"):gsub('^"(.*)"$', "%1"):gsub("' '", " "))
 end
 
 local function read_known_macs()
@@ -2104,13 +2129,14 @@ local function read_stations(radios)
 				v = line:match("^%s*inactive time:%s*(%d+)")
 				if v then st.inactive_ms = tonumber(v) end
 				v = line:match("^%s*rx bytes:%s*(%d+)")
-				if v then st.rx_bytes = tonumber(v) end
+				-- 6.12: the driver gives 269 bytes for 17,861 packets, and 0 for retries and failures of every client
+				if v and IS_STOCK then st.rx_bytes = tonumber(v) end
 				v = line:match("^%s*tx bytes:%s*(%d+)")
 				if v then st.tx_bytes = tonumber(v) end
 				v = line:match("^%s*tx retries:%s*(%d+)")
-				if v then st.tx_retries = tonumber(v) end
+				if v and IS_STOCK then st.tx_retries = tonumber(v) end
 				v = line:match("^%s*tx failed:%s*(%d+)")
-				if v then st.tx_failed = tonumber(v) end
+				if v and IS_STOCK then st.tx_failed = tonumber(v) end
 				v = line:match("^%s*signal:%s*(-?%d+)")
 				if v then st.signal = tonumber(v) end
 				v = line:match("^%s*tx bitrate:%s*([^\r\n]+)")
@@ -2424,7 +2450,8 @@ local function read_security_info()
 		tls_key_type         = tls_kt,
 		https_enabled        = https_on,
 		redirect_https       = redir_https,
-		sysctl_hardened      = (syncookies and rp_filter),
+		-- rp_filter is for a router; the 6.12 image is an access point and OpenWrt leaves it off
+		sysctl_hardened      = syncookies and (rp_filter or not IS_STOCK),
 		rps_enabled          = rps_enabled,
 		sched_reboot_off     = sched_reboot_off,
 		bg_scan_off          = bg_scan_off,
@@ -2558,7 +2585,7 @@ local function read_primary_ssids()
 	-- Strictly non-secret fields; NEVER extract or return option key/password.
 	local u = exec_out("uci show wireless")
 	local function parse_sec(sec)
-		return {
+		local s = {
 			section    = sec,
 			ssid       = unquote(u:match("wireless%." .. sec .. "%.ssid=([^\n]+)")),
 			encryption = enc_for_ui(unquote(u:match("wireless%." .. sec .. "%.encryption=([^\n]+)"))),
@@ -2567,6 +2594,8 @@ local function read_primary_ssids()
 			isolate    = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
 			maxassoc   = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or (IS_STOCK and 64 or O.MAX_STA)
 		}
+		if not IS_STOCK then s.maxassoc = math.min(s.maxassoc, O.MAX_STA) end -- the driver stops there anyway
+		return s
 	end
 	return {
 		["24g"] = parse_sec("radio0_0"),
@@ -2791,13 +2820,15 @@ local function build_fast_status(cron_clean)
 	local med = read_med_cached()
 	local hw  = read_hw_fast_cached(med.radios)
 
+	-- i29-thermal acts on the processor (115 C) when the radios give no temperature, as on the i29
+	local soc_only = not IS_STOCK and not hw.rf24_temp_c and not hw.rf5_temp_c
 	local thermal = {
 		temp_c        = hw.temp_c,
 		raw           = hw.raw,
 		rf24_temp_c   = hw.rf24_temp_c,
 		rf5_temp_c    = hw.rf5_temp_c,
-		low_c         = 105,
-		high_c        = 110,
+		low_c         = soc_only and 110 or 105,
+		high_c        = soc_only and 115 or 110,
 		guard_running = services.thermal
 	}
 
@@ -2988,7 +3019,9 @@ local function get_status()
 	return st
 end
 
-local function do_config_guard(action)
+-- secs: how long the change may stay unconfirmed (60 by default)
+local function do_config_guard(action, secs)
+	secs = math.floor(tonumber(secs) or 60)
 	local SNAP_DIR = "/etc/i29_rollback"
 	local ARM_FILE = SNAP_DIR .. "/armed"
 	local EXP_FILE = "/tmp/i29_rollback.exp"
@@ -3048,7 +3081,7 @@ local function do_config_guard(action)
 				error("Config Guard snapshot failed (is /overlay full?): change not applied", 0)
 			end
 		end
-		local exp = os.time() + 60
+		local exp = os.time() + secs
 		-- Each watcher only acts if the expiry file still carries its own token, so a
 		-- watcher left over from a quick re-arm (pid file race) can never fire early.
 		local rnd = ""
@@ -3059,7 +3092,7 @@ local function do_config_guard(action)
 		os.execute(
 			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
 			"echo $$ > /tmp/i29_rollback.pid; " ..
-			"sleep 60; " ..
+			"sleep " .. secs .. "; " ..
 			"if [ \"$(cut -d\" \" -f2 /tmp/i29_rollback.exp 2>/dev/null)\" = \"" .. tok .. "\" ] && [ -f /etc/i29_rollback/armed ]; then " ..
 			"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
 			"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
@@ -5157,8 +5190,17 @@ local methods = {
 				return { ok = false, error = "Invalid 2-letter country code" }
 			end
 
+			local cac = 0
+			if not IS_STOCK then
+				local w, why = O.radio_plan(band, ch, ht)
+				if not w then return { ok = false, error = why } end
+				cac = why
+				if ht == "auto" then ht = "VHT" .. w end
+			end
+
 			backup_once("wireless")
-			do_config_guard("arm")
+			-- Nobody can confirm from a band that is silent: the guard waits for the end of the radar check
+			do_config_guard("arm", 60 + cac + (cac > 0 and 30 or 0))
 			if not IS_STOCK and args.txpower == nil then
 				-- power left alone: a channel change must not lower it
 				exec_out(string.format(
@@ -5174,7 +5216,7 @@ local methods = {
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
-			return { ok = true, radio = rname, guard_armed = true }
+			return { ok = true, radio = rname, guard_armed = true, radar_check_sec = (not IS_STOCK) and cac or nil }
 		end
 	},
 	setMacFilter = {
@@ -5582,7 +5624,7 @@ local methods = {
 
 			-- action == "add"
 			if not is_psk_file_supported(enc) then
-				return { ok = false, error = "Multi-PSK requires WPA2-PSK encryption on this SSID (stock hostapd.sh does not apply wpa_psk_file to Open or WPA3/SAE slots)" }
+				return { ok = false, error = "Several passphrases need a WPA2-PSK network: they do not work on an open or WPA3 one" }
 			end
 			if #entries >= 16 then
 				return { ok = false, error = "Maximum 16 Multi-PSK keys per SSID reached" }
@@ -5899,13 +5941,14 @@ local methods = {
 	},
 	getRadioAdvanced = {
 		call = function()
-			-- 6.12: nl80211 survey and interface counters; the vendor-only fields stay at 0.
+			-- 6.12: nl80211 survey and interface counters; the vendor-only fields are left out.
 			local function probe_owrt(ifn)
 				local dev = wifi_real(ifn)
 				local info = exec_out("iw dev " .. dev .. " info 2>/dev/null")
 				local ch, freq, width = info:match("channel%s+(%d+)%s+%((%d+)%s+MHz%),%s*width:%s*(%d+)")
 				ch, freq = tonumber(ch) or 0, tonumber(freq) or 0
-				local noise, load = -95, 0
+				-- The wave600 driver has no survey: nothing is said rather than a made-up -95 dBm and 0 %
+				local noise, load
 				for blk in (exec_out("iw dev " .. dev .. " survey dump 2>/dev/null") .. "\nSurvey"):gmatch("(.-)\nSurvey") do
 					if blk:find("[in use]", 1, true) then
 						noise = tonumber(blk:match("noise:%s*(-?%d+)")) or noise
@@ -5940,11 +5983,7 @@ local methods = {
 					tx_ant           = bits(tx_m),
 					rx_ant           = bits(rx_m),
 					dfs_chan         = (ch >= 52 and ch <= 144),
-					failsafe_chan    = "UNSPECIFIED",
 					dfs_radar_events = radar,
-					vap_agg_pkts     = 0,
-					vap_ack_fail     = 0,
-					vap_retrans      = 0,
 					vap_rx_errors    = tonumber(sysread(st .. "rx_errors") or "") or 0,
 					vap_mcast_tx     = tonumber(sysread(st .. "multicast") or "") or 0,
 					source           = "nl80211"
@@ -6247,7 +6286,7 @@ local methods = {
 				writefile_atomic(pend_path, b32 .. "\n", 600)
 				local host = exec_out("uci -q get system.@system[0].hostname"):gsub("[%s'\"]+", "")
 				if host == "" then host = "i29-Pro" end
-				local uri = "otpauth://totp/Morgeek%20i29%20Pro:" .. host .. "?secret=" .. b32 .. "&issuer=Morgeek%20i29%20Pro&digits=6&period=30"
+				local uri = "otpauth://totp/i29%20Pro:" .. host .. "?secret=" .. b32 .. "&issuer=i29%20Pro&digits=6&period=30"
 				return { ok = true, secret = b32, otpauth_uri = uri }
 			elseif act == "enable" then
 				local pend = readfile(pend_path)
@@ -7510,7 +7549,7 @@ methods.setStaBridge = {
 			return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
 		end
 		if en and not IS_STOCK and not O.caps().sta_bridge then
-			return { ok = false, error = "The Wi-Fi driver of this image has no client mode" }
+			return { ok = false, error = "Client mode is not offered: it was never proven with this Wi-Fi driver" }
 		end
 		if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
 		backup_once("wireless")
@@ -7639,6 +7678,7 @@ elseif arg[1] == "--export-test" then
 		valid_txlimit       = valid_txlimit,
 		valid_cpu_profile   = valid_cpu_profile,
 		settle              = O.settle,
+		radio_plan          = O.radio_plan,
 		redact_cfg_line     = redact_cfg_line,
 		restore_allowed_rel = restore_allowed_rel,
 		restore_file_mode   = restore_file_mode,
