@@ -660,3 +660,15 @@ Read-only count of `HARDWARE_MAX_6.12.md` ("Output queues: 32 buffers"), 30 s, I
   (switch or injector) was not checked. To watch: a second one would need a look at the cable and the switch.
 - **Not possible today:** numbered UDP from Wi-Fi to wired, and `iperf3` (in the image; no wired or Wi-Fi peer has it, nothing was installed on other machines).
 
+### 30.3 Loss and latency under wired load, switch path, internal backup (17:14 to 17:20 local, read-only)
+
+- **Losses under load are on the wired side, not on the Wi-Fi.** Pings from the Mac on LAN1, 100 each, at rest: 1 to 2 % lost, 4 to 5 ms on average for two steady 2.4 GHz clients. During an Internet speed test by the same Mac
+  (about 290 Mb/s each way): 5 to 13 % and 13 to 14 ms. In a second pass the i29 itself and the home router, both without Wi-Fi in the path, lost 4 % each, as much as the Wi-Fi clients (5 and 6 %), while 20 pings sent **by the i29** to one
+  of these clients during the load all came back. `softnet` drops 0, interface drops unchanged, 7 frames missing in the output queues of 808,000.
+  Not located: the Mac's own adapter and queue, or the LAN1 receive path before Linux.
+- **All LAN1 traffic goes through GSWIP-R port 0 and the CPU.** During a download, `gswipr_p0 tx_u` +219,700, `lan0` received +156,300, `lan1` sent +155,700. No frame bypasses the CPU. `rx_bad_descriptor=0`, no drop on ports 0, 8, 9.
+  The jumbo pool has no usage counter in this image.
+- **Interferer detection:** the driver logs nothing about what it detects, no line in `dmesg` or the log. An alert needs a change in the driver.
+- **Internal backup:** the settings copy in `cfgbackup` is present (`I29CFG1`, 9,346 bytes, copy 15); `guard` and `rescue` are identical to the dump made before the installations. Restoring from it was not tried.
+- **Idle-proof so far:** 2 h 56 since the last start, 21 clients, no firmware crash, detection on.
+
