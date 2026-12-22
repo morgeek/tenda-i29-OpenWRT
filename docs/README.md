@@ -16,6 +16,8 @@ session records: [`history/`](history/README.md).
 | [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | First trial image `349a500`, **superseded**: contents, checks made before the installation, why it was dropped |
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: direction, milestones, gates, what waits for the maintainer |
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan and the only list of open work**, with priority, proof and who acts; review of the roadmap documents |
+| [`MAIN_PROPOSAL_2026-12-22.md`](MAIN_PROPOSAL_2026-12-22.md) | What goes on `main`, what to archive or delete (in French), with the maintainer's decisions |
+| [`PRO_STACK_4.9_README.md`](PRO_STACK_4.9_README.md) | The former README: the Pro stack on Tenda's 4.9 system, no longer developed |
 | [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) | **For the agent of the full audit**: task, order, proof, limits |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |

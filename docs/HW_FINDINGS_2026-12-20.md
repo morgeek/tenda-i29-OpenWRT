@@ -755,3 +755,69 @@ Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and 
 - **Output queues:** `missing` up to 753 of 930,000 with `line` (753, 294, -440, 227), within -18 to 192 elsewhere. The reading margin is a few hundred, so not settled: to check over a longer run before making it permanent.
 - Masks back to 0/e/e after each case and at the end. No crash, no restart, 20 to 21 MB free.
 - Not measured: the other direction, traffic to and from Wi-Fi with these masks, packets out of order, latency under load.
+
+### 30.9 The line masks checked over the wire: no loss, both directions faster (20:29 to 20:42 local)
+
+Checks 1 to 4 and 6 of `docs/PACKET_STEERING_6.12.md` (`agent/T107-line-steering`, PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
+
+| Check | `0/e/e` (now) | `2/c/c` (line) |
+|---|---|---|
+| LAN0 to LAN1, 1 stream, 170 s | 370 Mb/s | **413 Mb/s** |
+| Frames missing in the queues, read from quiet to quiet over 200 s | 0 of 6,388,896 | **0 of 7,615,483** |
+| TCP retransmissions in these 170 s | 1491 | 1512 |
+| UDP 300 Mb/s, 1400 bytes, 40 s, seen by the receiver | 0 lost, 0 out of order of 1,071,706 | 0 lost, 0 out of order of 1,071,747 |
+| LAN1 to LAN0, 1 stream, 20 s, twice | 367, 355 | **416, 422** |
+| LAN1 to LAN0, 4 streams, 20 s, twice | 355, 332 | **408, 416** |
+| Ping during a transfer, 100: lost, mean, maximum | 0, 10.0 ms, 18.7 ms | 0, 9.4 ms, 15.6 ms |
+
+- **All these checks pass.** The gain is 12 to 20 % here, less than with the NAS in §30.8 (+30 to +36 %). The `missing` frames of §30.8 were the reading margin.
+- The long transfer lasted 170 s, not the 300 s of the plan. One second at 87 Mb/s with the line, not explained; the lowest second was 289 Mb/s with `0/e/e`.
+- Retransmissions exist with both settings, for about the same volume, while the i29 loses nothing in its output queues: their place is not known.
+- No ping lost at 370 to 416 Mb/s, against 4 to 13 % in §30.3 during an Internet test in both directions at once: that case was not repeated.
+- Wi-Fi in both directions (check 5): §30.10. Still to do: the file itself in an image (check 7).
+
+### 30.10 Wi-Fi with the line masks, and a slow local download (21:22 to 21:37 local)
+
+A phone beside the i29, 5 GHz, -36 to -50 dBm, loads a page from a PC on the LAN0 side: 4 connections, 15 s per run. Image `d3a1ee2`.
+
+| To the phone / from the phone, Mb/s | `2/c/c` (line) | `0/e/e` (now) |
+|---|---|---|
+| Phone on battery, run 1 | 118 / 334 | 126 / 323 |
+| Phone on battery, run 2 | 105 / not valid (phone asleep) | 125 / 335 |
+| Phone charging, run 1 | 122 / 365 | 138 / 349 |
+| Phone charging, run 2 | 124 / 340 | 115 / 349 |
+
+- **Check 5: the line brings nothing to Wi-Fi.** Mean to the phone 117 against 126 Mb/s, with runs from 105 to 138: a small loss is possible, not shown.
+- **The local download is slow with both settings**, with cpu0 at 23 to 35 %. Internet tests by the same phone, masks `0/e/e`: 103.8 / 290.8 on battery at 26 %, then on the charger 166.0 / 300.6, 280.9 / 360.4 and 264.4 / 280.9. The i29 sent up to 335 Mb/s to it.
+- The charger does not explain the local figure: 115 to 138 Mb/s with it too. Whether it explains the slow Internet tests is not known: three tests in a row, no return to battery.
+- **A lead, not a proof:** after the runs, the PC's connections to the phone had a congestion window of 2 to 7 segments and 1 to 3 retransmissions for about 87 to 130 data segments. These connections had just carried uploads, so this is not a reading of the download itself. The PC uses `cubic`, which slows down at each loss. Losses, or frames out of order, between the i29 and the phone would give this picture. The Internet servers may use another method: not checked.
+- The i29 shows no drop in the Wi-Fi queue (`fq_codel` 0), and `tx_dropped` of `phy1-ap0` stayed at 1367 between the two series.
+- To do: read the PC's retransmissions during a download, and UDP towards the phone, before any change in the driver.
+
+## 31. Image `6cdeea5` (PR 96): installed, both sockets at 1 Gb/s with the XWAY driver, lan0 still drops (2026-12-22, 21:42 to 22:26 local)
+
+CI run 51135397531, unchanged. File `tenda_i29-guard-squashfs-sysupgrade.bin`, 6,422,799 bytes, SHA-256 `0d50d7336a797d1e1d5830ff144da5c7839f490dbd78871053c70ee3e769ea64`; settings and the 9 Wi-Fi firmware files kept. The package list inside the image has `uhttpd` 2026.11.05 and `ethtool` 6.15. Same method as for PR 93: Wi-Fi module removed, `sysupgrade`, restart by panic. One warning before the write, `VFS: Busy inodes after unmount of jffs2`, during the switch to the RAM disk; the settings were all there after the restart. Start confirmed to the boot guard.
+
+**Sockets.** lan0 and lan1: 1000 Mb/s, full duplex. Driver of both: `Intel XWAY PHY11G (xRX v1.2 integrated)`, `irq=POLL`, so still no interrupt. `ethtool --show-eee lan0`: not supported.
+
+**lan0 still drops (D12): the dedicated driver does not cure it.**
+
+| Local time | Uptime | Length | Context |
+|---|---|---|---|
+| 22:13:44 | 1777 s | 10.4 s | Nothing started by hand, nothing else in the log at that second |
+| 22:23:24 | 2358 s | 12.5 s | During the third Wi-Fi reload below, about 10 s after `wifi up`. The other four restarts had none, so a link with it is not shown |
+
+`ethtool lan0` is the same before and after the first drop (partner included), and the switch counts no CRC error on lan0. Next step: change one thing outside the i29, the switch port or the injector, or swap the two sockets, and count.
+
+**Wi-Fi.** 30 minutes with 14 to 16 clients on 2.4 GHz and 2 on 5 GHz: no `244/2/34`, no other crash, no warning. Then from 22:20:
+
+| Step | 2.4 GHz clients | 5 GHz clients | Crash |
+|---|---|---|---|
+| Before | 16 | 2 | 0 |
+| 2.4 GHz stopped, then started, after 35 s | 12 | 6 | 0 |
+| 5 GHz stopped, then started, after 35 s | 17 | 1 | 0 |
+| Whole Wi-Fi reloaded, three times, after 40 s | 16, 15, 15 | 1, 2, 2 | 0, 0, 0 |
+
+No `1138/2/9` either (D11 not seen). Clients came back on both bands each time.
+
+**Access.** Ports 22, 53, 80 and 443 only, `/etc/shadow` 0600, a call to `file exec` through `/ubus` without a session is refused, MQTT connected with the right identity. Not done here: `/pro/` with a login, the refusal of the "Auto" channel on 5 GHz.

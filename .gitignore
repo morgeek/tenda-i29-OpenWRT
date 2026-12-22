@@ -1,6 +1,6 @@
 # Never commit proprietary manufacturer firmware or personal backups/credentials
 *.bin
-!dumps/**/*.bin
+dumps/**/uboot_full.dis
 *.cfg
 firmware/
 mtd_backups*/
