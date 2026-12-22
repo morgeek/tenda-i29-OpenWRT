@@ -20,7 +20,7 @@ R=""
 call() { R=$(ubus -t 30 call i29pro "$1" "$2" 2>&1); }
 get() { echo "$R" | jsonfilter -e "$1" 2>/dev/null; }
 now() { cut -d. -f1 /proc/uptime; }
-state() { hostapd_cli -p /var/run/hostapd -i "phy$1-ap0" status 2>/dev/null | sed -n 's/^state=//p'; }
+state() { ubus call "hostapd.phy$1-ap0" get_status 2>/dev/null | jsonfilter -e '@.status'; } # hostapd_cli is not in the image
 up() { [ "$(state 0) $(state 1)" = "ENABLED ENABLED" ]; }
 conf() { grep -qxF -- "$2" "/var/run/hostapd-phy$1.conf" 2>/dev/null; } # $1 = 0 (2.4 GHz) or 1 (5 GHz), $2 = whole line
 info() { iw dev "phy$1-ap0" info 2>/dev/null; }
@@ -118,7 +118,7 @@ note "power after two reloads: $(info 0 | grep txpower | tr -d '\t'), $(info 1 |
 echo "== tuning"
 change "DTIM 2, beacon 200, RTS 500, inactivity 600, 802.11v" setWifiTuning '{"dtim_period":2,"bss_transition":true,"beacon_int":200,"rts_threshold":500,"max_inactivity":600,"short_preamble":true,"uapsd":true}' \
 	'conf 0 dtim_period=2 && conf 1 dtim_period=2 && conf 0 beacon_int=200 && conf 1 beacon_int=200 && conf 1 rts_threshold=500 && conf 1 ap_max_inactivity=600 && conf 1 bss_transition=1'
-note "driver: $(hostapd_cli -p /var/run/hostapd -i phy1-ap0 status | grep -E '^(beacon_int|dtim_period)=' | tr '\n' ' ')"
+note "hostapd runs with a beacon interval of $(ubus call hostapd.phy1-ap0 get_status | jsonfilter -e '@.beacon_interval')"
 
 echo "== name, passphrase and client limit of the 2.4 GHz network"
 change "2.4 GHz renamed i29-essai, new passphrase, 20 clients" setPrimarySsid "{\"band\":\"24g\",\"ssid\":\"i29-essai\",\"encryption\":\"psk2-aes\",\"key\":\"$K1\",\"hidden\":false,\"isolate\":false,\"maxassoc\":20,\"disabled\":false}" \
