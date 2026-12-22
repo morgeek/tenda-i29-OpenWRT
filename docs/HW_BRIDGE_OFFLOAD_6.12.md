@@ -125,11 +125,13 @@ cat $f
 
 Report the rates, the load of `cpu0`, the counters, and any new line of `dmesg`.
 
-## Found on the way
+## Correction: `lan0` as a destination
 
-Two other lines of `HARDWARE_USE_6.12.md`. Read only, no code written.
+Found after the first version of this page. On the Archer AX50 (same chip), frames the right switch sends by itself to its port 15, which is `lan0` on the i29,
+were lost in bursts until its author made them pass through memory ([`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753); measured by them, not by us).
 
-- **The 8 MiB "jumbo" reserve can probably shrink** to 1 MiB or less. The driver refuses every received frame outside the standard reserve and
-  limits the MTU to 1,536 bytes. Its size is fixed in two places, the device tree and `grx500_pool_size[]`. Before that, find out on the router whether the chip ever takes a buffer from it.
-- **`cpu0`:** the driver writes back 2,048 bytes of cache for each frame it sends (`dma_sync_single_for_device(..., 2048, ...)`), whatever its size.
-  Limiting this to the frame's length should help small frames. To be measured. Tenda's system also received on one main queue, so it proves nothing about several.
+- **Step 2 (PC1 behind `lan1`) is not concerned.** Start there.
+- **In step 4 (PC0 behind `lan0`), a low rate or many retransmissions do not condemn the road.** Repeat it with the detour, patch `0006` of
+  [`HARDWARE_MAX_6.12.md`](HARDWARE_MAX_6.12.md), before concluding.
+
+The two lines that stood here, on the jumbo pool and the cache write-back, are now patches described in that page.
