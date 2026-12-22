@@ -499,6 +499,12 @@ static void test_health(void)
 	mq_remove_all(&c, &s, pub, NULL);
 	m = find(H_TOPIC);
 	CHECK(m && !*m->payload, "remove clears health");
+
+	/* A client announced by an earlier run: not in the state, removed by its address */
+	reset();
+	mq_remove_client(&c, "aa:bb:cc:00:00:77", pub, NULL);
+	m = find("homeassistant/device/i29_020000000029_aabbcc000077/config");
+	CHECK(m && !*m->payload && m->retain, "removal of a client this run never saw");
 }
 
 int main(void)

@@ -220,6 +220,8 @@ What the code does where the first draft was vague or different:
 - Commands are subscribed with *no local* and *retain as published*; a retained or empty command is ignored, so a stale retained `reboot` can never fire at connect.
 - While the broker is unreachable, up to 50 events wait in memory (with their 5 min expiry); measurements are not queued.
 - Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
+- **Identity**: `i29_<address of br-lan>`, never a made-up one. At boot the daemon waits, looking once per second, until `br-lan` has a carrier and an address; `/pro/` shows "waiting for the address of br-lan" meanwhile. Events of that moment are dropped.
+- **Removal (SIGUSR1)** also covers the clients announced by an earlier run: the daemon first reads its own retained topics `i29/<id>/client/+` (its login may not read `homeassistant/`), which adds about 1 to 2 s. Without a broker link nothing is removed, and the log says so.
 - The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
 
 ## 14. On the stock Tenda system (maintainer decision, 2026-12-18)
