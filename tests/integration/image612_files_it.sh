@@ -7,6 +7,7 @@
 #     holds the CPU at 150 MHz
 #     with the processor at 115 C, back to 800 MHz below 110 C.
 #  3. i29-cpufreq applies the CPU profile of /pro/, and does nothing without one.
+#  6. platform/packet-steering.sh replaces OpenWrt's rules for the wired ports, only there, and obeys "off".
 #  5. 94-i29-health runs the stock LED rules every minute.
 #  4. hotplug 30-i29-addresses adds the addresses the Mac always finds (169.254.29.29, fe80::29, and 192.168.2.1 in the
 #     RAM image) with ip, each time lan comes up, without a netifd interface.
@@ -188,5 +189,37 @@ hp ifup lan br-lan
 grep -qx '169.254.29.29/16' "$FIP/br-lan-4" && grep -qx 'fe80::29/64' "$FIP/br-lan-6" && ! grep -q 192.168.2.1 "$FIP/br-lan-4" \
 	&& ok "installed system (home network): only the addresses that never clash" || ko "guard addresses: $(cat "$FIP/log")"
 [ -z "$(uci -q show network 2>/dev/null | grep -i i29ll)" ] && ok "no netifd interface declared (it broke plan B)" || ko "netifd interface"
+
+echo "=== 6. packet steering of the wired ports"
+P=$F/usr/libexec/platform/packet-steering.sh
+grep -q '/usr/libexec/platform/packet-steering.sh "$packet_steering"' /etc/init.d/packet_steering && [ -x "$P" ] \
+	&& ok "OpenWrt's packet_steering service runs this file when present" || ko "OpenWrt's service does not run it"
+Q=/tmp/rps
+for i in eth0 lan0 lan1 phy0-ap0; do mkdir -p "$Q/sys/class/net/$i/queues/rx-0"; done
+# A stand-in for OpenWrt's program with the result it has on the i29: eth0 on CPU 0, lan0 and lan1 left alone
+cat > /tmp/steering <<'EOF2'
+#!/bin/sh
+echo "$*" > /tmp/steering.args
+for last; do :; done
+e=1 w=4; [ "$last" != 0 ] || { e=0; w=0; }
+echo $e > /tmp/rps/sys/class/net/eth0/queues/rx-0/rps_cpus
+echo $w > /tmp/rps/sys/class/net/phy0-ap0/queues/rx-0/rps_cpus
+EOF2
+chmod 755 /tmp/steering
+rps() {	# start from the kernel's default, or from what is there ("keep")
+	[ "$2" = keep ] || for i in eth0 lan0 lan1 phy0-ap0; do echo 0 > "$Q/sys/class/net/$i/queues/rx-0/rps_cpus"; done
+	I29_SYSROOT=$Q I29_STEERING=/tmp/steering "$P" "$1" || echo "exit $?"
+	for i in eth0 lan0 lan1 phy0-ap0; do cat "$Q/sys/class/net/$i/queues/rx-0/rps_cpus"; done | tr '\n' ' '
+}
+touch /etc/config/network; uci -q get network.@globals[0] >/dev/null || uci add network globals >/dev/null
+r=$(rps ""); [ "$r" = "0 e e 4 " ] && ok "default: eth0 off, lan0 and lan1 on CPUs 1-3, the Wi-Fi as OpenWrt sets it" || ko "default: $r"
+r=$(rps "" keep); [ "$r" = "0 e e 4 " ] && ok "run again (network or firewall change): the same" || ko "second run: $r"
+r=$(rps 0); [ "$r" = "0 0 0 0 " ] && ok "packet_steering 0: everything off" || ko "off: $r"
+uci set network.@globals[0].steering_flows=128; r=$(rps 1)
+[ "$r" = "0 e e 4 " ] && [ "$(cat /tmp/steering.args)" = "-l 128 1" ] && ok "steering_flows still reaches OpenWrt's program" || ko "flows: $r $(cat /tmp/steering.args)"
+r=$(rps 0); [ "$r" = "0 0 0 0 " ] && ok "and 0 still switches everything off" || ko "off with flows: $r"
+uci revert network
+rm -rf "$Q/sys/class/net/lan1"; I29_SYSROOT=$Q I29_STEERING=/tmp/steering "$P" "" 2>/tmp/steering.err && [ ! -s /tmp/steering.err ] \
+	&& ok "a port missing: no error" || ko "missing port: $(cat /tmp/steering.err)"
 
 [ "$fail" = 0 ] && echo "6.12 image files test PASSED" || { echo "6.12 image files test FAILED"; exit 1; }
