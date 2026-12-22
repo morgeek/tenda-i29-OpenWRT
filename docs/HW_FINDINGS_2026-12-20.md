@@ -579,3 +579,16 @@ Image `c234dd0`, a second MQTT 5 client on the Mac reading the retained and live
   when it cannot; the network was not up yet (its first line is `Network unreachable`). Until the daemon was restarted at 08:12, the real device was `offline` for Home Assistant and a second one, with 18 discovery topics, had taken its place.
   The second one is still retained on the broker, `offline`. Other starts seen in the saved logs of that night used the real address, so it is a race. Fix to make: no fallback on real hardware, wait for the address (or read it from flash).
 
+## 29. 5 GHz without clients after a Wi-Fi reload and a firmware crash (2026-12-22, 09:05 to 09:20 local, read-only)
+
+Image `c234dd0`, detection off, during the `/pro/` checks that reload the Wi-Fi. Nothing changed on the router for this reading. Local time = uptime + 07:59:25.
+
+- **09:04:52** both bands taken down by a reload (temporary channels 6 and 44, started at uptime `3927.5` and `3930.9`).
+- **09:05:00, uptime `3934.42`**: APP_FATAL core 2, cause 2302, group 71, the assert already seen on `wifi down`. **The interferer detection was off**, so this crash is not the 208 s one. Recovery reported complete after 3.8 s.
+- The recovery ran **while the next reload was reconfiguring the radios**: `Radio 1 REQUEST_SID IPC failed: -129`, `Could not add STA to kernel driver`, `IPC cmd 0x040d timed out`, `Radio 1 SET_ANTENNAS failed: -145`;
+  hostapd left `phy1-ap0` in `DISABLED`.
+- **09:07:02** the original settings are applied again: channel 36, 80 MHz, 23 dBm, `AP-ENABLED`, no error other than the usual `HE_MU_OPERATION` -122.
+- **State at 09:19**: 2.4 GHz 16 clients and traffic; 5 GHz 0 clients. `phy1-ap0` received-packet counter frozen (368255 over 80 s), and **no authentication attempt on 5 GHz in hostapd's log since 09:07:02**, against 11 associations in the 65 minutes before the reload.
+- **The 5 GHz band does transmit**: two scans from the Mac see it on channel 36, 80 MHz, at -26 dBm, beacon interval 100.
+- **Not settled:** a radio that sends but no longer receives fits all of this; clients that simply stayed on 2.4 GHz fit it too. A phone that tries next to the router decides: an attempt must show up in the log.
+
