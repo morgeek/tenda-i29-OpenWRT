@@ -211,10 +211,13 @@ mv /etc/config/dhcp /tmp/dhcp-aside; call setDeviceMode '{"mode":"ap","lan_proto
 [ "$(sed -n "s/.*option ipaddr '\\(.*\\)'/\\1/p" /etc/config/network)" = 192.168.77.3 ] && ok "address written even without a DHCP configuration" || ko "not committed: $(cat /etc/config/network)"
 mv /tmp/dhcp-aside /etc/config/dhcp
 mkdir -p /tmp/sysinfo; echo tenda,i29-guard > /tmp/sysinfo/board_name
-uci set dhcp.lan.ignore=0; uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
-[ "$(uci get dhcp.lan.ignore)" = 1 ] && ok "DHCP server off from the first boot of the image" || ko "first boot"
-echo tenda,i29 > /tmp/sysinfo/board_name; uci set dhcp.lan.ignore=0; uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"
-[ "$(uci get dhcp.lan.ignore)" = 0 ] && ok "left on in the RAM test image" || ko "RAM image"
+ap91() { uci commit dhcp; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point"; uci -q get dhcp.lan.ignore; }
+uci delete dhcp.lan.ignore # as in OpenWrt's own file
+[ "$(ap91)" = 1 ] && ok "DHCP server off from the first boot of the image" || ko "first boot"
+uci set dhcp.lan.ignore=0
+[ "$(ap91)" = 0 ] && ok "still on after an upgrade, when /pro/ had switched it on" || ko "an upgrade switches the DHCP server off"
+echo tenda,i29 > /tmp/sysinfo/board_name; uci delete dhcp.lan.ignore
+[ "$(ap91)" = "" ] && ok "left on in the RAM test image" || ko "RAM image"
 
 echo "=== VLANs: LAN0 trunk (untagged = 1), LAN1 in 20, guests in 30"
 cp /etc/config/network /tmp/net-before; cp /etc/config/wireless /tmp/wl-before
@@ -258,6 +261,8 @@ cmp -s /etc/config/usteer /tmp/us-before && grep -q "usteer restart" /tmp/initd.
 call setBandSteering '{"enable":true,"en_btm":false,"lrssi_5":-72,"lrssi_2":-64,"rssi_delta":9}'; good "without 802.11v"; confirm
 [ "$(u band_steering_interval) $(u roam_trigger_snr) $(u assoc_steering)" = "0 0 1" ] && ok "only at association then" || ko "$(uci show usteer)"
 case $R in *'"en_btm":false'*'"lrssi_5":-72'*|*'"lrssi_5":-72'*'"en_btm":false'*) ok "5 GHz threshold remembered" ;; *) ko "shown: $R" ;; esac
+cp /etc/config/usteer /tmp/us-before; sh "$SRC/research/kernel-6.12/files/etc/uci-defaults/92-i29-steering"
+cmp -s /etc/config/usteer /tmp/us-before && ok "an upgrade leaves it on, with its thresholds" || ko "after an upgrade: $(uci show usteer)"
 call setBandSteering '{"enable":false}'; good "off again"; confirm
 [ "$(u enabled)" = 0 ] && ok "usteer off" || ko "still on"
 call setHttpsRedirect '{"enabled":true}'; good "setHttpsRedirect"; confirm
