@@ -33,6 +33,8 @@ echo "=== Linux 6.12 image: i29prod on a real OpenWrt 25.12, next to the plugin 
 docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/i29prod612_it.sh
 echo "=== Linux 6.12 image: settings of /pro/ judged by OpenWrt 25.12's own programs (wifi-scripts, hostapd, netifd)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update >/dev/null 2>&1; apk add bash >/dev/null 2>&1; bash /src/tests/integration/settings612_it.sh"
+echo "=== NAS backup with a real dropbear, OpenSSH and openssl, then the restore (needs network for apk)"
+docker run --rm --tmpfs /small:size=48k -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/nas_backup_it.sh
 if [ "$1" = "--with-guard" ]; then
 	run_ubuntu "rpcd: Config Guard (verified snapshot, stale watcher, full overlay)" "bash /src/tests/integration/rpcd_guard_it.sh" "--privileged"
 fi

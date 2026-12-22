@@ -4,13 +4,15 @@ The NAS (here a Synology DS923+, any Linux with `ssh` and `openssl` works) fetch
 settings on a schedule and keeps them encrypted. Turned on and off in `/pro/` > Admin & Security >
 Backup & Hardware > "Automatic Backup to the NAS".
 
-**Status (2026-12-19):** written and tested off the router only. Not installed on the i29.
+**Status (2026-12-22):** tested off the router only, now with the real parts of both sides in a container
+(OpenWrt 25.12's dropbear, the `/pro/` stack of the 6.12 image, OpenSSH, `openssl`), restore included.
+Nothing is installed on the real NAS and no fetch from the i29 has been tried.
 See [What is proven where](#what-is-proven-where).
 
 ## How it works
 
 ```
- DS923+ Task Scheduler                          i29 (Tenda 4.9 + Pro)
+ DS923+ Task Scheduler                          i29 (i29 Pro)
  i29-nas-pull.sh ── ssh, pinned host key ──▶  dropbear: key restricted to
                                               command="/usr/libexec/i29-cfgexport",restrict
               ◀──── tar.gz on stdout ──────  same files as the "Download Backup" button
@@ -105,6 +107,11 @@ Exit codes: 0 saved or unchanged, 1 configuration, 2 fetch failed (router off, k
 host key changed), 3 archive refused (damaged, or without `network`/`wireless`), 4 encryption or write
 failed. A refused archive is never kept.
 
+A run that was killed (power cut on the NAS) leaves the folder `.i29-nas-pull.lock` next to the copies. The
+next run takes it over when the process that made it is gone, or after an hour if the lock holds no process
+number. Scripts copied to a NAS before 2026-12-22 do not: they refuse every later run until that folder is
+removed by hand. Copy the script again.
+
 ## Restore
 
 On the Mac/PC, with the private key:
@@ -117,12 +124,24 @@ sh tools/nas/i29-nas-pull.sh decrypt i29-config-20261219-101500.tar.gz.p7m i29-b
 `/pro/` > "Restore Backup" (Config Guard armed, 60 s to confirm). It holds every secret (Wi-Fi keys,
 TOTP, tokens): delete it once restored.
 
+What the archive does not hold:
+
+- **the router's SSH host key.** After a reinstallation the router has a new one and the NAS refuses it: redo
+  the `ssh-keyscan` and the fingerprint check of step 2;
+- the HTTPS certificate of `uhttpd` and the root password: set the password again;
+- some choices made in `/pro/`: `/etc/i29pro_uplink.conf`, `/etc/i29pro_loadbal.conf` and
+  `/etc/i29pro_qos.conf` are missing from the list of files, here and in "Download Backup" (found by reading
+  the code on 2026-12-22, not fixed yet). Note those settings, and set them again after a restore.
+
 ## What is proven where
 
 | Claim | Where |
 |---|---|
 | The restricted key fetches the archive, a shell command is ignored, a terminal and port forwarding are refused | dropbear **2022.83** (Ubuntu) in a container, real OpenSSH client, 2026-12-19 |
 | dropbear 2026.95 of the Pro stack knows `command=`, `restrict`, `no-pty`, `no-port-forwarding` | read: strings of `packages/dropbear_2026.95-1_mips_mips32.ipk` |
+| On OpenWrt 25.12 (dropbear 2025.89, BusyBox `tar`): refused before **Turn On** and after **Turn Off**, another command ignored, no terminal, no forwarding either way, the administrator's key untouched, a changed host key refused | `tests/integration/nas_backup_it.sh`, container, 2026-12-22 |
+| Connection cut in the middle, damaged archive, full disk, run killed, two runs at once: no damaged copy kept, the next run works; 30 copies kept | same test |
+| Restore: the decrypted archive goes through `restoreBackup` on a fresh `/etc`, every saved file comes back identical (SHA-256) and the NAS can fetch again | same test; the 60 s confirmation and the restart of the services are not part of it |
 | Fetch, checks, encryption, unchanged skip, rotation, refusals, decryption | `tests/test_nas_backup.py` (real `openssl`, `tar`, `gzip`; ssh stubbed) |
 | `setNasBackup` writes/removes only its line and keeps other keys | `tests/test_rpcd.lua` (in-memory files) |
-| On the i29, with busybox `tar` and the real DSM | **not yet**: needs the Pro update with `i29-cfgexport` installed (an `/overlay` write, maintainer's go-ahead) |
+| On the i29 running 6.12, with the real DSM (its shell, `ssh`, `openssl` and Task Scheduler) | **not yet** |
