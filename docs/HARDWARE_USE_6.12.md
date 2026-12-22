@@ -14,7 +14,9 @@ Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé**
   toujours là, et le port contient un pilote pour l'un d'eux, le PAE (table de routage matérielle).
 - **Aucun trafic n'y passe** (mesuré : `pae_bind=0`, `replace_ok=0`, `hit=0`) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
   routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Un défaut connu côté Wi-Fi interdit aussi de l'activer.
-- **Le travail (T71) n'a pas de trace dans le dépôt** : ni branche, ni PR, ni dossier `research/kernel-6.12/offload/` au moment du contrôle.
+- **Le travail a commencé** (relevé le 22/12 à 14 h) : branches `agent/T71-hw-offload`, `agent/T95-hardware-max` et `agent/T96-queues-and-bench`, qui contient les
+  deux autres. Neuf patchs, sans effet par défaut, simulés et compilés pour l'i29, jamais lancés dessus. Suivre `HW_BRIDGE_OFFLOAD_6.12.md` et `HARDWARE_MAX_6.12.md` sur
+  la dernière branche : pour les priorités 1 à 3, ces pages remplacent celle-ci.
 - **La puce en est capable :**
 
 | Système | Trafic | Débit | Processeur |
