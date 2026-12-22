@@ -12,6 +12,7 @@
  *              WAVE_RDS=n     receive descriptors announced (default 20480, as on the i29)
  *              WAVE_FW=i29    the interface of the i29's own firmware (6.1.1.72), for the driver wave600_wifi. Without it, the one
  *                             of MaxLinear's 2025 firmware, for its driver.
+ *              WAVE_INTERF_MS=n   time between two samples of the interferer detection (default 1000; about 6300 on the i29), 0: none
  *              WAVE_STA=list  a station joins these networks one after the other, then sends ARP and a ping to 192.168.7.1:
  *                             "Guests;Home:password;5/Home:password" (WPA2 when there is a password, 5/ for the 5 GHz radio).
  *                             The keys of the handshake must be those that the driver gives to the chip.
@@ -102,6 +103,9 @@ OBJECT_DECLARE_SIMPLE_TYPE(WaveState, WAVE)
 
 #define T_MAN_IND       3
 #define MC_MAN_BEACON_TEMPLATE_WAS_SET_IND 0x3327
+#define MC_MAN_CONTINUOUS_INTERFERER_IND_I29 0x3317
+#define MC_MAN_MAC_EVENT_IND_I29 0x3323
+#define INTERF_QUEUE    32
 #define T_MAN_REQ       4
 #define T_DBG_REQ       6
 
@@ -136,6 +140,9 @@ struct WaveState {
     struct { uint32_t base, n, rd, wr; } ring[C_N];     /* in the memory of the host */
     uint32_t mgmt_rd, data_rd, next_sid, given;
     unsigned unknown;
+    /* The detection of continuous interferers of the i29's firmware, one per lower processor (interf_sample() below) */
+    QEMUTimer *interf;
+    struct { bool on, waiting; unsigned queued, sent, answered; } det[2];
     /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
     int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
     int64_t cpu_at[3];          /* virtual time of the last change, ms */
@@ -155,6 +162,8 @@ struct WaveState {
     uint8_t pmk[32], ptk[48], snonce[32], gtk[16], key_tk[16], key_gtk[16];
     bool got_tk, got_gtk;
 };
+
+static int interf_ms(void) { return getenv("WAVE_INTERF_MS") ? atoi(getenv("WAVE_INTERF_MS")) : 1000; }
 
 static const uint8_t sta_mac[6] = { 0x02, 0xc1, 0x1e, 0x47, 0x00, 0x01 };
 static const uint8_t sta_ip[4] = { 192, 168, 7, 50 }, ap_ip[4] = { 192, 168, 7, 1 };
@@ -295,6 +304,9 @@ static void fw_boot(void *opaque)
     s->running = true;
     wlog(s, "firmware started; card configuration: magic %08x id %u bands %u pcie %u", ldl_le_p(card), ldl_le_p(card + 4),
          ldl_le_p(card + 12), ldl_le_p(card + 16));
+    if (s->i29) {
+        wlog(s, "    master VAPs %u and %u", ldl_le_p(card + 24), ldl_le_p(card + 28));
+    }
     if (ldl_le_p(card) != MAGIC || ldl_le_p(card + 4) != 9) {
         wlog(s, "BAD: the card configuration is not readable: byte order, or wrong place");
         s->unknown++;
@@ -340,6 +352,8 @@ static void fw_reset(WaveState *s)
     s->step = S_OFF;
     s->nbss = 0;
     timer_del(s->sta);
+    timer_del(s->interf);
+    memset(s->det, 0, sizeof(s->det));
     irq_update(s);
 }
 
@@ -378,6 +392,75 @@ static void indicate(WaveState *s, unsigned radio, unsigned vap, unsigned id, co
     stw_le_p(m + 6, id);
     memcpy(m + 16, p, n);
     push_mailbox(s, T_MAN_IND | i << 5 | radio << 16 | vap << 18);
+}
+
+/*
+ * The detection of continuous interferers, as read in the i29's firmware 6.1.1.72 (docs/WIFI_APP_FATAL_ANALYSIS.md):
+ * - the firmware numbers the VAPs of both radios together: 0 to 15 are radio 1 (lower processor 1), 16 to 31 radio 0 (lower
+ *   processor 0);
+ * - a lower processor sends its message for the "master VAP" that the driver wrote for it in the card configuration, then waits;
+ *   while it waits, its next samples are queued, and one more than 32 is the assert 244/2/34;
+ * - the upper processor hands the driver's answer to the lower processor that owns the VAP of the descriptor. The answer itself is
+ *   not tested: it takes one sample out of the queue and sends it.
+ */
+static unsigned vap_of_fw(unsigned radio, unsigned vap) { return radio ? vap & 15 : (vap & 15) + 16; }
+static unsigned lower_of(unsigned fw_vap) { return fw_vap < 16; }
+
+static void interf_send(WaveState *s, unsigned lm)
+{
+    const uint8_t *card = s->mem + SHRAM + va_card(s);
+    unsigned master = ldl_le_p(card + 24 + 4 * lm) & 0xff;
+    uint8_t p[4] = { 0xc4, 1 };         /* measured maximum, -60 dBm, and channel */
+
+    s->det[lm].waiting = true;
+    s->det[lm].sent++;
+    indicate(s, lower_of(master), master & 15, MC_MAN_CONTINUOUS_INTERFERER_IND_I29, p, sizeof(p));
+}
+
+static void interf_answer(WaveState *s, unsigned radio, unsigned vap)
+{
+    unsigned lm = lower_of(vap_of_fw(radio, vap));
+
+    s->det[lm].waiting = false;
+    s->det[lm].answered++;
+    if (s->det[lm].answered % 100 == 0) {
+        wlog(s, "    interferer detection, lower processor %u: messages %u, answers %u, queued %u", lm, s->det[lm].sent,
+             s->det[lm].answered, s->det[lm].queued);
+    }
+    if (s->det[lm].queued) {
+        s->det[lm].queued--;
+        interf_send(s, lm);
+    }
+}
+
+static void interf_sample(void *opaque)
+{
+    WaveState *s = opaque;
+
+    for (unsigned lm = 0; lm < 2; lm++) {
+        if (!s->det[lm].on) {
+            continue;
+        }
+        if (!s->det[lm].waiting) {
+            interf_send(s, lm);
+        } else if (s->det[lm].queued < INTERF_QUEUE) {
+            s->det[lm].queued++;
+        } else {
+            uint8_t ev[44] = { 0 };     /* MAC_EVENT: APP_FATAL */
+
+            wlog(s, "BAD: firmware assert 244/2/34 on lower processor %u: queue full, messages %u, answers %u (lower processor %u: "
+                 "messages %u, answers %u)", lm, s->det[lm].sent, s->det[lm].answered, !lm, s->det[!lm].sent, s->det[!lm].answered);
+            s->unknown++;
+            s->det[0].on = s->det[1].on = false;
+            stl_le_p(ev, 4); stl_le_p(ev + 8, lm); stl_le_p(ev + 16, 244); stl_le_p(ev + 28, 2); stl_le_p(ev + 32, 34);
+            stl_le_p(ev + 36, 1);
+            indicate(s, lower_of(vap_of_fw(lm, 0)), 0, MC_MAN_MAC_EVENT_IND_I29, ev, sizeof(ev));
+            irq_update(s);
+            return;
+        }
+    }
+    irq_update(s);
+    timer_mod(s->interf, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + interf_ms());
 }
 
 /* A beacon: the network is on the air. */
@@ -423,6 +506,9 @@ static void fw_request(WaveState *s, uint32_t desc)
 
     if (type == T_MAN_IND && idx < MAN_INDS) {
         s->ind_busy &= ~(1u << idx);
+        if (s->i29 && lduw_le_p(s->mem + SHRAM + I29_MAN_IND_AT + idx * MAN_IND_SZ + 6) == MC_MAN_CONTINUOUS_INTERFERER_IND_I29) {
+            interf_answer(s, radio, vap);
+        }
         return;
     }
     if ((type != T_MAN_REQ || idx > 1) && (type != T_DBG_REQ || idx > 0)) {
@@ -458,6 +544,14 @@ static void fw_request(WaveState *s, uint32_t desc)
             s->sta_sid = s->next_sid;
         }
         stw_le_p(p + 6, s->next_sid++);      /* u16SID */
+        break;
+    case UM_SET_CHAN_REQ:
+        if (s->i29 && radio < 2 && interf_ms() > 0) {
+            s->det[radio].on = p[14];           /* isContinuousInterfererDetectionNeeded */
+            if (s->det[radio].on && !timer_pending(s->interf)) {
+                timer_mod(s->interf, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + interf_ms());
+            }
+        }
         break;
     case UM_MAN_SET_KEY_REQ:
         sta_key(s, radio << 8 | vap, p);
@@ -1042,6 +1136,7 @@ static void wave_realize(PCIDevice *pdev, Error **errp)
     stl_le_p(s->mem + R_CLOCK_SELECT, 1);       /* slow clock, until the driver starts the PLL */
     s->boot = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_boot, s);
     s->sta = timer_new_ms(QEMU_CLOCK_VIRTUAL, sta_next, s);
+    s->interf = timer_new_ms(QEMU_CLOCK_VIRTUAL, interf_sample, s);
     pci_config_set_interrupt_pin(pdev->config, 1);
     memory_region_init_io(&s->mmio, OBJECT(s), &wave_ops, s, "wave600b", BAR_SIZE);
     pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->mmio);
