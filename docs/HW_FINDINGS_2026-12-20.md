@@ -561,6 +561,9 @@ without this flag. `dma_chan_reset()` has already programmed the descriptors aga
 - **Printer**, a 2.4 GHz client of the i29 that was unreachable in §23: announced over mDNS, 4 of 4 pings, TCP 631, 9100 and 80 open, all through LAN1. Its ARP entry existed already. No page was printed.
 - **SSDP** search from LAN1: two devices answered, neither is a Wi-Fi client of the i29, so SSDP over Wi-Fi is not proven. IPv6 `ff02::1` from LAN1: three link-local addresses answered (not matched to Wi-Fi clients).
 - **Phone, 5 GHz, 07:45, still on image `349a500`** (first `0013`, detection off, association on 5 GHz seen in the log): **105.5 down, 182.0 up**, against 120.1 / 15.8 without `0013`.
-  Consistent with `0013` curing the upload; one test on each side. To repeat on `c234dd0`. The download stays near 105-120 Mb/s, not explained.
+- **Phone, 5 GHz, 08:10, image `c234dd0`** (detection off): **267.8 down, 289.2 up**, 20 ms. Associated on `phy1-ap0` at 08:09:46, signal -49 dBm; 52 s later the i29 counted 296 MB sent to it.
+  This is the level of LAN1 (263-291 / 285-300). Without `0013`: 120.1 / 15.8. One test per image, same phone and same test server, position not controlled: the upload gain fits `0013`; the download gain between the two
+  images is not attributed (PR 77 spreads the CPU load the same way as the setting made by hand on `349a500`).
+- The phone also answered 4 of 4 pings at 08:09, but it joined the i29 only afterwards: that is **not** evidence for `0012`.
 - **Not done:** MQTT removal messages (needs a reader on the household broker, and removes the entities from Home Assistant for a moment); numbered UDP from Wi-Fi (no Wi-Fi client under control); DHCP renewal.
 
