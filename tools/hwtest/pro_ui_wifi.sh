@@ -157,6 +157,7 @@ if [ "$(get '@.ok')" = true ]; then
 		ok "VLANs: bridge filters, the i29 reaches the network on VLAN 1 after ${W} s" || ko "VLANs: filtering $(cat /sys/class/net/br-lan/bridge/vlan_filtering), $(ip -4 addr show br-lan.1 2>&1 | grep inet)"
 	within 120 '[ ! -e /etc/i29_rollback ] && [ "$(uci -q get vlan.global.enable)" = 0 ] && [ "$(cat /sys/class/net/br-lan/bridge/vlan_filtering)" = 0 ]' &&
 		ok "guard: VLANs undone $(($(now) - t)) s after the click" || ko "guard: nothing undone"
+	sleep 15	# the guard still reloads after it has removed its file: do not put things back at the same time
 	within 60 'ping -c 1 -W 2 "$GW" >/dev/null 2>&1 && up' && ok "guard: network and both bands back" || ko "guard: network or Wi-Fi not back"
 else ko "VLANs: $(echo "$R" | tr -d '\n\t' | cut -c1-200)"; fi
 exit 0

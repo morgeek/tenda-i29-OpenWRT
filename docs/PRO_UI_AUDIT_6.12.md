@@ -2,7 +2,7 @@
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
 
-**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands (fixed in the code, not retried); the others are still to be tried: [plan](#test-on-the-i29).
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands, and works since the fix; name, passphrases, guests, schedule, steering and VLANs act too, but no device has joined with a new passphrase or as a guest yet: [plan](#test-on-the-i29).
 
 ## How to read the proof column
 
@@ -38,7 +38,7 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 | LAN port speed | Called `ethtool`, absent, on stock names | `netifd` port settings on `lan0`/`lan1`, negotiation kept on; live link state shown | sim, demo; 25.12 in CI |
 | Physical button | OpenWrt's own script restarted the router on any short press | Own script: LEDs, guest Wi-Fi, restart or nothing under 3 s; factory reset from 5 s | sim |
 | Wi-Fi tuning: fragmentation, WMM | OpenWrt ignores these options | Hidden; no longer written | sim, demo; 25.12 in CI |
-| Wi-Fi tuning: RTS threshold | **Cut the Wi-Fi**: the driver has no `set_wiphy_params`, so hostapd refuses to start the band. The page sent 2347 with every save of the tuning card, touched or not | Hidden; never written; a saved value is removed at the next save | cut seen on the i29; fix: sim |
+| Wi-Fi tuning: RTS threshold | **Cut the Wi-Fi**: the driver has no `set_wiphy_params`, so hostapd refuses to start the band. The page sent 2347 with every save of the tuning card, touched or not | Hidden; never written; a saved value is removed at the next save | cut seen on the i29; fix: sim, i29 |
 | 5 GHz and 2.4 GHz channel "Auto (ACS)" | **Would turn the band off**: hostapd's channel choice needs a survey, the driver has no `dump_survey`, and hostapd then disables the interface ("ACS: Failed to get survey data") | Not offered, refused; pick a channel | sources; sim, demo; not tried on the i29 |
 | Channel width on 132, 136 and 140 | 80 or 160 MHz (40 on 140) leaves the European band: hostapd would not start. "Auto" width asked for 80 | Impossible widths not offered, refused; "Auto" takes the widest that fits | sources; sim, demo |
 | Channels 52 to 140, or 160 MHz | 5 GHz is silent for 60 s (600 s around 120 to 128) for the radar check, at least as long as the 60 s guard: from a 5 GHz device the change was always undone | The dialog says how long; the guard waits for the end of the check plus 90 s | sources; sim, demo |
@@ -112,7 +112,7 @@ Every page was read again, desktop and phone width, next to what the i29 really 
 
 The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
 
-**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet, 802.11k neighbours, MAC filter, Wi-Fi tuning (its fix), LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below.
+**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet, 802.11k neighbours, MAC filter, Wi-Fi tuning, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)): their note can go with the next change of the page. Name, passphrases, guests and steering keep it until a device has used them.
 
 **To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
 
@@ -212,6 +212,25 @@ Afterwards: every configuration file, name, channel, width and power as before. 
 The settings that were not reached need another run (`pro_ui_wifi.sh rest`), with the fix.
 
 **Image `d3a1ee2` (PR 93), read on 2026-12-22 at 17:05 local, 2 h 44 min after its last start, nothing changed.** `pro_ui_check.sh read`: 28 lines pass, 0 failures. `i29pro` is the one of `3c7e0b3` (md5 `30c630d9…`), with nothing over it in the overlay, so the RTS and CPU profile fixes are in the image. 5 GHz (channel 36, 80 MHz) has 6 clients and 2.4 GHz (channel 11, 20 MHz) has 15; both counters move in both directions. No firmware crash, recovery or kernel warning since that start. The Wi-Fi settings above are still to be tried on it. This image still offers "Auto (ACS)": do not pick it.
+
+**2026-12-22, 18:47 to 18:52 UTC, the remaining settings that cut the Wi-Fi, with the maintainer's agreement and presence: 0 failures.** Image `d3a1ee2` (PR 93), `pro_ui_wifi.sh rest` at `66e7838`, one run, no restart.
+
+| Control | Seen on the i29 | Not proven |
+|---|---|---|
+| Wi-Fi tuning (DTIM 2, beacon 200, inactivity 600, 802.11v) | in hostapd's configuration on both bands, both bands up 3 s after the click: the RTS fix works | |
+| Name, passphrase, client limit 20 (2.4 GHz) | new name on the air, passphrase and limit in hostapd's configuration, 2 s | a device joining with it |
+| Second passphrase | in hostapd's key file, 1 s | a device joining with it |
+| Guest network on 5 GHz | on the air with isolation set, 2 s; main network untouched | a guest joining, the isolation itself |
+| Wi-Fi schedule | line written for cron; its command switches the guests off | cron starting it at the hour |
+| Band steering | usteer runs and sees both bands | a client really moved |
+| VLANs | bridge filters, the i29 reaches the network on VLAN 1 after 8 s | tagged traffic of a real VLAN |
+| 60 s guard | undoes the VLANs alone, 62 s after the click; network and both bands back | |
+
+Afterwards: configuration files, names, channels, widths, power and bridge as before; same PIDs for `hostapd`, `i29prod` and `i29-mqttd`; no firmware crash in the log. The network reload also drops both cable links for a moment.
+
+**Open.** 15 stations before and after on 2.4 GHz; on 5 GHz 7 before, 2 at the end and still 2 eight minutes later. 5 GHz is not deaf: about 281,000 packets received in five minutes. The missing devices did not all show up on 2.4 GHz, and where they went is not known.
+
+The script started to put everything back while the guard was still finishing its own rollback (7 s apart). The end state is right; the script now waits.
 
 ### A. No interruption
 
