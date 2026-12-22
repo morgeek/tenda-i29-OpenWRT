@@ -2,9 +2,12 @@
 """The health checks of tools/i29-health-guard.sh on the Linux 6.12 image (/etc/i29pro_platform = owrt), and that the
 stock system's path is unchanged. The real script runs with sh in a sandbox: /etc, /tmp, /sys, /proc and /var moved
 into a temporary folder, fake services, fake ps/pidof/wget/logger."""
+import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -307,12 +310,126 @@ class StockWifiBands(Sandbox):
         alert, _, _, _ = self.run_guard()
         self.assertEqual((alert, self.wifi_alert()), ("0", ""))
 
-    def test_not_on_612(self):
-        self.platform("owrt")
-        self.iface("wlan2", "down")
-        self.run_guard()
-        alert, _, _, _ = self.run_guard()
-        self.assertEqual((alert, self.wifi_alert()), ("0", ""))
+
+# "jsonfilter -e EXPR" and "-e NAME=EXPR" for the expressions of the guard, as the one of the image answers them (read on it,
+# 2026-12-22). tests/integration/i29prod612_it.sh runs the guard with the real one.
+JSONFILTER = r"""
+import json, re, sys
+def find(data, path):
+    found = [data]
+    for key, inner, want in re.findall(r'\.(\w+)|\[@([.\w]+)="([^"]*)"\]', path[1:]):
+        if key:
+            found = [n[key] for n in found if isinstance(n, dict) and key in n]
+        else:
+            found = [e for n in found if isinstance(n, list) for e in n if find(e, "@" + inner) == [want]]
+    return found
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit(126)
+missing = 0
+for arg in sys.argv[2::2]:
+    name, path = re.fullmatch(r'(?:(\w+)=)?(@.*)', arg).groups()
+    found = find(data, path)
+    missing |= not found
+    if name and found:
+        print("export %s=%s; " % (name, r"\ ".join(str(int(v)) if isinstance(v, bool) else "'%s'" % v for v in found)), end="")
+    elif not name:
+        for v in found:
+            print(json.dumps(v) if not isinstance(v, str) else v)
+sys.exit(missing)
+"""
+
+
+class Wifi612(Sandbox):
+    """Linux 6.12: netifd, hostapd and the interfaces say which networks are on the air. A missing one is warned about, never
+    restarted."""
+
+    def setUp(self):
+        super().setUp()
+        self.running.add("hostapd")
+        with open(os.path.join(ROOT, "tests/fixtures/port612/owrt/cmd/ubus_call_network.wireless_status"), encoding="utf-8") as f:
+            self.status = json.load(f)
+        for radio in self.status.values():
+            radio.update(autostart=True, disabled=False)
+        self.hostapd = {}
+        for ifn in ("phy0-ap0", "phy0-ap1", "phy1-ap0"):
+            self.iface(ifn, "up")
+            self.hostapd[ifn] = "ENABLED"
+        write(os.path.join(self.d, "jsonfilter.py"), JSONFILTER)
+        self.exe("jsonfilter", f'exec "{sys.executable}" "{self.d}/jsonfilter.py" "$@"')
+        self.exe("ubus", f'cat "{self.d}/bus/$4.$5"')    # ubus -t N call OBJECT METHOD
+
+    def twice(self, runs=2):
+        """Two runs in a row: the alert, the message, what was restarted."""
+        bus = os.path.join(self.d, "bus")
+        shutil.rmtree(bus, ignore_errors=True)
+        if self.status is not None:
+            write(os.path.join(bus, "network.wireless.status"), json.dumps(self.status))
+        for ifn, state in self.hostapd.items():
+            write(os.path.join(bus, "hostapd.%s.get_status" % ifn), json.dumps({"driver": "nl80211", "status": state}))
+        for name in ("tmp/i29_wh.ts", "webhook"):    # one message per half hour is another test's subject
+            if os.path.exists(os.path.join(self.d, name)):
+                os.remove(os.path.join(self.d, name))
+        for _ in range(runs):
+            alert, started, hook, self.log = self.run_guard()
+        message = ""
+        if os.path.exists(os.path.join(self.d, "tmp/i29_wifi.alert")):
+            with open(os.path.join(self.d, "tmp/i29_wifi.alert"), encoding="utf-8") as f:
+                message = f.read().strip()
+        self.assertEqual(started, "", "detect and warn only: nothing is restarted")
+        self.assertEqual(alert, "1" if message else "0")
+        if message:
+            self.assertIn(message, hook)
+        return message
+
+    def test_all_on_the_air(self):
+        self.assertEqual(self.twice(), "")
+
+    def test_band_that_netifd_gave_up(self):
+        self.status["radio1"].update(up=False, retry_setup_failed=True)
+        self.status["radio1"]["interfaces"][0].pop("ifname")
+        self.assertEqual(self.twice(1), "", "one run: the driver may be starting its firmware again")
+        self.assertEqual(self.twice(1), "Wi-Fi: 5 GHz down")
+
+    def test_network_that_the_driver_lost(self):
+        # cfg80211_stop_iface() of a failed recovery: hostapd still says ENABLED, only the interface knows
+        self.iface("phy0-ap1", "down")
+        self.assertEqual(self.twice(), "Wi-Fi: 2.4 GHz without phy0-ap1")
+        self.iface("phy0-ap0", "down")
+        self.assertEqual(self.twice(), "Wi-Fi: 2.4 GHz down")
+        self.iface("phy0-ap0", "up")
+        self.iface("phy0-ap1", "up")
+        self.assertEqual(self.twice(1), "")
+        self.assertIn("Wi-Fi back", self.log)
+
+    def test_hostapd_stopped(self):
+        self.running.discard("hostapd")
+        self.hostapd = {}
+        self.assertEqual(self.twice(), "Wi-Fi: hostapd stopped, 2.4 GHz down, 5 GHz down")
+
+    def test_hostapd_does_not_transmit(self):
+        self.hostapd["phy1-ap0"] = "DISABLED"
+        self.assertEqual(self.twice(), "Wi-Fi: 5 GHz down")
+
+    def test_listening_for_radar_gets_more_time(self):
+        self.hostapd["phy1-ap0"] = "DFS"
+        self.iface("phy1-ap0", "down")
+        self.assertEqual(self.twice(3), "", "up to 10 min on some channels")
+        self.assertEqual(self.twice(1), "Wi-Fi: 5 GHz down", "but not for ever")
+
+    def test_switched_off_is_not_an_alert(self):
+        self.status["radio0"].update(up=False, disabled=True)
+        self.status["radio1"].update(up=False, autostart=False)    # "wifi down radio1"
+        self.hostapd = {}
+        self.assertEqual(self.twice(), "")
+        # every network of a band switched off one by one, as the Wi-Fi schedule does: netifd leaves them out
+        self.status["radio1"].update(autostart=True, interfaces=[])
+        self.assertEqual(self.twice(), "")
+
+    def test_netifd_does_not_answer(self):
+        self.status = None
+        self.assertEqual(self.twice(), "", "not judged")
 
 
 if __name__ == "__main__":
