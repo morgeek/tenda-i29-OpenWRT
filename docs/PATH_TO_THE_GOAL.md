@@ -45,11 +45,11 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
 | N1 | P0 | Next image: PR 96 (`6cdeea5`, in construction on 2026-12-22, evening) = the installed image, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Install it once everything is green | CI running | Maintainer agrees to this exact image; router |
-| N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). Then merge `0019` with `0020` (PR 92) and the MQTT fixes (PR 79), close the trial PRs and keep their branches | i29: 2 h 56 clean | Router (wait), then agents |
+| N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). `0019` with `0020` (PR 92) and the MQTT fixes (PR 79) were merged on 2026-12-22 by decision of the maintainer, before that night. Close the trial PR 93 once PR 96 has replaced it, keep its branch | i29: about 5 h 25 clean (trial thread), no full night | Router (wait), then agents |
 | N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | Read; applies on the port | Agents: PR, CI, next image |
 | N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, and `0014` (`agent/T66-wave600-interferer-param`) | Simulated | Agents |
 | N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. Trial in PR 96: the Intel PHY driver with Tenda's 1 Gb/s negotiation bit, and `ethtool`. Not a proven fix. If it goes on: other port of the PoE switch, then another injector, one at a time, and count | i29: seen, cause unknown | Router, maintainer (switch port) |
-| N5 | P1 | Privacy of the public repository: review PR 94 and PR 95. They clean the present files, not the git history: decide about the history | — | Maintainer |
+| N5 | P1 | Privacy of the public repository: PR 95 (`main`) is merged, PR 94 (this branch) is open. The maintainer decided on 2026-12-22 to leave the git history as it is | — | Agents |
 
 ### 2.2 Wi-Fi reliability
 
