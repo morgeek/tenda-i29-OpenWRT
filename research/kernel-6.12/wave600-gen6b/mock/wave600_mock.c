@@ -167,6 +167,8 @@ static void fw_vap_state(int r, u32 vap, u16 id)
 		violation("message %04x for VAP %d.%u in the wrong state: firmware assert %d/2/9", id, r, vap, line);
 }
 
+static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
+
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
 {
 	int i;
@@ -341,6 +343,22 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			if (fw[r].sta[i].used && fw[r].sta[i].vap == vap)
 				violation("VAP %d.%u stopped with station %d", r, vap, i);
 		fw[r].vap[vap].bss = false;
+		break;
+	case WAVE600_UM_MAN_PHY_STATUS_REQ:	/* PVT_READ for the i29's firmware: UMI_PVT {voltage, temperature} */
+		if (!gen6b)
+			break;
+		ml("PVT %d vap=%x len=%zu\n", r, vap, len);
+		if (len != 8 || !cfm || cfm_len < 8) {
+			violation("PVT_READ of %zu bytes, answer %zu", len, cfm_len);
+			break;
+		}
+		((__le32 *)cfm)[0] = cpu_to_le32(948);
+		((__le32 *)cfm)[1] = cpu_to_le32(pvt_temp);
+		break;
+	case 0x042c:	/* HDK_USER_DEMAND of the AX50: one temperature for each antenna */
+		ml("USER_DEMAND %d\n", r);
+		for (i = 0; cfm && i < 3; i++)
+			((__le32 *)cfm)[i] = cpu_to_le32(50 + i);
 		break;
 	case WAVE600_UM_MAN_REMOVE_VAP_REQ:
 		ml("REMOVE_VAP %d.%u\n", r, p[2]);
@@ -789,6 +807,20 @@ static void mock_chi(struct wave600_dev *w)
 	};
 }
 
+/* debugfs temp1...: what a program that reads tempN_input gets; pvt_temp: what the sensor of the chip measures */
+#include <linux/hwmon.h>
+#include "hwmon_extract.h"
+
+static int temp_get(void *data, u64 *val)
+{
+	long t = 0;
+	int ret = wave600_hwmon_read(&mpdev->dev, hwmon_temp, hwmon_temp_input, (long)data, &t);
+
+	*val = t;
+	return ret;
+}
+DEFINE_DEBUGFS_ATTRIBUTE(temp_fops, temp_get, NULL, "%lld\n");
+
 static int __init mock_init(void)
 {
 	int i, ret;
@@ -852,6 +884,15 @@ static int __init mock_init(void)
 	debugfs_create_u32("answer_ms", 0600, mdir, &answer_ms);
 	debugfs_create_u32("fail_wmm", 0600, mdir, &fail_wmm);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
+	debugfs_create_u32("pvt_temp", 0600, mdir, &pvt_temp);
+	platform_set_drvdata(mpdev, mdev);
+	for (i = 0; i < 6; i++) {
+		char name[8];
+
+		snprintf(name, sizeof(name), "temp%d", i + 1);
+		if (wave600_hwmon_visible(mdev, hwmon_temp, hwmon_temp_input, i))
+			debugfs_create_file(name, 0400, mdir, (void *)(long)i, &temp_fops);
+	}
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;
 }
