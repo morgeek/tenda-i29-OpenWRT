@@ -371,6 +371,108 @@ check("startIperf3", load("startIperf3").ok == false, "iperf3 absent: says so")
 os.exit(bad == 0 and 0 or 1)
 LUA
 
+# ---- 2b. every control of /pro/ has an effect, or says no (docs/PRO_UI_AUDIT_6.12.md) ------------
+echo "=== 2b. OpenWrt 25.12: a control acts or refuses, and shows what the system says"
+CPU=$SYS/sys/devices/system/cpu/cpu0/cpufreq
+R=""; L=""
+t() { # $1 = method, $2 = arguments; keeps /etc
+	: > "$I29_FAKE_LOG"; R=$(echo "$2" | lua5.1 "$PLUGIN" call "$1" 2>&1); L=$(cat "$I29_FAKE_LOG")
+}
+want() { case $R in *"$2"*) echo "  ok   $1" ;; *) echo "  FAIL $1: $(echo "$R" | cut -c1-300)"; fail=1 ;; esac; }
+ran() { case $L in *"$2"*) echo "  ok   $1" ;; *) echo "  FAIL $1: not run: $2"; echo "$L" | tail -5; fail=1 ;; esac; }
+notran() { case $L in *"$2"*) echo "  FAIL $1: run: $(echo "$L" | grep -F -- "$2" | head -2)"; fail=1 ;; *) echo "  ok   $1" ;; esac; }
+answer() { cat > "$OW/$(key "$1")"; } # what a fake command prints from now on (nothing = option not set)
+for c in tc iw; do install -m 755 "$SRC/tests/integration/port612_fake.sh" "/usr/sbin/$c"; done
+find /etc -maxdepth 1 -name 'i29pro_*' -type f -delete
+
+t setCpuProfile '{"profile":"eco"}'; want "CPU: refused without a cpufreq driver" '"ok":false'
+[ ! -e /etc/i29pro_cpu.profile ] && echo "  ok   CPU: nothing written then" || { echo "  FAIL profile written"; fail=1; }
+mkdir -p "$CPU"; echo userspace > "$CPU/scaling_governor"; echo "150000 600000 800000" > "$CPU/scaling_available_frequencies"
+echo 800000 | tee "$CPU/scaling_cur_freq" "$CPU/scaling_max_freq" "$CPU/cpuinfo_max_freq" >/dev/null; echo 150000 > "$CPU/scaling_min_freq"
+t getHardwareOverview '{}'; want "CPU: no profile chosen is said" '"profile":"default"'; want "CPU: the kernel's governor" '"governor":"userspace"'
+t setCpuProfile '{"profile":"balanced"}'; want "CPU: profile set" '"ok":true'
+[ "$(cat "$CPU/scaling_governor") $(cat "$CPU/scaling_min_freq")" = "conservative 600000" ] && echo "  ok   CPU: governor and minimum written" || { echo "  FAIL CPU files"; fail=1; }
+ln -sf /proc/version "$CPU/scaling_min_freq"	# a minimum that never changes
+t setCpuProfile '{"profile":"eco"}'; want "CPU: a minimum that the kernel keeps is reported" 'The kernel kept a minimum'
+ln -sf /proc/version "$CPU/scaling_governor"	# a file that takes no write
+t setCpuProfile '{"profile":"performance"}'; want "CPU: a refusal by the kernel is reported" 'refused the governor'
+
+t setUplinkWatchdog '{"enabled":true,"ip1":"192.168.1.1","ip2":"","interval_s":10}'; want "uplink watchdog: one check a minute at most" '"interval_s":60'
+t setWebTimeout '{"timeout_s":3600}'; want "web timeout" '"timeout_s":3600'; notran "web timeout: rpcd's own timeout is never raised" "timeout=3600"
+echo 3600 | answer 'uci -q get rpcd.@rpcd[0].timeout'
+t setWebTimeout '{"timeout_s":0}'; ran "web timeout: a dangerous old value is repaired" "uci set rpcd.@rpcd[0].timeout=30"
+
+t setQosConfig '{"enabled":true,"iface":"wlan2.1","down_kbps":50000}'
+ran "rate limit: on the interface that hostapd runs" "tc qdisc replace dev phy1-ap0 root cake bandwidth 50000kbit"; want "rate limit: a refusal by the kernel is reported" '"ok":false'
+echo 'qdisc cake 8001: root refcnt 2 bandwidth 50Mbit besteffort dual-dsthost' | answer 'tc qdisc show dev phy1-ap0'
+t setQosConfig '{"enabled":true,"iface":"wlan2.1","down_kbps":50000}'; want "rate limit: what the kernel runs is shown" '"live":"50Mbit"'
+t setQosConfig '{"enabled":false,"iface":"wlan2.1","down_kbps":0}'; ran "rate limit: off removes it" "tc qdisc del dev phy1-ap0 root"
+t setQosConfig '{"enabled":true,"iface":"br-lan","down_kbps":50000}'; want "rate limit: br-lan refused" '"ok":false'
+
+t setLanPortSpeed '{"iface":"lan1","mode":"100f"}'; want "LAN socket" '"ok":true'
+ran "LAN socket: through netifd" "network.i29port_lan1.speed=100"; ran "LAN socket: negotiation stays on" "network.i29port_lan1.autoneg=1"
+t setLanPortSpeed '{"iface":"eth1","mode":"100f"}'; want "LAN socket: stock names refused" '"ok":false'
+t getExtendedStatus '{}'; want "LAN sockets shown" '"lan_ports":[{'
+
+t setLoadBalance '{"enabled":true,"max_clients":20,"kick_below_rssi":-85}'; ran "client limit: written for hostapd" "wireless.radio1_0.maxassoc=20"
+t setLoadBalance '{"enabled":true,"max_clients":64,"kick_below_rssi":-85}'; want "client limit: the driver's 32 is the top" '1-32'
+for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
+	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
+done
+t reclaimApModules '{"persist":true}'; want "reclaimApModules refused" '"ok":false'
+t setStaBridge '{"enabled":true,"band":"5g","ssid":"x"}'; want "client bridge refused" '"ok":false'
+t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise refused without EAP in hostapd" '"ok":false'
+printf '#!/bin/sh\n[ "$1" = -veap ]\n' > /usr/sbin/hostapd; chmod 755 /usr/sbin/hostapd
+t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; want "WPA-Enterprise with it" '"ok":true'
+
+t setWifiTuning '{"dtim_period":3,"bss_transition":true,"beacon_int":100,"fragm_threshold":1000,"rts_threshold":2347,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'
+ran "tuning: the preamble goes to the SSID" "uci set wireless.radio1_0.short_preamble=1"; notran "tuning: no option OpenWrt ignores" "fragm_threshold=1000"; notran "tuning: WMM cannot be turned off" "wmm=0"
+notran "tuning: no RTS threshold, the driver refuses it and the band stays down" "rts_threshold=2347"; ran "tuning: a saved RTS threshold is removed" "uci -q delete wireless.radio1.rts_threshold"
+t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
+t setRadioConfig '{"band":"5g","channel":"auto","htmode":"VHT80","country":"FR"}'; want "radio: no automatic channel, the driver has no survey and the band stays down" '"ok":false'; notran "radio: refused before any write" "wireless.radio1.channel=auto"
+t setRadioConfig '{"band":"5g","channel":"132","htmode":"VHT80","country":"FR"}'; want "radio: 80 MHz refused on channel 132" '"ok":false'
+t setRadioConfig '{"band":"5g","channel":"52","htmode":"VHT80","country":"FR"}'; want "radio: the radar check is announced" '"radar_check_sec":60'; [ "$(( $(cut -d' ' -f1 /tmp/i29_rollback.exp) - $(date +%s) ))" -gt 100 ] && echo "  ok   radio: the guard outlasts the radar check" || { echo "  FAIL radio: guard shorter than the radar check"; fail=1; }
+t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
+echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
+t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Guests","key":"guest-key-1","vlanid":0}'; ran "guest: VLAN 0 removes the old VLAN" "uci -q delete wireless.radio0_1.vlanid"
+t setSystemSettings '{"hostname":"i29","timezone":"CET-1CEST,M3.5.0,M10.5.0/3","log_size":128}'; ran "time zone: 25.12's zone name does not win" "uci -q delete system.@system[0].zonename"
+t setButtonAction '{"mode":"reboot"}'; want "button: restart is a choice on 6.12" '"ok":true'
+mkdir -p /etc/crontabs
+t saveCrontab '{"content":"* * * * * /usr/sbin/i29-health-guard.sh --led\n*/5 * * * * /usr/sbin/i29-health-guard.sh >/dev/null 2>&1\n"}'; want "crontab: no second health line" '"lines":2'
+t saveCrontab '{"content":"* * * * * /usr/sbin/i29-health-guard.sh --led\n"}'; want "crontab: the health line comes back" '"lines":2'
+printf '#!/bin/sh /etc/rc.common\nUSE_PROCD=1\n' > /etc/init.d/wpad; printf '#!/bin/sh /etc/rc.common\n' > /etc/init.d/i29-once
+echo '{"wpad":{"instances":{"hostapd":{"running":true,"pid":1}}},"i29fake":{"instances":{"i":{"running":false}}}}' | answer 'ubus call service list'
+t getSystemOverview '{}'
+echo "$R" | lua5.1 -e 'local s={} for _,v in ipairs(require("cjson").decode(io.read("*a")).services) do s[v.name]=v end
+	os.exit(s.wpad.running and not s.i29fake.running and s["i29-once"].oneshot==true and not s["i29-once"].running and 0 or 1)' \
+	&& echo "  ok   services: procd's word, scripts that only run at boot are said so" || { echo "  FAIL services"; fail=1; }
+answer 'ubus call network.interface dump' <<'EOF'
+{"interface":[{"interface":"lan","up":true,"l3_device":"br-lan","proto":"dhcp","ipv4-address":[{"address":"192.168.1.7","mask":24}],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"192.168.1.1"}],"dns-server":["192.168.1.1"]}]}
+EOF
+t getNetworkOverview '{}'; want "network: address given by DHCP" '"ipaddr":"192.168.1.7"'; want "network: mask" '"netmask":"255.255.255.0"'; want "network: gateway" '"gateway":"192.168.1.1"'; want "network: device" '"device":"br-lan"'
+t getStatus '{}'; want "what the image can do is told to /pro/" '"router_mode":false'; want "and the channel switch it cannot" '"csa_5":false'
+rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='64'" >> "$OW/uci_show_wireless"
+answer 'uci show network' <<'EOF'
+network.lan=interface
+network.lan.proto='static'
+network.lan.ipaddr='192.168.1.7/24'
+network.lan.dns='192.168.1.1' '9.9.9.9'
+EOF
+t getStatus '{}'; want "a DNS list is shown without its quotes" '"lan_dns":"192.168.1.1 9.9.9.9"'
+echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d.stations[1]
+	os.exit(d.primary_ssids["24g"].maxassoc==32 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
+		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
+	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
+printf '#!/bin/sh\necho "ping: bad address" >&2; exit 1\n' > /usr/sbin/ping; chmod 755 /usr/sbin/ping
+t runDiag '{"tool":"ping","target":"nowhere.invalid"}'; want "diagnostics: the error is shown" 'bad address'
+
+echo "02:00:00:00:00:01" > /etc/i29pro_paused_macs; printf 'broadcast=1\nmulticast=0\n' > /etc/i29pro_storm.conf
+printf 'enabled=1\niface=wlan0.1\ndown_kbps=9000\n' > /etc/i29pro_qos.conf
+echo '[{"ifname":"wlan2.1","bssid":"02:00:00:aa:00:09","ssid":"Home","channel":44}]' > /etc/i29pro_neighbors.json
+: > /tmp/i29_fake_nft_last; : > "$I29_FAKE_LOG"; lua5.1 "$PLUGIN" --reapply; L=$(cat "$I29_FAKE_LOG")
+ran "after a boot: paused clients" "elements = { 02:00:00:00:00:01 }"; ran "after a boot: storm limit" "i29_storm_bc"
+ran "after a boot: rate limit" "tc qdisc replace dev phy0-ap0 root cake bandwidth 9000kbit"; ran "after a boot: 802.11k neighbours" "hostapd.phy1-ap0 rrm_nr_set"
+
 # ---- 3. nftables syntax ----------------------------------------------------------------------
 echo "=== 3. nftables rules checked by the real nft"
 if [ -n "$REAL_NFT" ]; then
