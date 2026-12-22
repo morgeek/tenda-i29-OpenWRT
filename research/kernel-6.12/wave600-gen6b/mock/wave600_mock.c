@@ -20,6 +20,8 @@
  *            crash                                 firmware crash and recovery
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   boot_ms    time it takes to start again after a crash
+ *   waiting    1 while a request that is not the recovery's waits for its answer (read only)
+ *   fail_wmm   refuse the next n SET_WMM_PARAMETERS
  */
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -63,13 +65,21 @@ static char *mlog;
 static size_t mlog_len;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, boot_ms;
+static u32 answer_ms, boot_ms, fail_wmm;
+static u32 waiting;		/* 1: a request of cfg80211 waits for its answer */
 static bool fw_dead;		/* between a crash and the end of the restart */
+
+/*
+ * State of a VAP in the i29's firmware 6.1.1.72 (upper processor, read on 2026-12-22). A request in the wrong state is
+ * APP_FATAL on core 2, file 2, group 9, with the line given in fw_vap_state().
+ */
+enum fw_vap_state { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9, VAP_STOPPED = 12 };
 
 static struct {
 	bool on, preactivated, tuned;
 	struct {
 		bool added, beacon, bss;
+		enum fw_vap_state state;
 		u8 bssid[ETH_ALEN];
 		u8 gtk[16];
 	} vap[16];
@@ -134,6 +144,33 @@ static bool fw_any_vap(int r)
 	return false;
 }
 
+static void fw_vap_state(int r, u32 vap, u16 id)
+{
+	enum fw_vap_state *s = &fw[r].vap[vap].state;
+	int line = 0;
+
+	switch (id) {
+	case WAVE600_UM_BSS_SET_BSS_REQ:
+		if (*s != VAP_ADDED && *s != VAP_ACTIVE)
+			line = 732;
+		if (*s != VAP_ACTIVE)
+			*s = VAP_BSS_SET;
+		break;
+	case WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ:
+		if (*s != VAP_BSS_SET && *s != VAP_ACTIVE)
+			line = 880;
+		*s = VAP_ACTIVE;
+		break;
+	case WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ:
+		if (*s != VAP_ACTIVE)
+			line = 1138;
+		*s = VAP_STOPPED;
+		break;
+	}
+	if (line)
+		violation("message %04x for VAP %d.%u in the wrong state: firmware assert %d/2/9", id, r, vap, line);
+}
+
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
 {
 	int i;
@@ -159,6 +196,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("message %04x for VAP %u.%u, which does not exist", id, r, vap);
 			return;
 		}
+		fw_vap_state(r, vap, id);
 	}
 
 	switch (id) {
@@ -175,7 +213,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		if (v != vap)
 			violation("ADD_VAP %d.%u sent for VAP %u", r, v, vap);
 		if (v >= 16 || fw[r].vap[v].added) {
-			violation("VAP %d.%u added twice", r, v);
+			violation("VAP %d.%u added twice: firmware assert 602/2/9", r, v);
 			break;
 		}
 		if (!fw[r].preactivated)
@@ -185,6 +223,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 				violation("BSSID %pM used twice", p);
 		memset(&fw[r].vap[v], 0, sizeof(fw[r].vap[v]));
 		fw[r].vap[v].added = true;
+		fw[r].vap[v].state = VAP_ADDED;
 		ether_addr_copy(fw[r].vap[v].bssid, p);
 		break;
 	}
@@ -304,6 +343,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		break;
 	}
 	case WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ:
+		ml("STOP_VAP %d.%u\n", r, p[2]);
 		if (p[2] != vap)
 			violation("STOP_VAP_TRAFFIC %u for VAP %u", p[2], vap);
 		for (i = 0; i < MOCK_SIDS; i++)
@@ -313,9 +353,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		break;
 	case WAVE600_UM_MAN_REMOVE_VAP_REQ:
 		ml("REMOVE_VAP %d.%u\n", r, p[2]);
-		if (p[2] != vap || fw[r].vap[vap].bss)
-			violation("REMOVE_VAP %u for VAP %u, traffic %d", p[2], vap, fw[r].vap[vap].bss);
-		fw[r].vap[vap].added = false;
+		if (p[2] != vap || fw[r].vap[vap].state == VAP_ACTIVE)
+			violation("REMOVE_VAP %u for VAP %u, state %d", p[2], vap, fw[r].vap[vap].state);
+		memset(&fw[r].vap[vap], 0, sizeof(fw[r].vap[vap]));
 		break;
 	}
 }
@@ -352,7 +392,11 @@ static int fw_wait_answer(struct wave600_dev *wdev, u16 id, unsigned long timeou
 	dead = READ_ONCE(fw_dead);
 	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
 		violation("request %04x from outside while the recovery restarts the firmware", id);
+	if (!ours)
+		WRITE_ONCE(waiting, 1);
 	done = wait_for_completion_timeout(&cmd->done, msecs_to_jiffies(dead ? timeout_ms : answer_ms));
+	if (!ours)
+		WRITE_ONCE(waiting, 0);
 	ret = done ? cmd->status : dead || READ_ONCE(fw_dead) ? -ETIMEDOUT : 0;
 	spin_lock_irq(&wdev->ipc.lock);
 	cmd->in_use = false;
@@ -383,6 +427,10 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 	ret = fw_wait_answer(wdev, req_id, timeout_ms);
 	if (ret)
 		return ret;
+	if (req_id == WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ && fail_wmm) {
+		fail_wmm--;
+		return -EIO;
+	}
 	mutex_lock(&mock_lock);
 	fw_collect();
 	fw_request(radio_idx & 1, req_id, req, req_len, cfm, cfm_len, vap);
@@ -874,6 +922,8 @@ static int __init mock_init(void)
 	debugfs_create_u32("errors", 0400, mdir, &merrors);
 	debugfs_create_u32("answer_ms", 0600, mdir, &answer_ms);
 	debugfs_create_u32("boot_ms", 0600, mdir, &boot_ms);
+	debugfs_create_u32("waiting", 0400, mdir, &waiting);
+	debugfs_create_u32("fail_wmm", 0600, mdir, &fail_wmm);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;

@@ -410,7 +410,9 @@ def crash_during(command):
     log()
     tune("answer_ms", 300)
     running = subprocess.Popen(command.split(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.1)
+    deadline = time.time() + 10
+    while time.time() < deadline and open(DBG + "waiting").read().strip() == "0":
+        time.sleep(0.01)
     cmd("crash")
     tune("answer_ms", 0)
     begin = time.time()
@@ -465,6 +467,80 @@ time.sleep(1)
 lines = log()
 check(count(lines, "^REMOVE_VAP 0.[02]") == 2 and count(lines, "^ENABLE_RADIO 0 0$") == 1 and lines.index("ENABLE_RADIO 0 0") > max(
     i for i, line in enumerate(lines) if line.startswith("REMOVE_VAP")), "the radio goes off after the last SSID", "\n".join(lines))
+
+print("=== order of the requests of a VAP")
+
+
+def knob(name, value):
+    with open(DBG + name, "w") as fh:
+        fh.write(str(value))
+
+
+def violations():
+    return int(open(DBG + "errors").read())
+
+
+def start_hostapd(text, wait=3):
+    with open("/tmp/order.conf", "w") as fh:
+        fh.write(text)
+    proc = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/order.log", "/tmp/order.conf"])
+    time.sleep(wait)
+    return proc
+
+
+def stop(proc):
+    if proc.poll() is None:
+        proc.terminate()
+    proc.wait(10)
+    time.sleep(1)
+
+
+HEAD = f"interface=wlan0\ndriver=nl80211\nctrl_interface=/run/hostapd\ncountry_code=FR\nhw_mode=g\nchannel=6\nieee80211n=1\nssid=Home\nbssid={HOME}\n"
+OTHERS = f"bss=wlan0-guest\nssid=Guest\nbssid={GUEST}\nbss=wlan0-iot\nssid=IoT\nbssid={IOT}\n"
+log()
+before = violations()
+for _ in range(3):
+    stop(start_hostapd(HEAD))
+lines = log()
+check(count(lines, r"^REMOVE_VAP 0\.0") == 3 and violations() == before, "a band goes down and up three times", "\n".join(lines))
+if GEN6B == "1":
+    check(count(lines, r"^ADD_VAP 0\.7 ") == count(lines, r"^REMOVE_VAP 0\.7") == 3 and not count(lines, r"^(STOP_VAP|SET_BSS|BEACON) 0\.7"),
+          "the hidden VAP comes and goes with the band, never started", "\n".join(lines))
+
+before = violations()
+rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan freq 2412")
+sh("iw dev probe del")
+lines = log()
+check(count(lines, "^ADD_VAP 0.[1-6] ") == 1 and count(lines, "^REMOVE_VAP 0.[1-6]") == 1 and violations() == before,
+      "an interface that only scanned is removed", (rc, out, lines))
+
+before = violations()
+knob("fail_wmm", 1)
+proc = start_hostapd(HEAD)
+stop(proc)
+stop(start_hostapd(HEAD))
+lines = log()
+check(count(lines, r"^SET_BSS 0\.0$") == 2 and violations() == before, "an AP whose start failed starts again", "\n".join(lines))
+
+before = violations()
+proc = start_hostapd(HEAD + OTHERS)
+log()
+knob("answer_ms", 400)
+cmd("crash")
+deadline = time.time() + 60
+# not from log(): it waits for the end of the recovery
+while time.time() < deadline and "AP wlan0 restored" not in sh("dmesg | sed -n '/RECOVERY STARTING/h;//!H;${x;p}'")[1]:
+    time.sleep(0.05)
+sh("iw dev wlan0-iot del")
+after = "RECOVERY COMPLETED" in sh("dmesg | sed -n '/RECOVERY STARTING/h;//!H;${x;p}'")[1]
+knob("answer_ms", 0)
+time.sleep(2)
+seen = log()
+check(after, "an SSID removed during the recovery waits for its end")
+check(count(seen, r"^SET_BSS 0\.0$") == 1 and count(seen, r"^SET_BSS 0\.1$") == 1 and violations() == before,
+      "an SSID leaves while the others come back after a crash", "\n".join(seen))
+stop(proc)
+check(violations() == before, "and the band stops cleanly", "\n".join(log()))
 
 print("=== module removal with interfaces left")
 ears = None
