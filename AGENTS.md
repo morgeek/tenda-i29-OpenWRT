@@ -2,6 +2,8 @@
 
 Technical rules and verified invariants for any contributor or AI agent working on this repository. Read this before modifying scripts, packages, or firmware build logic.
 
+**Auditing the project?** Start with [`docs/AUDIT_BRIEF_2026-12-22.md`](docs/AUDIT_BRIEF_2026-12-22.md).
+
 ## Ground Rules
 
 1. **No proprietary firmware or personal data in Git:**
