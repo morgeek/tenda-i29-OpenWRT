@@ -96,6 +96,11 @@ Fait en lecture seule sur l'i29 par le fil qui a accès à la console (image `c2
 | Commutateur GSWIP-R | aucun rejet ni erreur CRC |
 | Minuterie de `cpu2` | 17 515 168 interruptions, contre 0,7 à 0,8 million sur les autres |
 
+### Files de sortie : pas de perte notable vers LAN1
+
+Mesuré le 22/12 sur l'image de la PR 93 (`HW_FINDINGS_2026-12-20.md` §30.1, commit `01f2cc1`), avec la lecture proposée par `HARDWARE_MAX_6.12.md` : 63 puis 40 trames manquantes sur environ 550 000,
+en 30 s de téléchargement à 263-309 Mb/s, et -3 au repos. C'est dans la marge de la méthode : la limite de 32 tampons n'explique pas le débit de LAN1. **Vers le Wi-Fi, pas encore mesuré.**
+
 ### La minuterie de `cpu2` : le relais Wi-Fi du pilote
 
 **D'où elle vient** (code et relevé concordent). `grx500_umt_sw_timer_cb()` lit un compteur du CBM et prévient la puce Wi-Fi des trames à émettre. Elle se
