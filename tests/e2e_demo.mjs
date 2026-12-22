@@ -220,7 +220,7 @@ async function main() {
     await page.locator('#rf-evil-banner', { hasText: 'de:ad:be:ef:00:01' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#rf-evil-banner .banner-sub').waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#wav600-adv-grid', { hasText: '-102 dBm' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#nr-tbody', { hasText: '58:d9:d5:ae:1b:02' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#nr-tbody', { hasText: '58:d9:d5:00:01:02' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#btn-nbr-sync-fleet');
     await page.locator('#nr-tbody', { hasText: '02:00:00:00:01:24' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#btn-rf-diag');
