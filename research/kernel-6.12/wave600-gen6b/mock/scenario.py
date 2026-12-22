@@ -159,8 +159,14 @@ class Listen:
         return out
 
 
+def received(name, sta):
+    """What the driver counted for a client: (packets, bytes), as iw, /pro/ and Home Assistant read it."""
+    out = sh(f"iw dev {name} station get {sta}")[1]
+    return tuple(int(re.search(rf"rx {what}:\s*(\d+)", out)[1]) for what in ("packets", "bytes"))
+
+
 def receive(vap, sid, src, subif=None, radio=0):
-    """A client sends one frame. Returns the interfaces that received it."""
+    """A client sends one frame of 74 bytes. Returns the interfaces that received it."""
     frame = b"\xff" * 6 + mac(src) + b"\x88\xb5" + b"hello".ljust(60, b".")
     if DC == "1":
         # Both radios share the DMA channel: the port is always the last one configured (9)
@@ -330,13 +336,19 @@ print("=== isolation")
 sh("ip link set wlan1 up")
 ears = Listen(("wlan0", "wlan0-guest", "wlan0-iot", "wlan1"))
 for sta, name in ((LAPTOP, "wlan0"), (VISITOR, "wlan0-guest"), (LAMP, "wlan0-iot")):
+    before = received(name, sta)
     heard = receive(*where[sta], sta)
     check(heard == [name], f"frame of {name}'s client reaches {name} only", heard)
+    now = received(name, sta)
+    check((now[0] - before[0], now[1] - before[1]) == (1, 74), f"{name} counts it for its client: 1 packet, 74 bytes", (before, now))
 if DC == "1":
+    before = received("wlan0", LAPTOP), received("wlan0-guest", VISITOR)
     vap, sid = where[VISITOR]
     check(receive(vap, sid, LAPTOP) == [], "a guest that forges a Home client's address reaches nothing")
     check(receive(vap, sid, "02:cc:00:00:00:99") == [], "a guest with an unknown address reaches nothing")
     check(receive(0, where[LAPTOP][1], VISITOR) == [], "a Home client that forges a guest's address reaches nothing")
+    now = received("wlan0", LAPTOP), received("wlan0-guest", VISITOR)
+    check(now == before, "forged frames are counted for nobody", (before, now))
 log()
 for name, good, bad in (("wlan0", LAPTOP, VISITOR), ("wlan0-guest", VISITOR, LAPTOP), ("wlan0-iot", LAMP, LAPTOP)):
     vap, sid = where[good]
