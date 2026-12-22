@@ -15,6 +15,10 @@ Technical rules and verified invariants for any contributor or AI agent working 
 5. **Type a procedure before you publish it.** Every command meant for the router must have run in the emulator or on the virtual machines first (`tools/emu_uboot_ramboot.py` reads the ones of the documents), and a whole image must have been started, not only its parts ([why](docs/SIMULATION_FINDINGS.md)). Say where each thing is proven: read, emulated, virtual machine, or the i29.
 6. **The plan** is [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md). The first installation of 6.12 has its own conditions: [`docs/FIRST_FLASH_6.12.md`](docs/FIRST_FLASH_6.12.md).
 7. **Parallel work:** external agents pick tasks from [`docs/AGENT_TASKBOARD.md`](docs/AGENT_TASKBOARD.md) and follow its rules of engagement (own `agent/T<NN>-*` branch + draft PR, never push to `main` or the lead agent's branch).
+8. **Name, and work that can be offered to OpenWrt** (maintainer decision, 2026-12-22):
+   - The project is called **"i29 Pro"**, described as "based on OpenWrt". Never put OpenWrt in a product name or join it to another word ("OpenWrt Pro"), always spell it "OpenWrt", and never suggest that OpenWrt makes or endorses this project ([trademark policy](https://openwrt.org/trademark)). Existing repository names and URLs stay as they are.
+   - Write new work so that it can be proposed to the community: follow [`docs/UPSTREAMING.md`](docs/UPSTREAMING.md). In short: one change per patch, a source and licence for anything taken from elsewhere, credit to its author, and a statement of where it was tested.
+   - **An agent never adds a `Signed-off-by` line and never submits, comments or posts to OpenWrt.** The maintainer reviews, signs with a real name and e-mail address, discloses the AI assistance, and sends.
 
 ## Binary & Architecture Constraints
 
