@@ -66,6 +66,7 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
+| [`LAN0_LINK_DROPS.md`](LAN0_LINK_DROPS.md) | The link of lan0 falls for 10 to 14 s (D12): what the code excludes, what to read, the trials in order |
 | [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding and tests. The cause and the fix are in its version on `agent/T80-interferer-master-vap` |
 | [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Reviews of patches `0019` and `0020` (hidden master VAP): **`0019` must never be installed without `0020`**; the firmware's rules to add, start, stop and remove a VAP |
 | [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0013`, where each is proven, open defects, known limits |
