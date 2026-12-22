@@ -66,3 +66,24 @@ Older than `0019`: a VAP added by a scan and removed before its AP started also 
 1. Both bands up, detection on, 30 min: no 244/2/34.
 2. `wifi down radio0`, `wifi up radio0`, then the same for `radio1`: no 1138/2/9.
 3. Five full reloads, then a client on each band.
+
+## Follow-up: review of the fix `0020`
+
+Patch `0020` (#92, `02988c7`), as built in trial image 11 (#93, `d3a1ee2`). Read only, by the same reviewer.
+**No defect found that blocks a trial on the i29**, provided the image's CI is green to the end: its kernel job is the only run of the `wave600b.c` scenario.
+
+| Point | Finding |
+|---|---|
+| Hidden VAP, SSID made by a scan or a CAC | Good: `STOP_VAP_TRAFFIC` only after a successful `SET_WMM_PARAMETERS` |
+| `start_ap` fails, first SSID or not, after a CAC or not | Good: only this VAP leaves; the hidden VAP and the radio follow only if it was the last one. The next try starts from state 0 |
+| `REMOVE_VAP` in state 6 | No assert found in the modules of the upper processor that react to it. Two per-VAP marks set by `SET_BSS` are cleared by `STOP_VAP_TRAFFIC` only, so they stay. `SET_BSS` sets them again without a check: harmless by this reading |
+| Active list in `wave600b.c` | Same as the firmware |
+| Patches | `0001` to `0013`, `0019`, `0020` apply in order, then `0018` |
+
+Left, not blocking:
+
+1. `start_ap` fails while a scan of the same interface runs: the VAP is removed under the scan. Abort that scan first, as `stop_ap` does.
+2. Without `0018`, an SSID stopped during a recovery, between the `ADD_VAP` of the hidden VAP and that of the first SSID, still makes the driver forget the hidden VAP (602/2/9 later). The window is one request long. `0018` closes it.
+3. The simulators do not model the steps before a confirmation, nor the lower processors.
+
+The open point above (`SET_BSS` for the master VAP) is unchanged: only the i29 can answer it.
