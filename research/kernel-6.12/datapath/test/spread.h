@@ -390,6 +390,9 @@ static void test_spread(char *page)
 	snprintf(text, sizeof(text), "%lx", BIT(num_possible_cpus()));
 	CHECK(spread_set(text) == -EINVAL && spread_set("ffffffff") == -EINVAL && spread_set("x") < 0 && spread_set("") < 0);
 	CHECK(spread_set("-1") < 0 && !spread_set("0") && !dp->rx_queues && !dp->spread);
+	/* Sharing needs one port for each processor, even without the loans */
+	dp->own_ports = false;
+	CHECK(!dp->short_path && !spread_set("3") && dp->own_ports && !spread_set("0"));
 	conns_on = true;
 	test_spread_order();
 	test_spread_rps();

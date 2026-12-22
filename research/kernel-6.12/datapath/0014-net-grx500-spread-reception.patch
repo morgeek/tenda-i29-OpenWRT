@@ -10,6 +10,8 @@ it, and does all the rest. The frames of a connection always take the same CPU, 
 ports, fragments included, go by their MAC addresses. When the choice changes, reception pauses until the rings are
 empty: no frame is overtaken.
 
+As with short_path=2, each CPU then gives buffers back through its own port until the next start.
+
 512 frames may wait for each CPU; those beyond are dropped and counted. The skb gets the hash, so that neither RPS nor
 fq_codel computes one. With the same CPUs in rps_cpus, RPS takes another CPU than the one that receives, and a single
 connection gets the help of both. With rps_cpus at 0, one CPU does everything for its connections, which costs less in
@@ -42,7 +44,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  #include <linux/spinlock.h>
  #include <linux/sysfs.h>
  #include <linux/tcp.h>
-@@ -357,6 +360,10 @@ struct grx500_datapath {
+@@ -358,6 +361,10 @@ struct grx500_datapath {
  	atomic_t loans_made;
  	atomic_t loans_refused;		/* too many buffers were lent already */
  	u32 loans_sent;			/* frames sent in the buffer they came in. tx_lock */
@@ -53,7 +55,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	bool leaving;			/* the driver is being removed. rtnl */
  	struct notifier_block netdev_nb;	/* tells when a Wi-Fi interface comes up */
  	dma_addr_t pool_dma[GRX500_POOL_COUNT];
-@@ -1901,6 +1908,9 @@ struct grx500_rx_desc {
+@@ -1906,6 +1913,9 @@ struct grx500_rx_desc {
  	u32 ptr;		/* a multiple of 8 */
  	u32 flags;		/* length, and what to add to ptr */
  	phys_addr_t frame;	/* the buffer that ptr lies in */
@@ -63,7 +65,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  };
  
  /*
-@@ -2067,6 +2077,8 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
+@@ -2072,6 +2082,8 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
  			return GRX500_RX_USUAL;
  		grx500_rx_copy(skb, eth, size);
  	}
@@ -72,7 +74,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
  
  	start = grx500_cost_start();
-@@ -2105,7 +2117,9 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+@@ -2110,7 +2122,9 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
  	struct sk_buff *skb;
  	u8 sppid;
  
@@ -83,7 +85,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	/* Pass the full frame (8-byte PMAC prefix + Ethernet frame) to the
  	 * DSA conduit; tag_grx500 strips the PMAC after eth_type_trans().
  	 * For DirectConnect WLAN exceptions (sppid 8/9 from DMA1-TX),
-@@ -2136,6 +2150,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+@@ -2141,6 +2155,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
  			goto give_back;
  		}
  		grx500_rx_copy(skb, data + GRX500_PMAC_SIZE, wlan_len);
@@ -92,7 +94,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  		grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
  		start = grx500_cost_start();
  		skb->protocol = eth_type_trans(skb, wlan_ndev);
-@@ -2155,6 +2171,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+@@ -2160,6 +2176,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
  			goto give_back;
  		}
  		grx500_rx_copy(skb, data, len);
@@ -101,7 +103,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  		grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
  		start = grx500_cost_start();
  		skb->protocol = eth_type_trans(skb, dp->ndev);
-@@ -2189,6 +2207,123 @@ static void grx500_rx_deliver(struct list_head *passing)
+@@ -2194,6 +2212,123 @@ static void grx500_rx_deliver(struct list_head *passing)
  	grx500_cost_end(GRX500_COST_RX_STACK, start, 0);
  }
  
@@ -225,7 +227,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  static int grx500_poll(struct napi_struct *napi, int budget)
  {
  	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
-@@ -2196,13 +2331,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+@@ -2201,13 +2336,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
  			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
  	/* Pairs with grx500_set_short_path(): the table of the loans is there */
  	unsigned int path = smp_load_acquire(&dp->short_path);
@@ -242,7 +244,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  		u32 len, offset;
  		int pool;
  
-@@ -2226,8 +2362,12 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+@@ -2231,8 +2367,12 @@ static int grx500_poll(struct napi_struct *napi, int budget)
  				grx500_give_back(dp, rx.frame);
  			continue;
  		}
@@ -256,7 +258,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	grx500_rx_deliver(&passing);
  	if (done && netif_queue_stopped(dp->ndev) && netif_running(dp->ndev))
  		netif_wake_queue(dp->ndev);
-@@ -3774,11 +3914,87 @@ static int grx500_set_short_path(struct grx500_datapath *dp, unsigned int level)
+@@ -3780,11 +3920,88 @@ static int grx500_set_short_path(struct grx500_datapath *dp, unsigned int level)
  	return 0;
  }
  
@@ -312,6 +314,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 +		ret = grx500_spread_alloc(dp);
 +		if (ret)
 +			return ret;
++		WRITE_ONCE(dp->own_ports, true);
 +	}
 +	if (dp->started)
 +		napi_disable(&dp->napi);
@@ -345,7 +348,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	grx500_set_short_path(dp, GRX500_PATH_USUAL);
  	rtnl_unlock();
  	synchronize_net();
-@@ -3817,10 +4033,56 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
+@@ -3823,10 +4040,56 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
  }
  static DEVICE_ATTR_RW(short_path);
  
@@ -402,7 +405,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	&dev_attr_short_path.attr,
  	&dev_attr_wan_detour.attr,
  	NULL
-@@ -4528,6 +4790,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+@@ -4534,6 +4797,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
  	}
  	mutex_unlock(&dp->pae_lock);
  	grx500_pae_destroy(dp->pae);

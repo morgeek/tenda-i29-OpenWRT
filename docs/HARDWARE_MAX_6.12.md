@@ -89,12 +89,13 @@ Patches `0008` to `0012` (T99). One file, `short_path`, holds the level. Each le
 What only the i29 can tell:
 
 - whether the hardware takes back and reuses a buffer that the CPU did not fill;
-- whether buffers come back well through the queue manager's other three CPU ports: each CPU uses its own, as in Intel's driver, but the i29 has only used the first one so far;
+- whether buffers come back well through the queue manager's other three CPU ports. The i29 has only used the first one so far. From the first level 2, or the first `rx_spread`, each CPU uses its own, as in Intel's
+  driver, **until the next restart**, even back at level 0;
 - whether Linux cleans each received frame out of the caches a second time, as it does on processors with the MAAR feature. `dmesg | grep MAAR` tells, today. If so, a part of the gain is lost.
 
 **Checked in simulation.** Every frame is compared with the original when it leaves. The traffic runs under KASAN with buffers that nobody may touch once they are given back, with two processors
 that receive, release and change the level at the same time; and through the real bridge, DSA and TCP frames on an emulated MIPS whose caches are watched for stale lines. In both, bugs put in on purpose
-are found: 13 of 13. The Wi-Fi driver with patch `0012` passes its [fake firmware](../research/kernel-6.12/wave600-gen6b/mock/README.md).
+are found: 16 of 16. The Wi-Fi driver with patch `0012` passes its [fake firmware](../research/kernel-6.12/wave600-gen6b/mock/README.md).
 
 ## Several CPUs receive, connection by connection
 
@@ -263,6 +264,9 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 
 `0002`, `0003`, `0004` and `0007` to `0014` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 
+**Corrected on 2026-12-22 (evening):** in the first versions of `0009` (branches T99, T100 and T101 before their last commit), each CPU used its own return port **even with everything off**. An audit found it.
+Do not build an image from those commits: take the end of `agent/T101-follow-the-bridge`.
+
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
 The drivers compile for the i29, and `port/apply.sh` applies everything, with and without the Wi-Fi patch `0019`. **Not checked:** a complete image, speed, and what the real switch answers.
 
@@ -318,7 +322,7 @@ cat $d/short_path $d/cpu_cost
 |---|---|
 | `iperf3` goes on, `loans` rises at level 2, `resent` at level 3, and `lent` is back to 0 at the end | It works. Go on with a real file |
 | The transfer stops at level 3, not at level 2 | The hardware does not take back a buffer it has filled itself. Stay at level 2, and tell us |
-| `free_standard` is much lower at the end than at the start | Buffers are lost: `echo 0`, restart, tell us |
+| `free_standard` is much lower at the end than at the start | Buffers are lost, perhaps by the return ports used for the first time: `echo 0`, **restart**, tell us |
 | `refused` rises | More than 1,024 buffers wait somewhere, probably for a slow Wi-Fi client. No danger: these frames are copied |
 
 Then a real file of at least 1 GB, cable to cable, and cable to Wi-Fi both ways, with `sha256sum` on each side: `iperf3` does not look at what it receives. Last, the gain:
@@ -412,6 +416,6 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 - Our measurements: `HW_FINDINGS_2026-12-20.md` §§26-29 (branch `agent/T69-live-findings-2026-12-21`), `HARDWARE_USE_6.12.md` (branch `agent/hardware-use-6.12`).
 - Vendor's GPL source, Intel UGW: [`paldier/K3C`](https://github.com/paldier/K3C/tree/ca7353eb397090c363632409d9ca568d3cca09c7/ugw/target/linux/lantiq), patches 7015 to 7025.
 - Received frames sent in their own buffer: patch 7016 of the same source (`cbm_cpu_pkt_tx()`, `cbm_setup_desc()`). The loans follow `struct ubuf_info` of Linux 6.12, as `drivers/vhost/net.c` uses it.
-- Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
+- Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Once it is on, each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
 - Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.

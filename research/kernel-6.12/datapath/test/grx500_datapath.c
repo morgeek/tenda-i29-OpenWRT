@@ -239,7 +239,10 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 
 	*(volatile u32 *)addr = val;
 	if (in_block(addr, GRX500_DQM, &off) && off % GRX500_CBM_CPU_PORT_STRIDE == GRX500_DQM_CPU_PTR_RTN % GRX500_CBM_CPU_PORT_STRIDE) {
-		if (off != GRX500_DQM_CPU_PTR_RTN + raw_smp_processor_id() * GRX500_CBM_CPU_PORT_STRIDE)
+		/* Port 0, as before the patches, until several processors may do it at once: then each its own */
+		u32 cpu = READ_ONCE(dp->own_ports) ? raw_smp_processor_id() : 0;
+
+		if (off != GRX500_DQM_CPU_PTR_RTN + cpu * GRX500_CBM_CPU_PORT_STRIDE)
 			atomic_inc(&wrong_port);
 		sim_free(val);
 	}
@@ -687,6 +690,22 @@ static void test_queues(u8 *f, char *page)
 	model = false;
 }
 
+static long receive_here(void *f)
+{
+	return receive(f, 100, 8, 0, 0, 0) && !atomic_read(&wrong_port);
+}
+
+/* With everything off, the processor that has the interrupt changes nothing */
+static void test_return_port(u8 *f)
+{
+	int cpu;
+
+	make_frame(f, 1, false, 58, false);
+	for_each_online_cpu(cpu)
+		CHECK(work_on_cpu(cpu, receive_here, f) == 1);
+	CHECK(!dp->own_ports);
+}
+
 static int pools(resource_size_t jumbo)
 {
 	sim_rmem[0].base = 0x21000000;
@@ -839,6 +858,7 @@ static int sim_probe(struct platform_device *pdev)
 	TIMED(test_csum(f));
 	TIMED(test_tx());
 	TIMED(test_queues(f, page));
+	TIMED(test_return_port(f));
 	TIMED(test_pools_and_detour());
 	TIMED(test_short_path(page));
 	CHECK(n_free == FRAMES && !atomic_read(&wrong_port));

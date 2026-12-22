@@ -3,6 +3,7 @@
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
 `port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **Everything is off by default.**
+Take the series from the end of `agent/T101-follow-the-bridge`: in earlier versions of `0009`, buffers went back through another port than before even with everything off.
 
 | Patch | What |
 |---|---|
@@ -14,7 +15,7 @@ Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWA
 | `0006` | Detour through memory towards `lan0`, from mordesku's `83b3300` |
 | `0007` | `queues`: what each output queue loses, and its limit |
 | `0008` | `short_path` 1: a received frame goes straight from the switch to its port and the bridge |
-| `0009` | `short_path` 2: frames that only pass are not copied on reception |
+| `0009` | `short_path` 2: frames that only pass are not copied on reception. From then on, each CPU gives buffers back through its own port |
 | `0010` | `short_path` 3: they leave in the buffer they came in, without any copy |
 | `0011` | `short_path` 2 and 3 towards the Wi-Fi as well |
 | `0012` | The Wi-Fi driver takes frames in pieces. **Seven lines in `wave600_dma.c` and `wave600_vif.c`**: whoever changes these files, move them along |

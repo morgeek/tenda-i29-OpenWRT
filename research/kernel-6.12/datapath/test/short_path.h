@@ -594,6 +594,7 @@ static void test_short_path(char *page)
 	ClearPageReserved(pool + 77);		/* memory that is not set aside is never lent */
 	CHECK(path_set("2") == -EOPNOTSUPP && dp->short_path == 0 && !dp->loans && !path_set("1") && !path_set("0"));
 	SetPageReserved(pool + 77);
+	CHECK(!dp->own_ports && !path_set("2") && dp->own_ports && !path_set("0"));
 
 	test_forward();
 	test_others();

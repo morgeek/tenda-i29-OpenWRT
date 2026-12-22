@@ -45,7 +45,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	u64 tx_packets;
  	u64 tx_bytes;
  	u64 tx_dropped;
-@@ -353,12 +351,11 @@ struct grx500_datapath {
+@@ -353,13 +351,12 @@ struct grx500_datapath {
  	atomic_t tx_no_buffer;
  	u32 rx_bad_descriptor;
  	u32 rx_colours[GRX500_TMU_COLOURS];
@@ -53,6 +53,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	unsigned int short_path;	/* enum grx500_short_path */
  	struct grx500_loan *loans;	/* one per standard buffer, allocated by short_path */
  	atomic_t lent;			/* buffers the network stack holds now */
+ 	bool own_ports;			/* each CPU gives buffers back through its own port */
 -	u32 loans_made;
 -	u32 loans_refused;		/* too many buffers were lent already */
 +	atomic_t loans_made;
@@ -60,7 +61,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	u32 loans_sent;			/* frames sent in the buffer they came in. tx_lock */
  	bool leaving;			/* the driver is being removed. rtnl */
  	struct notifier_block netdev_nb;	/* tells when a Wi-Fi interface comes up */
-@@ -1775,7 +1772,7 @@ static void grx500_rx_csum(struct grx500_datapath *dp, struct sk_buff *skb,
+@@ -1780,7 +1777,7 @@ static void grx500_rx_csum(struct grx500_datapath *dp, struct sk_buff *skb,
  			   const u8 *pmac, u32 len, u32 dw0, u32 dw1)
  {
  	unsigned int mode = READ_ONCE(grx500_rx_csum_mode);
@@ -69,7 +70,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	const u8 *eth = pmac + GRX500_PMAC_SIZE;
  	struct grx500_l4 l4;
  	bool good, sw_good;
-@@ -1897,6 +1894,15 @@ static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
+@@ -1902,6 +1899,15 @@ static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
  	return local;
  }
  
@@ -85,7 +86,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  /*
   * Lent buffers. Only the headers of a frame are copied. The rest stays in the CBM buffer, as
   * a page fragment of the skb, until the stack has finished with it and calls
-@@ -1946,8 +1952,8 @@ static const struct ubuf_info_ops grx500_loan_ops = {
+@@ -1951,8 +1957,8 @@ static const struct ubuf_info_ops grx500_loan_ops = {
  };
  
  /* The frame at @eth, in the buffer @frame, as an skb that borrows the buffer. NULL: copy it. */
@@ -96,7 +97,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  {
  	/* Up to the end of a cache line that the headers need anyway */
  	const u8 *rest = PTR_ALIGN(eth + GRX500_LEND_HEADERS, L1_CACHE_BYTES);
-@@ -1960,10 +1966,10 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
+@@ -1965,10 +1971,10 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
  	    virt_to_phys(eth) < frame + CBM_DMA_DATA_OFFSET + GRX500_PMAC_SIZE)
  		return NULL;
  	if (atomic_read(&dp->lent) >= GRX500_LEND_MAX) {
@@ -109,7 +110,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	if (!skb)
  		return NULL;
  	skb_put_data(skb, eth, rest - eth);
-@@ -1973,7 +1979,7 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
+@@ -1978,7 +1984,7 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
  	refcount_set(&loan->uarg.refcnt, 1);
  	skb_zcopy_init(skb, &loan->uarg);
  	atomic_inc(&dp->lent);
@@ -118,7 +119,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	return skb;
  }
  
-@@ -2030,8 +2036,9 @@ enum grx500_rx_verdict {
+@@ -2035,8 +2041,9 @@ enum grx500_rx_verdict {
   * frame of eth0, then as a frame of the port. Frames that only pass are left in @passing.
   */
  static enum grx500_rx_verdict
@@ -130,7 +131,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  {
  	const u8 *eth = pmac + GRX500_PMAC_SIZE;
  	u32 size = len - GRX500_PMAC_SIZE;
-@@ -2052,10 +2059,10 @@ grx500_rx_direct(struct grx500_datapath *dp, unsigned int path, const u8 *pmac,
+@@ -2057,10 +2064,10 @@ grx500_rx_direct(struct grx500_datapath *dp, unsigned int path, const u8 *pmac,
  
  	local = grx500_rx_local(ndev, eth);
  	if (!local && path >= GRX500_PATH_LEND)
@@ -143,7 +144,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  		if (!skb)
  			return GRX500_RX_USUAL;
  		grx500_rx_copy(skb, eth, size);
-@@ -2067,161 +2074,161 @@ grx500_rx_direct(struct grx500_datapath *dp, unsigned int path, const u8 *pmac,
+@@ -2072,161 +2079,161 @@ grx500_rx_direct(struct grx500_datapath *dp, unsigned int path, const u8 *pmac,
  	if (port) {
  		skb->offload_fwd_mark = !!port->bridge;
  		dev_sw_netstats_rx_add(ndev, size);
@@ -426,7 +427,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	if (done && netif_queue_stopped(dp->ndev) && netif_running(dp->ndev))
  		netif_wake_queue(dp->ndev);
  	if (done < budget && napi_complete_done(napi, done)) {
-@@ -2513,13 +2520,9 @@ static void grx500_get_stats64(struct net_device *ndev,
+@@ -2518,13 +2525,9 @@ static void grx500_get_stats64(struct net_device *ndev,
  	struct grx500_datapath *dp = grx500_conduit_priv(ndev);
  	unsigned int start;
  
@@ -443,7 +444,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  
  	do {
  		start = u64_stats_fetch_begin(&dp->tx_syncp);
-@@ -3518,23 +3521,30 @@ static DEVICE_ATTR_RO(wan_detour);
+@@ -3523,23 +3526,30 @@ static DEVICE_ATTR_RO(wan_detour);
  static ssize_t rx_csum_show(struct device *dev,
  			    struct device_attribute *attr, char *buf)
  {
@@ -482,7 +483,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  
  	ret = kstrtouint(buf, 0, &mode);
  	if (ret)
-@@ -3543,7 +3553,9 @@ static ssize_t rx_csum_store(struct device *dev, struct device_attribute *attr,
+@@ -3548,7 +3558,9 @@ static ssize_t rx_csum_store(struct device *dev, struct device_attribute *attr,
  		return -EINVAL;
  	WRITE_ONCE(grx500_rx_csum_mode, GRX500_RX_CSUM_OFF);
  	synchronize_net();
@@ -493,7 +494,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	WRITE_ONCE(grx500_rx_csum_mode, mode);
  	return count;
  }
-@@ -3781,7 +3793,7 @@ static ssize_t short_path_show(struct device *dev,
+@@ -3787,7 +3799,7 @@ static ssize_t short_path_show(struct device *dev,
  
  	return sysfs_emit(buf, "level=%u lent=%d loans=%u refused=%u resent=%u\n",
  			  READ_ONCE(dp->short_path), atomic_read(&dp->lent),
@@ -502,7 +503,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  			  READ_ONCE(dp->loans_sent));
  }
  
-@@ -4399,7 +4411,6 @@ static int grx500_datapath_probe(struct platform_device *pdev)
+@@ -4405,7 +4417,6 @@ static int grx500_datapath_probe(struct platform_device *pdev)
  	mutex_init(&dp->pae_lock);
  	mutex_init(&dp->dcdp_lock);
  	hash_init(dp->pae_flows);
@@ -510,7 +511,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	u64_stats_init(&dp->tx_syncp);
  	atomic_long_set(&dp->tx_timeout_dropped, 0);
  	timer_setup(&dp->tx_wake_timer, grx500_tx_wake_timer_cb, 0);
-@@ -4455,6 +4466,7 @@ static int grx500_datapath_probe(struct platform_device *pdev)
+@@ -4461,6 +4472,7 @@ static int grx500_datapath_probe(struct platform_device *pdev)
  	SET_NETDEV_DEV(ndev, &pdev->dev);
  	ndev->netdev_ops = &grx500_ops;
  	ndev->ethtool_ops = &grx500_ethtool_ops;

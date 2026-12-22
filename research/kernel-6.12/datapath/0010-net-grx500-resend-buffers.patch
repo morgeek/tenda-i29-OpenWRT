@@ -16,15 +16,15 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
 +++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
-@@ -359,6 +359,7 @@ struct grx500_datapath {
- 	atomic_t lent;			/* buffers the network stack holds now */
+@@ -360,6 +360,7 @@ struct grx500_datapath {
+ 	bool own_ports;			/* each CPU gives buffers back through its own port */
  	u32 loans_made;
  	u32 loans_refused;		/* too many buffers were lent already */
 +	u32 loans_sent;			/* frames sent in the buffer they came in. tx_lock */
  	bool leaving;			/* the driver is being removed. rtnl */
  	dma_addr_t pool_dma[GRX500_POOL_COUNT];
  	bool pool_mapped[GRX500_POOL_COUNT];
-@@ -1853,7 +1854,8 @@ enum grx500_short_path {
+@@ -1858,7 +1859,8 @@ enum grx500_short_path {
  	GRX500_PATH_USUAL,
  	GRX500_PATH_DIRECT,	/* received frames go straight to their port */
  	GRX500_PATH_LEND,	/* those that only pass are not copied on reception */
@@ -34,7 +34,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  };
  
  /*
-@@ -1974,6 +1976,47 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
+@@ -1979,6 +1981,47 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
  	return skb;
  }
  
@@ -67,8 +67,8 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 +	frame = grx500_loan_frame(dp, loan);
 +	data = skb_frag_address(&shinfo->frags[0]);
 +	start = virt_to_phys(data) - frame;
-+	/* Room for the headers, at the offset within 8 bytes that sent frames always have */
-+	if (start < CBM_DMA_DATA_OFFSET + head ||
++	/* In our buffer, room for the headers, same offset within 8 bytes as all sent frames */
++	if (start >= loan->end || start < CBM_DMA_DATA_OFFSET + head ||
 +	    ((start - head) & 7) != (GRX500_CBM_FRAME_OFFSET & 7))
 +		return 0;
 +
@@ -82,7 +82,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  enum grx500_rx_verdict {
  	GRX500_RX_USUAL,	/* the usual way has to take the frame */
  	GRX500_RX_DONE,
-@@ -2224,6 +2267,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+@@ -2229,6 +2272,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
  	unsigned long irqflags, stats_flags;
  	phys_addr_t frame;
  	u32 addr, len, endpoint, start, alloc_ptr = 0;
@@ -90,7 +90,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	u16 pmap;
  	u8 *data;
  	int ret;
-@@ -2248,6 +2292,11 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+@@ -2253,6 +2297,11 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
  	endpoint = __ffs(pmap);
  
  	start = grx500_cost_start();
@@ -102,7 +102,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	spin_lock_irqsave(&dp->tx_lock, irqflags);
  	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
  	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
-@@ -2282,6 +2331,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+@@ -2287,6 +2336,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
  	start = grx500_cost_start();
  	grx500_tx_sync(dp, frame, len);
  
@@ -110,7 +110,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	/* Big-endian CBM CPU enqueue descriptor: DW0, DW1, address, DW3.
  	 * The final DW3 write hands the complete frame to CBM/TMU.
  	 */
-@@ -2292,7 +2342,10 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+@@ -2297,7 +2347,10 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
  	wmb();
  	__raw_writel(BIT(29) | BIT(28) | ((addr & 7) << 23) | len,
  		     desc + 12);
@@ -121,7 +121,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
  
  	stats_flags = u64_stats_update_begin_irqsave(&dp->tx_syncp);
-@@ -3700,9 +3753,10 @@ static ssize_t short_path_show(struct device *dev,
+@@ -3706,9 +3759,10 @@ static ssize_t short_path_show(struct device *dev,
  {
  	struct grx500_datapath *dp = dev_get_drvdata(dev);
  
@@ -135,7 +135,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  }
  
  static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
-@@ -4153,6 +4207,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4159,6 +4213,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  	unsigned long irqflags;
  	phys_addr_t frame;
  	u32 addr, len, start, alloc_ptr = 0;
@@ -143,7 +143,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	u8 *data;
  	int ret;
  
-@@ -4166,6 +4221,11 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4172,6 +4227,11 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  	}
  
  	start = grx500_cost_start();
@@ -155,7 +155,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	spin_lock_irqsave(&dp->tx_lock, irqflags);
  	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
  	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
-@@ -4191,6 +4251,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4197,6 +4257,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  	start = grx500_cost_start();
  	grx500_tx_sync(dp, frame, len);
  
@@ -163,7 +163,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
  	spin_lock_irqsave(&dp->tx_lock, irqflags);
  	{
-@@ -4205,7 +4266,10 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4211,7 +4272,10 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  		wmb();
  		__raw_writel(dw3, desc + 12);
  	}
