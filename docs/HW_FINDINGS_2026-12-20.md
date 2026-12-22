@@ -493,3 +493,49 @@ Baseline for the image of `agent/trial-2026-12-22`. Same installed driver, RPS s
 - **Rescue round trip.** `i29-state rescue` + watchdog reset: rescue started (`i29.why=asked`), SSH with the main system's key on LAN0's address. The complete `firmware` partition saved on the PC
   (12,386,304 bytes) fits in its RAM with the right SHA-256; **it was not written**. `i29-state retry; reboot -f` came back to main, confirmed after about 3 minutes, Wi-Fi, `/pro/` and MQTT working. No power cycle.
   Before that confirmation `i29-state` says "main did not work 3 times": normal after `retry`, do not cut the power then.
+
+## 27. Trial image `349a500` installed; `0013` breaks the Wi-Fi recovery (2026-12-22, 02:50 to 03:50 local)
+
+**Installed:** `openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin` of [run 50915839565](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50915839565),
+6,357,263 bytes, SHA-256 `27f25e2f18d8669a...`, all checks green. `wave600_wifi.ko` SHA-256 `b28c2dc3...`.
+
+- **How.** `sysupgrade -f`, with an archive of the settings plus the nine Wi-Fi firmware files of the i29 (checked against `firmware-i29.sha256`): preinit unpacks it into `/overlay` before the driver loads,
+  so the raw CI image got the right firmware without squashfs-tools. The Wi-Fi driver was unloaded first. The old system's known `reboot` hang was avoided by ending on a panic
+  (`panic=3`, watchdog armed) in place of `reboot -f`; that path is a workaround for the old image, not a test of `d60fe62`. A `WARNING` at `fs/super.c:647` came from the old system during the upgrade; not analysed.
+- **Result.** Back alone in about 2 min, settings, SSID, TX power 20/23 dBm and keys kept, image modules in use, 14 + 1 clients, boot confirmed by the guard, `/pro/` 200, MQTT connected.
+
+### Regression: after the first `APP_FATAL`, no Wi-Fi traffic until a restart
+
+With the detection on (default), 244/2/34 came at uptime `318.29 s`. The recovery then printed:
+
+```
+WARNING: CPU: 0 PID: 279 at arch/mips/lantiq/grx500/dma.c:664
+grx500-datapath 1e700000.datapath: DCDP reset: ltq_dma_chan_on(ch=16777223) failed: -22
+wave600_wifi 0000:01:00.0: DCDP port reset during recovery failed: -22
+```
+
+Clients associated again (13 + 1) but 0 of 12 answered; the ping flows stopped at that moment (81 % lost). The previous image recovered its traffic after such crashes the same evening.
+
+**Cause (read in the code):** `grx500_dcdp_reset_port()` calls `ltq_dma_chan_reset()`, which clears `desc_configured`. `0013` replaced `ltq_dma_chan_open()` by `ltq_dma_chan_on()` there, and that one refuses a channel
+without this flag. `dma_chan_reset()` has already programmed the descriptors again, so on this TX channel `ltq_dma_chan_open()` in the reset path does what is wanted, with no CPU interrupt.
+**Proposed fix, not compiled or run:** keep `ltq_dma_chan_on()` at registration, `ltq_dma_chan_open()` in `grx500_dcdp_reset_port()`. The simulated chip cannot see this: its DMA functions are stubs.
+
+**Workaround on the router:** `/etc/modules.d/60-wave600-wifi` holds `wave600_wifi interferer_detect=0` (`0014`), then a restart. Until `0013` is fixed, anything that takes Wi-Fi down
+(settings, channel, `wifi`) can cause another firmware assert, hence the same outage: restart the router after it.
+
+### Measures
+
+| | Before (§26.1) | Trial image |
+|---|---|---|
+| `APP_FATAL`, detection on | every 208 s, traffic back after | first at 318 s, traffic lost |
+| `APP_FATAL`, detection off | none in 26 min | none in 43 min (still watched), 4 to 7 of 12 clients answer throughout, 12 to 13 + 3 to 4 associated |
+| Pings LAN1 to four 2.4 GHz clients, 8 x 1,500 | 2.5 to 7.2 % lost, 0 duplicates | 0.7 to 2.5 % lost, 0 duplicates (detection off) |
+| Internet over LAN1, default RPS | 184-191 down, 182-190 up (two runs) | 207 / 221 Mb/s (one run) |
+| Internet over LAN1, RPS spread by hand | 281-315 down, 311-314 up | 336 / 319 Mb/s (one run) |
+| Memory available | about 22 MB | 21 to 25 MB, stable |
+
+- **`0012`:** from the Mac on LAN1, 11 of 12 addresses had an ARP entry about five minutes after the start. The Mac's cache was not emptied first, so this is an indication, not a proof. The printer is announced over mDNS and answers ping
+  (4 of 4) and TCP 631; the Mac also has another network interface, so the path is not proven either.
+- **Not tested:** phone speed after the installation (5 GHz upload was 15.8 Mb/s before), numbered UDP Wi-Fi to wired, MQTT removal messages at the broker, IPv6, DHCP renewal, printing, SSDP, `reboot` after a recovery (`d60fe62`), restoring the old system from rescue.
+- RPS is still set by hand and lost at each restart: it needs a place in the image.
+
