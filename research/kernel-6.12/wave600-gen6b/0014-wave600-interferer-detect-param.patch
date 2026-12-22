@@ -1,0 +1,43 @@
+wifi: wave600: module parameter to leave the continuous-interferer detection off
+
+The recurring firmware assert of the i29 (APP_FATAL core=0 line=244 file=2 group=34) decodes to the
+continuous-interferer detection waiting for a driver response. The driver asks for this detection in every SET_CHAN and
+only discards its indications.
+
+interferer_detect=0 leaves the detection off, from the next SET_CHAN. The default (1) does not change the behaviour:
+the workaround must first be shown to leave the data path intact.
+
+On the i29 (2026-12-21): with the detection on, the assert came every 207.7 to 212.2 s, 9 times in a row. The installed
+module with only this field set to 0 (one byte, loaded from RAM) had no assert in its first 15 minutes. In that run
+the Wi-Fi clients did not answer pings; there was no ping baseline before the change, so the trial does not show that
+the workaround is harmless. This patch itself has not run on the board.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 9dc755c..1060e46 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -13,6 +13,15 @@
+ #include "wave600_cal.h"
+ #include "wave600_umi.h"
+ 
++/*
++ * Continuous-interferer detection of the firmware, asked for in every SET_CHAN as the vendor driver does. The
++ * driver only discards its indications; the recurring assert 244/2/34 of the i29 comes from this detection
++ * (docs/WIFI_APP_FATAL_ANALYSIS.md). 0 leaves it off, from the next SET_CHAN (wifi down; wifi up).
++ */
++static bool interferer_detect = true;
++module_param(interferer_detect, bool, 0644);
++MODULE_PARM_DESC(interferer_detect, "Ask the firmware for continuous-interferer detection, from the next channel setting (default 1)");
++
+ /* ------------------------------------------------------------------ */
+ /* UMI message payloads (mhi_umi.h layouts). Multi-byte request       */
+ /* fields are MAC-endian (little-endian), matching the vendor          */
+@@ -828,7 +837,7 @@ int wave600_send_set_chan(struct wave600_radio *radio, u8 chan, u8 width,
+ 	 * isContinuousInterfererDetectionNeeded: vendor scan_support.h
+ 	 * is_interf_det_needed() returns 1 for all channels.
+ 	 */
+-	p.is_continuous_interferer_detection_needed = 1;
++	p.is_continuous_interferer_detection_needed = interferer_detect ? 1 : 0;
+ 
+ 	/*
+ 	 * isRadarDetectionNeeded: true during CAC scan (ST_SCAN) or when any
