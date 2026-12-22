@@ -3,7 +3,7 @@
 ## Scope
 
 This project covers two tracks for the **Tenda i29 V1.0** (`GRX350/xrx500`, `Wi-Fi 6 Wave600`):
-- **`main` (`4.9.206`):** OpenWrt Pro `/overlay` toolkit on top of stock Intel UGW `19.07.1`.
+- **`main` (`4.9.206`):** i29 Pro `/overlay` toolkit on top of stock Intel UGW `19.07.1`.
 - **`fix/audit-p0` (`6.12`):** Reverse engineering and OpenWrt `25.12` / Linux `6.12` porting work.
 
 ## Reporting a Vulnerability
