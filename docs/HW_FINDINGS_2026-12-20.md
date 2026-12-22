@@ -656,8 +656,8 @@ Read-only count of `HARDWARE_MAX_6.12.md` ("Output queues: 32 buffers"), 30 s, I
 - **DHCP:** a DISCOVER broadcast from LAN1 got its offer in 1.05 s through the i29. Renewal by a Wi-Fi client not watched. **SSDP:** 4 devices heard on LAN1 in 150 s, none a Wi-Fi client of the i29: still not proven over Wi-Fi.
 - **NAS backup:** `i29-cfgexport check` answers `ok` and the export is a readable archive with the network and wireless settings. The scheduled fetch is **not set up** (no NAS key on the i29), so the whole chain stays untested on 6.12.
 - **Temperature:** 69 to 74 °C during about 3 min of wired load near 300 Mb/s, 70 °C after. **Memory:** 22.5 to 24.2 MB available, no trend. No Oops, stall, lockup or `WARNING`; 0 rx/tx errors on every interface.
-- **Seen once, not explained:** `lan0` (the uplink, PoE) lost its link for 10.4 s at 15:01:28 local (uptime `2440.03`), then came back at 1 Gb/s. Nothing in the i29's log just before, no command from `/pro/`, no crash. The other end
-  (switch or injector) was not checked. To watch: a second one would need a look at the cable and the switch.
+- **Seen again since, see §30.4:** `lan0` (the uplink, PoE) lost its link for 10.4 s at 15:01:28 local (uptime `2440.03`), then came back at 1 Gb/s. Nothing in the i29's log just before, no command from `/pro/`, no crash. The other end
+  (switch or injector) was not checked. 
 - **Not possible today:** numbered UDP from Wi-Fi to wired, and `iperf3` (in the image; no wired or Wi-Fi peer has it, nothing was installed on other machines).
 
 ### 30.3 Loss and latency under wired load, switch path, internal backup (17:14 to 17:20 local, read-only)
@@ -671,4 +671,49 @@ Read-only count of `HARDWARE_MAX_6.12.md` ("Output queues: 32 buffers"), 30 s, I
 - **Interferer detection:** the driver logs nothing about what it detects, no line in `dmesg` or the log. An alert needs a change in the driver.
 - **Internal backup:** the settings copy in `cfgbackup` is present (`I29CFG1`, 9,346 bytes, copy 15); `guard` and `rescue` are identical to the dump made before the installations. Restoring from it was not tried.
 - **Idle-proof so far:** 2 h 56 since the last start, 21 clients, no firmware crash, detection on.
+
+### 30.4 The uplink `lan0` loses its link several times a day (read-only, 18:28 local)
+
+Rebuilt from the logs of 2026-12-22 kept on the Mac, starts and restarts left out. Local times:
+
+| Drop | Image | uptime | back after |
+|---|---|---|---|
+| 05:03:08 | `349a500` | 6964 s | 13.5 s |
+| 07:35:08 | `349a500` | 16085 s | 11.4 s |
+| 10:00:07 | `c234dd0` | 1299 s | 10.4 s |
+| 10:47:51 | `c234dd0` | 4163 s | 11.5 s |
+| 11:40:46 | `c234dd0` | 7338 s | 10.4 s |
+| 15:01:28 | `d3a1ee2` | 2440 s | 10.4 s |
+| 17:30:42 | `d3a1ee2` | 11394 s | 11.4 s |
+
+- **Seven drops, three images**, so not new in PR 93. `lan1`: none on the same images. Each time the link is back at 1 Gb/s full duplex. All `lan0` error counters are 0 (CRC, frame, carrier).
+- **No trigger found.** Nothing in the log in the seconds before; no Wi-Fi crash; no regular interval. The two drops on `d3a1ee2` had no load test running. The settings copy that runs every 10 minutes was 2 to 4 min earlier: no link seen.
+- **Earlier:** one drop on 2026-12-21 (uptime 401 s, 10.4 s). None in the serial capture of the image before `349a500`, about 9 h in two pieces with gaps. On Tenda's system no log covers this; on 2026-12-18 the same socket had fallen to
+  100 Mb/s because of a **bad cable between the injector and the i29**, replaced that day.
+- **Energy-Efficient Ethernet:** not readable (no `ethtool` in the image), no such setting in the configuration. Not excluded.
+- **Suspects, not separated:** the cable or plugs on either side of the PoE injector, the switch port, or the PHY of `lan0` under 6.12. Test: change the switch-to-injector cable, then the switch port, and count again.
+  Touching the cable between the injector and the i29 cuts its power: only after the night run.
+
+### 30.5 Phone speed tests on `d3a1ee2`, both bands (19:05 to 19:11 local)
+
+Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 sampled every 2 to 3 s (read-only) during the last 2.4 GHz test and all the 5 GHz ones.
+
+| Band | Down (Mb/s) | Up (Mb/s) | Signal at the i29 |
+|---|---|---|---|
+| 2.4 GHz, channel 11, 20 MHz | 30.7 / 50.6 / 61.7 | 87.1 / 71.6 / 104.6 | -40 to -42 dBm |
+| 5 GHz, channel 36, 80 MHz | 265.5 / 277.8 | 278.4 / 273.9 | -36 to -39 dBm |
+
+- **5 GHz: same as `c234dd0`** (267.8 / 289.2 that morning). The i29 sends 270 to 359 Mb/s from the second or third sample of each download. cpu0 is then 64 to 87 % busy. A third test was sampled, its result on the phone was not kept.
+- **2.4 GHz: the download climbs slowly.** Third test, 3 s samples: 8, 40, 142, then 74 Mb/s (end of the phase). Upload: 136 to 162 Mb/s. cpu0 about 33 % busy at the peak, so not the limit. No increase of `tx_dropped`.
+- **Cause unknown.** The 5 GHz downloads through the same uplink do not climb slowly, which points to the 2.4 GHz side: rate choice, aggregation, a busy channel (14 other clients on this band, neighbours not measured). No transmit rate or retry count is reported by the driver
+  (`iw` shows none), so these cannot be told apart yet.
+- The uplink `lan0` dropped again at 19:03:26 for 10.4 s (uptime 16959 s). Nobody touched the cable: this is the eighth drop of the day. The owner says the cable is new and good; next test, another port of the switch.
+
+### 30.6 `lan0` drops: what differs from Tenda's system (read-only, 19:18 local)
+
+- **PHY driver.** Under 6.12, `lan0` (`1a000000.gswitch:01`) and `lan1` (`1c000000.gswitch:05`) both run on `Generic PHY`, polled, ID `0xd565a409`. Tenda's kernel used `Lantiq XWAY VR9 GPHY 11G v1.4` with an interrupt for `eth1`. `lan1` has the same generic
+  driver and does not drop: a difference, not a proof.
+- **PHY firmware.** `phy11g_ip_BE.bin` in the image is byte for byte the "GPHY Firmware" of this router's U-Boot, minus its 64-byte header. Tenda's Linux then loaded `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`: not compared.
+- **Tenda's record is not comparable.** No unexplained drop in about 23 h up to 2026-12-18 19:32 (`carrier_changes` 3, all at boot), but at 100 Mb/s because of the old cable. No long record at 1 Gb/s.
+- **Next:** an image with the Lantiq PHY driver and a way to read EEE and the PHY registers. Another port of the switch is still worth a try: nothing was seen on the switch by the owner.
 
