@@ -49,7 +49,7 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | Capteurs de température | **Utilisé** : processeur et radios, avec protection | mesuré | Rien |
 | Voyants | **Utilisé** | mesuré | Rien |
 | Bouton | **Vu** ; le nouveau script n'est testé qu'en simulation | mesuré, simulé | Un essai à la main |
-| Watchdog | **Utilisé** : celui de Linux ; les autres servaient aussi peu en 4.9 | mesuré | Rien |
+| Watchdog | **Utilisé** : un seul, armé par Linux ; les autres étaient inactifs en 4.9 aussi | mesuré | Rien |
 | PCIe, 2 liens | **Utilisé** par la puce Wi-Fi | mesuré | Rien |
 | USB (2), 3 ports Ethernet internes | **Non câblés** sur la carte | documenté | Rien |
 
