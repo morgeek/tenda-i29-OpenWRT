@@ -6,10 +6,16 @@ Defect: D2 in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). Captures: [`HW_FINDI
 
 ## In short
 
+> **WITHDRAWN on 2026-12-22: do not install an image that holds patch `0015` (trial image 8, #86).** The cause below stands, the values 16 and 0 do not.
+> The upper processor leaves both master VAPs out of its list of active VAPs (`0xa15ac`: UM `0x5f1a2`, `0x5ee8c`), and a station request with that
+> list empty is the assert 2302 / group 71 (UM `0x42866`). With 16 and 0 and one SSID per band, both real VAPs are left out: **the first client would stop the
+> firmware**. The stock driver gives a hidden VAP without clients (23 and 7). Read in the firmware, not run. The simulated chip does not know this rule, which is why every
+> simulated test passed.
+
 **Cause found by reading (T80, 2026-12-22), not yet tried on the i29:** `wave600_wifi` gives the firmware a wrong "master VAP" for
 radio 0. The driver does answer each indication, but the firmware hands the answer to the other radio. Radio 0 then waits
-for ever, fills its queue of 32 and stops on purpose. Fix: patch
-[`0015`](../research/kernel-6.12/wave600-gen6b/0015-wave600-gen6b-master-vaps.patch). See [§7](#7-cause-t80). Sections 2 to 5 are T59's, kept as
+for ever, fills its queue of 32 and stops on purpose. Patch `0015` was
+meant to fix it and is withdrawn (above). See [§7](#7-cause-t80). Sections 2 to 5 are T59's, kept as
 written the day before.
 
 ## 1. Decoding
