@@ -1,5 +1,5 @@
 #!/bin/sh
-# Safe AP-mode kernel module reclaimer for Tenda i29 OpenWrt Pro.
+# Safe AP-mode kernel module reclaimer for i29 Pro (Tenda i29 V1.0).
 # Never touches mtlk, ppa*, ltq_*, directpath*, litepath*, dc_mode_hw,
 # netfilter/ebtables/conntrack, gpio_button_hotplug, or guest_isolate.
 #
