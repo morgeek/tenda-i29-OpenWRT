@@ -694,3 +694,18 @@ Rebuilt from the logs of 2026-12-22 kept on the Mac, starts and restarts left ou
 - **Suspects, not separated:** the cable or plugs on either side of the PoE injector, the switch port, or the PHY of `lan0` under 6.12. Test: change the switch-to-injector cable, then the switch port, and count again.
   Touching the cable between the injector and the i29 cuts its power: only after the night run.
 
+### 30.5 Phone speed tests on `d3a1ee2`, both bands (19:05 to 19:11 local)
+
+Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 sampled every 2 to 3 s (read-only) during the last 2.4 GHz test and all the 5 GHz ones.
+
+| Band | Down (Mb/s) | Up (Mb/s) | Signal at the i29 |
+|---|---|---|---|
+| 2.4 GHz, channel 11, 20 MHz | 30.7 / 50.6 / 61.7 | 87.1 / 71.6 / 104.6 | -40 to -42 dBm |
+| 5 GHz, channel 36, 80 MHz | 265.5 / 277.8 | 278.4 / 273.9 | -36 to -39 dBm |
+
+- **5 GHz: same as `c234dd0`** (267.8 / 289.2 that morning). The i29 sends 270 to 359 Mb/s from the second or third sample of each download. cpu0 is then 64 to 87 % busy. A third test was sampled, its result on the phone was not kept.
+- **2.4 GHz: the download climbs slowly.** Third test, 3 s samples: 8, 40, 142, then 74 Mb/s (end of the phase). Upload: 136 to 162 Mb/s. cpu0 about 33 % busy at the peak, so not the limit. No increase of `tx_dropped`.
+- **Cause unknown.** The 5 GHz downloads through the same uplink do not climb slowly, which points to the 2.4 GHz side: rate choice, aggregation, a busy channel (14 other clients on this band, neighbours not measured). No transmit rate or retry count is reported by the driver
+  (`iw` shows none), so these cannot be told apart yet.
+- The uplink `lan0` dropped again at 19:03:26 for 10.4 s (uptime 16959 s). A cable change by hand at that time was asked about, not confirmed.
+
