@@ -1,0 +1,62 @@
+wifi: wave600: gen6b: give the firmware the right master VAP for radio 0 (assert 244/2/34)
+
+The card configuration written before the firmware starts holds one "master VAP" per radio, in the firmware's own numbering:
+0..15 are radio 1, 16..31 are radio 0. The driver wrote 0 for both. The stock driver writes 23 and 7 on the i29, for its VAP 7
+(docs/raw/2026-12-14/dmesg_60s.txt: "master vap idx: band0:23, band1:7"); VAP 0, the main VAP of this driver, is 16 and 0.
+
+The lower MAC of each radio sends its continuous interferer indication for that VAP, then waits for the answer. The upper MAC
+gives the driver's answer to the lower MAC that owns the VAP of the descriptor. With 0 for radio 0, the answers went to radio 1:
+the lower MAC of radio 0 queued 32 samples, then stopped with APP_FATAL core 0, line 244, file 2, group 34.
+Details: docs/WIFI_APP_FATAL_ANALYSIS.md.
+
+Read in the i29's firmware 6.1.1.72 and in the stock driver's log; simulated with research/kernel-6.12/iwlwav/vm. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h
+index 73ba319..09c03ad 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h
+@@ -201,6 +201,13 @@ struct wave600_chi_basic_gen6b {
+ 	u32 magic;
+ } __packed;
+ 
++/*
++ * The gen6b firmware numbers the VAPs of both radios together: 0..15 are radio 1, 16..31 are radio 0 (stock driver, i29:
++ * "RadioID:0 VapID:7 --> vap_id_fw 23", "RadioID:1 VapID:7 --> vap_id_fw 7"). The master VAP is VAP 0 of each radio here.
++ */
++#define WAVE600_GEN6B_MASTER_VAP_RADIO0		16
++#define WAVE600_GEN6B_MASTER_VAP_RADIO1		0
++
+ struct wave600_chi_card_cfg_data_gen6b {
+ 	u32 band_cfg;
+ 	u32 pcie_cfg;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
+index ccac69a..c8a2513 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
+@@ -152,9 +152,14 @@ static void wave600_fw_init_chi(struct wave600_dev *wdev)
+ 		memset_io(shram, 0, sizeof(struct wave600_chi_area_gen6b));
+ 		/*
+ 		 * Stock i29 driver: extension ID 9, data size 0x14, written before
+-		 * the firmware load. The data values are taken over from the AX50
+-		 * path (dual band, PCIe config 0, real ASIC, master VAPs 0);
+-		 * NOT verified against the stock driver (see study section 6.3).
++		 * the firmware load. Dual band, PCIe config 0 and real ASIC are
++		 * taken over from the AX50 path.
++		 *
++		 * Master VAPs: each lower MAC sends its own indications (the
++		 * continuous interferer one among them) for this VAP, and the
++		 * upper MAC returns the driver's answer to the lower MAC that
++		 * owns it. With 0 for radio 0, the answers went to radio 1:
++		 * lower MAC 0 queued 32 samples, then asserted (244/2/34).
+ 		 */
+ 		memset(&cfg6b, 0, sizeof(cfg6b));
+ 		cfg6b.header.magic = WAVE600_HOST_EXTENSION_MAGIC;
+@@ -162,6 +167,8 @@ static void wave600_fw_init_chi(struct wave600_dev *wdev)
+ 		cfg6b.header.size = sizeof(struct wave600_chi_card_cfg_data_gen6b);
+ 		cfg6b.data.band_cfg = WAVE600_BAND_CFG_DUAL_BAND;
+ 		cfg6b.data.pcie_cfg = WAVE600_PCI_CFG_SINGLE_PCI;
++		cfg6b.data.master_vap_band0 = WAVE600_GEN6B_MASTER_VAP_RADIO0;
++		cfg6b.data.master_vap_band1 = WAVE600_GEN6B_MASTER_VAP_RADIO1;
+ 		memcpy_toio(shram + offset, &cfg6b, sizeof(cfg6b));
+ 		return;
+ 	}
