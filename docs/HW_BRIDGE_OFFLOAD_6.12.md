@@ -1,12 +1,14 @@
-# Forwarding without the CPU on Linux 6.12 (T71)
+# Forwarding without the CPU on Linux 6.12 (T71, T101)
 
 State on 2026-12-22, written without the router. **Nothing here has forwarded a frame in hardware on the i29 yet.** Each statement says where it
 comes from: *read* (source code), *simulated* (QEMU on a PC), *measured* (the i29), *deduced* (to be checked).
 
 **Answer.** The i29 is a bridge, and the hardware engine the port drives today (PAE) only takes routed traffic. Tenda's system does not use that
-engine for bridged traffic: it writes the MAC addresses of the bridge into the table of the right switch. We recommend the same road. Its first step is
-in the patches of [`research/kernel-6.12/offload/`](../research/kernel-6.12/offload/README.md): a file, empty by default, that lets a
-tester prove or refute on the bench that `lan0` and `lan1` can exchange frames without the CPU. The automatic version comes only after that.
+engine for bridged traffic: it writes the MAC addresses of the bridge into the table of the right switch. We take the same road, in two steps, with the
+patches of [`research/kernel-6.12/offload/`](../research/kernel-6.12/offload/README.md). Both are off when the router starts:
+
+1. **`right_fdb`**: addresses written by hand. It lets a tester prove or refute that `lan0` and `lan1` can exchange frames without the CPU. [Start there](#test-on-the-i29).
+2. **`right_auto`**: the driver writes the addresses itself and [follows the software bridge](#the-automatic-version-right_auto). Only of use if step 1 succeeds.
 
 ## What was wrong or missing
 
@@ -63,12 +65,12 @@ The port's tables for entering and leaving the right switch (PMAC) match the ven
 
 ### The steps after the bench test
 
-1. One FID per bridge, set by port and by Wi-Fi network. Test: a guest client must not reach a written address.
-2. Address lock with "to the CPU" on a mismatch. Test: move a PC from `lan0` to `lan1`, and a client from Wi-Fi to cable.
-3. Follow the bridge (`SWITCHDEV_FDB_ADD_TO_DEVICE` and `_DEL_`), wired addresses only, with a switch in UCI, off by default.
+1. Follow the bridge, wired addresses only. **Written: `right_auto`** (T101). It does without the two switch rules of steps 2 and 3, which nobody has tried on this chip: it empties the table instead.
+2. One FID per bridge, set by port and by Wi-Fi network. Until then `right_auto` does nothing while a guest network is up. Test: a guest client must not reach a written address.
+3. Address lock with "to the CPU" on a mismatch. Until then `right_auto` listens for 5 s every 75 s to notice who has moved.
 4. Wi-Fi stations as destinations, with their sub-interface. This touches the relay to the Wi-Fi chip (UMT): only once the Wi-Fi is stable.
 
-Go no further than step 0 if the bench test fails: then the PMAC and queue tables must be compared again, on the router.
+Go no further than `right_fdb` if the bench test fails: then the PMAC and queue tables must be compared again, on the router.
 
 ## What is in the patches
 
@@ -76,6 +78,7 @@ Go no further than step 0 if the bench test fails: then the PMAC and queue table
 |---|---|---|
 | `0001-net-grx500-bind-flowtables-from-wifi` | A flowtable with "offload" can hold a Wi-Fi interface. Same correction as NexeliaWRT's `26c5241` | No effect while `flow_offloading_hw` is off |
 | `0002-net-dsa-grx500-bench-static-fdb` | The file `right_fdb`: up to 8 addresses written by hand, `lan0` or `lan1` only | Empty: no change |
+| `0003-net-dsa-grx500-follow-the-bridge` | The file `right_auto`: the driver writes the addresses that the bridge learns | Off: no change |
 
 Safeguards of `right_fdb`: everything is removed 10 minutes after the last write, when the port's link goes down, and by `clear`. Refused: the router's own
 addresses, a port that is not in a bridge, wired ports in different bridges, a bridge with VLAN filtering.
@@ -84,6 +87,51 @@ addresses, a port that is not in a bridge, wired ports in different bridges, a b
 
 Checked: the real driver code runs in QEMU under KASAN ([test](../research/kernel-6.12/offload/README.md)), which also types the commands
 below; both drivers compile for the i29. The simulation shows what is written to the switch, not what the switch does with it.
+
+## The automatic version: `right_auto`
+
+Patch `0003`. `echo lan1 > right_auto` lets frames go to the devices behind `lan1` without the CPU, `echo "lan0 lan1"` to both sockets, `echo off` goes back.
+**It is lost at each restart on purpose**, and no setting turns it on: that comes after an i29 has run it for a night.
+
+An address that the software bridge learns on a wired port is written into the switch within a second. It leaves as soon as the bridge forgets it or sees it elsewhere.
+Addresses on the Wi-Fi are never written: what goes to a Wi-Fi client still uses the CPU.
+
+| Difficulty | What the driver does |
+|---|---|
+| The bridge no longer sees the frames that the switch forwards. It would forget busy devices, and not notice one that moves | **It listens**: the table is empty for 5 s every 75 s. All frames then go through the CPU, and the bridge brings its addresses up to date |
+| The switch has one address table for all networks: guests would reach the written addresses | The table stays empty while a wired port or a Wi-Fi interface is up outside the bridge. **With a guest network in service, `right_auto` does nothing** |
+| The switch knows no rule: nftables, `tc`, VLANs, isolation, spanning tree | The table stays empty while there is one. The file says which |
+| A cable is pulled, an interface goes up or down, joins or leaves the bridge | The table is emptied *before* the change, and stays empty for 5 s |
+| The switch does not answer | One line in the log, a new try each second, and nothing more is written |
+
+The file shows the state and, on a second line, what is in the way. It never shows an address.
+
+```
+state=on known=14 written=9 to=lan1,
+
+state=waiting known=14 written=0 to=lan1,
+phy0-ap1 is in another bridge
+```
+
+`on`: the switch forwards. `listening`: the 5 s through the CPU. `waiting`: something is in the way.
+
+**Limits**
+
+- **A rule added by hand is noticed within a second, not before.** This holds for nftables, `tc`, VLAN filtering, isolation and spanning tree. The pause of a client, the storm limit
+  and any other rule in the bridge turn `right_auto` off for everybody. So does the firewall's software flow offloading, which brings nothing to a bridge.
+- **A device that sends less than once in 5 s, and only to written addresses, can be forgotten by the bridge although it is there.** Frames for it then go out everywhere, as for any
+  unknown address, until it sends while the driver listens.
+- **A device that moves without a broadcast is found after 75 s at most.** Phones and PCs send one when they connect, and are followed at once.
+- **At each passage a few frames of a connection may overtake others** (deduced). TCP puts them back in order.
+- 128 addresses. The devices beyond go through the CPU.
+- The counters of the interfaces and of each Wi-Fi client do not see the frames that the switch forwards.
+
+**What the CPU no longer checks.** A Wi-Fi client that has not finished its authentication can send nothing: that filter is in the chip's firmware (`SET_802_1X_FILTER`, read). The driver's own
+check, that the sender's address is one of its stations, is skipped. It keeps guests out of the main network, and there are none while the table is in use.
+
+**Checked in simulation** ([test](../research/kernel-6.12/offload/README.md)): the whole driver file in front of the real bridge of Linux 6.12.112, under KASAN and lockdep, with real
+`ip`, `bridge` and `tc` commands. Each of the 14 causes that must empty the table does so, and is named. In 25 s of traffic no frame is lost and the bridge forgets no active device. Devices that move, 200 more
+devices than usual, a switch that does not answer, and changes under traffic pass as well. The 14 bugs put in on purpose are all found.
 
 ## Test on the i29
 
@@ -123,7 +171,41 @@ cat $f
 ```
 <!-- run.sh: end -->
 
+7. Two devices behind `lan1`, on a small switch: write the address of one, and let the other one send to it. **Nothing must come back**: `rx_packets` of the first counts each
+   frame once. Else the switch sends frames back to the socket they came from, and `right_auto` must not be used.
+
 Report the rates, the load of `cpu0`, the counters, and any new line of `dmesg`.
+
+### Then `right_auto`
+
+Only if steps 2, 3 and 7 went well. Same cabling, no guest network, control over `J1`.
+
+<!-- follow.sh: start -->
+```sh
+f=$(ls /sys/bus/platform/drivers/grx500-dsa/*/right_auto)
+cat $f
+echo lan1 > $f
+sleep 10
+cat $f
+```
+<!-- follow.sh: end -->
+
+It must say `state=on` with `written` at least 1. If it says `waiting`, the second line tells why.
+
+1. `ping` from PC0 to PC1 for five minutes, with an `iperf3` of four minutes beside it. Nothing may be lost. Expected: `cpu0` nearly free, except for 5 s in each 80 s.
+2. A Wi-Fi client sends to PC1 for five minutes. It must stay connected, and its `inactive time` (`iw dev phy1-ap0 station dump`) must stay low.
+3. While frames flow, move PC1 from `lan1` to `lan0`, then to the Wi-Fi. It must answer again within a few seconds.
+4. Turn a guest network on. The file must say `waiting`, and a guest must not reach PC1.
+5. Go back:
+
+<!-- follow.sh: start -->
+```sh
+echo off > $f
+cat $f
+```
+<!-- follow.sh: end -->
+
+If all this holds, leave it on for a night with the usual devices, and compare the log and the losses with the night before.
 
 ## Correction: `lan0` as a destination
 

@@ -288,65 +288,8 @@ static void test_flowtable(void)
 
 #ifdef TEST_RIGHT_FDB
 /* ---- grx500-dsa.c, the whole file ---- */
-#include <linux/grx500-gswip.h>
-#include <linux/of_mdio.h>
-#include <linux/phy.h>
-#include <linux/phylink.h>
-#undef module_platform_driver
-#define module_platform_driver(x) static struct platform_driver *unused_driver __maybe_unused = &x
-#define DSA_TAG_PROTO_GRX500 DSA_TAG_PROTO_NONE
-#define of_mdio_find_bus(np) NULL
-#define phy_write_mmd(...) 0
-#define genphy_restart_aneg(...) do { } while (0)
-#define dsa_register_switch(ds) 0
-#define dsa_unregister_switch(ds) do { } while (0)
-#define dsa_switch_shutdown(ds) do { } while (0)
-#define grx500_gswip_enable_port(...) 0
-#define grx500_gswip_disable_port(...) do { } while (0)
-#define grx500_gswip_set_mac_link(...) do { } while (0)
-#define grx500_gswip_set_mtu(...) 0
-#define grx500_gswip_get_rmon_stats(...) 0
-#define grx500_gswip_set_pmap(...) 0
-#define grx500_gswip_set_port_learning(...) 0
-#define grx500_gswip_set_stp_state(...) do { } while (0)
-#define grx500_gswip_set_vlan_ctrl(...) 0
-#define grx500_gswip_pce_read(...) 0
-
-/* Simulated MAC table of GSWIP-R, found by its key as the switch does */
-static struct grx500_gswip_pce_entry table[16];
-static int table_err;
-static struct mii_bus left, right;
-
-static int test_pce_write(struct mii_bus *bus, bool is_right, const struct grx500_gswip_pce_entry *e)
-{
-	int i, slot = -1;
-
-	if (table_err)
-		return table_err;
-	if (bus != &right || !is_right || e->table != GRX500_PCE_TBL_MAC_BRIDGE || !e->key_mode)
-		return -EINVAL;
-	for (i = 0; i < ARRAY_SIZE(table); i++) {
-		if (table[i].valid && !memcmp(table[i].key, e->key, sizeof(e->key)))
-			break;
-		if (!table[i].valid && slot < 0)
-			slot = i;
-	}
-	if (i == ARRAY_SIZE(table))
-		i = slot;
-	table[i] = *e;
-	return 0;
-}
-#define grx500_gswip_pce_write test_pce_write
+#include "fake_switch.h"
 #include "grx500-dsa.c"
-
-static int entries(void)
-{
-	int i, n = 0;
-
-	for (i = 0; i < ARRAY_SIZE(table); i++)
-		n += table[i].valid;
-	return n;
-}
 
 static ssize_t put(struct device *dev, const char *s)
 {
@@ -362,19 +305,6 @@ static struct net_device *br_dev(const char *name)
 	return br;
 }
 
-/* A driver of the same name, without the device tree, so that the file is where the i29 has it */
-static int fake_probe(struct platform_device *pdev)
-{
-	return 0;
-}
-
-static struct platform_driver fake_driver = {
-	.probe = fake_probe,
-	.driver = { .name = "grx500-dsa", .dev_groups = grx500_dsa_groups },
-};
-
-static struct dsa_switch_tree dst;
-static struct dsa_port port[2];
 static struct grx500_dsa *priv;
 static struct platform_device *pdev;
 static struct net_device *br, *br2;
@@ -385,40 +315,21 @@ static void test_right_fdb(void)
 	struct device *dev;
 	int i;
 
-	priv = kzalloc(sizeof(*priv), GFP_KERNEL);
 	br = br_dev("br-lan");
 	br2 = br_dev("br-guest");
-	if (!priv || !br || !br2 || !page || register_netdev(br) || register_netdev(br2) ||
-	    platform_driver_register(&fake_driver)) {
+	port[0].user = new_dev("lan0", &no_ops);
+	port[1].user = new_dev("lan1", &no_ops);
+	if (!br || !br2 || !port[0].user || !port[1].user || !page || register_netdev(br) || register_netdev(br2) ||
+	    register_netdev(port[0].user) || register_netdev(port[1].user) || platform_driver_register(&grx500_dsa_driver)) {
 		failed++;
 		return;
 	}
 	pdev = platform_device_register_simple("grx500-dsa", -1, NULL, 0);
-	if (IS_ERR(pdev)) {
-		failed++;
+	priv = IS_ERR(pdev) ? NULL : platform_get_drvdata(pdev); /* the driver's own start */
+	CHECK(priv);
+	if (!priv)
 		return;
-	}
 	dev = &pdev->dev;
-	dev_set_drvdata(dev, priv);
-	priv->dev = dev;
-	priv->ds.priv = priv;
-	priv->gswip[0] = &left;
-	priv->gswip[1] = &right;
-	mutex_init(&priv->rfdb_lock);
-	INIT_DELAYED_WORK(&priv->rfdb_expire, grx500_dsa_rfdb_expire);
-	INIT_LIST_HEAD(&dst.ports);
-	priv->ds.dst = &dst;
-	for (i = 0; i < 2; i++) {
-		port[i].ds = &priv->ds;
-		port[i].type = DSA_PORT_TYPE_USER;
-		port[i].index = i ? 5 : 1; /* lan1 and lan0 of the i29 */
-		port[i].user = new_dev(i ? "lan1" : "lan0", &no_ops);
-		if (!port[i].user || register_netdev(port[i].user)) {
-			failed++;
-			return;
-		}
-		list_add_tail(&port[i].list, &dst.ports);
-	}
 	rtnl_lock();
 	dev_open(port[0].user, NULL);
 	dev_open(port[1].user, NULL);
@@ -487,9 +398,10 @@ static void right_fdb_exit(void)
 {
 	int i;
 
+	CHECK(put(&pdev->dev, "02:00:00:00:00:98 lan1") > 0);
 	platform_device_unregister(pdev);
-	platform_driver_unregister(&fake_driver);
-	cancel_delayed_work_sync(&priv->rfdb_expire);
+	platform_driver_unregister(&grx500_dsa_driver);
+	CHECK(entries() == 0); /* nothing is left behind */
 	rtnl_lock();
 	for (i = 0; i < 2; i++)
 		netdev_upper_dev_unlink(port[i].user, br);
@@ -502,7 +414,6 @@ static void right_fdb_exit(void)
 	unregister_netdev(br2);
 	free_netdev(br);
 	free_netdev(br2);
-	kfree(priv);
 }
 #endif
 

@@ -8,7 +8,7 @@ grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test ker
 here=$(cd "$(dirname "$0")" && pwd)
 files=$1/target/linux/lantiq/files
 m=/tmp/offload; rm -rf "$m"; mkdir -p "$m/include/linux"
-cp "$here/offload_test.c" "$files/drivers/net/ethernet/grx500-dsa.c" "$m/"
+cp "$here/offload_test.c" "$here/fake_switch.h" "$files/drivers/net/ethernet/grx500-dsa.c" "$m/"
 cp "$files/include/linux/grx500-pae.h" "$files/include/linux/grx500-gswip.h" "$m/include/linux/"
 
 # The functions under test come from the real sources, not from a copy
@@ -49,7 +49,7 @@ sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(`
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/offload.gz
 timeout 300 qemu-system-x86_64 -cpu max -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
 	-initrd /tmp/offload.gz -append "console=ttyS0 panic=-1 quiet" 2>&1 | tr -d '\r' | tee /tmp/offload.out
-if grep -qE "BUG|KASAN|WARNING|refcount|[1-9][0-9]* new suspected" /tmp/offload.out; then echo "the kernel complained"; exit 1; fi
+if grep -qE "TEST FAIL|BUG|KASAN|WARNING|refcount|[1-9][0-9]* new suspected" /tmp/offload.out; then echo "a check failed, or the kernel complained"; exit 1; fi
 if [ -n "$right" ]; then
 	grep -q "^DOC 02:11:22:33:44:55 port 5" /tmp/offload.out || { echo "procedure: the entry does not show"; exit 1; }
 	if grep "^DOC " /tmp/offload.out | grep -qiE "error|invalid|not found|can't|nonexistent"; then echo "procedure: a command failed"; exit 1; fi

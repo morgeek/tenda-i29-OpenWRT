@@ -6,7 +6,7 @@ State on 2026-12-22, written without the router. **No gain is measured yet.** Ea
 **Answer.** The wired ports stop near 360 Mb/s, where Tenda's system reached 439 to 550. One CPU, `cpu0`, handles every received frame: it was 89 to 100 % busy
 in the upload test and 77 to 91 % in the download test (measured). There are three roads, which add up:
 
-1. **Do not use the CPU at all** for bridged traffic: the MAC table of the right switch ([T71](HW_BRIDGE_OFFLOAD_6.12.md)). Largest gain, most unknowns.
+1. **Do not use the CPU at all** for bridged traffic: the MAC table of the right switch ([T71, T101](HW_BRIDGE_OFFLOAD_6.12.md)). Largest gain, most unknowns.
 2. **Make each frame cheaper** for the CPU, guests and limited clients included. That is this page. In simulation a frame can cross the i29
    [without any copy](#frames-that-only-pass-no-copy-at-all), for **57 % less CPU time**, and 69 % less with two smaller steps.
 3. **Share the work between the CPUs**, [connection by connection](#several-cpus-receive-connection-by-connection). In simulation `cpu0` then spends about **2,000 cycles per
@@ -14,8 +14,8 @@ in the upload test and 77 to 91 % in the download test (measured). There are thr
 
 Fourteen patches prepare them, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
 
-**If you have the router**, two things can be tried on the image you already run: [turn GRO off](#gro-off-possible-today), and [read the losses](#output-queues-32-buffers) towards the Wi-Fi.
-Towards LAN1 they were read on 2026-12-22: there are almost none.
+**If you have the router**, two things can be tried on the image you already run. [Reading the losses](#output-queues-32-buffers) towards the Wi-Fi disturbs nothing; towards LAN1 they were
+read on 2026-12-22, and there are almost none. [Turning GRO off](#gro-off-without-a-new-image) cuts the cables for a few seconds: **not before the end of the stability trial, 2026-12-23 at about 08:15 (Paris).**
 Then, with an image that has the patches, [one script](#test-on-the-i29) measures the switches in a single pass, and `short_path` and `rx_spread` are tried [step by step](#test-on-the-i29).
 
 ## Budget per frame
@@ -50,7 +50,7 @@ What each step would save, same simulation. Two runs differ by 1 to 3 %: below t
 
 | Step | Time per frame | With half the L1 cache | Where |
 |---|---|---|---|
-| GRO off on the cables | -15 % | -8 % | [Today, on the installed image](#gro-off-possible-today) |
+| GRO off on the cables | -15 % | -8 % | [On the installed image](#gro-off-without-a-new-image) |
 | Packet path compiled for speed (`-O2` on ten files) | -10 % | -13 % | Optional patch [`997`](../research/kernel-6.12/soc/optional/997-net-packet-path-for-speed.patch): 19 KB of the 207 KB left in the kernel |
 | Both | -25 % | not run | |
 | Checksum verdict of the switch (`rx_csum` 2) | -9 % | not run | Patch `0004` |
@@ -137,7 +137,7 @@ protection is taken away. It did not see a protection that is only too weak: for
 
 | Block | Today | Verdict | Proof |
 |---|---|---|---|
-| **MAC table of the right switch** | Empty: everything goes up to the CPU | Main road, T71 | read |
+| **MAC table of the right switch** | Empty: everything goes up to the CPU | Main road: `right_fdb` by hand (T71), then `right_auto` (T101) | read, simulated |
 | **Detour through memory towards `lan0`** | Absent. Bursts the switch sends to `lan0` by itself are dropped | **Needed by T71** as soon as `lan0` is a hardware destination: patch `0006` | read; measured on the AX50 by its author |
 | **Checksum on reception** | The verdict comes with each frame and is thrown away | Patch `0004`: observe, then use | read, simulated |
 | Checksum and TCP segmentation when sending | Off | Little use: only for traffic made by the router itself. Bridged frames already carry their checksum | read |
@@ -199,7 +199,7 @@ echo default > $d/queues
 `dropped` and `port_dropped` are given by colour: none, green, yellow, red. `received` shows the colours the switch gives: if frames arrive green, keeping that colour as the
 vendor does is another way out. More buffers also mean more delay: 256 frames last 10 ms at 300 Mb/s (calculated).
 
-## GRO off, possible today
+## GRO off, without a new image
 
 GRO groups the frames of a connection before the bridge, which helps a computer that receives them. An access point only passes them on: here the CPU verifies the checksum of
 every frame and chains the frames, only to separate them again before the cable. Without that work, the simulation finds 15 % less time per frame. (With the patches, level 1 of `short_path` does this and more.)
@@ -393,11 +393,12 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 ## In what order
 
 1. The loss reading towards the Wi-Fi, possible today, then the single pass (step 1 of the test). They decide the rest.
-2. GRO off, possible today as well. If it helps, it can become the default without any patch.
+2. GRO off, on the installed image too, once the stability trial is over. If it helps, it can become the default without any patch.
 3. `short_path`, level by level (step 2). It needs no rule in the switch, works for guests and limited clients, and towards the Wi-Fi.
 4. `rx_spread` (step 3), with one connection and with eight.
-5. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
-6. The switches that show a gain become the default, one commit each, after a night without error.
+5. The T71 bench test, `lan0` to `lan1`, with addresses written by hand. The `lan1` destination needs no detour; `lan0` as a destination probably does.
+6. If it succeeds, [`right_auto`](HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto): the driver writes the addresses itself. It steps aside while there is a guest network or a rule, so steps 3 and 4 stay useful.
+7. The switches that show a gain become the default, one commit each, after a night without error.
 
 ## Later, only if the measurement justifies it
 
