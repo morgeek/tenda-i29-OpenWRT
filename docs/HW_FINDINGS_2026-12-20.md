@@ -559,7 +559,7 @@ without this flag. `dma_chan_reset()` has already programmed the descriptors aga
 - **`0012`, fresh ARP on both bands.** Mac forced onto LAN1 (`ping -b`), only addresses with **no entry** in its ARP cache beforehand: one 2.4 GHz client and three 5 GHz clients all resolved.
   The three 5 GHz ones do not answer ICMP, the 2.4 GHz one answered 1 of 4. This needs the broadcast request to reach Wi-Fi and the answer to come back.
 - **Printer**, a 2.4 GHz client of the i29 that was unreachable in §23: announced over mDNS, 4 of 4 pings, TCP 631, 9100 and 80 open, all through LAN1. Its ARP entry existed already. No page was printed.
-- **SSDP** search from LAN1: two devices answered. IPv6 `ff02::1` from LAN1: three link-local addresses answered (not matched to Wi-Fi clients).
+- **SSDP** search from LAN1: two devices answered, neither is a Wi-Fi client of the i29, so SSDP over Wi-Fi is not proven. IPv6 `ff02::1` from LAN1: three link-local addresses answered (not matched to Wi-Fi clients).
 - **Phone, 5 GHz, 07:45, still on image `349a500`** (first `0013`, detection off, association on 5 GHz seen in the log): **105.5 down, 182.0 up**, against 120.1 / 15.8 without `0013`.
   Consistent with `0013` curing the upload; one test on each side. To repeat on `c234dd0`. The download stays near 105-120 Mb/s, not explained.
 - **Not done:** MQTT removal messages (needs a reader on the household broker, and removes the entities from Home Assistant for a moment); numbered UDP from Wi-Fi (no Wi-Fi client under control); DHCP renewal.
