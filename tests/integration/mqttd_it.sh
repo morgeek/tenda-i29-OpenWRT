@@ -11,7 +11,8 @@ BIN=${1:?i29-mqttd binary}
 FAKE=${2:?fake_ubus binary}
 W=$(mktemp -d)
 PORT=18830
-ID=i29_020000000029	# no br-lan on the host: the daemon falls back to this MAC
+ID=i29_020000000129
+NET=$W/net	# in place of /sys/class/net: no br-lan needed on the host
 B=i29/$ID
 fail=0
 ok() { echo "  ok   $*"; }
@@ -91,14 +92,24 @@ jcheck() {	# json, python expression on d
 	printf '%s' "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if ($2) else 1)" 2>/dev/null
 }
 
-echo "=== start"
-"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d.log" 2>&1 & DPID=$!
-sleep 2
+echo "=== start before the network, as at boot"
+retained() { mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "$1" --retained-only -W 2 -F '%t' 2>/dev/null; }
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" -v > "$W/d.log" 2>&1 & DPID=$!
+sleep 1.5
+grep -q '"state":"connecting","reason":"waiting for the address of br-lan"' "$W/status" && ok "no br-lan: waits" || ko "no br-lan: $(cat "$W/status")"
+mkdir -p "$NET/br-lan"	# an empty bridge: random address, no carrier
+echo 0 > "$NET/br-lan/carrier"; echo 7a:11:22:33:44:55 > "$NET/br-lan/address"
+v=$(retained "#")
+[ -z "$v" ] && ok "nothing sent under another identity" || ko "sent before the address was known: $v"
+echo 02:00:00:00:01:29 > "$NET/br-lan/address"; echo 1 > "$NET/br-lan/carrier"
+sleep 3
+v=$(retained "homeassistant/device/+/config" | grep -v "/$ID")
+[ -z "$v" ] && ok "one i29 in Home Assistant" || ko "another device: $v"
 grep -q '"state":"connected"' "$W/status" && ok "connected (status file for /pro/)" || ko "status: $(cat "$W/status" 2>/dev/null) $(tail -5 "$W/d.log")"
 v=$(sub "$B/availability" 1 3)
 [ "$v" = "$B/availability online" ] && ok "availability online, retained" || ko "availability: '$v'"
 disc=$(sub "homeassistant/device/$ID/config" 1 3 | cut -d' ' -f2-)
-jcheck "$disc" "len(d['components'])>=30 and d['device']['connections']==[['mac','02:00:00:00:00:29']]" &&
+jcheck "$disc" "len(d['components'])>=30 and d['device']['connections']==[['mac','02:00:00:00:01:29']]" &&
 	ok "router discovery retained, $(printf '%s' "$disc" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["components"]))') entities" ||
 	ko "discovery: $disc"
 jcheck "$disc" "'reboot' not in d['components'] and 'led' in d['components']" && ok "reboot off, LED on by default" || ko "default commands"
@@ -171,27 +182,31 @@ echo "=== the i29 vanishes (kill -9): Will"
 kill -9 $DPID; wait $DPID 2>/dev/null
 sleep 1
 [ "$(sub "$B/availability" 1 3)" = "$B/availability offline" ] && ok "Will: offline as soon as the socket dies" || ko "Will"
-"$BIN" -C "$W/cfg" -s "$W/status" > "$W/d2.log" 2>&1 & DPID=$!
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" > "$W/d2.log" 2>&1 & DPID=$!
 sleep 2
 kill -TERM $DPID; wait $DPID
 [ "$(sub "$B/availability" 1 3)" = "$B/availability offline" ] && ok "clean stop: offline, retained" || ko "offline"
 grep -q '"state":"off"' "$W/status" && ok "status off after stop" || ko "status after stop"
 
 echo "=== /pro/ button: remove from Home Assistant (SIGUSR1)"
-"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d4.log" 2>&1 & DPID=$!
+fast "$N" true	# the lamp left while the daemon was stopped: only the earlier runs announced it
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" -v > "$W/d4.log" 2>&1 & DPID=$!
 sleep 2
 BROKER=${PIDS%% *}	# frozen for a moment: the daemon must wait for the answers before it closes the connection
 kill -STOP $BROKER; kill -USR1 $DPID; sleep 1.6; kill -CONT $BROKER; wait $DPID
 v=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "homeassistant/#" --retained-only -W 2 -F '%t' 2>/dev/null)
 [ -z "$v" ] && ok "every retained discovery deleted, daemon stopped" || ko "still retained: $v $(grep -c "^pub homeassistant" "$W/d4.log") $(tail -3 "$W/d4.log")"
 
+v=$(retained "$B/client/#")
+[ -z "$v" ] && ok "no client topic left either" || ko "client topics still retained: $v"
+
 echo "=== broker test of the /pro/ form (-T)"
-r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT "$BIN" -C "$W/cfg" -T)
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT "$BIN" -n "$NET" -C "$W/cfg" -T)
 jcheck "$r" "d['ok'] is True" && ok "saved login: $r" || ko "-T: $r"
 printf 'wrong' > "$W/pw"; chmod 600 "$W/pw"
-r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT I29_MQTT_USER=i29 I29_MQTT_PASS_FILE="$W/pw" "$BIN" -C "$W/cfg" -T)
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=$PORT I29_MQTT_USER=i29 I29_MQTT_PASS_FILE="$W/pw" "$BIN" -n "$NET" -C "$W/cfg" -T)
 jcheck "$r" "d['ok'] is False and d['error']=='Not authorized'" && ok "typed wrong password: $r" || ko "-T wrong: $r"
-r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=1 "$BIN" -C "$W/cfg" -T)
+r=$(I29_MQTT_HOST=127.0.0.1 I29_MQTT_PORT=1 "$BIN" -n "$NET" -C "$W/cfg" -T)
 jcheck "$r" "d['ok'] is False" && ok "nothing listening: $r" || ko "-T closed: $r"
 
 echo "=== Wi-Fi health per device (section health)"
@@ -199,7 +214,7 @@ printf "\nconfig health 'health'\n\toption enabled '1'\n\toption weak_rssi '-80'
 L1='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"mila-lamp","ip":"192.168.1.50","signal":-89,"connected_sec":500}'
 L2='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"mila-lamp","ip":"192.168.1.50","signal":-89,"connected_sec":3}'
 fast "$L1" true
-"$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d5.log" 2>&1 & DPID=$!
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" -v > "$W/d5.log" 2>&1 & DPID=$!
 sleep 2
 cdisc=$(sub "homeassistant/device/${ID}_aabbcc000001/config" 1 3 | cut -d' ' -f2-)
 jcheck "$cdisc" "d['components']['wifi_signal']['device_class']=='signal_strength' and d['components']['wifi_problem']['device_class']=='problem' and d['components']['wifi_signal']['state_topic']=='$B/client/aabbcc000001/health'" &&
@@ -222,7 +237,7 @@ import sys
 p = sys.argv[1]; s = open(p).read(); i = s.index("config health")
 open(p, "w").write(s[:i] + s[i:].replace("option enabled '1'", "option enabled '0'"))
 PY
-"$BIN" -C "$W/cfg" -s "$W/status" > "$W/d6.log" 2>&1 & DPID=$!
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" > "$W/d6.log" 2>&1 & DPID=$!
 sleep 2
 cdisc=$(sub "homeassistant/device/${ID}_aabbcc000001/config" 1 3 | cut -d' ' -f2-)
 jcheck "$cdisc" "d['components']['wifi_signal']=={'platform':'sensor'}" && ok "switched off: entities removed" || ko "health off: $cdisc"
@@ -232,14 +247,14 @@ kill -TERM $DPID; wait $DPID 2>/dev/null
 
 echo "=== wrong password"
 sed -i "s/test-i29-pw/wrong/" "$W/cfg/i29mqtt"
-"$BIN" -C "$W/cfg" -s "$W/status" > "$W/d3.log" 2>&1 & DPID=$!
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status" > "$W/d3.log" 2>&1 & DPID=$!
 sleep 2
 grep -q '"state":"refused"' "$W/status" && ok "refused, reason: $(python3 -c "import json;print(json.load(open('$W/status'))['reason'])")" || ko "refused: $(cat "$W/status")"
 kill -TERM $DPID; wait $DPID 2>/dev/null
 
 echo "=== off"
 sed -i "s/option enabled '1'/option enabled '0'/" "$W/cfg/i29mqtt"
-"$BIN" -C "$W/cfg" -s "$W/status"; rc=$?
+"$BIN" -n "$NET" -C "$W/cfg" -s "$W/status"; rc=$?
 [ $rc = 0 ] && grep -q '"state":"off"' "$W/status" && ok "switched off: exits at once, nothing sent" || ko "off: rc $rc"
 
 [ $fail = 0 ] && echo "mqttd_it: all passed" || { echo "--- daemon log"; tail -30 "$W/d.log"; echo "mqttd_it: FAILED"; }
