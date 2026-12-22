@@ -130,6 +130,17 @@ th >/dev/null; th >/dev/null
 [ "$(grep -c 'no processor temperature' /tmp/logger.log)" = 1 ] && ok "processor sensor gives nothing: said once in the log" || ko "no processor temperature"
 echo 100000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; th >/dev/null
 [ ! -e /tmp/i29-thermal.state.nosoc ] && ok "processor sensor back: the warning can come again" || ko "processor sensor back"
+# The service itself, with a Wi-Fi driver that does not answer: iw does not come back
+cp /tmp/bin/iw /tmp/iw.good; printf '#!/bin/sh\nexec sleep 60\n' > /tmp/bin/iw
+: > /tmp/logger.log; echo 112000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
+PATH=/tmp/bin:$PATH I29_SYSROOT=$SYS I29_THERMAL_PERIOD=1 sh "$F/usr/sbin/i29-thermal" & guard=$!
+sleep 3; echo 116000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; sleep 3
+[ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "a Wi-Fi driver that does not answer: the processor is still held at 150 MHz" || ko "the guard waits for the Wi-Fi driver"
+[ "$(grep -c 'only the processor is watched' /tmp/logger.log)" = 1 ] && ok "said once in the log" || ko "log: $(cat /tmp/logger.log)"
+cp /tmp/iw.good /tmp/bin/iw; : > /tmp/iw.log; killall sleep; sleep 4
+grep -q "answers again" /tmp/logger.log && capped_ant && ok "it answers again: the radios are watched again" || ko "the radios are forgotten: $(cat /tmp/logger.log)"
+echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"; echo 100000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; sleep 3
+kill $guard; [ "$(cat /tmp/i29-thermal.state)" = normal ] && [ "$(cat "$CF/scaling_max_freq")" = 800000 ] && ok "and all is back to normal when it cools down" || ko "not back to normal"
 rm -rf "$SYS/sys/devices"
 [ "$(th)" = "104 normal" ] && ok "no CPU frequency in the kernel: nothing written" || ko "no cpufreq"
 rm -rf "$SYS/sys/class/hwmon/hwmon2"
