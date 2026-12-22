@@ -1,7 +1,7 @@
 # Le matériel de l'i29 sous Linux 6.12 : vu, utilisé, inactif
 
 État au 22 décembre 2026, image installée `c234dd0`. Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
-maximum, et où en est l'accélération PPA ? Rien n'a été lancé sur l'i29 pour cette page, et aucun code n'a été changé.
+maximum, et où en est l'accélération PPA ? Un relevé en lecture seule a été fait sur l'i29 pour cette page (voir [Relevé](#relevé-du-22-décembre)), et aucun code n'a été changé.
 
 **Réponse.** Non. Le système démarre et fait fonctionner tout ce qui est nécessaire à une borne Wi-Fi, mais l'accélération réseau
 ne sert pas : chaque paquet passe par le processeur, qui plafonne près de 360 Mb/s sur LAN1. C'est le plus gros potentiel inutilisé.
@@ -12,7 +12,7 @@ Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé**
 
 - **Le PPA de Tenda n'existe pas en 6.12.** C'était un ensemble de modules propres au noyau 4.9. Les circuits qu'il pilotait sont
   toujours là, et le port contient un pilote pour l'un d'eux, le PAE (table de routage matérielle).
-- **Aucun trafic n'y passe** (lu) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
+- **Aucun trafic n'y passe** (mesuré : `pae_bind=0`, `replace_ok=0`, `hit=0`) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
   routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Un défaut connu côté Wi-Fi interdit aussi de l'activer.
 - **Le travail (T71) n'a pas de trace dans le dépôt** : ni branche, ni PR, ni dossier `research/kernel-6.12/offload/` au moment du contrôle.
 - **La puce en est capable :**
@@ -32,9 +32,9 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 |---|---|---|---|
 | Processeur, 2 cœurs, 4 fils | **Utilisé, mieux que chez Tenda** : Linux a les 4 fils, contre 3 en 4.9 | mesuré | Réseau filaire : une seule interruption, sur `cpu0` |
 | Fréquence 150 / 600 / 800 MHz | **Utilisé** : 800 MHz fixe par défaut, profils de `/pro/` | mesuré | Rien pour le débit : 800 MHz est le maximum prévu par Tenda |
-| Files du processeur (CBM) | **Partiel** : 4 interruptions prévues, 1 demandée ; chaque paquet est copié à l'arrivée et au départ | lu | Plusieurs files, moins de copies |
+| Files du processeur (CBM) | **Partiel** : 4 interruptions prévues, 1 demandée, toute sur `cpu0` ; chaque paquet est copié à l'arrivée et au départ | mesuré ; copies : lu | Plusieurs files, moins de copies |
 | Commutateurs GSWIP (2) | **Partiel** : les deux prises à 1 Gb/s, mais le pont entre elles est fait par le processeur | mesuré, lu | Transfert direct |
-| PAE | **Inactif** : pilote présent, aucun flux | lu | Trafic ponté |
+| PAE | **Inactif** : pilote présent, aucun flux | mesuré | Trafic ponté |
 | DirectConnect (Wi-Fi vers réseau par DMA) | **Utilisé**, mais les paquets remontent ensuite au processeur | mesuré, lu | Suite du trajet en matériel |
 | TMU (files de sortie) | **Partiel** : sert au transport, pas à la limitation de débit | lu | Limites de débit matérielles |
 | MPE (4e fil chez Tenda) | **Absent** ; ce fil sert à Linux | lu | Rien : 0 session MPE chez Tenda aussi |
@@ -42,7 +42,7 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | Chiffrement EIP-97 | **Inactif** : horloge allumée, aucun pilote choisi | mesuré (`/proc/crypto`), lu | Utile pour un VPN IPsec, pas pour le Wi-Fi |
 | Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Stabilité d'abord (244/2/34, 2302) |
 | Wi-Fi 160 MHz | **Annoncé, jamais essayé** | mesuré (annonce) | Essai ; canaux soumis au radar en Europe |
-| Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | lu, mesuré (4.9) | Essai ; gain inconnu |
+| Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | mesuré (annonce), lu (mode) | Essai ; gain inconnu |
 | Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 16 clients au plus vus |
 | Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
 | Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
@@ -69,27 +69,48 @@ La stabilité du Wi-Fi passe avant tout ce qui suit : un débit doublé ne sert 
 ## Trois pistes pour T71 et la suite
 
 1. **LAN1 traverse déjà le second commutateur** (lu). `grx500_cbm_start_p2p()` copie par DMA ce qui sort du GSWIP-L vers le GSWIP-R,
-   auquel LAN0 et les ports Wi-Fi sont reliés, et c'est de là que les paquets montent au processeur. Le GSWIP-R est donc un point
+   auquel LAN0 et les ports Wi-Fi sont reliés, et c'est de là que les paquets montent au processeur. Le relevé va dans ce sens :
+   les 4 liens DMA sont prêts, l'entrée venant du GSWIP-R compte 3 497 112 trames, autant que la file du processeur (3 497 118), et l'entrée
+   directe `eqm5_dma2rx14` est à 0. La part de LAN1 dans ce trafic n'a pas été relevée. Le GSWIP-R est donc un point
    commun où une règle par adresse MAC pourrait envoyer directement vers LAN0 ou le Wi-Fi (supposé). C'est la première voie à étudier.
-2. **Le chemin logiciel a de la marge** (lu). `grx500_poll()` et `grx500_xmit()` copient chaque trame entière ; seule l'interruption
+2. **Le chemin logiciel a de la marge** (lu ; file unique mesurée). `grx500_poll()` et `grx500_xmit()` copient chaque trame entière ; seule l'interruption
    `GRX500_RX_IRQ_INDEX` est demandée sur les quatre `dqm-cpu0..3` du device tree. Un commentaire du pilote dit que le flux
    arrive toujours sur la même file : il faut comprendre le répartiteur avant de promettre un partage.
 3. **La réserve jumbo semble inutile** (supposé). Le pilote limite la MTU à 1 536 octets et refuse à l'arrivée toute trame hors de la réserve
    standard, mais des routes DMA « jumbo » sont tout de même configurées. Vérifier leurs compteurs à zéro avant de réduire.
 
-## Relevés qui confirmeraient les points lus
+## Relevé du 22 décembre
 
-Lecture seule, sur l'i29 :
+Fait en lecture seule sur l'i29 par le fil qui a accès à la console (image `c234dd0`, 3 475 s de fonctionnement, aucun plantage, 14 clients en 2,4 GHz et 2 en 5 GHz).
+
+| Point | Valeur |
+|---|---|
+| PAE | `pae_bind=0`, `replace_ok=0`, `replace_err=0`, `hit=0` ; aucune ligne « offload » dans la configuration du pare-feu |
+| Interruption réseau `grx500-ports` | 1 717 806 sur `cpu0`, 0 sur les autres |
+| Files du processeur | `ls2` : 3 497 118 trames ; `ls0`, `ls1`, `ls3` : 0 |
+| Interruption Wi-Fi | 7 664, sur `cpu0` : le Wi-Fi ne charge pas le processeur par ses interruptions |
+| Wi-Fi annoncé | 160 MHz en 5 GHz : oui ; « Beamformer » : aucun |
+| Mémoire | 96 628 ko au total, 23 904 ko disponibles |
+| Commutateur GSWIP-R | aucun rejet ni erreur CRC |
+| Minuterie de `cpu2` | 17 515 168 interruptions, contre 0,7 à 0,8 million sur les autres |
+
+### La minuterie de `cpu2` : le relais Wi-Fi du pilote
+
+**D'où elle vient** (code et relevé concordent). `grx500_umt_sw_timer_cb()` lit un compteur du CBM et prévient la puce Wi-Fi des trames à émettre. Elle se
+réarme sans fin, trafic ou non : 17 191 031 passages, soit une toutes les 200 microsecondes environ, 5 000 par seconde. Seuls 623 050 passages (3,6 %) avaient quelque chose à transmettre.
+
+**Ce qu'elle coûte.** Pas mesuré. À 800 MHz, chaque microseconde passée par interruption coûte 0,5 % d'un cœur ; à 5 à 10 microsecondes (supposé), ce serait
+2,5 à 5 % de `cpu2`. Ce n'est pas elle qui limite LAN1 : le cœur saturé est `cpu0`. Elle empêche aussi `cpu2` de rester au repos, et pèserait davantage à 150 MHz.
+
+**Évitable ?** En partie. Le mode logiciel est repris du pilote d'origine, donc la supprimer demande de comprendre pourquoi. Tant que tout le trafic passe par le processeur, le
+pilote pourrait l'arrêter au repos et la relancer à chaque envoi. Avec un pont accéléré (T71), les trames arriveraient sans prévenir le processeur : il faudrait alors la garder, ou la ralentir au
+repos au prix d'un peu de latence. À décider après T71. Gain faible, donc hors du classement.
+
+**Mesure du coût**, sans rien écrire en flash, au repos (si `taskset` est présent) : comparer le même calcul sur `cpu2` et `cpu3`, trois fois chacun.
 
 ```sh
-cat /sys/devices/platform/*datapath*/status /sys/devices/platform/*/*datapath*/status 2>/dev/null
-grep -E 'CPU|grx500|wave600|gptc' /proc/interrupts
-head -5 /proc/meminfo
-uci -q show firewall | grep offload
-iw list | grep -iE 'Wiphy|beamform|160'
+for m in 4 8 4 8 4 8; do echo "masque $m"; time taskset $m sha256sum /www/pro/app.js /www/pro/i18n.js /usr/lib/*.so* >/dev/null; done
 ```
-
-Attendu : `pae_bind=0` et `replace_ok=0`, une seule interruption `grx500-ports` active, aucun « Beamformer ».
 
 ## Sources
 
