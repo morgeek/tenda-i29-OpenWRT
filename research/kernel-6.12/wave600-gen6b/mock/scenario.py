@@ -17,7 +17,7 @@ import time
 GEN6B, DC = sys.argv[1], sys.argv[2]
 DBG = "/sys/kernel/debug/wave600_mock/"
 HOME, GUEST, IOT = "02:50:43:00:00:10", "02:50:43:00:00:11", "02:50:43:00:00:12"
-LAPTOP, VISITOR, LAMP = "02:aa:00:00:00:01", "02:aa:00:00:00:02", "02:aa:00:00:00:03"
+LAPTOP, VISITOR, LAMP = "02:aa:88:8e:00:01", "02:aa:00:00:00:02", "02:aa:00:00:00:03"
 failures = []
 
 
@@ -39,6 +39,16 @@ def check(cond, what, info=""):
 def log():
     with open(DBG + "log") as fh:
         return fh.read().splitlines()
+
+
+def until(done, seconds=20, more=0.0):
+    """The firmware log, read until done(lines) is true: a fixed time is too short on a busy computer. "more": then go on for
+    so long, for what must not come."""
+    lines, end = [], time.time() + seconds
+    while not done(lines) and time.time() < end:
+        lines += log()
+    time.sleep(more)
+    return lines + (log() if more else [])
 
 
 def cmd(text):
@@ -295,6 +305,10 @@ check(len({s for _, s in where.values()}) == 3, "station IDs differ", where)
 stations = {name: re.findall(r"Station (\S+)", sh(f"iw dev {name} station dump")[1]) for name in ("wlan0", "wlan0-guest", "wlan0-iot")}
 check(stations == {"wlan0": [LAPTOP], "wlan0-guest": [VISITOR], "wlan0-iot": [LAMP]}, "each interface lists its own client", stations)
 
+cmd("rxm 0 0 " + (struct.pack("<HH", 0x80, 0) + b"\xff" * 6 + mac("02:bb:00:00:00:01") * 2 + b"\0\0").hex())
+time.sleep(0.5)
+check("cut here" not in sh("dmesg")[1], "a beacon cut short leaves no warning", sh("dmesg | grep -A6 'cut here'")[1])
+
 print("=== isolation")
 sh("ip link set wlan1 up")
 ears = Listen(("wlan0", "wlan0-guest", "wlan0-iot", "wlan1"))
@@ -438,9 +452,11 @@ if GEN6B == "1":
           "the hidden VAP comes and goes with the band, never started", "\n".join(lines))
 
 before = violations()
-rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan freq 2412")
+# "scan trigger": without it iw listens too late for the end of a scan this short, now and then, and waits for ever
+rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan trigger freq 2412")
+lines = until(lambda seen: count(seen, "^SET_CHAN 0 "), more=1)
 sh("iw dev probe del")
-lines = log()
+lines += log()
 check(count(lines, "^ADD_VAP 0.[1-6] ") == 1 and count(lines, "^REMOVE_VAP 0.[1-6]") == 1 and violations() == before,
       "an interface that only scanned is removed", (rc, out, lines))
 
