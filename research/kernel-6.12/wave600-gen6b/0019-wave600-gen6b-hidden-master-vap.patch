@@ -1,0 +1,274 @@
+wifi: wave600: gen6b: give each radio a hidden master VAP (asserts 244/2/34, 2302/0/71 and 137/5/33)
+
+The card configuration names one "master VAP" per radio, in the firmware's numbering: 0..15 are radio 1, 16..31 are radio 0.
+The driver wrote 0 for both, a real SSID of radio 1. Two rules of the firmware are broken by that:
+
+- The lower MAC of a radio sends its continuous interferer indication for its master VAP, and the upper MAC gives the answer to
+  the lower MAC that owns that VAP. The answers for radio 0 went to radio 1: after 32 queued samples, APP_FATAL core 0, 244/2/34.
+- The upper MAC leaves the master VAPs out of its list of active VAPs. A new station ID with that list empty is APP_FATAL core 2,
+  2302/0/71; a station removal, 137/5/33. It was empty as soon as the first 5 GHz SSID was the only VAP left, as in a reload.
+
+Do as the vendor driver does: VAP 7 of each radio (23 and 7 in the firmware's numbering) is a dummy, added before the first SSID
+of the radio and removed after the last, with no beacon, no client and no interface. This leaves 7 SSIDs per radio; an 8th can be
+created but not started. Unlike the vendor, no SET_BSS is sent for the dummy.
+
+Sources: the i29's firmware 6.1.1.72 (read), its stock boot log (docs/raw/2026-12-14/dmesg_60s.txt), iwlwav-dev ugw_8.4.2
+59664018b791 (hw_radio_limits_db, core.c "Master VAP is used as a dummy VAP"). Details: docs/WIFI_APP_FATAL_ANALYSIS.md.
+Simulated with research/kernel-6.12/iwlwav/vm and wave600-gen6b/mock. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index bd0f9f5..92f3a6d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -30,6 +30,7 @@ enum wave600_state {
+ 
+ #define WAVE600_MAX_STATIONS 32		/* per radio, all SSIDs together */
+ #define WAVE600_MAX_VIFS 8		/* per radio (vendor hw_radio_limits_db) */
++#define WAVE600_GEN6B_MASTER_VAP 7	/* the last one is the hidden master VAP (same table); not for an SSID */
+ #define WAVE600_RADIO_VAP 0		/* VAP that carries the radio-wide messages */
+ 
+ struct wave600_vif;
+@@ -177,6 +178,7 @@ struct wave600_radio {
+ 	struct wave600_vif vifs[WAVE600_MAX_VIFS];
+ 	u8 num_vifs;
+ 	bool radio_enabled;
++	bool master_vap_added;	/* gen6b: the hidden VAP without clients (wave600_vif.c) */
+ 	struct cfg80211_chan_def chandef;	/* shared by every SSID of the radio */
+ 	u16 ap_channel;
+ 	u8 ap_width;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
+index ccac69a..1e36ede 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
+@@ -152,9 +152,15 @@ static void wave600_fw_init_chi(struct wave600_dev *wdev)
+ 		memset_io(shram, 0, sizeof(struct wave600_chi_area_gen6b));
+ 		/*
+ 		 * Stock i29 driver: extension ID 9, data size 0x14, written before
+-		 * the firmware load. The data values are taken over from the AX50
+-		 * path (dual band, PCIe config 0, real ASIC, master VAPs 0);
+-		 * NOT verified against the stock driver (see study section 6.3).
++		 * the firmware load. Dual band, PCIe config 0 and real ASIC are
++		 * taken over from the AX50 path.
++		 *
++		 * Master VAPs: in the firmware's own numbering, 0..15 are radio 1
++		 * and 16..31 radio 0. The stock driver writes 23 and 7 on the i29.
++		 * It must be a VAP of that radio (the answers to its indications
++		 * go to the lower MAC that owns it: assert 244/2/34) and one that
++		 * has no client (the upper MAC leaves it out of its active VAPs:
++		 * asserts 2302/0/71 and 137/5/33).
+ 		 */
+ 		memset(&cfg6b, 0, sizeof(cfg6b));
+ 		cfg6b.header.magic = WAVE600_HOST_EXTENSION_MAGIC;
+@@ -162,6 +168,8 @@ static void wave600_fw_init_chi(struct wave600_dev *wdev)
+ 		cfg6b.header.size = sizeof(struct wave600_chi_card_cfg_data_gen6b);
+ 		cfg6b.data.band_cfg = WAVE600_BAND_CFG_DUAL_BAND;
+ 		cfg6b.data.pcie_cfg = WAVE600_PCI_CFG_SINGLE_PCI;
++		cfg6b.data.master_vap_band0 = 16 + WAVE600_GEN6B_MASTER_VAP;
++		cfg6b.data.master_vap_band1 = WAVE600_GEN6B_MASTER_VAP;
+ 		memcpy_toio(shram + offset, &cfg6b, sizeof(cfg6b));
+ 		return;
+ 	}
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index fe2705c..52f73dd 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -163,6 +163,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 
+ 		wave600_cfg80211_abort_scan(r);
+ 		r->radio_enabled = false;
++		r->master_vap_added = false;
+ 		for (s = 0; s < WAVE600_MAX_VIFS; s++)
+ 			r->vifs[s].vap_added = false;
+ 		for (s = 0; s < WAVE600_MAX_STATIONS; s++) {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 9dc755c..89c2a7d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -992,17 +992,16 @@ int wave600_send_set_bss(struct wave600_vif *vif,
+ static const u8 wave600_add_vap_rates_2g[] = { 12, 24, 48 };
+ static const u8 wave600_add_vap_rates_5g[] = { 12, 24, 48 };
+ 
+-int wave600_send_add_vap(struct wave600_vif *vif, bool is_5g)
++int wave600_send_add_vap(struct wave600_radio *radio, u8 vap_id, const u8 *bssid, bool is_5g)
+ {
+-	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_add_vap p;
+ 	const u8 *rates = is_5g ? wave600_add_vap_rates_5g : wave600_add_vap_rates_2g;
+ 	u8 rates_len = is_5g ? sizeof(wave600_add_vap_rates_5g) : sizeof(wave600_add_vap_rates_2g);
+ 
+ 	memset(&p, 0, sizeof(p));
+-	memcpy(p.bssid, vif->ndev->dev_addr, ETH_ALEN);
+-	p.vap_id = vif->vap_id;
++	memcpy(p.bssid, bssid, ETH_ALEN);
++	p.vap_id = vap_id;
+ 	p.operation_mode = 0;	/* OPERATION_MODE_NORMAL */
+ 	memcpy(p.rates, rates, rates_len);
+ 	p.rates_len = rates_len;
+@@ -1029,7 +1028,7 @@ int wave600_send_add_vap(struct wave600_vif *vif, bool is_5g)
+ 				     WAVE600_UM_MAN_ADD_VAP_REQ,
+ 				     WAVE600_MC_MAN_ADD_VAP_CFM,
+ 				     &p, sizeof(p), NULL, 0, 5000,
+-				     vif->vap_id);
++				     vap_id);
+ }
+ 
+ /* Vendor mtlk_mbss_send_vap_db_add (core.c): register the VAP index in the
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 32b1bc7..0a74f58 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -87,7 +87,7 @@ int wave600_send_set_chan(struct wave600_radio *radio, u8 chan, u8 width,
+ int wave600_send_set_bss(struct wave600_vif *vif,
+ 			 struct cfg80211_ap_settings *settings,
+ 			 bool is_5g);
+-int wave600_send_add_vap(struct wave600_vif *vif, bool is_5g);
++int wave600_send_add_vap(struct wave600_radio *radio, u8 vap_id, const u8 *bssid, bool is_5g);
+ int wave600_send_vap_db_add(struct wave600_vif *vif);
+ int wave600_send_vap_db_del(struct wave600_vif *vif);
+ int wave600_send_mib_pre_activate(struct wave600_vif *vif, bool is_5g,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index f9a07b3..30b8043 100755
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -114,6 +114,56 @@ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id)
+ /* Firmware side                                                       */
+ /* ------------------------------------------------------------------ */
+ 
++static void wave600_vap_stop_remove(struct wave600_radio *radio, u8 vap_id)
++{
++	struct {
++		u16 status;
++		u8 vap_id;
++		u8 reserved;
++	} __packed p = { .vap_id = vap_id };
++	struct wave600_dev *wdev = radio->wdev;
++	int ret;
++
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ,
++				    WAVE600_MC_MAN_STOP_VAP_TRAFFIC_CFM,
++				    &p, sizeof(p), NULL, 0, 5000, vap_id);
++	if (ret)
++		dev_err(wdev->dev, "Radio %u VAP %u: STOP_VAP_TRAFFIC failed: %d\n",
++			radio->radio_idx, vap_id, ret);
++
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_REMOVE_VAP_REQ,
++				    WAVE600_MC_MAN_REMOVE_VAP_CFM,
++				    &p, sizeof(p), NULL, 0, 5000, vap_id);
++	if (ret)
++		dev_err(wdev->dev, "Radio %u VAP %u: REMOVE_VAP failed: %d\n",
++			radio->radio_idx, vap_id, ret);
++}
++
++/*
++ * gen6b: the master VAP that the card configuration names (wave600_fw_init_chi()). As in the vendor driver, it is a
++ * dummy: added before the first SSID of the radio, with no beacon and no client ("Master VAP is used as a dummy VAP",
++ * core.c). It has no interface here.
++ */
++static int wave600_master_vap_add(struct wave600_radio *radio, bool is_5g)
++{
++	u8 addr[ETH_ALEN];
++	int ret;
++
++	if (!radio->wdev->gen6b || radio->master_vap_added)
++		return 0;
++
++	/* The address wave600_cfg80211_add_virt_intf() would give to this VAP */
++	ether_addr_copy(addr, radio->vifs[0].ndev->dev_addr);
++	addr[0] ^= (WAVE600_GEN6B_MASTER_VAP << 2) | (addr[0] & 0x02 ? 0 : 0x02);
++
++	ret = wave600_send_add_vap(radio, WAVE600_GEN6B_MASTER_VAP, addr, is_5g);
++	if (!ret)
++		radio->master_vap_added = true;
++	return ret;
++}
++
+ /*
+  * Register the VAP in the firmware. The radio-wide pre-activation goes before the
+  * first VAP only (vendor _mtlk_mbss_preactivate_if_needed); sent again, it would
+@@ -130,6 +180,12 @@ int wave600_vif_add_fw(struct wave600_vif *vif, bool is_5g, u8 width, u8 primary
+ 	if (vif->vap_added)
+ 		return 0;
+ 
++	if (radio->wdev->gen6b && vif->vap_id == WAVE600_GEN6B_MASTER_VAP) {
++		dev_err(dev, "Radio %u: VAP %u is the firmware's hidden master VAP, %u SSIDs at most\n",
++			radio->radio_idx, vif->vap_id, WAVE600_GEN6B_MASTER_VAP);
++		return -ENOSPC;
++	}
++
+ 	step = "VAP_DB ADD";
+ 	ret = wave600_send_vap_db_add(vif);
+ 	if (ret)
+@@ -161,8 +217,13 @@ int wave600_vif_add_fw(struct wave600_vif *vif, bool is_5g, u8 width, u8 primary
+ 			goto err;
+ 	}
+ 
++	step = "ADD_VAP (master)";
++	ret = wave600_master_vap_add(radio, is_5g);
++	if (ret)
++		goto err;
++
+ 	step = "ADD_VAP";
+-	ret = wave600_send_add_vap(vif, is_5g);
++	ret = wave600_send_add_vap(radio, vif->vap_id, vif->ndev->dev_addr, is_5g);
+ 	if (ret)
+ 		goto err;
+ 
+@@ -192,11 +253,6 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+ 	struct wave600_dev *wdev = radio->wdev;
+-	struct {
+-		u16 status;
+-		u8 vap_id;
+-		u8 reserved;
+-	} __packed p = { .vap_id = vif->vap_id };
+ 	int ret;
+ 
+ 	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery)) {
+@@ -210,6 +266,7 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 		vif->default_group_key_idx = 0;
+ 		if (!wave600_radio_has_vap(radio))
+ 			radio->radio_enabled = false;
++		radio->master_vap_added = false;
+ 		return;
+ 	}
+ 
+@@ -217,21 +274,7 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 	wave600_vif_flush_stations(vif);
+ 
+ 	if (vif->vap_added) {
+-		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-					    WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ,
+-					    WAVE600_MC_MAN_STOP_VAP_TRAFFIC_CFM,
+-					    &p, sizeof(p), NULL, 0, 5000, vif->vap_id);
+-		if (ret)
+-			dev_err(wdev->dev, "Radio %u VAP %u: STOP_VAP_TRAFFIC failed: %d\n",
+-				radio->radio_idx, vif->vap_id, ret);
+-
+-		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-					    WAVE600_UM_MAN_REMOVE_VAP_REQ,
+-					    WAVE600_MC_MAN_REMOVE_VAP_CFM,
+-					    &p, sizeof(p), NULL, 0, 5000, vif->vap_id);
+-		if (ret)
+-			dev_err(wdev->dev, "Radio %u VAP %u: REMOVE_VAP failed: %d\n",
+-				radio->radio_idx, vif->vap_id, ret);
++		wave600_vap_stop_remove(radio, vif->vap_id);
+ 
+ 		ret = wave600_send_vap_db_del(vif);
+ 		if (ret)
+@@ -240,6 +283,12 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 		vif->vap_added = false;
+ 	}
+ 
++	/* The master VAP leaves after the last SSID: until then the firmware may send for it */
++	if (radio->master_vap_added && !wave600_radio_has_vap(radio)) {
++		wave600_vap_stop_remove(radio, WAVE600_GEN6B_MASTER_VAP);
++		radio->master_vap_added = false;
++	}
++
+ 	if (radio->radio_enabled && !wave600_radio_has_vap(radio)) {
+ 		ret = wave600_send_enable_radio(radio, 0);
+ 		if (ret)
