@@ -45,3 +45,12 @@ host rings. Pass `1:1` (gen6b:switch) at the end for one only.
 - **With KASAN:** 12 of 12 passed, no report ([50930712568](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50930712568), `gen6b=1`, with and without
   the switch). This does not clear the driver: the crash is rare, and KASAN does not see writes by `__raw_writel()`. The cause may be the driver, the fake
   firmware or the emulator. Next time it happens, `run.sh` prints the end of `dmesg`.
+
+## A scan that never ended (2026-12-22)
+
+Run [51183872611](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51183872611) stopped after 15 minutes (`gen6b=0 dc=1`), at the first `iw dev probe scan`; the
+three other modes passed, and all four did when the same commit ran again
+([51189347253](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51189347253)). The cause is `iw`, not the driver: `iw ... scan` starts the scan, and only then listens for its end,
+a fault that its own source describes. This scan takes 0.1 s, so a busy computer misses the end and `iw` waits for ever. Repeated on a PC with the
+same kernel and driver: no hang in 12 scans when idle, 17 or more in 20 when the test system was busy, and each time another listener had received "scan finished".
+The scenario now listens first (12 of 12 on the same busy system).
