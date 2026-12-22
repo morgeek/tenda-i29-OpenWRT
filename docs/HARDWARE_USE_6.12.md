@@ -16,7 +16,7 @@ Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé**
   routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Le défaut côté Wi-Fi qui l'interdisait aussi est
   corrigé dans le code (`offload/0001`, branche `agent/T71-hw-offload`), pas sur l'i29 ; ce correctif seul n'accélère rien pour un pont.
 - **Le travail (T71) est sur la branche `agent/T71-hw-offload`** : étude du pont matériel (`HW_BRIDGE_OFFLOAD_6.12.md`), commutateur d'essai `right_fdb`, correctif de la
-  table de flux. La suite logicielle va de `agent/T95-hardware-max` à `agent/T99-no-copy`, qui contient toutes les autres (`HARDWARE_MAX_6.12.md`). Pour les priorités 1 à 3, ces pages
+  table de flux. La suite logicielle va de `agent/T95-hardware-max` à `agent/T101-follow-the-bridge`, qui contient toutes les autres (`HARDWARE_MAX_6.12.md`). Pour les priorités 1 à 3, ces pages
   remplacent celle-ci. Aucun de ces patchs n'a encore été essayé sur l'i29.
 - **La puce en est capable :**
 

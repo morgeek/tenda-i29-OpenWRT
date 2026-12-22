@@ -11,7 +11,7 @@ Results, criterion by criterion: [`STABILITY_STATUS.md`](STABILITY_STATUS.md). T
 2026-12-20, with Wi-Fi 6 on both bands, the serial console on `J1`, and a rescue system that has already repaired it once.
 Since 2026-12-22 it runs an unchanged CI image (now `d3a1ee2`), in which broadcast and multicast reach Wi-Fi clients, `reboot` works after a
 firmware recovery, and the network load is spread over the cores. The main defect, the Wi-Fi firmware assert (D2), has not come back since
-its fix is installed (42 min with the interferer detection on); a night must confirm it. The Wi-Fi parity scope and acceptance matrix are in
+its fix is installed (2 h 56 with the interferer detection on); a night must confirm it. The Wi-Fi parity scope and acceptance matrix are in
 [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md). What is left is to make it as good as Tenda's system, then to make it something others can install.
 
 ## 1. Done
@@ -33,10 +33,10 @@ The maintainer discontinued all Linux 4.9 stack work on 2026-12-21. T15 and the 
 
 | # | Step | Risk for the router | It decides |
 |---|---|---|---|
-| 1 | **Wi-Fi firmware asserts** (D2, D11): a night on the installed image, interferer detection on. The first 42 min and seven Wi-Fi restarts are clean ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)) | None: only waiting | Whether the asserts are gone: this blocks R8, R12 and every long run |
+| 1 | **Wi-Fi firmware asserts** (D2, D11): a night on the installed image, interferer detection on. The first 2 h 56 and seven Wi-Fi restarts are clean ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)) | None: only waiting | Whether the asserts are gone: this blocks R8, R12 and every long run |
 | 2 | **FIRST_FLASH conditions 6 and 12** on the installed CI image: three cold starts, one hour below 100 °C. End of D1: SSDP, a printed page, DHCP renewal | None | Conditions 6, 12 and 13; R15 needs the release candidate itself. Full-image reproducibility remains open under R14 |
 | 3 | **Several networks per radio** (main + guest) on the real chip | None | A feature of `main` the goal names, only simulated so far |
-| 4 | **Speed**: `cpu0` limits LAN1 near 360 Mb/s, Tenda's system does 439-550 Mb/s at 15-18 % of the processor. In order: turn GRO off on the present image (the output queue of LAN1 loses nothing, measured), then try the packet-path patches one by one (`net_bench.sh`), then the hardware bridge (`right_fdb`). Branches `agent/T99-no-copy` (it holds T71, T95, T96 and T98) and `agent/T71-hw-offload`; then the comparison with Tenda's system ([reference](STOCK_WIFI_REFERENCE_2026-12-17.md)) | Low: every switch is off by default and lost at a restart. `flow_offloading_hw` stays off | Feature parity (gate G4), hardware acceleration |
+| 4 | **Speed**: `cpu0` limits LAN1 near 360 Mb/s, Tenda's system does 439-550 Mb/s at 15-18 % of the processor. In order: turn GRO off on the present image, after the stability trial (the output queue of LAN1 loses nothing, measured); then try the packet-path patches one by one (`net_bench.sh`, `short_path`, `rx_spread`); then the hardware bridge, by hand (`right_fdb`), then by itself (`right_auto`). All are on the branch `agent/T101-follow-the-bridge`; then the comparison with Tenda's system ([reference](STOCK_WIFI_REFERENCE_2026-12-17.md)) | Low: every switch is off by default and lost at a restart. `flow_offloading_hw` stays off | Feature parity (gate G4), hardware acceleration |
 | 5 | `/pro/` on 6.12: the [UI gap list](STOCK_UI_PARITY.md) checked on the board, not only built | None | Parity of the interface |
 | 6 | **The release gate's long runs** on that one build: 30 cold boots, 24 h per band and both, 100 recovery cycles, 12 h of iperf3 (the tools come first, tried on virtual machines) | None | The release gate (§5 of the stability roadmap) |
 | 7 | **Release**: an image others can install (`i29_prepare_install.py` puts the i29's own Wi-Fi firmware in it, never published), the recovery guides, then the maintainer's decision for `main` | For others' routers: the FIRST_FLASH table stays mandatory for them | The goal |

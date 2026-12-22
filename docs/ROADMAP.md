@@ -37,7 +37,7 @@ The 4.9.206 stack remains the reference for features to preserve; it has no acti
 | Defect | Seen | Where it stands |
 |---|---|---|
 | Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Image of 2026-12-20, both bands | **Fixed on the router** by `0012` (ARP on both bands, mDNS). To check: SSDP, a printed page, DHCP renewal |
-| Firmware asserts `APP_FATAL` 244/2/34, 2302/0/71, 137/5/33 | Router: 244 every 208 s with the interferer detection on, none with it off; 2302 on a Wi-Fi reload | One cause, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020`, on the router since 2026-12-22 (`d3a1ee2`): no assert in 42 min with the interferer detection on (without them: at 315 s, then every 208 s), nor in seven Wi-Fi restarts. A night is still needed |
+| Firmware asserts `APP_FATAL` 244/2/34, 2302/0/71, 137/5/33 | Router: 244 every 208 s with the interferer detection on, none with it off; 2302 on a Wi-Fi reload | One cause, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020`, on the router since 2026-12-22 (`d3a1ee2`): no assert in 2 h 56 with the interferer detection on (without them: at 315 s, then every 208 s), nor in seven Wi-Fi restarts. A night is still needed |
 | 5 GHz sends beacons but receives nothing after some Wi-Fi reloads (D11) | Router, 2026-12-22 | Only a restart cures it. Not explained; `0018` keeps a reload out of a running recovery, simulated only |
 | `reboot` hangs after a firmware recovery | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`), checked twice |
 | `beacon_prot` must be off for WPA3 clients | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`, in image `c234dd0`) |
@@ -104,7 +104,7 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 
 ## Waiting for the maintainer
 
-1. **A night on the installed image** (`d3a1ee2`, patches `0019` and `0020`), interferer detection on, clients on both bands. The first 42 min are clean ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). **Never install images 8, 9 and 10.**
+1. **A night on the installed image** (`d3a1ee2`, patches `0019` and `0020`), interferer detection on, clients on both bands. The first 2 h 56 are clean ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). **Never install images 8, 9 and 10.**
 2. **Three cold starts and an hour under 100 °C** recorded on the installed CI image: closes FIRST_FLASH 6 and 12, and 13 with them.
 3. **Two readings that change nothing**, possible on the present image: the losses of the switch's output queues towards the Wi-Fi (towards LAN1: none), and the state of the hardware bridge ([task board](AGENT_TASKBOARD.md#branches-that-wait-for-a-review-or-for-the-router-2026-12-22)).
 4. **Tenda GPL request:** sent, no answer recorded. A fallback only.
