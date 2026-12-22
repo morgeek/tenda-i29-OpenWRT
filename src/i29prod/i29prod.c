@@ -67,6 +67,8 @@
 #define PROM_PATH             "/tmp/i29prod.prom"
 /* Written by i29-health-guard.sh while a Wi-Fi band is down (stock system): one line, the alert text */
 #define WIFI_ALERT_PATH       "/tmp/i29_wifi.alert"
+/* Written by i29-health-guard.sh --led while the targets of the uplink watchdog do not answer (Linux 6.12) */
+#define UPLINK_ALERT_PATH     "/tmp/i29_uplink.alert"
 
 struct radio_info {
 	char ifname[24];		/* name shown by /pro/: the stock one on both systems */
@@ -1564,6 +1566,15 @@ static void owrt_eval_health(void)
 		for (size_t i = 0; i < ARRAY_SIZE(c) && n < MAX_ALERTS; i++)
 			if (!c[i].ok)
 				str_copy(g.alerts[n++], 64, c[i].msg);
+	}
+	{
+		char ub[64];
+
+		if (read_file_buf(UPLINK_ALERT_PATH, ub, sizeof(ub)) > 0) {
+			ub[strcspn(ub, "\r\n")] = '\0';
+			if (ub[0] && n < MAX_ALERTS)
+				str_copy(g.alerts[n++], 64, ub);
+		}
 	}
 	g.n_alerts = n;
 	g.health_ok = n == 0;

@@ -155,8 +155,98 @@ led_locate() {
 	led_refresh
 }
 
+send_alert() {
+	WH_FILE="/etc/i29pro_webhook.url"
+	TS_FILE="/tmp/i29_wh.ts"
+	[ -s "$WH_FILE" ] || return 0
+	WH_URL=$(head -n 1 "$WH_FILE" | tr -d '\r\n ')
+	case "$WH_URL" in
+		http://*|https://*) ;;
+		*) return 0 ;;
+	esac
+	NOW=$(date +%s 2>/dev/null || echo 0)
+	if [ -f "$TS_FILE" ]; then
+		PREV=$(cat "$TS_FILE" 2>/dev/null || echo 0)
+		case "$PREV" in
+			''|*[!0-9]*) PREV=0 ;;
+		esac
+		if [ $((NOW - PREV)) -lt 1800 ] 2>/dev/null; then
+			return 0
+		fi
+	fi
+	printf '%s\n' "$NOW" > "$TS_FILE"
+	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
+	if command -v wget >/dev/null 2>&1; then
+		case "$WH_URL" in
+			*ntfy.sh/*|*/ntfy/*)
+				wget -qO- --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$MSG" "$WH_URL" >/dev/null 2>&1 || true
+				;;
+			*)
+				PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
+				wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
+				;;
+		esac
+	fi
+}
+
+# Uplink watchdog of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one
+# or two targets every interval_s. It warns only (log, webhook, health alert, Home Assistant): the Wi-Fi stays up.
+# Two checks in a row without an answer from any target make it "down".
+uplink_check() {
+	_uc=/etc/i29pro_uplink.conf
+	grep -qs '^enabled=1' "$_uc" || return 0
+	_iv=$(sed -n 's/^interval_s=\([0-9]*\)$/\1/p' "$_uc"); [ -n "$_iv" ] || _iv=60
+	_now=$(date +%s)
+	_last=$(cut -d' ' -f2 /tmp/i29_uplink.state 2>/dev/null); case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
+	# 10 s of slack: cron does not start at the same second every minute
+	[ $((_now - _last + 10)) -ge "$_iv" ] || [ "$_now" -lt "$_last" ] || return 0
+	_ips=$(sed -n 's/^ip[12]=\([0-9.][0-9.]*\)$/\1/p' "$_uc")
+	[ -n "$_ips" ] || return 0
+	for _ip in $_ips; do
+		if ping -c 2 -W 2 "$_ip" >/dev/null 2>&1; then
+			[ -s /tmp/i29_uplink.alert ] && logger -t i29-health "Uplink back: $_ip answers"
+			rm -f /tmp/i29_uplink.fails /tmp/i29_uplink.alert
+			echo "up $_now" > /tmp/i29_uplink.state
+			return 0
+		fi
+	done
+	_uf=$(cat /tmp/i29_uplink.fails 2>/dev/null); case "$_uf" in ''|*[!0-9]*) _uf=0 ;; esac
+	_uf=$((_uf + 1)); echo "$_uf" > /tmp/i29_uplink.fails
+	echo "down $_now" > /tmp/i29_uplink.state
+	if [ "$_uf" -ge 2 ] && [ ! -s /tmp/i29_uplink.alert ]; then
+		_um=$(echo "Uplink: no answer from" $_ips | cut -c1-60)
+		echo "$_um" > /tmp/i29_uplink.alert
+		logger -t i29-health "WARNING: $_um"
+		send_alert "$_um"
+	fi
+}
+
+# Weak clients (6.12, "Disconnect below" of /pro/, /etc/i29pro_loadbal.conf): a client under the threshold at two
+# checks in a row, one minute apart, is disconnected through hostapd. It may come back, on a better band if it can.
+weak_clients() {
+	_lc=/etc/i29pro_loadbal.conf
+	grep -qs '^enabled=1' "$_lc" || return 0
+	_min=$(sed -n 's/^kick_below_rssi=\(-[0-9]*\)$/\1/p' "$_lc")
+	[ -n "$_min" ] || return 0
+	: > /tmp/i29_weak.new
+	for _wif in $(iw dev 2>/dev/null | awk '$1 == "Interface" { print $2 }'); do
+		iw dev "$_wif" station dump 2>/dev/null | awk -v i="$_wif" -v m="$_min" '
+			$1 == "Station" { mac = $2 }
+			$1 == "signal:" && ($2 + 0) < (m + 0) && mac ~ /^[0-9a-f:]+$/ { print i, mac, $2 }'
+	done > /tmp/i29_weak.new
+	while read -r _wi _wm _ws; do
+		grep -qF "$_wi $_wm " /tmp/i29_weak.txt 2>/dev/null || continue
+		ubus call "hostapd.$_wi" del_client "{\"addr\":\"$_wm\",\"reason\":5,\"deauth\":true,\"ban_time\":0}" >/dev/null 2>&1 &&
+			logger -t i29-health "Weak client disconnected: $_wm ($_ws dBm, limit $_min dBm)"
+	done < /tmp/i29_weak.new
+	mv /tmp/i29_weak.new /tmp/i29_weak.txt
+}
+
 case "${1:-}" in
-	--led) led_refresh; exit 0 ;;
+	--led)
+		led_refresh
+		if [ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ]; then uplink_check; weak_clients; fi
+		exit 0 ;;
 	--locate) led_locate; exit 0 ;;
 esac
 
@@ -231,40 +321,6 @@ apply_hw_persistence() {
 
 [ "$OWRT" = "1" ] || apply_hw_persistence	# 6.12: i29-cpufreq applies the CPU profile
 [ "$HW_ONLY" = "1" ] && exit 0
-
-send_alert() {
-	WH_FILE="/etc/i29pro_webhook.url"
-	TS_FILE="/tmp/i29_wh.ts"
-	[ -s "$WH_FILE" ] || return 0
-	WH_URL=$(head -n 1 "$WH_FILE" | tr -d '\r\n ')
-	case "$WH_URL" in
-		http://*|https://*) ;;
-		*) return 0 ;;
-	esac
-	NOW=$(date +%s 2>/dev/null || echo 0)
-	if [ -f "$TS_FILE" ]; then
-		PREV=$(cat "$TS_FILE" 2>/dev/null || echo 0)
-		case "$PREV" in
-			''|*[!0-9]*) PREV=0 ;;
-		esac
-		if [ $((NOW - PREV)) -lt 1800 ] 2>/dev/null; then
-			return 0
-		fi
-	fi
-	printf '%s\n' "$NOW" > "$TS_FILE"
-	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
-	if command -v wget >/dev/null 2>&1; then
-		case "$WH_URL" in
-			*ntfy.sh/*|*/ntfy/*)
-				wget -qO- --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$MSG" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-			*)
-				PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
-				wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-		esac
-	fi
-}
 
 # 1. Preserve factory ubusd socket compatibility symlink
 if [ "$OWRT" = "0" ] && [ -S /var/run/ubus/ubus.sock ] && [ ! -e /var/run/ubus.sock ]; then
@@ -514,6 +570,12 @@ if [ -s "$PAUSE_FILE" ] && command -v ebtables >/dev/null 2>&1; then
 		ebtables -t filter -L FORWARD 2>/dev/null | grep -q 'i29_pause' || ebtables -t filter -I FORWARD 1 -j i29_pause 2>/dev/null || true
 		logger -t i29-health "Restored L2 i29_pause ebtables rules from $PAUSE_FILE"
 	fi
+fi
+
+# 11-bis. 6.12: rules and limits that live only in memory (paused clients, storm limit, rate limit, 802.11k neighbours)
+if [ "$OWRT" = "1" ] && [ -x /usr/libexec/rpcd/i29pro ] &&
+   { [ -s "$PAUSE_FILE" ] || [ -s /etc/i29pro_storm.conf ] || [ -s /etc/i29pro_qos.conf ] || [ -s /etc/i29pro_neighbors.json ]; }; then
+	/usr/libexec/rpcd/i29pro --reapply >/dev/null 2>&1
 fi
 
 # 12. Mini-NDR L2/DHCP instant webhook alert on new arp_spoof or rogue_dhcp increments

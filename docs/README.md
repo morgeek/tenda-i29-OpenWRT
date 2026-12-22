@@ -69,6 +69,7 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md) | **What is done on 6.12**, feature by feature |
+| [`PRO_UI_AUDIT_6.12.md`](PRO_UI_AUDIT_6.12.md) | `/pro/` on 6.12: what each control really does, and how to prove it on the router |
 | [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | Tenda's web UI against `/pro/`: the gap list |
 | [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md) | Tenda's firmware against the Pro stack (4.9) |
 | [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md), [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) | Home Assistant and Grafana; the MQTT link's specification |

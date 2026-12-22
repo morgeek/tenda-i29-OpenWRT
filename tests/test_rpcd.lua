@@ -186,6 +186,14 @@ assert(mod.valid_mac("02:00:00:00:00:aa") and not mod.valid_mac("zz:00:00:00:00:
 assert(mod.valid_txlimit(0) and mod.valid_txlimit(20) and mod.valid_txlimit(23) and mod.valid_txlimit(30))
 assert(not mod.valid_txlimit(7) and not mod.valid_txlimit(31) and not mod.valid_txlimit(20.5) and not mod.valid_txlimit("bad"))
 assert(mod.valid_cpu_profile("performance") and mod.valid_cpu_profile("balanced") and mod.valid_cpu_profile("eco"))
+do	-- a value that the kernel takes a moment later is waited for, a value that never comes is not waited for long
+	local reads, waits = 0, 0
+	local late = function() reads = reads + 1; return reads >= 4 and 800 or 150 end
+	local is800, wait = function(v) return v == 800 end, function() waits = waits + 1 end
+	assert(mod.settle(late, is800, wait) == 800 and reads == 4 and waits == 3)
+	waits = 0
+	assert(mod.settle(function() return 150 end, is800, wait) == 150 and waits == 10)
+end
 assert(not mod.valid_cpu_profile("powersave") and not mod.valid_cpu_profile(""))
 assert(mod.parse_iwlwav_temp("wlan0     gTemperature:84\n") == 84)
 assert(mod.parse_iwlwav_temp("wlan2     gTemperature: 82 85\n") == 85)

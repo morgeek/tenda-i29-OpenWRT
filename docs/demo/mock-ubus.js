@@ -510,6 +510,49 @@
     return { ok: true };
   }
 
+  // ?owrt=1: the same console on the Linux 6.12 image, as its rpcd plugin answers (getStatus.caps and the settings
+  // that this image adds or refuses). Without it: the stock system.
+  var owrt = /[?&]owrt=1/.test(location.search || '');
+  var OW = {
+    caps: {
+      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, tx_scale: false, qos_lan: false,
+      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false,
+      cpufreq: true, qos: true, button_reboot: true, max_clients: 32
+    },
+    ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
+    uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
+    webTimeout: 0,
+    lb: { enabled: false, max_clients: 32, kick_below_rssi: -82 },
+    qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
+    cpu: 'default'
+  };
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  function owrtAnswer(m, a, body) {
+    if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
+    if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
+    if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), state: a.enabled ? 'up' : undefined }; return { ok: true }; }
+    if (m === 'setWebTimeout') { OW.webTimeout = a.timeout_s; return { ok: true, timeout_s: a.timeout_s }; }
+    if (m === 'setLoadBalance') { OW.lb = { enabled: !!a.enabled, max_clients: a.max_clients, kick_below_rssi: a.kick_below_rssi }; return { ok: true }; }
+    if (m === 'getQosConfig') return OW.qos;
+    if (m === 'setQosConfig') { OW.qos = Object.assign({}, OW.qos, { enabled: !!a.enabled, iface: a.iface, down_kbps: a.down_kbps, live: a.enabled ? (a.down_kbps / 1000) + 'Mbit' : false }); return Object.assign({ ok: true }, OW.qos); }
+    if (m === 'getExtendedStatus') return { conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
+    if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
+    if (m === 'setCpuProfile') OW.cpu = a.profile;
+    if (!body) return body;
+    if (body.ppa) body.ppa = { lan_enabled: false, wan_enabled: false };
+    if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
+    if (m === 'getStatus') {
+      body.caps = OW.caps; body.web_timeout_s = OW.webTimeout;
+      body.steering = Object.assign({ backend: 'usteer' }, body.steering);
+    }
+    if (m === 'getHardwareOverview') Object.assign(body.cpufreq, { available: true, throttled: false }, OW.cpu === 'default' ? { profile: 'default', governor: 'schedutil', min_mhz: 150 } : {});
+    if (m === 'getSystemOverview') body.services = [
+      { name: 'i29-thermal', enabled: true, running: true }, { name: 'i29prod', enabled: true, running: true }, { name: 'usteer', enabled: true, running: true },
+      { name: 'sysctl', enabled: true, running: false, oneshot: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }
+    ];
+    return body;
+  }
+
   var origFetch = window.fetch.bind(window);
   window.fetch = function (url, opts) {
     if (url === '/ubus' && opts && opts.body) {
@@ -519,6 +562,7 @@
       else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
       else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
       var body = extra !== null ? extra : respond(p[1], m, a);
+      if (owrt) body = owrtAnswer(m, a, body);
       return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id || 1, result: [0, body] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }

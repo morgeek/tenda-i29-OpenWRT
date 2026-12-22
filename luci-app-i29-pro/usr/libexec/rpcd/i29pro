@@ -638,6 +638,149 @@ local function restore_allowed_rel(p)
 	return false
 end
 
+-- Functions of the 6.12 side, in one table: Lua 5.1 allows 200 local names per file.
+local O = {}
+
+-- Rate limit of the Wi-Fi of one band (/etc/i29pro_qos.conf): cake on the interface that hostapd runs,
+-- so it limits what the clients of that band receive together. A qdisc dies with its interface (Wi-Fi
+-- reload, reboot): O.reapply() puts it back.
+function O.qos_conf()
+	local raw = readfile("/etc/i29pro_qos.conf") or ""
+	return {
+		enabled   = (raw:match("enabled=(%d)") == "1"),
+		iface     = raw:match("iface=([%w%.%-]+)") or "wlan0.1",
+		down_kbps = tonumber(raw:match("down_kbps=(%d+)")) or 0
+	}
+end
+
+function O.qos_live(slot)
+	local dev = owrt_wifi().real[slot]
+	if not dev then return false end
+	return exec_out("tc qdisc show dev " .. dev):match("qdisc cake[^\n]*bandwidth (%S+)") or false
+end
+
+function O.apply_qos(conf)
+	for _, slot in ipairs({ "wlan0.1", "wlan2.1" }) do
+		if O.qos_live(slot) then exec_out("tc qdisc del dev " .. owrt_wifi().real[slot] .. " root") end
+	end
+	if not conf.enabled or conf.down_kbps <= 0 then return true end
+	local dev = owrt_wifi().real[conf.iface]
+	if not dev then return false, "This band has no running Wi-Fi: the limit will apply when it is back" end
+	exec_out(string.format("tc qdisc replace dev %s root cake bandwidth %dkbit besteffort dual-dsthost", dev, conf.down_kbps))
+	if not O.qos_live(conf.iface) then return false, "The kernel refused the rate limit (kmod-sched-cake missing?)" end
+	return true
+end
+
+-- LAN sockets: netifd limits what the socket announces to the other end (speed, duplex), with
+-- auto-negotiation left on, so that both ends always agree.
+O.LAN_MODES = {
+	["1000f"] = { 1000, 1 }, ["100f"] = { 100, 1 }, ["100h"] = { 100, 0 }, ["10f"] = { 10, 1 }, ["10h"] = { 10, 0 }
+}
+function O.port_section(port, u)
+	u = u or exec_out("uci show network")
+	for sec, name in u:gmatch("network%.([^%.=\n]+)%.name='?([%w%-_%.]+)'?") do
+		if name == port then return sec end
+	end
+	return nil
+end
+function O.lan_ports()
+	local u = exec_out("uci show network")
+	local out = {}
+	for _, port in ipairs({ "lan0", "lan1" }) do
+		local sec = O.port_section(port, u)
+		local mode = "auto"
+		if sec then
+			local p = "network%." .. sec:gsub("(%W)", "%%%1") .. "%."
+			local sp, du = tonumber((u:match(p .. "speed='?(%d+)'?"))), tonumber((u:match(p .. "duplex='?(%d+)'?")))
+			for k, v in pairs(O.LAN_MODES) do if v[1] == sp and v[2] == du then mode = k end end
+		end
+		local up = sysread("/sys/class/net/" .. port .. "/carrier") == "1"
+		out[#out + 1] = {
+			iface = port, mode = mode, up = up,
+			speed = up and (tonumber(sysread("/sys/class/net/" .. port .. "/speed") or "") or 0) or 0,
+			duplex = up and (sysread("/sys/class/net/" .. port .. "/duplex") or "-") or "-"
+		}
+	end
+	return out
+end
+
+function O.uplink_conf()
+	local raw = readfile("/etc/i29pro_uplink.conf") or ""
+	local st = readfile("/tmp/i29_uplink.state") or ""
+	return {
+		enabled    = (raw:match("enabled=(%d)") == "1"),
+		ip1        = raw:match("ip1=([%d%.]+)") or "192.168.1.1",
+		ip2        = raw:match("ip2=([%d%.]+)") or "",
+		interval_s = tonumber(raw:match("interval_s=(%d+)")) or 60,
+		state      = st:match("^(%a+)"),
+		checked    = tonumber(st:match("^%a+ (%d+)"))
+	}
+end
+
+function O.web_timeout()
+	return tonumber(readfile("/etc/i29pro_webtimeout") or "") or 0
+end
+
+-- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, docs/WIFI_6.12_PARITY.md).
+O.MAX_STA = 32
+
+-- What this image can really do. /pro/ hides the rest, and the methods refuse it: nothing may answer
+-- "OK" without an effect. Stock: nil, everything is offered as before.
+function O.has_cmd(name)
+	for _, d in ipairs({ "/usr/sbin/", "/usr/bin/", "/sbin/", "/bin/" }) do
+		if fs.stat(d .. name) then return true end
+	end
+	return false
+end
+-- 6.12 services that keep the access or the recovery (the common list is in serviceAction)
+O.PROTECTED = { ["i29-rollback"] = true, ["i29-cfgbackup"] = true }
+function O.is_procd(name)
+	return (fs.readfile("/etc/init.d/" .. name) or ""):find("USE_PROCD=1", 1, true) ~= nil
+end
+O.NOT_ON_AP = "Not available on this system: the i29 is an access point here, the router of the network does this"
+function O.phy_info(band)
+	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
+	return phy and exec_out("iw phy " .. phy .. " info") or "", phy
+end
+function O.caps()
+	if IS_STOCK then return nil end
+	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
+	local modes = (i5 ~= "" and i5 or i24):match("Supported interface modes:(.-)\n%s*[%a][^\n]*:") or ""
+	return {
+		router_mode  = false,
+		ppa          = false,
+		ap_modules   = false,
+		wmm_switch   = false,
+		frag         = false,
+		tx_scale     = false, -- one power control, the limit card
+		qos_lan      = false,
+		luci         = fs.stat("/www/cgi-bin/luci") ~= nil,
+		snmp         = O.has_cmd("snmpd"),
+		acme         = O.has_cmd("i29acme"),
+		sta_bridge   = O.has_cmd("wpa_supplicant") and modes:find("managed", 1, true) ~= nil,
+		radius       = exec_out("sh -c 'hostapd -veap && echo YES'"):find("YES", 1, true) ~= nil,
+		csa_24       = i24:find("channel_switch", 1, true) ~= nil,
+		csa_5        = i5:find("channel_switch", 1, true) ~= nil,
+		cpufreq      = sysread("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ~= nil,
+		qos          = O.has_cmd("tc"),
+		button_reboot = true,
+		max_clients  = O.MAX_STA
+	}
+end
+
+-- The kernel takes a new scaling_min_freq from a work queue (cpufreq_notifier_min in drivers/cpufreq/cpufreq.c):
+-- read at once, the file still shows the old minimum. Reads until "done" says yes, for half a second at most.
+function O.settle(read, done, wait)
+	wait = wait or function() if nixio.nanosleep then nixio.nanosleep(0, 50000000) end end
+	local v = read()
+	for _ = 1, 10 do
+		if done(v) then break end
+		wait()
+		v = read()
+	end
+	return v
+end
+
 local function read_cpufreq_info()
 	local base = "/sys/devices/system/cpu/cpu0/cpufreq"
 	local cur_khz = tonumber(readfile(base .. "/scaling_cur_freq") or "") or 0
@@ -645,6 +788,29 @@ local function read_cpufreq_info()
 	local max_khz = tonumber(readfile(base .. "/scaling_max_freq") or "") or 800000
 	local gov = readfile(base .. "/scaling_governor") or "performance"
 	local prof = readfile("/etc/i29pro_cpu.profile")
+	if not IS_STOCK then
+		-- Only what the kernel says: no profile file means that nobody chose one, and no cpufreq
+		-- directory means that the clock cannot be changed.
+		local avail = {}
+		for khz in (sysread(base .. "/scaling_available_frequencies") or ""):gmatch("%d+") do
+			avail[#avail + 1] = math.floor(tonumber(khz) / 1000)
+		end
+		table.sort(avail)
+		cur_khz = tonumber(sysread(base .. "/scaling_cur_freq") or "") or 0
+		min_khz = tonumber(sysread(base .. "/scaling_min_freq") or "") or 0
+		max_khz = tonumber(sysread(base .. "/scaling_max_freq") or "") or 0
+		local hw_max = tonumber(sysread(base .. "/cpuinfo_max_freq") or "") or 0
+		return {
+			available = sysread(base .. "/scaling_governor") ~= nil,
+			profile   = valid_cpu_profile(prof) and prof or "default",
+			governor  = sysread(base .. "/scaling_governor") or "-",
+			cur_mhz   = math.floor(cur_khz / 1000),
+			min_mhz   = math.floor(min_khz / 1000),
+			max_mhz   = math.floor(max_khz / 1000),
+			throttled = (max_khz > 0 and max_khz < hw_max),
+			avail_mhz = avail
+		}
+	end
 	if not valid_cpu_profile(prof) then
 		if gov == "conservative" and min_khz > 0 and min_khz <= 200000 then
 			prof = "eco"
@@ -859,8 +1025,7 @@ end
 
 local function apply_ebtables_pause(list)
 	if not IS_STOCK then
-		owrt_apply_pause(list)
-		return
+		return owrt_apply_pause(list)
 	end
 	exec_out("ebtables -t filter -D FORWARD -j i29_pause 2>/dev/null || true")
 	exec_out("ebtables -t filter -F i29_pause 2>/dev/null || true")
@@ -1559,7 +1724,7 @@ local function read_ssid_slots()
 			res[#res + 1] = {
 				section    = s.section,
 				band       = s.section:match("^radio1_") and "5 GHz" or "2.4 GHz",
-				ifname     = s.ifname or "-",
+				ifname     = s.ifname or (not IS_STOCK and owrt_wifi().real[SECTION_SLOT[s.section] or ""]) or "-",
 				ssid       = s.ssid or "-",
 				disabled   = (s.disabled == "1"),
 				encryption = enc_for_ui(s.encryption or "none"),
@@ -2271,7 +2436,44 @@ local function read_security_info()
 	}
 end
 
+-- owrt: what hostapd runs with. Without an option, OpenWrt's defaults are not Tenda's (DTIM 2, not 1).
+function O.wifi_tuning()
+	local function main_bss(slot)
+		local ifn = owrt_wifi().real[slot]
+		local c = {}
+		if not ifn then return c end
+		for _, phy in ipairs({ "phy0", "phy1" }) do
+			local here = false
+			for k, v in (fs.readfile("/var/run/hostapd-" .. phy .. ".conf") or ""):gmatch("([%w_]+)=([^\n]*)") do
+				if k == "interface" or k == "bss" then here = (v == ifn) end
+				if k == "interface" and here then for _, g in ipairs({ "beacon_int", "rts_threshold" }) do c[g] = c["_" .. g] end end
+				if k == "beacon_int" or k == "rts_threshold" then c["_" .. k] = v end
+				if here then c[k] = v end
+			end
+		end
+		return c
+	end
+	local a, b = main_bss("wlan0.1"), main_bss("wlan2.1")
+	local n = function(v, d) return tonumber(v) or d end
+	local rts = n(b.rts_threshold or a.rts_threshold, -1)
+	return {
+		dtim_24g        = n(a.dtim_period, 2),
+		dtim_5g         = n(b.dtim_period, 2),
+		bss_24g         = a.bss_transition == "1",
+		bss_5g          = b.bss_transition == "1",
+		pmf_24g         = n(a.ieee80211w, 0),
+		pmf_5g          = n(b.ieee80211w, 0),
+		beacon_int      = n(b.beacon_int or a.beacon_int, 100),
+		rts_threshold   = (rts < 0) and 2347 or rts,
+		short_preamble  = (a.preamble == "1"),
+		max_inactivity  = n(b.ap_max_inactivity or a.ap_max_inactivity, 300),
+		uapsd           = (b.uapsd_advertisement_enabled == "1"),
+		wmm             = true	-- always on in OpenWrt, and needed by Wi-Fi 4, 5 and 6
+	}
+end
+
 local function read_wifi_tuning()
+	if not IS_STOCK then return O.wifi_tuning() end
 	local u = exec_out("uci show wireless")
 	return {
 		dtim_24g        = tonumber(unquote(u:match("wireless%.radio0_0%.dtim_period=([^\n]+)"))) or 1,
@@ -2325,7 +2527,17 @@ local function read_radio_config()
 		local mx  = tonumber(unquote(u:match("wireless%." .. rname .. "%.max_txpower=([^\n]+)"))) or def_max
 		local cty = unquote(u:match("wireless%." .. rname .. "%.country=([^\n]+)"))
 		local dis = (unquote(u:match("wireless%." .. rname .. "%.disabled=([^\n]+)")) == "1")
+		local auto
+		if not IS_STOCK then
+			-- Legal limits in Europe (100 mW, 200 mW), and what the radio really sends when nothing is set
+			mn, mx = 1, (rname == "radio1") and 23 or 20
+			local set = tonumber(unquote(u:match("wireless%." .. rname .. "%.txpower=([^\n]+)")))
+			auto = (set == nil)
+			txp = set or read_live_txpower(rname == "radio1" and "wlan2" or "wlan0") or mx
+			if cty == "" then cty = exec_out("iw reg get"):match("country (%u%u):") or "" end
+		end
 		return {
+			txpower_auto = auto,
 			channel     = (ch ~= "" and ch or "auto"),
 			htmode      = (ht ~= "" and htmode_for_ui(ht) or def_ht),
 			txpower     = txp,
@@ -2352,7 +2564,7 @@ local function read_primary_ssids()
 			disabled   = (unquote(u:match("wireless%." .. sec .. "%.disabled=([^\n]+)")) == "1"),
 			hidden     = (unquote(u:match("wireless%." .. sec .. "%.hidden=([^\n]+)")) == "1"),
 			isolate    = (unquote(u:match("wireless%." .. sec .. "%.isolate=([^\n]+)")) == "1"),
-			maxassoc   = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or 64
+			maxassoc   = tonumber(unquote(u:match("wireless%." .. sec .. "%.maxassoc=([^\n]+)"))) or (IS_STOCK and 64 or O.MAX_STA)
 		}
 	end
 	return {
@@ -2491,7 +2703,8 @@ local function read_slow_cached()
 		radio_config  = read_radio_config(),
 		primary_ssids = read_primary_ssids(),
 		mac_filter    = read_mac_filter(),
-		multi_psk     = read_multi_psk()
+		multi_psk     = read_multi_psk(),
+		caps          = O.caps()
 	}
 	write_cache("/tmp/i29_slow.json", slow)
 	return slow
@@ -2534,6 +2747,9 @@ local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb,
 		if not checks.mem_ok then alerts[#alerts + 1] = "Low available RAM (< 15 MiB)" end
 		if not checks.overlay_ok then alerts[#alerts + 1] = "Low /overlay space (< 300 KiB)" end
 		if not checks.cron_clean then alerts[#alerts + 1] = "Legacy ucloud cron entry present" end
+		-- Uplink watchdog of /pro/ (i29-health-guard.sh --led): one line while the targets do not answer
+		local uplink = ((fs.readfile("/tmp/i29_uplink.alert") or ""):match("^[^\r\n]+"))
+		if uplink then alerts[#alerts + 1] = uplink end
 		return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
 	end
 	local checks = {
@@ -2756,6 +2972,10 @@ local function get_status()
 	st.primary_ssids = slow.primary_ssids
 	st.mac_filter    = slow.mac_filter
 	st.multi_psk     = slow.multi_psk
+	if not IS_STOCK then
+		st.caps          = slow.caps
+		st.web_timeout_s = O.web_timeout()
+	end
 	st.wifi_schedule = read_wifi_schedule()
 	st.known_macs    = read_known_macs()
 	st.paused_macs   = read_paused_macs()
@@ -2860,6 +3080,7 @@ local function do_config_guard(action)
 			"  /etc/init.d/dropbear reload 2>/dev/null; " ..
 			"  /etc/init.d/steerd restart 2>/dev/null; " ..
 			"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
+			(IS_STOCK and "" or "  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; ") ..
 			"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
 			"fi' >/dev/null 2>&1 </dev/null &"
 		)
@@ -2889,7 +3110,8 @@ local function do_config_guard(action)
 			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
 			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart) >/dev/null 2>&1 </dev/null &'"
+			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
+			(IS_STOCK and "" or "; sleep 8; /usr/libexec/rpcd/i29pro --reapply") .. ") >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
 	else
@@ -3095,7 +3317,8 @@ local methods = {
 			else
 				return { ok = false, error = "Invalid tool (expected 'ping', 'traceroute', or 'nslookup')" }
 			end
-			local out = exec_out(cmd)
+			-- exec_out drops stderr, where "bad address" and "unreachable" are written
+			local out = exec_out("sh -c " .. shq(cmd))
 			return { ok = (out ~= ""), tool = tool, target = target, output = out:gsub("%s+$", "") }
 		end
 	},
@@ -3355,6 +3578,8 @@ local methods = {
 				)
 				if vlanid > 0 then
 					cmd = cmd .. string.format(" && uci set wireless.%s.vlanid='%d'", sec, vlanid)
+				elseif not IS_STOCK then
+					cmd = cmd .. string.format(" && { uci -q delete wireless.%s.vlanid || true; }", sec)
 				end
 				cmd = cmd .. " && uci commit wireless"
 				exec_out(cmd)
@@ -3507,6 +3732,50 @@ local methods = {
 				}
 			end
 
+			-- 6.12: netifd knows the device, the addresses (DHCP too), the gateway and the DNS
+			if not IS_STOCK then
+				local ok_d, dump = pcall(json.parse, exec_out("ubus call network.interface dump"))
+				local live = (ok_d and type(dump) == "table" and type(dump.interface) == "table") and dump.interface or {}
+				local out = {}
+				for _, i in ipairs(live) do
+					local dev = i.l3_device or i.device or "-"
+					local ds = dev_stats[dev] or {}
+					local v4 = type(i["ipv4-address"]) == "table" and i["ipv4-address"][1] or nil
+					local gw
+					for _, r in ipairs(type(i.route) == "table" and i.route or {}) do
+						if (r.target == "0.0.0.0" or r.target == "::") and tonumber(r.mask) == 0 then gw = gw or r.nexthop end
+					end
+					local ports = {}
+					local br = fs.dir(SYSROOT .. "/sys/class/net/" .. dev:gsub("%.%d+$", "") .. "/brif")
+					if br then for p in br do if not p:match("^%.") then ports[#ports + 1] = wifi_slot(p) end end end
+					table.sort(ports)
+					local mask = "-"
+					if v4 then
+						local o, len = {}, tonumber(v4.mask) or 0
+						for k = 1, 4 do o[k] = 256 - 2 ^ (8 - math.max(0, math.min(8, len - 8 * (k - 1)))) end
+						mask = string.format("%d.%d.%d.%d", o[1], o[2], o[3], o[4])
+					end
+					out[#out + 1] = {
+						name       = tostring(i.interface),
+						device     = dev,
+						up         = i.up == true,
+						proto      = i.proto or "-",
+						ipaddr     = v4 and v4.address or "-",
+						netmask    = mask,
+						gateway    = gw or "-",
+						dns        = (type(i["dns-server"]) == "table" and #i["dns-server"] > 0) and table.concat(i["dns-server"], " ") or "-",
+						macaddr    = sysread("/sys/class/net/" .. dev .. "/address") or "-",
+						ifname     = #ports > 0 and table.concat(ports, " ") or dev,
+						ipv6_addrs = v6_ifaddrs[dev] or {},
+						rx_bytes   = ds.rx_bytes or 0,
+						tx_bytes   = ds.tx_bytes or 0,
+						rx_packets = ds.rx_packets or 0,
+						tx_packets = ds.tx_packets or 0
+					}
+				end
+				if #out > 0 then interfaces = out end
+			end
+
 			-- /proc/net/route
 			local routes = {}
 			for line in (fs.readfile("/proc/net/route") or ""):gmatch("[^\n]+") do
@@ -3590,8 +3859,8 @@ local methods = {
 				if #ct_entries < 80 then
 					local proto = line:match("^ipv%d+%s+%d+%s+(%S+)") or "-"
 					local st = line:match("tcp%s+%d+%s+%d+%s+([A-Z_]+)") or (line:find("[ASSURED]", 1, true) and "ASSURED" or "-")
-					local src = line:match("src=([%d%.%:]+)") or "-"
-					local dst = line:match("dst=([%d%.%:]+)") or "-"
+					local src = line:match("src=([%x%.:]+)") or "-"
+					local dst = line:match("dst=([%x%.:]+)") or "-"
 					local sp  = line:match("sport=(%d+)") or "-"
 					local dp  = line:match("dport=(%d+)") or "-"
 					local pk  = tonumber(line:match("packets=(%d+)")) or 0
@@ -3622,6 +3891,13 @@ local methods = {
 			local dis_v6 = (readfile("/proc/sys/net/ipv6/conf/br-lan/disable_ipv6") == "1") or (lan_o.ipv6 == "0")
 			local acc_ra = (readfile("/proc/sys/net/ipv6/conf/br-lan/accept_ra") or "1") ~= "0"
 			local v6_mode = dis_v6 and "disabled" or ((lan_o.ip6addr and lan_o.ip6addr ~= "") and "static" or "slaac")
+			if not IS_STOCK then
+				-- setIpv6Config writes the interface lan6 on this system
+				local l6 = ifaces_map["lan6"]
+				lan_o = l6 or {}
+				v6_mode = (dis_v6 or not l6) and "disabled" or (l6.proto == "static" and "static" or "slaac")
+				dis_v6 = (v6_mode == "disabled")
+			end
 
 			return {
 				interfaces   = interfaces,
@@ -3645,7 +3921,9 @@ local methods = {
 					doh_enabled     = has_rc("https-dns-proxy"),
 					dnsmasq_running = (exec_out("pidof dnsmasq") ~= ""),
 					doh_running     = (exec_out("pidof https-dns-proxy") ~= ""),
-					upstream_dns    = (ifaces_map["lan"] and ifaces_map["lan"].dns) or "-"
+					upstream_dns    = (ifaces_map["lan"] and ifaces_map["lan"].dns) or "-",
+					-- the DNS in use (DHCP), when none is set by hand
+					live_dns        = (not IS_STOCK) and ((fs.readfile("/tmp/resolv.conf.d/resolv.conf.auto") or ""):match("nameserver%s+(%S+)")) or nil
 				}
 			}
 		end
@@ -3742,6 +4020,11 @@ local methods = {
 				-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
 				wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 			}
+			local procd
+			if not IS_STOCK then
+				local ok_s, sl = pcall(json.parse, exec_out("ubus call service list"))
+				if ok_s and type(sl) == "table" and next(sl) then procd = sl end
+			end
 			local services = {}
 			local init_it = fs.dir("/etc/init.d")
 			if init_it then
@@ -3752,12 +4035,24 @@ local methods = {
 						for rk in pairs(rcd_set) do
 							if rk:match(pat) then en = true break end
 						end
-						local run = (all_procs:find(name, 1, true) ~= nil)
+						local run, once = (all_procs:find(name, 1, true) ~= nil), nil
+						if procd then
+							-- wpad runs as "hostapd", sysntpd as "ntpd": only procd knows. No instance = a script that
+							-- does its work at boot and ends.
+							local inst = type(procd[name]) == "table" and procd[name].instances
+							run, once = false, true
+							for _, v in pairs(type(inst) == "table" and inst or {}) do
+								once = nil
+								if type(v) == "table" and v.running == true then run = true end
+							end
+							if once and not en and O.is_procd(name) then once = nil end
+						end
 						services[#services + 1] = {
 							name      = name,
 							enabled   = en,
 							running   = run,
-							protected = (PROTECTED[name] == true)
+							oneshot   = once,
+							protected = (PROTECTED[name] == true) or (procd ~= nil and O.PROTECTED[name] == true)
 						}
 					end
 				end
@@ -3906,10 +4201,18 @@ local methods = {
 				-- 6.12 image: the Wi-Fi daemon, its thermal guard and the boot confirmation
 				wpad = true, ["i29-thermal"] = true, ["i29-confirm"] = true, ubus = true
 			}
-			if PROTECTED[name] and (act == "stop" or act == "disable") then
+			if (PROTECTED[name] or (not IS_STOCK and O.PROTECTED[name])) and (act == "stop" or act == "disable") then
 				return { ok = false, error = "Refused: '" .. name .. "' is a protected system invariant" }
 			end
 			os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/%s %s >/dev/null 2>&1", name, act))
+			if not IS_STOCK and (act == "enable" or act == "disable") then
+				local linked = false
+				local it = fs.dir("/etc/rc.d")
+				if it then for e in it do if e:match("^S%d+(.+)$") == name then linked = true end end end
+				if linked ~= (act == "enable") then
+					return { ok = false, error = "'" .. name .. "' does not start at boot by itself: nothing changed" }
+				end
+			end
 			return { ok = true, name = name, action = act }
 		end
 	},
@@ -4084,6 +4387,11 @@ local methods = {
 				host, tz, lsz, log_cmd, ntp_part
 			))
 			writefile_direct("/proc/sys/kernel/hostname", host .. "\n")
+			if not IS_STOCK then
+				-- 25.12 has a zone name beside the POSIX string, and only "reload" gives both to the running system (/tmp/TZ)
+				exec_out("uci -q delete system.@system[0].zonename && uci commit system")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/system reload >/dev/null 2>&1")
+			end
 			if old_lsz ~= lsz or old_lip ~= lip or old_lpt ~= lport or old_lpr ~= lpro then
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/log restart >/dev/null 2>&1 </dev/null &")
 			end
@@ -4178,6 +4486,25 @@ local methods = {
 				cmds[#cmds + 1] = string.format("uci set wireless.radio1_0.uapsd='%s'", ua)
 				res.uapsd = (ua == "1")
 			end
+			if not IS_STOCK then
+				-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
+				-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
+				local out = {}
+				for _, c in ipairs(cmds) do
+					if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true)
+						and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
+				end
+				if res.short_preamble ~= nil then
+					for _, sec in ipairs({ "radio0_0", "radio1_0" }) do
+						out[#out + 1] = string.format("uci set wireless.%s.short_preamble='%d'", sec, res.short_preamble and 1 or 0)
+					end
+				end
+				for _, o in ipairs({ "radio0.fragm_threshold", "radio1.fragm_threshold", "radio0.short_preamble", "radio1.short_preamble", "radio0_0.wmm", "radio1_0.wmm" }) do
+					out[#out + 1] = "{ uci -q delete wireless." .. o .. " || true; }"
+				end
+				res.fragm_threshold, res.wmm = nil, nil
+				cmds = out
+			end
 			cmds[#cmds + 1] = "uci commit wireless"
 			os.execute("mkdir -p /root/factory_backup && cp -p /etc/config/wireless /root/factory_backup/wireless.pre_tune.bak 2>/dev/null || true")
 			do_config_guard("arm")
@@ -4200,11 +4527,11 @@ local methods = {
 				local tr = line:gsub("^%s+", ""):gsub("%s+$", "")
 				if tr ~= "" then
 					lines[#lines + 1] = tr
-					if tr:find("/usr/sbin/i29%-health%-guard%.sh$") then has_guard = true end
+					if tr:sub(1, 1) ~= "#" and (tr .. " "):find("/usr/sbin/i29%-health%-guard%.sh%s+[^%-]") or tr:find("/usr/sbin/i29%-health%-guard%.sh$") then has_guard = true end
 				end
 			end
 			if not has_guard then
-				lines[#lines + 1] = "*/5 * * * * /usr/sbin/i29-health-guard.sh"
+				lines[#lines + 1] = "*/5 * * * * /usr/sbin/i29-health-guard.sh" .. (IS_STOCK and "" or " >/dev/null 2>&1")
 			end
 			writefile_atomic("/etc/crontabs/root", table.concat(lines, "\n") .. "\n")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
@@ -4341,7 +4668,7 @@ local methods = {
 		args = { mode = "string" },
 		call = function(args)
 			local m = tostring(args.mode or "")
-			if m ~= "led_stealth" and m ~= "guest_wifi" and m ~= "none" then
+			if m ~= "led_stealth" and m ~= "guest_wifi" and m ~= "none" and not (m == "reboot" and not IS_STOCK) then
 				return { ok = false, error = "Invalid button mode (use led_stealth, guest_wifi, or none)" }
 			end
 			if not writefile_atomic("/etc/i29pro_button.mode", m .. "\n") then
@@ -4357,6 +4684,8 @@ local methods = {
 			local mc = (args.multicast == true) and 1 or 0
 			if not IS_STOCK then
 				local applied = owrt_apply_storm(bc == 1, mc == 1)
+				-- nftables tables vanish at reboot: O.reapply() reads this back
+				if applied then writefile_atomic("/etc/i29pro_storm.conf", string.format("broadcast=%d\nmulticast=%d\n", bc, mc), 600) end
 				local st = owrt_storm_state()
 				return {
 					ok              = applied,
@@ -4389,6 +4718,9 @@ local methods = {
 	reclaimApModules = {
 		args = { persist = "boolean" },
 		call = function(args)
+			if not IS_STOCK then
+				return { ok = false, error = "Nothing to reclaim: this image does not load Tenda's unused modules" }
+			end
 			local cmd = "PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/sbin/i29-tune-ap-modules.sh --apply"
 			if args.persist == true then cmd = cmd .. " --persist" end
 			local out = exec_out(cmd)
@@ -4752,8 +5084,9 @@ local methods = {
 				end
 			end
 
-			local maxa = math.floor(tonumber(args.maxassoc) or 64)
-			if maxa < 1 then maxa = 1 elseif maxa > 128 then maxa = 128 end
+			local top = IS_STOCK and 128 or O.MAX_STA
+			local maxa = math.floor(tonumber(args.maxassoc) or math.min(64, top))
+			if maxa < 1 then maxa = 1 elseif maxa > top then maxa = top end
 			local hid = (args.hidden == true) and "1" or "0"
 			local iso = (args.isolate == true) and "1" or "0"
 			local dis = (args.disabled == true) and "1" or "0"
@@ -4770,6 +5103,12 @@ local methods = {
 				string.format("uci set wireless.%s.maxassoc='%d'", sec, maxa),
 				string.format("uci set wireless.%s.disabled='%s'", sec, dis)
 			}
+			if not IS_STOCK then
+				-- the way back from WPA-Enterprise (setRadiusSsid)
+				for _, o in ipairs({ "ieee8021x", "auth_server", "auth_port", "auth_secret" }) do
+					cmds[#cmds + 1] = string.format("{ uci -q delete wireless.%s.%s || true; }", sec, o)
+				end
+			end
 			if set_key then
 				cmds[#cmds + 1] = string.format("uci set wireless.%s.key='%s'", sec, key)
 			elseif enc == "none" then
@@ -4806,6 +5145,7 @@ local methods = {
 
 			local mn = tonumber(exec_out("uci -q get wireless." .. rname .. ".min_txpower")) or 8
 			local mx = tonumber(exec_out("uci -q get wireless." .. rname .. ".max_txpower")) or (band == "5g" and 16 or 14)
+			if not IS_STOCK then mn, mx = 1, (band == "5g") and 23 or 20 end
 			local txp = math.floor(tonumber(args.txpower) or mx)
 			if txp < mn then txp = mn elseif txp > mx then txp = mx end
 
@@ -4816,10 +5156,18 @@ local methods = {
 
 			backup_once("wireless")
 			do_config_guard("arm")
-			exec_out(string.format(
-				"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s' && uci commit wireless",
-				rname, ch, rname, htmode_to_system(ht, band), rname, txp, rname, cty
-			))
+			if not IS_STOCK and args.txpower == nil then
+				-- power left alone: a channel change must not lower it
+				exec_out(string.format(
+					"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.country='%s' && uci commit wireless",
+					rname, ch, rname, htmode_to_system(ht, band), rname, cty
+				))
+			else
+				exec_out(string.format(
+					"uci set wireless.%s.channel='%s' && uci set wireless.%s.htmode='%s' && uci set wireless.%s.txpower='%d' && uci set wireless.%s.country='%s' && uci commit wireless",
+					rname, ch, rname, htmode_to_system(ht, band), rname, txp, rname, cty
+				))
+			end
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
@@ -5854,8 +6202,11 @@ local methods = {
 				return { ok = false, error = "Invalid action (expected pause/resume/clear)" }
 			end
 			writefile_atomic(path, #list > 0 and (table.concat(list, "\n") .. "\n") or "", 600)
-			apply_ebtables_pause(list)
+			local applied = apply_ebtables_pause(list)
 			fs.remove("/tmp/i29_slow.json")
+			if applied == false then
+				return { ok = false, error = "nftables refused the pause rules (kmod-nft-bridge missing?)", paused_macs = list }
+			end
 			return { ok = true, paused_macs = list }
 		end
 	},
@@ -6221,26 +6572,41 @@ local methods = {
 			if not valid_cpu_profile(prof) then
 				return { ok = false, error = "Invalid CPU profile (expected performance, balanced, or eco)" }
 			end
+			if not IS_STOCK and not read_cpufreq_info().available then
+				return { ok = false, error = "This kernel has no CPU frequency driver: nothing was changed" }
+			end
 			if not writefile_atomic("/etc/i29pro_cpu.profile", prof .. "\n", 644) then
 				return { ok = false, error = "Failed to write /etc/i29pro_cpu.profile" }
 			end
 			local gov = (prof == "performance") and "performance" or "conservative"
 			local min_khz = (prof == "performance") and "800000" or ((prof == "balanced") and "600000" or "150000")
-			local cp = "/sys/devices/system/cpu/cpu0/cpufreq"
+			local cp = SYSROOT .. "/sys/devices/system/cpu/cpu0/cpufreq"
 			if fs.stat(cp .. "/scaling_governor") then
 				writefile_direct(cp .. "/scaling_governor", gov .. "\n")
 			end
 			if fs.stat(cp .. "/scaling_min_freq") then
 				writefile_direct(cp .. "/scaling_min_freq", min_khz .. "\n")
 			end
-			local info = read_cpufreq_info()
-			return {
+			local info = O.settle(read_cpufreq_info, function(i)
+				return IS_STOCK or i.throttled or i.governor ~= gov or i.min_mhz * 1000 == tonumber(min_khz)
+			end)
+			local res = {
 				ok       = true,
 				profile  = prof,
 				governor = info.governor,
 				cur_mhz  = info.cur_mhz,
 				min_mhz  = info.min_mhz
 			}
+			if not IS_STOCK then
+				-- The kernel has the last word: read back what it took.
+				res.max_mhz, res.throttled = info.max_mhz, info.throttled
+				if info.governor ~= gov then
+					res.ok, res.error = false, "The kernel refused the governor " .. gov .. " (still " .. info.governor .. ")"
+				elseif info.min_mhz * 1000 ~= tonumber(min_khz) and not info.throttled then
+					res.ok, res.error = false, string.format("The kernel kept a minimum of %d MHz", info.min_mhz)
+				end
+			end
+			return res
 		end
 	},
 	saveConfigBaseline = {
@@ -6603,11 +6969,11 @@ methods.getExtendedStatus = {
 		if cf then
 			for line in cf:lines() do
 				if #conns >= 40 then break end
-				local proto = line:match("%s(tcp|udp|icmp)%s") or line:match("^%S+%s+%d+%s+(%S+)") or ""
+				local proto = line:match("^%S+%s+%d+%s+(%S+)") or ""
 				local src = line:match("src=(%d+%.%d+%.%d+%.%d+)") or line:match("src=([%x:]+)") or "-"
 				local dst = line:match("dst=(%d+%.%d+%.%d+%.%d+)") or line:match("dst=([%x:]+)") or "-"
 				local dport = line:match("dport=(%d+)") or "-"
-				local state = line:match("%s(ESTABLISHED|TIME_WAIT|SYN_SENT|FIN_WAIT|CLOSE_WAIT|ASSURED)%s") or "-"
+				local state = line:match("tcp%s+%d+%s+%d+%s+([A-Z_]+)") or (line:find("[ASSURED]", 1, true) and "ASSURED" or "-")
 				conns[#conns + 1] = { proto = proto, src = src, dst = dst, dport = dport, state = state }
 			end
 			cf:close()
@@ -6657,14 +7023,8 @@ methods.getExtendedStatus = {
 				dest_port = tonumber(e.dest_port) or tonumber(e.src_dport) or 0
 			}
 		end
-		local up_raw = readfile("/etc/i29pro_uplink.conf") or ""
-		local uplink = {
-			enabled    = (up_raw:match("enabled=(%d)") == "1"),
-			ip1        = up_raw:match("ip1=([%d%.]+)") or "192.168.1.1",
-			ip2        = up_raw:match("ip2=([%d%.]+)") or "",
-			interval_s = tonumber(up_raw:match("interval_s=(%d+)")) or 60
-		}
-		local web_to = tonumber(unquote(exec_out("uci -q get rpcd.@rpcd[0].timeout 2>/dev/null"):gsub("%s+$", ""))) or 300
+		local uplink = O.uplink_conf()
+		local web_to = O.web_timeout()
 		local lb_raw = readfile("/etc/i29pro_loadbal.conf") or ""
 		local load_balance = {
 			enabled         = (lb_raw:match("enabled=(%d)") == "1"),
@@ -6696,7 +7056,8 @@ methods.getExtendedStatus = {
 			web_timeout_s   = web_to,
 			load_balance    = load_balance,
 			snmp            = snmp,
-			sta_bridge      = sta_bridge
+			sta_bridge      = sta_bridge,
+			lan_ports       = (not IS_STOCK) and O.lan_ports() or nil
 		}
 	end
 }
@@ -6704,6 +7065,7 @@ methods.getExtendedStatus = {
 methods.setDhcpPool = {
 	args = { enabled = "boolean", start = "number", limit = "number", leasetime = "string" },
 	call = function(args)
+		if not IS_STOCK then return { ok = false, error = O.NOT_ON_AP } end
 		local en = (args.enabled ~= false) and "0" or "1"
 		local st = math.floor(tonumber(args.start) or 100)
 		local lm = math.floor(tonumber(args.limit) or 150)
@@ -6724,6 +7086,7 @@ methods.setDhcpPool = {
 methods.managePortForward = {
 	args = { action = "string", section = "string", name = "string", proto = "string", src_dport = "number", dest_ip = "string", dest_port = "number" },
 	call = function(args)
+		if not IS_STOCK and args.action == "add" then return { ok = false, error = O.NOT_ON_AP } end
 		local act = tostring(args.action or "")
 		if act == "add" then
 			local nm = tostring(args.name or "pf"):gsub("[^%w_%-]", "")
@@ -6772,6 +7135,7 @@ methods.managePortForward = {
 methods.setWanMacClone = {
 	args = { mac = "string" },
 	call = function(args)
+		if not IS_STOCK then return { ok = false, error = O.NOT_ON_AP } end
 		local mac = tostring(args.mac or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
 		if mac ~= "" and not valid_mac(mac) then
 			return { ok = false, error = "Invalid MAC address (AA:BB:CC:DD:EE:FF)" }
@@ -6793,6 +7157,29 @@ methods.setLanPortSpeed = {
 	call = function(args)
 		local iface = tostring(args.iface or "")
 		local mode = tostring(args.mode or "auto")
+		if not IS_STOCK then
+			if iface ~= "lan0" and iface ~= "lan1" then return { ok = false, error = "Invalid socket (lan0 or lan1)" } end
+			local m = O.LAN_MODES[mode]
+			if not m and mode ~= "auto" then return { ok = false, error = "Invalid speed mode" } end
+			backup_once("network")
+			do_config_guard("arm")
+			local sec = O.port_section(iface)
+			local cmds = {}
+			if not sec then
+				sec = "i29port_" .. iface
+				cmds[#cmds + 1] = string.format("uci set network.%s=device && uci set network.%s.name='%s'", sec, sec, iface)
+			end
+			-- "auto" keeps autoneg=1 without a speed: netifd then announces every speed again
+			cmds[#cmds + 1] = string.format("uci set network.%s.autoneg='1'", sec)
+			for i, o in ipairs({ "speed", "duplex" }) do
+				cmds[#cmds + 1] = m and string.format("uci set network.%s.%s='%d'", sec, o, m[i])
+					or string.format("{ uci -q delete network.%s.%s || true; }", sec, o)
+			end
+			cmds[#cmds + 1] = "uci commit network"
+			exec_out("sh -c " .. shq(table.concat(cmds, " && ")))
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload) >/dev/null 2>&1 </dev/null &' ")
+			return { ok = true, iface = iface, mode = mode, guard_armed = true }
+		end
 		if iface ~= "eth0_4" and iface ~= "eth1" then
 			return { ok = false, error = "Invalid interface (eth0_4 or eth1)" }
 		end
@@ -6827,6 +7214,13 @@ methods.factoryReset = {
 
 methods.getQosConfig = {
 	call = function()
+		if not IS_STOCK then
+			local c = O.qos_conf()
+			return {
+				enabled = c.enabled, iface = c.iface, down_kbps = c.down_kbps, up_kbps = 0, ppa_active = false, ppa_note = "",
+				live = c.enabled and O.qos_live(c.iface) or false
+			}
+		end
 		local raw = readfile("/etc/i29pro_qos.conf") or ""
 		local en = (raw:match("enabled=(%d)") == "1")
 		local iface = raw:match("iface=([%w%.%-]+)") or "wlan0.1"
@@ -6857,6 +7251,14 @@ methods.setQosConfig = {
 		local up = math.floor(tonumber(args.up_kbps) or 0)
 		if down < 0 or down > 1000000 or up < 0 or up > 1000000 then
 			return { ok = false, error = "Invalid rate (0-1000000 kbps)" }
+		end
+		if not IS_STOCK then
+			if iface == "br-lan" then return { ok = false, error = "Choose a Wi-Fi band: a limit on br-lan would only slow this page down" } end
+			if en and down < 1000 then return { ok = false, error = "Invalid rate (1000-1000000 kbps)" } end
+			writefile_atomic("/etc/i29pro_qos.conf", string.format("enabled=%d\niface=%s\ndown_kbps=%d\n", en and 1 or 0, iface, down), 600)
+			local applied, why = O.apply_qos({ enabled = en, iface = iface, down_kbps = down })
+			return { ok = applied, error = why, enabled = en, iface = iface, down_kbps = down, up_kbps = 0,
+				live = en and O.qos_live(iface) or false }
 		end
 		local conf = string.format("enabled=%d\niface=%s\ndown_kbps=%d\nup_kbps=%d\n", en and 1 or 0, iface, down, up)
 		writefile_atomic("/etc/i29pro_qos.conf", conf, 600)
@@ -6973,8 +7375,9 @@ methods.setUplinkWatchdog = {
 		if en and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
 		if ip1 ~= "" and not valid_ipv4(ip1) then return { ok = false, error = "Invalid target IPv4 1" } end
 		if ip2 ~= "" and not valid_ipv4(ip2) then return { ok = false, error = "Invalid target IPv4 2" } end
-		if iv < 10 then iv = 10 elseif iv > 600 then iv = 600 end
+		if iv < 60 then iv = 60 elseif iv > 3600 then iv = 3600 end	-- checked from cron, every minute at most
 		writefile_atomic("/etc/i29pro_uplink.conf", string.format("enabled=%d\nip1=%s\nip2=%s\ninterval_s=%d\n", en and 1 or 0, ip1, ip2, iv), 600)
+		for _, f in ipairs({ "state", "fails", "alert" }) do fs.remove("/tmp/i29_uplink." .. f) end
 		return { ok = true, enabled = en, ip1 = ip1, ip2 = ip2, interval_s = iv }
 	end
 }
@@ -6982,11 +7385,19 @@ methods.setUplinkWatchdog = {
 methods.setWebTimeout = {
 	args = { timeout_s = "number" },
 	call = function(args)
-		local to = math.floor(tonumber(args.timeout_s) or 300)
-		if to < 60 or to > 3600 then return { ok = false, error = "Invalid timeout (60-3600 s)" } end
-		do_config_guard("arm")
-		exec_out(string.format("uci set rpcd.@rpcd[0].timeout='%d' && uci commit rpcd", to))
-		return { ok = true, timeout_s = to, guard_armed = true }
+		-- /pro/ signs out after this many seconds without a click or a key; 0 = never.
+		-- Never rpcd's own "timeout": that is how long a command may run, and rpcd refuses to START above
+		-- 600 s ("Invalid execution timeout specified"), which would lock everyone out of /pro/ at the next boot.
+		local to = math.floor(tonumber(args.timeout_s) or 0)
+		if to ~= 0 and (to < 60 or to > 86400) then return { ok = false, error = "Invalid timeout (0 = never, or 60-86400 s)" } end
+		if not writefile_atomic("/etc/i29pro_webtimeout", to .. "\n", 644) then
+			return { ok = false, error = "Failed to write /etc/i29pro_webtimeout" }
+		end
+		-- Undo what an earlier version of this page may have written
+		if (tonumber((exec_out("uci -q get rpcd.@rpcd[0].timeout"):gsub("%s+$", ""))) or 0) > 600 then
+			exec_out("uci set rpcd.@rpcd[0].timeout='30' && uci commit rpcd")
+		end
+		return { ok = true, timeout_s = to }
 	end
 }
 
@@ -7003,6 +7414,9 @@ methods.setRadiusSsid = {
 		if port < 1 or port > 65535 then return { ok = false, error = "Invalid RADIUS port (1-65535)" } end
 		if #secret < 1 or #secret > 64 or secret:match("['\r\n%z`$\\]") then
 			return { ok = false, error = "Invalid RADIUS shared secret (1-64 chars)" }
+		end
+		if not IS_STOCK and not O.caps().radius then
+			return { ok = false, error = "This hostapd was built without WPA-Enterprise" }
 		end
 		backup_once("wireless")
 		do_config_guard("arm")
@@ -7023,9 +7437,31 @@ methods.setLoadBalance = {
 		local en = (args.enabled == true)
 		local mc = math.floor(tonumber(args.max_clients) or 32)
 		local rssi = math.floor(tonumber(args.kick_below_rssi) or -82)
-		if mc < 1 or mc > 128 then return { ok = false, error = "Invalid max_clients (1-128)" } end
+		local top = IS_STOCK and 128 or O.MAX_STA
+		if mc < 1 or mc > top then return { ok = false, error = "Invalid max_clients (1-" .. top .. ")" } end
 		if rssi < -95 or rssi > -50 then return { ok = false, error = "Invalid RSSI threshold (-95 to -50 dBm)" } end
 		writefile_atomic("/etc/i29pro_loadbal.conf", string.format("enabled=%d\nmax_clients=%d\nkick_below_rssi=%d\n", en and 1 or 0, mc, rssi), 600)
+		if not IS_STOCK then
+			-- Limit: hostapd's max_num_sta on the two main SSIDs. Weak clients: i29-health-guard.sh, every minute.
+			fs.remove("/tmp/i29_weak.txt")
+			local want = en and mc or O.MAX_STA
+			local w = exec_out("uci show wireless")
+			local cmds = {}
+			for _, sec in ipairs({ "radio0_0", "radio1_0" }) do
+				local cur = tonumber((w:match("wireless%." .. sec .. "%.maxassoc='?(%d+)'?"))) or O.MAX_STA
+				if cur ~= want and w:find("wireless." .. sec .. "=", 1, true) then
+					cmds[#cmds + 1] = string.format("uci set wireless.%s.maxassoc='%d'", sec, want)
+				end
+			end
+			if #cmds > 0 then
+				backup_once("wireless")
+				do_config_guard("arm")
+				exec_out("sh -c " .. shq(table.concat(cmds, " && ") .. " && uci commit wireless"))
+				fs.remove("/tmp/i29_slow.json")
+				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+				return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi, guard_armed = true }
+			end
+		end
 		return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi }
 	end
 }
@@ -7070,6 +7506,9 @@ methods.setStaBridge = {
 		if en and not has_wpa then
 			return { ok = false, wpa_supplicant = false, error = "wpa_supplicant not installed (required for STA/bridge client mode)" }
 		end
+		if en and not IS_STOCK and not O.caps().sta_bridge then
+			return { ok = false, error = "The Wi-Fi driver of this image has no client mode" }
+		end
 		if en and ssid == "" then return { ok = false, error = "SSID required when enabled" } end
 		backup_once("wireless")
 		do_config_guard("arm")
@@ -7103,7 +7542,30 @@ local function parseInput()
 	return (ok and type(res) == "table") and res or {}
 end
 
-if arg[1] == "list" then
+-- What lives only in the running kernel or in hostapd: paused clients, storm limit, rate limit, 802.11k
+-- neighbours. "i29pro --reapply" (not a ubus method) puts back what is missing: after a boot or a Wi-Fi
+-- reload (hotplug.d/net/30-i29-reapply), every 5 minutes (i29-health-guard.sh) and after a rollback.
+function O.reapply()
+	local paused = read_paused_macs()
+	if #paused > 0 and exec_out("nft list table bridge i29_pause"):find("paused", 1, true) == nil then owrt_apply_pause(paused) end
+	local s = readfile("/etc/i29pro_storm.conf") or ""
+	local bc, mc = s:match("broadcast=(%d)") == "1", s:match("multicast=(%d)") == "1"
+	if bc or mc then
+		local live = owrt_storm_state()
+		if live.broadcast ~= bc or live.multicast ~= mc then owrt_apply_storm(bc, mc) end
+	end
+	local q = O.qos_conf()
+	if q.enabled and not O.qos_live(q.iface) then O.apply_qos(q) end
+	-- usteer keeps the 802.11k lists itself while it runs
+	if exec_out("pidof usteerd") == "" then
+		local ok_n, list = pcall(json.parse, fs.readfile("/etc/i29pro_neighbors.json") or "[]")
+		if ok_n and type(list) == "table" and #list > 0 then apply_neighbors_owrt(list) end
+	end
+end
+
+if arg[1] == "--reapply" then
+	if not IS_STOCK then O.reapply() end
+elseif arg[1] == "list" then
 	local rv = {}
 	for k, v in pairs(methods) do
 		rv[k] = v.args or {}
@@ -7173,6 +7635,7 @@ elseif arg[1] == "--export-test" then
 		valid_mac           = valid_mac,
 		valid_txlimit       = valid_txlimit,
 		valid_cpu_profile   = valid_cpu_profile,
+		settle              = O.settle,
 		redact_cfg_line     = redact_cfg_line,
 		restore_allowed_rel = restore_allowed_rel,
 		restore_file_mode   = restore_file_mode,
