@@ -226,6 +226,23 @@ comes back. Git stops at two files:
 Both are resolved in the trial merge and can be taken from there. `port/apply.sh` merges by itself since the last commit of T103: do not take that file as a whole from T103, which does not have the line of PR 102
 that adds patch `997`. The image checked below stands for the new base too: between its commit and this merge, no file that goes into an image changed.
 
+### Added on 2026-12-23
+
+| Branch | What | Conflict |
+|---|---|---|
+| `agent/T121-scan-check` (another agent) | The simulator listens before it asks for a scan. **Take it before the driver branches:** without it the test can wait for ever | None. T104, T109 and T112 now hold the same lines as this branch; before, they had their own |
+| `agent/T122-webhook-not-lost` | An alert that cannot leave waits, instead of being lost | None |
+| `agent/T123-received-bytes` | `0027`: the bytes received from each client | None. T101 holds it, because three of its network patches call the function that `0027` changes |
+
+That makes twenty-two driver patches. The trial merge holds these three branches too. On it, on a PC:
+
+- every patch applies and compiles for the i29's processor, warnings treated as errors;
+- the Wi-Fi driver passes the whole scenario in the four modes of the CI: 147 and 91 checks as on the i29 (with and without the switch), 139 and 83 as on the AX50;
+- the network path passes its whole test on T101; with a wrong length put in on purpose, that test fails;
+- `validate` of `ci.yml`, and the integration tests of the image files, its start-up, its settings, `/pro/`, `i29prod` and the alerts pass.
+
+Not built again: the whole image. Nothing ran on the i29.
+
 ### Checks
 
 The steps of `research-kernel-xrx500.yml`, taken from the file and run one by one on a PC, on that merged tree. **The CI itself has not run on T71, T83, T95 to T105, T109 and T112 to T114:** no pull request yet, for lack of a GitHub login.
