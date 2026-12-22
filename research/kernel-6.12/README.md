@@ -37,12 +37,12 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
      `clk_get_fpi()`, exported by `grx500/clk.c`.
    - **Chip select:** `base-cs = <0>`, so that `reg = <1>` drives output 1, as Tenda's kernel and U-Boot do.
    - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
-   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20 (`sysupgrade` through the guard: not yet).
+   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20; `sysupgrade` through the guard was used twice on 2026-12-22 (HW_FINDINGS §27, §28).
 2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
    differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
-3. **Switch port map.** Only two sockets: port 1 (R, uplink, `wan`) and port 5 (L, PoE-in, `lan`).
+3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)).
    Ports 2-4 removed. Unknown whether the grx500 DSA/datapath drivers need all ports or the DQM/EQM route
    tables adjusted; possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
    AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
@@ -60,7 +60,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
    need the fixed layout, replace the `firmware` node with:
    `partition@100000 { label = "kernel"; reg = <0x100000 0x200000>; }` and
    `partition@300000 { label = "rootfs"; reg = <0x300000 0xc00000>; }`.
-   Whether U-Boot accepts a plain OpenWrt uImage (stock image has a Tenda wrapper) is untested; the
+   U-Boot accepts a plain OpenWrt uImage, without Tenda's wrapper: the board starts from one since 2026-12-20. The
    stock cmdline also passes `root=/dev/mtdblock6` which must be dropped/adapted.
 7. Watchdog: see the table above. Stock (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
    critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
@@ -153,7 +153,7 @@ OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, 
 `i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
 answer with the plugin's. The settings of /pro/ are translated for 25.12 and checked by OpenWrt's own
 programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
-([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). **Not in it yet:** the LED meanings of the stock image (the LEDs keep their stock names).
+([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
 
 [`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/history/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
 
@@ -161,11 +161,11 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 |---|---|
 | `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
-| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio is capped at 10 dBm, again at each check (a Wi-Fi reload would lift it); below 105 and 110 °C the configured power comes back |
-| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` off, `lan0` and `lan1` on CPUs 1-3. By hand on the i29, Internet through LAN1 went from 184-221 to 281-336 Mb/s; this file itself has not run there yet. `uci set network.@globals[0].packet_steering=0` switches it off |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz |
+| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` off, `lan0` and `lan1` on CPUs 1-3. By hand on the i29, Internet through LAN1 went from 184-221 to 281-336 Mb/s; the file itself runs there since image `c234dd0`: the setting holds after a start and after network and firewall reloads (HW_FINDINGS §28). `uci set network.@globals[0].packet_steering=0` switches it off |
 
-**Network.** Left to PR 21, which puts both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) with no `wan`. The plugin
-reads the ports as `lan0` and `lan1`.
+**Network.** Set in [`port/apply.sh`](port/apply.sh): the guard image has both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1), address by DHCP, no `wan`;
+the RAM test image has `lan1` only. The plugin reads the ports as `lan0` and `lan1`.
 
 Tests: [`tests/integration/image612_files_it.sh`](../../tests/integration/image612_files_it.sh) (OpenWrt 24.10 `uci` and `ash`), and
 the rate limit include through the real `nft -c` in [`rpcd_port612_it.sh`](../../tests/integration/rpcd_port612_it.sh).

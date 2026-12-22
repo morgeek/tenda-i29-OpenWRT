@@ -5,7 +5,7 @@ to the router's flash; no image was sent to the router. The dumps, the decompres
 annotated disassembly are in [`dumps/`](../dumps/README.md); the full findings are in
 [`raw/2026-12-14/T21_findings.md`](raw/2026-12-14/T21_findings.md).
 
-> **State on 2026-12-21:** the handshake and a full `rehearse` of the factory file passed on the board on 2026-12-18 (nothing written); `write` has never run on the board and still waits for gate G2. This i29 now runs Linux 6.12 behind the boot guard (installed 2026-12-20), and the guard's rescue system (proven 2026-12-20) is the first way back; a `write` of the factory file would erase that system. The UART console works since 2026-12-20 ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)), so "without UART" below describes the situation of 2026-12-14.
+> **State on 2026-12-21:** the handshake and a full `rehearse` of the factory file passed on the board on 2026-12-18 (nothing written); `write` has never run on the board. Gate G2 itself was declared held on 2026-12-20 through the serial console and the rescue system ([`ROADMAP.md`](ROADMAP.md#m7-gates)), not through this `write`. This i29 now runs Linux 6.12 behind the boot guard (installed 2026-12-20), and the guard's rescue system (proven 2026-12-20) is the first way back; a `write` of the factory file would erase that system. The UART console works since 2026-12-20 ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)), so "without UART" below describes the situation of 2026-12-14.
 
 ## Verdict
 
@@ -23,7 +23,7 @@ including one that hangs, as long as `mtd1` and the environment are intact.
 > request at power-on (`0x5151`, type `0x0d`, "TENDA_UPGRADE"), then waited until a manual power cycle; nothing written.
 > A full `rehearse` of the 10.96 MB factory file also passed (5.2 s of 15, nothing written). Only the final write is still untested. See [`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1).
 
-G2 should only be declared **held** after the live confirmation of [§ Next steps](#next-steps)
+As seen on 2026-12-14: G2 should only be declared **held** after the live confirmation of [§ Next steps](#next-steps)
 (handshake answered on the **LAN1 port `eth0_4`**, and a full transfer of a known-good factory
 image). Update 2026-12-14 evening: see [§ Live test and emulation](#live-test-and-emulation-2026-12-14):
 the trigger and the request/timeout path are confirmed by emulation; the live handshake from the

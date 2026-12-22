@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # All-in-one installer to turn a Telnet/SSH-unlocked Tenda i29 V1.0 into i29 Pro.
 # Run ON THE ROUTER from a folder containing packages/, packages/luci/, luci-app-i29-pro/, tools/.
 #

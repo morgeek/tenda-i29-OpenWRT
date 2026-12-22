@@ -117,8 +117,8 @@ and test Wi-Fi, LEDs and band steering.
 2. **Target:** the current OpenWrt release of the package (24.10 / 25.12 feeds) or upstream, and the
    patches needed to build with the 19.07.1 SDK (gcc 7.x/8.x, musl 1.1.24: newer libc symbols are absent).
 3. **Build in CI** with `tools/build_packages.py`: reproducible, `e_flags=0x70001005` (no MIPS16), `DT_NEEDED`/SONAME checked.
-4. **Test:** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites. T15 stock-flash validation was closed without execution by maintainer decision on 2026-12-21.
-   (Wi-Fi up, PPA counters moving, band steering, LEDs).
+4. **Test:** `router-vm` (QEMU 19.07.1 malta-be) plus the existing suites (Wi-Fi up, PPA counters moving, band steering, LEDs).
+   T15 stock-flash validation was closed without execution by maintainer decision on 2026-12-21.
 5. **Ship** in `packages/` and the firmware builder, with a rollback path.
 
 ## 6. Web stack on a side-by-side library family (uhttpd, rpcd, cgi-io)
@@ -148,7 +148,7 @@ and no `/rom` file is shadowed:
   The 25.12 scripts add procd triggers that the 2020-01-24 procd of the i29 was never tested with.
 - `uclient-fetch` is replaced on purpose: it is the only stock program that `dlopen()`s `libustream-ssl.so`.
   Without the replacement, that process would load both libubox families.
-- LuCI stays at 22.03 (Lua): the LuCI of 25.12 needs ucode, which is a separate step.
+- LuCI stays on its `openwrt-19.07` branch (`git-22.115.68448-712bc8e`, Lua): the LuCI of 25.12 needs ucode, which is a separate step.
 
 **Gates** ([`tools/ubus_stack.py`](../tools/ubus_stack.py) `check`, unit tests [`tests/test_ubus_stack.py`](../tests/test_ubus_stack.py)):
 1. ELF32 big-endian MIPS, no MIPS16.

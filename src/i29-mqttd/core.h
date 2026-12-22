@@ -114,6 +114,8 @@ void mq_mac_compact(const char *mac, char out[13]);
 void mq_discovery(const struct mq_cfg *c, mq_pub_fn pub, void *ctx);
 /* Empty retained payloads: Home Assistant deletes the entities. */
 void mq_remove_all(const struct mq_cfg *c, const struct mq_state *s, mq_pub_fn pub, void *ctx);
+/* The same for one client, whether this process announced it or not. */
+void mq_remove_client(const struct mq_cfg *c, const char *mac, mq_pub_fn pub, void *ctx);
 /* Slow facts (retained). */
 void mq_info(const struct mq_cfg *c, json_object *fast, mq_pub_fn pub, void *ctx);
 /* Feed a getFast snapshot (and haState, may be NULL); publishes events and client changes, and the state when

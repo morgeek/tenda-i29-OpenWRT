@@ -7,14 +7,14 @@ the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC fi
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
 rebadge — photos in [`../i29-pcb-photos/`](../i29-pcb-photos)) and Tenda's datasheet. RAM and
 kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_MAP.md`).
-This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-22.
+This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-29.
 
 ## Block diagram
 
 ```
                      +------------------------------ GRX350 SoC (BGA, marking S0403N02 / SLMQ3) ---------------------------+
  W25Q128 16 MiB  <---| SPI @25 MHz                         MIPS interAptiv 2c x 2t, 800 MHz at boot                     |
- DDR 128 MiB     <---| DDR @666 MHz                          VPE0-2: Linux (stock 4.9.206; 6.12 now)  VPE3: MPE firmware (PPA offload)    |
+ DDR 128 MiB     <---| DDR @666 MHz                          VPE0-2: Linux, VPE3: MPE firmware (stock); 6.12: Linux on all four      |
  UART ttyLTQ0    <---| 0x16600000, 115200 8N1 (J1 pads)     EIP97 crypto, 2 x USB (unused), watchdog (30 s, Linux)       |
                      |                                                                                                    |
  LAN1 socket <-------| GSWIP-L port 5 / PHY 5  (eth0_4)  <- only port U-Boot brings up (network recovery path)            |

@@ -1,6 +1,6 @@
 # MQTT 5 link to Home Assistant — specification (6.12 image)
 
-**Status: specification approved by the maintainer on 2026-12-17. Implemented on 2026-12-17 (daemon `src/i29-mqttd/`, rpcd methods, `/pro/` page, 6.12 package): proven on a PC against a real Mosquitto broker and ubusd (§11), `i29-mqttd` is in the 6.12 image running on the i29 since 2026-12-20 ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18); MQTT traffic to a broker on the board is not verified.** See §13 for what changed from the first draft.
+**Status: specification approved by the maintainer on 2026-12-17. Implemented on 2026-12-17 (daemon `src/i29-mqttd/`, rpcd methods, `/pro/` page, 6.12 package): proven on a PC against a real Mosquitto broker and ubusd (§11), `i29-mqttd` is in the 6.12 image running on the i29 since 2026-12-20 ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18); it connected to the household broker from there on 2026-12-21, 67 messages, 0 refused (§26). Two defects found on the board, the identity after a restart (D9) and clients left after a removal (D10, §28.2), are fixed in code on `agent/T85-mqttd-identity-and-removal`, not on the router.** See §13 for what changed from the first draft.
 Written on 2026-12-17 from the maintainer's answers (three rounds of questions in the project thread). Proof level of the design below, when written: *read* (repository and Home Assistant documentation); the implementation was then tested as the status line says.
 
 ## 1. Decisions of the maintainer (2026-12-17)
@@ -26,7 +26,7 @@ Measured on the maintainer's i29 (details and sources: [`HARDWARE_MAP.md`](HARDW
 | Part | Real value | Consequence for `i29-mqttd` |
 |---|---|---|
 | SoC / CPU | Intel GRX350 (GRX500 family), MIPS interAptiv 2 cores × 2 threads, **800 MHz** (OPP 800 / 600 / 150 MHz), big-endian, `musl` soft-float, **no MIPS16** | Build `-march=mips32 -mno-mips16 -msoft-float` (6.12 toolchain). No busy loop: one `poll()` loop, work only on timers and events, target < 1 % CPU on average. |
-| RAM | **128 MiB physical** (measured 2026-12-16 by address aliasing; the 256 MiB guess was wrong), 121.7 MiB seen by Linux | Resident memory < 2 MiB; bounded queues (at most 200 pending messages while the broker is away, oldest measurements dropped first, events kept). |
+| RAM | **128 MiB physical** (measured 2026-12-16 by address aliasing; the 256 MiB guess was wrong), 121.7 MiB seen by Linux | Resident memory < 2 MiB; bounded queue (at most 50 events while the broker is away, oldest dropped first; measurements are not queued). |
 | Flash | **Winbond W25Q128, 16 MiB SPI NOR**, 64 KiB erase; on 6.12 `/overlay` ≈ 6.3 MiB after first install (CI, 2026-12-17) | **Never write to flash in the loop**: counters and queues live in RAM (`/tmp`); only `/etc/config/i29mqtt` is written, and only when the user saves the page. Budget < 100 KiB. |
 | Wi-Fi | **One** dual-band Intel WAVE600 chip (WAV654 class, `8086:09d0`) on two PCIe links; 2×2 2.4 GHz + 2×2 5 GHz, firmware gen6b | Two radios in Home Assistant (2.4 and 5 GHz) from one chip; clients and stations come from the 6.12 `hostapd` ubus objects. |
 | Temperatures | `wave600` hwmon (radios) and `grx500` hwmon (SoC); `i29-thermal` limits power at 105 / 110 °C (radios) | Sensors: radio(s) + SoC. Thermal binary sensor follows `i29-thermal`. |
@@ -65,7 +65,7 @@ config mqtt 'main'
 	option port '1883'
 	option username 'i29'
 	option password ''           # never logged, never sent back to the browser
-	option client_id ''          # default: i29-<last 6 hex of the LAN MAC>
+	option client_id ''          # default: <id>, that is i29_<LAN MAC without colons>
 	option base_topic 'i29'
 	option discovery_prefix 'homeassistant'
 	option interval_fast '30'    # seconds, measurements
@@ -189,7 +189,7 @@ Aim: the polish of UniFi Network / Apple settings, consistent with the 2026-12-1
 - **Broker sheet**: address, port, login, password (write-only), client id; *Test connection* button with result in place (no page reload).
 - **Sub-tabs**: *Data* (groups with one switch each and the interval), *Clients* (all / allowlist / off, list of clients with "merged in HA" or "new device" badge, tick boxes for the allowlist), *Events* (one switch per kind with a sample payload), *Commands* (one switch each; reboot and block show a warning line).
 - **Live view**: the last 20 published topics with a size and a timestamp, collapsible; *Republish discovery* and *Remove from Home Assistant* (with confirmation) buttons.
-- Light / dark from the existing theme, mobile layout tested at 390 px, French and English strings in `i18n.js`.
+- Light / dark from the existing theme, mobile layout tested at 390 px, English, French, German and Spanish strings in `i18n.js`.
 - Backed by new rpcd methods `getMqtt`, `setMqtt`, `testMqtt`, `mqttAction` (republish / remove), restricted by the existing ACL.
 
 ## 10. Size and packaging
@@ -220,11 +220,13 @@ What the code does where the first draft was vague or different:
 - Commands are subscribed with *no local* and *retain as published*; a retained or empty command is ignored, so a stale retained `reboot` can never fire at connect.
 - While the broker is unreachable, up to 50 events wait in memory (with their 5 min expiry); measurements are not queued.
 - Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
+- **Identity**: `i29_<address of br-lan>`, never a made-up one. At boot the daemon waits, looking once per second, until `br-lan` has a carrier and an address; `/pro/` shows "waiting for the address of br-lan" meanwhile. Events of that moment are dropped.
+- **Removal (SIGUSR1)** also covers the clients announced by an earlier run: the daemon first reads its own retained topics `i29/<id>/client/+` (its login may not read `homeassistant/`), which adds about 1 to 2 s. Without a broker link nothing is removed, and the log says so.
 - The first connection is blocking (at most the TCP timeout); later reconnects use libmosquitto back-off.
 
 ## 14. On the stock Tenda system (maintainer decision, 2026-12-18)
 
-The maintainer chose to run the link on the current system too (Tenda's 4.9 kernel with the Pro stack), so that Home
+*(This section is about Tenda's 4.9 system, legacy since 2026-12-21.)* The maintainer chose to run the link on it too (Tenda's 4.9 kernel with the Pro stack), so that Home
 Assistant gets the router before the 6.12 image boots. Same source, same `/pro/` page and rpcd methods (they already
 handle both systems):
 

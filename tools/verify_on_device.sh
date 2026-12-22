@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # On-device validation of the i29 Pro stack (PR #2 hardware checklist, board task T15).
 #
 # Run ON THE ROUTER as root, e.g. after `deploy_pro_stack.sh` / `upgrade.sh`:

@@ -1,6 +1,6 @@
 # Home Assistant & Grafana Integration — Tenda i29 V1.0 Pro
 
-> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, present in the 6.12 image and on the stock stack; traffic to a broker on the i29 not verified). The methods below are for the current Pro stack.
+> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, present in the 6.12 image and on the stock stack; it connected to a real broker from the i29 on 2026-12-21). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, but the PPA values and the interface names `eth0_4` and `eth1` are those of 4.9: on 6.12 the sockets are `lan0` and `lan1`, and there is no PPA.
 
 ## 1. Prometheus + Grafana
 
@@ -188,7 +188,7 @@ chmod 600 /etc/i29pro_webhook.url
 |---|---|
 | Processor temperature | above 105 °C for 3 min (Tenda caps the CPU at 115 °C) |
 | Either radio | above 95 °C for 3 min (same as `i29-health-guard.sh`) |
-| Free memory | below 12 MiB for 10 min (26-34 MiB measured in normal use) |
+| Free memory | below 12 MiB for 10 min (in normal use: 21-25 MB measured on 6.12, 26-34 MiB on 4.9) |
 | Free `/overlay` | below 256 KiB (the reserve kept by `overlay_guard.sh`) |
 | Health problem / thermal power limit | on for 5 min / on |
 | Offline | 5 min unavailable, then a "back online" message (not sent when Home Assistant itself restarts) |
