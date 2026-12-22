@@ -1,10 +1,10 @@
-# Comparison — Factory Tenda i29 V1.0 vs Boosted i29 OpenWrt Pro
+# Comparison — Factory Tenda i29 V1.0 vs Boosted i29 Pro
 
 > **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this comparison is retained as a feature reference. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
-Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hardened i29 OpenWrt Pro stack** running live on the same hardware (`128 MiB` RAM, `16 MiB` SPI NOR, Intel/Lantiq GRX350, kernel `4.9.206`).
+Measured comparison between the **stock Tenda i29 V1.0 firmware** and the **hardened i29 Pro stack** running live on the same hardware (`128 MiB` RAM, `16 MiB` SPI NOR, Intel/Lantiq GRX350, kernel `4.9.206`).
 
-| Area | Factory Tenda i29 V1.0 | Boosted i29 OpenWrt Pro (Live Verified) | Practical Gain |
+| Area | Factory Tenda i29 V1.0 | Boosted i29 Pro (Live Verified) | Practical Gain |
 |---|---|---|---|
 | **Remote Shell & Keys** | Disabled (`#START=50`, unknown root hash) | **Dropbear v2026.95 SSH (`:22`)** (Ed25519 + ML-KEM-768 / sntrup761 post-quantum KEX, `PasswordAuth=off` via `--ssh-key-only`) + `/pro/` SSH-key manager, Telnet disabled (`:23`) | Modern OpenSSH-compatible encrypted key-only root/SCP control without PQ warnings |
 | **Web Interface** | Proprietary GoAhead `httpd` (`/goform/ate*`, `/hidden.html`) | **`esbuild`-Minified 10-View `Morgeek's i29 Pro` PWA (`sw.js` `i29pro-v4.2.3`, mobile off-canvas drawer + labeled stacked tables + `44 px` touch targets, `71/71` RPCs, `971` keys × 4 langs: `EN/FR/DE/ES`, strict CSP `style-src 'self'`, Live SVG Topology, Top Talkers Airtime, Live C Activity Feed, Guided Wi-Fi Troubleshooter, Explainable Alerts, 2FA TOTP, Audit Trail, UCI Config Drift + Baseline, Multi-AP Fleet, `802.11k` Neighbors + Fleet Auto-Sync, Wi-Fi 6 / 160 MHz Client Audit, RF Grade `A+`–`D` + 1-click CSA, Zero-Drop `nl80211` TX Limit, CPUfreq Profile, Setup Wizard, `.lan` client names, WAV600 HE Inspector, per-client sparklines & CSV export) + OpenWrt LuCI 19.07.1 Material** | Full LuCI + Wi-Fi/LAN + Enterprise controller parity on desktop & mobile, RF Health Score (`0–100`), 3 × 24 h full-width SVG charts, **Desktop & Mobile (`375×812`/`360×800`) Playwright + Lua + Synthetic `.bin` CI verified** |
