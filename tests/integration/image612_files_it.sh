@@ -212,11 +212,11 @@ rps() {	# start from the kernel's default, or from what is there ("keep")
 	for i in eth0 lan0 lan1 phy0-ap0; do cat "$Q/sys/class/net/$i/queues/rx-0/rps_cpus"; done | tr '\n' ' '
 }
 touch /etc/config/network; uci -q get network.@globals[0] >/dev/null || uci add network globals >/dev/null
-r=$(rps ""); [ "$r" = "0 e e 4 " ] && ok "default: eth0 off, lan0 and lan1 on CPUs 1-3, the Wi-Fi as OpenWrt sets it" || ko "default: $r"
-r=$(rps "" keep); [ "$r" = "0 e e 4 " ] && ok "run again (network or firewall change): the same" || ko "second run: $r"
+r=$(rps ""); [ "$r" = "2 c c 4 " ] && ok "default: eth0 on CPU 1, lan0 and lan1 on CPUs 2-3, the Wi-Fi as OpenWrt sets it" || ko "default: $r"
+r=$(rps "" keep); [ "$r" = "2 c c 4 " ] && ok "run again (network or firewall change): the same" || ko "second run: $r"
 r=$(rps 0); [ "$r" = "0 0 0 0 " ] && ok "packet_steering 0: everything off" || ko "off: $r"
 uci set network.@globals[0].steering_flows=128; r=$(rps 1)
-[ "$r" = "0 e e 4 " ] && [ "$(cat /tmp/steering.args)" = "-l 128 1" ] && ok "steering_flows still reaches OpenWrt's program" || ko "flows: $r $(cat /tmp/steering.args)"
+[ "$r" = "2 c c 4 " ] && [ "$(cat /tmp/steering.args)" = "-l 128 1" ] && ok "steering_flows still reaches OpenWrt's program" || ko "flows: $r $(cat /tmp/steering.args)"
 r=$(rps 0); [ "$r" = "0 0 0 0 " ] && ok "and 0 still switches everything off" || ko "off with flows: $r"
 uci revert network
 rm -rf "$Q/sys/class/net/lan1"; I29_SYSROOT=$Q I29_STEERING=/tmp/steering "$P" "" 2>/tmp/steering.err && [ ! -s /tmp/steering.err ] \
