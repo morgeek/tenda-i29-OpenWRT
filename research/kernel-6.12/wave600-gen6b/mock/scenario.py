@@ -25,9 +25,27 @@ def mac(text):
     return bytes.fromhex(text.replace(":", ""))
 
 
-def sh(cmd):
-    res = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+def sh(cmd, limit=90):
+    try:
+        res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        stuck(cmd, limit)
     return res.returncode, (res.stdout + res.stderr).strip()
+
+
+def stuck(what, seconds):
+    """Something never ends: show where every task waits in the driver, and stop."""
+    print(f"  FAIL: {what}\n        did not end in {seconds} s", flush=True)
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            name, stack = (open(f"/proc/{pid}/{part}").read() for part in ("comm", "stack"))
+        except OSError:
+            continue
+        if re.search(r"wave600|cfg80211|napi|rtnl|__flush_work", stack):
+            print(f"        {pid} {name.strip()}: " + " < ".join(re.findall(r"\] (\S+?)\+", stack)[:12]))
+    print("\n".join(subprocess.run("dmesg | tail -25", shell=True, capture_output=True, text=True).stdout.splitlines()))
+    print("SCENARIO FAILED: it did not end", flush=True)
+    os._exit(1)
 
 
 def check(cond, what, info=""):
@@ -39,6 +57,16 @@ def check(cond, what, info=""):
 def log():
     with open(DBG + "log") as fh:
         return fh.read().splitlines()
+
+
+def until(done, seconds=20, more=0.0):
+    """The firmware log, read until done(lines) is true: a fixed time is too short on a busy computer. "more": then go on for
+    so long, for what must not come."""
+    lines, end = [], time.time() + seconds
+    while not done(lines) and time.time() < end:
+        lines += log()
+    time.sleep(more)
+    return lines + (log() if more else [])
 
 
 def cmd(text):
@@ -65,12 +93,12 @@ def mgmt(fc, bssid, sta, body):
 
 def associate(vap, bssid, sta, ssid, rsn):
     cmd(f"rxm 0 {vap} " + mgmt(0xB0, bssid, sta, struct.pack("<HHH", 0, 1, 0)).hex())
-    time.sleep(0.3)
+    lines = until(lambda seen: count(seen, rf"^MTX 0\.{vap} \S+ len=\d+ b000\w{{4}}{mac(sta).hex()}"))
     rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
     body = struct.pack("<HH", 0x0431 if rsn else 0x0421, 10) + ie(0, ssid.encode()) + rates + (RSN if rsn else b"")
     cmd(f"rxm 0 {vap} " + mgmt(0x00, bssid, sta, body).hex())
-    time.sleep(0.6)
-    return log()
+    answer = rf"^MTX 0\.{vap} \S+ len=\d+ 1000\w{{4}}{mac(sta).hex()}"
+    return lines + until(lambda seen: from_ap(seen, vap, sta, bssid) if rsn else count(seen, answer), more=0.3)
 
 
 def eapol_key(info, replay, nonce, data, kck):
@@ -100,13 +128,12 @@ def join(vap, bssid, sta, ssid, password):
     kck = hmac.new(pmk, seed + b"\0", hashlib.sha1).digest()[:16]
     eth = mac(bssid) + mac(sta) + b"\x88\x8e"
     cmd(f"rxe 0 {vap} " + (eth + eapol_key(0x010A, replay, snonce, RSN, kck)).hex())
-    time.sleep(0.5)
-    more = log()
+    # The third message, or the first one once more: that is how the AP refuses a wrong password
+    more = until(lambda seen: from_ap(seen, vap, sta, bssid))
     msg3 = from_ap(more, vap, sta, bssid)
     if msg3 and msg3[5:7] == b"\x13\xca":
         cmd(f"rxe 0 {vap} " + (eth + eapol_key(0x030A, struct.unpack(">Q", msg3[9:17])[0], bytes(32), b"", kck)).hex())
-        time.sleep(0.5)
-        more += log()
+        more += until(lambda seen: count(seen, rf"^PORT_OPEN 0\.{vap} "))
     return lines + more
 
 
@@ -261,8 +288,7 @@ check(not count(log(), "ADD_VAP|ENABLE_RADIO"), "idle interfaces leave the firmw
 
 print("=== hostapd with three SSIDs")
 hostapd = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/hostapd.log", "/tmp/hostapd.conf"])
-time.sleep(4)
-lines = log()
+lines = until(lambda lines: count(lines, r"^SET_BSS 0\.2$"), more=1)
 check(hostapd.poll() is None and "AP-ENABLED" in open("/tmp/hostapd.log").read(), "hostapd runs", open("/tmp/hostapd.log").read())
 for vap, (bssid, ssid) in enumerate(((HOME, "Home"), (GUEST, "Guest"), (IOT, "IoT"))):
     check(count(lines, rf"^ADD_VAP 0\.{vap} {bssid}$") == 1 and count(lines, rf"^BEACON 0\.{vap} ssid={ssid}$") >= 1
@@ -276,8 +302,8 @@ if GEN6B == "1":
 
 print("=== clients")
 cmd("rxm 0 0 " + mgmt(0x40, None, LAPTOP, ie(0, b"") + ie(1, bytes([0x8C, 0x12]))).hex())
-time.sleep(0.5)
-answers = {m[1]: m[0] for m in re.findall(r"MTX 0\.(\d) \S+ len=\d+ 5000\w{4}\w{12}(\w{12})", "\n".join(log()))}
+answers = until(lambda lines: count(lines, r"^MTX 0\.\d \S+ len=\d+ 5000") >= 3)
+answers = {m[1]: m[0] for m in re.findall(r"MTX 0\.(\d) \S+ len=\d+ 5000\w{4}\w{12}(\w{12})", "\n".join(answers))}
 check(answers == {mac(HOME).hex(): "0", mac(GUEST).hex(): "1", mac(IOT).hex(): "2"}, "each SSID answers a probe request", answers)
 where = {}
 lines = join(0, HOME, VISITOR, "Home", "guest-password")
@@ -480,18 +506,29 @@ def violations():
     return int(open(DBG + "errors").read())
 
 
-def start_hostapd(text, wait=3):
+def on_air(name):
+    try:
+        return open(f"/sys/class/net/{name}/carrier").read().strip() == "1"
+    except OSError:  # not there, or not up
+        return False
+
+
+def start_hostapd(text, wait=30):
+    """Start hostapd and wait until all its networks are on the air, or until it gives up."""
     with open("/tmp/order.conf", "w") as fh:
         fh.write(text)
     proc = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/order.log", "/tmp/order.conf"])
-    time.sleep(wait)
+    end = time.time() + wait
+    while time.time() < end and proc.poll() is None and not all(map(on_air, re.findall(r"^(?:interface|bss)=(\S+)", text, re.M))):
+        time.sleep(0.1)
+    time.sleep(0.5)
     return proc
 
 
 def stop(proc):
     if proc.poll() is None:
         proc.terminate()
-    proc.wait(10)
+    proc.wait(60)
     time.sleep(1)
 
 
@@ -508,9 +545,11 @@ if GEN6B == "1":
           "the hidden VAP comes and goes with the band, never started", "\n".join(lines))
 
 before = violations()
-rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan freq 2412")
+# "scan trigger": without it iw listens too late for the end of a scan this short, now and then, and waits for ever
+rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan trigger freq 2412")
+lines = until(lambda seen: count(seen, "^SET_CHAN 0 "), more=1)
 sh("iw dev probe del")
-lines = log()
+lines += log()
 check(count(lines, "^ADD_VAP 0.[1-6] ") == 1 and count(lines, "^REMOVE_VAP 0.[1-6]") == 1 and violations() == before,
       "an interface that only scanned is removed", (rc, out, lines))
 
@@ -542,14 +581,88 @@ check(count(seen, r"^SET_BSS 0\.0$") == 1 and count(seen, r"^SET_BSS 0\.1$") == 
 stop(proc)
 check(violations() == before, "and the band stops cleanly", "\n".join(log()))
 
+print("=== a recovery that fails")
+NAMES = "wlan0", "wlan0-guest", "wlan0-iot"
+
+
+def said():
+    """What the driver said since the last crash."""
+    text = sh("dmesg")[1]
+    begin = text.rindex("\n", 0, text.rindex("triggering hardware fault recovery"))
+    return "\n".join(re.findall(r"wave600_mock: (.*(?:recover|RECOVER).*)", text[begin:]))
+
+
+def wait_said(what, seconds):
+    begin = time.time()
+    while time.time() - begin < seconds:
+        if what in said():
+            return time.time() - begin
+        time.sleep(0.2)
+    return None
+
+
+def carriers():
+    return [str(int(on_air(name))) for name in NAMES]
+
+
+def set_again(lines):
+    """The 2.4 GHz networks that the restarted firmware was asked for."""
+    return sorted(re.findall(r"^SET_BSS 0\.(\d)$", "\n".join(after_restart(lines)), re.M))
+
+
+before = violations()
+proc = start_hostapd(HEAD + OTHERS)
+log()
+knob("fail_boot", 1)
+cmd("crash")
+took = wait_said("RECOVERY COMPLETED", 40)
+asked = log()
+check(took and took > 4 and carriers() == ["1"] * 3 and set_again(asked) == ["0", "1", "2"],
+      f"the firmware does not start: a second try, by itself, brings the three networks back ({took or 0:.1f} s)", (carriers(), said(), asked[-20:]))
+
+knob("fail_wmm", 3)
+cmd("crash")
+took = wait_said("RECOVERY COMPLETED", 60)
+time.sleep(1)
+check(took and carriers() == ["0", "1", "1"] and "1 NETWORK(S) LOST" in said() and said().count("next try") == 2,
+      f"a network that the firmware refuses three times: the two others are back, and this one is off ({took or 0:.1f} s)", (carriers(), said()))
+check("wlan0 is unavailable" in open("/tmp/order.log").read(), "hostapd knows it", open("/tmp/order.log").read())
+stop(proc)
+log()
+proc = start_hostapd(HEAD + OTHERS)
+check(carriers() == ["1"] * 3 and count(log(), r"^SET_BSS 0\.0$") == 1, "it comes back when hostapd starts again", carriers())
+
+cmd("hang")
+rc, out = sh(f"iw phy {phy} set antenna all; iw phy {phy} set antenna all")
+took = wait_said("RECOVERY COMPLETED", 40)
+check(rc != 0 and took is not None and carriers() == ["1"] * 3, "a firmware that says nothing any more is started again after two requests", (rc, out, carriers(), said()))
+stop(proc)
+check(violations() == before, "and no request came out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
+
 print("=== module removal with interfaces left")
 ears = None
 sh(f"iw phy {phy} interface add left type __ap && ip link set left up")
 errors = open(DBG + "errors").read().strip()
 rc, out = sh("rmmod wave600_mock")
 check(rc == 0 and "wlan" not in sh("ip link show")[1] and "left" not in sh("ip link show")[1], "module removed", out)
+
+print("=== module removal at bad moments")
+sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC}")
+knob("fail_boot", 9)
+cmd("crash")
+waits = wait_said("next try in 5 s", 40)
+begin = time.time()
+rc, out = sh("timeout -s KILL 40 rmmod wave600_mock")
+check(waits is not None and rc == 0 and time.time() - begin < 5, f"while a recovery waits for its next try ({time.time() - begin:.1f} s)", (waits, rc, out))
+sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC}")
+started = sh("ip link set wlan1 up && " + START)
+cmd("hang")
+rc, out = sh("timeout -s KILL 60 rmmod wave600_mock")
+time.sleep(6)  # the next try of before would have come, and the recovery that the time-outs ask for
+check(started[0] == 0 and rc == 0 and said() == "triggering hardware fault recovery (reason: 2 consecutive IPC timeouts)",
+      "with a network on the air and a silent firmware: no recovery starts any more", (started, rc, out, said()))
 dmesg = sh("dmesg")[1]
-check(errors == "0", f"the fake firmware saw no rule violation ({errors})", "\n".join(re.findall("VIOLATION.*", dmesg)))
+check(errors == "0" and "VIOLATION" not in dmesg, f"the fake firmware saw no rule violation ({errors})", "\n".join(re.findall("VIOLATION.*", dmesg)))
 bugs = [line for line in dmesg.splitlines() if re.search(r"BUG:|WARNING:|KASAN:|INFO: |Call Trace|Oops|ODEBUG", line)]
 check(not bugs, "no kernel complaint (KASAN, lockdep, sleeping in atomic)", dmesg[max(0, dmesg.find(bugs[0]) - 300):][:800] if bugs else "")
 for _ in range(2):
