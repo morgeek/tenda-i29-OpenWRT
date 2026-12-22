@@ -21,7 +21,7 @@ FILES = ("mtd1.bin", "uboot_main.bin", "uboot_full.dis")
 
 
 def git(*args):
-    return subprocess.run(("git", "-c", "safe.directory=" + REPO, "-C", REPO) + args, stdout=subprocess.PIPE, check=True).stdout
+    return subprocess.run(("git", "-c", "safe.directory=" + REPO, "-C", REPO) + args, stdout=subprocess.PIPE, check=True, stderr=subprocess.DEVNULL if args[0] == "cat-file" else None).stdout
 
 
 def expected():
