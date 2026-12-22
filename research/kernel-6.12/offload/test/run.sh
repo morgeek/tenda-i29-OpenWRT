@@ -5,6 +5,7 @@
 # PORT_CHECKOUT is the port with the patches to test. Without 0001 the test must fail; without 0002 its part is left out.
 set -eu
 grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: rebuild the image of mock/Dockerfile"; exit 1; }
+grep -q "^CONFIG_BUG=y" /linux/.config || echo "note: no CONFIG_BUG in this test kernel, its WARN_ON say nothing"
 here=$(cd "$(dirname "$0")" && pwd)
 files=$1/target/linux/lantiq/files
 m=/tmp/offload; rm -rf "$m"; mkdir -p "$m/include/linux"
@@ -47,7 +48,8 @@ doc=$here/../../../../docs/HW_BRIDGE_OFFLOAD_6.12.md
 sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/<MAC of PC[01]>/02:11:22:33:44:55/' > "$r/doc.sh"
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/offload.gz
-timeout 300 qemu-system-x86_64 -cpu max -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
+# la57=off: see follow.sh
+timeout 300 qemu-system-x86_64 -cpu max,la57=off -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
 	-initrd /tmp/offload.gz -append "console=ttyS0 panic=-1 quiet" 2>&1 | tr -d '\r' | tee /tmp/offload.out
 if grep -qE "TEST FAIL|BUG|KASAN|WARNING|refcount|[1-9][0-9]* new suspected" /tmp/offload.out; then echo "a check failed, or the kernel complained"; exit 1; fi
 if [ -n "$right" ]; then

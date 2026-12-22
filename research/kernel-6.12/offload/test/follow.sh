@@ -5,7 +5,9 @@
 #   kernel.sh /somewhere/kernel			once, some minutes
 #   follow.sh PORT_CHECKOUT /somewhere/kernel	PORT_CHECKOUT: the port with the patches to test
 # Four virtual machines at the same time: the commands of the documentation, what must empty the table, long flows, and
-# changes under traffic. The driver listens for 5 s after a change; here 0.1 s, and 1 s for the long flows.
+# changes under traffic. The driver listens for 5 s after a change; here 0.1 s, and 3 s for the long flows, where the time
+# without a table is looked at. la57=off: with five levels of page tables Linux 6.12 forgets them for a moment when it
+# starts, and a timer interrupt just then is a false alarm of KASAN, which is off from then on.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 files=$1/target/linux/lantiq/files kernel=$2
@@ -22,7 +24,7 @@ build() { # build <name> <seconds of listening, as C> <pause of the work, as C>
 	printf 'obj-m := follow_test.o\nccflags-y := -I$(src)/include -Wno-unused-variable -Wno-unused-value\n' > "$m/$1/Makefile"
 	make -s -C "$kernel" M="$m/$1" modules
 }
-build usual "${LISTEN:-HZ}" HZ & b1=$!
+build usual "${LISTEN:-3 * HZ}" HZ & b1=$!
 build fast "HZ / 10" "HZ / 20" & b2=$!
 wait $b1; wait $b2
 
@@ -37,7 +39,7 @@ for part in $parts; do
 	cp "$m/$mod/follow_test.ko" "$m/doc.sh" "$here/follow_guest.sh" "$r/"
 	printf '#!/bin/sh\nexec /bin/sh /follow_guest.sh %s\n' $part > "$r/init"; chmod +x "$r/init"
 	(cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > "$m/$part.gz"
-	timeout 600 qemu-system-x86_64 -cpu max -m 900 -smp $cpus -nographic -no-reboot -kernel "$kernel/arch/x86/boot/bzImage" \
+	timeout 600 qemu-system-x86_64 -cpu max,la57=off -m 900 -smp $cpus -nographic -no-reboot -kernel "$kernel/arch/x86/boot/bzImage" \
 		-initrd "$m/$part.gz" -append "console=ttyS0 panic=-1 quiet" < /dev/null 2>&1 | tr -d '\r' > "$m/$part.out" &
 done
 wait

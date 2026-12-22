@@ -139,16 +139,23 @@ static u32 conn_burst(u32 count, bool wifi_only)
 	return fed;
 }
 
+/* A number of turns would depend on the computer: in the emulator, a frame can take a millisecond */
+static bool conn_wait(u32 count)
+{
+	unsigned long end = jiffies + 10 * HZ;
+
+	while (READ_ONCE(conn_sent) < count && time_before(jiffies, end))
+		usleep_range(50, 100);
+	return READ_ONCE(conn_sent) == count;
+}
+
 /*
  * Until the hardware has got @count frames, no ring holds any and all buffers are back. A copied frame can still wait
  * in the queue of its device when the buffer it came in is back already.
  */
 static bool conn_end(u32 count)
 {
-	int i;
-
-	for (i = 0; i < 10000 && READ_ONCE(conn_sent) < count; i++)
-		usleep_range(50, 100);
+	conn_wait(count);
 	return spread_room(0) && all_back();
 }
 
@@ -304,9 +311,7 @@ static void test_spread_full(void)
 	lost = spread_dropped() - dropped;
 	pr_info("TEST spread, processor %d stopped: %u frames, %u waiting, %u dropped\n", cpu, fed, spread_waiting(cpu), lost);
 	CHECK(lost >= 40 && spread_waiting(cpu) == GRX500_SPREAD_RING);
-	for (i = 0; i < 1000 && READ_ONCE(conn_sent) != fed - lost - GRX500_SPREAD_RING; i++)
-		usleep_range(100, 200);
-	CHECK(conn_sent == fed - lost - GRX500_SPREAD_RING);
+	CHECK(conn_wait(fed - lost - GRX500_SPREAD_RING));
 	/* Switched off now: the frames that wait are not forgotten, and nothing overtakes them */
 	kthread_run(off_fn, &off, "off");
 	msleep(100);
@@ -358,13 +363,15 @@ static void test_spread_together(void)
 {
 	u32 fed = 0, changes = 0, dropped = spread_dropped(), no_buffer = atomic_read(&dp->tx_no_buffer);
 	u32 no_room = queue_drops(wlan);
-	unsigned long end = jiffies + 5 * HZ;
+	unsigned long end = jiffies + 5 * HZ, last = jiffies + 40 * HZ;
 	struct task_struct *a;
 
 	conn_start();
 	what(FORWARD, wlan);
 	a = kthread_run(spread_fn, &changes, "spread");
-	while (time_before(jiffies, end) && spread_room(GRX500_SPREAD_RING - 48)) {
+	/* 5 s, and longer on a busy computer, until the settings have changed often enough */
+	while ((time_before(jiffies, end) || (READ_ONCE(changes) <= 5 && time_before(jiffies, last))) &&
+	       spread_room(GRX500_SPREAD_RING - 48)) {
 		/* Four full rings would hold all the buffers of this small pool: none left to send with */
 		if (READ_ONCE(n_free) > 200)
 			fed += conn_burst(1 + get_random_u32_below(48), false);
