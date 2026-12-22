@@ -118,6 +118,8 @@ The end-to-end test opens every page of the 6.12 demo and fails on any of those 
 
 ## Known limits, not fixed here
 
+Several of these points, and of the results below, have [an answer since](#answers-found-since-2026-12-23).
+
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
 - **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
 - **Radar.** Channels 52 to 140 and 160 MHz have never been tried on the i29.
@@ -126,6 +128,27 @@ The end-to-end test opens every page of the 6.12 demo and fails on any of those 
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
 - **Webhook.** The image's `wget` is `uclient-fetch`; that it can POST has not been checked.
 - **Firmware check.** The page accepts a CI image that still holds the AX50 Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
+
+### Answers found since (2026-12-23)
+
+Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a PC. **Nothing of this ran on the i29,** unless the table says so.
+
+| Point of this page | Answer | Proof | Left |
+|---|---|---|---|
+| Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027` (`agent/T123-received-bytes`) counts both. Retries and failures stay at 0 until T108 | sim: fails without the patch, passes with it | An image. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
+| Webhook | `wget` can POST, over http and https, and checks the certificate. The real fault was elsewhere: the alert was noted as sent before it left, so one that could not leave was lost, and the next ones were silent for 30 minutes. Now it waits and leaves later (`agent/T122-webhook-not-lost`) | 25.12 | An image, then one alert seen by the receiver |
+| Isolation between bands | Add `option bridge_isolate '1'` next to `option isolate '1'` on the guest network of each band. `netifd` then isolates these two ports of `br-lan` and no other: guests of one band no longer reach those of the other, and both keep the cable. It does not hide the home network, that takes a VLAN | 25.12: `netifd` with two pretend radios, then the frames on a real Linux bridge | `/pro/`: the guest network in `i29pro` (`configureGuestSsid`). Then two phones |
+| Neighbours typed by hand, with steering on | They do not stay: `usteer` sends its own list every second, and `hostapd` empties the old one first | read | `/pro/`: say so while steering is on |
+| Rate limit: `cake` counts 285 kB, the interface 848 kB | No frame goes around `cake`: the driver has one transmit function, and DirectConnect comes after it. `cake` counts a group frame once. The driver then makes one copy per client, which the interface counts and `cake` does not limit. The direction fits; the amount was not reproduced | read | `iperf3 -R` under a limit |
+| Storm limit: counters at 0 | Normal: the rules count what they drop, above 10 Mb/s only | read | Nothing |
+| Firmware crash during the reload of 08:05 | `APP_FATAL` 2302 comes from a missing hidden master VAP: `0019` with `0020`, on the i29 since image `d3a1ee2`. No crash in the reloads of 18:47 | i29 | Nothing |
+| 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
+| Radio temperature | The firmware has it, the driver asked with the wrong message: `0025` (`agent/T109-chip-temperature`). `i29-thermal` then works as it is | sim | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
+| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | read | T108 |
+| An image of the CI that still holds the AX50's Wi-Fi firmware | Confirmed: neither the page nor `sysupgrade` refuses it, and nobody has written the refusal yet | read | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
+| Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
+
+Still without an answer: a country change with the radios on, channels 52 to 140, and where the missing 5 GHz devices of 18:52 went.
 
 ## Test on the i29
 
