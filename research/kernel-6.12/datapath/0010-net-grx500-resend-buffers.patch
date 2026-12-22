@@ -1,0 +1,176 @@
+net: grx500-datapath: optionally send a lent frame in its own buffer
+
+Level 3 of "short_path": a lent frame that nobody else uses leaves in the buffer it came in. Its headers go back in front of
+the rest, the buffer is written back from the caches, and the switch gets it as it is and frees it after sending, as it does
+with those the CPU fills. Such a frame crosses the router without any copy.
+
+Intel's GPL driver does the same with the frames it receives (cbm_cpu_pkt_tx() of the UGW, patch 7016): that is why we expect
+the hardware to accept a buffer that it has filled itself. The frame has to start at the offset within 8 bytes that all sent
+frames have here: one that has gained or lost a VLAN tag on its way is copied. The vendor's driver sends any offset.
+
+"resent=" in "short_path" counts these frames.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the real
+bridge, DSA and TCP frames on an emulated MIPS, with a model of the caches). Compiled for MIPS against 6.12.112.
+Not on the i29: neither the gain nor the behaviour of the real hardware is confirmed.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -359,6 +359,7 @@ struct grx500_datapath {
+ 	atomic_t lent;			/* buffers the network stack holds now */
+ 	u32 loans_made;
+ 	u32 loans_refused;		/* too many buffers were lent already */
++	u32 loans_sent;			/* frames sent in the buffer they came in. tx_lock */
+ 	bool leaving;			/* the driver is being removed. rtnl */
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+@@ -1847,7 +1848,8 @@ enum grx500_short_path {
+ 	GRX500_PATH_USUAL,
+ 	GRX500_PATH_DIRECT,	/* received frames go straight to their port */
+ 	GRX500_PATH_LEND,	/* those that only pass are not copied on reception */
+-	GRX500_PATH_LAST = GRX500_PATH_LEND,
++	GRX500_PATH_RESEND,	/* and leave in the buffer they came in */
++	GRX500_PATH_LAST = GRX500_PATH_RESEND,
+ };
+ 
+ /*
+@@ -1968,6 +1970,47 @@ static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u3
+ 	return skb;
+ }
+ 
++/*
++ * A lent frame leaves in the buffer it came in: its headers go back in front of the rest,
++ * where the received ones were. Returns the address for the hardware, or 0: copy the frame.
++ *
++ * The vendor's driver does the same with the frames it receives (cbm_cpu_pkt_tx() in Intel's
++ * UGW). The hardware then frees the buffer, as it does with those that the CPU fills.
++ */
++static u32 grx500_resend(struct grx500_datapath *dp, struct sk_buff *skb)
++{
++	struct skb_shared_info *shinfo = skb_shinfo(skb);
++	struct ubuf_info *uarg = skb_zcopy(skb);
++	u32 head = skb_headlen(skb), start;
++	struct grx500_loan *loan;
++	phys_addr_t frame;
++	u8 *data;
++
++	if (!uarg || uarg->ops != &grx500_loan_ops ||
++	    READ_ONCE(dp->short_path) < GRX500_PATH_RESEND)
++		return 0;
++	/* Somebody else may read the data, there is more than our fragment, or it needs padding */
++	if (skb_shared(skb) || skb_cloned(skb) || refcount_read(&uarg->refcnt) != 1 ||
++	    shinfo->nr_frags != 1 || skb_has_frag_list(skb) ||
++	    skb->len < ETH_ZLEN + GRX500_PMAC_SIZE)
++		return 0;
++
++	loan = container_of(uarg, struct grx500_loan, uarg);
++	frame = grx500_loan_frame(dp, loan);
++	data = skb_frag_address(&shinfo->frags[0]);
++	start = virt_to_phys(data) - frame;
++	/* Room for the headers, at the offset within 8 bytes that sent frames always have */
++	if (start < CBM_DMA_DATA_OFFSET + head ||
++	    ((start - head) & 7) != (GRX500_CBM_FRAME_OFFSET & 7))
++		return 0;
++
++	memcpy(data - head, skb->data, head);
++	grx500_loan_sync(dp, loan);
++	/* The buffer is the hardware's again. The skb is freed without grx500_loan_end() */
++	shinfo->flags &= ~SKBFL_ALL_ZEROCOPY;
++	return frame + start - head;
++}
++
+ enum grx500_rx_verdict {
+ 	GRX500_RX_USUAL,	/* the usual way has to take the frame */
+ 	GRX500_RX_DONE,
+@@ -2218,6 +2261,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	unsigned long irqflags, stats_flags;
+ 	phys_addr_t frame;
+ 	u32 addr, len, endpoint, start, alloc_ptr = 0;
++	bool resent;
+ 	u16 pmap;
+ 	u8 *data;
+ 	int ret;
+@@ -2242,6 +2286,11 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	endpoint = __ffs(pmap);
+ 
+ 	start = grx500_cost_start();
++	len = skb->len;
++	addr = grx500_resend(dp, skb);
++	resent = addr;
++	if (resent)
++		goto enqueue;
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+@@ -2276,6 +2325,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	start = grx500_cost_start();
+ 	grx500_tx_sync(dp, frame, len);
+ 
++enqueue:
+ 	/* Big-endian CBM CPU enqueue descriptor: DW0, DW1, address, DW3.
+ 	 * The final DW3 write hands the complete frame to CBM/TMU.
+ 	 */
+@@ -2286,7 +2336,10 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	wmb();
+ 	__raw_writel(BIT(29) | BIT(28) | ((addr & 7) << 23) | len,
+ 		     desc + 12);
++	dp->loans_sent += resent;
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
++	if (resent)
++		atomic_fetch_dec_release(&dp->lent);
+ 	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
+ 
+ 	stats_flags = u64_stats_update_begin_irqsave(&dp->tx_syncp);
+@@ -3698,9 +3751,10 @@ static ssize_t short_path_show(struct device *dev,
+ {
+ 	struct grx500_datapath *dp = dev_get_drvdata(dev);
+ 
+-	return sysfs_emit(buf, "level=%u lent=%d loans=%u refused=%u\n", READ_ONCE(dp->short_path),
+-			  atomic_read(&dp->lent), READ_ONCE(dp->loans_made),
+-			  READ_ONCE(dp->loans_refused));
++	return sysfs_emit(buf, "level=%u lent=%d loans=%u refused=%u resent=%u\n",
++			  READ_ONCE(dp->short_path), atomic_read(&dp->lent),
++			  READ_ONCE(dp->loans_made), READ_ONCE(dp->loans_refused),
++			  READ_ONCE(dp->loans_sent));
+ }
+ 
+ static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
+@@ -4146,6 +4200,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 	unsigned long irqflags;
+ 	phys_addr_t frame;
+ 	u32 addr, len, start, alloc_ptr = 0;
++	bool resent;
+ 	u8 *data;
+ 	int ret;
+ 
+@@ -4159,6 +4214,11 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 	}
+ 
+ 	start = grx500_cost_start();
++	len = skb->len;
++	addr = grx500_resend(dp, skb);
++	resent = addr;
++	if (resent)
++		goto enqueue;
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+@@ -4184,6 +4244,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 	start = grx500_cost_start();
+ 	grx500_tx_sync(dp, frame, len);
+ 
++enqueue:
+ 	desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	{
+@@ -4198,7 +4259,10 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		wmb();
+ 		__raw_writel(dw3, desc + 12);
+ 	}
++	dp->loans_sent += resent;
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
++	if (resent)
++		atomic_fetch_dec_release(&dp->lent);
+ 	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
+ 
+ 	dev_consume_skb_any(skb);

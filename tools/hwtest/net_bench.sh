@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Tries each switch of the packet path (T95, T96) in turn, measures, and puts everything back. Linux 6.12 only.
+# Tries each switch of the packet path (T95, T96, T99) in turn, measures, and puts everything back. Linux 6.12 only.
 # Runs ON THE ROUTER, as root. Nothing is written outside /tmp, no service is restarted, no setting is saved.
 #
 #   ssh root@<i29> 'cat > /tmp/net_bench.sh' < tools/hwtest/net_bench.sh
@@ -14,11 +14,13 @@
 set -u
 
 SECONDS_=8 ROUNDS=2
-CASES="base prefetch short light queues thread csum"
+CASES="base prefetch short light queues thread noqueue csum"
 IF=${I29_BENCH_IF:-}		# interfaces to count, for the tests
 ROOT=${I29_BENCH_ROOT:-}	# a false /sys and /proc, for the tests
 OUT=${I29_BENCH_OUT:-/tmp/net_bench.txt}
+TC=${I29_BENCH_TC:-tc}		# a false tc, for the tests: some busybox prefer their own to the one of the PATH
 LIMIT=256			# buffers per output queue in the case "queues"
+NOQUEUE=			# set when the case "noqueue" is asked for
 
 usage() {
 	sed -n '2,/^set -u/p' "$0" | grep '^#' | cut -c3-
@@ -31,8 +33,15 @@ Cases:
   light     both
   queues    256 waiting buffers per output queue instead of 32
   thread    receive in a kernel thread instead of the interrupt's CPU
+  noqueue   eth0 sends without fq_codel, which never has anything to hold back there: the switch has its own queues
   csum      checksum verdict of the switch, compared with software. Slower, on purpose: it only tells if "trust" is safe
   trust     uses that verdict. Not in the default list: only when csum shows no error, damaged frames included
+
+Not in the default list either: the way of the frames through the i29 (short_path). First one at a time, in this order,
+with somebody beside the i29. Watch the iperf3 window: a transfer that stops or a "lent" that stays above 0 ends the test.
+  direct    a received frame goes straight to its port, instead of twice through the network stack
+  lend      and is not copied on reception, if it only passes
+  resend    and leaves in the buffer it came in: no copy at all
 T
 	exit "${1:-0}"
 }
@@ -62,6 +71,9 @@ for c in $CASES; do
 	case $c in
 	base|prefetch|short|light|csum|trust) ;;
 	queues) [ -e "$D/queues" ] || die "no 'queues' file: choose the cases with -c" ;;
+	noqueue) $TC qdisc show dev eth0 2>/dev/null | grep -q " 0: root" || die "no tc command, or eth0 has settings of its own: choose the cases with -c"
+		NOQUEUE=1 ;;
+	direct|lend|resend) [ -e "$D/short_path" ] || die "no 'short_path' file: this image does not have the patch 0008" ;;
 	thread) [ -e "$THREADED" ] || die "no $THREADED: choose the cases with -c" ;;
 	*) die "unknown case: $c" ;;
 	esac
@@ -75,8 +87,11 @@ limits() { get "$D/queues" | sed -n 's/^queue=\([0-9]*\) .* limit=\([0-9]*\) .*/
 
 PREFETCH0=$(get $P/rx_prefetch) SHORT0=$(get $P/tx_short_sync) THREAD0=$(get "$THREADED")
 CSUM0=$(get "$D/rx_csum" | sed -n 's/^mode=\([0-9]\).*/\1/p')
+PATH0=$(get "$D/short_path" | sed -n 's/^level=\([0-9]\).*/\1/p')
 limits > "$T/limits"
 restore() {
+	put "$D/short_path" "${PATH0:-0}"
+	[ -z "$NOQUEUE" ] || $TC qdisc del dev eth0 root 2>/dev/null	# back to the default, or already there
 	put "$P/rx_prefetch" "$PREFETCH0"
 	put "$P/tx_short_sync" "$SHORT0"
 	put "$D/rx_csum" "${CSUM0:-0}"
@@ -93,6 +108,10 @@ apply() {
 	thread) put "$THREADED" 1 ;;
 	csum) put "$D/rx_csum" 1 ;;
 	trust) put "$D/rx_csum" 2 ;;
+	noqueue) $TC qdisc replace dev eth0 root noqueue ;;
+	direct) put "$D/short_path" 1 ;;
+	lend) put "$D/short_path" 2 ;;
+	resend) put "$D/short_path" 3 ;;
 	esac
 }
 
@@ -175,6 +194,11 @@ measure() { # $1 = case, $2 = round
 				v["softnet_squeeze"], v["softnet_drop"], v["colour0"], v["colour1"], v["colour2"], v["colour3"]
 		}' "$T/a" "$T/b" "$T/cost" >> "$T/results"
 	[ "$1" != csum ] || sed "s/^/checksum, round $2: /" "$T/csum" >> "$T/notes"
+	case $1 in direct|lend|resend)
+		echo "short path, round $2: $(get "$D/short_path")" >> "$T/notes"
+		put "$D/short_path" 0; sleep 1
+		echo "short path, round $2, one second after: $(get "$D/short_path")" >> "$T/notes" ;;
+	esac
 	tail -1 "$T/results" | sed 's/^R case=\([a-z]*\) round=\([0-9]*\) sec=[^ ]* in=\([^ ]*\) .* cpu0=\([0-9]*\).*/\1 (round \2): \3 Mb\/s in, cpu0 \4 %/' >&2
 }
 
@@ -191,7 +215,7 @@ done
 restore
 
 {
-	echo "i29 packet path, net_bench 1. Kernel $(uname -r), up $(cut -d. -f1 "$ROOT/proc/uptime") s, $SECONDS_ s per case, $ROUNDS rounds"
+	echo "i29 packet path, net_bench 2. Kernel $(uname -r), up $(cut -d. -f1 "$ROOT/proc/uptime") s, $SECONDS_ s per case, $ROUNDS rounds"
 	echo "temperature (C) before: $t0 after: $(temperature)"
 	for i in eth0 $IF; do
 		[ ! -e "$NET/$i/queues/rx-0/rps_cpus" ] || echo "rps_cpus $i: $(cat "$NET/$i/queues/rx-0/rps_cpus")"

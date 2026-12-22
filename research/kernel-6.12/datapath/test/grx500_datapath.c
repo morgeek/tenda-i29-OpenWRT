@@ -7,8 +7,10 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
+#include <linux/if_vlan.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
+#include <linux/kasan.h>
 #include <linux/kthread.h>
 #include <linux/module.h>
 #include <linux/of_reserved_mem.h>
@@ -18,6 +20,7 @@
 #include <linux/random.h>
 #include <linux/rtnetlink.h>
 #include <net/checksum.h>
+#include <net/dsa.h>
 #include <net/ip.h>
 #include <net/ip6_checksum.h>
 
@@ -68,6 +71,10 @@ static gro_result_t sim_gro_receive(struct napi_struct *napi, struct sk_buff *sk
 #define of_parse_phandle(np, name, i) (sim_rmem_next = (i), (struct device_node *)NULL + 1)
 #define of_node_put(np) do { } while (0)
 #define of_reserved_mem_lookup(np) (&sim_rmem[sim_rmem_next])
+#undef NET_IP_ALIGN
+#define NET_IP_ALIGN 2			/* as on MIPS */
+#define dsa_ptr ml_priv			/* this kernel is without DSA */
+#define offload_fwd_mark no_fcs
 #define module_platform_driver(drv) static struct platform_driver *real_driver = &(drv)
 #include "driver.c"
 #undef __raw_readl
@@ -80,12 +87,13 @@ static gro_result_t sim_gro_receive(struct napi_struct *napi, struct sk_buff *sk
 static struct grx500_datapath *dp;
 static struct net_device *wired, *wlan, *lan0;
 static struct page *pool;
-static u32 free_frames[FRAMES], n_free;
+static u32 free_frames[FRAMES], n_free, twice;
+static bool hw_owns[FRAMES];
 static DEFINE_SPINLOCK(sim_lock);
 
-/* One received frame at a time waits at the load spreader */
-static u32 ls_desc[4];
-static bool ls_pending;
+/* The received frames that wait at the load spreader */
+#define RING 64
+static u32 ls_ring[RING][4], ls_head, ls_tail;
 static struct sk_buff *got;
 static u32 tx_desc[4], tx_count, returns;
 static size_t sync_size;
@@ -98,6 +106,8 @@ static u32 pf_count, pf_outside;
 static u32 qtht[QUEUES][5], qoct[QUEUES][3], qdct[QUEUES][4], epdt[72][4];
 static u32 q_buf[QUEUES][2048], q_len[QUEUES];
 static bool model;
+static bool sending;		/* short_path.h: frames leave at once, after a look at what they hold */
+static void send_now(void);
 
 /* ---- simulated hardware ---- */
 static bool in_block(const volatile void __iomem *addr, int id, u32 *off)
@@ -108,6 +118,24 @@ static bool in_block(const volatile void __iomem *addr, int id, u32 *off)
 		return false;
 	*off = (const void *)addr - base;
 	return true;
+}
+
+static u32 ls_waiting(void)
+{
+	return smp_load_acquire(&ls_head) - smp_load_acquire(&ls_tail);
+}
+
+/* A buffer of the hardware holds garbage, and KASAN reports whoever reads or writes it */
+static void own(u32 frame, bool hw)
+{
+	u32 i = (frame - (u32)page_to_phys(pool)) / 2048;
+	void *p = phys_to_virt(frame & ~2047u);
+
+	twice += hw_owns[i] == hw;	/* given back twice, or taken twice */
+	if (hw)
+		__memset(p, 0xa5, 2048);
+	__memset(kasan_mem_to_shadow(p), hw ? 0xff : 0, 2048 >> KASAN_SHADOW_SCALE_SHIFT);
+	hw_owns[i] = hw;
 }
 
 static u32 sim_readl(const volatile void __iomem *addr)
@@ -123,17 +151,19 @@ static u32 sim_readl(const volatile void __iomem *addr)
 		return ~0u;
 	if (in_block(addr, GRX500_LS, &off)) {
 		if (off == ls + GRX500_LS_PORT_STATUS)
-			return READ_ONCE(ls_pending) ? BIT(7) : 0;
+			return min(ls_waiting(), 15u) << 7;
 		if (off >= ls && off < ls + 16) {
-			val = ls_desc[(off - ls) / 4];
+			val = ls_ring[ls_tail % RING][(off - ls) / 4];
 			if (off == ls + 12)
-				WRITE_ONCE(ls_pending, false);	/* reading DW3 takes the frame */
+				smp_store_release(&ls_tail, ls_tail + 1);	/* reading DW3 takes the frame */
 			return val;
 		}
 	}
 	if (in_block(addr, GRX500_EQM, &off) && off == GRX500_EQM_CPU_NEW_SPTR) {
 		spin_lock_irqsave(&sim_lock, flags);
 		val = n_free ? free_frames[--n_free] : 0xfffff800;
+		if (val != 0xfffff800)
+			own(val, false);
 		spin_unlock_irqrestore(&sim_lock, flags);
 		return val;
 	}
@@ -145,6 +175,7 @@ static void sim_free(u32 frame)
 	unsigned long flags;
 
 	spin_lock_irqsave(&sim_lock, flags);
+	own(frame, true);
 	if (n_free < FRAMES)
 		free_frames[n_free++] = frame;
 	spin_unlock_irqrestore(&sim_lock, flags);
@@ -203,7 +234,9 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 		if (off == GRX500_EQM_CPU_DESC + 12) {
 			tx_count++;
 			bump(GRX500_EQM, GRX500_EQM_CPU_EQPC);
-			if (model)
+			if (sending)
+				send_now();
+			else if (model)
 				queue_frame((tx_desc[1] >> 8) & 0xf, tx_desc[2] & ~2047u);
 		}
 	}
@@ -264,17 +297,15 @@ static rx_handler_result_t capture(struct sk_buff **pskb)
 	return RX_HANDLER_CONSUMED;
 }
 
-/* Hands an Ethernet frame to the driver as the hardware does. @port: 5, 15 (cables) or 8 (Wi-Fi) */
-static bool receive(const u8 *eth, u32 len, u8 port, u8 pmac0, u8 pmac1, u32 dw1)
+/* An Ethernet frame waits for the driver, as the hardware leaves it. @port: 5, 15 (cables) or 8 (Wi-Fi) */
+static bool feed(const u8 *eth, u32 len, u8 port, u8 pmac0, u8 pmac1, u32 dw1)
 {
+	u32 obs, *desc = ls_ring[ls_head % RING];
 	phys_addr_t frame;
-	unsigned int i;
-	u32 obs, left;
 	u8 *p;
 
-	if (grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &obs))
+	if (ls_waiting() == RING || grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &obs))
 		return false;
-	left = n_free;
 	p = phys_to_virt(frame + 130);
 	memset(p, 0, 8);
 	p[0] = pmac0;
@@ -283,21 +314,37 @@ static bool receive(const u8 *eth, u32 len, u8 port, u8 pmac0, u8 pmac1, u32 dw1
 	memcpy(p + 8, eth, len);
 	pf_start = p;
 	pf_end = p + 8 + len;
-	ls_desc[0] = 0;
-	ls_desc[1] = dw1;
-	ls_desc[2] = (frame + 130) & ~7u;
-	ls_desc[3] = BIT(29) | BIT(28) | (((frame + 130) & 7) << 23) | (len + 8);
-	kfree_skb(got);
-	got = NULL;
-	handed = -1;
-	WRITE_ONCE(ls_pending, true);
+	desc[0] = 0;
+	desc[1] = dw1;
+	desc[2] = (frame + 130) & ~7u;
+	desc[3] = BIT(29) | BIT(28) | (((frame + 130) & 7) << 23) | (len + 8);
+	smp_store_release(&ls_head, ls_head + 1);
+	return true;
+}
+
+static void kick(void)
+{
 	local_bh_disable();
 	napi_schedule(&dp->napi);
 	local_bh_enable();
-	for (i = 0; i < 2000 && (READ_ONCE(ls_pending) || READ_ONCE(n_free) != left + 1); i++)
+}
+
+/* The same, and waits until the driver has given the buffer back */
+static bool receive(const u8 *eth, u32 len, u8 port, u8 pmac0, u8 pmac1, u32 dw1)
+{
+	unsigned int i;
+	u32 before = n_free;
+
+	kfree_skb(got);
+	got = NULL;
+	handed = -1;
+	if (!feed(eth, len, port, pmac0, pmac1, dw1))
+		return false;
+	kick();
+	for (i = 0; i < 2000 && (ls_waiting() || READ_ONCE(n_free) != before); i++)
 		usleep_range(20, 50);
 	napi_synchronize(&dp->napi);
-	return n_free == left + 1;
+	return n_free == before;
 }
 
 static u32 make_frame(u8 *f, u8 type, bool vlan, u32 payload, bool corrupt)
@@ -674,6 +721,11 @@ static int sim_open(struct net_device *d) { return 0; }
 static netdev_tx_t sim_xmit(struct sk_buff *skb, struct net_device *d) { kfree_skb(skb); return NETDEV_TX_OK; }
 static const struct net_device_ops sim_ops = { .ndo_open = sim_open, .ndo_start_xmit = sim_xmit };
 
+#include "short_path.h"
+static const struct net_device_ops eth0_ops = { .ndo_open = sim_open, .ndo_start_xmit = eth0_xmit };
+static const struct net_device_ops port_ops = { .ndo_open = sim_open, .ndo_start_xmit = port_xmit };
+static const struct net_device_ops wlan_ops = { .ndo_open = sim_open, .ndo_start_xmit = wlan_xmit };
+
 static int sim_probe(struct platform_device *pdev)
 {
 	char *page = (char *)get_zeroed_page(GFP_KERNEL);
@@ -699,15 +751,24 @@ static int sim_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	dp->pool_phys[0] = page_to_phys(pool);
 	dp->pool_size[0] = POOL_SIZE;
+	split_page(pool, POOL_ORDER);			/* as memory set aside at boot: one page at a time, */
+	for (i = 0; i < 1 << POOL_ORDER; i++)
+		SetPageReserved(pool + i);		/* which the kernel never takes back */
 	for (i = 0; i < FRAMES; i++)
 		sim_free(dp->pool_phys[0] + i * 2048);
-	wired = make_dev("eth0", &sim_ops);
-	wlan = make_dev("wlan9", &sim_ops);
-	lan0 = make_dev("lan0", &sim_ops);	/* only its counters are read, by the procedure */
+	wired = make_dev("eth0", &eth0_ops);
+	wlan = make_dev("wlan9", &wlan_ops);
+	wlan->hw_features |= NETIF_F_SG;		/* as wave600_vif_create() */
+	lan0 = make_dev("lan0", &port_ops);
+	lan1 = make_dev("lan1", &port_ops);
+	lan0->pcpu_stat_type = lan1->pcpu_stat_type = NETDEV_PCPU_STAT_TSTATS;
+	lan0->priv_flags |= IFF_NO_QUEUE;		/* as dsa_user_create() */
+	lan1->priv_flags |= IFF_NO_QUEUE;
+	lan0->lltx = lan1->lltx = true;
 	dp->ndev = wired;
 	netif_napi_add(wired, &dp->napi, grx500_poll);
 	rtnl_lock();
-	CHECK(!register_netdevice(wired) && !register_netdevice(wlan) && !register_netdevice(lan0));
+	CHECK(!register_netdevice(wired) && !register_netdevice(wlan) && !register_netdevice(lan0) && !register_netdevice(lan1));
 	CHECK(!dev_open(wired, NULL) && !dev_open(wlan, NULL));
 	CHECK(!netdev_rx_handler_register(wired, capture, NULL) && !netdev_rx_handler_register(wlan, capture, NULL));
 	rtnl_unlock();
@@ -742,6 +803,7 @@ static int sim_probe(struct platform_device *pdev)
 	TIMED(test_tx());
 	TIMED(test_queues(f, page));
 	TIMED(test_pools_and_detour());
+	TIMED(test_short_path(page));
 	CHECK(n_free == FRAMES);
 	kfree(f);
 	free_page((unsigned long)page);
@@ -768,13 +830,23 @@ static void sim_remove(struct platform_device *pdev)
 	unregister_netdevice(wired);
 	unregister_netdevice(wlan);
 	unregister_netdevice(lan0);
+	unregister_netdevice(lan1);
 	rtnl_unlock();
 	netif_napi_del(&dp->napi);
 	free_netdev(wired);
 	free_netdev(wlan);
 	free_netdev(lan0);
+	free_netdev(lan1);
 	timer_shutdown_sync(&dp->tx_wake_timer);
-	__free_pages(pool, POOL_ORDER);
+	for (i = 0; i < FRAMES; i++)
+		own(page_to_phys(pool) + i * 2048, false);
+	for (i = 0; i < 1 << POOL_ORDER; i++) {
+		if (page_count(pool + i) != 1)
+			pr_info("TEST WARNING: page %d has %d users\n", i, page_count(pool + i));
+		ClearPageReserved(pool + i);
+		__free_page(pool + i);
+	}
+	kvfree(dp->loans);
 	for (i = 0; i < GRX500_RESOURCE_COUNT; i++)
 		vfree((void *)dp->base[i]);
 	kfree(dp);

@@ -1,4 +1,4 @@
-# Lighter packet path (T95, T96, T98)
+# Lighter packet path (T95, T96, T98, T99)
 
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
@@ -13,8 +13,14 @@ Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWA
 | `0005` | Accepts a smaller jumbo pool |
 | `0006` | Detour through memory towards `lan0`, from mordesku's `83b3300` |
 | `0007` | `queues`: what each output queue loses, and its limit |
+| `0008` | `short_path` 1: a received frame goes straight from the switch to its port and the bridge |
+| `0009` | `short_path` 2: frames that only pass are not copied on reception |
+| `0010` | `short_path` 3: they leave in the buffer they came in, without any copy |
+| `0011` | `short_path` 2 and 3 towards the Wi-Fi as well |
+| `0012` | The Wi-Fi driver takes frames in pieces. **Seven lines in `wave600_dma.c` and `wave600_vif.c`**: whoever changes these files, move them along |
 
-On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries them all in one pass.
+On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010` have
+[their own step](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29), level by level.
 
 Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for-speed.patch) compiles the packet path for speed. `apply.sh` does not take it.
 
@@ -25,8 +31,11 @@ Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for
 ## Test
 
 `test/run.sh` compiles the whole real `grx500-datapath.c` for a PC kernel, with simulated registers, and runs it in QEMU under KASAN and
-kmemleak. It also types the commands of the router test, read from the study, and runs `net_bench.sh`. It takes about 80 seconds. It proves
+kmemleak. It also types the commands of the router test, read from the study, and runs `net_bench.sh`. It takes about 100 seconds. It proves
 neither a speed nor what the real switch answers. The queue that drops frames is a model of what we read in the vendor's source.
+
+Buffers that belong to the hardware are filled with garbage and closed to the CPU: KASAN reports whoever still touches one. This kernel has neither the bridge
+nor DSA; `test/short_path.h` repeats what they do to a frame. [`profile/check.sh`](profile/README.md#check-that-no-frame-is-damaged) carries frames through the real ones.
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock

@@ -1,0 +1,214 @@
+net: grx500-datapath: optional short way from the switch to the bridge
+
+A frame received from a cable crosses the network stack twice: as a frame of eth0, then, once DSA has read its header, as
+a frame of lan0 or lan1. Frames that only pass through the bridge are also grouped (GRO), and split again before they leave.
+
+Add the file "short_path" beside cpu_cost. 0 is the way of before, and the default. With 1, the receive path finds the port
+itself, as net/dsa/tag_grx500.c does, and gives it the frame. Frames that are not for the router skip GRO and go up
+together at the end of the poll (netif_receive_skb_list()); so do those of the Wi-Fi. Frames for the router and multicast
+keep GRO. A port that is down, or that DSA has more to do for (untag_bridge_pvid), keeps the usual way.
+
+What changes for the user: "tcpdump -i eth0" no longer shows the frames of the cables. On lan0 and lan1 it does, and their
+counters, the bridge's offload_fwd_mark and the spreading over the CPUs (rps_cpus of the port) stay as they were.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the real
+bridge, DSA and TCP frames on an emulated MIPS, with a model of the caches). Compiled for MIPS against 6.12.112.
+Not on the i29: neither the gain nor the behaviour of the real hardware is confirmed.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -195,6 +195,7 @@
+ #define GRX500_GSWIP_R_PORTS	16
+ #define GRX500_PORTS		5
+ #define GRX500_WAN_ENDPOINT	15
++#define GRX500_WAN_DSA_PORT	1	/* in the device tree: see net/dsa/tag_grx500.c */
+ /* Vendor dma_tx_desc_1 (big-endian): EP occupies DW1 bits 11:8. */
+ #define GRX500_TX_DW1_EP_SHIFT	8
+ #define GRX500_CBM_FRAME_OFFSET	(CBM_DMA_DATA_OFFSET + NET_IP_ALIGN + NET_SKB_PAD)
+@@ -352,6 +353,7 @@ struct grx500_datapath {
+ 	u32 rx_bad_descriptor;
+ 	u32 rx_colours[GRX500_TMU_COLOURS];
+ 	struct grx500_rx_csum_stats rx_csum;
++	unsigned int short_path;	/* enum grx500_short_path */
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+ 	bool started;
+@@ -1830,12 +1832,118 @@ static void grx500_rx_copy(struct sk_buff *skb, const u8 *src, u32 len)
+ 	}
+ }
+ 
++/* What short_path allows. Each level adds to the one before. */
++enum grx500_short_path {
++	GRX500_PATH_USUAL,
++	GRX500_PATH_DIRECT,	/* received frames go straight to their port */
++	GRX500_PATH_LAST = GRX500_PATH_DIRECT,
++};
++
++/*
++ * The DSA port a frame came in by, found as net/dsa/tag_grx500.c does. NULL when DSA has
++ * more to do than grx500_rx_direct(): the frame then goes through eth0.
++ */
++static struct dsa_port *grx500_rx_port(struct grx500_datapath *dp, u8 sppid)
++{
++	struct dsa_port *cpu_dp = READ_ONCE(dp->ndev->dsa_ptr), *port;
++	u32 index = sppid == GRX500_WAN_ENDPOINT ? GRX500_WAN_DSA_PORT : sppid;
++
++	if (!cpu_dp || cpu_dp->ds->untag_bridge_pvid ||
++	    cpu_dp->ds->untag_vlan_aware_bridge_pvid)
++		return NULL;
++	list_for_each_entry(port, &cpu_dp->dst->ports, list)
++		if (!port->ds->index && port->index == index && dsa_port_is_user(port))
++			return port->user && netif_running(port->user) ? port : NULL;
++	return NULL;
++}
++
++/*
++ * Is the frame for this router, or does it only pass through the bridge? Grouping frames
++ * (GRO) pays off for the first ones. The others would be split again before they leave.
++ */
++static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
++{
++	struct net_device *bridge;
++	bool local = true;
++
++	if (is_multicast_ether_addr(dest) || ether_addr_equal(dest, ndev->dev_addr) ||
++	    !netif_is_bridge_port(ndev))
++		return true;
++	rcu_read_lock();
++	bridge = netdev_master_upper_dev_get_rcu(ndev);
++	if (bridge)
++		local = ether_addr_equal(dest, bridge->dev_addr);
++	rcu_read_unlock();
++	return local;
++}
++
++/*
++ * The short way of a received frame: straight to the port or the Wi-Fi interface it came
++ * in by. By the usual way, a frame from a cable crosses the network stack twice: as a
++ * frame of eth0, then as a frame of the port. Frames that only pass are left in @passing.
++ * False when the usual way has to take the frame.
++ */
++static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len,
++			     u32 dw0, u32 dw1, u32 start, struct list_head *passing)
++{
++	const u8 *eth = pmac + GRX500_PMAC_SIZE;
++	u32 size = len - GRX500_PMAC_SIZE;
++	struct dsa_port *port = NULL;
++	struct net_device *ndev;
++	u8 sppid = pmac[2] >> 4;
++	struct sk_buff *skb;
++	bool local;
++
++	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
++		ndev = grx500_dcdp_rx_netdev(dp, pmac);
++	} else {
++		port = grx500_rx_port(dp, sppid);
++		ndev = port ? port->user : NULL;
++	}
++	if (!ndev)
++		return false;
++
++	local = grx500_rx_local(ndev, eth);
++	skb = napi_alloc_skb(&dp->napi, size);
++	if (!skb)
++		return false;
++	grx500_rx_copy(skb, eth, size);
++	grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
++
++	start = grx500_cost_start();
++	skb->protocol = eth_type_trans(skb, ndev);
++	if (port) {
++		skb->offload_fwd_mark = !!port->bridge;
++		dev_sw_netstats_rx_add(ndev, size);
++		u64_stats_update_begin(&dp->rx_syncp);
++		dp->rx_packets++;
++		dp->rx_bytes += len;
++		u64_stats_update_end(&dp->rx_syncp);
++	} else {
++		ndev->stats.rx_packets++;
++		ndev->stats.rx_bytes += size;
++	}
++	if (local) {
++		grx500_rx_csum(dp, skb, pmac, len, dw0, dw1);
++		napi_gro_receive(&dp->napi, skb);
++	} else {
++		/* Nobody verifies the checksum of a frame that only passes */
++		if (READ_ONCE(grx500_rx_csum_mode) == GRX500_RX_CSUM_OBSERVE)
++			grx500_rx_csum(dp, skb, pmac, len, dw0, dw1);
++		list_add_tail(&skb->list, passing);
++	}
++	grx500_cost_end(GRX500_COST_RX_STACK, start, 1);
++	return true;
++}
++
+ static int grx500_poll(struct napi_struct *napi, int budget)
+ {
+ 	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
+ 	void __iomem *ls = dp->base[GRX500_LS] +
+ 			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
++	bool direct = READ_ONCE(dp->short_path) >= GRX500_PATH_DIRECT;
+ 	u32 poll_start = grx500_cost_start(), start;
++	LIST_HEAD(passing);
+ 	int done = 0;
+ 
+ 	while (done < budget &&
+@@ -1875,7 +1983,8 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 		 * For DirectConnect WLAN exceptions (sppid 8/9 from DMA1-TX),
+ 		 * strip the 8-byte PMAC and deliver directly to the WLAN netdev.
+ 		 */
+-		{
++		if (!direct ||
++		    !grx500_rx_direct(dp, data, len, dw0, dw1, start, &passing)) {
+ 			u8 sppid = data[2] >> 4;
+ 			struct net_device *wlan_ndev = NULL;
+ 			bool wlan = false;
+@@ -1949,6 +2058,12 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 		grx500_cost_end(GRX500_COST_RX_RETURN, start, 1);
+ 		done++;
+ 	}
++	if (!list_empty(&passing)) {
++		/* One layer after the other for all of them: kinder to the instruction cache */
++		start = grx500_cost_start();
++		netif_receive_skb_list(&passing);
++		grx500_cost_end(GRX500_COST_RX_STACK, start, 0);
++	}
+ 	if (done && netif_queue_stopped(dp->ndev) && netif_running(dp->ndev))
+ 		netif_wake_queue(dp->ndev);
+ 	if (done < budget && napi_complete_done(napi, done)) {
+@@ -3390,10 +3505,36 @@ static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
+ }
+ static DEVICE_ATTR_RW(queues);
+ 
++static ssize_t short_path_show(struct device *dev,
++			       struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "level=%u\n", READ_ONCE(dp->short_path));
++}
++
++static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
++				const char *buf, size_t count)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	unsigned int level;
++	int ret;
++
++	ret = kstrtouint(buf, 0, &level);
++	if (ret)
++		return ret;
++	if (level > GRX500_PATH_LAST)
++		return -EINVAL;
++	WRITE_ONCE(dp->short_path, level);
++	return count;
++}
++static DEVICE_ATTR_RW(short_path);
++
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
+ 	&dev_attr_queues.attr,
+ 	&dev_attr_rx_csum.attr,
++	&dev_attr_short_path.attr,
+ 	&dev_attr_wan_detour.attr,
+ 	NULL
+ };

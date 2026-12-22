@@ -7,9 +7,9 @@ NOT APPLIED BY port/apply.sh. To try it, copy it to target/linux/lantiq/patches-
 The kernel is compiled for size (CC_OPTIMIZE_FOR_SIZE), because U-Boot reads only 2 MiB of it. Ten files of the kernel
 and the two network modules, whose functions run for every frame that the CPU forwards, are compiled with -O2 instead.
 
-Simulated only (research/kernel-6.12/datapath/profile): 11 % fewer instructions per frame carried from lan0 to lan1 and
-about a third fewer misses of the instruction cache, which makes about 10 % less time (estimate). The same option on 41
-files brought little more for twice the size. Cost: 51,768 bytes of code in the ten kernel files, compiled with the
+Simulated only (research/kernel-6.12/datapath/profile): 9 % fewer instructions per frame carried from lan0 to lan1 and
+28 % fewer misses of the instruction cache, which makes about 10 % less time (estimate). The same option on 41 files
+brought little more for twice the size. Cost: 51,768 bytes of code in the ten kernel files, compiled with the
 commands of the i29's own build, about 19 KB once compressed, out of a margin of about 207 KB.
 
 Not measured on an i29.

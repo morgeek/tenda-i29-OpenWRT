@@ -60,7 +60,7 @@ cat > "$m/insmod.c" <<'C'
 #include <stdio.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-int main(int n, char **v) { int e = syscall(SYS_finit_module, open(v[1], O_RDONLY), "", 0); if (e) perror(v[1]); return e; }
+int main(int n, char **v) { int e = syscall(SYS_finit_module, open(v[1], O_RDONLY), n > 2 ? v[2] : "", 0); if (e) perror(v[1]); return e; }
 C
 ${cross}gcc -Os -static -o "$r/bin/insmod" "$m/insmod.c"
 ${cross}strip --strip-debug -o "$r/fwd.ko" "$m/fwd.ko"; ${cross}strip --strip-debug -o "$r/tag_grx500.ko" "$m/tag_grx500.ko"
@@ -69,14 +69,15 @@ cat > "$r/init" <<I
 export PATH=/bin
 mount -t proc proc /proc; mount -t sysfs sys /sys
 echo fq_codel > /proc/sys/net/core/default_qdisc
-insmod /tag_grx500.ko; insmod /fwd.ko
-brctl addbr br0; brctl addif br0 lan0; brctl addif br0 lan1
-for i in eth0 lan0 lan1 br0; do ifconfig \$i up; done
+insmod /tag_grx500.ko
+case "$load" in *noqueue*) insmod /fwd.ko noqueue=1 ;; *) insmod /fwd.ko ;; esac
+brctl addbr br0; brctl addif br0 lan0; brctl addif br0 lan1; brctl addif br0 wlan9
+for i in eth0 lan0 lan1 wlan9 br0; do ifconfig \$i up; done
 sleep 2
 echo "$load" > /sys/module/fwd/parameters/run
 grep -E "\[(fwd|tag_grx500)\]" /proc/kallsyms | sed 's/^/SYM /'
 dmesg | grep -E "fwd:|BUG|WARNING|Oops|Call Trace"
-for i in eth0 lan0 lan1; do echo "IF \$i \$(cat /sys/class/net/\$i/statistics/rx_packets) \$(cat /sys/class/net/\$i/statistics/tx_packets)"; done
+for i in eth0 lan0 lan1 wlan9; do echo "IF \$i \$(cat /sys/class/net/\$i/statistics/rx_packets) \$(cat /sys/class/net/\$i/statistics/tx_packets)"; done
 reboot -f
 I
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > "$out/initrd.gz"
@@ -84,4 +85,5 @@ timeout "${TIMEOUT:-300}" qemu-system-mips -M malta -cpu 24KEc -m 128 -nographic
 	-kernel "$kernel/vmlinux" -initrd "$out/initrd.gz" -append "console=ttyS0 rdinit=/init panic=-1 quiet" \
 	-plugin "$out/i29cache.so,out=$out/counts${extra:+,$extra}" < /dev/null 2>&1 | tr -d '\r' > "$out/console"
 grep -E "^IF|fwd:|BUG|WARNING|Oops" "$out/console" || { tail -20 "$out/console"; exit 1; }
+echo "coherence: $(cat "$out/counts.coherence")"
 ${cross}nm -n "$kernel/vmlinux" > "$out/symbols"

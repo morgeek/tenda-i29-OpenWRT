@@ -8,13 +8,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 begin=$(date +%s)
 files=$1/target/linux/lantiq/files
 m=/tmp/datapath; rm -rf "$m"; mkdir -p "$m/include"
-cp "$here/grx500_datapath.c" "$m/"
+cp "$here/grx500_datapath.c" "$here/short_path.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
 cp -R "$files/include/linux" "$m/include/"
 cp "$files/arch/mips/include/asm/mach-lantiq/grx500/lantiq_dmax.h" "$m/include/"
 # The functions of the other modules that this test never calls: refused with an error, and said so
 : > "$m/stubs.h"
-printf 'obj-m := grx500_datapath.o\nccflags-y := -I$(src)/include -Wno-uninitialized -Wno-unused-variable -Wno-unused-function -Wno-missing-prototypes -Wno-missing-declarations\n' > "$m/Makefile"
+printf 'obj-m := grx500_datapath.o\nccflags-y := -I$(src)/include -Wno-uninitialized -Wno-unused-variable -Wno-unused-function -Wno-missing-prototypes -Wno-missing-declarations -Wno-discarded-qualifiers\n' > "$m/Makefile"
 make -s -C /linux M="$m" KBUILD_MODPOST_WARN=1 modules > "$m/first.log" 2>&1 || { cat "$m/first.log"; exit 1; }
 nm -u "$m/grx500_datapath.o" | awk '$2 != "__this_module" {print $2}' > "$m/undefined"
 nm /linux/vmlinux | awk '{print $3}' > "$m/kernel"
@@ -46,14 +46,14 @@ cat > "$r/init" <<'I'
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t debugfs debugfs /sys/kernel/debug
 insmod /grx500_datapath.ko
 d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost)); p=/sys/module/grx500_datapath/parameters
-state() { echo $(cat $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
+state() { echo $(cat $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum $d/short_path; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
 export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
 echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; before=$(state)
 case $(cat /proc/cmdline) in
 *part=doc*)	# the commands of the page
 	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end" ;;
 *part=bench*)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
-	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum" 2>&1 | sed "s/^/BENCH /"
+	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend" 2>&1 | sed "s/^/BENCH /"
 	sed "s/^/REPORT /" /bench.txt
 	[ "$(state)" = "$before" ] && echo "BENCH state restored"
 	sh /net_bench.sh -t 60 -c "queues" 2>/dev/null & pid=$!
@@ -93,11 +93,14 @@ grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 0, lan1 0, Wi-Fi [1-9][0-9]*, mi
 grep -q "^DOC queue=36 to=ep8 limit=32 .* dropped=[1-9][0-9]*,0,0,0 " /tmp/datapath.doc || fail "procedure: queues shows nothing"
 grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: the limit does not change"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
+grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
 for t in "state restored" "a case is on" "state restored after kill -9"; do
 	grep -q "^BENCH $t\$" /tmp/datapath.bench || fail "net_bench: no \"$t\""
 done
 # The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256
 awk '$1 == "REPORT" && $2 == "R" { for (i = 3; i <= NF; i++) { split($i, x, "="); v[x[1]] = x[2] }
 	n++; if (v["case"] == "queues" ? v["q36_drop"] != 0 : v["q36_drop"] < 16) bad++; if (v["poll"] <= 0 || v["in"] <= 0 || v["rx_stack"] <= 0) bad++ }
-	END { exit !(n == 5 && !bad) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
+	END { exit !(n == 6 && !bad) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
+grep -q "^REPORT short path, round 1: level=3 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend was not on"
+grep -q "^REPORT short path, round 1, one second after: level=0 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend stayed on"
 echo "ALL PASS in $(($(date +%s) - begin)) s"

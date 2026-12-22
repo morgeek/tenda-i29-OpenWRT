@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """What one frame costs, from the counts of i29cache.c.  report.py OUT [OUT...] [--functions N]
 One "frame" is a data frame carried from lan0 to lan1 with its share of ACKs (half of one) in the other direction.
-The counts are exact for this simulation. The cycles are an estimate: the counts times the costs below."""
+The counts are exact for this simulation. The cycles are an estimate: the counts times the costs below.
+report.py --check OUT [OUT...]: only says whether every frame arrived whole and every buffer came back."""
 import bisect, re, sys
 
 args = sys.argv[1:]
@@ -27,7 +28,38 @@ GROUPS = [  # first match wins
 ]
 
 
+class Fault(Exception):
+    pass
+
+
+def judge(out):
+    """The figures of a run. Refuses one with a lost or damaged frame, a lost buffer or a cache fault."""
+    try:
+        console, faults = open(out + "/console").read(), open(out + "/counts.coherence").read().strip()
+    except OSError as e:
+        raise Fault("no result (%s)" % e.strerror)
+    m = re.search(r"fwd: frames=(\d+) flows=(\d+) in=(\d+) data=(\d+) ack=(\d+) bad=(\d+) reads=(\d+) writes=(\d+) left=(\d+)", console)
+    if not m:
+        raise Fault("no result")
+    r = dict(zip("frames flows in data ack bad reads writes left".split(), map(int, m.groups())))
+    copies = 2 if re.search(r"fwd: \d+ .*flood", console) else 1     # the bridge sends each frame to two ports
+    if r["bad"] or r["left"] or not r["data"] or r["data"] + r["ack"] != r["in"] * copies:
+        raise Fault("frames lost or damaged: %s" % r)
+    if "buffers lost=0," not in console or " 0 still lent" not in console:
+        raise Fault("buffers were lost")
+    if not faults.startswith("0 0 ") or " 4096 KB" not in faults:
+        raise Fault("cache fault: " + faults)
+    if re.search(r"BUG|WARNING|Oops", console):
+        raise Fault("the kernel complained")
+    r["note"] = re.search(r"lent (\d+) times, 0 still lent, (\d+) sent as they were", console).groups()
+    return r
+
+
 def load(out):
+    try:
+        r = judge(out)
+    except Fault as e:
+        sys.exit("%s: %s" % (out, e))
     kernel, code = [], open(out + "/symbols").read().split("\n")
     for line in code:
         p = line.split()
@@ -41,12 +73,6 @@ def load(out):
         names[a] = min(names.get(a, n), n, key=lambda s: (s != "memcpy", s.startswith("_"), len(s)))
     kernel = sorted(names.items())
     at = [k[0] for k in kernel]
-    m = re.search(r"fwd: frames=(\d+) flows=(\d+) in=(\d+) data=(\d+) ack=(\d+) bad=(\d+) reads=(\d+) writes=(\d+) left=(\d+)", console)
-    if not m:
-        sys.exit(out + ": no result")
-    r = dict(zip("frames flows in data ack bad reads writes left".split(), map(int, m.groups())))
-    if r["bad"] or r["left"] or not r["data"] or r["data"] + r["ack"] != r["in"]:
-        sys.exit("%s: frames lost or damaged: %s" % (out, r))
     fn = {}
     for line in open(out + "/counts.1"):
         p = line.split()
@@ -67,6 +93,17 @@ def group(name):
 def cycles(v):
     return v[0] * INSN + (v[1] - v[2] + v[3] - v[4]) * L2 + (v[2] + v[4]) * DRAM
 
+
+if "--check" in args:
+    bad = 0
+    for o in [a for a in args if a != "--check"]:
+        try:
+            r = judge(o)
+            print("ok   %s: %d frames, %d lent, %d sent as they were" % ((o, r["in"]) + tuple(map(int, r["note"]))))
+        except Fault as e:
+            bad += 1
+            print("FAIL %s: %s" % (o, e))
+    sys.exit(bad != 0)
 
 HEAD = "%-34s %7s %7s %7s %7s %7s %6s %5s %8s" % ("per data frame", "instr", "l1i", "l1i>dram", "l1d", "l1d>dram", "cache", "sync", "~cycles")
 runs = [(o,) + load(o) for o in args]

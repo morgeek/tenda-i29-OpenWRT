@@ -4,8 +4,14 @@
  * L1 32 KB instructions + 32 KB data, 4 ways; L2 256 KB, 8 ways; lines of 32 bytes (boot log of the i29). LRU, one CPU.
  *
  * fwd.c marks its own code with instructions that do nothing (sll $0, $0, N):
- *   27 stop and write the counts, 28 start, 29 the hardware starts to work, 30 it has finished.
+ *   27 stop and write the counts, 28 start, 29 the hardware starts to work, 30 it has finished,
+ *   25 and 26 around one access per line that the driver has just written back and invalidated,
+ *   24 before two accesses that give the first and the last byte of the frame buffers.
  * What the "hardware" executes is not counted. What it writes leaves the caches, as the frames that a DMA writes.
+ *
+ * Coherence. QEMU has no caches, so a forgotten write-back would go unseen. Here every line of the frame buffers that the
+ * processor touched counts as cached until the driver gives it back, however long that takes. Two faults are reported in
+ * OUT.coherence: the hardware reads a line that the processor changed, or writes a line that the processor may still hold.
  *
  * Output, one line per instruction address:  A address runs l1i_miss l1i_l2_miss l1d_miss l1d_l2_miss
  * Not modelled: the second thread that shares the L1, the other core that shares the L2, the TLB, the write buffers.
@@ -29,7 +35,11 @@ static uint64_t now;
 static GHashTable *insns;
 static qemu_plugin_id_t id;
 static const char *out = "profile";
-static int device, on, armed, parts;
+static int device, on, armed, parts, syncing, ranging;
+static uint32_t pool, pool_end;
+static uint8_t *held;		/* per line of the frame buffers: 1 may be cached, 2 changed by the processor */
+static uint64_t faults[2];
+static struct { uint32_t addr, pc; } first[2];
 
 static void make(struct cache *c, unsigned kb, unsigned ways)
 {
@@ -65,7 +75,7 @@ static void run(unsigned int cpu, void *p)
 {
 	struct insn *in = p;
 
-	if (device)
+	if (device || syncing)
 		return;
 	in->n[0] += on;
 	if (touch(&l1i, in->pc, false)) {
@@ -74,11 +84,44 @@ static void run(unsigned int cpu, void *p)
 	}
 }
 
+static void check(uint32_t a, uint32_t pc, bool store)
+{
+	uint8_t *h = &held[(a >> LINE) - (pool >> LINE)];
+
+	if (syncing) {
+		*h = 0;
+	} else if (!device) {
+		*h |= store ? 3 : 1;
+	} else if (*h & (store ? 1 : 2)) {
+		if (!faults[store]++) {
+			first[store].addr = a;
+			first[store].pc = pc;
+		}
+	}
+}
+
 static void mem(unsigned int cpu, qemu_plugin_meminfo_t info, uint64_t vaddr, void *p)
 {
 	struct insn *in = p;
 	uint32_t a = vaddr;
 
+	if (ranging) {
+		if (ranging++ == 1) {
+			pool = a;
+		} else if (!held) {
+			pool_end = a;
+			held = calloc((pool_end >> LINE) - (pool >> LINE) + 1, 1);
+		}
+		ranging %= 3;
+		return;
+	}
+	if (held && a >= pool && a <= pool_end)
+		check(a, in->pc, qemu_plugin_mem_is_store(info));
+	if (syncing) {
+		touch(&l1d, a, true);
+		touch(&l2, a, true);
+		return;
+	}
 	if (device) {
 		if (qemu_plugin_mem_is_store(info)) {
 			touch(&l1d, a, true);
@@ -127,6 +170,24 @@ static void mark(unsigned int cpu, void *p)
 		f = fopen(name, "w");
 		g_hash_table_foreach(insns, write_line, f);
 		fclose(f);
+		snprintf(name, sizeof(name), "%s.coherence", out);
+		f = fopen(name, "w");
+		fprintf(f, "%" PRIu64 " %" PRIu64 " (changed lines read, held lines written, by the hardware), %u KB of buffers watched",
+			faults[0], faults[1], held ? (pool_end + 1 - pool) >> 10 : 0);
+		for (int k = 0; k < 2; k++)
+			if (faults[k])
+				fprintf(f, " first %s: %08x at %08x", k ? "write" : "read", first[k].addr, first[k].pc);
+		fprintf(f, "\n");
+		fclose(f);
+		break;
+	case 24:
+		ranging = 1;
+		break;
+	case 25:
+		syncing++;
+		break;
+	case 26:
+		syncing--;
 		break;
 	case 29:
 		device++;
@@ -160,7 +221,7 @@ static void translate(qemu_plugin_id_t i, struct qemu_plugin_tb *tb)
 			qemu_plugin_register_vcpu_insn_exec_cb(q, run, QEMU_PLUGIN_CB_NO_REGS, in);
 			qemu_plugin_register_vcpu_mem_cb(q, mem, QEMU_PLUGIN_CB_NO_REGS, QEMU_PLUGIN_MEM_RW, in);
 		}
-		if (!(word & ~0x7c0u) && (word >> 6) >= 27 && (word >> 6) <= 30)
+		if (!(word & ~0x7c0u) && (word >> 6) >= 24 && (word >> 6) <= 30)
 			qemu_plugin_register_vcpu_insn_exec_cb(q, mark, QEMU_PLUGIN_CB_NO_REGS, GINT_TO_POINTER(word >> 6));
 	}
 }

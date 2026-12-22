@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * What it costs the processor to carry TCP frames between lan0 and lan1, function by function.
+ * What it costs the processor to carry TCP frames between two sockets, or a socket and Wi-Fi, function by function.
  *
  * The code measured is the real one, compiled for MIPS: grx500-datapath.c, tag_grx500.c, DSA, GRO and the bridge.
  * Only the registers and the frames are simulated. That part is put between two marks, which i29cache.c does not count.
  * A download: data frames come in by lan0 (cable to the home router) and leave by lan1, one ACK comes back for two of them.
+ * wlan9 takes the place of a Wi-Fi interface: its driver does nothing but call grx500_dcdp_xmit().
  */
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
@@ -13,6 +14,7 @@
 #include <linux/iopoll.h>
 #include <linux/mii.h>
 #include <linux/module.h>
+#include <linux/netfilter_bridge.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/phylink.h>
 #include <linux/platform_device.h>
@@ -30,6 +32,20 @@
 #define COUNT_START()	MARK(28)
 #define DEVICE_ON()	MARK(29)
 #define DEVICE_OFF()	MARK(30)
+#define SYNC_ON()	MARK(25)
+#define SYNC_OFF()	MARK(26)
+
+/* The driver gives a part of a buffer back to the hardware: tell the plugin which lines left the caches */
+static void sim_sync(struct device *dev, dma_addr_t addr, size_t size, enum dma_data_direction dir)
+{
+	const u8 *p = phys_to_virt(addr & ~31), *end = phys_to_virt(addr) + size;
+
+	dma_sync_single_for_device(dev, addr, size, dir);
+	SYNC_ON();
+	for (; p < end; p += 32)
+		READ_ONCE(*p);
+	SYNC_OFF();
+}
 
 static u32 sim_readl(const volatile void __iomem *addr);
 static void sim_writel(u32 val, volatile void __iomem *addr);
@@ -38,23 +54,27 @@ static void sim_writel(u32 val, volatile void __iomem *addr);
 #undef __raw_writel
 #define __raw_readl sim_readl
 #define __raw_writel sim_writel
+#define dma_sync_single_for_device sim_sync
 #undef module_platform_driver
 #define module_platform_driver(drv) static struct platform_driver *real_driver __maybe_unused = &(drv)
 #include "driver.c"
 #undef __raw_readl
 #undef __raw_writel
+#undef dma_sync_single_for_device
 
 #define FRAMES	2048		/* 4 MB: far more than the caches, and used in turn, as the hardware does */
 #define RXQ	512
 #define FLOWS	32
 
 static struct grx500_datapath *dp;
-static struct net_device *eth0;
+static struct net_device *eth0, *wlan9;
 static struct page *pool;
 static u32 free_ring[FRAMES], free_in, free_out;
 static u32 rxq[RXQ][4], rx_in, rx_out;
 static u32 tx_desc[4];
-static u32 n_rx, n_data, n_ack, n_bad, n_read, n_write;
+static u32 n_rx, n_data, n_ack, n_bad, n_read, n_write, n_seen;
+static u32 client_ep = 5;	/* where the client is: 5 lan1, 8 Wi-Fi */
+static bool upload, flood;	/* the client sends the data; the bridge does not know where it is */
 static bool feeding;	/* the frames of a burst are being made: the driver must not run */
 
 /* ---- simulated hardware ---- */
@@ -89,18 +109,23 @@ static u32 hw_read(const volatile void __iomem *addr)
 	return *(const volatile u32 *)addr;
 }
 
+static const u8 to_client[] = "\x02\0\0\0\0\x51\x02\0\0\0\0\x01\x08\0", to_server[] = "\x02\0\0\0\0\x01\x02\0\0\0\0\x51\x08\0";
+
 /* A frame leaves: is it complete, and by the right port? */
 static void hw_send(void)
 {
-	const u8 *p = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7));
-	const struct iphdr *ip = (void *)(p + 8 + ETH_HLEN);
-	u32 len = tx_desc[3] & 0xffff, tot = ntohs(ip->tot_len), ep = tx_desc[1] >> 8;
+	u32 len = tx_desc[3] & 0xffff, ep = tx_desc[1] >> 8, pmac = ep == 8 ? 0 : 8, tot;
+	const u8 *eth = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7)) + pmac;
+	const struct iphdr *ip = (void *)(eth + ETH_HLEN);
 	const struct tcphdr *th = (void *)(ip + 1);
+	bool down = !memcmp(eth, to_client, ETH_HLEN);
 
+	tot = ntohs(ip->tot_len);
 	if (ip->protocol == IPPROTO_TCP) {
 		bool data = tot > 60;
 
-		if (ep != (data ? 5 : 15) || len != max(tot + ETH_HLEN + 8, 68u) || ip_fast_csum(ip, 5) ||
+		if (!(ep == (down ? client_ep : 15) || (flood && down && (ep == 5 || ep == 8))) || data != (down != upload) ||
+		    (!down && memcmp(eth, to_server, ETH_HLEN)) || len != max(tot + ETH_HLEN, 60u) + pmac || ip_fast_csum(ip, 5) ||
 		    csum_tcpudp_magic(ip->saddr, ip->daddr, tot - 20, IPPROTO_TCP, csum_partial(th, tot - 20, 0)))
 			n_bad++;
 		n_data += data;
@@ -159,13 +184,14 @@ static void hw_receive(u32 flow, bool data)
 	struct iphdr *ip = (void *)(eth + ETH_HLEN);
 	struct tcphdr *th = (void *)(ip + 1);
 	__be32 *opt = (void *)(th + 1);
+	bool down = data != upload;	/* towards the client */
 
 	len = ETH_HLEN + 20 + tcp;
 	memset(p, 0, 8);
 	p[0] = 0x40 | ETH_HLEN;	/* what the switch says of the checksum, see grx500_rx_csum(): IPv4 at 14, TCP, good */
 	p[1] = 5 << 3;
-	p[2] = (data ? 15 : 5) << 4;
-	memcpy(eth, data ? "\x02\0\0\0\0\x51\x02\0\0\0\0\x01\x08\0" : "\x02\0\0\0\0\x01\x02\0\0\0\0\x51\x08\0", 14);
+	p[2] = (down ? 15 : client_ep) << 4;
+	memcpy(eth, down ? to_client : to_server, ETH_HLEN);
 	memset(ip, 0, 20 + 32);
 	ip->version = 4;
 	ip->ihl = 5;
@@ -174,11 +200,11 @@ static void hw_receive(u32 flow, bool data)
 	ip->frag_off = htons(IP_DF);
 	ip->ttl = 60;
 	ip->protocol = IPPROTO_TCP;
-	ip->saddr = htonl(data ? 0x08080808 : 0xc0a80132);
-	ip->daddr = htonl(data ? 0xc0a80132 : 0x08080808);
+	ip->saddr = htonl(down ? 0x08080808 : 0xc0a80132);
+	ip->daddr = htonl(down ? 0xc0a80132 : 0x08080808);
 	ip->check = ip_fast_csum(ip, 5);
-	th->source = htons(data ? 443 : 50000 + flow);
-	th->dest = htons(data ? 50000 + flow : 443);
+	th->source = htons(down ? 443 : 50000 + flow);
+	th->dest = htons(down ? 50000 + flow : 443);
 	th->seq = htonl(data ? seq[flow] : 77);
 	th->ack_seq = htonl(data ? 77 : seq[flow]);
 	th->doff = 8;
@@ -212,7 +238,7 @@ static noinline void burst(u32 frames, u32 flows)
 	feeding = true;
 	for (i = 0; i < frames; i++) {
 		hw_receive(i % flows, true);
-		if (i & 1)
+		if ((i & 1) && !flood)
 			hw_receive(i % flows, false);
 	}
 	feeding = false;
@@ -240,14 +266,48 @@ static void set_gro(const char *name, bool on)
 	dev_put(d);
 }
 
+/* What tcpdump does to a frame: it takes a clone, then reads it, here while the original goes on */
+static int tap(struct sk_buff *skb, struct net_device *dev, struct packet_type *pt, struct net_device *orig)
+{
+	n_seen += !!csum_fold(skb_checksum(skb, 0, skb->len, 0));
+	kfree_skb(skb);
+	return 0;
+}
+static struct packet_type tap_type = { .type = htons(ETH_P_ALL), .func = tap };
+
+/* What a filter does: it reads the frame itself, and lets it go on */
+static unsigned int peek(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
+{
+	n_seen += !!csum_fold(skb_checksum(skb, 0, skb->len, 0));
+	return NF_ACCEPT;
+}
+static const struct nf_hook_ops peek_ops = { .hook = peek, .pf = NFPROTO_BRIDGE, .hooknum = NF_BR_FORWARD };
+
+/* Every buffer is back in the hardware's list, once. */
+static u32 buffers_lost(void)
+{
+	static u8 seen[FRAMES];
+	u32 i, lost = 0;
+
+	memset(seen, 0, sizeof(seen));
+	for (i = free_out; i != free_in; i++)
+		seen[(free_ring[i % FRAMES] - dp->pool_phys[0]) / 2048 % FRAMES]++;
+	for (i = 0; i < FRAMES; i++)
+		lost += seen[i] != 1;
+	return lost;
+}
+
 /*
  * echo "BURSTS FRAMES FLOWS [words]" > /sys/module/fwd/parameters/run
- * Words: nogro (ethtool -K ... gro off on eth0, lan0 and lan1), csum (rx_csum=2), prefetch, short (the switches of T95)
+ * Words: nogro (ethtool -K ... gro off on eth0, lan0 and lan1), csum (rx_csum=2), prefetch, short (the switches of T95),
+ * path=N (short_path), wifi (the client is on wlan9, not on lan1), up (the client sends).
+ * noqueue is read by run.sh: eth0 without fq_codel.
+ * To test rather than to measure: flood (the bridge sends each frame to lan1 and wlan9), tap (tcpdump), peek (a filter)
  */
 static int run_set(const char *val, const struct kernel_param *kp)
 {
 	static char name[100];
-	u32 bursts, frames, flows, i;
+	u32 bursts, frames, flows, i, path = 0;
 
 	if (strlen(val) >= sizeof(name))
 		return -EINVAL;
@@ -257,10 +317,25 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	set_gro("eth0", !strstr(val, "nogro"));
 	set_gro("lan0", !strstr(val, "nogro"));
 	set_gro("lan1", !strstr(val, "nogro"));
+	set_gro("wlan9", !strstr(val, "nogro"));
 	grx500_rx_csum_mode = strstr(val, "csum") ? 2 : 0;
 	rx_prefetch = strstr(val, "prefetch");
 	tx_short_sync = strstr(val, "short");
+	if (strstr(val, "path="))
+		sscanf(strstr(val, "path="), "path=%u", &path);
+	client_ep = strstr(val, "wifi") ? 8 : 5;
+	upload = strstr(val, "up");
+	flood = strstr(val, "flood");
+	if (strstr(val, "tap"))
+		dev_add_pack(&tap_type);
+	if (strstr(val, "peek") && nf_register_net_hook(&init_net, &peek_ops))
+		return -EINVAL;
+	if (grx500_set_short_path(dp, path))
+		return -EINVAL;
 	COUNT_START();		/* the caches fill up, and the plugin wakes up */
+	msleep(20);		/* it sees the accesses of code translated after that */
+	asm volatile(".set push\n.set noreorder\nsll $0, $0, 24\nlbu %0, 0(%1)\nlbu %0, 0(%2)\n.set pop" : "=&r" (i) :
+		     "r" (phys_to_virt(dp->pool_phys[0])), "r" (phys_to_virt(dp->pool_phys[0]) + FRAMES * 2048 - 1));
 	for (i = 0; i < 40; i++) {
 		burst(frames, flows);
 		if (!(i & 7))
@@ -279,6 +354,8 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	pr_info("fwd: %s\n", strim(strcpy(name, val)));
 	pr_info("fwd: frames=%u flows=%u in=%u data=%u ack=%u bad=%u reads=%u writes=%u left=%u\n", frames, flows, n_rx,
 		n_data, n_ack, n_bad, n_read, n_write, rx_in - rx_out);
+	pr_info("fwd: buffers lost=%u, lent %u times, %d still lent, %u sent as they were, %u seen by others\n", buffers_lost(),
+		dp->loans_made, atomic_read(&dp->lent), dp->loans_sent, n_seen);
 	return 0;
 }
 static const struct kernel_param_ops run_ops = { .set = run_set };
@@ -353,6 +430,46 @@ static int sim_open(struct net_device *d)
 	return 0;
 }
 
+static bool noqueue;
+module_param(noqueue, bool, 0400);
+MODULE_PARM_DESC(noqueue, "eth0 sends without a queueing discipline, as the ports already do");
+
+/* ---- a Wi-Fi interface, with DirectConnect ---- */
+static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif)
+{
+	*subif = 3;
+	return 0;
+}
+
+static bool wlan_match(struct net_device *d, const u8 *src, u16 subif)
+{
+	return ether_addr_equal(src, to_client);
+}
+
+static netdev_tx_t wlan_xmit(struct sk_buff *skb, struct net_device *d)
+{
+	if (grx500_dcdp_xmit(&dp->dcdp_ports[0], 3, skb) == -EBUSY)
+		dev_kfree_skb_any(skb);
+	return NETDEV_TX_OK;
+}
+
+static const struct net_device_ops wlan_ops = { .ndo_open = sim_open, .ndo_start_xmit = wlan_xmit };
+
+static int wlan_create(struct device *dev)
+{
+	wlan9 = alloc_etherdev(0);
+	if (!wlan9)
+		return -ENOMEM;
+	strscpy(wlan9->name, "wlan9", IFNAMSIZ);
+	wlan9->netdev_ops = &wlan_ops;
+	wlan9->hw_features |= NETIF_F_SG;	/* as wave600_vif_create() */
+	eth_hw_addr_set(wlan9, "\x02\0\0\0\0\x99");
+	SET_NETDEV_DEV(wlan9, dev);
+	dp->dcdp_ports[0].ep_id = GRX500_DCDP_EP_WLAN0;
+	dp->dcdp_ports[0].active = true;
+	return register_netdev(wlan9) ?: grx500_dcdp_bind_netdev(&dp->dcdp_ports[0], wlan9, wlan_subif, wlan_match);
+}
+
 static const struct net_device_ops eth0_ops = {
 	.ndo_open = sim_open,
 	.ndo_start_xmit = grx500_xmit,
@@ -378,11 +495,15 @@ static int fwd_probe(struct platform_device *pdev)
 	spin_lock_init(&dp->tx_lock);
 	u64_stats_init(&dp->rx_syncp);
 	u64_stats_init(&dp->tx_syncp);
+	mutex_init(&dp->dcdp_lock);
 	timer_setup(&dp->tx_wake_timer, grx500_tx_wake_timer_cb, 0);
 	for (i = 0; i < GRX500_RESOURCE_COUNT; i++)
 		dp->base[i] = (void __iomem *)vzalloc(grx500_layout[i].size);
 	dp->pool_phys[0] = page_to_phys(pool);
 	dp->pool_size[0] = PAGE_SIZE << 10;
+	split_page(pool, 10);	/* as the reserved memory of the i29: each page has its own count, which never reaches 0 */
+	for (i = 0; i < 1 << 10; i++)
+		SetPageReserved(pool + i);
 	for (i = 0; i < FRAMES; i++)
 		hw_free(dp->pool_phys[0] + i * 2048);
 
@@ -398,7 +519,9 @@ static int fwd_probe(struct platform_device *pdev)
 	napi_enable(&dp->napi);
 	dp->started = true;
 	g_grx500_dp = dp;
-	ret = register_netdev(eth0);
+	if (noqueue)
+		eth0->priv_flags |= IFF_NO_QUEUE;
+	ret = register_netdev(eth0) ?: wlan_create(&pdev->dev);
 	if (ret)
 		return ret;
 

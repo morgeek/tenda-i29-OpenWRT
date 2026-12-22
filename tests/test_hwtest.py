@@ -102,7 +102,9 @@ NB = ([sh, "sh"] if sh else ["sh"]) + [os.path.join(HW, "net_bench.sh")]
 NB_SWITCHES = {"module/grx500_datapath/parameters/rx_prefetch": "N", "module/grx500_datapath/parameters/tx_short_sync": "Y",
                "class/net/eth0/threaded": "0", "bus/platform/drivers/grx500-datapath/x/rx_csum": "mode=0 good=0",
                "bus/platform/drivers/grx500-datapath/x/queues":
-               "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=0,0,0,0 port_dropped=0,0,0,0"}
+               "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=0,0,0,0 port_dropped=0,0,0,0",
+               "bus/platform/drivers/grx500-datapath/x/short_path": "level=0 lent=0 loans=0 refused=0 resent=0",
+               "tc": "qdisc fq_codel 0: root refcnt 2"}
 
 
 def nb_put(root, name, text):
@@ -139,14 +141,27 @@ def nb_tick(root, stop):
         time.sleep(0.005)
 
 
+# tc as iproute2 behaves: "del" puts the default back, and fails if it is there already
+NB_TC = """#!/bin/sh
+f=$I29_BENCH_ROOT/sys/tc
+case $2 in
+show) cat $f ;;
+replace) echo "qdisc noqueue 8001: root refcnt 2" > $f ;;
+del) if grep -q " 0: " $f; then echo "Error: Cannot delete qdisc with handle of zero." >&2; exit 2; fi; echo "qdisc fq_codel 0: root refcnt 2" > $f ;;
+esac
+"""
+
+
 def nb_root(name):
     root = os.path.join(tmp, name)
+    nb_put(root, "bin/tc", NB_TC)
+    os.chmod(os.path.join(root, "bin/tc"), 0o755)
     for k, v in NB_SWITCHES.items():
         nb_put(root, "sys/" + k, v)
     for k, v in (("proc/uptime", "5.00 1.00"), ("proc/stat", "cpu0 0 0 0 1 0 0 0 0"), ("proc/net/softnet_stat", "0 0 0 0"),
                  ("sys/bus/platform/drivers/grx500-datapath/x/cpu_cost", "on=0")):
         nb_put(root, k, v)
-    return root, dict(os.environ, I29_BENCH_ROOT=root, I29_BENCH_IF="lan0 lan1", I29_BENCH_OUT=os.path.join(root, "report"))
+    return root, dict(os.environ, I29_BENCH_ROOT=root, I29_BENCH_IF="lan0 lan1", I29_BENCH_OUT=os.path.join(root, "report"), I29_BENCH_TC=os.path.join(root, "bin/tc"))
 
 
 def nb_state(root):
@@ -172,13 +187,16 @@ def nb_checks():
     clock.start()
     run = subprocess.Popen(NB + ["-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
     killed = []
-    back = ["N", "Y", "0", "0", "20 32"]
-    for how, case in (("kill -9", "thread"), ("Ctrl-C", "light"), ("kill -9", "queues")):
+    back = ["N", "Y", "0", "0", "20 32", "0", "qdisc fq_codel 0: root refcnt 2"]
+    # The switch of each case, and its value while the case runs
+    cases = (("kill -9", "thread", 2, "1"), ("Ctrl-C", "light", 0, "Y"), ("kill -9", "queues", 4, "20 256"), ("kill -9", "resend", 5, "3"),
+             ("Ctrl-C", "noqueue", 6, "qdisc noqueue 8001: root refcnt 2"))
+    for how, case, where, value in cases:
         kroot, kenv = nb_root("nb-" + case)
         p = subprocess.Popen(NB + ["-t", "60", "-c", case], env=kenv, stderr=subprocess.DEVNULL, start_new_session=True)
-        killed.append((how, case, kroot, p))
-    for how, case, kroot, p in killed:
-        on = nb_wait(lambda: nb_state(kroot) != back and nb_state(kroot)[:3] != ["N", "Y", "0"] or nb_state(kroot)[4] == "20 256")
+        killed.append((how, case, where, value, kroot, p))
+    for how, case, where, value, kroot, p in killed:
+        on = nb_wait(lambda: nb_state(kroot)[where] == value)
         os.kill(p.pid, signal.SIGKILL) if how == "kill -9" else os.killpg(p.pid, signal.SIGINT)
         p.wait()
         check(on and nb_wait(lambda: nb_state(kroot) == back), "net_bench: case %s on, then %s: every switch back (%s)" % (case, how, nb_state(kroot)))
