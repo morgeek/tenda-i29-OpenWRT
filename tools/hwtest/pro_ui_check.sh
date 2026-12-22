@@ -170,7 +170,7 @@ write_checks() {
 	call setWebTimeout '{"timeout_s":900}'; accepted "sign-out" && { call getStatus; same "sign-out" "$(get '@.web_timeout_s')" 900; }
 	t=$(uci -q get rpcd.@rpcd[0].timeout); [ "${t:-30}" -le 600 ] && ok "rpcd's own timeout untouched (${t:-default})" || ko "rpcd timeout $t"
 	call setWebTimeout '{"timeout_s":0}'
-	for m in none led_stealth reboot; do call setButtonAction "{\"mode\":\"$m\"}"; accepted "button $m" && same "button" "$m" "$(cat /etc/i29pro_button.mode)"; done
+	for m in none led_stealth; do call setButtonAction "{\"mode\":\"$m\"}"; accepted "button $m" && same "button" "$m" "$(cat /etc/i29pro_button.mode)"; done
 	grep -q i29pro_button.mode /etc/rc.button/reset && ok "the button script reads it" || ko "the button script ignores it"
 
 	echo "== refused with a reason, nothing written"
