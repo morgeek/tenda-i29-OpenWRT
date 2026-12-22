@@ -6,9 +6,11 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUTTON = os.path.join(ROOT, "research", "kernel-6.12", "files", "etc", "rc.button", "reset")
 GUARD = os.path.join(ROOT, "tools", "i29-health-guard.sh")
 
 
@@ -150,6 +152,115 @@ class Health612(Sandbox):
         alert, _, _, _ = self.run_guard()
         self.assertEqual(alert, "0", "no hwmon check on the stock system")
 
+
+
+class ProSettings612(Sandbox):
+    """What /pro/ saves on Linux 6.12 and the router has to do by itself: connection watch, weak clients (both from the
+    LED cron line), and the short press of the reset button."""
+
+    def led(self):
+        r = subprocess.run(["sh", os.path.join(self.d, "guard.sh"), "--led"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def text(self, rel):
+        p = os.path.join(self.d, rel)
+        return open(p, encoding="utf-8").read().strip() if os.path.exists(p) else ""
+
+    def test_uplink_off_pings_nothing(self):
+        self.exe("ping", f'echo "$*" >> "{self.d}/pings"; exit 1')
+        self.led()
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=0\nip1=192.0.2.1\nip2=\ninterval_s=60\n")
+        self.led()
+        self.assertEqual((self.text("pings"), self.text("tmp/i29_uplink.alert")), ("", ""))
+
+    def test_uplink_lost_then_back(self):
+        state = os.path.join(self.d, "tmp/i29_uplink.state")
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=1\nip1=192.0.2.1\nip2=192.0.2.2\ninterval_s=60\n")
+        self.exe("ping", f'echo "$*" >> "{self.d}/pings"; exit 1')
+        self.led()
+        self.assertTrue(self.text("tmp/i29_uplink.state").startswith("down "))
+        self.assertEqual(self.text("tmp/i29_uplink.alert"), "", "one check without an answer is not an alert")
+        self.led()
+        self.assertEqual(len(self.text("pings").splitlines()), 2, "not before the interval")
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(self.text("tmp/i29_uplink.alert"), "Uplink: no answer from 192.0.2.1 192.0.2.2")
+        self.assertEqual(len(self.text("webhook").splitlines()), 1, "one message, not one a minute")
+        self.assertEqual(self.text("started"), "", "it warns, and restarts nothing")
+        self.exe("ping", 'case "$*" in *192.0.2.2) exit 0 ;; esac; exit 1')    # the second target is enough
+        write(state, "down 1000\n")
+        self.led()
+        self.assertEqual(self.text("tmp/i29_uplink.alert"), "")
+        self.assertTrue(self.text("tmp/i29_uplink.state").startswith("up "))
+
+    def weak(self, dbm):
+        self.exe("iw", 'case "$*" in dev) printf "phy#1\\n\\tInterface phy1-ap0\\n" ;; *"station dump") '
+                       'printf "Station 02:00:00:00:00:01 (on phy1-ap0)\\n\\tsignal:  \\t%s dBm\\n" "' + str(dbm) + '" ;; esac')
+        self.exe("ubus", f'echo "$*" >> "{self.d}/ubus"')
+
+    def test_weak_client(self):
+        self.weak(-88)
+        self.led()
+        self.led()
+        self.assertEqual(self.text("ubus"), "", "off by default")
+        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
+        self.led()
+        self.assertEqual(self.text("ubus"), "", "one weak reading is not enough")
+        self.weak(-80)
+        self.led()
+        self.weak(-88)
+        self.led()
+        self.assertEqual(self.text("ubus"), "", "not twice in a row")
+        self.led()
+        self.assertIn("call hostapd.phy1-ap0 del_client", self.text("ubus"))
+        self.assertIn("02:00:00:00:00:01", self.text("ubus"))
+
+    def test_stock_does_neither(self):
+        self.platform(None)
+        self.weak(-88)
+        self.exe("ping", f'echo "$*" >> "{self.d}/pings"; exit 1')
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\n")
+        write(os.path.join(self.d, "etc/i29pro_loadbal.conf"), "enabled=1\nmax_clients=32\nkick_below_rssi=-85\n")
+        self.led()
+        self.led()
+        self.assertEqual((self.text("ubus"), self.text("pings")), ("", ""))
+
+    def button(self, seen, mode=None, action="released"):
+        d = self.d
+        src = open(BUTTON, encoding="utf-8").read()
+        src = re.sub(r"(?<![\w.}])/(etc|tmp|proc|dev|lib)/", rf"{d}/\1/", src)
+        write(os.path.join(d, "button"), src)
+        write(os.path.join(d, "lib/functions.sh"), "")
+        write(os.path.join(d, "etc/diag.sh"), "set_state() { :; }\n")
+        write(os.path.join(d, "proc/mounts"), "overlayfs:/overlay / overlay rw 0 0\n/dev/ubi0_1 /overlay ubifs rw 0 0\n")
+        write(os.path.join(d, "dev/console"), "")
+        for led in ("green_led", "red_led"):
+            for f in ("trigger", "brightness"):
+                if not os.path.exists(os.path.join(d, "sys/class/leds", led, f)):
+                    write(os.path.join(d, "sys/class/leds", led, f), "none [default-on]\n" if f == "trigger" else "1\n")
+        for c in ("reboot", "factoryreset", "wifi"):
+            self.exe(c, f'echo "{c} $*" >> "{d}/calls"')
+        self.exe("uci", f'echo "$*" >> "{d}/uci"; case "$*" in *get*radio0_1.disabled) echo 1 ;; *get*radio0_1) echo wifi-iface ;; *get*) exit 1 ;; esac')
+        if mode is not None:
+            write(os.path.join(d, "etc/i29pro_button.mode"), mode + "\n")
+        # procd runs the file as a command; sourced here, since "return" ends it
+        subprocess.run(["sh", "-c", f'. "{d}/button"; '], timeout=20, check=True, env={
+            "PATH": f"{d}/bin:/usr/bin:/bin", "ACTION": action, "SEEN": str(seen), "I29_SYSROOT": d})
+        time.sleep(0.3)    # factoryreset and wifi run in the background
+        return self.text("calls")
+
+    def test_button_short_press(self):
+        self.assertEqual(self.button(1), "", "LEDs by default, no restart")
+        self.assertEqual(self.text("sys/class/leds/green_led/trigger"), "none")
+        self.assertEqual(self.button(1, "none"), "")
+        self.assertEqual(self.button(1, "guest_wifi"), "wifi reload")
+        self.assertIn("set wireless.radio0_1.disabled=0", self.text("uci"))
+        self.assertNotIn("radio1_1.disabled=", self.text("uci").replace("get wireless.radio1_1.disabled", ""))
+        self.assertIn("reboot", self.button(1, "reboot"))
+
+    def test_button_long_press(self):
+        self.assertEqual(self.button(4, "reboot"), "", "3 to 5 s: nothing")
+        self.assertIn("factoryreset -y", self.button(6, "none"))
 
 
 class StockWifiBands(Sandbox):
