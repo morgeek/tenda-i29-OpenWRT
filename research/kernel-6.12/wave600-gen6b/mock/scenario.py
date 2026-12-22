@@ -3,6 +3,7 @@
 
 Runs in the test kernel (run.sh). Arguments: gen6b and dc, the module parameters of wave600_mock.
 """
+import errno
 import hashlib
 import hmac
 import os
@@ -564,6 +565,59 @@ stop(proc)
 stop(start_hostapd(HEAD))
 lines = log()
 check(count(lines, r"^SET_BSS 0\.0$") == 2 and violations() == before, "an AP whose start failed starts again", "\n".join(lines))
+
+
+def temp(n=1):
+    """What a program that reads tempN_input gets: a number, or the name of the error."""
+    try:
+        return int(open(DBG + f"temp{n}").read())
+    except OSError as err:
+        return errno.errorcode[err.errno]
+
+
+before = violations()
+sensors = [n for n in range(1, 7) if os.path.exists(DBG + f"temp{n}")]
+value = temp()
+lines = log()
+if GEN6B == "1":
+    check(sensors == [1] and value == 77000 and count(lines, "^PVT 0 ") == 1, "temperature with every radio off: the sensor of the chip", (sensors, value, lines))
+else:
+    check(sensors == list(range(1, 7)) and value == "ENODATA" and not count(lines, "PVT|USER_DEMAND"), "AX50, temperature with every radio off: none, and no request", (sensors, value, lines))
+proc = start_hostapd(HEAD + OTHERS)
+log()
+if GEN6B == "1":
+    value = temp()
+    lines = log()
+    check(value == 77000 and count(lines, "^PVT 0 ") == 1 and not count(lines, "USER_DEMAND"), "temperature with a network on the air: one request", (value, lines))
+    for given, wanted in ((120, 120000), (0, "ENODATA"), (200, "ERANGE"), (0xFFFFFFFB, -5000)):
+        knob("pvt_temp", given)
+        value = temp()
+        check(value == wanted, f"the sensor says {given if given < 1000 else given - (1 << 32)}: {wanted}", value)
+    knob("pvt_temp", 77)
+    readers = [subprocess.Popen(["sh", "-c", f"n=0; while [ ! -e /tmp/stop ]; do cat {DBG}temp1 >/dev/null 2>&1 && n=$((n+1)); done; echo $n"],
+                                stdout=subprocess.PIPE, text=True) for _ in range(8)]
+    stop(proc)
+    proc = start_hostapd(HEAD + OTHERS)
+    lines = until(lambda seen: count(seen, "^SET_BSS 0") == 3)
+    open("/tmp/stop", "w").close()
+    counts = [int(r.communicate(timeout=60)[0]) for r in readers]
+    lines += log()
+    check(min(counts) > 0 and count(lines, "^SET_BSS 0") == 3, "eight programs read it while the network is set up again", (counts, lines[-20:]))
+    if os.path.exists(DBG + "boot_ms"):  # with 0018
+        knob("boot_ms", 1500)
+        cmd("crash")
+        begin, seen = time.time(), []
+        while time.time() - begin < 6:
+            seen.append(temp())
+            time.sleep(0.1)
+        slowest = time.time() - begin
+        knob("boot_ms", 0)
+        check(any(isinstance(v, str) for v in seen) and slowest < 12 and temp() == 77000,
+              "an error while the firmware restarts, no reader that hangs, and the value afterwards", (seen, slowest))
+else:
+    check([temp(n) for n in range(1, 5)] == [50000, 51000, 52000, "ENODATA"], "AX50: three antennas, nothing for the radio that is off", [temp(n) for n in range(1, 5)])
+stop(proc)
+check(violations() == before, "no request for the temperature in the wrong form or at the wrong time", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
 
 before = violations()
 proc = start_hostapd(HEAD + OTHERS)
