@@ -11,6 +11,14 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
+## Urgent, 2026-12-22: do not install trial images 8 and 9 (#86, #87)
+
+They hold patch `0015`, **withdrawn**: with one SSID per band, the first Wi-Fi client would stop the firmware (2302/0/71). Added at the maintainer's request.
+
+- **Use instead:** `0019-wave600-gen6b-hidden-master-vap.patch`, branch `agent/T80-interferer-master-vap`. One fix for the asserts 244/2/34, 2302/0/71 and 137/5/33.
+- **Next trial image:** remove `0015`, add `0019`. It applies with `0014` and `0018`; that set was not built. Take `iwlwav/vm/wave600b.c` from the same branch: the simulated chip that passed `0015` lacked the rule it breaks.
+- **Proof so far:** read in the firmware and simulated, nothing on the i29. The router test is in [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md#10-left-open) §10; it needs the detection on.
+
 ## Start here (lead, 2026-12-21)
 
 **Direction (maintainer, 2026-12-21):** all development and validation work on Linux 4.9 is discontinued. The 4.9 stack is a feature reference only; do not open or resume 4.9 tasks. Wi-Fi feature scope and acceptance are in [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md); the Linux 6.12 release gate is in [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), with results in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
@@ -88,7 +96,7 @@ Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physica
 | T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
 | T57 | Verify multiple SSIDs and the client limit per radio on the i29; PAE offload remains blocked by the Wi-Fi flow-setup bug | device | L | **open / blocked**: multi-SSID and the 32-versus-127 station limit need hardware validation; PAE stays disabled until the flow bug is fixed ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md), [`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
-| T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **open**, use passive capture and controlled reproduction; verify recovery and soak on hardware 🔌 |
+| T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **fix in code, router test left** 🔌: `0019` on `agent/T80-interferer-master-vap` (T80), `0015` withdrawn; test in [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md#10-left-open) §10 |
 | T60 | Fix and verify safe country/channel/width/DFS/CSA handling on Wave600 | 6.12 driver | L | **open**; country changes while AP is active can assert the firmware; reproduce in mock/VM before hardware work ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
 | T61 | Reconcile and validate Wi-Fi controls in `/pro/` on 6.12 (WMM, radio tuning, QoS, RADIUS, bridge-mode scope) | `/pro/` | L | **open**; separate controls present in code from real-radio behavior ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
 | T62 | Validate 802.11k/v steering on the real FullMAC driver; assess 802.11r separately | Wi-Fi features | L | **open**; current steering proof is a VM with simulated radios ([`STEERING_6.12.md`](STEERING_6.12.md), [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
