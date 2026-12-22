@@ -11,6 +11,7 @@ frame, out of the caches down to its last byte, for anyone may have read it. The
 Limits: frames of 512 bytes and more; at most 1024 of the 9216 buffers at a time, later frames are copied as before; only if
 each page of the pool was set aside at boot, else the level is refused (-EOPNOTSUPP). eth0 and the ports take frames in
 pieces (NETIF_F_SG) only as long as the level is 2 or more. The driver waits for the last loan before it goes away.
+Any CPU may give a buffer back: each does it through its own port of the queue manager, as Intel's driver does.
 Reading "short_path" gives the level, the loans under way, all loans, and those refused by the limit.
 
 Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the real
@@ -39,7 +40,20 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	dma_addr_t pool_dma[GRX500_POOL_COUNT];
  	bool pool_mapped[GRX500_POOL_COUNT];
  	bool started;
-@@ -1803,6 +1809,10 @@ static void grx500_rx_csum(struct grx500_datapath *dp, struct sk_buff *skb,
+@@ -1323,6 +1329,12 @@ static int __maybe_unused grx500_cbm_cpu_return(struct grx500_datapath *dp,
+ 	return 0;
+ }
+ 
++/* Several CPUs may do it at once: each through its own port, as the vendor's cbm_buffer_free() */
++static void grx500_give_back(struct grx500_datapath *dp, phys_addr_t frame)
++{
++	grx500_cbm_cpu_return(dp, raw_smp_processor_id() % GRX500_CBM_CPU_PORTS, frame);
++}
++
+ static void __maybe_unused grx500_cbm_prepare_cpu_ports(struct grx500_datapath *dp)
+ {
+ 	u32 cpu;
+@@ -1803,6 +1815,10 @@ static void grx500_rx_csum(struct grx500_datapath *dp, struct sk_buff *skb,
  			 pmac, dw0, dw1);
  }
  
@@ -50,7 +64,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  static bool rx_prefetch;
  module_param(rx_prefetch, bool, 0644);
  MODULE_PARM_DESC(rx_prefetch, "Prefetch received frames while copying them (default: off)");
-@@ -1836,7 +1846,8 @@ static void grx500_rx_copy(struct sk_buff *skb, const u8 *src, u32 len)
+@@ -1836,7 +1852,8 @@ static void grx500_rx_copy(struct sk_buff *skb, const u8 *src, u32 len)
  enum grx500_short_path {
  	GRX500_PATH_USUAL,
  	GRX500_PATH_DIRECT,	/* received frames go straight to their port */
@@ -60,7 +74,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  };
  
  /*
-@@ -1877,22 +1888,108 @@ static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
+@@ -1877,22 +1894,108 @@ static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
  	return local;
  }
  
@@ -103,7 +117,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 +	if (!refcount_dec_and_test(&uarg->refcnt))
 +		return;
 +	grx500_loan_sync(dp, loan);
-+	grx500_cbm_cpu_return(dp, 0, grx500_loan_frame(dp, loan));
++	grx500_give_back(dp, grx500_loan_frame(dp, loan));
 +	/* Pairs with grx500_datapath_remove(), which stops the hardware after the last one */
 +	atomic_fetch_dec_release(&dp->lent);
 +}
@@ -174,7 +188,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  
  	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
  		ndev = grx500_dcdp_rx_netdev(dp, pmac);
-@@ -1901,13 +1998,18 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
+@@ -1901,13 +2004,18 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
  		ndev = port ? port->user : NULL;
  	}
  	if (!ndev)
@@ -198,7 +212,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
  
  	start = grx500_cost_start();
-@@ -1933,7 +2035,7 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
+@@ -1933,7 +2041,7 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
  		list_add_tail(&skb->list, passing);
  	}
  	grx500_cost_end(GRX500_COST_RX_STACK, start, 1);
@@ -207,7 +221,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  }
  
  static int grx500_poll(struct napi_struct *napi, int budget)
-@@ -1941,13 +2043,15 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+@@ -1941,13 +2049,15 @@ static int grx500_poll(struct napi_struct *napi, int budget)
  	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
  	void __iomem *ls = dp->base[GRX500_LS] +
  			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
@@ -224,7 +238,16 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  		phys_addr_t frame;
  		struct sk_buff *skb;
  		u32 dw0, dw1, ptr, flags, len, offset;
-@@ -1983,8 +2087,10 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+@@ -1970,7 +2080,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 					 ptr, flags, pool);
+ 			dp->rx_bad_descriptor++;
+ 			if (pool >= 0)
+-				grx500_cbm_cpu_return(dp, 0, frame);
++				grx500_give_back(dp, frame);
+ 			done++;
+ 			continue;
+ 		}
+@@ -1983,8 +2093,10 @@ static int grx500_poll(struct napi_struct *napi, int budget)
  		 * For DirectConnect WLAN exceptions (sppid 8/9 from DMA1-TX),
  		 * strip the 8-byte PMAC and deliver directly to the WLAN netdev.
  		 */
@@ -237,7 +260,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  			u8 sppid = data[2] >> 4;
  			struct net_device *wlan_ndev = NULL;
  			bool wlan = false;
-@@ -2051,12 +2157,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+@@ -2051,12 +2163,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
  				}
  			}
  		}
@@ -247,13 +270,14 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  		start = grx500_cost_start();
  		dma_sync_single_for_device(dp->dev, ptr & ~7u,
  					2048 - (ptr - frame), DMA_BIDIRECTIONAL);
- 		grx500_cbm_cpu_return(dp, 0, frame);
+-		grx500_cbm_cpu_return(dp, 0, frame);
++		grx500_give_back(dp, frame);
  		grx500_cost_end(GRX500_COST_RX_RETURN, start, 1);
 -		done++;
  	}
  	if (!list_empty(&passing)) {
  		/* One layer after the other for all of them: kinder to the instruction cache */
-@@ -2090,10 +2198,6 @@ static void grx500_tx_wake_timer_cb(struct timer_list *t)
+@@ -2090,10 +2204,6 @@ static void grx500_tx_wake_timer_cb(struct timer_list *t)
  		netif_wake_queue(dp->ndev);
  }
  
@@ -264,7 +288,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  /*
   * Only the bytes written since the buffer was taken can be in the cache: the receive
   * path writes back and invalidates the rest before it returns a buffer.
-@@ -3505,12 +3609,98 @@ static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
+@@ -3505,12 +3615,98 @@ static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
  }
  static DEVICE_ATTR_RW(queues);
  
@@ -364,7 +388,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  }
  
  static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
-@@ -3523,10 +3713,8 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
+@@ -3523,10 +3719,8 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
  	ret = kstrtouint(buf, 0, &level);
  	if (ret)
  		return ret;
@@ -377,7 +401,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  }
  static DEVICE_ATTR_RW(short_path);
  
-@@ -4205,6 +4393,8 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+@@ -4205,6 +4399,8 @@ static void grx500_datapath_remove(struct platform_device *pdev)
  	struct hlist_node *tmp;
  	int bkt, i;
  
@@ -386,7 +410,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
  		if (dp->dcdp_ports[i].active)
  			grx500_dcdp_unregister_radio(&dp->dcdp_ports[i]);
-@@ -4227,6 +4417,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+@@ -4227,6 +4423,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
  	grx500_pae_destroy(dp->pae);
  	netif_napi_del(&dp->napi);
  	free_netdev(dp->ndev);

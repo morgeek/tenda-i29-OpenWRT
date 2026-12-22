@@ -142,7 +142,7 @@ static void hw_write(u32 val, volatile void __iomem *addr)
 		tx_desc[(off - GRX500_EQM_CPU_DESC) / 4] = val;
 		if (off == GRX500_EQM_CPU_DESC + 12)
 			hw_send();
-	} else if (block(addr, GRX500_DQM) == GRX500_DQM_CPU_PTR_RTN) {
+	} else if (block(addr, GRX500_DQM) == GRX500_DQM_CPU_PTR_RTN + raw_smp_processor_id() * GRX500_CBM_CPU_PORT_STRIDE) {
 		hw_free(val);
 	} else {
 		*(volatile u32 *)addr = val;

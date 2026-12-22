@@ -95,7 +95,7 @@ static DEFINE_SPINLOCK(sim_lock);
 #define RING 64
 static u32 ls_ring[RING][4], ls_head, ls_tail;
 static struct sk_buff *got;
-static u32 tx_desc[4], tx_count, returns;
+static u32 tx_desc[4], tx_count, returns, wrong_port;
 static size_t sync_size;
 static phys_addr_t sync_addr;
 static const u8 *pf_start, *pf_end;
@@ -225,8 +225,9 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 	u32 off, n = val & 0xff;
 
 	*(volatile u32 *)addr = val;
-	if (in_block(addr, GRX500_DQM, &off) && off == GRX500_DQM_CPU_PTR_RTN) {
+	if (in_block(addr, GRX500_DQM, &off) && off % GRX500_CBM_CPU_PORT_STRIDE == GRX500_DQM_CPU_PTR_RTN % GRX500_CBM_CPU_PORT_STRIDE) {
 		returns++;
+		wrong_port += off != GRX500_DQM_CPU_PTR_RTN + raw_smp_processor_id() * GRX500_CBM_CPU_PORT_STRIDE;
 		sim_free(val);
 	}
 	if (in_block(addr, GRX500_EQM, &off) && off >= GRX500_EQM_CPU_DESC && off < GRX500_EQM_CPU_DESC + 16) {
@@ -804,7 +805,7 @@ static int sim_probe(struct platform_device *pdev)
 	TIMED(test_queues(f, page));
 	TIMED(test_pools_and_detour());
 	TIMED(test_short_path(page));
-	CHECK(n_free == FRAMES);
+	CHECK(n_free == FRAMES && !wrong_port);
 	kfree(f);
 	free_page((unsigned long)page);
 	for (i = 0; i < QUEUES; i++)

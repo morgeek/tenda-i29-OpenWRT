@@ -87,7 +87,7 @@ Patches `0008` to `0012` (T99). One file, `short_path`, holds the level. Each le
 What only the i29 can tell:
 
 - whether the hardware takes back and reuses a buffer that the CPU did not fill;
-- whether several CPUs may give buffers back at the same moment (one register write here; Intel's driver uses one register per CPU);
+- whether buffers come back well through the queue manager's other three CPU ports: each CPU uses its own, as in Intel's driver, but the i29 has only used the first one so far;
 - whether Linux cleans each received frame out of the caches a second time, as it does on processors with the MAAR feature. `dmesg | grep MAAR` tells, today. If so, a part of the gain is lost.
 
 **Checked in simulation.** Every frame is compared with the original when it leaves. The traffic runs under KASAN with buffers that nobody may touch once they are given back, with two processors

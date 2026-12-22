@@ -20,7 +20,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	dma_addr_t pool_dma[GRX500_POOL_COUNT];
  	bool pool_mapped[GRX500_POOL_COUNT];
  	bool started;
-@@ -3672,12 +3673,27 @@ static void grx500_set_sg(struct net_device *ndev, bool on)
+@@ -3678,12 +3679,27 @@ static void grx500_set_sg(struct net_device *ndev, bool on)
  	netdev_update_features(ndev);
  }
  
@@ -49,7 +49,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	cpu_dp = dp->ndev->dsa_ptr;
  	grx500_set_sg(dp->ndev, on);
  	if (!cpu_dp)
-@@ -3687,6 +3703,16 @@ static void grx500_take_pieces(struct grx500_datapath *dp, bool on)
+@@ -3693,6 +3709,16 @@ static void grx500_take_pieces(struct grx500_datapath *dp, bool on)
  			grx500_set_sg(port->user, on);
  }
  
@@ -66,7 +66,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  /* The table of the loans. Only if every page of the pool has a struct page of its own. */
  static int grx500_loans_alloc(struct grx500_datapath *dp)
  {
-@@ -4439,6 +4465,9 @@ static int grx500_datapath_probe(struct platform_device *pdev)
+@@ -4445,6 +4471,9 @@ static int grx500_datapath_probe(struct platform_device *pdev)
  		goto err_register;
  
  	WRITE_ONCE(g_grx500_dp, dp);
@@ -76,7 +76,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	dev_info(&pdev->dev, "AX50 CPU conduit eth0 registered; shared CBM/TMU starts on open\n");
  	return 0;
  
-@@ -4458,6 +4487,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+@@ -4464,6 +4493,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
  	int bkt, i;
  
  	grx500_loans_stop(dp);
