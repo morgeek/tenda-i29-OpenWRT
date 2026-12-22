@@ -136,8 +136,9 @@ changes() {
 	echo "lan0 lan1" > $f; run hello 0 5
 	run flow 2 4 0; run flow 0 3 0; run flow 1 5 0; run flow 6 2 0
 	(while :; do cat $f; sleep 0.1; done > /seen) & see=$!
-	end=$(($(date +%s) + 30)); n=0
-	while [ $(date +%s) -lt $end ]; do
+	filled() { grep -c 'state=on .*written=[1-9]' /seen; }
+	begin=$(date +%s); n=0	# 30 s, or longer on a busy computer
+	while t=$(($(date +%s) - begin)); [ $t -lt 30 ] || { [ $t -lt 150 ] && [ "$(filled)" -le 20 ]; }; do
 		n=$((n + 1)); sleep 0.$((n % 3 + 1))
 		case $((n % 9)) in
 		0) ip link set phy0-ap1 master br-guest; ip link set phy0-ap1 up; sleep 0.1; ip link set phy0-ap1 down;;
@@ -153,7 +154,7 @@ changes() {
 	done
 	kill $see
 	run count; got "hw=[1-9][0-9]* .*breach=0 late=0" "$n changes, no frame where the bridge forbids it: $(cat $p/result)"
-	on=$(grep -c 'state=on .*written=[1-9]' /seen)
+	on=$(filled)
 	if [ $on -gt 20 ]; then ok "filled $on times of $(grep -c state= /seen)"; else bad "filled $on times only: nothing tested"; fi
 }
 

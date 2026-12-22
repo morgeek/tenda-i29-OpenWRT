@@ -4,6 +4,7 @@
 # Usage, in that container:  run.sh PORT_CHECKOUT      (the port with every patch of ../ applied)
 set -eu
 grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: rebuild the image of mock/Dockerfile"; exit 1; }
+grep -q "^CONFIG_BUG=y" /linux/.config || echo "note: no CONFIG_BUG in this test kernel, its WARN_ON say nothing"
 here=$(cd "$(dirname "$0")" && pwd)
 begin=$(date +%s)
 files=$1/target/linux/lantiq/files
@@ -12,7 +13,8 @@ cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
 cp -R "$files/include/linux" "$m/include/"
 cp "$files/arch/mips/include/asm/mach-lantiq/grx500/lantiq_dmax.h" "$m/include/"
-# The functions of the other modules that this test never calls: refused with an error, and said so
+# The functions of the other modules that this test never calls: refused with an error, and said so. Three of them only
+# read registers for the file "status", which the procedure prints: refused too, without a word.
 : > "$m/stubs.h"
 printf 'obj-m := grx500_datapath.o\nccflags-y := -I$(src)/include -Wno-uninitialized -Wno-unused-variable -Wno-unused-function -Wno-missing-prototypes -Wno-missing-declarations -Wno-discarded-qualifiers\n' > "$m/Makefile"
 make -s -C /linux M="$m" KBUILD_MODPOST_WARN=1 modules > "$m/first.log" 2>&1 || { cat "$m/first.log"; exit 1; }
@@ -21,6 +23,7 @@ nm /linux/vmlinux | awk '{print $3}' > "$m/kernel"
 python3 - "$m" <<'PY'
 import re, sys, glob
 m = sys.argv[1]
+quiet = "grx500_umt_debug_info", "grx500_umt_sw_debug", "ltq_dma_chan_get_debug"
 names = set(open(m + "/undefined").read().split()) - set(open(m + "/kernel").read().split())
 heads = "\n".join(open(f).read() for f in glob.glob(m + "/include/**/*.h", recursive=True) + ["/linux/include/net/dsa.h"])
 heads = re.sub(r"/\*.*?\*/", "", heads, flags=re.S)
@@ -33,7 +36,8 @@ with open(m + "/stubs.h", "w") as out:
         body = "" if ret == "void" else "return ERR_PTR(-ENODEV);" if "*" in ret else "return (%s)-ENODEV;" % ret
         args = [a if re.search(r"[\w\]]\s*$", a) and len(a.split()) > 1 and a.split()[-1] not in ("int", "u32", "bool") else a + " a%d" % i
                 for i, a in enumerate(d.group(2).split(","))] if d.group(2).strip() != "void" else ["void"]
-        out.write("%s %s(%s) { WARN_ONCE(1, \"%s\"); %s }\n" % (ret, n, ",".join(args), n, body))
+        warn = "" if n in quiet else "WARN_ONCE(1, \"%s\"); " % n
+        out.write("%s %s(%s) { %s%s }\n" % (ret, n, ",".join(args), warn, body))
 PY
 make -s -C /linux M="$m" modules
 
@@ -76,7 +80,8 @@ cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/datapath.gz
 [ -w /dev/kvm ] && accel="-accel kvm" || accel=	# much faster: docker run --device /dev/kvm
 vm() {
-	timeout 300 qemu-system-x86_64 $accel -cpu max -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
+	# la57=off: see ../../offload/test/follow.sh
+	timeout 300 qemu-system-x86_64 $accel -cpu max,la57=off -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
 		-initrd /tmp/datapath.gz -append "console=ttyS0 panic=-1 oops=panic quiet pty.legacy_count=0 part=$1" 2>&1 | tr -d '\r' > "/tmp/datapath.$1"
 }
 echo "built in $(($(date +%s) - begin)) s"
