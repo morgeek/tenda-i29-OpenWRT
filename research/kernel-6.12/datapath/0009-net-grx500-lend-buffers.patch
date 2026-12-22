@@ -288,7 +288,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  /*
   * Only the bytes written since the buffer was taken can be in the cache: the receive
   * path writes back and invalidates the rest before it returns a buffer.
-@@ -3505,12 +3615,98 @@ static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
+@@ -3505,12 +3615,94 @@ static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
  }
  static DEVICE_ATTR_RW(queues);
  
@@ -346,30 +346,26 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
 +
 +static int grx500_set_short_path(struct grx500_datapath *dp, unsigned int level)
 +{
-+	int ret = 0;
++	int ret;
 +
-+	if (level > GRX500_PATH_LAST)
-+		return -EINVAL;
-+	rtnl_lock();
-+	if (dp != g_grx500_dp || dp->leaving)
-+		ret = -ENODEV;
-+	else if (level >= GRX500_PATH_LEND)
++	ASSERT_RTNL();
++	if (level >= GRX500_PATH_LEND) {
 +		ret = grx500_loans_alloc(dp);
-+	if (!ret) {
-+		grx500_take_pieces(dp, level >= GRX500_PATH_LEND);
-+		/* Pairs with grx500_poll() */
-+		smp_store_release(&dp->short_path, level);
++		if (ret)
++			return ret;
 +	}
-+	rtnl_unlock();
-+	return ret;
++	grx500_take_pieces(dp, level >= GRX500_PATH_LEND);
++	/* Pairs with grx500_poll() */
++	smp_store_release(&dp->short_path, level);
++	return 0;
 +}
 +
 +/* For good: no more loans, then wait for the last one. The stack may still hold some. */
 +static void grx500_loans_stop(struct grx500_datapath *dp)
 +{
-+	grx500_set_short_path(dp, GRX500_PATH_USUAL);
 +	rtnl_lock();
-+	dp->leaving = true;
++	dp->leaving = true;	/* short_path_store() refuses from now on */
++	grx500_set_short_path(dp, GRX500_PATH_USUAL);
 +	rtnl_unlock();
 +	synchronize_net();
 +	while (atomic_read_acquire(&dp->lent))
@@ -388,20 +384,21 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  }
  
  static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
-@@ -3523,10 +3719,8 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
- 	ret = kstrtouint(buf, 0, &level);
- 	if (ret)
+@@ -3525,8 +3717,11 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
  		return ret;
--	if (level > GRX500_PATH_LAST)
--		return -EINVAL;
+ 	if (level > GRX500_PATH_LAST)
+ 		return -EINVAL;
 -	WRITE_ONCE(dp->short_path, level);
 -	return count;
-+	ret = grx500_set_short_path(dp, level);
++	rtnl_lock();
++	ret = dp == g_grx500_dp && !dp->leaving ?
++	      grx500_set_short_path(dp, level) : -ENODEV;
++	rtnl_unlock();
 +	return ret ? ret : count;
  }
  static DEVICE_ATTR_RW(short_path);
  
-@@ -4205,6 +4399,8 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+@@ -4205,6 +4400,8 @@ static void grx500_datapath_remove(struct platform_device *pdev)
  	struct hlist_node *tmp;
  	int bkt, i;
  
@@ -410,7 +407,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
  		if (dp->dcdp_ports[i].active)
  			grx500_dcdp_unregister_radio(&dp->dcdp_ports[i]);
-@@ -4227,6 +4423,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+@@ -4227,6 +4424,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
  	grx500_pae_destroy(dp->pae);
  	netif_napi_del(&dp->napi);
  	free_netdev(dp->ndev);

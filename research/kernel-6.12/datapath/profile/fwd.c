@@ -330,7 +330,10 @@ static int run_set(const char *val, const struct kernel_param *kp)
 		dev_add_pack(&tap_type);
 	if (strstr(val, "peek") && nf_register_net_hook(&init_net, &peek_ops))
 		return -EINVAL;
-	if (grx500_set_short_path(dp, path))
+	rtnl_lock();
+	i = grx500_set_short_path(dp, path);
+	rtnl_unlock();
+	if (i)
 		return -EINVAL;
 	COUNT_START();		/* the caches fill up, and the plugin wakes up */
 	msleep(20);		/* it sees the accesses of code translated after that */

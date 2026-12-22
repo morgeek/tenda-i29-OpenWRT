@@ -121,7 +121,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
  
  	stats_flags = u64_stats_update_begin_irqsave(&dp->tx_syncp);
-@@ -3704,9 +3757,10 @@ static ssize_t short_path_show(struct device *dev,
+@@ -3700,9 +3753,10 @@ static ssize_t short_path_show(struct device *dev,
  {
  	struct grx500_datapath *dp = dev_get_drvdata(dev);
  
@@ -135,7 +135,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  }
  
  static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
-@@ -4152,6 +4206,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4153,6 +4207,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  	unsigned long irqflags;
  	phys_addr_t frame;
  	u32 addr, len, start, alloc_ptr = 0;
@@ -143,7 +143,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	u8 *data;
  	int ret;
  
-@@ -4165,6 +4220,11 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4166,6 +4221,11 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  	}
  
  	start = grx500_cost_start();
@@ -155,7 +155,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	spin_lock_irqsave(&dp->tx_lock, irqflags);
  	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
  	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
-@@ -4190,6 +4250,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4191,6 +4251,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  	start = grx500_cost_start();
  	grx500_tx_sync(dp, frame, len);
  
@@ -163,7 +163,7 @@ Not on the i29: neither the gain nor the behaviour of the real hardware is confi
  	desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
  	spin_lock_irqsave(&dp->tx_lock, irqflags);
  	{
-@@ -4204,7 +4265,10 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+@@ -4205,7 +4266,10 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
  		wmb();
  		__raw_writel(dw3, desc + 12);
  	}
