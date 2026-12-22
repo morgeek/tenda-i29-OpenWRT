@@ -17,6 +17,7 @@
 # and never commit it. /tmp is RAM: the copy on your PC is the only one that survives a reboot.
 # `restore` writes only what differs, so an untouched SSH server stays untouched, and it can be
 # run again if it was interrupted.
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 #
 # Every removal below uses ${var:?}: an empty variable stops the script instead of aiming at "/".
 

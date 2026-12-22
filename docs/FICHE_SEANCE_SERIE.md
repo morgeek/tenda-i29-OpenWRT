@@ -111,8 +111,8 @@ Deuxième démarrage, avec le Wi-Fi : mêmes étapes avec le fichier Wi-Fi en pl
 # bootm 0x84000000
 ```
 
-Puis : `dmesg | grep -i -E 'initramfs|initrd|wave600'`, `iw dev`. Le pilote n'a jamais tourné sur cette puce : qu'il
-charge son firmware est déjà un résultat.
+Puis : `dmesg | grep -i -E 'initramfs|initrd|wave600'`, `iw dev`. Le pilote tourne sur l'i29 de test
+depuis le 20 décembre : les deux réseaux Wi-Fi doivent démarrer. Sur un autre i29, vérifier d'abord qu'il charge son firmware.
 
 Pour finir : couper le courant, retirer l'adaptateur du Mac, vérifier que le système de Tenda revient.
 

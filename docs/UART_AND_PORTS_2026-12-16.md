@@ -42,13 +42,13 @@ If neither pad moves at boot, the serial output may be disconnected on the board
 | **LAN1** | `eth0_4` | L, port 5 / PHY 5 | **the only port brought up** |
 
 - **Seen live:** the maintainer's i29 has always had a single cable, on LAN0/PoE (switch → PoE injector → LAN0). With that cable alone, `eth1` has the link and `eth0_4` has none.
-- **By elimination:** `eth0_4` is therefore LAN1. The maintainer confirms this mapping, and that LAN0 and LAN1 are the names printed on the case. Nobody has seen a link on LAN1 yet.
+- **By elimination:** `eth0_4` is therefore LAN1. The maintainer confirms this mapping, and that LAN0 and LAN1 are the names printed on the case. Nobody had seen a link on LAN1 on that day; seen at 1 Gb/s on 2026-12-18 ([`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md), part A).
 
-**What it changes:** the recovery listener and the TFTP of U-Boot should answer on **LAN1**, not on the PoE socket. This makes the handshake test easier: LAN0 stays on the injector for power, and a plain cable goes from the PC to LAN1. No DC adapter and no injector data path are needed. U-Boot using only the L switch still rests on static analysis and emulation.
+**What it changes:** the recovery listener and the TFTP of U-Boot should answer on **LAN1**, not on the PoE socket. This makes the handshake test easier: LAN0 stays on the injector for power, and a plain cable goes from the PC to LAN1. No DC adapter and no injector data path are needed. U-Boot using only the L switch rested on static analysis and emulation; it answered on LAN1 on the board on 2026-12-18 (same page, part C).
 
 The documents and the comments of the probe tools are corrected in the same change. Files under `docs/raw/` are kept as they were recorded.
 
-**Left to the lead, `research/kernel-6.12/`:** the device tree and its README still call port 5 "PoE-in". The 6.12 image names port 1 `wan` and port 5 `lan`. On an i29 wired as usual, the only cable is then on `wan`, where OpenWrt's default firewall refuses SSH. Either swap the roles, or connect to LAN1 for the first boot.
+**Done since, `research/kernel-6.12/`:** the 6.12 device tree names the sockets `lan0` (port 1, LAN0/PoE) and `lan1` (port 5, LAN1), and the installed image has both in `br-lan`, with no `wan` ([`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md)). The first draft had named them `wan` and `lan`, which would have refused SSH on the only cable of an i29 wired as usual.
 
 ## 3. The SYSTEM LED blinks after every boot
 

@@ -15,7 +15,7 @@ Do not treat historical test figures as guarantees. Every result must identify f
 
 ## 2. Baseline and known work
 
-The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `fix/audit-p0` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-22.
+The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `fix/audit-p0` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-29.
 
 ### Wi-Fi / WAV600
 
@@ -26,16 +26,18 @@ The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one a
 
 ### Ethernet / datapath
 
-A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.206 versus 44.7 Mbps on Linux 6.12.112 (approximately 49% lower). *(checked 2026-12-21: both figures come from `dd | nc` of 128 MiB sent by the router itself over LAN1, not iperf3 and not traffic through the switch; moving IRQ 47 and RPS changed nothing. It measures the router's own sending path.)* Reproduce this under controlled, identical conditions, with iperf3. Investigate GRX350, GSWIP, DCDP, CBM/DQM, TMU, DMA, IRQ affinity/coalescing and hardware/software offload. Linux 4.9 figures are a diagnostic reference, not a development target.
+A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.206 versus 44.7 Mbps on Linux 6.12.112 (approximately 49% lower). *(checked 2026-12-21: both figures come from `dd | nc` of 128 MiB sent by the router itself over LAN1, not iperf3 and not traffic through the switch; moving IRQ 47 and RPS changed nothing. It measures the router's own sending path. Checked 2026-12-22: one sending process is the limit there. Traffic that crosses the router through LAN1 reaches 293-362 Mb/s down and 323-358 up, limited by `cpu0`, HW_FINDINGS §26 and §29.1.)* Reproduce this under controlled, identical conditions, with iperf3. Investigate GRX350, GSWIP, DCDP, CBM/DQM, TMU, DMA, IRQ affinity/coalescing and hardware/software offload. Linux 4.9 figures are a diagnostic reference, not a development target.
 
 ### Recovery and feature parity
 
 - Anti-brick recovery after three failed boots, with rescue access at 192.168.2.1. *(checked 2026-12-21: written in `research/kernel-6.12/antibrick/` from 2026-12-17; PR #63 only documented it. Validated on hardware on 2026-12-20: three failed boots started the rescue system, which restored the main system with `i29-flash`, HW_FINDINGS §20.)*
-- PR #59 added iperf3, `tc-tiny`, CAKE/PIE, `fw-upload` and the minified `/pro/`. *(checked 2026-12-21: i29-acme was deferred in the same PR, until its mbedtls 3.6 port. The image installed on the router predates PR #59.)*
+- PR #59 added iperf3, `tc-tiny`, CAKE/PIE, `fw-upload` and the minified `/pro/`. *(checked 2026-12-21: i29-acme was deferred in the same PR, until its mbedtls 3.6 port. On the router since image `c234dd0`, 2026-12-22.)*
 - Earlier RPC parity tracking reported 85/92 checks *(on RAM image `1339c04`, before PRs #59-#64)*. Re-run and publish a current inventory, including RPC, EIP-97 and required network packages.
 - A previous First Flash Gate report was 10/13 validations. Recalculate from current tests; do not carry the old count forward as current status. *(checked 2026-12-21: 10/13 in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md); the installation itself was made at 9/13. Those 13 conditions are for installing, not this release gate.)*
 
 ### Open board issues and fixes awaiting validation *(state checked 2026-12-21)*
+
+*(Checked 2026-12-22: this list is the state of 2026-12-21. Since then, on the router with image `c234dd0`: group frames reach Wi-Fi clients (`0012`), `reboot` after a recovery and the WPA3 setting are fixed, and the assert 244 has a cause read in the firmware, with a fix that is only simulated. Current state: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects).)*
 
 - Broadcast and multicast still fail on the installed image in `dc_mode0` (ARP, mDNS, printing), both bands. Patch `0010` fixes DirectConnect group-frame encoding in code; local fake-firmware scenarios and Wave600 mock CI #17 pass, but the patch has not been tested on the board.
 - Intermittent firmware asserts `APP_FATAL core=0 line=244`, each recovered in about 4 s.

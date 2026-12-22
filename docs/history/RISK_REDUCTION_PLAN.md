@@ -61,7 +61,7 @@ sh /tmp/pro/tools/ram_trial.sh revert               # or reboot
 |---|---|---|---|---|
 | 1 `checks` | Read-only: kernel, free RAM, bind self-test in `/tmp`, `overlay_guard.sh check`, `verify_on_device.sh --no-probe`, failsafe facts, plans of blocks 2, 3 and 5 | — | The report | — |
 | 2 `ui` | `/www/pro` SPA, LuCI view and menu | — | `/pro/` loads (empty the cache: the service worker keeps old files) | off |
-| 3 `backend` | `rpcd/i29pro`, `cgi-bin`, init scripts, reset button, health guard, `i29acme` | `rpcd` | The PR #2 audit checklist of [T15](../AGENT_TASKBOARD.md#t15--hardware-validation--human), 2FA from a second browser | off |
+| 3 `backend` | `rpcd/i29pro`, `cgi-bin`, init scripts, reset button, health guard, `i29acme` | `rpcd` | The PR #2 audit checklist of [T15](HARDWARE_SESSION_T15.md), 2FA from a second browser | off |
 | 4 `i29prod` | C daemon from the CI artifact | `i29prod` | `ubus call i29prod …`, NDR counters, `status.json` | off |
 | 5 `webstack` | uhttpd, rpcd, LuCI and libraries of `packages/` (25.12 sources) | `rpcd`, `uhttpd` | LuCI login, `/pro/`, 2FA, `uclient-fetch https://letsencrypt.org/` | **300 s** |
 | 6 `libs` | `busybox` 1.37.0, `zlib` 1.3.2, `libnl` 3.12.0 from the CI artifacts | — | New shells, cron, DHCP; Wi-Fi only from a wired session | **300 s** |

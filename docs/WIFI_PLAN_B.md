@@ -1,6 +1,6 @@
 # Wi-Fi, the other road: MaxLinear's own driver on Linux 6.12
 
-> **Status 2026-12-21: plan B is ON HOLD. Plan A runs the i29's Wi-Fi.** Plan B (MaxLinear `mtlk` 7.2.300) builds for 6.12, passes on the simulated chip (CI), and on the real chip (2026-12-20) gets as far as PCIe `0x0910`, calibration, `PSD.bin` and `ProgModel`, creates `wlan0` and `wlan2`, then stops at `data_path_init` (message `0x0407`, firmware assert, res = -4) ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §19; [STABILITY_STATUS.md](STABILITY_STATUS.md) F10: BLOCKED, not needed while plan A works). Plan A (the port's `wave600_wifi` + our `gen6b` patches `0001`-`0009`) has run both bands with real clients since 2026-12-20 (HWF §20-§22). Take plan B up again only if plan A hits a wall that MaxLinear's complete driver would remove (several networks, channel change, radar).
+> **Status 2026-12-21: plan B is ON HOLD. Plan A runs the i29's Wi-Fi.** Plan B (MaxLinear `mtlk` 7.2.300) builds for 6.12, passes on the simulated chip (CI), and on the real chip (2026-12-20) gets as far as PCIe `0x0910`, calibration, `PSD.bin` and `ProgModel`, creates `wlan0` and `wlan2`, then stops at `data_path_init` (message `0x0407`, firmware assert, res = -4) ([HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §19; [STABILITY_STATUS.md](STABILITY_STATUS.md) F10: BLOCKED, not needed while plan A works). Plan A (the port's `wave600_wifi` + our `gen6b` patches, `0001`-`0014` on 2026-12-22) has run both bands with real clients since 2026-12-20 (HWF §20-§22). Take plan B up again only if plan A hits a wall that MaxLinear's complete driver would remove (several networks, channel change, radar).
 
 Task T39, 2026-12-17, by the lead. A study from public sources. **When written, nothing was compiled or run:** the sizes in sections 1-4 come from reading and counting, not from a build. The updates below and the dated notes in sections 4 and 5 give what happened since.
 
@@ -9,7 +9,7 @@ Task T39, 2026-12-17, by the lead. A study from public sources. **When written, 
 
 **Update 2026-12-18 (T41, by the lead): built, and run on a simulated chip.** The driver builds for our 6.12 kernel with a
 patch of about 500 lines ([`research/kernel-6.12/iwlwav/`](../research/kernel-6.12/iwlwav/README.md)); the Research CI built
-its modules until 2026-12-21 (removed from the CI then, maintainer's decision; `PLANS=A B sh iwlwav/vm/build.sh` still builds them). On a model of the i29's chip, inside the whole 6.12 OpenWrt system with 128 MB, it brings up 4 networks on both
+its modules until 2026-12-21 (removed from the CI then, maintainer's decision; `sh iwlwav/vm/build.sh`, without `PLANS`, still builds both plans). On a model of the i29's chip, inside the whole 6.12 OpenWrt system with 128 MB, it brings up 4 networks on both
 bands and a simulated client joins each one with WPA2 ([results](history/WIFI_DRIVERS_VM_2026-12-18.md)). The maintainer accepted
 MaxLinear's firmware licence on 2026-12-17: the matching version is `wlan_7.2.300@r1044+a+233+a+37`, to be put in an add-on
 archive on the Mac by `tools/i29_wifi_fw.py --maxlinear`. Its first test on the i29 was a start from RAM on 2026-12-20.

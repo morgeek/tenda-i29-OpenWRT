@@ -7,7 +7,7 @@ Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`
 | File | What |
 |---|---|
 | `0001-linux-6.12-grx500.patch` | On `github.com/maxlinear/iwlwav-dev` at `fca8470`: Linux 6.12, the GRX500 (registers without swapping, no `GFP_DMA`), `rx_buffers` parameter, `defconfig-i29` |
-| `build.sh` | Builds `compat`, `cfg80211`, `mac80211`, `mtlkroot`, `mtlk` against a built port. Needs `CONFIG_CRYPTO_CMAC` in the kernel (`kmod-crypto-cmac`). Run by the Research CI, which puts the modules in its artifact, folder `wifi-plan-b/` |
+| `build.sh` | Builds `compat`, `cfg80211`, `mac80211`, `mtlkroot`, `mtlk` against a built port. Needs `CONFIG_CRYPTO_CMAC` in the kernel (`kmod-crypto-cmac`). By hand since 2026-12-21: the Research CI no longer builds them |
 | `firmware-maxlinear.sha256` | The four firmware files that go with this driver. Names and checksums only |
 | `vm/wave600b.c` | A WAV600 B0 for QEMU 8.2: registers, firmware stand-in, simulated client. Both firmware interfaces (`WAVE_FW=i29` for `wave600_wifi`) |
 | `vm/gen_msgs.py` | Message names and numbers of both generations, for `wave600b.c` |

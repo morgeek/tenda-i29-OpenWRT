@@ -18,9 +18,9 @@ read only. **Nothing here was run on the i29, and no driver change was made.** D
 
 | Our defect | Elsewhere | What it means for us |
 |---|---|---|
-| D2: `APP_FATAL` 244 / 2 / 34 | **No other report found.** The AX50 has firmware asserts with other codes ([issue 15](https://github.com/mordesku/openwrt-tp-link-ax50/issues/15)). mordesku and Nexelia hard-code `is_continuous_interferer_detection_needed = 1` like us, and contain no message that sets its threshold; the vendor driver has one | Turning the detection off remains an untested experiment. Decoding and tests: `WIFI_APP_FATAL_ANALYSIS.md` ([PR 67](https://github.com/morgeek/tenda-i29-OpenWRT/pull/67)) |
-| D3: `reboot` hangs | grische's [`intel_grx500_wdt.c`](https://github.com/grische/linux/blob/intel-mips-xrx500-v6.18/drivers/watchdog/intel_grx500_wdt.c) also leaves the watchdog armed on reboot; its comment says procd's graceful reboot is known not to reach the syscall on that platform | Supports the choice made in `d60fe62`. Does not replace the test on the i29 (R4) |
-| D1: broadcast and multicast | No report found. In their DirectConnect path mordesku and Nexelia still send group frames as `(vap << 8) \| 0xff`, the encoding that `0010` replaces | Nothing to take over. Whether the AX50's `gen6` firmware has the same fault is unknown |
+| D2: `APP_FATAL` 244 / 2 / 34 | **No other report found.** The AX50 has firmware asserts with other codes ([issue 15](https://github.com/mordesku/openwrt-tp-link-ax50/issues/15)). mordesku and Nexelia hard-code `is_continuous_interferer_detection_needed = 1` like us, and contain no message that sets its threshold; the vendor driver has one | On the i29, no assert with the detection off (4 h 37, 2026-12-22). Cause read since in the firmware: the missing hidden master VAP (`0019` with `0020`). Decoding and tests: `WIFI_APP_FATAL_ANALYSIS.md` ([PR 67](https://github.com/morgeek/tenda-i29-OpenWRT/pull/67)) |
+| D3: `reboot` hangs | grische's [`intel_grx500_wdt.c`](https://github.com/grische/linux/blob/intel-mips-xrx500-v6.18/drivers/watchdog/intel_grx500_wdt.c) also leaves the watchdog armed on reboot; its comment says procd's graceful reboot is known not to reach the syscall on that platform | Supports the choice made in `d60fe62`, checked twice on the i29 since (R4) |
+| D1: broadcast and multicast | No report found. In their DirectConnect path mordesku and Nexelia still send group frames as `(vap << 8) \| 0xff`, the encoding that `0010` replaces | Nothing to take over. On the i29 the correction that works is `0012`, one copy per client; `0010` alone was not enough. Whether the AX50's `gen6` firmware has the same fault is unknown |
 | D5: LAN1 44.7 Mb/s when the router sends | Nexelia measured [263 to 291 Mb/s](https://github.com/nexelia/NexeliaWRT/blob/experimental/ax50-linux-7.3/docs/nexelia/WIFI-PERFORMANCE-20261209.md) (TCP, 8 s, router as an endpoint). Other board, kernel and tool. mordesku's Ethernet driver clears `SG`, `HW_CSUM` and `TSO` | Our `dd \| nc` figure may be limited by the test: measure with iperf3 (R10) before looking for a driver fault |
 
 ## Upstream fixes since our base
@@ -36,8 +36,8 @@ hunks (143 for `0002`; mordesku now has its own multi-VAP code). All twelve appl
 Taking `83b3300` alone onto our base with the twelve patches is much smaller: two hunks are rejected
 (`wave600_dma.c`, near lines 1856 and 1890).
 
-**State (2026-12-21):** the receive-buffer half of `83b3300` is ported as patch `0013` in #69 (draft; fake firmware only,
-not on the i29). `c5be1b3` and the WAN half are not ported. Still to do on the i29 for `0013`: a numbered UDP stream from a Wi-Fi client to a wired host, counting missing, duplicated and altered packets before and after.
+**State (2026-12-22):** the receive-buffer half of `83b3300` is patch `0013` (#69), on the i29 since image `c234dd0`; its first version broke the
+recovery, the corrected one works (HW_FINDINGS §27, §28). `c5be1b3` and the WAN half are not ported. Still to do on the i29 for `0013`: a numbered UDP stream from a Wi-Fi client to a wired host, counting missing, duplicated and altered packets before and after.
 
 ## Limits
 
