@@ -539,3 +539,18 @@ without this flag. `dma_chan_reset()` has already programmed the descriptors aga
 - **Not tested:** phone speed after the installation (5 GHz upload was 15.8 Mb/s before), numbered UDP Wi-Fi to wired, MQTT removal messages at the broker, IPv6, DHCP renewal, printing, SSDP, `reboot` after a recovery (`d60fe62`), restoring the old system from rescue.
 - RPS is still set by hand and lost at each restart: it needs a place in the image.
 
+## 28. Image `c234dd0`: the Wi-Fi recovery works again, RPS is permanent, `reboot` after a recovery works (2026-12-22, 07:45 to 08:10 local)
+
+**Installed:** `tenda_i29-guard` sysupgrade image of [run 50958124060](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50958124060) (branch `agent/T75-trial-4-2026-12-22`, all checks green),
+6,357,263 bytes, SHA-256 `190f610a82b6e712...`, same method as §27. Boot confirmed by the guard, settings kept, nine Wi-Fi firmware files right, clients on both bands, `/pro/` 200, MQTT connected.
+`349a500` had run 4 h 37 with the detection off and no firmware crash in its kernel log.
+
+- **`0013` corrected (PR 69).** Detection on, two crashes 244/2/34, at uptime `315.39` and `523.21 s`: recoveries complete in 4.0 and 5.4 s, no `DCDP reset ... failed`, no `WARNING`. 6 to 7 of 12 clients answered after them
+  (4 to 5 before). Four ping flows across the first crash, 2 per second: 2.1 to 5.7 % lost, the crash included. D8 is fixed.
+- **RPS (PR 77).** `eth0`, `lan0`, `lan1` = `0`, `e`, `e` after the start, after `/etc/init.d/network reload`, after a firewall reload, and after a second start. Nothing set by hand.
+  Internet over LAN1: 291 / 285, 270 / 300 and, after the reloads, 263 / 297 Mb/s down / up. Below the best of §27 (336 / 319): the internet line is part of this measure, so no conclusion from the difference.
+- **R4, `d60fe62`.** Plain `reboot` after two recoveries: SSH back in 120 s, no power cut. The next start says the watchdog did not cause the reset, so the restart itself worked this time; the fallback was not exercised.
+- **Detection off again** (`/etc/modules.d/60-wave600-wifi`: `wave600_wifi interferer_detect=0`, by hand, lost at the next `sysupgrade`): no crash in the first 6 min.
+- **Pings LAN1 to four 2.4 GHz clients**, 8 x 1,500, detection off: 0.5 to 4.3 % lost, 0 duplicates, no altered payload.
+- **Still not tested:** phone speed (5 GHz upload was 15.8 Mb/s in §26.1), numbered UDP Wi-Fi to wired, MQTT removal messages at the broker, IPv6, DHCP renewal, printing, SSDP, each function of `/pro/`, long run on this image.
+
