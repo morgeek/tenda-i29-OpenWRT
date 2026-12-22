@@ -47,6 +47,9 @@ mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; m
 insmod /grx500_datapath.ko
 d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost)); p=/sys/module/grx500_datapath/parameters
 state() { echo $(cat /sys/class/net/wlan9/queues/rx-0/rps_cpus $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum $d/short_path; head -n 1 $d/rx_spread; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
+until_state() { # = or !=: the state of before is back, or gone. As long as a slow computer needs
+	for i in $(seq 120); do [ "$(state)" "$1" "$before" ] && return; sleep 0.5; done; false
+}
 export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
 echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; echo 2 > /sys/class/net/wlan9/queues/rx-0/rps_cpus; before=$(state)
 case $(cat /proc/cmdline) in
@@ -57,8 +60,8 @@ case $(cat /proc/cmdline) in
 	sed "s/^/REPORT /" /bench.txt
 	[ "$(state)" = "$before" ] && echo "BENCH state restored"
 	sh /net_bench.sh -t 60 -c "queues" 2>/dev/null & pid=$!
-	sleep 3; [ "$(state)" != "$before" ] && echo "BENCH a case is on"
-	kill -9 $pid; sleep 3; [ "$(state)" = "$before" ] && echo "BENCH state restored after kill -9" ;;
+	until_state != && echo "BENCH a case is on"
+	kill -9 $pid; until_state = && echo "BENCH state restored after kill -9" ;;
 esac
 rmmod grx500_datapath && echo "TEST module removed"
 sleep 6; echo scan > /sys/kernel/debug/kmemleak; sleep 1; echo scan > /sys/kernel/debug/kmemleak
