@@ -18,10 +18,12 @@
  *            prefetch                              frames the switch has not read yet, see dc_prefetch()
  *            port                                  state of the switch port and its DMA1-TX channel
  *            crash                                 firmware crash and recovery
+ *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   boot_ms    time it takes to start again after a crash
  *   waiting    1 while a request that is not the recovery's waits for its answer (read only)
  *   fail_wmm   refuse the next n SET_WMM_PARAMETERS
+ *   fail_boot  the next n restarts of the firmware fail
  */
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -62,12 +64,13 @@ static struct dentry *mdir;
 static DEFINE_MUTEX(mock_lock);
 static DEFINE_SPINLOCK(mlog_lock);
 static char *mlog;
-static size_t mlog_len;
+static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, boot_ms, fail_wmm;
+static u32 answer_ms, boot_ms, fail_wmm, fail_boot;
 static u32 waiting;		/* 1: a request of cfg80211 waits for its answer */
 static bool fw_dead;		/* between a crash and the end of the restart */
+static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
 
 /*
  * State of a VAP in the i29's firmware 6.1.1.72 (upper processor, read on 2026-12-22). A request in the wrong state is
@@ -368,7 +371,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 static int fw_wait_answer(struct wave600_dev *wdev, u16 id, unsigned long timeout_ms)
 {
 	struct wave600_ipc_cmd *cmd = NULL;
-	bool ours = current_work() == &wdev->recovery_work, dead, done;
+	bool ours = current == READ_ONCE(wdev->recovery_task), dead, done;
 	int i, ret;
 
 	spin_lock_irq(&wdev->ipc.lock);
@@ -403,6 +406,10 @@ static int fw_wait_answer(struct wave600_dev *wdev, u16 id, unsigned long timeou
 	spin_unlock_irq(&wdev->ipc.lock);
 	if (ret)
 		ml("NO ANSWER %04x: %d\n", id, ret);
+	/* as wave600_ipc.c does */
+	wdev->ipc.consecutive_timeouts = done || !ret ? 0 : wdev->ipc.consecutive_timeouts + 1;
+	if (wdev->ipc.consecutive_timeouts >= 2)
+		wave600_recovery_trigger(wdev, "2 consecutive IPC timeouts");
 	return ret;
 }
 
@@ -427,6 +434,8 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 	ret = fw_wait_answer(wdev, req_id, timeout_ms);
 	if (ret)
 		return ret;
+	if (req_id == WAVE600_UM_MAN_DATA_PATH_INIT_REQ)
+		WRITE_ONCE(rings_old, false);
 	if (req_id == WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ && fail_wmm) {
 		fail_wmm--;
 		return -EIO;
@@ -474,6 +483,7 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	ml("RESET\n");
 	memset(fw, 0, sizeof(fw));
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
+	rings_old = true;
 	mutex_unlock(&mock_lock);
 }
 
@@ -486,6 +496,10 @@ int wave600_hw_init(struct wave600_dev *wdev)
 int wave600_fw_load_and_boot(struct wave600_dev *wdev)
 {
 	msleep(boot_ms);
+	if (fail_boot) {
+		fail_boot--;
+		return -ETIMEDOUT;
+	}
 	WRITE_ONCE(fw_dead, false);
 	return 0;
 }
@@ -531,6 +545,8 @@ static void fw_collect_ring(struct wave600_dma_ring *r, u32 *ptr, u32 *done, con
 
 static void fw_collect(void)
 {
+	if (READ_ONCE(rings_old))
+		return;
 	fw_collect_ring(&mdev->dma.tx, &tx_ptr, &tx_done, "TX");
 	fw_collect_ring(&mdev->dma.mgmt_tx, &mtx_ptr, &mtx_done, "MTX");
 }
@@ -542,7 +558,9 @@ static void fw_poll(void)
 	local_bh_disable();
 	wave600_dma_schedule_napi(mdev);
 	local_bh_enable();
-	napi_synchronize(&mdev->dma.napi);
+	/* Not napi_synchronize(): the driver leaves NAPI off when a restart fails, and that would never end */
+	while (READ_ONCE(mdev->dma.napi_added) && test_bit(NAPI_STATE_SCHED, &mdev->dma.napi.state))
+		msleep(1);
 	msleep(20);
 }
 
@@ -793,6 +811,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		dc_receive(a[0], a[1], frame, len);
 	else if (!strcmp(tok[0], "crash"))
 		fw_crash();
+	else if (!strcmp(tok[0], "hang"))
+		WRITE_ONCE(fw_dead, true);
 	else if (!strcmp(tok[0], "prefetch"))
 		ret = dc_prefetch() ?: n;
 	else if (!strcmp(tok[0], "port"))
@@ -817,7 +837,10 @@ static int log_show(struct seq_file *m, void *v)
 	fw_poll();
 	ring_done(&mdev->dma.tx, 0);
 	ring_done(&mdev->dma.mgmt_tx, 0);
+	spin_lock_irq(&mlog_lock);
 	seq_write(m, mlog, mlog_len);
+	mlog_shown = mlog_len;
+	spin_unlock_irq(&mlog_lock);
 	return 0;
 }
 
@@ -825,9 +848,12 @@ static int log_open(struct inode *i, struct file *f) { return single_open_size(f
 
 static int log_release(struct inode *i, struct file *f)
 {
-	mutex_lock(&mock_lock);
-	mlog_len = 0;
-	mutex_unlock(&mock_lock);
+	/* Only what was read: a line written since then comes with the next reading */
+	spin_lock_irq(&mlog_lock);
+	mlog_len -= mlog_shown;
+	memmove(mlog, mlog + mlog_shown, mlog_len);
+	mlog_shown = 0;
+	spin_unlock_irq(&mlog_lock);
 	return single_release(i, f);
 }
 
@@ -924,6 +950,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("boot_ms", 0600, mdir, &boot_ms);
 	debugfs_create_u32("waiting", 0400, mdir, &waiting);
 	debugfs_create_u32("fail_wmm", 0600, mdir, &fail_wmm);
+	debugfs_create_u32("fail_boot", 0600, mdir, &fail_boot);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;

@@ -3,6 +3,7 @@
 # Usage, in the container of ./Dockerfile:  run.sh DRIVER_DIR GRX500_DATAPATH_C GRX500_DCDP_H [gen6b:dc ...]
 set -e
 grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: see kernel.config"; exit 1; }
+grep -q "^CONFIG_BUG=y" /linux/.config || { echo "BUG is not in the test kernel, so its warnings are silent: build the image again"; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 DRV=$1 DATAPATH=$2 DCDP_H=$3; shift 3
 [ $# -gt 0 ] || set -- 1:1 1:0 0:1 0:0
@@ -51,8 +52,10 @@ I
 chmod +x $R/init; (cd $R && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/initrd.gz
 rc=0
 for mode in "$@"; do
-	timeout 900 qemu-system-x86_64 -cpu max -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage -initrd /tmp/initrd.gz \
-		-append "console=ttyS0 panic=-1 quiet ipv6.disable=1 random.trust_cpu=on mock=$mode" 2>&1 | tr -d '\r' | tee /tmp/out.$mode
+	# la57=off: with five levels of page tables Linux 6.12 forgets them for a moment when it starts, and a timer interrupt
+	# just then is a false alarm of KASAN, which is off from then on
+	timeout 900 qemu-system-x86_64 -cpu max,la57=off -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage -initrd /tmp/initrd.gz \
+		-append "console=ttyS0 panic=-1 quiet ipv6.disable=1 random.trust_cpu=on mock=$mode" 2>&1 | stdbuf -o0 tr -d '\r' | tee /tmp/out.$mode
 	grep -q "^SCENARIO PASSED" /tmp/out.$mode || rc=1
 done
 exit $rc

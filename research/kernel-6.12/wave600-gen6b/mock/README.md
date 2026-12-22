@@ -13,13 +13,17 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **Reconfiguration during a firmware crash:** `answer_ms` makes the fake firmware slow to answer and `boot_ms` slow to restart, so that a crash can fall in the middle of an `iw` or hostapd command. After a crash it answers nothing until it has restarted, and a request that does not come from the recovery is then a violation. Without patch `0018` the recovery brings back the 5 GHz AP that is being stopped, the stop takes 5 s, and the next start adds the VAP twice and tunes a beaconing radio. The stand-in for `wave600_ipc.c` repeats its slots, abort and refusal; that file itself is compiled by the image build only.
 
+**A recovery that fails:** `fail_boot` makes the next restarts of the firmware fail, `fail_wmm` refuses the next `SET_WMM_PARAMETERS`, and the command `hang` makes the firmware silent without a word: two requests without an answer then start a recovery, as in `wave600_ipc.c`. Without patch `0026`, one restart that fails leaves every network off for good, and a network refused during the recovery is still announced as up.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
   firmware keeps track of VAPs and stations and counts every request the vendor driver would not send.
 - `scenario.py`: three SSIDs with the hostapd version of the OpenWrt port, WPA2 clients, traffic, forged
-  addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal.
-- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep and kmemleak.
+  addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal. It waits for what it
+  expects, not for a fixed time: a busy computer makes it slower, not wrong. A command that never ends is reported, with
+  the place where each task waits.
+- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak and the kernel's own warnings (`CONFIG_BUG`).
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
