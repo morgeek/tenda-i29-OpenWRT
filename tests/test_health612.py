@@ -156,6 +156,96 @@ class Health612(Sandbox):
         self.assertEqual(alert, "0", "no hwmon check on the stock system")
 
 
+class Webhook(Sandbox):
+    """An alert that could not leave is not lost, and one that a server may have is not sent again. What uclient-fetch
+    prints and returns in each case was read on OpenWrt 25.12 (tests/integration/webhook612_it.sh uses the real one)."""
+
+    def text(self, rel):
+        p = os.path.join(self.d, rel)
+        if not os.path.exists(p):
+            return ""
+        with open(p, encoding="utf-8") as f:
+            return f.read().strip()
+
+    def fetch(self, says="", code=0):
+        self.exe("wget", f'echo "$*" >> "{self.d}/webhook"; [ -z "{says}" ] || echo "{says}" >&2; exit {code}')
+
+    def no_connection(self):
+        self.fetch("Failed to send request: Operation not permitted", 4)
+
+    def test_waits_for_the_connection(self):
+        self.no_connection()
+        self.running -= {"rpcd", "uhttpd"}
+        _, _, hook, log = self.run_guard()
+        self.assertEqual(len(hook.splitlines()), 1, "one try in a run, whatever the number of alerts")
+        self.assertRegex(self.text("tmp/i29_wh.wait"), r"^\d\d:\d\d Core service rpcd was restarted\n\d\d:\d\d Core service uhttpd was restarted$")
+        self.assertEqual(self.text("tmp/i29_wh.ts"), "", "the half hour starts when a message leaves")
+        self.assertIn("the alert waits", log)
+        waits = self.text("tmp/i29_wh.wait")
+        self.run_guard()
+        self.assertEqual(self.text("tmp/i29_wh.wait"), waits, "still no connection: the same alerts are not added again")
+        self.running |= {"rpcd", "uhttpd"}
+        os.remove(os.path.join(self.d, "webhook"))
+        self.fetch()
+        _, _, hook, log = self.run_guard()
+        self.assertEqual(len(hook.splitlines()), 1)
+        self.assertIn("Late: " + waits.replace("\n", "; ") + '"', hook)
+        self.assertEqual(self.text("tmp/i29_wh.wait"), "")
+        self.assertIn("have left", log)
+        self.assertNotIn("example.invalid", log, "the address is a secret")
+        _, _, hook, _ = self.run_guard()
+        self.assertEqual(len(hook.splitlines()), 1, "once")
+
+    def test_five_wait_at_most(self):
+        self.no_connection()
+        for celsius in range(116, 124):
+            self.sensor("hwmon1", "grx500", celsius)
+            self.run_guard()
+        lines = self.text("tmp/i29_wh.wait").splitlines()
+        self.assertEqual([line[6:] for line in lines], ["High processor temperature: %dC" % c for c in range(116, 121)])
+
+    def test_connection_watch_tells_it_afterwards(self):
+        self.no_connection()
+        self.exe("ping", "exit 1")
+        write(os.path.join(self.d, "etc/i29pro_uplink.conf"), "enabled=1\nip1=192.0.2.1\nip2=\ninterval_s=60\n")
+        write(os.path.join(self.d, "tmp/i29_uplink.fails"), "1\n")
+        write(os.path.join(self.d, "running"), "")
+        subprocess.run(["sh", os.path.join(self.d, "guard.sh"), "--led"], check=True, timeout=30, capture_output=True)
+        self.assertIn("Uplink: no answer from 192.0.2.1", self.text("tmp/i29_wh.wait"))
+        self.fetch()
+        self.exe("ping", "exit 0")
+        _, _, hook, _ = self.run_guard()
+        self.assertRegex(hook.splitlines()[-1], r"Late: \d\d:\d\d Uplink: no answer from 192\.0\.2\.1")
+
+    def test_a_server_that_may_have_it_is_not_asked_again(self):
+        for says, code in (("", 4), ("", 8)):    # took the connection and stayed silent; answered 202, 404...
+            self.fetch(says, code)
+            for name in ("tmp/i29_wh.ts", "webhook"):
+                if self.text(name):
+                    os.remove(os.path.join(self.d, name))
+            self.running.discard("rpcd")
+            _, _, _, log = self.run_guard()
+            self.assertIn("did not answer 200 or 204 (wget: %d)" % code, log)
+            _, _, hook, _ = self.run_guard()
+            self.assertEqual((len(hook.splitlines()), self.text("tmp/i29_wh.wait")), (1, ""), code)
+
+    def test_certificate_refused_while_the_clock_is_wrong(self):
+        self.fetch("SSL verify error: certificate is not yet valid", 5)
+        self.running.discard("rpcd")
+        self.run_guard()
+        self.assertIn("Core service rpcd", self.text("tmp/i29_wh.wait"))
+
+    def test_webhook_removed_meanwhile(self):
+        self.no_connection()
+        self.running.discard("rpcd")
+        self.run_guard()
+        self.running.add("rpcd")
+        write(os.path.join(self.d, "etc/i29pro_webhook.url"), "")
+        os.remove(os.path.join(self.d, "webhook"))
+        _, _, hook, _ = self.run_guard()
+        self.assertEqual((hook, self.text("tmp/i29_wh.wait")), ("", ""))
+
+
 
 class ProSettings612(Sandbox):
     """What /pro/ saves on Linux 6.12 and the router has to do by itself: connection watch, weak clients (both from the
