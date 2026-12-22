@@ -4,7 +4,7 @@ Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 20
 
 - **What was read:** not `fix/audit-p0` alone, but one tree that also holds every pending branch, because that is what the next image will be. It is
   `agent/T110-trial-merge-2026-12-22`, made from `6ec2c5a`: **to build from and to read, never to merge**. File and line numbers are those of its commit `f4d827f`. For the Wi-Fi
-  and network drivers (`wave600_*.c`, `grx500-*.c`), they are those of the port once `port/apply.sh` has run. The branch went on from there: it now holds the corrections written after the audit (T112 to T114).
+  and network drivers (`wave600_*.c`, `grx500-*.c`), they are those of the port once `port/apply.sh` has run. The branch went on from there: it now holds the corrections written after the audit (T112 to T115), on the base that PR 102 prepares ([below](#on-the-new-base)).
 - **How:** one reading per area, then a second one, by somebody else, that tried to refute each finding. What did not survive is not here.
 - **Proof levels:** those of the brief. *Deduced* means that the code was read, but the effect is only reasoned. **Nothing was tried on the i29.**
 
@@ -12,7 +12,7 @@ Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 20
 
 **Not stable yet, and no surprise about why:** no full night is proven, and the release gate (30 cold starts, 24 h, 100 recoveries) has not begun. The audit adds this:
 
-1. **One hole must be closed before anything else: the web server** (A1). The bench i29 has the correction since 2026-12-22, 21:44 (image `6cdeea5`). `fix/audit-p0` does not: an image built from it has the hole again.
+1. **One hole must be closed before anything else: the web server** (A1). The bench i29 has the correction since 2026-12-22, 21:44 (image `6cdeea5`). `fix/audit-p0` gets it with PR 102; until then, an image built from it has the hole again.
 2. **`0018` (PR 83) must not be merged as it is** (A2): a Wi-Fi recovery that fails once is never tried again.
 3. **If a band goes down, nobody is told** (A3). On Linux 6.12 nothing watches the Wi-Fi. Corrected on a branch.
 4. **The tests of the Wi-Fi driver could not see the kernel's own warnings** (A7). Seen again with them: one warning, corrected.
@@ -30,7 +30,7 @@ A finding marked *simulated* was reproduced as written. For one marked *read*, t
 **A1. The web server has a known hole.** *(read; simulated with the i29's own programs)*
 Every image built from `fix/audit-p0` holds `uhttpd` of 2026-08-24. OpenWrt 25.12.7 corrects three faults in it, one rated critical (GHSA-788h-w5m4-j5xv). This is N2 in the list.
 - *Reproduce:* the two tests that OpenWrt added with the correction, on the image's own `uhttpd`. The old one fails, the corrected one passes the 30 cases.
-- *Fix:* `agent/T103-web-server-hole`, 17 packages of OpenWrt 25.12.7. PR 96 already holds the `uhttpd` part, and its image `6cdeea5` runs on the bench i29. The whole of T103 was **built here for the first time** (section 4).
+- *Fix:* `agent/T103-web-server-hole`, 17 packages of OpenWrt 25.12.7. PR 96 and PR 102 already hold the `uhttpd` part, and the image `6cdeea5` of PR 96 runs on the bench i29. The whole of T103 was **built here for the first time** (section 4).
 
 **A2. A Wi-Fi recovery that fails is final, with `0018`.** *(simulated)*
 `wave600_recovery.c:427` leaves the state "fault". From then on `wave600_recovery_refuses()` (`wave600_recovery.h:17`) turns away every request, so no time-out can start another recovery. Both bands stay
@@ -92,7 +92,7 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 
 **A13. Firmware of others in public artifacts.** *(read)* Two cases; both need a [decision](#8-decisions-for-the-maintainer).
 - Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`).
-- `build-firmware.yml:143` uploads an image with Tenda's kernel. Only a comment asks to run it in a private fork.
+- `build-firmware.yml:143` uploads an image with Tenda's kernel. Only a comment asks to run it in a private fork. **Settled on the new base:** the file left with the 4.9 system (T118).
 
 **A14. Changes that no build sees.** *(read)* `src/i29-mqttd/`, `tools/i29-health-guard.sh` and `tools/minify_pro.py` go into the image, but starting a build does not depend on them (`research-kernel-xrx500.yml:35` and `:40`).
 `wave600-mock.yml:18` does not list `datapath/`, whose patches `0011` and `0012` change the Wi-Fi path.
@@ -150,7 +150,7 @@ All *read*, unless noted.
 | A47 | `antibrick/i29-cfgbackup`, `i29-state` | The rescue system is never updated on a unit already installed, and its layout has no version number | Before the first release |
 | A48 | `antibrick/guard.c:198`, `:233` | One failed read of the counter of starts erases it | Skip the erase after a failed read |
 | A49 | `research-kernel-xrx500.yml:324`, `:528` | A missing image file does not make the build fail | Remove `\|\| true` |
-| A50 | `packages/` | No list of where each package of the 4.9 stack comes from | A `SOURCES.md` |
+| A50 | `packages/` | No list of where each package of the 4.9 stack comes from | Settled on the new base: they are on the branch `legacy-4.9` only (T118) |
 | A51 | `mock/wave600_mock.c` | Two requests without an answer start a recovery in the real driver, but not in the simulator: a firmware that goes silent was never tried | In T112 |
 | A52 | `tests/test_hwtest.py` | Failed once, passed the next time. Cause not found (*container*) | — |
 | A53 | `grx500-datapath.c` (T99), `grx500-dsa.c` (T101) | Removing the module waits for ever if the Wi-Fi firmware holds a lent buffer. A bridge entry typed by hand towards a Wi-Fi interface may stay in the switch (*not checked*) | Never done on the router; try the second with `right_auto` |
@@ -194,11 +194,11 @@ Twice, 10 s apart. Compare in the two outputs:
 
 ### Merge order
 
-Tried in this order on `6ec2c5a`. "Clean" means that git alone did it.
+Tried in this order on `6ec2c5a`, then on `efa79f9`, once PR 74 was merged: the files come out the same. "Clean" means that git alone did it. For the base that PR 102 prepares, see [below](#on-the-new-base).
 
 | # | Branch | Conflict |
 |---|---|---|
-| 1 | `agent/T69-pro-ui-audit` (PR 74) | Clean |
+| 1 | `agent/T69-pro-ui-audit` (PR 74) | Merged by the maintainer on 2026-12-22, 23:08 |
 | 2 | `agent/T87-recovery-vs-reload` (PR 83). For the i29, take `agent/T112-recovery-tries-again` instead, which holds it and corrects A2 and A4 | Clean |
 | 3 | `agent/T83-nas-real-ssh`, `agent/T105-upgrade-keeps-choices`, `agent/T103-web-server-hole` | Clean |
 | 4 | `agent/T101-follow-the-bridge` (holds T71, T95, T96, T98, T99, T100) | Clean |
@@ -208,27 +208,41 @@ Tried in this order on `6ec2c5a`. "Clean" means that git alone did it.
 | 8 | `agent/T104-unmarked-frames`, `agent/T109-chip-temperature` | `wave600-gen6b/README.md`: one row each |
 | 9 | `agent/T113-wifi-band-alert`, `agent/T114-heat-guard-never-waits` | Clean |
 | 10 | `agent/T112-recovery-tries-again`, when `agent/T87-recovery-vs-reload` was taken at line 2 | `wave600-gen6b/README.md`: one row. Clean when taken at line 2 |
+| — | `agent/T115-line-quality`: a tool to run on the i29, not in the image | Clean |
 
 Twenty-one driver patches in all: `0001` to `0014`, `0018` to `0020`, `0023` to `0026`. The draft of T108 (`0021`) does not apply once `0018` is there: both change the end of the recovery.
+
+### On the new base
+
+In the evening of 2026-12-22 the maintainer changed the base: PR 102 (T117, T118) takes Tenda's 4.9 system out of the tree, and `agent/T119-note-new-base` (`b201832`) adds the note for the agents,
+`docs/PARALLEL_WORK_2026-12-22.md`. Every branch above was merged into it as well: this is `agent/T110-trial-merge-2026-12-22` today. Lines 1, 6 and 7 are already in the new base, and no file that it removed
+comes back. Git stops at two files:
+
+| Branch | File | What to keep |
+|---|---|---|
+| T103 | `port/openwrt-update.sh` | The version of T103, with its 17 packages |
+| T112 | `wave600-gen6b/README.md` | Both sides: the row of `0014`, then the row of `0018` |
+
+Both are resolved in the trial merge and can be taken from there. `port/apply.sh` merges by itself since the last commit of T103: do not take that file as a whole from T103, which does not have the line of PR 102
+that adds patch `997`. The image checked below stands for the new base too: between its commit and this merge, no file that goes into an image changed.
 
 ### Checks
 
 The steps of `research-kernel-xrx500.yml`, taken from the file and run one by one on a PC, on that merged tree. **The CI itself has not run on T71, T83, T95 to T105, T109 and T112 to T114:** no pull request yet, for lack of a GitHub login.
-The first rows are those of commit `f4d827f`, without T112 to T114.
+The image is the one of commit `f3c7024`, which holds every branch above. The lines marked **new base** were run again after the merge into it.
 
 | Check | Result | Proof |
 |---|---|---|
-| Every patch applied on the port, whole image built | Passes, no compiler warning from our drivers. Kernel 1,909,283 bytes, 91 % of 2 MiB. Main image 6,422,799 bytes, 52 % of its place | Build |
+| Every patch applied on the port, whole image built | Passes, no compiler warning from our drivers. Kernel 1,909,287 bytes, 91 % of 2 MiB. Main image 6,422,799 bytes, 52 % of its place | Build |
 | Kernel read from flash by the real U-Boot; first steps of the kernel; RAM test image and rescue system loaded at its console | Pass | Emulated |
 | Main image installed by the code of `i29-install`, then started through the guard | Passes | Emulated |
 | Rescue system: logins, repair, no write during a trial from RAM | Passes | Virtual machine |
 | Main image with its own start-up scripts: network, `/pro/`, Wi-Fi scripts, settings kept by an upgrade | Passes | Virtual machine |
 | Wi-Fi driver in the whole system, four networks | Passes | Simulated chip |
 | Debug and variant RAM images | Pass | Emulated |
-| Integration tests: NAS backup, two-factor sign-in, restore, ACME, fleet, Config Guard, first start, `/overlay` guard | Pass, on the tree without T104, T109 and T112 to T114 | Containers |
-| Integration tests: `/pro/` and its plugin, settings, image files, `i29prod` | Pass, with T113 and T114 | Containers |
-| `validate` of `ci.yml` | Passes, but for A52 | Container |
-| Wi-Fi driver on the fake firmware, whole scenario, four modes, kernel warnings on | Passes with T112 (branch of PR 83 plus `0026`). With T104 and T109 too, `0026` applies and compiles for the i29's processor | Simulated |
+| Integration tests: `/pro/` and its plugin, settings, image files, `i29prod`, NAS backup, two-factor sign-in, restore, ACME, fleet, Config Guard, first start | Pass, **new base** | Containers |
+| The other jobs of `ci.yml`: `validate` (scripts, unit tests), `e2e-demo` (the page in a browser), `mqttd` (with a real broker), `fuzz-smoke` (random data given to the parsers) | Pass, **new base**. A52 did not come back | Containers |
+| Wi-Fi driver on the fake firmware, whole scenario, kernel warnings on | Passes with the twenty-one patches together, **new base**: 142 checks as on the i29, 134 as on the AX50. T104 and T109 pass alone too, and T112 alone (branch of PR 83 plus `0026`) in the four modes | Simulated |
 | Network path (T95 to T100), its offload, and the hardware bridge (T71, T101) | 203, 55 and 88 checks pass, kernel warnings on. Nothing from our code: the three warnings seen came from the stand-ins of the test, now silent | Simulated |
 | Web server | The corrected one passes the 30 cases, the old one stops answering | The i29's programs, emulated |
 
@@ -248,6 +262,8 @@ fail without the correction and pass with it. Not done for the older tests of th
 | [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md), row `test_scripts.py`; message of `i29-flash:27` | Wrong images are refused before anything is written | Not two of them: A45 |
 | `AUDIT_BRIEF_2026-12-22.md`, section 3 | T103 is not built | Built and started on a virtual machine (section 4) |
 | `/pro/`, text `cpu_prof_desc_ow` (PR 74) | The radios give no temperature | To change with T109 |
+| Twelve pages of the new base, `SECURITY.md` and [`ROADMAP.md`](ROADMAP.md) among them | `main` holds the 4.9 system, and stays unchanged until the release gate | It takes the 6.12 system, as a test version (PR 102, then PR 2). Corrected on `agent/T120-main-is-6.12`, to be merged with PR 102 or after it |
+| `tools/overlay_guard.sh` (new base) | Checks and saves `/overlay` before an upgrade | Of the 4.9 system only. Its test left with that system (T118), the tool stayed: it can leave too |
 
 **Believed, not proven:** the reset button at power-on (G6); several networks on the real chip (W5); `write` of `tools/tenda_restore.py`, which ran in the emulator only; that `0018` cures D11.
 
@@ -270,12 +286,12 @@ fail without the correction and pass with it. Not done for the older tests of th
 - **Linux 4.9 (`main`)**, by the brief. One question about it went to the maintainer.
 - **Long runs:** no leak was measured, only looked for in the code.
 - **A build that gives the same bytes twice** (G5), the plan B driver, `iwlwav/`, `dumps/`, the Grafana pages.
-- **CI jobs not run here:** `e2e-demo`, `mqttd`, `fuzz`, `builder-image`, `router-vm`.
+- **The tests of the 4.9 system** (`builder-image`, `router-vm`, packages): they left the tree with it (T118).
 - **Older tests**, without their fix: only those of T95 to T109 were tried that way.
 
 ## 8. Decisions for the maintainer
 
-1. **A13:** leave the AX50's Wi-Fi firmware out of the CI images? They would then have no Wi-Fi without the i29's own files, which is already so in practice. And remove `build-firmware.yml`, now that work on 4.9 has stopped?
+1. **A13:** leave the AX50's Wi-Fi firmware out of the CI images? They would then have no Wi-Fi without the i29's own files, which is already so in practice.
 2. **A16:** where the source goes with a release. The usual way: the port's commit, our patches and the build script, in the same place as the `.bin`.
 3. **First 6.12 release:** publish it as a *pre-release*. The update button of `/pro/` on units with 4.9 shows the latest release, whatever it is.
 

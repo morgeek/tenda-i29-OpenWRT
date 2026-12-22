@@ -1,7 +1,7 @@
 # The way to the goal
 
 State: 2026-12-22. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
-everything `main` does today, several Wi-Fi networks and hardware acceleration included, accepted by the release gate of
+everything the 4.9 stack does, several Wi-Fi networks and hardware acceleration included, accepted by the release gate of
 [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) (Linux 4.9 is legacy since 2026-12-21). This page is
 **the plan and the only list of open work**: what is left, following that roadmap's priorities (Wi-Fi, Ethernet, recovery, tests, release).
 Results, criterion by criterion: [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The state of each part is in [`ROADMAP.md`](ROADMAP.md), the facts seen on the board in
@@ -9,9 +9,9 @@ Results, criterion by criterion: [`STABILITY_STATUS.md`](STABILITY_STATUS.md). T
 
 **Where we are:** the i29 runs Linux 6.12.112 / OpenWrt 25.12.6, installed in its flash behind the boot guard since
 2026-12-20, with Wi-Fi 6 on both bands, the serial console on `J1`, and a rescue system that has already repaired it once.
-Since 2026-12-22 it runs an unchanged CI image (now `d3a1ee2`), in which broadcast and multicast reach Wi-Fi clients, `reboot` works after a
+Since 2026-12-22 it runs an unchanged CI image (now `6cdeea5`, PR 96), in which broadcast and multicast reach Wi-Fi clients, `reboot` works after a
 firmware recovery, and the network load is spread over the cores. The main defect, the Wi-Fi firmware assert (D2), has not come back since
-its fix is installed (2 h 56 with the interferer detection on); a night must confirm it. The Wi-Fi parity scope and acceptance matrix are in
+its fix is installed (5 h 25 checked, with the interferer detection on); a night must confirm it. The Wi-Fi parity scope and acceptance matrix are in
 [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md). What is left is to make it as good as Tenda's system, then to make it something others can install.
 
 ## 1. Done
@@ -25,7 +25,7 @@ its fix is installed (2 h 56 with the interferer detection on); a night must con
 | 5 | Rescue system from RAM, SSH at `192.168.2.1`; way back `run update_kernel`; watchdog reset | 2026-12-20 (FIRST_FLASH rows 5, 9, 10) |
 | 6 | First installation behind the boot guard, then the guard's fallback to the rescue system and `i29-flash` for real | 2026-12-20: 9/13 conditions at installation, now 10/13 ([FIRST_FLASH](FIRST_FLASH_6.12.md)) |
 | 7 | Wi-Fi on both bands with real clients (plan A, patches `0001`-`0009`), a 7 h 50 night at 83 °C | 2026-12-20/21 (HW_FINDINGS §20-22) |
-| 8 | CI images installed unchanged, with `sysupgrade` through the guard (`349a500`, `c234dd0`, then `d3a1ee2`): group frames to Wi-Fi clients (`0012`), `reboot` after a recovery, load spread over the cores, no firmware assert so far (`0019` + `0020`) | 2026-12-22 (HW_FINDINGS §27-30) |
+| 8 | CI images installed unchanged, with `sysupgrade` through the guard (`349a500`, `c234dd0`, `d3a1ee2`, then `6cdeea5`): group frames to Wi-Fi clients (`0012`), `reboot` after a recovery, load spread over the cores, no firmware assert so far (`0019` + `0020`) | 2026-12-22 (HW_FINDINGS §27-30) |
 
 The maintainer discontinued all Linux 4.9 stack work on 2026-12-21. T15 and the remaining PR #2 hardware checks are closed without validation; the 4.9 code remains a feature reference for the 6.12 parity goal.
 
@@ -44,11 +44,11 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| N1 | P0 | **Installed on 2026-12-22, 21:42:** PR 96 (`6cdeea5`) = the image before it, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Wi-Fi restarts and reloads clean, `lan0` still drops (N4) ([hardware log §31, not merged yet](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T69-live-findings-2026-12-21/docs/HW_FINDINGS_2026-12-20.md)). Left: merge what it proved | i29 | Maintainer |
+| N1 | P0 | **Installed on 2026-12-22, 21:42:** PR 96 (`6cdeea5`) = the image before it, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Wi-Fi restarts and reloads clean, `lan0` still drops (N4) ([hardware log §31, not merged yet](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T69-live-findings-2026-12-21/docs/HW_FINDINGS_2026-12-20.md)). PR 74 was merged at 23:08. The rest of what this image proved (`0014`, `uhttpd`, the Intel PHY driver) is in PR 102 (`agent/T117-main-content`), which also takes the 4.9 system out of the tree. Left: PR 102, then PR 2, which puts 6.12 on `main` as a test version | i29 | Maintainer |
 | N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). `0019` with `0020` (PR 92) and the MQTT fixes (PR 79) were merged on 2026-12-22 by decision of the maintainer, before that night. Close the trial PR 93 once PR 96 has replaced it, keep its branch | i29: about 5 h 25 clean (trial thread), no full night | Router (wait), then agents |
-| N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96 and on the bench i29, **not in `fix/audit-p0`**; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | i29 for `uhttpd`; the whole image with them was built on a PC and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Agents: PR, CI, next image |
-| N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, `0014` (`agent/T66-wave600-interferer-param`), and since the audit T104 (`0023`, `0024`), T109 (`0025`), T112 (`0026`), T113 (alert when a band is down), T114 (heat guard), T115 (`phy_line`) and T110. All of them together merge, build and pass the CI's steps on a PC ([order and checks](AUDIT_RESULT_2026-12.md#4-the-pending-branches-together)) | Simulated | Agents |
-| N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. **PR 96 does not cure it** (Intel PHY driver, Tenda's 1 Gb/s negotiation bit): two more drops in its first 40 minutes. The PHY's firmware, the way it is started and what the driver writes to it are the same as Tenda's (audit, section 3): the line is what is left. **First read it, without cutting anything:** `phy_line` (`agent/T115-line-quality`) says which side loses the signal first, and counts the errors of the line. Then other port of the PoE switch, another injector, the uplink on LAN1; one at a time, and count | i29: seen, cause unknown | Router, maintainer (switch port) |
+| N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` is on the bench i29 (PR 96) and in PR 102, **not yet in `fix/audit-p0`**; the 16 other packages of `agent/T103-web-server-hole` go into the image after it. One conflict to expect: keep the `openwrt-update.sh` of T103 | i29 for `uhttpd`; the whole image with them was built on a PC and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Agents: PR, CI, next image |
+| N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, and since the audit T104 (`0023`, `0024`), T109 (`0025`), T112 (`0026`), T113 (alert when a band is down), T114 (heat guard), T115 (`phy_line`) and T110. All of them together merge, build and pass the CI's steps on a PC, on the base of PR 102 too ([order, conflicts and checks](AUDIT_RESULT_2026-12.md#4-the-pending-branches-together)). `0014` and the `uhttpd` part of T103 are in PR 102 | Simulated | Agents |
+| N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. **PR 96 does not cure it** (Intel PHY driver, Tenda's 1 Gb/s negotiation bit): two more drops in its first 40 minutes. The PHY's firmware, the way it is started and what the driver writes to it are the same as Tenda's (audit, section 3): the line is what is left. **First read it, without cutting anything:** `phy_line` (`agent/T115-line-quality`) says which side loses the signal first, and counts the errors of the line. Then other port of the PoE switch, the uplink on LAN1, another injector; one at a time, and count. How to read the result, and what the code excludes: [the page of T116](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T116-lan0-drops-reading/docs/LAN0_LINK_DROPS.md) | i29: seen, cause unknown | Router, maintainer (switch port) |
 
 ### 2.2 Wi-Fi reliability
 
@@ -131,7 +131,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | G5 | P1 | Reproducible build of the whole image (R14) | None | Agents |
 | G6 | P1 | Reset button at power-on: rescue system (R3) | None on 6.12 | Maintainer, serial console |
 | G7 | P1 | An image others can install, without publishing any Tenda firmware; recovery guides | Tool written | Agents |
-| G8 | P1 | After the gate: the maintainer's decision for `main` (PR 2). A new text for PR 2 is in T72 | — | Hardware agent (text), maintainer |
+| G8 | P1 | `main` takes 6.12 before the gate, as a *test version* (maintainer, 2026-12-22: PR 102, then PR 2). After the gate: the maintainer's decision for the first release. A new text for PR 2 is in T72 | — | Hardware agent (text), maintainer |
 
 ### 2.7 Giving patches back, and housekeeping
 
@@ -141,7 +141,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | O2 | P2 | The `usteer` report is ready ([text](upstream/usteer-dialog-token.md)) | Maintainer sends |
 | O3 | P3 | Fixes of the port not taken yet: `c5be1b3`, and the WAN half of `83b3300` | Agents |
 | O4 | P3 | Request to Tenda for the GPL sources: sent, no answer recorded. A fallback only | Maintainer |
-| O5 | P3 | T72 clean-up; delete the temporary branch `agent/T67-diag` | Agents; maintainer for the branch |
+| O5 | P3 | T72 clean-up. The temporary branch `agent/T67-diag` was deleted on 2026-12-22 | Agents |
 
 The full audit asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) is done: [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md). Its findings are in the lines above, and in 2.9 for those that had none.
 
