@@ -2,7 +2,7 @@
 
 Ready-to-share summary for the OpenWrt forum / `mordesku/openwrt-tp-link-ax50` port maintainers. Zero secrets, zero vendor binaries, zero personal identifiers.
 
-> **Update, 2026-12-22:** the i29 now runs a later, unchanged CI image (`c234dd0`). On it, broadcast and multicast reach Wi-Fi clients, `reboot` works after a firmware recovery, and a phone on 5 GHz reaches 267.8 down / 289.2 Mb/s up. Items 3, 5, 6 and 7 below are updated; the rest is the state of 2026-12-20/21.
+> **Update, 2026-12-22:** the i29 now runs a later, unchanged CI image (`c234dd0`, then `d3a1ee2`). On it, broadcast and multicast reach Wi-Fi clients, `reboot` works after a firmware recovery, and a phone on 5 GHz reaches 267.8 down / 289.2 Mb/s up. Items 3, 5, 6 and 7 below are updated; the rest is the state of 2026-12-20/21.
 
 ## Hardware Summary
 - **Device:** Tenda i29 V1.0 (PCB `10049638 V1.0`), PoE Wi-Fi 6 AX3000 ceiling AP
@@ -51,7 +51,7 @@ These results span different images and configurations. The initial RAM tests us
    - Only software crypto drivers registered in `/proc/crypto` on `6.12.112`.
 
 5. **Broadcast/multicast not delivered to Wi-Fi clients in `dc_mode0`** (ARP, mDNS): **fixed on the i29 on 2026-12-22**. DW0 marked group frames as unicast to station `0xff`; patch `0010` sets the group flag and index used by the vendor driver, which was not enough on the board. Patch `0012` sends one unicast copy per client and works (ARP on both bands, mDNS). Why the group path itself does not deliver is not known.
-6. **Firmware asserts** (`APP_FATAL` 244/2/34, 2302/0/71, 137/5/33), recovered in about 4 s. Cause read in firmware 6.1.1.72: it expects a hidden "master VAP" per radio, which the port's driver never creates. The fix (`0019` and `0020`) is simulated, not tested on the board.
+6. **Firmware asserts** (`APP_FATAL` 244/2/34, 2302/0/71, 137/5/33), recovered in about 4 s. Cause read in firmware 6.1.1.72: it expects a hidden "master VAP" per radio, which the port's driver never creates. The fix (`0019` and `0020`) is on the board since 2026-12-22: none in 42 min, a night still needed.
 7. **Intermittent simulated-chip CI NULL dereference** in `wave600_dma_poll()`: fixed by patch `0011`; 16/16 local fake-firmware scenarios and the mock CI (run #17) pass.
 
 ## Remaining (`10/13` of the first-installation checklist)

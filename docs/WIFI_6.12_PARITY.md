@@ -28,7 +28,7 @@ The evidence matrix and release blockers are maintained in [`STABILITY_STATUS.md
 | Priority | Feature | Current gap | Exit condition |
 |---|---|---|---|
 | P0 | Unicast, broadcast and multicast data path | Fixed for ARP (both bands) and mDNS by `0012`, on the i29. Open: SSDP, a printed page, DHCP renewal, a stream above the limit. | On the release build, verify ARP, IPv6 neighbor discovery, mDNS/service discovery, printing, and ordinary unicast from wired clients to Wi-Fi clients on both bands. Repeat with multiple VAPs. |
-| P0 | Driver and firmware stability | The cause of the asserts is read and a fix is simulated (`0019` with `0020`), not tried on the i29. After some reloads 5 GHz no longer receives until a restart (D11), not explained. | Install the fix with the interferer detection on; no assert in 30 min, then bands down and up, five reloads, a client on each band. Then complete recovery and soak tests with client traffic. No recurring reset in the release evidence. |
+| P0 | Driver and firmware stability | The fix of the asserts (`0019` with `0020`) is on the i29 since 2026-12-22: no assert in 42 min with the interferer detection on (without them: at 315 s, then every 208 s), nor in seven Wi-Fi restarts ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). After some reloads 5 GHz no longer received until a restart (D11), not explained, not seen since. | A night with the interferer detection on. Then complete recovery and soak tests with client traffic. No recurring reset in the release evidence. |
 | P0 | WPA2/WPA3 persistence | The setting is in the image; the tests on that image are not recorded. | Verify the setting in the release image, then test association, PMF, rekey, disconnect/reconnect, and reboot on WPA2 and WPA3 clients. |
 | P1 | Multiple SSIDs and isolation | The driver targets 8 VAPs per radio, but CI exercises three synthetic SSIDs; one SSID per radio is live on the i29. | Test 2, then scale to 8 VAPs per radio on the real chip. Check unique SSID/VAP mapping, DHCP, per-SSID security, hidden SSID, client isolation, MAC filtering, group traffic, power save, reload, and recovery. |
 | P1 | Client capacity | `WAVE600_MAX_STATIONS` is 32; stock driver advertises 127 per radio. | Raise the limit to the stock capability and verify table allocation, association/deauthentication and traffic at the limit, or record an explicit accepted lower target. Never call full stock parity while the 32-client limit remains unexplained. |
@@ -55,7 +55,7 @@ Run all cases on one unchanged CI build installed through the boot guard. Record
 
 ## Order of work
 
-1. Try `0019` with `0020` on the board (firmware asserts), then finish the group-frame checks: SSDP, printing, DHCP renewal.
+1. A night with `0019` and `0020` on the board (firmware asserts), then finish the group-frame checks: SSDP, printing, DHCP renewal.
 2. Bring multiple VAPs up on the physical chip, validate isolation and group traffic, and resolve the 32-versus-127 station limit.
 3. Fix country/channel/CSA/DFS handling before testing automatic channel selection or roaming.
 4. Reconcile `/pro/` controls, then validate WMM, tuning, QoS, RADIUS and any required station/bridge mode.

@@ -30,7 +30,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | 10 | The watchdog restarted a frozen system by itself | Part 5 | 2026-12-20: `i29-ram.bin` with `grx500_wdt.enable=1` stayed up > 100 s healthy; `ubus call system watchdog '{"stop":true}'` triggered hardware SoC reset (`ROM VER: 2.1.0`) after **35.0 s** (`GRX500 #` caught) |
 | 11 | The reset button reads "pressed" when it is pressed | [Bench, part D](history/BENCH_TESTS_2026-12-19.md) | 2026-12-18, [results](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses) |
 | 12 | The processor stays under 100 °C after an hour of 6.12 | `i29-report` | Not recorded on one CI image. 2026-12-21, installed system with Wi-Fi modules copied by hand: 83.2 °C at most in 7 h 50, both bands loaded ([HWF §22](HW_FINDINGS_2026-12-20.md#22-overnight-soak-directconnect-broadcastmulticast-blackout--reboot-hang-root-cause-2026-12-21)) |
-| 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | Half: since 2026-12-22 the installed image is the unchanged one of green run `50958124060` (`c234dd0`), not tried from RAM first |
+| 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | Half: since 2026-12-22 the installed image is the unchanged one of a CI run (`50958124060`, `c234dd0`, then `51032519422`, `d3a1ee2`), not tried from RAM first |
 
 If 5 fails, or if U-Boot's network loses files: stop, and keep Tenda's system. Conditions 6 to 10 must hold on the **same** commit as the installation.
 

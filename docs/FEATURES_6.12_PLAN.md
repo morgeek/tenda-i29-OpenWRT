@@ -158,5 +158,5 @@ limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uh
 Set on 2026-12-17; state on 2026-12-21:
 
 1. **C0**: done on the board, except the hour of `conservative` under traffic.
-2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) has not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate the Wi-Fi data path first. D1 is fixed on the board; D2 has a cause read in the firmware and a simulated fix, `0019` with `0020`, not tried there ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
+2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) has not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate the Wi-Fi data path first. D1 is fixed on the board; the fix of D2, `0019` with `0020`, is installed there and waits for a night of test ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
 3. **F4 to F6**: not started. F5 needs no router feature and can go anytime.

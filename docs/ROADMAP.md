@@ -37,7 +37,7 @@ The 4.9.206 stack remains the reference for features to preserve; it has no acti
 | Defect | Seen | Where it stands |
 |---|---|---|
 | Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Image of 2026-12-20, both bands | **Fixed on the router** by `0012` (ARP on both bands, mDNS). To check: SSDP, a printed page, DHCP renewal |
-| Firmware asserts `APP_FATAL` 244/2/34, 2302/0/71, 137/5/33 | Router: 244 every 208 s with the interferer detection on, none with it off; 2302 on a Wi-Fi reload | One cause, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020` (trial image 11), simulated, not on the router |
+| Firmware asserts `APP_FATAL` 244/2/34, 2302/0/71, 137/5/33 | Router: 244 every 208 s with the interferer detection on, none with it off; 2302 on a Wi-Fi reload | One cause, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020`, on the router since 2026-12-22 (`d3a1ee2`): no assert in 42 min with the interferer detection on (without them: at 315 s, then every 208 s), nor in seven Wi-Fi restarts. A night is still needed |
 | 5 GHz sends beacons but receives nothing after some Wi-Fi reloads (D11) | Router, 2026-12-22 | Only a restart cures it. Not explained; `0018` keeps a reload out of a running recovery, simulated only |
 | `reboot` hangs after a firmware recovery | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`), checked twice |
 | `beacon_prot` must be off for WPA3 clients | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`, in image `c234dd0`) |
@@ -58,7 +58,7 @@ Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](ST
 | **Path C** (legacy 4.9) — all-in-one `i29_pro.bin` | Builds and passes synthetic CI checks; never flashed and not distributable. | **Discontinued 2026-12-21; no hardware acceptance planned** |
 | **Linux 6.12 image** with boot guard and rescue system (`research/kernel-6.12/`) | **Installed on this i29 on 2026-12-20** (at 9 of 13 conditions), Wi-Fi 6 on both bands, guard fallback and `i29-flash` proven for real. | [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) 6, 12, 13; [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) |
 
-**What decides the next weeks:** whether `0019` + `0020` stop the firmware asserts on the router. Then the 24 h runs become possible, and multi-SSID, hardware acceleration and speed come next. See [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md).
+**What decides the next weeks:** whether `0019` + `0020`, on the router since 2026-12-22 without an assert so far, hold for a night. Then the 24 h runs become possible, and multi-SSID, hardware acceleration and speed come next. See [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md).
 
 ## Milestones
 
@@ -80,7 +80,7 @@ M2 (Node 24 actions pinned by SHA) is done.
 | **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 runs on the board with the `gen6b` patches `0001`-`0014`. The CI build contains the PAE/NAT flow-offload path; `flow_offloading_hw` stays disabled and hardware offload has not been tested on the board. |
 | **G2** recovery | **Held (2026-12-20).** `J1` UART verified bidirectionally, `#5 run update_kernel` executed live (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` booted intact), `#9` rescue RAM (`192.168.2.1`, read-only, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,624 B in CI; 1,878,554 B in the local build). The CI fails if it grows past the limit or if U-Boot refuses it. |
-| **G4** hardware | **In progress (`10/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #8, #9, #10, #11` PASS live on hardware (`#8` live on flashed `6.12.112`, PR #62; `#9` rescue also proven on flash). Remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (the installed image from one green CI run: true since 2026-12-22 for `c234dd0`, run `50958124060`, but `#6` was not done with it). |
+| **G4** hardware | **In progress (`10/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #8, #9, #10, #11` PASS live on hardware (`#8` live on flashed `6.12.112`, PR #62; `#9` rescue also proven on flash). Remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (the installed image from one green CI run: true since 2026-12-22, now `d3a1ee2`, run `51032519422`, but `#6` was not done with it). |
 
 The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
@@ -97,16 +97,16 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 | **C0** | Keep CPU frequency scaling from the stock image (profiles `performance` / `balanced` / `eco` in `/pro/`) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` |
 | **1** | Fast roaming between access points: add 802.11r to the existing 802.11k/v | `wave600` passing FT and action frames to hostapd |
 | **2** | Isolated IoT network: own SSID, reaches only Home Assistant and the MQTT broker | Multi-SSID on the real chip; VLAN or bridge filtering choice |
-| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | Done in code (`i29-mqttd`, [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md)); connected to the household broker from the i29 on 2026-12-21. D9 and D10 fixed in code only |
+| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | Done in code (`i29-mqttd`, [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md)); connected to the household broker from the i29 on 2026-12-21. D9 fixed on the router, D10 in the installed image but not tried |
 | 4 | Automatic channel choice at night (survey + CSA when idle) | Channel survey and CSA in the driver |
 | 5 | Logs and config backups to the Synology NAS | Settings backup done in code ([`NAS_BACKUP.md`](NAS_BACKUP.md)) and tested in a container with the real parts of both sides (`agent/T83-nas-real-ssh`); no fetch from the i29 yet |
 | 6 | Guest Wi-Fi with QR code, schedule and rate limit | F2 |
 
 ## Waiting for the maintainer
 
-1. **Trial of the firmware assert fix:** image 11 (`d3a1ee2`, patches `0019` and `0020`), if its CI run is green, installed by an agent with the maintainer present and `J1` connected. Checks: [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md#test-on-the-i29-once-fixed). **Not images 8, 9 and 10.**
+1. **A night on the installed image** (`d3a1ee2`, patches `0019` and `0020`), interferer detection on, clients on both bands. The first 42 min are clean ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). **Never install images 8, 9 and 10.**
 2. **Three cold starts and an hour under 100 °C** recorded on the installed CI image: closes FIRST_FLASH 6 and 12, and 13 with them.
-3. **Two readings that change nothing**, possible on the present image: the losses of the switch's output queues, and the state of the hardware bridge ([task board](AGENT_TASKBOARD.md#branches-that-wait-for-a-review-or-for-the-router-2026-12-22)).
+3. **Two readings that change nothing**, possible on the present image: the losses of the switch's output queues towards the Wi-Fi (towards LAN1: none), and the state of the hardware bridge ([task board](AGENT_TASKBOARD.md#branches-that-wait-for-a-review-or-for-the-router-2026-12-22)).
 4. **Tenda GPL request:** sent, no answer recorded. A fallback only.
 
 ## Decisions in force
