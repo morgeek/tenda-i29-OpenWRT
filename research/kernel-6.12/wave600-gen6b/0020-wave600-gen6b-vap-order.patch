@@ -1,0 +1,174 @@
+wifi: wave600: gen6b: stop only a VAP that was started, and leave none half started (asserts 1138/2/9 and 732/2/9)
+
+The i29's firmware 6.1.1.72 keeps a state per VAP and stops on a request in the wrong one (upper processor, APP_FATAL core 2, file 2,
+group 9): ADD_VAP wants none (line 602), SET_BSS an added or active one (732), SET_WMM_PARAMETERS one with its BSS (880),
+STOP_VAP_TRAFFIC an active one (1138). REMOVE_VAP tests nothing. The driver broke these rules four times:
+
+- The hidden master VAP of 0019 is only added, and was stopped before its removal: an assert each time a band goes down (reload,
+  "wifi down", restart). It is now removed without STOP_VAP_TRAFFIC, as this driver and the stock one do for the calibration VAP.
+- Same for an SSID that only served a scan or a CAC, before 0019 already.
+- An AP whose start failed after SET_BSS stayed there, and the next try sent SET_BSS again. It is now taken down.
+- An SSID that left during a recovery made the driver forget a master VAP that was back already: added twice (602), or left behind.
+
+STOP_VAP_TRAFFIC now depends on SET_WMM_PARAMETERS, as in the vendor driver (vap_in_fw_is_active, core.c).
+
+Rules read in the firmware in the review of 0019 (2026-12-22). Each case fails without this patch and passes with it in
+wave600-gen6b/mock. Applies after 0019, with or without 0018. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 92f3a6dbc6..8d6d3d20d5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -133,6 +133,7 @@ struct wave600_vif {
+ 	struct net_device *ndev;	/* NULL: free slot */
+ 	struct wireless_dev *wdev_net;
+ 	bool vap_added;			/* known to the firmware */
++	bool traffic_on;		/* SET_WMM_PARAMETERS done since: needs STOP_VAP_TRAFFIC */
+ 	bool ap_started;
+ 	bool is_secure;
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 8a21fe42cf..6fa811b06e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -198,31 +198,31 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	}
+ 	ret = wave600_vif_add_fw(vif, is_5g, width, primary_idx);
+ 	if (ret)
+-		return ret;
++		goto err;
+ 
+ 	if (first) {
+ 		ret = wave600_radio_setup(radio, is_5g);
+ 		if (ret)
+-			return ret;
++			goto err;
+ 	}
+ 
+ 	ret = wave600_send_beacon(vif, &settings->beacon);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "Radio %u start_ap: SET_BEACON_TEMPLATE failed: %d\n", radio->radio_idx, ret);
+-		return ret;
++		goto err;
+ 	}
+ 
+ 	ret = wave600_send_set_bss(vif, settings, is_5g);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "Radio %u start_ap: SET_BSS failed: %d\n", radio->radio_idx, ret);
+-		return ret;
++		goto err;
+ 	}
+ 
+ 	/* Vendor core_config.c:150-205 _mtlk_core_cfg_wmm_param_send -> UM_MAN_SET_WMM_PARAMETERS_REQ */
+ 	ret = wave600_send_set_wmm_params(vif);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "Radio %u start_ap: SET_WMM_PARAMS failed: %d\n", radio->radio_idx, ret);
+-		return ret;
++		goto err;
+ 	}
+ 
+ 	/*
+@@ -243,6 +243,11 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	dev_info(wdev->dev, "Radio %u AP started on %s (VAP %u, %s, channel %u)\n",
+ 		 radio->radio_idx, ndev->name, vif->vap_id, is_5g ? "5GHz" : "2.4GHz", chan);
+ 	return 0;
++
++err:
++	/* A second try on a VAP left half started is an assert of the gen6b firmware (SET_BSS twice: 732/2/9) */
++	wave600_vif_remove_fw(vif);
++	return ret;
+ }
+ 
+ static int wave600_set_default_key_idx(struct wave600_vif *vif,
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 982b369982..621b29b15c 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1538,6 +1538,7 @@ int wave600_send_set_wmm_params(struct wave600_vif *vif)
+ 			radio->radio_idx, cfm.status);
+ 		return -EIO;
+ 	}
++	vif->traffic_on = true;
+ 	dev_info(wdev->dev, "Radio %u WMM / EDCA parameters set (VAP transmit queues activated)\n",
+ 		 radio->radio_idx);
+ 	return 0;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 30b8043da3..0b5f595607 100755
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -114,7 +114,11 @@ int wave600_vif_get_subif(struct net_device *ndev, const u8 *mac, u16 *subif_id)
+ /* Firmware side                                                       */
+ /* ------------------------------------------------------------------ */
+ 
+-static void wave600_vap_stop_remove(struct wave600_radio *radio, u8 vap_id)
++/*
++ * STOP_VAP_TRAFFIC is for a VAP that SET_WMM_PARAMETERS has started, as in the vendor driver (vap_in_fw_is_active, core.c). On
++ * a VAP that was only added (the hidden master VAP, a VAP made by a scan), the gen6b firmware stops: APP_FATAL core 2, 1138/2/9.
++ */
++static void wave600_vap_stop_remove(struct wave600_radio *radio, u8 vap_id, bool traffic_on)
+ {
+ 	struct {
+ 		u16 status;
+@@ -124,13 +128,15 @@ static void wave600_vap_stop_remove(struct wave600_radio *radio, u8 vap_id)
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	int ret;
+ 
+-	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-				    WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ,
+-				    WAVE600_MC_MAN_STOP_VAP_TRAFFIC_CFM,
+-				    &p, sizeof(p), NULL, 0, 5000, vap_id);
+-	if (ret)
+-		dev_err(wdev->dev, "Radio %u VAP %u: STOP_VAP_TRAFFIC failed: %d\n",
+-			radio->radio_idx, vap_id, ret);
++	if (traffic_on) {
++		ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++					    WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ,
++					    WAVE600_MC_MAN_STOP_VAP_TRAFFIC_CFM,
++					    &p, sizeof(p), NULL, 0, 5000, vap_id);
++		if (ret)
++			dev_err(wdev->dev, "Radio %u VAP %u: STOP_VAP_TRAFFIC failed: %d\n",
++				radio->radio_idx, vap_id, ret);
++	}
+ 
+ 	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+ 				    WAVE600_UM_MAN_REMOVE_VAP_REQ,
+@@ -228,6 +234,7 @@ int wave600_vif_add_fw(struct wave600_vif *vif, bool is_5g, u8 width, u8 primary
+ 		goto err;
+ 
+ 	vif->vap_added = true;
++	vif->traffic_on = false;
+ 	return 0;
+ 
+ err:
+@@ -264,9 +271,11 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 		memset(vif->group_keys, 0, sizeof(vif->group_keys));
+ 		vif->has_default_group_key = false;
+ 		vif->default_group_key_idx = 0;
+-		if (!wave600_radio_has_vap(radio))
++		/* Another SSID may be back already, and the master VAP with it: adding that one twice is an assert too, 602/2/9 */
++		if (!wave600_radio_has_vap(radio)) {
+ 			radio->radio_enabled = false;
+-		radio->master_vap_added = false;
++			radio->master_vap_added = false;
++		}
+ 		return;
+ 	}
+ 
+@@ -274,7 +283,7 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 	wave600_vif_flush_stations(vif);
+ 
+ 	if (vif->vap_added) {
+-		wave600_vap_stop_remove(radio, vif->vap_id);
++		wave600_vap_stop_remove(radio, vif->vap_id, vif->traffic_on);
+ 
+ 		ret = wave600_send_vap_db_del(vif);
+ 		if (ret)
+@@ -285,7 +294,7 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 
+ 	/* The master VAP leaves after the last SSID: until then the firmware may send for it */
+ 	if (radio->master_vap_added && !wave600_radio_has_vap(radio)) {
+-		wave600_vap_stop_remove(radio, WAVE600_GEN6B_MASTER_VAP);
++		wave600_vap_stop_remove(radio, WAVE600_GEN6B_MASTER_VAP, false);
+ 		radio->master_vap_added = false;
+ 	}
+ 
