@@ -1,5 +1,5 @@
 #!/bin/sh
-# All-in-one installer to turn a Telnet/SSH-unlocked Tenda i29 V1.0 into i29 OpenWrt Pro.
+# All-in-one installer to turn a Telnet/SSH-unlocked Tenda i29 V1.0 into i29 Pro.
 # Run ON THE ROUTER from a folder containing packages/, packages/luci/, luci-app-i29-pro/, tools/.
 #
 # Usage:

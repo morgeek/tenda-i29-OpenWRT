@@ -32,3 +32,18 @@ docker run --rm -v "$PORT:/port:ro" -v "$PWD:/i29:ro" wave600-mock \
 
 Four runs of about two minutes: i29 and AX50 firmware interfaces, each through the switch and through the
 host rings. Pass `1:1` (gen6b:switch) at the end for one only.
+
+## KASAN, and a rare crash not explained (2026-12-22)
+
+- **Until 2026-12-22 the test kernel had no KASAN**, although `kernel.config` asked for it: `tinyconfig` selects `SLUB_TINY`, which
+  excludes KASAN. "No kernel complaint" in the earlier runs covers lockdep, list debugging and sleeping in atomic context only.
+  `run.sh` now stops if KASAN is missing.
+- **Crash:** runs [50628260012](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50628260012) (2026-12-20, before patches `0008` to `0014`) and
+  [50911626282](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50911626282) stopped with "Segmentation fault". Repeated without KASAN:
+  12 of 12 passed ([50913603462](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50913603462)), then 34 of 36
+  ([50917748455](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50917748455)). Both failures there have an oops
+  in hostapd, in two unrelated places of the kernel, each on a damaged pointer: `remove_wait_queue()` (`gen6b=1 dc=1`; the upper 32 bits had become
+  `0x0000003f`) and `kernfs_find_ns()` while the Guest interface is removed (`gen6b=1 dc=0`). Something writes in memory that is not its own.
+- **With KASAN:** 12 of 12 passed, no report ([50930712568](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50930712568), `gen6b=1`, with and without
+  the switch). This does not clear the driver: the crash is rare, and KASAN does not see writes by `__raw_writel()`. The cause may be the driver, the fake
+  firmware or the emulator. Next time it happens, `run.sh` prints the end of `dmesg`.

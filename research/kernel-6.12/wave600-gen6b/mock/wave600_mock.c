@@ -45,7 +45,11 @@ static bool dc;
 module_param(dc, bool, 0444);
 MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the host rings");
 
-#define BAR_SIZE	0x80000
+/*
+ * Up to the end of the shared RAM: the driver also writes the interrupt registers (0x238044, 0x2380bc, 0x270050). Past the
+ * end of a smaller area they fall into the memory of another program, and KASAN does not see it.
+ */
+#define BAR_SIZE	0x400000
 #define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
 #define MOCK_SIDS	64

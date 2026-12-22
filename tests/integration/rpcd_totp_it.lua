@@ -78,13 +78,14 @@ assert(count_fail_files() == 1, "expired per-session counters not pruned: " .. c
 
 -- After lockout expiry: correct code verifies this session only.
 reset_tmp()
-r = call("manageTotp", { ubus_rpc_session = SID, action = "verify", code = code_at(0) })
+local used = code_at(0)
+r = call("manageTotp", { ubus_rpc_session = SID, action = "verify", code = used })
 assert(r.verified == true, "valid code rejected: " .. tostring(r.error))
 assert(not gated(call("setLed", { ubus_rpc_session = SID, mode = "bogus" })), "verified session still gated")
 assert(gated(call("setLed", { ubus_rpc_session = SID2, mode = "bogus" })), "other session inherited 2FA grant")
 
--- Replay of the same code (same step) is refused.
-r = call("manageTotp", { ubus_rpc_session = SID2, action = "verify", code = code_at(0) })
+-- Replay of the same code is refused. The code itself, not code_at(0) again: a new 30 s step may have begun since.
+r = call("manageTotp", { ubus_rpc_session = SID2, action = "verify", code = used })
 assert(r.verified == false and r.error:find("already used"), "replay accepted: " .. tostring(r.error))
 
 -- Forged sid values cannot escape the marker dir.

@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "Tenda i29 V1.0 OpenWrt Pro hardware telemetry (Multi-AP $instance, Wi-Fi 6, Mini-SmokePing, gPVT temp, Intel PPA, switch, RAM/overlay)",
+  "description": "i29 Pro (Tenda i29 V1.0) hardware telemetry (Multi-AP $instance, Wi-Fi 6, Mini-SmokePing, gPVT temp, Intel PPA, switch, RAM/overlay)",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -266,7 +266,7 @@
     ]
   },
   "time": { "from": "now-3h", "to": "now" },
-  "title": "Tenda i29 V1.0 OpenWrt Pro",
+  "title": "i29 Pro (Tenda i29 V1.0)",
   "uid": "tenda-i29-pro",
   "version": 4
 }
