@@ -1,6 +1,6 @@
 #!/bin/sh
 # Integration tests that drive the REAL rpcd plugin (luci-app-i29-pro/usr/libexec/rpcd/i29pro)
-# and install_ipk.sh, each in a fresh throwaway container: they write /etc and /tmp as root.
+# each in a fresh throwaway container: they write /etc and /tmp as root.
 # Off-device stubs for nixio / luci.jsonc live in tests/integration/stubs/.
 #
 # Usage (from the repository root): sh tests/integration/run_in_docker.sh [--with-guard]
@@ -39,14 +39,5 @@ fi
 
 echo "=== i29_pro.bin first boot (T2 overlay reconciliation, T3 HTTPS lockout guard) on OpenWrt 19.07"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/integration/firstboot_it.sh
-
-echo "=== server-side 2FA through the real uhttpd + rpcd stack, verify_on_device.sh probe (OpenWrt 19.07, needs network for opkg)"
-docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/integration/uhttpd_gate_it.sh
-
-echo "=== install_ipk.sh: conffile preservation under BusyBox"
-docker run --rm -v "$ROOT:/src:ro" alpine:3.20 sh /src/tests/integration/install_ipk_it.sh
-
-echo "=== overlay_guard.sh: backup/restore on a real overlayfs, full flash, damaged packages, upgrade gate"
-docker run --rm --privileged --tmpfs /tmp -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-19.07.10 sh /src/tests/integration/overlay_guard_it.sh
 
 echo "All integration tests PASSED"

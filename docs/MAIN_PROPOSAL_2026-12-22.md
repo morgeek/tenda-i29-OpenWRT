@@ -1,6 +1,6 @@
 # Ce qui ira sur `main`, et ce qu'il faut nettoyer
 
-Proposition du 22 décembre 2026, à la demande du mainteneur. **Décision du 22 décembre au soir :** passer sur `main` tout de suite, en version d'essai, sans attendre la nuit complète, et faire le ménage. Fait : les morceaux du §2, le retrait du U-Boot de Tenda, le `README.md`. **En attente de son accord :** l'archive du système 4.9 et la suppression des 22 branches. Le reste de la page est la proposition d'origine.
+Proposition du 22 décembre 2026, à la demande du mainteneur. **Décision du 22 décembre au soir :** passer sur `main` tout de suite, en version d'essai, sans attendre la nuit complète, et faire le ménage. Fait : les morceaux du §2, le retrait du U-Boot de Tenda, le `README.md`. Accordés ensuite, à 23 h 11 : l'archive du système 4.9 (branche `legacy-4.9`, puis retrait) et la suppression des 22 branches. Le reste de la page est la proposition d'origine.
 Le reste à faire est toujours dans [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), §2.
 
 ## 1. En bref
@@ -31,7 +31,7 @@ L'ancienne branche ne doit pas devenir une PR : GitHub garde pour toujours les c
 | `/pro/`, `i29prod`, `i29-mqttd` | **Prouvé sur l'i29**, sauf les points du §2 |
 | Plusieurs réseaux par bande, sauvegarde par le NAS | Prouvé en simulation |
 | Outils de préparation, de récupération et de mesure (`tools/`, `tools/hwtest/`), tests | Oui. `build_final.py` reste : il sert à quitter le système de Tenda |
-| `src/dropbear`, `src/busybox` | Oui : le système de secours les utilise |
+| `src/dropbear`, `src/busybox` | Non, correction : le système de secours a ses propres réglages. Archivés avec le 4.9 |
 | `src/acme` | Oui, la source seulement. Pas encore porté en 6.12 |
 | Documents matériels, relevés bruts, photos, guides de récupération, `docs/history/` | Oui : ces faits restent vrais |
 

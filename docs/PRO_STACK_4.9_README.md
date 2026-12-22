@@ -1,6 +1,6 @@
 # The Pro stack on Tenda's Linux 4.9 system
 
-> **Scope:** this was the README of the project until 2026-12-22. It describes Tenda's system with the Pro stack on top. Work on it stopped on 2026-12-21; it is kept for the units that still run it. The project today: [`../README.md`](../README.md).
+> **Scope:** this was the README of the project until 2026-12-22. It describes Tenda's system with the Pro stack on top. Work on it stopped on 2026-12-21; it is kept for the units that still run it. **Its files are on the branch [`legacy-4.9`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy-4.9), not here:** check out that branch before you follow a command of this page. The project today: [`../README.md`](../README.md).
 
 ## ✨ Key Features
 
@@ -168,7 +168,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 > - SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`
 
 1. **Path A — Hardware-Tested `/overlay` Install (from stock `V1.0.0.8(1975)`):**
-   Build the unlock image from your own official stock `.bin` (or use the prebuilt [`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) image above), flash it via the stock Tenda web UI over wired Ethernet, back up MTD partitions, and run [`tools/deploy_pro_stack.sh`](../tools/deploy_pro_stack.sh):
+   Build the unlock image from your own official stock `.bin` (or use the prebuilt [`v1.0.0`](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) image above), flash it via the stock Tenda web UI over wired Ethernet, back up MTD partitions, and run [`tools/deploy_pro_stack.sh`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tools/deploy_pro_stack.sh):
    ```sh
    sudo -E TELNET_PW='<Strong12CharPassword>' python3 -I build_final.py ORIG_1975.bin unlock_b256.bin
    # Copy repo + compiled i29prod (bin/i29prod) to /tmp/pro on the router, then run:
@@ -181,7 +181,7 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
    Check the download first against the release's `SHA256SUMS` asset: `sha256sum -c SHA256SUMS --ignore-missing` (Linux) or `shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS). The [`release-checksums.yml`](../.github/workflows/release-checksums.yml) workflow adds that file to every published release; run it by hand for older ones.
 
 3. **Path C — Experimental All-in-One `.bin` (`Build Pro Firmware`):**
-   Fork this repo, add secret `ROOT_PW` (`>= 12` chars), and run **Actions → Build Pro Firmware (.bin)** with your official stock `V1.0.0.8(1975)` URL + `sha256` (or run [`tools/build_pro_firmware.py`](../tools/build_pro_firmware.py) / [`Dockerfile`](../Dockerfile) on Linux).
+   Fork this repo, add secret `ROOT_PW` (`>= 12` chars), and run **Actions → Build Pro Firmware (.bin)** with your official stock `V1.0.0.8(1975)` URL + `sha256` (or run [`tools/build_pro_firmware.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tools/build_pro_firmware.py) / [`Dockerfile`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/Dockerfile) on Linux).
 
 ---
 
@@ -227,4 +227,4 @@ Rendered with synthetic demo telemetry (no personal SSIDs, MACs, keys, or hostna
 
 The original code of this repository (scripts, `luci-app-i29-pro`, `i29prod`, `i29acme`, build tooling and documentation) is licensed under the **GNU General Public License v2.0 only** — see [`LICENSE`](../LICENSE).
 
-The bundled OpenWrt packages under [`packages/`](../packages) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. The Git tree contains no flashable firmware. The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) distributes, by the maintainer's decision, a modified Tenda firmware (`US_i29V1.0in_V1.0.0.8_telnet_access.bin`, Telnet unlock), and the `v3.0.0` release an `i29_pro.bin`; both contain Tenda/Intel proprietary code not covered by the GPL. The analysis dumps in [`dumps/`](../dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
+The bundled OpenWrt packages under [`packages/`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy-4.9/packages) keep their own upstream licenses (declared in each `.ipk` `control` file, e.g. GPL-2.0 for dnsmasq, LGPL-2.1 for libubus, MIT for Dropbear, Apache-2.0 for LuCI); their sources are the pinned upstream releases fetched by the `build-*.yml` workflows. The Git tree contains no flashable firmware. The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) distributes, by the maintainer's decision, a modified Tenda firmware (`US_i29V1.0in_V1.0.0.8_telnet_access.bin`, Telnet unlock), and the `v3.0.0` release an `i29_pro.bin`; both contain Tenda/Intel proprietary code not covered by the GPL. The analysis dumps in [`dumps/`](../dumps/README.md) contain Tenda/Intel proprietary code, are not covered by the GPL, and were published by the maintainer's decision.
