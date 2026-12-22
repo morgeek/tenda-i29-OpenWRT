@@ -5,14 +5,18 @@
 - the router-side shell snippets parse under a POSIX sh;
 - link_check.sh / button_watch.sh `fetch` summaries, with a fake ssh that runs commands locally;
 - an output folder inside a git repository is refused;
+- net_bench.sh: figures of counters that rise at a known rate, and every switch put back, even after a kill -9;
 - safety: nothing in tools/hwtest writes flash, memory, or asks for a factory reset.
 """
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HW = os.path.join(ROOT, "tools", "hwtest")
@@ -92,6 +96,145 @@ check("eth1: carrier_changes seen: 2 3 4 ; speeds while up: 100 1000" in r.stdou
 check("eth0_4: carrier_changes seen: 0 1 ; speeds while up: 1000" in r.stdout, "LAN1 summary right")
 for p in ("/tmp/i29-button.log", "/tmp/i29-linkwatch.log"):
     os.remove(p)
+
+# ---- net_bench.sh: a false driver. lan1 receives 400 Mb/s in 40,000 frames per second, cpu0 is 80 % busy (60 % with prefetch)
+NB = ([sh, "sh"] if sh else ["sh"]) + [os.path.join(HW, "net_bench.sh")]
+NB_SWITCHES = {"module/grx500_datapath/parameters/rx_prefetch": "N", "module/grx500_datapath/parameters/tx_short_sync": "Y",
+               "class/net/eth0/threaded": "0", "bus/platform/drivers/grx500-datapath/x/rx_csum": "mode=0 good=0",
+               "bus/platform/drivers/grx500-datapath/x/queues":
+               "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=0,0,0,0 port_dropped=0,0,0,0",
+               "bus/platform/drivers/grx500-datapath/x/short_path": "level=0 lent=0 loans=0 refused=0 resent=0",
+               "bus/platform/drivers/grx500-datapath/x/rx_spread": "cpus=0\ncpu1 frames=5 waiting=0 dropped=0",
+               "class/net/lan0/queues/rx-0/rps_cpus": "e", "class/net/lan1/queues/rx-0/rps_cpus": "e",
+               "tc": "qdisc fq_codel 0: root refcnt 2"}
+
+
+def nb_put(root, name, text):
+    path = os.path.join(root, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w") as out:
+        out.write(text + "\n")
+    os.replace(path + ".new", path)
+
+
+def nb_get(root, name):
+    with open(os.path.join(root, "sys", name)) as src:
+        return src.read().strip()
+
+
+def nb_tick(root, stop):
+    begin, busy, last = time.monotonic(), 0.0, 0.0
+    while not stop.is_set():
+        t = time.monotonic() - begin
+        busy, last = busy + (t - last) * (60 if nb_get(root, "module/grx500_datapath/parameters/rx_prefetch") == "Y" else 80), t
+        nb_put(root, "proc/uptime", "%.2f 1.00" % (1000 + t))
+        nb_put(root, "proc/stat", "cpu 0 0 0 0\n" + "\n".join(
+            "cpu%d 0 0 0 %d 0 0 %d 0" % (c, t * 100 - b, b) for c, b in enumerate((busy, t * 20, 0, 0))))
+        nb_put(root, "proc/net/softnet_stat", "%08x 00000000 %08x 0" % (int(t * 40000), int(t * 50)))
+        for dev, sign in (("lan1", "rx"), ("lan0", "tx")):
+            for item, rate in (("bytes", 50e6), ("packets", 40000), ("dropped", 0)):
+                for way in ("rx", "tx"):
+                    nb_put(root, "sys/class/net/%s/statistics/%s_%s" % (dev, way, item), "%d" % (t * rate if way == sign else 0))
+        drv = "sys/bus/platform/drivers/grx500-datapath/x/"
+        nb_put(root, drv + "queues", "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=%d,0,0,0 port_dropped=0,%d,0,0\n"
+               "all waiting=0 dropped=0,0,0,0\ncpu sent=0 no_buffer=%d received=0,%d,0,0" % (t * 200, t * 100, t * 40, t * 40000))
+        nb_put(root, drv + "rx_spread", "cpus=0\ncpu0 frames=0 waiting=0 dropped=0\ncpu1 frames=%d waiting=0 dropped=%d" % (t * 9000, t * 70))
+        nb_put(root, drv + "cpu_cost", "on=1\ncpu0 rx_copy frames=300 busy_ms=3 ns_per_frame=9000\n"
+               "cpu1 rx_copy frames=100 busy_ms=1 ns_per_frame=5000")
+        time.sleep(0.005)
+
+
+# tc as iproute2 behaves: "del" puts the default back, and fails if it is there already
+NB_TC = """#!/bin/sh
+f=$I29_BENCH_ROOT/sys/tc
+case $2 in
+show) cat $f ;;
+replace) echo "qdisc noqueue 8001: root refcnt 2" > $f ;;
+del) if grep -q " 0: " $f; then echo "Error: Cannot delete qdisc with handle of zero." >&2; exit 2; fi; echo "qdisc fq_codel 0: root refcnt 2" > $f ;;
+esac
+"""
+
+
+def nb_root(name):
+    root = os.path.join(tmp, name)
+    nb_put(root, "bin/tc", NB_TC)
+    os.chmod(os.path.join(root, "bin/tc"), 0o755)
+    for k, v in NB_SWITCHES.items():
+        nb_put(root, "sys/" + k, v)
+    for k, v in (("proc/uptime", "5.00 1.00"), ("proc/stat", "\n".join("cpu%d 0 0 0 1 0 0 0 0" % c for c in range(4))), ("proc/net/softnet_stat", "0 0 0 0"),
+                 ("sys/bus/platform/drivers/grx500-datapath/x/cpu_cost", "on=0")):
+        nb_put(root, k, v)
+    return root, dict(os.environ, I29_BENCH_ROOT=root, I29_BENCH_IF="lan0 lan1", I29_BENCH_OUT=os.path.join(root, "report"), I29_BENCH_TC=os.path.join(root, "bin/tc"))
+
+
+def nb_state(root):
+    return [nb_get(root, k) for k in NB_SWITCHES]
+
+
+def nb_wait(cond, limit=15):
+    end = time.monotonic() + limit
+    while not cond() and time.monotonic() < end:
+        time.sleep(0.05)
+    return cond()
+
+
+def nb_left():
+    return {d for d in os.listdir("/tmp") if d.startswith("net_bench.")}
+
+
+def nb_checks():
+    before = nb_left()
+    root, nbenv = nb_root("nb-run")
+    stop = threading.Event()
+    clock = threading.Thread(target=nb_tick, args=(root, stop))
+    clock.start()
+    run = subprocess.Popen(NB + ["-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
+    killed = []
+    back = ["N", "Y", "0", "0", "20 32", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2"]
+    # The switch of each case, and its value while the case runs
+    cases = (("kill -9", "thread", 2, "1"), ("Ctrl-C", "light", 0, "Y"), ("kill -9", "queues", 4, "20 256"), ("kill -9", "resend", 5, "3"),
+             ("Ctrl-C", "noqueue", 9, "qdisc noqueue 8001: root refcnt 2"), ("Ctrl-C", "spread", 6, "e"), ("kill -9", "resend+whole", 8, "0"))
+    for how, case, where, value in cases:
+        kroot, kenv = nb_root("nb-" + case)
+        p = subprocess.Popen(NB + ["-t", "60", "-c", case], env=kenv, stderr=subprocess.DEVNULL, start_new_session=True)
+        killed.append((how, case, where, value, kroot, p))
+    for how, case, where, value, kroot, p in killed:
+        on = nb_wait(lambda: nb_state(kroot)[where] == value)
+        os.kill(p.pid, signal.SIGKILL) if how == "kill -9" else os.killpg(p.pid, signal.SIGINT)
+        p.wait()
+        check(on and nb_wait(lambda: nb_state(kroot) == back), "net_bench: case %s on, then %s: every switch back (%s)" % (case, how, nb_state(kroot)))
+    err = run.communicate()[1]
+    stop.set()
+    clock.join()
+    report = open(nbenv["I29_BENCH_OUT"]).read() if run.returncode == 0 else ""
+    rows = {r[0]: r for r in (l.split() for l in report.splitlines()) if r and r[0] in ("base", "prefetch")}
+    check(set(rows) == {"base", "prefetch"} and "everything is back" in err, "net_bench: report written (%s)" % err.strip()[-80:])
+    if rows:
+        head = next(l for l in report.splitlines() if l.startswith("case ")).replace("Mb/s in", "in").split()
+        val = {c: {k: float(x.split("+-")[0]) for k, x in zip(head[1:], r[1:])} for c, r in rows.items()}
+
+        def near(got, want):
+            return abs(got - want) <= want * 0.06 + 1
+        b, q = val["base"], val["prefetch"]
+        check(near(b["in"], 400) and near(b["out"], 400), "net_bench: 400 Mb/s in and out (%s, %s)" % (b["in"], b["out"]))
+        check(near(b["cpu0"], 80) and near(b["cpu1"], 20) and b["cpu2"] == 0 and near(q["cpu0"], 60), "net_bench: load of each CPU")
+        check(near(b["us0"], 20) and near(q["us0"], 15) and near(b["us"], 25), "net_bench: 20 us of cpu0 per frame, 15 with prefetch (%s, %s)" % (b["us0"], q["us0"]))
+        check(b["rx_copy"] == 8000, "net_bench: cost of a stage weighted by the frames of each CPU (%s)" % b["rx_copy"])
+        check(near(b["drop"], 300) and near(b["no_buffer"], 40) and near(b["squeeze"], 50) and near(b["ring"], 70),
+              "net_bench: lost frames (%s, %s, %s, %s)" % (b["drop"], b["no_buffer"], b["squeeze"], b["ring"]))
+        check("WARNING" not in report and nb_state(root)[:4] == ["N", "Y", "0", "0"], "net_bench: switches back after the run")
+    for args, code, text in ((["-h"], 0, "iperf3 -c"), (["-c", "base nonsense"], 1, "unknown case: nonsense"), (["-c", "base resend+wrong"], 1, "unknown case: wrong"), (["-t", "0"], 1, "start at 1"),
+                             (["-r", "x"], 1, "take a number")):
+        r = subprocess.run(NB + args, env=nbenv, capture_output=True, text=True)
+        check(r.returncode == code and text in r.stdout + r.stderr, "net_bench %s: %s" % (" ".join(args), text))
+    check(nb_wait(lambda: not nb_left() - before, 5), "net_bench: nothing left in /tmp")
+    r = subprocess.run(NB, env=dict(nbenv, I29_BENCH_ROOT=os.path.join(tmp, "nb-none")), capture_output=True, text=True)
+    check(r.returncode == 1 and "does not have the patches" in r.stderr, "net_bench: refuses an image without the patches")
+
+
+# It mostly waits: it runs beside the tests below
+nb_thread = threading.Thread(target=nb_checks)
+nb_thread.start()
 
 # ---- clock_probe.sh: a fake mem whose CPU clock word follows the frequency asked, a fake sysfs
 sysroot = os.path.join(tmp, "sysroot")
@@ -242,6 +385,7 @@ env_in = dict(env, I29_OUT=os.path.join(ROOT, "tmp-hwtest-out"))
 r = subprocess.run([os.path.join(HW, "link_check.sh"), "fetch"], env=env_in, capture_output=True, text=True)
 check(r.returncode != 0 and "inside a git repository" in r.stderr, "output inside the repository refused")
 shutil.rmtree(os.path.join(ROOT, "tmp-hwtest-out"), ignore_errors=True)
+nb_thread.join()
 shutil.rmtree(tmp)
 
 # ---- safety: no flash or memory write, no reset, no data frames

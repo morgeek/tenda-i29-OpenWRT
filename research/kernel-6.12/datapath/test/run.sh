@@ -1,0 +1,110 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Test of the patches of ../ in QEMU, on the PC kernel (6.12.112, KASAN) of ../../wave600-gen6b/mock/Dockerfile.
+# Usage, in that container:  run.sh PORT_CHECKOUT      (the port with every patch of ../ applied)
+set -eu
+grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: rebuild the image of mock/Dockerfile"; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd)
+begin=$(date +%s)
+files=$1/target/linux/lantiq/files
+m=/tmp/datapath; rm -rf "$m"; mkdir -p "$m/include"
+cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$m/"
+cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
+cp -R "$files/include/linux" "$m/include/"
+cp "$files/arch/mips/include/asm/mach-lantiq/grx500/lantiq_dmax.h" "$m/include/"
+# The functions of the other modules that this test never calls: refused with an error, and said so
+: > "$m/stubs.h"
+printf 'obj-m := grx500_datapath.o\nccflags-y := -I$(src)/include -Wno-uninitialized -Wno-unused-variable -Wno-unused-function -Wno-missing-prototypes -Wno-missing-declarations -Wno-discarded-qualifiers\n' > "$m/Makefile"
+make -s -C /linux M="$m" KBUILD_MODPOST_WARN=1 modules > "$m/first.log" 2>&1 || { cat "$m/first.log"; exit 1; }
+nm -u "$m/grx500_datapath.o" | awk '$2 != "__this_module" {print $2}' > "$m/undefined"
+nm /linux/vmlinux | awk '{print $3}' > "$m/kernel"
+python3 - "$m" <<'PY'
+import re, sys, glob
+m = sys.argv[1]
+names = set(open(m + "/undefined").read().split()) - set(open(m + "/kernel").read().split())
+heads = "\n".join(open(f).read() for f in glob.glob(m + "/include/**/*.h", recursive=True) + ["/linux/include/net/dsa.h"])
+heads = re.sub(r"/\*.*?\*/", "", heads, flags=re.S)
+with open(m + "/stubs.h", "w") as out:
+    for n in sorted(names):
+        d = re.search(r"^[ \t]*(?:extern )?([\w \t*]+?[ *])" + n + r"\s*\(([^;{]*)\);", heads, re.M)
+        if not d:
+            sys.exit("no declaration found for " + n)
+        ret = d.group(1).replace("extern", "").strip()
+        body = "" if ret == "void" else "return ERR_PTR(-ENODEV);" if "*" in ret else "return (%s)-ENODEV;" % ret
+        args = [a if re.search(r"[\w\]]\s*$", a) and len(a.split()) > 1 and a.split()[-1] not in ("int", "u32", "bool") else a + " a%d" % i
+                for i, a in enumerate(d.group(2).split(","))] if d.group(2).strip() != "void" else ["void"]
+        out.write("%s %s(%s) { WARN_ONCE(1, \"%s\"); %s }\n" % (ret, n, ",".join(args), n, body))
+PY
+make -s -C /linux M="$m" modules
+
+# BusyBox alone, as on the router: the whole /rootfs takes this kernel 8 s to unpack
+r=/tmp/datapath-root; rm -rf "$r"; mkdir -p "$r/bin" "$r/lib" "$r/proc" "$r/sys" "$r/dev" "$r/tmp"
+cp /rootfs/bin/busybox "$r/bin/"; cp /rootfs/lib/ld-musl-* "$r/lib/"; cp "$m/grx500_datapath.ko" "$r/"
+cat > "$r/init" <<'I'
+#!/bin/busybox sh
+/bin/busybox --install -s /bin; export PATH=/bin
+mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t debugfs debugfs /sys/kernel/debug
+insmod /grx500_datapath.ko
+d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost)); p=/sys/module/grx500_datapath/parameters
+state() { echo $(cat /sys/class/net/wlan9/queues/rx-0/rps_cpus $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum $d/short_path; head -n 1 $d/rx_spread; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
+until_state() { # = or !=: the state of before is back, or gone. As long as a slow computer needs
+	for i in $(seq 120); do [ "$(state)" "$1" "$before" ] && return; sleep 0.5; done; false
+}
+export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
+echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; echo 2 > /sys/class/net/wlan9/queues/rx-0/rps_cpus; before=$(state)
+case $(cat /proc/cmdline) in
+*part=doc*)	# the commands of the page
+	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end" ;;
+*part=bench*)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
+	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend+whole" 2>&1 | sed "s/^/BENCH /"
+	sed "s/^/REPORT /" /bench.txt
+	[ "$(state)" = "$before" ] && echo "BENCH state restored"
+	sh /net_bench.sh -t 60 -c "queues" 2>/dev/null & pid=$!
+	until_state != && echo "BENCH a case is on"
+	kill -9 $pid; until_state = && echo "BENCH state restored after kill -9" ;;
+esac
+rmmod grx500_datapath && echo "TEST module removed"
+sleep 6; echo scan > /sys/kernel/debug/kmemleak; sleep 1; echo scan > /sys/kernel/debug/kmemleak
+dmesg | grep -E "TEST |RX checksum|BUG|KASAN|WARNING|Call Trace|refcount|kmemleak:"
+poweroff -f
+I
+# The commands of the bench procedure, read from the page itself
+doc=$here/../../../../docs/HARDWARE_MAX_6.12.md
+sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/' > "$r/doc.sh"	# this machine has two processors
+[ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
+cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
+chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/datapath.gz
+[ -w /dev/kvm ] && accel="-accel kvm" || accel=	# much faster: docker run --device /dev/kvm
+vm() {
+	timeout 300 qemu-system-x86_64 $accel -cpu max -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
+		-initrd /tmp/datapath.gz -append "console=ttyS0 panic=-1 oops=panic quiet pty.legacy_count=0 part=$1" 2>&1 | tr -d '\r' > "/tmp/datapath.$1"
+}
+echo "built in $(($(date +%s) - begin)) s"
+parts="doc bench"	# two machines at the same time: neither depends on the other
+for t in $parts; do vm $t & done; wait
+fail() { echo "$*"; exit 1; }
+cat /tmp/datapath.doc; grep -E "^(BENCH|REPORT) " /tmp/datapath.bench
+for t in $parts; do
+	if grep -v "^REPORT" /tmp/datapath.$t | grep -qE "BUG|KASAN|WARNING|refcount|[1-9][0-9]* new suspected"; then cat /tmp/datapath.$t; fail "$t: the kernel complained"; fi
+	grep -q "TEST RESULT: PASS" /tmp/datapath.$t || { cat /tmp/datapath.$t; fail "$t: a check failed"; }
+	grep -q "TEST module removed" /tmp/datapath.$t || fail "$t: the module stays"
+	grep -q "TEST buffers after the traffic: all back" /tmp/datapath.$t || fail "$t: buffers lost"
+done
+if grep "^DOC " /tmp/datapath.doc | grep -qiE "error|invalid|not found|can't|nonexistent|no such"; then fail "procedure: a command failed"; fi
+grep -q "^DOC cpu[0-9]* rx_copy frames=" /tmp/datapath.doc || fail "procedure: cpu_cost shows nothing"
+grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 0, lan1 0, Wi-Fi [1-9][0-9]*, missing [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: no loss seen"
+grep -q "^DOC queue=36 to=ep8 limit=32 .* dropped=[1-9][0-9]*,0,0,0 " /tmp/datapath.doc || fail "procedure: queues shows nothing"
+grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: the limit does not change"
+grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
+grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
+grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
+for t in "state restored" "a case is on" "state restored after kill -9"; do
+	grep -q "^BENCH $t\$" /tmp/datapath.bench || fail "net_bench: no \"$t\""
+done
+# The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256. On a busy computer one case may read 0.0 Mb/s, not all
+awk '$1 == "REPORT" && $2 == "R" { for (i = 3; i <= NF; i++) { split($i, x, "="); v[x[1]] = x[2] }
+	n++; if (v["case"] == "queues" ? v["q36_drop"] != 0 : v["q36_drop"] < 16) bad++; if (v["poll"] <= 0 || v["rx_stack"] <= 0) bad++; mbps += v["in"] }
+	END { exit !(n == 6 && !bad && mbps > 0) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
+grep -q "^REPORT short path, round 1: level=3 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend was not on"
+grep -q "^REPORT short path, round 1, one second after: level=0 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend stayed on"
+echo "ALL PASS in $(($(date +%s) - begin)) s"

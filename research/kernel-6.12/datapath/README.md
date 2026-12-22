@@ -1,0 +1,47 @@
+# Lighter packet path (T95, T96, T98, T99, T100)
+
+Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
+
+`port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **Everything is off by default.**
+Take the series from the end of `agent/T101-follow-the-bridge`: in earlier versions of `0009`, buffers went back through another port than before even with everything off.
+
+| Patch | What |
+|---|---|
+| `0001` | `cpu_cost`: time per frame and per stage, free buffers |
+| `0002` | `rx_prefetch`: prefetch while copying a received frame |
+| `0003` | `tx_short_sync`: write back only the bytes sent |
+| `0004` | `rx_csum`: observe, then use, the checksum verdict of the switch |
+| `0005` | Accepts a smaller jumbo pool |
+| `0006` | Detour through memory towards `lan0`, from mordesku's `83b3300` |
+| `0007` | `queues`: what each output queue loses, and its limit |
+| `0008` | `short_path` 1: a received frame goes straight from the switch to its port and the bridge |
+| `0009` | `short_path` 2: frames that only pass are not copied on reception. From then on, each CPU gives buffers back through its own port |
+| `0010` | `short_path` 3: they leave in the buffer they came in, without any copy |
+| `0011` | `short_path` 2 and 3 towards the Wi-Fi as well |
+| `0012` | The Wi-Fi driver takes frames in pieces. **Seven lines in `wave600_dma.c` and `wave600_vif.c`**: whoever changes these files, move them along |
+| `0013` | One function per received frame, counters for several CPUs. Changes nothing by itself |
+| `0014` | `rx_spread`: received frames shared between CPUs, connection by connection |
+
+On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, and `0014`, have
+[their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29).
+
+Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for-speed.patch) compiles the packet path for speed. `apply.sh` does not take it.
+
+## Measure without the router
+
+[`profile/`](profile/README.md) counts what one forwarded frame costs the processor, function by function, on simulated caches of the i29's size.
+
+## Test
+
+`test/run.sh` compiles the whole real `grx500-datapath.c` for a PC kernel, with simulated registers, and runs it in QEMU under KASAN and
+kmemleak. It also types the commands of the router test, read from the study, and runs `net_bench.sh`. It takes about two minutes. It proves
+neither a speed nor what the real switch answers. The queue that drops frames is a model of what we read in the vendor's source.
+
+Buffers that belong to the hardware are filled with garbage and closed to the CPU: KASAN reports whoever still touches one. A received frame stays closed until the driver
+says that the CPU may read it. `test/spread.h` checks the sharing between CPUs: every frame once, whole, in the order of its connection. This kernel has neither the bridge
+nor DSA; `test/short_path.h` repeats what they do to a frame. [`profile/check.sh`](profile/README.md#check-that-no-frame-is-damaged) carries frames through the real ones.
+
+```sh
+docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
+docker run --rm -v "$PWD:/r:ro" -v <port with the patches>:/port:ro wave600-mock sh /r/research/kernel-6.12/datapath/test/run.sh /port
+```

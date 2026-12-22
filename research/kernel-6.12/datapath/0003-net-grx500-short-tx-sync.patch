@@ -1,0 +1,54 @@
+net: grx500-datapath: optionally write back only the bytes of a sent frame
+
+Sending writes back 2048 bytes of cache for each frame, whatever its length: 64 lines, where about 8 are enough for an
+acknowledgement of 66 bytes. Only the bytes written since the buffer was taken can be in the cache, because the receive path writes back
+and invalidates the rest before it returns a buffer. The receive side is left as it is.
+
+A switch, off by default: /sys/module/grx500_datapath/parameters/tx_short_sync.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers), compiled for MIPS
+against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -1710,6 +1710,22 @@ static void grx500_tx_wake_timer_cb(struct timer_list *t)
+ 		netif_wake_queue(dp->ndev);
+ }
+ 
++static bool tx_short_sync;
++module_param(tx_short_sync, bool, 0644);
++MODULE_PARM_DESC(tx_short_sync, "Write back only the bytes of a sent frame, not its whole buffer (default: off)");
++
++/*
++ * Only the bytes written since the buffer was taken can be in the cache: the receive
++ * path writes back and invalidates the rest before it returns a buffer.
++ */
++static void grx500_tx_sync(struct grx500_datapath *dp, phys_addr_t frame, u32 len)
++{
++	dma_sync_single_for_device(dp->dev, frame,
++				   READ_ONCE(tx_short_sync) ?
++					GRX500_CBM_FRAME_OFFSET + len : 2048,
++				   DMA_BIDIRECTIONAL);
++}
++
+ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 				    struct net_device *ndev)
+ {
+@@ -1773,7 +1789,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 		       ETH_ZLEN + GRX500_PMAC_SIZE - skb->len);
+ 	grx500_cost_end(GRX500_COST_TX_COPY, start, 1);
+ 	start = grx500_cost_start();
+-	dma_sync_single_for_device(dp->dev, frame, 2048, DMA_BIDIRECTIONAL);
++	grx500_tx_sync(dp, frame, len);
+ 
+ 	/* Big-endian CBM CPU enqueue descriptor: DW0, DW1, address, DW3.
+ 	 * The final DW3 write hands the complete frame to CBM/TMU.
+@@ -3368,7 +3384,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		memset(data + skb->len, 0, ETH_ZLEN - skb->len);
+ 	grx500_cost_end(GRX500_COST_TX_COPY, start, 1);
+ 	start = grx500_cost_start();
+-	dma_sync_single_for_device(dp->dev, frame, 2048, DMA_BIDIRECTIONAL);
++	grx500_tx_sync(dp, frame, len);
+ 
+ 	desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);

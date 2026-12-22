@@ -1,0 +1,327 @@
+net: grx500-datapath: measure where the packet path spends its time
+
+One CPU limits the wired ports of the i29, and nothing says on what: the kernel has no profiler, and there is no room
+for one in 2 MiB.
+
+Add the file cpu_cost. "echo 1" clears the counters and starts, "echo 0" stops, "cat" gives per CPU and per stage the
+frames, the time in ms and the mean per frame. rx_stack contains everything the frame goes through in the same call,
+sending included when RPS is off; poll contains the three rx_ stages. The rate of the cycle counter follows the CPU
+clock, so it is measured at each read. The first line also gives the free buffers of both pools.
+
+Off by default; the cost is then one test per stage.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers), compiled for MIPS
+against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -19,6 +19,7 @@
+ #include <linux/ip.h>
+ #include <linux/ipv6.h>
+ #include <linux/ktime.h>
++#include <linux/math64.h>
+ #include <linux/mm.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+@@ -262,6 +263,50 @@ static const resource_size_t grx500_pool_alignment[] = {
+ 	[GRX500_JUMBO_POOL] = 0x2000,
+ };
+ 
++/* Where the time of the packet path goes. Off until 1 is written to cpu_cost. */
++enum grx500_cost_stage {
++	GRX500_COST_POLL,
++	GRX500_COST_RX_COPY,
++	GRX500_COST_RX_STACK,
++	GRX500_COST_RX_RETURN,
++	GRX500_COST_TX_COPY,
++	GRX500_COST_TX_SYNC,
++	GRX500_COST_STAGES,
++};
++
++struct grx500_cost {
++	struct u64_stats_sync syncp;
++	u64 cycles[GRX500_COST_STAGES];
++	u64 frames[GRX500_COST_STAGES];
++};
++
++static DEFINE_PER_CPU(struct grx500_cost, grx500_cost);
++static bool grx500_cost_on;
++static ktime_t grx500_cost_since;
++
++static u32 grx500_cost_start(void)
++{
++	/* 0 means "not measured": the lowest bit costs one cycle of accuracy */
++	return READ_ONCE(grx500_cost_on) ? (u32)get_cycles() | 1 : 0;
++}
++
++static void grx500_cost_end(enum grx500_cost_stage stage, u32 start, u32 frames)
++{
++	struct grx500_cost *cost;
++	unsigned long flags;
++	u32 cycles;
++
++	if (!start)
++		return;
++	cycles = (u32)get_cycles() - start;
++	cost = get_cpu_ptr(&grx500_cost);
++	flags = u64_stats_update_begin_irqsave(&cost->syncp);
++	cost->cycles[stage] += cycles;
++	cost->frames[stage] += frames;
++	u64_stats_update_end_irqrestore(&cost->syncp, flags);
++	put_cpu_ptr(&grx500_cost);
++}
++
+ /* Hardware TX DQM routes: index 0 is WAN (GSWIP-R, DMA1TX), indices 1..4
+  * correspond to GSWIP-L endpoints 2..5 (lan_dqm[1..4], DMA2TX).
+  */
+@@ -1498,6 +1543,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
+ 	void __iomem *ls = dp->base[GRX500_LS] +
+ 			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
++	u32 poll_start = grx500_cost_start(), start;
+ 	int done = 0;
+ 
+ 	while (done < budget &&
+@@ -1527,6 +1573,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 			done++;
+ 			continue;
+ 		}
++		start = grx500_cost_start();
+ 		dma_sync_single_for_cpu(dp->dev, ptr & ~7u,
+ 					len + offset, DMA_BIDIRECTIONAL);
+ 		data = phys_to_virt(ptr + offset);
+@@ -1553,6 +1600,8 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 				if (skb) {
+ 					skb_put_data(skb, data + GRX500_PMAC_SIZE,
+ 						     wlan_len);
++					grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
++					start = grx500_cost_start();
+ 					skb->protocol = eth_type_trans(skb, wlan_ndev);
+ 					if (unlikely(!IS_ALIGNED((unsigned long)skb->data, 4))) {
+ 						wlan_ndev->stats.rx_errors++;
+@@ -1562,6 +1611,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 						wlan_ndev->stats.rx_packets++;
+ 						wlan_ndev->stats.rx_bytes += wlan_len;
+ 					}
++					grx500_cost_end(GRX500_COST_RX_STACK, start, 1);
+ 				} else {
+ 					wlan_ndev->stats.rx_dropped++;
+ 				}
+@@ -1574,6 +1624,8 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 				skb = napi_alloc_skb(napi, len);
+ 				if (skb) {
+ 					skb_put_data(skb, data, len);
++					grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
++					start = grx500_cost_start();
+ 					skb->protocol = eth_type_trans(skb, dp->ndev);
+ 					if (unlikely(!IS_ALIGNED((unsigned long)skb->data, 4))) {
+ 						u64_stats_update_begin(&dp->rx_syncp);
+@@ -1587,6 +1639,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 						dp->rx_bytes += len;
+ 						u64_stats_update_end(&dp->rx_syncp);
+ 					}
++					grx500_cost_end(GRX500_COST_RX_STACK, start, 1);
+ 				} else {
+ 					u64_stats_update_begin(&dp->rx_syncp);
+ 					dp->rx_dropped++;
+@@ -1594,9 +1647,11 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 				}
+ 			}
+ 		}
++		start = grx500_cost_start();
+ 		dma_sync_single_for_device(dp->dev, ptr & ~7u,
+ 					2048 - (ptr - frame), DMA_BIDIRECTIONAL);
+ 		grx500_cbm_cpu_return(dp, 0, frame);
++		grx500_cost_end(GRX500_COST_RX_RETURN, start, 1);
+ 		done++;
+ 	}
+ 	if (done && netif_queue_stopped(dp->ndev) && netif_running(dp->ndev))
+@@ -1613,6 +1668,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 			__napi_schedule(napi);
+ 		}
+ 	}
++	grx500_cost_end(GRX500_COST_POLL, poll_start, done);
+ 	return done;
+ }
+ 
+@@ -1631,7 +1687,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	void __iomem *desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
+ 	unsigned long irqflags, stats_flags;
+ 	phys_addr_t frame;
+-	u32 addr, len, endpoint, alloc_ptr = 0;
++	u32 addr, len, endpoint, start, alloc_ptr = 0;
+ 	u16 pmap;
+ 	u8 *data;
+ 	int ret;
+@@ -1655,6 +1711,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	}
+ 	endpoint = __ffs(pmap);
+ 
++	start = grx500_cost_start();
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+@@ -1684,6 +1741,8 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	if (skb->len < ETH_ZLEN + GRX500_PMAC_SIZE)
+ 		memset(data + skb->len, 0,
+ 		       ETH_ZLEN + GRX500_PMAC_SIZE - skb->len);
++	grx500_cost_end(GRX500_COST_TX_COPY, start, 1);
++	start = grx500_cost_start();
+ 	dma_sync_single_for_device(dp->dev, frame, 2048, DMA_BIDIRECTIONAL);
+ 
+ 	/* Big-endian CBM CPU enqueue descriptor: DW0, DW1, address, DW3.
+@@ -1697,6 +1756,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	__raw_writel(BIT(29) | BIT(28) | ((addr & 7) << 23) | len,
+ 		     desc + 12);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
++	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
+ 
+ 	stats_flags = u64_stats_update_begin_irqsave(&dp->tx_syncp);
+ 	dp->tx_packets++;
+@@ -2735,6 +2795,100 @@ static ssize_t status_show(struct device *dev,
+ }
+ static DEVICE_ATTR_RO(status);
+ 
++static ssize_t cpu_cost_show(struct device *dev,
++			     struct device_attribute *attr, char *buf)
++{
++	static const char * const names[] = {
++		[GRX500_COST_POLL] = "poll",
++		[GRX500_COST_RX_COPY] = "rx_copy",
++		[GRX500_COST_RX_STACK] = "rx_stack",
++		[GRX500_COST_RX_RETURN] = "rx_return",
++		[GRX500_COST_TX_COPY] = "tx_copy",
++		[GRX500_COST_TX_SYNC] = "tx_sync",
++	};
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	u32 rate, cycles;
++	ktime_t t;
++	int cpu, i, len;
++	s64 us;
++
++	/* The counter's rate follows the CPU clock: measure it, do not assume it */
++	preempt_disable();
++	t = ktime_get();
++	cycles = (u32)get_cycles();
++	udelay(200);
++	cycles = (u32)get_cycles() - cycles;
++	us = max_t(s64, ktime_us_delta(ktime_get(), t), 1);
++	preempt_enable();
++	rate = max_t(u32, cycles / (u32)us, 1);
++
++	len = sysfs_emit(buf, "on=%d elapsed_ms=%lld cycles_per_us=%u free_standard=%u free_jumbo=%u\n",
++			 READ_ONCE(grx500_cost_on),
++			 READ_ONCE(grx500_cost_on) ?
++				ktime_ms_delta(ktime_get(), grx500_cost_since) : 0,
++			 rate,
++			 dp->started ? __raw_readl(dp->base[GRX500_FSQM0] + GRX500_FSQM_OFSC) : 0,
++			 dp->started ? __raw_readl(dp->base[GRX500_FSQM1] + GRX500_FSQM_OFSC) : 0);
++	for_each_online_cpu(cpu) {
++		struct grx500_cost *cost = per_cpu_ptr(&grx500_cost, cpu);
++
++		for (i = 0; i < GRX500_COST_STAGES; i++) {
++			unsigned int start;
++			u64 sum, frames;
++
++			do {
++				start = u64_stats_fetch_begin(&cost->syncp);
++				sum = cost->cycles[i];
++				frames = cost->frames[i];
++			} while (u64_stats_fetch_retry(&cost->syncp, start));
++			if (!frames)
++				continue;
++			len += sysfs_emit_at(buf, len, "cpu%d %s frames=%llu busy_ms=%llu ns_per_frame=%llu\n",
++					     cpu, names[i], frames,
++					     div_u64(sum, rate * 1000),
++					     div64_u64(sum * 1000, frames * rate));
++		}
++	}
++	return len;
++}
++
++static ssize_t cpu_cost_store(struct device *dev, struct device_attribute *attr,
++			      const char *buf, size_t count)
++{
++	bool on;
++	int cpu, ret;
++
++	ret = kstrtobool(buf, &on);
++	if (ret)
++		return ret;
++	if (!on) {
++		WRITE_ONCE(grx500_cost_on, false);
++		return count;
++	}
++	/* Let the frames being measured finish before their counters are cleared */
++	WRITE_ONCE(grx500_cost_on, false);
++	synchronize_net();
++	for_each_possible_cpu(cpu) {
++		struct grx500_cost *cost = per_cpu_ptr(&grx500_cost, cpu);
++
++		memset(cost->cycles, 0, sizeof(cost->cycles));
++		memset(cost->frames, 0, sizeof(cost->frames));
++	}
++	grx500_cost_since = ktime_get();
++	WRITE_ONCE(grx500_cost_on, true);
++	return count;
++}
++static DEVICE_ATTR_RW(cpu_cost);
++
++static struct attribute *grx500_bench_attrs[] = {
++	&dev_attr_cpu_cost.attr,
++	NULL
++};
++
++static const struct attribute_group grx500_bench_group = {
++	.attrs = grx500_bench_attrs,
++};
++
+ static void grx500_dcdp_set_cbm_wlan_ep(struct grx500_datapath *dp,
+ 					u32 ep_id, u32 tmu_port)
+ {
+@@ -3149,7 +3303,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 	void __iomem *desc;
+ 	unsigned long irqflags;
+ 	phys_addr_t frame;
+-	u32 addr, len, alloc_ptr = 0;
++	u32 addr, len, start, alloc_ptr = 0;
+ 	u8 *data;
+ 	int ret;
+ 
+@@ -3162,6 +3316,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		return -EMSGSIZE;
+ 	}
+ 
++	start = grx500_cost_start();
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+@@ -3181,6 +3336,8 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 	}
+ 	if (skb->len < ETH_ZLEN)
+ 		memset(data + skb->len, 0, ETH_ZLEN - skb->len);
++	grx500_cost_end(GRX500_COST_TX_COPY, start, 1);
++	start = grx500_cost_start();
+ 	dma_sync_single_for_device(dp->dev, frame, 2048, DMA_BIDIRECTIONAL);
+ 
+ 	desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
+@@ -3198,6 +3355,7 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		__raw_writel(dw3, desc + 12);
+ 	}
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
++	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
+ 
+ 	dev_consume_skb_any(skb);
+ 	return 0;
+@@ -3336,6 +3494,11 @@ static int grx500_datapath_probe(struct platform_device *pdev)
+ 					     "CBM IRQ is missing\n");
+ 	}
+ 	platform_set_drvdata(pdev, dp);
++	for_each_possible_cpu(i)
++		u64_stats_init(&per_cpu_ptr(&grx500_cost, i)->syncp);
++	ret = devm_device_add_group(&pdev->dev, &grx500_bench_group);
++	if (ret)
++		return ret;
+ 	ret = device_create_file(&pdev->dev, &dev_attr_status);
+ 	if (ret)
+ 		return ret;
