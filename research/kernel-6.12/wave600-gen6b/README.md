@@ -27,7 +27,7 @@ Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no
 ## Open defects (state checked 2026-12-21)
 
 - **Broadcast and multicast delivery to Wi-Fi clients** (ARP, IPv6 ND, mDNS/AirPrint), both bands: `0010` (`W600_DC_MCF` bit 13) alone did not deliver wired-to-Wi-Fi broadcast ARP. The broad `0012` predecessor passed the live A/B ([§24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)); the repository patch now limits replication to these protocols and needs a fresh hardware check. Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
-- **Firmware asserts** `APP_FATAL core=0 line=244 file=2 group=34`, intermittent, recovered by `0009` in about 4 s. Cause not known.
+- **Firmware asserts** `APP_FATAL core=0 line=244 file=2 group=34`, intermittent, recovered by `0009` in about 4 s. Decoded as the interferer detection not getting the driver's response; why is not known ([analysis and tests](../../../docs/WIFI_APP_FATAL_ANALYSIS.md)).
 - The intermittent **`NULL pointer dereference` in `wave600_dma_poll()`** seen in CI: **fixed in code and mock CI by `0011`**; hardware validation remains open.
 - `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes).
 

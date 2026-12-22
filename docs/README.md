@@ -57,6 +57,7 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
+| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The recurring Wi-Fi firmware assert (D2, T59): decoding, hypotheses, tests to run |
 | [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0009`, where each is proven, open defects, known limits |
 | [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
