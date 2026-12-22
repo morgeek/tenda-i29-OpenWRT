@@ -149,7 +149,10 @@ failed without a word and the LEDs said nothing. Now:
 guard skips what belongs to Tenda's system (its daemons `msgd`/`steerd`, `limitTemperature.sh`, `gPVT`, `ppacmd`, the TX
 limits on `wlan0`/`wlan2`, the `ubus.sock` link) and checks instead: `rpcd`, `uhttpd`, `dropbear`, `i29prod` running
 (started again if not), `i29-thermal` running, a radio at 95 C (not available: this driver answers "Not supported" for the radios, 2026-12-22) or the processor at 115 C (hwmon), the offload engine
-`grx500_pae` loaded, low memory, unknown Wi-Fi clients on any interface; same alert flag, same webhook and rate limit.
+`grx500_pae` loaded, low memory, unknown Wi-Fi clients on any interface; same alert flag, same webhook and rate limit (one message per half hour).
+An alert that cannot leave, for instance "Uplink: no answer" when the internet is down, waits in memory with its time, five at
+most. They leave together at the first full run (every 5 minutes) that reaches the webhook. A message that the server may have
+received is not sent again. Tried with OpenWrt 25.12's own `uclient-fetch` (`tests/integration/webhook612_it.sh`), not on the i29.
 `tests/test_health612.py` runs the real script in a sandbox, both platforms. Proven in tests and on a virtual machine
 (no LED there). On the i29: LEDs HARDWARE TESTED (HWF §18, STABILITY_STATUS F7); the health alert itself was not re-checked there.
 

@@ -124,7 +124,7 @@ The end-to-end test opens every page of the 6.12 demo and fails on any of those 
 - **Country change** with the radios on can crash the Wi-Fi firmware (T60). The control is still offered, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
-- **Webhook.** The image's `wget` is `uclient-fetch`; that it can POST has not been checked.
+- **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.
 - **Firmware check.** The page accepts a CI image that still holds the AX50 Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
 
 ## Test on the i29

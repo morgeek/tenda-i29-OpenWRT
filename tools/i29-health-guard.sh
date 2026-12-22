@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lightweight i29 Pro health guard (runs every 5 min via cron, zero flash writes).
-# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min).
+# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min). One that cannot leave waits.
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ALERT=0
@@ -155,38 +155,60 @@ led_locate() {
 	led_refresh
 }
 
-send_alert() {
-	WH_FILE="/etc/i29pro_webhook.url"
-	TS_FILE="/tmp/i29_wh.ts"
-	[ -s "$WH_FILE" ] || return 0
-	WH_URL=$(head -n 1 "$WH_FILE" | tr -d '\r\n ')
+TS_FILE="/tmp/i29_wh.ts"	# when the last alert left
+WH_WAIT="/tmp/i29_wh.wait"	# alerts that could not leave: "22:41 text", one per line
+
+webhook_url() {
+	WH_URL=$(head -n 1 /etc/i29pro_webhook.url 2>/dev/null | tr -d '\r\n ')
 	case "$WH_URL" in
-		http://*|https://*) ;;
-		*) return 0 ;;
+		http://*|https://*) return 0 ;;
 	esac
-	NOW=$(date +%s 2>/dev/null || echo 0)
-	if [ -f "$TS_FILE" ]; then
-		PREV=$(cat "$TS_FILE" 2>/dev/null || echo 0)
+	return 1
+}
+
+# Gives $1 to the webhook and notes the time. Fails only when the text certainly did not leave: no connection (uclient-fetch
+# says "Failed to send request", also with -q), or a certificate refused (5), as long as the clock is not set. A server that
+# stays silent or answers something else than 200 or 204 (Teams: 202) may have it: sent again, it would come every 5 minutes.
+post_alert() {
+	case "$WH_URL" in
+		*ntfy.sh/*|*/ntfy/*)
+			_we=$(wget -qO /dev/null --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$1" "$WH_URL" 2>&1) ;;
+		*)
+			_we=$(wget -qO /dev/null --timeout=5 --header='Content-Type: application/json' --post-data="{\"content\":\"[i29-pro] $1\",\"text\":\"[i29-pro] $1\"}" "$WH_URL" 2>&1) ;;
+	esac
+	_wc=$?
+	case "$_wc:$_we" in
+		5:*|*"Failed to send request"*) return 1 ;;
+	esac
+	[ "$_wc" = 0 ] || logger -t i29-health "Webhook: the server did not answer 200 or 204 (wget: $_wc)"
+	date +%s > "$TS_FILE"
+}
+
+send_alert() {
+	webhook_url || return 0
+	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
+	if [ ! -s "$WH_WAIT" ]; then
+		PREV=$(cat "$TS_FILE" 2>/dev/null)
 		case "$PREV" in
 			''|*[!0-9]*) PREV=0 ;;
 		esac
-		if [ $((NOW - PREV)) -lt 1800 ] 2>/dev/null; then
-			return 0
-		fi
+		[ $(($(date +%s) - PREV)) -lt 1800 ] && return 0
+		post_alert "$MSG" && return 0
+		WH_TRIED=1
+		logger -t i29-health "Webhook: no connection, the alert waits and is tried again every 5 minutes"
 	fi
-	printf '%s\n' "$NOW" > "$TS_FILE"
-	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
-	if command -v wget >/dev/null 2>&1; then
-		case "$WH_URL" in
-			*ntfy.sh/*|*/ntfy/*)
-				wget -qO- --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$MSG" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-			*)
-				PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
-				wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-		esac
-	fi
+	# The first five, each text once
+	grep -qF " $MSG" "$WH_WAIT" 2>/dev/null || [ "$(cat "$WH_WAIT" 2>/dev/null | wc -l)" -ge 5 ] ||
+		echo "$(date +%H:%M) $MSG" >> "$WH_WAIT"
+}
+
+# At the end of every full run: the alerts that waited leave together, as one message
+send_waiting() {
+	[ -s "$WH_WAIT" ] && [ -z "${WH_TRIED:-}" ] || return 0
+	webhook_url || { rm -f "$WH_WAIT"; return 0; }	# removed in /pro/ meanwhile
+	post_alert "Late: $(awk 'NR > 1 { printf "; " } { printf "%s", $0 }' "$WH_WAIT")" || return 0
+	rm -f "$WH_WAIT"
+	logger -t i29-health "Webhook: the alerts that waited have left"
 }
 
 # Uplink watchdog of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one
@@ -600,4 +622,5 @@ if pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1 && command -
 	printf '%s\n' "$CUR_SUM" > "$NDR_CNT_FILE"
 fi
 
+send_waiting
 exit 0
