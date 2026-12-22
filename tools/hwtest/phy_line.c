@@ -26,7 +26,7 @@
  * Sources: IEEE 802.3 for registers 9 and 10 (names of linux/mii.h); drivers/net/phy/intel-xway.c of Linux for
  * the events, register 26 of the Lantiq/Intel PHYs.
  *
- * Build, with the toolchain of an image (or of tools/build_mqttd_stock.sh):
+ * Build, with the toolchain of an image (staging_dir/toolchain-* of the port, once built) or any OpenWrt SDK for mips_mips32:
  *   mips-openwrt-linux-musl-gcc -Os -static -march=mips32 -mno-mips16 -msoft-float -o phy_line phy_line.c
  */
 #include <errno.h>
