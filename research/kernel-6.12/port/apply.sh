@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Adds the two i29 devices to a checkout of the community xrx500 port (Linux 6.12). Used by the research CI; can be run by hand.
-#   sh apply.sh <port checkout> <this repository>
+#   sh apply.sh <port checkout> <this repository>          needs the network, see openwrt-update.sh
 #
 #   tenda_i29        factory flash layout. Only for tests from RAM (initramfs): never flashed.
 #   tenda_i29-guard  layout of the boot guard (antibrick/layout.h): the main image that i29-install puts at 0x410000.
@@ -24,6 +24,9 @@ fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 # (tools/emu_kernel_start.py) then also checks that the timer's interrupt is mapped and unmasked.
 grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
 	fail "the port's kernel is not 6.12.112: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
+
+# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
+sh "$k/port/openwrt-update.sh" "$port"
 
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
