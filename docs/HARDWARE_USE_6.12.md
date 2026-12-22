@@ -99,18 +99,12 @@ Fait en lecture seule sur l'i29 par le fil qui a accès à la console (image `c2
 **D'où elle vient** (code et relevé concordent). `grx500_umt_sw_timer_cb()` lit un compteur du CBM et prévient la puce Wi-Fi des trames à émettre. Elle se
 réarme sans fin, trafic ou non : 17 191 031 passages, soit une toutes les 200 microsecondes environ, 5 000 par seconde. Seuls 623 050 passages (3,6 %) avaient quelque chose à transmettre.
 
-**Ce qu'elle coûte.** Pas mesuré. À 800 MHz, chaque microseconde passée par interruption coûte 0,5 % d'un cœur ; à 5 à 10 microsecondes (supposé), ce serait
-2,5 à 5 % de `cpu2`. Ce n'est pas elle qui limite LAN1 : le cœur saturé est `cpu0`. Elle empêche aussi `cpu2` de rester au repos, et pèserait davantage à 150 MHz.
+**Ce qu'elle coûte.** Rien de mesurable au repos (mesuré, `HW_FINDINGS_2026-12-20.md` §29.2, commit `1eef62c`) : le même calcul à 800 MHz, en passes de 8 s alternées, prend 8,09 s sur `cpu2` et
+8,07 s sur `cpu3`, soit 0,3 %, alors qu'un même cœur varie jusqu'à 3 %. Le coût sous fort trafic Wi-Fi n'est pas mesuré. Ce n'est pas elle qui limite LAN1 : le cœur saturé est `cpu0`.
 
 **Évitable ?** En partie. Le mode logiciel est repris du pilote d'origine, donc la supprimer demande de comprendre pourquoi. Tant que tout le trafic passe par le processeur, le
 pilote pourrait l'arrêter au repos et la relancer à chaque envoi. Avec un pont accéléré (T71), les trames arriveraient sans prévenir le processeur : il faudrait alors la garder, ou la ralentir au
-repos au prix d'un peu de latence. À décider après T71. Gain faible, donc hors du classement.
-
-**Mesure du coût**, sans rien écrire en flash, au repos (si `taskset` est présent) : comparer le même calcul sur `cpu2` et `cpu3`, trois fois chacun.
-
-```sh
-for m in 4 8 4 8 4 8; do echo "masque $m"; time taskset $m sha256sum /www/pro/app.js /www/pro/i18n.js /usr/lib/*.so* >/dev/null; done
-```
+repos au prix d'un peu de latence. À décider après T71. Aucun gain mesurable au repos, donc hors du classement.
 
 ## Sources
 
