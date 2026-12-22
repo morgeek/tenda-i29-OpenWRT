@@ -31,19 +31,24 @@ rm -rf /tmp/fresh && cp -a /etc /tmp/fresh
 pro() { echo "$2" | lua /usr/libexec/rpcd/i29pro call "$1" 2>&1; }
 
 mkdir -p /etc/dropbear && chmod 700 /etc/dropbear
-serve() { # a new host key at each call
+HOSTKEY=/etc/dropbear/dropbear_ed25519_host_key
+newkey() { rm -f $HOSTKEY; dropbearkey -t ed25519 -f $HOSTKEY >/dev/null 2>&1; }
+serve() { # (re)start with the host key in /etc
 	[ ! -f /tmp/db.pid ] || kill "$(cat /tmp/db.pid)" 2>/dev/null
-	rm -f /tmp/hostkey; dropbearkey -t ed25519 -f /tmp/hostkey >/dev/null 2>&1
-	dropbear -P /tmp/db.pid -r /tmp/hostkey -p 127.0.0.1:$PORT -s
+	dropbear -P /tmp/db.pid -r $HOSTKEY -p 127.0.0.1:$PORT -s
 	sleep 1
 }
-serve
+newkey; serve
 
-# Every file the exporter knows, and one large enough for a cut in the middle
-LIST=$(sed -n '/^for p in/,/; do$/p' /usr/libexec/i29-cfgexport | grep -oE 'etc/[^ ;\]+')
+# Every setting /pro/ writes outside /etc/config, one it does not know yet, and one file large enough for a cut in the middle
+LIST="etc/config etc/dropbear/authorized_keys etc/dropbear/dropbear_ed25519_host_key etc/uhttpd.crt etc/uhttpd.key etc/crontabs/root
+etc/firewall.user etc/rc.local etc/hotplug.d/net/99-i29-rps etc/sysctl.d/99-i29-pro.conf etc/hostapd.psk.radio1_0 etc/hostapd.psk.radio0_1
+etc/i29acme etc/i29pro_platform etc/i29pro_nasbackup.pub etc/i29pro_a_later_setting"
+for p in baseline metrics.token webhook.url known_macs paused_macs totp.secret fleet.json dhcp_allow neighbors.json txlimit cpu.profile \
+	button.mode uplink.conf loadbal.conf qos.conf storm.conf webtimeout; do LIST="$LIST etc/i29pro_$p"; done
 for p in $LIST; do
 	case $p in
-	etc/config|etc/dropbear/authorized_keys|etc/i29pro_platform|etc/i29pro_nasbackup.pub) ;;
+	etc/config|etc/dropbear/*|etc/i29pro_platform|etc/i29pro_nasbackup.pub) ;;
 	etc/i29acme|etc/i29pro_baseline) mkdir -p "/$p"; echo "made up, $p" > "/$p/one" ;;
 	*) mkdir -p "/$(dirname "$p")"; echo "made up, $p" > "/$p" ;;
 	esac
@@ -101,6 +106,14 @@ pull; is 0 unchanged "nothing new, nothing written"
 sh "$SRC/tools/nas/i29-nas-pull.sh" decrypt "$FIRST" key.pem > first.tgz
 for p in $LIST; do tar -tzf first.tgz | grep -q "^$p" || ko "missing in the archive: $p"; done
 ok "$(tar -tzf first.tgz | wc -l) entries"
+tar -tzf first.tgz | grep -q 'shadow\|audit' && ko "root password or journal in the archive" || ok "neither the root password nor the journal"
+# The button of /pro/ gives the same files
+LAST=$(cat /tmp/i29_nasbackup.last); echo stamp > /tmp/i29_nasbackup.last
+pro createBackup '{}' | lua -e 'print(require"luci.jsonc".parse(io.read("*a")).b64)' | base64 -d > button.tgz
+tar -tzf first.tgz | sort > a; tar -tzf button.tgz | sort > b
+[ -s b ] && cmp -s a b && ok "Download Backup: the same files" || ko "Download Backup differs: $(diff a b | head -5)"
+[ "$(cat /tmp/i29_nasbackup.last)" = stamp ] && ok "Download Backup is not counted as a fetch by the NAS" || ko "fetch time changed by the button"
+echo "$LAST" > /tmp/i29_nasbackup.last
 
 echo "=== faults: nothing is kept, the copy already there stays"
 kept() { [ "$(copies)" = 1 ] && [ -z "$(ls -A dest | grep -E '\.part$|\.lock$')" ] && ok "$1: nothing left behind" || ko "$1: $(ls -A dest)"; }
@@ -158,21 +171,23 @@ echo "=== restore on a fresh router"
 sh "$SRC/tools/nas/i29-nas-pull.sh" decrypt "$(ls dest/*.p7m | tail -1)" key.pem > last.tgz
 sums() { (cd / && for p in $LIST; do find "$p" -type f 2>/dev/null; done | sort -u | xargs sha256sum); }
 sums > before
-rm -rf /etc/config /etc/i29* /etc/hostapd.psk.* /etc/dropbear /etc/crontabs /etc/firewall.user /etc/sysctl.d /etc/hotplug.d/net
+rm -rf /etc/config /etc/i29* /etc/hostapd.psk.* /etc/dropbear /etc/crontabs /etc/firewall.user /etc/sysctl.d /etc/hotplug.d/net /etc/uhttpd.* /etc/rc.local
 cp -a /tmp/fresh/. /etc/ 2>/dev/null	# hosts and resolv.conf belong to the container
+mkdir -p /etc/dropbear; newkey	# as a first start does
 printf '{"b64":"%s"}' "$(base64 last.tgz | tr -d '\n')" > restore.json
 R=$(lua /usr/libexec/rpcd/i29pro call restoreBackup < restore.json 2>&1)
 echo "$R" | grep -q '"ok":true' && ok "restoreBackup takes the decrypted archive" || ko "restoreBackup: $(echo "$R" | cut -c1-300)"
 sums > after
 if D=$(diff before after); then ok "$(wc -l < after) files, identical"; else ko "different after the restore:"; echo "$D" | head -10; fi
 [ "$(stat -c %a /etc/i29pro_totp.secret)" = 600 ] && ok "the 2FA secret is private" || ko "mode of the 2FA secret: $(stat -c %a /etc/i29pro_totp.secret)"
-pull check; is 0 ' ok' "the NAS can fetch again after the restore"
+[ "$(stat -c %a $HOSTKEY /etc/uhttpd.key | tr '\n' ' ')" = "600 600 " ] && ok "the SSH and HTTPS keys are private" || ko "modes: $(stat -c %a $HOSTKEY /etc/uhttpd.key)"
+serve; pull check; is 0 ' ok' "after a restart the NAS recognises the router and can fetch again"
 
 echo "=== turned off, then another router"
 pro setNasBackup '{"enabled":false}' | grep -q '"ok":true' || ko "setNasBackup off"
 pull; is 2 'denied' "refused once turned off"
 [ "$(as admin root@127.0.0.1 echo shell)" = shell ] && ok "the administrator's key is untouched" || ko "administrator's key lost"
-pro setNasBackup '{"enabled":true}' >/dev/null; serve
+pro setNasBackup '{"enabled":true}' >/dev/null; newkey; serve
 pull; is 2 'fetch failed' "refused when the router's host key changed"
 
 [ $fail = 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"

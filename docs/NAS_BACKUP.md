@@ -124,14 +124,29 @@ sh tools/nas/i29-nas-pull.sh decrypt i29-config-20261219-101500.tar.gz.p7m i29-b
 `/pro/` > "Restore Backup" (Config Guard armed, 60 s to confirm). It holds every secret (Wi-Fi keys,
 TOTP, tokens): delete it once restored.
 
-What the archive does not hold:
+Once `/pro/` answers, **confirm within 60 s, then restart the i29**: the restore only reloads the network, the
+firewall and the web server, the other settings are read at start-up. Without the confirmation, the main settings
+(network, Wi-Fi, firewall...) go back to what they were.
 
-- **the router's SSH host key.** After a reinstallation the router has a new one and the NAS refuses it: redo
-  the `ssh-keyscan` and the fingerprint check of step 2;
-- the HTTPS certificate of `uhttpd` and the root password: set the password again;
-- some choices made in `/pro/`: `/etc/i29pro_uplink.conf`, `/etc/i29pro_loadbal.conf` and
-  `/etc/i29pro_qos.conf` are missing from the list of files, here and in "Download Backup" (found by reading
-  the code on 2026-12-22, not fixed yet). Note those settings, and set them again after a restore.
+### What is saved
+
+One list, in `i29-cfgexport`, for the NAS and for "Download Backup":
+
+- all of `/etc/config`: network, Wi-Fi and its keys, firewall, MQTT, roaming, VLAN...;
+- every `/etc/i29pro_*` file: 2FA, webhook, known and paused devices, QoS, uplink watch, client balancing, transmit power,
+  processor profile... A setting added later is taken without a change;
+- the scheduled tasks, the extra Wi-Fi keys, the ACME account, the HTTPS certificate, `firewall.user`, `rc.local`;
+- the SSH keys, the router's own included: after a reinstallation and a restart the NAS still recognises it.
+
+Not saved:
+
+- **the administrator's password**: `/pro/` refuses to restore `/etc/shadow` on purpose. Choose it on the new system before
+  you restore;
+- the audit log, which is a journal;
+- packages you added and files you changed by hand elsewhere over SSH.
+
+A copy made since 2026-12-22 holds the HTTPS certificate, which an older i29 Pro refuses to restore: update it first.
+Copies made before lack the QoS, uplink watch and client balancing settings, the certificate and the router's SSH key.
 
 ## What is proven where
 
@@ -143,5 +158,6 @@ What the archive does not hold:
 | Connection cut in the middle, damaged archive, full disk, run killed, two runs at once: no damaged copy kept, the next run works; 30 copies kept | same test |
 | Restore: the decrypted archive goes through `restoreBackup` on a fresh `/etc`, every saved file comes back identical (SHA-256) and the NAS can fetch again | same test; the 60 s confirmation and the restart of the services are not part of it |
 | Fetch, checks, encryption, unchanged skip, rotation, refusals, decryption | `tests/test_nas_backup.py` (real `openssl`, `tar`, `gzip`; ssh stubbed) |
+| "Download Backup" gives the same files as the NAS; every `/etc` file that `/pro/` writes is in the list | `nas_backup_it.sh` (container) and `tests/test_nas_backup.py` (reads the code) |
 | `setNasBackup` writes/removes only its line and keeps other keys | `tests/test_rpcd.lua` (in-memory files) |
 | On the i29 running 6.12, with the real DSM (its shell, `ssh`, `openssl` and Task Scheduler) | **not yet** |

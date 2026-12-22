@@ -586,7 +586,7 @@ local ALLOW_RESTORE_PREFIX = {
 	"etc/config/", "etc/dropbear/", "etc/firewall.user",
 	"etc/rc.local", "etc/sysctl.d/", "etc/crontabs/root",
 	"etc/rc.button/reset", "etc/hotplug.d/net/", "etc/i29pro_",
-	"etc/hostapd.psk.", "etc/i29acme/"
+	"etc/hostapd.psk.", "etc/i29acme/", "etc/uhttpd.crt", "etc/uhttpd.key"
 }
 
 -- Archive member names are later used as filesystem paths: only plain portable
@@ -612,14 +612,15 @@ end
 local RESTORE_SECRET_REL = {
 	["etc/dropbear/authorized_keys"] = true, ["etc/i29pro_metrics.token"] = true,
 	["etc/i29pro_webhook.url"] = true, ["etc/i29pro_totp.secret"] = true,
-	["etc/i29pro_fleet.json"] = true
+	["etc/i29pro_fleet.json"] = true, ["etc/uhttpd.key"] = true
 }
 
 -- File mode (nixio decimal-octal notation) for a restored file: secrets are always
 -- 0600; otherwise keep the mode of the file being replaced (e.g. executable hooks),
 -- defaulting to 0755 for hook scripts and 0644 for everything else.
 local function restore_file_mode(rel, cur_modedec)
-	if RESTORE_SECRET_REL[rel] or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/" then
+	if RESTORE_SECRET_REL[rel] or rel:sub(1, 16) == "etc/hostapd.psk." or rel:sub(1, 12) == "etc/i29acme/"
+		or rel:sub(1, 13) == "etc/dropbear/" then
 		return 600
 	end
 	local cur = tonumber(cur_modedec)
@@ -3190,46 +3191,19 @@ local methods = {
 	},
 	createBackup = {
 		call = function()
-			local candidates = {
-				"etc/config",
-				"etc/dropbear/authorized_keys",
-				"etc/crontabs/root",
-				"etc/firewall.user",
-				"etc/hotplug.d/net/99-i29-rps",
-				"etc/sysctl.d/99-i29-pro.conf",
-				"etc/i29pro_metrics.token",
-				"etc/i29pro_webhook.url",
-				"etc/i29pro_known_macs",
-				"etc/i29pro_paused_macs",
-				"etc/i29pro_totp.secret",
-				"etc/i29pro_fleet.json",
-				"etc/i29pro_dhcp_allow",
-				"etc/i29pro_neighbors.json",
-				"etc/i29pro_baseline",
-				"etc/i29pro_txlimit",
-				"etc/i29pro_cpu.profile",
-				"etc/i29pro_button.mode",
-				"etc/i29pro_platform",
-				"etc/i29pro_nasbackup.pub",
-				"etc/hostapd.psk.radio1_0",
-				"etc/hostapd.psk.radio0_0",
-				"etc/hostapd.psk.radio1_1",
-				"etc/hostapd.psk.radio0_1",
-				"etc/i29acme"
-			}
-			local present = {}
-			for _, rel in ipairs(candidates) do
-				if fs.stat("/" .. rel) then
-					present[#present + 1] = rel
-				end
+			-- One list of files for this button and for the NAS: the one of i29-cfgexport.
+			local exporter = "/usr/libexec/i29-cfgexport"
+			if not fs.access(exporter) then
+				return { ok = false, error = exporter .. " is not installed" }
 			end
 			local out_tgz = "/tmp/i29_cfg_backup.tar.gz"
 			fs.remove(out_tgz)
-			if #present == 0 then
-				return { ok = false, error = "No configuration files found" }
+			-- The archive holds every secret (PSKs, tokens, TOTP, ACME and HTTPS keys): umask 077.
+			local rc = os.execute("umask 077; unset SSH_ORIGINAL_COMMAND SSH_CLIENT; " .. exporter .. " > " .. out_tgz .. " 2>/dev/null")
+			if rc ~= 0 and rc ~= true then
+				fs.remove(out_tgz)
+				return { ok = false, error = "Backup archive creation failed" }
 			end
-			-- The archive holds every secret (PSKs, tokens, TOTP, ACME keys): umask 077.
-			os.execute("umask 077; PATH=/usr/sbin:/usr/bin:/sbin:/bin tar -C / -czf " .. out_tgz .. " " .. table.concat(present, " ") .. " 2>/dev/null")
 			local st = fs.stat(out_tgz)
 			local sz = (st and st.size) or 0
 			if sz <= 0 then

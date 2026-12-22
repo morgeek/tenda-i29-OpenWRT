@@ -1,5 +1,5 @@
 #!/bin/sh
-# i29-cfgexport: the settings archive (tar.gz) on standard output, for the NAS backup.
+# i29-cfgexport: the settings archive (tar.gz) on standard output, for the NAS backup and the download in /pro/.
 #
 # It is the forced command of one SSH key only, written by /pro/ > System > Backup
 # (rpcd i29pro setNasBackup) into /etc/dropbear/authorized_keys as:
@@ -11,7 +11,9 @@
 # time of the last export goes to /tmp (RAM). The NAS encrypts it as it arrives
 # (tools/nas/i29-nas-pull.sh, docs/NAS_BACKUP.md).
 #
-# Keep the list below equal to createBackup in rpcd i29pro (tests/test_nas_backup.py checks it).
+# "Download Backup" in /pro/ (rpcd i29pro createBackup) runs this same script: one list for both. Every /etc/i29pro_* file
+# is taken, so that a new setting is saved without a change here. What is saved must be accepted by restoreBackup
+# (ALLOW_RESTORE_PREFIX in rpcd i29pro). Not saved: the root password (/etc/shadow), the audit log.
 
 umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -25,37 +27,30 @@ fi
 set --
 for p in \
 	etc/config \
-	etc/dropbear/authorized_keys \
+	etc/dropbear/* \
+	etc/uhttpd.crt \
+	etc/uhttpd.key \
 	etc/crontabs/root \
 	etc/firewall.user \
+	etc/rc.local \
 	etc/hotplug.d/net/99-i29-rps \
 	etc/sysctl.d/99-i29-pro.conf \
-	etc/i29pro_metrics.token \
-	etc/i29pro_webhook.url \
-	etc/i29pro_known_macs \
-	etc/i29pro_paused_macs \
-	etc/i29pro_totp.secret \
-	etc/i29pro_fleet.json \
-	etc/i29pro_dhcp_allow \
-	etc/i29pro_neighbors.json \
-	etc/i29pro_baseline \
-	etc/i29pro_txlimit \
-	etc/i29pro_cpu.profile \
-	etc/i29pro_button.mode \
-	etc/i29pro_platform \
-	etc/i29pro_nasbackup.pub \
-	etc/hostapd.psk.radio1_0 \
-	etc/hostapd.psk.radio0_0 \
-	etc/hostapd.psk.radio1_1 \
-	etc/hostapd.psk.radio0_1 \
+	etc/i29pro_* \
+	etc/hostapd.psk.* \
 	etc/i29acme; do
+	case $p in
+	*.tmp|etc/i29pro_audit.log|etc/i29pro_premigration) continue ;;
+	esac
 	[ -e "$p" ] && set -- "$@" "$p"
 done
 [ $# -gt 0 ] || { echo "i29-cfgexport: no settings found" >&2; exit 1; }
 
-if tar -czf - "$@"; then
-	date +%s > /tmp/i29_nasbackup.last
-	logger -t i29-nasbackup "settings exported to ${SSH_CLIENT%% *}" 2>/dev/null
+# h: a link is saved as the file it points to; restoreBackup refuses links
+if tar -chzf - "$@"; then
+	if [ -n "${SSH_CLIENT:-}" ]; then
+		date +%s > /tmp/i29_nasbackup.last
+		logger -t i29-nasbackup "settings exported to ${SSH_CLIENT%% *}" 2>/dev/null
+	fi
 	exit 0
 fi
 logger -t i29-nasbackup "settings export failed" 2>/dev/null
