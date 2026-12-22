@@ -515,7 +515,7 @@
   var owrt = /[?&]owrt=1/.test(location.search || '');
   var OW = {
     caps: {
-      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, tx_scale: false, qos_lan: false,
+      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, tx_scale: false, qos_lan: false,
       luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false,
       cpufreq: true, qos: true, button_reboot: true, max_clients: 32
     },

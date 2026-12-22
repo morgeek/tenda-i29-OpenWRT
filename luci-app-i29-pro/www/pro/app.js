@@ -1690,6 +1690,22 @@
     if (force) $('pssid-key').value = '';
   }
 
+  // Same rules as O.radio_plan in the rpcd plugin: widest channel in MHz, and seconds of radar check before the band is back.
+  function radioTopWidth(ch) { return ch === 140 ? 20 : (ch >= 132 ? 40 : 160); }
+  function radarCheckSec(ch, width) {
+    var span = width / 5, base = ch >= 100 ? 100 : 36;
+    var first = base + Math.floor((ch - base) / span) * span, last = first + span - 4;
+    return (first <= 128 && last >= 120) ? 600 : (last >= 52 ? 60 : 0);
+  }
+  function syncRadioWidths() {
+    if (cap('acs') || !$('rcfg-ht')) return;   // stock system: its own driver decides
+    var ch = Number($('rcfg-ch').value), is5 = $('rcfg-band').value === '5g', sel = $('rcfg-ht');
+    Array.prototype.forEach.call(sel.options, function (o) {
+      var w = Number(o.value.replace(/\D/g, ''));
+      o.hidden = o.disabled = is5 && w > radioTopWidth(ch);
+    });
+    if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = 'VHT' + radioTopWidth(ch);
+  }
   function populateRadioSelects(band) {
     var chSel = $('rcfg-ch'), htSel = $('rcfg-ht');
     if (!chSel || !htSel) return;
@@ -1698,6 +1714,7 @@
       ? ['auto', '36', '40', '44', '48', '52', '56', '60', '64', '100', '104', '108', '112', '116', '120', '124', '128', '132', '136', '140']
       : ['auto', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'];
     chList.forEach(function (c) {
+      if (c === 'auto' && !cap('acs')) return;
       var o = document.createElement('option');
       o.value = c;
       o.textContent = (c === 'auto') ? 'Auto (ACS)' : ('Ch ' + c);
@@ -1723,6 +1740,7 @@
     if ($('rcfg-ch').querySelector('option[value="' + cfg.channel + '"]')) $('rcfg-ch').value = String(cfg.channel);
     var ht = (cfg.htmode || 'VHT80').replace(/^HT/, 'VHT');
     if ($('rcfg-ht').querySelector('option[value="' + ht + '"]')) $('rcfg-ht').value = ht;
+    syncRadioWidths();
     var mn = Number(cfg.min_txpower || 8), mx = Number(cfg.max_txpower || (band === '5g' ? 16 : 14));
     var txDbm = (cfg.txpower != null) ? Number(cfg.txpower) : mx;
     form.dataset.txMin = String(mn);
@@ -4065,6 +4083,7 @@
 
   if ($('pssid-band')) $('pssid-band').addEventListener('change', function () { hydratePrimarySsidForm(state.lastData, true); });
   if ($('rcfg-band')) $('rcfg-band').addEventListener('change', function () { hydrateRadioCfgForm(state.lastData, true); });
+  if ($('rcfg-ch')) $('rcfg-ch').addEventListener('change', syncRadioWidths);
   if ($('rcfg-txp')) $('rcfg-txp').addEventListener('input', function () { updateTxPowerReadout(); });
   document.querySelectorAll('.txp-preset').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -4138,7 +4157,11 @@
       var withTx = cap('tx_scale');   // 6.12: the power has one control, the limit card, and a channel change leaves it alone
       var txLbl = withTx ? pct + '% (' + txp + ' dBm)' : t('unchanged_lbl');
       var cty = ($('rcfg-country').value || 'FR').trim().toUpperCase();
-      askConfirm(t('dlg_rcfg_t'), t('dlg_rcfg_b', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ch: ch, ht: ht, txp: txLbl, country: cty }), t('dlg_apply_wifi')).then(function (yes) {
+      var body = t('dlg_rcfg_b', { band: band === '5g' ? '5 GHz' : '2.4 GHz', ch: ch, ht: ht, txp: txLbl, country: cty });
+      var width = ht === 'auto' ? Math.min(80, radioTopWidth(Number(ch))) : Number(ht.replace(/\D/g, ''));
+      var radar = (!cap('acs') && band === '5g') ? radarCheckSec(Number(ch), width) : 0;
+      if (radar) body += ' ' + t('dlg_rcfg_radar', { min: radar / 60 });
+      askConfirm(t('dlg_rcfg_t'), body, t('dlg_apply_wifi')).then(function (yes) {
         if (!yes) return;
         var rq = { band: band, channel: ch, htmode: ht, country: cty };
         if (withTx) rq.txpower = txp;

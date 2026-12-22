@@ -429,6 +429,9 @@ t setWifiTuning '{"dtim_period":3,"bss_transition":true,"beacon_int":100,"fragm_
 ran "tuning: the preamble goes to the SSID" "uci set wireless.radio1_0.short_preamble=1"; notran "tuning: no option OpenWrt ignores" "fragm_threshold=1000"; notran "tuning: WMM cannot be turned off" "wmm=0"
 notran "tuning: no RTS threshold, the driver refuses it and the band stays down" "rts_threshold=2347"; ran "tuning: a saved RTS threshold is removed" "uci -q delete wireless.radio1.rts_threshold"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
+t setRadioConfig '{"band":"5g","channel":"auto","htmode":"VHT80","country":"FR"}'; want "radio: no automatic channel, the driver has no survey and the band stays down" '"ok":false'; notran "radio: refused before any write" "wireless.radio1.channel=auto"
+t setRadioConfig '{"band":"5g","channel":"132","htmode":"VHT80","country":"FR"}'; want "radio: 80 MHz refused on channel 132" '"ok":false'
+t setRadioConfig '{"band":"5g","channel":"52","htmode":"VHT80","country":"FR"}'; want "radio: the radar check is announced" '"radar_check_sec":60'; [ "$(( $(cut -d' ' -f1 /tmp/i29_rollback.exp) - $(date +%s) ))" -gt 100 ] && ok "radio: the guard outlasts the radar check" || ko "radio: guard shorter than the radar check"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Guests","key":"guest-key-1","vlanid":0}'; ran "guest: VLAN 0 removes the old VLAN" "uci -q delete wireless.radio0_1.vlanid"

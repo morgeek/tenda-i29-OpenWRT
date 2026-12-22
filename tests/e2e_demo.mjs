@@ -561,6 +561,14 @@ async function main() {
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
     assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
+    assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
+    await o.selectOption('#rcfg-ch', '36'); await o.selectOption('#rcfg-ht', 'VHT160');
+    await o.selectOption('#rcfg-ch', '132');
+    assert.equal(await o.inputValue('#rcfg-ht'), 'VHT40', '6.12: channel 132 keeps a width it cannot have');
+    await o.selectOption('#rcfg-ch', '52'); await o.selectOption('#rcfg-ht', 'VHT80');
+    await o.click('#radio-cfg-form button[type=submit]');
+    assert(/5 GHz stays off for 1 min/.test(await o.textContent('#confirm-body')), '6.12: radar check not announced');
+    await o.keyboard.press('Escape');
     await o.selectOption('#rcfg-band', '24g');
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');

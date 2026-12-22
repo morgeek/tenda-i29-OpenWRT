@@ -39,6 +39,9 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 | Physical button | OpenWrt's own script restarted the router on any short press | Own script: LEDs, guest Wi-Fi, restart or nothing under 3 s; factory reset from 5 s | sim |
 | Wi-Fi tuning: fragmentation, WMM | OpenWrt ignores these options | Hidden; no longer written | sim, demo; 25.12 in CI |
 | Wi-Fi tuning: RTS threshold | **Cut the Wi-Fi**: the driver has no `set_wiphy_params`, so hostapd refuses to start the band. The page sent 2347 with every save of the tuning card, touched or not | Hidden; never written; a saved value is removed at the next save | cut seen on the i29; fix: sim |
+| 5 GHz and 2.4 GHz channel "Auto (ACS)" | **Would turn the band off**: hostapd's channel choice needs a survey, the driver has no `dump_survey`, and hostapd then disables the interface ("ACS: Failed to get survey data") | Not offered, refused; pick a channel | sources; sim, demo; not tried on the i29 |
+| Channel width on 132, 136 and 140 | 80 or 160 MHz (40 on 140) leaves the European band: hostapd would not start. "Auto" width asked for 80 | Impossible widths not offered, refused; "Auto" takes the widest that fits | sources; sim, demo |
+| Channels 52 to 140, or 160 MHz | 5 GHz is silent for 60 s (600 s around 120 to 128) for the radar check, at least as long as the 60 s guard: from a 5 GHz device the change was always undone | The dialog says how long; the guard waits for the end of the check plus 90 s | sources; sim, demo |
 | Wi-Fi tuning: short preamble | Written on the radio, read on the SSID | Written on the SSID | sim; 25.12 in CI |
 | WPA-Enterprise | Accepted whatever `hostapd` was built with | Offered only if `hostapd -veap` says yes; its options are removed when a passphrase comes back | sim; 25.12 in CI |
 | Router mode, DHCP pool, WAN MAC, port forwarding | The image is an access point. Turning the DHCP pool on would have put a **second DHCP server** on the home network | Hidden and refused | sim, demo |
@@ -76,9 +79,24 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 
 Not changed, and still to be proven on the router: LED on/off/locate and schedule, kick, Wake-on-LAN, iperf3, VLAN, MAC filter, multiple passphrases, HTTPS redirect, SSH keys, root password, 2FA, audit log, webhook, MQTT, NAS backup, backup and restore, configuration diff, logs, kernel log, processes, roaming log, temperatures, firmware check and flash, fleet, NDR, RF scan.
 
+## Settings checked against the driver's missing operations
+
+Read on 2026-12-22, after the RTS cut: hostapd at the image's commit (`ca266cc24d87`), the wave600 driver, netifd and wifi-scripts of 25.12. Nothing below was tried on the i29 for this list.
+
+| Setting | Missing in the driver | Consequence |
+|---|---|---|
+| RTS, fragmentation | `set_wiphy_params` | Fatal in hostapd: never written |
+| Automatic channel | `dump_survey` | Fatal in hostapd: refused |
+| Client isolation, short preamble | `change_bss` | Not fatal, hostapd ignores the error. Isolation still works through Linux: netifd turns `hairpin_mode` off on the SSID's bridge port. It covers one SSID on one band: a 2.4 GHz guest can still reach a 5 GHz guest |
+| MAC filter | `set_mac_acl` | None: hostapd filters by itself |
+| WMM queues | `set_txq_params` | Not fatal, the driver sends its own values |
+| Client limit, hidden name, several passphrases, WPA3, 802.11v, U-APSD, DTIM, beacon interval | nothing needed | hostapd or `start_ap` does it |
+
 ## Known limits, not fixed here
 
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
+- **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
+- **Radar.** Channels 52 to 140 and 160 MHz have never been tried on the i29.
 - **Country change** with the radios on can crash the Wi-Fi firmware (T60). The control is still offered, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
