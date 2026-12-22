@@ -20,6 +20,7 @@ session records: [`history/`](history/README.md).
 | [`MAIN_PROPOSAL_2026-12-22.md`](MAIN_PROPOSAL_2026-12-22.md) | What goes on `main`, what to archive or delete (in French), with the maintainer's decisions |
 | [`PRO_STACK_4.9_README.md`](PRO_STACK_4.9_README.md) | The former README: the Pro stack on Tenda's 4.9 system, no longer developed |
 | [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) | **For the agent of the full audit**: task, order, proof, limits |
+| [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | **Result of that audit**: verdict, findings A1 to A53, answers to the doubtful points, merge order of the pending branches, statements corrected |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
 | [`UPSTREAMING.md`](UPSTREAMING.md) | What can be offered to OpenWrt, where, and the rules to follow |
@@ -44,6 +45,7 @@ session records: [`history/`](history/README.md).
 | [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-30), `J1` pinout (§15) |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
 | [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
+| [`HARDWARE_READINGS_2026-12-22.md`](HARDWARE_READINGS_2026-12-22.md) | Read in the sources for whoever writes the code: beam forming, rate limits by the hardware, more than 32 clients, channel load and noise |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
 | [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) | The SPI flash layout and U-Boot, disassembled |
 | [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda's image format and services |
