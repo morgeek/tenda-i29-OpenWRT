@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # Safe AP-mode kernel module reclaimer for i29 Pro (Tenda i29 V1.0).
 # Never touches mtlk, ppa*, ltq_*, directpath*, litepath*, dc_mode_hw,
 # netfilter/ebtables/conntrack, gpio_button_hotplug, or guest_isolate.

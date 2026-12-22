@@ -74,8 +74,8 @@
         { name: 'eth0_4', role: 'gswl', up: false, speed: 0, duplex: 'Half', flaps: 0, last_flap: 0, state_sec: 438910 }
       ],
       radios: [
-        { ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1a:2e', ssid: 'HomeWiFi_6', type: 'AP', channel: 36, freq: 5180, width: '80 MHz', band: '5 GHz', txpower: txLimit.live_5_dbm, noise_dbm: -94, channel_load_pct: 5, channel_util_pct: 7, airtime_pct: 6, airtime_eff_bps: 6186598, disconnections: 2, rx_dropped: 0, probe_resp_sent: 820, probe_resp_dropped: 15 },
-        { ifname: 'wlan0.1', bssid: '58:d9:d5:ae:1a:28', ssid: 'HomeWiFi_6', type: 'AP', channel: 1, freq: 2412, width: '20 MHz', band: '2.4 GHz', txpower: txLimit.live_24_dbm, noise_dbm: -88, channel_load_pct: 11, channel_util_pct: 14, airtime_pct: 11, airtime_eff_bps: 1468006, disconnections: 1, rx_dropped: 0, probe_resp_sent: 960, probe_resp_dropped: 18 }
+        { ifname: 'wlan2.1', bssid: '58:d9:d5:00:00:2e', ssid: 'HomeWiFi_6', type: 'AP', channel: 36, freq: 5180, width: '80 MHz', band: '5 GHz', txpower: txLimit.live_5_dbm, noise_dbm: -94, channel_load_pct: 5, channel_util_pct: 7, airtime_pct: 6, airtime_eff_bps: 6186598, disconnections: 2, rx_dropped: 0, probe_resp_sent: 820, probe_resp_dropped: 15 },
+        { ifname: 'wlan0.1', bssid: '58:d9:d5:00:00:28', ssid: 'HomeWiFi_6', type: 'AP', channel: 1, freq: 2412, width: '20 MHz', band: '2.4 GHz', txpower: txLimit.live_24_dbm, noise_dbm: -88, channel_load_pct: 11, channel_util_pct: 14, airtime_pct: 11, airtime_eff_bps: 1468006, disconnections: 1, rx_dropped: 0, probe_resp_sent: 960, probe_resp_dropped: 18 }
       ],
       stations: stas,
       system: { cpu_pct: 10 + (tick % 6), cpus: 3, cpu_freq_mhz: cpuProfile === 'eco' ? 150 : 800, cpu_min_mhz: cpuProfile === 'performance' ? 800 : (cpuProfile === 'eco' ? 150 : 600), cpu_max_mhz: 800, cpu_governor: cpuProfile === 'performance' ? 'performance' : 'conservative', load: '0.24 0.21 0.18', uptime_sec: 438910 + tick * 2, mem_total_kb: 121712, mem_avail_kb: 39312, overlay_tot_kb: 3072, overlay_use_kb: 1692, overlay_avl_kb: 1380, overlay_pct: '55%', services: { dropbear: true, uhttpd: true, rpcd: true, steerd: true, thermal: true, watchdog: true, tenda_ui: false, ucloud: false } },
@@ -106,7 +106,7 @@
   ];
 
   var dhcpAllow = [];
-  var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:ae:1b:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
+  var neighbors = [{ ifname: 'wlan2.1', bssid: '58:d9:d5:00:01:02', ssid: 'HomeWiFi_6', channel: 44, op_class: 128, phy_type: 14 }];
   var pausedMacs = [];
   var totpEnabled = false, totpSecret = 'JBSWY3DPEHPK3PXP';
   var fleetPeers = [{ id: '192.168.1.8:443', name: 'Studio AP', host: '192.168.1.8', port: 443, has_token: true, has_pin: true }, { id: '192.168.1.7:443', name: 'Attic AP', host: '192.168.1.7', port: 443, has_token: true, has_pin: false }];
@@ -359,7 +359,7 @@
         target.ifname = args.target_ifname;
         target.band = args.target_ifname === 'wlan2.1' ? '5 GHz' : '2.4 GHz';
       }
-      return { ok: true, output: 'OK', target_bssid: '58:d9:d5:ae:1a:2e', target_channel: args.target_ifname === 'wlan2.1' ? 36 : 11 };
+      return { ok: true, output: 'OK', target_bssid: '58:d9:d5:00:00:2e', target_channel: args.target_ifname === 'wlan2.1' ? 36 : 11 };
     }
     if (obj === 'i29pro' && method === 'managePausedMacs') {
       var pm = String(args.mac || '').toLowerCase();
@@ -373,7 +373,7 @@
       return { ok: true, enabled: totpEnabled, pending: false };
     }
     if (obj === 'i29pro' && method === 'manageTotp') {
-      if (args.action === 'setup') return { ok: true, secret: totpSecret, otpauth_uri: 'otpauth://totp/Morgeek%20i29%20Pro:i29-ap?secret=' + totpSecret + '&issuer=Morgeek%20i29%20Pro' };
+      if (args.action === 'setup') return { ok: true, secret: totpSecret, otpauth_uri: 'otpauth://totp/i29%20Pro:i29-ap?secret=' + totpSecret + '&issuer=i29%20Pro' };
       if (args.action === 'enable') { totpEnabled = true; auditRows.unshift({ ts: Math.floor(Date.now() / 1000), action: 'manageTotp', detail: 'action=enable' }); return { ok: true, enabled: true }; }
       if (args.action === 'verify') return { ok: true, enabled: totpEnabled, verified: true };
       if (args.action === 'disable') { totpEnabled = false; return { ok: true, enabled: false }; }
@@ -510,6 +510,71 @@
     return { ok: true };
   }
 
+  // ?owrt=1: the same console on the Linux 6.12 image, as its rpcd plugin answers (getStatus.caps and the settings
+  // that this image adds or refuses). Without it: the stock system.
+  var owrt = /[?&]owrt=1/.test(location.search || '');
+  var OW = {
+    caps: {
+      router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
+      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false,
+      cpufreq: true, qos: true, button_reboot: true, max_clients: 32
+    },
+    ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
+    uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
+    webTimeout: 0,
+    lb: { enabled: false, max_clients: 32, kick_below_rssi: -82 },
+    qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
+    cpu: 'default'
+  };
+  var REFUSED = { setDhcpPool: 1, setWanMacClone: 1, managePortForward: 1, reclaimApModules: 1, setSnmpConfig: 1, setStaBridge: 1, setRadiusSsid: 1, setAcmeConfig: 1 };
+  function owrtAnswer(m, a, body) {
+    if (REFUSED[m] || (m === 'setDeviceMode' && a.mode === 'router')) return { ok: false, error: 'Not available on this access point' };
+    if (m === 'setLanPortSpeed') { OW.ports.forEach(function (x) { if (x.iface === a.iface) x.mode = a.mode; }); return { ok: true, guard_armed: true }; }
+    if (m === 'setUplinkWatchdog') { OW.uplink = { enabled: !!a.enabled, ip1: a.ip1, ip2: a.ip2, interval_s: Math.max(60, a.interval_s || 60), state: a.enabled ? 'up' : undefined }; return { ok: true }; }
+    if (m === 'setWebTimeout') { OW.webTimeout = a.timeout_s; return { ok: true, timeout_s: a.timeout_s }; }
+    if (m === 'setLoadBalance') { OW.lb = { enabled: !!a.enabled, max_clients: a.max_clients, kick_below_rssi: a.kick_below_rssi }; return { ok: true }; }
+    if (m === 'getQosConfig') return OW.qos;
+    if (m === 'setQosConfig') { OW.qos = Object.assign({}, OW.qos, { enabled: !!a.enabled, iface: a.iface, down_kbps: a.down_kbps, live: a.enabled ? (a.down_kbps / 1000) + 'Mbit' : false }); return Object.assign({ ok: true }, OW.qos); }
+    if (m === 'getExtendedStatus') return { conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
+    if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
+    if (m === 'setCpuProfile') OW.cpu = a.profile;
+    if (!body) return body;
+    body = JSON.parse(JSON.stringify(body));   // the stock demo keeps its own values
+    // What the wave600 driver and the 6.12 kernel do not give: noise, airtime, retries, bytes received from a client
+    (body.stations || []).forEach(function (s) {
+      ['rx_bytes', 'tx_retries', 'tx_failed', 'snr_db', 'airtime_pct', 'airtime_eff_bps'].forEach(function (k) { delete s[k]; });
+    });
+    if (Array.isArray(body.radios)) body.radios.forEach(function (r) {
+      Object.keys(r).forEach(function (k) { if (['ifname', 'bssid', 'ssid', 'type', 'channel', 'freq', 'width', 'band', 'txpower'].indexOf(k) < 0) delete r[k]; });
+    });
+    if (body.thermal) { body.thermal.low_c = 110; body.thermal.high_c = 115; delete body.thermal.rf24_temp_c; delete body.thermal.rf5_temp_c; }
+    if (body.live_events) body.live_events.forEach(function (e) { e.detail = e.detail.replace('eth1', 'lan0'); });
+    if (m === 'getStats') { body.version = '2.8.0'; body.gswip_direct_ioctl = false; body.caps = { mtlk: false, ppa: false, gswip: false, gswip_ioctl: false, eip97: false, nl80211: true }; }
+    if (m === 'getLogs' || m === 'getDmesg') return { lines: ['[demo] i29prod: started, nl80211, 0 forks in the fast loop', '[demo] hostapd: wlan2.1: AP-STA-CONNECTED a4:83:e7:11:22:33', '[demo] netifd: Network device \'lan0\' link is up'] };
+    if (m === 'getProcesses') body.list = body.list.filter(function (x) { return x.cmd !== '/bin/steerd'; });
+    if (m === 'getRadioAdvanced') Object.keys(body.radios).forEach(function (b) {
+      var r = body.radios[b]; body.radios[b] = { ifname: r.ifname, channel: r.channel, freq: r.freq, bw_mhz: r.bw_mhz, tx_ant: r.tx_ant, rx_ant: r.rx_ant, dfs_chan: false, dfs_radar_events: [] };
+    });
+    if (body.ppa) body.ppa = { lan_enabled: false, wan_enabled: false };
+    if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
+    if (m === 'getStatus') {
+      body.caps = OW.caps; body.web_timeout_s = OW.webTimeout;
+      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: false });
+      ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(32, body.primary_ssids[b].maxassoc); });
+    }
+    if (m === 'getHardwareOverview') {
+      body.crypto_eip97 = { loaded: false, irq_total: 0 };
+      body.rf_thermals = { soc_c: body.rf_thermals.soc_c };
+      body.gswip_macs.forEach(function (x, i) { x.port_label = i ? 'lan0' : 'wlan2.1'; });
+    }
+    if (m === 'getHardwareOverview') Object.assign(body.cpufreq, { available: true, throttled: false }, OW.cpu === 'default' ? { profile: 'default', governor: 'userspace', min_mhz: 150 } : {});
+    if (m === 'getSystemOverview') body.services = [
+      { name: 'i29-thermal', enabled: true, running: true }, { name: 'i29prod', enabled: true, running: true }, { name: 'usteer', enabled: true, running: true },
+      { name: 'sysctl', enabled: true, running: false, oneshot: true }, { name: 'uhttpd', enabled: true, running: true, protected: true }
+    ];
+    return body;
+  }
+
   var origFetch = window.fetch.bind(window);
   window.fetch = function (url, opts) {
     if (url === '/ubus' && opts && opts.body) {
@@ -519,6 +584,7 @@
       else if (m === 'getQosConfig') extra = { enabled: false, iface: 'wlan0.1', down_kbps: 0, up_kbps: 0, ppa_active: true, ppa_note: 'Intel PPA hardware offload is active; offloaded flows bypass tc until measured/disabled.' };
       else if (m === 'setDhcpPool' || m === 'managePortForward' || m === 'setWanMacClone' || m === 'setLanPortSpeed' || m === 'setQosConfig' || m === 'factoryReset' || m === 'checkFirmwareImage' || m === 'applyFirmwareUpgrade' || m === 'setUplinkWatchdog' || m === 'setWebTimeout' || m === 'setRadiusSsid' || m === 'setLoadBalance' || m === 'setSnmpConfig' || m === 'setStaBridge') extra = { ok: true, demo: true };
       var body = extra !== null ? extra : respond(p[1], m, a);
+      if (owrt) body = owrtAnswer(m, a, body);
       return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: req.id || 1, result: [0, body] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }

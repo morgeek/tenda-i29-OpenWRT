@@ -2,7 +2,7 @@
 
 > **History (2026-12-21):** Offline analysis of the 2026-12-12 flash backup and the restore matrix; the listener handshake, the UART console and the 6.12 installation have followed. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
-Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 3), which closes T22; checking the device tree on a booted kernel belongs to M7.**
+Status: **partial; the verified static manifest, path/size-only JFFS2 scan and restore matrix are complete. The paired reads were done on 2026-12-16 ([`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 3), which closes T22; the device tree was checked on a booted kernel in M7 (HW_FINDINGS §16).**
 This analysis uses the maintainer's existing 2026-12-12 full-flash backup at
 `../mtd_backups_20261212/`. The binary files remain outside Git. This report contains only hashes,
 offsets, sizes, package metadata and conclusions; it contains no environment values, MAC suffixes,
@@ -153,7 +153,7 @@ payload unchanged; its binary fields remain undocumented.
 | Q2 | The chip ID is `0x0910` (B0 / gen6b), with the 8.4.2 firmware interface. | Confirmed in [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md). |
 | Q3 | `PSD.bin` contains the `0x0910` / `0x61` / `0x45` platform block and 67 rows. | Confirmed by the existing factory-image analysis; the gen6b parser must accept 67 rows. |
 | Q4 | `.scd` files are logger databases and are not loaded by the firmware path. | Medium confidence; see [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md). |
-| Q5 | The live FDT is available as [`i29.dtb`](../dumps/2026-12-14/i29.dtb). Comparing the draft with the [AX50 board DTS and GRX500 include at port revision `04bbf103`](https://github.com/mordesku/openwrt-tp-link-ax50/tree/04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2/target/linux/lantiq/files/arch/mips/boot/dts/lantiq) confirms intentional board changes: 128 MiB memory, two status LEDs and one reset key, only switch ports 1/5, and a SPI-NOR layout instead of the AX50 NAND layout. The draft keeps PCIe0/1 resets and disables unused PCIe2/USB. Remaining DTS risks are the GSWIP route tables after dropping ports 2–4, GPHY mux and WAN `phy-mode`, Wi-Fi/MPE reserved memory, and missing watchdog, thermal, SSO LED, swreset and MPE/TOE descriptions. Its dynamic `firmware` partition also needs reconciling with U-Boot's fixed 2 MiB kernel read and stock rootfs offset. | Source-level static comparison complete; first-draft syntax check only. Boot and driver validation still require a device. No DTB was recovered from the standalone flash dump. |
+| Q5 | The live FDT is available as [`i29.dtb`](../dumps/2026-12-14/i29.dtb). Comparing the draft with the [AX50 board DTS and GRX500 include at port revision `04bbf103`](https://github.com/mordesku/openwrt-tp-link-ax50/tree/04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2/target/linux/lantiq/files/arch/mips/boot/dts/lantiq) confirms intentional board changes: 128 MiB memory, two status LEDs and one reset key, only switch ports 1/5, and a SPI-NOR layout instead of the AX50 NAND layout. The draft keeps PCIe0/1 resets and disables unused PCIe2/USB. Remaining DTS risks are the GSWIP route tables after dropping ports 2–4, GPHY mux and WAN `phy-mode`, Wi-Fi/MPE reserved memory, and missing watchdog, thermal, SSO LED, swreset and MPE/TOE descriptions. Its dynamic `firmware` partition also needs reconciling with U-Boot's fixed 2 MiB kernel read and stock rootfs offset. | Source-level static comparison complete. The device tree boots on the i29 since 2026-12-20 (HW_FINDINGS §16-22). No DTB was recovered from the standalone flash dump. |
 | Q6 | Stock PPA/MPE module and service configuration is listed above. | High confidence from SquashFS package controls and init files. |
 | Q7 | Device-specific data is in the active environment (`mtd2`), calibration (`mtd4`) and overlay (`mtd7`, including its `mtd8` alias). `mtd3` is an older generic environment. The firmware and kernel regions are not treated as per-device data. | High confidence for the locations already identified. The overlay table is path/size metadata from the 2026-12-12 dump; contents, paired reads and a contemporaneous overlay backup are unavailable. |
 | Q8 | 216 package records and the direct ELF consumer graph are included below. Package `Source` values come from the `.control` files. | Static inventory only; it does not prove which files are loaded at runtime or via `dlopen()`. |
@@ -173,8 +173,8 @@ payload unchanged; its binary fields remain undocumented.
 The network listener can restore the kernel and rootfs, but cannot repair damage to U-Boot, the
 environment or calibration. Serial-console recovery now exists (UART working since 2026-12-20, [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)). Keep the original `mtd0_full_16m.bin`,
 the standalone `mtd1`–`mtd4` files, the `mtd8` slice, their checksum sidecar and a separate `/overlay`
-backup in two offline locations. The committed `dumps/2026-12-14/mtd2.bin` and `mtd3.bin` are
-redacted analysis copies and are **not** restore images.
+backup in two offline locations. `mtd2` and `mtd3` are not in the repository: they
+hold data of one router.
 
 ## Remaining Work (T22 stays open)
 
@@ -182,7 +182,7 @@ redacted analysis copies and are **not** restore images.
   router/PC reads because no `.a`/`.b` captures or paired readback hashes are present in this input.
 - No overlay tar was supplied, so the 2026-12-14 live overlay cannot be compared against the older
   2026-12-12 snapshot.
-- The DTS remains an untested first draft pending device boot and driver validation. The library
+- The DTS was an untested first draft when this was written; it boots on the i29 since 2026-12-20. The library
   consumer table is static `DT_NEEDED` evidence and does not include `dlopen()` edges.
 - The calibration container layout and preinit extraction sequence are documented above. The
   2,048-byte payload's internal fields remain undecoded; that is not needed to preserve or extract

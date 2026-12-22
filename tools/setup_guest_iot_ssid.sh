@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # Safely configure a secondary isolated SSID (IoT / Guest) on Tenda i29 V1.0
 # without touching primary slots radio0_0 / radio1_0.
 #

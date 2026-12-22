@@ -37,6 +37,15 @@ function startStaticServer() {
   return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve(srv)));
 }
 
+// Find and measure the cell in one step: a table is drawn again when its data comes, and a removed cell has no style
+async function cellDisplay(page, selector) {
+  const handle = await page.waitForFunction((sel) => {
+    const td = document.querySelector(sel);
+    return td && getComputedStyle(td).display;
+  }, selector, { timeout: 5000 });
+  return handle.jsonValue();
+}
+
 async function main() {
   const srv = await startStaticServer();
   const port = srv.address().port;
@@ -59,10 +68,10 @@ async function main() {
     await page.waitForSelector('#app-shell:not([hidden])');
     await page.locator('#ping-badges', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
 
-    // 1. Overview: Morgeek's i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
+    // 1. Overview: i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
     const title = await page.title();
-    assert(title.includes("Morgeek's i29 Pro") && title.includes('GRX350'), `Unexpected title: ${title}`);
-    assert.equal((await page.textContent('.side-title')).trim(), "Morgeek's i29 Pro");
+    assert(title.includes('i29 Pro') && !/OpenWrt Pro|Morgeek/.test(title), `Unexpected title: ${title}`);
+    assert.equal((await page.textContent('.side-title')).trim(), 'i29 Pro');
     const kpiBoxes = await page.locator('#tab-overview .kpi-grid .kpi').evaluateAll((els) => els.map((e) => {
       const r = e.getBoundingClientRect();
       return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
@@ -104,7 +113,7 @@ async function main() {
       const axTxt = (await page.textContent(ax)) || '';
       assert(/\d{2}:\d{2}/.test(axTxt), `Expected HH:MM timestamps in ${ax}, got: ${axTxt}`);
     }
-    const evTdDisp = await page.locator('#live-ev-tbody td').first().evaluate((el) => getComputedStyle(el).display);
+    const evTdDisp = await cellDisplay(page, '#live-ev-tbody td');
     assert.equal(evTdDisp, 'table-cell', `Expected tabular desktop #live-ev-tbody cell, got: ${evTdDisp}`);
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
@@ -170,7 +179,7 @@ async function main() {
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="routes"]');
     await page.locator('#rt6-tbody', { hasText: 'fe80::/64' }).waitFor({ state: 'visible', timeout: 5000 });
-    const rtTdDisp = await page.locator('#rt-tbody td').first().evaluate((el) => getComputedStyle(el).display);
+    const rtTdDisp = await cellDisplay(page, '#rt-tbody td');
     assert.equal(rtTdDisp, 'table-cell', `Expected tabular desktop #rt-tbody cell, got: ${rtTdDisp}`);
     const ndpTxt = await page.textContent('#ndp-tbody');
     assert(ndpTxt.includes('fd00::10') && ndpTxt.includes('REACHABLE'), `Expected IPv6 NDP rows, got: ${ndpTxt}`);
@@ -287,7 +296,7 @@ async function main() {
     // Multi-AP Fleet sub-tab
     await page.click('#wsub-tab-fleet');
     await page.waitForSelector('#wsub-panel-fleet:not([hidden])');
-    await page.locator('#nr-tbody', { hasText: '58:d9:d5:ae:1b:02' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#nr-tbody', { hasText: '58:d9:d5:00:01:02' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#btn-nbr-sync-fleet');
     await page.locator('#nr-tbody', { hasText: '02:00:00:00:01:24' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.fill('#nr-bssid', 'aa:bb:cc:dd:ee:01');
@@ -377,7 +386,7 @@ async function main() {
 
     await page.click('#ssub-tab-audit');
     await page.waitForSelector('#ssub-panel-audit:not([hidden])');
-    const invTdDisp = await page.locator('#inv-tbody td').first().evaluate((el) => getComputedStyle(el).display);
+    const invTdDisp = await cellDisplay(page, '#inv-tbody td');
     assert.equal(invTdDisp, 'table-cell', `Expected tabular desktop #inv-tbody cell, got: ${invTdDisp}`);
     await page.locator('#ndr-card', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.isVisible('#ndr-reset-btn'), 'Missing #ndr-reset-btn');
@@ -531,6 +540,85 @@ async function main() {
     const loginOverflow = await mPage.evaluate(() => ({ sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth }));
     assert(loginOverflow.sw <= loginOverflow.vw, `Login view overflow at 360px: ${JSON.stringify(loginOverflow)}`);
     await mCtx.close();
+
+    // The same console on Linux 6.12 (?owrt=1): nothing may be offered that the image cannot do.
+    const oCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const o = await oCtx.newPage();
+    o.on('console', (x) => { if (x.type() === 'error') consoleErrs.push('owrt: ' + x.text()); });
+    o.on('pageerror', (x) => pageErrs.push('owrt: ' + x.message));
+    await o.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+    await o.waitForSelector('#app-shell:not([hidden])');
+    await o.locator('#kpi-link', { hasText: 'LAN0/PoE' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert(!(await o.isVisible('#kpi-ppa')), '6.12: the PPA tile is shown');
+    assert.equal(await o.locator('a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: a dead LuCI link is shown');
+    // No page may speak of what only the stock system has, nor give a number the driver does not measure.
+    const STOCK_ONLY = /\bPPA\b|EIP-?97|GSWIP|MTLK|iwlwav|steerd|limitTemperature|ap_watchdog|ucloud|Tenda ?UI|\b4\.9\b|SNR|OpenWrt Pro|undefined|NaN|\bnull\b/i;
+    const seen = async (where) => {
+      const bad = (await o.evaluate(() => document.querySelector('#app-shell').innerText)).split('\n').filter((l) => STOCK_ONLY.test(l));
+      assert.deepEqual(bad, [], `6.12: ${where} shows: ${bad.join(' | ')}`);
+    };
+    for (const id of await o.locator('.nav-btn[data-tab]').evaluateAll((els) => els.map((e) => e.dataset.tab))) {
+      await o.click(`.nav-btn[data-tab="${id}"]`);
+      await o.waitForTimeout(250);
+      await seen(id);
+      const subs = await o.locator('.subtab:visible').evaluateAll((els) => els.map((e) => e.id));
+      for (const sub of subs) { await o.click('#' + sub); await o.waitForTimeout(100); await seen(`${id}/${sub}`); }
+      if (subs.length) await o.click('#' + subs[0]);
+    }
+    // Never tried on a real i29: said next to the title, and only there
+    const untried = (sel) => o.evaluate((s) => getComputedStyle(document.querySelector(s), '::after').content, sel);
+    assert.equal(await untried('h2[data-i18n="guest_title"]'), '"not tried on the i29 yet"');
+    assert.equal(await untried('h2[data-i18n="cpu_prof_title"]'), 'none');
+    const shown = async (tab, yes, no) => {
+      await o.click(`.nav-btn[data-tab="${tab}"]`);
+      for (const id of yes) await o.locator(id).waitFor({ state: 'visible', timeout: 5000 });
+      for (const id of no) assert(!(await o.isVisible(id)), `6.12: ${id} is offered without an effect`);
+    };
+    await shown('network', ['#port-spd-form', '#qos-form', '#lan-cfg-form'], ['#mode-card', '#dhcp-pool-form', '#wan-mac-form']);
+    await o.selectOption('#port-spd-if', 'lan1');
+    await o.selectOption('#port-spd-mode', '100f');
+    await o.click('#port-spd-form button[type=submit]');
+    await o.locator('#port-spd-badges', { hasText: 'limited' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await o.inputValue('#port-spd-mode'), '100f', '6.12: the saved port speed is not shown again');
+    assert.equal(await o.locator('#qos-if option:not([disabled])').count(), 2, '6.12: br-lan rate limit offered');
+    await o.fill('#qos-down', '50000');
+    await o.check('#qos-en');
+    await o.click('#qos-form button[type=submit]');
+    await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
+    await shown('firewall', ['#fw-raw'], ['#pf-form']);
+    await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
+    assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
+    assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
+    await o.selectOption('#rcfg-ch', '36'); await o.selectOption('#rcfg-ht', 'VHT160');
+    await o.selectOption('#rcfg-ch', '132');
+    assert.equal(await o.inputValue('#rcfg-ht'), 'VHT40', '6.12: channel 132 keeps a width it cannot have');
+    await o.selectOption('#rcfg-ch', '52'); await o.selectOption('#rcfg-ht', 'VHT80');
+    await o.click('#radio-cfg-form button[type=submit]');
+    assert(/5 GHz stays off for 1 min/.test(await o.textContent('#confirm-body')), '6.12: radar check not announced');
+    await o.keyboard.press('Escape');
+    await o.selectOption('#rcfg-band', '24g');
+    assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
+    await o.click('#wsub-tab-rf');
+    assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
+    await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
+    await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.check('#up-en');
+    await o.click('#uplink-form button[type=submit]');
+    await o.locator('#uplink-badges', { hasText: 'Connection up' }).waitFor({ state: 'visible', timeout: 5000 });
+    await o.click('#fw-check-btn');
+    await o.locator('#fw-check-out', { hasText: 'The image is accepted.' }).waitFor({ state: 'visible', timeout: 5000 });
+    await shown('security', ['#sec-subtabs'], []);
+    await o.click('#ssub-tab-backup');
+    assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
+    assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
+    await o.click('.nav-btn[data-tab="system"]');
+    await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
+    await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
+    await o.click('#webto-form button[type=submit]');
+    await o.waitForSelector('#login-view:not([hidden])', { timeout: 15000 });
+    assert.equal(await o.locator('#login-view a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: LuCI link on the login page');
+    await oCtx.close();
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);
     assert.deepEqual(pageErrs, [], `Uncaught pageerrors: ${pageErrs.join('; ')}`);

@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # Minimal POSIX ipk installer for Tenda i29 V1.0 (no opkg binary on device).
 # Usage:
 #   sh install_ipk.sh [--dry-run] [--keep-conf] <pkg1.ipk> [pkg2.ipk ...]

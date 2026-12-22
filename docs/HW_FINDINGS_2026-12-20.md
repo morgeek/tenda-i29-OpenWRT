@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-22 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-30 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -368,8 +368,8 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - 5 GHz (`phy1-ap0`, WPA3 `auth_alg=sae`, `MFP: yes`): `3` clients, **`23.3 MB RX / 269.5 MB TX`**, `0` errors; primary client sustained `25,334` RX packets / `263.9 MB` TX in 63 s post-recovery with `inactive time: 30 ms`.
     - 2.4 GHz (`phy0-ap0`, WPA2): `14–15` clients, **`32.1 MB RX / 4.6 MB TX`**, `0` errors, `inactive time: 20–4800 ms`.
 - **Open items to track:**
-  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path.
-  - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`.
+  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path. *(244/2/34 since: cause read in the firmware, see [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects) D2.)*
+  - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`. *(Fixed by `d60fe62`: §28, §29.1.)*
 
 ## 22. Overnight soak, DirectConnect broadcast/multicast blackout & reboot hang root cause (2026-12-21)
 
@@ -381,7 +381,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - `lan0`: **`1.01 GB RX / 6.92 GB TX`**.
   - **Spontaneous `APP_FATAL` assertions still occur intermittently:** 7 identical events in the ring buffer between `t=14877 s` and `t=20365 s` (11–22 min spacing) plus one at `t=28421.8 s`, all with `event=4 core=0 line/cause=244 status=0xee85647f epc=0x91d2228d file=2 group=34 origin=1 if=0`; then a 2 h 09 m clean window with zero crashes. Every recovery completed in **~4 s** with zero data-path freeze, disconnecting clients briefly via broadcast Deauth.
   - One additional signature observed during `wifi down`: `event=4 core=2 line/cause=137 status=0xee85647f epc=0x91d2228d file=5 group=33 origin=1 if=0`.
-- **DirectConnect (`dc_mode0`) broadcast/multicast TX blackout (100% reproduced, both bands):**
+- **DirectConnect (`dc_mode0`) broadcast/multicast TX blackout (100% reproduced, both bands):** *(cured by `0012`: §24, §28.1)*
   - Reported symptom: network printing / local discovery protocols (AirPrint / IPP / mDNS / WSD / ARP) fail on both 2.4 GHz and 5 GHz.
   - Controlled proof from a wired LAN host to 7 live Wi-Fi clients across both radios:
     - **Fresh broadcast ARP** (`ff:ff:ff:ff:ff:ff`, sent via `wave600_dma_start_xmit()` → `grx500_dcdp_xmit(port, wave600_vif_subif(vif, 0xff), skb)`): **`7/7 = 100% loss (ARP INCOMPLETE)`** from both the wired host and the AP itself (`br-lan`).
@@ -394,7 +394,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - Raised from `14 dBm` (2.4 GHz) / `16 dBm` (5 GHz) to **`20 dBm` (2.4 GHz ch 11, HE20)** / **`23 dBm` (5 GHz ch 36, HE80)**, verified live in TPC (`v3-regd-FR, loop closed`) and saved via `i29-cfgbackup save`.
 - **Minor telemetry defect noted:**
   - `wave600_vif_rx_match()` updates `sta->last_rx` and `sta->rx_packets` but not `sta->rx_bytes` (`iw station dump` stays at `248–269 B`).
-- **Software `reboot` / `reboot -f` hang root cause identified:**
+- **Software `reboot` / `reboot -f` hang root cause identified:** *(fixed by `d60fe62`: §28, §29.1)*
   - Both graceful `reboot` and `reboot -f` hung after a post-`APP_FATAL`-recovery state, requiring a PoE power-cycle.
   - `drivers/watchdog/grx500_wdt.c:139` calls `watchdog_stop_on_reboot(&w->wdd)`, disabling the hardware watchdog right before `ltq_machine_restart()` (`arch/mips/lantiq/grx500/reset.c:366`) writes `RCU_RD_SRST` without any post-write wait or watchdog fallback. Keeping the watchdog armed through reboot prevents indefinite hangs if `RCU_RD_SRST` stalls.
 - **CI status:**
@@ -431,7 +431,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 - **Remaining client-side sleep / telemetry notes:**
   - With `dtim_period=3` and `uapsd_advertisement_enabled=1` on both radios, deeply sleeping devices (some ESP IoT nodes and the Brother printer in standby) can still fail ICMP / TCP `631` probes intermittently even with static ARP (`252 ms` wake latency observed on one ESP). Worth checking `dtim_period=1` on 2.4 GHz during final tuning.
   - `wave600_vif_rx_match()` still does not update `sta->rx_bytes` or `inactive time` for DirectConnect data frames (`rx packets` stays at `2` in `iw station dump`).
-- **Repository scope update (2026-12-21):** patch `0012` copies every group frame again, as in the A/B above, now with a limit of `dc_mcast_rate` (100) frames per second and SSID beyond which only ARP, ICMPv6, DHCP and discovery protocols are copied. (For a few hours it copied only ARP, IPv6 NS/NA and mDNS: IPv6 router advertisements, broadcast DHCP, SSDP and WS-Discovery were left on the `0010` path.) The version with the limit is not validated on the board.
+- **Repository scope update (2026-12-21):** patch `0012` copies every group frame again, as in the A/B above, now with a limit of `dc_mcast_rate` (100) frames per second and SSID beyond which only ARP, ICMPv6, DHCP and discovery protocols are copied. (For a few hours it copied only ARP, IPv6 NS/NA and mDNS: IPv6 router advertisements, broadcast DHCP, SSDP and WS-Discovery were left on the `0010` path.) The version with the limit is not validated on the board. *(It runs there since `c234dd0`: §28.1.)*
 
 ## 25. Fresh `APP_FATAL` during patch-scope check (2026-12-21)
 
@@ -440,7 +440,318 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 - The capture did not include the final recovery steps or post-recovery station counters. SSH readback was blocked by a changed host key; the mismatch was not bypassed. Therefore this confirms a fresh `APP_FATAL`, but does **not** establish whether RX returned after this recovery.
 - This short capture does not establish an event at `206.04 s`; the available repo reference to `206.04` is an older Mbps throughput result, not a seconds-based recovery trace.
 
+## 26. Interferer detection off, Wi-Fi data path stuck until a reset, wired throughput and client limit (2026-12-21, evening)
 
+Installed system of 2026-12-20 with the hand-copied `wave600_wifi.ko` of 20:30 UTC (SHA-256 `f6957588...`), over SSH and J1. Nothing was written to flash.
+Raw logs (UART, `dmesg`, `logread`, `dc_diag`) stay with the maintainer: they hold client MAC addresses.
 
+- **`APP_FATAL` 244/2/34 is periodic here.** Nine in a row, 207.7 to 207.8 s apart (212.2 s once, during throughput tests), up to uptime `14221.77 s`.
+  After the restart below: `283.2`, `491.0`, `701.7 s`. This regularity fits a detection that never gets its response (hypothesis 2 of T59); it is not a proof.
+- **Test D of T59, detection off.** The installed module with one byte changed (`is_continuous_interferer_detection_needed = 0` in `wave600_send_set_chan()`),
+  loaded from `/tmp`: **no 244/2/34 from uptime `14297` to `15674 s` (23 min)**, where about six were due. Limit: Wi-Fi data did not flow during this run (next item),
+  so it must be repeated with real traffic. Patch `0014` gives the same choice as a module parameter.
+- **Wi-Fi data path stuck.** Clients associated and finished the 4-way handshake, then left; about 10 connections a minute. 0 of 12 clients answered a ping, from the router or from LAN1.
+  Frames from clients still arrived (counters and bridge table). A phone could not join.
+  - Not cured by: the original module reloaded, `recovery_trigger`, the previous module, `dc_mcast_to_ucast=0`.
+  - Cured by a SoC reset: 6 of 12, then 3 to 5 of 12 answered (sleeping devices do not), with real traffic on both bands. It still flowed after three later `APP_FATAL` recoveries.
+  - The log from before the test already showed the same rate of reconnections, so it probably started earlier; no ping was made before the first reload, so this is not proven.
+    The cause is **not known**. Reloading `wave600_wifi` does not reset the SoC side of the path. Check whether a reload on a healthy system causes it.
+  - Every `wifi down` before `rmmod` gave the known assert `core=2 line=137 file=5 group=33`.
+- **Restart that does not hang after recoveries:** `sync; ubus call system watchdog '{"stop":true}'`. The hardware watchdog reset the SoC, the guard started main, SSH was back in about 2 min and the boot was confirmed. *(No longer needed since `d60fe62`: a plain `reboot` works, §28.)*
+- **Wired throughput is limited by one CPU core.** `lan0` and `lan1` are on two switches, so traffic between them goes through the CPU. macOS `networkQuality` over LAN1 to the internet:
+  `cpu0` at 100 % softirq, the other three nearly idle.
 
+  | Setting (runtime only) | Down, Mb/s | Up, Mb/s |
+  |---|---|---|
+  | As installed: RPS `eth0=1`, `lan0=lan1=0` | 184, 191 | 182, 190 |
+  | RPS `eth0=0`, `lan0=lan1=e` | 281, 315 | 311, 314 |
+  | Threaded NAPI on `eth0`, no RPS (one run) | 267 | 230 |
 
+  The internet line may cap the best figures. Sent by the router itself (`nc </dev/zero`): 56 to 67 Mb/s with one stream, 184 to 188 with three: the 44.7 Mb/s of §18 is the limit of one process, not of LAN1.
+  Received by the router: 168 to 180 Mb/s. Not measured: Wi-Fi throughput, iperf3, LAN to LAN without the internet line, the same tests on 4.9.
+- **Client limit:** `WAVE600_MAX_STATIONS` is 32 per radio (`wave600.h`); the vendor driver takes 127. 16 clients were connected, so it was not reached.
+  Raising it also needs the two arrays of `wave600_recovery_work_fn()` moved off the stack (448 bytes at 32, 1,778 at 127).
+- **MQTT on 6.12:** the broker first refused the login; with the credentials entered again, `connected`, 67 messages sent, 0 refused.
+
+### 26.1 Before the trial image: detection off with real traffic, Wi-Fi speed, rescue round trip (2026-12-22, 00:00 local)
+
+Baseline for the image of `agent/trial-2026-12-22`. Same installed driver, RPS spread as above.
+
+- **Detection off, second run, healthy system.** Same one-byte module, loaded at uptime `1073 s`: **no 244/2/34 until `2646 s` (26 min)**, about seven due (last one before: `909.6 s`).
+  This time traffic flowed: 4 to 7 of 12 clients answered before, during and after. So one driver reload on a healthy system did **not** block the data path; the cause of that outage stays unknown.
+  Unloading gave another assert, `core=2 line=2302`. Side effects of having no interferer detection were not measured.
+- **Speed test on a phone (Google test, Turin server), detection off.** Both bands have the same SSID and the phone chose 2.4 GHz; for the second test it was refused on 2.4 GHz for 10 minutes (`del_client` with `ban_time`).
+  The band is confirmed by the interface counters.
+
+  | Band | Signal | Down, Mb/s | Up, Mb/s |
+  |---|---|---|---|
+  | 2.4 GHz, channel 11, HE20 | about -45 dBm | 46.4 | 51.8 |
+  | 5 GHz, channel 36, HE80 | about -50 dBm | 120.1 (220 over the best 5 s) | **15.8** |
+
+  Busiest core at 53 % during the 5 GHz download: here the CPU is not the limit. One test per band, so only large differences mean something.
+- **Pings from LAN1 to four 2.4 GHz clients**, eight flows of 1,500 numbered packets at 10/s (56 and 1,400 bytes): 2.5 to 7.2 % lost, 0 duplicates, no altered payload reported. Round trip: it does not say which direction loses.
+- **Rescue round trip.** `i29-state rescue` + watchdog reset: rescue started (`i29.why=asked`), SSH with the main system's key on LAN0's address. The complete `firmware` partition saved on the PC
+  (12,386,304 bytes) fits in its RAM with the right SHA-256; **it was not written**. `i29-state retry; reboot -f` came back to main, confirmed after about 3 minutes, Wi-Fi, `/pro/` and MQTT working. No power cycle.
+  Before that confirmation `i29-state` says "main did not work 3 times": normal after `retry`, do not cut the power then.
+
+## 27. Trial image `349a500` installed; `0013` breaks the Wi-Fi recovery (2026-12-22, 02:50 to 03:50 local)
+
+**Installed:** `openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin` of [run 50915839565](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50915839565),
+6,357,263 bytes, SHA-256 `27f25e2f18d8669a...`, all checks green. `wave600_wifi.ko` SHA-256 `b28c2dc3...`.
+
+- **How.** `sysupgrade -f`, with an archive of the settings plus the nine Wi-Fi firmware files of the i29 (checked against `firmware-i29.sha256`): preinit unpacks it into `/overlay` before the driver loads,
+  so the raw CI image got the right firmware without squashfs-tools. The Wi-Fi driver was unloaded first. The old system's known `reboot` hang was avoided by ending on a panic
+  (`panic=3`, watchdog armed) in place of `reboot -f`; that path is a workaround for the old image, not a test of `d60fe62`. A `WARNING` at `fs/super.c:647` came from the old system during the upgrade; not analysed.
+- **Result.** Back alone in about 2 min, settings, SSID, TX power 20/23 dBm and keys kept, image modules in use, 14 + 1 clients, boot confirmed by the guard, `/pro/` 200, MQTT connected.
+
+### Regression: after the first `APP_FATAL`, no Wi-Fi traffic until a restart
+
+With the detection on (default), 244/2/34 came at uptime `318.29 s`. The recovery then printed:
+
+```
+WARNING: CPU: 0 PID: 279 at arch/mips/lantiq/grx500/dma.c:664
+grx500-datapath 1e700000.datapath: DCDP reset: ltq_dma_chan_on(ch=16777223) failed: -22
+wave600_wifi 0000:01:00.0: DCDP port reset during recovery failed: -22
+```
+
+Clients associated again (13 + 1) but 0 of 12 answered; the ping flows stopped at that moment (81 % lost). The previous image recovered its traffic after such crashes the same evening.
+
+**Cause (read in the code):** `grx500_dcdp_reset_port()` calls `ltq_dma_chan_reset()`, which clears `desc_configured`. `0013` replaced `ltq_dma_chan_open()` by `ltq_dma_chan_on()` there, and that one refuses a channel
+without this flag. `dma_chan_reset()` has already programmed the descriptors again, so on this TX channel `ltq_dma_chan_open()` in the reset path does what is wanted, with no CPU interrupt.
+**Proposed fix, not compiled or run** *(done since in PR 69, §28)***:** keep `ltq_dma_chan_on()` at registration, `ltq_dma_chan_open()` in `grx500_dcdp_reset_port()`. The simulated chip cannot see this: its DMA functions are stubs.
+
+**Workaround on the router:** `/etc/modules.d/60-wave600-wifi` holds `wave600_wifi interferer_detect=0` (`0014`), then a restart. Until `0013` is fixed, anything that takes Wi-Fi down
+(settings, channel, `wifi`) can cause another firmware assert, hence the same outage: restart the router after it.
+
+### Measures
+
+| | Before (§26.1) | Trial image |
+|---|---|---|
+| `APP_FATAL`, detection on | every 208 s, traffic back after | first at 318 s, traffic lost |
+| `APP_FATAL`, detection off | none in 26 min | none in 43 min (still watched), 4 to 7 of 12 clients answer throughout, 12 to 13 + 3 to 4 associated |
+| Pings LAN1 to four 2.4 GHz clients, 8 x 1,500 | 2.5 to 7.2 % lost, 0 duplicates | 0.7 to 2.5 % lost, 0 duplicates (detection off) |
+| Internet over LAN1, default RPS | 184-191 down, 182-190 up (two runs) | 207 / 221 Mb/s (one run) |
+| Internet over LAN1, RPS spread by hand | 281-315 down, 311-314 up | 336 / 319 Mb/s (one run) |
+| Memory available | about 22 MB | 21 to 25 MB, stable |
+
+- **`0012`:** from the Mac on LAN1, 11 of 12 addresses had an ARP entry about five minutes after the start. The Mac's cache was not emptied first, so this is an indication, not a proof. The printer is announced over mDNS and answers ping
+  (4 of 4) and TCP 631; the Mac also has another network interface, so the path is not proven either.
+- **Not tested:** phone speed after the installation (5 GHz upload was 15.8 Mb/s before), numbered UDP Wi-Fi to wired, MQTT removal messages at the broker, IPv6, DHCP renewal, printing, SSDP, `reboot` after a recovery (`d60fe62`), restoring the old system from rescue.
+- RPS is still set by hand and lost at each restart: it needs a place in the image.
+
+## 28. Image `c234dd0`: the Wi-Fi recovery works again, RPS is permanent, `reboot` after a recovery works (2026-12-22, 07:45 to 08:10 local)
+
+**Installed:** `tenda_i29-guard` sysupgrade image of [run 50958124060](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50958124060) (branch `agent/T75-trial-4-2026-12-22`, all checks green),
+6,357,263 bytes, SHA-256 `190f610a82b6e712...`, same method as §27. Boot confirmed by the guard, settings kept, nine Wi-Fi firmware files right, clients on both bands, `/pro/` 200, MQTT connected.
+`349a500` had run 4 h 37 with the detection off and no firmware crash in its kernel log.
+
+- **`0013` corrected (PR 69).** Detection on, two crashes 244/2/34, at uptime `315.39` and `523.21 s`: recoveries complete in 4.0 and 5.4 s, no `DCDP reset ... failed`, no `WARNING`. 6 to 7 of 12 clients answered after them
+  (4 to 5 before). Four ping flows across the first crash, 2 per second: 2.1 to 5.7 % lost, the crash included. D8 is fixed.
+- **RPS (PR 77).** `eth0`, `lan0`, `lan1` = `0`, `e`, `e` after the start, after `/etc/init.d/network reload`, after a firewall reload, and after a second start. Nothing set by hand.
+  Internet over LAN1: 291 / 285, 270 / 300 and, after the reloads, 263 / 297 Mb/s down / up. Below the best of §27 (336 / 319): the internet line is part of this measure, so no conclusion from the difference.
+- **R4, `d60fe62`.** Plain `reboot` after two recoveries: SSH back in 120 s, no power cut. The next start says the watchdog did not cause the reset, so the restart itself worked this time; the fallback was not exercised.
+- **Detection off again** (`/etc/modules.d/60-wave600-wifi`: `wave600_wifi interferer_detect=0`, by hand, lost at the next `sysupgrade`): no crash in the first 6 min.
+- **Pings LAN1 to four 2.4 GHz clients**, 8 x 1,500, detection off: 0.5 to 4.3 % lost, 0 duplicates, no altered payload.
+- **Still not tested:** phone speed (5 GHz upload was 15.8 Mb/s in §26.1), numbered UDP Wi-Fi to wired, MQTT removal messages at the broker, IPv6, DHCP renewal, printing, SSDP, each function of `/pro/`, long run on this image.
+
+### 28.1 Group frames through LAN1 (`0012`), phone speed, what is left (08:10 local)
+
+- **`0012`, fresh ARP on both bands.** Mac forced onto LAN1 (`ping -b`), only addresses with **no entry** in its ARP cache beforehand: one 2.4 GHz client and three 5 GHz clients all resolved.
+  The three 5 GHz ones do not answer ICMP, the 2.4 GHz one answered 1 of 4. This needs the broadcast request to reach Wi-Fi and the answer to come back.
+- **Printer**, a 2.4 GHz client of the i29 that was unreachable in §23: announced over mDNS, 4 of 4 pings, TCP 631, 9100 and 80 open, all through LAN1. Its ARP entry existed already. No page was printed.
+- **SSDP** search from LAN1: two devices answered, neither is a Wi-Fi client of the i29, so SSDP over Wi-Fi is not proven. IPv6 `ff02::1` from LAN1: three link-local addresses answered (not matched to Wi-Fi clients).
+- **Phone, 5 GHz, 07:45, still on image `349a500`** (first `0013`, detection off, association on 5 GHz seen in the log): **105.5 down, 182.0 up**, against 120.1 / 15.8 without `0013`.
+- **Phone, 5 GHz, 08:10, image `c234dd0`** (detection off): **267.8 down, 289.2 up**, 20 ms. Associated on `phy1-ap0` at 08:09:46, signal -49 dBm; 52 s later the i29 counted 296 MB sent to it.
+  This is the level of LAN1 (263-291 / 285-300). Without `0013`: 120.1 / 15.8. One test per image, same phone and same test server, position not controlled: the upload gain fits `0013`; the download gain between the two
+  images is not attributed (PR 77 spreads the CPU load the same way as the setting made by hand on `349a500`).
+- The phone also answered 4 of 4 pings at 08:09, but it joined the i29 only afterwards: that is **not** evidence for `0012`.
+- **Not done** (MQTT: see §28.2): numbered UDP from Wi-Fi (no Wi-Fi client under control); DHCP renewal.
+
+### 28.2 `i29-mqttd` on the household broker: PR 70 works, wrong identity after a restart of the router (08:12 to 08:14 local)
+
+Image `c234dd0`, a second MQTT 5 client on the Mac reading the retained and live messages, with the owner's agreement. Credentials not copied anywhere.
+
+- **Clean stop** (`/etc/init.d/i29-mqttd stop`): `offline`, retained, reached the reader 0.2 s after the command, and is what the broker keeps. Discovery messages stay, as intended. After `start`: `online`.
+- **Removal** (SIGUSR1, what the `/pro/` button sends): all 18 discovery topics announced by that process received an empty message and none of them was still retained; the process left in about 1 s. PR 70 does what it says, one run.
+  procd then started the daemon again and the 30 discovery topics present before were all back, unchanged. The button itself also sets `enabled=0`; it was not pressed.
+- **Defect: orphans after a removal.** 12 of the 30 retained discovery topics were still there after the removal: clients announced by an earlier process and not by the running one. "Remove from Home Assistant" therefore leaves them behind.
+- **Defect: wrong identity after a router restart.** After the 07:58 `reboot`, the daemon connected as `i29_020000000029`. `load_identity()` reads `/sys/class/net/br-lan/address` once and falls back to a fixed `02:00:00:00:00:29`
+  when it cannot; the network was not up yet (its first line is `Network unreachable`). Until the daemon was restarted at 08:12, the real device was `offline` for Home Assistant and a second one, with 18 discovery topics, had taken its place.
+  The second one is still retained on the broker, `offline`. Other starts seen in the saved logs of that night used the real address, so it is a race. Fix to make: no fallback on real hardware, wait for the address (or read it from flash).
+
+## 29. 5 GHz without clients after a Wi-Fi reload and a firmware crash (2026-12-22, 09:05 to 09:20 local, read-only)
+
+Image `c234dd0`, detection off, during the `/pro/` checks that reload the Wi-Fi. Nothing changed on the router for this reading. Local time = uptime + 07:59:25.
+
+- **09:04:52** both bands taken down by a reload (temporary channels 6 and 44, started at uptime `3927.5` and `3930.9`).
+- **09:05:00, uptime `3934.42`**: APP_FATAL core 2, cause 2302, group 71, the assert already seen on `wifi down`. **The interferer detection was off**, so this crash is not the 208 s one. Recovery reported complete after 3.8 s.
+- The recovery ran **while the next reload was reconfiguring the radios**: `Radio 1 REQUEST_SID IPC failed: -129`, `Could not add STA to kernel driver`, `IPC cmd 0x040d timed out`, `Radio 1 SET_ANTENNAS failed: -145`;
+  hostapd left `phy1-ap0` in `DISABLED`.
+- **09:07:02** the original settings are applied again: channel 36, 80 MHz, 23 dBm, `AP-ENABLED`, no error other than the usual `HE_MU_OPERATION` -122.
+- **State at 09:19**: 2.4 GHz 16 clients and traffic; 5 GHz 0 clients. `phy1-ap0` received-packet counter frozen (368255 over 80 s), and **no authentication attempt on 5 GHz in hostapd's log since 09:07:02**, against 11 associations in the 65 minutes before the reload.
+- **The 5 GHz band does transmit**: two scans from the Mac see it on channel 36, 80 MHz, at -26 dBm, beacon interval 100.
+- **Not settled:** a radio that sends but no longer receives fits all of this; clients that simply stayed on 2.4 GHz fit it too. A phone that tries next to the router decides: an attempt must show up in the log.
+
+### 29.1 Confirmed deaf, a restart cures it; what limits LAN1 (09:34 to 09:48 local)
+
+- **Reload of the 5 GHz radio alone** (`wifi down radio1`, `wifi up radio1`): applied without error and without crash, but still 0 client, no authentication and the received-packet counter at 368255 after 3 min. **It does not cure the fault.**
+- **Plain `reboot`:** SSH back in 112 s; two clients on 5 GHz by 83 s of uptime, received packets counting again. Same clients, same settings: the radio **sent beacons but received nothing**, and only the restart
+  restored it (a driver reload was not tried). D11 is confirmed. The phone test is no longer needed for this point.
+- After this restart: `i29-mqttd` had the right identity, detection off, RPS 0/e/e, no crash in 9 min. Second plain `reboot` after a recovery that worked (R4).
+- **LAN1, one direction at a time, Internet test from the Mac, 3 s samples on the i29:**
+
+  | Direction | LAN1 rate seen by the i29 | cpu0 | busiest other core |
+  |---|---|---|---|
+  | download (to the Mac) | 293 to 362 Mb/s | 77 to 91 % | 66 % |
+  | upload (from the Mac) | 323 to 358 Mb/s, steady | 89 to 100 % | 51 % |
+
+  **The limit is `cpu0` of the i29, near 360 Mb/s**, at least for the upload; the Internet line is not what stops it there. The two-way test (263 to 300) shares the same core.
+- **Local download** from a wired machine of the house over HTTPS: 157 (1 flow), 219 to 239 Mb/s (4 and 8 flows), cpu0 at 44 to 58 %. Not limited by the i29, probably by the server: a lower bound only.
+
+### 29.2 Hardware state and cost of the UMT relay timer (10:36 to 10:39 local, read-only)
+
+- Image `c234dd0`, 58 min of uptime: `pae_bind=0 replace_ok=0 hit=0` (no hardware flow offload), one `grx500-ports` interrupt, all on CPU0 (1.7 M), no `Beamformer` line in `iw list`, no `offload` in the firewall.
+- **The UMT relay timer** runs on CPU2: `gptc_clockevent_2` 5110 interrupts/s, against 201 to 236 on the other cores.
+- **Its cost is not measurable this way.** Same `sha256sum` work pinned with `taskset`, four alternating runs each, router nearly idle, 800 MHz: CPU2 8.00, 8.04, 8.27, 8.06 s; CPU3 8.12, 8.06, 8.04, 8.06 s.
+  Means 8.09 and 8.07 s, a 0.3 % gap, smaller than the spread between runs (up to 3 %). At rest the timer costs CPU2 a few percent at the very most; its cost under heavy Wi-Fi traffic was not measured.
+
+## 30. Image `d3a1ee2` (PR 93): no 208 s crash with the detection on, clean reloads, right MQTT identity (2026-12-22, 13:32 to 14:30 local)
+
+**Installed:** `tenda_i29-guard` sysupgrade image of [run 51032519422](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51032519422), archive SHA-256 `2ebb9b696120fef5...` checked, image SHA-256
+`a4aa3fbb2d62e2d9...`, 6,357,263 bytes, same method as §27 and §28 (nine Wi-Fi firmware files in the settings archive, so `main-i29.bin` was not needed). The owner agreed and was not at home. No `rts_threshold`, `interferer_detect` left at its
+default (`Y`, read back after each start). Boot confirmed by the guard; the file placed by hand in `/usr/libexec/rpcd` is gone from the overlay, the image has the same content.
+
+| Check | Result |
+|---|---|
+| 30 min, both bands with clients, detection on | uptime 166 s to over 1990 s: **no** `MAC_EVENT_IND`, no `WARNING`. About 8 crashes expected without `0019` (first at 315 s, then every 208 s) |
+| `wifi down` / `up` on radio0, then radio1 | no crash, clients back on each band |
+| five `wifi down; wifi up` of both bands | no crash; clients on both bands 55 s after each; 5 GHz receives |
+| two plain `reboot` | SSH after 104 and 114 s; the real identity (from the `br-lan` address) both times |
+
+- **`0019` + `0020`:** not refuted. 42 min in one run, then 5 min after the last start; a night is still needed.
+- **D11 not reproduced.** The fault of §29 came from a crash *during* a reload; no crash, so no such recovery. This does not show that a recovery during a reload is now safe.
+- **D9 fixed on the board.** The second start met the race: the daemon logged `waiting for the address of br-lan`, then connected 6 s later with the right identity.
+- **RPS** 0/e/e after each start.
+
+### 30.1 Frames lost in the output queues towards LAN1: none seen
+
+Read-only count of `HARDWARE_MAX_6.12.md` ("Output queues: 32 buffers"), 30 s, Internet download by the Mac on LAN1:
+
+| Load | sent by the CPU | `lan1` (q20) | Wi-Fi (q36) | missing | cpu0 |
+|---|---|---|---|---|---|
+| idle | 20,946 | 467 | 14,730 | -3 | 4 % |
+| download, 263 to 301 Mb/s | 756,300 | 558,835 | 9,702 | 63 | 68 % |
+| download, 279 to 309 Mb/s | 731,969 | 548,289 | 8,968 | 40 | 65 % |
+
+40 to 63 frames in 550,000 are within the reading margin: **the 32-buffer limit does not explain the LAN1 download rate**. cpu0 is an average over 30 s with short pauses between tests.
+**Towards Wi-Fi: not measured**, no Wi-Fi client under control. To do when the owner is back, during a large download on the phone.
+
+### 30.2 Points closed without a Wi-Fi cut (15:25 to 15:35 local, same start as §30.1, uptime about 1 h 10)
+
+- **One CI build, unchanged (R15).** The kernel and squashfs of `mtd7` are byte for byte those of the CI image `d3a1ee2` (first difference after the end of the squashfs, in the settings area). The overlay holds settings, host keys, logs and
+  the nine Wi-Fi firmware files with the calibration: **no program, script or module**.
+- **D10 fixed on the board.** After a restart of `i29-mqttd`, 18 discovery topics were announced again and 13 retained ones belonged to clients it had not seen. SIGUSR1: all 31 were emptied, 0 left (12 of 30 were left in §28.2).
+  The daemon was started again and the 47 retained messages it does not send by itself were put back from a copy: nothing missing at the end. The `/pro/` button was not pressed.
+- **IPv6 between LAN1 and Wi-Fi.** Mac on LAN1: neighbours found for 7 Wi-Fi clients on both bands, and the 6 tried answered 4 of 4 `ping6`. **mDNS** of three Wi-Fi clients arrives on LAN1.
+- **DHCP:** a DISCOVER broadcast from LAN1 got its offer in 1.05 s through the i29. Renewal by a Wi-Fi client not watched. **SSDP:** 4 devices heard on LAN1 in 150 s, none a Wi-Fi client of the i29: still not proven over Wi-Fi.
+- **NAS backup:** `i29-cfgexport check` answers `ok` and the export is a readable archive with the network and wireless settings. The scheduled fetch is **not set up** (no NAS key on the i29), so the whole chain stays untested on 6.12.
+- **Temperature:** 69 to 74 °C during about 3 min of wired load near 300 Mb/s, 70 °C after. **Memory:** 22.5 to 24.2 MB available, no trend. No Oops, stall, lockup or `WARNING`; 0 rx/tx errors on every interface.
+- **Seen again since, see §30.4:** `lan0` (the uplink, PoE) lost its link for 10.4 s at 15:01:28 local (uptime `2440.03`), then came back at 1 Gb/s. Nothing in the i29's log just before, no command from `/pro/`, no crash. The other end
+  (switch or injector) was not checked. 
+- **Not possible today:** numbered UDP from Wi-Fi to wired, and `iperf3` (in the image; no wired or Wi-Fi peer has it, nothing was installed on other machines).
+
+### 30.3 Loss and latency under wired load, switch path, internal backup (17:14 to 17:20 local, read-only)
+
+- **Losses under load are on the wired side, not on the Wi-Fi.** Pings from the Mac on LAN1, 100 each, at rest: 1 to 2 % lost, 4 to 5 ms on average for two steady 2.4 GHz clients. During an Internet speed test by the same Mac
+  (about 290 Mb/s each way): 5 to 13 % and 13 to 14 ms. In a second pass the i29 itself and the home router, both without Wi-Fi in the path, lost 4 % each, as much as the Wi-Fi clients (5 and 6 %), while 20 pings sent **by the i29** to one
+  of these clients during the load all came back. `softnet` drops 0, interface drops unchanged, 7 frames missing in the output queues of 808,000.
+  Not located: the Mac's own adapter and queue, or the LAN1 receive path before Linux.
+- **All LAN1 traffic goes through GSWIP-R port 0 and the CPU.** During a download, `gswipr_p0 tx_u` +219,700, `lan0` received +156,300, `lan1` sent +155,700. No frame bypasses the CPU. `rx_bad_descriptor=0`, no drop on ports 0, 8, 9.
+  The jumbo pool has no usage counter in this image.
+- **Interferer detection:** the driver logs nothing about what it detects, no line in `dmesg` or the log. An alert needs a change in the driver.
+- **Internal backup:** the settings copy in `cfgbackup` is present (`I29CFG1`, 9,346 bytes, copy 15); `guard` and `rescue` are identical to the dump made before the installations. Restoring from it was not tried.
+- **Idle-proof so far:** 2 h 56 since the last start, 21 clients, no firmware crash, detection on.
+
+### 30.4 The uplink `lan0` loses its link several times a day (read-only, 18:28 local)
+
+Rebuilt from the logs of 2026-12-22 kept on the Mac, starts and restarts left out. Local times:
+
+| Drop | Image | uptime | back after |
+|---|---|---|---|
+| 05:03:08 | `349a500` | 6964 s | 13.5 s |
+| 07:35:08 | `349a500` | 16085 s | 11.4 s |
+| 10:00:07 | `c234dd0` | 1299 s | 10.4 s |
+| 10:47:51 | `c234dd0` | 4163 s | 11.5 s |
+| 11:40:46 | `c234dd0` | 7338 s | 10.4 s |
+| 15:01:28 | `d3a1ee2` | 2440 s | 10.4 s |
+| 17:30:42 | `d3a1ee2` | 11394 s | 11.4 s |
+
+- **Seven drops, three images**, so not new in PR 93. `lan1`: none on the same images. Each time the link is back at 1 Gb/s full duplex. All `lan0` error counters are 0 (CRC, frame, carrier).
+- **No trigger found.** Nothing in the log in the seconds before; no Wi-Fi crash; no regular interval. The two drops on `d3a1ee2` had no load test running. The settings copy that runs every 10 minutes was 2 to 4 min earlier: no link seen.
+- **Earlier:** one drop on 2026-12-21 (uptime 401 s, 10.4 s). None in the serial capture of the image before `349a500`, about 9 h in two pieces with gaps. On Tenda's system no log covers this; on 2026-12-18 the same socket had fallen to
+  100 Mb/s because of a **bad cable between the injector and the i29**, replaced that day.
+- **Energy-Efficient Ethernet:** not readable (no `ethtool` in the image), no such setting in the configuration. Not excluded.
+- **Suspects, not separated:** the cable or plugs on either side of the PoE injector, the switch port, or the PHY of `lan0` under 6.12. Test: change the switch-to-injector cable, then the switch port, and count again.
+  Touching the cable between the injector and the i29 cuts its power: only after the night run.
+
+### 30.5 Phone speed tests on `d3a1ee2`, both bands (19:05 to 19:11 local)
+
+Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 sampled every 2 to 3 s (read-only) during the last 2.4 GHz test and all the 5 GHz ones.
+
+| Band | Down (Mb/s) | Up (Mb/s) | Signal at the i29 |
+|---|---|---|---|
+| 2.4 GHz, channel 11, 20 MHz | 30.7 / 50.6 / 61.7 | 87.1 / 71.6 / 104.6 | -40 to -42 dBm |
+| 5 GHz, channel 36, 80 MHz | 265.5 / 277.8 | 278.4 / 273.9 | -36 to -39 dBm |
+
+- **5 GHz: same as `c234dd0`** (267.8 / 289.2 that morning). The i29 sends 270 to 359 Mb/s from the second or third sample of each download. cpu0 is then 64 to 87 % busy. A third test was sampled, its result on the phone was not kept.
+- **2.4 GHz: the download climbs slowly.** Third test, 3 s samples: 8, 40, 142, then 74 Mb/s (end of the phase). Upload: 136 to 162 Mb/s. cpu0 about 33 % busy at the peak, so not the limit. No increase of `tx_dropped`.
+- **Cause unknown.** The 5 GHz downloads through the same uplink do not climb slowly, which points to the 2.4 GHz side: rate choice, aggregation, a busy channel (14 other clients on this band, neighbours not measured). No transmit rate or retry count is reported by the driver
+  (`iw` shows none), so these cannot be told apart yet.
+- The uplink `lan0` dropped again at 19:03:26 for 10.4 s (uptime 16959 s). Nobody touched the cable: this is the eighth drop of the day. The owner says the cable is new and good; next test, another port of the switch.
+
+### 30.6 `lan0` drops: what differs from Tenda's system (read-only, 19:18 local)
+
+- **PHY driver.** Under 6.12, `lan0` (`1a000000.gswitch:01`) and `lan1` (`1c000000.gswitch:05`) both run on `Generic PHY`, polled, ID `0xd565a409`. Tenda's kernel used `Lantiq XWAY VR9 GPHY 11G v1.4` with an interrupt for `eth1`. `lan1` has the same generic
+  driver and does not drop: a difference, not a proof.
+- **PHY firmware.** `phy11g_ip_BE.bin` in the image is byte for byte the "GPHY Firmware" of this router's U-Boot, minus its 64-byte header. Tenda's Linux then loaded `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`: not compared.
+- **Tenda's record is not comparable.** No unexplained drop in about 23 h up to 2026-12-18 19:32 (`carrier_changes` 3, all at boot), but at 100 Mb/s because of the old cable. No long record at 1 Gb/s.
+- **Next:** an image with the Lantiq PHY driver and a way to read EEE and the PHY registers. Another port of the switch is still worth a try: nothing was seen on the switch by the owner.
+
+### 30.7 Local paths measured one by one, without the Internet (19:25 to 19:42 local)
+
+Image `d3a1ee2`, RPS 0/e/e (Wi-Fi interfaces: `4`), CPU at 800 MHz. Read with `path_load.sh` (branch `agent/hardware-use-6.12`) for 14 to 18 s inside each transfer. Rates are those of the i29's interfaces. NAS on the LAN0 side at 1 Gb/s (its own link not read),
+Mac on LAN1 at 1 Gb/s, phone on 5 GHz, 80 MHz, -36 dBm. HTTP over TCP, not iperf3.
+
+| Path | Streams | Mb/s | cpu0 | cpu1 | cpu2 | cpu3 | missing in the queues |
+|---|---|---|---|---|---|---|---|
+| LAN0 to LAN1 | 1 | 328 | 93 % | 32 % | 4 % | 39 % | 79 |
+| LAN0 to LAN1 | 4 | 322 | 100 % | 61 % | 31 % | 2 % | -11 |
+| LAN0 to LAN1, second pass | 1 | 353 | 93 % | 8 % | 64 % | 4 % | 61 |
+| LAN0 to LAN1, second pass | 4 | 311 | 99 % | 51 % | 48 % | 40 % | 86 |
+| LAN1 to Wi-Fi | 4 | 156 | 39 % | 13 % | 6 % | 8 % | -6 |
+| Wi-Fi to LAN1 | 4 | 317 | 77 % | 10 % | 42 % | 7 % | 4 |
+| LAN0 to Wi-Fi | 4 | 149 | 36 % | 18 % | 7 % | 9 % | 21 |
+
+- **LAN0 to LAN1: `cpu0` is the limit**, with one stream as with four; the other cores have room left. RPS already moves the later part of the work to cpu1-3. What stays on cpu0 is the single receive queue of `eth0`.
+- **Towards Wi-Fi: another limit, near 150 Mb/s, with cpu0 under 40 %.** Same with both sources (Mac, NAS), no drop counted. Yet Internet downloads on the same phone, 30 min earlier, passed at 270 to 359 Mb/s (§30.5). Not explained: short round trip and bursts, Wi-Fi aggregation, the test page or the phone (battery under 20 %).
+  To repeat with iperf3 before drawing a conclusion.
+- **Wi-Fi to LAN1:** 317 Mb/s, cpu0 at 77 %.
+- One pass only for the Wi-Fi paths. Not measured: LAN1 to LAN0 and Wi-Fi to LAN0 without the Internet (nothing to receive on the LAN0 side), 2.4 GHz, the Mac's adapter without the i29. No setting changed, no Wi-Fi crash.
+
+### 30.8 Four ways to share the forwarding between the cores (20:03 to 20:11 local, runtime only)
+
+Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and `path_load.sh` of `agent/hardware-use-6.12` (`76621d3`), 20 s per case, each series run twice. `now` is measured first and last in each series. cpu0 and cpu1 are two threads of one core (`thread_siblings_list` = `0-1`). Rate out of `lan1`, Mb/s:
+
+| Case | RPS `eth0` / `lan0` / `lan1` | 1 stream | 4 streams | cpu0 | cpu1 |
+|---|---|---|---|---|---|
+| `now` | 0 / e / e | 378, 324, 320, 312 (mean 334) | 346, 298, 317, 310 (mean 318) | 96-100 % | 7-74 % |
+| `c` | 0 / c / c | 381, 385 | 375, 380 | 97-100 % | 2-6 % |
+| **`line`** | **2 / c / c** | **438, 430** | **436, 430** | 95-99 % | 78-82 % |
+| `flow` | e / 0 / 0 | 294, 273 | 397, 424 | 64-100 % | 77-99 % |
+
+- **`line` is the best and the steadiest: 430 to 438 Mb/s, +30 % with one stream and +36 % with four**, against the mean of `now`. cpu2 and cpu3 stay under 70 %; cpu0 is still full.
+- **`c` alone gives about +15 to +19 %** : keeping cpu1 free helps cpu0, its twin. This also explains why `now` varies: it depends on whether the flow lands on cpu1.
+- `flow` is worse than `now` with one stream.
+- **Output queues:** `missing` up to 753 of 930,000 with `line` (753, 294, -440, 227), within -18 to 192 elsewhere. The reading margin is a few hundred, so not settled: to check over a longer run before making it permanent.
+- Masks back to 0/e/e after each case and at the end. No crash, no restart, 20 to 21 MB free.
+- Not measured: the other direction, traffic to and from Wi-Fi with these masks, packets out of order, latency under load.
