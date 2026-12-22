@@ -6,7 +6,7 @@ Defect: D2 in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). Captures: [`HW_FINDI
 
 ## In short
 
-> **Do not install an image that holds patch `0015` (trial image 8, #86): it is withdrawn.** With one SSID per band, the first client would stop the
+> **Do not install an image that holds patch `0015` (trial images 8 and 9, #86 and #87): it is withdrawn.** With one SSID per band, the first client would stop the
 > firmware (2302/0/71). Patch [`0019`](../research/kernel-6.12/wave600-gen6b/0019-wave600-gen6b-hidden-master-vap.patch) replaces it.
 
 **One cause for three asserts, read in the firmware and simulated (T80, 2026-12-22), not yet tried on the i29.** The firmware wants one "master VAP" per
