@@ -16,13 +16,20 @@ first half (switch port 15, EQM and TMU settings of the WAN port) is a separate 
 probe fails if the two counters are not adjacent. They are on WAVE600 and WAVE600B (vendor HostIfAccRegs.h: RX_IN 0xc8,
 TX_IN 0xcc).
 
+Recovery after a firmware crash differs from 83b3300. There grx500_dcdp_reset_port() switches the channel on again with
+ltq_dma_chan_on(), which always refuses (-EINVAL): ltq_dma_chan_reset() just before marks the channel as not configured,
+although it has programmed its ring again. The channel then stayed off and no Wi-Fi client had a network until a reboot
+(seen on the i29 on 2026-12-22 with the first version of this patch). ltq_dma_chan_open() is kept there, as before.
+
 After this patch dc_rx_read in dc_diag stays 0: it no longer shows that Wi-Fi frames arrive.
 
 Proven: on the fake firmware (mock/), with descriptors prefetched but frames not read: the old code returns all 8 buffers,
-the new one none. The UMT and the DMA channel themselves are not simulated. Not yet on the i29.
+the new one none; and with the real channel functions of grx500/dma.c on fake registers, the channel is on again after a
+firmware crash (off with the first version). The UMT and the DMA transfers are not simulated. This version is not yet on
+the i29.
 ---
 diff --git a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
-index 2b0a7dcfc3..cd917c33e4 100644
+index 2b0a7dcfc3..24b70f7cad 100644
 --- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
 +++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
 @@ -2738,31 +2738,32 @@ static DEVICE_ATTR_RO(status);
@@ -74,7 +81,7 @@ index 2b0a7dcfc3..cd917c33e4 100644
  	if (ret)
  		goto err_free_rx;
  	port->dma_ch_open = true;
-@@ -3114,11 +3116,15 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
+@@ -3114,7 +3116,16 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
  
  	grx500_dcdp_reset_dqm_cpu_port(dp, port->tmu_port);
  
@@ -83,16 +90,15 @@ index 2b0a7dcfc3..cd917c33e4 100644
 +		dev_err(dp->dev, "DCDP reset: umt_enable failed: %d\n", ret);
 +
  	if (port->dma_ch_open) {
--		ret = ltq_dma_chan_open(port->dma_ch);
-+		ret = ltq_dma_chan_on(port->dma_ch);
++		/*
++		 * Not ltq_dma_chan_on(): it refuses a channel after
++		 * ltq_dma_chan_reset(), which keeps the ring but marks it as
++		 * not configured. On a TX channel open() enables no interrupt.
++		 */
+ 		ret = ltq_dma_chan_open(port->dma_ch);
  		if (ret) {
  			dev_err(dp->dev,
--				"DCDP reset: ltq_dma_chan_open(ch=%u) failed: %d\n",
-+				"DCDP reset: ltq_dma_chan_on(ch=%u) failed: %d\n",
- 				port->dma_ch, ret);
- 			port->dma_ch_open = false;
- 			mutex_unlock(&dp->dcdp_lock);
-@@ -3126,10 +3132,6 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
+@@ -3126,10 +3137,6 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
  		}
  	}
  
