@@ -195,7 +195,7 @@ without the serial console.
 
 Then:
 1. `tools/hwtest/button_watch.sh live 60`, and in those 60 s hold the button **until the LEDs change, about 8 s**. The stream stops when the i29 restarts; the log is on the Mac.
-2. Find the i29: its MAC stays the same. `arp -an | grep -i <i29-MAC>` after a `ping` of the broadcast, or the Livebox's device list.
+2. Find the i29: its MAC stays the same. `arp -an | grep -i 58:d9:d5` after a `ping` of the broadcast, or the Livebox's device list.
 3. Restore: on the Mac, in the backup folder, start `python3 -m http.server 8000` (copy `tools/overlay_guard.sh` into it first). On the i29 over Telnet:
    ```sh
    cd /tmp && wget http://<MAC_IP>:8000/overlay_guard.sh && wget http://<MAC_IP>:8000/overlay-backup.tar.gz

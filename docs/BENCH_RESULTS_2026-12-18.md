@@ -52,7 +52,7 @@ Mac on LAN1, LAN0 on the injector (PoE), the injector's power cut 10 s then rest
 
 ### Rehearsal of the full transfer (19:16)
 
-`sudo python3 -I tools/tenda_restore.py rehearse en13 "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin" --mac <i29-MAC>`, started before the power cut, then a manual power cycle. The tool printed `REHEARSAL PASSED: the whole file fits in the window (5.2 s of 15). Nothing was written.` First run of the tool on the real board and on macOS.
+`sudo python3 -I tools/tenda_restore.py rehearse en13 "US_i29V1.0in_V1.0.0.8(1975)ORIG.bin" --mac 58:d9:d5:xx:xx:xx`, started before the power cut, then a manual power cycle. The tool printed `REHEARSAL PASSED: the whole file fits in the window (5.2 s of 15). Nothing was written.` First run of the tool on the real board and on macOS.
 
 The i29 runs the maintainer's own modified image, which must **not** be replaced by the factory one; the factory file was used only because `rehearse` stops before the last piece. Checked after the restart: `uboot`, `ubootconfigA/B`, `calibration`, `kernel` and `res` read back byte-identical to the 16:31 backup; the `rootfs` squashfs is unchanged (one 64 KiB block of the JFFS2 area after it differs, ordinary activity); `rootfs_data` differs, as a live overlay does. Links 1 Gb/s, both radios up, `/pro/` 200.
 
