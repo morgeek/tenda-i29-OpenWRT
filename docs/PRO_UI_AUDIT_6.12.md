@@ -228,7 +228,7 @@ The settings that were not reached need another run (`pro_ui_wifi.sh rest`), wit
 
 Afterwards: configuration files, names, channels, widths, power and bridge as before; same PIDs for `hostapd`, `i29prod` and `i29-mqttd`; no firmware crash in the log. The network reload also drops both cable links for a moment.
 
-**Open.** 15 stations before and after on 2.4 GHz; on 5 GHz 7 before, 2 at the end and still 2 eight minutes later. 5 GHz is not deaf: about 281,000 packets received in five minutes. The missing devices did not all show up on 2.4 GHz, and where they went is not known.
+**Open.** 15 stations before and after on 2.4 GHz; on 5 GHz 7 before, 2 at the end and still 2 eight minutes later. 5 GHz is not deaf: about 281,000 packets received in five minutes. The missing devices did not all show up on 2.4 GHz, and where they went is not known. About ten minutes after the run the maintainer's phone was back on 5 GHz, so the band takes clients again.
 
 The script started to put everything back while the guard was still finishing its own rollback (7 s apart). The end state is right; the script now waits.
 
