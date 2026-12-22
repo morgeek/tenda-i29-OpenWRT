@@ -118,6 +118,87 @@ réarme sans fin, trafic ou non : 17 191 031 passages, soit une toutes les 200 m
 pilote pourrait l'arrêter au repos et la relancer à chaque envoi. Avec un pont accéléré (T71), les trames arriveraient sans prévenir le processeur : il faudrait alors la garder, ou la ralentir au
 repos au prix d'un peu de latence. À décider après T71. Aucun gain mesurable au repos, donc hors du classement.
 
+## Où est le goulet ? Essai des trois trajets
+
+Demandé par Morgeek le 22/12 : LAN0 vers LAN1, LAN1 vers le Wi-Fi, LAN0 vers le Wi-Fi. **Mesurés le soir même, sans Internet** ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §30.7) : LAN0 vers LAN1 à 311-353 Mb/s, `cpu0` à 93-100 % ; Wi-Fi vers LAN1 à 317 Mb/s, `cpu0` à 77 % ; vers le Wi-Fi environ 150 Mb/s, `cpu0` sous 40 %, une seule passe, à refaire avec `iperf3`.
+Aucune perte nette dans les files. Le tableau ci-dessous est la prévision écrite avant.
+
+| Trajet | Ce qu'on sait (par Internet, sur l'i29) | Ce que le code laisse attendre (déduit, pas mesuré) |
+|---|---|---|
+| LAN0 vers LAN1 | 263 à 362 Mb/s, `cpu0` à 65-91 % | Limite proche de 360 Mb/s, à `cpu0` |
+| LAN1 vers LAN0 | 323 à 358 Mb/s, `cpu0` à 89-100 % | Même limite : `cpu0` est plein |
+| LAN0 vers le Wi-Fi 5 GHz, et retour | 268 / 289 Mb/s sur un téléphone, charge non relevée | `cpu0`, ou la radio, ou la file de sortie du Wi-Fi |
+| LAN1 vers le Wi-Fi, et retour | Rien | Comme LAN0 vers le Wi-Fi : mêmes files, même processeur |
+
+**Points communs aux trois.** Chaque trame arrive par une seule interruption, sur `cpu0`, et est copiée deux fois. Les deux bandes Wi-Fi partagent une seule file de sortie de 32 tampons : c'est le seul endroit où des
+pertes sont attendues et pas encore cherchées.
+
+**Relevé :** [`tools/hwtest/path_load.sh`](../tools/hwtest/path_load.sh), en lecture seule, sur l'i29 pendant chaque transfert. Utilisé sur l'i29 le 22/12 au soir (§30.7).
+
+1. Sans Internet : `iperf3` d'une machine côté LAN0 à une machine sur LAN1, puis à un client 5 GHz proche ; enfin de LAN1 à ce client. L'i29 ne doit être ni serveur ni client : cela chargerait son processeur.
+2. Chaque trajet dans les deux sens (`-R`), avec 1 puis 4 flux (`-P 4`), 30 s, deux fois. Pendant ce temps, sur l'i29 : `sh path_load.sh 20 "LAN0 vers LAN1, 4 flux"`.
+3. Noter la vitesse de lien de chaque machine : 1 Gb/s sur chaque câble, et pour le Wi-Fi la bande, la largeur, le signal et le débit de lien.
+
+| On voit | Goulet |
+|---|---|
+| `cpu0` au-dessus de 90 %, les autres libres | La réception sur un seul cœur |
+| Un autre cœur au-dessus de 90 % | La répartition : un seul flux reste sur un seul cœur. Comparer 1 et 4 flux |
+| Aucun cœur plein, `missing` élevé vers le Wi-Fi | La file de 32 tampons |
+| Aucun cœur plein, rien de perdu, Wi-Fi seul lent | La radio ou l'appareil : comparer au débit de lien, dont la moitié environ est utile |
+| `backlog` refuse des trames | La file d'attente d'un cœur |
+| Aucun cœur plein, rien de perdu, câble lent | La machine d'essai, ou la fréquence du processeur (première ligne du relevé) |
+
+## Répartir la charge sur plusieurs cœurs
+
+Demandé par Morgeek le 22/12 : `cpu0` est plein, d'autres cœurs ne font presque rien. **Oui, c'est possible, et l'autre agent l'a déjà écrit** (T100, `rx_spread`, dans `agent/T101-follow-the-bridge`). Simulé seulement.
+
+**Pourquoi `cpu0` reste plein malgré la répartition actuelle** (lu). Il reçoit l'unique interruption, copie chaque trame, vérifie sa somme de contrôle et regroupe les trames (GRO). RPS ne confie aux autres cœurs que la
+suite : le pont et l'envoi, avec sa deuxième copie.
+
+| Moyen | Effet attendu | État |
+|---|---|---|
+| **`rx_spread`** (T100) : `cpu0` lit seulement l'en-tête, le cœur de la connexion fait le reste | 2 000 cycles par trame sur `cpu0` au lieu de 41 600 | Simulé. Relu ici sans défaut bloquant ; test rejoué : 203 contrôles réussis, 0 échec, sous KASAN |
+| **`short_path`** (T99) : moins de copies, puis aucune | Jusqu'à 57 % de temps en moins, tous cœurs confondus. C'est ce qui aide **une connexion seule** | Simulé |
+| Les quatre interruptions de la puce | Le répartiteur matériel sait partager par numéro de flux ou à tour de rôle. À tour de rôle, les trames d'une connexion se doubleraient. Par flux, il faut des règles dans le switch | Lu. Seulement si `cpu0` reste plein avec `rx_spread` |
+| Autres masques RPS, sans nouvelle image | Inconnu, voir ci-dessous | Déduit, à essayer |
+| NAPI en fil sur `eth0` | 267 / 230 Mb/s sans RPS, moins bien que RPS seul. Déplace le travail, ne le partage pas | Mesuré, §26 |
+
+**Un indice dans les mesures.** `cpu0` et `cpu1` sont deux fils du même cœur physique (déduit de l'ordre de Linux ; à confirmer par `thread_siblings_list`). Or, de LAN0 vers LAN1, moins `cpu1` travaille, plus le débit est haut :
+
+| `cpu1` | 8 % | 32 % | 51 % | 61 % |
+|---|---|---|---|---|
+| Mb/s | 353 | 328 | 311 | 322 |
+
+Quatre mesures ne prouvent rien, mais le masque actuel `e` donne du travail à `cpu1`. Lui préférer `cpu2` et `cpu3` peut laisser plus de place à `cpu0`.
+
+### Essai possible sans nouvelle image
+
+[`tools/hwtest/rps_try.sh`](../tools/hwtest/rps_try.sh), à côté de `path_load.sh`, change les masques RPS pendant un transfert, relève la charge, puis remet les réglages d'avant. **Fait sur l'i29 le 22/12 au soir** ([§30.8](HW_FINDINGS_2026-12-20.md)) : `line` donne 430 à 438 Mb/s, contre 298 à 378 avec les réglages d'alors. `cpu0` et `cpu1` sont bien deux fils du même cœur. Le réglage permanent est la PR 99, à vérifier avant fusion.
+
+```sh
+cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
+for c in now c line flow now; do sh rps_try.sh $c 20; done
+```
+
+| Cas | `eth0` / `lan0` et `lan1` | Partage |
+|---|---|---|
+| `now` | 0 / e | Aujourd'hui |
+| `c` | 0 / c | `cpu1` ne reçoit plus de travail |
+| `line` | 2 / c | `cpu0` copie, `cpu1` vérifie et regroupe, `cpu2` et `cpu3` envoient |
+| `flow` | e / 0 | `cpu0` copie, un cœur fait tout le reste pour chaque connexion |
+
+- Un transfert de LAN0 vers LAN1 doit durer pendant toute la série : une fois avec 1 connexion, une fois avec 4 ou 8.
+- **Risque : faible.** Rien n'est enregistré, aucune interface ne redémarre, un redémarrage remet tout. Quelques trames peuvent se doubler au moment du changement. `flow` peut être **plus lent** avec une seule connexion.
+- L'ordre des trames d'une connexion est gardé hors du moment du changement : chaque étape choisit le cœur par connexion.
+- Si un cas gagne au moins 5 % deux fois de suite, il peut remplacer les masques de `packet-steering.sh`.
+
+### Recommandation pour l'image d'après la PR 96
+
+1. Cette image = PR 96 + **la fin** de `agent/T101-follow-the-bridge` (`ac20a1f`, qui contient T71 et T95 à T101). Son auteur demande de ne pas partir des commits précédents. Tout y est coupé par défaut.
+2. Essayer, un changement à la fois, Morgeek près de l'i29 : `short_path` 1, 2 puis 3 ; `rx_spread` à `e` ; puis les deux ensemble.
+3. Ce qui gagne et tient une nuit devient le réglage par défaut.
+4. Ensuite `right_fdb` : si le switch transmet seul, le processeur ne voit plus ces trames. La répartition reste utile pour les invités, les règles et le Wi-Fi.
+
 ## Sources
 
 - Mesures 6.12 : [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), §16 à §18, §26 à §29.2.

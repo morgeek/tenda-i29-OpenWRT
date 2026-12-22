@@ -43,11 +43,6 @@ def check(ok, what):
         failures.append(what)
 
 
-def parse_env(blob):
-    body = bytes(blob[5:ENV])
-    return dict(v.split(b"=", 1) for v in body[:body.index(b"\0\0")].split(b"\0") if b"=" in v)
-
-
 def make_env(variables, flag):
     body = (b"\0".join(k + b"=" + v for k, v in variables.items()) + b"\0\0").ljust(ENV - 5, b"\0")
     return struct.pack(">I", zlib.crc32(body)) + bytes([flag]) + body
@@ -150,9 +145,15 @@ class Board(eu.Emu):
         return self.rd(ptr, 700).split(b"\0")[0] if ptr else None
 
 
-MTD2 = bytearray(open(os.path.join(DUMPS, "mtd2.bin"), "rb").read())
-struct.pack_into(">I", MTD2, 0, zlib.crc32(bytes(MTD2[5:ENV])))     # the committed dump is redacted: fix its CRC
-LIVE = parse_env(MTD2)
+# The environment of a real i29 names one router (MAC, serial number, PIN), so it is not in the repository. This one has
+# the same format and the factory values that the tests look at, with a made-up MAC.
+LIVE = {
+    b"baudrate": b"115200", b"bootcmd": b"run flash_flash", b"bootdelay": b"5", b"console": b"ttyLTQ0",
+    b"flash_flash": b"sf probe 1 25000000; sf read ${loadaddr} 100000 200000;run addmisc;bootm ${loadaddr}",
+    b"gatewayip": b"192.162.1.1", b"ipaddr": b"192.168.1.1", b"serverip": b"192.168.1.66", b"loadaddr": b"0x80800000",
+    b"rootfsmtd": b"/dev/mtdblock6", b"ethaddr": b"58:D9:D5:00:00:20", b"RestoreFlag": b"1",
+}
+MTD2 = make_env(LIVE, 0x12).ljust(0x20000, b"\xff")
 BLANK = b"\xff" * len(MTD2)
 KERNEL = b"STOCK-KERNEL" * 4000
 

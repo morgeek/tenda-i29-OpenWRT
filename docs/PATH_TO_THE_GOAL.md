@@ -45,11 +45,10 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
 | N1 | P0 | Next image: PR 96 (`6cdeea5`, in construction on 2026-12-22, evening) = the installed image, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Install it once everything is green | CI running | Maintainer agrees to this exact image; router |
-| N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). Then merge `0019` with `0020` (PR 92) and the MQTT fixes (PR 79), close the trial PRs and keep their branches | i29: 2 h 56 clean | Router (wait), then agents |
+| N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). `0019` with `0020` (PR 92) and the MQTT fixes (PR 79) were merged on 2026-12-22 by decision of the maintainer, before that night. Close the trial PR 93 once PR 96 has replaced it, keep its branch | i29: about 5 h 25 clean (trial thread), no full night | Router (wait), then agents |
 | N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | Read; applies on the port | Agents: PR, CI, next image |
 | N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, and `0014` (`agent/T66-wave600-interferer-param`) | Simulated | Agents |
 | N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. Trial in PR 96: the Intel PHY driver with Tenda's 1 Gb/s negotiation bit, and `ethtool`. Not a proven fix. If it goes on: other port of the PoE switch, then another injector, one at a time, and count | i29: seen, cause unknown | Router, maintainer (switch port) |
-| N5 | P1 | Privacy of the public repository: review PR 94 and PR 95. They clean the present files, not the git history: decide about the history | — | Maintainer |
 
 ### 2.2 Wi-Fi reliability
 
@@ -57,9 +56,9 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 |---|---|---|---|---|
 | W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch | Simulated | Router |
 | W2 | P0 | **D7**: Wi-Fi data path stuck until a reset, seen once. Ping clients before and after each driver change; capture the counters if it returns | i29: seen, cause unknown | Agents, router |
-| W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0021`, written, not compiled), then the client's signal at association, which the driver sends as 0 (`0022`, to write) | Read; cause not proven | Agents, router |
+| W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0021`, written, not compiled: `agent/T108-wifi-stats-draft`), then the client's signal at association, which the driver sends as 0 (`0022`, to write) | Read; cause not proven | Agents, router |
 | W4 | P0 | **No protection against a hot radio**: the Wi-Fi sensors answer "Not supported" with this driver, so `i29-thermal` only acts on the processor (115 °C). Read the radio temperature through the firmware, or prove that the processor's sensor is enough | Read, i29 (PR 74) | Agents |
-| W5 | P1 | Several networks per radio (main + guest, then up to 8) on the real chip: DHCP, isolation, group frames, reload, recovery | Simulated, 3 networks | Router |
+| W5 | P1 | Several networks per radio (main + guest, then up to 8) on the real chip: DHCP, isolation, group frames, reload, recovery | i29: a second network on 5 GHz is on the air (PR 74), no device joined it; 3 networks simulated | Router |
 | W6 | P1 | Guest and IoT isolation: not isolated without a VLAN, nor from one band to the other. Fix or state it in `/pro/`, then verify | Read | Agents, router |
 | W7 | P1 | Country, channel and radar changes: T82/T60, patch number `0016`. Covers CSA, channels 52-140, 160 MHz, a country change on a running AP (can assert the firmware) | None | Hardware agent, router |
 | W8 | P1 | More than 32 clients per band (Tenda: 127): T84/T57, patch number `0017`; or accept a lower limit | Read | Hardware agent, maintainer |
@@ -70,18 +69,19 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 ### 2.3 Wired speed and hardware acceleration
 
-Tenda's system does 439-550 Mb/s through LAN1 at 15-18 % of the processor, the i29 on 6.12 about 360 Mb/s with `cpu0` full. The PAE only takes routed
+Tenda's system does 439-550 Mb/s through LAN1 at 15-18 % of the processor, the i29 on 6.12 about 360 Mb/s with `cpu0` full (430-438 with the setting of S4b, by hand). The PAE only takes routed
 traffic and the i29 is a bridge, so the way is the address table of the switch, not the PAE. **Build only from `ac20a1f` or later of `agent/T101-follow-the-bridge`**:
 its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 carry. Every switch is off by default and lost at a restart. In this order:
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| S0 | P1 | Measure the three paths with `path_load.sh`: `lan0`-`lan1`, `lan1`-Wi-Fi, `lan0`-Wi-Fi (asked by the maintainer) | None | Router |
+| S0 | P1 | Three paths measured once on 2026-12-22 (hardware log §30.7): `lan0` to `lan1` 311-353 Mb/s, Wi-Fi to `lan1` 317, wired to Wi-Fi about 150 with `cpu0` under 40 %. Left: repeat towards the Wi-Fi with `iperf3`, and the directions not measured | i29, one pass | Router |
 | S1 | P1 | Read the losses of the output queue towards the Wi-Fi during a large download on a phone. It only reads | i29 for LAN1: none lost | Router, possible now |
 | S2 | P1 | Turn GRO off on the installed image, after the stability night: it cuts the cables for some seconds | Simulated: -15 % per frame | Router |
 | S3 | P1 | One reliable `net_bench.sh` check (its test of the return after `kill -9` depends on timing), then CI and an image with T101 | Simulated | Hardware agent, agents |
 | S4 | P1 | On that image: `net_bench.sh`, then `short_path` 1, 2, 3 with the SHA-256 of large files. Unknown: does the hardware take back a buffer it has filled? | Simulated: -57 % CPU per frame | Router, `iperf3` on two wired PCs, serial console |
-| S5 | P1 | `rx_spread`: one processor per connection | Simulated: `cpu0` 41,600 to 2,000 cycles | Router |
+| S4b | P1 | **Load in a line over the CPUs** (`eth0` 2, `lan0` and `lan1` c): PR 99. Do its seven checks (`docs/PACKET_STEERING_6.12.md` of the branch: loss, order, other direction, Wi-Fi, delay), then the image after PR 96. Needs `iperf3` in Docker on the NAS, with the maintainer's agreement | i29 by hand: 430-438 Mb/s against 298-378 | Router |
+| S5 | P1 | `rx_spread`: one processor per connection. With the line of S4b, try `2` rather than `e` | Simulated: `cpu0` 41,600 to 2,000 cycles | Router |
 | S6 | P1 | `right_fdb`: do `lan0` and `lan1` exchange frames without the processor? If so, `right_auto` for a night. It steps aside while a guest network is up | Simulated | Router |
 | S7 | P2 | Checksums by the switch (observe, then use), the jumbo pool (8 MiB), the detour of `lan0`, the optional `-O2` patch `997` | Simulated | Router |
 | S8 | P1 | The `iperf3` matrix, compared with Tenda's figures (R10) | None | Router |
@@ -93,7 +93,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| U1 | P1 | PR 74 (`/pro/` audit), in the image PR 96: try what its page marks **"not tried yet"**, 21 marks (listed below); start with `pro_ui_wifi.sh rest`. It restarts the night. Each success removes its mark | CI, partly i29 | Router, maintainer next to the i29 |
+| U1 | P1 | PR 74 (`/pro/` audit), in the image PR 96: try what its page marks **"not tried yet"**, 21 marks (listed below). `pro_ui_wifi.sh rest` passed on the i29 on 2026-12-22, 19:47 local, 0 failures: tuning, name, passphrases, client limit, guest network, schedule, steering, VLAN and the 60 s guard take effect and come back. Left for them: a phone that joins with the new passphrase and as a guest, a client really moved, the schedule at its hour. The marks go at the next change of the page | i29 for the settings; no device joined yet | Router, maintainer next to the i29 |
 | U2 | P1 | T56: behaviour tests for 16 `/pro/` methods | None | Hardware agent or agents |
 | U3 | P3 | T58: new screenshots for the demo | None | Agents |
 | U4 | P2 | Time zone: the router is on GMT0, so schedules and logs are offset | i29 | Agents |
@@ -142,6 +142,8 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | O3 | P3 | Fixes of the port not taken yet: `c5be1b3`, and the WAN half of `83b3300` | Agents |
 | O4 | P3 | Request to Tenda for the GPL sources: sent, no answer recorded. A fallback only | Maintainer |
 | O5 | P3 | T72 clean-up; delete the temporary branch `agent/T67-diag` | Agents; maintainer for the branch |
+
+A full audit by another agent starts from [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md); its findings come into this list.
 
 ### 2.8 The roadmap documents, reviewed on 2026-12-22
 
