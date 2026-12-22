@@ -353,13 +353,16 @@ if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
 	esac
 fi
 
-# 4-ter. Stock: each enabled Wi-Fi band keeps its hostapd and its radio interface up. Detect and warn only, never
-# restart anything: Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
-# second restarter could fight them. Warned after two runs in a row (about 10 min), so that a restart by Tenda is not
-# reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add it to the health alerts, so
-# Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+# 4-ter. Each enabled Wi-Fi band keeps its hostapd and its networks up. Detect and warn only, never restart anything: on
+# the stock system Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
+# second restarter could fight them; on 6.12 the driver starts its firmware again. Warned after two runs in a row (about
+# 10 min), so that a restart is not reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add
+# it to the health alerts, so Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+WIFI_MSG=""
+WIFI_JUDGED=0
+WIFI_RUNS=2
 if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wlan2 ]; }; then
-	WIFI_MSG=""
+	WIFI_JUDGED=1
 	WIFI_WANT=0
 	for _b in "2.4:radio0:wlan0" "5:radio1:wlan2"; do
 		_ghz=${_b%%:*}; _r=${_b#*:}; _rad=${_r%%:*}; _if=${_r#*:}
@@ -374,10 +377,41 @@ if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wla
 		grep -qs hostapd "/proc/$_pid/cmdline" && WIFI_HAVE=$((WIFI_HAVE + 1))
 	done
 	[ "$WIFI_HAVE" -lt "$WIFI_WANT" ] && WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }hostapd $WIFI_HAVE/$WIFI_WANT"
+fi
+# 6.12: netifd knows which networks should be there, hostapd and the interface say whether each one is on the air. Not
+# judged: a band or a network switched off in the settings, a band stopped by hand ("wifi down"), and everything when netifd
+# does not answer. A band that listens for radar before it may transmit gets four runs: that takes up to 10 min.
+if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
+	WIFI_ST=$(ubus -t 10 call network.wireless status 2>/dev/null)
+	for _rad in radio0 radio1; do
+		_up=""; _auto=""; _off=""; _band=""; _nets=""; _bad=""; _good=0
+		eval "$(printf '%s' "$WIFI_ST" | jsonfilter -e "_up=@.$_rad.up" -e "_auto=@.$_rad.autostart" -e "_off=@.$_rad.disabled" \
+			-e "_band=@.$_rad.config.band" -e "_nets=@.$_rad.interfaces[@.config.mode=\"ap\"].section" 2>/dev/null)"
+		[ -n "$_up" ] || continue
+		WIFI_JUDGED=1
+		[ "$_auto" != "0" ] && [ "$_off" != "1" ] && [ -n "$_nets" ] || continue
+		case "$_band" in 2g) _ghz="2.4 GHz" ;; 5g) _ghz="5 GHz" ;; *) _ghz=$_rad ;; esac
+		for _net in $_nets; do
+			_if=$(printf '%s' "$WIFI_ST" | jsonfilter -e "@.$_rad.interfaces[@.section=\"$_net\"].ifname" 2>/dev/null)
+			_say=$(ubus -t 5 call "hostapd.$_if" get_status 2>/dev/null | jsonfilter -e '@.status' 2>/dev/null)
+			[ "$_say" = "DFS" ] && WIFI_RUNS=4
+			if [ "$_up" = "1" ] && [ "$_say" = "ENABLED" ] && [ "$(cat "/sys/class/net/$_if/operstate" 2>/dev/null)" = "up" ]; then
+				_good=$((_good + 1))
+			else
+				_bad="${_bad:+$_bad }${_if:-$_net}"
+			fi
+		done
+		[ -z "$_bad" ] && continue
+		if [ "$_good" = "0" ]; then _bad="$_ghz down"; else _bad="$_ghz without $_bad"; fi
+		WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }$_bad"
+	done
+	[ -z "$WIFI_MSG" ] || pidof hostapd >/dev/null 2>&1 || WIFI_MSG="hostapd stopped, $WIFI_MSG"
+fi
+if [ "$WIFI_JUDGED" = "1" ]; then
 	_fails=$(cat /tmp/i29_wifi.fails 2>/dev/null); case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
 	if [ -n "$WIFI_MSG" ]; then
 		_fails=$((_fails + 1)); echo "$_fails" > /tmp/i29_wifi.fails
-		if [ "$_fails" -ge 2 ]; then
+		if [ "$_fails" -ge "$WIFI_RUNS" ]; then
 			WIFI_MSG=$(printf 'Wi-Fi: %s' "$WIFI_MSG" | cut -c1-60)
 			if [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" != "$WIFI_MSG" ]; then
 				logger -t i29-health "WARNING: $WIFI_MSG"
@@ -388,7 +422,7 @@ if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wla
 		fi
 	else
 		if [ -s /tmp/i29_wifi.alert ]; then
-			logger -t i29-health "Wi-Fi back: both bands up after: $(cat /tmp/i29_wifi.alert)"
+			logger -t i29-health "Wi-Fi back: every enabled band is up after: $(cat /tmp/i29_wifi.alert)"
 		fi
 		rm -f /tmp/i29_wifi.fails /tmp/i29_wifi.alert
 	fi

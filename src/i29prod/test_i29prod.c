@@ -142,7 +142,13 @@ static void test_scheduler_prom_and_health(void)
 		fclose(wf);
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
+		g.owrt = true;	/* the same on Linux 6.12 */
+		eval_health();
+		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
 		unlink("/tmp/i29_wifi.alert");
+		eval_health();
+		assert(g.health_ok && g.n_alerts == 0);
+		g.owrt = false;
 		eval_health();
 		assert(g.health_ok);
 	}
