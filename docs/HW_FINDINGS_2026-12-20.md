@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-22 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-29 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -368,8 +368,8 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - 5 GHz (`phy1-ap0`, WPA3 `auth_alg=sae`, `MFP: yes`): `3` clients, **`23.3 MB RX / 269.5 MB TX`**, `0` errors; primary client sustained `25,334` RX packets / `263.9 MB` TX in 63 s post-recovery with `inactive time: 30 ms`.
     - 2.4 GHz (`phy0-ap0`, WPA2): `14–15` clients, **`32.1 MB RX / 4.6 MB TX`**, `0` errors, `inactive time: 20–4800 ms`.
 - **Open items to track:**
-  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path.
-  - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`.
+  - Two spontaneous `APP_FATAL` signatures (`core=0 line=244 file=2 group=34` and `core=2 line=1031 file=20 group=4`) still occur occasionally under real load; recovery is now fast (~4 s) and lossless for the data path. *(244/2/34 since: cause read in the firmware, see [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects) D2.)*
+  - Note: a graceful `reboot` issued right after a post-recovery state stalled during shutdown (no response on `192.168.1.7` or rescue `192.168.2.1` after > 5 min) and required a PoE power-cycle. Worth checking `reboot -f` / watchdog teardown on `xrx500` `6.12`. *(Fixed by `d60fe62`: §28, §29.1.)*
 
 ## 22. Overnight soak, DirectConnect broadcast/multicast blackout & reboot hang root cause (2026-12-21)
 
@@ -381,7 +381,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
     - `lan0`: **`1.01 GB RX / 6.92 GB TX`**.
   - **Spontaneous `APP_FATAL` assertions still occur intermittently:** 7 identical events in the ring buffer between `t=14877 s` and `t=20365 s` (11–22 min spacing) plus one at `t=28421.8 s`, all with `event=4 core=0 line/cause=244 status=0xee85647f epc=0x91d2228d file=2 group=34 origin=1 if=0`; then a 2 h 09 m clean window with zero crashes. Every recovery completed in **~4 s** with zero data-path freeze, disconnecting clients briefly via broadcast Deauth.
   - One additional signature observed during `wifi down`: `event=4 core=2 line/cause=137 status=0xee85647f epc=0x91d2228d file=5 group=33 origin=1 if=0`.
-- **DirectConnect (`dc_mode0`) broadcast/multicast TX blackout (100% reproduced, both bands):**
+- **DirectConnect (`dc_mode0`) broadcast/multicast TX blackout (100% reproduced, both bands):** *(cured by `0012`: §24, §28.1)*
   - Reported symptom: network printing / local discovery protocols (AirPrint / IPP / mDNS / WSD / ARP) fail on both 2.4 GHz and 5 GHz.
   - Controlled proof from a wired LAN host to 7 live Wi-Fi clients across both radios:
     - **Fresh broadcast ARP** (`ff:ff:ff:ff:ff:ff`, sent via `wave600_dma_start_xmit()` → `grx500_dcdp_xmit(port, wave600_vif_subif(vif, 0xff), skb)`): **`7/7 = 100% loss (ARP INCOMPLETE)`** from both the wired host and the AP itself (`br-lan`).
@@ -394,7 +394,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - Raised from `14 dBm` (2.4 GHz) / `16 dBm` (5 GHz) to **`20 dBm` (2.4 GHz ch 11, HE20)** / **`23 dBm` (5 GHz ch 36, HE80)**, verified live in TPC (`v3-regd-FR, loop closed`) and saved via `i29-cfgbackup save`.
 - **Minor telemetry defect noted:**
   - `wave600_vif_rx_match()` updates `sta->last_rx` and `sta->rx_packets` but not `sta->rx_bytes` (`iw station dump` stays at `248–269 B`).
-- **Software `reboot` / `reboot -f` hang root cause identified:**
+- **Software `reboot` / `reboot -f` hang root cause identified:** *(fixed by `d60fe62`: §28, §29.1)*
   - Both graceful `reboot` and `reboot -f` hung after a post-`APP_FATAL`-recovery state, requiring a PoE power-cycle.
   - `drivers/watchdog/grx500_wdt.c:139` calls `watchdog_stop_on_reboot(&w->wdd)`, disabling the hardware watchdog right before `ltq_machine_restart()` (`arch/mips/lantiq/grx500/reset.c:366`) writes `RCU_RD_SRST` without any post-write wait or watchdog fallback. Keeping the watchdog armed through reboot prevents indefinite hangs if `RCU_RD_SRST` stalls.
 - **CI status:**
@@ -431,7 +431,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
 - **Remaining client-side sleep / telemetry notes:**
   - With `dtim_period=3` and `uapsd_advertisement_enabled=1` on both radios, deeply sleeping devices (some ESP IoT nodes and the Brother printer in standby) can still fail ICMP / TCP `631` probes intermittently even with static ARP (`252 ms` wake latency observed on one ESP). Worth checking `dtim_period=1` on 2.4 GHz during final tuning.
   - `wave600_vif_rx_match()` still does not update `sta->rx_bytes` or `inactive time` for DirectConnect data frames (`rx packets` stays at `2` in `iw station dump`).
-- **Repository scope update (2026-12-21):** patch `0012` copies every group frame again, as in the A/B above, now with a limit of `dc_mcast_rate` (100) frames per second and SSID beyond which only ARP, ICMPv6, DHCP and discovery protocols are copied. (For a few hours it copied only ARP, IPv6 NS/NA and mDNS: IPv6 router advertisements, broadcast DHCP, SSDP and WS-Discovery were left on the `0010` path.) The version with the limit is not validated on the board.
+- **Repository scope update (2026-12-21):** patch `0012` copies every group frame again, as in the A/B above, now with a limit of `dc_mcast_rate` (100) frames per second and SSID beyond which only ARP, ICMPv6, DHCP and discovery protocols are copied. (For a few hours it copied only ARP, IPv6 NS/NA and mDNS: IPv6 router advertisements, broadcast DHCP, SSDP and WS-Discovery were left on the `0010` path.) The version with the limit is not validated on the board. *(It runs there since `c234dd0`: §28.1.)*
 
 ## 25. Fresh `APP_FATAL` during patch-scope check (2026-12-21)
 
@@ -457,7 +457,7 @@ Raw logs (UART, `dmesg`, `logread`, `dc_diag`) stay with the maintainer: they ho
   - The log from before the test already showed the same rate of reconnections, so it probably started earlier; no ping was made before the first reload, so this is not proven.
     The cause is **not known**. Reloading `wave600_wifi` does not reset the SoC side of the path. Check whether a reload on a healthy system causes it.
   - Every `wifi down` before `rmmod` gave the known assert `core=2 line=137 file=5 group=33`.
-- **Restart that does not hang after recoveries:** `sync; ubus call system watchdog '{"stop":true}'`. The hardware watchdog reset the SoC, the guard started main, SSH was back in about 2 min and the boot was confirmed.
+- **Restart that does not hang after recoveries:** `sync; ubus call system watchdog '{"stop":true}'`. The hardware watchdog reset the SoC, the guard started main, SSH was back in about 2 min and the boot was confirmed. *(No longer needed since `d60fe62`: a plain `reboot` works, §28.)*
 - **Wired throughput is limited by one CPU core.** `lan0` and `lan1` are on two switches, so traffic between them goes through the CPU. macOS `networkQuality` over LAN1 to the internet:
   `cpu0` at 100 % softirq, the other three nearly idle.
 
@@ -518,7 +518,7 @@ Clients associated again (13 + 1) but 0 of 12 answered; the ping flows stopped a
 
 **Cause (read in the code):** `grx500_dcdp_reset_port()` calls `ltq_dma_chan_reset()`, which clears `desc_configured`. `0013` replaced `ltq_dma_chan_open()` by `ltq_dma_chan_on()` there, and that one refuses a channel
 without this flag. `dma_chan_reset()` has already programmed the descriptors again, so on this TX channel `ltq_dma_chan_open()` in the reset path does what is wanted, with no CPU interrupt.
-**Proposed fix, not compiled or run:** keep `ltq_dma_chan_on()` at registration, `ltq_dma_chan_open()` in `grx500_dcdp_reset_port()`. The simulated chip cannot see this: its DMA functions are stubs.
+**Proposed fix, not compiled or run** *(done since in PR 69, §28)***:** keep `ltq_dma_chan_on()` at registration, `ltq_dma_chan_open()` in `grx500_dcdp_reset_port()`. The simulated chip cannot see this: its DMA functions are stubs.
 
 **Workaround on the router:** `/etc/modules.d/60-wave600-wifi` holds `wave600_wifi interferer_detect=0` (`0014`), then a restart. Until `0013` is fixed, anything that takes Wi-Fi down
 (settings, channel, `wifi`) can cause another firmware assert, hence the same outage: restart the router after it.

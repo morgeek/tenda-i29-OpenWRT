@@ -1,6 +1,6 @@
 # Documents
 
-Index by role, updated 2026-12-21. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
+Index by role, updated 2026-12-22. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
 development and validation on 2026-12-21; `main` remains a reference for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
 [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation results and blockers, and
 [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the ordered work plan. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
@@ -37,7 +37,7 @@ session records: [`history/`](history/README.md).
 
 | Document | Holds |
 |---|---|
-| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-22), `J1` pinout (§15) |
+| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-29), `J1` pinout (§15) |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
 | [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
@@ -60,9 +60,9 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
-| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The recurring Wi-Fi firmware assert (D2, T59): decoding, hypotheses, tests to run |
-| [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Review of patch `0019` (hidden master VAP): **not to install yet**; the firmware's rules to add, start, stop and remove a VAP |
-| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0009`, where each is proven, open defects, known limits |
+| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding and tests. The cause and the fix are in its version on `agent/T80-interferer-master-vap` |
+| [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Reviews of patches `0019` and `0020` (hidden master VAP): **`0019` must never be installed without `0020`**; the firmware's rules to add, start, stop and remove a VAP |
+| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0013`, where each is proven, open defects, known limits |
 | [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
 | [`STEERING_6.12.md`](STEERING_6.12.md) | Band steering: `usteer` |

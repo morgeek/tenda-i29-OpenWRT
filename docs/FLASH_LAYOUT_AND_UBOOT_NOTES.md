@@ -1,5 +1,7 @@
 # Live SPI NOR Flash Layout & U-Boot Disassembly Notes (Tenda i29 V1.0)
 
+> **Scope (2026-12-22):** partitions, sizes and free space (§1, §2, §5, §6) are those of Tenda's 4.9 system, whose development stopped on 2026-12-21. U-Boot (§3, §4) is the same under 6.12. The 6.12 layout is in [ANTIBRICK_DESIGN.md](ANTIBRICK_DESIGN.md#flash-layout).
+
 Read-only hardware verification captured from a live Tenda i29 V1.0 router (`ssh`, `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline`, raw `mtd0..mtd8` dumps) combined with static MIPS disassembly of the decompressed U-Boot stage (`0xa0400000`).
 
 > [!WARNING]
@@ -155,7 +157,7 @@ Required safeguards before any implementation:
 
 ### 5.4 Option B: custom kernel ("Path C")
 
-Patch `mtdsplit_squashfs` (or the DTS) so that `rootfs_data` starts at `mtd_next_eb(squashfs_end)` and stops at `0xFFFFFF`. This gives one contiguous `/overlay` of `~4.25 MiB` at the current SquashFS size, removes the `mtd7`/`mtd8` overlap, and makes SquashFS and `/overlay` share one `13 MiB` pool. It still depends on the proprietary-driver kernel blocker.
+Patch `mtdsplit_squashfs` (or the DTS) so that `rootfs_data` starts at `mtd_next_eb(squashfs_end)` and stops at `0xFFFFFF`. This gives one contiguous `/overlay` of `~4.25 MiB` at the current SquashFS size, removes the `mtd7`/`mtd8` overlap, and makes SquashFS and `/overlay` share one `13 MiB` pool. Never done on the 4.9 system; the 6.12 guard layout works this way and is installed since 2026-12-20 ([`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#flash-layout)).
 
 ---
 
@@ -192,7 +194,7 @@ Live baseline: **`1.10 MiB` free** on `3.00 MiB` `/overlay` (`1,944 KiB` JFFS2 u
 |---|---|---|---|---|
 | **A. Repacked Pro firmware** *(stock kernel unchanged)* | `~7.8 MiB` | `3.0 MiB` fixed `/overlay` | **`~2.8 MiB` free** in `/overlay` | Unused `0xFF` gap before `0xD00000` grows from `1.25 MiB` to `~2.2 MiB` |
 | **A+. Repacked Pro + runtime `/data` via `BLKPG`** *(stock kernel)* | `~7.8 MiB` | `3.0 MiB` (`/overlay`) + `/data` | **`~4.7 MiB` combined free** (`~2.8 MiB` + `~1.9 MiB` usable) | No kernel or U-Boot modification |
-| **B. Repacked Pro + dynamic `mtdsplit`** *(patched/recompiled kernel over `13 MiB` `0x300000..0xFFFFFF`)* | `~7.8 MiB` *(or `~6.2 MiB` without classic LuCI and with mbedTLS/wolfSSL replacing OpenSSL)* | `~5.2 MiB` *(up to `~6.8 MiB`)* contiguous `/overlay` | **`~5.0 MiB` free** *(up to **`~6.5 MiB` free**)* | Eliminates `mtd7`/`mtd8` overlap; still gated by proprietary-driver kernel work |
+| **B. Repacked Pro + dynamic `mtdsplit`** *(patched/recompiled kernel over `13 MiB` `0x300000..0xFFFFFF`)* | `~7.8 MiB` *(or `~6.2 MiB` without classic LuCI and with mbedTLS/wolfSSL replacing OpenSSL)* | `~5.2 MiB` *(up to `~6.8 MiB`)* contiguous `/overlay` | **`~5.0 MiB` free** *(up to **`~6.5 MiB` free**)* | Eliminates `mtd7`/`mtd8` overlap; not possible with Tenda's kernel, done by the 6.12 guard layout |
 
 ### 6.3 Live `/overlay/upper` Space Audit (Without Reflashing)
 

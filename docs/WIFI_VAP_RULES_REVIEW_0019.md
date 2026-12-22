@@ -2,6 +2,7 @@
 
 Date: 2026-12-22. Review of `0019` as built in trial image 10 (#88, `5470a43`; patch from `agent/T80-interferer-master-vap`).
 **Read only: nothing was run on the i29, and nothing here was simulated.**
+**Same day:** patch `0020` corrects the points below, see its [review](#follow-up-review-of-the-fix-0020). `0019` must never be installed without it.
 
 ## Verdict: do not install trial image 10
 

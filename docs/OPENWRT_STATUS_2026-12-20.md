@@ -2,6 +2,8 @@
 
 Ready-to-share summary for the OpenWrt forum / `mordesku/openwrt-tp-link-ax50` port maintainers. Zero secrets, zero vendor binaries, zero personal identifiers.
 
+> **Update, 2026-12-22:** the i29 now runs a later, unchanged CI image (`c234dd0`). On it, broadcast and multicast reach Wi-Fi clients, `reboot` works after a firmware recovery, and a phone on 5 GHz reaches 267.8 down / 289.2 Mb/s up. Items 3, 5, 6 and 7 below are updated; the rest is the state of 2026-12-20/21.
+
 ## Hardware Summary
 - **Device:** Tenda i29 V1.0 (PCB `10049638 V1.0`), PoE Wi-Fi 6 AX3000 ceiling AP
 - **SoC:** Intel/Lantiq **GRX350** (`xrx500`, MIPS `interAptiv`, 4 VPEs, `800 / 600 / 150 MHz`)
@@ -44,15 +46,16 @@ These results span different images and configurations. The initial RAM tests us
    - Leaves `board_name` / `find_mtd_part` undefined in preinit. Fixed in PR #57, merged (and registered in `preinit_mount_root` for flash boots, PR #62).
 3. **Local `LAN1` TCP throughput gap:**
    - `44.7 Mbps` (Router → Mac) on `6.12.112` vs `88.1 Mbps` on stock `4.9.206`; unaffected by `IRQ47` / `RPS` affinity.
+   - 2026-12-22: that figure is the limit of one sending process. Traffic that crosses the router through `LAN1` reaches 293-362 Mb/s down and 323-358 up, limited by `cpu0`: every bridged frame goes through the processor.
 4. **`EIP-97` hardware crypto absent:**
    - Only software crypto drivers registered in `/proc/crypto` on `6.12.112`.
 
-5. **Broadcast/multicast still not delivered to Wi-Fi clients in `dc_mode0` on the installed image** (ARP, mDNS): unicast works. The cause was the DirectConnect group-frame encoding: DW0 marked group frames as unicast to station `0xff`. Patch `0010` now sets the group flag and index used by the vendor driver; 16/16 fake-firmware scenarios pass, but the patch has not been tested on the board.
-6. **Intermittent firmware asserts** (`APP_FATAL core=0 line=244`), recovered in about 4 s.
-7. **Intermittent simulated-chip CI NULL dereference** in `wave600_dma_poll()`: patch `0011` passes 16/16 local fake-firmware scenarios; CI confirmation is still pending.
+5. **Broadcast/multicast not delivered to Wi-Fi clients in `dc_mode0`** (ARP, mDNS): **fixed on the i29 on 2026-12-22**. DW0 marked group frames as unicast to station `0xff`; patch `0010` sets the group flag and index used by the vendor driver, which was not enough on the board. Patch `0012` sends one unicast copy per client and works (ARP on both bands, mDNS). Why the group path itself does not deliver is not known.
+6. **Firmware asserts** (`APP_FATAL` 244/2/34, 2302/0/71, 137/5/33), recovered in about 4 s. Cause read in firmware 6.1.1.72: it expects a hidden "master VAP" per radio, which the port's driver never creates. The fix (`0019` and `0020`) is simulated, not tested on the board.
+7. **Intermittent simulated-chip CI NULL dereference** in `wave600_dma_poll()`: fixed by patch `0011`; 16/16 local fake-firmware scenarios and the mock CI (run #17) pass.
 
 ## Remaining (`10/13` of the first-installation checklist)
 - `#6` / `#12` three cold boots and an hour under 100 °C, recorded on the installed system
-- `#13` the installed image from one green CI run
+- `#13` the installed image from one green CI run: true since 2026-12-22, `#6` to be done with it
 
 Full technical log: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | First flash checklist: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) | RAM/UART guide: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)

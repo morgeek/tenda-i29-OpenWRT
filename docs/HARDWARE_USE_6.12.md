@@ -13,8 +13,10 @@ Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé**
 - **Le PPA de Tenda n'existe pas en 6.12.** C'était un ensemble de modules propres au noyau 4.9. Les circuits qu'il pilotait sont
   toujours là, et le port contient un pilote pour l'un d'eux, le PAE (table de routage matérielle).
 - **Aucun trafic n'y passe** (mesuré : `pae_bind=0`, `replace_ok=0`, `hit=0`) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
-  routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Un défaut connu côté Wi-Fi interdit aussi de l'activer.
-- **Le travail (T71) n'a pas de trace dans le dépôt** : ni branche, ni PR, ni dossier `research/kernel-6.12/offload/` au moment du contrôle.
+  routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Le défaut côté Wi-Fi qui l'interdisait aussi est
+  corrigé dans le code (`offload/0001`, branche `agent/T71-hw-offload`), pas sur l'i29 ; ce correctif seul n'accélère rien pour un pont.
+- **Le travail (T71) est sur la branche `agent/T71-hw-offload`** : étude du pont matériel (`HW_BRIDGE_OFFLOAD_6.12.md`), commutateur d'essai `right_fdb`, correctif de la
+  table de flux. La suite logicielle est sur `agent/T95-hardware-max` et `agent/T96-queues-and-bench` (`HARDWARE_MAX_6.12.md`). Rien n'a encore été essayé sur l'i29.
 - **La puce en est capable :**
 
 | Système | Trafic | Débit | Processeur |
@@ -72,10 +74,14 @@ La stabilité du Wi-Fi passe avant tout ce qui suit : un débit doublé ne sert 
    auquel LAN0 et les ports Wi-Fi sont reliés, et c'est de là que les paquets montent au processeur. Le relevé va dans ce sens :
    les 4 liens DMA sont prêts, l'entrée venant du GSWIP-R compte 3 497 112 trames, autant que la file du processeur (3 497 118), et l'entrée
    directe `eqm5_dma2rx14` est à 0. La part de LAN1 dans ce trafic n'a pas été relevée. Le GSWIP-R est donc un point
-   commun où une règle par adresse MAC pourrait envoyer directement vers LAN0 ou le Wi-Fi (supposé). C'est la première voie à étudier.
+   commun où une règle par adresse MAC pourrait envoyer directement vers LAN0 ou le Wi-Fi (supposé). **Étudié depuis :** c'est la méthode du
+   système d'origine (lu dans les sources GPL du fabricant) ; un essai entre les deux prises est prêt sur `agent/T71-hw-offload`.
 2. **Le chemin logiciel a de la marge** (lu ; file unique mesurée). `grx500_poll()` et `grx500_xmit()` copient chaque trame entière ; seule l'interruption
    `GRX500_RX_IRQ_INDEX` est demandée sur les quatre `dqm-cpu0..3` du device tree. Un commentaire du pilote dit que le flux
    arrive toujours sur la même file : il faut comprendre le répartiteur avant de promettre un partage.
+   **Écrit depuis**, désactivé par défaut et non mesuré (`agent/T95-hardware-max`, `agent/T96-queues-and-bench`) : mesure du temps par trame, copies allégées,
+   sommes de contrôle vérifiées par le commutateur, et compteurs de pertes. Trouvé en route (lu) : **chaque file de sortie n'accepte que 32 trames venant du
+   processeur**, les deux bandes Wi-Fi partagent la même file, et une perte à cet endroit n'apparaît dans aucun compteur de Linux.
 3. **La réserve jumbo semble inutile** (supposé). Le pilote limite la MTU à 1 536 octets et refuse à l'arrivée toute trame hors de la réserve
    standard, mais des routes DMA « jumbo » sont tout de même configurées. Vérifier leurs compteurs à zéro avant de réduire.
 
@@ -108,10 +114,10 @@ repos au prix d'un peu de latence. À décider après T71. Aucun gain mesurable 
 
 ## Sources
 
-- Mesures 6.12 : `HW_FINDINGS_2026-12-20.md`, §16 à §18, §26 à §29 (§26 à §29 sur la branche `agent/T69-live-findings-2026-12-21`).
+- Mesures 6.12 : [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), §16 à §18, §26 à §29.2.
 - Mesures 4.9 : [`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 5 ; [`LIVE_READONLY_2026-12-16.md`](history/LIVE_READONLY_2026-12-16.md), §5 ;
   `tests/fixtures/stock-2026-12-16/3-wifi/iw_list.txt`.
 - Code : port `mordesku/openwrt-tp-link-ax50` à `04bbf10` (`grx500-datapath.c`, `grx500-dsa.c`, `grx500-pae.c`, `wave600_cfg80211.c`),
   `research/kernel-6.12/grx500_tenda_i29.dts`, `config-i29-trim`.
 - AX50 : message du commit [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753).
-- T71 : `HANDOFF_2026-12-22.md`, branche `agent/T70-handoff-2026-12-22`.
+- T71 : [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md#t71-network-hardware-acceleration).

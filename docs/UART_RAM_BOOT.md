@@ -160,9 +160,9 @@ type the same commands; one variant per try, so that the try says which change d
 | LAN1 never has a carrier, or `lan1` reports no link | `i29-ram-lan1-rgmii.bin` | LAN1's `phy-mode` `rgmii`, as Tenda, instead of `gmii` |
 | It stops while the other processors start (after `Calibrating delay loop`), or try 4 (`maxcpus=1`) fixes it | `i29-ram-timer118-edge.bin` | the GPTC interrupt 118 by edge, as Tenda's three others |
 
-LAN0's pins (N1) cannot be set from the device tree in this port: they wait for test 7's reading of Tenda's value.
+LAN0's pins (N1) cannot be set from the device tree in this port: they wait for test 7's reading of Tenda's value. On the bench i29 `lan0` works at 1 Gb/s without it (2026-12-20).
 
-**The second kernel (K6)**, `i29-k6-ram.bin` in the folder `k6/` of the same CI artifact: only when neither the normal nor
+**The second kernel (K6)**, `i29-k6-ram.bin`, built by hand with `k6/build.sh` (no longer in the CI artifact since 2026-12-21): only when neither the normal nor
 the debug image gets past `Starting kernel`, or every try above stops at the same place. Another port of Linux, 6.18, the
 one its author runs on a FRITZ!Box 7560 (GRX350), with the rescue system's programs inside: **no flash driver at all**, no
 Wi-Fi, LAN1 only ([K6_SECOND_KERNEL.md](K6_SECOND_KERNEL.md)). Copy it as `~/i29-tftp/i29-k6.bin`:
@@ -227,8 +227,8 @@ ls -l /lib/firmware/ap_ram_gen6b*; iw dev; iw phy | grep -E 'Wiphy|MHz \[' | hea
 ([how to make it](../research/kernel-6.12/iwlwav/README.md#a-trial-from-ram-with-plan-b)). One archive per start, never both.
 In `dmesg`: `mtlk` instead of `wave600`; each radio has a hidden technical interface (`phy0-ap0`), as on Tenda's system.
 
-`Initrd extends beyond end of memory` or no `Unpacking initramfs` line: `rd_start` was mistyped. The driver has never run on this chip: that it loads its firmware
-is already a result. Do not expect a working access point.
+`Initrd extends beyond end of memory` or no `Unpacking initramfs` line: `rd_start` was mistyped. The driver runs on the bench i29
+since 2026-12-20: both access points are expected to start. On another i29, first check that it loads its firmware.
 
 From this system: no `sysupgrade`, no `mtd`, no `firstboot`, no `i29-install`. Then cut the power, put the Mac's adapter away, and check that Tenda's
 system is back.
@@ -346,4 +346,4 @@ Do not erase that area from U-Boot instead: with one digit missing, `sf erase` w
 | Same starting points, through the Tenda listener on LAN1 instead of the console | Tenda's kernel starts, same `firstboot` needed. Program: [`tools/tenda_restore.py`](UBOOT_RECOVERY_G2.md#the-sender-toolstenda_restorepy) |
 
 Real U-Boot and real factory file, in an emulator ([`test_way_back.py`](../research/kernel-6.12/antibrick/test_way_back.py), in the CI with a stand-in file); Tenda's own `mount_root` and `firstboot` on a
-virtual machine ([`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py), by hand). **Never done on the board.**
+virtual machine ([`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py), by hand). **On the board, only `run update_kernel` with Tenda's own kernel** (2026-12-20, [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) condition 5); `update_rootfs` and the whole way back: never.

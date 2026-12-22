@@ -1,6 +1,6 @@
 # Roadmap — i29 Pro (Tenda i29 V1.0, based on OpenWrt)
 
-Current state and open work, maintained by the lead agent. State: **2026-12-21**. **The current state of the project is this page**; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), the results against it [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the plan (what is left, in order) [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
+Current state and open work, maintained by the lead agent. State: **2026-12-22**. **The current state of the project is this page**; the objective is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md), the results against it [`STABILITY_STATUS.md`](STABILITY_STATUS.md), the plan (what is left, in order) [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), the facts seen on the board [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md). Finished work is in [`DELIVERED.md`](DELIVERED.md) and [`CHANGELOG.md`](../CHANGELOG.md); tasks for other agents are in [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md).
 
 ## Direction
 
@@ -16,32 +16,34 @@ reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run 
 
 **What is left, in order: [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md).**
 
-### Distance to the goal (2026-12-21)
+### Distance to the goal (2026-12-22)
 
 | The final `.bin` needs | Today | Missing | Router needed? |
 |---|---|---|---|
-| Linux 6.12 that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`), then **installed in flash behind the boot guard on 2026-12-20** (runs since). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | 3× cold boots (`#6`) and `< 100 °C` 1 h recorded (`#12`) on an image from one green CI run (`#13`) | Yes |
+| Linux 6.12 that boots on the i29 | **Proven live (2026-12-20):** `6.12.112` / OpenWrt `25.12.6` booted from RAM over verified `J1` UART (`115200 8N1`), then **installed in flash behind the boot guard on 2026-12-20** (runs since). `4/4` CPUs, `9/9` MTD read to EOF (`4/4` SHA-256 exact vs `4.9`), `LAN0` PoE & `LAN1` both `1 Gbps/Full` natively | On the CI image that runs since 2026-12-22 (`c234dd0`): 3× cold boots (`#6`) and `< 100 °C` for 1 h (`#12`), recorded | Yes |
 | A kernel U-Boot can load | **Solved:** `<= 2 MiB`, loaded by real U-Boot both in emulator and on hardware (`tftp` + `bootm` / `run update_kernel`) | — | No |
-| Wi-Fi 6 on both bands | **Proven live on both bands + fault recovery (2026-12-20, PR #62 + patch `0009`):** `grx500_dcdp_reset_port()`, UMT `dq_idx` resync, GTK/HE BSS color/regdomain restore, 802.1X filter sync, `set_txpower` guards, and DC RX activity tracking; `beacon_prot=0` was set by hand for WPA3 and is in code since `d60fe62`. `14-15` 2.4 GHz WPA2 clients (`32.1 MB RX / 4.6 MB TX`) + `3` 5 GHz WPA3-SAE clients (`23.3 MB RX / 269.5 MB TX`, `inactive time: 30 ms`), forced & spontaneous `APP_FATAL` recoveries (~4 s) | On the installed image, broadcast/multicast still fails (`dc_mode0`: ARP, mDNS, printing); patch `0010` passes local mock scenarios and Wave600 mock CI #17, not yet tested on the board. `APP_FATAL` remains unexplained. The durable `beacon_prot=0` setting is not yet in the installed image. Patch `0011` passes Wave600 mock CI #17, not hardware-tested. Wi-Fi parity plan: [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Yes |
+| Wi-Fi 6 on both bands | **Proven live on both bands + fault recovery (2026-12-20, PR #62 + patch `0009`):** `grx500_dcdp_reset_port()`, UMT `dq_idx` resync, GTK/HE BSS color/regdomain restore, 802.1X filter sync, `set_txpower` guards, and DC RX activity tracking; `beacon_prot` off for WPA3, in the image since `d60fe62`. `14-15` 2.4 GHz WPA2 clients (`32.1 MB RX / 4.6 MB TX`) + `3` 5 GHz WPA3-SAE clients (`23.3 MB RX / 269.5 MB TX`, `inactive time: 30 ms`), forced & spontaneous `APP_FATAL` recoveries (~4 s). **2026-12-22, image `c234dd0`:** broadcast and multicast reach clients (`0012`), phone on 5 GHz 267.8 / 289.2 Mb/s | The firmware asserts (244/2/34 every 208 s with the interferer detection on, 2302 on a reload): cause read in the firmware, fix `0019` + `0020` simulated, not on the i29. 5 GHz deaf after some reloads (D11). Wi-Fi parity plan: [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Yes |
 | **Multi-SSID** | **Code done:** up to 8 SSIDs per radio, isolated by what the hardware reports. Tested with hostapd and WPA2 clients on a fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)) | Proof on the real chip. 32 clients per radio (the stock driver takes 127). Channel change without disconnection | Proof: yes |
-| Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations | Measure peak under Wi-Fi load | Yes |
-| Hardware acceleration | The 6.12 build includes the GRX500 PAE driver (`grx500-pae.ko`, in `kmod-grx500-switch`) and nft flow-offload modules (`kmod-nft-offload`), confirmed by the CI build gate. `flow_offloading_hw` stays off because of a known Wi-Fi flow-setup bug ([`PORT_COMPARISON_6.18.md`](history/PORT_COMPARISON_6.18.md) §3). No PAE session or PPA parity has been verified on the board. Basic `VLAN 802.1Q` + `nftables` work. LAN1: `44.7 Mbps` vs `88.1 Mbps` on `4.9.206`, measured with `dd \| nc` sent by the router itself, not iperf3. `EIP-97` crypto absent | Take over/fix the Wi-Fi flow-setup path, then enable and measure hardware offload; run the iperf3 matrix | Yes |
-| The `main` features on the new OS | **`/pro/` answers on the installed system** (HTTP 200); `getHealth 10/10` in RAM. Parity gaps closed in code (PR #59 merged, [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them on the installed system | Proof: yes |
+| Memory | **Confirmed on board:** `128 MiB` physical (`mem=128M@512M`; U-Boot prints `224 MiB` leftover). `6.12.112` sees `96,684 KiB` usable after DMA/CBM reservations. 21 to 25 MB available with about 16 Wi-Fi clients (HWF §27) | The trend over a long run | Yes |
+| Hardware acceleration | The 6.12 build includes the GRX500 PAE driver (`grx500-pae.ko`, in `kmod-grx500-switch`) and nft flow-offload modules (`kmod-nft-offload`), confirmed by the CI build gate. No flow uses it on the board (`pae_bind=0`), and it only takes routed traffic, while the i29 is a bridge. `flow_offloading_hw` stays off; its Wi-Fi flow-setup bug is fixed in code on `agent/T71-hw-offload`. Basic `VLAN 802.1Q` + `nftables` work. Through LAN1: 293-362 Mb/s down, 323-358 up, limited by `cpu0` (4.9 with PPA: 439-550 Mb/s at 15-18 % of the processor). `EIP-97` crypto absent | Try on the board: the hardware bridge (`right_fdb`, `HW_BRIDGE_OFFLOAD_6.12.md` on the same branch) and the packet-path patches (`HARDWARE_MAX_6.12.md` on `agent/T96-queues-and-bench`), all off by default; run the iperf3 matrix | Yes |
+| The `main` features on the new OS | **`/pro/` answers on the installed system** (HTTP 200); `getHealth 10/10` in RAM. Parity gaps closed in code (PR #59, in the installed image; [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md)) | Check them one by one on the installed system; `/pro/` is being audited on 6.12 (PR #74, not merged) | Proof: yes |
 | CPU frequency scaling (clock drops when the Wi-Fi is quiet, stock `conservative` 600-800 MHz) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` (`62.1 °C` idle) | — | No |
 | A recovery path proven before the first flash (G2) | **HELD (2026-12-20):** `#5 run update_kernel` (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` rebooted intact), `#9` rescue RAM (`read-only`, `dropbear` on `192.168.2.1`, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware | — | No |
 
 The 4.9.206 stack remains the reference for features to preserve; it has no active work items. PR #2 and the legacy milestones M1, M3, M4 and M6 were closed without completing their remaining hardware checks. **All work now goes to Linux 6.12**, following the stability roadmap (Wi-Fi first), then the remaining Wi-Fi gaps (clients per radio, channel switch, country change: [driver README](../research/kernel-6.12/wave600-gen6b/README.md)).
 
-### Open board issues and fixes awaiting validation (2026-12-21)
+### Open board issues and fixes awaiting validation (2026-12-22)
 
 | Defect | Seen | Where it stands |
 |---|---|---|
-| Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Installed image, both bands | Patch `0010` fixes the DirectConnect group flag in code; local fake-firmware scenarios and Wave600 mock CI #17 pass. Board validation remains open |
-| Firmware asserts `APP_FATAL core=0 line=244` | Router, intermittent | Recovered in about 4 s; cause not known |
-| `reboot` hangs after a firmware recovery | Installed image | Fixed in `d60fe62`; CI passed, board validation is pending |
-| `beacon_prot` must be off for WPA3 clients | Installed image | Fixed in code by `d60fe62`; not yet installed on the router |
-| `NULL pointer dereference` in `wave600_dma_poll()` | Simulated-chip CI, intermittent | Patch `0011` fixes the missing-ring diagnostic; local fake-firmware scenarios and Wave600 mock CI #17 pass. Hardware validation remains open |
-| LAN1 sending half as fast as 4.9 | Router | Not measured with iperf3 yet |
+| Broadcast and multicast not delivered to Wi-Fi clients (`dc_mode0`): ARP, mDNS, printing | Image of 2026-12-20, both bands | **Fixed on the router** by `0012` (ARP on both bands, mDNS). To check: SSDP, a printed page, DHCP renewal |
+| Firmware asserts `APP_FATAL` 244/2/34, 2302/0/71, 137/5/33 | Router: 244 every 208 s with the interferer detection on, none with it off; 2302 on a Wi-Fi reload | One cause, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020` (trial image 11), simulated, not on the router |
+| 5 GHz sends beacons but receives nothing after some Wi-Fi reloads (D11) | Router, 2026-12-22 | Only a restart cures it. Not explained; `0018` keeps a reload out of a running recovery, simulated only |
+| `reboot` hangs after a firmware recovery | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`), checked twice |
+| `beacon_prot` must be off for WPA3 clients | Image of 2026-12-20 | **Fixed on the router** (`d60fe62`, in image `c234dd0`) |
+| `NULL pointer dereference` in `wave600_dma_poll()` | Simulated-chip CI, intermittent | Patch `0011` fixes the missing-ring diagnostic; local scenarios and Wave600 mock CI #17 pass. On the router since 2026-12-21, without a test of its own |
+| LAN1 slower than on 4.9 | Router | Explained: `cpu0` handles every frame. Hardware bridge and packet-path patches written, not tried on the router; iperf3 matrix not done |
+| `i29-mqttd`: second i29 in Home Assistant after a restart (D9), clients left behind by a removal (D10) | Router, 2026-12-22 | Fixed in code (PR #85), not on the router |
 
 Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
@@ -56,7 +58,7 @@ Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](ST
 | **Path C** (legacy 4.9) — all-in-one `i29_pro.bin` | Builds and passes synthetic CI checks; never flashed and not distributable. | **Discontinued 2026-12-21; no hardware acceptance planned** |
 | **Linux 6.12 image** with boot guard and rescue system (`research/kernel-6.12/`) | **Installed on this i29 on 2026-12-20** (at 9 of 13 conditions), Wi-Fi 6 on both bands, guard fallback and `i29-flash` proven for real. | [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) 6, 12, 13; [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) |
 
-**What decides the next weeks:** install one green Research build through the guard, then validate broadcast/multicast on the router. The Wave600 mock CI confirmation for `0010`/`0011` is complete; `APP_FATAL`, multi-SSID, PAE offload and LAN1 throughput remain open. See [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md).
+**What decides the next weeks:** whether `0019` + `0020` stop the firmware asserts on the router. Then the 24 h runs become possible, and multi-SSID, hardware acceleration and speed come next. See [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md).
 
 ## Milestones
 
@@ -67,7 +69,7 @@ Each one, and every release criterion, has its row in [`STABILITY_STATUS.md`](ST
 | **M4** | **Router-mode field validation** on the 4.9 Pro stack | **Closed out of scope** (maintainer, 2026-12-21) | None; no 4.9 router-mode cutover | Retired |
 | **M5** | **Maintenance** | Active for Linux 6.12 only | Maintain Research CI, reproducible 6.12 builds and dependencies used by the target image. No package modernization or feature work on the 4.9 stack. | 6.12 release gates stay green |
 | **M6** | **Modernize every package** on 4.9.206 ([`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md)) | **Closed incomplete** (maintainer, 2026-12-21); web stack, CA bundle and some libraries were built/tested off-device, but the package set was not fully installed or validated on stock flash | None; no further 4.9 package work | Retired |
-| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md); history of gate G1: [`KERNEL_FEASIBILITY_G1.md`](history/KERNEL_FEASIBILITY_G1.md)) | **Installed on the i29 2026-12-20**, Wi-Fi 6 on both bands; G1-G3 held; FIRST_FLASH installation checklist 10/13 | Wi-Fi group traffic, multi-SSID and offload on the board, FIRST_FLASH conditions 6/12/13, a release others can install | The release gate of [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) §5 passes on hardware, with the `main` feature set preserved, including Wi-Fi multi-SSID and hardware acceleration |
+| **M7** | **Linux 6.x full-replacement `.bin` with feature parity** ([`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md); history of gate G1: [`KERNEL_FEASIBILITY_G1.md`](history/KERNEL_FEASIBILITY_G1.md)) | **Installed on the i29 2026-12-20**, Wi-Fi 6 on both bands; G1-G3 held; FIRST_FLASH installation checklist 10/13 | Firmware asserts (D2, D11), multi-SSID and offload on the board, FIRST_FLASH conditions 6/12/13, a release others can install | The release gate of [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) §5 passes on hardware, with the `main` feature set preserved, including Wi-Fi multi-SSID and hardware acceleration |
 
 M2 (Node 24 actions pinned by SHA) is done.
 
@@ -75,14 +77,14 @@ M2 (Node 24 actions pinned by SHA) is done.
 
 | Gate | State |
 |---|---|
-| **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 runs on the board with the `gen6b` patches `0001`-`0009`. The CI build contains the PAE/NAT flow-offload path; `flow_offloading_hw` stays disabled and hardware offload has not been tested on the board. |
+| **G1** sources | **Held.** Linux 6.12 runs on the GRX350 through the community AX50 port. Wi-Fi 6 runs on the board with the `gen6b` patches `0001`-`0014`. The CI build contains the PAE/NAT flow-offload path; `flow_offloading_hw` stays disabled and hardware offload has not been tested on the board. |
 | **G2** recovery | **Held (2026-12-20).** `J1` UART verified bidirectionally, `#5 run update_kernel` executed live (`2,097,152 B`, `Erased/Written: OK`, `4.9.206` booted intact), `#9` rescue RAM (`192.168.2.1`, read-only, `i29-flash erase yes` refused), and `#10` watchdog (`35.0 s` SoC reset) all PASS on hardware. |
 | **G3** CI build | **Held.** The i29 6.12 image builds with its device tree, and its kernel fits the stock 2 MiB read (1,878,624 B in CI; 1,878,554 B in the local build). The CI fails if it grows past the limit or if U-Boot refuses it. |
-| **G4** hardware | **In progress (`10/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #8, #9, #10, #11` PASS live on hardware (`#8` live on flashed `6.12.112`, PR #62; `#9` rescue also proven on flash). Remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (the installed image from one green CI run: today the router runs the CI image of `50650866680` plus modules and settings changed by hand). |
+| **G4** hardware | **In progress (`10/13` validated in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).** Conditions `#1, #2, #3, #4, #5, #7, #8, #9, #10, #11` PASS live on hardware (`#8` live on flashed `6.12.112`, PR #62; `#9` rescue also proven on flash). Remaining: `#6` (3× cold boots / 1 h soak), `#12` (`< 100 °C` 1 h), `#13` (the installed image from one green CI run: true since 2026-12-22 for `c234dd0`, run `50958124060`, but `#6` was not done with it). |
 
 The first installation has its own list of conditions: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md).
 
-G2 holds on hardware and the 6.12 image is installed (2026-12-20, at 9 of 13 conditions). **Open: `#6`, `#12`, `#13`**, closed together by the next image from one green CI run ([`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), step 2).
+G2 holds on hardware and the 6.12 image is installed (2026-12-20, at 9 of 13 conditions). **Open: `#6`, `#12`, `#13`**, closed together on one image from one green CI run ([`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), step 2).
 
 **Installing is not releasing.** The 13 conditions of FIRST_FLASH say when 6.12 may go into an i29's flash. A release needs the much stricter gate of the stability roadmap (§5: 30 cold boots, 24 h per band, 100 recovery cycles, iperf3, no Oops, reproducible build); its state, criterion by criterion, is in [`STABILITY_STATUS.md`](STABILITY_STATUS.md).
 
@@ -95,16 +97,17 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 | **C0** | Keep CPU frequency scaling from the stock image (profiles `performance` / `balanced` / `eco` in `/pro/`) | **Proven live on board (2026-12-20):** `800 / 600 / 150 MHz` switching verified on `6.12.112` |
 | **1** | Fast roaming between access points: add 802.11r to the existing 802.11k/v | `wave600` passing FT and action frames to hostapd |
 | **2** | Isolated IoT network: own SSID, reaches only Home Assistant and the MQTT broker | Multi-SSID on the real chip; VLAN or bridge filtering choice |
-| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | Done in code (`i29-mqttd`, [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md)); broker traffic on the board not checked |
+| **3** | Per-device Wi-Fi health history, sent to Home Assistant over MQTT | Done in code (`i29-mqttd`, [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md)); connected to the household broker from the i29 on 2026-12-21. D9 and D10 fixed in code only |
 | 4 | Automatic channel choice at night (survey + CSA when idle) | Channel survey and CSA in the driver |
-| 5 | Logs and config backups to the Synology NAS | Settings backup done in code ([`NAS_BACKUP.md`](NAS_BACKUP.md)), not yet on the router |
+| 5 | Logs and config backups to the Synology NAS | Settings backup done in code ([`NAS_BACKUP.md`](NAS_BACKUP.md)) and tested in a container with the real parts of both sides (`agent/T83-nas-real-ssh`); no fetch from the i29 yet |
 | 6 | Guest Wi-Fi with QR code, schedule and rate limit | F2 |
 
 ## Waiting for the maintainer
 
-1. **Wi-Fi group traffic** (`dc_mode0`): confirm patch `0010` on both bands after it is included in a green build installed through the guard; compare with the old encoding using the documented `dc_group_flag` procedure in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). If the fix does not work, use the `dc_mcast_sid` diagnostic values in [HW_FINDINGS, section 22](HW_FINDINGS_2026-12-20.md). Its diagnostic module source exists only on the router and build container; commit it if it is retained for further debugging.
-2. **The next image from one green CI run**, installed through the guard by an agent with the maintainer present and the console connected (`sysupgrade` of a `tenda_i29-guard` image), then the three cold starts and the hour under 100 °C recorded on it: closes FIRST_FLASH 6, 12, 13, and gives every later result one build to refer to.
-3. **Tenda GPL request:** sent, no answer recorded. A fallback only.
+1. **Trial of the firmware assert fix:** image 11 (`d3a1ee2`, patches `0019` and `0020`), if its CI run is green, installed by an agent with the maintainer present and `J1` connected. Checks: [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md#test-on-the-i29-once-fixed). **Not images 8, 9 and 10.**
+2. **Three cold starts and an hour under 100 °C** recorded on the installed CI image: closes FIRST_FLASH 6 and 12, and 13 with them.
+3. **Two readings that change nothing**, possible on the present image: the losses of the switch's output queues, and the state of the hardware bridge ([task board](AGENT_TASKBOARD.md#branches-that-wait-for-a-review-or-for-the-router-2026-12-22)).
+4. **Tenda GPL request:** sent, no answer recorded. A fallback only.
 
 ## Decisions in force
 
@@ -112,7 +115,7 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 - **`main` stays unchanged** as the Linux 4.9 reference. PR #2 and `backport/main-4.9-fixes` are discontinued; only the 6.12 release may be considered for `main`, after the stability roadmap gate passes and the maintainer approves it.
 - **CI scope (2026-12-21):** plan B (MaxLinear's driver) and K6 (second kernel) are out of the CI; their code stays. The simulated chip runs plan A only.
 - **Installing on the router (2026-12-21):** an agent may run the `sysupgrade` through the guard only with the maintainer present and the serial console on `J1` connected; agents prepare the image, its SHA-256 and the procedure.
-- **Work order (2026-12-21):** Wi-Fi broadcast and multicast first (T55), then the other open defects.
+- **Work order (2026-12-21):** Wi-Fi broadcast and multicast first (T55; done on the router on 2026-12-22), then the other open defects.
 - This i29 stays an access point; router mode is not needed (2026-12-16). LAN/WAN tests of the stability roadmap are therefore an accepted limitation. `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
 - **UART (decided 2026-12-17):** a serial console on `J1`, used since 2026-12-20; no SOIC-8 clip. Path C (`i29_pro.bin`, 4.9) is not flashed. This i29 runs the 6.12 image with the boot guard (installed 2026-12-20 at 9 of 13 conditions, [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).
 - First-boot setup page for the legacy 4.9 `i29_pro.bin`: not implemented; discontinued with M3 on 2026-12-21.

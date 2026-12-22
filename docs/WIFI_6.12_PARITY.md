@@ -1,6 +1,6 @@
 # Wi-Fi parity and acceptance plan for Linux 6.12
 
-State checked: 2026-12-21. This page defines what “100% Wi-Fi functionality” means for the i29 Linux 6.12 target and what evidence closes each gap. Hardware results mean the physical Tenda i29 V1.0; simulated firmware and virtual machines are reported separately.
+State checked: 2026-12-22. This page defines what “100% Wi-Fi functionality” means for the i29 Linux 6.12 target and what evidence closes each gap. Hardware results mean the physical Tenda i29 V1.0; simulated firmware and virtual machines are reported separately.
 
 ## Scope
 
@@ -12,12 +12,13 @@ WEP and Tenda cloud/AC functions are intentional exclusions. Wireless client/bri
 
 | Area | Evidence today | Limit |
 |---|---|---|
-| Driver bring-up and both bands | `wave600_wifi` with patches `0001`–`0009` runs on the i29 with real clients; WPA2 on 2.4 GHz and WPA3-SAE on 5 GHz were exercised. A 7 h 50 min dual-band soak reached 83.2 °C. | The soak still recorded intermittent `APP_FATAL` recoveries. It is not a clean release soak. |
-| DirectConnect group traffic (`0010`) | 16/16 local fake-firmware scenarios pass; Wave600 mock CI run [#17](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50788763656) passed after the change. | Not tested on the physical i29; broadcast and multicast remain broken on its installed image. |
-| DMA NULL guard (`0011`) | 16/16 local fake-firmware scenarios pass; included in the same green mock run #17. | The i29 has not exercised this path during reset/removal. |
+| Driver bring-up and both bands | `wave600_wifi` with patches `0001`–`0014` (image `c234dd0`) runs on the i29 with real clients; WPA2 on 2.4 GHz and WPA3-SAE on 5 GHz were exercised. A 7 h 50 min dual-band soak reached 83.2 °C. | The soak was made with patches `0001`–`0009` and recorded `APP_FATAL` recoveries. It is not a clean release soak. |
+| DirectConnect group traffic (`0010`, `0012`) | **Works on the i29** since 2026-12-22 (image `c234dd0`): from LAN1, fresh ARP resolved on both bands and the printer answers over mDNS and TCP. IPv6 neighbor discovery passed with the first version of `0012` ([HW_FINDINGS §24, §28.1](HW_FINDINGS_2026-12-20.md)). `0010` alone was not enough there (§23). | SSDP over Wi-Fi, a printed page, DHCP renewal and a stream above `dc_mcast_rate` are not proven. Why the group path of the firmware does not deliver is not known. |
+| DMA NULL guard (`0011`) | 16/16 local fake-firmware scenarios pass; included in the same green mock run #17; on the i29 since 2026-12-21. | No test on the i29 removes or resets a port on purpose. |
 | Full 6.12 build | Research CI run [#98](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50812683292) succeeded on `f53aad9`, after `0010` and `0011` landed. | This proves that build/emulation run, not reproducibility or hardware behavior. |
 | Multi-SSID | The driver targets up to 8 VAPs per radio; the mock CI scenario exercises three SSIDs. | The real i29 currently runs one SSID per radio. Driver limit is 32 stations per radio versus 127 in the stock driver. |
-| WPA3 configuration | WPA3-SAE worked with `beacon_prot=0`. | It was set manually on the router; install an image containing the setting and retest. |
+| WPA3 configuration | WPA3-SAE works with `beacon_prot` off, a setting that is in the image since `d60fe62` and on the router since `c234dd0`. | Association, PMF, rekey and reconnect counts not recorded on that image. |
+| Firmware asserts | One cause for 244/2/34, 2302/0/71 and 137/5/33, read in the firmware: the missing hidden master VAP. Fix `0019` **with** `0020`, simulated and [reviewed](WIFI_VAP_RULES_REVIEW_0019.md). | Not on the i29, which avoids 244 with `interferer_detect=0` (`0014`): none in 4 h 37 (HW_FINDINGS §28). |
 | Roaming and channel control | Patched `usteer` and steering flow work in a VM with simulated radios. | FullMAC 802.11k/v frame delivery is unverified on the i29; 802.11r is not started. CSA is not announced to cfg80211, and changing country while an AP is running can assert the firmware. |
 
 The evidence matrix and release blockers are maintained in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). Driver details are in [`research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md), and the stock UI comparison is in [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md).
@@ -26,19 +27,19 @@ The evidence matrix and release blockers are maintained in [`STABILITY_STATUS.md
 
 | Priority | Feature | Current gap | Exit condition |
 |---|---|---|---|
-| P0 | Unicast, broadcast and multicast data path | Broadcast/multicast fail in DirectConnect mode on the installed image. | Install a green build with `0010`; verify ARP, IPv6 neighbor discovery, mDNS/service discovery, printing, and ordinary unicast from wired clients to Wi-Fi clients on both bands. Repeat with multiple VAPs. |
-| P0 | Driver and firmware stability | `APP_FATAL core=0 line=244` remains unexplained; the driver recovers in about 4 s. | Capture the lead-up to the assert, identify and fix the cause or establish a maintainer-approved bounded behavior, then complete recovery and soak tests with client traffic. No unexplained recurring reset in the release evidence. |
-| P0 | WPA2/WPA3 persistence | WPA3 depended on a manual `beacon_prot=0` setting. | Verify the setting in the release image, then test association, PMF, rekey, disconnect/reconnect, and reboot on WPA2 and WPA3 clients. |
+| P0 | Unicast, broadcast and multicast data path | Fixed for ARP (both bands) and mDNS by `0012`, on the i29. Open: SSDP, a printed page, DHCP renewal, a stream above the limit. | On the release build, verify ARP, IPv6 neighbor discovery, mDNS/service discovery, printing, and ordinary unicast from wired clients to Wi-Fi clients on both bands. Repeat with multiple VAPs. |
+| P0 | Driver and firmware stability | The cause of the asserts is read and a fix is simulated (`0019` with `0020`), not tried on the i29. After some reloads 5 GHz no longer receives until a restart (D11), not explained. | Install the fix with the interferer detection on; no assert in 30 min, then bands down and up, five reloads, a client on each band. Then complete recovery and soak tests with client traffic. No recurring reset in the release evidence. |
+| P0 | WPA2/WPA3 persistence | The setting is in the image; the tests on that image are not recorded. | Verify the setting in the release image, then test association, PMF, rekey, disconnect/reconnect, and reboot on WPA2 and WPA3 clients. |
 | P1 | Multiple SSIDs and isolation | The driver targets 8 VAPs per radio, but CI exercises three synthetic SSIDs; one SSID per radio is live on the i29. | Test 2, then scale to 8 VAPs per radio on the real chip. Check unique SSID/VAP mapping, DHCP, per-SSID security, hidden SSID, client isolation, MAC filtering, group traffic, power save, reload, and recovery. |
 | P1 | Client capacity | `WAVE600_MAX_STATIONS` is 32; stock driver advertises 127 per radio. | Raise the limit to the stock capability and verify table allocation, association/deauthentication and traffic at the limit, or record an explicit accepted lower target. Never call full stock parity while the 32-client limit remains unexplained. |
 | P1 | Country, channel, bandwidth and DFS | Active country change can assert the firmware; CSA support is incomplete. | Safely set the country before AP start; verify supported channels, channel widths including 160 MHz where legal, power limits, DFS/radar handling, and CSA channel changes without client loss. Test country changes only after the driver sequence is fixed. |
 | P1 | WMM and radio tuning | The stock UI exposes WMM and radio controls; the `/pro/` matrix mixes older “missing” rows with later code additions. | Reconcile the matrix against current code, then validate WMM/U-APSD, beacon interval, DTIM, RTS, fragmentation, preamble, station timeout and supported RSSI/receiver settings through `/pro/` on 6.12. Confirm persistence and actual radio behavior. |
-| P1 | QoS / rate limits | `/pro/` has QoS code and CAKE/PIE packages are in a build, but traffic shaping is not proven on the installed 6.12 image. Hardware flow offload is disabled due to the Wi-Fi flow-setup bug. | Test per-client/per-SSID limits with traffic in both directions. Keep hardware offload off until the flow bug is fixed; then repeat with PAE enabled and prove limits still apply. |
+| P1 | QoS / rate limits | `/pro/` has QoS code and CAKE/PIE packages are in a build, but traffic shaping is not proven on the installed 6.12 image. Hardware flow offload stays off; its Wi-Fi flow-setup bug is fixed in code only (`agent/T71-hw-offload`). | Test per-client/per-SSID limits with traffic in both directions. Repeat with any hardware forwarding that is turned on: such frames bypass `tc`, so a limited client must stay out of it. |
 | P2 | WPA-Enterprise / RADIUS | `/pro/` has a RADIUS configuration path, but no live 6.12 RADIUS test is recorded. | Join WPA-Enterprise clients against a test RADIUS server; verify wrong credentials, reauthentication, rekey and recovery. |
 | P2 | Wireless client/bridge mode | Stock has a bridge wizard; the 6.12 station path and concurrent AP/STA operation are not proven. | Decide whether AP-only is an accepted scope exclusion. If required, validate association to an upstream AP, reconnect, routing/bridge behavior and coexistence with local AP VAPs. |
 | P2 | 802.11k/v, steering and 802.11r | Steering works in a simulated VM; FullMAC action-frame delivery is unverified on hardware. 802.11r is not started. | Validate neighbor reports, BSS transition and steering between real APs/clients. Treat 802.11r as an additional 6.12 feature and verify FT authentication and fallback separately. |
 | P2 | Scan, spectrum and automatic channel choice | Scan exists; spectrum parity is not compared. Automatic night channel choice is not started and depends on CSA. | Verify scan/survey data on both radios, implement channel choice only after CSA/DFS work, and confirm the choice respects legal channels and active clients. |
-| P2 | Guest/IoT and Wi-Fi telemetry | QR/schedule/rate-limit guest flow and end-to-end IoT isolation are not verified; MQTT transport is tested off-router only. | Verify guest/IoT VAP isolation against the selected VLAN/bridge policy; test QR/schedule/rate limits and broker traffic from the i29. |
+| P2 | Guest/IoT and Wi-Fi telemetry | QR/schedule/rate-limit guest flow and end-to-end IoT isolation are not verified; the MQTT link works from the i29 (HW_FINDINGS §26, §28.2), with two defects fixed in code only (D9, D10). | Verify guest/IoT VAP isolation against the selected VLAN/bridge policy; test QR/schedule/rate limits and broker traffic from the i29. |
 
 ## Validation matrix for the release image
 
@@ -54,7 +55,7 @@ Run all cases on one unchanged CI build installed through the boot guard. Record
 
 ## Order of work
 
-1. Get `0010` onto the board and close the multicast/broadcast defect; diagnose `APP_FATAL` and persist the WPA3 fix in the image.
+1. Try `0019` with `0020` on the board (firmware asserts), then finish the group-frame checks: SSDP, printing, DHCP renewal.
 2. Bring multiple VAPs up on the physical chip, validate isolation and group traffic, and resolve the 32-versus-127 station limit.
 3. Fix country/channel/CSA/DFS handling before testing automatic channel selection or roaming.
 4. Reconcile `/pro/` controls, then validate WMM, tuning, QoS, RADIUS and any required station/bridge mode.

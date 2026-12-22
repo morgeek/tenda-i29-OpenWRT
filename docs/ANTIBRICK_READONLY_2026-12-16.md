@@ -1,5 +1,7 @@
 # Read-only checks of the boot guard's assumptions — 2026-12-16
 
+> **History (2026-12-22):** read on Tenda's 4.9 system before the boot guard was installed. The guard, the rescue system and the 6.12 watchdog have run on the i29 since 2026-12-20 ([ANTIBRICK_DESIGN.md](ANTIBRICK_DESIGN.md)). The facts about the button, the LEDs and the flash remain true. Current state: [ROADMAP.md](ROADMAP.md).
+
 Checks of [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md) on the live i29 (stock kernel 4.9.206), 16:18 to 16:20 CET, nobody at the router.
 Nothing was written to flash, `/overlay` or any register; no reboot, no service or Wi-Fi restart. `/overlay` (`mtd7`) still has the SHA-256
 of [that morning's read](history/READONLY_TESTS_2026-12-16.md). Outputs: [`tests/fixtures/antibrick-2026-12-16/`](../tests/fixtures/antibrick-2026-12-16).
@@ -20,7 +22,7 @@ of [that morning's read](history/READONLY_TESTS_2026-12-16.md). Outputs: [`tests
 | 8 | 64 KiB erase over the 16 MiB, so a 64 KiB `bootstate` is one sector | `/proc/mtd`, sysfs | 16,777,216 bytes, erase size 65,536, no mixed regions, on `mtd0` and every partition | CONFIRMED |
 | 9 | 16-byte records can be appended without an erase | sysfs | `writesize=1`, flags `0xc00` (writeable, single bits can be cleared) | CONFIRMED as reported; no write made |
 | 10 | A panic restarts by itself after 3 s | `/proc/sys/kernel` | Stock: `panic=3`, `panic_on_oops=1`. The guard passes `panic=3` too | CONFIRMED for stock only |
-| 11 | The watchdog exists but 6.12 has no driver | sysfs, `ubus`, kernel | See below. It is active under stock, but was never seen firing; 6.12 was not checked here | CONFIRMED (stock side) |
+| 11 | The watchdog exists but 6.12 has no driver | sysfs, `ubus`, kernel | See below. It is active under stock, but was never seen firing; 6.12 was not checked here. Since then 6.12 has a driver (`soc/grx500_wdt.c`), and it reset the i29 on 2026-12-20 | CONFIRMED (stock side) |
 | 12 | The old settings fit in the new `/overlay` (about 4.1 MiB) | File sizes | About 55 KB in 50 files | CONFIRMED |
 
 SET (`+0x40`) and CLR (`+0x44`) were not read: they are write-to-act registers. Offsets `+0x0c` to `+0x14` were not read either: their role is not known.
@@ -61,7 +63,7 @@ Also read: output `+0x00` = `0x20000810`, direction `+0x08` = `0x20000818` (bits
   `lantiq,wdt-rcu = <0x10>` is the phandle of the RCU node, not an offset, as [`research/kernel-6.12/README.md`](../research/kernel-6.12/README.md) had read it.
 - Read once: `0x20000008`. Bit 31 (watchdog) is 0: **the last reset was not the watchdog**, which fits the `reboot` of 2026-12-14. At start-up the driver had
   read `0x72c00008`: other bits were cleared since. Their meaning is not documented here, so they are not decoded.
-- A later version of the guard could read bit 31 to tell a frozen kernel from a power cut, once a 6.12 watchdog driver exists.
+- A later version of the guard could read bit 31 to tell a frozen kernel from a power cut, now that a 6.12 watchdog driver exists (`soc/grx500_wdt.c`).
 
 ## Settings to carry over
 

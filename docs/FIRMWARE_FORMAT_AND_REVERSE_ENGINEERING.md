@@ -1,5 +1,7 @@
 # Firmware Format, Upload Verification & Vendor Services (Reverse Engineering)
 
+> **Scope (2026-12-22):** Tenda 4.9: its image format, upload checks and services. The maintainer stopped all 4.9 development and validation on 2026-12-21. This analysis remains a reference for units still running Tenda 4.9, and for going back to Tenda's firmware. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+
 Static MIPS32-BE disassembly (`tools/mdis.py`) and binary analysis findings from Tenda i29 V1.0 (`V1.0.0.7` and `V1.0.0.8`).
 
 ---

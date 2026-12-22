@@ -13,7 +13,7 @@ changes its pin about every two months, and shows a mismatch until the new one i
 
 ## Lead review — decisions (supersede the sections below where they differ)
 
-Current code (`pollFleetPeers` and `manageNeighbors` action `sync_fleet` in the rpcd plugin): `uclient-fetch`/`wget`
+Code at the time of this review, corrected since (`pollFleetPeers` and `manageNeighbors` action `sync_fleet` in the rpcd plugin): `uclient-fetch`/`wget`
 with `--no-check-certificate`, and the peer's Bearer token **in argv** (`--header='Authorization: …'`),
 readable by any local process through `ps`. Both are fixed by the same change.
 
