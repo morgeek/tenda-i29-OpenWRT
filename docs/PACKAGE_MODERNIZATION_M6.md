@@ -138,19 +138,19 @@ and no `/rom` file is shadowed:
 | libnl-tiny | `libnl-tiny.so` (0.1) | `libnl-tiny.so.1` |
 | libuclient | `libuclient.so` (2019-05-30) | `libuclient.so.20201210` |
 
-**What is built** ([`tools/build_ubus_stack.sh`](../tools/build_ubus_stack.sh)):
+**What is built** ([`tools/build_ubus_stack.sh`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tools/build_ubus_stack.sh)):
 - 23 packages from the commits of the OpenWrt 25.12 Makefiles (git commit ids, tarball sha256):
   - programs and plugins: uhttpd + `uhttpd-mod-ubus`, rpcd + `file`/`iwinfo`, cgi-io, `uclient-fetch`;
   - libraries: libiwinfo, `libustream-mbedtls` (mbedtls 3.6.8 linked statically and kept private, TLS 1.3), the libraries above;
   - LuCI C modules (`rpcd-mod-luci`, `luci-lib-jsonc`, `luci-lib-ip`): rebuilt from the installed LuCI sources (712bc8e) on the new family.
 - Toolchain: the 19.07.1 SDK (gcc 7.5, musl 1.1.24 = the i29 libc). Every ELF is zero-MIPS16 with RELRO and BIND_NOW.
-- The init scripts, configs and ACL are the 2020 ones, byte-identical ([`src/ubus-stack/files/`](../src/ubus-stack/files)).
+- The init scripts, configs and ACL are the 2020 ones, byte-identical ([`src/ubus-stack/files/`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy-4.9/src/ubus-stack/files)).
   The 25.12 scripts add procd triggers that the 2020-01-24 procd of the i29 was never tested with.
 - `uclient-fetch` is replaced on purpose: it is the only stock program that `dlopen()`s `libustream-ssl.so`.
   Without the replacement, that process would load both libubox families.
 - LuCI stays on its `openwrt-19.07` branch (`git-22.115.68448-712bc8e`, Lua): the LuCI of 25.12 needs ucode, which is a separate step.
 
-**Gates** ([`tools/ubus_stack.py`](../tools/ubus_stack.py) `check`, unit tests [`tests/test_ubus_stack.py`](../tests/test_ubus_stack.py)):
+**Gates** ([`tools/ubus_stack.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tools/ubus_stack.py) `check`, unit tests [`tests/test_ubus_stack.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tests/test_ubus_stack.py)):
 1. ELF32 big-endian MIPS, no MIPS16.
 2. Every `DT_NEEDED` is in the set or is base (`libc.so`, `libgcc_s.so.1`, `liblua.so.5.1.5`).
 3. No `/rom` path shadowed.
@@ -161,7 +161,7 @@ and no `/rom` file is shadowed:
 
 **Results (2026-12-15, lead, local Docker):**
 - Gates pass. The packages are reproducible (byte-identical across two builds).
-- **A/B on the real stock userland** ([`tests/integration/ubus_stack_ab.sh`](../tests/integration/ubus_stack_ab.sh)):
+- **A/B on the real stock userland** ([`tests/integration/ubus_stack_ab.sh`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tests/integration/ubus_stack_ab.sh)):
   the factory rootfs runs under qemu-mips, with the stock `ubusd` 2019-12-27 and the stock musl.
   - **13 ok / 2 KO for both stacks.** The 2 KO (iwinfo devices, `luci-rpc` netlink) are limits of qemu-user, the same in A and B.
   - Checked: the new libubus talks to the stock ubusd; sessions; rpcd uci/file; HTTP; HTTPS TLS 1.3 (TLS 1.1 refused);

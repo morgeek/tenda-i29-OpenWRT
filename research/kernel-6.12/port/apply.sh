@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Adds the two i29 devices to a checkout of the community xrx500 port (Linux 6.12). Used by the research CI; can be run by hand.
-#   sh apply.sh <port checkout> <this repository>
+#   sh apply.sh <port checkout> <this repository>          needs the network, see openwrt-update.sh
 #
 #   tenda_i29        factory flash layout. Only for tests from RAM (initramfs): never flashed.
 #   tenda_i29-guard  layout of the boot guard (antibrick/layout.h): the main image that i29-install puts at 0x410000.
@@ -24,6 +24,9 @@ fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 # (tools/emu_kernel_start.py) then also checks that the timer's interrupt is mapped and unmasked.
 grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
 	fail "the port's kernel is not 6.12.112: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
+
+# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
+sh "$k/port/openwrt-update.sh" "$port"
 
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
@@ -78,6 +81,9 @@ grep -q 'clocksource_register_hz(&gptc_clocksource, gptc_rate);' "$lantiq/files/
 cp "$k/soc/996-i29-grx500-console-clock.patch" "$lantiq/patches-6.12/"
 [ "$(grep -c 'clkdev_add_pmu("16[67]00000.serial", NULL, CGU_ON, CGU_REG_MODULE_0,' "$lantiq/files/arch/mips/lantiq/grx500/sysctrl.c")" = 2 ] \
 	|| fail "grx500/sysctrl.c: not the UART clock registration the console clock patch expects"
+
+# PHY of the two sockets: its own driver instead of the generic one, with Tenda's negotiation setting (D12, a trial)
+cp "$k/soc/997-i29-xway-phy-multi-port.patch" "$lantiq/patches-6.12/"
 
 # SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
 cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
