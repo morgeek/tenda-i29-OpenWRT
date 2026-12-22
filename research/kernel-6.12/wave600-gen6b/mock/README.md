@@ -36,6 +36,8 @@ host rings. Pass `1:1` (gen6b:switch) at the end for one only.
 - **Until 2026-12-22 the test kernel had no KASAN**, although `kernel.config` asked for it: `tinyconfig` selects `SLUB_TINY`, which
   excludes KASAN. "No kernel complaint" in the earlier runs covers lockdep, list debugging and sleeping in atomic context only.
   `run.sh` now stops if KASAN is missing.
+- **`WARN_ON` is still silent:** `tinyconfig` also leaves `CONFIG_BUG` out, on a PC and in the CI. With `CONFIG_BUG=y` and
+  `CONFIG_DEBUG_BUGVERBOSE=y` the kernel gave one warning, corrected by `0024` ([audit](../../../../docs/AUDIT_RESULT_2026-12.md), A7).
 - **Crash:** runs [50628260012](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50628260012) (2026-12-20, before patches `0008` to `0014`) and
   [50911626282](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50911626282) stopped with "Segmentation fault". Repeated without KASAN:
   12 of 12 passed ([50913603462](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50913603462)), then 34 of 36

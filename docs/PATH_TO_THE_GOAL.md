@@ -46,22 +46,22 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 |---|---|---|---|---|
 | N1 | P0 | Next image: PR 96 (`6cdeea5`, in construction on 2026-12-22, evening) = the installed image, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Install it once everything is green | CI running | Maintainer agrees to this exact image; router |
 | N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). `0019` with `0020` (PR 92) and the MQTT fixes (PR 79) were merged on 2026-12-22 by decision of the maintainer, before that night. Close the trial PR 93 once PR 96 has replaced it, keep its branch | i29: about 5 h 25 clean (trial thread), no full night | Router (wait), then agents |
-| N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | Read; applies on the port | Agents: PR, CI, next image |
-| N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, and `0014` (`agent/T66-wave600-interferer-param`) | Simulated | Agents |
+| N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | Read; the whole image with them was built on a PC and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Agents: PR, CI, next image |
+| N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, `0014` (`agent/T66-wave600-interferer-param`), and since the audit T104 (`0023`, `0024`), T109 (`0025`), T111 (`0026`) and T110. All of them together merge, build and pass the CI's steps on a PC ([order and checks](AUDIT_RESULT_2026-12.md#4-the-pending-branches-together)) | Simulated | Agents |
 | N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. Trial in PR 96: the Intel PHY driver with Tenda's 1 Gb/s negotiation bit, and `ethtool`. Not a proven fix. If it goes on: other port of the PoE switch, then another injector, one at a time, and count | i29: seen, cause unknown | Router, maintainer (switch port) |
 
 ### 2.2 Wi-Fi reliability
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch | Simulated | Router |
+| W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch. **Do not merge `0018` without `0026`** (`agent/T111-recovery-tries-again`): alone, a recovery that fails once is never tried again (audit A2, A4, A21) | Simulated | Router |
 | W2 | P0 | **D7**: Wi-Fi data path stuck until a reset, seen once. Ping clients before and after each driver change; capture the counters if it returns | i29: seen, cause unknown | Agents, router |
-| W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0021`, written, not compiled: `agent/T108-wifi-stats-draft`), then the client's signal at association, which the driver sends as 0 (`0022`, to write) | Read; cause not proven | Agents, router |
-| W4 | P0 | **No protection against a hot radio**: the Wi-Fi sensors answer "Not supported" with this driver, so `i29-thermal` only acts on the processor (115 °C). Read the radio temperature through the firmware, or prove that the processor's sensor is enough | Read, i29 (PR 74) | Agents |
+| W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0021`, written, not compiled: `agent/T108-wifi-stats-draft`; it must be made again on top of `0018`, and [three points corrected](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) from Intel's source), then the client's signal at association, which the driver sends as 0 (`0022`, to write) | Read; cause not proven | Agents, router |
+| W4 | P0 | **No protection against a hot radio**: the Wi-Fi sensors answer "Not supported" with this driver, so `i29-thermal` only acts on the processor (115 °C). **Solved in code:** `0025` (`agent/T109-chip-temperature`) asks for the message this firmware has, and `i29-thermal` then works as it is. Left: an image, then `cat` of `temp1_input` beside the processor's; and a time limit on `iw` (audit A6) | Simulated; request read in the firmware | Agents (image), router |
 | W5 | P1 | Several networks per radio (main + guest, then up to 8) on the real chip: DHCP, isolation, group frames, reload, recovery | i29: a second network on 5 GHz is on the air (PR 74), no device joined it; 3 networks simulated | Router |
 | W6 | P1 | Guest and IoT isolation: not isolated without a VLAN, nor from one band to the other. Fix or state it in `/pro/`, then verify | Read | Agents, router |
 | W7 | P1 | Country, channel and radar changes: T82/T60, patch number `0016`. Covers CSA, channels 52-140, 160 MHz, a country change on a running AP (can assert the firmware) | None | Hardware agent, router |
-| W8 | P1 | More than 32 clients per band (Tenda: 127): T84/T57, patch number `0017`; or accept a lower limit | Read | Hardware agent, maintainer |
+| W8 | P1 | More than 32 clients per band (Tenda: 127): T84/T57, patch number `0017`; or accept a lower limit. First the queue of 32 frames that every group frame fills (audit A9) and the refused clients (audit A8). [Plan for 64](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients) | Read | Hardware agent, maintainer |
 | W9 | P1 | End of D1: SSDP, a printed page, DHCP renewal, a numbered UDP stream through `0013`, the group limit | i29 for ARP and mDNS | Router |
 | W10 | P1 | WPA2/WPA3: counts of association, PMF, rekey and reconnection on the installed image (R6) | i29, not counted | Router |
 | W11 | P2 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS (T61) | CI | Agents, router |
@@ -78,7 +78,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | S0 | P1 | Three paths measured once on 2026-12-22 (hardware log §30.7): `lan0` to `lan1` 311-353 Mb/s, Wi-Fi to `lan1` 317, wired to Wi-Fi about 150 with `cpu0` under 40 %. Left: repeat towards the Wi-Fi with `iperf3`, and the directions not measured | i29, one pass | Router |
 | S1 | P1 | Read the losses of the output queue towards the Wi-Fi during a large download on a phone. It only reads | i29 for LAN1: none lost | Router, possible now |
 | S2 | P1 | Turn GRO off on the installed image, after the stability night: it cuts the cables for some seconds | Simulated: -15 % per frame | Router |
-| S3 | P1 | One reliable `net_bench.sh` check (its test of the return after `kill -9` depends on timing), then CI and an image with T101 | Simulated | Hardware agent, agents |
+| S3 | P1 | The `net_bench.sh` check that depended on timing is corrected (`9adb6af`, in T101). Left: CI and an image with T101 | Simulated | Agents |
 | S4 | P1 | On that image: `net_bench.sh`, then `short_path` 1, 2, 3 with the SHA-256 of large files. Unknown: does the hardware take back a buffer it has filled? | Simulated: -57 % CPU per frame | Router, `iperf3` on two wired PCs, serial console |
 | S4b | P1 | **Load in a line over the CPUs** (`eth0` 2, `lan0` and `lan1` c): PR 99. Do its seven checks (`docs/PACKET_STEERING_6.12.md` of the branch: loss, order, other direction, Wi-Fi, delay), then the image after PR 96. Needs `iperf3` in Docker on the NAS, with the maintainer's agreement | i29 by hand: 430-438 Mb/s against 298-378 | Router |
 | S5 | P1 | `rx_spread`: one processor per connection. With the line of S4b, try `2` rather than `e` | Simulated: `cpu0` 41,600 to 2,000 cycles | Router |
@@ -86,7 +86,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | S7 | P2 | Checksums by the switch (observe, then use), the jumbo pool (8 MiB), the detour of `lan0`, the optional `-O2` patch `997` | Simulated | Router |
 | S8 | P1 | The `iperf3` matrix, compared with Tenda's figures (R10) | None | Router |
 | S9 | P3 | Later, in this order: interference and channel load, presence by room, priorities by the hardware, beamforming, then 160 MHz ([details](HANDOFF_2026-12-22.md#what-the-hardware-could-do-next)). An interferer message is not an alarm | Read | Hardware agent |
-| S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included | None | Hardware agent |
+| S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. First `CONFIG_BUG` in the test kernel: without it every `WARN_ON` is silent (audit A7) | None | Hardware agent |
 | S11 | P3 | CPU governor `conservative` for an hour under traffic | i29 for the three frequencies | Router |
 
 ### 2.4 `/pro/`, Home Assistant and backup
@@ -98,7 +98,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | U3 | P3 | T58: new screenshots for the demo | None | Agents |
 | U4 | P2 | Time zone: the router is on GMT0, so schedules and logs are offset | i29 | Agents |
 | U5 | P2 | Webhook: the message is sent without checking the answer | Read | Agents |
-| U6 | P1 | `/pro/` accepts a raw CI image, which carries the AX50's Wi-Fi firmware and leaves the i29 without Wi-Fi: refuse it | Read | Agents |
+| U6 | P1 | `/pro/` accepts a raw CI image, which carries the AX50's Wi-Fi firmware and leaves the i29 without Wi-Fi: refuse it. `sysupgrade` over SSH accepts it too: best refused in `platform.sh` (audit A5) | Read | Agents |
 | U7 | P1 | Settings backup: install the NAS key on the i29, one fetch by the Synology, then one restore (`agent/T83-nas-real-ssh`, [NAS_BACKUP](NAS_BACKUP.md)) | Containers | Maintainer (key), then router |
 | U8 | P2 | Home Assistant: check each entity and each command; remove the old retained topics of the false second i29 | i29 for the link, D9 and D10 | Maintainer, agents |
 
@@ -143,7 +143,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | O4 | P3 | Request to Tenda for the GPL sources: sent, no answer recorded. A fallback only | Maintainer |
 | O5 | P3 | T72 clean-up; delete the temporary branch `agent/T67-diag` | Agents; maintainer for the branch |
 
-A full audit by another agent starts from [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md); its findings come into this list.
+The full audit asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) is done: [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md). Its findings are in the lines above, and in 2.9 for those that had none.
 
 ### 2.8 The roadmap documents, reviewed on 2026-12-22
 
@@ -160,6 +160,29 @@ A full audit by another agent starts from [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BR
 | [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Valid task sheets. T80 done; T71 and T83 written; T72, T81, T82, T84 open | Note added |
 | [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | Partly outdated: describes the 4.9 interface. For 6.12 the reference is the page of PR 74 | Already marked as such |
 | [`DELIVERED.md`](DELIVERED.md), [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md), [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md), [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md), [`NO_UART_TESTS.md`](NO_UART_TESTS.md), [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | History of the 4.9 system, or dated. Nothing there is a task | Kept as they are |
+
+### 2.9 From the audit of 2026-12-22
+
+The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md), which says where, how to see it, and how to correct it.
+
+| ID | Prio | What | Proof today | Who |
+|---|---|---|---|---|
+| A3 | P1 | Nobody is told that a Wi-Fi band is down: on 6.12 nothing watches the bands | Read | Agents |
+| A6 | P1 | `i29-thermal`: a time limit on each `iw`; then a thermal zone in the kernel | Read | Agents |
+| A8 | P1 | A client that the firmware refuses is announced as connected | Read | Hardware agent |
+| A9 | P1 | Group frames: one copy per client in a queue of 32 shared by both bands. The last clients lose theirs, always the same ones. Read the losses (S1) during a burst of mDNS | Read, effect deduced | Router, then hardware agent |
+| A10 | P1 | Plan the move from Linux 6.12.112 to 6.12.122 or later: first a CI test in place of K7 | Read | Agents, after the stability trials |
+| A11 | P1 | Rescue system: dropbear 2026.95 | Read | Agents (workflow: lead) |
+| A12 | P1 | No password at the first start or after a factory reset: warn, and ask for one before anything else. Needed by G7 | Virtual machine | Agents |
+| A13 | P1 | Firmware of the AX50 in the CI's artifacts, and Tenda's kernel in `build-firmware.yml`: [decide](AUDIT_RESULT_2026-12.md#8-decisions-for-the-maintainer) | Read | Maintainer |
+| A14 | P1 | Path filters: `src/i29-mqttd/`, `tools/i29-health-guard.sh`, `tools/minify_pro.py`, and `datapath/` for the driver test | Read | Lead (workflow) |
+| A15 | P1 | Keep a copy of the port's commit `04bbf10`: it is in one repository of a third party | — | Maintainer |
+| A16 | P1 | The source and the licences next to a published image (GPL). Needed by G7 | — | Agents, maintainer |
+| A21-A28 | P2 | Wi-Fi driver, eight small faults. A28 (buffers lost at each recovery) is to be read during the 100 recoveries of G4 | Read | Hardware agent |
+| A29-A35 | P2 | System files: flash written at each command (A29), same second address on every i29 (A30), `i29-mqttd` (A31), locks and limits | Read | Agents |
+| A36-A41 | P2 | `/pro/`: large backups (A36), incomplete way back after a restore (A37), four small ones | Read | Agents |
+| A42-A48 | P2 | Upgrade and guard: settings lost by an upgrade (A42), restore that fails in silence (A43), start never confirmed without SSH (A44), four others | Read | Agents |
+| A49-A53 | P3 | Build and tests | Read | Agents |
 
 ## 3. What we learned about working on it
 
