@@ -162,6 +162,7 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 | `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
 | `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio is capped at 10 dBm, again at each check (a Wi-Fi reload would lift it); below 105 and 110 °C the configured power comes back |
+| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` off, `lan0` and `lan1` on CPUs 1-3. By hand on the i29, Internet through LAN1 went from 184-221 to 281-336 Mb/s; this file itself has not run there yet. `uci set network.@globals[0].packet_steering=0` switches it off |
 
 **Network.** Left to PR 21, which puts both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1) with no `wan`. The plugin
 reads the ports as `lan0` and `lan1`.

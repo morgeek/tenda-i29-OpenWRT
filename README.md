@@ -1,4 +1,6 @@
-# Tenda i29 Hardware V1.0 — Full Reverse Engineering & OpenWrt Pro Toolkit
+# i29 Pro: firmware for the Tenda i29 V1.0, based on OpenWrt
+
+> i29 Pro is an independent project based on [OpenWrt](https://openwrt.org/). It is not affiliated with, produced by or endorsed by the OpenWrt project.
 
 > 🛟 **Guide en français : [récupérer un i29 par le port LAN1, sans console série](docs/RECUPERATION_LAN1.md)** (principe, câblage, procédure pas à pas, ce qui est prouvé et ce qui ne l'est pas).
 
@@ -42,9 +44,9 @@ Full **hardware reverse engineering** and **OpenWrt porting project** for the **
 
 ---
 
-## ⚖️ Stock vs. OpenWrt Pro (At a Glance)
+## ⚖️ Stock vs. i29 Pro (At a Glance)
 
-| Area | Stock Tenda i29 V1.0 | i29 OpenWrt Pro |
+| Area | Stock Tenda i29 V1.0 | i29 Pro |
 |---|---|---|
 | **Web UI & Telemetry** | GoAhead HTTP + vendor forms | `esbuild`-Minified `Morgeek's i29 Pro` PWA (`sw.js`, `4` langs, `1165` keys/lang, `92/92` RPCs, Live SVG Topology, Events & Guided Wi-Fi Troubleshooter) + LuCI Material + `i29prod` v2.8.0 |
 | **Remote Access & TLS** | Telnet locked, HTTP only | Dropbear `2026.95` SSH (`:22`, Ed25519 + PQ KEX) + `mbedtls 3.6.8` TLS 1.3 HTTPS (`:443`) + `redirect_https=1` |

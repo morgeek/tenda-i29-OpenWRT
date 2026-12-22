@@ -180,7 +180,8 @@ grep -q '"state":"off"' "$W/status" && ok "status off after stop" || ko "status 
 echo "=== /pro/ button: remove from Home Assistant (SIGUSR1)"
 "$BIN" -C "$W/cfg" -s "$W/status" -v > "$W/d4.log" 2>&1 & DPID=$!
 sleep 2
-kill -USR1 $DPID; wait $DPID
+BROKER=${PIDS%% *}	# frozen for a moment: the daemon must wait for the answers before it closes the connection
+kill -STOP $BROKER; kill -USR1 $DPID; sleep 1.6; kill -CONT $BROKER; wait $DPID
 v=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "homeassistant/#" --retained-only -W 2 -F '%t' 2>/dev/null)
 [ -z "$v" ] && ok "every retained discovery deleted, daemon stopped" || ko "still retained: $v $(grep -c "^pub homeassistant" "$W/d4.log") $(tail -3 "$W/d4.log")"
 

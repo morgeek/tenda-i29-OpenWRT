@@ -37,6 +37,15 @@ function startStaticServer() {
   return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => resolve(srv)));
 }
 
+// Find and measure the cell in one step: a table is drawn again when its data comes, and a removed cell has no style
+async function cellDisplay(page, selector) {
+  const handle = await page.waitForFunction((sel) => {
+    const td = document.querySelector(sel);
+    return td && getComputedStyle(td).display;
+  }, selector, { timeout: 5000 });
+  return handle.jsonValue();
+}
+
 async function main() {
   const srv = await startStaticServer();
   const port = srv.address().port;
@@ -59,7 +68,7 @@ async function main() {
     await page.waitForSelector('#app-shell:not([hidden])');
     await page.locator('#ping-badges', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
 
-    // 1. Overview: Morgeek's i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
+    // 1. Overview: i29 Pro branding, symmetric 3x2 KPI grid, Live SVG Topology, SmokePing, v2.1.0
     const title = await page.title();
     assert(title.includes('i29 Pro') && !/OpenWrt Pro|Morgeek/.test(title), `Unexpected title: ${title}`);
     assert.equal((await page.textContent('.side-title')).trim(), 'i29 Pro');
@@ -104,7 +113,7 @@ async function main() {
       const axTxt = (await page.textContent(ax)) || '';
       assert(/\d{2}:\d{2}/.test(axTxt), `Expected HH:MM timestamps in ${ax}, got: ${axTxt}`);
     }
-    const evTdDisp = await page.locator('#live-ev-tbody td').first().evaluate((el) => getComputedStyle(el).display);
+    const evTdDisp = await cellDisplay(page, '#live-ev-tbody td');
     assert.equal(evTdDisp, 'table-cell', `Expected tabular desktop #live-ev-tbody cell, got: ${evTdDisp}`);
     const pingRect = await page.locator('#chart-ping').boundingBox();
     assert(pingRect && pingRect.width >= 750, `Expected full-width #chart-ping, got ${pingRect?.width}`);
@@ -170,7 +179,7 @@ async function main() {
     // 4b. Routes & Network views: IPv6 routes/NDP tables, interface IPv6, Operating Mode switcher, LAN & IPv6 forms
     await page.click('.nav-btn[data-tab="routes"]');
     await page.locator('#rt6-tbody', { hasText: 'fe80::/64' }).waitFor({ state: 'visible', timeout: 5000 });
-    const rtTdDisp = await page.locator('#rt-tbody td').first().evaluate((el) => getComputedStyle(el).display);
+    const rtTdDisp = await cellDisplay(page, '#rt-tbody td');
     assert.equal(rtTdDisp, 'table-cell', `Expected tabular desktop #rt-tbody cell, got: ${rtTdDisp}`);
     const ndpTxt = await page.textContent('#ndp-tbody');
     assert(ndpTxt.includes('fd00::10') && ndpTxt.includes('REACHABLE'), `Expected IPv6 NDP rows, got: ${ndpTxt}`);
@@ -377,7 +386,7 @@ async function main() {
 
     await page.click('#ssub-tab-audit');
     await page.waitForSelector('#ssub-panel-audit:not([hidden])');
-    const invTdDisp = await page.locator('#inv-tbody td').first().evaluate((el) => getComputedStyle(el).display);
+    const invTdDisp = await cellDisplay(page, '#inv-tbody td');
     assert.equal(invTdDisp, 'table-cell', `Expected tabular desktop #inv-tbody cell, got: ${invTdDisp}`);
     await page.locator('#ndr-card', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
     assert(await page.isVisible('#ndr-reset-btn'), 'Missing #ndr-reset-btn');

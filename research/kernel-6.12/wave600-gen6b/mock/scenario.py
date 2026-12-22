@@ -142,14 +142,73 @@ def receive(vap, sid, src, subif=None, radio=0):
     return ears.heard()
 
 
-def send(name, dst):
-    frame = mac(dst) + b"\x02\xbb\0\0\0\1" + b"\x88\xb5" + b"reply".ljust(60, b".")
+def send(name, dst, proto=0x88B5, payload=None, src="02:bb:00:00:00:01", times=1):
+    payload = (b"reply" if payload is None else payload).ljust(46, b".")
+    frame = mac(dst) + mac(src) + struct.pack("!H", proto) + payload
     sk = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
     sk.bind((name, 0))
-    sk.send(frame)
+    for _ in range(times):
+        sk.send(frame)
     sk.close()
     time.sleep(0.1)
     return [line for line in log() if re.match(r"(TX|DCTX) ", line)]
+
+
+def arp_probe():
+    src = b"\xc0\x00\x02\x01"
+    dst = b"\xc0\x00\x02\x02"
+    return struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1) + b"\x02\xbb\0\0\0\1" + src + bytes(6) + dst
+
+
+def udp4(mac_dst, ip_dst, port):
+    udp = struct.pack("!HHHH", 40000, port, 20, 0) + bytes(12)
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 255, 17, 0, b"\xc0\x00\x02\x01", socket.inet_aton(ip_dst))
+    return mac_dst, 0x0800, ip + udp
+
+
+def ipv6_packet(dst, next_header, payload):
+    ip = struct.pack("!IHBB16s16s", 6 << 28, len(payload), next_header, 255,
+                     bytes.fromhex("fe800000000000000000000000000001"), bytes.fromhex(dst))
+    return ip + payload
+
+
+def udp6(mac_dst, ip_dst, port):
+    return mac_dst, 0x86DD, ipv6_packet(ip_dst, 17, struct.pack("!HHHH", 40000, port, 20, 0) + bytes(12))
+
+
+def nd_packet(kind):
+    if kind == 135:
+        dst = "ff0200000000000000000001ff000002"
+        mac_dst = "33:33:ff:00:00:02"
+    else:
+        dst = "ff020000000000000000000000000001"
+        mac_dst = "33:33:00:00:00:01"
+    icmp = bytes((kind, 0)) + bytes(22)
+    return mac_dst, 0x86DD, ipv6_packet(dst, 58, icmp)
+
+
+ARP = ("ff:ff:ff:ff:ff:ff", 0x0806, arp_probe())
+# What a client needs to join the network and to find devices: always copied to each station
+ESSENTIAL = [
+    ("ARP", *ARP),
+    ("DHCP reply", *udp4("ff:ff:ff:ff:ff:ff", "255.255.255.255", 68)),
+    ("IPv4 mDNS", *udp4("01:00:5e:00:00:fb", "224.0.0.251", 5353)),
+    ("SSDP", *udp4("01:00:5e:7f:ff:fa", "239.255.255.250", 1900)),
+    ("WS-Discovery", *udp4("01:00:5e:7f:ff:fa", "239.255.255.250", 3702)),
+    ("LLMNR", *udp4("01:00:5e:00:00:fc", "224.0.0.252", 5355)),
+    ("IPv6 mDNS", *udp6("33:33:00:00:00:fb", "ff0200000000000000000000000000fb", 5353)),
+    ("DHCPv6", *udp6("33:33:00:01:00:02", "ff020000000000000000000000010002", 547)),
+    ("IPv6 router advertisement", *nd_packet(134)),
+    ("IPv6 NS", *nd_packet(135)),
+    ("IPv6 NA", *nd_packet(136)),
+]
+STREAM = udp4("01:00:5e:01:02:03", "239.1.2.3", 5004)
+VLAN_ARP = ("ff:ff:ff:ff:ff:ff", 0x8100, struct.pack("!HH", 10, 0x0806) + arp_probe())
+
+
+def set_param(name, value):
+    with open(f"/sys/module/wave600_mock/parameters/{name}", "w") as fh:
+        fh.write(str(value))
 
 
 def sid_of(lines, sta):
@@ -256,9 +315,39 @@ for name, good, bad in (("wlan0", LAPTOP, VISITOR), ("wlan0-guest", VISITOR, LAP
     check(lines == [], f"{name} does not transmit to another SSID's client", lines)
     lines = send(name, "ff:ff:ff:ff:ff:ff")
     if DC == "1":
-        check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: broadcast replicated as unicast on its own VAP", lines)
+        check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: broadcast copied as unicast on its own VAP", lines)
+        for protocol, *frame in ESSENTIAL:
+            lines = send(name, *frame)
+            check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: {protocol} copied only to its own VAP's station", lines)
     else:
         check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0], f"{name}: broadcast leaves on its own VAP", lines)
+
+if DC == "1":
+    vap, sid = where[LAPTOP]
+    one, group = f"TX 0.{vap} sid{sid} ", f"TX 0.{vap} mc"
+    set_param("dc_mcast_rate", 10)
+    time.sleep(1.2)  # a new second for the limit
+    lines = send("wlan0", *STREAM, times=30)
+    copied = [one in line for line in lines]
+    check(len(lines) == 30 and copied[:10] == [True] * 10 and not all(copied) and all(one in line or group in line for line in lines),
+          "a stream is copied up to dc_mcast_rate, the rest takes the group path", lines)
+    set_param("dc_mcast_rate", 0)
+    time.sleep(1.2)
+    lines = send("wlan0", *STREAM)
+    check(len(lines) == 1 and group in lines[0], "dc_mcast_rate=0: other traffic on the group path", lines)
+    for protocol, *frame in [*ESSENTIAL, ("ARP in a VLAN", *VLAN_ARP)]:
+        lines = send("wlan0", *frame)
+        check(len(lines) == 1 and one in lines[0], f"dc_mcast_rate=0: {protocol} still copied", lines)
+    set_param("dc_mcast_rate", 100)
+    set_param("dc_mcast_to_ucast", 0)
+    lines = send("wlan0", *ARP)
+    check(len(lines) == 1 and group in lines[0], "dc_mcast_to_ucast=0: ARP on the group path", lines)
+    set_param("dc_mcast_to_ucast", 1)
+
+    cmd("prefetch")
+    lines = [line for line in log() if line.startswith("PREFETCH")]
+    check(lines == ["PREFETCH returned=0 cleared=0"],
+          "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
 
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)
@@ -267,6 +356,13 @@ check(where[VISITOR][0] == 2 and count(lines, r"^STA_REMOVE 0\.1 ") == 1, "remov
 check(VISITOR not in sh("iw dev wlan0-guest station dump")[1], "Guest forgot it")
 heard = receive(*where[VISITOR], VISITOR)
 check(heard == ["wlan0-iot"], "its frames now reach IoT", heard)
+if DC == "1":
+    log()
+    both = {f"sid{where[sta][1]}" for sta in (LAMP, VISITOR)}
+    lines = send("wlan0-iot", *ARP)
+    check(len(lines) == 2 and {line.split()[2] for line in lines} == both, "ARP copied to both clients of IoT", lines)
+    lines = send("wlan0-iot", *ARP, src=VISITOR)
+    check(len(lines) == 1 and f" sid{where[LAMP][1]} " in lines[0], "a client's own broadcast does not come back to it", lines)
 
 print("=== firmware crash")
 cmd("crash")
@@ -278,6 +374,12 @@ lines = join(0, HOME, LAPTOP, "Home", "home-password")
 where[LAPTOP] = sid_of(lines, LAPTOP)
 heard = receive(*where[LAPTOP], LAPTOP) if where[LAPTOP][0] is not None else None
 check(heard == ["wlan0"], "a client reconnects and its frames arrive", (heard, lines))
+
+if DC == "1":
+    cmd("port")
+    lines = [line for line in log() if line.startswith("PORT")]
+    check(lines == ["PORT resets=1 open=1 on=1 ring=1 irq=0x0 umt=1"],
+          "the switch port and its DMA channel are on again after the crash", lines)
 
 print("=== channel switch, removal of one SSID, stop")
 rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")
