@@ -608,3 +608,10 @@ Image `c234dd0`, detection off, during the `/pro/` checks that reload the Wi-Fi.
   **The limit is `cpu0` of the i29, near 360 Mb/s**, at least for the upload; the Internet line is not what stops it there. The two-way test (263 to 300) shares the same core.
 - **Local download** from a wired machine of the house over HTTPS: 157 (1 flow), 219 to 239 Mb/s (4 and 8 flows), cpu0 at 44 to 58 %. Not limited by the i29, probably by the server: a lower bound only.
 
+### 29.2 Hardware state and cost of the UMT relay timer (10:37 to 10:45 local, read-only)
+
+- Image `c234dd0`, 58 min of uptime: `pae_bind=0 replace_ok=0 hit=0` (no hardware flow offload), one `grx500-ports` interrupt, all on CPU0 (1.7 M), no `Beamformer` line in `iw list`, no `offload` in the firewall.
+- **The UMT relay timer** runs on CPU2: `gptc_clockevent_2` 5110 interrupts/s, against 201 to 236 on the other cores.
+- **Its cost is not measurable this way.** Same `sha256sum` work pinned with `taskset`, four alternating runs each, router nearly idle, 800 MHz: CPU2 8.00, 8.04, 8.27, 8.06 s; CPU3 8.12, 8.06, 8.04, 8.06 s.
+  Means 8.09 and 8.07 s, a 0.3 % gap, smaller than the spread between runs (up to 3 %). At rest the timer costs CPU2 a few percent at the very most; its cost under heavy Wi-Fi traffic was not measured.
+
