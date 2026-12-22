@@ -67,7 +67,7 @@ Example at 600 MHz: 100 Mbit/s gives 768, thus `0xA0000300` in TBSTR1 and TBSTR2
 
 | To do for 64 | Why |
 |---|---|
-| Two arrays of the recovery off the stack (`wave600_recovery.c:157`) | 896 bytes of stack. Done by `0026` (T111) |
+| Two arrays of the recovery off the stack (`wave600_recovery.c:157`) | 896 bytes of stack. Done by `0026` (T112) |
 | Look for room before asking the firmware for a number; **obey the status of `STA_ADD`** (`wave600_sta.c:425`) | Today client 33 is added, then removed, and a refused client is announced as connected (audit A8) |
 | Refuse a management frame when its ring is full (`wave600_dma.c:919`, `:989`) | 128 places for both bands, never checked |
 | **Group frames: start again at the next client, and limit the copies, not the frames** (`wave600_dma.c:1204`) | The output queue holds 32. Beyond, always the same clients lose (audit A9) |

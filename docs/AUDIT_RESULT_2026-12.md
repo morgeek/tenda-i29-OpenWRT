@@ -3,8 +3,8 @@
 Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 2026-12-22 for the maintainer and for the agents who go on from here.
 
 - **What was read:** not `fix/audit-p0` alone, but one tree that also holds every pending branch, because that is what the next image will be. It is
-  `agent/T110-trial-merge-2026-12-22`, made from `6ec2c5a`: **to build from and to read, never to merge**. File and line numbers are those of that tree. For the Wi-Fi and
-  network drivers (`wave600_*.c`, `grx500-*.c`), they are those of the port once `port/apply.sh` has run.
+  `agent/T110-trial-merge-2026-12-22`, made from `6ec2c5a`: **to build from and to read, never to merge**. File and line numbers are those of its commit `f4d827f`. For the Wi-Fi
+  and network drivers (`wave600_*.c`, `grx500-*.c`), they are those of the port once `port/apply.sh` has run. The branch went on from there: it now holds the corrections written after the audit (T112 to T114).
 - **How:** one reading per area, then a second one, by somebody else, that tried to refute each finding. What did not survive is not here.
 - **Proof levels:** those of the brief. *Deduced* means that the code was read, but the effect is only reasoned. **Nothing was tried on the i29.**
 
@@ -12,9 +12,9 @@ Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 20
 
 **Not stable yet, and no surprise about why:** no full night is proven, and the release gate (30 cold starts, 24 h, 100 recoveries) has not begun. The audit adds this:
 
-1. **One hole must be closed before anything else: the web server** (A1). The correction is ready.
+1. **One hole must be closed before anything else: the web server** (A1). The bench i29 has the correction since 2026-12-22, 21:44 (image `6cdeea5`). `fix/audit-p0` does not: an image built from it has the hole again.
 2. **`0018` (PR 83) must not be merged as it is** (A2): a Wi-Fi recovery that fails once is never tried again.
-3. **If a band goes down, nobody is told** (A3). On Linux 6.12 nothing watches the Wi-Fi.
+3. **If a band goes down, nobody is told** (A3). On Linux 6.12 nothing watches the Wi-Fi. Corrected on a branch.
 4. **The tests of the Wi-Fi driver could not see the kernel's own warnings** (A7). Seen again with them: one warning, corrected.
 5. **No way was found to lose the router.** Every step of an installation can be cut by a power failure and repaired. An upgrade that leaves it without Wi-Fi is possible (A5).
 6. **All the pending work goes together**: it merges, builds one image, and passes the project's tests ([section 4](#4-the-pending-branches-together)).
@@ -28,26 +28,29 @@ A finding marked *simulated* was reproduced as written. For one marked *read*, t
 ### Blockers
 
 **A1. The web server has a known hole.** *(read; simulated with the i29's own programs)*
-Every 6.12 image so far holds `uhttpd` of 2026-08-24. OpenWrt 25.12.7 corrects three faults in it, one rated critical (GHSA-788h-w5m4-j5xv). This is N2 in the list.
+Every image built from `fix/audit-p0` holds `uhttpd` of 2026-08-24. OpenWrt 25.12.7 corrects three faults in it, one rated critical (GHSA-788h-w5m4-j5xv). This is N2 in the list.
 - *Reproduce:* the two tests that OpenWrt added with the correction, on the image's own `uhttpd`. The old one fails, the corrected one passes the 30 cases.
-- *Fix:* `agent/T103-web-server-hole`, 17 packages of OpenWrt 25.12.7. PR 96 already holds the `uhttpd` part. **Built here for the first time** (section 4).
+- *Fix:* `agent/T103-web-server-hole`, 17 packages of OpenWrt 25.12.7. PR 96 already holds the `uhttpd` part, and its image `6cdeea5` runs on the bench i29. The whole of T103 was **built here for the first time** (section 4).
 
 **A2. A Wi-Fi recovery that fails is final, with `0018`.** *(simulated)*
 `wave600_recovery.c:427` leaves the state "fault". From then on `wave600_recovery_refuses()` (`wave600_recovery.h:17`) turns away every request, so no time-out can start another recovery. Both bands stay
 off until somebody writes to `recovery_trigger` or restarts the i29. Nothing warns (A3).
 - *Reproduce:* fake firmware, one start that fails after a crash (`fail_boot` in the branch below). The log stops at `HARDWARE RECOVERY FAILED (-110)` and no network is back after 25 s. Asked for by hand, the recovery then takes 0.3 s.
-- *Fix:* `agent/T111-recovery-tries-again`, patch `0026` on top of `0018`: it tries again after 5 s, then after twice as long each time, up to 5 minutes, without an end. In the same test the three networks are back after 5.7 s, by themselves.
+- *Fix:* `agent/T112-recovery-tries-again`, patch `0026` on top of `0018`: it tries again after 5 s, then after twice as long each time, up to 5 minutes, without an end. In the same test the three networks are back after 5.7 s, by themselves.
 
 ### Serious
 
-**A3. Nobody is told that a band is down.** *(read)*
+**A3. Nobody is told that a band is down.** *(simulated)*
 `tools/i29-health-guard.sh:417` checks the bands only when `OWRT` is 0, which means Tenda's system. The light, `/pro/`, Home Assistant and the webhook all depend on it. D11 (5 GHz deaf) or A2 would go
-unnoticed until somebody complains.
-- *Reproduce:* in the container of `tests/test_health612.py`, remove one Wi-Fi interface: no alert.
-- *Fix:* the same check for 6.12: each enabled network must have its interface and its `hostapd`. Warn after two runs, as on Tenda's system.
+unnoticed until somebody complains. A second gap behind the first one: on 6.12, `i29prod` does not read the alert of the guard either (`i29prod.c:1538`).
+- *Reproduce:* `tests/integration/i29prod612_it.sh` of the branch below, with the guard and the `i29prod` of `fix/audit-p0`: one Wi-Fi interface goes down, no alert.
+- *Fix:* `agent/T113-wifi-band-alert`. The guard asks `netifd` which networks should be there, `hostapd` and the interface whether each one is on the air, and warns after two runs (10 minutes). It restarts nothing.
+  Tried with OpenWrt 25.12's own programs.
+- *Left for the agent of `/pro/`:* the plugin, which answers when `i29prod` is stopped, has the same gap: read `/tmp/i29_wifi.alert` beside `/tmp/i29_uplink.alert` (`i29pro:2783`).
 
 **A4. A recovery says "completed successfully" although a network did not come back.** *(simulated)*
 `wave600_recovery.c:347`: the error of `wave600_cfg80211_restore_ap()` is only logged. Line 373 then announces the network as up, and `hostapd` is not told.
+When the first network is the refused one, the driver also tunes a radio that already sends beacons, and this firmware stops on that.
 - *Reproduce:* fake firmware, `fail_wmm` = 3, then a crash: the three networks are refused, all three look up, and the log says "completed successfully".
 - *Fix:* the same patch `0026`. The whole recovery starts again, three times at most; then the other networks go on, and the lost one is declared off, on the interface and to `hostapd`.
 
@@ -57,22 +60,27 @@ The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH
 - *Reproduce:* `sysupgrade -T` with a CI image, on the virtual machine of `tests/vm/i29_upgrade_paths.py`: accepted.
 - *Fix:* `tools/i29_wifi_fw.py` marks the images it completes; `platform_check_image()` refuses the others unless `-F` is given.
 
-**A6. The protection against heat is one shell program, and it can hang.** *(read)*
+**A6. The protection against heat is one shell program, and it can hang.** *(simulated)*
 `files/usr/sbin/i29-thermal:58-125` calls `iw` without a time limit. If the driver does not answer, the processor's temperature is not read any more either. Below it, nothing: the device tree has no thermal zone
 (`grx500_tenda_i29.dts:486`), while Tenda's kernel slowed down at 115 °C and stopped at 125.
-- *Reproduce:* put a script that sleeps in place of `iw`.
-- *Fix:* `timeout 5` before each `iw`. Then a zone in the kernel, with this trap: the watchdog restarts the i29 about 10 s after a power-off (`soc/grx500_wdt.c`), so a stop at 125 °C becomes a restart.
+- *Reproduce:* put a script that sleeps in place of `iw`: at 116 °C the processor keeps its full speed.
+- *Fix:* `agent/T114-heat-guard-never-waits`. The radios are watched in a second process; when it does not come back, the processor is still watched. (`timeout`, which this page proposed first, is not in the image.)
+- *Then:* a zone in the kernel, with this trap: the watchdog restarts the i29 about 10 s after a power-off (`soc/grx500_wdt.c`), so a stop at 125 °C becomes a restart.
 - The missing radio temperature (W4 in the list) is **solved in code**: `agent/T109-chip-temperature`, see section 3.
 
 **A7. The test kernel hides the kernel's own warnings.** *(simulated)*
 `wave600-gen6b/mock/kernel.config` starts from `tinyconfig`, which leaves `CONFIG_BUG` out: every `WARN_ON` is then silent. "No kernel complaint" could not fail on one, on a PC or in the CI.
 - *Reproduce:* add `CONFIG_BUG=y` and `CONFIG_DEBUG_BUGVERBOSE=y`, run `run.sh` again: the kernel warns in `cfg80211_inform_bss_frame_data()` when a cut beacon arrives. Anyone near the i29 can send one. Corrected by `0024` (`agent/T104-unmarked-frames`).
-- *Fix:* those two lines, and a `run.sh` that refuses a kernel without them (S10). The tests of the network path have the same gap; run again with the warnings on, they find nothing (section 4).
+- *Fix:* those two lines, and a `run.sh` that refuses a kernel without them: done in T112. The tests of the network path had the same gap: done in T101. Run again with the warnings on, they find nothing (section 4).
+- *Seen on the way:* a run whose first complaint is `handle_edge_irq` under `cpu_detect` does not count. It is a false alarm of the emulator's first moments (KASAN with five levels of page tables), and it switches KASAN
+  and lockdep off for the rest of the run. `-cpu max,la57=off` removes it: done in T112 and T101.
 
 **A8. A client that the firmware refuses is announced as connected.** *(read)*
 `wave600_sta.c:425`: the answer to `STA_ADD` holds a status, which goes to a debug line and nowhere else. The device then believes it is connected and gets no traffic.
 - *Reproduce:* fake firmware, answer `STA_ADD` with a status other than 0.
 - *Fix:* undo the client as the same function does when its table is full (lines 384-412), and return an error to `hostapd`.
+- *Careful:* the driver looks at byte 3 of the answer, which is where the AX50 has it. The i29's message has it at byte 124, after the end of what the driver keeps (`wave600_gen6b.c:118`). Read first in the firmware which
+  byte it writes: with the wrong one, every client would be refused.
 
 **A9. Group frames and the queue of 32 do not go together.** *(read; the effect is deduced)*
 A group frame (ARP, mDNS…) is copied once per client, always from the start of the table (`wave600_dma.c:1204`). All the copies enter one queue, which both bands share and which holds 32 frames; above that the chip
@@ -118,7 +126,7 @@ All *read*, unless noted.
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|
 | A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | None yet: `hostapd` sees the error of the start, but nothing starts it again |
-| A22 | `wave600_pci.c:346` | Removing the module when the firmware is dead can use freed memory: the recovery is stopped before the last requests. Never done on the router | Patch `0026` (T111): no recovery can start once the removal has begun |
+| A22 | `wave600_pci.c:346` | Removing the module when the firmware is dead can use freed memory: the recovery is stopped before the last requests. Simulated: the kernel stops (page fault) after `rmmod`. Never done on the router | Patch `0026` (T112): no recovery can start once the removal has begun |
 | A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit |
 | A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | RCU, or clear later |
 | A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | A bound |
@@ -147,7 +155,7 @@ All *read*, unless noted.
 | A48 | `antibrick/guard.c:198`, `:233` | One failed read of the counter of starts erases it | Skip the erase after a failed read |
 | A49 | `research-kernel-xrx500.yml:324`, `:528` | A missing image file does not make the build fail | Remove `\|\| true` |
 | A50 | `packages/` | No list of where each package of the 4.9 stack comes from | A `SOURCES.md` |
-| A51 | `mock/wave600_mock.c` | Two requests without an answer start a recovery in the real driver, but not in the simulator: a firmware that goes silent was never tried | In T111 |
+| A51 | `mock/wave600_mock.c` | Two requests without an answer start a recovery in the real driver, but not in the simulator: a firmware that goes silent was never tried | In T112 |
 | A52 | `tests/test_hwtest.py` | Failed once, passed the next time. Cause not found (*container*) | — |
 | A53 | `grx500-datapath.c` (T99), `grx500-dsa.c` (T101) | Removing the module waits for ever if the Wi-Fi firmware holds a lent buffer. A bridge entry typed by hand towards a Wi-Fi interface may stay in the switch (*not checked*) | Never done on the router; try the second with `right_auto` |
 
@@ -161,9 +169,9 @@ All *read*, unless noted.
 | **D11**, does `0018` cover every path, can it hang a command? | No hang found: the order of the locks is sound, and a command waits at most for one recovery. It does not cover a recovery that fails (A2), a network that does not come back (A4) or a start that was cut (A21) | Read; A2 and A4 simulated |
 | **`0019` + `0020`**, other requests in a wrong state? | None found among those the driver sends today. The temperature request (`0025`) is served whatever the radios do. The statistics request needs a network on the air: Intel's driver checks it first | Read in the firmware and in Intel's source |
 | **D1**, cost of the copies | With 30 clients, one group frame fills the queue (A9). The limit of 100 per second drops what lies above, except what networks need to work: a video stream in multicast (about 360 frames per second at 4 Mb/s) would lose most of it | Read, calculated |
-| **D12**, another difference with Tenda's system? | Not the energy saving of Ethernet: the switch driver turns it off on both sockets at each start of a port. Nothing beyond what PR 96 tries | Read |
+| **D12**, another difference with Tenda's system? | None found in the way the socket is started: the PHY's firmware is the same file, byte for byte (SHA-256 `d8269703…`), written to the same registers in the same order. Not the energy saving of Ethernet either: our switch driver turns it off at each start of a port. PR 96 was tried on the i29 meanwhile: **two more drops in 40 minutes**, so its driver is not the cure | Read in Tenda's module; measured (`agent/T69-live-findings-2026-12-21`, hardware log §31) |
 | **D13**, what else differs? | Beam forming: ours turns it off on both bands and announces nothing, Intel's announces it. The answer to `STA_ADD` is ignored (A8). Neither is proven to be the cause | Read |
-| **150 Mb/s** from the cable to Wi-Fi | The queue of 32 shared by both bands is the first suspect: a burst of Wi-Fi frames alone can hold 64. S1 tells, without a new image | Deduced |
+| **150 Mb/s** from the cable to Wi-Fi | Not the CPU, under 40 % busy. The queue of 32 shared by both bands was the first suspect, but two downloads showed next to no frame missing. One doubt is left: the maker's public source does not say whether the counter used there rises before or after a drop. The file `queues` (patch `0007`) reads the drops themselves. `agent/T111-wifi-local-download` holds the readings that settle it | Measured (`agent/T69-live-findings-2026-12-21`, hardware log §30.7 and §30.10), read |
 | **Hot radio**, can the firmware tell? | **Yes.** One sensor for the chip, the one Tenda's `limitTemperature.sh` reads, with a message that needs no radio on. With `0025`, `i29-thermal` works as it is, with Tenda's limits (110 and 105 °C) | Read in the firmware, simulated |
 | **Country, radar, 160 MHz**, what to refuse? | Until W7: changing the country while a network is on the air, and channels 52 to 140. See also A26 and A27 | Read |
 | **Guests without a VLAN** | They reach the whole home network. Two guests on one band are kept apart by the bridge, not by the driver, which ignores the option. The firewall can do the rest: `kmod-nft-bridge` is in the image, and a rule on the bridge can leave a guest only the gateway, DHCP and DNS. Not written | Read |
@@ -195,19 +203,22 @@ Tried in this order on `6ec2c5a`. "Clean" means that git alone did it.
 | # | Branch | Conflict |
 |---|---|---|
 | 1 | `agent/T69-pro-ui-audit` (PR 74) | Clean |
-| 2 | `agent/T87-recovery-vs-reload` (PR 83). For the i29, take `agent/T111-recovery-tries-again` instead, which holds it and corrects A2 and A4 | Clean |
+| 2 | `agent/T87-recovery-vs-reload` (PR 83). For the i29, take `agent/T112-recovery-tries-again` instead, which holds it and corrects A2 and A4 | Clean |
 | 3 | `agent/T83-nas-real-ssh`, `agent/T105-upgrade-keeps-choices`, `agent/T103-web-server-hole` | Clean |
 | 4 | `agent/T101-follow-the-bridge` (holds T71, T95, T96, T98, T99, T100) | Clean |
 | 5 | `agent/T107-line-steering` (PR 99) | Clean |
 | 6 | `agent/T66-wave600-interferer-param` | `wave600-gen6b/README.md`: one row |
 | 7 | `6cdeea5` alone, from PR 96 (Intel PHY driver, `ethtool`) | Clean |
 | 8 | `agent/T104-unmarked-frames`, `agent/T109-chip-temperature` | `wave600-gen6b/README.md`: one row each |
+| 9 | `agent/T113-wifi-band-alert`, `agent/T114-heat-guard-never-waits` | Clean |
+| 10 | `agent/T112-recovery-tries-again`, when `agent/T87-recovery-vs-reload` was taken at line 2 | `wave600-gen6b/README.md`: one row. Clean when taken at line 2 |
 
-Twenty driver patches in all: `0001` to `0014`, `0018` to `0020`, `0023` to `0025`. The draft of T108 (`0021`) does not apply once `0018` is there: both change the end of the recovery.
+Twenty-one driver patches in all: `0001` to `0014`, `0018` to `0020`, `0023` to `0026`. The draft of T108 (`0021`) does not apply once `0018` is there: both change the end of the recovery.
 
 ### Checks
 
-The steps of `research-kernel-xrx500.yml`, taken from the file and run one by one on a PC, on that merged tree. **The CI itself has not run on T71, T83, T95 to T105 and T109:** no pull request yet, for lack of a GitHub login.
+The steps of `research-kernel-xrx500.yml`, taken from the file and run one by one on a PC, on that merged tree. **The CI itself has not run on T71, T83, T95 to T105, T109 and T112 to T114:** no pull request yet, for lack of a GitHub login.
+The first rows are those of commit `f4d827f`, without T112 to T114.
 
 | Check | Result | Proof |
 |---|---|---|
@@ -215,17 +226,18 @@ The steps of `research-kernel-xrx500.yml`, taken from the file and run one by on
 | Kernel read from flash by the real U-Boot; first steps of the kernel; RAM test image and rescue system loaded at its console | Pass | Emulated |
 | Main image installed by the code of `i29-install`, then started through the guard | Passes | Emulated |
 | Rescue system: logins, repair, no write during a trial from RAM | Passes | Virtual machine |
-| Main image with its own start-up scripts: network, `/pro/`, Wi-Fi scripts, settings kept by an upgrade | Passes on the tree without T104 and T109. Running again on this one | Virtual machine |
-| Wi-Fi driver in the whole system, four networks | Passes on the tree without T104 and T109. Running again on this one | Simulated chip |
-| Debug and variant RAM images | Not run yet | Emulated |
-| Integration tests: `/pro/`, settings, NAS backup, two-factor sign-in, restore, ACME, fleet, Config Guard, first start, `/overlay` guard | Pass. On the same tree without T104 and T109, which only change the Wi-Fi driver | Containers |
+| Main image with its own start-up scripts: network, `/pro/`, Wi-Fi scripts, settings kept by an upgrade | Passes | Virtual machine |
+| Wi-Fi driver in the whole system, four networks | Passes | Simulated chip |
+| Debug and variant RAM images | Pass | Emulated |
+| Integration tests: NAS backup, two-factor sign-in, restore, ACME, fleet, Config Guard, first start, `/overlay` guard | Pass, on the tree without T104, T109 and T112 to T114 | Containers |
+| Integration tests: `/pro/` and its plugin, settings, image files, `i29prod` | Pass, with T113 and T114 | Containers |
 | `validate` of `ci.yml` | Passes, but for A52 | Container |
-| Wi-Fi driver on the fake firmware, the i29's mode, kernel warnings on | Short scenario, with T104 and T109: passes | Simulated |
-| Network path (T95 to T100) and hardware bridge (T71, T101) | 203 and 88 checks pass. With the kernel warnings on, nothing from our code: the three warnings seen came from the stand-ins of the test, now silent | Simulated |
+| Wi-Fi driver on the fake firmware, whole scenario, four modes, kernel warnings on | Passes with T112 (branch of PR 83 plus `0026`). With T104 and T109 too, `0026` applies and compiles for the i29's processor | Simulated |
+| Network path (T95 to T100), its offload, and the hardware bridge (T71, T101) | 203, 55 and 88 checks pass, kernel warnings on. Nothing from our code: the three warnings seen came from the stand-ins of the test, now silent | Simulated |
 | Web server | The corrected one passes the 30 cases, the old one stops answering | The i29's programs, emulated |
 
-**Tests were tried without their fix,** as the brief asks. Network path (T95 to T100): 16 faults put in on purpose, 16 found, 203 checks. Hardware bridge (T71, T101): 14 of 14, 88 checks. T104 and T109: the new checks fail without
-the patches and pass with them. Not done for the older tests of the project.
+**Tests were tried without their fix,** as the brief asks. Network path (T95 to T100): 16 faults put in on purpose, 16 found, 203 checks. Hardware bridge (T71, T101): 14 of 14, 88 checks. T104, T109, T112, T113 and T114: the new checks
+fail without the correction and pass with it. Not done for the older tests of the project.
 
 ## 5. Statements to correct in the documents
 

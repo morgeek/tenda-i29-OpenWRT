@@ -44,20 +44,20 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| N1 | P0 | Next image: PR 96 (`6cdeea5`, in construction on 2026-12-22, evening) = the installed image, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Install it once everything is green | CI running | Maintainer agrees to this exact image; router |
+| N1 | P0 | **Installed on 2026-12-22, 21:42:** PR 96 (`6cdeea5`) = the image before it, the `/pro/` audit (PR 74), the `uhttpd` fix and the Intel PHY driver for `lan0`/`lan1`. Wi-Fi restarts and reloads clean, `lan0` still drops (N4) ([hardware log §31, not merged yet](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T69-live-findings-2026-12-21/docs/HW_FINDINGS_2026-12-20.md)). Left: merge what it proved | i29 | Maintainer |
 | N1b | P0 | A night without assert, interferer detection on, on the image that is installed that evening (D2). `0019` with `0020` (PR 92) and the MQTT fixes (PR 79) were merged on 2026-12-22 by decision of the maintainer, before that night. Close the trial PR 93 once PR 96 has replaced it, keep its branch | i29: about 5 h 25 clean (trial thread), no full night | Router (wait), then agents |
-| N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | Read; the whole image with them was built on a PC and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Agents: PR, CI, next image |
-| N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, `0014` (`agent/T66-wave600-interferer-param`), and since the audit T104 (`0023`, `0024`), T109 (`0025`), T111 (`0026`) and T110. All of them together merge, build and pass the CI's steps on a PC ([order and checks](AUDIT_RESULT_2026-12.md#4-the-pending-branches-together)) | Simulated | Agents |
-| N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. Trial in PR 96: the Intel PHY driver with Tenda's 1 Gb/s negotiation bit, and `ethtool`. Not a proven fix. If it goes on: other port of the PoE switch, then another injector, one at a time, and count | i29: seen, cause unknown | Router, maintainer (switch port) |
+| N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` (commit `29e3e4b`) is in PR 96 and on the bench i29, **not in `fix/audit-p0`**; the 16 other packages of `agent/T103-web-server-hole` go into the image after it | i29 for `uhttpd`; the whole image with them was built on a PC and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Agents: PR, CI, next image |
+| N3 | P0 | Give a pull request, thus a first CI run, to the branches that have none: T101 (holds T71 and T95-T100), T103, T105 (an upgrade keeps the steering and DHCP server choices), T83, `0014` (`agent/T66-wave600-interferer-param`), and since the audit T104 (`0023`, `0024`), T109 (`0025`), T112 (`0026`), T113 (alert when a band is down), T114 (heat guard) and T110. All of them together merge, build and pass the CI's steps on a PC ([order and checks](AUDIT_RESULT_2026-12.md#4-the-pending-branches-together)) | Simulated | Agents |
+| N4 | P0 | **D12**: the uplink `lan0` loses its link for 10 to 14 s, 8 times on 2026-12-22, with three images. **PR 96 does not cure it** (Intel PHY driver, Tenda's 1 Gb/s negotiation bit): two more drops in its first 40 minutes. The PHY's firmware and the way it is started are the same as Tenda's (audit, section 3). Next: other port of the PoE switch, another injector, the uplink on LAN1; one at a time, and count | i29: seen, cause unknown | Router, maintainer (switch port) |
 
 ### 2.2 Wi-Fi reliability
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch. **Do not merge `0018` without `0026`** (`agent/T111-recovery-tries-again`): alone, a recovery that fails once is never tried again (audit A2, A4, A21) | Simulated | Router |
+| W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch. **Do not merge `0018` without `0026`** (`agent/T112-recovery-tries-again`): alone, a recovery that fails once is never tried again (audit A2, A4, A21) | Simulated | Router |
 | W2 | P0 | **D7**: Wi-Fi data path stuck until a reset, seen once. Ping clients before and after each driver change; capture the counters if it returns | i29: seen, cause unknown | Agents, router |
 | W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0021`, written, not compiled: `agent/T108-wifi-stats-draft`; it must be made again on top of `0018`, and [three points corrected](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) from Intel's source), then the client's signal at association, which the driver sends as 0 (`0022`, to write) | Read; cause not proven | Agents, router |
-| W4 | P0 | **No protection against a hot radio**: the Wi-Fi sensors answer "Not supported" with this driver, so `i29-thermal` only acts on the processor (115 °C). **Solved in code:** `0025` (`agent/T109-chip-temperature`) asks for the message this firmware has, and `i29-thermal` then works as it is. Left: an image, then `cat` of `temp1_input` beside the processor's; and a time limit on `iw` (audit A6) | Simulated; request read in the firmware | Agents (image), router |
+| W4 | P0 | **No protection against a hot radio**: the Wi-Fi sensors answer "Not supported" with this driver, so `i29-thermal` only acts on the processor (115 °C). **Solved in code:** `0025` (`agent/T109-chip-temperature`) asks for the message this firmware has, and `i29-thermal` then works as it is. Left: an image, then `cat` of `temp1_input` beside the processor's. `agent/T114-heat-guard-never-waits` keeps the guard going when the Wi-Fi driver does not answer (audit A6) | Simulated; request read in the firmware | Agents (image), router |
 | W5 | P1 | Several networks per radio (main + guest, then up to 8) on the real chip: DHCP, isolation, group frames, reload, recovery | i29: a second network on 5 GHz is on the air (PR 74), no device joined it; 3 networks simulated | Router |
 | W6 | P1 | Guest and IoT isolation: not isolated without a VLAN, nor from one band to the other. Fix or state it in `/pro/`, then verify | Read | Agents, router |
 | W7 | P1 | Country, channel and radar changes: T82/T60, patch number `0016`. Covers CSA, channels 52-140, 160 MHz, a country change on a running AP (can assert the firmware) | None | Hardware agent, router |
@@ -86,7 +86,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | S7 | P2 | Checksums by the switch (observe, then use), the jumbo pool (8 MiB), the detour of `lan0`, the optional `-O2` patch `997` | Simulated | Router |
 | S8 | P1 | The `iperf3` matrix, compared with Tenda's figures (R10) | None | Router |
 | S9 | P3 | Later, in this order: interference and channel load, presence by room, priorities by the hardware, beamforming, then 160 MHz ([details](HANDOFF_2026-12-22.md#what-the-hardware-could-do-next)). An interferer message is not an alarm | Read | Hardware agent |
-| S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. First `CONFIG_BUG` in the test kernel: without it every `WARN_ON` is silent (audit A7) | None | Hardware agent |
+| S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. Done in `agent/T112-recovery-tries-again`: `CONFIG_BUG` in the test kernel, without which every `WARN_ON` is silent (audit A7), a restart that fails, a firmware that goes silent. Left: DMA faults, the 100 recoveries | Simulated, in part | Hardware agent |
 | S11 | P3 | CPU governor `conservative` for an hour under traffic | i29 for the three frequencies | Router |
 
 ### 2.4 `/pro/`, Home Assistant and backup
@@ -167,13 +167,13 @@ The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_20
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| A3 | P1 | Nobody is told that a Wi-Fi band is down: on 6.12 nothing watches the bands | Read | Agents |
-| A6 | P1 | `i29-thermal`: a time limit on each `iw`; then a thermal zone in the kernel | Read | Agents |
+| A3 | P1 | Nobody is told that a Wi-Fi band is down. **Solved in code:** `agent/T113-wifi-band-alert` (guard, `i29prod`, so `/pro/` and Home Assistant). Left: the same alert in the `/pro/` plugin, `i29pro:2783`; an image, then switch a network off with `ip link set phy0-ap1 down` and wait 10 minutes | Simulated, with OpenWrt's own programs | Agents (`/pro/`), router |
+| A6 | P1 | `i29-thermal` stops when the Wi-Fi driver does not answer. **Solved in code:** `agent/T114-heat-guard-never-waits`. Left: a thermal zone in the kernel | Simulated | Agents |
 | A8 | P1 | A client that the firmware refuses is announced as connected | Read | Hardware agent |
 | A9 | P1 | Group frames: one copy per client in a queue of 32 shared by both bands. The last clients lose theirs, always the same ones. Read the losses (S1) during a burst of mDNS | Read, effect deduced | Router, then hardware agent |
 | A10 | P1 | Plan the move from Linux 6.12.112 to 6.12.122 or later: first a CI test in place of K7 | Read | Agents, after the stability trials |
 | A11 | P1 | Rescue system: dropbear 2026.95 | Read | Agents (workflow: lead) |
-| A12 | P1 | No password at the first start or after a factory reset: warn, and ask for one before anything else. Needed by G7 | Virtual machine | Agents |
+| A12 | P1 | No password at the first start or after a factory reset: warn, and ask for one before anything else. Needed by G7 | Read | Agents |
 | A13 | P1 | Firmware of the AX50 in the CI's artifacts, and Tenda's kernel in `build-firmware.yml`: [decide](AUDIT_RESULT_2026-12.md#8-decisions-for-the-maintainer) | Read | Maintainer |
 | A14 | P1 | Path filters: `src/i29-mqttd/`, `tools/i29-health-guard.sh`, `tools/minify_pro.py`, and `datapath/` for the driver test | Read | Lead (workflow) |
 | A15 | P1 | Keep a copy of the port's commit `04bbf10`: it is in one repository of a third party | — | Maintainer |
