@@ -707,5 +707,5 @@ Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 samp
 - **2.4 GHz: the download climbs slowly.** Third test, 3 s samples: 8, 40, 142, then 74 Mb/s (end of the phase). Upload: 136 to 162 Mb/s. cpu0 about 33 % busy at the peak, so not the limit. No increase of `tx_dropped`.
 - **Cause unknown.** The 5 GHz downloads through the same uplink do not climb slowly, which points to the 2.4 GHz side: rate choice, aggregation, a busy channel (14 other clients on this band, neighbours not measured). No transmit rate or retry count is reported by the driver
   (`iw` shows none), so these cannot be told apart yet.
-- The uplink `lan0` dropped again at 19:03:26 for 10.4 s (uptime 16959 s). A cable change by hand at that time was asked about, not confirmed.
+- The uplink `lan0` dropped again at 19:03:26 for 10.4 s (uptime 16959 s). Nobody touched the cable: this is the eighth drop of the day. The owner says the cable is new and good; next test, another port of the switch.
 
