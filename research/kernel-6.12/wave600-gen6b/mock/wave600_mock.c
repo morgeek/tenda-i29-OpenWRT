@@ -617,7 +617,7 @@ static void dc_receive(u32 port, u16 subif, const u8 *frame, u32 len)
 	data[5] = subif;
 	memcpy(data + GRX500_PMAC_SIZE, frame, len);
 	local_bh_disable();
-	ndev = grx500_dcdp_rx_netdev(g_grx500_dp, data);
+	ndev = grx500_dcdp_rx_netdev(g_grx500_dp, data, len + GRX500_PMAC_SIZE);
 	ml("DCRX %s\n", ndev ? ndev->name : "dropped");
 	skb = ndev ? dev_alloc_skb(len + 2) : NULL;
 	if (skb) {
