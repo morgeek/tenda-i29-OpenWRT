@@ -17,6 +17,7 @@ session records: [`history/`](history/README.md).
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan**: what is left, in order |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
+| [`UPSTREAMING.md`](UPSTREAMING.md) | What can be offered to OpenWrt, where, and the rules to follow |
 | [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | Summary to share with the OpenWrt port maintainers |
 
 ## Procedures on the router

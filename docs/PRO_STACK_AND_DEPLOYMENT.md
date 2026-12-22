@@ -1,4 +1,4 @@
-# OpenWrt Pro Stack, Deployment & Clean Firmware Builder
+# i29 Pro Stack, Deployment & Clean Firmware Builder
 
 > **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `main`, release v1.0.0), for units still running Tenda 4.9. The maintainer stopped all 4.9 development and validation on 2026-12-21. This guide remains a reference for units still running Tenda 4.9. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 

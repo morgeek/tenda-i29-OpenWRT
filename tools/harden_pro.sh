@@ -1,5 +1,5 @@
 #!/bin/sh
-# Idempotent network, kernel, cron, and service hardening for Tenda i29 V1.0 OpenWrt Pro.
+# Idempotent network, kernel, cron, and service hardening for i29 Pro (Tenda i29 V1.0).
 # Safe over SSH: uses `-m conntrack --ctstate NEW` so active sessions are never dropped,
 # and keeps Dropbear password auth ON unless --ssh-key-only is passed with valid keys.
 #
