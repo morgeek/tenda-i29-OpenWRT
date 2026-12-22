@@ -1,4 +1,4 @@
-# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96)
+# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96, T98)
 
 State on 2026-12-22, written without the router. **No gain is measured yet.** Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
@@ -11,7 +11,8 @@ in the upload test and 77 to 91 % in the download test (measured). There are two
 
 Seven patches prepare both, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
 
-**If you have the router:** [read the losses on the image you already run](#output-queues-32-buffers), then [one script](#test-on-the-i29) measures everything else in a single pass.
+**If you have the router**, two things can be tried on the image you already run: [read the losses](#output-queues-32-buffers) and [turn GRO off](#gro-off-possible-today).
+Then, with an image that has the patches, [one script](#test-on-the-i29) measures everything else in a single pass.
 
 ## Budget per frame
 
@@ -24,6 +25,34 @@ Seven patches prepare both, in [`research/kernel-6.12/datapath/`](../research/ke
 | Bridge, firewall hooks, queues | Unknown | RPS already moves part of it to other CPUs (measured: 184-221 to 281-336 Mb/s) |
 | Copy the frame into a buffer to send it | 1,514 bytes | See "Later" |
 | Write back 2,048 bytes of cache per frame sent | 64 lines, even for a 66-byte acknowledgement | Patch `0003` |
+
+### Where the time goes (simulated)
+
+[`datapath/profile`](../research/kernel-6.12/datapath/profile/README.md) runs the real driver, DSA, GRO and bridge on a simulated processor with caches of the i29's size, and counts. One data frame
+carried from `lan0` to `lan1`, with its half ACK, takes about 46,400 cycles (estimate). The i29 with everything on one CPU took about 47,000 (calculated from
+its 184 to 191 Mb/s), so the picture is plausible.
+
+| Part | Share |
+|---|---|
+| **The two copies of the frame** | **41 %** |
+| GRO, which groups frames, then splits them again to send them | 8 % |
+| Checksums, which only GRO asks for | 7 % |
+| Reception by the kernel, before the bridge | 7 % |
+| Memory allocation, cache write-back, queues, driver: 3 to 4 % each | 14 % |
+| Registers of the chip, bridge, DSA: 2 % each | 7 % |
+| Everything else: interrupts, locks, lists | 17 % |
+
+What each step would save, same simulation. Under 3 %, a difference says nothing.
+
+| Step | Time per frame | With half the L1 cache | Where |
+|---|---|---|---|
+| GRO off on the cables | **-15 %** | -9 % | [Today, on the installed image](#gro-off-possible-today) |
+| Packet path compiled for speed (`-O2` on ten files) | -10 % | -9 % | Optional patch [`997`](../research/kernel-6.12/soc/optional/997-net-packet-path-for-speed.patch): 19 KB of the 207 KB left in the kernel |
+| Both | **-25 %** | -22 % | |
+| Checksum verdict of the switch (`rx_csum` 2) | -9 % | not run | Patch `0004` |
+| Short write-back (`tx_short_sync`) | -2 % | not run | Patch `0003` |
+
+The truth lies between the two columns, because two threads share each L1 cache. The prefetch (`0002`) cannot be judged this way.
 
 ## What the chip offers and we do not use
 
@@ -88,6 +117,50 @@ echo default > $d/queues
 
 `dropped` and `port_dropped` are given by colour: none, green, yellow, red. `received` shows the colours the switch gives: if frames arrive green, keeping that colour as the
 vendor does is another way out. More buffers also mean more delay: 256 frames last 10 ms at 300 Mb/s (calculated).
+
+## GRO off, possible today
+
+GRO groups the frames of a connection before the bridge, which helps a computer that receives them. An access point only passes them on: here the CPU verifies the checksum of
+every frame and chains the frames, only to separate them again before the cable. Without that work, the simulation finds 15 % less time per frame.
+
+The image has no `ethtool`, but its `netifd` has the option. Nothing is saved: a restart puts everything back. While a wired download runs, with a second session at hand because
+**the cables stop for a few seconds** at each change (deduced):
+
+```sh
+uci changes network
+uci show network | grep "name='lan[01]'"
+```
+
+Both must print nothing. If they print something, stop: the lines below would drop or cover those settings.
+
+```sh
+gro() {
+	for i in lan0 lan1; do
+		uci set network.gro_$i=device
+		uci set network.gro_$i.name=$i
+		uci set network.gro_$i.gro=$1
+	done
+	ubus call network reload
+	uci revert network
+	sleep 10
+	ubus call network.device status '{"name":"lan0"}' | grep '"gro"'
+}
+busy() {
+	a=$(awk '/^cpu0 /{print $5 + $6, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9}' /proc/stat)
+	sleep 20
+	set -- $a $(awk '/^cpu0 /{print $5 + $6, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9}' /proc/stat)
+	echo "cpu0 busy: $((100 - 100 * ($3 - $1) / ($4 - $2))) %"
+}
+busy
+gro 0
+busy
+gro 1
+```
+
+Note the rate of the download beside each `busy`. A gain is a higher rate, or the same rate with a less busy `cpu0`. It acts on what comes in by cable (a download), not by Wi-Fi.
+If it helps, `option gro '0'` in a `config device` section for each cable makes it permanent.
+
+Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both ways, the bridge stays, and `/etc/config/network` does not change. **Not tried on the i29.**
 
 ## The patches
 
@@ -177,9 +250,10 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 
 ## In what order
 
-1. The loss reading, possible today, then the single pass (step 1 above). They decide the rest.
-2. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
-3. The switches that show a gain become the default, one commit each, after a night without error.
+1. The loss reading, possible today, then the single pass (step 1 of the test). They decide the rest.
+2. GRO off, possible today as well. If it helps, it can become the default without any patch.
+3. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
+4. The switches that show a gain become the default, one commit each, after a night without error.
 
 ## Later, only if the measurement justifies it
 

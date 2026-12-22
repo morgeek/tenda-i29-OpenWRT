@@ -1,4 +1,4 @@
-# Lighter packet path (T95, T96)
+# Lighter packet path (T95, T96, T98)
 
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
@@ -15,6 +15,12 @@ Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWA
 | `0007` | `queues`: what each output queue loses, and its limit |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries them all in one pass.
+
+Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for-speed.patch) compiles the packet path for speed. `apply.sh` does not take it.
+
+## Measure without the router
+
+[`profile/`](profile/README.md) counts what one forwarded frame costs the processor, function by function, on simulated caches of the i29's size.
 
 ## Test
 

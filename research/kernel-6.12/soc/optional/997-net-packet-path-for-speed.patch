@@ -1,0 +1,91 @@
+From: i29 Pro contributors
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] net, mm: compile the CPU packet path for speed (i29)
+
+NOT APPLIED BY port/apply.sh. To try it, copy it to target/linux/lantiq/patches-6.12/ of the port before the build.
+
+The kernel is compiled for size (CC_OPTIMIZE_FOR_SIZE), because U-Boot reads only 2 MiB of it. Ten files of the kernel
+and the two network modules, whose functions run for every frame that the CPU forwards, are compiled with -O2 instead.
+
+Simulated only (research/kernel-6.12/datapath/profile): 11 % fewer instructions per frame carried from lan0 to lan1 and
+about a third fewer misses of the instruction cache, which makes about 10 % less time (estimate). The same option on 41
+files brought little more for twice the size. Cost: 51,768 bytes of code in the ten kernel files, compiled with the
+commands of the i29's own build, about 19 KB once compressed, out of a margin of about 207 KB.
+
+Not measured on an i29.
+---
+diff --git a/drivers/net/ethernet/Makefile b/drivers/net/ethernet/Makefile
+--- a/drivers/net/ethernet/Makefile
++++ b/drivers/net/ethernet/Makefile
+@@ -109,3 +109,6 @@
+ obj-$(CONFIG_NET_VENDOR_SYNOPSYS) += synopsys/
+ obj-$(CONFIG_NET_VENDOR_PENSANDO) += pensando/
+ obj-$(CONFIG_OA_TC6) += oa_tc6.o
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_grx500-datapath.o += -O2
+diff --git a/kernel/dma/Makefile b/kernel/dma/Makefile
+--- a/kernel/dma/Makefile
++++ b/kernel/dma/Makefile
+@@ -10,3 +10,6 @@
+ obj-$(CONFIG_DMA_COHERENT_POOL)		+= pool.o
+ obj-$(CONFIG_MMU)			+= remap.o
+ obj-$(CONFIG_DMA_MAP_BENCHMARK)		+= map_benchmark.o
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_mapping.o += -O2
+diff --git a/mm/Makefile b/mm/Makefile
+--- a/mm/Makefile
++++ b/mm/Makefile
+@@ -145,3 +145,6 @@
+ obj-$(CONFIG_SHRINKER_DEBUG) += shrinker_debug.o
+ obj-$(CONFIG_EXECMEM) += execmem.o
+ obj-$(CONFIG_TMPFS_QUOTA) += shmem_quota.o
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_slub.o += -O2
+diff --git a/net/bridge/Makefile b/net/bridge/Makefile
+--- a/net/bridge/Makefile
++++ b/net/bridge/Makefile
+@@ -29,3 +29,8 @@
+ bridge-$(CONFIG_BRIDGE_MRP)	+= br_mrp_switchdev.o br_mrp.o br_mrp_netlink.o
+ 
+ bridge-$(CONFIG_BRIDGE_CFM)	+= br_cfm.o br_cfm_netlink.o
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_br_input.o += -O2
++CFLAGS_br_forward.o += -O2
++CFLAGS_br_fdb.o += -O2
+diff --git a/net/core/Makefile b/net/core/Makefile
+--- a/net/core/Makefile
++++ b/net/core/Makefile
+@@ -46,3 +46,8 @@
+ obj-$(CONFIG_OF)	+= of_net.o
+ obj-$(CONFIG_NET_TEST) += net_test.o
+ obj-$(CONFIG_NET_DEVMEM) += devmem.o
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_dev.o += -O2
++CFLAGS_skbuff.o += -O2
++CFLAGS_gro.o += -O2
+diff --git a/net/dsa/Makefile b/net/dsa/Makefile
+--- a/net/dsa/Makefile
++++ b/net/dsa/Makefile
+@@ -43,3 +43,7 @@
+ 
+ # for tracing framework to find trace.h
+ CFLAGS_trace.o := -I$(src)
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_user.o += -O2
++CFLAGS_tag_grx500.o += -O2
+diff --git a/net/sched/Makefile b/net/sched/Makefile
+--- a/net/sched/Makefile
++++ b/net/sched/Makefile
+@@ -81,3 +81,6 @@
+ obj-$(CONFIG_NET_EMATCH_CANID)	+= em_canid.o
+ obj-$(CONFIG_NET_EMATCH_IPSET)	+= em_ipset.o
+ obj-$(CONFIG_NET_EMATCH_IPT)	+= em_ipt.o
++
++# The packet path of the CPU, for speed rather than for size (i29)
++CFLAGS_sch_fq_codel.o += -O2
