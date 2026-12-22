@@ -11,6 +11,8 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **Switch port after a firmware crash:** `grx500_dcdp_reset_port()` and the channel functions of `grx500/dma.c` are the real ones, on fake registers. The `port` command shows the state of the DMA1-TX channel: off after the crash is a violation. The first version of `0013` left it off, which cut every Wi-Fi client of the i29 on 2026-12-22; an empty stand-in for that function hid it here.
 
+**Reconfiguration during a firmware crash:** `answer_ms` makes the fake firmware slow to answer and `boot_ms` slow to restart, so that a crash can fall in the middle of an `iw` or hostapd command. After a crash it answers nothing until it has restarted, and a request that does not come from the recovery is then a violation. Without patch `0018` the recovery brings back the 5 GHz AP that is being stopped, the stop takes 5 s, and the next start adds the VAP twice and tunes a beaconing radio. The stand-in for `wave600_ipc.c` repeats its slots, abort and refusal; that file itself is compiled by the image build only.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
