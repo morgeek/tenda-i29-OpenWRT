@@ -626,7 +626,7 @@ default (`Y`, read back after each start). Boot confirmed by the guard; the file
 | 30 min, both bands with clients, detection on | uptime 166 s to over 1990 s: **no** `MAC_EVENT_IND`, no `WARNING`. About 8 crashes expected without `0019` (first at 315 s, then every 208 s) |
 | `wifi down` / `up` on radio0, then radio1 | no crash, clients back on each band |
 | five `wifi down; wifi up` of both bands | no crash; clients on both bands 55 s after each; 5 GHz receives |
-| two plain `reboot` | SSH after 104 and 114 s; identity `i29_58d9d5ae1a20` both times |
+| two plain `reboot` | SSH after 104 and 114 s; the real identity (from the `br-lan` address) both times |
 
 - **`0019` + `0020`:** not refuted. 42 min in one run, then 5 min after the last start; a night is still needed.
 - **D11 not reproduced.** The fault of §29 came from a crash *during* a reload; no crash, so no such recovery. This does not show that a recovery during a reload is now safe.
