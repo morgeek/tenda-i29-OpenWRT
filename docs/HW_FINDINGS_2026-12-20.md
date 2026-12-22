@@ -626,7 +626,7 @@ default (`Y`, read back after each start). Boot confirmed by the guard; the file
 | 30 min, both bands with clients, detection on | uptime 166 s to over 1990 s: **no** `MAC_EVENT_IND`, no `WARNING`. About 8 crashes expected without `0019` (first at 315 s, then every 208 s) |
 | `wifi down` / `up` on radio0, then radio1 | no crash, clients back on each band |
 | five `wifi down; wifi up` of both bands | no crash; clients on both bands 55 s after each; 5 GHz receives |
-| two plain `reboot` | SSH after 104 and 114 s; identity `i29_58d9d5ae1a20` both times |
+| two plain `reboot` | SSH after 104 and 114 s; the real identity (from the `br-lan` address) both times |
 
 - **`0019` + `0020`:** not refuted. 42 min in one run, then 5 min after the last start; a night is still needed.
 - **D11 not reproduced.** The fault of §29 came from a crash *during* a reload; no crash, so no such recovery. This does not show that a recovery during a reload is now safe.
@@ -645,4 +645,30 @@ Read-only count of `HARDWARE_MAX_6.12.md` ("Output queues: 32 buffers"), 30 s, I
 
 40 to 63 frames in 550,000 are within the reading margin: **the 32-buffer limit does not explain the LAN1 download rate**. cpu0 is an average over 30 s with short pauses between tests.
 **Towards Wi-Fi: not measured**, no Wi-Fi client under control. To do when the owner is back, during a large download on the phone.
+
+### 30.2 Points closed without a Wi-Fi cut (15:25 to 15:35 local, same start as §30.1, uptime about 1 h 10)
+
+- **One CI build, unchanged (R15).** The kernel and squashfs of `mtd7` are byte for byte those of the CI image `d3a1ee2` (first difference after the end of the squashfs, in the settings area). The overlay holds settings, host keys, logs and
+  the nine Wi-Fi firmware files with the calibration: **no program, script or module**.
+- **D10 fixed on the board.** After a restart of `i29-mqttd`, 18 discovery topics were announced again and 13 retained ones belonged to clients it had not seen. SIGUSR1: all 31 were emptied, 0 left (12 of 30 were left in §28.2).
+  The daemon was started again and the 47 retained messages it does not send by itself were put back from a copy: nothing missing at the end. The `/pro/` button was not pressed.
+- **IPv6 between LAN1 and Wi-Fi.** Mac on LAN1: neighbours found for 7 Wi-Fi clients on both bands, and the 6 tried answered 4 of 4 `ping6`. **mDNS** of three Wi-Fi clients arrives on LAN1.
+- **DHCP:** a DISCOVER broadcast from LAN1 got its offer in 1.05 s through the i29. Renewal by a Wi-Fi client not watched. **SSDP:** 4 devices heard on LAN1 in 150 s, none a Wi-Fi client of the i29: still not proven over Wi-Fi.
+- **NAS backup:** `i29-cfgexport check` answers `ok` and the export is a readable archive with the network and wireless settings. The scheduled fetch is **not set up** (no NAS key on the i29), so the whole chain stays untested on 6.12.
+- **Temperature:** 69 to 74 °C during about 3 min of wired load near 300 Mb/s, 70 °C after. **Memory:** 22.5 to 24.2 MB available, no trend. No Oops, stall, lockup or `WARNING`; 0 rx/tx errors on every interface.
+- **Seen once, not explained:** `lan0` (the uplink, PoE) lost its link for 10.4 s at 15:01:28 local (uptime `2440.03`), then came back at 1 Gb/s. Nothing in the i29's log just before, no command from `/pro/`, no crash. The other end
+  (switch or injector) was not checked. To watch: a second one would need a look at the cable and the switch.
+- **Not possible today:** numbered UDP from Wi-Fi to wired, and `iperf3` (in the image; no wired or Wi-Fi peer has it, nothing was installed on other machines).
+
+### 30.3 Loss and latency under wired load, switch path, internal backup (17:14 to 17:20 local, read-only)
+
+- **Losses under load are on the wired side, not on the Wi-Fi.** Pings from the Mac on LAN1, 100 each, at rest: 1 to 2 % lost, 4 to 5 ms on average for two steady 2.4 GHz clients. During an Internet speed test by the same Mac
+  (about 290 Mb/s each way): 5 to 13 % and 13 to 14 ms. In a second pass the i29 itself and the home router, both without Wi-Fi in the path, lost 4 % each, as much as the Wi-Fi clients (5 and 6 %), while 20 pings sent **by the i29** to one
+  of these clients during the load all came back. `softnet` drops 0, interface drops unchanged, 7 frames missing in the output queues of 808,000.
+  Not located: the Mac's own adapter and queue, or the LAN1 receive path before Linux.
+- **All LAN1 traffic goes through GSWIP-R port 0 and the CPU.** During a download, `gswipr_p0 tx_u` +219,700, `lan0` received +156,300, `lan1` sent +155,700. No frame bypasses the CPU. `rx_bad_descriptor=0`, no drop on ports 0, 8, 9.
+  The jumbo pool has no usage counter in this image.
+- **Interferer detection:** the driver logs nothing about what it detects, no line in `dmesg` or the log. An alert needs a change in the driver.
+- **Internal backup:** the settings copy in `cfgbackup` is present (`I29CFG1`, 9,346 bytes, copy 15); `guard` and `rescue` are identical to the dump made before the installations. Restoring from it was not tried.
+- **Idle-proof so far:** 2 h 56 since the last start, 21 clients, no firmware crash, detection on.
 
