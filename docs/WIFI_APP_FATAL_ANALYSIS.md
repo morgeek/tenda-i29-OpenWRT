@@ -1,13 +1,16 @@
 # Wi-Fi firmware assert `APP_FATAL core=0 line=244 file=2 group=34`: what it means (T59)
 
 Date: 2026-12-21. Desk research on `fix/audit-p0` at `c122001`: **nothing here was run on the i29**, and no driver code was changed.
+**Continued on 2026-12-22 by T80:** cause, fix and simulation in [§7](#7-cause-t80), not run on the i29 either.
 Defect: D2 in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). Captures: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §21, §22, §25.
 
 ## In short
 
-The firmware's continuous-interferer detection sends the driver an indication, gets no response it can count, and stops on purpose.
-**Where the response is lost or delayed is not known.** `wave600_wifi` turns this detection on and never sets its threshold.
-Next step: tests B to E below.
+**Cause found by reading (T80, 2026-12-22), not yet tried on the i29:** `wave600_wifi` gives the firmware a wrong "master VAP" for
+radio 0. The driver does answer each indication, but the firmware hands the answer to the other radio. Radio 0 then waits
+for ever, fills its queue of 32 and stops on purpose. Fix: patch
+[`0015`](../research/kernel-6.12/wave600-gen6b/0015-wave600-gen6b-master-vaps.patch). See [§7](#7-cause-t80). Sections 2 to 5 are T59's, kept as
+written the day before.
 
 ## 1. Decoding
 
@@ -84,3 +87,66 @@ not explain a lost response, which could also affect other messages. One quiet n
 
 - No raw log of the asserts is in the repository; only the excerpts in HW_FINDINGS were available.
 - The port's [issue 15](https://github.com/mordesku/openwrt-tp-link-ax50/issues/15) (`APP_FATAL` on the AX50) could not be opened.
+
+## 7. Cause (T80)
+
+Read on 2026-12-22 in the i29's exact firmware (6.1.1.72, `ap_ram_gen6b_wrx_600b_real_phy.bin`, SHA-256
+`b27988cf04b396bca66a68ccb17c9db35376b5fcf77a88627f3a088164cf9f9c`), extracted from Tenda's `US_i29V1.0in_V1.0.0.8(1975)`, with GNU objdump 2.43 for ARC.
+Offsets are file offsets. LM0 and LM1 are the lower processors of radio 0 (2.4 GHz) and radio 1 (5 GHz), UM is the upper one.
+
+**Test A is done:** the exact table decodes 34/2/244 as in §1. It also confirms `HwEventsApbTimeout` for 4/20/1031 and the assert of `Utils_Misc.c` for 33/5/137.
+
+### The path of one answer
+
+| Step | Where | What it does |
+|---|---|---|
+| 1 | LM0 `0xd6bb4` | `ProcessSamples` sends its message for the VAP held at `0x10cf0e`, then waits |
+| 2 | LM0 `0xd69bc` | That byte is copied at start from word 3 of the card configuration, in shared memory. LM1 takes word 4 |
+| 3 | UM `0x43ddc`, `0x5fed4` | Indication `0x3317`. VAP 0..15 becomes radio 1, VAP 16..31 becomes radio 0, VAP minus 16 |
+| 4 | Driver | Gives back the slot and the same radio and VAP. Correct |
+| 5 | UM `0x5fcb4`, `0x32a94` | Takes radio and VAP **from the descriptor** and makes the firmware's VAP again |
+| 6 | UM `0x43dfc`, `0x5a30c` | Sends "answer received" to LM1 if that VAP is below 16, to LM0 otherwise |
+| 7 | LM `0xd6b0c` | Tests nothing: ready again, or sends the next queued sample |
+
+So the content of the answer does not matter; the VAP decides who gets it.
+
+### What each driver writes
+
+| Card configuration | Word 3 (radio 0) | Word 4 (radio 1) | Source |
+|---|---|---|---|
+| Stock, on the i29 | 23 (its VAP 7) | 7 (its VAP 7) | [`dmesg_60s.txt`](raw/2026-12-14/dmesg_60s.txt) lines 669 to 671 and 712 to 717 |
+| `wave600_wifi` before `0015` | **0** | 0 | `wave600_fw_init_chi()`, which said "NOT verified against the stock driver" |
+| With `0015` | 16 (its VAP 0) | 0 (its VAP 0) | |
+
+With 0, LM0 asks in the name of a VAP of radio 1 and LM1 gets the answers. This explains the facts seen on the i29:
+**always core 0** (0 was right for radio 1 by luck), a **steady period** (no answer ever arrives, so the crash comes 33 samples after the first),
+and nothing with the detection off. 207.75 s / 33 gives one sample every 6.3 s; the period itself was not read in the code.
+
+Hypothesis 2 of §4 was the right one. The threshold is not the cause: it only changes how soon the queue fills.
+
+### Simulated
+
+The virtual machine of [`iwlwav/vm`](../research/kernel-6.12/iwlwav/vm) runs the real driver on a simulated chip, which now has this detection,
+**written from the reading above**. So it proves what the driver writes and answers, and that this is enough to cause the assert under these rules.
+It does not prove that the rules were read correctly: only the i29 can.
+
+| Driver (port + `0001` to `0013`) | Sample period | Result |
+|---|---|---|
+| without `0015` | 250 ms | **244/2/34 on core 0** about 9 s after each start, again after each recovery. Radio 0: 1 message, 0 answers. Radio 1: 33 messages, 34 answers |
+| with `0015` | 250 ms | No assert. Radio 0: 200 messages, 200 answers. Radio 1: 100 and 100 at the same check. Queues empty |
+| without `0015`, detection silent | none | No assert (control) |
+| with `0015`, full scenario of the CI | 1 s | Pass: four networks, clients, renames, restarts |
+
+The first three rows use a cut-down scenario (both radios up, 45 s). Its simulated client gets "no answer from 'Invites'", with `0015` and in the
+control without samples alike, so this is not linked to the detection; the full scenario has no such message.
+The mock scenarios of `wave600-gen6b/mock` pass with
+`0015` in their four configurations. The simulated detection stays on in the CI (`WAVE_INTERF_MS`, 1 s by default), so this fault cannot come back unseen.
+
+### Left open
+
+- **Not run on the i29.** Test: image or module with `0015`, detection **on** (`interferer_detect=1` or no parameter), both bands up. The crash used to come
+  about 208 s after the last one, and at 280 to 318 s of uptime. No 244/2/34 in 30 min confirms the fix; then leave it on overnight.
+- The same byte serves other messages of the lower processors, among them the radar indication `0x3318`. For the 5 GHz radio it was already right.
+  The other uses were not studied: watch for any change of behaviour on 2.4 GHz.
+- Word 1 also differs: the stock driver declares two PCIe links, ours one. Not touched here.
+- The other asserts (4/20/1031, 33/5/137, 71/?/2302) are separate defects.
