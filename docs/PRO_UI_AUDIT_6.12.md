@@ -2,7 +2,7 @@
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
 
-**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. **None of this has been tried on the i29 yet**: the router test is the [last section](#test-on-the-i29).
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). **No setting has been changed from the page on the i29 yet**: the test plan is the [last section](#test-on-the-i29).
 
 ## How to read the proof column
 
@@ -107,17 +107,27 @@ Two limits. Settings saved during the trial are written to flash like any other:
 
 Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E only on request.
 
-### While the image of PR #72 is on the router: nothing that reloads the Wi-Fi
+### Results on the i29
 
-A Wi-Fi firmware crash on that image leaves the house without Wi-Fi until a restart (defect of patch `0013`, reported 2026-12-22). Postponed until it is replaced:
+**2026-12-22, 07:15 UTC, reads only: 0 failures.** Installed image `c234dd0` (PR #78, which contains this branch's plugin: same md5 `f8d61704…`), 16 minutes after its restart. Tool: [`tools/hwtest/pro_ui_check.sh`](../tools/hwtest/pro_ui_check.sh), mode `read`, over SSH.
 
-- all of C, transmit power, RF scan, and a restart of `network` or `wpad`;
-- MAC filter, client limit and weak clients, the button's guest mode, the Wi-Fi schedule: these run `wifi reload` too;
-- everything under the 60 s guard, since its rollback reloads the Wi-Fi if nobody confirms in time: DNS, LAN port speed, band steering, HTTPS redirect, TLS certificate.
+| Shown by `/pro/` | Compared with | Result |
+|---|---|---|
+| CPU governor | `/sys/.../cpufreq` | equal: `userspace`; the page reports no profile chosen, 800 MHz, steps 150/600/800 (same values in `/sys`) |
+| Transmit power | `iw dev info` | equal: 20 dBm (2.4 GHz), 23 dBm (5 GHz) |
+| Address, gateway | `ip addr`, `ip route` | equal |
+| Speed of `lan0`, `lan1` | `/sys/class/net` | equal: 1000 Mb/s each |
+| Services: i29prod, i29-thermal, usteer, uhttpd, dropbear, cron | `/etc/init.d/X running` | equal; usteer is off, as shipped |
+| Capabilities: cpufreq, rate limit, WPA-Enterprise, client limit | `/sys`, `tc`, `hostapd -veap` | equal |
+| Ping, logs, kernel log, processes, firewall, roaming events, radio details, configuration diff, audit log | the method answers | all answer; content not compared |
 
-What remains: the rest of A, then kick and pause of a test phone, restart of `i29prod`, and the button's LED and "none" modes.
+- `getHealth` answers `steerd`, `ppa_lan` and `ppa_wan` true although usteer is off and there is no PPA: on 6.12 these mean "nothing wrong", and the page hides the PPA rows.
+- The time zone is `GMT0`, and the page shows it. LED and Wi-Fi schedules follow that clock, so one hour late in a French winter until a zone is chosen in System.
+- Not run: the `write` mode (part A below). It waits for the maintainer's agreement.
 
 ### A. No interruption
+
+`tools/hwtest/pro_ui_check.sh`, mode `write`, does the scriptable rows of this table in about 6 minutes and puts every setting back. Rehearsed in an OpenWrt 25.12 container without radio, LEDs or cron.
 
 | Control | Proof | Restore |
 |---|---|---|
