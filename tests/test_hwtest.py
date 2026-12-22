@@ -220,8 +220,11 @@ def nb_checks():
         check(near(b["cpu0"], 80) and near(b["cpu1"], 20) and b["cpu2"] == 0 and near(q["cpu0"], 60), "net_bench: load of each CPU")
         check(near(b["us0"], 20) and near(q["us0"], 15) and near(b["us"], 25), "net_bench: 20 us of cpu0 per frame, 15 with prefetch (%s, %s)" % (b["us0"], q["us0"]))
         check(b["rx_copy"] == 8000, "net_bench: cost of a stage weighted by the frames of each CPU (%s)" % b["rx_copy"])
-        check(near(b["drop"], 300) and near(b["no_buffer"], 40) and near(b["squeeze"], 50) and near(b["ring"], 70),
-              "net_bench: lost frames (%s, %s, %s, %s)" % (b["drop"], b["no_buffer"], b["squeeze"], b["ring"]))
+        # Counts, not rates: compare them with the time between the two readings, which a busy computer changes
+        secs = [float(x) for x in re.findall(r"^R case=base .*?sec=([\d.]+)", report, re.M)]
+        sec = sum(secs) / len(secs)
+        check(near(b["drop"], 300 * sec) and near(b["no_buffer"], 40 * sec) and near(b["squeeze"], 50 * sec) and near(b["ring"], 70 * sec),
+              "net_bench: lost frames (%s, %s, %s, %s in %.2f s)" % (b["drop"], b["no_buffer"], b["squeeze"], b["ring"], sec))
         check("WARNING" not in report and nb_state(root)[:4] == ["N", "Y", "0", "0"], "net_bench: switches back after the run")
     for args, code, text in ((["-h"], 0, "iperf3 -c"), (["-c", "base nonsense"], 1, "unknown case: nonsense"), (["-c", "base resend+wrong"], 1, "unknown case: wrong"), (["-t", "0"], 1, "start at 1"),
                              (["-r", "x"], 1, "take a number")):
