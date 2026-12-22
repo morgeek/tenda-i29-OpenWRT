@@ -125,14 +125,15 @@ sh tools/nas/i29-nas-pull.sh decrypt i29-config-20261219-101500.tar.gz.p7m i29-b
 TOTP, tokens): delete it once restored.
 
 Once `/pro/` answers, **confirm within 60 s, then restart the i29**: the restore only reloads the network, the
-firewall and the web server, the other settings are read at start-up. Without the confirmation, the main settings
+firewall, the web server and the Home Assistant link, the other settings are read at start-up. Without the confirmation, the main settings
 (network, Wi-Fi, firewall...) go back to what they were.
 
 ### What is saved
 
 One list, in `i29-cfgexport`, for the NAS and for "Download Backup":
 
-- all of `/etc/config`: network, Wi-Fi and its keys, firewall, MQTT, roaming, VLAN...;
+- all of `/etc/config`: network, Wi-Fi and its keys, firewall, roaming, VLAN... and the whole Home Assistant page (broker,
+  user, password, name, trackers, events, allowed commands, health alerts);
 - every `/etc/i29pro_*` file: 2FA, webhook, known and paused devices, QoS, uplink watch, client balancing, transmit power,
   processor profile... A setting added later is taken without a change;
 - the scheduled tasks, the extra Wi-Fi keys, the ACME account, the HTTPS certificate, `firewall.user`, `rc.local`;

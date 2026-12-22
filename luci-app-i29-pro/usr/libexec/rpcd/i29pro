@@ -612,7 +612,8 @@ end
 local RESTORE_SECRET_REL = {
 	["etc/dropbear/authorized_keys"] = true, ["etc/i29pro_metrics.token"] = true,
 	["etc/i29pro_webhook.url"] = true, ["etc/i29pro_totp.secret"] = true,
-	["etc/i29pro_fleet.json"] = true, ["etc/uhttpd.key"] = true
+	["etc/i29pro_fleet.json"] = true, ["etc/uhttpd.key"] = true,
+	["etc/config/i29mqtt"] = true -- password of the broker
 }
 
 -- File mode (nixio decimal-octal notation) for a restored file: secrets are always
@@ -4597,7 +4598,8 @@ local methods = {
 				return { ok = false, error = err_w }
 			end
 			fs.remove("/tmp/i29_slow.json")
-			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload) >/dev/null 2>&1 </dev/null &")
+			os.execute("(sleep 1; PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/network reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd reload; "
+				.. "[ -x /etc/init.d/i29-mqttd ] && { /etc/init.d/i29-mqttd enable; /etc/init.d/i29-mqttd restart; }) >/dev/null 2>&1 </dev/null &")
 			return { ok = true, entries = copied, guard_armed = true }
 		end
 	},

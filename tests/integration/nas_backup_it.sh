@@ -57,6 +57,13 @@ printf "config interface 'lan'\n\toption ipaddr '192.0.2.7'\n" > /etc/config/net
 printf "config wifi-iface 'one'\n\toption key 'SECRET-PSK-123'\n" > /etc/config/wireless
 head -c 60000 /dev/urandom | base64 > /etc/config/large
 
+# The Home Assistant page, saved through /pro/ itself; the service is a stand-in that notes its calls
+printf '#!/bin/sh\necho "$1" >> /tmp/mqttd.calls\n' > /etc/init.d/i29-mqttd; chmod +x /etc/init.d/i29-mqttd
+R=$(pro setMqtt '{"enabled":true,"host":"192.0.2.30","port":8883,"username":"i29","password":"BROKER-PW-1","name":"i29 hall","interval_fast":45,"trackers":"allowlist","allow":"aa:bb:cc:00:11:22","events":{"client_join":false},"commands":{"reboot":true,"led":false},"health":{"enabled":true,"weak_rssi":-72,"reconnect_limit":4}}')
+echo "$R" | grep -q '"ok":true' && ok "Home Assistant page filled in" || ko "setMqtt: $R"
+mqtt() { pro getMqtt '{}' | lua -e 'local c=require"luci.jsonc".parse(io.read("*a")).config; local t={}; local function w(k,v) if type(v)=="table" then for a,b in pairs(v) do w(k.."."..a,b) end else t[#t+1]=k.."="..tostring(v) end end; w("c",c); table.sort(t); print(table.concat(t,"\n"))'; }
+mqtt > /tmp/mqtt.before
+
 echo "=== NAS: keys, certificate, configuration"
 N=/tmp/nas; mkdir -p $N; cd $N || exit 1
 ssh-keygen -q -t ed25519 -N '' -C i29-nas-backup -f nas
@@ -174,10 +181,16 @@ sums > before
 rm -rf /etc/config /etc/i29* /etc/hostapd.psk.* /etc/dropbear /etc/crontabs /etc/firewall.user /etc/sysctl.d /etc/hotplug.d/net /etc/uhttpd.* /etc/rc.local
 cp -a /tmp/fresh/. /etc/ 2>/dev/null	# hosts and resolv.conf belong to the container
 mkdir -p /etc/dropbear; newkey	# as a first start does
+rm -f /tmp/mqttd.calls
 printf '{"b64":"%s"}' "$(base64 last.tgz | tr -d '\n')" > restore.json
 R=$(lua /usr/libexec/rpcd/i29pro call restoreBackup < restore.json 2>&1)
 echo "$R" | grep -q '"ok":true' && ok "restoreBackup takes the decrypted archive" || ko "restoreBackup: $(echo "$R" | cut -c1-300)"
-sums > after
+sums > after; sleep 3
+mqtt > /tmp/mqtt.after
+grep -q 'c.host=192.0.2.30' /tmp/mqtt.after && grep -q 'c.commands.reboot=true' /tmp/mqtt.after && grep -q 'c.has_password=true' /tmp/mqtt.after && cmp -s /tmp/mqtt.before /tmp/mqtt.after \
+	&& ok "Home Assistant page as before ($(wc -l < /tmp/mqtt.after) values)" || ko "Home Assistant page: $(diff /tmp/mqtt.before /tmp/mqtt.after | head -8)"
+[ "$(uci get i29mqtt.main.password) $(stat -c %a /etc/config/i29mqtt)" = "BROKER-PW-1 600" ] && ok "the password of the broker is back, and private" || ko "broker password or mode $(stat -c %a /etc/config/i29mqtt)"
+[ "$(tr '\n' ' ' < /tmp/mqttd.calls)" = "enable restart " ] && ok "the Home Assistant link is started again" || ko "service: $(cat /tmp/mqttd.calls)"
 if D=$(diff before after); then ok "$(wc -l < after) files, identical"; else ko "different after the restore:"; echo "$D" | head -10; fi
 [ "$(stat -c %a /etc/i29pro_totp.secret)" = 600 ] && ok "the 2FA secret is private" || ko "mode of the 2FA secret: $(stat -c %a /etc/i29pro_totp.secret)"
 [ "$(stat -c %a $HOSTKEY /etc/uhttpd.key | tr '\n' ' ')" = "600 600 " ] && ok "the SSH and HTTPS keys are private" || ko "modes: $(stat -c %a $HOSTKEY /etc/uhttpd.key)"
