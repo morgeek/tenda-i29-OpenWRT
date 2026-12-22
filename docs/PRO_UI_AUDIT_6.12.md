@@ -107,19 +107,28 @@ Two limits. Settings saved during the trial are written to flash like any other:
 
 Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E only on request.
 
+### While the image of PR #72 is on the router: nothing that reloads the Wi-Fi
+
+A Wi-Fi firmware crash on that image leaves the house without Wi-Fi until a restart (defect of patch `0013`, reported 2026-12-22). Postponed until it is replaced:
+
+- all of C, transmit power, RF scan, and a restart of `network` or `wpad`;
+- MAC filter, client limit and weak clients, the button's guest mode, the Wi-Fi schedule: these run `wifi reload` too;
+- everything under the 60 s guard, since its rollback reloads the Wi-Fi if nobody confirms in time: DNS, LAN port speed, band steering, HTTPS redirect, TLS certificate.
+
+What remains: the rest of A, then kick and pause of a test phone, restart of `i29prod`, and the button's LED and "none" modes.
+
 ### A. No interruption
 
 | Control | Proof | Restore |
 |---|---|---|
 | CPU profile: eco, performance | `cat /sys/devices/system/cpu/cpu0/cpufreq/{scaling_governor,scaling_min_freq,scaling_cur_freq}` idle, then under `iperf3`; timed `sha256sum` of a fixed file for the real speed | delete `/etc/i29pro_cpu.profile`, `/etc/init.d/i29-cpufreq restart` |
 | LEDs, locate, schedule | Look at the front | saved mode |
-| Transmit power limit | `iw dev phy1-ap0 info`, and the signal seen by a client | saved values |
 | Rate limit, 5 GHz at 50 Mb/s | `tc -s qdisc show dev phy1-ap0` counts bytes **and** `iperf3 -R` from a client falls to 50 | off |
 | Storm limit | `nft list table bridge i29_storm` | off |
 | Connection watch on an unused address | Alert after two minutes, `logread -e i29-health`; then `192.168.1.1` clears it | off |
 | Automatic sign-out at 60 s | The page signs out | 0 |
-| DNS, NTP, time zone, syslog | `cat /tmp/resolv.conf.d/*`, `date`, `logread` | saved values |
-| Diagnostics, scan, logs, processes, connections, interfaces, services list | Compare with the command over SSH | none |
+| NTP, time zone, syslog | `date`, `logread` | saved values |
+| Diagnostics, logs, processes, connections, interfaces, services list | Compare with the command over SSH | none |
 | Crontab, metrics token, webhook, backup, diff, audit log | File, `curl`, received message, archive listed with `tar t` | saved values |
 
 ### B. Cuts one client or a few seconds: announce first
@@ -128,6 +137,9 @@ Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E on
 |---|---|---|
 | Kick, pause, MAC filter, on a test phone | The phone loses the network; `nft list ruleset`, `hostapd_cli` | resume, filter off |
 | Paused client after `wifi reload` | Still blocked | resume |
+| Transmit power limit | `iw dev phy1-ap0 info`, and the signal seen by a client | saved values |
+| DNS (confirm the guard at once) | `cat /tmp/resolv.conf.d/*` | saved value |
+| RF scan | List against `iw dev phy1-ap0 scan dump` | none |
 | Weak clients, threshold above the test phone's signal | `logread -e i29-health` names it | off |
 | Port speed, LAN1 at 100 | `cat /sys/class/net/lan1/speed` | auto |
 | Service restart (`i29prod`) | New PID | none |
