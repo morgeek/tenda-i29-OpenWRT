@@ -1,6 +1,6 @@
 # WAV600 gen6 vs gen6b (chip B0): study for the community `wave600_wifi` driver
 
-> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009, then 0001-0014 (2026-12-22). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Date: 2026-12-14. Status when written: desk research, nothing built or run on hardware (plan A has run on the i29 since 2026-12-20).
 

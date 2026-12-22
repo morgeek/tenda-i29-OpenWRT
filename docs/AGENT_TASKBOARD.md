@@ -4,20 +4,19 @@ This board is the queue for agent-sized tasks. Read [`AGENTS.md`](../AGENTS.md) 
 
 ## Ultimate project objective
 
-The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration through the PAE. Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
+The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration (by the address table of the switch: the PAE only takes routed traffic, and the i29 is a bridge). Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
 
 - **Lead agent** owns integration on `fix/audit-p0`, CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board. Only the maintainer merges to `main`.
 - **External agents** work only on their own `agent/*` branches based on `fix/audit-p0` and hand work back through draft PRs.
 
 ---
 
-## Urgent, 2026-12-22: do not install trial images 8 and 9 (#86, #87)
+## Urgent, 2026-12-22: never install trial images 8, 9 and 10 (#86, #87, #88)
 
-They hold patch `0015`, **withdrawn**: with one SSID per band, the first Wi-Fi client would stop the firmware (2302/0/71). Added at the maintainer's request.
-
-- **Use instead:** `0019-wave600-gen6b-hidden-master-vap.patch`, branch `agent/T80-interferer-master-vap`. One fix for the asserts 244/2/34, 2302/0/71 and 137/5/33.
-- **Next trial image:** remove `0015`, add `0019`. It applies with `0014` and `0018`; that set was not built. Take `iwlwav/vm/wave600b.c` from the same branch: the simulated chip that passed `0015` lacked the rule it breaks.
-- **Proof so far:** read in the firmware and simulated, nothing on the i29. The router test is in [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md#10-left-open) §10; it needs the detection on.
+- **8 and 9** hold patch `0015`, **withdrawn**: with one SSID per band, the first Wi-Fi client would stop the firmware (2302/0/71).
+- **10** holds `0019` without `0020`: the firmware would stop each time a band goes down completely, 1138/2/9 (`docs/WIFI_VAP_RULES_REVIEW_0019.md`).
+- **Image 11 (#93, `d3a1ee2`) is on the i29 since 2026-12-22, 13:30:** `0019` **with** `0020`, one fix for the asserts 244/2/34, 2302/0/71 and 137/5/33.
+- **Result so far:** no assert in 2 h 56 with the interferer detection on (without them: at 315 s, then every 208 s), nor in seven Wi-Fi restarts ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). **Left:** a night, detection on.
 
 ## Start here (lead, 2026-12-21)
 
@@ -27,7 +26,43 @@ They hold patch `0015`, **withdrawn**: with one SSID per band, the first Wi-Fi c
 
 The Open tasks table lists only unfinished agent-sized work. Tasks that require the physical router are marked; external agents do not assume hardware access. The Closed table below keeps short outcome notes; completed task briefs and older queue rows are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
 
-Historical handoffs are indexed in [`history/README.md`](history/README.md).
+Historical handoffs are indexed in [`history/README.md`](history/README.md). Work that needs no router: [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md).
+
+### Branches that wait for a review or for the router (2026-12-22)
+
+These results are in git but not in `fix/audit-p0`. Read the branch before you start something similar. Nothing in this table has run on the i29, except where it says so.
+**The list of all open work, with priorities, is [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left).**
+T71, T83, T95, T96, T98 to T101, T103 and T105 have no pull request yet (no GitHub login on the machine that wrote them): the branches are complete all the same, but the CI has never run on them.
+**T71 and T95 to T101 follow one another: `agent/T101-follow-the-bridge` holds them all.** Take that one for a test image, at `ac20a1f` or later: its last commit fixes `0009`.
+
+| Branch | What it holds | Proof | What the router must tell |
+|---|---|---|---|
+| `agent/T80-interferer-master-vap` | One cause for the asserts 244/2/34, 2302/0/71 and 137/5/33: no hidden master VAP. Patch `0019`; the reasoning in `WIFI_APP_FATAL_ANALYSIS.md` §7-10 | Read in the firmware, two simulators; **on the i29** with the next one | See the next one |
+| `agent/T90-hidden-vap-order` (#92) | `0020`: the order in which the firmware accepts the requests of a VAP, which `0019` broke | Same; reviewed by another agent; **on the i29 (image 11): 2 h 56 and seven Wi-Fi restarts without an assert** | A night, detection on |
+| `agent/T87-recovery-vs-reload` | `0018`: a recovery and a Wi-Fi reload no longer cross | Fake firmware | Whether it prevents D11 |
+| `agent/T71-hw-offload` | Forwarding without the processor: why the PAE cannot, the road of Tenda's system (`HW_BRIDGE_OFFLOAD_6.12.md`), a bench switch `right_fdb`, the flowtable bug fixed | Vendor's GPL source read, simulated | Do `lan0` and `lan1` exchange frames without the CPU? |
+| `agent/T95-hardware-max`, then `agent/T96-queues-and-bench` | `HARDWARE_MAX_6.12.md`: where the time of `cpu0` goes, lighter copies, checksums by the switch, limit and losses of the output queues. Seven patches, off by default. `net_bench.sh` tries each switch in one pass | Whole driver simulated under KASAN, compiled for the i29 | Losses towards LAN1: none (measured, §30.1). Left: the losses towards the Wi-Fi, readable **today** (it only reads); then one pass of the script |
+| `agent/T98-frame-cost` (on top of T96) | What one forwarded frame costs the processor, function by function (`research/kernel-6.12/datapath/profile`), and an optional patch that compiles this path for speed (-10 % of time, 19 KB) | Simulated: real driver, DSA and bridge, caches of the i29's size | GRO off, on the installed image, **after the stability trial** (it cuts the cables for some seconds): is `cpu0` less busy? |
+| `agent/T99-no-copy` (on top of T98) | Frames that only cross the i29, cable or Wi-Fi, are no longer copied: `short_path`, three levels, off by default. In simulation 57 % less CPU time per frame. **Its patch `0012` changes seven lines of the Wi-Fi driver** (`wave600_dma.c`, `wave600_vif.c`) | Real driver, bridge and DSA simulated, frames compared one by one, caches watched; fake Wi-Fi firmware; 13 bugs put in on purpose are found | Does the hardware take back a buffer it has filled itself? Level by level: `HARDWARE_MAX_6.12.md`, step 2 of the test |
+| `agent/T100-spread-reception` (on top of T99) | `cpu0` no longer does all the work: `rx_spread` gives each connection to one processor, off by default. In simulation `cpu0` keeps about 2,000 cycles per frame instead of up to 42,000 | Real driver on 2 and 4 processors under KASAN and KCSAN, no frame lost or overtaken during 217 changes of the setting; 13 bugs put in on purpose are found | Is `cpu0` freed, and is the total rate higher with several connections? Step 3 of the test |
+| `agent/T101-follow-the-bridge` (on top of T100) | The automatic hardware bridge: `right_auto`, off at each start. The driver writes into the switch the addresses that the software bridge learns on `lan0` and `lan1`, and steps aside by itself (guest network, rules, VLAN, limits) | Real switch driver in front of the real bridge of Linux 6.12.112, real `ip`, `bridge` and `tc` commands; the switch itself is simulated | First `right_fdb`: does the switch forward at all? Then `right_auto` for a night |
+| `agent/T83-nas-real-ssh` | NAS backup that holds every setting, Home Assistant included; restore | The real programs of both sides, in containers | A fetch from the i29, then a restore |
+| `agent/T103-web-server-hole` | The packages of OpenWrt 25.12.7 (17, `uhttpd` alone in the first commit): security fixes | Read; applies on the port | Build, then the next image |
+| `agent/T105-upgrade-keeps-choices` | An upgrade keeps the band steering and DHCP server choices | Integration test | One upgrade |
+| `agent/T85-mqttd-identity-and-removal` (#79) | D9 and D10 of `i29-mqttd` | Container; **both on the i29** ([§30](HW_FINDINGS_2026-12-20.md#302-points-closed-without-a-wi-fi-cut-1525-to-1535-local-same-start-as-301-uptime-about-1-h-10)) | — |
+| `agent/T69-pro-ui-audit` (#74) | `/pro/` audited on 6.12, control by control | Partly on the i29 (its page says which) | See its page |
+
+**Found while reading, useful to others:**
+
+- **The output queues of the switch are short.** Every frame sent by the processor may wait in a queue of 32 buffers, and both Wi-Fi bands share one queue. Above that the frame is lost, and no Linux counter
+  shows it. **Measured on the i29: no loss towards LAN1** at 263-309 Mb/s ([§30.1](HW_FINDINGS_2026-12-20.md#301-frames-lost-in-the-output-queues-towards-lan1-none-seen)), so this does not limit the cables. Towards the Wi-Fi nobody has read it: `HARDWARE_MAX_6.12.md`, "Output queues", on the T101 branch.
+- **`flow_offloading_hw` will not speed up this router**, even with its bug fixed: the PAE takes routed traffic only.
+- **A simulator only knows the rules someone put in it.** `0015`, then `0019`, passed both simulators and would have stopped the real firmware. For each new request, read first in which state the firmware accepts it
+  ([table](WIFI_VAP_RULES_REVIEW_0019.md#the-firmwares-rules)), then teach the simulator.
+- **One frame costs the processor 33 µs at 360 Mb/s** (calculated). In simulation the two copies are 41 % of it, and GRO with its checksum pass 15 %, for nothing on an access point.
+  Turning GRO off needs no new image, but cuts the cables for some seconds: `HARDWARE_MAX_6.12.md`, "GRO off", on the T101 branch. T99 removes the two copies.
+
+**Order proposed for the router**, one change at a time: (1) the night on the installed image, for the asserts. **Nothing that restarts, reloads or cuts the network before 2026-12-23, about 08:15 (Paris).** The output queue of the Wi-Fi can be read meanwhile, during a large download on a phone; (2) GRO off, on the installed image; (3) on an image of the T101 branch, `net_bench.sh`, `short_path` level by level, then `rx_spread`; (4) the `right_fdb` test between the two sockets; (5) `right_auto`, only if (4) succeeds.
 
 ## 1. Rules of Engagement (mandatory)
 
@@ -88,15 +123,15 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-21. Only unfinished tasks appear here; completed rows are in the archive linked above.
+Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-22. Only unfinished tasks appear here; completed rows are in the archive linked above.
 
 | ID | Title | Area | Size | Status |
 |---|---|---|---|---|
-| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **fixed in code; mock CI green** (lead, 2026-12-21): patch `0010`, group flag in DirectConnect's DW0 as the vendor driver; Wave600 mock run #17 passes. **Verification on the router** 🔌 with the next image ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
+| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **works on the router** since 2026-12-22 (patch `0012`: ARP on both bands, mDNS). Left 🔌: SSDP, a printed page, DHCP renewal ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
 | T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
-| T57 | Verify multiple SSIDs and the client limit per radio on the i29; PAE offload remains blocked by the Wi-Fi flow-setup bug | device | L | **open / blocked**: multi-SSID and the 32-versus-127 station limit need hardware validation; PAE stays disabled until the flow bug is fixed ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md), [`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
+| T57 | Verify multiple SSIDs and the client limit per radio on the i29 | device | L | **open**: multi-SSID and the 32-versus-127 station limit need hardware validation ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)). Hardware acceleration is T71, see the branches above ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
 | T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
-| T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **fix in code, router test left** 🔌: `0019` on `agent/T80-interferer-master-vap` (T80), `0015` withdrawn; test in [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md#10-left-open) §10 |
+| T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **on the router, a night left** 🔌: `0019` (`agent/T80-interferer-master-vap`) **with** `0020` (`agent/T90-hidden-vap-order`), image `d3a1ee2`: no assert in 2 h 56; `0015` withdrawn |
 | T60 | Fix and verify safe country/channel/width/DFS/CSA handling on Wave600 | 6.12 driver | L | **open**; country changes while AP is active can assert the firmware; reproduce in mock/VM before hardware work ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
 | T61 | Reconcile and validate Wi-Fi controls in `/pro/` on 6.12 (WMM, radio tuning, QoS, RADIUS, bridge-mode scope) | `/pro/` | L | **open**; separate controls present in code from real-radio behavior ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
 | T62 | Validate 802.11k/v steering on the real FullMAC driver; assess 802.11r separately | Wi-Fi features | L | **open**; current steering proof is a VM with simulated radios ([`STEERING_6.12.md`](STEERING_6.12.md), [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |

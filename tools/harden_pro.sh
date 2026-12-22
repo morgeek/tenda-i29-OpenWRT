@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # Idempotent network, kernel, cron, and service hardening for i29 Pro (Tenda i29 V1.0).
 # Safe over SSH: uses `-m conntrack --ctstate NEW` so active sessions are never dropped,
 # and keeps Dropbear password auth ON unless --ssh-key-only is passed with valid keys.

@@ -83,7 +83,7 @@ Expected: `Check passed. Nothing was written.` Anything else is a finding to sen
 refuse this router as it is, and why. The two files take about the size of the image in RAM: below 20 MiB of `free`
 memory afterwards, remove them and restart before going on.
 Already run on virtual machines with Tenda's own system and layout (`antibrick/test_install_tenda_vm.py`,
-`test_install_vm.py`, both in CI); never on the i29.
+`test_install_vm.py`, both in CI); not on the i29 when this was written, where `i29-install` ran on 2026-12-20.
 
 ### Test 6: switch reference (N7)
 
@@ -180,7 +180,7 @@ and put it back, Tenda's system starts as usual.
 
 - [Bench §4.5](history/BENCH_TESTS_2026-12-19.md#45-power-on-with-the-whole-file-but-not-its-last-piece-part-e) (`rehearse`): it
   sends the whole firmware into U-Boot's memory. The emulator says U-Boot writes nothing without the last piece, but if the
-  real U-Boot did otherwise, a restart would not repair it. Only once the serial console works.
+  real U-Boot did otherwise, a restart would not repair it. Only once the serial console works. (Done on 2026-12-18 with the maintainer, nothing was written: [results](BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1).)
 - Starting Linux 6.12: without the serial console, there is no way. Tenda's kernel has no `kexec`
   ([2026-12-16](history/LIVE_READONLY_2026-12-16.md)).
 

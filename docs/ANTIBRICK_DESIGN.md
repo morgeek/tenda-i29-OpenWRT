@@ -83,7 +83,7 @@ python3 install/make_image.py guard.img rescue.img main-sysupgrade.bin i29-full.
 /tmp/i29-install write /tmp/i29-full.img <SHA-256> ERASE    # installs, then restarts
 ```
 
-**Not before gate G2 holds, a complete backup of the flash is off the router, and the rescue system has been started from RAM on this board.** Until then only `check` may run on the router.
+**On another i29, not before the conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) hold** (backup off the router, way back done once, rescue system started from RAM on that board). Until then only `check` may run on the router. On the bench i29 the installation ran on 2026-12-20, with 9 of the 13 conditions met.
 
 ## Who can log in to the rescue system
 
@@ -124,8 +124,8 @@ driver under the guard, and the button.
 
 ## Limits
 
-- **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. Gate G2 stays in force: SPI clip backup or live handshake first.
-- **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **Tested against a model of the registers, not on the chip.** A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s.
+- **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. The conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) apply to each new board.
+- **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **On the chip, seen when user space stops feeding it** (reset after 35 s: 30 s of patience, then the hardware, 2026-12-20); a kernel frozen by itself was only tested against a model of the registers. A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
 - **Button:** hold it from power-on until the LED turns red, about 12 s (U-Boot waits 10 s before it starts the guard). **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** [procedure](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten). It also removes the guard. Neither U-Boot nor the Tenda

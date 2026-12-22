@@ -1,4 +1,5 @@
 #!/bin/sh
+# Tenda's 4.9 system only, legacy since 2026-12-21: the Linux 6.12 image does not use this script.
 # Safely inspect or remove classic LuCI from /overlay while preserving every
 # runtime dependency required by /pro/ (lua, liblua, nixio, rpcd, uhttpd, libubus).
 #
