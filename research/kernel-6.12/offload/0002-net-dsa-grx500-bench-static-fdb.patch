@@ -1,0 +1,308 @@
+net: dsa: grx500: bench switch for forwarding between lan0 and lan1
+
+lan0 is on the right switch (GSWIP-R), lan1 on the left one. The frames of both pass through GSWIP-R, which knows no
+address and sends everything to the CPU: the software bridge forwards each frame.
+
+The vendor's system writes the addresses of the bridge into the MAC table of GSWIP-R, and the frames then leave without
+the CPU. Before writing code that follows the software bridge, one must know if this works with the port's tables. So
+add a file, empty at start, where a tester writes an address by hand:
+
+  f=$(ls /sys/bus/platform/drivers/grx500-dsa/*/right_fdb)
+  echo "<MAC of the PC on lan1> lan1" > $f
+  echo clear > $f
+
+At most 8 entries, all removed 10 minutes after the last one was written, when the link of their port goes down, and by
+"clear". Refused: an address of the router, a port outside a bridge, wired ports in different bridges, VLAN filtering.
+
+Every port and every Wi-Fi network share FID 0 in GSWIP-R: while an entry exists, a frame from any SSID to that address
+goes straight to the port, past nftables and the isolation of a guest network. For the bench only.
+
+The layout of a table entry is the one of the vendor's GPL switch driver (gsw_flow_core.c, GSW_MAC_TABLE_ENTRY_ADD).
+
+Tested: research/kernel-6.12/offload/test (QEMU, KASAN: what is written to the table and when it is removed, not the
+forwarding), compiled for MIPS against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+@@ -6,6 +6,7 @@
+ #include <linux/bitfield.h>
+ #include <linux/errno.h>
+ #include <linux/ethtool.h>
++#include <linux/etherdevice.h>
+ #include <linux/grx500-gswip.h>
+ #include <linux/if_bridge.h>
+ #include <linux/mdio.h>
+@@ -15,6 +16,9 @@
+ #include <linux/phy.h>
+ #include <linux/phylink.h>
+ #include <linux/platform_device.h>
++#include <linux/rtnetlink.h>
++#include <linux/sysfs.h>
++#include <linux/workqueue.h>
+ #include <net/dsa.h>
+ 
+ #define GRX500_DSA_NUM_PORTS		6
+@@ -25,6 +29,9 @@
+ #define GRX500_DSA_MAC_FID_MASK		GENMASK(5, 0)
+ #define GRX500_DSA_MAC_PORT_MASK	GENMASK(7, 4)
+ #define GRX500_DSA_MAC_STATIC		BIT(0)
++#define GRX500_DSA_MAC_VALID		BIT(1)
++#define GRX500_DSA_RFDB_MAX		8
++#define GRX500_DSA_RFDB_SECS		600
+ 
+ struct grx500_dsa_port_cfg {
+ 	u8 switch_id;
+@@ -61,6 +68,12 @@ struct grx500_dsa_vlan {
+ 	u16 untag_mask;
+ };
+ 
++/* One hand-written address of the GSWIP-R MAC table; port 0 means free */
++struct grx500_dsa_rfdb {
++	u8 addr[ETH_ALEN];
++	u8 port;
++};
++
+ struct grx500_dsa {
+ 	struct dsa_switch ds;
+ 	struct device *dev;
+@@ -68,8 +81,190 @@ struct grx500_dsa {
+ 	u16 br_port_mask;
+ 	bool vlan_filtering;
+ 	struct grx500_dsa_vlan vlans[GRX500_DSA_MAX_VLANS];
++	struct mutex rfdb_lock; /* rfdb and its entries in the switch */
++	struct grx500_dsa_rfdb rfdb[GRX500_DSA_RFDB_MAX];
++	struct delayed_work rfdb_expire;
+ };
+ 
++/*
++ * GSWIP-R sees the frames of every port: its own (port 15, DSA port 1), and
++ * those of GSWIP-L, which arrive by DMA. It learns nothing and sends what it
++ * does not know to the CPU. An address written in its MAC table leaves by the
++ * given port without the CPU, as the vendor's bridge acceleration does.
++ *
++ * All ports share FID 0 here, so an entry is also hit by the frames of every
++ * Wi-Fi network: this is a bench tool, written by hand, never by the system.
++ */
++static int grx500_dsa_rfdb_write(struct grx500_dsa *priv, const u8 *addr,
++				 u8 port, bool add)
++{
++	struct grx500_gswip_pce_entry mac = {
++		.table = GRX500_PCE_TBL_MAC_BRIDGE,
++		.key_mode = true,
++		.key = {
++			addr[5] | (addr[4] << 8),
++			addr[3] | (addr[2] << 8),
++			addr[1] | (addr[0] << 8),
++		},
++		.val = {
++			/* rmon_port is the port number inside GSWIP-R */
++			add ? BIT(grx500_dsa_ports[port].rmon_port) : 0,
++			GRX500_DSA_MAC_STATIC | GRX500_DSA_MAC_VALID,
++		},
++		.valid = add,
++	};
++
++	return grx500_gswip_pce_write(priv->gswip[1], true, &mac);
++}
++
++/* Removes the entries towards @port, or all of them if @port is 0 */
++static int grx500_dsa_rfdb_flush(struct grx500_dsa *priv, int port)
++{
++	int i, err, ret = 0;
++
++	mutex_lock(&priv->rfdb_lock);
++	for (i = 0; i < GRX500_DSA_RFDB_MAX; i++) {
++		struct grx500_dsa_rfdb *e = &priv->rfdb[i];
++
++		if (!e->port || (port && e->port != port))
++			continue;
++		err = grx500_dsa_rfdb_write(priv, e->addr, e->port, false);
++		if (err) {
++			dev_err(priv->dev, "right_fdb: %pM not removed: %d\n",
++				e->addr, err);
++			ret = err;
++			continue;
++		}
++		e->port = 0;
++	}
++	mutex_unlock(&priv->rfdb_lock);
++	return ret;
++}
++
++static void grx500_dsa_rfdb_expire(struct work_struct *work)
++{
++	struct grx500_dsa *priv = container_of(to_delayed_work(work),
++					       struct grx500_dsa, rfdb_expire);
++
++	/* The switch did not answer: try again rather than leave an entry */
++	if (grx500_dsa_rfdb_flush(priv, 0))
++		schedule_delayed_work(&priv->rfdb_expire, HZ);
++}
++
++/*
++ * The port called @name, if hardware forwarding to it can only do what the
++ * software bridge would: every wired port that is up in the same bridge, no
++ * VLAN filtering, and not an address of the router itself.
++ */
++static int grx500_dsa_rfdb_port(struct grx500_dsa *priv, const char *name,
++				const u8 *addr)
++{
++	struct net_device *br = NULL, *master;
++	struct dsa_port *dp;
++	int port = -ENODEV;
++
++	ASSERT_RTNL();
++
++	dsa_switch_for_each_user_port(dp, &priv->ds) {
++		if (!strcmp(dp->user->name, name)) {
++			port = dp->index;
++			br = netdev_master_upper_dev_get(dp->user);
++		}
++	}
++	if (port < 0)
++		return port;
++	if (!br || !netif_is_bridge_master(br) || br_vlan_enabled(br) ||
++	    ether_addr_equal(br->dev_addr, addr))
++		return -EINVAL;
++
++	dsa_switch_for_each_user_port(dp, &priv->ds) {
++		master = netdev_master_upper_dev_get(dp->user);
++		if (ether_addr_equal(dp->user->dev_addr, addr) ||
++		    (netif_running(dp->user) && master != br))
++			return -EINVAL;
++	}
++	return port;
++}
++
++static int grx500_dsa_rfdb_add(struct grx500_dsa *priv, const u8 *addr,
++			       u8 port)
++{
++	struct grx500_dsa_rfdb *e, *slot = NULL;
++	int i, ret = -ENOSPC;
++
++	mutex_lock(&priv->rfdb_lock);
++	for (i = 0; i < GRX500_DSA_RFDB_MAX; i++) {
++		e = &priv->rfdb[i];
++		if (e->port && ether_addr_equal(e->addr, addr)) {
++			slot = e;
++			break;
++		}
++		if (!e->port && !slot)
++			slot = e;
++	}
++	if (slot) {
++		ret = grx500_dsa_rfdb_write(priv, addr, port, true);
++		if (!ret) {
++			ether_addr_copy(slot->addr, addr);
++			slot->port = port;
++			mod_delayed_work(system_wq, &priv->rfdb_expire,
++					 GRX500_DSA_RFDB_SECS * HZ);
++		}
++	}
++	mutex_unlock(&priv->rfdb_lock);
++	return ret;
++}
++
++static ssize_t right_fdb_show(struct device *dev,
++			      struct device_attribute *attr, char *buf)
++{
++	struct grx500_dsa *priv = dev_get_drvdata(dev);
++	int i, len = 0;
++
++	mutex_lock(&priv->rfdb_lock);
++	for (i = 0; i < GRX500_DSA_RFDB_MAX; i++)
++		if (priv->rfdb[i].port)
++			len += sysfs_emit_at(buf, len, "%pM port %u\n",
++					     priv->rfdb[i].addr,
++					     priv->rfdb[i].port);
++	mutex_unlock(&priv->rfdb_lock);
++	return len;
++}
++
++/* "<address> <interface>" adds an entry, "clear" removes them all */
++static ssize_t right_fdb_store(struct device *dev,
++			       struct device_attribute *attr,
++			       const char *buf, size_t count)
++{
++	struct grx500_dsa *priv = dev_get_drvdata(dev);
++	char name[IFNAMSIZ];
++	u8 addr[ETH_ALEN];
++	int ret;
++
++	if (sysfs_streq(buf, "clear")) {
++		ret = grx500_dsa_rfdb_flush(priv, 0);
++		return ret ? ret : count;
++	}
++
++	if (!mac_pton(buf, addr) || !is_valid_ether_addr(addr) ||
++	    sscanf(buf + 3 * ETH_ALEN - 1, " %15s", name) != 1)
++		return -EINVAL;
++
++	rtnl_lock();
++	ret = grx500_dsa_rfdb_port(priv, name, addr);
++	if (ret > 0)
++		ret = grx500_dsa_rfdb_add(priv, addr, ret);
++	rtnl_unlock();
++	return ret ? ret : count;
++}
++static DEVICE_ATTR_RW(right_fdb);
++
++static struct attribute *grx500_dsa_attrs[] = {
++	&dev_attr_right_fdb.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(grx500_dsa);
++
+ static void grx500_dsa_release_buses(void *data)
+ {
+ 	struct grx500_dsa *priv = data;
+@@ -226,6 +421,7 @@ static void grx500_dsa_phylink_mac_link_down(struct dsa_switch *ds, int port,
+ 	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
+ 				  cfg->switch_id, cfg->switch_port,
+ 				  SPEED_UNKNOWN, DUPLEX_UNKNOWN, 0);
++	grx500_dsa_rfdb_flush(priv, port);
+ }
+ 
+ static int grx500_dsa_port_max_mtu(struct dsa_switch *ds, int port)
+@@ -643,6 +839,8 @@ static int grx500_dsa_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	priv->dev = &pdev->dev;
++	mutex_init(&priv->rfdb_lock);
++	INIT_DELAYED_WORK(&priv->rfdb_expire, grx500_dsa_rfdb_expire);
+ 	ret = grx500_dsa_find_buses(pdev, priv);
+ 	if (ret)
+ 		return ret;
+@@ -667,16 +865,22 @@ static void grx500_dsa_remove(struct platform_device *pdev)
+ {
+ 	struct grx500_dsa *priv = platform_get_drvdata(pdev);
+ 
+-	if (priv)
++	if (priv) {
++		cancel_delayed_work_sync(&priv->rfdb_expire);
++		grx500_dsa_rfdb_flush(priv, 0);
+ 		dsa_unregister_switch(&priv->ds);
++	}
+ }
+ 
+ static void grx500_dsa_shutdown(struct platform_device *pdev)
+ {
+ 	struct grx500_dsa *priv = platform_get_drvdata(pdev);
+ 
+-	if (priv)
++	if (priv) {
++		cancel_delayed_work_sync(&priv->rfdb_expire);
++		grx500_dsa_rfdb_flush(priv, 0);
+ 		dsa_switch_shutdown(&priv->ds);
++	}
+ }
+ 
+ static const struct of_device_id grx500_dsa_of_match[] = {
+@@ -692,6 +896,7 @@ static struct platform_driver grx500_dsa_driver = {
+ 	.driver = {
+ 		.name = "grx500-dsa",
+ 		.of_match_table = grx500_dsa_of_match,
++		.dev_groups = grx500_dsa_groups,
+ 	},
+ };
+ module_platform_driver(grx500_dsa_driver);

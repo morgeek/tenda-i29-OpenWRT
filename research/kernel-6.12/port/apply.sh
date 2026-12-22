@@ -52,6 +52,12 @@ cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/packag
 mkdir -p "$port/package/usteer"
 cp -R "$k/usteer/." "$port/package/usteer/"
 
+# Network acceleration (T71, docs/HW_BRIDGE_OFFLOAD_6.12.md). After the patches of wave600-gen6b/, which change the same
+# files. Neither turns anything on: flow_offloading_hw stays off, and right_fdb is empty until someone writes to it.
+for p in "$k"/offload/00*.patch; do
+	patch -d "$port" -p1 -F0 -N -s < "$p" || fail "$(basename "$p") does not apply"
+done
+
 # Watchdog of the SoC: driver, Kconfig entry, and on in the kernel configuration. Temperature sensor of the SoC: the port's
 # driver refuses any board but the AX50. Same chip, same register on the i29 (chiptop 0x16080000 + 0x100, stock device tree).
 mkdir -p "$lantiq/files/drivers/watchdog"
