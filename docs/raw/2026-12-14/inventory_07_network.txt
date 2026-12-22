@@ -36,15 +36,15 @@
     link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
     inet 192.168.1.7/24 brd 192.168.1.255 scope global br-lan
        valid_lft forever preferred_lft forever
-    inet6 fe80::5ad9:d5ff:feae:1a20/64 scope link 
+    inet6 fe80::5ad9:d5ff:fexx:xxxx/64 scope link 
        valid_lft forever preferred_lft forever
 17: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
     link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
-    inet6 fe80::5ad9:d5ff:feae:1a22/64 scope link 
+    inet6 fe80::5ad9:d5ff:fexx:xxxx/64 scope link 
        valid_lft forever preferred_lft forever
 18: wlan2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
     link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff
-    inet6 fe80::5ad9:d5ff:feae:1a2b/64 scope link 
+    inet6 fe80::5ad9:d5ff:fexx:xxxx/64 scope link 
        valid_lft forever preferred_lft forever
 19: wlan0.1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP group default qlen 1000
     link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff

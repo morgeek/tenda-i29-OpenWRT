@@ -1,7 +1,7 @@
 Interface phy1-ap0
 	ifindex 12
 	wdev 0x100000002
-	addr 58:d9:d5:ae:1a:22
+	addr 58:d9:d5:00:00:22
 	ssid Home
 	type AP
 	wiphy 1

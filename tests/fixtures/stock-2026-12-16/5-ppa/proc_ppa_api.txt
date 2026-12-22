@@ -80,7 +80,7 @@ NetIF List
 	phys_netif_name		= br-lan
 	lower_ifname		= 
 	netif			= 641da000
-	mac			= 58:d9:d5:ae:1a:20
+	mac			= 58:d9:d5:00:00:20
 	flags			= NETIF_BRIDGE | NETIF_UPDATED | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_MAC_AVAILABLE
 	vlan_layer		= 0
 	phys_port		= N/A
@@ -249,7 +249,7 @@ NetIF List
 	phys_netif_name		= eth1
 	lower_ifname		= 
 	netif			= 641ed000
-	mac			= 58:d9:d5:ae:1a:20
+	mac			= 58:d9:d5:00:00:20
 	flags			= NETIF_UPDATED | NETIF_PHY_ETH | NETIF_LAN_IF | NETIF_PHY_IF_GOT | NETIF_PHYS_PORT_GOT | NETIF_MAC_AVAILABLE
 	vlan_layer		= 0
 	phys_port		= 15

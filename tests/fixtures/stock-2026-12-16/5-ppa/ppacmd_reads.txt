@@ -263,7 +263,7 @@ The wlan0.1's port id is 7
 The wlan2.1's port id is 7
 
 ### ppacmd getmac -i br-lan
-58:d9:d5:ae:1a:20
+58:d9:d5:00:00:20
 
 ### ppacmd getqnum -i eth1
 The queue number( of port id 15 )  is 0

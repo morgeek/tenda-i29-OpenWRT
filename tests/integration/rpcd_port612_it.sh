@@ -347,8 +347,8 @@ check("scanRf", has(log("scanRf"), "iw dev phy1-ap0 scan ap-force") and load("sc
 local k = load("kickStation")
 check("kickStation", k.ok == true and has(log("kickStation"), 'ubus call hostapd.phy1-ap0 del_client') and has(log("kickStation"), '"addr":"02:00:00:00:00:11"'), "del_client through ubus")
 local sr = load("steerStation")
-check("steerStation", sr.ok == true and sr.target_bssid == "58:d9:d5:ae:1a:21" and sr.target_channel == 11
-	and has(log("steerStation"), "bss_transition_request") and has(log("steerStation"), "58d9d5ae1a2100000000510b0e"), "BTM request with the 2.4 GHz neighbour")
+check("steerStation", sr.ok == true and sr.target_bssid == "58:d9:d5:00:00:21" and sr.target_channel == 11
+	and has(log("steerStation"), "bss_transition_request") and has(log("steerStation"), "58d9d500002100000000510b0e"), "BTM request with the 2.4 GHz neighbour")
 local cs = load("csaSwitchChannel")
 check("csaSwitchChannel", cs.ok == false and cs.csa_supported == false and not has(log("csaSwitchChannel"), "switch_chan"), "refused: the driver does not announce CSA")
 local tx = load("setTxPowerLimit")
