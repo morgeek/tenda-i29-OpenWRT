@@ -19,8 +19,35 @@ fail() { echo "::error::port/openwrt-update.sh: $*" >&2; exit 1; }
 
 # uhttpd: GHSA-788h-w5m4-j5xv (9.8, commands as root without a password through /ubus), GHSA-p2hf-3hpj-hfpc and
 # GHSA-8m22-f4hp-hpp4 (one client takes every script slot), and a server that a cut "chunked" request stops
+#
+# The others are the packages of our image that 25.12.7 changes. All together, as OpenWrt tested them:
+# hostapd            a ban outlived its network and used freed memory after "wifi reload"; crash by an SAE frame; RADIUS
+# dropbear           2026.95: CVE-2026-146431, permissions of authorized_keys
+# procd              GHSA-prm4-4v9v-r56r, GHSA-mj72-jhc6-x82j: who may start hotplug scripts, and with what
+# dnsmasq, odhcpd    memory errors on received DNS and DHCP frames (CVE-2026-93006 to 93011, those that apply)
+# busybox            memory errors of udhcpc, the DHCP client of the guard image, of nslookup and awk; tar
+# ustream-ssl        GHSA-w2jm-pvcf-5gwp: data sent to a server whose certificate has been refused
+# ucode              files left open: rpcd kept those of its former image at each reload, a large firewall reached the limit
+# mbedtls, zlib, libubox, uclient, px5g-mbedtls, wifi-scripts, ca-certificates, base-files: maintenance
+# Left out: iwinfo, for the port has its own patches on the older version, and they no longer apply
 packages="
 network/services/uhttpd
+network/services/hostapd
+network/services/dropbear
+network/services/dnsmasq
+network/services/odhcpd
+network/config/wifi-scripts
+system/procd
+system/ca-certificates
+utils/busybox
+utils/ucode
+utils/px5g-mbedtls
+libs/libubox
+libs/mbedtls
+libs/uclient
+libs/ustream-ssl
+libs/zlib
+base-files
 "
 
 grep -q 'releases/25\.12\.6"' "$port/package/base-files/image-config.in" ||
