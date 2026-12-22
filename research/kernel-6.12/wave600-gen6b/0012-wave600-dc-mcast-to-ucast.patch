@@ -1,70 +1,117 @@
-wifi: wave600: replicate ARP, IPv6 ND and mDNS in DirectConnect mode
+wifi: wave600: copy group frames as unicast in DirectConnect mode
 
 On the i29 (GRX350, WAV654 gen6b, DirectConnect mode 0), setting the DW0 group flag
 W600_DC_MCF (bit 13, patch 0010) was not enough to restore wired-to-Wi-Fi broadcast ARP
 and multicast discovery from the LAN: fresh broadcast ARP from a wired host still timed out
 100% of the time (INCOMPLETE) while unicast worked at 2-4 ms.
 
-Replicate only ARP, IPv6 Neighbor Solicitation/Advertisement, and mDNS (UDP destination
-port 5353 to the mDNS group) as PTK-encrypted unicast DirectConnect frames to each valid,
-authorized station on the same VAP. Rewrite the Ethernet destination to sta->mac and skip
-echo back to the source station. Other multicast/broadcast frames keep using the normal
-DirectConnect group-frame path. Decode up to two VLAN tags before classifying the packet.
+Copy group frames as PTK-encrypted unicast DirectConnect frames to each valid, authorized
+station on the same VAP: Ethernet destination rewritten to sta->mac, no echo back to the
+source station. What does not take this path is lost to the clients as long as the group
+path does not deliver, so nothing is left out by protocol: IPv6 router advertisements,
+broadcast DHCP replies, SSDP, WS-Discovery and others need it as much as ARP and mDNS.
+
+A stream would cost one copy per station and per frame. So beyond dc_mcast_rate (100)
+frames per second on a VAP, only ARP, ICMPv6, DHCP, DHCPv6, mDNS, SSDP, WS-Discovery and
+LLMNR are still copied; the rest takes the group path of patch 0010. dc_mcast_rate=0 copies
+these protocols only. Up to two VLAN tags are decoded.
 
 Controlled A/B test on the live i29 (2026-12-21, 6.12.112, DirectConnect mode 0,
-dc_group_flag=Y):
+dc_group_flag=Y), with the first version of this patch, which copied every group frame
+without a limit:
 - dc_mcast_to_ucast=0: wired LAN -> Wi-Fi clients with fresh ARP failed 0/3 (100% loss,
   INCOMPLETE) on both test devices.
 - dc_mcast_to_ucast=1: same test immediately reached 3/3 (0% loss, 3.7-4.1 ms, REACHABLE),
   5 GHz IPv6 link-local ND + ICMPv6 reached 2/2 (0% loss, 2.2-3.1 ms), and mDNS AirPrint
   discovery (_ipp._tcp) resolved the Brother printer hostname in 1 ms.
 
-The broad predecessor of this filter was A/B-tested live for these same protocols. This
-narrowed revision still needs a board check. The module parameter dc_mcast_to_ucast=0
-restores the group-frame path (patch 0010) without rebuilding.
+This version, with the limit, still needs a board check. The module parameter
+dc_mcast_to_ucast=0 restores the group-frame path (patch 0010) without rebuilding.
 ---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 159706c..bd0f9f5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -154,6 +154,10 @@ struct wave600_vif {
+ 	} group_keys[4];
+ 	bool has_default_group_key;
+ 	u8 default_group_key_idx;
++
++	/* DirectConnect: group frames copied as unicast since mcast_window (jiffies) */
++	unsigned long mcast_window;
++	atomic_t mcast_copied;
+ };
+ 
+ struct wave600_ndev_priv {
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index d45b912..bb74b61 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
-@@ -40,4 +40,10 @@
+@@ -34,6 +34,11 @@
+ #include <linux/pci.h>
+ #include <linux/string.h>
+ #include <linux/bitfield.h>
 +#include <linux/if_vlan.h>
 +#include <linux/in.h>
 +#include <linux/ipv6.h>
 +#include <linux/udp.h>
 +#include <net/ip.h>
-+#include <net/ndisc.h>
- #include "wave600_chi.h"
- #include "wave600_ipc.h"
- #include "wave600_dma.h"
- #include "wave600_sta.h"
-@@ -46,6 +52,99 @@
+ #include <net/cfg80211.h>
+ #include "wave600.h"
+ #include "wave600_regs.h"
+@@ -52,6 +57,111 @@ static bool dc_group_flag = true;
  module_param(dc_group_flag, bool, 0644);
  MODULE_PARM_DESC(dc_group_flag, "DirectConnect: send group frames with the group flag and the broadcast group index (default 1)");
  
 +/*
 + * On the i29 (gen6b DirectConnect mode 0), patch 0010's group flag did not deliver
-+ * wired-to-Wi-Fi broadcast ARP to associated clients. Replicate only ARP, IPv6 NS/NA,
-+ * and mDNS to each authorized station on the VAP. Other group traffic keeps the normal
-+ * DirectConnect group path. 0 disables replication for the A/B comparison.
++ * wired-to-Wi-Fi broadcast ARP to associated clients, while unicast works. So every
++ * group frame is copied as unicast to each authorized station of the VAP. 0 sends them
++ * all on the group path again, for the A/B comparison.
++ *
++ * One copy per station is expensive for a stream (IPTV, multicast audio): beyond
++ * dc_mcast_rate frames per second on a VAP, only what the network itself needs is still
++ * copied (wave600_dc_mcast_essential()), the rest takes the group path.
 + */
 +static bool dc_mcast_to_ucast = true;
 +module_param(dc_mcast_to_ucast, bool, 0644);
-+MODULE_PARM_DESC(dc_mcast_to_ucast, "DirectConnect: replicate ARP, IPv6 NS/NA and mDNS to authorized stations (default 1)");
++MODULE_PARM_DESC(dc_mcast_to_ucast, "DirectConnect: copy group frames as unicast to each authorized station (default 1)");
 +
-+#define WAVE600_MDNS_PORT 5353
++static unsigned int dc_mcast_rate = 100;
++module_param(dc_mcast_rate, uint, 0644);
++MODULE_PARM_DESC(dc_mcast_rate, "DirectConnect: group frames per second and SSID copied as unicast, besides ARP, ICMPv6, DHCP and discovery, which always are (default 100)");
 +
-+static bool wave600_dc_mcast_to_ucast_allowed(const struct sk_buff *skb)
++/* UDP services that a client needs to join the network and to find devices on it */
++static bool wave600_dc_udp_essential(const struct sk_buff *skb, unsigned int offset)
 +{
-+	static const u8 mdns_ipv6[16] = {
-+		0xff, 0x02, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0xfb,
-+	};
++	struct udphdr udp;
++
++	if (skb_copy_bits(skb, offset, &udp, sizeof(udp)))
++		return false;
++
++	switch (ntohs(udp.dest)) {
++	case 67:	/* DHCP */
++	case 68:
++	case 546:	/* DHCPv6 */
++	case 547:
++	case 1900:	/* SSDP: UPnP, DLNA */
++	case 3702:	/* WS-Discovery: Windows printers and scanners, ONVIF cameras */
++	case 5353:	/* mDNS */
++	case 5355:	/* LLMNR */
++		return true;
++	}
++	return false;
++}
++
++/* ARP, ICMPv6 (router and neighbour discovery) and the UDP services above */
++static bool wave600_dc_mcast_essential(const struct sk_buff *skb)
++{
 +	struct ethhdr eth;
 +	__be16 proto;
 +	unsigned int offset = ETH_HLEN;
 +	int vlan_depth = 0;
 +
-+	if (skb->len < ETH_HLEN || skb_copy_bits(skb, 0, &eth, sizeof(eth)))
++	if (skb_copy_bits(skb, 0, &eth, sizeof(eth)))
 +		return false;
 +
 +	proto = eth.h_proto;
@@ -83,23 +130,12 @@ diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave60
 +
 +	if (proto == htons(ETH_P_IP)) {
 +		struct iphdr ip;
-+		struct udphdr udp;
-+		unsigned int ihl;
 +
 +		if (skb_copy_bits(skb, offset, &ip, sizeof(ip)) ||
 +		    ip.version != 4 || ip.ihl < 5 || ip.protocol != IPPROTO_UDP ||
-+		    ip.daddr != htonl(0xe00000fb) ||
-+		    (ip.frag_off & htons(IP_MF | IP_OFFSET)))
++		    (ip.frag_off & htons(IP_OFFSET)))
 +			return false;
-+
-+		ihl = ip.ihl * 4;
-+		if (ntohs(ip.tot_len) < ihl + sizeof(udp))
-+			return false;
-+		offset += ihl;
-+		if (skb_copy_bits(skb, offset, &udp, sizeof(udp)))
-+			return false;
-+
-+		return udp.dest == htons(WAVE600_MDNS_PORT);
++		return wave600_dc_udp_essential(skb, offset + ip.ihl * 4);
 +	}
 +
 +	if (proto == htons(ETH_P_IPV6)) {
@@ -107,43 +143,40 @@ diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave60
 +
 +		if (skb_copy_bits(skb, offset, &ip6, sizeof(ip6)))
 +			return false;
-+		offset += sizeof(ip6);
-+
-+		if (ip6.nexthdr == IPPROTO_ICMPV6) {
-+			struct icmp6hdr icmp6;
-+
-+			if (ntohs(ip6.payload_len) < sizeof(icmp6) ||
-+			    skb_copy_bits(skb, offset, &icmp6, sizeof(icmp6)))
-+				return false;
-+
-+			return icmp6.icmp6_type == NDISC_NEIGHBOUR_SOLICITATION ||
-+			       icmp6.icmp6_type == NDISC_NEIGHBOUR_ADVERTISEMENT;
-+		}
-+
-+		if (ip6.nexthdr == IPPROTO_UDP &&
-+		    !memcmp(ip6.daddr.s6_addr, mdns_ipv6, sizeof(mdns_ipv6)) &&
-+		    ntohs(ip6.payload_len) >= sizeof(struct udphdr)) {
-+			struct udphdr udp;
-+
-+			if (skb_copy_bits(skb, offset, &udp, sizeof(udp)))
-+				return false;
-+			return udp.dest == htons(WAVE600_MDNS_PORT);
-+		}
++		if (ip6.nexthdr == IPPROTO_ICMPV6)
++			return true;
++		if (ip6.nexthdr == IPPROTO_UDP)
++			return wave600_dc_udp_essential(skb, offset + sizeof(ip6));
 +	}
 +
 +	return false;
 +}
 +
++/* Copy this group frame to each station? The count is per VAP and per second. */
++static bool wave600_dc_mcast_copy(struct wave600_vif *vif, const struct sk_buff *skb)
++{
++	unsigned long now = jiffies;
++
++	if (wave600_dc_mcast_essential(skb))
++		return true;
++
++	/* Two CPUs may both open the window: a few frames more, no harm */
++	if (now - READ_ONCE(vif->mcast_window) >= HZ) {
++		WRITE_ONCE(vif->mcast_window, now);
++		atomic_set(&vif->mcast_copied, 0);
++	}
++	return atomic_inc_return(&vif->mcast_copied) <= READ_ONCE(dc_mcast_rate);
++}
++
  #define W600_OWN_POLL_ITERS	1000
  
  /* ------------------------------------------------------------------ */
-@@ -1122,6 +1221,46 @@
+@@ -1127,6 +1237,45 @@ netdev_tx_t wave600_dma_start_xmit(struct sk_buff *skb, struct net_device *ndev)
  	}
  
  	if (radio->dcdp_port && radio->dcdp_port->active) {
-+		if (dc_mcast_to_ucast && skb->len >= ETH_HLEN &&
-+		    is_multicast_ether_addr(skb->data) &&
-+		    wave600_dc_mcast_to_ucast_allowed(skb)) {
++		if (dc_mcast_to_ucast && is_multicast_ether_addr(skb->data) &&
++		    wave600_dc_mcast_copy(vif, skb)) {
 +			u32 skb_len = skb->len;
 +			int i;
 +
