@@ -12,7 +12,8 @@ in the upload test and 77 to 91 % in the download test (measured). There are two
 
 Twelve patches prepare both, in [`research/kernel-6.12/datapath/`](../research/kernel-6.12/datapath/README.md). All are off by default. The first one measures, because today nothing tells what `cpu0` spends its time on.
 
-**If you have the router**, two things can be tried on the image you already run: [read the losses](#output-queues-32-buffers) and [turn GRO off](#gro-off-possible-today).
+**If you have the router**, two things can be tried on the image you already run: [turn GRO off](#gro-off-possible-today), and [read the losses](#output-queues-32-buffers) towards the Wi-Fi.
+Towards LAN1 they were read on 2026-12-22: there are almost none.
 Then, with an image that has the patches, [one script](#test-on-the-i29) measures the switches in a single pass, and `short_path` is tried [level by level](#test-on-the-i29).
 
 ## Budget per frame
@@ -114,7 +115,10 @@ Wi-Fi (beamforming, 160 MHz, more than 32 clients) belongs to T84 and the Wi-Fi 
 
 ## Output queues: 32 buffers
 
-Found on 2026-12-22 (T96), read in the driver and in the vendor's source. **Whether the i29 loses frames there is not known: nobody has read it.**
+Found on 2026-12-22 (T96), read in the driver and in the vendor's source.
+
+**Measured the same day on the i29, towards LAN1: no loss worth the name.** 63, then 40 frames missing out of about 550,000, in 30 s at 263 to 309 Mb/s, which is within the margin
+of the reading (`HW_FINDINGS_2026-12-20.md` §30.1, on the T69 branch). The limit below does not explain the rate of LAN1. **Towards the Wi-Fi, nobody has read it.**
 
 - Every frame the CPU sends waits in a queue of the transmission manager (TMU): 28 for `lan0`, 20 for `lan1`, and 36 for **both Wi-Fi bands**.
 - Our driver gives these frames no "colour", and such frames may take only 32 buffers per queue. Above that the TMU drops the frame. The driver has already
@@ -122,10 +126,9 @@ Found on 2026-12-22 (T96), read in the driver and in the vendor's source. **Whet
 - The vendor's driver keeps the colour the switch gave to a received frame. Green frames may take 288 buffers, with random early drops from 144.
 - 32 frames are little for a download from the Internet: at 300 Mb/s and 15 ms, about 360 frames are on their way (calculated). A cable at 1 Gb/s empties the queue about
   as fast as the CPU fills it, so losses are more likely towards Wi-Fi or a 100 Mb/s device (deduced).
-- It may explain why the download test on LAN1 stopped at 293 to 362 Mb/s although `cpu0` was not full (hypothesis).
 - On the AX50, mordesku raised queue 28 from 32 to 1024 buffers. It is one of the two corrections behind the rates quoted in the sources.
 
-**Read it today, without a new image.** While a download runs from a wired PC to a Wi-Fi client:
+**Read it today, without a new image.** While a large download runs on a Wi-Fi client:
 
 <!-- run.sh: start -->
 ```sh
@@ -324,7 +327,7 @@ the same queue, so test the plain bridge first. The file `wan_detour` shows the 
 
 ## In what order
 
-1. The loss reading, possible today, then the single pass (step 1 of the test). They decide the rest.
+1. The loss reading towards the Wi-Fi, possible today, then the single pass (step 1 of the test). They decide the rest.
 2. GRO off, possible today as well. If it helps, it can become the default without any patch.
 3. `short_path`, level by level (step 2). It needs no rule in the switch, works for guests and limited clients, and towards the Wi-Fi.
 4. The T71 bench test, `lan0` to `lan1`. The `lan1` destination needs no detour; `lan0` as a destination probably does.
