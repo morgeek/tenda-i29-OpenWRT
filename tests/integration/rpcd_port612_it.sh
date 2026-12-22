@@ -427,6 +427,7 @@ t setRadiusSsid '{"band":"5g","auth_server":"192.168.1.9","auth_secret":"s"}'; w
 
 t setWifiTuning '{"dtim_period":3,"bss_transition":true,"beacon_int":100,"fragm_threshold":1000,"rts_threshold":2347,"short_preamble":true,"max_inactivity":600,"wmm":false,"uapsd":true}'
 ran "tuning: the preamble goes to the SSID" "uci set wireless.radio1_0.short_preamble=1"; notran "tuning: no option OpenWrt ignores" "fragm_threshold=1000"; notran "tuning: WMM cannot be turned off" "wmm=0"
+notran "tuning: no RTS threshold, the driver refuses it and the band stays down" "rts_threshold=2347"; ran "tuning: a saved RTS threshold is removed" "uci -q delete wireless.radio1.rts_threshold"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking

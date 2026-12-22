@@ -2,7 +2,7 @@
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
 
-**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Settings that interrupt the Wi-Fi are still to be tried: [plan](#test-on-the-i29).
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands (fixed in the code, not retried); the others are still to be tried: [plan](#test-on-the-i29).
 
 ## How to read the proof column
 
@@ -38,6 +38,7 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 | LAN port speed | Called `ethtool`, absent, on stock names | `netifd` port settings on `lan0`/`lan1`, negotiation kept on; live link state shown | sim, demo; 25.12 in CI |
 | Physical button | OpenWrt's own script restarted the router on any short press | Own script: LEDs, guest Wi-Fi, restart or nothing under 3 s; factory reset from 5 s | sim |
 | Wi-Fi tuning: fragmentation, WMM | OpenWrt ignores these options | Hidden; no longer written | sim, demo; 25.12 in CI |
+| Wi-Fi tuning: RTS threshold | **Cut the Wi-Fi**: the driver has no `set_wiphy_params`, so hostapd refuses to start the band. The page sent 2347 with every save of the tuning card, touched or not | Hidden; never written; a saved value is removed at the next save | cut seen on the i29; fix: sim |
 | Wi-Fi tuning: short preamble | Written on the radio, read on the SSID | Written on the SSID | sim; 25.12 in CI |
 | WPA-Enterprise | Accepted whatever `hostapd` was built with | Offered only if `hostapd -veap` says yes; its options are removed when a passphrase comes back | sim; 25.12 in CI |
 | Router mode, DHCP pool, WAN MAC, port forwarding | The image is an access point. Turning the DHCP pool on would have put a **second DHCP server** on the home network | Hidden and refused | sim, demo |
@@ -152,6 +153,22 @@ Afterwards: `/etc` files, `uci`, governor, minimum clock, `nft` tables and queue
 
 So the clock really changes: "eco" rests at 150 MHz, a task that starts there takes 0.3 s longer, then the CPU is at full speed. Not measured: the effect on temperature, power and Wi-Fi throughput. The installed image (`c234dd0`) still shows the false error until it is replaced.
 
+**2026-12-22, 08:04 to 08:09 UTC, settings that cut the Wi-Fi, with the maintainer's agreement: stopped at the third group by the script's own rule, everything put back.** Same image, `pro_ui_wifi.sh` at `6180513`, one run.
+
+| Control | Seen on the i29 |
+|---|---|
+| Transmit power 10 and 12 dBm | `iw dev info`: 10 and 12 dBm at once, and still after two reloads |
+| 5 GHz: channel 36 to 44, 80 to 40 MHz | on the air 3 s after the click |
+| 2.4 GHz: channel 11 to 6 | on the air 2 s after the click |
+| Radio tuning | **both bands down for about two minutes**, until the restore. See below |
+| Name, passphrases, client limit, guests, schedule, steering, VLANs | not reached |
+
+Afterwards: every configuration file, name, channel, width and power as before. 18 stations before (12 + 6), 15 two and a half minutes after the restore, all on 2.4 GHz. hostapd reports 5 GHz `ENABLED`, but no client had tried it at 08:11 UTC: open.
+
+**The tuning card cuts the Wi-Fi.** hostapd logged `Could not set RTS threshold for kernel driver`, then `Interface initialization failed`. The wave600 driver's `cfg80211_ops` has no `set_wiphy_params`; the kernel then answers `EOPNOTSUPP` (`nl80211_set_wiphy()`), and hostapd takes that as fatal for any value. The test asked for 500, but the page adds 2347 to every save, so **any** save of that card on the image `c234dd0` should do the same; the 60 s guard then puts the old configuration back if nobody confirms. A firmware `APP_FATAL` (`line/cause=2302 group=71`) came in the same second, on the third reload in about 9 s; whether the failed start or the close reloads caused it is not known. The next run waits 20 s between two changes.
+
+The settings that were not reached need another run (`pro_ui_wifi.sh rest`), with the fix.
+
 ### A. No interruption
 
 `tools/hwtest/pro_ui_check.sh`, mode `write`, does the scriptable rows of this table in about 6 minutes and puts every setting back. Rehearsed in an OpenWrt 25.12 container without radio, LEDs or cron.
@@ -186,7 +203,7 @@ So the clock really changes: "eco" rests at 150 MHz, a task that starts there ta
 
 Channel and width, SSID and passphrase, guest network, tuning, steering, multiple passphrases, VLAN, Wi-Fi schedule, LAN address, IPv6. Proof: `/var/run/hostapd-phy*.conf`, and a client that connects again. Restore: let the 60 s guard roll back once (which tests the guard), then confirm once and set the old value.
 
-[`tools/hwtest/pro_ui_wifi.sh`](../tools/hwtest/pro_ui_wifi.sh) does most of this list in 10 to 15 minutes, in the background on the router, and puts the whole configuration back. The VLAN step is left unconfirmed, so that the guard undoes it. Rehearsed in an OpenWrt 25.12 container with a pretend radio, including a radio that does not come back; not run on the i29 yet. It leaves out the LAN address, IPv6, WPA-Enterprise and the country.
+[`tools/hwtest/pro_ui_wifi.sh`](../tools/hwtest/pro_ui_wifi.sh) does most of this list in 10 to 15 minutes, in the background on the router, and puts the whole configuration back. The VLAN step is left unconfirmed, so that the guard undoes it. Rehearsed in an OpenWrt 25.12 container with a pretend radio, including a radio that does not come back. It leaves out the LAN address, IPv6, WPA-Enterprise and the country.
 
 ### D. Restart
 

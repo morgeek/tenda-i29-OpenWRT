@@ -5,6 +5,7 @@
 # It must outlive the SSH session, so it runs in the background on the router and writes a log:
 #   cat tools/hwtest/pro_ui_wifi.sh | ssh root@ROUTER 'cat > /tmp/pro_ui_wifi.sh'
 #   ssh root@ROUTER '(trap "" HUP; sh /tmp/pro_ui_wifi.sh run > /tmp/pro_ui_wifi.log 2>&1 < /dev/null &)'
+#   ('rest' in place of 'run' leaves out power, channel and width)
 #   ssh root@ROUTER 'tail -n 5 /tmp/pro_ui_wifi.log'          until the line "== end"
 # Never here: the country, the LAN address, the speed of a socket, passwords of the router, a restart, a flash write other
 # than the settings themselves. No radar channel (52 to 144). The temporary passphrases are random and are not printed.
@@ -20,7 +21,7 @@ R=""
 call() { R=$(ubus -t 30 call i29pro "$1" "$2" 2>&1); }
 get() { echo "$R" | jsonfilter -e "$1" 2>/dev/null; }
 now() { cut -d. -f1 /proc/uptime; }
-state() { ubus call "hostapd.phy$1-ap0" get_status 2>/dev/null | jsonfilter -e '@.status'; } # hostapd_cli is not in the image
+state() { ubus call "hostapd.phy$1-ap0" get_status 2>/dev/null | jsonfilter -e '@.status' 2>/dev/null; } # hostapd_cli is not in the image
 up() { [ "$(state 0) $(state 1)" = "ENABLED ENABLED" ]; }
 conf() { grep -qxF -- "$2" "/var/run/hostapd-phy$1.conf" 2>/dev/null; } # $1 = 0 (2.4 GHz) or 1 (5 GHz), $2 = whole line
 info() { iw dev "phy$1-ap0" info 2>/dev/null; }
@@ -32,6 +33,7 @@ within() { # $1 = seconds, the rest = a condition; W = seconds it took
 	W=$(($(now) - w0))
 }
 change() { # $1 = name, $2 = method, $3 = arguments, $4 = proof; the change is confirmed at once
+	sleep 20	# as a person would: two reloads close together were followed by a firmware crash (2026-12-22)
 	call "$2" "$3"
 	[ "$(get '@.ok')" = true ] || { ko "$1: $(echo "$R" | tr -d '\n\t' | cut -c1-200)"; return 1; }
 	call configGuard '{"action":"confirm"}'
@@ -81,7 +83,7 @@ restore() {
 air() { iw dev | grep -E '^[[:space:]]*(ssid|channel|txpower)' | sort; }
 total() { t=0; for n in $(stations); do t=$((t + n)); done; echo $t; }
 
-[ "${1:-}" = run ] || { echo "usage: see the head of this file"; exit 1; }
+case "${1:-}" in run|rest) ;; *) false ;; esac || { echo "usage: see the head of this file"; exit 1; }
 [ -e "$B" ] && { echo "$B exists: an earlier run did not end. Look at it first."; exit 1; }
 echo "== before, $(date)"
 C=$(uci -q get wireless.radio0.country) C5=$(uci -q get wireless.radio1.country)
@@ -102,6 +104,7 @@ GW=$(ip route | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -1)
 K1=$(head -c 12 /dev/urandom | md5sum | cut -c1-16) K2=$(head -c 12 /dev/urandom | md5sum | cut -c1-16) K3=$(head -c 12 /dev/urandom | md5sum | cut -c1-16)
 ENC5=$(uci -q get wireless.radio1_0.encryption)
 
+if [ "$1" = run ]; then
 echo "== transmit power (no cut)"
 call setTxPowerLimit '{"tx24":10,"tx5":12}'
 within 10 'info 0 | grep -q "txpower 10" && info 1 | grep -q "txpower 12"' && ok "power: 10 and 12 dBm on the radios" || ko "power: $(info 0 | grep txpower) $(info 1 | grep txpower) $(echo "$R" | tr -d '\n\t' | cut -c1-150)"
@@ -114,10 +117,11 @@ info 1 | grep channel
 change "2.4 GHz on channel $n2, 20 MHz" setRadioConfig "{\"band\":\"24g\",\"channel\":\"$n2\",\"htmode\":\"HT20\",\"country\":\"$C\"}" "info 0 | grep -q 'channel $n2 .*width: 20 MHz'"
 info 0 | grep channel
 note "power after two reloads: $(info 0 | grep txpower | tr -d '\t'), $(info 1 | grep txpower | tr -d '\t') (10 and 12 asked)"
+fi
 
 echo "== tuning"
-change "DTIM 2, beacon 200, RTS 500, inactivity 600, 802.11v" setWifiTuning '{"dtim_period":2,"bss_transition":true,"beacon_int":200,"rts_threshold":500,"max_inactivity":600,"short_preamble":true,"uapsd":true}' \
-	'conf 0 dtim_period=2 && conf 1 dtim_period=2 && conf 0 beacon_int=200 && conf 1 beacon_int=200 && conf 1 rts_threshold=500 && conf 1 ap_max_inactivity=600 && conf 1 bss_transition=1'
+change "DTIM 2, beacon 200, inactivity 600, 802.11v" setWifiTuning '{"dtim_period":2,"bss_transition":true,"beacon_int":200,"max_inactivity":600,"short_preamble":true,"uapsd":true}' \
+	'conf 0 dtim_period=2 && conf 1 dtim_period=2 && conf 0 beacon_int=200 && conf 1 beacon_int=200 && conf 1 ap_max_inactivity=600 && conf 1 bss_transition=1'
 note "hostapd runs with a beacon interval of $(ubus call hostapd.phy1-ap0 get_status | jsonfilter -e '@.beacon_interval')"
 
 echo "== name, passphrase and client limit of the 2.4 GHz network"

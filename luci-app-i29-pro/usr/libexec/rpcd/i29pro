@@ -752,6 +752,7 @@ function O.caps()
 		ap_modules   = false,
 		wmm_switch   = false,
 		frag         = false,
+		rts          = false, -- see setWifiTuning
 		tx_scale     = false, -- one power control, the limit card
 		qos_lan      = false,
 		luci         = fs.stat("/www/cgi-bin/luci") ~= nil,
@@ -4489,9 +4490,11 @@ local methods = {
 			if not IS_STOCK then
 				-- Option names of OpenWrt 25.12 (wifi-scripts, wireless.wifi-iface.json). The stock names fragm_threshold
 				-- and wmm do nothing there, and the preamble belongs to the SSID: take them away and say what is refused.
+				-- RTS: the wave600 driver has no set_wiphy_params, so hostapd gives up ("Could not set RTS threshold for
+				-- kernel driver") and the band stays down, whatever the value, 2347 included (seen on the i29, 2026-12-22).
 				local out = {}
 				for _, c in ipairs(cmds) do
-					if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true)
+					if not c:find("fragm_threshold", 1, true) and not c:find(".wmm=", 1, true) and not c:find("rts_threshold", 1, true)
 						and not c:find("short_preamble", 1, true) then out[#out + 1] = c end
 				end
 				if res.short_preamble ~= nil then
@@ -4499,10 +4502,10 @@ local methods = {
 						out[#out + 1] = string.format("uci set wireless.%s.short_preamble='%d'", sec, res.short_preamble and 1 or 0)
 					end
 				end
-				for _, o in ipairs({ "radio0.fragm_threshold", "radio1.fragm_threshold", "radio0.short_preamble", "radio1.short_preamble", "radio0_0.wmm", "radio1_0.wmm" }) do
+				for _, o in ipairs({ "radio0.fragm_threshold", "radio1.fragm_threshold", "radio0.rts_threshold", "radio1.rts_threshold", "radio0.short_preamble", "radio1.short_preamble", "radio0_0.wmm", "radio1_0.wmm" }) do
 					out[#out + 1] = "{ uci -q delete wireless." .. o .. " || true; }"
 				end
-				res.fragm_threshold, res.wmm = nil, nil
+				res.fragm_threshold, res.rts_threshold, res.wmm = nil, nil, nil
 				cmds = out
 			end
 			cmds[#cmds + 1] = "uci commit wireless"
