@@ -39,6 +39,7 @@ session records: [`history/`](history/README.md).
 |---|---|
 | [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-22), `J1` pinout (§15) |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
+| [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
 | [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) | The SPI flash layout and U-Boot, disassembled |
 | [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda's image format and services |

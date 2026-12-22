@@ -1,0 +1,102 @@
+# Le matériel de l'i29 sous Linux 6.12 : vu, utilisé, inactif
+
+État au 22 décembre 2026, image installée `c234dd0`. Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
+maximum, et où en est l'accélération PPA ? Rien n'a été lancé sur l'i29 pour cette page, et aucun code n'a été changé.
+
+**Réponse.** Non. Le système démarre et fait fonctionner tout ce qui est nécessaire à une borne Wi-Fi, mais l'accélération réseau
+ne sert pas : chaque paquet passe par le processeur, qui plafonne près de 360 Mb/s sur LAN1. C'est le plus gros potentiel inutilisé.
+
+Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé** (déduction à vérifier).
+
+## Où en est l'accélération PPA
+
+- **Le PPA de Tenda n'existe pas en 6.12.** C'était un ensemble de modules propres au noyau 4.9. Les circuits qu'il pilotait sont
+  toujours là, et le port contient un pilote pour l'un d'eux, le PAE (table de routage matérielle).
+- **Aucun trafic n'y passe** (lu) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
+  routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Un défaut connu côté Wi-Fi interdit aussi de l'activer.
+- **Le travail (T71) n'a pas de trace dans le dépôt** : ni branche, ni PR, ni dossier `research/kernel-6.12/offload/` au moment du contrôle.
+- **La puce en est capable :**
+
+| Système | Trafic | Débit | Processeur |
+|---|---|---|---|
+| i29, Tenda 4.9 (mesuré le 16/12) | Internet vers Wi-Fi 5 GHz, ponté | 439 à 550 Mb/s | 15 à 18 % |
+| i29, 6.12 (mesuré le 22/12) | Internet par LAN1, ponté | 293 à 362 Mb/s | `cpu0` de 77 à 100 % |
+| i29, 6.12 (mesuré le 22/12) | Internet vers mobile 5 GHz | 268 / 289 Mb/s | non relevé |
+| Archer AX50, 6.12, même puce (chiffres de son auteur) | Wi-Fi vers WAN, **routé** | 786 à 840 Mb/s | 2,5 % |
+
+Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre de grandeur, pas un gain promis.
+
+## Inventaire
+
+| Bloc | État en 6.12 | Preuve | Ce qui manque |
+|---|---|---|---|
+| Processeur, 2 cœurs, 4 fils | **Utilisé, mieux que chez Tenda** : Linux a les 4 fils, contre 3 en 4.9 | mesuré | Réseau filaire : une seule interruption, sur `cpu0` |
+| Fréquence 150 / 600 / 800 MHz | **Utilisé** : 800 MHz fixe par défaut, profils de `/pro/` | mesuré | Rien pour le débit : 800 MHz est le maximum prévu par Tenda |
+| Files du processeur (CBM) | **Partiel** : 4 interruptions prévues, 1 demandée ; chaque paquet est copié à l'arrivée et au départ | lu | Plusieurs files, moins de copies |
+| Commutateurs GSWIP (2) | **Partiel** : les deux prises à 1 Gb/s, mais le pont entre elles est fait par le processeur | mesuré, lu | Transfert direct |
+| PAE | **Inactif** : pilote présent, aucun flux | lu | Trafic ponté |
+| DirectConnect (Wi-Fi vers réseau par DMA) | **Utilisé**, mais les paquets remontent ensuite au processeur | mesuré, lu | Suite du trajet en matériel |
+| TMU (files de sortie) | **Partiel** : sert au transport, pas à la limitation de débit | lu | Limites de débit matérielles |
+| MPE (4e fil chez Tenda) | **Absent** ; ce fil sert à Linux | lu | Rien : 0 session MPE chez Tenda aussi |
+| TOE (découpage TCP) | **Absent** ; découpage et sommes de contrôle désactivés sur `eth0` | lu | Peu utile à un pont |
+| Chiffrement EIP-97 | **Inactif** : horloge allumée, aucun pilote choisi | mesuré (`/proc/crypto`), lu | Utile pour un VPN IPsec, pas pour le Wi-Fi |
+| Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Stabilité d'abord (244/2/34, 2302) |
+| Wi-Fi 160 MHz | **Annoncé, jamais essayé** | mesuré (annonce) | Essai ; canaux soumis au radar en Europe |
+| Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | lu, mesuré (4.9) | Essai ; gain inconnu |
+| Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 16 clients au plus vus |
+| Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
+| Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
+| Capteurs de température | **Utilisé** : processeur et radios, avec protection | mesuré | Rien |
+| Voyants | **Utilisé** | mesuré | Rien |
+| Bouton | **Vu** ; le nouveau script n'est testé qu'en simulation | mesuré, simulé | Un essai à la main |
+| Watchdog | **Utilisé** : celui de Linux ; les autres servaient aussi peu en 4.9 | mesuré | Rien |
+| PCIe, 2 liens | **Utilisé** par la puce Wi-Fi | mesuré | Rien |
+| USB (2), 3 ports Ethernet internes | **Non câblés** sur la carte | documenté | Rien |
+
+## Priorités
+
+La stabilité du Wi-Fi passe avant tout ce qui suit : un débit doublé ne sert à rien si le firmware redémarre.
+
+| Rang | Travail | Gain attendu | Effort | Risque |
+|---|---|---|---|---|
+| 1 | **Pont accéléré (T71)** : LAN0 vers LAN1, puis Wi-Fi | Fort : retrouver au moins le niveau de Tenda, processeur presque libre | Élevé | Limites de débit, compteurs et isolation contournés |
+| 2 | **Soulager `cpu0`** : plusieurs files, moins de copies | Moyen, non chiffré ; aide même le trafic non accéléré | Moyen | Ordre des paquets, défauts mémoire |
+| 3 | **Réduire la réserve « jumbo » de 8 Mio** | Jusqu'à 8 Mio, pour environ 22 Mo disponibles | Faible à moyen | Réseau muet si la puce l'utilise |
+| 4 | **Clients par bande au-delà de 32 (T84)** | Nul aujourd'hui, utile à plus grande échelle | Moyen | Pile et tables du pilote |
+| 5 | **Faisceau, puis 160 MHz** | Inconnu, à mesurer appareil par appareil | Faible à essayer | Plantage du firmware, radar |
+| - | EIP-97, MPE, TOE, flash plus rapide | Très faible pour une borne | Moyen à élevé | Ne pas y passer de temps |
+
+## Trois pistes pour T71 et la suite
+
+1. **LAN1 traverse déjà le second commutateur** (lu). `grx500_cbm_start_p2p()` copie par DMA ce qui sort du GSWIP-L vers le GSWIP-R,
+   auquel LAN0 et les ports Wi-Fi sont reliés, et c'est de là que les paquets montent au processeur. Le GSWIP-R est donc un point
+   commun où une règle par adresse MAC pourrait envoyer directement vers LAN0 ou le Wi-Fi (supposé). C'est la première voie à étudier.
+2. **Le chemin logiciel a de la marge** (lu). `grx500_poll()` et `grx500_xmit()` copient chaque trame entière ; seule l'interruption
+   `GRX500_RX_IRQ_INDEX` est demandée sur les quatre `dqm-cpu0..3` du device tree. Un commentaire du pilote dit que le flux
+   arrive toujours sur la même file : il faut comprendre le répartiteur avant de promettre un partage.
+3. **La réserve jumbo semble inutile** (supposé). Le pilote limite la MTU à 1 536 octets et refuse à l'arrivée toute trame hors de la réserve
+   standard, mais des routes DMA « jumbo » sont tout de même configurées. Vérifier leurs compteurs à zéro avant de réduire.
+
+## Relevés qui confirmeraient les points lus
+
+Lecture seule, sur l'i29 :
+
+```sh
+cat /sys/devices/platform/*datapath*/status /sys/devices/platform/*/*datapath*/status 2>/dev/null
+grep -E 'CPU|grx500|wave600|gptc' /proc/interrupts
+head -5 /proc/meminfo
+uci -q show firewall | grep offload
+iw list | grep -iE 'Wiphy|beamform|160'
+```
+
+Attendu : `pae_bind=0` et `replace_ok=0`, une seule interruption `grx500-ports` active, aucun « Beamformer ».
+
+## Sources
+
+- Mesures 6.12 : `HW_FINDINGS_2026-12-20.md`, §16 à §18, §26 à §29 (§26 à §29 sur la branche `agent/T69-live-findings-2026-12-21`).
+- Mesures 4.9 : [`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 5 ; [`LIVE_READONLY_2026-12-16.md`](history/LIVE_READONLY_2026-12-16.md), §5 ;
+  `tests/fixtures/stock-2026-12-16/3-wifi/iw_list.txt`.
+- Code : port `mordesku/openwrt-tp-link-ax50` à `04bbf10` (`grx500-datapath.c`, `grx500-dsa.c`, `grx500-pae.c`, `wave600_cfg80211.c`),
+  `research/kernel-6.12/grx500_tenda_i29.dts`, `config-i29-trim`.
+- AX50 : message du commit [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753).
+- T71 : `HANDOFF_2026-12-22.md`, branche `agent/T70-handoff-2026-12-22`.
