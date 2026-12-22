@@ -1,6 +1,6 @@
 # Turnkey Firmware Distribution & Agent Handoff Specification (`i29_pro.bin`)
 
-> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch main, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this specification remains a reference for existing stock installations. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **Scope (2026-12-21):** Tenda's 4.9 system with the Pro stack (branch `legacy-4.9`, release v1.0.0), for i29 units still on it. The maintainer stopped all 4.9 development and validation on 2026-12-21; this specification remains a reference for existing stock installations. The project i29 runs Linux 6.12: [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md), [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Historical engineering specification for the discontinued Linux 4.9 Pro image. Its open distribution and hardware-acceptance tasks were closed by the maintainer on 2026-12-21; do not use this document to start or resume 4.9 work. The Linux 6.12 release plan is [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md).
 

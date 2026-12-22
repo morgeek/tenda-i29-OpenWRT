@@ -135,7 +135,7 @@ The i29 has two LEDs, white (`green_led`) and blue (`red_led`), both plain GPIOs
 6.12 device tree under their stock names. The SSO shift register of Tenda's device tree is the Intel reference board's
 (gphy, dect, voip, lte...): nothing of it is known to be wired on the i29, and U-Boot never touches it.
 
-What was missing: the meaning. On `main`, `tools/i29-health-guard.sh --led` runs every minute (white solid = all good,
+What was missing: the meaning. On the 4.9 system, `tools/i29-health-guard.sh --led` runs every minute (white solid = all good,
 white blinking = no internet, blue solid = no socket at 1 Gb/s, blue blinking = health alert), `--locate` serves the
 "find me" of `/pro/`, and `/pro/` switches the LEDs off at night. The 6.12 image had `/pro/` but not the script: "find me"
 failed without a word and the LEDs said nothing. Now:
