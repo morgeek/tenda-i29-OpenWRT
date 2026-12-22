@@ -344,6 +344,11 @@ if DC == "1":
     check(len(lines) == 1 and group in lines[0], "dc_mcast_to_ucast=0: ARP on the group path", lines)
     set_param("dc_mcast_to_ucast", 1)
 
+    cmd("prefetch")
+    lines = [line for line in log() if line.startswith("PREFETCH")]
+    check(lines == ["PREFETCH returned=0 cleared=0"],
+          "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
+
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)
 where[VISITOR] = sid_of(lines, VISITOR)
@@ -369,6 +374,12 @@ lines = join(0, HOME, LAPTOP, "Home", "home-password")
 where[LAPTOP] = sid_of(lines, LAPTOP)
 heard = receive(*where[LAPTOP], LAPTOP) if where[LAPTOP][0] is not None else None
 check(heard == ["wlan0"], "a client reconnects and its frames arrive", (heard, lines))
+
+if DC == "1":
+    cmd("port")
+    lines = [line for line in log() if line.startswith("PORT")]
+    check(lines == ["PORT resets=1 open=1 on=1 ring=1 irq=0x0 umt=1"],
+          "the switch port and its DMA channel are on again after the crash", lines)
 
 print("=== channel switch, removal of one SSID, stop")
 rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")

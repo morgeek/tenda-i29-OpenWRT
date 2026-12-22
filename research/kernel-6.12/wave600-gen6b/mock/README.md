@@ -7,8 +7,13 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **DirectConnect frames:** the fake firmware reads DW0 of a frame sent through DirectConnect as the real one does (iwlwav ugw_8.4.2: group flag bit 13, VAP 12:8, group index or station ID): a group frame without the flag, or a unicast one with it, is a violation. That is how the broadcast blackout of the i29 shows here without patch `0010`. **Fixed CI finding:** the intermittent `NULL pointer dereference` in `wave600_dma_poll()` (D4) came from a diagnostic reading a ring that the fake firmware does not have; patch `0011`.
 
+**DirectConnect receive buffers:** the `prefetch` command gives the driver a DMA1-TX ring whose descriptors are read (OWN cleared) but whose frames are not. A buffer returned to the firmware then is a violation: without patch `0013` the driver returns all 8. The hardware that returns them instead (UMT, DMA transfers) is **not** simulated.
+
+**Switch port after a firmware crash:** `grx500_dcdp_reset_port()` and the channel functions of `grx500/dma.c` are the real ones, on fake registers. The `port` command shows the state of the DMA1-TX channel: off after the crash is a violation. The first version of `0013` left it off, which cut every Wi-Fi client of the i29 on 2026-12-22; an empty stand-in for that function hid it here.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
-  driver are compiled unchanged, with the three interface-lookup functions of `grx500-datapath.c`. The fake
+  driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
+  and the channel functions of `grx500/dma.c`. The fake
   firmware keeps track of VAPs and stations and counts every request the vendor driver would not send.
 - `scenario.py`: three SSIDs with the hostapd version of the OpenWrt port, WPA2 clients, traffic, forged
   addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal.

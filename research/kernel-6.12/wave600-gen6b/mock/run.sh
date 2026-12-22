@@ -16,14 +16,20 @@ static inline int ltq_dma_chan_irq_disable(u32 ch) { return 0; }
 static inline int ltq_dma_chan_irq_callback_cfg(u32 ch, irq_handler_t h, void *d) { return 0; }
 H
 echo '#define mmiowb() wmb()' > "$M/include/mips_compat.h"
-# The switch functions under test come from the real driver, not from a copy
-python3 - "$DATAPATH" > "$M/dcdp_extract.h" <<'PY'
+# The switch and DMA channel functions under test come from the real drivers, not from a copy
+extract() { python3 - "$@" <<'PY'
 import re, sys
 src = open(sys.argv[1]).read()
-for name in ("static struct net_device *grx500_dcdp_rx_netdev(", "int grx500_dcdp_bind_netdev(", "void grx500_dcdp_unbind_netdev("):
-    m = re.search("^" + re.escape(name), src, re.M)
+for name in sys.argv[2:]:
+    m = re.search(r"^[a-z][\w \t*]*\b" + name + r"\([^;{]*\)\n\{", src, re.M)
     print(src[m.start():src.index("\n}\n", m.start()) + 3])
 PY
+}
+extract "$DATAPATH" grx500_dcdp_rx_netdev grx500_dcdp_bind_netdev grx500_dcdp_unbind_netdev \
+	grx500_dcdp_reset_port > "$M/dcdp_extract.h"
+extract "$(dirname "$DATAPATH")/../../../arch/mips/lantiq/grx500/dma.c" dma_chan_on ltq_dma_chan_on dma_chan_off \
+	dma_chan_desc_hw_cfg dma_chan_reset ltq_dma_chan_reset dma_chan_irq_enable dma_chan_irq_disable \
+	dma_chan_open ltq_dma_chan_open dma_chan_close ltq_dma_chan_close > "$M/dma_extract.h"
 cat > "$M/Makefile" <<'MK'
 obj-m := wave600_mock.o
 wave600_mock-objs := mock_main.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o
