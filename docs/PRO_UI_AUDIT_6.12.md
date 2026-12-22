@@ -2,7 +2,7 @@
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
 
-**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error (fixed in the code, not retried yet). Settings that interrupt the Wi-Fi are still to be tried: [plan](#test-on-the-i29).
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Settings that interrupt the Wi-Fi are still to be tried: [plan](#test-on-the-i29).
 
 ## How to read the proof column
 
@@ -31,7 +31,7 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 
 | Control | Why | Now | Proof |
 |---|---|---|---|
-| CPU profile | Shown as available with an invented default (800 MHz, "performance") without a cpufreq driver; the kernel's refusal was ignored | Real governor and clock; "nothing chosen" is said; refused without a driver; governor and minimum read back; thermal slow-down shown | sim, demo; i29 for "balanced" |
+| CPU profile | Shown as available with an invented default (800 MHz, "performance") without a cpufreq driver; the kernel's refusal was ignored | Real governor and clock; "nothing chosen" is said; refused without a driver; governor and minimum read back; thermal slow-down shown | sim, demo; i29 |
 | Connection watch (uplink watchdog) | The setting was saved, nothing read it | Checked from the one-minute cron line; two failures raise a health alert, a webhook and the Home Assistant problem state. It restarts nothing | sim, demo, i29 |
 | Client limit and weak signals ("load balancing") | Saved, nothing read it | Limit written for hostapd (32 at most, the driver's limit); a client under the threshold twice in a row is disconnected | sim, demo |
 | Rate limit (QoS) | Applied to stock interface names, errors hidden | `cake` on the interface hostapd runs, read back from the kernel, put back when the interface returns. LAN bridge no longer offered | sim, demo |
@@ -139,7 +139,18 @@ Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E on
 
 Afterwards: `/etc` files, `uci`, governor, minimum clock, `nft` tables and queues as before; same PIDs for `hostapd`, `i29prod`, `i29-mqttd`; 17 stations before and after; no crash in the log.
 
-**The false CPU error.** `scaling_min_freq` is applied from a work queue (`cpufreq_notifier_min()` calls `schedule_work()`, Linux 6.12 `drivers/cpufreq/cpufreq.c`), and the plugin read it back at once: each profile saw the minimum of the one before. It now reads again for up to half a second (`O.settle()`). Checked by unit and simulated tests; to be retried on the i29 (`pro_ui_check.sh`, mode `cpu`, 40 s).
+**The false CPU error.** `scaling_min_freq` is applied from a work queue (`cpufreq_notifier_min()` calls `schedule_work()`, Linux 6.12 `drivers/cpufreq/cpufreq.c`), and the plugin read it back at once: each profile saw the minimum of the one before. It now reads again for up to half a second (`O.settle()`). Checked by unit and simulated tests, then on the i29:
+
+**2026-12-22, 07:28 UTC, CPU profiles with the fix: 0 failures.** Corrected plugin (`138a31b`) mounted from RAM over the installed one, one run of mode `cpu`, unmounted after. The speed is the time of a fixed calculation (`sha256sum` of 4 MB).
+
+| Profile | Governor, minimum in the kernel | Clock at rest | Fixed work from rest | Clock right after | Again at once |
+|---|---|---|---|---|---|
+| before (none chosen) | `userspace`, 150 MHz | 800 MHz | 0.48 s | | |
+| performance | `performance`, 800 MHz | 800 MHz | 0.49 s | 800 MHz | 0.48 s |
+| eco | `conservative`, 150 MHz | **150 MHz** | **0.80 s** | 800 MHz | 0.49 s |
+| balanced | `conservative`, 600 MHz | 600 MHz | 0.52 s | 800 MHz | 0.52 s |
+
+So the clock really changes: "eco" rests at 150 MHz, a task that starts there takes 0.3 s longer, then the CPU is at full speed. Not measured: the effect on temperature, power and Wi-Fi throughput. The installed image (`c234dd0`) still shows the false error until it is replaced.
 
 ### A. No interruption
 
