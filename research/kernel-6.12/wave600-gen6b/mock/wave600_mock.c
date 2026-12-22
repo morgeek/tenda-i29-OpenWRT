@@ -18,6 +18,8 @@
  *            prefetch                              frames the switch has not read yet, see dc_prefetch()
  *            port                                  state of the switch port and its DMA1-TX channel
  *            crash                                 firmware crash and recovery
+ *   answer_ms  time the firmware takes to answer a request (0: at once)
+ *   boot_ms    time it takes to start again after a crash
  */
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -57,6 +59,8 @@ static char *mlog;
 static size_t mlog_len;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
+static u32 answer_ms, boot_ms;
+static bool fw_dead;		/* between a crash and the end of the restart */
 
 static struct {
 	bool on, preactivated, tuned;
@@ -213,6 +217,11 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		fw[r].vap[vap].beacon = true;
 		break;
 	}
+	case WAVE600_MC_MAN_SET_ANTENNAS_REQ:
+		ml("SET_ANTENNAS %d tx=%x rx=%x\n", r, p[0], p[1]);
+		if (!fw[r].on)
+			violation("SET_ANTENNAS on radio %d, which is off", r);
+		break;
 	case WAVE600_UM_BSS_SET_BSS_REQ:
 		ml("SET_BSS %d.%u\n", r, p[4]);
 		if (p[4] != vap || !fw[r].vap[vap].beacon || !fw[r].on || !fw[r].tuned)
@@ -307,12 +316,55 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 	}
 }
 
+/*
+ * Wait for the answer the way wave600_ipc.c does: in a command slot, which the recovery aborts. A dead firmware
+ * never answers. A firmware that restarts belongs to the recovery: a request of anybody else then reaches it half
+ * configured, or lands between two requests of the recovery.
+ */
+static int fw_wait_answer(struct wave600_dev *wdev, u16 id, unsigned long timeout_ms)
+{
+	struct wave600_ipc_cmd *cmd = NULL;
+	bool ours = current_work() == &wdev->recovery_work, dead, done;
+	int i, ret;
+
+	spin_lock_irq(&wdev->ipc.lock);
+	if (wave600_recovery_refuses(wdev)) {
+		spin_unlock_irq(&wdev->ipc.lock);
+		ml("REFUSED %04x\n", id);
+		return -ENETRESET;
+	}
+	for (i = 0; i < WAVE600_IPC_MAX_MAN_REQS && !cmd; i++)
+		if (!wdev->ipc.cmds[i].in_use)
+			cmd = &wdev->ipc.cmds[i];
+	if (!cmd) {
+		spin_unlock_irq(&wdev->ipc.lock);
+		return -EBUSY;
+	}
+	cmd->in_use = true;
+	cmd->status = -ETIMEDOUT;
+	init_completion(&cmd->done);
+	spin_unlock_irq(&wdev->ipc.lock);
+
+	dead = READ_ONCE(fw_dead);
+	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
+		violation("request %04x from outside while the recovery restarts the firmware", id);
+	done = wait_for_completion_timeout(&cmd->done, msecs_to_jiffies(dead ? timeout_ms : answer_ms));
+	ret = done ? cmd->status : dead || READ_ONCE(fw_dead) ? -ETIMEDOUT : 0;
+	spin_lock_irq(&wdev->ipc.lock);
+	cmd->in_use = false;
+	spin_unlock_irq(&wdev->ipc.lock);
+	if (ret)
+		ml("NO ANSWER %04x: %d\n", id, ret);
+	return ret;
+}
+
 int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
 			  const void *req, size_t req_len, void *cfm, size_t cfm_len,
 			  unsigned long timeout_ms, u32 vap)
 {
 	u8 out[WAVE600_GEN6B_MAX_REQ];
 	u16 fw_id = req_id;
+	int ret;
 
 	might_sleep();
 	/* The real payload adaptation and translation must accept every request */
@@ -324,6 +376,9 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 		if (!wave600_msg_xlate(wdev, &fw_id))
 			return -EOPNOTSUPP;
 	}
+	ret = fw_wait_answer(wdev, req_id, timeout_ms);
+	if (ret)
+		return ret;
 	mutex_lock(&mock_lock);
 	fw_collect();
 	fw_request(radio_idx & 1, req_id, req, req_len, cfm, cfm_len, vap);
@@ -335,7 +390,10 @@ int wave600_ipc_cmd_raw(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 
 			const void *req, size_t req_len, u32 vap)
 {
 	const u8 *p = req;
+	int ret = fw_wait_answer(wdev, req_id, 5000);
 
+	if (ret)
+		return ret;
 	mutex_lock(&mock_lock);
 	ml("BEACON_INFO %u.%u group=%u\n", radio_idx, p[4], p[5]);
 	if (p[4] != vap || !fw[radio_idx & 1].vap[vap & 15].bss)
@@ -373,7 +431,12 @@ int wave600_hw_init(struct wave600_dev *wdev)
 	return 0;
 }
 
-int wave600_fw_load_and_boot(struct wave600_dev *wdev) { return 0; }
+int wave600_fw_load_and_boot(struct wave600_dev *wdev)
+{
+	msleep(boot_ms);
+	WRITE_ONCE(fw_dead, false);
+	return 0;
+}
 
 /* ------------------------------------------------------------------ */
 /* Fake firmware: rings                                                */
@@ -635,6 +698,12 @@ static int dc_prefetch(void)
 	return 0;
 }
 
+static void fw_crash(void)
+{
+	WRITE_ONCE(fw_dead, true);
+	wave600_recovery_trigger(mdev, "mock");
+}
+
 /* ------------------------------------------------------------------ */
 /* Controls                                                            */
 /* ------------------------------------------------------------------ */
@@ -671,7 +740,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	else if (!strcmp(tok[0], "dc") && i == 4)
 		dc_receive(a[0], a[1], frame, len);
 	else if (!strcmp(tok[0], "crash"))
-		wave600_recovery_trigger(mdev, "mock");
+		fw_crash();
 	else if (!strcmp(tok[0], "prefetch"))
 		ret = dc_prefetch() ?: n;
 	else if (!strcmp(tok[0], "port"))
@@ -799,6 +868,8 @@ static int __init mock_init(void)
 	debugfs_create_file("log", 0400, mdir, NULL, &log_fops);
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
 	debugfs_create_u32("errors", 0400, mdir, &merrors);
+	debugfs_create_u32("answer_ms", 0600, mdir, &answer_ms);
+	debugfs_create_u32("boot_ms", 0600, mdir, &boot_ms);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;
