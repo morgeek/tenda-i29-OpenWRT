@@ -375,6 +375,12 @@ where[LAPTOP] = sid_of(lines, LAPTOP)
 heard = receive(*where[LAPTOP], LAPTOP) if where[LAPTOP][0] is not None else None
 check(heard == ["wlan0"], "a client reconnects and its frames arrive", (heard, lines))
 
+if DC == "1":
+    cmd("port")
+    lines = [line for line in log() if line.startswith("PORT")]
+    check(lines == ["PORT resets=1 open=1 on=1 ring=1 irq=0x0 umt=1"],
+          "the switch port and its DMA channel are on again after the crash", lines)
+
 print("=== channel switch, removal of one SSID, stop")
 rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")
 time.sleep(1)
