@@ -391,6 +391,74 @@ lines = log()
 check(count(lines, r"^REMOVE_VAP 0\.1") == 1 and not count(lines, "ENABLE_RADIO|REMOVE_VAP 0.[02]"), "only the Guest VAP is removed", "\n".join(lines))
 heard = receive(*where[LAPTOP], LAPTOP)
 check(heard == ["wlan0"], "Home still works", heard)
+
+print("=== 5 GHz reconfigured during a firmware crash")
+FIVE = open("/sys/class/net/wlan1/address").read().strip()
+phy5 = open("/sys/class/net/wlan1/phy80211/name").read().strip()
+BEACON = (struct.pack("<HH", 0x80, 0) + b"\xff" * 6 + mac(FIVE) * 2 + bytes(10) + struct.pack("<HH", 100, 1) + ie(0, b"Five")
+          + ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C])))
+START, STOP = f"iw dev wlan1 ap start Five 5180 100 2 head {BEACON.hex()}", "iw dev wlan1 ap stop"
+
+
+def tune(name, value):
+    with open(DBG + name, "w") as fh:
+        fh.write(str(value))
+
+
+def crash_during(command):
+    """Firmware crash while the driver waits for the answer to a request of this command."""
+    log()
+    tune("answer_ms", 300)
+    running = subprocess.Popen(command.split(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.1)
+    cmd("crash")
+    tune("answer_ms", 0)
+    begin = time.time()
+    running.wait(60)
+    took = time.time() - begin
+    time.sleep(4)
+    return running.returncode, took, log()
+
+
+def after_restart(lines):
+    """What the firmware was asked since it started again."""
+    return lines[len(lines) - 1 - lines[::-1].index("RESET"):] if "RESET" in lines else []
+
+
+tune("boot_ms", 1000)
+rc, out = sh(START)
+lines = log()
+check(rc == 0 and count(lines, "^SET_BSS 1.0$") == 1, "5 GHz AP started", (rc, out, lines))
+
+rc, took, lines = crash_during(STOP)
+asked = after_restart(lines)
+check(asked and not count(asked, r"^(ADD_VAP|SET_BSS|ENABLE_RADIO) 1"), "crash while the AP stops: it does not come back", "\n".join(asked))
+check(took < 3, f"the stop does not wait for the dead firmware ({took:.1f} s)")
+check(all(count(asked, rf"^SET_BSS 0\.{v}$") == 1 for v in (0, 2)), "the 2.4 GHz SSIDs come back", "\n".join(asked))
+rc, out = sh(START)
+lines = log()
+check(rc == 0 and count(lines, r"^ADD_VAP 1\.0") == count(lines, "^ENABLE_RADIO 1 1") == count(lines, "^SET_CHAN 1 ") == count(lines, r"^SET_BSS 1\.0") == 1,
+      "the next start sets the radio up from the beginning", (rc, out, lines))
+
+sh(STOP)
+rc, took, lines = crash_during(START)
+check(rc != 0 and took < 3 and not count(after_restart(lines), r"^(ADD_VAP|ENABLE_RADIO) 1"), "crash while the AP starts: the start fails at once", (rc, took, lines))
+rc, out = sh(START)
+check(rc == 0 and count(log(), r"^SET_BSS 1\.0$") == 1, "the next start works", (rc, out))
+
+cmd("crash")
+time.sleep(0.3)  # the firmware is starting
+results = [sh(command) for command in (f"iw phy {phy5} set antenna all", STOP, START)]
+time.sleep(1)
+asked = after_restart(log())
+check([rc for rc, _ in results] == [0, 0, 0], "commands sent during the restart wait for it", results)
+check(count(asked, r"^SET_BSS 1\.0$") == 2 and count(asked, r"^REMOVE_VAP 1\.0$") == 1 and count(asked, "^SET_ANTENNAS 1 ") == 1,
+      "the restarted firmware gets them in order, after the AP it had", "\n".join(asked))
+check(sh(STOP)[0] == 0 and count(log(), "^ENABLE_RADIO 1 0$") == 1, "5 GHz stops")
+check(open(DBG + "errors").read().strip() == "0", "no request reached a firmware that was not ready", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
+tune("boot_ms", 0)
+
+log()
 hostapd.terminate()
 hostapd.wait(10)
 time.sleep(1)
