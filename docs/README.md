@@ -66,6 +66,7 @@ session records: [`history/`](history/README.md).
 | [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0013`, where each is proven, open defects, known limits |
 | [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
+| [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow download from the cable to a 5 GHz client: what the code says, the readings that settle it |
 | [`STEERING_6.12.md`](STEERING_6.12.md) | Band steering: `usteer` |
 | [`SIMILAR_PROJECTS.md`](SIMILAR_PROJECTS.md) | Our defects compared with other GRX350/WAV600 projects; upstream fixes to consider |
 
