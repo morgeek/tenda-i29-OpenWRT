@@ -143,7 +143,8 @@ struct WaveState {
     /* The detection of continuous interferers of the i29's firmware, one per lower processor (interf_sample() below) */
     QEMUTimer *interf;
     struct { bool on, waiting; unsigned queued, sent, answered; } det[2];
-    uint32_t vaps;              /* added VAPs, in the firmware's numbering */
+    uint32_t vaps;              /* active VAPs, in the firmware's numbering */
+    uint8_t vap_state[32];      /* the same numbering, see vap_step() */
     /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
     int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
     int64_t cpu_at[3];          /* virtual time of the last change, ms */
@@ -356,6 +357,7 @@ static void fw_reset(WaveState *s)
     timer_del(s->interf);
     memset(s->det, 0, sizeof(s->det));
     s->vaps = 0;
+    memset(s->vap_state, 0, sizeof(s->vap_state));
     irq_update(s);
 }
 
@@ -459,6 +461,55 @@ static bool no_active_vap(WaveState *s)
     return s->i29 && !(s->vaps & ~(1u << (ldl_le_p(card + 24) & 31) | 1u << (ldl_le_p(card + 28) & 31)));
 }
 
+/*
+ * The life of a VAP in the upper processor (i29's firmware 6.1.1.72): a request in the wrong state stops it, file 2, group 9. The
+ * list above follows SET_WMM_PARAMETERS and STOP_VAP_TRAFFIC. REMOVE_VAP tests nothing; removing a VAP that is not there, or that
+ * still sends, is reported as a fault of the driver all the same.
+ */
+enum { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9, VAP_STOPPED = 12 };
+
+static bool vap_step(WaveState *s, unsigned id, unsigned v)
+{
+    uint8_t *st = &s->vap_state[v];
+    unsigned line = 0;
+
+    if (!s->i29) {
+        return true;
+    }
+    switch (id) {
+    case UM_MAN_ADD_VAP_REQ:
+        line = *st == VAP_NONE ? 0 : 602;
+        *st = VAP_ADDED;
+        break;
+    case UM_BSS_SET_BSS_REQ:
+        line = *st == VAP_ADDED || *st == VAP_ACTIVE ? 0 : 732;
+        *st = *st == VAP_ACTIVE ? VAP_ACTIVE : VAP_BSS_SET;
+        break;
+    case UM_MAN_SET_WMM_PARAMETERS_REQ:
+        line = *st == VAP_BSS_SET || *st == VAP_ACTIVE ? 0 : 880;
+        *st = VAP_ACTIVE;
+        s->vaps |= 1u << v;
+        break;
+    case UM_MAN_STOP_VAP_TRAFFIC_REQ:
+        line = *st == VAP_ACTIVE ? 0 : 1138;
+        *st = VAP_STOPPED;
+        s->vaps &= ~(1u << v);
+        break;
+    case UM_MAN_REMOVE_VAP_REQ:
+        if (*st == VAP_NONE || *st == VAP_ACTIVE) {
+            wlog(s, "BAD: VAP %u removed in state %u", v, *st);
+            s->unknown++;
+        }
+        *st = VAP_NONE;
+        s->vaps &= ~(1u << v);
+        break;
+    }
+    if (line) {
+        fw_assert(s, 2, line, 2, 9);
+    }
+    return !line;
+}
+
 static void interf_sample(void *opaque)
 {
     WaveState *s = opaque;
@@ -559,10 +610,13 @@ static void fw_request(WaveState *s, uint32_t desc)
              s->ring[C_MRX].base, s->ring[C_MRX].n, lduw_le_p(p + 78), lduw_le_p(p + 80), p[82], p[84] ? "big" : "little");
         break;
     case UM_MAN_ADD_VAP_REQ:
-        s->vaps |= 1u << vap_of_fw(radio, p[6]);
-        break;
+    case UM_BSS_SET_BSS_REQ:
+    case UM_MAN_SET_WMM_PARAMETERS_REQ:
+    case UM_MAN_STOP_VAP_TRAFFIC_REQ:
     case UM_MAN_REMOVE_VAP_REQ:
-        s->vaps &= ~(1u << vap_of_fw(radio, p[2]));
+        if (!vap_step(s, id, vap_of_fw(radio, vap))) {
+            return;                          /* no confirmation */
+        }
         break;
     case UM_MAN_STA_REMOVE_REQ:
         if (no_active_vap(s)) {
