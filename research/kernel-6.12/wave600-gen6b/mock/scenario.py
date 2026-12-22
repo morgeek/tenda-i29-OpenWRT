@@ -17,7 +17,7 @@ import time
 GEN6B, DC = sys.argv[1], sys.argv[2]
 DBG = "/sys/kernel/debug/wave600_mock/"
 HOME, GUEST, IOT = "02:50:43:00:00:10", "02:50:43:00:00:11", "02:50:43:00:00:12"
-LAPTOP, VISITOR, LAMP = "02:aa:00:00:00:01", "02:aa:00:00:00:02", "02:aa:00:00:00:03"
+LAPTOP, VISITOR, LAMP = "02:aa:88:8e:00:01", "02:aa:00:00:00:02", "02:aa:00:00:00:03"
 failures = []
 
 
@@ -320,6 +320,10 @@ for sta, vap, bssid, ssid, password in ((LAPTOP, 0, HOME, "Home", "home-password
 check(len({s for _, s in where.values()}) == 3, "station IDs differ", where)
 stations = {name: re.findall(r"Station (\S+)", sh(f"iw dev {name} station dump")[1]) for name in ("wlan0", "wlan0-guest", "wlan0-iot")}
 check(stations == {"wlan0": [LAPTOP], "wlan0-guest": [VISITOR], "wlan0-iot": [LAMP]}, "each interface lists its own client", stations)
+
+cmd("rxm 0 0 " + (struct.pack("<HH", 0x80, 0) + b"\xff" * 6 + mac("02:bb:00:00:00:01") * 2 + b"\0\0").hex())
+time.sleep(0.5)
+check("cut here" not in sh("dmesg")[1], "a beacon cut short leaves no warning", sh("dmesg | grep -A6 'cut here'")[1])
 
 print("=== isolation")
 sh("ip link set wlan1 up")
