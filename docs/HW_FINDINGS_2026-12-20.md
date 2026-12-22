@@ -608,10 +608,41 @@ Image `c234dd0`, detection off, during the `/pro/` checks that reload the Wi-Fi.
   **The limit is `cpu0` of the i29, near 360 Mb/s**, at least for the upload; the Internet line is not what stops it there. The two-way test (263 to 300) shares the same core.
 - **Local download** from a wired machine of the house over HTTPS: 157 (1 flow), 219 to 239 Mb/s (4 and 8 flows), cpu0 at 44 to 58 %. Not limited by the i29, probably by the server: a lower bound only.
 
-### 29.2 Hardware state and cost of the UMT relay timer (10:37 to 10:45 local, read-only)
+### 29.2 Hardware state and cost of the UMT relay timer (10:36 to 10:39 local, read-only)
 
 - Image `c234dd0`, 58 min of uptime: `pae_bind=0 replace_ok=0 hit=0` (no hardware flow offload), one `grx500-ports` interrupt, all on CPU0 (1.7 M), no `Beamformer` line in `iw list`, no `offload` in the firewall.
 - **The UMT relay timer** runs on CPU2: `gptc_clockevent_2` 5110 interrupts/s, against 201 to 236 on the other cores.
 - **Its cost is not measurable this way.** Same `sha256sum` work pinned with `taskset`, four alternating runs each, router nearly idle, 800 MHz: CPU2 8.00, 8.04, 8.27, 8.06 s; CPU3 8.12, 8.06, 8.04, 8.06 s.
   Means 8.09 and 8.07 s, a 0.3 % gap, smaller than the spread between runs (up to 3 %). At rest the timer costs CPU2 a few percent at the very most; its cost under heavy Wi-Fi traffic was not measured.
+
+## 30. Image `d3a1ee2` (PR 93): no 208 s crash with the detection on, clean reloads, right MQTT identity (2026-12-22, 13:32 to 14:30 local)
+
+**Installed:** `tenda_i29-guard` sysupgrade image of [run 51032519422](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51032519422), archive SHA-256 `2ebb9b696120fef5...` checked, image SHA-256
+`a4aa3fbb2d62e2d9...`, 6,357,263 bytes, same method as §27 and §28 (nine Wi-Fi firmware files in the settings archive, so `main-i29.bin` was not needed). The owner agreed and was not at home. No `rts_threshold`, `interferer_detect` left at its
+default (`Y`, read back after each start). Boot confirmed by the guard; the file placed by hand in `/usr/libexec/rpcd` is gone from the overlay, the image has the same content.
+
+| Check | Result |
+|---|---|
+| 30 min, both bands with clients, detection on | uptime 166 s to over 1990 s: **no** `MAC_EVENT_IND`, no `WARNING`. About 8 crashes expected without `0019` (first at 315 s, then every 208 s) |
+| `wifi down` / `up` on radio0, then radio1 | no crash, clients back on each band |
+| five `wifi down; wifi up` of both bands | no crash; clients on both bands 55 s after each; 5 GHz receives |
+| two plain `reboot` | SSH after 104 and 114 s; identity `i29_58d9d5ae1a20` both times |
+
+- **`0019` + `0020`:** not refuted. 42 min in one run, then 5 min after the last start; a night is still needed.
+- **D11 not reproduced.** The fault of §29 came from a crash *during* a reload; no crash, so no such recovery. This does not show that a recovery during a reload is now safe.
+- **D9 fixed on the board.** The second start met the race: the daemon logged `waiting for the address of br-lan`, then connected 6 s later with the right identity.
+- **RPS** 0/e/e after each start.
+
+### 30.1 Frames lost in the output queues towards LAN1: none seen
+
+Read-only count of `HARDWARE_MAX_6.12.md` ("Output queues: 32 buffers"), 30 s, Internet download by the Mac on LAN1:
+
+| Load | sent by the CPU | `lan1` (q20) | Wi-Fi (q36) | missing | cpu0 |
+|---|---|---|---|---|---|
+| idle | 20,946 | 467 | 14,730 | -3 | 4 % |
+| download, 263 to 301 Mb/s | 756,300 | 558,835 | 9,702 | 63 | 68 % |
+| download, 279 to 309 Mb/s | 731,969 | 548,289 | 8,968 | 40 | 65 % |
+
+40 to 63 frames in 550,000 are within the reading margin: **the 32-buffer limit does not explain the LAN1 download rate**. cpu0 is an average over 30 s with short pauses between tests.
+**Towards Wi-Fi: not measured**, no Wi-Fi client under control. To do when the owner is back, during a large download on the phone.
 
