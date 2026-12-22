@@ -122,10 +122,24 @@ def nb_get(root, name):
         return src.read().strip()
 
 
+# The false driver's clock goes on only when the script sleeps, by that much: a busy computer changes no figure.
+# "left" is set in the script's watcher alone, which must not move the clock.
+NB_CLOCK = """sleep() {
+    if [ -n "${left:-}" ]; then command sleep "$1"; return; fi
+    echo "$1" > "$I29_BENCH_ROOT/ask.new" && mv "$I29_BENCH_ROOT/ask.new" "$I29_BENCH_ROOT/ask"
+    while [ -e "$I29_BENCH_ROOT/ask" ]; do command sleep 0.02; done
+}
+script=$1; shift; . "$script"
+"""
+
+
 def nb_tick(root, stop):
-    begin, busy, last = time.monotonic(), 0.0, 0.0
+    t, busy, last, ask = 0.0, 0.0, 0.0, os.path.join(root, "ask")
     while not stop.is_set():
-        t = time.monotonic() - begin
+        if t and not os.path.exists(ask):
+            time.sleep(0.005)
+            continue
+        t += float(open(ask).read()) if t else 1
         busy, last = busy + (t - last) * (60 if nb_get(root, "module/grx500_datapath/parameters/rx_prefetch") == "Y" else 80), t
         nb_put(root, "proc/uptime", "%.2f 1.00" % (1000 + t))
         nb_put(root, "proc/stat", "cpu 0 0 0 0\n" + "\n".join(
@@ -141,7 +155,8 @@ def nb_tick(root, stop):
         nb_put(root, drv + "rx_spread", "cpus=0\ncpu0 frames=0 waiting=0 dropped=0\ncpu1 frames=%d waiting=0 dropped=%d" % (t * 9000, t * 70))
         nb_put(root, drv + "cpu_cost", "on=1\ncpu0 rx_copy frames=300 busy_ms=3 ns_per_frame=9000\n"
                "cpu1 rx_copy frames=100 busy_ms=1 ns_per_frame=5000")
-        time.sleep(0.005)
+        if os.path.exists(ask):
+            os.unlink(ask)
 
 
 # tc as iproute2 behaves: "del" puts the default back, and fails if it is there already
@@ -188,7 +203,7 @@ def nb_checks():
     stop = threading.Event()
     clock = threading.Thread(target=nb_tick, args=(root, stop))
     clock.start()
-    run = subprocess.Popen(NB + ["-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
+    run = subprocess.Popen(NB[:-1] + ["-c", NB_CLOCK, "net_bench", NB[-1], "-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
     killed = []
     back = ["N", "Y", "0", "0", "20 32", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2"]
     # The switch of each case, and its value while the case runs
@@ -220,11 +235,8 @@ def nb_checks():
         check(near(b["cpu0"], 80) and near(b["cpu1"], 20) and b["cpu2"] == 0 and near(q["cpu0"], 60), "net_bench: load of each CPU")
         check(near(b["us0"], 20) and near(q["us0"], 15) and near(b["us"], 25), "net_bench: 20 us of cpu0 per frame, 15 with prefetch (%s, %s)" % (b["us0"], q["us0"]))
         check(b["rx_copy"] == 8000, "net_bench: cost of a stage weighted by the frames of each CPU (%s)" % b["rx_copy"])
-        # Counts, not rates: compare them with the time between the two readings, which a busy computer changes
-        secs = [float(x) for x in re.findall(r"^R case=base .*?sec=([\d.]+)", report, re.M)]
-        sec = sum(secs) / len(secs)
-        check(near(b["drop"], 300 * sec) and near(b["no_buffer"], 40 * sec) and near(b["squeeze"], 50 * sec) and near(b["ring"], 70 * sec),
-              "net_bench: lost frames (%s, %s, %s, %s in %.2f s)" % (b["drop"], b["no_buffer"], b["squeeze"], b["ring"], sec))
+        check(b["drop"] == 300 and b["no_buffer"] == 40 and b["squeeze"] == 50 and b["ring"] == 70,
+              "net_bench: lost frames (%s, %s, %s, %s)" % (b["drop"], b["no_buffer"], b["squeeze"], b["ring"]))
         check("WARNING" not in report and nb_state(root)[:4] == ["N", "Y", "0", "0"], "net_bench: switches back after the run")
     for args, code, text in ((["-h"], 0, "iperf3 -c"), (["-c", "base nonsense"], 1, "unknown case: nonsense"), (["-c", "base resend+wrong"], 1, "unknown case: wrong"), (["-t", "0"], 1, "start at 1"),
                              (["-r", "x"], 1, "take a number")):
