@@ -8,6 +8,14 @@ Read this before your next push or merge. Decided by the maintainer on 2026-12-2
 - **Tenda's U-Boot left the tree.** Before the emulator tests: `python3 tools/uboot_dump.py`. It takes the files from commit `6ec2c5a`.
 - **PR 102 already holds** patch `0014` (T66), the `uhttpd` part of T103, the Intel PHY driver with `ethtool` (PR 96) and `HW_FINDINGS` §30.9 to §31.
 
+## Update of 2026-12-23: start again from `fix/audit-p0`
+
+Asked by the maintainer while no agent was working. The branches of the table below, with T105 to T123, are merged in `fix/audit-p0` with their whole history (T124, from `agent/T110-trial-merge-2026-12-22`). **Do not go on from the old branches:** make a new one from `fix/audit-p0`.
+
+- `main` = the code that ran on the i29. `fix/audit-p0` = the next image, simulated only. `main` takes it after a trial on the i29.
+- Not merged on purpose: `agent/T69-live-findings-2026-12-21` (its old commits hold a private identifier; its findings are copied) and `agent/T75-trial-4`, `-6`, `-11`, `-12` (commits of images that ran on the i29).
+- `0021` (T108) is a draft in `wave600-gen6b/drafts/`, applied by nothing.
+
 ## Your branches on the new base
 
 Tried with git on `173ba38`: every open branch merges without bringing back a removed file.

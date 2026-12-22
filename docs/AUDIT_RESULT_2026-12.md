@@ -3,7 +3,7 @@
 Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 2026-12-22 for the maintainer and for the agents who go on from here.
 
 - **What was read:** not `fix/audit-p0` alone, but one tree that also holds every pending branch, because that is what the next image will be. It is
-  `agent/T110-trial-merge-2026-12-22`, made from `6ec2c5a`: **to build from and to read, never to merge**. File and line numbers are those of its commit `f4d827f`. For the Wi-Fi
+  `agent/T110-trial-merge-2026-12-22`, made from `6ec2c5a`: **to build from and to read, never to merge** (merged after all on 2026-12-23, the maintainer having asked to merge whatever loses nothing: T124). File and line numbers are those of its commit `f4d827f`. For the Wi-Fi
   and network drivers (`wave600_*.c`, `grx500-*.c`), they are those of the port once `port/apply.sh` has run. The branch went on from there: it now holds the corrections written after the audit (T112 to T115), on the base that PR 102 prepares ([below](#on-the-new-base)).
 - **How:** one reading per area, then a second one, by somebody else, that tried to refute each finding. What did not survive is not here.
 - **Proof levels:** those of the brief. *Deduced* means that the code was read, but the effect is only reasoned. **Nothing was tried on the i29.**
