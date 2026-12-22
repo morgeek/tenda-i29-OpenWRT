@@ -2,7 +2,7 @@
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
 
-**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). **No setting has been changed from the page on the i29 yet**: the test plan is the [last section](#test-on-the-i29).
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error (fixed in the code, not retried yet). Settings that interrupt the Wi-Fi are still to be tried: [plan](#test-on-the-i29).
 
 ## How to read the proof column
 
@@ -31,8 +31,8 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 
 | Control | Why | Now | Proof |
 |---|---|---|---|
-| CPU profile | Shown as available with an invented default (800 MHz, "performance") without a cpufreq driver; the kernel's refusal was ignored | Real governor and clock; "nothing chosen" is said; refused without a driver; governor and minimum read back; thermal slow-down shown | sim, demo |
-| Connection watch (uplink watchdog) | The setting was saved, nothing read it | Checked from the one-minute cron line; two failures raise a health alert, a webhook and the Home Assistant problem state. It restarts nothing | sim, demo |
+| CPU profile | Shown as available with an invented default (800 MHz, "performance") without a cpufreq driver; the kernel's refusal was ignored | Real governor and clock; "nothing chosen" is said; refused without a driver; governor and minimum read back; thermal slow-down shown | sim, demo; i29 for "balanced" |
+| Connection watch (uplink watchdog) | The setting was saved, nothing read it | Checked from the one-minute cron line; two failures raise a health alert, a webhook and the Home Assistant problem state. It restarts nothing | sim, demo, i29 |
 | Client limit and weak signals ("load balancing") | Saved, nothing read it | Limit written for hostapd (32 at most, the driver's limit); a client under the threshold twice in a row is disconnected | sim, demo |
 | Rate limit (QoS) | Applied to stock interface names, errors hidden | `cake` on the interface hostapd runs, read back from the kernel, put back when the interface returns. LAN bridge no longer offered | sim, demo |
 | LAN port speed | Called `ethtool`, absent, on stock names | `netifd` port settings on `lan0`/`lan1`, negotiation kept on; live link state shown | sim, demo; 25.12 in CI |
@@ -123,7 +123,23 @@ Keep the serial console open. Order: A, B, C, `stop`. Then D with an image. E on
 
 - `getHealth` answers `steerd`, `ppa_lan` and `ppa_wan` true although usteer is off and there is no PPA: on 6.12 these mean "nothing wrong", and the page hides the PPA rows.
 - The time zone is `GMT0`, and the page shows it. LED and Wi-Fi schedules follow that clock, so one hour late in a French winter until a zone is chosen in System.
-- Not run: the `write` mode (part A below). It waits for the maintainer's agreement.
+
+**2026-12-22, 07:19 to 07:23 UTC, settings, with the maintainer's agreement: 2 failures, both on the CPU profile.** Same image, mode `write`, one run. Settings are sent to `i29pro` over `ubus` (the call the page makes), then read in the kernel or the daemon.
+
+| Control | Seen on the i29 | Not proven |
+|---|---|---|
+| CPU profile "balanced" | governor `conservative`, minimum 600 MHz; 600 MHz at rest, 800 MHz under a short load | |
+| CPU profile "performance", "eco" | **false error**: "The kernel kept a minimum of 150 MHz" (then 800). See below | that the clock goes down to 150 MHz; the script skipped the measurement after the error (corrected) |
+| LEDs off, on | trigger and brightness in `/sys/class/leds` | light not looked at |
+| Rate limit | `cake` at 100 Mbit on `phy0-ap0`, 400 Mbit on `phy1-ap0`, traffic goes through it, removed after | real throttling: the limit was never reached. On 2.4 GHz the interface counted 848 kB while `cake` counted 285 kB (5 GHz: 939 and 906 kB); cause not known, possibly the driver's copies of group frames, or frames that go around the queue |
+| Storm limit | two `nft` rules in the kernel, removed after | their counters stayed at 0: no frame counted in 5 s |
+| Automatic sign-out, button action | value saved and read back; `rpcd`'s own timeout untouched | the sign-out itself, a press on the button |
+| Connection watch | alert about 80 s after an address stopped answering, in `/pro/`, in `i29prod` (what Home Assistant reads) and in the log; "up" on the gateway | |
+| DHCP pool, WAN MAC, port forward, module clean-up | refused with a reason, configuration unchanged | |
+
+Afterwards: `/etc` files, `uci`, governor, minimum clock, `nft` tables and queues as before; same PIDs for `hostapd`, `i29prod`, `i29-mqttd`; 17 stations before and after; no crash in the log.
+
+**The false CPU error.** `scaling_min_freq` is applied from a work queue (`cpufreq_notifier_min()` calls `schedule_work()`, Linux 6.12 `drivers/cpufreq/cpufreq.c`), and the plugin read it back at once: each profile saw the minimum of the one before. It now reads again for up to half a second (`O.settle()`). Checked by unit and simulated tests; to be retried on the i29 (`pro_ui_check.sh`, mode `cpu`, 40 s).
 
 ### A. No interruption
 

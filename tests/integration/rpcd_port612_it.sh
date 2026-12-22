@@ -392,6 +392,8 @@ echo 800000 | tee "$CPU/scaling_cur_freq" "$CPU/scaling_max_freq" "$CPU/cpuinfo_
 t getHardwareOverview '{}'; want "CPU: no profile chosen is said" '"profile":"default"'; want "CPU: the kernel's governor" '"governor":"userspace"'
 t setCpuProfile '{"profile":"balanced"}'; want "CPU: profile set" '"ok":true'
 [ "$(cat "$CPU/scaling_governor") $(cat "$CPU/scaling_min_freq")" = "conservative 600000" ] && echo "  ok   CPU: governor and minimum written" || { echo "  FAIL CPU files"; fail=1; }
+ln -sf /proc/version "$CPU/scaling_min_freq"	# a minimum that never changes
+t setCpuProfile '{"profile":"eco"}'; want "CPU: a minimum that the kernel keeps is reported" 'The kernel kept a minimum'
 ln -sf /proc/version "$CPU/scaling_governor"	# a file that takes no write
 t setCpuProfile '{"profile":"performance"}'; want "CPU: a refusal by the kernel is reported" 'refused the governor'
 

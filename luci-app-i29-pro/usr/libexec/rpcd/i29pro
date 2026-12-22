@@ -768,6 +768,19 @@ function O.caps()
 	}
 end
 
+-- The kernel takes a new scaling_min_freq from a work queue (cpufreq_notifier_min in drivers/cpufreq/cpufreq.c):
+-- read at once, the file still shows the old minimum. Reads until "done" says yes, for half a second at most.
+function O.settle(read, done, wait)
+	wait = wait or function() if nixio.nanosleep then nixio.nanosleep(0, 50000000) end end
+	local v = read()
+	for _ = 1, 10 do
+		if done(v) then break end
+		wait()
+		v = read()
+	end
+	return v
+end
+
 local function read_cpufreq_info()
 	local base = "/sys/devices/system/cpu/cpu0/cpufreq"
 	local cur_khz = tonumber(readfile(base .. "/scaling_cur_freq") or "") or 0
@@ -6574,7 +6587,9 @@ local methods = {
 			if fs.stat(cp .. "/scaling_min_freq") then
 				writefile_direct(cp .. "/scaling_min_freq", min_khz .. "\n")
 			end
-			local info = read_cpufreq_info()
+			local info = O.settle(read_cpufreq_info, function(i)
+				return IS_STOCK or i.throttled or i.governor ~= gov or i.min_mhz * 1000 == tonumber(min_khz)
+			end)
 			local res = {
 				ok       = true,
 				profile  = prof,
@@ -7620,6 +7635,7 @@ elseif arg[1] == "--export-test" then
 		valid_mac           = valid_mac,
 		valid_txlimit       = valid_txlimit,
 		valid_cpu_profile   = valid_cpu_profile,
+		settle              = O.settle,
 		redact_cfg_line     = redact_cfg_line,
 		restore_allowed_rel = restore_allowed_rel,
 		restore_file_mode   = restore_file_mode,

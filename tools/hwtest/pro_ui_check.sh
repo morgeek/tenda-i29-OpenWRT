@@ -3,6 +3,7 @@
 # as the page does, then checked in the kernel or in the daemon that owns it, then put back.
 #   ssh root@ROUTER 'sh -s read'  < tools/hwtest/pro_ui_check.sh      reads only
 #   ssh root@ROUTER 'sh -s write' < tools/hwtest/pro_ui_check.sh      about 5 minutes
+#   ssh root@ROUTER 'sh -s cpu'   < tools/hwtest/pro_ui_check.sh      the CPU profiles only, about 40 seconds
 # Never here: "wifi reload", the 60 s guard (its rollback reloads the Wi-Fi), a restart, a load test.
 # The "write" run raises one false connection alert (Home Assistant "Health"), cleared about two minutes later; it is
 # skipped when a webhook is set, because the message would leave the house.
@@ -134,13 +135,14 @@ write_checks() {
 	echo "== CPU profile (before: $(cat "$B/gov"), $(cat $CF/scaling_cur_freq) kHz, work $(work))"
 	for p in performance:performance:800000 eco:conservative:150000 balanced:conservative:600000; do
 		n=${p%%:*} g=${p#*:}; m=${g#*:} g=${g%:*}
-		call setCpuProfile "{\"profile\":\"$n\"}"; accepted "profile $n" || continue
-		same "$n: governor" "$(get '@.governor')" "$(cat $CF/scaling_governor)"
-		same "$n: minimum" "$m" "$(cat $CF/scaling_min_freq)"
-		[ "$(cat $CF/scaling_governor)" = "$g" ] || ko "$n: expected $g"
-		sleep 12; i=$(cat $CF/scaling_cur_freq); w=$(work); note "$n: idle at $i kHz, fixed work $w hundredths, then $(cat $CF/scaling_cur_freq) kHz, again $(work)"
+		call setCpuProfile "{\"profile\":\"$n\"}"; accepted "profile $n" && same "$n: /pro/ and the kernel" "$(get '@.governor') $(get '@.min_mhz')" "$g $((m / 1000))"
+		# measured also after a refusal: the kernel takes the minimum a moment after the write
+		sleep 1; same "$n in the kernel" "$g $m" "$(cat $CF/scaling_governor) $(cat $CF/scaling_min_freq)"
+		sleep 11; i=$(cat $CF/scaling_cur_freq); w=$(work); note "$n: idle at $i kHz, fixed work $w hundredths, then $(cat $CF/scaling_cur_freq) kHz, again $(work)"
 	done
 	call getHardwareOverview; same "profile shown again" "$(get '@.cpufreq.profile')" balanced
+
+	[ "$1" = cpu ] && return 0
 
 	echo "== LEDs"
 	g() { sed 's/.*\[\(.*\)\].*/\1/' $LEDS/green_led/trigger; }
@@ -197,7 +199,7 @@ write_checks() {
 
 case "${1:-}" in
 	read) read_checks; echo "== $bad failure(s)" ;;
-	write) write_checks ;;
-	*) echo "usage: sh -s read|write (see the head of this file)"; exit 1 ;;
+	write|cpu) write_checks "$1" ;;
+	*) echo "usage: sh -s read|write|cpu (see the head of this file)"; exit 1 ;;
 esac
 [ $bad = 0 ]
