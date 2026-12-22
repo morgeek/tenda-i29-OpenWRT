@@ -186,6 +186,8 @@ So the clock really changes: "eco" rests at 150 MHz, a task that starts there ta
 
 Channel and width, SSID and passphrase, guest network, tuning, steering, multiple passphrases, VLAN, Wi-Fi schedule, LAN address, IPv6. Proof: `/var/run/hostapd-phy*.conf`, and a client that connects again. Restore: let the 60 s guard roll back once (which tests the guard), then confirm once and set the old value.
 
+[`tools/hwtest/pro_ui_wifi.sh`](../tools/hwtest/pro_ui_wifi.sh) does most of this list in 10 to 15 minutes, in the background on the router, and puts the whole configuration back. The VLAN step is left unconfirmed, so that the guard undoes it. Rehearsed in an OpenWrt 25.12 container with a pretend radio, including a radio that does not come back; not run on the i29 yet. It leaves out the LAN address, IPv6, WPA-Enterprise and the country.
+
 ### D. Restart
 
 Restart from `/pro/`, then check that pause, storm limit, rate limit, CPU profile, port speed, power limit and LED mode are back.
