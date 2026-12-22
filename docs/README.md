@@ -13,6 +13,7 @@ session records: [`history/`](history/README.md).
 |---|---|
 | [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) | **The objective** (maintainer, 2026-12-21): a stable, performant, reproducible 6.12 firmware; work phases, test plan, release acceptance gate |
 | [`STABILITY_STATUS.md`](STABILITY_STATUS.md) | **The results** against that objective: every release criterion and feature, its status and its proof; the open defects |
+| [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | First trial image `349a500`, **superseded**: contents, checks made before the installation, why it was dropped |
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: direction, milestones, gates, what waits for the maintainer |
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan**: what is left, in order |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
