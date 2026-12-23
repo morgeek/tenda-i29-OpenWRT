@@ -27,13 +27,15 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
-The maintainer wants work on speed next: these lines may go before the table above. Measurements: [hardware log §34](HW_FINDINGS_2026-12-20.md#34-the-switches-of-the-packet-path-on-the-i29-short_path-3-doubles-the-speed-of-the-cables-image-5c81b79-2026-12-23-1120-to-1225-local). `short_path` 3 has been on since 12:31, in memory only. `rx_spread` and levels 1 and 2 bring nothing: do not work on them.
+The maintainer wants work on speed next: these lines may go before the table above. Measurements: [hardware log §34](HW_FINDINGS_2026-12-20.md#34-the-switches-of-the-packet-path-on-the-i29-short_path-3-doubles-the-speed-of-the-cables-image-5c81b79-2026-12-23-1120-to-1225-local) and [§36](HW_FINDINGS_2026-12-20.md#36-short_path-3-left-on-for-8-h-45-and-a-phone-on-5-ghz-image-5c81b79-2026-12-23-1231-to-2115-local). `short_path` 3 ran 8 h 45 with household clients and no error, in memory only. `rx_spread` and levels 1 and 2 bring nothing: do not work on them.
 
 | # | Branch | To improve | What is known | Done when |
 |---|---|---|---|---|
 | S-a | `agent/T151-short-path-default` | **Make `short_path` 3 fit to be on by default** (S4) | 719-898 Mb/s between the cables, 393-417 without. 736 UDP frames lost of 803,088 at 600 Mb/s, LAN0 to LAN1 only; no output queue dropped them. The Mac that received may be the cause | Every place where a frame can be lost has a counter that can be read on the i29. Simulated: a slow Wi-Fi client (`refused`), IPv6, VLAN |
 | S-b | `agent/T152-forwarding-cost` | **The CPU that forwards is full** (98 %) at level 3: the next limit of the cables | One connection from LAN0: 57, 3, 98, 6 % | Where its time goes, function by function, then a change measured in the simulator, off by default |
-| S-c | `agent/T153-wifi-path` | **Wi-Fi with `short_path` 3:** does the way from a Wi-Fi client to the cable change? | Phone on 5 GHz, weak signal (-80 to -82 dBm): sending 93 and 88 Mb/s with level 3, 115 and 100 without; receiving 80 and 89 with, 86 and 79 without. **Two runs each: this may be chance**, a test close to the i29 is still to be done | The code path of a frame from the Wi-Fi, with and without level 3: either a cost is found, or none is. See also [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) |
+| S-c | `agent/T153-wifi-path` | **Wi-Fi with `short_path` 3:** does the way from a Wi-Fi client to the cable change? | Phone on 5 GHz, weak signal (-80 to -82 dBm): sending 93 and 88 Mb/s with level 3, 115 and 100 without; receiving the same. CPU0 works half as much with level 3 when the phone sends. **Two runs each: this may be chance**, the router session will measure at 2 m | The code path of a frame from the Wi-Fi, with and without level 3: either a cost is found, or none is. See also [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) |
+
+The slow 2.4 GHz download (D13, W3) stays open: its next step is a reading on the i29, with the statistics of `0029`, once an image has them.
 
 A speed is only true on the i29: give each change a switch that is off at the start, and the commands that measure it. The router session runs them.
 
