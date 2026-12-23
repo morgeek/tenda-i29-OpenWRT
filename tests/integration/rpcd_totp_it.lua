@@ -98,11 +98,33 @@ assert(r.ok == true, "disable with next-step code failed: " .. tostring(r.error)
 assert(io.open("/etc/i29pro_totp.secret") == nil, "secret not removed")
 assert(io.open("/tmp/i29_totp_ok/" .. SID) == nil, "session grant not revoked")
 
+-- A damaged secret file is not "2FA off": empty, cut short, no base32, or 16 characters of which too few are base32.
+for _, damaged in ipairs({ "", "\n", "GEZDGNBV\n", string.rep("0189", 10) .. "\n", "GEZDGNBV00000000\n" }) do
+	reset_tmp()
+	f = io.open("/etc/i29pro_totp.secret", "w"); f:write(damaged); f:close()
+	os.remove("/tmp/i29_audit_2fa_deny") -- refusals are written once a minute
+	local what = string.format("%q: ", damaged)
+	assert(gated(call("setLed", { ubus_rpc_session = SID, mode = "bogus" })), what .. "a session with the password only passes")
+	r = call("getTotpStatus", { ubus_rpc_session = SID })
+	assert(r.enabled == true and r.broken == true, what .. "status does not say it")
+	for _, act in ipairs({ "verify", "setup", "enable", "disable" }) do
+		r = call("manageTotp", { ubus_rpc_session = SID, action = act, code = code_at(0) })
+		assert(r.ok == false and r.broken == true and not r.verified and not r.secret, what .. act .. " accepted")
+		assert(r.error:find("rm /etc/i29pro_totp.secret", 1, true), what .. "the repair is not said")
+	end
+	assert(io.open("/etc/i29pro_totp.secret"):read("*a") == damaged, what .. "file changed")
+	assert(not gated(call("setLed", { mode = "bogus" })), what .. "a root shell is refused")
+end
+os.remove("/etc/i29pro_totp.secret") -- the repair
+r = call("getTotpStatus", { ubus_rpc_session = SID })
+assert(r.enabled == false and r.broken == nil and not gated(call("setLed", { ubus_rpc_session = SID, mode = "bogus" })), "repaired: 2FA is off")
+
 -- Audit trail: blocked password-only attempt and failed 2FA codes are recorded
 local af = io.open("/etc/i29pro_audit.log"); local audit = af and af:read("*a") or ""; if af then af:close() end
 assert(audit:find("BLOCKED: session without 2FA verification", 1, true), "2FA denial not audited")
+assert(audit:find("BLOCKED: the 2FA key is damaged", 1, true), "damaged key not audited")
 assert(audit:find('"action":"manageTotp","detail":"FAILED: Invalid 6-digit TOTP code"', 1, true)
 	or audit:find("FAILED: Invalid 6-digit TOTP code", 1, true), "failed 2FA code not audited")
 assert(not audit:find(SEC, 1, true), "TOTP secret leaked into the audit log")
 
-print("TOTP integration test PASSED (gate, lockout, replay, rotation guard, revoke, audit).")
+print("TOTP integration test PASSED (gate, lockout, replay, rotation guard, revoke, damaged key, audit).")
