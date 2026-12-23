@@ -4,6 +4,8 @@
 # Usage: run.sh PORT KERNEL OPTIMISATION OUT "BURSTS FRAMES FLOWS" [plugin options, e.g. l1i=16,l1d=16]
 #   PORT    the port, after port/apply.sh and built. SRC= another checkout, to take target/linux/lantiq/files from there
 #   KERNEL  <folder>/linux-malta, made by kernel.sh
+#   BUILT=  the OUT of another run of the same files: takes its module instead of building one
+#   CHECK=1 for report.py --check only: leaves out the names of the functions, which take the console a minute
 # Needs qemu-system-mips 10 and QEMU= the directory that holds qemu-plugin.h of the same version
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,8 +15,10 @@ files=$(cd "${SRC:-$port}/target/linux/lantiq/files" && pwd)
 STAGING_DIR=$port/staging_dir; export STAGING_DIR
 PATH=$(ls -d "$port"/staging_dir/toolchain-*/bin):$PATH; export PATH
 cross=mips-openwrt-linux-musl-
-m=$out/module; rm -rf "$m"; mkdir -p "$m/include"
+m=$out/module
 
+build_all() {
+rm -rf "$m"; mkdir -p "$m/include"
 # shellcheck disable=SC2046 # several options each
 gcc -O2 -shared -fPIC -Wall -Wno-unused-parameter -I"${QEMU:-$here}" $(pkg-config --cflags glib-2.0) "$here/i29cache.c" -o "$out/i29cache.so" $(pkg-config --libs glib-2.0)
 
@@ -48,6 +52,13 @@ with open(m + "/stubs.h", "w") as out:
         out.write("%s %s(%s) { WARN_ONCE(1, \"%s\"); %s }\n" % (ret, n, ",".join(args), n, body))
 PY
 build > "$m/build.log" 2>&1 || { cat "$m/build.log"; exit 1; }
+}
+if [ -n "${BUILT:-}" ]; then
+	m=$(cd "$BUILT/module" && pwd)
+	cp "$BUILT/i29cache.so" "$out/"
+else
+	build_all
+fi
 
 r=$out/root; rm -rf "$r"; mkdir -p "$r/bin" "$r/lib" "$r/proc" "$r/sys" "$r/dev"
 rootfs=$(ls -d "$port"/build_dir/target-*/root-lantiq | head -1)
@@ -55,14 +66,14 @@ cp "$rootfs/bin/busybox" "$r/bin/"; cp -L "$rootfs"/lib/ld-musl-* "$rootfs"/lib/
 find "$rootfs" -type l -lname "*busybox" -printf "%f\n" | while read -r i; do ln -sf busybox "$r/bin/$i"; done
 [ -L "$r/bin/brctl" ] || { echo "this BusyBox has no brctl"; exit 1; }
 # The port loads its modules with kmodloader, which wants libraries and a module folder: this is enough here
-cat > "$m/insmod.c" <<'C'
+cat > "$out/insmod.c" <<'C'
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 int main(int n, char **v) { int e = syscall(SYS_finit_module, open(v[1], O_RDONLY), n > 2 ? v[2] : "", 0); if (e) perror(v[1]); return e; }
 C
-${cross}gcc -Os -static -o "$r/bin/insmod" "$m/insmod.c"
+${cross}gcc -Os -static -o "$r/bin/insmod" "$out/insmod.c"
 ${cross}strip --strip-debug -o "$r/fwd.ko" "$m/fwd.ko"; ${cross}strip --strip-debug -o "$r/tag_grx500.ko" "$m/tag_grx500.ko"
 cat > "$r/init" <<I
 #!/bin/busybox sh
@@ -72,10 +83,13 @@ echo fq_codel > /proc/sys/net/core/default_qdisc
 insmod /tag_grx500.ko
 case "$load" in *noqueue*) insmod /fwd.ko noqueue=1 ;; *) insmod /fwd.ko ;; esac
 brctl addbr br0; brctl addif br0 lan0; brctl addif br0 lan1; brctl addif br0 wlan9
-for i in eth0 lan0 lan1 wlan9 br0; do ifconfig \$i up; done
+for i in eth0 lan0 lan1; do ifconfig \$i up; done
+case "$load" in *slow*) echo pfifo_fast > /proc/sys/net/core/default_qdisc ;; esac	# fq_codel drops what has waited long
+for i in wlan9 br0; do ifconfig \$i up; done
+case "$load" in *filter*) echo 1 > /sys/class/net/br0/bridge/vlan_filtering; echo "fwd: the bridge filters VLANs: \$(cat /sys/class/net/br0/bridge/vlan_filtering)" ;; esac
 sleep 2
 echo "$load" > /sys/module/fwd/parameters/run
-grep -E "\[(fwd|tag_grx500)\]" /proc/kallsyms | sed 's/^/SYM /'
+[ -n "${CHECK:-}" ] || grep -E " [tT] .*\[(fwd|tag_grx500)\]" /proc/kallsyms | sed 's/^/SYM /'
 dmesg | grep -E "fwd:|BUG|WARNING|Oops|Call Trace"
 for i in eth0 lan0 lan1 wlan9; do echo "IF \$i \$(cat /sys/class/net/\$i/statistics/rx_packets) \$(cat /sys/class/net/\$i/statistics/tx_packets)"; done
 reboot -f

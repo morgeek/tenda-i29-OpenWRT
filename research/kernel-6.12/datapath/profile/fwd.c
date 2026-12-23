@@ -10,6 +10,7 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
+#include <linux/if_vlan.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/mii.h>
@@ -80,6 +81,12 @@ static int (*real_poll)(struct napi_struct *napi, int budget);
 static u32 n_rx, n_data, n_ack, n_bad, n_read, n_write, n_seen;
 static u32 client_ep = 5;	/* where the client is: 5 lan1, 8 Wi-Fi */
 static bool upload, flood;	/* the client sends the data; the bridge does not know where it is */
+static bool v6;
+static u32 tag_in;		/* the VLAN of the frames that arrive, 0: they have no tag */
+static bool filtered;		/* the bridge filters VLANs. It then leaves the tag to the left switch, as grx500-dsa.c asks */
+static bool slow;		/* half of the connections go to a second client, on wlan9, which takes nothing for a while */
+static bool stray;		/* frames of a port that has no interface come too */
+static u32 n_stray;
 static bool feeding;	/* the frames of a burst are being made: the driver must not run */
 
 /* ---- simulated hardware ---- */
@@ -114,25 +121,57 @@ static u32 hw_read(const volatile void __iomem *addr)
 	return *(const volatile u32 *)addr;
 }
 
-static const u8 to_client[] = "\x02\0\0\0\0\x51\x02\0\0\0\0\x01\x08\0", to_server[] = "\x02\0\0\0\0\x01\x02\0\0\0\0\x51\x08\0";
+#define FLOW_PORT 50000
+static const u8 client[] = "\x02\0\0\0\0\x51", second[] = "\x02\0\0\0\0\x52", server[] = "\x02\0\0\0\0\x01";
+static u32 left_seq[FLOWS];
 
-/* A frame leaves: is it complete, and by the right port? */
+/* What is in front of IP. Returns its length */
+static u32 front(u8 *p, bool down, const u8 *who, u32 vlan)
+{
+	u32 len = 2 * ETH_ALEN;
+
+	memcpy(p, down ? who : server, ETH_ALEN);
+	memcpy(p + ETH_ALEN, down ? server : who, ETH_ALEN);
+	if (vlan) {
+		put_unaligned_be32(ETH_P_8021Q << 16 | vlan, p + len);
+		len += VLAN_HLEN;
+	}
+	put_unaligned_be16(v6 ? ETH_P_IPV6 : ETH_P_IP, p + len);
+	return len + 2;
+}
+
+/* A frame leaves: is it complete, after those that came before it, and by the right port? */
 static void hw_send(void)
 {
-	u32 len = tx_desc[3] & 0xffff, ep = tx_desc[1] >> 8, pmac = ep == 8 ? 0 : 8, tot;
+	u32 len = tx_desc[3] & 0xffff, ep = tx_desc[1] >> 8, pmac = ep == 8 ? 0 : 8, tcp, l2, flow;
 	const u8 *eth = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7)) + pmac;
-	const struct iphdr *ip = (void *)(eth + ETH_HLEN);
-	const struct tcphdr *th = (void *)(ip + 1);
-	bool down = !memcmp(eth, to_client, ETH_HLEN);
+	bool down = !ether_addr_equal(eth, server), far = ether_addr_equal(eth + (down ? 0 : ETH_ALEN), second);
+	const struct ipv6hdr *ip6;
+	const struct tcphdr *th;
+	const struct iphdr *ip;
+	u8 want[VLAN_ETH_HLEN];
+	bool data, ok;
+	__wsum sum;
 
-	tot = ntohs(ip->tot_len);
-	if (ip->protocol == IPPROTO_TCP) {
-		bool data = tot > 60;
-
-		if (!(ep == (down ? client_ep : 15) || (flood && down && (ep == 5 || ep == 8))) || data != (down != upload) ||
-		    (!down && memcmp(eth, to_server, ETH_HLEN)) || len != max(tot + ETH_HLEN, 60u) + pmac || ip_fast_csum(ip, 5) ||
-		    csum_tcpudp_magic(ip->saddr, ip->daddr, tot - 20, IPPROTO_TCP, csum_partial(th, tot - 20, 0)))
-			n_bad++;
+	l2 = front(want, down, far ? second : client, filtered && ep == 5 ? 1 : tag_in);
+	ip = (void *)(eth + l2);
+	ip6 = (void *)(eth + l2);
+	th = v6 ? (void *)(ip6 + 1) : (void *)(ip + 1);
+	if ((v6 ? ip6->nexthdr : ip->protocol) == IPPROTO_TCP) {
+		tcp = v6 ? ntohs(ip6->payload_len) : ntohs(ip->tot_len) - sizeof(*ip);
+		data = tcp > 40;
+		sum = csum_partial(th, tcp, 0);
+		ok = v6 ? !csum_ipv6_magic(&ip6->saddr, &ip6->daddr, tcp, IPPROTO_TCP, sum) :
+			  !ip_fast_csum(ip, 5) && !csum_tcpudp_magic(ip->saddr, ip->daddr, tcp, IPPROTO_TCP, sum);
+		ok &= !memcmp(eth, want, l2) && data == (down != upload) && len == l2 + (v6 ? 40 : 20) + tcp + pmac;
+		ok &= ep == (!down ? 15 : far ? 8 : client_ep) || (flood && down && (ep == 5 || ep == 8));
+		flow = ntohs(down ? th->dest : th->source) - FLOW_PORT;
+		ok &= flow < FLOWS;
+		if (ok && data && !flood) {	/* a frame must not overtake another one of its connection */
+			ok = ntohl(th->seq) == left_seq[flow];
+			left_seq[flow] = ntohl(th->seq) + tcp - 32;
+		}
+		n_bad += !ok;
 		n_data += data;
 		n_ack += !data;
 	}
@@ -178,62 +217,89 @@ static noinline void sim_writel(u32 val, volatile void __iomem *addr)
 }
 
 /* ---- the other modules of the port ---- */
+const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN];
 #include "stubs.h"
 
 /* ---- frames ---- */
-#define MSS 1448
 static u32 seq[FLOWS], ident[FLOWS];
 
 static void hw_receive(u32 flow, bool data)
 {
-	u32 frame = free_ring[free_out++ % FRAMES], len, tcp = 32 + (data ? MSS : 0), *d;
+	u32 frame = free_ring[free_out++ % FRAMES], mss = v6 ? 1428 : 1448, tcp = 32 + (data ? mss : 0), l2, len, *d;
+	bool down = data != upload, far = slow && flow & 1;	/* towards the client, the second one */
 	u8 *p = phys_to_virt(frame + 130), *eth = p + 8;
-	struct iphdr *ip = (void *)(eth + ETH_HLEN);
-	struct tcphdr *th = (void *)(ip + 1);
-	__be32 *opt = (void *)(th + 1);
-	bool down = data != upload;	/* towards the client */
+	struct ipv6hdr *ip6;
+	struct tcphdr *th;
+	struct iphdr *ip;
+	__be32 *opt;
+	__wsum sum;
 
-	len = ETH_HLEN + 20 + tcp;
 	memset(p, 0, 8);
-	p[0] = 0x40 | ETH_HLEN;	/* what the switch says of the checksum, see grx500_rx_csum(): IPv4 at 14, TCP, good */
-	p[1] = 5 << 3;
-	p[2] = (down ? 15 : client_ep) << 4;
-	memcpy(eth, down ? to_client : to_server, ETH_HLEN);
-	memset(ip, 0, 20 + 32);
-	ip->version = 4;
-	ip->ihl = 5;
-	ip->tot_len = htons(20 + tcp);
-	ip->id = htons(ident[flow]);
-	ip->frag_off = htons(IP_DF);
-	ip->ttl = 60;
-	ip->protocol = IPPROTO_TCP;
-	ip->saddr = htonl(down ? 0x08080808 : 0xc0a80132);
-	ip->daddr = htonl(down ? 0xc0a80132 : 0x08080808);
-	ip->check = ip_fast_csum(ip, 5);
-	th->source = htons(down ? 443 : 50000 + flow);
-	th->dest = htons(down ? 50000 + flow : 443);
+	l2 = front(eth, down, far ? second : client, tag_in);
+	p[0] = 0x40 | l2;	/* what the switch says of the checksum, see grx500_rx_csum(): where IP starts, its length, TCP, good */
+	p[1] = (v6 ? 10 : 5) << 3 | (v6 ? 2 : 0);
+	p[2] = (down ? 15 : far ? 8 : client_ep) << 4;
+	ip = (void *)(eth + l2);
+	ip6 = (void *)(eth + l2);
+	th = v6 ? (void *)(ip6 + 1) : (void *)(ip + 1);
+	memset(ip, 0, (v6 ? 40 : 20) + 32);
+	if (v6) {
+		ip6->version = 6;
+		ip6->payload_len = htons(tcp);
+		ip6->nexthdr = IPPROTO_TCP;
+		ip6->hop_limit = 60;
+		ip6->saddr.s6_addr32[0] = ip6->daddr.s6_addr32[0] = htonl(0xfd000000);
+		ip6->saddr.s6_addr32[3] = htonl(down ? 8 : 0x32);
+		ip6->daddr.s6_addr32[3] = htonl(down ? 0x32 : 8);
+	} else {
+		ip->version = 4;
+		ip->ihl = 5;
+		ip->tot_len = htons(20 + tcp);
+		ip->id = htons(ident[flow]);
+		ip->frag_off = htons(IP_DF);
+		ip->ttl = 60;
+		ip->protocol = IPPROTO_TCP;
+		ip->saddr = htonl(down ? 0x08080808 : 0xc0a80132);
+		ip->daddr = htonl(down ? 0xc0a80132 : 0x08080808);
+		ip->check = ip_fast_csum(ip, 5);
+	}
+	th->source = htons(down ? 443 : FLOW_PORT + flow);
+	th->dest = htons(down ? FLOW_PORT + flow : 443);
 	th->seq = htonl(data ? seq[flow] : 77);
 	th->ack_seq = htonl(data ? 77 : seq[flow]);
 	th->doff = 8;
 	th->ack = 1;
 	th->window = htons(2000);
+	opt = (void *)(th + 1);
 	opt[0] = htonl(0x0101080a);
 	opt[1] = htonl(1000);
 	opt[2] = htonl(2000);
 	if (data) {
-		memset(opt + 3, 0x5a + flow, MSS);
-		seq[flow] += MSS;
+		memset(opt + 3, 0x5a + flow, mss);
+		seq[flow] += mss;
 		ident[flow]++;
 	}
-	th->check = csum_tcpudp_magic(ip->saddr, ip->daddr, tcp, IPPROTO_TCP, csum_partial(th, tcp, 0));
-	if (len < ETH_ZLEN)
-		len = ETH_ZLEN;
+	sum = csum_partial(th, tcp, 0);
+	th->check = v6 ? csum_ipv6_magic(&ip6->saddr, &ip6->daddr, tcp, IPPROTO_TCP, sum) :
+			 csum_tcpudp_magic(ip->saddr, ip->daddr, tcp, IPPROTO_TCP, sum);
+	len = l2 + (v6 ? 40 : 20) + tcp;
 	d = rxq[rx_in++ % RXQ];
 	d[0] = 0;
 	d[1] = BIT(12);
 	d[2] = (frame + 130) & ~7u;
 	d[3] = BIT(29) | BIT(28) | (((frame + 130) & 7) << 23) | (len + 8);
 	n_rx++;
+}
+
+/* The same frame, from a port that has no interface */
+static void hw_receive_stray(void)
+{
+	u32 *d = rxq[rx_in % RXQ];
+
+	hw_receive(0, false);
+	((u8 *)phys_to_virt(d[2] | ((d[3] >> 23) & 7)))[2] = 3 << 4;
+	n_rx--;
+	n_stray++;
 }
 
 static noinline void burst(u32 frames, u32 flows)
@@ -245,9 +311,12 @@ static noinline void burst(u32 frames, u32 flows)
 	feeding = true;
 	for (i = 0; i < frames; i++) {
 		hw_receive(i % flows, true);
+		/* Of two frames in a row, one is of each client: an ACK for both */
 		if ((i & 1) && !flood)
-			hw_receive(i % flows, false);
+			hw_receive(slow ? (i >> 1) % flows : i % flows, false);
 	}
+	if (stray)
+		hw_receive_stray();
 	feeding = false;
 	DEVICE_OFF();
 	local_irq_disable();
@@ -326,7 +395,10 @@ static int first_core_poll(struct napi_struct *napi, int budget)
  * spread (rx_spread): grx500_poll() runs on one core, all the rest on the other. This kernel has one processor, so both work
  * in turn: what each of them has to do is counted, not the time that they gain, nor the interrupt from one to the other.
  * noqueue is read by run.sh: eth0 without fq_codel.
- * To test rather than to measure: flood (the bridge sends each frame to lan1 and wlan9), tap (tcpdump), peek (a filter)
+ * v6 (IPv6), vlan (each frame has a VLAN tag).
+ * To test rather than to measure: flood (the bridge sends each frame to lan1 and wlan9), tap (tcpdump), peek (a filter),
+ * slow (half of the connections go to a second client, on wlan9, whose frames all wait until the end),
+ * stray (a frame of a port without an interface in each burst), filter (the bridge filters VLANs: run.sh turns that on).
  */
 static int run_set(const char *val, const struct kernel_param *kp)
 {
@@ -350,6 +422,11 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	client_ep = strstr(val, "wifi") ? 8 : 5;
 	upload = strstr(val, "up");
 	flood = strstr(val, "flood");
+	v6 = strstr(val, "v6");
+	tag_in = strstr(val, "vlan") ? 5 : 0;
+	filtered = strstr(val, "filter");
+	slow = strstr(val, "slow");
+	stray = strstr(val, "stray");
 	if (strstr(val, "tap"))
 		dev_add_pack(&tap_type);
 	if (strstr(val, "peek") && nf_register_net_hook(&init_net, &peek_ops))
@@ -376,6 +453,8 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	msleep(20);		/* ksoftirqd may still hold some of them */
 	COUNT_STOP();
 	n_rx = n_data = n_ack = n_bad = n_read = n_write = n_first[0] = n_first[1] = 0;
+	if (slow)
+		netif_stop_queue(wlan9);
 	COUNT_START();
 	for (i = 0; i < bursts; i++) {
 		burst(frames, flows);
@@ -383,12 +462,27 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	}
 	msleep(20);
 	COUNT_STOP();
+	if (slow) {
+		/* Its data waits, nothing else does */
+		pr_info("fwd: slow client: %u frames wait, %d of them in buffers of the hardware, %d copied for want of room\n",
+			n_rx - n_data - n_ack, atomic_read(&dp->lent), atomic_read(&dp->loans_refused));
+		n_bad += n_rx - n_data - n_ack != bursts * frames / (upload ? 4 : 2);
+		netif_wake_queue(wlan9);
+		for (i = 0; i < 300 && n_rx != n_data + n_ack; i++)
+			msleep(10);
+	}
 	pr_info("fwd: %s\n", strim(strcpy(name, val)));
 	pr_info("fwd: frames=%u flows=%u in=%u data=%u ack=%u bad=%u reads=%u writes=%u left=%u\n", frames, flows, n_rx,
 		n_data, n_ack, n_bad, n_read, n_write, rx_in - rx_out);
 	pr_info("fwd: first core reads=%u writes=%u\n", n_first[0], n_first[1]);
 	pr_info("fwd: buffers lost=%u, lent %u times, %d still lent, %u sent as they were, %u seen by others\n", buffers_lost(),
 		atomic_read(&dp->loans_made), atomic_read(&dp->lent), dp->loans_sent, n_seen);
+	if (stray) {
+		struct rtnl_link_stats64 st;
+
+		dev_get_stats(eth0, &st);
+		pr_info("fwd: %u frames of a port without an interface, %llu counted\n", n_stray, st.rx_nohandler);
+	}
 	return 0;
 }
 static const struct kernel_param_ops run_ops = { .set = run_set };
@@ -474,9 +568,9 @@ static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif)
 	return 0;
 }
 
-static bool wlan_match(struct net_device *d, const u8 *src, u16 subif)
+static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len)
 {
-	return ether_addr_equal(src, to_client);
+	return ether_addr_equal(src, slow ? second : client);
 }
 
 static netdev_tx_t wlan_xmit(struct sk_buff *skb, struct net_device *d)
@@ -496,6 +590,7 @@ static int wlan_create(struct device *dev)
 	strscpy(wlan9->name, "wlan9", IFNAMSIZ);
 	wlan9->netdev_ops = &wlan_ops;
 	wlan9->hw_features |= NETIF_F_SG;	/* as wave600_vif_create() */
+	wlan9->tx_queue_len = 10240;		/* "slow": run.sh gives it a queue that drops nothing by itself */
 	eth_hw_addr_set(wlan9, "\x02\0\0\0\0\x99");
 	SET_NETDEV_DEV(wlan9, dev);
 	dp->dcdp_ports[0].ep_id = GRX500_DCDP_EP_WLAN0;
