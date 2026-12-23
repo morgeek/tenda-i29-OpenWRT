@@ -121,6 +121,13 @@ st=$(sub "$B/state" 1 15 | cut -d' ' -f2-)
 jcheck "$st" "d['clients']==1 and d['led']=='ON' and d['lan0_link']=='ON' and d['rf5_temp']==78" && ok "state every 10 s" || ko "state: $st"
 grep -q 'connected to 127.0.0.1' "$W/d.log" && ok "log" || ko "log"
 
+echo "=== Home Assistant restarts, seven times in a row (the answers are read further down)"
+# %r = 1 for the copy that the broker kept, %U = when it came
+( mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "homeassistant/device/$ID/config" -W 66 -F '%r %U' > "$W/rd" 2>/dev/null ) & RD=$!
+sleep 0.5
+T0=$(date +%s)
+for i in 1 2 3 4 5 6 7; do pubha -t homeassistant/status -m online; done
+
 echo "=== events"
 ( sub "$B/event" 2 12 > "$W/events" ) & SP=$!
 sleep 0.5
@@ -136,6 +143,14 @@ pubha -t "$B/cmd/led" -m OFF -D PUBLISH response-topic "$B/resp/led" -D PUBLISH 
 wait $SP
 grep -q '{"ok":true}' "$W/resp" && ok "LED off: answer on the MQTT 5 response topic" || ko "resp: $(cat "$W/resp")"
 grep -q '"cmd":"led","on":false' "$W/fx/commands.log" && ok "i29pro haCommand called" || ko "commands.log: $(cat "$W/fx/commands.log" 2>/dev/null)"
+sleep 1.1
+( sub "$B/cmd/led/result" 1 6 > "$W/resp" ) & SP=$!	# topics that the login of the i29 may write, but not for an answer
+sleep 0.5
+pubha -t "$B/cmd/led" -m ON -D PUBLISH response-topic "$B/availability"
+wait $SP
+grep -q '{"ok":true}' "$W/resp" && ok "response topic outside resp/: answer on the usual topic" || ko "resp: $(cat "$W/resp")"
+v=$(sub "$B/availability" 1 3)
+[ "$v" = "$B/availability online" ] && ok "and nothing written where the sender asked" || ko "availability: '$v'"
 sleep 1.1
 ( sub "$B/cmd/reboot/result" 1 6 > "$W/resp" ) & SP=$!
 sleep 0.5
@@ -164,12 +179,15 @@ wait $SP
 grep -q '{"ok":true}' "$W/resp" && grep -q '"cmd":"client_disconnect".*"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1"' "$W/fx/commands.log" &&
 	ok "client disconnect with its interface" || ko "disconnect: $(cat "$W/resp") $(tail -1 "$W/fx/commands.log")"
 
-echo "=== Home Assistant restarts"
-( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!	# retained copy + the new one
-sleep 0.5
-pubha -t homeassistant/status -m online
-wait $SP
-[ "$(wc -l < "$W/rd")" = 2 ] && ok "discovery sent again on homeassistant/status" || ko "rediscovery: $(wc -l < "$W/rd")"
+echo "=== Home Assistant restarts: what the seven messages gave"
+wait $RD
+v=$(python3 - "$W/rd" "$T0" <<'PY'
+import sys
+got = [line.split() for line in open(sys.argv[1])]
+print(" ".join([str(sum(r == "1" for r, _ in got))] + ["%.0f" % (float(t) - float(sys.argv[2])) for r, t in got if r == "0"]))
+PY
+)
+case "$v" in "1 "[0-3]" "5[7-9]|"1 "[0-3]" "6[0-4]) ok "discovery sent again at once, then one last time a minute later (s: ${v#1 })";; *) ko "rediscovery: '$v'";; esac
 
 echo "=== /pro/ buttons: republish (SIGUSR2)"
 ( sub "homeassistant/device/$ID/config" 2 6 > "$W/rd" ) & SP=$!

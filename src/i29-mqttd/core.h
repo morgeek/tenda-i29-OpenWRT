@@ -138,4 +138,7 @@ unsigned mq_client_problem(const struct mq_cfg *c, const struct mq_client *cl, t
 int mq_command(const struct mq_cfg *c, struct mq_state *s, json_object *ha, const char *topic, const char *payload,
 	       size_t len, time_t now, struct mq_action *a, const char **err);
 
+/* The response topic that came with a command (MQTT 5): is it one that the router answers on, <base>/<id>/resp/...? */
+bool mq_resp_topic_ok(const struct mq_cfg *c, const char *topic);
+
 #endif

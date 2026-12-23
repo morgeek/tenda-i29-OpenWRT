@@ -40,6 +40,7 @@
 #define CMD_TIMEOUT_MS 20000
 #define REMOVE_QUIET_MS 1000	/* removal: no other client on the broker for that long = all seen */
 #define REMOVE_ACK_MS 5000
+#define ANNOUNCE_MIN_S 60	/* Home Assistant says it restarted: everything is sent again at most this often */
 #define EVQ_MAX 50		/* events kept while the broker is away */
 #define RECENT_MAX 20
 #define BACKOFF_MAX 300
@@ -59,12 +60,13 @@ static struct {
 	struct ubus_context *ubus;
 	struct mosquitto *mosq;
 	struct uloop_fd mfd;
-	struct uloop_timeout t_poll, t_misc, t_reconn, t_soon, t_remove;
+	struct uloop_timeout t_poll, t_misc, t_reconn, t_soon, t_remove, t_announce;
 	bool connected, first_connect_done, removing;
 	int remove_mid;
 	int backoff;
 	char status[16], reason[96];
 	time_t since, last_pub, last_fast, last_slow;
+	time_t last_announce;	/* CLOCK_MONOTONIC, 0: none yet */
 	unsigned long sent;
 
 	json_object *fast, *ha;
@@ -579,7 +581,13 @@ static void reply(const struct mosquitto_message *msg, const mosquitto_property 
 	if (corr)
 		mosquitto_property_add_binary(&out, MQTT_PROP_CORRELATION_DATA, corr, corr_len);
 	snprintf(topic, sizeof(topic), "%s/result", msg->topic);
-	mosquitto_publish_v5(g.mosq, NULL, rt && *rt ? rt : topic, (int)strlen(s), s, 1, false, out);
+	if (rt && !mq_resp_topic_ok(&g.cfg, rt)) {
+		/* the sender must not choose freely where the router writes */
+		logm(LOG_INFO, "response topic not under %s/%s/resp/: answer on %s", g.cfg.base, g.cfg.id, topic);
+		free(rt);
+		rt = NULL;
+	}
+	mosquitto_publish_v5(g.mosq, NULL, rt ? rt : topic, (int)strlen(s), s, 1, false, out);
 	mosquitto_property_free_all(&out);
 	free(rt);
 	free(corr);
@@ -600,6 +608,33 @@ static void publish_all(bool state)
 	}
 }
 
+static time_t mono(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec;
+}
+
+static void t_announce_cb(struct uloop_timeout *t)
+{
+	(void)t;
+	if (!g.connected || g.removing)	/* the next connection sends everything */
+		return;
+	logm(LOG_INFO, "Home Assistant restarted: discovery sent again");
+	publish_all(true);
+	g.last_announce = mono();
+}
+
+/* Any client of the broker can say this, as often as it likes: once a minute is enough, and the last one is never lost. */
+static void ha_restarted(void)
+{
+	time_t wait = g.last_announce ? g.last_announce + ANNOUNCE_MIN_S - mono() : 0;
+
+	if (!g.t_announce.pending)
+		uloop_timeout_set(&g.t_announce, wait > 0 ? (int)wait * 1000 : 0);
+}
+
 static void on_message(struct mosquitto *m, void *ud, const struct mosquitto_message *msg,
 		       const mosquitto_property *props)
 {
@@ -612,10 +647,9 @@ static void on_message(struct mosquitto *m, void *ud, const struct mosquitto_mes
 	(void)ud;
 	snprintf(status_topic, sizeof(status_topic), "%s/status", g.cfg.disc);
 	if (!strcmp(msg->topic, status_topic)) {
-		if (!g.removing && msg->payloadlen == 6 && !memcmp(msg->payload, "online", 6)) {
-			logm(LOG_INFO, "Home Assistant restarted: discovery sent again");
-			publish_all(true);
-		}
+		/* a retained one is older than our connection, which has just sent everything */
+		if (!g.removing && !msg->retain && msg->payloadlen == 6 && !memcmp(msg->payload, "online", 6))
+			ha_restarted();
 		return;
 	}
 	n = (size_t)snprintf(clients, sizeof(clients), "%s/%s/client/", g.cfg.base, g.cfg.id);
@@ -827,6 +861,7 @@ static void remove_start(void)
 	g.removing = true;
 	uloop_timeout_cancel(&g.t_poll);	/* nothing new may be announced from here on */
 	uloop_timeout_cancel(&g.t_soon);
+	uloop_timeout_cancel(&g.t_announce);
 	snprintf(t, sizeof(t), "%s/%s/client/+", g.cfg.base, g.cfg.id);
 	mosquitto_subscribe_v5(g.mosq, &g.remove_mid, t, 1, MQTT_SUB_OPT_NO_LOCAL, NULL);
 	mfd_update();
@@ -1033,6 +1068,7 @@ int main(int argc, char **argv)
 	g.t_reconn.cb = t_reconn_cb;
 	g.t_soon.cb = t_soon_cb;
 	g.t_remove.cb = t_remove_cb;
+	g.t_announce.cb = t_announce_cb;
 	refresh(true);
 	if (g.fast)	/* prime the diffs: no flood of "client_join" for everyone already there */
 		mq_snapshot(&g.cfg, &g.st, g.fast, g.ha, time(NULL), false, pub_cb, NULL);
