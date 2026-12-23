@@ -66,7 +66,7 @@ The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH
 (`grx500_tenda_i29.dts:486`), while Tenda's kernel slowed down at 115 °C and stopped at 125.
 - *Reproduce:* put a script that sleeps in place of `iw`: at 116 °C the processor keeps its full speed.
 - *Fix:* `agent/T114-heat-guard-never-waits`. The radios are watched in a second process; when it does not come back, the processor is still watched. (`timeout`, which this page proposed first, is not in the image.)
-- *Then:* a zone in the kernel, with this trap: the watchdog restarts the i29 about 10 s after a power-off (`soc/grx500_wdt.c`), so a stop at 125 °C becomes a restart.
+- *Then:* a zone in the kernel, with this trap: the watchdog restarts the i29 about 10 s after a power-off (`soc/grx500_wdt.c`), so a stop at 125 °C becomes a restart. **Written** in T155, as a restart on purpose; at 120 °C `i29-thermal` has already switched the Wi-Fi off.
 - The missing radio temperature (W4 in the list) is **solved in code**: `agent/T109-chip-temperature`, see section 3.
 
 **A7. The test kernel hides the kernel's own warnings.** *(simulated)*

@@ -63,7 +63,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
    U-Boot accepts a plain OpenWrt uImage, without Tenda's wrapper: the board starts from one since 2026-12-20. The
    stock cmdline also passes `root=/dev/mtdblock6` which must be dropped/adapted.
 7. Watchdog: see the table above. Stock (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
-   critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
+   critical 125 C: the critical one is in `soc/998`, the passive one in `i29-thermal`), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
 
 ## Boot command line (what U-Boot really passes)
 
@@ -166,7 +166,7 @@ programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Ban
 |---|---|
 | `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
 | `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
-| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz. At 120 °C twice in a row on either, the Wi-Fi is switched off, and comes back below 100 °C. At 125 °C on the processor the kernel itself restarts the i29, without this program ([`soc/998`](soc/998-i29-grx500-critical-temperature.patch)) |
 | `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` on CPU 1, `lan0` and `lan1` on CPUs 2-3. These masks, set by hand on the i29: 430-438 Mb/s from the NAS to LAN1, against 298-378 with the former ones, and faster in both directions without a lost frame (HW_FINDINGS §30.8, §30.9). Not yet run from this file; checks in [`PACKET_STEERING_6.12.md`](../../docs/PACKET_STEERING_6.12.md). `uci set network.@globals[0].packet_steering=0` switches it off |
 
 **Network.** Set in [`port/apply.sh`](port/apply.sh): the guard image has both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1), address by DHCP, no `wan`;

@@ -690,6 +690,7 @@
     var hl = (d && d.health) || {}, ndr = (d && d.ndr) || {}, sys = (d && d.system) || {}, th = (d && d.thermal) || {};
     var items = [];
     var rules = [
+      { pat: 'too hot', pfx: 'alt_wifi_hot', tab: 'system', args: {} },
       { pat: 'i29-thermal', pfx: 'alt_therm_ow', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'band steering daemon', pfx: 'alt_steer_ow', tab: 'system', args: {} },
       { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },

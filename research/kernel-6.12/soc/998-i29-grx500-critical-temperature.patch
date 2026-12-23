@@ -1,0 +1,148 @@
+hwmon: grx500: restart at the critical temperature
+
+Tenda's kernel has a thermal zone on the processor's sensor with a critical trip point at 125 C (stock device tree,
+thermal-zones/cpu-thermal). The port only offers the reading, so nothing acts when user space does not. This adds the zone, read
+every 2 s. Three readings in half-second steps at 125 C or more restart the SoC, by force after 30 s if user space does not do it.
+Applies to drivers/hwmon/grx500_hwmon.c of the xrx500 port, after the two edits of research/kernel-6.12/port/apply.sh.
+
+--- a/drivers/hwmon/grx500_hwmon.c
++++ b/drivers/hwmon/grx500_hwmon.c
+@@ -13,6 +13,10 @@
+ #include <linux/mutex.h>
+ #include <linux/math64.h>
+ #include <linux/of.h>
++#include <linux/delay.h>
++#include <linux/reboot.h>
++#include <linux/thermal.h>
++#include <linux/workqueue.h>
+ 
+ static bool enable = true;
+ module_param(enable, bool, 0644);
+@@ -21,10 +25,13 @@
+ struct grx500_sensor { void __iomem *base; struct mutex lock; };
+ static struct platform_device *sensor_pdev;
+ 
+-static int grx500_temp_read(struct device *dev, enum hwmon_sensor_types type,
+-			   u32 attr, int channel, long *val)
+-{
+-	struct grx500_sensor *s = dev_get_drvdata(dev);
++/* Critical temperature of the stock device tree (thermal-zones/cpu-thermal/trips/cpu-crit). */
++#define GRX500_CRITICAL_MC	125000
++#define GRX500_POLL_MS		2000
++#define GRX500_FORCE_MS		30000
++
++static int grx500_convert(struct grx500_sensor *s, long *val)
++{
+ 	u32 saved, raw;
+ 	s64 v, t;
+ 	int ret;
+@@ -51,6 +58,89 @@
+ 	return 0;
+ }
+ 
++static int grx500_temp_read(struct device *dev, enum hwmon_sensor_types type,
++			   u32 attr, int channel, long *val)
++{
++	return grx500_convert(dev_get_drvdata(dev), val);
++}
++
++/*
++ * The kernel's own protection: it needs no user space. The SoC restarts instead of stopping, because its watchdog would start
++ * it again anyway; the radios are off during the restart, and a loop ends in the rescue system of the boot guard, without Wi-Fi.
++ */
++static void grx500_force_restart(struct work_struct *work)
++{
++	pr_emerg("grx500: too hot and the restart did not end, forced\n");
++	emergency_restart();
++}
++static DECLARE_DELAYED_WORK(grx500_force_work, grx500_force_restart);
++
++static int grx500_zone_mc;	/* last value given to the thermal core */
++
++/*
++ * One reading alone may be wrong: a critical temperature is given only when three readings in a row say it, half a second
++ * apart. The check is here and not in .critical: the core calls that one on the way up only, so a peak that it would not
++ * confirm would leave the zone without protection until the temperature falls.
++ * An error would make the core give up the zone for good: "no value this time" instead.
++ */
++static int grx500_zone_temp(struct thermal_zone_device *tz, int *temp)
++{
++	long val, low = LONG_MAX;
++	int i;
++
++	*temp = THERMAL_TEMP_INVALID;
++	for (i = 0; i < 3 && low >= GRX500_CRITICAL_MC; i++) {
++		if (i)
++			msleep(500);
++		if (grx500_convert(thermal_zone_device_priv(tz), &val))
++			return 0;
++		low = min(low, val);
++	}
++	if (i > 1 && low < GRX500_CRITICAL_MC)
++		pr_warn_ratelimited("grx500: critical temperature not confirmed by a second reading\n");
++	*temp = grx500_zone_mc = low;
++	return 0;
++}
++
++static void grx500_zone_critical(struct thermal_zone_device *tz)
++{
++	static bool restarting;
++
++	if (restarting)
++		return;
++	restarting = true;
++	pr_emerg("grx500: processor at %d C, restart\n", grx500_zone_mc / 1000);
++	schedule_delayed_work(&grx500_force_work, msecs_to_jiffies(GRX500_FORCE_MS));
++	hw_protection_reboot("Temperature too high", 0);
++}
++
++static const struct thermal_zone_device_ops grx500_zone_ops = {
++	.get_temp = grx500_zone_temp, .critical = grx500_zone_critical,
++};
++static const struct thermal_trip grx500_trips[] = {
++	{ .temperature = GRX500_CRITICAL_MC, .type = THERMAL_TRIP_CRITICAL },
++};
++
++static void grx500_zone_remove(void *tz) { thermal_zone_device_unregister(tz); }
++
++static void grx500_zone_add(struct device *dev, struct grx500_sensor *s)
++{
++	struct thermal_zone_device *tz;
++	int ret;
++
++	tz = thermal_zone_device_register_with_trips("cpu-thermal", grx500_trips, ARRAY_SIZE(grx500_trips), s,
++						     &grx500_zone_ops, NULL, 0, GRX500_POLL_MS);
++	ret = PTR_ERR_OR_ZERO(tz);
++	if (!ret)
++		ret = devm_add_action_or_reset(dev, grx500_zone_remove, tz);
++	if (!ret)
++		ret = thermal_zone_device_enable(tz);
++	if (ret)
++		dev_err(dev, "no restart at the critical temperature: %d\n", ret);
++	else
++		dev_info(dev, "restart at %d C\n", GRX500_CRITICAL_MC / 1000);
++}
++
+ static umode_t grx500_visible(const void *data, enum hwmon_sensor_types type,
+ 			      u32 attr, int channel) { return 0444; }
+ static const struct hwmon_ops grx500_ops = {
+@@ -76,7 +166,10 @@
+ 		ioread32be(s->base), ioread32be(s->base + 4), enable ? "enabled" : "disabled");
+ 	hwmon = devm_hwmon_device_register_with_info(&pdev->dev, "grx500", s,
+ 						    &grx500_chip, NULL);
+-	return PTR_ERR_OR_ZERO(hwmon);
++	if (IS_ERR(hwmon))
++		return PTR_ERR(hwmon);
++	grx500_zone_add(&pdev->dev, s);
++	return 0;
+ }
+ 
+ static struct platform_driver grx500_driver = {
+@@ -98,6 +191,7 @@
+ }
+ static void __exit grx500_exit(void)
+ {
++	cancel_delayed_work_sync(&grx500_force_work);
+ 	platform_device_unregister(sensor_pdev);
+ 	platform_driver_unregister(&grx500_driver);
+ }

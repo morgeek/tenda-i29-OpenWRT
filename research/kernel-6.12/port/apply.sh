@@ -96,6 +96,12 @@ sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of
 sed -i 's/| BIT(8) | BIT(0), s->base);/| (of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)) | BIT(0), s->base);/' "$hw"
 [ "$(grep -c 'of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)' "$hw")" = 1 ] || fail "grx500_hwmon.c: the sensor channel of the i29 did not apply"
 
+# Restart at 125 C on the processor, by the kernel alone (B6). Changes the driver above.
+cp "$k/soc/998-i29-grx500-critical-temperature.patch" "$lantiq/patches-6.12/"
+
+# The restart after a stuck processor (B6): Linux on MIPS waited for the answer of the stuck one, for ever.
+cp "$k/soc/989-mips-smp-stop-never-waits.patch" "$lantiq/patches-6.12/"
+
 # CPU frequency (800, 600, 150 MHz as the stock kernel), and the GPTC as sched_clock. Options in config-i29-trim.
 mkdir -p "$lantiq/files/drivers/cpufreq"
 cp "$k/soc/grx500-cpufreq.c" "$lantiq/files/drivers/cpufreq/"

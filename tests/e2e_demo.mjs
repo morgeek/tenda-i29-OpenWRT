@@ -429,6 +429,7 @@ async function main() {
     const alertCnt = await page.locator('#health-alerts-detail .alert-item').count();
     assert(alertCnt >= 2, `Expected >= 2 alert explanation cards, got ${alertCnt}`);
     await page.locator('#health-alerts-detail', { hasText: 'steerd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#health-explain-btn');
     await page.locator('#health-alerts-detail').waitFor({ state: 'hidden', timeout: 5000 });
