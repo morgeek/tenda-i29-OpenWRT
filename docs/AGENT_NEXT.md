@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 00:50 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 00:25 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -24,10 +24,11 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 **Before every other task.** Image 13 (`trial-13-2026-12-23`), with `short_path` 3 on since 12:31. Since about 23:50 (estimated) nothing answers on LAN0 nor on LAN1, though the link of LAN1 is up at 1 Gb/s. Linux still runs: the serial console gave its prompt. No crash message was seen, but the console was hard to read.
 
 - **`short_path` 3 is the first suspect, nothing proves it.** Until this is explained: it is not to be on by default (S-a waits), and image 13 does not go to `main`.
+- **Setting `short_path` back to 0 and restarting the ports, at 00:21, did not bring the network back.** The router session saved its readings, then announced a restart of the i29. This does not clear level 3: what it may have used up or stopped does not have to come back with the level. It means that a fallback to 0 alone is not a sufficient way out.
 - The router session is reading the i29 and will write the facts in the [hardware log](HW_FINDINGS_2026-12-20.md), after §37. Read them first if they are there; do not write a second page.
 - **Meanwhile, branch `agent/T156-network-stall`:** from the code of `trial-13-2026-12-23` (`research/kernel-6.12/datapath/`, `0008` to `0014`), list what can stop both cables while Linux runs: buffers lent or sent again that never come back, receive rings without buffers, a queue or a NAPI poll that never starts again, a wrong count at a wrap-around. For each: the reading on the i29 that proves or excludes it, and a long run in the simulator (hours of traffic, slow clients, Wi-Fi reloads, links that drop as the switch does).
 - `0015` and `0016` (T151) are not in image 13. `tools/hwtest/frame_losses.sh` reads image 13 as well: it only reads, over the serial console too.
-- Then a way out: the i29 should see by itself that no frame arrives any more, write the state in the log, and go back to `short_path` 0.
+- Then a way out: the i29 should see by itself that no frame arrives any more, write the state in the log, and repair the path itself (rings, buffers, queues), or restart the i29 as the last resort: `short_path` 0 alone was not enough.
 
 ## Tasks, in this order
 
