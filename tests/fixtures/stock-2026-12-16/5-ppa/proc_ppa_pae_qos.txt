@@ -1,0 +1,624 @@
+$ cd /proc/ppa/pae; for f in accel pce route rtstats hw_meter dbg lro/pkt_len lro/timeout; do echo; echo "### pae/$f"; head -c 30000 $f; done; cd ../qos_hal; for f in *; do echo; echo "### qos_hal/$f"; head -c 30000 $f; done
+
+### pae/accel
+PAE Upstream Acceleration		: enabled
+PAE Downstream Acceleration	: enabled
+
+### pae/pce
+===============================================================
+	Index				=	 48
+===============================================================
+	Pattern:
+	pattern.bPortIdEnable		=	 1
+	pattern.nPortId			=	 7
+	pattern.bPortId_Exclude		=	 0
+	pattern.bSubIfIdEnable		=	 1
+	pattern.nSubIfId		=	 8
+	pattern.bSubIfId_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 20
+	action.eVLAN_Action		=	 1
+	action.nVLAN_Id			=	 0
+	action.eSVLAN_Action		=	 1
+	action.nSVLAN_Id		=	 0
+===============================================================
+	Index				=	 49
+===============================================================
+	Pattern:
+	pattern.bPortIdEnable		=	 1
+	pattern.nPortId			=	 7
+	pattern.bPortId_Exclude		=	 0
+	pattern.bSubIfIdEnable		=	 1
+	pattern.nSubIfId		=	 0
+	pattern.bSubIfId_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 20
+	action.eVLAN_Action		=	 1
+	action.nVLAN_Id			=	 0
+	action.eSVLAN_Action		=	 1
+	action.nSVLAN_Id		=	 0
+===============================================================
+	Index				=	 64
+===============================================================
+	Pattern:
+	pattern.bPortIdEnable		=	 1
+	pattern.nPortId			=	 0
+	pattern.bPortId_Exclude		=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 22
+	action.bRtCtrlEna_Action	=	 1
+===============================================================
+	Index				=	 80
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8000
+	pattern.nParserFlagLSB_Mask	=	 7ff7
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 14
+	pattern.nParserFlagMSB_Mask	=	 ab63
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 4
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 0
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 81
+===============================================================
+	Pattern:
+	pattern.eInnerDstIP_Select	=	 2
+	pattern.nInnerDstIP		=	 ff000000
+	pattern.nInnerDstIP_Mask	=	 3fffffff
+	pattern.bInnerDstIP_Exclude	=	 0
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8000
+	pattern.nParserFlagLSB_Mask	=	 7ff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 2004
+	pattern.nParserFlagMSB_Mask	=	 8b73
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 4
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 82
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8000
+	pattern.nParserFlagLSB_Mask	=	 7ff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 2004
+	pattern.nParserFlagMSB_Mask	=	 8b73
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 4
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 83
+===============================================================
+	Pattern:
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 13
+	pattern.nParserFlagMSB_Mask	=	 aa64
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 5
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 0
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 84
+===============================================================
+	Pattern:
+	pattern.eInnerDstIP_Select	=	 1
+	pattern.nInnerDstIP		=	 e0000000
+	pattern.nInnerDstIP_Mask	=	 ff7f
+	pattern.bInnerDstIP_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 2003
+	pattern.nParserFlagMSB_Mask	=	 8af4
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 5
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 85
+===============================================================
+	Pattern:
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 2003
+	pattern.nParserFlagMSB_Mask	=	 8af4
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 5
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 86
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff7
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 4010
+	pattern.nParserFlagMSB_Mask	=	 aa67
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 6
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 0
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 87
+===============================================================
+	Pattern:
+	pattern.eInnerDstIP_Select	=	 2
+	pattern.nInnerDstIP		=	 ff000000
+	pattern.nInnerDstIP_Mask	=	 3fffffff
+	pattern.bInnerDstIP_Exclude	=	 0
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 6004
+	pattern.nParserFlagMSB_Mask	=	 8a77
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 6
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 88
+===============================================================
+	Pattern:
+	pattern.eInnerDstIP_Select	=	 1
+	pattern.nInnerDstIP		=	 e0000000
+	pattern.nInnerDstIP_Mask	=	 ff7f
+	pattern.bInnerDstIP_Exclude	=	 0
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 6002
+	pattern.nParserFlagMSB_Mask	=	 9a75
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 6
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 89
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 6004
+	pattern.nParserFlagMSB_Mask	=	 8a77
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 6
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 90
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 6002
+	pattern.nParserFlagMSB_Mask	=	 9a75
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 6
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 91
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 4
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	Action:
+	action.ePortMapAction		=	 4
+	action.nForwardPortMap		=	 8192
+	action.nForwardSubIfId		=	 0
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 7
+	action.bRtCtrlEna_Action	=	 1
+===============================================================
+	Index				=	 92
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8
+	pattern.nParserFlagLSB_Mask	=	 fff7
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 10
+	pattern.nParserFlagMSB_Mask	=	 fa67
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 8
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 0
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 93
+===============================================================
+	Pattern:
+	pattern.eInnerDstIP_Select	=	 1
+	pattern.nInnerDstIP		=	 e0000000
+	pattern.nInnerDstIP_Mask	=	 ff7f
+	pattern.bInnerDstIP_Exclude	=	 0
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 2000
+	pattern.nParserFlagMSB_Mask	=	 da77
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 8
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 94
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 2000
+	pattern.nParserFlagMSB_Mask	=	 da77
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 8
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtInnerIPasKey_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 95
+===============================================================
+	Pattern:
+	pattern.bProtocolEnable		=	 1
+	pattern.nProtocol		=	 32
+	pattern.nProtocolMask		=	 0
+	pattern.bProtocol_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 0
+	pattern.nParserFlagMSB_Mask	=	 fbf7
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 9
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 0
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 96
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff3
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 10
+	pattern.nParserFlagMSB_Mask	=	 fa61
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 1
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 0
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 97
+===============================================================
+	Pattern:
+	pattern.eDstIP_Select		=	 1
+	pattern.nDstIP			=	 e0000000 
+	pattern.nDstIP_Mask		=	 ff7f
+	pattern.bDstIP_Exclude		=	 0
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8000
+	pattern.nParserFlagLSB_Mask	=	 7ff2
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 20
+	pattern.nParserFlagMSB_Mask	=	 fa51
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 3
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 98
+===============================================================
+	Pattern:
+	pattern.eDstIP_Select		=	 2
+	pattern.nDstIP			=	 ff000000 0000 0000 0000 0000 0000 0000 
+	pattern.nDstIP_Mask		=	 3fffffff
+	pattern.bDstIP_Exclude		=	 0
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff2
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 21
+	pattern.nParserFlagMSB_Mask	=	 fa50
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 3
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 99
+===============================================================
+	Pattern:
+	pattern.eDstIP_Select		=	 1
+	pattern.nDstIP			=	 e0000000 
+	pattern.nDstIP_Mask		=	 ff7f
+	pattern.bDstIP_Exclude		=	 1
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 8000
+	pattern.nParserFlagLSB_Mask	=	 7ff2
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 20
+	pattern.nParserFlagMSB_Mask	=	 fa51
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 2
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+===============================================================
+	Index				=	 100
+===============================================================
+	Pattern:
+	pattern.bParserFlagLSB_Enable	=	 1
+	pattern.nParserFlagLSB		=	 0
+	pattern.nParserFlagLSB_Mask	=	 fff2
+	pattern.bParserFlagLSB_Exclude	=	 0
+	pattern.bParserFlagMSB_Enable	=	 1
+	pattern.nParserFlagMSB		=	 21
+	pattern.nParserFlagMSB_Mask	=	 fa50
+	pattern.bParserFlagMSB_Exclude	=	 0
+	Action:
+	action.bRMON_Action		=	 1
+	action.nRMON_Id			=	 2
+	action.bRoutExtId_Action	=	 1
+	action.nRoutExtId		=	 100
+	action.bRtDstPortMaskCmp_Action =	 1
+	action.bRtSrcPortMaskCmp_Action =	 1
+	action.bRtDstIpMaskCmp_Action	=	 1
+	action.bRtSrcIpMaskCmp_Action	=	 1
+	action.bRtAccelEna_Action	=	 1
+	action.bRtCtrlEna_Action	=	 1
+	action.eProcessPath_Action	=	 1
+
+### pae/route
+
+### pae/rtstats
+=====================================================================
+Total Number of Routing session entrie			: 0
+Total Number of Routing session add requests		: 0
+Total Number of Routing session delete			: 0
+Total Number of Routing session delete fail		: 0
+Total Number of Routing session add fails		: 0
+Total Number of Routing session add fail lock		: 0
+Total Number of Routing session add fail rt tbl full	: 0
+Total Number of Routing session add fail coll full	: 0
+Total Number of Routing session add fail mac tbl full	: 0
+Total Number of Routing session add fail ip tbl full	: 0
+Total Number of Routing session add fail rtp full	: 0
+Total Number of Routing session add fail pppoe full	: 0
+Total Number of Routing session add fail mtu full	: 0
+Total Number of Routing session add fail retun -1	: 0
+Total Number of Routing session add fail index < 0	: 0
+Total Number of Routing session add fail others	: 0
+=====================================================================
+
+### pae/hw_meter
+PAE H/W meters status	: enabled
+
+### pae/dbg
+PAE Debug	: disabled
+
+### pae/lro/pkt_len
+Minimum packet length forwarded to LRO engine: 150
+
+### pae/lro/timeout
+LRO engine aggregation timeout: 200micros
+
+### qos_hal/dbg
+	====================================================
+	|     CMD        |    Discription    |     Status    |
+	----------------------------------------------------
+	|      err       |error level       |  enabled       |
+	---------------------------------------------------- 
+	|    trace       |debug level       | disabled       |
+	---------------------------------------------------- 
+	|     high       |high level       | disabled       |
+	---------------------------------------------------- 
+
+### qos_hal/queue_info
+echo <interface> > /proc/ppa/tmu/queue_info
+
+### qos_hal/queue_map
+echo <QId> > /proc/ppa/tmu/queue_map
+
+### qos_hal/tc_group
+echo <tc group split Idx> > /proc/ppa/tmu/tc_group
+
+### qos_hal/tc_map
+echo <interface> > /proc/ppa/tmu/tc_map

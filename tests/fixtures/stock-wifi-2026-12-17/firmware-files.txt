@@ -1,0 +1,64 @@
+-rw-rw-r--    1 root     root         22222 Jul  9  2024 LICENSE
+-rwxrwxr-x    1 root     root        108828 Jul  9  2024 PSD.bin
+-rwxrwxr-x    1 root     root         16000 Jul  9  2024 ProgModel_gen6b_Ant_Rx.bin
+-rwxrwxr-x    1 root     root          8000 Jul  9  2024 ProgModel_gen6b_Ant_Tx.bin
+-rwxrwxr-x    1 root     root         56000 Jul  9  2024 ProgModel_gen6b_Common.bin
+-rwxrwxr-x    1 root     root       1572864 Jul  9  2024 ap_ram_gen6b_wrx_600b_real_phy.bin
+-rwxrwxr-x    1 root     root        279942 Jul  9  2024 fw_scd_file.scd
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b.bin
+-rwxrwxr-x    1 root     root          1745 Jul  9  2024 host_interface_gen6b.scd
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode0.bin
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode1.bin
+-rw-rw-r--    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode2.bin
+-rw-rw-r--    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode3.bin
+-rwxr-xr-x    1 root     root          5256 Jul  9  2024 regulatory.bin
+-rwxrwxr-x    1 root     root         16384 Jul  9  2024 rx_handler_gen6b.bin
+-rwxrwxr-x    1 root     root          2393 Jul  9  2024 rx_handler_gen6b.scd
+-rw-rw-r--    1 root     root            32 Jul  9  2024 shared_header_checksum.txt
+-rwxrwxr-x    1 root     root         62464 Jul  9  2024 tx_sender_gen6b.bin
+-rwxrwxr-x    1 root     root          7284 Jul  9  2024 tx_sender_gen6b.scd
+eeb150c6860421c3318e502a096740a314f62865813f9499458aaff85e3140c7  /opt/intel/wave/images/LICENSE
+67282980a90038b356150591ab6428464c9b87cf769a63840427687a88d6cdcd  /opt/intel/wave/images/PSD.bin
+3540395dc05d2898e25c38cc56e60ea6e1a0aedcdc13079b4027d3c04720a9b2  /opt/intel/wave/images/ProgModel_gen6b_Ant_Rx.bin
+1478681ce18ab95b4940486eb6715170a05cc9710c4243056c2e82ee4c2fe878  /opt/intel/wave/images/ProgModel_gen6b_Ant_Tx.bin
+fb804268af52fbfafd672d5ee0176596430d50e3c99fb7a83ced75bfe77833e5  /opt/intel/wave/images/ProgModel_gen6b_Common.bin
+b27988cf04b396bca66a68ccb17c9db35376b5fcf77a88627f3a088164cf9f9c  /opt/intel/wave/images/ap_ram_gen6b_wrx_600b_real_phy.bin
+9c570285007f49d88d0412afd70d399f60ce7ad0548e27da1c76bdc0502545c6  /opt/intel/wave/images/fw_scd_file.scd
+4538835446bd91efd670686c0a8b4a6d305388bf94df93d68107cb8ea6d8ab34  /opt/intel/wave/images/host_interface_gen6b.bin
+ab619d0f2fcfac28fe5b1badf30220aae6c93c7d41bb5017aca3e683a3a48e1e  /opt/intel/wave/images/host_interface_gen6b.scd
+6aa4864e032cbd2a0e3d6bdc467f5e7fe8abada67c5af8edc67201c5c3d357e3  /opt/intel/wave/images/host_interface_gen6b_dc_mode0.bin
+2e7846c12a6eb342a006f3cb593e797a0839a589a2925f366ac31ccba406e0fe  /opt/intel/wave/images/host_interface_gen6b_dc_mode1.bin
+15a2a24b1bcc9b631299c41a13c15c546f96992afcb069f521c6ebff3ef751e0  /opt/intel/wave/images/host_interface_gen6b_dc_mode2.bin
+fabc89668ab3d33f70587894235c7bf07b7c6525386bef25f7fd24871f0381f6  /opt/intel/wave/images/host_interface_gen6b_dc_mode3.bin
+3f53205c14eb0d56daa233569f09f32f0f10f1d4ca9713dc7f7ec90887c1f20f  /opt/intel/wave/images/regulatory.bin
+0551b10356f4872f6d33a2e015fb69488b96e7ccaf050d827062c129989704cc  /opt/intel/wave/images/rx_handler_gen6b.bin
+2c76ca16dc72e5be1aa6329e9f521ce00cb50f0803bc5a220ca248cbeff2b576  /opt/intel/wave/images/rx_handler_gen6b.scd
+53aed042ce35ac95c9132722cfc1c4aa7ece6fdde029ae2240763a0b3b2df6da  /opt/intel/wave/images/shared_header_checksum.txt
+6ae3e05361bd44f51922b4d9fbf8e912d657de283a36b5dbe18abc3032733a04  /opt/intel/wave/images/tx_sender_gen6b.bin
+3371dcac509c865e035323cf824e1f66a29484104ccb9ae7d30d36cc1d3c41a3  /opt/intel/wave/images/tx_sender_gen6b.scd
+-rw-rw-r--    1 root     root         22222 Jul  9  2024 LICENSE
+-rwxrwxr-x    1 root     root        108828 Jul  9  2024 PSD.bin
+-rwxrwxr-x    1 root     root         16000 Jul  9  2024 ProgModel_gen6b_Ant_Rx.bin
+-rwxrwxr-x    1 root     root          8000 Jul  9  2024 ProgModel_gen6b_Ant_Tx.bin
+-rwxrwxr-x    1 root     root         56000 Jul  9  2024 ProgModel_gen6b_Common.bin
+-rwxrwxr-x    1 root     root       1572864 Jul  9  2024 ap_ram_gen6b_wrx_600b_real_phy.bin
+lrwxrwxrwx    1 root     root            34 Jul 10  2024 cal_wlan0.bin -> ../../tmp/wlanconfig/cal_wlan0.bin
+-rw-r--r--    1 root     root          1024 Jul  9  2024 cal_wlan0.bin.bk
+lrwxrwxrwx    1 root     root            34 Jul 10  2024 cal_wlan2.bin -> ../../tmp/wlanconfig/cal_wlan2.bin
+-rwxrwxr-x    1 root     root        279942 Jul  9  2024 fw_scd_file.scd
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b.bin
+-rwxrwxr-x    1 root     root          1745 Jul  9  2024 host_interface_gen6b.scd
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode0.bin
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode1.bin
+-rw-rw-r--    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode2.bin
+-rw-rw-r--    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode3.bin
+-rw-r--r--    1 root     root         65536 Jul  9  2024 ltq_fw_PHY11G_IP_xRx5xx_A21.bin
+-rwxr-xr-x    1 root     root        167508 Jul  9  2024 mpe_fw_be.img
+-rwxrwxr-x    1 root     root          5256 Jul  9  2024 regulatory.bin
+-rwxrwxr-x    1 root     root          3260 Jul  9  2024 regulatory.db
+-rwxrwxr-x    1 root     root          1182 Jul  9  2024 regulatory.db.p7s
+-rwxrwxr-x    1 root     root         16384 Jul  9  2024 rx_handler_gen6b.bin
+-rwxrwxr-x    1 root     root          2393 Jul  9  2024 rx_handler_gen6b.scd
+-rw-rw-r--    1 root     root            32 Jul  9  2024 shared_header_checksum.txt
+-rwxrwxr-x    1 root     root         62464 Jul  9  2024 tx_sender_gen6b.bin
+-rwxrwxr-x    1 root     root          7284 Jul  9  2024 tx_sender_gen6b.scd

@@ -1,0 +1,11 @@
+# Wi-Fi firmware of the Tenda i29 V1.0 (factory image V1.0.0.8, /lib/firmware) that the 6.12 driver asks for.
+# Names and checksums only: the files are the vendor's and never enter this repository. Used by tools/i29_wifi_fw.py.
+b27988cf04b396bca66a68ccb17c9db35376b5fcf77a88627f3a088164cf9f9c  ap_ram_gen6b_wrx_600b_real_phy.bin
+6ae3e05361bd44f51922b4d9fbf8e912d657de283a36b5dbe18abc3032733a04  tx_sender_gen6b.bin
+4538835446bd91efd670686c0a8b4a6d305388bf94df93d68107cb8ea6d8ab34  host_interface_gen6b.bin
+6aa4864e032cbd2a0e3d6bdc467f5e7fe8abada67c5af8edc67201c5c3d357e3  host_interface_gen6b_dc_mode0.bin
+0551b10356f4872f6d33a2e015fb69488b96e7ccaf050d827062c129989704cc  rx_handler_gen6b.bin
+fb804268af52fbfafd672d5ee0176596430d50e3c99fb7a83ced75bfe77833e5  ProgModel_gen6b_Common.bin
+1478681ce18ab95b4940486eb6715170a05cc9710c4243056c2e82ee4c2fe878  ProgModel_gen6b_Ant_Tx.bin
+3540395dc05d2898e25c38cc56e60ea6e1a0aedcdc13079b4027d3c04720a9b2  ProgModel_gen6b_Ant_Rx.bin
+67282980a90038b356150591ab6428464c9b87cf769a63840427687a88d6cdcd  PSD.bin

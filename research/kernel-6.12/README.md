@@ -1,0 +1,171 @@
+# Tenda i29 V1.0 device tree for OpenWrt Linux 6.12 (xrx500 port)
+
+File: `grx500_tenda_i29.dts`. Includes the port's `grx500.dtsi`; the SoC-level blocks
+(DMA, GSWIP, datapath, UMT, reserved memory) are copied from the AX50 dts because they live
+there, not in the dtsi. Source of truth for values: `docs/raw/2026-12-14/i29.dts` (stock 4.9 DT),
+`dmesg_boot_full.txt`, `docs/HARDWARE_MAP.md`.
+
+Status: the board boots this device tree (Linux 6.12.112, installed in flash behind the boot guard on 2026-12-20; board `tenda,i29-guard`, see [`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §16-§22). It first built with `cpp` + `dtc` (Alpine, Linux 6.12 dt-bindings headers) into a DTB
+with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no bindings check.
+
+## Coverage
+
+| node | source | confidence |
+|---|---|---|
+| model / compatible `tenda,i29` | task, AX50 pattern | high |
+| memory 128 MiB @ 0x20000000 | stock cmdline `mem=128M@512M` | high (size); 224 MiB ruled out |
+| chosen stdout serial0 115200 | stock cmdline ttyLTQ0 | high |
+| leds green gpio1 3, red gpio1 4 (active low) | stock `gpioled` | high (pins), medium (colour/role naming) |
+| reset key gpio1 2 active low, KEY_RESTART | stock `gpio-keys-polled` (0x198) | high |
+| SSC SPI node (0x16800000, IRQ 14/15/16, CS1, 25 MHz) | stock `spi@800000`, Tenda's driver | high (addr, IRQ, CS, registers), medium (clocks, pinmux) |
+| SPI NOR partitions | stock mtdparts cmdline | high |
+| `firmware` partition with `denx,uimage` | proposal | low-medium |
+| pcie0/pcie1 resets gpio1 11 / gpio1 29 and swap/shift | stock pcie nodes | high |
+| gswip/datapath/dma/umt/reserved-memory | copied from AX50 | medium (same SoC, board-specific route tables unverified) |
+| DSA ports: wan = port 1/phy1, lan = port 5/phy5 | HARDWARE_MAP.md | medium |
+| watchdog | `lantiq,grx500wdt`, driver [`soc/grx500_wdt.c`](soc/grx500_wdt.c): off in tests from RAM, on with the boot guard | ASUS Blue Cave GPL sources (same SoC) |
+| SoC temperature | the port's `grx500_hwmon`, opened to the i29 | stock DT: `chiptop` + 0x100 |
+| usb, thermal zone, SSO LED, swreset | not covered | n/a |
+
+## Open points
+
+1. **SPI controller: corrected 2026-12-17** ([`docs/history/DTS_REVIEW.md`](../../docs/history/DTS_REVIEW.md)). `lantiq,xrx100-spi` and the default `base-cs = 1`, chosen on paper on 2026-12-15, could not read the flash:
+   wrong interrupt register, wrong chip select.
+   - **Compatible:** `lantiq,grx500-spi`, added to the kernel's driver by [`soc/991-i29-grx500-spi.patch`](soc/991-i29-grx500-spi.patch), tested by [`soc/test_grx500_spi.py`](soc/test_grx500_spi.py) against a model.
+   - **Clocks:** no `clocks` property is needed. `arch/mips/lantiq/grx500/sysctrl.c` registers a
+     clkdev PMU gate for `16800000.spi` (con_id NULL, so it matches `"gate"`). `"freq"` comes from
+     `clk_get_fpi()`, exported by `grx500/clk.c`.
+   - **Chip select:** `base-cs = <0>`, so that `reg = <1>` drives output 1, as Tenda's kernel and U-Boot do.
+   - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
+   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20; `sysupgrade` through the guard was used twice on 2026-12-22 (HW_FINDINGS §27, §28).
+2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
+   30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
+   `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
+   differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
+3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)).
+   Ports 2-4 removed. Unknown whether the grx500 DSA/datapath drivers need all ports or the DQM/EQM route
+   tables adjusted; possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
+   AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
+   vs the dtsi `lantiq/phy11g_ip_BE.bin`).
+4. **PCIe resets.** Pins taken from stock, polarity ACTIVE_LOW as stock `reset-gpios` flag 1. The AX50
+   port uses the same pins so the driver semantic matches; dual-PCI WAVE600 needs both RCs probed in
+   the right order and the `wave600` driver to accept one chip on two RCs (not checked).
+5. **Reserved memory.** CBM pools copied from AX50 (18 MiB + 8 MiB, dynamic placement). Stock boot log shows
+   CBM at 0x25c00000 / 0x26e00000, inside 128 MiB, consistent. Wi-Fi/MPE reservations not modelled.
+   Stock DT says 480 MiB, U-Boot says 224 MiB, kernel cmdline 128 MiB; the real size is 128 MiB (address wrap test, 2026-12-16; [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md)).
+6. **Flash layout.** Task text said rootfs to end of flash; the stock cmdline shows rootfs 12 MiB at
+   0x300000 and a 1 MiB `res` at 0xF00000, so the draft keeps `res` read-only. U-Boot reads exactly 2 MiB
+   at 0x100000, so the OpenWrt uImage (lzma) must be <= 2 MiB; with `denx,uimage` mtdsplit the rootfs then
+   starts right after the uImage (erase-block aligned), not at 0x300000. If U-Boot or the update scripts
+   need the fixed layout, replace the `firmware` node with:
+   `partition@100000 { label = "kernel"; reg = <0x100000 0x200000>; }` and
+   `partition@300000 { label = "rootfs"; reg = <0x300000 0xc00000>; }`.
+   U-Boot accepts a plain OpenWrt uImage, without Tenda's wrapper: the board starts from one since 2026-12-20. The
+   stock cmdline also passes `root=/dev/mtdblock6` which must be dropped/adapted.
+7. Watchdog: see the table above. Stock (stock `grx500wdt`, 5 s, RCU reset status at 0x14, i.e. 0x16000014), thermal zone (passive 115 C,
+   critical 125 C), SSO LED controller, USB (none described in HARDWARE_MAP). (`ltq_swreset` confirmed unbound leftover DT node 2026-12-20 — nothing to port.)
+
+## Boot command line (what U-Boot really passes)
+
+The xrx500 port builds with `CONFIG_MIPS_CMDLINE_FROM_BOOTLOADER=y`. The i29 U-Boot `addmisc` sets:
+`root=/dev/mtdblock6 rw rootfstype=squashfs do_overlay console=ttyLTQ0,115200 ethaddr=… panic=1
+mtdparts=spi32766.1:512k(uboot),…,-(res) init=/etc/preinit … maxcpus=4 pci=pcie_bus_perf … mem=128M@512M`.
+What each part does to a 6.12 kernel:
+
+- `mtdparts=spi32766.1:…` is harmless. The stock driver's bus was 32766. Upstream
+  `spi-lantiq-ssc` gets a dynamic bus number (0), so the mtd is `spi0.1`, the cmdline parser finds no
+  match, and the DT partitions apply.
+- `root=/dev/mtdblock6` **overrides** OpenWrt's automatic "rootfs" root device (`prepare_namespace`
+  runs after mtd registration). With this DTS the probable order is: 0 uboot, 1 ubootconfigA,
+  2 ubootconfigB, 3 calibration, 4 firmware, 5 kernel, 6 rootfs, 7 rootfs_data, 8 res. That
+  makes mtd6 the rootfs by coincidence, but it is unproven. Check `/proc/mtd` on the first
+  (initramfs) boot before any flash boot. The alternative is a test `bootcmd` that sets its own
+  `bootargs` instead of `run addmisc`.
+- Initramfs boots ignore `root=` and `init=` (`/init` in the initramfs wins).
+- `mem=128M@512M` matches the DTS memory node (`0x20000000`, 128 MiB).
+- The stock kernel *prepended* `earlycon=lantiq,0x16600000 nr_cpus=4 nocoherentio clk_ignore_unused`
+  (built-in `CONFIG_CMDLINE`); the port does not. If the first RAM boot shows no console, try adding
+  `earlycon=lantiq,0x16600000` to the test `bootargs`.
+
+## Kernel size
+
+[`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage to 1,878,554 B, for a limit of
+2,097,152 B. Check any kernel against the real boot loader (about 5 minutes, no router):
+`python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
+`calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
+([what it proves](../../docs/KERNEL_START_EMULATION.md)).
+
+### What was measured (2026-12-15)
+
+| Change | uImage | Gain |
+|---|---:|---:|
+| i29 trim + `-Os` | 2,286,862 B (CI: 2,287,111) | |
+| + `small_flash`, `/proc` not stripped | 2,079,397 B | 207 KB |
+| + no `bpf()` system call | 1,878,554 B (CI: 1,878,624) | 201 KB |
+| Other LZMA settings (`lc`, `fb`, `mc`) | -1.1 KB to +4.5 KB | none kept |
+
+Largest built-in parts left at that point: `net/` 2.2 MB, `kernel/` 1.7 MB, `drivers/` 1.0 MB, `fs/` 0.8 MB (uncompressed).
+For comparison, the factory kernel: 2,076,624 B, LZMA `lc1 lp2 pb2` with an 8 MiB dictionary, 7,054,367 B unpacked.
+
+### A faster loop than the CI
+
+The CI needs about an hour. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
+
+1. Work in a Docker **volume**, not in a Windows folder: the build needs a case-sensitive file system.
+2. Run the workflow steps up to `make defconfig`, then `make tools/install toolchain/install target/linux/compile`.
+3. After a change: `make target/linux/clean target/linux/compile`. Do not export `STAGING_DIR`, `ARCH` or `CROSS_COMPILE` around
+   OpenWrt's own `make`: it stops without a message.
+4. Measure: `objcopy -O binary` the `vmlinux`, append the DTB, `lzma e -lc1 -lp2 -pb2`, add 64 bytes. It matches the CI within 300 bytes.
+   Compare only kernels built the same way: the same configuration built outside OpenWrt's `make` was 21 KB larger.
+
+## Boot guard, rescue system and flash layout
+
+[`antibrick/`](antibrick), explained in [`docs/ANTIBRICK_DESIGN.md`](../../docs/ANTIBRICK_DESIGN.md). It is a second device, `tenda_i29-guard`, with its own flash
+layout; `tenda_i29` keeps the factory one. Only that second layout lifts the 2 MiB kernel limit.
+
+## Building
+
+The research CI builds two devices from one kernel: [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) runs
+[`port/apply.sh`](port/apply.sh), which copies both device trees, appends [`xrx500-tenda_i29.mk`](xrx500-tenda_i29.mk) and
+[`antibrick/xrx500-tenda_i29-guard.mk`](antibrick/xrx500-tenda_i29-guard.mk) to the port's `image/xrx500.mk`, and adds the i29 to the
+port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the packages `i29-bootstate` and `i29-pro`, a sysupgrade
+`platform.sh`, and `files/` of this folder into every image.
+
+- `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
+  direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.
+- `tenda_i29-guard`: the main image of the boot guard's layout, the one `i29-install` needs. Same sockets, address by DHCP. The CI
+  installs it on a simulated factory flash and starts it with the real U-Boot (`antibrick/test_main_image.py`).
+
+It produces sysupgrade and initramfs images, with their sizes as annotations. The
+AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
+the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these images is the AX50's (gen6), not the
+i29's (gen6b): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
+an archive for a start from RAM. No rebuild. Names and checksums: [`firmware-i29.sha256`](wave600-gen6b/firmware-i29.sha256).
+
+RAM boot test over TFTP, with the serial console: [`docs/UART_RAM_BOOT.md`](../../docs/UART_RAM_BOOT.md). The CI types its commands into the real
+U-Boot, in an emulator, with the image it has just built. In the `tenda_i29` device tree every flash partition is read-only.
+
+## Pro stack on 6.12
+
+Both images carry `/pro/`: package `i29-pro` ([`pro/`](pro)), made from `luci-app-i29-pro/` by [`pro/stage.sh`](pro/stage.sh), with Lua 5.1,
+`nixio`, `jsonc`, `uhttpd` and `rpcd` of OpenWrt 25.12. [`pro612_stack_it.sh`](../../tests/integration/pro612_stack_it.sh) runs it on a real
+OpenWrt 25.12 user space: page, login, the 17 read methods, 2FA, metrics token, and what sysupgrade keeps (the 2FA secret among others).
+`i29prod` is compiled into the same package; [`i29prod612_it.sh`](../../tests/integration/i29prod612_it.sh) runs it there on the real ubus and compares its
+answer with the plugin's. The settings of /pro/ are translated for 25.12 and checked by OpenWrt's own
+programs ([`settings612_it.sh`](../../tests/integration/settings612_it.sh)). Band steering is `usteer`, with a fix
+([`STEERING_6.12.md`](../../docs/STEERING_6.12.md)). The LED meanings of the stock image are in it (`i29-health-guard.sh --led` every minute, `94-i29-health`); on the i29 itself they are not checked.
+
+[`files/`](files) holds what the image needs besides. With the back end (`rpcd/i29pro`, which now detects this system: [`FEATURE_PORT_INVENTORY.md`](../../docs/history/FEATURE_PORT_INVENTORY.md#port-of-the-22-methods-2026-12-16)):
+
+| File | Role |
+|---|---|
+| `usr/libexec/i29-wifi-compat`, `etc/uci-defaults/90-…`, `etc/hotplug.d/ieee80211/20-…` | Names the Wi-Fi sections as on the stock i29: `radio0` = 2.4 GHz, `radio1` = 5 GHz, SSIDs `radio0_0`, `radio1_0`... Interface names stay OpenWrt's (`phy1-ap0`): netifd would take `wlan0.1` for a VLAN |
+| `usr/share/nftables.d/…/30-i29-ratelimit.nft` | fw4 version of the stock `i29_ratelimit` chain: SSH and web only from `br-lan`, new connections rate-limited |
+| `usr/sbin/i29-thermal`, `etc/init.d/i29-thermal` | Replaces `limitTemperature.sh`: at 110 °C on a `wave600` sensor, or 115 °C on the processor (`grx500`), every radio transmits on one antenna, as Tenda's script does, and on all of them again below 105 and 110 °C; the TX power is cut to 10 dBm only when the driver refuses that. At 115 °C the processor is also held at 150 MHz |
+| `usr/libexec/platform/packet-steering.sh` | Run by OpenWrt's `packet_steering` service in place of its rules, which leave the wired traffic on CPU 0: `eth0` off, `lan0` and `lan1` on CPUs 1-3. By hand on the i29, Internet through LAN1 went from 184-221 to 281-336 Mb/s; the file itself runs there since image `c234dd0`: the setting holds after a start and after network and firewall reloads (HW_FINDINGS §28). `uci set network.@globals[0].packet_steering=0` switches it off |
+
+**Network.** Set in [`port/apply.sh`](port/apply.sh): the guard image has both sockets in `br-lan` (`lan0` = LAN0/PoE, `lan1` = LAN1), address by DHCP, no `wan`;
+the RAM test image has `lan1` only. The plugin reads the ports as `lan0` and `lan1`.
+
+Tests: [`tests/integration/image612_files_it.sh`](../../tests/integration/image612_files_it.sh) (OpenWrt 24.10 `uci` and `ash`), and
+the rate limit include through the real `nft -c` in [`rpcd_port612_it.sh`](../../tests/integration/rpcd_port612_it.sh).

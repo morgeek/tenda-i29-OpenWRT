@@ -1,0 +1,132 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Adds the two i29 devices to a checkout of the community xrx500 port (Linux 6.12). Used by the research CI; can be run by hand.
+#   sh apply.sh <port checkout> <this repository>          needs the network, see openwrt-update.sh
+#
+#   tenda_i29        factory flash layout. Only for tests from RAM (initramfs): never flashed.
+#   tenda_i29-guard  layout of the boot guard (antibrick/layout.h): the main image that i29-install puts at 0x410000.
+#
+# Fails if the port has changed in a way the edits below do not expect: a half-applied port would build an image that
+# looks right and is not.
+set -eu
+port=$(cd "$1" && pwd)
+repo=$(cd "$2" && pwd)
+k=$repo/research/kernel-6.12
+lantiq=$port/target/linux/lantiq
+bf=$lantiq/xrx500/base-files
+fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
+
+# K7 (docs/history/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one every test of this repository ran on. Linux d1cb143
+# ("irqchip/mips-gic: Prevent indirect access to clusters without CPU cores"), in later kernels, leaves the CPU timer's
+# interrupt masked on a single-cluster chip like the GRX350: the start then hangs in calibrate_delay, with no message
+# (fixed by e7ea0d988 in the FRITZ!Box port). A newer 6.12 needs that fix, or a check that irq-mips-gic.c has no
+# mips_cps_multicluster_cpus() guard in gic_(un)mask_local_irq_all_vpes() and gic_irq_domain_map(); the emulated start
+# (tools/emu_kernel_start.py) then also checks that the timer's interrupt is mapped and unmasked.
+grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
+	fail "the port's kernel is not 6.12.112: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
+
+# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
+sh "$k/port/openwrt-update.sh" "$port"
+
+# Device trees and image recipes
+cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
+cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"
+
+# Boot attempts shared with the guard (i29-state, i29-confirm) and the settings backup (i29-cfgbackup), in the guard image only
+mkdir -p "$port/package/i29-bootstate/files"
+cp "$k/antibrick/main/Makefile" "$port/package/i29-bootstate/"
+cp "$k/antibrick/i29-state" "$k/antibrick/i29-cfgbackup" "$k/antibrick/main/i29-confirm.init" "$k/antibrick/main/i29-cfgbackup.init" \
+	"$k/antibrick/main/10-i29-cfgbackup.uci-defaults" "$port/package/i29-bootstate/files/"
+
+# The /pro/ interface and its back end, in both images (DEVICE_PACKAGES). Needs the "packages" and "luci" feeds for nixio and jsonc.
+mkdir -p "$port/package/i29-pro/files" "$port/package/i29-pro/src"
+cp "$repo/src/i29prod/i29prod.c" "$port/package/i29-pro/src/"
+cp "$k/pro/Makefile" "$port/package/i29-pro/"
+sh "$k/pro/stage.sh" "$repo" "$port/package/i29-pro/files"
+
+# i29-mqttd, the MQTT 5 link to Home Assistant (docs/MQTT_HOME_ASSISTANT_SPEC.md), in both images. Needs
+# libmosquitto-nossl from the "packages" feed.
+mkdir -p "$port/package/i29-mqttd/files" "$port/package/i29-mqttd/src"
+cp "$repo/src/i29-mqttd/main.c" "$repo/src/i29-mqttd/core.c" "$repo/src/i29-mqttd/core.h" "$port/package/i29-mqttd/src/"
+cp "$k/mqttd/Makefile" "$port/package/i29-mqttd/"
+cp "$k/mqttd/files/i29-mqttd.init" "$k/mqttd/files/i29mqtt.config" "$port/package/i29-mqttd/files/"
+
+# usteer, for band steering: the packages feed is not fetched, and it needs a fix to move Linux and Android clients
+mkdir -p "$port/package/usteer"
+cp -R "$k/usteer/." "$port/package/usteer/"
+
+# Watchdog of the SoC: driver, Kconfig entry, and on in the kernel configuration. Temperature sensor of the SoC: the port's
+# driver refuses any board but the AX50. Same chip, same register on the i29 (chiptop 0x16080000 + 0x100, stock device tree).
+mkdir -p "$lantiq/files/drivers/watchdog"
+cp "$k/soc/grx500_wdt.c" "$lantiq/files/drivers/watchdog/"
+cp "$k/soc/990-i29-grx500-wdt.patch" "$lantiq/patches-6.12/"
+echo 'CONFIG_GRX500_WDT=y' >> "$lantiq/xrx500/config-6.12"
+hw=$lantiq/files/drivers/hwmon/grx500_hwmon.c
+sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of_machine_is_compatible("tplink,archer-ax50-v1") \&\& !of_machine_is_compatible("tenda,i29")) return/' "$hw"
+[ "$(grep -c '"tenda,i29"' "$hw")" = 1 ] || fail "grx500_hwmon.c: the i29 did not apply"
+# Sensor channel: Tenda's kernel (ltq_grx500_get_temp, read in the factory image) measures the processor on channel 0
+# (control bits 8-10 stay 0 between its readings, test 1 of 2026-12-18); the AX50 driver asks for channel 1. Same
+# start/valid-bit (bit 31)/stop protocol and the same formula otherwise.
+sed -i 's/| BIT(8) | BIT(0), s->base);/| (of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)) | BIT(0), s->base);/' "$hw"
+[ "$(grep -c 'of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)' "$hw")" = 1 ] || fail "grx500_hwmon.c: the sensor channel of the i29 did not apply"
+
+# CPU frequency (800, 600, 150 MHz as the stock kernel), and the GPTC as sched_clock. Options in config-i29-trim.
+mkdir -p "$lantiq/files/drivers/cpufreq"
+cp "$k/soc/grx500-cpufreq.c" "$lantiq/files/drivers/cpufreq/"
+cp "$k/soc/995-i29-grx500-cpufreq.patch" "$lantiq/patches-6.12/"
+grep -q 'clocksource_register_hz(&gptc_clocksource, gptc_rate);' "$lantiq/files/arch/mips/lantiq/grx500/timer.c" \
+	|| fail "grx500/timer.c: not the GPTC timer the cpufreq patch expects"
+
+# The console's clock stays on (K3): the port switched it off at time_init while the early console still writes to it.
+cp "$k/soc/996-i29-grx500-console-clock.patch" "$lantiq/patches-6.12/"
+[ "$(grep -c 'clkdev_add_pmu("16[67]00000.serial", NULL, CGU_ON, CGU_REG_MODULE_0,' "$lantiq/files/arch/mips/lantiq/grx500/sysctrl.c")" = 2 ] \
+	|| fail "grx500/sysctrl.c: not the UART clock registration the console clock patch expects"
+
+# PHY of the two sockets: its own driver instead of the generic one, with Tenda's negotiation setting (D12, a trial)
+cp "$k/soc/997-i29-xway-phy-multi-port.patch" "$lantiq/patches-6.12/"
+
+# SPI controller, hence the flash: the port was written for boards with NAND and never drove it.
+cp "$k/soc/991-i29-grx500-spi.patch" "$lantiq/patches-6.12/"
+
+# Faults of Linux itself with the memory layout of this chip (EVA), found by others on a GRX350 (docs/history/PORT_COMPARISON_6.18.md)
+cp "$k"/soc/99[234]-mips-*.patch "$lantiq/patches-6.12/"
+
+# Network. The i29 stays an access point (maintainer, 2026-12-16): no wan and no firewall zone that refuses SSH.
+# The guard image is installed on the home network, where 192.168.1.1 is often the box: both sockets in br-lan, address
+# by DHCP (the rescue system keeps 192.168.2.1). The RAM test image answers at 192.168.1.1 on LAN1 only, for a PC on a
+# direct cable (the socket U-Boot's TFTP uses): LAN0/PoE, on the home network, stays out of it so as not to clash with
+# the box.
+net=$bf/etc/board.d/02_network
+[ "$(grep -c '^	\*)$' "$net")" = 1 ] || fail "02_network: no single default case"
+sed -i 's/^\t\*)$/\ttenda,i29)\n\t\tucidef_set_interface_lan "lan1"\n\t\t;;\n\ttenda,i29-guard)\n\t\tucidef_set_interface_lan "lan0 lan1" "dhcp"\n\t\t;;\n\t*)/' "$net"
+# MAC: ethaddr on the command line (the guard passes U-Boot's), as on the AX50. LAN only: there is no wan.
+grep -q '^xrx500_setup_macs' "$net" || fail "02_network: xrx500_setup_macs not found"
+sed -i '/^xrx500_setup_macs/,$ s/^\tesac$/\ttenda,i29|tenda,i29-guard)\n\t\tlabel_mac=$(grep -o '"'"'ethaddr=[0-9a-fA-F:]*'"'"' \/proc\/cmdline 2>\/dev\/null | cut -d= -f2)\n\t\tlan_mac="$label_mac"\n\t\t;;\n\tesac/' "$net"
+[ "$(grep -c 'tenda,i29' "$net")" = 3 ] || fail "02_network: the i29 cases did not apply"
+
+# Wi-Fi calibration: same container as the AX50 (gzip, tar, wlanconfig.gz, cal_wlan0.bin) in the "calibration" partition.
+# Read only. Checked on the i29's own mtd4 dump by tools/wav600_cal_check (T25).
+cal=$bf/lib/preinit/15_extract_wifi_caldata.sh
+sed -i 's/^\ttplink,archer-ax50-v1)$/\ttplink,archer-ax50-v1|tenda,i29|tenda,i29-guard)/' "$cal"
+grep -q '^\. /lib/functions\.sh$' "$cal" || sed -i 's|^\. /lib/functions/system\.sh$|. /lib/functions.sh\n. /lib/functions/system.sh|' "$cal"
+# Run after mount_root on flash boots (writable overlay) and in initramfs hook on RAM boots.
+sed -i 's/boot_hook_add preinit_mount_root extract_wifi_caldata/boot_hook_add preinit_mount_root extract_wifi_caldata\nboot_hook_add initramfs extract_wifi_caldata/' "$cal"
+grep -q 'tenda,i29-guard)$' "$cal" || fail "15_extract_wifi_caldata.sh: the i29 case did not apply"
+
+# sysupgrade: the port has no platform.sh for xrx500. Only the guard layout may be upgraded from Linux.
+up=$bf/lib/upgrade/platform.sh
+[ ! -e "$up" ] || fail "the port has its own $up now: merge the i29 case into it"
+mkdir -p "$(dirname "$up")"
+cp "$k/antibrick/main/platform.sh" "$up"
+
+# Wi-Fi scripts: addresses numbered like Tenda's (otherwise the second SSID of every radio of every i29 is 02:00:00:00:00:00),
+# and the technical first interface of MaxLinear's driver (plan B). research/kernel-6.12/wifi-scripts/i29.uc
+sh "$k/wifi-scripts/apply.sh" "$port/package/network/config/wifi-scripts/files-ucode"
+
+# Files of the Pro stack for 6.12 (research/kernel-6.12/files/, when present): OpenWrt puts files/ into every image.
+if [ -d "$k/files" ]; then
+	mkdir -p "$port/files"
+	cp -a "$k/files/." "$port/files/"
+fi
+
+echo "port/apply.sh: tenda_i29 and tenda_i29-guard added to $port"

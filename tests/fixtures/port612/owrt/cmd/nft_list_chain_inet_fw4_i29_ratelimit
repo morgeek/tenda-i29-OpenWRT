@@ -1,0 +1,11 @@
+table inet fw4 {
+	chain i29_ratelimit {
+		iifname "lo" return
+		tcp dport 22 iifname != "br-lan" counter packets 0 bytes 0 drop comment "i29_ssh_lan_only"
+		tcp dport 22 ct state new limit rate 6/minute burst 10 packets return
+		tcp dport 22 ct state new counter packets 176 bytes 10960 drop comment "i29_ssh_rl"
+		tcp dport { 80, 443 } iifname != "br-lan" ct state new counter packets 0 bytes 0 drop comment "i29_web_lan_only"
+		tcp dport { 80, 443 } ct state new limit rate 30/second burst 60 packets return
+		tcp dport { 80, 443 } ct state new counter packets 4 bytes 240 drop comment "i29_web_rl"
+	}
+}

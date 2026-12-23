@@ -1,0 +1,877 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * A WAV600 without hardware: runs the real cfg80211, station, VAP, message, DMA and
+ * recovery code of wave600_wifi against a fake firmware. Test only, never shipped.
+ *
+ * The fake firmware keeps the state the real one keeps (VAPs, stations, radio) and
+ * refuses what the vendor driver never does: adding a VAP twice, tuning a radio that
+ * already beacons, switching a radio off under a running VAP... Each refusal is
+ * counted in debugfs wave600_mock/errors.
+ *
+ * debugfs wave600_mock/:
+ *   log      every firmware request and transmitted frame since the last read
+ *   errors   rule violations
+ *   cmd      rx  <radio> <vap> <sid> <hex frame>   data frame, receive ring
+ *            rxm <radio> <vap> <hex frame>         802.11 management frame
+ *            rxe <radio> <vap> <hex frame>         EAPOL frame
+ *            dc  <port> <sub-interface> <hex frame>  data frame through the switch
+ *            prefetch                              frames the switch has not read yet, see dc_prefetch()
+ *            port                                  state of the switch port and its DMA1-TX channel
+ *            crash                                 firmware crash and recovery
+ *   answer_ms  time the firmware takes to answer a request (0: at once)
+ *   fail_wmm   refuse the next n SET_WMM_PARAMETERS
+ */
+#include <linux/debugfs.h>
+#include <linux/delay.h>
+#include <linux/etherdevice.h>
+#include <linux/grx500-dcdp.h>
+#include <linux/hex.h>
+#include <linux/init.h>
+#include <linux/module.h>
+#include <linux/platform_device.h>
+#include <linux/seq_file.h>
+#include <linux/uaccess.h>
+#include <linux/vmalloc.h>
+#include "wave600.h"
+#include "wave600_dma.h"
+#include "wave600_fw.h"
+#include "wave600_recovery.h"
+#include "wave600_umi.h"
+
+static bool gen6b = true;
+module_param(gen6b, bool, 0444);
+MODULE_PARM_DESC(gen6b, "i29 firmware interface (default) or AX50");
+static bool dc;
+module_param(dc, bool, 0444);
+MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the host rings");
+
+/*
+ * Up to the end of the shared RAM: the driver also writes the interrupt registers (0x238044, 0x2380bc, 0x270050). Past the
+ * end of a smaller area they fall into the memory of another program, and KASAN does not see it.
+ */
+#define BAR_SIZE	0x400000
+#define RING_REGS	0x1000	/* see mock_chi() */
+#define RD_POOL		0x10000
+#define MOCK_SIDS	64
+
+static struct wave600_dev *mdev;
+static struct platform_device *mpdev;
+static struct dentry *mdir;
+static DEFINE_MUTEX(mock_lock);
+static DEFINE_SPINLOCK(mlog_lock);
+static char *mlog;
+static size_t mlog_len;
+#define MLOG_SIZE	(1 << 20)
+static unsigned int merrors;
+static u32 answer_ms, fail_wmm;
+
+/*
+ * State of a VAP in the i29's firmware 6.1.1.72 (upper processor, read on 2026-12-22). A request in the wrong state is
+ * APP_FATAL on core 2, file 2, group 9, with the line given in fw_vap_state().
+ */
+enum fw_vap_state { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9, VAP_STOPPED = 12 };
+
+static struct {
+	bool on, preactivated, tuned;
+	struct {
+		bool added, beacon, bss;
+		enum fw_vap_state state;
+		u8 bssid[ETH_ALEN];
+		u8 gtk[16];
+	} vap[16];
+	struct {
+		bool used, added;
+		u8 vap;
+		u8 mac[ETH_ALEN];
+	} sta[MOCK_SIDS];
+} fw[2];
+static u32 rx_ptr, mrx_ptr, rx_bd, mrx_bd, tx_ptr, mtx_ptr, tx_done, mtx_done;
+
+static void fw_collect(void);
+
+static __printf(1, 2) void ml(const char *fmt, ...)
+{
+	unsigned long flags;
+	va_list ap;
+
+	spin_lock_irqsave(&mlog_lock, flags);	/* also used by the transmit path */
+	va_start(ap, fmt);
+	mlog_len += vscnprintf(mlog + mlog_len, MLOG_SIZE - mlog_len, fmt, ap);
+	va_end(ap);
+	spin_unlock_irqrestore(&mlog_lock, flags);
+}
+
+/* One transmitted frame, up to 200 bytes of it */
+static void ml_frame(const char *how, int radio, u32 vap, const char *to, u32 sid, const u8 *d, u32 len)
+{
+	char hex[401];
+
+	*bin2hex(hex, d, min(len, 200U)) = '\0';
+	ml("%s %d.%u %s%u len=%u %s\n", how, radio, vap, to, sid, len, hex);
+}
+
+#define violation(fmt, ...) do {					\
+	merrors++;							\
+	ml("VIOLATION " fmt "\n", ##__VA_ARGS__);			\
+	pr_err("wave600_mock: VIOLATION " fmt "\n", ##__VA_ARGS__);	\
+} while (0)
+
+/* ------------------------------------------------------------------ */
+/* Fake firmware: management requests                                  */
+/* ------------------------------------------------------------------ */
+
+static bool fw_beaconing(int r)
+{
+	int v;
+
+	for (v = 0; v < 16; v++)
+		if (fw[r].vap[v].bss)
+			return true;
+	return false;
+}
+
+static bool fw_any_vap(int r)
+{
+	int v;
+
+	for (v = 0; v < 16; v++)
+		if (fw[r].vap[v].added)
+			return true;
+	return false;
+}
+
+static void fw_vap_state(int r, u32 vap, u16 id)
+{
+	enum fw_vap_state *s = &fw[r].vap[vap].state;
+	int line = 0;
+
+	switch (id) {
+	case WAVE600_UM_BSS_SET_BSS_REQ:
+		if (*s != VAP_ADDED && *s != VAP_ACTIVE)
+			line = 732;
+		if (*s != VAP_ACTIVE)
+			*s = VAP_BSS_SET;
+		break;
+	case WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ:
+		if (*s != VAP_BSS_SET && *s != VAP_ACTIVE)
+			line = 880;
+		*s = VAP_ACTIVE;
+		break;
+	case WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ:
+		if (*s != VAP_ACTIVE)
+			line = 1138;
+		*s = VAP_STOPPED;
+		break;
+	}
+	if (line)
+		violation("message %04x for VAP %d.%u in the wrong state: firmware assert %d/2/9", id, r, vap, line);
+}
+
+static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
+{
+	int i;
+
+	if (cfm && cfm_len) {
+		memset(cfm, 0, cfm_len);
+		memcpy(cfm, p, min(len, cfm_len));
+	}
+
+	/* Messages of a VAP: the VAP must exist, and name itself in the descriptor */
+	switch (id) {
+	case WAVE600_UM_BSS_SET_BSS_REQ:
+	case WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ:
+	case WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ:
+	case WAVE600_UM_MAN_TS_VAP_CONFIGURE_REQ:
+	case WAVE600_UM_MAN_SET_KEY_REQ:
+	case WAVE600_UM_MAN_SET_DEFAULT_KEY_INDEX_REQ:
+	case WAVE600_UM_MAN_STA_ADD_REQ:
+	case WAVE600_UM_MAN_REQUEST_SID_REQ:
+	case WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ:
+	case WAVE600_UM_MAN_REMOVE_VAP_REQ:
+		if (vap >= 16 || !fw[r].vap[vap].added) {
+			violation("message %04x for VAP %u.%u, which does not exist", id, r, vap);
+			return;
+		}
+		fw_vap_state(r, vap, id);
+	}
+
+	switch (id) {
+	case WAVE600_UM_MAN_MBSS_PRE_ACTIVATE_REQ:
+		ml("PRE_ACTIVATE %d\n", r);
+		if (fw_any_vap(r))
+			violation("radio %d pre-activated with a VAP running", r);
+		fw[r].preactivated = true;
+		break;
+	case WAVE600_UM_MAN_ADD_VAP_REQ: {
+		u8 v = p[6];
+
+		ml("ADD_VAP %d.%u %pM\n", r, v, p);
+		if (v != vap)
+			violation("ADD_VAP %d.%u sent for VAP %u", r, v, vap);
+		if (v >= 16 || fw[r].vap[v].added) {
+			violation("VAP %d.%u added twice: firmware assert 602/2/9", r, v);
+			break;
+		}
+		if (!fw[r].preactivated)
+			violation("VAP %d.%u added before MBSS_PRE_ACTIVATE", r, v);
+		for (i = 0; i < 16; i++)
+			if (fw[r].vap[i].added && ether_addr_equal(fw[r].vap[i].bssid, p))
+				violation("BSSID %pM used twice", p);
+		memset(&fw[r].vap[v], 0, sizeof(fw[r].vap[v]));
+		fw[r].vap[v].added = true;
+		fw[r].vap[v].state = VAP_ADDED;
+		ether_addr_copy(fw[r].vap[v].bssid, p);
+		break;
+	}
+	case WAVE600_UM_MAN_ENABLE_RADIO_REQ:
+		ml("ENABLE_RADIO %d %u\n", r, p[0]);
+		if (!p[0] && fw_any_vap(r))
+			violation("radio %d switched off under a VAP", r);
+		fw[r].on = p[0];
+		fw[r].tuned = false;
+		if (!p[0])
+			fw[r].preactivated = false;
+		break;
+	case WAVE600_UM_MAN_SET_TPC_CONFIG_REQ:
+		if (fw_beaconing(r))
+			violation("SET_TPC_CONFIG on beaconing radio %d (crashes the LM core)", r);
+		break;
+	case WAVE600_UM_SET_CHAN_REQ:
+		ml("SET_CHAN %d low=%u width=%u type=%u\n", r, p[0], p[2], p[6]);
+		if (!fw[r].on)
+			violation("SET_CHAN on radio %d, which is off", r);
+		if (fw_beaconing(r) && p[6] == W600_SWITCH_TYPE_NORMAL)
+			violation("radio %d retuned under its APs", r);
+		fw[r].tuned = true;
+		break;
+	case WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ: {
+		const struct wave600_umi_beacon_set *b = (const void *)p;
+		const u8 *bcn = phys_to_virt(le32_to_cpu(b->host_address));
+
+		ml("BEACON %d.%u ssid=%.*s\n", r, vap, bcn[37], bcn + 38);
+		if (b->vap_index != vap)
+			violation("beacon of VAP %u sent for VAP %u", b->vap_index, vap);
+		if (!ether_addr_equal(bcn + 16, fw[r].vap[vap].bssid))
+			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
+		fw[r].vap[vap].beacon = true;
+		break;
+	}
+	case WAVE600_UM_BSS_SET_BSS_REQ:
+		ml("SET_BSS %d.%u\n", r, p[4]);
+		if (p[4] != vap || !fw[r].vap[vap].beacon || !fw[r].on || !fw[r].tuned)
+			violation("SET_BSS %d.%u for VAP %u: beacon %d, radio %d, tuned %d", r, p[4], vap,
+				  fw[r].vap[vap].beacon, fw[r].on, fw[r].tuned);
+		fw[r].vap[vap].bss = true;
+		break;
+	case WAVE600_UM_MAN_SET_KEY_REQ: {
+		const struct wave600_umi_set_key *k = (const void *)p;
+		u16 sid = le16_to_cpu(k->sid);
+
+		ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN\n", r, vap, sid,
+		   le16_to_cpu(k->key_index), k->tk);
+		if (sid < MOCK_SIDS && (!fw[r].sta[sid].added || fw[r].sta[sid].vap != vap))
+			violation("key for station %d.%u through VAP %u", r, sid, vap);
+		if (sid >= MOCK_SIDS && gen6b && sid != WAVE600_GEN6_ALL_STA_SID)
+			violation("group key for station ID %x", sid);
+		break;
+	}
+	case WAVE600_UM_MAN_REQUEST_SID_REQ: {
+		struct wave600_umi_request_sid *c = (void *)cfm;
+		int s = -1;
+
+		for (i = MOCK_SIDS - 1; i >= 0; i--) {
+			if (!fw[r].sta[i].used)
+				s = i;
+			else if (ether_addr_equal(fw[r].sta[i].mac, p))
+				violation("station %pM registered twice on radio %d", p, r);
+		}
+		if (s < 0) {
+			c->status = 1;
+			break;
+		}
+		fw[r].sta[s].used = true;
+		fw[r].sta[s].added = false;
+		ether_addr_copy(fw[r].sta[s].mac, p);
+		c->sid = cpu_to_le16(s);
+		c->status = 0;
+		break;
+	}
+	case WAVE600_UM_MAN_STA_ADD_REQ: {
+		const struct wave600_umi_sta_add *a = (const void *)p;
+		u16 sid = le16_to_cpu(a->sid);
+
+		ml("STA_ADD %d.%u sid=%u %pM flags=%02x\n", r, a->vap_id, sid, a->addr, a->flags);
+		if (a->vap_id != vap || sid >= MOCK_SIDS || !fw[r].sta[sid].used)
+			violation("STA_ADD sid %u for VAP %u through VAP %u", sid, a->vap_id, vap);
+		else {
+			fw[r].sta[sid].added = true;
+			fw[r].sta[sid].vap = vap;
+		}
+		break;
+	}
+	case WAVE600_UM_MAN_SET_802_1X_FILTER_REQ: {
+		u16 sid = p[2] | p[3] << 8;	/* u16Status comes first */
+
+		ml("PORT_OPEN %d.%u sid=%u\n", r, vap, sid);
+		if (sid >= MOCK_SIDS || !fw[r].sta[sid].added || fw[r].sta[sid].vap != vap)
+			violation("802.1X port of station %d.%u opened through VAP %u", r, sid, vap);
+		break;
+	}
+	case WAVE600_UM_MAN_STA_REMOVE_REQ:
+	case WAVE600_UM_MAN_REMOVE_SID_REQ: {
+		u16 sid = p[0] | p[1] << 8;
+
+		if (sid >= MOCK_SIDS || !fw[r].sta[sid].used || fw[r].sta[sid].vap != vap) {
+			violation("station %d.%u removed through VAP %u", r, sid, vap);
+			break;
+		}
+		if (id == WAVE600_UM_MAN_STA_REMOVE_REQ) {
+			ml("STA_REMOVE %d.%u sid=%u\n", r, vap, sid);
+			fw[r].sta[sid].added = false;
+		} else {
+			fw[r].sta[sid].used = false;
+		}
+		break;
+	}
+	case WAVE600_UM_MAN_STOP_VAP_TRAFFIC_REQ:
+		ml("STOP_VAP %d.%u\n", r, p[2]);
+		if (p[2] != vap)
+			violation("STOP_VAP_TRAFFIC %u for VAP %u", p[2], vap);
+		for (i = 0; i < MOCK_SIDS; i++)
+			if (fw[r].sta[i].used && fw[r].sta[i].vap == vap)
+				violation("VAP %d.%u stopped with station %d", r, vap, i);
+		fw[r].vap[vap].bss = false;
+		break;
+	case WAVE600_UM_MAN_REMOVE_VAP_REQ:
+		ml("REMOVE_VAP %d.%u\n", r, p[2]);
+		if (p[2] != vap || fw[r].vap[vap].state == VAP_ACTIVE)
+			violation("REMOVE_VAP %u for VAP %u, state %d", p[2], vap, fw[r].vap[vap].state);
+		memset(&fw[r].vap[vap], 0, sizeof(fw[r].vap[vap]));
+		break;
+	}
+}
+
+int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
+			  const void *req, size_t req_len, void *cfm, size_t cfm_len,
+			  unsigned long timeout_ms, u32 vap)
+{
+	u8 out[WAVE600_GEN6B_MAX_REQ];
+	u16 fw_id = req_id;
+
+	might_sleep();
+	/* The real payload adaptation and translation must accept every request */
+	if (gen6b) {
+		int n = wave600_gen6b_adapt_req(wdev, req_id, req, req_len, out, sizeof(out));
+
+		if (n < 0)
+			violation("request %04x not adapted: %d", req_id, n);
+		if (!wave600_msg_xlate(wdev, &fw_id))
+			return -EOPNOTSUPP;
+	}
+	if (answer_ms)
+		msleep(answer_ms);
+	if (req_id == WAVE600_UM_MAN_SET_WMM_PARAMETERS_REQ && fail_wmm) {
+		fail_wmm--;
+		return -EIO;
+	}
+	mutex_lock(&mock_lock);
+	fw_collect();
+	fw_request(radio_idx & 1, req_id, req, req_len, cfm, cfm_len, vap);
+	mutex_unlock(&mock_lock);
+	return 0;
+}
+
+int wave600_ipc_cmd_raw(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
+			const void *req, size_t req_len, u32 vap)
+{
+	const u8 *p = req;
+
+	mutex_lock(&mock_lock);
+	ml("BEACON_INFO %u.%u group=%u\n", radio_idx, p[4], p[5]);
+	if (p[4] != vap || !fw[radio_idx & 1].vap[vap & 15].bss)
+		violation("beacon info of VAP %u for VAP %u", p[4], vap);
+	mutex_unlock(&mock_lock);
+	return 0;
+}
+
+int wave600_ipc_cmd(struct wave600_dev *wdev, u16 req_id, u16 cfm_id, const void *req,
+		    size_t req_len, void *cfm, size_t cfm_len, unsigned long timeout_ms)
+{
+	return wave600_ipc_cmd_radio(wdev, 0, req_id, cfm_id, req, req_len, cfm, cfm_len,
+				     timeout_ms, 0);
+}
+
+int wave600_ipc_dbg_set_severity(struct wave600_dev *wdev, u32 level, u32 cpu) { return 0; }
+int wave600_ipc_fw_logger_init(struct wave600_dev *wdev) { return 0; }
+void wave600_ipc_service_control(struct wave600_dev *wdev) { }
+int wave600_hw_send_dep_cfg(struct wave600_dev *wdev) { return 0; }
+int wave600_cal_init(struct wave600_dev *wdev) { return 0; }
+int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13]) { return -ENOENT; }
+
+void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
+{
+	mutex_lock(&mock_lock);
+	ml("RESET\n");
+	memset(fw, 0, sizeof(fw));
+	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
+	mutex_unlock(&mock_lock);
+}
+
+int wave600_hw_init(struct wave600_dev *wdev)
+{
+	wave600_hw_put_cpus_to_reset(wdev);
+	return 0;
+}
+
+int wave600_fw_load_and_boot(struct wave600_dev *wdev) { return 0; }
+
+/* ------------------------------------------------------------------ */
+/* Fake firmware: rings                                                */
+/* ------------------------------------------------------------------ */
+
+static void ring_done(struct wave600_dma_ring *r, u32 n)
+{
+	__raw_writel(0, r->out_cntr);
+	__raw_writel(n, r->out_status);
+}
+
+/*
+ * Read what the driver transmitted and check it, in order with the requests. The
+ * descriptors go back to the driver in log_show().
+ */
+static void fw_collect_ring(struct wave600_dma_ring *r, u32 *ptr, u32 *done, const char *name)
+{
+	if (!r->descs)
+		return;
+
+	while (*ptr != READ_ONCE(r->write_ptr)) {
+		struct wave600_host_dsc *hd = &r->descs[*ptr];
+		u32 info0 = le32_to_cpu(hd->info0), info3 = le32_to_cpu(hd->info3);
+		int radio = (FIELD_GET(W600_TX_EP, le32_to_cpu(hd->info1)) ^ 1) & 1;
+		u32 vap = FIELD_GET(W600_TX_VAPID, info0), sid = FIELD_GET(W600_TX_STAID, info0);
+		const u8 *d = phys_to_virt(le32_to_cpu(hd->payload_addr) + FIELD_GET(W600_TX_OFFSET, info3));
+		u32 len = FIELD_GET(W600_TX_LENGTH, info3);
+		bool known = !(info0 & (W600_TX_MCF | W600_TX_UNKNOWN_SID));
+
+		ml_frame(name, radio, vap, info0 & W600_TX_MCF ? "mc" : known ? "sid" : "unknown", sid, d, len);
+		if (!fw[radio].vap[vap].added)
+			violation("frame for VAP %d.%u, which does not exist", radio, vap);
+		if (known && (sid >= MOCK_SIDS || !fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
+			violation("frame for station %u through VAP %d.%u", sid, radio, vap);
+		hd->info3 = cpu_to_le32(info3 | W600_TX_OWN);
+		*ptr = (*ptr + 1) % r->size;
+		++*done;
+	}
+}
+
+static void fw_collect(void)
+{
+	fw_collect_ring(&mdev->dma.tx, &tx_ptr, &tx_done, "TX");
+	fw_collect_ring(&mdev->dma.mgmt_tx, &mtx_ptr, &mtx_done, "MTX");
+}
+
+static void fw_poll(void)
+{
+	if (!mdev->dma.data_path_ready)
+		return;
+	local_bh_disable();
+	wave600_dma_schedule_napi(mdev);
+	local_bh_enable();
+	napi_synchronize(&mdev->dma.napi);
+	msleep(20);
+}
+
+static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
+{
+	struct wave600_dma *d = &mdev->dma;
+	struct wave600_dma_ring *r = mgmt ? &d->mgmt_rx : &d->rx;
+	u32 *ptr = mgmt ? &mrx_ptr : &rx_ptr, *bd = mgmt ? &mrx_bd : &rx_bd;
+	struct wave600_dma_buf *buf = &(mgmt ? d->mgmt_bufs : d->rx_bufs)[*bd];
+	struct wave600_host_dsc *hd = &r->descs[*ptr];
+	u32 info0 = FIELD_PREP(W600_TX_VAPID, vap) | FIELD_PREP(W600_TX_STAID, sid);
+
+	if (len > 1500)
+		return -EINVAL;
+	if (eapol)
+		info0 |= FIELD_PREP(W600_TX_FRAMETYPE, W600_FRAME_TYPE_EAPOL) | FIELD_PREP(GENMASK(25, 24), 2);
+	memset(phys_to_virt(buf->dma), 0, len + 120);
+	memcpy(phys_to_virt(buf->dma), frame, len);
+	hd->info0 = cpu_to_le32(info0);
+	hd->info1 = cpu_to_le32(FIELD_PREP(W600_TX_EP, radio ^ 1));
+	hd->payload_addr = cpu_to_le32((u32)buf->dma);
+	hd->bd_index = cpu_to_le32(*bd);
+	wmb();
+	hd->info3 = cpu_to_le32(W600_TX_OWN | FIELD_PREP(W600_TX_LENGTH, len) |
+				FIELD_PREP(W600_TX_SOP_EOP, W600_NO_FRAG));
+	*ptr = (*ptr + 1) % r->size;
+	*bd = (*bd + 1) % (mgmt ? d->rd_mgmt_num : d->rx_buf_num);
+	ring_done(r, 1);
+	fw_poll();
+	if (__raw_readl(r->out_cntr) != 1)
+		violation("receive ring: %u descriptors acknowledged", __raw_readl(r->out_cntr));
+	ring_done(r, 0);
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* DMA1-TX channel: the real grx500/dma.c functions on fake registers   */
+/* ------------------------------------------------------------------ */
+
+enum { DMA_CS, DMA_CCTRL, DMA_CDBA, DMA_CDLEN, DMA_CIS, DMA_CIE, DMA_REGS };
+#define DMA_CCTRL_ON	BIT(0)
+#define DMA_CCTRL_RST	BIT(1)
+#define DMA_CI_EOP	BIT(1)
+#define DMA_CI_DESCPT	BIT(3)
+#define DMA_CI_ALL	GENMASK(5, 1)
+
+struct dma_ctrl {
+	spinlock_t ctrl_lock;
+	struct device *dev;
+	const char *name;
+	u32 regs[DMA_REGS];
+};
+static struct dma_ctrl dma1tx = { .ctrl_lock = __SPIN_LOCK_UNLOCKED(dma1tx.ctrl_lock), .name = "DMA1TX" };
+
+struct dmax_chan {
+	int nr, onoff, rst, curr_desc, prev_desc, desc_len;
+	dma_addr_t desc_phys;
+	bool desc_configured;
+};
+static struct dmax_chan dc_chan = { .nr = 7, .desc_len = 2048, .desc_phys = 0x1000000 };
+static unsigned int dc_chan_resets;
+
+static struct dma_ctrl *dma_chan_get_controller(struct dmax_chan *ch) { return &dma1tx; }
+static struct dmax_chan *dma_chan_l2p(u32 chan) { return &dc_chan; }
+static bool dma_chan_rx(struct dmax_chan *ch) { return false; }
+static void dma_chan_desc_reset(struct dmax_chan *ch) { dc_chan_resets++; }
+static u32 ltq_dma_r32(struct dma_ctrl *c, u32 reg) { return c->regs[reg]; }
+static void ltq_dma_w32(struct dma_ctrl *c, u32 val, u32 reg) { c->regs[reg] = val; }
+static void ltq_dma_w32_mask(struct dma_ctrl *c, u32 clr, u32 set, u32 reg)
+{
+	c->regs[reg] = (c->regs[reg] & ~clr) | set;
+	if (reg == DMA_CCTRL)
+		c->regs[reg] &= ~DMA_CCTRL_RST;		/* the reset is over at once */
+}
+
+int ltq_dma_chan_on(u32 chan);
+int ltq_dma_chan_reset(u32 chan);
+int ltq_dma_chan_open(u32 chan);
+int ltq_dma_chan_close(u32 chan);
+#include "dma_extract.h"
+
+/* ------------------------------------------------------------------ */
+/* Switch: the real grx500-datapath functions, extracted by run.sh      */
+/* ------------------------------------------------------------------ */
+
+#define GRX500_PMAC_SIZE 8
+struct grx500_datapath {
+	struct grx500_dcdp_port dcdp_ports[GRX500_DCDP_MAX_RADIOS];
+	struct mutex dcdp_lock;
+	struct device *dev;
+};
+static struct grx500_datapath *g_grx500_dp;
+static bool umt_enabled;
+
+static int grx500_umt_enable(u32 umt_id, u32 ep_id, bool enable) { umt_enabled = enable; return 0; }
+static void grx500_dcdp_reset_dqm_cpu_port(struct grx500_datapath *dp, u32 tmu_port) { }
+#include "dcdp_extract.h"
+
+int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data) { return -EOPNOTSUPP; }
+int grx500_dcdp_register_radio(u32 ep, struct net_device *dev, u32 dst, u32 entries,
+			       struct grx500_dcdp_port **out) { return -ENODEV; }
+void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port) { }
+
+/*
+ * DW0 as the firmware reads it in DirectConnect mode (iwlwav ugw_8.4.2, mtlk_df_user.c, TX_DEV_SPEC_INFO_*): group flag
+ * in bit 13, VAP in 12:8, group index in 5:0 or station ID in 7:0. A group frame without the flag is unicast to a
+ * station for the firmware (0xff: none, so dropped: the broadcast blackout of the i29, patch 0010).
+ */
+int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif, struct sk_buff *skb)
+{
+	int radio = port->ep_id & 1;
+	bool mcf = subif & BIT(13);
+	u32 vap = (subif >> 8) & 0x1f, sid = subif & 0xff;
+
+	ml_frame("DCTX", radio, vap, mcf ? "mc" : "sid", mcf ? (subif & 0x3f) : sid, skb->data, skb->len);
+	if (is_multicast_ether_addr(skb->data) && !mcf)
+		violation("group frame %pM sent without the group flag (DW0 %#06x): unicast to station %u for the firmware",
+			  skb->data, subif, sid);
+	else if (!is_multicast_ether_addr(skb->data) && mcf)
+		violation("unicast frame %pM sent with the group flag (DW0 %#06x)", skb->data, subif);
+	else if (!mcf && (!fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
+		violation("frame for station %u through VAP %d.%u", sid, radio, vap);
+	dev_consume_skb_any(skb);
+	return 0;
+}
+
+static void dc_receive(u32 port, u16 subif, const u8 *frame, u32 len)
+{
+	u8 *data = kzalloc(len + GRX500_PMAC_SIZE, GFP_KERNEL);
+	struct net_device *ndev;
+	struct sk_buff *skb;
+
+	if (!data)
+		return;
+	data[2] = port << 4;
+	data[4] = subif >> 8;
+	data[5] = subif;
+	memcpy(data + GRX500_PMAC_SIZE, frame, len);
+	local_bh_disable();
+	ndev = grx500_dcdp_rx_netdev(g_grx500_dp, data);
+	ml("DCRX %s\n", ndev ? ndev->name : "dropped");
+	skb = ndev ? dev_alloc_skb(len + 2) : NULL;
+	if (skb) {
+		skb_reserve(skb, 2);
+		skb_put_data(skb, frame, len);
+		skb->protocol = eth_type_trans(skb, ndev);
+		ndev->stats.rx_packets++;
+		netif_rx(skb);
+	}
+	local_bh_enable();
+	kfree(data);
+}
+
+/* Without its channel or its UMT the port moves no received frame: every client associates, none has a network */
+static int dc_port_state(void)
+{
+	struct grx500_dcdp_port *port = mdev->dcdp_port;
+	bool on = dma1tx.regs[DMA_CCTRL] & DMA_CCTRL_ON;
+
+	if (!port)
+		return -EINVAL;
+	ml("PORT resets=%u open=%d on=%d ring=%d irq=%#x umt=%d\n", dc_chan_resets, port->dma_ch_open, on,
+	   dma1tx.regs[DMA_CDBA] == dc_chan.desc_phys && dma1tx.regs[DMA_CDLEN] == dc_chan.desc_len,
+	   dma1tx.regs[DMA_CIE], umt_enabled);
+	if (!on || !port->dma_ch_open || !umt_enabled)
+		violation("switch port dead: channel %d, open %d, UMT %d", on, port->dma_ch_open, umt_enabled);
+	return 0;
+}
+
+/*
+ * Frames received by the firmware and handed to the DMA1-TX channel, which has read the descriptors (OWN cleared) but
+ * not yet the frames: it prefetches descriptors (dma-lab-cnt). A receive buffer the driver returns now is filled again
+ * before the switch has its frame, so the switch forwards another one (patch 0013).
+ */
+#define PREFETCHED	8
+static int dc_prefetch(void)
+{
+	struct grx500_dcdp_port *port = mdev->dcdp_port;
+	void __iomem *returned = mdev->dma.rx.in_cntr;
+	u32 *ring, before, cleared = 0;
+	typeof(port->rx_out) saved;
+	int i;
+
+	if (!port)
+		return -EINVAL;
+	ring = kcalloc(PREFETCHED, 16, GFP_KERNEL);
+	if (!ring)
+		return -ENOMEM;
+	for (i = 0; i < PREFETCHED; i++)
+		ring[i * 4 + 2] = 0x30000000 | 1500;	/* first and last part of a frame, no OWN (bit 31) */
+	before = __raw_readl(returned);
+	__raw_writel(0, returned);
+	saved = port->rx_out;
+	port->rx_out.entries = PREFETCHED;
+	port->rx_out.virt = (__force typeof(port->rx_out.virt))ring;
+	fw_poll();
+	port->rx_out = saved;
+	for (i = 0; i < PREFETCHED; i++)
+		cleared += !ring[i * 4 + 2];
+	ml("PREFETCH returned=%u cleared=%u\n", __raw_readl(returned), cleared);
+	if (__raw_readl(returned) || cleared)
+		violation("%u receive buffers returned before the switch has read their frames", __raw_readl(returned));
+	__raw_writel(before, returned);
+	kfree(ring);
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+
+static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
+{
+	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
+	u8 *frame = NULL;
+	u32 a[3] = { }, len = 0;
+	int i = 0, ret = n;
+
+	if (IS_ERR(b))
+		return PTR_ERR(b);
+	s = strim(b);
+	while (i < 6 && (tok[i] = strsep(&s, " ")))
+		i++;
+	if (i > 1) {
+		int k;
+
+		for (k = 1; k < i - 1 && k <= 3; k++)
+			if (kstrtou32(tok[k], 0, &a[k - 1]))
+				goto bad;
+		len = strlen(tok[i - 1]) / 2;
+		frame = kmalloc(len + 1, GFP_KERNEL);
+		if (!frame || hex2bin(frame, tok[i - 1], len))
+			goto bad;
+	}
+	if (!strcmp(tok[0], "rx") && i == 5)
+		fw_receive(false, false, a[0], a[1], a[2], frame, len);
+	else if (!strcmp(tok[0], "rxm") && i == 4)
+		fw_receive(true, false, a[0], a[1], 0, frame, len);
+	else if (!strcmp(tok[0], "rxe") && i == 4)
+		fw_receive(true, true, a[0], a[1], 0, frame, len);
+	else if (!strcmp(tok[0], "dc") && i == 4)
+		dc_receive(a[0], a[1], frame, len);
+	else if (!strcmp(tok[0], "crash"))
+		wave600_recovery_trigger(mdev, "mock");
+	else if (!strcmp(tok[0], "prefetch"))
+		ret = dc_prefetch() ?: n;
+	else if (!strcmp(tok[0], "port"))
+		ret = dc_port_state() ?: n;
+	else
+bad:		ret = -EINVAL;
+	kfree(frame);
+	kfree(b);
+	return ret;
+}
+
+static const struct file_operations cmd_fops = { .owner = THIS_MODULE, .write = cmd_write };
+
+static int log_show(struct seq_file *m, void *v)
+{
+	mutex_lock(&mock_lock);
+	fw_collect();
+	ring_done(&mdev->dma.tx, tx_done);
+	ring_done(&mdev->dma.mgmt_tx, mtx_done);
+	tx_done = mtx_done = 0;
+	mutex_unlock(&mock_lock);
+	fw_poll();
+	ring_done(&mdev->dma.tx, 0);
+	ring_done(&mdev->dma.mgmt_tx, 0);
+	seq_write(m, mlog, mlog_len);
+	return 0;
+}
+
+static int log_open(struct inode *i, struct file *f) { return single_open_size(f, log_show, NULL, MLOG_SIZE); }
+
+static int log_release(struct inode *i, struct file *f)
+{
+	mutex_lock(&mock_lock);
+	mlog_len = 0;
+	mutex_unlock(&mock_lock);
+	return single_release(i, f);
+}
+
+static const struct file_operations log_fops = {
+	.owner = THIS_MODULE, .open = log_open, .read = seq_read, .release = log_release,
+};
+
+static void telemetry_fn(struct work_struct *w) { }
+
+static void mock_chi(struct wave600_dev *w)
+{
+	struct wave600_chi_ring *r[] = { &w->chi.basic.tx_ring, &w->chi.basic.rx_ring,
+					 &w->chi.basic.mang_tx_ring, &w->chi.basic.mang_rx_ring };
+	/* The chip has RX_IN_HD_ACCUM_ADD (0xc8) just before TX_IN_HD_ACCUM_ADD (0xcc): one UMT writes both */
+	static const u32 in_counter[] = { 4, 0, 0xc, 8 };
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		u32 other = RING_REGS + 0x40 + i * 0x10;
+
+		r[i]->in_counter_addr = RING_REGS + in_counter[i];
+		r[i]->in_status_addr = other;
+		r[i]->out_counter_addr = other + 4;
+		r[i]->out_status_addr = other + 8;
+	}
+	w->chi.basic.rd_pool = (struct wave600_chi_rd_pool){
+		.pool_base_addr = RD_POOL, .rd_size = 16, .bd_index_offset = 4,
+		.num_rds = gen6b && dc ? 20480 : 64,	/* 20480 on the i29 */
+		.num_mgt_rds = 16,
+	};
+}
+
+static int __init mock_init(void)
+{
+	int i, ret;
+
+	mlog = vzalloc(MLOG_SIZE);
+	g_grx500_dp = kzalloc(sizeof(*g_grx500_dp), GFP_KERNEL);
+	mdev = kzalloc(sizeof(*mdev), GFP_KERNEL);
+	mpdev = platform_device_register_simple("wave600_mock", -1, NULL, 0);
+	if (!mlog || !g_grx500_dp || !mdev || IS_ERR(mpdev))
+		return -ENOMEM;
+	ret = dma_coerce_mask_and_coherent(&mpdev->dev, DMA_BIT_MASK(32));
+	if (ret)
+		return ret;
+	mutex_init(&g_grx500_dp->dcdp_lock);
+	mdev->dev = &mpdev->dev;
+	mdev->gen6b = gen6b;
+	mdev->chip_id = gen6b ? 0x0910 : 0x0900;
+	mdev->bar0 = (void __iomem __force *)kzalloc(BAR_SIZE, GFP_KERNEL);
+	mdev->bar0_len = BAR_SIZE;
+	strscpy(mdev->fw_version, "mock", sizeof(mdev->fw_version));
+	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
+	spin_lock_init(&mdev->ipc.lock);
+	wave600_recovery_init(mdev);
+	mock_chi(mdev);
+	ret = wave600_dma_init(mdev);
+	for (i = 0; dc && i < 2; i++) {	/* what grx500_dcdp_register_radio() does */
+		g_grx500_dp->dcdp_ports[i].ep_id = GRX500_DCDP_EP_WLAN0 + i;
+		g_grx500_dp->dcdp_ports[i].active = true;
+		mdev->radios[i].dcdp_port = &g_grx500_dp->dcdp_ports[i];
+	}
+	mdev->dcdp_port = mdev->radios[0].dcdp_port;
+	if (dc) {
+		g_grx500_dp->dev = dma1tx.dev = mdev->dev;
+		g_grx500_dp->dcdp_ports[1].shared_res = true;
+		dma_chan_desc_hw_cfg(&dc_chan, dc_chan.desc_phys, dc_chan.desc_len);
+		umt_enabled = true;
+		ret = ret ?: ltq_dma_chan_on(0);
+		g_grx500_dp->dcdp_ports[0].dma_ch_open = true;
+	}
+	ret = ret ?: wave600_dma_post_rx_pool(mdev);
+	ret = ret ?: wave600_dma_data_path_start(mdev);
+	if (ret)
+		return ret;
+	/* probe order of wave600_pci.c */
+	ret = wave600_cfg80211_init(mdev);
+	if (ret)
+		return ret;
+	wave600_dma_attach(mdev);
+	/*
+	 * The driver implements channel_switch but does not announce it, so hostapd
+	 * never asks for one on real hardware. Announce it here to test the code.
+	 */
+	for (i = 0; i < 2; i++) {
+		mdev->radios[i].wiphy->flags |= WIPHY_FLAG_HAS_CHANNEL_SWITCH;
+		mdev->radios[i].wiphy->max_num_csa_counters = 10;
+	}
+	mdir = debugfs_create_dir("wave600_mock", NULL);
+	debugfs_create_file("log", 0400, mdir, NULL, &log_fops);
+	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
+	debugfs_create_u32("errors", 0400, mdir, &merrors);
+	debugfs_create_u32("answer_ms", 0600, mdir, &answer_ms);
+	debugfs_create_u32("fail_wmm", 0600, mdir, &fail_wmm);
+	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
+	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
+	return 0;
+}
+
+static void __exit mock_exit(void)
+{
+	debugfs_remove(mdir);
+	/* remove order of wave600_pci.c */
+	wave600_recovery_cleanup(mdev);
+	wave600_dma_stop_netdev(mdev);
+	wave600_dma_cleanup(mdev);
+	wave600_cfg80211_cleanup(mdev);
+	kfree((void __force *)mdev->bar0);
+	kfree(mdev);
+	platform_device_unregister(mpdev);
+	kfree(g_grx500_dp);
+	vfree(mlog);
+}
+
+module_init(mock_init);
+module_exit(mock_exit);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("wave600 driver on a fake firmware (test only)");

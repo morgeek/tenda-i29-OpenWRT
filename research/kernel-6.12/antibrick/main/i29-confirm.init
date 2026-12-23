@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# Main system: tells the boot guard that this boot works. Without it, three boots in a row start the rescue system.
+# It only asks for what is needed to repair the router from here: 2 minutes up, /overlay writable, SSH running.
+# No network condition: an unplugged cable must not count as a broken system.
+START=99
+
+start() {
+	(
+		sleep 120
+		touch /etc/.i29-confirm 2>/dev/null && rm -f /etc/.i29-confirm || exit 0
+		pidof dropbear >/dev/null || exit 0
+		/usr/sbin/i29-state ok && logger -t i29-confirm "boot confirmed"
+	) &
+}

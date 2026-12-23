@@ -1,5 +1,7 @@
 # Home Assistant & Grafana Integration — Tenda i29 V1.0 Pro
 
+> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, present in the 6.12 image and on the stock stack; it connected to a real broker from the i29 on 2026-12-21). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, but the PPA values and the interface names `eth0_4` and `eth1` are those of 4.9: on 6.12 the sockets are `lan0` and `lan1`, and there is no PPA.
+
 ## 1. Prometheus + Grafana
 
 `/cgi-bin/metrics` is **fail-closed** (`401 Unauthorized` unless `/etc/i29pro_metrics.token` exists and matches the `Authorization: Bearer <TOKEN>` header; `?token=` query strings are rejected). Set your token in `/pro/` (*Admin & Security → Prometheus Token*) or inspect the auto-generated `/etc/i29pro_metrics.token` over SSH, then point Prometheus to `https://<ROUTER_IP>/cgi-bin/metrics`:
@@ -173,3 +175,24 @@ automation:
 printf '%s\n' "https://ntfy.sh/your-private-i29-topic" > /etc/i29pro_webhook.url
 chmod 600 /etc/i29pro_webhook.url
 ```
+
+---
+
+## 7. Alerts blueprint on the MQTT sensors (`i29-mqttd`, no router change)
+
+[`ha-blueprints/i29_alertes.yaml`](ha-blueprints/i29_alertes.yaml) (messages in French) uses only the entities that
+`i29-mqttd` already publishes through MQTT Discovery: processor and radio temperatures, free memory, free `/overlay`,
+`Health problem`, `Thermal power limit`, and availability (LWT). Nothing is added on the router.
+
+| Alert | Default |
+|---|---|
+| Processor temperature | above 105 °C for 3 min (Tenda caps the CPU at 115 °C) |
+| Either radio | above 95 °C for 3 min (same as `i29-health-guard.sh`) |
+| Free memory | below 12 MiB for 10 min (in normal use: 21-25 MB measured on 6.12, 26-34 MiB on 4.9) |
+| Free `/overlay` | below 256 KiB (the reserve kept by `overlay_guard.sh`) |
+| Health problem / thermal power limit | on for 5 min / on |
+| Offline | 5 min unavailable, then a "back online" message (not sent when Home Assistant itself restarts) |
+
+Install: copy the file to `/config/blueprints/automation/i29/`, then *Settings → Automations → Blueprints →
+i29 : alertes → Create automation*, pick the i29 entities and a notification action such as
+`notify.mobile_app_<phone>` with `message: "{{ message }}"`. Checked as YAML only; not yet loaded in a Home Assistant.

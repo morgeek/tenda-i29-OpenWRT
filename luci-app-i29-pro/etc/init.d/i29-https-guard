@@ -1,0 +1,92 @@
+#!/bin/sh /etc/rc.common
+# HTTP -> HTTPS redirect lockout guard (FIRMWARE_DISTRIBUTION_SPEC.md, task T3).
+#
+# uhttpd generates its certificate with px5g on first start. If that fails, its init script
+# still passes `-q` (redirect_https) while no HTTPS listener exists, so every HTTP request is
+# redirected to a closed port and the web UIs (/pro/ and LuCI) are unreachable.
+# Runs after uhttpd (S50):
+#   - certificate or key missing/empty (px5g failed): retry once with an RSA key (EC support of
+#     the bundled px5g is unverified on this platform);
+#   - still no HTTPS listener on the configured listen_https port(s): disable the redirect so
+#     plain HTTP keeps working.
+# An existing certificate/key (uploaded, ACME-issued or previously generated) is never deleted.
+
+START=96
+
+UCI=${I29_UCI:-uci}
+PROC_NET=${I29_PROC_NET:-/proc/net}
+UHTTPD_INIT=${I29_UHTTPD_INIT:-/etc/init.d/uhttpd}
+WAIT_S=${I29_HTTPS_WAIT_S:-10}
+
+log() { logger -t i29-https-guard "$*" 2>/dev/null; echo "i29-https-guard: $*"; }
+
+# Hex ports (as in /proc/net/tcp) of every uhttpd.main.listen_https entry, e.g. "01BB 20FB".
+https_ports_hex() {
+	local l p out=""
+	for l in $($UCI -q get uhttpd.main.listen_https); do
+		p=${l##*:}
+		case "$p" in ''|*[!0-9]*) continue ;; esac
+		out="$out $(printf '%04X' "$p")"
+	done
+	echo "$out"
+}
+
+https_listening() {
+	local hp
+	for hp in $(https_ports_hex); do
+		grep -qE "^ *[0-9]+: [0-9A-F]+:$hp [0-9A-F]+:0000 0A " "$PROC_NET/tcp" "$PROC_NET/tcp6" 2>/dev/null && return 0
+	done
+	return 1
+}
+
+wait_listening() {
+	local i=0
+	while [ "$i" -lt "$WAIT_S" ]; do
+		https_listening && return 0
+		sleep 1
+		i=$((i + 1))
+	done
+	return 1
+}
+
+restart_uhttpd() { [ -x "$UHTTPD_INIT" ] && "$UHTTPD_INIT" restart >/dev/null 2>&1; }
+
+disable_redirect() {
+	$UCI set uhttpd.main.redirect_https='0' && $UCI commit uhttpd
+	restart_uhttpd
+	log "redirect_https disabled: $1"
+}
+
+start() {
+	local crt key
+	[ "$($UCI -q get uhttpd.main.redirect_https)" = "1" ] || return 0
+
+	if [ -z "$(https_ports_hex)" ]; then
+		disable_redirect "no listen_https configured"
+		return 0
+	fi
+
+	crt=$($UCI -q get uhttpd.main.cert); crt=${crt:-/etc/uhttpd.crt}
+	key=$($UCI -q get uhttpd.main.key); key=${key:-/etc/uhttpd.key}
+
+	if [ -s "$crt" ] && [ -s "$key" ]; then
+		wait_listening && return 0
+		# Keep the user's certificate: only stop redirecting to a port that does not answer.
+		disable_redirect "HTTPS not served with the existing certificate (kept untouched)"
+		return 0
+	fi
+
+	if [ "$($UCI -q get uhttpd.defaults.key_type)" = "ec" ]; then
+		log "no certificate after first start (EC generation failed?); retrying with an RSA key"
+		$UCI set uhttpd.defaults.key_type='rsa' && $UCI commit uhttpd
+		[ -s "$crt" ] || rm -f "$crt"
+		[ -s "$key" ] || rm -f "$key"
+		restart_uhttpd
+		if [ -s "$crt" ] && [ -s "$key" ] && wait_listening; then
+			log "HTTPS restored with an RSA certificate"
+			return 0
+		fi
+	fi
+
+	disable_redirect "HTTPS unavailable (no certificate could be generated)"
+}

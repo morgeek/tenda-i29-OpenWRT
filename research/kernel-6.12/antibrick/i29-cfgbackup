@@ -1,0 +1,155 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# A copy of the settings outside /overlay, in the "cfgbackup" partition (layout.h): two 64 KiB slots, written in turn, so
+# that a power cut while one is written leaves the other. A broken /overlay, or a main system written again from the rescue
+# system, then no longer loses the settings.
+#   i29-cfgbackup status        the newest copy: number, date, size, and whether a restore is asked for
+#   i29-cfgbackup save          main system: keep a copy of the settings (sysupgrade -b), only if they changed
+#   i29-cfgbackup watch         main system: save every 10 minutes (procd service i29-cfgbackup)
+#   i29-cfgbackup request       restore the newest copy at the first start of a newly written main system (i29-flash does it)
+#   i29-cfgbackup restore [if-asked]
+#                               main system: unpack the newest copy over / (at the first start, when asked: uci-defaults)
+#   i29-cfgbackup extract FILE  the newest copy, a sysupgrade backup (.tar.gz), for the rescue system or a PC
+#   i29-cfgbackup erase yes     both slots, before going back to the Tenda firmware
+# Same file in the main and in the rescue system. Needs BusyBox (dd, head, tar, gzip, sha256sum), and mtd to write a slot.
+#
+# Slot: 128 bytes of header "I29CFG1 <number> <length> <sha256 of the archive> <unix time>", a 64-byte field that the
+# rescue system sets to "R..." to ask for a restore, a 64-byte field that the main system sets to "D..." once it has
+# restored, then the archive at byte 256. Both fields are written over the erased 0xff of the flash: NOR can do that
+# without an erase, as i29-state does in bootstate. The guard never reads this partition.
+DEV=${I29_CFG_DEV:-/dev/$(sed -n 's/^\(mtd[0-9]*\):.*"cfgbackup"$/\1/p' /proc/mtd 2>/dev/null)}
+WRITE=${I29_CFG_WRITE:-write_slot}
+ERASE=${I29_CFG_ERASE:-erase_all}
+BACKUP=${I29_CFG_BACKUP:-sysupgrade -b}
+ROOT=${I29_CFG_ROOT:-/}
+SLOT=65536
+HEAD=256
+MAX=$((SLOT - HEAD))
+T=${TMPDIR:-/tmp}/i29-cfgbackup.$$
+
+write_slot() { mtd -q -p "$(($1 * SLOT))" write "$2" cfgbackup; }	# erases the block, then writes it
+erase_all() { if command -v flash_eraseall >/dev/null 2>&1; then flash_eraseall -q "$DEV"; else mtd -q erase cfgbackup; fi; }
+
+die() { echo "i29-cfgbackup: $*" >&2; rm -rf "$T"; exit 1; }
+say() { echo "$*"; command -v logger >/dev/null 2>&1 && logger -t i29-cfgbackup "$*"; return 0; }
+[ -c "$DEV" ] || [ -f "$DEV" ] || die "no cfgbackup partition (only with the boot guard's layout)"
+mkdir -p "$T" || exit 1
+trap 'rm -rf "$T"' EXIT
+
+slot() { dd if="$DEV" bs="$SLOT" skip="$1" count=1 2>/dev/null > "$T/s$1"; }
+
+# Prints "<number> <length> <sha256> <time> <asked> <done>" for a slot whose archive is complete, else nothing.
+check() {
+	k=$1
+	slot "$k"
+	h=$(head -c 127 "$T/s$k" | tr -d '\000\377')
+	# shellcheck disable=SC2086
+	set -- $h
+	[ "$1" = I29CFG1 ] && [ $# -eq 5 ] || return 0
+	case "$2$3$5" in *[!0-9]*) return 0 ;; esac
+	[ "$3" -gt 0 ] && [ "$3" -le "$MAX" ] || return 0
+	[ "$(dd if="$T/s$k" bs="$HEAD" skip=1 2>/dev/null | head -c "$3" | sha256sum | cut -d' ' -f1)" = "$4" ] || return 0
+	a=$(dd if="$T/s$k" bs=1 skip=128 count=1 2>/dev/null)
+	d=$(dd if="$T/s$k" bs=1 skip=192 count=1 2>/dev/null)
+	echo "$2 $3 $4 $5 $([ "$a" = R ] && echo 1 || echo 0) $([ "$d" = D ] && echo 1 || echo 0)"
+}
+
+# Newest valid slot: "<slot> <number> <length> <sha256> <time> <asked> <done>", or nothing.
+newest() {
+	best=
+	for n in 0 1; do
+		c=$(check "$n")
+		[ -n "$c" ] || continue
+		# shellcheck disable=SC2086
+		set -- $c
+		[ -z "$best" ] || [ "$1" -gt "$(echo "$best" | cut -d' ' -f2)" ] && best="$n $c"
+	done
+	echo "$best"
+}
+
+payload() { dd if="$T/s$1" bs="$HEAD" skip=1 2>/dev/null | head -c "$2"; }
+
+# What the settings say, without the dates of the archive: the same settings give the same sum.
+content_sum() {
+	rm -rf "$T/x" && mkdir "$T/x" && tar -xzf "$1" -C "$T/x" 2>/dev/null || { echo "bad $1"; return; }
+	(cd "$T/x" && find . -type f | sort | while read -r f; do echo "$f $(sha256sum < "$f" | cut -d' ' -f1)"; done) | sha256sum | cut -d' ' -f1
+}
+
+# Marks a field of a slot (offset 128 or 192) with a letter, over the erased 0xff.
+mark() {
+	printf '%s' "$3$3$3$3$3$3$3$3$3$3$3$3$3$3$3$3" | dd of="$DEV" bs=1 seek=$(($1 * SLOT + $2)) conv=notrunc 2>/dev/null || die "cannot write $DEV"
+	[ "$(dd if="$DEV" bs=1 skip=$(($1 * SLOT + $2)) count=1 2>/dev/null)" = "$3" ] || die "mark not written"
+}
+
+save() {
+	$BACKUP "$T/new.tgz" >/dev/null 2>&1 && [ -s "$T/new.tgz" ] || die "the settings could not be gathered ($BACKUP)"
+	len=$(wc -c < "$T/new.tgz")
+	[ "$len" -le "$MAX" ] || die "settings of $len bytes: more than the $MAX of a slot, the previous copy is kept"
+	cur=$(newest)
+	num=1 to=0
+	if [ -n "$cur" ]; then
+		# shellcheck disable=SC2086
+		set -- $cur
+		# A restore asked by the rescue system and not done yet: the settings here are the fresh ones, not to keep.
+		[ "$6$7" = 10 ] && { say "a restore is pending: not saved"; return 0; }
+		payload "$1" "$3" > "$T/old.tgz"
+		[ "$(content_sum "$T/old.tgz")" = "$(content_sum "$T/new.tgz")" ] && [ "$6" = 0 ] && return 0
+		num=$(($2 + 1)) to=$((1 - $1))
+	fi
+	{
+		printf '%-127s\n' "I29CFG1 $num $len $(sha256sum < "$T/new.tgz" | cut -d' ' -f1) $(date +%s)"
+		head -c 128 /dev/zero | tr '\000' '\377'
+		cat "$T/new.tgz"
+	} > "$T/slot"
+	$WRITE "$to" "$T/slot" || die "cannot write slot $to"
+	c=$(check "$to")
+	[ "$(echo "$c" | cut -d' ' -f1)" = "$num" ] || die "slot $to does not read back"
+	say "settings saved: copy $num, $len bytes"
+}
+
+restore() {
+	cur=$(newest)
+	[ -n "$cur" ] || { [ "$1" = if-asked ] && return 0; die "no copy of the settings"; }
+	# shellcheck disable=SC2086
+	set -- $cur "$1"
+	[ "$8" = if-asked ] && [ "$6$7" != 10 ] && return 0
+	payload "$1" "$3" > "$T/old.tgz"
+	tar -xzf "$T/old.tgz" -C "$ROOT" || die "the copy could not be unpacked"
+	[ "$6$7" = 10 ] && mark "$1" 192 D
+	say "settings restored: copy $2 of $(date -d "@$5" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$5")"
+}
+
+case "${1:-status}" in
+	status)
+		cur=$(newest)
+		[ -n "$cur" ] || { echo "no copy of the settings"; exit 0; }
+		# shellcheck disable=SC2086
+		set -- $cur
+		echo "copy $2 of $(date -d "@$5" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$5"), $3 bytes, slot $1"
+		[ "$6$7" = 10 ] && echo "restore asked: at the first start of the main system"
+		exit 0 ;;
+	save) save ;;
+	watch)
+		sleep "${I29_CFG_FIRST:-300}"
+		while :; do "$0" save; sleep "${I29_CFG_PERIOD:-600}"; done ;;
+	request)
+		cur=$(newest)
+		[ -n "$cur" ] || die "no copy of the settings"
+		# shellcheck disable=SC2086
+		set -- $cur
+		[ "$6" = 1 ] || mark "$1" 128 R
+		say "copy $2 will be restored at the first start of the main system" ;;
+	restore) restore "$2" ;;
+	extract)
+		[ -n "$2" ] || die "extract FILE"
+		cur=$(newest)
+		[ -n "$cur" ] || die "no copy of the settings"
+		# shellcheck disable=SC2086
+		set -- $cur "$2"
+		payload "$1" "$3" > "$8" || die "cannot write $8" ;;
+	erase)
+		[ "$2" = yes ] || die "erase yes"
+		$ERASE "$DEV" >/dev/null || die "erase failed: run the same command again"
+		say "both copies of the settings erased" ;;
+	*) die "status, save, watch, request, restore, extract or erase" ;;
+esac

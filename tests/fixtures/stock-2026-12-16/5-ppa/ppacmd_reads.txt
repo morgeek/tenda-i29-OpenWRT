@@ -1,0 +1,275 @@
+$ for c in "getversion" "getversion -a" status getwan getlan getbrnum getbrs getbrstatus getlansessionnum getwansessionnum "getlansessionnum -a" "getwansessionnum -a" getlansessions getwansessions "summary" getsessiontimer getppefpstatus getswfpstatus getmcnum "getmcgroups" getqstatus getqnum gethooknum gethooklist getportmib size "getportid -i eth1" "getportid -i eth0_4" "getportid -i wlan0.1" "getportid -i wlan2.1" "getmac -i br-lan" "getqnum -i eth1" "getctrlrate -i eth1" "getctrlwfq -i eth1"; do echo; echo "### ppacmd $c"; ppacmd $c 2>&1 | head -120; done
+
+### ppacmd getversion
+PPA SubSystem version info:v4.0.0-0
+  PPA ppacmd utility tool info:2.9.0
+  PPA API driver info:96.32.7.3.0.0.4
+  PPA Stack Adaption Layer driver info:96.16.0.0.0.0.3
+  PPE HAL driver info:16.4.1.17.0.0.2
+  PPE Driver Platform:Reserved
+  PPE0 FW version:16.4.0.0.2
+  PPE0 FW Mode:unknown family(16) A5
+  PPE WAN interfaces: 
+  PPE1 FW version:1.1.1.1.4
+  PPE1 FW Mode:Danube family  A1
+  PPA IPV6:disabled(ppe:disabled/ppa:enabled)
+
+### ppacmd getversion -a
+PPA SubSystem version info:v4.0.0-0
+  PPA ppacmd utility tool info:2.9.0
+  PPA API driver info:96.32.7.3.0.0.4
+  PPA Stack Adaption Layer driver info:96.16.0.0.0.0.3
+  PPE HAL driver info:16.4.1.17.0.0.2
+  PPE Driver Platform:Reserved
+  PPE0 FW version:16.4.0.0.2
+  PPE0 FW Mode:unknown family(16) A5
+  PPE WAN interfaces: 
+  PPE1 FW version:1.1.1.1.4
+  PPE1 FW Mode:Danube family  A1
+  PPA IPV6:disabled(ppe:disabled/ppa:enabled)
+  LAN Acceleration: enabled.
+  WAN Acceleration: enabled.
+  LAN max entries:2048(Collision:0)
+  WAN max entries:2048(Collision:0)
+  LAN hash index number:0, bucket number per index:0)
+  WAN hash index number:0, bucket number per index:0)
+  MC max entries:128
+  Bridge max entries:512
+  IPv6 address max entries:512
+  PPE FW max queue:0
+  6RD max entries:0
+  MF Flow max entries:0
+  Unicast/Multicast Session Mib in Byte
+
+### ppacmd status
+  LAN Acceleration: enabled.
+  WAN Acceleration: enabled.
+  LAN max entries:2048(Collision:0)
+  WAN max entries:2048(Collision:0)
+  LAN hash index number:0, bucket number per index:0)
+  WAN hash index number:0, bucket number per index:0)
+  MC max entries:128
+  Bridge max entries:512
+  IPv6 address max entries:512
+  PPE FW max queue:0
+  6RD max entries:0
+  MF Flow max entries:0
+  Unicast/Multicast Session Mib in Byte
+
+### ppacmd getwan
+WAN IF: ---
+[ 0]            ptm0 with acc_rx/acc_tx 0:0
+
+### ppacmd getlan
+LAN IF: ---
+[ 0]         wlan2.1 with acc_rx/acc_tx 0:0
+[ 1]         wlan0.1 with acc_rx/acc_tx 0:0
+[ 2]          br-lan with acc_rx/acc_tx 0:0
+[ 3]         wlan2.4 with acc_rx/acc_tx 0:0
+[ 4]         wlan2.3 with acc_rx/acc_tx 0:0
+[ 5]         wlan2.2 with acc_rx/acc_tx 0:0
+[ 6]         wlan0.7 with acc_rx/acc_tx 0:0
+[ 7]         wlan0.6 with acc_rx/acc_tx 0:0
+[ 8]         wlan0.5 with acc_rx/acc_tx 0:0
+[ 9]         wlan0.4 with acc_rx/acc_tx 0:0
+[10]         wlan0.3 with acc_rx/acc_tx 0:0
+[11]         wlan0.2 with acc_rx/acc_tx 0:0
+[12]          eth0_4 with acc_rx/acc_tx 0:0
+[13]            eth1 with acc_rx/acc_tx 0:0
+[14]           lite0 with acc_rx/acc_tx 0:0
+
+### ppacmd getbrnum
+The count is 33
+
+### ppacmd getbrs
+[000] 02:00:00:00:00:15 eth1
+[001] 02:00:00:00:00:11 wlan2.1
+[002] 02:00:00:00:00:04 wlan0.1
+[003] 02:00:00:00:00:16 eth1
+[004] 02:00:00:00:00:0f wlan0.1
+[005] 02:00:00:00:00:12 wlan2.1
+[006] 02:00:00:00:00:14 wlan2.1
+[007] 02:00:00:00:00:0c wlan0.1
+[008] 02:00:00:00:00:09 wlan0.1
+[009] 02:00:00:00:00:17 eth1
+[010] 02:00:00:00:00:18 eth1
+[011] 02:00:00:00:00:19 eth1
+[012] 02:00:00:00:00:1a eth1
+[013] 02:00:00:00:00:05 wlan0.1
+[014] 02:00:00:00:00:0a wlan0.1
+[015] 02:00:00:00:00:1b eth1
+[016] 02:00:00:00:00:1c eth1
+[017] 02:00:00:00:00:1d eth1
+[018] 02:00:00:00:00:08 wlan0.1
+[019] 02:00:00:00:00:1e eth1
+[020] 02:00:00:00:00:01 wlan0.1
+[021] 02:00:00:00:00:02 wlan0.1
+[022] 02:00:00:00:00:0d wlan0.1
+[023] 02:00:00:00:00:0b wlan0.1
+[024] 02:00:00:00:00:06 wlan0.1
+[025] 02:00:00:00:00:1f eth1
+[026] 02:00:00:00:00:0e wlan0.1
+[027] 02:00:00:00:00:13 wlan2.1
+[028] 02:00:00:00:00:03 wlan0.1
+[029] 02:00:00:00:00:20 eth1
+[030] 02:00:00:00:00:21 eth1
+[031] 02:00:00:00:00:10 wlan0.1
+[032] 02:00:00:00:00:07 wlan0.1
+
+### ppacmd getbrstatus
+The bridge mac learning hook is enabled
+
+### ppacmd getlansessionnum
+The count is 1
+
+### ppacmd getwansessionnum
+The count is 1
+
+### ppacmd getlansessionnum -a
+The count is 1
+
+### ppacmd getwansessionnum -a
+The count is 1
+
+### ppacmd getlansessions
+
+Session Information:     1 in PPA Hash[559] -------
+[000]tcp:   br-lan (192.168.  1. 58/63862) ->       lo (192.168.  1.  7/   22) NAT (  0.  0.  0.  0/    0) (143026:139300(hw mib in  byte))  @session0x643511c0 with coll 0 pri 0
+
+### ppacmd getwansessions
+
+Session Information:     1 in PPA Hash[290] -------
+[000]tcp:          (192.168.  1.  7/   22) ->   br-lan (192.168.  1. 58/63862) NAT (  0.  0.  0.  0/    0) (792352:789562(hw mib in  byte))  @session0x643511c0 with coll 0 pri 6
+
+### ppacmd summary
+ Table  #Index   #Bucket  #Collision  Total
+
+### ppacmd getsessiontimer
+PPA Routing poll timer:1
+
+### ppacmd getppefpstatus
+The PPA - PPE Fastpath is enabled
+
+### ppacmd getswfpstatus
+The PPA Software Fastpath is enabled
+
+### ppacmd getmcnum
+The count is 0
+
+### ppacmd getmcgroups
+MC groups count=0
+
+### ppacmd getqstatus
+
+### ppacmd getqnum
+note: one or only one of portid and ifname must be specified
+
+### ppacmd gethooknum
+There are 51 exported hook 
+
+### ppacmd gethooklist
+00: ppa_session_add                                   ( hook address  0x6260dc64: enabled)
+01: ppa_session_delete                                ( hook address  0x62617c30: enabled)
+02: free item
+03: ppa_hook_pitem_refcnt_inc                         ( hook address  0x6260b888: enabled)
+04: ppa_hook_pitem_refcnt_dec                         ( hook address  0x6260b8a4: enabled)
+05: ppa_session_ipsec_add                             ( hook address  0x6260ba04: enabled)
+06: ppa_session_ipsec_delete                          ( hook address  0x6260baac: enabled)
+07: ppa_inactivity_status                             ( hook address  0x6260c6c8: enabled)
+08: ppa_set_session_inactivity                        ( hook address  0x6260c6d0: enabled)
+09: ppa_bridge_entry_add                              ( hook address  0x6260c6d8: enabled)
+10: ppa_bridge_entry_delete                           ( hook address  0x6260cb14: enabled)
+11: ppa_bridge_entry_hit_time                         ( hook address  0x6260cd00: enabled)
+12: ppa_get_netif_accel_stats                         ( hook address  0x6260d318: enabled)
+13: ppa_disconn_if                                    ( hook address  0x6260d7e0: enabled)
+14: free item
+15: free item
+16: free item
+17: free item
+18: free item
+19: free item
+20: free item
+21: free item
+22: free item
+23: free item
+24: free item
+25: free item
+26: free item
+27: free item
+28: free item
+29: free item
+30: free item
+31: free item
+32: free item
+33: free item
+34: free item
+35: free item
+36: free item
+37: free item
+38: free item
+39: free item
+40: ppa_sw_fastpath_enable                            ( hook address  0x62623ed8: enabled)
+41: ppa_get_sw_fastpath_status                        ( hook address  0x62623ef8: enabled)
+42: ppa_sw_fastpath_send                              ( hook address  0x62623f58: enabled)
+43: free item
+44: free item
+45: free item
+46: free item
+47: free item
+48: ppa_phys_port_add                                 ( hook address  0x626007c0: enabled)
+49: ppa_phys_port_remove                              ( hook address  0x626009e4: enabled)
+50: ppa_get_ct_stats                                  ( hook address  0x6260e178: enabled)
+
+### ppacmd getportmib
+                        MIB:       ETH0       ETH1        DSL       EXT1       EXT2       EXT3
+           ig_fast_brg_pkts:          0          0          0          0          0          0 
+          ig_fast_brg_bytes:          0          0          0          0          0          0 
+
+   ig_fast_rt_ipv4_udp_pkts:          0          0          0          0          0          0 
+   ig_fast_rt_ipv4_tcp_pkts:          0          0          0          0          0          0 
+    ig_fast_rt_ipv4_mc_pkts:          0          0          0          0          0          0 
+      ig_fast_rt_ipv4_bytes:          0          0          0          0          0          0 
+
+   ig_fast_rt_ipv6_udp_pkts:          0          0          0          0          0          0 
+   ig_fast_rt_ipv6_tcp_pkts:          0          0          0          0          0          0 
+    ig_fast_rt_ipv6_mc_pkts:          0          0          0          0          0          0 
+      ig_fast_rt_ipv6_bytes:          0          0          0          0          0          0 
+
+                ig_cpu_pkts:          0          0          0          0          0          0 
+               ig_cpu_bytes:          0          0          0          0          0          0 
+
+               ig_drop_pkts:          0          0          0          0          0          0 
+              ig_drop_bytes:          0          0          0          0          0          0 
+
+               eg_fast_pkts:          0          0          0          0          0          0 
+
+### ppacmd size
+one unicast session size =400 
+one unicast session size in ioctl =184 
+one multicast session size =432
+one bridge session size =60 
+netif size =488
+
+### ppacmd getportid -i eth1
+The eth1's port id is 15
+
+### ppacmd getportid -i eth0_4
+The eth0_4's port id is 5
+
+### ppacmd getportid -i wlan0.1
+The wlan0.1's port id is 7
+
+### ppacmd getportid -i wlan2.1
+The wlan2.1's port id is 7
+
+### ppacmd getmac -i br-lan
+58:d9:d5:00:00:20
+
+### ppacmd getqnum -i eth1
+The queue number( of port id 15 )  is 0
+
+### ppacmd getctrlrate -i eth1
+The rate of port id 15 is disabled
+
+### ppacmd getctrlwfq -i eth1
+The wfq of port id 15 is disabled

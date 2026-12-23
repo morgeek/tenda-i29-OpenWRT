@@ -1,0 +1,66 @@
+i29 Pro on-device verification — 2026-12-17T14:23:51Z
+host: i29 | kernel: 4.9.206 | arch: mips
+
+== Platform
+[OK]   stock kernel 4.9.206
+[OK]   CPU MIPS interAptiv
+[OK]   /overlay free: 1124 KiB
+[OK]   MemAvailable: 26304 KiB
+
+== Core services
+[OK]   rpcd running
+[OK]   uhttpd running
+[OK]   dropbear running
+[OK]   i29prod running
+[OK]   telnet not listening
+[OK]   ubus socket compat symlink present
+[OK]   rpcd plugin i29pro answers (getHealth)
+[OK]   i29prod 2.8.0 answers (RSS 1208 KiB)
+[OK]   i29prod >= 2.6.0 (includes the 2026-12-14 audit fixes)
+
+== i29prod passive sniffers
+[OK]   ARP sniffer bound to br-lan (ifindex 16)
+[OK]   DHCP sniffer bound to br-lan (BPF filtered)
+       (re-run after 'network restart' + 30 s: both must re-bind to the new ifindex)
+
+== Secret file permissions
+[OK]   /etc/i29pro_metrics.token 0600
+[OK]   /etc/dropbear/authorized_keys 0600
+[OK]   /etc/uhttpd.key 0600
+[OK]   /etc/shadow not readable by other users
+[OK]   /etc/shadow- not readable by other users
+[OK]   metrics token length >= 20
+
+== Firewall (managed i29-pro-ratelimit block)
+[OK]   SSH accepted only from br-lan
+[OK]   web UI accepted only from br-lan
+[OK]   SSH rate limit present
+[OK]   i29_ratelimit hooked into input_rule
+
+== Web UI / TLS
+[OK]   uhttpd /ubus prefix
+[OK]   rpcd socket /var/run/ubus/ubus.sock
+[OK]   HTTPS served on :443
+[OK]   i29acme 1.1.2 (audit + security-review fixes: SAN match, deSEC apex, flock lock)
+[OK]   i29acme starts (BIND_NOW: all /rom curl/mbedtls symbols resolved)
+
+== 2FA (server-side gate)
+[WARN] 2FA disabled: the gate cannot be probed (enable it in /pro/ and re-run)
+[SKIP] 2FA probe needs 2FA enabled
+
+== Config Guard / installer
+[OK]   Config Guard idle
+[OK]   Dropbear key-only
+       package defaults kept aside by --keep-conf: /etc/config/luci-opkg /etc/config/rpcd-opkg /etc/config/uhttpd-opkg 
+[OK]   BusyBox tar listing format understood by restoreBackup size check
+[OK]   iperf3 supports --idle-timeout (startIperf3)
+
+== Summary
+OK=34 KO=0 WARN=1 SKIP=1
+Manual checks still required (state-changing, not automated):
+  1. 2FA with a second browser: enable 2FA, sign in elsewhere with the password only,
+     try an admin action -> must return to the login screen.
+  2. Restore a normal backup made by createBackup (/pro/ > System).
+  3. `/etc/init.d/network restart`, wait 30 s, re-run this script (sniffers re-bound).
+  4. startIperf3 from /pro/ + one client test; the server exits after 5 min idle.
+  5. From a guest SSID: SSH and the web UI must be refused.

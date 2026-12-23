@@ -1,0 +1,128 @@
+# Blueprint Home Assistant : alertes i29 à partir des capteurs MQTT déjà publiés par i29-mqttd.
+# Rien ne change sur le routeur. Import : copier ce fichier dans
+#   /config/blueprints/automation/i29/i29_alertes.yaml
+# puis Paramètres > Automatisations > Blueprints > « i29 : alertes » > Créer une automatisation,
+# choisir les entités de l'appareil i29 et l'action de notification (ex. notify.mobile_app_...).
+blueprint:
+  name: "i29 : alertes (température, mémoire, flash, hors ligne)"
+  description: >-
+    Prévient quand l'i29 chauffe, manque de mémoire ou de place en flash, signale un problème
+    de santé, réduit sa puissance Wi-Fi pour la chaleur, ou ne répond plus.
+  domain: automation
+  input:
+    soc_temp:
+      name: Température processeur
+      selector: {entity: {domain: sensor, device_class: temperature}}
+    rf24_temp:
+      name: Température Wi-Fi 2,4 GHz
+      selector: {entity: {domain: sensor, device_class: temperature}}
+    rf5_temp:
+      name: Température Wi-Fi 5 GHz
+      selector: {entity: {domain: sensor, device_class: temperature}}
+    mem_avail:
+      name: Mémoire libre (MiB)
+      selector: {entity: {domain: sensor}}
+    overlay_free:
+      name: Flash libre /overlay (KiB)
+      selector: {entity: {domain: sensor}}
+    health:
+      name: Problème de santé (binary_sensor)
+      selector: {entity: {domain: binary_sensor}}
+    thermal_limit:
+      name: Limite thermique de puissance (binary_sensor)
+      selector: {entity: {domain: binary_sensor}}
+    soc_max:
+      name: Seuil processeur (°C)
+      description: Tenda bride le CPU à 115 °C ; relevé normal ~80-88 °C.
+      default: 105
+      selector: {number: {min: 80, max: 120, unit_of_measurement: "°C"}}
+    rf_max:
+      name: Seuil radios (°C)
+      description: Même seuil que le health-guard (95 °C) ; Tenda réduit la puissance à 105-110 °C.
+      default: 95
+      selector: {number: {min: 70, max: 110, unit_of_measurement: "°C"}}
+    mem_min:
+      name: Mémoire libre minimale (MiB)
+      description: Relevé normal 26-34 MiB.
+      default: 12
+      selector: {number: {min: 4, max: 40, unit_of_measurement: MiB}}
+    overlay_min:
+      name: Flash libre minimale (KiB)
+      description: Réserve gardée par overlay_guard = 256 KiB.
+      default: 256
+      selector: {number: {min: 64, max: 1024, unit_of_measurement: KiB}}
+    notify:
+      name: Action de notification
+      description: "Par ex. notify.mobile_app_xxx avec message: \"{{ message }}\""
+      selector: {action: {}}
+
+mode: queued
+max: 5
+
+variables:
+  soc_temp: !input soc_temp
+  rf24_temp: !input rf24_temp
+  rf5_temp: !input rf5_temp
+  mem_avail: !input mem_avail
+  overlay_free: !input overlay_free
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input soc_temp
+    above: !input soc_max
+    for: "00:03:00"
+    id: soc
+  - trigger: numeric_state
+    entity_id: [!input rf24_temp, !input rf5_temp]
+    above: !input rf_max
+    for: "00:03:00"
+    id: rf
+  - trigger: numeric_state
+    entity_id: !input mem_avail
+    below: !input mem_min
+    for: "00:10:00"
+    id: mem
+  - trigger: numeric_state
+    entity_id: !input overlay_free
+    below: !input overlay_min
+    id: flash
+  - trigger: state
+    entity_id: !input health
+    to: "on"
+    for: "00:05:00"
+    id: health
+  - trigger: state
+    entity_id: !input thermal_limit
+    to: "on"
+    id: thermal
+  # Hors ligne : le dernier message (LWT) rend toutes les entités « unavailable ».
+  - trigger: state
+    entity_id: !input soc_temp
+    to: unavailable
+    for: "00:05:00"
+    id: offline
+  - trigger: state
+    entity_id: !input soc_temp
+    from: unavailable
+    id: online
+
+conditions:
+  # « De retour » seulement après une vraie coupure (pas au redémarrage de Home Assistant).
+  - condition: template
+    value_template: >-
+      {{ trigger.id != 'online' or
+         (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() > 300 }}
+
+actions:
+  - variables:
+      message: >-
+        {% set t = trigger.id %}
+        {% if t == 'soc' %}i29 : processeur à {{ states(soc_temp) }} °C.
+        {% elif t == 'rf' %}i29 : radio {{ state_attr(trigger.entity_id, 'friendly_name') }} à {{ trigger.to_state.state }} °C.
+        {% elif t == 'mem' %}i29 : plus que {{ states(mem_avail) }} MiB de mémoire libre.
+        {% elif t == 'flash' %}i29 : plus que {{ states(overlay_free) }} KiB libres en flash (/overlay).
+        {% elif t == 'health' %}i29 : le health-guard signale un problème depuis 5 min (voir /pro/).
+        {% elif t == 'thermal' %}i29 : puissance Wi-Fi réduite par la protection thermique.
+        {% elif t == 'offline' %}i29 : hors ligne depuis 5 min.
+        {% else %}i29 : de retour en ligne.{% endif %}
+  - sequence: !input notify

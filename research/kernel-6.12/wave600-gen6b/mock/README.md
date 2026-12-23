@@ -1,0 +1,56 @@
+# wave600 driver on a fake firmware
+
+Runs the real driver code without the chip. It shows what the driver asks the firmware and what it does with
+the frames. It does **not** show that the real firmware answers the same way.
+
+**What it proves today (CI):** the driver's logic with several SSIDs, WPA2 clients, a firmware crash and recovery, and module removal, under KASAN, lockdep and kmemleak, on a fake firmware. The real i29 has run the same driver (plan A) on both bands with real clients since 2026-12-20, but several networks per radio were never run on the real chip ([`docs/STABILITY_STATUS.md`](../../../../docs/STABILITY_STATUS.md) F4). What it does **not** prove: the real firmware's replies, the DirectConnect broadcast/multicast path (D1 there), the firmware asserts seen on the board (D2), throughput or RF.
+
+**DirectConnect frames:** the fake firmware reads DW0 of a frame sent through DirectConnect as the real one does (iwlwav ugw_8.4.2: group flag bit 13, VAP 12:8, group index or station ID): a group frame without the flag, or a unicast one with it, is a violation. That is how the broadcast blackout of the i29 shows here without patch `0010`. **Fixed CI finding:** the intermittent `NULL pointer dereference` in `wave600_dma_poll()` (D4) came from a diagnostic reading a ring that the fake firmware does not have; patch `0011`.
+
+**DirectConnect receive buffers:** the `prefetch` command gives the driver a DMA1-TX ring whose descriptors are read (OWN cleared) but whose frames are not. A buffer returned to the firmware then is a violation: without patch `0013` the driver returns all 8. The hardware that returns them instead (UMT, DMA transfers) is **not** simulated.
+
+**Switch port after a firmware crash:** `grx500_dcdp_reset_port()` and the channel functions of `grx500/dma.c` are the real ones, on fake registers. The `port` command shows the state of the DMA1-TX channel: off after the crash is a violation. The first version of `0013` left it off, which cut every Wi-Fi client of the i29 on 2026-12-22; an empty stand-in for that function hid it here.
+
+- `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
+  driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
+  and the channel functions of `grx500/dma.c`. The fake
+  firmware keeps track of VAPs and stations and counts every request the vendor driver would not send.
+- `scenario.py`: three SSIDs with the hostapd version of the OpenWrt port, WPA2 clients, traffic, forged
+  addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal.
+- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep and kmemleak.
+
+```sh
+docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
+# PORT = the OpenWrt port with the patches 00*.patch applied
+F=/port/target/linux/lantiq/files
+docker run --rm -v "$PORT:/port:ro" -v "$PWD:/i29:ro" wave600-mock \
+  sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh $F/drivers/net/wireless/intel/wave600 \
+  $F/drivers/net/ethernet/grx500-datapath.c $F/include/linux/grx500-dcdp.h
+```
+
+Four runs of about two minutes: i29 and AX50 firmware interfaces, each through the switch and through the
+host rings. Pass `1:1` (gen6b:switch) at the end for one only.
+
+## KASAN, and a rare crash not explained (2026-12-22)
+
+- **Until 2026-12-22 the test kernel had no KASAN**, although `kernel.config` asked for it: `tinyconfig` selects `SLUB_TINY`, which
+  excludes KASAN. "No kernel complaint" in the earlier runs covers lockdep, list debugging and sleeping in atomic context only.
+  `run.sh` now stops if KASAN is missing.
+- **Crash:** runs [50628260012](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50628260012) (2026-12-20, before patches `0008` to `0014`) and
+  [50911626282](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50911626282) stopped with "Segmentation fault". Repeated without KASAN:
+  12 of 12 passed ([50913603462](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50913603462)), then 34 of 36
+  ([50917748455](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50917748455)). Both failures there have an oops
+  in hostapd, in two unrelated places of the kernel, each on a damaged pointer: `remove_wait_queue()` (`gen6b=1 dc=1`; the upper 32 bits had become
+  `0x0000003f`) and `kernfs_find_ns()` while the Guest interface is removed (`gen6b=1 dc=0`). Something writes in memory that is not its own.
+- **With KASAN:** 12 of 12 passed, no report ([50930712568](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50930712568), `gen6b=1`, with and without
+  the switch). This does not clear the driver: the crash is rare, and KASAN does not see writes by `__raw_writel()`. The cause may be the driver, the fake
+  firmware or the emulator. Next time it happens, `run.sh` prints the end of `dmesg`.
+
+## A scan that never ended (2026-12-22)
+
+Run [51183872611](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51183872611) stopped after 15 minutes (`gen6b=0 dc=1`), at the first `iw dev probe scan`; the
+three other modes passed, and all four did when the same commit ran again
+([51189347253](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51189347253)). The cause is `iw`, not the driver: `iw ... scan` starts the scan, and only then listens for its end,
+a fault that its own source describes. This scan takes 0.1 s, so a busy computer misses the end and `iw` waits for ever. Repeated on a PC with the
+same kernel and driver: no hang in 12 scans when idle, 17 or more in 20 when the test system was busy, and each time another listener had received "scan finished".
+The scenario now listens first (12 of 12 on the same busy system).

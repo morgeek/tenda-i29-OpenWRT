@@ -1,0 +1,57 @@
+Linux i29 4.9.206 #0 SMP Wed Jul 10 08:17:48 UTC 2024 mips GNU/Linux
+Character devices:
+  1 mem
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 81 switch_api
+ 90 mtd
+128 ptm
+136 pts
+181 ppa
+242 sysrst
+248 mtlk_irb
+249 mtlk_log
+250 secure_service_driver
+251 ttyLTQ
+252 watchdog
+253 ltq_mps2
+254 gpiochip
+
+Block devices:
+  1 ramdisk
+259 blkext
+ 31 mtdblock
+nodev	sysfs
+nodev	rootfs
+nodev	ramfs
+nodev	bdev
+nodev	proc
+nodev	cpuset
+nodev	cgroup
+nodev	cgroup2
+nodev	tmpfs
+nodev	debugfs
+nodev	sockfs
+nodev	bpf
+nodev	pipefs
+nodev	devpts
+	squashfs
+nodev	jffs2
+nodev	overlay
+nodev	mqueue
+ 22:34:11 up 29 min,  load average: 1.49, 1.40, 1.19
+              total        used        free      shared  buff/cache   available
+Mem:         121712       93048        8104         144       20560       38780
+Swap:             0           0           0
+/dev/root on /rom type squashfs (ro,relatime)
+proc on /proc type proc (rw,nosuid,nodev,noexec,noatime)
+sysfs on /sys type sysfs (rw,nosuid,nodev,noexec,noatime)
+cgroup on /sys/fs/cgroup type cgroup (rw,nosuid,nodev,noexec,relatime,cpuset,cpu,cpuacct,blkio,memory,devices,freezer,net_cls,pids,debug)
+tmpfs on /tmp type tmpfs (rw,nosuid,nodev,noatime)
+/dev/mtdblock7 on /overlay type jffs2 (rw,noatime)
+overlayfs:/overlay on / type overlay (rw,noatime,lowerdir=/,upperdir=/overlay/upper,workdir=/overlay/work)
+tmpfs on /dev type tmpfs (rw,nosuid,relatime,size=512k,mode=755)
+devpts on /dev/pts type devpts (rw,nosuid,noexec,relatime,mode=600,ptmxmode=000)
+debugfs on /sys/kernel/debug type debugfs (rw,noatime)

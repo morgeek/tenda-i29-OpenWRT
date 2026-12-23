@@ -1,0 +1,76 @@
+#!/bin/sh
+# i29prod on a real OpenWrt 25.12 user space (throwaway container, network for apk and two headers archives):
+#   docker run --rm --cap-add NET_ADMIN -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/i29prod612_it.sh
+# Built there against the same libubox and libubus, started as the service does, and asked over the real ubus, next to the
+# rpcd plugin: /pro/ uses either, so both must name things the same way. The sockets and the access points are veth pairs;
+# only "iw" is fake (tests/fixtures/port612), and netifd's Wi-Fi status comes from a small rpcd script.
+fail=0
+ok() { echo "  ok   $*"; }
+ko() { echo "  FAIL $*"; fail=1; }
+SRC=${I29_REPO_ROOT:-/src}
+FIX=$SRC/tests/fixtures/port612/owrt/cmd
+
+echo "=== build in OpenWrt 25.12"
+mkdir -p /var/lock /var/run/ubus /tmp/log /h
+apk update >/dev/null 2>&1
+apk add gcc ip-full bash curl tar ca-bundle lua luci-lib-jsonc luci-lib-nixio >/tmp/apk.log 2>&1 || { ko "apk: $(tail -2 /tmp/apk.log)"; exit 1; }
+# Headers of the very versions installed: the commit is in the package version (2026.02.13~1aa36ee7)
+for p in libubox:ubox ubus:ubus; do
+	n=${p%:*}
+	c=$(apk list -I 2>/dev/null | sed -n "s/^lib${p#*:}[0-9]*-[0-9.]*~\([0-9a-f]*\)-.*/\1/p" | head -1)
+	mkdir -p "/h/$n"
+	curl -sfL "https://github.com/openwrt/$n/archive/$c.tar.gz" | tar xz -C "/h/$n" --strip-components=1 || { ko "headers of $n $c"; exit 1; }
+done
+# OpenWrt strips its libraries so far that ld refuses them: the same versions are compiled in, from source.
+gcc -std=gnu99 -Os -Wall -Wextra -Werror -Wno-unused-result -I/h -I/h/ubus -c -o /tmp/i29prod.o "$SRC/src/i29prod/i29prod.c" 2>/tmp/cc.log &&
+	gcc -std=gnu99 -Os -w -D_GNU_SOURCE -DUBUS_MAX_MSGLEN=1048576 -DUBUS_UNIX_SOCKET='"/var/run/ubus/ubus.sock"' -I/h -I/h/ubus -o /usr/sbin/i29prod /tmp/i29prod.o /h/ubus/libubus*.c \
+	/h/libubox/blob.c /h/libubox/blobmsg.c /h/libubox/uloop.c /h/libubox/usock.c /h/libubox/utils.c /h/libubox/avl.c /h/libubox/avl-cmp.c 2>>/tmp/cc.log &&
+	ok "i29prod built against the libubox and libubus of 25.12" || { ko "build"; head -20 /tmp/cc.log; exit 1; }
+
+echo "=== the machine"
+for i in lan0 lan1 phy0-ap0 phy0-ap1 phy1-ap0; do ip link add "$i" type veth peer name "x$(echo "$i" | tr -d -)" || ko "veth $i"; ip link set "$i" up; done
+for i in xlan0 xphy0ap0 xphy0ap1 xphy1ap0; do ip link set $i up; done	# xlan1 stays down: no cable on LAN1
+ip link add br-lan type bridge 2>/dev/null; ip link set br-lan up 2>/dev/null
+sed 's/^#!.*/#!\/usr\/bin\/env bash/' "$SRC/tests/integration/port612_fake.sh" > /usr/sbin/iw; chmod 755 /usr/sbin/iw
+export I29_FAKE_DIR=$FIX I29_FAKE_LOG=/tmp/iw.log
+mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d
+cat > /usr/libexec/rpcd/network.wireless <<EOF
+#!/bin/sh
+case "\$1" in list) echo '{"status":{}}' ;; call) cat "$FIX/ubus_call_network.wireless_status" ;; esac
+EOF
+cp "$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro" /usr/libexec/rpcd/
+chmod 755 /usr/libexec/rpcd/*
+ubusd & sleep 1; rpcd & sleep 1
+/usr/sbin/i29prod > /tmp/i29prod.log 2>&1 & sleep 8
+ubus list | grep -qx i29prod && ok "registered on the real bus" || { ko "not on the bus: $(cat /tmp/i29prod.log)"; exit 1; }
+
+echo "=== what it answers"
+ubus call i29prod getFast > /tmp/d.json; ubus call i29pro getFastStatus > /tmp/p.json; ubus call i29prod getStats > /tmp/s.json
+j() { jsonfilter -i "$1" -e "$2" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
+is() { [ "$(j "$2" "$3")" = "$4" ] && ok "$1: $4" || ko "$1: got '$(j "$2" "$3")', expected '$4'"; }
+is "platform" /tmp/s.json '@.platform' owrt
+is "sockets" /tmp/d.json '@.ports[*].name' "lan0 lan1"
+is "cable only in LAN0" /tmp/d.json '@.ports[*].up' "true false"
+is "5 GHz SSID under its stock name" /tmp/d.json '@.radios[@.freq=5180].ifname' wlan2.1
+is "5 GHz client" /tmp/d.json '@.stations[@.mac="02:00:00:00:00:11"].ifname' wlan2.1
+is "counters under the stock keys" /tmp/d.json '@.netdev["eth1"].hw_rmon' ""
+[ -n "$(j /tmp/d.json '@.netdev["eth1"].rx_bytes')" ] && [ -n "$(j /tmp/d.json '@.netdev["wlan2.1"].tx_bytes')" ] && ok "eth1 and wlan2.1 counted" || ko "netdev: $(j /tmp/d.json '@.netdev')"
+is "no radio temperature made up" /tmp/d.json '@.thermal.rf5_temp_c' ""
+
+echo "=== same answer as the plugin"
+for q in '@.ports[*].name' '@.ports[*].up' '@.ports[*].role' '@.ppa.backend' '@.health.checks.ppa_lan' '@.health.checks.steerd' '@.health.checks.ucloud_stopped' '@.health.checks.thermal_guard'; do
+	[ "$(j /tmp/d.json "$q")" = "$(j /tmp/p.json "$q")" ] && ok "$q: $(j /tmp/d.json "$q")" || ko "$q: i29prod '$(j /tmp/d.json "$q")', plugin '$(j /tmp/p.json "$q")'"
+done
+for q in '@.radios[*].ifname' '@.stations[*].mac' '@.stations[*].ifname'; do
+	[ "$(j /tmp/d.json "$q" | tr ' ' '\n' | sort | tr '\n' ' ')" = "$(j /tmp/p.json "$q" | tr ' ' '\n' | sort | tr '\n' ' ')" ] && ok "$q: $(j /tmp/d.json "$q")" || ko "$q: i29prod '$(j /tmp/d.json "$q")', plugin '$(j /tmp/p.json "$q")'"
+done
+
+echo "=== a cable pulled out and put back"
+ip link set xlan0 down; sleep 4; ip link set xlan0 up; sleep 4
+ubus call i29prod getFast > /tmp/d.json
+is "one drop on LAN0" /tmp/d.json '@.ports[*].flaps' "1 0"
+is "events" /tmp/d.json '@.live_events[*].kind' "link_up link_down"
+grep -vE '^(iw) ' /tmp/iw.log | head -3 | grep . && ko "unexpected command" || ok "only iw was run among the fakes"
+kill -0 "$(pidof i29prod)" 2>/dev/null && ok "still running" || ko "died: $(cat /tmp/i29prod.log)"
+
+[ "$fail" = 0 ] && echo "i29prod on OpenWrt 25.12 PASSED" || { echo "i29prod on OpenWrt 25.12 FAILED"; exit 1; }

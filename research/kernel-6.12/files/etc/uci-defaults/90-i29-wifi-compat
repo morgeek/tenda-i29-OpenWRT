@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stock section names for /pro/ (see /usr/libexec/i29-wifi-compat). Runs again from hotplug when
+# the Wi-Fi config is written after this script.
+[ -x /usr/libexec/i29-wifi-compat ] && /usr/libexec/i29-wifi-compat
+exit 0

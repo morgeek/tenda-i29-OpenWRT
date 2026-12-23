@@ -1,0 +1,6 @@
+$ switch_cli dev=1 GSW_QOS_FLOWCTRL_CFG_GET
+GSW_QOS_FLOWCTRL_CFG_GET
+	                 nFlowCtrlNonConform_Min:	0
+	                 nFlowCtrlNonConform_Max:	0
+	                    nFlowCtrlConform_Min:	1023 (0x3ff)
+	                    nFlowCtrlConform_Max:	1023 (0x3ff)

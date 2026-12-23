@@ -1,0 +1,68 @@
+$ cat /proc/meminfo; echo; cat /proc/buddyinfo; cat /proc/vmallocinfo | head -150; ls /sys/kernel/debug | head -80; cat /sys/kernel/debug/memblock/memory /sys/kernel/debug/memblock/reserved 2>/dev/null
+MemTotal:         121712 kB
+MemFree:            2468 kB
+MemAvailable:      33616 kB
+Buffers:            6284 kB
+Cached:            27468 kB
+SwapCached:            0 kB
+Active:            26112 kB
+Inactive:          11512 kB
+Active(anon):       7184 kB
+Inactive(anon):      448 kB
+Active(file):      18928 kB
+Inactive(file):    11064 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Dirty:                 0 kB
+Writeback:             0 kB
+AnonPages:          3864 kB
+Mapped:             3648 kB
+Shmem:              3760 kB
+Slab:              19720 kB
+SReclaimable:       5252 kB
+SUnreclaim:        14468 kB
+KernelStack:         792 kB
+PageTables:          436 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:       60856 kB
+Committed_AS:      12328 kB
+VmallocTotal:     524280 kB
+VmallocUsed:           0 kB
+VmallocChunk:          0 kB
+CmaTotal:          32768 kB
+CmaFree:               8 kB
+
+cat: can't open '/proc/buddyinfo': No such file or directory
+cat: can't open '/proc/vmallocinfo': No such file or directory
+bdi
+cbm
+clk
+cma
+directpath_dp
+dma1rx
+dma1tx
+dma2rx
+dma2tx
+dma3
+dp
+dynamic_debug
+extfrag
+fault_around_bytes
+gpio
+gptc
+ieee80211
+irq_domain_mapping
+mips
+opp
+pinctrl
+pm_qos
+regmap
+regulator
+reset
+sleep_time
+ssoled
+tmu

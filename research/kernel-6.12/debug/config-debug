@@ -1,0 +1,15 @@
+# Debug RAM test image (K5, S4 of docs/history/FIRST_BOOT_ODDS_6.12.md): these options on top of the main kernel's .config.
+# Only for a trial from RAM; never in an image for the flash (no 2 MiB limit here).
+
+# Function names in the kernel's own crash reports and stack dumps
+CONFIG_KALLSYMS=y
+# A BREAK on the serial line, then a letter: l (where each processor is), t (every task), w (blocked tasks), m (memory)
+CONFIG_MAGIC_SYSRQ_SERIAL=y
+# A processor stuck in the kernel for 20 s, or a task blocked for 30 s, is reported with its stack, without a panic
+CONFIG_SOFTLOCKUP_DETECTOR=y
+CONFIG_DETECT_HUNG_TASK=y
+# The console of the previous start and its crash report, kept in RAM across a warm restart (ramoops node of the device tree)
+CONFIG_PSTORE=y
+CONFIG_PSTORE_RAM=y
+CONFIG_PSTORE_CONSOLE=y
+# CONFIG_PSTORE_COMPRESS is not set

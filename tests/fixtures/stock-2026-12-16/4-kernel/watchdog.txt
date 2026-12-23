@@ -1,0 +1,37 @@
+$ ubus call system watchdog; ls -l /dev/watchdog*; for p in 1; do ls -l /proc/$p/fd | grep -i watchdog; done; for w in /sys/class/watchdog/*; do echo "== $w"; for f in identity state status timeout timeleft nowayout bootstatus; do echo "$f=$(cat $w/$f 2>/dev/null)"; done; readlink $w/device; done; grep -i -E "wdt|watchdog" /proc/interrupts; logread | grep -i watchdog | tail -5
+{
+	"status": "running",
+	"timeout": 30,
+	"frequency": 5,
+	"magicclose": false
+}
+crw-------    1 root     root       10, 130 Jan  1  1970 /dev/watchdog
+crw-------    1 root     root      252,   0 Jan  1  1970 /dev/watchdog0
+crw-------    1 root     root      252,   1 Jan  1  1970 /dev/watchdog1
+crw-------    1 root     root      252,   2 Jan  1  1970 /dev/watchdog2
+l-wx------    1 root     root            64 Dec 16 11:25 3 -> /watchdog
+== /sys/class/watchdog/watchdog0
+identity=Hardware Watchdog for GRX500
+state=active
+status=0x8000
+timeout=30
+timeleft=3
+nowayout=0
+bootstatus=0
+== /sys/class/watchdog/watchdog1
+identity=Hardware Watchdog for GRX500
+state=inactive
+status=0x0
+timeout=3
+timeleft=5
+nowayout=0
+bootstatus=0
+== /sys/class/watchdog/watchdog2
+identity=Hardware Watchdog for GRX500
+state=inactive
+status=0x0
+timeout=3
+timeleft=5
+nowayout=0
+bootstatus=0
+ 75:          0          0          0  MIPS GIC Local   0  watchdog

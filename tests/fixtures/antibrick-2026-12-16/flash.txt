@@ -1,0 +1,62 @@
+Wed Dec 16 16:18:45 CET 2026
+== sha256 mtd1ro
+b73429de9a51c2d5dbfea75162a032ce4cccea0a2a8d67b6968c9ea463d32117  /dev/mtd1ro
+== /proc/mtd
+dev:    size   erasesize  name
+mtd0: 01000000 00010000 "spi32766.1"
+mtd1: 00080000 00010000 "uboot"
+mtd2: 00020000 00010000 "ubootconfigA"
+mtd3: 00020000 00010000 "ubootconfigB"
+mtd4: 00040000 00010000 "calibration"
+mtd5: 00200000 00010000 "kernel"
+mtd6: 00c00000 00010000 "rootfs"
+mtd7: 00300000 00010000 "rootfs_data"
+mtd8: 00100000 00010000 "res"
+== sysfs
+mtd0 name=spi32766.1 type=nor size=16777216 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 flags=0xc00
+mtd1 name=uboot type=nor size=524288 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=0 flags=0xc00
+mtd2 name=ubootconfigA type=nor size=131072 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=524288 flags=0xc00
+mtd3 name=ubootconfigB type=nor size=131072 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=655360 flags=0xc00
+mtd4 name=calibration type=nor size=262144 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=786432 flags=0xc00
+mtd5 name=kernel type=nor size=2097152 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=1048576 flags=0xc00
+mtd6 name=rootfs type=nor size=12582912 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=3145728 flags=0xc00
+mtd7 name=rootfs_data type=nor size=3145728 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=13631488 flags=0xc00
+mtd8 name=res type=nor size=1048576 erasesize=65536 writesize=1 subpagesize=1 numeraseregions=0 offset=15728640 flags=0xc00
+== spi sysfs
+/sys/bus/spi/devices/spi32766.1 driver=../../../../../../../bus/spi/drivers/m25p80 modalias=spi:spi-nor
+driver
+modalias
+mtd
+of_node
+statistics
+subsystem
+uevent
+== debugfs spi-nor/mtd
+ls: /sys/kernel/debug/spi-nor: No such file or directory
+ls: /sys/kernel/debug/mtd: No such file or directory
+== kernel log
+== spi-nor module params/strings
+60305130 t m25p_remove
+6030513c t m25p80_read_reg
+603051a8 t m25p80_write_reg
+60305298 t m25p_probe
+603053e4 t m25p_addr2cmd.isra.0
+60305434 t m25p80_write
+603055a0 t m25p80_read
+60305950 t spi_nor_lock_and_prep
+603059d0 t spi_nor_unlock_and_unprep
+60305a04 t spi_nor_is_locked
+60305a94 t spi_nor_unlock
+60305b24 t spi_nor_lock
+60305c2c t spi_nor_read
+60305d64 t spi_nor_read_id
+60305e88 t spi_nor_wait_till_ready_with_timeout
+60305fb4 t spi_nor_wait_till_ready
+60305fbc t spi_nor_write
+60306410 t spi_nor_erase
+603066e4 T spi_nor_scan
+606b92e0 t m25p80_driver_init
+== jffs2 mounts
+/dev/root /rom squashfs ro,relatime 0 0
+/dev/mtdblock7 /overlay jffs2 rw,noatime 0 0
+overlayfs:/overlay / overlay rw,noatime,lowerdir=/,upperdir=/overlay/upper,workdir=/overlay/work 0 0

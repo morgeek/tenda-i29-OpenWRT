@@ -1,0 +1,29 @@
+== cpufreq
+scaling_governor conservative
+scaling_cur_freq 600000
+scaling_min_freq 600000
+scaling_max_freq 800000
+cpuinfo_min_freq 150000
+cpuinfo_max_freq 800000
+scaling_available_frequencies 150000 600000 800000 
+scaling_available_governors conservative userspace powersave performance 
+== cgu
+16200000 0x00000000
+16200004 0x000000f3
+16200008 0x40403863
+1620000c 0x00000000
+16200030 0x00000000
+16200034 0x000000cb
+16200038 0x40401556
+1620003c 0x00000000
+162000c4 0x00008084
+16200120 0x1ef27fe4
+16200130 0x02020002
+== temperature (sensor control, sensor data, thermal_zone0 in milli-C)
+t0 0x0d8b0800 0x00000dd9 81621
+t1 0x0d8b0800 0x00000ddc 81621
+t2 0x0d8b0800 0x00000ddc 81231
+t3 0x0d8b0800 0x00000ddc 81231
+t4 0x0d8b0800 0x00000ddb 81231
+t5 0x0d8b0800 0x00000dda 81621
+== end

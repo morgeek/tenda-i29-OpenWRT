@@ -72,6 +72,7 @@ async function main() {
     // 4. Wi-Fi & RF Dark EN (with Guided Troubleshooter populated)
     await page.click('.nav-btn[data-tab="wifi"]');
     await page.locator('#radios-grid .badge', { hasText: 'RF A' }).first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.click('#wsub-tab-rf');
     await page.click('#btn-rf-diag');
     await page.locator('#rf-diag-list .alert-item').first().waitFor({ state: 'visible', timeout: 5000 });
     await page.screenshot({ path: path.join(OUT_DIR, 'pro-wifi-dark-en.png') });
@@ -79,11 +80,12 @@ async function main() {
     // 5. System Dark EN (3-sensor thermal & CPUfreq + daemon stats)
     await page.click('.nav-btn[data-tab="system"]');
     await page.locator('#cpu-prof-badges', { hasText: 'RF 2.4G' }).waitFor({ state: 'visible', timeout: 5000 });
-    await page.locator('#daemon-badges', { hasText: 'nl80211' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#daemon-badges', { hasText: 'Direct kernel' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.screenshot({ path: path.join(OUT_DIR, 'pro-system-dark-en.png') });
 
     // 6. Security Dark EN
     await page.click('.nav-btn[data-tab="security"]');
+    await page.click('#ssub-tab-audit');
     await page.locator('#ndr-card', { hasText: '192.168.1.1' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.screenshot({ path: path.join(OUT_DIR, 'pro-security-dark-en.png') });
 

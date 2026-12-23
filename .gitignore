@@ -1,12 +1,22 @@
 # Never commit proprietary manufacturer firmware or personal backups/credentials
 *.bin
+dumps/**/uboot_full.dis
 *.cfg
 firmware/
 mtd_backups*/
+# Vendor firmware bundles (zip + upgrade notes) dropped into the checkout
+/US_i29*
+*.zip
+*.docx
+# Keys and certificates (the fleet test certificate is a public fixture)
+*.key
+*.pem
+!tests/fixtures/*.pem
 
 # Build artifacts
 .work/
 *.sqsh
+*.cpio
 *.payload
 __pycache__/
 *.pyc
@@ -14,3 +24,9 @@ __pycache__/
 src/i29prod/i29prod
 bin/i29prod
 dist/
+# Compiled objects, kernel modules, disk images of the virtual machines, local environments
+*.o
+*.ko
+*.img
+.venv/
+node_modules/

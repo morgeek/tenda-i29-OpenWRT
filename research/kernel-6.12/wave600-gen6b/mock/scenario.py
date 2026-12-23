@@ -1,0 +1,499 @@
+#!/usr/bin/env python3
+"""Several SSIDs on the wave600 driver: hostapd, clients and traffic on the fake firmware.
+
+Runs in the test kernel (run.sh). Arguments: gen6b and dc, the module parameters of wave600_mock.
+"""
+import hashlib
+import hmac
+import os
+import re
+import select
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+GEN6B, DC = sys.argv[1], sys.argv[2]
+DBG = "/sys/kernel/debug/wave600_mock/"
+HOME, GUEST, IOT = "02:50:43:00:00:10", "02:50:43:00:00:11", "02:50:43:00:00:12"
+LAPTOP, VISITOR, LAMP = "02:aa:00:00:00:01", "02:aa:00:00:00:02", "02:aa:00:00:00:03"
+failures = []
+
+
+def mac(text):
+    return bytes.fromhex(text.replace(":", ""))
+
+
+def sh(cmd):
+    res = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    return res.returncode, (res.stdout + res.stderr).strip()
+
+
+def check(cond, what, info=""):
+    print(("  ok: " if cond else "  FAIL: ") + what + ("" if cond else f"\n        {str(info)[-900:]}"), flush=True)
+    if not cond:
+        failures.append(what)
+
+
+def log():
+    with open(DBG + "log") as fh:
+        return fh.read().splitlines()
+
+
+def cmd(text):
+    with open(DBG + "cmd", "w") as fh:
+        fh.write(text)
+
+
+def count(lines, pattern):
+    return sum(1 for line in lines if re.search(pattern, line))
+
+
+# ---------------------------------------------------------------- 802.11 frames of a client
+def ie(num, data):
+    return bytes([num, len(data)]) + data
+
+
+RSN = ie(48, bytes.fromhex("0100000fac040100000fac040100000fac020000"))
+
+
+def mgmt(fc, bssid, sta, body):
+    dst = mac(bssid) if bssid else b"\xff" * 6
+    return struct.pack("<HH", fc, 0) + dst + mac(sta) + dst + b"\0\0" + body
+
+
+def associate(vap, bssid, sta, ssid, rsn):
+    cmd(f"rxm 0 {vap} " + mgmt(0xB0, bssid, sta, struct.pack("<HHH", 0, 1, 0)).hex())
+    time.sleep(0.3)
+    rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
+    body = struct.pack("<HH", 0x0431 if rsn else 0x0421, 10) + ie(0, ssid.encode()) + rates + (RSN if rsn else b"")
+    cmd(f"rxm 0 {vap} " + mgmt(0x00, bssid, sta, body).hex())
+    time.sleep(0.6)
+    return log()
+
+
+def eapol_key(info, replay, nonce, data, kck):
+    """EAPOL-Key frame of a WPA2 client, with its MIC."""
+    body = struct.pack(">BHHQ", 2, info, 0, replay) + nonce + bytes(32)
+    frame = struct.pack(">BBH", 1, 3, len(body) + 18 + len(data)) + body + bytes(16) + struct.pack(">H", len(data)) + data
+    mic = hmac.new(kck, frame, hashlib.sha1).digest()[:16]
+    return frame[:81] + mic + frame[97:]
+
+
+def from_ap(lines, vap, sta, bssid):
+    """Last EAPOL frame the AP sent to a client."""
+    head = mac(sta).hex() + mac(bssid).hex() + "888e"
+    found = re.findall(rf"MTX 0\.{vap} sid\d+ len=\d+ {head}(\w+)", "\n".join(lines))
+    return bytes.fromhex(found[-1]) if found else None
+
+
+def join(vap, bssid, sta, ssid, password):
+    """Associate, then run the client side of the WPA2 handshake. Returns the firmware log."""
+    lines = associate(vap, bssid, sta, ssid, True)
+    msg1 = from_ap(lines, vap, sta, bssid)
+    if not msg1:
+        return lines
+    snonce, anonce, replay = os.urandom(32), msg1[17:49], struct.unpack(">Q", msg1[9:17])[0]
+    pmk = hashlib.pbkdf2_hmac("sha1", password.encode(), ssid.encode(), 4096, 32)
+    seed = b"Pairwise key expansion\0" + b"".join(sorted((mac(bssid), mac(sta)))) + b"".join(sorted((anonce, snonce)))
+    kck = hmac.new(pmk, seed + b"\0", hashlib.sha1).digest()[:16]
+    eth = mac(bssid) + mac(sta) + b"\x88\x8e"
+    cmd(f"rxe 0 {vap} " + (eth + eapol_key(0x010A, replay, snonce, RSN, kck)).hex())
+    time.sleep(0.5)
+    more = log()
+    msg3 = from_ap(more, vap, sta, bssid)
+    if msg3 and msg3[5:7] == b"\x13\xca":
+        cmd(f"rxe 0 {vap} " + (eth + eapol_key(0x030A, struct.unpack(">Q", msg3[9:17])[0], bytes(32), b"", kck)).hex())
+        time.sleep(0.5)
+        more += log()
+    return lines + more
+
+
+# ---------------------------------------------------------------- data, seen from each interface
+class Listen:
+    def __init__(self, names):
+        self.socks = {}
+        for name in names:
+            sk = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x88B5))
+            sk.bind((name, 0x88B5))
+            self.socks[name] = sk
+
+    def heard(self):
+        out = []
+        for name, sk in self.socks.items():
+            while select.select([sk], [], [], 0.15)[0]:
+                try:
+                    if sk.recv(2000)[12:14] == b"\x88\xb5":
+                        out.append(name)
+                except OSError:  # the interface is gone
+                    break
+        return out
+
+
+def receive(vap, sid, src, subif=None, radio=0):
+    """A client sends one frame. Returns the interfaces that received it."""
+    frame = b"\xff" * 6 + mac(src) + b"\x88\xb5" + b"hello".ljust(60, b".")
+    if DC == "1":
+        # Both radios share the DMA channel: the port is always the last one configured (9)
+        cmd(f"dc 9 {(vap << 8 | sid) if subif is None else subif} {frame.hex()}")
+    else:
+        cmd(f"rx {radio} {vap} {sid} {frame.hex()}")
+    return ears.heard()
+
+
+def send(name, dst, proto=0x88B5, payload=None, src="02:bb:00:00:00:01", times=1):
+    payload = (b"reply" if payload is None else payload).ljust(46, b".")
+    frame = mac(dst) + mac(src) + struct.pack("!H", proto) + payload
+    sk = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+    sk.bind((name, 0))
+    for _ in range(times):
+        sk.send(frame)
+    sk.close()
+    time.sleep(0.1)
+    return [line for line in log() if re.match(r"(TX|DCTX) ", line)]
+
+
+def arp_probe():
+    src = b"\xc0\x00\x02\x01"
+    dst = b"\xc0\x00\x02\x02"
+    return struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1) + b"\x02\xbb\0\0\0\1" + src + bytes(6) + dst
+
+
+def udp4(mac_dst, ip_dst, port):
+    udp = struct.pack("!HHHH", 40000, port, 20, 0) + bytes(12)
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 255, 17, 0, b"\xc0\x00\x02\x01", socket.inet_aton(ip_dst))
+    return mac_dst, 0x0800, ip + udp
+
+
+def ipv6_packet(dst, next_header, payload):
+    ip = struct.pack("!IHBB16s16s", 6 << 28, len(payload), next_header, 255,
+                     bytes.fromhex("fe800000000000000000000000000001"), bytes.fromhex(dst))
+    return ip + payload
+
+
+def udp6(mac_dst, ip_dst, port):
+    return mac_dst, 0x86DD, ipv6_packet(ip_dst, 17, struct.pack("!HHHH", 40000, port, 20, 0) + bytes(12))
+
+
+def nd_packet(kind):
+    if kind == 135:
+        dst = "ff0200000000000000000001ff000002"
+        mac_dst = "33:33:ff:00:00:02"
+    else:
+        dst = "ff020000000000000000000000000001"
+        mac_dst = "33:33:00:00:00:01"
+    icmp = bytes((kind, 0)) + bytes(22)
+    return mac_dst, 0x86DD, ipv6_packet(dst, 58, icmp)
+
+
+ARP = ("ff:ff:ff:ff:ff:ff", 0x0806, arp_probe())
+# What a client needs to join the network and to find devices: always copied to each station
+ESSENTIAL = [
+    ("ARP", *ARP),
+    ("DHCP reply", *udp4("ff:ff:ff:ff:ff:ff", "255.255.255.255", 68)),
+    ("IPv4 mDNS", *udp4("01:00:5e:00:00:fb", "224.0.0.251", 5353)),
+    ("SSDP", *udp4("01:00:5e:7f:ff:fa", "239.255.255.250", 1900)),
+    ("WS-Discovery", *udp4("01:00:5e:7f:ff:fa", "239.255.255.250", 3702)),
+    ("LLMNR", *udp4("01:00:5e:00:00:fc", "224.0.0.252", 5355)),
+    ("IPv6 mDNS", *udp6("33:33:00:00:00:fb", "ff0200000000000000000000000000fb", 5353)),
+    ("DHCPv6", *udp6("33:33:00:01:00:02", "ff020000000000000000000000010002", 547)),
+    ("IPv6 router advertisement", *nd_packet(134)),
+    ("IPv6 NS", *nd_packet(135)),
+    ("IPv6 NA", *nd_packet(136)),
+]
+STREAM = udp4("01:00:5e:01:02:03", "239.1.2.3", 5004)
+VLAN_ARP = ("ff:ff:ff:ff:ff:ff", 0x8100, struct.pack("!HH", 10, 0x0806) + arp_probe())
+
+
+def set_param(name, value):
+    with open(f"/sys/module/wave600_mock/parameters/{name}", "w") as fh:
+        fh.write(str(value))
+
+
+def sid_of(lines, sta):
+    found = re.search(r"STA_ADD 0\.(\d+) sid=(\d+) " + sta, "\n".join(lines))
+    return (int(found[1]), int(found[2])) if found else (None, None)
+
+
+os.makedirs("/run/hostapd", exist_ok=True)
+with open("/tmp/hostapd.conf", "w") as fh:
+    fh.write(f"""interface=wlan0
+driver=nl80211
+ctrl_interface=/run/hostapd
+country_code=FR
+hw_mode=g
+channel=6
+ieee80211n=1
+ssid=Home
+bssid={HOME}
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=home-password
+bss=wlan0-guest
+ssid=Guest
+bssid={GUEST}
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=guest-password
+bss=wlan0-iot
+ssid=IoT
+bssid={IOT}
+""")
+
+print(f"=== gen6b={GEN6B} dc={DC}: interfaces")
+rc, out = sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} && ip link set wlan0 address {HOME} && iw dev")
+check(rc == 0 and "wlan0" in out and "wlan1" in out, "one interface per radio at probe", out)
+rx_buffers = open("/sys/kernel/debug/wave600_mock/rx_buffers").read().strip()
+# gen6b without the switch: as many as the RX ring holds (patch 0004; the ring of this mock has 64 places)
+check(rx_buffers == {"11": "0", "10": "63"}.get(GEN6B + DC, "64"), "no host receive buffers when the switch takes the frames (20480 announced on the i29)", rx_buffers)
+phy = open("/sys/class/net/wlan0/phy80211/name").read().strip()
+rcs = [sh(f"iw phy {phy} interface add extra{i} type __ap")[0] for i in range(1, 9)]
+check(rcs == [0] * 7 + [rcs[7]] and rcs[7] != 0, "7 more interfaces, the 9th is refused", rcs)
+macs = re.findall(r"link/ether (\S+)", sh("ip link show")[1])
+check(len(set(macs)) == len(macs) == 9, "every interface has its own address", macs)
+check(sh("iw dev wlan0 del")[0] != 0, "the first interface cannot be deleted")
+rcs = [sh(f"iw dev extra{i} del")[0] for i in range(1, 8)]
+check(rcs == [0] * 7 and "extra" not in sh("iw dev")[1], "interfaces deleted", rcs)
+check(not count(log(), "ADD_VAP|ENABLE_RADIO"), "idle interfaces leave the firmware alone")
+
+print("=== hostapd with three SSIDs")
+hostapd = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/hostapd.log", "/tmp/hostapd.conf"])
+time.sleep(4)
+lines = log()
+check(hostapd.poll() is None and "AP-ENABLED" in open("/tmp/hostapd.log").read(), "hostapd runs", open("/tmp/hostapd.log").read())
+for vap, (bssid, ssid) in enumerate(((HOME, "Home"), (GUEST, "Guest"), (IOT, "IoT"))):
+    check(count(lines, rf"^ADD_VAP 0\.{vap} {bssid}$") == 1 and count(lines, rf"^BEACON 0\.{vap} ssid={ssid}$") >= 1
+          and count(lines, rf"^SET_BSS 0\.{vap}$") == 1, f"{ssid}: own VAP, BSSID and beacon", "\n".join(lines))
+for what in ("PRE_ACTIVATE 0", "ENABLE_RADIO 0 1", "SET_CHAN 0 "):
+    check(count(lines, "^" + what) == 1, f"radio set up once: {what}", "\n".join(lines))
+keys = dict(re.findall(r"SET_KEY 0\.(\d) sid=\w+ idx=1 key=(\w+)", "\n".join(lines)))
+check(set(keys) == {"0", "1"} and keys["0"] != keys["1"], "Home and Guest have different group keys", keys)
+if GEN6B == "1":
+    check(count(lines, "^BEACON_INFO 0.[012] group=0$") == 3, "beacon interval set for each VAP", "\n".join(lines))
+
+print("=== clients")
+cmd("rxm 0 0 " + mgmt(0x40, None, LAPTOP, ie(0, b"") + ie(1, bytes([0x8C, 0x12]))).hex())
+time.sleep(0.5)
+answers = {m[1]: m[0] for m in re.findall(r"MTX 0\.(\d) \S+ len=\d+ 5000\w{4}\w{12}(\w{12})", "\n".join(log()))}
+check(answers == {mac(HOME).hex(): "0", mac(GUEST).hex(): "1", mac(IOT).hex(): "2"}, "each SSID answers a probe request", answers)
+where = {}
+lines = join(0, HOME, VISITOR, "Home", "guest-password")
+check(from_ap(lines, 0, VISITOR, HOME) and not count(lines, "PORT_OPEN"), "Home refuses the password of Guest", "\n".join(lines))
+for sta, vap, bssid, ssid, password in ((LAPTOP, 0, HOME, "Home", "home-password"), (VISITOR, 1, GUEST, "Guest", "guest-password"),
+                                        (LAMP, 2, IOT, "IoT", None)):
+    lines = join(vap, bssid, sta, ssid, password) if password else associate(vap, bssid, sta, ssid, False)
+    where[sta] = sid_of(lines, sta)
+    check(where[sta][0] == vap, f"{ssid}: client associated on its own VAP", "\n".join(lines) + open("/tmp/hostapd.log").read()[-500:])
+    if password:
+        sid = where[sta][1]
+        check(count(lines, rf"^SET_KEY 0\.{vap} sid={sid:x} idx=0 ") == 1 and count(lines, rf"^PORT_OPEN 0\.{vap} sid={sid}$") == 1,
+              f"{ssid}: WPA2 handshake completed, pairwise key set on its VAP", "\n".join(lines))
+check(len({s for _, s in where.values()}) == 3, "station IDs differ", where)
+stations = {name: re.findall(r"Station (\S+)", sh(f"iw dev {name} station dump")[1]) for name in ("wlan0", "wlan0-guest", "wlan0-iot")}
+check(stations == {"wlan0": [LAPTOP], "wlan0-guest": [VISITOR], "wlan0-iot": [LAMP]}, "each interface lists its own client", stations)
+
+print("=== isolation")
+sh("ip link set wlan1 up")
+ears = Listen(("wlan0", "wlan0-guest", "wlan0-iot", "wlan1"))
+for sta, name in ((LAPTOP, "wlan0"), (VISITOR, "wlan0-guest"), (LAMP, "wlan0-iot")):
+    heard = receive(*where[sta], sta)
+    check(heard == [name], f"frame of {name}'s client reaches {name} only", heard)
+if DC == "1":
+    vap, sid = where[VISITOR]
+    check(receive(vap, sid, LAPTOP) == [], "a guest that forges a Home client's address reaches nothing")
+    check(receive(vap, sid, "02:cc:00:00:00:99") == [], "a guest with an unknown address reaches nothing")
+    check(receive(0, where[LAPTOP][1], VISITOR) == [], "a Home client that forges a guest's address reaches nothing")
+log()
+for name, good, bad in (("wlan0", LAPTOP, VISITOR), ("wlan0-guest", VISITOR, LAPTOP), ("wlan0-iot", LAMP, LAPTOP)):
+    vap, sid = where[good]
+    lines = send(name, good)
+    check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name} transmits to its client", lines)
+    lines = send(name, bad)
+    check(lines == [], f"{name} does not transmit to another SSID's client", lines)
+    lines = send(name, "ff:ff:ff:ff:ff:ff")
+    if DC == "1":
+        check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: broadcast copied as unicast on its own VAP", lines)
+        for protocol, *frame in ESSENTIAL:
+            lines = send(name, *frame)
+            check(len(lines) == 1 and f"TX 0.{vap} sid{sid} " in lines[0], f"{name}: {protocol} copied only to its own VAP's station", lines)
+    else:
+        check(len(lines) == 1 and f"TX 0.{vap} mc" in lines[0], f"{name}: broadcast leaves on its own VAP", lines)
+
+if DC == "1":
+    vap, sid = where[LAPTOP]
+    one, group = f"TX 0.{vap} sid{sid} ", f"TX 0.{vap} mc"
+    set_param("dc_mcast_rate", 10)
+    time.sleep(1.2)  # a new second for the limit
+    lines = send("wlan0", *STREAM, times=30)
+    copied = [one in line for line in lines]
+    check(len(lines) == 30 and copied[:10] == [True] * 10 and not all(copied) and all(one in line or group in line for line in lines),
+          "a stream is copied up to dc_mcast_rate, the rest takes the group path", lines)
+    set_param("dc_mcast_rate", 0)
+    time.sleep(1.2)
+    lines = send("wlan0", *STREAM)
+    check(len(lines) == 1 and group in lines[0], "dc_mcast_rate=0: other traffic on the group path", lines)
+    for protocol, *frame in [*ESSENTIAL, ("ARP in a VLAN", *VLAN_ARP)]:
+        lines = send("wlan0", *frame)
+        check(len(lines) == 1 and one in lines[0], f"dc_mcast_rate=0: {protocol} still copied", lines)
+    set_param("dc_mcast_rate", 100)
+    set_param("dc_mcast_to_ucast", 0)
+    lines = send("wlan0", *ARP)
+    check(len(lines) == 1 and group in lines[0], "dc_mcast_to_ucast=0: ARP on the group path", lines)
+    set_param("dc_mcast_to_ucast", 1)
+
+    cmd("prefetch")
+    lines = [line for line in log() if line.startswith("PREFETCH")]
+    check(lines == ["PREFETCH returned=0 cleared=0"],
+          "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
+
+print("=== a client changes network")
+lines = associate(2, IOT, VISITOR, "IoT", False)
+where[VISITOR] = sid_of(lines, VISITOR)
+check(where[VISITOR][0] == 2 and count(lines, r"^STA_REMOVE 0\.1 ") == 1, "removed from Guest, added to IoT", "\n".join(lines))
+check(VISITOR not in sh("iw dev wlan0-guest station dump")[1], "Guest forgot it")
+heard = receive(*where[VISITOR], VISITOR)
+check(heard == ["wlan0-iot"], "its frames now reach IoT", heard)
+if DC == "1":
+    log()
+    both = {f"sid{where[sta][1]}" for sta in (LAMP, VISITOR)}
+    lines = send("wlan0-iot", *ARP)
+    check(len(lines) == 2 and {line.split()[2] for line in lines} == both, "ARP copied to both clients of IoT", lines)
+    lines = send("wlan0-iot", *ARP, src=VISITOR)
+    check(len(lines) == 1 and f" sid{where[LAMP][1]} " in lines[0], "a client's own broadcast does not come back to it", lines)
+
+print("=== firmware crash")
+cmd("crash")
+time.sleep(3)
+lines = log()
+check(all(count(lines, rf"^ADD_VAP 0\.{v} ") == 1 and count(lines, rf"^SET_BSS 0\.{v}$") == 1 for v in range(3))
+      and count(lines, "^PRE_ACTIVATE 0") == 1 and count(lines, "^SET_CHAN 0 ") == 1, "the three SSIDs come back", "\n".join(lines))
+lines = join(0, HOME, LAPTOP, "Home", "home-password")
+where[LAPTOP] = sid_of(lines, LAPTOP)
+heard = receive(*where[LAPTOP], LAPTOP) if where[LAPTOP][0] is not None else None
+check(heard == ["wlan0"], "a client reconnects and its frames arrive", (heard, lines))
+
+if DC == "1":
+    cmd("port")
+    lines = [line for line in log() if line.startswith("PORT")]
+    check(lines == ["PORT resets=1 open=1 on=1 ring=1 irq=0x0 umt=1"],
+          "the switch port and its DMA channel are on again after the crash", lines)
+
+print("=== channel switch, removal of one SSID, stop")
+rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")
+time.sleep(1)
+lines = log()
+check(count(lines, "^SET_CHAN 0 ") == 1 and "channel 11" in sh("iw dev wlan0-guest info")[1], "one switch moves the radio and every SSID", (out, lines, open("/tmp/hostapd.log").read()[-700:]))
+check(sh("iw dev wlan0-guest del")[0] == 0, "Guest interface deleted while its AP runs")
+lines = log()
+check(count(lines, r"^REMOVE_VAP 0\.1") == 1 and not count(lines, "ENABLE_RADIO|REMOVE_VAP 0.[02]"), "only the Guest VAP is removed", "\n".join(lines))
+heard = receive(*where[LAPTOP], LAPTOP)
+check(heard == ["wlan0"], "Home still works", heard)
+hostapd.terminate()
+hostapd.wait(10)
+time.sleep(1)
+lines = log()
+check(count(lines, "^REMOVE_VAP 0.[02]") == 2 and count(lines, "^ENABLE_RADIO 0 0$") == 1 and lines.index("ENABLE_RADIO 0 0") > max(
+    i for i, line in enumerate(lines) if line.startswith("REMOVE_VAP")), "the radio goes off after the last SSID", "\n".join(lines))
+
+print("=== order of the requests of a VAP")
+
+
+def knob(name, value):
+    with open(DBG + name, "w") as fh:
+        fh.write(str(value))
+
+
+def violations():
+    return int(open(DBG + "errors").read())
+
+
+def start_hostapd(text, wait=3):
+    with open("/tmp/order.conf", "w") as fh:
+        fh.write(text)
+    proc = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/order.log", "/tmp/order.conf"])
+    time.sleep(wait)
+    return proc
+
+
+def stop(proc):
+    if proc.poll() is None:
+        proc.terminate()
+    proc.wait(10)
+    time.sleep(1)
+
+
+HEAD = f"interface=wlan0\ndriver=nl80211\nctrl_interface=/run/hostapd\ncountry_code=FR\nhw_mode=g\nchannel=6\nieee80211n=1\nssid=Home\nbssid={HOME}\n"
+OTHERS = f"bss=wlan0-guest\nssid=Guest\nbssid={GUEST}\nbss=wlan0-iot\nssid=IoT\nbssid={IOT}\n"
+log()
+before = violations()
+for _ in range(3):
+    stop(start_hostapd(HEAD))
+lines = log()
+check(count(lines, r"^REMOVE_VAP 0\.0") == 3 and violations() == before, "a band goes down and up three times", "\n".join(lines))
+if GEN6B == "1":
+    check(count(lines, r"^ADD_VAP 0\.7 ") == count(lines, r"^REMOVE_VAP 0\.7") == 3 and not count(lines, r"^(STOP_VAP|SET_BSS|BEACON) 0\.7"),
+          "the hidden VAP comes and goes with the band, never started", "\n".join(lines))
+
+before = violations()
+# Not "iw scan": it listens for the end of the scan after it has started it, and waits for ever if a busy computer makes it miss it
+with open("/tmp/events", "w") as fh:
+    events = subprocess.Popen(["iw", "event"], stdout=fh)
+time.sleep(2)
+rc, out = sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan trigger freq 2412")
+deadline = time.time() + 30
+while time.time() < deadline and "scan finished" not in open("/tmp/events").read():
+    time.sleep(0.1)
+events.terminate()
+check(rc == 0 and "scan finished" in open("/tmp/events").read(), "a scan says when it ends", (rc, out, open("/tmp/events").read()))
+sh("iw dev probe del")
+lines = log()
+check(count(lines, "^ADD_VAP 0.[1-6] ") == 1 and count(lines, "^REMOVE_VAP 0.[1-6]") == 1 and violations() == before,
+      "an interface that only scanned is removed", (rc, out, lines))
+
+before = violations()
+knob("fail_wmm", 1)
+proc = start_hostapd(HEAD)
+stop(proc)
+stop(start_hostapd(HEAD))
+lines = log()
+check(count(lines, r"^SET_BSS 0\.0$") == 2 and violations() == before, "an AP whose start failed starts again", "\n".join(lines))
+
+before = violations()
+proc = start_hostapd(HEAD + OTHERS)
+log()
+knob("answer_ms", 400)
+cmd("crash")
+deadline = time.time() + 60
+# not from log(): it waits for the end of the recovery
+while time.time() < deadline and "AP wlan0 restored" not in sh("dmesg | sed -n '/RECOVERY STARTING/h;//!H;${x;p}'")[1]:
+    time.sleep(0.05)
+sh("iw dev wlan0-iot del")
+during = "RECOVERY COMPLETED" not in sh("dmesg | sed -n '/RECOVERY STARTING/h;//!H;${x;p}'")[1]
+knob("answer_ms", 0)
+time.sleep(2)
+seen = log()
+check(during, "the SSID left during the recovery")
+check(count(seen, r"^SET_BSS 0\.0$") == 1 and count(seen, r"^SET_BSS 0\.1$") == 1 and violations() == before,
+      "an SSID leaves while the others come back after a crash", "\n".join(seen))
+stop(proc)
+check(violations() == before, "and the band stops cleanly", "\n".join(log()))
+
+print("=== module removal with interfaces left")
+ears = None
+sh(f"iw phy {phy} interface add left type __ap && ip link set left up")
+errors = open(DBG + "errors").read().strip()
+rc, out = sh("rmmod wave600_mock")
+check(rc == 0 and "wlan" not in sh("ip link show")[1] and "left" not in sh("ip link show")[1], "module removed", out)
+dmesg = sh("dmesg")[1]
+check(errors == "0", f"the fake firmware saw no rule violation ({errors})", "\n".join(re.findall("VIOLATION.*", dmesg)))
+bugs = [line for line in dmesg.splitlines() if re.search(r"BUG:|WARNING:|KASAN:|INFO: |Call Trace|Oops|ODEBUG", line)]
+check(not bugs, "no kernel complaint (KASAN, lockdep, sleeping in atomic)", dmesg[max(0, dmesg.find(bugs[0]) - 300):][:800] if bugs else "")
+for _ in range(2):
+    sh("echo scan > /sys/kernel/debug/kmemleak")
+    time.sleep(5)
+leaks = open("/sys/kernel/debug/kmemleak").read() if os.path.exists("/sys/kernel/debug/kmemleak") else ""
+check("wave600" not in leaks, "no memory leak", leaks)
+print("SCENARIO " + ("FAILED: " + " | ".join(failures) if failures else "PASSED") + f" (gen6b={GEN6B} dc={DC})")

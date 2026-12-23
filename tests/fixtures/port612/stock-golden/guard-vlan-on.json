@@ -1,0 +1,1 @@
+{"guard_armed":true,"ok":true,"vlan":{"enabled":false,"lan0_trunkflag":false,"lan0_vlanid":1,"lan1_trunkflag":false,"lan1_vlanid":1,"mgr_vlan":1,"pvid":1,"trunk_port":"lan0","vlanlist":""}}

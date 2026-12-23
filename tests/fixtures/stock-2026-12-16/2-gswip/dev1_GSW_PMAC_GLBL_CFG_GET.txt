@@ -1,0 +1,21 @@
+$ switch_cli dev=1 GSW_PMAC_GLBL_CFG_GET
+GSW_PMAC_GLBL_CFG_GET
+nPmacId								 = 0
+bAPadEna							= 0
+bPadEna								 = 0
+bVPadEna 							 = 0
+bSVPadEna							 = 0
+bRxFCSDis							 = 0
+bTxFCSDis							 = 1
+bIPTransChkRegDis					 = 0
+bIPTransChkVerDis					 = 0
+bJumboEna							 = 0
+nMaxJumboLen 						 = 2296
+nJumboThreshLen						 = 0
+bLongFrmChkDis						 = 1
+eShortFrmChkType 					 = 0
+bProcFlagsEgCfgEna					 = 0
+eProcFlagsEgCfg						 = 4199940
+nBslThreshold[0]					 = 0
+nBslThreshold[1]					 = 1998715580
+nBslThreshold[2]					 = 236

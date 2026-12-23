@@ -34,7 +34,10 @@ KNOWN_SIZES = {
     10962746: "V1.0.0.8(1975)",
 }
 ROOTFS_PART_SIZE = 12 * 1024 * 1024   # mtdparts: 12m(rootfs)
-MIN_OVERLAY_MARGIN = 1024 * 1024      # reserve >= 1 MiB for JFFS2 rootfs_data (/overlay)
+# The stock kernel's mtdsplit places rootfs_data at a FIXED rootfs+0xA00000 (absolute 0xD00000), size 3 MiB,
+# independent of the SquashFS length (docs/FLASH_LAYOUT_AND_UBOOT_NOTES.md section 5.1).
+# Hard SquashFS ceiling is therefore 10 MiB: anything larger would be overwritten by /overlay.
+MIN_OVERLAY_MARGIN = 2 * 1024 * 1024  # 12 MiB - 2 MiB = 0xA00000 hard SquashFS ceiling
 
 # External Tenda CRC: reflected CRC32 with custom polynomial 0xebb480e0, init/xorout 0xFFFFFFFF.
 # Reverse-engineered from usr/lib/libapcommon.so (upgrade_crc), called by httpd
@@ -212,8 +215,8 @@ def main():
                 f"(rootfs MTD={ROOTFS_PART_SIZE} B, overlay margin={MIN_OVERLAY_MARGIN} B)")
         pad = 0
         nb_final = nb
-        overlay_free = ROOTFS_PART_SIZE - len(nb_final)
-        ok(f"fits in 12 MiB rootfs MTD (free margin for overlay/rootfs_data: {overlay_free/1048576:.2f} MiB)")
+        sqsh_headroom = max_sqsh - len(nb_final)
+        ok(f"fits under 10 MiB SquashFS ceiling (headroom before fixed rootfs_data @0xD00000: {sqsh_headroom/1048576:.2f} MiB; /overlay stays 3 MiB)")
 
     # --- Reassembly: kernel UNCHANGED, external sizes and CRCs updated ---
     out = bytearray(outer_hdr + kernel + nb_final)

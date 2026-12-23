@@ -1,0 +1,67 @@
+$ hostapd -v 2>&1; hostapd_cli -v 2>&1; cat /etc/wave_components.ver 2>/dev/null; ls -l /opt/intel/wave /lib/firmware /lib/netifd/wireless 2>/dev/null; ls -l /var/run/hostapd* ; dwpal_cli -v 2>&1 | head -5
+hostapd v2.9
+User space daemon for IEEE 802.11 AP management,
+IEEE 802.1X/WPA/WPA2/EAP/RADIUS Authenticator
+Copyright (c) 2002-2019, Jouni Malinen <j@w1.fi> and contributors
+hostapd_cli v2.9
+Copyright (c) 2004-2019, Jouni Malinen <j@w1.fi> and contributors
+wave_release_minor="WLAN6.1.1.72_CAE.3"
+wave_mac_ver="FW_WLAN6.1.1.72_CAE_20200903_093429"
+wave_psd_ver="2019-06-19_13-32-03_REV_0af2095db18c"
+wave_regulatory_ver="2018.04.17_WAVE15-db"
+wave_tx_sender_ver="genrisc_tx_sender_wlan6.1.1.72_cae_20200831_155451"
+wave_host_interface_ver="genrisc_host_interface_wlan6.1.1.72_cae_20200831_155513"
+wave_rx_handler_ver="genrisc_rx_handler_wlan6.1.1.72_cae_20200831_155432"
+wave500B_progmodel_ver="4201"
+wave600_progmodel_ver="1907181351"
+wave600B_progmodel_ver="2008271808"
+wave600D2_progmodel_ver="1903061018"
+wave_sw_atom_tag="7.2.4.0.152-20200512-4656381"
+/lib/firmware:
+-rw-rw-r--    1 root     root         22222 Jul  9  2024 LICENSE
+-rwxrwxr-x    1 root     root        108828 Jul  9  2024 PSD.bin
+-rwxrwxr-x    1 root     root         16000 Jul  9  2024 ProgModel_gen6b_Ant_Rx.bin
+-rwxrwxr-x    1 root     root          8000 Jul  9  2024 ProgModel_gen6b_Ant_Tx.bin
+-rwxrwxr-x    1 root     root         56000 Jul  9  2024 ProgModel_gen6b_Common.bin
+-rwxrwxr-x    1 root     root       1572864 Jul  9  2024 ap_ram_gen6b_wrx_600b_real_phy.bin
+lrwxrwxrwx    1 root     root            34 Jul 10  2024 cal_wlan0.bin -> ../../tmp/wlanconfig/cal_wlan0.bin
+-rw-r--r--    1 root     root          1024 Jul  9  2024 cal_wlan0.bin.bk
+lrwxrwxrwx    1 root     root            34 Jul 10  2024 cal_wlan2.bin -> ../../tmp/wlanconfig/cal_wlan2.bin
+-rwxrwxr-x    1 root     root        279942 Jul  9  2024 fw_scd_file.scd
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b.bin
+-rwxrwxr-x    1 root     root          1745 Jul  9  2024 host_interface_gen6b.scd
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode0.bin
+-rwxrwxr-x    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode1.bin
+-rw-rw-r--    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode2.bin
+-rw-rw-r--    1 root     root         12288 Jul  9  2024 host_interface_gen6b_dc_mode3.bin
+-rw-r--r--    1 root     root         65536 Jul  9  2024 ltq_fw_PHY11G_IP_xRx5xx_A21.bin
+-rwxr-xr-x    1 root     root        167508 Jul  9  2024 mpe_fw_be.img
+-rwxrwxr-x    1 root     root          5256 Jul  9  2024 regulatory.bin
+-rwxrwxr-x    1 root     root          3260 Jul  9  2024 regulatory.db
+-rwxrwxr-x    1 root     root          1182 Jul  9  2024 regulatory.db.p7s
+-rwxrwxr-x    1 root     root         16384 Jul  9  2024 rx_handler_gen6b.bin
+-rwxrwxr-x    1 root     root          2393 Jul  9  2024 rx_handler_gen6b.scd
+-rw-rw-r--    1 root     root            32 Jul  9  2024 shared_header_checksum.txt
+-rwxrwxr-x    1 root     root         62464 Jul  9  2024 tx_sender_gen6b.bin
+-rwxrwxr-x    1 root     root          7284 Jul  9  2024 tx_sender_gen6b.scd
+
+/lib/netifd/wireless:
+-rwxrwxrwx    1 root     root         43949 Jul  9  2024 mac80211.sh
+
+/opt/intel/wave:
+drwxr-xr-x    2 root     root             3 Jul  9  2024 conf
+drwxr-xr-x   10 root     root           131 Jul 10  2024 db
+drwxr-xr-x    2 root     root           606 Jul 10  2024 images
+drwxr-xr-x    2 root     root           113 Jul 10  2024 scripts
+-rw-r--r--    1 root     root           108 Dec 31  1999 /var/run/hostapd-phy0-atf.conf
+-rw-r--r--    1 root     root          1478 Dec 31  1999 /var/run/hostapd-phy0.conf
+-rw-r--r--    1 root     root           108 Dec 31  1999 /var/run/hostapd-phy1-atf.conf
+-rw-r--r--    1 root     root          1573 Dec 31  1999 /var/run/hostapd-phy1.conf
+
+/var/run/hostapd:
+srw-rw----    1 root     root             0 Dec 31  1999 wlan0
+srw-rw----    1 root     root             0 Dec 31  1999 wlan0.1
+srw-rw----    1 root     root             0 Dec 31  1999 wlan2
+srw-rw----    1 root     root             0 Dec 31  1999 wlan2.1
+dwpal_cli: option requires an argument: v
+ Need atleaset 2 arguments ie interfacename and command

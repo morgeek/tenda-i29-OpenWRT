@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0969da">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <script src="theme-init.js"></script>
-  <title>Morgeek's i29 Pro — Tenda i29 V1.0 GRX350 AX3000 Console</title>
+  <title>i29 Pro — Tenda i29 V1.0</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
@@ -18,7 +18,7 @@
       <div class="login-top">
         <div class="brand-mark">
           <span class="badge badge-ok">AX3000</span>
-          <span class="muted">Tenda i29 V1.0 • Intel GRX350 • OpenWrt Pro</span>
+          <span class="muted">Tenda i29 V1.0 • Intel GRX350 • i29 Pro, based on OpenWrt</span>
         </div>
         <select id="login-lang" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
           <option value="en">EN</option>
@@ -27,8 +27,8 @@
           <option value="es">ES</option>
         </select>
       </div>
-      <h1 id="login-title" data-i18n="login_title">Morgeek's i29 Pro</h1>
-      <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 (xrx500 / WAV600) — Direct /ubus hardware console.</p>
+      <h1 id="login-title" data-i18n="login_title">i29 Pro</h1>
+      <p class="muted" data-i18n="login_sub">Tenda i29 V1.0 — administration console.</p>
       <div id="login-error" class="alert alert-bad" role="alert" hidden></div>
       <label class="field">
         <span data-i18n="username">Username</span>
@@ -44,8 +44,8 @@
       </label>
       <button id="login-btn" type="submit" class="btn btn-primary btn-block" data-i18n="sign_in">Sign In</button>
       <div class="login-foot">
-        <a href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
-        <span aria-hidden="true">•</span>
+        <a data-cap="luci" href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
+        <span data-cap="luci" aria-hidden="true">•</span>
         <a href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics">Prometheus Metrics</a>
       </div>
     </form>
@@ -56,7 +56,7 @@
     <aside id="sidebar" class="sidebar">
       <div class="side-head">
         <div>
-          <div class="side-title">Morgeek's i29 Pro</div>
+          <div class="side-title">i29 Pro</div>
           <div class="side-sub">Tenda i29 V1.0 • GRX350 AX3000</div>
         </div>
         <button id="drawer-close-btn" type="button" class="btn btn-sm drawer-close" aria-label="Close navigation menu" data-i18n-aria="aria_menu_close">✕</button>
@@ -77,10 +77,11 @@
         <div class="nav-grp" data-i18n="nav_grp_system">System</div>
         <button type="button" class="nav-btn" data-tab="system"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M9.5 1.5l.6 1.5c.4.2.8.4 1.2.7l1.5-.5 1.1 1.9-1.1 1c.1.4.1.9 0 1.4l1.1 1-1.1 1.9-1.5-.5c-.4.3-.8.5-1.2.7l-.6 1.5H6.5l-.6-1.5c-.4-.2-.8-.4-1.2-.7l-1.5.5-1.1-1.9 1.1-1c-.1-.4-.1-.9 0-1.4l-1.1-1 1.1-1.9 1.5.5c.4-.3.8-.5 1.2-.7l.6-1.5h3zM8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg><span data-i18n="tab_system">System &amp; Startup</span></button>
         <button type="button" class="nav-btn" data-tab="security"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1a3.5 3.5 0 00-3.5 3.5V6H3v8.5h10V6h-1.5V4.5A3.5 3.5 0 008 1zm-2 5V4.5a2 2 0 114 0V6H6z"/></svg><span data-i18n="tab_security">Admin &amp; Security</span></button>
+        <button type="button" class="nav-btn" data-tab="homeassistant"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1.2l6.6 5.6V14.6a.4.4 0 01-.4.4h-4V11a2.2 2.2 0 00-4.4 0v4h-4a.4.4 0 01-.4-.4V6.8L8 1.2z"/></svg><span data-i18n="tab_homeassistant">Home Assistant</span></button>
       </nav>
       <div class="side-foot">
         <button id="wizard-open-btn" type="button" class="side-link side-btn" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
-        <a class="side-link" href="/cgi-bin/luci/" data-i18n="classic_luci">Classic LuCI</a>
+        <a data-cap="luci" class="side-link" href="/cgi-bin/luci/" data-i18n="classic_luci">Classic LuCI</a>
         <a class="side-link" href="/cgi-bin/metrics" target="_blank" rel="noopener" data-i18n="prom_metrics_short">Prometheus /metrics</a>
         <a class="side-link" href="/cgi-bin/status.json" target="_blank" rel="noopener" data-i18n="json_api_short">JSON /status.json</a>
       </div>
@@ -95,17 +96,18 @@
           <button id="more-actions-btn" type="button" class="btn btn-sm more-actions-btn" aria-label="More actions" aria-expanded="false" aria-controls="top-actions" data-i18n-aria="aria_more_actions">⋯</button>
         </div>
         <div id="top-actions" class="top-actions">
-          <button id="cmdk-btn" type="button" class="btn btn-sm" title="Cmd/Ctrl+K">⌘K</button>
-          <button id="alerts-btn" type="button" class="btn btn-sm" data-i18n="alerts_btn">Alerts</button>
-          <button id="kiosk-btn" type="button" class="btn btn-sm" data-i18n="kiosk_btn">Kiosk</button>
-          <select id="lang-select" class="btn btn-sm lang-select" aria-label="Language" data-i18n-aria="lang_aria">
+          <button id="cmdk-btn" type="button" class="btn btn-sm btn-ghost" title="Cmd/Ctrl+K">⌘K</button>
+          <button id="alerts-btn" type="button" class="btn btn-sm btn-ghost" data-i18n="alerts_btn">Alerts</button>
+          <button id="kiosk-btn" type="button" class="btn btn-sm btn-ghost" data-i18n="kiosk_btn">Kiosk</button>
+          <select id="lang-select" class="btn btn-sm btn-ghost lang-select" aria-label="Language" data-i18n-aria="lang_aria">
             <option value="en">EN</option>
             <option value="fr">FR</option>
             <option value="de">DE</option>
             <option value="es">ES</option>
           </select>
-          <button id="poll-btn" type="button" class="btn btn-sm" data-i18n="pause">Pause</button>
-          <button id="theme-btn" type="button" class="btn btn-sm" aria-label="Toggle color theme" data-i18n="theme_btn" data-i18n-aria="aria_theme">Theme</button>
+          <button id="poll-btn" type="button" class="btn btn-sm btn-ghost" data-i18n="pause">Pause</button>
+          <button id="theme-btn" type="button" class="btn btn-sm btn-ghost" aria-label="Toggle color theme" data-i18n="theme_btn" data-i18n-aria="aria_theme">Theme</button>
+          <span class="top-sep" aria-hidden="true"></span>
           <button id="logout-btn" type="button" class="btn btn-sm" data-i18n="sign_out">Sign Out</button>
         </div>
       </header>
@@ -139,8 +141,9 @@
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ram">RAM Available</div><div id="kpi-ram" class="kpi-val">—</div><div class="bar"><i id="bar-ram"></i></div><div id="kpi-ram-sub" class="kpi-sub">—</div></article>
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ov">Overlay Free</div><div id="kpi-ov" class="kpi-val">—</div><div class="bar"><i id="bar-ov"></i></div><div id="kpi-ov-sub" class="kpi-sub">—</div></article>
             <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_sta">Wi-Fi Clients</div><div id="kpi-sta" class="kpi-val">—</div><div id="kpi-sta-sub" class="kpi-sub">—</div></article>
-            <article class="card kpi"><div class="kpi-lbl" data-i18n="kpi_ppa">Intel PPA Offload</div><div id="kpi-ppa" class="kpi-val">—</div><div id="kpi-ppa-sub" class="kpi-sub">—</div></article>
+            <article class="card kpi" data-cap="ppa"><div class="kpi-lbl" data-i18n="kpi_ppa">Intel PPA Offload</div><div id="kpi-ppa" class="kpi-val">—</div><div id="kpi-ppa-sub" class="kpi-sub">—</div></article>
           </div>
+          <article class="card link-card"><div class="kpi-lbl" data-i18n="kpi_link">RJ45 Cable Link</div><div id="kpi-link" class="row-gap">—</div><div id="kpi-link-sub" class="kpi-sub">—</div><div id="kpi-link-flaps" class="kpi-sub"></div></article>
           <div class="card hist-bar">
             <span class="kpi-lbl" data-i18n="hist_window">Telemetry History Window</span>
             <div class="row-gap" role="group" aria-label="History range" data-i18n-aria="aria_hist_range">
@@ -161,6 +164,7 @@
                 <svg id="chart-tp" class="spark" viewBox="0 0 420 120" preserveAspectRatio="none" aria-label="Throughput history chart" data-i18n-aria="chart_tp"></svg>
                 <div id="tip-tp" class="spark-tip" hidden></div>
               </div>
+              <div id="axis-tp" class="spark-axis" aria-hidden="true"></div>
             </article>
             <article class="card">
               <div class="card-head"><h2 data-i18n="chart_tc">Thermal (°C) &amp; CPU (%)</h2><div id="leg-tc" class="legend"></div></div>
@@ -169,6 +173,7 @@
                 <svg id="chart-tc" class="spark" viewBox="0 0 420 120" preserveAspectRatio="none" aria-label="Temperature and CPU history chart" data-i18n-aria="chart_tc"></svg>
                 <div id="tip-tc" class="spark-tip" hidden></div>
               </div>
+              <div id="axis-tc" class="spark-axis" aria-hidden="true"></div>
             </article>
           </div>
           <article class="card">
@@ -178,6 +183,7 @@
               <svg id="chart-ping" class="spark" viewBox="0 0 840 120" preserveAspectRatio="none" aria-label="Mini-SmokePing latency history chart" data-i18n-aria="chart_ping"></svg>
               <div id="tip-ping" class="spark-tip" hidden></div>
             </div>
+            <div id="axis-ping" class="spark-axis" aria-hidden="true"></div>
           </article>
           <article id="topo-card" class="card">
             <div class="card-head">
@@ -195,8 +201,9 @@
               <div class="led-row">
                 <span><span data-i18n="front_led">Front LED:</span> <strong id="led-state">—</strong></span>
                 <div class="row-gap">
-                  <button id="led-on-btn" type="button" class="btn btn-sm btn-primary" data-i18n="led_on_btn">LED On</button>
+                  <button id="led-on-btn" type="button" class="btn btn-sm" data-i18n="led_on_btn">LED On</button>
                   <button id="led-off-btn" type="button" class="btn btn-sm" data-i18n="led_off_btn">Stealth Off</button>
+                  <button id="led-find-btn" type="button" class="btn btn-sm" data-i18n="led_find_btn">Find Me</button>
                 </div>
               </div>
               <form id="led-sched-form" class="led-row">
@@ -231,7 +238,7 @@
             </article>
             <article id="live-events-card" class="card table-card">
               <div class="card-head">
-                <h2 data-i18n="live_ev_title">Live Network Activity Feed (C)</h2>
+                <h2 data-i18n="live_ev_title">Live Network Activity Feed</h2>
               </div>
               <div tabindex="0" role="region" aria-labelledby="live-ev-cap" class="table-wrapper">
                 <table>
@@ -255,13 +262,13 @@
             </div>
             <button id="cli-weak-btn" type="button" class="btn btn-sm" data-i18n="filter_weak_rf">Weak RF (&lt;55)</button>
             <span id="cli-count" class="muted">0 / 0</span>
-            <button id="wt-open-btn" type="button" class="btn btn-sm btn-primary" data-i18n="walk_test_btn">Walk-Test</button>
+            <button id="wt-open-btn" type="button" class="btn btn-sm" data-i18n="walk_test_btn">Walk-Test</button>
             <button id="cli-export-btn" type="button" class="btn btn-sm" data-i18n="export_csv">Export CSV</button>
           </div>
           <div class="card toolbar" id="ids-bar">
             <span id="ids-status" class="muted">Mini-IDS: OFF</span>
             <div class="row-gap">
-              <button id="ids-approve-btn" type="button" class="btn btn-sm btn-primary" data-i18n="ids_approve_all">Approve All Known</button>
+              <button id="ids-approve-btn" type="button" class="btn btn-sm" data-i18n="ids_approve_all">Approve All Known</button>
               <button id="ids-clear-btn" type="button" class="btn btn-sm" data-i18n="ids_reset">Reset IDS</button>
             </div>
           </div>
@@ -293,7 +300,7 @@
           <article class="card table-card">
             <div class="card-head">
               <h2 data-i18n="roam_title">Roaming &amp; Steering Timeline</h2>
-              <button id="roam-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
+              <button id="roam-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
             </div>
             <div tabindex="0" role="region" aria-labelledby="roam-cap" class="table-wrapper">
               <table>
@@ -306,7 +313,7 @@
           <article id="he-audit-card" class="card table-card">
             <div class="card-head">
               <h2 data-i18n="he_title">Wi-Fi 6 / 160 MHz Client Capability Audit</h2>
-              <button id="he-audit-btn" type="button" class="btn btn-sm btn-primary" data-i18n="he_audit_btn">Audit Connected Clients</button>
+              <button id="he-audit-btn" type="button" class="btn btn-sm" data-i18n="he_audit_btn">Audit Connected Clients</button>
             </div>
             <p class="muted" data-i18n="he_desc">Probes live dwpald/hostapd STA capabilities (Wi-Fi 6 HE/AX vs 11ac/11n, NSS spatial streams, 80/160 MHz support, and 802.11k/v readiness).</p>
             <div id="he-audit-summary" class="badges-wrap mb-10"></div>
@@ -314,7 +321,7 @@
             <div tabindex="0" role="region" aria-labelledby="he-cap" class="table-wrapper">
               <table>
                 <caption id="he-cap" class="sr-only" data-i18n="he_title">Wi-Fi 6 capability audit</caption>
-                <thead><tr><th data-i18n="th_client">Client</th><th data-i18n="th_band">Band</th><th data-i18n="cd_hw_phy">PHY</th><th>NSS / CBW</th><th data-i18n="cd_hw_160">160 MHz HE</th><th data-i18n="cd_hw_auth">Auth / Rate</th></tr></thead>
+                <thead><tr><th data-i18n="th_client">Client</th><th data-i18n="th_band">Band</th><th data-i18n="cd_hw_phy">PHY</th><th>NSS / CBW</th><th data-cap="he160" data-i18n="cd_hw_160">160 MHz HE</th><th data-i18n="cd_hw_auth">Auth / Rate</th></tr></thead>
                 <tbody id="he-audit-tbody"></tbody>
               </table>
             </div>
@@ -328,7 +335,7 @@
               <h2><span data-i18n="proc_running">Running Processes</span> (<span id="proc-total">0</span>)</h2>
               <div class="row-gap">
                 <input id="proc-filter" type="search" class="search-in" placeholder="Filter command or PID..." data-i18n-placeholder="proc_filter_ph" aria-label="Filter processes" data-i18n-aria="proc_filter_ph">
-                <button id="proc-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
+                <button id="proc-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
               </div>
             </div>
             <div tabindex="0" role="region" aria-labelledby="proc-cap" class="table-wrapper">
@@ -353,8 +360,8 @@
                   <option value="100">100</option>
                   <option value="200">200</option>
                 </select>
-                <label class="check-lbl"><input id="log-hide-dbg" type="checkbox" checked> <span data-i18n="log_hide_dbg">Hide steer DBG spam</span></label>
-                <button id="log-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
+                <label class="check-lbl" data-cap="ppa"><input id="log-hide-dbg" type="checkbox" checked> <span data-i18n="log_hide_dbg">Hide steer DBG spam</span></label>
+                <button id="log-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
                 <button id="log-copy-btn" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
               </div>
             </div>
@@ -366,7 +373,7 @@
         <section id="tab-routes" aria-label="Routes and Connections" data-i18n-aria="tab_routes" hidden>
           <div class="card toolbar">
             <span class="muted" data-i18n="routes_sub">Live kernel routing table, ARP table &amp; active conntrack flows</span>
-            <button id="rt-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_tables">Refresh Tables</button>
+            <button id="rt-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh_tables">Refresh Tables</button>
           </div>
           <div class="grid-2">
             <article class="card table-card">
@@ -431,19 +438,20 @@
         <section id="tab-network" aria-label="Interfaces and DNS" data-i18n-aria="tab_network" hidden>
           <div class="card toolbar">
             <span class="muted" data-i18n="net_sub">Logical UCI interfaces, counters &amp; DNS/DHCP daemon status</span>
-            <button id="net-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_net">Refresh Network</button>
+            <button id="net-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh_net">Refresh Network</button>
           </div>
+          <div class="guard-note" data-i18n="guard_note_bar">Configuration changes below automatically arm a 60-second anti-lockout rollback guard.</div>
           <div id="ifaces-grid" class="grid-2"></div>
-          <article id="mode-card" class="card">
+          <article id="mode-card" class="card" data-cap="router_mode">
             <div class="card-head">
               <div>
                 <h2 data-i18n="dm_title">Operating Mode (AP Bridge / Wi-Fi Router)</h2>
-                <p class="muted dm-sub" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the single eth1 RJ45 port under 60s Anti-Lockout Guard.</p>
+                <p class="muted dm-sub" data-i18n="dm_desc">Switch between Bridge Access Point (recommended on upstream box) and NAT Wi-Fi Router on the LAN0 RJ45 port under 60s Anti-Lockout Guard.</p>
               </div>
               <button id="mode-wiz-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_btn">Setup Wizard &amp; Tour</button>
             </div>
             <div id="mode-badges" class="badges-wrap mb-10"></div>
-            <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Router mode dedicates the single eth1 RJ45 PoE port to WAN (DHCP/Static IP, no PPPoE). Wired LAN management on eth1 disconnects unless using distinct WAN/LAN VLANs on a managed switch; manage via Wi-Fi. 60s auto-rollback is active.</div>
+            <div id="dm-router-warn" class="banner banner-warn mode-warn" hidden data-i18n="dm_router_warn">Router mode dedicates the LAN0/PoE RJ45 port to WAN (DHCP/Static IP, no PPPoE). Wired LAN management on LAN0 disconnects unless using distinct WAN/LAN VLANs on a managed switch; manage via Wi-Fi. 60s auto-rollback is active.</div>
             <form id="mode-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="dm_mode_lbl">Device Mode</span>
                 <select id="dm-mode">
@@ -460,7 +468,7 @@
               </div>
               <div id="dm-router-fields" class="guest-grid col-full" hidden>
                 <label class="field"><span data-i18n="dm_wan_proto">WAN Protocol</span><select id="dm-wan-proto"><option value="dhcp" data-i18n="dm_wan_dhcp">DHCP Client (Auto)</option><option value="static" data-i18n="lan_static">Static IPv4</option></select></label>
-                <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged eth1)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
+                <label class="field"><span data-i18n="dm_wan_vlan">WAN VLAN ID (0 = untagged LAN0)</span><input id="dm-wan-vlan" type="number" min="0" max="4094" value="0"></label>
                 <label class="field"><span data-i18n="dm_lan_vlan">LAN VLAN ID (optional trunk)</span><input id="dm-lan-vlan" type="number" min="0" max="4094" value="0"></label>
                 <div id="dm-wan-static" class="guest-grid col-full" hidden>
                   <label class="field"><span data-i18n="dm_wan_ip">WAN IPv4</span><input id="dm-wan-ip" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.2"></label>
@@ -475,12 +483,12 @@
               </div>
               <p id="dm-topo-preview" class="muted mono topo-line"></p>
               <div class="row-gap">
-                <button id="dm-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+                <button id="dm-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
               </div>
             </form>
           </article>
           <article class="card">
-            <h2 data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
+            <h2 data-untried data-i18n="lan_cfg_title">LAN IP &amp; Gateway (br-lan)</h2>
             <p class="muted" data-i18n="lan_cfg_desc">Configure the access point LAN IPv4 address, netmask, gateway and upstream DNS under 60s Anti-Lockout Config Guard.</p>
             <form id="lan-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="lan_proto">Mode</span><select id="lan-proto"><option value="static" data-i18n="lan_static">Static IPv4</option><option value="dhcp" data-i18n="lan_dhcp">DHCP Client</option></select></label>
@@ -489,12 +497,12 @@
               <label class="field"><span data-i18n="lan_gw">Gateway</span><input id="lan-gw" type="text" maxlength="15" pattern="^(\d{1,3}\.){3}\d{1,3}$" placeholder="192.168.1.1"></label>
               <label class="field"><span data-i18n="lan_dns">DNS Servers</span><input id="lan-dns" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1"></label>
               <div class="row-gap">
-                <button id="lan-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+                <button id="lan-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
               </div>
             </form>
           </article>
           <article class="card">
-            <h2 data-i18n="ipv6_cfg_title">IPv6 Configuration (br-lan)</h2>
+            <h2 data-untried data-i18n="ipv6_cfg_title">IPv6 Configuration (br-lan)</h2>
             <p class="muted" data-i18n="ipv6_cfg_desc">Manage dual-stack IPv6 (SLAAC auto-configuration, static ULA/global CIDR, or disable IPv6 on br-lan) under 60s Anti-Lockout Guard.</p>
             <form id="ipv6-cfg-form" class="guest-grid">
               <label class="field"><span data-i18n="ipv6_mode_lbl">IPv6 Mode</span>
@@ -508,7 +516,7 @@
               <label class="field"><span data-i18n="ipv6_gw_lbl">IPv6 Gateway (optional)</span><input id="ipv6-gw" type="text" maxlength="45" placeholder="fe80::1"></label>
               <div class="row-gap">
                 <label class="check-lbl"><input id="ipv6-ra" type="checkbox" checked> <span data-i18n="ipv6_ra_lbl">Accept Router Advertisements (RA)</span></label>
-                <button id="ipv6-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+                <button id="ipv6-cfg-save" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
               </div>
             </form>
           </article>
@@ -517,7 +525,7 @@
             <div id="dns-badges" class="badges-wrap mb-10"></div>
             <form id="dns-form" class="diag-form">
               <input id="dns-in" type="text" maxlength="64" placeholder="192.168.1.1 1.1.1.1" aria-label="Upstream LAN IPv4 DNS servers" data-i18n-aria="aria_lan_dns" class="flex-1 min-w-200">
-              <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_lan_dns">Save LAN DNS (60s Guard)</button>
+              <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_lan_dns">Save LAN DNS</button>
             </form>
           </article>
           <article class="card table-card">
@@ -532,373 +540,453 @@
           </article>
           <article class="card table-card">
             <div class="card-head">
-              <h2 data-i18n="hw_gswip_title">Intel GSWIP Hardware Switch &amp; Silicon</h2>
+              <h2 data-i18n="hw_gswip_title">Hardware Switch Ports &amp; Encryption Engine</h2>
               <form id="storm-form" class="row-gap">
                 <label class="check-lbl"><input id="storm-bc" type="checkbox"> <span data-i18n="storm_bc">Broadcast Storm</span></label>
                 <label class="check-lbl"><input id="storm-mc" type="checkbox"> <span data-i18n="storm_mc">Multicast Storm</span></label>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply">Apply</button>
+                <button type="submit" class="btn btn-sm" data-i18n="apply">Apply</button>
               </form>
             </div>
             <div id="hw-gswip-badges" class="badges-wrap mb-10"></div>
             <div tabindex="0" role="region" aria-labelledby="gmac-cap" class="table-wrapper">
               <table>
-                <caption id="gmac-cap" class="sr-only" data-i18n="gswip_mac_cap">GSWIP Hardware MAC Table</caption>
+                <caption id="gmac-cap" class="sr-only" data-i18n="gswip_mac_cap">Hardware MAC table</caption>
                 <thead><tr><th>MAC</th><th data-i18n="th_port">Port</th><th data-i18n="th_ip">IP</th><th data-i18n="th_hostname">Hostname</th><th data-i18n="th_age">Age</th><th data-i18n="th_state">State</th></tr></thead>
                 <tbody id="gswip-mac-tbody"></tbody>
               </table>
             </div>
           </article>
+          <div class="grid-2">
+            <article class="card">
+              <h2 data-untried data-i18n="ext_port_title">LAN Port Speed</h2>
+              <p class="muted" data-i18n="ext_port_desc">Automatic suits every healthy cable. Limit a port only to work around a bad cable or an old device: the link drops for a few seconds.</p>
+              <div id="port-spd-badges" class="badges-wrap mb-10"></div>
+              <form id="port-spd-form" class="row-gap">
+                <select id="port-spd-if" aria-label="LAN port" data-i18n-aria="th_port"><option value="eth0_4">LAN1</option><option value="eth1">LAN0/PoE</option></select>
+                <select id="port-spd-mode" aria-label="Speed" data-i18n-aria="ext_port_title"><option value="auto" data-i18n="ext_port_auto">Automatic (recommended)</option><option value="1000f">1000 Full</option><option value="100f">100 Full</option><option value="100h">100 Half</option><option value="10f">10 Full</option><option value="10h">10 Half</option></select>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </form>
+            </article>
+            <article class="card" data-cap="qos">
+              <h2 data-i18n="ext_qos_title">Wi-Fi Rate Limit</h2>
+              <p class="muted" data-i18n="ext_qos_desc">Caps what the access point sends on the main network of one band, and shares it fairly between devices.</p>
+              <p id="qos-ppa-note" class="muted" data-i18n="ext_qos_ppa" hidden>Intel PPA hardware offload is active; offloaded flows bypass tc until measured.</p>
+              <div id="qos-badges" class="badges-wrap mb-10"></div>
+              <form id="qos-form" class="row-gap">
+                <select id="qos-if" aria-label="Network" data-i18n-aria="th_interface"><option value="wlan0.1">2.4 GHz</option><option value="wlan2.1">5 GHz</option><option value="br-lan" data-cap="qos_lan">br-lan</option></select>
+                <label class="inline-lbl"><span data-i18n="ext_qos_down">Rate Limit (kbps)</span><input id="qos-down" type="number" min="0" max="1000000" value="0"></label>
+                <label class="check-lbl"><input id="qos-en" type="checkbox"> <span data-i18n="ext_qos_en">Enable Rate Limit</span></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </form>
+            </article>
+          </div>
+          <div class="grid-2" data-cap="router_mode">
+            <article class="card">
+              <h2 data-i18n="ext_dhcp_title">DHCP Pool (Router Mode)</h2>
+              <form id="dhcp-pool-form" class="guest-grid">
+                <label class="field"><span data-i18n="ext_dhcp_start">Start IP Offset</span><input id="dhcp-start" type="number" min="1" max="253" value="100"></label>
+                <label class="field"><span data-i18n="ext_dhcp_limit">Pool Limit</span><input id="dhcp-limit" type="number" min="1" max="254" value="150"></label>
+                <label class="field"><span data-i18n="ext_dhcp_lease">Lease Time</span><input id="dhcp-lease" type="text" maxlength="8" value="12h"></label>
+                <div class="row-gap">
+                  <label class="check-lbl"><input id="dhcp-en" type="checkbox" checked> <span data-i18n="ext_dhcp_en">Enable DHCP Server</span></label>
+                  <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+                </div>
+              </form>
+            </article>
+            <article class="card">
+              <h2 data-i18n="ext_mac_title">WAN MAC Clone</h2>
+              <form id="wan-mac-form" class="row-gap">
+                <label class="field"><span data-i18n="ext_mac_label">Cloned MAC (blank = factory)</span><input id="wan-mac-in" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </form>
+            </article>
+          </div>
         </section>
 
         <!-- 6. WI-FI, VLAN & RF -->
         <section id="tab-wifi" aria-label="Wi-Fi, VLAN and RF" data-i18n-aria="tab_wifi" hidden>
-          <div id="radios-grid" class="grid-2"></div>
-          <article id="wav600-adv-card" class="card">
-            <div class="card-head">
-              <h2 data-i18n="wav_adv_title">WAV600 Hardware RF &amp; DFS Telemetry</h2>
-              <button id="wav-adv-refresh" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
-            </div>
-            <div id="wav600-adv-grid" class="grid-2"></div>
-          </article>
-          <article id="rf-diag-card" class="card">
-            <div class="card-head">
-              <h2 data-i18n="rf_diag_title">Guided Wi-Fi Troubleshooter</h2>
-              <button id="btn-rf-diag" type="button" class="btn btn-sm btn-primary" data-i18n="rf_diag_btn">Run Guided Analysis</button>
-            </div>
-            <p class="muted" data-i18n="rf_diag_desc">Synthesizes RF noise, channel load, real TX limit, client health, PPA offload and CPU clock into actionable fixes.</p>
-            <div id="rf-diag-list" class="alert-list" hidden></div>
-          </article>
-          <article class="card">
-            <h2 data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
-            <div id="vlan-summary" class="badges-wrap mb-10"></div>
-            <form id="qvlan-form" class="guest-grid">
-              <label class="check-lbl"><input id="qvlan-en" type="checkbox"> <span data-i18n="qvlan_en_lbl">Enable 802.1Q QVLAN Engine</span></label>
-              <label class="field"><span data-i18n="qvlan_list_lbl">Allowed VLAN IDs (space-separated)</span><input id="qvlan-list" type="text" maxlength="128" placeholder="1 10 20"></label>
-              <label class="field"><span data-i18n="qvlan_mgr_lbl">Management VLAN ID</span><input id="qvlan-mgr" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_pvid_lbl">Trunk Untagged PVID</span><input id="qvlan-pvid" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_lan0_mode">eth1 (PoE Uplink / Port 15)</span>
-                <select id="qvlan-lan0-mode">
-                  <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
-                  <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
-                </select>
-              </label>
-              <label class="field"><span data-i18n="qvlan_lan0_vid">eth1 Access PVID</span><input id="qvlan-lan0-vid" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_lan1_mode">eth0_4 (Secondary LAN / Port 5)</span>
-                <select id="qvlan-lan1-mode">
-                  <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
-                  <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
-                </select>
-              </label>
-              <label class="field"><span data-i18n="qvlan_lan1_vid">eth0_4 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (radio1_0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (radio0_0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (radio1_1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
-              <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (radio0_1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
-              <div class="row-gap">
-                <button id="qvlan-save-btn" type="submit" class="btn btn-primary" data-i18n="qvlan_apply_btn">Apply QVLAN Matrix (60s Guard)</button>
-              </div>
-            </form>
-          </article>
-          <div class="card table-card">
-            <div tabindex="0" role="region" aria-labelledby="ssid-cap" class="table-wrapper">
-              <table>
-                <caption id="ssid-cap" class="sr-only">Configured SSID and VLAN slots</caption>
-                <thead><tr><th data-i18n="th_section">Section</th><th data-i18n="th_band">Band</th><th data-i18n="th_interface">Interface</th><th>SSID</th><th data-i18n="th_state">Status</th><th data-i18n="th_encryption">Encryption</th><th data-i18n="th_isolation">Isolation</th><th data-i18n="th_vlan_id">VLAN ID</th></tr></thead>
-                <tbody id="ssid-tbody"></tbody>
-              </table>
-            </div>
+          <div class="guard-note" data-i18n="guard_note_bar">Configuration changes below automatically arm a 60-second anti-lockout rollback guard.</div>
+          <div id="wifi-subtabs" class="subtabs" role="tablist" aria-label="Wi-Fi sections" data-i18n-aria="aria_wifi_subtabs">
+            <button id="wsub-tab-ssids" type="button" class="subtab" role="tab" aria-selected="true" aria-controls="wsub-panel-ssids" tabindex="0" data-subtab-group="wifi" data-i18n="wsub_ssids">Radios &amp; SSIDs</button>
+            <button id="wsub-tab-rf" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="wsub-panel-rf" tabindex="-1" data-subtab-group="wifi" data-i18n="wsub_rf">RF &amp; Steering</button>
+            <button id="wsub-tab-access" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="wsub-panel-access" tabindex="-1" data-subtab-group="wifi" data-i18n="wsub_access">VLAN, MAC &amp; Access</button>
+            <button id="wsub-tab-fleet" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="wsub-panel-fleet" tabindex="-1" data-subtab-group="wifi" data-i18n="wsub_fleet">Multi-AP Fleet</button>
           </div>
-          <div class="grid-2">
+
+          <div id="wsub-panel-ssids" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-ssids">
+            <div id="radios-grid" class="grid-2"></div>
+            <div class="card table-card">
+              <div tabindex="0" role="region" aria-labelledby="ssid-cap" class="table-wrapper">
+                <table>
+                  <caption id="ssid-cap" class="sr-only">Configured SSID and VLAN slots</caption>
+                  <thead><tr><th data-i18n="th_section">Section</th><th data-i18n="th_band">Band</th><th data-i18n="th_interface">Interface</th><th>SSID</th><th data-i18n="th_state">Status</th><th data-i18n="th_encryption">Encryption</th><th data-i18n="th_isolation">Isolation</th><th data-i18n="th_vlan_id">VLAN ID</th></tr></thead>
+                  <tbody id="ssid-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="grid-2">
+              <article class="card">
+                <h2 data-untried data-i18n="pssid_title">Primary Wi-Fi SSID (2.4 GHz / 5 GHz)</h2>
+                <p class="muted" data-i18n="pssid_desc">Edit primary SSID name, WPA2/WPA3 security, visibility and client limits. Leave passphrase blank to keep current password.</p>
+                <form id="primary-ssid-form" class="guest-grid">
+                  <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="pssid-band"><option value="5g">5 GHz (radio1_0)</option><option value="24g">2.4 GHz (radio0_0)</option></select></label>
+                  <label class="field"><span>SSID</span><input id="pssid-ssid" type="text" maxlength="32" required></label>
+                  <label class="field"><span data-i18n="th_encryption">Encryption</span>
+                    <select id="pssid-enc">
+                      <option value="psk2-aes">WPA2-PSK (AES)</option>
+                      <option value="psk3-mixed-aes">WPA2/WPA3-SAE Mixed</option>
+                      <option value="psk3-aes">WPA3-SAE Only</option>
+                      <option value="none" data-i18n="enc_open">Open (None)</option>
+                    </select>
+                  </label>
+                  <label class="field"><span data-i18n="pssid_key_lbl">New Passphrase (optional)</span>
+                    <div class="pwd-wrap">
+                      <input id="pssid-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Keep existing" data-i18n-placeholder="keep_existing">
+                      <button id="pssid-eye" type="button" class="btn btn-sm" aria-pressed="false" data-i18n="show_pw">Show</button>
+                    </div>
+                  </label>
+                  <label class="field"><span data-i18n="max_clients_lbl">Max Clients</span><input id="pssid-max" type="number" min="1" max="128" value="64"></label>
+                  <div class="row-gap">
+                    <label class="check-lbl"><input id="pssid-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                    <label class="check-lbl"><input id="pssid-hid" type="checkbox"> <span data-i18n="hidden_ssid">Hidden SSID</span></label>
+                    <label class="check-lbl"><input id="pssid-iso" type="checkbox"> <span data-i18n="client_iso">Client Isolation</span></label>
+                    <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                  </div>
+                </form>
+              </article>
+              <article class="card">
+                <h2 data-i18n="radio_cfg_title">Radio Settings</h2>
+                <p class="muted" data-i18n="radio_cfg_desc">Configure radio channel, channel width (VHT20/40/80/160), and regulatory country.</p>
+                <form id="radio-cfg-form" class="guest-grid">
+                  <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select></label>
+                  <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
+                  <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
+                  <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
+                  <details id="rcfg-tx-adv" class="adv-details col-full" data-cap="tx_scale">
+                    <summary data-i18n="rcfg_tx_adv_lbl">Advanced: Driver TX Scaling (%)</summary>
+                    <div class="field">
+                      <span id="rcfg-tx-lbl"><span data-i18n="txp_pct_lbl">TX Power</span>: <strong id="rcfg-txp-val" class="mono">100% (16 dBm)</strong></span>
+                      <input id="rcfg-txp" type="range" min="10" max="100" step="1" value="100" aria-labelledby="rcfg-tx-lbl">
+                      <div class="row-gap txp-presets">
+                        <button type="button" class="btn btn-sm txp-preset" data-pct="25">25%</button>
+                        <button type="button" class="btn btn-sm txp-preset" data-pct="50">50%</button>
+                        <button type="button" class="btn btn-sm txp-preset" data-pct="75">75%</button>
+                        <button type="button" class="btn btn-sm txp-preset" data-pct="100">100%</button>
+                      </div>
+                    </div>
+                  </details>
+                  <div class="row-gap">
+                    <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                    <button id="rcfg-csa-btn" type="button" class="btn" data-i18n="csa_btn">Switch Channel Without Dropping Wi-Fi</button>
+                  </div>
+                </form>
+              </article>
+            </div>
+            <article id="tx-limit-card" class="card">
+              <div class="card-head">
+                <h2 data-i18n="txlim_title">Transmit Power Limit (Instant, Zero-Drop)</h2>
+                <button id="btn-txlim-eu" type="button" class="btn btn-sm" data-i18n="txlim_eu_btn">EU / FR Legal Preset (20 / 23 dBm)</button>
+              </div>
+              <p class="muted" data-i18n="txlim_desc">Capping TX power at the radio driver takes effect instantly without dropping clients and survives reboots.</p>
+              <div id="txlim-badges" class="badges-wrap mb-10"></div>
+              <form id="txlim-form" class="guest-grid">
+                <label class="field"><span data-i18n="txlim_24_lbl">2.4 GHz Limit (dBm, EU &lt;= 20, 0 = auto)</span><input id="txlim-24" type="number" min="0" max="30" value="20"></label>
+                <label class="field"><span data-i18n="txlim_5_lbl">5 GHz Limit (dBm, EU &lt;= 23, 0 = auto)</span><input id="txlim-5" type="number" min="0" max="30" value="23"></label>
+                <div class="row-gap">
+                  <button id="btn-txlim-apply" type="submit" class="btn btn-primary" data-i18n="txlim_apply_btn">Apply Without Dropping Wi-Fi</button>
+                </div>
+              </form>
+            </article>
             <article class="card">
-              <h2 data-i18n="pssid_title">Primary Wi-Fi SSID (2.4 GHz / 5 GHz)</h2>
-              <p class="muted" data-i18n="pssid_desc">Edit primary SSID name, WPA2/WPA3 security, visibility and client limits under 60s Config Guard. Leave passphrase blank to keep current password.</p>
-              <form id="primary-ssid-form" class="guest-grid">
-                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="pssid-band"><option value="5g">5 GHz (radio1_0)</option><option value="24g">2.4 GHz (radio0_0)</option></select></label>
-                <label class="field"><span>SSID</span><input id="pssid-ssid" type="text" maxlength="32" required></label>
-                <label class="field"><span data-i18n="th_encryption">Encryption</span>
-                  <select id="pssid-enc">
-                    <option value="psk2-aes">WPA2-PSK (AES)</option>
-                    <option value="psk3-mixed-aes">WPA2/WPA3-SAE Mixed</option>
-                    <option value="psk3-aes">WPA3-SAE Only</option>
-                    <option value="none" data-i18n="enc_open">Open (None)</option>
+              <h2 data-untried data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
+              <p class="muted" data-i18n="guest_desc">Adds a second network on one band; the main networks are not modified. Without a VLAN, guests stay on your home network: client isolation only separates them from each other.</p>
+              <form id="guest-form" class="guest-grid">
+                <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
+                <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
+                <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
+                <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
+                <div class="row-gap">
+                  <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                  <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
+                  <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                  <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
+                </div>
+              </form>
+              <div id="guest-qr-box" class="qr-box" hidden>
+                <div id="guest-qr-svg" class="qr-svg"></div>
+                <div class="qr-meta">
+                  <strong id="guest-qr-ssid"></strong>
+                  <div id="guest-qr-txt" class="muted mono"></div>
+                  <div class="row-gap mt-8">
+                    <button id="guest-qr-copy" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
+                    <button id="guest-qr-hide" type="button" class="btn btn-sm" data-i18n="close">Close</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div id="wsub-panel-rf" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-rf" hidden>
+            <article id="wav600-adv-card" class="card">
+              <div class="card-head">
+                <h2 data-i18n="wav_adv_title">WAV600 Hardware RF &amp; DFS Telemetry</h2>
+                <button id="wav-adv-refresh" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+              </div>
+              <div id="wav600-adv-grid" class="grid-2"></div>
+            </article>
+            <article id="rf-diag-card" class="card">
+              <div class="card-head">
+                <h2 data-i18n="rf_diag_title">Guided Wi-Fi Troubleshooter</h2>
+                <button id="btn-rf-diag" type="button" class="btn btn-sm" data-i18n="rf_diag_btn">Run Guided Analysis</button>
+              </div>
+              <p class="muted" data-i18n="rf_diag_desc">Synthesizes RF noise, channel load, real TX limit, client health, PPA offload and CPU clock into actionable fixes.</p>
+              <div id="rf-diag-list" class="alert-list" hidden></div>
+            </article>
+            <article class="card">
+              <div class="card-head">
+                <h2 data-i18n="rf_title">On-Demand RF Channel Scan</h2>
+                <div class="row-gap">
+                  <button id="rf-24-btn" type="button" class="btn btn-sm" data-i18n="scan_24">Scan 2.4 GHz</button>
+                  <button id="rf-5-btn" type="button" class="btn btn-sm" data-i18n="scan_5">Scan 5 GHz</button>
+                </div>
+              </div>
+              <p class="muted" data-i18n="rf_desc">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
+              <div id="rf-evil-banner" class="banner banner-bad mb-10" role="alert" hidden></div>
+              <div id="rf-channels" class="badges-wrap mb-10"></div>
+              <div tabindex="0" role="region" aria-labelledby="rf-cap" class="table-wrapper">
+                <table>
+                  <caption id="rf-cap" class="sr-only">Neighbor Wi-Fi APs</caption>
+                  <thead><tr><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_freq">Freq (MHz)</th><th data-i18n="th_signal">Signal</th><th>BSSID</th></tr></thead>
+                  <tbody id="rf-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="card">
+              <h2 data-untried data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
+              <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on primary radios.</p>
+              <div id="wtune-badges" class="badges-wrap mb-10"></div>
+              <form id="wtune-form" class="guest-grid">
+                <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
+                  <select id="wtune-dtim" aria-label="DTIM period" data-i18n-aria="aria_dtim">
+                    <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
+                    <option value="2" data-i18n="dtim_2">2 (OpenWrt default)</option>
+                    <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
                   </select>
                 </label>
-                <label class="field"><span data-i18n="pssid_key_lbl">New Passphrase (optional)</span>
-                  <div class="pwd-wrap">
-                    <input id="pssid-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Keep existing" data-i18n-placeholder="keep_existing">
-                    <button id="pssid-eye" type="button" class="btn btn-sm" aria-pressed="false" data-i18n="show_pw">Show</button>
-                  </div>
-                </label>
-                <label class="field"><span data-i18n="max_clients_lbl">Max Clients</span><input id="pssid-max" type="number" min="1" max="128" value="64"></label>
+                <label class="field"><span data-i18n="wt_beacon">Beacon Interval (ms)</span><input id="wtune-beacon" type="number" min="40" max="1000" value="100"></label>
+                <label class="field" data-cap="rts"><span data-i18n="wt_rts">RTS Threshold</span><input id="wtune-rts" type="number" min="256" max="2347" value="2347"></label>
+                <label class="field" data-cap="frag"><span data-i18n="wt_frag">Fragmentation Threshold</span><input id="wtune-frag" type="number" min="256" max="2346" value="2346"></label>
+                <label class="field"><span data-i18n="wt_inact">Station Timeout (s)</span><input id="wtune-inact" type="number" min="60" max="3600" value="900"></label>
                 <div class="row-gap">
-                  <label class="check-lbl"><input id="pssid-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
-                  <label class="check-lbl"><input id="pssid-hid" type="checkbox"> <span data-i18n="hidden_ssid">Hidden SSID</span></label>
-                  <label class="check-lbl"><input id="pssid-iso" type="checkbox"> <span data-i18n="client_iso">Client Isolation</span></label>
-                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
+                  <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+                  <label class="check-lbl" data-cap="wmm_switch"><input id="wtune-wmm" type="checkbox" checked> <span data-i18n="wt_wmm">WMM QoS</span></label>
+                  <label class="check-lbl"><input id="wtune-uapsd" type="checkbox" checked> <span data-i18n="wt_uapsd">u-APSD</span></label>
+                  <label class="check-lbl"><input id="wtune-pre" type="checkbox" checked> <span data-i18n="wt_preamble">Short Preamble</span></label>
+                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
                 </div>
               </form>
             </article>
             <article class="card">
-              <h2 data-i18n="radio_cfg_title">Radio Settings (Channel, Width, TX Power)</h2>
-              <p class="muted" data-i18n="radio_cfg_desc">Configure radio channel, channel width (VHT20/40/80/160), transmit power and regulatory country under 60s Config Guard.</p>
-              <form id="radio-cfg-form" class="guest-grid">
-                <label class="field"><span data-i18n="th_band">Band</span><select id="rcfg-band"><option value="5g">5 GHz (radio1 / wlan2)</option><option value="24g">2.4 GHz (radio0 / wlan0)</option></select></label>
-                <label class="field"><span data-i18n="th_channel">Channel</span><select id="rcfg-ch"></select></label>
-                <label class="field"><span data-i18n="bw_lbl">Channel Width</span><select id="rcfg-ht"></select></label>
-                <div class="field col-full">
-                  <span id="rcfg-tx-lbl"><span data-i18n="txp_pct_lbl">TX Power</span>: <strong id="rcfg-txp-val" class="mono">100% (16 dBm)</strong></span>
-                  <input id="rcfg-txp" type="range" min="10" max="100" step="1" value="100" aria-labelledby="rcfg-tx-lbl">
-                  <div class="row-gap txp-presets">
-                    <button type="button" class="btn btn-sm txp-preset" data-pct="25">25%</button>
-                    <button type="button" class="btn btn-sm txp-preset" data-pct="50">50%</button>
-                    <button type="button" class="btn btn-sm txp-preset" data-pct="75">75%</button>
-                    <button type="button" class="btn btn-sm txp-preset" data-pct="100">100%</button>
-                  </div>
-                </div>
-                <label class="field"><span data-i18n="country_lbl">Country</span><input id="rcfg-country" type="text" maxlength="2" pattern="[A-Za-z]{2}" value="FR" class="upper"></label>
+              <h2 data-untried data-i18n="steer_title">Band Steering &amp; Roaming</h2>
+              <p class="muted" data-i18n="steer_desc">Tune 5 GHz / 2.4 GHz RSSI roaming thresholds on band steering.</p>
+              <div id="steer-badges" class="badges-wrap mb-10"></div>
+              <form id="steer-form" class="guest-grid">
+                <label class="field"><span data-i18n="steer_l5">5 GHz Threshold (dBm)</span><input id="steer-l5" type="number" min="-95" max="-50" value="-75"></label>
+                <label class="field"><span data-i18n="steer_l2">2.4 GHz Threshold (dBm)</span><input id="steer-l2" type="number" min="-95" max="-50" value="-67"></label>
+                <label class="field"><span data-i18n="steer_delta">RSSI Delta (dB)</span><input id="steer-delta" type="number" min="2" max="20" value="7"></label>
                 <div class="row-gap">
-                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
-                  <button id="rcfg-csa-btn" type="button" class="btn" data-i18n="csa_btn">Zero-Drop CSA (802.11h)</button>
+                  <label class="check-lbl"><input id="steer-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
+                  <label class="check-lbl"><input id="steer-btm" type="checkbox" checked> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
+                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                </div>
+              </form>
+            </article>
+            <article class="card table-card">
+              <div class="card-head">
+                <h2 data-i18n="ab_title">A/B RF Snapshot Comparator</h2>
+                <div class="row-gap">
+                  <button id="ab-save-a" type="button" class="btn btn-sm" data-i18n="ab_save_a">Save Snapshot A</button>
+                  <button id="ab-save-b" type="button" class="btn btn-sm" data-i18n="ab_save_b">Save Snapshot B</button>
+                  <button id="ab-clear" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
+                </div>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="ab-cap" class="table-wrapper">
+                <table>
+                  <caption id="ab-cap" class="sr-only" data-i18n="ab_title">A/B RF snapshot comparison</caption>
+                  <thead><tr><th data-i18n="ab_metric">Metric</th><th data-i18n="ab_snap_a">Snapshot A</th><th data-i18n="ab_snap_b">Snapshot B</th><th data-i18n="ab_delta">Delta</th></tr></thead>
+                  <tbody id="ab-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+
+          <div id="wsub-panel-access" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-access" hidden>
+            <article class="card">
+              <h2 data-untried data-i18n="vlan_cfg">Switch VLAN Configuration</h2>
+              <div id="vlan-summary" class="badges-wrap mb-10"></div>
+              <form id="qvlan-form" class="guest-grid">
+                <label class="check-lbl"><input id="qvlan-en" type="checkbox"> <span data-i18n="qvlan_en_lbl">Enable 802.1Q QVLAN Engine</span></label>
+                <label class="field"><span data-i18n="qvlan_list_lbl">Allowed VLAN IDs (space-separated)</span><input id="qvlan-list" type="text" maxlength="128" placeholder="1 10 20"></label>
+                <label class="field"><span data-i18n="qvlan_mgr_lbl">Management VLAN ID</span><input id="qvlan-mgr" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_pvid_lbl">Trunk Untagged PVID</span><input id="qvlan-pvid" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_lan0_mode">LAN0/PoE (eth1, Port 15)</span>
+                  <select id="qvlan-lan0-mode">
+                    <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
+                    <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
+                  </select>
+                </label>
+                <label class="field"><span data-i18n="qvlan_lan0_vid">LAN0 Access PVID</span><input id="qvlan-lan0-vid" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_lan1_mode">LAN1 (eth0_4, Port 5)</span>
+                  <select id="qvlan-lan1-mode">
+                    <option value="trunk" data-i18n="qvlan_opt_trunk">Trunk (802.1Q Tagged)</option>
+                    <option value="access" data-i18n="qvlan_opt_access">Access (Untagged PVID)</option>
+                  </select>
+                </label>
+                <label class="field"><span data-i18n="qvlan_lan1_vid">LAN1 Access PVID</span><input id="qvlan-lan1-vid" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r10_lbl">5 GHz Primary VLAN (radio1_0)</span><input id="qvlan-r10" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r00_lbl">2.4 GHz Primary VLAN (radio0_0)</span><input id="qvlan-r00" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r11_lbl">5 GHz Guest VLAN (radio1_1)</span><input id="qvlan-r11" type="number" min="1" max="4094" value="1"></label>
+                <label class="field"><span data-i18n="qvlan_r01_lbl">2.4 GHz Guest VLAN (radio0_1)</span><input id="qvlan-r01" type="number" min="1" max="4094" value="1"></label>
+                <div class="row-gap">
+                  <button id="qvlan-save-btn" type="submit" class="btn btn-primary" data-i18n="qvlan_apply_btn">Apply VLAN Matrix</button>
+                </div>
+              </form>
+            </article>
+            <article class="card">
+              <h2 data-untried data-i18n="macf_title">Wi-Fi MAC Access Filter (Allow / Deny)</h2>
+              <p class="muted" data-i18n="macf_desc">Enforce MAC allowlist or blocklist per SSID (one MAC per line).</p>
+              <form id="macf-form" class="guest-grid">
+                <label class="field"><span data-i18n="th_section">SSID Slot</span>
+                  <select id="macf-sec">
+                    <option value="radio1_0">5 GHz Primary (radio1_0)</option>
+                    <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
+                    <option value="radio1_1">5 GHz Guest (radio1_1)</option>
+                    <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
+                  </select>
+                </label>
+                <label class="field"><span data-i18n="macf_mode">Filter Policy</span>
+                  <select id="macf-mode">
+                    <option value="disabled" data-i18n="disabled">Disabled</option>
+                    <option value="deny" data-i18n="macf_deny">Deny listed MACs (Blacklist)</option>
+                    <option value="allow" data-i18n="macf_allow">Allow ONLY listed MACs (Whitelist)</option>
+                  </select>
+                </label>
+                <label class="field col-full"><span data-i18n="macf_list">MAC Addresses</span>
+                  <textarea id="macf-macs" rows="3" class="cron-edit" placeholder="aa:bb:cc:dd:ee:ff"></textarea>
+                </label>
+                <div class="row-gap">
+                  <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply</button>
+                </div>
+              </form>
+            </article>
+            <article class="card">
+              <h2 data-untried data-i18n="mpsk_title">Multi-PSK (Multiple Passphrases per SSID)</h2>
+              <p class="muted" data-i18n="mpsk_desc">Assign distinct revocable Wi-Fi passphrases on a single WPA2-PSK SSID without extra beacon overhead (hot-reloaded without dropping connected clients).</p>
+              <div id="mpsk-status" class="badges-wrap mb-10"></div>
+              <form id="mpsk-form" class="guest-grid">
+                <label class="field"><span data-i18n="th_section">SSID Slot</span>
+                  <select id="mpsk-sec">
+                    <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
+                    <option value="radio1_0">5 GHz Primary (radio1_0)</option>
+                    <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
+                    <option value="radio1_1">5 GHz Guest (radio1_1)</option>
+                  </select>
+                </label>
+                <label class="field"><span data-i18n="mpsk_label">Key Label</span><input id="mpsk-label" type="text" maxlength="32" placeholder="Guest_Tablet"></label>
+                <label class="field"><span data-i18n="mpsk_mac">Client MAC (empty = any)</span><input id="mpsk-mac" type="text" maxlength="17" placeholder="00:00:00:00:00:00"></label>
+                <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="mpsk-key" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
+                <div class="row-gap">
+                  <button id="mpsk-add-btn" type="submit" class="btn btn-primary" data-i18n="mpsk_add_btn">Add Key</button>
+                  <button id="mpsk-clear-btn" type="button" class="btn btn-danger" data-i18n="mpsk_clear_btn">Clear Slot</button>
+                </div>
+              </form>
+              <div tabindex="0" role="region" aria-labelledby="mpsk-cap" class="table-wrapper mt-12">
+                <table>
+                  <caption id="mpsk-cap" class="sr-only" data-i18n="mpsk_title">Multi-PSK entries</caption>
+                  <thead><tr><th data-i18n="mpsk_label">Key Label</th><th data-i18n="mpsk_mac_col">MAC Binding</th><th data-i18n="mpsk_len_col">Key Length</th><th data-i18n="th_action">Action</th></tr></thead>
+                  <tbody id="mpsk-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+            <article class="card">
+              <h2 data-untried data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
+              <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs via schedule.</p>
+              <form id="wsched-form" class="row-gap">
+                <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
+                <label class="inline-lbl"><span data-i18n="wsched_target">Scope</span>
+                  <select id="wsched-target" aria-label="Wi-Fi schedule scope" data-i18n-aria="aria_wsched_scope">
+                    <option value="guest" data-i18n="wsched_guest">Guest / IoT only</option>
+                    <option value="all" data-i18n="wsched_all">All Wi-Fi SSIDs</option>
+                  </select>
+                </label>
+                <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="wsched-off" type="number" min="0" max="23" value="0" class="num-sm" aria-label="Wi-Fi off hour" data-i18n-aria="aria_wsched_off"></label>
+                <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="wsched-on" type="number" min="0" max="23" value="7" class="num-sm" aria-label="Wi-Fi on hour" data-i18n-aria="aria_wsched_on"></label>
+                <button id="wsched-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
+              </form>
+            </article>
+          </div>
+
+          <div id="wsub-panel-fleet" class="subpanel" role="tabpanel" aria-labelledby="wsub-tab-fleet" hidden>
+            <article id="fleet-card" class="card">
+              <div class="card-head">
+                <h2 data-untried data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
+                <button id="fleet-poll-btn" type="button" class="btn btn-sm" data-i18n="fleet_poll_btn">Poll Fleet</button>
+              </div>
+              <p class="muted" data-i18n="fleet_desc">Monitor multiple i29 Pro APs over LAN HTTPS directly from this console (local LAN IPs only).</p>
+              <div tabindex="0" role="region" aria-labelledby="fleet-cap" class="table-wrapper mb-10">
+                <table>
+                  <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">Federated Multi-AP Fleet</caption>
+                  <thead><tr><th data-i18n="fleet_ap">AP Name / Host</th><th data-i18n="th_state">Status</th><th data-i18n="kpi_temp">Radio Temp</th><th data-i18n="kpi_cpu">CPU Usage</th><th>5G / 2.4G</th><th data-i18n="kpi_sta">Clients</th><th data-i18n="th_action">Action</th></tr></thead>
+                  <tbody id="fleet-tbody"></tbody>
+                </table>
+              </div>
+              <form id="fleet-form" class="guest-grid">
+                <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
+                <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
+                <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
+                <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
+                <label class="field"><span data-i18n="fleet_pin_lbl">Peer SPKI Pin</span><input id="fleet-pin" type="text" inputmode="text" autocomplete="off" maxlength="52" placeholder="sha256//…" required></label>
+                <p class="muted" data-i18n="fleet_pin_help">Copy the sha256// SPKI pin from the peer’s HTTPS certificate screen.</p>
+                <div class="row-gap">
+                  <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
+                </div>
+              </form>
+            </article>
+            <article id="nr-card" class="card">
+              <div class="card-head">
+                <h2 data-untried data-i18n="nr_title">802.11k Neighbor Reports</h2>
+                <div class="row-gap">
+                  <button id="btn-nbr-sync-fleet" type="button" class="btn btn-sm" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
+                  <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to AP</button>
+                </div>
+              </div>
+              <p class="muted" data-i18n="nr_desc">Publish neighbor AP entries so iOS/Android clients roam instantaneously between this AP and fleet peers.</p>
+              <p id="nr-off" class="muted" data-i18n="nr_off" hidden>802.11k is off on this access point: these entries are stored, but clients do not ask for them.</p>
+              <div tabindex="0" role="region" aria-labelledby="nr-cap" class="table-wrapper mb-10">
+                <table>
+                  <caption id="nr-cap" class="sr-only" data-i18n="nr_title">802.11k Neighbor Reports</caption>
+                  <thead><tr><th>VAP</th><th>BSSID</th><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_action">Action</th></tr></thead>
+                  <tbody id="nr-tbody"></tbody>
+                </table>
+              </div>
+              <form id="nr-form" class="guest-grid">
+                <label class="field"><span data-i18n="th_interface">Interface</span><select id="nr-ifname"><option value="wlan2.1">5 GHz</option><option value="wlan0.1">2.4 GHz</option></select></label>
+                <label class="field"><span>BSSID</span><input id="nr-bssid" type="text" maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" required></label>
+                <label class="field"><span>SSID</span><input id="nr-ssid" type="text" maxlength="32" placeholder="HomeWiFi_6" required></label>
+                <label class="field"><span data-i18n="th_channel">Channel</span><input id="nr-chan" type="number" min="1" max="165" value="36" required></label>
+                <div class="row-gap">
+                  <button id="nr-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="nr_add_btn">Add Neighbor</button>
                 </div>
               </form>
             </article>
           </div>
-          <article id="tx-limit-card" class="card">
-            <div class="card-head">
-              <h2 data-i18n="txlim_title">Real Hardware TX Power Limit (Zero-Drop nl80211)</h2>
-              <button id="btn-txlim-eu" type="button" class="btn btn-sm" data-i18n="txlim_eu_btn">EU / FR Legal Preset (20 / 23 dBm)</button>
-            </div>
-            <p class="muted" data-i18n="txlim_desc">Capping TX power at the nl80211 PHY driver takes effect instantly without dropping clients and survives reboots via /etc/i29pro_txlimit.</p>
-            <div id="txlim-badges" class="badges-wrap mb-10"></div>
-            <form id="txlim-form" class="guest-grid">
-              <label class="field"><span data-i18n="txlim_24_lbl">2.4 GHz Limit (dBm, EU &lt;= 20, 0 = auto)</span><input id="txlim-24" type="number" min="0" max="30" value="20"></label>
-              <label class="field"><span data-i18n="txlim_5_lbl">5 GHz Limit (dBm, EU &lt;= 23, 0 = auto)</span><input id="txlim-5" type="number" min="0" max="30" value="23"></label>
-              <div class="row-gap">
-                <button id="btn-txlim-apply" type="submit" class="btn btn-primary" data-i18n="txlim_apply_btn">Apply Without Dropping Wi-Fi</button>
-              </div>
-            </form>
-          </article>
-          <article class="card">
-            <h2 data-i18n="macf_title">Wi-Fi MAC Access Filter (Allow / Deny)</h2>
-            <p class="muted" data-i18n="macf_desc">Enforce hostapd MAC allowlist or blocklist per SSID under 60s Config Guard (one MAC per line).</p>
-            <form id="macf-form" class="guest-grid">
-              <label class="field"><span data-i18n="th_section">SSID Slot</span>
-                <select id="macf-sec">
-                  <option value="radio1_0">5 GHz Primary (radio1_0)</option>
-                  <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
-                  <option value="radio1_1">5 GHz Guest (radio1_1)</option>
-                  <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
-                </select>
-              </label>
-              <label class="field"><span data-i18n="macf_mode">Filter Policy</span>
-                <select id="macf-mode">
-                  <option value="disabled" data-i18n="disabled">Disabled</option>
-                  <option value="deny" data-i18n="macf_deny">Deny listed MACs (Blacklist)</option>
-                  <option value="allow" data-i18n="macf_allow">Allow ONLY listed MACs (Whitelist)</option>
-                </select>
-              </label>
-              <label class="field col-full"><span data-i18n="macf_list">MAC Addresses</span>
-                <textarea id="macf-macs" rows="3" class="cron-edit" placeholder="aa:bb:cc:dd:ee:ff"></textarea>
-              </label>
-              <div class="row-gap">
-                <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
-              </div>
-            </form>
-          </article>
-          <article class="card">
-            <h2 data-i18n="mpsk_title">Multi-PSK (Multiple Passphrases per SSID)</h2>
-            <p class="muted" data-i18n="mpsk_desc">Assign distinct revocable Wi-Fi passphrases on a single WPA2-PSK SSID without extra beacon overhead (hot-reloaded via hostapd_cli without dropping connected clients).</p>
-            <div id="mpsk-status" class="badges-wrap mb-10"></div>
-            <form id="mpsk-form" class="guest-grid">
-              <label class="field"><span data-i18n="th_section">SSID Slot</span>
-                <select id="mpsk-sec">
-                  <option value="radio0_0">2.4 GHz Primary (radio0_0)</option>
-                  <option value="radio1_0">5 GHz Primary (radio1_0)</option>
-                  <option value="radio0_1">2.4 GHz Guest (radio0_1)</option>
-                  <option value="radio1_1">5 GHz Guest (radio1_1)</option>
-                </select>
-              </label>
-              <label class="field"><span data-i18n="mpsk_label">Key Label</span><input id="mpsk-label" type="text" maxlength="32" placeholder="Guest_Tablet"></label>
-              <label class="field"><span data-i18n="mpsk_mac">Client MAC (empty = any)</span><input id="mpsk-mac" type="text" maxlength="17" placeholder="00:00:00:00:00:00"></label>
-              <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="mpsk-key" type="password" minlength="8" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
-              <div class="row-gap">
-                <button id="mpsk-add-btn" type="submit" class="btn btn-primary" data-i18n="mpsk_add_btn">Add Key</button>
-                <button id="mpsk-clear-btn" type="button" class="btn btn-danger" data-i18n="mpsk_clear_btn">Clear Slot</button>
-              </div>
-            </form>
-            <div tabindex="0" role="region" aria-labelledby="mpsk-cap" class="table-wrapper mt-12">
-              <table>
-                <caption id="mpsk-cap" class="sr-only" data-i18n="mpsk_title">Multi-PSK entries</caption>
-                <thead><tr><th data-i18n="mpsk_label">Key Label</th><th data-i18n="mpsk_mac_col">MAC Binding</th><th data-i18n="mpsk_len_col">Key Length</th><th data-i18n="th_action">Action</th></tr></thead>
-                <tbody id="mpsk-tbody"></tbody>
-              </table>
-            </div>
-          </article>
-          <article class="card">
-            <h2 data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
-            <p class="muted" data-i18n="guest_desc">Configures secondary slot radio0_1 (2.4 GHz) or radio1_1 (5 GHz) protected by the 60s Config Guard. Primary SSIDs are never modified.</p>
-            <form id="guest-form" class="guest-grid">
-              <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
-              <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
-              <label class="field"><span data-i18n="wpa2_key">WPA2 Passphrase (8–63 chars)</span><input id="guest-key" type="password" maxlength="63" autocomplete="new-password" placeholder="Min 8 chars" data-i18n-placeholder="min_8_chars"></label>
-              <label class="field"><span data-i18n="opt_vlan">Optional VLAN ID (0 = untagged)</span><input id="guest-vlan" type="number" min="0" max="4094" value="0"></label>
-              <div class="row-gap">
-                <label class="check-lbl"><input id="guest-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
-                <label class="check-lbl"><input id="guest-iso" type="checkbox" checked> <span data-i18n="client_iso">Client Isolation</span></label>
-                <button id="guest-save-btn" type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
-                <button id="guest-qr-btn" type="button" class="btn" data-i18n="guest_qr_btn">Show QR Code</button>
-              </div>
-            </form>
-            <div id="guest-qr-box" class="qr-box" hidden>
-              <div id="guest-qr-svg" class="qr-svg"></div>
-              <div class="qr-meta">
-                <strong id="guest-qr-ssid"></strong>
-                <div id="guest-qr-txt" class="muted mono"></div>
-                <div class="row-gap mt-8">
-                  <button id="guest-qr-copy" type="button" class="btn btn-sm" data-i18n="copy">Copy</button>
-                  <button id="guest-qr-hide" type="button" class="btn btn-sm" data-i18n="close">Close</button>
-                </div>
-              </div>
-            </div>
-          </article>
-          <article class="card">
-            <h2 data-i18n="wtune_title">Wi-Fi 6 Battery &amp; Roaming Tuning (Primary SSIDs)</h2>
-            <p class="muted" data-i18n="wtune_desc">Adjust DTIM beacon interval (3 saves client battery without cutting throughput) and 802.11v BSS transition on radio0_0 / radio1_0 under 60s Config Guard.</p>
-            <div id="wtune-badges" class="badges-wrap mb-10"></div>
-            <form id="wtune-form" class="row-gap">
-              <label class="inline-lbl"><span data-i18n="dtim_period">DTIM Period</span>
-                <select id="wtune-dtim" aria-label="DTIM period" data-i18n-aria="aria_dtim">
-                  <option value="1" data-i18n="dtim_1">1 (default, max wake)</option>
-                  <option value="3" data-i18n="dtim_3">3 (recommended battery saver)</option>
-                </select>
-              </label>
-              <label class="check-lbl"><input id="wtune-bss" type="checkbox"> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
-              <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
-            </form>
-          </article>
-          <article class="card">
-            <h2 data-i18n="steer_title">Band Steering &amp; Roaming (steerd)</h2>
-            <p class="muted" data-i18n="steer_desc">Tune 5 GHz / 2.4 GHz RSSI roaming thresholds on steerd &amp; td_band_steer under 60s Config Guard.</p>
-            <div id="steer-badges" class="badges-wrap mb-10"></div>
-            <form id="steer-form" class="guest-grid">
-              <label class="field"><span data-i18n="steer_l5">5 GHz Threshold (dBm)</span><input id="steer-l5" type="number" min="-95" max="-50" value="-75"></label>
-              <label class="field"><span data-i18n="steer_l2">2.4 GHz Threshold (dBm)</span><input id="steer-l2" type="number" min="-95" max="-50" value="-67"></label>
-              <label class="field"><span data-i18n="steer_delta">RSSI Delta (dB)</span><input id="steer-delta" type="number" min="2" max="20" value="7"></label>
-              <div class="row-gap">
-                <label class="check-lbl"><input id="steer-en" type="checkbox" checked> <span data-i18n="enabled">Enabled</span></label>
-                <label class="check-lbl"><input id="steer-btm" type="checkbox" checked> <span data-i18n="bss_80211v">802.11v BSS Transition</span></label>
-                <button type="submit" class="btn btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
-              </div>
-            </form>
-          </article>
-          <article class="card">
-            <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
-            <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs via cron.</p>
-            <form id="wsched-form" class="row-gap">
-              <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
-              <label class="inline-lbl"><span data-i18n="wsched_target">Scope</span>
-                <select id="wsched-target" aria-label="Wi-Fi schedule scope" data-i18n-aria="aria_wsched_scope">
-                  <option value="guest" data-i18n="wsched_guest">Guest / IoT only</option>
-                  <option value="all" data-i18n="wsched_all">All Wi-Fi SSIDs</option>
-                </select>
-              </label>
-              <label class="inline-lbl"><span data-i18n="off_lbl">Off</span> <input id="wsched-off" type="number" min="0" max="23" value="0" class="num-sm" aria-label="Wi-Fi off hour" data-i18n-aria="aria_wsched_off"></label>
-              <label class="inline-lbl"><span data-i18n="on_lbl">On</span> <input id="wsched-on" type="number" min="0" max="23" value="7" class="num-sm" aria-label="Wi-Fi on hour" data-i18n-aria="aria_wsched_on"></label>
-              <button id="wsched-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
-            </form>
-          </article>
-          <article class="card">
-            <div class="card-head">
-              <h2 data-i18n="rf_title">On-Demand RF Channel Scan</h2>
-              <div class="row-gap">
-                <button id="rf-24-btn" type="button" class="btn btn-sm btn-primary" data-i18n="scan_24">Scan 2.4 GHz</button>
-                <button id="rf-5-btn" type="button" class="btn btn-sm" data-i18n="scan_5">Scan 5 GHz</button>
-              </div>
-            </div>
-            <p class="muted" data-i18n="rf_desc">Runs an interactive neighbor scan only when clicked (background 15-min scans stay disabled).</p>
-            <div id="rf-evil-banner" class="banner banner-bad mb-10" role="alert" hidden></div>
-            <div id="rf-channels" class="badges-wrap mb-10"></div>
-            <div tabindex="0" role="region" aria-labelledby="rf-cap" class="table-wrapper">
-              <table>
-                <caption id="rf-cap" class="sr-only">Neighbor Wi-Fi APs</caption>
-                <thead><tr><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_freq">Freq (MHz)</th><th data-i18n="th_signal">Signal</th><th>BSSID</th></tr></thead>
-                <tbody id="rf-tbody"></tbody>
-              </table>
-            </div>
-          </article>
-          <article class="card table-card">
-            <div class="card-head">
-              <h2 data-i18n="ab_title">A/B RF Snapshot Comparator</h2>
-              <div class="row-gap">
-                <button id="ab-save-a" type="button" class="btn btn-sm btn-primary" data-i18n="ab_save_a">Save Snapshot A</button>
-                <button id="ab-save-b" type="button" class="btn btn-sm btn-primary" data-i18n="ab_save_b">Save Snapshot B</button>
-                <button id="ab-clear" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
-              </div>
-            </div>
-            <div tabindex="0" role="region" aria-labelledby="ab-cap" class="table-wrapper">
-              <table>
-                <caption id="ab-cap" class="sr-only" data-i18n="ab_title">A/B RF snapshot comparison</caption>
-                <thead><tr><th data-i18n="ab_metric">Metric</th><th data-i18n="ab_snap_a">Snapshot A</th><th data-i18n="ab_snap_b">Snapshot B</th><th data-i18n="ab_delta">Delta</th></tr></thead>
-                <tbody id="ab-tbody"></tbody>
-              </table>
-            </div>
-          </article>
-          <article id="fleet-card" class="card">
-            <div class="card-head">
-              <h2 data-i18n="fleet_title">Federated Multi-AP Fleet</h2>
-              <button id="fleet-poll-btn" type="button" class="btn btn-sm btn-primary" data-i18n="fleet_poll_btn">Poll Fleet</button>
-            </div>
-            <p class="muted" data-i18n="fleet_desc">Monitor multiple i29 Pro APs over LAN HTTPS + Bearer /status.json directly from this console (RFC1918 LAN IPs only).</p>
-            <div tabindex="0" role="region" aria-labelledby="fleet-cap" class="table-wrapper mb-10">
-              <table>
-                <caption id="fleet-cap" class="sr-only" data-i18n="fleet_title">Federated Multi-AP Fleet</caption>
-                <thead><tr><th data-i18n="fleet_ap">AP Name / Host</th><th data-i18n="th_state">Status</th><th data-i18n="kpi_temp">Radio Temp</th><th data-i18n="kpi_cpu">CPU Usage</th><th>5G / 2.4G</th><th data-i18n="kpi_sta">Clients</th><th data-i18n="th_action">Action</th></tr></thead>
-                <tbody id="fleet-tbody"></tbody>
-              </table>
-            </div>
-            <form id="fleet-form" class="guest-grid">
-              <label class="field"><span data-i18n="fleet_name_lbl">AP Label</span><input id="fleet-name" type="text" maxlength="32" placeholder="Studio AP"></label>
-              <label class="field"><span data-i18n="fleet_host_lbl">LAN IPv4 (RFC1918)</span><input id="fleet-host" type="text" maxlength="15" placeholder="192.168.1.8" required></label>
-              <label class="field"><span data-i18n="fleet_port_lbl">HTTPS Port</span><input id="fleet-port" type="number" min="1" max="65535" value="443"></label>
-              <label class="field"><span data-i18n="fleet_tok_lbl">Peer Bearer Token</span><input id="fleet-tok" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Peer /metrics token" required></label>
-              <div class="row-gap">
-                <button id="fleet-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="fleet_add_btn">Add Fleet Peer</button>
-              </div>
-            </form>
-          </article>
-          <article id="nr-card" class="card">
-            <div class="card-head">
-              <h2 data-i18n="nr_title">802.11k Neighbor Reports</h2>
-              <div class="row-gap">
-                <button id="btn-nbr-sync-fleet" type="button" class="btn btn-sm btn-primary" data-i18n="nr_sync_fleet_btn">Sync from Multi-AP Fleet</button>
-                <button id="nr-sync-btn" type="button" class="btn btn-sm" data-i18n="nr_sync_btn">Sync to hostapd</button>
-              </div>
-            </div>
-            <p class="muted" data-i18n="nr_desc">Inject static neighbor AP entries into hostapd so iOS/Android clients roam instantaneously between this AP and fleet peers.</p>
-            <div tabindex="0" role="region" aria-labelledby="nr-cap" class="table-wrapper mb-10">
-              <table>
-                <caption id="nr-cap" class="sr-only" data-i18n="nr_title">802.11k Neighbor Reports</caption>
-                <thead><tr><th>VAP</th><th>BSSID</th><th>SSID</th><th data-i18n="th_channel">Channel</th><th data-i18n="th_action">Action</th></tr></thead>
-                <tbody id="nr-tbody"></tbody>
-              </table>
-            </div>
-            <form id="nr-form" class="guest-grid">
-              <label class="field"><span data-i18n="th_interface">Interface</span><select id="nr-ifname"><option value="wlan2.1">5 GHz (wlan2.1)</option><option value="wlan0.1">2.4 GHz (wlan0.1)</option></select></label>
-              <label class="field"><span>BSSID</span><input id="nr-bssid" type="text" maxlength="17" placeholder="aa:bb:cc:dd:ee:ff" required></label>
-              <label class="field"><span>SSID</span><input id="nr-ssid" type="text" maxlength="32" placeholder="HomeWiFi_6" required></label>
-              <label class="field"><span data-i18n="th_channel">Channel</span><input id="nr-chan" type="number" min="1" max="165" value="36" required></label>
-              <div class="row-gap">
-                <button id="nr-add-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="nr_add_btn">Add Neighbor</button>
-              </div>
-            </form>
-          </article>
         </section>
 
         <!-- 7. FIREWALL -->
         <section id="tab-firewall" aria-label="Firewall" data-i18n-aria="tab_firewall" hidden>
           <div class="card toolbar">
             <div id="fw-defaults" class="badges-wrap"></div>
-            <button id="fw-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh_fw">Refresh Firewall</button>
+            <button id="fw-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh_fw">Refresh Firewall</button>
           </div>
           <div class="grid-2">
             <article class="card table-card">
@@ -924,7 +1012,19 @@
           </div>
           <article class="card">
             <h2 data-i18n="fw_counters">Live Kernel Rate-Limit &amp; SYN Flood Counters</h2>
-            <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect iptables counters.</pre>
+            <pre id="fw-raw" class="cli-box" data-i18n="fw_hint">Open this tab to inspect the firewall counters.</pre>
+          </article>
+          <article class="card" data-cap="router_mode">
+            <h2 data-i18n="ext_pf_title">Port Forwarding (DNAT)</h2>
+            <form id="pf-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_pf_name">Rule Name</span><input id="pf-name" type="text" maxlength="24" placeholder="web"></label>
+              <select id="pf-proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp udp">TCP+UDP</option></select>
+              <label class="field"><span data-i18n="ext_pf_ext">External Port</span><input id="pf-ext" type="number" min="1" max="65535" required></label>
+              <label class="field"><span data-i18n="ext_pf_ip">Internal IPv4</span><input id="pf-ip" type="text" maxlength="15" required placeholder="192.168.1.10"></label>
+              <label class="field"><span data-i18n="ext_pf_int">Internal Port</span><input id="pf-int" type="number" min="1" max="65535"></label>
+              <button type="submit" class="btn btn-sm btn-primary" data-i18n="ext_pf_add">Add Rule</button>
+            </form>
+            <div id="pf-list" class="badges-wrap"></div>
           </article>
         </section>
 
@@ -987,9 +1087,11 @@
                     <option value="tcp">TCP</option>
                   </select>
                 </label>
+                <label class="field"><span data-i18n="sys_ntp_srv">NTP Servers</span><input id="sys-ntp-srv" type="text" maxlength="160" placeholder="0.openwrt.pool.ntp.org"></label>
                 <div class="row-gap">
+                  <label class="check-lbl"><input id="sys-ntp-en" type="checkbox" checked> <span data-i18n="sys_ntp_en">Enable NTP Sync</span></label>
                   <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button>
-                  <button id="upd-check-btn" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
+                  <button id="upd-check-btn" data-cap="updates" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
                   <span id="upd-status" class="muted mono"></span>
                 </div>
               </form>
@@ -1004,11 +1106,13 @@
           </div>
           <article id="cpu-profile-card" class="card">
             <h2 data-i18n="cpu_prof_title">CPU Frequency, Power Profile &amp; 3-Sensor Thermal</h2>
-            <p class="muted" data-i18n="cpu_prof_desc">Controls GRX350 CPUfreq scaling without rebooting and monitors SoC plus both WAV600 RF chips.</p>
+            <p class="muted" data-i18n="cpu_prof_desc">Changes the processor clock without a restart, and shows the processor and radio temperatures.</p>
             <div id="cpu-prof-badges" class="badges-wrap mb-10"></div>
+            <p id="cpu-prof-na" class="muted" data-i18n="cpu_prof_na" hidden>This system has no clock driver: the processor runs at a fixed frequency.</p>
             <form id="cpu-prof-form" class="diag-form">
               <label class="inline-lbl"><span data-i18n="cpu_prof_lbl">CPU Power Profile</span>
                 <select id="cpu-prof-sel">
+                  <option value="default" data-i18n="cpu_prof_def" hidden disabled>System setting (nothing chosen)</option>
                   <option value="performance" data-i18n="cpu_prof_perf">Performance (800 MHz fixed)</option>
                   <option value="balanced" data-i18n="cpu_prof_bal">Balanced (600–800 MHz, Recommended)</option>
                   <option value="eco" data-i18n="cpu_prof_eco">Eco (150–800 MHz min power)</option>
@@ -1030,7 +1134,7 @@
               <h2 data-i18n="init_title">Startup Init Scripts (/etc/init.d)</h2>
               <div class="row-gap">
                 <input id="svc-filter" type="search" class="search-in" placeholder="Filter init service..." data-i18n-placeholder="svc_filter_ph" aria-label="Filter init services" data-i18n-aria="svc_filter_ph">
-                <button id="sys-refresh-btn" type="button" class="btn btn-sm btn-primary" data-i18n="refresh">Refresh</button>
+                <button id="sys-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
               </div>
             </div>
             <div tabindex="0" role="region" aria-labelledby="svc-cap" class="table-wrapper">
@@ -1041,213 +1145,440 @@
               </table>
             </div>
           </article>
+          <div class="grid-2">
+            <article class="card">
+              <h2 data-i18n="ext_ct_title">Active Connections (conntrack) &amp; Mounts</h2>
+              <div id="ext-ct-badges" class="badges-wrap mb-10"></div>
+              <pre id="ext-mounts-out" class="cli-box mono"></pre>
+            </article>
+            <article class="card">
+              <h2 data-untried data-i18n="ext_fw_title">Firmware Upgrade &amp; Factory Reset</h2>
+              <div class="row-gap mb-10">
+                <input id="fw-file-in" type="file" accept=".bin">
+                <button id="fw-upload-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_upload">Upload .bin</button>
+                <button id="fw-check-btn" type="button" class="btn btn-sm" data-i18n="ext_fw_check">Check the image</button>
+                <label class="check-lbl"><input id="fw-keep-cfg" type="checkbox" checked> <span data-i18n="ext_fw_keep">Keep Settings</span></label>
+                <button id="fw-flash-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_fw_flash">Flash Firmware</button>
+                <button id="ext-reset-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ext_reset_btn">Factory Reset</button>
+              </div>
+              <pre id="fw-check-out" class="cli-box mono"></pre>
+            </article>
+          </div>
+          <article class="card">
+            <h2 data-i18n="ext_up_title">Connection Watch</h2>
+            <p class="muted" data-i18n="ext_up_desc">Pings these addresses and raises a health alert when none answers. It warns you and changes nothing by itself.</p>
+            <div id="uplink-badges" class="badges-wrap mb-10"></div>
+            <form id="uplink-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_up_ip1">Target IPv4 1</span><input id="up-ip1" type="text" maxlength="15" value="192.168.1.1"></label>
+              <label class="field"><span data-i18n="ext_up_ip2">Target IPv4 2 (optional)</span><input id="up-ip2" type="text" maxlength="15"></label>
+              <label class="field"><span data-i18n="ext_up_int">Check Interval (s)</span><input id="up-int" type="number" min="60" max="3600" step="60" value="60"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="up-en" type="checkbox"> <span data-i18n="ext_up_en">Watch the connection</span></label>
+                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+            <h3 data-i18n="ext_wt_title">Automatic Sign-Out</h3>
+            <p class="muted" data-i18n="ext_wt_desc">Signs this console out after a time without a click or a key. 0 = never.</p>
+            <form id="webto-form" class="row-gap mb-10">
+              <label class="inline-lbl"><span data-i18n="ext_wt_lbl">Sign out after (s)</span><input id="webto-in" type="number" min="0" max="86400" value="0"></label>
+              <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+            </form>
+            <h3 data-cap="radius" data-i18n="ext_rad_title">WPA-Enterprise (RADIUS)</h3>
+            <form id="radius-form" class="guest-grid" data-cap="radius">
+              <select id="rad-band" aria-label="Band" data-i18n-aria="th_band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select>
+              <label class="field"><span data-i18n="ext_rad_srv">RADIUS Server IP</span><input id="rad-srv" type="text" maxlength="15" placeholder="192.168.1.10"></label>
+              <label class="field"><span data-i18n="ext_rad_port">Port</span><input id="rad-port" type="number" min="1" max="65535" value="1812"></label>
+              <label class="field"><span data-i18n="ext_rad_sec">Shared Secret</span><input id="rad-sec" type="password" maxlength="64"></label>
+              <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+            </form>
+          </article>
+          <article class="card">
+            <h2 data-untried data-i18n="ext_adv_title">Client Limit &amp; Weak Signals</h2>
+            <p class="muted" data-i18n="ext_lb_desc">Limits the devices on each band, and disconnects those whose signal stays under the threshold so that they come back on a better band.</p>
+            <form id="lb-form" class="guest-grid mb-10">
+              <label class="field"><span data-i18n="ext_lb_max">Max devices per band</span><input id="lb-max" type="number" min="1" max="128" value="32"></label>
+              <label class="field"><span data-i18n="ext_lb_rssi">Disconnect below (dBm)</span><input id="lb-rssi" type="number" min="-95" max="-50" value="-82"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="lb-en" type="checkbox"> <span data-i18n="ext_lb_en">Enable</span></label>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+            <h3 data-cap="snmp">SNMP</h3>
+            <form id="snmp-form" class="guest-grid mb-10" data-cap="snmp">
+              <label class="field"><span data-i18n="ext_snmp_name">SNMP System Name</span><input id="snmp-name" type="text" maxlength="48" value="i29"></label>
+              <label class="field"><span data-i18n="ext_snmp_loc">Location</span><input id="snmp-loc" type="text" maxlength="64"></label>
+              <label class="field"><span data-i18n="ext_snmp_comm">RO Community</span><input id="snmp-comm" type="text" maxlength="32" value="public"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="snmp-en" type="checkbox"> <span data-i18n="ext_snmp_en">Enable SNMP</span></label>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+            <h3 data-cap="sta_bridge" data-i18n="ext_sta_title">Client Bridge (Wi-Fi Uplink)</h3>
+            <form id="sta-form" class="guest-grid" data-cap="sta_bridge">
+              <select id="sta-band" aria-label="Band" data-i18n-aria="th_band"><option value="5g">5 GHz</option><option value="24g">2.4 GHz</option></select>
+              <label class="field"><span data-i18n="ext_sta_ssid">Uplink SSID</span><input id="sta-ssid" type="text" maxlength="32"></label>
+              <label class="field"><span data-i18n="ext_sta_key">Passphrase</span><input id="sta-key" type="password" maxlength="63"></label>
+              <div class="row-gap">
+                <label class="check-lbl"><input id="sta-en" type="checkbox"> <span data-i18n="ext_sta_en">Enable STA Bridge</span></label>
+                <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+              </div>
+            </form>
+          </article>
         </section>
 
         <!-- 10. ADMIN & SECURITY -->
         <section id="tab-security" aria-label="Admin and Security" data-i18n-aria="tab_security" hidden>
           <div id="sec-cards" class="kpi-grid"></div>
-          <div class="grid-2">
-            <article class="card table-card">
-              <div class="card-head"><h2 data-i18n="hw_sec_inv">Hardware &amp; Security Invariants</h2></div>
-              <div tabindex="0" role="region" aria-labelledby="inv-cap" class="table-wrapper">
-                <table>
-                  <caption id="inv-cap" class="sr-only" data-i18n="hw_sec_inv">Hardware invariants status</caption>
-                  <thead><tr><th data-i18n="th_invariant">Invariant</th><th data-i18n="th_state">Status</th></tr></thead>
-                  <tbody id="inv-tbody"></tbody>
-                </table>
-              </div>
-            </article>
-            <article class="card">
-              <h2 data-i18n="guard_title">60-Second Anti-Lockout Config Guard</h2>
-              <p class="muted" data-i18n="guard_desc">Snapshots /etc/config/{network,wireless,firewall,uhttpd,dropbear,vlan} in RAM and auto-rolls back after 60s unless confirmed.</p>
-              <p><span data-i18n="status_lbl">Status:</span> <strong id="guard-status" data-i18n="disarmed">Disarmed</strong></p>
-              <div class="row-gap">
-                <button id="guard-arm-btn" type="button" class="btn btn-primary" data-i18n="arm_guard">Arm 60s Guard</button>
-                <button id="guard-confirm-btn" type="button" class="btn" disabled data-i18n="confirm">Confirm</button>
-                <button id="guard-rb-btn" type="button" class="btn btn-danger" disabled data-i18n="rollback">Rollback</button>
-              </div>
-            </article>
+          <div class="guard-note" data-i18n="guard_note_bar">Configuration changes below automatically arm a 60-second anti-lockout rollback guard.</div>
+          <div id="sec-subtabs" class="subtabs" role="tablist" aria-label="Security sections" data-i18n-aria="aria_sec_subtabs">
+            <button id="ssub-tab-posture" type="button" class="subtab" role="tab" aria-selected="true" aria-controls="ssub-panel-posture" tabindex="0" data-subtab-group="sec" data-i18n="ssub_posture">Access &amp; Guard</button>
+            <button id="ssub-tab-tls" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="ssub-panel-tls" tabindex="-1" data-subtab-group="sec" data-i18n="ssub_tls">HTTPS &amp; Certificates</button>
+            <button id="ssub-tab-backup" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="ssub-panel-backup" tabindex="-1" data-subtab-group="sec" data-i18n="ssub_backup">Backup &amp; Hardware</button>
+            <button id="ssub-tab-audit" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="ssub-panel-audit" tabindex="-1" data-subtab-group="sec" data-i18n="ssub_audit">Monitoring &amp; Audit</button>
           </div>
-          <div class="grid-2">
-            <article class="card">
-              <h2 data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
-              <div id="ssh-keys-list" class="ports-list"></div>
-              <form id="ssh-add-form" class="diag-form">
-                <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" data-i18n-placeholder="ph_ssh_key" aria-label="New SSH public key" data-i18n-aria="aria_ssh_key" class="flex-1">
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="add_key">Add Key</button>
-              </form>
-            </article>
-            <article class="card">
-              <h2 data-i18n="pw_title">Change Root Password</h2>
-              <p class="muted" data-i18n="pw_desc">Updates SSH &amp; LuCI password via passwd root (never logged in arguments).</p>
-              <form id="pw-form" class="diag-form">
-                <input id="pw-new" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="New root password (12–64 chars)" data-i18n-placeholder="pw_new_ph" required>
-                <input id="pw-conf" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="Confirm password" data-i18n-placeholder="pw_conf_ph" required>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="pw_update">Update Password</button>
-              </form>
-            </article>
-          </div>
-          <div class="grid-2">
-            <article class="card">
-              <h2 data-i18n="tok_wh_title">Prometheus Token &amp; Health Webhook</h2>
-              <form id="tok-form" class="diag-form">
-                <input id="tok-input" type="password" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Metrics token (8–64 chars)" data-i18n-placeholder="tok_ph">
-                <button id="tok-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="set_token">Set Token</button>
-                <button id="tok-clear-btn" type="button" class="btn btn-sm" data-i18n="disable">Disable</button>
-              </form>
-              <p id="tok-hint" class="muted mono fs-12 m-0" data-i18n="tok_open">LAN open.</p>
-              <form id="wh-form" class="diag-form mt-10">
-                <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)" data-i18n-placeholder="wh_ph">
-                <button id="wh-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save_wh">Save Webhook</button>
-                <button id="wh-clear-btn" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
-              </form>
-              <p id="wh-hint" class="muted mono fs-12 m-0" data-i18n="wh_off">Webhook disabled.</p>
-            </article>
-            <article class="card">
-              <h2 data-i18n="bk_title">Config Backup, Flash &amp; Safe Reboot</h2>
-              <p class="muted" data-i18n="bk_desc">Download an archive of /etc/config, SSH keys, firewall &amp; sysctl settings, jump to firmware flash, or reboot.</p>
-              <div class="row-gap">
-                <button id="bk-btn" type="button" class="btn btn-primary" data-i18n="bk_btn">Download Backup (.tar.gz)</button>
-                <button id="diag-anon-btn" type="button" class="btn" data-i18n="diag_anon_btn">Export Anonymized Diag</button>
-                <a href="/cgi-bin/luci/admin/system/flashops" class="btn" data-i18n="flash_luci">Flash Firmware (LuCI)</a>
-                <button id="reboot-btn" type="button" class="btn btn-danger" data-i18n="reboot_btn">Reboot Router</button>
-              </div>
-              <div class="led-row">
-                <input id="restore-file" type="file" accept=".tar.gz,.tgz" aria-label="Select backup archive" data-i18n-aria="aria_restore_file">
-                <button id="restore-btn" type="button" class="btn btn-sm btn-danger" data-i18n="restore_btn">Restore Backup (60s Guard)</button>
-              </div>
-            </article>
-          </div>
-          <div class="grid-2">
-            <article class="card">
-              <h2 data-i18n="tls_title">Custom HTTPS Certificate (PEM)</h2>
-              <p class="muted" data-i18n="tls_desc">Upload a custom uhttpd X.509 certificate and private key (protected by 60s Config Guard).</p>
-              <div id="tls-cert-info" class="muted mono mb-8">—</div>
-              <form id="tls-form">
-                <label class="field"><span data-i18n="tls_cert_lbl">Certificate PEM</span><textarea id="tls-cert" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
-                <label class="field"><span data-i18n="tls_key_lbl">Private Key PEM</span><textarea id="tls-key" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="tls_upload_btn">Upload TLS Cert (60s Guard)</button>
-              </form>
-              <form id="https-redir-form" class="led-row mt-12">
-                <label class="check-lbl"><input id="https-redir-en" type="checkbox"> <span data-i18n="https_redir_lbl">Force HTTPS Redirect (:80 → :443)</span></label>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="apply_guard">Apply with 60s Guard</button>
-              </form>
-            </article>
-            <article class="card" id="acme-card">
-              <h2 data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
-              <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
-              <div id="acme-status-line" class="badges-wrap mb-10"></div>
-              <form id="acme-form" class="guest-grid">
-                <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
-                <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
-                <label class="field"><span data-i18n="acme_domain_lbl">Domain (FQDN or *.FQDN)</span><input id="acme-domain" type="text" maxlength="253" placeholder="ap.example.com"></label>
-                <label class="field"><span data-i18n="acme_email_lbl">Contact Email (optional)</span><input id="acme-email" type="email" maxlength="128" placeholder="admin@example.com"></label>
-                <label class="field"><span data-i18n="acme_provider_lbl">DNS-01 Provider</span>
-                  <select id="acme-provider">
-                    <option value="cloudflare">Cloudflare</option>
-                    <option value="duckdns">DuckDNS</option>
-                    <option value="desec">deSEC (desec.io)</option>
-                    <option value="webhook" data-i18n="acme_prov_webhook">Custom HTTPS Webhook</option>
-                  </select>
-                </label>
-                <label class="field"><span data-i18n="acme_token_lbl">API Token</span> <span id="acme-token-badge" class="badge badge-warn" data-i18n="acme_tok_unset">Not set</span><input id="acme-token" type="password" autocomplete="new-password" maxlength="512" placeholder="Leave blank to keep stored token"></label>
-                <label id="acme-zone-wrap" class="field"><span data-i18n="acme_zone_lbl">Cloudflare Zone ID</span><input id="acme-zone" type="text" maxlength="128" placeholder="32-char Zone ID"></label>
-                <label id="acme-webhook-wrap" class="field" hidden><span data-i18n="acme_webhook_lbl">Webhook URL (https://)</span><input id="acme-webhook" type="url" maxlength="256" placeholder="https://dns.example.com/acme-hook"></label>
-                <label class="field"><span data-i18n="acme_prop_lbl">DNS Propagation Wait (s)</span><input id="acme-prop" type="number" min="5" max="300" value="20"></label>
-                <div class="row-gap">
-                  <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
-                  <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
-                </div>
-              </form>
-            </article>
-          </div>
-          <div class="grid-2">
-            <article class="card">
-              <h2 data-i18n="btn_mode_title">Physical Button Short-Press (&lt; 3s)</h2>
-              <p class="muted" data-i18n="btn_mode_desc">Select action when pressing the hardware Reset/WPS button briefly (&gt;= 5s factory reset stays intact).</p>
-              <form id="btn-mode-form" class="diag-form">
-                <select id="btn-mode-sel" aria-label="Button short press action" data-i18n-aria="aria_btn_mode" class="flex-1">
-                  <option value="led_stealth" data-i18n="btn_opt_led">Toggle Front Green LED (Stealth)</option>
-                  <option value="guest_wifi" data-i18n="btn_opt_guest">Toggle Guest/IoT Wi-Fi</option>
-                  <option value="none" data-i18n="btn_opt_none">Disabled</option>
-                </select>
-                <button type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
-              </form>
-            </article>
-            <article class="card">
-              <h2 data-i18n="apmod_title">AP-Mode Kernel RAM Reclaim</h2>
-              <p id="apmod-summary" class="muted mono">—</p>
-              <div class="row-gap">
-                <label class="check-lbl"><input id="apmod-persist" type="checkbox" checked> <span data-i18n="apmod_persist">Persist at boot (/etc/rc.local)</span></label>
-                <button id="apmod-reclaim-btn" type="button" class="btn btn-sm btn-primary" data-i18n="apmod_btn">Reclaim Unused Modules</button>
-              </div>
-            </article>
-          </div>
-          <div class="grid-2">
-            <article id="ndr-card" class="card">
-              <div class="card-head">
-                <h2 data-i18n="ndr_title">Passive C Mini-NDR Radar (L2/DHCP)</h2>
-                <button id="ndr-reset-btn" type="button" class="btn btn-sm" data-i18n="ndr_reset_btn">Reset NDR</button>
-              </div>
-              <p class="muted" data-i18n="ndr_desc">Real-time BPF-filtered LAN anomaly detection inside i29prod (ARP spoofing / IP conflicts and rogue DHCP servers).</p>
-              <div id="ndr-badges" class="badges-wrap mb-10"></div>
-              <div id="ndr-allow-badges" class="badges-wrap mb-10"></div>
-              <div tabindex="0" role="region" aria-labelledby="ndr-cap" class="table-wrapper">
-                <table>
-                  <caption id="ndr-cap" class="sr-only" data-i18n="ndr_title">Passive Mini-NDR events</caption>
-                  <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_event">Event</th><th data-i18n="th_detail">Detail</th></tr></thead>
-                  <tbody id="ndr-tbody"></tbody>
-                </table>
-              </div>
-            </article>
-            <article id="totp-card" class="card">
-              <div class="card-head">
-                <h2 data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
-                <span id="totp-state-badge" class="badge">—</span>
-              </div>
-              <p class="muted" data-i18n="totp_desc">Protect /pro/ web console logins with a 6-digit authenticator app (Apple Passwords, Google Auth, 1Password).</p>
-              <div class="row-gap mb-10">
-                <button id="totp-setup-btn" type="button" class="btn btn-sm btn-primary" data-i18n="totp_setup_btn">Generate 2FA QR</button>
-              </div>
-              <div id="totp-enroll-box" hidden>
-                <div id="totp-qr" class="qr-box"></div>
-                <p class="muted mono fs-12"><span data-i18n="totp_secret_lbl">Base32 Key:</span> <strong id="totp-secret">—</strong></p>
-                <form id="totp-enable-form" class="diag-form">
-                  <input id="totp-enable-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
-                  <button id="totp-enable-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="totp_enable_btn">Verify &amp; Enable 2FA</button>
+
+          <div id="ssub-panel-posture" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-posture">
+            <div class="grid-2">
+              <article class="card">
+                <h2 data-untried data-i18n="pw_title">Change Root Password</h2>
+                <p class="muted" data-i18n="pw_desc">Updates SSH &amp; LuCI password via passwd root (never logged in arguments).</p>
+                <form id="pw-form" class="diag-form">
+                  <input id="pw-new" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="New root password (12–64 chars)" data-i18n-placeholder="pw_new_ph" required>
+                  <input id="pw-conf" type="password" minlength="12" maxlength="64" autocomplete="new-password" placeholder="Confirm password" data-i18n-placeholder="pw_conf_ph" required>
+                  <button type="submit" class="btn btn-sm btn-primary" data-i18n="pw_update">Update Password</button>
                 </form>
+              </article>
+              <article class="card">
+                <h2 data-untried data-i18n="ssh_keys_title">Dropbear SSH Public Keys</h2>
+                <div id="ssh-keys-list" class="ports-list"></div>
+                <form id="ssh-add-form" class="diag-form">
+                  <input id="ssh-key-in" type="text" maxlength="1024" placeholder="ssh-rsa AAAA... user@host" data-i18n-placeholder="ph_ssh_key" aria-label="New SSH public key" data-i18n-aria="aria_ssh_key" class="flex-1">
+                  <button type="submit" class="btn btn-sm" data-i18n="add_key">Add Key</button>
+                </form>
+              </article>
+            </div>
+            <div class="grid-2">
+              <article id="totp-card" class="card">
+                <div class="card-head">
+                  <h2 data-untried data-i18n="totp_title">Two-Factor Auth (RFC 6238 TOTP)</h2>
+                  <span id="totp-state-badge" class="badge">—</span>
+                </div>
+                <p class="muted" data-i18n="totp_desc">Protect /pro/ web console logins with a 6-digit authenticator app (Apple Passwords, Google Auth, 1Password).</p>
+                <div class="row-gap mb-10">
+                  <button id="totp-setup-btn" type="button" class="btn btn-sm" data-i18n="totp_setup_btn">Generate 2FA QR</button>
+                </div>
+                <div id="totp-enroll-box" hidden>
+                  <div id="totp-qr" class="qr-box"></div>
+                  <p class="muted mono fs-12"><span data-i18n="totp_secret_lbl">Base32 Key:</span> <strong id="totp-secret">—</strong></p>
+                  <form id="totp-enable-form" class="diag-form">
+                    <input id="totp-enable-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
+                    <button id="totp-enable-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="totp_enable_btn">Verify &amp; Enable 2FA</button>
+                  </form>
+                </div>
+                <form id="totp-disable-form" class="diag-form" hidden>
+                  <input id="totp-disable-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
+                  <button id="totp-disable-btn" type="submit" class="btn btn-sm btn-danger" data-i18n="totp_disable_btn">Disable 2FA</button>
+                </form>
+              </article>
+              <article class="card">
+                <h2 data-i18n="guard_title">60-Second Anti-Lockout Config Guard</h2>
+                <p class="muted" data-i18n="guard_desc">Snapshots /etc/config/{network,wireless,firewall,uhttpd,dropbear,vlan} in RAM and auto-rolls back after 60s unless confirmed.</p>
+                <p><span data-i18n="status_lbl">Status:</span> <strong id="guard-status" data-i18n="disarmed">Disarmed</strong></p>
+                <div class="row-gap">
+                  <button id="guard-arm-btn" type="button" class="btn" data-i18n="arm_guard">Arm 60s Guard</button>
+                  <button id="guard-confirm-btn" type="button" class="btn" disabled data-i18n="confirm">Confirm</button>
+                  <button id="guard-rb-btn" type="button" class="btn btn-danger" disabled data-i18n="rollback">Rollback</button>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div id="ssub-panel-tls" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-tls" hidden>
+            <div class="grid-2">
+              <article class="card">
+                <h2 data-untried data-i18n="tls_title">Custom HTTPS Certificate (PEM)</h2>
+                <p class="muted" data-i18n="tls_desc">Upload a custom uhttpd X.509 certificate and private key.</p>
+                <div id="tls-cert-info" class="muted mono mb-8">—</div>
+                <form id="tls-form">
+                  <label class="field"><span data-i18n="tls_cert_lbl">Certificate PEM</span><textarea id="tls-cert" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+                  <label class="field"><span data-i18n="tls_key_lbl">Private Key PEM</span><textarea id="tls-key" class="cli-box cron-edit" rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+                  <button type="submit" class="btn btn-sm btn-primary" data-i18n="tls_upload_btn">Upload TLS Cert</button>
+                </form>
+                <form id="https-redir-form" class="led-row mt-12">
+                  <label class="check-lbl"><input id="https-redir-en" type="checkbox"> <span data-i18n="https_redir_lbl">Force HTTPS Redirect (:80 → :443)</span></label>
+                  <button type="submit" class="btn btn-sm" data-i18n="apply_guard">Apply</button>
+                </form>
+              </article>
+              <article class="card" id="acme-card" data-cap="acme">
+                <h2 data-i18n="acme_title">Automated TLS Certificate (ACME DNS-01)</h2>
+                <p class="muted" data-i18n="acme_desc">Issue and auto-renew trusted Let's Encrypt ECDSA P-256 certificates over DNS-01 without opening inbound port 80.</p>
+                <div id="acme-status-line" class="badges-wrap mb-10"></div>
+                <form id="acme-form" class="guest-grid">
+                  <label class="check-lbl"><input id="acme-en" type="checkbox"> <span data-i18n="acme_en_lbl">Enable Daily Auto-Renew (03:17)</span></label>
+                  <label class="check-lbl"><input id="acme-staging" type="checkbox"> <span data-i18n="acme_staging_lbl">Use Let's Encrypt Staging</span></label>
+                  <label class="field"><span data-i18n="acme_domain_lbl">Domain (FQDN or *.FQDN)</span><input id="acme-domain" type="text" maxlength="253" placeholder="ap.example.com"></label>
+                  <label class="field"><span data-i18n="acme_email_lbl">Contact Email (optional)</span><input id="acme-email" type="email" maxlength="128" placeholder="admin@example.com"></label>
+                  <label class="field"><span data-i18n="acme_provider_lbl">DNS-01 Provider</span>
+                    <select id="acme-provider">
+                      <option value="cloudflare">Cloudflare</option>
+                      <option value="duckdns">DuckDNS</option>
+                      <option value="desec">deSEC (desec.io)</option>
+                      <option value="webhook" data-i18n="acme_prov_webhook">Custom HTTPS Webhook</option>
+                    </select>
+                  </label>
+                  <label class="field"><span data-i18n="acme_token_lbl">API Token</span> <span id="acme-token-badge" class="badge badge-warn" data-i18n="acme_tok_unset">Not set</span><input id="acme-token" type="password" autocomplete="new-password" maxlength="512" placeholder="Leave blank to keep stored token"></label>
+                  <label id="acme-zone-wrap" class="field"><span data-i18n="acme_zone_lbl">Cloudflare Zone ID</span><input id="acme-zone" type="text" maxlength="128" placeholder="32-char Zone ID"></label>
+                  <label id="acme-webhook-wrap" class="field" hidden><span data-i18n="acme_webhook_lbl">Webhook URL (https://)</span><input id="acme-webhook" type="url" maxlength="256" placeholder="https://dns.example.com/acme-hook"></label>
+                  <label class="field"><span data-i18n="acme_prop_lbl">DNS Propagation Wait (s)</span><input id="acme-prop" type="number" min="5" max="300" value="20"></label>
+                  <div class="row-gap">
+                    <button id="acme-save-btn" type="submit" class="btn btn-sm btn-primary" data-i18n="save">Save</button>
+                    <button id="acme-run-btn" type="button" class="btn btn-sm" data-i18n="acme_run_btn">Issue / Renew Now</button>
+                  </div>
+                </form>
+              </article>
+            </div>
+          </div>
+
+          <div id="ssub-panel-backup" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-backup" hidden>
+            <div class="grid-2">
+              <article class="card">
+                <h2 data-i18n="bk_title">Config Backup, Flash &amp; Safe Reboot</h2>
+                <p class="muted" data-i18n="bk_desc">Download an archive of /etc/config, SSH keys, firewall &amp; sysctl settings, jump to firmware flash, or reboot.</p>
+                <div class="row-gap">
+                  <button id="bk-btn" type="button" class="btn btn-primary" data-i18n="bk_btn">Download Backup (.tar.gz)</button>
+                  <button id="diag-anon-btn" type="button" class="btn" data-i18n="diag_anon_btn">Export Anonymized Diag</button>
+                  <a data-cap="luci" href="/cgi-bin/luci/admin/system/flashops" class="btn" data-i18n="flash_luci">Flash Firmware (LuCI)</a>
+                  <button id="reboot-btn" type="button" class="btn btn-danger" data-i18n="reboot_btn">Reboot Router</button>
+                </div>
+                <div class="led-row">
+                  <input id="restore-file" type="file" accept=".tar.gz,.tgz" aria-label="Select backup archive" data-i18n-aria="aria_restore_file">
+                  <button id="restore-btn" type="button" class="btn btn-sm btn-danger" data-i18n="restore_btn">Restore Backup</button>
+                </div>
+              </article>
+              <article class="card">
+                <h2 data-i18n="tok_wh_title">Prometheus Token &amp; Health Webhook</h2>
+                <form id="tok-form" class="diag-form">
+                  <input id="tok-input" type="password" minlength="20" maxlength="64" autocomplete="new-password" placeholder="Metrics token (20–64 chars)" data-i18n-placeholder="tok_ph">
+                  <button id="tok-save-btn" type="submit" class="btn btn-sm" data-i18n="set_token">Set Token</button>
+                  <button id="tok-clear-btn" type="button" class="btn btn-sm" data-i18n="disable">Disable</button>
+                </form>
+                <p id="tok-hint" class="muted mono fs-12 m-0" data-i18n="tok_open">LAN open.</p>
+                <form id="wh-form" class="diag-form mt-10">
+                  <input id="wh-input" type="url" maxlength="256" placeholder="Webhook URL (Discord/Slack/HA)" data-i18n-placeholder="wh_ph">
+                  <button id="wh-save-btn" type="submit" class="btn btn-sm" data-i18n="save_wh">Save Webhook</button>
+                  <button id="wh-clear-btn" type="button" class="btn btn-sm" data-i18n="clear">Clear</button>
+                </form>
+                <p id="wh-hint" class="muted mono fs-12 m-0" data-i18n="wh_off">Webhook disabled.</p>
+              </article>
+            </div>
+            <div class="grid-2">
+              <article class="card">
+                <h2 data-untried data-i18n="btn_mode_title">Physical Button Short-Press (&lt; 3s)</h2>
+                <p class="muted" data-i18n="btn_mode_desc">Select action when pressing the hardware Reset/WPS button briefly (&gt;= 5s factory reset stays intact).</p>
+                <form id="btn-mode-form" class="diag-form">
+                  <select id="btn-mode-sel" aria-label="Button short press action" data-i18n-aria="aria_btn_mode" class="flex-1">
+                    <option value="led_stealth" data-i18n="btn_opt_led">Toggle Front Green LED (Stealth)</option>
+                    <option value="guest_wifi" data-i18n="btn_opt_guest">Toggle Guest/IoT Wi-Fi</option>
+                    <option value="reboot" data-cap-only="button_reboot" data-i18n="btn_opt_reboot">Restart the access point</option>
+                    <option value="none" data-i18n="btn_opt_none">Disabled</option>
+                  </select>
+                  <button type="submit" class="btn btn-sm" data-i18n="save">Save</button>
+                </form>
+              </article>
+              <article class="card" data-cap="ap_modules">
+                <h2 data-i18n="apmod_title">AP-Mode Kernel RAM Reclaim</h2>
+                <p id="apmod-summary" class="muted mono">—</p>
+                <div class="row-gap">
+                  <label class="check-lbl"><input id="apmod-persist" type="checkbox" checked> <span data-i18n="apmod_persist">Persist at boot (/etc/rc.local)</span></label>
+                  <button id="apmod-reclaim-btn" type="button" class="btn btn-sm" data-i18n="apmod_btn">Reclaim Unused Modules</button>
+                </div>
+              </article>
+            </div>
+            <div class="grid-2">
+              <article id="nas-card" class="card">
+                <h2 data-untried data-i18n="nas_title">Automatic Backup to the NAS</h2>
+                <p class="muted" data-i18n="nas_desc">The NAS fetches the settings over SSH with a key that can do nothing else, and encrypts them as they arrive. Nothing is stored on the router.</p>
+                <form id="nas-form" class="diag-form">
+                  <input id="nas-key-in" class="flex-1" type="text" maxlength="1024" autocomplete="off" spellcheck="false" placeholder="NAS public key (ssh-ed25519 AAAA...)" data-i18n-placeholder="nas_key_ph">
+                  <button id="nas-on-btn" type="submit" class="btn btn-sm" data-i18n="nas_on">Turn On</button>
+                  <button id="nas-off-btn" type="button" class="btn btn-sm" data-i18n="nas_off">Turn Off</button>
+                </form>
+                <p id="nas-hint" class="muted mono fs-12 m-0" data-i18n="nas_st_off">Off.</p>
+              </article>
+            </div>
+          </div>
+
+          <div id="ssub-panel-audit" class="subpanel" role="tabpanel" aria-labelledby="ssub-tab-audit" hidden>
+            <div class="grid-2">
+              <article class="card table-card">
+                <div class="card-head"><h2 data-i18n="hw_sec_inv">Hardware &amp; Security Invariants</h2></div>
+                <div tabindex="0" role="region" aria-labelledby="inv-cap" class="table-wrapper">
+                  <table>
+                    <caption id="inv-cap" class="sr-only" data-i18n="hw_sec_inv">Hardware invariants status</caption>
+                    <thead><tr><th data-i18n="th_invariant">Invariant</th><th data-i18n="th_state">Status</th></tr></thead>
+                    <tbody id="inv-tbody"></tbody>
+                  </table>
+                </div>
+              </article>
+              <article id="ndr-card" class="card">
+                <div class="card-head">
+                  <h2 data-i18n="ndr_title">LAN &amp; DHCP Anomaly Monitor</h2>
+                  <button id="ndr-reset-btn" type="button" class="btn btn-sm" data-i18n="ndr_reset_btn">Reset NDR</button>
+                </div>
+                <p class="muted" data-i18n="ndr_desc">Real-time LAN anomaly detection for IP conflicts and rogue DHCP servers.</p>
+                <div id="ndr-badges" class="badges-wrap mb-10"></div>
+                <div id="ndr-allow-badges" class="badges-wrap mb-10"></div>
+                <div tabindex="0" role="region" aria-labelledby="ndr-cap" class="table-wrapper">
+                  <table>
+                    <caption id="ndr-cap" class="sr-only" data-i18n="ndr_title">Passive Mini-NDR events</caption>
+                    <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_event">Event</th><th data-i18n="th_detail">Detail</th></tr></thead>
+                    <tbody id="ndr-tbody"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+            <article id="audit-card" class="card table-card">
+              <div class="card-head">
+                <h2 data-i18n="audit_title">Security &amp; Configuration Audit Log</h2>
+                <button id="audit-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
               </div>
-              <form id="totp-disable-form" class="diag-form" hidden>
-                <input id="totp-disable-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required>
-                <button id="totp-disable-btn" type="submit" class="btn btn-sm btn-danger" data-i18n="totp_disable_btn">Disable 2FA</button>
-              </form>
+              <div tabindex="0" role="region" aria-labelledby="audit-cap" class="table-wrapper">
+                <table>
+                  <caption id="audit-cap" class="sr-only" data-i18n="audit_title">Audit log</caption>
+                  <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_action">Action</th><th data-i18n="th_detail">Detail</th></tr></thead>
+                  <tbody id="audit-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+            <article id="cfg-diff-card" class="card">
+              <div class="card-head">
+                <h2 data-i18n="diff_title">Configuration Drift vs Stock Factory</h2>
+                <div class="row-gap">
+                  <button id="cfg-base-btn" type="button" class="btn btn-sm" data-i18n="diff_base_btn">Capture Clean Baseline</button>
+                  <button id="cfg-diff-btn" type="button" class="btn btn-sm" data-i18n="diff_btn">Inspect Drift</button>
+                </div>
+              </div>
+              <p class="muted" data-i18n="diff_desc">Secret-redacted configuration diff showing deliberate Pro hardening changes relative to stock Tenda defaults.</p>
+              <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
+              <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
             </article>
           </div>
-          <article id="audit-card" class="card table-card">
-            <div class="card-head">
-              <h2 data-i18n="audit_title">Security &amp; Configuration Audit Log</h2>
-              <button id="audit-refresh-btn" type="button" class="btn btn-sm" data-i18n="refresh">Refresh</button>
+        </section>
+
+        <section id="tab-homeassistant" aria-label="Home Assistant" data-i18n-aria="tab_homeassistant" hidden>
+          <article id="ha-hero" class="card ha-hero" data-state="off">
+            <div class="ha-hero-main">
+              <div class="ha-orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5l9 7.6V21a.5.5 0 01-.5.5h-5.6v-5.2a2.9 2.9 0 00-5.8 0v5.2H3.5A.5.5 0 013 21V10.1l9-7.6z"/></svg></div>
+              <div class="ha-hero-text">
+                <h2 data-i18n="ha_title">Home Assistant</h2>
+                <p id="ha-state-line" class="ha-state-line"><i class="ha-dot" aria-hidden="true"></i><span id="ha-state-txt" data-i18n="ha_st_off">Off</span></p>
+                <p id="ha-broker-line" class="muted ha-sub">—</p>
+              </div>
+              <label class="sw ha-master" for="ha-enabled">
+                <input id="ha-enabled" type="checkbox" role="switch">
+                <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+                <span class="sr-only" data-i18n="ha_master">Link to Home Assistant</span>
+              </label>
             </div>
-            <div tabindex="0" role="region" aria-labelledby="audit-cap" class="table-wrapper">
-              <table>
-                <caption id="audit-cap" class="sr-only" data-i18n="audit_title">Audit log</caption>
-                <thead><tr><th data-i18n="th_time">Time</th><th data-i18n="th_action">Action</th><th data-i18n="th_detail">Detail</th></tr></thead>
-                <tbody id="audit-tbody"></tbody>
-              </table>
+            <div class="ha-stats">
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_since">Connected for</span><strong id="ha-k-since">—</strong></div>
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_sent">Messages sent</span><strong id="ha-k-sent">—</strong></div>
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_trackers">Devices tracked</span><strong id="ha-k-trackers">—</strong></div>
+              <div class="ha-stat"><span class="kpi-lbl" data-i18n="ha_k_last">Last message</span><strong id="ha-k-last">—</strong></div>
             </div>
+            <p id="ha-not-installed" class="ha-note" hidden data-i18n="ha_not_installed">The link needs the Linux 6.12 image of the i29 (i29-mqttd). Nothing is sent from this system.</p>
           </article>
-          <article id="cfg-diff-card" class="card">
-            <div class="card-head">
-              <h2 data-i18n="diff_title">Configuration Drift vs Stock Factory</h2>
-              <div class="row-gap">
-                <button id="cfg-base-btn" type="button" class="btn btn-sm" data-i18n="diff_base_btn">Capture Clean Baseline</button>
-                <button id="cfg-diff-btn" type="button" class="btn btn-sm btn-primary" data-i18n="diff_btn">Inspect Drift</button>
+
+          <div id="ha-subtabs" class="subtabs" role="tablist" aria-label="Home Assistant sections" data-i18n-aria="aria_ha_subtabs">
+            <button id="hsub-tab-conn" type="button" class="subtab" role="tab" aria-selected="true" aria-controls="hsub-panel-conn" tabindex="0" data-i18n="hsub_conn">Connection</button>
+            <button id="hsub-tab-clients" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-clients" tabindex="-1" data-i18n="hsub_clients">Devices &amp; data</button>
+            <button id="hsub-tab-events" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-events" tabindex="-1" data-i18n="hsub_events">Events</button>
+            <button id="hsub-tab-cmds" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-cmds" tabindex="-1" data-i18n="hsub_cmds">Controls</button>
+            <button id="hsub-tab-live" type="button" class="subtab" role="tab" aria-selected="false" aria-controls="hsub-panel-live" tabindex="-1" data-i18n="hsub_live">Live</button>
+          </div>
+
+          <form id="ha-form" class="ha-form" autocomplete="off">
+            <div id="hsub-panel-conn" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-conn">
+              <h3 class="set-title" data-i18n="ha_g_broker">Broker (Mosquitto add-on)</h3>
+              <div class="set-group">
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_host">Address</span><input id="ha-host" type="text" maxlength="128" inputmode="url" spellcheck="false" placeholder="192.168.1.20" data-i18n-placeholder="ha_host_ph"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_port">Port</span><input id="ha-port" type="number" min="1" max="65535" value="1883"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_user">User</span><input id="ha-user" type="text" maxlength="64" spellcheck="false" autocomplete="off" placeholder="i29"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_pass">Password</span><input id="ha-pass" type="password" maxlength="128" autocomplete="new-password" placeholder="Unchanged" data-i18n-placeholder="ha_pass_ph"></label>
+                <div class="set-row set-row-act">
+                  <span id="ha-test-res" class="ha-test-res muted" aria-live="polite"></span>
+                  <button id="ha-test-btn" type="button" class="btn btn-sm" data-i18n="ha_test">Test connection</button>
+                </div>
+              </div>
+              <p class="set-foot" data-i18n="ha_broker_foot">MQTT 5 in clear on your LAN (port 1883). In the Mosquitto add-on, give this login access to i29/# and homeassistant/# only. The password stays on the router.</p>
+
+              <h3 class="set-title" data-i18n="ha_g_device">This router in Home Assistant</h3>
+              <div class="set-group">
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_name">Name</span><input id="ha-name" type="text" maxlength="48" value="Tenda i29"></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_int_fast">Measurements every</span><span class="set-unit"><input id="ha-int-fast" type="number" min="10" max="3600" value="30"><span class="muted">s</span></span></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_int_slow">Slow facts every</span><span class="set-unit"><input id="ha-int-slow" type="number" min="60" max="86400" value="300"><span class="muted">s</span></span></label>
+              </div>
+              <p class="set-foot" data-i18n="ha_device_foot">Events always go out within 5 seconds. If the router stops, Home Assistant shows it as unavailable.</p>
+            </div>
+
+            <div id="hsub-panel-clients" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-clients" hidden>
+              <h3 class="set-title" data-i18n="ha_g_presence">Presence of Wi-Fi devices</h3>
+              <div class="set-group">
+                <div class="set-row">
+                  <span class="set-lbl" data-i18n="ha_trackers">Track</span>
+                  <div class="seg" role="radiogroup" aria-label="Track" data-i18n-aria="ha_trackers">
+                    <label><input type="radio" name="ha-trackers" value="all" checked><span data-i18n="ha_tr_all">All</span></label>
+                    <label><input type="radio" name="ha-trackers" value="allowlist"><span data-i18n="ha_tr_allow">Chosen</span></label>
+                    <label><input type="radio" name="ha-trackers" value="off"><span data-i18n="ha_tr_off">None</span></label>
+                  </div>
+                </div>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_away">Away after</span><span class="set-unit"><input id="ha-away" type="number" min="30" max="3600" value="180"><span class="muted">s</span></span></label>
+              </div>
+              <h3 class="set-title" data-i18n="ha_g_health">Wi-Fi health of each device</h3>
+              <div class="set-group">
+                <div class="set-row">
+                  <span class="set-lbl"><span data-i18n="ha_health">Signal, reconnections and alerts</span><small class="muted" data-i18n="ha_health_sub">Adds to each tracked device: Wi-Fi signal, band, reconnections over 24 h, last seen and a "Wi-Fi problem" alert</small></span>
+                  <label class="sw" for="ha-health">
+                    <input id="ha-health" type="checkbox" role="switch">
+                    <span class="sw-track" aria-hidden="true"><span class="sw-thumb"></span></span>
+                    <span class="sr-only" data-i18n="ha_health">Signal, reconnections and alerts</span>
+                  </label>
+                </div>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_weak">Weak signal below</span><span class="set-unit"><input id="ha-weak" type="number" min="-95" max="-50" value="-80"><span class="muted">dBm</span></span></label>
+                <label class="set-row"><span class="set-lbl" data-i18n="ha_recon">Alert from</span><span class="set-unit"><input id="ha-recon" type="number" min="2" max="16" value="6"><span class="muted" data-i18n="ha_recon_unit">reconnections / 24 h</span></span></label>
+              </div>
+              <p class="set-foot" data-i18n="ha_health_foot">Read from the Wi-Fi driver every 5 seconds, nothing is changed on the Wi-Fi. The alert comes after 3 readings in a row below the threshold and clears 3 dB above it.</p>
+              <p class="set-foot" data-i18n="ha_merge_foot">Each device is matched by its MAC address: when Home Assistant already knows it (ESPHome, Shelly, bulbs…), presence is added to that device. Phones and computers use a private address and appear as new devices.</p>
+              <div class="set-group" id="ha-client-list" aria-live="polite"></div>
+            </div>
+
+            <div id="hsub-panel-events" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-events" hidden>
+              <h3 class="set-title" data-i18n="ha_g_events">Sent to Home Assistant as events</h3>
+              <div class="set-group" id="ha-events"></div>
+              <p class="set-foot" data-i18n="ha_events_foot">Use them as triggers in automations (entity “Event” of the router).</p>
+            </div>
+
+            <div id="hsub-panel-cmds" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-cmds" hidden>
+              <h3 class="set-title" data-i18n="ha_g_cmds">What Home Assistant may do</h3>
+              <div class="set-group" id="ha-cmds"></div>
+              <p class="set-foot" data-i18n="ha_cmds_foot">At most one action per second and one restart per 10 minutes. The last Wi-Fi radio can never be switched off. Every action is written in the audit log.</p>
+            </div>
+
+            <div id="hsub-panel-live" class="subpanel" role="tabpanel" aria-labelledby="hsub-tab-live" hidden>
+              <h3 class="set-title" data-i18n="ha_g_live">Last messages</h3>
+              <div class="set-group" id="ha-live"><div class="set-row muted" data-i18n="ha_live_none">Nothing sent yet.</div></div>
+              <h3 class="set-title" data-i18n="ha_g_tools">Tools</h3>
+              <div class="set-group">
+                <div class="set-row"><span class="set-lbl"><span data-i18n="ha_republish">Send the discovery again</span><small class="muted" data-i18n="ha_republish_sub">After renaming entities or restoring Home Assistant</small></span><button id="ha-republish-btn" type="button" class="btn btn-sm" data-i18n="ha_republish_btn">Send</button></div>
+                <div class="set-row"><span class="set-lbl"><span data-i18n="ha_remove">Remove from Home Assistant</span><small class="muted" data-i18n="ha_remove_sub">Deletes every entity of the router, then switches the link off</small></span><button id="ha-remove-btn" type="button" class="btn btn-sm btn-danger" data-i18n="ha_remove_btn">Remove</button></div>
               </div>
             </div>
-            <p class="muted" data-i18n="diff_desc">Secret-redacted UCI diff showing every deliberate Pro hardening change relative to stock Tenda defaults.</p>
-            <div id="cfg-diff-badges" class="badges-wrap mb-10"></div>
-            <pre id="cfg-diff-out" class="diff-box mono" hidden></pre>
-          </article>
+
+            <div class="ha-savebar">
+              <span id="ha-dirty" class="muted" hidden data-i18n="ha_unsaved">Unsaved changes</span>
+              <button id="ha-save-btn" type="submit" class="btn btn-primary" data-i18n="ha_save">Save</button>
+            </div>
+          </form>
         </section>
       </main>
     </div>
@@ -1294,7 +1625,7 @@
     <svg id="wt-spark" class="spark" viewBox="0 0 360 80" aria-label="Walk-Test RSSI trend" data-i18n-aria="aria_wt_spark"></svg>
     <form method="dialog" class="dlg-actions">
       <button id="wt-reset-btn" type="button" class="btn btn-sm" data-i18n="wt_reset">Reset Stats</button>
-      <button value="cancel" class="btn btn-primary" data-i18n="close">Close</button>
+      <button value="cancel" class="btn" data-i18n="close">Close</button>
     </form>
   </dialog>
 
@@ -1333,16 +1664,16 @@
       <div class="wiz-cards">
         <button id="wiz-card-ap" type="button" class="wiz-card" data-wiz-mode="ap">
           <strong data-i18n="dm_opt_ap">Access Point (Bridge AP)</strong>
-          <span class="muted" data-i18n="wiz_ap_card">Bridges eth1 PoE port + Wi-Fi 6 into your existing router/box LAN. Ideal with upstream router or Pi-hole/AdGuard.</span>
+          <span class="muted" data-i18n="wiz_ap_card">Bridges LAN0/PoE port + Wi-Fi 6 into your existing router/box LAN. Ideal with upstream router or Pi-hole/AdGuard.</span>
         </button>
-        <button id="wiz-card-router" type="button" class="wiz-card" data-wiz-mode="router">
+        <button id="wiz-card-router" data-cap="router_mode" type="button" class="wiz-card" data-wiz-mode="router">
           <strong data-i18n="dm_opt_router">Wi-Fi Router (NAT + DHCP Server)</strong>
-          <span class="muted" data-i18n="wiz_rt_card">Uses the eth1 RJ45 port as WAN (DHCP/Static, no PPPoE) and serves a NAT/firewall Wi-Fi LAN with Intel PPA offload + dnsmasq.</span>
+          <span class="muted" data-i18n="wiz_rt_card">Uses the LAN0 RJ45 port as WAN (DHCP/Static, no PPPoE) and serves a NAT/firewall Wi-Fi LAN with Intel PPA offload + dnsmasq.</span>
         </button>
       </div>
       <div class="row-gap mt-10 jc-between">
-        <label class="check-lbl"><input id="wiz-apply-mode" type="checkbox"> <span data-i18n="wiz_apply_mode_chk">Apply selected mode change when finishing</span></label>
-        <button id="wiz-go-net-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_mode_tab">Advanced Mode Settings…</button>
+        <label class="check-lbl" data-cap="router_mode"><input id="wiz-apply-mode" type="checkbox"> <span data-i18n="wiz_apply_mode_chk">Apply selected mode change when finishing</span></label>
+        <button id="wiz-go-net-btn" data-cap="router_mode" type="button" class="btn btn-sm" data-i18n="wiz_open_mode_tab">Advanced Mode Settings…</button>
       </div>
     </div>
 
@@ -1350,13 +1681,13 @@
       <p class="muted" data-i18n="wiz_s2_desc">Review your active Wi-Fi radios and tune novice-friendly transmit power (%) without rebooting.</p>
       <div id="wiz-wifi-summary" class="badges-wrap mb-10"></div>
       <div class="field">
-        <span data-i18n="wiz_tx_quick">Quick 5 GHz TX Power</span>
+        <span data-cap="tx_scale" data-i18n="wiz_tx_quick">Quick 5 GHz TX Power</span>
         <div class="row-gap mt-4">
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="25">25%</button>
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="50">50%</button>
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="75">75%</button>
-          <button type="button" class="btn btn-sm wiz-tx-btn" data-pct="100">100%</button>
-          <button id="wiz-go-wifi-btn" type="button" class="btn btn-sm btn-primary" data-i18n="wiz_open_wifi_tab">Open Wi-Fi &amp; RF…</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="25">25%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="50">50%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="75">75%</button>
+          <button type="button" class="btn btn-sm wiz-tx-btn" data-cap="tx_scale" data-pct="100">100%</button>
+          <button id="wiz-go-wifi-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_wifi_tab">Open Wi-Fi &amp; RF…</button>
         </div>
       </div>
     </div>
@@ -1365,7 +1696,7 @@
       <p class="muted" data-i18n="wiz_s3_desc">Built-in hardening checklist active on your i29 Pro stack.</p>
       <div id="wiz-sec-list" class="wiz-check-list"></div>
       <div class="row-gap mt-10">
-        <button id="wiz-go-sec-btn" type="button" class="btn btn-sm btn-primary" data-i18n="wiz_open_sec_tab">Open Admin &amp; Security…</button>
+        <button id="wiz-go-sec-btn" type="button" class="btn btn-sm" data-i18n="wiz_open_sec_tab">Open Admin &amp; Security…</button>
       </div>
     </div>
 
@@ -1381,20 +1712,20 @@
           <span class="muted" data-i18n="wiz_t2_d">Site spectrum survey, 802.11k/v/r steering, MAC filter &amp; isolated Guest Wi-Fi QR.</span>
         </button>
         <button type="button" class="wiz-tour-card" data-wiz-tab="network">
-          <strong data-i18n="wiz_t3_t">Intel GSWIP, DoH &amp; Mode Switcher</strong>
-          <span class="muted" data-i18n="wiz_t3_d">AP Bridge or Router NAT, GSWIP hardware MAC table, storm control &amp; DNS over HTTPS.</span>
+          <strong data-i18n="wiz_t3_t">Switch Ports, DoH &amp; Mode Switcher</strong>
+          <span class="muted" data-i18n="wiz_t3_d">AP Bridge or Router NAT, hardware switch MAC table, storm control &amp; DNS over HTTPS.</span>
         </button>
         <button type="button" class="wiz-tour-card" data-wiz-tab="diagnostics">
           <strong data-i18n="wiz_t4_t">Diagnostics &amp; Walk-Test</strong>
           <span class="muted" data-i18n="wiz_t4_d">Ping, Traceroute, DNS, iPerf3 server, 1.5s SmokePing &amp; real-time RSSI Walk-Test.</span>
         </button>
         <button type="button" class="wiz-tour-card" data-wiz-tab="system">
-          <strong data-i18n="wiz_t5_t">Daemon C, Prometheus &amp; Home Assistant</strong>
-          <span class="muted" data-i18n="wiz_t5_d">nl80211 zero-fork daemon, Bearer /metrics, webhook alerts &amp; cron guard.</span>
+          <strong data-i18n="wiz_t5_t">Telemetry Daemon, Prometheus &amp; Home Assistant</strong>
+          <span class="muted" data-i18n="wiz_t5_d">Direct kernel Wi-Fi telemetry, Bearer /metrics, webhook alerts &amp; scheduled tasks.</span>
         </button>
         <button type="button" class="wiz-tour-card" data-wiz-tab="security">
-          <strong data-i18n="wiz_t6_t">60s Guard, Backups &amp; Early Rollback</strong>
-          <span class="muted" data-i18n="wiz_t6_d">Anti-lockout snapshot with S09 boot restore, ECDSA HTTPS &amp; SSH keys.</span>
+          <strong data-i18n="wiz_t6_t">Lockout Guard, Backups &amp; Boot Rollback</strong>
+          <span class="muted" data-i18n="wiz_t6_d">Anti-lockout snapshot with automatic boot restore, ECDSA HTTPS &amp; SSH keys.</span>
         </button>
       </div>
     </div>

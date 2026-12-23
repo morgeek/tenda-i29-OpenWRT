@@ -1,0 +1,8 @@
+# After config-malta-wave: several processors with their interrupt controller (GIC), as on the i29. QEMU: -cpu P5600 -smp 4
+CONFIG_CPU_MIPS32_R2=n
+CONFIG_CPU_MIPS32_R5=y
+CONFIG_MIPS_MT_SMP=n
+CONFIG_MIPS_CPS=y
+CONFIG_NR_CPUS=4
+CONFIG_SMP=y
+CONFIG_MIPS_GIC=y

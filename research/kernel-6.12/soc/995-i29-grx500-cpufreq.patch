@@ -1,0 +1,61 @@
+CPU frequency of the i29 (files/drivers/cpufreq/grx500-cpufreq.c, research/kernel-6.12/soc/), added by
+research/kernel-6.12/port/apply.sh. With the GPTC system timers the time does not follow the CPU clock: allow cpufreq,
+and give sched_clock the GPTC as the vendor kernel does.
+
+--- a/arch/mips/lantiq/Kconfig
++++ b/arch/mips/lantiq/Kconfig
+@@ -47,10 +47,14 @@
+ 	bool "GRX500 vendor-layout GPTC system timers"
+ 	depends on SOC_GRX500 && SMP
+ 	default n
++	select MIPS_EXTERNAL_TIMER
++	select CPU_SUPPORTS_CPUFREQ
+ 	help
+ 	  Use the AX50 vendor GPTC channel allocation for a shared clocksource
+ 	  and four CPU clockevents. The board must provide the corresponding
+ 	  lantiq,grx500-system-timer DT node. R4K remains the early boot timer.
++	  The time then no longer depends on the CPU clock, which can change
++	  (GRX500_CPUFREQ).
+ 
+ choice
+ 	prompt "Built-in device tree"
+--- a/arch/mips/lantiq/grx500/timer.c
++++ b/arch/mips/lantiq/grx500/timer.c
+@@ -247,6 +247,10 @@
+ 	ret = clocksource_register_hz(&gptc_clocksource, gptc_rate);
+ 	if (ret)
+ 		panic("GRX500 GPTC: clocksource registration failed: %d", ret);
++	/* As the vendor kernel ("sched_clock: 32 bits at 200MHz"). With CPU_FREQ the R4K counter is
++	 * refused as sched_clock, which would then fall back to jiffies (10 ms).
++	 */
++	sched_clock_register(gptc_read_sched_clock, 32, gptc_rate);
+ 
+ 	for (i = 0; i < GPTC_CPUS; i++) {
+ 		struct grx500_gptc_event *ev = &gptc_events[i];
+--- a/drivers/cpufreq/Kconfig
++++ b/drivers/cpufreq/Kconfig
+@@ -238,6 +238,14 @@
+ endif
+ 
+ if MIPS
++config GRX500_CPUFREQ
++	bool "Intel/Lantiq GRX350/GRX500 CPU frequency (Tenda i29)"
++	depends on SOC_GRX500 && GRX500_GPTC_TIMER
++	help
++	  800, 600 and 150 MHz from PLL0A, as the vendor kernel of the
++	  Tenda i29. Needs the GPTC system timers, which do not follow the
++	  CPU clock.
++
+ config BMIPS_CPUFREQ
+ 	tristate "BMIPS CPUfreq Driver"
+ 	help
+--- a/drivers/cpufreq/Makefile
++++ b/drivers/cpufreq/Makefile
+@@ -102,6 +102,7 @@
+ ##################################################################################
+ # Other platform drivers
+ obj-$(CONFIG_BMIPS_CPUFREQ)		+= bmips-cpufreq.o
++obj-$(CONFIG_GRX500_CPUFREQ)		+= grx500-cpufreq.o
+ obj-$(CONFIG_LOONGSON2_CPUFREQ)		+= loongson2_cpufreq.o
+ obj-$(CONFIG_LOONGSON3_CPUFREQ)		+= loongson3_cpufreq.o
+ obj-$(CONFIG_SH_CPU_FREQ)		+= sh-cpufreq.o

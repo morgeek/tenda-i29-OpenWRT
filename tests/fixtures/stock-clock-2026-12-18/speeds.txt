@@ -1,0 +1,7 @@
+start 16:32:28 governor conservative 600000-800000, offered: 150000 600000 800000 
+at 800000 cur=800000 gov=performance reg=0x40402863
+at 600000 cur=600000 gov=performance reg=0x40403863
+at 150000 cur=150000 gov=performance reg=0x40409863
+at 800000 cur=800000 gov=performance reg=0x40402863
+end 16:32:37
+put back: conservative 600000-800000

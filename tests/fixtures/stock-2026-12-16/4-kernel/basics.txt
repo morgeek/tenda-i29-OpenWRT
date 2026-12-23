@@ -1,0 +1,56 @@
+$ uname -a; cat /proc/version; echo; cat /proc/cmdline; echo; cat /proc/filesystems; echo "--- devices"; cat /proc/devices; echo "--- misc"; cat /proc/misc
+Linux i29 4.9.206 #0 SMP Wed Jul 10 08:17:48 UTC 2024 mips GNU/Linux
+Linux version 4.9.206 (root@ubuntu) (gcc version 8.3.0 (OpenWrt GCC 8.3.0 v19.07.1_intel) ) #0 SMP Wed Jul 10 08:17:48 UTC 2024
+
+earlycon=lantiq,0x16600000 nr_cpus=4 nocoherentio clk_ignore_unused root=/dev/mtdblock6 rw rootfstype=squashfs do_overlay console=ttyLTQ0,115200 ethaddr=58:d9:d5:00:00:20 panic=1 mtdparts=spi32766.1:512k(uboot),128k(ubootconfigA),128k(ubootconfigB),256k(calibration),2m(kernel),12m(rootfs),-(res) init=/etc/preinit active_bank= update_chk= maxcpus=4 pci=pcie_bus_perf ethwan= ubootver= mem=128M@512M 
+
+nodev	sysfs
+nodev	rootfs
+nodev	ramfs
+nodev	bdev
+nodev	proc
+nodev	cpuset
+nodev	cgroup
+nodev	cgroup2
+nodev	tmpfs
+nodev	debugfs
+nodev	sockfs
+nodev	bpf
+nodev	pipefs
+nodev	devpts
+	squashfs
+nodev	jffs2
+nodev	overlay
+nodev	mqueue
+--- devices
+Character devices:
+  1 mem
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 81 switch_api
+ 90 mtd
+128 ptm
+136 pts
+181 ppa
+242 sysrst
+248 mtlk_irb
+249 mtlk_log
+250 secure_service_driver
+251 ttyLTQ
+252 watchdog
+253 ltq_mps2
+254 gpiochip
+
+Block devices:
+  1 ramdisk
+259 blkext
+ 31 mtdblock
+--- misc
+ 60 memory_bandwidth
+ 61 network_throughput
+ 62 network_latency
+ 63 cpu_dma_latency
+130 watchdog
+183 hw_random

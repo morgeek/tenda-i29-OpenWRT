@@ -1,0 +1,10 @@
+$ iw reg get
+global
+country FR: DFS-ETSI
+	(2400 - 2483 @ 40), (N/A, 30), (N/A)
+	(5150 - 5250 @ 80), (N/A, 30), (N/A), NO-OUTDOOR, AUTO-BW
+	(5250 - 5350 @ 80), (N/A, 30), (0 ms), NO-OUTDOOR, DFS, AUTO-BW
+	(5490 - 5650 @ 160), (N/A, 30), (600000 ms), DFS
+	(5650 - 5710 @ 40), (N/A, 30), (0 ms), DFS, AUTO-BW
+	(57000 - 66000 @ 2160), (N/A, 30), (N/A)
+

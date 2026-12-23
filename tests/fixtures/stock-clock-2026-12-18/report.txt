@@ -1,0 +1,18 @@
+== CPU clock register (CGU_PLL0A_CFG1, 0x16200008) at each speed
+  800000 kHz (kernel says 800000): 0x40402863  divider field 2 (6.12 driver expects 2), bit 29 0, other bits changed 0x00000000
+  600000 kHz (kernel says 600000): 0x40403863  divider field 3 (6.12 driver expects 3), bit 29 0, other bits changed 0x00000000
+  150000 kHz (kernel says 150000): 0x40409863  divider field 9 (6.12 driver expects 9), bit 29 0, other bits changed 0x00000000
+  800000 kHz (kernel says 800000): 0x40402863  divider field 2 (6.12 driver expects 2), bit 29 0, other bits changed 0x00000000
+  start 16:32:28 governor conservative 600000-800000, offered: 150000 600000 800000 
+  end 16:32:37
+  put back: conservative 600000-800000
+  VERDICT: as the 6.12 driver expects (only bits 12-15 change, 2/3/9)
+== temperature: the 6.12 formula (grx500_hwmon.c) on the raw sensor value, next to the stock kernel's
+  t0: raw 3545 (valid bit 0) -> 6.12 says 82.3 C, stock says 81.6 C
+  t1: raw 3548 (valid bit 0) -> 6.12 says 81.2 C, stock says 81.6 C
+  t2: raw 3548 (valid bit 0) -> 6.12 says 81.2 C, stock says 81.2 C
+  t3: raw 3548 (valid bit 0) -> 6.12 says 81.2 C, stock says 81.2 C
+  t4: raw 3547 (valid bit 0) -> 6.12 says 81.6 C, stock says 81.2 C
+  t5: raw 3546 (valid bit 0) -> 6.12 says 82.0 C, stock says 81.6 C
+  Within 2 C of each other: the 6.12 formula is right for this chip. Raw values that never change, or a valid
+  bit at 0: the stock kernel reads its sensor another way; keep the file.

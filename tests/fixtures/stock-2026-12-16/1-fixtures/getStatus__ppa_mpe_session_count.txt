@@ -1,0 +1,2 @@
+IPv4 session count = 0
+IPv6 session count = 0

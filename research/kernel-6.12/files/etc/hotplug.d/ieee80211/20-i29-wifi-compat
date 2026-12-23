@@ -1,0 +1,3 @@
+#!/bin/sh
+# After 10-wifi-detect has written /etc/config/wireless: stock section names for /pro/.
+[ "$ACTION" = "add" ] && [ -x /usr/libexec/i29-wifi-compat ] && /usr/libexec/i29-wifi-compat

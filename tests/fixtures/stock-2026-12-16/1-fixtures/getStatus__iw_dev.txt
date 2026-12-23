@@ -1,0 +1,34 @@
+phy#1
+	Interface wlan2.1
+		ifindex 20
+		wdev 0x100000002
+		addr 02:00:00:aa:00:01
+		ssid <ssid>
+		type AP
+		channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz
+		txpower 23.00 dBm
+	Interface wlan2
+		ifindex 17
+		wdev 0x100000001
+		addr 02:00:00:aa:00:02
+		ssid <ssid>
+		type AP
+		channel 36 (5180 MHz), width: 80 MHz, center1: 5210 MHz
+		txpower 23.00 dBm
+phy#0
+	Interface wlan0.1
+		ifindex 19
+		wdev 0x2
+		addr 02:00:00:aa:00:03
+		ssid <ssid>
+		type AP
+		channel 11 (2462 MHz), width: 20 MHz, center1: 2462 MHz
+		txpower 20.00 dBm
+	Interface wlan0
+		ifindex 18
+		wdev 0x1
+		addr 02:00:00:aa:00:04
+		ssid <ssid>
+		type AP
+		channel 11 (2462 MHz), width: 20 MHz, center1: 2462 MHz
+		txpower 20.00 dBm

@@ -1,0 +1,19 @@
+$ for k in panic panic_on_oops panic_on_warn modules_disabled kptr_restrict dmesg_restrict tainted printk randomize_va_space sysrq kexec_load_disabled perf_event_paranoid ostype osrelease; do [ -e /proc/sys/kernel/$k ] && echo "$k=$(cat /proc/sys/kernel/$k)"; done; for k in min_free_kbytes overcommit_memory panic_on_oom swappiness drop_caches mmap_min_addr; do echo "vm.$k=$(cat /proc/sys/vm/$k 2>/dev/null)"; done
+panic=3
+panic_on_oops=1
+panic_on_warn=0
+modules_disabled=0
+kptr_restrict=0
+dmesg_restrict=1
+tainted=0
+printk=4	4	1	7
+randomize_va_space=2
+sysrq=1
+ostype=Linux
+osrelease=4.9.206
+vm.min_free_kbytes=1024
+vm.overcommit_memory=0
+vm.panic_on_oom=0
+vm.swappiness=60
+vm.drop_caches=0
+vm.mmap_min_addr=4096

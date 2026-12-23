@@ -1,0 +1,509 @@
+iwlwav: MaxLinear's Wi-Fi driver (2025, UPDK 9.1.100) on Linux 6.12 and the GRX350/GRX500 of the Tenda i29
+
+Base: https://github.com/maxlinear/iwlwav-dev at fca84700765154b42d440ae4aa0c2d860ba431ef. Its firmware is
+wlan_7.2.300@r1044+a+233+a+37 of https://github.com/maxlinear/wave_fw_bin (same version, same checksum file).
+
+- Linux 6.12: asm/unaligned.h, netns_local, __assign_str with one argument, no_llseek, 64-bit divisions
+  (div_u64), warnings of the newer compiler not fatal.
+- GRX500: register accesses without swapping (the PCIe bridge of the i29 does not swap, the kernel has
+  CONFIG_SWAP_IO_SPACE), no GFP_DMA (the 16 MiB DMA zone of the i29 is too small), the code of the WAV700
+  generation that this chip needs.
+- rx_buffers module parameter: receive buffers given to the firmware (default 4096, 0 = all 20480, about
+  50 MB of the 128).
+- defconfig-i29: no DirectConnect, no generic netlink, unsigned regulatory database.
+- Lock classes of the debug kernel, one per lock (otherwise lockdep sees one lock everywhere).
+---
+diff --git a/Makefile.kernel b/Makefile.kernel
+index 91eea70..4d22a0d 100644
+--- a/Makefile.kernel
++++ b/Makefile.kernel
+@@ -31,6 +31,8 @@ NOSTDINC_FLAGS += \
+ endif
+ 
+ subdir-ccflags-y := $(call cc-option, -fno-pie) $(call cc-option, -no-pie)
++# Warnings of Linux 6.12 that this code was not written for. Everything that can hide a fault stays on.
++subdir-ccflags-y += -Wno-error -Wno-missing-prototypes -Wno-missing-declarations -Wno-old-style-declaration -Wno-enum-conversion -Wno-unused-value
+ ifeq ($(CPTCFG_KERNEL_4_3),y)
+ subdir-ccflags-y += -Wno-pointer-sign
+ endif
+diff --git a/backport-include/asm/unaligned.h b/backport-include/asm/unaligned.h
+index 4e2a6a4..5170468 100644
+--- a/backport-include/asm/unaligned.h
++++ b/backport-include/asm/unaligned.h
+@@ -1,17 +1,5 @@
+ #ifndef __BACKPORT_ASM_GENERIC_UNALIGNED_H
+ #define __BACKPORT_ASM_GENERIC_UNALIGNED_H
+-#include_next <asm/unaligned.h>
+-
+-#if LINUX_VERSION_IS_LESS(5,7,0)
+-static inline u32 __get_unaligned_be24(const u8 *p)
+-{
+-	return p[0] << 16 | p[1] << 8 | p[2];
+-}
+-
+-static inline u32 get_unaligned_be24(const void *p)
+-{
+-	return __get_unaligned_be24(p);
+-}
+-#endif /* < 5.7 */
+-
++/* asm/unaligned.h became linux/unaligned.h in Linux 6.12 */
++#include <linux/unaligned.h>
+ #endif /* __BACKPORT_ASM_GENERIC_UNALIGNED_H */
+diff --git a/defconfigs/i29 b/defconfigs/i29
+new file mode 100644
+index 0000000..a7b41ca
+--- /dev/null
++++ b/defconfigs/i29
+@@ -0,0 +1,11 @@
++CPTCFG_EXPERT=y
++CPTCFG_CFG80211_CERTIFICATION_ONUS=y
++CPTCFG_CFG80211=m
++# CPTCFG_CFG80211_REQUIRE_SIGNED_REGDB is not set
++# CPTCFG_CFG80211_DEFAULT_PS is not set
++# CPTCFG_CFG80211_CRDA_SUPPORT is not set
++CPTCFG_MAC80211=m
++# CPTCFG_MAC80211_RC_MINSTREL is not set
++CPTCFG_IWLWAV=m
++CPTCFG_IWLWAV_USE_GENL=y
++# CPTCFG_IWLWAV_DC_DP_LIB_SUPPORT is not set
+diff --git a/drivers/net/wireless/intel/iwlwav/Makefile b/drivers/net/wireless/intel/iwlwav/Makefile
+index 89e2692..990768b 100644
+--- a/drivers/net/wireless/intel/iwlwav/Makefile
++++ b/drivers/net/wireless/intel/iwlwav/Makefile
+@@ -121,7 +121,7 @@ $(src)/logmacros.ts : $(mtlk-objs:%.o=$(obj)/%.o) # depends on all of the above
+ mtlk-objs += $(logdb-obj)
+ mtlk-objs += wireless/driver/drv_info.o # should not affect the logmacro_database
+ 
+-ccflags-y += -DLOG_LOCAL_OID=8 -DMTLK_COPYRIGHT="\"\"" -DMTLK_SOURCE_VERSION="\"$(_REVISION_VERSION)\"" -Wno-multichar -Werror
++ccflags-y += -DLOG_LOCAL_OID=8 -DMTLK_COPYRIGHT="\"\"" -DMTLK_SOURCE_VERSION="\"$(_REVISION_VERSION)\"" -Wno-multichar
+ ccflags-y += -I$(src)
+ ccflags-y += -I$(src)/wireless/driver
+ ccflags-y += -I$(src)/wireless/driver/shared
+diff --git a/drivers/net/wireless/intel/iwlwav/tools/mtlkroot/linux/mtlkcdev.c b/drivers/net/wireless/intel/iwlwav/tools/mtlkroot/linux/mtlkcdev.c
+index e713667..35e5975 100644
+--- a/drivers/net/wireless/intel/iwlwav/tools/mtlkroot/linux/mtlkcdev.c
++++ b/drivers/net/wireless/intel/iwlwav/tools/mtlkroot/linux/mtlkcdev.c
+@@ -341,7 +341,6 @@ _mtlk_cdev_unlocked_ioctl (struct file  *filp,
+ static struct file_operations _mtlk_cdev_fops =
+ {
+   .owner          = THIS_MODULE,
+-  .llseek         = no_llseek,
+   .open           = _mtlk_cdev_open,
+   .release        = _mtlk_cdev_release,
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/core.c b/drivers/net/wireless/intel/iwlwav/wireless/driver/core.c
+index e31f274..7bca5d5 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/core.c
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/core.c
+@@ -1455,7 +1455,7 @@ void mtlk_process_mscs_ul_packet(mtlk_nbuf_t* nbuf, sta_entry *sta, const uint8
+       mscs_entry = MTLK_LIST_GET_CONTAINING_RECORD(entry, wave_mscs_list_info_t, lentry);
+       if (!(mtlk_compare_ip_tuple(sta->mscs_db.class_mask, ip_tuple, mscs_entry->ip_tuple)))
+         continue;
+-      mscs_entry->timestamp = ktime_get_mono_fast_ns() / NSEC_PER_MSEC;
++      mscs_entry->timestamp = div_u64(ktime_get_mono_fast_ns(), NSEC_PER_MSEC);
+       mscs_entry->user_priority = priority;
+       mscs_entry_match = true;
+       break;
+@@ -1476,7 +1476,7 @@ void mtlk_process_mscs_ul_packet(mtlk_nbuf_t* nbuf, sta_entry *sta, const uint8
+     }
+  
+     mscs_entry->user_priority = priority;
+-    mscs_entry->timestamp = ktime_get_mono_fast_ns() / NSEC_PER_MSEC;
++    mscs_entry->timestamp = div_u64(ktime_get_mono_fast_ns(), NSEC_PER_MSEC);
+     mscs_entry->ip_tuple.ip_version = ip_tuple.ip_version;
+     if (ip_tuple.ip_version == MTLK_IP4_VER)
+       wave_memcpy(&mscs_entry->ip_tuple.u.ipv4, sizeof(mscs_entry->ip_tuple.u.ipv4),
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/core_config.c b/drivers/net/wireless/intel/iwlwav/wireless/driver/core_config.c
+index 9498f40..35f8671 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/core_config.c
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/core_config.c
+@@ -16042,7 +16042,7 @@ static mtlk_error_t _wave_core_internal_mscs_add_req(mtlk_core_t *nic, struct mx
+ 
+   sta->mscs_db.user_priority_bitmap = mscs_add_req->up_bitmap;
+   sta->mscs_db.user_priority_limit = mscs_add_req->up_limit;
+-  sta->mscs_db.stream_timeout_ms = ((u64)mscs_add_req->stream_timeout * 1024ULL) / 1000ULL;
++  sta->mscs_db.stream_timeout_ms = div_u64((u64)mscs_add_req->stream_timeout * 1024ULL, 1000);
+   sta->mscs_db.class_mask = mscs_add_req->class_mask;
+   sta->mscs_db.mscs_active = true;
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/hw_mmb.c b/drivers/net/wireless/intel/iwlwav/wireless/driver/hw_mmb.c
+index d900e64..0191921 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/hw_mmb.c
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/hw_mmb.c
+@@ -3911,6 +3911,8 @@ _mtlk_mmb_chi_init(mtlk_hw_t *hw)
+ static void
+ _wave_hw_mem_mac_to_host32(void *dst, void *src, size_t data_size);
+ 
++extern uint rx_buffers;
++
+ static int
+ _mtlk_mmb_wait_chi_magic(mtlk_hw_t *hw)
+ {
+@@ -3975,6 +3977,12 @@ _mtlk_mmb_wait_chi_magic(mtlk_hw_t *hw)
+       if (MTLK_ERR_OK != res) {
+         ELOG_V("Failed to parse CHI extensions");
+       }
++      /* The firmware can hold 20480 receive buffers, about 50 MB. Without DirectConnect they come from here, one by one through
++       * the RX ring: it only uses those it was given. */
++      if (rx_buffers >= 256 && hw->chi_area.sBasic.sRdPOOL.u32NumRdsInPool > rx_buffers) {
++        ILOG0_DD("Receive buffers: %u of the %u that the firmware can hold", rx_buffers, hw->chi_area.sBasic.sRdPOOL.u32NumRdsInPool);
++        hw->chi_area.sBasic.sRdPOOL.u32NumRdsInPool = rx_buffers;
++      }
+       return res;
+     }
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/mmb_ops.h b/drivers/net/wireless/intel/iwlwav/wireless/driver/mmb_ops.h
+index 700ea92..de60608 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/mmb_ops.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/mmb_ops.h
+@@ -47,7 +47,43 @@
+ 
+ #endif
+ 
+-#if defined (MMB_USE_KERNEL_RAW_OPS)
++#if defined (CONFIG_SOC_GRX500)
++/* The PCIe bridge of the GRX350/GRX500 does not swap what the processor reads and writes (lantiq,outbound-swap = 0): a register
++ * has its own value in big endian too. The kernel of the vendor had no CONFIG_SWAP_IO_SPACE, so its readl() and writel() did not
++ * swap either. Recent kernels for this SoC have it: use the raw accesses, with the barriers of readl() and writel(). */
++#define MMB_USE_GRX500_OPS
++
++#include <asm/io.h>
++
++static inline void
++mtlk_grx500_writel (uint32 val, const volatile void __iomem *addr)
++{
++  wmb();
++  __raw_writel(val, _MMB_OPS_ADDR(addr));
++}
++
++static inline uint32
++mtlk_grx500_readl (const volatile void __iomem *addr)
++{
++  uint32 val = __raw_readl(_MMB_OPS_ADDR(addr));
++  rmb();
++  return val;
++}
++
++/* "raw": the value is already in the order of the chip */
++static inline void
++mtlk_raw_writel (uint32 val, const volatile void __iomem *addr)
++{
++  mtlk_grx500_writel(le32_to_cpu(val), addr);
++}
++
++static inline uint32
++mtlk_raw_readl (const volatile void __iomem *addr)
++{
++  return cpu_to_le32(mtlk_grx500_readl(addr));
++}
++
++#elif defined (MMB_USE_KERNEL_RAW_OPS)
+ 
+ #include <asm/io.h>
+ 
+@@ -126,7 +162,10 @@ mtlk_mdelay (uint32 ms)
+   mdelay(ms);
+ }
+ 
+-#if !defined(MMB_USE_SWAP_IO_OPS)
++#if defined(MMB_USE_GRX500_OPS)
++#define mtlk_writel(v, a) mtlk_grx500_writel((v), (a))
++#define mtlk_readl(a)     mtlk_grx500_readl(a)
++#elif !defined(MMB_USE_SWAP_IO_OPS)
+ #define mtlk_writel(v, a) writel((v), _MMB_OPS_ADDR(a))
+ #define mtlk_readl(a)     readl(_MMB_OPS_ADDR(a))
+ #else
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlk_mmb_drv.c b/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlk_mmb_drv.c
+index 0e3e915..345f19c 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlk_mmb_drv.c
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlk_mmb_drv.c
+@@ -100,6 +100,9 @@ module_param_array(ap, int, NULL, 0);
+ module_param_array(dut, int, NULL, 0);
+ module_param_array(tx_ring_size, int, NULL, 0);
+ module_param_array(rx_ring_size, int, NULL, 0);
++uint rx_buffers = 4096;
++module_param(rx_buffers, uint, 0444);
++MODULE_PARM_DESC(rx_buffers, "Receive buffers given to the firmware without DirectConnect (256 or more, 0 = all it can hold)");
+ module_param_array(fastpath, int, NULL, 0);
+ module_param_array(interface_index, int, NULL, 0);
+ module_param_array(loggersid, int, NULL, 0);
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkinc.h b/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkinc.h
+index e4c6985..977c602 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkinc.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkinc.h
+@@ -58,6 +58,8 @@
+ #define SIZEOF(a) MTLK_ARRAY_SIZE(a)
+ #define INC_WRAP_IDX(i,s) do { (i)++; if ((i) == (s)) (i) = 0; } while (0)
+ 
++#undef MIN	/* also in linux/minmax.h since 6.12 */
++#undef MAX
+ #define MIN(x,y) ((x) < (y) ? (x) : (y))
+ #define MAX(x,y) ((x) > (y) ? (x) : (y))
+ 
+@@ -195,7 +197,8 @@ typedef uint16      K_MSG_TYPE;
+ /* #define MTLK_LGM_PLATFORM_FPGA */
+ #endif
+ 
+-#if defined(MTLK_PUMA_PLATFORM) || defined(MTLK_LGM_PLATFORM)
++/* GRX350/GRX500: the code without MTLK_WAVE_700 does not build any more. It adds Wi-Fi 7 chips, and changes nothing in what is said to the firmware. */
++#if defined(MTLK_PUMA_PLATFORM) || defined(MTLK_LGM_PLATFORM) || defined(CONFIG_SOC_GRX500)
+ #define MTLK_WAVE_700
+ #endif
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkqos.c b/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkqos.c
+index 07e69fb..5122bdb 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkqos.c
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/mtlkqos.c
+@@ -410,7 +410,7 @@ _mtlk_mscs_process_dl_pkt (mtlk_core_t *core, mtlk_nbuf_t* nbuf, uint16* ppriori
+     mscs_entry = MTLK_LIST_GET_CONTAINING_RECORD(entry, wave_mscs_list_info_t, lentry);
+     if (!(mtlk_compare_ip_tuple(sta->mscs_db.class_mask, ip_tuple, mscs_entry->ip_tuple)))
+       continue;
+-    current_time = ktime_get_mono_fast_ns() / NSEC_PER_MSEC;
++    current_time = div_u64(ktime_get_mono_fast_ns(), NSEC_PER_MSEC);
+     if (current_time - mscs_entry->timestamp <= sta->mscs_db.stream_timeout_ms) {
+       *ppriority = MIN(mscs_entry->user_priority, sta->mscs_db.user_priority_limit);
+       mscs_tuple_match = true;
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/driver/osal_osdep_defs.h b/drivers/net/wireless/intel/iwlwav/wireless/driver/osal_osdep_defs.h
+index 76f05eb..531c54a 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/driver/osal_osdep_defs.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/driver/osal_osdep_defs.h
+@@ -92,13 +92,20 @@ typedef enum
+ } mtlk_data_direction_e;
+ 
+ 
++/* ZONE_DMA: 16 MB and only useful on x86. GRX350/GRX500: the chip reaches all the memory. */
++#ifdef CONFIG_SOC_GRX500
++#define WAVE_GFP_DMA 0
++#else
++#define WAVE_GFP_DMA GFP_DMA
++#endif
++
+ #ifdef CPTCFG_IWLWAV_ENABLE_OBJPOOL
+ static __INLINE void*
+ _mtlk_osal_mem_ddr_dma_pages_alloc (unsigned long size, mtlk_slid_t caller_slid)
+ {
+   unsigned long aligned_size = MTLK_ALIGN_SIZE(size);
+   unsigned long full_size = mem_leak_get_full_allocation_size(aligned_size);
+-  void *buf = (void*)__get_free_pages(GFP_DMA, get_order(full_size));
++  void *buf = (void*)__get_free_pages(GFP_ATOMIC | WAVE_GFP_DMA, get_order(full_size));
+   return mem_leak_handle_allocated_buffer(buf, aligned_size, caller_slid);
+ }
+ #define mtlk_osal_mem_ddr_dma_pages_alloc(size) _mtlk_osal_mem_ddr_dma_pages_alloc(size, MTLK_SLID)
+@@ -106,7 +113,7 @@ _mtlk_osal_mem_ddr_dma_pages_alloc (unsigned long size, mtlk_slid_t caller_slid)
+ static __INLINE void*
+ mtlk_osal_mem_ddr_dma_pages_alloc (unsigned long size)
+ {
+-  return (void*)__get_free_pages(GFP_DMA, get_order(size));
++  return (void*)__get_free_pages(GFP_ATOMIC | WAVE_GFP_DMA, get_order(size));
+ }
+ #endif
+ 
+@@ -170,7 +177,7 @@ mtlk_osal_unmap_phys_addr (void                  *dev_ctx,
+ static __INLINE void*
+ _mtlk_osal_mem_dma_alloc(uint32 size, uint32 tag, mtlk_slid_t caller_slid)
+ {
+-    return _kmalloc_tag(MTLK_ALIGN_SIZE(size), GFP_ATOMIC | __GFP_DMA, tag, caller_slid);
++    return _kmalloc_tag(MTLK_ALIGN_SIZE(size), GFP_ATOMIC | WAVE_GFP_DMA, tag, caller_slid);
+ }
+ 
+ #else
+@@ -178,7 +185,7 @@ _mtlk_osal_mem_dma_alloc(uint32 size, uint32 tag, mtlk_slid_t caller_slid)
+ static __INLINE void*
+ mtlk_osal_mem_dma_alloc (uint32 size, uint32 tag)
+ {
+-  return kmalloc_tag(MTLK_ALIGN_SIZE(size), GFP_ATOMIC | __GFP_DMA, tag);
++  return kmalloc_tag(MTLK_ALIGN_SIZE(size), GFP_ATOMIC | WAVE_GFP_DMA, tag);
+ }
+ #endif /* CPTCFG_IWLWAV_ENABLE_OBJPOOL */
+ 
+@@ -205,7 +212,7 @@ static __INLINE void*
+ _mtlk_osal_mem_dma_alloc_coherent (void *dev_ctx, uint32 size, dma_addr_t *dma_addr, mtlk_slid_t caller_slid)
+ {
+   size_t full_size = mem_leak_get_full_allocation_size(size);
+-  void *buf = dma_alloc_coherent(dev_ctx, full_size, dma_addr, GFP_ATOMIC | GFP_DMA);
++  void *buf = dma_alloc_coherent(dev_ctx, full_size, dma_addr, GFP_ATOMIC | WAVE_GFP_DMA);
+   void *out_buf = mem_leak_handle_allocated_buffer(buf, size, caller_slid);
+   uintptr_t guard_offset = out_buf - buf;
+   (*dma_addr) += guard_offset;
+@@ -219,7 +226,7 @@ _wave_osal_mem_dma_alloc_noncoherent (void *dev_ctx, uint32 size, dma_addr_t *dm
+   void *out_buf;
+   uintptr_t guard_offset;
+   size_t full_size = mem_leak_get_full_allocation_size(size);
+-  void *buf = dma_alloc_attrs(dev_ctx, full_size, dma_addr, GFP_ATOMIC | GFP_DMA, DMA_ATTR_NON_CONSISTENT);
++  void *buf = dma_alloc_attrs(dev_ctx, full_size, dma_addr, GFP_ATOMIC | WAVE_GFP_DMA, DMA_ATTR_NON_CONSISTENT);
+   if (!buf)
+     return NULL;
+   set_memory_uc((unsigned long)buf, PAGE_ALIGN(full_size) >> PAGE_SHIFT);
+@@ -233,14 +240,14 @@ _wave_osal_mem_dma_alloc_noncoherent (void *dev_ctx, uint32 size, dma_addr_t *dm
+ static __INLINE void*
+ mtlk_osal_mem_dma_alloc_coherent (void *dev_ctx, uint32 size, dma_addr_t *dma_addr)
+ {
+-  return dma_alloc_coherent(dev_ctx, size, dma_addr, GFP_ATOMIC | GFP_DMA);
++  return dma_alloc_coherent(dev_ctx, size, dma_addr, GFP_ATOMIC | WAVE_GFP_DMA);
+ }
+ 
+ #ifdef CONFIG_DMA_MIXCOHERENT
+ static __INLINE void*
+ wave_osal_mem_dma_alloc_noncoherent (void *dev_ctx, uint32 size, dma_addr_t *dma_addr)
+ {
+-  void *addr = dma_alloc_attrs(dev_ctx, size, dma_addr, GFP_ATOMIC | GFP_DMA, DMA_ATTR_NON_CONSISTENT);
++  void *addr = dma_alloc_attrs(dev_ctx, size, dma_addr, GFP_ATOMIC | WAVE_GFP_DMA, DMA_ATTR_NON_CONSISTENT);
+   if (!addr)
+     return NULL;
+   set_memory_uc((unsigned long)addr, PAGE_ALIGN(size) >> PAGE_SHIFT);
+@@ -317,6 +324,10 @@ mtlk_osal_vmem_free (void* buffer)
+   vfree_tag(buffer);
+ }
+ 
++#ifdef CONFIG_LOCKDEP
++/* One class of lock for each call: with the function, lockdep takes all the locks of the driver for the same one */
++#define mtlk_osal_lock_init(l) ({ spin_lock_init(&(l)->lock); MTLK_ERR_OK; })
++#else
+ static __INLINE int
+ mtlk_osal_lock_init (mtlk_osal_spinlock_t* spinlock)
+ {
+@@ -331,6 +342,8 @@ mtlk_osal_lock_init (mtlk_osal_spinlock_t* spinlock)
+   return MTLK_ERR_OK;
+ }
+ 
++#endif /* CONFIG_LOCKDEP */
++
+ static __INLINE void
+ mtlk_osal_lock_acquire (mtlk_osal_spinlock_t* spinlock)
+ {
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600B/Statistics_Descriptors.h b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600B/Statistics_Descriptors.h
+index 9234d42..52291c7 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600B/Statistics_Descriptors.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600B/Statistics_Descriptors.h
+@@ -74,6 +74,7 @@ typedef uint16		StaId;
+ #endif
+ 
+ #if !defined MAX
++#undef MAX
+ #define MAX(x,y)      		  ((x) > (y) ? (x) : (y))
+ #endif
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600D2/Statistics_Descriptors.h b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600D2/Statistics_Descriptors.h
+index 38f49d2..3cd954a 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600D2/Statistics_Descriptors.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE600D2/Statistics_Descriptors.h
+@@ -80,6 +80,7 @@ typedef uint16		StaId;
+ #endif
+ 
+ #if !defined MAX
++#undef MAX
+ #define MAX(x,y)      		  ((x) > (y) ? (x) : (y))
+ #endif
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE700/Statistics_Descriptors.h b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE700/Statistics_Descriptors.h
+index a45bc67..8a11b54 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE700/Statistics_Descriptors.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE700/Statistics_Descriptors.h
+@@ -75,6 +75,7 @@ typedef uint16		StaId;
+ 
+ 
+ #if !defined MAX
++#undef MAX
+ #define MAX(x,y)      		  ((x) > (y) ? (x) : (y))
+ #endif
+ 
+diff --git a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE800/Statistics_Descriptors.h b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE800/Statistics_Descriptors.h
+index bd3f33f..9613240 100644
+--- a/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE800/Statistics_Descriptors.h
++++ b/drivers/net/wireless/intel/iwlwav/wireless/shared_mbss_mac/Statistics/WAVE800/Statistics_Descriptors.h
+@@ -75,6 +75,7 @@ typedef uint16		StaId;
+ 
+ 
+ #if !defined MAX
++#undef MAX
+ #define MAX(x,y)      		  ((x) > (y) ? (x) : (y))
+ #endif
+ 
+diff --git a/net/mac80211/trace.h b/net/mac80211/trace.h
+index 48ed3c6..f4bac98 100644
+--- a/net/mac80211/trace.h
++++ b/net/mac80211/trace.h
+@@ -33,7 +33,7 @@
+ 			__string(vif_name, sdata->name)
+ #define VIF_ASSIGN	__entry->vif_type = sdata->vif.type; __entry->sdata = sdata;	\
+ 			__entry->p2p = sdata->vif.p2p;					\
+-			__assign_str(vif_name, sdata->name)
++			__assign_str(vif_name)
+ #define VIF_PR_FMT	" vif:%s(%d%s)"
+ #define VIF_PR_ARG	__get_str(vif_name), __entry->vif_type, __entry->p2p ? "/p2p" : ""
+ 
+diff --git a/net/wireless/core.c b/net/wireless/core.c
+index a3a63ff..cef57c9 100644
+--- a/net/wireless/core.c
++++ b/net/wireless/core.c
+@@ -171,11 +171,11 @@ int cfg80211_switch_netns(struct cfg80211_registered_device *rdev,
+ 	list_for_each_entry(wdev, &rdev->wiphy.wdev_list, list) {
+ 		if (!wdev->netdev)
+ 			continue;
+-		wdev->netdev->features &= ~NETIF_F_NETNS_LOCAL;
++		wdev->netdev->netns_local = false;	/* Linux 6.12: no longer a feature flag */
+ 		err = dev_change_net_namespace(wdev->netdev, net, "wlan%d");
+ 		if (err)
+ 			break;
+-		wdev->netdev->features |= NETIF_F_NETNS_LOCAL;
++		wdev->netdev->netns_local = true;
+ 	}
+ 
+ 	if (err) {
+@@ -187,11 +187,11 @@ int cfg80211_switch_netns(struct cfg80211_registered_device *rdev,
+ 						     list) {
+ 			if (!wdev->netdev)
+ 				continue;
+-			wdev->netdev->features &= ~NETIF_F_NETNS_LOCAL;
++			wdev->netdev->netns_local = false;	/* Linux 6.12: no longer a feature flag */
+ 			err = dev_change_net_namespace(wdev->netdev, net,
+ 							"wlan%d");
+ 			WARN_ON(err);
+-			wdev->netdev->features |= NETIF_F_NETNS_LOCAL;
++			wdev->netdev->netns_local = true;
+ 		}
+ 
+ 		return err;
+@@ -1553,7 +1553,7 @@ static int cfg80211_netdev_notifier_call(struct notifier_block *nb,
+ 		SET_NETDEV_DEVTYPE(dev, &wiphy_type);
+ 		wdev->netdev = dev;
+ 		/* can only change netns with wiphy */
+-		dev->features |= NETIF_F_NETNS_LOCAL;
++		dev->netns_local = true;
+ 
+ 		cfg80211_init_wdev(wdev);
+ 		break;
+diff --git a/net/wireless/reg.c b/net/wireless/reg.c
+index dc79837..eeacfe0 100644
+--- a/net/wireless/reg.c
++++ b/net/wireless/reg.c
+@@ -738,6 +738,7 @@ static bool valid_country(const u8 *data, unsigned int size,
+ 	return true;
+ }
+ 
++#ifdef CPTCFG_CFG80211_REQUIRE_SIGNED_REGDB
+ static int x509_load_certificate_list(const u8 cert_list[],
+                                const unsigned long list_size,
+                                const struct key *keyring)
+@@ -790,7 +791,6 @@ dodgy_cert:
+         return 0;
+ }
+ 
+-#ifdef CPTCFG_CFG80211_REQUIRE_SIGNED_REGDB
+ #include <keys/asymmetric-type.h>
+ 
+ static struct key *builtin_regdb_keys;
+diff --git a/net/wireless/trace.h b/net/wireless/trace.h
+index db66da3..6d31d20 100644
+--- a/net/wireless/trace.h
++++ b/net/wireless/trace.h
+@@ -364,7 +364,7 @@ TRACE_EVENT(rdev_add_virtual_intf,
+ 	),
+ 	TP_fast_assign(
+ 		WIPHY_ASSIGN;
+-		__assign_str(vir_intf_name, name ? name : "<noname>");
++		__assign_str(vir_intf_name);
+ 		__entry->type = type;
+ 	),
+ 	TP_printk(WIPHY_PR_FMT ", virtual intf name: %s, type: %d",

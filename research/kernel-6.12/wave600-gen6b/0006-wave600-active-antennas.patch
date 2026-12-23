@@ -1,0 +1,96 @@
+wifi: wave600: active antennas through cfg80211 (set_antenna, get_antenna)
+
+For the thermal guard of the i29 (i29-thermal), which then cools the Wi-Fi as Tenda's limitTemperature.sh does: one
+transmit antenna per radio above 110 C, instead of a TX power change, which NexeliaWRT saw make the AX50 firmware assert
+with a station connected (docs/WAV600_GEN6B_STUDY.md section 10). Sends MC_MAN_SET_ANTENNAS_REQ, as the vendor driver's
+CoC does (mtlk_coc.c), to a running radio; available antennas 0x05 (2.4 GHz) and 0x0A (5 GHz).
+
+Run on the simulated chip (iwlwav/vm). Never on hardware.
+
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -156,6 +156,7 @@
+ 	u8 radio_idx;		/* 0 = 2.4 GHz, 1 = 5 GHz */
+ 	u8 ep;			/* 1 for Radio 0, 0 for Radio 1 */
+ 	u8 antenna_mask;	/* 0x05 for Radio 0, 0x0A for Radio 1 */
++	u8 ant_tx, ant_rx;	/* antennas asked through cfg80211 (0: all of antenna_mask) */
+ 	struct grx500_dcdp_port *dcdp_port;	/* per-radio DirectConnect port (ep 8/9) */
+ 
+ 	struct wiphy *wiphy;
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1141,6 +1141,56 @@
+ 	return 0;
+ }
+ 
++/*
++ * Active antennas. The vendor driver changes them with MC_MAN_SET_ANTENNAS_REQ (mtlk_coc.c, _mtlk_coc_switch_mode), also
++ * while stations are connected: its automatic power saving does it all the time, and Tenda's limitTemperature.sh asks for
++ * one antenna per radio above 110 C. i29-thermal does the same through `iw phy X set antenna`, instead of changing the TX
++ * power, which NexeliaWRT saw make the AX50 firmware assert with a station connected (T42). The status byte of the answer
++ * is only logged: where gen6b writes it is not known.
++ * A radio started again uses all its antennas: the caller sets them again (i29-thermal does at every check while hot).
++ */
++static int wave600_cfg80211_set_antenna(struct wiphy *wiphy, u32 tx_ant, u32 rx_ant)
++{
++	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
++	struct wave600_dev *wdev = radio->wdev;
++	struct wave600_umi_set_antennas req, cfm;
++	int ret;
++
++	if (!tx_ant || !rx_ant || (tx_ant & ~radio->antenna_mask) || (rx_ant & ~radio->antenna_mask))
++		return -EINVAL;
++	radio->ant_tx = tx_ant;
++	radio->ant_rx = rx_ant;
++	if (!wave600_radio_ap_running(radio))
++		return 0;
++
++	memset(&req, 0, sizeof(req));
++	memset(&cfm, 0, sizeof(cfm));
++	req.tx_ants_mask = tx_ant;
++	req.rx_ants_mask = rx_ant;
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_MC_MAN_SET_ANTENNAS_REQ,
++				    WAVE600_MC_MAN_SET_ANTENNAS_CFM,
++				    &req, sizeof(req), &cfm, sizeof(cfm), 2000,
++				    WAVE600_RADIO_VAP);
++	if (ret) {
++		dev_warn(wdev->dev, "Radio %u SET_ANTENNAS tx 0x%x rx 0x%x failed: %d\n",
++			 radio->radio_idx, tx_ant, rx_ant, ret);
++		return ret;
++	}
++	dev_info(wdev->dev, "Radio %u SET_ANTENNAS: tx 0x%x rx 0x%x (status %u)\n",
++		 radio->radio_idx, tx_ant, rx_ant, cfm.status);
++	return 0;
++}
++
++static int wave600_cfg80211_get_antenna(struct wiphy *wiphy, u32 *tx_ant, u32 *rx_ant)
++{
++	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
++
++	*tx_ant = radio->ant_tx ? radio->ant_tx : radio->antenna_mask;
++	*rx_ant = radio->ant_rx ? radio->ant_rx : radio->antenna_mask;
++	return 0;
++}
++
+ static const struct ieee80211_txrx_stypes wave600_mgmt_stypes[NUM_NL80211_IFTYPES] = {
+ 	[NL80211_IFTYPE_AP] = {
+ 		.tx = 0xffff,
+@@ -1187,6 +1237,8 @@
+ 	.disconnect = wave600_cfg80211_disconnect,
+ 	.get_tx_power = wave600_cfg80211_get_txpower,
+ 	.set_tx_power = wave600_cfg80211_set_txpower,
++	.set_antenna = wave600_cfg80211_set_antenna,
++	.get_antenna = wave600_cfg80211_get_antenna,
+ };
+ 
+ /* ------------------------------------------------------------------ */
+@@ -1468,6 +1520,8 @@
+ 	wiphy->reg_notifier = wave600_reg_notifier;
+ 	wiphy->max_scan_ssids = 16;
+ 	wiphy->max_scan_ie_len = 2048;
++	wiphy->available_antennas_tx = radio->antenna_mask;
++	wiphy->available_antennas_rx = radio->antenna_mask;
+ 	strscpy(wiphy->fw_version, wdev->fw_version, sizeof(wiphy->fw_version));
+ 
+ 	if (radio_idx == 0) {

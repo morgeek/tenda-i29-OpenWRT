@@ -1,0 +1,29 @@
+$ ls -l /proc/config.gz /boot /lib/modules/*/build 2>&1; ls /lib/modules/4.9.206 | head; zcat /proc/config.gz 2>/dev/null | grep -iE "DEVMEM|KEXEC"; ls -l /dev/mem /dev/kmem /dev/port /proc/kcore /dev/kmsg 2>&1; grep -E " (devmem_is_allowed|range_is_allowed|valid_phys_addr_range|valid_mmap_phys_addr_range|kexec_load|sys_kexec_load|machine_kexec|mem_fops|read_mem|write_mem|mmap_mem|kallsyms_lookup_name|ikconfig_init|crash_kexec|panic_timeout|ltq_wdt|ath_wdt|kprobe|register_kprobe|bpf_prog_load|init_module|finit_module|seccomp)" /proc/kallsyms; wc -l /proc/kallsyms
+ls: /proc/config.gz: No such file or directory
+ls: /boot: No such file or directory
+ls: /lib/modules/*/build: No such file or directory
+act_csum.ko
+act_gact.ko
+act_ipt.ko
+act_mirred.ko
+act_pedit.ko
+act_police.ko
+act_simple.ko
+act_skbedit.ko
+af_key.ko
+ah4.ko
+ls: /dev/kmem: No such file or directory
+ls: /proc/kcore: No such file or directory
+crw-------    1 root     root        1,  11 Jan  1  1970 /dev/kmsg
+crw-------    1 root     root        1,   1 Jan  1  1970 /dev/mem
+crw-------    1 root     root        1,   4 Jan  1  1970 /dev/port
+6006c860 W sys_kexec_load
+600c51a4 T kallsyms_lookup_name
+600d6020 t seccomp_check_filter
+600d6258 t seccomp_send_sigsys
+600da3a0 t bpf_prog_load
+602cc534 t write_mem
+602cc708 t read_mem
+602cc8bc t mmap_mem
+64e98988 t init_module	[guest_isolate]
+25741 /proc/kallsyms

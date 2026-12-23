@@ -1,0 +1,17 @@
+#!/bin/sh
+# Addresses the Mac always finds (N5 of docs/history/FIRST_BOOT_ODDS_6.12.md), none of which can clash with a home network:
+#   169.254.29.29   a Mac on a direct cable without DHCP gives itself an address in 169.254.0.0/16 and reaches it
+#   fe80::29        IPv6 link-local: ssh root@fe80::29%en7 (the Mac's interface)
+#   192.168.2.1     RAM test image only (board "tenda,i29", on LAN1 by a direct cable): the Mac is still at
+#                   192.168.2.2 after U-Boot's TFTP. Not on the installed system ("tenda,i29-guard"): it is on a home network.
+# Added with ip on the device of lan, each time lan comes up or changes, and never declared to netifd: a netifd alias of
+# lan (2026-12-18, 93-i29-addresses) took the access points of MaxLinear's driver out of br-lan (plan B, simulated chip).
+[ "$INTERFACE" = lan ] || exit 0
+case "$ACTION" in ifup|ifupdate) ;; *) exit 0 ;; esac
+[ -n "$DEVICE" ] || exit 0
+
+add4() { ip -4 addr show dev "$DEVICE" 2>/dev/null | grep -q " $1 " || ip -4 addr add "$1" dev "$DEVICE" 2>/dev/null; }
+add4 169.254.29.29/16
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "tenda,i29" ] && add4 192.168.2.1/24
+ip -6 addr show dev "$DEVICE" 2>/dev/null | grep -q " fe80::29/64 " || ip -6 addr add fe80::29/64 dev "$DEVICE" 2>/dev/null
+exit 0

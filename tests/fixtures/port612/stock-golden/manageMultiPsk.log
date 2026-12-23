@@ -1,0 +1,2 @@
+uci show wireless
+hostapd_cli -p /var/run/hostapd -i wlan2.1 reload_wpa_psk

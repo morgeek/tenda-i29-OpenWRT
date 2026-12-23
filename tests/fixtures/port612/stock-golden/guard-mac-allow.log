@@ -1,0 +1,7 @@
+uci -q delete wireless.radio1_0.maclist
+uci set wireless.radio1_0.macfilter_en=enabled
+uci set wireless.radio1_0.macfilter=allow
+uci add_list wireless.radio1_0.maclist=02:00:00:00:00:11
+uci add_list wireless.radio1_0.maclist=02:00:00:00:00:01
+uci commit wireless
+wifi reload

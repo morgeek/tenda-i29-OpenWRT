@@ -1,0 +1,62 @@
+#!/bin/sh
+# i29-cfgexport: the settings archive (tar.gz) on standard output, for the NAS backup.
+#
+# It is the forced command of one SSH key only, written by /pro/ > System > Backup
+# (rpcd i29pro setNasBackup) into /etc/dropbear/authorized_keys as:
+#   command="/usr/libexec/i29-cfgexport",restrict ssh-ed25519 AAAA... i29-nas-backup
+# That key can run nothing else: no shell, no forwarding, no terminal. What the client asks
+# for arrives in SSH_ORIGINAL_COMMAND and is ignored, except "check" (connection test).
+#
+# Nothing is written to flash. The archive is streamed, never stored on the router; the
+# time of the last export goes to /tmp (RAM). The NAS encrypts it as it arrives
+# (tools/nas/i29-nas-pull.sh, docs/NAS_BACKUP.md).
+#
+# Keep the list below equal to createBackup in rpcd i29pro (tests/test_nas_backup.py checks it).
+
+umask 077
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd / || exit 1
+
+if [ "${SSH_ORIGINAL_COMMAND:-}" = "check" ]; then
+	echo "i29-cfgexport 1 ok"
+	exit 0
+fi
+
+set --
+for p in \
+	etc/config \
+	etc/dropbear/authorized_keys \
+	etc/crontabs/root \
+	etc/firewall.user \
+	etc/hotplug.d/net/99-i29-rps \
+	etc/sysctl.d/99-i29-pro.conf \
+	etc/i29pro_metrics.token \
+	etc/i29pro_webhook.url \
+	etc/i29pro_known_macs \
+	etc/i29pro_paused_macs \
+	etc/i29pro_totp.secret \
+	etc/i29pro_fleet.json \
+	etc/i29pro_dhcp_allow \
+	etc/i29pro_neighbors.json \
+	etc/i29pro_baseline \
+	etc/i29pro_txlimit \
+	etc/i29pro_cpu.profile \
+	etc/i29pro_button.mode \
+	etc/i29pro_platform \
+	etc/i29pro_nasbackup.pub \
+	etc/hostapd.psk.radio1_0 \
+	etc/hostapd.psk.radio0_0 \
+	etc/hostapd.psk.radio1_1 \
+	etc/hostapd.psk.radio0_1 \
+	etc/i29acme; do
+	[ -e "$p" ] && set -- "$@" "$p"
+done
+[ $# -gt 0 ] || { echo "i29-cfgexport: no settings found" >&2; exit 1; }
+
+if tar -czf - "$@"; then
+	date +%s > /tmp/i29_nasbackup.last
+	logger -t i29-nasbackup "settings exported to ${SSH_CLIENT%% *}" 2>/dev/null
+	exit 0
+fi
+logger -t i29-nasbackup "settings export failed" 2>/dev/null
+exit 1

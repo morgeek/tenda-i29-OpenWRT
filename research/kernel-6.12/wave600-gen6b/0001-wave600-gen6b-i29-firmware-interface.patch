@@ -1,0 +1,1128 @@
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
+index 6030de4..ffa9963 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
+@@ -1,4 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0
+ obj-$(CONFIG_WAVE600_WIFI) += wave600_wifi.o
+ 
+-wave600_wifi-objs := wave600_pci.o wave600_hw.o wave600_fw.o wave600_ipc.o wave600_cal.o wave600_psdb.o wave600_dma.o wave600_umi.o wave600_sta.o wave600_cfg80211.o wave600_stats.o wave600_recovery.o
++wave600_wifi-objs := wave600_pci.o wave600_hw.o wave600_fw.o wave600_ipc.o wave600_cal.o wave600_psdb.o wave600_dma.o wave600_umi.o wave600_sta.o wave600_cfg80211.o wave600_stats.o wave600_recovery.o wave600_gen6b.o
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 62ce585..3a10813 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -190,6 +190,15 @@ struct wave600_dev {
+ 
+ 	u32 chip_id;
+ 	u32 chip_rev;
++	/*
++	 * WAV600 B0 (chip 0x0910, "gen6b", e.g. Tenda i29): firmware built
++	 * from the iwlwav ugw_8.4.2 generation. Message indices, CHI vector
++	 * area, firmware names and a few registers differ from the A0
++	 * (0x0900, AX50) firmware this driver was written for. See
++	 * wave600_gen6b.h.
++	 */
++	bool gen6b;
++	u32 chi_pd_max;		/* gen6b CHI PD pool: max number of PDs */
+ 	u8 radio_idx;
+ 	bool aux;			/* parked dual-PCI AUX data endpoint */
+ 	char fw_version[128];
+@@ -233,6 +242,88 @@ struct wave600_dev {
+ 	struct delayed_work telemetry_work;
+ };
+ 
++#include "wave600_gen6b.h"
++
++/*
++ * Translate a logical (AX50-numbered) message ID for the running firmware.
++ * Returns false if the firmware generation has no such message.
++ */
++static inline bool wave600_msg_xlate(const struct wave600_dev *wdev, u16 *id)
++{
++	if (!wdev->gen6b)
++		return true;
++	*id = wave600_gen6b_msg_to_fw(*id);
++	return *id != 0xffff;
++}
++
++/* CHI vector area offsets and size for the running firmware generation. */
++static inline size_t wave600_chi_area_size(const struct wave600_dev *wdev)
++{
++	BUILD_BUG_ON(sizeof(struct wave600_chi_area_gen6b) != 0x1b8);
++	BUILD_BUG_ON(offsetof(struct wave600_chi_area_gen6b, card_cfg_ext) != 0x198);
++	return wdev->gen6b ? sizeof(struct wave600_chi_area_gen6b) : sizeof(struct wave600_chi_area);
++}
++
++static inline u32 wave600_chi_off_magic(const struct wave600_dev *wdev)
++{
++	return wdev->gen6b ? offsetof(struct wave600_chi_area_gen6b, basic.magic) :
++			     offsetof(struct wave600_chi_area, basic.magic);
++}
++
++static inline u32 wave600_chi_off_debug(const struct wave600_dev *wdev)
++{
++	return wdev->gen6b ? offsetof(struct wave600_chi_area_gen6b, debug_ext) :
++			     offsetof(struct wave600_chi_area, debug_ext);
++}
++
++/*
++ * Read the CHI vector area from SHRAM into the driver's (AX50-layout) host
++ * copy. On gen6b the 8.4.2 layout is converted field by field; the stats
++ * manager and logger-RD extensions do not exist there and stay zero (their
++ * header IDs then never match, so the users skip them).
++ */
++static inline void wave600_chi_read(struct wave600_dev *wdev, void __iomem *shram,
++				    struct wave600_chi_area *out)
++{
++	struct wave600_chi_area_gen6b g;
++
++	if (!wdev->gen6b) {
++		memcpy_fromio(out, shram, sizeof(*out));
++		return;
++	}
++	memcpy_fromio(&g, shram, sizeof(g));
++	memset(out, 0, sizeof(*out));
++	out->basic.fifo_q = g.basic.fifo_q;
++	out->basic.dat = g.basic.dat;
++	out->basic.man = g.basic.man;
++	out->basic.dbg = g.basic.dbg;
++	out->basic.bss = g.basic.bss;
++	out->basic.tx_ring = g.basic.tx_ring;
++	out->basic.rx_ring = g.basic.rx_ring;
++	out->basic.mang_tx_ring = g.basic.mang_tx_ring;
++	out->basic.mang_rx_ring = g.basic.mang_rx_ring;
++	out->basic.rd_pool.pool_base_addr = g.basic.rd_pool.pool_base_addr;
++	out->basic.rd_pool.rd_size = g.basic.rd_pool.rd_size;
++	out->basic.rd_pool.payload_offset = g.basic.rd_pool.payload_offset;
++	out->basic.rd_pool.bd_index_offset = g.basic.rd_pool.bd_index_offset;
++	out->basic.rd_pool.num_rds = g.basic.rd_pool.num_rds;
++	out->basic.rd_pool.num_mgt_rds = g.basic.rd_pool.num_mgt_rds;
++	out->basic.magic = g.basic.magic;
++	wdev->chi_pd_max = g.basic.pd_pool.max_num_pds;
++	out->calibr_ext = g.calibr_ext;
++	out->mips_control_ext = g.mips_control_ext;
++	out->logger_ext = g.logger_ext;
++	out->fw_caps_stas_ext = g.fw_caps_stas_ext;
++	out->fw_caps_vaps_ext = g.fw_caps_vaps_ext;
++	out->logger_buf_info_ext = g.logger_buf_info_ext;
++	out->frag_ring_ext = g.frag_ring_ext;
++	out->debug_ext = g.debug_ext;
++	out->card_cfg_ext.header = g.card_cfg_ext.header;
++	out->card_cfg_ext.data.band_cfg = g.card_cfg_ext.data.band_cfg;
++	out->card_cfg_ext.data.pcie_cfg = g.card_cfg_ext.data.pcie_cfg;
++	out->card_cfg_ext.data.platform_type = g.card_cfg_ext.data.platform_type;
++}
++
+ int wave600_set_country(struct wave600_dev *wdev, const char *alpha2);
+ int wave600_send_reg_domain_config(struct wave600_dev *wdev, u8 region);
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.c
+index 27c46cf..465a1a8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.c
+@@ -10,6 +10,7 @@
+ #include <linux/delay.h>
+ #include <linux/io.h>
+ #include "wave600.h"
++#include "wave600_fw.h"
+ #include "wave600_regs.h"
+ #include "wave600_chi.h"
+ #include "wave600_ipc.h"
+@@ -545,7 +546,7 @@ int wave600_cal_init(struct wave600_dev *wdev)
+ 			return ret;
+ 		}
+ 
+-		ret = wave600_progmodel_download(wdev, "ProgModel_gen6_Common.bin", pm_addr,
++		ret = wave600_progmodel_download(wdev, WAVE600_FWNAME(wdev, PROGMODEL_COMMON), pm_addr,
+ 						 WAVE600_UM_DOWNLOAD_PROG_MODEL_REQ,
+ 						 WAVE600_MC_DOWNLOAD_PROG_MODEL_CFM);
+ 		if (ret)
+@@ -556,13 +557,13 @@ int wave600_cal_init(struct wave600_dev *wdev)
+ 		dev_info(wdev->dev, "PHY_RX_TD_PHY_PROGMODEL_VER = %u (0x%04x)\n",
+ 			 pm_ver, pm_ver);
+ 
+-		ret = wave600_progmodel_download(wdev, "ProgModel_gen6_Ant_Tx.bin", pm_addr,
++		ret = wave600_progmodel_download(wdev, WAVE600_FWNAME(wdev, PROGMODEL_ANT_TX), pm_addr,
+ 						 WAVE600_UM_MAN_DOWNLOAD_PROG_MODEL_ANT_TX_REQ,
+ 						 WAVE600_MC_MAN_DOWNLOAD_PROG_MODEL_ANT_TX_CFM);
+ 		if (ret)
+ 			return ret;
+ 
+-		ret = wave600_progmodel_download(wdev, "ProgModel_gen6_Ant_Rx.bin", pm_addr,
++		ret = wave600_progmodel_download(wdev, WAVE600_FWNAME(wdev, PROGMODEL_ANT_RX), pm_addr,
+ 						 WAVE600_UM_MAN_DOWNLOAD_PROG_MODEL_ANT_RX_REQ,
+ 						 WAVE600_MC_MAN_DOWNLOAD_PROG_MODEL_ANT_RX_CFM);
+ 		if (ret)
+@@ -625,19 +626,19 @@ int wave600_cal_init(struct wave600_dev *wdev)
+ 		if (ret) {
+ 			dev_warn(wdev->dev, "Radio 1 DOWNLOAD_PROG_MODEL_PERMISSION_REQ failed: %d\n", ret);
+ 		} else {
+-			ret = wave600_progmodel_download(wdev, "ProgModel_gen6_Common.bin", pm_addr,
++			ret = wave600_progmodel_download(wdev, WAVE600_FWNAME(wdev, PROGMODEL_COMMON), pm_addr,
+ 							 WAVE600_UM_DOWNLOAD_PROG_MODEL_REQ,
+ 							 WAVE600_MC_DOWNLOAD_PROG_MODEL_CFM);
+ 			if (ret)
+ 				dev_warn(wdev->dev, "Radio 1 ProgModel Common failed: %d\n", ret);
+ 
+-			ret = wave600_progmodel_download(wdev, "ProgModel_gen6_Ant_Tx.bin", pm_addr,
++			ret = wave600_progmodel_download(wdev, WAVE600_FWNAME(wdev, PROGMODEL_ANT_TX), pm_addr,
+ 							 WAVE600_UM_MAN_DOWNLOAD_PROG_MODEL_ANT_TX_REQ,
+ 							 WAVE600_MC_MAN_DOWNLOAD_PROG_MODEL_ANT_TX_CFM);
+ 			if (ret)
+ 				dev_warn(wdev->dev, "Radio 1 ProgModel Ant_Tx failed: %d\n", ret);
+ 
+-			ret = wave600_progmodel_download(wdev, "ProgModel_gen6_Ant_Rx.bin", pm_addr,
++			ret = wave600_progmodel_download(wdev, WAVE600_FWNAME(wdev, PROGMODEL_ANT_RX), pm_addr,
+ 							 WAVE600_UM_MAN_DOWNLOAD_PROG_MODEL_ANT_RX_REQ,
+ 							 WAVE600_MC_MAN_DOWNLOAD_PROG_MODEL_ANT_RX_CFM);
+ 			if (ret)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h
+index d6c610a..e91c210 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h
+@@ -70,6 +70,7 @@ struct wave600_cal {
+  * parse and the firmware download, both inside calibration init).
+  */
+ #define WAVE600_PSDB_MAX_TABLES		48
++#define WAVE600_PSDB_MAX_ROWS		128
+ /* Fields message: nrows + ncols + up to 62 fblocks, little-endian words */
+ #define WAVE600_PSDB_FIELDS_MSG_MAX	((2 + 62 * 2) * 4)
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h
+index 09704d4..73ba319 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_chi.h
+@@ -159,4 +159,72 @@ struct wave600_chi_area {
+ 	struct wave600_chi_card_cfg_ext card_cfg_ext;
+ } __packed;
+ 
++/*
++ * gen6b (WAV600 B0, iwlwav ugw_8.4.2 shram.h) vector area. Differs from the
++ * AX50 layout above: the RD pool has a 7th word (first management RD index),
++ * a PD pool follows it, there is no stats-manager nor logger-RD extension,
++ * and the card-configuration extension (ID 9) carries 5 words. The stock i29
++ * driver clears 0x1b8 bytes and writes the card extension at +0x198.
++ */
++struct wave600_chi_rd_pool_gen6b {
++	u32 pool_base_addr;
++	u32 rd_size;
++	u32 payload_offset;
++	u32 bd_index_offset;
++	u32 num_rds;
++	u32 num_mgt_rds;
++	u32 first_mgt_rd_index;
++} __packed;
++
++struct wave600_chi_pd_pool_gen6b {
++	u32 pool_base_addr;
++	u32 data_pd_pool_offset;
++	u32 pd_size;
++	u32 payload_offset;
++	u32 next_pd_ptr_offset;
++	u32 next_pd_ptr_mask;
++	u32 max_num_pds;
++} __packed;
++
++struct wave600_chi_basic_gen6b {
++	struct wave600_chi_area_desc fifo_q;
++	struct wave600_chi_area_desc dat;
++	struct wave600_chi_area_desc man;
++	struct wave600_chi_area_desc dbg;
++	struct wave600_chi_area_desc bss;
++	struct wave600_chi_ring tx_ring;
++	struct wave600_chi_ring rx_ring;
++	struct wave600_chi_ring mang_tx_ring;
++	struct wave600_chi_ring mang_rx_ring;
++	struct wave600_chi_rd_pool_gen6b rd_pool;
++	struct wave600_chi_pd_pool_gen6b pd_pool;
++	u32 magic;
++} __packed;
++
++struct wave600_chi_card_cfg_data_gen6b {
++	u32 band_cfg;
++	u32 pcie_cfg;
++	u32 platform_type;
++	u32 master_vap_band0;
++	u32 master_vap_band1;
++} __packed;
++
++struct wave600_chi_card_cfg_ext_gen6b {
++	struct wave600_chi_ext_header header;
++	struct wave600_chi_card_cfg_data_gen6b data;
++} __packed;
++
++struct wave600_chi_area_gen6b {
++	struct wave600_chi_basic_gen6b basic;
++	struct wave600_chi_calibr_ext calibr_ext;
++	struct wave600_chi_mips_control_ext mips_control_ext;
++	struct wave600_chi_logger_ext logger_ext;
++	struct wave600_chi_fw_caps_stas_ext fw_caps_stas_ext;
++	struct wave600_chi_fw_caps_vaps_ext fw_caps_vaps_ext;
++	struct wave600_chi_logger_buf_info_ext logger_buf_info_ext;
++	struct wave600_chi_frag_ring_ext frag_ring_ext;
++	struct wave600_chi_debug_ext debug_ext;
++	struct wave600_chi_card_cfg_ext_gen6b card_cfg_ext;
++} __packed;
++
+ #endif /* __WAVE600_CHI_H__ */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
+index fb51326..ccac69a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.c
+@@ -69,7 +69,7 @@ static int wave600_fw_load_file(struct wave600_dev *wdev, const char *name,
+ 		 name, fw->size, dst_offset);
+ 
+ 	/* Extract firmware version from Upper MAC binary (matching vendor get_firmware_version) */
+-	if (strcmp(name, WAVE600_FW_UPPER_MAC) == 0 && fw->data && fw->size > 64) {
++	if (strcmp(name, WAVE600_FWNAME(wdev, FW_UPPER_MAC)) == 0 && fw->data && fw->size > 64) {
+ 		const char *sig = "version number: ";
+ 		const char *p = strnstr((const char *)fw->data, sig, fw->size);
+ 		if (p) {
+@@ -98,18 +98,18 @@ static int wave600_fw_stage_all(struct wave600_dev *wdev)
+ 	int ret;
+ 
+ 	/* 1. Upper MAC firmware (ap_ram_gen6_wrx_600_real_phy.bin) */
+-	ret = wave600_fw_load_file(wdev, WAVE600_FW_UPPER_MAC,
++	ret = wave600_fw_load_file(wdev, WAVE600_FWNAME(wdev, FW_UPPER_MAC),
+ 				   WAVE600_CPU_IRAM_START, WAVE600_CPU_IRAM_SIZE);
+ 	if (ret)
+ 		return ret;
+ 
+ 	/* 2. TX Sender firmware (Band 0 and Band 1) */
+-	ret = wave600_fw_load_file(wdev, WAVE600_FW_TX_SENDER,
++	ret = wave600_fw_load_file(wdev, WAVE600_FWNAME(wdev, FW_TX_SENDER),
+ 				   WAVE600_B0_TXCPU_IRAM_START, WAVE600_B0_TXCPU_IRAM_SIZE);
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = wave600_fw_load_file(wdev, WAVE600_FW_TX_SENDER,
++	ret = wave600_fw_load_file(wdev, WAVE600_FWNAME(wdev, FW_TX_SENDER),
+ 				   WAVE600_B1_TXCPU_IRAM_START, WAVE600_B1_TXCPU_IRAM_SIZE);
+ 	if (ret)
+ 		return ret;
+@@ -117,19 +117,19 @@ static int wave600_fw_stage_all(struct wave600_dev *wdev)
+ 	/* 3. Host Interface firmware */
+ 	ret = wave600_fw_load_file(wdev,
+ 				   !wdev->aux ?
+-				   WAVE600_FW_HOST_IF_DC_MODE0 :
+-				   WAVE600_FW_HOST_IF,
++				   WAVE600_FWNAME(wdev, FW_HOST_IF_DC_MODE0) :
++				   WAVE600_FWNAME(wdev, FW_HOST_IF),
+ 				   WAVE600_IFCPU_IRAM_START, WAVE600_IFCPU_IRAM_SIZE);
+ 	if (ret)
+ 		return ret;
+ 
+ 	/* 4. RX Handler firmware (Band 0 and Band 1) */
+-	ret = wave600_fw_load_file(wdev, WAVE600_FW_RX_HANDLER,
++	ret = wave600_fw_load_file(wdev, WAVE600_FWNAME(wdev, FW_RX_HANDLER),
+ 				   WAVE600_B0_RXCPU_IRAM_START, WAVE600_B0_RXCPU_IRAM_SIZE);
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = wave600_fw_load_file(wdev, WAVE600_FW_RX_HANDLER,
++	ret = wave600_fw_load_file(wdev, WAVE600_FWNAME(wdev, FW_RX_HANDLER),
+ 				   WAVE600_B1_RXCPU_IRAM_START, WAVE600_B1_RXCPU_IRAM_SIZE);
+ 	if (ret)
+ 		return ret;
+@@ -143,6 +143,29 @@ static void wave600_fw_init_chi(struct wave600_dev *wdev)
+ 	struct wave600_chi_card_cfg_ext card_cfg;
+ 	size_t offset = offsetof(struct wave600_chi_area, card_cfg_ext);
+ 
++	if (wdev->gen6b) {
++		struct wave600_chi_card_cfg_ext_gen6b cfg6b;
++
++		offset = offsetof(struct wave600_chi_area_gen6b, card_cfg_ext);
++		dev_info(wdev->dev, "initializing gen6b CHI Vector Area (size %zu, card_cfg offset 0x%zx)\n",
++			 sizeof(struct wave600_chi_area_gen6b), offset);
++		memset_io(shram, 0, sizeof(struct wave600_chi_area_gen6b));
++		/*
++		 * Stock i29 driver: extension ID 9, data size 0x14, written before
++		 * the firmware load. The data values are taken over from the AX50
++		 * path (dual band, PCIe config 0, real ASIC, master VAPs 0);
++		 * NOT verified against the stock driver (see study section 6.3).
++		 */
++		memset(&cfg6b, 0, sizeof(cfg6b));
++		cfg6b.header.magic = WAVE600_HOST_EXTENSION_MAGIC;
++		cfg6b.header.id = WAVE600_GEN6B_CHI_EXT_ID_CARD_CFG;
++		cfg6b.header.size = sizeof(struct wave600_chi_card_cfg_data_gen6b);
++		cfg6b.data.band_cfg = WAVE600_BAND_CFG_DUAL_BAND;
++		cfg6b.data.pcie_cfg = WAVE600_PCI_CFG_SINGLE_PCI;
++		memcpy_toio(shram + offset, &cfg6b, sizeof(cfg6b));
++		return;
++	}
++
+ 	dev_info(wdev->dev, "initializing Shared RAM CHI Vector Area (size %zu, card_cfg offset 0x%zx)\n",
+ 		 sizeof(struct wave600_chi_area), offset);
+ 
+@@ -170,8 +193,8 @@ static void wave600_fw_init_chi(struct wave600_dev *wdev)
+ 
+ static int wave600_fw_wait_chi_magic(struct wave600_dev *wdev)
+ {
+-	u32 magic_reg = WAVE600_SHARED_RAM_BASE + offsetof(struct wave600_chi_area, basic.magic);
+-	u32 dbg_reg = WAVE600_SHARED_RAM_BASE + offsetof(struct wave600_chi_area, debug_ext);
++	u32 magic_reg = WAVE600_SHARED_RAM_BASE + wave600_chi_off_magic(wdev);
++	u32 dbg_reg = WAVE600_SHARED_RAM_BASE + wave600_chi_off_debug(wdev);
+ 	u32 val = 0;
+ 	int timeout = 500; /* 500 * 10 ms = 5000 ms */
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.h
+index 15f2a55..3471e6f 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_fw.h
+@@ -19,6 +19,21 @@
+ #define WAVE600_FW_HOST_IF_DC_MODE0 "host_interface_gen6_dc_mode0.bin"
+ #define WAVE600_FW_RX_HANDLER     "rx_handler_gen6.bin"
+ 
++/* gen6b (chip 0x0910) images, as shipped in the stock i29 /lib/firmware */
++#define WAVE600B_FW_UPPER_MAC       "ap_ram_gen6b_wrx_600b_real_phy.bin"
++#define WAVE600B_FW_TX_SENDER       "tx_sender_gen6b.bin"
++#define WAVE600B_FW_HOST_IF         "host_interface_gen6b.bin"
++#define WAVE600B_FW_HOST_IF_DC_MODE0 "host_interface_gen6b_dc_mode0.bin"
++#define WAVE600B_FW_RX_HANDLER      "rx_handler_gen6b.bin"
++#define WAVE600B_PROGMODEL_COMMON   "ProgModel_gen6b_Common.bin"
++#define WAVE600B_PROGMODEL_ANT_TX   "ProgModel_gen6b_Ant_Tx.bin"
++#define WAVE600B_PROGMODEL_ANT_RX   "ProgModel_gen6b_Ant_Rx.bin"
++
++#define WAVE600_FWNAME(wdev, name)  ((wdev)->gen6b ? WAVE600B_##name : WAVE600_##name)
++#define WAVE600_PROGMODEL_COMMON    "ProgModel_gen6_Common.bin"
++#define WAVE600_PROGMODEL_ANT_TX    "ProgModel_gen6_Ant_Tx.bin"
++#define WAVE600_PROGMODEL_ANT_RX    "ProgModel_gen6_Ant_Rx.bin"
++
+ int wave600_fw_load_and_boot(struct wave600_dev *wdev);
+ 
+ #endif /* __WAVE600_FW_H__ */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+new file mode 100644
+index 0000000..5b06e67
+--- /dev/null
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * WAV600 B0 ("gen6b", Tenda i29) request payload adaptation.
++ *
++ * The driver builds every request in the layout of the AX50 firmware. The
++ * i29 firmware (iwlwav ugw_8.4.2 generation, confirmed by the stock mtlk.ko
++ * payload sizes) differs for a set of messages. This file rewrites such a
++ * payload into the 8.4.2 layout right before it is posted, keyed by the
++ * logical (AX50) message index, so the rest of the driver stays unchanged.
++ *
++ * Layout sources: iwlwav ugw_8.4.2 mhi_umi.h / shram.h, tpcConfig_t and
++ * tpcAntParams_t from mhi_hdk.h; expected sizes are the stock i29 send sizes
++ * (tenda-i29-OpenWRT docs/WAV600_GEN6B_STUDY.md section 6).
++ *
++ * Everything here is UNTESTED on hardware: it compiles and keeps every
++ * known field at the same meaning, but values of fields that only exist in
++ * 8.4.2 are best guesses (zero unless stated).
++ */
++#include <linux/kernel.h>
++#include <linux/string.h>
++#include <linux/unaligned.h>
++#include <linux/grx500-dcdp.h>
++#include "wave600.h"
++
++/* Logical (AX50) message indices, i.e. the low byte of the driver macros. */
++#define L_HW_DEP_CFG		0x1c
++#define L_ADD_VAP		0x1f
++#define L_SET_BSS		0x21
++#define L_SET_CHAN		0x12
++#define L_STA_ADD		0x3b
++#define L_TPC_ANT_PARAMS	0x4e
++#define L_TPC_CONFIG		0x4f
++#define L_HDK_CONFIG		0x50
++#define L_PRE_ACTIVATE		0x52
++#define L_ENABLE_RADIO		0x5c
++#define L_TS_VAP		0x65
++#define L_MSDU_IN_AMSDU		0x66
++#define L_TXOP			0x75
++#define L_DATA_PATH_INIT	0x0e
++#define G6B_SZ_DATA_PATH_INIT	88
++
++/* 8.4.2 sizes of the stock i29 requests (mtlk.ko send sites / headers). */
++#define G6B_SZ_SET_CHAN		216
++#define G6B_SZ_SET_BSS		68
++#define G6B_SZ_PRE_ACTIVATE	16
++#define G6B_SZ_HDK_CONFIG	27
++#define G6B_SZ_TXOP		12
++#define G6B_SZ_TPC_CONFIG	56
++
++/* AX50 SET_BSS starts with beacon interval and DTIM (2 x u16); 8.4.2 does not. */
++#define AX50_SET_BSS_PREFIX	4
++/* 8.4.2 SET_BSS: ... useShortPreamble, twtOpreationMode, fixedMcsVapManagement, Status */
++#define G6B_SET_BSS_OFF_FIXED_MCS	66
++#define FIXED_MCS_VAP_MANAGEMENT_IS_NOT_VALID	0xff
++
++/* Expected request sizes for messages the driver sends unchanged (logical index). */
++static const struct {
++	u8 idx;
++	u16 size;
++} g6b_expected[] = {
++	{ 0x05, 58 },	/* SET_KEY */
++	{ 0x0a, 34 },	/* SET_WMM_PARAMETERS */
++	{ 0x18, 4 },	/* SET_ANTENNAS */
++	{ 0x20, 4 },	/* REMOVE_VAP */
++	{ 0x1d, 4 },	/* STOP_VAP_TRAFFIC */
++	{ 0x3c, 4 },	/* STA_REMOVE */
++	{ 0x3d, 18 },	/* SET_BEACON_TEMPLATE */
++	{ 0x42, 12 },	/* REQUEST_SID */
++	{ 0x43, 4 },	/* REMOVE_SID */
++	{ 0x44, 4 },	/* STOP_TRAFFIC */
++	{ 0x45, 8 },	/* SET_DEFAULT_KEY_INDEX */
++	{ 0x46, 5 },	/* SET_802_1X_FILTER */
++	{ 0x53, 44 },	/* CALIBRATE */
++	{ 0x58, 8 },	/* PLATFORM_TABLE */
++	{ 0x5f, 4 },	/* SET_POWER_LIMIT */
++	{ 0x67, 4 },	/* MU_OPERATION_CONFIG */
++	{ 0x68, 8 },	/* CCA_TH */
++	{ 0x6b, 8 },	/* MAX_MPDU_LENGTH */
++	{ 0x6c, 4 },	/* BF_MODE_CONFIG */
++	{ 0x76, 12 },	/* SET_BEACON_INTERVAL (UMI_BEACON_INTERVAL) */
++	{ 0x7e, 8 },	/* HDK_SET_ANT_CONFIG */
++	{ 0x8b, 4 },	/* SET_REG_DOMAIN_CONFIG */
++};
++
++static int g6b_pad(const void *in, size_t in_len, u8 *out, size_t out_max, size_t pad)
++{
++	if (in_len + pad > out_max)
++		return -EMSGSIZE;
++	memcpy(out, in, in_len);
++	memset(out + in_len, 0, pad);
++	return in_len + pad;
++}
++
++/*
++ * Rewrite a request payload for gen6b firmware.
++ * Returns the new length (> 0) with the payload in @out, 0 if the payload is
++ * sent unchanged, or a negative error.
++ */
++int wave600_gen6b_adapt_req(struct wave600_dev *wdev, u16 logical_id,
++			    const void *in, size_t in_len, u8 *out, size_t out_max)
++{
++	const u8 *p = in;
++	unsigned int i;
++
++	if (!wdev->gen6b || WAVE600_MSG_TYPE_OF(logical_id) != WAVE600_MSG_TYPE_MAN_REQ || !in)
++		return 0;
++
++	switch (logical_id & 0xff) {
++	/* 8.4.2 appends "u8 Status; u8 Reserved[3]" to these requests. */
++	case L_HW_DEP_CFG:	/* 12 -> 16 */
++	case L_ADD_VAP:		/* 67 -> 71 */
++	case L_ENABLE_RADIO:	/* 4 -> 8 */
++	case L_TS_VAP:		/* 8 -> 12 */
++	case L_MSDU_IN_AMSDU:	/* 4 -> 8 */
++	case L_TPC_ANT_PARAMS:	/* 196 -> 200 */
++		return g6b_pad(in, in_len, out, out_max, 4);
++
++	case L_STA_ADD: {	/* 124 -> 128: + Status, u8SecondaryVapIndex, Reserved[2] */
++		int n = g6b_pad(in, in_len, out, out_max, 4);
++
++		/* vendor core.c: secondary_vap_id = own VAP id unless WDS/4-addr */
++		if (n > 0 && in_len > 2)
++			out[in_len + 1] = p[2];
++		return n;
++	}
++
++	case L_SET_BSS: {	/* 72 -> 68: drop beacon/DTIM prefix, add twt, fixedMcs, Status */
++		if (in_len < AX50_SET_BSS_PREFIX + 1 || out_max < G6B_SZ_SET_BSS)
++			return -EMSGSIZE;
++		memset(out, 0, G6B_SZ_SET_BSS);
++		memcpy(out, p + AX50_SET_BSS_PREFIX,
++		       min_t(size_t, in_len - AX50_SET_BSS_PREFIX, G6B_SZ_SET_BSS - 3));
++		out[G6B_SET_BSS_OFF_FIXED_MCS] = FIXED_MCS_VAP_MANAGEMENT_IS_NOT_VALID;
++		return G6B_SZ_SET_BSS;
++	}
++
++	case L_SET_CHAN:	/* 36 -> 216: same prefix (reserved3 = Status), CSA fields zero */
++	case L_PRE_ACTIVATE: {	/* 4 -> 16: header + storedCalibrationChannelBitMap[3] = 0 */
++		size_t sz = (logical_id & 0xff) == L_SET_CHAN ? G6B_SZ_SET_CHAN : G6B_SZ_PRE_ACTIVATE;
++
++		if (in_len > sz || out_max < sz)
++			return -EMSGSIZE;
++		memset(out, 0, sz);
++		memcpy(out, in, in_len);
++		return sz;
++	}
++
++	case L_HDK_CONFIG: {	/* 24 -> 27: HDK_CONFIGURATION is packed (no pad after band) */
++		if (in_len < 24 || out_max < G6B_SZ_HDK_CONFIG)
++			return -EMSGSIZE;
++		memset(out, 0, G6B_SZ_HDK_CONFIG);
++		memcpy(out, p, 8);		/* calibration base, getSet, setChannelMode, reserved[2] */
++		memcpy(out + 8, p + 8, 7);	/* numTx, numRx, eeprom ver (2), points 5G, 2G, band */
++		memcpy(out + 15, p + 16, 8);	/* offline / online calibration masks */
++		return G6B_SZ_HDK_CONFIG;
++	}
++
++	case L_TXOP: {		/* AX50 {le32 staId, mode, getSet} -> 8.4.2 {u16 staId, u16 dur, u16 max, mode, getSet, ...} */
++		if (in_len < 6 || out_max < G6B_SZ_TXOP)
++			return -EMSGSIZE;
++		memset(out, 0, G6B_SZ_TXOP);
++		out[0] = p[0];			/* staId, little-endian low half */
++		out[1] = p[1];
++		/* txopDuration, maxNumOfStas: 0 = firmware default (not verified) */
++		out[6] = p[4];			/* mode */
++		out[7] = p[5];			/* getSetOperation */
++		return G6B_SZ_TXOP;
++	}
++
++	case L_DATA_PATH_INIT: {	/* 76 -> 88 (UMI_DATA_PATH_INIT_PARAMS) */
++		u16 rx_hds, tx_hds;
++		u8 port;
++
++		if (in_len < 73 || out_max < G6B_SZ_DATA_PATH_INIT)
++			return -EMSGSIZE;
++		memset(out, 0, G6B_SZ_DATA_PATH_INIT);
++		memcpy(out, p, 64);		/* 8 ring start/size pairs + 4 counter addresses */
++		/* +64 rxOutDw3FixedValues, +68 txOutDw1FixedValues: 0 on GRX350 (vendor HW_MODE0) */
++		memcpy(out + 72, p + 64, 2);	/* loggerRxSid */
++		/*
++		 * numOfAllocatedRx/TxHds (vendor hw_mmb.c): DC mode 0 uses the DCDP
++		 * buffer pools and min(tx bufs, PD pool); SW path uses the CHI RD
++		 * pool and PD pool sizes. Here: RD/PD pool sizes, or the DCDP ring
++		 * sizes when a DCDP port is bound. Not verified on hardware.
++		 */
++		rx_hds = wdev->chi.basic.rd_pool.num_rds;
++		tx_hds = wdev->chi_pd_max;
++		if (wdev->dcdp_port && wdev->dcdp_port->active) {
++			rx_hds = wdev->dcdp_port->rx_out.entries;
++			if (wdev->dcdp_port->tx_in.entries && (!tx_hds || wdev->dcdp_port->tx_in.entries < tx_hds))
++				tx_hds = wdev->dcdp_port->tx_in.entries;
++		}
++		put_unaligned_le16(rx_hds, out + 74);
++		put_unaligned_le16(tx_hds, out + 76);
++		memcpy(out + 78, p + 66, 6);	/* dataPathMode .. cbmFragmentationWaEnable */
++		/* dataPathPort: vendor = DCDP port id & 0xf (the AX50 field held ep_id >> 1) */
++		port = wdev->dcdp_port ? (wdev->dcdp_port->ep_id & 0x0f) : 0;
++		out[84] = port;
++		return G6B_SZ_DATA_PATH_INIT;
++	}
++
++	case L_TPC_CONFIG: {	/* 30 -> 56 (tpcConfig_t) */
++		/* AX50: s16 reg[4], mu[4], bf[4], p11b; u8 cal, loop, fixed, getSet */
++		if (in_len < 30 || out_max < G6B_SZ_TPC_CONFIG)
++			return -EMSGSIZE;
++		memset(out, 0, G6B_SZ_TPC_CONFIG);
++		memcpy(out, p, 24);		/* regulationLimit, MU, BF (11AC) */
++		memcpy(out + 24, p + 16, 8);	/* regulationLimitBF_AX := BF */
++		memcpy(out + 32, p, 8);		/* regulationLimitAX := 11AC limits */
++		memcpy(out + 40, p, 4);		/* regulationLimitN[2] := 20/40 MHz limits */
++		memcpy(out + 44, p, 2);		/* regulationLimitAG := 20 MHz limit */
++		memcpy(out + 46, p + 24, 2);	/* powerLimit11b */
++		memcpy(out + 48, p + 26, 4);	/* calType, tpcLoopType, fixedGain, getSetOperation */
++		return G6B_SZ_TPC_CONFIG;
++	}
++	}
++
++	for (i = 0; i < ARRAY_SIZE(g6b_expected); i++) {
++		if (g6b_expected[i].idx == (logical_id & 0xff) && g6b_expected[i].size != in_len)
++			dev_warn_once(wdev->dev,
++				      "gen6b: request 0x%04x has %zu bytes, 8.4.2 expects %u\n",
++				      logical_id, in_len, g6b_expected[i].size);
++	}
++	return 0;
++}
++
++/*
++ * 8.4.2 moved beacon interval and DTIM out of SET_BSS into
++ * UMI_SET_AP_BEACON_INFO {u16 beaconInterval, u16 dtimInterval, u8 vapId,
++ * u8 mbssIdNumOfVapsInGroup, u8 Status, u8 Reserved} (0x047b).
++ */
++int wave600_gen6b_set_ap_beacon_info(struct wave600_radio *radio, u8 vap_id,
++				     u16 beacon_int, u16 dtim)
++{
++	struct wave600_dev *wdev = radio->wdev;
++	u8 req[8] = { 0 };
++
++	put_unaligned_le16(beacon_int, req);
++	put_unaligned_le16(dtim, req + 2);
++	req[4] = vap_id;
++	req[5] = 1;	/* one VAP in the MBSSID group */
++
++	/* Raw 8.4.2 ID: the AX50 driver has no logical macro for this message. */
++	return wave600_ipc_cmd_raw(wdev, radio->radio_idx, WAVE600_GEN6B_UM_SET_AP_BEACON_INFO_REQ,
++				   WAVE600_GEN6B_MC_SET_AP_BEACON_INFO_CFM, req, sizeof(req));
++}
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h
+new file mode 100644
+index 0000000..c396a83
+--- /dev/null
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.h
+@@ -0,0 +1,92 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * WAV600 B0 ("gen6b", chip 0x0910) support: Tenda i29 V1.0, firmware 6.1.1.72.
++ *
++ * The i29 firmware is built from the iwlwav ugw_8.4.2 generation (stock mtlk.ko
++ * disassembly: new UMI message numbering, 8.4.2 structures, 8.4.2 CHI vector
++ * area). This driver keeps its AX50 (A0, 0x0900) message macros as logical IDs;
++ * for gen6b they are translated to the firmware's numbering at the IPC
++ * boundary (requests and confirmations on send, indications on receive).
++ *
++ * Messages with no 8.4.2 equivalent (SET_MIB, GET_MIB, ACTIVATE, VAP_DB,
++ * GET_MAC_VERSION, HE_MU_OPERATION_CONFIG, ...) are refused with -EOPNOTSUPP
++ * so the bring-up can take the 8.4.2 path instead.
++ *
++ * Reference: tenda-i29-OpenWRT docs/WAV600_GEN6B_STUDY.md sections 5-6.
++ */
++#ifndef __WAVE600_GEN6B_H__
++#define __WAVE600_GEN6B_H__
++
++#include <linux/types.h>
++#include "wave600_gen6b_ids.h"
++
++#define WAVE600_CHIP_ID_A0		0x0900	/* gen6, AX50 */
++#define WAVE600_CHIP_ID_B0		0x0910	/* gen6b, i29 */
++
++/*
++ * 8.4.2 CHI: the host writes the card-configuration extension with ID 9
++ * (stock driver, magic 0xBEADFEED, size 0x14); the AX50 firmware uses 12.
++ * There is no stats-manager extension on gen6b (ID 7 is the fragmentation
++ * ring there).
++ */
++#define WAVE600_GEN6B_CHI_EXT_ID_CARD_CFG	9
++
++/*
++ * HOST_IF_ACC moved from BAR0 + 0x255000 (A0) to + 0x257000 (B0). Nothing to do:
++ * the driver takes every ring counter address from the CHI ring descriptors.
++ */
++
++/* PSD.bin: PLATFORM_DATA_FIELDS holds 64 words = 2 + 31 field pairs (vendor mtlk_psdb.c). */
++#define WAVE600_GEN6B_PSDB_MAX_FIELDS		31
++
++/* Largest 8.4.2 request the driver sends (SET_CHAN 216, tpcAntParams_t 200). */
++#define WAVE600_GEN6B_MAX_REQ			256
++
++/* 8.4.2-only message used on gen6b (no AX50 logical macro): UMI_MAN_SET_AP_BEACON_INFO = 123 */
++#define WAVE600_GEN6B_UM_SET_AP_BEACON_INFO_REQ	0x047b
++#define WAVE600_GEN6B_MC_SET_AP_BEACON_INFO_CFM	0x147b
++
++struct wave600_dev;
++struct wave600_radio;
++int wave600_gen6b_adapt_req(struct wave600_dev *wdev, u16 logical_id,
++			    const void *in, size_t in_len, u8 *out, size_t out_max);
++int wave600_gen6b_set_ap_beacon_info(struct wave600_radio *radio, u8 vap_id,
++				     u16 beacon_int, u16 dtim);
++
++#define WAVE600_MSG_TYPE_OF(id)		(((id) >> 8) & 0xf)
++
++static inline bool wave600_msg_translated(u16 id)
++{
++	u8 type = WAVE600_MSG_TYPE_OF(id);
++
++	return type == 3 /* MAN_IND */ || type == 4 /* MAN_REQ */ ||
++	       type == 5 /* DBG_IND */ || type == 6 /* DBG_REQ */;
++}
++
++/* Logical (AX50) message ID -> firmware ID. Returns 0xffff if gen6b lacks it. */
++static inline u16 wave600_gen6b_msg_to_fw(u16 id)
++{
++	u8 idx;
++
++	if (!wave600_msg_translated(id))
++		return id;
++	idx = wave600_gen6b_idx[id & 0xff];
++	if (idx == 0xff)
++		return 0xffff;
++	return (id & 0xff00) | idx;
++}
++
++/* Firmware message ID -> logical (AX50) ID, for indications. 0xffff if unknown. */
++static inline u16 wave600_gen6b_msg_from_fw(u16 id)
++{
++	unsigned int old;
++
++	if (!wave600_msg_translated(id))
++		return id;
++	for (old = 0; old < 256; old++)
++		if (wave600_gen6b_idx[old] == (id & 0xff))
++			return (id & 0xff00) | old;
++	return 0xffff;
++}
++
++#endif /* __WAVE600_GEN6B_H__ */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+new file mode 100644
+index 0000000..0e795e4
+--- /dev/null
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -0,0 +1,71 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/* Generated by research/kernel-6.12/wave600-gen6b/gen_msg_ids.py: do not edit. */
++/* AX50 (ugw-8.4.1 lineage) message index -> i29 gen6b (ugw_8.4.2) index; 0xff = absent. */
++#ifndef __WAVE600_GEN6B_IDS_H__
++#define __WAVE600_GEN6B_IDS_H__
++
++static const u8 wave600_gen6b_idx[256] = {
++	[0 ... 255] = 0xff,
++	[0x00] = 0xff, /* MC_MAN_SET_MIB / UM_MAN_SET_MIB */
++	[0x01] = 0xff, /* MC_MAN_GET_MIB / UM_MAN_GET_MIB */
++	[0x02] = 0x00, /* MC_DOWNLOAD_PROG_MODEL / UM_DOWNLOAD_PROG_MODEL */
++	[0x03] = 0xff, /* MC_MAN_ACTIVATE / UM_MAN_ACTIVATE */
++	[0x04] = 0x01, /* MC_MAN_CLASS3_ERROR */
++	[0x05] = 0x02, /* MC_MAN_SET_KEY / UM_MAN_SET_KEY */
++	[0x08] = 0xff, /* MC_MAN_GET_MAC_VERSION / UM_MAN_GET_MAC_VERSION */
++	[0x0a] = 0x05, /* UM_MAN_SET_WMM_PARAMETERS */
++	[0x0c] = 0x07, /* MC_MAN_SW_RESET_MAC / UM_MAN_SW_RESET_MAC */
++	[0x0e] = 0x08, /* MC_MAN_DATA_PATH_INIT / UM_MAN_DATA_PATH_INIT */
++	[0x0f] = 0x09, /* MC_MAN_PHY_STATUS / UM_MAN_PHY_STATUS */
++	[0x12] = 0x0b, /* MC_SET_CHAN / UM_SET_CHAN */
++	[0x18] = 0x0d, /* MC_MAN_SET_ANTENNAS */
++	[0x1b] = 0x0e, /* MC_MAN_DOWNLOAD_PROG_MODEL_PERMISSION / UM_MAN_DOWNLOAD_PROG_MODEL_PERMISSION */
++	[0x1c] = 0x0f, /* MC_MAN_HW_DEPENDENT_CONFIG / UM_MAN_HW_DEPENDENT_CONFIG */
++	[0x1d] = 0x10, /* MC_MAN_STOP_VAP_TRAFFIC / UM_MAN_STOP_VAP_TRAFFIC */
++	[0x1e] = 0xff, /* MC_MAN_VAP_DB / UM_MAN_VAP_DB */
++	[0x1f] = 0x11, /* MC_MAN_ADD_VAP / UM_MAN_ADD_VAP */
++	[0x20] = 0x12, /* MC_MAN_REMOVE_VAP / UM_MAN_REMOVE_VAP */
++	[0x21] = 0x13, /* MC_BSS_SET_BSS / UM_BSS_SET_BSS */
++	[0x26] = 0xff, /* MC_MAN_NETWORK_EVENT */
++	[0x2a] = 0x17, /* MC_MAN_CONTINUOUS_INTERFERER */
++	[0x2b] = 0x18, /* MC_MAN_RADAR */
++	[0x2e] = 0x1b, /* MC_MAN_GET_STATISTICS_TABLE / UM_MAN_GET_STATISTICS_TABLE */
++	[0x34] = 0x20, /* MC_DBG_LOGGER_SET_SEVERITY / UM_DBG_LOGGER_SET_SEVERITY */
++	[0x38] = 0x23, /* MC_MAN_MAC_EVENT */
++	[0x3b] = 0x25, /* MC_MAN_STA_ADD / UM_MAN_STA_ADD */
++	[0x3c] = 0x26, /* MC_MAN_STA_REMOVE / UM_MAN_STA_REMOVE */
++	[0x3d] = 0x27, /* MC_MAN_SET_BEACON_TEMPLATE / UM_MAN_SET_BEACON_TEMPLATE */
++	[0x3e] = 0x28, /* MC_MAN_BEACON_TEMPLATE_WAS_SET */
++	[0x42] = 0x29, /* MC_MAN_REQUEST_SID / UM_MAN_REQUEST_SID */
++	[0x43] = 0x2a, /* MC_MAN_REMOVE_SID / UM_MAN_REMOVE_SID */
++	[0x44] = 0x2b, /* MC_MAN_STOP_TRAFFIC / UM_MAN_STOP_TRAFFIC */
++	[0x45] = 0x2c, /* MC_MAN_SET_DEFAULT_KEY_INDEX / UM_MAN_SET_DEFAULT_KEY_INDEX */
++	[0x46] = 0x2d, /* MC_MAN_SET_802_1X_FILTER / UM_MAN_SET_802_1X_FILTER */
++	[0x4e] = 0x35, /* MC_MAN_SET_TPC_ANT_PARAMS / UM_MAN_SET_TPC_ANT_PARAMS */
++	[0x4f] = 0x36, /* MC_MAN_SET_TPC_CONFIG / UM_MAN_SET_TPC_CONFIG */
++	[0x50] = 0x37, /* MC_MAN_HDK_CONFIG / UM_MAN_HDK_CONFIG */
++	[0x52] = 0x39, /* MC_MAN_MBSS_PRE_ACTIVATE / UM_MAN_MBSS_PRE_ACTIVATE */
++	[0x53] = 0x3a, /* MC_MAN_CALIBRATE / UM_MAN_CALIBRATE */
++	[0x57] = 0x3e, /* MC_MAN_PLATFORM_DATA_FIELDS / UM_MAN_PLATFORM_DATA_FIELDS */
++	[0x58] = 0x3f, /* MC_MAN_PLATFORM_TABLE / UM_MAN_PLATFORM_TABLE */
++	[0x59] = 0x40, /* MC_MAN_SET_AFE_CAL_DATA / UM_MAN_SET_AFE_CAL_DATA */
++	[0x5b] = 0x42, /* MC_MAN_SET_RSSI_CAL_PARAMS / UM_MAN_SET_RSSI_CAL_PARAMS */
++	[0x5c] = 0x43, /* MC_MAN_ENABLE_RADIO / UM_MAN_ENABLE_RADIO */
++	[0x5f] = 0x46, /* MC_MAN_SET_POWER_LIMIT / UM_MAN_SET_POWER_LIMIT */
++	[0x60] = 0xff, /* MC_MAN_GET_STATISTICS_DATA / UM_MAN_GET_STATISTICS_DATA */
++	[0x65] = 0x4c, /* MC_MAN_TS_VAP_CONFIGURE / UM_MAN_TS_VAP_CONFIGURE */
++	[0x66] = 0x4d, /* MC_MAN_MSDU_IN_AMSDU_CONFIG / UM_MAN_MSDU_IN_AMSDU_CONFIG */
++	[0x67] = 0x4e, /* MC_MAN_MU_OPERATION_CONFIG / UM_MAN_MU_OPERATION_CONFIG */
++	[0x68] = 0x4f, /* MC_MAN_CCA_TH / UM_MAN_CCA_TH */
++	[0x6b] = 0x52, /* MC_MAN_MAX_MPDU_LENGTH / UM_MAN_MAX_MPDU_LENGTH */
++	[0x6c] = 0x53, /* MC_MAN_BF_MODE_CONFIG / UM_MAN_BF_MODE_CONFIG */
++	[0x75] = 0x5c, /* MC_MAN_SET_TXOP_CONFIG / UM_MAN_SET_TXOP_CONFIG */
++	[0x76] = 0x5d, /* MC_MAN_SET_BEACON_INTERVAL / UM_MAN_SET_BEACON_INTERVAL */
++	[0x7a] = 0xff, /* MC_MAN_HE_MU_OPERATION_CONFIG / UM_MAN_HE_MU_OPERATION_CONFIG */
++	[0x7e] = 0x64, /* MC_MAN_HDK_ANT_CONFIG / UM_MAN_HDK_ANT_CONFIG */
++	[0x80] = 0x66, /* MC_MAN_DOWNLOAD_PROG_MODEL_ANT_TX / UM_MAN_DOWNLOAD_PROG_MODEL_ANT_TX */
++	[0x81] = 0x67, /* MC_MAN_DOWNLOAD_PROG_MODEL_ANT_RX / UM_MAN_DOWNLOAD_PROG_MODEL_ANT_RX */
++	[0x8b] = 0x6e, /* MC_MAN_SET_REG_DOMAIN_CONFIG / UM_MAN_SET_REG_DOMAIN_CONFIG */
++};
++
++#endif
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+index 70e4dda..865e719 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -265,6 +265,10 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			/* u16MsgId is MAC-endian (LE) on the wire */
+ 			u16 msg_id = le16_to_cpu(ind_hdr->msg_id);
+ 
++			/* gen6b: dispatch on the logical ID; the slot is written back unchanged */
++			if (wdev->gen6b)
++				msg_id = wave600_gen6b_msg_from_fw(msg_id);
++
+ 			if (msg_id == WAVE600_MC_MAN_CONTINUOUS_INTERFERER_IND) {
+ 				dev_dbg(wdev->dev, "continuous interferer ind (0x332a) on radio %u vap %u (slot %u)\n",
+ 					radio, vap, idx);
+@@ -305,7 +309,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 			 * the diagnostic step of the AP bring-up so the next
+ 			 * iteration can implement the full handler.
+ 			 */
+-			if (le16_to_cpu(ind_hdr->msg_id) == WAVE600_MC_MAN_NETWORK_EVENT_IND) {
++			if (msg_id == WAVE600_MC_MAN_NETWORK_EVENT_IND) {
+ 				size_t plen = bounce_len - sizeof(*ind_hdr);
+ 
+ 				if (plen > 0)
+@@ -313,7 +317,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 						       DUMP_PREFIX_OFFSET, 16, 4,
+ 						       bounce + sizeof(*ind_hdr),
+ 						       min_t(size_t, plen, 64), false);
+-			} else if (le16_to_cpu(ind_hdr->msg_id) == WAVE600_MC_MAN_MAC_EVENT_IND) {
++			} else if (msg_id == WAVE600_MC_MAN_MAC_EVENT_IND) {
+ 				size_t plen = bounce_len - sizeof(*ind_hdr);
+ 
+ 				if (plen >= sizeof(struct wave600_umi_mac_event)) {
+@@ -338,7 +342,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 						wave600_recovery_trigger(wdev, "FW MAC_EVENT_IND APP_FATAL");
+ 					}
+ 				}
+-			} else if (le16_to_cpu(ind_hdr->msg_id) == WAVE600_MC_MAN_CLASS3_ERROR_IND) {
++			} else if (msg_id == WAVE600_MC_MAN_CLASS3_ERROR_IND) {
+ 				size_t plen = bounce_len - sizeof(*ind_hdr);
+ 
+ 				if (plen >= sizeof(struct wave600_umi_class3_error)) {
+@@ -684,10 +688,10 @@ irqreturn_t wave600_ipc_isr(int irq, void *dev_id)
+ 	return IRQ_HANDLED;
+ }
+ 
+-int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
+-			  const void *req_payload, size_t req_len,
+-			  void *cfm_payload, size_t cfm_len, unsigned long timeout_ms,
+-			  u32 vap)
++static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
++				   const void *req_payload, size_t req_len,
++				   void *cfm_payload, size_t cfm_len, unsigned long timeout_ms,
++				   u32 vap)
+ {
+ 	struct wave600_ipc *ipc = &wdev->ipc;
+ 	struct wave600_ipc_cmd *cmd = NULL;
+@@ -703,6 +707,11 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
+ 		return -ENODEV;
+ 	}
+ 
++	if (req_len > ipc->man_req_slot_size - sizeof(struct wave600_umi_msg_hdr)) {
++		dev_err(wdev->dev, "request 0x%04x: %zu bytes exceed the MAN slot\n", req_id, req_len);
++		return -EMSGSIZE;
++	}
++
+ 	/* Find a free command slot */
+ 	spin_lock_irqsave(&ipc->lock, flags);
+ 	for (slot = 0; slot < min(ipc->man_req_num, (u32)WAVE600_IPC_MAX_MAN_REQS); slot++) {
+@@ -796,6 +805,46 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
+ 	return ret;
+ }
+ 
++/*
++ * Post a management request. On gen6b firmware the payload is first rewritten
++ * into the 8.4.2 layout and the IDs are translated (wave600_gen6b.c/.h).
++ */
++int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
++			  const void *req_payload, size_t req_len,
++			  void *cfm_payload, size_t cfm_len, unsigned long timeout_ms,
++			  u32 vap)
++{
++	u8 g6b[WAVE600_GEN6B_MAX_REQ];
++
++	if (wdev->gen6b) {
++		int n = wave600_gen6b_adapt_req(wdev, req_id, req_payload, req_len,
++						g6b, sizeof(g6b));
++
++		if (n < 0) {
++			dev_err(wdev->dev, "gen6b: cannot adapt request 0x%04x (%d)\n", req_id, n);
++			return n;
++		}
++		if (n > 0) {
++			req_payload = g6b;
++			req_len = n;
++		}
++		if (!wave600_msg_xlate(wdev, &req_id) || !wave600_msg_xlate(wdev, &cfm_id)) {
++			dev_dbg(wdev->dev, "message not supported by gen6b firmware\n");
++			return -EOPNOTSUPP;
++		}
++	}
++	return __wave600_ipc_cmd_radio(wdev, radio_idx, req_id, cfm_id, req_payload, req_len,
++				       cfm_payload, cfm_len, timeout_ms, vap);
++}
++
++/* Post a request whose IDs and payload are already in the firmware's format. */
++int wave600_ipc_cmd_raw(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
++			const void *req_payload, size_t req_len)
++{
++	return __wave600_ipc_cmd_radio(wdev, radio_idx, req_id, cfm_id, req_payload, req_len,
++				       NULL, 0, 5000, 0);
++}
++
+ int wave600_ipc_cmd_vap(struct wave600_dev *wdev, u16 req_id, u16 cfm_id,
+ 			const void *req_payload, size_t req_len,
+ 			void *cfm_payload, size_t cfm_len, unsigned long timeout_ms,
+@@ -833,7 +882,7 @@ int wave600_ipc_init(struct wave600_dev *wdev)
+ 	tasklet_setup(&ipc->tasklet, wave600_ipc_tasklet_fn);
+ 
+ 	/* Read Shared RAM CHI area updated by ARC firmware */
+-	memcpy_fromio(&chi, wdev->bar0 + WAVE600_SHARED_RAM_BASE, sizeof(chi));
++	wave600_chi_read(wdev, wdev->bar0 + WAVE600_SHARED_RAM_BASE, &chi);
+ 
+ 	/*
+ 	 * Keep the only valid host copy of the vector area: later ProgModel
+@@ -1029,6 +1078,9 @@ int wave600_ipc_dbg_cmd(struct wave600_dev *wdev, u16 req_id, u16 cfm_id,
+ 		return -ENODEV;
+ 	}
+ 
++	if (!wave600_msg_xlate(wdev, &req_id) || !wave600_msg_xlate(wdev, &cfm_id))
++		return -EOPNOTSUPP;
++
+ 	spin_lock_irqsave(&ipc->lock, flags);
+ 	if (ipc->dbg_cmd.in_use) {
+ 		spin_unlock_irqrestore(&ipc->lock, flags);
+@@ -1366,14 +1418,13 @@ void wave600_ipc_diag_fw_state(struct wave600_dev *wdev, const char *tag)
+ 		 tag, chi->debug_ext.core0_info, chi->debug_ext.core1_info,
+ 		 chi->debug_ext.core2_info);
+ 
+-	live_magic = wave600_read32(wdev, shram +
+-				    offsetof(struct wave600_chi_area, basic.magic));
+-	live_c0 = wave600_read32(wdev, shram +
+-				offsetof(struct wave600_chi_area, debug_ext.core0_info));
+-	live_c1 = wave600_read32(wdev, shram +
+-				offsetof(struct wave600_chi_area, debug_ext.core1_info));
+-	live_c2 = wave600_read32(wdev, shram +
+-				offsetof(struct wave600_chi_area, debug_ext.core2_info));
++	live_magic = wave600_read32(wdev, shram + wave600_chi_off_magic(wdev));
++	live_c0 = wave600_read32(wdev, shram + wave600_chi_off_debug(wdev) +
++				offsetof(struct wave600_chi_debug_ext, core0_info));
++	live_c1 = wave600_read32(wdev, shram + wave600_chi_off_debug(wdev) +
++				offsetof(struct wave600_chi_debug_ext, core1_info));
++	live_c2 = wave600_read32(wdev, shram + wave600_chi_off_debug(wdev) +
++				offsetof(struct wave600_chi_debug_ext, core2_info));
+ 	dev_info(wdev->dev,
+ 		 "fw_state[%s] CHI live re-read: magic=0x%08x core0=0x%08x core1=0x%08x core2=0x%08x (SHRAM >= 0x14 reused by ProgModel staging)\n",
+ 		 tag, live_magic, live_c0, live_c1, live_c2);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index d83e3c3..caf1c4d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -787,6 +787,8 @@ struct wave600_ipc {
+ 
+ int wave600_ipc_init(struct wave600_dev *wdev);
+ void wave600_ipc_cleanup(struct wave600_dev *wdev);
++int wave600_ipc_cmd_raw(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
++			const void *req_payload, size_t req_len);
+ int wave600_ipc_cmd(struct wave600_dev *wdev, u16 req_id, u16 cfm_id,
+ 		    const void *req_payload, size_t req_len,
+ 		    void *cfm_payload, size_t cfm_len, unsigned long timeout_ms);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+index a702d94..59248cf 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+@@ -94,9 +94,11 @@ static int wave600_pci_probe(struct pci_dev *pdev, const struct pci_device_id *i
+ 	sys_info = wave600_read32(wdev, WAVE600_SYS_IF_SYSTEM_INFO);
+ 	wdev->chip_id = sys_info & 0xffff;
+ 	wdev->chip_rev = (sys_info >> 16) & 0xffff;
++	wdev->gen6b = wdev->chip_id == WAVE600_CHIP_ID_B0;
+ 
+-	dev_info(&pdev->dev, "BAR0 mapped: %pr -> %p (sys_info: 0x%08x, Chip ID: 0x%04x, Rev: 0x%04x)\n",
+-		 &pdev->resource[0], wdev->bar0, sys_info, wdev->chip_id, wdev->chip_rev);
++	dev_info(&pdev->dev, "BAR0 mapped: %pr -> %p (sys_info: 0x%08x, Chip ID: 0x%04x, Rev: 0x%04x%s)\n",
++		 &pdev->resource[0], wdev->bar0, sys_info, wdev->chip_id, wdev->chip_rev,
++		 wdev->gen6b ? ", gen6b / ugw 8.4.2 firmware interface" : "");
+ 
+ 	{
+ 		/*
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_psdb.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_psdb.c
+index 2982020..9a1e26a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_psdb.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_psdb.c
+@@ -210,7 +210,12 @@ int wave600_psdb_parse(struct wave600_dev *wdev)
+ 
+ 		nrows = psdb_rd32(buf + i * 4 + 4);
+ 		ncols = psdb_rd32(buf + i * 4 + 8);
+-		if (ncols != 2 || nrows < 2 || nrows > 62 ||
++		/*
++		 * A block row is either a single field or a table reference; the
++		 * vendor parser has no row cap (only the single fields are capped,
++		 * below). i29 PSD.bin blocks have 67 rows (13 fields + 54 tables).
++		 */
++		if (ncols != 2 || nrows < 2 || nrows > WAVE600_PSDB_MAX_ROWS ||
+ 		    i * 4 + 12 + (size_t)nrows * 8 > size)
+ 			continue;
+ 
+@@ -259,7 +264,7 @@ int wave600_psdb_parse(struct wave600_dev *wdev)
+ 		u32 off = psdb_rd32(fb + 4);
+ 
+ 		if (id < WAVE600_PSDB_FIELD_TABLE_ID_MIN) {
+-			if (nfld >= 62) {
++			if (nfld >= (wdev->gen6b ? WAVE600_GEN6B_PSDB_MAX_FIELDS : 62)) {
+ 				dev_err(wdev->dev, "PSDB: too many fields\n");
+ 				ret = -EINVAL;
+ 				goto err;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 2b793df..5351f4c 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -905,6 +905,7 @@ int wave600_send_set_bss(struct wave600_radio *radio,
+ 	u8 rates_len = is_5g ? sizeof(wave600_rates_5g) : sizeof(wave600_rates_2g);
+ 	u16 beacon_int = (settings && settings->beacon_interval) ? settings->beacon_interval : 100;
+ 	u16 dtim_int = (settings && settings->dtim_period) ? settings->dtim_period : 2;
++	int ret;
+ 
+ 	memset(&p, 0, sizeof(p));
+ 	/* UMI payload scalars are little-endian on the wire (vendor
+@@ -967,11 +968,19 @@ int wave600_send_set_bss(struct wave600_radio *radio,
+ 		p.he_bss_color = 1;
+ 	}
+ 
+-	return wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+-				     WAVE600_UM_BSS_SET_BSS_REQ,
+-				     WAVE600_MC_BSS_SET_BSS_CFM,
+-				     &p, sizeof(p), NULL, 0, 5000,
+-				     radio->vap_id);
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_BSS_SET_BSS_REQ,
++				    WAVE600_MC_BSS_SET_BSS_CFM,
++				    &p, sizeof(p), NULL, 0, 5000,
++				    radio->vap_id);
++	/* gen6b: beacon interval and DTIM are no longer part of SET_BSS */
++	if (!ret && wdev->gen6b) {
++		int r = wave600_gen6b_set_ap_beacon_info(radio, radio->vap_id, beacon_int, dtim_int);
++
++		if (r)
++			dev_warn(wdev->dev, "gen6b: SET_AP_BEACON_INFO failed: %d\n", r);
++	}
++	return ret;
+ }
+ 
+ /* Initial basic rates for ADD_VAP (vendor core_pdb_def.h / core.c:2329-2348:
+@@ -1029,6 +1038,14 @@ int wave600_send_vap_db_add(struct wave600_radio *radio)
+ 	u16 status;
+ 	int ret;
+ 
++	/*
++	 * gen6b (8.4.2 firmware) has no MIB / VAP_DB messages: the IEEE address
++	 * travels in ADD_VAP, the spectrum in SET_CHAN, the pre-activation in
++	 * MBSS_PRE_ACTIVATE (stock i29 driver sequence).
++	 */
++	if (wdev->gen6b)
++		return 0;
++
+ 	memset(&p, 0, sizeof(p));
+ 	p.operation_code = W600_VAP_OPERATION_ADD;
+ 	p.vap_idx = radio->vap_id;
+@@ -1060,6 +1077,14 @@ int wave600_send_vap_db_del(struct wave600_radio *radio)
+ 	u16 status;
+ 	int ret;
+ 
++	/*
++	 * gen6b (8.4.2 firmware) has no MIB / VAP_DB messages: the IEEE address
++	 * travels in ADD_VAP, the spectrum in SET_CHAN, the pre-activation in
++	 * MBSS_PRE_ACTIVATE (stock i29 driver sequence).
++	 */
++	if (wdev->gen6b)
++		return 0;
++
+ 	memset(&p, 0, sizeof(p));
+ 	p.operation_code = W600_VAP_OPERATION_DEL;
+ 	p.vap_idx = radio->vap_id;
+@@ -1092,6 +1117,14 @@ static int wave600_send_mib(struct wave600_radio *radio, u16 object_id,
+ 	u16 status;
+ 	int ret;
+ 
++	/*
++	 * gen6b (8.4.2 firmware) has no MIB / VAP_DB messages: the IEEE address
++	 * travels in ADD_VAP, the spectrum in SET_CHAN, the pre-activation in
++	 * MBSS_PRE_ACTIVATE (stock i29 driver sequence).
++	 */
++	if (wdev->gen6b)
++		return 0;
++
+ 	if (value_len > sizeof(p.value))
+ 		return -EINVAL;
+ 
+@@ -1183,6 +1216,9 @@ void wave600_diag_mib_readback(struct wave600_radio *radio, u16 object_id,
+ 	struct wave600_umi_mib cfm;
+ 	int ret;
+ 
++	if (wdev->gen6b)
++		return;
++
+ 	memset(&p, 0, sizeof(p));
+ 	/* UMI payload scalars are little-endian (vendor HOST_TO_MAC16) */
+ 	p.object_id = cpu_to_le16(object_id);

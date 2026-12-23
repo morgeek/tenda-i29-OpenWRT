@@ -1,0 +1,4 @@
+uci set network.lan.ipv6=0
+uci -q delete network.lan.ip6addr
+uci -q delete network.lan.ip6gw
+uci commit network

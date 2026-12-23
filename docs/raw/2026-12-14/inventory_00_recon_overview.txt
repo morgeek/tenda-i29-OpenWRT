@@ -1,0 +1,1404 @@
+
+##### version
+Linux version 4.9.206 (root@ubuntu) (gcc version 8.3.0 (OpenWrt GCC 8.3.0 v19.07.1_intel) ) #0 SMP Wed Jul 10 08:17:48 UTC 2024
+DISTRIB_ID='UGW'
+DISTRIB_RELEASE='19.07.1'
+DISTRIB_REVISION='v19.07.1_intel'
+DISTRIB_TARGET='intel_mips/xrx500'
+DISTRIB_ARCH='mips_24kc_nomips16'
+DISTRIB_DESCRIPTION='UGW 19.07.1 r10911-c155900f66'
+DISTRIB_TAINTS='no-all busybox'
+r10911-c155900f66
+/etc/openwrt_release
+/etc/openwrt_version
+/etc/os-release
+
+##### cpuinfo
+system type		: GRX500 rev 1.2
+machine			: EASY350 ANYWAN (GRX350) Main model
+processor		: 0
+cpu model		: MIPS interAptiv (multi) V2.0
+BogoMIPS		: 398.74
+wait instruction	: yes
+microsecond timers	: yes
+tlb_entries		: 32
+extra interrupt vector	: yes
+hardware watchpoint	: yes, count: 4, address/irw mask: [0x0ffc, 0x0ffc, 0x0ffb, 0x0ffb]
+isa			: mips1 mips2 mips32r1 mips32r2
+ASEs implemented	: dsp mt eva
+Options implemented	: tlb tlbinv segments 4kex 4k_cache prefetch mcheck ejtag llsc pindexed_dcache userlocal vint perf_cntr_intr_bit cdmm nan_legacy nan_2008 ebase_wg perf
+shadow register sets	: 1
+kscratch registers	: 0
+package			: 0
+core			: 0
+VPE			: 0
+VCED exceptions		: not available
+VCEI exceptions		: not available
+
+processor		: 1
+cpu model		: MIPS interAptiv (multi) V2.0
+BogoMIPS		: 398.74
+wait instruction	: yes
+microsecond timers	: yes
+tlb_entries		: 32
+extra interrupt vector	: yes
+hardware watchpoint	: yes, count: 4, address/irw mask: [0x0ffc, 0x0ffc, 0x0ffb, 0x0ffb]
+isa			: mips1 mips2 mips32r1 mips32r2
+ASEs implemented	: dsp mt eva
+Options implemented	: tlb tlbinv segments 4kex 4k_cache prefetch mcheck ejtag llsc pindexed_dcache userlocal vint perf_cntr_intr_bit cdmm nan_legacy nan_2008 ebase_wg perf
+shadow register sets	: 1
+kscratch registers	: 0
+package			: 0
+core			: 0
+VPE			: 1
+VCED exceptions		: not available
+VCEI exceptions		: not available
+
+processor		: 2
+cpu model		: MIPS interAptiv (multi) V2.0
+BogoMIPS		: 398.74
+wait instruction	: yes
+microsecond timers	: yes
+tlb_entries		: 32
+extra interrupt vector	: yes
+hardware watchpoint	: yes, count: 4, address/irw mask: [0x0ffc, 0x0ffc, 0x0ffb, 0x0ffb]
+isa			: mips1 mips2 mips32r1 mips32r2
+ASEs implemented	: dsp mt eva
+Options implemented	: tlb tlbinv segments 4kex 4k_cache prefetch mcheck ejtag llsc pindexed_dcache userlocal vint perf_cntr_intr_bit cdmm nan_legacy nan_2008 ebase_wg perf
+shadow register sets	: 1
+kscratch registers	: 0
+package			: 0
+core			: 1
+VPE			: 0
+VCED exceptions		: not available
+VCEI exceptions		: not available
+
+
+##### meminfo
+MemTotal:         121712 kB
+MemFree:            8100 kB
+MemAvailable:      38468 kB
+Buffers:            5960 kB
+Cached:            14300 kB
+SwapCached:            0 kB
+Active:            16720 kB
+Inactive:           7360 kB
+
+##### cmdline
+earlycon=lantiq,0x16600000 nr_cpus=4 nocoherentio clk_ignore_unused root=/dev/mtdblock6 rw rootfstype=squashfs do_overlay console=ttyLTQ0,115200 ethaddr=58:D9:D5:xx:xx:xx panic=1 mtdparts=spi32766.1:512k(uboot),128k(ubootconfigA),128k(ubootconfigB),256k(calibration),2m(kernel),12m(rootfs),-(res) init=/etc/preinit active_bank= update_chk= maxcpus=4 pci=pcie_bus_perf ethwan= ubootver= mem=128M@512M 
+
+##### mtd
+dev:    size   erasesize  name
+mtd0: 01000000 00010000 "spi32766.1"
+mtd1: 00080000 00010000 "uboot"
+mtd2: 00020000 00010000 "ubootconfigA"
+mtd3: 00020000 00010000 "ubootconfigB"
+mtd4: 00040000 00010000 "calibration"
+mtd5: 00200000 00010000 "kernel"
+mtd6: 00c00000 00010000 "rootfs"
+mtd7: 00300000 00010000 "rootfs_data"
+mtd8: 00100000 00010000 "res"
+major minor  #blocks  name
+
+   1        0      30000 ram0
+  31        0      16384 mtdblock0
+  31        1        512 mtdblock1
+  31        2        128 mtdblock2
+  31        3        128 mtdblock3
+  31        4        256 mtdblock4
+  31        5       2048 mtdblock5
+  31        6      12288 mtdblock6
+  31        7       3072 mtdblock7
+  31        8       1024 mtdblock8
+
+##### mounts
+/dev/root /rom squashfs ro,relatime 0 0
+proc /proc proc rw,nosuid,nodev,noexec,noatime 0 0
+sysfs /sys sysfs rw,nosuid,nodev,noexec,noatime 0 0
+cgroup /sys/fs/cgroup cgroup rw,nosuid,nodev,noexec,relatime,cpuset,cpu,cpuacct,blkio,memory,devices,freezer,net_cls,pids,debug 0 0
+tmpfs /tmp tmpfs rw,nosuid,nodev,noatime 0 0
+/dev/mtdblock7 /overlay jffs2 rw,noatime 0 0
+overlayfs:/overlay / overlay rw,noatime,lowerdir=/,upperdir=/overlay/upper,workdir=/overlay/work 0 0
+tmpfs /dev tmpfs rw,nosuid,relatime,size=512k,mode=755 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,mode=600,ptmxmode=000 0 0
+debugfs /sys/kernel/debug debugfs rw,noatime 0 0
+Filesystem                Size      Used Available Use% Mounted on
+/dev/root                 8.8M      8.8M         0 100% /rom
+tmpfs                    59.4M    144.0K     59.3M   0% /tmp
+/dev/mtdblock7            3.0M      1.9M      1.1M  63% /overlay
+overlayfs:/overlay        3.0M      1.9M      1.1M  63% /
+tmpfs                   512.0K         0    512.0K   0% /dev
+
+##### dt-model
+EASY350 ANYWAN (GRX350) Main model
+intel,easy350_anywan lantiq,grx500 lantiq,xrx500 
+#address-cells
+#size-cells
+aliases
+chosen
+compatible
+cpus
+gphy-fw
+gpio-keys-polled
+interrupt-controller
+ltq_swreset
+mei@E116000
+memory@0
+model
+name
+opp_table
+pcie@18400000
+pcie@18900000
+pciephy@18000000
+pciephy@18500000
+regulator-vbus@0
+regulator-vbus@1
+ssx0@1E000000
+ssx1@1c000000
+ssx2@1a000000
+ssx4@16000000
+ssx6@12000000
+ssx7@a0000000
+thermal-zones
+
+##### iomem
+16080110-1608011b : /ssx4@16000000/speedm@080110
+16600000-166fffff : 16600000.serial
+16800000-168003ff : 16800000.spi
+16c00000-16c0007f : /ssx4@16000000/gpio@c00000
+16c00100-16c0017f : /ssx4@16000000/gpio@c00100
+16c80000-16cfffff : /ssx4@16000000/pinctrl@c80000
+16e00000-16efffff : /ssx4@16000000/dma@E00000
+18000000-180fffff : phy
+18200000-182fffff : pic
+18300000-183fffff : app
+18400000-184fffff : csr
+18500000-185fffff : phy
+18700000-187fffff : pic
+18800000-188fffff : app
+18900000-189fffff : csr
+1a000000-1a002fff : /ssx2@1a000000/gswitch@000000/gsw_core@0
+  1a000000-1a002fff : /ssx2@1a000000/gswitch@000000/gsw_core@0
+1a100000-1a1fffff : /ssx2@1a000000/dma@100000
+1a200000-1a2fffff : /ssx2@1a000000/dma@200000
+1c000000-1c002fff : /ssx1@1c000000/gswitch@000000/gsw_core@0
+  1c000000-1c002fff : /ssx1@1c000000/gswitch@000000/gsw_core@0
+1c003c00-1c003fff : /ssx1@1c000000/phy-xrx500@3c00
+1c100000-1c1fffff : /ssx1@1c000000/dma@100000
+1c200000-1c2fffff : /ssx1@1c000000/dma@200000
+1e100000-1e1fffff : 1e100000.eip97
+1e300000-1e3fffff : /ssx0@1E000000/dma@300000
+1e500000-1e5fffff : /ssx0@1E000000/cbm@700000
+  1e500000-1e5fffff : /ssx0@1E000000/cbm@700000
+1e700000-1e700fff : /ssx0@1E000000/cbm@700000
+  1e700000-1e700fff : /ssx0@1E000000/cbm@700000
+1e710000-1e71ffff : /ssx0@1E000000/cbm@700000
+  1e710000-1e71ffff : /ssx0@1E000000/cbm@700000
+1e720000-1e723fff : /ssx0@1E000000/cbm@700000
+  1e720000-1e723fff : /ssx0@1E000000/cbm@700000
+1e730000-1e743fff : /ssx0@1E000000/cbm@700000
+1e750000-1e7503ff : /ssx0@1E000000/cbm@700000
+  1e750000-1e7503ff : /ssx0@1E000000/cbm@700000
+1e750800-1e750bff : /ssx0@1E000000/cbm@700000
+  1e750800-1e750bff : /ssx0@1E000000/cbm@700000
+1e760000-1e76ffff : /ssx0@1E000000/cbm@700000
+  1e760000-1e76ffff : /ssx0@1E000000/cbm@700000
+1e780000-1e79ffff : /ssx0@1E000000/cbm@700000
+  1e780000-1e79ffff : /ssx0@1E000000/cbm@700000
+1e7c0000-1e7effff : /ssx0@1E000000/cbm@700000
+  1e7c0000-1e7effff : /ssx0@1E000000/cbm@700000
+1e800000-1e8fffff : /ssx0@1E000000/cbm@700000
+  1e800000-1e8fffff : /ssx0@1E000000/cbm@700000
+1e900000-1e9fffff : /ssx0@1E000000/cbm@700000
+  1e900000-1e9fffff : /ssx0@1E000000/cbm@700000
+1f107400-1f1077ff : /ssx0@1E000000/mps2@1107400
+1f201000-1f2013ff : /ssx0@1E000000/mps2mbx@1201000
+20000000-27ffffff : System RAM
+  20020000-20515e93 : Kernel code
+  20515e94-2069dfff : Kernel data
+a2000000-a200ffff : a2000000.toe
+a2013000-a2016fff : a2000000.toe
+a2800000-a2ffffff : /ssx7@a0000000/mcpy@2800000
+b4000000-b6ffffff : MEM
+  b4000000-b5ffffff : PCI Bus 0001:01
+    b4000000-b5ffffff : 0001:01:00.0
+  b6000000-b60fffff : PCI Bus 0001:01
+b7000000-b77fffff : cfg
+b8000000-baffffff : MEM
+  b8000000-b9ffffff : PCI Bus 0000:01
+    b8000000-b9ffffff : 0000:01:00.0
+  ba000000-ba0fffff : PCI Bus 0000:01
+bb000000-bb7fffff : cfg
+
+##### interrupts
+           CPU0       CPU1       CPU2       
+ 10:          0     354706          0  MIPS GIC 125  gptc_event1
+ 11:     356988          0          0  MIPS GIC 167  gptc_event0
+ 12:          0          0     365616  MIPS GIC 169  gptc_event2
+ 13:          0          0          0  MIPS GIC 171  gptc_yield_irq
+ 14:          0          0          0  MIPS GIC  94  fw_vmb_ipi1
+ 15:          0          0          0  MIPS GIC  95  fw_vmb_ipi2
+ 16:          1          0          0  MIPS GIC 117  fw_vmb_ipi3
+ 17:     138582          0          0  MIPS GIC  63  IPI call
+ 18:          0      61692          0  MIPS GIC  64  IPI call
+ 19:          0          0     219744  MIPS GIC  65  IPI call
+ 20:          0          0          0  MIPS GIC  66  IPI call
+ 21:     112331          0          0  MIPS GIC  67  IPI resched
+ 22:          0     149878          0  MIPS GIC  68  IPI resched
+ 23:          0          0     166260  MIPS GIC  69  IPI resched
+ 24:          0          0          0  MIPS GIC  70  IPI resched
+ 27:          0          0          0  MIPS GIC  97  SafeXcel
+ 28:          0          0          0  MIPS GIC  98  EIP97_IPSec
+ 30:          0          0          0  MIPS GIC 181  cbm_eqm
+ 31:          0          0          0  MIPS GIC 185  cbm_dqm
+ 32:          0          0          0  MIPS GIC 186  cbm_dqm
+ 33:          0          0      15673  MIPS GIC 187  cbm_dqm
+ 37:          0          0          0  MIPS GIC 222  mps2_mbx_0
+ 53:          0          0          0  MIPS GIC 159  pcie_ir0
+ 62:          0          0          0  MIPS GIC  56  pcie_ir1
+ 64:         98          0          0  MIPS GIC 110  asc_tx
+ 65:          0          0          0  MIPS GIC 112  asc_rx
+ 66:          0          0          0  MIPS GIC 113  asc_err
+ 67:     202393          0          0  MIPS GIC  21  spi_rx
+ 68:      39893          0          0  MIPS GIC  22  spi_tx
+ 69:          0          0          0  MIPS GIC  23  spi_err
+ 75:          0          0          0  MIPS GIC Local   0  watchdog
+ 76:          0          0          0  MIPS GIC 253  mpe_dbg
+ 78:         18          0          0  MIPS GIC  79  tso_irq
+ 79:          0         25          0  MIPS GIC  80  tso_irq
+ 80:          0          0        400  MIPS GIC  81  tso_irq
+ 82:          0          0          0  MIPS GIC 189  lro_ovflow_irq
+ 83:          0          0          0  MIPS GIC 190  lro_except_irq
+ 84:          0          0          0  MIPS GIC 191  lro_irq
+ 85:          0          0          0  MIPS GIC 192  lro_irq
+ 86:          0          0          0  MIPS GIC 193  lro_irq
+ 87:          0          0          0  MIPS GIC 194  lro_irq
+ 88:          0          0          0  MIPS GIC 195  lro_irq
+ 89:          0          0          0  MIPS GIC 196  lro_irq
+ 90:          0          0          0  MIPS GIC 197  lro_irq
+ 91:          0          0          0  MIPS GIC 198  lro_irq
+ 92:          0          0          0  MIPS GIC 199  HWMCPY PORT 0
+ 93:          0          0          0  MIPS GIC 200  HWMCPY PORT 1
+ 94:          0          0          0  MIPS GIC 201  HWMCPY PORT 2
+100:          0          0          0  MIPS GIC 207  HWMCPY PORT 0
+101:          0          0          0  MIPS GIC 208  HWMCPY PORT 1
+102:          0          0          0  MIPS GIC 209  HWMCPY PORT 2
+104:          0          0          0  MIPS GIC 211  HWMCPY PORT 4
+105:          0          0          0  MIPS GIC 212  HWMCPY PORT 5
+106:          0          0          0  MIPS GIC 213  HWMCPY PORT 6
+107:          0          0          0  MIPS GIC 214  HWMCPY PORT 7
+109:          0          0          0  dma0_irq   0-mux       dma-core
+110:          0          0          0  dma0_irq   1-mux       dma-core
+111:          0          0          0  dma0_irq   2-mux       dma-core
+112:          0          0          0  dma0_irq   3-mux       dma-core
+113:          0          0          0  dma0_irq   4-mux       dma-core
+114:          0          0          0  dma0_irq   5-mux       dma-core
+121:          0          0          0  dma0_irq  12-mux       dma-core
+122:          0          0          0  dma0_irq  13-mux       dma-core
+123:          0          0          0  dma0_irq  14-mux       dma-core
+124:          0          0          0  dma0_irq  15-mux       dma-core
+125:          0          0          0   dma_irq   0-mux       dma3
+126:          0          0          0   dma_irq   1-mux       dma3
+127:          0          0          0   dma_irq   2-mux       dma3
+128:          0          0          0   dma_irq   3-mux       dma3
+129:          0          0          0   dma_irq   4-mux       dma3
+130:          0          0          0   dma_irq   5-mux       dma3
+131:          0          0          0   dma_irq   6-mux       dma3
+132:          0          0          0   dma_irq   7-mux       dma3
+133:          0          0          0   dma_irq   8-mux       dma3
+134:          0          0          0   dma_irq   9-mux       dma3
+135:          0          0          0   dma_irq  10-mux       dma3
+136:          0          0          0   dma_irq  11-mux       dma3
+137:          0          0          0   dma_irq  12-mux       dma3
+138:          0          0          0   dma_irq  13-mux       dma3
+139:          0          0          0   dma_irq  14-mux       dma3
+140:          0          0          0   dma_irq  15-mux       dma3
+141:          0          0          0   dma_irq  16-mux       dma3
+142:          0          0          0   dma_irq  17-mux       dma3
+143:          0          0          0   dma_irq  18-mux       dma3
+144:          0          0          0   dma_irq  19-mux       dma3
+145:          0          0          0   dma_irq  20-mux       dma3
+146:          0          0          0   dma_irq  21-mux       dma3
+147:          0          0          0   dma_irq  22-mux       dma3
+148:          0          0          0   dma_irq  23-mux       dma3
+149:          0          0          0   dma_irq  24-mux       dma3
+150:          0          0          0   dma_irq  25-mux       dma3
+151:          0          0          0   dma_irq  26-mux       dma3
+152:          0          0          0   dma_irq  27-mux       dma3
+153:          0          0          0   dma_irq  28-mux       dma3
+154:          0          0          0   dma_irq  29-mux       dma3
+155:          0          0          0   dma_irq  30-mux       dma3
+156:          0          0          0   dma_irq  31-mux       dma3
+157:          0          0          0   dma_irq  32-mux       dma3
+158:          0          0          0   dma_irq  33-mux       dma3
+159:          0          0          0   dma_irq  34-mux       dma3
+160:          0          0          0   dma_irq  35-mux       dma3
+161:          0          0          0   dma_irq  36-mux       dma3
+162:          0          0          0   dma_irq  37-mux       dma3
+163:          0          0          0   dma_irq  38-mux       dma3
+164:          0          0          0   dma_irq  39-mux       dma3
+165:          0          0          0   dma_irq  40-mux       dma3
+166:          0          0          0   dma_irq  41-mux       dma3
+167:          0          0          0   dma_irq  42-mux       dma3
+168:          0          0          0   dma_irq  43-mux       dma3
+169:          0          0          0   dma_irq  44-mux       dma3
+170:          0          0          0   dma_irq  45-mux       dma3
+171:          0          0          0   dma_irq  46-mux       dma3
+172:          0          0          0   dma_irq  47-mux       dma3
+173:          0          0          0   dma_irq  48-mux       dma3
+174:          0          0          0   dma_irq  49-mux       dma3
+175:          0          0          0   dma_irq  50-mux       dma3
+176:          0          0          0   dma_irq  51-mux       dma3
+177:          0          0          0   dma_irq  52-mux       dma3
+178:          0          0          0   dma_irq  53-mux       dma3
+179:          0          0          0   dma_irq  54-mux       dma3
+180:          0          0          0   dma_irq  55-mux       dma3
+181:          0          0          0   dma_irq  56-mux       dma3
+182:          0          0          0   dma_irq  57-mux       dma3
+183:          0          0          0   dma_irq  58-mux       dma3
+184:          0          0          0   dma_irq  59-mux       dma3
+185:          0          0          0   dma_irq  60-mux       dma3
+186:          0          0          0   dma_irq  61-mux       dma3
+187:          0          0          0   dma_irq  62-mux       dma3
+188:          0          0          0   dma_irq  63-mux       dma3
+189:          0          0          0   dma_irq   0-mux       dma2tx
+190:          0          0          0   dma_irq   1-mux       dma2tx
+191:          0          0          0   dma_irq   2-mux       dma2tx
+192:          0          0          0   dma_irq   3-mux       dma2tx
+193:          0          0          0   dma_irq   4-mux       dma2tx
+194:          0          0          0   dma_irq   5-mux       dma2tx
+195:          0          0          0   dma_irq   6-mux       dma2tx
+196:          0          0          0   dma_irq   7-mux       dma2tx
+197:          0          0          0   dma_irq   8-mux       dma2tx
+198:          0          0          0   dma_irq   9-mux       dma2tx
+199:          0          0          0   dma_irq  10-mux       dma2tx
+200:          0          0          0   dma_irq  11-mux       dma2tx
+201:          0          0          0   dma_irq  12-mux       dma2tx
+202:          0          0          0   dma_irq  13-mux       dma2tx
+203:          0          0          0   dma_irq  14-mux       dma2tx
+204:          0          0          0   dma_irq  15-mux       dma2tx
+205:          0          0          0   dma_irq   0-mux       dma2rx
+206:          0          0          0   dma_irq   1-mux       dma2rx
+207:          0          0          0   dma_irq   2-mux       dma2rx
+208:          0          0          0   dma_irq   3-mux       dma2rx
+209:          0          0          0   dma_irq   4-mux       dma2rx
+210:          0          0          0   dma_irq   5-mux       dma2rx
+211:          0          0          0   dma_irq   6-mux       dma2rx
+212:          0          0          0   dma_irq   7-mux       dma2rx
+213:          0          0          0   dma_irq   8-mux       dma2rx
+214:          0          0          0   dma_irq   9-mux       dma2rx
+215:          0          0          0   dma_irq  10-mux       dma2rx
+216:          0          0          0   dma_irq  11-mux       dma2rx
+217:          0          0          0   dma_irq  12-mux       dma2rx
+218:          0          0          0   dma_irq  13-mux       dma2rx
+219:          0          0          0   dma_irq  14-mux       dma2rx
+220:          0          0          0   dma_irq  15-mux       dma2rx
+221:          0          0          0   dma_irq  16-mux       dma2rx
+222:          0          0          0   dma_irq  17-mux       dma2rx
+223:          0          0          0   dma_irq  18-mux       dma2rx
+224:          0          0          0   dma_irq  19-mux       dma2rx
+225:          0          0          0   dma_irq  20-mux       dma2rx
+226:          0          0          0   dma_irq  21-mux       dma2rx
+227:          0          0          0   dma_irq  22-mux       dma2rx
+228:          0          0          0   dma_irq  23-mux       dma2rx
+229:          0          0          0   dma_irq  24-mux       dma2rx
+230:          0          0          0   dma_irq  25-mux       dma2rx
+231:          0          0          0   dma_irq  26-mux       dma2rx
+232:          0          0          0   dma_irq  27-mux       dma2rx
+233:          0          0          0   dma_irq  28-mux       dma2rx
+234:          0          0          0   dma_irq  29-mux       dma2rx
+235:          0          0          0   dma_irq  30-mux       dma2rx
+236:          0          0          0   dma_irq  31-mux       dma2rx
+237:          0          0          0   dma_irq   0-mux       dma1tx
+238:          0          0          0   dma_irq   1-mux       dma1tx
+239:          0          0          0   dma_irq   2-mux       dma1tx
+240:          0          0          0   dma_irq   3-mux       dma1tx
+241:          0          0          0   dma_irq   4-mux       dma1tx
+242:          0          0          0   dma_irq   5-mux       dma1tx
+243:          0          0          0   dma_irq   6-mux       dma1tx
+244:          0          0          0   dma_irq   7-mux       dma1tx
+245:          0          0          0   dma_irq   8-mux       dma1tx
+246:          0          0          0   dma_irq   9-mux       dma1tx
+247:          0          0          0   dma_irq  10-mux       dma1tx
+248:          0          0          0   dma_irq  11-mux       dma1tx
+249:          0          0          0   dma_irq  12-mux       dma1tx
+250:          0          0          0   dma_irq  13-mux       dma1tx
+251:          0          0          0   dma_irq  14-mux       dma1tx
+252:          0          0          0   dma_irq  15-mux       dma1tx
+253:          0          0          0   dma_irq   0-mux       dma1rx
+254:          0          0          0   dma_irq   1-mux       dma1rx
+255:          0          0          0   dma_irq   2-mux       dma1rx
+256:          0          0          0   dma_irq   3-mux       dma1rx
+257:          0          0          0   dma_irq   4-mux       dma1rx
+258:          0          0          0   dma_irq   5-mux       dma1rx
+259:          0          0          0   dma_irq   6-mux       dma1rx
+260:          0          0          0   dma_irq   7-mux       dma1rx
+261:          0          0          0   dma_irq   8-mux       dma1rx
+262:          0          0          0   dma_irq   9-mux       dma1rx
+263:          0          0          0   dma_irq  10-mux       dma1rx
+264:          0          0          0   dma_irq  11-mux       dma1rx
+265:      70782          0          0  MIPS GIC 143  mtlk
+267:          0          0          0  MIPS GIC  55  gswip
+268:          0          0          0  MIPS GIC  52  gswip
+269:          1          0          0  MIPS GIC 119  phy_interrupt
+270:          1          0          0  MIPS GIC 120  phy_interrupt
+271:          1          0          0  MIPS GIC 133  phy_interrupt
+272:          1          0          0  MIPS GIC 134  phy_interrupt
+273:         14          0          0  MIPS GIC 118  phy_interrupt, phy_interrupt
+ERR:          0
+
+##### modules
+directpath_datapath 12952 0
+mac_violation_mirror 4032 0
+ltq_mpe_hal_drv 79278 0
+litepath_hw0 4017 0
+ppa_api_sw_accel_mod 14720 1
+ppa_api 387370 2
+nf_conntrack_netlink 21664 0
+nf_conntrack_ipv6 7344 0
+mtlk 1316606 0
+mac80211 427157 2
+ltq_tmu_hal_drv 175308 1
+ltq_pae_hal 64496 1
+ltq_eth_drv_xrx500 24032 0
+iptable_nat 944 1
+ipt_TRIGGER 2752 0
+ipt_REJECT 976 2
+ipt_MASQUERADE 1040 1
+ebtable_nat 1040 0
+ebtable_filter 1040 0
+ebtable_broute 944 0
+dc_mode_hw 26480 0
+cfg80211 254420 2
+xt_time 1744 0
+xt_tcpmss 1104 0
+xt_statistic 880 0
+xt_state 752 0
+xt_nat 1200 0
+xt_multiport 1872 2
+xt_mark 720 0
+xt_mac 688 0
+xt_limit 1088 3
+xt_length 752 0
+xt_hl 848 0
+xt_extmark 720 0
+xt_ecn 1424 0
+xt_dscp 1072 0
+xt_conntrack 2224 14
+xt_comment 560 65
+xt_TCPMSS 2064 0
+xt_REDIRECT 976 0
+xt_LOG 1104 0
+xt_HL 1360 0
+xt_DSCP 1488 0
+xt_CLASSIFY 624 0
+xrx500_phy_fw 6152 1
+ts_kmp 1392 0
+ts_fsm 2704 0
+ts_bm 1456 0
+ppa_drv_stack_al 41428 7
+nfnetlink 4311 1
+nf_reject_ipv4 2339 1
+nf_nat_redirect 1051 1
+nf_nat_masquerade_ipv4 1532 1
+nf_conntrack_ipv4 6768 15
+nf_nat_ipv4 4273 1
+nf_nat 10844 5
+nf_log_ipv4 3312 0
+nf_log_common 2671 1
+nf_defrag_ipv6 6318 1
+nf_defrag_ipv4 886 1
+nf_conntrack_rtcache 3568 0
+nf_conntrack 68381 10
+mtlkroot 248193 1
+libcrc32c 695 0
+iptable_mangle 1136 0
+iptable_filter 1008 1
+ipt_ECN 1488 0
+ip_tables 11306 5
+ebtables 15957 3
+ebt_vlan 1776 0
+ebt_stp 1968 0
+ebt_snat 976 0
+ebt_redirect 912 0
+ebt_pkttype 624 0
+ebt_mark_m 656 0
+ebt_mark 752 0
+ebt_limit 992 0
+ebt_ip 1392 0
+ebt_extmark_m 656 0
+ebt_extmark 752 0
+ebt_dnat 848 0
+ebt_arpreply 1200 0
+ebt_arp 1712 0
+ebt_among 2544 0
+ebt_802_3 784 0
+directpath_dp_xrx500 189147 0
+directconnect_datapath 46377 2
+crc_ccitt 1067 0
+compat 12450 4
+br_netfilter 11089 0
+sch_teql 3696 0
+sch_prio 4048 0
+sch_pie 4400 0
+sch_multiq 3440 0
+em_text 1456 0
+em_nbyte 816 0
+em_cmp 816 0
+act_simple 2272 0
+act_police 3584 0
+act_pedit 3200 0
+act_ipt 4064 0
+act_gact 2784 0
+act_csum 5376 0
+sch_ingress 1264 0
+em_u32 624 0
+cls_route 4928 0
+cls_matchall 2480 0
+cls_fw 3760 0
+cls_flow 5680 0
+cls_basic 3184 0
+act_skbedit 2592 0
+act_mirred 3840 0
+ifb 3312 0
+tunnel4 1822 0
+xfrm_ipcomp 3453 0
+nls_utf8 976 0
+nls_base 5360 1
+udp_tunnel 2663 0
+ip6_udp_tunnel 1623 0
+xcbc 2064 0
+sha512_generic 8185 0
+sha1_generic 2293 0
+md5 1840 0
+echainiv 1552 0
+ecb 1456 0
+cbc 1968 0
+ltq_crypto 576527 1
+esp4 6240 1
+xfrm_algo 3957 2
+des_generic 18411 1
+authenc 3643 1
+secure_service_driver 3923 0
+kmbase 20649 3
+guest_isolate 3870 0
+gpio_button_hotplug 7440 0
+crc32c_generic 1328 1
+
+##### config.gz
+
+##### watchdog
+crw-------    1 root     root       10, 130 Jan  1  1970 /dev/watchdog
+crw-------    1 root     root      252,   0 Jan  1  1970 /dev/watchdog0
+crw-------    1 root     root      252,   1 Jan  1  1970 /dev/watchdog1
+crw-------    1 root     root      252,   2 Jan  1  1970 /dev/watchdog2
+
+/sys/class/watchdog:
+drwxr-xr-x    2 root     root             0 Jan  1  1970 .
+drwxr-xr-x   25 root     root             0 Jan  1  1970 ..
+lrwxrwxrwx    1 root     root             0 Jan  1  1970 watchdog0 -> ../../devices/virtual/watchdog/watchdog0
+lrwxrwxrwx    1 root     root             0 Jan  1  1970 watchdog1 -> ../../devices/virtual/watchdog/watchdog1
+lrwxrwxrwx    1 root     root             0 Jan  1  1970 watchdog2 -> ../../devices/virtual/watchdog/watchdog2
+/sys/class/watchdog/watchdog0 Hardware Watchdog for GRX500 30 active
+/sys/class/watchdog/watchdog1 Hardware Watchdog for GRX500 3 inactive
+/sys/class/watchdog/watchdog2 Hardware Watchdog for GRX500 3 inactive
+  203 root         0 SW<  [watchdogd]
+ 3808 root      1392 S    /bin/sh /etc/sh/ap_watchdog.sh
+
+##### leds
+green_led
+led0:green:gphy
+led10:green:wifi2g
+led11:green:Internet
+led13:red:power
+led14:blue:power
+led15:green:power
+led18:green:24g_act_led
+led19:green:5gl_led
+led1:green:gphy
+led20:green:5gh_led
+led21:green:lan_act_led
+led22:green:wan_status_led
+led23:green:power_led
+led4:green:gphy
+led5:green:dect
+led6:green:wifi5g
+led7:green:f24s_power
+led8:green:voip0
+led9:green:lte
+red_led
+wifi0:green
+wifi1:green
+wifi2:green
+/sys/class/leds/green_led trig=[timer]
+/sys/class/leds/led0:green:gphy trig=[none]
+/sys/class/leds/led10:green:wifi2g trig=[none]
+/sys/class/leds/led11:green:Internet trig=[none]
+/sys/class/leds/led13:red:power trig=[none]
+/sys/class/leds/led14:blue:power trig=[none]
+/sys/class/leds/led15:green:power trig=[default-on]
+/sys/class/leds/led18:green:24g_act_led trig=[none]
+/sys/class/leds/led19:green:5gl_led trig=[none]
+/sys/class/leds/led1:green:gphy trig=[none]
+/sys/class/leds/led20:green:5gh_led trig=[none]
+/sys/class/leds/led21:green:lan_act_led trig=[none]
+/sys/class/leds/led22:green:wan_status_led trig=[none]
+/sys/class/leds/led23:green:power_led trig=[none]
+/sys/class/leds/led4:green:gphy trig=[none]
+/sys/class/leds/led5:green:dect trig=[none]
+/sys/class/leds/led6:green:wifi5g trig=[none]
+/sys/class/leds/led7:green:f24s_power trig=[none]
+/sys/class/leds/led8:green:voip0 trig=[none]
+/sys/class/leds/led9:green:lte trig=[none]
+/sys/class/leds/red_led trig=[none]
+/sys/class/leds/wifi0:green trig=[none]
+/sys/class/leds/wifi1:green trig=[none]
+/sys/class/leds/wifi2:green trig=[none]
+
+##### gpio
+export
+gpiochip424
+gpiochip448
+gpiochip480
+unexport
+gpiochip2: GPIOs 424-447, parent: platform/16d00000.ssogpio, intel-sso-gpio:
+ gpio-424 (                    |?                   ) out hi    
+ gpio-425 (                    |?                   ) out hi    
+ gpio-426 (                    |usb0_vbus           ) out hi    
+ gpio-427 (                    |usb1_vbus           ) out lo    
+ gpio-428 (                    |?                   ) out hi    
+ gpio-429 (                    |?                   ) out hi    
+ gpio-430 (                    |?                   ) out hi    
+ gpio-431 (                    |?                   ) out hi    
+ gpio-432 (                    |?                   ) out hi    
+ gpio-433 (                    |?                   ) out hi    
+ gpio-434 (                    |?                   ) out hi    
+ gpio-435 (                    |?                   ) out hi    
+ gpio-436 (                    |?                   ) out lo    
+ gpio-437 (                    |?                   ) out lo    
+ gpio-438 (                    |?                   ) out lo    
+ gpio-439 (                    |?                   ) out hi    
+ gpio-440 (                    |?                   ) out lo    
+ gpio-441 (                    |?                   ) out lo    
+ gpio-442 (                    |?                   ) out hi    
+ gpio-443 (                    |?                   ) out hi    
+ gpio-444 (                    |?                   ) out hi    
+ gpio-445 (                    |?                   ) out hi    
+ gpio-446 (                    |?                   ) out hi    
+ gpio-447 (                    |?                   ) out hi    
+
+gpiochip1: GPIOs 448-479, parent: platform/16c80000.pinctrl, gpiochip1:
+ gpio-450 (                    |reset               ) in  hi    
+ gpio-451 (                    |?                   ) out lo    
+ gpio-452 (                    |?                   ) out hi    
+ gpio-459 (                    |reset               ) out hi    
+ gpio-477 (                    |reset               ) out hi    
+
+gpiochip0: GPIOs 480-511, parent: platform/16c80000.pinctrl, gpiochip0:
+
+##### buttons
+drwxrwxr-x    1 root     root             0 Jul 10  2024 .
+drwxr-xr-x    1 root     root             0 Dec 14 18:58 ..
+-rwxrwxr-x    1 root     root            87 Jul  9  2024 failsafe
+-rwxrwxr-x    1 root     root            81 Jul  9  2024 power
+-rwxrwxr-x    1 root     root           134 Jul  9  2024 reboot
+-rwxr-xr-x    1 root     root          2519 Dec 12 22:04 reset
+-rwxrwxr-x    1 root     root           526 Jul  9  2024 rfkill
+/proc/device-tree/gpio-keys-polled/compatible
+/proc/device-tree/gpio-keys-polled/name
+
+##### thermal
+/sys/class/thermal/thermal_zone0 cpu-thermal 85481
+hwmon0
+
+##### clocks
+   clock                         enable_cnt  prepare_cnt        rate   accuracy   phase
+----------------------------------------------------------------------------------------
+ afeclk                                   1            1        8000          0 0  
+ VOICE_CLK                                0            0     8192000          0 0  
+ gate_pcie2                               0            0           0          0 0  
+ gate_pcie1                               1            1           0          0 0  
+ gate_pcie0                               1            1           0          0 0  
+ gate_gswip                               1            1           0          0 0  
+ gate_usb1                                0            0           0          0 0  
+ gate_pae                                 1            1           0          0 0  
+ gate_tdm                                 0            0           0          0 0  
+ gate_mpe                                 0            0           0          0 0  
+ gate_toe                                 1            1           0          0 0  
+ gate_eip123                              0            0           0          0 0  
+ gate_eip97                               1            1           0          0 0  
+ gate_urt                                 2            2           0          0 0  
+ gate_gptc2                               0            0           0          0 0  
+ gate_gptc1                               1            1           0          0 0  
+ gate_gptc0                               1            1           0          0 0  
+ gate_sso                                 1            1           0          0 0  
+ gate_ebu                                 0            0           0          0 0  
+ gate_cbm                                 0            0           0          0 0  
+ gate_spi0                                1            1           0          0 0  
+ gate_spi1                                0            0           0          0 0  
+ gate_usb0                                0            0           0          0 0  
+ gate_dma0                                1            1           0          0 0  
+ gate_vcodec                              0            0           0          0 0  
+ gate_xbar7                               0            0           0          0 0  
+ gate_xbar6                               0            0           0          0 0  
+ gate_xbar3                               0            0           0          0 0  
+ gate_xbar2                               0            0           0          0 0  
+ gate_xbar1                               0            0           0          0 0  
+ gate_xbar0                               0            0           0          0 0  
+ osc40M                                   1            1    40000000          0 0  
+    lcpll3                                0            0  4000000000          0 0  
+       pcieclk                            0            0   100000000          0 0  
+    pll0b                                 0            0  2000000000          0 0  
+       cpu1clk                            0            0  1000000000          0 0  
+       ddrclk                             0            0   666666666          0 0  
+       gswipclk                           0            0   333333333          0 0  
+
+##### net-links
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00 promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+2: ifb0: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 32
+    link/ether be:ec:b5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 
+3: ifb1: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 32
+    link/ether be:cf:ce:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 
+5: teql0: <NOARP> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 100
+    link/void  promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+6: rtlog0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:00:00:00:00:00 brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+7: eth0_0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether de:a0:c0:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+8: eth0_1: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 16:01:7e:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+9: eth0_2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 1e:04:38:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+10: eth0_3: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 7e:fb:88:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+11: eth0_4: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc pfifo_fast master br-lan state DOWN mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 1 
+12: eth0_5: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether ee:13:70:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+13: eth1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast master br-lan state UP mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 1 
+14: lite0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 02:9a:96:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+15: loopdev0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:00:00:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 addrgenmode eui64 numtxqueues 1 numrxqueues 1 gso_max_size 65536 gso_max_segs 65535 
+16: br-lan: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 0 
+17: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 1 
+18: wlan2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 1 
+19: wlan0.1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 1 
+20: wlan2.1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq master br-lan state UP mode DEFAULT group default qlen 1000
+    link/ether 58:d9:d5:xx:xx:xx brd ff:ff:ff:ff:ff:ff promiscuity 1 
+
+##### listening
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name    
+tcp        0      0 127.0.0.1:10062         0.0.0.0:*               LISTEN      1907/td_client_ip
+tcp        0      0 0.0.0.0:80              0.0.0.0:*               LISTEN      2680/uhttpd
+tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      1790/dropbear
+tcp        0      0 0.0.0.0:443             0.0.0.0:*               LISTEN      2680/uhttpd
+udp        0      0 0.0.0.0:67              0.0.0.0:*                           1907/td_client_ip
+
+##### processes
+  PID USER       VSZ STAT COMMAND
+    1 root      1656 S    /sbin/procd
+    2 root         0 SW   [kthreadd]
+    3 root         0 SW   [ksoftirqd/0]
+    5 root         0 SW<  [kworker/0:0H]
+    7 root         0 SW   [rcu_sched]
+    8 root         0 SW   [rcu_bh]
+    9 root         0 SW   [migration/0]
+   10 root         0 SW<  [lru-add-drain]
+   11 root         0 DW   [debug_task]
+   12 root         0 SW   [cpuhp/0]
+   13 root         0 SW   [cpuhp/1]
+   14 root         0 SW   [migration/1]
+   15 root         0 SW   [ksoftirqd/1]
+   17 root         0 SW<  [kworker/1:0H]
+   18 root         0 SW   [cpuhp/2]
+   19 root         0 SW   [migration/2]
+   20 root         0 SW   [ksoftirqd/2]
+   22 root         0 SW<  [kworker/2:0H]
+   23 root         0 SW<  [netns]
+   40 root         0 SW   [kworker/u8:3]
+  175 root         0 SW   [oom_reaper]
+  176 root         0 SW<  [writeback]
+  178 root         0 SW   [kcompactd0]
+  179 root         0 SW<  [crypto]
+  180 root         0 SW<  [bioset]
+  182 root         0 SW<  [kblockd]
+  203 root         0 SW<  [watchdogd]
+  218 root         0 SW   [kworker/0:1]
+  228 root         0 SW   [kswapd0]
+  229 root         0 SW<  [vmstat]
+  305 root         0 SW<  [pencrypt]
+  306 root         0 SW<  [pdecrypt]
+  336 root         0 SW<  [ICCWQ0]
+  347 root         0 SW<  [ICCWQ2]
+  348 root         0 SW   [kworker/1:1]
+  349 root         0 SW<  [bioset]
+  356 root         0 SW   [spi32766]
+  361 root         0 SW<  [bioset]
+  366 root         0 SW<  [bioset]
+  371 root         0 SW<  [bioset]
+  376 root         0 SW<  [bioset]
+  381 root         0 SW<  [bioset]
+  386 root         0 SW<  [bioset]
+  391 root         0 SW<  [bioset]
+  396 root         0 SW<  [bioset]
+  401 root         0 SW<  [bioset]
+  513 root         0 SW<  [ipv6_addrconf]
+  552 root         0 SW   [kworker/2:1]
+  554 root         0 SW<  [kworker/0:1H]
+  555 root         0 SW   [kworker/0:2]
+  556 root         0 SW<  [kworker/1:1H]
+  557 root         0 SW<  [kworker/2:1H]
+  559 root         0 SW   [kworker/1:2]
+  681 root         0 SWN  [jffs2_gcd_mtd7]
+  757 root      1288 S    /sbin/ubusd
+  758 root       940 S    /sbin/askfirst /bin/login.sh
+ 1053 root         0 SW<  [cfg80211]
+ 1337 root         0 SW<  [propagate_dfs_s]
+ 1339 root         0 SW<  [propagate_dfs_s]
+ 1340 root         0 SW   [mtlk_wlan0]
+ 1341 root         0 SW   [mtlk_wlan2]
+ 1572 root      1596 S    /opt/intel/bin/dump_handler -i 0 -f /opt/intel/wave/
+ 1626 root      2544 S    /usr/sbin/dwpal_cli -iDriver -vwlan0 -lFW_DUMP_READY
+ 1640 root         0 SW   [kworker/u8:1]
+ 1646 root      1360 S    /sbin/logd -S 128
+ 1678 root      2164 S    /sbin/rpcd -s /var/run/ubus/ubus.sock -t 30
+ 1790 root      1208 S    /usr/sbin/dropbear -F -P /var/run/dropbear.1.pid -s -g -r /etc/dropbear/dropbear_ed25519_host_key -r /etc
+ 1864 root      1952 S    sys_cli eth -F /tmp/ppa_cfg.conf
+ 1891 root         0 SW<  [ppa_sessmgr_tim]
+ 1907 root      2336 S    /bin/td_client_ip
+ 1942 root      1844 S    /sbin/netifd
+ 2540 root      1804 S    /bin/msgd
+ 2680 root      1980 S    /usr/sbin/uhttpd -f -h /www -r i29 -x /cgi-bin -u /ubus -U /var/run/ubus/ubus.sock -t 60 -T 30 -k 30 -A 1
+ 2717 root      1868 S    /usr/sbin/i29prod
+ 3108 root         0 SW   [mtlk_wlan0.1]
+ 3109 root      4960 S    /usr/sbin/hostapd -s -P /var/run/wifi-phy1.pid -B /var/run/hostapd-phy1.conf
+ 3354 root      4960 S    /usr/sbin/hostapd -s -P /var/run/wifi-phy0.pid -B /var/run/hostapd-phy0.conf
+ 3443 root         0 SW   [mtlk_wlan2.1]
+ 3804 root      1392 S<   /usr/sbin/ntpd -n -N -S /usr/sbin/ntpd-hotplug -p 0.openwrt.pool.ntp.org -p 1.openwrt.pool.ntp.org -p 2.o
+ 3808 root      1392 S    /bin/sh /etc/sh/ap_watchdog.sh
+ 3857 root      1392 S    /bin/sh /sbin/limitTemperature.sh
+ 4227 root      1812 S    /bin/msgagent
+ 4266 root      3052 S    /bin/steerd
+ 5523 root         0 SW   [kworker/2:2]
+10368 root         0 SW   [kworker/u8:0]
+11680 root      1392 S    /usr/sbin/crond -f -c /etc/crontabs -l 5
+12554 root         0 SW   [kworker/u8:2]
+13917 root         0 SW   [kworker/2:0]
+15412 root      1388 S    ash -c dmesg | head -2; dmesg | wc -l; grep -ciE "aux|dual|chip|card" /proc/kmsg 2>/dev/null; ls /var/log
+15418 root      1400 S    grep -ciE aux|dual|chip|card /proc/kmsg
+16613 root      1388 S    sleep 60
+17844 root      1248 R    /usr/sbin/dropbear -F -P /var/run/dropbear.1.pid -s -g -r /etc/dropbear/dropbear_ed25519_host_key -r /etc
+17855 root      1396 S    ash -c sec(){ echo; echo "##### $*"; } sec version; cat /proc/version; cat /etc/openwrt_release /etc/open
+17932 root      1388 S    sleep 1
+17991 root      1388 S    sh -c dwpal_cli wlan0.1 HWFlowStatus | grep Load | tr -cd 0-9
+17992 root      2472 R    dwpal_cli wlan0.1 HWFlowStatus
+17993 root      1388 S    grep Load
+17994 root      1388 S    tr -cd 0-9
+17997 root      1388 R    ps w
+
+##### init
+ap_watchdog
+apmng_svr
+bandsteering
+boot
+cron
+dnsmasq
+done
+dropbear
+firewall
+gpio_switch
+httpd
+https-dns-proxy
+i29-rollback
+i29prod
+iptv
+led
+led_ctl
+limitTemperature
+log
+msgagent
+msgd
+network
+ntdd
+openlldpd
+ppa
+qos
+qosd
+rate_check
+rpcd
+ssdpd
+steerd
+swconfig.sh
+sysctl
+sysfixtime
+sysntpd
+system
+td_band_steer
+td_client_ip
+telnet
+time_check_steerd
+time_check_ucloud
+time_check_wifi_cfg
+type_identify
+ucitrack
+ucloud
+ucloud_ctl
+uhttpd
+uhttpd_ap
+umount
+urandom_seed
+urngd
+watchdog.init
+wireless
+K10gpio_switch
+K40i29prod
+K50dropbear
+K89log
+K90network
+K90sysfixtime
+K90umount
+K98boot
+K99ap_watchdog
+K99limitTemperature
+S00sysfixtime
+S00urngd
+S09i29-rollback
+S10boot
+S10system
+S10wireless
+S11sysctl
+S120time_check_steerd
+S12log
+S12rpcd
+S130rate_check
+S18swconfig.sh
+S19dropbear
+S19firewall
+S20ppa
+S22td_band_steer
+S22td_client_ip
+S23network
+S24msgd
+S50cron
+S50uhttpd
+S60i29prod
+S94gpio_switch
+S95done
+S96led
+S98sysntpd
+S99ap_watchdog
+S99iptv
+S99limitTemperature
+S99msgagent
+S99steerd
+S99urandom_seed
+
+##### cron
+*/3 * * * * /etc/sh/check_steerd_process.sh
+*/5 * * * * /etc/sh/check_hostapd_memory.sh
+*/1 * * * * /etc/sh/check_hostapd.sh
+*/5 * * * * /usr/sbin/i29-health-guard.sh
+# BEGIN i29-led-sched
+0 23 * * * sh -c 'echo none > /sys/class/leds/green_led/trigger; echo 0 > /sys/class/leds/green_led/brightness; echo none > /sys/class/leds/red_led/trigger; echo 0 > /sys/class/leds/red_led/brightness'
+0 7 * * * sh -c 'echo none > /sys/class/leds/red_led/trigger; echo 0 > /sys/class/leds/red_led/brightness; echo default-on > /sys/class/leds/green_led/trigger; echo 1 > /sys/class/leds/green_led/brightness'
+# END i29-led-sched
+
+##### upgrade
+common.sh
+do_stage2
+fwtool.sh
+keep.d
+luci-add-conffiles.sh
+nand.sh
+platform.sh
+stage2
+flash_erase
+flash_eraseall
+mtdinfo
+upgrade
+
+##### bins
+292
+busybox: applet not found
+
+##### opkg
+216
+216
+
+##### uci-system
+system.@system[0]=system
+system.@system[0].hostname='i29'
+system.@system[0].ttylogin='1'
+system.@system[0].urandom_seed='0'
+system.@system[0].workmode='ap'
+system.@system[0].defaultip='192.168.0.254'
+system.@system[0].sync_interval='7200'
+system.@system[0].product_id='0x01064010'
+system.@system[0].bandsteering='0'
+system.@system[0].bandsteering_5g_rssi='-80'
+system.@system[0].u_send_flag='1'
+system.@system[0].country='20'
+system.@system[0].timezone_index='6'
+system.@system[0].devname='WiFi6'
+system.@system[0].wlan_countrycode_all='0'
+system.@system[0].wlan_countrycode_ims='0'
+system.@system[0].log_size='128'
+system.@system[0].timezone='CET-1CEST,M3.5.0,M10.5.0/3'
+system.@system[0].wizard_done='1'
+system.ntp=timeserver
+system.ntp.enabled='1'
+system.ntp.enable_server='0'
+system.ntp.server='0.openwrt.pool.ntp.org' '1.openwrt.pool.ntp.org' '2.openwrt.pool.ntp.org' '3.openwrt.pool.ntp.org'
+system.led_internet=led
+system.led_internet.name='internet'
+system.led_internet.sysfs='internet_led'
+system.led_internet.trigger='netdev'
+system.led_internet.dev='br-lan'
+system.led_internet.mode='link tx rx'
+system.led_internet.conn='lan'
+
+##### uci-wireless-nonsecret
+wireless.radio0=wifi-device
+wireless.radio0.phy='phy0'
+wireless.radio0.type='mac80211'
+wireless.radio0.band='2.4GHz'
+wireless.radio0.hwmode='11bgnax'
+wireless.radio0.guestnum='0'
+wireless.radio0.disabled='0'
+wireless.radio0.acs_fallback_chan='1 5 40'
+wireless.radio0.beacon_int='100'
+wireless.radio0.fragm_threshold='2346'
+wireless.radio0.rts_threshold='2347'
+wireless.radio0.current_rssi='-90'
+wireless.radio0.atf='1'
+wireless.radio0.short_preamble='1'
+wireless.radio0.short_gi_20='1'
+wireless.radio0.short_gi_40='1'
+wireless.radio0.txpower='14'
+wireless.radio0.acs_scan_mode='1'
+wireless.radio0.obss_interval='0'
+wireless.radio0.ignore_40_mhz_intolerant='1'
+wireless.radio0.sDisableMasterVap='1'
+wireless.radio0.maxbss='7'
+wireless.radio0.min_txpower='8'
+wireless.radio0.max_txpower='14'
+wireless.radio0.country='FR'
+wireless.radio0.htmode='VHT20'
+wireless.radio0.channels='1 2 3 4 5 6 7 8 9 10 11 12 13'
+wireless.radio0.channel='11'
+wireless.default_radio24G=wifi-iface
+wireless.default_radio24G.device='radio0'
+wireless.default_radio24G.network='lan'
+wireless.default_radio24G.mode='ap'
+wireless.default_radio24G.ssid='<redacted>'
+wireless.default_radio24G.ifname='wlan0'
+wireless.default_radio24G.encryption='none'
+wireless.default_radio24G.macaddr='58:d9:d5:xx:xx:xx'
+wireless.default_radio24G.hidden='0'
+wireless.default_radio24G.max_inactivity='900'
+wireless.default_radio24G.muOperation='1'
+wireless.default_radio24G.ofdma='0'
+wireless.radio0_0=wifi-iface
+wireless.radio0_0.device='radio0'
+wireless.radio0_0.network='lan'
+wireless.radio0_0.mode='ap'
+wireless.radio0_0.ifname='wlan0.1'
+wireless.radio0_0.macaddr='58:d9:d5:xx:xx:xx'
+wireless.radio0_0.hidden='0'
+wireless.radio0_0.max_inactivity='900'
+wireless.radio0_0.wmm='1'
+wireless.radio0_0.uapsd='1'
+wireless.radio0_0.isolate='0'
+wireless.radio0_0.isguest='0'
+wireless.radio0_0.macfilter='Disabled'
+wireless.radio0_0.vlanid='1000'
+wireless.radio0_0.disabled='0'
+wireless.radio0_0.ssid='<redacted>'
+wireless.radio0_0.imstype='0'
+wireless.radio0_0.ssid_encode='utf-8'
+wireless.radio0_0.maxassoc='64'
+wireless.radio0_0.ieee80211w='0'
+wireless.radio0_0.dtim_period='3'
+wireless.radio0_1=wifi-iface
+wireless.radio0_1.device='radio0'
+wireless.radio0_1.network='lan'
+wireless.radio0_1.mode='ap'
+wireless.radio0_1.ssid='<redacted>'
+wireless.radio0_1.ifname='wlan0.2'
+wireless.radio0_1.macaddr='58:d9:d5:xx:xx:xx'
+wireless.radio0_1.hidden='0'
+wireless.radio0_1.max_inactivity='900'
+wireless.radio0_1.wmm='1'
+wireless.radio0_1.uapsd='1'
+wireless.radio0_1.maxassoc='48'
+wireless.radio0_1.isolate='0'
+wireless.radio0_1.isguest='0'
+wireless.radio0_1.encryption='none'
+wireless.radio0_1.ieee80211w='0'
+wireless.radio0_1.macfilter='Disabled'
+wireless.radio0_1.disabled='1'
+wireless.radio0_1.dtim_period='1'
+
+##### uci-firewall-count
+134
+
+##### ubus
+file
+i29pro
+i29prod
+iwinfo
+log
+luci
+luci-rpc
+mac_ip
+network
+network.device
+network.interface
+network.interface.eth0_4
+network.interface.lan
+network.interface.loopback
+network.wireless
+service
+session
+system
+uci
+
+##### tenda-proc
+bus
+cgroups
+cmdline
+cpuinfo
+crypto
+dc_dp
+device-tree
+devices
+diskstats
+dma
+driver
+filesystems
+fs
+interrupts
+iomem
+ioports
+irq
+kallsyms
+km
+kmsg
+kpagecgroup
+kpagecount
+kpageflags
+loadavg
+meminfo
+misc
+modules
+mounts
+mtd
+net
+pagetypeinfo
+partitions
+ppa
+self
+softirqs
+stat
+swaps
+sys
+sysrq-trigger
+sysrst
+sysvipc
+thread-self
+uptime
+version
+vmb
+vmstat
+anycast6
+arp
+dev
+dev_mcast
+dev_snmp6
+icmp
+icmp6
+if_inet6
+igmp
+igmp6
+ip6_flowlabel
+ip6_mr_cache
+ip6_mr_vif
+ip_mr_cache
+ip_mr_vif
+ip_tables_matches
+ip_tables_names
+ip_tables_targets
+ipv6_route
+mcfilter
+mcfilter6
+mtlk
+mtlk_log
+netfilter
+netlink
+nf_conntrack
+nf_conntrack_expect
+packet
+psched
+raw
+raw6
+route
+rt6_stats
+snmp6
+sockstat6
+stat
+tcp
+tcp6
+udp
+udp6
+udplite
+udplite6
+unix
+wireless
+
+##### sysfs-platform
+12000000.ssx6
+12000000.watchdog
+12300000.gcr
+12310000.cpc
+123f0000.gcrcus
+16000000.reset-controller
+16000000.ssx4
+16000000.ssx4:gpioled
+16000000.ssx4:localbus@0
+16000000.ssx4:ts@080000
+16080000.chiptop
+16080110.speedm
+16200000.cgu
+16300000.gptc
+16600000.serial
+16800000.spi
+16b00000.gptc
+16c80000.pinctrl
+16d00000.ssogpio
+16d00000.ssogpio:ssoled
+16e00000.dma
+16f00000.ebu
+17c00000.nand-parts
+18000000.pciephy
+18400000.pcie
+18500000.pciephy
+18900000.pcie
+1a000000.gswitch
+1a000000.ssx2
+1a000018.usb
+1a000034.usb
+1a100000.dma
+1a200000.dma
+1a400000.phy
+1a600000.phy
+1c000000.gswitch
+1c000000.ssx1
+1c003c00.phy-xrx500
+1c100000.dma
+1c200000.dma
+1e000000.ssx0
+1e000000.ssx0:eth@a00000
+1e100000.eip97
+1e300000.dma
+1e700000.cbm
+1f100000.pmi
+1f107000.mps
+1f107400.mps2
+Fixed MDIO bus.0
+a0000000.mpe
+a0000000.ssx7
+a2000000.toe
+a2800000.mcpy
+alarmtimer
+cpufreq-dt.0
+dp_plat_dev.0
+e116000.mei
+gphy-fw
+gpio-keys-polled
+grx500-cbm.1
+gsw_core.0.auto
+gsw_core.1.auto
+ltq_swreset
+opp_table
+reg-dummy
+regulator-vbus@0
+regulator-vbus@1
+regulatory.0
+
+##### mtlk
+FW
+[root]
+parent=
+cdev_major=248
+cdev_minor=0
+son0=drv0
+nof_sons=1
+
+[drv0]
+parent=root
+cdev_major=248
+cdev_minor=1
+son0=hw0
+nof_sons=1
+
+[hw0]
+parent=drv0
+cdev_major=248
+cdev_minor=2
+son0=wlan0
+son1=wlan2
+son2=wlan0.1
+son3=wlan2.1
+nof_sons=4
+
+[wlan0]
+parent=hw0
+cdev_major=248
+cdev_minor=3
+nof_sons=0
+
+
+##### ppa
+api
+mpe
+pae
+pkt_ctrs_lite0
+qos_hal
+violation_hit_ports
+violation_threshold_time
+bdi
+cbm
+clk
+cma
+directpath_dp
+dma1rx
+dma1tx
+dma2rx
+dma2tx
+dma3
+dp
+dynamic_debug
+extfrag
+fault_around_bytes
+gpio
+gptc
+ieee80211
+irq_domain_mapping
+mips
+opp
+pinctrl
+pm_qos
+regmap
+regulator
+reset
+sleep_time
+ssoled
+tmu

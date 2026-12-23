@@ -1,0 +1,3 @@
+hostapd_cli -i wlan2.1 clean_neighbor_db_per_vap wlan2.1
+hostapd_cli -i wlan0.1 clean_neighbor_db_per_vap wlan0.1
+hostapd_cli -i wlan2.1 set_neighbor_per_vap wlan2.1 02:00:00:aa:00:09 ssid=486f6d65 nr=020000aa000900000000802c0e

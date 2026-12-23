@@ -1,0 +1,8 @@
+uci -q get wireless.radio0.min_txpower
+uci -q get wireless.radio0.max_txpower
+uci set wireless.radio0.channel=auto
+uci set wireless.radio0.htmode=auto
+uci set wireless.radio0.txpower=14
+uci set wireless.radio0.country=FR
+uci commit wireless
+wifi reload
