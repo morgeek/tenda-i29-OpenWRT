@@ -376,7 +376,11 @@
       return r.json();   // the timeout also covers a body that stalls after the headers
     }).finally(function () { if (tmr) clearTimeout(tmr); }).then(function (j) {
       var ms = Math.round(performance.now() - t0);
-      if (j.error) throw new Error(j.error.message || 'ubus RPC error');
+      if (j.error) {
+        var err = new Error(j.error.message || 'ubus RPC error');
+        err.code = j.error.code;
+        throw err;
+      }
       var res = j.result || [];
       if (res[0] === 6) throw new Error('SESSION_EXPIRED');
       if (res[0] !== 0) throw new Error('ubus status ' + res[0]);
@@ -2055,11 +2059,12 @@
   function loadTotpUi() {
     var b = $('totp-state-badge'); if (!b) return;
     callApi('getTotpStatus', {}).then(function (r) {
-      var en = !!(r && r.enabled);
-      b.textContent = t(en ? 'enabled' : 'disabled');
-      b.className = 'badge ' + (en ? 'badge-ok' : '');
+      var en = !!(r && r.enabled), broken = !!(r && r.broken);
+      b.textContent = t(broken ? 'totp_broken' : (en ? 'enabled' : 'disabled'));
+      b.className = 'badge ' + (broken ? 'badge-bad' : (en ? 'badge-ok' : ''));
+      b.title = broken ? t('err_totp_broken') : '';
       if ($('totp-setup-btn')) $('totp-setup-btn').hidden = en;
-      if ($('totp-disable-form')) $('totp-disable-form').hidden = !en;
+      if ($('totp-disable-form')) $('totp-disable-form').hidden = !en || broken;
       if (en && $('totp-enroll-box')) $('totp-enroll-box').hidden = true;
     }).catch(function () {});
   }
@@ -3592,6 +3597,7 @@
       var sid = res.data && res.data.ubus_rpc_session;
       if (!sid) throw new Error('Invalid credentials');
       return ubusRpc(sid, 'i29pro', 'getTotpStatus', {}).then(function (tr) {
+        if (tr.data && tr.data.broken) throw new Error('TOTP_BROKEN');
         if (tr.data && tr.data.enabled && $('login-totp-wrap')) {
           state.pendingSid = sid;
           $('login-totp-wrap').hidden = false;
@@ -3605,8 +3611,10 @@
         ubusRpc(sid, 'session', 'destroy', {}).catch(function () {});
         throw e;
       });
-    }).catch(function () {
-      $('login-error').textContent = t('err_login'); $('login-error').hidden = false;
+    }).catch(function (err) {
+      // -32004: the web server refuses this address for a minute (uhttpd patch 100)
+      var why = err.message === 'TOTP_BROKEN' ? 'err_totp_broken' : (err.code === -32004 ? 'err_login_wait' : 'err_login');
+      $('login-error').textContent = t(why); $('login-error').hidden = false;
     }).finally(function () { $('login-btn').disabled = false; });
   });
 
@@ -5099,7 +5107,7 @@
       askConfirm(t('ext_reset_btn'), t('fw_reset_ask'), t('ext_reset_btn')).then(function (yes) {
         if (!yes) return;
         callApi('factoryReset', { confirm: 'RESET_FACTORY' }).then(function (r) {
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+          toast(r.ok ? t(r.copy_kept ? 'fw_reset_copy_kept' : 'ok') : (r.error || t('failed')), !r.ok || !!r.copy_kept);
         });
       });
     });

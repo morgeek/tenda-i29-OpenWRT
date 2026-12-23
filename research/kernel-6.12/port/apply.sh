@@ -28,6 +28,17 @@ grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
 # The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
 sh "$k/port/openwrt-update.sh" "$port"
 
+# Passwords cannot be tried without end on the web server (T126, uhttpd/README.md)
+mkdir -p "$port/package/network/services/uhttpd/patches"
+cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
+
+# The "small_flash" of the workflow is for the kernel, but it also cuts the SSH server: RSA keys only, no post-quantum key
+# exchange. The i29 has room for what OpenWrt gives to other devices, and the NAS backup asks for an Ed25519 key
+db=$port/package/network/services/dropbear/Config.in
+sed -i 's/default y if !SMALL_FLASH$/default y/' "$db"
+[ "$(grep -A2 'config DROPBEAR_ED25519$' "$db" | tail -n 1 | tr -d '\t ')" = defaulty ] || fail "dropbear: Ed25519 not enabled"
+! grep -q SMALL_FLASH "$db" || fail "dropbear: small_flash still changes $(grep -c SMALL_FLASH "$db") options"
+
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
 cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"
@@ -129,6 +140,15 @@ up=$bf/lib/upgrade/platform.sh
 [ ! -e "$up" ] || fail "the port has its own $up now: merge the i29 case into it"
 mkdir -p "$(dirname "$up")"
 cp "$k/antibrick/main/platform.sh" "$up"
+
+# The Wi-Fi firmware of the AX50 stays out of our images (T127): it is another vendor's, without a licence in the port, and the
+# i29's chip refuses it. tools/i29_wifi_fw.py puts the i29's own files in an image, on the computer of its owner.
+fw=$bf/lib/firmware
+for f in ap_ram_gen6_wrx_600_real_phy host_interface_gen6 host_interface_gen6_dc_mode0 rx_handler_gen6 tx_sender_gen6 \
+	ProgModel_gen6_Ant_Rx ProgModel_gen6_Ant_Tx ProgModel_gen6_Common PSD; do
+	rm "$fw/$f.bin" || fail "lib/firmware/$f.bin: the port's Wi-Fi files have changed"
+done
+[ -z "$(find "$fw" -maxdepth 1 -type f)" ] || fail "more firmware files in the port: $(find "$fw" -maxdepth 1 -type f)"
 
 # Wi-Fi scripts: addresses numbered like Tenda's (otherwise the second SSID of every radio of every i29 is 02:00:00:00:00:00),
 # and the technical first interface of MaxLinear's driver (plan B). research/kernel-6.12/wifi-scripts/i29.uc

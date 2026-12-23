@@ -14,6 +14,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUTTON = os.path.join(ROOT, "research", "kernel-6.12", "files", "etc", "rc.button", "reset")
+RESET = os.path.join(ROOT, "research", "kernel-6.12", "files", "usr", "sbin", "i29-factory-reset")
 GUARD = os.path.join(ROOT, "tools", "i29-health-guard.sh")
 
 
@@ -318,20 +319,21 @@ class ProSettings612(Sandbox):
         self.led()
         self.assertEqual((self.text("ubus"), self.text("pings")), ("", ""))
 
-    def button(self, seen, mode=None, action="released"):
+    def button(self, seen, mode=None, action="released", board=None):
         d = self.d
         src = open(BUTTON, encoding="utf-8").read()
         src = re.sub(r"(?<![\w.}])/(etc|tmp|proc|dev|lib)/", rf"{d}/\1/", src)
         write(os.path.join(d, "button"), src)
         write(os.path.join(d, "lib/functions.sh"), "")
         write(os.path.join(d, "etc/diag.sh"), "set_state() { :; }\n")
-        write(os.path.join(d, "proc/mounts"), "overlayfs:/overlay / overlay rw 0 0\n/dev/ubi0_1 /overlay ubifs rw 0 0\n")
+        write(os.path.join(d, "proc/mounts"), "overlayfs:/overlay / overlay rw 0 0\n" + ("" if board else "/dev/mtdblock9 /overlay jffs2 rw 0 0\n"))
+        write(os.path.join(d, "tmp/sysinfo/board_name"), (board or "tenda,i29-guard") + "\n")
         write(os.path.join(d, "dev/console"), "")
         for led in ("green_led", "red_led"):
             for f in ("trigger", "brightness"):
                 if not os.path.exists(os.path.join(d, "sys/class/leds", led, f)):
                     write(os.path.join(d, "sys/class/leds", led, f), "none [default-on]\n" if f == "trigger" else "1\n")
-        for c in ("reboot", "factoryreset", "wifi"):
+        for c in ("reboot", "i29-factory-reset", "wifi"):
             self.exe(c, f'echo "{c} $*" >> "{d}/calls"')
         self.exe("uci", f'echo "$*" >> "{d}/uci"; case "$*" in *get*radio0_1.disabled) echo 1 ;; *get*radio0_1) echo wifi-iface ;; *get*) exit 1 ;; esac')
         if mode is not None:
@@ -339,7 +341,7 @@ class ProSettings612(Sandbox):
         # procd runs the file as a command; sourced here, since "return" ends it
         subprocess.run(["sh", "-c", f'. "{d}/button"; '], timeout=20, check=True, env={
             "PATH": f"{d}/bin:/usr/bin:/bin", "ACTION": action, "SEEN": str(seen), "I29_SYSROOT": d})
-        time.sleep(0.3)    # factoryreset and wifi run in the background
+        time.sleep(0.3)    # i29-factory-reset and wifi run in the background
         return self.text("calls")
 
     def test_button_short_press(self):
@@ -353,7 +355,40 @@ class ProSettings612(Sandbox):
 
     def test_button_long_press(self):
         self.assertEqual(self.button(4, "reboot"), "", "3 to 5 s: nothing")
-        self.assertIn("factoryreset -y", self.button(6, "none"))
+        self.assertEqual(self.button(6, "none").strip(), "i29-factory-reset yes")
+
+    def test_button_long_press_without_overlay(self):
+        self.assertEqual(self.button(6, "none", board="tenda,i29"), "", "RAM test image: nothing")
+        self.assertEqual(self.button(6, "none", board="tenda,i29-guard").strip(), "i29-factory-reset yes",
+                         "installed, but on settings in RAM: the way out")
+
+    def factory_reset(self, *args, failing=(), copy=True):
+        d = self.d
+        src = re.sub(r"(?<![\w.}])/(tmp|dev)/(?!null)", rf"{d}/\1/", open(RESET, encoding="utf-8").read())
+        write(os.path.join(d, "factory-reset"), src)
+        for c in ("factoryreset", "mount", "mtd", "reboot") + (("i29-cfgbackup",) if copy else ()):
+            self.exe(c, f'echo "{c} $*" >> "{d}/calls"' + ("; exit 1" if c in failing else ""))
+        r = subprocess.run(["sh", os.path.join(d, "factory-reset"), *args], timeout=20, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           env={"PATH": f"{d}/bin:/usr/bin:/bin"}, encoding="utf-8")
+        return r.returncode, r.stdout, self.text("calls").replace(d, "").splitlines()
+
+    def test_factory_reset(self):
+        rc, out, calls = self.factory_reset()
+        self.assertEqual((rc, calls), (1, []), "not without yes")
+        rc, out, calls = self.factory_reset("yes")
+        self.assertEqual(calls, ["i29-cfgbackup forget", "factoryreset -y", "mount -o remount,ro /overlay", "mtd -q write /tmp/i29-blank rootfs_data", "reboot"],
+                         "the copy goes first, the mark last")
+        with open(os.path.join(self.d, "tmp/i29-blank"), "rb") as fh:
+            self.assertEqual(fh.read(), b"\xde\xad\xc0\xde", "OpenWrt's end of file system mark")
+
+    def test_factory_reset_goes_on(self):
+        rc, out, calls = self.factory_reset("yes", failing=("i29-cfgbackup", "factoryreset", "mount", "mtd"))
+        self.assertIn("STILL THERE", out)
+        self.assertEqual((len(calls), calls[-1]), (5, "reboot"), "whatever fails, the rest is done")
+
+    def test_factory_reset_without_copy(self):
+        rc, out, calls = self.factory_reset("yes", copy=False)
+        self.assertEqual((out, calls[0]), ("", "factoryreset -y"), "an image without a copy of the settings")
 
 
 class StockWifiBands(Sandbox):

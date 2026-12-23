@@ -216,7 +216,7 @@ cat /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input     # grx50
 | `grx500` between 50 000 and 100 000 (stock: about 85 °C) | The temperature sensor of the processor |
 | `cal_wlan0.bin` present | Wi-Fi calibration read from the flash |
 
-**No Wi-Fi in the first start:** the image carries the AX50's Wi-Fi firmware. Errors from `wave600` are expected. In the second start, check that the i29's files arrived and were used:
+**No Wi-Fi in the first start:** the image has no Wi-Fi firmware. Errors from `wave600` are expected. In the second start, check that the i29's files arrived and were used:
 
 ```sh
 dmesg | grep -i -E 'initramfs|initrd|wave600'

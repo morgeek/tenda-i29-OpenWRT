@@ -4,7 +4,7 @@
 #   sh stage.sh <this repository> <destination root>
 # Used by port/apply.sh (the image) and tests/integration/pro612_stack_it.sh (the same files on a real OpenWrt 25.12).
 #
-# Left out, because they are for the stock system only: i29-https-guard,
+# Left out, because they are for the stock system only: i29-https-guard (6.12 has files/etc/init.d/i29-https),
 # 99-i29-pro-init and rc.button/reset (stock LED names; OpenWrt has its own), and the LuCI entry (no LuCI in this image).
 set -eu
 src=$1/luci-app-i29-pro

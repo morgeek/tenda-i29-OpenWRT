@@ -186,6 +186,23 @@ r = M.haCommand.call({ cmd = "reboot", on = false })
 check(r.ok == true and has(executed, "reboot") ~= nil, "reboot when switched on")
 r = M.haCommand.call({ cmd = "config_backup", on = false })
 check(r.ok == true and has(executed, "i29-cfgbackup save") ~= nil, "backup to the cfgbackup partition")
+
+print("=== factoryReset")
+executed = {}
+r = M.factoryReset.call({ confirm = "yes" })
+check(r.ok == false and #executed == 0, "without the confirmation: nothing")
+r = M.factoryReset.call({ confirm = "RESET_FACTORY" })
+local function at(what) for i, c in ipairs(executed) do if c:find(what, 1, true) then return i end end return 0 end
+check(r.ok == true and r.copy_kept == nil and at("i29-cfgbackup forget") == 1 and at("firstboot -y") == 2,
+	"the copy of the settings outside /overlay goes first")
+check(executed[2]:find("then i29-factory-reset yes; else firstboot -y && reboot; fi", 1, true) ~= nil, "deleted files do not stay in the flash")
+local answer = os.execute
+os.execute = function(cmd) executed[#executed + 1] = cmd; return cmd:find("cfgbackup", 1, true) and 256 or 0 end
+executed = {}
+r = M.factoryReset.call({ confirm = "RESET_FACTORY" })
+check(r.ok == true and r.copy_kept == true and at("firstboot -y") == 2, "a copy that cannot be erased is said, and the reset goes on")
+os.execute = answer
+
 local audit = files["/etc/i29pro_audit.log"] or ""
 check(audit:find("haCommand", 1, true) and audit:find("from Home Assistant", 1, true), "commands in the audit log")
 check(not audit:find("p'w", 1, true), "no password in the audit log")

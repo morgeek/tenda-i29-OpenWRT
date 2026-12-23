@@ -55,7 +55,7 @@ When the first network is the refused one, the driver also tunes a radio that al
 - *Fix:* the same patch `0026`. The whole recovery starts again, three times at most; then the other networks go on, and the lost one is declared off, on the interface and to `hostapd`.
 
 **A5. An image straight from the CI is accepted, and leaves the i29 without Wi-Fi.** *(read)*
-It holds the Wi-Fi firmware of the AX50, which this chip refuses. `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
+It holds the Wi-Fi firmware of the AX50, which this chip refuses (since T127, none at all: same result). `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
 The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH has the same gap.
 - *Reproduce:* `sysupgrade -T` with a CI image, on the virtual machine of `tests/vm/i29_upgrade_paths.py`: accepted.
 - *Fix:* `tools/i29_wifi_fw.py` marks the images it completes; `platform_check_image()` refuses the others unless `-F` is given.
@@ -91,7 +91,7 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 - *Fix:* before an image for others (G7), an alert while there is no password, and a first page of `/pro/` that does not go on without one.
 
 **A13. Firmware of others in public artifacts.** *(read)* Two cases; both need a [decision](#8-decisions-for-the-maintainer).
-- Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`).
+- Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`). **Taken out by `port/apply.sh`** (`agent/T127-no-ax50-firmware`, 2026-12-23).
 - `build-firmware.yml:143` uploads an image with Tenda's kernel. Only a comment asks to run it in a private fork. **Settled on the new base:** the file left with the 4.9 system (T118).
 
 **A14. Changes that no build sees.** *(read)* `src/i29-mqttd/`, `tools/i29-health-guard.sh` and `tools/minify_pro.py` go into the image, but starting a build does not depend on them (`research-kernel-xrx500.yml:35` and `:40`).
@@ -132,7 +132,7 @@ All *read*, unless noted.
 | A29 | `i29pro:1071` | Each command from Home Assistant or `/pro/` rewrites `/etc/i29pro_audit.log`, in flash | Keep it in RAM, save it now and then |
 | A30 | `files/etc/hotplug.d/iface/30-i29-addresses:14` | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29: two on one network clash | Derive them from the MAC address |
 | A31 | `src/i29-mqttd/main.c:497`, `:772` | Never connects again to `ubus` if `ubusd` restarts; waits without limit while it connects to the broker | Try again; a time limit |
-| A32 | `antibrick/i29-cfgbackup:30` | Two programs can write the settings copy at once. The other copy stays good | `flock` |
+| A32 | `antibrick/i29-cfgbackup:30` | Two programs can write the settings copy at once. The other copy stays good | `flock`: done in `agent/T126-login-and-keys` (2026-12-23) |
 | A33 | `tools/i29-health-guard.sh:539` | `/tmp/i29_ids_seen.txt` grows with each unknown address, without limit, in RAM | Keep the last 500 |
 | A34 | `tools/i29-health-guard.sh:177` | The time of an alert is written before it is sent: if that fails, 30 minutes of silence | Write it after |
 | A35 | `files/usr/sbin/i29-thermal:161` | Above the limit, the antennas are set again every 10 s | Only after a change |
@@ -155,7 +155,8 @@ All *read*, unless noted.
 | A52 | `tests/test_hwtest.py` | Failed once, passed the next time. Cause not found (*container*) | — |
 | A53 | `grx500-datapath.c` (T99), `grx500-dsa.c` (T101) | Removing the module waits for ever if the Wi-Fi firmware holds a lent buffer. A bridge entry typed by hand towards a Wi-Fi interface may stay in the switch (*not checked*) | Never done on the router; try the second with `right_auto` |
 
-**Seven more points were reported to the maintainer directly**, as the brief asks. None is open to somebody outside the network.
+**Seven more points were reported to the maintainer directly**, as the brief asks. None is open to somebody outside the network. Corrected in
+`agent/T126-login-and-keys` on the maintainer's decision of 2026-12-23 ([N6](PATH_TO_THE_GOAL.md)).
 
 ## 3. The doubtful points of the brief
 
@@ -308,7 +309,7 @@ fail without the correction and pass with it. Not done for the older tests of th
 
 ## 8. Decisions for the maintainer
 
-1. **A13:** leave the AX50's Wi-Fi firmware out of the CI images? They would then have no Wi-Fi without the i29's own files, which is already so in practice.
+1. **A13:** leave the AX50's Wi-Fi firmware out of the CI images? They would then have no Wi-Fi without the i29's own files, which is already so in practice. **Answered on 2026-12-23: yes, leave it out** (T127).
 2. **A16:** where the source goes with a release. The usual way: the port's commit, our patches and the build script, in the same place as the `.bin`.
 3. **First 6.12 release:** publish it as a *pre-release*. The update button of `/pro/` on units with 4.9 shows the latest release, whatever it is.
 

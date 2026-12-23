@@ -73,6 +73,9 @@ ssh-keyscan -t ed25519 192.168.1.7 > known_hosts
 ssh-keygen -lf known_hosts                    # note the SHA256:... fingerprint
 ```
 
+**On an image without T126, such as `6cdeea5`, only RSA keys work** (found on a virtual machine, 2026-12-23): put `-t rsa -b 3072` in `ssh-keygen`, `-t rsa` in
+`ssh-keyscan`, and `dropbear_rsa_host_key` below. Later images know Ed25519, ECDSA and RSA.
+
 Check that fingerprint against the router's own. In your usual SSH session on the i29:
 `dropbearkey -y -f /etc/dropbear/dropbear_ed25519_host_key` prints a `Fingerprint: SHA256:...` line. They must be
 equal: this is what stops a machine pretending to be the router.

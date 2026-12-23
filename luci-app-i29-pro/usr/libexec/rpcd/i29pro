@@ -1292,10 +1292,14 @@ local function totp_gate_blocks(method, sid, enabled, session_verified)
 	return not session_verified
 end
 
-local function totp_secret()
+-- "off": no file. "on", secret. "broken": a file without a usable key (empty, cut short, unreadable). 2FA stays on then, and
+-- nobody passes until it is repaired by SSH: a damaged file must not switch it off without a word.
+local function totp_state()
+	local st, errno = fs.stat(TOTP_SEC_PATH)
+	if not st and (errno == nil or errno == 2) then return "off" end -- 2: ENOENT
 	local sec = readfile(TOTP_SEC_PATH)
-	if sec and #sec >= 16 then return sec end
-	return nil
+	if sec and #sec >= 16 and #base32_decode(sec) >= 10 then return "on", sec end
+	return "broken"
 end
 
 local function totp_session_verified(sid)
@@ -6230,11 +6234,12 @@ local methods = {
 	},
 	getTotpStatus = {
 		call = function()
-			local sec = readfile("/etc/i29pro_totp.secret")
-			local pend = readfile("/tmp/i29_totp_pending")
+			local state = totp_state()
+			local pend = readfile(TOTP_PEND_PATH)
 			return {
 				ok      = true,
-				enabled = (sec ~= nil and #sec >= 16),
+				enabled = state ~= "off",
+				broken  = state == "broken" or nil,
 				pending = (pend ~= nil and #pend >= 16)
 			}
 		end
@@ -6247,7 +6252,12 @@ local methods = {
 			local sid = ctx and ctx.sid
 			local sec_path = TOTP_SEC_PATH
 			local pend_path = TOTP_PEND_PATH
-			local cur = totp_secret()
+			local state, cur = totp_state()
+			if state == "broken" then
+				return { ok = false, enabled = true, verified = false, broken = true,
+					error = "The 2FA key stored on the router is damaged, so nobody can sign in. Repair it by SSH: rm " .. sec_path
+						.. " (2FA is then off), and set 2FA up again" }
+			end
 			if act == "setup" then
 				-- Re-enrolling while 2FA is active must prove possession of the current secret.
 				if cur then
@@ -7225,8 +7235,15 @@ methods.factoryReset = {
 		if tostring(args.confirm or "") ~= "RESET_FACTORY" then
 			return { ok = false, error = "Confirmation string RESET_FACTORY required" }
 		end
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; firstboot -y && reboot) >/dev/null 2>&1 </dev/null &' ")
-		return { ok = true, scheduled = true }
+		-- The copy of the settings outside /overlay (6.12) holds the passwords and keys too: it goes first
+		local kept
+		if fs.access("/usr/sbin/i29-cfgbackup") then
+			local rc = os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin i29-cfgbackup forget >/dev/null 2>&1")
+			kept = (rc ~= 0 and rc ~= true) or nil
+		end
+		-- firstboot alone deletes the files, but what they held stays in the flash
+		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; if command -v i29-factory-reset; then i29-factory-reset yes; else firstboot -y && reboot; fi) >/dev/null 2>&1 </dev/null &' ")
+		return { ok = true, scheduled = true, copy_kept = kept }
 	end
 }
 
@@ -7599,13 +7616,13 @@ elseif arg[1] == "call" then
 	local sid = input.ubus_rpc_session
 	input.ubus_rpc_session = nil
 	local args = m.args and input or {}
-	if totp_gate_blocks(arg[2], sid, totp_secret() ~= nil, totp_session_verified(sid)) then
+	if totp_gate_blocks(arg[2], sid, totp_state() ~= "off", totp_session_verified(sid)) then
 		-- Record password-only admin attempts, at most once a minute (flash wear).
 		local stamp = "/tmp/i29_audit_2fa_deny"
 		local last = tonumber(readfile(stamp) or "") or 0
 		if os.time() - last >= 60 then
 			writefile_atomic(stamp, tostring(os.time()), 600)
-			audit_log(arg[2], "BLOCKED: session without 2FA verification")
+			audit_log(arg[2], totp_state() == "broken" and "BLOCKED: the 2FA key is damaged" or "BLOCKED: session without 2FA verification")
 		end
 		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
 		os.exit(0)

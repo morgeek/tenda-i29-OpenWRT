@@ -346,6 +346,14 @@ static void test_commands(void)
 	CHECK(CMD("client_block/aabbcc000001", "ON", t + 800) == 0 && a.on, "block A");
 	CHECK(s.refused >= 10, "refusals counted: %lu", s.refused);
 #undef CMD
+	CHECK(mq_resp_topic_ok(&c, "i29/i29_020000000029/resp/led"), "answer below resp/");
+	CHECK(mq_resp_topic_ok(&c, "i29/i29_020000000029/resp/ha/42"), "deeper below resp/");
+	CHECK(!mq_resp_topic_ok(&c, "i29/i29_020000000029/resp/"), "resp/ alone");
+	CHECK(!mq_resp_topic_ok(&c, "i29/i29_020000000029/availability"), "never on the router's own topics");
+	CHECK(!mq_resp_topic_ok(&c, "i29/i29_0200000000ff/resp/led"), "nor on those of another router");
+	CHECK(!mq_resp_topic_ok(&c, "homeassistant/device/i29_020000000029/config"), "nor on the discovery");
+	CHECK(!mq_resp_topic_ok(&c, "i29/i29_020000000029/resp/+/x") && !mq_resp_topic_ok(&c, "i29/i29_020000000029/resp/#") &&
+	      !mq_resp_topic_ok(&c, ""), "no wildcard, not empty");
 	json_object_put(ha);
 }
 

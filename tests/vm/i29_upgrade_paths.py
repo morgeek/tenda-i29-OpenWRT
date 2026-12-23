@@ -226,6 +226,30 @@ def get(path, host_ok=200):
     return None, 0, b""
 
 
+def login(password):
+    """"session login" of /pro/ over HTTPS: 0, the ubus status (6: refused), or the error of the web server (-32004: too many)."""
+    import json
+    import ssl
+    import urllib.request
+    c = ssl.create_default_context()
+    c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+    body = {"jsonrpc": "2.0", "id": 1, "method": "call", "params": ["0" * 32, "session", "login", {"username": "root", "password": password}]}
+    q = urllib.request.Request("https://127.0.0.1:%d/ubus" % v.HTTPS, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(q, context=c, timeout=60) as f:
+        r = json.loads(f.read())
+    return r["error"]["code"] if "error" in r else r["result"][0]
+
+
+def redirected():
+    """What the web server answers to a request over HTTP: (status, address it sends to)."""
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", v.HTTP, timeout=60)
+    c.request("GET", "/pro/")
+    r = c.getresponse()
+    c.close()
+    return r.status, r.getheader("Location") or ""
+
+
 def main612(d):
     print("=== the Linux 6.12 system that was installed")
     disk = os.path.join(d, "main612.flash")
@@ -242,15 +266,26 @@ def main612(d):
         rc, out = m.ssh("cat /tmp/sysinfo/board_name; . /etc/openwrt_release; echo $DISTRIB_RELEASE; grep ' /overlay ' /proc/mounts; df -k /overlay | tail -n 1; uci get network.lan.proto; uci show network | grep -c lan1")
         print("        " + out.replace("\n", "\n        "))
         check("tenda,i29-guard" in out and "jffs2" in out and "\ndhcp" in out, "right board, /overlay on the flash, access point with an address by DHCP", out)
+        rc, out = m.ssh("ls /lib/firmware /lib/firmware/lantiq")
+        check("phy11g_ip_BE.bin" in out and not re.search("gen6|PSD", out), "no Wi-Fi firmware in the image: the AX50's is out, the i29's comes from its owner", out)
         rc, out = m.ssh("ip addr show dev br-lan")
         check("169.254.29.29/16" in out and "fe80::29/64" in out and "192.168.2.1/" not in out,
               "the addresses the Mac always finds (N5, hotplug) beside the DHCP one, and not 192.168.2.1 on a home network", out)
+        rc, out = m.ssh("find /etc/init.d /etc/rc.button /sbin /usr/sbin /usr/libexec /www/cgi-bin -type f ! -perm -0100")
+        check(rc == 0 and not out, "every start script and program of the image may be run", out)     # lost once by a commit made on Windows
         time.sleep(30)
         rc, out = m.ssh("ps w | grep -E 'uhttpd|rpcd|i29prod|usteerd|dropbear|netifd|dnsmasq' | grep -v grep; ls /etc/uci-defaults; logread | grep -iE 'fail|error|denied' | tail -n 15")
         print("        " + out.replace("\n", "\n        "))
         check(all(x in out for x in ("uhttpd", "rpcd", "i29prod")), "web server, rpcd and i29prod run", out)
         how, code, page = get("/pro/")
         check(code == 200 and b"<title>" in page, "/pro/ is served (%s, %s)" % (how, code), page[:300])
+        r = redirected()
+        check(how == "https" and r[0] == 307 and r[1].startswith("https://"), "a request over HTTP is sent to HTTPS", (how, r))
+        # Without a password every SSH login passes; from here on the next start needs the key (Ed25519)
+        rc, out = m.ssh("mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf 'Rehearsal-1\\nRehearsal-1\\n' | passwd root" % m.pub.strip())
+        check(rc == 0, "a password for root, and a key for SSH", out)
+        r = [login("wrong") for _ in range(5)] + [login("Rehearsal-1")]
+        check(r == [6] * 5 + [-32004], "five wrong passwords, then even the right one has to wait", r)
         rc, out = m.ssh("for x in getHealth getSystemOverview getStatus getFastStatus getNetworkOverview getFirewallOverview getHardwareOverview getRadioAdvanced getConfigDiff getLogs; do "
                         "ubus call i29pro $x >/tmp/o 2>&1; echo \"$x $? $(wc -c < /tmp/o)\"; done; ubus call i29prod getStats | grep version")
         print("        " + out.replace("\n", "\n        "))
@@ -258,6 +293,8 @@ def main612(d):
         rc, out = m.ssh("nft list ruleset | head -n 60 | grep -cE 'chain|rule'; cat /sys/class/mtd/mtd*/name | tr '\\n' ' '")
         rc, out = m.ssh("i29-state status; sleep 125; i29-state status")
         check("main system, 0 attempt" in out.splitlines()[-1] if out else False, "two minutes later, i29-confirm tells the guard that this system works", out)
+        r = login("Rehearsal-1")
+        check(r == 0, "and the right password opens /pro/ again", r)
         # Two simulated radios: the image's own Wi-Fi scripts and hostapd, not the i29's driver. Both at 2.4 GHz: this kernel has cfg80211
         # inside and looks for the radio rules before the root file system is there, so it allows no access point at 5 GHz.
         rc, out = m.ssh("cat /etc/config/wireless; i=0; for s in $(uci show wireless | sed -n 's/^wireless.\\([^.]*\\)=wifi-iface/\\1/p'); do uci set wireless.$s.ssid=i29-test$i; uci set wireless.$s.encryption=sae-mixed; "
@@ -273,7 +310,10 @@ def main612(d):
             fh.write(out)
         rc, out = m.ssh("uci set system.@system[0].hostname='i29-rehearsal'; uci commit system; echo secret-mark > /etc/config/i29mark; i29-cfgbackup save; i29-cfgbackup status")
         check("copy 1" in out or "copy 2" in out, "settings changed, and their copy written outside /overlay: %s" % out.splitlines()[-1], out)
-        rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; sync; reboot")
+        # i29-https has looked at the certificate minutes ago, with the image's own TLS client
+        rc, out = m.ssh("ls /etc/uhttpd.*; uclient-fetch -q -T 10 --no-check-certificate -O /dev/null https://127.0.0.1/; echo fetch $?")
+        check(".bad" not in out and "/etc/uhttpd.crt" in out and re.search("fetch [08]$", out), "a certificate that works is left alone at the start", out)
+        rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; echo damaged > /etc/uhttpd.key; sync; reboot")
         check(m.gone(90), "restart")
     finally:
         m.stop()
@@ -281,11 +321,34 @@ def main612(d):
     try:
         rc, out = m.ssh("uci get system.@system[0].hostname; cat /etc/config/i29mark; i29-cfgbackup status; i29-state status")
         check("i29-rehearsal" in out and "secret-mark" in out and "copy " in out, "the settings are still there", out)
-        check(get("/pro/")[1] == 200, "/pro/ too")
+        # With a damaged key uhttpd does not start at all. i29-https gives it two minutes, then sets the key aside
+        rc, out = m.ssh("i=0; while [ ! -e /etc/uhttpd.key.bad ] && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; sleep 15; ls /etc/uhttpd.*; logread -e i29-https")
+        how, code, page = get("/pro/")
+        check("/etc/uhttpd.key.bad" in out and (how, code) == ("https", 200), "a damaged HTTPS key is set aside, and /pro/ is served again (%s, %s)" % (how, code), out)
+        # Two files that JFFS2 writes as they are, so that they can be looked for in the flash
+        mine = [b"secret-mark", m.pub.split()[1].encode()]
+        m.ssh("sync")
+        with open(disk, "rb") as fh:
+            flash = fh.read()
+        need(all(x in flash for x in mine), "before the factory reset, the settings can be read in the flash")
+        m.ssh("(ACTION=released BUTTON=reset SEEN=6 /etc/rc.button/reset) >/dev/null 2>&1 </dev/null")
+        check(m.gone(120), "the reset button held for 6 s: restart")
+    finally:
+        m.stop()
+    start("after the factory reset")
+    try:
+        rc, out = m.ssh("uci get system.@system[0].hostname; ls /etc/config /etc/dropbear; i29-cfgbackup status; i29-state status; grep ^root: /etc/shadow; grep ' /overlay ' /proc/mounts")
+        check(all(x not in out for x in ("i29-rehearsal", "i29mark", "authorized_keys")) and all(x in out for x in ("root:::", "no copy of the settings", "main system, ", "jffs2")),
+              "a first start: default name, no password, no key, no copy, /overlay on the flash", out)
+        how, code, page = get("/pro/")
+        check((how, code) == ("https", 200), "/pro/ is served (%s, %s)" % (how, code))
         m.ssh("sync; poweroff")
         m.gone(60)
     finally:
         m.stop()
+    with open(disk, "rb") as fh:
+        flash = fh.read()
+    check(not any(x in flash for x in mine) and flash[0xfe0000:] == b"\xff" * 0x20000, "nothing of the old settings is left in the flash, nor in their copy")
 
 
 def ram612(d):

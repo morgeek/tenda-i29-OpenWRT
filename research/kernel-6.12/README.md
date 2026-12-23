@@ -90,7 +90,8 @@ What each part does to a 6.12 kernel:
 ## Kernel size
 
 [`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage to 1,878,554 B, for a limit of
-2,097,152 B. Check any kernel against the real boot loader (about 5 minutes, no router):
+2,097,152 B. `small_flash` also changes two things outside the kernel: it cuts the SSH server down to RSA keys (`port/apply.sh` gives the rest back) and
+builds the programs without PIE (G9 in [`PATH_TO_THE_GOAL.md`](../../docs/PATH_TO_THE_GOAL.md)). Check any kernel against the real boot loader (about 5 minutes, no router):
 `python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
 `calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
 ([what it proves](../../docs/KERNEL_START_EMULATION.md)).
@@ -142,8 +143,8 @@ OpenWrt has corrected since then to 25.12.7, the web server first (a hole that n
 
 It produces sysupgrade and initramfs images, with their sizes as annotations. The
 AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
-the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these images is the AX50's (gen6), not the
-i29's (gen6b): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
+the i29 trim). None of them writes the i29 flash. These images have no Wi-Fi firmware (since T127; the
+port's is the AX50's, `apply.sh` takes it out): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
 an archive for a start from RAM. No rebuild. Names and checksums: [`firmware-i29.sha256`](wave600-gen6b/firmware-i29.sha256).
 
 RAM boot test over TFTP, with the serial console: [`docs/UART_RAM_BOOT.md`](../../docs/UART_RAM_BOOT.md). The CI types its commands into the real

@@ -2,6 +2,11 @@
 
 > **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, present in the 6.12 image and on the stock stack; it connected to a real broker from the i29 on 2026-12-21). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, but the PPA values and the interface names `eth0_4` and `eth1` are those of 4.9: on 6.12 the sockets are `lan0` and `lan1`, and there is no PPA.
 
+> **Addresses in `https://` only** (6.12 images from 2026-12-23): a request to `http://` is sent to `https://`, which most tools do not follow with the
+> token. The router makes its own certificate, hence `insecure_skip_verify` and `verify_ssl: false` below.
+> To go back to HTTP, with the password and the token in clear on the network: the box *Force HTTPS Redirect* of `/pro/` (*Admin & Security*), or over SSH
+> `uci set uhttpd.main.redirect_https=0; uci commit uhttpd; /etc/init.d/uhttpd restart`. An update that keeps the settings does not switch it on again.
+
 ## 1. Prometheus + Grafana
 
 `/cgi-bin/metrics` is **fail-closed** (`401 Unauthorized` unless `/etc/i29pro_metrics.token` exists and matches the `Authorization: Bearer <TOKEN>` header; `?token=` query strings are rejected). Set your token in `/pro/` (*Admin & Security → Prometheus Token*) or inspect the auto-generated `/etc/i29pro_metrics.token` over SSH, then point Prometheus to `https://<ROUTER_IP>/cgi-bin/metrics`:

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Factory reset, for the button, /pro/ and SSH. Every setting goes and the router restarts:
+#   i29-factory-reset yes
+# OpenWrt's factoryreset deletes the files of /overlay, but the passwords and keys that they held stay in the flash until JFFS2
+# needs the place. So /overlay also gets the mark of a new installation: the next start takes the whole partition for blank and
+# erases it. Not erased from here: if the power goes near the end of that, JFFS2 refuses the partition and the router no longer
+# keeps any setting, until the next reset (seen on the virtual i29).
+[ "$1" = yes ] || { echo "erases every setting and restarts: i29-factory-reset yes" >&2; exit 1; }
+
+# The copy of the settings outside /overlay goes first. The reset goes on if it cannot be erased
+if command -v i29-cfgbackup >/dev/null; then
+	i29-cfgbackup forget || echo "THE COPY OF THE SETTINGS IS STILL THERE"
+fi
+factoryreset -y
+mount -o remount,ro /overlay	# or JFFS2 could erase the mark before the restart
+printf '\336\255\300\336' > /tmp/i29-blank && mtd -q write /tmp/i29-blank rootfs_data
+reboot

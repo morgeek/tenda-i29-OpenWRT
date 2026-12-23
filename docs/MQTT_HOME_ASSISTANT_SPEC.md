@@ -113,11 +113,11 @@ config commands 'commands'       # one switch per command (§8)
 | `i29/<id>/cmd/<name>/result` | out | no | `{"ok": true}` or `{"ok": false, "error": "..."}` |
 | `homeassistant/device/<id>/config` | out | yes | device discovery (all router entities in one payload) |
 | `homeassistant/device_tracker/<id>_<mac>/config` | out | yes | one per client (§5) |
-| `homeassistant/status` | in | — | on `online`, republish discovery and current state |
+| `homeassistant/status` | in | — | on `online`, republish discovery and current state, at most once a minute (§13) |
 
 MQTT 5 features used (the reason to require 5 rather than 3.1.1):
 - **Message expiry interval** on `state` (90 s) and `event` (300 s): a stale value is dropped by the broker instead of being delivered late after an outage.
-- **Response topic + correlation data** on commands: if Home Assistant (or a script) sets them, the result goes there; otherwise to `.../result`.
+- **Response topic + correlation data** on commands: if Home Assistant (or a script) sets them, the result goes there when the topic is under `i29/<id>/resp/`; otherwise to `.../result`.
 - **Session expiry** 0 (clean) and **reason codes** logged in `/pro/` on refusal (bad password, ACL).
 - **User property** `fw=<image version>` on `info`, for debugging only.
 
@@ -216,7 +216,8 @@ What the code does where the first draft was vague or different:
 
 - **Events are found by comparing snapshots** of `i29prod getFast` and `i29pro haState` every 5 s (no ubus subscription yet), so an event can arrive up to 5 s late. `unknown_client` compares with `/etc/i29pro_known_macs`; `thermal` fires at 105 °C (10 °C under the passive trip).
 - **Commands go through one rpcd method, `i29pro haCommand`**, which checks the `/pro/` switches again before acting and writes the `/pro/` journal. HA commands do **not** arm the 60 s config guard of `/pro/`: they are single, small changes.
-- **Response topics must be under the base topic** (`i29/...`): the ACL of the HA account only lets the router write there. Replies without a response topic go to `<command topic>/result`.
+- **Response topics must be under `i29/<id>/resp/`** (since 2026-12-23): the daemon writes nowhere else because a command asks for it. A reply without a response topic, or with another one, goes to `<command topic>/result`.
+- **Home Assistant's `online`** republishes everything at once the first time; those that follow within a minute are served together at its end. A retained `online` is ignored.
 - Commands are subscribed with *no local* and *retain as published*; a retained or empty command is ignored, so a stale retained `reboot` can never fire at connect.
 - While the broker is unreachable, up to 50 events wait in memory (with their 5 min expiry); measurements are not queued.
 - Daemon options: `-T` tests a broker and prints JSON (used by *Test connection*, password passed in a file of mode 600, deleted after); SIGUSR2 republishes discovery; SIGUSR1 removes every entity from HA and stops; `-s` sets the status file read by `/pro/` (default `/tmp/i29-mqttd.status`).
