@@ -40,7 +40,18 @@ mkdir -p "$T" || exit 1
 trap 'rm -rf "$T"' EXIT
 
 # One writer at a time: the service, /pro/, Home Assistant and a factory reset may come together. Released at the end.
-lock() { command -v flock >/dev/null 2>&1 || return 0; exec 9> "$LOCK" && flock 9; }
+# Fails if the other one has not ended after 20 s: a factory reset must not wait for ever.
+lock() {
+	command -v flock >/dev/null 2>&1 || return 0
+	exec 9> "$LOCK"
+	left=${I29_CFG_WAIT:-20}
+	until flock -n 9; do
+		[ "$left" -gt 0 ] || return 1
+		left=$((left - 1))
+		sleep 1
+	done
+}
+resetting() { [ -e "$OFF" ] && say "a factory reset is under way: not saved"; }
 
 slot() { dd if="$DEV" bs="$SLOT" skip="$1" count=1 2>/dev/null > "$T/s$1"; }
 
@@ -88,8 +99,8 @@ mark() {
 }
 
 save() {
-	lock
-	[ -e "$OFF" ] && { say "a factory reset is under way: not saved"; return 0; }
+	lock || die "another copy has not ended: not saved"
+	resetting && return 0
 	$BACKUP "$T/new.tgz" >/dev/null 2>&1 && [ -s "$T/new.tgz" ] || die "the settings could not be gathered ($BACKUP)"
 	len=$(wc -c < "$T/new.tgz")
 	[ "$len" -le "$MAX" ] || die "settings of $len bytes: more than the $MAX of a slot, the previous copy is kept"
@@ -109,6 +120,7 @@ save() {
 		head -c 128 /dev/zero | tr '\000' '\377'
 		cat "$T/new.tgz"
 	} > "$T/slot"
+	resetting && return 0	# it may have stopped waiting for this copy
 	$WRITE "$to" "$T/slot" || die "cannot write slot $to"
 	c=$(check "$to")
 	[ "$(echo "$c" | cut -d' ' -f1)" = "$num" ] || die "slot $to does not read back"
@@ -157,12 +169,12 @@ case "${1:-status}" in
 		payload "$1" "$3" > "$8" || die "cannot write $8" ;;
 	erase)
 		[ "$2" = yes ] || die "erase yes"
-		lock
+		lock || die "a copy has not ended: run the same command again"
 		$ERASE "$DEV" >/dev/null || die "erase failed: run the same command again"
 		say "both copies of the settings erased" ;;
 	forget)
 		: > "$OFF"	# before the lock: a copy that is being written ends first, the next one does not start
-		lock
+		lock || say "a copy has not ended: erased all the same"
 		$ERASE "$DEV" >/dev/null || die "erase failed: run the same command again"
 		[ -z "$(newest)" ] || die "the copy is still there after the erase"
 		say "both copies of the settings erased" ;;

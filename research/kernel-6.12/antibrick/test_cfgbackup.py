@@ -230,13 +230,25 @@ def test_forget():
 
     settings(shadow="root:$1$late:0:0:99999:7:::\n")
     with open(os.path.join(bindir, "slow_backup"), "w") as fh:
-        fh.write('#!/bin/sh\nsleep 2\nexec backup "$1"\n')
+        fh.write('#!/bin/sh\nsleep "$SLOW"\nexec backup "$1"\n')
     os.chmod(os.path.join(bindir, "slow_backup"), 0o755)
-    late = subprocess.Popen([os.path.join(bindir, "sh"), os.path.join(HERE, "i29-cfgbackup"), "save"], env=dict(ENV, I29_CFG_BACKUP="slow_backup"),
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.7)
+
+    def slow_save(seconds):
+        p = subprocess.Popen([os.path.join(bindir, "sh"), os.path.join(HERE, "i29-cfgbackup"), "save"],
+                             env=dict(ENV, I29_CFG_BACKUP="slow_backup", SLOW=str(seconds)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.7)
+        return p
+    late = slow_save(2)
     rc, out = cfg("forget")
     check(late.wait(20) == 0 and rc == 0 and flash() == b"\xff" * SIZE, "a copy being made at that moment does not stay either")
+    os.remove(off)
+    cfg("save")
+    late = slow_save(8)
+    rc, out = cfg("save", I29_CFG_WAIT="1")
+    check(rc == 1 and "has not ended" in out, "a second copy does not wait for ever for the first")
+    rc, out = cfg("forget", I29_CFG_WAIT="1")
+    check(late.poll() is None and rc == 0 and "all the same" in out and flash() == b"\xff" * SIZE, "nor does a factory reset: it erases")
+    check(late.wait(20) == 0 and flash() == b"\xff" * SIZE, "and a copy that ends after that is not written")
     os.remove(off)
     cfg("save")
     before = flash()
