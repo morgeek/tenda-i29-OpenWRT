@@ -4,7 +4,7 @@
 **Development baseline:** OpenWrt 25.12.x / Linux 6.12.x  
 **Status:** Engineering plan — validation results must be recorded separately  
 **Decision (maintainer, 2026-12-21):** all development and validation tasks for Linux 4.9 are discontinued; 4.9 remains a feature reference only. All active work and acceptance target Linux 6.12.
-**Branch:** Linux 6.12 is integrated on `fix/audit-p0`; `main` takes it as a test version (maintainer, 2026-12-22). The 4.9 stack is on `legacy-4.9`.  
+**Branch:** Linux 6.12 is integrated on `dev`; `main` takes it as a test version (maintainer, 2026-12-22). The 4.9 stack is on `legacy`.  
 **Results:** [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for all release gates and [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) for the Wi-Fi feature scope and acceptance plan. **Facts checked on 2026-12-21** are marked *(checked 2026-12-21)* below.
 
 ## 1. Objectives and rules
@@ -15,13 +15,13 @@ Do not treat historical test figures as guarantees. Every result must identify f
 
 ## 2. Baseline and known work
 
-The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `fix/audit-p0` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-29.
+The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `dev` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-29.
 
 ### Wi-Fi / WAV600
 
 - PR #57 addressed a Data Bus Error associated with an invalid physical address. *(checked 2026-12-21: its first guard looped on an EAPOL frame, an RCU stall that the boot guard caught; replaced by patch `0007` in PR #62.)*
 - PR #62 addressed RX/TX datapath handling, RX buffers (2048 × 1728 bytes, *checked 2026-12-21 in patch `0008`*), DMA and DCDP/TMU/GSWIP interactions.
-- PR #64 proposed recovery and datapath improvements: DCDP/UMT/GTK recovery, DMA blackout handling, UMT/DQM synchronization, GTK key preservation, regulatory domain, 802.1X, station RX activity and WPA3 beacon handling. *(checked 2026-12-21: merged into `fix/audit-p0` as `e82fd24`. Its "WPA3 beacon handling" was `beacon_prot=0`, set by hand on the router; it is in the image for the port's driver since `d60fe62`.)*
+- PR #64 proposed recovery and datapath improvements: DCDP/UMT/GTK recovery, DMA blackout handling, UMT/DQM synchronization, GTK key preservation, regulatory domain, 802.1X, station RX activity and WPA3 beacon handling. *(checked 2026-12-21: merged into `dev` as `e82fd24`. Its "WPA3 beacon handling" was `beacon_prot=0`, set by hand on the router; it is in the image for the port's driver since `d60fe62`.)*
 - Historical spot checks reported 14–15 clients on 2.4 GHz (RX 32.1 MB, TX 4.6 MB, zero reported errors) and 3 clients on 5 GHz (RX 23.3 MB, TX 269.5 MB, zero reported errors). These are limited observations, not soak-test evidence.
 
 ### Ethernet / datapath

@@ -1,7 +1,7 @@
 # Documents
 
 Index by role, updated 2026-12-22. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
-development and validation on 2026-12-21; its files are on the branch `legacy-4.9`, for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
+development and validation on 2026-12-21; its files are on the branch `legacy`, for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
 [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation results and blockers, and
 [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the plan and the only list of open work. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
 is authoritative for hardware facts. Contributor rules: [`../AGENTS.md`](../AGENTS.md). Historical plans, handoffs and
@@ -34,7 +34,7 @@ session records: [`history/`](history/README.md).
 | [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md) | The boot guard, the rescue system, `i29-flash`, the flash layout of the 6.12 image |
 | [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md) | U-Boot's network recovery on LAN1, without a serial console (French community guide: [`RECUPERATION_LAN1.md`](RECUPERATION_LAN1.md)) |
 | [`K6_SECOND_KERNEL.md`](K6_SECOND_KERNEL.md) | A second kernel kept ready, if ours ever stops starting |
-| [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md) | The Pro stack on Tenda's 4.9 system (branch `legacy-4.9`) |
+| [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md) | The Pro stack on Tenda's 4.9 system (branch `legacy`) |
 | [`NO_UART_TESTS.md`](NO_UART_TESTS.md) | Restart-safe tests for an i29 on Tenda's system without a serial console |
 
 ## Facts about the hardware
