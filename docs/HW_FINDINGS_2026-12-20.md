@@ -912,7 +912,7 @@ A Linux server on the lan0 side, the Mac on lan1, a Python program that follows 
 **Output queues** (file `queues`, patch `0007`): nothing dropped in the queues of lan0, lan1 and the Wi-Fi during these runs, with the limit of 32. More buffers would not help the cables. TCP still sent 870 to 2,634 segments again per run from LAN0 to LAN1: they are not lost in these queues.
 The load of each CPU was not recorded in these runs (fault in the measuring script).
 
-## 34. The switches of the packet path on the i29: `short_path` 3 doubles the speed of the cables (image `5c81b79`, 2026-12-23, 11:20 to 13:30 local)
+## 34. The switches of the packet path on the i29: `short_path` 3 doubles the speed of the cables (image `5c81b79`, 2026-12-23, 11:20 to 12:25 local)
 
 First runs on the real chip, in memory only, one setting at a time, with the maintainer's agreement and after a second reading of the code for the caches. A Linux server on the lan0 side, the Mac on lan1, runs of 10 s (15 s for levels 0 and 1). The masks stay at `2`, `c`, `c`. Everything is back at 0 since.
 
@@ -947,3 +947,15 @@ The 736 are not explained: the receiving program on the Mac, or the i29. The out
 **Fault of the measure, corrected:** a first series at level 2 was cut by the automatic switch-off left by the run before, and was done again. The table holds the second one.
 
 **Small defect found:** `i29-thermal -h` does not print a help: any unknown option starts a second guard. It should be refused.
+
+## 35. The drops of lan0 (D12) come from the switch, not from the i29 (read on 2026-12-23, 12:28 local)
+
+The kernel log of a Linux server cabled to the same switch, read only, against the drops recorded on the i29:
+
+- **All 14 drops of lan0 listed from 22 December 05:03 to 23 December 03:13 (§30.4, §32) are in the server's log, within one second:** 05:03:08, 07:35:08, 10:00:06, 10:47:51, 11:40:46, 15:01:28, 17:30:43, 22:13:43, 22:23:24, 23:20:06, 23:50:52, 00:43:39, 02:25:29, 03:13:35.
+- There its own link is down for 10 or 11 s each time (29 times since 20 December), then back at 1 Gb/s.
+- **The server's log shows losses of its link since 11 November at least,** on 25 different days, up to 14 in one day (9 December). For those before 22 December, only the server's side is known.
+
+What the two machines have in common is the switch: it restarts, or stops all its ports for a moment. **Why is not known:** its power supply, its outlet, heat or the switch itself.
+Nothing to correct in the i29 for D12.
+The single drop of lan1 (01:26, 4.2 s) is not one of these: the server lost nothing at that time. The Mac's log says nothing useful about it.
