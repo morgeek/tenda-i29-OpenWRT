@@ -821,3 +821,38 @@ CI run 51135397531, unchanged. File `tenda_i29-guard-squashfs-sysupgrade.bin`, 6
 No `1138/2/9` either (D11 not seen). Clients came back on both bands each time.
 
 **Access.** Ports 22, 53, 80 and 443 only, `/etc/shadow` 0600, a call to `file exec` through `/ubus` without a session is refused, MQTT connected with the right identity. Not done here: `/pro/` with a login, the refusal of the "Auto" channel on 5 GHz.
+
+## 32. First night of image `6cdeea5`: no crash in 10 h 32, seven drops of lan0 (read 2026-12-23, 08:16 local, read-only)
+
+Up since 2026-12-22, 21:44 local, without a restart. The Wi-Fi was restarted by hand between 22:20 and 22:24 (§31), then left alone.
+
+- **Wi-Fi:** no `244/2/34`, no `1138/2/9`, no kernel warning. 15 clients on 2.4 GHz and 3 on 5 GHz, none under -80 dBm; 9 and 2 of them connected for more than 8 h 20. Free memory 20 to 22 MB, as at the start. MQTT connected.
+- **lan0 (D12), all the drops of the run:**
+
+| Local time | Uptime | Length |
+|---|---|---|
+| 22:13:43 | 1777 s | 10.4 s |
+| 22:23:24 | 2358 s | 12.5 s |
+| 23:20:06 | 5759 s | 11.4 s |
+| 23:50:53 | 7607 s | 11.4 s |
+| 00:43:38 | 10772 s | 12.5 s |
+| 02:25:29 | 16883 s | 10.4 s |
+| 03:13:34 | 19768 s | 12.5 s |
+
+  None in the five hours after. 0 receive and 0 transmit error on lan0. **At the start, lan0 took 4.2 s** from `configuring for phy` (113.42 s) to `Link is Up` (117.61 s) with the same partner: a drop is longer than that negotiation.
+- **lan1 dropped once,** for 4.2 s at 01:26 (13356 s). The Mac at the other end was on, cause not known. So "never lan1" is no longer exact, but the length is that of a plain negotiation.
+- **What is missing:** the serial console was not recorded from about 23:51 to 00:52, nor after 01:26. The kernel log kept by the router covers the whole run.
+
+**`/pro/` with a login** (rpcd script identical to the source of the image):
+
+| Request | Answer |
+|---|---|
+| Six read pages | Right answers |
+| Radio setting without a session | Refused by the access rules |
+| 5 GHz on "Auto", width "auto" or 80 MHz; 2.4 GHz on "Auto" | Refused: the driver cannot choose a channel |
+| 5 GHz, channel 140 at 160 MHz | Refused: 20 MHz at most |
+
+The Wi-Fi settings and the radios were unchanged after these four refusals.
+
+**Found: signing out of `/pro/` does not close the session on the router.** The page calls `session destroy`, which the access rules of the image refuse; the page ignores the answer. The session identifier stays valid until 300 s without use. Small risk, since the page forgets it. To do: allow `session destroy` in the access rules of the application, and test it.
+
