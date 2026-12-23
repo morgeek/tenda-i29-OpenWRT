@@ -15,14 +15,14 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 - **Four permanent branches:** `main` (code that ran on the i29), `dev` (the next image), `research` (ideas not chosen for an image), `legacy` (the 4.9 system). `dev` is the new name of `fix/audit-p0`, which no longer exists. Start from `dev`, and send your pull requests to it; `research` takes a draft that no image waits for.
 - `T126` and `T127` are merged in `dev` with PR 105, the image now on trial on the i29. Its exact code is the tag `trial-13-2026-12-23`.
 
-**Done:** T131, the [review of image 13](REVIEW_TRIAL_13.md), merged on 2026-12-23. The i29 stays on image 13; its first checks passed (`HW_FINDINGS` §33). T133, the causes of the `lan0` drops in order ([page](LAN0_LINK_DROPS.md)), merged too: your question went to the maintainer, and `phy_line` waits for its turn on the i29. Do not push these branches again.
+**Done:** T131, the [review of image 13](REVIEW_TRIAL_13.md), merged on 2026-12-23. The i29 stays on image 13; its first checks passed (`HW_FINDINGS` §33). T133, the causes of the `lan0` drops in order ([page](LAN0_LINK_DROPS.md)), merged too: **you were right, the cause is outside the i29:** the whole switch drops its ports, seen in the log of another machine. Do not look further into `lan0`. Do not push these branches again.
 
 ## Tasks, in this order
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
 | 1 | `agent/T132-wifi-statistics` | **Finish the draft `0021`**, the Wi-Fi firmware's statistics ([drafts](../research/kernel-6.12/wave600-gen6b/drafts/README.md)): on top of `0018` and `0026`, with the corrections listed there. It is needed to find why 2.4 GHz is slow (D13) | It compiles, and passes on the simulated firmware (`wave600-gen6b/mock`) |
-| 2 | `agent/T136-review-defects` | **Correct what your review found:** the recovery that is not cancelled when the driver fails to load, the certificate replaced when the web server is only late, then the upgrade and return in the CI (G10) | Each correction has a test that fails without it |
+| 2 | `agent/T136-review-defects` | **Correct what your review found:** the recovery that is not cancelled when the driver fails to load, the certificate replaced when the web server is only late, then the upgrade and return in the CI (G10). Also `i29-thermal -h`, which starts a second guard: an unknown option must be refused | Each correction has a test that fails without it |
 | 3 | `agent/T134-openwrt-patches` | **Cut the work into clean patches in OpenWrt's format** ([`AGENTS.md`](../AGENTS.md), rule 8). Nothing is sent: the maintainer alone signs and submits | A list of patches with what each one needs, and the first ones ready to read |
 
 ## Rules for these tasks

@@ -25,12 +25,12 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 
 | Defect | Detail |
 |---|---|
-| **LAN0 loses its link** for 10 to 14 seconds, several times a day | Cause unknown ([D12](docs/STABILITY_STATUS.md#open-defects)) |
+| LAN0 loses its link for 10 to 14 seconds, several times a day, on the maintainer's i29 | Not the i29: the switch it is cabled to ([D12](docs/STABILITY_STATUS.md#open-defects)) |
 | **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | Fix tried on a simulator only (D11) |
 | **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
 | Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
 | "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
-| No hardware acceleration | Written, off, never tried on the router |
+| Faster path for the cables (`short_path` 3) | Off by default. Measured on the router: 720 to 900 Mb/s in place of 400; hours of real use still to do |
 
 **Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-23 the i29 runs trial image 13 (`5c81b79`, on `dev`): first checks passed, no night yet. `main` has the code of the image before it, `6cdeea5`.
 

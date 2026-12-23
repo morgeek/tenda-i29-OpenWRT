@@ -45,7 +45,7 @@ The 4.9.206 stack remains the reference for features to preserve; it has no acti
 | LAN1 slower than on 4.9 | Router | Explained: `cpu0` handles every frame. Hardware bridge and packet-path patches written, not tried on the router; iperf3 matrix not done |
 | `i29-mqttd`: second i29 in Home Assistant after a restart (D9), clients left behind by a removal (D10) | Router, 2026-12-22 | **Both fixed on the router** since 2026-12-22 (PR #79, in image `d3a1ee2`) |
 
-Also open since 2026-12-22: `lan0` loses its link several times a day (D12), slow 2.4 GHz (D13), no protection against a hot radio.
+Also open since 2026-12-22: slow 2.4 GHz (D13), no protection against a hot radio.
 Each defect, and every release criterion, has its row in [`STABILITY_STATUS.md`](STABILITY_STATUS.md); what to do about it is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#2-everything-that-is-left).
 
 ---
@@ -106,7 +106,7 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 ## Waiting for the maintainer
 
 In the single list, [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left), lines marked *maintainer* or *router*. First: the next
-image and its night (N1), the switch port of `lan0` (N4). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
+image and its night (N1). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
 
 ## Decisions in force
 
