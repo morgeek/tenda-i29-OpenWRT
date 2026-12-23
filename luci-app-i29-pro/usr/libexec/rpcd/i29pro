@@ -1302,6 +1302,17 @@ local function totp_state()
 	return "broken"
 end
 
+-- The password field of root in /etc/shadow. rpcd lets anyone in without one (empty, "!" or "x"), and so does the SSH server
+-- when it is empty: a new i29, or one after a factory reset. A file that cannot be read is not "no password".
+function O.root_hash()
+	return (("\n" .. (readfile("/etc/shadow") or "")):match("\nroot:([^:\n]*):"))
+end
+function O.no_password()
+	if IS_STOCK then return false end
+	local h = O.root_hash()
+	return h == "" or h == "!" or h == "x"
+end
+
 local function totp_session_verified(sid)
 	return valid_ubus_sid(sid) and fs.stat(TOTP_OK_DIR .. "/" .. sid) ~= nil
 end
@@ -4298,8 +4309,9 @@ local methods = {
 	},
 	setRootPassword = {
 		args = { password = "string" },
-		call = function(args)
+		call = function(args, ctx)
 			local pw = tostring(args.password or "")
+			local before = O.root_hash()
 			if #pw < 12 or #pw > 64 or pw:match("[\r\n%z]") then
 				return { ok = false, error = "Password must be 12-64 chars with no newlines" }
 			end
@@ -4309,7 +4321,18 @@ local methods = {
 			end
 			p:write(pw .. "\n" .. pw .. "\n")
 			local ok = p:close()
-			return { ok = (ok == true or ok == 0) }
+			if IS_STOCK then return { ok = (ok == true or ok == 0) } end
+			-- Lua 5.1 does not give passwd's exit code: look at what it wrote
+			if O.no_password() or O.root_hash() == before then
+				return { ok = false, error = "The password was not changed" }
+			end
+			-- Whoever signed in with the password of before, or without any, has to sign in again. Not this session.
+			for sid in exec_out("ubus call session list 2>/dev/null"):gmatch('"ubus_rpc_session": "(%x+)"') do
+				if #sid == 32 and sid ~= string.rep("0", 32) and sid ~= (ctx and ctx.sid) then
+					exec_out("ubus call session destroy '{\"ubus_rpc_session\":\"" .. sid .. "\"}' 2>/dev/null")
+				end
+			end
+			return { ok = true }
 		end
 	},
 	setWebhookUrl = {
@@ -6243,6 +6266,7 @@ local methods = {
 				ok      = true,
 				enabled = state ~= "off",
 				broken  = state == "broken" or nil,
+				no_password = O.no_password() or nil,
 				pending = (pend ~= nil and #pend >= 16)
 			}
 		end
@@ -7641,6 +7665,11 @@ elseif arg[1] == "call" then
 			audit_log(arg[2], totp_state() == "broken" and "BLOCKED: the 2FA key is damaged" or "BLOCKED: session without 2FA verification")
 		end
 		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
+		os.exit(0)
+	end
+	-- No root password yet: nothing else before one is chosen, not even reading (audit A12). Not for a root shell (no sid).
+	if sid and sid ~= "" and arg[2] ~= "getTotpStatus" and arg[2] ~= "setRootPassword" and arg[2] ~= "manageTotp" and O.no_password() then
+		print(json.stringify({ ok = false, password_required = true, error = "PASSWORD_REQUIRED" }))
 		os.exit(0)
 	end
 	local ok_call, res = pcall(m.call, args, { sid = sid })

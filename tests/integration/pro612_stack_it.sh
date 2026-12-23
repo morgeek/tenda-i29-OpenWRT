@@ -42,7 +42,21 @@ rpc() { # $1 = session, $2 = object, $3 = method, $4 = arguments
 	curl -s -m 60 -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",$4]}" http://127.0.0.1/ubus
 }
 NOBODY=00000000000000000000000000000000
-printf 'Bench-pass-1\nBench-pass-1\n' | passwd root >/dev/null 2>&1
+echo "=== a new i29, or one after a factory reset: no password"
+any() { rpc $NOBODY session login "{\"username\":\"root\",\"password\":\"$1\"}" | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p'; }
+grep -q '^root::' /etc/shadow && ok "this system starts without a root password" || ko "shadow: $(grep -c '^root:' /etc/shadow)"
+F=$(any ''); G=$(any 'anything')
+[ ${#F} = 32 ] && [ ${#G} = 32 ] && ok "rpcd then lets anyone in, with any password" || ko "login without a password"
+rpc "$F" i29pro getTotpStatus '{}' | grep -q '"no_password":true' && ok "the page is told" || ko "getTotpStatus: $(rpc "$F" i29pro getTotpStatus '{}')"
+for m in getStatus getMqtt setLed createBackup manageSshKey factoryReset; do
+	rpc "$F" i29pro $m '{}' | grep -q PASSWORD_REQUIRED && ok "$m: refused before a password is chosen" || ko "$m answered: $(rpc "$F" i29pro $m '{}' | cut -c1-120)"
+done
+rpc "$F" i29pro setRootPassword '{"password":"short"}' | grep -q '"ok":false' && ok "too short: refused" || ko "a short password was accepted"
+rpc "$F" i29pro setRootPassword '{"password":"Bench-pass-1"}' | grep -q '"ok":true' && ok "a password is chosen" || ko "setRootPassword"
+rpc "$F" i29pro getStatus '{}' | grep -q '"platform"' && ok "the same session goes on" || ko "session: $(rpc "$F" i29pro getStatus '{}' | cut -c1-120)"
+rpc "$G" i29pro getTotpStatus '{}' | grep -q '"code":-32002' && ok "the others, opened without a password, are closed" || ko "the other session is still valid"
+[ -z "$(any '')" ] && ok "no way in without the password now" || ko "still open"
+rpc "$F" i29pro getTotpStatus '{}' | grep -q no_password && ko "still said to be without" || ok "and the page is not told any more"
 rpc $NOBODY i29pro getStatus '{}' | grep -q '"code":-32002\|"result":\[6\]' && ok "refused without login" || ko "answered without login"
 rpc $NOBODY session login '{"username":"root","password":"wrong"}' | grep -q ubus_rpc_session && ko "wrong password accepted" || ok "wrong password refused"
 login() { rpc $NOBODY session login '{"username":"root","password":"Bench-pass-1"}' | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p'; }
