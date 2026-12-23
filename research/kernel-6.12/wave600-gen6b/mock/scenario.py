@@ -907,6 +907,11 @@ rc, out = sh("timeout -s KILL 60 rmmod wave600_mock")
 time.sleep(6)  # the next try of before would have come, and the recovery that the time-outs ask for
 check(started[0] == 0 and rc == 0 and said() == "triggering hardware fault recovery (reason: 2 consecutive IPC timeouts)",
       "with a network on the air and a silent firmware: no recovery starts any more", (started, rc, out, said()))
+for how, what in ((1, "just after a crash"), (2, "while a recovery waits for its next try")):
+    rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_probe={how}")
+    time.sleep(7)  # the next try would have come, on memory that is no longer the driver's
+    left = [line for line in sh("dmesg")[1].splitlines() if re.search(r"BUG:|WARNING:|KASAN:|Oops|ODEBUG", line)]
+    check(rc not in (0, 137) and not left and "wlan" not in sh("ip link show")[1], f"a load that fails {what}: nothing of the driver runs afterwards", (rc, out, left[:3]))
 dmesg = sh("dmesg")[1]
 check(errors == "0" and "VIOLATION" not in dmesg, f"the fake firmware saw no rule violation ({errors})", "\n".join(re.findall("VIOLATION.*", dmesg)))
 bugs = [line for line in dmesg.splitlines() if re.search(r"BUG:|WARNING:|KASAN:|INFO: |Call Trace|Oops|ODEBUG", line)]

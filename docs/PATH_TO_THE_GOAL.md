@@ -146,7 +146,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | G7 | P1 | An image others can install, without publishing any Tenda firmware; recovery guides | Tool written | Agents |
 | G8 | P1 | `main` takes 6.12 before the gate, as a *test version* (maintainer, 2026-12-22: PR 102, then PR 2). After the gate: the maintainer's decision for the first release. A new text for PR 2 is in T72 | — | Hardware agent (text), maintainer |
 | G9 | P2 | The programs of the image are built without PIE (random addresses, OpenWrt's usual protection of the programs that the network reaches). A side effect of `small_flash`, which was chosen for the kernel. Measure size and speed with `CONFIG_PKG_ASLR_PIE_REGULAR=y`, then decide | Read in the built programs | Agents, lead (workflow) |
-| G10 | P2 | No test of the CI upgrades from the installed image with its settings, then goes back. Done once by hand on the virtual i29 for image 13, both ways ([review](REVIEW_TRIAL_13.md)). Same page: two small defects of the Wi-Fi driver (recovery) and one of `i29-https` | Virtual machine | Agents |
+| G10 | P2 | **Written in T136**, to see in the next CI run: the CI upgrades the image of the newest `trial-N` tag to the new one with an owner's settings, then goes back ([`i29_upgrade_paths.py round612`](../tests/vm/i29_upgrade_paths.py)). The artifact of a trial lives 30 days: after that the step only warns. Also corrected: the recovery left running when the Wi-Fi driver fails to load (`0030`), the certificate replaced when the web server was only late ([review](REVIEW_TRIAL_13.md), defects 2 and 3). Left: defect 1, the commands that wait during a recovery | Virtual machine and fake firmware | Lead (CI run) |
 
 ### 2.7 Giving patches back, and housekeeping
 

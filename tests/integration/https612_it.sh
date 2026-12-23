@@ -1,7 +1,7 @@
 #!/bin/sh
 # /pro/ over HTTPS on the Linux 6.12 image: files/etc/uci-defaults/93-i29-https (the redirect) and files/etc/init.d/i29-https
 # (a certificate that cannot be used must not close the page), with the real uhttpd, px5g, uclient-fetch and procd.
-# Needs OpenWrt started by its own init, without network, and about 45 s:
+# Needs OpenWrt started by its own init, without network, and about 90 s:
 #   C=$(docker run -d --network none -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 /sbin/init)
 #   docker exec "$C" sh /src/tests/integration/https612_it.sh; docker rm -f "$C"
 F=${I29_REPO_ROOT:-/src}/research/kernel-6.12/files/etc
@@ -45,7 +45,16 @@ is "$(sha256sum $CRT $KEY)" "$A" "a certificate that works stays"
 mv /www/index.html /tmp/; check; mv /tmp/index.html /www/
 is "$(sha256sum $CRT $KEY)" "$A" "so it does when the page itself is missing"
 
+kill -STOP $(pidof uhttpd); check
+is "$(sha256sum $CRT $KEY)" "$A" "so it does when the web server does not answer in time"
+ls $CRT.bad $KEY.bad >/dev/null 2>&1 && ko "good files were set aside" || ok "nothing was set aside"
+up https && ok "and the web server was started again" || ko "HTTPS does not come back after a late web server"
+
 echo "not a certificate" > $CRT; restart
+uhttpd -h /www -p 127.0.0.1:8443; check
+is "$(cat $CRT)" "not a certificate" "no trial possible, so no proof: the files stay"
+kill $(pgrep -f 'uhttpd -h /www -p 127.0.0.1:8443'); sleep 1
+
 listening 80 || listening 443 && ko "uhttpd starts with a damaged certificate: this test is out of date" || ok "damaged certificate: neither HTTP nor HTTPS"
 check
 up https && ok "after the check HTTPS answers, with a new certificate" || ko "HTTPS does not come back"

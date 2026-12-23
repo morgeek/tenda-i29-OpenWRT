@@ -15,7 +15,8 @@ has it.
 The count is in the memory of the web server: `/etc/init.d/uhttpd restart` over SSH clears it.
 
 Together with it, `/pro/` opens over HTTPS: [`files/etc/uci-defaults/93-i29-https`](../files/etc/uci-defaults/93-i29-https) and
-[`files/etc/init.d/i29-https`](../files/etc/init.d/i29-https).
+[`files/etc/init.d/i29-https`](../files/etc/init.d/i29-https). The second one replaces a certificate only when
+a web server started beside the real one has refused it too.
 
 ## How it was tested
 

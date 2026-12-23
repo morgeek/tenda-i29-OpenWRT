@@ -87,6 +87,13 @@ exit 0
 EOF
 chmod 755 /tmp/bin/iw
 uci set wireless.radio1.txpower=20 && uci commit wireless	# 5 GHz: user limit; 2.4 GHz: 14 from above
+for o in -h --help -x "--once more"; do
+	# shellcheck disable=SC2086
+	I29_SYSROOT=/nowhere sh "$F/usr/sbin/i29-thermal" $o >/tmp/th.out 2>&1 & p=$!
+	{ sleep 2; kill $p; } 2>/dev/null &
+	wait $p; rc=$?
+	case "$o:$rc" in -h:0|--help:0|-x:2|"--once more:2") grep -q usage /tmp/th.out ;; *) false ;; esac && ok "i29-thermal $o: says how to use it, starts no second guard" || ko "i29-thermal $o: $rc $(cat /tmp/th.out)"
+done
 th() { PATH=/tmp/bin:$PATH I29_SYSROOT=$SYS sh "$F/usr/sbin/i29-thermal" --once; }
 V1="dev wlan2 vendor send 0xac9a96 0x3c 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x00 0x00 0x00 0x02"
 V2="dev wlan2 vendor send 0xac9a96 0x3c 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x02 0x00 0x00 0x00 0x02"

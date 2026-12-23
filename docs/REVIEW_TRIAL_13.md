@@ -66,13 +66,16 @@ documents and tests, is the access rule of the sign-out. `6cdeea5` was built aga
    attempt if the recovery fails. No deadlock found. During that time `hostapd` gets errors; its reaction is not known.
 2. **Driver load that fails** (`wave600_pci.c`, labels `err_rf` and `err_dma`). A recovery already asked for is not cancelled, and could use
    freed memory. Only if the driver fails to load just after a firmware crash.
+   **Corrected after image 13** (T136, patch `0030`), shown with the fake firmware.
 3. **HTTPS check** (`i29-https`). If the web server does not answer for two to four minutes after a start, the certificate is replaced, a
    valid ACME one too. The old one stays beside it (`.bad`).
+   **Corrected after image 13** (T136): the certificate is replaced only once a second web server has refused it.
 4. One more small point was reported to the maintainer directly.
+5. **`i29-thermal -h`** started a second guard. **Corrected after image 13** (T136): an unknown option is refused.
 
 ## Not checked
 
 - The 17 packages updated to OpenWrt 25.12.7 were not read line by line. `hostapd` and `wifi-scripts` matter most: restart the Wi-Fi once
   during the trial and see the clients come back on both bands.
 - The cache handling of the acceleration switches (T101), which are off. To read again before one is turned on.
-- No test of the CI upgrades from the installed image and goes back: added to the [list](PATH_TO_THE_GOAL.md) (G10).
+- No test of the CI upgraded from the installed image and went back. One does since T136: [`i29_upgrade_paths.py round612`](../tests/vm/i29_upgrade_paths.py).

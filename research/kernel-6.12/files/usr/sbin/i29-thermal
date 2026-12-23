@@ -17,6 +17,11 @@
 #   i29-thermal          run forever (procd service)
 #   i29-thermal --once   one check, prints "<hottest C> <state>" (tests, debugging)
 # I29_SYSROOT prefixes /sys (tests).
+case "$#:${1:-}" in
+	0:|1:--once) ;;
+	1:-h|1:--help) echo "usage: i29-thermal [--once]"; exit 0 ;;
+	*) echo "i29-thermal: unknown option: $* (usage: i29-thermal [--once])" >&2; exit 2 ;;	# never a second guard
+esac
 HIGH=${I29_THERMAL_HIGH:-110}
 LOW=${I29_THERMAL_LOW:-105}
 SOC_HIGH=${I29_THERMAL_SOC_HIGH:-115}

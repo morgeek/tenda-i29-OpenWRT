@@ -1,15 +1,46 @@
 #!/bin/sh /etc/rc.common
 # The certificate must not close the door to /pro/. With a file that cannot be used, uhttpd does not start at all, HTTP
 # included; with a key that does not belong to the certificate, every browser is sent to an HTTPS that fails.
-# Once after each start: ask uhttpd over HTTPS, as a browser does. Without an answer for two minutes, both files are set
-# aside (.bad, nothing is deleted) and uhttpd makes new ones.
+# Once after each start: ask uhttpd over HTTPS, as a browser does. Without an answer for two minutes, the certificate is
+# tried alone, in a second uhttpd on 127.0.0.1. Only if it fails there, where a new certificate works, both files are set
+# aside (.bad, nothing is deleted) and uhttpd makes new ones: a web server that is only late keeps its certificate.
 START=96
 
 TRIES=${I29_HTTPS_TRIES:-12}
 PAUSE=${I29_HTTPS_PAUSE:-10}
+TRIAL=127.0.0.1:8443
+
+fetch() {
+	uclient-fetch -q -T 10 --no-check-certificate -O /dev/null "https://$1/"
+	case $? in 0|8) return 0 ;; esac	# 8: an HTTP error, so HTTPS works
+	return 1
+}
+
+# Does this certificate work with this key? No if the trial server stops by itself, or does not answer in five tries
+usable() {
+	local pid i=0 rc=1
+	uhttpd -f -h "$DIR" -s "$TRIAL" -C "$1" -K "$2" &
+	pid=$!
+	while [ "$i" -lt 5 ]; do
+		sleep 1
+		kill -0 "$pid" 2>/dev/null || break
+		fetch "$TRIAL" && { rc=0; break; }
+		i=$((i + 1))
+	done
+	kill "$pid" 2>/dev/null
+	wait "$pid" 2>/dev/null
+	return $rc
+}
+
+# True only with a proof: the same trial works with a new certificate, just before this one fails again
+bad_pair() {
+	usable "$1" "$2" && return 1
+	px5g selfsigned -days 2 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -keyout "$DIR/key" -out "$DIR/crt" -subj /CN=trial
+	usable "$DIR/crt" "$DIR/key" && ! usable "$1" "$2"
+}
 
 check() {
-	local listen port="" crt key i=0
+	local listen port="" crt key bad i=0 DIR
 	/etc/init.d/uhttpd enabled || return 0
 	for listen in $(uci -q get uhttpd.main.listen_https); do
 		case "$listen" in 0.0.0.0:*) port=${listen#*:} ;; esac
@@ -20,15 +51,22 @@ check() {
 	[ -s "$crt" ] && [ -s "$key" ] || return 0	# without a certificate uhttpd serves HTTP and does not redirect
 
 	while [ "$i" -lt "$TRIES" ]; do
-		uclient-fetch -q -T 10 --no-check-certificate -O /dev/null "https://127.0.0.1:$port/"
-		case $? in 0|8) return 0 ;; esac	# 8: an HTTP error, so HTTPS works
+		fetch "127.0.0.1:$port" && return 0
 		i=$((i + 1))
 		sleep "$PAUSE"
 	done
 
-	logger -t i29-https -p daemon.err "no answer over HTTPS: $crt and $key set aside (.bad), uhttpd makes new ones"
-	mv "$crt" "$crt.bad"
-	mv "$key" "$key.bad"
+	DIR=$(mktemp -d) || return 0
+	bad_pair "$crt" "$key"
+	bad=$?
+	rm -rf "$DIR"
+	if [ "$bad" = 0 ]; then
+		logger -t i29-https -p daemon.err "no answer over HTTPS: $crt and $key set aside (.bad), uhttpd makes new ones"
+		mv "$crt" "$crt.bad"
+		mv "$key" "$key.bad"
+	else
+		logger -t i29-https -p daemon.err "no answer over HTTPS, but nothing proves that the certificate is bad: it stays, uhttpd starts again"
+	fi
 	/etc/init.d/uhttpd restart
 }
 

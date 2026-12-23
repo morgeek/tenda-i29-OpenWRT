@@ -52,6 +52,9 @@ MODULE_PARM_DESC(gen6b, "i29 firmware interface (default) or AX50");
 static bool dc;
 module_param(dc, bool, 0444);
 MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the host rings");
+static int fail_probe;
+module_param(fail_probe, int, 0444);
+MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash of the firmware, 2 = while its recovery waits for the next try");
 
 /*
  * Up to the end of the shared RAM: the driver also writes the interrupt registers (0x238044, 0x2380bc, 0x270050). Past the
@@ -638,6 +641,10 @@ int wave600_ipc_fw_logger_init(struct wave600_dev *wdev) { return 0; }
 void wave600_ipc_service_control(struct wave600_dev *wdev) { }
 int wave600_hw_send_dep_cfg(struct wave600_dev *wdev) { return 0; }
 int wave600_cal_init(struct wave600_dev *wdev) { return 0; }
+void wave600_cal_cleanup(struct wave600_dev *wdev) { }
+void wave600_ipc_cleanup(struct wave600_dev *wdev) { }
+void wave600_ipc_fw_logger_cleanup(struct wave600_dev *wdev) { }
+void wave600_hw_reset(struct wave600_dev *wdev) { }
 int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13]) { return -ENOENT; }
 
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
@@ -1093,6 +1100,19 @@ static const struct file_operations fw_stats_fops = {
 	.owner = THIS_MODULE, .open = fw_stats_open, .read = seq_read, .release = single_release,
 };
 
+#include "probe_extract.h"
+
+static void diag_fn(struct work_struct *w) { }
+
+static void mock_free(void)
+{
+	kfree((void __force *)mdev->bar0);
+	kfree(mdev);
+	platform_device_unregister(mpdev);
+	kfree(g_grx500_dp);
+	vfree(mlog);
+}
+
 static int __init mock_init(void)
 {
 	int i, ret;
@@ -1114,6 +1134,7 @@ static int __init mock_init(void)
 	mdev->bar0_len = BAR_SIZE;
 	strscpy(mdev->fw_version, "mock", sizeof(mdev->fw_version));
 	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
+	INIT_DELAYED_WORK(&mdev->diag_work, diag_fn);
 	spin_lock_init(&mdev->ipc.lock);
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
@@ -1143,6 +1164,15 @@ static int __init mock_init(void)
 	if (ret)
 		return ret;
 	wave600_dma_attach(mdev);
+	if (fail_probe) {	/* as if wave600_cal_init() had failed */
+		fail_boot = fail_probe == 2 ? 9 : 0;
+		fw_crash();
+		if (fail_probe == 2)
+			msleep(1000);
+		ret = wave600_probe_failed(mdev, -EIO);
+		mock_free();
+		return ret;
+	}
 	/*
 	 * The driver implements channel_switch but does not announce it, so hostapd
 	 * never asks for one on real hardware. Announce it here to test the code.
@@ -1189,11 +1219,7 @@ static void __exit mock_exit(void)
 	wave600_dma_stop_netdev(mdev);
 	wave600_dma_cleanup(mdev);
 	wave600_cfg80211_cleanup(mdev);
-	kfree((void __force *)mdev->bar0);
-	kfree(mdev);
-	platform_device_unregister(mpdev);
-	kfree(g_grx500_dp);
-	vfree(mlog);
+	mock_free();
 }
 
 module_init(mock_init);

@@ -32,6 +32,14 @@ extract "$(dirname "$DATAPATH")/../../../arch/mips/lantiq/grx500/dma.c" dma_chan
 	dma_chan_desc_hw_cfg dma_chan_reset ltq_dma_chan_reset dma_chan_irq_enable dma_chan_irq_disable \
 	dma_chan_open ltq_dma_chan_open dma_chan_close ltq_dma_chan_close > "$M/dma_extract.h"
 extract "$DRV/wave600_stats.c" wave600_gen6b_chip_temp wave600_hwmon_read wave600_hwmon_visible > "$M/hwmon_extract.h"
+# What wave600_pci.c does when the probe fails after the start of the firmware: its own lines, in a function
+python3 - "$DRV/wave600_pci.c" > "$M/probe_extract.h" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+quiesce = re.search(r"^static void wave600_pci_quiesce\(.*?^}\n", src, re.M | re.S)
+print(quiesce[0] if quiesce else "")
+print("static int wave600_probe_failed(struct wave600_dev *wdev, int ret)\n{\n\tgoto err_rf;\n" + re.search(r"^err_rf:\n.*?return ret;\n", src, re.M | re.S)[0] + "}")
+PY
 cat > "$M/Makefile" <<'MK'
 obj-m := wave600_mock.o
 wave600_mock-objs := mock_main.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o wave600_stats.o wave600_gen6b_stats.o
