@@ -132,7 +132,7 @@ All *read*, unless noted.
 | A29 | `i29pro:1071` | Each command from Home Assistant or `/pro/` rewrites `/etc/i29pro_audit.log`, in flash | Keep it in RAM, save it now and then |
 | A30 | `files/etc/hotplug.d/iface/30-i29-addresses:14` | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29: two on one network clash | Derive them from the MAC address |
 | A31 | `src/i29-mqttd/main.c:497`, `:772` | Never connects again to `ubus` if `ubusd` restarts; waits without limit while it connects to the broker | Try again; a time limit |
-| A32 | `antibrick/i29-cfgbackup:30` | Two programs can write the settings copy at once. The other copy stays good | `flock` |
+| A32 | `antibrick/i29-cfgbackup:30` | Two programs can write the settings copy at once. The other copy stays good | `flock`: done in `agent/T126-login-and-keys` (2026-12-23) |
 | A33 | `tools/i29-health-guard.sh:539` | `/tmp/i29_ids_seen.txt` grows with each unknown address, without limit, in RAM | Keep the last 500 |
 | A34 | `tools/i29-health-guard.sh:177` | The time of an alert is written before it is sent: if that fails, 30 minutes of silence | Write it after |
 | A35 | `files/usr/sbin/i29-thermal:161` | Above the limit, the antennas are set again every 10 s | Only after a change |
@@ -155,7 +155,8 @@ All *read*, unless noted.
 | A52 | `tests/test_hwtest.py` | Failed once, passed the next time. Cause not found (*container*) | — |
 | A53 | `grx500-datapath.c` (T99), `grx500-dsa.c` (T101) | Removing the module waits for ever if the Wi-Fi firmware holds a lent buffer. A bridge entry typed by hand towards a Wi-Fi interface may stay in the switch (*not checked*) | Never done on the router; try the second with `right_auto` |
 
-**Seven more points were reported to the maintainer directly**, as the brief asks. None is open to somebody outside the network.
+**Seven more points were reported to the maintainer directly**, as the brief asks. None is open to somebody outside the network. Corrected in
+`agent/T126-login-and-keys` on the maintainer's decision of 2026-12-23 ([N6](PATH_TO_THE_GOAL.md)).
 
 ## 3. The doubtful points of the brief
 
