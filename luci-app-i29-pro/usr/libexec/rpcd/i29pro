@@ -9,6 +9,9 @@ local function readfile(path)
 	return s and (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- A full /overlay: the old file stays, and the answer to the browser says that the setting is not saved (O.write_failed)
+local O = {}
+
 local function writefile_atomic(path, val, mode)
 	local tmp = path .. ".tmp"
 	local f = io.open(tmp, "w")
@@ -16,8 +19,13 @@ local function writefile_atomic(path, val, mode)
 	-- Restrict permissions while the file is still empty, so a secret is never
 	-- briefly readable with the default umask (0644).
 	if mode then fs.chmod(tmp, mode) end
-	f:write(val)
-	f:close()
+	local _, werr = f:write(val)
+	local _, cerr = f:close()
+	if werr or cerr then
+		fs.remove(tmp)
+		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
+		return false
+	end
 	return os.rename(tmp, path) and true or false
 end
 
@@ -641,7 +649,6 @@ local function restore_allowed_rel(p)
 end
 
 -- Functions of the 6.12 side, in one table: Lua 5.1 allows 200 local names per file.
-local O = {}
 
 -- Rate limit of the Wi-Fi of one band (/etc/i29pro_qos.conf): cake on the interface that hostapd runs,
 -- so it limits what the clients of that band receive together. A qdisc dies with its interface (Wi-Fi
@@ -4992,6 +4999,10 @@ local methods = {
 			end
 			local ok_w, err_w = walk_copy("")
 			os.execute("rm -rf " .. stage)
+			-- An old backup may hold a value that rpcd refuses: /pro/ would be closed at the next start (see setWebTimeout)
+			if not IS_STOCK and (tonumber((exec_out("uci -q get rpcd.@rpcd[0].timeout"):gsub("%s+$", ""))) or 0) > 600 then
+				exec_out("uci set rpcd.@rpcd[0].timeout=30 && uci commit rpcd")
+			end
 			if not ok_w then
 				return { ok = false, error = err_w }
 			end
@@ -7675,6 +7686,8 @@ elseif arg[1] == "call" then
 	local ok_call, res = pcall(m.call, args, { sid = sid })
 	if not ok_call then
 		res = { ok = false, error = (tostring(res):gsub("^[^:]*:%d+: ", "")) }
+	elseif O.write_failed and type(res) == "table" and res.ok == true then
+		res = { ok = false, error = "Not saved, no room left on the router: " .. O.write_failed }
 	end
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,

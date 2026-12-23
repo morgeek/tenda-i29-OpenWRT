@@ -31,7 +31,7 @@ if [ -n "$n" ] && mount -t jffs2 -o ro "/dev/mtdblock$n" /mnt 2>/dev/null; then
 	umount /mnt
 fi
 if [ ! -s /etc/shadow ] && [ ! -s /etc/dropbear/authorized_keys ] && i29-cfgbackup extract /tmp/cfg.tgz 2>/dev/null; then
-	mkdir -p /tmp/cfg && tar -xzf /tmp/cfg.tgz -C /tmp/cfg 2>/dev/null
+	mkdir -p /tmp/cfg && chmod 700 /tmp/cfg && chmod 600 /tmp/cfg.tgz && tar -xzf /tmp/cfg.tgz -C /tmp/cfg 2>/dev/null
 	creds /tmp/cfg && [ -s /etc/shadow ] && echo "password and keys from the copy of the settings"
 	rm -rf /tmp/cfg
 fi

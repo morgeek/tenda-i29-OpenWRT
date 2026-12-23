@@ -81,6 +81,17 @@ rpc "$SID" i29pro createBackup '{}' | grep -q '"result":\[0,{' && ok "createBack
 R=$(rpc "$SID" i29pro setButtonAction '{"mode":"led_stealth"}'); echo "$R" | grep -q '"ok":true' && ok "setButtonAction" || ko "setButtonAction: $R"
 R=$(rpc "$SID" i29pro manageKnownMacs '{"action":"list"}'); echo "$R" | grep -q '"result":\[0,{' && ok "manageKnownMacs" || ko "manageKnownMacs: $R"
 
+K1="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoodGoodGoodGoodGoodGoodGoodGoodGoodGoodGood me"
+echo "$K1" > /etc/dropbear/authorized_keys
+mkdir -p /tmp/full && if mount -t tmpfs -o size=8k tmpfs /tmp/full 2>/dev/null; then
+	cp -a /etc/dropbear/. /tmp/full/; mount --bind /tmp/full /etc/dropbear; head -c 9000 /dev/zero > /etc/dropbear/fill 2>/dev/null
+	R=$(rpc "$SID" i29pro manageSshKey "{\"action\":\"add\",\"key\":\"ssh-ed25519 $(head -c 700 /dev/zero | tr '\0' A)\"}")
+	echo "$R" | grep -q '"ok":false' && [ "$(cat /etc/dropbear/authorized_keys)" = "$K1" ] && [ ! -e /etc/dropbear/authorized_keys.tmp ] && ok "no room left: the old SSH keys stay, and the page is told" || ko "full disk: $R $(wc -c < /etc/dropbear/authorized_keys)"
+	umount /etc/dropbear /tmp/full
+else
+	echo "  skipped: no mount here (full disk NOT checked: docker run --cap-add SYS_ADMIN --security-opt apparmor=unconfined)"
+fi
+
 echo "=== second factor"
 echo GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ > /etc/i29pro_totp.secret; chmod 600 /etc/i29pro_totp.secret
 S2=$(login)
