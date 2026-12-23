@@ -60,7 +60,7 @@ echo 2 > eth0/queues/rx-0/rps_cpus; echo c > lan0/queues/rx-0/rps_cpus; echo c >
 | 4 | **Other direction**, LAN1 to LAN0 | Check 1 without `-R`, 60 s, 1 then 4 connections, line and `e`, twice | Not slower than `e` by more than 5 % | Passed |
 | 5 | **Wi-Fi**, both ways, 5 GHz, charged phone or laptop near the i29 | `iperf3` with the NAS, 30 s, with and without `-R`, line and `e`, twice in alternation | Not slower than `e` by more than 5 % | From the phone: passed. To the phone: -7 % on average, **beyond the mark**, but the runs of one setting differ by up to 20 %: not decided, to repeat on the image |
 | 6 | **Delay under load** | On the Mac, `ping -c 100 -i 0.2 <NAS>` alone, then during a transfer, line and `e` | No ping lost, median and maximum not clearly above those of `e` | Passed |
-| 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks. The network reload cuts the cables for a few seconds | `2`, `c`, `c` each time | **To do** |
+| 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks. The network reload cuts the cables for a few seconds | `2`, `c`, `c` each time | Passed on `5c81b79`, 2026-12-23 (`HW_FINDINGS_2026-12-20.md` §33.3); the cables did not drop |
 
 Checks 1 to 6 need no new image. They only change the conditions of a stability trial for a while; the cleanest is after it. If 1 or 3 fails, try `c` (`eth0` at 0, `lan0` and `lan1` at `c`, 375-385 Mb/s) before giving up.
 

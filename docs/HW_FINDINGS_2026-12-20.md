@@ -856,3 +856,58 @@ The Wi-Fi settings and the radios were unchanged after these four refusals.
 
 **Found: signing out of `/pro/` does not close the session on the router.** The page calls `session destroy`, which the access rules of the image refuse; the page ignores the answer. The session identifier stays valid until 300 s without use. Small risk, since the page forgets it. To do: allow `session destroy` in the access rules of the application, and test it.
 
+
+## 33. Image `5c81b79` (PR 105, trial 13): installed, first checks passed, 400 Mb/s on the cables (2026-12-23, 08:21 to 11:20 local)
+
+### 33.1 End of the run of `6cdeea5`
+
+Stopped by the installation at an uptime of **12 h 44** (45,817 s at the last reading), not 24 h, on the maintainer's word: no firmware crash, no restart, 13 + 4 clients at the end. lan0 did not drop again after 03:13:34.
+
+`phy_line` ([source](../tools/hwtest/phy_line.c)) read both sockets at 08:21, after the seven drops, and then followed lan0 for 6,881 s: no drop, 0 idle errors.
+
+| | lan0 (PHY 1) | lan1 (PHY 5) |
+|---|---|---|
+| Receivers, ours and the other side's | ok, ok | ok, ok |
+| Master, conflict | master as asked, no conflict | the same |
+| Events since the start of the PHY | negotiation complete, pairs swapped, link changed | the same |
+| Registers 4 and 9 | `0de1`, `0700` | `0de1`, `0700` |
+
+No "negotiation error", no "speed lowered", no "master/slave conflict" in a run with seven drops of lan0: several failed attempts in a row become less likely. The driver's marks (register 9 bit `0400`, register 4 bits `0c00`) were still there: the PHY does not seem to have restarted by itself.
+**Limit:** nobody has checked that a PHY which restarts comes back without these marks. After the installation, lan0 and lan1 give the same marks, which only shows that the driver writes them at the start. No drop has been recorded by `phy_line` yet: which side loses the signal first is still unknown.
+
+### 33.2 Installation
+
+Raw CI image (run `51276546518`, 6,095,119 bytes, SHA-256 `d17607c790412d9e...`) with an archive of the settings and the nine Wi-Fi firmware files, as for the images before. The file with the firmware inside (`i29_prepare_install.py`) was not made: it needs squashfs-tools. **So a factory reset, or the button held for 5 s, would remove the Wi-Fi firmware on this installation.**
+Back over SSH within about 2 minutes, start confirmed by the boot guard. Settings kept. `/lib/firmware` no longer holds the AX50's files.
+
+### 33.3 Checks
+
+| Check | Result |
+|---|---|
+| 30 minutes without touching it | No `244/2/34`, no `1138/2/9`, no kernel warning, 13 + 2 clients, 20 to 23 MB free |
+| Each band stopped, then started | The other band kept its clients, the clients came back, no crash |
+| Whole Wi-Fi reloaded, three times | 14 + 1 clients each time, no crash |
+| Masks of `eth0`, `lan0`, `lan1` ([check 7](PACKET_STEERING_6.12.md#checks-on-the-i29)) | `2`, `c`, `c` after the start, after the Wi-Fi reloads, after `firewall reload` and after `network reload` |
+| `network reload` | The cables did not drop: no "Link is Down" for lan0 nor lan1 |
+| Both sockets | 1 Gb/s, full duplex |
+| `http://` | Answers 307 to `https://`, for `/`, `/pro/`, `/ubus` and the metrics |
+| `/pro/`: login, six read pages, four impossible radio settings | Right answers, refused as before |
+| **Sign-out, with the call the page makes** | **Session closed: the old one is refused.** Corrects §32 |
+| Metrics over HTTPS | Read with the token, 401 without. A reader set to `http://` must now follow to `https://` and accept the certificate: not known whether there is one |
+| Home Assistant | `i29-mqttd` connected to the broker with the right identity; entities not looked at |
+| Wi-Fi chip temperature (`0025`) | 57 °C, one sensor for both bands; processor 65 °C |
+
+### 33.4 Cables, reference before any switch of the packet path
+
+A Linux server on the lan0 side, the Mac on lan1, a Python program that follows the exchange of `iperf3`, 30 s each. `short_path` and `rx_spread` at 0.
+
+| | First run | Second run |
+|---|---|---|
+| LAN0 to LAN1, 1 connection | 412 Mb/s | 399 |
+| LAN0 to LAN1, 4 connections | 401 | 411 |
+| LAN1 to LAN0, 1 connection | 416 | 404 |
+| LAN1 to LAN0, 4 connections | 410 | 397 |
+| UDP at 300 Mb/s, LAN0 to LAN1 | 0 lost, 0 out of order of 803,639 | |
+
+**Output queues** (file `queues`, patch `0007`): nothing dropped in the queues of lan0, lan1 and the Wi-Fi during these runs, with the limit of 32. More buffers would not help the cables. TCP still sent 870 to 2,634 segments again per run from LAN0 to LAN1: they are not lost in these queues.
+The load of each CPU was not recorded in these runs (fault in the measuring script).
