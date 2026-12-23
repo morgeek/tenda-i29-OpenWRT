@@ -50,13 +50,30 @@ try yes "the same, with names that start with ./" -T -f dot.tgz raw.bin
 try "$W" "an archive with eight of them" -T -f eight.tgz raw.bin
 try "$W" "an archive with the settings alone, right after a good one" -T -f none.tgz raw.bin
 for n in $NAMES; do echo "$n" > "/lib/firmware/$n"; done
-try "$W" "the files on the i29, but not kept" -T raw.bin
-echo /lib/firmware/ >> /etc/sysupgrade.conf
-try yes "the files on the i29, and in the list of what is kept" -T raw.bin
+try yes "the files on the i29: an upgrade keeps them" -T raw.bin
+try yes "the same with -u and -k" -T -u -k raw.bin
 try "$W" "the same, when nothing is kept" -T -n raw.bin
+try "$W" "the same, with an archive that does not have them" -T -f none.tgz raw.bin
+[ "$(sysupgrade -l | grep -c lib/firmware)" = 0 ] && ok "not in the list of a backup" || ko "in sysupgrade -l"
+sysupgrade -q -b /tmp/b.tgz && ! tar -tzf /tmp/b.tgz | grep -q lib/firmware && ok "nor in a backup" || ko "in sysupgrade -b"
+
+echo "=== the archive that an upgrade makes (procd is replaced: nothing is written)"
+mv /bin/ubus /bin/ubus.real; printf '#!/bin/sh\necho "$*" > /tmp/procd-call\n' > /bin/ubus; chmod +x /bin/ubus
+made() { # WHAT NUMBER OPTIONS... IMAGE
+	what=$1 want=$2; shift 2
+	rm -f /tmp/sysupgrade.tgz /tmp/procd-call; sysupgrade "$@" >/tmp/made.log 2>&1
+	n=$(tar -tzf /tmp/sysupgrade.tgz 2>/dev/null | grep -c '^lib/firmware/.*bin$')
+	[ -s /tmp/procd-call ] && [ "$n" = "$want" ] && tar -tzf /tmp/sysupgrade.tgz | grep -q '^etc/config/' && ok "$what" || ko "$what: $n files, $(cat /tmp/made.log)"
+}
+made "an image of the CI: the settings and the nine files" 9 raw.bin
+made "the same with -u: the new image does not have them" 9 -u raw.bin
+made "an image with its own: the settings alone, so that the old files do not hide the new ones" 0 marked.bin
+rm -f /tmp/sysupgrade.tgz; cp all.tgz /tmp/given.tgz; made2=$(sysupgrade -f /tmp/given.tgz raw.bin >/dev/null 2>&1; tar -tzf /tmp/sysupgrade.tgz | grep -c 'bin$')
+[ "$made2" = 9 ] && ok "an archive given with -f goes in as it is" || ko "-f: $made2"
+mv /bin/ubus.real /bin/ubus; rm -f /tmp/sysupgrade.tgz
 rm "/lib/firmware/PSD.bin"
-try "$W" "the same, with one file missing" -T raw.bin
-sed -i '/firmware/d' /etc/sysupgrade.conf
+try "$W" "one of the nine files missing" -T raw.bin
+for n in $NAMES; do rm -f "/lib/firmware/$n"; done
 
 echo "=== the second check, the one of procd, which does not know the options"
 again() { unset I29_KEPT; /usr/libexec/validate_firmware_image "$1" 2>/dev/null | jsonfilter -e '@.valid'; }
@@ -82,9 +99,9 @@ case $R in *'"ok":false'*'no_wifi'*|*no_wifi*'"ok":false'*) ok "and not installe
 cp marked.bin /tmp/i29_fw_upload.bin; page checkFirmwareImage '{}'
 case $R in *'"ok":true'*) ok "an image with the i29's files: accepted" ;; *) ko "check: $R" ;; esac
 # Kept with the settings, then the settings dropped: only the second check can know
-echo PSD > /lib/firmware/PSD.bin; echo /lib/firmware/ >> /etc/sysupgrade.conf
+for n in $NAMES; do echo "$n" > "/lib/firmware/$n"; done
 cp raw.bin /tmp/i29_fw_upload.bin; page checkFirmwareImage '{}'
-case $R in *'"ok":true'*) ok "an image of the CI, the files kept with the settings: accepted" ;; *) ko "check: $R" ;; esac
+case $R in *'"ok":true'*) ok "an image of the CI, on an i29 that has the files: accepted" ;; *) ko "check: $R" ;; esac
 page applyFirmwareUpgrade "{\"confirm\":\"FLASH_FIRMWARE\",\"sha256\":\"$SHA\",\"keep_config\":false}"
 case $R in *no_wifi*) ok "and refused when the page is told to drop the settings" ;; *) ko "apply without settings: $R" ;; esac
 
