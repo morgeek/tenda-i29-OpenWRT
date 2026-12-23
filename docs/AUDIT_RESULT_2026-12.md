@@ -58,6 +58,7 @@ When the first network is the refused one, the driver also tunes a radio that al
 It holds the Wi-Fi firmware of the AX50, which this chip refuses (since T127, none at all: same result). `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
 The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH has the same gap.
 - *Reproduce:* `sysupgrade -T` with a CI image, on the virtual machine of `tests/vm/i29_upgrade_paths.py`: accepted.
+- *Corrected* by T138 (2026-12-23), for the next image: [`upgrade612_it.sh`](../tests/integration/upgrade612_it.sh) fails with the old code.
 - *Fix:* `tools/i29_wifi_fw.py` marks the images it completes; `platform_check_image()` refuses the others unless `-F` is given.
 
 **A6. The protection against heat is one shell program, and it can hang.** *(simulated)*

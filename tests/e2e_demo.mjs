@@ -613,6 +613,19 @@ async function main() {
     assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.click('.nav-btn[data-tab="system"]');
+    // An image without the i29's Wi-Fi firmware: the page says so in the user's language, with the remedy
+    await o.evaluate(() => {
+      const before = window.fetch;
+      window.fetch = (url, opts) => {
+        const q = opts && opts.body ? JSON.parse(opts.body) : {};
+        if (!q.params || q.params[2] !== 'checkFirmwareImage') return before(url, opts);
+        window.fetch = before;
+        const r = { ok: false, error: 'This image has no Wi-Fi firmware for the i29', reason: 'no_wifi', size: 7340032, board: 'tenda,i29-guard' };
+        return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, r] }), { status: 200 }));
+      };
+      document.querySelector('#fw-check-btn').click();
+    });
+    await o.waitForFunction(() => /tools\/i29_wifi_fw\.py/.test(document.querySelector('#fw-check-out').textContent), null, { timeout: 5000 });
     await o.fill('#webto-in', '2');   // the demo takes any value: the router refuses 1-59
     await o.evaluate(() => { document.querySelector('#webto-in').min = '0'; });
     await o.click('#webto-form button[type=submit]');

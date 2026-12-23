@@ -3584,11 +3584,14 @@ local methods = {
 				exec_out(string.format("uci set wireless.%s.disabled='1' && uci commit wireless", sec))
 			else
 				local isolate = (args.isolate == false) and "0" or "1"
+				-- isolate: the clients of this network on this band (hostapd). bridge_isolate: this network's port of the bridge
+				-- (netifd), so the guests of one band and those of the other. The cable is not isolated: both keep the Internet.
+				local bridge = IS_STOCK and "" or string.format(" && uci set wireless.%s.bridge_isolate='%s'", sec, isolate)
 				local cmd = string.format(
 					"uci set wireless.%s.ssid='%s' && uci set wireless.%s.encryption='" .. enc_to_system("psk2-aes") .. "' && " ..
 					"uci set wireless.%s.key='%s' && uci set wireless.%s.isolate='%s' && uci set wireless.%s.disabled='0'",
 					sec, tostring(args.ssid), sec, sec, tostring(args.key), sec, isolate, sec
-				)
+				) .. bridge
 				if vlanid > 0 then
 					cmd = cmd .. string.format(" && uci set wireless.%s.vlanid='%d'", sec, vlanid)
 				elseif not IS_STOCK then
@@ -7324,10 +7327,18 @@ local function fw_sha256(p)
 	return exec_out("sha256sum " .. p):match("^(%x+)") or ""
 end
 
-local function fw_sysupgrade_test(p)
-	local out = exec_out("sysupgrade -T " .. p .. " 2>&1; echo \"i29rc=$?\"")
+local function fw_sysupgrade_test(p, flag)
+	local out = exec_out("sysupgrade " .. (flag or "") .. "-T " .. p .. " 2>&1; echo \"i29rc=$?\"")
 	local rc = tonumber(out:match("i29rc=(%d+)%s*$"))
 	return rc == 0, (out:gsub("i29rc=%d+%s*$", ""):gsub("%s+$", ""))
+end
+
+-- What to tell the page: the refusal of platform.sh that has a remedy gets its own reason, shown in the user's language
+local function fw_refusal(msg)
+	if msg:find("no Wi-Fi firmware in this image", 1, true) then
+		return "This image has no Wi-Fi firmware for the i29", "no_wifi"
+	end
+	return "sysupgrade refuses this image", nil
 end
 
 methods.checkFirmwareImage = {
@@ -7349,9 +7360,12 @@ methods.checkFirmwareImage = {
 			return { ok = false, error = "Invalid firmware size (expected 4-16 MiB)" }
 		end
 		local passed, msg = fw_sysupgrade_test(p)
+		local err, reason
+		if not passed then err, reason = fw_refusal(msg) end
 		return {
 			ok             = passed,
-			error          = (not passed) and "sysupgrade refuses this image" or nil,
+			error          = err,
+			reason         = reason,
 			size           = st.size,
 			sha256         = fw_sha256(p),
 			board          = board,
@@ -7389,12 +7403,14 @@ methods.applyFirmwareUpgrade = {
 			fs.remove(FW_APPLY)
 			return { ok = false, error = "The image changed since it was checked: upload and check it again" }
 		end
-		local passed, msg = fw_sysupgrade_test(FW_APPLY)
+		-- With the options of the upgrade itself: Wi-Fi files kept with the settings do not count when the settings are dropped
+		local flag = (args.keep_config == false) and "-n " or ""
+		local passed, msg = fw_sysupgrade_test(FW_APPLY, flag)
 		if not passed then
 			fs.remove(FW_APPLY)
-			return { ok = false, error = "sysupgrade refuses this image", sysupgrade_msg = msg }
+			local err, reason = fw_refusal(msg)
+			return { ok = false, error = err, reason = reason, sysupgrade_msg = msg }
 		end
-		local flag = (args.keep_config == false) and "-n " or ""
 		os.execute(string.format("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; sysupgrade %s%s) >/dev/null 2>&1 </dev/null &' ", flag, FW_APPLY))
 		return { ok = true, scheduled = true, sha256 = want, keep_config = (args.keep_config ~= false) }
 	end

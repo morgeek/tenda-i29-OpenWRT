@@ -44,7 +44,7 @@ There is no download yet. An installation needs a serial console, a full backup 
 2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
 
 > [!IMPORTANT]
-> **An image straight from the CI has no working Wi-Fi on the i29.** It holds the Wi-Fi firmware of another router. [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29, which cannot be published. The page and `sysupgrade` do not detect the mistake.
+> **An image straight from the CI has no working Wi-Fi on the i29.** It holds the Wi-Fi firmware of another router. [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29, which cannot be published. Image 13 does not detect the mistake; the next one refuses such an image, in the page and in `sysupgrade`.
 >
 > **The first start has no password.** Set one at once.
 

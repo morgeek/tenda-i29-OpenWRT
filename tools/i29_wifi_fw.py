@@ -16,10 +16,13 @@ the files. The CI images have no Wi-Fi firmware (those made before 2026-12-23 ca
 refuses: it is taken out). The i29's files belong to the vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
 Needs squashfs-tools 4.6 or later (macOS: brew install squashfs; Debian, Ubuntu: apt install squashfs-tools).
 
+'image' also marks its result: the i29 refuses an upgrade to an image without Wi-Fi firmware (sysupgrade and /pro/).
+
 The results hold vendor files: they are refused inside a git repository. Never publish them.
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import struct
@@ -41,6 +44,7 @@ I29_KEPT = re.compile(r"PSD\.bin|ProgModel_gen6b_\w+\.bin")
 BLOCK = 0x10000
 AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # in images before 2026-12-23. Never asked for by the i29's chip
 FWTOOL = 0x46577830                                                  # "FWx0", OpenWrt's fwtool
+MARK = "i29_wifi_firmware"                                           # read by research/kernel-6.12/antibrick/main/platform.sh
 
 
 def die(text):
@@ -188,6 +192,14 @@ def add_metadata(body, block):
     return data + struct.pack(">IIB3xI", FWTOOL, fwtool_crc(data), 1, len(block) + 16)
 
 
+def mark(block):
+    """The JSON block, saying that the i29's files are in the image: without it, platform_check_image() of the i29 refuses the image."""
+    at = block.index(b"{")
+    meta = json.loads(block[at:])
+    meta[MARK] = "V1.0.0.8"
+    return block[:at] + json.dumps(meta).encode()
+
+
 def new_rootfs(old, files):
     """The same SquashFS with the firmware changed: through a pseudo file, so owners, modes and devices stay as they are."""
     block, mkfs_time = struct.unpack("<I", old[12:16])[0], struct.unpack("<I", old[8:12])[0]
@@ -232,7 +244,7 @@ def make_image(image, files):
     new = new_rootfs(body[root:root + used], files)
     new = new[:struct.unpack("<Q", new[40:48])[0]]
     new += b"\xff" * (-len(new) % BLOCK) + b"\xde\xad\xc0\xde"       # end marker: /overlay starts empty after it
-    return add_metadata(body[:root] + new, block)
+    return add_metadata(body[:root] + new, mark(block))
 
 
 def main():
