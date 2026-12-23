@@ -10,6 +10,7 @@ duration and log.
 
 **What runs on the router** (since 2026-12-23, 10:30 local): trial image 13, `5c81b79` (tag `trial-13-2026-12-23`, PR #105, CI run `51276546518`), an unchanged CI image installed with `sysupgrade` through the boot guard; the nine Wi-Fi firmware files are in the overlay (HWF §33).
 The switches of the packet path are off. The stability count restarts from 10:30.
+The code of `main` is that of trial image 12 (`6cdeea5`); **an image built from `main` itself has not been installed yet.**
 
 Before it: `6cdeea5` (PR #96, 2026-12-22, 21:44, 12 h 44 without a crash), `d3a1ee2` (PR #93, 13:33 to 21:42; no firmware crash in the 5 h 25 that were checked), `c234dd0` (2026-12-22, 07:45), `349a500` (02:50), and from 2026-12-20 `4528e58` with Wi-Fi modules copied by hand. Results below name the image or test
 they come from. No other trial image (5 to 10) is recorded as installed. **Never install images 8 and 9 (`0015`, withdrawn), nor image 10 (`0019` without `0020`).**
