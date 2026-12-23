@@ -152,7 +152,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 
 | ID | Prio | What | Who |
 |---|---|---|---|
-| O1 | P2 | Driver patches: rebase and offer them first to the community port they come from ([UPSTREAMING](UPSTREAMING.md)). Agents never add `Signed-off-by` and never post | Agents prepare, maintainer signs and sends |
+| O1 | P2 | Driver patches: rebase and offer them first to the community port they come from ([UPSTREAMING](UPSTREAMING.md)). First five written on its version of 2026-12-21, one more for `usteer` and one for `uhttpd`, with the list of what the others need ([T134](upstream/patches/README.md)). To send: the maintainer. Agents never add `Signed-off-by` and never post | Agents prepare, maintainer signs and sends |
 | O2 | P2 | The `usteer` report is ready ([text](upstream/usteer-dialog-token.md)) | Maintainer sends |
 | O3 | P3 | Fixes of the port not taken yet: `c5be1b3`, and the WAN half of `83b3300` | Agents |
 | O4 | P3 | Request to Tenda for the GPL sources: sent, no answer recorded. A fallback only | Maintainer |

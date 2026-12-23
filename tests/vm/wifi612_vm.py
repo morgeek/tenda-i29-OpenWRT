@@ -154,7 +154,7 @@ def prepare(vm, work):
         mk = fh.read()
     with open(os.path.join(REPO, "research/kernel-6.12/pro/Makefile"), encoding="utf-8") as fh:
         deps = re.search(r"DEPENDS:=(.*)", fh.read())[1].replace("+", "").split()
-    pkgs = [p for p in re.search(r"DEVICE_PACKAGES := (.*)", mk)[1].split() if not p.startswith("kmod-") and p != "i29-pro"]
+    pkgs = [p for p in re.search(r"DEVICE_PACKAGES := (.*)", mk)[1].split() if not p.startswith("kmod-") and p not in ("i29-pro", "i29-mqttd")]  # ours, not in OpenWrt
     pkgs += [d for d in deps if not d.startswith("libub")] + ["kmod-mac80211-hwsim", "wpa-cli"]
     out = vm.sh("apk update >/dev/null 2>&1; apk add %s 2>&1 | tail -2" % " ".join(pkgs), timeout=900)
     check("OK:" in out, "installed: " + " ".join(pkgs) + ("" if "OK:" in out else " -> " + out))

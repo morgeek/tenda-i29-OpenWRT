@@ -3,6 +3,8 @@
 Maintainer's goal, 2026-12-22: as much of this project as possible should be able to join the community's. Rules read on 2026-12-22
 in [`openwrt/openwrt`](https://github.com/openwrt/openwrt) and [`openwrt/packages`](https://github.com/openwrt/packages). Read them again before each submission: they change.
 
+**Ready to read since 2026-12-23: seven patches, with what each one needs, and what the others need: [`upstream/patches/`](upstream/patches/README.md).** None has been sent.
+
 ## What can go where
 
 The last column is our reading of the code and the rules. Nobody at OpenWrt has been asked yet.
@@ -22,7 +24,7 @@ The last column is our reading of the code and the rules. Nobody at OpenWrt has 
 1. **The maintainer understands every line** and can explain it in review.
 2. **One change per patch.** The subject has a prefix (`lantiq: ...`) and at most 60 characters; the body says what and why, in lines of 100 characters at most.
 3. **`Signed-off-by` is added by the maintainer, never by a tool**, with a real name and a real e-mail address. GitHub's `noreply` addresses are refused, and author and signature must match.
-4. **AI assistance is disclosed**: one sentence in the description on what it was used for and what was reviewed and tested. No trailer naming a tool and no link to a session. This is written in the [AI policy](https://github.com/openwrt/packages/blob/master/AI_POLICY.md) of `openwrt/packages`. We found no equivalent text in `openwrt/openwrt`, so we apply it there too.
+4. **AI assistance is disclosed**: one sentence in the description on what it was used for and what was reviewed and tested. No trailer naming a tool and no link to a session. This is written in the [AI policy](https://github.com/openwrt/packages/blob/master/AI_POLICY.md) of `openwrt/packages`. We found no equivalent text in `openwrt/openwrt`, so we apply it there too. Seen on 2026-12-23: recent commits of `openwrt/usteer` and `openwrt/uhttpd` carry a line `Assisted-by: Claude:<model>`. There, follow what the project does.
 5. **Comments and forum posts are written by the maintainer**, not by an AI. No agent opens a pull request or replies on its own.
 6. **Origin and licence:** an SPDX header in every new file, and credit for code taken from TP-Link, ASUS, MaxLinear, mordesku, NexeliaWRT or grische. No code from a source with an incompatible licence.
 7. **Tests:** say what was run, on which revision, and where (build, virtual machine, i29). Never claim a test that was not run.
