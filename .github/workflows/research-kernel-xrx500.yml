@@ -367,6 +367,18 @@ jobs:
           timeout 1800 python3 -u i29/research/kernel-6.12/antibrick/test_rescue_vm.py "$RUNNER_TEMP/rescue/rescue-root.cpio" "$RUNNER_TEMP/malta/malta.elf" | tee "$RUNNER_TEMP/rescue.txt"
           { echo; echo "## Rescue system on a virtual machine"; echo; echo '```'; cat "$RUNNER_TEMP/rescue.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Gate - a processor too hot or stuck restarts the i29 (two virtual machines, critical temperature and lockup options)
+        run: |
+          timeout 3000 python3 -u i29/research/kernel-6.12/soc/test_protection_vm.py port "$RUNNER_TEMP/protection" > "$RUNNER_TEMP/protection.log" 2>&1 && ok=1 || ok=0
+          tail -30 "$RUNNER_TEMP/protection.log"
+          rm -rf "$RUNNER_TEMP/protection"/linux-*
+          [ "$ok" = 1 ] || { tail -n 25 "$RUNNER_TEMP/protection"/*.txt; echo "::error::protection of the processor"; exit 1; }
+
+      - name: Gate - a settings file survives a full storage (uci, on a small tmpfs)
+        run: |
+          sudo python3 -u i29/research/kernel-6.12/uci/test_full_storage.py \
+            "$(ls -d port/build_dir/target-*/uci-2* | head -1)" "$(ls -d port/build_dir/target-*/libubox-* | tail -1)"
+
       - name: Gate - the RAM test image, loaded and started at the serial console of the real U-Boot
         run: |
           IR=$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-initramfs-kernel.bin 2>/dev/null | head -1)
