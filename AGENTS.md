@@ -2,6 +2,8 @@
 
 Technical rules and verified invariants for any contributor or AI agent working on this repository. Read this before modifying scripts, packages, or firmware build logic.
 
+**Agent? Start with [`docs/AGENT_NEXT.md`](docs/AGENT_NEXT.md): your tasks, in order.** Run `git fetch --prune origin`, then read it when you start and before each new task. Note your progress in the text of your pull request.
+
 **Working in parallel?** Read [`docs/PARALLEL_WORK_2026-12-22.md`](docs/PARALLEL_WORK_2026-12-22.md) before your next push or merge.
 
 **Auditing the project?** Start with [`docs/AUDIT_BRIEF_2026-12-22.md`](docs/AUDIT_BRIEF_2026-12-22.md).
