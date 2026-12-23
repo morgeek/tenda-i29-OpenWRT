@@ -959,3 +959,43 @@ The kernel log of a Linux server cabled to the same switch, read only, against t
 What the two machines have in common is the switch: it restarts, or stops all its ports for a moment. **Why is not known:** its power supply, its outlet, heat or the switch itself.
 Nothing to correct in the i29 for D12.
 The single drop of lan1 (01:26, 4.2 s) is not one of these: the server lost nothing at that time. The Mac's log says nothing useful about it.
+
+## 36. `short_path` 3 left on for 8 h 45, and a phone on 5 GHz (image `5c81b79`, 2026-12-23, 12:31 to 21:15 local)
+
+Read only, except `short_path`, in memory. On since 12:31, but for about 80 s at 0 between 19:59 and 20:02, for the comparison below. A guard on the i29 looks every 20 s and sets it back to 0 at the first Wi-Fi crash, kernel warning, frame without buffer, or wrong TCP checksum in the i29's own traffic, and when free buffers or memory stay low. It never had to.
+
+| Reading at 21:15 | Value |
+|---|---|
+| Uptime of image 13 | 10 h 45, no restart, no Wi-Fi crash, no `WARNING` or Oops |
+| Lent buffers and memory | free standard buffers 9,188 to 9,207 at rest; 18 to 24 MB available, no trend |
+| Output queues | `no_buffer=0`; no rx/tx error on lan0, lan1 or either band |
+| Traffic since the start | about 64 GB through lan0 and 51 GB through lan1, most of it from the tests of §33 and §34 |
+| Temperatures | processor 68 to 70 °C, Wi-Fi chip 59 to 60 °C |
+| Clients | 15 to 18, most of them kept for nearly 8 h when read at 18:57 |
+
+### A phone (Wi-Fi 6) on 5 GHz, 5 m away behind thick walls, -80 to -82 dBm
+
+Between the phone and a Linux server on the lan0 side, TCP over HTTP, 4 connections, 15 s per run, channel 36, 80 MHz. The setting was changed between runs, in the order of the columns.
+
+| Run | 3, first | 0, first | 3, second | 0, second |
+|---|---|---|---|---|
+| Download, Mb/s | 80 | 86 | 89 | 79 |
+| Upload, Mb/s | 93 | 115 | 88 | 100 |
+| CPU0 busy, download | 14 % | 22 % | 9 % | 20 % |
+| CPU0 busy, upload | 16 % | 34 % | 16 % | 32 % |
+
+- **Download: no difference.** No CPU above 22 %, nothing dropped, no frame missing beyond the margin of the reading: at this signal the radio link is the limit, not the CPUs.
+- **Upload: about 16 % less at level 3** (90 against 107 on average). Two runs each on a weak link do not prove it. **To check** near the access point before level 3 becomes a default.
+- **Level 3 halves the load of CPU0 in upload.**
+
+### The switch again (D12)
+
+Five more drops of lan0: 15:34:58, 15:45:43, 18:01:21, 19:38:03 and 21:07:52. The server on the same switch lost its link within one second each time. `phy_line` shows both receivers lost at the same moment, then the negotiation again, 11 to 14 s in all, with no idle error before. The i29 kept running.
+
+### What this leaves for the work on speed
+
+1. **Wi-Fi close to the access point, level 3 against 0:** not measured. The upload is the one to look at.
+2. **The 736 UDP frames lost at 600 Mb/s from LAN0 to LAN1** (§34): not explained.
+3. **Levels 1 and 2 and `rx_spread` brought nothing on the cables** (§34): the gain is in level 3 alone.
+4. **D13, slow Wi-Fi download:** nothing new. These runs were too far away to say anything about it.
+5. Not tried with level 3: a slow client that fills the buffers (`refused` did not move from 8,023), IPv6, VLAN, several SSIDs.
