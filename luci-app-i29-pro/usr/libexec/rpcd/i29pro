@@ -1309,6 +1309,10 @@ local function totp_state()
 	return "broken"
 end
 
+-- 6.12: after a power cut the i29 starts at the date of its newest file, until the network gives the time (hotplug.d/ntp then
+-- writes this file). The codes of 2FA depend on the time: until then, the right code is refused.
+function O.clock_unset() return not IS_STOCK and fs.stat("/tmp/i29_time_known") == nil end
+
 -- The password field of root in /etc/shadow. rpcd lets anyone in without one (empty, "!" or "x"), and so does the SSH server
 -- when it is empty: a new i29, or one after a factory reset. A file that cannot be read is not "no password".
 function O.root_hash()
@@ -6284,6 +6288,7 @@ local methods = {
 				enabled = state ~= "off",
 				broken  = state == "broken" or nil,
 				no_password = O.no_password() or nil,
+				clock_unset = O.clock_unset() or nil,
 				pending = (pend ~= nil and #pend >= 16)
 			}
 		end
@@ -6301,6 +6306,10 @@ local methods = {
 				return { ok = false, enabled = true, verified = false, broken = true,
 					error = "The 2FA key stored on the router is damaged, so nobody can sign in. Repair it by SSH: rm " .. sec_path
 						.. " (2FA is then off), and set 2FA up again" }
+			end
+			local clock = O.clock_unset() or nil	-- told with each refusal: the code may be the right one
+			if clock and (act == "setup" or act == "enable") then
+				return { ok = false, clock_unset = true, error = "The router does not know the time yet: 2FA would refuse every code. Give it Internet access, wait a minute, then try again" }
 			end
 			if act == "setup" then
 				-- Re-enrolling while 2FA is active must prove possession of the current secret.
@@ -6333,13 +6342,13 @@ local methods = {
 			elseif act == "verify" then
 				if not cur then return { ok = true, enabled = false, verified = true } end
 				local ok, err = totp_check(cur, code, nil, sid)
-				if not ok then return { ok = false, enabled = true, verified = false, error = err } end
+				if not ok then return { ok = false, enabled = true, verified = false, clock_unset = clock, error = err } end
 				totp_mark_session(sid)
 				return { ok = true, enabled = true, verified = true }
 			elseif act == "disable" then
 				if not cur then return { ok = true, enabled = false } end
 				local ok, err = totp_check(cur, code, nil, sid)
-				if not ok then return { ok = false, error = err } end
+				if not ok then return { ok = false, clock_unset = clock, error = err } end
 				fs.remove(sec_path)
 				fs.remove(pend_path)
 				totp_clear_sessions()

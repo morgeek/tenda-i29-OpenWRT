@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""The Wi-Fi schedule of /pro/ through a real power cut, on OpenWrt 25.12 / Linux 6.12 in a virtual machine.
+"""The Wi-Fi schedule of /pro/, and its 2FA, through a real power cut, on OpenWrt 25.12 / Linux 6.12 in a virtual machine.
 
-    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old]      # needs what wifi612_vm.py needs, and root (UDP port 123)
+    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old | --totp]      # needs what wifi612_vm.py needs, and root (UDP port 123)
 
 Real: crond, ntpd and its hotplug call, uci, netifd, hostapd on simulated radios (mac80211_hwsim), and the cut (the machine
 is killed). The time comes from a small NTP server here, that says the hour the test wants. The machine starts again with the
 hour of the cut, as the i29 does without a clock of its own.
 --old: the repository given by I29_REPO_ROOT has no i29-wifi-schedule; the Wi-Fi is then expected to stay off (the defect).
+--totp: 2FA instead of the schedule: a start without network time, then with it.
 """
 import argparse
+import base64
 import calendar
+import hashlib
+import hmac
 import os
 import socket
 import struct
@@ -30,6 +34,7 @@ class Clock:
     def __init__(self):
         self.offset = 0
         self.asked = 0
+        self.mute = False
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.bind(("127.0.0.1", 123))
         threading.Thread(target=self.run, daemon=True).start()
@@ -37,10 +42,15 @@ class Clock:
     def set(self, text):
         self.offset = calendar.timegm(time.strptime(text, "%Y-%m-%d %H:%M:%S")) - time.time()
 
+    def now(self):
+        return time.time() + self.offset
+
     def run(self):
         while True:
             q, who = self.s.recvfrom(512)
-            t = time.time() + self.offset + 2208988800
+            if self.mute:
+                continue
+            t = self.now() + 2208988800
             ts = struct.pack("!II", int(t), int((t % 1) * 2 ** 32))
             self.s.sendto(struct.pack("!BBbb", 0x24, 2, 6, -20) + bytes(8) + b"\x7f\0\0\1" + ts + q[40:48] + ts + ts, who)
             self.asked += 1
@@ -76,6 +86,42 @@ class VM(w.VM):
         raise SystemExit("no SSH")
 
 
+def code(secret, now):
+    """What the phone shows (RFC 6238)."""
+    h = hmac.new(base64.b32decode(secret), struct.pack("!Q", int(now // 30)), hashlib.sha1).digest()
+    return "%06d" % ((struct.unpack("!I", h[h[19] & 15:][:4])[0] & 0x7fffffff) % 1000000)
+
+
+def totp(vm, clock, restart):
+    vm.sh("uci set system.@system[0].timezone='CET-1CEST,M3.5.0,M10.5.0/3'; uci commit system; /etc/init.d/system restart; /etc/init.d/sysntpd restart")
+    w.check(vm.until("ls /tmp/i29_time_known", "^/tmp/i29_time_known$", 90) is not None, "the network gives the time")
+    secret = vm.rpc("manageTotp", {"action": "setup"}).get("secret", "")
+    r = vm.rpc("manageTotp", {"action": "enable", "code": code(secret, clock.now())}) if secret else {}
+    w.check(r.get("ok") is True, "2FA switched on: %s" % r)
+    vm.sh("sync")
+
+    print("=== power cut, then no Internet", flush=True)
+    clock.mute = True
+    clock.set("2027-01-11 09:00:00")
+    vm = restart("2027-01-10T12:30:00")
+    w.check(vm.rpc("getTotpStatus").get("clock_unset") is True, "the page is told that the time is not known")
+    r = vm.rpc("manageTotp", {"action": "verify", "code": code(secret, clock.now())})
+    w.check(r.get("verified") is False and r.get("clock_unset") is True, "the right code is refused, and why is said: %s" % r)
+    local = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(clock.now() + 3600))     # Paris, in winter
+    print("      date -s \"%s\" -> %s" % (local, vm.sh('date -s "%s"' % local)))
+    r = vm.rpc("manageTotp", {"action": "verify", "code": code(secret, clock.now())})
+    w.check(r.get("verified") is True, "time set by SSH as the page says: the code is accepted: %s" % r)
+    vm.sh("sync")
+
+    print("=== power cut, with Internet", flush=True)
+    clock.mute = False
+    clock.set("2027-01-12 09:00:00")
+    vm = restart("2027-01-11T09:05:00")
+    w.check(vm.until("ls /tmp/i29_time_known", "^/tmp/i29_time_known$", 120) is not None and "clock_unset" not in vm.rpc("getTotpStatus"), "the time is known again")
+    r = vm.rpc("manageTotp", {"action": "verify", "code": code(secret, clock.now())})
+    w.check(r.get("verified") is True, "the code is accepted without doing anything: %s" % r)
+
+
 ON_AIR = "iw dev | grep -c 'ssid Maison'"
 
 
@@ -83,6 +129,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "i29-vm-cache"))
     ap.add_argument("--old", action="store_true")
+    ap.add_argument("--totp", action="store_true")
     a = ap.parse_args()
     w.REPO = os.environ.get("I29_REPO_ROOT", w.REPO)
     os.makedirs(a.cache, exist_ok=True)
@@ -109,6 +156,15 @@ def main():
         vm.sh("uci set wireless.radio2=wifi-device; uci set wireless.radio2.type=mac80211; uci set wireless.radio2.path=virtual/mac80211_hwsim/hwsim2; "
               "uci set wireless.radio2.band=6g; uci set wireless.radio2.country=FR; uci set wireless.radio2.disabled=1; uci commit wireless")
         vm.sh("uci -q delete system.ntp.server; uci add_list system.ntp.server=192.168.1.2; uci set system.ntp.enabled=1; uci commit system; /etc/init.d/sysntpd restart")
+        if a.totp:
+            def restart(rtc):
+                nonlocal vm
+                vm.cut()
+                vm = VM(work, image, rtc, False)
+                vm.wait_ssh()
+                return vm
+            totp(vm, clock, restart)
+            return
         for band in ("24g", "5g"):
             vm.rpc("setPrimarySsid", {"band": band, "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
             vm.rpc("configGuard", {"action": "confirm"})
@@ -156,9 +212,9 @@ def main():
     finally:
         vm.p.kill()
         vm.p.wait()
-    print("\nWi-Fi schedule through a power cut " + ("PASSED" if not w.failures else "FAILED (%d)" % len(w.failures)))
-    sys.exit(1 if w.failures else 0)
+        print("\n" + ("2FA" if a.totp else "Wi-Fi schedule") + " through a power cut " + ("PASSED" if not w.failures and sys.exc_info()[0] is None else "FAILED (%d)" % len(w.failures)))
 
 
 if __name__ == "__main__":
     main()
+    sys.exit(1 if w.failures else 0)

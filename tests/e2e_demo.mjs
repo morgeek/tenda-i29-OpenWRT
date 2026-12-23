@@ -648,6 +648,16 @@ async function main() {
     await refused({ login: { result: [6] } }, 'Invalid');
     await refused({ login: { error: { code: -32004, message: 'Too many failed logins, try again later' } } }, 'Wait one minute');
     await refused({ ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, broken: true }] } }, 'rm /etc/i29pro_totp.secret');
+    // 2FA on, and the router has not got the time after a power cut: said before the code is typed, and when it is refused
+    const noTime = { ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, clock_unset: true }] },
+      manageTotp: { result: [0, { ok: false, enabled: true, verified: false, clock_unset: true, error: 'Invalid 6-digit TOTP code' }] } };
+    await refused(noTime, 'does not know the time');
+    assert(await o.isVisible('#login-totp'), '2FA without the time: no field for the code');
+    await o.fill('#login-totp', '123456');
+    await o.click('#login-btn');
+    await o.waitForFunction(() => !document.querySelector('#login-btn').disabled && /date -s/.test(document.querySelector('#login-error').textContent)
+      && !document.querySelector('#login-error').hidden, null, { timeout: 5000 });
+    await o.evaluate(() => { document.querySelector('#login-totp-wrap').hidden = true; });
     await refused({ login: { result: [6] } }, 'Invalid');
     // No password on the router: the page asks for one before anything else
     await o.evaluate((login) => {

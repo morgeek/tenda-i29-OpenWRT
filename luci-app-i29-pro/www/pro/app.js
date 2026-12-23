@@ -3617,7 +3617,7 @@
           $('login-totp-wrap').hidden = true; $('login-totp').value = '';
           if (state.pendingNoPw) firstPassword(ps); else setLoggedIn(ps);
         } else {
-          $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
+          $('login-error').textContent = t(tr.data && tr.data.clock_unset ? 'err_totp_clock' : 'err_totp'); $('login-error').hidden = false;
         }
       }).catch(function () {
         $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
@@ -3637,6 +3637,8 @@
           $('login-totp-wrap').hidden = false;
           $('login-totp').value = '';
           $('login-totp').focus();
+          // The router has not got the time yet (power cut): say it before the right code is refused
+          if (tr.data.clock_unset) { $('login-error').textContent = t('err_totp_clock'); $('login-error').hidden = false; }
         } else if (tr.data && tr.data.no_password) {
           firstPassword(sid);
         } else {
@@ -4749,7 +4751,7 @@
   if ($('totp-setup-btn')) {
     $('totp-setup-btn').addEventListener('click', function () {
       callApi('manageTotp', { action: 'setup' }).then(function (r) {
-        if (!r || !r.ok) { toast((r && r.error) || t('failed'), true); return; }
+        if (!r || !r.ok) { toast(r && r.clock_unset ? t('totp_clock_setup') : ((r && r.error) || t('failed')), true); return; }
         var qr = $('totp-qr'); if (qr) { clearEl(qr); qr.appendChild(makeQrSvg(r.otpauth_uri)); }
         if ($('totp-secret')) $('totp-secret').textContent = r.secret || '-';
         if ($('totp-enroll-box')) $('totp-enroll-box').hidden = false;
@@ -4760,7 +4762,7 @@
     $('totp-enable-form').addEventListener('submit', function (e) {
       e.preventDefault();
       callApi('manageTotp', { action: 'enable', code: $('totp-enable-code').value.trim() }).then(function (r) {
-        toast(r.ok ? t('toast_totp_on') : (r.error || t('failed')), !r.ok);
+        toast(r.ok ? t('toast_totp_on') : r.clock_unset ? t('totp_clock_setup') : (r.error || t('failed')), !r.ok);
         if (r.ok) { $('totp-enable-code').value = ''; loadTotpUi(); loadAuditLog(); }
       });
     });
@@ -4769,7 +4771,7 @@
     $('totp-disable-form').addEventListener('submit', function (e) {
       e.preventDefault();
       callApi('manageTotp', { action: 'disable', code: $('totp-disable-code').value.trim() }).then(function (r) {
-        toast(r.ok ? t('toast_totp_off') : (r.error || t('failed')), !r.ok);
+        toast(r.ok ? t('toast_totp_off') : r.clock_unset ? t('err_totp_clock') : (r.error || t('failed')), !r.ok);
         if (r.ok) { $('totp-disable-code').value = ''; loadTotpUi(); loadAuditLog(); }
       });
     });

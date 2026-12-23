@@ -93,6 +93,15 @@ else
 fi
 
 echo "=== second factor"
+rm -f /tmp/i29_time_known /tmp/i29_totp_pending
+rpc "$SID" i29pro getTotpStatus '{}' | grep -q '"clock_unset":true' && ok "time not known: the page is told" || ko "getTotpStatus without the time"
+R=$(rpc "$SID" i29pro manageTotp '{"action":"setup"}')
+echo "$R" | grep -q '"clock_unset":true' && ! echo "$R" | grep -q '"secret"' && [ ! -e /tmp/i29_totp_pending ] && ok "2FA cannot be set up then: every code would be refused" || ko "setup without the time: $R"
+rpc "$SID" i29pro manageTotp '{"action":"enable","code":"123456"}' | grep -q '"clock_unset":true' && ok "nor switched on" || ko "enable without the time"
+ACTION=step stratum=16 sh "${I29_REPO_ROOT:-/src}/research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule"
+rpc "$SID" i29pro getTotpStatus '{}' | grep -q clock_unset && ko "the network has given the time, still said unknown" || ok "the network gives the time: not told any more"
+rpc "$SID" i29pro manageTotp '{"action":"setup"}' | grep -q '"secret":' && ok "and 2FA can be set up" || ko "setup with the time"
+rm -f /tmp/i29_totp_pending
 echo GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ > /etc/i29pro_totp.secret; chmod 600 /etc/i29pro_totp.secret
 S2=$(login)
 rpc "$S2" i29pro setLed '{"mode":"none-such"}' | grep -q TOTP_REQUIRED && ok "a session with the password only is refused" || ko "2FA gate open"
