@@ -26,7 +26,7 @@
 The gain is 12 to 20 % here, less than with the NAS. **Left: the file itself in an image (check 7), with a few more runs towards the phone. Do not merge before it.**
 
 **Wi-Fi, 5 GHz** (§30.10, commit `c9782e3`): no gain, none expected. To the phone 118, 105, 122, 124 Mb/s against 126, 125, 138, 115; from it 334, 365, 340 against 323, 335, 349, 349. The mean to the phone is 7 % lower, within the scatter of the runs: a small loss is possible, not shown.
-The download is slow with both settings; that is another question ([`WIFI_LOCAL_DOWNLOAD_6.12.md`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T111-wifi-local-download/docs/WIFI_LOCAL_DOWNLOAD_6.12.md)).
+The download is slow with both settings; that is another question ([`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md)).
 
 Not explained: one second at 87 Mb/s with the line in the long transfer (the lowest with the former masks was 289), and where the retransmissions of both settings come from.
 
