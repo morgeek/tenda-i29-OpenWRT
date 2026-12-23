@@ -32,6 +32,13 @@ sh "$k/port/openwrt-update.sh" "$port"
 mkdir -p "$port/package/network/services/uhttpd/patches"
 cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
 
+# The "small_flash" of the workflow is for the kernel, but it also cuts the SSH server: RSA keys only, no post-quantum key
+# exchange. The i29 has room for what OpenWrt gives to other devices, and the NAS backup asks for an Ed25519 key
+db=$port/package/network/services/dropbear/Config.in
+sed -i 's/default y if !SMALL_FLASH$/default y/' "$db"
+[ "$(grep -A2 'config DROPBEAR_ED25519$' "$db" | tail -n 1 | tr -d '\t ')" = defaulty ] || fail "dropbear: Ed25519 not enabled"
+! grep -q SMALL_FLASH "$db" || fail "dropbear: small_flash still changes $(grep -c SMALL_FLASH "$db") options"
+
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
 cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"

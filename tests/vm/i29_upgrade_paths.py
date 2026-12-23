@@ -277,7 +277,9 @@ def main612(d):
         check(code == 200 and b"<title>" in page, "/pro/ is served (%s, %s)" % (how, code), page[:300])
         r = redirected()
         check(how == "https" and r[0] == 307 and r[1].startswith("https://"), "a request over HTTP is sent to HTTPS", (how, r))
-        m.ssh("printf 'Rehearsal-1\\nRehearsal-1\\n' | passwd root")
+        # Without a password every SSH login passes; from here on the next start needs the key (Ed25519)
+        rc, out = m.ssh("mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf 'Rehearsal-1\\nRehearsal-1\\n' | passwd root" % m.pub.strip())
+        check(rc == 0, "a password for root, and a key for SSH", out)
         r = [login("wrong") for _ in range(5)] + [login("Rehearsal-1")]
         check(r == [6] * 5 + [-32004], "five wrong passwords, then even the right one has to wait", r)
         rc, out = m.ssh("for x in getHealth getSystemOverview getStatus getFastStatus getNetworkOverview getFirewallOverview getHardwareOverview getRadioAdvanced getConfigDiff getLogs; do "
