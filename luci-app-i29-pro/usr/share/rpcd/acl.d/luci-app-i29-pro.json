@@ -13,6 +13,9 @@
 				],
 				"i29prod": [
 					"getFast", "getHistory", "getStats"
+				],
+				"session": [
+					"destroy"
 				]
 			}
 		},

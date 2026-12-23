@@ -75,6 +75,16 @@ rpc "$S2" i29pro setLed "{\"mode\":\"none-such\",\"ubus_rpc_session\":\"$SID\"}"
 mkdir -p /tmp/i29_totp_ok && date +%s > "/tmp/i29_totp_ok/$S2"
 rpc "$S2" i29pro setLed '{"mode":"none-such"}' | grep -q 'Invalid mode' && ok "a verified session passes" || ko "verified session refused"
 
+echo "=== sign out"
+S3=$(login)
+rpc "$S3" session destroy "{\"ubus_rpc_session\":\"$SID\"}" >/dev/null
+rpc "$SID" i29pro getTotpStatus '{}' | grep -q '"result":\[0,{' && ok "a session cannot close another one" || ko "another session closed"
+S3=$(login)
+rpc "$S3" i29pro getTotpStatus '{}' | grep -q '"result":\[0,{' || ko "session before the sign-out"
+rpc "$S3" session destroy '{}' | grep -q '"result":\[0' && ok "the page may close its own session" || ko "session destroy refused: $(rpc "$S3" session destroy '{}')"
+rpc "$S3" i29pro getTotpStatus '{}' | grep -q '"code":-32002' && ok "after that the session is refused" || ko "the session is still valid"
+rpc "$SID" i29pro getTotpStatus '{}' | grep -q '"result":\[0,{' && ok "the other session goes on" || ko "the other session was closed too"
+
 echo "=== metrics token"
 sh -c '. /etc/init.d/i29-rollback; boot' 2>/dev/null
 T=$(cat /etc/i29pro_metrics.token 2>/dev/null)
