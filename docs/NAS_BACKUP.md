@@ -4,13 +4,15 @@ The NAS (here a Synology DS923+, any Linux with `ssh` and `openssl` works) fetch
 settings on a schedule and keeps them encrypted. Turned on and off in `/pro/` > Admin & Security >
 Backup & Hardware > "Automatic Backup to the NAS".
 
-**Status (2026-12-19):** written and tested off the router only. Not installed on the i29.
+**Status (2026-12-22):** tested off the router only, now with the real parts of both sides in a container
+(OpenWrt 25.12's dropbear, the `/pro/` stack of the 6.12 image, OpenSSH, `openssl`), restore included.
+Nothing is installed on the real NAS and no fetch from the i29 has been tried.
 See [What is proven where](#what-is-proven-where).
 
 ## How it works
 
 ```
- DS923+ Task Scheduler                          i29 (Tenda 4.9 + Pro)
+ DS923+ Task Scheduler                          i29 (i29 Pro)
  i29-nas-pull.sh ── ssh, pinned host key ──▶  dropbear: key restricted to
                                               command="/usr/libexec/i29-cfgexport",restrict
               ◀──── tar.gz on stdout ──────  same files as the "Download Backup" button
@@ -105,6 +107,11 @@ Exit codes: 0 saved or unchanged, 1 configuration, 2 fetch failed (router off, k
 host key changed), 3 archive refused (damaged, or without `network`/`wireless`), 4 encryption or write
 failed. A refused archive is never kept.
 
+A run that was killed (power cut on the NAS) leaves the folder `.i29-nas-pull.lock` next to the copies. The
+next run takes it over when the process that made it is gone, or after an hour if the lock holds no process
+number. Scripts copied to a NAS before 2026-12-22 do not: they refuse every later run until that folder is
+removed by hand. Copy the script again.
+
 ## Restore
 
 On the Mac/PC, with the private key:
@@ -117,12 +124,41 @@ sh tools/nas/i29-nas-pull.sh decrypt i29-config-20261219-101500.tar.gz.p7m i29-b
 `/pro/` > "Restore Backup" (Config Guard armed, 60 s to confirm). It holds every secret (Wi-Fi keys,
 TOTP, tokens): delete it once restored.
 
+Once `/pro/` answers, **confirm within 60 s, then restart the i29**: the restore only reloads the network, the
+firewall, the web server and the Home Assistant link, the other settings are read at start-up. Without the confirmation, the main settings
+(network, Wi-Fi, firewall...) go back to what they were.
+
+### What is saved
+
+One list, in `i29-cfgexport`, for the NAS and for "Download Backup":
+
+- all of `/etc/config`: network, Wi-Fi and its keys, firewall, roaming, VLAN... and the whole Home Assistant page (broker,
+  user, password, name, trackers, events, allowed commands, health alerts);
+- every `/etc/i29pro_*` file: 2FA, webhook, known and paused devices, QoS, uplink watch, client balancing, transmit power,
+  processor profile... A setting added later is taken without a change;
+- the scheduled tasks, the extra Wi-Fi keys, the ACME account, the HTTPS certificate, `firewall.user`, `rc.local`;
+- the SSH keys, the router's own included: after a reinstallation and a restart the NAS still recognises it.
+
+Not saved:
+
+- **the administrator's password**: `/pro/` refuses to restore `/etc/shadow` on purpose. Choose it on the new system before
+  you restore;
+- the audit log, which is a journal;
+- packages you added and files you changed by hand elsewhere over SSH.
+
+A copy made since 2026-12-22 holds the HTTPS certificate, which an older i29 Pro refuses to restore: update it first.
+Copies made before lack the QoS, uplink watch and client balancing settings, the certificate and the router's SSH key.
+
 ## What is proven where
 
 | Claim | Where |
 |---|---|
 | The restricted key fetches the archive, a shell command is ignored, a terminal and port forwarding are refused | dropbear **2022.83** (Ubuntu) in a container, real OpenSSH client, 2026-12-19 |
 | dropbear 2026.95 of the Pro stack knows `command=`, `restrict`, `no-pty`, `no-port-forwarding` | read: strings of `packages/dropbear_2026.95-1_mips_mips32.ipk` |
+| On OpenWrt 25.12 (dropbear 2025.89, BusyBox `tar`): refused before **Turn On** and after **Turn Off**, another command ignored, no terminal, no forwarding either way, the administrator's key untouched, a changed host key refused | `tests/integration/nas_backup_it.sh`, container, 2026-12-22 |
+| Connection cut in the middle, damaged archive, full disk, run killed, two runs at once: no damaged copy kept, the next run works; 30 copies kept | same test |
+| Restore: the decrypted archive goes through `restoreBackup` on a fresh `/etc`, every saved file comes back identical (SHA-256) and the NAS can fetch again | same test; the 60 s confirmation and the restart of the services are not part of it |
 | Fetch, checks, encryption, unchanged skip, rotation, refusals, decryption | `tests/test_nas_backup.py` (real `openssl`, `tar`, `gzip`; ssh stubbed) |
+| "Download Backup" gives the same files as the NAS; every `/etc` file that `/pro/` writes is in the list | `nas_backup_it.sh` (container) and `tests/test_nas_backup.py` (reads the code) |
 | `setNasBackup` writes/removes only its line and keeps other keys | `tests/test_rpcd.lua` (in-memory files) |
-| On the i29, with busybox `tar` and the real DSM | **not yet**: needs the Pro update with `i29-cfgexport` installed (an `/overlay` write, maintainer's go-ahead) |
+| On the i29 running 6.12, with the real DSM (its shell, `ssh`, `openssl` and Task Scheduler) | **not yet** |

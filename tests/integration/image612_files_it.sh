@@ -130,6 +130,17 @@ th >/dev/null; th >/dev/null
 [ "$(grep -c 'no processor temperature' /tmp/logger.log)" = 1 ] && ok "processor sensor gives nothing: said once in the log" || ko "no processor temperature"
 echo 100000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; th >/dev/null
 [ ! -e /tmp/i29-thermal.state.nosoc ] && ok "processor sensor back: the warning can come again" || ko "processor sensor back"
+# The service itself, with a Wi-Fi driver that does not answer: iw does not come back
+cp /tmp/bin/iw /tmp/iw.good; printf '#!/bin/sh\nexec sleep 60\n' > /tmp/bin/iw
+: > /tmp/logger.log; echo 112000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
+PATH=/tmp/bin:$PATH I29_SYSROOT=$SYS I29_THERMAL_PERIOD=1 sh "$F/usr/sbin/i29-thermal" & guard=$!
+sleep 3; echo 116000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; sleep 3
+[ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "a Wi-Fi driver that does not answer: the processor is still held at 150 MHz" || ko "the guard waits for the Wi-Fi driver"
+[ "$(grep -c 'only the processor is watched' /tmp/logger.log)" = 1 ] && ok "said once in the log" || ko "log: $(cat /tmp/logger.log)"
+cp /tmp/iw.good /tmp/bin/iw; : > /tmp/iw.log; killall sleep; sleep 4
+grep -q "answers again" /tmp/logger.log && capped_ant && ok "it answers again: the radios are watched again" || ko "the radios are forgotten: $(cat /tmp/logger.log)"
+echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"; echo 100000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; sleep 3
+kill $guard; [ "$(cat /tmp/i29-thermal.state)" = normal ] && [ "$(cat "$CF/scaling_max_freq")" = 800000 ] && ok "and all is back to normal when it cools down" || ko "not back to normal"
 rm -rf "$SYS/sys/devices"
 [ "$(th)" = "104 normal" ] && ok "no CPU frequency in the kernel: nothing written" || ko "no cpufreq"
 rm -rf "$SYS/sys/class/hwmon/hwmon2"
@@ -212,11 +223,11 @@ rps() {	# start from the kernel's default, or from what is there ("keep")
 	for i in eth0 lan0 lan1 phy0-ap0; do cat "$Q/sys/class/net/$i/queues/rx-0/rps_cpus"; done | tr '\n' ' '
 }
 touch /etc/config/network; uci -q get network.@globals[0] >/dev/null || uci add network globals >/dev/null
-r=$(rps ""); [ "$r" = "0 e e 4 " ] && ok "default: eth0 off, lan0 and lan1 on CPUs 1-3, the Wi-Fi as OpenWrt sets it" || ko "default: $r"
-r=$(rps "" keep); [ "$r" = "0 e e 4 " ] && ok "run again (network or firewall change): the same" || ko "second run: $r"
+r=$(rps ""); [ "$r" = "2 c c 4 " ] && ok "default: eth0 on CPU 1, lan0 and lan1 on CPUs 2-3, the Wi-Fi as OpenWrt sets it" || ko "default: $r"
+r=$(rps "" keep); [ "$r" = "2 c c 4 " ] && ok "run again (network or firewall change): the same" || ko "second run: $r"
 r=$(rps 0); [ "$r" = "0 0 0 0 " ] && ok "packet_steering 0: everything off" || ko "off: $r"
 uci set network.@globals[0].steering_flows=128; r=$(rps 1)
-[ "$r" = "0 e e 4 " ] && [ "$(cat /tmp/steering.args)" = "-l 128 1" ] && ok "steering_flows still reaches OpenWrt's program" || ko "flows: $r $(cat /tmp/steering.args)"
+[ "$r" = "2 c c 4 " ] && [ "$(cat /tmp/steering.args)" = "-l 128 1" ] && ok "steering_flows still reaches OpenWrt's program" || ko "flows: $r $(cat /tmp/steering.args)"
 r=$(rps 0); [ "$r" = "0 0 0 0 " ] && ok "and 0 still switches everything off" || ko "off with flows: $r"
 uci revert network
 rm -rf "$Q/sys/class/net/lan1"; I29_SYSROOT=$Q I29_STEERING=/tmp/steering "$P" "" 2>/tmp/steering.err && [ ! -s /tmp/steering.err ] \

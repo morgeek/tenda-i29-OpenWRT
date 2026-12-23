@@ -1,0 +1,86 @@
+net: grx500-datapath: also lend the frames that go to the Wi-Fi
+
+For an interface that does not take frames in pieces (NETIF_F_SG), the stack first makes a copy in one piece: a frame lent on
+its way to the Wi-Fi was copied as often as before.
+
+Ask the Wi-Fi interfaces as well as the ports, when the level of "short_path" changes and when an interface comes up.
+Only those whose driver says that it can (hw_features): with another driver, nothing changes.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the real
+bridge, DSA and TCP frames on an emulated MIPS, with a model of the caches). Compiled for MIPS against 6.12.112.
+Not on the i29: neither the gain nor the behaviour of the real hardware is confirmed.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -362,6 +362,7 @@ struct grx500_datapath {
+ 	u32 loans_refused;		/* too many buffers were lent already */
+ 	u32 loans_sent;			/* frames sent in the buffer they came in. tx_lock */
+ 	bool leaving;			/* the driver is being removed. rtnl */
++	struct notifier_block netdev_nb;	/* tells when a Wi-Fi interface comes up */
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+ 	bool started;
+@@ -3683,12 +3684,27 @@ static void grx500_set_sg(struct net_device *ndev, bool on)
+ 	netdev_update_features(ndev);
+ }
+ 
+-/* eth0 and the ports take frames in pieces (skb_copy_bits() collects them), or not */
++/*
++ * eth0, the ports and the Wi-Fi interfaces take frames in pieces (skb_copy_bits() collects
++ * them), or not. Of the Wi-Fi interfaces, only those whose driver says that it can.
++ */
+ static void grx500_take_pieces(struct grx500_datapath *dp, bool on)
+ {
+ 	struct dsa_port *cpu_dp, *port;
++	struct net_device *ndev;
++	int i;
+ 
+ 	ASSERT_RTNL();
++	for (i = 0; i < GRX500_DCDP_MAX_RADIOS * GRX500_DCDP_MAX_NETDEVS; i++) {
++		mutex_lock(&dp->dcdp_lock);
++		ndev = dp->dcdp_ports[i / GRX500_DCDP_MAX_NETDEVS]
++				.netdevs[i % GRX500_DCDP_MAX_NETDEVS].ndev;
++		mutex_unlock(&dp->dcdp_lock);
++		/* Unbound since? It cannot be unregistered while we hold rtnl */
++		if (ndev && ndev->reg_state == NETREG_REGISTERED &&
++		    ndev->hw_features & NETIF_F_SG)
++			grx500_set_sg(ndev, on);
++	}
+ 	cpu_dp = dp->ndev->dsa_ptr;
+ 	grx500_set_sg(dp->ndev, on);
+ 	if (!cpu_dp)
+@@ -3698,6 +3714,16 @@ static void grx500_take_pieces(struct grx500_datapath *dp, bool on)
+ 			grx500_set_sg(port->user, on);
+ }
+ 
++/* A Wi-Fi interface comes up while buffers are lent. Its driver has bound it before. */
++static int grx500_netdev_event(struct notifier_block *nb, unsigned long event, void *ptr)
++{
++	struct grx500_datapath *dp = container_of(nb, struct grx500_datapath, netdev_nb);
++
++	if (event == NETDEV_UP && dp->short_path >= GRX500_PATH_LEND)
++		grx500_take_pieces(dp, true);
++	return NOTIFY_DONE;
++}
++
+ /* The table of the loans. Only if every page of the pool has a struct page of its own. */
+ static int grx500_loans_alloc(struct grx500_datapath *dp)
+ {
+@@ -4452,6 +4478,9 @@ static int grx500_datapath_probe(struct platform_device *pdev)
+ 		goto err_register;
+ 
+ 	WRITE_ONCE(g_grx500_dp, dp);
++	dp->netdev_nb.notifier_call = grx500_netdev_event;
++	if (register_netdevice_notifier(&dp->netdev_nb))
++		dev_warn(&pdev->dev, "short_path: Wi-Fi interfaces that come later get copies\n");
+ 	dev_info(&pdev->dev, "AX50 CPU conduit eth0 registered; shared CBM/TMU starts on open\n");
+ 	return 0;
+ 
+@@ -4471,6 +4500,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+ 	int bkt, i;
+ 
+ 	grx500_loans_stop(dp);
++	unregister_netdevice_notifier(&dp->netdev_nb);
+ 
+ 	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
+ 		if (dp->dcdp_ports[i].active)

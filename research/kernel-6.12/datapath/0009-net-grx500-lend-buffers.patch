@@ -1,0 +1,424 @@
+net: grx500-datapath: optionally lend received buffers to the network stack
+
+The CPU copies each received frame from the switch's buffer into one of the kernel's, and copies it again, into another
+buffer of the switch, when the frame leaves. Most cache misses of a frame that only passes come from these two copies.
+
+Level 2 of "short_path": only the headers of such a frame are copied. The rest stays where it is, and the stack borrows it
+as a page fragment, in the way vhost lends its buffers (struct ubuf_info): whoever keeps the frame, or gives it to a second
+user, makes a copy first (skb_orphan_frags()). The buffer goes back to the switch when the stack has finished with the
+frame, out of the caches down to its last byte, for anyone may have read it. The copy on sending remains.
+
+Limits: frames of 512 bytes and more; at most 1024 of the 9216 buffers at a time, later frames are copied as before; only if
+each page of the pool was set aside at boot, else the level is refused (-EOPNOTSUPP). eth0 and the ports take frames in
+pieces (NETIF_F_SG) only as long as the level is 2 or more. The driver waits for the last loan before it goes away.
+Any CPU may then give a buffer back: from the first level 2 to the next start, each does it through its own port of the
+queue manager, as Intel's driver does. Until then all buffers go back through port 0, as before.
+Reading "short_path" gives the level, the loans under way, all loans, and those refused by the limit.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the real
+bridge, DSA and TCP frames on an emulated MIPS, with a model of the caches). Compiled for MIPS against 6.12.112.
+Not on the i29: neither the gain nor the behaviour of the real hardware is confirmed.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* GRX500 CBM/TMU CPU packet path for the AX50 five-port bring-up. */
+ #include <linux/bitops.h>
++#include <linux/delay.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/etherdevice.h>
+ #include <linux/ethtool.h>
+@@ -354,6 +355,12 @@ struct grx500_datapath {
+ 	u32 rx_colours[GRX500_TMU_COLOURS];
+ 	struct grx500_rx_csum_stats rx_csum;
+ 	unsigned int short_path;	/* enum grx500_short_path */
++	struct grx500_loan *loans;	/* one per standard buffer, allocated by short_path */
++	atomic_t lent;			/* buffers the network stack holds now */
++	bool own_ports;			/* each CPU gives buffers back through its own port */
++	u32 loans_made;
++	u32 loans_refused;		/* too many buffers were lent already */
++	bool leaving;			/* the driver is being removed. rtnl */
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+ 	bool started;
+@@ -1323,6 +1330,16 @@ static int __maybe_unused grx500_cbm_cpu_return(struct grx500_datapath *dp,
+ 	return 0;
+ }
+ 
++/*
++ * One CPU at a time gives buffers back, through port 0, until a setting lets several do it at
++ * once. Then each has its own port, as in the vendor's cbm_buffer_free(), until the next start.
++ */
++static void grx500_give_back(struct grx500_datapath *dp, phys_addr_t frame)
++{
++	grx500_cbm_cpu_return(dp, READ_ONCE(dp->own_ports) ?
++				  raw_smp_processor_id() % GRX500_CBM_CPU_PORTS : 0, frame);
++}
++
+ static void __maybe_unused grx500_cbm_prepare_cpu_ports(struct grx500_datapath *dp)
+ {
+ 	u32 cpu;
+@@ -1803,6 +1820,10 @@ static void grx500_rx_csum(struct grx500_datapath *dp, struct sk_buff *skb,
+ 			 pmac, dw0, dw1);
+ }
+ 
++static bool tx_short_sync;
++module_param(tx_short_sync, bool, 0644);
++MODULE_PARM_DESC(tx_short_sync, "Write back only the bytes of a sent frame, not its whole buffer (default: off)");
++
+ static bool rx_prefetch;
+ module_param(rx_prefetch, bool, 0644);
+ MODULE_PARM_DESC(rx_prefetch, "Prefetch received frames while copying them (default: off)");
+@@ -1836,7 +1857,8 @@ static void grx500_rx_copy(struct sk_buff *skb, const u8 *src, u32 len)
+ enum grx500_short_path {
+ 	GRX500_PATH_USUAL,
+ 	GRX500_PATH_DIRECT,	/* received frames go straight to their port */
+-	GRX500_PATH_LAST = GRX500_PATH_DIRECT,
++	GRX500_PATH_LEND,	/* those that only pass are not copied on reception */
++	GRX500_PATH_LAST = GRX500_PATH_LEND,
+ };
+ 
+ /*
+@@ -1877,22 +1899,108 @@ static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
+ 	return local;
+ }
+ 
++/*
++ * Lent buffers. Only the headers of a frame are copied. The rest stays in the CBM buffer, as
++ * a page fragment of the skb, until the stack has finished with it and calls
++ * grx500_loan_end(). vhost lends its buffers to the bridge in the same way: whoever keeps
++ * such a frame, or gives it to a second user, makes a copy first (skb_orphan_frags()).
++ */
++#define GRX500_LEND_MIN		512	/* a shorter frame costs less to copy */
++#define GRX500_LEND_MAX		1024	/* of 9216 buffers: the switches must never run out */
++#define GRX500_LEND_HEADERS	(ETH_HLEN + sizeof(struct ipv6hdr) + sizeof(struct tcphdr))
++
++struct grx500_loan {
++	struct ubuf_info uarg;
++	u16 end;	/* where the frame ends in its buffer */
++};
++
++static phys_addr_t grx500_loan_frame(struct grx500_datapath *dp, struct grx500_loan *loan)
++{
++	return dp->pool_phys[GRX500_STANDARD_POOL] +
++	       (loan - dp->loans) * grx500_pool_alignment[GRX500_STANDARD_POOL];
++}
++
++/* Anyone may have read the frame: none of it may stay in the caches when the hardware writes */
++static void grx500_loan_sync(struct grx500_datapath *dp, struct grx500_loan *loan)
++{
++	u32 end = READ_ONCE(tx_short_sync) ? loan->end : 2048;
++
++	dma_sync_single_for_device(dp->dev, grx500_loan_frame(dp, loan) + CBM_DMA_DATA_OFFSET,
++				   end - CBM_DMA_DATA_OFFSET, DMA_BIDIRECTIONAL);
++}
++
++/* The stack has finished with a lent frame. Any context, any CPU. */
++static void grx500_loan_end(struct sk_buff *skb, struct ubuf_info *uarg, bool success)
++{
++	struct grx500_loan *loan = container_of(uarg, struct grx500_loan, uarg);
++	struct grx500_datapath *dp = g_grx500_dp;
++
++	if (!refcount_dec_and_test(&uarg->refcnt))
++		return;
++	grx500_loan_sync(dp, loan);
++	grx500_give_back(dp, grx500_loan_frame(dp, loan));
++	/* Pairs with grx500_datapath_remove(), which stops the hardware after the last one */
++	atomic_fetch_dec_release(&dp->lent);
++}
++
++static const struct ubuf_info_ops grx500_loan_ops = {
++	.complete = grx500_loan_end,
++};
++
++/* The frame at @eth, in the buffer @frame, as an skb that borrows the buffer. NULL: copy it. */
++static struct sk_buff *grx500_lend(struct grx500_datapath *dp, const u8 *eth, u32 size,
++				   phys_addr_t frame)
++{
++	/* Up to the end of a cache line that the headers need anyway */
++	const u8 *rest = PTR_ALIGN(eth + GRX500_LEND_HEADERS, L1_CACHE_BYTES);
++	struct grx500_loan *loan = dp->loans + (frame - dp->pool_phys[GRX500_STANDARD_POOL]) /
++				   grx500_pool_alignment[GRX500_STANDARD_POOL];
++	struct page *page = virt_to_page(rest);
++	struct sk_buff *skb;
++
++	if (size < GRX500_LEND_MIN ||
++	    virt_to_phys(eth) < frame + CBM_DMA_DATA_OFFSET + GRX500_PMAC_SIZE)
++		return NULL;
++	if (atomic_read(&dp->lent) >= GRX500_LEND_MAX) {
++		dp->loans_refused++;
++		return NULL;
++	}
++	skb = napi_alloc_skb(&dp->napi, rest - eth);
++	if (!skb)
++		return NULL;
++	skb_put_data(skb, eth, rest - eth);
++	get_page(page);
++	skb_add_rx_frag(skb, 0, page, offset_in_page(rest), eth + size - rest, 2048);
++	loan->end = virt_to_phys(eth) + size - frame;
++	refcount_set(&loan->uarg.refcnt, 1);
++	skb_zcopy_init(skb, &loan->uarg);
++	atomic_inc(&dp->lent);
++	dp->loans_made++;
++	return skb;
++}
++
++enum grx500_rx_verdict {
++	GRX500_RX_USUAL,	/* the usual way has to take the frame */
++	GRX500_RX_DONE,
++	GRX500_RX_LENT,		/* done, and the buffer comes back later */
++};
++
+ /*
+  * The short way of a received frame: straight to the port or the Wi-Fi interface it came
+  * in by. By the usual way, a frame from a cable crosses the network stack twice: as a
+  * frame of eth0, then as a frame of the port. Frames that only pass are left in @passing.
+- * False when the usual way has to take the frame.
+  */
+-static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len,
+-			     u32 dw0, u32 dw1, u32 start, struct list_head *passing)
++static enum grx500_rx_verdict
++grx500_rx_direct(struct grx500_datapath *dp, unsigned int path, const u8 *pmac, u32 len,
++		 u32 dw0, u32 dw1, phys_addr_t frame, u32 start, struct list_head *passing)
+ {
+ 	const u8 *eth = pmac + GRX500_PMAC_SIZE;
+ 	u32 size = len - GRX500_PMAC_SIZE;
+ 	struct dsa_port *port = NULL;
+ 	struct net_device *ndev;
+ 	u8 sppid = pmac[2] >> 4;
+-	struct sk_buff *skb;
+-	bool local;
++	struct sk_buff *skb = NULL;
++	bool local, lent;
+ 
+ 	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
+ 		ndev = grx500_dcdp_rx_netdev(dp, pmac, len);
+@@ -1901,13 +2009,18 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
+ 		ndev = port ? port->user : NULL;
+ 	}
+ 	if (!ndev)
+-		return false;
++		return GRX500_RX_USUAL;
+ 
+ 	local = grx500_rx_local(ndev, eth);
+-	skb = napi_alloc_skb(&dp->napi, size);
+-	if (!skb)
+-		return false;
+-	grx500_rx_copy(skb, eth, size);
++	if (!local && path >= GRX500_PATH_LEND)
++		skb = grx500_lend(dp, eth, size, frame);
++	lent = skb;
++	if (!lent) {
++		skb = napi_alloc_skb(&dp->napi, size);
++		if (!skb)
++			return GRX500_RX_USUAL;
++		grx500_rx_copy(skb, eth, size);
++	}
+ 	grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
+ 
+ 	start = grx500_cost_start();
+@@ -1933,7 +2046,7 @@ static bool grx500_rx_direct(struct grx500_datapath *dp, const u8 *pmac, u32 len
+ 		list_add_tail(&skb->list, passing);
+ 	}
+ 	grx500_cost_end(GRX500_COST_RX_STACK, start, 1);
+-	return true;
++	return lent ? GRX500_RX_LENT : GRX500_RX_DONE;
+ }
+ 
+ static int grx500_poll(struct napi_struct *napi, int budget)
+@@ -1941,13 +2054,15 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
+ 	void __iomem *ls = dp->base[GRX500_LS] +
+ 			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
+-	bool direct = READ_ONCE(dp->short_path) >= GRX500_PATH_DIRECT;
++	/* Pairs with short_path_store(): the table of the loans is there */
++	unsigned int path = smp_load_acquire(&dp->short_path);
+ 	u32 poll_start = grx500_cost_start(), start;
+ 	LIST_HEAD(passing);
+ 	int done = 0;
+ 
+ 	while (done < budget &&
+ 	       ((__raw_readl(ls + GRX500_LS_PORT_STATUS) >> 7) & 0xf)) {
++		enum grx500_rx_verdict verdict = GRX500_RX_USUAL;
+ 		phys_addr_t frame;
+ 		struct sk_buff *skb;
+ 		u32 dw0, dw1, ptr, flags, len, offset;
+@@ -1970,7 +2085,7 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 					 ptr, flags, pool);
+ 			dp->rx_bad_descriptor++;
+ 			if (pool >= 0)
+-				grx500_cbm_cpu_return(dp, 0, frame);
++				grx500_give_back(dp, frame);
+ 			done++;
+ 			continue;
+ 		}
+@@ -1983,8 +2098,10 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 		 * For DirectConnect WLAN exceptions (sppid 8/9 from DMA1-TX),
+ 		 * strip the 8-byte PMAC and deliver directly to the WLAN netdev.
+ 		 */
+-		if (!direct ||
+-		    !grx500_rx_direct(dp, data, len, dw0, dw1, start, &passing)) {
++		if (path >= GRX500_PATH_DIRECT)
++			verdict = grx500_rx_direct(dp, path, data, len, dw0, dw1,
++						   frame, start, &passing);
++		if (verdict == GRX500_RX_USUAL) {
+ 			u8 sppid = data[2] >> 4;
+ 			struct net_device *wlan_ndev = NULL;
+ 			bool wlan = false;
+@@ -2051,12 +2168,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 				}
+ 			}
+ 		}
++		done++;
++		if (verdict == GRX500_RX_LENT)
++			continue;
+ 		start = grx500_cost_start();
+ 		dma_sync_single_for_device(dp->dev, ptr & ~7u,
+ 					2048 - (ptr - frame), DMA_BIDIRECTIONAL);
+-		grx500_cbm_cpu_return(dp, 0, frame);
++		grx500_give_back(dp, frame);
+ 		grx500_cost_end(GRX500_COST_RX_RETURN, start, 1);
+-		done++;
+ 	}
+ 	if (!list_empty(&passing)) {
+ 		/* One layer after the other for all of them: kinder to the instruction cache */
+@@ -2090,10 +2209,6 @@ static void grx500_tx_wake_timer_cb(struct timer_list *t)
+ 		netif_wake_queue(dp->ndev);
+ }
+ 
+-static bool tx_short_sync;
+-module_param(tx_short_sync, bool, 0644);
+-MODULE_PARM_DESC(tx_short_sync, "Write back only the bytes of a sent frame, not its whole buffer (default: off)");
+-
+ /*
+  * Only the bytes written since the buffer was taken can be in the cache: the receive
+  * path writes back and invalidates the rest before it returns a buffer.
+@@ -3505,12 +3620,95 @@ static ssize_t queues_store(struct device *dev, struct device_attribute *attr,
+ }
+ static DEVICE_ATTR_RW(queues);
+ 
++static void grx500_set_sg(struct net_device *ndev, bool on)
++{
++	ndev->hw_features |= NETIF_F_SG;
++	if (on)
++		ndev->wanted_features |= NETIF_F_SG;
++	else
++		ndev->wanted_features &= ~NETIF_F_SG;
++	netdev_update_features(ndev);
++}
++
++/* eth0 and the ports take frames in pieces (skb_copy_bits() collects them), or not */
++static void grx500_take_pieces(struct grx500_datapath *dp, bool on)
++{
++	struct dsa_port *cpu_dp, *port;
++
++	ASSERT_RTNL();
++	cpu_dp = dp->ndev->dsa_ptr;
++	grx500_set_sg(dp->ndev, on);
++	if (!cpu_dp)
++		return;
++	list_for_each_entry(port, &cpu_dp->dst->ports, list)
++		if (dsa_port_is_user(port) && port->user)
++			grx500_set_sg(port->user, on);
++}
++
++/* The table of the loans. Only if every page of the pool has a struct page of its own. */
++static int grx500_loans_alloc(struct grx500_datapath *dp)
++{
++	phys_addr_t base = dp->pool_phys[GRX500_STANDARD_POOL];
++	resource_size_t size = dp->pool_size[GRX500_STANDARD_POOL];
++	u32 i, count = size / grx500_pool_alignment[GRX500_STANDARD_POOL];
++	struct grx500_loan *loans;
++	unsigned long pfn;
++
++	if (dp->loans)
++		return 0;
++	/* The kernel holds a reference to each reserved page: ours never frees one */
++	for (pfn = PFN_DOWN(base); pfn < PFN_UP(base + size); pfn++)
++		if (!pfn_valid(pfn) || !PageReserved(pfn_to_page(pfn)) ||
++		    !page_count(pfn_to_page(pfn)))
++			return -EOPNOTSUPP;
++	loans = kvcalloc(count, sizeof(*loans), GFP_KERNEL);
++	if (!loans)
++		return -ENOMEM;
++	for (i = 0; i < count; i++) {
++		loans[i].uarg.ops = &grx500_loan_ops;
++		loans[i].uarg.flags = SKBFL_ZEROCOPY_FRAG;
++	}
++	dp->loans = loans;
++	return 0;
++}
++
++static int grx500_set_short_path(struct grx500_datapath *dp, unsigned int level)
++{
++	int ret;
++
++	ASSERT_RTNL();
++	if (level >= GRX500_PATH_LEND) {
++		ret = grx500_loans_alloc(dp);
++		if (ret)
++			return ret;
++		WRITE_ONCE(dp->own_ports, true);
++	}
++	grx500_take_pieces(dp, level >= GRX500_PATH_LEND);
++	/* Pairs with grx500_poll() */
++	smp_store_release(&dp->short_path, level);
++	return 0;
++}
++
++/* For good: no more loans, then wait for the last one. The stack may still hold some. */
++static void grx500_loans_stop(struct grx500_datapath *dp)
++{
++	rtnl_lock();
++	dp->leaving = true;	/* short_path_store() refuses from now on */
++	grx500_set_short_path(dp, GRX500_PATH_USUAL);
++	rtnl_unlock();
++	synchronize_net();
++	while (atomic_read_acquire(&dp->lent))
++		msleep(20);
++}
++
+ static ssize_t short_path_show(struct device *dev,
+ 			       struct device_attribute *attr, char *buf)
+ {
+ 	struct grx500_datapath *dp = dev_get_drvdata(dev);
+ 
+-	return sysfs_emit(buf, "level=%u\n", READ_ONCE(dp->short_path));
++	return sysfs_emit(buf, "level=%u lent=%d loans=%u refused=%u\n", READ_ONCE(dp->short_path),
++			  atomic_read(&dp->lent), READ_ONCE(dp->loans_made),
++			  READ_ONCE(dp->loans_refused));
+ }
+ 
+ static ssize_t short_path_store(struct device *dev, struct device_attribute *attr,
+@@ -3525,8 +3723,11 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
+ 		return ret;
+ 	if (level > GRX500_PATH_LAST)
+ 		return -EINVAL;
+-	WRITE_ONCE(dp->short_path, level);
+-	return count;
++	rtnl_lock();
++	ret = dp == g_grx500_dp && !dp->leaving ?
++	      grx500_set_short_path(dp, level) : -ENODEV;
++	rtnl_unlock();
++	return ret ? ret : count;
+ }
+ static DEVICE_ATTR_RW(short_path);
+ 
+@@ -4205,6 +4406,8 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+ 	struct hlist_node *tmp;
+ 	int bkt, i;
+ 
++	grx500_loans_stop(dp);
++
+ 	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
+ 		if (dp->dcdp_ports[i].active)
+ 			grx500_dcdp_unregister_radio(&dp->dcdp_ports[i]);
+@@ -4227,6 +4430,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+ 	grx500_pae_destroy(dp->pae);
+ 	netif_napi_del(&dp->napi);
+ 	free_netdev(dp->ndev);
++	kvfree(dp->loans);
+ 	device_remove_file(&pdev->dev, &dev_attr_status);
+ }
+ 

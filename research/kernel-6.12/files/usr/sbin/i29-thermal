@@ -12,6 +12,8 @@
 #   firmware assert (docs/WAV600_GEN6B_STUDY.md section 10): last resort only. I29_THERMAL_METHOD=txpower forces it.
 # Processor at SOC_HIGH C or more: the CPU is also held at 150 MHz (scaling_max_freq), as the passive trip point of the
 # stock kernel; back to 800 MHz below SOC_LOW C. Only when the kernel offers CPU frequency (grx500-cpufreq).
+# iw and the radios' sensors wait as long as the Wi-Fi driver does. They run in a second process: when it does not come
+# back, the first one goes on with the processor alone.
 #   i29-thermal          run forever (procd service)
 #   i29-thermal --once   one check, prints "<hottest C> <state>" (tests, debugging)
 # I29_SYSROOT prefixes /sys (tests).
@@ -129,9 +131,20 @@ apply() { # $1 = capped | normal
 	logger -t i29-thermal "Wi-Fi $1 (hottest radio ${T:--} C, processor ${S:--} C; cap at ${HIGH}/${SOC_HIGH} C, back below ${LOW}/${SOC_LOW} C)"
 }
 
-check() {
-	T=$(hottest wave600)
+# Nothing here waits for the Wi-Fi driver
+guard_cpu() {
 	S=$(hottest grx500)
+	[ -n "$S" ] || return 0
+	if [ "$S" -ge "$SOC_HIGH" ]; then
+		cpu_limit 150000
+	elif [ "$S" -lt "$SOC_LOW" ]; then
+		cpu_limit 800000
+	fi
+}
+
+check() {
+	guard_cpu
+	T=$(hottest wave600)
 	state=$(cat "$STATE" 2>/dev/null || echo normal)
 	# If the processor's sensor gives nothing (first start of 6.12, never run on the i29), say so once; the radios' guard
 	# (Tenda's own) still works, the processor's does not.
@@ -140,11 +153,6 @@ check() {
 		logger -t i29-thermal "no processor temperature (grx500 sensor): only the radios are watched"
 	elif [ -n "$S" ]; then
 		rm -f "$STATE.nosoc"
-	fi
-	if [ -n "$S" ] && [ "$S" -ge "$SOC_HIGH" ]; then
-		cpu_limit 150000
-	elif [ -n "$S" ] && [ "$S" -lt "$SOC_LOW" ]; then
-		cpu_limit 800000
 	fi
 	if [ -z "$T$S" ]; then
 		echo "- $state"
@@ -167,7 +175,21 @@ if [ "${1:-}" = "--once" ]; then
 	check
 	exit 0
 fi
+runs() { # $1 = process: it is there and has not ended
+	case "$(cut -d ' ' -f 3 "/proc/$1/stat" 2>/dev/null)" in ''|Z|X) return 1 ;; esac
+}
+radios=""
+silent=""
 while :; do
-	check >/dev/null
+	if [ -n "$radios" ] && runs "$radios"; then
+		[ -n "$silent" ] || logger -t i29-thermal "the Wi-Fi driver does not answer: only the processor is watched"
+		silent=1
+		guard_cpu
+	else
+		[ -z "$silent" ] || logger -t i29-thermal "the Wi-Fi driver answers again"
+		silent=""
+		check >/dev/null &
+		radios=$!
+	fi
 	sleep "$PERIOD"
 done

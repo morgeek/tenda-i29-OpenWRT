@@ -2,8 +2,11 @@
 # The i29 is an access point on a network that has its own router: no DHCP server and no IPv6 announcement from it, even
 # if /pro/ gives it a fixed address. dnsmasq stays as the resolver of the i29 itself, and for a router mode.
 # Only the installed system: the RAM test image may serve an address to the PC on its direct cable.
+# Only the first start: this script runs again after each upgrade that keeps the settings. OpenWrt's own file has no
+# "ignore" for lan, so a value, even 0, is a choice already made, here or in /pro/.
 [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "tenda,i29-guard" ] || exit 0
 uci -q get dhcp.lan >/dev/null || exit 0
+uci -q get dhcp.lan.ignore >/dev/null && exit 0
 uci set dhcp.lan.ignore='1'
 uci set dhcp.lan.ra='disabled'
 uci set dhcp.lan.dhcpv6='disabled'

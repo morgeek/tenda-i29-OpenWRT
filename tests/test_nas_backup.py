@@ -4,6 +4,7 @@
 The router side (luci-app-i29-pro/usr/libexec/i29-cfgexport) runs on a fake root; ssh is a stub
 that runs it the way dropbear's forced command does. openssl, tar and gzip are the real ones.
 """
+import fnmatch
 import os
 import re
 import shutil
@@ -29,15 +30,24 @@ def exporter_list():
     return [x.strip(" \t\\") for x in block.splitlines() if x.strip(" \t\\")]
 
 
-def rpcd_backup_list():
-    src = read(RPCD)
-    block = src.split("createBackup = {", 1)[1].split("local present", 1)[0]
-    return re.findall(r'"(etc/[^"]+)"', block)
-
-
 class Lists(unittest.TestCase):
-    def test_same_files_as_the_download_button(self):
-        self.assertEqual(exporter_list(), rpcd_backup_list())
+    def test_one_list_for_the_button_and_the_nas(self):
+        block = read(RPCD).split("createBackup = {", 1)[1].split("setLedSchedule = {", 1)[0]
+        self.assertIn('"/usr/libexec/i29-cfgexport"', block)
+        self.assertNotIn('"etc/', block)
+
+    def test_every_setting_the_plugin_writes_is_saved(self):
+        """A new persistent file of /pro/ must be in the backup, or be named here with the reason."""
+        not_settings = {
+            "/etc/i29pro_audit.log",  # a journal
+            "/etc/uhttpd.crt.bak", "/etc/uhttpd.key.bak",  # the previous certificate
+        }
+        files = set(re.findall(r'"(/etc/(?:i29pro_|uhttpd\.|dropbear/|crontabs/|hostapd|i29acme/|firewall\.user|rc\.local)[\w./]*)"', read(RPCD)))
+        self.assertIn("/etc/i29pro_qos.conf", files)
+        saved = exporter_list()
+        lost = [f for f in files - not_settings
+                if not any(fnmatch.fnmatch(f[1:], p) or f[1:].startswith(p + "/") for p in saved)]
+        self.assertEqual(lost, [])
 
     def test_exporter_writes_nothing_to_flash(self):
         src = read(EXPORTER)

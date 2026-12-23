@@ -1,7 +1,10 @@
 #!/bin/sh
 # Band steering (usteer): disabled until switched on in /pro/, as it needs both bands under one SSID. When enabled,
 # local_mode keeps this single i29 from exchanging steering state with other access points.
+# Only the first start: this script runs again after each upgrade that keeps the settings. i29_lrssi_5 is only written
+# here and by /pro/: if it is there, the choice made in /pro/ stays.
 uci -q get usteer.@usteer[0] >/dev/null || exit 0
+uci -q get usteer.@usteer[0].i29_lrssi_5 >/dev/null && exit 0
 uci set usteer.@usteer[0].enabled='0'
 uci set usteer.@usteer[0].local_mode='1'
 uci set usteer.@usteer[0].band_steering_min_snr='-67'

@@ -94,7 +94,7 @@ Read on 2026-12-22, after the RTS cut: hostapd at the image's commit (`ca266cc24
 
 ## Texts and displayed values, second reading (2026-12-22)
 
-Every page was read again, desktop and phone width, next to what the i29 really answered (image of PR 93, reads only). Fixes proven by the tests and the demo only: **not on the i29 yet**, they come with the next image.
+Every page was read again, desktop and phone width, next to what the i29 really answered (image of PR 93, reads only). Fixes proven by the tests and the demo; the values were read again on the i29 with the image of PR 96, the page itself has not been looked at there.
 
 | Shown before | Fact on the i29 | Now on 6.12 |
 |---|---|---|
@@ -112,11 +112,13 @@ Every page was read again, desktop and phone width, next to what the i29 really 
 
 The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
 
-**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, VLAN, Wi-Fi schedule, fleet, 802.11k neighbours, MAC filter, Wi-Fi tuning, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)): their note can go with the next change of the page. Name, passphrases, guests and steering keep it until a device has used them.
+**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, fleet, 802.11k neighbours, MAC filter, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)) and no longer carry the note. Name, passphrases, guests and steering keep it until a device has used them.
 
 **To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
 
 ## Known limits, not fixed here
+
+Several of these points, and of the results below, have [an answer since](#answers-found-since-2026-12-23).
 
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
 - **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
@@ -124,8 +126,29 @@ The end-to-end test opens every page of the 6.12 demo and fails on any of those 
 - **Country change** with the radios on can crash the Wi-Fi firmware (T60). The control is still offered, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
-- **Webhook.** The image's `wget` is `uclient-fetch`; that it can POST has not been checked.
+- **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.
 - **Firmware check.** The page accepts a CI image that still holds the AX50 Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
+
+### Answers found since (2026-12-23)
+
+Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a PC. **Nothing of this ran on the i29,** unless the table says so.
+
+| Point of this page | Answer | Proof | Left |
+|---|---|---|---|
+| Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027` (`agent/T123-received-bytes`) counts both. Retries and failures stay at 0 until T108 | sim: fails without the patch, passes with it | An image. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
+| Webhook | `wget` can POST, over http and https, and checks the certificate. The real fault was elsewhere: the alert was noted as sent before it left, so one that could not leave was lost, and the next ones were silent for 30 minutes. Now it waits and leaves later (`agent/T122-webhook-not-lost`) | 25.12 | An image, then one alert seen by the receiver |
+| Isolation between bands | Add `option bridge_isolate '1'` next to `option isolate '1'` on the guest network of each band. `netifd` then isolates these two ports of `br-lan` and no other: guests of one band no longer reach those of the other, and both keep the cable. It does not hide the home network, that takes a VLAN | 25.12: `netifd` with two pretend radios, then the frames on a real Linux bridge | `/pro/`: the guest network in `i29pro` (`configureGuestSsid`). Then two phones |
+| Neighbours typed by hand, with steering on | They do not stay: `usteer` sends its own list every second, and `hostapd` empties the old one first | read | `/pro/`: say so while steering is on |
+| Rate limit: `cake` counts 285 kB, the interface 848 kB | No frame goes around `cake`: the driver has one transmit function, and DirectConnect comes after it. `cake` counts a group frame once. The driver then makes one copy per client, which the interface counts and `cake` does not limit. The direction fits; the amount was not reproduced | read | `iperf3 -R` under a limit |
+| Storm limit: counters at 0 | Normal: the rules count what they drop, above 10 Mb/s only | read | Nothing |
+| Firmware crash during the reload of 08:05 | `APP_FATAL` 2302 comes from a missing hidden master VAP: `0019` with `0020`, on the i29 since image `d3a1ee2`. No crash in the reloads of 18:47 | i29 | Nothing |
+| 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
+| Radio temperature | The firmware has it, the driver asked with the wrong message: `0025` (`agent/T109-chip-temperature`). `i29-thermal` then works as it is | sim | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
+| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | read | T108 |
+| An image of the CI that still holds the AX50's Wi-Fi firmware | Confirmed: neither the page nor `sysupgrade` refuses it, and nobody has written the refusal yet | read | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
+| Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
+
+Still without an answer: a country change with the radios on, channels 52 to 140, and where the missing 5 GHz devices of 18:52 went.
 
 ## Test on the i29
 
@@ -231,6 +254,8 @@ Afterwards: configuration files, names, channels, widths, power and bridge as be
 **Open.** 15 stations before and after on 2.4 GHz; on 5 GHz 7 before, 2 at the end and still 2 eight minutes later. 5 GHz is not deaf: about 281,000 packets received in five minutes. The missing devices did not all show up on 2.4 GHz, and where they went is not known. About ten minutes after the run the maintainer's phone was back on 5 GHz, so the band takes clients again.
 
 The script started to put everything back while the guard was still finishing its own rollback (7 s apart). The end state is right; the script now waits.
+
+**Image `6cdeea5` (PR 96, with this page), read on 2026-12-22 at 20:47 UTC, three minutes after its start, nothing changed: 0 failures.** `pro_ui_check.sh read` at `6c55b2f`; `i29pro` is the one of git, nothing over it in the overlay. The corrected values are right on the router: no received bytes, retries or failures for any of the 16 stations, in `i29pro`, `i29prod` and the metrics file; guard limits 110 and 115 °C, processor temperature only; DNS and firewall lists without quotes; 32 devices on both bands; "hardened"; no invented noise or load; automatic channel, 160 MHz audit, update check and client bridge off. Not proven: what a browser shows, and stability (three minutes).
 
 ### A. No interruption
 

@@ -1,0 +1,415 @@
+net: grx500-datapath: optionally share received frames between CPUs
+
+The hardware puts every received frame in one queue and interrupts one CPU. That CPU copies the frame, checks and groups
+it, before RPS can hand it over to another one: it is full while the others wait.
+
+Add the file "rx_spread": the CPUs that receive, in hexadecimal as in rps_cpus. 0 is the way of before, and the default.
+The interrupted CPU then only reads the descriptor and the headers, and puts the descriptor in a ring of the CPU chosen
+by the addresses and ports. That CPU has a NAPI instance of its own, started by an interrupt between CPUs as RPS does
+it, and does all the rest. The frames of a connection always take the same CPU, so they keep their order; frames without
+ports, fragments included, go by their MAC addresses. When the choice changes, reception pauses until the rings are
+empty: no frame is overtaken.
+
+As with short_path=2, each CPU then gives buffers back through its own port until the next start.
+
+512 frames may wait for each CPU; those beyond are dropped and counted. The skb gets the hash, so that neither RPS nor
+fq_codel computes one. With the same CPUs in rps_cpus, RPS takes another CPU than the one that receives, and a single
+connection gets the help of both. With rps_cpus at 0, one CPU does everything for its connections, which costs less in
+all.
+
+Reading "rx_spread" gives the CPUs, then what each has done, what waits for it and what it was too slow to take.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the real
+bridge, DSA and TCP frames on an emulated MIPS, with a model of the caches). Compiled for MIPS against 6.12.112.
+Not on the i29: neither the gain nor the behaviour of the real hardware is confirmed.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -19,6 +19,7 @@
+ #include <linux/iopoll.h>
+ #include <linux/ip.h>
+ #include <linux/ipv6.h>
++#include <linux/jhash.h>
+ #include <linux/ktime.h>
+ #include <linux/math64.h>
+ #include <linux/mm.h>
+@@ -32,8 +33,10 @@
+ #include <linux/phy.h>
+ #include <linux/platform_device.h>
+ #include <linux/prefetch.h>
++#include <linux/random.h>
+ #include <linux/rtnetlink.h>
+ #include <linux/slab.h>
++#include <linux/smp.h>
+ #include <linux/spinlock.h>
+ #include <linux/sysfs.h>
+ #include <linux/tcp.h>
+@@ -358,6 +361,10 @@ struct grx500_datapath {
+ 	atomic_t loans_made;
+ 	atomic_t loans_refused;		/* too many buffers were lent already */
+ 	u32 loans_sent;			/* frames sent in the buffer they came in. tx_lock */
++	struct grx500_rx_queue *rx_queues;	/* one per CPU, allocated by rx_spread */
++	u32 spread;			/* CPUs that share. Changes while napi is off */
++	u8 spread_cpu[BITS_PER_LONG];	/* which ones */
++	u32 spread_seed;		/* fq_codel uses the same hash: nobody may foresee it */
+ 	bool leaving;			/* the driver is being removed. rtnl */
+ 	struct notifier_block netdev_nb;	/* tells when a Wi-Fi interface comes up */
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+@@ -1906,6 +1913,9 @@ struct grx500_rx_desc {
+ 	u32 ptr;		/* a multiple of 8 */
+ 	u32 flags;		/* length, and what to add to ptr */
+ 	phys_addr_t frame;	/* the buffer that ptr lies in */
++	u32 hash;
++	u16 synced;		/* bytes from ptr on that a CPU may read already */
++	bool l4;		/* hash stands for a TCP or UDP connection */
+ };
+ 
+ /*
+@@ -2072,6 +2082,8 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
+ 			return GRX500_RX_USUAL;
+ 		grx500_rx_copy(skb, eth, size);
+ 	}
++	if (rx->l4)
++		skb_set_hash(skb, rx->hash, PKT_HASH_TYPE_L4);
+ 	grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
+ 
+ 	start = grx500_cost_start();
+@@ -2110,7 +2122,9 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 	struct sk_buff *skb;
+ 	u8 sppid;
+ 
+-	dma_sync_single_for_cpu(dp->dev, rx->ptr & ~7u, len + offset, DMA_BIDIRECTIONAL);
++	if (len + offset > rx->synced)
++		dma_sync_single_for_cpu(dp->dev, rx->ptr + rx->synced,
++					len + offset - rx->synced, DMA_BIDIRECTIONAL);
+ 	/* Pass the full frame (8-byte PMAC prefix + Ethernet frame) to the
+ 	 * DSA conduit; tag_grx500 strips the PMAC after eth_type_trans().
+ 	 * For DirectConnect WLAN exceptions (sppid 8/9 from DMA1-TX),
+@@ -2141,6 +2155,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 			goto give_back;
+ 		}
+ 		grx500_rx_copy(skb, data + GRX500_PMAC_SIZE, wlan_len);
++		if (rx->l4)
++			skb_set_hash(skb, rx->hash, PKT_HASH_TYPE_L4);
+ 		grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
+ 		start = grx500_cost_start();
+ 		skb->protocol = eth_type_trans(skb, wlan_ndev);
+@@ -2160,6 +2176,8 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 			goto give_back;
+ 		}
+ 		grx500_rx_copy(skb, data, len);
++		if (rx->l4)
++			skb_set_hash(skb, rx->hash, PKT_HASH_TYPE_L4);
+ 		grx500_cost_end(GRX500_COST_RX_COPY, start, 1);
+ 		start = grx500_cost_start();
+ 		skb->protocol = eth_type_trans(skb, dp->ndev);
+@@ -2194,6 +2212,123 @@ static void grx500_rx_deliver(struct list_head *passing)
+ 	grx500_cost_end(GRX500_COST_RX_STACK, start, 0);
+ }
+ 
++/*
++ * Received frames shared between CPUs (rx_spread). The hardware puts all of them in one queue
++ * and interrupts one CPU. That one then only reads the descriptor and the headers, and leaves
++ * the frame to the CPU of its connection, which does everything else. The frames of one
++ * connection always go to the same CPU: they must not overtake each other.
++ */
++#define GRX500_SPREAD_RING	512	/* frames that may wait for one CPU */
++/* What has to be read of a frame: up to the ports, behind a VLAN tag and all IP options */
++#define GRX500_SPREAD_PEEK	(GRX500_PMAC_SIZE + VLAN_ETH_HLEN + 60 + 4)
++
++struct grx500_rx_queue {
++	struct napi_struct napi;
++	struct grx500_datapath *dp;
++	call_single_data_t csd;		/* starts napi on its own CPU */
++	u32 head ____cacheline_aligned_in_smp;	/* written by grx500_poll() */
++	u32 dropped;
++	u32 tail ____cacheline_aligned_in_smp;	/* written by grx500_spread_poll() */
++	struct grx500_rx_desc ring[GRX500_SPREAD_RING];
++};
++
++/* The connection of a frame. Without ports, one value for each pair of MAC addresses. */
++static void grx500_rx_hash(struct grx500_datapath *dp, const u8 *eth, u32 size,
++			   struct grx500_rx_desc *rx)
++{
++	u32 len = 2 * ETH_ALEN, ports = 0;
++	const u8 *addresses = eth;
++	struct grx500_l4 l4;
++
++	rx->l4 = grx500_find_l4(eth, size, &l4);
++	if (rx->l4) {
++		bool v6 = l4.type >= 2;
++
++		addresses = eth + l4.ip_offset + (v6 ? offsetof(struct ipv6hdr, saddr) :
++						       offsetof(struct iphdr, saddr));
++		len = v6 ? 2 * sizeof(struct in6_addr) : 2 * sizeof(__be32);
++		ports = get_unaligned((u32 *)(eth + l4.offset));
++	}
++	rx->hash = jhash(addresses, len, ports ^ dp->spread_seed);
++}
++
++/* Leaves a frame to the CPU of its connection, one of @cpus, and notes it in @kick */
++static void grx500_spread(struct grx500_datapath *dp, struct grx500_rx_desc *rx, u32 cpus,
++			  unsigned long *kick)
++{
++	u32 len = rx->flags & 0xffff, offset = (rx->flags >> 23) & 7, cpu, head;
++	struct grx500_rx_queue *q;
++
++	rx->synced = offset + min_t(u32, len, GRX500_SPREAD_PEEK);
++	dma_sync_single_for_cpu(dp->dev, rx->ptr, rx->synced, DMA_BIDIRECTIONAL);
++	grx500_rx_hash(dp, phys_to_virt(rx->ptr + offset + GRX500_PMAC_SIZE),
++		       len - GRX500_PMAC_SIZE, rx);
++	/*
++	 * RPS chooses by the same hash. With the same CPUs in rps_cpus, it takes the one
++	 * before ours: reception and forwarding then share the work on a single connection.
++	 */
++	cpu = reciprocal_scale(rx->hash, cpus) + 1;
++	cpu = dp->spread_cpu[cpu < cpus ? cpu : 0];
++	q = &dp->rx_queues[cpu];
++	head = q->head;
++	/* Pairs with grx500_spread_poll(): it has finished with the entry */
++	if (head - smp_load_acquire(&q->tail) >= GRX500_SPREAD_RING) {
++		WRITE_ONCE(q->dropped, q->dropped + 1);
++		dma_sync_single_for_device(dp->dev, rx->ptr, rx->synced, DMA_BIDIRECTIONAL);
++		grx500_give_back(dp, rx->frame);
++		return;
++	}
++	q->ring[head % GRX500_SPREAD_RING] = *rx;
++	/* Pairs with grx500_spread_poll(): the entry is written */
++	smp_store_release(&q->head, head + 1);
++	__set_bit(cpu, kick);
++}
++
++static void grx500_spread_ipi(void *napi)
++{
++	__napi_schedule(napi);
++}
++
++/* Starts the CPUs that got frames */
++static void grx500_spread_kick(struct grx500_datapath *dp, unsigned long kick)
++{
++	unsigned int cpu;
++
++	for_each_set_bit(cpu, &kick, BITS_PER_LONG) {
++		struct grx500_rx_queue *q = &dp->rx_queues[cpu];
++
++		/* One that is still at work looks at its ring again before it ends */
++		if (!napi_schedule_prep(&q->napi))
++			continue;
++		if (cpu == smp_processor_id() || smp_call_function_single_async(cpu, &q->csd))
++			__napi_schedule(&q->napi);
++	}
++}
++
++/* The frames that grx500_poll() has left to this CPU */
++static int grx500_spread_poll(struct napi_struct *napi, int budget)
++{
++	struct grx500_rx_queue *q = container_of(napi, struct grx500_rx_queue, napi);
++	struct grx500_datapath *dp = q->dp;
++	/* Pairs with grx500_set_short_path(): the table of the loans is there */
++	unsigned int path = smp_load_acquire(&dp->short_path);
++	u32 poll_start = grx500_cost_start(), tail = q->tail;
++	/* Pairs with grx500_spread(): the entries are written */
++	int waiting = smp_load_acquire(&q->head) - tail, done;
++	LIST_HEAD(passing);
++
++	for (done = 0; done < min(waiting, budget); done++)
++		grx500_rx_frame(dp, napi, path, &q->ring[tail++ % GRX500_SPREAD_RING], &passing);
++	grx500_rx_deliver(&passing);
++	/* Pairs with grx500_spread() and grx500_set_spread(): these frames are done */
++	smp_store_release(&q->tail, tail);
++	if (done < budget)
++		napi_complete_done(napi, done);
++	/* grx500_poll() has counted the frames */
++	grx500_cost_end(GRX500_COST_POLL, poll_start, 0);
++	return done;
++}
++
+ static int grx500_poll(struct napi_struct *napi, int budget)
+ {
+ 	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
+@@ -2201,13 +2336,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
+ 	/* Pairs with grx500_set_short_path(): the table of the loans is there */
+ 	unsigned int path = smp_load_acquire(&dp->short_path);
+-	u32 poll_start = grx500_cost_start();
++	u32 poll_start = grx500_cost_start(), cpus = dp->spread;
++	unsigned long kick = 0;
+ 	LIST_HEAD(passing);
+ 	int done = 0;
+ 
+ 	while (done < budget &&
+ 	       ((__raw_readl(ls + GRX500_LS_PORT_STATUS) >> 7) & 0xf)) {
+-		struct grx500_rx_desc rx;
++		struct grx500_rx_desc rx = {};
+ 		u32 len, offset;
+ 		int pool;
+ 
+@@ -2231,8 +2367,12 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 				grx500_give_back(dp, rx.frame);
+ 			continue;
+ 		}
+-		grx500_rx_frame(dp, napi, path, &rx, &passing);
++		if (cpus)
++			grx500_spread(dp, &rx, cpus, &kick);
++		else
++			grx500_rx_frame(dp, napi, path, &rx, &passing);
+ 	}
++	grx500_spread_kick(dp, kick);
+ 	grx500_rx_deliver(&passing);
+ 	if (done && netif_queue_stopped(dp->ndev) && netif_running(dp->ndev))
+ 		netif_wake_queue(dp->ndev);
+@@ -3780,11 +3920,88 @@ static int grx500_set_short_path(struct grx500_datapath *dp, unsigned int level)
+ 	return 0;
+ }
+ 
++static int grx500_spread_alloc(struct grx500_datapath *dp)
++{
++	struct grx500_rx_queue *queues;
++	int cpu;
++
++	if (dp->rx_queues)
++		return 0;
++	queues = kvcalloc(nr_cpu_ids, sizeof(*queues), GFP_KERNEL);
++	if (!queues)
++		return -ENOMEM;
++	for (cpu = 0; cpu < nr_cpu_ids; cpu++) {
++		struct grx500_rx_queue *q = &queues[cpu];
++
++		q->dp = dp;
++		INIT_CSD(&q->csd, grx500_spread_ipi, &q->napi);
++		netif_napi_add(dp->ndev, &q->napi, grx500_spread_poll);
++		napi_enable(&q->napi);
++	}
++	dp->rx_queues = queues;
++	dp->spread_seed = get_random_u32();
++	return 0;
++}
++
++/* After grx500_set_spread(dp, 0) */
++static void grx500_spread_free(struct grx500_datapath *dp)
++{
++	int cpu;
++
++	if (!dp->rx_queues)
++		return;
++	for (cpu = 0; cpu < nr_cpu_ids; cpu++) {
++		napi_disable(&dp->rx_queues[cpu].napi);
++		netif_napi_del(&dp->rx_queues[cpu].napi);
++	}
++	kvfree(dp->rx_queues);
++	dp->rx_queues = NULL;
++}
++
++/*
++ * Each bit of @mask is a CPU. The reception pauses until the CPUs used before have finished
++ * all their frames: none can be overtaken by a newer one of its connection.
++ */
++static int grx500_set_spread(struct grx500_datapath *dp, unsigned long mask)
++{
++	unsigned int cpu, cpus = 0;
++	int ret;
++
++	ASSERT_RTNL();
++	if (mask) {
++		ret = grx500_spread_alloc(dp);
++		if (ret)
++			return ret;
++		WRITE_ONCE(dp->own_ports, true);
++	}
++	if (dp->started)
++		napi_disable(&dp->napi);
++	for (cpu = 0; dp->rx_queues && cpu < nr_cpu_ids; cpu++) {
++		struct grx500_rx_queue *q = &dp->rx_queues[cpu];
++
++		/* Pairs with grx500_spread_poll() */
++		while (smp_load_acquire(&q->tail) != q->head)
++			usleep_range(100, 200);
++	}
++	for_each_set_bit(cpu, &mask, BITS_PER_LONG)
++		dp->spread_cpu[cpus++] = cpu;
++	dp->spread = cpus;
++	if (!dp->started)
++		return 0;
++	napi_enable(&dp->napi);
++	/* The interrupt may have come when nobody could answer it */
++	local_bh_disable();
++	napi_schedule(&dp->napi);
++	local_bh_enable();
++	return 0;
++}
++
+ /* For good: no more loans, then wait for the last one. The stack may still hold some. */
+ static void grx500_loans_stop(struct grx500_datapath *dp)
+ {
+ 	rtnl_lock();
+-	dp->leaving = true;	/* short_path_store() refuses from now on */
++	dp->leaving = true;	/* the files refuse from now on */
++	grx500_set_spread(dp, 0);
+ 	grx500_set_short_path(dp, GRX500_PATH_USUAL);
+ 	rtnl_unlock();
+ 	synchronize_net();
+@@ -3823,10 +4040,56 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
+ }
+ static DEVICE_ATTR_RW(short_path);
+ 
++static ssize_t rx_spread_show(struct device *dev,
++			      struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	unsigned long mask = 0;
++	unsigned int i;
++	ssize_t len;
++
++	rtnl_lock();
++	for (i = 0; i < dp->spread; i++)
++		mask |= BIT(dp->spread_cpu[i]);
++	len = sysfs_emit(buf, "cpus=%lx\n", mask);
++	for (i = 0; dp->rx_queues && i < nr_cpu_ids; i++) {
++		const struct grx500_rx_queue *q = &dp->rx_queues[i];
++		u32 tail = READ_ONCE(q->tail);
++
++		len += sysfs_emit_at(buf, len, "cpu%u frames=%u waiting=%u dropped=%u\n",
++				     i, tail, READ_ONCE(q->head) - tail, READ_ONCE(q->dropped));
++	}
++	rtnl_unlock();
++	return len;
++}
++
++/* The CPUs in hexadecimal, as in rps_cpus. 0: the one that is interrupted does everything */
++static ssize_t rx_spread_store(struct device *dev, struct device_attribute *attr,
++			       const char *buf, size_t count)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	unsigned int cpu;
++	unsigned long mask;
++	int ret;
++
++	ret = kstrtoul(buf, 16, &mask);
++	if (ret)
++		return ret;
++	for_each_set_bit(cpu, &mask, BITS_PER_LONG)
++		if (cpu >= nr_cpu_ids || !cpu_online(cpu))
++			return -EINVAL;
++	rtnl_lock();
++	ret = dp == g_grx500_dp && !dp->leaving ? grx500_set_spread(dp, mask) : -ENODEV;
++	rtnl_unlock();
++	return ret ? ret : count;
++}
++static DEVICE_ATTR_RW(rx_spread);
++
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
+ 	&dev_attr_queues.attr,
+ 	&dev_attr_rx_csum.attr,
++	&dev_attr_rx_spread.attr,
+ 	&dev_attr_short_path.attr,
+ 	&dev_attr_wan_detour.attr,
+ 	NULL
+@@ -4534,6 +4797,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+ 	}
+ 	mutex_unlock(&dp->pae_lock);
+ 	grx500_pae_destroy(dp->pae);
++	grx500_spread_free(dp);
+ 	netif_napi_del(&dp->napi);
+ 	free_netdev(dp->ndev);
+ 	kvfree(dp->loans);

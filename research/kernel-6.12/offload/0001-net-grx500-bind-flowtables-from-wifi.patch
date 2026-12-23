@@ -1,0 +1,53 @@
+net: grx500: let a flowtable bind to the Wi-Fi interfaces
+
+wave600_ndo_setup_tc() passes TC_SETUP_FT to grx500_dcdp_setup_tc(), which read its argument as a rule
+(struct flow_cls_offload). nf_flow_table_offload_cmd() passes a struct flow_block_offload there: it asks to bind or
+unbind a flowtable, and the rules come later through the callback registered in the block. The "command" read was
+thus part of another field, the answer -EOPNOTSUPP, and a flowtable with "flags offload" could not hold a Wi-Fi
+interface.
+
+Do as the wired ports do: register grx500_ft_block_cb() in the block, with one reference per device.
+
+Same correction as NexeliaWRT's commit 26c5241, written again for this tree.
+
+This makes the binding possible, nothing more: flow_offloading_hw stays off in the images, and no hardware session
+with Wi-Fi has been measured.
+
+Tested: research/kernel-6.12/offload/test (QEMU, KASAN; fails without this patch), compiled for MIPS against
+6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -3266,24 +3266,20 @@ void grx500_dcdp_unbind_netdev(struct net_device *ndev)
+ }
+ EXPORT_SYMBOL_GPL(grx500_dcdp_unbind_netdev);
+ 
++/*
++ * TC_SETUP_FT hands over a struct flow_block_offload (bind or unbind of a
++ * flowtable), not a rule: the rules come later, through the callback that
++ * grx500_setup_tc() registers in the block. The radios share it with the wired
++ * ports, so that one flowtable holds one reference per device.
++ */
+ int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data)
+ {
+ 	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
+-	struct flow_cls_offload *f = type_data;
+ 
+-	if (!dp || type != TC_SETUP_FT || !f)
++	if (!dp || !type_data)
+ 		return -EOPNOTSUPP;
+ 
+-	switch (f->command) {
+-	case FLOW_CLS_REPLACE:
+-		return grx500_pae_cls_replace(dp, f);
+-	case FLOW_CLS_DESTROY:
+-		return grx500_pae_cls_destroy(dp, f);
+-	case FLOW_CLS_STATS:
+-		return 0;
+-	default:
+-		return -EOPNOTSUPP;
+-	}
++	return grx500_setup_tc(dp->ndev, type, type_data);
+ }
+ EXPORT_SYMBOL_GPL(grx500_dcdp_setup_tc);
+ 

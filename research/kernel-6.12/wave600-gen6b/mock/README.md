@@ -11,13 +11,19 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **Switch port after a firmware crash:** `grx500_dcdp_reset_port()` and the channel functions of `grx500/dma.c` are the real ones, on fake registers. The `port` command shows the state of the DMA1-TX channel: off after the crash is a violation. The first version of `0013` left it off, which cut every Wi-Fi client of the i29 on 2026-12-22; an empty stand-in for that function hid it here.
 
+**Reconfiguration during a firmware crash:** `answer_ms` makes the fake firmware slow to answer and `boot_ms` slow to restart, so that a crash can fall in the middle of an `iw` or hostapd command. After a crash it answers nothing until it has restarted, and a request that does not come from the recovery is then a violation. Without patch `0018` the recovery brings back the 5 GHz AP that is being stopped, the stop takes 5 s, and the next start adds the VAP twice and tunes a beaconing radio. The stand-in for `wave600_ipc.c` repeats its slots, abort and refusal; that file itself is compiled by the image build only.
+
+**A recovery that fails:** `fail_boot` makes the next restarts of the firmware fail, `fail_wmm` refuses the next `SET_WMM_PARAMETERS`, and the command `hang` makes the firmware silent without a word: two requests without an answer then start a recovery, as in `wave600_ipc.c`. Without patch `0026`, one restart that fails leaves every network off for good, and a network refused during the recovery is still announced as up.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
   firmware keeps track of VAPs and stations and counts every request the vendor driver would not send.
 - `scenario.py`: three SSIDs with the hostapd version of the OpenWrt port, WPA2 clients, traffic, forged
-  addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal.
-- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep and kmemleak.
+  addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal. It waits for what it
+  expects, not for a fixed time: a busy computer makes it slower, not wrong. A command that never ends is reported, with
+  the place where each task waits.
+- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak and the kernel's own warnings (`CONFIG_BUG`).
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
@@ -36,6 +42,8 @@ host rings. Pass `1:1` (gen6b:switch) at the end for one only.
 - **Until 2026-12-22 the test kernel had no KASAN**, although `kernel.config` asked for it: `tinyconfig` selects `SLUB_TINY`, which
   excludes KASAN. "No kernel complaint" in the earlier runs covers lockdep, list debugging and sleeping in atomic context only.
   `run.sh` now stops if KASAN is missing.
+- **`WARN_ON` is still silent:** `tinyconfig` also leaves `CONFIG_BUG` out, on a PC and in the CI. With `CONFIG_BUG=y` and
+  `CONFIG_DEBUG_BUGVERBOSE=y` the kernel gave one warning, corrected by `0024` ([audit](../../../../docs/AUDIT_RESULT_2026-12.md), A7).
 - **Crash:** runs [50628260012](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50628260012) (2026-12-20, before patches `0008` to `0014`) and
   [50911626282](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50911626282) stopped with "Segmentation fault". Repeated without KASAN:
   12 of 12 passed ([50913603462](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50913603462)), then 34 of 36

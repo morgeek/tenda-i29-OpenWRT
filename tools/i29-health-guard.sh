@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lightweight i29 Pro health guard (runs every 5 min via cron, zero flash writes).
-# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min).
+# Supports optional rate-limited webhook alerts via /etc/i29pro_webhook.url (max 1 per 30 min). One that cannot leave waits.
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ALERT=0
@@ -155,38 +155,60 @@ led_locate() {
 	led_refresh
 }
 
-send_alert() {
-	WH_FILE="/etc/i29pro_webhook.url"
-	TS_FILE="/tmp/i29_wh.ts"
-	[ -s "$WH_FILE" ] || return 0
-	WH_URL=$(head -n 1 "$WH_FILE" | tr -d '\r\n ')
+TS_FILE="/tmp/i29_wh.ts"	# when the last alert left
+WH_WAIT="/tmp/i29_wh.wait"	# alerts that could not leave: "22:41 text", one per line
+
+webhook_url() {
+	WH_URL=$(head -n 1 /etc/i29pro_webhook.url 2>/dev/null | tr -d '\r\n ')
 	case "$WH_URL" in
-		http://*|https://*) ;;
-		*) return 0 ;;
+		http://*|https://*) return 0 ;;
 	esac
-	NOW=$(date +%s 2>/dev/null || echo 0)
-	if [ -f "$TS_FILE" ]; then
-		PREV=$(cat "$TS_FILE" 2>/dev/null || echo 0)
+	return 1
+}
+
+# Gives $1 to the webhook and notes the time. Fails only when the text certainly did not leave: no connection (uclient-fetch
+# says "Failed to send request", also with -q), or a certificate refused (5), as long as the clock is not set. A server that
+# stays silent or answers something else than 200 or 204 (Teams: 202) may have it: sent again, it would come every 5 minutes.
+post_alert() {
+	case "$WH_URL" in
+		*ntfy.sh/*|*/ntfy/*)
+			_we=$(wget -qO /dev/null --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$1" "$WH_URL" 2>&1) ;;
+		*)
+			_we=$(wget -qO /dev/null --timeout=5 --header='Content-Type: application/json' --post-data="{\"content\":\"[i29-pro] $1\",\"text\":\"[i29-pro] $1\"}" "$WH_URL" 2>&1) ;;
+	esac
+	_wc=$?
+	case "$_wc:$_we" in
+		5:*|*"Failed to send request"*) return 1 ;;
+	esac
+	[ "$_wc" = 0 ] || logger -t i29-health "Webhook: the server did not answer 200 or 204 (wget: $_wc)"
+	date +%s > "$TS_FILE"
+}
+
+send_alert() {
+	webhook_url || return 0
+	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
+	if [ ! -s "$WH_WAIT" ]; then
+		PREV=$(cat "$TS_FILE" 2>/dev/null)
 		case "$PREV" in
 			''|*[!0-9]*) PREV=0 ;;
 		esac
-		if [ $((NOW - PREV)) -lt 1800 ] 2>/dev/null; then
-			return 0
-		fi
+		[ $(($(date +%s) - PREV)) -lt 1800 ] && return 0
+		post_alert "$MSG" && return 0
+		WH_TRIED=1
+		logger -t i29-health "Webhook: no connection, the alert waits and is tried again every 5 minutes"
 	fi
-	printf '%s\n' "$NOW" > "$TS_FILE"
-	MSG=$(printf '%s' "$1" | tr -d '"\\\r\n')
-	if command -v wget >/dev/null 2>&1; then
-		case "$WH_URL" in
-			*ntfy.sh/*|*/ntfy/*)
-				wget -qO- --timeout=5 --header='Title: Tenda i29 Pro Alert' --header='Priority: high' --post-data="$MSG" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-			*)
-				PAYLOAD="{\"content\":\"[i29-pro] ${MSG}\",\"text\":\"[i29-pro] ${MSG}\"}"
-				wget -qO- --timeout=5 --header='Content-Type: application/json' --post-data="$PAYLOAD" "$WH_URL" >/dev/null 2>&1 || true
-				;;
-		esac
-	fi
+	# The first five, each text once
+	grep -qF " $MSG" "$WH_WAIT" 2>/dev/null || [ "$(cat "$WH_WAIT" 2>/dev/null | wc -l)" -ge 5 ] ||
+		echo "$(date +%H:%M) $MSG" >> "$WH_WAIT"
+}
+
+# At the end of every full run: the alerts that waited leave together, as one message
+send_waiting() {
+	[ -s "$WH_WAIT" ] && [ -z "${WH_TRIED:-}" ] || return 0
+	webhook_url || { rm -f "$WH_WAIT"; return 0; }	# removed in /pro/ meanwhile
+	post_alert "Late: $(awk 'NR > 1 { printf "; " } { printf "%s", $0 }' "$WH_WAIT")" || return 0
+	rm -f "$WH_WAIT"
+	logger -t i29-health "Webhook: the alerts that waited have left"
 }
 
 # Uplink watchdog of /pro/ (6.12, /etc/i29pro_uplink.conf), from the same cron line as the LED check: pings the one
@@ -409,13 +431,16 @@ if [ "$OWRT" = "0" ] && command -v iw >/dev/null 2>&1; then
 	esac
 fi
 
-# 4-ter. Stock: each enabled Wi-Fi band keeps its hostapd and its radio interface up. Detect and warn only, never
-# restart anything: Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
-# second restarter could fight them. Warned after two runs in a row (about 10 min), so that a restart by Tenda is not
-# reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add it to the health alerts, so
-# Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+# 4-ter. Each enabled Wi-Fi band keeps its hostapd and its networks up. Detect and warn only, never restart anything: on
+# the stock system Tenda's own check_hostapd.sh (cron, every minute) and check_hostapd_memory.sh restart hostapd, and a
+# second restarter could fight them; on 6.12 the driver starts its firmware again. Warned after two runs in a row (about
+# 10 min), so that a restart is not reported. /tmp/i29_wifi.alert holds the message while it lasts: i29prod and /pro/ add
+# it to the health alerts, so Home Assistant sees it through MQTT ("Health problem"). RAM only, no flash write.
+WIFI_MSG=""
+WIFI_JUDGED=0
+WIFI_RUNS=2
 if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wlan2 ]; }; then
-	WIFI_MSG=""
+	WIFI_JUDGED=1
 	WIFI_WANT=0
 	for _b in "2.4:radio0:wlan0" "5:radio1:wlan2"; do
 		_ghz=${_b%%:*}; _r=${_b#*:}; _rad=${_r%%:*}; _if=${_r#*:}
@@ -430,10 +455,41 @@ if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wla
 		grep -qs hostapd "/proc/$_pid/cmdline" && WIFI_HAVE=$((WIFI_HAVE + 1))
 	done
 	[ "$WIFI_HAVE" -lt "$WIFI_WANT" ] && WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }hostapd $WIFI_HAVE/$WIFI_WANT"
+fi
+# 6.12: netifd knows which networks should be there, hostapd and the interface say whether each one is on the air. Not
+# judged: a band or a network switched off in the settings, a band stopped by hand ("wifi down"), and everything when netifd
+# does not answer. A band that listens for radar before it may transmit gets four runs: that takes up to 10 min.
+if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter >/dev/null 2>&1; then
+	WIFI_ST=$(ubus -t 10 call network.wireless status 2>/dev/null)
+	for _rad in radio0 radio1; do
+		_up=""; _auto=""; _off=""; _band=""; _nets=""; _bad=""; _good=0
+		eval "$(printf '%s' "$WIFI_ST" | jsonfilter -e "_up=@.$_rad.up" -e "_auto=@.$_rad.autostart" -e "_off=@.$_rad.disabled" \
+			-e "_band=@.$_rad.config.band" -e "_nets=@.$_rad.interfaces[@.config.mode=\"ap\"].section" 2>/dev/null)"
+		[ -n "$_up" ] || continue
+		WIFI_JUDGED=1
+		[ "$_auto" != "0" ] && [ "$_off" != "1" ] && [ -n "$_nets" ] || continue
+		case "$_band" in 2g) _ghz="2.4 GHz" ;; 5g) _ghz="5 GHz" ;; *) _ghz=$_rad ;; esac
+		for _net in $_nets; do
+			_if=$(printf '%s' "$WIFI_ST" | jsonfilter -e "@.$_rad.interfaces[@.section=\"$_net\"].ifname" 2>/dev/null)
+			_say=$(ubus -t 5 call "hostapd.$_if" get_status 2>/dev/null | jsonfilter -e '@.status' 2>/dev/null)
+			[ "$_say" = "DFS" ] && WIFI_RUNS=4
+			if [ "$_up" = "1" ] && [ "$_say" = "ENABLED" ] && [ "$(cat "/sys/class/net/$_if/operstate" 2>/dev/null)" = "up" ]; then
+				_good=$((_good + 1))
+			else
+				_bad="${_bad:+$_bad }${_if:-$_net}"
+			fi
+		done
+		[ -z "$_bad" ] && continue
+		if [ "$_good" = "0" ]; then _bad="$_ghz down"; else _bad="$_ghz without $_bad"; fi
+		WIFI_MSG="${WIFI_MSG:+$WIFI_MSG, }$_bad"
+	done
+	[ -z "$WIFI_MSG" ] || pidof hostapd >/dev/null 2>&1 || WIFI_MSG="hostapd stopped, $WIFI_MSG"
+fi
+if [ "$WIFI_JUDGED" = "1" ]; then
 	_fails=$(cat /tmp/i29_wifi.fails 2>/dev/null); case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
 	if [ -n "$WIFI_MSG" ]; then
 		_fails=$((_fails + 1)); echo "$_fails" > /tmp/i29_wifi.fails
-		if [ "$_fails" -ge 2 ]; then
+		if [ "$_fails" -ge "$WIFI_RUNS" ]; then
 			WIFI_MSG=$(printf 'Wi-Fi: %s' "$WIFI_MSG" | cut -c1-60)
 			if [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" != "$WIFI_MSG" ]; then
 				logger -t i29-health "WARNING: $WIFI_MSG"
@@ -444,7 +500,7 @@ if [ "$OWRT" = "0" ] && { [ -d /sys/class/net/wlan0 ] || [ -d /sys/class/net/wla
 		fi
 	else
 		if [ -s /tmp/i29_wifi.alert ]; then
-			logger -t i29-health "Wi-Fi back: both bands up after: $(cat /tmp/i29_wifi.alert)"
+			logger -t i29-health "Wi-Fi back: every enabled band is up after: $(cat /tmp/i29_wifi.alert)"
 		fi
 		rm -f /tmp/i29_wifi.fails /tmp/i29_wifi.alert
 	fi
@@ -600,4 +656,5 @@ if pidof i29prod >/dev/null 2>&1 && command -v ubus >/dev/null 2>&1 && command -
 	printf '%s\n' "$CUR_SUM" > "$NDR_CNT_FILE"
 fi
 
+send_waiting
 exit 0
