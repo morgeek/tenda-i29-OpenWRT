@@ -39,6 +39,8 @@ where the board has answered them.
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
+Patches that need each other (`0019` with `0020`, `0018` with `0026`) cannot be separated by mistake: [`check_pairs.sh`](check_pairs.sh), called by `../port/apply.sh`, stops the build. A patch that renames the mark it looks for must correct it.
+
 ## Open defects (state checked 2026-12-22)
 
 - **Broadcast and multicast to Wi-Fi clients: works on the board with `0012`** (image `c234dd0`, 2026-12-22): ARP on both bands and mDNS through LAN1; IPv6 ND and the A/B proof with its first version ([§24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)). To check: SSDP, a printed page, DHCP renewal. A multicast stream above `dc_mcast_rate` (IPTV) depends on the group path (`0010`), which did not deliver ARP on the board; why is not known. Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
