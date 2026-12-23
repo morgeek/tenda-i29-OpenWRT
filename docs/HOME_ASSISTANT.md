@@ -4,6 +4,8 @@
 
 > **Addresses in `https://` only** (6.12 images from 2026-12-23): a request to `http://` is sent to `https://`, which most tools do not follow with the
 > token. The router makes its own certificate, hence `insecure_skip_verify` and `verify_ssl: false` below.
+> To go back to HTTP, with the password and the token in clear on the network: the box *Force HTTPS Redirect* of `/pro/` (*Admin & Security*), or over SSH
+> `uci set uhttpd.main.redirect_https=0; uci commit uhttpd; /etc/init.d/uhttpd restart`. An update that keeps the settings does not switch it on again.
 
 ## 1. Prometheus + Grafana
 
