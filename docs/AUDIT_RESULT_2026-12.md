@@ -78,7 +78,7 @@ The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH
 **A9. Group frames and the queue of 32 do not go together.** *(read; the effect is deduced)*
 A group frame (ARP, mDNS…) is copied once per client, always from the start of the table (`wave600_dma.c:1204`). All the copies enter one queue, which both bands share and which holds 32 frames; above that the chip
 drops them, and no Linux counter shows it. With 20 clients, two group frames in a row are enough, and **the same devices lose each time**: those that joined last.
-- *Reproduce:* on the i29, with nothing to install: the [reading of the losses](https://github.com/morgeek/tenda-i29-OpenWRT/blob/agent/T101-follow-the-bridge/docs/HARDWARE_MAX_6.12.md#output-queues-32-buffers) (S1) while a PC sends 50 mDNS questions in a row.
+- *Reproduce:* on the i29, with nothing to install: the [reading of the losses](HARDWARE_MAX_6.12.md#output-queues-32-buffers) (S1) while a PC sends 50 mDNS questions in a row.
 - *Fix:* more room in queue 36 (`echo "36 256" > queues`, patch `0007` of T96), then start each copy where the last one stopped. **Needed before more than 32 clients (W8).**
 
 **A10. The kernel is ten versions behind.** *(read)* 6.12.112 against 6.12.122 in OpenWrt 25.12.7. `port/apply.sh:25` refuses any other version, for a good reason (K7: the interrupt controller), but no task plans the change.

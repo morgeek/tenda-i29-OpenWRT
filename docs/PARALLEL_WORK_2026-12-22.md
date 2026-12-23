@@ -57,3 +57,37 @@ Their content is in the base, in a newer branch, or abandoned. T71, T95, T96, T9
 | `agent/hardware-use-6.12` | `76621d3` |
 | `agent/T67-diag` | `310656d` |
 | `backport/main-4.9-fixes` | `b808deb` |
+
+## Branches to delete on 2026-12-23
+
+Every commit of these branches is in the history of `fix/audit-p0` (PR 103), so nothing is lost. To get one back: `git branch <name> <commit>`.
+
+| Branch | Last commit |
+|---|---|
+| `agent/T101-follow-the-bridge` | `99cff5e` |
+| `agent/T103-web-server-hole` | `7dd58f6` |
+| `agent/T104-unmarked-frames` | `96e98e9` |
+| `agent/T105-upgrade-keeps-choices` | `11ada66` |
+| `agent/T107-line-steering` | `f0c947d` |
+| `agent/T108-wifi-stats-draft` | `09971d5` |
+| `agent/T109-chip-temperature` | `4ee323b` |
+| `agent/T110-full-audit` | `f52f416` |
+| `agent/T110-trial-merge-2026-12-22` | `1775660` |
+| `agent/T111-wifi-local-download` | `a1ce832` |
+| `agent/T112-recovery-tries-again` | `f6fac5f` |
+| `agent/T113-wifi-band-alert` | `5c50f11` |
+| `agent/T114-heat-guard-never-waits` | `7138e3a` |
+| `agent/T115-line-quality` | `4bcbbd8` |
+| `agent/T116-lan0-drops-reading` | `7d4b110` |
+| `agent/T116-main-proposal` | `48c0b4f` |
+| `agent/T119-note-new-base` | `b201832` |
+| `agent/T120-main-is-6.12` | `d733753` |
+| `agent/T121-scan-check` | `3ce18b1` |
+| `agent/T122-webhook-not-lost` | `f81af9a` |
+| `agent/T123-received-bytes` | `8209783` |
+| `agent/T124-next-base` | `409e705` |
+| `agent/T129-main-6.12` | `9813771` |
+| `agent/T66-wave600-interferer-param` | `9cb5035` |
+| `agent/T69-pro-ui-followup` | `8eb7471` |
+| `agent/T83-nas-real-ssh` | `2a1d780` |
+| `agent/T87-recovery-vs-reload` | `323ccee` |
