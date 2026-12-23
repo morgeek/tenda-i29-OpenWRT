@@ -389,6 +389,7 @@ do
 	local saved = { fs_stub.readfile, fs_stub.stat, fs_stub.remove, io.popen, io.open, os.rename, os.execute }
 	local UP, AP = "/tmp/i29_fw_upload.bin", "/tmp/i29_fw_apply.bin"
 	local board, files, test_rc, ran, uci_type = "tenda,i29-guard", {}, 0, {}, {}
+	local test_msg, test_cmd = "Image check failed.", nil
 	local SHA_A, SHA_B = string.rep("a", 64), string.rep("b", 64)
 	fs_stub.readfile = function(p) if p == "/tmp/sysinfo/board_name" then return board .. "\n" end return nil end
 	fs_stub.stat = function(p) local f = files[p] return f and { type = "reg", size = f.size } or nil end
@@ -399,10 +400,10 @@ do
 	io.popen = function(cmd)
 		local out = ""
 		local sp = cmd:match("sha256sum (%S+)")
-		local tp = cmd:match("sysupgrade %-T (%S+)")
+		local tp = cmd:match("sysupgrade [-n ]*%-T (%S+)")
 		local sec = cmd:match("uci %-q get firewall%.([%w_]+)")
 		if sp then out = files[sp] and (files[sp].sha .. "  " .. sp .. "\n") or ""
-		elseif tp then out = "Image check failed.\n" .. "i29rc=" .. test_rc .. "\n"
+		elseif tp then test_cmd = cmd out = test_msg .. "\n" .. "i29rc=" .. test_rc .. "\n"
 		elseif sec then out = uci_type[sec] and (uci_type[sec] .. "\n") or ""
 		elseif cmd:find("uci -q delete", 1, true) then ran[#ran + 1] = cmd end
 		return { read = function() return out end, close = function() end }
@@ -432,6 +433,20 @@ do
 	assert(r.ok == true and files[UP] == nil and files[AP] ~= nil, "the checked image was not set aside")
 	assert(flashed():find("sysupgrade " .. AP, 1, true), "sysupgrade did not get the image set aside: " .. tostring(flashed()))
 	assert(not flashed():find("-n", 1, true), "settings dropped without being asked")
+	assert(not test_cmd:find("-n", 1, true), "checked as if the settings were dropped")
+
+	-- An image without the i29's Wi-Fi firmware (U6): platform.sh refuses it, the page gets a reason that it can translate
+	ran, files[UP], test_rc = {}, { size = 8 * 1048576, sha = SHA_A }, 1
+	assert(check({}).reason == nil, "another refusal was called a lack of Wi-Fi firmware")
+	test_msg = "i29: no Wi-Fi firmware in this image, nor in the settings that are kept"
+	r = check({})
+	assert(r.ok == false and r.reason == "no_wifi", "no reason for an image without Wi-Fi firmware")
+	r = apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A, keep_config = false })
+	assert(r.ok == false and r.reason == "no_wifi" and not flashed(), "an image without Wi-Fi firmware was flashed")
+	assert(test_cmd:find("sysupgrade -n -T ", 1, true), "Wi-Fi files kept with the settings counted, but the settings are dropped")
+	files[UP], test_rc = { size = 8 * 1048576, sha = SHA_A }, 0
+	assert(apply({ confirm = "FLASH_FIRMWARE", sha256 = SHA_A, keep_config = false }).ok and flashed():find("sysupgrade -n ", 1, true),
+		"settings not dropped when asked")
 
 	local pf = mod.methods.managePortForward.call
 	uci_type = { cfg02dc81 = "zone", defaults = "defaults", i29pf_8080_tcp = "redirect" }

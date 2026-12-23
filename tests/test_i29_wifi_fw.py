@@ -163,7 +163,11 @@ with tempfile.TemporaryDirectory() as d:
     check(new[root:root + 4] == b"hsqs" and struct.unpack("<I", new[root + 12:root + 16])[0] == 262144, "same block size")
     main = make_image.main_part(new)
     check(main[-0x10000:-0x10000 + 4] == b"\xde\xad\xc0\xde", "make_image.py accepts it, end marker in place")
-    check(fw.split_metadata(new)[1] == fw.split_metadata(sysupgrade("tenda,i29-guard"))[1], "sysupgrade metadata kept, checksum right")
+    meta, was = (json.loads(fw.split_metadata(x)[1][8:]) for x in (new, sysupgrade("tenda,i29-guard")))
+    check(meta.pop("i29_wifi_firmware", None) and meta == was, "sysupgrade metadata kept, checksum right, and the mark that the i29 looks for")
+    with open(os.path.join(REPO, "research", "kernel-6.12", "antibrick", "main", "platform.sh"), encoding="utf-8") as fh:
+        listed = re.search(r'I29_WIFI_FILES="([^"]*)"', fh.read())[1].split()
+    check(sorted(n + ".bin" for n in listed) == sorted(names), "platform.sh looks for the same nine files")
     if len(sys.argv) > 1:
         put(sys.argv[1], new)
 

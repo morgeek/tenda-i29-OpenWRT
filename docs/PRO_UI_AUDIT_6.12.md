@@ -127,7 +127,7 @@ Several of these points, and of the results below, have [an answer since](#answe
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
 - **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.
-- **Firmware check.** The page accepts a CI image as it is, without the i29's Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
+- **Firmware check.** The page accepts a CI image as it is, without the i29's Wi-Fi firmware: it boots, without Wi-Fi. Refused from the image that has T138 on. Prepare images with `tools/i29_prepare_install.py`.
 
 ### Answers found since (2026-12-23)
 
@@ -137,7 +137,7 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 |---|---|---|---|
 | Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027` (`agent/T123-received-bytes`) counts both. Retries and failures stay at 0 until T108 | sim: fails without the patch, passes with it | An image. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
 | Webhook | `wget` can POST, over http and https, and checks the certificate. The real fault was elsewhere: the alert was noted as sent before it left, so one that could not leave was lost, and the next ones were silent for 30 minutes. Now it waits and leaves later (`agent/T122-webhook-not-lost`) | 25.12 | An image, then one alert seen by the receiver |
-| Isolation between bands | Add `option bridge_isolate '1'` next to `option isolate '1'` on the guest network of each band. `netifd` then isolates these two ports of `br-lan` and no other: guests of one band no longer reach those of the other, and both keep the cable. It does not hide the home network, that takes a VLAN | 25.12: `netifd` with two pretend radios, then the frames on a real Linux bridge | `/pro/`: the guest network in `i29pro` (`configureGuestSsid`). Then two phones |
+| Isolation between bands | Add `option bridge_isolate '1'` next to `option isolate '1'` on the guest network of each band. `netifd` then isolates these two ports of `br-lan` and no other: guests of one band no longer reach those of the other, and both keep the cable. It does not hide the home network, that takes a VLAN | 25.12: `netifd` with two pretend radios, then the frames on a real Linux bridge | Written in `/pro/` (T138). Then two phones |
 | Neighbours typed by hand, with steering on | They do not stay: `usteer` sends its own list every second, and `hostapd` empties the old one first | read | `/pro/`: say so while steering is on |
 | Rate limit: `cake` counts 285 kB, the interface 848 kB | No frame goes around `cake`: the driver has one transmit function, and DirectConnect comes after it. `cake` counts a group frame once. The driver then makes one copy per client, which the interface counts and `cake` does not limit. The direction fits; the amount was not reproduced | read | `iperf3 -R` under a limit |
 | Storm limit: counters at 0 | Normal: the rules count what they drop, above 10 Mb/s only | read | Nothing |
@@ -145,7 +145,7 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 | 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
 | Radio temperature | The firmware has it, the driver asked with the wrong message: `0025` (`agent/T109-chip-temperature`). `i29-thermal` then works as it is | sim | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
 | Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | read | T108 |
-| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed: neither the page nor `sysupgrade` refuses it, and nobody has written the refusal yet | read | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
+| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it with T138, and the page says how to complete the image | 25.12, virtual machine | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
 | Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
 
 Still without an answer: a country change with the radios on, channels 52 to 140, and where the missing 5 GHz devices of 18:52 went.

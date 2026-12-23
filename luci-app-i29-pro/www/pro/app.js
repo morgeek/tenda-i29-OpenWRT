@@ -5057,8 +5057,9 @@
       });
     });
   }
+  function fwError(r) { return r.reason === 'no_wifi' ? t('fw_no_wifi') : (r.error || t('failed')); }
   function fwResultText(r) {
-    var l = [t(r.ok ? 'fw_res_ok' : 'fw_res_bad') + (r.error ? ' ' + r.error : '')];
+    var l = [t(r.ok ? 'fw_res_ok' : 'fw_res_bad') + (r.error ? ' ' + fwError(r) : '')];
     if (r.size) l.push(t('fw_res_size', { mb: (r.size / 1048576).toFixed(1) }));
     if (r.board) l.push(t('fw_res_board', { b: r.board }));
     if (r.sha256) l.push('SHA-256: ' + r.sha256);
@@ -5086,7 +5087,7 @@
       callApi('checkFirmwareImage', { path: '/tmp/i29_fw_upload.bin' }).then(function (r) {
         state.fwSha = (r && r.ok && r.sha256) ? r.sha256 : null;   // the image flashed must be the one checked
         if ($('fw-check-out')) $('fw-check-out').textContent = fwResultText(r);
-        toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+        toast(r.ok ? t('ok') : fwError(r), !r.ok);
       });
     });
   }
@@ -5097,7 +5098,7 @@
         if (!yes) return;
         callApi('applyFirmwareUpgrade', { path: '/tmp/i29_fw_upload.bin', keep_config: $('fw-keep-cfg').checked, confirm: 'FLASH_FIRMWARE', sha256: state.fwSha }).then(function (r) {
           state.fwSha = null;
-          toast(r.ok ? t('ok') : (r.error || t('failed')), !r.ok);
+          toast(r.ok ? t('ok') : fwError(r), !r.ok);
         });
       });
     });

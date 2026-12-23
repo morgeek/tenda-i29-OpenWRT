@@ -11,7 +11,8 @@
     ram612    the system of the image for tests from RAM (ram-squashfs.bin: its sysupgrade twin; malta-ram.elf: BOARD=tenda,i29)
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
     round612  old612.bin (the image on the i29) with an owner's settings -> new612.bin -> back to old612.bin, each time with the
-              sysupgrade of the image that runs. In the flash of the step before
+              sysupgrade of the image that runs. In the flash of the step before. No Wi-Fi firmware in these images: the
+              refusal of the new one is checked, then the two ways through it, -F and an archive with the files
 
 DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
 full.img (make_image.py), malta-tenda.elf, malta-main.elf (BOARD=tenda,i29-guard), rescue-root.cpio. It receives the flash after each step: STEP.flash. By hand only: it
@@ -19,12 +20,14 @@ needs the owner's factory file. See i29_vm.py for what is real in this machine. 
 """
 import argparse
 import hashlib
+import io
 import os
 import random
 import re
 import shutil
 import struct
 import sys
+import tarfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -356,7 +359,16 @@ def main612(d):
 def round612(d):
     """The way of a trial on the i29, and the way back: what the owner has set must be there after each one."""
     print("=== from the image on the i29 to the new one, and back")
-    disk, password, wifi = os.path.join(d, "round612.flash"), "Rehearsal-2", os.urandom(1500000)
+    disk, password, wifi = os.path.join(d, "round612.flash"), "Rehearsal-2", io.BytesIO()
+    with open(os.path.join(REPO, "research", "kernel-6.12", "wave600-gen6b", "firmware-i29.sha256"), encoding="utf-8") as fh:
+        names = ["lib/firmware/" + line.split()[1] for line in fh if re.match(r"[0-9a-f]{64}  ", line)]
+    need(len(names) == 9, "nine names of Wi-Fi files")
+    with tarfile.open(fileobj=wifi, mode="w") as tar:               # the real names, random contents: 1.5 MB
+        for n in names:
+            info = tarfile.TarInfo(n)
+            info.size = 166000
+            tar.addfile(info, io.BytesIO(os.urandom(info.size)))
+    wifi, refusal = wifi.getvalue(), "no Wi-Fi firmware in this image"
     images = {}
     for name in ("old612", "new612"):
         with open(os.path.join(d, name + ".bin"), "rb") as fh:
@@ -380,7 +392,7 @@ def round612(d):
         rc, out = m.ssh("uci get system.@system[0].hostname; uci get wireless.radio0.txpower; cat /etc/i29-choice; md5sum -c /etc/i29-round.md5; i29-cfgbackup status; ls /overlay/upper/lib/firmware 2>&1; df -k /overlay | tail -n 1")
         print("        " + out.replace("\n", "\n        "))
         check(out.startswith("i29-round\n17\nkeep-me\n") and "uhttpd.crt: OK" in out and "uhttpd.key: OK" in out, what + ": name, Wi-Fi power, own file and certificate kept", out)
-        check(("i29-round.bin: OK" in out) == files, what + ": the owner's Wi-Fi files are %s" % ("kept" if files else "gone, as the procedure says: a plain sysupgrade does not keep them"), out)
+        check(len(re.findall(r"^/lib/firmware/\S+: OK", out, re.M)) == (9 if files else 0), what + ": the owner's Wi-Fi files are %s" % ("kept" if files else "gone, as the procedure says: a plain sysupgrade does not keep them"), out)
         end = time.time() + 120
         while time.time() < end and get("/pro/")[1] != 200:
             time.sleep(5)
@@ -388,9 +400,15 @@ def round612(d):
         rc, out = m.ssh("i=0; while ! i29-state status | grep -q ' 0 attempt' && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; i29-state status")
         check("main system, 0 attempt" in out, what + ": this start is confirmed to the guard", out)
 
-    def upgrade(name, what, options):
+    def upgrade(name, what, options, strict):
+        """strict: the system that runs is the new one, which must refuse an image without Wi-Fi firmware. The one of before may."""
         rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images[name], seconds=300)
-        need("rc=0" in out, what + ": the running system accepts the image", out)
+        if strict or "rc=0" not in out:
+            need("rc=1" in out and refusal in out, what + ": refused as it is, the i29 would have no Wi-Fi", out)
+            if "-f " not in options:
+                options += " -F"
+        rc, out = m.ssh("sysupgrade -T %s /tmp/i.bin; echo rc=$?" % options, seconds=300)
+        need("rc=0" in out, what + ": the running system accepts the image with %s" % options, out)
         m.ssh("(sleep 1; sysupgrade %s /tmp/i.bin) >/dev/null 2>&1 </dev/null &" % options)
         need(m.gone(400), what + ": written, then a restart", m.text())
         m.stop()
@@ -403,16 +421,16 @@ def round612(d):
         rc, out = m.ssh("mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf '%s\\n%s\\n' | passwd root; "
                         "uci set system.@system[0].hostname=i29-round; uci set wireless.radio0.txpower=17; uci commit; echo keep-me > /etc/i29-choice; "
                         "i=0; while [ ! -s /etc/uhttpd.crt ] && [ $i -lt 60 ]; do sleep 2; i=$((i + 1)); done; sleep 5" % (m.pub.strip(), password, password))
-        rc, out = m.ssh("cat > /lib/firmware/i29-round.bin; md5sum /lib/firmware/i29-round.bin /etc/uhttpd.crt /etc/uhttpd.key > /etc/i29-round.md5; "
+        rc, out = m.ssh("tar -xf - -C /; md5sum $(ls /lib/firmware/*gen6b*.bin /lib/firmware/PSD.bin) /etc/uhttpd.crt /etc/uhttpd.key > /etc/i29-round.md5; "
                         "printf '/etc/i29-choice\\n/etc/i29-round.md5\\n' >> /etc/sysupgrade.conf; sync; cat /etc/i29-round.md5", data=wifi)
-        check(out.count("/") >= 7, "an owner's settings: password, key, name, Wi-Fi power, own file, 1.5 MB of Wi-Fi files", out)
-        upgrade("new612", "to the new image", "-v")
+        check(out.count("/lib/firmware/") == 9 and "uhttpd.key" in out, "an owner's settings: password, key, name, Wi-Fi power, own file, 1.5 MB of Wi-Fi files", out)
+        upgrade("new612", "to the new image", "-v", False)
         start("the new image")
         kept("the new image", False)
-        m.ssh("cat > /lib/firmware/i29-round.bin; sync", data=wifi)
-        rc, out = m.ssh("tar -czf /tmp/keep.tgz $(sysupgrade -l) /lib/firmware/*; echo rc=$?; tar -tzf /tmp/keep.tgz | grep -c i29-round.bin")
-        need("rc=0\n1" in out, "the archive of the way back: settings and Wi-Fi files", out)
-        upgrade("old612", "the way back", "-f /tmp/keep.tgz")
+        m.ssh("tar -xf - -C /; sync", data=wifi)
+        rc, out = m.ssh("tar -czf /tmp/keep.tgz $(sysupgrade -l) /lib/firmware/*; echo rc=$?; tar -tzf /tmp/keep.tgz | grep -c -E 'gen6b.*bin|PSD.bin'")
+        need("rc=0\n9" in out, "the archive of the way back: settings and Wi-Fi files", out)
+        upgrade("old612", "the way back", "-f /tmp/keep.tgz", True)
         start("the image of before")
         kept("the image of before", True)
     finally:
