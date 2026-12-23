@@ -911,3 +911,39 @@ A Linux server on the lan0 side, the Mac on lan1, a Python program that follows 
 
 **Output queues** (file `queues`, patch `0007`): nothing dropped in the queues of lan0, lan1 and the Wi-Fi during these runs, with the limit of 32. More buffers would not help the cables. TCP still sent 870 to 2,634 segments again per run from LAN0 to LAN1: they are not lost in these queues.
 The load of each CPU was not recorded in these runs (fault in the measuring script).
+
+## 34. The switches of the packet path on the i29: `short_path` 3 doubles the speed of the cables (image `5c81b79`, 2026-12-23, 11:20 to 13:30 local)
+
+First runs on the real chip, in memory only, one setting at a time, with the maintainer's agreement and after a second reading of the code for the caches. A Linux server on the lan0 side, the Mac on lan1, runs of 10 s (15 s for levels 0 and 1). The masks stay at `2`, `c`, `c`. Everything is back at 0 since.
+
+| Setting | LAN0 to LAN1, 1 / 4 connections | LAN1 to LAN0, 1 / 4 | Load of the CPUs, 1 connection from LAN0 |
+|---|---|---|---|
+| All off | 417 / 405 Mb/s | 400 / 393 | 94, 66, 13, 95 % |
+| `short_path` 1 | 398 / 394 | 381 / 393 | 80, 3, 10, 98 % |
+| `short_path` 2 | 354 / 367 | 358 / 337 | 37, 5, 98, 3 % |
+| **`short_path` 3** | **729 / 719** | **885 / 898** | 57, 3, 98, 6 % |
+| `rx_spread` 2 | 316 / 305 | 314 / 300 | 18, 98, 8, 55 % |
+| `rx_spread` e | 335 / 350 | 297 / 348 | 19, 57, 80, 95 % |
+| `short_path` 3 and `rx_spread` 2 | 725 / 726 | 886 / 912 | 18, 36, 98, 6 % |
+
+- **Only level 3 pays.** The hardware sends a buffer that it has filled itself, and takes it back: `resent` reached 8.8 million frames, `lent` came back to 0 and `free_standard` to 9,195-9,207, as before.
+- Levels 1 and 2 free `cpu0` and `cpu1`, but the copy moves to the CPU that forwards, which is then full. They bring nothing alone.
+- `rx_spread` makes one CPU full instead of `cpu0`, and drops some frames (3,678 on `cpu1` in all, 734 on `cpu2`, 330 on `cpu3`). It adds nothing to level 3 with these masks. Not needed.
+- At level 3 the limit is again the CPU that forwards (98 % with one connection from LAN0).
+
+**Data.** Compared by SHA-256 at both ends, 300 MB each way at level 1, 750 MB at level 2, 750 MB at level 3, 350 MB with `rx_spread` 2 and 350 MB with both: all identical. A damaged frame would be sent again by TCP and hidden, so the counters of the Linux server were read around each run from level 2 on: **0 wrong TCP checksum**, retransmissions no higher than with everything off. **Limit:** this counter only sees what LAN1 sends to LAN0. The Mac's own counters read 0 throughout and are not trusted. For the other way there is the UDP test:
+
+| UDP | LAN0 to LAN1 | LAN1 to LAN0 |
+|---|---|---|
+| Level 2, 300 Mb/s | 0 lost of 402,099 | 0 lost of 402,049 |
+| Level 3, 600 Mb/s | **736 lost of 803,088 (0.09 %)**, 0 out of order | 0 lost of 804,134 |
+
+The 736 are not explained: the receiving program on the Mac, or the i29. The output queues of the i29 dropped nothing.
+
+**System:** no firmware crash, kernel log unchanged (910 lines), 14 + 1 clients kept, processor 71 °C after the runs, no drop of lan0 since the installation (`phy_line`, 1 h 53).
+
+**Not done:** level 3 for hours, with Wi-Fi traffic, towards a slow client (`refused`), with IPv6 or VLAN. A run with `rx_spread` e and SHA-256. The settings return to 0 at each restart.
+
+**Fault of the measure, corrected:** a first series at level 2 was cut by the automatic switch-off left by the run before, and was done again. The table holds the second one.
+
+**Small defect found:** `i29-thermal -h` does not print a help: any unknown option starts a second guard. It should be refused.

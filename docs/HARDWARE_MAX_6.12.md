@@ -1,6 +1,8 @@
 # Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96, T98, T99, T100)
 
-State on 2026-12-22, written without the router. **No gain is measured yet.** Each statement says where it comes from: *read* (source code),
+**Measured on the i29 on 2026-12-23** (`HW_FINDINGS_2026-12-20.md` §34): `short_path` 3 carries 719-898 Mb/s between the cables, against 393-417 with everything off. Levels 1 and 2 and `rx_spread` bring nothing.
+
+The rest of this page: state on 2026-12-22, written without the router, before any measure. Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
 
 **Answer.** The wired ports stop near 360 Mb/s, where Tenda's system reached 439 to 550. One CPU, `cpu0`, handles every received frame: it was 89 to 100 % busy
