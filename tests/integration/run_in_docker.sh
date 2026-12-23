@@ -28,7 +28,7 @@ docker run --rm --cap-add NET_ADMIN -v "$ROOT:/src:ro" ubuntu:24.04 sh -c "$(ech
 echo "=== Linux 6.12 image files: Wi-Fi section names, thermal guard (OpenWrt 24.10 uci and ash)"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-24.10.4 sh /src/tests/integration/image612_files_it.sh
 echo "=== Linux 6.12 image: the /pro/ stack on a real OpenWrt 25.12 (uhttpd, rpcd, Lua; needs network for apk)"
-docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/pro612_stack_it.sh
+docker run --rm --cap-add SYS_ADMIN --security-opt apparmor=unconfined -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/pro612_stack_it.sh
 echo "=== Linux 6.12 image: /pro/ over HTTPS, and a certificate that cannot be used (OpenWrt 25.12 started by its own init)"
 C=$(docker run -d --network none -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 /sbin/init)
 rc=0; docker exec "$C" sh /src/tests/integration/https612_it.sh || rc=$?
@@ -44,6 +44,8 @@ echo "=== Linux 6.12 image: guests of one band do not reach those of the other (
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/guests612_it.sh
 echo "=== Linux 6.12 image: an image that would leave the i29 without Wi-Fi is refused (sysupgrade, /pro/)"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/upgrade612_it.sh
+echo "=== Linux 6.12 image: the Wi-Fi schedule, power cuts, changes made by hand (needs network for apk)"
+docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/schedule612_it.sh
 echo "=== NAS backup with a real dropbear, OpenSSH and openssl, then the restore (needs network for apk)"
 docker run --rm --tmpfs /small:size=48k -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/nas_backup_it.sh
 if [ "$1" = "--with-guard" ]; then

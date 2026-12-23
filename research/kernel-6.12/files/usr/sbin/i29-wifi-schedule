@@ -1,0 +1,96 @@
+#!/bin/sh
+# The Wi-Fi schedule of /pro/ (block "i29-wifi-sched" of /etc/crontabs/root):
+#   i29-wifi-schedule off|on guest|all   cron, at the two hours
+#   i29-wifi-schedule sync               the time has just become known, or jumped: do what the hour asks
+#   i29-wifi-schedule late               later on: only switch on again what should be on (hour missed by crond)
+#   i29-wifi-schedule saved              /pro/ has just saved or removed the schedule: never switches anything off
+# The i29 has no clock that runs without power. After a cut it starts at the date of its newest file, then the network
+# gives the time, and crond skips the jobs of a jump of more than an hour: "on" may never come.
+# $STATE lists the networks that the schedule itself switched off. Only these come back: a guest network that the owner
+# switched off stays off. It is in /etc because the setting that it explains (disabled=1) is there too.
+STATE=/etc/i29pro_wifi_sched.state
+CRON=/etc/crontabs/root
+LOCK=/var/lock/i29-wifi-schedule.lock
+
+say() { logger -t i29-wifi-schedule "$*"; }
+block() { sed -n '/^# BEGIN i29-wifi-sched$/,/^# END i29-wifi-sched$/p' "$CRON" 2>/dev/null; }
+slots() { case "$1" in all) echo "radio0_0 radio1_0 radio0_1 radio1_1" ;; *) echo "radio0_1 radio1_1" ;; esac; }
+exists() { [ "$(uci -q get "wireless.$1")" = wifi-iface ]; }
+is_off() { [ "$(uci -q get "wireless.$1.disabled")" = 1 ]; }
+
+# OFF, ON, TARGET; all empty without a schedule
+read_schedule() {
+	OFF=$(block | sed -n 's/^0 \([0-9]*\) .*i29-wifi-schedule off .*/\1/p' | head -n 1)
+	ON=$(block | sed -n 's/^0 \([0-9]*\) .*i29-wifi-schedule on .*/\1/p' | head -n 1)
+	TARGET=$(block | sed -n 's/.*i29-wifi-schedule off \([a-z]*\).*/\1/p' | head -n 1)
+}
+
+# Is it the time when the Wi-Fi is off? Same local time as crond.
+in_window() {
+	[ -n "$OFF" ] && [ -n "$ON" ] || return 1
+	h=$(date +%H); h=${h#0}
+	if [ "$OFF" -lt "$ON" ]; then [ "$h" -ge "$OFF" ] && [ "$h" -lt "$ON" ]
+	elif [ "$OFF" -gt "$ON" ]; then [ "$h" -ge "$OFF" ] || [ "$h" -lt "$ON" ]
+	else return 1; fi
+}
+
+apply() { uci commit wireless && /sbin/wifi reload 9>&-; }
+
+switch_off() {
+	chg=
+	for s in $(slots "$1"); do
+		exists "$s" && ! is_off "$s" && chg="$chg $s"
+	done
+	# The list first: a cut between the two writes must not leave a network off that nobody switches on again.
+	# shellcheck disable=SC2086
+	{ cat "$STATE" 2>/dev/null; [ -z "$chg" ] || printf '%s\n' $chg; } | sort -u > "$STATE.new" && mv "$STATE.new" "$STATE" || { rm -f "$STATE.new"; say "cannot write $STATE: nothing switched off"; return 1; }
+	[ -n "$chg" ] || return 0
+	for s in $chg; do uci -q set "wireless.$s.disabled=1"; done
+	apply; say "switched off:$chg"
+}
+
+# $1: networks that must stay off (the schedule was changed during the night)
+switch_on() {
+	[ -f "$STATE" ] || return 0
+	chg='' kept=''
+	while read -r s; do
+		case " $1 " in *" $s "*) kept="$kept $s"; continue ;; esac
+		exists "$s" && is_off "$s" && { uci -q set "wireless.$s.disabled=0"; chg="$chg $s"; }
+	done < "$STATE"
+	[ -z "$chg" ] || { apply; say "switched on:$chg"; }
+	# shellcheck disable=SC2086
+	if [ -n "$1" ]; then { [ -z "$kept" ] || printf '%s\n' $kept; } > "$STATE"; else rm -f "$STATE"; fi
+}
+
+# The lines written before this program existed set "disabled" themselves. During the night, what is off now was
+# switched off by them: it goes into the list.
+migrate() {
+	block | grep -q "uci -q set wireless\." || return 0
+	OFF=$(block | sed -n 's/^0 \([0-9]*\) .*disabled=1.*/\1/p' | head -n 1)
+	ON=$(block | sed -n 's/^0 \([0-9]*\) .*disabled=0.*/\1/p' | head -n 1)
+	[ -n "$OFF" ] && [ -n "$ON" ] || return 0
+	TARGET=guest; block | grep -q radio0_0 && TARGET=all
+	if in_window && [ ! -f "$STATE" ]; then
+		for s in $(slots "$TARGET"); do exists "$s" && is_off "$s" && echo "$s"; done > "$STATE"
+		[ -s "$STATE" ] || rm -f "$STATE"
+	fi
+	{ sed '/^# BEGIN i29-wifi-sched$/,/^# END i29-wifi-sched$/d' "$CRON" && printf '%s\n' "# BEGIN i29-wifi-sched" \
+		"0 $OFF * * * /usr/sbin/i29-wifi-schedule off $TARGET" "0 $ON * * * /usr/sbin/i29-wifi-schedule on $TARGET" "# END i29-wifi-sched"
+	} > "$CRON.i29new" && chmod 600 "$CRON.i29new" && mv "$CRON.i29new" "$CRON" || { rm -f "$CRON.i29new"; return 1; }
+	/etc/init.d/cron restart >/dev/null 2>&1 9>&-
+}
+
+case "$1:$2" in off:guest|off:all|on:guest|on:all|sync:|late:|saved:) ;; *) echo "usage: i29-wifi-schedule off|on guest|all, or sync, late, saved" >&2; exit 2 ;; esac
+mkdir -p "${LOCK%/*}"
+exec 9> "$LOCK"
+flock 9
+[ "$1" = sync ] && migrate
+read_schedule
+case "$1" in
+	# The same hour twice: no night, so never off (cron runs both lines at once, in any order).
+	off) [ -n "$OFF" ] && [ "$OFF" = "$ON" ] || switch_off "$2" ;;
+	on) switch_on "" ;;
+	sync) if in_window; then [ -f "$STATE" ] || switch_off "$TARGET"; else switch_on ""; fi ;;
+	late) in_window || switch_on "" ;;
+	saved) if in_window; then switch_on "$(slots "$TARGET")"; else switch_on ""; fi ;;
+esac

@@ -9,14 +9,14 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 > [!WARNING]
 > **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STABILITY_STATUS.md#release-acceptance-gate-roadmap-5) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
 
-## State on 2026-12-22
+## State on 2026-12-23
 
 ### What works on the i29
 
 | | Seen on the router |
 |---|---|
 | Wi-Fi 6 on both bands, WPA2 and WPA3 | 14 to 17 devices on 2.4 GHz and 2 to 7 on 5 GHz. A phone on 5 GHz: 268 Mb/s down, 289 up |
-| Both sockets at 1 Gb/s | About 290 to 380 Mb/s between them: every frame goes through the processor |
+| Both sockets at 1 Gb/s | About 400 Mb/s between them: every frame goes through the processor |
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
 | `/pro/`, Home Assistant link (MQTT), settings backup | Read and tried on the router; what was not tried is in the [audit of the page](docs/PRO_UI_AUDIT_6.12.md) |
 | Upgrade with `sysupgrade`, settings kept | Several times on 2026-12-22 |

@@ -165,8 +165,9 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
 - **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
 - **sysupgrade:** writes `firmware` (0x410000 to 0xFE0000) on `tenda,i29-guard` only, and refuses on any other board.
   It also refuses an image that would leave the i29 without Wi-Fi (T138). Accepted: an image completed by `tools/i29_wifi_fw.py image`,
-  which marks it; or any image when the nine files of `/lib/firmware` come with the settings, in the archive of `-f` or through
-  `/etc/sysupgrade.conf`. An image completed before 2026-12-23 has no mark: complete the CI image again. Without Wi-Fi on purpose:
+  which marks it; or any image when the i29 has the nine files of `/lib/firmware` and keeps its settings: the upgrade then keeps these
+  files too (T140, 1.5 MB in `/overlay`), unless the image has its own. Backups never hold them. With `-f`, the archive must have them.
+  An image completed before 2026-12-23 has no mark. Without Wi-Fi on purpose:
   `sysupgrade -F`, over SSH only. `i29-flash` of the rescue system does not make this check.
 - **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
 - **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`

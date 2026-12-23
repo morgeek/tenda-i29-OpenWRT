@@ -36,6 +36,7 @@ erase_all() { if command -v flash_eraseall >/dev/null 2>&1; then flash_eraseall 
 die() { echo "i29-cfgbackup: $*" >&2; rm -rf "$T"; exit 1; }
 say() { echo "$*"; command -v logger >/dev/null 2>&1 && logger -t i29-cfgbackup "$*"; return 0; }
 [ -c "$DEV" ] || [ -f "$DEV" ] || die "no cfgbackup partition (only with the boot guard's layout)"
+umask 077	# the archive holds the passwords
 mkdir -p "$T" || exit 1
 trap 'rm -rf "$T"' EXIT
 
@@ -86,10 +87,11 @@ newest() {
 
 payload() { dd if="$T/s$1" bs="$HEAD" skip=1 2>/dev/null | head -c "$2"; }
 
-# What the settings say, without the dates of the archive: the same settings give the same sum.
+# What the settings say, without the dates of the archive: the same settings give the same sum. The journal of /pro/ is in the copy
+# but does not ask for a new one: each command, those of Home Assistant too, writes a line in it.
 content_sum() {
 	rm -rf "$T/x" && mkdir "$T/x" && tar -xzf "$1" -C "$T/x" 2>/dev/null || { echo "bad $1"; return; }
-	(cd "$T/x" && find . -type f | sort | while read -r f; do echo "$f $(sha256sum < "$f" | cut -d' ' -f1)"; done) | sha256sum | cut -d' ' -f1
+	(cd "$T/x" && find . -type f ! -name i29pro_audit.log | sort | while read -r f; do echo "$f $(sha256sum < "$f" | cut -d' ' -f1)"; done) | sha256sum | cut -d' ' -f1
 }
 
 # Marks a field of a slot (offset 128 or 192) with a letter, over the erased 0xff.

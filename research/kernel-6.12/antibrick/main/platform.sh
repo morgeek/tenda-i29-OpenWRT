@@ -23,29 +23,53 @@ if [ -n "${CONF_BACKUP_LIST:-}" ]; then
 		/etc) I29_KEPT="$I29_KEPT -c" ;;
 		esac
 		[ "${SKIP_UNCHANGED:-0}" = 1 ] && I29_KEPT="$I29_KEPT -u"
+		# An upgrade that keeps the settings keeps the Wi-Fi files too. Not a backup (-b, -l): they would fill the copy of the
+		# settings, and they are Tenda's.
+		[ "$CONF_BACKUP_LIST" = 0 ] && [ -z "${CONF_BACKUP:-}" ] &&
+			sysupgrade_init_conffiles="${sysupgrade_init_conffiles:-} i29_keep_wifi"
 	fi
 	export I29_KEPT
 fi
+
+# The Wi-Fi files that this i29 has, all nine or none
+i29_wifi_here() (
+	for f in $I29_WIFI_FILES; do
+		[ -s "/lib/firmware/$f.bin" ] || return 1
+	done
+	for f in $I29_WIFI_FILES; do
+		echo "/lib/firmware/$f.bin"
+	done
+)
+
+# Has tools/i29_wifi_fw.py put the files in this image?
+i29_wifi_in_image() (
+	meta=/tmp/i29-image.meta
+	rm -f "$meta"
+	fwtool -q -i "$meta" "$1" 2>/dev/null
+	mark=$(jsonfilter -i "$meta" -e '@.i29_wifi_firmware' 2>/dev/null)
+	rm -f "$meta"
+	[ -n "$mark" ]
+)
+
+# Called by sysupgrade with its list of files to keep. Not when the image has its own: the old ones would hide them.
+i29_keep_wifi() {
+	i29_wifi_in_image "$IMAGE" || i29_wifi_here >> "$1"
+	sort -u -o "$1" "$1"
+}
 
 # The files that the new system will find in its settings, one per line, without the first /
 i29_kept_files() {
 	case "${I29_KEPT:-}" in
 	nothing) ;;
 	archive\ *) tar -tzf "${I29_KEPT#archive }" 2>/dev/null ;;
-	list*) sysupgrade ${I29_KEPT#list} -l 2>/dev/null ;;	# options, one word each
+	list*) i29_wifi_here; sysupgrade ${I29_KEPT#list} -l 2>/dev/null ;;	# options, one word each
 	*) tar -tzf /tmp/sysupgrade.tgz 2>/dev/null ;;		# procd checks again just before it writes: the archive is made
 	esac | sed 's,^\./,,; s,^/,,'
 }
 
-# Will the i29 have Wi-Fi with this image? Yes if tools/i29_wifi_fw.py has put the files in it, or if they come with the settings.
+# Will the i29 have Wi-Fi with this image? Yes if the files are in it, or if they come with the settings.
 i29_wifi_after() (	# in a subshell: its variables stay here
-	meta=/tmp/i29-image.meta
-	rm -f "$meta"
-	fwtool -q -i "$meta" "$1" 2>/dev/null
-	mark=$(jsonfilter -i "$meta" -e '@.i29_wifi_firmware' 2>/dev/null)
-	rm -f "$meta"
-	[ -n "$mark" ] && return 0
-
+	i29_wifi_in_image "$1" && return 0
 	i29_kept_files > /tmp/i29-kept
 	for f in $I29_WIFI_FILES; do
 		grep -qx "lib/firmware/$f\.bin" /tmp/i29-kept || { rm -f /tmp/i29-kept; return 1; }

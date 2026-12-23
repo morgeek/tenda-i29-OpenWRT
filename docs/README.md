@@ -20,6 +20,7 @@ session records: [`history/`](history/README.md).
 | [`MAIN_PROPOSAL_2026-12-22.md`](MAIN_PROPOSAL_2026-12-22.md) | What goes on `main`, what to archive or delete (in French), with the maintainer's decisions |
 | [`PRO_STACK_4.9_README.md`](PRO_STACK_4.9_README.md) | The former README: the Pro stack on Tenda's 4.9 system, no longer developed |
 | [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) | **For the agent of the full audit**: task, order, proof, limits |
+| [`AUDIT_2026-12-23.md`](AUDIT_2026-12-23.md) | **The latest audit**: the real state of each function, what is corrected, the next versions in order |
 | [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | **Result of that audit**: verdict, findings A1 to A53, answers to the doubtful points, merge order of the pending branches, statements corrected |
 | [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md) | **Review of trial image 13**: stay on it or go back, what to read on the i29, the way back to `6cdeea5` |
 | [`AGENT_NEXT.md`](AGENT_NEXT.md) | What the agents do next, in order: read it first |

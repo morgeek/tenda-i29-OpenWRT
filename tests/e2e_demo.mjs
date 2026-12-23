@@ -648,7 +648,40 @@ async function main() {
     await refused({ login: { result: [6] } }, 'Invalid');
     await refused({ login: { error: { code: -32004, message: 'Too many failed logins, try again later' } } }, 'Wait one minute');
     await refused({ ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, broken: true }] } }, 'rm /etc/i29pro_totp.secret');
+    // 2FA on, and the router has not got the time after a power cut: said before the code is typed, and when it is refused
+    const noTime = { ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, clock_unset: true }] },
+      manageTotp: { result: [0, { ok: false, enabled: true, verified: false, clock_unset: true, error: 'Invalid 6-digit TOTP code' }] } };
+    await refused(noTime, 'does not know the time');
+    assert(await o.isVisible('#login-totp'), '2FA without the time: no field for the code');
+    await o.fill('#login-totp', '123456');
+    await o.click('#login-btn');
+    await o.waitForFunction(() => !document.querySelector('#login-btn').disabled && /date -s/.test(document.querySelector('#login-error').textContent)
+      && !document.querySelector('#login-error').hidden, null, { timeout: 5000 });
+    await o.evaluate(() => { document.querySelector('#login-totp-wrap').hidden = true; });
     await refused({ login: { result: [6] } }, 'Invalid');
+    // No password on the router: the page asks for one before anything else
+    await o.evaluate((login) => {
+      window.sent = [];
+      window.fetch = (url, opts) => {
+        const q = JSON.parse(opts.body), m = q.params[2];
+        window.sent.push(m);
+        const a = { login, getTotpStatus: { result: [0, { ok: true, enabled: false, no_password: true }] }, setRootPassword: { result: [0, { ok: true }] } };
+        return Promise.resolve(new Response(JSON.stringify(Object.assign({ jsonrpc: '2.0', id: q.id }, a[m] || { result: [0, {}] })), { status: 200 }));
+      };
+    }, passes.login);
+    await o.fill('#login-pass', '');
+    await o.click('#login-btn');
+    await o.waitForSelector('#first-pw:not([hidden])', { timeout: 5000 });
+    assert(!(await o.isVisible('#app-shell')) && !(await o.isVisible('#login-pass')), 'no password: the console opened');
+    await o.fill('#fpw-new', 'a-long-password'); await o.fill('#fpw-conf', 'another-password');
+    await o.click('#fpw-btn');
+    await o.locator('#login-error', { hasText: 'match' }).waitFor({ state: 'visible', timeout: 5000 });
+    assert.deepEqual(await o.evaluate(() => window.sent), ['login', 'getTotpStatus'], 'no password: something else was asked first');
+    await o.fill('#fpw-conf', 'a-long-password');
+    await o.press('#fpw-conf', 'Enter');
+    await o.waitForSelector('#app-shell:not([hidden])', { timeout: 5000 });
+    assert.equal(await o.evaluate(() => window.sent[2]), 'setRootPassword');
+    assert(!(await o.isVisible('#login-view')), 'the login page stayed');
     await oCtx.close();
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);

@@ -1,0 +1,94 @@
+#!/bin/sh
+# The Wi-Fi schedule of /pro/ on Linux 6.12: the plugin, i29-wifi-schedule and the script called when the time is known, with
+# OpenWrt 25.12's own uci and shell. In a throwaway container (needs the network for apk):
+#   docker run --rm -v "$PWD:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/schedule612_it.sh
+# "date +%H" is replaced, to choose the hour. The real crond, ntpd and Wi-Fi: tests/vm/schedule612_vm.py.
+SRC=${I29_REPO_ROOT:-/src}
+fail=0
+ok() { echo "  ok   $*"; }
+ko() { echo "  FAIL $*"; fail=1; }
+apk update >/dev/null 2>&1; apk add lua luci-lib-nixio luci-lib-jsonc >/dev/null 2>&1
+command -v lua >/dev/null || { echo "FAIL: no lua (apk)"; exit 1; }
+mkdir -p /var/lock /var/run /etc/crontabs /tmp/bin
+cp "$SRC/research/kernel-6.12/files/usr/sbin/i29-wifi-schedule" /usr/sbin/ 2>/dev/null; chmod 755 /usr/sbin/i29-wifi-schedule
+HOOK=$SRC/research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule
+PLUGIN=/tmp/i29pro; cp "$SRC/luci-app-i29-pro/usr/libexec/rpcd/i29pro" $PLUGIN
+echo owrt > /etc/i29pro_platform
+printf '#!/bin/sh\n[ "$*" = +%%H ] && exec cat /tmp/hour\nexec /bin/date "$@"\n' > /tmp/bin/date
+printf '#!/bin/sh\necho "wifi $*" >> /tmp/calls\n' > /sbin/wifi
+printf '#!/bin/sh\necho "cron $*" >> /tmp/calls\n' > /etc/init.d/cron
+chmod 755 /tmp/bin/date /sbin/wifi /etc/init.d/cron
+cp /tmp/bin/date /usr/sbin/date	# the plugin sets its own PATH, /usr/sbin first
+export PATH=/tmp/bin:$PATH
+STATE=/etc/i29pro_wifi_sched.state
+
+fresh() { # HOUR: four networks on, nothing left from before
+	echo "$1" > /tmp/hour; rm -f $STATE /tmp/i29_time_known /etc/config/wireless; : > /tmp/calls
+	echo '*/5 * * * * /usr/sbin/i29-health-guard.sh >/dev/null 2>&1' > /etc/crontabs/root
+	touch /etc/config/wireless
+	for s in radio0_0 radio1_0 radio0_1 radio1_1; do uci set wireless.$s=wifi-iface; uci set wireless.$s.disabled=0; done; uci commit wireless
+}
+save() { echo "{\"enabled\":$1,\"target\":\"$2\",\"off_hour\":$3,\"on_hour\":$4}" | lua $PLUGIN call setWifiSchedule; }
+cron() { sed -n "/BEGIN i29-wifi-sched/,/END i29-wifi-sched/s/^0 $1 \* \* \* //p" /etc/crontabs/root > /tmp/job; sh /tmp/job; } # what crond runs at that hour
+ntp() { ACTION=$1 stratum=$2 sh "$HOOK"; }
+reboot() { rm -f /tmp/i29_time_known; }
+nets() { for s in radio0_0 radio1_0 radio0_1 radio1_1; do [ "$(uci -q get wireless.$s.disabled)" = 1 ] && printf 0 || printf 1; done; }	# main 2.4, main 5, guest 2.4, guest 5
+is() { [ "$(nets)" = "$1" ] && ok "$2" || ko "$2: $(nets), $1 expected"; }
+quiet() { : > /tmp/calls; "$@"; [ ! -s /tmp/calls ]; }
+
+echo "=== an ordinary night"
+fresh 12
+r=$(save true guest 23 7); case $r in *'"off_hour":23'*) ok "saved, and read back" ;; *) ko "answer: $r" ;; esac
+case $r in *'"on_hour":7'*) ok "both hours" ;; *) ko "answer: $r" ;; esac
+is 1111 "saving switches nothing off"
+[ "$(grep -c health-guard /etc/crontabs/root)" = 1 ] && ok "the other lines of cron are kept" || ko "cron: $(cat /etc/crontabs/root)"
+echo 23 > /tmp/hour; cron 23; is 1100 "23:00: guests off"
+echo 07 > /tmp/hour; cron 7; is 1111 "07:00: guests on"; [ ! -e $STATE ] && ok "nothing left behind" || ko "list left"
+save true all 0 6 | grep -q '"target":"all"' && ok "target 'all' read back" || ko "target"
+echo 00 > /tmp/hour; cron 0; is 0000 "everything off at 0:00"; echo 06 > /tmp/hour; cron 6; is 1111 "everything on at 6:00"
+
+echo "=== a power cut during the night"
+fresh 23; save true all 23 7 >/dev/null; cron 23; is 0000 "off for the night"
+reboot; echo 23 > /tmp/hour; ntp periodic 16; is 0000 "started again, time not known: nothing changes"
+echo 09 > /tmp/hour; ntp step 16; is 1111 "the network gives the time, 09:00: the Wi-Fi is back"
+fresh 23; save true all 23 7 >/dev/null; cron 23; reboot; echo 04 > /tmp/hour; ntp step 16
+is 0000 "back at 04:00: still off"; echo 07 > /tmp/hour; cron 7; is 1111 "and on at 07:00"
+fresh 12; save true all 23 7 >/dev/null; reboot; echo 02 > /tmp/hour; ntp stratum 3; is 0000 "cut from 22:00 to 02:00, the hour 'off' missed: off"
+echo 08 > /tmp/hour; ntp periodic 3; is 1111 "the hour 'on' missed by crond without a restart: caught up"
+
+echo "=== what the owner does by hand"
+fresh 12; save true guest 23 7 >/dev/null
+uci set wireless.radio1_1.disabled=1; uci commit wireless
+echo 23 > /tmp/hour; cron 23; echo 07 > /tmp/hour; cron 7; is 1110 "a guest network switched off by hand is not switched on in the morning"
+fresh 23; save true guest 23 7 >/dev/null; is 1111 "schedule saved during its night: nothing goes off at once"
+cron 23; uci set wireless.radio0_1.disabled=0; uci set wireless.radio1_1.disabled=0; uci commit wireless
+echo 01 > /tmp/hour; ntp periodic 3; ntp step 3; is 1111 "guests switched on again by hand during the night: they stay on"
+fresh 23; save true all 23 7 >/dev/null; cron 23; echo 01 > /tmp/hour; save false all 23 7 >/dev/null; is 1111 "schedule removed during the night: the Wi-Fi comes back"
+fresh 23; save true all 23 7 >/dev/null; cron 23; save true guest 23 7 >/dev/null; is 1100 "changed from 'all' to 'guest' during the night: the main networks come back"
+echo 07 > /tmp/hour; cron 7; is 1111 "and the guests in the morning"
+fresh 23; save true all 23 7 >/dev/null; cron 23; save true all 2 7 >/dev/null; is 1111 "moved to 02:00 while it is 23:00: the Wi-Fi comes back"
+fresh 5; save true all 5 5 >/dev/null; cron 5; ntp step 3; is 1111 "the same hour twice: never off"
+
+echo "=== nothing to do, nothing done"
+fresh 12; save true guest 23 7 >/dev/null
+quiet ntp step 3 && quiet ntp periodic 3 && quiet ntp unsync 16 && ok "in the day: the Wi-Fi is not restarted" || ko "calls: $(cat /tmp/calls)"
+fresh 3; quiet ntp step 3 && is 1111 "no schedule: nothing" || ko "no schedule: $(cat /tmp/calls)"
+/usr/sbin/i29-wifi-schedule off everything 2>/dev/null; [ $? = 2 ] && ok "a wrong word is refused" || ko "wrong word"
+uci -q delete wireless.radio0_1; uci -q delete wireless.radio1_1; uci commit wireless; save true guest 23 7 >/dev/null; echo 23 > /tmp/hour; cron 23
+uci -q get wireless.radio0_1 >/dev/null && ko "a network was made up" || ok "no guest network: none is made up"
+
+echo "=== lines written by the images before this one"
+old() { # HOUR TARGET-SLOTS...
+	fresh "$1"; shift; a=''; b=''
+	for s; do a="${a}uci -q set wireless.$s.disabled=1; "; b="${b}uci -q set wireless.$s.disabled=0; "; done
+	printf '%s\n' "# BEGIN i29-wifi-sched" "0 23 * * * sh -c '${a}uci commit wireless; /sbin/wifi reload'" "0 7 * * * sh -c '${b}uci commit wireless; /sbin/wifi reload'" "# END i29-wifi-sched" >> /etc/crontabs/root
+}
+old 12 radio0_1 radio1_1; ntp step 3
+grep -q "^0 23 \* \* \* /usr/sbin/i29-wifi-schedule off guest$" /etc/crontabs/root && grep -q "^0 7 \* \* \* /usr/sbin/i29-wifi-schedule on guest$" /etc/crontabs/root \
+	&& [ "$(grep -c . /etc/crontabs/root)" = 5 ] && grep -q "cron restart" /tmp/calls && ok "rewritten, the other lines kept, crond told" || ko "crontab: $(cat /etc/crontabs/root)"
+is 1111 "nothing switched off by day"
+old 1 radio0_0 radio1_0 radio0_1 radio1_1; cron 23; is 0000 "old line: all off"; ntp step 3; is 0000 "upgraded during the night: still off"
+echo 07 > /tmp/hour; cron 7; is 1111 "and on in the morning"
+
+echo; [ $fail = 0 ] && echo "Wi-Fi schedule: PASSED" || echo "Wi-Fi schedule: FAILED"
+exit $fail

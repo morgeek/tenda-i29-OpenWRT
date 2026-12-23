@@ -9,6 +9,9 @@ local function readfile(path)
 	return s and (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- A full /overlay: the old file stays, and the answer to the browser says that the setting is not saved (O.write_failed)
+local O = {}
+
 local function writefile_atomic(path, val, mode)
 	local tmp = path .. ".tmp"
 	local f = io.open(tmp, "w")
@@ -16,8 +19,13 @@ local function writefile_atomic(path, val, mode)
 	-- Restrict permissions while the file is still empty, so a secret is never
 	-- briefly readable with the default umask (0644).
 	if mode then fs.chmod(tmp, mode) end
-	f:write(val)
-	f:close()
+	local _, werr = f:write(val)
+	local _, cerr = f:close()
+	if werr or cerr then
+		fs.remove(tmp)
+		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
+		return false
+	end
 	return os.rename(tmp, path) and true or false
 end
 
@@ -641,7 +649,6 @@ local function restore_allowed_rel(p)
 end
 
 -- Functions of the 6.12 side, in one table: Lua 5.1 allows 200 local names per file.
-local O = {}
 
 -- Rate limit of the Wi-Fi of one band (/etc/i29pro_qos.conf): cake on the interface that hostapd runs,
 -- so it limits what the clients of that band receive together. A qdisc dies with its interface (Wi-Fi
@@ -1300,6 +1307,21 @@ local function totp_state()
 	local sec = readfile(TOTP_SEC_PATH)
 	if sec and #sec >= 16 and #base32_decode(sec) >= 10 then return "on", sec end
 	return "broken"
+end
+
+-- 6.12: after a power cut the i29 starts at the date of its newest file, until the network gives the time (hotplug.d/ntp then
+-- writes this file). The codes of 2FA depend on the time: until then, the right code is refused.
+function O.clock_unset() return not IS_STOCK and fs.stat("/tmp/i29_time_known") == nil end
+
+-- The password field of root in /etc/shadow. rpcd lets anyone in without one (empty, "!" or "x"), and so does the SSH server
+-- when it is empty: a new i29, or one after a factory reset. A file that cannot be read is not "no password".
+function O.root_hash()
+	return (("\n" .. (readfile("/etc/shadow") or "")):match("\nroot:([^:\n]*):"))
+end
+function O.no_password()
+	if IS_STOCK then return false end
+	local h = O.root_hash()
+	return h == "" or h == "!" or h == "x"
 end
 
 local function totp_session_verified(sid)
@@ -2539,10 +2561,12 @@ local function read_wifi_schedule()
 			local h, cmd = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*%s+(.+)$")
 			if h and cmd then
 				enabled = true
-				if cmd:find("radio0_0", 1, true) then target = "all" end
-				if cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
+				-- 6.12: "i29-wifi-schedule off guest"; stock, and 6.12 before 2026-12-23: "uci set ...disabled=1"
+				local what, whom = cmd:match("i29%-wifi%-schedule (%a+) (%a+)")
+				if whom == "all" or cmd:find("radio0_0", 1, true) then target = "all" end
+				if what == "off" or cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
 					off_h = tonumber(h) or off_h
-				elseif cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
+				elseif what == "on" or cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
 					on_h = tonumber(h) or on_h
 				end
 			end
@@ -4298,8 +4322,9 @@ local methods = {
 	},
 	setRootPassword = {
 		args = { password = "string" },
-		call = function(args)
+		call = function(args, ctx)
 			local pw = tostring(args.password or "")
+			local before = O.root_hash()
 			if #pw < 12 or #pw > 64 or pw:match("[\r\n%z]") then
 				return { ok = false, error = "Password must be 12-64 chars with no newlines" }
 			end
@@ -4309,7 +4334,18 @@ local methods = {
 			end
 			p:write(pw .. "\n" .. pw .. "\n")
 			local ok = p:close()
-			return { ok = (ok == true or ok == 0) }
+			if IS_STOCK then return { ok = (ok == true or ok == 0) } end
+			-- Lua 5.1 does not give passwd's exit code: look at what it wrote
+			if O.no_password() or O.root_hash() == before then
+				return { ok = false, error = "The password was not changed" }
+			end
+			-- Whoever signed in with the password of before, or without any, has to sign in again. Not this session.
+			for sid in exec_out("ubus call session list 2>/dev/null"):gmatch('"ubus_rpc_session": "(%x+)"') do
+				if #sid == 32 and sid ~= string.rep("0", 32) and sid ~= (ctx and ctx.sid) then
+					exec_out("ubus call session destroy '{\"ubus_rpc_session\":\"" .. sid .. "\"}' 2>/dev/null")
+				end
+			end
+			return { ok = true }
 		end
 	},
 	setWebhookUrl = {
@@ -4969,6 +5005,10 @@ local methods = {
 			end
 			local ok_w, err_w = walk_copy("")
 			os.execute("rm -rf " .. stage)
+			-- An old backup may hold a value that rpcd refuses: /pro/ would be closed at the next start (see setWebTimeout)
+			if not IS_STOCK and (tonumber((exec_out("uci -q get rpcd.@rpcd[0].timeout"):gsub("%s+$", ""))) or 0) > 600 then
+				exec_out("uci set rpcd.@rpcd[0].timeout=30 && uci commit rpcd")
+			end
 			if not ok_w then
 				return { ok = false, error = err_w }
 			end
@@ -5028,6 +5068,8 @@ local methods = {
 				and { "radio0_0", "radio1_0", "radio0_1", "radio1_1" }
 				or  { "radio0_1", "radio1_1" }
 			local function mk_cmd(val)
+				-- It remembers what it switched off, and catches up after a power cut
+				if not IS_STOCK then return "/usr/sbin/i29-wifi-schedule " .. (val == 1 and "off " or "on ") .. target end
 				local p = {}
 				for _, s in ipairs(slots) do
 					p[#p + 1] = string.format("uci -q set wireless.%s.disabled=%d", s, val)
@@ -5059,6 +5101,8 @@ local methods = {
 				return { ok = false, error = "Failed to write /etc/crontabs/root" }
 			end
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+			-- Removed or moved during the night: what it had switched off comes back
+			if not IS_STOCK then os.execute("/usr/sbin/i29-wifi-schedule saved >/dev/null 2>&1 </dev/null") end
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, wifi_schedule = read_wifi_schedule() }
 		end
@@ -6243,6 +6287,8 @@ local methods = {
 				ok      = true,
 				enabled = state ~= "off",
 				broken  = state == "broken" or nil,
+				no_password = O.no_password() or nil,
+				clock_unset = O.clock_unset() or nil,
 				pending = (pend ~= nil and #pend >= 16)
 			}
 		end
@@ -6260,6 +6306,10 @@ local methods = {
 				return { ok = false, enabled = true, verified = false, broken = true,
 					error = "The 2FA key stored on the router is damaged, so nobody can sign in. Repair it by SSH: rm " .. sec_path
 						.. " (2FA is then off), and set 2FA up again" }
+			end
+			local clock = O.clock_unset() or nil	-- told with each refusal: the code may be the right one
+			if clock and (act == "setup" or act == "enable") then
+				return { ok = false, clock_unset = true, error = "The router does not know the time yet: 2FA would refuse every code. Give it Internet access, wait a minute, then try again" }
 			end
 			if act == "setup" then
 				-- Re-enrolling while 2FA is active must prove possession of the current secret.
@@ -6292,13 +6342,13 @@ local methods = {
 			elseif act == "verify" then
 				if not cur then return { ok = true, enabled = false, verified = true } end
 				local ok, err = totp_check(cur, code, nil, sid)
-				if not ok then return { ok = false, enabled = true, verified = false, error = err } end
+				if not ok then return { ok = false, enabled = true, verified = false, clock_unset = clock, error = err } end
 				totp_mark_session(sid)
 				return { ok = true, enabled = true, verified = true }
 			elseif act == "disable" then
 				if not cur then return { ok = true, enabled = false } end
 				local ok, err = totp_check(cur, code, nil, sid)
-				if not ok then return { ok = false, error = err } end
+				if not ok then return { ok = false, clock_unset = clock, error = err } end
 				fs.remove(sec_path)
 				fs.remove(pend_path)
 				totp_clear_sessions()
@@ -7643,9 +7693,16 @@ elseif arg[1] == "call" then
 		print(json.stringify({ ok = false, totp_required = true, error = "TOTP_REQUIRED" }))
 		os.exit(0)
 	end
+	-- No root password yet: nothing else before one is chosen, not even reading (audit A12). Not for a root shell (no sid).
+	if sid and sid ~= "" and arg[2] ~= "getTotpStatus" and arg[2] ~= "setRootPassword" and arg[2] ~= "manageTotp" and O.no_password() then
+		print(json.stringify({ ok = false, password_required = true, error = "PASSWORD_REQUIRED" }))
+		os.exit(0)
+	end
 	local ok_call, res = pcall(m.call, args, { sid = sid })
 	if not ok_call then
 		res = { ok = false, error = (tostring(res):gsub("^[^:]*:%d+: ", "")) }
+	elseif O.write_failed and type(res) == "table" and res.ok == true then
+		res = { ok = false, error = "Not saved, no room left on the router: " .. O.write_failed }
 	end
 	local AUD = {
 		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,

@@ -90,6 +90,7 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 
 **A12. No password on a new or reset unit.** *(read)* Known for the first start ([`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md), "no password yet"). It is the same after each factory reset (`rc.button/reset:69`): whoever is on the network can then take the router, and nothing says so.
 - *Fix:* before an image for others (G7), an alert while there is no password, and a first page of `/pro/` that does not go on without one.
+- *Corrected* for `/pro/` by T141 (2026-12-23), for the next image. SSH stays open until a password is set.
 
 **A13. Firmware of others in public artifacts.** *(read)* Two cases; both need a [decision](#8-decisions-for-the-maintainer).
 - Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`). **Taken out by `port/apply.sh`** (`agent/T127-no-ax50-firmware`, 2026-12-23).

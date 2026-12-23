@@ -560,6 +560,8 @@ if [ ! -f "$LED_SYNC_FLAG" ] && grep -q '# BEGIN i29-led-sched' /etc/crontabs/ro
 	case "$CUR_YEAR" in
 		''|*[!0-9]*) CUR_YEAR=1970 ;;
 	esac
+	# 6.12 starts at the date of its newest file: the year says nothing, wait for the network time (hotplug.d/ntp)
+	[ "$OWRT" != "1" ] || [ -e /tmp/i29_time_known ] || CUR_YEAR=1970
 	if [ "$CUR_YEAR" -ge 2024 ] 2>/dev/null; then
 		HOURS=$(awk '/# BEGIN i29-led-sched/{f=1;next}/# END i29-led-sched/{f=0}f && /^[0-9]+[ \t]+[0-9]+/{print $2}' /etc/crontabs/root 2>/dev/null)
 		OFF_H=$(printf '%s\n' "$HOURS" | sed -n '1p')
