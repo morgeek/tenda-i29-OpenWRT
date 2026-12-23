@@ -1,0 +1,43 @@
+libuci: commit: keep the config file when the new one cannot be written
+
+uci_file_commit() writes a temporary file, then renames it over the config file. It does not look at the result of the write:
+on a full file system, "uci commit" gives 0 and replaces the config file by an empty or cut one.
+Check it, remove the temporary file and return UCI_ERR_IO. The config file is then untouched; the change itself is lost.
+
+--- a/file.c
++++ b/file.c
+@@ -742,6 +742,7 @@
+ 	char *filename = NULL;
+ 	struct stat statbuf;
+ 	volatile bool do_rename = false;
++	volatile bool failed = false;
+ 	const char *confdir;
+ 	int fd, sz;
+ 
+@@ -805,11 +806,12 @@
+ 
+ 	uci_export(ctx, f2, p, false);
+ 
+-	fflush(f2);
+-	fsync(fileno(f2));
++	/* keep the config file as it is when the new one is not complete (no space left) */
++	failed = fflush(f2) || ferror(f2) ||
++		 (fsync(fileno(f2)) && errno != EINVAL && errno != ENOSYS);
+ 	uci_close_stream(f2);
+ 
+-	do_rename = true;
++	do_rename = !failed;
+ 
+ 	UCI_TRAP_RESTORE(ctx);
+ 
+@@ -825,6 +827,10 @@
+ 		}
+ 		free(path);
+ 	}
++	if (failed) {
++		unlink(filename);
++		UCI_THROW(ctx, UCI_ERR_IO);
++	}
+ 	if (ctx->err)
+ 		UCI_THROW(ctx, ctx->err);
+ }

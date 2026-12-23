@@ -1,0 +1,29 @@
+#!/bin/sh
+# One Wi-Fi reload at a time (B7), for /pro/, its guard, the schedule and the reset button:
+#   i29-wifi-reload            one second later, so that several changes saved together give one reload
+#   i29-wifi-reload network    the same with the whole network, the Wi-Fi with it
+# netifd stops a radio that is still starting when a new reload comes. Here the second reload waits until the radios have
+# settled, 30 s at most; when a third is already waiting, it leaves the work to that one.
+WANT=/tmp/i29_wifi_reload.want
+LOCK=/var/lock/i29-wifi-reload.lock
+
+pending() { ubus call network.wireless status 2>/dev/null | grep -q '"pending": true'; }
+
+case "${1:-wifi}" in wifi|network) ;; *) echo "usage: i29-wifi-reload [network]" >&2; exit 2 ;; esac
+mkdir -p "${LOCK%/*}"
+me="$$ $(cat /proc/uptime)"
+exec 9> "$LOCK"
+# A whole network reload is never dropped for a later Wi-Fi reload: it is written down until somebody has done it
+[ "$1" != network ] || : > "$WANT.network"
+echo "$me" > "$WANT.$$" && mv "$WANT.$$" "$WANT"
+flock 9
+sleep 1
+[ "$(cat "$WANT" 2>/dev/null)" = "$me" ] || exit 0
+if [ -e "$WANT.network" ]; then
+	rm -f "$WANT.network"
+	/etc/init.d/network reload 9>&-
+fi
+/sbin/wifi reload 9>&-
+i=0
+while sleep 1; i=$((i + 1)); [ "$i" -lt 30 ] && pending; do :; done
+exit 0

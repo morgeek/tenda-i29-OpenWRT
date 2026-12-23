@@ -8,6 +8,7 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else echo "  FAIL: $1: '$2' instead 
 got() { grep -c . /tmp/got 2>/dev/null; }
 hhmm() { sed -E 's/[0-9]{2}:[0-9]{2} /HH:MM /g'; }
 guard() { sh /src/tools/i29-health-guard.sh >/dev/null 2>&1; }
+: > /tmp/i29_ram_only.said	# no /overlay in this container: that alert is right, and counts as already sent
 
 rm -f /etc/rc.d/S*uhttpd	# started by hand below
 mkdir -p /var/lock /var/run /tmp/web/cgi-bin

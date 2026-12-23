@@ -1535,6 +1535,33 @@ static bool owrt_is_router(void)
 	return dev[0] != '\0';
 }
 
+/* /overlay not mounted: the settings are in RAM, the next start loses them. Normal in the first minutes of a new system. */
+static bool owrt_settings_kept(void)
+{
+	char path[192], line[256];
+	bool kept = false;
+	long up = 0;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "%s/proc/mounts", g_sysroot);
+	f = fopen(path, "r");
+	if (!f)
+		return true;
+	while (!kept && fgets(line, sizeof(line), f))
+		kept = strstr(line, " /overlay ") != NULL;
+	fclose(f);
+	if (kept)
+		return true;
+	snprintf(path, sizeof(path), "%s/proc/uptime", g_sysroot);
+	f = fopen(path, "r");
+	if (f) {
+		if (fscanf(f, "%ld", &up) != 1)
+			up = 0;
+		fclose(f);
+	}
+	return up < 300;
+}
+
 static void owrt_eval_health(void)
 {
 	bool router = owrt_is_router();
@@ -1567,6 +1594,8 @@ static void owrt_eval_health(void)
 			if (!c[i].ok)
 				str_copy(g.alerts[n++], 64, c[i].msg);
 	}
+	if (g.owrt && !owrt_settings_kept() && n < MAX_ALERTS)
+		str_copy(g.alerts[n++], 64, "Settings in RAM only (/overlay not mounted)");
 	{
 		char ub[64];
 

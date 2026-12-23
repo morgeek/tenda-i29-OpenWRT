@@ -40,7 +40,7 @@
   var txLimit = { tx24: 20, tx5: 23, live_24_dbm: 20, live_5_dbm: 23, eu_24_max: 20, eu_5_max: 23 };
   var health = {
     ok: !demoAlert,
-    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot'] : [],
+    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot', 'Settings in RAM only (/overlay not mounted)'] : [],
     checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: !demoAlert, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true }
   };
   var ndrRogueCount = demoAlert ? 1 : 0;
@@ -516,7 +516,7 @@
   var OW = {
     caps: {
       router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
-      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false,
+      luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
       cpufreq: true, qos: true, button_reboot: true, max_clients: 32
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],

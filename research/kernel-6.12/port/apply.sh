@@ -36,6 +36,10 @@ sh "$k/port/openwrt-update.sh" "$port"
 mkdir -p "$port/package/network/services/uhttpd/patches"
 cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
 
+# A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
+mkdir -p "$port/package/system/uci/patches"
+cp "$k/uci/100-commit-keep-the-file-when-the-write-fails.patch" "$port/package/system/uci/patches/"
+
 # The "small_flash" of the workflow is for the kernel, but it also cuts the SSH server: RSA keys only, no post-quantum key
 # exchange. The i29 has room for what OpenWrt gives to other devices, and the NAS backup asks for an Ed25519 key
 db=$port/package/network/services/dropbear/Config.in

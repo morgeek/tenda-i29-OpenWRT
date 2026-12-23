@@ -40,6 +40,8 @@ echo "=== Linux 6.12 image: webhook alerts with OpenWrt 25.12's own uclient-fetc
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/webhook612_it.sh
 echo "=== Linux 6.12 image: settings of /pro/ judged by OpenWrt 25.12's own programs (wifi-scripts, hostapd, netifd)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update >/dev/null 2>&1; apk add bash >/dev/null 2>&1; bash /src/tests/integration/settings612_it.sh"
+echo "=== Linux 6.12 image: one change of the settings at a time, and a setting that cannot be written (needs network for apk)"
+docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh -c "apk update >/dev/null 2>&1; apk add bash >/dev/null 2>&1; bash /src/tests/integration/onechange612_it.sh"
 echo "=== Linux 6.12 image: guests of one band do not reach those of the other (netifd, real frames through a bridge)"
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/guests612_it.sh
 echo "=== Linux 6.12 image: an image that would leave the i29 without Wi-Fi is refused (sysupgrade, /pro/)"

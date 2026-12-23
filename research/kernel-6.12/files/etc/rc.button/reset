@@ -47,7 +47,7 @@ short_press() {
 		done
 		uci commit wireless
 		rm -f /tmp/i29_slow.json
-		wifi reload >/dev/null 2>&1 &
+		i29-wifi-reload >/dev/null 2>&1 &
 		logger -t i29-button "Short press: guest Wi-Fi $([ "$want" = 1 ] && echo off || echo on)" ;;
 	reboot)
 		echo "REBOOT" > /dev/console

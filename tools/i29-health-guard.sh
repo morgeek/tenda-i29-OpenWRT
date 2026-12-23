@@ -553,6 +553,18 @@ if [ "$OWRT" = "1" ] && grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^
 	ALERT=1
 fi
 
+# 6-ter. 6.12: /overlay could not be mounted. The i29 runs on settings kept in RAM, and loses them at each restart (U11). Said
+# once; not in the first minutes of a new system, while its storage is being prepared.
+_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/mounts && [ "${_up:-0}" -ge 300 ]; then
+	if [ ! -e /tmp/i29_ram_only.said ]; then
+		: > /tmp/i29_ram_only.said
+		logger -t i29-health "WARNING: /overlay is not mounted, the settings are lost at the next restart. Restart once; if it comes back: i29-factory-reset yes"
+		send_alert "Settings in RAM only (/overlay not mounted)"
+	fi
+	ALERT=1
+fi
+
 # 7. Keep the result of this run for the LED check made every minute (led_refresh)
 echo "$ALERT" > /tmp/i29_health.alert
 
