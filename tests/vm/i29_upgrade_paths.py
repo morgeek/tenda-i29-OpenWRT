@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Updates of a virtual i29, from Tenda's firmware and from the modified firmware v4.2.0, up to Linux 6.12.
 
-    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612
+    python3 tests/vm/i29_upgrade_paths.py STEP... --dir DIR     # steps in this order: base tenda612 pro612 new612 main612 ram612 round612
 
     base      Tenda's firmware unlocked by build_final.py of v4.2.0, then deploy_pro_stack.sh of v4.2.0 over telnet, as its README says
     tenda612  unlocked Tenda firmware without any Pro stack -> Linux 6.12 with i29-install, over telnet
@@ -10,6 +10,8 @@
     new612    full.img in a flash, without any system before it (CI: no file of Tenda needed)
     ram612    the system of the image for tests from RAM (ram-squashfs.bin: its sysupgrade twin; malta-ram.elf: BOARD=tenda,i29)
     main612   the 6.12 system that the step before has installed: its own start, /pro/, settings, copy of the settings
+    round612  old612.bin (the image on the i29) with an owner's settings -> new612.bin -> back to old612.bin, each time with the
+              sysupgrade of the image that runs. In the flash of the step before
 
 DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
 full.img (make_image.py), malta-tenda.elf, malta-main.elf (BOARD=tenda,i29-guard), rescue-root.cpio. It receives the flash after each step: STEP.flash. By hand only: it
@@ -351,6 +353,72 @@ def main612(d):
     check(not any(x in flash for x in mine) and flash[0xfe0000:] == b"\xff" * 0x20000, "nothing of the old settings is left in the flash, nor in their copy")
 
 
+def round612(d):
+    """The way of a trial on the i29, and the way back: what the owner has set must be there after each one."""
+    print("=== from the image on the i29 to the new one, and back")
+    disk, password, wifi = os.path.join(d, "round612.flash"), "Rehearsal-2", os.urandom(1500000)
+    images = {}
+    for name in ("old612", "new612"):
+        with open(os.path.join(d, name + ".bin"), "rb") as fh:
+            images[name] = fh.read()
+    with open(os.path.join(d, "pro612.flash"), "rb") as fh:
+        flash = bytearray(fh.read())
+    flash[0x410000:] = images["old612"].ljust(len(flash) - 0x410000, b"\xff")
+    with open(disk, "wb") as fh:
+        fh.write(flash)
+    # sysupgrade writes "firmware": the partitions inside it change with the image, so the kernel command line has only their sum
+    parts = layout612(flash).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
+    m = v.I29(disk, os.path.join(d, "malta-main.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), more=" i29.boot=main", net="192.168.1")
+
+    def start(what):
+        with open(disk, "rb") as fh:
+            m.parts = layout612(fh.read()).replace("768k(u),256k(calibration),64k(g),3008k(r)", "4096k(u)") + ",12096k@4160k(firmware)"
+        m.start(cpu=os.environ.get("CPU612", "74Kf"))
+        need(m.wait_ssh(400), what + ": it starts, and SSH answers with the owner's key", m.text())
+
+    def kept(what, files):
+        rc, out = m.ssh("uci get system.@system[0].hostname; uci get wireless.radio0.txpower; cat /etc/i29-choice; md5sum -c /etc/i29-round.md5; i29-cfgbackup status; ls /overlay/upper/lib/firmware 2>&1; df -k /overlay | tail -n 1")
+        print("        " + out.replace("\n", "\n        "))
+        check(out.startswith("i29-round\n17\nkeep-me\n") and "uhttpd.crt: OK" in out and "uhttpd.key: OK" in out, what + ": name, Wi-Fi power, own file and certificate kept", out)
+        check(("i29-round.bin: OK" in out) == files, what + ": the owner's Wi-Fi files are %s" % ("kept" if files else "gone, as the procedure says: a plain sysupgrade does not keep them"), out)
+        end = time.time() + 120
+        while time.time() < end and get("/pro/")[1] != 200:
+            time.sleep(5)
+        check(get("/pro/")[1] == 200 and login(password) == 0, what + ": /pro/ opens with the owner's password")
+        rc, out = m.ssh("i=0; while ! i29-state status | grep -q ' 0 attempt' && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; i29-state status")
+        check("main system, 0 attempt" in out, what + ": this start is confirmed to the guard", out)
+
+    def upgrade(name, what, options):
+        rc, out = m.ssh("cat > /tmp/i.bin; sysupgrade -T /tmp/i.bin; echo rc=$?", data=images[name], seconds=300)
+        need("rc=0" in out, what + ": the running system accepts the image", out)
+        m.ssh("(sleep 1; sysupgrade %s /tmp/i.bin) >/dev/null 2>&1 </dev/null &" % options)
+        need(m.gone(400), what + ": written, then a restart", m.text())
+        m.stop()
+        with open(disk, "rb") as fh:
+            fh.seek(0x410000)
+            need(fh.read(3 << 20) == images[name][:3 << 20], what + ": the image is in the flash")
+
+    try:
+        start("the image on the i29")
+        rc, out = m.ssh("mkdir -p /etc/dropbear; echo '%s' > /etc/dropbear/authorized_keys; chmod 600 /etc/dropbear/authorized_keys; printf '%s\\n%s\\n' | passwd root; "
+                        "uci set system.@system[0].hostname=i29-round; uci set wireless.radio0.txpower=17; uci commit; echo keep-me > /etc/i29-choice; "
+                        "i=0; while [ ! -s /etc/uhttpd.crt ] && [ $i -lt 60 ]; do sleep 2; i=$((i + 1)); done; sleep 5" % (m.pub.strip(), password, password))
+        rc, out = m.ssh("cat > /lib/firmware/i29-round.bin; md5sum /lib/firmware/i29-round.bin /etc/uhttpd.crt /etc/uhttpd.key > /etc/i29-round.md5; "
+                        "printf '/etc/i29-choice\\n/etc/i29-round.md5\\n' >> /etc/sysupgrade.conf; sync; cat /etc/i29-round.md5", data=wifi)
+        check(out.count("/") >= 7, "an owner's settings: password, key, name, Wi-Fi power, own file, 1.5 MB of Wi-Fi files", out)
+        upgrade("new612", "to the new image", "-v")
+        start("the new image")
+        kept("the new image", False)
+        m.ssh("cat > /lib/firmware/i29-round.bin; sync", data=wifi)
+        rc, out = m.ssh("tar -czf /tmp/keep.tgz $(sysupgrade -l) /lib/firmware/*; echo rc=$?; tar -tzf /tmp/keep.tgz | grep -c i29-round.bin")
+        need("rc=0\n1" in out, "the archive of the way back: settings and Wi-Fi files", out)
+        upgrade("old612", "the way back", "-f /tmp/keep.tgz")
+        start("the image of before")
+        kept("the image of before", True)
+    finally:
+        m.stop()
+
+
 def ram612(d):
     """Same files as the RAM test image (OpenWrt makes both from one root file system), on blank settings kept in RAM by the system itself."""
     print("=== the system of the RAM test image")
@@ -383,7 +451,7 @@ def ram612(d):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612"])
+    ap.add_argument("step", nargs="+", choices=["base", "tenda612", "pro612", "new612", "main612", "ram612", "round612"])
     ap.add_argument("--dir", required=True)
     a = ap.parse_args()
     for step in a.step:

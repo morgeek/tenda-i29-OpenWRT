@@ -1,5 +1,28 @@
+wifi: wave600: gen6b: read the statistics of the firmware
+
+The i29's firmware has one message for its statistics, UM_MAN_GET_STATISTICS_REQ (0x041B): it fills a StatisticsDb_t_wave600b, which
+holds the rate, retries and losses of each client, and the load, channel use and noise of each radio. The driver only knew the two
+messages of the AX50, so none of this was visible, and "iw station dump" had no transmit rate.
+
+- sysfs fw_stats gives them: one line per radio, one per client. Counters are the firmware's, never reset: compare two readings.
+- Module parameter stats_period=N asks every N seconds and fills the transmit rate, retries and failures of "iw station dump".
+  0, the default: nothing is asked unless somebody reads fw_stats.
+
+Rules, read in the firmware 6.1.1.72: a buffer that is too small, or a second request while one waits or is served, stops the
+firmware. So the size is fixed, one mutex serves every user, and after a request without an answer none follows until the firmware
+has been restarted. As Intel's driver, nothing is asked without a network on the air: the last one waits for the request under way
+before it leaves. During a scan no answer is used twice, since the scan stays 100 ms on a channel.
+
+The noise is the strongest of the four values at the start of the radio's record; 0 and -128 mean that there is no antenna.
+
+Also corrected, for both firmwares: the guard interval reported for HE did not follow the table that the rate itself is computed with.
+
+Source: message, structure and offsets from Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0), offsets computed by a compiler from its
+headers and compared with the firmware. Nothing was copied from a vendor file.
+Tested on the fake firmware of mock/ (KASAN, lockdep). Built for the i29. Not run on the i29 yet.
+
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
-index a66f38edf3..eef8bc74dd 100644
+index a66f38e..eef8bc7 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/Makefile
 @@ -1,4 +1,4 @@
@@ -9,7 +32,7 @@ index a66f38edf3..eef8bc74dd 100644
 -wave600_wifi-objs := wave600_pci.o wave600_hw.o wave600_fw.o wave600_ipc.o wave600_cal.o wave600_psdb.o wave600_dma.o wave600_umi.o wave600_sta.o wave600_vif.o wave600_cfg80211.o wave600_stats.o wave600_recovery.o wave600_gen6b.o
 +wave600_wifi-objs := wave600_pci.o wave600_hw.o wave600_fw.o wave600_ipc.o wave600_cal.o wave600_psdb.o wave600_dma.o wave600_umi.o wave600_sta.o wave600_vif.o wave600_cfg80211.o wave600_stats.o wave600_recovery.o wave600_gen6b.o wave600_gen6b_stats.o
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
-index 8d6d3d20d5..cdb8c06479 100644
+index ef6dd0e..4d9a41c 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
 @@ -63,6 +63,13 @@ struct wave600_station {
@@ -26,7 +49,7 @@ index 8d6d3d20d5..cdb8c06479 100644
  	/* Dynamic rate tracking */
  	u32 tx_bitrate;		/* in 100 kbps units (e.g. 12010 = 1201.0 Mbps) */
  	u32 rx_bitrate;		/* in 100 kbps units */
-@@ -109,6 +116,11 @@ struct wave600_stats {
+@@ -109,6 +116,12 @@ struct wave600_stats {
  	int la_nss_off;
  	int la_scp_off;
  	atomic_t telemetry_busy;
@@ -35,14 +58,25 @@ index 8d6d3d20d5..cdb8c06479 100644
 +	bool no_answer;			/* a request is still with the firmware */
 +	unsigned long last_fetch;
 +	unsigned long last_poll;
++
  	unsigned long last_telemetry_jiffies;
  };
  
-@@ -406,6 +418,12 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first);
+@@ -134,6 +147,7 @@ struct wave600_vif {
+ 	struct wireless_dev *wdev_net;
+ 	bool vap_added;			/* known to the firmware */
+ 	bool traffic_on;		/* SET_WMM_PARAMETERS done since: needs STOP_VAP_TRAFFIC */
++	bool on_air;			/* the firmware may be asked for its statistics (wave600_gen6b_stats.c) */
+ 	bool ap_started;
+ 	bool is_secure;
+ 
+@@ -413,6 +427,14 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first);
  void wave600_cfg80211_abort_scan(struct wave600_radio *radio);
  void wave600_diag_handlers_probe(struct wave600_dev *wdev);
  int wave600_stats_init(struct wave600_dev *wdev);
 +int wave600_gen6b_stats_init(struct wave600_dev *wdev);
++void wave600_gen6b_stats_cleanup(struct wave600_dev *wdev);
++void wave600_gen6b_stats_off_air(struct wave600_vif *vif);
 +void wave600_gen6b_stats_reset(struct wave600_dev *wdev);
 +int wave600_gen6b_stats_poll(struct wave600_dev *wdev);
 +void wave600_gen6b_stats_put(struct wave600_dev *wdev);
@@ -52,7 +86,7 @@ index 8d6d3d20d5..cdb8c06479 100644
  void wave600_stats_update_telemetry(struct wave600_dev *wdev);
  int wave600_stats_sysfs_create(struct wave600_dev *wdev);
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
-index 897b174fdd..38939593dd 100644
+index 897b174..3893959 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b.c
 @@ -63,6 +63,7 @@ static const struct {
@@ -65,10 +99,10 @@ index 897b174fdd..38939593dd 100644
  	{ 0x42, 12 },	/* REQUEST_SID */
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
 new file mode 100644
-index 0000000000..d9f1112c55
+index 0000000..58a9305
 --- /dev/null
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,296 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Statistics of the i29's firmware (WAV600 B0, "gen6b", iwlwav ugw_8.4.2 generation)
@@ -81,7 +115,8 @@ index 0000000000..d9f1112c55
 + *  - a buffer smaller than its structure (line 1202, file 5, group 22);
 + *  - a request while another one waits (1203) or is served (1204).
 + * Hence the fixed size, one mutex for every user, and no request after one that got no
-+ * answer until the firmware has been restarted.
++ * answer until the firmware has been restarted. As the vendor driver, only with a network
++ * on the air.
 + */
 +#include <linux/dma-mapping.h>
 +#include <linux/moduleparam.h>
@@ -91,9 +126,9 @@ index 0000000000..d9f1112c55
 +#include "wave600.h"
 +#include "wave600_ipc.h"
 +
-+static unsigned int stats_period = 5;
++static unsigned int stats_period;
 +module_param(stats_period, uint, 0644);
-+MODULE_PARM_DESC(stats_period, "gen6b: seconds between two readings of the firmware statistics, 0 = never ask for them (default 5)");
++MODULE_PARM_DESC(stats_period, "gen6b: seconds between two readings of the firmware statistics for the station information, 0 = only when fw_stats is read (default 0)");
 +
 +/* UMI_GET_STATISTICS of 8.4.2 */
 +struct g6b_get_statistics {
@@ -121,14 +156,16 @@ index 0000000000..d9f1112c55
 +#define G6B_LA_PER		63336
 +#define G6B_STA_SUCCESS		81392
 +#define G6B_STA_EXHAUSTED	82416
-+#define G6B_DEV_PHY(r)		(99016 + (r) * 28)	/* devicePhyRxStatusDb_t */
++#define G6B_DEV_PHY(r)		(99016 + (r) * 28)	/* devicePhyRxStatusDb_t, noise floor of 4 antennas first */
 +#define  DEV_LOAD		16
 +#define  DEV_UTILIZATION	17
-+#define  DEV_NOISE		18
 +#define G6B_STA_PHY(sid)	(99072 + (sid) * 60)	/* stationPhyRxStatusDb_t, rssi[4] first */
 +#define G6B_CH_USE(r)		(114432 + (r) * 48)	/* chUtilization_t: six u64 */
 +#define G6B_CH_NUM(r)		(114530 + (r))
 +
++#define G6B_STATS_MAX_AGE_MS	200
++
++/* Held while a request is with the firmware and while its answer is read */
 +static DEFINE_MUTEX(g6b_stats_lock);
 +
 +static u32 g6b_u32(const struct wave600_stats *stats, u32 off)
@@ -157,31 +194,59 @@ index 0000000000..d9f1112c55
 +	return 0;
 +}
 +
-+/* The firmware has been restarted: a request it never answered is forgotten */
++void wave600_gen6b_stats_cleanup(struct wave600_dev *wdev)
++{
++	struct wave600_stats *stats = &wdev->stats;
++
++	/* The firmware, still running, may yet write into the buffer of a request that it has not answered: lose it */
++	if (stats->db && !stats->no_answer)
++		dma_free_coherent(wdev->dev, stats->db_size, stats->db, stats->db_dma);
++	stats->db = NULL;
++}
++
++/* The firmware has been restarted: a request it never answered is forgotten, and so are its counters */
 +void wave600_gen6b_stats_reset(struct wave600_dev *wdev)
 +{
-+	WRITE_ONCE(wdev->stats.no_answer, false);
++	mutex_lock(&g6b_stats_lock);
++	wdev->stats.no_answer = false;
++	wdev->stats.last_fetch = 0;
++	mutex_unlock(&g6b_stats_lock);
++}
++
++/* Called before a VAP is stopped: no request is with the firmware when the last network leaves the air, and none follows */
++void wave600_gen6b_stats_off_air(struct wave600_vif *vif)
++{
++	mutex_lock(&g6b_stats_lock);
++	vif->on_air = false;
++	mutex_unlock(&g6b_stats_lock);
 +}
 +
 +static bool g6b_stats_allowed(struct wave600_dev *wdev)
 +{
-+	int r;
++	int r, v;
 +
-+	if (!stats_period || !wdev->stats.db || READ_ONCE(wdev->stats.no_answer) ||
++	if (!wdev->stats.db || wdev->stats.no_answer ||
 +	    wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery))
 +		return false;
 +	for (r = 0; r < 2; r++)
-+		if (wdev->radios[r].scan_in_progress || wdev->radios[r].cac_in_progress)
-+			return false;
-+	/* As the vendor driver: only with a station connected */
-+	return wdev->radios[0].num_stations || wdev->radios[1].num_stations;
++		for (v = 0; v < WAVE600_MAX_VIFS; v++)
++			if (READ_ONCE(wdev->radios[r].vifs[v].on_air))
++				return true;
++	return false;
 +}
 +
-+/*
-+ * Fresh statistics, at most @max_age_ms old. On success the buffer belongs to the caller
-+ * until wave600_gen6b_stats_put().
-+ */
-+static int g6b_stats_get(struct wave600_dev *wdev, unsigned int max_age_ms)
++/* A scan stays 100 ms on a channel: an answer kept for longer may be that of the channel before */
++static bool g6b_stats_recent(struct wave600_dev *wdev)
++{
++	struct wave600_stats *stats = &wdev->stats;
++
++	return stats->last_fetch && !READ_ONCE(wdev->radios[0].scan_in_progress) &&
++	       !READ_ONCE(wdev->radios[1].scan_in_progress) &&
++	       time_before(jiffies, stats->last_fetch + msecs_to_jiffies(G6B_STATS_MAX_AGE_MS));
++}
++
++/* Fresh statistics. On success the buffer belongs to the caller until wave600_gen6b_stats_put(). */
++static int g6b_stats_get(struct wave600_dev *wdev)
 +{
 +	struct wave600_stats *stats = &wdev->stats;
 +	struct g6b_get_statistics req = { }, cfm = { };
@@ -189,10 +254,10 @@ index 0000000000..d9f1112c55
 +
 +	mutex_lock(&g6b_stats_lock);
 +	if (!g6b_stats_allowed(wdev)) {
-+		ret = -EAGAIN;
++		ret = -ENODATA;
 +		goto err;
 +	}
-+	if (stats->last_fetch && time_before(jiffies, stats->last_fetch + msecs_to_jiffies(max_age_ms)))
++	if (g6b_stats_recent(wdev))
 +		return 0;
 +
 +	req.ddr_buffer_address = cpu_to_le32((u32)stats->db_dma);
@@ -204,10 +269,10 @@ index 0000000000..d9f1112c55
 +	if (!ret && cfm.status)
 +		ret = -EIO;
 +	if (ret) {
-+		/* Interrupted by a recovery: the new firmware knows nothing of this request */
-+		if (!atomic_read(&wdev->in_recovery)) {
-+			WRITE_ONCE(stats->no_answer, true);
-+			dev_warn(wdev->dev, "firmware statistics: error %d, not asked again before a firmware restart\n", ret);
++		/* The other errors: not sent, refused, or interrupted by a restart of the firmware, which then knows nothing of it */
++		if (ret == -ETIMEDOUT) {
++			stats->no_answer = true;
++			dev_warn(wdev->dev, "firmware statistics: no answer, not asked again before a firmware restart\n");
 +		}
 +		goto err;
 +	}
@@ -223,11 +288,12 @@ index 0000000000..d9f1112c55
 +int wave600_gen6b_stats_poll(struct wave600_dev *wdev)
 +{
 +	struct wave600_stats *stats = &wdev->stats;
++	unsigned int period = READ_ONCE(stats_period);
 +
-+	if (stats->last_poll && time_before(jiffies, stats->last_poll + READ_ONCE(stats_period) * HZ))
++	if (!period || (stats->last_poll && time_before(jiffies, stats->last_poll + min(period, 3600U) * HZ)))
 +		return -EAGAIN;
 +	stats->last_poll = jiffies ?: 1;
-+	return g6b_stats_get(wdev, 200);
++	return g6b_stats_get(wdev);
 +}
 +
 +void wave600_gen6b_stats_put(struct wave600_dev *wdev)
@@ -254,6 +320,21 @@ index 0000000000..d9f1112c55
 +	sta->last_fw_failed = failed;
 +}
 +
++/* Strongest of the four antennas, in dBm; 0 or -128: no antenna there. 0 when there is none at all. */
++static s8 g6b_noise(const u8 *dev)
++{
++	s8 noise = 0;
++	int a;
++
++	for (a = 0; a < 4; a++) {
++		s8 n = (s8)dev[a];
++
++		if (n < 0 && n != -128 && (!noise || n > noise))
++			noise = n;
++	}
++	return noise;
++}
++
 +/*
 + * sysfs fw_stats: one line per radio, one per station. The counters are the firmware's, never
 + * reset: compare two readings.
@@ -265,17 +346,17 @@ index 0000000000..d9f1112c55
 +	const u8 *db = stats->db;
 +	int n = 0, r, i, ret;
 +
-+	ret = g6b_stats_get(wdev, 200);
++	ret = g6b_stats_get(wdev);
 +	if (ret)
 +		return ret;
 +
 +	n += sysfs_emit_at(buf, n, "ms %u\n", jiffies_to_msecs(stats->last_fetch));
-+	n += sysfs_emit_at(buf, n, "# radio channel(driver firmware) load%% utilization%% noise time total busy tx rx self ext\n");
++	n += sysfs_emit_at(buf, n, "# radio channel(driver firmware) load%% utilization%% noise(dBm) time total busy tx rx self ext\n");
 +	for (r = 0; r < 2; r++) {
 +		const u8 *dev = db + G6B_DEV_PHY(r), *use = db + G6B_CH_USE(r);
 +
 +		n += sysfs_emit_at(buf, n, "radio%d %u %u %u %u %d", r, wdev->radios[r].ap_channel, db[G6B_CH_NUM(r)],
-+				   dev[DEV_LOAD], dev[DEV_UTILIZATION], (s8)dev[DEV_NOISE]);
++				   dev[DEV_LOAD], dev[DEV_UTILIZATION], g6b_noise(dev));
 +		for (i = 0; i < 6; i++)
 +			n += sysfs_emit_at(buf, n, " %llu", get_unaligned_le64(use + i * 8));
 +		n += sysfs_emit_at(buf, n, "\n");
@@ -293,6 +374,10 @@ index 0000000000..d9f1112c55
 +
 +			if (!sta->valid || !vif || sid >= WAVE600_GEN6_MAX_SID)
 +				continue;
++			if (n > PAGE_SIZE - 256) {
++				n += sysfs_emit_at(buf, n, "# and more stations\n");
++				goto out;
++			}
 +			bw = db[G6B_LA_BW_LIMIT + sid];
 +			la = sid * 4 + (bw < 4 ? bw : 0);
 +			mode = db[G6B_LA_MODE + la];
@@ -310,23 +395,24 @@ index 0000000000..d9f1112c55
 +					   g6b_sta_u32(stats, G6B_STA_SUCCESS, sid), g6b_sta_u32(stats, G6B_STA_EXHAUSTED, sid));
 +		}
 +	}
++out:
 +	wave600_gen6b_stats_put(wdev);
 +	return n;
 +}
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
-index 52f73ddf6b..bec53f3017 100644
+index 30290f1..8860206 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
-@@ -381,6 +381,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+@@ -388,6 +388,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
  		}
  	}
  
 +	wave600_gen6b_stats_reset(wdev);
- 	schedule_delayed_work(&wdev->telemetry_work, msecs_to_jiffies(1000));
+ 	wave600_recovery_end(wdev, W600_STATE_RUNNING);
  
- 	dev_info(wdev->dev, "=== WAV654 HARDWARE FAULT RECOVERY COMPLETED SUCCESSFULLY ===\n");
+ 	/*
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
-index 4b0768b7bb..01a6f489a0 100644
+index 4b0768b..01a6f48 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
 @@ -597,6 +597,12 @@ int wave600_cfg80211_get_station(struct wiphy *wiphy,
@@ -343,7 +429,7 @@ index 4b0768b7bb..01a6f489a0 100644
  	if (sta->tx_bitrate > 0) {
  		sinfo->txrate.legacy = sta->tx_bitrate;
 diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
-index 3bb4508954..2ef1917925 100644
+index 507e4ce..f70a19a 100644
 --- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
 +++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
 @@ -380,9 +380,11 @@ static const u16 w600_rates_11ax[2][12 * 4 * 3] = {
@@ -378,7 +464,19 @@ index 3bb4508954..2ef1917925 100644
  	db_size = ext->stats_data_size;
  	tab_size = ext->stats_table_size;
  
-@@ -622,6 +627,9 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
+@@ -584,6 +589,11 @@ void wave600_stats_cleanup(struct wave600_dev *wdev)
+ {
+ 	struct wave600_stats *stats = &wdev->stats;
+ 
++	if (wdev->gen6b) {
++		wave600_gen6b_stats_cleanup(wdev);
++		return;
++	}
++
+ 	if (stats->phy_db) {
+ 		dma_free_coherent(wdev->dev, stats->phy_db_size,
+ 				  stats->phy_db, stats->phy_db_dma);
+@@ -622,6 +632,9 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
  
  	stats->last_telemetry_jiffies = jiffies;
  
@@ -388,7 +486,7 @@ index 3bb4508954..2ef1917925 100644
  	/* 1. Fetch PHY Status via UMI 0x040F */
  	if (stats->phy_db) {
  		struct wave600_umi_phy_status_req phy_req;
-@@ -641,7 +649,7 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
+@@ -641,7 +654,7 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
  	}
  
  	/* 2. Fetch MHI Statistics via UMI 0x0460 */
@@ -397,7 +495,7 @@ index 3bb4508954..2ef1917925 100644
  		int ret = wave600_stats_send(wdev,
  					     WAVE600_UM_MAN_GET_STATISTICS_DATA_REQ,
  					     WAVE600_MC_MAN_GET_STATISTICS_DATA_CFM,
-@@ -735,9 +743,8 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
+@@ -735,9 +748,8 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
  					sta->tx_flags = RATE_INFO_FLAGS_HE_MCS;
  					sta->tx_mcs = mcs <= 11 ? mcs : 11;
  					sta->tx_nss = nss;
@@ -409,7 +507,7 @@ index 3bb4508954..2ef1917925 100644
  				} else if (pmode == 3 && radio->radio_idx != 0) { /* VHT (5 GHz) */
  					sta->tx_flags = RATE_INFO_FLAGS_VHT_MCS | (scp ? RATE_INFO_FLAGS_SHORT_GI : 0);
  					sta->tx_mcs = mcs <= 9 ? mcs : 9;
-@@ -767,6 +774,8 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
+@@ -767,6 +779,8 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
  				}
  				if (tx_r > 0)
  					sta->tx_bitrate = tx_r;
@@ -418,7 +516,7 @@ index 3bb4508954..2ef1917925 100644
  
  				/* The compact RX PHY record supplies a numeric rate, not
  				 * channel width or MCS metadata. TX link adaptation cannot
-@@ -777,6 +786,8 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
+@@ -777,6 +791,8 @@ void wave600_stats_update_telemetry(struct wave600_dev *wdev)
  			}
  		}
  	}
@@ -427,7 +525,7 @@ index 3bb4508954..2ef1917925 100644
  
  out:
  	atomic_set(&stats->telemetry_busy, 0);
-@@ -1124,6 +1135,8 @@ static ssize_t fw_stats_show(struct device *dev,
+@@ -1124,6 +1140,8 @@ static ssize_t fw_stats_show(struct device *dev,
  
  	if (!wdev)
  		return -ENODEV;
@@ -436,3 +534,27 @@ index 3bb4508954..2ef1917925 100644
  
  	return wave600_fw_stats_dump(wdev, buf, PAGE_SIZE);
  }
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 621b29b..be7fd13 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1539,6 +1539,7 @@ int wave600_send_set_wmm_params(struct wave600_vif *vif)
+ 		return -EIO;
+ 	}
+ 	vif->traffic_on = true;
++	WRITE_ONCE(vif->on_air, true);
+ 	dev_info(wdev->dev, "Radio %u WMM / EDCA parameters set (VAP transmit queues activated)\n",
+ 		 radio->radio_idx);
+ 	return 0;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 3347182..e5c3224 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -263,6 +263,7 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	int ret;
+ 
++	wave600_gen6b_stats_off_air(vif);
+ 	if ((wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery)) && wdev->recovery_task != current) {
+ 		/* The firmware is gone, with every VAP and station */
+ 		wave600_vif_forget_stations(vif);

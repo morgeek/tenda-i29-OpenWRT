@@ -20,10 +20,13 @@
  *            crash                                 firmware crash and recovery
  *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
+ *   stats_ms   the same for its statistics only (0: answer_ms)
  *   boot_ms    time it takes to start again after a crash
- *   waiting    1 while a request that is not the recovery's waits for its answer (read only)
+ *   waiting    1 (2.4 GHz) or 2 (5 GHz) while a request that is not the recovery's waits for its answer (read only)
  *   fail_wmm   refuse the next n SET_WMM_PARAMETERS
  *   fail_boot  the next n restarts of the firmware fail
+ *   lose_stats the firmware keeps the next n requests for its statistics, without an answer
+ *   fw_stats   what the sysfs file of this name gives on the i29 (gen6b only)
  */
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -35,6 +38,7 @@
 #include <linux/platform_device.h>
 #include <linux/seq_file.h>
 #include <linux/uaccess.h>
+#include <linux/unaligned.h>
 #include <linux/vmalloc.h>
 #include "wave600.h"
 #include "wave600_dma.h"
@@ -48,6 +52,9 @@ MODULE_PARM_DESC(gen6b, "i29 firmware interface (default) or AX50");
 static bool dc;
 module_param(dc, bool, 0444);
 MODULE_PARM_DESC(dc, "data through the switch (DirectConnect) instead of the host rings");
+static int fail_probe;
+module_param(fail_probe, int, 0444);
+MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash of the firmware, 2 = while its recovery waits for the next try");
 
 /*
  * Up to the end of the shared RAM: the driver also writes the interrupt registers (0x238044, 0x2380bc, 0x270050). Past the
@@ -67,8 +74,8 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, boot_ms, fail_wmm, fail_boot;
-static u32 waiting;		/* 1: a request of cfg80211 waits for its answer */
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats;
+static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
 
@@ -80,6 +87,7 @@ enum fw_vap_state { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9
 
 static struct {
 	bool on, preactivated, tuned;
+	u8 chan;
 	struct {
 		bool added, beacon, bss;
 		enum fw_vap_state state;
@@ -218,6 +226,78 @@ static u64 fw_group_key(int r, u32 vap, const struct wave600_umi_set_key *k)
 	return pn;
 }
 
+/*
+ * Statistics of the i29's firmware 6.1.1.72 (upper processor, read on 2026-12-22). APP_FATAL on core 2, file 5, group 22: buffer
+ * too small (line 1202), a request while another one waits (1203) or is served (1204). The rule "a network on the air" is the
+ * vendor driver's. Offsets of StatisticsDb_t_wave600b, written here once more on purpose: a wrong one in the driver reads 0xa5.
+ */
+#define MOCK_STATS_SIZE	114536
+static atomic_t stats_pending;	/* requests that the firmware holds */
+static u32 stats_seq;		/* answers since the firmware started: every counter grows with it */
+
+static bool fw_is_stats(u16 id) { return gen6b && id == WAVE600_UM_MAN_GET_STATISTICS_TABLE_REQ; }
+
+static void fw_stats_asked(int pending)
+{
+	mutex_lock(&mock_lock);
+	ml("STATS\n");
+	if (pending > 1)
+		violation("%d requests for the statistics at once: firmware assert 1203/5/22", pending);
+	if (!fw_beaconing(0) && !fw_beaconing(1))
+		violation("statistics asked without a network on the air");
+	mutex_unlock(&mock_lock);
+}
+
+static void fw_statistics(const u8 *p, size_t len)
+{
+	/* dBm of four antennas; 0 and 0x80: none */
+	static const u8 noise[2][4] = { { (u8)-97, (u8)-93, 0, 0x80 }, { 0x80, 0x80, (u8)-90, (u8)-101 } };
+	u8 *db = phys_to_virt(get_unaligned_le32(p));
+	int r, i;
+
+	if (len != 12 || get_unaligned_le32(p + 4) < MOCK_STATS_SIZE) {
+		violation("statistics: request of %zu bytes, buffer of %u: firmware assert 1202/5/22", len, get_unaligned_le32(p + 4));
+		return;
+	}
+	if (!fw_beaconing(0) && !fw_beaconing(1))
+		violation("the last network left the air before the answer with the statistics");
+	stats_seq++;
+	memset(db, 0xa5, MOCK_STATS_SIZE);
+	for (r = 0; r < 2; r++) {
+		u8 *dev = db + 99016 + r * 28;
+
+		memcpy(dev, noise[r], 4);
+		dev[16] = 40 + r;		/* load, % */
+		dev[17] = 55 + r;		/* utilization, % */
+		dev[18] = (u8)-60;		/* not the noise */
+		for (i = 0; i < 6; i++)
+			put_unaligned_le64((1ULL << 32) + stats_seq * 10 + i, db + 114432 + r * 48 + i * 8);
+		db[114530 + r] = fw[r].chan;
+		for (i = 0; i < MOCK_SIDS; i++) {
+			if (!fw[r].sta[i].added)
+				continue;
+			put_unaligned_le32(stats_seq * 2, db + 31144 + i * 20);		/* MPDUs retried */
+			put_unaligned_le32(stats_seq * 100, db + 31144 + i * 20 + 4);	/* MPDUs */
+			put_unaligned_le32(stats_seq * 1500, db + 31144 + i * 20 + 8);	/* bytes */
+			put_unaligned_le32(stats_seq * 3, db + 31144 + i * 20 + 12);	/* retries */
+			db[51480 + i] = 1;		/* 40 MHz: second column of the next five */
+			db[44056 + i * 4 + 1] = 4;	/* HE */
+			db[46104 + i * 4 + 1] = 38;	/* power, half dBm */
+			db[50200 + i * 4 + 1] = 2;	/* guard interval 0.8 us */
+			db[52760 + i * 4 + 1] = 2;	/* streams */
+			db[54808 + i * 4 + 1] = 9;	/* MCS */
+			put_unaligned_le32(stats_seq * 11, db + 57128 + i * 4);		/* PPDUs */
+			put_unaligned_le32(stats_seq * 13, db + 58152 + i * 4);		/* airtime */
+			put_unaligned_le32(stats_seq * 17, db + 59240 + i * 4);		/* MPDUs in PPDUs */
+			put_unaligned_le32(7, db + 63336 + i * 4);			/* error rate */
+			put_unaligned_le32(stats_seq * 19, db + 81392 + i * 4);		/* sent */
+			put_unaligned_le32(stats_seq * 5, db + 82416 + i * 4);		/* given up */
+			db[99072 + i * 60] = (u8)-50;
+			db[99072 + i * 60 + 1] = (u8)-52;
+		}
+	}
+}
+
 static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
 
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
@@ -282,8 +362,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("radio %d switched off under a VAP", r);
 		fw[r].on = p[0];
 		fw[r].tuned = false;
-		if (!p[0])
+		if (!p[0]) {
 			fw[r].preactivated = false;
+			fw[r].chan = 0;
+		}
 		break;
 	case WAVE600_UM_MAN_SET_TPC_CONFIG_REQ:
 		if (fw_beaconing(r))
@@ -296,6 +378,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		if (fw_beaconing(r) && p[6] == W600_SWITCH_TYPE_NORMAL)
 			violation("radio %d retuned under its APs", r);
 		fw[r].tuned = true;
+		fw[r].chan = p[0];
 		break;
 	case WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ: {
 		const struct wave600_umi_beacon_set *b = (const void *)p;
@@ -433,11 +516,12 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
  * never answers. A firmware that restarts belongs to the recovery: a request of anybody else then reaches it half
  * configured, or lands between two requests of the recovery.
  */
-static int fw_wait_answer(struct wave600_dev *wdev, u16 id, unsigned long timeout_ms)
+static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsigned long timeout_ms)
 {
 	struct wave600_ipc_cmd *cmd = NULL;
 	bool ours = current == READ_ONCE(wdev->recovery_task), dead, done;
-	int i, ret;
+	int i, ret, pending = 0;
+	u32 slow = READ_ONCE(answer_ms);
 
 	spin_lock_irq(&wdev->ipc.lock);
 	if (wave600_recovery_refuses(wdev)) {
@@ -455,14 +539,25 @@ static int fw_wait_answer(struct wave600_dev *wdev, u16 id, unsigned long timeou
 	cmd->in_use = true;
 	cmd->status = -ETIMEDOUT;
 	init_completion(&cmd->done);
+	if (fw_is_stats(id))
+		pending = atomic_inc_return(&stats_pending);
 	spin_unlock_irq(&wdev->ipc.lock);
 
 	dead = READ_ONCE(fw_dead);
+	if (fw_is_stats(id)) {
+		fw_stats_asked(pending);
+		if (stats_ms)
+			slow = stats_ms;
+		if (lose_stats) {
+			lose_stats--;
+			dead = true;
+		}
+	}
 	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
 		violation("request %04x from outside while the recovery restarts the firmware", id);
 	if (!ours)
-		WRITE_ONCE(waiting, 1);
-	done = wait_for_completion_timeout(&cmd->done, msecs_to_jiffies(dead ? timeout_ms : answer_ms));
+		WRITE_ONCE(waiting, 1 + (radio_idx & 1));
+	done = wait_for_completion_timeout(&cmd->done, msecs_to_jiffies(dead ? timeout_ms : slow));
 	if (!ours)
 		WRITE_ONCE(waiting, 0);
 	ret = done ? cmd->status : dead || READ_ONCE(fw_dead) ? -ETIMEDOUT : 0;
@@ -496,7 +591,7 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 		if (!wave600_msg_xlate(wdev, &fw_id))
 			return -EOPNOTSUPP;
 	}
-	ret = fw_wait_answer(wdev, req_id, timeout_ms);
+	ret = fw_wait_answer(wdev, radio_idx, req_id, timeout_ms);
 	if (ret)
 		return ret;
 	if (req_id == WAVE600_UM_MAN_DATA_PATH_INIT_REQ)
@@ -508,6 +603,12 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 	mutex_lock(&mock_lock);
 	fw_collect();
 	fw_request(radio_idx & 1, req_id, req, req_len, cfm, cfm_len, vap);
+	if (fw_is_stats(req_id)) {
+		if (fw_id != 0x041b)
+			violation("statistics asked with message %04x", fw_id);
+		fw_statistics(req, req_len);
+		atomic_set(&stats_pending, 0);
+	}
 	mutex_unlock(&mock_lock);
 	return 0;
 }
@@ -516,7 +617,7 @@ int wave600_ipc_cmd_raw(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 
 			const void *req, size_t req_len, u32 vap)
 {
 	const u8 *p = req;
-	int ret = fw_wait_answer(wdev, req_id, 5000);
+	int ret = fw_wait_answer(wdev, radio_idx, req_id, 5000);
 
 	if (ret)
 		return ret;
@@ -540,6 +641,10 @@ int wave600_ipc_fw_logger_init(struct wave600_dev *wdev) { return 0; }
 void wave600_ipc_service_control(struct wave600_dev *wdev) { }
 int wave600_hw_send_dep_cfg(struct wave600_dev *wdev) { return 0; }
 int wave600_cal_init(struct wave600_dev *wdev) { return 0; }
+void wave600_cal_cleanup(struct wave600_dev *wdev) { }
+void wave600_ipc_cleanup(struct wave600_dev *wdev) { }
+void wave600_ipc_fw_logger_cleanup(struct wave600_dev *wdev) { }
+void wave600_hw_reset(struct wave600_dev *wdev) { }
 int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13]) { return -ENOENT; }
 
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
@@ -547,6 +652,8 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	mutex_lock(&mock_lock);
 	ml("RESET\n");
 	memset(fw, 0, sizeof(fw));
+	atomic_set(&stats_pending, 0);
+	stats_seq = 0;
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
 	rings_old = true;
 	mutex_unlock(&mock_lock);
@@ -926,7 +1033,13 @@ static const struct file_operations log_fops = {
 	.owner = THIS_MODULE, .open = log_open, .read = seq_read, .release = log_release,
 };
 
-static void telemetry_fn(struct work_struct *w) { }
+/* As wave600_pci.c */
+static void telemetry_fn(struct work_struct *w)
+{
+	wave600_stats_update_telemetry(mdev);
+	if (mdev->state == W600_STATE_RUNNING)
+		schedule_delayed_work(&mdev->telemetry_work, msecs_to_jiffies(1000));
+}
 
 static void mock_chi(struct wave600_dev *w)
 {
@@ -965,6 +1078,41 @@ static int temp_get(void *data, u64 *val)
 }
 DEFINE_DEBUGFS_ATTRIBUTE(temp_fops, temp_get, NULL, "%lld\n");
 
+/* The test kernel has no hwmon */
+struct device *devm_hwmon_device_register_with_info(struct device *dev, const char *name, void *drvdata, const struct hwmon_chip_info *chip,
+						    const struct attribute_group **extra)
+{
+	return ERR_PTR(-ENODEV);
+}
+
+static int fw_stats_show(struct seq_file *m, void *v)
+{
+	char *page = (char *)get_zeroed_page(GFP_KERNEL);
+	ssize_t n = page ? wave600_gen6b_stats_show(mdev, page) : -ENOMEM;
+
+	if (n > 0)
+		seq_write(m, page, n);
+	free_page((unsigned long)page);
+	return n < 0 ? n : 0;
+}
+static int fw_stats_open(struct inode *i, struct file *f) { return single_open_size(f, fw_stats_show, NULL, 2 * PAGE_SIZE); }
+static const struct file_operations fw_stats_fops = {
+	.owner = THIS_MODULE, .open = fw_stats_open, .read = seq_read, .release = single_release,
+};
+
+#include "probe_extract.h"
+
+static void diag_fn(struct work_struct *w) { }
+
+static void mock_free(void)
+{
+	kfree((void __force *)mdev->bar0);
+	kfree(mdev);
+	platform_device_unregister(mpdev);
+	kfree(g_grx500_dp);
+	vfree(mlog);
+}
+
 static int __init mock_init(void)
 {
 	int i, ret;
@@ -986,6 +1134,7 @@ static int __init mock_init(void)
 	mdev->bar0_len = BAR_SIZE;
 	strscpy(mdev->fw_version, "mock", sizeof(mdev->fw_version));
 	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
+	INIT_DELAYED_WORK(&mdev->diag_work, diag_fn);
 	spin_lock_init(&mdev->ipc.lock);
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
@@ -1009,10 +1158,21 @@ static int __init mock_init(void)
 	if (ret)
 		return ret;
 	/* probe order of wave600_pci.c */
+	if (gen6b && wave600_stats_init(mdev))
+		return -ENOMEM;
 	ret = wave600_cfg80211_init(mdev);
 	if (ret)
 		return ret;
 	wave600_dma_attach(mdev);
+	if (fail_probe) {	/* as if wave600_cal_init() had failed */
+		fail_boot = fail_probe == 2 ? 9 : 0;
+		fw_crash();
+		if (fail_probe == 2)
+			msleep(1000);
+		ret = wave600_probe_failed(mdev, -EIO);
+		mock_free();
+		return ret;
+	}
 	/*
 	 * The driver implements channel_switch but does not announce it, so hostapd
 	 * never asks for one on real hardware. Announce it here to test the code.
@@ -1026,10 +1186,14 @@ static int __init mock_init(void)
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
 	debugfs_create_u32("errors", 0400, mdir, &merrors);
 	debugfs_create_u32("answer_ms", 0600, mdir, &answer_ms);
+	debugfs_create_u32("stats_ms", 0600, mdir, &stats_ms);
 	debugfs_create_u32("boot_ms", 0600, mdir, &boot_ms);
 	debugfs_create_u32("waiting", 0400, mdir, &waiting);
 	debugfs_create_u32("fail_wmm", 0600, mdir, &fail_wmm);
 	debugfs_create_u32("fail_boot", 0600, mdir, &fail_boot);
+	debugfs_create_u32("lose_stats", 0600, mdir, &lose_stats);
+	if (gen6b)
+		debugfs_create_file("fw_stats", 0400, mdir, NULL, &fw_stats_fops);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
 	debugfs_create_u32("pvt_temp", 0600, mdir, &pvt_temp);
 	platform_set_drvdata(mpdev, mdev);
@@ -1040,6 +1204,7 @@ static int __init mock_init(void)
 		if (wave600_hwmon_visible(mdev, hwmon_temp, hwmon_temp_input, i))
 			debugfs_create_file(name, 0400, mdir, (void *)(long)i, &temp_fops);
 	}
+	schedule_delayed_work(&mdev->telemetry_work, msecs_to_jiffies(1000));
 	pr_info("wave600_mock: ready (gen6b %d, dc %d, ring register 0x%px)\n", gen6b, dc, mdev->bar0 + RING_REGS);
 	return 0;
 }
@@ -1049,14 +1214,12 @@ static void __exit mock_exit(void)
 	debugfs_remove(mdir);
 	/* remove order of wave600_pci.c */
 	wave600_recovery_cleanup(mdev);
+	cancel_delayed_work_sync(&mdev->telemetry_work);
+	wave600_stats_cleanup(mdev);
 	wave600_dma_stop_netdev(mdev);
 	wave600_dma_cleanup(mdev);
 	wave600_cfg80211_cleanup(mdev);
-	kfree((void __force *)mdev->bar0);
-	kfree(mdev);
-	platform_device_unregister(mpdev);
-	kfree(g_grx500_dp);
-	vfree(mlog);
+	mock_free();
 }
 
 module_init(mock_init);

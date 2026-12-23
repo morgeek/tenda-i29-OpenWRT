@@ -41,6 +41,7 @@ on:
 
 permissions:
   contents: read
+  actions: read      # the image on the i29, from the run that built it (gate of the upgrade and return)
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
@@ -452,6 +453,28 @@ jobs:
           mkdir -p "$RUNNER_TEMP/images/install"
           cp "$RUNNER_TEMP/guard/guard.img" "$RUNNER_TEMP/guard/i29-install" "$RUNNER_TEMP/images/install/"
           (cd "$RUNNER_TEMP/images/install" && sha256sum guard.img i29-install > SHA256SUMS)
+
+      - name: Gate - from the image on the i29 to this one, and back, with an owner's settings (virtual machine)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The image on the i29: the one of the newest tag trial-N-date. Its artifact lives 30 days: after that, a warning and no test.
+          R="repos/$GITHUB_REPOSITORY"
+          TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1)
+          SHA=$(gh api "$R/commits/$TAG" --jq .sha)
+          RUN=$(gh api "$R/actions/runs?head_sha=$SHA&status=success&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/research-kernel-xrx500.yml")][0].id // empty')
+          if [ -z "$RUN" ] || ! gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n xrx500-6.12-i29-trim-research -D "$RUNNER_TEMP/trial"; then
+            echo "::warning title=i29 upgrade and return::no image left for $TAG ($SHA): not tested"
+            exit 0
+          fi
+          OLD=$(find "$RUNNER_TEMP/trial" -name '*tenda_i29-guard-squashfs-sysupgrade.bin' | head -n 1)
+          [ -n "$OLD" ] || { echo "::error::no main image in the artifact of $TAG"; exit 1; }
+          cp "$OLD" "$RUNNER_TEMP/vm612/old612.bin"
+          cp "$(ls port/bin/targets/lantiq/xrx500/*tenda_i29-guard-squashfs-sysupgrade.bin | head -n 1)" "$RUNNER_TEMP/vm612/new612.bin"
+          rm -rf "$RUNNER_TEMP/trial"
+          set -o pipefail
+          timeout 2400 python3 -u i29/tests/vm/i29_upgrade_paths.py round612 --dir "$RUNNER_TEMP/vm612" | tee "$RUNNER_TEMP/round612.txt"
+          { echo; echo "## From the image of $TAG to this one, and back, on a virtual machine"; echo; echo '```'; grep -E '^(===|  ok|  FAIL|ALL|[0-9]+ FAIL)' "$RUNNER_TEMP/round612.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate - the Wi-Fi driver of the i29 (plan A) on a simulated i29 chip, whole system (four networks joined, no fault)
         run: |

@@ -22,9 +22,9 @@
 
 - **T95, T98, T99, T100: no.** They save CPU time, and the CPU is not the limit here.
 - **T96, patch `0007`: only if queue 36 is the cause.** Its file `queues` counts the drops one by one and raises the limit (`echo "36 256"`). Try it if reading 1 shows a loss or a full queue, not before.
-- **Patch `0021`, draft on `research/kernel-6.12/wave600-gen6b/drafts/`: the right tool for what comes after the queue.** It would give the real rate, the error rate, the retries, the frames given up and the frames per aggregate. Neither compiled nor tried.
+- **Patch `0029` (2026-12-23, the former draft `0021`): the right tool for what comes after the queue.** It gives the real rate, the error rate, the retries, the frames given up and the frames per aggregate. Simulated and compiled, not yet on the i29.
 
-**Do not read `fw_stats` on the i29 today.** The present file was written for the AX50. On the i29's firmware, a request with a buffer too small, or two requests at once, stop it (read by the author of `0021`).
+**`fw_stats` gives nothing with an image that has no `0029`** (image 13 and before): the file was written for the AX50. Nothing else may send that request: a buffer too small, or two requests at once, stop the i29's Wi-Fi firmware.
 
 ## The readings that settle it
 
@@ -45,11 +45,11 @@ for i in $(seq 30); do ss -tin state established dst <phone>; sleep 1; done
 | Reading 1 | Reading 2 | Meaning, and what to do |
 |---|---|---|
 | `missing` or `lost after the count` in the hundreds, or often 24 or more waiting | `retrans` rises | **Queue 36 loses the bursts.** Image with patch `0007`, limit 256, same test |
-| Both near 0, few waiting | `retrans` rises, `reord_seen` and `dsack_dups` stay low | **Loss in the firmware or in the air.** Finish `0021` |
-| Both near 0 | `reord_seen` or `dsack_dups` rises | **Order lost after the i29's queue.** Finish `0021`, then the block acknowledgement |
+| Both near 0, few waiting | `retrans` rises, `reord_seen` and `dsack_dups` stay low | **Loss in the firmware or in the air.** Read `fw_stats`, below |
+| Both near 0 | `reord_seen` or `dsack_dups` rises | **Order lost after the i29's queue.** Read `fw_stats`, below, then the block acknowledgement |
 | Both near 0 | `retrans` flat, `rwnd_limited` high | **The phone or its browser** limits the window. Nothing to correct on the i29 |
 | Both near 0 | `retrans` flat, `sndbuf_limited` high, or `busy` short | **The test program** limits. Repeat with `iperf3` |
-| Both near 0 | `retrans` flat, `cwnd` high, `rtt` rises | **The radio is full**: rate or aggregation. Finish `0021` |
+| Both near 0 | `retrans` flat, `cwnd` high, `rtt` rises | **The radio is full**: rate or aggregation. Read `fw_stats`, below |
 
 **3. If reading 2 shows losses: the same download without bursts.** Nothing to change on the i29 or in the settings of the PC, two lines in the Python program that sends:
 
@@ -60,8 +60,27 @@ conn.setsockopt(socket.SOL_SOCKET, SO_MAX_PACING_RATE, 9_400_000)   # four conne
 
 If the rate rises clearly, bursts are the cause. If it does not, the losses do not depend on them, and the search goes to the radio.
 
+## The statistics of the firmware
+
+Only with an image that has `0029`. Two readings, 30 s apart, while the phone downloads:
+
+```sh
+F=/sys/bus/pci/devices/0000:01:00.0/fw_stats; cat $F; sleep 30; cat $F
+```
+
+One line per radio, one per client, and the names of the columns in the lines that begin with `#`. The counters only grow: subtract the first reading from the second.
+
+- **Rate:** `mode bw nss mcs` is what the firmware uses to send to this client now. Low next to the i29: rate choice, power or antennas.
+- **Losses:** `retried` out of `mpdu`; `lost` are the frames given up. More than about 1 in 10 retried next to the i29 is a lot.
+- **Aggregation:** `mpdu_in_ppdu` divided by `ppdu`. Near 1 during a download: aggregation does not work.
+- **The air:** `load%` of the radio and `noise(dBm)`. A high load with little traffic of ours: the neighbours.
+
+The meaning of the counters comes from their names in Intel's source; their unit is not confirmed on the i29. The lines hold the addresses of the clients: do not publish them.
+
+To have the transmit rate and the retries in `iw dev <interface> station dump` too, until the next start: `echo 5 > /sys/module/wave600_wifi/parameters/stats_period`.
+
 ## In what order
 
 1. Readings 1 and 2, local then Internet: 5 minutes, with the phone.
 2. Reading 3 if there are losses.
-3. Only then an image: patch `0007` or patch `0021`, not both at the same time.
+3. Then the statistics of the firmware, with the next image.

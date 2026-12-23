@@ -17,6 +17,10 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **Counter of the group frames:** the fake firmware numbers them as the real one does: one counter for each VAP, taken from `SET_KEY` (bytes 2 and 3 become zero) and cleared by `ADD_VAP`. A key that could meet a number it has already used is a violation. The scenario lets hostapd renew the key, stops the firmware, and puts an interface down and up. Without patch `0028` all three fail.
 
+**Load that fails (`0030`):** the lines that `wave600_pci.c` runs when the probe fails are taken from the driver itself. The scenario lets the load fail just after a firmware crash, then while a recovery waits for its next try. Without `0030` the recovery runs on memory that has been freed.
+
+**Statistics (`0029`):** a buffer that is too small, or a second request while the firmware holds one, is a violation, with the line of the real assert; so is a request without a network on the air. The answer is written at the offsets of Intel's structure, listed once more in the mock, and everything else is filled with `0xa5`. The scenario reads them by default (nobody asks), with clients, during a scan, with eight programs at once while the band goes down and up, during a crash, and after a request that the firmware never answers (`lose_stats`).
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
