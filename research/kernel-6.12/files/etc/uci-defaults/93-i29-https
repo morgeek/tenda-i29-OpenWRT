@@ -1,0 +1,12 @@
+#!/bin/sh
+# /pro/ opens over HTTPS: a request over HTTP is sent there, so that the password, the session and the metrics token do
+# not cross the network in clear. uhttpd makes the certificate itself, so each browser asks once.
+# Only once: this script runs again after each upgrade that keeps the settings, and a redirect switched off in /pro/
+# (Security) stays off. Only the installed system: the RAM test image is reached on a direct cable, for a few minutes.
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "tenda,i29-guard" ] || exit 0
+uci -q get uhttpd.main >/dev/null || exit 0
+uci -q get uhttpd.main.i29_https >/dev/null && exit 0
+uci set uhttpd.main.redirect_https='1'
+uci set uhttpd.main.i29_https='1'
+uci commit uhttpd
+exit 0

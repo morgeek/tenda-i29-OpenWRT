@@ -226,6 +226,30 @@ def get(path, host_ok=200):
     return None, 0, b""
 
 
+def login(password):
+    """"session login" of /pro/ over HTTPS: 0, the ubus status (6: refused), or the error of the web server (-32004: too many)."""
+    import json
+    import ssl
+    import urllib.request
+    c = ssl.create_default_context()
+    c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+    body = {"jsonrpc": "2.0", "id": 1, "method": "call", "params": ["0" * 32, "session", "login", {"username": "root", "password": password}]}
+    q = urllib.request.Request("https://127.0.0.1:%d/ubus" % v.HTTPS, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(q, context=c, timeout=60) as f:
+        r = json.loads(f.read())
+    return r["error"]["code"] if "error" in r else r["result"][0]
+
+
+def redirected():
+    """What the web server answers to a request over HTTP: (status, address it sends to)."""
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", v.HTTP, timeout=60)
+    c.request("GET", "/pro/")
+    r = c.getresponse()
+    c.close()
+    return r.status, r.getheader("Location") or ""
+
+
 def main612(d):
     print("=== the Linux 6.12 system that was installed")
     disk = os.path.join(d, "main612.flash")
@@ -251,6 +275,11 @@ def main612(d):
         check(all(x in out for x in ("uhttpd", "rpcd", "i29prod")), "web server, rpcd and i29prod run", out)
         how, code, page = get("/pro/")
         check(code == 200 and b"<title>" in page, "/pro/ is served (%s, %s)" % (how, code), page[:300])
+        r = redirected()
+        check(how == "https" and r[0] == 307 and r[1].startswith("https://"), "a request over HTTP is sent to HTTPS", (how, r))
+        m.ssh("printf 'Rehearsal-1\\nRehearsal-1\\n' | passwd root")
+        r = [login("wrong") for _ in range(5)] + [login("Rehearsal-1")]
+        check(r == [6] * 5 + [-32004], "five wrong passwords, then even the right one has to wait", r)
         rc, out = m.ssh("for x in getHealth getSystemOverview getStatus getFastStatus getNetworkOverview getFirewallOverview getHardwareOverview getRadioAdvanced getConfigDiff getLogs; do "
                         "ubus call i29pro $x >/tmp/o 2>&1; echo \"$x $? $(wc -c < /tmp/o)\"; done; ubus call i29prod getStats | grep version")
         print("        " + out.replace("\n", "\n        "))
@@ -258,6 +287,8 @@ def main612(d):
         rc, out = m.ssh("nft list ruleset | head -n 60 | grep -cE 'chain|rule'; cat /sys/class/mtd/mtd*/name | tr '\\n' ' '")
         rc, out = m.ssh("i29-state status; sleep 125; i29-state status")
         check("main system, 0 attempt" in out.splitlines()[-1] if out else False, "two minutes later, i29-confirm tells the guard that this system works", out)
+        r = login("Rehearsal-1")
+        check(r == 0, "and the right password opens /pro/ again", r)
         # Two simulated radios: the image's own Wi-Fi scripts and hostapd, not the i29's driver. Both at 2.4 GHz: this kernel has cfg80211
         # inside and looks for the radio rules before the root file system is there, so it allows no access point at 5 GHz.
         rc, out = m.ssh("cat /etc/config/wireless; i=0; for s in $(uci show wireless | sed -n 's/^wireless.\\([^.]*\\)=wifi-iface/\\1/p'); do uci set wireless.$s.ssid=i29-test$i; uci set wireless.$s.encryption=sae-mixed; "

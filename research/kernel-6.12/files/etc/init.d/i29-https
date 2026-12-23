@@ -1,0 +1,37 @@
+#!/bin/sh /etc/rc.common
+# The certificate must not close the door to /pro/. With a file that cannot be used, uhttpd does not start at all, HTTP
+# included; with a key that does not belong to the certificate, every browser is sent to an HTTPS that fails.
+# Once after each start: ask uhttpd over HTTPS, as a browser does. Without an answer for two minutes, both files are set
+# aside (.bad, nothing is deleted) and uhttpd makes new ones.
+START=96
+
+TRIES=${I29_HTTPS_TRIES:-12}
+PAUSE=${I29_HTTPS_PAUSE:-10}
+
+check() {
+	local listen port="" crt key i=0
+	/etc/init.d/uhttpd enabled || return 0
+	for listen in $(uci -q get uhttpd.main.listen_https); do
+		case "$listen" in 0.0.0.0:*) port=${listen#*:} ;; esac
+	done
+	[ -n "$port" ] || return 0	# HTTPS off, or on chosen addresses only: not judged from here
+	crt=$(uci -q get uhttpd.main.cert); crt=${crt:-/etc/uhttpd.crt}
+	key=$(uci -q get uhttpd.main.key); key=${key:-/etc/uhttpd.key}
+	[ -s "$crt" ] && [ -s "$key" ] || return 0	# without a certificate uhttpd serves HTTP and does not redirect
+
+	while [ "$i" -lt "$TRIES" ]; do
+		uclient-fetch -q -T 10 --no-check-certificate -O /dev/null "https://127.0.0.1:$port/"
+		case $? in 0|8) return 0 ;; esac	# 8: an HTTP error, so HTTPS works
+		i=$((i + 1))
+		sleep "$PAUSE"
+	done
+
+	logger -t i29-https -p daemon.err "no answer over HTTPS: $crt and $key set aside (.bad), uhttpd makes new ones"
+	mv "$crt" "$crt.bad"
+	mv "$key" "$key.bad"
+	/etc/init.d/uhttpd restart
+}
+
+start() {
+	check </dev/null >/dev/null 2>&1 &
+}

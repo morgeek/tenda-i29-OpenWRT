@@ -77,7 +77,7 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 
 ## Nothing wrong found by reading
 
-Not changed, and still to be proven on the router: LED on/off/locate and schedule, kick, Wake-on-LAN, iperf3, VLAN, MAC filter, multiple passphrases, HTTPS redirect, SSH keys, root password, 2FA, audit log, webhook, MQTT, NAS backup, backup and restore, configuration diff, logs, kernel log, processes, roaming log, temperatures, firmware check and flash, fleet, NDR, RF scan.
+Not changed, and still to be proven on the router: LED on/off/locate and schedule, kick, Wake-on-LAN, iperf3, VLAN, MAC filter, multiple passphrases, HTTPS redirect (on by default in images from 2026-12-23), SSH keys, root password, 2FA, audit log, webhook, MQTT, NAS backup, backup and restore, configuration diff, logs, kernel log, processes, roaming log, temperatures, firmware check and flash, fleet, NDR, RF scan.
 
 ## Settings checked against the driver's missing operations
 
