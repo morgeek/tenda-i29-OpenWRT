@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-23, 21:25 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-23, 21:45 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -33,7 +33,8 @@ The maintainer wants work on speed next: these lines may go before the table abo
 |---|---|---|---|---|
 | S-a | `agent/T151-short-path-default` | **Make `short_path` 3 fit to be on by default** (S4) | 719-898 Mb/s between the cables, 393-417 without. 736 UDP frames lost of 803,088 at 600 Mb/s, LAN0 to LAN1 only; no output queue dropped them. The Mac that received may be the cause | Every place where a frame can be lost has a counter that can be read on the i29. Simulated: a slow Wi-Fi client (`refused`), IPv6, VLAN |
 | S-b | `agent/T152-forwarding-cost` | **The CPU that forwards is full** (98 %) at level 3: the next limit of the cables | One connection from LAN0: 57, 3, 98, 6 % | Where its time goes, function by function, then a change measured in the simulator, off by default |
-| S-c | `agent/T153-wifi-path` | **Wi-Fi with `short_path` 3:** does the way from a Wi-Fi client to the cable change? | Phone on 5 GHz, weak signal (-80 to -82 dBm): sending 93 and 88 Mb/s with level 3, 115 and 100 without; receiving the same. CPU0 works half as much with level 3 when the phone sends. **Two runs each: this may be chance**, the router session will measure at 2 m | The code path of a frame from the Wi-Fi, with and without level 3: either a cost is found, or none is. See also [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) |
+| S-c | `agent/T153-wifi-path` | **Fast Wi-Fi upload with `short_path` 3:** why `refused` rises, and what it costs | Phone at 2 m on 5 GHz ([§37](HW_FINDINGS_2026-12-20.md#37-the-phone-at-2-m-on-5-ghz-short_path-3-helps-the-wi-fi-image-5c81b79-2026-12-23-2135-to-2140-local)): sending 419 and 358 Mb/s with level 3, 341 and 357 without. The loss seen at 5 m (§36) does not come back. But `refused` rose by 2,590 in the two uploads, and 821 frames were `rx_dropped` on `phy1-ap0` in one of them | From the code: when a loan is refused, what happens to the frame, and which path counts it as `rx_dropped`. Repeated in the simulator; a fix if frames are lost |
+| S-d | `agent/T154-local-download` | **Slow download from the cable to 5 GHz:** 154 Mb/s with level 3, 122 without, against 326 from the Internet to the same phone | CPU0 at 15 %, nothing missing in the queues: the CPU is not the limit (§37) | The causes in order, from the code and [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md), each with the reading on the i29 that proves or excludes it |
 
 The slow 2.4 GHz download (D13, W3) stays open: its next step is a reading on the i29, with the statistics of `0029`, once an image has them.
 
