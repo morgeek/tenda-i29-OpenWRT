@@ -1,0 +1,12 @@
+#!/bin/sh
+# Guest networks made in /pro/ before it wrote "bridge_isolate": their clients were kept apart on one band, not from one band to
+# the other. Runs after each upgrade that keeps the settings; a choice already written stays.
+changed=0
+for s in radio0_1 radio1_1; do
+	[ "$(uci -q get "wireless.$s.isolate")" = 1 ] || continue
+	uci -q get "wireless.$s.bridge_isolate" >/dev/null && continue
+	uci set "wireless.$s.bridge_isolate=1"
+	changed=1
+done
+[ "$changed" = 1 ] && uci commit wireless
+exit 0

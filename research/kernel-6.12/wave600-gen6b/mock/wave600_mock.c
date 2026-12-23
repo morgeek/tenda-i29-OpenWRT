@@ -444,7 +444,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		const struct wave600_umi_sta_add *a = (const void *)p;
 		u16 sid = le16_to_cpu(a->sid);
 
-		ml("STA_ADD %d.%u sid=%u %pM flags=%02x\n", r, a->vap_id, sid, a->addr, a->flags);
+		ml("STA_ADD %d.%u sid=%u %pM flags=%02x rssi=%d\n", r, a->vap_id, sid, a->addr, a->flags, a->rssi);
+		/* The firmware takes the first rate from it: 0 is stronger than any real client (patch 0022) */
+		if (a->rssi >= 0)
+			violation("STA_ADD sid %u with a signal of %d dBm: the firmware starts at its fastest rate", sid, a->rssi);
 		if (a->vap_id != vap || sid >= MOCK_SIDS || !fw[r].sta[sid].used)
 			violation("STA_ADD sid %u for VAP %u through VAP %u", sid, a->vap_id, vap);
 		else {
@@ -736,6 +739,20 @@ static void fw_poll(void)
 	msleep(20);
 }
 
+static int rx_signal = -55;	/* dBm, measured on the management frames; 0: the chip gives no measure */
+
+/* What the chip writes behind a management frame, on the next 16 bytes: word 12 says that it is valid, the signals are in word 18 */
+static void fw_metrics(u8 *buf, u32 len)
+{
+	u8 *m = buf + len + 16 - (len & 15);
+
+	if (!rx_signal)
+		return;
+	*(__le32 *)(m + 48) = cpu_to_le32(BIT(1));
+	m[72] = rx_signal - 3;
+	m[73] = rx_signal;
+}
+
 static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
 {
 	struct wave600_dma *d = &mdev->dma;
@@ -751,6 +768,8 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 		info0 |= FIELD_PREP(W600_TX_FRAMETYPE, W600_FRAME_TYPE_EAPOL) | FIELD_PREP(GENMASK(25, 24), 2);
 	memset(phys_to_virt(buf->dma), 0, len + 120);
 	memcpy(phys_to_virt(buf->dma), frame, len);
+	if (mgmt)
+		fw_metrics(phys_to_virt(buf->dma), len);
 	hd->info0 = cpu_to_le32(info0);
 	hd->info1 = cpu_to_le32(FIELD_PREP(W600_TX_EP, radio ^ 1));
 	hd->payload_addr = cpu_to_le32((u32)buf->dma);
@@ -962,7 +981,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	s = strim(b);
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
-	if (i > 1) {
+	if (i > 1 && strcmp(tok[0], "signal")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -973,7 +992,9 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		if (!frame || hex2bin(frame, tok[i - 1], len))
 			goto bad;
 	}
-	if (!strcmp(tok[0], "rx") && i == 5)
+	if (!strcmp(tok[0], "signal") && i == 2)
+		ret = kstrtoint(tok[1], 0, &rx_signal) ?: n;
+	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
 		fw_receive(true, false, a[0], a[1], 0, frame, len);
