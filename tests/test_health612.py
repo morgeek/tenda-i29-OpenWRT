@@ -103,6 +103,19 @@ class Health612(Sandbox):
         self.assertIn("rpcd start", started)
         self.assertIn("Core service rpcd was restarted", hook)
 
+    def test_wifi_switched_off_by_the_heat_is_said_at_once(self):
+        state = os.path.join(self.d, "tmp/i29-thermal.state")
+        write(state, "off\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        with open(os.path.join(self.d, "tmp/i29_wifi.alert"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "Wi-Fi: switched off, too hot")
+        self.assertIn("Wi-Fi: switched off, too hot", hook)
+        self.assertEqual(self.run_guard()[2], hook, "said once, not at each run")
+        write(state, "normal\n")
+        self.run_guard()
+        self.assertFalse(os.path.exists(os.path.join(self.d, "tmp/i29_wifi.alert")), "cleared when the Wi-Fi is back")
+
     def test_stock_daemons_are_not_looked_for(self):
         self.running -= {"msgd", "steerd"}
         alert, started, hook, _ = self.run_guard()

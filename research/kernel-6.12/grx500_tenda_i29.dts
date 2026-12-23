@@ -483,6 +483,7 @@
 /* TODO verify: USB. The stock DT has regulators for two USB ports, but the i29 hardware map lists none; left disabled. */
 
 /*
- * Not covered (no 6.12 equivalent): thermal zone (passive 115 C / crit 125 C), SSO LED
+ * Thermal zone (passive 115 C / crit 125 C): not here, the sensor's driver registers it (soc/998) and i29-thermal slows down.
+ * Not covered (no 6.12 equivalent): SSO LED
  * controller, ltq_swreset (gpio0 19), MPE/TOE firmware.
  */

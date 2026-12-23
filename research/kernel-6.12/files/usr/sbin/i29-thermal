@@ -12,6 +12,9 @@
 #   firmware assert (docs/WAV600_GEN6B_STUDY.md section 10): last resort only. I29_THERMAL_METHOD=txpower forces it.
 # Processor at SOC_HIGH C or more: the CPU is also held at 150 MHz (scaling_max_freq), as the passive trip point of the
 # stock kernel; back to 800 MHz below SOC_LOW C. Only when the kernel offers CPU frequency (grx500-cpufreq).
+# At OFF C or more on a radio or on the processor, twice in a row: the Wi-Fi is switched off, and comes back once both are
+# below BACK C. Tenda's system had nothing here. Above that, at 125 C on the processor, the kernel restarts the i29 by itself
+# (soc/998-i29-grx500-critical-temperature.patch), also when this program does not run.
 # iw and the radios' sensors wait as long as the Wi-Fi driver does. They run in a second process: when it does not come
 # back, the first one goes on with the processor alone.
 #   i29-thermal          run forever (procd service)
@@ -26,8 +29,11 @@ HIGH=${I29_THERMAL_HIGH:-110}
 LOW=${I29_THERMAL_LOW:-105}
 SOC_HIGH=${I29_THERMAL_SOC_HIGH:-115}
 SOC_LOW=${I29_THERMAL_SOC_LOW:-110}
+OFF=${I29_THERMAL_OFF:-120}
+BACK=${I29_THERMAL_BACK:-100}
 CAP=${I29_THERMAL_CAP_DBM:-10}
 PERIOD=${I29_THERMAL_PERIOD:-10}
+BLIND=${I29_THERMAL_BLIND:-60}
 METHOD=${I29_THERMAL_METHOD:-antennas}
 SYS=${I29_SYSROOT:-}
 STATE=/tmp/i29-thermal.state
@@ -136,6 +142,37 @@ apply() { # $1 = capped | normal
 	logger -t i29-thermal "Wi-Fi $1 (hottest radio ${T:--} C, processor ${S:--} C; cap at ${HIGH}/${SOC_HIGH} C, back below ${LOW}/${SOC_LOW} C)"
 }
 
+on_air() { iw dev 2>/dev/null | grep -q Interface; }
+
+# Too hot for one antenna to be enough: no Wi-Fi at all. $1 = state; prints nothing, returns 0 when the Wi-Fi is (still) off
+too_hot() {
+	if [ "$1" != off ]; then
+		if [ "${T:-0}" -lt "$OFF" ] && [ "${S:-0}" -lt "$OFF" ]; then rm -f "$STATE.hot"; return 1; fi
+		# One reading alone may be wrong
+		if [ ! -e "$STATE.hot" ]; then : > "$STATE.hot"; return 1; fi
+		on_air || return 1		# switched off by its owner: not ours to switch on later
+		echo off > "$STATE"
+		echo 0 > "$STATE.blind"
+		logger -t i29-thermal "Wi-Fi switched off: too hot (hottest radio ${T:--} C, processor ${S:--} C; limit $OFF C, back below $BACK C)"
+		wifi down
+		return 0
+	fi
+	# Without the radios' sensor the processor decides, but not at once: 60 checks, 10 minutes
+	n=$(cat "$STATE.blind" 2>/dev/null); n=${n:-0}
+	if [ -n "$T" ]; then n=0; else n=$((n + 1)); fi
+	echo "$n" > "$STATE.blind"
+	if [ "${T:-0}" -lt "$BACK" ] && [ "${S:-0}" -lt "$BACK" ] && { [ -n "$T" ] || [ "$n" -ge "$BLIND" ]; }; then
+		rm -f "$STATE.hot" "$STATE.blind" "$STATE.radio"
+		logger -t i29-thermal "Wi-Fi switched on again (hottest radio ${T:--} C, processor ${S:--} C)"
+		wifi up
+		apply normal
+		return 0
+	fi
+	# A setting saved on /pro/ or the Wi-Fi schedule may have started it again
+	if on_air; then wifi down; fi
+	return 0
+}
+
 # Nothing here waits for the Wi-Fi driver
 guard_cpu() {
 	S=$(hottest grx500)
@@ -158,6 +195,12 @@ check() {
 		logger -t i29-thermal "no processor temperature (grx500 sensor): only the radios are watched"
 	elif [ -n "$S" ]; then
 		rm -f "$STATE.nosoc"
+	fi
+	if [ "$state" = off ] || [ -n "$T$S" ]; then
+		if too_hot "$state"; then
+			echo "${T:--} $(cat "$STATE")"
+			return
+		fi
 	fi
 	if [ -z "$T$S" ]; then
 		echo "- $state"

@@ -10,6 +10,9 @@
  * interrupt, which stays masked; at the end of a second one it resets the SoC. Nothing for about 10 s = reset.
  * The core keeps it alive until user space opens /dev/watchdog, then only as long as user space does its part.
  *
+ * A panic is the end of the pings, whoever sends them: when a processor is stuck, the panic that follows waits for it before
+ * it restarts (smp_send_stop()), while the other processors, and procd, may go on.
+ *
  * Command line: grx500_wdt.enable=0 (off) or 1 (on, also with a device tree that asks to leave it off).
  */
 #include <linux/bits.h>
@@ -18,6 +21,7 @@
 #include <linux/irqflags.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/panic.h>
 #include <linux/platform_device.h>
 #include <linux/watchdog.h>
 #include <asm/mips-cps.h>
@@ -78,6 +82,8 @@ static void grx500_wdt_set(struct grx500_wdt *w, bool start)
 /* Also the ping: a start reloads the counter. */
 static int grx500_wdt_start(struct watchdog_device *wdd)
 {
+	if (panic_in_progress())
+		return 0;
 	grx500_wdt_set(watchdog_get_drvdata(wdd), true);
 	return 0;
 }

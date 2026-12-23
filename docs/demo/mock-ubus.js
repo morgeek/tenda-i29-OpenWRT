@@ -40,7 +40,7 @@
   var txLimit = { tx24: 20, tx5: 23, live_24_dbm: 20, live_5_dbm: 23, eu_24_max: 20, eu_5_max: 23 };
   var health = {
     ok: !demoAlert,
-    alerts: demoAlert ? ['steerd stopped'] : [],
+    alerts: demoAlert ? ['steerd stopped', 'Wi-Fi: switched off, too hot'] : [],
     checks: { thermal_guard: true, temp_ok: true, ppa_lan: true, ppa_wan: true, watchdog: true, steerd: !demoAlert, mem_ok: true, overlay_ok: true, ucloud_stopped: true, cron_clean: true }
   };
   var ndrRogueCount = demoAlert ? 1 : 0;

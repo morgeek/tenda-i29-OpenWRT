@@ -485,6 +485,14 @@ if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter
 	done
 	[ -z "$WIFI_MSG" ] || pidof hostapd >/dev/null 2>&1 || WIFI_MSG="hostapd stopped, $WIFI_MSG"
 fi
+# 6.12: i29-thermal switched the Wi-Fi off, too hot. Said at once, with the reason.
+if [ "$OWRT" = "1" ] && [ "$(cat /tmp/i29-thermal.state 2>/dev/null)" = "off" ]; then
+	WIFI_MSG="switched off, too hot"
+	WIFI_JUDGED=1
+	WIFI_RUNS=1
+elif [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" = "Wi-Fi: switched off, too hot" ]; then
+	WIFI_JUDGED=1		# over, also when netifd says nothing
+fi
 if [ "$WIFI_JUDGED" = "1" ]; then
 	_fails=$(cat /tmp/i29_wifi.fails 2>/dev/null); case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
 	if [ -n "$WIFI_MSG" ]; then

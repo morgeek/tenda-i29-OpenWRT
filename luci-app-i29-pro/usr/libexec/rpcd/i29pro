@@ -2810,6 +2810,9 @@ local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb,
 		-- Uplink watchdog of /pro/ (i29-health-guard.sh --led): one line while the targets do not answer
 		local uplink = ((fs.readfile("/tmp/i29_uplink.alert") or ""):match("^[^\r\n]+"))
 		if uplink then alerts[#alerts + 1] = uplink end
+		-- Its Wi-Fi alert: a band that is down, or the Wi-Fi switched off by i29-thermal
+		local wa = ((fs.readfile("/tmp/i29_wifi.alert") or ""):match("^[^\r\n]+"))
+		if wa then alerts[#alerts + 1] = wa end
 		return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
 	end
 	local checks = {
