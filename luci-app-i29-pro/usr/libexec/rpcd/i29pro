@@ -30,10 +30,19 @@ local function writefile_atomic(path, val, mode)
 end
 
 local function exec_out(cmd)
+	-- Linux 6.12: a command that ends by saving a configuration says when it could not (O.watch_uci, set below)
+	local cfg = O.watch_uci and cmd:match("uci commit ([%w_]+)['%s]*$")
+	if cfg then
+		cmd = cmd .. " || echo I29-NOT-SAVED; [ -z \"$(uci -q changes " .. cfg .. ")\" ] || { uci -q revert " .. cfg .. "; echo I29-NOT-SAVED; }"
+	end
 	local p = io.popen("PATH=/usr/sbin:/usr/bin:/sbin:/bin " .. cmd .. " 2>/dev/null")
 	if not p then return "" end
 	local out = p:read("*a") or ""
 	p:close()
+	if cfg and out:find("I29-NOT-SAVED", 1, true) then
+		O.write_failed = "/etc/config/" .. cfg
+		out = out:gsub("I29%-NOT%-SAVED\n", "")
+	end
 	return out
 end
 
@@ -65,6 +74,7 @@ end
 
 local PLATFORM = detect_platform()
 local IS_STOCK = (PLATFORM == "stock")
+O.watch_uci = not IS_STOCK
 local SYSROOT = (not IS_STOCK) and (os.getenv("I29_SYSROOT") or "") or ""
 
 local function sysread(path)
@@ -193,7 +203,7 @@ local function radio_set_txpower(band, dbm)
 	-- netifd re-applies its own value on every Wi-Fi reload: keep it in the config too.
 	local rsec = (band == "5g") and "radio1" or "radio0"
 	if dbm == 0 then
-		exec_out(string.format("uci -q delete wireless.%s.txpower; uci commit wireless", rsec))
+		exec_out(string.format("uci -q delete wireless.%s.txpower || true; uci commit wireless", rsec))
 	else
 		exec_out(string.format("uci set wireless.%s.txpower='%d' && uci commit wireless", rsec, dbm))
 	end
@@ -751,6 +761,21 @@ function O.phy_info(band)
 	local phy = owrt_wifi().phy[wifi_real(wifi_primary(band))]
 	return phy and exec_out("iw phy " .. phy .. " info") or "", phy
 end
+-- W7 (docs/PATH_TO_THE_GOAL.md): a radar channel, or another country while the access point runs, can stop the Wi-Fi
+-- firmware of the i29, and the driver does not refuse them yet. Returns nil when the request may go on, or why not, for the
+-- page (a word) and for the others (a sentence). To take away with W7.
+function O.radio_refused(cac, cty)
+	if IS_STOCK then return nil end
+	if cac > 0 then
+		return "radar", "Channels 52 to 140 and 160 MHz are not offered yet: they can stop the Wi-Fi of the i29. Choose 36, 40, 44 or 48, 80 MHz at most."
+	end
+	for _, r in ipairs({ "radio0", "radio1" }) do
+		local cur = exec_out("uci -q get wireless." .. r .. ".country"):gsub("%s+", ""):upper()
+		if cty and cur ~= "" and cur ~= "00" and cur ~= cty then
+			return "country", "The country (" .. cur .. ") cannot be changed while the Wi-Fi runs: it can stop it."
+		end
+	end
+end
 function O.caps()
 	if IS_STOCK then return nil end
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
@@ -762,6 +787,8 @@ function O.caps()
 		frag         = false,
 		rts          = false, -- see setWifiTuning
 		acs          = false, -- see O.radio_plan
+		radar        = false, -- channels 52 to 140 and 160 MHz, see O.radio_refused
+		country      = false, -- another country than the one in use, see O.radio_refused
 		he160        = false, -- nl80211 gives the width in use, not what a client could do
 		air_stats    = false, -- no noise, airtime, SNR nor retries from the wave600 driver
 		updates      = false, -- the published release is the stock 4.9 image
@@ -2726,7 +2753,7 @@ local function owrt_apply_psk(sec, entries)
 	exec_out("sh -c " .. shq(table.concat(cmds, "; ")))
 	fs.remove("/tmp/i29_slow.json")
 	fs.remove("/tmp/i29_med.json")
-	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+	O.wifi_reload()
 	return { ok = true, count = #entries, guard_armed = true }
 end
 
@@ -2807,9 +2834,18 @@ local function eval_health(thermal, ppa, services, mem_avail_kb, overlay_avl_kb,
 		if not checks.mem_ok then alerts[#alerts + 1] = "Low available RAM (< 15 MiB)" end
 		if not checks.overlay_ok then alerts[#alerts + 1] = "Low /overlay space (< 300 KiB)" end
 		if not checks.cron_clean then alerts[#alerts + 1] = "Legacy ucloud cron entry present" end
+		-- /overlay not mounted: the settings are in RAM and the next start loses them (U11). Normal in the first minutes of a
+		-- new system, while its storage is being prepared.
+		local mounts = sysread("/proc/mounts")
+		checks.settings_kept = not mounts or mounts:find(" /overlay ", 1, true) ~= nil
+			or (tonumber((sysread("/proc/uptime") or ""):match("^%d+")) or 0) < 300
+		if not checks.settings_kept then alerts[#alerts + 1] = "Settings in RAM only (/overlay not mounted)" end
 		-- Uplink watchdog of /pro/ (i29-health-guard.sh --led): one line while the targets do not answer
 		local uplink = ((fs.readfile("/tmp/i29_uplink.alert") or ""):match("^[^\r\n]+"))
 		if uplink then alerts[#alerts + 1] = uplink end
+		-- Its Wi-Fi alert: a band that is down, or the Wi-Fi switched off by i29-thermal
+		local wa = ((fs.readfile("/tmp/i29_wifi.alert") or ""):match("^[^\r\n]+"))
+		if wa then alerts[#alerts + 1] = wa end
 		return { ok = (#alerts == 0), alerts = alerts, checks = checks, platform = PLATFORM }
 	end
 	local checks = {
@@ -3050,6 +3086,62 @@ local function get_status()
 end
 
 -- secs: how long the change may stay unconfirmed (60 by default)
+-- Asks for a Wi-Fi reload, one second later so that the answer still reaches the page. On 6.12 one program does them all,
+-- one at a time: two changes saved together give one reload. "network": the whole network, the Wi-Fi with it.
+function O.wifi_reload(what)
+	local old = (what and "/etc/init.d/network reload; " or "") .. "/sbin/wifi reload"
+	if not IS_STOCK then old = "[ -x /usr/sbin/i29-wifi-reload ] && exec /usr/sbin/i29-wifi-reload " .. (what or "wifi") .. "; sleep 1; " .. old
+	else old = "sleep 1; " .. old end
+	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(" .. old .. ") >/dev/null 2>&1 </dev/null &' ")
+end
+
+-- One change of the settings at a time (B7). rpcd starts one process per request: two pages that save together would share
+-- uci's list of pending changes, and the guard could keep the change of the first as "the good state". The lock is released
+-- when this process ends; the programs that it leaves in the background do not hold it.
+function O.change_lock(wait_s)
+	local f = nixio.open and nixio.open("/var/lock/i29pro-change.lock", "w")
+	if not f then return true end   -- no such directory: as before
+	for _ = 1, wait_s * 4 do
+		if f:lock("tlock") then O.locked = f; return true end
+		nixio.nanosleep(0, 250000000)
+	end
+	return false
+end
+
+-- Network and Wi-Fi again, for the two ways back of the guard: shell commands, to put between single quotes
+function O.reload_all_cmd()
+	local old = "/etc/init.d/network reload 2>/dev/null; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh 2>/dev/null; /sbin/wifi reload 2>/dev/null; "
+	if IS_STOCK then return old end
+	return "if [ -x /usr/sbin/i29-wifi-reload ]; then /usr/sbin/i29-wifi-reload network & else " .. old .. "fi; "
+end
+
+-- What the guard does when nobody confirmed: shell commands, to put between single quotes
+function O.rollback_cmd(tok)
+	return "" ..
+		"if [ \"$(cut -d\" \" -f2 /tmp/i29_rollback.exp 2>/dev/null)\" = \"" .. tok .. "\" ] && [ -f /etc/i29_rollback/armed ]; then " ..
+		"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
+		"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
+		"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
+		"  if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
+		"    if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
+		"  fi; " ..
+		"  if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then " ..
+		"    if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
+		"  fi; " ..
+		"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
+		"  ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
+		"  for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
+		O.reload_all_cmd() ..
+		"  /etc/init.d/firewall reload 2>/dev/null; " ..
+		"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
+		"  /etc/init.d/dropbear reload 2>/dev/null; " ..
+		"  /etc/init.d/steerd restart 2>/dev/null; " ..
+		"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
+		(IS_STOCK and "" or "  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; ") ..
+		"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
+		"fi"
+end
+
 local function do_config_guard(action, secs)
 	secs = math.floor(tonumber(secs) or 60)
 	local SNAP_DIR = "/etc/i29_rollback"
@@ -3119,35 +3211,13 @@ local function do_config_guard(action, secs)
 		if uf then rnd = (uf:read(6) or ""):gsub(".", function(c) return string.format("%02x", c:byte()) end); uf:close() end
 		local tok = tostring(exp) .. "-" .. (rnd ~= "" and rnd or tostring(os.clock()):gsub("%D", ""))
 		writefile_atomic(EXP_FILE, tostring(exp) .. " " .. tok)
-		os.execute(
-			"PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" ..
-			"echo $$ > /tmp/i29_rollback.pid; " ..
-			"sleep " .. secs .. "; " ..
-			"if [ \"$(cut -d\" \" -f2 /tmp/i29_rollback.exp 2>/dev/null)\" = \"" .. tok .. "\" ] && [ -f /etc/i29_rollback/armed ]; then " ..
-			"  cp -p /etc/i29_rollback/cfg/* /etc/config/ 2>/dev/null || true; " ..
-			"  [ -f /etc/i29_rollback/tls/uhttpd.crt ] && cp -p /etc/i29_rollback/tls/uhttpd.crt /etc/uhttpd.crt 2>/dev/null || true; " ..
-			"  [ -f /etc/i29_rollback/tls/uhttpd.key ] && cp -p /etc/i29_rollback/tls/uhttpd.key /etc/uhttpd.key 2>/dev/null && chmod 600 /etc/uhttpd.key || true; " ..
-			"  if [ -f /etc/i29_rollback/dnsmasq_en ]; then " ..
-			"    if [ \"$(cat /etc/i29_rollback/dnsmasq_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/dnsmasq enable; /etc/init.d/dnsmasq restart; else /etc/init.d/dnsmasq stop; /etc/init.d/dnsmasq disable; fi 2>/dev/null || true; " ..
-			"  fi; " ..
-			"  if [ -f /etc/i29_rollback/td_client_ip_en ] && [ -x /etc/init.d/td_client_ip ]; then " ..
-			"    if [ \"$(cat /etc/i29_rollback/td_client_ip_en 2>/dev/null)\" = \"1\" ]; then /etc/init.d/td_client_ip enable; /etc/init.d/td_client_ip start; else /etc/init.d/td_client_ip stop; /etc/init.d/td_client_ip disable; fi 2>/dev/null || true; " ..
-			"  fi; " ..
-			"  rm -rf /tmp/i29_rollback.exp /tmp/i29_rollback.pid /etc/i29_rollback; " ..
-			"  ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
-			"  for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-			"  /etc/init.d/network reload 2>/dev/null; " ..
-			"  [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh 2>/dev/null || true; " ..
-			"  /sbin/wifi reload 2>/dev/null; " ..
-			"  /etc/init.d/firewall reload 2>/dev/null; " ..
-			"  /etc/init.d/uhttpd restart 2>/dev/null; " ..
-			"  /etc/init.d/dropbear reload 2>/dev/null; " ..
-			"  /etc/init.d/steerd restart 2>/dev/null; " ..
-			"  [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart 2>/dev/null; " ..
-			(IS_STOCK and "" or "  sleep 8; /usr/libexec/rpcd/i29pro --reapply 2>/dev/null; ") ..
-			"  logger -t i29-rollback \"Auto-rollback executed after 60s timeout\"; " ..
-			"fi' >/dev/null 2>&1 </dev/null &"
-		)
+		local me = tostring(arg and arg[0] or "")
+		if IS_STOCK or not me:match("^/[%w%._/-]+$") then
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c 'echo $$ > /tmp/i29_rollback.pid; sleep " .. secs .. "; " .. O.rollback_cmd(tok) .. "' >/dev/null 2>&1 </dev/null &")
+		else
+			-- The way back waits for a change that is being saved (O.change_lock)
+			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c 'echo $$ > /tmp/i29_rollback.pid; sleep " .. secs .. "; exec " .. me .. " --rollback " .. tok .. "' >/dev/null 2>&1 </dev/null &")
+		end
 		return { ok = true, armed = true, remaining_sec = 60 }
 	elseif action == "confirm" then
 		fs.remove(EXP_FILE)
@@ -3174,7 +3244,7 @@ local function do_config_guard(action, secs)
 			"rm -rf /etc/i29_rollback && " ..
 			"(sleep 1; ebtables -t filter -F 2>/dev/null; ebtables -t filter -P INPUT ACCEPT 2>/dev/null; ebtables -t filter -P FORWARD ACCEPT 2>/dev/null; ebtables -t filter -P OUTPUT ACCEPT 2>/dev/null; nft delete table bridge i29_pause 2>/dev/null; " ..
 			"for vif in /sys/class/net/eth1.* /sys/class/net/eth0_4.* /sys/class/net/lan0.* /sys/class/net/lan1.*; do [ -e \"$vif\" ] && ip link del \"$(basename \"$vif\")\" 2>/dev/null || true; done; " ..
-			"/etc/init.d/network reload; [ \"$(uci -q get vlan.global.enable)\" = \"1\" ] && [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh; /sbin/wifi reload; /etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
+			O.reload_all_cmd() .. "/etc/init.d/firewall reload; /etc/init.d/uhttpd restart; /etc/init.d/dropbear reload; /etc/init.d/steerd restart; [ -x /etc/init.d/usteer ] && /etc/init.d/usteer restart" ..
 			(IS_STOCK and "" or "; sleep 8; /usr/libexec/rpcd/i29pro --reapply") .. ") >/dev/null 2>&1 </dev/null &'"
 		)
 		return { ok = true, rolled_back = true, armed = false, remaining_sec = 0 }
@@ -3635,7 +3705,7 @@ local methods = {
 
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 			return { ok = true, section = sec, enabled = enabled, guard_armed = true }
 		end
 	},
@@ -4441,7 +4511,7 @@ local methods = {
 			writefile_direct("/proc/sys/kernel/hostname", host .. "\n")
 			if not IS_STOCK then
 				-- 25.12 has a zone name beside the POSIX string, and only "reload" gives both to the running system (/tmp/TZ)
-				exec_out("uci -q delete system.@system[0].zonename && uci commit system")
+				exec_out("uci -q delete system.@system[0].zonename || true; uci commit system")
 				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/system reload >/dev/null 2>&1")
 			end
 			if old_lsz ~= lsz or old_lip ~= lip or old_lpt ~= lport or old_lpr ~= lpro then
@@ -4565,7 +4635,7 @@ local methods = {
 			exec_out(table.concat(cmds, " && "))
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 			return res
 		end
 	},
@@ -5181,7 +5251,7 @@ local methods = {
 			exec_out(table.concat(cmds, " && "))
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 			return { ok = true, section = sec, guard_armed = true }
 		end
 	},
@@ -5222,6 +5292,8 @@ local methods = {
 				local w, why = O.radio_plan(band, ch, ht)
 				if not w then return { ok = false, error = why } end
 				cac = why
+				local code, text = O.radio_refused(cac, cty)
+				if code then return { ok = false, refused = code, error = text } end
 				if ht == "auto" then ht = "VHT" .. w end
 			end
 
@@ -5242,7 +5314,7 @@ local methods = {
 			end
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 			return { ok = true, radio = rname, guard_armed = true, radar_check_sec = (not IS_STOCK) and cac or nil }
 		end
 	},
@@ -5299,7 +5371,7 @@ local methods = {
 			exec_out("uci commit wireless")
 			fs.remove("/tmp/i29_slow.json")
 			fs.remove("/tmp/i29_med.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 			return { ok = true, section = sec, mode = mode, count = #list, guard_armed = true }
 		end
 	},
@@ -5613,7 +5685,7 @@ local methods = {
 					backup_once("wireless")
 					do_config_guard("arm")
 					exec_out(string.format("uci -q delete wireless.%s.wpa_psk_file || true; uci commit wireless", sec))
-					os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+					O.wifi_reload()
 					armed = true
 				end
 				fs.remove("/tmp/i29_slow.json")
@@ -5696,7 +5768,7 @@ local methods = {
 			do_config_guard("arm")
 			exec_out(string.format("uci set wireless.%s.wpa_psk_file='%s' && uci commit wireless", sec, target))
 			fs.remove("/tmp/i29_med.json")
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 			return { ok = true, count = #entries, guard_armed = true }
 		end
 	},
@@ -5941,7 +6013,7 @@ local methods = {
 					do_config_guard("rollback")
 					return { ok = false, error = "No br-lan bridge in the network configuration: VLANs not applied" }
 				end
-				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /etc/init.d/network reload; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &'")
+				O.wifi_reload("network")
 				return { ok = true, guard_armed = true, vlan = read_vlan_summary() }
 			end
 			local qv_apply = enabled and " [ -x /etc/sh/qvlan.sh ] && /etc/sh/qvlan.sh;" or ""
@@ -6195,6 +6267,9 @@ local methods = {
 				-- The 6.12 Wi-Fi driver does not announce channel switching to cfg80211 yet
 				-- (research/kernel-6.12/wave600-gen6b/README.md, "Known limits"): refuse rather than
 				-- restart the radio, which would drop every client.
+				local _, cac = O.radio_plan(band, ch, "VHT" .. bw)
+				local code, text = O.radio_refused(tonumber(cac) or 60)
+				if code then return { ok = false, refused = code, error = text } end
 				local dev = wifi_real(ifn)
 				local phy = owrt_wifi().phy[dev]
 				if not phy or not owrt_phy_has_csa(phy) then
@@ -6801,9 +6876,6 @@ local function radio_on(radio)
 	return uget("wireless." .. radio .. ".disabled") ~= "1"
 end
 
-local function wifi_reload_later()
-	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
-end
 
 local function ha_state()
 	local leds = read_leds()
@@ -6858,14 +6930,14 @@ methods.haCommand = {
 			local c = {}
 			for _, s in ipairs(secs) do c[#c + 1] = string.format("uci set wireless.%s.disabled=%s", s, on and "0" or "1") end
 			exec_out(table.concat(c, " && ") .. " && uci commit wireless")
-			wifi_reload_later()
+			O.wifi_reload()
 			res = { ok = true }
 		elseif cmd == "radio_24" or cmd == "radio_5" then
 			local r, other = "radio0", "radio1"
 			if cmd == "radio_5" then r, other = "radio1", "radio0" end
 			if not on and not radio_on(other) then return { ok = false, error = "last radio" } end
 			exec_out(string.format("uci set wireless.%s.disabled=%s && uci commit wireless", r, on and "0" or "1"))
-			wifi_reload_later()
+			O.wifi_reload()
 			res = { ok = true }
 		elseif cmd == "client_disconnect" then
 			res = methods.kickStation.call({ ifname = tostring(args.ifname or ""), mac = mac })
@@ -6987,7 +7059,7 @@ methods.setMqtt = {
 			c[#c + 1] = "uci set i29mqtt.health.weak_rssi=" .. clamp(h.weak_rssi, -95, -50, -80)
 			c[#c + 1] = "uci set i29mqtt.health.reconnect_limit=" .. clamp(h.reconnect_limit, 2, 16, 6)
 		end
-		c[#c + 1] = "uci commit i29mqtt && chmod 600 /etc/config/i29mqtt"
+		c[#c + 1] = "chmod 600 /etc/config/i29mqtt && uci commit i29mqtt"
 		exec_out(table.concat(c, " && "))
 		if fs.access("/etc/init.d/i29-mqttd") then
 			os.execute("/etc/init.d/i29-mqttd enable >/dev/null 2>&1; /etc/init.d/i29-mqttd restart >/dev/null 2>&1")
@@ -7527,7 +7599,7 @@ methods.setRadiusSsid = {
 			"uci set wireless.%s.auth_secret='%s' && uci commit wireless",
 			sec, sec, sec, srv, sec, port, sec, secret
 		))
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+		O.wifi_reload()
 		return { ok = true, band = band, auth_server = srv, auth_port = port, guard_armed = true }
 	end
 }
@@ -7559,7 +7631,7 @@ methods.setLoadBalance = {
 				do_config_guard("arm")
 				exec_out("sh -c " .. shq(table.concat(cmds, " && ") .. " && uci commit wireless"))
 				fs.remove("/tmp/i29_slow.json")
-				os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+				O.wifi_reload()
 				return { ok = true, enabled = en, max_clients = mc, kick_below_rssi = rssi, guard_armed = true }
 			end
 		end
@@ -7624,7 +7696,7 @@ methods.setStaBridge = {
 			exec_out("uci -q set wireless.i29sta.disabled='1' || true; uci commit wireless")
 		end
 		if has_wpa then
-			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 1; /sbin/wifi reload) >/dev/null 2>&1 </dev/null &' ")
+			O.wifi_reload()
 		end
 		return { ok = true, wpa_supplicant = has_wpa, enabled = en, band = band, ssid = ssid, guard_armed = true }
 	end
@@ -7664,8 +7736,36 @@ function O.reapply()
 	end
 end
 
+-- Methods that change something: written in the audit log
+O.AUD = {
+	setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
+	setTxPowerLimit=1, setCpuProfile=1,
+	managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
+	setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
+	setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
+	setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1,
+	serviceAction=1, setSystemSettings=1, setButtonAction=1, setWifiSchedule=1, setLedSchedule=1,
+	manageKnownMacs=1, setLanDns=1, setWifiTuning=1, setWebhookUrl=1, setMetricsToken=1,
+	saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1,
+	setNasBackup=1, setMqtt=1, mqttAction=1,
+	setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
+	factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
+	setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
+	setLoadBalance=1, setSnmpConfig=1, setStaBridge=1
+}
+-- Of these, the ones that write no setting, or that last: they do not wait for the others (O.change_lock)
+O.NO_LOCK = {
+	steerStation=1, manageTotp=1, serviceAction=1, rebootSystem=1, startIperf3=1, mqttAction=1,
+	checkFirmwareImage=1, applyFirmwareUpgrade=1, factoryReset=1, createBackup=1, saveConfigBaseline=1
+}
+O.READ_ACTIONS = { list=1, status=1, get=1 }
+
 if arg[1] == "--reapply" then
 	if not IS_STOCK then O.reapply() end
+elseif arg[1] == "--rollback" and tostring(arg[2]):match("^[%w-]+$") then
+	-- Called by the guard only: the state that was known to be good, unless a newer change has taken over (the token)
+	O.change_lock(60)
+	os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '" .. O.rollback_cmd(arg[2]) .. "' >/dev/null 2>&1 </dev/null")
 elseif arg[1] == "list" then
 	local rv = {}
 	for k, v in pairs(methods) do
@@ -7698,29 +7798,18 @@ elseif arg[1] == "call" then
 		print(json.stringify({ ok = false, password_required = true, error = "PASSWORD_REQUIRED" }))
 		os.exit(0)
 	end
+	if not IS_STOCK and ((O.AUD[arg[2]] and not O.NO_LOCK[arg[2]]) or arg[2] == "configGuard")
+		and not O.READ_ACTIONS[args.action or (arg[2] == "configGuard" and "status")] and not O.change_lock(15) then
+		print(json.stringify({ ok = false, refused = "busy", error = "Another change is being saved. Try again in a moment." }))
+		os.exit(0)
+	end
 	local ok_call, res = pcall(m.call, args, { sid = sid })
 	if not ok_call then
 		res = { ok = false, error = (tostring(res):gsub("^[^:]*:%d+: ", "")) }
 	elseif O.write_failed and type(res) == "table" and res.ok == true then
-		res = { ok = false, error = "Not saved, no room left on the router: " .. O.write_failed }
+		res = { ok = false, error = "Not saved: the router could not write " .. O.write_failed .. " (no room left?)", not_saved = O.write_failed }
 	end
-	local AUD = {
-		setPrimarySsid=1, setRadioConfig=1, csaSwitchChannel=1, steerStation=1,
-		setTxPowerLimit=1, setCpuProfile=1,
-		managePausedMacs=1, manageTotp=1, manageFleetPeers=1, manageNdr=1, manageNeighbors=1, saveConfigBaseline=1, setQvlanConfig=1,
-		setLanConfig=1, setIpv6Config=1, setDeviceMode=1, manageMultiPsk=1,
-		setAcmeConfig=1, manageSshKey=1, setRootPassword=1, setHttpsRedirect=1,
-		setMacFilter=1, setBandSteering=1, configureGuestSsid=1, uploadTlsCert=1, restoreBackup=1,
-		serviceAction=1, setSystemSettings=1, setButtonAction=1, setWifiSchedule=1, setLedSchedule=1,
-		manageKnownMacs=1, setLanDns=1, setWifiTuning=1, setWebhookUrl=1, setMetricsToken=1,
-		saveCrontab=1, rebootSystem=1, createBackup=1, reclaimApModules=1, startIperf3=1,
-		setNasBackup=1, setMqtt=1, mqttAction=1,
-		setDhcpPool=1, managePortForward=1, setWanMacClone=1, setLanPortSpeed=1,
-		factoryReset=1, setQosConfig=1, checkFirmwareImage=1, applyFirmwareUpgrade=1,
-		setUplinkWatchdog=1, setWebTimeout=1, setRadiusSsid=1,
-		setLoadBalance=1, setSnmpConfig=1, setStaBridge=1
-	}
-	if AUD[arg[2]] and type(res) == "table" then
+	if O.AUD[arg[2]] and type(res) == "table" then
 		if res.ok == true then
 			audit_log(arg[2], safe_audit_summary(arg[2], args, res))
 		elseif res.ok == false then

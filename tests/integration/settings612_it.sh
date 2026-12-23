@@ -40,6 +40,7 @@ config interface 'lan6'
 	option device 'br-lan'
 	option proto 'dhcpv6'
 EOF
+[ -s /etc/config/system ] || printf "config system\n\toption hostname 'OpenWrt'\n\toption timezone 'UTC'\n" > /etc/config/system
 cat > /etc/config/dhcp <<'EOF'
 config dnsmasq
 	option leasefile '/tmp/dhcp.leases'
@@ -128,8 +129,9 @@ call setPrimarySsid '{"band":"24g","ssid":"Open","encryption":"none","disabled":
 ap radio0_0 "2.4 GHz open" wpa=0; grep -q passphrase /tmp/ap.conf && ko "key left on an open SSID"
 
 echo "=== radio"
-call setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT160","txpower":15,"country":"FR"}'; good "setRadioConfig 5 GHz"; confirm
-[ "$(uci get wireless.radio1.htmode) $(uci get wireless.radio1.channel) $(uci get wireless.radio1.country)" = "HE160 100 FR" ] && ok "HE160, channel 100, FR" || ko "radio1: $(uci show wireless.radio1)"
+call setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT160","txpower":15,"country":"FR"}'; bad "a radar channel is refused until W7" "52 to 140"
+call setRadioConfig '{"band":"5g","channel":"44","htmode":"VHT40","txpower":15,"country":"FR"}'; good "setRadioConfig 5 GHz"; confirm
+[ "$(uci get wireless.radio1.htmode) $(uci get wireless.radio1.channel) $(uci get wireless.radio1.country)" = "HE40 44 FR" ] && ok "HE40, channel 44, FR" || ko "radio1: $(uci show wireless.radio1)"
 ap radio1_0 "5 GHz radio" hw_mode=a
 call setRadioConfig '{"band":"24g","channel":"6","htmode":"auto","txpower":12,"country":"FR"}'; good "setRadioConfig auto width"; confirm
 [ "$(uci get wireless.radio0.htmode)" = HE20 ] && ok "auto = HE20 on 2.4 GHz" || ko "auto: $(uci get wireless.radio0.htmode)"

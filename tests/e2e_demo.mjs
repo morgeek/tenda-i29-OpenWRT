@@ -429,6 +429,8 @@ async function main() {
     const alertCnt = await page.locator('#health-alerts-detail .alert-item').count();
     assert(alertCnt >= 2, `Expected >= 2 alert explanation cards, got ${alertCnt}`);
     await page.locator('#health-alerts-detail', { hasText: 'steerd' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Wi-Fi Switched Off: Too Hot' }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('#health-alerts-detail', { hasText: 'Settings Not Kept' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('#health-alerts-detail', { hasText: '192.168.1.99' }).waitFor({ state: 'visible', timeout: 5000 });
     await page.click('#health-explain-btn');
     await page.locator('#health-alerts-detail').waitFor({ state: 'hidden', timeout: 5000 });
@@ -589,13 +591,29 @@ async function main() {
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
     assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
-    await o.selectOption('#rcfg-ch', '36'); await o.selectOption('#rcfg-ht', 'VHT160');
-    await o.selectOption('#rcfg-ch', '132');
-    assert.equal(await o.inputValue('#rcfg-ht'), 'VHT40', '6.12: channel 132 keeps a width it cannot have');
-    await o.selectOption('#rcfg-ch', '52'); await o.selectOption('#rcfg-ht', 'VHT80');
-    await o.click('#radio-cfg-form button[type=submit]');
-    assert(/5 GHz stays off for 1 min/.test(await o.textContent('#confirm-body')), '6.12: radar check not announced');
-    await o.keyboard.press('Escape');
+    // Until W7: no radar channel, no 160 MHz, no other country, and the card says why
+    assert.deepEqual(await o.locator('#rcfg-ch option').evaluateAll((e) => e.map((x) => x.value)), ['36', '40', '44', '48'], '6.12: radar channels offered');
+    assert.deepEqual(await o.locator('#rcfg-ht option:not([disabled])').evaluateAll((e) => e.map((x) => x.value)), ['VHT20', 'VHT40', 'VHT80', 'auto'], '6.12: 160 MHz offered');
+    assert(await o.evaluate(() => document.querySelector('#rcfg-country').readOnly), '6.12: the country can be changed');
+    assert(/52 to 140/.test(await o.textContent('[data-i18n="radio_cfg_desc"]')), '6.12: the limits are not explained');
+    // What the router refuses or could not write is said in the language of the page
+    const answered = async (answer, words) => {
+      await o.evaluate((a) => {
+        window.realFetch = window.realFetch || window.fetch;
+        window.fetch = (url, opts) => {
+          const q = opts && opts.body ? JSON.parse(opts.body) : {};
+          if (!q.params || q.params[2] !== 'setRadioConfig') return window.realFetch(url, opts);
+          return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, result: [0, a] }), { status: 200 }));
+        };
+      }, answer);
+      await o.click('#radio-cfg-form button[type=submit]');
+      await o.click('#confirm-ok-btn');
+      await o.locator('#toast-region', { hasText: words }).first().waitFor({ state: 'visible', timeout: 5000 });
+      await o.evaluate(() => { window.fetch = window.realFetch; });
+    };
+    await answered({ ok: false, refused: 'radar', error: 'raw words' }, 'Choose channel 36, 40, 44 or 48');
+    await answered({ ok: false, refused: 'busy', error: 'raw words' }, 'another change is being saved');
+    await answered({ ok: false, not_saved: '/etc/config/wireless', error: 'raw words' }, 'could not write /etc/config/wireless');
     await o.selectOption('#rcfg-band', '24g');
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
@@ -644,10 +662,39 @@ async function main() {
       await o.click('#login-btn');
       await o.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
     };
+    const silentCode = async (p) => {
+      await p.evaluate(() => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); });
+      await p.fill('#login-totp', '123456');
+      await p.click('#login-btn');
+      await p.locator('#login-error', { hasText: 'No answer' }).waitFor({ state: 'visible', timeout: 5000 });
+    };
     const passes = { login: { result: [0, { ubus_rpc_session: 'a'.repeat(32) }] } };
     await refused({ login: { result: [6] } }, 'Invalid');
     await refused({ login: { error: { code: -32004, message: 'Too many failed logins, try again later' } } }, 'Wait one minute');
     await refused({ ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, broken: true }] } }, 'rm /etc/i29pro_totp.secret');
+    // Not the password: the router answers without checking it, or does not answer
+    await refused({ login: { error: { code: -32000, message: 'Object not found' } } }, 'could not check the password (Object not found)');
+    await refused({ ...passes, getTotpStatus: { result: [4] } }, 'could not check the password');
+    const silent = async (p, words) => {
+      await p.evaluate(() => { window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); });
+      await p.fill('#login-pass', 'some password');
+      await p.click('#login-btn');
+      await p.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+    };
+    await silent(o, 'open this address instead: https://127.0.0.1/');
+    // The same over https (no server needed: the files are given by this test)
+    const sCtx = await browser.newContext({ serviceWorkers: 'block' });
+    const s = await sCtx.newPage();
+    await s.route('https://i29.test/**', async (route) => {
+      const u = new URL(route.request().url());
+      await route.fulfill({ response: await route.fetch({ url: baseUrl.replace(/\/$/, '') + u.pathname + u.search }) });
+    });
+    await s.goto('https://i29.test/?owrt=1');
+    await s.waitForSelector('#app-shell:not([hidden])');
+    await s.evaluate(() => document.querySelector('#logout-btn').click());
+    await s.waitForSelector('#login-view:not([hidden])');
+    await silent(s, 'No answer from the router');
+    await sCtx.close();
     // 2FA on, and the router has not got the time after a power cut: said before the code is typed, and when it is refused
     const noTime = { ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, clock_unset: true }] },
       manageTotp: { result: [0, { ok: false, enabled: true, verified: false, clock_unset: true, error: 'Invalid 6-digit TOTP code' }] } };
@@ -657,6 +704,8 @@ async function main() {
     await o.click('#login-btn');
     await o.waitForFunction(() => !document.querySelector('#login-btn').disabled && /date -s/.test(document.querySelector('#login-error').textContent)
       && !document.querySelector('#login-error').hidden, null, { timeout: 5000 });
+    // The code, when the connection is lost: not "invalid code"
+    await silentCode(o);
     await o.evaluate(() => { document.querySelector('#login-totp-wrap').hidden = true; });
     await refused({ login: { result: [6] } }, 'Invalid');
     // No password on the router: the page asks for one before anything else

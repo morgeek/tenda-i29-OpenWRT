@@ -103,6 +103,36 @@ class Health612(Sandbox):
         self.assertIn("rpcd start", started)
         self.assertIn("Core service rpcd was restarted", hook)
 
+    def test_wifi_switched_off_by_the_heat_is_said_at_once(self):
+        state = os.path.join(self.d, "tmp/i29-thermal.state")
+        write(state, "off\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        with open(os.path.join(self.d, "tmp/i29_wifi.alert"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "Wi-Fi: switched off, too hot")
+        self.assertIn("Wi-Fi: switched off, too hot", hook)
+        self.assertEqual(self.run_guard()[2], hook, "said once, not at each run")
+        write(state, "normal\n")
+        self.run_guard()
+        self.assertFalse(os.path.exists(os.path.join(self.d, "tmp/i29_wifi.alert")), "cleared when the Wi-Fi is back")
+
+    def test_settings_in_ram_only(self):
+        mounts, uptime = (os.path.join(self.d, "proc", n) for n in ("mounts", "uptime"))
+        ram = "tmpfs /tmp/root tmpfs rw 0 0\noverlayfs:/tmp/root / overlay rw 0 0\n"
+        write(mounts, ram)
+        write(uptime, "120.51 300.00\n")
+        self.assertEqual(self.run_guard()[0], "0", "a new system prepares its storage in the first minutes")
+        write(uptime, "400.51 900.00\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("Settings in RAM only", hook)
+        self.assertEqual(self.run_guard()[:3:2], ("1", hook), "the LED goes on, the message is sent once")
+        self.platform(None)
+        self.assertNotEqual(self.run_guard()[0], "1", "stock: not judged")
+        self.platform("owrt")
+        write(mounts, "/dev/mtdblock9 /overlay jffs2 rw 0 0\noverlayfs:/overlay / overlay rw 0 0\n")
+        self.assertEqual(self.run_guard()[0], "0")
+
     def test_stock_daemons_are_not_looked_for(self):
         self.running -= {"msgd", "steerd"}
         alert, started, hook, _ = self.run_guard()
@@ -333,7 +363,7 @@ class ProSettings612(Sandbox):
             for f in ("trigger", "brightness"):
                 if not os.path.exists(os.path.join(d, "sys/class/leds", led, f)):
                     write(os.path.join(d, "sys/class/leds", led, f), "none [default-on]\n" if f == "trigger" else "1\n")
-        for c in ("reboot", "i29-factory-reset", "wifi"):
+        for c in ("reboot", "i29-factory-reset", "wifi", "i29-wifi-reload"):
             self.exe(c, f'echo "{c} $*" >> "{d}/calls"')
         self.exe("uci", f'echo "$*" >> "{d}/uci"; case "$*" in *get*radio0_1.disabled) echo 1 ;; *get*radio0_1) echo wifi-iface ;; *get*) exit 1 ;; esac')
         if mode is not None:
@@ -348,7 +378,7 @@ class ProSettings612(Sandbox):
         self.assertEqual(self.button(1), "", "LEDs by default, no restart")
         self.assertEqual(self.text("sys/class/leds/green_led/trigger"), "none")
         self.assertEqual(self.button(1, "none"), "")
-        self.assertEqual(self.button(1, "guest_wifi"), "wifi reload")
+        self.assertEqual(self.button(1, "guest_wifi"), "i29-wifi-reload", "one reload at a time")
         self.assertIn("set wireless.radio0_1.disabled=0", self.text("uci"))
         self.assertNotIn("radio1_1.disabled=", self.text("uci").replace("get wireless.radio1_1.disabled", ""))
         self.assertIn("reboot", self.button(1, "reboot"))

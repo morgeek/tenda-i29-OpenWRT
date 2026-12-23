@@ -34,7 +34,7 @@ in_window() {
 	else return 1; fi
 }
 
-apply() { uci commit wireless && /sbin/wifi reload 9>&-; }
+apply() { uci commit wireless && { /usr/sbin/i29-wifi-reload 9>&- >/dev/null 2>&1 & }; }
 
 switch_off() {
 	chg=

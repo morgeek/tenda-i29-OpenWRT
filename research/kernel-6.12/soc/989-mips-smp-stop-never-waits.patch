@@ -1,0 +1,33 @@
+MIPS: smp: smp_send_stop() must not wait for a stuck processor
+
+smp_send_stop() uses smp_call_function(). It does not wait for the answer, but it waits until every processor has read the
+previous request of the caller. After "Watchdog detected hard LOCKUP", panic() asks the processors to stop, the stuck one never
+reads it, and machine_restart() asks a second time: it waits for ever after "Rebooting in 1 seconds..". The same happens on the
+first request when the processor that panics was itself waiting for the stuck one.
+Use one request per processor and smp_call_function_single_async(), which gives up when that request is still pending.
+Seen and tested on a virtual machine with four processors (test_protection_vm.py, cases hard and hard-idle), Linux 6.12.112.
+
+--- a/arch/mips/kernel/smp.c
++++ b/arch/mips/kernel/smp.c
+@@ -416,9 +416,20 @@
+ 	while (1);
+ }
+ 
++static DEFINE_PER_CPU(call_single_data_t, stop_csd) = CSD_INIT(stop_this_cpu, NULL);
++
++/*
++ * Never waits: smp_call_function() first waits for the previous request of this processor to be read, and a processor
++ * stuck with its interrupts off reads none. The restart that follows a panic would then never come.
++ */
+ void smp_send_stop(void)
+ {
+-	smp_call_function(stop_this_cpu, NULL, 0);
++	int cpu, me = get_cpu();
++
++	for_each_online_cpu(cpu)
++		if (cpu != me)
++			smp_call_function_single_async(cpu, per_cpu_ptr(&stop_csd, cpu));
++	put_cpu();
+ }
+ 
+ void __init smp_cpus_done(unsigned int max_cpus)

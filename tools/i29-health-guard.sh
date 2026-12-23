@@ -485,6 +485,14 @@ if [ "$OWRT" = "1" ] && command -v ubus >/dev/null 2>&1 && command -v jsonfilter
 	done
 	[ -z "$WIFI_MSG" ] || pidof hostapd >/dev/null 2>&1 || WIFI_MSG="hostapd stopped, $WIFI_MSG"
 fi
+# 6.12: i29-thermal switched the Wi-Fi off, too hot. Said at once, with the reason.
+if [ "$OWRT" = "1" ] && [ "$(cat /tmp/i29-thermal.state 2>/dev/null)" = "off" ]; then
+	WIFI_MSG="switched off, too hot"
+	WIFI_JUDGED=1
+	WIFI_RUNS=1
+elif [ "$(cat /tmp/i29_wifi.alert 2>/dev/null)" = "Wi-Fi: switched off, too hot" ]; then
+	WIFI_JUDGED=1		# over, also when netifd says nothing
+fi
 if [ "$WIFI_JUDGED" = "1" ]; then
 	_fails=$(cat /tmp/i29_wifi.fails 2>/dev/null); case "$_fails" in ''|*[!0-9]*) _fails=0 ;; esac
 	if [ -n "$WIFI_MSG" ]; then
@@ -542,6 +550,18 @@ fi
 if [ "$OWRT" = "1" ] && grep -qs "^grx500-pae" /etc/modules.d/* && ! grep -qs "^grx500_pae " /proc/modules; then
 	logger -t i29-health "WARNING: the hardware offload engine (grx500_pae) is not loaded"
 	send_alert "Hardware offload engine grx500_pae not loaded"
+	ALERT=1
+fi
+
+# 6-ter. 6.12: /overlay could not be mounted. The i29 runs on settings kept in RAM, and loses them at each restart (U11). Said
+# once; not in the first minutes of a new system, while its storage is being prepared.
+_up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/mounts && [ "${_up:-0}" -ge 300 ]; then
+	if [ ! -e /tmp/i29_ram_only.said ]; then
+		: > /tmp/i29_ram_only.said
+		logger -t i29-health "WARNING: /overlay is not mounted, the settings are lost at the next restart. Restart once; if it comes back: i29-factory-reset yes"
+		send_alert "Settings in RAM only (/overlay not mounted)"
+	fi
 	ALERT=1
 fi
 
