@@ -1,74 +1,67 @@
-# The link of lan0 falls for 10 to 14 seconds (D12): what the code says, what to read next
+# The link of lan0 falls for 10 to 14 seconds (D12): likely causes, and the reading that settles each one
 
-2026-12-22, evening. Read in the code of image `6cdeea5` (PR 96) and in the hardware log
-([§30.4](HW_FINDINGS_2026-12-20.md), §30.6, §31). Nothing was run on the i29 for this page. **The cause is still unknown.**
+Updated 2026-12-23 (T133), from the code of images `6cdeea5` and `5c81b79` and the hardware log
+([§30.4](HW_FINDINGS_2026-12-20.md), §31, §32, §33.1). Nothing was run on the i29 for this page. **The cause is still unknown.**
+The most likely one is outside the i29: the switch port, or the cable between the switch and the injector, goes silent for 6 to 9 s.
+One drop recorded by `phy_line -w` separates the main causes; no drop has been recorded yet.
 
-## The length of the drops: the link is really gone
+## What the numbers say
 
-Linux asks each PHY once a second. With this kernel (`HZ=100`, a timer longer than 0.64 s ends on a multiple of 80 ms) the
-real step is 1.04 s, and a drop always lasts a whole number of steps:
+**Length.** Linux asks each PHY once a second (real step 1.04 s with `HZ=100`). All 16 known drops, from 2026-12-21 to 23, last 10, 11, 12 or 13 steps
+(10.4, 11.4, 12.5, 13.5 s). A plain start of lan0 with the same partner takes 4 steps, 4.2 s. So about **6 to 9 s come on top of a plain negotiation**. Two ways to get them:
 
-| Steps | Expected | Measured, all ten drops of 2026-12-21 and 22 |
-|---|---|---|
-| 10 | 10.4 s | 10.4, 10.4, 10.4, 10.4, 10.4 |
-| 11 | 11.4 s | 11.4, 11.4, 11.5 |
-| 12 | 12.5 s | 12.5 |
-| 13 | 13.5 s | 13.5 |
+- **A silence, then one negotiation.** One side sends nothing for 6 to 9 s, as a port that is stopped and started again does.
+- **Several tries.** A failed try at 1 Gb/s costs about 3 s (estimate from the standard's timers, not measured): two or three failures, then the good one.
 
-- **A single false reading is excluded.** It would give a drop of one step, 1 s. Here at least ten readings in a row say "no link", each time.
-- A PHY that answered wrongly for ten seconds in a row is not excluded by this alone. The readings below decide it.
-- **Never under ten steps** is a clue too: a plain renegotiation at 1 Gb/s usually takes 2 to 4 s. Something takes longer: several failed tries, or a
-  partner that starts its port again. The i29's own figure is not known. It is in the log of each start: from `configuring for phy` to `Link is Up` on `lan0`.
+**Times.** 15 drops in the 22 h from 22 December 05:03 to 23 December 03:13, 0.2 to 3.4 h apart, day and night. Then none in the last 7.2 h of the same run, with nothing changed.
+At the rate before, such a pause has about 1 chance in 100. So the drops do not come at a constant rate: something that changes with time starts them. What changed after 03:13 is not known.
 
-## Who could start it, inside the i29
+**The drop of lan1** (01:26, 4.2 s) has the length of a plain negotiation, and no drop of lan0 near it (00:43, 02:25). It looks like another event, for example the Mac's adapter that sleeps and wakes.
+The Mac's own log of that minute can tell: `pmset -g log | grep '01:2'` on the Mac (not tried).
 
-| Suspect | What the code says | Left |
-|---|---|---|
-| PHY reset by Linux | Only `mdio-grx500` drives the reset lines of the PHYs, once, when it loads (`phy0` to `phy4`; lan0 is `phy4`, bit 31). The other reset is a restart of the router | Excluded, unless a write to the shared reset register goes wrong |
-| Microcode loaded twice | The old loader `xrx500_phy_fw.c` is in the port but not in its `Makefile`. One load, one copy in memory kept for good, shared by the five PHYs as under Tenda. lan1 runs from the same copy | Excluded |
-| PHY that restarts by itself | Nothing in Linux would notice or repair it | **Open**, see the marks below |
-| Clock | No code here changes the clock of the PHYs. The CPU frequency driver writes the divider of the CPU only | Unlikely; note the frequency at the time of a drop |
-| Renegotiation asked by software | `port_enable` (interface opened) and a settings change by `netifd` or `ethtool`. `i29prod` and `i29-mqttd` only read `/sys`. The first one would leave a line in the log | Unlikely: nothing in the log |
-| `i29pro --reapply`, 10 s after each `wifi up` | Found because the drop of 22:23:24 came at that moment. It touches nftables, rate limits and 802.11k, not the sockets | Excluded |
-| PHY put to sleep | Linux does it only when the interface is closed. Sleep decided by the PHY itself is not read | Unlikely |
-| EEE | Switched off by the switch driver when the port opens | Unlikely |
-| Driver, "multi-port" bit | In image `6cdeea5`: two drops in 40 min | Not the cure |
+## Causes, most likely first
 
-## Why lan0 and never lan1
+| # | Cause | For | Against | What settles it |
+|---|---|---|---|---|
+| 1 | **The other side goes silent**: the switch stops and starts its port, or the cable from the switch to the injector is cut for a moment | Fits the length. The i29's PHY noted no failed negotiation and kept its marks (§33.1). lan1 has another partner | The owner saw nothing on the switch. No proof yet | `phy_line -w`: other side heard **late**, 6 s or more after the loss. Then A and B below tell the switch from the cable |
+| 2 | **Several tries on a poor line** (plug, injector, one pair) | Fits the length. A bad cable was found on this socket on 18 December | No "negotiation error", "speed lowered" or "conflict" in a run with seven drops; no CRC error; 0 idle errors in 6,881 s, but without a drop in that time. A try that fails after a good negotiation may leave no trace, so not excluded | `phy_line -w`: other side heard **at once**, negotiation completed several times in one drop; idle errors before it |
+| 3 | **The PHY of lan0 starts again by itself** (microcode, its clock or its supply) | Nothing in Linux would notice it. This socket also brings the power of the i29 | Marks in place after seven drops. Same microcode as lan1 and as Tenda | The reading of a fresh PHY below, then `phy_line -w`: "marks CHANGED" |
+| 4 | **The PHY answers wrongly for 10 s**, the link is good | Not excluded by the length alone: Linux takes an answer of all ones for "no link" | "Link changed" is among the events, but the start alone would set it. A bus that fails for good is excluded: Linux would print a warning and leave the link down | `phy_line -w`: link down while both receivers are ok, or "readings without an answer" |
+| 5 | Energy saving | A PHY that starts again could offer EEE again, as nobody would switch it off | The switch driver clears the EEE offer when the port opens. Linux puts a PHY to sleep only when the interface closes | Nothing to test unless 3 is confirmed |
 
-Same PHY model, same microcode, same driver, polled the same way. What differs:
+**A full cut between the injector and the i29 is excluded:** the i29 gets its power through that cable and would restart. One bad pair or plug there remains possible (cause 2).
 
-1. **What is at the other end.** lan0: injector, then the switch. lan1: the Mac, one short cable.
-2. **The power of the i29 arrives through lan0**, on the same socket.
-3. The PHY of lan0 is another block of the chip (`GPHYF`), behind the right switch, on its own management bus.
+**Excluded inside the i29,** read in the code: a reset by Linux (`mdio-grx500` drives the PHY resets once, when it loads); microcode loaded twice (the old loader is not built);
+a new negotiation asked by Linux (only when the port opens or on a settings change, never while it polls); `i29pro --reapply` (does not touch the sockets); a single false reading (it would last one step). The CPU frequency driver
+writes only the CPU's divider. The "multi-port" bit of PR 96 did not cure the drops.
 
-Points 1 and 2 are outside Linux, and lan1 never had the same partner. So "lan0 and never lan1" does not show that the i29 is at fault.
+## The readings on the i29
 
-## What to read, without a cut
+`tools/hwtest/phy_line.c` only reads. The version of 2026-12-22 ran on the i29 (§33.1). The version of 2026-12-23 adds the line "back after" and the option `-p`: **tested with made-up registers and
+built for MIPS, not yet run on the i29.** Copy it to `/tmp`, then:
 
-`tools/hwtest/phy_line.c`, branch `agent/T115-line-quality`, reads the PHY through the kernel. It writes nothing. It was never run on the i29.
+```sh
+/tmp/phy_line -p 2 lan1                                   # fresh PHY, once
+/tmp/phy_line lan0 lan1                                   # both sockets, before
+/tmp/phy_line -w 90000 lan0 >/tmp/phy_line.log 2>&1 &     # 25 h, goes on when SSH ends
+```
 
-1. **One reading of both sockets** (`phy_line lan0 lan1`), then `phy_line -w 36000 lan0`, and one more reading after a drop.
-2. **Did the PHY restart?** Compare registers 4 and 9 before and after. The driver writes them when the port opens and nobody does after: 9 has bit 10
-   (`0400`), 4 has the pause bits (`0c00`). Gone after a drop: the PHY restarted. Still there: it did not, provided a fresh PHY starts without them, which was not checked.
-3. **Events kept by the PHY** (register 26). Linux never reads it while it polls, so the first reading holds everything since the start: "negotiation error", "speed lowered" or
-   "master/slave conflict" would tell of failed tries. After a drop, no "link changed" would mean that the PHY saw nothing and the reading was false.
+**Does a fresh PHY lack the marks?** The driver writes registers 4, 9 and 27 when a port opens (`0de1`, `0700` read on the i29; `0f00` for 27 according to the code), and nobody writes them after.
+PHYs 2, 3 and 4 have no socket: they run the same microcode and no driver has set them. If PHY 2 shows other values, a PHY that starts again shows them too, and "marks in place" excludes cause 3.
+If it shows the same three values, the marks prove nothing. PHY 2 is on the bus of lan1; the PHY of lan0 is another block of the chip with the same microcode.
 
-| Reading at a drop | Meaning |
-|---|---|
-| Marks gone | The PHY restarted: microcode, clock, or the power that comes through this socket |
-| Idle errors before, our receiver lost first | What arrives is bad: cable, injector, switch, or the socket of the i29 |
-| The other side lost first | What the i29 sends is bad, or the receiver of the switch |
-| Both at once, no error, marks in place | The partner cut or restarted its port |
-| Carrier down, both receivers good, no "link changed" | False reading: look at the management bus |
+After a drop, the log has one line such as:
 
-## Then one change at a time
+`back after 10.6 s: other side heard after 7.2 s, negotiation completed in 1 readings, 0 readings without an answer, marks in place` (made-up values: cause 1).
 
-About one drop every two hours on 2026-12-22 (9 in 17 h), with a gap of almost five hours. If they come at random, **6 hours without any** are needed to
-believe a change with 95 % confidence; take 8.
+The summary also says which side lost the signal first: ours, what arrives is bad; the other, what the i29 sends is bad or the switch's receiver; both at once, a cut or a port that stopped.
 
-1. **Another port of the switch**, planned on 2026-12-23.
-2. **Same switch, lan1 instead of lan0.** Unplug the data cable from the *input* of the injector and plug it into LAN1. The injector stays on LAN0 for the power only. Nothing to
-   set: both sockets are in `br-lan`. Never both sockets on the switch at the same time: that is a loop. Drops on lan1: the switch or its cable. None in 8 h: the injector, its cables or the PHY of lan0.
-3. **Another injector**, if step 2 points there.
-4. `ethtool -r lan0` once, with the owner's agreement (it cuts the network): it gives the length of a plain renegotiation with this partner. About 10 s: a drop is one renegotiation. About 3 s: it is something longer.
+## Then outside the i29, one change at a time
+
+- **A. Did the switch drop its other ports too?** Nothing to unplug. On a Linux machine cabled to the same switch, compare with the times of the drops: `journalctl -k | grep -i 'link is'` (not tried). The same times: the switch itself.
+- **B. Another port of the switch.** Then the cable from the switch to the injector.
+- **C. Same switch, lan1 instead of lan0.** Unplug the data cable from the *input* of the injector and plug it into LAN1. The injector stays on LAN0 for the power only. Both sockets are in `br-lan`, nothing to set.
+  **Never both sockets on the switch at the same time: that is a loop.** Still drops: the switch or its cable. None: the injector, its cable or the PHY of lan0.
+- **D. Another injector**, if C points there. It cuts the power of the i29.
+
+**How long to wait after a change: 24 h, not 8.** The old rule (6 to 8 h without a drop) supposed a constant rate, and the link has just held 7.2 h with nothing changed. A recorded drop is worth more than a quiet night.

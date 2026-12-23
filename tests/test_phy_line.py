@@ -96,8 +96,75 @@ class PhyLine(unittest.TestCase):
         self.assertIn("2 readings failed", out)
         self.assertIn("0 drops of the link", out)
 
+    # one drop, seen every 0.2 s: 1 good reading, 5 without a signal, back
+    DROP = LANTIQ + "r10 3c00 0c00 0c00 0c00 0c00 0c00 3c00\ncarrier 1 0 0 0 0 0 1\n"
+
+    def back(self, values):
+        _, out, _ = self.run_it(self.DROP + values, "-w", "3", "lan0")
+        found = [x for x in out.splitlines() if " back after " in x]
+        self.assertEqual(1, len(found), out)
+        return found[0], out
+
+    def test_drop_the_other_side_was_silent(self):
+        # the first value of r6 is a page left by the negotiation before: it must not count
+        line, out = self.back("r4 0de1\nr9 0700\nr27 0f00\nr6 6f 6d 6d 6d 6f 6d\nr26 0 1 0 0 0 0401 0\n")
+        self.assertIn("1.2 lan0 back after 1.0 s: other side heard after 0.6 s, negotiation completed in 1 readings, "
+                      "0 readings without an answer, marks in place", line)
+        self.assertNotIn("started again", out)
+
+    def test_drop_with_several_tries(self):
+        line, _ = self.back("r4 0de1\nr9 0700\nr27 0f00\nr6 6d 6f 6d\nr26 0 1 0400 0 0400 0401 0\n")
+        self.assertIn("other side heard after 0.0 s, negotiation completed in 3 readings", line)
+
+    def test_drop_our_phy_started_again(self):
+        line, out = self.back("r4 0de1 01e1\nr9 0700 0300\nr27 0f00\nr6 6d\nr26 0\n")
+        self.assertIn("other side not heard", line)
+        self.assertIn("marks CHANGED 4=0de1->01e1 9=0700->0300", line)
+        self.assertNotIn("27=", line)
+        self.assertIn("marks of the driver lost 1 times: our PHY started again", out)
+
+    def test_drop_our_phy_did_not_answer(self):
+        # all ones is a bus without an answer, not two good receivers and 255 errors
+        v = LANTIQ + "r10 3c00 0c00 ffff ffff - 0c00 3c00\ncarrier 1 0 0 0 0 0 1\nr4 0de1\nr9 0700\nr27 0f00\nr6 6d\nr26 0\n"
+        _, out, _ = self.run_it(v, "-w", "3", "lan0")
+        self.assertIn("back after 1.0 s", out)
+        self.assertIn("3 readings without an answer, marks in place", out)
+        self.assertIn(", 0 idle errors while it was up", out)
+        self.assertIn("3 readings failed", out)
+
+    def test_a_failed_reading_is_neither_a_page_nor_a_lost_mark(self):
+        for page in ("-", "ffff"):
+            line, out = self.back("r4 - 0de1\nr9 0700 -\nr27 0f00\nr6 6d %s\nr26 0\n" % page)
+            self.assertIn("other side not heard", line)
+            self.assertIn("marks in place", line)
+            self.assertNotIn("started again", out)
+
+    def test_carrier_alone(self):
+        # a false reading by the kernel: the receivers never moved
+        v = LANTIQ + "r10 3c00\ncarrier 1 0 0 1\nr4 0de1\nr9 0700\nr27 0f00\nr6 6d\nr26 0\n"
+        _, out, _ = self.run_it(v, "-w", "3", "lan0")
+        self.assertIn("link=down ours=ok theirs=ok", out)
+        self.assertIn("back after 0.4 s: other side not heard, negotiation completed in 0 readings", out)
+        self.assertIn("signal lost first: by us 0, by the other side 0, both within 0.2 s 0", out)
+
+    def test_start_without_a_cable_is_not_a_drop(self):
+        v = LANTIQ + "r10 0c00 0c00 3c00\ncarrier 0 0 1\nr26 0\n"
+        _, out, _ = self.run_it(v, "-w", "2", "lan0")
+        self.assertNotIn("back after", out)
+        self.assertIn(" 0 drops of the link", out)
+
+    def test_another_phy_of_the_bus(self):
+        rc, out, _ = self.run_it("phy 5\nr2 d565\nr3 a409\nr4 01e1\nr9 0300\nr10 0\nr26 0\n", "-p", "2", "lan1")
+        self.assertEqual(rc, 0)
+        self.assertIn("lan1: PHY 2, ID d565a409, another PHY of the same bus", out)
+        self.assertIn(" 4=01e1", out)
+        self.assertNotIn("carrier", out)
+        rc, _, err = self.run_it("r2 ffff\nr3 ffff\nr9 ffff\nr10 ffff\n", "-p", "9", "lan1")
+        self.assertEqual(rc, 1)
+        self.assertIn("does not answer", err)
+
     def test_usage(self):
-        for args in ((), ("-w", "0", "lan0"), ("-w", "x", "lan0"), ("-w", "5"), ("-h",)):
+        for args in (("-p", "32", "lan1"), ("-p", "x", "lan1"), ("-p", "", "lan1"), ("-p", "-1", "lan1"), ("-p", "2"), (), ("-w", "0", "lan0"), ("-w", "x", "lan0"), ("-w", "5"), ("-h",)):
             self.assertEqual(2, self.run_it(LANTIQ, *args)[0], args)
 
 
