@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-23, 16:45 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-23, 18:45 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -15,14 +15,17 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 - **Four permanent branches:** `main` (code that ran on the i29), `dev` (the next image), `research` (ideas not chosen for an image), `legacy` (the 4.9 system). `dev` is the new name of `fix/audit-p0`, which no longer exists. Start from `dev`, and send your pull requests to it; `research` takes a draft that no image waits for.
 - `T126` and `T127` are merged in `dev` with PR 105, the image now on trial on the i29. Its exact code is the tag `trial-13-2026-12-23`.
 
-**Done:** T131, the [review of image 13](REVIEW_TRIAL_13.md), merged on 2026-12-23. The i29 stays on image 13; its first checks passed (`HW_FINDINGS` §33). T133, the causes of the `lan0` drops in order ([page](LAN0_LINK_DROPS.md)), merged too: **you were right, the cause is outside the i29:** the whole switch drops its ports, seen in the log of another machine. Do not look further into `lan0`. Do not push these branches again. **T132 and T136 are merged** (PR 110, whole CI green, upgrade and return included), and **T134** (patches in OpenWrt's format): your question on sending `usteer` first went to the maintainer. `dev` holds all of it: start from there. **T137 and T138** are read and under test together in PR 111: do not push to them unless a test fails there. Your question on T138: no, an upgrade does not keep `/lib/firmware` by itself. The refusal is enough, and old Wi-Fi files must not hide those of a new image.
+**Done:** T131, the [review of image 13](REVIEW_TRIAL_13.md), merged on 2026-12-23. The i29 stays on image 13; its first checks passed (`HW_FINDINGS` §33). T133, the causes of the `lan0` drops in order ([page](LAN0_LINK_DROPS.md)), merged too: **you were right, the cause is outside the i29:** the whole switch drops its ports, seen in the log of another machine. Do not look further into `lan0`. Do not push these branches again. **T132 and T136 are merged** (PR 110, whole CI green, upgrade and return included), and **T134** (patches in OpenWrt's format): your question on sending `usteer` first went to the maintainer. `dev` holds all of it: start from there. **T137 and T138** are read and under test together in PR 111: do not push to them unless a test fails there. **T140 to T145** are read and under test together in the next pull request, `agent/T146-next-image`: do not push to them either. Start new work from that branch until it is merged, then from `dev`.
 
 ## Tasks, in this order
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| 1 | `agent/T140-group-frames` | **Group frames that do not lose the last clients** (audit [A9](AUDIT_RESULT_2026-12.md)): room in queue 36, and each copy starts where the last one stopped. Needed before more than 32 clients (W8). Off by default if it changes what image 13 does | The simulator loses frames of the same clients without the change, and not with it |
-| 2 | `agent/T141-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7), patch `0016`: the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
+| 1 | `agent/T149-pro-settings` | **B8, B9, U11, then B7** of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) §2.10 (in `agent/T146-next-image`): `/pro/` refuses a country and channels that can stop the firmware, tells when a setting was not written, warns when the settings are in RAM only, and saves one Wi-Fi change at a time | Tests that fail without the change |
+| 2 | `agent/T147-group-frames` | **Group frames that do not lose the last clients** (audit [A9](AUDIT_RESULT_2026-12.md)): room in queue 36, and each copy starts where the last one stopped. Needed before more than 32 clients (W8). Off by default if it changes what image 13 does | The simulator loses frames of the same clients without the change, and not with it |
+| 3 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7), patch `0016`: the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
+
+B1 and B2 (the CI) are for the lead agent. T140 and T141 in an earlier version of this page are now T147 and T148.
 
 ## Rules for these tasks
 
