@@ -1036,7 +1036,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 | about 23:55:12 | Last sign of the clients: the first ones are removed at 00:00:12 "due to inactivity", 300 s |
 | 23:56:30, 23:56:31 | SSH, then MQTT, lose their connection |
 | 00:00:12 to 00:00:46 | All the Wi-Fi clients are removed. The access points still say they are up |
-| 00:12 | No answer from 192.168.1.7 on LAN0 (server) or LAN1 (Mac). Link of LAN1 up at 1 Gb/s |
+| 00:12 | No answer from the i29 on LAN0 (server) or LAN1 (Mac). Link of LAN1 up at 1 Gb/s |
 | 00:19 | Serial console readable: uptime 13 h 49, load 0.02, same start as at 10:30 |
 | 00:20 | Level back to 0: nothing changes |
 | 00:21 | lan0 and lan1 set down, then up: links come back, traffic does not |
