@@ -28,6 +28,10 @@ grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
 # The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
 sh "$k/port/openwrt-update.sh" "$port"
 
+# Passwords cannot be tried without end on the web server (T126, uhttpd/README.md)
+mkdir -p "$port/package/network/services/uhttpd/patches"
+cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
+
 # Device trees and image recipes
 cp "$k/grx500_tenda_i29.dts" "$k/antibrick/grx500_tenda_i29-guard.dts" "$lantiq/files/arch/mips/boot/dts/lantiq/"
 cat "$k/xrx500-tenda_i29.mk" "$k/antibrick/xrx500-tenda_i29-guard.mk" >> "$lantiq/image/xrx500.mk"
