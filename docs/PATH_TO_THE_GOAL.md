@@ -109,7 +109,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | U4 | P2 | Time zone: the router is on GMT0, so schedules and logs are offset | i29 | Agents |
 | U5 | P2 | Webhook: an alert that could not leave was lost, and the next ones were silent for 30 minutes. **Solved in code:** `agent/T122-webhook-not-lost`. Left: an image, then one alert seen by the receiver | OpenWrt's own programs, in a container | Agents (image), router |
 | U6 | P1 | `/pro/` accepts a raw CI image, which carries the AX50's Wi-Fi firmware and leaves the i29 without Wi-Fi: refuse it. `sysupgrade` over SSH accepts it too: best refused in `platform.sh` (audit A5). Checked again on 2026-12-23: nobody has written it | Read | Agents |
-| U7 | P1 | Settings backup: install the NAS key on the i29, one fetch by the Synology, then one restore (`agent/T83-nas-real-ssh`, [NAS_BACKUP](NAS_BACKUP.md)) | Containers | Maintainer (key), then router |
+| U7 | P1 | Settings backup: install the NAS key on the i29, one fetch by the Synology, then one restore (`agent/T83-nas-real-ssh`, [NAS_BACKUP](NAS_BACKUP.md)). **The image on the i29 (`6cdeea5`) refuses Ed25519 keys:** RSA there, any key from the next image (T126) | Containers, virtual machine | Maintainer (key), then router |
 | U8 | P2 | Home Assistant: check each entity and each command; remove the old retained topics of the false second i29 | i29 for the link, D9 and D10 | Maintainer, agents |
 | U9 | P2 | 802.11k neighbours typed by hand do not stay while steering is on: `usteer` replaces the list every second. Say so in `/pro/` | Read | Agents |
 | U10 | P2 | Rate limit: `iperf3 -R` from a phone, with a limit set. All the traffic to the clients passes `cake`; only the copies of group frames, made after it, are not limited | Read | Router |
@@ -144,6 +144,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | G6 | P1 | Reset button at power-on: rescue system (R3) | None on 6.12 | Maintainer, serial console |
 | G7 | P1 | An image others can install, without publishing any Tenda firmware; recovery guides | Tool written | Agents |
 | G8 | P1 | `main` takes 6.12 before the gate, as a *test version* (maintainer, 2026-12-22: PR 102, then PR 2). After the gate: the maintainer's decision for the first release. A new text for PR 2 is in T72 | — | Hardware agent (text), maintainer |
+| G9 | P2 | The programs of the image are built without PIE (random addresses, OpenWrt's usual protection of the programs that the network reaches). A side effect of `small_flash`, which was chosen for the kernel. Measure size and speed with `CONFIG_PKG_ASLR_PIE_REGULAR=y`, then decide | Read in the built programs | Agents, lead (workflow) |
 
 ### 2.7 Giving patches back, and housekeeping
 
