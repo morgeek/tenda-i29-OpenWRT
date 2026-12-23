@@ -32,7 +32,7 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
 | No hardware acceleration | Written, off, never tried on the router |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. The i29 runs the trial image `6cdeea5`. `main` has the same code. `dev`, where work goes on, is **ahead of it**: what was added there on 2026-12-23 passed simulators only, never the i29.
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-23 the i29 runs trial image 13 (`5c81b79`, on `dev`): first checks passed, no night yet. `main` has the code of the image before it, `6cdeea5`.
 
 What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
 
