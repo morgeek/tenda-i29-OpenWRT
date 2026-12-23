@@ -2557,10 +2557,12 @@ local function read_wifi_schedule()
 			local h, cmd = line:match("^0%s+(%d+)%s+%*%s+%*%s+%*%s+(.+)$")
 			if h and cmd then
 				enabled = true
-				if cmd:find("radio0_0", 1, true) then target = "all" end
-				if cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
+				-- 6.12: "i29-wifi-schedule off guest"; stock, and 6.12 before 2026-12-23: "uci set ...disabled=1"
+				local what, whom = cmd:match("i29%-wifi%-schedule (%a+) (%a+)")
+				if whom == "all" or cmd:find("radio0_0", 1, true) then target = "all" end
+				if what == "off" or cmd:find("disabled='1'", 1, true) or cmd:find("disabled=1", 1, true) then
 					off_h = tonumber(h) or off_h
-				elseif cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
+				elseif what == "on" or cmd:find("disabled='0'", 1, true) or cmd:find("disabled=0", 1, true) then
 					on_h = tonumber(h) or on_h
 				end
 			end
@@ -5062,6 +5064,8 @@ local methods = {
 				and { "radio0_0", "radio1_0", "radio0_1", "radio1_1" }
 				or  { "radio0_1", "radio1_1" }
 			local function mk_cmd(val)
+				-- It remembers what it switched off, and catches up after a power cut
+				if not IS_STOCK then return "/usr/sbin/i29-wifi-schedule " .. (val == 1 and "off " or "on ") .. target end
 				local p = {}
 				for _, s in ipairs(slots) do
 					p[#p + 1] = string.format("uci -q set wireless.%s.disabled=%d", s, val)
@@ -5093,6 +5097,8 @@ local methods = {
 				return { ok = false, error = "Failed to write /etc/crontabs/root" }
 			end
 			os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin /etc/init.d/cron restart >/dev/null 2>&1")
+			-- Removed or moved during the night: what it had switched off comes back
+			if not IS_STOCK then os.execute("/usr/sbin/i29-wifi-schedule saved >/dev/null 2>&1 </dev/null") end
 			fs.remove("/tmp/i29_slow.json")
 			return { ok = true, wifi_schedule = read_wifi_schedule() }
 		end

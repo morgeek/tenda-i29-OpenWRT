@@ -44,6 +44,8 @@ echo "=== Linux 6.12 image: guests of one band do not reach those of the other (
 docker run --rm --privileged -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/guests612_it.sh
 echo "=== Linux 6.12 image: an image that would leave the i29 without Wi-Fi is refused (sysupgrade, /pro/)"
 docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/upgrade612_it.sh
+echo "=== Linux 6.12 image: the Wi-Fi schedule, power cuts, changes made by hand (needs network for apk)"
+docker run --rm -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/schedule612_it.sh
 echo "=== NAS backup with a real dropbear, OpenSSH and openssl, then the restore (needs network for apk)"
 docker run --rm --tmpfs /small:size=48k -v "$ROOT:/src:ro" openwrt/rootfs:x86-64-25.12.0 sh /src/tests/integration/nas_backup_it.sh
 if [ "$1" = "--with-guard" ]; then

@@ -168,7 +168,7 @@ if listing is not None:
     # The Pro stack: package i29-pro (pro/stage.sh) and the files/ of the image
     for f in ("/usr/libexec/rpcd/i29pro", "/www/pro/index.html", "/www/pro/app.js", "/usr/share/rpcd/acl.d/luci-app-i29-pro.json",
               "/lib/upgrade/keep.d/i29-pro", "/usr/bin/lua", "/usr/lib/lua/nixio.so", "/usr/lib/lua/luci/jsonc.so", "/usr/sbin/uhttpd", "/usr/sbin/i29prod",
-              "/usr/sbin/i29-thermal", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/etc/uci-defaults/96-i29-guest-isolation", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
+              "/usr/sbin/i29-thermal", "/usr/sbin/i29-wifi-schedule", "/etc/hotplug.d/ntp/30-i29-wifi-schedule", "/etc/i29pro_platform", "/etc/uci-defaults/91-i29-access-point", "/sbin/usteerd", "/etc/uci-defaults/92-i29-steering", "/etc/uci-defaults/96-i29-guest-isolation", "/usr/libexec/i29-wifi-compat", "/usr/share/nftables.d/table-pre/30-i29-ratelimit.nft"):
         check(f in names, f)
     # Without them netifd has no Wi-Fi at all (2026-12-17: they were missing, found by starting this image on a virtual machine)
     for f in ("/sbin/wifi", "/lib/netifd/wireless.uc", "/usr/share/hostap/common.uc", "/usr/share/hostap/hostapd.uc", "/usr/sbin/hostapd"):

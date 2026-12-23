@@ -14,6 +14,8 @@ accepted only by the release gate of the stability roadmap (§5), on the hardwar
 reliability on both bands, (2) Ethernet and datapath, (3) recovery and long-run stability, (4) automated regression tests,
 (5) reproducible release builds.
 
+**The first release does not wait for hardware acceleration nor for several networks per radio** (maintainer, 2026-12-23): they come in a later one.
+
 **What is left, in order: [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md).**
 
 ### Distance to the goal (2026-12-22)

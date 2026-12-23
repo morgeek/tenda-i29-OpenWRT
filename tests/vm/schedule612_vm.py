@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""The Wi-Fi schedule of /pro/ through a real power cut, on OpenWrt 25.12 / Linux 6.12 in a virtual machine.
+
+    python3 tests/vm/schedule612_vm.py [--cache DIR] [--old]      # needs what wifi612_vm.py needs, and root (UDP port 123)
+
+Real: crond, ntpd and its hotplug call, uci, netifd, hostapd on simulated radios (mac80211_hwsim), and the cut (the machine
+is killed). The time comes from a small NTP server here, that says the hour the test wants. The machine starts again with the
+hour of the cut, as the i29 does without a clock of its own.
+--old: the repository given by I29_REPO_ROOT has no i29-wifi-schedule; the Wi-Fi is then expected to stay off (the defect).
+"""
+import argparse
+import calendar
+import os
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wifi612_vm as w  # noqa: E402
+
+
+class Clock:
+    """An NTP server at any hour."""
+
+    def __init__(self):
+        self.offset = 0
+        self.asked = 0
+        self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.s.bind(("127.0.0.1", 123))
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def set(self, text):
+        self.offset = calendar.timegm(time.strptime(text, "%Y-%m-%d %H:%M:%S")) - time.time()
+
+    def run(self):
+        while True:
+            q, who = self.s.recvfrom(512)
+            t = time.time() + self.offset + 2208988800
+            ts = struct.pack("!II", int(t), int((t % 1) * 2 ** 32))
+            self.s.sendto(struct.pack("!BBbb", 0x24, 2, 6, -20) + bytes(8) + b"\x7f\0\0\1" + ts + q[40:48] + ts + ts, who)
+            self.asked += 1
+
+
+class VM(w.VM):
+    def __init__(self, work, image, rtc, first):     # pylint: disable=super-init-not-called
+        self.key = os.path.join(work, "key")
+        if first:
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
+        accel = ["-enable-kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else []
+        self.p = subprocess.Popen(
+            ["qemu-system-x86_64", "-M", "q35", "-m", "512", "-smp", "2", *accel, "-nographic", "-monitor", "none", "-rtc", "base=" + rtc,
+             "-drive", "file=%s,format=raw,if=virtio" % image, "-serial", "tcp:127.0.0.1:4601,server,nowait",
+             "-netdev", "user,id=n,net=192.168.1.0/24,host=192.168.1.2,dns=192.168.1.3,hostfwd=tcp:127.0.0.1:2261-192.168.1.1:22",
+             "-device", "virtio-net-pci,netdev=n"], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        time.sleep(1)
+        self.s = socket.create_connection(("127.0.0.1", 4601))
+        self.s.settimeout(1)
+        self.text = ""
+
+    def cut(self):
+        self.p.kill()
+        self.p.wait()
+        self.s.close()
+        subprocess.run(["rm", "-f", self.key + ".sock"], check=False)
+
+    def wait_ssh(self):
+        for _ in range(90):
+            if self.sh("true", quiet=True) is not None:
+                return
+            time.sleep(2)
+        raise SystemExit("no SSH")
+
+
+ON_AIR = "iw dev | grep -c 'ssid Maison'"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "i29-vm-cache"))
+    ap.add_argument("--old", action="store_true")
+    a = ap.parse_args()
+    w.REPO = os.environ.get("I29_REPO_ROOT", w.REPO)
+    os.makedirs(a.cache, exist_ok=True)
+    gz = os.path.join(a.cache, w.IMG)
+    if not os.path.isfile(gz):
+        w.urllib.request.urlretrieve(w.URL, gz + ".part")
+        os.replace(gz + ".part", gz)
+    with open(gz, "rb") as fh:
+        data = fh.read()
+    if w.hashlib.sha256(data).hexdigest() != w.SHA:
+        raise SystemExit("image: wrong SHA-256")
+    work = tempfile.mkdtemp()
+    image = os.path.join(work, "disk.img")
+    with open(image, "wb") as fh:
+        fh.write(zlib.decompressobj(31).decompress(data))
+    clock = Clock()
+    clock.set("2027-01-10 12:00:00")     # far from 23:00: a slow start must not pass it, crond does not run again the minutes of a small step back
+    vm = VM(work, image, "2027-01-10T12:00:00", True)
+    try:
+        vm.boot()
+        w.prepare(vm, work)
+        # The third radio, the client's, is not used here. Without its section each start makes one again with the country "00",
+        # and OpenWrt gives hostapd the country of the first radio it finds. The i29 has two radios.
+        vm.sh("uci set wireless.radio2=wifi-device; uci set wireless.radio2.type=mac80211; uci set wireless.radio2.path=virtual/mac80211_hwsim/hwsim2; "
+              "uci set wireless.radio2.band=6g; uci set wireless.radio2.country=FR; uci set wireless.radio2.disabled=1; uci commit wireless")
+        vm.sh("uci -q delete system.ntp.server; uci add_list system.ntp.server=192.168.1.2; uci set system.ntp.enabled=1; uci commit system; /etc/init.d/sysntpd restart")
+        for band in ("24g", "5g"):
+            vm.rpc("setPrimarySsid", {"band": band, "ssid": "Maison", "encryption": "psk2-aes", "key": "secret-key-1", "disabled": False})
+            vm.rpc("configGuard", {"action": "confirm"})
+        w.check(vm.until(ON_AIR, "^2$", 90) is not None, "both networks on the air")
+        r = vm.rpc("setWifiSchedule", {"enabled": True, "target": "all", "off_hour": 23, "on_hour": 7})
+        w.check(r.get("ok") is True and r["wifi_schedule"]["off_hour"] == 23, "schedule 23:00 to 07:00, all networks")
+
+        print("=== 23:00, crond", flush=True)
+        clock.set("2027-01-10 22:59:30")
+        vm.sh("/etc/init.d/sysntpd restart")
+        w.check(vm.until(ON_AIR, "^0$", 150) is not None, "the Wi-Fi goes off: " + vm.sh("date"))
+        time.sleep(5)
+        vm.sh("sync")
+
+        print("=== power cut, power back at 09:00", flush=True)
+        vm.cut()
+        clock.set("2027-01-11 09:00:00")
+        asked = clock.asked
+        vm = VM(work, image, "2027-01-10T23:05:00", False)
+        vm.wait_ssh()
+        now = vm.until("date '+%F %H'", "2027-01-11 09", 120)
+        w.check(now is not None and clock.asked > asked, "the i29's clock is set by the network: " + vm.sh("date"))
+        back = vm.until(ON_AIR, "^2$", 150)
+        if a.old:
+            w.check(back is None and vm.sh("uci get wireless.radio0_0.disabled") == "1", "without i29-wifi-schedule the Wi-Fi is still off after 2 min 30, by its setting (the defect)")
+            vm.sh("uci set wireless.radio0_0.disabled=0; uci set wireless.radio1_0.disabled=0; uci commit wireless; wifi reload")
+            w.check(vm.until(ON_AIR, "^2$", 90) is not None, "and nothing else holds it: on again by hand")
+        else:
+            w.check(back is not None, "the Wi-Fi is back without waiting for the next morning")
+            w.check("switched on: radio0_0 radio1_0" in vm.sh("logread"), "and the log says why: " + vm.sh("logread | grep i29-wifi-schedule | tail -1"))
+
+            print("=== power cut in the day, power back at 01:00", flush=True)
+            vm.sh("sync")
+            vm.cut()
+            clock.set("2027-01-12 01:00:00")
+            vm = VM(work, image, "2027-01-11T21:00:00", False)
+            vm.wait_ssh()
+            w.check(vm.until("date '+%F %H'", "2027-01-12 01", 120) is not None and vm.until(ON_AIR, "^0$", 90) is not None, "the hour 'off' was missed: the Wi-Fi goes off")
+            print("=== 07:00, crond", flush=True)
+            clock.set("2027-01-12 06:59:30")
+            vm.sh("/etc/init.d/sysntpd restart")
+            w.check(vm.until(ON_AIR, "^2$", 150) is not None, "and comes back in the morning: " + vm.sh("date"))
+        if w.failures:
+            print(vm.sh("date; cat /etc/crontabs/root /etc/i29pro_wifi_sched.state; uci show wireless; logread | grep -vi dnsmasq | tail -40"))
+    finally:
+        vm.p.kill()
+        vm.p.wait()
+    print("\nWi-Fi schedule through a power cut " + ("PASSED" if not w.failures else "FAILED (%d)" % len(w.failures)))
+    sys.exit(1 if w.failures else 0)
+
+
+if __name__ == "__main__":
+    main()
