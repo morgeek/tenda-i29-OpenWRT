@@ -91,7 +91,7 @@ On the serial console: U-Boot, `guard: ...`, then Linux. White LED: main system.
 
 1. Wait 4 minutes. Two minutes after its start, the system tells the guard that it works.
 2. Find its address: it asks the home router for one by DHCP, under the name `OpenWrt`.
-3. `ssh root@<address>`: **no password yet**. Set one at once: `passwd`. Then your key in `/etc/dropbear/authorized_keys`.
+3. `ssh root@<address>`: **no password yet**. Set one at once: `passwd` (or open `/pro/`, which asks for one from the image that has T141 on). Then your key in `/etc/dropbear/authorized_keys`.
 4. `i29-state status` must say `main system, 0 attempt(s) not confirmed`. `i29-report` goes with the log.
 5. `https://<address>/pro/` (the router made its certificate itself: the browser asks once), login with that password: country, both Wi-Fi networks, name of the router. Then a phone on each band.
 6. `i29-cfgbackup save`: a copy of the settings outside `/overlay`.

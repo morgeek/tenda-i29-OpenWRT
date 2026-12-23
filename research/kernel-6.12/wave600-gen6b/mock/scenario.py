@@ -19,6 +19,7 @@ GEN6B, DC = sys.argv[1], sys.argv[2]
 DBG = "/sys/kernel/debug/wave600_mock/"
 HOME, GUEST, IOT = "02:50:43:00:00:10", "02:50:43:00:00:11", "02:50:43:00:00:12"
 LAPTOP, VISITOR, LAMP = "02:aa:88:8e:00:01", "02:aa:00:00:00:02", "02:aa:00:00:00:03"
+PHONE = "02:aa:00:00:00:04"
 failures = []
 
 
@@ -100,6 +101,11 @@ def associate(vap, bssid, sta, ssid, rsn):
     cmd(f"rxm 0 {vap} " + mgmt(0x00, bssid, sta, body).hex())
     answer = rf"^MTX 0\.{vap} \S+ len=\d+ 1000\w{{4}}{mac(sta).hex()}"
     return lines + until(lambda seen: from_ap(seen, vap, sta, bssid) if rsn else count(seen, answer), more=0.3)
+
+
+def signal_of(name, sta):
+    found = re.search(r"signal:\s*(-?\d+)", sh(f"iw dev {name} station get {sta}")[1])
+    return int(found[1]) if found else None
 
 
 def eapol_key(info, replay, nonce, data, kck):
@@ -391,6 +397,38 @@ if DC == "1":
     lines = [line for line in log() if line.startswith("PREFETCH")]
     check(lines == ["PREFETCH returned=0 cleared=0"],
           "the CPU leaves the receive buffers of prefetched descriptors alone", lines)
+
+print("=== the signal of a client goes to the firmware (0022)")
+BEACON = struct.pack("<QHH", 0, 100, 0x0421) + ie(0, b"Neighbour") + ie(1, bytes([0x82, 0x84]))
+
+
+def arrive(sta, at_auth, at_assoc):
+    """A client joins IoT. Between its two frames, a neighbour and another client are heard much louder than it."""
+    cmd(f"signal {at_auth}")
+    cmd("rxm 0 2 " + mgmt(0xB0, IOT, sta, struct.pack("<HHH", 0, 1, 0)).hex())
+    until(lambda seen: count(seen, rf"^MTX 0\.2 \S+ len=\d+ b000\w{{4}}{mac(sta).hex()}"))
+    cmd("signal -20")
+    cmd("rxm 0 0 " + mgmt(0x80, None, "02:cc:00:00:00:01", BEACON).hex())
+    cmd("rxm 0 2 " + mgmt(0xB0, IOT, "02:cc:00:00:00:02", struct.pack("<HHH", 0, 1, 0)).hex())
+    cmd(f"signal {at_assoc}")
+    rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
+    cmd("rxm 0 2 " + mgmt(0x00, IOT, sta, struct.pack("<HH", 0x0421, 10) + ie(0, b"IoT") + rates).hex())
+    lines = until(lambda seen: count(seen, rf"^MTX 0\.2 \S+ len=\d+ 1000\w{{4}}{mac(sta).hex()}"), more=0.3)
+    told = re.findall(rf"^STA_ADD 0\.2 sid=\d+ {sta} .*rssi=(-?\d+)$", "\n".join(lines), re.M)
+    shown = signal_of("wlan0-iot", sta)
+    cmd("signal -20")
+    cmd("rxm 0 2 " + mgmt(0xC0, IOT, sta, struct.pack("<H", 3)).hex())
+    until(lambda seen: count(seen, r"^STA_REMOVE 0\.2 "))
+    return [int(t) for t in told], shown
+
+
+for at_auth, at_assoc, told, shown, what in (
+        (-71, -74, -74, -74, "the one of its association request"),
+        (-71, 0, -71, -71, "the one of its authentication when the request has no measure"),
+        (0, 0, -128, None, "none measured, not even the one of its last visit: the slowest first rate, and iw shows no signal")):
+    got = arrive(PHONE, at_auth, at_assoc)
+    check(got == ([told], shown), what, got)
+cmd("signal -55")
 
 print("=== a client changes network")
 lines = associate(2, IOT, VISITOR, "IoT", False)

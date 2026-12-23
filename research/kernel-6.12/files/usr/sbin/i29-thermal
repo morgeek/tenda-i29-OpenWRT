@@ -166,8 +166,11 @@ check() {
 	if [ "$state" != capped ] && { [ "${T:-0}" -ge "$HIGH" ] || [ "${S:-0}" -ge "$SOC_HIGH" ]; }; then
 		apply capped
 		state=capped
-	elif [ "$state" = capped ] && [ "${T:-0}" -lt "$LOW" ] && [ "${S:-0}" -lt "$SOC_LOW" ]; then
+		# Capped for the radios: only their own sensor may say that they are cool. It goes away while the firmware recovers.
+		if [ "${T:-0}" -ge "$HIGH" ]; then : > "$STATE.radio"; else rm -f "$STATE.radio"; fi
+	elif [ "$state" = capped ] && { [ -n "$T" ] || [ ! -e "$STATE.radio" ]; } && [ "${T:-0}" -lt "$LOW" ] && [ "${S:-0}" -lt "$SOC_LOW" ]; then
 		apply normal
+		rm -f "$STATE.radio"
 		state=normal
 	elif [ "$state" = capped ]; then
 		# A Wi-Fi reload or a change on /pro/ gives the radios their power back: cap them again.

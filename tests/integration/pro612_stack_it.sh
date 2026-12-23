@@ -42,7 +42,21 @@ rpc() { # $1 = session, $2 = object, $3 = method, $4 = arguments
 	curl -s -m 60 -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",$4]}" http://127.0.0.1/ubus
 }
 NOBODY=00000000000000000000000000000000
-printf 'Bench-pass-1\nBench-pass-1\n' | passwd root >/dev/null 2>&1
+echo "=== a new i29, or one after a factory reset: no password"
+any() { rpc $NOBODY session login "{\"username\":\"root\",\"password\":\"$1\"}" | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p'; }
+grep -q '^root::' /etc/shadow && ok "this system starts without a root password" || ko "shadow: $(grep -c '^root:' /etc/shadow)"
+F=$(any ''); G=$(any 'anything')
+[ ${#F} = 32 ] && [ ${#G} = 32 ] && ok "rpcd then lets anyone in, with any password" || ko "login without a password"
+rpc "$F" i29pro getTotpStatus '{}' | grep -q '"no_password":true' && ok "the page is told" || ko "getTotpStatus: $(rpc "$F" i29pro getTotpStatus '{}')"
+for m in getStatus getMqtt setLed createBackup manageSshKey factoryReset; do
+	rpc "$F" i29pro $m '{}' | grep -q PASSWORD_REQUIRED && ok "$m: refused before a password is chosen" || ko "$m answered: $(rpc "$F" i29pro $m '{}' | cut -c1-120)"
+done
+rpc "$F" i29pro setRootPassword '{"password":"short"}' | grep -q '"ok":false' && ok "too short: refused" || ko "a short password was accepted"
+rpc "$F" i29pro setRootPassword '{"password":"Bench-pass-1"}' | grep -q '"ok":true' && ok "a password is chosen" || ko "setRootPassword"
+rpc "$F" i29pro getStatus '{}' | grep -q '"platform"' && ok "the same session goes on" || ko "session: $(rpc "$F" i29pro getStatus '{}' | cut -c1-120)"
+rpc "$G" i29pro getTotpStatus '{}' | grep -q '"code":-32002' && ok "the others, opened without a password, are closed" || ko "the other session is still valid"
+[ -z "$(any '')" ] && ok "no way in without the password now" || ko "still open"
+rpc "$F" i29pro getTotpStatus '{}' | grep -q no_password && ko "still said to be without" || ok "and the page is not told any more"
 rpc $NOBODY i29pro getStatus '{}' | grep -q '"code":-32002\|"result":\[6\]' && ok "refused without login" || ko "answered without login"
 rpc $NOBODY session login '{"username":"root","password":"wrong"}' | grep -q ubus_rpc_session && ko "wrong password accepted" || ok "wrong password refused"
 login() { rpc $NOBODY session login '{"username":"root","password":"Bench-pass-1"}' | sed -n 's/.*"ubus_rpc_session":"\([0-9a-f]*\)".*/\1/p'; }
@@ -67,7 +81,27 @@ rpc "$SID" i29pro createBackup '{}' | grep -q '"result":\[0,{' && ok "createBack
 R=$(rpc "$SID" i29pro setButtonAction '{"mode":"led_stealth"}'); echo "$R" | grep -q '"ok":true' && ok "setButtonAction" || ko "setButtonAction: $R"
 R=$(rpc "$SID" i29pro manageKnownMacs '{"action":"list"}'); echo "$R" | grep -q '"result":\[0,{' && ok "manageKnownMacs" || ko "manageKnownMacs: $R"
 
+K1="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoodGoodGoodGoodGoodGoodGoodGoodGoodGoodGood me"
+echo "$K1" > /etc/dropbear/authorized_keys
+mkdir -p /tmp/full && if mount -t tmpfs -o size=8k tmpfs /tmp/full 2>/dev/null; then
+	cp -a /etc/dropbear/. /tmp/full/; mount --bind /tmp/full /etc/dropbear; head -c 9000 /dev/zero > /etc/dropbear/fill 2>/dev/null
+	R=$(rpc "$SID" i29pro manageSshKey "{\"action\":\"add\",\"key\":\"ssh-ed25519 $(head -c 700 /dev/zero | tr '\0' A)\"}")
+	echo "$R" | grep -q '"ok":false' && [ "$(cat /etc/dropbear/authorized_keys)" = "$K1" ] && [ ! -e /etc/dropbear/authorized_keys.tmp ] && ok "no room left: the old SSH keys stay, and the page is told" || ko "full disk: $R $(wc -c < /etc/dropbear/authorized_keys)"
+	umount /etc/dropbear /tmp/full
+else
+	echo "  skipped: no mount here (full disk NOT checked: docker run --cap-add SYS_ADMIN --security-opt apparmor=unconfined)"
+fi
+
 echo "=== second factor"
+rm -f /tmp/i29_time_known /tmp/i29_totp_pending
+rpc "$SID" i29pro getTotpStatus '{}' | grep -q '"clock_unset":true' && ok "time not known: the page is told" || ko "getTotpStatus without the time"
+R=$(rpc "$SID" i29pro manageTotp '{"action":"setup"}')
+echo "$R" | grep -q '"clock_unset":true' && ! echo "$R" | grep -q '"secret"' && [ ! -e /tmp/i29_totp_pending ] && ok "2FA cannot be set up then: every code would be refused" || ko "setup without the time: $R"
+rpc "$SID" i29pro manageTotp '{"action":"enable","code":"123456"}' | grep -q '"clock_unset":true' && ok "nor switched on" || ko "enable without the time"
+ACTION=step stratum=16 sh "${I29_REPO_ROOT:-/src}/research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule"
+rpc "$SID" i29pro getTotpStatus '{}' | grep -q clock_unset && ko "the network has given the time, still said unknown" || ok "the network gives the time: not told any more"
+rpc "$SID" i29pro manageTotp '{"action":"setup"}' | grep -q '"secret":' && ok "and 2FA can be set up" || ko "setup with the time"
+rm -f /tmp/i29_totp_pending
 echo GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ > /etc/i29pro_totp.secret; chmod 600 /etc/i29pro_totp.secret
 S2=$(login)
 rpc "$S2" i29pro setLed '{"mode":"none-such"}' | grep -q TOTP_REQUIRED && ok "a session with the password only is refused" || ko "2FA gate open"

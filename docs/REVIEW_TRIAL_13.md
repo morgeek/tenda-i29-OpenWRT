@@ -34,6 +34,7 @@ sysupgrade -f /tmp/keep.tgz /tmp/the-image-of-PR-96.bin
 ```
 
 A plain `sysupgrade` keeps the settings but **not** the files of `/lib/firmware`: no Wi-Fi after it (seen: a file put there is gone).
+From the image that has T140 on, a plain `sysupgrade` keeps them. The commands above still pass.
 
 After the return:
 

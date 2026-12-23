@@ -25,6 +25,10 @@ fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
 	fail "the port's kernel is not 6.12.112: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
 
+# Wi-Fi patches that must never be separated: such an image must not exist
+sh "$k/wave600-gen6b/check_pairs.sh" "$k/wave600-gen6b" "$lantiq/files/drivers/net/wireless/intel/wave600" ||
+	fail "the Wi-Fi driver must not be built like this"
+
 # The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
 sh "$k/port/openwrt-update.sh" "$port"
 

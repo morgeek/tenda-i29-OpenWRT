@@ -131,6 +131,11 @@ echo 111000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
 [ "$(th)" = "104 capped" ] && [ "$(cat "$CF/scaling_max_freq")" = 150000 ] && ok "processor at 111 C: stays capped, CPU still at 150 MHz" || ko "processor at 111 C"
 echo 109000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"
 [ "$(th)" = "104 normal" ] && [ "$(cat "$CF/scaling_max_freq")" = 800000 ] && ok "processor at 109 C: power back, CPU back to 800 MHz" || ko "processor at 109 C"
+echo 110000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"; th >/dev/null
+rm "$SYS/sys/class/hwmon/hwmon0/temp1_input" "$SYS/sys/class/hwmon/hwmon1/temp1_input"; : > /tmp/iw.log
+[ "$(th)" = "- capped" ] && ! grep -q "antenna all" /tmp/iw.log && ok "hot radio, then no sensor (its firmware recovers): stays capped" || ko "released without a reading"
+echo 98000 > "$SYS/sys/class/hwmon/hwmon0/temp1_input"; echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"
+[ "$(th)" = "104 normal" ] && ok "sensor back, 104 C: power back" || ko "sensor back"
 printf '#!/bin/sh\necho "$*" >> /tmp/logger.log\n' > /tmp/bin/logger; chmod 755 /tmp/bin/logger; : > /tmp/logger.log
 rm -f "$SYS/sys/class/hwmon/hwmon2/temp1_input" /tmp/i29-thermal.state.nosoc
 th >/dev/null; th >/dev/null

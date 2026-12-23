@@ -58,6 +58,7 @@ When the first network is the refused one, the driver also tunes a radio that al
 It holds the Wi-Fi firmware of the AX50, which this chip refuses (since T127, none at all: same result). `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
 The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH has the same gap.
 - *Reproduce:* `sysupgrade -T` with a CI image, on the virtual machine of `tests/vm/i29_upgrade_paths.py`: accepted.
+- *Corrected* by T138 (2026-12-23), for the next image: [`upgrade612_it.sh`](../tests/integration/upgrade612_it.sh) fails with the old code.
 - *Fix:* `tools/i29_wifi_fw.py` marks the images it completes; `platform_check_image()` refuses the others unless `-F` is given.
 
 **A6. The protection against heat is one shell program, and it can hang.** *(simulated)*
@@ -89,6 +90,7 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 
 **A12. No password on a new or reset unit.** *(read)* Known for the first start ([`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md), "no password yet"). It is the same after each factory reset (`rc.button/reset:69`): whoever is on the network can then take the router, and nothing says so.
 - *Fix:* before an image for others (G7), an alert while there is no password, and a first page of `/pro/` that does not go on without one.
+- *Corrected* for `/pro/` by T141 (2026-12-23), for the next image. SSH stays open until a password is set.
 
 **A13. Firmware of others in public artifacts.** *(read)* Two cases; both need a [decision](#8-decisions-for-the-maintainer).
 - Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`). **Taken out by `port/apply.sh`** (`agent/T127-no-ax50-firmware`, 2026-12-23).

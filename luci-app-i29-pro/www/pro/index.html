@@ -43,6 +43,19 @@
         <input id="login-totp" name="totp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
       </label>
       <button id="login-btn" type="submit" class="btn btn-primary btn-block" data-i18n="sign_in">Sign In</button>
+      <div id="first-pw" hidden>
+        <h2 data-i18n="fpw_title">Choose a password</h2>
+        <p class="muted" data-i18n="fpw_desc">This i29 has no password: anyone on your network can control it. Choose one to go on. It is for this page and for SSH (user root), and it cannot be read back: write it down.</p>
+        <label class="field">
+          <span data-i18n="pw_new_ph">New root password (12–64 chars)</span>
+          <input id="fpw-new" type="password" autocomplete="new-password" minlength="12" maxlength="64">
+        </label>
+        <label class="field">
+          <span data-i18n="pw_conf_ph">Confirm password</span>
+          <input id="fpw-conf" type="password" autocomplete="new-password" minlength="12" maxlength="64">
+        </label>
+        <button id="fpw-btn" type="button" class="btn btn-primary btn-block" data-i18n="fpw_btn">Save and continue</button>
+      </div>
       <div class="login-foot">
         <a data-cap="luci" href="/cgi-bin/luci/" data-i18n="open_classic_luci">Open Classic LuCI</a>
         <span data-cap="luci" aria-hidden="true">•</span>
@@ -699,7 +712,7 @@
             </article>
             <article class="card">
               <h2 data-untried data-i18n="guest_title">Guest / IoT Secondary SSID Wizard</h2>
-              <p class="muted" data-i18n="guest_desc">Adds a second network on one band; the main networks are not modified. Without a VLAN, guests stay on your home network: client isolation only separates them from each other.</p>
+              <p class="muted" data-i18n="guest_desc">Adds a second network on one band; the main networks are not modified. Without a VLAN, guests stay on your home network: client isolation only separates them from each other, on both bands.</p>
               <form id="guest-form" class="guest-grid">
                 <label class="field"><span data-i18n="band_slot">Band Slot</span><select id="guest-band"><option value="24g">2.4 GHz (radio0_1)</option><option value="5g">5 GHz (radio1_1)</option></select></label>
                 <label class="field"><span data-i18n="sec_ssid">Secondary SSID</span><input id="guest-ssid" type="text" maxlength="32" placeholder="IoT_LAN" data-i18n-placeholder="ph_guest_ssid"></label>
@@ -910,7 +923,7 @@
             </article>
             <article class="card">
               <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
-              <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs via schedule.</p>
+              <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs. After a power cut, the right state comes back once the time is known.</p>
               <form id="wsched-form" class="row-gap">
                 <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
                 <label class="inline-lbl"><span data-i18n="wsched_target">Scope</span>
