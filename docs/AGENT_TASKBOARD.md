@@ -8,8 +8,8 @@ This board is the queue for agent-sized tasks. Read [`AGENTS.md`](../AGENTS.md) 
 
 The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration (by the address table of the switch: the PAE only takes routed traffic, and the i29 is a bridge). Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
 
-- **Lead agent** owns integration on `fix/audit-p0`, CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board. Only the maintainer merges to `main`.
-- **External agents** work only on their own `agent/*` branches based on `fix/audit-p0` and hand work back through draft PRs.
+- **Lead agent** owns integration on `dev`, CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board. Only the maintainer merges to `main`.
+- **External agents** work only on their own `agent/*` branches based on `dev` and hand work back through draft PRs.
 
 ---
 
@@ -32,7 +32,7 @@ Historical handoffs are indexed in [`history/README.md`](history/README.md). Wor
 
 ### Branches that wait for a review or for the router (2026-12-22)
 
-These results are in git but not in `fix/audit-p0`. Read the branch before you start something similar. Nothing in this table has run on the i29, except where it says so.
+These branches are merged in `dev` since 2026-12-23, and deleted. Read their work there before you start something similar. Nothing in this table has run on the i29, except where it says so.
 **The list of all open work, with priorities, is [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left).**
 T71, T83, T95, T96, T98 to T101, T103 and T105 have no pull request yet (no GitHub login on the machine that wrote them): the branches are complete all the same, but the CI has never run on them.
 **T71 and T95 to T101 follow one another: `agent/T101-follow-the-bridge` holds them all.** Take that one for a test image, at `ac20a1f` or later: its last commit fixes `0009`.
@@ -68,9 +68,9 @@ T71, T83, T95, T96, T98 to T101, T103 and T105 have no pull request yet (no GitH
 
 ## 1. Rules of Engagement (mandatory)
 
-1. **Never** commit or push to `main` or `fix/audit-p0` (such commits bypass review; two of the three made on 2026-12-14 broke CI), never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
-2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory or another task's worktree. Keep your worktree on your own `agent/T<NN>-<slug>` branch based on `fix/audit-p0`. Never switch branches inside a task worktree.
-3. **Base branch:** `fix/audit-p0`. Rebase on it before marking your PR ready; do not merge `main` into the task branch.
+1. **Never** commit or push to `main`, `dev`, `research` or `legacy` (such commits bypass review; two of the three made on 2026-12-14 broke CI), never force-push a branch you did not create, never merge or close someone else's PR, never edit repository settings, secrets or releases.
+2. **Work in your own clone or `git worktree`**, never in the lead agent's working directory or another task's worktree. Keep your worktree on your own `agent/T<NN>-<slug>` branch based on `dev`. Never switch branches inside a task worktree.
+3. **Base branch:** `dev`; `research` for an idea that is not chosen for an image. Rebase on it before marking your PR ready; do not merge `main` into the task branch.
 4. **Claiming a task = pushing a branch** named `agent/T<NN>-<short-slug>` and opening a **draft PR** titled `[T<NN>] <task title>` against the base branch. Check first that nobody claimed it:
    ```sh
    git ls-remote --heads origin 'agent/T<NN>-*'
@@ -183,7 +183,7 @@ Historical task brief: [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](histo
 - **Fetch before and during a long task.** T14 was written twice on 2026-12-15, by two agents, because the second one was pushed
   directly to the branch while the first was being written.
 - **Run the upgrade test before merging anything that touches `deploy_pro_stack.sh`.** PR #13 removed files in a loop that failed once they were
-  gone: the first upgrade worked, every later one stopped before installing. CI Checks did not run on pull requests to `fix/audit-p0`; since 2026-12-16 it does.
+  gone: the first upgrade worked, every later one stopped before installing. CI Checks did not run on pull requests to `dev`; since 2026-12-16 it does.
 - **A test that mounts `/dev` in a chroot can erase the host's.** Check `/proc/mounts` before `rm -rf` (`ubus_stack_ab.sh`).
 - **Check that a test can fail.** The Wi-Fi isolation tests were run against a sabotaged driver before they were trusted.
 - **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it. The U-Boot environments (`mtd2`/`mtd3`) are not published.

@@ -1,5 +1,7 @@
 # To the agents who work in parallel: what changed on 2026-12-22, 23:00 (Paris)
 
+**Since 2026-12-23, 10:10 (Paris), `fix/audit-p0` is called `dev`, and `legacy-4.9` is called `legacy`.** The names below are the old ones. The current instructions are in [`AGENT_NEXT.md`](AGENT_NEXT.md).
+
 Read this before your next push or merge. Decided by the maintainer on 2026-12-22, in the evening.
 
 - **`main` takes the 6.12 system, as a test version.** It goes through PR 102, then PR 2. `fix/audit-p0` stays the branch where work is integrated.

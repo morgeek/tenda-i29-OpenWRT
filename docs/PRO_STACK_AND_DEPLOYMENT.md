@@ -1,12 +1,12 @@
 # i29 Pro Stack, Deployment & Clean Firmware Builder
 
-> **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `legacy-4.9`, release v1.0.0), for units still running Tenda 4.9. The maintainer stopped all 4.9 development and validation on 2026-12-21. This guide remains a reference for units still running Tenda 4.9. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **Scope (2026-12-21):** Tenda 4.9 with the Pro stack (branch `legacy`, release v1.0.0), for units still running Tenda 4.9. The maintainer stopped all 4.9 development and validation on 2026-12-21. This guide remains a reference for units still running Tenda 4.9. See [FIRST_FLASH_6.12.md](FIRST_FLASH_6.12.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), live post-flash deployment guide, Prometheus exporter setup, Multi-SSID/VLAN helper, and debloated firmware generator — **strictly for Tenda i29 Hardware Revision `V1.0` ONLY**, with the upgrade path tested coming from the latest stock Tenda firmware **`V1.0.0.8(1975)`**.
 
 ---
 
-> **Since 2026-12-22 the scripts and packages of this page are on the branch [`legacy-4.9`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy-4.9).** Check it out before you follow a command.
+> **Since 2026-12-22 the scripts and packages of this page are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy).** Check it out before you follow a command.
 
 ## 1. Core Pro Stack (`packages/`, 9 `.ipk`s, `562,342` B ≈ `549.2 KiB`)
 
@@ -31,7 +31,7 @@ Verified OpenWrt **19.07.1** package inventory (`mips_mips32`, zero MIPS16), liv
 Complete OpenWrt LuCI web UI (`uhttpd` + `rpcd` + `lua 5.1.5` + `luci-mod-admin-full` + `luci-app-firewall` + `luci-theme-bootstrap` + `luci-theme-material` + `mbedtls 3.6.8` HTTPS `:443`), zero MIPS16. The 2020 stack was **verified live** on Tenda i29 V1.0. `px5g`/`i29acme`/`https-dns-proxy` reuse the factory `/rom` `libmbed*.so.2.16`; `libustream-ssl.so` links `mbedtls 3.6.8 LTS` statically.
 
 - **Web stack swapped 2026-12-15 (M6, [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md) §6):**
-  - `uhttpd`, `rpcd` (+ `file`/`iwinfo`/`luci` plugins), `cgi-io`, `uclient-fetch`, `libustream-mbedtls`, `libiwinfo`, the Lua bindings and `luci-lib-jsonc`/`luci-lib-ip` are built from OpenWrt 25.12 sources by [`tools/build_ubus_stack.sh`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tools/build_ubus_stack.sh).
+  - `uhttpd`, `rpcd` (+ `file`/`iwinfo`/`luci` plugins), `cgi-io`, `uclient-fetch`, `libustream-mbedtls`, `libiwinfo`, the Lua bindings and `luci-lib-jsonc`/`luci-lib-ip` are built from OpenWrt 25.12 sources by [`tools/build_ubus_stack.sh`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tools/build_ubus_stack.sh).
   - They run on a side-by-side library family: `libubox.so.20260213`, `libubus.so.20251202`, `libuci.so.20250120`, `libjson-c.so.5`, `libnl-tiny.so.1`, `libuclient.so.20201210`. The stock `/rom` copies are untouched.
   - CI (`build-ubus-stack.yml`) rebuilds these 23 `.ipk` files **byte-for-byte**, then runs the router VM test.
   - No stock-flash hardware result; further 4.9 validation was discontinued.

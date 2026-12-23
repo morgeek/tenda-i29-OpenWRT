@@ -11,8 +11,8 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    # fix/audit-p0 too: agent pull requests target it, and the upgrade and integration tests run only here
-    branches: [ main, fix/audit-p0 ]
+    # dev too: agent pull requests target it, and the upgrade and integration tests run only here
+    branches: [ main, dev ]
 
 jobs:
   validate:

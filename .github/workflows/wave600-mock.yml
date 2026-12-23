@@ -14,7 +14,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/audit-p0]
+    branches: [main, dev]
     paths: ['research/kernel-6.12/wave600-gen6b/**', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', '.github/workflows/wave600-mock.yml']
 
 env:

@@ -9,7 +9,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/audit-p0]
+    branches: [main, dev]
     paths:
       - 'research/kernel-6.12/antibrick/**'
       - 'research/kernel-6.12/*.dts'
@@ -24,7 +24,7 @@ on:
       - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
   pull_request:
-    branches: [main, fix/audit-p0]
+    branches: [main, dev]
     paths:
       - 'research/kernel-6.12/antibrick/**'
       - 'research/kernel-6.12/*.dts'

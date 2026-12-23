@@ -32,7 +32,7 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
 | No hardware acceleration | Written, off, never tried on the router |
 
-**Not done yet:** a full night without a crash on the current image, 24 hours on each band, 30 cold starts, 100 recoveries. The i29 runs the trial image `6cdeea5`. `main` has the same code. `fix/audit-p0`, where work goes on, is **ahead of it**: what was added there on 2026-12-23 passed simulators only, never the i29.
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. The i29 runs the trial image `6cdeea5`. `main` has the same code. `dev`, where work goes on, is **ahead of it**: what was added there on 2026-12-23 passed simulators only, never the i29.
 
 What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
 
@@ -134,7 +134,7 @@ Rendered with made-up data (no personal SSIDs, MACs, keys, or hostnames), on 202
 
 ## Tenda's Linux 4.9 system
 
-The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is **no longer developed**. Its programs, packages and build scripts are on the branch [`legacy-4.9`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy-4.9); its instructions stay here, in [`docs/PRO_STACK_4.9_README.md`](docs/PRO_STACK_4.9_README.md). These releases are not the 6.12 system described above.
+The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is **no longer developed**. Its programs, packages and build scripts are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy); its instructions stay here, in [`docs/PRO_STACK_4.9_README.md`](docs/PRO_STACK_4.9_README.md). These releases are not the 6.12 system described above.
 
 ## Documentation
 
@@ -156,6 +156,6 @@ The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is
 The original code of this repository is licensed under the **GNU General Public License v2.0 only**: see [`LICENSE`](LICENSE).
 
 - The Linux 6.12 image is built from the community port [mordesku/openwrt-tp-link-ax50](https://github.com/mordesku/openwrt-tp-link-ax50), at the commit named in the [build workflow](.github/workflows/research-kernel-xrx500.yml), with the patches of [`research/kernel-6.12/`](research/kernel-6.12/README.md). Patches taken from others name their author.
-- The packages of the 4.9 system are on the branch [`legacy-4.9`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy-4.9) and keep their own licenses.
+- The packages of the 4.9 system are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy) and keep their own licenses.
 - The tree holds no firmware. Tenda's U-Boot, which some tests run in an emulator, is not in it: [`dumps/README.md`](dumps/README.md) says where they get it.
 - The releases `v1.0.0` and `v3.0.0` hold, by the maintainer's decision, modified Tenda firmware with Tenda and Intel code that the GPL does not cover.

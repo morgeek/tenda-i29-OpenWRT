@@ -541,7 +541,7 @@ without this flag. `dma_chan_reset()` has already programmed the descriptors aga
 
 ## 28. Image `c234dd0`: the Wi-Fi recovery works again, RPS is permanent, `reboot` after a recovery works (2026-12-22, 07:45 to 08:10 local)
 
-**Installed:** `tenda_i29-guard` sysupgrade image of [run 50958124060](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50958124060) (branch `agent/T75-trial-4-2026-12-22`, all checks green),
+**Installed:** `tenda_i29-guard` sysupgrade image of [run 50958124060](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/50958124060) (tag `trial-4-2026-12-22`, all checks green),
 6,357,263 bytes, SHA-256 `190f610a82b6e712...`, same method as §27. Boot confirmed by the guard, settings kept, nine Wi-Fi firmware files right, clients on both bands, `/pro/` 200, MQTT connected.
 `349a500` had run 4 h 37 with the detection off and no firmware crash in its kernel log.
 

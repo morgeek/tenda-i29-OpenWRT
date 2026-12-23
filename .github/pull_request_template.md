@@ -2,7 +2,7 @@
 <!-- What changed and why? -->
 
 ## Track & Verification
-- Target track: `fix/audit-p0` (Linux `6.12` / active dev) | `main` (6.12 test version)
+- Target track: `dev` (Linux `6.12` / active dev) | `main` (6.12 test version)
 - Proven where? (check all that apply)
   - [ ] Code / static analysis only
   - [ ] Unit tests / local syntax checks

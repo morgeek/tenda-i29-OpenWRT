@@ -22,7 +22,7 @@
 
 - **T95, T98, T99, T100: no.** They save CPU time, and the CPU is not the limit here.
 - **T96, patch `0007`: only if queue 36 is the cause.** Its file `queues` counts the drops one by one and raises the limit (`echo "36 256"`). Try it if reading 1 shows a loss or a full queue, not before.
-- **Patch `0021`, draft on `agent/T108-wifi-stats-draft`: the right tool for what comes after the queue.** It would give the real rate, the error rate, the retries, the frames given up and the frames per aggregate. Neither compiled nor tried.
+- **Patch `0021`, draft on `research/kernel-6.12/wave600-gen6b/drafts/`: the right tool for what comes after the queue.** It would give the real rate, the error rate, the retries, the frames given up and the frames per aggregate. Neither compiled nor tried.
 
 **Do not read `fw_stats` on the i29 today.** The present file was written for the AX50. On the i29's firmware, a request with a buffer too small, or two requests at once, stop it (read by the author of `0021`).
 
