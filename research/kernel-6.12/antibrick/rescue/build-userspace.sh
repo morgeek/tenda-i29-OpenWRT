@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Static BusyBox and Dropbear for the rescue system, with the musl toolchain of the Linux 6.12 port.
 #   CROSS=mips-openwrt-linux-musl- sh build-userspace.sh <busybox-1.37.0 sources> <dropbear sources>
-# Both directories are built in place. Tested with BusyBox 1.37.0 (SHA-256 of the tarball 3311dff3...) and Dropbear 2026.93.
+# Both directories are built in place. Tested with BusyBox 1.37.0 (SHA-256 of the tarball 3311dff3...) and Dropbear 2026.95.
 set -e
 : "${CROSS:?}"
 BB=$1 DB=$2
+quiet() { "$@" > make.log 2>&1 || { tail -n 30 make.log >&2; return 1; }; }
 CF="-Os -mips32r2 -mno-mips16 -msoft-float -fno-stack-protector -ffunction-sections -fdata-sections"
 cd "$BB"
 make allnoconfig >/dev/null
@@ -25,7 +26,7 @@ yes "" | make oldconfig >/dev/null 2>&1
 for o in FEATURE_DD_IBS_OBS FLASHCP FLASH_ERASEALL SWITCH_ROOT FEATURE_IPV6; do	# i29-state needs dd conv=notrunc; net.sh: fe80::29
 	grep -q "^CONFIG_$o=y" .config || { echo "option lost: $o" >&2; exit 1; }
 done
-make -j"$(nproc)" CROSS_COMPILE="$CROSS" EXTRA_CFLAGS="$CF" >/dev/null 2>&1
+quiet make -j"$(nproc)" CROSS_COMPILE="$CROSS" EXTRA_CFLAGS="$CF"
 HOSTCC=gcc sh applets/busybox.mkll include/autoconf.h include/applets.h > busybox.links
 cd "$DB"
 cat > localoptions.h <<'H'
@@ -49,10 +50,8 @@ cat > localoptions.h <<'H'
 #define DROPBEAR_SMALL_CODE 1
 #define SFTPSERVER_PATH "/none"
 H
-# scp.c of 2026.93 uses two functions it does not declare when built alone
-grep -q 'define ascii_isdigit' src/scp.c || sed -i '1i #include <ctype.h>\n#define ascii_isdigit isdigit\n#define ascii_isalpha isalpha' src/scp.c
 CC=${CROSS}gcc CFLAGS="$CF" LDFLAGS="-static -Wl,--gc-sections" ./configure --host=mips-linux-musl --disable-zlib --disable-pam \
 	--disable-lastlog --disable-utmp --disable-utmpx --disable-wtmp --disable-wtmpx --disable-harden --enable-static >/dev/null
-make -j"$(nproc)" PROGRAMS="dropbear dropbearkey scp" MULTI=1 STATIC=1 >/dev/null 2>&1
+quiet make -j"$(nproc)" PROGRAMS="dropbear dropbearkey scp" MULTI=1 STATIC=1
 "${CROSS}strip" dropbearmulti
 ls -l "$BB/busybox" "$DB/dropbearmulti"

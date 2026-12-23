@@ -86,7 +86,8 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 - *Fix:* make K7 a test of the CI, then move. After the stability trials, before the release.
 
 **A11. The rescue system has an old SSH server.** *(read)* dropbear 2026.93 (`antibrick/rescue/build.sh:30`); 2026.95 corrects CVE-2026-146431 among others.
-- *Fix:* the version and its checksum in `build.sh` and in `research-kernel-xrx500.yml:345`.
+- *Corrected* by T146 (2026-12-23), for the next image: 2026.95, from the same file as the main system's. The rescue system was not exposed to that CVE itself: it is about ECDSA keys, which it does not have. What it gains: an attempt with an old `ssh-rsa` signature no longer stops the connection's process by an assertion, stricter checks of keys and of the permissions of `authorized_keys`, and safer `scp`.
+- *Found on the way:* its BusyBox was 1.37.0 without any correction, while the main system has those of OpenWrt 25.12.7. Its DHCP client starts on its own, on whatever network the cable goes to. It now takes the corrections 001 to 017 (`udhcpc`, `tar`, `awk`) from the port.
 
 **A12. No password on a new or reset unit.** *(read)* Known for the first start ([`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md), "no password yet"). It is the same after each factory reset (`rc.button/reset:69`): whoever is on the network can then take the router, and nothing says so.
 - *Fix:* before an image for others (G7), an alert while there is no password, and a first page of `/pro/` that does not go on without one.

@@ -6,7 +6,8 @@
 #   rescue-ram.bin   for a trial from RAM on a router that still runs the Tenda system (docs/UART_RAM_BOOT.md): same kernel, same
 #                    programs, but the device tree of the factory layout, in which every partition is read-only
 #
-#   sh rescue/build.sh <port checkout, built> <directory with the two tarballs> <output directory>
+#   sh rescue/build.sh <port checkout, built> <directory with the BusyBox tarball> <output directory>
+# The Dropbear tarball is the one that the main image was built from (dl/ of the port): one version for both systems.
 # KERNEL_TREE= uses (and changes) another kernel tree than a copy of the port's.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,16 +26,23 @@ PATH=$tool:$STAGING_DIR/host/bin:$PATH
 export PATH
 
 # 1. BusyBox and Dropbear, static
-(cd "$src" && sha256sum -c - <<S) || fail "the sources are not the expected ones"
-3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4  busybox-1.37.0.tar.bz2
-310a6087952897c182efbe16088fa0c4d07c467e850a22699472137278fabf09  dropbear-2026.93.tar.bz2
+sha256sum -c - <<S || fail "the sources are not the expected ones"
+3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4  $src/busybox-1.37.0.tar.bz2
+931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36  $port/dl/dropbear-2026.95.tar.bz2
 S
-rm -rf "$work/busybox-1.37.0" "$work/dropbear-2026.93"
+rm -rf "$work/busybox-1.37.0" "$work/dropbear-2026.95"
 tar -C "$work" -xjf "$src/busybox-1.37.0.tar.bz2"
-tar -C "$work" -xjf "$src/dropbear-2026.93.tar.bz2"
-CROSS=$cross sh "$here/build-userspace.sh" "$work/busybox-1.37.0" "$work/dropbear-2026.93"
+tar -C "$work" -xjf "$port/dl/dropbear-2026.95.tar.bz2"
+# The corrections of BusyBox 1.37.0 that OpenWrt takes from BusyBox itself (001 to 017: udhcpc, tar, awk). udhcpc runs as soon
+# as the rescue system starts, on whatever network the cable goes to.
+[ -f "$port/package/utils/busybox/patches/012-networking-udhcp-dname_dec-correctly-handle-inputs-wit.patch" ] ||
+	fail "the port does not have the BusyBox corrections of OpenWrt 25.12.7 (port/openwrt-update.sh)"
+for p in "$port"/package/utils/busybox/patches/0*.patch; do
+	patch -d "$work/busybox-1.37.0" -p1 -F0 -N -s < "$p" || fail "$(basename "$p") does not apply to BusyBox"
+done
+CROSS=$cross sh "$here/build-userspace.sh" "$work/busybox-1.37.0" "$work/dropbear-2026.95"
 gphy=$port/target/linux/lantiq/xrx500/base-files/lib/firmware/lantiq/phy11g_ip_BE.bin
-sh "$here/build-root.sh" "$work/busybox-1.37.0/busybox" "$work/busybox-1.37.0/busybox.links" "$work/dropbear-2026.93/dropbearmulti" "$work/root" "$gphy"
+sh "$here/build-root.sh" "$work/busybox-1.37.0/busybox" "$work/busybox-1.37.0/busybox.links" "$work/dropbear-2026.95/dropbearmulti" "$work/root" "$gphy"
 
 # 2. The kernel: that of the port, with the options of config-rescue and everything above inside
 if [ -z "${KERNEL_TREE:-}" ]; then

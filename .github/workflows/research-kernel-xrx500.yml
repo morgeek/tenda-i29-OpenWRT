@@ -346,8 +346,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/src" && cd "$RUNNER_TEMP/src"
           curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 || \
             curl -fsSL --retry 5 --retry-all-errors -o busybox-1.37.0.tar.bz2 https://sources.openwrt.org/busybox-1.37.0.tar.bz2
-          curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.93.tar.bz2 || \
-            curl -fsSL --retry 5 --retry-all-errors -o dropbear-2026.93.tar.bz2 https://dropbear.nl/mirror/releases/dropbear-2026.93.tar.bz2
           cd "$GITHUB_WORKSPACE"
           df -h / | tail -1
           sh i29/research/kernel-6.12/antibrick/rescue/build.sh port "$RUNNER_TEMP/src" "$RUNNER_TEMP/rescue"
