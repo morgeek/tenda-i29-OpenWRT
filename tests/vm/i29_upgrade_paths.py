@@ -266,6 +266,8 @@ def main612(d):
         rc, out = m.ssh("cat /tmp/sysinfo/board_name; . /etc/openwrt_release; echo $DISTRIB_RELEASE; grep ' /overlay ' /proc/mounts; df -k /overlay | tail -n 1; uci get network.lan.proto; uci show network | grep -c lan1")
         print("        " + out.replace("\n", "\n        "))
         check("tenda,i29-guard" in out and "jffs2" in out and "\ndhcp" in out, "right board, /overlay on the flash, access point with an address by DHCP", out)
+        rc, out = m.ssh("ls /lib/firmware /lib/firmware/lantiq")
+        check("phy11g_ip_BE.bin" in out and not re.search("gen6|PSD", out), "no Wi-Fi firmware in the image: the AX50's is out, the i29's comes from its owner", out)
         rc, out = m.ssh("ip addr show dev br-lan")
         check("169.254.29.29/16" in out and "fe80::29/64" in out and "192.168.2.1/" not in out,
               "the addresses the Mac always finds (N5, hotplug) beside the DHCP one, and not 192.168.2.1 on a home network", out)

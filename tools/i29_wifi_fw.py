@@ -12,8 +12,8 @@ accepts MaxLinear's licence); MODULES: the folder wifi-plan-b of the artifact of
 as the RAM image. The archive also tells the image to load these modules instead of wave600_wifi.
 
 FACTORY is the Tenda firmware file (US_i29V1.0in_V1.0.0.8_ORIG.bin), a dump of its root file system, or a folder with
-the files. The CI images carry the AX50's firmware, which the i29's Wi-Fi chip refuses: the i29's files belong to the
-vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
+the files. The CI images have no Wi-Fi firmware (those made before 2026-12-23 carry the AX50's, which the i29's chip
+refuses: it is taken out). The i29's files belong to the vendor and are never published, so this runs on your own computer. No rebuild, no root, any file system.
 Needs squashfs-tools 4.6 or later (macOS: brew install squashfs; Debian, Ubuntu: apt install squashfs-tools).
 
 The results hold vendor files: they are refused inside a git repository. Never publish them.
@@ -39,7 +39,7 @@ MXL_MODULES = ("compat", "cfg80211", "mac80211", "mtlkroot", "mtlk")
 PLAN_B_MODULES = b"cmac\ncompat\ncfg80211\nmac80211\nmtlkroot\nmtlk dual_pci=1,1,1,1 fastpath=0,0,0,0\n"
 I29_KEPT = re.compile(r"PSD\.bin|ProgModel_gen6b_\w+\.bin")
 BLOCK = 0x10000
-AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # replaced: never asked for by the i29's chip
+AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # in images before 2026-12-23. Never asked for by the i29's chip
 FWTOOL = 0x46577830                                                  # "FWx0", OpenWrt's fwtool
 
 
@@ -123,7 +123,7 @@ def save(path, data):
 
 
 def make_cpio(files):
-    """newc archive. Linux unpacks it over the system of the RAM image, so PSD.bin replaces the AX50's.
+    """newc archive. Linux unpacks it over the system of the RAM image.
     files: {name in lib/firmware or path with a /: content}."""
     out = bytearray()
     for ino, (name, data) in enumerate(list(files.items()) + [("TRAILER!!!", b"")]):
@@ -216,7 +216,7 @@ def new_rootfs(old, files):
                 fh.write("lib/firmware/%s F %d 644 0 0 cat '%s'\n" % (name, mkfs_time, part))
         run("mksquashfs", "-", dst, "-pf", pseudo, "-pf", extra, "-comp", "xz", "-b", str(block), "-noappend", "-no-xattrs",
             "-mkfs-time", str(mkfs_time), "-no-progress", "-quiet", stdin=subprocess.DEVNULL)
-        print("root file system: %d files of the AX50 removed, %d of the i29 added" % (len(gone), len(files)))
+        print("root file system: %d files of the i29 added%s" % (len(files), ", %d of the AX50 removed" % len(gone) if gone else ""))
         return read(dst)
 
 

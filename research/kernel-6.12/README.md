@@ -143,8 +143,8 @@ OpenWrt has corrected since then to 25.12.7, the web server first (a hole that n
 
 It produces sysupgrade and initramfs images, with their sizes as annotations. The
 AX50-specific preinit scripts in the port are guarded by board name or act only on UBI (disabled in
-the i29 trim). None of them writes the i29 flash. The Wi-Fi firmware in these images is the AX50's (gen6), not the
-i29's (gen6b): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
+the i29 trim). None of them writes the i29 flash. These images have no Wi-Fi firmware (since T127; the
+port's is the AX50's, `apply.sh` takes it out): [`tools/i29_wifi_fw.py`](../../tools/i29_wifi_fw.py) takes the i29's nine files from the owner's factory image and puts them in a built image, or in
 an archive for a start from RAM. No rebuild. Names and checksums: [`firmware-i29.sha256`](wave600-gen6b/firmware-i29.sha256).
 
 RAM boot test over TFTP, with the serial console: [`docs/UART_RAM_BOOT.md`](../../docs/UART_RAM_BOOT.md). The CI types its commands into the real

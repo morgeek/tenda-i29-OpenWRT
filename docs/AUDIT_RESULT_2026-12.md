@@ -55,7 +55,7 @@ When the first network is the refused one, the driver also tunes a radio that al
 - *Fix:* the same patch `0026`. The whole recovery starts again, three times at most; then the other networks go on, and the lost one is declared off, on the interface and to `hostapd`.
 
 **A5. An image straight from the CI is accepted, and leaves the i29 without Wi-Fi.** *(read)*
-It holds the Wi-Fi firmware of the AX50, which this chip refuses. `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
+It holds the Wi-Fi firmware of the AX50, which this chip refuses (since T127, none at all: same result). `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
 The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH has the same gap.
 - *Reproduce:* `sysupgrade -T` with a CI image, on the virtual machine of `tests/vm/i29_upgrade_paths.py`: accepted.
 - *Fix:* `tools/i29_wifi_fw.py` marks the images it completes; `platform_check_image()` refuses the others unless `-F` is given.
@@ -91,7 +91,7 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 - *Fix:* before an image for others (G7), an alert while there is no password, and a first page of `/pro/` that does not go on without one.
 
 **A13. Firmware of others in public artifacts.** *(read)* Two cases; both need a [decision](#8-decisions-for-the-maintainer).
-- Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`).
+- Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`). **Taken out by `port/apply.sh`** (`agent/T127-no-ax50-firmware`, 2026-12-23).
 - `build-firmware.yml:143` uploads an image with Tenda's kernel. Only a comment asks to run it in a private fork. **Settled on the new base:** the file left with the 4.9 system (T118).
 
 **A14. Changes that no build sees.** *(read)* `src/i29-mqttd/`, `tools/i29-health-guard.sh` and `tools/minify_pro.py` go into the image, but starting a build does not depend on them (`research-kernel-xrx500.yml:35` and `:40`).

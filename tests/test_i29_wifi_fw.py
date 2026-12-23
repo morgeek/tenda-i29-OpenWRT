@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory() as d:
     rc, log = tool("image", factory, out, out + "3", "--maxlinear", os.path.join(d, "wave_fw_bin"), "--modules", mods)
     check(rc != 0 and "only for 'initrd'" in log, "plan B: never in a flash image")
 
-    # 2. the main image
+    # 2. the main image, one that still holds the AX50's files (made before 2026-12-23)
     tree = os.path.join(d, "owrt")
     for n in ("ap_ram_gen6_wrx_600_real_phy.bin", "host_interface_gen6.bin", "host_interface_gen6_dc_mode0.bin", "tx_sender_gen6.bin",
               "rx_handler_gen6.bin", "ProgModel_gen6_Common.bin", "PSD.bin"):
@@ -121,13 +121,16 @@ with tempfile.TemporaryDirectory() as d:
     os.chmod(os.path.join(tree, "etc/shadow"), 0o600)
     os.chmod(os.path.join(tree, "usr/bin/tool"), 0o755)
     os.symlink("tool", os.path.join(tree, "usr/bin/link"))
-    old = squash(tree, os.path.join(d, "owrt.sq"), "-p", "/dev d 755 0 0", "-p", "/dev/console c 600 0 0 5 1", "-p", "/home d 750 42 43")
-    old = old[:struct.unpack("<Q", old[40:48])[0]]
     comp = random.randbytes(1_900_000)
     head = struct.pack(">IIIIIIIBBBB32s", 0x27051956, 0, 0, len(comp), 0xa0020000, 0xa0020000, zlib.crc32(comp), 5, 5, 2, 3, b"Linux")
     kernel = head[:4] + struct.pack(">I", zlib.crc32(head)) + head[8:] + comp
     root = -(-len(kernel) // 0x10000) * 0x10000
-    body = kernel.ljust(root, b"\0") + old + b"\xff" * (-len(old) % 0x10000) + b"\xde\xad\xc0\xde"
+
+    def whole():
+        old = squash(tree, os.path.join(d, "owrt.sq"), "-p", "/dev d 755 0 0", "-p", "/dev/console c 600 0 0 5 1", "-p", "/home d 750 42 43")
+        old = old[:struct.unpack("<Q", old[40:48])[0]]
+        return kernel.ljust(root, b"\0") + old + b"\xff" * (-len(old) % 0x10000) + b"\xde\xad\xc0\xde"
+    body = whole()
 
     def sysupgrade(board):
         meta = struct.pack(">II", 0, 0) + json.dumps({"metadata_version": "1.1", "supported_devices": [board]}).encode()
@@ -163,6 +166,18 @@ with tempfile.TemporaryDirectory() as d:
     check(fw.split_metadata(new)[1] == fw.split_metadata(sysupgrade("tenda,i29-guard"))[1], "sysupgrade metadata kept, checksum right")
     if len(sys.argv) > 1:
         put(sys.argv[1], new)
+
+    # the images of the CI since 2026-12-23: no Wi-Fi firmware to take out
+    for n in os.listdir(os.path.join(tree, "lib/firmware")):
+        if n.endswith(".bin"):
+            os.remove(os.path.join(tree, "lib/firmware", n))
+    body = whole()
+    put(image, sysupgrade("tenda,i29-guard"))
+    check(not [n for n in listing(image, root) if n.startswith(fwdir) and n.endswith(".bin") and "lantiq" not in n], "an image without any Wi-Fi firmware")
+    rc, log = tool("image", factory, image, result, "--list", sums)
+    after = listing(result, root) if rc == 0 else {}
+    check(rc == 0 and "AX50" not in log and {n for n in after if n.startswith(fwdir)} == {fwdir + n for n in names} | {fwdir + "lantiq", fwdir + "lantiq/phy11g_ip_BE.bin"},
+          "gets the i29's" + ("" if rc == 0 else ": " + log))
 
     # 3. refusals
     put(image, sysupgrade("tenda,i29"))

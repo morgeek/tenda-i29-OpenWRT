@@ -108,7 +108,7 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | U3 | P3 | T58: new screenshots for the demo | None | Agents |
 | U4 | P2 | Time zone: the router is on GMT0, so schedules and logs are offset | i29 | Agents |
 | U5 | P2 | Webhook: an alert that could not leave was lost, and the next ones were silent for 30 minutes. **Solved in code:** `agent/T122-webhook-not-lost`. Left: an image, then one alert seen by the receiver | OpenWrt's own programs, in a container | Agents (image), router |
-| U6 | P1 | `/pro/` accepts a raw CI image, which carries the AX50's Wi-Fi firmware and leaves the i29 without Wi-Fi: refuse it. `sysupgrade` over SSH accepts it too: best refused in `platform.sh` (audit A5). Checked again on 2026-12-23: nobody has written it | Read | Agents |
+| U6 | P1 | `/pro/` accepts a raw CI image, which has no Wi-Fi firmware for the i29 and leaves it without Wi-Fi: refuse it. `sysupgrade` over SSH accepts it too: best refused in `platform.sh` (audit A5). Checked again on 2026-12-23: nobody has written it | Read | Agents |
 | U7 | P1 | Settings backup: install the NAS key on the i29, one fetch by the Synology, then one restore (`agent/T83-nas-real-ssh`, [NAS_BACKUP](NAS_BACKUP.md)). **The image on the i29 (`6cdeea5`) refuses Ed25519 keys:** RSA there, any key from the next image (T126) | Containers, virtual machine | Maintainer (key), then router |
 | U8 | P2 | Home Assistant: check each entity and each command; remove the old retained topics of the false second i29 | i29 for the link, D9 and D10 | Maintainer, agents |
 | U9 | P2 | 802.11k neighbours typed by hand do not stay while steering is on: `usteer` replaces the list every second. Say so in `/pro/` | Read | Agents |
@@ -188,7 +188,7 @@ The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_20
 | A10 | P1 | Plan the move from Linux 6.12.112 to 6.12.122 or later: first a CI test in place of K7 | Read | Agents, after the stability trials |
 | A11 | P1 | Rescue system: dropbear 2026.95 | Read | Agents (workflow: lead) |
 | A12 | P1 | No password at the first start or after a factory reset: warn, and ask for one before anything else. Needed by G7 | Read | Agents |
-| A13 | P1 | **Decided by the maintainer on 2026-12-23: the Wi-Fi firmware of the AX50 leaves the CI images** (T127). Tenda's kernel is settled: `build-firmware.yml` left with the 4.9 system | Read | Hardware agent, lead (workflow) |
+| A13 | P1 | **The Wi-Fi firmware of the AX50 is out of the CI images** (T127, decided by the maintainer on 2026-12-23): `port/apply.sh` takes the nine files out. The artifacts made before keep them until they expire (30 days). One file of Intel stays, the microcode of the network sockets (`phy11g_ip_BE.bin`): without it no socket works. Decide on it before images for others (G7) | Built and started on a virtual machine | Maintainer |
 | A14 | P1 | Path filters: `src/i29-mqttd/`, `tools/i29-health-guard.sh`, `tools/minify_pro.py`, and `datapath/` for the driver test | Read | Lead (workflow) |
 | A15 | P1 | Keep a copy of the port's commit `04bbf10`: it is in one repository of a third party | — | Maintainer |
 | A16 | P1 | The source and the licences next to a published image (GPL). Needed by G7 | — | Agents, maintainer |

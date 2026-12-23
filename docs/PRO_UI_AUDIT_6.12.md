@@ -127,7 +127,7 @@ Several of these points, and of the results below, have [an answer since](#answe
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
 - **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.
-- **Firmware check.** The page accepts a CI image that still holds the AX50 Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
+- **Firmware check.** The page accepts a CI image as it is, without the i29's Wi-Fi firmware: it boots, without Wi-Fi. Prepare images with `tools/i29_prepare_install.py`.
 
 ### Answers found since (2026-12-23)
 
@@ -145,7 +145,7 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 | 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
 | Radio temperature | The firmware has it, the driver asked with the wrong message: `0025` (`agent/T109-chip-temperature`). `i29-thermal` then works as it is | sim | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
 | Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | read | T108 |
-| An image of the CI that still holds the AX50's Wi-Fi firmware | Confirmed: neither the page nor `sysupgrade` refuses it, and nobody has written the refusal yet | read | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
+| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed: neither the page nor `sysupgrade` refuses it, and nobody has written the refusal yet | read | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
 | Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
 
 Still without an answer: a country change with the radios on, channels 52 to 140, and where the missing 5 GHz devices of 18:52 went.

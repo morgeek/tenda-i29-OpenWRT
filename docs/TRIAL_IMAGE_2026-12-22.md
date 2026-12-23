@@ -34,7 +34,7 @@ installation: what the image holds and what was checked.
 
 ## Before and after the installation
 
-1. **Never install the raw CI image:** it carries the AX50's Wi-Fi firmware, so the i29 would have no Wi-Fi. `/pro/` does not
+1. **Never install the raw CI image:** it has no Wi-Fi firmware (the AX50's before T127, no better), so the i29 would have no Wi-Fi. `/pro/` does not
    detect it. `tools/i29_prepare_install.py` makes `main-i29.bin` from the artifact and the factory image.
 2. Keep the settings during `sysupgrade`: TX power, SSIDs and SSH keys live there. The modules copied by hand on 2026-12-20/21 go away with
    the old `/overlay`; the image has its own.

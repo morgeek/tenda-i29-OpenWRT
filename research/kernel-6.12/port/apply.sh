@@ -141,6 +141,15 @@ up=$bf/lib/upgrade/platform.sh
 mkdir -p "$(dirname "$up")"
 cp "$k/antibrick/main/platform.sh" "$up"
 
+# The Wi-Fi firmware of the AX50 stays out of our images (T127): it is another vendor's, without a licence in the port, and the
+# i29's chip refuses it. tools/i29_wifi_fw.py puts the i29's own files in an image, on the computer of its owner.
+fw=$bf/lib/firmware
+for f in ap_ram_gen6_wrx_600_real_phy host_interface_gen6 host_interface_gen6_dc_mode0 rx_handler_gen6 tx_sender_gen6 \
+	ProgModel_gen6_Ant_Rx ProgModel_gen6_Ant_Tx ProgModel_gen6_Common PSD; do
+	rm "$fw/$f.bin" || fail "lib/firmware/$f.bin: the port's Wi-Fi files have changed"
+done
+[ -z "$(find "$fw" -maxdepth 1 -type f)" ] || fail "more firmware files in the port: $(find "$fw" -maxdepth 1 -type f)"
+
 # Wi-Fi scripts: addresses numbered like Tenda's (otherwise the second SSID of every radio of every i29 is 02:00:00:00:00:00),
 # and the technical first interface of MaxLinear's driver (plan B). research/kernel-6.12/wifi-scripts/i29.uc
 sh "$k/wifi-scripts/apply.sh" "$port/package/network/config/wifi-scripts/files-ucode"
