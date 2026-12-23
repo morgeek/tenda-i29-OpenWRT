@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-23, 21:20 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-23, 21:25 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -15,7 +15,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 - **Four permanent branches:** `main` (code that ran on the i29), `dev` (the next image), `research` (ideas not chosen for an image), `legacy` (the 4.9 system). `dev` is the new name of `fix/audit-p0`, which no longer exists. Start from `dev`, and send your pull requests to it; `research` takes a draft that no image waits for.
 - `T126` and `T127` are merged in `dev` with PR 105, the image now on trial on the i29. Its exact code is the tag `trial-13-2026-12-23`.
 
-**Done and merged in `dev`:** T131 to T134, T136 to T145 (pull requests 110, 111 and 112, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. The i29 stays on image 13 ([review](REVIEW_TRIAL_13.md), first checks in `HW_FINDINGS` §33). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further. **T146**, the rescue system, is read and under test in PR 113: do not push to it unless a test fails there.
+**Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. The i29 stays on image 13 ([review](REVIEW_TRIAL_13.md), first checks in `HW_FINDINGS` §33). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
 
 ## Tasks, in this order
 
