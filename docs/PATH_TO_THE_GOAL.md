@@ -146,6 +146,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | G7 | P1 | An image others can install, without publishing any Tenda firmware; recovery guides | Tool written | Agents |
 | G8 | P1 | `main` takes 6.12 before the gate, as a *test version* (maintainer, 2026-12-22: PR 102, then PR 2). After the gate: the maintainer's decision for the first release. A new text for PR 2 is in T72 | — | Hardware agent (text), maintainer |
 | G9 | P2 | The programs of the image are built without PIE (random addresses, OpenWrt's usual protection of the programs that the network reaches). A side effect of `small_flash`, which was chosen for the kernel. Measure size and speed with `CONFIG_PKG_ASLR_PIE_REGULAR=y`, then decide | Read in the built programs | Agents, lead (workflow) |
+| G10 | P2 | No test of the CI upgrades from the installed image with its settings, then goes back. Done once by hand on the virtual i29 for image 13, both ways ([review](REVIEW_TRIAL_13.md)). Same page: two small defects of the Wi-Fi driver (recovery) and one of `i29-https` | Virtual machine | Agents |
 
 ### 2.7 Giving patches back, and housekeeping
 
