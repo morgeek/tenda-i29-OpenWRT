@@ -269,6 +269,8 @@ def main612(d):
         rc, out = m.ssh("ip addr show dev br-lan")
         check("169.254.29.29/16" in out and "fe80::29/64" in out and "192.168.2.1/" not in out,
               "the addresses the Mac always finds (N5, hotplug) beside the DHCP one, and not 192.168.2.1 on a home network", out)
+        rc, out = m.ssh("find /etc/init.d /etc/rc.button /sbin /usr/sbin /usr/libexec /www/cgi-bin -type f ! -perm -0100")
+        check(rc == 0 and not out, "every start script and program of the image may be run", out)     # lost once by a commit made on Windows
         time.sleep(30)
         rc, out = m.ssh("ps w | grep -E 'uhttpd|rpcd|i29prod|usteerd|dropbear|netifd|dnsmasq' | grep -v grep; ls /etc/uci-defaults; logread | grep -iE 'fail|error|denied' | tail -n 15")
         print("        " + out.replace("\n", "\n        "))
@@ -306,7 +308,7 @@ def main612(d):
             fh.write(out)
         rc, out = m.ssh("uci set system.@system[0].hostname='i29-rehearsal'; uci commit system; echo secret-mark > /etc/config/i29mark; i29-cfgbackup save; i29-cfgbackup status")
         check("copy 1" in out or "copy 2" in out, "settings changed, and their copy written outside /overlay: %s" % out.splitlines()[-1], out)
-        rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; sync; reboot")
+        rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; echo damaged > /etc/uhttpd.key; sync; reboot")
         check(m.gone(90), "restart")
     finally:
         m.stop()
@@ -314,7 +316,10 @@ def main612(d):
     try:
         rc, out = m.ssh("uci get system.@system[0].hostname; cat /etc/config/i29mark; i29-cfgbackup status; i29-state status")
         check("i29-rehearsal" in out and "secret-mark" in out and "copy " in out, "the settings are still there", out)
-        check(get("/pro/")[1] == 200, "/pro/ too")
+        # With a damaged key uhttpd does not start at all. i29-https gives it two minutes, then sets the key aside
+        rc, out = m.ssh("i=0; while [ ! -e /etc/uhttpd.key.bad ] && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; sleep 15; ls /etc/uhttpd.*; logread -e i29-https")
+        how, code, page = get("/pro/")
+        check("/etc/uhttpd.key.bad" in out and (how, code) == ("https", 200), "a damaged HTTPS key is set aside, and /pro/ is served again (%s, %s)" % (how, code), out)
         m.ssh("sync; poweroff")
         m.gone(60)
     finally:
