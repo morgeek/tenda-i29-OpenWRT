@@ -3,7 +3,7 @@
 # Does the i29 lose frames between the CPU and the Wi-Fi chip during a download? Read only: changes no setting.
 # Start it when the network is quiet, run the download, let it end before this does.
 # Usage, on the router:  sh wifi_down.sh [seconds, 60] [Wi-Fi interface, phy1-ap0]
-# It does not read fw_stats: on the i29's firmware that file is not ready (docs/WIFI_LOCAL_DOWNLOAD_6.12.md).
+# It does not read fw_stats: that file needs an image with patch 0029 (docs/WIFI_LOCAL_DOWNLOAD_6.12.md).
 S=${1:-60} IF=${2:-phy1-ap0}
 NET=${ROOT:-}/sys/class/net
 case $S in ''|*[!0-9]*|0) echo "seconds: a whole number above 0" >&2; exit 1 ;; esac

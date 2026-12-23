@@ -78,7 +78,7 @@ received by all; a recovery with the table full.
 
 ## Channel load, noise, interferer
 
-For the draft of T108 (`0021`), and for an automatic channel (F4).
+For the draft of T108 (`0021`), and for an automatic channel (F4). **The four corrections are in patch `0029` since 2026-12-23**; the survey and the interferer are not.
 
 **The request of the draft is right:** number `0x041B`, 12 bytes, byte order, and every offset. Four things to change:
 
@@ -92,5 +92,4 @@ For the draft of T108 (`0021`), and for an automatic channel (F4).
 - `channel_load` and `totalChannelUtilization` (offsets 16 and 17) are percentages. The other counters are probably in microseconds *[D]*: show them as they are until the router confirms.
 - **Survey for `hostapd`:** Intel computes `busy = channel_load × time / 100` for each scanned channel. Ours has no `dump_survey` (`wave600_cfg80211.c:1276`): it needs one record per channel, filled in the scan before the change of channel.
 - **Interferer:** the firmware already sends its level (dBm, signed) and channel, in a message that our driver only prints for debugging (`wave600_ipc.c:276`). Keeping the last value per band costs nothing. That code cannot sleep.
-- `0021` must be made again on top of `0018`: both change the end of `wave600_recovery_work_fn()`.
 - Read on the way: a scan asks for radar detection on every channel (`wave600_umi.c:847`), Intel's driver only on radar channels (audit A27).

@@ -34,8 +34,10 @@ extract "$(dirname "$DATAPATH")/../../../arch/mips/lantiq/grx500/dma.c" dma_chan
 extract "$DRV/wave600_stats.c" wave600_gen6b_chip_temp wave600_hwmon_read wave600_hwmon_visible > "$M/hwmon_extract.h"
 cat > "$M/Makefile" <<'MK'
 obj-m := wave600_mock.o
-wave600_mock-objs := mock_main.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o
+wave600_mock-objs := mock_main.o wave600_cfg80211.o wave600_sta.o wave600_vif.o wave600_umi.o wave600_gen6b.o wave600_dma.o wave600_recovery.o wave600_stats.o wave600_gen6b_stats.o
 ccflags-y := -I$(src)/include -I$(src) -include $(src)/include/mips_compat.h
+# Formats of the port that are right on the 32-bit i29 only
+CFLAGS_wave600_stats.o := -Wno-format
 MK
 mv "$M/wave600_mock.c" "$M/mock_main.c"
 make -s -C /linux M="$M" modules

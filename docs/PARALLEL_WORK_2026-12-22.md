@@ -16,7 +16,7 @@ Asked by the maintainer while no agent was working. The branches of the table be
 
 - `main` = the code that ran on the i29. `fix/audit-p0` = the next image, simulated only. `main` takes it after a trial on the i29.
 - Not merged on purpose: `agent/T69-live-findings-2026-12-21` (its old commits hold a private identifier; its findings are copied) and `agent/T75-trial-4`, `-6`, `-11`, `-12` (commits of images that ran on the i29).
-- `0021` (T108) is a draft in `wave600-gen6b/drafts/`, applied by nothing.
+- `0021` (T108) was a draft; it is patch `0029` since 2026-12-23 (T132).
 
 ## Your branches on the new base
 

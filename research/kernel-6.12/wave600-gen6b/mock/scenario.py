@@ -407,6 +407,48 @@ if DC == "1":
     lines = send("wlan0-iot", *ARP, src=VISITOR)
     check(len(lines) == 1 and f" sid{where[LAMP][1]} " in lines[0], "a client's own broadcast does not come back to it", lines)
 
+print("=== statistics of the firmware")
+
+
+def fw_stats():
+    """What a program that reads fw_stats gets: {first word of the line: the others}, or the name of the error."""
+    try:
+        text = open(DBG + "fw_stats").read()
+    except OSError as err:
+        return errno.errorcode[err.errno]
+    return {line.split()[0]: line.split()[1:] for line in text.splitlines() if line[0] != "#"}
+
+
+def retries(sta):
+    out = sh(f"iw dev wlan0 station get {sta}")[1]
+    found = [re.search(rf"tx {what}:\s*(\d+)", out) for what in ("retries", "failed")]
+    return tuple(int(m[1]) if m else None for m in found), out
+
+
+log()
+time.sleep(2.5)
+check(not count(log(), "^STATS"), "nobody asks for them by default, with clients on the air")
+if GEN6B == "1":
+    got = fw_stats()
+    lines = log()
+    sid = str(where[LAPTOP][1])
+    check(isinstance(got, dict) and got["radio0"][:5] == ["6", "6", "40", "55", "-93"] and got["radio1"][2:5] == ["41", "56", "-90"]
+          and got["radio0"][5:] == [str((1 << 32) + 10 + i) for i in range(6)] and count(lines, "^STATS") == 1,
+          "one request: channel, load, noise of the best antenna", (got, lines))
+    check(got[LAPTOP] == ["0.0", sid, "he", "40", "2", "9", "2", "38", "7", "-50", "-52", "100", "1500", "2", "3", "13", "11", "17", "19", "5"]
+          and {VISITOR, LAMP} < set(got), "one line for each client: rate, signal, retries", got)
+    begin = time.time()
+    good = sum(isinstance(fw_stats(), dict) for _ in range(40))
+    most = (time.time() - begin) / 0.2 + 2
+    asked = count(log(), "^STATS")
+    check(good == 40 and asked <= most, "forty readings in a row share the answers", (good, asked, most))
+    check(retries(LAPTOP)[0] == (None, None), "stats_period=0: iw shows no retries", retries(LAPTOP))
+    set_param("stats_period", 1)
+    time.sleep(4.5)
+    (again, lost), out = retries(LAPTOP)
+    check(again and again * 5 == lost * 3 and again < 1000 and re.search(r"tx bitrate:.*HE-MCS 9 HE-NSS 2 HE-GI 0 ", out),
+          "stats_period=1: iw shows the retries since the first reading, and the real rate", out)
+
 print("=== firmware crash")
 cmd("crash")
 time.sleep(3)
@@ -417,6 +459,12 @@ lines = join(0, HOME, LAPTOP, "Home", "home-password")
 where[LAPTOP] = sid_of(lines, LAPTOP)
 heard = receive(*where[LAPTOP], LAPTOP) if where[LAPTOP][0] is not None else None
 check(heard == ["wlan0"], "a client reconnects and its frames arrive", (heard, lines))
+
+if GEN6B == "1":
+    time.sleep(4.5)
+    (again, lost), out = retries(LAPTOP)
+    check(again and again * 5 == lost * 3 and again < 1000, "the retries start again from the counters of the restarted firmware", out)
+    set_param("stats_period", 0)
 
 if DC == "1":
     cmd("port")
@@ -449,12 +497,12 @@ def tune(name, value):
 
 
 def crash_during(command):
-    """Firmware crash while the driver waits for the answer to a request of this command."""
+    """Firmware crash while the driver waits for the answer to a request of this 5 GHz command (2), not of the 2.4 GHz hostapd (1)."""
     log()
     tune("answer_ms", 300)
     running = subprocess.Popen(command.split(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.time() + 10
-    while time.time() < deadline and open(DBG + "waiting").read().strip() == "0":
+    while time.time() < deadline and open(DBG + "waiting").read().strip() != "2":
         time.sleep(0.01)
     cmd("crash")
     tune("answer_ms", 0)
@@ -637,6 +685,102 @@ else:
     check([temp(n) for n in range(1, 5)] == [50000, 51000, 52000, "ENODATA"], "AX50: three antennas, nothing for the radio that is off", [temp(n) for n in range(1, 5)])
 stop(proc)
 check(violations() == before, "no request for the temperature in the wrong form or at the wrong time", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
+
+
+def asking():
+    """A program that waits for the statistics, once its request is with the firmware."""
+    knob("stats_ms", 2000)  # longer than hostapd needs to stop the network
+    reader = subprocess.Popen(["cat", DBG + "fw_stats"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    end = time.time() + 10
+    while time.time() < end and open(DBG + "waiting").read().strip() == "0":
+        time.sleep(0.01)
+    return reader
+
+
+def stats_back(seconds=20):
+    end = time.time() + seconds
+    while time.time() < end and not isinstance(fw_stats(), dict):
+        time.sleep(0.2)
+    return fw_stats()
+
+
+if GEN6B == "1":
+    print("=== statistics: when the firmware may be asked")
+    before = violations()
+    log()
+    set_param("stats_period", 1)
+    sh(f"iw phy {phy} interface add probe type __ap && ip link set probe up && iw dev probe scan trigger freq 2412 2437 2462")
+    got = [fw_stats() for _ in range(5)]
+    time.sleep(2)
+    sh("iw dev probe del")
+    lines = log()
+    check(got == ["ENODATA"] * 5 and count(lines, "^SET_CHAN") and not count(lines, "^STATS"), "no network on the air, only a scan: no request", (got, lines))
+    proc = start_hostapd(HEAD + OTHERS)
+    log()
+    got = fw_stats()
+    check(isinstance(got, dict) and set(got) == {"ms", "radio0", "radio1"}, "a network on the air without a client is enough", got)
+
+    with open("/tmp/events", "w") as fh:
+        events = subprocess.Popen(["iw", "event"], stdout=fh)
+    time.sleep(2)
+    sh(f"iw phy {phy5} interface add probe type __ap && ip link set probe up")
+    trigger = subprocess.Popen("iw dev probe scan trigger freq 5180 5200 5220 5240".split())
+    seen, end = [], time.time() + 30
+    while time.time() < end and "scan finished" not in open("/tmp/events").read():
+        seen.append(fw_stats())
+    events.terminate()
+    trigger.wait(30)
+    sh("iw dev probe del")
+    # The last channel is left out: the scan may be over while it is read
+    seen = [(got["radio1"][1], got["radio1"][5]) for got in seen if isinstance(got, dict) and got["radio1"][1] in ("36", "40", "44")]
+    # A busy computer may miss one of the three
+    check(len({chan for chan, _ in seen}) >= 2 and len(seen) > 5 and len({n for _, n in seen}) == len(seen),
+          f"during a scan every reading is a new one ({len(seen)})", seen)
+
+    if os.path.exists("/tmp/stop"):
+        os.remove("/tmp/stop")
+    readers = [subprocess.Popen(["sh", "-c", f"n=0; while [ ! -e /tmp/stop ]; do cat {DBG}fw_stats >/dev/null 2>&1 && n=$((n+1)); done; echo $n"],
+                                stdout=subprocess.PIPE, text=True) for _ in range(8)]
+    knob("answer_ms", 20)
+    stop(proc)
+    proc = start_hostapd(HEAD + OTHERS)
+    knob("answer_ms", 0)
+    time.sleep(1)
+    open("/tmp/stop", "w").close()
+    counts = [int(r.communicate(timeout=60)[0]) for r in readers]
+    check(min(counts) > 0 and violations() == before, "eight programs read them while the band goes down and up", (counts, sh("dmesg | grep VIOLATION | tail")[1]))
+
+    reader = asking()
+    stop(proc)
+    knob("stats_ms", 0)
+    err = reader.communicate(timeout=60)[1]
+    check(reader.returncode == 0 and violations() == before, "the band goes down with a request on its way: it waits for the answer", (err, log()))
+
+    proc = start_hostapd(HEAD + OTHERS)
+    log()
+    reader = asking()
+    cmd("crash")
+    knob("stats_ms", 0)
+    begin = time.time()
+    err = reader.communicate(timeout=60)[1]
+    took = time.time() - begin
+    got = stats_back()
+    check(reader.returncode and took < 2 and isinstance(got, dict), "a crash with a request on its way: an error at once, and the statistics are back afterwards", (took, err, got))
+
+    set_param("stats_period", 0)
+    time.sleep(1.5)  # nobody else asks, and the last answer is too old to be used again
+    log()
+    knob("lose_stats", 1)
+    got = [fw_stats() for _ in range(4)]
+    time.sleep(1.5)
+    lines = log()
+    check(got == ["ETIMEDOUT"] + ["ENODATA"] * 3 and count(lines, "^STATS") == 1 and temp() == 77000,
+          "a request without an answer: none follows, and the rest goes on", (got, lines))
+    cmd("crash")
+    got = stats_back()
+    check(isinstance(got, dict), "they are back after a restart of the firmware", got)
+    stop(proc)
+    check(violations() == before, "no request for the statistics in the wrong form or at the wrong time", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
 
 before = violations()
 proc = start_hostapd(HEAD + OTHERS)

@@ -33,6 +33,7 @@ where the board has answered them.
 | `0025` | Temperature of the Wi-Fi chip in `temp1_input`: message `PVT_READ`, the sensor of Tenda's `gPVT`. The driver asked for a message that this firmware does not have, so `i29-thermal` had nothing to watch on the radios. One sensor for the chip, not one per band | Fake firmware. Request read in the i29's firmware: served one at a time, whatever the radios do; **not on the board** |
 | `0026` | A recovery that fails is tried again: after 5 s, then after twice as long each time, up to 5 min. A network that does not come back makes the whole recovery start again, three times at most; then it is taken out of the firmware and declared off, and the others go on. Once the driver is being removed, no recovery can start. **Do not install `0018` without it**: alone, one start of the firmware that fails leaves both bands off until somebody acts | Fake firmware: the networks are back after about 6 s, never without the patch; a network refused three times, a firmware that goes silent, the removal of the driver at bad moments. **Not on the board** |
 | `0028` | The counter of the group frames never starts again with the same key: renewal of the key by hostapd, recovery of the firmware, interface that comes back up. The driver gave every group key with the same first number. Each start now has its own, in the bytes that the firmware keeps, and a key given before its VAP exists is sent once the VAP is there | Counter read in the firmware 6.1.1.72. Fake firmware: fails without, passes with it, in the four modes; compiled for the i29. **Not on the board** |
+| `0029` | Statistics of the firmware (was the draft `0021`). `fw_stats` gives one line per radio (channel, load, noise, channel use) and one per client (real rate, signal, retries, losses, frames per aggregate). With `stats_period=N`, `iw station dump` also has the transmit rate, the retries and the failures. **Nothing is asked by default**, only when `fw_stats` is read. Fixed size, one request at a time, a network on the air, and none after one without an answer | Message, sizes and rules read in the firmware 6.1.1.72; offsets from Intel's GPL source. Fake firmware: passes in the four modes, and fails when one of the rules is taken out; compiled for the i29. **Not on the board** |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
@@ -89,8 +90,7 @@ the fields below, and the statistics.
 4. **Calibration file:** the i29 keeps `cal_wlan0.bin` in the `calibration` partition (stock
    `read_img`), as `gzip(tar(wlanconfig.gz))`, itself `gzip(tar(cal_wlan0.bin))`. This driver's parser accepts the factory
    fallback file with the same values as MaxLinear's (`tools/wav600_cal_check`). Open: the extraction script at boot.
-5. **Statistics:** `StatisticsDb_t_wave600b` is not implemented. Without the stats-manager extension
-   the stats code skips itself.
+5. **Statistics:** `StatisticsDb_t_wave600b` is read since `0029`, in `wave600_gen6b_stats.c`.
 6. Firmware logger severity (`0x0620`) and the ProgModel ANT TX/RX messages are translated but unverified.
 
 # Patch 0002: several SSIDs per radio
