@@ -1,6 +1,6 @@
 # The way to the goal
 
-State: 2026-12-22. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
+State: 2026-12-23. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
 everything the 4.9 stack does, several Wi-Fi networks and hardware acceleration included, accepted by the release gate of
 [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) (Linux 4.9 is legacy since 2026-12-21). This page is
 **the plan and the only list of open work**: what is left, following that roadmap's priorities (Wi-Fi, Ethernet, recovery, tests, release).
@@ -11,7 +11,7 @@ Results, criterion by criterion: [`STABILITY_STATUS.md`](STABILITY_STATUS.md). T
 2026-12-20, with Wi-Fi 6 on both bands, the serial console on `J1`, and a rescue system that has already repaired it once.
 Since 2026-12-22 it runs an unchanged CI image (now `5c81b79`, PR 105, trial 13), in which broadcast and multicast reach Wi-Fi clients, `reboot` works after a
 firmware recovery, and the network load is spread over the cores. The main defect, the Wi-Fi firmware assert (D2), has not come back since
-its fix is installed: a first night of 10 h 32 without one, with the interferer detection on (2026-12-23). The Wi-Fi parity scope and acceptance matrix are in
+its fix is installed: 12 h 44 without one, with the interferer detection on (2026-12-23). The Wi-Fi parity scope and acceptance matrix are in
 [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md). What is left is to make it as good as Tenda's system, then to make it something others can install.
 
 ## 1. Done
@@ -198,6 +198,22 @@ The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_20
 | A36-A41 | P2 | `/pro/`: large backups (A36), incomplete way back after a restore (A37), four small ones | Read | Agents |
 | A42-A48 | P2 | Upgrade and guard: settings lost by an upgrade (A42), restore that fails in silence (A43), start never confirmed without SSH (A44), four others | Read | Agents |
 | A49-A53 | P3 | Build and tests | Read | Agents |
+
+### 2.10 From the audit of 2026-12-23
+
+What was read, and what is already corrected: [`AUDIT_2026-12-23.md`](AUDIT_2026-12-23.md).
+
+| ID | Priority | Work | Proof today | Who |
+|---|---|---|---|---|
+| B1 | P1 | **CI, for the lead:** run `ci.yml` on pushes to `dev` too (merges are only tested before the merge); upload the images only when every gate has passed (`if: always()` today); fail when an image or its checksums are missing (`\|\| true` at the copy); do not let the gate "upgrade and return" pass without a test once the artifact of the trial image has expired (30 days: about 2027-01-22); `cancel-in-progress` for pull requests only | Read | Lead agent |
+| B2 | P1 | Run in the CI the tests that no workflow runs: `datapath/test`, `offload/test`, `uhttpd/test_login_limit.py`, `tests/test_phy_line.py` | Three pass by hand | Lead agent |
+| B3 | P1 | Patches that must go together: refuse a build with `0019` without `0020`, or `0018` without `0026`. Today only the documents say so | Read | Agents |
+| B4 | P1 | Wi-Fi schedule: a power cut during the night can leave the Wi-Fi off for a day. The clock jumps when it is set after the start, and `crond` skips what it missed. Put the Wi-Fi in the right state once the time is known | Read | Agents |
+| B5 | P1 | 2FA without the time: after a power cut without Internet, every code is wrong and `/pro/` stays closed. Say that the clock is not set, and how to get in by SSH; do not switch 2FA on while it is not set | Read | Agents |
+| B6 | P1 | Heat and stuck processors: at 125 °C Tenda's system stopped, ours only slows down. Add a critical temperature, and the detection of a stuck processor | Read | Agents, then router |
+| B7 | P2 | Two Wi-Fi settings saved at the same time start two reloads, and the 60 s guard may keep the first change as "the good state". One at a time. Bears on D11 | Read | Agents |
+| B8 | P2 | `/pro/` accepts a new country and channels 52 to 140, which can stop the firmware (W7). Refuse them until W7 is done | Read | Agents |
+| B9 | P2 | Hostname, time zone and transmit power: `/pro/` says "ok" even if the setting could not be written by `uci` | Read | Agents |
 
 ## 3. What we learned about working on it
 
