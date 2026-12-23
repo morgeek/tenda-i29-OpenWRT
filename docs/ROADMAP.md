@@ -5,8 +5,8 @@ Current state and open work, maintained by the lead agent. State: **2026-12-22**
 ## Direction
 
 **Decision of the maintainer (2026-12-21): all Linux 4.9 development and validation tasks are discontinued; 4.9 is reference only. All active development and acceptance work targets Linux 6.12** ([`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)). The branch that carries it is
-`fix/audit-p0`, the most advanced one: the bench i29 runs its 6.12 image, installed in flash behind the boot guard since
-2026-12-20. `main` takes it as a test version. The 4.9 stack (release v1.0.0) is on the branch `legacy-4.9`, for i29 units still on Tenda's system.
+`dev`, the most advanced one: the bench i29 runs its 6.12 image, installed in flash behind the boot guard since
+2026-12-20. `main` takes it as a test version. The 4.9 stack (release v1.0.0) is on the branch `legacy`, for i29 units still on Tenda's system.
 
 The deliverable: a reproducible, stable and fast Linux 6.12 firmware that replaces the i29's whole system and keeps what
 the 4.9 stack does, several Wi-Fi networks per radio and hardware acceleration included (in place of Tenda's PPA: the address table of the switch, since the PAE only takes routed traffic and the i29 is a bridge). It is
@@ -111,7 +111,7 @@ image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). 
 ## Decisions in force
 
 - **Linux 4.9 is legacy and reference only; new development and acceptance target Linux 6.12 (2026-12-21,** [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md)**).**
-- **`main` takes the 6.12 system as a test version, before the release gate (2026-12-22):** PR 102, then PR 2. It is not a release: the first one waits for the gate of the stability roadmap and for the maintainer. The 4.9 system is frozen on `legacy-4.9`. This replaces the decision of 2026-12-21, which kept 4.9 on `main` until the gate.
+- **`main` takes the 6.12 system as a test version, before the release gate (2026-12-22):** PR 102, then PR 2. It is not a release: the first one waits for the gate of the stability roadmap and for the maintainer. The 4.9 system is frozen on `legacy`. This replaces the decision of 2026-12-21, which kept 4.9 on `main` until the gate.
 - **CI scope (2026-12-21):** plan B (MaxLinear's driver) and K6 (second kernel) are out of the CI; their code stays. The simulated chip runs plan A only.
 - **Installing on the router (2026-12-21):** an agent may run the `sysupgrade` through the guard only with the maintainer present and the serial console on `J1` connected; agents prepare the image, its SHA-256 and the procedure.
 - **Work order (2026-12-21):** Wi-Fi broadcast and multicast first (T55; done on the router on 2026-12-22), then the other open defects.
@@ -132,6 +132,6 @@ image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). 
 
 ## Hard Platform Ceilings (Honest Limits)
 
-- **The stock firmware paths (`legacy-4.9`) remain on kernel `4.9.206`:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. The Linux 6.12 image uses replacement drivers (`wave600_wifi`, the PAE for offload) and runs on this i29 since 2026-12-20; it must preserve the feature set of the 4.9 stack before it replaces the baseline for others (offload and multi-SSID not yet checked on the board). The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
+- **The stock firmware paths (`legacy`) remain on kernel `4.9.206`:** the closed-source `mtlk.ko` (Wi-Fi 6 AX3000) and `ppa_api.ko` (`MPEFW`) only work with it. The Linux 6.12 image uses replacement drivers (`wave600_wifi`, the PAE for offload) and runs on this i29 since 2026-12-20; it must preserve the feature set of the 4.9 stack before it replaces the baseline for others (offload and multi-SSID not yet checked on the board). The stock kernel lacks native **WireGuard**, **TCP BBR**, **`sch_cake`**, **`sch_fq_codel`**, and **`zram`**.
 - **Physical `1 Gbps` Ethernet ceiling:** `lan0` and `lan1` (`eth1` and `eth0_4` on Tenda's system) are 1000BASE-T ports (`~940 Mbps` practical ceiling).
 - **`128 MiB` RAM & `16 MiB` SPI NOR (`3 MiB` JFFS2 overlay on Tenda's layout; about 5.5 MiB free on the 6.12 guard layout):** Any heavy on-router services (adblock DNS lists, full packet capture) must stay streaming/off-device or inside SquashFS builds.
