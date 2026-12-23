@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 00:50 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 00:35 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -21,13 +21,19 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## First: the i29 stopped answering on the network (night of 2026-12-23)
 
-**Before every other task.** Image 13 (`trial-13-2026-12-23`), with `short_path` 3 on since 12:31. Since about 23:50 (estimated) nothing answers on LAN0 nor on LAN1, though the link of LAN1 is up at 1 Gb/s. Linux still runs: the serial console gave its prompt. No crash message was seen, but the console was hard to read.
+**Before every other task.** All the facts: **[hardware log §38](HW_FINDINGS_2026-12-20.md#38-the-network-stopped-with-short_path-3-linux-still-running-image-5c81b79-2026-12-23-about-2355-local)**. Read it first. Image 13 (`trial-13-2026-12-23`), `short_path` 3 on for 11 h 24. At about 23:55 the two cables and the Wi-Fi stopped carrying traffic; Linux went on, with nothing in its log. Restarted at 00:22, the i29 works at level 0.
 
-- **`short_path` 3 is the first suspect, nothing proves it.** Until this is explained: it is not to be on by default (S-a waits), and image 13 does not go to `main`.
-- The router session is reading the i29 and will write the facts in the [hardware log](HW_FINDINGS_2026-12-20.md), after §37. Read them first if they are there; do not write a second page.
-- **Meanwhile, branch `agent/T156-network-stall`:** from the code of `trial-13-2026-12-23` (`research/kernel-6.12/datapath/`, `0008` to `0014`), list what can stop both cables while Linux runs: buffers lent or sent again that never come back, receive rings without buffers, a queue or a NAPI poll that never starts again, a wrong count at a wrap-around. For each: the reading on the i29 that proves or excludes it, and a long run in the simulator (hours of traffic, slow clients, Wi-Fi reloads, links that drop as the switch does).
-- `0015` and `0016` (T151) are not in image 13. `tools/hwtest/frame_losses.sh` reads image 13 as well: it only reads, over the serial console too.
-- Then a way out: the i29 should see by itself that no frame arrives any more, write the state in the log, and go back to `short_path` 0.
+- **What is stuck:** output queues 20 (`lan1`) and 28 (`lan0`), with 43 and 37 frames that never leave, `cpu sent` and `dma1tx_ch7` that no longer move, and `lan1` that receives nothing.
+- **What it is not:** a want of buffers. 9,125 are free, `lent` is 0 and `no_buffer` is 0.
+- **`short_path` 3 is the first suspect, nothing proves it.** Until this is explained it is not to be on by default (S-a waits), and image 13 does not go to `main`.
+- **Not a way out:** level 0, or the ports down and up. Only the restart worked.
+
+**Branch `agent/T156-network-stall`, from `dev`.** The code that ran is the tag `trial-13-2026-12-23`, `research/kernel-6.12/datapath/`, `0008` to `0014`.
+
+1. **The causes, in order.** What can stop two output queues, the CPU's own sending and the reception of `lan1` together, while `lan0` still receives? Look at what they share: the DMA channels and their descriptors, the port that the CPU sends by, the back-pressure between the queues and the DMA (`0006` writes some of it), the giving back of a frame sent in the buffer it came in. For each cause: what §38 already says for or against it, and the reading that would decide.
+2. **A long run in the simulator:** hours of traffic at level 3, slow clients, Wi-Fi reloads, links that drop as the switch does.
+3. **See it and get out of it.** An output queue whose `waiting` stays above 0 while `out` does not move: write the state in the log, repair the path if that can be done safely, or else restart the i29. Tested with a queue that is stuck on purpose.
+4. **For the next time,** one command that only reads and gives everything §38 lacks, twice, over the serial console. `tools/hwtest/frame_losses.sh` (T151) can be its base.
 
 ## Tasks, in this order
 

@@ -1022,3 +1022,62 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 
 1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight.
 2. **What `refused` and the 821 `rx_dropped` cost** during a fast upload at level 3: to read in the code first.
+
+## 38. The network stopped with `short_path` 3, Linux still running (image `5c81b79`, 2026-12-23, about 23:55 local)
+
+**At about 23:55 both cables and the Wi-Fi stopped carrying traffic. Two output queues of the packet hardware were full and no longer emptied. Only a restart brought the network back.** Level 3 had been on, in memory, for 11 h 24. That makes it the first suspect; it is not proved, and there is no such run at level 0 to compare with the same traffic.
+
+### Times (local; the clock of the i29 is one hour behind)
+
+| Time | Reading |
+|---|---|
+| 12:31 | Level 3 on. The uptime is about 3 h |
+| 23:54:49 | Last client that joins the Wi-Fi: the network works |
+| about 23:55:12 | Last sign of the clients: the first ones are removed at 00:00:12 "due to inactivity", 300 s |
+| 23:56:30, 23:56:31 | SSH, then MQTT, lose their connection |
+| 00:00:12 to 00:00:46 | All the Wi-Fi clients are removed. The access points still say they are up |
+| 00:12 | No answer from the i29 on LAN0 (server) or LAN1 (Mac). Link of LAN1 up at 1 Gb/s |
+| 00:19 | Serial console readable: uptime 13 h 49, load 0.02, same start as at 10:30 |
+| 00:20 | Level back to 0: nothing changes |
+| 00:21 | lan0 and lan1 set down, then up: links come back, traffic does not |
+| 00:22 | Restart from Linux. At 00:24: both ports, Internet and 9 Wi-Fi clients work, level 0 |
+
+### Readings before anything was changed (00:19 to 00:20, level 3 still on)
+
+```
+short_path: level=3 lent=0 loans=28073854 refused=11020 resent=24076846
+queue=35 to=ep0  limit=32 waiting=0  in=3124762331 out=857486737 dropped=0,104545,0,0
+queue=17 to=ep2  limit=32 waiting=0
+queue=18 to=ep3  limit=32 waiting=0
+queue=19 to=ep4  limit=32 waiting=0
+queue=20 to=ep5  limit=32 waiting=43 in=452636089  out=655536425 dropped=17986,0,0,0
+queue=28 to=ep15 limit=32 waiting=37 in=2843311712 out=959217120 dropped=1949,0,0,0
+queue=36 to=ep8  limit=32 waiting=0
+all waiting=80   cpu sent=81463641 no_buffer=0 received=0,76230003,0,0
+free_standard=9125 free_jumbo=1023
+eqm_cpu_pocc=00000050   rx_bad_descriptor=0
+dma1tx_ch7 cctrl=00010f01 cdba=242f8000 cdptnrd=242f89f0 cis=0000000e cie=00000000
+```
+
+- **Queues 20 and 28 are stuck.** A minute later `in`, `out` and `waiting` are the same; only `dropped` grows (queue 20: 17,986, 18,038, 18,150, 18,193, 18,335, then 18,656; queue 28: 1,949 to 2,017). After the restart both are at 0 waiting.
+- **`cpu sent` stays at 81,463,641:** nothing the CPU sends enters the hardware any more. `eqm_cpu_pocc` is 0x50 = 80, the number of frames that wait.
+- **`dma1tx_ch7` does not move** (`cdptnrd` 242f89f0 in both readings).
+- **The buffers are not used up:** 9,125 free standard ones, against 9,185 to 9,207 during the day; `lent` 0, `no_buffer` 0. `loans` and `resent` have not moved since the reading of 00:00:18.
+- **Receive is not dead everywhere:** lan0 still receives (244 frames in 8 s, queue 35 empties, interrupt 47 counts). **lan1 receives nothing** (22,432,597 frames in every reading) although the Mac was sending. The counters of both access points do not move either.
+- The counters of Linux still count frames as sent on lan1: nothing reached the Mac. `tx_packets` does not show this stop.
+- **Kernel log: nothing.** No warning, no transmit timeout, no Wi-Fi crash. The last lines are the drop of lan0 at 21:07, 2 h 47 before, which the switch explains (§35).
+
+### What this does not say
+
+- **Which of the two queues stopped first, or whether both wait for the same thing.** The list of queue 28 and `dma1tx_ch7` were not read before the stop.
+- **Whether level 3 is the cause.** The level acts on this path and nothing else was changed that day; the traffic was that of the household.
+- `refused` went from 10,613 (22:39) to 11,020 (00:00) before the stop, without a test running. Same unexplained count as in §37.
+
+### Consequences
+
+1. **`short_path` 3 must not become a default** before the cause is known. The trial planned until 2026-12-24 10:30 is over. The i29 runs at level 0.
+2. **Going back to 0 is not a way out**, and neither is setting the ports down and up.
+3. **The guard of the trial missed it.** It watched crashes, warnings, checksums, `no_buffer`, free buffers and memory: all stayed good. A guard must also watch a queue whose `waiting` is above 0 while `out` does not move, and a neighbour that no longer answers. The health guard only made the white light blink ("no internet"). The watcher on the Mac took an unreachable i29 for a quiet one; it now reports three failures in a row.
+4. If it comes back: read `short_path`, `queues`, `status` and `cpu_cost` **twice, before any change**, on the serial console.
+
+The full readings (`status` twice, log, kernel log, interrupts) stay on the maintainer's Mac: they hold addresses.
