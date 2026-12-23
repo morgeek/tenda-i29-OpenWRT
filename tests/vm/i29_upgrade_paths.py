@@ -308,6 +308,9 @@ def main612(d):
             fh.write(out)
         rc, out = m.ssh("uci set system.@system[0].hostname='i29-rehearsal'; uci commit system; echo secret-mark > /etc/config/i29mark; i29-cfgbackup save; i29-cfgbackup status")
         check("copy 1" in out or "copy 2" in out, "settings changed, and their copy written outside /overlay: %s" % out.splitlines()[-1], out)
+        # i29-https has looked at the certificate minutes ago, with the image's own TLS client
+        rc, out = m.ssh("ls /etc/uhttpd.*; uclient-fetch -q -T 10 --no-check-certificate -O /dev/null https://127.0.0.1/; echo fetch $?")
+        check(".bad" not in out and "/etc/uhttpd.crt" in out and re.search("fetch [08]$", out), "a certificate that works is left alone at the start", out)
         rc, out = m.ssh("sysupgrade -T /nothing 2>&1 | head -n 3; echo damaged > /etc/uhttpd.key; sync; reboot")
         check(m.gone(90), "restart")
     finally:
@@ -320,10 +323,30 @@ def main612(d):
         rc, out = m.ssh("i=0; while [ ! -e /etc/uhttpd.key.bad ] && [ $i -lt 40 ]; do sleep 5; i=$((i + 1)); done; sleep 15; ls /etc/uhttpd.*; logread -e i29-https")
         how, code, page = get("/pro/")
         check("/etc/uhttpd.key.bad" in out and (how, code) == ("https", 200), "a damaged HTTPS key is set aside, and /pro/ is served again (%s, %s)" % (how, code), out)
+        # Two files that JFFS2 writes as they are, so that they can be looked for in the flash
+        mine = [b"secret-mark", m.pub.split()[1].encode()]
+        m.ssh("sync")
+        with open(disk, "rb") as fh:
+            flash = fh.read()
+        need(all(x in flash for x in mine), "before the factory reset, the settings can be read in the flash")
+        m.ssh("(ACTION=released BUTTON=reset SEEN=6 /etc/rc.button/reset) >/dev/null 2>&1 </dev/null")
+        check(m.gone(120), "the reset button held for 6 s: restart")
+    finally:
+        m.stop()
+    start("after the factory reset")
+    try:
+        rc, out = m.ssh("uci get system.@system[0].hostname; ls /etc/config /etc/dropbear; i29-cfgbackup status; i29-state status; grep ^root: /etc/shadow; grep ' /overlay ' /proc/mounts")
+        check(all(x not in out for x in ("i29-rehearsal", "i29mark", "authorized_keys")) and all(x in out for x in ("root:::", "no copy of the settings", "main system, ", "jffs2")),
+              "a first start: default name, no password, no key, no copy, /overlay on the flash", out)
+        how, code, page = get("/pro/")
+        check((how, code) == ("https", 200), "/pro/ is served (%s, %s)" % (how, code))
         m.ssh("sync; poweroff")
         m.gone(60)
     finally:
         m.stop()
+    with open(disk, "rb") as fh:
+        flash = fh.read()
+    check(not any(x in flash for x in mine) and flash[0xfe0000:] == b"\xff" * 0x20000, "nothing of the old settings is left in the flash, nor in their copy")
 
 
 def ram612(d):

@@ -195,6 +195,7 @@ r = M.factoryReset.call({ confirm = "RESET_FACTORY" })
 local function at(what) for i, c in ipairs(executed) do if c:find(what, 1, true) then return i end end return 0 end
 check(r.ok == true and r.copy_kept == nil and at("i29-cfgbackup forget") == 1 and at("firstboot -y") == 2,
 	"the copy of the settings outside /overlay goes first")
+check(executed[2]:find("then i29-factory-reset yes; else firstboot -y && reboot; fi", 1, true) ~= nil, "deleted files do not stay in the flash")
 local answer = os.execute
 os.execute = function(cmd) executed[#executed + 1] = cmd; return cmd:find("cfgbackup", 1, true) and 256 or 0 end
 executed = {}

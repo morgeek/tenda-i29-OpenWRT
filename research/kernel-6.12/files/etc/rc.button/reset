@@ -5,11 +5,13 @@
 #                       guest_wifi   guest SSIDs on / off (radio0_1, radio1_1)
 #                       reboot       restart, as OpenWrt does
 #                       none         nothing
-#   5 s and more      factory reset, as in OpenWrt, and the copy of the settings outside /overlay goes too
+#   5 s and more      factory reset (i29-factory-reset)
 # Without /etc/i29pro_platform (an image without /pro/) a short press restarts, as in OpenWrt.
 . /lib/functions.sh
 
 OVERLAY="$(grep ' /overlay ' /proc/mounts)"
+# Installed, but its /overlay cannot be mounted and the settings are in RAM: the factory reset is the way out
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = tenda,i29-guard ] && OVERLAY=1
 L=${I29_SYSROOT:-}/sys/class/leds
 
 lit() { ! grep -q '\[none\]' "$L/$1/trigger" 2>/dev/null || [ "$(cat "$L/$1/brightness" 2>/dev/null)" != 0 ]; }
@@ -66,11 +68,7 @@ released)
 		short_press
 	elif [ "$SEEN" -ge 5 ] && [ -n "$OVERLAY" ]; then
 		echo "FACTORY RESET" > /dev/console
-		(
-			# it holds the passwords and keys; the reset goes on if it cannot be erased
-			command -v i29-cfgbackup >/dev/null && { i29-cfgbackup forget 2>&1 || echo "THE COPY OF THE SETTINGS IS STILL THERE"; } > /dev/console
-			factoryreset -y && reboot
-		) &
+		i29-factory-reset yes > /dev/console 2>&1 &
 	fi ;;
 esac
 

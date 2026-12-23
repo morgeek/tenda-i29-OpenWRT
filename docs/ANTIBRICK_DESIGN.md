@@ -51,10 +51,13 @@ one is written leaves the other.
 - **Restored:** `i29-flash` in the rescue system marks the newest copy (bits written over the erased `0xff`, no erase). At the first
   start of the new main system, `/etc/uci-defaults/10-i29-cfgbackup` unpacks it before the network starts, then marks it done.
   `i29-flash <image> <sha256> nosettings` skips it. `firstboot` and `sysupgrade -n` ask nothing: defaults, and the copy stays.
-- **Erased:** the factory reset of `/pro/` and of the button runs `i29-cfgbackup forget` first: both slots, and no new copy before
-  the restart. The copy holds the passwords and keys, so **before giving the router to somebody use one of these two**, or type
-  `i29-cfgbackup forget` before `firstboot` or `sysupgrade -n`. If the erase fails, the reset goes on and says that the copy is still there.
-- **One writer at a time** (`flock`): the service, `/pro/`, Home Assistant and a reset may come together.
+- **Erased:** by a factory reset, with the button, in `/pro/` or with `i29-factory-reset yes` over SSH. First both slots
+  (`i29-cfgbackup forget`), and no new copy before the restart; if that fails, the reset goes on and says that the copy is still there.
+  Then `/overlay`: OpenWrt's `firstboot` only deletes the files, and the old passwords and keys stay in the flash until JFFS2 needs the
+  place (seen on the virtual i29). `i29-factory-reset` also writes the mark of a new installation, so the next start erases the whole
+  partition. **Before giving the router to somebody: this reset, and one start after it.** A power cut before or after the mark changes
+  nothing. In the instant it is written, the next start still begins from nothing, but the old data can stay in the flash: reset again.
+- **One writer at a time** (`flock`): the service, `/pro/`, Home Assistant and a reset may come together. A reset waits 20 s at most.
 - **Rescue login:** when `/overlay` cannot be read, the rescue system takes the root password and SSH keys from the copy.
 - **Going back to Tenda:** `i29-flash erase yes` erases the copy too.
 - **Cost:** 128 KiB of `/overlay`. **Limit:** if `/overlay` is lost without the rescue system (the main system formats it at boot),

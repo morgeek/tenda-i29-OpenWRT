@@ -7241,7 +7241,8 @@ methods.factoryReset = {
 			local rc = os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin i29-cfgbackup forget >/dev/null 2>&1")
 			kept = (rc ~= 0 and rc ~= true) or nil
 		end
-		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; firstboot -y && reboot) >/dev/null 2>&1 </dev/null &' ")
+		-- firstboot alone deletes the files, but what they held stays in the flash
+		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; if command -v i29-factory-reset; then i29-factory-reset yes; else firstboot -y && reboot; fi) >/dev/null 2>&1 </dev/null &' ")
 		return { ok = true, scheduled = true, copy_kept = kept }
 	end
 }
