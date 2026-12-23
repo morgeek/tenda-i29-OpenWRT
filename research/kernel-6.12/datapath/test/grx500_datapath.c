@@ -42,9 +42,10 @@ static struct reserved_mem sim_rmem[2];
 static int sim_rmem_next;
 
 /* A PC does not shift the IP header to a multiple of 4 as MIPS does, and the driver refuses such frames */
+static bool no_memory;
 static struct sk_buff *sim_alloc_skb(struct napi_struct *napi, u32 len)
 {
-	struct sk_buff *skb = napi_alloc_skb(napi, len + 2);
+	struct sk_buff *skb = no_memory ? NULL : napi_alloc_skb(napi, len + 2);
 
 	if (skb)
 		skb_reserve(skb, 2);
@@ -293,9 +294,21 @@ int grx500_gswip_prepare_pmac(struct mii_bus *b, bool r) { return 0; }
 int grx500_gswip_prepare_pce(struct mii_bus *b, bool r) { return 0; }
 int grx500_gswip_enable_port(struct mii_bus *b, bool r, u8 p) { return 0; }
 int grx500_gswip_disable_port(struct mii_bus *b, bool r, u8 p) { return 0; }
+const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN] = {
+	[4] = "gswip_tx_drop", [5] = "gswip_rx_tail_drop", [17] = "gswip_rx_pause",
+};
+static struct mii_bus *sim_switch;	/* its counters can be read */
 int grx500_gswip_get_rmon_stats(struct mii_bus *b, bool r, u8 p, u64 s[GRX500_GSWIP_RMON_STATS])
 {
-	return -ENODEV;
+	static const u64 cable[GRX500_GSWIP_RMON_STATS] = { 1, 20, 300, 4000, 0, 7, [10] = 50000, 600000, [17] = 9 };
+	static const u64 inner[GRX500_GSWIP_RMON_STATS] = { [2] = 5, [4] = U32_MAX };
+
+	if (!b || b != sim_switch)
+		return -ENODEV;
+	memset(s, 0, sizeof(cable));
+	if (p == (r ? 15 : 2))
+		memcpy(s, r ? cable : inner, sizeof(cable));
+	return 0;
 }
 void grx500_kernel_phys_range(phys_addr_t *start, phys_addr_t *end) { *start = *end = 0x20000000; }
 int grx500_gswip_configure_wlan_port(struct mii_bus *b, u8 p, u8 c) { return 0; }
@@ -627,7 +640,7 @@ static void send_wifi(u32 n)
 		struct sk_buff *skb = alloc_skb(1500, GFP_KERNEL | __GFP_NOFAIL);
 
 		skb_put_zero(skb, 1500);
-		if (grx500_dcdp_xmit(&dp->dcdp_ports[0], 1, skb))
+		if (grx500_dcdp_xmit(&dp->dcdp_ports[0], 1, skb) == -EBUSY)
 			kfree_skb(skb);
 	}
 }
@@ -688,6 +701,68 @@ static void test_queues(u8 *f, char *page)
 	CHECK(queue_line(page, page + 3000));
 	CHECK(tx_count == sent + 80 && n_free == free);
 	model = false;
+}
+
+static bool losses(char *page, const char *text)
+{
+	struct device_attribute *a = &dev_attr_losses;
+
+	return a->show(dp->dev, a, page) > 0 && !strcmp(page, text);
+}
+
+static bool nobody(struct net_device *d, const u8 *src, u16 subif, u32 len)
+{
+	return false;
+}
+
+/* Each frame lost is counted, once and in the right place */
+static void test_losses(u8 *f, char *page)
+{
+	struct grx500_dcdp_port *port = &dp->dcdp_ports[0];
+	u32 sent = tx_count, free = n_free, i, bad = 0;
+
+	CHECK(losses(page, "driver rx_bad_descriptor=0 rx_no_memory=0 rx_unknown_sender=0 tx_no_buffer=1\n"));
+	get_random_bytes(f, 100);
+	no_memory = true;
+	CHECK(receive(f, 100, 5, 0, 0, 0) && receive(f, 100, 8, 0, 0, 0) && !got);
+	no_memory = false;
+	CHECK(DEV_STATS_READ(wired, rx_dropped) == 1 && DEV_STATS_READ(wlan, rx_dropped) == 1);
+	CHECK(receive(f, 10, 5, 0, 0, 0) && !got);	/* shorter than a frame can be */
+	/* Two SSIDs, and a sender that neither of them knows */
+	CHECK(!grx500_dcdp_bind_netdev(port, wlan, NULL, nobody) && !grx500_dcdp_bind_netdev(port, lan0, NULL, nobody));
+	CHECK(receive(f, 100, 8, 0, 0, 0) && receive(f, 100, 9, 0, 0, 0) && receive(f, 100, 8, 0, 0, 0) && !got);
+	grx500_dcdp_unbind_netdev(lan0);
+	grx500_dcdp_unbind_netdev(wlan);
+	port->dev = wlan;
+	CHECK(receive(f, 100, 8, 0, 0, 0) && got);
+	CHECK(losses(page, "driver rx_bad_descriptor=1 rx_no_memory=2 rx_unknown_sender=3 tx_no_buffer=1\n"));
+
+	dp->gswip[0] = dp->gswip[1] = sim_switch = (struct mii_bus *)dp;
+	CHECK(losses(page, "driver rx_bad_descriptor=1 rx_no_memory=2 rx_unknown_sender=3 tx_no_buffer=1\n"
+			   "gswipl_p2 in=0 out=5 tx_drop=4294967295\n"
+			   "gswipr_p15 in=604020 out=50301 rx_tail_drop=7 rx_pause=9\n"));
+	dp->gswip[0] = dp->gswip[1] = NULL;
+
+	/* A frame that cannot be sent is gone, except when it could be tried again */
+	for (i = 0; i < 5; i++) {
+		static const int want[] = { -EINVAL, -EINVAL, -EINVAL, -ENETDOWN, -EBUSY };
+		struct sk_buff *skb = skb_get(alloc_skb(200, GFP_KERNEL | __GFP_NOFAIL));
+
+		skb_put_zero(skb, 100);
+		g_grx500_dp = i == 0 ? NULL : dp;
+		port->active = i != 1;
+		dp->started = i != 3;
+		n_free = i == 4 ? 0 : free;
+		bad += grx500_dcdp_xmit(i == 2 ? NULL : port, 1, skb) != want[i];
+		bad += refcount_read(&skb->users) != (i == 4 ? 2 : 1);
+		while (refcount_read(&skb->users) > 1)
+			kfree_skb(skb);
+		kfree_skb(skb);
+	}
+	g_grx500_dp = dp;
+	n_free = free;
+	CHECK(!bad);
+	CHECK(tx_count == sent);
 }
 
 static long receive_here(void *f)
@@ -858,6 +933,7 @@ static int sim_probe(struct platform_device *pdev)
 	TIMED(test_csum(f));
 	TIMED(test_tx());
 	TIMED(test_queues(f, page));
+	TIMED(test_losses(f, page));
 	TIMED(test_return_port(f));
 	TIMED(test_pools_and_detour());
 	TIMED(test_short_path(page));

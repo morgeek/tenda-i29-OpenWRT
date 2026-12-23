@@ -21,9 +21,12 @@ Take the series from the end of `agent/T101-follow-the-bridge`: in earlier versi
 | `0012` | The Wi-Fi driver takes frames in pieces. **Seven lines in `wave600_dma.c` and `wave600_vif.c`**: whoever changes these files, move them along |
 | `0013` | One function per received frame, counters for several CPUs. Changes nothing by itself |
 | `0014` | `rx_spread`: received frames shared between CPUs, connection by connection |
+| `0015` | `losses`: what the driver and each port of both switches have lost. Eight more counters in `ethtool -S`. Reads only |
+| `0016` | A frame that the Wi-Fi sends before the driver is ready is freed |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, and `0014`, have
-[their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29).
+[their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says
+[where frames were lost](../../../docs/HARDWARE_MAX_6.12.md#where-a-frame-can-be-lost) during a transfer.
 
 Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for-speed.patch) compiles the packet path for speed. `apply.sh` does not take it.
 
