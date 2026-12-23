@@ -658,6 +658,31 @@ check(count(seen, r"^SET_BSS 0\.0$") == 1 and count(seen, r"^SET_BSS 0\.1$") == 
 stop(proc)
 check(violations() == before, "and the band stops cleanly", "\n".join(log()))
 
+print("=== counter of the group frames")
+
+
+def group_keys(lines):
+    """Key and first frame counter of every group key given to VAP 0.0."""
+    return [(key, int(pn, 16)) for key, pn in re.findall(r"^SET_KEY 0\.0 sid=\w+ idx=\d key=(\w+) pn=(\w+)$", "\n".join(lines), re.M)]
+
+
+before = violations()
+log()
+proc = start_hostapd(HEAD + "wpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=home-password\nwpa_group_rekey=4\n")
+given = group_keys(until(lambda lines: len(group_keys(lines)) >= 3))
+check(len({key for key, _ in given}) >= 3 and [pn for _, pn in given] == sorted({pn for _, pn in given}),
+      "a new group key: the counter goes on, the old key is still in use for a moment", given)
+cmd("crash")
+back = group_keys(after_restart(until(lambda lines: group_keys(after_restart(lines)))))
+check(back and back[0][0] in {key for key, _ in given[-2:]} and back[0][1] > given[-1][1],
+      "the same group key after a crash: its counter does not start again", (given, back))
+given += back + group_keys(log())
+sh("ip link set wlan0 down; sleep 1; ip link set wlan0 up")
+back = group_keys(until(group_keys))
+check(back and back[0][1] > given[-1][1], "nor when the interface goes down and up", (given, back, open("/tmp/order.log").read()[-1500:]))
+stop(proc)
+check(violations() == before, "no counter value is used twice with a key", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
+
 print("=== a recovery that fails")
 NAMES = "wlan0", "wlan0-guest", "wlan0-iot"
 

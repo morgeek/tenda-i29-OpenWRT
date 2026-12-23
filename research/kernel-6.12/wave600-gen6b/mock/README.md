@@ -15,6 +15,8 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **A recovery that fails:** `fail_boot` makes the next restarts of the firmware fail, `fail_wmm` refuses the next `SET_WMM_PARAMETERS`, and the command `hang` makes the firmware silent without a word: two requests without an answer then start a recovery, as in `wave600_ipc.c`. Without patch `0026`, one restart that fails leaves every network off for good, and a network refused during the recovery is still announced as up.
 
+**Counter of the group frames:** the fake firmware numbers them as the real one does: one counter for each VAP, taken from `SET_KEY` (bytes 2 and 3 become zero) and cleared by `ADD_VAP`. A key that could meet a number it has already used is a violation. The scenario lets hostapd renew the key, stops the firmware, and puts an interface down and up. Without patch `0028` all three fail.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake

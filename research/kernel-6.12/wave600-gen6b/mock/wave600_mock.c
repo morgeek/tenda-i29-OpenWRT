@@ -84,7 +84,7 @@ static struct {
 		bool added, beacon, bss;
 		enum fw_vap_state state;
 		u8 bssid[ETH_ALEN];
-		u8 gtk[16];
+		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
 	} vap[16];
 	struct {
 		bool used, added;
@@ -93,6 +93,17 @@ static struct {
 	} sta[MOCK_SIDS];
 } fw[2];
 static u32 rx_ptr, mrx_ptr, rx_bd, mrx_bd, tx_ptr, mtx_ptr, tx_done, mtx_done;
+
+/*
+ * Every group key given since the module was loaded, with the first frame counter that is still free. A crash does not empty it:
+ * the counter must not come back with the same key. MOCK_GTK_ROOM is a day of group frames, 10,000 every second.
+ */
+#define MOCK_GTK_ROOM	(1ULL << 30)
+static struct {
+	u8 tk[WAVE600_UMI_RSN_TK_LEN];
+	u64 free;
+} gtk_seen[128];
+static int gtk_count;
 
 static void fw_collect(void);
 
@@ -172,6 +183,39 @@ static void fw_vap_state(int r, u32 vap, u16 id)
 	}
 	if (line)
 		violation("message %04x for VAP %d.%u in the wrong state: firmware assert %d/2/9", id, r, vap, line);
+}
+
+/*
+ * A VAP has one counter for its group frames. Firmware 6.1.1.72 (upper processor, read on 2026-12-23) loads it from each SET_KEY,
+ * with zero in bytes 2 and 3, and goes on with the key in use until SET_DEFAULT_KEY_INDEX: every key of the VAP may be used from there.
+ */
+static u64 fw_group_key(int r, u32 vap, const struct wave600_umi_set_key *k)
+{
+	const u8 *seq = k->tx_seq_num;
+	u64 pn = seq[0] | seq[1] << 8 | (u64)seq[4] << 32 | (u64)seq[5] << 40;
+	u8 *slot = fw[r].vap[vap].gtk;
+	int i;
+
+	for (i = 0; i < gtk_count && memcmp(gtk_seen[i].tk, k->tk, sizeof(k->tk)); i++)
+		;
+	if (i == ARRAY_SIZE(gtk_seen)) {
+		violation("the fake firmware has no room for more group keys");
+		return pn;
+	}
+	if (i == gtk_count) {
+		memcpy(gtk_seen[i].tk, k->tk, sizeof(k->tk));
+		gtk_seen[i].free = 0;
+		gtk_count++;
+	}
+	slot[le16_to_cpu(k->key_index) & 3] = i + 1;
+
+	for (i = 0; i < 4; i++)
+		if (slot[i] && pn < gtk_seen[slot[i] - 1].free)
+			violation("group key %4phN of VAP %d.%u: counter %llx again", gtk_seen[slot[i] - 1].tk, r, vap, pn);
+	for (i = 0; i < 4; i++)
+		if (slot[i])
+			gtk_seen[slot[i] - 1].free = pn + MOCK_GTK_ROOM;
+	return pn;
 }
 
 static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
@@ -281,8 +325,11 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		const struct wave600_umi_set_key *k = (const void *)p;
 		u16 sid = le16_to_cpu(k->sid);
 
-		ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN\n", r, vap, sid,
-		   le16_to_cpu(k->key_index), k->tk);
+		if (le16_to_cpu(k->key_type) == WAVE600_UMI_RSN_GROUP_KEY)
+			ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN pn=%llx\n", r, vap, sid,
+			   le16_to_cpu(k->key_index), k->tk, fw_group_key(r, vap, k));
+		else
+			ml("SET_KEY %d.%u sid=%x idx=%u key=%4phN\n", r, vap, sid, le16_to_cpu(k->key_index), k->tk);
 		if (sid < MOCK_SIDS && (!fw[r].sta[sid].added || fw[r].sta[sid].vap != vap))
 			violation("key for station %d.%u through VAP %u", r, sid, vap);
 		if (sid >= MOCK_SIDS && gen6b && sid != WAVE600_GEN6_ALL_STA_SID)
