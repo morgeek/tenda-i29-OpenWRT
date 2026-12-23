@@ -355,6 +355,16 @@ class ProSettings612(Sandbox):
         self.assertEqual(self.button(4, "reboot"), "", "3 to 5 s: nothing")
         self.assertIn("factoryreset -y", self.button(6, "none"))
 
+    def test_button_long_press_forgets_the_copy(self):
+        self.exe("i29-cfgbackup", f'echo "i29-cfgbackup $*" >> "{self.d}/calls"')
+        calls = self.button(6, "none").splitlines()
+        self.assertEqual(calls[:2], ["i29-cfgbackup forget", "factoryreset -y"], "the copy of the settings goes first")
+
+    def test_button_long_press_copy_not_erased(self):
+        self.exe("i29-cfgbackup", f'echo "i29-cfgbackup $*" >> "{self.d}/calls"; exit 1')
+        self.assertIn("factoryreset -y", self.button(6, "none"), "the reset goes on")
+        self.assertIn("STILL THERE", self.text("dev/console"))
+
 
 class StockWifiBands(Sandbox):
     """Stock system (no /etc/i29pro_platform): a Wi-Fi band down is detected and warned about, never restarted."""

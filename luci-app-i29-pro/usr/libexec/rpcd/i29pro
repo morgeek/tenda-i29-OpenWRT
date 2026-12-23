@@ -7235,8 +7235,14 @@ methods.factoryReset = {
 		if tostring(args.confirm or "") ~= "RESET_FACTORY" then
 			return { ok = false, error = "Confirmation string RESET_FACTORY required" }
 		end
+		-- The copy of the settings outside /overlay (6.12) holds the passwords and keys too: it goes first
+		local kept
+		if fs.access("/usr/sbin/i29-cfgbackup") then
+			local rc = os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin i29-cfgbackup forget >/dev/null 2>&1")
+			kept = (rc ~= 0 and rc ~= true) or nil
+		end
 		os.execute("PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '(sleep 2; firstboot -y && reboot) >/dev/null 2>&1 </dev/null &' ")
-		return { ok = true, scheduled = true }
+		return { ok = true, scheduled = true, copy_kept = kept }
 	end
 }
 

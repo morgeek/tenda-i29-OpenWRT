@@ -5,7 +5,7 @@
 #                       guest_wifi   guest SSIDs on / off (radio0_1, radio1_1)
 #                       reboot       restart, as OpenWrt does
 #                       none         nothing
-#   5 s and more      factory reset, as in OpenWrt
+#   5 s and more      factory reset, as in OpenWrt, and the copy of the settings outside /overlay goes too
 # Without /etc/i29pro_platform (an image without /pro/) a short press restarts, as in OpenWrt.
 . /lib/functions.sh
 
@@ -66,7 +66,11 @@ released)
 		short_press
 	elif [ "$SEEN" -ge 5 ] && [ -n "$OVERLAY" ]; then
 		echo "FACTORY RESET" > /dev/console
-		factoryreset -y && reboot &
+		(
+			# it holds the passwords and keys; the reset goes on if it cannot be erased
+			command -v i29-cfgbackup >/dev/null && { i29-cfgbackup forget 2>&1 || echo "THE COPY OF THE SETTINGS IS STILL THERE"; } > /dev/console
+			factoryreset -y && reboot
+		) &
 	fi ;;
 esac
 

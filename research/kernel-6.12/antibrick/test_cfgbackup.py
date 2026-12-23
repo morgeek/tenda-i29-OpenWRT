@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 L = {m[0]: int(m[1], 0) for m in re.findall(r"#define (\w+)\s+(0x[0-9a-fA-F]+)\b", open(os.path.join(HERE, "layout.h")).read())}
@@ -33,8 +34,9 @@ tmp = tempfile.mkdtemp()
 bindir = os.path.join(tmp, "bin")
 os.mkdir(bindir)
 for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "tar", "gzip", "mkdir", "rm",
-          "find", "sort", "date", "sleep", "printf", "echo", "cp", "touch"):
+          "find", "sort", "date", "sleep", "printf", "echo", "cp", "touch", "true", "false"):
     os.symlink(shutil.which("busybox"), os.path.join(bindir, a))
+os.symlink(shutil.which("flock"), os.path.join(bindir, "flock"))  # OpenWrt's BusyBox has it, not the one of Ubuntu
 for s in ("i29-cfgbackup", "i29-state"):
     os.symlink(os.path.join(HERE, s), os.path.join(bindir, s))
 DEV = os.path.join(tmp, "cfgbackup")
@@ -209,6 +211,42 @@ def test_limits():
     check(cfg("bogus")[0] == 1, "unknown command: error")
 
 
+def test_forget():
+    print("=== before a factory reset: nothing is left, and nothing comes back")
+    off = os.path.join(tmp, "i29-cfgbackup.off")
+    blank()
+    settings(shadow="root:$1$old:0:0:99999:7:::\n")
+    cfg("save")
+    settings(shadow="root:$1$new:0:0:99999:7:::\n")
+    cfg("save")
+    check(header(0)[:1] == header(1)[:1] == [b"I29CFG1"], "two copies")
+    rc, out = cfg("forget")
+    check(rc == 0 and flash() == b"\xff" * SIZE, "forget: both slots blank")
+    rc, out = cfg("save")
+    check(rc == 0 and "not saved" in out and flash() == b"\xff" * SIZE, "the service does not write one again before the restart")
+    os.remove(off)  # the restart
+    rc, out = cfg("save")
+    check(rc == 0 and header(0)[:2] == [b"I29CFG1", b"1"], "after the restart it does")
+
+    settings(shadow="root:$1$late:0:0:99999:7:::\n")
+    with open(os.path.join(bindir, "slow_backup"), "w") as fh:
+        fh.write('#!/bin/sh\nsleep 2\nexec backup "$1"\n')
+    os.chmod(os.path.join(bindir, "slow_backup"), 0o755)
+    late = subprocess.Popen([os.path.join(bindir, "sh"), os.path.join(HERE, "i29-cfgbackup"), "save"], env=dict(ENV, I29_CFG_BACKUP="slow_backup"),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.7)
+    rc, out = cfg("forget")
+    check(late.wait(20) == 0 and rc == 0 and flash() == b"\xff" * SIZE, "a copy being made at that moment does not stay either")
+    os.remove(off)
+    cfg("save")
+    before = flash()
+    rc, out = cfg("forget", I29_CFG_ERASE="false")
+    check(rc == 1 and "erase failed" in out and flash() == before, "an erase that fails is said")
+    rc, out = cfg("forget", I29_CFG_ERASE="true")
+    check(rc == 1 and "still there" in out, "so is one that did nothing")
+    os.remove(off)
+
+
 def test_flash():
     print("=== i29-flash in the rescue system asks for the restore, and erases the copy with the main system")
     part = os.path.join(tmp, "mtd5")
@@ -253,6 +291,7 @@ if __name__ == "__main__":
     test_power_cut()
     test_restore()
     test_limits()
+    test_forget()
     test_flash()
     shutil.rmtree(tmp)
     print("\n%s" % ("ALL OK" if not failures else "%d FAILURE(S)" % len(failures)))
