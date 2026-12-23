@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: YOUR FULL NAME <you@example.org>
+Subject: [PATCH] band_steering: send BTM requests with a nonzero token
+
+IEEE 802.11 requires a nonzero dialog token in a BSS Transition
+Management request. wpa_supplicant drops a request with token 0 without
+an answer ("WNM: Invalid dialog token"), so a client that uses it does
+not move when it is asked to.
+
+With the default aggressiveness of 3, such a client is disconnected
+after roam_kick_delay instead: on mac80211_hwsim it lost its link after
+10 seconds and was on 5 GHz 17 seconds after the request. With token 1
+it moves within a second, without a disconnection.
+
+Use token 1, as the roaming requests in policy.c already do.
+---
+ band_steering.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/band_steering.c b/band_steering.c
+index 9f28603..aac7866 100644
+--- a/band_steering.c
++++ b/band_steering.c
+@@ -130,9 +130,9 @@ void usteer_band_steering_perform_steer(struct usteer_local_node *ln)
+ 					disassoc_timer = (si->kick_time - current_time) / usteer_local_node_get_beacon_interval(ln);
+ 				else
+ 					disassoc_timer = 0;
+-				usteer_ubus_band_steering_request(si, 0, true, disassoc_timer, true, validity_period);
++				usteer_ubus_band_steering_request(si, 1, true, disassoc_timer, true, validity_period);
+ 			} else
+-				usteer_ubus_band_steering_request(si, 0, false, 0, true, validity_period);
++				usteer_ubus_band_steering_request(si, 1, false, 0, true, validity_period);
+ 		}
+ 
+ 		si->band_steering.below_snr = false;

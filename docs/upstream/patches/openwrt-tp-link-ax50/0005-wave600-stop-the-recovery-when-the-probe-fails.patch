@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: YOUR FULL NAME <you@example.org>
+Subject: [PATCH 5/5] wave600: stop the recovery when the probe fails
+
+A probe that fails after the start of the firmware frees everything. If
+the firmware had crashed just before, its recovery was still planned and
+ran on freed memory. Only the removal of a loaded driver cancelled it.
+
+Do the same in both cases, before anything is freed: cancel the recovery
+and the two delayed works. Prepare these works before the firmware
+starts, because a recovery may schedule the telemetry before the end of
+the probe. Also remove the sysfs files of the statistics.
+---
+ .../net/wireless/intel/wave600/wave600_pci.c  | 22 ++++++++++++++-----
+ 1 file changed, 16 insertions(+), 6 deletions(-)
+
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+index a702d94039..1658aae7d5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_pci.c
+@@ -39,6 +39,14 @@ static void wave600_pci_telemetry_work(struct work_struct *work)
+ 		schedule_delayed_work(&wdev->telemetry_work, msecs_to_jiffies(1000));
+ }
+ 
++/* Nothing of the driver runs later on: no recovery, and nothing that a recovery starts */
++static void wave600_pci_quiesce(struct wave600_dev *wdev)
++{
++	wave600_recovery_cleanup(wdev);
++	cancel_delayed_work_sync(&wdev->diag_work);
++	cancel_delayed_work_sync(&wdev->telemetry_work);
++}
++
+ static int wave600_pci_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ {
+ 	struct wave600_dev *wdev;
+@@ -89,6 +97,9 @@ static int wave600_pci_probe(struct pci_dev *pdev, const struct pci_device_id *i
+ 
+ 	pci_set_drvdata(pdev, wdev);
+ 	wave600_recovery_init(wdev);
++	/* Before the firmware starts: a recovery uses them, and may come before the end */
++	INIT_DELAYED_WORK(&wdev->diag_work, wave600_pci_diag_work);
++	INIT_DELAYED_WORK(&wdev->telemetry_work, wave600_pci_telemetry_work);
+ 
+ 	/* Read chip system information (bits 0..15: Chip ID, bits 16..31: BootMode & CPU ID) */
+ 	sys_info = wave600_read32(wdev, WAVE600_SYS_IF_SYSTEM_INFO);
+@@ -302,19 +313,20 @@ static int wave600_pci_probe(struct pci_dev *pdev, const struct pci_device_id *i
+ 	 * heartbeat signal independent of the mailbox pseudo-ACK issue.
+ 	 */
+ 	wave600_ipc_diag_fw_state(wdev, "post-init");
+-	INIT_DELAYED_WORK(&wdev->diag_work, wave600_pci_diag_work);
+ 	schedule_delayed_work(&wdev->diag_work, msecs_to_jiffies(10000));
+ 
+-	INIT_DELAYED_WORK(&wdev->telemetry_work, wave600_pci_telemetry_work);
+ 	schedule_delayed_work(&wdev->telemetry_work, msecs_to_jiffies(1000));
+ 
+ 	return 0;
+ 
+ err_rf:
++	wave600_pci_quiesce(wdev);
+ 	wave600_dma_stop_netdev(wdev);
+ 	wave600_cfg80211_cleanup(wdev);
+ err_dma:
++	wave600_pci_quiesce(wdev);
+ 	wave600_recovery_sysfs_remove(wdev);
++	wave600_stats_sysfs_remove(wdev);
+ 	wave600_stats_cleanup(wdev);
+ 	wave600_dma_cleanup(wdev);
+ 	wave600_ipc_fw_logger_cleanup(wdev);
+@@ -323,7 +335,7 @@ err_dma:
+ 	wave600_hw_reset(wdev);
+ 	return ret;
+ err_ipc:
+-	wave600_recovery_cleanup(wdev);
++	wave600_pci_quiesce(wdev);
+ 	wave600_ipc_cleanup(wdev);
+ 	wave600_hw_reset(wdev);
+ 	return ret;
+@@ -341,9 +353,7 @@ static void wave600_pci_remove(struct pci_dev *pdev)
+ 		}
+ 		dev_info(&pdev->dev, "removing WAV654 driver\n");
+ 		wave600_recovery_sysfs_remove(wdev);
+-		wave600_recovery_cleanup(wdev);
+-		cancel_delayed_work_sync(&wdev->diag_work);
+-		cancel_delayed_work_sync(&wdev->telemetry_work);
++		wave600_pci_quiesce(wdev);
+ 		wave600_stats_sysfs_remove(wdev);
+ 		wave600_stats_cleanup(wdev);
+ 		wave600_dma_stop_netdev(wdev);

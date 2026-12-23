@@ -18,16 +18,16 @@ if (!wpa_s->wnm_dialog_token) {
 }
 ```
 
-The client does not move and sends no response, so band steering has no effect on clients that use wpa_supplicant. The message is only visible at debug level.
+The client does not move and sends no response. On `1d6524c6`, band steering has no effect on clients that use wpa_supplicant. On master, with the default `aggressiveness` of 3, they are disconnected after `roam_kick_delay` instead of moving. The message is only visible at debug level.
 
 Only band steering is affected: the roaming requests in `policy.c` already use token 1. When the field is absent, hostapd's `bss_transition_request` ubus method also defaults to 1.
 
 ## Affected versions
 
 - Tested: `1d6524c6`, as packaged in OpenWrt 25.12.0.
-- By reading the code: current master (`e6549816`) still passes 0 in both calls in `band_steering.c`.
+- Tested: current master (`e6549816`), which still passes 0 in both calls in `band_steering.c`.
 
-On master, with `aggressiveness >= 2`, `kick_time` is set along with the request. From the code, such a client would be kicked after `roam_kick_delay` without having acted on the request. I have not tested that case.
+On master, with `aggressiveness >= 2` (the default is 3), `kick_time` is set along with the request. In the test the client ignored the request, was disconnected 10 s later (reason 2), and joined the 5 GHz AP 17 s after the request. With token 1 it moved within the same second, without a disconnection. With an `aggressiveness` below 2 there is no kick, so from the code nothing would happen; I have not tested that case.
 
 ## How to reproduce
 
@@ -72,7 +72,7 @@ Use token 1, as the roaming code does. Against master:
  		si->band_steering.below_snr = false;
 ```
 
-I tested the equivalent one-line change on `1d6524c6`, where the token is set in `ubus.c`. With only that change, usteer moves the client from 2.4 to 5 GHz by itself. I have not built or run the patch against master.
+I tested the equivalent one-line change on `1d6524c6`, where the token is set in `ubus.c`. With only that change, usteer moves the client from 2.4 to 5 GHz by itself. The patch above was built and tested on master (`e6549816`) in the same way.
 
 ## Related
 
