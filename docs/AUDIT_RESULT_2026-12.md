@@ -308,7 +308,7 @@ fail without the correction and pass with it. Not done for the older tests of th
 
 ## 8. Decisions for the maintainer
 
-1. **A13:** leave the AX50's Wi-Fi firmware out of the CI images? They would then have no Wi-Fi without the i29's own files, which is already so in practice.
+1. **A13:** leave the AX50's Wi-Fi firmware out of the CI images? They would then have no Wi-Fi without the i29's own files, which is already so in practice. **Answered on 2026-12-23: yes, leave it out** (T127).
 2. **A16:** where the source goes with a release. The usual way: the port's commit, our patches and the build script, in the same place as the `.bin`.
 3. **First 6.12 release:** publish it as a *pre-release*. The update button of `/pro/` on units with 4.9 shows the latest release, whatever it is.
 

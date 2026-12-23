@@ -106,7 +106,7 @@ Requested by the maintainer on 2026-12-17, for the 6.12 image only, in this orde
 ## Waiting for the maintainer
 
 In the single list, [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left), lines marked *maintainer* or *router*. First: the next
-image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
+image and its night (N1), the switch port of `lan0` (N4). **Never install images 8, 9 and 10.** Tenda GPL request: sent, no answer recorded, a fallback only.
 
 ## Decisions in force
 
@@ -114,6 +114,10 @@ image and its night (N1), the switch port of `lan0` (N4), the privacy PRs (N5). 
 - **`main` takes the 6.12 system as a test version, before the release gate (2026-12-22):** PR 102, then PR 2. It is not a release: the first one waits for the gate of the stability roadmap and for the maintainer. The 4.9 system is frozen on `legacy-4.9`. This replaces the decision of 2026-12-21, which kept 4.9 on `main` until the gate.
 - **CI scope (2026-12-21):** plan B (MaxLinear's driver) and K6 (second kernel) are out of the CI; their code stays. The simulated chip runs plan A only.
 - **Installing on the router (2026-12-21):** an agent may run the `sysupgrade` through the guard only with the maintainer present and the serial console on `J1` connected; agents prepare the image, its SHA-256 and the procedure.
+- **Security (2026-12-23):** the seven points of our own code reported in private are corrected in public, for the next image (N6).
+- **Firmware of the AX50 (2026-12-23):** it leaves the CI images (A13). An i29 gets its own Wi-Fi files with `tools/i29_wifi_fw.py`, as before.
+- **No i29 is left in service on 4.9 (2026-12-23):** nothing is corrected on `legacy-4.9`.
+- **Kept for later (2026-12-23):** 2.4 GHz speed, guests of both bands with the refusal of a raw image, more than 32 clients, country and channels, in [this order](PATH_TO_THE_GOAL.md#21-now).
 - **Work order (2026-12-21):** Wi-Fi broadcast and multicast first (T55; done on the router on 2026-12-22), then the other open defects.
 - This i29 stays an access point; router mode is not needed (2026-12-16). LAN/WAN tests of the stability roadmap are therefore an accepted limitation. `dnsmasq`, `iperf3` and encrypted DNS are optional packages.
 - **UART (decided 2026-12-17):** a serial console on `J1`, used since 2026-12-20; no SOIC-8 clip. Path C (`i29_pro.bin`, 4.9) is not flashed. This i29 runs the 6.12 image with the boot guard (installed 2026-12-20 at 9 of 13 conditions, [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md)).
