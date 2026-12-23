@@ -999,3 +999,26 @@ Five more drops of lan0: 15:34:58, 15:45:43, 18:01:21, 19:38:03 and 21:07:52. Th
 3. **Levels 1 and 2 and `rx_spread` brought nothing on the cables** (§34): the gain is in level 3 alone.
 4. **D13, slow Wi-Fi download:** nothing new. These runs were too far away to say anything about it.
 5. Not tried with level 3: a slow client that fills the buffers (`refused` did not move from 8,023), IPv6, VLAN, several SSIDs.
+
+## 37. The phone at 2 m on 5 GHz: `short_path` 3 helps the Wi-Fi (image `5c81b79`, 2026-12-23, 21:35 to 21:40 local)
+
+Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dBm, on battery. **It answers point 1 of §36: the lower upload seen at 5 m does not come back.**
+
+| Run | 3, first | 0, first | 3, second | 0, second |
+|---|---|---|---|---|
+| Download, Mb/s | 154 | 125 | 154 | 119 |
+| Upload, Mb/s | 419 | 341 | 358 | 357 |
+| CPU0 / CPU2 busy, download | 15 / 12 % | 26 / 17 % | 16 / 14 % | 28 / 19 % |
+| CPU0 / CPU2 busy, upload | 43 / 52 % | 78 / 55 % | 39 / 43 % | 79 / 50 % |
+
+- **Download: 154 against 122 on average, 26 % more, the same in both pairs.** Two pairs of runs only.
+- **Upload: 388 against 349 on average.** One run is clearly faster at level 3, the other equal: at least not slower.
+- **At level 3, `refused` rose from 8,023 to 10,304, then to 10,613 during the two uploads.** In the first one, 821 frames were counted `rx_dropped` on `phy1-ap0` and 23 on lan0; none in the second, none at level 0. Not explained. `lent` was back at 0 after each run, `no_buffer` stayed at 0.
+- No Wi-Fi crash, no warning. Level 3 is on again since.
+
+**From the Internet, level 3, a few minutes before** (Google's test, down / up in Mb/s): 167.8 / 216.9, 326.5 / 244.5, 323.0 / 229.6. The evening before, image `6cdeea5`, without `short_path`: 166 to 281 down, 281 to 360 up. The two evenings are not a comparison of the setting: other image, other hour.
+
+**What this leaves:**
+
+1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight.
+2. **What `refused` and the 821 `rx_dropped` cost** during a fast upload at level 3: to read in the code first.
