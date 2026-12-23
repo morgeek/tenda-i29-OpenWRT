@@ -618,6 +618,24 @@ async function main() {
     await o.click('#webto-form button[type=submit]');
     await o.waitForSelector('#login-view:not([hidden])', { timeout: 15000 });
     assert.equal(await o.locator('#login-view a[href^="/cgi-bin/luci"]:visible').count(), 0, '6.12: LuCI link on the login page');
+    // Sign-in: the page says why it is refused, from what the web server and the router answer
+    const refused = async (answers, words) => {
+      await o.evaluate((a) => {
+        window.fetch = (url, opts) => {
+          const q = JSON.parse(opts.body);
+          const r = Object.assign({ jsonrpc: '2.0', id: q.id }, a[q.params[2]] || { result: [0, {}] });
+          return Promise.resolve(new Response(JSON.stringify(r), { status: 200 }));
+        };
+      }, answers);
+      await o.fill('#login-pass', 'some password');
+      await o.click('#login-btn');
+      await o.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
+    };
+    const passes = { login: { result: [0, { ubus_rpc_session: 'a'.repeat(32) }] } };
+    await refused({ login: { result: [6] } }, 'Invalid');
+    await refused({ login: { error: { code: -32004, message: 'Too many failed logins, try again later' } } }, 'Wait one minute');
+    await refused({ ...passes, getTotpStatus: { result: [0, { ok: true, enabled: true, broken: true }] } }, 'rm /etc/i29pro_totp.secret');
+    await refused({ login: { result: [6] } }, 'Invalid');
     await oCtx.close();
 
     assert.deepEqual(consoleErrs, [], `Console errors: ${consoleErrs.join('; ')}`);
