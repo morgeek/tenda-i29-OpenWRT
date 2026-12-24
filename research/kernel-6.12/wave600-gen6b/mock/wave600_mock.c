@@ -584,6 +584,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("SET_TPC_CONFIG on beaconing radio %d (said to crash the LM core of the AX50)", r);
 		fw[r].limits = true;
 		break;
+	case WAVE600_UM_MAN_FAST_DROP_CONFIG_REQ:
+		if (!p[0])
+			ml("FAST_DROP %d %u\n", r, p[1]);
+		break;
 	case WAVE600_UM_MAN_SET_POWER_LIMIT_REQ:
 		ml("POWER_OFFSET %d %u\n", r, p[1]);
 		break;
@@ -638,6 +642,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 				  fw[r].vap[vap].beacon, fw[r].on, fw[r].tuned);
 		if (fw[r].open)
 			violation("SET_BSS %d.%u while the channel process is open", r, vap);
+		if (p[5] > 4)
+			violation("SET_BSS %d.%u with protection mode %u", r, vap, p[5]);
+		if (p[5])
+			ml("PROTECTION %d.%u %u\n", r, vap, p[5]);
 		if (!fw_beaconing(r))
 			fw[r].on_air = fw[r].primary;
 		fw[r].vap[vap].bss = true;

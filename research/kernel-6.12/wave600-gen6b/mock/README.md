@@ -45,6 +45,8 @@ stay must end up on the channel of the networks, and the log of the kernel must 
 **Reports of radars (`0041`):** as the real one, the fake firmware of the i29 starts by keeping its radars to itself. A channel message that looks for radars before `ENABLE_RADAR_INDICATION` is a violation, and the command `radar` then changes nothing (`RADAR 1 heard, and not reported`). `refuse_reports`
 makes it refuse that request: the radar channel must not start. After a crash it has to be asked again, or `hostapd` no longer hears of a radar.
 
+**Protection and fast drop (`0042`, `0043`):** the fake firmware notes both (`PROTECTION`, `FAST_DROP`). A protection above 4, which the real one does not know, is a violation. It sends nothing by radio: what they bring can only be measured on the i29.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake

@@ -1224,6 +1224,34 @@ if GEN6B == "1":
     sh(STOP)
     asked()
 
+    print("=== protection and fast drop (0042, 0043)")
+
+    def both(*settings):
+        """What the firmware hears of the two when the networks of 5 GHz start with these settings."""
+        for name, value in zip(("protection", "fast_drop"), settings):
+            set_param(name, value)
+        done = [sh(command)[0] for command in (START, ap("five2", FIVE2))]
+        said = [line for line in asked() if line.split()[0] in ("PROTECTION", "FAST_DROP")]
+        return done, said
+
+    got = both()
+    check(got == ([0, 0], []), "nothing as long as nobody asks for it", got)
+    sh(f"iw dev five2 ap stop; {STOP}")
+    got = both(2, 0)
+    check(got == ([0, 0], ["FAST_DROP 1 0", "PROTECTION 1.0 2", "PROTECTION 1.1 2"]), "RTS/CTS always, no fast drop: the radio, then each network", got)
+    cmd("crash")
+    wait_said("RECOVERY COMPLETED", 40)
+    lines = [line for line in after_restart(asked()) if line.split()[0] in ("PROTECTION", "FAST_DROP")]
+    check(lines == got[1] and violations() == begun, "after a crash the firmware is told again", lines)
+    sh(f"iw dev five2 ap stop; {STOP}")
+    got = both(9, 1)
+    check(got == ([0, 0], ["FAST_DROP 1 1", "PROTECTION 1.0 4", "PROTECTION 1.1 4"]), "never a mode that the firmware does not know", got)
+    sh(f"iw dev five2 ap stop; {STOP}")
+    got = both(0, -1)
+    check(got == ([0, 0], []) and violations() == begun, "back to the start", got)
+    sh(f"iw dev five2 ap stop; {STOP}")
+    asked()
+
 print("=== radar (0034)")
 RADAR_1, RADAR_2, RADAR_3, RADAR_4, RADAR_5, RADAR_6 = "5260 80 5290", "5500 80 5530", "5580 80 5610", "5700", "5720", "5680"
 
