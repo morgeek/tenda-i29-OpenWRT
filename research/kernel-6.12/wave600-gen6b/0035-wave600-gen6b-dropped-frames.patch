@@ -1,0 +1,132 @@
+wifi: wave600: gen6b: the frames that the firmware did not send, by reason
+
+fw_stats (0029) shows the frames given up after their retries. The firmware also drops frames that never reach the air: too old, over
+the share of the air of their client, thrown away with a queue or a key. It counts them for each client in the same answer, and the
+driver did not show them. After the output queue of the i29 this is the last place where a loss could not be seen, and a slow download
+from the cable to 5 GHz looks like such a loss.
+
+sysfs fw_drops, gen6b only: the frames that each radio took from the host, then one line per client with the frames that waited too long
+and the nine reasons of the firmware. The counters are never reset: compare two readings. No address in it. It shares the answer of
+fw_stats: reading both asks the firmware once.
+
+Source: structure from Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0), offsets computed by a compiler from its headers. The nine
+tables and the frames from the host were compared with the firmware 6.1.1.72 (read); the place of "too_old" comes from the header only.
+Tested on the fake firmware of mock/ (KASAN, lockdep). Built for the i29. Not run on the i29 yet.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index e75b4bd..f9be5db 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -454,6 +454,7 @@ int wave600_gen6b_stats_poll(struct wave600_dev *wdev);
+ void wave600_gen6b_stats_put(struct wave600_dev *wdev);
+ void wave600_gen6b_stats_station(struct wave600_dev *wdev, struct wave600_station *sta);
+ ssize_t wave600_gen6b_stats_show(struct wave600_dev *wdev, char *buf);
++ssize_t wave600_gen6b_drops_show(struct wave600_dev *wdev, char *buf);
+ void wave600_stats_cleanup(struct wave600_dev *wdev);
+ void wave600_stats_update_telemetry(struct wave600_dev *wdev);
+ int wave600_stats_sysfs_create(struct wave600_dev *wdev);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+index 38088b0..a575d92 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+@@ -34,6 +34,7 @@ struct g6b_get_statistics {
+ 
+ /* StatisticsDb_t_wave600b: size and offsets computed by the compiler from the ugw_8.4.2 headers */
+ #define G6B_STATS_SIZE		0x1bf68
++#define G6B_STA_TOO_OLD(sid)	(18564 + (sid) * 8)	/* HostIfCountersPerSta_t, agerPdNoTransmitCountSta */
+ #define G6B_BAA_STA(sid)	(31144 + (sid) * 20)	/* BaaCountersPerSta_t */
+ #define  BAA_FIRST_RETRY	0
+ #define  BAA_MPDU		4
+@@ -51,6 +52,8 @@ struct g6b_get_statistics {
+ #define G6B_LA_PER		63336
+ #define G6B_STA_SUCCESS		81392
+ #define G6B_STA_EXHAUSTED	82416
++#define G6B_STA_DROPS(k)	(86512 + (k) * 1024)	/* PerClientStatistics_t, dropCntReason*: nine u32[sid] */
++#define G6B_FROM_HOST(r)	(98952 + (r) * 4)	/* GeneralStatistics_t, txDataFromHost */
+ #define G6B_DEV_PHY(r)		(99016 + (r) * 28)	/* devicePhyRxStatusDb_t, noise floor of 4 antennas first */
+ #define  DEV_LOAD		16
+ #define  DEV_UTILIZATION	17
+@@ -294,3 +297,47 @@ out:
+ 	wave600_gen6b_stats_put(wdev);
+ 	return n;
+ }
++
++/*
++ * sysfs fw_drops: the frames that the firmware took from the host and did not send, by reason. The
++ * counters are never reset either: compare two readings. No address in it, fw_stats has them beside the sid.
++ */
++ssize_t wave600_gen6b_drops_show(struct wave600_dev *wdev, char *buf)
++{
++	static const char * const reasons[] = { "classifier", "disconnect", "airtime", "flush", "rekey", "set_key",
++						"discard", "disabled", "aggregate" };
++	struct wave600_stats *stats = &wdev->stats;
++	int n = 0, r, i, k, ret;
++
++	ret = g6b_stats_get(wdev);
++	if (ret)
++		return ret;
++
++	for (r = 0; r < 2; r++)
++		n += sysfs_emit_at(buf, n, "radio%d from_host %u\n", r, g6b_u32(stats, G6B_FROM_HOST(r)));
++	n += sysfs_emit_at(buf, n, "# radio.vap sid too_old");
++	for (k = 0; k < ARRAY_SIZE(reasons); k++)
++		n += sysfs_emit_at(buf, n, " %s", reasons[k]);
++	n += sysfs_emit_at(buf, n, "\n");
++	for (r = 0; r < 2; r++) {
++		for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
++			struct wave600_station *sta = &wdev->radios[r].stations[i];
++			struct wave600_vif *vif = READ_ONCE(sta->vif);
++			u16 sid = sta->sid;
++
++			if (!sta->valid || !vif || sid >= WAVE600_GEN6_MAX_SID)
++				continue;
++			if (n > PAGE_SIZE - 160) {
++				n += sysfs_emit_at(buf, n, "# and more stations\n");
++				goto out;
++			}
++			n += sysfs_emit_at(buf, n, "%d.%u %u %u", r, vif->vap_id, sid, g6b_u32(stats, G6B_STA_TOO_OLD(sid)));
++			for (k = 0; k < ARRAY_SIZE(reasons); k++)
++				n += sysfs_emit_at(buf, n, " %u", g6b_sta_u32(stats, G6B_STA_DROPS(k), sid));
++			n += sysfs_emit_at(buf, n, "\n");
++		}
++	}
++out:
++	wave600_gen6b_stats_put(wdev);
++	return n;
++}
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
+index f70a19a..e4a579a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_stats.c
+@@ -1147,6 +1147,14 @@ static ssize_t fw_stats_show(struct device *dev,
+ }
+ static DEVICE_ATTR_RO(fw_stats);
+ 
++static ssize_t fw_drops_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct wave600_dev *wdev = pci_get_drvdata(to_pci_dev(dev));
++
++	return wdev ? wave600_gen6b_drops_show(wdev, buf) : -ENODEV;
++}
++static DEVICE_ATTR_RO(fw_drops);
++
+ /*
+  * Read-only diagnostic dump of the RF TX power state:
+  *  1. the calibration cache (cal_buf) that the firmware filled during
+@@ -1379,6 +1387,8 @@ int wave600_stats_sysfs_create(struct wave600_dev *wdev)
+ 		return PTR_ERR(hwmon);
+ 
+ 	ret = device_create_file(wdev->dev, &dev_attr_fw_stats);
++	if (!ret && wdev->gen6b)
++		ret = device_create_file(wdev->dev, &dev_attr_fw_drops);
+ 	if (ret)
+ 		return ret;
+ 	return device_create_file(wdev->dev, &dev_attr_cal_dump);
+@@ -1387,5 +1397,7 @@ int wave600_stats_sysfs_create(struct wave600_dev *wdev)
+ void wave600_stats_sysfs_remove(struct wave600_dev *wdev)
+ {
+ 	device_remove_file(wdev->dev, &dev_attr_fw_stats);
++	if (wdev->gen6b)
++		device_remove_file(wdev->dev, &dev_attr_fw_drops);
+ 	device_remove_file(wdev->dev, &dev_attr_cal_dump);
+ }

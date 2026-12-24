@@ -28,7 +28,7 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, on 2026-12-23, after 11 h 24 with the faster path for the cables. That path is off since. Cause not proven ([D14](docs/STABILITY_STATUS.md#open-defects), [analysis](docs/NETWORK_STOP_2026-12-23.md)) |
 | LAN0 loses its link for 10 to 14 seconds, several times a day, on the maintainer's i29 | Not the i29: the switch it is cabled to ([D12](docs/STABILITY_STATUS.md#open-defects)) |
 | **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | A patch is on the router since 2026-12-23; the case has not come back to test it (D11) |
-| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once with the installed image, on 2026-12-24, as a device changed band. Cause unknown (D15) |
+| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once with the installed image, on 2026-12-24. The cause was found the same day and is corrected in the code; the correction is not on the router yet ([D15](docs/STABILITY_STATUS.md#open-defects)) |
 | **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
 | Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
 | Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them since image 14; `uci` does not |

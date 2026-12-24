@@ -27,6 +27,15 @@ frames of six, never two in a row, and the driver counts them. The limits are th
 
 **Statistics (`0029`):** a buffer that is too small, or a second request while the firmware holds one, is a violation, with the line of the real assert; so is a request without a network on the air. The answer is written at the offsets of Intel's structure, listed once more in the mock, and everything else is filled with `0xa5`. The scenario reads them by default (nobody asks), with clients, during a scan, with eight programs at once while the band goes down and up, during a crash, and after a request that the firmware never answers (`lose_stats`).
 
+**Channel messages, country and radar (`0032` to `0034`):** the fake firmware follows the channel process of each radio, with the numbers of the asserts of the real one ([rules](../README.md#channel-country-and-radar-the-vendors-order-and-ours)).
+A VAP that comes or goes while the process is open or at work, a second message before the answer to the first, a message without a VAP, without power limits or without the calibration of its channel is a violation; so are a
+scan that does not say that networks are on the air, a detection of radars that is missing, or asked for a scan, and radars looked for with the patterns of another region than that of the channel message. The scenario uses its own
+regulatory database: a radar wait of 3 s, 9 s on channels 136 to 144 in Europe, and 4 dBm on 2.4 GHz in the US. Its settings: `refuse_chan`, `lose_chan` and `lose_power` (the n-th message is refused, or never answered), `late_radar` (a radar just before the
+answer), and the command `radar <radio>`. A channel switch is announced on 2.4 GHz only: on 5 GHz, as on the real driver, a radar makes hostapd stop the network and start it elsewhere.
+
+**Wi-Fi 6 (`0036`):** the fake firmware keeps, for each network, how many kinds of traffic (TIDs) the beacon of `hostapd` lets a client mix in one frame. The command `mix <radio> <sid>` makes that client send as many: with more than one, the firmware stops with the
+assert of the real one, 170/18/4. The scenario starts one `hostapd` for both bands in Wi-Fi 6, which no other part does, and one phone goes from 5 to 2.4 GHz. Without `0036` the beacons say 8 and the firmware stops on each band.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
@@ -46,7 +55,7 @@ docker run --rm -v "$PORT:/port:ro" -v "$PWD:/i29:ro" wave600-mock \
   $F/drivers/net/ethernet/grx500-datapath.c $F/include/linux/grx500-dcdp.h
 ```
 
-Four runs of about two minutes: i29 and AX50 firmware interfaces, each through the switch and through the
+Four runs of five to ten minutes on a PC: i29 and AX50 firmware interfaces, each through the switch and through the
 host rings. Pass `1:1` (gen6b:switch) at the end for one only.
 
 ## KASAN, and a rare crash not explained (2026-12-22)

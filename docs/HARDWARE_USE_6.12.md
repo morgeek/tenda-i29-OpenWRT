@@ -158,8 +158,8 @@ câbles (§30.1, §33.4), ni vers un téléphone en 5 GHz (§36, §37).
 | **`short_path` 3** | **719 à 729** | **885 à 898** | **Coupé.** Le réseau s'est arrêté après 11 h 24 avec lui, cause non prouvée ([analyse](NETWORK_STOP_2026-12-23.md)) |
 | `rx_spread` | 305 à 350 | 297 à 348 | N'apporte rien, reste coupé |
 
-**Vers un téléphone en 5 GHz, à 2 m** (§37) : 154 Mb/s en réception depuis le réseau de la maison avec `short_path` 3, 122 sans. La limite n'est alors plus dans les files ni dans un cœur plein (tâche S-d du
-[plan de travail](AGENT_NEXT.md)).
+**Vers un téléphone en 5 GHz, à 2 m** (§37) : 154 Mb/s en réception depuis le réseau de la maison avec `short_path` 3, 122 sans. La limite n'est alors ni dans les files ni dans un cœur plein. Premier suspect, pas prouvé : une trame sur 200
+perdue dans la puce Wi-Fi ou dans l'air ([causes et relevé d'une minute](WIFI_LOCAL_DOWNLOAD_6.12.md)).
 
 Outils : [`path_load.sh`](../tools/hwtest/path_load.sh) relève la charge pendant un transfert, sans rien changer ; [`rps_try.sh`](../tools/hwtest/rps_try.sh) essaie d'autres masques et remet ceux d'avant.
 

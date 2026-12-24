@@ -22,7 +22,7 @@ session records: [`history/`](history/README.md).
 | [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | The full audit of 2026-12-22: findings A1 to A53, with the state of each one on 2026-12-24 |
 | [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md) | Review of trial image 13: what to read on the i29, the way back to `6cdeea5` |
 | [`I29_TRIALS.md`](I29_TRIALS.md) | **What has never run on the i29**: the commands ready to type, what to expect, in the right order. For the maintainer with a phone, in French: [`FICHE_ESSAIS_I29.md`](FICHE_ESSAIS_I29.md) |
-| [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Task sheets of 2026-12-22, with the state of each; still of use for T82 (country, channel, radar), now T148 |
+| [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Task sheets of 2026-12-22, with the state of each |
 | [`PARALLEL_WORK_2026-12-22.md`](PARALLEL_WORK_2026-12-22.md), [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | History: the branches merged and deleted, never to be pushed again; the first trial image, dropped |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | The rules of engagement of the agents, and the older tasks |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
@@ -72,12 +72,12 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
-| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding, tests, the cause and the fix |
+| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59 and T80; D15, T165): decoding, causes, fixes, simulation |
 | [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Reviews of patches `0019` and `0020` (hidden master VAP): **`0019` must never be installed without `0020`**; the firmware's rules to add, start, stop and remove a VAP |
 | [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0031`, where each is proven, open defects, known limits |
 | [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
-| [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow download from the cable to a 5 GHz client: what the code says, the readings that settle it |
+| [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow download from the cable to a 5 GHz client: the causes in order, and the minute that settles it |
 | [`STEERING_6.12.md`](STEERING_6.12.md) | Band steering: `usteer` |
 | [`PACKET_STEERING_6.12.md`](PACKET_STEERING_6.12.md) | Wired traffic shared between the CPUs: the masks, and the checks left |
 | [`SIMILAR_PROJECTS.md`](SIMILAR_PROJECTS.md) | Our defects compared with other GRX350/WAV600 projects; upstream fixes to consider |

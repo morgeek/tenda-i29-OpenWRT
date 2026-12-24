@@ -1,0 +1,513 @@
+wifi: wave600: a new country for the networks on the air
+
+cfg80211 tells the driver each new country, once per wiphy and without its mutex. The driver answered with messages at once:
+- the power limits, which the firmware of the i29 (gen6b, 6.1.1.72, read) only keeps for the next channel message: the networks on the
+  air stayed with the limits and the regulation code of before. On an AX50 this message, while networks are on the air, is said to
+  crash the LM core;
+- the region, which says what radars look like. Each radio has its own processor, and only the one of 2.4 GHz was told: the 5 GHz radio
+  looked for the radars of the FCC, in Europe too.
+
+Now the country is only kept, and a work of the wiphy compares. If the regulation code or the limits of the channel are others, the
+networks on the air get one channel message of type NORMAL on the channel where they are, as with the vendor driver. A scan goes on, its
+end brings the new limits. The AX50 gets them with the next start or scan.
+The region goes to each radio before its first channel message, when it changes and after a restart of the firmware.
+
+No limit is above the one that cfg80211 has for the channel, all its 20 MHz parts looked at. Until now this was only the factory
+table, and where it has no line for a country (France, on the i29) 20 dBm on 2.4 GHz and 23 dBm on every channel of 5 GHz. That is too
+much on some of them: 20 dBm on channels 52 to 64, 14 dBm above 5725 MHz. On an AX50 whose table allows more than the 20 and 23 dBm
+that this driver announces to cfg80211, these are now the limit.
+
+The country of the start ("PL") is set before the wiphys are registered: afterwards it replaced the one that cfg80211 had just told,
+when the module was loaded a second time. The read of the power offset at each new country goes, only the log used it.
+
+Sources: firmware 6.1.1.72 of the i29 (read, nothing copied); Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): core_config.c.
+Proof: fake firmware (mock/scenario.py) and simulated chip (iwlwav/vm); each check fails on a driver broken on purpose.
+Not on the i29, nor on an AX50.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 24df57b..0ae6674 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -210,6 +210,11 @@ struct wave600_radio {
+ 	u32 ap_freq;
+ 	struct wave600_tuning tuned;	/* the last channel message */
+ 	bool chan_open;		/* it was a scan: see wave600_chan_close() */
++	/* What it said of the country, for wave600_country_work() */
++	struct wiphy_work country_work;
++	u8 fw_regd_code;
++	u16 fw_power[WAVE600_POWER_LIMITS];
++	s8 fw_region;		/* the last one told to the radio, -1: none since the firmware started */
+ 	int tx_power_dbm;
+ 	u64 mgmt_tx_cookie;
+ 
+@@ -304,10 +309,9 @@ struct wave600_dev {
+ 	/* FW statistics (vendor HW_MHI_STATISTIC init step) */
+ 	struct wave600_stats stats;
+ 
+-	/* Regulatory domain configured from userspace via cfg80211 */
++	/* Of cfg80211. The radios learn it with their next channel message */
+ 	char country[3];
+ 	u8 regd_code;
+-	u8 reg_domain_region;
+ 
+ 	/* Delayed second FW state snapshot (diagnostic, 10 s after probe) */
+ 	struct delayed_work diag_work;
+@@ -399,9 +403,6 @@ static inline void wave600_chi_read(struct wave600_dev *wdev, void __iomem *shra
+ 	out->card_cfg_ext.data.platform_type = g.card_cfg_ext.data.platform_type;
+ }
+ 
+-int wave600_set_country(struct wave600_dev *wdev, const char *alpha2);
+-int wave600_send_reg_domain_config(struct wave600_dev *wdev, u8 region);
+-
+ static inline struct wave600_radio *wave600_wiphy_to_radio(struct wiphy *wiphy)
+ {
+ 	return *(struct wave600_radio **)wiphy_priv(wiphy);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h
+index e91c210..08c6b5d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cal.h
+@@ -120,6 +120,8 @@ void wave600_psdb_cleanup(struct wave600_dev *wdev);
+  * antenna factor applied, MU/BF falling back to OFDM when unset.
+  * pw[0] = 11B, pw[1..4] = OFDM 20/40/80/160, pw[5..8] = MU, pw[9..12] = BF.
+  */
++/* 11b, then 20 to 160 MHz: for one client, for several at once, with beamforming */
++#define WAVE600_POWER_LIMITS	13
+ int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num,
+ 			     u16 pw[13]);
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 3b7daee..b38cd7c 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -40,17 +40,10 @@
+ static void wave600_reg_notifier(struct wiphy *wiphy, struct regulatory_request *request)
+ {
+ 	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
+-	struct wave600_dev *wdev = radio->wdev;
+-	char alpha2[3];
+-
+-	alpha2[0] = request->alpha2[0];
+-	alpha2[1] = request->alpha2[1];
+-	alpha2[2] = '\0';
+ 
+-	dev_info(wdev->dev, "Radio %u reg_notifier: userspace requested country '%s' (initiator=%d)\n",
+-		 radio->radio_idx, alpha2, request->initiator);
+-
+-	wave600_set_country(wdev, alpha2);
++	wave600_set_country(radio->wdev, request->alpha2);
++	/* RTNL is held here, not the mutex of the wiphy: nothing is sent from here */
++	wiphy_work_queue(wiphy, &radio->country_work);
+ }
+ 
+ 
+@@ -1516,6 +1509,8 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 	radio->antenna_mask = (radio_idx == 0) ? 0x05 : 0x0A;
+ 	INIT_DELAYED_WORK(&radio->cac_work, wave600_cac_work);
+ 	wiphy_delayed_work_init(&radio->scan_work, wave600_scan_work);
++	wiphy_work_init(&radio->country_work, wave600_country_work);
++	radio->fw_region = -1;
+ 
+ 	wiphy = wiphy_new(&wave600_cfg80211_ops, sizeof(struct wave600_radio *));
+ 	if (!wiphy)
+@@ -1735,6 +1730,9 @@ int wave600_cfg80211_init(struct wave600_dev *wdev)
+ {
+ 	int ret;
+ 
++	/* Until cfg80211 has one, which it may tell as soon as a wiphy is registered: ETSI (the AX50 of the EU) */
++	wave600_set_country(wdev, "PL");
++
+ 	ret = wave600_radio_init(wdev, 0);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "failed to initialize Radio 0 (2.4 GHz): %d\n", ret);
+@@ -1749,10 +1747,6 @@ int wave600_cfg80211_init(struct wave600_dev *wdev)
+ 	}
+ 
+ 	dev_info(wdev->dev, "DBDC Wi-Fi ready: wlan0 (2.4 GHz) and wlan1 (5 GHz) registered\n");
+-
+-	/* Initial default country: PL / ETSI (AX50 EU retail hardware) */
+-	wave600_set_country(wdev, "PL");
+-
+ 	return 0;
+ }
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 9bd875e..9913fc4 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -219,6 +219,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 		int s;
+ 
+ 		r->chan_open = false;	/* gone with the firmware: nothing to close */
++		r->fw_region = -1;
+ 		if (locked[i])
+ 			wave600_cfg80211_abort_scan(r);
+ 		r->radio_enabled = false;
+@@ -329,9 +330,6 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 	if (wdev->cal_buf && wdev->cal_buf_size)
+ 		memset(wdev->cal_buf, 0, wdev->cal_buf_size);
+ 
+-	if (wdev->reg_domain_region)
+-		wave600_send_reg_domain_config(wdev, wdev->reg_domain_region);
+-
+ 	ret = wave600_cal_init(wdev);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "recovery: RF calibration re-init failed: %d\n", ret);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 704ea6b..99b7cce 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -507,8 +507,13 @@ static u8 wave600_regd_code_to_region(u8 regd_code)
+ 	}
+ }
+ 
+-int wave600_send_reg_domain_config(struct wave600_dev *wdev, u8 region)
++/*
++ * The region gives the radar patterns to look for. Each radio has its own processor, which starts with
++ * those of the FCC and hears only the messages of its radio.
++ */
++static int wave600_send_reg_domain_config(struct wave600_radio *radio, u8 region)
+ {
++	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_reg_domain_config p;
+ 	int ret;
+ 
+@@ -516,17 +521,20 @@ int wave600_send_reg_domain_config(struct wave600_dev *wdev, u8 region)
+ 	p.reg_domain_config = region;
+ 	p.get_set_operation = 0; /* SET */
+ 
+-	ret = wave600_ipc_cmd(wdev,
+-			      WAVE600_UM_MAN_SET_REG_DOMAIN_CONFIG_REQ,
+-			      WAVE600_MC_MAN_SET_REG_DOMAIN_CONFIG_CFM,
+-			      &p, sizeof(p), NULL, 0, 5000);
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_SET_REG_DOMAIN_CONFIG_REQ,
++				    WAVE600_MC_MAN_SET_REG_DOMAIN_CONFIG_CFM,
++				    &p, sizeof(p), NULL, 0, 5000,
++				    WAVE600_RADIO_VAP);
+ 	if (ret) {
+-		dev_warn(wdev->dev, "SET_REG_DOMAIN_CONFIG (region=%u) failed: %d\n", region, ret);
++		dev_warn(wdev->dev, "Radio %u SET_REG_DOMAIN_CONFIG (region=%u) failed: %d\n",
++			 radio->radio_idx, region, ret);
+ 		return ret;
+ 	}
+ 
+-	dev_info(wdev->dev, "SET_REG_DOMAIN_CONFIG confirmed: region=%u (%s)\n",
+-		 region, (region == WAVE600_REG_DOMAIN_ETSI) ? "ETSI" :
++	radio->fw_region = region;
++	dev_info(wdev->dev, "Radio %u SET_REG_DOMAIN_CONFIG confirmed: region=%u (%s)\n",
++		 radio->radio_idx, region, (region == WAVE600_REG_DOMAIN_ETSI) ? "ETSI" :
+ 			 (region == WAVE600_REG_DOMAIN_FCC) ? "FCC" :
+ 			 (region == WAVE600_REG_DOMAIN_JAPAN) ? "JAPAN" :
+ 			 (region == WAVE600_REG_DOMAIN_CHINA) ? "CHINA" :
+@@ -534,67 +542,15 @@ int wave600_send_reg_domain_config(struct wave600_dev *wdev, u8 region)
+ 	return 0;
+ }
+ 
+-/*
+- * Vendor _mtlk_core_cfg_init_pw_lim_offset (core.c:3391): on master VAP init
+- * the host reads the FW powerLimitOffset via UM_MAN_SET_POWER_LIMIT_REQ
+- * (0x045F) with API_GET_OPERATION. A non-zero offset shifts the whole TX
+- * power table down; log it so a silent clamp is visible.
+- */
+-static int wave600_get_power_limit_offset(struct wave600_dev *wdev)
+-{
+-	struct wave600_umi_tx_power_limit req, cfm;
+-	int ret;
+-
+-	memset(&req, 0, sizeof(req));
+-	req.get_set_operation = W600_API_GET_OPERATION;
+-
+-	ret = wave600_ipc_cmd(wdev, WAVE600_UM_MAN_SET_POWER_LIMIT_REQ,
+-			      WAVE600_MC_MAN_SET_POWER_LIMIT_CFM,
+-			      &req, sizeof(req), &cfm, sizeof(cfm), 5000);
+-	if (ret) {
+-		dev_warn(wdev->dev, "GET_POWER_LIMIT (0x045F) failed: %d\n", ret);
+-		return ret;
+-	}
+-
+-	dev_info(wdev->dev, "FW powerLimitOffset (0x045F GET) = %u (0x%02x)%s\n",
+-		 cfm.power_limit_offset, cfm.power_limit_offset,
+-		 cfm.power_limit_offset ? "  <-- NON-ZERO: TX power table shifted down!" : "");
+-	return 0;
+-}
+-
+-int wave600_set_country(struct wave600_dev *wdev, const char *alpha2)
++/* Kept for the next channel message of each radio, see wave600_tune() */
++void wave600_set_country(struct wave600_dev *wdev, const char *alpha2)
+ {
+-	u8 regd_code, region;
+-	int r;
+-
+-	if (!alpha2 || !alpha2[0])
+-		return -EINVAL;
+-
+ 	wdev->country[0] = alpha2[0];
+ 	wdev->country[1] = alpha2[1];
+ 	wdev->country[2] = '\0';
++	WRITE_ONCE(wdev->regd_code, wave600_country_to_regd_code(wdev->country));
+ 
+-	regd_code = wave600_country_to_regd_code(wdev->country);
+-	region = wave600_regd_code_to_region(regd_code);
+-
+-	wdev->regd_code = regd_code;
+-	wdev->reg_domain_region = region;
+-
+-	dev_info(wdev->dev, "userspace regulatory domain: country '%s' -> regd_code 0x%02x, region %u\n",
+-		 wdev->country, regd_code, region);
+-
+-	wave600_get_power_limit_offset(wdev);
+-
+-	wave600_send_reg_domain_config(wdev, region);
+-
+-	/* If any AP is running, refresh TPC with the new country limits */
+-	for (r = 0; r < 2; r++) {
+-		struct wave600_radio *radio = &wdev->radios[r];
+-		if (wave600_radio_ap_running(radio))
+-			wave600_send_tpc_config(radio, radio->ap.chan, (r == 1));
+-	}
+-
+-	return 0;
++	dev_info(wdev->dev, "country '%s': regulation code 0x%02x\n", wdev->country, wdev->regd_code);
+ }
+ 
+ /*
+@@ -812,7 +768,7 @@ int wave600_send_power_limit_offset_radio(struct wave600_radio *radio,
+ 
+ /* Only for wave600_tune() */
+ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave600_tuning *to,
+-				 u8 switch_type, u16 chan_switch_time)
++				 u8 regd_code, u8 switch_type, u16 chan_switch_time)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_set_chan p;
+@@ -833,11 +789,7 @@ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave6
+ 	 */
+ 	p.bg_scan = wdev->gen6b && switch_type == W600_SWITCH_TYPE_SCAN && wave600_radio_ap_running(radio);
+ 
+-	/*
+-	 * Regulatory domain: dynamic from userspace (OpenWrt / hostapd / cfg80211).
+-	 * Falls back to 0x30 (ETSI / Poland) if userspace has not set country yet.
+-	 */
+-	p.regulation_type = wdev->regd_code ? wdev->regd_code : WAVE600_REGD_CODE_ETSI;
++	p.regulation_type = regd_code;
+ 
+ 	/*
+ 	 * isContinuousInterfererDetectionNeeded: vendor scan_support.h
+@@ -1385,23 +1337,28 @@ static int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, boo
+ 	return 0;
+ }
+ 
+-int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g)
++/* One of the 20 MHz channels of a block, as cfg80211 knows it with the rules of the country */
++static struct ieee80211_channel *wave600_subchan(struct wave600_radio *radio, const struct wave600_tuning *to, int i)
+ {
+-	struct wave600_dev *wdev = radio->wdev;
+-	struct wave600_umi_tpc_config p;
+-	u16 pw[13] = { 0 };
++	enum nl80211_band band = radio->radio_idx == 1 ? NL80211_BAND_5GHZ : NL80211_BAND_2GHZ;
++
++	return ieee80211_get_channel(radio->wiphy, ieee80211_channel_to_frequency(to->low_chan + 4 * i, band));
++}
++
++/*
++ * The power limits of a channel, in 1/8 dBm: those of the factory table for the country, but never more
++ * than cfg80211 allows on any part of the channel, nor than the user has asked for.
++ */
++static void wave600_power_limits(struct wave600_radio *radio, const struct wave600_tuning *to,
++				 u8 regd_code, u16 pw[WAVE600_POWER_LIMITS])
++{
++	int dbm = radio->tx_power_dbm > 0 ? radio->tx_power_dbm : S8_MAX;
++	bool is_5g = radio->radio_idx == 1;
+ 	u16 target_pw;
+-	u8 regd = wdev->regd_code ? wdev->regd_code : WAVE600_REGD_CODE_ETSI;
+ 	int ret, i;
+ 
+-	memset(&p, 0, sizeof(p));
+-	p.cal_type = W600_TPC_CAL_TYPE_LOGARITHMIC; /* 1 */
+-	p.tpc_loop_type = 0; /* 0 = closed loop (TPC_CLOSED_LOOP, vendor Gen6 default in radio_pdb_def.h:219) */
+-	p.fixed_gain = W600_TPC_NO_FIXED_GAIN; /* 0xFF */
+-	p.get_set_operation = 0; /* API_SET_OPERATION */
+-
+-	/* Regulatory domain power limits from PSDB / PSD.bin for active country */
+-	ret = wave600_psdb_regd_limits(wdev, regd, chan, pw);
++	memset(pw, 0, WAVE600_POWER_LIMITS * sizeof(*pw));
++	ret = wave600_psdb_regd_limits(radio->wdev, regd_code, to->chan, pw);
+ 	if (ret || !pw[1]) {
+ 		/* Fallback: 20 dBm (160 in 1/8 dBm) for 2.4GHz, 23 dBm (184 in 1/8 dBm) for 5GHz */
+ 		u16 def_pw = is_5g ? (23 * 8) : (20 * 8);
+@@ -1427,17 +1384,29 @@ int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g)
+ 			pw[0] = 0;
+ 	}
+ 
+-	/* If a specific tx power was requested by the user, clamp target limits */
+-	if (radio->tx_power_dbm > 0) {
+-		target_pw = (u16)(radio->tx_power_dbm * 8);
+-		for (i = 1; i < 13; i++) {
+-			if (pw[i] == 0 || pw[i] > target_pw)
+-				pw[i] = target_pw;
+-		}
+-		if (!is_5g && (pw[0] == 0 || pw[0] > target_pw))
+-			pw[0] = target_pw;
++	for (i = 0; i < 1 << to->width; i++) {
++		struct ieee80211_channel *chan = wave600_subchan(radio, to, i);
++
++		if (chan)
++			dbm = min(dbm, chan->max_power);
+ 	}
++	target_pw = dbm * 8;
++	for (i = is_5g ? 1 : 0; i < WAVE600_POWER_LIMITS; i++)
++		if (!pw[i] || pw[i] > target_pw)
++			pw[i] = target_pw;
++}
+ 
++static int wave600_send_tpc_config(struct wave600_radio *radio, u8 regd_code, const u16 pw[WAVE600_POWER_LIMITS])
++{
++	struct wave600_dev *wdev = radio->wdev;
++	struct wave600_umi_tpc_config p;
++	int ret, i;
++
++	memset(&p, 0, sizeof(p));
++	p.cal_type = W600_TPC_CAL_TYPE_LOGARITHMIC; /* 1 */
++	p.tpc_loop_type = 0; /* 0 = closed loop (TPC_CLOSED_LOOP, vendor Gen6 default in radio_pdb_def.h:219) */
++	p.fixed_gain = W600_TPC_NO_FIXED_GAIN; /* 0xFF */
++	p.get_set_operation = 0; /* API_SET_OPERATION */
+ 	p.power_limit_11b = cpu_to_le16(pw[0]);
+ 	for (i = 0; i < 4; i++) {
+ 		p.regulation_limit[i] = cpu_to_le16(pw[1 + i]);
+@@ -1455,10 +1424,9 @@ int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g)
+ 		return ret;
+ 	}
+ 
+-	dev_info(wdev->dev, "Radio %u TPC configured v3-regd-%s (code 0x%02x, loop closed): 11b=%u, OFDM 20/40/80/160=[%u %u %u %u] (1/8 dBm, tx_pwr=%d dBm)\n",
+-		 radio->radio_idx, wdev->country[0] ? wdev->country : "PL", regd,
+-		 pw[0], pw[1], pw[2], pw[3], pw[4],
+-		 radio->tx_power_dbm ? radio->tx_power_dbm : (is_5g ? 23 : 20));
++	dev_info(wdev->dev, "Radio %u TPC configured v3-regd-%s (code 0x%02x, loop closed): 11b=%u, OFDM 20/40/80/160=[%u %u %u %u] (1/8 dBm)\n",
++		 radio->radio_idx, wdev->country, regd_code,
++		 pw[0], pw[1], pw[2], pw[3], pw[4]);
+ 	return 0;
+ }
+ 
+@@ -1467,26 +1435,36 @@ int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g)
+  * core_cfg_set_chan()): power limits and calibration of the channel, which the firmware keeps for
+  * the message that follows, then the message. One at a time, hence the mutex: a second one before
+  * the answer to the first is APP_FATAL 825/0/10 of the gen6b firmware.
++ * The region goes with it, when the radio does not have it yet: no other moment to get it wrong.
+  */
+ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 		 u8 switch_type, u16 switch_time)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+-	bool is_5g = radio->radio_idx == 1;
++	u8 regd_code = READ_ONCE(wdev->regd_code);
++	u8 region = wave600_regd_code_to_region(regd_code);
++	u16 power[WAVE600_POWER_LIMITS];
+ 	int ret;
+ 
+ 	lockdep_assert_wiphy(radio->wiphy);
+ 
++	if (radio->fw_region != region) {
++		ret = wave600_send_reg_domain_config(radio, region);
++		if (ret)
++			return ret;
++	}
++
++	wave600_power_limits(radio, to, regd_code, power);
+ 	/* SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core */
+ 	if (wdev->gen6b || switch_type != W600_SWITCH_TYPE_CSA) {
+-		ret = wave600_send_tpc_config(radio, to->chan, is_5g);
++		ret = wave600_send_tpc_config(radio, regd_code, power);
+ 		if (!ret)
+-			ret = wave600_send_tpc_ant_params(radio, to->chan, is_5g);
++			ret = wave600_send_tpc_ant_params(radio, to->chan, radio->radio_idx == 1);
+ 		if (ret)
+ 			return ret;
+ 	}
+ 
+-	ret = wave600_send_set_chan(radio, to, switch_type, switch_time);
++	ret = wave600_send_set_chan(radio, to, regd_code, switch_type, switch_time);
+ 	if (ret == -ETIMEDOUT)
+ 		wave600_recovery_trigger(wdev, "no answer to a channel message");
+ 	if (ret)
+@@ -1494,9 +1472,23 @@ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 
+ 	radio->tuned = *to;
+ 	radio->chan_open = switch_type == W600_SWITCH_TYPE_SCAN;
++	radio->fw_regd_code = regd_code;
++	memcpy(radio->fw_power, power, sizeof(power));
+ 	return 0;
+ }
+ 
++/* Back to the channel of its networks: on another one, or with the limits of another country, they must not stay */
++static int wave600_tune_home(struct wave600_radio *radio)
++{
++	int ret = wave600_tune(radio, wave600_radio_ap_running(radio) ? &radio->ap : &radio->tuned,
++			       W600_SWITCH_TYPE_NORMAL, 0);
++
++	/* A restart may be on its way already */
++	if (ret && radio->wdev->state == W600_STATE_RUNNING)
++		wave600_recovery_trigger(radio->wdev, "the radio does not go back to its channel");
++	return ret;
++}
++
+ /*
+  * After a message of type SCAN, for a scan or a CAC, the channel process of the gen6b firmware stays
+  * open until one of type NORMAL. A VAP added or removed meanwhile is APP_FATAL 2072/0/10 or
+@@ -1504,17 +1496,25 @@ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+  */
+ int wave600_chan_close(struct wave600_radio *radio)
+ {
+-	int ret;
++	return radio->chan_open ? wave600_tune_home(radio) : 0;
++}
+ 
+-	if (!radio->chan_open)
+-		return 0;
++/*
++ * cfg80211 has new rules. The firmware takes the power limits and the regulation code with a channel
++ * message only: the networks on the air need one more, on the same channel. Everything else has one
++ * to come: a radio that is off, a scan, a CAC. So has the AX50, but later: see SET_TPC_CONFIG above.
++ */
++void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work)
++{
++	struct wave600_radio *radio = container_of(work, struct wave600_radio, country_work);
++	u8 regd_code = READ_ONCE(radio->wdev->regd_code);
++	u16 power[WAVE600_POWER_LIMITS];
+ 
+-	ret = wave600_tune(radio, wave600_radio_ap_running(radio) ? &radio->ap : &radio->tuned,
+-			   W600_SWITCH_TYPE_NORMAL, 0);
+-	/* Its networks would stay on another channel, or the next VAP stop the firmware. A restart may be on its way already */
+-	if (ret && radio->wdev->state == W600_STATE_RUNNING)
+-		wave600_recovery_trigger(radio->wdev, "the radio does not come back from a scan");
+-	return ret;
++	if (!radio->wdev->gen6b || !wave600_radio_ap_running(radio) || radio->chan_open)
++		return;
++	wave600_power_limits(radio, &radio->ap, regd_code, power);
++	if (regd_code != radio->fw_regd_code || memcmp(power, radio->fw_power, sizeof(power)))
++		wave600_tune_home(radio);
+ }
+ 
+ /* Vendor _mtlk_mbss_send_preactivate_req (core.c): issued prior to the
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 3fc30a2..f942b34 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -71,8 +71,8 @@ struct wave600_vif;
+ extern const u8 wave600_rates_2g[8];
+ extern const u8 wave600_rates_5g[8];
+ 
+-int wave600_send_reg_domain_config(struct wave600_dev *wdev, u8 region);
+-int wave600_set_country(struct wave600_dev *wdev, const char *alpha2);
++void wave600_set_country(struct wave600_dev *wdev, const char *alpha2);
++void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work);
+ 
+ int wave600_send_cca_threshold(struct wave600_radio *radio);
+ int wave600_send_bf_mode(struct wave600_radio *radio, u8 bf_mode);
+@@ -100,7 +100,6 @@ void wave600_diag_mib_readback(struct wave600_vif *vif, u16 object_id,
+ 			       const void *written, size_t written_len,
+ 			       const char *what);
+ int wave600_send_enable_radio(struct wave600_radio *radio, u32 on);
+-int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g);
+ int wave600_send_pre_activate(struct wave600_radio *radio);
+ int wave600_send_set_wmm_params(struct wave600_vif *vif);
+ int wave600_send_beacon(struct wave600_vif *vif,

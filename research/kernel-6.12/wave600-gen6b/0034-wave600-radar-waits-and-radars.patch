@@ -1,0 +1,594 @@
+wifi: wave600: radar waits and radars as cfg80211 expects
+
+On a radar channel the radio has to listen before it sends (CAC), and to leave when it hears a radar. The driver had both, with holes:
+- a radar during the wait was told as "CAC aborted" only. hostapd does nothing then: the network never came;
+- a restart of the firmware during the wait: the time went on, and "CAC finished" came although nobody had listened. After the wait
+  the networks came back on their channel everywhere, also where the rules ask for a new wait;
+- a second network could start during the wait of the first one, before its end;
+- the detection was asked for on every channel of a scan, and a radar heard there was reported for the channel of the networks.
+
+- A radar is taken from the tasklet to a work of the wiphy, and counts for the channel where the radio was when it heard it: also when
+  it comes just before the answer to a channel message, or before the end of the wait. During a wait hostapd gets "CAC aborted", then
+  the radar.
+- The wait starts again, for its whole time, after a restart of the firmware, after a VAP that came or went meanwhile, and with a new
+  country (the longer of the two times). During a wait no other network, no scan and no second wait starts.
+- The detection is asked for where the rules of cfg80211 want it, on all parts of the channel, for a wait and for the networks. Not for
+  a scan.
+- In Europe a channel that has been listened to stays available (regulatory_pre_cac_allowed()): a scan may leave it for a moment, and
+  networks come back there after a restart. Elsewhere they are bound to it: no scan, as in mac80211, and after a restart of the firmware
+  they do not come back. hostapd is told of a radar, the only message that makes it choose a channel again.
+- A CAC that hostapd or cfg80211 ends leaves nothing behind (cac_started), as in mac80211.
+
+No legal limit is bypassed: whenever the radio may have stopped to listen, the wait starts again from zero.
+
+Sources: Linux 6.12 (net/wireless, net/mac80211); Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): core.c, scan_support.c.
+Proof: fake firmware (mock/scenario.py) with radars at each of these moments, also with hostapd; each check fails on a driver broken on
+purpose. No real radar was ever heard with this driver. Not on the i29, nor on an AX50. Audit of December 2026, A26 and A27.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 0ae6674..e49dfa8 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -229,12 +229,14 @@ struct wave600_radio {
+ 	u8 heard_next;
+ 	u16 num_stations;
+ 
+-	/* DFS / CAC tracking */
++	/* DFS / CAC tracking, under the wiphy mutex */
+ 	bool cac_in_progress;
+ 	struct wave600_vif *cac_vif;
+ 	struct cfg80211_chan_def cac_chandef;
+ 	u32 cac_time_ms;
+-	struct delayed_work cac_work;
++	struct wiphy_delayed_work cac_work;
++	struct wiphy_work radar_work;
++	bool radar_heard;	/* set by the tasklet */
+ 
+ 	/* Active/passive scan tracking, under the wiphy mutex */
+ 	struct cfg80211_scan_request *scan_req;
+@@ -438,6 +440,9 @@ void wave600_cfg80211_cleanup(struct wave600_dev *wdev);
+ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first);
+ void wave600_cfg80211_abort_scan(struct wave600_radio *radio);
+ int wave600_radio_settle(struct wave600_radio *radio);
++void wave600_cfg80211_restore_dfs(struct wave600_radio *radio);
++void wave600_cfg80211_radar(struct wave600_radio *radio);
++void wave600_cfg80211_radar_report(struct wave600_radio *radio);
+ void wave600_diag_handlers_probe(struct wave600_dev *wdev);
+ int wave600_stats_init(struct wave600_dev *wdev);
+ int wave600_gen6b_stats_init(struct wave600_dev *wdev);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index b38cd7c..d7f5f58 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -196,8 +196,8 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	}
+ 
+ 	is_5g = (radio->radio_idx == 1);
+-	/* One channel per radio (also enforced by the interface combinations) */
+-	if (!first && !cfg80211_chandef_identical(&settings->chandef, &radio->chandef))
++	/* One channel per radio (also enforced by the interface combinations), and no CAC cut short */
++	if (radio->cac_in_progress || (!first && !cfg80211_chandef_identical(&settings->chandef, &radio->chandef)))
+ 		return -EBUSY;
+ 
+ 	/* Ends on the channel of the networks on the air, if any */
+@@ -362,17 +362,6 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ 	return 0;
+ }
+ 
+-static void wave600_cac_cancel(struct wave600_radio *radio)
+-{
+-	cancel_delayed_work_sync(&radio->cac_work);
+-	if (!radio->cac_in_progress)
+-		return;
+-	radio->cac_in_progress = false;
+-	if (radio->cac_vif && radio->cac_vif->ndev)
+-		cfg80211_cac_event(radio->cac_vif->ndev, &radio->cac_chandef,
+-				   NL80211_RADAR_CAC_ABORTED, GFP_KERNEL, 0);
+-}
+-
+ static int wave600_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *ndev,
+ 				    unsigned int link_id)
+ {
+@@ -385,10 +374,6 @@ static int wave600_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *ndev
+ 		if (&radio->vifs[i] != vif && radio->vifs[i].ap_started)
+ 			others = true;
+ 
+-	/* A CAC of another interface goes on as long as an AP keeps the radio busy */
+-	if (radio->cac_in_progress && (!others || radio->cac_vif == vif))
+-		wave600_cac_cancel(radio);
+-
+ 	if (!vif->ap_started && !vif->vap_added)
+ 		return 0;
+ 
+@@ -406,11 +391,15 @@ static int wave600_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device
+ 					  struct cfg80211_ap_update *params)
+ {
+ 	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
++	struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
+ 
+ 	if (radio->wdev->state != W600_STATE_RUNNING || atomic_read(&radio->wdev->in_recovery))
+ 		return -EBUSY;
++	/* Not in the firmware any more: see wave600_cfg80211_restore_dfs() */
++	if (!vif->ap_started)
++		return -ENOLINK;
+ 
+-	return wave600_send_beacon(wave600_ndev_to_vif(ndev), &params->beacon);
++	return wave600_send_beacon(vif, &params->beacon);
+ }
+ 
+ static int wave600_cfg80211_channel_switch(struct wiphy *wiphy,
+@@ -460,12 +449,12 @@ static int wave600_cfg80211_channel_switch(struct wiphy *wiphy,
+ 	return 0;
+ }
+ 
+-static void wave600_cac_work(struct work_struct *work)
++static void wave600_cac_work(struct wiphy *wiphy, struct wiphy_work *work)
+ {
+-	struct wave600_radio *radio = container_of(to_delayed_work(work),
+-						   struct wave600_radio,
+-						   cac_work);
++	struct wave600_radio *radio = container_of(work, struct wave600_radio, cac_work.work);
+ 
++	/* A radar at the last moment counts */
++	wave600_cfg80211_radar_report(radio);
+ 	if (!radio->cac_in_progress)
+ 		return;
+ 
+@@ -473,10 +462,44 @@ static void wave600_cac_work(struct work_struct *work)
+ 	dev_info(radio->wdev->dev, "Radio %u CAC finished successfully on ch %u (width %u). Notifying hostapd...\n",
+ 		 radio->radio_idx, radio->cac_chandef.chan->hw_value,
+ 		 radio->cac_chandef.width);
++	cfg80211_cac_event(radio->cac_vif->ndev, &radio->cac_chandef, NL80211_RADAR_CAC_FINISHED, GFP_KERNEL, 0);
++}
++
++/* The CAC cannot end well: hostapd has to choose another channel. It does so on the second message only */
++static void wave600_cac_failed(struct wave600_radio *radio)
++{
++	wiphy_delayed_work_cancel(radio->wiphy, &radio->cac_work);
++	radio->cac_in_progress = false;
++	cfg80211_cac_event(radio->cac_vif->ndev, &radio->cac_chandef, NL80211_RADAR_CAC_ABORTED, GFP_KERNEL, 0);
++	cfg80211_radar_event(radio->wiphy, &radio->cac_chandef, GFP_KERNEL);
++}
++
++/* From the tasklet: the firmware has heard a radar. It says it once, until the next channel message (vendor core.c) */
++void wave600_cfg80211_radar(struct wave600_radio *radio)
++{
++	if (!radio->radio_enabled)
++		return;
++	WRITE_ONCE(radio->radar_heard, true);
++	wiphy_work_queue(radio->wiphy, &radio->radar_work);
++}
++
++/* Also called by wave600_tune(): a radar counts for the channel where the radio was when it heard it */
++void wave600_cfg80211_radar_report(struct wave600_radio *radio)
++{
++	lockdep_assert_wiphy(radio->wiphy);
++	if (!READ_ONCE(radio->radar_heard))
++		return;
++	WRITE_ONCE(radio->radar_heard, false);
+ 
+-	if (radio->cac_vif && radio->cac_vif->ndev)
+-		cfg80211_cac_event(radio->cac_vif->ndev, &radio->cac_chandef,
+-				   NL80211_RADAR_CAC_FINISHED, GFP_KERNEL, 0);
++	if (radio->cac_in_progress)
++		wave600_cac_failed(radio);
++	else if (wave600_radio_ap_running(radio) && !radio->chan_open && wave600_radar_channel(radio, &radio->ap))
++		cfg80211_radar_event(radio->wiphy, &radio->chandef, GFP_KERNEL);
++}
++
++static void wave600_radar_work(struct wiphy *wiphy, struct wiphy_work *work)
++{
++	wave600_cfg80211_radar_report(container_of(work, struct wave600_radio, radar_work));
+ }
+ 
+ /* A scan or a CAC needs the radio on, and the VAP of its interface: a scan sends its probe requests through it */
+@@ -502,6 +525,62 @@ static int wave600_radio_prepare(struct wave600_radio *radio, struct wave600_vif
+ 	return 0;
+ }
+ 
++/*
++ * The whole time, from now on. The end of the time before may be due already, and wait for the mutex that is held here.
++ * One jiffy more: cfg80211 starts to count a little later, and warns about a CAC that ends early.
++ */
++static void wave600_cac_time(struct wave600_radio *radio)
++{
++	wiphy_delayed_work_cancel(radio->wiphy, &radio->cac_work);
++	wiphy_delayed_work_queue(radio->wiphy, &radio->cac_work, msecs_to_jiffies(radio->cac_time_ms) + 1);
++}
++
++/* Listen for radars on the channel in radio->ap, for the whole time from now on */
++static int wave600_cac_listen(struct wave600_radio *radio)
++{
++	int ret;
++
++	ret = wave600_radio_prepare(radio, radio->cac_vif, true, radio->ap.width, radio->ap.primary_idx);
++	if (!ret)
++		ret = wave600_tune(radio, &radio->ap, W600_SWITCH_TYPE_SCAN, 0);
++	if (!ret)
++		wave600_cac_time(radio);
++	return ret;
++}
++
++/*
++ * Do the networks have to stay on their channel? Outside Europe, one that needs a CAC needs it again as soon
++ * as the radio has left it. The rule of cfg80211, and of mac80211 for a scan.
++ */
++static bool wave600_radio_bound(struct wave600_radio *radio)
++{
++	return wave600_radio_ap_running(radio) && wave600_radar_channel(radio, &radio->ap) &&
++	       !regulatory_pre_cac_allowed(radio->wiphy);
++}
++
++/*
++ * After a restart of the firmware, before the networks come back: nobody has listened for radars meanwhile.
++ * A CAC starts again. Networks that had to stay on their channel do not come back: hostapd chooses again,
++ * as after a radar.
++ */
++void wave600_cfg80211_restore_dfs(struct wave600_radio *radio)
++{
++	int ret, i;
++
++	if (radio->cac_in_progress) {
++		ret = wave600_cac_listen(radio);
++		if (!radio->cac_in_progress)	/* a radar, just before */
++			wiphy_delayed_work_cancel(radio->wiphy, &radio->cac_work);
++		else if (ret)
++			wave600_cac_failed(radio);
++	} else if (wave600_radio_bound(radio)) {
++		for (i = 0; i < WAVE600_MAX_VIFS; i++)
++			if (radio->vifs[i].ap_started)
++				wave600_vif_remove_fw(&radio->vifs[i]);
++		cfg80211_radar_event(radio->wiphy, &radio->chandef, GFP_KERNEL);
++	}
++}
++
+ static int wave600_cfg80211_start_radar_detection(struct wiphy *wiphy,
+ 						  struct net_device *dev,
+ 						  struct cfg80211_chan_def *chandef,
+@@ -516,40 +595,30 @@ static int wave600_cfg80211_start_radar_detection(struct wiphy *wiphy,
+ 	if (radio->radio_idx == 0)
+ 		return -EOPNOTSUPP;
+ 
+-	/* A CAC would take the running APs off their channel */
+-	if (wave600_radio_ap_running(radio))
++	/* A CAC would take the running APs, or the CAC of another interface, off their channel */
++	if (wave600_radio_ap_running(radio) || radio->cac_in_progress)
+ 		return -EBUSY;
+ 
+ 	ret = wave600_chandef_to_params(radio, chandef, &to.chan, &to.width, &to.low_chan, &to.primary_idx);
+ 	if (ret)
+ 		return ret;
+ 
+-	cancel_delayed_work_sync(&radio->cac_work);
+ 	wave600_cfg80211_abort_scan(radio);
+ 
+ 	dev_info(wdev->dev, "Radio %u start_radar_detection: ch %u (low %u, idx %u, width %u, cac %u ms)\n",
+ 		 radio->radio_idx, to.chan, to.low_chan, to.primary_idx, to.width, cac_time_ms);
+ 
+-	ret = wave600_radio_prepare(radio, vif, true, to.width, to.primary_idx);
+-	if (ret)
+-		return ret;
+-
+-	ret = wave600_tune(radio, &to, W600_SWITCH_TYPE_SCAN, 0);
+-	if (ret) {
+-		dev_err(wdev->dev, "Radio %u start_radar_detection: SET_CHAN failed: %d\n",
+-			radio->radio_idx, ret);
+-		return ret;
+-	}
+-
+ 	radio->ap = to;
+ 	radio->ap_freq = chandef->chan->center_freq;
+ 	radio->cac_chandef = *chandef;
+ 	radio->cac_time_ms = cac_time_ms;
+ 	radio->cac_vif = vif;
++	ret = wave600_cac_listen(radio);
++	if (ret) {
++		dev_err(wdev->dev, "Radio %u start_radar_detection failed: %d\n", radio->radio_idx, ret);
++		return ret;
++	}
+ 	radio->cac_in_progress = true;
+-
+-	schedule_delayed_work(&radio->cac_work, msecs_to_jiffies(cac_time_ms));
+-
+ 	return 0;
+ }
+ 
+@@ -559,12 +628,14 @@ static void wave600_cfg80211_end_cac(struct wiphy *wiphy,
+ {
+ 	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
+ 
+-	if (!radio || !radio->cac_in_progress)
++	if (!radio->cac_in_progress || radio->cac_vif != wave600_ndev_to_vif(dev))
+ 		return;
+ 
+ 	dev_info(radio->wdev->dev, "Radio %u end_cac (aborted)\n", radio->radio_idx);
+-	wave600_cfg80211_abort_scan(radio);
+-	wave600_cac_cancel(radio);
++	wiphy_delayed_work_cancel(wiphy, &radio->cac_work);
++	radio->cac_in_progress = false;
++	/* As mac80211 does: cfg80211 says that the CAC is aborted, but still counts it as started */
++	dev->ieee80211_ptr->links[link_id].cac_started = false;
+ }
+ 
+ static int wave600_send_probe_req(struct wave600_radio *radio,
+@@ -699,8 +770,14 @@ void wave600_cfg80211_abort_scan(struct wave600_radio *radio)
+ /* Before a VAP comes or goes: no scan goes on, and no channel message is left open */
+ int wave600_radio_settle(struct wave600_radio *radio)
+ {
++	int ret;
++
+ 	wave600_scan_end(radio, true);
+-	return wave600_chan_close(radio);
++	ret = wave600_chan_close(radio);
++	/* A CAC goes on, on the same channel, but its time starts again */
++	if (!ret && radio->cac_in_progress)
++		wave600_cac_time(radio);
++	return ret;
+ }
+ 
+ static int wave600_cfg80211_scan(struct wiphy *wiphy,
+@@ -725,7 +802,7 @@ static int wave600_cfg80211_scan(struct wiphy *wiphy,
+ 	if (request->n_ssids > 16 || request->ie_len > 2048)
+ 		return -EINVAL;
+ 
+-	if (radio->scan_req || radio->cac_in_progress)
++	if (radio->scan_req || radio->cac_in_progress || wave600_radio_bound(radio))
+ 		return -EBUSY;
+ 
+ 	is_5g = (request->channels[0]->band == NL80211_BAND_5GHZ);
+@@ -1507,7 +1584,8 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 	radio->radio_idx = radio_idx;
+ 	radio->ep = (radio_idx == 0) ? 1 : 0;
+ 	radio->antenna_mask = (radio_idx == 0) ? 0x05 : 0x0A;
+-	INIT_DELAYED_WORK(&radio->cac_work, wave600_cac_work);
++	wiphy_delayed_work_init(&radio->cac_work, wave600_cac_work);
++	wiphy_work_init(&radio->radar_work, wave600_radar_work);
+ 	wiphy_delayed_work_init(&radio->scan_work, wave600_scan_work);
+ 	wiphy_work_init(&radio->country_work, wave600_country_work);
+ 	radio->fw_region = -1;
+@@ -1699,10 +1777,7 @@ static void wave600_radio_cleanup(struct wave600_radio *radio)
+ 	if (!radio->wiphy)
+ 		return;
+ 
+-	cancel_delayed_work_sync(&radio->cac_work);
+-	radio->cac_in_progress = false;
+-
+-	wave600_radio_destroy_vifs(radio);	/* and with its interface, a scan */
++	wave600_radio_destroy_vifs(radio);	/* and with its interface, a scan or a CAC */
+ 
+ 	wiphy_unregister(radio->wiphy);
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+index 06ab55e..a573fed 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -288,25 +288,9 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 				dev_dbg(wdev->dev, "class 3 error ind (0x3304) on radio %u vap %u (slot %u)\n",
+ 					radio, vap, idx);
+ 			} else if (msg_id == WAVE600_MC_MAN_RADAR_IND) {
+-				struct wave600_radio *r = (radio == 1) ? &wdev->radios[1] : &wdev->radios[0];
+-
+ 				dev_warn(wdev->dev, "RADAR detected on radio %u vap %u (slot %u)\n",
+ 					 radio, vap, idx);
+-				if (r) {
+-					if (r->cac_in_progress) {
+-						dev_warn(wdev->dev, "Radio %u Radar detected during CAC! Aborting CAC.\n",
+-							 radio);
+-						cancel_delayed_work(&r->cac_work);
+-						r->cac_in_progress = false;
+-						if (r->cac_vif && r->cac_vif->ndev)
+-							cfg80211_cac_event(r->cac_vif->ndev, &r->cac_chandef,
+-									   NL80211_RADAR_CAC_ABORTED, GFP_ATOMIC, 0);
+-					} else if (wave600_radio_ap_running(r)) {
+-						dev_warn(wdev->dev, "Radio %u Radar detected while AP operating! Notifying hostapd for CSA.\n",
+-							 radio);
+-						cfg80211_radar_event(r->wiphy, &r->chandef, GFP_ATOMIC);
+-					}
+-				}
++				wave600_cfg80211_radar(&wdev->radios[radio == 1]);
+ 			} else {
+ 				dev_info_ratelimited(wdev->dev, "asynchronous indication 0x%04x on radio %u vap %u (slot %u)\n",
+ 						     msg_id, radio, vap, idx);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 9913fc4..33368d0 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -218,6 +218,8 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 		struct wave600_radio *r = &wdev->radios[i];
+ 		int s;
+ 
++		if (locked[i])
++			wave600_cfg80211_radar_report(r);
+ 		r->chan_open = false;	/* gone with the firmware: nothing to close */
+ 		r->fw_region = -1;
+ 		if (locked[i])
+@@ -347,6 +349,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 		bool first = true;
+ 		int v;
+ 
++		wave600_cfg80211_restore_dfs(r);
+ 		for (v = 0; v < WAVE600_MAX_VIFS; v++) {
+ 			if (!r->vifs[v].ap_started)
+ 				continue;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 99b7cce..be0475a 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -766,6 +766,28 @@ int wave600_send_power_limit_offset_radio(struct wave600_radio *radio,
+ 	return 0;
+ }
+ 
++/* One of the 20 MHz channels of a block, as cfg80211 knows it with the rules of the country */
++static struct ieee80211_channel *wave600_subchan(struct wave600_radio *radio, const struct wave600_tuning *to, int i)
++{
++	enum nl80211_band band = radio->radio_idx == 1 ? NL80211_BAND_5GHZ : NL80211_BAND_2GHZ;
++
++	return ieee80211_get_channel(radio->wiphy, ieee80211_channel_to_frequency(to->low_chan + 4 * i, band));
++}
++
++/* Is there a part of the channel where a radar has to be looked for? */
++bool wave600_radar_channel(struct wave600_radio *radio, const struct wave600_tuning *to)
++{
++	int i;
++
++	for (i = 0; i < 1 << to->width; i++) {
++		struct ieee80211_channel *chan = wave600_subchan(radio, to, i);
++
++		if (chan && chan->flags & IEEE80211_CHAN_RADAR)
++			return true;
++	}
++	return false;
++}
++
+ /* Only for wave600_tune() */
+ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 				 u8 regd_code, u8 switch_type, u16 chan_switch_time)
+@@ -774,8 +796,6 @@ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave6
+ 	struct wave600_umi_set_chan p;
+ 	struct wave600_umi_set_chan cfm;
+ 	int ret;
+-	bool is_5g = (radio->radio_idx == 1);
+-	bool is_dfs_chan = false;
+ 
+ 	memset(&p, 0, sizeof(p));
+ 	p.low_chan_num = to->low_chan;
+@@ -798,40 +818,11 @@ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave6
+ 	p.is_continuous_interferer_detection_needed = interferer_detect ? 1 : 0;
+ 
+ 	/*
+-	 * isRadarDetectionNeeded: true during CAC scan (ST_SCAN) or when any
+-	 * 20 MHz segment in the bonded channel bandwidth requires DFS radar
+-	 * detection according to the IEEE80211_CHAN_RADAR flag.
+-	 */
+-	if (switch_type == W600_SWITCH_TYPE_SCAN) {
+-		is_dfs_chan = true;
+-	} else if (is_5g && radio->wiphy && radio->wiphy->bands[NL80211_BAND_5GHZ]) {
+-		struct ieee80211_supported_band *b = radio->wiphy->bands[NL80211_BAND_5GHZ];
+-		int num_subchans = 1 << to->width; /* CW_20=1, CW_40=2, CW_80=4, CW_160=8 */
+-		int i, c;
+-
+-		for (i = 0; i < num_subchans; i++) {
+-			u8 subchan = to->low_chan + (i * 4);
+-
+-			for (c = 0; c < b->n_channels; c++) {
+-				if (b->channels[c].hw_value == subchan) {
+-					if (b->channels[c].flags & IEEE80211_CHAN_RADAR)
+-						is_dfs_chan = true;
+-					break;
+-				}
+-			}
+-			if (is_dfs_chan)
+-				break;
+-		}
+-	}
+-	p.is_radar_detection_needed = is_dfs_chan ? 1 : 0;
+-
+-	/*
+-	 * channel_notification_mode: only set for DFS channels
+-	 * (matching sb_dfs.sb_dfs_bw from vendor core_cfg_set_chan).
+-	 * CHANNEL_NOTIFICATION_NORMAL = 0 means full-band notification.
++	 * Radars are looked for on the channel of a CAC or of the networks, not on those that a scan goes
++	 * through. channel_notification_mode stays at 0 (CHANNEL_NOTIFICATION_NORMAL): the whole width.
+ 	 */
+-	if (is_dfs_chan)
+-		p.channel_notification_mode = 0; /* CHANNEL_NOTIFICATION_NORMAL */
++	p.is_radar_detection_needed = wave600_radar_channel(radio, to) &&
++				      !(switch_type == W600_SWITCH_TYPE_SCAN && radio->scan_req);
+ 
+ 	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+ 				    WAVE600_UM_SET_CHAN_REQ,
+@@ -1337,14 +1328,6 @@ static int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, boo
+ 	return 0;
+ }
+ 
+-/* One of the 20 MHz channels of a block, as cfg80211 knows it with the rules of the country */
+-static struct ieee80211_channel *wave600_subchan(struct wave600_radio *radio, const struct wave600_tuning *to, int i)
+-{
+-	enum nl80211_band band = radio->radio_idx == 1 ? NL80211_BAND_5GHZ : NL80211_BAND_2GHZ;
+-
+-	return ieee80211_get_channel(radio->wiphy, ieee80211_channel_to_frequency(to->low_chan + 4 * i, band));
+-}
+-
+ /*
+  * The power limits of a channel, in 1/8 dBm: those of the factory table for the country, but never more
+  * than cfg80211 allows on any part of the channel, nor than the user has asked for.
+@@ -1465,6 +1448,8 @@ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 	}
+ 
+ 	ret = wave600_send_set_chan(radio, to, regd_code, switch_type, switch_time);
++	/* A radar heard before the answer was on the channel before */
++	wave600_cfg80211_radar_report(radio);
+ 	if (ret == -ETIMEDOUT)
+ 		wave600_recovery_trigger(wdev, "no answer to a channel message");
+ 	if (ret)
+@@ -1501,8 +1486,8 @@ int wave600_chan_close(struct wave600_radio *radio)
+ 
+ /*
+  * cfg80211 has new rules. The firmware takes the power limits and the regulation code with a channel
+- * message only: the networks on the air need one more, on the same channel. Everything else has one
+- * to come: a radio that is off, a scan, a CAC. So has the AX50, but later: see SET_TPC_CONFIG above.
++ * message only: the networks on the air need one more, on the same channel. A radio that is off and a
++ * scan have one to come. So has the AX50, but later: see SET_TPC_CONFIG above.
+  */
+ void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work)
+ {
+@@ -1510,11 +1495,19 @@ void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 	u8 regd_code = READ_ONCE(radio->wdev->regd_code);
+ 	u16 power[WAVE600_POWER_LIMITS];
+ 
+-	if (!radio->wdev->gen6b || !wave600_radio_ap_running(radio) || radio->chan_open)
++	if (!radio->cac_in_progress && (!radio->wdev->gen6b || !wave600_radio_ap_running(radio) || radio->chan_open))
+ 		return;
+ 	wave600_power_limits(radio, &radio->ap, regd_code, power);
+-	if (regd_code != radio->fw_regd_code || memcmp(power, radio->fw_power, sizeof(power)))
++	if (regd_code == radio->fw_regd_code && !memcmp(power, radio->fw_power, sizeof(power)))
++		return;
++
++	if (radio->cac_in_progress) {
++		/* Other patterns to look for, and maybe for longer: the CAC starts again */
++		radio->cac_time_ms = max(radio->cac_time_ms, cfg80211_chandef_dfs_cac_time(wiphy, &radio->cac_chandef));
++		wave600_cfg80211_restore_dfs(radio);
++	} else {
+ 		wave600_tune_home(radio);
++	}
+ }
+ 
+ /* Vendor _mtlk_mbss_send_preactivate_req (core.c): issued prior to the
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index f942b34..a4b9f01 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -86,6 +86,7 @@ int wave600_send_power_limit_offset_radio(struct wave600_radio *radio,
+ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 		 u8 switch_type, u16 switch_time);
+ int wave600_chan_close(struct wave600_radio *radio);
++bool wave600_radar_channel(struct wave600_radio *radio, const struct wave600_tuning *to);
+ int wave600_send_set_bss(struct wave600_vif *vif,
+ 			 struct cfg80211_ap_settings *settings,
+ 			 bool is_5g);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index 29ddf84..58a7be1 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -384,7 +384,7 @@ int wave600_vif_create(struct wave600_radio *radio, u8 vap_id, const char *name,
+ 	return 0;
+ }
+ 
+-/* With RTNL and the wiphy mutex held. The interface is down: its AP is stopped. */
++/* With RTNL and the wiphy mutex held. The interface is down: its AP is stopped, its scan and its CAC are over. */
+ void wave600_vif_destroy(struct wave600_vif *vif)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+@@ -395,12 +395,6 @@ void wave600_vif_destroy(struct wave600_vif *vif)
+ 
+ 	if (radio->scan_vif == vif)
+ 		wave600_cfg80211_abort_scan(radio);
+-	if (radio->cac_vif == vif) {
+-		cancel_delayed_work_sync(&radio->cac_work);
+-		radio->cac_in_progress = false;
+-		radio->cac_vif = NULL;
+-	}
+-
+ 	/* A VAP left by a scan, or by a start_ap that failed half way */
+ 	if (vif->vap_added || vif->ap_started)
+ 		wave600_vif_remove_fw(vif);

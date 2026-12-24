@@ -145,6 +145,8 @@ struct WaveState {
     struct { bool on, waiting; unsigned queued, sent, answered; } det[2];
     uint32_t vaps;              /* active VAPs, in the firmware's numbering */
     uint8_t vap_state[32];      /* the same numbering, see vap_step() */
+    /* The channel process of each lower processor, see chan_step() */
+    struct { bool open, limits; uint8_t region; } chan[2];
     /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
     int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
     int64_t cpu_at[3];          /* virtual time of the last change, ms */
@@ -152,13 +154,14 @@ struct WaveState {
     uint64_t copied;            /* bytes written to the chip since the upper processor was held in reset */
     bool start_failed;
     /* What is on the air, from the beacons */
-    struct { uint8_t bssid[6]; char ssid[33]; int radio, vap; bool rsn; } bss[32];
+    struct { uint8_t bssid[6]; char ssid[33]; int radio, vap; bool rsn; unsigned tids; } bss[32];
     unsigned nbss;
     /* The station: one network of the list at a time */
     QEMUTimer *sta;
     enum { S_OFF, S_LOOK, S_AUTH, S_ASSOC, S_KEYS, S_UP, S_ARP, S_PING, S_NEXT } step;
     char **plan;
     int sta_radio, sta_vap, sta_sid, tries, at, joined;
+    unsigned sta_tids;          /* kinds of traffic (TIDs) that its network takes in one frame */
     uint8_t bssid[6], gw[6];
     char ssid[33], psk[65];
     uint8_t pmk[32], ptk[48], snonce[32], gtk[16], key_tk[16], key_gtk[16];
@@ -358,6 +361,7 @@ static void fw_reset(WaveState *s)
     memset(s->det, 0, sizeof(s->det));
     s->vaps = 0;
     memset(s->vap_state, 0, sizeof(s->vap_state));
+    memset(s->chan, 0, sizeof(s->chan));
     irq_update(s);
 }
 
@@ -476,6 +480,10 @@ static bool vap_step(WaveState *s, unsigned id, unsigned v)
     if (!s->i29) {
         return true;
     }
+    if (s->chan[lower_of(v)].open && (id == UM_MAN_ADD_VAP_REQ || id == UM_MAN_REMOVE_VAP_REQ)) {
+        fw_assert(s, lower_of(v), id == UM_MAN_ADD_VAP_REQ ? 2072 : 2118, 0, 10);
+        return false;
+    }
     switch (id) {
     case UM_MAN_ADD_VAP_REQ:
         line = *st == VAP_NONE ? 0 : 602;
@@ -508,6 +516,50 @@ static bool vap_step(WaveState *s, unsigned id, unsigned v)
         fw_assert(s, 2, line, 2, 9);
     }
     return !line;
+}
+
+/*
+ * A channel message, in the lower processor of its radio (i29's firmware 6.1.1.72). One of type SCAN leaves its channel process
+ * open until one of type NORMAL: a VAP that comes or goes meanwhile is an assert, see vap_step(). So is a radio without a VAP.
+ * The rest does not stop it: a fault of the driver all the same. The order (power limits first, traffic of the networks stopped
+ * step by step for a scan, radars looked for where they have to be) is the one of the vendor's driver; the radar patterns are
+ * those of region 0, the FCC, until SET_REG_DOMAIN_CONFIG.
+ */
+static bool chan_step(WaveState *s, unsigned radio, const uint8_t *p)
+{
+    unsigned low = p[0], width = p[2], type = p[6];
+    bool vap = false, on_air = false, radars = false;
+    const char *bad = NULL;
+
+    for (unsigned v = 0; v < 32; v++) {
+        if (lower_of(v) == radio) {
+            vap |= s->vap_state[v] != VAP_NONE;
+            on_air |= s->vap_state[v] == VAP_ACTIVE;
+        }
+    }
+    for (unsigned i = 0; i < 1u << (width & 3); i++) {
+        radars |= low + 4 * i >= 52 && low + 4 * i <= 144;
+    }
+    if (!vap) {
+        fw_assert(s, radio, 620, 0, 10);
+        return false;
+    }
+    if (!s->chan[radio].limits) {
+        bad = "without the power limits of the channel";
+    } else if (type == 1 && on_air && !p[9]) {
+        bad = "takes the networks off their channel without saying so (bg_scan)";
+    } else if (p[11] ? !radars : radars && type != 1) {
+        bad = p[11] ? "looks for radars where there are none" : "does not look for radars";
+    } else if ((s->chan[radio].region == 1) != (p[34] >> 4 == 3)) {
+        bad = "has the code of another region than the radar patterns";
+    }
+    if (bad) {
+        wlog(s, "BAD: channel message %s", bad);
+        s->unknown++;
+    }
+    s->chan[radio].open = type == 1;
+    s->chan[radio].limits = false;
+    return true;
 }
 
 static void interf_sample(void *opaque)
@@ -553,10 +605,14 @@ static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned 
     s->bss[i].vap = vap;
     for (unsigned e = 38 + b[37]; e + 1 < n && e + 1 + b[e + 1] < n && (b[e] || b[e + 1]); e += 2 + b[e + 1]) {
         s->bss[i].rsn |= b[e] == 48;
+        if (b[e] == 255 && b[e + 1] > 6 && b[e + 2] == 35) {    /* HE capabilities */
+            s->bss[i].tids = 1 + (b[e + 4] >> 4 & 7);
+        }
     }
     if (i == s->nbss) {
         s->nbss++;
-        wlog(s, "on the air: '%s' radio %d vap %d, %s", s->bss[i].ssid, radio, vap, b[34] & 0x10 ? "encrypted" : "open");
+        wlog(s, "on the air: '%s' radio %d vap %d, %s%s", s->bss[i].ssid, radio, vap, b[34] & 0x10 ? "encrypted" : "open",
+             s->bss[i].tids ? ", Wi-Fi 6" : "");
         if (getenv("WAVE_STA") && s->step == S_OFF) {
             s->plan = s->plan ? s->plan : g_strsplit(getenv("WAVE_STA"), ";", 0);
             sta_go(s, S_LOOK, 3000);
@@ -634,7 +690,18 @@ static void fw_request(WaveState *s, uint32_t desc)
         }
         stw_le_p(p + 6, s->next_sid++);      /* u16SID */
         break;
+    case UM_MAN_SET_REG_DOMAIN_CONFIG_REQ:
+        if (!p[1]) {                         /* 1: only asks which one it is */
+            s->chan[radio & 1].region = p[0];
+        }
+        break;
+    case UM_MAN_SET_TPC_CONFIG_REQ:
+        s->chan[radio & 1].limits = true;
+        break;
     case UM_SET_CHAN_REQ:
+        if (s->i29 && !chan_step(s, radio & 1, p)) {
+            return;                          /* no confirmation */
+        }
         if (s->i29 && radio < 2 && interf_ms() > 0) {
             s->det[radio].on = p[14];           /* isContinuousInterfererDetectionNeeded */
             if (s->det[radio].on && !timer_pending(s->interf)) {
@@ -904,6 +971,7 @@ static bool look(WaveState *s)
             memcpy(s->bssid, s->bss[i].bssid, 6);
             s->sta_radio = s->bss[i].radio;
             s->sta_vap = s->bss[i].vap;
+            s->sta_tids = s->bss[i].tids;
             s->got_tk = false;
             return true;
         }
@@ -964,6 +1032,13 @@ static void sta_next(void *opaque)
             bool ok = s->got_tk && !memcmp(s->key_tk, s->ptk + 32, 16);
             wlog(s, ok ? "station: OK, the chip was given the right key" : "BAD: the chip has no key for the station, or a wrong one");
             s->unknown += !ok;
+        }
+        /*
+         * A Wi-Fi 6 client puts as many kinds of traffic in one frame as the network says it takes. The i29's firmware leaves that
+         * off for every client: such a frame is an error of the block that answers the clients, and an assert (D15, task T165).
+         */
+        if (s->i29 && s->sta_tids > 1) {
+            fw_assert(s, s->sta_radio, 170, 18, 4);
         }
         s->step = S_ARP;
         s->tries = 1;

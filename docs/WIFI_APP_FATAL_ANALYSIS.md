@@ -19,6 +19,8 @@ radio that belongs to that radio and has no client. `wave600_wifi` named VAP 0 o
 
 `0019` adds a hidden VAP 7 on each radio, as the stock driver does. Sections 2 to 5 are T59's, kept as written the day before.
 
+**170/18/4, seen once on 2026-12-24, is another fault, with its own cause and patch: [§11](#11-another-assert-170184-t165).**
+
 ## 1. Decoding
 
 The firmware ships with a message table, `fw_scd_file.scd`: `S <origin> <group> <file> <line> <text>`. These are the `origin`, `group`,
@@ -187,3 +189,57 @@ linked to the detection. The full scenario of the CI passes with `0019` (four ne
 - Word 1 also differs: the stock driver declares two PCIe links, ours one. Not touched here.
 - Why 5 GHz stays deaf after a recovery inside a reload (D11) is not explained; `0019` should only remove what sets it off.
 - The other assert, 4/20/1031 (`HwEventsApbTimeout`), is a separate defect.
+
+## 11. Another assert: 170/18/4 (T165)
+
+Seen once on the i29, on 2026-12-24 at 14:32:13, image 14 ([hardware log §42](HW_FINDINGS_2026-12-20.md#42-image-14-a-new-firmware-assert-after-6-h-44-and-a-phone-that-changes-band-2026-12-24-1251-to-1436-local)): `core=0 line=170 file=18 group=4`.
+Read the same day in the i29's exact firmware (§7).
+
+**In short: our driver tells the Wi-Fi 6 clients that they may mix several kinds of traffic in one frame. The firmware takes such a frame from nobody, and stops at the first one.** Tenda's driver never says so. Patch
+[`0036`](../research/kernel-6.12/wave600-gen6b/0036-wave600-one-tid-per-frame.patch) no longer does. It has not run on the i29.
+
+### What it checks
+
+The message table names `AutoResponse.c`, line 170: `AutoResponse_ErrorFifoNotEmpty: multiTidErr`. One block of the chip answers the clients by itself (ACK and BlockAck; its registers start at `0xa083b000`). It puts what it cannot answer
+in a queue of 64 errors, which the lower processor empties (LM0 `0xd3820`, LM1 `0x12a820`):
+
+| Entry of the queue | What the firmware does |
+|---|---|
+| Kind 1 with one of the bits 16 to 18: a frame with several TIDs from a client that may not send it | **Assert 170** |
+| Kind 1 with bit 23: a wrong request for a BlockAck | Assert 178 |
+| Kind 2: a sequence number out of the window | Counted, nothing else |
+| Any other kind | Assert 207 |
+
+The TID is the number that a frame carries for its kind of traffic: background, normal, video, voice. A Wi-Fi 6 client may put several of them in one frame if the access point says that it takes them.
+
+### Who may send one, for this firmware: nobody
+
+The chip itself can take 8. What each client may do is in its record of the station table (212 bytes each, from `0xa032e2e0`; in word 11, bits 0 to 8 say which TIDs, bits 9 to 11 how many). When the driver adds a Wi-Fi 6 client, the
+upper processor (UM `0x5a6c0`) takes the several-TIDs bits out of the client's own capabilities, then writes no TID (`0x3e0e4`) and 0 for their number (`0x3e98c`). No other place that writes this number was found.
+
+### Who invites the clients: our driver
+
+| Driver | HE MAC capabilities, in the beacon and in the answer to an association | TIDs in one frame |
+|---|---|---|
+| Tenda's, for this firmware (its 8 tables) | `05 00 80 12 40 10`, and `18` at the end for 5 GHz | 1 |
+| Intel's, release `ugw_8.4.2`, for this chip | The same | 1 |
+| `wave600_wifi` up to image 14 | `01 70 8a 12 c4 11` | **8** |
+| With `0036` | `01 00 8a 12 44 10` | 1 |
+
+It is in the code of the port, for both bands, since the first image.
+
+### Why at that moment
+
+- `core=0` is the processor of 2.4 GHz (§7), and the device had just joined 2.4 GHz: `hostapd` wrote it at 14:32:12.
+- **The order of the two radios is not the cause.** `hostapd` removes a device from the old band because it has come on the other one, so both are always seen together. Read and simulated: added on the new band, then told to leave the
+  old one, then removed there. These are two station numbers, on two processors, and no rule of the firmware is broken. The 12 other changes of band of that hour had no assert.
+- **Inferred, not proven:** that this device sent such a frame just after it joined. Nothing on the i29 keeps the queue, and the public header of the chip does not name the bits 16 to 18 one by one.
+
+### Simulated
+
+| | Before `0036` | With `0036` |
+|---|---|---|
+| Fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)): the real `hostapd` in Wi-Fi 6 on both bands, a client that changes band and mixes as many kinds of traffic as the beacon allows | 8 on both bands: **170/18/4 on each**, then the recovery | 1 on both: no assert, in the four modes |
+| Simulated chip with the whole image ([`iwlwav/vm`](../research/kernel-6.12/iwlwav/README.md)), the same rule | **170/18/4 as soon as a client is there**, with the same line in `dmesg` as on the i29 (`event=4 core=0 line/cause=170 … file=18 group=4`), and again after each recovery, 27 times until the end of the run | No assert: the client joins the four networks, and the whole scenario passes |
+
+Left: trial **E67** of [the list](I29_TRIALS.md#the-next-image). The other things that our driver announces and Tenda's does not are in line W15 of [the plan](PATH_TO_THE_GOAL.md#2-everything-that-is-left).

@@ -1,0 +1,66 @@
+wifi: wave600: do not invite frames that stop the firmware
+
+The driver announces in Wi-Fi 6 that the access point takes A-MPDUs with several TIDs, up to 8 kinds of traffic in one frame
+(MULTI_TID_AGG_RX_QOS_8), and that it sends some too. The chip can do it, but the firmware of the i29 leaves it off for every client: it
+takes the bits out of the client's own capabilities and writes "0 TIDs" in its entry of the station table. A frame with two TIDs is then an
+error of the block that answers the clients, and the firmware stops: APP_FATAL 170/18/4, AutoResponse_ErrorFifoNotEmpty, multiTidErr. All
+clients of both bands lose the network for some seconds.
+
+Announce it no more, on both bands. A client then sends one TID in each frame, as with the vendor drivers: neither Intel's for this chip
+nor the one of the i29's own system, which runs the same firmware, ever announced it. Nothing is lost: with this firmware such a frame
+never worked.
+
+Seen once on the i29 (HW_FINDINGS_2026-12-20.md, 42): in the second when a device had joined 2.4 GHz, from the lower processor of
+2.4 GHz. That this device sent such a frame is inferred: nothing kept it.
+
+Sources: firmware 6.1.1.72 of the i29 (read, nothing copied); Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): mac80211.c; the names of
+the registers from a newer public release of it; include/linux/ieee80211.h of Linux 6.12.
+Proof: fake firmware (mock/scenario.py) with hostapd in Wi-Fi 6 on both bands and a client that sends what the beacon allows: the
+firmware stops without this patch, not with it. Not on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index d7f5f58..11dcd2b 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1344,17 +1344,15 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_2g[] = {
+ 			.he_cap_elem = {
+ 				.mac_cap_info = {
+ 					[0] = IEEE80211_HE_MAC_CAP0_HTC_HE,
+-					[1] = IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_8,
++					/* No MULTI_TID_AGG: a frame with two TIDs stops the firmware, 170/18/4 */
+ 					[2] = IEEE80211_HE_MAC_CAP2_ALL_ACK |
+ 					      IEEE80211_HE_MAC_CAP2_BSR |
+ 					      IEEE80211_HE_MAC_CAP2_ACK_EN,
+ 					[3] = IEEE80211_HE_MAC_CAP3_OMI_CONTROL |
+ 					      IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_EXT_2,
+ 					[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU |
+-					      IEEE80211_HE_MAC_CAP4_BQR |
+-					      IEEE80211_HE_MAC_CAP4_MULTI_TID_AGG_TX_QOS_B39,
+-					[5] = IEEE80211_HE_MAC_CAP5_MULTI_TID_AGG_TX_QOS_B40 |
+-					      IEEE80211_HE_MAC_CAP5_OM_CTRL_UL_MU_DATA_DIS_RX,
++					      IEEE80211_HE_MAC_CAP4_BQR,
++					[5] = IEEE80211_HE_MAC_CAP5_OM_CTRL_UL_MU_DATA_DIS_RX,
+ 				},
+ 				.phy_cap_info = {
+ 					[0] = IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G,
+@@ -1385,17 +1383,15 @@ static const struct ieee80211_sband_iftype_data wave600_iftype_data_5g[] = {
+ 			.he_cap_elem = {
+ 				.mac_cap_info = {
+ 					[0] = IEEE80211_HE_MAC_CAP0_HTC_HE,
+-					[1] = IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_8,
++					/* No MULTI_TID_AGG: a frame with two TIDs stops the firmware, 170/18/4 */
+ 					[2] = IEEE80211_HE_MAC_CAP2_ALL_ACK |
+ 					      IEEE80211_HE_MAC_CAP2_BSR |
+ 					      IEEE80211_HE_MAC_CAP2_ACK_EN,
+ 					[3] = IEEE80211_HE_MAC_CAP3_OMI_CONTROL |
+ 					      IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_EXT_2,
+ 					[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU |
+-					      IEEE80211_HE_MAC_CAP4_BQR |
+-					      IEEE80211_HE_MAC_CAP4_MULTI_TID_AGG_TX_QOS_B39,
+-					[5] = IEEE80211_HE_MAC_CAP5_MULTI_TID_AGG_TX_QOS_B40 |
+-					      IEEE80211_HE_MAC_CAP5_OM_CTRL_UL_MU_DATA_DIS_RX,
++					      IEEE80211_HE_MAC_CAP4_BQR,
++					[5] = IEEE80211_HE_MAC_CAP5_OM_CTRL_UL_MU_DATA_DIS_RX,
+ 				},
+ 				.phy_cap_info = {
+ 					[0] = IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G |
