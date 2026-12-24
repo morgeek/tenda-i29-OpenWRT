@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 13:00 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 14:45 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -34,6 +34,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
+| **0** | `agent/T165-assert-170` | **New crash of the Wi-Fi firmware on image 14** (D15, [§42](HW_FINDINGS_2026-12-20.md)): `core=0 line=170 file=18 group=4`, in the second when a device that had just left 5 GHz, after 13 s there, was removed from it. Seen once in 6 h 44; back in 4 s. It is not D2. Read in the firmware 6.1.1.72 what this assert checks, then the order in which the driver removes a station from one radio while the same address is added on the other. The change of band is a coincidence in time, not a proof | The condition of the assert is named, and the simulated chip refuses what breaks it; then a correction, or the reading on the i29 that is missing |
 | 1 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7): the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). Number the patches from `0032`: `0016` would apply before `0018` to `0031`, which change the same functions. A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
@@ -62,4 +63,4 @@ B1 and B2 (the CI) are for the lead agent, and written, but for the end of B2. T
 - Give the maintainer a summary in French, conclusion first.
 - When all the tasks are done, read this page again, then take the next line of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) §2 that needs no router.
 
-**Small, waits for a night on the i29: `agent/T163-steering-threshold`.** Band steering and the health of each device now work on the i29 ([§41](HW_FINDINGS_2026-12-20.md)). With the 2.4 GHz threshold that `/pro/` proposes (-67 dBm), a device went back and forth between the bands; with -60 none did in 9 minutes. If the router session confirms it after a night: change the proposed value, and take band steering off the list "not tried on the i29 yet". U9 (neighbours typed by hand) touches the same page: do both together.
+**Small, waits for a night on the i29: `agent/T163-steering-threshold`.** Band steering and the health of each device now work on the i29 ([§41](HW_FINDINGS_2026-12-20.md)). With the 2.4 GHz threshold that `/pro/` proposes (-67 dBm), a device went back and forth between the bands; with -60 none did in 9 minutes. The "5 GHz threshold" (`roam_trigger_snr`) acts on **both** bands: at -75 it sent a phone from 2.4 GHz at -76 dBm to 5 GHz at -82 (§42); -85 is on trial. If the router session confirms both after a night: change the proposed values and the text of the second one, and take band steering off the list "not tried on the i29 yet". U9 (neighbours typed by hand) touches the same page: do both together.
