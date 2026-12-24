@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 09:05 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 13:00 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -17,7 +17,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. **The i29 runs image 14 (`trial-14-2026-12-24`, `eaf5e5e`) since 2026-12-24, 07:49** (`HW_FINDINGS` §40). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
 
-**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160, pull request 116). Do not push these branches again. T153 and T147 (group frames) are delivered, in one pull request of the lead (T161); T147's first reading on the i29 is for the router session.
+**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160, pull request 116). Do not push these branches again. T153 and T147 (group frames) are merged (pull request 118). T162 (the counter of `lan0`) and T164 (the trials left on the i29, the pages made coherent) are delivered, in pull request 119. Do not push these branches again.
 
 ## First: the i29 stopped answering on the network (night of 2026-12-23)
 
@@ -34,7 +34,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| 1 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7), patch `0016`: the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
+| 1 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7): the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). Number the patches from `0032`: `0016` would apply before `0018` to `0031`, which change the same functions. A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
@@ -61,7 +61,5 @@ B1 and B2 (the CI) are for the lead agent, and written, but for the end of B2. T
 - **Note your progress in the text of your pull request**, under the headings "Done", "Left" and "Question for the maintainer". If you cannot open one, put the same three headings in the message of your last commit. The lead agent reads them, merges, and updates this page.
 - Give the maintainer a summary in French, conclusion first.
 - When all the tasks are done, read this page again, then take the next line of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) §2 that needs no router.
-
-**Small, before the next image: `agent/T162-lan0-counter`.** On the i29, `losses` always gives `gswipr_p15 out=0`, though `lan0` sends 400 Mb/s; `in` and `tx_drop` of the same port do count ([§40](HW_FINDINGS_2026-12-20.md)). So `frame_losses.sh` announces frames that are not lost, and the same `out` in `switches` cannot tell whether `lan0` still sends during a stop like D14. Done when: the cause is read in the vendor's source (another counter, another port number on the way out, or frames that go past the counter), the right number is shown or none at all, and the simulator behaves as the chip does.
 
 **Small, waits for a night on the i29: `agent/T163-steering-threshold`.** Band steering and the health of each device now work on the i29 ([§41](HW_FINDINGS_2026-12-20.md)). With the 2.4 GHz threshold that `/pro/` proposes (-67 dBm), a device went back and forth between the bands; with -60 none did in 9 minutes. If the router session confirms it after a night: change the proposed value, and take band steering off the list "not tried on the i29 yet". U9 (neighbours typed by hand) touches the same page: do both together.
