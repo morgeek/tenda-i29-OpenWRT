@@ -503,10 +503,10 @@ if DC == "1":
 print("=== statistics of the firmware")
 
 
-def fw_stats():
+def fw_stats(name="fw_stats"):
     """What a program that reads fw_stats gets: {first word of the line: the others}, or the name of the error."""
     try:
-        text = open(DBG + "fw_stats").read()
+        text = open(DBG + name).read()
     except OSError as err:
         return errno.errorcode[err.errno]
     return {line.split()[0]: line.split()[1:] for line in text.splitlines() if line[0] != "#"}
@@ -530,6 +530,14 @@ if GEN6B == "1":
           "one request: channel, load, noise of the best antenna", (got, lines))
     check(got[LAPTOP] == ["0.0", sid, "he", "40", "2", "9", "2", "38", "7", "-50", "-52", "100", "1500", "2", "3", "13", "11", "17", "19", "5"]
           and {VISITOR, LAMP} < set(got), "one line for each client: rate, signal, retries", got)
+    got, text = fw_stats("fw_drops"), open(DBG + "fw_drops").read()
+    n = int(got["radio0"][1]) // 1000 if isinstance(got, dict) else 0
+    mine = [line.split() for line in text.splitlines() if line.split()[:2] == ["0.0", sid]]
+    check(n and [got["radio0"], got["radio1"]] == [["from_host", str(n * 1000)], ["from_host", str(n * 1000 + 1)]]
+          and mine == [["0.0", sid, *(str(n * k) for k in (23, *range(29, 38)))]],
+          "fw_drops: the frames that the firmware did not send, by reason", text)
+    check(len(re.findall(r"^\d\.\d ", text, re.M)) == sum(":" in name for name in fw_stats()) > 2 and ":" not in text, "one line for each client, without its address", text)
+    log()
     begin = time.time()
     good = sum(isinstance(fw_stats(), dict) for _ in range(40))
     most = (time.time() - begin) / 0.2 + 2

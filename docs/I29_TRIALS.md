@@ -73,7 +73,7 @@ The tools are in `tools/hwtest/`: update the repository on the computer first. `
 |---|---|---|
 | **E1** | **Is it well?** 15 s | N1, B6 |
 | **E2** | **24 h at level 0**, the night included | N1, N1b, D14, R5, R12, R13 |
-| **E4** | **Why a local download over the Wi-Fi is slow**, with a phone and a Linux PC: [readings 1 and 2](WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | S-d of [`AGENT_NEXT.md`](AGENT_NEXT.md) |
+| **E4** | **Why a local download over the Wi-Fi is slow**: one minute, with a phone and a Linux computer on the cable, [two commands](WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | S13 |
 | **E5** | **The speed of the paths that were never measured**, below | S0, S8, R10, W9 |
 | **E7** | **If the network stops again** (D14) | S4 |
 | **E8** | Can the copy of the settings outside `/overlay` be read? | U7, A43 |
@@ -128,7 +128,7 @@ rm /tmp/copy.tgz
 
 | # | What | Cuts | Line |
 |---|---|---|---|
-| **E43** | [The statistics of the firmware](WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware), during a download at 2 m, on 2.4 GHz, then on 5 GHz | Nothing expected. A first time on the real chip: at worst it restarts, 5 s | W3, D13 |
+| **E43** | [The statistics of the firmware](WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware), during a download at 2 m, on 2.4 GHz, then on 5 GHz. With the image that holds T154, `fw_drops` beside them | Nothing expected. A first time on the real chip: at worst it restarts, 5 s | W3, D13, S13 |
 | **E45** | Two phones, one on the guest network of each band | The guest networks | W5, W6 |
 | **E46** | The refusals: a raw image, a radar channel, below | Nothing | U6, B8 |
 | **E16** | A network that is not on the air: who says it? | The guest network of E21 | A3 |
@@ -362,6 +362,6 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 
 None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
 simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
-E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip. E67: on the
+E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip. E67: on the
 simulated chip with the whole image, with the driver of image 14 and with the new one.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

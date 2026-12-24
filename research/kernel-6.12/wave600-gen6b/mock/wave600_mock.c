@@ -31,7 +31,7 @@
  *   refuse_chan, lose_chan  the n-th SET_CHAN from now on is refused, or kept without an answer (1: the next one)
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
- *   fw_stats   what the sysfs file of this name gives on the i29 (gen6b only)
+ *   fw_stats, fw_drops   what the sysfs files of these names give on the i29 (gen6b only)
  */
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -375,7 +375,7 @@ static void fw_statistics(const u8 *p, size_t len)
 	/* dBm of four antennas; 0 and 0x80: none */
 	static const u8 noise[2][4] = { { (u8)-97, (u8)-93, 0, 0x80 }, { 0x80, 0x80, (u8)-90, (u8)-101 } };
 	u8 *db = phys_to_virt(get_unaligned_le32(p));
-	int r, i;
+	int r, i, k;
 
 	if (len != 12 || get_unaligned_le32(p + 4) < MOCK_STATS_SIZE) {
 		violation("statistics: request of %zu bytes, buffer of %u: firmware assert 1202/5/22", len, get_unaligned_le32(p + 4));
@@ -395,6 +395,7 @@ static void fw_statistics(const u8 *p, size_t len)
 		for (i = 0; i < 6; i++)
 			put_unaligned_le64((1ULL << 32) + stats_seq * 10 + i, db + 114432 + r * 48 + i * 8);
 		db[114530 + r] = fw[r].chan;
+		put_unaligned_le32(stats_seq * 1000 + r, db + 98952 + r * 4);	/* frames taken from the host */
 		for (i = 0; i < MOCK_SIDS; i++) {
 			if (!fw[r].sta[i].added)
 				continue;
@@ -414,6 +415,9 @@ static void fw_statistics(const u8 *p, size_t len)
 			put_unaligned_le32(7, db + 63336 + i * 4);			/* error rate */
 			put_unaligned_le32(stats_seq * 19, db + 81392 + i * 4);		/* sent */
 			put_unaligned_le32(stats_seq * 5, db + 82416 + i * 4);		/* given up */
+			put_unaligned_le32(stats_seq * 23, db + 18560 + i * 8 + 4);	/* too old */
+			for (k = 0; k < 9; k++)						/* dropped, by reason */
+				put_unaligned_le32(stats_seq * (29 + k), db + 86512 + k * 1024 + i * 4);
 			db[99072 + i * 60] = (u8)-50;
 			db[99072 + i * 60 + 1] = (u8)-52;
 		}
@@ -1385,15 +1389,16 @@ struct device *devm_hwmon_device_register_with_info(struct device *dev, const ch
 
 static int fw_stats_show(struct seq_file *m, void *v)
 {
+	ssize_t (*show)(struct wave600_dev *wdev, char *buf) = m->private;
 	char *page = (char *)get_zeroed_page(GFP_KERNEL);
-	ssize_t n = page ? wave600_gen6b_stats_show(mdev, page) : -ENOMEM;
+	ssize_t n = page ? show(mdev, page) : -ENOMEM;
 
 	if (n > 0)
 		seq_write(m, page, n);
 	free_page((unsigned long)page);
 	return n < 0 ? n : 0;
 }
-static int fw_stats_open(struct inode *i, struct file *f) { return single_open_size(f, fw_stats_show, NULL, 2 * PAGE_SIZE); }
+static int fw_stats_open(struct inode *i, struct file *f) { return single_open_size(f, fw_stats_show, i->i_private, 2 * PAGE_SIZE); }
 static const struct file_operations fw_stats_fops = {
 	.owner = THIS_MODULE, .open = fw_stats_open, .read = seq_read, .release = single_release,
 };
@@ -1494,8 +1499,10 @@ static int __init mock_init(void)
 	debugfs_create_u32("lose_chan", 0600, mdir, &lose_chan);
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
 	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
-	if (gen6b)
-		debugfs_create_file("fw_stats", 0400, mdir, NULL, &fw_stats_fops);
+	if (gen6b) {
+		debugfs_create_file("fw_stats", 0400, mdir, wave600_gen6b_stats_show, &fw_stats_fops);
+		debugfs_create_file("fw_drops", 0400, mdir, wave600_gen6b_drops_show, &fw_stats_fops);
+	}
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);
 	debugfs_create_u32("pvt_temp", 0600, mdir, &pvt_temp);
 	platform_set_drvdata(mpdev, mdev);

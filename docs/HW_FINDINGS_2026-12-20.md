@@ -940,7 +940,7 @@ First runs on the real chip, in memory only, one setting at a time, with the mai
 | Level 2, 300 Mb/s | 0 lost of 402,099 | 0 lost of 402,049 |
 | Level 3, 600 Mb/s | **736 lost of 803,088 (0.09 %)**, 0 out of order | 0 lost of 804,134 |
 
-The 736 are not explained: the receiving program on the Mac, or the i29. The output queues of the i29 dropped nothing. *(A lead since: queue 35, towards the CPU, had dropped 104,545 frames by the evening, §38. `frame_losses.sh` reads it.)*
+The 736 are not explained: the receiving program on the Mac, or the i29. The output queues of the i29 dropped nothing. *(A lead since: queue 35, towards the CPU, had dropped 104,545 frames by the evening, §38, most likely in the runs that filled the CPU: it drops when it is full on average, not at a burst. `frame_losses.sh` reads it.)*
 
 **System:** no firmware crash, kernel log unchanged (910 lines), 14 + 1 clients kept, processor 71 °C after the runs, no drop of lan0 since the installation (`phy_line`, 1 h 53).
 
@@ -1022,7 +1022,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 
 **What this leaves:**
 
-1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight.
+1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight. *(Since T154 one program does it: E4 of [the trials](I29_TRIALS.md#image-14-nothing-is-cut).)*
 2. **What `refused` and the 821 `rx_dropped` cost** during a fast upload at level 3: to read in the code first.
 
 ## 38. The network stopped with `short_path` 3, Linux still running (image `5c81b79`, 2026-12-23, about 23:55 local)

@@ -5,7 +5,7 @@
 
 | Quand | Essais | Temps |
 |---|---|---|
-| **Dès maintenant.** Rien ne coupe le Wi-Fi | [E34, E30, E20, E36, E32, E33, E27, E28, E35, E29, E25, E31](#dès-maintenant) | 1 h 15 |
+| **Dès maintenant.** Rien ne coupe le Wi-Fi | [E34, E30, E20, E36, E32, E33, E27, E28, E35, E29, E25, E4, E31](#dès-maintenant) | 1 h 20 |
 | **Après le 25 décembre, 8 h.** Le i29 est observé pendant 24 heures : d'ici là, rien qui relance le Wi-Fi ou le i29 | [E21, E22, E45, E24, E26, E23, E37, E49](#après-le-25-décembre-8-h) | 1 h, et une nuit |
 | **Avec l'image suivante** | [E67, puis E47, E48, E70, E63](#avec-limage-suivante) | Avec la session |
 
@@ -80,6 +80,15 @@ Attendu : le message arrive sur le téléphone en deux ou trois minutes. Remette
 3. Retirez la limite, et refaites le test.
 
 Attendu : la réception tombe à 20 Mb/s ou un peu moins, l'envoi ne change pas, et la vitesse du début revient.
+
+**E4. Le téléchargement depuis la maison** (3 min, avec la session)
+
+Il est deux fois plus lent que depuis Internet, et cet essai dit pourquoi. Il faut un ordinateur **Linux** relié par câble : la session y lance [ses deux programmes](WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it), qui ne changent aucun réglage.
+
+1. Le téléphone en 5 GHz, à 2 m du i29, écran allumé. Ouvrez l'adresse que la session vous donne.
+2. Appuyez sur *Start* quand elle le dit, et laissez faire : cinq téléchargements, moins d'une minute.
+
+Attendu : la page affiche cinq débits, puis « Finished ». La réponse s'écrit sur l'ordinateur.
 
 **E31. La sauvegarde par le NAS** (20 min) : les quatre étapes de [`NAS_BACKUP.md`](NAS_BACKUP.md#set-up). Attendu : `check` répond `OK`, une copie arrive sur le NAS, et `decrypt` la rouvre sur l'ordinateur avec les réglages du réseau et du Wi-Fi.
 

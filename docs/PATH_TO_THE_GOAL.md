@@ -91,7 +91,7 @@ Every switch is off by default and lost at a restart. In this order:
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| S0 | P1 | Three paths measured once on 2026-12-22 (hardware log §30.7): `lan0` to `lan1` 311-353 Mb/s, Wi-Fi to `lan1` 317, wired to Wi-Fi about 150 with `cpu0` under 40 %. Left: repeat towards the Wi-Fi with `iperf3`, and the directions not measured | i29, one pass | Router |
+| S0 | P1 | Three paths measured once on 2026-12-22 (hardware log §30.7): `lan0` to `lan1` 311-353 Mb/s, Wi-Fi to `lan1` 317, wired to Wi-Fi about 150 with `cpu0` under 40 %. Left: the directions not measured; towards the Wi-Fi, S13 | i29, one pass | Router |
 | S1 | — | **Done:** nothing is lost in the output queues during the runs between the cables, and next to nothing (10 and 20 frames, the margin of the reading) towards a phone at 154 Mb/s. Nor [during a burst of group frames](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client), with 14 Wi-Fi clients | i29 (hardware log §33.4, §37, §40) | — |
 | S2 | P1 | Turn GRO off on the installed image, after the stability night: it cuts the cables for some seconds | Simulated: -15 % per frame | Router |
 | S3 | — | **Done:** the `net_bench.sh` check that depended on timing is corrected (`9adb6af`, in T101, merged) | CI | — |
@@ -105,6 +105,7 @@ Every switch is off by default and lost at a restart. In this order:
 | S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. Done in T112: `CONFIG_BUG` in the test kernel, without which every `WARN_ON` is silent (audit A7), a restart that fails, a firmware that goes silent. Left: DMA faults, the 100 recoveries | Simulated, in part | Hardware agent |
 | S11 | P3 | CPU governor `conservative` for an hour under traffic | i29 for the three frequencies | Router |
 | S12 | P2 | [What `lan0` sends](HARDWARE_MAX_6.12.md#what-lan0-sends) was never counted: **corrected** (T162, patch `0021`). Left: E51 of [the trials](I29_TRIALS.md#the-next-image), one minute, with the image that holds it | Simulated | Router |
+| S13 | P1 | **Slow download from the cable to 5 GHz** (T154): 122 to 154 Mb/s, against 326 from the Internet. [The causes in order](WIFI_LOCAL_DOWNLOAD_6.12.md): the two tests are not alike, one connection with BBR against four with `cubic`, which slows down at each loss. First suspect, not proven: about 1 frame in 200 lost after queue 36, in the Wi-Fi chip or in the air. Left: E4 of [the trials](I29_TRIALS.md#image-14-nothing-is-cut), one minute, nothing is cut; then `fw_stats`, and `fw_drops` with the next image (patch `0035`) | A model on a PC; no loss read on the i29 | Router |
 
 ### 2.4 `/pro/`, Home Assistant and backup
 

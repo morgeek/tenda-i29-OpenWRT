@@ -172,7 +172,7 @@ of the reading (`HW_FINDINGS_2026-12-20.md` §30.1). The limit below does not ex
 - Every frame the CPU sends waits in a queue of the transmission manager (TMU): 28 for `lan0`, 20 for `lan1`, and 36 for **both Wi-Fi bands**.
 - Our driver gives these frames no "colour", and such frames may take only 32 buffers per queue. Above that the TMU drops the frame. The driver has already
   counted it as sent, so no Linux counter shows the loss. The limit is not exact: blocked queues held 37 and 43 frames (§38).
-- The vendor's driver keeps the colour the switch gave to a received frame. Green frames may take 288 buffers, with random early drops from 144.
+- The vendor's driver keeps the colour the switch gave to a received frame. Green frames may take 288 buffers, with random early drops from 144. The 144 are an average over 0.4 to 7 s (read in the vendor's settings): a short burst passes.
 - 32 frames are little for a download from the Internet: at 300 Mb/s and 15 ms, about 360 frames are on their way (calculated). A cable at 1 Gb/s empties the queue about
   as fast as the CPU fills it, so losses are more likely towards Wi-Fi or a 100 Mb/s device (deduced).
 - On the AX50, mordesku raised queue 28 from 32 to 1024 buffers. It is one of the two corrections behind the rates quoted in the sources.
