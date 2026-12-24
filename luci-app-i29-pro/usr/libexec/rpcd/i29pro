@@ -799,6 +799,17 @@ function O.radio_refused(cac, cty)
 		end
 	end
 end
+-- Were the i29's own Wi-Fi files added to an image that does not hold them? They are then in /overlay only: a factory
+-- reset erases them, and no backup of the settings has them. Their names: the list that sysupgrade uses.
+function O.wifi_files_added()
+	if not fs.access("/rom/lib") then return false end
+	local names = (readfile("/lib/upgrade/platform.sh") or ""):match('I29_WIFI_FILES="([^"]*)"') or ""
+	for f in names:gmatch("%S+") do
+		if fs.access("/lib/firmware/" .. f .. ".bin") and not fs.access("/rom/lib/firmware/" .. f .. ".bin") then return true end
+	end
+	return false
+end
+
 function O.caps()
 	if IS_STOCK then return nil end
 	local i24, i5 = O.phy_info("24g"), O.phy_info("5g")
@@ -827,6 +838,7 @@ function O.caps()
 		cpufreq      = sysread("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ~= nil,
 		qos          = O.has_cmd("tc"),
 		button_reboot = true,
+		wifi_added   = O.wifi_files_added(), -- the page says it before a factory reset
 		max_clients  = O.MAX_STA
 	}
 end

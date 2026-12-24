@@ -180,6 +180,17 @@ echo "=== the limit of speed"
 r=$(call getQosConfig)
 [ "$(field "$r" enabled) $(field "$r" live)" = "false false" ] && ok "off at the start" || ko "$r"
 
+echo "=== the Wi-Fi files that a factory reset erases"
+added() { rm -f /tmp/i29_slow.json; field "$(call getStatus)" caps.wifi_added; }
+mkdir -p /lib/upgrade /lib/firmware /rom/lib/firmware
+cp "$SRC/research/kernel-6.12/antibrick/main/platform.sh" /lib/upgrade/platform.sh
+[ "$(added)" = false ] && ok "an i29 without them: nothing to say" || ko "without them: $(added)"
+for f in tx_sender_gen6b PSD; do echo x > /lib/firmware/$f.bin; echo x > /rom/lib/firmware/$f.bin; done
+[ "$(added)" = false ] && ok "an image that holds them: nothing to say" || ko "in the image: $(added)"
+rm /rom/lib/firmware/PSD.bin
+[ "$(added)" = true ] && ok "added to the image: the page is told" || ko "added: $(added)"
+rm -r /rom/lib/firmware /lib/firmware/PSD.bin /lib/firmware/tx_sender_gen6b.bin
+
 echo "=== a storage that takes nothing"
 call setMetricsToken "{\"token\":\"$T\"}" >/dev/null; call setWebhookUrl '{"url":"https://ntfy.example/x"}' >/dev/null
 call manageNdr '{"action":"trust_dhcp","ip":"192.168.1.1"}' >/dev/null

@@ -1677,7 +1677,10 @@
         clearEl(sb2);
         sb2.appendChild(ce('span', 'badge ' + (st.enable ? 'badge-neutral' : ''), (st.backend || 'steerd') + ': ' + (st.enable ? 'ON' : 'OFF')));
         // Real state read from hostapd, not the steerd setting; '-' when the router cannot tell.
-        if ($('nr-off')) $('nr-off').hidden = st.dot11k !== false;
+        // usteer switches 802.11k on by itself, and writes hostapd's list of neighbours every second.
+        var usteerOn = st.backend === 'usteer' && !!st.enable;
+        if ($('nr-off')) $('nr-off').hidden = usteerOn || st.dot11k !== false;
+        if ($('nr-steer')) $('nr-steer').hidden = !usteerOn;
         [['802.11r', st.dot11r], ['802.11k', st.dot11k]].forEach(function (x) {
           sb2.appendChild(ce('span', 'badge ' + (x[1] ? 'badge-neutral' : ''), x[0] + ': ' + (x[1] == null ? '-' : (x[1] ? 'ON' : 'OFF'))));
         });
@@ -5165,7 +5168,8 @@
   }
   if ($('ext-reset-btn')) {
     $('ext-reset-btn').addEventListener('click', function () {
-      askConfirm(t('ext_reset_btn'), t('fw_reset_ask'), t('ext_reset_btn')).then(function (yes) {
+      var added = state.lastData && state.lastData.caps && state.lastData.caps.wifi_added;
+      askConfirm(t('ext_reset_btn'), t('fw_reset_ask') + (added ? ' ' + t('fw_reset_wifi') : ''), t('ext_reset_btn')).then(function (yes) {
         if (!yes) return;
         callApi('factoryReset', { confirm: 'RESET_FACTORY' }).then(function (r) {
           toast(r.ok ? t(r.copy_kept ? 'fw_reset_copy_kept' : 'ok') : (r.error || t('failed')), !r.ok || !!r.copy_kept);

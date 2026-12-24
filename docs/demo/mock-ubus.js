@@ -517,11 +517,12 @@
     caps: {
       router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
-      cpufreq: true, qos: true, button_reboot: true, max_clients: 32
+      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 32
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
     webTimeout: 0,
+    steer: false,
     lb: { enabled: false, max_clients: 32, kick_below_rssi: -82 },
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
@@ -538,6 +539,7 @@
     if (m === 'getExtendedStatus') return { conntrack_count: 142, conntrack_max: 7680, conntrack: [], mounts: [{ dev: '/dev/ubi0_1', total_kb: 41200, used_kb: 1944, avail_kb: 39256, use_pct: '5%', mount: '/overlay' }], port_forwards: [], lan_ports: OW.ports, uplink: OW.uplink, web_timeout_s: OW.webTimeout, load_balance: OW.lb };
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
+    if (m === 'setBandSteering') OW.steer = !!a.enable;
     if (!body) return body;
     body = JSON.parse(JSON.stringify(body));   // the stock demo keeps its own values
     // What the wave600 driver and the 6.12 kernel do not give: noise, airtime, retries, bytes received from a client
@@ -559,7 +561,7 @@
     if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
     if (m === 'getStatus') {
       body.caps = OW.caps; body.web_timeout_s = OW.webTimeout;
-      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: false });
+      body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: OW.steer });
       ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(32, body.primary_ssids[b].maxassoc); });
     }
     if (m === 'getHardwareOverview') {

@@ -623,6 +623,19 @@ async function main() {
     assert(await o.isVisible('#rcfg-csa-btn'), '6.12: channel switch missing on the band that has it');
     await o.click('#wsub-tab-rf');
     assert(!(await o.isVisible('#wtune-rts')) && !(await o.isVisible('#wtune-frag')) && !(await o.isVisible('#wtune-wmm')), '6.12: ignored tuning options offered');
+    // Steering writes the 802.11k list: the card of the neighbours says so, only while it is on
+    await o.click('#wsub-tab-fleet');
+    assert(await o.isVisible('#nr-off') && !(await o.isVisible('#nr-steer')), '6.12: steering is off, the neighbours card says otherwise');
+    const steer = async (on) => {
+      await o.evaluate((v) => {
+        document.querySelector('#steer-en').checked = v;
+        document.querySelector('#steer-form button[type=submit]').click();
+      }, on);
+      await o.locator('#nr-steer').waitFor({ state: on ? 'visible' : 'hidden', timeout: 8000 });
+      assert.equal(await o.isVisible('#nr-off'), !on, '6.12: 802.11k said to be off while steering uses it');
+    };
+    await steer(true);
+    await steer(false);
     await shown('system', ['#uplink-form', '#webto-form', '#lb-form', '#cpu-prof-form'], ['#radius-form', '#snmp-form', '#sta-form', '#cpu-prof-na']);
     await o.waitForFunction(() => document.querySelector('#cpu-prof-sel').value === 'default');
     await o.locator('#svc-tbody', { hasText: 'Runs once at start-up' }).waitFor({ state: 'visible', timeout: 5000 });
@@ -636,6 +649,10 @@ async function main() {
     assert(await o.isVisible('#btn-mode-form') && !(await o.isVisible('#apmod-reclaim-btn')), '6.12: module reclaim offered');
     assert.equal(await o.locator('#btn-mode-sel option[value="reboot"]:not([disabled])').count(), 1, '6.12: restart by the button missing');
     await o.click('.nav-btn[data-tab="system"]');
+    // Before a factory reset: the Wi-Fi files that were added to the image go too
+    await o.click('#ext-reset-btn');
+    assert(/tools\/i29_wifi_fw\.py/.test(await o.textContent('#confirm-body')), '6.12: nothing said about the Wi-Fi files before a reset');
+    await o.keyboard.press('Escape');
     // An image without the i29's Wi-Fi firmware: the page says so in the user's language, with the remedy
     await o.evaluate(() => {
       const before = window.fetch;
