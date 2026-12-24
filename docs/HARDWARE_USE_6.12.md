@@ -58,6 +58,28 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | PCIe, 2 liens | **Utilisé** par la puce Wi-Fi | mesuré | Rien |
 | USB (2), 3 ports Ethernet internes | **Non câblés** sur la carte | documenté | Rien |
 
+## Ce qui n'est pas encore identifié
+
+Vérifié le 24 décembre 2026, à la question du mainteneur : « avons-nous identifié chaque capacité ? » **Non.** Les blocs du processeur et de la carte sont dans l'inventaire
+ci-dessus : l'arbre matériel de l'i29 en marche n'en montre pas d'autre d'importance. **Les fonctions du firmware Wi-Fi, elles, n'ont jamais été listées en entier.**
+
+Le pilote d'origine (`mtlk.ko`) nomme 56 commandes `UM_MAN_*_REQ`. Le nom de 36 d'entre elles n'apparaît pas dans le code du pilote 6.12 (port `04bbf10` et nos patchs). C'est une comparaison de
+noms : quelques-unes y sont sous un autre nom, comme le choix du canal. Un nom dans le pilote d'origine ne prouve ni que la fonction marche, ni que Tenda s'en servait.
+
+| Fonction | Ce qu'on sait | État en 6.12 |
+|---|---|---|
+| Partage du temps d'antenne entre appareils (ATF) | `UM_MAN_ATF_QUOTAS_REQ` ; la configuration de Tenda porte `atf='1'` en 2,4 GHz (lu) | **Absent.** Peut aider quand un appareil lent occupe la bande, à étudier avec D13 |
+| Envoi à plusieurs appareils à la fois (MU) | `UMI_MU_OPERATION_CONFIG`, `UM_MAN_STATIC_PLAN_CONFIG_REQ` ; Tenda, en 2,4 GHz : `muOperation='1'` et `ofdma='0'` (lu) | **Absent.** Le message `HE_MU_OPERATION` du port est refusé à chaque démarrage (-122, « non pris en charge ») : il n'existe pas dans cette génération du firmware |
+| Faisceau pour OFDMA | `UM_MAN_MU_OFDMA_BF_CONFIG_REQ` | Absent |
+| Réveil programmé des appareils (TWT) | Le pilote d'origine en lit les paramètres | Absent, `he_twt_required=0` |
+| Écoute radar sans coupure (ZWDFS) | Le pilote d'origine a un réseau spécial pour cela | Absent. Concerne les canaux 52 à 140 (T148) |
+| Liaison entre bornes (WDS) | Un gestionnaire complet dans le pilote d'origine | Le pilote 6.12 n'annonce que `managed` et `AP` |
+| Cohabitation 20 / 40 MHz, protection RTS, réutilisation de l'espace (OBSS PD), QAM+ | `2_4GHZ_COEX`, `RTS_RATE_SET`, `QOS_PD_THRESH`, `QAMPLUS_ACTIVATE` | Non étudiés |
+| Seuils de l'interférence | `SET_INTERFERER_DETECTION_PARAMS` | Connu, déjà dans S9 |
+
+**La suite proposée**, sans l'i29 : une ligne par commande, avec sa structure (sources `ugw_8.4.2`), la valeur envoyée par Tenda et un avis. Commencer par ATF et `MU_OPERATION_CONFIG`, que la configuration de Tenda activait.
+Aucune de ces commandes ne doit être envoyée à l'i29 sans avoir vérifié sa structure : une mauvaise peut arrêter le firmware.
+
 ## Priorités
 
 La stabilité du Wi-Fi passe avant tout ce qui suit : un débit doublé ne sert à rien si le firmware redémarre.
