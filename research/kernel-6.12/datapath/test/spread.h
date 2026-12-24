@@ -208,21 +208,26 @@ static void test_spread_order(void)
 	CHECK(!spread_dropped());
 }
 
-/* As root does: echo MASK > /sys/class/net/NAME/queues/rx-0/rps_cpus */
-static bool rps_set(struct net_device *d, const char *mask)
+/* As root does: echo TEXT > PATH */
+static bool echo_to(const char *path, const char *text)
 {
-	char path[80];
-	struct file *f;
+	struct file *f = filp_open(path, O_WRONLY, 0);
 	loff_t pos = 0;
 	bool ok;
 
-	snprintf(path, sizeof(path), "/sys/class/net/%s/queues/rx-0/rps_cpus", d->name);
-	f = filp_open(path, O_WRONLY, 0);
 	if (IS_ERR(f))
 		return false;
-	ok = kernel_write(f, mask, strlen(mask), &pos) == strlen(mask);
+	ok = kernel_write(f, text, strlen(text), &pos) == strlen(text);
 	filp_close(f, NULL);
 	return ok;
+}
+
+static bool rps_set(struct net_device *d, const char *mask)
+{
+	char path[80];
+
+	snprintf(path, sizeof(path), "/sys/class/net/%s/queues/rx-0/rps_cpus", d->name);
+	return echo_to(path, mask);
 }
 
 /* With RPS on the same processors: one receives a connection, another one forwards it, still in order */
@@ -409,4 +414,115 @@ static void test_spread(char *page)
 	test_spread_together();
 	conns_on = false;
 	CHECK(!spread_set("0") && !path_set("0"));
+}
+
+/*
+ * As on the i29, one processor receives and another one forwards (RPS). Here the second one is busy with something else for a
+ * while. Its queue holds net.core.netdev_max_backlog pieces: beyond, Linux drops what arrives and counts it for the interface.
+ */
+static struct completion busy_on;
+static bool busy_off;
+
+static int busy_fn(void *arg)
+{
+	local_bh_disable();
+	complete(&busy_on);
+	while (!READ_ONCE(busy_off))
+		cpu_relax();
+	local_bh_enable();
+	return 0;
+}
+
+/* Frame @no of a TCP connection: with the ones before and after it, GRO makes one piece */
+static u32 tcp_frame(u8 *f, u32 no, u32 payload)
+{
+	u32 len = make_frame(f, 0, false, payload, false), l4 = 34;
+
+	put_unaligned_be32(no * payload, f + l4 + 4);
+	f[l4 + 12] = 5 << 4;
+	f[l4 + 13] = 0x10;	/* ACK */
+	f[14 + 6] = 0x40;	/* never cut in pieces, as every TCP sends it */
+	f[14 + 8] = 64;
+	put_unaligned(ip_fast_csum(f + 14, 5), (__sum16 *)(f + 14 + 10));
+	put_unaligned((__sum16)0, (__sum16 *)(f + l4 + 16));
+	put_unaligned(csum_tcpudp_magic(get_unaligned((__be32 *)(f + 26)), get_unaligned((__be32 *)(f + 30)), len - l4, IPPROTO_TCP,
+					csum_partial(f + l4, len - l4, 0)), (__sum16 *)(f + l4 + 16));
+	return len;
+}
+
+/* Until a processor has nothing left in its queue. A frame can take a millisecond in the emulator */
+static bool backlog_empty(int cpu)
+{
+	unsigned long end = jiffies + 20 * HZ;
+
+	while (READ_ONCE(per_cpu(softnet_data, cpu).backlog.state) & NAPIF_STATE_SCHED && time_before(jiffies, end))
+		usleep_range(100, 200);
+	return !(READ_ONCE(per_cpu(softnet_data, cpu).backlog.state) & NAPIF_STATE_SCHED);
+}
+
+/* @count frames of a client of the Wi-Fi arrive meanwhile */
+static bool while_busy(u32 count)
+{
+	static u8 f[2048];
+	struct task_struct *t = kthread_create(busy_fn, NULL, "busy");
+	u32 i, j, no = 0;
+	bool ok = !IS_ERR(t);
+
+	if (!ok)
+		return false;
+	init_completion(&busy_on);
+	WRITE_ONCE(busy_off, false);
+	kthread_bind(t, 1);
+	wake_up_process(t);
+	wait_for_completion(&busy_on);
+	for (i = 0; i < count; i += 30) {
+		for (j = 0; j < 30; j++)
+			ok &= feed(f, tcp_frame(f, no++, 1448), 8, 0, 0, 0);
+		kick();
+		for (j = 0; j < 4000 && ls_waiting(); j++)
+			usleep_range(20, 50);
+		napi_synchronize(&dp->napi);
+	}
+	WRITE_ONCE(busy_off, true);
+	return ok && backlog_empty(1) && all_back();
+}
+
+static void test_busy(void)
+{
+	static const struct {
+		const char *level, *room;
+		u32 lost, refused;
+	} cases[] = {
+		{ "0", "1000", 0, 0 },		/* GRO first: 30 frames are one piece or two in the queue */
+		/*
+		 * Frames that only pass stay alone, so that each can leave in its own buffer: 1001 wait. Of each later group of 30,
+		 * 23 are lent and 7 copied, before Linux drops all of them.
+		 */
+		{ "3", "1000", 199, 6 * (1001 + 30 - GRX500_LEND_MAX) },
+		{ "3", "2000", 0, 1200 - GRX500_LEND_MAX },	/* all of them wait, but more than may be lent */
+	};
+	struct rtnl_link_stats64 before, after;
+	u32 i, lost, pieces, refused;
+	bool ok;
+
+	set_cpus_allowed_ptr(current, cpumask_of(0));
+	CHECK(rps_set(wlan, "2"));
+	what(COUNT, NULL);
+	for (i = 0; i < ARRAY_SIZE(cases); i++) {
+		CHECK(!path_set(cases[i].level) && echo_to("/proc/sys/net/core/netdev_max_backlog", cases[i].room));
+		dev_get_stats(wlan, &before);
+		refused = atomic_read(&dp->loans_refused);
+		atomic_set(&pieces_in, 0);
+		ok = while_busy(1200);
+		dev_get_stats(wlan, &after);
+		lost = after.rx_dropped - before.rx_dropped;
+		pieces = atomic_read(&pieces_in);
+		refused = atomic_read(&dp->loans_refused) - refused;
+		pr_info("TEST the other processor is busy, level %s, room for %s: 1200 frames are %u pieces, %u lost, %u not lent\n",
+			cases[i].level, cases[i].room, pieces + lost, lost, refused);
+		CHECK(ok && lost == cases[i].lost && refused == cases[i].refused);
+		CHECK(after.rx_packets - before.rx_packets == 1200 && (i ? pieces + lost == 1200 : pieces <= 120));
+	}
+	CHECK(echo_to("/proc/sys/net/core/netdev_max_backlog", "1000") && rps_set(wlan, "0") && !path_set("0"));
+	set_cpus_allowed_ptr(current, cpu_possible_mask);
 }

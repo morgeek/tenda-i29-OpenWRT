@@ -898,6 +898,9 @@ static const struct net_device_ops eth0_ops = { .ndo_open = sim_open, .ndo_start
 static const struct net_device_ops port_ops = { .ndo_open = sim_open, .ndo_start_xmit = port_xmit };
 static const struct net_device_ops wlan_ops = { .ndo_open = sim_open, .ndo_start_xmit = wlan_xmit };
 
+static bool tests = true;	/* off in the machines that only type commands: run.sh */
+module_param(tests, bool, 0444);
+
 static int sim_probe(struct platform_device *pdev)
 {
 	char *page = (char *)get_zeroed_page(GFP_KERNEL);
@@ -940,7 +943,7 @@ static int sim_probe(struct platform_device *pdev)
 	netif_napi_add(wired, &dp->napi, grx500_poll);
 	rtnl_lock();
 	CHECK(!register_netdevice(wired) && !register_netdevice(wlan) && !register_netdevice(lan0) && !register_netdevice(lan1));
-	CHECK(!dev_open(wired, NULL) && !dev_open(wlan, NULL));
+	CHECK(!dev_open(wired, NULL) && !dev_open(wlan, NULL) && !dev_open(lan0, NULL) && !dev_open(lan1, NULL));
 	CHECK(!netdev_rx_handler_register(wired, capture, NULL) && !netdev_rx_handler_register(wlan, capture, NULL));
 	rtnl_unlock();
 	napi_enable(&dp->napi);
@@ -968,15 +971,18 @@ static int sim_probe(struct platform_device *pdev)
 	call; \
 	pr_info("TEST time %lld ms, started at %lld ms: %s\n", ktime_ms_delta(ktime_get(), t_), ktime_to_ms(t_), #call); \
 } while (0)
-	TIMED(test_cost(f, page));
-	TIMED(test_copy(f));
-	TIMED(test_csum(f));
-	TIMED(test_tx());
-	TIMED(test_queues(f, page));
-	TIMED(test_losses(f, page));
-	TIMED(test_return_port(f));
-	TIMED(test_pools_and_detour());
-	TIMED(test_short_path(page));
+	CHECK(!grx500_tmu_setup_flat_path(dp, 4, 36) && !grx500_tmu_setup_flat_path(dp, 10, 20));	/* as at the start */
+	if (tests) {
+		TIMED(test_cost(f, page));
+		TIMED(test_copy(f));
+		TIMED(test_csum(f));
+		TIMED(test_tx());
+		TIMED(test_queues(f, page));
+		TIMED(test_losses(f, page));
+		TIMED(test_return_port(f));
+		TIMED(test_pools_and_detour());
+		TIMED(test_short_path(page));
+	}
 	CHECK(n_free == FRAMES && !atomic_read(&wrong_port));
 	kfree(f);
 	free_page((unsigned long)page);

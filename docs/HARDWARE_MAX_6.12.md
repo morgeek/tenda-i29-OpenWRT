@@ -243,7 +243,39 @@ sh /tmp/frame_losses.sh 45 "UDP, LAN0 to LAN1"
 
 - **If `missing` is 0 everywhere and nothing is listed as lost, the i29 has lost nothing:** what `iperf3` misses was lost by the computer that receives, or in its cable. This is the reading that settles
   the 736 UDP frames of §34.
-- `cpu2 did not follow`, with `rx_dropped` on an interface: the CPU that forwards had more than 1,000 frames to go. They are lost before the bridge, whatever the output (T153).
+- `cpu2 did not follow`, with `rx_dropped` on an interface: [next section](#frames-lost-because-the-cpu-that-forwards-does-not-follow).
+
+## Frames lost because the CPU that forwards does not follow
+
+T153, for the fast Wi-Fi upload at level 3: `refused` up by 2,590, 821 `rx_dropped` on `phy1-ap0` and 23 on `lan0` ([hardware log §37](HW_FINDINGS_2026-12-20.md)). Read in the code and repeated in simulation.
+
+- **`refused` is not a loss.** 1,024 buffers are out already, so the driver copies the frame, as at level 1. For a few thousand frames in a million, this costs nothing that can be measured.
+- **`rx_dropped` is one.** CPU0 receives, and CPU2 forwards what comes from the Wi-Fi (RPS). Linux lets 1,000 pieces wait for a CPU (`net.core.netdev_max_backlog`). It drops what comes beyond, before the
+  bridge, and counts it for the interface it came in by. It is not a lack of memory: that would be counted for `eth0`, never for `lan0`.
+- **Why at level 3 and not at level 0.** Without `short_path`, GRO first groups the frames of a connection. Frames that only pass stay alone, so that each can leave in its own buffer. The same queue
+  then holds about 1.5 MB, which is 28 ms at 419 Mb/s (calculated). Simulated, with 1,200 frames of one connection while the second CPU is held: about 40 pieces and no loss at level 0, 1,200 pieces and
+  199 frames lost at level 3, none lost with room for 2,000.
+- **What it costs:** 821 frames of about 540,000, once. The phone slows down for a moment. That run was the fastest of the four.
+- **Not known:** what held CPU2 for some 30 ms. It was busy at 52 % on average. If `Busiest second` shows it near 100 %, the radio was faster than CPU2 can forward. If not, something else ran on it.
+
+**Nothing to do at level 0, where the i29 runs:** this loss comes with level 3, which stays off until the network stop is explained ([D14](NETWORK_STOP_2026-12-23.md)).
+
+After that, to try a queue twice as long: `J1` connected, somebody beside the i29, and an upload of 15 s from the phone at 2 m, started just after each of the two readings.
+
+<!-- run.sh: start -->
+```sh
+d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost))
+echo 3 > $d/short_path
+sh /tmp/frame_losses.sh 25 "upload, room for 1000"
+echo 2000 > /proc/sys/net/core/netdev_max_backlog
+sh /tmp/frame_losses.sh 25 "upload, room for 2000"
+echo 1000 > /proc/sys/net/core/netdev_max_backlog
+echo 0 > $d/short_path
+```
+<!-- run.sh: end -->
+
+**Keep 2,000 only if the upload gets faster, and never more.** The frames that wait beyond 1,024 are copies: up to 7 MB for one CPU, on a router that has 18 to 24 MB left (calculated). They also wait twice as
+long. The real cure is less work for each frame (T152).
 
 ## GRO off, without a new image
 
