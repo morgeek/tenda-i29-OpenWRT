@@ -13,7 +13,8 @@
 # Processor at SOC_HIGH C or more: the CPU is also held at 150 MHz (scaling_max_freq), as the passive trip point of the
 # stock kernel; back to 800 MHz below SOC_LOW C. Only when the kernel offers CPU frequency (grx500-cpufreq).
 # At OFF C or more on a radio or on the processor, twice in a row: the Wi-Fi is switched off, and comes back once both are
-# below BACK C. Tenda's system had nothing here. Above that, at 125 C on the processor, the kernel restarts the i29 by itself
+# below BACK C. Not in the middle of a reload of the Wi-Fi (i29-wifi-reload): netifd would stop a radio that is still starting.
+# It then waits for the next check, three times at most. Tenda's system had nothing here. Above that, at 125 C on the processor, the kernel restarts the i29 by itself
 # (soc/998-i29-grx500-critical-temperature.patch), also when this program does not run.
 # iw and the radios' sensors wait as long as the Wi-Fi driver does. They run in a second process: when it does not come
 # back, the first one goes on with the processor alone.
@@ -37,6 +38,7 @@ BLIND=${I29_THERMAL_BLIND:-60}
 METHOD=${I29_THERMAL_METHOD:-antennas}
 SYS=${I29_SYSROOT:-}
 STATE=/tmp/i29-thermal.state
+LOCK=/var/lock/i29-wifi-reload.lock
 COC_OUI=0xac9a96
 COC_SET=0x3c
 
@@ -144,17 +146,31 @@ apply() { # $1 = capped | normal
 
 on_air() { iw dev 2>/dev/null | grep -q Interface; }
 
+# Takes the lock of i29-wifi-reload; fails while a reload is under way, three checks in a row at most
+my_turn() {
+	mkdir -p "${LOCK%/*}"
+	exec 8> "$LOCK"
+	w=$(cat "$STATE.wait" 2>/dev/null); w=${w:-0}
+	if flock -n 8 || [ "$w" -ge 3 ]; then rm -f "$STATE.wait"; return 0; fi
+	exec 8>&-
+	[ "$w" -gt 0 ] || logger -t i29-thermal "too hot, and the Wi-Fi is being started again: it goes off afterwards"
+	echo $((w + 1)) > "$STATE.wait"
+	return 1
+}
+wifi_down() { wifi down 8>&-; exec 8>&-; }
+
 # Too hot for one antenna to be enough: no Wi-Fi at all. $1 = state; prints nothing, returns 0 when the Wi-Fi is (still) off
 too_hot() {
 	if [ "$1" != off ]; then
-		if [ "${T:-0}" -lt "$OFF" ] && [ "${S:-0}" -lt "$OFF" ]; then rm -f "$STATE.hot"; return 1; fi
+		if [ "${T:-0}" -lt "$OFF" ] && [ "${S:-0}" -lt "$OFF" ]; then rm -f "$STATE.hot" "$STATE.wait"; return 1; fi
 		# One reading alone may be wrong
 		if [ ! -e "$STATE.hot" ]; then : > "$STATE.hot"; return 1; fi
-		on_air || return 1		# switched off by its owner: not ours to switch on later
+		my_turn || return 1
+		if ! on_air; then exec 8>&-; return 1; fi	# switched off by its owner: not ours to switch on later
 		echo off > "$STATE"
 		echo 0 > "$STATE.blind"
 		logger -t i29-thermal "Wi-Fi switched off: too hot (hottest radio ${T:--} C, processor ${S:--} C; limit $OFF C, back below $BACK C)"
-		wifi down
+		wifi_down
 		return 0
 	fi
 	# Without the radios' sensor the processor decides, but not at once: 60 checks, 10 minutes
@@ -162,14 +178,14 @@ too_hot() {
 	if [ -n "$T" ]; then n=0; else n=$((n + 1)); fi
 	echo "$n" > "$STATE.blind"
 	if [ "${T:-0}" -lt "$BACK" ] && [ "${S:-0}" -lt "$BACK" ] && { [ -n "$T" ] || [ "$n" -ge "$BLIND" ]; }; then
-		rm -f "$STATE.hot" "$STATE.blind" "$STATE.radio"
+		rm -f "$STATE.hot" "$STATE.blind" "$STATE.radio" "$STATE.wait"
 		logger -t i29-thermal "Wi-Fi switched on again (hottest radio ${T:--} C, processor ${S:--} C)"
 		wifi up
 		apply normal
 		return 0
 	fi
 	# A setting saved on /pro/ or the Wi-Fi schedule may have started it again
-	if on_air; then wifi down; fi
+	if on_air && my_turn; then wifi_down; fi
 	return 0
 }
 
