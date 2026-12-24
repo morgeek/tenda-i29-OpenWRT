@@ -1,6 +1,9 @@
 # Slow local download over the Wi-Fi: what the code says, and how to settle it
 
-2026-12-22, from the measures of `HW_FINDINGS_2026-12-20.md` §30.7 and §30.10 (branch `agent/T69-live-findings-2026-12-21`). Code read, nothing changed, nothing run on the i29 for this page.
+2026-12-22, from the measures of [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §30.7 and §30.10. Code read, nothing changed, nothing run on the i29 for this page.
+
+**Measured since (2026-12-23, image 13, phone at 2 m, §37):** 154 Mb/s from the cable with `short_path` 3, 122 without, against 326 from the Internet to the same phone. Nothing is missing in queue 36 (10 and 20 frames, the margin of the reading)
+and `cpu0` is at 15 %: the first two leads are out. **Reading 2 below, on the sending PC, is still to be done.**
 
 **The question.** A machine on the cable sends at most 105 to 156 Mb/s to a phone on 5 GHz, with `cpu0` under 40 %. The same phone gets up to 281 from the Internet, and sends at 317 to 365. **The cause is not known.** Two readings below, without a new image, say on which side to look.
 

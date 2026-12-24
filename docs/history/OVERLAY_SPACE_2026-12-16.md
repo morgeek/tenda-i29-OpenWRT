@@ -1,5 +1,7 @@
 # What fills `/overlay`, and what can go — 2026-12-16
 
+> **History (2026-12-24):** the `/overlay` of Tenda's 4.9 system. The one of 6.12 is another partition with other files: do not remove anything there from this list. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 Read-only inventory of the i29's flash overlay, made to answer the maintainer's question: what can be removed, without breaking
 anything, so that the next version fits. Nothing was removed. Raw listings stay on the maintainer's Mac.
 

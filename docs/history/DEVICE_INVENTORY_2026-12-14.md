@@ -1,5 +1,7 @@
 # Live device inventory — Tenda i29 V1.0 (read-only, 2026-12-14)
 
+> **History (2026-12-24):** inventory of Tenda's 4.9 system. The hardware facts stay true, the software is no longer the one of the bench i29. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 Read-only SSH inventory of a running i29 (stock 4.9.206 kernel, Pro stack). Nothing was written:
 no flash, `uci`, `sysctl` or module change. The redacted raw outputs are in
 [`raw/2026-12-14/`](../raw/2026-12-14/README.md). RAM, U-Boot

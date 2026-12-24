@@ -9,7 +9,7 @@
 | `lan0`, `lan1` | `c` | `cpu2` and `cpu3` do the bridge, the firewall and the sending |
 | `phy*-ap*` | `4` | Wi-Fi reception, as OpenWrt sets it. Not changed |
 
-**Measured on the i29** (`HW_FINDINGS_2026-12-20.md` §30.8, commit `0e872b7` of `agent/T69-live-findings-2026-12-21`): NAS to LAN1, masks set by hand, 430-438 Mb/s against 298-378. `cpu0` stays full: this is not the end of the road.
+**Measured on the i29** (`HW_FINDINGS_2026-12-20.md` §30.8): NAS to LAN1, masks set by hand, 430-438 Mb/s against 298-378. `cpu0` stays full: this is not the end of the road.
 
 **Checked over the wire the same evening** (§30.9, commit `32c2b69`, a PC on the `lan0` side, masks set by hand):
 
@@ -23,7 +23,7 @@
 | UDP at 300 Mb/s: lost, out of order | 0, 0 of 1,071,706 | 0, 0 of 1,071,747 |
 | Ping during a transfer: lost, mean, maximum | 0, 10.0 ms, 18.7 ms | 0, 9.4 ms, 15.6 ms |
 
-The gain is 12 to 20 % here, less than with the NAS. **Left: the file itself in an image (check 7), with a few more runs towards the phone. Do not merge before it.**
+The gain is 12 to 20 % here, less than with the NAS. **In the image since `5c81b79`** (2026-12-23): the masks hold after a start and after each reload, and the cables carry 397-416 Mb/s (§33). Left: a few more runs towards the phone.
 
 **Wi-Fi, 5 GHz** (§30.10, commit `c9782e3`): no gain, none expected. To the phone 118, 105, 122, 124 Mb/s against 126, 125, 138, 115; from it 334, 365, 340 against 323, 335, 349, 349. The mean to the phone is 7 % lower, within the scatter of the runs: a small loss is possible, not shown.
 The download is slow with both settings; that is another question ([`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md)).
@@ -60,13 +60,14 @@ echo 2 > eth0/queues/rx-0/rps_cpus; echo c > lan0/queues/rx-0/rps_cpus; echo c >
 | 4 | **Other direction**, LAN1 to LAN0 | Check 1 without `-R`, 60 s, 1 then 4 connections, line and `e`, twice | Not slower than `e` by more than 5 % | Passed |
 | 5 | **Wi-Fi**, both ways, 5 GHz, charged phone or laptop near the i29 | `iperf3` with the NAS, 30 s, with and without `-R`, line and `e`, twice in alternation | Not slower than `e` by more than 5 % | From the phone: passed. To the phone: -7 % on average, **beyond the mark**, but the runs of one setting differ by up to 20 %: not decided, to repeat on the image |
 | 6 | **Delay under load** | On the Mac, `ping -c 100 -i 0.2 <NAS>` alone, then during a transfer, line and `e` | No ping lost, median and maximum not clearly above those of `e` | Passed |
-| 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks. The network reload cuts the cables for a few seconds | `2`, `c`, `c` each time | Passed on `5c81b79`, 2026-12-23 (`HW_FINDINGS_2026-12-20.md` §33.3); the cables did not drop |
+| 7 | **The file itself**, on the image that holds it | After the start, after `/etc/init.d/network reload` and after `/etc/init.d/firewall reload`, read the three masks | `2`, `c`, `c` each time | Passed on `5c81b79`, 2026-12-23 (`HW_FINDINGS_2026-12-20.md` §33.3); the cables did not drop |
 
 Checks 1 to 6 need no new image. They only change the conditions of a stability trial for a while; the cleanest is after it. If 1 or 3 fails, try `c` (`eth0` at 0, `lan0` and `lan1` at `c`, 375-385 Mb/s) before giving up.
 
 ## With T101 (`short_path`, `rx_spread`)
 
-Read in `agent/T101-follow-the-bridge` at `ac20a1f`; nothing of this was run on the i29. The two do not touch the same files, and with the T101 switches off, as they are by default, the line works as above. With them on, no setting breaks the order, but the best masks change:
+Both are in image 13, off by default: the line then works as above. **Measured on 2026-12-23 (§34), with these masks:** only `short_path` 3 brings something, 719-898 Mb/s, and it waits (D14: [the stop of the network](NETWORK_STOP_2026-12-23.md)). `rx_spread` makes the cables slower.
+What the code let expect, written before:
 
 | T101 switch | Effect on the line |
 |---|---|

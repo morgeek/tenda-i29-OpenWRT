@@ -1,6 +1,6 @@
 # Home Assistant & Grafana Integration — Tenda i29 V1.0 Pro
 
-> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, present in the 6.12 image and on the stock stack; it connected to a real broker from the i29 on 2026-12-21). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, but the PPA values and the interface names `eth0_4` and `eth1` are those of 4.9: on 6.12 the sockets are `lan0` and `lan1`, and there is no PPA.
+> **6.12 image:** a native MQTT 5 link with Home Assistant Discovery is specified in [`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md) (implemented as `i29-mqttd`, in the 6.12 image; it connected to a real broker from the i29 on 2026-12-21. The build for Tenda's system is on the branch `legacy`). **Sections 1 to 6 were written on Tenda's 4.9 system with the Pro stack.** Their pages (`metrics`, `status.json`) are in the 6.12 image too, but the PPA values and the interface names `eth0_4` and `eth1` are those of 4.9: on 6.12 the sockets are `lan0` and `lan1`, and there is no PPA: leave out *Tenda i29 Intel PPA Offload* of section 5, it stays off.
 
 > **Addresses in `https://` only** (6.12 images from 2026-12-23): a request to `http://` is sent to `https://`, which most tools do not follow with the
 > token. The router makes its own certificate, hence `insecure_skip_verify` and `verify_ssl: false` below.

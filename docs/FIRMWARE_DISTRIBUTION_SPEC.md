@@ -21,7 +21,7 @@ Historical engineering specification for the discontinued Linux 4.9 Pro image. I
 | **SquashFS & Overlay Budget** | SquashFS v4.0 `-comp xz -b 262144` inside `12 MiB` `rootfs` (`ROOTFS_PART_SIZE = 12 MiB`), keeping **`>= 2 MiB` (`MIN_OVERLAY_MARGIN`)** free for JFFS2 `/overlay` | [`build_pro_firmware.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tools/build_pro_firmware.py) |
 | **Tenda Wrapper Header** | `0x40` header (`magic=0x27051956`, `sig@0x20=0200000001064010`, reflected CRC32 poly **`0xebb480e0`** at `@0x18` `dcrc` and `@0x04` `hcrc`, `@0x28 == total_size`) | [`verify_core.py`](../tools/verify_core.py) |
 | **Critical `/rom` Invariants** | Preserve all 14 `REQUIRED_INVARIANTS` + `dnsmasq` user (`mtlk.ko`, `ppa_api.ko`, `read_img`, `libsafec-3.3.so.3`, `limitTemperature.sh`, `ap_watchdog.sh`, `steerd`, `msgd`, `msgagent`, `switch_cli`, `ubusd`, `hostapd`, `13_fix_group_user`, `passwd`) | [`build_pro_firmware.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tools/build_pro_firmware.py) |
-| **Clean Repository Rule** | **ZERO** proprietary `.bin`, `.cfg`, MTD dumps, keys, or personal data in Git outside the `dumps/` exception (`ci.yml` fails on any other `*.bin`/`*.cfg`) | [`AGENTS.md`](../AGENTS.md#ground-rules) |
+| **Clean Repository Rule** | **ZERO** proprietary `.bin`, `.cfg`, MTD dumps, keys, or personal data in Git, without exception (`ci.yml` fails on any `*.bin`/`*.cfg`; the `dumps/` exception ended on 2026-12-22) | [`AGENTS.md`](../AGENTS.md#ground-rules) |
 
 ---
 

@@ -2,20 +2,21 @@
 
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
+Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
 On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios, but not on the WAVE600; 802.11r has not started. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
 Entry point for features: the UI gap list is [STOCK_UI_PARITY.md](STOCK_UI_PARITY.md); the method and history of the inventory are in [FEATURE_PORT_INVENTORY.md](history/FEATURE_PORT_INVENTORY.md).
 
 Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2, F3**, then F4 to F6.
 
-| # | Feature | What exists today | Main dependency | State on 2026-12-21 |
+| # | Feature | What exists today | Main dependency | State on 2026-12-24 |
 |---|---|---|---|---|
 | **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: driver `grx500-cpufreq` | A grx500 cpufreq driver + timer rescaling | **Done on the board**: 800/600/150 MHz switching (HWF §18). Open: an hour of `conservative` under traffic; default stays `userspace` |
 | **F1** | Roaming and band steering (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | VM-tested band steering between simulated 2.4/5 GHz BSSs; multi-AP roaming and 802.11r not tested; FullMAC behavior unverified on the board |
 | **F2** | Isolated IoT network (ESP32, smart devices) | Stock guest wizard; 6.12 multi-SSID support and standard fw4/VLAN building blocks | Bring up multiple SSIDs on WAVE600, then define and verify the IoT firewall policy | **Not proven end to end**: CI brings up 3 SSIDs on simulated firmware; VLAN 802.1Q + nftables were tested on the i29 from RAM. No IoT SSID or guest-to-LAN isolation policy has been verified on the real WAVE600/router |
 | **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed on the router, HWF §30). Per-device health (signal, reconnections in 24 h, problem flag) in code, not checked on the board; disconnect reasons and history over days **not started** |
 | F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
-| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**, not from the i29 ([NAS_BACKUP.md](NAS_BACKUP.md), `agent/T83-nas-real-ssh`); remote logs **not started** on 6.12 |
+| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**, not from the i29 ([NAS_BACKUP.md](NAS_BACKUP.md), row U7 of [PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md)); remote logs **not started** on 6.12 |
 | F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **Not started**; `tc-tiny`, CAKE/PIE in the image (CI), not on the router |
 
 State sources: [STABILITY_STATUS.md](STABILITY_STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) for board evidence; [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../tests/vm/wifi612_vm.py) for the virtual steering test; [FEATURE_PORT_INVENTORY.md](history/FEATURE_PORT_INVENTORY.md) for the initial port survey.
@@ -158,8 +159,8 @@ received is not sent again. Tried with OpenWrt 25.12's own `uclient-fetch` (`tes
 
 ## Order of work
 
-Set on 2026-12-17; state on 2026-12-21:
+Set on 2026-12-17; state on 2026-12-24:
 
 1. **C0**: done on the board, except the hour of `conservative` under traffic.
-2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) has not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate the Wi-Fi data path first. D1 is fixed on the board; the fix of D2, `0019` with `0020`, is installed there and waits for a night of test ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
+2. **F1, F2, F3**: F2 and F3 exist in code and CI only; F1 (802.11r) has not started, while `usteer` is VM-tested. They follow the stability criteria of [ROADMAP-LINUX-6.12-STABILITY.md](ROADMAP-LINUX-6.12-STABILITY.md): validate the Wi-Fi data path first. D1 and D2 are fixed on the board (no assert in 12 h 44 on `6cdeea5`, 2026-12-23, nor since). The stop of the wired network (D14) now comes first ([PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
 3. **F4 to F6**: not started. F5 needs no router feature and can go anytime.

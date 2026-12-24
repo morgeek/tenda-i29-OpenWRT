@@ -5,7 +5,8 @@
 Read-only hardware verification captured from a live Tenda i29 V1.0 router (`ssh`, `/proc/mtd`, `/sys/class/mtd/mtd*/{offset,size}`, `/proc/cmdline`, raw `mtd0..mtd8` dumps) combined with static MIPS disassembly of the decompressed U-Boot stage (`0xa0400000`).
 
 > [!WARNING]
-> **`mtd7` (`rootfs_data`) overlaps `mtd8` (`res`) on the live system.** Never erase or overwrite `mtd8` (`0xF00000..0xFFFFFF`), and never flash U-Boot (`mtd1`) or calibration (`mtd4`) without verified backup dumps and a serial UART (`J1`) connection (the console works since 2026-12-20).
+> **`mtd7` (`rootfs_data`) overlaps `mtd8` (`res`) on Tenda's system.** Never erase or overwrite `mtd8` (`0xF00000..0xFFFFFF`).
+> **Never write U-Boot (`mtd1`), its environment (`mtd2`, `mtd3`) or the calibration (`mtd4`), with or without a backup.** The serial console works since 2026-12-20, but it is U-Boot that answers there: without U-Boot only a SPI clip would bring the i29 back, and there is none.
 
 ---
 
@@ -33,7 +34,7 @@ Verified read-only SHA-256 checksums captured from the reference unit:
 - `mtd8` (`res`, aliasing upper `1 MiB` of `/overlay`): `eab0f47d8ffd8b1c69df479584727459f3a35891fc55bf90c9e8c2f1bfc62615` *(varies with `/overlay` runtime state)*
 
 > [!NOTE]
-> **`mtd2` and `mtd3` are redundant environment partitions, not dual-OS firmware banks.** In `/proc/cmdline`, both `active_bank=` and `update_chk=` are empty. `mtd3` holds an older environment copy with a generic fallback `ethaddr`, while `mtd2` holds the active unit environment (`bootdelay=5`, `bootcmd=run flash_flash`, `ethact=GRX500-Switch`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `gatewayip=192.162.1.1`, `RestoreFlag=1`, `loadaddr=0x80800000`, `mtdparts=mtdparts=spi32766.1:512k(uboot),128k(ubootconfigA),128k(ubootconfigB),256k(calibration),2m(kernel),12m(rootfs),-(res)`, plus redacted unit-unique `ethaddr`/`pin_code`/`serialnumber`).
+> **`mtd2` and `mtd3` are redundant environment partitions, not dual-OS firmware banks.** **U-Boot ignores the stored values, except `ethaddr`** (its addresses are built in: `192.168.2.1`, server `192.168.2.2`; read on 2026-12-20). In `/proc/cmdline`, both `active_bank=` and `update_chk=` are empty. `mtd3` holds an older environment copy with a generic fallback `ethaddr`, while `mtd2` holds the active unit environment (`bootdelay=5`, `bootcmd=run flash_flash`, `ethact=GRX500-Switch`, `ipaddr=192.168.1.1`, `serverip=192.168.1.66`, `gatewayip=192.162.1.1`, `RestoreFlag=1`, `loadaddr=0x80800000`, `mtdparts=mtdparts=spi32766.1:512k(uboot),128k(ubootconfigA),128k(ubootconfigB),256k(calibration),2m(kernel),12m(rootfs),-(res)`, plus redacted unit-unique `ethaddr`/`pin_code`/`serialnumber`).
 
 ---
 
@@ -171,7 +172,7 @@ Read-only inventory of the live stock SquashFS (`/rom`) and writable overlay (`/
 - **SquashFS automatic deduplication:** Identical payloads are already stored once in SquashFS, so deleting duplicates (`ap_ram_gen6b_wrx_600b_real_phy.bin` `1,572,864 B` × 2, `libc.so` `638,964 B` × 2, `fw_scd_file.scd` `279,942 B` × 3, `PSD.bin` `108,828 B` × 2, `tx_sender_gen6b.bin` `62,464 B` × 2, `ProgModel_gen6b_Common.bin` `56,000 B` × 2) yields **0 additional SquashFS savings**.
 - **Calibrated SquashFS XZ (`256 KiB` blocks) measurements** *(calibration factor `1.0154` against actual `mtd6` SquashFS `8,960 KiB` / `8.75 MiB`)*:
   - **Stock `/rom`:** `30.78 MiB` unique raw → **`8.75 MiB` (`8,960 KiB`)** SquashFS.
-  - **Current `PURGE_PATHS` in `tools/build_pro_firmware.py`** *(before adding i29 Pro files)*: `27.44 MiB` unique raw → **`7.91 MiB` (`8,103 KiB`)** (`-0.84 MiB`).
+  - **`PURGE_PATHS` in `tools/build_pro_firmware.py` (branch `legacy`)** *(before adding i29 Pro files)*: `27.44 MiB` unique raw → **`7.91 MiB` (`8,103 KiB`)** (`-0.84 MiB`).
   - **Deep-cleaned `/rom`** *(also purging verified orphan libs & optional `tcpdump`)*: `24.02 MiB` unique raw → **`6.93 MiB` (`7,092 KiB`)** (`-1.82 MiB` vs stock), while keeping 100 % of Intel/MaxLinear Wave600B Wi-Fi 6 (`mtlk.ko`, `gen6b` firmware, `hostapd`, `steerd`, `msgd`), PPA/switch (`ppa_api.ko`, `switch_cli`), and OpenWrt core.
 
 Candidate orphan libraries/tools for `tools/build_pro_firmware.py` `PURGE_PATHS` (verified via ELF + script consumer scan across `/rom`):

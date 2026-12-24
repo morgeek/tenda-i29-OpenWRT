@@ -1,7 +1,7 @@
 # The first steps of Linux 6.12, emulated from U-Boot's jump (K1, K2), DMA and command line (N3, K4)
 
 State: 2026-12-18. Tasks K1 and K2 of [`FIRST_BOOT_ODDS_6.12.md`](history/FIRST_BOOT_ODDS_6.12.md). **Proven in an emulator only** (on 2026-12-18,
-before the first start on the i29 of 2026-12-20, recorded in [HW_FINDINGS §16](HW_FINDINGS_2026-12-20.md)). The emulator stays the check of each new image in CI. K2 is read in Tenda's U-Boot (`dumps/2026-12-14/uboot_full.dis`), in Tenda's
+before the first start on the i29 of 2026-12-20, recorded in [HW_FINDINGS §16](HW_FINDINGS_2026-12-20.md)). The emulator stays the check of each new image in CI. K2 is read in Tenda's U-Boot (`uboot_full.dis`, no longer in the tree: `python3 tools/uboot_dump.py`), in Tenda's
 4.9 kernel (factory image, read on the PC, nothing copied into Git) and in the port's 6.12 source.
 
 ## What it is
@@ -200,22 +200,21 @@ every gate it registers as switchable; a driver switches its own back on when it
 | SPI0 (8) | flash | on | off, then on by `spi-lantiq-ssc` (`devm_clk_get_enabled`) before any access |
 | GPTC0, GPTC1 (12, 13) | timers | on | off, then on by `grx500/timer.c` |
 | TOE (22), MPE (23) | DMA3, MPE | on, off | off, then on by `grx500/dma.c` and `grx500-umt.c` |
-| DMA0 (5), SSO (11), EIP97 (20) | DMA of the slow bus, LED shift register, crypto | on | off for good: no node in the i29's device tree uses them. If the LEDs sit on the SSO, 6.12 does not drive them (the open "LED meanings" point) |
+| DMA0 (5), SSO (11), EIP97 (20) | DMA of the slow bus, LED shift register, crypto | on | off for good: no node in the i29's device tree uses them. The two LEDs are on GPIO pins, not on the SSO: both work on 6.12 (HW_FINDINGS §18) |
 | VCODEC, I2C, USB0/1, SPI1, GPTC2, TDM | | off | off |
 | switches, CBM, EBU, PCIe 0-2 | | on (PCIe, switch) | never switched, as U-Boot leaves them |
 
 **The right switch's pins (N1).** Tenda's kernel gives pins 32 and 33 to the right switch's management bus (`mdio_r`).
 U-Boot sets pins 42 and 43 only (`config_mdio_gpio`), its first stage none: under 6.12, which has no pin driver here,
 32 and 33 keep their power-on function. Whether LAN0's PHY (right switch, address 1, inside the chip) needs them is not
-decided by reading. Test 7 now reads their function on Tenda's system; if it is not the power-on one, a variant image
-that sets it as Tenda (S1) is the next step.
+decided by reading. **Answered on the i29 on 2026-12-20: it does not need them.** `lan0` links at 1 Gb/s on 6.12 without this setting (HW_FINDINGS §18).
 
 **The PHY firmware (N6).** `mdio-grx500` asks for `lantiq/phy11g_ip_BE.bin` (65,536 bytes, checked by the driver). In the
 RAM and main images it is a module loaded by the programs (`/etc/modules.d/40-grx500-switch`), after the file is
 there; in the rescue system it is built in, and 6.12's firmware loader waits for the initramfs (`wait_for_initramfs`).
 The file is in all three, 65,536 bytes. Nothing to change.
 
-## Next
+## Next (written before the first start; overtaken since 2026-12-20, the i29 goes past this point)
 
 - If the console stops after `sched_clock`, a ladder line could skip the calibration with Tenda's measured value
   `lpj=2658304`, so that the GPTC timer takes over at `arch_initcall`. Lower priority now (point 3). Not tried: it

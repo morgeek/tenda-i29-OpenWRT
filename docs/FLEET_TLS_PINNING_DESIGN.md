@@ -11,6 +11,8 @@ Status: **approved with the changes below (lead review, 2026-12-14); implemented
 **Known limit:** `i29acme` creates a new key at every ACME renewal. A peer with a Let's Encrypt certificate therefore
 changes its pin about every two months, and shows a mismatch until the new one is entered (known and accepted: T24, closed 2026-12-16).
 
+**On the 6.12 image** `i29acme` is not installed: a peer that runs 6.12 keeps the certificate it made itself, or the one typed in `/pro/`.
+
 ## Lead review — decisions (supersede the sections below where they differ)
 
 Code at the time of this review, corrected since (`pollFleetPeers` and `manageNeighbors` action `sync_fleet` in the rpcd plugin): `uclient-fetch`/`wget`

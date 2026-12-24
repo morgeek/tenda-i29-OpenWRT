@@ -1,6 +1,10 @@
 # Result of the full audit, December 2026
 
-Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 2026-12-22 for the maintainer and for the agents who go on from here.
+> **State on 2026-12-24.** This is the audit of 2026-12-22, kept with its reasons. Its verdict (section 1), its merge order and its checks (section 4) are those of that day: every branch named here is merged since, and the
+> i29 runs image 13, which holds all of them. The tables of findings say what became of each one. What is left to do is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#29-from-the-audit-of-2026-12-22), and only there.
+> Later audits: [2026-12-23](AUDIT_2026-12-23.md), [2026-12-24](AUDIT_2026-12-24.md).
+
+Asked by [`AUDIT_BRIEF_2026-12-22.md`](history/AUDIT_BRIEF_2026-12-22.md), written on 2026-12-22 for the maintainer and for the agents who go on from here.
 
 - **What was read:** not `fix/audit-p0` alone, but one tree that also holds every pending branch, because that is what the next image will be. It is
   `agent/T110-trial-merge-2026-12-22`, made from `6ec2c5a`: **to build from and to read, never to merge** (merged after all on 2026-12-23, the maintainer having asked to merge whatever loses nothing: T124). File and line numbers are those of its commit `f4d827f`. For the Wi-Fi
@@ -8,16 +12,16 @@ Asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md), written on 20
 - **How:** one reading per area, then a second one, by somebody else, that tried to refute each finding. What did not survive is not here.
 - **Proof levels:** those of the brief. *Deduced* means that the code was read, but the effect is only reasoned. **Nothing was tried on the i29.**
 
-## 1. Verdict
+## 1. Verdict of 2026-12-22
 
 **Not stable yet, and no surprise about why:** no full night is proven, and the release gate (30 cold starts, 24 h, 100 recoveries) has not begun. The audit adds this:
 
-1. **One hole must be closed before anything else: the web server** (A1). The bench i29 has the correction since 2026-12-22, 21:44 (image `6cdeea5`). `fix/audit-p0` gets it with PR 102; until then, an image built from it has the hole again.
-2. **`0018` (PR 83) must not be merged as it is** (A2): a Wi-Fi recovery that fails once is never tried again.
-3. **If a band goes down, nobody is told** (A3). On Linux 6.12 nothing watches the Wi-Fi. Corrected on a branch.
+1. **One hole must be closed before anything else: the web server** (A1). *Closed on the i29 since 2026-12-22, 21:44, and in `main` and `dev` since 2026-12-23.*
+2. **`0018` (PR 83) must not be merged as it is** (A2): a Wi-Fi recovery that fails once is never tried again. *Corrected by `0026`; the build refuses one without the other (T144).*
+3. **If a band goes down, nobody is told** (A3). On Linux 6.12 nothing watches the Wi-Fi. *Corrected (T113), on the i29 with image 13.*
 4. **The tests of the Wi-Fi driver could not see the kernel's own warnings** (A7). Seen again with them: one warning, corrected.
 5. **No way was found to lose the router.** Every step of an installation can be cut by a power failure and repaired. An upgrade that leaves it without Wi-Fi is possible (A5).
-6. **All the pending work goes together**: it merges, builds one image, and passes the project's tests ([section 4](#4-the-pending-branches-together)).
+6. **All the pending work goes together**: it merges, builds one image, and passes the project's tests ([section 4](#4-the-pending-branches-together-on-2026-12-22)).
 
 ## 2. Findings
 
@@ -46,7 +50,7 @@ unnoticed until somebody complains. A second gap behind the first one: on 6.12, 
 - *Reproduce:* `tests/integration/i29prod612_it.sh` of the branch below, with the guard and the `i29prod` of `fix/audit-p0`: one Wi-Fi interface goes down, no alert.
 - *Fix:* `agent/T113-wifi-band-alert`. The guard asks `netifd` which networks should be there, `hostapd` and the interface whether each one is on the air, and warns after two runs (10 minutes). It restarts nothing.
   Tried with OpenWrt 25.12's own programs.
-- *Left for the agent of `/pro/`:* the plugin, which answers when `i29prod` is stopped, has the same gap: read `/tmp/i29_wifi.alert` beside `/tmp/i29_uplink.alert` (`i29pro:2783`).
+- The plugin, which answers when `i29prod` is stopped, had the same gap. *Closed since: it reads `/tmp/i29_wifi.alert` too.*
 
 **A4. A recovery says "completed successfully" although a network did not come back.** *(simulated)*
 `wave600_recovery.c:347`: the error of `wave600_cfg80211_restore_ap()` is only logged. Line 373 then announces the network as up, and `hostapd` is not told.
@@ -67,7 +71,7 @@ The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH
 - *Reproduce:* put a script that sleeps in place of `iw`: at 116 °C the processor keeps its full speed.
 - *Fix:* `agent/T114-heat-guard-never-waits`. The radios are watched in a second process; when it does not come back, the processor is still watched. (`timeout`, which this page proposed first, is not in the image.)
 - *Then:* a zone in the kernel, with this trap: the watchdog restarts the i29 about 10 s after a power-off (`soc/grx500_wdt.c`), so a stop at 125 °C becomes a restart. **Written** in T155, as a restart on purpose; at 120 °C `i29-thermal` has already switched the Wi-Fi off.
-- The missing radio temperature (W4 in the list) is **solved in code**: `agent/T109-chip-temperature`, see section 3.
+- The missing radio temperature (W4 in the list) is **solved** (T109, `0025`): 57 °C read on the i29 with image 13.
 
 **A7. The test kernel hides the kernel's own warnings.** *(simulated)*
 `wave600-gen6b/mock/kernel.config` starts from `tinyconfig`, which leaves `CONFIG_BUG` out: every `WARN_ON` is then silent. "No kernel complaint" could not fail on one, on a PC or in the CI.
@@ -119,7 +123,14 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 
 A8 stood among the serious ones in the first version of this page. Reading the firmware settled it.
 
-All *read*, unless noted.
+All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-24**, each one read again in the code of today:
+
+| State | Findings |
+|---|---|
+| Closed | A22 (`0026`), A32 (T126), A34 (T122), A50 (T118), A51 (T112), all on the i29 with image 13 where they concern it |
+| Closed by T159, for the next image | A31, A33, A36, A39, A40, A41, A42, A45: each with a test that fails without the correction |
+| Not a fault | A35: a Wi-Fi reload gives the radios their full power back, so they must be capped again. A29: 100 lines at most, about 5 KB of flash per command. Even at one command a minute, the flash would last far longer than the i29 |
+| Open | A8, A21, A23 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46, A47, A48 (guard, upgrade); A49 (CI, with B1); A52 and A53, never seen again and never done on the router |
 
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|
@@ -134,7 +145,7 @@ All *read*, unless noted.
 | A28 | `grx500-datapath.c:4429` | Each recovery clears 32 places of the queue towards the Wi-Fi, without giving their buffers back: 0 to 32 lost each time, out of 9,216 (*deduced*) | Read `free_standard` (`cpu_cost`) before and after the 100 recoveries of R8 |
 | A29 | `i29pro:1071` | Each command from Home Assistant or `/pro/` rewrites `/etc/i29pro_audit.log`, in flash | Keep it in RAM, save it now and then |
 | A30 | `files/etc/hotplug.d/iface/30-i29-addresses:14` | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29: two on one network clash | Derive them from the MAC address |
-| A31 | `src/i29-mqttd/main.c:497`, `:772` | Never connects again to `ubus` if `ubusd` restarts; waits without limit while it connects to the broker | Try again; a time limit |
+| A31 | `src/i29-mqttd/main.c:497`, `:772` | Never connects again to `ubus` if `ubusd` restarts: Home Assistant keeps the last values, and each command answers "i29pro unreachable" (seen in a container on 2026-12-24). It may also wait a long time for a broker that stays silent: not tried, and only Home Assistant would feel it | Connect again: done in T159 |
 | A32 | `antibrick/i29-cfgbackup:30` | Two programs can write the settings copy at once. The other copy stays good | `flock`: done in `agent/T126-login-and-keys` (2026-12-23) |
 | A33 | `tools/i29-health-guard.sh:539` | `/tmp/i29_ids_seen.txt` grows with each unknown address, without limit, in RAM | Keep the last 500 |
 | A34 | `tools/i29-health-guard.sh:177` | The time of an alert is written before it is sent: if that fails, 30 minutes of silence | Write it after |
@@ -145,7 +156,7 @@ All *read*, unless noted.
 | A39 | `i29pro:3350` | A traceroute may last 90 s; `rpcd` stops it at 30 | `-q 1` |
 | A40 | `i29pro:5271`, `:5432` | A network mask with holes (`255.0.255.0`) is accepted | Check it |
 | A41 | `fw-upload:46`, `i29pro:7299` | A firmware sent to the page and not installed stays in RAM, up to 12 MB | Remove it after a while |
-| A42 | `pro/stage.sh:68` | An upgrade that keeps the settings loses `/etc/hostapd.psk.*`, `/etc/sysctl.d/99-i29-pro.conf` and `/etc/hotplug.d/net/99-i29-rps` | Add them to `keep.d` |
+| A42 | `pro/stage.sh:68` | An upgrade that keeps the settings loses `/etc/hostapd.psk.*`, the list of the Wi-Fi passwords per device. **Worse than written here at first:** the passwords themselves stay in the settings of the Wi-Fi, but `/pro/` no longer shows them, and the next one added removed all the others. The two other files named here (`sysctl.d`, `hotplug.d`) belong to the 4.9 system | In `keep.d`; and a lost list is made again from the settings, since image 13 does not keep it yet. Done in T159 |
 | A43 | `antibrick/main/10-i29-cfgbackup.uci-defaults:7` | If the settings cannot be unpacked at the first start, no copy is made any more. Only the log says so | Say it in `/pro/`, count the tries |
 | A44 | `antibrick/main/i29-confirm.init:12` | With SSH switched off, or `/overlay` full, no start is confirmed: the third goes to the rescue system | Accept another proof of life |
 | A45 | `antibrick/rescue/i29-flash:27` | Accepts a file of Tenda's and a full 16 MiB image: both begin with the bytes it looks for. The guard refuses them afterwards | Check the rest of the header |
@@ -153,7 +164,7 @@ All *read*, unless noted.
 | A47 | `antibrick/i29-cfgbackup`, `i29-state` | The rescue system is never updated on a unit already installed, and its layout has no version number | Before the first release |
 | A48 | `antibrick/guard.c:198`, `:233` | One failed read of the counter of starts erases it | Skip the erase after a failed read |
 | A49 | `research-kernel-xrx500.yml:324`, `:528` | A missing image file does not make the build fail | Remove `\|\| true` |
-| A50 | `packages/` | No list of where each package of the 4.9 stack comes from | Settled on the new base: they are on the branch `legacy-4.9` only (T118) |
+| A50 | `packages/` | No list of where each package of the 4.9 stack comes from | Settled on the new base: they are on the branch `legacy` only (T118) |
 | A51 | `mock/wave600_mock.c` | Two requests without an answer start a recovery in the real driver, but not in the simulator: a firmware that goes silent was never tried | In T112 |
 | A52 | `tests/test_hwtest.py` | Failed once, passed the next time. Cause not found (*container*) | — |
 | A53 | `grx500-datapath.c` (T99), `grx500-dsa.c` (T101) | Removing the module waits for ever if the Wi-Fi firmware holds a lent buffer. A bridge entry typed by hand towards a Wi-Fi interface may stay in the switch (*not checked*) | Never done on the router; try the second with `right_auto` |
@@ -194,7 +205,9 @@ Twice, 10 s apart. Compare in the two outputs:
 | rises | rises | does not move | The counter sent to the Wi-Fi chip |
 | rises | rises | rises | In the Wi-Fi chip |
 
-## 4. The pending branches together
+## 4. The pending branches together, on 2026-12-22
+
+*Dated: every branch below is merged in `dev` since 2026-12-23, and deleted.*
 
 ### Merge order
 
@@ -270,7 +283,9 @@ The image is the one of commit `f3c7024`, which holds every branch above. The li
 **Tests were tried without their fix,** as the brief asks. Network path (T95 to T100): 16 faults put in on purpose, 16 found, 203 checks. Hardware bridge (T71, T101): 14 of 14, 88 checks. T104, T109, T112, T113 and T114: the new checks
 fail without the correction and pass with it. Not done for the older tests of the project.
 
-## 5. Statements to correct in the documents
+## 5. Statements to correct in the documents, on 2026-12-22
+
+*Corrected since, except where the last column says that something waits for an image.*
 
 | Where | What it says | What is true |
 |---|---|---|
@@ -298,7 +313,7 @@ fail without the correction and pass with it. Not done for the older tests of th
 - **Wi-Fi driver:** the locks of `0018`, the reading of headers in `0012`, the limits of the transmit power, the memory given back by a recovery, except A28.
 - **Network path (T95 to T101):** the count of lent buffers, the rings between CPUs, the cache operations, the order in which things are stopped.
 - **Build:** actions pinned by commit, downloads with checksums, no workflow that gives a secret to a pull request.
-- **Wear of the flash:** two small records per start, one settings copy per change, and A29.
+- **Wear of the flash:** two small records per start, one settings copy per change, and the journal (A29, without effect).
 
 ## 7. Not audited, and why
 

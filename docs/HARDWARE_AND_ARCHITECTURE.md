@@ -1,6 +1,6 @@
 # Hardware, Kernel & Switch Architecture — Tenda i29 V1.0
 
-Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification. Sections 1–4 describe the **stock** system. Section 5 records project build settings and runtime invariants, not just hardware facts. The Linux `6.12` system now installed on the board is covered by [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) (sections 16-29).
+Hardware reference for the **Tenda i29 Hardware V1.0** (`US_i29V1.0in`), combining static DTB/kernel inspection (`vmlinux` `4.9.206`) with live hardware runtime verification. Sections 1–4 describe the **stock** system. Section 5 records project build settings and runtime invariants, not just hardware facts. The Linux `6.12` system now installed on the board is covered by [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) (sections 16-38).
 
 ---
 

@@ -4,10 +4,12 @@
 So it is cause 1 below, for the whole switch and not for one port or cable. What makes it drop its ports (power supply, heat, a restart) is not known yet: that is for the maintainer.
 **Nobody has to look for this defect in the drivers any more.** The rest of the page was written just before; its trials B, C and D are no longer needed. `phy_line` stays useful for another line.
 
-Updated 2026-12-23 (T133), from the code of images `6cdeea5` and `5c81b79` and the hardware log
-([§30.4](HW_FINDINGS_2026-12-20.md), §31, §32, §33.1). Nothing was run on the i29 for this page. **The cause is still unknown.**
-The most likely one is outside the i29: the switch port, or the cable between the switch and the injector, goes silent for 6 to 9 s.
-One drop recorded by `phy_line -w` separates the main causes; no drop has been recorded yet.
+**Five more drops on 2026-12-23**, 15:34 to 21:07, each within a second of the other machine's. `phy_line` recorded them: both receivers lost at the same moment, no idle error before (§36).
+
+## Before the cause was found
+
+Written on 2026-12-23 (T133), from the code of images `6cdeea5` and `5c81b79` and the hardware log
+([§30.4](HW_FINDINGS_2026-12-20.md), §31, §32, §33.1), when the cause was unknown and no drop had been recorded. Kept for the method.
 
 ## What the numbers say
 

@@ -1,5 +1,7 @@
 # To the agents who work in parallel: what changed on 2026-12-22, 23:00 (Paris)
 
+> **History (2026-12-24):** kept for the list of the branches that were merged and deleted: do not push them again. Nothing else here is an instruction any more.
+
 **Since 2026-12-23, 10:10 (Paris), `fix/audit-p0` is called `dev`, and `legacy-4.9` is called `legacy`.** The names below are the old ones. The current instructions are in [`AGENT_NEXT.md`](AGENT_NEXT.md).
 
 Read this before your next push or merge. Decided by the maintainer on 2026-12-22, in the evening.

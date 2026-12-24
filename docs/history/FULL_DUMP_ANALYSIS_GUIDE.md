@@ -1,5 +1,7 @@
 # T22 — Full router dump: preservation, decoding and the M7 open questions
 
+> **History (2026-12-24):** the task is done, its result is [FULL_DUMP_ANALYSIS.md](FULL_DUMP_ANALYSIS.md). Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 Guide for an external agent. Board task **T22** in [`AGENT_TASKBOARD.md`](../AGENT_TASKBOARD.md) (rules of engagement apply).
 
 The maintainer provides a **complete read-only dump** of a working Tenda i29 V1.0. The job has two
@@ -138,7 +140,7 @@ Each answer needs **evidence** (offset, disassembly address, string, or command 
    - **Tenda network listener:** from `0x100000` upward only, LAN1 socket, see `UBOOT_RECOVERY_G2.md`;
    - **SPI clip:** everything;
    - **Linux `mtd write`:** whatever is not locked;
-   - **UART:** none on this board.
+   - **UART:** none known on that day; the `J1` console works since 2026-12-20.
 
    For each region: is it possible, which tool, and what is the risk. Then answer the key
    question: **with only the network listener, what can we recover, and what is lost if mtd1, the

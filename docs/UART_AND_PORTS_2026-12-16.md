@@ -26,7 +26,7 @@ Line settings: `ttyLTQ0`, 115200 8N1 (U-Boot environment and boot log). U-Boot w
 
 **Self-test without the router:** touch the adapter's RX and GND wires together. `tools/uart_capture.py` must record a burst of mostly `00` bytes. This worked (593 bytes in 4 bursts).
 
-**Four attempts with the i29 gave only contact noise:** bursts of random bytes, about 40 % of them `00`, and never a line of text. The wires were only pushed into the holes of the Pico and held on the pads. Next time:
+**Four attempts with the i29 gave only contact noise:** bursts of random bytes, about 40 % of them `00`, and never a line of text. The wires were only pushed into the holes of the Pico and held on the pads. **Solved on 2026-12-20:** the console works with the pinout above. What was planned then:
 
 1. Find TX first with a multimeter (DC volts, black on pad 1): it is the pad whose voltage moves during the first 20 s after power-on.
 2. Solder the wires or a 4-pin header on `J1`, and solder the Pico side too.
@@ -55,7 +55,7 @@ The documents and the comments of the probe tools are corrected in the same chan
 This is normal with the Pro stack and is not a fault:
 
 - the device tree gives `green_led` (white on the i29) the `timer` trigger by default;
-- `tools/harden_pro.sh` disables Tenda's `led_ctl`, which would take the LED over;
+- `tools/harden_pro.sh` (branch `legacy`) disables Tenda's `led_ctl`, which would take the LED over;
 - so it blinks until the LED schedule sets it solid at 07:00, or turns it off at 23:00.
 
 Possible fix, not done: set `green_led` to `default-on` at the end of the boot when it is not night time.
@@ -67,6 +67,8 @@ After the board was handled, the i29 booted and its Wi-Fi worked, but it was abs
 The link came back at about 21:49, after the cabling was handled again and **without a reboot**. So the system was not at fault: the cause is in the cable path or a connector. The exact cause is not known.
 
 The link is now **100 Mb/s** instead of 1 Gb/s on 2026-12-14. The i29 offers 1000BASE-T, its link partner advertises 100BASE-TX at most. No receive errors.
+
+**Explained on 2026-12-18:** the cable from the injector to the i29 was faulty. Replaced, the link is back at 1 Gb/s ([part A](BENCH_RESULTS_2026-12-18.md#part-a-cables-and-lan1)).
 
 **Useful when the cable is down:** the i29 stays reachable over its own Wi-Fi without any IP setting, through its IPv6 link-local address: `ssh root@fe80::<from the br-lan MAC>%en0`.
 **No longer true since 2026-12-17** (T31: SSH listens on IPv4 only). Join the i29's Wi-Fi, give the computer a fixed address such as `192.168.1.250/24`, then use `ssh root@192.168.1.7`.

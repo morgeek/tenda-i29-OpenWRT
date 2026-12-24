@@ -4,7 +4,8 @@
 `lan1` and by the Wi-Fi goes through. **The cause is not proven.** Two are in front: `lan0`'s output no longer sent and its frames filled that switch, or the memory of that switch
 is lost little by little. Image 13 has no reading that tells them apart. The next image has it (`switches`), and restarts by itself if this happens again. `short_path` stays at 0.
 
-Written on 2026-12-24 from the [readings of the i29](HW_FINDINGS_2026-12-20.md#38-the-network-stopped-with-short_path-3-linux-still-running-image-5c81b79-2026-12-23-about-2355-local),
+Written on 2026-12-24 from the readings of the i29 ([§38](HW_FINDINGS_2026-12-20.md#38-the-network-stopped-with-short_path-3-linux-still-running-image-5c81b79-2026-12-23-about-2355-local),
+[§39](HW_FINDINGS_2026-12-20.md#39-the-network-stop-more-from-the-saved-readings-and-i29-net-watch-while-all-works-image-5c81b79-2026-12-24)),
 the code of the driver, the device tree and the vendor's driver. **What is described here as done has run in simulators only, never on the i29.**
 
 ## What stopped, and where
@@ -46,12 +47,18 @@ It is not corrected: closing an output that holds frames could itself keep the m
 
 | | Cause | For | Against | What decides |
 |---|---|---|---|---|
-| 1 | **`lan0`'s output no longer sends.** Its neighbour asks it to pause without end, or the output itself is stuck. Its frames fill the right switch | One blocked output explains the four ways. We obey pause frames, Tenda does not. The PoE switch is known to misbehave | A pause ends 34 ms after the last request, and the link was cut at 00:21: the neighbour must have gone on asking after that. `lan0` had lost its link five times that day at level 3 (§36) and the traffic came back each time; no loss is in the log at the moment of the stop | `gswipr_p15`: `waits=1 ready=0`. `told_to_pause=1` accuses the neighbour, `0` the output |
-| 2 | **Memory of the right switch never given back**, a little at each accident, until none is left for the DMA | Explains why it took 11 h and why only a restart helped. `lan0` had lost its link five times that day, each time with frames on their way | Nobody has ever seen such a loss. `lan0` still receives, so some memory is left | `used` with no traffic, hour after hour: does it climb? Does it come back after `lan0` is unplugged during a transfer? |
-| 3 | **`DMA1TX` itself stopped:** a bus error, or a frame without an end | One DMA block holds the three ways | Channel 7 showed no error. No bad descriptor in the long run below | The channel lines of `i29-net-watch`: which do not move, and `CIS` |
+| 1 | **`lan0`'s output no longer sends.** Its neighbour asks it to pause without end, or the output itself is stuck. Its frames fill the right switch | One blocked output explains the four ways. The PoE switch can ask the i29 to pause (`RXnegotiated:on`, §39) and we obey, Tenda does not. The PoE switch is known to misbehave | A pause ends 34 ms after the last request, and the link was cut at 00:21: the neighbour must have gone on asking after that. `lan0` had lost its link five times that day at level 3 (§36) and the traffic came back each time; no loss is in the log at the moment of the stop | `gswipr_p15`: `waits=1 ready=0`. `told_to_pause=1` accuses the neighbour, `0` the output |
+| 2 | **Memory of the right switch never given back**, a little at each accident, until none is left for the DMA | Explains why it took 11 h and why only a restart helped. `lan0` had lost its link five times that day, each time with frames on their way | Nobody has ever seen such a loss. The right switch still passed 49 frames from `lan0` in 7 s during the stop (§39), so some memory was left | `used` with no traffic, hour after hour: does it climb? Does it come back after `lan0` is unplugged during a transfer? |
+| 3 | **`DMA1TX` itself stopped:** a bus error, or a frame without an end | One DMA block holds the three ways | Channel 7 looked the same as when all works (§39): it waited, without an error. The other channels were not read. No bad descriptor in the long run below | The channel lines of `i29-net-watch`: which do not move, and `CIS` |
 
 **What `short_path` 3 has to do with it is not known.** It doubles the traffic these parts can get, so it can bring any of the three forward. At level 0 the frames take the same way through both
 switches: level 0 makes the stop rarer at most. No cause says that it cannot happen there.
+
+**What §39 says besides:**
+
+- **The frames that still passed were all for everybody** (broadcast or multicast), none for the i29 alone: its answers no longer left, so nobody could learn its address any more. No loss counter moved, but the port that `lan0` sends through (15) is not among those that image 13 shows.
+- **No phone came back between 00:00:46 and 00:20, and none is seen trying.** Such a request does not go through the switches: the Wi-Fi chip hands it to the CPU by a way of its own. So either the phones did not try, or the chip no longer
+  delivered anything, because its data could no longer leave. The second is deduced, not measured. It would be a consequence of the stop, not its cause.
 
 ### Looked at and set aside
 
@@ -86,12 +93,12 @@ races between processors are only covered by the shorter [driver test](../resear
 
 ## What the next image brings
 
-All of it is in `agent/T156-network-stall`.
+All of it is written (T156), and nothing of it is installed on the i29.
 
 | | What | Proof |
 |---|---|---|
 | `i29-net-watch` | **The reading for the next time, in one command.** Twice, 10 s apart, without an address. Reads only | Tests, and the real driver in QEMU |
-| `i29-net-watch --check` | Every minute. If frames for a plugged-in cable wait and none leaves for two minutes: keeps the reading in `/etc/i29_net_stall.txt`, warns (LED, log, webhook). **If the gateway does not answer either, it restarts the i29.** Never in the first hour, so never in a loop | The same, with a queue stuck on purpose. The restart itself: tests only |
+| `i29-net-watch --check` | Every minute. If frames for a plugged-in cable wait and none leaves for two minutes: keeps the reading in `/etc/i29_net_stall.txt`, warns (LED, log, webhook). **If the gateway cannot be reached either, it restarts the i29**, once an hour at most. A gateway that never answers a ping is asked for its address instead; without a gateway, the i29 restarts only when nothing leaves by any cable (T159) | The same, with a queue stuck on purpose. The restart itself: tests only |
 | `0017`, file `switches` | What waits in both switches, and why | Simulated registers |
 | `0018` | No more pause frames, as Tenda. It removes one possible cause without proving it | Simulated registers |
 | `0019` | Frames without a port are dropped | QEMU, emulated bridge |
@@ -118,11 +125,11 @@ gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0
 
 ## On the i29, in this order
 
-With image 13, now. It only reads:
+With image 13. It only reads:
 
-1. While all works, copy [`i29-net-watch`](../research/kernel-6.12/files/usr/sbin/i29-net-watch) to `/tmp` and run `sh /tmp/i29-net-watch`. Keep the output: it is what the channels look like when they work.
-   `RXnegotiated:on` on the line of `lan0` means that the PoE switch can stop it: without it, the neighbour is out of cause 1.
-   **If the network stops again, run it on the serial console before anything else.** `switches` and `losses` are missing there, the rest is not.
+1. **Done** on 2026-12-24 at 02:34, at level 0, while all worked (§39): what the channels look like when they work.
+   **If the network stops again,** copy [`i29-net-watch`](../research/kernel-6.12/files/usr/sbin/i29-net-watch) to `/tmp` by the serial console and run `sh /tmp/i29-net-watch` before anything else. `switches` and `losses` are missing on
+   this image, the rest is not. Never run it there while the Wi-Fi starts: it selects a DMA channel without the lock of the driver (corrected by `0017`).
 
 With the next image, at level 0:
 
@@ -144,10 +151,3 @@ Netgear (D7000 v2, UGW 7.1.1), as `channel: queues / ports`:
 | Left, limits | Queues 0 to 3: 255 pieces, 4 to 31: 64 |
 
 **Do not copy them as they are:** they go with the vendor's numbering of the queues. With ours, `lan0`'s frames do not leave by queue 31.
-
-## Questions for the router session
-
-From the two `status` readings of 00:19, kept on the maintainer's Mac. These lines hold no address:
-
-1. `gswipr_p0`, `gswipr_p8`, `gswipr_p9`, `eqm7_dma1rx0`: do they move between the two readings? Is one `rx_tdrop` above 0? A frame dropped by the right switch would mean that its memory was full.
-2. In the log after 00:00:46: did phones try to come back? If they did, the Wi-Fi chip still received, and only the way of its data was closed.

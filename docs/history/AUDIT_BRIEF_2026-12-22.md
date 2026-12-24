@@ -1,5 +1,7 @@
 # Brief for the full audit
 
+> **History (2026-12-24):** the audit is done ([result](../AUDIT_RESULT_2026-12.md)), and two others followed ([latest](../AUDIT_2026-12-24.md)). Sections 2 (not allowed) and 4 (how to prove) still hold; `fix/audit-p0` is now `dev`.
+
 Written on 2026-12-22 for the agent that audits the whole project, at the maintainer's request (Morgeek). This page is enough to start.
 The maintainer reads French: write the summary for them in French, short, conclusion first. The documents of the repository are in English.
 
@@ -9,7 +11,7 @@ Audit everything, in depth, and say what is wrong, what is only believed, and wh
 **Doubt the documents, this one included.** A statement holds only if you can trace it to code, to a test that would fail without it, or to a measure on the router.
 
 **Project.** i29 Pro, based on OpenWrt: one image that replaces the whole system of a Tenda i29 V1.0 (ceiling access point, Intel GRX350, WAV654 Wi-Fi 6, 128 MiB of RAM, 16 MiB of flash) with Linux 6.12.112 / OpenWrt 25.12.6.
-**Goal and release gate:** [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md). Linux 4.9 (`main`) is a reference only: do not audit it as a product.
+**Goal and release gate:** [`ROADMAP-LINUX-6.12-STABILITY.md`](../ROADMAP-LINUX-6.12-STABILITY.md). Linux 4.9 (`main`) is a reference only: do not audit it as a product.
 
 **You deliver** a branch `agent/T110-full-audit` from `fix/audit-p0`, with a draft pull request that holds:
 
@@ -17,14 +19,14 @@ Audit everything, in depth, and say what is wrong, what is only believed, and wh
 2. a list of statements of the documents that you found false, outdated or unproven;
 3. what you did **not** audit, and why.
 
-Small and certain fixes go in separate branches and draft pull requests, one subject each. Then add or correct lines in the single list of open work, [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left). Do not start a second list.
+Small and certain fixes go in separate branches and draft pull requests, one subject each. Then add or correct lines in the single list of open work, [`PATH_TO_THE_GOAL.md` §2](../PATH_TO_THE_GOAL.md#2-everything-that-is-left). Do not start a second list.
 
 ## 2. Not allowed
 
 - **Do not touch the router**: no SSH, web, serial, scan or image. Write the test you need; the maintainer decides.
 - **Merge nothing**, close nothing, mark nothing ready. Never push to `main` or `fix/audit-p0`, never rewrite the history of a branch.
 - **The repository is public.** No password, key, MAC address, serial number, client name, flash dump, Tenda or Intel binary. **A security hole that someone could use today goes to the maintainer directly, not in git**: write in git only that one point was reported.
-- No `Signed-off-by`, no message to OpenWrt or any other project ([`UPSTREAMING.md`](UPSTREAMING.md)). The name is "i29 Pro", never "OpenWrt Pro".
+- No `Signed-off-by`, no message to OpenWrt or any other project ([`UPSTREAMING.md`](../UPSTREAMING.md)). The name is "i29 Pro", never "OpenWrt Pro".
 - Never skip or weaken a test to get green.
 
 ## 3. Real state, 2026-12-22, evening
@@ -53,20 +55,20 @@ Small and certain fixes go in separate branches and draft pull requests, one sub
 
 ## 4. How to prove
 
-Give one level to each finding: **read** (code or firmware), **simulated**, **CI**, **measured on the i29** (with the section of [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)). Only the last one counts for the router.
+Give one level to each finding: **read** (code or firmware), **simulated**, **CI**, **measured on the i29** (with the section of [`HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS_2026-12-20.md)). Only the last one counts for the router.
 
-- **A green simulator proves only the rules someone put in it.** `0015`, then `0019` alone, passed both simulators and would have stopped the real firmware ([rules](WIFI_VAP_RULES_REVIEW_0019.md)).
+- **A green simulator proves only the rules someone put in it.** `0015`, then `0019` alone, passed both simulators and would have stopped the real firmware ([rules](../WIFI_VAP_RULES_REVIEW_0019.md)).
 - **A test must fail without its fix.** Take the fix out and run it: this is the best use of your time on the existing tests.
 - An absence of crash proves little without its duration and its load.
-- The commands of the tests are in [`ci.yml`](../.github/workflows/ci.yml), [`wave600-mock.yml`](../.github/workflows/wave600-mock.yml), [`antibrick.yml`](../.github/workflows/antibrick.yml) and [`research-kernel-xrx500.yml`](../.github/workflows/research-kernel-xrx500.yml) (about 1 h 45). The fake-firmware test does not run on pull requests: only on a push to `fix/audit-p0`, or by hand.
+- The commands of the tests are in [`ci.yml`](../../.github/workflows/ci.yml), [`wave600-mock.yml`](../../.github/workflows/wave600-mock.yml), [`antibrick.yml`](../../.github/workflows/antibrick.yml) and [`research-kernel-xrx500.yml`](../../.github/workflows/research-kernel-xrx500.yml) (about 1 h 45). The fake-firmware test does not run on pull requests: only on a push to `fix/audit-p0`, or by hand.
 
 ## 5. What to read first
 
-1. [`AGENTS.md`](../AGENTS.md), then the [index of the documents](README.md).
-2. [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md): what is left. [`STABILITY_STATUS.md`](STABILITY_STATUS.md): release criteria and open defects D1-D13.
-3. [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) from §16: what was really seen on the board.
-4. [`research/kernel-6.12/README.md`](../research/kernel-6.12/README.md) and the [driver patches](../research/kernel-6.12/wave600-gen6b/README.md). They apply to `mordesku/openwrt-tp-link-ax50` at `04bbf10`: audit the result, not only the patches.
-5. [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md), [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md), [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) (French).
+1. [`AGENTS.md`](../../AGENTS.md), then the [index of the documents](../README.md).
+2. [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md): what is left. [`STABILITY_STATUS.md`](../STABILITY_STATUS.md): release criteria and open defects D1-D13.
+3. [`HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS_2026-12-20.md) from §16: what was really seen on the board.
+4. [`research/kernel-6.12/README.md`](../../research/kernel-6.12/README.md) and the [driver patches](../../research/kernel-6.12/wave600-gen6b/README.md). They apply to `mordesku/openwrt-tp-link-ax50` at `04bbf10`: audit the result, not only the patches.
+5. [`ANTIBRICK_DESIGN.md`](../ANTIBRICK_DESIGN.md), [`WIFI_APP_FATAL_ANALYSIS.md`](../WIFI_APP_FATAL_ANALYSIS.md), [`HARDWARE_USE_6.12.md`](../HARDWARE_USE_6.12.md) (French).
 
 ## 6. What to audit, in this order
 

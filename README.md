@@ -9,7 +9,7 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 > [!WARNING]
 > **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STABILITY_STATUS.md#release-acceptance-gate-roadmap-5) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
 
-## State on 2026-12-23
+## State on 2026-12-24
 
 ### What works on the i29
 
@@ -25,14 +25,15 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 
 | Defect | Detail |
 |---|---|
+| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, on 2026-12-23, after 11 h 24 with the faster path for the cables. That path is off since. Cause not proven ([D14](docs/STABILITY_STATUS.md#open-defects), [analysis](docs/NETWORK_STOP_2026-12-23.md)) |
 | LAN0 loses its link for 10 to 14 seconds, several times a day, on the maintainer's i29 | Not the i29: the switch it is cabled to ([D12](docs/STABILITY_STATUS.md#open-defects)) |
-| **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | Fix tried on a simulator only (D11) |
+| **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | A patch is on the router since 2026-12-23; the case has not come back to test it (D11) |
 | **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
 | Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
 | "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
-| Faster path for the cables (`short_path` 3) | Off by default. Measured on the router: 720 to 900 Mb/s in place of 400; hours of real use still to do |
+| Faster path for the cables (`short_path` 3) | Off, and it stays off. Measured on the router: 720 to 900 Mb/s in place of 400, but the network stopped with it (D14) |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-23 the i29 runs trial image 13 (`5c81b79`, on `dev`): first checks passed, no night yet. `main` has the code of the image before it, `6cdeea5`.
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-23 the i29 runs trial image 13 (`5c81b79`, on `dev`). It ran 13 h 49, until the network stop of that evening, and again since the restart of 2026-12-24, 00:22. `main` has the code of the image before it, `6cdeea5`.
 
 What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
 

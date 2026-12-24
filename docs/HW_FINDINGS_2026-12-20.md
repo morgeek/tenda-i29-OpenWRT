@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-30 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-38 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -411,7 +411,7 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - Restoring `0008` (`RD pool posted: 2048 data (1728 B) + 128 mgmt (2464 B)`) brought `invalid payload_addr` back to **`0`** with immediate client connections across both bands (`12` stations on 2.4 GHz, `2+` on 5 GHz, `20/23 dBm` EU-max).
 - **Live test of `0010` (`W600_DC_MCF` bit 13, `dc_group_flag=Y`) + `0011` (`dc_diag` null guard):**
   - Partial improvement from the AP itself (`br-lan`): one 2.4 GHz client resolved fresh ARP and answered **`0%` loss (`2.6–3.5 ms`, `REACHABLE`)**, and one 5 GHz client reached **`REACHABLE`** (vs `0/7` before `0010`).
-  - However, **fresh broadcast ARP from wired LAN hosts still failed (`100%` loss / `INCOMPLETE`)** to verified-alive Wi-Fi clients (whose **unicast** static-MAC ping answered **`0%` loss, `2.2–3.5 ms`**), and the Brother printer remained unreachable on ports `631`/`9100`/`80` despite being discovered over mDNS.
+  - However, **fresh broadcast ARP from wired LAN hosts still failed (`100%` loss / `INCOMPLETE`)** to verified-alive Wi-Fi clients (whose **unicast** static-MAC ping answered **`0%` loss, `2.2–3.5 ms`**), and the printer remained unreachable on ports `631`/`9100`/`80` despite being discovered over mDNS.
   - Next step under test: **`dc_mcast_to_ucast`** replication in `wave600_dma_start_xmit()` (replicating group frames as unicast to each authorized station using `subif_id = (vap_id << 8) | sid`, already proven `0%` loss / `2.2 ms`).
 
 ## 24. DirectConnect multicast-to-unicast fix (`0012`), A/B proof & protocol verification (2026-12-21)
@@ -427,9 +427,9 @@ All tests executed on RAM-only `OpenWrt 25.12.6 / Linux 6.12.112` (`i29-ram.bin`
   - Wired LAN host → 5 GHz client fresh IPv4 ARP: **`REACHABLE`** (client drops IPv4 ICMP by policy).
   - Wired LAN host → two 5 GHz clients IPv6 link-local (`fe80::...`): **`2/2` (`0%` loss, avg `3.130 ms`)** and **`2/2` (`0%` loss, avg `2.237 ms`)**.
 - **mDNS / AirPrint discovery:**
-  - `dns-sd -B _ipp._tcp` and `dns-sd -L` resolved the Brother DCP-L2530DW series printer (`<printer>.local.:631`) in **`1 ms`**, and its ARP entry appeared on the client.
+  - `dns-sd -B _ipp._tcp` and `dns-sd -L` resolved a network printer (`<printer>.local.:631`) in **`1 ms`**, and its ARP entry appeared on the client.
 - **Remaining client-side sleep / telemetry notes:**
-  - With `dtim_period=3` and `uapsd_advertisement_enabled=1` on both radios, deeply sleeping devices (some ESP IoT nodes and the Brother printer in standby) can still fail ICMP / TCP `631` probes intermittently even with static ARP (`252 ms` wake latency observed on one ESP). Worth checking `dtim_period=1` on 2.4 GHz during final tuning.
+  - With `dtim_period=3` and `uapsd_advertisement_enabled=1` on both radios, deeply sleeping devices (some ESP IoT nodes and the printer in standby) can still fail ICMP / TCP `631` probes intermittently even with static ARP (`252 ms` wake latency observed on one ESP). Worth checking `dtim_period=1` on 2.4 GHz during final tuning.
   - `wave600_vif_rx_match()` still does not update `sta->rx_bytes` or `inactive time` for DirectConnect data frames (`rx packets` stays at `2` in `iw station dump`).
 - **Repository scope update (2026-12-21):** patch `0012` copies every group frame again, as in the A/B above, now with a limit of `dc_mcast_rate` (100) frames per second and SSID beyond which only ARP, ICMPv6, DHCP and discovery protocols are copied. (For a few hours it copied only ARP, IPv6 NS/NA and mDNS: IPv6 router advertisements, broadcast DHCP, SSDP and WS-Discovery were left on the `0010` path.) The version with the limit is not validated on the board. *(It runs there since `c234dd0`: §28.1.)*
 
@@ -691,7 +691,7 @@ Rebuilt from the logs of 2026-12-22 kept on the Mac, starts and restarts left ou
 - **Earlier:** one drop on 2026-12-21 (uptime 401 s, 10.4 s). None in the serial capture of the image before `349a500`, about 9 h in two pieces with gaps. On Tenda's system no log covers this; on 2026-12-18 the same socket had fallen to
   100 Mb/s because of a **bad cable between the injector and the i29**, replaced that day.
 - **Energy-Efficient Ethernet:** not readable (no `ethtool` in the image), no such setting in the configuration. Not excluded.
-- **Suspects, not separated:** the cable or plugs on either side of the PoE injector, the switch port, or the PHY of `lan0` under 6.12. Test: change the switch-to-injector cable, then the switch port, and count again.
+- **Answered on 2026-12-23: the switch, see §35.** Suspects of that day, not separated: the cable or plugs on either side of the PoE injector, the switch port, or the PHY of `lan0` under 6.12. Test: change the switch-to-injector cable, then the switch port, and count again.
   Touching the cable between the injector and the i29 cuts its power: only after the night run.
 
 ### 30.5 Phone speed tests on `d3a1ee2`, both bands (19:05 to 19:11 local)
@@ -710,6 +710,8 @@ Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 samp
 - The uplink `lan0` dropped again at 19:03:26 for 10.4 s (uptime 16959 s). Nobody touched the cable: this is the eighth drop of the day. The owner says the cable is new and good; next test, another port of the switch.
 
 ### 30.6 `lan0` drops: what differs from Tenda's system (read-only, 19:18 local)
+
+*(The cause was found on 2026-12-23 and is not in the i29: §35.)*
 
 - **PHY driver.** Under 6.12, `lan0` (`1a000000.gswitch:01`) and `lan1` (`1c000000.gswitch:05`) both run on `Generic PHY`, polled, ID `0xd565a409`. Tenda's kernel used `Lantiq XWAY VR9 GPHY 11G v1.4` with an interrupt for `eth1`. `lan1` has the same generic
   driver and does not drop: a difference, not a proof.
@@ -942,11 +944,11 @@ The 736 are not explained: the receiving program on the Mac, or the i29. The out
 
 **System:** no firmware crash, kernel log unchanged (910 lines), 14 + 1 clients kept, processor 71 °C after the runs, no drop of lan0 since the installation (`phy_line`, 1 h 53).
 
-**Not done:** level 3 for hours, with Wi-Fi traffic, towards a slow client (`refused`), with IPv6 or VLAN. A run with `rx_spread` e and SHA-256. The settings return to 0 at each restart.
+**Not done:** level 3 for hours (done since: §36, then the network stopped, §38), with Wi-Fi traffic, towards a slow client (`refused`), with IPv6 or VLAN. A run with `rx_spread` e and SHA-256. The settings return to 0 at each restart.
 
 **Fault of the measure, corrected:** a first series at level 2 was cut by the automatic switch-off left by the run before, and was done again. The table holds the second one.
 
-**Small defect found:** `i29-thermal -h` does not print a help: any unknown option starts a second guard. It should be refused.
+**Small defect found:** `i29-thermal -h` does not print a help: any unknown option starts a second guard. It should be refused. *(Corrected since, for the next image: T136.)*
 
 ## 35. The drops of lan0 (D12) come from the switch, not from the i29 (read on 2026-12-23, 12:28 local)
 
@@ -1014,7 +1016,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 - **Download: 154 against 122 on average, 26 % more, the same in both pairs.** Two pairs of runs only.
 - **Upload: 388 against 349 on average.** One run is clearly faster at level 3, the other equal: at least not slower.
 - **At level 3, `refused` rose from 8,023 to 10,304, then to 10,613 during the two uploads.** In the first one, 821 frames were counted `rx_dropped` on `phy1-ap0` and 23 on lan0; none in the second, none at level 0. Not explained. `lent` was back at 0 after each run, `no_buffer` stayed at 0.
-- No Wi-Fi crash, no warning. Level 3 is on again since.
+- No Wi-Fi crash, no warning. Level 3 is on again since. *(The network stopped with it at 23:55: §38.)*
 
 **From the Internet, level 3, a few minutes before** (Google's test, down / up in Mb/s): 167.8 / 216.9, 326.5 / 244.5, 323.0 / 229.6. The evening before, image `6cdeea5`, without `short_path`: 166 to 281 down, 281 to 360 up. The two evenings are not a comparison of the setting: other image, other hour.
 

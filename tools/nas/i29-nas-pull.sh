@@ -7,7 +7,7 @@
 #   i29-nas-pull.sh decrypt FILE.p7m KEY.pem > settings.tar.gz     (on the PC/Mac, not the NAS)
 #
 # The router side is one SSH key restricted to /usr/libexec/i29-cfgexport (turned on in
-# /pro/ > System > Backup): this key cannot open a shell on the router.
+# /pro/ > Admin & Security > Backup & Hardware): this key cannot open a shell on the router.
 # The archive is encrypted with `openssl smime` for a certificate whose private key is NOT on
 # the NAS: the NAS keeps copies it cannot read. The clear archive only exists in RAM
 # (/dev/shm when present) for the few seconds of the checks.

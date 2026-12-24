@@ -53,7 +53,8 @@ Tenda's page and ours limit the rate per network with the processor. The output 
 `step = 1000 × MHz × bytes / (2 × kbit/s)`, with 1 byte up to 500 kbit/s, 16 up to 8,000, 256 up to 128,000, then 1,024.
 Example at 600 MHz: 100 Mbit/s gives 768, thus `0xA0000300` in TBSTR1 and TBSTR2.
 
-- **The clock is not known**, and every rate depends on it. Read the word at `0x16200008`, bits 3:0: 2 is 800 MHz, 3 is 600, 5 is 400, 6 is 300, 9 is 150. Do not use `clk_get_ppe()`: ours returns a constant.
+- **Every rate depends on the clock.** It is `cbmclk`: 600 MHz on Tenda's system ([reading of 2026-12-18](../tests/fixtures/stock-eth-2026-12-18/read.txt)). It is not read on 6.12, where no driver of ours changes it.
+  To check: the word at `0x16200008`, bits 3:0 (not bits 15:12, which are the processor's): 2 is 800 MHz, 3 is 600, 5 is 400, 6 is 300, 9 is 150. Do not use `clk_get_ppe()`: ours returns a constant.
 - A limiter sits on the input of a scheduler, not on a port. With one queue per port, as today, the input that exists is enough *[D]*. Two strict priorities need more: a class per frame, a second queue and a scheduler in front.
 - The order: values, then the link, then on. Change the rate of a limiter in use directly; empty the queue before linking it elsewhere.
 - **It does not see what the switch forwards by itself** (T71, T101): that traffic never reaches the TMU.
