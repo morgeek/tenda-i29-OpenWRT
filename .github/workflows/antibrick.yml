@@ -39,11 +39,11 @@ on:
       - 'docs/UART_RAM_BOOT.md'
       - '.github/workflows/antibrick.yml'
 
-# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
-# do not touch each other.
+# A newer push to a pull request makes its run still in progress obsolete: it is cancelled. On main and dev every run ends,
+# except one that has not started yet.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guard:

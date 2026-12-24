@@ -15,7 +15,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, dev]
-    paths: ['research/kernel-6.12/wave600-gen6b/**', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', '.github/workflows/wave600-mock.yml']
+    paths: ['research/kernel-6.12/wave600-gen6b/**', 'research/kernel-6.12/datapath/**', 'research/kernel-6.12/offload/**', 'research/kernel-6.12/files/usr/sbin/i29-net-watch', 'tools/hwtest/**', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', '.github/workflows/wave600-mock.yml', '!research/kernel-6.12/**/README.md']
+  pull_request:
+    branches: [main, dev]
+    paths: ['research/kernel-6.12/wave600-gen6b/**', 'research/kernel-6.12/datapath/**', 'research/kernel-6.12/offload/**', 'research/kernel-6.12/files/usr/sbin/i29-net-watch', 'tools/hwtest/**', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', '.github/workflows/wave600-mock.yml', '!research/kernel-6.12/**/README.md']
 
 env:
   PORT_REPO: https://github.com/mordesku/openwrt-tp-link-ax50.git
@@ -60,3 +63,20 @@ jobs:
             sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh "$F/drivers/net/wireless/intel/wave600" \
             "$F/drivers/net/ethernet/grx500-datapath.c" "$F/include/linux/grx500-dcdp.h" | tee mock.log
           grep -a -E "^SCENARIO" mock.log | while read -r l; do echo "::notice title=wave600 mock::$l"; done
+
+      # The tests of the packet path compile the driver with every patch, on the same PC kernel (KASAN)
+      - name: Apply the patches of the packet path
+        run: |
+          for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
+            patch -d port -p1 -F0 -N -s < "$p"
+          done
+
+      - name: Hardware bridge (offload/) in QEMU
+        run: |
+          docker run --rm $([ ! -w /dev/kvm ] || echo --device /dev/kvm) -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" wave600-mock \
+            sh /r/research/kernel-6.12/offload/test/run.sh /port
+
+      - name: Packet path (datapath/) in QEMU
+        run: |
+          docker run --rm $([ ! -w /dev/kvm ] || echo --device /dev/kvm) -v "$PWD/i29:/r:ro" -v "$PWD/port:/port:ro" wave600-mock \
+            sh /r/research/kernel-6.12/datapath/test/run.sh /port

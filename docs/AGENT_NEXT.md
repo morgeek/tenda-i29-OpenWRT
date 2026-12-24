@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 02:35 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 05:10 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -17,7 +17,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. The i29 stays on image 13 ([review](REVIEW_TRIAL_13.md), first checks in `HW_FINDINGS` §33). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
 
-**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). T156 is delivered: the lead has it in the CI. Do not push these branches again.
+**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160). Do not push these branches again.
 
 ## First: the i29 stopped answering on the network (night of 2026-12-23)
 
@@ -52,7 +52,7 @@ The slow 2.4 GHz download (D13, W3) stays open: its next step is a reading on th
 
 A speed is only true on the i29: give each change a switch that is off at the start, and the commands that measure it. The router session runs them.
 
-B1 and B2 (the CI) are for the lead agent. T140 and T141 in an earlier version of this page are now T147 and T148.
+B1 and B2 (the CI) are for the lead agent, and written, but for the end of B2. T140 and T141 in an earlier version of this page are now T147 and T148.
 
 ## Rules for these tasks
 
