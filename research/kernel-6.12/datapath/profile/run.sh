@@ -5,6 +5,7 @@
 #   PORT    the port, after port/apply.sh and built. SRC= another checkout, to take target/linux/lantiq/files from there
 #   KERNEL  <folder>/linux-malta, made by kernel.sh
 #   BUILT=  the OUT of another run of the same files: takes its module instead of building one
+#   "40 32 4 path=3 soak=SECONDS" counts nothing: long traffic, without the plugin, see soak.h
 #   CHECK=1 for report.py --check only: leaves out the names of the functions, which take the console a minute
 # Needs qemu-system-mips 10 and QEMU= the directory that holds qemu-plugin.h of the same version
 set -eu
@@ -22,7 +23,7 @@ rm -rf "$m"; mkdir -p "$m/include"
 # shellcheck disable=SC2046 # several options each
 gcc -O2 -shared -fPIC -Wall -Wno-unused-parameter -I"${QEMU:-$here}" $(pkg-config --cflags glib-2.0) "$here/i29cache.c" -o "$out/i29cache.so" $(pkg-config --libs glib-2.0)
 
-cp "$here/fwd.c" "$m/"
+cp "$here/fwd.c" "$here/soak.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
 cp "$files/net/dsa/tag_grx500.c" "$m/"
 cp -R "$files/include/linux" "$m/include/"
@@ -95,9 +96,19 @@ for i in eth0 lan0 lan1 wlan9; do echo "IF \$i \$(cat /sys/class/net/\$i/statist
 reboot -f
 I
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > "$out/initrd.gz"
-timeout "${TIMEOUT:-300}" qemu-system-mips -M malta -cpu 24KEc -m 128 -nographic -vga none -net none -no-reboot -icount shift=1 \
-	-kernel "$kernel/vmlinux" -initrd "$out/initrd.gz" -append "console=ttyS0 rdinit=/init panic=-1 quiet" \
-	-plugin "$out/i29cache.so,out=$out/counts${extra:+,$extra}" < /dev/null 2>&1 | tr -d '\r' > "$out/console"
+vm() {
+	timeout "$1" qemu-system-mips -M malta -cpu 24KEc -m 128 -nographic -vga none -net none -no-reboot \
+		-kernel "$kernel/vmlinux" -initrd "$out/initrd.gz" -append "console=ttyS0 rdinit=/init panic=-1 quiet" $2 < /dev/null 2>&1 |
+		tr -d '\r' > "$out/console"
+}
+case "$load" in *soak=*)
+	seconds=${load#*soak=}; seconds=${seconds%% *}
+	vm $((seconds + 120)) ""
+	grep -E "fwd: soak|BUG|WARNING|Oops" "$out/console" || tail -20 "$out/console"
+	! grep -qE "BUG|WARNING|Oops" "$out/console" && grep -q "fwd: soak: all good" "$out/console"
+	exit ;;
+esac
+vm "${TIMEOUT:-300}" "-icount shift=1 -plugin $out/i29cache.so,out=$out/counts${extra:+,$extra}"
 grep -E "^IF|fwd:|BUG|WARNING|Oops" "$out/console" || { tail -20 "$out/console"; exit 1; }
 echo "coherence: $(cat "$out/counts.coherence")"
 ${cross}nm -n "$kernel/vmlinux" > "$out/symbols"
