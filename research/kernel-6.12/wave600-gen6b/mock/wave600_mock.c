@@ -32,8 +32,10 @@
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
  *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
+ *   mute_beacon  so many times the firmware does not say that it has taken a new beacon
  *   fw_stats, fw_drops   what the sysfs files of these names give on the i29 (gen6b only)
  */
+#include <linux/crc32.h>
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/etherdevice.h>
@@ -82,7 +84,7 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta, mute_beacon;
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
@@ -113,6 +115,8 @@ static struct {
 		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
 		u8 tids;	/* most kinds of traffic (TIDs) in one frame that the beacon allows. 0: not a Wi-Fi 6 beacon */
 		u32 caps;	/* checksum of what the beacon announces */
+		/* The beacon that it sends, read again for each one, and the one that takes its place: see fw_beacon_time() */
+		struct mock_beacon { const u8 *at; u32 len, sum; } bcn, bcn_new;
 	} vap[16];
 	struct {
 		bool used, added;
@@ -523,6 +527,70 @@ static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *
 
 static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
 
+/* The chip reads the buffer of a beacon each time that it sends it */
+static void fw_beacon_read(int r, u32 vap)
+{
+	const struct mock_beacon *b = &fw[r].vap[vap].bcn;
+
+	if (b->at && crc32_le(~0, b->at, b->len) != b->sum)
+		violation("the beacon of VAP %d.%u is on the air, and its buffer holds something else", r, vap);
+}
+
+/* The new beacon takes the place of the old one. Its mark is what follows dd 05 00 11 22: scenario.py puts it there */
+static void fw_beacon_take(int r, u32 vap)
+{
+	struct mock_beacon b = fw[r].vap[vap].bcn_new;
+	u32 i;
+
+	fw[r].vap[vap].bcn = b;
+	fw[r].vap[vap].bcn_new.at = NULL;
+	for (i = 0; i + 7 <= b.len && memcmp(b.at + i, "\xdd\x05\x00\x11\x22", 5); i++)
+		;
+	ml("ON_AIR %d.%u mark=%u\n", r, vap, i + 7 <= b.len ? get_unaligned_be16(b.at + i + 5) : 0);
+	if (mute_beacon)
+		mute_beacon--;
+	else
+		wave600_beacon_taken(&mdev->radios[r], vap);
+}
+
+/*
+ * When the next beacon is due, the firmware goes over to the new one, and says so (BEACON_TEMPLATE_WAS_SET). Until then it sends the old
+ * one. Read in the firmware of the i29 on 2026-12-24: for a VAP that is not active yet it says so at once.
+ */
+static void fw_beacon_time(struct work_struct *work)
+{
+	int r;
+	u32 v;
+
+	mutex_lock(&mock_lock);
+	for (r = 0; r < 2 && !READ_ONCE(fw_dead); r++)
+		for (v = 0; v < 16; v++) {
+			fw_beacon_read(r, v);
+			if (fw[r].vap[v].bcn_new.at)
+				fw_beacon_take(r, v);
+		}
+	mutex_unlock(&mock_lock);
+}
+static DECLARE_DELAYED_WORK(beacon_time, fw_beacon_time);
+
+static void fw_beacon_set(int r, u32 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
+{
+	struct mock_beacon *n = &fw[r].vap[vap].bcn_new;
+	u32 v;
+
+	for (v = 0; v < 16; v++)
+		if (fw[r].vap[v].bcn_new.at)
+			violation("a change of the beacon of VAP %d.%u, while the firmware has not taken that of VAP %d.%u", r, vap, r, v);
+	n->at = bcn;
+	n->len = le16_to_cpu(b->part1_len) + le16_to_cpu(b->part2_len) + le16_to_cpu(b->part3_len) + le16_to_cpu(b->part4_len) +
+		 le16_to_cpu(b->part5_len);
+	n->sum = crc32_le(~0, bcn, n->len);
+	if (fw[r].vap[vap].state == VAP_ACTIVE)
+		schedule_delayed_work(&beacon_time, HZ / 10);
+	else
+		fw_beacon_take(r, vap);
+}
+
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
 {
 	int i;
@@ -643,6 +711,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
 		fw_beacon_caps(r, vap, b, bcn);
 		fw[r].vap[vap].beacon = true;
+		fw_beacon_set(r, vap, b, bcn);
 		break;
 	}
 	case WAVE600_MC_MAN_SET_ANTENNAS_REQ:
@@ -792,6 +861,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		ml("REMOVE_VAP %d.%u\n", r, p[2]);
 		if (p[2] != vap || fw[r].vap[vap].state == VAP_ACTIVE)
 			violation("REMOVE_VAP %u for VAP %u, state %d", p[2], vap, fw[r].vap[vap].state);
+		fw_beacon_read(r, vap);
 		memset(&fw[r].vap[vap], 0, sizeof(fw[r].vap[vap]));
 		break;
 	}
@@ -1714,6 +1784,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
 	debugfs_create_u32("refuse_reports", 0600, mdir, &refuse_reports);
 	debugfs_create_u32("refuse_sta", 0600, mdir, &refuse_sta);
+	debugfs_create_u32("mute_beacon", 0600, mdir, &mute_beacon);
 	debugfs_create_u32("sids0", 0400, mdir, &sids_out[0]);
 	debugfs_create_u32("sids1", 0400, mdir, &sids_out[1]);
 	debugfs_create_u32("hold", 0600, mdir, &hold);
@@ -1743,6 +1814,7 @@ static int __init mock_init(void)
 static void __exit mock_exit(void)
 {
 	debugfs_remove(mdir);
+	cancel_delayed_work_sync(&beacon_time);
 	/* remove order of wave600_pci.c */
 	wave600_recovery_cleanup(mdev);
 	cancel_delayed_work_sync(&mdev->telemetry_work);
@@ -1750,6 +1822,7 @@ static void __exit mock_exit(void)
 	wave600_dma_stop_netdev(mdev);
 	wave600_dma_cleanup(mdev);
 	wave600_cfg80211_cleanup(mdev);
+	cancel_delayed_work_sync(&beacon_time);
 	mock_free();
 }
 

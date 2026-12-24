@@ -189,6 +189,10 @@ struct WaveState {
         struct { enum { C_OUT, C_AUTH, C_ASSOC, C_ARP, C_IN, C_REFUSED } step; int tries, sid; int64_t next; } sta[CROWD_MAX];
     } crowd[2];
     enum { SID_FREE, SID_GIVEN, SID_ADDED } sid[2][I29_SIDS];
+    /* The beacon of each network, and for each radio the change that waits for the next one: see beacon_set() */
+    struct tmpl { hwaddr at; unsigned len; uint8_t b[512]; } tmpl[2][32];
+    struct { struct tmpl t; unsigned vap; uint8_t req[44]; } change[2];
+    QEMUTimer *take[2];
 };
 
 static int interf_ms(void) { return getenv("WAVE_INTERF_MS") ? atoi(getenv("WAVE_INTERF_MS")) : 1000; }
@@ -385,6 +389,11 @@ static void fw_reset(WaveState *s)
     s->next_sid = 0;
     memset(s->sid, 0, sizeof(s->sid));
     memset(s->crowd, 0, sizeof(s->crowd));
+    memset(s->tmpl, 0, sizeof(s->tmpl));
+    for (int r = 0; r < 2; r++) {
+        s->change[r].t.len = 0;
+        timer_del(s->take[r]);
+    }
     s->heard = false;
     s->step = S_OFF;
     s->nbss = 0;
@@ -725,6 +734,69 @@ static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned 
     }
 }
 
+/*
+ * The chip reads a beacon from the memory of the i29 each time that it sends it. A change waits until the next beacon is due, 100 ms at
+ * most; then the firmware says so, and only from there on may the driver use the old buffer for something else.
+ */
+static void beacon_take(WaveState *s, unsigned radio)
+{
+    struct tmpl *old = &s->tmpl[radio][s->change[radio].vap];
+    uint8_t now[512];
+
+    if (!s->change[radio].t.len) {
+        return;
+    }
+    pci_dma_read(&s->pdev, old->at, now, old->len);
+    if (memcmp(now, old->b, old->len)) {
+        wlog(s, "BAD: radio %u vap %u: the beacon on the air has changed, its buffer serves something else", radio, s->change[radio].vap);
+        s->unknown++;
+    }
+    *old = s->change[radio].t;
+    s->change[radio].t.len = 0;
+    indicate(s, radio, s->change[radio].vap, MC_MAN_BEACON_TEMPLATE_WAS_SET_IND + s->i29, s->change[radio].req, 44);
+}
+
+static void beacon_take0(void *opaque) { beacon_take(opaque, 0); }
+static void beacon_take1(void *opaque) { beacon_take(opaque, 1); }
+
+static void beacon_set(WaveState *s, unsigned radio, unsigned vap, const uint8_t *p)
+{
+    struct tmpl t = { .at = ldl_le_p(p) };
+
+    radio &= 1;
+    vap &= 31;
+    for (int i = 0; i < 5; i++) {
+        t.len += lduw_le_p(p + 4 + 2 * i);
+    }
+    t.len = MIN(t.len, sizeof(t.b));
+    pci_dma_read(&s->pdev, t.at, t.b, t.len);
+    if (!s->tmpl[radio][vap].len) {             /* the first one of this network */
+        s->tmpl[radio][vap] = t;
+        indicate(s, radio, vap, MC_MAN_BEACON_TEMPLATE_WAS_SET_IND + s->i29, p, 44);
+        return;
+    }
+    if (s->change[radio].t.len) {
+        wlog(s, "BAD: radio %u vap %u: another beacon while the firmware has not taken that of vap %u", radio, vap, s->change[radio].vap);
+        s->unknown++;
+        beacon_take(s, radio);
+    }
+    s->change[radio].t = t;
+    s->change[radio].vap = vap;
+    memcpy(s->change[radio].req, p, 44);
+    timer_mod(s->take[radio], qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 100);
+}
+
+/* The network goes, its beacon too */
+static void beacon_gone(WaveState *s, unsigned radio, unsigned vap)
+{
+    radio &= 1;
+    vap &= 31;
+    if (s->change[radio].t.len && s->change[radio].vap == vap) {
+        beacon_take(s, radio);
+    }
+    s->tmpl[radio][vap].len = 0;
+}
+
 /* One request of the driver. Default: done, status 0, everything else as received. */
 static void fw_request(WaveState *s, uint32_t desc)
 {
@@ -780,6 +852,7 @@ static void fw_request(WaveState *s, uint32_t desc)
         }
         if (id == UM_MAN_REMOVE_VAP_REQ) {
             crowd_gone(s, radio, vap);
+            beacon_gone(s, radio, vap);
         }
         break;
     case UM_MAN_STA_REMOVE_REQ:
@@ -858,7 +931,7 @@ static void fw_request(WaveState *s, uint32_t desc)
     }
     push_mailbox(s, desc);
     if (id == UM_MAN_SET_BEACON_TEMPLATE_REQ) {
-        indicate(s, radio, vap, MC_MAN_BEACON_TEMPLATE_WAS_SET_IND + s->i29, p, 44);     /* the next beacon waits for this */
+        beacon_set(s, radio, vap, p);
     }
 }
 
@@ -1672,6 +1745,8 @@ static void wave_realize(PCIDevice *pdev, Error **errp)
     s->work = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_work, s);
     s->sta = timer_new_ms(QEMU_CLOCK_VIRTUAL, sta_next, s);
     s->crowd_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL, crowd_step, s);
+    s->take[0] = timer_new_ms(QEMU_CLOCK_VIRTUAL, beacon_take0, s);
+    s->take[1] = timer_new_ms(QEMU_CLOCK_VIRTUAL, beacon_take1, s);
     s->interf = timer_new_ms(QEMU_CLOCK_VIRTUAL, interf_sample, s);
     s->radar = timer_new_ms(QEMU_CLOCK_VIRTUAL, radar, s);
     pci_config_set_interrupt_pin(pdev->config, 1);

@@ -72,6 +72,8 @@ channel; typed on this system, trial [E66](../../../docs/I29_TRIALS.md#the-next-
 now gives its station numbers as the real one, 127 for each band, and a number used before it is given or after it is taken back is a `BAD`, as is a frame for one client under the number of another. `wave.log` says `crowd: radio 0: 64 of 65 in 'Maison', 1 refused`.
 `CROWD=1 sh run.sh …` plays `vm/crowd.sh` in place of `vm/scenario.sh`: 65 clients on each band, twenty sent away, three stops of the Wi-Fi, and the commands of trial E77. About five minutes; not in the CI yet.
 
+**The simulated chip keeps the beacon on the air until the next one is due** (T173): it reads the old buffer again when it leaves it, and says `BEACON_TEMPLATE_WAS_SET` then. A buffer that has changed meanwhile is a `BAD`, as is a second change of the same band before that message.
+
 **It has the sensor of the Wi-Fi chip** (`CONFIG_HWMON`, T171), which always answers 62 degrees. Until then the driver found no sensors in this kernel and left out its statistics too.
 
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at

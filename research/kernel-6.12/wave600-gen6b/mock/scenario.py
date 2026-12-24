@@ -1695,6 +1695,76 @@ knob("hold", 0)
 stop(proc)
 log()
 
+print("=== a beacon that changes (0049)")
+NETS = {"wlan0": 0, "wlan0-guest": 1, "wlan0-iot": 2}
+
+
+def told(name, *orders):
+    """Orders for hostapd, faster than hostapd_cli."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        if os.path.exists("/tmp/told"):
+            os.unlink("/tmp/told")
+        sock.bind("/tmp/told")
+        sock.connect(f"/run/hostapd/{name}")
+        sock.settimeout(30)
+        out = []
+        for order in orders:
+            sock.send(order.encode())
+            out.append(sock.recv(4096).decode().strip())
+    return out
+
+
+def change(name, mark):
+    """Another beacon for this network: the mark goes in an element of its own."""
+    return told(name, f"SET vendor_elements dd05001122{mark:04x}", "UPDATE_BEACON")
+
+
+def marks(lines, vap):
+    return [int(mark) for mark in re.findall(rf"^ON_AIR 0\.{vap} mark=(\d+)$", "\n".join(lines), re.M)]
+
+
+begun = violations()
+proc = start_hostapd(HEAD + re.sub(r"(?m)^(bss=.*)$", r"\1\nctrl_interface=/run/hostapd", OTHERS))
+time.sleep(0.5)
+log()
+begin = time.time()
+got = [change(name, mark) for mark in range(1, 11) for name in NETS]
+took = time.time() - begin
+lines = until(lambda new: all(marks(new, vap)[-1:] == [10] for vap in NETS.values()), 30)
+seen = [marks(lines, vap) for vap in NETS.values()]
+check(all(answer == ["OK", "OK"] for answer in got) and all(marked and marked[-1] == 10 and marked == sorted(set(marked)) for marked in seen) and violations() == begun,
+      f"30 changes on 3 networks in {took:.1f} s: one at a time, the last one of each is on the air, no buffer is used again too early", (got, seen, violations() - begun))
+knob("mute_beacon", 2)
+change("wlan0", 11)
+change("wlan0", 12)
+lines = until(lambda new: marks(new, 0)[-1:] == [12], 20)
+change("wlan0-iot", 13)
+lines += until(lambda new: marks(new, 2)[-1:] == [13], 20)
+check(marks(lines, 0) == [11, 12] and marks(lines, 2) == [13] and violations() == begun,
+      "a firmware that does not say that it has taken a beacon: the next change goes after a second", lines)
+knob("mute_beacon", 0)
+time.sleep(1.5)
+log()
+knob("mute_beacon", 1)
+change("wlan0-guest", 14)
+change("wlan0-guest", 15)
+cmd("crash")
+back = wait_said("RECOVERY COMPLETED", 40)
+lines = until(lambda new: marks(new, 1)[-1:] == [15], 20)
+check(back is not None and marks(after_restart(lines), 1) == [15] and marks(after_restart(lines), 0) == [12] and violations() == begun,
+      "a crash while a change waits: the restart brings the newest beacon", lines)
+time.sleep(1)
+log()
+change("wlan0", 16)
+lines = until(lambda new: marks(new, 0)[-1:] == [16], 20)
+check(marks(lines, 0) == [16] and violations() == begun, "and the changes go on", lines)
+knob("mute_beacon", 1)
+change("wlan0", 17)
+change("wlan0-iot", 18)
+stop(proc)
+lines = log()
+check(count(lines, r"^REMOVE_VAP 0\.[012]$") == 3 and violations() == begun, "a network that goes while its change waits", lines)
+
 print("=== module removal with interfaces left")
 ears = None
 sh(f"iw phy {phy} interface add left type __ap && ip link set left up")

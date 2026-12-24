@@ -504,7 +504,7 @@ Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it
 | A kernel stuck on purpose, a chip heated to 120 °C, `/overlay` broken on purpose, the network driver removed | Tried on virtual machines. On the i29 the risk is for nothing | — |
 | `tenda_restore.py write`, U-Boot or its environment | Only to save an i29 that does not start any more | — |
 
-Nothing to do by hand for these: they are in the image, and only a rare event shows them. An `EAPOL` frame without its mark (`0023`), a cut beacon (`0024`), a driver that fails to load (`0030`), a port of the switch removed (`0011`).
+Nothing to do by hand for these: they are in the image, and only a rare event shows them. An `EAPOL` frame without its mark (`0023`), a cut beacon (`0024`), a beacon that changes (`0049`), a driver that fails to load (`0030`), a port of the switch removed (`0011`).
 WMM, U-APSD and RADIUS have no trial yet (W11).
 
 ## Where these commands were typed

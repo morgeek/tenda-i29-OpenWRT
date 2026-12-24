@@ -57,6 +57,9 @@ violation. `refuse_sta` makes it refuse the next `STA_ADD`. 128 clients come at 
 **Management frames that wait (`0047`):** the fake chip gives a frame back with its number and checks that it is still what it was when it came. The setting `hold` makes it keep those for a client that it knows (1, as for one that sleeps) or all of them (2), or never
 give any back (3).
 
+**A beacon that changes (`0049`):** the fake firmware sends each beacon from the driver's buffer every 100 ms, as the chip. A new one is taken at the next beacon, and only then does it say `BEACON_TEMPLATE_WAS_SET`. It is a violation if the buffer on the air changes, or if a second change of the same band comes before that message, or before a second without it. `mute_beacon` makes it say nothing so many times.
+The scenario changes the beacons of three networks 30 times through `hostapd`, each with a mark, and looks for the last mark of each on the air.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
