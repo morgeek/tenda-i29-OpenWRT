@@ -131,13 +131,15 @@ rm /tmp/copy.tgz
 **E75.** A device that says nothing for five minutes may be sent away, and has to come back (W16):
 
 ```sh
-logread | grep -c 'due to inactivity'                      # 0: nobody was
-logread | grep 'due to inactivity' | tail -n 20            # when, and which ones. Addresses: never in the repository
+logread | grep -c 'disassociated due to inactivity'        # 0: nobody was
+logread | grep 'disassociated due to inactivity' | tail -n 20      # when, and which ones. Addresses: never in the repository
 logread | head -n 1; uptime                                # how far back the log goes
 dmesg | grep -c 'free IPC'                                 # W17. 0: no request was refused because two others were under way
 silent() { for d in $(iw dev | awk '/Interface/ {print $2}'); do iw dev $d station dump; done | awk '/inactive time/ {printf "%d s ", $3 / 1000} END {print ""}'; }
 silent                                                     # for each device, how long it has said nothing
 ```
+
+Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. To be read again after the night.
 
 After a stop of the network everybody is silent: such removals do not count. The same devices again and again on a normal day: W16 is real here. `0044` corrects it: E76.
 

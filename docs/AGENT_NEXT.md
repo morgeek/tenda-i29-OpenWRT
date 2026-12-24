@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 20:10 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 22:10 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## The aim: better than the i29 as Tenda sells it
 
@@ -21,6 +21,8 @@ Set by the maintainer on 2026-12-24. **What Tenda's system still does better com
 | Announces to the devices only what its firmware takes | Announced more | T165 and T166 (corrected, to be tried) |
 
 A function that only we have does not make up for one of these lines. A line is closed by a measurement on the i29, not by code.
+
+**The switches of image 15 that are off** are tried on the i29 one at a time, asked by the maintainer: [order, rules and results](TRIAL_15_SWITCHES.md). Read the results there before you change one of them. **The aim that follows, set the same evening: the accelerations on in the next versions** ([their order](TRIAL_15_SWITCHES.md#then-the-accelerations)). Each is turned on by default once its trial has passed; do not do it before.
 
 ## What changed on 2026-12-23
 
@@ -47,10 +49,10 @@ A function that only we have does not make up for one of these lines. A line is 
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| 0 | T165, T148, T154, T152, T166, T168, T169, T167 | **Delivered.** The first three are merged (pull request 120), then T152, T166 and T168 (pull request 121), then T169 and T167 (pull request 122), both in their tests. Do not push these branches again: a correction goes on a new branch. **Image 15 is closed with them:** what follows is for the image after it | The trials E66 to E69, E73 to E75, and E4 |
+| 0 | T165, T148, T154, T152, T166, T168, T169, T167 | **Delivered.** The first three are merged (pull request 120), then T152, T166 and T168 (pull request 121), then T169 and T167 (pull request 122): all merged in `dev` on 2026-12-24 at 22:01, every test green. Do not push these branches again: a correction goes on a new branch. **Image 15 is closed with them:** what follows is for the image after it | The trials E66 to E69, E73 to E75, and E4 |
 | **1** | `agent/T170-more-clients` | **64 clients for each band** (W8, [plan](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients)), with A8, the status of `STA_ADD`. Tenda's system takes 127 | The simulated chip takes 64 on each band with the memory of the i29, a 65th is refused cleanly, nothing changes below 32 |
-| 2 | `agent/T171-silent-device` | **A device that says nothing for five minutes may be sent away** (W16, you found it): ask the chip (`POLL_CLIENT`, `0x438`) when `hostapd` wants to know | Simulated: a silent device that is there stays, one that has gone leaves |
-| 3 | `agent/T172-copy-without-read` | S15: the copy that does not first read the memory it overwrites, off at the start | Measured in the simulator, with its trial |
+| 2 | `agent/T172-copy-without-read` | S15: the copy that does not first read the memory it overwrites, off at the start | Measured in the simulator, with its trial |
+| 3 | `agent/T171-silent-device` | **A device that says nothing for five minutes may be sent away** (W16, you found it): ask the chip (`POLL_CLIENT`, `0x438`) when `hostapd` wants to know. The first reading on the i29 did not show the fault (E75): last, and only if there is time | Simulated: a silent device that is there stays, one that has gone leaves |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
