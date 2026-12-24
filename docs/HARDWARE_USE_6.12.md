@@ -77,6 +77,8 @@ noms : quelques-unes y sont sous un autre nom, comme le choix du canal. Un nom d
 | Cohabitation 20 / 40 MHz, protection RTS, réutilisation de l'espace (OBSS PD), QAM+ | `2_4GHZ_COEX`, `RTS_RATE_SET`, `QOS_PD_THRESH`, `QAMPLUS_ACTIVATE` | Non étudiés |
 | Seuils de l'interférence | `SET_INTERFERER_DETECTION_PARAMS` | Connu, déjà dans S9 |
 
+**Lu depuis dans le pilote d'origine :** [les numéros, les tailles et le contenu des deux commandes ATF et MU](TENDA_WIFI_COMMANDS.md). `MU_OPERATION_CONFIG` est déjà dans notre table de traduction, il ne manque que son envoi.
+
 **La suite proposée**, sans l'i29 : une ligne par commande, avec sa structure (sources `ugw_8.4.2`), la valeur envoyée par Tenda et un avis. Commencer par ATF et `MU_OPERATION_CONFIG`, que la configuration de Tenda activait.
 Aucune de ces commandes ne doit être envoyée à l'i29 sans avoir vérifié sa structure : une mauvaise peut arrêter le firmware.
 
