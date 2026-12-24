@@ -202,6 +202,12 @@ send_alert() {
 		echo "$(date +%H:%M) $MSG" >> "$WH_WAIT"
 }
 
+# For what is said only once: the half hour of silence after another alert would lose it
+send_once() {
+	rm -f "$TS_FILE"
+	send_alert "$1"
+}
+
 # At the end of every full run: the alerts that waited leave together, as one message
 send_waiting() {
 	[ -s "$WH_WAIT" ] && [ -z "${WH_TRIED:-}" ] || return 0
@@ -563,7 +569,7 @@ if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/moun
 	if [ ! -e /tmp/i29_ram_only.said ]; then
 		: > /tmp/i29_ram_only.said
 		logger -t i29-health "WARNING: /overlay is not mounted, the settings are lost at the next restart. Restart once; if it comes back: i29-factory-reset yes"
-		send_alert "Settings in RAM only (/overlay not mounted)"
+		send_once "Settings in RAM only (/overlay not mounted)"
 	fi
 	ALERT=1
 fi
@@ -577,7 +583,7 @@ fi
 _back=$(sed -n 's/^Restarted by i29-net-watch on //p' /etc/i29_net_stall.txt 2>/dev/null)
 if [ "$OWRT" = "1" ] && [ -n "$_back" ]; then
 	logger -t i29-health "WARNING: the network had stopped, i29-net-watch restarted the i29 on $_back. Reading: /etc/i29_net_stall.told"
-	send_alert "The network had stopped, the i29 restarted by itself on $_back"
+	send_once "The network had stopped, the i29 restarted by itself on $_back"
 	mv /etc/i29_net_stall.txt /etc/i29_net_stall.told
 fi
 
@@ -640,12 +646,20 @@ if [ -s "$KNOWN_FILE" ] && command -v iw >/dev/null 2>&1; then
 		if ! grep -qiFx "$_mac" "$KNOWN_FILE" 2>/dev/null; then
 			if ! grep -qiFx "$_mac" "$IDS_SEEN" 2>/dev/null; then
 				printf '%s\n' "$_mac" >> "$IDS_SEEN"
+				# The last 500: phones change their address, and this file is in RAM
+				[ "$(wc -l < "$IDS_SEEN")" -le 500 ] || { tail -n 500 "$IDS_SEEN" > "$IDS_SEEN.new" && mv "$IDS_SEEN.new" "$IDS_SEEN"; }
 				logger -t i29-ids "Unknown Wi-Fi client connected: $_mac"
 				send_alert "Unknown Wi-Fi device connected: $_mac"
 			fi
 		fi
 	done
 fi
+
+# 10b. A firmware sent to /pro/ and never installed holds up to 12 MB of RAM: removed after half an hour
+for _fw in /tmp/i29_fw_upload.bin /tmp/i29_fw_upload.bin.part; do
+	[ -f "$_fw" ] || continue
+	[ $(( $(date +%s) - $(date -r "$_fw" +%s 2>/dev/null || date +%s) )) -lt 1800 ] || rm -f "$_fw"
+done
 
 # 11. Restore L2 ebtables pause rules if /etc/i29pro_paused_macs is populated and chain missing
 PAUSE_FILE="/etc/i29pro_paused_macs"
