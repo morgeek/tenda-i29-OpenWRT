@@ -1181,3 +1181,18 @@ Seven hours do not acquit level 3: on 2026-12-23 the network stopped about 13 h 
 **What this says about D14:** a cut of `lan0` alone does not stop the network on image 14 at level 0. It does not say what happened on image 13, which obeyed pause frames and was at level 3. The cause stays open.
 
 Not done: guests with two phones, the night, step 6 (level 3), which waits for the maintainer.
+
+### Group frames: nothing lost with 14 Wi-Fi clients (2026-12-24, 08:59 local, uptime 1 h 11)
+
+Step 1 of [Group frames: one copy for each client](HARDWARE_MAX_6.12.md), read with `frame_losses.sh` for 12 s: once with the household alone, then three times with 120 addresses asked by the i29. 12 clients on 2.4 GHz, 2 on 5 GHz, level 0.
+
+| Run | Linux to the Wi-Fi | Queue 36, in and out | Lost in queue 36 | Any other loss |
+|---|---|---|---|---|
+| Household alone | 5,591 | 5,075, 5,075 | 0 | None |
+| Group frames 1 | 8,310 | 8,358, 8,358 | 0 | None |
+| Group frames 2 | 7,515 | 7,529, 7,529 | 0 | None |
+| Group frames 3 | 8,415 | 8,443, 8,443 | 0 | None |
+
+- **With 14 clients no copy is lost.** The queue takes 32 at once and one broadcast makes 14 here, so this does not test the fault itself, which needs more than 32 clients (W8) or several broadcasts at the same instant.
+- The small differences between Linux and the queue go both ways: the counters are not read at the same instant, and the household was using the network.
+- **A counter to correct:** `losses` gives `gswipr_p15 out=0` all the time, though `lan0` sends. `frame_losses.sh` therefore prints `out by lan0 ... missing 4,239`, which is not a loss: queue 28 let everything out, and `lan0` carried 402 Mb/s this morning.
