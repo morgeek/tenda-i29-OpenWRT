@@ -42,6 +42,7 @@ MXL_MODULES = ("compat", "cfg80211", "mac80211", "mtlkroot", "mtlk")
 PLAN_B_MODULES = b"cmac\ncompat\ncfg80211\nmac80211\nmtlkroot\nmtlk dual_pci=1,1,1,1 fastpath=0,0,0,0\n"
 I29_KEPT = re.compile(r"PSD\.bin|ProgModel_gen6b_\w+\.bin")
 BLOCK = 0x10000
+MAIN_MAX = 0xfe0000 - 0x410000 - 0x100000                            # antibrick/layout.h: CFG_OFF - MAIN_OFF, less 1 MiB for /overlay
 AX50 = re.compile(r"lib/firmware/(\w*_gen6(_\w+)?|PSD)\.bin")       # in images before 2026-12-23. Never asked for by the i29's chip
 FWTOOL = 0x46577830                                                  # "FWx0", OpenWrt's fwtool
 MARK = "i29_wifi_firmware"                                           # read by research/kernel-6.12/antibrick/main/platform.sh
@@ -244,6 +245,8 @@ def make_image(image, files):
     new = new_rootfs(body[root:root + used], files)
     new = new[:struct.unpack("<Q", new[40:48])[0]]
     new += b"\xff" * (-len(new) % BLOCK) + b"\xde\xad\xc0\xde"       # end marker: /overlay starts empty after it
+    if root + len(new) > MAIN_MAX:
+        die("the completed image is too large: %d bytes, at most %d, so that /overlay keeps 1 MiB" % (root + len(new), MAIN_MAX))
     return add_metadata(body[:root] + new, mark(block))
 
 
