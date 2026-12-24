@@ -153,6 +153,19 @@ Not saved:
 A copy made since 2026-12-22 holds the HTTPS certificate, which an older i29 Pro refuses to restore: update it first.
 Copies made before lack the QoS, uplink watch and client balancing settings, the certificate and the router's SSH key.
 
+## The logs on the NAS
+
+The i29 keeps its log in memory. A restart erases it, and what led to the restart with it. Sent to the NAS line by line, it stays.
+
+1. On the NAS: the package **Log Center** (the one of the Package Center: the part that comes with DSM does not receive logs), then Log Receiving > Create. Format BSD (RFC 3164), protocol UDP, port 514 ([Synology's page](https://kb.synology.com/en-my/DSM/help/LogCenter/logcenter_server?version=7)).
+   If the firewall of the NAS is on, it must let the i29 in on this port.
+2. In `/pro/` > System: "Remote Syslog IP" is the address of the NAS, port 514, UDP. Save. An empty address stops it.
+3. Try it: a phone that joins the Wi-Fi gives a line of `hostapd` in Log Center.
+
+- **UDP, not TCP:** the i29 never waits for the NAS. A line is lost when the NAS is off, and the lines of a moment when the network of the i29 is stopped never arrive.
+- The lines go in clear on the local network. They hold the MAC addresses and the names of the devices.
+- Set the time zone first (`/pro/` > System), or the hours of the i29 and of the NAS differ.
+
 ## What is proven where
 
 | Claim | Where |

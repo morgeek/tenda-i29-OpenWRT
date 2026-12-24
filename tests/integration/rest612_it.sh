@@ -156,6 +156,7 @@ yes "$(call setSnmpConfig "{\"enabled\":true,\"sys_name\":\"i29'; reboot\",\"sys
 did "snmpd restart" && ok "it starts again" || ko "no restart"
 
 echo "=== logs and programs"
+cp -P /sbin/logread /tmp/logread.real
 rm -f /sbin/logread /bin/dmesg	# links to a program that serves for others
 printf '#!/bin/sh\n[ "$1" = -l ] || exit 1\ni=1; while [ $i -le $2 ]; do echo "line $i"; i=$((i + 1)); done\n' > /sbin/logread; chmod 755 /sbin/logread
 [ "$(field "$(call getLogs '{"lines":7}')" 'lines[*]' | grep -c .) $(field "$(call getLogs '{"lines":5000}')" 'lines[*]' | grep -c .) $(field "$(call getLogs '{"lines":-3}')" 'lines[*]' | grep -c .)" = "7 200 1" ] && ok "log: as many lines as asked, 200 at most" || ko "$(call getLogs '{"lines":7}')"
@@ -190,6 +191,36 @@ yes "$(tz '<+1030>-10:30<+11>-11,M10.1.0,M4.1.0')" "a zone without a name of its
 case "$(zone)" in +1030|+1100) ok "the page is told: $(zone)" ;; *) ko "+10:30 or +11: $(zone)" ;; esac
 no "$(tz 'CET-1; reboot')" "one with a command is refused"
 no "$(tz "GMT0' && reboot '")" "and one with a quote"
+
+echo "=== the logs, also sent to a NAS"
+ubusd=$(command -v ubusd); [ -n "$ubusd" ] || ko "no ubusd in this container"
+rm /sbin/logread; cp -P /tmp/logread.real /sbin/logread; mkdir -p /var/run/ubus; $ubusd & ubusd=$!
+mount --bind /dev/null /proc/kmsg	# the messages of this computer's kernel are not for logd
+sleep 1; /sbin/logd -S 64 & logd=$!
+cat > /tmp/nas.lua <<'EOF'
+local s = require("nixio").socket("inet", "dgram")
+s:setsockopt("socket", "reuseaddr", 1); s:setsockopt("socket", "rcvtimeo", 3); assert(s:bind("127.0.0.1", 5514))
+io.open("/tmp/nas", "w"):close()
+for _ = 1, 9 do local d = s:recv(2000); if not d then break end; print(d); io.flush() end
+EOF
+# What OpenWrt's own start script makes of the settings: the command that it would give to procd
+# shellcheck disable=SC2034	# PIDCOUNT is for OpenWrt's script
+remote() { ( . /lib/functions.sh; . /lib/functions/procd.sh; . /etc/init.d/log; procd_open_instance() { :; }; procd_close_instance() { echo "$line"; }
+	procd_set_param() { shift; line="$*"; }; procd_append_param() { shift; line="$line $*"; }; PIDCOUNT=0; config_load system; config_foreach validate_log_section system start_service_remote ) 2>/dev/null; }
+logs() { call setSystemSettings "{\"hostname\":\"i29\",\"timezone\":\"GMT0\",\"log_size\":128,\"log_ip\":\"$1\",\"log_port\":$2,\"log_proto\":\"$3\"}"; }
+yes "$(logs 127.0.0.1 5514 udp)" "address, port and protocol saved"
+cmd=$(remote)
+case "$cmd" in *"-r 127.0.0.1 5514"*" -u") ok "OpenWrt sends them there: $cmd" ;; *) ko "the command: $cmd" ;; esac
+lua /tmp/nas.lua > /tmp/heard & nas=$!
+n=0; while [ ! -e /tmp/nas ] && [ $n -lt 9 ]; do sleep 1; n=$((n + 1)); done
+$cmd & send=$!
+n=0; while ! grep -q "Logread connected" /tmp/heard && [ $n -lt 9 ]; do sleep 1; n=$((n + 1)); done
+logger -p daemon.err -t i29-health "a line for the NAS"; wait $nas; kill $send $logd $ubusd; wait $logd; umount /proc/kmsg
+grep -q "^<27>.* i29 i29-health: a line for the NAS" /tmp/heard && ok "the NAS gets the line, with the name of the router and of the program" || ko "heard: $(cat /tmp/heard)"
+case "$(logs 127.0.0.1 5514 tcp >/dev/null; remote)" in *" -u") ko "TCP asked, UDP used" ;; *"-r 127.0.0.1 5514"*) ok "TCP" ;; *) ko "TCP: nothing is sent" ;; esac
+no "$(logs 'nas; reboot' 514 udp)" "a name or a command in place of the address is refused"
+yes "$(logs '' 514 udp)" "no address"
+[ -z "$(remote)" ] && ok "nothing is sent any more" || ko "still sent: $(remote)"
 
 echo "=== the Wi-Fi files that a factory reset erases"
 added() { rm -f /tmp/i29_slow.json; field "$(call getStatus)" caps.wifi_added; }

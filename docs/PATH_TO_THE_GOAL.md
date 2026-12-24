@@ -142,7 +142,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | F2 | P2 | Isolated IoT network (after W5 and W6) | Simulated in part | Agents, router |
 | F3 | P2 | Wi-Fi health of each device: it works on the i29 since 2026-12-24 (§41). Left: how it looks in Home Assistant; disconnect reasons and a history over days | i29, on the broker | Agents |
 | F4 | P3 | Automatic channel at night (needs W7) | None | Agents |
-| F5 | P3 | Logs sent to the NAS | None | Agents |
+| F5 | P3 | Logs sent to the NAS, so that a restart does not erase them. **Ready** (T178): OpenWrt does it, and the fields are in `/pro/`. [How to](NAS_BACKUP.md#the-logs-on-the-nas), ten minutes. Useful for D14 and D15 | OpenWrt's own programs, in a container | Maintainer |
 | F6 | P3 | Guest QR code, schedule and rate limit (needs W5) | None | Agents |
 | F7 | P3 | `i29-acme` with mbedTLS 3.6; SNMP | None | Agents |
 

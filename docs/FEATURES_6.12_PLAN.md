@@ -16,7 +16,7 @@ Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2,
 | **F2** | Isolated IoT network (ESP32, smart devices) | Stock guest wizard; 6.12 multi-SSID support and standard fw4/VLAN building blocks | Bring up multiple SSIDs on WAVE600, then define and verify the IoT firewall policy | **Not proven end to end**: CI brings up 3 SSIDs on simulated firmware; a guest network was on the air on the i29 on 2026-12-22, no device joined it; VLAN 802.1Q + nftables were tested there from RAM. No IoT SSID or guest-to-LAN isolation policy has been verified on the router |
 | **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed on the router, HWF §30). Per-device health (signal, reconnections in 24 h, problem flag) in code, not checked on the board; disconnect reasons and history over days **not started** |
 | F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
-| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**; on the i29 the export alone was read, nothing was fetched ([NAS_BACKUP.md](NAS_BACKUP.md), row U7 of [PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md)); remote logs **not started** on 6.12 |
+| F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**; on the i29 the export alone was read, nothing was fetched ([NAS_BACKUP.md](NAS_BACKUP.md), row U7 of [PATH_TO_THE_GOAL.md](PATH_TO_THE_GOAL.md)); remote logs **tested in a container** (T178, [how to](NAS_BACKUP.md#the-logs-on-the-nas)) |
 | F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **In `/pro/` and in the image of the i29**; the settings were tried there on 2026-12-22 (guest network on 5 GHz, schedule, `cake` on both bands). Left: a guest that joins, by the QR code too, a limit that is reached, the schedule at its hour |
 
 State sources: [STABILITY_STATUS.md](STABILITY_STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) for board evidence; [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../tests/vm/wifi612_vm.py) for the virtual steering test; [FEATURE_PORT_INVENTORY.md](history/FEATURE_PORT_INVENTORY.md) for the initial port survey.
@@ -116,9 +116,9 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F5. Logs and config backups to the Synology
 
-**State:** `i29-cfgbackup` is in the image and answers on the board (HWF §20-§22, see the header). The settings backup to the NAS is written and tested in a container, and its export was read on the i29 (HWF §30.2); no fetch from the i29 and no remote syslog test yet.
+**State:** `i29-cfgbackup` is in the image and answers on the board (HWF §20-§22, see the header). The settings backup to the NAS is written and tested in a container, and its export was read on the i29 (HWF §30.2); no fetch from the i29 yet. The remote log is tested in a container (T178).
 
-- Logs: `logd` remote syslog (UDP or TCP) to the Synology Log Center. The field already exists in `/pro/` (`log_ip`, `log_port`, `log_proto`); it needs to work on 6.12 and be tested there.
+- Logs: `logd` remote syslog (UDP or TCP) to the Synology Log Center. The fields are in `/pro/` (`log_ip`, `log_port`, `log_proto`), and a listener gets the lines; not tried on the i29 ([how to](NAS_BACKUP.md#the-logs-on-the-nas)).
 - Config: **decided and written:** the NAS fetches the settings over SSH with a key that can run only `i29-cfgexport`, and keeps them encrypted; the router never pushes ([NAS_BACKUP.md](NAS_BACKUP.md)). Nothing extra written to flash.
 
 ## F6. Guest Wi-Fi with QR code
