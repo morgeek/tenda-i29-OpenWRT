@@ -39,7 +39,7 @@ frames of six, never two in a row, and the driver counts them. The limits are th
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
-# PORT = the OpenWrt port with the patches 00*.patch applied
+# PORT = the OpenWrt port with the patches 00*.patch of wave600-gen6b/, then of offload/ and datapath/ (0020 there holds dc_mcast_fair)
 F=/port/target/linux/lantiq/files
 docker run --rm -v "$PORT:/port:ro" -v "$PWD:/i29:ro" wave600-mock \
   sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh $F/drivers/net/wireless/intel/wave600 \
