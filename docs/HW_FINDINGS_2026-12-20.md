@@ -1238,3 +1238,45 @@ Switched on by `uci` with the values that `/pro/` proposes: 802.11v on, 2.4 GHz 
 - **-60 dBm looks right**, but 79 minutes of daytime are not the night that T163 asks for.
 - **Not answered: is device C better off?** It has a weak signal on 5 GHz and its speed was not measured on either band.
 - For D14, the network has held 3 h 39 on image 14 at level 0. The stop of 2026-12-23 came after about 13 h 25, so this proves nothing yet. The watch goes on until 2026-12-25, about 07:50.
+
+## 42. Image 14: a new firmware assert after 6 h 44, and a phone that changes band (2026-12-24, 12:51 to 14:36 local)
+
+Level 0, steering and Wi-Fi health on (§41).
+
+### The assert: 170 / 18 / 4, not seen before
+
+```
+[24293.824552] FW MAC_EVENT_IND (0x3338): event=4 core=0 line/cause=170 status=0xee01647f epc=0x91da2b85 file=18 group=4 origin=1 if=0
+```
+
+- **First firmware assert on image 14, and not the one of D2** (244 / 2 / 34, every 208 s). No earlier line with 170, file 18, group 4 in this log. The interferer detection is on, as in the image.
+- **It came in the same second as a change of band.** 14:31:59: a device goes from 2.4 to 5 GHz. 14:32:12: it associates again on 2.4 GHz. 14:32:13: `hostapd` prunes its association on 5 GHz, and the firmware asserts.
+- **This is a coincidence in time, not a proof.** `hostapd` logged 12 changes of band from 13:33 to 14:32, 7 of them from 5 to 2.4 GHz. Only the last one asserted. What differs: it had been on 5 GHz for 13 s only. But the phone below did the same after 6 s at 13:33:09, in the other direction, without an assert.
+- **Was it the steering?** The log holds no answer of this device to an invitation, so it seems to have moved by itself. The requests that get no answer are not logged.
+- Recovery complete 4.05 s after the assert. All devices had to associate again, most of them within 17 s (18 connected at 14:35, as before). Afterwards both bands receive (625 and 110 frames in 5 s) and `first_checks.sh` gives no other failure. D11 did not come back.
+- The cables did not stop, `used` is 0 on both switches, and `/etc/i29_net_stall.txt` does not exist.
+- The watch goes on with this assert as its starting point. **The 24 h without an assert (R5) are not reached on this run.**
+
+To look for in the driver: the order in which a station is removed from one radio while it is added on the other (same address, two VAP).
+
+### The phone, moved around the house
+
+| Local time | Where it is, by its signal | Down / up, Mb/s |
+|---|---|---|
+| 13:30 | 5 GHz, -47 dBm, next to the i29 | 308.1 / 273.4 |
+| 13:32 | 5 GHz, -77 dBm | 43.7 / 83.0 |
+| 13:33 | 5 GHz, about -65 dBm | 235.3 / 99.7 |
+| 13:44 | **2.4 GHz**, -76 to -79 dBm | **3.0 / 1.3** |
+
+- A change of band takes about one second. The phone decided the first four alone, for example when 5 GHz fell to about -90 dBm.
+- **The steering did what it is for at 13:51:30:** the phone was next to the i29 on 2.4 GHz at -42 dBm; after more than two minutes above -60 it was invited, accepted, and was on 5 GHz at -35 in the same second. It stayed there until the assert.
+- **The "5 GHz threshold" acts on both bands.** At 13:44:43, with `roam_trigger_snr` at -75, usteer invited the phone from 2.4 GHz at -76 dBm to 5 GHz, where it was at **-82**. The phone accepted (`status_code=0`), then went back by itself 34 s later. usteer probably still held an older, stronger 5 GHz signal; its table was not read at that moment.
+- Before the invitation, usteer asked for a beacon report about every 10 s, during the speed test. The answers were empty.
+- Since 13:45:27, `roam_trigger_snr` is **-85**. For T163: the text of `/pro/` ("5 GHz threshold") is misleading, and -75 is too high here.
+- 3.0 / 1.3 Mb/s on 2.4 GHz at a signal where 5 GHz gave 43.7 / 83.0: one more sign of D13. The requests above and the change of band at the end may have made it worse.
+
+### Two more readings of the trial list
+
+- E1, 12:56 local: 0 failure.
+- E8: the copy of the settings outside `/overlay` can be read, 12 files, written after the change of §41. The extracted file was erased.
+- `lan0` was lost again at 11:57, 13:19, 13:26 and 14:02 (D12). `lan1`, the cable of the Mac, was lost once for 5 s at 13:44:50; cause not known.
