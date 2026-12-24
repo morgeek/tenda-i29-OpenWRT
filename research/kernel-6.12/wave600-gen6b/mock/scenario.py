@@ -927,6 +927,8 @@ NAMES = "wlan0", "wlan0-guest", "wlan0-iot"
 def said():
     """What the driver said since the last crash."""
     text = sh("dmesg")[1]
+    if "triggering hardware fault recovery" not in text:
+        return ""
     begin = text.rindex("\n", 0, text.rindex("triggering hardware fault recovery"))
     return "\n".join(re.findall(r"wave600_mock: (.*(?:recover|RECOVER).*)", text[begin:]))
 
@@ -978,6 +980,343 @@ check(rc != 0 and took is not None and carriers() == ["1"] * 3, "a firmware that
 stop(proc)
 check(violations() == before, "and no request came out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
 
+print("=== channel messages, one at a time and none left open (0032)")
+FIVE2 = "02:50:43:00:00:20"
+FR_DBM = ((14, 20), (48, 23), (64, 20), (144, 23), (165, 14))  # highest channel, dBm
+WIDE = "5180 5200 5220 5240 5260 5280 5300 5320 5500 5520 5540"  # a scan of two seconds, for what comes meanwhile
+history = []
+
+
+def regdb():
+    """A regulatory database (layout: net/wireless/reg.c): a radar wait of 3 s, in Europe 9 on channels 136 to 144, and in the US 4 dBm on 2.4 GHz."""
+    common = [(5170, 5250, 80, 23, 0), (5250, 5330, 80, 20, 3), (5490, 5670, 160, 23, 3), (5730, 5875, 80, 14, 0)]
+    europe, usa = [(2400, 2484, 40, 20, 0), *common, (5670, 5730, 40, 23, 9)], [(2400, 2472, 40, 4, 0), *common, (5670, 5730, 40, 23, 3)]
+    places = {b"00": (0, europe), b"BE": (2, europe), b"DE": (2, europe), b"FR": (2, europe), b"US": (1, usa)}
+    start, index, body = 8 + 4 * (len(places) + 1), b"", b""
+    for name, (region, rules) in places.items():
+        where = []
+        for low, high, width, dbm, wait in rules:
+            where.append((start + len(body)) // 4)
+            body += struct.pack(">BBHIIIHxx", 18, 4 if wait else 0, dbm * 100, low * 1000, high * 1000, width * 1000, wait)
+        index += name + struct.pack(">H", (start + len(body)) // 4)
+        body += struct.pack(f">BBBx{len(where)}H", 3, len(where), region, *where) + bytes(len(where) % 2 * 2)
+    return struct.pack(">II", 0x52474442, 20) + index + bytes(4) + body
+
+
+def country(name):
+    rc, out = sh(f"iw reg set {name}")
+    end = time.time() + 20
+    while time.time() < end and f"country {name}:" not in sh("iw reg get")[1]:
+        time.sleep(0.05)
+    return rc, out
+
+
+def heard(pattern, seconds=20):
+    """What cfg80211 announced since the last call, up to the first line with this pattern."""
+    text, end = "", time.time() + seconds
+    while time.time() < end and not re.search(pattern, text):
+        time.sleep(0.05)
+        text += announced.read()
+    return text
+
+
+def asked(done=None, place="FR", **wait):
+    """The firmware log, kept to check the power of every channel message at the end."""
+    lines = until(done, **wait) if done else log()
+    history.append((place, lines))
+    return lines
+
+
+def channels(lines, radio=1):
+    """(type, primary channel) of every channel message."""
+    return [(int(kind), int(chan)) for kind, chan in re.findall(rf"^SET_CHAN {radio} \S+ \S+ type=(\d) ch=(\d+)", "\n".join(lines), re.M)]
+
+
+def ap(name, bssid, where="5180"):
+    return f"iw dev {name} ap start Five {where} 100 2 head {BEACON.replace(mac(FIVE), mac(bssid)).hex()}"
+
+
+with open("/lib/firmware/regulatory.db", "wb") as fh:
+    fh.write(regdb())
+begun, loaded = violations(), sh("iw reg reload")
+country("FR")
+listener = subprocess.Popen(["iw", "event"], stdout=open("/tmp/announced", "w"))
+announced = open("/tmp/announced")
+time.sleep(2)
+sh(f"iw phy {phy5} interface add five2 type __ap && ip link set five2 address {FIVE2} && ip link set five2 up && ip link set wlan1 up")
+check("(5730 - 5875 @ 80), (N/A, 14), (N/A)" in sh("iw reg get")[1], "the test database is in use", (loaded, sh("iw reg get")[1]))
+log()
+
+rc, out = sh(f"iw dev five2 scan trigger freq {WIDE} && ip link set five2 down")
+text = heard("scan (aborted|finished)")
+lines = asked(lambda seen: count(seen, "^ENABLE_RADIO 1 0"))
+check(rc == 0 and "scan aborted" in text and count(lines, r"^REMOVE_VAP 1\.1$") == 1 and count(lines, "^ENABLE_RADIO 1 0$") == 1 and violations() == begun,
+      "an interface switched off during its scan: the scan ends first, then its VAP and the radio", (rc, out, text, lines))
+sh("ip link set five2 up")
+
+for name, whose in (("wlan1", "its own interface"), ("five2", "another one, whose VAP is the first of the radio")):
+    rc, out = sh(f"iw dev {name} scan trigger freq {WIDE} && {START}")
+    text = heard("scan (aborted|finished)")
+    lines = asked()
+    check(rc == 0 and "scan aborted" in text and channels(lines)[-1:] == [(0, 36)] and violations() == begun,
+          f"an AP that starts during a scan of {whose}: the scan ends first", (rc, out, text, lines))
+    sh(f"{STOP}; ip link set five2 down; ip link set five2 up")
+knob("refuse_chan", 1)
+refused, out = sh(START)
+rc, again = sh(START)
+lines = asked()
+check(refused != 0 and rc == 0 and count(lines, r"^REMOVE_VAP 1\.0$") == 2 and count(lines, r"^SET_BSS 1\.0$") == 1 and violations() == begun,
+      "a channel that the firmware refuses: the start fails, and the next one works", (refused, out, rc, again, lines))
+sh(STOP)
+knob("lose_chan", 1)
+lost, out = sh(START)
+took = wait_said("RECOVERY COMPLETED", 40)
+rc, again = sh(START)
+lines = asked()
+check(lost != 0 and took is not None and rc == 0 and channels(after_restart(lines)) == [(0, 36)] and violations() == begun,
+      "a channel message without an answer: the firmware is started again, no second message before", (lost, out, took, rc, again, lines))
+
+if GEN6B == "1":
+    AWAY = f"iw dev wlan1 scan trigger freq {WIDE}"
+    for what, command, sign in (("a network comes", ap("five2", FIVE2), r"^ADD_VAP 1\.1 "), ("a network goes", "iw dev five2 ap stop", r"^REMOVE_VAP 1\.1$")):
+        asked()
+        rc, out = sh(f"{AWAY} && {command}")
+        text = heard("scan (aborted|finished)")
+        lines = asked()
+        moved = [i for i, line in enumerate(lines) if re.search(sign, line)]
+        check(rc == 0 and "scan aborted" in text and len(moved) == 1 and channels(lines[:moved[0]])[-1:] == [(0, 36)] and violations() == begun,
+              f"{what} during a scan of the others: the radio is back on its channel before", (rc, out, text, lines))
+    asked()
+    rc, out = sh("iw dev five2 scan trigger freq 5200 ssid Five")
+    text = heard("scan (aborted|finished)")
+    lines = asked()
+    check(rc == 0 and "scan finished" in text and count(lines, r"^MTX 1\.1 mc") == 1 and channels(lines) == [(1, 40), (0, 36)] and violations() == begun,
+          "an interface without a network scans: it asks through its own VAP, and the radio comes back", (rc, out, text, lines))
+    sh("ip link set five2 down && ip link set five2 up")
+    lines = asked()
+    check(count(lines, r"^REMOVE_VAP 1\.1$") == 1 and not count(lines, "^ENABLE_RADIO") and violations() == begun, "its VAP goes with it, the radio stays on", lines)
+    rc, out = sh(f"{AWAY} && iw dev wlan1 scan abort")
+    text = heard("scan (aborted|finished)")
+    lines = asked()
+    check(rc == 0 and "scan aborted" in text and channels(lines)[-1:] == [(0, 36)], "a scan that is given up: the radio goes back to its networks", (rc, out, text, lines))
+    for setting, what in (("refuse_chan", "is refused"), ("lose_power", "gets no answer to its power limits")):
+        knob(setting, 2)
+        rc, out = sh("iw dev wlan1 scan trigger freq 5200")
+        heard("scan (aborted|finished)")
+        took = wait_said("RECOVERY COMPLETED", 40)
+        lines = asked()
+        check(rc == 0 and took is not None and channels(after_restart(lines)) == [(0, 36)] and on_air("wlan1") and violations() == begun,
+              f"the way back {what}: the firmware is started again rather than leaving the networks on another channel", (rc, out, took, lines))
+    sh(STOP)
+    rc, out = sh(ap("wlan1", FIVE, "5745"))
+    check(rc == 0, "a network on channel 149", (rc, out))
+sh(STOP)
+asked()
+
+if GEN6B == "1":
+    print("=== country (0033)")
+    proc = start_hostapd(HEAD + OTHERS)
+    rc, out = sh(START)
+    check(rc == 0 and all(map(on_air, ("wlan0", "wlan1"))), "both bands on the air", (rc, out, asked()))
+
+    def new_rules(place, regions, code, power):
+        country(place)
+        lines = asked(lambda seen: channels(seen, 0) and channels(seen, 1), place)
+        check(channels(lines, 0) == [(0, 6)] and channels(lines, 1) == [(0, 36)] and sorted(line for line in lines if line[:6] == "REGION") == regions
+              and count(lines, rf"^SET_CHAN .*code={code}$") == 2 and f"POWER 0 {power[0]} " in "\n".join(lines) and f"POWER 1 0 {power[1]} " in "\n".join(lines)
+              and all(map(on_air, ("wlan0", "wlan0-guest", "wlan0-iot", "wlan1"))) and violations() == begun,
+              f"{place}: both bands keep their channel, with the limits of the country", lines)
+
+    asked()
+    new_rules("DE", [], 30, (36, 42))
+    country("BE")
+    time.sleep(2)
+    lines = asked()
+    check(not count(lines, "^(REGION|POWER|SET_CHAN)"), "a country with the same rules: nothing for the firmware", lines)
+    new_rules("US", ["REGION 0 0", "REGION 1 0"], 10, (32, 43))
+    new_rules("FR", ["REGION 0 1", "REGION 1 1"], 32, (36, 42))
+    rc, out = sh(f"{AWAY} && iw reg set US")
+    text = heard("scan (aborted|finished)")
+    time.sleep(0.5)
+    lines = log()
+    check(rc == 0 and "scan finished" in text and channels(lines)[-1:] == [(0, 36)] == [one for one in channels(lines) if not one[0]] and count(lines[-6:], "^SET_CHAN 1 .*type=0 .*code=10$") == 1 and violations() == begun,
+          "a new country during a scan: the scan goes on, and the networks come back with the new limits", (rc, out, text, lines))
+    asked()
+    cmd("crash")
+    wait_said("RECOVERY COMPLETED", 40)
+    lines = after_restart(asked(place="US"))
+    check(count(lines, "^REGION [01] 0$") == 2 and len(channels(lines, 0) + channels(lines)) == 2 and violations() == begun, "after a crash the firmware is told again", lines)
+    country("FR")
+    asked(lambda seen: channels(seen, 0) and channels(seen, 1), "?")
+    stop(proc)
+    sh(STOP)
+    asked()
+
+print("=== radar (0034)")
+RADAR_1, RADAR_2, RADAR_3, RADAR_4, RADAR_5, RADAR_6 = "5260 80 5290", "5500 80 5530", "5580 80 5610", "5700", "5720", "5680"
+
+
+def listen(where):
+    return f"iw dev wlan1 cac trigger freq {where}"
+
+
+def wait_on(where):
+    return sh(listen(where))
+
+
+heard("(?!)", 0.2)
+begin = time.time()
+rc, out = wait_on(RADAR_1)
+text = heard("CAC (finished|was aborted)")
+took = time.time() - begin
+lines = asked()
+check(rc == 0 and "CAC finished" in text and 3 <= took < 10 and channels(lines) == [(1, 52)] and count(lines, "^SET_CHAN 1 .* radar=1 ") == 1 and violations() == begun,
+      f"a radar channel: the radio listens for the whole time ({took:.1f} s)", (rc, out, text, lines))
+rc, out = sh(ap("wlan1", FIVE, RADAR_1))
+lines = asked()
+check(rc == 0 and channels(lines) == [(0, 52)] and count(lines, "^SET_CHAN 1 .* radar=1 ") == 1, "the network starts there, and goes on listening", (rc, out, lines))
+cmd("radar 1")
+text = heard("radar detected", 5)
+sh(STOP)
+rc, out = sh(ap("wlan1", FIVE, RADAR_1))
+check("5260 MHz: radar detected" in text and rc != 0, "a radar: hostapd hears of it, and the channel is closed", (text, rc, out, asked()))
+
+wait_on(RADAR_6)
+others = [sh(command)[0] for command in (ap("five2", FIVE2), "iw dev five2 scan trigger freq 5200", ap("wlan1", FIVE, RADAR_6))]
+text = heard("CAC (finished|was aborted)")
+lines = asked()
+check(all(others) and "CAC finished" in text and channels(lines) == [(1, 136)] and violations() == begun, "during the wait no other network, no scan and no early start", (others, text, lines))
+
+wait_on(RADAR_2)
+time.sleep(1)
+cmd("radar 1")
+text = heard("radar detected", 5)
+later = heard("CAC finished", 4)
+rc, out = sh(ap("wlan1", FIVE, RADAR_2))
+check("CAC was aborted" in text and "5500 MHz: radar detected" in text and "CAC finished" not in text + later and rc != 0,
+      "a radar during the wait: it ends, and the channel is closed", (text, later, rc, out, asked()))
+
+for where, chan, boot, least, what in ((RADAR_5, 144, 0, 7.6, "it starts again, for the whole time"), (RADAR_3, 116, 3000, 1.5, "its end during the restart does not count")):
+    wait_on(where)
+    time.sleep(1.5)
+    knob("boot_ms", boot)
+    cmd("crash")
+    wait_said("RECOVERY COMPLETED", 40)
+    knob("boot_ms", 0)
+    begin = time.time()
+    text = heard("CAC (finished|was aborted)")
+    took = time.time() - begin
+    lines = after_restart(asked())
+    check("CAC finished" in text and took > least and channels(lines) == [(1, chan)] and count(lines, "^SET_CHAN 1 .* radar=1 ") == 1 and violations() == begun,
+          f"a crash during the wait: {what} ({took:.1f} s)", (text, lines))
+
+rc, out = sh(ap("wlan1", FIVE, RADAR_3))
+cmd("crash")
+wait_said("RECOVERY COMPLETED", 40)
+time.sleep(0.5)
+lines, text = after_restart(asked()), heard("radar", 0.5)
+check(rc == 0 and channels(lines) == [(0, 116)] and count(lines, "^SET_CHAN 1 .* radar=1 ") == 1 and "radar" not in text and on_air("wlan1") and violations() == begun,
+      "Europe, a crash with a network on a radar channel: it comes back there", (rc, out, text, lines))
+sh(STOP)
+
+if GEN6B == "1":
+    rc, out = sh(f"iw dev five2 scan trigger freq {WIDE} && {listen(RADAR_4)}")
+    text, lines = heard("scan (aborted|finished)"), asked()
+    check(rc == 0 and "scan aborted" in text and channels(lines)[-1] == (1, 140) and violations() == begun, "a radar channel while another interface scans: the scan ends first", (rc, out, text, lines))
+    time.sleep(1)
+    begin = time.time()
+    sh("ip link set five2 down")  # and its VAP, that the scan has added
+    text = heard("CAC (finished|was aborted)")
+    took, lines = time.time() - begin, asked()
+    check(count(lines, r"^REMOVE_VAP 1\.1$") == 1 and count(lines, "^SET_CHAN 1 .*type=0 ch=140 .*radar=1 ") == 1 and "CAC finished" in text and took > 8.9 and violations() == begun,
+          f"another interface leaves during the wait: the radio goes on listening, for the whole time from there ({took:.1f} s)", (text, lines))
+    sh("ip link set five2 up")
+    rc, out = sh(ap("wlan1", FIVE, RADAR_4))
+    asked()
+    scan, out2 = sh("iw dev wlan1 scan trigger freq 5200")
+    text = heard("scan (aborted|finished)")
+    lines = asked()
+    check(rc == scan == 0 and channels(lines) == [(1, 40), (0, 140)] and violations() == begun, "Europe: a scan may leave a radar channel for a moment", (rc, out, scan, out2, text, lines))
+    knob("late_radar", 1)
+    scan, out = sh("iw dev wlan1 scan trigger freq 5200")
+    text = heard("scan (aborted|finished)")
+    check(scan == 0 and "5700 MHz: radar detected" in text and "scan finished" in text, "a radar heard at the moment when a scan begins is on the channel of the networks", (scan, out, text, asked()))
+    sh(STOP)
+
+    country("US")
+    wait_on(RADAR_4)
+    text = heard("CAC (finished|was aborted)")
+    rc, out = sh(ap("wlan1", FIVE, RADAR_4))
+    scan = [sh(f"iw dev {name} scan trigger freq 5200")[0] for name in ("wlan1", "five2")]  # the kernel refuses the first one, the driver the second
+    asked(place="US")
+    cmd("crash")
+    wait_said("RECOVERY COMPLETED", 40)
+    text += heard("radar detected", 5)
+    lines = after_restart(asked(place="US"))
+    check(rc == 0 and all(scan) and not channels(lines) and "5700 MHz: radar detected" in text and violations() == begun,
+          "elsewhere neither: after a crash hostapd has to choose a channel again", (rc, out, scan, text, lines))
+    sh(STOP)
+    country("FR")
+
+sh(f"{STOP}; iw reg set 00")
+country("FR")  # forgets the radars
+wait_on(RADAR_4)
+asked()
+time.sleep(1.5)
+begin = time.time()
+country("US")
+text = heard("CAC (finished|was aborted)")
+took, lines = time.time() - begin, asked(place="?")
+check("CAC finished" in text and took > 8.9 and count(lines, "^REGION 1 0$") == 1 and channels(lines) == [(1, 140)] and violations() == begun,
+      f"a new country during the wait: the radio looks for its radars, for the whole time from there ({took:.1f} s)", (text, lines))
+country("FR")
+asked(place="?")
+wait_on(RADAR_4)
+sh("ip link set wlan1 down")
+text = heard("CAC finished", 4)
+lines = asked()
+check("CAC was aborted" in text and "CAC finished" not in text and count(lines, r"^REMOVE_VAP 1\.0$") == 1 and count(lines, "^ENABLE_RADIO 1 0$") == 1 and violations() == begun,
+      "a band switched off during the wait", (text, lines))
+sh("ip link set wlan1 up")
+
+for place, event, what in (("FR", "radar 1", "when a radar comes"), ("US", "crash", "after a crash, elsewhere than in Europe")):
+    country(place)
+    asked(place="?")
+    proc = start_hostapd(f"interface=wlan1\ndriver=nl80211\ncountry_code={place}\nieee80211d=1\nieee80211h=1\nhw_mode=a\nchannel=132\nssid=Five\n")
+    first = channels(asked(place=place))
+    cmd(event)
+    lines = asked(lambda seen: count(seen, r"^SET_BSS 1\.0$"), place=place, seconds=30)
+    check(first == [(1, 132), (0, 132)] and count(lines, r"^SET_BSS 1\.0$") == 1 and channels(lines)[-1][1] != 132 and violations() == begun,
+          f"hostapd waits, starts, and leaves for another channel {what}", (first, lines, open("/tmp/order.log").read()[-1500:]))
+    stop(proc)
+country("FR")
+asked(place="?")
+
+wrong, power, seen = [], {}, 0
+for place, lines in history:
+    for line in lines:
+        words = line.split()
+        if words[0] == "POWER":
+            power[int(words[1])] = [int(n) for n in words[2:]]
+        found = re.match(r"SET_CHAN (\d) low=(\d+) width=(\d) type=\d ch=(\d+) .* code=(\w+)$", line)
+        if not found:
+            continue
+        radio, low, width, chan = map(int, found.groups()[:4])
+        given = power.pop(radio, None)
+        if place == "?":
+            continue
+        table = 24 + 2 * (chan // 4 if chan > 14 else chan) + (found[5] == "10") if chan <= 144 else 23 * 8
+        allowed = 4 if place == "US" and chan <= 14 else min(next(dbm for top, dbm in FR_DBM if low + 4 * n <= top) for n in range(1 << width))
+        limit = min(table, 8 * allowed)
+        seen += 1
+        if given != [0 if radio else limit] + [limit] * 4:
+            wrong.append((place, line, given))
+check(not wrong and seen > 10, "every channel message came with the power limits of its channel and country", (seen, wrong))
+listener.terminate()
+sh("iw dev five2 del")
+check(violations() == begun, "and none out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
+log()
+
 print("=== module removal with interfaces left")
 ears = None
 sh(f"iw phy {phy} interface add left type __ap && ip link set left up")
@@ -1000,6 +1339,9 @@ rc, out = sh("timeout -s KILL 60 rmmod wave600_mock")
 time.sleep(6)  # the next try of before would have come, and the recovery that the time-outs ask for
 check(started[0] == 0 and rc == 0 and said() == "triggering hardware fault recovery (reason: 2 consecutive IPC timeouts)",
       "with a network on the air and a silent firmware: no recovery starts any more", (started, rc, out, said()))
+sh(f"insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} && ip link set wlan0 up && ip link set wlan1 up")
+rc, out = sh("iw dev wlan0 scan trigger freq 2412 2417 2422 2427 && iw dev wlan1 cac trigger freq 5660 && timeout -s KILL 40 rmmod wave600_mock")
+check(rc == 0, "while one band scans and the other listens for radars", (rc, out))
 for how, what in ((1, "just after a crash"), (2, "while a recovery waits for its next try")):
     rc, out = sh(f"timeout -s KILL 40 insmod /wave600_mock.ko gen6b={GEN6B} dc={DC} fail_probe={how}")
     time.sleep(7)  # the next try would have come, on memory that is no longer the driver's

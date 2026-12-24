@@ -145,6 +145,8 @@ struct WaveState {
     struct { bool on, waiting; unsigned queued, sent, answered; } det[2];
     uint32_t vaps;              /* active VAPs, in the firmware's numbering */
     uint8_t vap_state[32];      /* the same numbering, see vap_step() */
+    /* The channel process of each lower processor, see chan_step() */
+    struct { bool open, limits; uint8_t region; } chan[2];
     /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
     int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
     int64_t cpu_at[3];          /* virtual time of the last change, ms */
@@ -358,6 +360,7 @@ static void fw_reset(WaveState *s)
     memset(s->det, 0, sizeof(s->det));
     s->vaps = 0;
     memset(s->vap_state, 0, sizeof(s->vap_state));
+    memset(s->chan, 0, sizeof(s->chan));
     irq_update(s);
 }
 
@@ -476,6 +479,10 @@ static bool vap_step(WaveState *s, unsigned id, unsigned v)
     if (!s->i29) {
         return true;
     }
+    if (s->chan[lower_of(v)].open && (id == UM_MAN_ADD_VAP_REQ || id == UM_MAN_REMOVE_VAP_REQ)) {
+        fw_assert(s, lower_of(v), id == UM_MAN_ADD_VAP_REQ ? 2072 : 2118, 0, 10);
+        return false;
+    }
     switch (id) {
     case UM_MAN_ADD_VAP_REQ:
         line = *st == VAP_NONE ? 0 : 602;
@@ -508,6 +515,50 @@ static bool vap_step(WaveState *s, unsigned id, unsigned v)
         fw_assert(s, 2, line, 2, 9);
     }
     return !line;
+}
+
+/*
+ * A channel message, in the lower processor of its radio (i29's firmware 6.1.1.72). One of type SCAN leaves its channel process
+ * open until one of type NORMAL: a VAP that comes or goes meanwhile is an assert, see vap_step(). So is a radio without a VAP.
+ * The rest does not stop it: a fault of the driver all the same. The order (power limits first, traffic of the networks stopped
+ * step by step for a scan, radars looked for where they have to be) is the one of the vendor's driver; the radar patterns are
+ * those of region 0, the FCC, until SET_REG_DOMAIN_CONFIG.
+ */
+static bool chan_step(WaveState *s, unsigned radio, const uint8_t *p)
+{
+    unsigned low = p[0], width = p[2], type = p[6];
+    bool vap = false, on_air = false, radars = false;
+    const char *bad = NULL;
+
+    for (unsigned v = 0; v < 32; v++) {
+        if (lower_of(v) == radio) {
+            vap |= s->vap_state[v] != VAP_NONE;
+            on_air |= s->vap_state[v] == VAP_ACTIVE;
+        }
+    }
+    for (unsigned i = 0; i < 1u << (width & 3); i++) {
+        radars |= low + 4 * i >= 52 && low + 4 * i <= 144;
+    }
+    if (!vap) {
+        fw_assert(s, radio, 620, 0, 10);
+        return false;
+    }
+    if (!s->chan[radio].limits) {
+        bad = "without the power limits of the channel";
+    } else if (type == 1 && on_air && !p[9]) {
+        bad = "takes the networks off their channel without saying so (bg_scan)";
+    } else if (p[11] ? !radars : radars && type != 1) {
+        bad = p[11] ? "looks for radars where there are none" : "does not look for radars";
+    } else if ((s->chan[radio].region == 1) != (p[34] >> 4 == 3)) {
+        bad = "has the code of another region than the radar patterns";
+    }
+    if (bad) {
+        wlog(s, "BAD: channel message %s", bad);
+        s->unknown++;
+    }
+    s->chan[radio].open = type == 1;
+    s->chan[radio].limits = false;
+    return true;
 }
 
 static void interf_sample(void *opaque)
@@ -634,7 +685,18 @@ static void fw_request(WaveState *s, uint32_t desc)
         }
         stw_le_p(p + 6, s->next_sid++);      /* u16SID */
         break;
+    case UM_MAN_SET_REG_DOMAIN_CONFIG_REQ:
+        if (!p[1]) {                         /* 1: only asks which one it is */
+            s->chan[radio & 1].region = p[0];
+        }
+        break;
+    case UM_MAN_SET_TPC_CONFIG_REQ:
+        s->chan[radio & 1].limits = true;
+        break;
     case UM_SET_CHAN_REQ:
+        if (s->i29 && !chan_step(s, radio & 1, p)) {
+            return;                          /* no confirmation */
+        }
         if (s->i29 && radio < 2 && interf_ms() > 0) {
             s->det[radio].on = p[14];           /* isContinuousInterfererDetectionNeeded */
             if (s->det[radio].on && !timer_pending(s->interf)) {

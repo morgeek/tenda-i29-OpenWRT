@@ -1,0 +1,961 @@
+wifi: wave600: one channel message at a time, none left open
+
+The firmware of the i29 (gen6b, 6.1.1.72, read) stops when a channel message (SET_CHAN) or a VAP comes at the wrong moment:
+- after a message of type SCAN its channel process stays open until one of type NORMAL. A VAP that comes or goes meanwhile is
+  APP_FATAL 2072/0/10 or 2118/0/10;
+- a second message before the answer to the first is 825/0/10, a message to a radio without a VAP 620/0/10.
+
+The driver could do all of this. A scan ran on its own, without the mutex of the wiphy, next to the start of a network, a channel
+switch or a radar wait (CAC). A network switched on or off during the scan of another interface, or after a scan or a CAC on a radio
+without a network, found the process open. A scan that was given up left the networks on the channel where the scan was. An interface
+switched off during its own scan freed the request that the scan still used: a kernel oops with the fake firmware.
+
+- wave600_tune() is the only way to change the channel, with the mutex of the wiphy held: power limits and calibration of the channel,
+  then the message, the order of the vendor driver (core_config.c, core_cfg_set_chan()). A channel switch sent neither of the first two.
+- No answer to a channel message: the firmware is started again at once, a second message could stop it.
+- wave600_radio_settle() ends the scan and closes the channel process before a VAP comes or goes.
+- The scan is a work of the wiphy. Complete or given up, it ends on the channel of the networks; if the firmware refuses to go back,
+  it is started again. The gen6b firmware is told that networks are on the air (bg_scan): it then stops their traffic step by step.
+- An interface scans through its own VAP, added for that if it has no network. The one of another network was used, or none at all.
+- An interface that goes down ends its scan, and takes with it the VAP that a scan or a CAC has added.
+- The start of a network, a channel switch and a CAC end a scan first. The time of a channel switch stays between one beacon and 3 s,
+  the firmware refuses the rest.
+- set_monitor_channel goes: the driver has no monitor interface, cfg80211 never called it.
+
+For the AX50 nothing changes in the messages of a scan or of a start, but that no two of them cross. Before a channel switch it gets no
+power limits: SET_TPC_CONFIG on a beaconing radio is said to crash its LM core.
+
+Sources: firmware 6.1.1.72 of the i29 (read, nothing copied); Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0), for the order.
+Proof: fake firmware (mock/scenario.py) and simulated chip (iwlwav/vm), which now refuse these orders; each check fails on a driver
+broken on purpose. Not on the i29, nor on an AX50.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 4f6f19c..24df57b 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -184,6 +184,14 @@ struct wave600_ndev_priv {
+ 	struct wave600_vif *vif;
+ };
+ 
++/* The channel of a radio, as SET_CHAN describes it */
++struct wave600_tuning {
++	u8 chan;		/* primary 20 MHz channel */
++	u8 low_chan;		/* first 20 MHz channel of the block */
++	u8 width;		/* CW_20 = 0 ... CW_160 = 3 */
++	u8 primary_idx;		/* place of chan in the block */
++};
++
+ struct wave600_radio {
+ 	struct wave600_dev *wdev;
+ 	u8 radio_idx;		/* 0 = 2.4 GHz, 1 = 5 GHz */
+@@ -198,9 +206,10 @@ struct wave600_radio {
+ 	bool radio_enabled;
+ 	bool master_vap_added;	/* gen6b: the hidden VAP without clients (wave600_vif.c) */
+ 	struct cfg80211_chan_def chandef;	/* shared by every SSID of the radio */
+-	u16 ap_channel;
+-	u8 ap_width;
++	struct wave600_tuning ap;	/* of its networks, or of its CAC. Preserved across recovery */
+ 	u32 ap_freq;
++	struct wave600_tuning tuned;	/* the last channel message */
++	bool chan_open;		/* it was a scan: see wave600_chan_close() */
+ 	int tx_power_dbm;
+ 	u64 mgmt_tx_cookie;
+ 
+@@ -215,10 +224,6 @@ struct wave600_radio {
+ 	u8 heard_next;
+ 	u16 num_stations;
+ 
+-	/* AP parameters preserved across recovery */
+-	u8 ap_low_chan;
+-	u8 ap_primary_idx;
+-
+ 	/* DFS / CAC tracking */
+ 	bool cac_in_progress;
+ 	struct wave600_vif *cac_vif;
+@@ -226,14 +231,12 @@ struct wave600_radio {
+ 	u32 cac_time_ms;
+ 	struct delayed_work cac_work;
+ 
+-	/* Active/passive scan tracking */
++	/* Active/passive scan tracking, under the wiphy mutex */
+ 	struct cfg80211_scan_request *scan_req;
+ 	struct wave600_vif *scan_vif;
+-	struct delayed_work scan_work;
+-	struct mutex scan_lock;
++	struct wiphy_delayed_work scan_work;
+ 	u32 scan_chan_idx;
+ 	bool scan_in_progress;
+-	bool scan_aborted;
+ 	u32 scan_freq;
+ };
+ 
+@@ -433,6 +436,7 @@ int wave600_cfg80211_init(struct wave600_dev *wdev);
+ void wave600_cfg80211_cleanup(struct wave600_dev *wdev);
+ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first);
+ void wave600_cfg80211_abort_scan(struct wave600_radio *radio);
++int wave600_radio_settle(struct wave600_radio *radio);
+ void wave600_diag_handlers_probe(struct wave600_dev *wdev);
+ int wave600_stats_init(struct wave600_dev *wdev);
+ int wave600_gen6b_stats_init(struct wave600_dev *wdev);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index b4e837e..3b7daee 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -76,9 +76,9 @@ static void wave600_reg_notifier(struct wiphy *wiphy, struct regulatory_request
+ 
+ /*
+  * Radio-wide part of the AP bring-up, for the first AP only: switch the radio on
+- * and tune it to radio->ap_channel.
++ * and tune it to the channel in radio->ap.
+  */
+-static int wave600_radio_setup(struct wave600_radio *radio, bool is_5g)
++static int wave600_radio_setup(struct wave600_radio *radio)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	int ret;
+@@ -101,16 +101,7 @@ static int wave600_radio_setup(struct wave600_radio *radio, bool is_5g)
+ 	wave600_send_txop_mode(radio, WAVE600_GEN6_ALL_STA_SID,
+ 			       WAVE600_TXOP_MODE_INVALID);
+ 
+-	/*
+-	 * Vendor core_config.c:866-869: TPC config + TPC ANT params MUST be
+-	 * sent BEFORE SET_CHAN so the firmware initializes RF synthesizer
+-	 * and Front-End Module (FEM PA/LNA) bias to calibrated output levels.
+-	 */
+-	wave600_send_tpc_config(radio, (u8)radio->ap_channel, is_5g);
+-	wave600_send_tpc_ant_params(radio, (u8)radio->ap_channel, is_5g);
+-
+-	ret = wave600_send_set_chan(radio, radio->ap_low_chan, radio->ap_width,
+-				    radio->ap_primary_idx, W600_SWITCH_TYPE_NORMAL, 0);
++	ret = wave600_tune(radio, &radio->ap, W600_SWITCH_TYPE_NORMAL, 0);
+ 	if (ret)
+ 		dev_err(wdev->dev, "Radio %u: SET_CHAN failed: %d\n", radio->radio_idx, ret);
+ 	return ret;
+@@ -186,9 +177,9 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	bool first = !wave600_radio_ap_running(radio);
++	struct wave600_tuning to;
+ 	bool is_5g;
+ 	int i;
+-	u8 chan, width, low_chan, primary_idx = 0;
+ 	int ret;
+ 
+ 	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery))
+@@ -198,7 +189,7 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 		return -EINVAL;
+ 
+ 	ret = wave600_chandef_to_params(radio, &settings->chandef,
+-					&chan, &width, &low_chan, &primary_idx);
++					&to.chan, &to.width, &to.low_chan, &to.primary_idx);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -212,15 +203,15 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	}
+ 
+ 	is_5g = (radio->radio_idx == 1);
++	/* One channel per radio (also enforced by the interface combinations) */
++	if (!first && !cfg80211_chandef_identical(&settings->chandef, &radio->chandef))
++		return -EBUSY;
++
++	/* Ends on the channel of the networks on the air, if any */
++	wave600_cfg80211_abort_scan(radio);
+ 	if (first) {
+-		radio->ap_channel = chan;
+-		radio->ap_width = width;
++		radio->ap = to;
+ 		radio->ap_freq = settings->chandef.chan->center_freq;
+-		radio->ap_low_chan = low_chan;
+-		radio->ap_primary_idx = primary_idx;
+-	} else if (!cfg80211_chandef_identical(&settings->chandef, &radio->chandef)) {
+-		/* One channel per radio (also enforced by the interface combinations) */
+-		return -EBUSY;
+ 	}
+ 	vif->beacon_interval = settings->beacon_interval ? settings->beacon_interval : 100;
+ 	vif->dtim_period = settings->dtim_period ? settings->dtim_period : 2;
+@@ -236,7 +227,7 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 
+ 	dev_info(wdev->dev, "Radio %u VAP %u start_ap: SSID '%.*s' band %s channel %d (low %u, idx %u) width %d\n",
+ 		 radio->radio_idx, vif->vap_id, (int)settings->ssid_len, settings->ssid,
+-		 is_5g ? "5GHz" : "2.4GHz", chan, low_chan, primary_idx, width);
++		 is_5g ? "5GHz" : "2.4GHz", to.chan, to.low_chan, to.primary_idx, to.width);
+ 
+ 	/*
+ 	 * Vendor AP bring-up sequence (verified against _mtlk_core_on_rcvry_configure
+@@ -245,26 +236,26 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	 *     MIB_SPECTRUM_MODE -> MBSS_PRE_ACTIVATE -> ADD_VAP (only if not already added by CAC)
+ 	 *  2. first AP of the radio only: ENABLE_RADIO(1)
+ 	 *  3. first AP of the radio only: SET_TPC_CONFIG -> SET_TPC_ANT_PARAMS -> SET_CHAN
+-	 *     (SET_TPC_CONFIG on a beaconing radio crashes the LM core)
++	 *     (SET_TPC_CONFIG on a beaconing radio is said to crash the LM core of the AX50)
+ 	 *  4. SET_BEACON_TEMPLATE -> SET_BEACON_INTERVAL -> SET_BSS
+ 	 */
+ 	if (first && vif->vap_added) {
+ 		/* VAP added by a scan or a CAC: refresh the radio parameters */
+-		ret = wave600_send_mib_pre_activate(vif, is_5g, width, primary_idx);
++		ret = wave600_send_mib_pre_activate(vif, is_5g, to.width, to.primary_idx);
+ 		if (!ret)
+-			ret = wave600_send_mib_spectrum_mode(vif, width);
++			ret = wave600_send_mib_spectrum_mode(vif, to.width);
+ 		if (ret) {
+ 			dev_err(wdev->dev, "Radio %u start_ap: MIB update failed: %d\n",
+ 				radio->radio_idx, ret);
+ 			return ret;
+ 		}
+ 	}
+-	ret = wave600_vif_add_fw(vif, is_5g, width, primary_idx);
++	ret = wave600_vif_add_fw(vif, is_5g, to.width, to.primary_idx);
+ 	if (ret)
+ 		goto err;
+ 
+ 	if (first) {
+-		ret = wave600_radio_setup(radio, is_5g);
++		ret = wave600_radio_setup(radio);
+ 		if (ret)
+ 			goto err;
+ 	}
+@@ -307,7 +298,7 @@ static int wave600_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *nde
+ 	netif_carrier_on(ndev);
+ 	netif_tx_wake_all_queues(ndev);
+ 	dev_info(wdev->dev, "Radio %u AP started on %s (VAP %u, %s, channel %u)\n",
+-		 radio->radio_idx, ndev->name, vif->vap_id, is_5g ? "5GHz" : "2.4GHz", chan);
++		 radio->radio_idx, ndev->name, vif->vap_id, is_5g ? "5GHz" : "2.4GHz", to.chan);
+ 	return 0;
+ 
+ err:
+@@ -331,14 +322,14 @@ int wave600_cfg80211_restore_ap(struct wave600_vif *vif, bool first)
+ 
+ 	dev_info(wdev->dev, "Radio %u restoring AP on %s (VAP %u, ch %u, width %u, low %u, idx %u)...\n",
+ 		 radio->radio_idx, vif->ndev->name, vif->vap_id,
+-		 radio->ap_channel, radio->ap_width, radio->ap_low_chan, radio->ap_primary_idx);
++		 radio->ap.chan, radio->ap.width, radio->ap.low_chan, radio->ap.primary_idx);
+ 
+-	ret = wave600_vif_add_fw(vif, is_5g, radio->ap_width, radio->ap_primary_idx);
++	ret = wave600_vif_add_fw(vif, is_5g, radio->ap.width, radio->ap.primary_idx);
+ 	if (ret)
+ 		return ret;
+ 
+ 	if (first) {
+-		ret = wave600_radio_setup(radio, is_5g);
++		ret = wave600_radio_setup(radio);
+ 		if (ret)
+ 			return ret;
+ 	}
+@@ -401,9 +392,7 @@ static int wave600_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *ndev
+ 		if (&radio->vifs[i] != vif && radio->vifs[i].ap_started)
+ 			others = true;
+ 
+-	/* A scan or a CAC of another interface goes on as long as an AP keeps the radio busy */
+-	if (!others || radio->scan_vif == vif)
+-		wave600_cfg80211_abort_scan(radio);
++	/* A CAC of another interface goes on as long as an AP keeps the radio busy */
+ 	if (radio->cac_in_progress && (!others || radio->cac_vif == vif))
+ 		wave600_cac_cancel(radio);
+ 
+@@ -431,54 +420,16 @@ static int wave600_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device
+ 	return wave600_send_beacon(wave600_ndev_to_vif(ndev), &params->beacon);
+ }
+ 
+-static int wave600_cfg80211_set_channel(struct wiphy *wiphy,
+-					struct net_device *dev,
+-					struct cfg80211_chan_def *chandef)
+-{
+-	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
+-	u8 chan, width, low_chan, primary_idx = 0;
+-	int ret;
+-
+-	ret = wave600_chandef_to_params(radio, chandef, &chan, &width, &low_chan, &primary_idx);
+-	if (ret)
+-		return ret;
+-
+-	radio->ap_channel = chan;
+-	radio->ap_width = width;
+-	radio->ap_freq = chandef->chan->center_freq;
+-	radio->chandef = *chandef;
+-
+-	if (!wave600_radio_ap_running(radio))
+-		return 0;
+-
+-	dev_info(radio->wdev->dev, "Radio %u set_channel: band %s channel %u (low %u, idx %u, width %u)\n",
+-		 radio->radio_idx, (radio->radio_idx == 1) ? "5GHz" : "2.4GHz",
+-		 chan, low_chan, primary_idx, width);
+-
+-	/* Hot channel change: vendor sends SET_CHAN with switch_type=ST_NORMAL.
+-	 * Do NOT send TPC commands here — vendor only reloads TPC during
+-	 * start_ap; sending SET_TPC on hot channel change can crash the LM0
+-	 * core in PowerAdaptation.c:1717. */
+-	ret = wave600_send_set_chan(radio, low_chan, width, primary_idx,
+-				    W600_SWITCH_TYPE_NORMAL, 0);
+-	if (ret) {
+-		dev_err(radio->wdev->dev, "Radio %u set_channel: SET_CHAN failed: %d\n",
+-			radio->radio_idx, ret);
+-		return ret;
+-	}
+-
+-	return 0;
+-}
+-
+ static int wave600_cfg80211_channel_switch(struct wiphy *wiphy,
+ 					   struct net_device *ndev,
+ 					   struct cfg80211_csa_settings *params)
+ {
+ 	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
+-	u8 chan, width, low_chan, primary_idx = 0;
++	struct wave600_tuning to;
+ 	int ret;
+ 
+-	ret = wave600_chandef_to_params(radio, &params->chandef, &chan, &width, &low_chan, &primary_idx);
++	ret = wave600_chandef_to_params(radio, &params->chandef,
++					&to.chan, &to.width, &to.low_chan, &to.primary_idx);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -493,22 +444,22 @@ static int wave600_cfg80211_channel_switch(struct wiphy *wiphy,
+ 
+ 	dev_info(radio->wdev->dev, "Radio %u channel_switch: band %s channel %d -> %d (low %u, idx %u, width %d)\n",
+ 		 radio->radio_idx, (radio->radio_idx == 1) ? "5GHz" : "2.4GHz",
+-		 radio->ap_channel, chan, low_chan, primary_idx, width);
++		 radio->ap.chan, to.chan, to.low_chan, to.primary_idx, to.width);
+ 
+-	/* CSA: vendor core_cfg_set_chan sets switch_type=ST_CSA and
+-	 * chan_switch_time = nb_beacons * beacon_interval_ms. */
+-	u16 chan_switch_time = params->count * W600_BEACON_INT;
+-	ret = wave600_send_set_chan(radio, low_chan, width, primary_idx,
+-				    W600_SWITCH_TYPE_CSA, chan_switch_time);
++	/*
++	 * CSA: vendor core_cfg_set_chan sets switch_type=ST_CSA and
++	 * chan_switch_time = nb_beacons * beacon_interval_ms.
++	 * The gen6b firmware refuses 0 and more than 3 s.
++	 */
++	wave600_cfg80211_abort_scan(radio);
++	ret = wave600_tune(radio, &to, W600_SWITCH_TYPE_CSA,
++			   clamp_t(u16, params->count, 1, 3000 / W600_BEACON_INT) * W600_BEACON_INT);
+ 	if (ret) {
+ 		dev_err(radio->wdev->dev, "Radio %u channel_switch: SET_CHAN failed: %d\n", radio->radio_idx, ret);
+ 		return ret;
+ 	}
+ 
+-	radio->ap_channel = chan;
+-	radio->ap_width = width;
+-	radio->ap_low_chan = low_chan;
+-	radio->ap_primary_idx = primary_idx;
++	radio->ap = to;
+ 	radio->ap_freq = params->chandef.chan->center_freq;
+ 	radio->chandef = params->chandef;
+ 
+@@ -535,17 +486,15 @@ static void wave600_cac_work(struct work_struct *work)
+ 				   NL80211_RADAR_CAC_FINISHED, GFP_KERNEL, 0);
+ }
+ 
+-/* A scan or a CAC needs a VAP and the radio on, before any AP runs. */
++/* A scan or a CAC needs the radio on, and the VAP of its interface: a scan sends its probe requests through it */
+ static int wave600_radio_prepare(struct wave600_radio *radio, struct wave600_vif *vif,
+ 				 bool is_5g, u8 width, u8 primary_idx)
+ {
+ 	int ret;
+ 
+-	if (!wave600_radio_has_vap(radio)) {
+-		ret = wave600_vif_add_fw(vif, is_5g, width, primary_idx);
+-		if (ret)
+-			return ret;
+-	}
++	ret = wave600_vif_add_fw(vif, is_5g, width, primary_idx);
++	if (ret)
++		return ret;
+ 
+ 	if (!radio->radio_enabled) {
+ 		ret = wave600_send_enable_radio(radio, 1);
+@@ -568,7 +517,7 @@ static int wave600_cfg80211_start_radar_detection(struct wiphy *wiphy,
+ 	struct wave600_radio *radio = wave600_wiphy_to_radio(wiphy);
+ 	struct wave600_vif *vif = wave600_ndev_to_vif(dev);
+ 	struct wave600_dev *wdev = radio->wdev;
+-	u8 chan, width, low_chan, primary_idx = 0;
++	struct wave600_tuning to;
+ 	int ret;
+ 
+ 	if (radio->radio_idx == 0)
+@@ -578,36 +527,29 @@ static int wave600_cfg80211_start_radar_detection(struct wiphy *wiphy,
+ 	if (wave600_radio_ap_running(radio))
+ 		return -EBUSY;
+ 
+-	ret = wave600_chandef_to_params(radio, chandef, &chan, &width, &low_chan, &primary_idx);
++	ret = wave600_chandef_to_params(radio, chandef, &to.chan, &to.width, &to.low_chan, &to.primary_idx);
+ 	if (ret)
+ 		return ret;
+ 
+ 	cancel_delayed_work_sync(&radio->cac_work);
++	wave600_cfg80211_abort_scan(radio);
+ 
+ 	dev_info(wdev->dev, "Radio %u start_radar_detection: ch %u (low %u, idx %u, width %u, cac %u ms)\n",
+-		 radio->radio_idx, chan, low_chan, primary_idx, width, cac_time_ms);
++		 radio->radio_idx, to.chan, to.low_chan, to.primary_idx, to.width, cac_time_ms);
+ 
+-	ret = wave600_radio_prepare(radio, vif, true, width, primary_idx);
++	ret = wave600_radio_prepare(radio, vif, true, to.width, to.primary_idx);
+ 	if (ret)
+ 		return ret;
+ 
+-	/* Vendor core_config.c:867: Always configure TPC limits before SET_CHAN */
+-	wave600_send_tpc_config(radio, chan, true);
+-	wave600_send_tpc_ant_params(radio, chan, true);
+-
+-	ret = wave600_send_set_chan(radio, low_chan, width, primary_idx,
+-				    W600_SWITCH_TYPE_SCAN, 0);
++	ret = wave600_tune(radio, &to, W600_SWITCH_TYPE_SCAN, 0);
+ 	if (ret) {
+ 		dev_err(wdev->dev, "Radio %u start_radar_detection: SET_CHAN failed: %d\n",
+ 			radio->radio_idx, ret);
+ 		return ret;
+ 	}
+ 
+-	radio->ap_channel = chan;
+-	radio->ap_width = width;
++	radio->ap = to;
+ 	radio->ap_freq = chandef->chan->center_freq;
+-	radio->ap_low_chan = low_chan;
+-	radio->ap_primary_idx = primary_idx;
+ 	radio->cac_chandef = *chandef;
+ 	radio->cac_time_ms = cac_time_ms;
+ 	radio->cac_vif = vif;
+@@ -696,110 +638,76 @@ static int wave600_send_probe_req(struct wave600_radio *radio,
+ 	return ret;
+ }
+ 
+-static void wave600_scan_work(struct work_struct *work)
++/* The end of a scan, complete or not: the radio goes back to its networks before anybody hears of it */
++static void wave600_scan_end(struct wave600_radio *radio, bool aborted)
++{
++	struct cfg80211_scan_info info = { .aborted = aborted };
++	struct cfg80211_scan_request *req = radio->scan_req;
++
++	lockdep_assert_wiphy(radio->wiphy);
++	if (!req)
++		return;
++
++	wiphy_delayed_work_cancel(radio->wiphy, &radio->scan_work);
++	if (wave600_radio_ap_running(radio))
++		wave600_chan_close(radio);
++	radio->scan_req = NULL;
++	radio->scan_vif = NULL;
++	radio->scan_in_progress = false;
++	radio->scan_freq = 0;
++	cfg80211_scan_done(req, &info);
++}
++
++static void wave600_scan_work(struct wiphy *wiphy, struct wiphy_work *work)
+ {
+ 	struct wave600_radio *radio = container_of(work, struct wave600_radio, scan_work.work);
++	struct cfg80211_scan_request *req = radio->scan_req;
+ 	struct wave600_dev *wdev = radio->wdev;
+-	struct cfg80211_scan_request *req;
+-	struct cfg80211_scan_info info = {};
++	struct wave600_tuning to = { };
+ 	struct ieee80211_channel *chan;
+-	bool aborted = false;
+-	bool is_5g;
+ 	unsigned long dwell_ms;
++	bool passive;
+ 	int ret;
+ 
+-	mutex_lock(&radio->scan_lock);
+-	req = radio->scan_req;
+-	if (!radio->scan_in_progress || !req) {
+-		mutex_unlock(&radio->scan_lock);
++	if (!req)
++		return;
++	if (wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery) ||
++	    radio->scan_chan_idx >= req->n_channels) {
++		wave600_scan_end(radio, radio->scan_chan_idx < req->n_channels);
+ 		return;
+ 	}
+ 
+-	if (radio->scan_aborted || wdev->state != W600_STATE_RUNNING ||
+-	    atomic_read(&wdev->in_recovery)) {
+-		aborted = true;
+-		goto finish_scan;
+-	}
+-
+-	if (radio->scan_chan_idx >= req->n_channels) {
+-		if (wave600_radio_ap_running(radio) && radio->ap_channel) {
+-			bool ap_5g = (radio->ap_freq >= 5000);
+-
+-			wave600_send_tpc_config(radio, radio->ap_channel, ap_5g);
+-			wave600_send_tpc_ant_params(radio, radio->ap_channel, ap_5g);
+-			wave600_send_set_chan(radio, radio->ap_low_chan, radio->ap_width,
+-					      radio->ap_primary_idx, W600_SWITCH_TYPE_NORMAL, 0);
+-		}
+-		goto finish_scan;
+-	}
+-
+-	chan = req->channels[radio->scan_chan_idx];
+-	is_5g = (chan->band == NL80211_BAND_5GHZ);
+-	radio->scan_freq = chan->center_freq;
+-
+-	wave600_send_tpc_config(radio, chan->hw_value, is_5g);
+-	wave600_send_tpc_ant_params(radio, chan->hw_value, is_5g);
+-	ret = wave600_send_set_chan(radio, chan->hw_value, 0, 0,
+-				    W600_SWITCH_TYPE_SCAN, 0);
+-	if (ret)
+-		dev_warn(wdev->dev, "Radio %u scan: SET_CHAN %u MHz failed: %d\n",
+-			 radio->radio_idx, chan->center_freq, ret);
+-	else if (!(chan->flags & (IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR)))
+-		wave600_send_probe_req(radio, req, is_5g);
+-
+-	radio->scan_chan_idx++;
++	chan = req->channels[radio->scan_chan_idx++];
++	passive = chan->flags & (IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR);
+ 	if (req->duration)
+ 		dwell_ms = max_t(unsigned long, ieee80211_tu_to_usec(req->duration) / 1000, 20);
+ 	else
+-		dwell_ms = (chan->flags & (IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR)) ? 200 : 100;
+-
+-	schedule_delayed_work(&radio->scan_work, msecs_to_jiffies(dwell_ms));
+-	mutex_unlock(&radio->scan_lock);
+-	return;
++		dwell_ms = passive ? 200 : 100;
+ 
+-finish_scan:
+-	radio->scan_req = NULL;
+-	radio->scan_vif = NULL;
+-	radio->scan_in_progress = false;
+-	radio->scan_aborted = false;
+-	radio->scan_freq = 0;
+-	mutex_unlock(&radio->scan_lock);
+-
+-	info.aborted = aborted;
+-	cfg80211_scan_done(req, &info);
++	radio->scan_freq = chan->center_freq;
++	to.chan = chan->hw_value;
++	to.low_chan = chan->hw_value;
++	ret = wave600_tune(radio, &to, W600_SWITCH_TYPE_SCAN, 0);
++	if (ret) {
++		dev_warn(wdev->dev, "Radio %u scan: SET_CHAN %u MHz failed: %d\n",
++			 radio->radio_idx, chan->center_freq, ret);
++		dwell_ms = 0;	/* the next one */
++	} else if (!passive) {
++		wave600_send_probe_req(radio, req, chan->band == NL80211_BAND_5GHZ);
++	}
++	wiphy_delayed_work_queue(wiphy, &radio->scan_work, msecs_to_jiffies(dwell_ms));
+ }
+ 
+ void wave600_cfg80211_abort_scan(struct wave600_radio *radio)
+ {
+-	struct cfg80211_scan_request *req = NULL;
+-	struct cfg80211_scan_info info = { .aborted = true };
+-
+-	if (!radio)
+-		return;
+-
+-	mutex_lock(&radio->scan_lock);
+-	if (!radio->scan_in_progress) {
+-		mutex_unlock(&radio->scan_lock);
+-		return;
+-	}
+-	radio->scan_aborted = true;
+-	mutex_unlock(&radio->scan_lock);
+-
+-	cancel_delayed_work_sync(&radio->scan_work);
+-
+-	mutex_lock(&radio->scan_lock);
+-	if (radio->scan_req) {
+-		req = radio->scan_req;
+-		radio->scan_req = NULL;
+-		radio->scan_vif = NULL;
+-		radio->scan_in_progress = false;
+-		radio->scan_aborted = false;
+-		radio->scan_freq = 0;
+-	}
+-	mutex_unlock(&radio->scan_lock);
++	wave600_scan_end(radio, true);
++}
+ 
+-	if (req)
+-		cfg80211_scan_done(req, &info);
++/* Before a VAP comes or goes: no scan goes on, and no channel message is left open */
++int wave600_radio_settle(struct wave600_radio *radio)
++{
++	wave600_scan_end(radio, true);
++	return wave600_chan_close(radio);
+ }
+ 
+ static int wave600_cfg80211_scan(struct wiphy *wiphy,
+@@ -824,32 +732,23 @@ static int wave600_cfg80211_scan(struct wiphy *wiphy,
+ 	if (request->n_ssids > 16 || request->ie_len > 2048)
+ 		return -EINVAL;
+ 
+-	mutex_lock(&radio->scan_lock);
+-	if (radio->scan_in_progress || radio->cac_in_progress) {
+-		mutex_unlock(&radio->scan_lock);
++	if (radio->scan_req || radio->cac_in_progress)
+ 		return -EBUSY;
+-	}
+ 
+ 	is_5g = (request->channels[0]->band == NL80211_BAND_5GHZ);
+ 
+ 	ret = wave600_radio_prepare(radio, vif, is_5g, 0, 0);
+ 	if (ret)
+-		goto err_unlock;
++		return ret;
+ 
+ 	radio->scan_req = request;
+ 	radio->scan_vif = vif;
+ 	radio->scan_chan_idx = 0;
+-	radio->scan_aborted = false;
+ 	radio->scan_in_progress = true;
+ 	radio->scan_freq = request->channels[0]->center_freq;
+ 
+-	schedule_delayed_work(&radio->scan_work, 0);
+-	mutex_unlock(&radio->scan_lock);
++	wiphy_delayed_work_queue(wiphy, &radio->scan_work, 0);
+ 	return 0;
+-
+-err_unlock:
+-	mutex_unlock(&radio->scan_lock);
+-	return ret;
+ }
+ 
+ static void wave600_cfg80211_abort_scan_op(struct wiphy *wiphy,
+@@ -1337,7 +1236,6 @@ static const struct cfg80211_ops wave600_cfg80211_ops = {
+ 	.abort_scan = wave600_cfg80211_abort_scan_op,
+ 	.get_channel = wave600_cfg80211_get_channel,
+ 	.change_beacon = wave600_cfg80211_change_beacon,
+-	.set_monitor_channel = wave600_cfg80211_set_channel,
+ 	.channel_switch = wave600_cfg80211_channel_switch,
+ 	.start_radar_detection = wave600_cfg80211_start_radar_detection,
+ 	.end_cac = wave600_cfg80211_end_cac,
+@@ -1617,8 +1515,7 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 	radio->ep = (radio_idx == 0) ? 1 : 0;
+ 	radio->antenna_mask = (radio_idx == 0) ? 0x05 : 0x0A;
+ 	INIT_DELAYED_WORK(&radio->cac_work, wave600_cac_work);
+-	INIT_DELAYED_WORK(&radio->scan_work, wave600_scan_work);
+-	mutex_init(&radio->scan_lock);
++	wiphy_delayed_work_init(&radio->scan_work, wave600_scan_work);
+ 
+ 	wiphy = wiphy_new(&wave600_cfg80211_ops, sizeof(struct wave600_radio *));
+ 	if (!wiphy)
+@@ -1804,14 +1701,13 @@ static void wave600_radio_cleanup(struct wave600_radio *radio)
+ {
+ 	struct ieee80211_supported_band *band;
+ 
+-	wave600_cfg80211_abort_scan(radio);
++	if (!radio->wiphy)
++		return;
++
+ 	cancel_delayed_work_sync(&radio->cac_work);
+ 	radio->cac_in_progress = false;
+ 
+-	wave600_radio_destroy_vifs(radio);
+-
+-	if (!radio->wiphy)
+-		return;
++	wave600_radio_destroy_vifs(radio);	/* and with its interface, a scan */
+ 
+ 	wiphy_unregister(radio->wiphy);
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+index 9352d5d..1a051e5 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -1479,7 +1479,21 @@ static int wave600_netdev_open(struct net_device *ndev)
+ 
+ static int wave600_netdev_stop(struct net_device *ndev)
+ {
++	struct wave600_vif *vif = wave600_ndev_to_vif(ndev);
++	struct wave600_radio *radio = vif->radio;
++
+ 	netif_stop_queue(ndev);
++
++	/*
++	 * cfg80211 has stopped the AP or the CAC. Next, it frees the request of a scan that still runs
++	 * for this interface. The VAP that a scan or a CAC has added has no other end than this one.
++	 */
++	wiphy_lock(radio->wiphy);
++	if (radio->scan_vif == vif)
++		wave600_cfg80211_abort_scan(radio);
++	if (vif->vap_added && !vif->ap_started)
++		wave600_vif_remove_fw(vif);
++	wiphy_unlock(radio->wiphy);
+ 	return 0;
+ }
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+index 58a9305..38088b0 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_stats.c
+@@ -250,7 +250,7 @@ ssize_t wave600_gen6b_stats_show(struct wave600_dev *wdev, char *buf)
+ 	for (r = 0; r < 2; r++) {
+ 		const u8 *dev = db + G6B_DEV_PHY(r), *use = db + G6B_CH_USE(r);
+ 
+-		n += sysfs_emit_at(buf, n, "radio%d %u %u %u %u %d", r, wdev->radios[r].ap_channel, db[G6B_CH_NUM(r)],
++		n += sysfs_emit_at(buf, n, "radio%d %u %u %u %u %d", r, wdev->radios[r].ap.chan, db[G6B_CH_NUM(r)],
+ 				   dev[DEV_LOAD], dev[DEV_UTILIZATION], g6b_noise(dev));
+ 		for (i = 0; i < 6; i++)
+ 			n += sysfs_emit_at(buf, n, " %llu", get_unaligned_le64(use + i * 8));
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 8860206..9bd875e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -218,7 +218,9 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 		struct wave600_radio *r = &wdev->radios[i];
+ 		int s;
+ 
+-		wave600_cfg80211_abort_scan(r);
++		r->chan_open = false;	/* gone with the firmware: nothing to close */
++		if (locked[i])
++			wave600_cfg80211_abort_scan(r);
+ 		r->radio_enabled = false;
+ 		r->master_vap_added = false;
+ 		for (s = 0; s < WAVE600_MAX_VIFS; s++)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index be7fd13..704ea6b 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -11,6 +11,7 @@
+ #include "wave600.h"
+ #include "wave600_ipc.h"
+ #include "wave600_cal.h"
++#include "wave600_recovery.h"
+ #include "wave600_umi.h"
+ 
+ /*
+@@ -590,7 +591,7 @@ int wave600_set_country(struct wave600_dev *wdev, const char *alpha2)
+ 	for (r = 0; r < 2; r++) {
+ 		struct wave600_radio *radio = &wdev->radios[r];
+ 		if (wave600_radio_ap_running(radio))
+-			wave600_send_tpc_config(radio, (u8)radio->ap_channel, (r == 1));
++			wave600_send_tpc_config(radio, radio->ap.chan, (r == 1));
+ 	}
+ 
+ 	return 0;
+@@ -809,9 +810,9 @@ int wave600_send_power_limit_offset_radio(struct wave600_radio *radio,
+ 	return 0;
+ }
+ 
+-int wave600_send_set_chan(struct wave600_radio *radio, u8 chan, u8 width,
+-			  u8 primary_idx, u8 switch_type,
+-			  u16 chan_switch_time)
++/* Only for wave600_tune() */
++static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave600_tuning *to,
++				 u8 switch_type, u16 chan_switch_time)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_umi_set_chan p;
+@@ -821,11 +822,16 @@ int wave600_send_set_chan(struct wave600_radio *radio, u8 chan, u8 width,
+ 	bool is_dfs_chan = false;
+ 
+ 	memset(&p, 0, sizeof(p));
+-	p.low_chan_num = chan;
+-	p.chan_width = width;	/* chanWidth_e */
+-	p.primary_chan_idx = primary_idx;
++	p.low_chan_num = to->low_chan;
++	p.chan_width = to->width;	/* chanWidth_e */
++	p.primary_chan_idx = to->primary_idx;
+ 	p.switch_type = switch_type;
+ 	p.chan_switch_time = cpu_to_le16(chan_switch_time);
++	/*
++	 * A scan while networks are on the air. The gen6b firmware then stops their traffic step by
++	 * step, the vendor driver says it each time (scan_support.c).
++	 */
++	p.bg_scan = wdev->gen6b && switch_type == W600_SWITCH_TYPE_SCAN && wave600_radio_ap_running(radio);
+ 
+ 	/*
+ 	 * Regulatory domain: dynamic from userspace (OpenWrt / hostapd / cfg80211).
+@@ -848,11 +854,11 @@ int wave600_send_set_chan(struct wave600_radio *radio, u8 chan, u8 width,
+ 		is_dfs_chan = true;
+ 	} else if (is_5g && radio->wiphy && radio->wiphy->bands[NL80211_BAND_5GHZ]) {
+ 		struct ieee80211_supported_band *b = radio->wiphy->bands[NL80211_BAND_5GHZ];
+-		int num_subchans = 1 << width; /* CW_20=1, CW_40=2, CW_80=4, CW_160=8 */
++		int num_subchans = 1 << to->width; /* CW_20=1, CW_40=2, CW_80=4, CW_160=8 */
+ 		int i, c;
+ 
+ 		for (i = 0; i < num_subchans; i++) {
+-			u8 subchan = chan + (i * 4);
++			u8 subchan = to->low_chan + (i * 4);
+ 
+ 			for (c = 0; c < b->n_channels; c++) {
+ 				if (b->channels[c].hw_value == subchan) {
+@@ -1284,7 +1290,7 @@ int wave600_send_enable_radio(struct wave600_radio *radio, u32 on)
+  * closest lower and upper entries) and send them with
+  * UM_MAN_SET_TPC_ANT_PARAMS_REQ. Entries are copied byte-exact from the
+  * calibration file (little-endian, preserved by the mailbox writer). */
+-int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, bool is_5g)
++static int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, bool is_5g)
+ {
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	struct wave600_cal *cal = &wdev->cal;
+@@ -1369,10 +1375,10 @@ int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, bool is_5g
+ 			if (ret) {
+ 				dev_warn(wdev->dev, "Radio %u SET_TPC_ANT_PARAMS (ant %d) failed: %d\n",
+ 					 radio->radio_idx, a, ret);
+-			} else {
+-				dev_info(wdev->dev, "Radio %u active antenna %u TPC calibrated v2-24b (%u freq points, stride=%d)\n",
+-					 radio->radio_idx, a, tpc_cnt, WAVE600_TPC_FREQ_SIZE);
++				return ret;
+ 			}
++			dev_info(wdev->dev, "Radio %u active antenna %u TPC calibrated v2-24b (%u freq points, stride=%d)\n",
++				 radio->radio_idx, a, tpc_cnt, WAVE600_TPC_FREQ_SIZE);
+ 		}
+ 	}
+ 
+@@ -1456,6 +1462,61 @@ int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g)
+ 	return 0;
+ }
+ 
++/*
++ * The only way to change the channel. The order is the one of the vendor driver (core_config.c,
++ * core_cfg_set_chan()): power limits and calibration of the channel, which the firmware keeps for
++ * the message that follows, then the message. One at a time, hence the mutex: a second one before
++ * the answer to the first is APP_FATAL 825/0/10 of the gen6b firmware.
++ */
++int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
++		 u8 switch_type, u16 switch_time)
++{
++	struct wave600_dev *wdev = radio->wdev;
++	bool is_5g = radio->radio_idx == 1;
++	int ret;
++
++	lockdep_assert_wiphy(radio->wiphy);
++
++	/* SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core */
++	if (wdev->gen6b || switch_type != W600_SWITCH_TYPE_CSA) {
++		ret = wave600_send_tpc_config(radio, to->chan, is_5g);
++		if (!ret)
++			ret = wave600_send_tpc_ant_params(radio, to->chan, is_5g);
++		if (ret)
++			return ret;
++	}
++
++	ret = wave600_send_set_chan(radio, to, switch_type, switch_time);
++	if (ret == -ETIMEDOUT)
++		wave600_recovery_trigger(wdev, "no answer to a channel message");
++	if (ret)
++		return ret;
++
++	radio->tuned = *to;
++	radio->chan_open = switch_type == W600_SWITCH_TYPE_SCAN;
++	return 0;
++}
++
++/*
++ * After a message of type SCAN, for a scan or a CAC, the channel process of the gen6b firmware stays
++ * open until one of type NORMAL. A VAP added or removed meanwhile is APP_FATAL 2072/0/10 or
++ * 2118/0/10. The vendor driver closes it first too (core_config.c, finish_fw_set_chan_if_any()).
++ */
++int wave600_chan_close(struct wave600_radio *radio)
++{
++	int ret;
++
++	if (!radio->chan_open)
++		return 0;
++
++	ret = wave600_tune(radio, wave600_radio_ap_running(radio) ? &radio->ap : &radio->tuned,
++			   W600_SWITCH_TYPE_NORMAL, 0);
++	/* Its networks would stay on another channel, or the next VAP stop the firmware. A restart may be on its way already */
++	if (ret && radio->wdev->state == W600_STATE_RUNNING)
++		wave600_recovery_trigger(radio->wdev, "the radio does not come back from a scan");
++	return ret;
++}
++
+ /* Vendor _mtlk_mbss_send_preactivate_req (core.c): issued prior to the
+  * first VAP activation; coexistence / 40 MHz intolerance stay disabled.
+  * CFM returns u16Status at payload offset 0 (UMI_MBSS_PRE_ACTIVATE_HDR). */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 97be1ad..3fc30a2 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -13,6 +13,7 @@ struct cfg80211_beacon_data;
+ struct cfg80211_chan_def;
+ struct wave600_dev;
+ struct wave600_radio;
++struct wave600_tuning;
+ struct wave600_vif;
+ 
+ #define W600_BEACON_INT		100
+@@ -82,9 +83,9 @@ int wave600_send_ts_vap_configure(struct wave600_vif *vif,
+ 				  u32 window_size);
+ int wave600_send_power_limit_offset_radio(struct wave600_radio *radio,
+ 					  u8 offset_dbm);
+-int wave600_send_set_chan(struct wave600_radio *radio, u8 chan, u8 width,
+-			  u8 primary_idx, u8 switch_type,
+-			  u16 chan_switch_time);
++int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
++		 u8 switch_type, u16 switch_time);
++int wave600_chan_close(struct wave600_radio *radio);
+ int wave600_send_set_bss(struct wave600_vif *vif,
+ 			 struct cfg80211_ap_settings *settings,
+ 			 bool is_5g);
+@@ -99,7 +100,6 @@ void wave600_diag_mib_readback(struct wave600_vif *vif, u16 object_id,
+ 			       const void *written, size_t written_len,
+ 			       const char *what);
+ int wave600_send_enable_radio(struct wave600_radio *radio, u32 on);
+-int wave600_send_tpc_ant_params(struct wave600_radio *radio, u8 chan, bool is_5g);
+ int wave600_send_tpc_config(struct wave600_radio *radio, u8 chan, bool is_5g);
+ int wave600_send_pre_activate(struct wave600_radio *radio);
+ int wave600_send_set_wmm_params(struct wave600_vif *vif);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+index e5c3224..29ddf84 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_vif.c
+@@ -193,6 +193,13 @@ int wave600_vif_add_fw(struct wave600_vif *vif, bool is_5g, u8 width, u8 primary
+ 		return -ENOSPC;
+ 	}
+ 
++	if (!first) {
++		step = "end of the scan";
++		ret = wave600_radio_settle(radio);
++		if (ret)
++			goto err;
++	}
++
+ 	step = "VAP_DB ADD";
+ 	ret = wave600_send_vap_db_add(vif);
+ 	if (ret)
+@@ -263,6 +270,10 @@ void wave600_vif_remove_fw(struct wave600_vif *vif)
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	int ret;
+ 
++	/* If the radio does not come back, the firmware is gone: seen below */
++	if (vif->vap_added)
++		wave600_radio_settle(radio);
++
+ 	wave600_gen6b_stats_off_air(vif);
+ 	if ((wdev->state != W600_STATE_RUNNING || atomic_read(&wdev->in_recovery)) && wdev->recovery_task != current) {
+ 		/* The firmware is gone, with every VAP and station */
+@@ -373,7 +384,7 @@ int wave600_vif_create(struct wave600_radio *radio, u8 vap_id, const char *name,
+ 	return 0;
+ }
+ 
+-/* Same locking as wave600_vif_create(). The interface is down: its AP is stopped. */
++/* With RTNL and the wiphy mutex held. The interface is down: its AP is stopped. */
+ void wave600_vif_destroy(struct wave600_vif *vif)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+@@ -402,10 +413,7 @@ void wave600_vif_destroy(struct wave600_vif *vif)
+ 	/* Wait for a NAPI poll that still uses the interface */
+ 	synchronize_net();
+ 
+-	if (vif->vap_id)
+-		cfg80211_unregister_netdevice(ndev);
+-	else
+-		unregister_netdev(ndev);
++	cfg80211_unregister_netdevice(ndev);
+ }
+ 
+ struct wireless_dev *wave600_cfg80211_add_virt_intf(struct wiphy *wiphy, const char *name,
+@@ -460,7 +468,7 @@ void wave600_radio_destroy_vifs(struct wave600_radio *radio)
+ {
+ 	int i;
+ 
+-	for (i = WAVE600_MAX_VIFS - 1; i > 0; i--) {
++	for (i = WAVE600_MAX_VIFS - 1; i >= 0; i--) {
+ 		struct wave600_vif *vif = &radio->vifs[i];
+ 
+ 		if (!vif->ndev)
+@@ -472,6 +480,4 @@ void wave600_radio_destroy_vifs(struct wave600_radio *radio)
+ 		wiphy_unlock(radio->wiphy);
+ 		rtnl_unlock();
+ 	}
+-	if (radio->vifs[0].ndev)
+-		wave600_vif_destroy(&radio->vifs[0]);
+ }

@@ -143,8 +143,8 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit: `dc_mcast_copies` (`0031`), 0 by default |
 | A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | RCU, or clear later |
 | A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | A bound |
-| A26 | `wave600_cfg80211.c:257` | After a crash on a radar channel, the network comes back without listening again first. Not tried, as these channels are not used yet | With W7: ask `hostapd` for another channel |
-| A27 | `wave600_umi.c:847` | A scan asks for radar detection on every channel; Intel's driver only does on radar channels | Same condition as for a normal channel |
+| A26 | `wave600_cfg80211.c:257` | After a crash on a radar channel, the network comes back without listening again first. Not tried, as these channels are not used yet | **Corrected** (T148, `0034`), simulated: in Europe the network comes back, as the rules allow; elsewhere `hostapd` chooses again |
+| A27 | `wave600_umi.c:847` | A scan asks for radar detection on every channel; Intel's driver only does on radar channels | **Corrected** (T148, `0034`), simulated: none for a scan |
 | A28 | `grx500-datapath.c:4429` | Each recovery clears 32 places of the queue towards the Wi-Fi, without giving their buffers back: 0 to 32 lost each time, out of 9,216 (*deduced*) | Read `free_standard` (`cpu_cost`) before and after the 100 recoveries of R8 |
 | A29 | `i29pro:1071` | Each command from Home Assistant or `/pro/` rewrites `/etc/i29pro_audit.log`, in flash | Keep it in RAM, save it now and then |
 | A30 | `files/etc/hotplug.d/iface/30-i29-addresses:14` | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29: two on one network clash | Derive them from the MAC address |
@@ -187,7 +187,7 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | **D13**, what else differs? | Beam forming: ours turns it off on both bands and announces nothing, Intel's announces it. Not proven to be the cause | Read |
 | **150 Mb/s** from the cable to Wi-Fi | Not the CPU, under 40 % busy. The queue of 32 shared by both bands was the first suspect, but two downloads showed next to no frame missing. One doubt is left: the maker's public source does not say whether the counter used there rises before or after a drop. The file `queues` (patch `0007`) reads the drops themselves. `agent/T111-wifi-local-download` holds the readings that settle it | Measured (`agent/T69-live-findings-2026-12-21`, hardware log §30.7 and §30.10), read |
 | **Hot radio**, can the firmware tell? | **Yes.** One sensor for the chip, the one Tenda's `limitTemperature.sh` reads, with a message that needs no radio on. With `0025`, `i29-thermal` works as it is, with Tenda's limits (110 and 105 °C) | Read in the firmware, simulated |
-| **Country, radar, 160 MHz**, what to refuse? | Until W7: changing the country while a network is on the air, and channels 52 to 140. See also A26 and A27 | Read |
+| **Country, radar, 160 MHz**, what to refuse? | Until the trial of W7 on the i29: changing the country while a network is on the air, and channels 52 to 140. See also A26 and A27 | Read |
 | **Guests without a VLAN** | They reach the whole home network. Two guests on one band are kept apart by the bridge, not by the driver, which ignores the option. The firewall can do the rest: `kmod-nft-bridge` is in the image, and a rule on the bridge can leave a guest only the gateway, DHCP and DNS. Not written | Read |
 | **Jumbo pool**, 8 MiB | Patch `0005` of T98 lets it shrink, up to 7.75 MiB back. First watch `free_jumbo` under load: it must never move | Read, simulated |
 

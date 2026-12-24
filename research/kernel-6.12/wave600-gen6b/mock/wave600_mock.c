@@ -4,8 +4,8 @@
  * recovery code of wave600_wifi against a fake firmware. Test only, never shipped.
  *
  * The fake firmware keeps the state the real one keeps (VAPs, stations, radio) and
- * refuses what the vendor driver never does: adding a VAP twice, tuning a radio that
- * already beacons, switching a radio off under a running VAP... Each refusal is
+ * refuses what the vendor driver never does: adding a VAP twice or during a scan, tuning a
+ * radio away from its beacons, switching a radio off under a running VAP... Each refusal is
  * counted in debugfs wave600_mock/errors.
  *
  * debugfs wave600_mock/:
@@ -17,6 +17,7 @@
  *            dc  <port> <sub-interface> <hex frame>  data frame through the switch
  *            prefetch                              frames the switch has not read yet, see dc_prefetch()
  *            port                                  state of the switch port and its DMA1-TX channel
+ *            radar <radio>                         a radar on the channel of this radio, see fw_radar()
  *            crash                                 firmware crash and recovery
  *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
@@ -26,6 +27,9 @@
  *   fail_wmm   refuse the next n SET_WMM_PARAMETERS
  *   fail_boot  the next n restarts of the firmware fail
  *   lose_stats the firmware keeps the next n requests for its statistics, without an answer
+ *   refuse_chan, lose_chan  the n-th SET_CHAN from now on is refused, or kept without an answer (1: the next one)
+ *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
+ *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
  *   fw_stats   what the sysfs file of this name gives on the i29 (gen6b only)
  */
 #include <linux/debugfs.h>
@@ -74,7 +78,7 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar;
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
@@ -88,6 +92,13 @@ enum fw_vap_state { VAP_NONE = 0, VAP_ADDED = 3, VAP_BSS_SET = 6, VAP_ACTIVE = 9
 static struct {
 	bool on, preactivated, tuned;
 	u8 chan;
+	/* The channel process, see fw_channel() */
+	bool open;		/* the last message was a scan: no VAP may come or go */
+	bool radar;		/* listens for radars, and has reported none since the last message */
+	u8 primary, on_air;	/* primary channel: of the radio, of the beacons */
+	u8 region;		/* the firmware starts with the radar patterns of region 0, FCC */
+	bool limits;		/* since the last message: power limits given, and channel of the points of each antenna and width */
+	u8 points[4][4];
 	struct {
 		bool added, beacon, bss;
 		enum fw_vap_state state;
@@ -237,6 +248,115 @@ static u32 stats_seq;		/* answers since the firmware started: every counter grow
 
 static bool fw_is_stats(u16 id) { return gen6b && id == WAVE600_UM_MAN_GET_STATISTICS_TABLE_REQ; }
 
+/*
+ * The channel process of a radio, in its lower processor (i29's firmware 6.1.1.72, read on 2026-12-24). A SET_CHAN of type SCAN
+ * leaves it open until one of type NORMAL. Meanwhile, or while a SET_CHAN waits for its answer, a VAP that comes or goes is
+ * APP_FATAL of file 0, group 10; so is a second SET_CHAN before the answer to the first. The upper processor looks at every
+ * field first: with a wrong one it answers 1 in byte 10 and 2 in byte 35, and nothing changes.
+ * The rest is the order of the vendor driver (core_config.c, core_cfg_set_chan(); scan_support.c).
+ */
+static atomic_t chan_pending[2], ant_pending[2];	/* requests that the firmware holds */
+
+static bool fw_moves_vap(u16 id) { return id == WAVE600_UM_MAN_ADD_VAP_REQ || id == WAVE600_UM_MAN_REMOVE_VAP_REQ; }
+
+static void fw_arrived(int r, u16 id, int pending)
+{
+	mutex_lock(&mock_lock);
+	if (fw_moves_vap(id) && (fw[r].open || pending))
+		violation("a VAP of radio %d %s while the channel process is %s: firmware assert %d/0/10", r,
+			  id == WAVE600_UM_MAN_ADD_VAP_REQ ? "comes" : "goes", pending ? "at work" : "open",
+			  id == WAVE600_UM_MAN_ADD_VAP_REQ ? 2072 : 2118);
+	if (id == WAVE600_UM_SET_CHAN_REQ && pending > 1)
+		violation("a second SET_CHAN for radio %d before the answer to the first: firmware assert 825/0/10", r);
+	if (id == WAVE600_MC_MAN_SET_ANTENNAS_REQ && (pending > 1 || !fw_any_vap(r)))
+		violation("SET_ANTENNAS for radio %d, %d at once: firmware assert %d/0/11", r, pending, pending > 1 ? 106 : 107);
+	mutex_unlock(&mock_lock);
+}
+
+static bool fw_channel_valid(const u8 *p)
+{
+	static const u8 codes[] = { 0, 0x10, 0x20, 0x30, 0x31, 0x32, 0x33, 0x34, 0x40, 0x41, 0x42, 0x44, 0x45, 0x46, 0x47, 0x50, 0x51 };
+	u16 ms = get_unaligned_le16(p + 4);
+
+	return p[0] && p[0] <= 165 && !p[1] && p[2] < 5 && p[3] < 8 && ms <= 3000 && (ms || p[6] != W600_SWITCH_TYPE_CSA) && p[6] < 7 &&
+	       p[7] < 2 && p[8] < 2 && p[9] < 2 && p[11] < 2 && p[14] < 2 && p[32] < 0x40 && p[33] < 4 && memchr(codes, p[34], sizeof(codes));
+}
+
+/* Calibration points for this channel on each antenna of the radio. mock_cal() has 20 MHz only on 2.4 GHz */
+static bool fw_points_ok(int r, u8 low, u8 width, u8 primary)
+{
+	int a;
+
+	for (a = r; a < 4; a += 2)
+		if (fw[r].points[a][0] != primary || (r && fw[r].points[a][width & 3] != low + (2 << width) - 2))
+			return false;
+	return true;
+}
+
+/* A radar. After a SET_CHAN that asks for it, the firmware says so once ("until next SET_CHANNEL message", vendor core.c) */
+static void fw_radar(int r)
+{
+	ml("RADAR %d %s\n", r, fw[r].radar ? "reported" : "not heard");
+	if (fw[r].radar) {
+		local_bh_disable();	/* the driver hears of it in its tasklet */
+		wave600_cfg80211_radar(&mdev->radios[r]);
+		local_bh_enable();
+	}
+	fw[r].radar = false;
+}
+
+static void fw_channel(int r, const u8 *p, u8 *cfm)
+{
+	u8 low = p[0], width = p[2], type = p[6], primary = low + 4 * p[3];
+	bool valid = fw_channel_valid(p), radar_chan = false;
+	int i;
+
+	ml("SET_CHAN %d low=%u width=%u type=%u ch=%u ms=%u radar=%u bg=%u code=%02x\n", r, low, width, type, primary,
+	   get_unaligned_le16(p + 4), p[11], p[9], p[34]);
+	if (!valid)
+		violation("SET_CHAN for radio %d with a field that the firmware refuses: %36ph", r, p);
+	if (late_radar && !--late_radar)
+		fw_radar(r);
+	if (!valid || (refuse_chan && !--refuse_chan)) {
+		ml("SET_CHAN %d refused\n", r);
+		cfm[10] = 1;
+		if (gen6b)
+			cfm[35] = 2;
+		return;
+	}
+
+	if (!fw[r].on)
+		violation("SET_CHAN on radio %d, which is off", r);
+	if (!fw_any_vap(r))
+		violation("SET_CHAN on radio %d without a VAP: firmware assert 620/0/10", r);
+	if (type > W600_SWITCH_TYPE_CSA)
+		violation("SET_CHAN of type %u: firmware assert 710/0/10", type);
+	if (type == W600_SWITCH_TYPE_NORMAL && fw_beaconing(r) && primary != fw[r].on_air)
+		violation("radio %d tuned to channel %u under APs whose beacons say %u", r, primary, fw[r].on_air);
+	for (i = 0; i < 1 << width; i++)
+		radar_chan |= low + 4 * i >= 52 && low + 4 * i <= 144;
+	if (p[11] ? !radar_chan : radar_chan && type != W600_SWITCH_TYPE_SCAN)
+		violation("radio %d, channel %u: listens for radars %u, radar channel %u", r, primary, p[11], radar_chan);
+	if ((gen6b || type != W600_SWITCH_TYPE_CSA) && (!fw[r].limits || !fw_points_ok(r, low, width, primary)))
+		violation("SET_CHAN %u on radio %d without the power limits (%d) and the calibration (%u) of this channel", primary, r,
+			  fw[r].limits, fw[r].points[r][0]);
+	if (gen6b && type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r) && !p[9])
+		violation("radio %d leaves its APs for a scan without saying so (bg_scan)", r);
+	/* The firmware knows "Europe or not" only */
+	if (gen6b && (fw[r].region == 1) != (p[34] >> 4 == 3))
+		violation("radio %d looks for the radars of region %u, its SET_CHAN has code %02x", r, fw[r].region, p[34]);
+
+	fw[r].limits = false;
+	memset(fw[r].points, 0, sizeof(fw[r].points));
+	fw[r].tuned = true;
+	fw[r].chan = low;
+	fw[r].primary = primary;
+	fw[r].open = type == W600_SWITCH_TYPE_SCAN;
+	fw[r].radar = p[11];
+	if (type == W600_SWITCH_TYPE_CSA)
+		fw[r].on_air = primary;
+}
+
 static void fw_stats_asked(int pending)
 {
 	mutex_lock(&mock_lock);
@@ -368,17 +488,30 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		}
 		break;
 	case WAVE600_UM_MAN_SET_TPC_CONFIG_REQ:
-		if (fw_beaconing(r))
-			violation("SET_TPC_CONFIG on beaconing radio %d (crashes the LM core)", r);
+		/* 1/8 dBm: 802.11b, then OFDM at 20, 40, 80 and 160 MHz */
+		ml("POWER %d %u %u %u %u %u\n", r, get_unaligned_le16(p + 24), get_unaligned_le16(p), get_unaligned_le16(p + 2),
+		   get_unaligned_le16(p + 4), get_unaligned_le16(p + 6));
+		/* The i29's firmware only keeps the values for the next SET_CHAN, in any state */
+		if (!gen6b && fw_beaconing(r))
+			violation("SET_TPC_CONFIG on beaconing radio %d (said to crash the LM core of the AX50)", r);
+		fw[r].limits = true;
+		break;
+	case WAVE600_UM_MAN_SET_TPC_ANT_PARAMS_REQ:
+		for (i = 0; i < 8; i++) {	/* made by mock_cal(): channel, width, used */
+			const u8 *point = p + 4 + i * WAVE600_TPC_FREQ_SIZE;
+
+			if (point[2])
+				fw[r].points[p[0] & 3][point[1] & 3] = point[0];
+		}
+		break;
+	case WAVE600_UM_MAN_SET_REG_DOMAIN_CONFIG_REQ:
+		if (p[1])
+			break;
+		ml("REGION %d %u\n", r, p[0]);
+		fw[r].region = p[0];
 		break;
 	case WAVE600_UM_SET_CHAN_REQ:
-		ml("SET_CHAN %d low=%u width=%u type=%u\n", r, p[0], p[2], p[6]);
-		if (!fw[r].on)
-			violation("SET_CHAN on radio %d, which is off", r);
-		if (fw_beaconing(r) && p[6] == W600_SWITCH_TYPE_NORMAL)
-			violation("radio %d retuned under its APs", r);
-		fw[r].tuned = true;
-		fw[r].chan = p[0];
+		fw_channel(r, p, cfm);
 		break;
 	case WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ: {
 		const struct wave600_umi_beacon_set *b = (const void *)p;
@@ -402,6 +535,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		if (p[4] != vap || !fw[r].vap[vap].beacon || !fw[r].on || !fw[r].tuned)
 			violation("SET_BSS %d.%u for VAP %u: beacon %d, radio %d, tuned %d", r, p[4], vap,
 				  fw[r].vap[vap].beacon, fw[r].on, fw[r].tuned);
+		if (fw[r].open)
+			violation("SET_BSS %d.%u while the channel process is open", r, vap);
+		if (!fw_beaconing(r))
+			fw[r].on_air = fw[r].primary;
 		fw[r].vap[vap].bss = true;
 		break;
 	case WAVE600_UM_MAN_SET_KEY_REQ: {
@@ -523,7 +660,7 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 {
 	struct wave600_ipc_cmd *cmd = NULL;
 	bool ours = current == READ_ONCE(wdev->recovery_task), dead, done;
-	int i, ret, pending = 0;
+	int i, ret, pending = 0, r = radio_idx & 1;
 	u32 slow = READ_ONCE(answer_ms);
 
 	spin_lock_irq(&wdev->ipc.lock);
@@ -544,6 +681,12 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 	init_completion(&cmd->done);
 	if (fw_is_stats(id))
 		pending = atomic_inc_return(&stats_pending);
+	else if (id == WAVE600_UM_SET_CHAN_REQ)
+		pending = atomic_inc_return(&chan_pending[r]);
+	else if (id == WAVE600_MC_MAN_SET_ANTENNAS_REQ)
+		pending = atomic_inc_return(&ant_pending[r]);
+	else if (fw_moves_vap(id))
+		pending = atomic_read(&chan_pending[r]);
 	spin_unlock_irq(&wdev->ipc.lock);
 
 	dead = READ_ONCE(fw_dead);
@@ -555,7 +698,12 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 			lose_stats--;
 			dead = true;
 		}
+	} else if (!dead) {
+		fw_arrived(r, id, pending);
 	}
+	if ((id == WAVE600_UM_SET_CHAN_REQ && lose_chan && !--lose_chan) ||
+	    (id == WAVE600_UM_MAN_SET_TPC_CONFIG_REQ && lose_power && !--lose_power))
+		dead = true;
 	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
 		violation("request %04x from outside while the recovery restarts the firmware", id);
 	if (!ours)
@@ -612,6 +760,10 @@ int wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u1
 		fw_statistics(req, req_len);
 		atomic_set(&stats_pending, 0);
 	}
+	if (req_id == WAVE600_UM_SET_CHAN_REQ)
+		atomic_set(&chan_pending[radio_idx & 1], 0);
+	if (req_id == WAVE600_MC_MAN_SET_ANTENNAS_REQ)
+		atomic_set(&ant_pending[radio_idx & 1], 0);
 	mutex_unlock(&mock_lock);
 	return 0;
 }
@@ -648,7 +800,37 @@ void wave600_cal_cleanup(struct wave600_dev *wdev) { }
 void wave600_ipc_cleanup(struct wave600_dev *wdev) { }
 void wave600_ipc_fw_logger_cleanup(struct wave600_dev *wdev) { }
 void wave600_hw_reset(struct wave600_dev *wdev) { }
-int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13]) { return -ENOENT; }
+
+/* Another limit for each channel and region (1/8 dBm), and none for the highest channels */
+int wave600_psdb_regd_limits(struct wave600_dev *wdev, u8 regd_code, u8 chan_num, u16 pw[13])
+{
+	int i;
+
+	if (chan_num > 144)
+		return -ENOENT;
+	for (i = 0; i < 13; i++)
+		pw[i] = 24 + 2 * (chan_num > 14 ? chan_num / 4 : chan_num) + (regd_code == WAVE600_REGD_CODE_FCC);
+	return 0;
+}
+
+/* One calibration point for each channel and width, on each antenna, which says where it belongs */
+static void mock_cal(struct wave600_cal *cal)
+{
+	static const struct { u8 band, bw, first, last, step; } rows[] = {
+		{ 0, 0, 1, 13, 1 }, { 1, 0, 36, 64, 4 }, { 1, 0, 100, 144, 4 }, { 1, 0, 149, 165, 4 },
+		{ 1, 1, 38, 62, 8 }, { 1, 1, 102, 142, 8 }, { 1, 1, 151, 159, 8 },
+		{ 1, 2, 42, 58, 16 }, { 1, 2, 106, 138, 16 }, { 1, 2, 155, 155, 1 }, { 1, 3, 50, 114, 64 },
+	};
+	int a, i, chan;
+
+	for (a = 0; a < WAVE600_CAL_MAX_ANT; a++)
+		for (i = 0; i < ARRAY_SIZE(rows); i++)
+			for (chan = rows[i].first; chan <= rows[i].last; chan += rows[i].step)
+				cal->entries[a][cal->entry_count[a]++] = (struct wave600_cal_tssi_entry){
+					.band = rows[i].band, .chan = chan, .bw = rows[i].bw, .raw = { chan, rows[i].bw, 1 },
+				};
+	cal->parsed = true;
+}
 
 void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 {
@@ -656,6 +838,10 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	ml("RESET\n");
 	memset(fw, 0, sizeof(fw));
 	atomic_set(&stats_pending, 0);
+	atomic_set(&chan_pending[0], 0);
+	atomic_set(&chan_pending[1], 0);
+	atomic_set(&ant_pending[0], 0);
+	atomic_set(&ant_pending[1], 0);
 	stats_seq = 0;
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
 	rings_old = true;
@@ -1006,6 +1192,18 @@ static void fw_crash(void)
 /* Controls                                                            */
 /* ------------------------------------------------------------------ */
 
+static int cmd_radar(const char *radio)
+{
+	u8 r;
+
+	if (kstrtou8(radio, 0, &r) || r > 1)
+		return -EINVAL;
+	mutex_lock(&mock_lock);
+	fw_radar(r);
+	mutex_unlock(&mock_lock);
+	return 0;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -1018,7 +1216,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	s = strim(b);
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
-	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue")) {
+	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1033,6 +1231,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = kstrtoint(tok[1], 0, &rx_signal) ?: n;
 	else if (!strcmp(tok[0], "queue") && i == 2)
 		ret = kstrtoint(tok[1], 0, &dc_waiting) ?: n;
+	else if (!strcmp(tok[0], "radar") && i == 2)
+		ret = cmd_radar(tok[1]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
@@ -1196,6 +1396,7 @@ static int __init mock_init(void)
 	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
 	INIT_DELAYED_WORK(&mdev->diag_work, diag_fn);
 	spin_lock_init(&mdev->ipc.lock);
+	mock_cal(&mdev->cal);
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);
 	ret = wave600_dma_init(mdev);
@@ -1235,12 +1436,11 @@ static int __init mock_init(void)
 	}
 	/*
 	 * The driver implements channel_switch but does not announce it, so hostapd
-	 * never asks for one on real hardware. Announce it here to test the code.
+	 * never asks for one on real hardware. Announce it here to test the code, on
+	 * 2.4 GHz only: a radar on 5 GHz then goes the way it goes on real hardware.
 	 */
-	for (i = 0; i < 2; i++) {
-		mdev->radios[i].wiphy->flags |= WIPHY_FLAG_HAS_CHANNEL_SWITCH;
-		mdev->radios[i].wiphy->max_num_csa_counters = 10;
-	}
+	mdev->radios[0].wiphy->flags |= WIPHY_FLAG_HAS_CHANNEL_SWITCH;
+	mdev->radios[0].wiphy->max_num_csa_counters = 10;
 	mdir = debugfs_create_dir("wave600_mock", NULL);
 	debugfs_create_file("log", 0400, mdir, NULL, &log_fops);
 	debugfs_create_file("cmd", 0200, mdir, NULL, &cmd_fops);
@@ -1252,6 +1452,10 @@ static int __init mock_init(void)
 	debugfs_create_u32("fail_wmm", 0600, mdir, &fail_wmm);
 	debugfs_create_u32("fail_boot", 0600, mdir, &fail_boot);
 	debugfs_create_u32("lose_stats", 0600, mdir, &lose_stats);
+	debugfs_create_u32("refuse_chan", 0600, mdir, &refuse_chan);
+	debugfs_create_u32("lose_chan", 0600, mdir, &lose_chan);
+	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
+	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
 	if (gen6b)
 		debugfs_create_file("fw_stats", 0400, mdir, NULL, &fw_stats_fops);
 	debugfs_create_u32("rx_buffers", 0400, mdir, &mdev->dma.rx_buf_num);

@@ -31,6 +31,7 @@ No address, network name or key in what is published.
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
 | Radio scan while the networks are on the air | Nothing | E10 |
+| New country with the networks on the air, radar channels (52 to 140) | Nothing | E66 |
 | SSDP, printing, renewal of an address, a long stream of numbered UDP | ARP, mDNS and IPv6 discovery only | E20, E36, E5 |
 | Renewal of the group key, counts of associations | Never counted | E6 |
 | Restart of the Wi-Fi chip | By itself many times, asked for once; never with a reload in the middle | E12, then E61 |
@@ -152,7 +153,7 @@ iw dev phy1-ap0 station dump | grep -E 'rx bytes|signal:'        # before the up
 ```sh
 sysupgrade -T /tmp/raw.bin && echo accepted                              # accepted: the nine files go with the settings
 sysupgrade -T -n /tmp/raw.bin || echo refused                            # refused, and it says why
-ubus call i29pro setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT80"}'     # "ok": false: radar channels wait for T148
+ubus call i29pro setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT80"}'     # "ok": false: radar channels wait for E66
 ```
 
 **E16.** Only with the guest network of E21 on 2.4 GHz, so that nobody loses anything:
@@ -165,7 +166,7 @@ sleep 660; cat /tmp/i29_wifi.alert             # Wi-Fi: 2.4 GHz without phy0-ap1
 At the same time: a line in `logread -e i29-health`, the alert in `/pro/`, *Health problem* in Home Assistant, and the webhook if there is one. To bring the network back, switch the guest network off in `/pro/`, then on again:
 `ip link set phy0-ap1 up` alone was not enough on the virtual machine. All the alerts must go away in the ten minutes after.
 
-**E10.** One band, then the other. **Add or remove no network meanwhile**: read in the firmware, not tried, that would stop the chip (T148).
+**E10.** One band, then the other. **On image 14, add or remove no network meanwhile**: read in the firmware, not tried, that would stop the chip. With T148 the driver waits for the end of the scan by itself.
 
 ```sh
 iw dev phy0-ap0 scan ap-force | grep -c '^BSS'
@@ -255,6 +256,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 |---|---|---|---|
 | **E44** | With the image that holds T147 (pull request 118): [reading 2 of the group frames](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client), with `dc_mcast_fair`, then during a download | `queue36` drops nothing; the download is not slower | A9 |
 | **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
+| **E66** | With the image that holds T148: a new country, a scan cut short, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -268,6 +270,24 @@ sleep 3; iperf3 -c SERVER -t 30
 
 `out by lan0: Linux, in and out of the queue, socket` gives four numbers. They must be equal within a few hundred. If the line says `this image does not count`, or if the fourth is far from the third, the new count is wrong: keep
 `cat /sys/bus/platform/drivers/grx500-datapath/*/losses`, read twice.
+
+**E66.** One part after the other, and the next only if the one before has passed. The new channel is not saved: a restart brings the usual one back.
+
+```sh
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # note the number
+iw reg set DE; sleep 5; iw reg set FR; sleep 5             # 1. a new country, twice
+dmesg | grep 'TPC configured' | tail -n 4                  # two lines with DE, then two with FR
+iw dev phy1-ap0 scan trigger ap-force; sleep 1; wifi down radio1; sleep 3; wifi up radio1       # 2. a scan cut short
+sleep 10; iw dev phy1-ap0 info | grep channel              # channel 36, as before
+uci set wireless.radio1.channel=52; wifi reload            # 3. a radar channel: 5 GHz is silent for a minute
+sleep 75; logread | grep 'DFS-' | tail -n 3                # DFS-CAC-START, then DFS-CAC-COMPLETED success=1
+iw dev phy1-ap0 info | grep channel                        # channel 52
+uci revert wireless.radio1.channel; wifi reload            # back to the usual channel
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as before
+```
+
+On channel 52, a phone must join and download as on channel 36. A `DFS-RADAR-DETECTED` in the log is not a fault: `hostapd` leaves the channel and starts on another one. If the three parts pass, `/pro/` can open the
+country and the radar channels (W7).
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
@@ -310,7 +330,9 @@ Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it
 
 | What | Why | Waits for |
 |---|---|---|
-| Country, channels 52 to 140, 160 MHz, change of channel without a cut | Can stop the Wi-Fi firmware. `/pro/` refuses them | T148 (W7) |
+| Country and channels 52 to 140 **on image 14** | Can stop the Wi-Fi firmware. `/pro/` refuses them | The image of E66 (W7) |
+| 160 MHz | In the driver, never tried, not even simulated. `/pro/` refuses it | W7, after E66 |
+| Change of channel without a cut | The driver does not offer it to `hostapd` | W7, after E66 |
 | `short_path` 3 for more than some minutes | The network stopped with it | D14; then [reading 6](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order) |
 | `right_auto` | Needs E14 first, and does nothing with a guest network | S6 |
 | `flow_offloading_hw` | Never in this configuration | F5 of the status page |
@@ -328,5 +350,5 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 
 None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
 simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
-E51: `frame_losses.sh` in QEMU, on the files of the real driver.
+E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

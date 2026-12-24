@@ -123,7 +123,7 @@ Several of these points, and of the results below, have [an answer since](#answe
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
 - **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
 - **Radar.** Channels 52 to 140 and 160 MHz have never been tried on the i29.
-- **Country change** with the radios on can crash the Wi-Fi firmware (T60). Since image 14, `/pro/` refuses another country, channels 52 to 140 and 160 MHz until T148 is done (T149). Image 13 still offered the control, under the 60 s guard.
+- **Country change** with the radios on can crash the Wi-Fi firmware (T60). Since image 14, `/pro/` refuses another country, channels 52 to 140 and 160 MHz (T149). The driver is corrected by T148, simulated only: the page opens them once the trial [E66](I29_TRIALS.md#the-next-image) has passed. Image 13 still offered the control, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
 - **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.

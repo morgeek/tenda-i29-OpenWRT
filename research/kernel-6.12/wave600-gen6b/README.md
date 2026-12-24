@@ -1,7 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0031`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0034`)
 
 **State (2026-12-24):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs on the bench i29 since 2026-12-20, on both
-bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` is only in `dev`.
+bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0034` are for the next one.
 2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash since `0019`
 with `0020`: 12 h 44, then 13 h 49 ([HW_FINDINGS §20-38](../../../docs/HW_FINDINGS_2026-12-20.md)).
 Open defects and release criteria: [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/WIFI_6.12_PARITY.md`](../../../docs/WIFI_6.12_PARITY.md).
@@ -37,6 +37,9 @@ where the board has answered them.
 | `0029` | Statistics of the firmware (was the draft `0021`). `fw_stats` gives one line per radio (channel, load, noise, channel use) and one per client (real rate, signal, retries, losses, frames per aggregate). With `stats_period=N`, `iw station dump` also has the transmit rate, the retries and the failures. **Nothing is asked by default**, only when `fw_stats` is read. Fixed size, one request at a time, a network on the air, and none after one without an answer | Message, sizes and rules read in the firmware 6.1.1.72; offsets from Intel's GPL source. Fake firmware: passes in the four modes, and fails when one of the rules is taken out; compiled for the i29. **Not on the board** |
 | `0030` | A load of the driver that fails stops the recovery and the telemetry too, before the memory is freed. Until now only the removal of a loaded driver did. Files of the statistics removed as well | Fake firmware, with the lines of `wave600_pci.c` itself: without the patch the test kernel stops, on a timer that is still running in freed memory. **Not on the board** |
 | `0031` | `dc_mcast_copies`: the most copies of group frames per second and network, ARP and discovery included, against a device that floods the network. Beyond, they take the group path. **0 by default: no limit** (audit A23) | Fake firmware. **Not on the board** |
+| `0032` | One channel message at a time, and none left open: a network that came or went during a scan, or after a scan or a radar wait on a radio without a network, stopped the firmware (2072/0/10, 2118/0/10). One function changes the channel, power limits and calibration first; a scan ends on the channel of the networks, also when it is given up; an interface scans through its own VAP; an interface switched off during its scan no longer leaves it running on freed memory ([below](#channel-country-and-radar-the-vendors-order-and-ours)) | Rules read in the firmware 6.1.1.72. Fake firmware and simulated chip refuse the wrong orders; each check fails on a driver broken on purpose. **Not on the board** |
+| `0033` | A new country reaches the networks on the air, with one channel message on the same channel; each radio gets the region, so 5 GHz looks for European radars in Europe; no power limit above the one of cfg80211 (France: 20 dBm on channels 52 to 64, 14 above 5725 MHz, where the driver sent 23). Nothing changes on channels 1-13 and 36-48 in France. **Needs `0032`** | The same. **Not on the board** |
+| `0034` | Radar waits and radars as cfg80211 and hostapd expect: a radar during the wait makes hostapd choose another channel, a restart of the firmware during the wait starts it again, no detection asked for a scan (audit A26, A27). `/pro/` goes on refusing channels 52 to 140 until this has run on the i29. **Needs `0033`** | Fake firmware, with hostapd, and radars made up at each moment. **Not on the board**, and no real radar was ever heard |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
@@ -104,7 +107,7 @@ Applies on 0001. Several SSIDs per radio; before, the driver refused the second 
 | Subject | Behaviour | Source |
 |---|---|---|
 | VAP IDs | 0..6 on each radio, 7 for the hidden master VAP (`0019`). VAP 0 is the interface created with the radio and is never deleted | vendor `hw_mmb.c` `hw_radio_limits_db`: 8 VAPs, 127 stations per radio |
-| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing radio crashes the LM core |
+| First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core; the i29's firmware only stores the values (read) |
 | Last AP | Switches the radio off | |
 | Received frames | Attributed by address **and** by the VAP and station IDs of the PMAC header (byte 4, 5 low bits, and byte 5). No match: dropped | Intel kernel: `struct pmac_rx_hdr` (`datapath_api_gswip30.h`), `update_port_vap()`; vendor `mtlk_mmb_dcdp_rx()` |
 | Group keys | Station ID `0x1ff` on gen6b; the VAP is in the request descriptor | vendor `wave_core_get_all_sta_sid()` |
@@ -132,12 +135,37 @@ Tests: [`mock/`](mock/README.md).
   does not send it then. `i29-thermal` switches transmit antennas off instead, as Tenda's thermal script, through
   `set_antenna` (patch 0006, works on the board). The TX power was raised on the board to 20/23 dBm (France's limits, HW_FINDINGS §22)
   ([study §10](../../../docs/WAV600_GEN6B_STUDY.md#10-what-nexeliawrt-changed-in-the-driver-t42-2026-12-18)).
-- **Changing the country while an AP runs** sends SET_TPC_CONFIG to a beaconing radio, which the authors of the driver report as a
-  crash of the LM core. Original behaviour (`wave600_set_country`), reproduced on the fake firmware with `iw reg set US`. Until it is
-  fixed, set the country before starting the APs.
-- Channel switch announcement (CSA) is written but not announced to cfg80211, so hostapd cannot use it. The original
-  driver has the same gap (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`, `max_num_csa_counters`). Tenda's system and ours for 4.9 (branch `legacy`) have a channel change without disconnection,
-  and DFS needs it. The bench announces it to test the code; whether the firmware handles the beacons correctly is unknown.
+- **Changing the country while an AP runs:** up to image 14, the limits do not reach the networks on the air. Corrected by `0033`; on an AX50 they come with the next start of a network.
+- Channel switch announcement (CSA) is written but not announced to cfg80211, so hostapd cannot use it: after a radar it stops the network and starts it on
+  another channel. The original driver has the same gap (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`, `max_num_csa_counters`). Tenda's system and ours for 4.9 (branch `legacy`) have a channel change without disconnection.
+  The bench announces it on 2.4 GHz to test the code. Still to write before it can be tried on the i29: the time from the real beacon interval, one message `NORMAL` when no beacon is left to count, the start and the end told to
+  hostapd for each network, and no other request to the firmware in between.
+- **A new transmit power on a network on the air** is sent as an offset, and only when no client is connected. The next channel message then sends the limits with it too: less power than asked, never more. With `0032` a message on
+  the same channel would do it properly, clients or not, as the vendor driver does.
+
+## Channel, country and radar: the vendor's order and ours
+
+T148 (the sheet of T82). Read in Intel's driver, release `ugw_8.4.2` (`core_config.c`, `core.c`, `scan_support.c`), and in the i29's firmware 6.1.1.72.
+**None of it has been tried on the i29.** "Now" is with `0032` to `0034`.
+
+| Change | Vendor's driver | Ours, before | Now |
+|---|---|---|---|
+| First network of a band | VAP, radio on, power limits and calibration, `SET_CHAN` `NORMAL`, beacon, `SET_BSS` | The same | The same. Region of the country first |
+| Channel or width, networks on the air | Refused during a scan; one in background is paused. Limits, calibration, `SET_CHAN`, thresholds | hostapd stops the networks and starts them again | The same, after the end of the scan |
+| Scan, each channel | Limits, calibration, `SET_CHAN` `SCAN`; `bg_scan` when networks are on the air; radars looked for on radar channels only | The same without `bg_scan`, and radars looked for everywhere | As the vendor's, but no radar looked for. A scan still does not come back to the networks between two channels: [W2](../../../docs/PATH_TO_THE_GOAL.md) |
+| End of a scan | `NORMAL` on the channel of the networks | Only if it was complete | Always, given up or not |
+| A network comes or goes after a `SCAN` | First `NORMAL`, to close it | Nothing: the firmware stops | `NORMAL` first |
+| Country | Region to each radio. A lower power allowed by the kernel: `NORMAL` again on the same channel | Region to 2.4 GHz only; limits that stay unused | As the vendor's |
+| Radar wait | `SCAN` on the channel, with radars looked for, then the time | The same | The same. The time starts again whenever the radio may have stopped to listen |
+| Radar | On the channel of the networks or of the wait: told to the kernel. Elsewhere: ignored | During a wait, only its end was told; during a scan, told for the wrong channel | As the vendor's |
+
+**What the i29's firmware refuses** (upper processor `0x620ac`, lower processor `0xee76c`, state in `0x10cf6b`):
+
+- A `SCAN` leaves its channel process open until a `NORMAL` is confirmed. A VAP added meanwhile: 2072/0/10; removed: 2118/0/10.
+- A second channel message before the answer to the first: 825/0/10. One without any VAP: 620/0/10. After a channel switch that stops the traffic, only `NORMAL`, or a `SCAN` without `bg_scan`: 771 and 804.
+- A field out of its range: refused, with `result` 1 and `Status` 2, and nothing happens.
+- The power messages only store their values, in any state. They count from the next channel message on.
+- The region is one byte for each lower processor, 255 at the start, which looks for the same radars as the FCC's.
 
 ## OpenWrt and hostapd side
 

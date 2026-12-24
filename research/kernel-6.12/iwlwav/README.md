@@ -53,6 +53,12 @@ drivers pass; plan A without the wait between two releases, or with the upper pr
 The wait only catches a missing sleep, not a shorter one: with `HZ=100` (the i29's kernel too) `msleep(2)` already lasts
 about 20 ms.
 
+**The order of the channel messages is checked since 2026-12-24** (T148), for the firmware interface of the i29 only. The rules
+are those of its firmware 6.1.1.72 ([list](../wave600-gen6b/README.md#channel-country-and-radar-the-vendors-order-and-ours)): a VAP that comes or goes after a `SCAN` that no `NORMAL` has closed stops the simulated firmware
+with the assert of the real one (2072/0/10, 2118/0/10), as does a channel message without a VAP (620/0/10). `BAD: channel message` says the rest: no power limits before it, a scan that does not say that networks are on the
+air, radars looked for where they must not be or the reverse, the regulation code of another region than the one told to this radio. The driver with `0032` to `0034` passes the whole scenario; the finer cases are in
+[`../wave600-gen6b/mock`](../wave600-gen6b/mock/README.md).
+
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at
 112 C, then 100 C. With plan A `i29-thermal` must switch each radio to one transmit antenna and back, the chip seeing
 `MC_MAN_SET_ANTENNAS_REQ`, never a TX power change. Plan B may fall back to the TX power (its CoC vendor command answers
