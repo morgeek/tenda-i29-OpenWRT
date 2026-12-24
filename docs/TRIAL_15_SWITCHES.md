@@ -13,6 +13,17 @@ The commands stay in one place, [`I29_TRIALS.md`](I29_TRIALS.md#the-next-image).
 5. **Stop** if the network stops, if a device cannot come back, or if that number moves: put the switch back, keep `logread` and `dmesg`, write it down, and do not go on to the next.
 6. All are in memory only: a restart puts them back to off. A switch that brings a gain stays on alone for a night before the next one is left on. It becomes the default by a commit of its own, not before.
 
+## Before the installation, on image 14
+
+Once its 24 h are over. Without these figures, a change made by the image itself could be taken for the effect of a switch. The same again after the clean hour, before switch 1.
+
+| What | How | Who |
+|---|---|---|
+| Between the cables | The exchange of `iperf3`, 1 and 8 connections, both ways, with the load of each CPU | The agent |
+| Each band, near | The Mac on the Wi-Fi, a server on the `lan0` side, down and up, three times | The agent |
+| Discovery | 30 mDNS questions to the printer, from 5 GHz and from the cable. On 2026-12-24: 12 answers of 15, and 15 of 15 | The agent |
+| **A phone far away** (E69), both bands | Three uploads, three downloads. **Its "before" is only possible on image 14** | **The maintainer** |
+
 ## The order
 
 From what disturbs the household least to what cuts the Wi-Fi.
@@ -26,6 +37,9 @@ From what disturbs the household least to what cuts the Wi-Fi.
 | 5 | Both, as Tenda's system | E74, letter E, then A again | The same | The same | The same | Better than 3 and 4 alone |
 
 3 to 5 are one session: the phone does not move and nobody else downloads. If none is faster, the slow 2.4 GHz (D13) has another cause, and that is a result too.
+
+**For 3 to 5, the device tested must stay on 2.4 GHz.** Both bands have the same name: when 2.4 GHz restarts, a phone goes to 5 GHz, and `usteer` invites there a device heard at -60 dBm or better. So stop `usteer`, and refuse this one device on 5 GHz for an hour: `ubus call hostapd.phy1-ap0 del_client`, with its `ban_time` in milliseconds. Check its band before each figure. Afterwards start `usteer` again; the refusal ends by itself.
+The Mac can go first: it does not move, repeats the test alone, and is controlled by the cable. The best letter is then confirmed with a phone, at two metres and where it had 3 Mb/s at -77 dBm.
 
 **Not in this list:** `shortcut` 2 and `short_path` 3 wait until the stop of the network is explained (D14). `dc_mcast_copies` is a limit against a device that floods the network: nothing to gain in a normal house.
 
