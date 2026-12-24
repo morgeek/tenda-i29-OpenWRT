@@ -127,7 +127,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| F1 | P2 | Roaming between access points: 802.11k/v frames on the real chip, then 802.11r | Virtual machine for steering | Agents, router |
+| F1 | P2 | Roaming between access points: 802.11k/v frames on the real chip: **done** between the two bands of one i29 ([§41](HW_FINDINGS_2026-12-20.md)). Left: two i29, then 802.11r | i29, one hour; virtual machine for two access points | Agents, router |
 | F2 | P2 | Isolated IoT network (after W5 and W6) | Simulated in part | Agents, router |
 | F3 | P2 | Wi-Fi health of each device: check it on the i29; add disconnect reasons and a history over days | Code | Agents |
 | F4 | P3 | Automatic channel at night (needs W7) | None | Agents |

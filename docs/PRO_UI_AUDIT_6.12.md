@@ -245,7 +245,7 @@ The settings that were not reached need another run (`pro_ui_wifi.sh rest`), wit
 | Second passphrase | in hostapd's key file, 1 s | a device joining with it |
 | Guest network on 5 GHz | on the air with isolation set, 2 s; main network untouched | a guest joining, the isolation itself |
 | Wi-Fi schedule | line written for cron; its command switches the guests off | cron starting it at the hour |
-| Band steering | usteer runs and sees both bands | a client really moved |
+| Band steering | usteer runs and sees both bands | **Clients moved** on 2026-12-24 ([§41](HW_FINDINGS_2026-12-20.md)). Left: a night with a 2.4 GHz threshold of -60 |
 | VLANs | bridge filters, the i29 reaches the network on VLAN 1 after 8 s | tagged traffic of a real VLAN |
 | 60 s guard | undoes the VLANs alone, 62 s after the click; network and both bands back | |
 
