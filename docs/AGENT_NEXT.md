@@ -22,7 +22,7 @@ Set by the maintainer on 2026-12-24. **What Tenda's system still does better com
 
 A function that only we have does not make up for one of these lines. A line is closed by a measurement on the i29, not by code.
 
-**The switches of image 15 that are off** are tried on the i29 one at a time, asked by the maintainer: [order, rules and results](TRIAL_15_SWITCHES.md). Read the results there before you change one of them.
+**The switches of image 15 that are off** are tried on the i29 one at a time, asked by the maintainer: [order, rules and results](TRIAL_15_SWITCHES.md). Read the results there before you change one of them. **The aim that follows, set the same evening: the accelerations on in the next versions** ([their order](TRIAL_15_SWITCHES.md#then-the-accelerations)). Each is turned on by default once its trial has passed; do not do it before.
 
 ## What changed on 2026-12-23
 

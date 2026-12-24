@@ -43,6 +43,19 @@ The Mac can go first: it does not move, repeats the test alone, and is controlle
 
 **Not in this list:** `shortcut` 2 and `short_path` 3 wait until the stop of the network is explained (D14). `dc_mcast_copies` is a limit against a device that floods the network: nothing to gain in a normal house.
 
+## Then the accelerations
+
+Set by the maintainer on 2026-12-24, 20:45 (Paris): the next versions must have the accelerations on, to go on with the trials and reach the highest speeds. An acceleration is on in an image once its trial here has passed, one at a time, so that a new stop of the network has one suspect only.
+
+| # | Acceleration | Known | Trial | On in the next image if |
+|---|---|---|---|---|
+| A1 | `shortcut` 1 | Simulated only: 56 % less CPU time for each frame | Switch 2 above | Its hour, then its night, are clean |
+| A2 | `lan0` and `lan1` without the processor (`right_fdb`, then `right_auto`) | Simulated only. It steps aside while there is a guest network | E14, 10 minutes, then a night | The two switches exchange frames, and the night is clean |
+| A3 | `short_path` 3 | On the i29: 720 to 900 Mb/s between the cables, about 400 without. **The network stopped once, after 11 h 24, cause not proven** (D14) | [Reading 6](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order): a day, somebody near the i29, `used` read every hour, `J1` connected. The maintainer's word on the day | 24 h without a stop, `used` comes back each time. If it stops: `i29-net-watch` says where, which is what D14 lacks |
+| A4 | `shortcut` 2 | Simulated only: 92 % less | After A3 only: it gives received buffers to an output in the same way | As A3 |
+
+A3 comes after the switches above, not with them: it can restart the i29 in the middle of another measurement.
+
 ## Results
 
 To be filled in on the day, one line for each switch, a failure included. No address and no name of a device.
