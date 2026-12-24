@@ -128,6 +128,9 @@ def test_flash():
     tenda = struct.pack(">I", 0x27051956) + bytes(28) + bytes.fromhex("0200000001064010") + bytes(24) + random.randbytes(2000000) + b"hsqs" + random.randbytes(500000)
     rc, out, p = run(tenda)
     check(rc == 1 and p == blank and "Tenda firmware" in out, "a whole Tenda firmware: refused, and named")
+    # So does the complete image: guard, rescue system, then the main system (install/make_image.py)
+    rc, out, p = run(g.GUARD.ljust(0x310000, b"\xff") + good)
+    check(rc == 1 and p == blank and "complete image" in out, "the complete image of i29-install: refused, and named")
     print("=== and on any flash without the boot guard")
     with open(part, "wb") as fh:
         fh.write(blank[:-4] + b"last")

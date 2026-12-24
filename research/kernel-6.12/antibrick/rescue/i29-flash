@@ -27,6 +27,7 @@ fi
 [ "$(hexdump -n 4 -e '1/1 "%02x"' "$1")" = 27051956 ] || die "this is not a main system image"
 # Tenda's own mark for the i29. The guard would refuse it at the next start, but the main system would be gone
 [ "$(hexdump -v -s 32 -n 8 -e '8/1 "%02x"' "$1")" != 0200000001064010 ] || die "this is a Tenda firmware, not a main system image: it goes in by the Tenda recovery only"
+[ "$(dd if="$1" bs=1 skip=32 count=14 2>/dev/null)" != "i29 boot guard" ] || die "this is the complete image of the first installation (i29-install), not a main system image"
 size=$((0x$(echo "$line" | awk '{print $2}')))
 len=$(wc -c < "$1")
 [ "$len" -gt 1048576 ] && [ "$len" -le "$size" ] || die "size $len does not fit (1 MiB to $size)"
