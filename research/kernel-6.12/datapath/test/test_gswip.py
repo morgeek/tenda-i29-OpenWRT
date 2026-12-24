@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-FILES = sys.argv[1]
+FILES = os.path.abspath(sys.argv[1])
 SRC = os.path.join(FILES, "drivers", "net", "ethernet", "grx500-gswip.c")
 
 KERNEL = r"""
