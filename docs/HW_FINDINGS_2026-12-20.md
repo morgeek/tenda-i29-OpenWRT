@@ -1303,3 +1303,12 @@ frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_
 - **The change of band alone does not cause D15:** the same sequence was seen 9 more times without harm.
 - For D14: 9 h 41 at level 0. The stop of 2026-12-23 came after about 13 h 25, so the evening and the night still count.
 - **A hole in the notes of the Mac:** its recordings stopped between 15:41 and 17:29. The i29 did not restart (its uptime goes on), and its own log covers the changes of band, the links and the asserts of that time. `used` and the temperatures were not read then.
+
+### Printing from the phones (trial E20, 19:51 to 20:00 local)
+
+**An Android phone and an iPhone both print** on the Brother DCP-L2530DW, a 2.4 GHz client of the i29.
+
+- **The failure was not the i29's.** Brother's application said "Connexion impossible" and gave the printer's own Wi-Fi Direct network as the SSID of the phone. The Android phone printed once the maintainer had been told to forget that network and to choose the printer again, or to enter its address by hand; which of the two was enough is not known. The iPhone never had the problem.
+- **Discovery (mDNS) from a Mac:** the printer answered 15 questions of 15 by the cable, and 12 of 15 from 5 GHz. A few group frames are lost on the Wi-Fi; the cause was not looked for (see audit A9).
+- No isolation: `ap_isolate=0`, no isolated port in the bridge, multicast snooping off. Ports 631, 9100, 80 and 515 of the printer answer the Mac.
+- The other half of E20, finding a television or a speaker from the phone, is still to do.
