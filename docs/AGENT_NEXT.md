@@ -7,7 +7,19 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 17:40 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 17:45 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+
+## The aim: better than the i29 as Tenda sells it
+
+Set by the maintainer on 2026-12-24. **What Tenda's system still does better comes first**, once the Wi-Fi and the network no longer stop:
+
+| Tenda's system | Ours | Task |
+|---|---|---|
+| Internet to a 5 GHz client: 439 to 550 Mb/s, processor at 15 to 18 % (another day, another test: an order of size) | 326 Mb/s at best | T152, then the trial E4 (T154) |
+| 2.4 GHz with a share of the air time and sending to several devices at once, both on | Neither; downloads of 31 to 62 Mb/s (D13) | T167 |
+| Announces to the devices only what its firmware takes | Announces more | T165 (corrected, to be tried), T166 |
+
+A function that only we have does not make up for one of these lines. A line is closed by a measurement on the i29, not by code.
 
 ## What changed on 2026-12-23
 
