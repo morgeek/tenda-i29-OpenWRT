@@ -68,5 +68,6 @@ mkdir -p "$dst/lib/upgrade/keep.d"
 cat > "$dst/lib/upgrade/keep.d/i29-pro" <<'EOF'
 /etc/i29pro_*
 /etc/i29acme*
+/etc/hostapd.psk.*
 EOF
 chmod 644 "$dst/lib/upgrade/keep.d/i29-pro"

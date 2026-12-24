@@ -176,6 +176,22 @@ assert(mod.valid_peer_host("192.168.1.7") and not mod.valid_peer_host("192.168.0
 assert(mod.valid_rfc1918_ip("10.0.0.1") and mod.valid_rfc1918_ip("172.16.5.2"))
 assert(not mod.valid_rfc1918_ip("8.8.8.8") and not mod.valid_host_ipv4("127.0.0.1"))
 assert(not mod.valid_host_ipv4("256.1.1.1") and not mod.valid_host_ipv4("0.0.0.0"))
+-- traceroute ends before rpcd stops the call, 30 s, and loses the whole answer: hops x questions x seconds
+do
+	local f = assert(io.open("luci-app-i29-pro/usr/libexec/rpcd/i29pro"))
+	local hops, asked, wait = f:read("*a"):match('"traceroute %-m (%d+) %-q (%d+) %-w (%d+) %-n'); f:close()
+	assert(hops and hops * asked * wait <= 25, "traceroute may last too long for rpcd")
+end
+
+-- Network masks: no holes, and a home network has room for two devices
+assert(mod.mask_len("255.255.255.0") == 24 and mod.mask_len("255.255.255.255") == 32 and mod.mask_len("0.0.0.0") == 0
+	and mod.mask_len("128.0.0.0") == 1 and mod.mask_len("255.255.254.0") == 23)
+for _, m in ipairs({ "255.0.255.0", "0.255.255.255", "255.255.255.1", "255.255.255.253", "1.2.3.4", "256.0.0.0", "24", "", "255.255.255" }) do
+	assert(mod.mask_len(m) == nil, m)
+end
+assert(mod.lan_mask_ok("255.255.255.0") and mod.lan_mask_ok("255.0.0.0") and mod.lan_mask_ok("255.255.255.252"))
+assert(not mod.lan_mask_ok("255.255.255.254") and not mod.lan_mask_ok("255.255.255.255") and not mod.lan_mask_ok("254.0.0.0")
+	and not mod.lan_mask_ok("255.0.255.0") and not mod.lan_mask_ok("0.0.0.0"))
 local test_pin = "sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 assert(mod.valid_spki_pin(test_pin), "Canonical sha256 SPKI pin rejected")
 assert(not mod.valid_spki_pin("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB="), "Non-canonical Base64 pad bits accepted")

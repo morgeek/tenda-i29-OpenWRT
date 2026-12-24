@@ -90,6 +90,14 @@ echo "=== /pro/"
 n=0; until { apk update && apk add lua luci-lib-jsonc luci-lib-nixio; } >/tmp/apk.log 2>&1; do n=$((n + 1)); [ $n -lt 4 ] || { ko "apk: $(tail -n 2 /tmp/apk.log)"; exit 1; }; sleep 10; done
 rm -rf /tmp/stage; sh "$SRC/research/kernel-6.12/pro/stage.sh" "$SRC" /tmp/stage >/dev/null && cp -a /tmp/stage/. /
 export I29_PLATFORM=owrt
+# What /pro/ writes outside /etc/config is kept: 2FA, webhook, list of the Wi-Fi keys per device
+for f in /etc/i29pro_totp.secret /etc/i29pro_webhook.url /etc/hostapd.psk.radio1_0; do echo x > "$f"; done
+kept=$(sysupgrade -l); miss=
+for f in /etc/i29pro_totp.secret /etc/i29pro_webhook.url /etc/hostapd.psk.radio1_0 /etc/crontabs/root /etc/config/network; do
+	[ ! -f "$f" ] || echo "$kept" | grep -qx "$f" || miss="$miss $f"
+done
+[ -z "$miss" ] && ok "an upgrade keeps the files of /pro/, the Wi-Fi keys per device too" || ko "lost by an upgrade:$miss"
+rm -f /etc/i29pro_totp.secret /etc/i29pro_webhook.url /etc/hostapd.psk.radio1_0
 page() { R=$(echo "$2" | lua /usr/libexec/rpcd/i29pro call "$1" 2>&1); }
 cp raw.bin /tmp/i29_fw_upload.bin; page checkFirmwareImage '{}'
 case $R in *'"reason":"no_wifi"'*) case $R in *'"ok":false'*) ok "an image of the CI: refused, with the reason that the page translates" ;; *) ko "$R" ;; esac ;; *) ko "check: $R" ;; esac
