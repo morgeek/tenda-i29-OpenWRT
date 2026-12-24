@@ -68,6 +68,10 @@ channel; typed on this system, trial [E66](../../../docs/I29_TRIALS.md#the-next-
 
 **A client can stay and sleep, and the firmware can take its time** (T171). `WAVE_STAYS=1`: the simulated client does not leave the last network of `WAVE_STA`; every two seconds it sends an empty frame, which only the chip sees. As the real one, the chip notes it and answers `POLL_CLIENT` with that note. `WAVE_ANSWER_MS=n`: n ms for each request, one after the other. Neither is used by the scenario of the CI. Typed on this system: E76, with a limit of 30 s in place of five minutes.
 
+**A crowd can come** (T170): `WAVE_CROWD=n` adds n clients on each band, on its first open network. They come within seconds, each asks for the address of the i29 (ARP), and they stay; one that is sent away comes back seven seconds later, and all of them when the network does. The simulated firmware of the i29
+now gives its station numbers as the real one, 127 for each band, and a number used before it is given or after it is taken back is a `BAD`, as is a frame for one client under the number of another. `wave.log` says `crowd: radio 0: 64 of 65 in 'Maison', 1 refused`.
+`CROWD=1 sh run.sh …` plays `vm/crowd.sh` in place of `vm/scenario.sh`: 65 clients on each band, twenty sent away, three stops of the Wi-Fi, and the commands of trial E77. About five minutes; not in the CI yet.
+
 **It has the sensor of the Wi-Fi chip** (`CONFIG_HWMON`, T171), which always answers 62 degrees. Until then the driver found no sensors in this kernel and left out its statistics too.
 
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at

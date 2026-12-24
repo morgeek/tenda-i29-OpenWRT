@@ -51,6 +51,12 @@ makes it refuse that request: the radar channel must not start. After a crash it
 
 **Two requests at a time (`0045`):** the fake firmware takes two, as that of the i29. A third one before an answer is a violation. The scenario reads the temperature six times at once while the firmware takes 0.3 s for each answer, then does it again across a crash, and with a firmware that has gone silent.
 
+**64 clients on each band (`0046`, `0048`):** the fake firmware has 127 numbers for each band, as the real one, and counts those that it has given (`sids0`, `sids1`). A number taken back before its client, or a message about a client that it does not know, is a
+violation. `refuse_sta` makes it refuse the next `STA_ADD`. 128 clients come at once, one more on each band is told that there is no room, the firmware stops with all of them, they come back, and half of them leave and return three times.
+
+**Management frames that wait (`0047`):** the fake chip gives a frame back with its number and checks that it is still what it was when it came. The setting `hold` makes it keep those for a client that it knows (1, as for one that sleeps) or all of them (2), or never
+give any back (3).
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake

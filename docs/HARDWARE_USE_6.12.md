@@ -48,7 +48,7 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Rien d'urgent : les plantages 244/2/34 et 2302 n'ont pas reparu depuis leur correction (12 h 44, puis 13 h 49) |
 | Wi-Fi 160 MHz | **Annoncé, jamais essayé** | mesuré (annonce) | Essai ; canaux soumis au radar en Europe |
 | Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | mesuré (annonce), lu (mode) | Essai ; gain inconnu |
-| Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 17 clients au plus vus (§31) |
+| Clients par bande | **Limité à 32** jusqu'à l'image 14 ; 64 dans le code (`0048`, T170), contre 127 chez Tenda | lu, simulé | E77 ; 17 clients au plus vus (§31) |
 | Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
 | Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
 | Capteurs de température | **Utilisés** : le processeur, avec protection à 115 °C, et la puce Wi-Fi depuis l'image 13 (57 °C lus, §33.3) | mesuré | Voir la protection agir sur l'i29 |

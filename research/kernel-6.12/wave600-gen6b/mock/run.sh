@@ -66,7 +66,7 @@ rc=0
 for mode in "$@"; do
 	# la57=off: with five levels of page tables Linux 6.12 forgets them for a moment when it starts, and a timer interrupt
 	# just then is a false alarm of KASAN, which is off from then on
-	timeout 900 qemu-system-x86_64 -cpu max,la57=off -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage -initrd /tmp/initrd.gz \
+	timeout 1500 qemu-system-x86_64 -cpu max,la57=off -m 1500 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage -initrd /tmp/initrd.gz \
 		-append "console=ttyS0 panic=-1 quiet ipv6.disable=1 random.trust_cpu=on mock=$mode" 2>&1 | stdbuf -o0 tr -d '\r' | tee /tmp/out.$mode
 	grep -q "^SCENARIO PASSED" /tmp/out.$mode || rc=1
 done

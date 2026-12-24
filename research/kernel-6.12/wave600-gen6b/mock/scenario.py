@@ -1533,6 +1533,168 @@ if GEN6B == "1":
         check(got == ["77000"] * 6 and violations() == begun, "and afterwards everything is as before", got)
     log()
 
+print("=== 64 clients on each band (0046 to 0048)")
+MANY = 64
+crowd = {radio: [f"02:aa:00:0{radio + 1}:01:{n:02x}" for n in range(MANY)] for radio in (0, 1)}
+LATE = "02:aa:00:00:02:01"
+BANDS = {0: ("wlan0", HOME), 1: ("wlan1", FIVE)}
+
+
+def reading(name):
+    return int(open(DBG + name).read())
+
+
+def answers(lines, sta, kind="1000"):
+    """The status of each answer to this client: 1000 for an association, b000 for an authentication."""
+    frames = re.findall(rf"^MTX \d\.\d \S+ len=\d+ ({kind}\w{{4}}{mac(sta).hex()}\w+)", "\n".join(lines), re.M)
+    return [int.from_bytes(bytes.fromhex(frame)[26 if kind == "1000" else 28:][:2], "little") for frame in frames]
+
+
+def arrive_all(radio, stas):
+    """They all come at once: every authentication, then every association request."""
+    bssid, lines = BANDS[radio][1], []
+    rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
+    body = struct.pack("<HH", 0x0421, 10) + ie(0, b"Home") + rates
+    for frame, kind in ((mgmt(0xB0, bssid, "02:00:00:00:00:00", struct.pack("<HHH", 0, 1, 0)), "b000"), (mgmt(0x00, bssid, "02:00:00:00:00:00", body), "1000")):
+        for sta in stas:
+            cmd(f"rxm {radio} 0 " + (frame[:10] + mac(sta) + frame[16:]).hex())
+        waiting = {mac(sta).hex() for sta in stas}
+
+        def seen(new):
+            waiting.difference_update(re.findall(rf"^MTX {radio}\.0 \S+ len=\d+ {kind}\w{{4}}(\w{{12}})", "\n".join(new), re.M))
+            return not waiting
+        lines += until(seen, 60)
+    return lines
+
+
+def leave_all(radio, stas):
+    for sta in stas:
+        cmd(f"rxm {radio} 0 " + mgmt(0xC0, BANDS[radio][1], sta, struct.pack("<H", 3)).hex())
+    left = len(stas)
+    return until(lambda new: count(new, rf"^STA_REMOVE {radio}\.0 ") >= left, 60, 0.5)
+
+
+def listed(radio):
+    return set(re.findall(r"Station (\S+)", sh(f"iw dev {BANDS[radio][0]} station dump")[1]))
+
+
+begun = violations()
+check("Maximum associated stations in AP mode: 64" in sh(f"iw phy {phy} info")[1], "the driver says how many clients it takes")
+proc = start_hostapd(HEAD, FIVE_AX)
+log()
+begin = time.time()
+for radio in (0, 1):
+    lines = arrive_all(radio, crowd[radio])
+    status = {sta: answers(lines, sta) for sta in crowd[radio]}
+    sids = {int(sid) for sid in re.findall(rf"^STA_ADD {radio}\.0 sid=(\d+) ", "\n".join(lines), re.M)}
+    check(all(got == [0] for got in status.values()) and len(sids) == MANY and listed(radio) == set(crowd[radio]) and reading(f"sids{radio}") == MANY,
+          f"{BANDS[radio][0]}: {MANY} clients, each with its own number", (status, sorted(sids), reading(f"sids{radio}")))
+print(f"  ({time.time() - begin:.0f} s for {2 * MANY} clients)")
+for radio in (0, 1):
+    lines = arrive_all(radio, [LATE])
+    check(answers(lines, LATE) == [17] and not count(lines, "^STA_") and reading(f"sids{radio}") == MANY and listed(radio) == set(crowd[radio]),
+          f"{BANDS[radio][0]}: one more is told that there is no room, and the firmware hears nothing of it", (answers(lines, LATE), lines))
+ears = Listen(("wlan0", "wlan1"))
+last = {radio: crowd[radio][-1] for radio in (0, 1)}
+if DC == "1":
+    def reached(radio):
+        """The clients that receive one group frame of this network, under their own address."""
+        return {line.split()[4][:12] for line in send(BANDS[radio][0], *ARP) if re.match(rf"DCTX {radio}\.0 sid", line)}
+
+    everyone = {radio: {mac(sta).hex() for sta in crowd[radio]} for radio in (0, 1)}
+    cmd("queue 0")
+    got = {radio: reached(radio) for radio in (0, 1)}
+    check(got == everyone, "a group frame for both bands: each of the 128 has it, in one queue of 144", {radio: len(everyone[radio] - got[radio]) for radio in got})
+    cmd("queue 0")
+    twice = [{radio: reached(radio) for radio in (0, 1)} for _ in range(2)]
+    cmd("queue 0")
+    missed = everyone[0] - twice[1][0]
+    check(len(missed) == 48 and not missed & (everyone[0] - reached(0)), "a second one at once does not fit: those that miss it are the first of the next", len(missed))
+    cmd("queue -1")
+else:
+    check(all(len(send(BANDS[radio][0], last[radio])) == 1 for radio in (0, 1)), "a frame for the last one goes to it")
+lines = leave_all(0, crowd[0][10:20]) + arrive_all(0, [LATE])
+check(answers(lines, LATE) == [0] and reading("sids0") == MANY - 9 and len(listed(0)) == MANY - 9, "ten leave, and the one that was refused has a place", (answers(lines, LATE), reading("sids0")))
+arrive_all(0, crowd[0][10:19])
+now = {0: listed(0), 1: listed(1)}
+check([len(now[radio]) for radio in (0, 1)] == [MANY, MANY], "full again", [len(now[radio]) for radio in (0, 1)])
+
+cmd("crash")
+back = wait_said("RECOVERY COMPLETED", 60)
+time.sleep(1)
+check(back is not None and not listed(0) and not listed(1) and reading("sids0") == reading("sids1") == 0, "a crash with every place taken", (back, said()))
+log()
+for radio in (0, 1):
+    lines = arrive_all(radio, sorted(now[radio]))
+    check(listed(radio) == now[radio] and reading(f"sids{radio}") == MANY, f"{BANDS[radio][0]}: all of them come back", (len(listed(radio)), lines[-5:]))
+for _ in range(3):
+    for radio in (0, 1):
+        leave_all(radio, sorted(now[radio])[:MANY // 2])
+        arrive_all(radio, sorted(now[radio])[:MANY // 2])
+full = [reading("sids0"), reading("sids1")]
+for radio in (0, 1):
+    leave_all(radio, sorted(now[radio]))
+check(full == [MANY, MANY] and [reading("sids0"), reading("sids1")] == [0, 0], "half of them leave and return three times, then all leave: every number is given back",
+      (full, reading("sids0"), reading("sids1")))
+
+knob("refuse_sta", 1)
+lines = arrive_all(0, [LATE])
+check(answers(lines, LATE) == [17] and reading("sids0") == 0 and not listed(0), "a client that the firmware refuses is refused, and its number given back (A8)", (answers(lines, LATE), reading("sids0"), listed(0)))
+lines = arrive_all(0, [LATE])
+check(answers(lines, LATE) == [0] and listed(0) == {LATE} and violations() == begun, "and accepted when it comes back", (answers(lines, LATE), listed(0)))
+
+
+def ask(times):
+    """So many probe requests of a neighbour: hostapd answers for each of its three networks. Returns how many answers left."""
+    frame, answer = mgmt(0x40, None, "02:cc:00:00:00:03", ie(0, b"") + ie(1, bytes([0x8C, 0x12]))).hex(), r"^MTX 0\.\d \S+ len=\d+ 5000"
+    for _ in range(times):
+        cmd("rxm 0 0 " + frame)
+    return count(until(lambda new: count(new, answer) >= 3 * times, 3), answer)
+
+
+stop(proc)
+log()
+
+print("=== management frames that wait in the chip (0047)")
+begun = violations()
+proc = start_hostapd(HEAD + OTHERS)
+log()
+state = {name: reading(name) for name in ("mgmt_full", "mgmt_lost", "mgmt_unknown")}
+
+
+def since():
+    return [reading(name) - state[name] for name in state]
+
+
+knob("hold", 1)
+arrive_all(0, [LATE])
+kept = reading("mgmt_waiting")
+sent = sum(ask(40) for _ in range(3))
+check(kept >= 1 and sent == 360, "a frame waits for a client that sleeps, 360 others leave meanwhile", (kept, sent))
+knob("hold", 0)
+log()
+log()
+check(violations() == begun and reading("mgmt_waiting") == 0 and since() == [0, 0, 0], "it leaves as it was written, and every buffer comes back",
+      (violations() - begun, reading("mgmt_waiting"), since()))
+knob("hold", 2)
+sent = ask(50)
+check(sent == 127 and since() == [23, 0, 0] and violations() == begun, "a chip that keeps all of them: 127 leave, the next 23 are refused", (sent, since()))
+knob("hold", 0)
+log()
+log()
+sent = ask(20)
+check(sent == 60 and reading("mgmt_waiting") == 0 and violations() == begun, "it goes on when they come back", (sent, reading("mgmt_waiting")))
+knob("hold", 3)
+sent = ask(50)
+time.sleep(10.5)
+leave_all(0, [LATE])
+lines = arrive_all(0, [LATE])
+again = [ask(40), ask(40)]
+check(sent == 127 and answers(lines, LATE) == [0] and again == [120, 120], "a chip that never gives one back: after ten seconds the frames leave again", (sent, answers(lines, LATE), again))
+knob("hold", 0)
+stop(proc)
+log()
+
 print("=== module removal with interfaces left")
 ears = None
 sh(f"iw phy {phy} interface add left type __ap && ip link set left up")

@@ -754,8 +754,8 @@ function O.web_timeout()
 	return tonumber(readfile("/etc/i29pro_webtimeout") or "") or 0
 end
 
--- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, docs/WIFI_6.12_PARITY.md).
-O.MAX_STA = 32
+-- Stations per radio that the wave600 driver accepts (WAVE600_MAX_STATIONS, patch 0048; tests/test_wave600_pairs.py compares them).
+O.MAX_STA = 64
 
 -- What this image can really do. /pro/ hides the rest, and the methods refuse it: nothing may answer
 -- "OK" without an effect. Stock: nil, everything is offered as before.
@@ -7214,7 +7214,7 @@ methods.getExtendedStatus = {
 		local lb_raw = readfile("/etc/i29pro_loadbal.conf") or ""
 		local load_balance = {
 			enabled         = (lb_raw:match("enabled=(%d)") == "1"),
-			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or 32,
+			max_clients     = tonumber(lb_raw:match("max_clients=(%d+)")) or (IS_STOCK and 32 or O.MAX_STA),
 			kick_below_rssi = tonumber(lb_raw:match("kick_below_rssi=(%-?%d+)")) or -82
 		}
 		local snmp_raw = exec_out("uci show snmpd 2>/dev/null")
@@ -7641,7 +7641,7 @@ methods.setLoadBalance = {
 	args = { enabled = "boolean", max_clients = "number", kick_below_rssi = "number" },
 	call = function(args)
 		local en = (args.enabled == true)
-		local mc = math.floor(tonumber(args.max_clients) or 32)
+		local mc = math.floor(tonumber(args.max_clients) or (IS_STOCK and 32 or O.MAX_STA))
 		local rssi = math.floor(tonumber(args.kick_below_rssi) or -82)
 		local top = IS_STOCK and 128 or O.MAX_STA
 		if mc < 1 or mc > top then return { ok = false, error = "Invalid max_clients (1-" .. top .. ")" } end

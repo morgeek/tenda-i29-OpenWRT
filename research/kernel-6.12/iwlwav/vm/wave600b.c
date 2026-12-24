@@ -20,6 +20,8 @@
  *              WAVE_STAYS=1   the station does not leave the last network of the list: it sleeps there, with an empty frame every 2 s,
  *                             which only the chip sees (POLL_CLIENT)
  *              WAVE_ANSWER_MS=n   time that the firmware takes for each request, one after the other (default 0: at once)
+ *              WAVE_CROWD=n   n more stations on each radio (at most 100), on its first open network: they come together, ask for
+ *                             192.168.7.1 (ARP), and stay. One that is sent away comes back
  */
 #include "qemu/osdep.h"
 #include "qemu/log.h"
@@ -120,6 +122,9 @@ OBJECT_DECLARE_SIMPLE_TYPE(WaveState, WAVE)
 #define RD_BDINDEX      0x1c
 #define MGMT_RDS        128
 
+#define CROWD_MAX       100
+#define I29_SIDS        128     /* station numbers of each radio. The firmware keeps the last one for its log */
+
 enum { C_RX, C_TX, C_MRX, C_MTX, C_MBOX, C_N };
 static const struct { hwaddr in_add, in_count, out_sub, out_count; uint32_t irq; } ctr[C_N] = {
     [C_RX]   = { 0x2570c8, 0x257118, 0x2570f8, 0x257120, 1 << 1 },
@@ -176,6 +181,14 @@ struct WaveState {
     char ssid[33], psk[65];
     uint8_t pmk[32], ptk[48], snonce[32], gtk[16], key_tk[16], key_gtk[16];
     bool got_tk, got_gtk;
+    /* The crowd, one for each radio: see crowd_step() */
+    QEMUTimer *crowd_timer;
+    struct {
+        int bss;                /* its network in bss[], from 1; 0: none yet */
+        bool said;
+        struct { enum { C_OUT, C_AUTH, C_ASSOC, C_ARP, C_IN, C_REFUSED } step; int tries, sid; int64_t next; } sta[CROWD_MAX];
+    } crowd[2];
+    enum { SID_FREE, SID_GIVEN, SID_ADDED } sid[2][I29_SIDS];
 };
 
 static int interf_ms(void) { return getenv("WAVE_INTERF_MS") ? atoi(getenv("WAVE_INTERF_MS")) : 1000; }
@@ -185,6 +198,9 @@ static const uint8_t sta_mac[6] = { 0x02, 0xc1, 0x1e, 0x47, 0x00, 0x01 };
 static const uint8_t sta_ip[4] = { 192, 168, 7, 50 }, ap_ip[4] = { 192, 168, 7, 1 };
 
 static void sta_go(WaveState *s, int step, int ms);
+static void crowd_network(WaveState *s, unsigned radio, int bss);
+static void crowd_gone(WaveState *s, unsigned radio, int vap);
+static void sid_req(WaveState *s, unsigned id, unsigned radio, uint8_t *p);
 static void sta_key(WaveState *s, int vap, const uint8_t *p);
 
 static void G_GNUC_PRINTF(2, 3) wlog(WaveState *s, const char *f, ...)
@@ -367,6 +383,8 @@ static void fw_reset(WaveState *s)
     timer_del(s->work);
     s->ntodo = 0;
     s->next_sid = 0;
+    memset(s->sid, 0, sizeof(s->sid));
+    memset(s->crowd, 0, sizeof(s->crowd));
     s->heard = false;
     s->step = S_OFF;
     s->nbss = 0;
@@ -702,6 +720,9 @@ static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned 
             sta_go(s, S_LOOK, 3000);
         }
     }
+    if (radio < 2 && !s->bss[i].rsn) {
+        crowd_network(s, radio, i + 1);
+    }
 }
 
 /* One request of the driver. Default: done, status 0, everything else as received. */
@@ -757,11 +778,17 @@ static void fw_request(WaveState *s, uint32_t desc)
         if (!vap_step(s, id, vap_of_fw(radio, vap))) {
             return;                          /* no confirmation */
         }
+        if (id == UM_MAN_REMOVE_VAP_REQ) {
+            crowd_gone(s, radio, vap);
+        }
         break;
     case UM_MAN_STA_REMOVE_REQ:
         if (no_active_vap(s)) {
             fw_assert(s, 2, 137, 5, 33);
             return;
+        }
+        if (s->i29) {
+            sid_req(s, id, radio & 1, p);
         }
         break;
     case UM_MAN_REQUEST_SID_REQ:
@@ -769,10 +796,20 @@ static void fw_request(WaveState *s, uint32_t desc)
             fw_assert(s, 2, 2302, 0, 71);
             return;                          /* no confirmation */
         }
-        if (!memcmp(p, sta_mac, 6)) {
-            s->sta_sid = s->next_sid;
+        if (s->i29) {
+            sid_req(s, id, radio & 1, p);
+        } else {
+            stw_le_p(p + 6, s->next_sid++);  /* u16SID */
         }
-        stw_le_p(p + 6, s->next_sid++);      /* u16SID */
+        if (!memcmp(p, sta_mac, 6)) {
+            s->sta_sid = lduw_le_p(p + 6);
+        }
+        break;
+    case UM_MAN_STA_ADD_REQ:
+    case UM_MAN_REMOVE_SID_REQ:
+        if (s->i29) {
+            sid_req(s, id, radio & 1, p);
+        }
         break;
     case UM_MAN_SET_REG_DOMAIN_CONFIG_REQ:
         if (!p[1]) {                         /* 1: only asks which one it is */
@@ -786,6 +823,9 @@ static void fw_request(WaveState *s, uint32_t desc)
         p[2] = lduw_le_p(p) == s->sta_sid && s->heard;
         p[3] = 0;
         s->heard &= lduw_le_p(p) != s->sta_sid;
+        for (int i = 0; i < CROWD_MAX; i++) {
+            p[2] |= s->crowd[radio & 1].sta[i].step == C_IN && s->crowd[radio & 1].sta[i].sid == lduw_le_p(p);
+        }
         wlog(s, "    station %u: %s since the last question", lduw_le_p(p), p[2] ? "heard" : "nothing");
         break;
     case UM_MAN_ENABLE_RADAR_INDICATION_REQ:
@@ -899,15 +939,48 @@ static void air_data(WaveState *s, const uint8_t *f, unsigned len)
     irq_update(s);
 }
 
-static unsigned mgmt_head(WaveState *s, uint8_t *f, int subtype)
+static unsigned mgmt_from(uint8_t *f, int subtype, const uint8_t *bssid, const uint8_t *sta, int seq)
 {
     memset(f, 0, 24);
     f[0] = subtype << 4;
-    memcpy(f + 4, s->bssid, 6);
-    memcpy(f + 10, sta_mac, 6);
-    memcpy(f + 16, s->bssid, 6);
-    f[22] = s->tries << 4;
+    memcpy(f + 4, bssid, 6);
+    memcpy(f + 10, sta, 6);
+    memcpy(f + 16, bssid, 6);
+    f[22] = seq << 4;
     return 24;
+}
+
+static unsigned mgmt_head(WaveState *s, uint8_t *f, int subtype)
+{
+    return mgmt_from(f, subtype, s->bssid, sta_mac, s->tries);
+}
+
+static const uint8_t rsn_ie[22] = { 0x30, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0 };
+
+/* What an association request asks for: the network, the rates of the band, the keys if any, and WMM. Returns the length. */
+static unsigned assoc_body(uint8_t *f, const char *ssid, bool five, bool rsn)
+{
+    unsigned n = 4, l = strlen(ssid);
+
+    f[0] = rsn ? 0x31 : 0x21; f[1] = 0x04; f[2] = 10; f[3] = 0;
+    f[n++] = 0; f[n++] = l; memcpy(f + n, ssid, l); n += l;
+    if (five) {
+        memcpy(f + n, "\x01\x08\x8c\x12\x98\x24\xb0\x48\x60\x6c", 10); n += 10;
+    } else {
+        memcpy(f + n, "\x01\x08\x82\x84\x8b\x96\x0c\x12\x18\x24\x32\x04\x30\x48\x60\x6c", 16); n += 16;
+    }
+    if (rsn) {
+        memcpy(f + n, rsn_ie, sizeof(rsn_ie)); n += sizeof(rsn_ie);
+    }
+    memcpy(f + n, "\xdd\x07\x00\x50\xf2\x02\x00\x01\x00", 9);
+    return n + 9;
+}
+
+static void arp_from(uint8_t *f, const uint8_t *mac, const uint8_t *ip)
+{
+    memset(f, 0xff, 6); memcpy(f + 6, mac, 6);
+    memcpy(f + 12, "\x08\x06\x00\x01\x08\x00\x06\x04\x00\x01", 10);
+    memcpy(f + 22, mac, 6); memcpy(f + 28, ip, 4); memcpy(f + 38, ap_ip, 4);
 }
 
 static uint16_t csum(const uint8_t *p, unsigned n)
@@ -923,8 +996,6 @@ static uint16_t csum(const uint8_t *p, unsigned n)
 }
 
 /* --- WPA2, station side ------------------------------------------------------------------------------------------ */
-static const uint8_t rsn_ie[22] = { 0x30, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0 };
-
 static void hmac(const uint8_t *key, unsigned kn, const uint8_t *d, unsigned n, uint8_t out[20])
 {
     GHmac *h = g_hmac_new(G_CHECKSUM_SHA1, key, kn);
@@ -1124,17 +1195,7 @@ static void sta_next(void *opaque)
         break;
     case S_ASSOC:
         n = mgmt_head(s, f, 0);
-        f[n] = s->psk[0] ? 0x31 : 0x21; f[n + 1] = 0x04; f[n + 2] = 10; n += 4;
-        f[n++] = 0; f[n++] = strlen(s->ssid); memcpy(f + n, s->ssid, strlen(s->ssid)); n += strlen(s->ssid);
-        if (s->sta_radio) {
-            memcpy(f + n, "\x01\x08\x8c\x12\x98\x24\xb0\x48\x60\x6c", 10); n += 10;
-        } else {
-            memcpy(f + n, "\x01\x08\x82\x84\x8b\x96\x0c\x12\x18\x24\x32\x04\x30\x48\x60\x6c", 16); n += 16;
-        }
-        if (s->psk[0]) {
-            memcpy(f + n, rsn_ie, sizeof(rsn_ie)); n += sizeof(rsn_ie);
-        }
-        memcpy(f + n, "\xdd\x07\x00\x50\xf2\x02\x00\x01\x00", 9); n += 9;
+        n += assoc_body(f + n, s->ssid, s->sta_radio, s->psk[0]);
         air_mgmt(s, f, n);
         break;
     case S_KEYS:
@@ -1156,9 +1217,7 @@ static void sta_next(void *opaque)
         s->tries = 1;
         /* fall through */
     case S_ARP:
-        memset(f, 0xff, 6); memcpy(f + 6, sta_mac, 6);
-        memcpy(f + 12, "\x08\x06\x00\x01\x08\x00\x06\x04\x00\x01", 10);
-        memcpy(f + 22, sta_mac, 6); memcpy(f + 28, sta_ip, 4); memcpy(f + 38, ap_ip, 4);
+        arp_from(f, sta_mac, sta_ip);
         air_data(s, f, 60);
         break;
     case S_PING:
@@ -1239,6 +1298,189 @@ static void sta_hears(WaveState *s, int c, const uint8_t *f, unsigned len)
     }
 }
 
+/* --- the crowd --------------------------------------------------------------------------------------------------- */
+static void crowd_mac(uint8_t *mac, unsigned radio, unsigned i)
+{
+    memcpy(mac, "\x02\xc1\x1e\x48", 4);
+    mac[4] = radio;
+    mac[5] = i;
+}
+
+/* An open network is on the air: the first one of its radio has the crowd */
+static void crowd_network(WaveState *s, unsigned radio, int bss)
+{
+    if (getenv("WAVE_CROWD") && !s->crowd[radio].bss) {
+        s->crowd[radio].bss = bss;
+        if (!timer_pending(s->crowd_timer)) {
+            timer_mod(s->crowd_timer, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 3000);
+        }
+    }
+}
+
+/* The network goes, and everybody with it. They come back when it does */
+static void crowd_gone(WaveState *s, unsigned radio, int vap)
+{
+    if (radio < 2 && s->crowd[radio].bss && s->bss[s->crowd[radio].bss - 1].vap == vap) {
+        memset(&s->crowd[radio], 0, sizeof(s->crowd[radio]));
+    }
+}
+
+/* The next frame of one of them. What the station of WAVE_STA is and where, air_*() take from it: lent for the time of a frame. */
+static void crowd_send(WaveState *s, unsigned radio, unsigned i)
+{
+    const uint8_t *bssid = s->bss[s->crowd[radio].bss - 1].bssid, ip[4] = { 192, 168, 7, 52 + radio * CROWD_MAX + i };
+    int was_radio = s->sta_radio, was_vap = s->sta_vap, was_sid = s->sta_sid;
+    bool was_heard = s->heard;
+    uint8_t f[256] = { 0 }, mac[6];
+    unsigned n;
+
+    crowd_mac(mac, radio, i);
+    s->sta_radio = radio;
+    s->sta_vap = s->bss[s->crowd[radio].bss - 1].vap;
+    s->sta_sid = s->crowd[radio].sta[i].sid;
+    switch (s->crowd[radio].sta[i].step) {
+    case C_AUTH:
+        n = mgmt_from(f, 11, bssid, mac, s->crowd[radio].sta[i].tries);
+        f[n + 2] = 1;
+        air_mgmt(s, f, n + 6);
+        break;
+    case C_ASSOC:
+        n = mgmt_from(f, 0, bssid, mac, s->crowd[radio].sta[i].tries);
+        air_mgmt(s, f, n + assoc_body(f + n, s->bss[s->crowd[radio].bss - 1].ssid, radio, false));
+        break;
+    case C_ARP:
+        arp_from(f, mac, ip);
+        air_data(s, f, 60);
+        break;
+    default:
+        break;
+    }
+    s->sta_radio = was_radio;
+    s->sta_vap = was_vap;
+    s->sta_sid = was_sid;
+    s->heard = was_heard;
+}
+
+static void crowd_go(WaveState *s, unsigned radio, unsigned i, int step, int ms)
+{
+    s->crowd[radio].sta[i].step = step;
+    s->crowd[radio].sta[i].tries = 0;
+    s->crowd[radio].sta[i].next = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + ms;
+}
+
+/* Every 20 ms: at most 8 of each radio at once on their way in, each frame again after 2 s without an answer. */
+static void crowd_step(void *opaque)
+{
+    WaveState *s = opaque;
+    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
+    unsigned all = MIN(atoi(getenv("WAVE_CROWD")), CROWD_MAX);
+
+    if (!s->running) {
+        return;
+    }
+    for (unsigned r = 0; r < 2; r++) {
+        unsigned busy = 0, out = 0, in = 0, refused = 0;
+
+        for (unsigned i = 0; s->crowd[r].bss && i < all; i++) {
+            int step = s->crowd[r].sta[i].step;
+
+            busy += step >= C_AUTH && step <= C_ARP;
+            in += step == C_IN;
+            refused += step == C_REFUSED;
+        }
+        for (unsigned i = 0; s->crowd[r].bss && i < all; i++) {
+            int step = s->crowd[r].sta[i].step;
+
+            if (step == C_OUT) {
+                out++;
+                if (busy >= 8 || now < s->crowd[r].sta[i].next) {
+                    continue;
+                }
+                busy++;
+                crowd_go(s, r, i, C_AUTH, 0);
+            } else if (step == C_IN || step == C_REFUSED || now < s->crowd[r].sta[i].next) {
+                continue;
+            }
+            if (++s->crowd[r].sta[i].tries > 10) {
+                wlog(s, "BAD: crowd: radio %u station %u: no answer, step %d", r, i, step);
+                s->unknown++;
+                crowd_go(s, r, i, C_REFUSED, 0);
+                continue;
+            }
+            crowd_send(s, r, i);
+            s->crowd[r].sta[i].next = now + 2000;
+        }
+        if (s->crowd[r].bss && !busy && !out && !s->crowd[r].said) {
+            wlog(s, "crowd: radio %u: %u of %u in '%s', %u refused", r, in, all, s->bss[s->crowd[r].bss - 1].ssid, refused);
+            s->crowd[r].said = true;
+        }
+    }
+    timer_mod(s->crowd_timer, now + 20);
+}
+
+/* What the access point sends to one of them, under the number that it has: hd is the first word of the descriptor */
+static void crowd_hears(WaveState *s, int c, const uint8_t *f, unsigned len, uint32_t hd)
+{
+    const uint8_t *to = c == C_MTX ? f + 4 : f;
+    unsigned r = to[4] & 1, i = to[5], step;
+
+    if (len < 26 || i >= CROWD_MAX || memcmp(to, "\x02\xc1\x1e\x48", 4)) {
+        return;
+    }
+    step = s->crowd[r].sta[i].step;
+    if (c == C_TX && (hd & 0xff) != s->crowd[r].sta[i].sid) {
+        wlog(s, "BAD: crowd: radio %u station %u has the number %d, a frame for it left under %u", r, i, s->crowd[r].sta[i].sid, hd & 0xff);
+        s->unknown++;
+    } else if (c == C_TX && step == C_ARP && f[12] == 8 && f[13] == 6 && f[21] == 2 && !memcmp(f + 28, ap_ip, 4)) {
+        crowd_go(s, r, i, C_IN, 0);
+    } else if (c == C_MTX && f[0] == 0xb0 && step == C_AUTH) {
+        crowd_go(s, r, i, lduw_le_p(f + 28) ? C_REFUSED : C_ASSOC, 0);
+    } else if (c == C_MTX && f[0] == 0x10 && step == C_ASSOC) {
+        if (lduw_le_p(f + 26)) {
+            wlog(s, "crowd: radio %u station %u is refused, status %u", r, i, lduw_le_p(f + 26));
+            crowd_go(s, r, i, C_REFUSED, 0);
+        } else {
+            crowd_go(s, r, i, C_ARP, 500);
+        }
+    } else if (c == C_MTX && (f[0] == 0xc0 || f[0] == 0xa0) && step != C_REFUSED) {
+        wlog(s, "crowd: radio %u station %u is sent away, reason %u", r, i, lduw_le_p(f + 24));
+        s->crowd[r].said = false;
+        crowd_go(s, r, i, C_OUT, 7000);         /* 5 s: hostapd forgets it at that very moment */
+    }
+}
+
+/*
+ * The station numbers of the i29's firmware: 128 for each radio, the last one is never given. A number is asked for, then its station
+ * added; the station goes before its number.
+ */
+static void sid_req(WaveState *s, unsigned id, unsigned radio, uint8_t *p)
+{
+    unsigned sid = lduw_le_p(p), i, want;
+
+    if (id == UM_MAN_REQUEST_SID_REQ) {
+        for (i = 0; i < I29_SIDS - 1 && s->sid[radio][i] != SID_FREE; i++) {
+        }
+        p[8] = i == I29_SIDS - 1;               /* u8Status */
+        if (p[8]) {
+            return;
+        }
+        s->sid[radio][i] = SID_GIVEN;
+        stw_le_p(p + 6, i);
+        if (!memcmp(p, "\x02\xc1\x1e\x48", 4) && p[4] == radio && p[5] < CROWD_MAX) {
+            s->crowd[radio].sta[p[5]].sid = i;
+        }
+        return;
+    }
+    want = id == UM_MAN_STA_REMOVE_REQ ? SID_ADDED : SID_GIVEN;
+    if (sid >= I29_SIDS || s->sid[radio][sid] != want) {
+        wlog(s, "BAD: station number %u of radio %u: %s", sid, radio, id == UM_MAN_STA_ADD_REQ ? "added without having been asked for, or twice" :
+             id == UM_MAN_STA_REMOVE_REQ ? "removed without having been added" : "given back before its station, or twice");
+        s->unknown++;
+        return;
+    }
+    s->sid[radio][sid] = id == UM_MAN_STA_ADD_REQ ? SID_ADDED : id == UM_MAN_STA_REMOVE_REQ ? SID_GIVEN : SID_FREE;
+}
+
 static void host_tx(WaveState *s, int c)
 {
     uint8_t hd[20], data[2048];
@@ -1259,6 +1501,7 @@ static void host_tx(WaveState *s, int c)
          ldl_le_p(hd + 12), ldl_le_p(hd + 16), len);
     hexlog(s, "", data, MIN(len, 96));
     sta_hears(s, c, data, len);
+    crowd_hears(s, c, data, len, ldl_le_p(hd));
     /* sent: the descriptor goes back, owned by the host */
     if (c == C_MTX) {
         stl_le_p(hd, ldl_le_p(hd) | 1u << 30);      /* acknowledged by the station */
@@ -1428,6 +1671,7 @@ static void wave_realize(PCIDevice *pdev, Error **errp)
     s->boot = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_boot, s);
     s->work = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_work, s);
     s->sta = timer_new_ms(QEMU_CLOCK_VIRTUAL, sta_next, s);
+    s->crowd_timer = timer_new_ms(QEMU_CLOCK_VIRTUAL, crowd_step, s);
     s->interf = timer_new_ms(QEMU_CLOCK_VIRTUAL, interf_sample, s);
     s->radar = timer_new_ms(QEMU_CLOCK_VIRTUAL, radar, s);
     pci_config_set_interrupt_pin(pdev->config, 1);

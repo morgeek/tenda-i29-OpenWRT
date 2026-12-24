@@ -30,6 +30,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0020` | `dc_mcast_fair`, a switch of the Wi-Fi driver: 144 copies of group frames may wait for the Wi-Fi in place of 32, and those who had none are first the next time ([why](../../../docs/HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client)) |
 | `0021` | `losses` and `ethtool -S lan0` count what `lan0` sends ([why they said 0](../../../docs/HARDWARE_MAX_6.12.md#what-lan0-sends)). Two more counters. Reads only |
 | `0022` | `shortcut`: a frame from one cable to the other skips the network stack, once the bridge has shown the way ([how](../../../docs/HARDWARE_MAX_6.12.md#between-two-cables-past-the-network-stack)) |
+| `0023` | With more than 32 Wi-Fi clients on both bands together, `dc_mcast_fair` is always on: with 32 copies the last ones would have none. Below nothing changes. Goes with [`0048`](../wave600-gen6b/README.md) of the Wi-Fi driver |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014` and `0022` have
 [their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says

@@ -281,6 +281,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E73** | With the image that holds T168: a scan during a call, then a lower transmit power with devices connected, below. Nothing is cut | Nobody notices the scan. The signal at the phone falls and comes back with the power. No `APP_FATAL` | W14 |
 | **E74** | With the image that holds T167: 2.4 GHz with the protection of the data, then without the fast drop of the rates, both as Tenda's, below. 2.4 GHz is cut for ten seconds at each change | One of them makes the download clearly faster, or none does: then D13 has another cause | W3, D13 |
 | **E76** | With the image that holds T171: a phone that sleeps for ten minutes, then eight readings of the temperature at once, below. Nothing is cut | The phone stays connected, and the i29 knows that it is there. Eight temperatures, no error | W16, W17 |
+| **E77** | With the image that holds T170: nothing is worse with a driver that takes 64 devices for each band, below. Nothing is cut | Every device of the house is there. `lost=0` and `unknown=0` after a day | W8, A8 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -420,6 +421,18 @@ dmesg | grep -c 'free IPC'                                 # 0
 
 A phone that leaves the house without a word is still sent away, after five to ten minutes.
 
+**E77.** The house has too few devices to try the 33rd: this looks for harm, not for the gain.
+
+```sh
+iw phy | grep 'Maximum associated'                         # 64, once for each band
+uci show wireless | grep maxassoc                          # a limit saved in /pro/ stays: with 32, the 33rd device is refused as before. /pro/, Wi-Fi, now goes up to 64
+for d in $(iw dev | awk '/Interface/ {print $2}'); do echo "$d $(iw dev $d station dump | grep -c ^Station)"; done
+grep -h ^mgmt $(find /sys -name dc_diag)                   # at once, after an hour, after a day
+```
+
+The last line counts the frames by which devices look for the i29, join it and leave it. `waiting` comes back to a few. `most` is the most that waited at once: near 127, the busy air of the block fills all the places. `full` above 0: some were refused, their devices ask again.
+`lost` above 0: the chip did not give some back within ten seconds. `unknown` above 0: it gives them back in a way that the driver does not expect. The last two would be news: note them, with the hour.
+
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
 Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
@@ -468,7 +481,7 @@ Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it
 | `shortcut` 2 | Gives received buffers to an output, as `short_path` 3 | D14 |
 | `right_auto` | Needs E14 first, and does nothing with a guest network | S6 |
 | `flow_offloading_hw` | Never in this configuration | F5 of the status page |
-| More than 32 devices per band | The driver stops there | W8 |
+| More than 32 devices per band | The driver of image 14 stops there, and the house has 18 | W8, E77 |
 | More than two networks per radio, IoT network | One guest network with real devices comes first (E21) | W5 |
 | Channel "Auto (ACS)" | Would switch the band off | A survey of the channels |
 | Button and factory reset **on image 14** | A press that lasts 5 s removes the Wi-Fi files (C1) | A completed image |
@@ -482,6 +495,6 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 
 None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
 simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
-E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip; part 3 on the simulated chip with the whole image, once in peace and once with a radar made up after 40 s on channel 52. E74, E75 and E76: on that same system too; the simulated chip got the messages of E74, it has no speed to show, and its client slept for nearly three minutes with a limit of 30 s (E76), where its Wi-Fi chip always has 62 degrees. E67, and the last command of E69: on the
+E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip; part 3 on the simulated chip with the whole image, once in peace and once with a radar made up after 40 s on channel 52. E74, E75 and E76: on that same system too; the simulated chip got the messages of E74, it has no speed to show, and its client slept for nearly three minutes with a limit of 30 s (E76), where its Wi-Fi chip always has 62 degrees. E77: there too, with 65 clients on each band. E67, and the last command of E69: on the
 simulated chip with the whole image, with the driver of image 14 and with the new one. E68: the commands of step 8 and `net_bench.sh` in QEMU, on the files of the real driver; the move from the cable to the Wi-Fi through the real bridge.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

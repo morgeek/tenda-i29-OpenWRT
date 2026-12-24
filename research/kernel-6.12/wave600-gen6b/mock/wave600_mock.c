@@ -70,7 +70,7 @@ MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash o
 #define BAR_SIZE	0x400000
 #define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
-#define MOCK_SIDS	64
+#define MOCK_SIDS	128	/* for each radio. The last one belongs to the log of the firmware */
 #define MOCK_SLOTS	2	/* requests that the firmware holds at once: boot log of the i29, "CHI MAN: Req=... (2 elements" */
 
 static struct wave600_dev *mdev;
@@ -82,7 +82,8 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta;
+static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
@@ -121,6 +122,18 @@ static struct {
 	} sta[MOCK_SIDS];
 } fw[2];
 static u32 rx_ptr, mrx_ptr, rx_bd, mrx_bd, tx_ptr, mtx_ptr, tx_done, mtx_done;
+
+/*
+ * The management frames that the chip has read and not given back. The knob "hold": 1, it keeps those for a station that it knows, as
+ * for one that sleeps, while the others leave; 2, all of them; 3, it never counts any. Each comes back in the next free place of the
+ * ring, with its own number, and must still be what it was: the chip reads the buffer when it sends the frame. A ring whose places are
+ * all taken looks empty, here too.
+ */
+static struct {
+	struct wave600_host_dsc hd;
+	u32 sum;
+} held[WAVE600_DMA_MGMT_RING_SIZE];
+static u32 hold, held_n, mtx_out;
 
 /*
  * Every group key given since the module was loaded, with the first frame counter that is still free. A crash does not empty it:
@@ -671,7 +684,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		struct wave600_umi_request_sid *c = (void *)cfm;
 		int s = -1;
 
-		for (i = MOCK_SIDS - 1; i >= 0; i--) {
+		for (i = MOCK_SIDS - 2; i >= 0; i--) {
 			if (!fw[r].sta[i].used)
 				s = i;
 			else if (ether_addr_equal(fw[r].sta[i].mac, p))
@@ -682,6 +695,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			break;
 		}
 		fw[r].sta[s].used = true;
+		sids_out[r]++;
 		fw[r].sta[s].added = false;
 		fw[r].sta[s].active = false;
 		ether_addr_copy(fw[r].sta[s].mac, p);
@@ -699,7 +713,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("STA_ADD sid %u with a signal of %d dBm: the firmware starts at its fastest rate", sid, a->rssi);
 		if (a->vap_id != vap || sid >= MOCK_SIDS || !fw[r].sta[sid].used)
 			violation("STA_ADD sid %u for VAP %u through VAP %u", sid, a->vap_id, vap);
-		else {
+		else if (refuse_sta) {
+			refuse_sta--;
+			((struct wave600_umi_sta_add *)cfm)->status = 1;
+		} else {
 			fw[r].sta[sid].added = true;
 			fw[r].sta[sid].vap = vap;
 		}
@@ -739,7 +756,10 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			ml("STA_REMOVE %d.%u sid=%u\n", r, vap, sid);
 			fw[r].sta[sid].added = false;
 		} else {
+			if (fw[r].sta[sid].added)
+				violation("the number of station %d.%u taken back before the station", r, sid);
 			fw[r].sta[sid].used = false;
+			sids_out[r]--;
 		}
 		break;
 	}
@@ -977,6 +997,8 @@ void wave600_hw_put_cpus_to_reset(struct wave600_dev *wdev)
 	atomic_set(&ant_pending[1], 0);
 	stats_seq = 0;
 	rx_ptr = mrx_ptr = tx_ptr = mtx_ptr = tx_done = mtx_done = 0;
+	held_n = mtx_out = 0;
+	memset(sids_out, 0, sizeof(sids_out));
 	rings_old = true;
 	mutex_unlock(&mock_lock);
 }
@@ -1008,6 +1030,47 @@ static void ring_done(struct wave600_dma_ring *r, u32 n)
 	__raw_writel(n, r->out_status);
 }
 
+static u32 frame_sum(const struct wave600_host_dsc *hd)
+{
+	u32 info3 = le32_to_cpu(hd->info3);
+
+	return jhash(phys_to_virt(le32_to_cpu(hd->payload_addr) + FIELD_GET(W600_TX_OFFSET, info3)),
+		     FIELD_GET(W600_TX_LENGTH, info3), 0);
+}
+
+static void fw_mgmt_hold(struct wave600_dma_ring *r, const struct wave600_host_dsc *hd)
+{
+	if (hold == 3)
+		return;
+	if (held_n == r->size - 1) {
+		violation("more than %u management frames under way", held_n);
+		return;
+	}
+	held[held_n].hd = *hd;
+	held[held_n++].sum = frame_sum(hd);
+}
+
+static void fw_mgmt_back(struct wave600_dma_ring *r)
+{
+	u32 i, kept = 0;
+
+	for (i = 0; i < held_n; i++) {
+		struct wave600_host_dsc hd = held[i].hd;
+
+		if (hold == 2 || (hold && !(le32_to_cpu(hd.info0) & (W600_TX_MCF | W600_TX_UNKNOWN_SID)))) {
+			held[kept++] = held[i];
+			continue;
+		}
+		if (frame_sum(&hd) != held[i].sum)
+			violation("a management frame was replaced by another while the chip still held it");
+		hd.info3 |= cpu_to_le32(W600_TX_OWN);
+		r->descs[mtx_out] = hd;
+		mtx_out = (mtx_out + 1) % r->size;
+		mtx_done++;
+	}
+	held_n = kept;
+}
+
 /*
  * Read what the driver transmitted and check it, in order with the requests. The
  * descriptors go back to the driver in log_show().
@@ -1031,8 +1094,12 @@ static void fw_collect_ring(struct wave600_dma_ring *r, u32 *ptr, u32 *done, con
 			violation("frame for VAP %d.%u, which does not exist", radio, vap);
 		if (known && (sid >= MOCK_SIDS || !fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
 			violation("frame for station %u through VAP %d.%u", sid, radio, vap);
-		hd->info3 = cpu_to_le32(info3 | W600_TX_OWN);
 		*ptr = (*ptr + 1) % r->size;
+		if (r == &mdev->dma.mgmt_tx) {
+			fw_mgmt_hold(r, hd);
+			continue;
+		}
+		hd->info3 = cpu_to_le32(info3 | W600_TX_OWN);
 		++*done;
 	}
 }
@@ -1043,6 +1110,8 @@ static void fw_collect(void)
 		return;
 	fw_collect_ring(&mdev->dma.tx, &tx_ptr, &tx_done, "TX");
 	fw_collect_ring(&mdev->dma.mgmt_tx, &mtx_ptr, &mtx_done, "MTX");
+	if (mdev->dma.mgmt_tx.descs)
+		fw_mgmt_back(&mdev->dma.mgmt_tx);
 }
 
 static void fw_poll(void)
@@ -1644,6 +1713,14 @@ static int __init mock_init(void)
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
 	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
 	debugfs_create_u32("refuse_reports", 0600, mdir, &refuse_reports);
+	debugfs_create_u32("refuse_sta", 0600, mdir, &refuse_sta);
+	debugfs_create_u32("sids0", 0400, mdir, &sids_out[0]);
+	debugfs_create_u32("sids1", 0400, mdir, &sids_out[1]);
+	debugfs_create_u32("hold", 0600, mdir, &hold);
+	debugfs_create_u32("mgmt_waiting", 0400, mdir, &mdev->dma.mgmt_tx_waiting);
+	debugfs_create_u32("mgmt_full", 0400, mdir, &mdev->dma.mgmt_tx_full);
+	debugfs_create_u32("mgmt_lost", 0400, mdir, &mdev->dma.mgmt_tx_lost);
+	debugfs_create_u32("mgmt_unknown", 0400, mdir, &mdev->dma.mgmt_tx_unknown);
 	if (gen6b) {
 		debugfs_create_file("fw_stats", 0400, mdir, wave600_gen6b_stats_show, &fw_stats_fops);
 		debugfs_create_file("fw_drops", 0400, mdir, wave600_gen6b_drops_show, &fw_stats_fops);

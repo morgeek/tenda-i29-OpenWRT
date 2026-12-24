@@ -214,7 +214,7 @@ protection is taken away. It did not see a protection that is only too weak: for
 | Output shapers (TMU) | Unused | Hardware rate limits are possible, only useful after T71 | read |
 | CPU, 4 threads | All given to Linux | Nothing more to gain: 800 MHz is Tenda's maximum | measured |
 
-Wi-Fi (beamforming, 160 MHz, more than 32 clients) belongs to T84 and the Wi-Fi tasks and is not covered here.
+Wi-Fi (beamforming, 160 MHz, [more than 32 clients](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients)) belongs to the Wi-Fi tasks and is not covered here.
 
 ## Output queues: 32 buffers
 
@@ -272,6 +272,7 @@ T147, audit A9. Read in the code and simulated, never counted on the i29.
   ones for every frame. No counter of Linux says so. One broadcast makes as many copies as there are clients on **both** bands.
 - **The cure, off by default** (patch [`0020`](../research/kernel-6.12/datapath/README.md)): `dc_mcast_fair` gives these copies a colour that lets 144 wait, enough for one frame to 64 clients on each band. The data keeps its
   32. If the queue is full all the same, the driver counts the clients that get nothing (`tx_dropped` of the network) and the next frame starts with them.
+- **Above 32 clients it is always on** (patch `0023`, T170, with the image that takes 64 of them for each band): 32 copies cannot serve them all.
 - **Its price:** while more than 32 copies wait, the queue takes no data. That is short if the chip empties it fast, which only the i29 can say.
 
 **1. Is anything lost today?** On image 13 or 14, with the household on the Wi-Fi and the script [of the next section](#where-a-frame-can-be-lost) in `/tmp`. The i29 looks for 40 addresses at once, three times: 120 broadcasts

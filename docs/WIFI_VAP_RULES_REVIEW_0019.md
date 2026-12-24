@@ -55,7 +55,7 @@ Older than `0019`: a VAP added by a scan and removed before its AP started also 
 | VAP numbers 23 and 7 | Same as stock (`dmesg_60s.txt`, lines 669 to 671) |
 | One SSID removed among several, guest network | Good: the hidden VAP stays |
 | Recovery | The hidden VAP is added again before the first SSID; see change 2. `0018` applies on top of `0019` (checked) |
-| 32 stations per radio | Unchanged: the hidden VAP takes no station ID |
+| 32 stations per radio (64 since `0048`) | Unchanged: the hidden VAP takes no station ID |
 | Visible or joinable | No beacon, no name, no hostapd interface, so no station ID can be requested for it. The chip may still acknowledge frames sent to its address (assumed) |
 | `0010`, `0012`, `0013`, `0014` | No conflict: they only walk the real interfaces |
 | `/pro/` and MQTT | Nothing new to list. An 8th SSID on a band can be created but not started |
