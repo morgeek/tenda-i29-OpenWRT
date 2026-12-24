@@ -47,7 +47,7 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| N1 | P0 | **The image on the i29:** trial 14, `eaf5e5e` (PR 116), since 2026-12-24, 07:49. First hour clean, wired 400 Mb/s both ways ([hardware log §40](HW_FINDINGS_2026-12-20.md)). The way back is image 13, whose network stopped on its first evening, after 11 h 24 at `short_path` 3 (D14, S4). Left: 24 h at level 0, a whole night among them. `main` holds image 12, `6cdeea5`, and takes this one only once D14 is explained | i29 | Maintainer, router |
+| N1 | P0 | **The image on the i29:** trial 14, `eaf5e5e` (PR 116), since 2026-12-24, 07:49. First hour clean, wired 400 Mb/s both ways, one Wi-Fi firmware crash after 6 h 44 (D15) ([hardware log §40](HW_FINDINGS_2026-12-20.md)). The way back is image 13, whose network stopped on its first evening, after 11 h 24 at `short_path` 3 (D14, S4). Left: 24 h at level 0, a whole night among them. `main` holds image 12, `6cdeea5`, and takes this one only once D14 is explained | i29 | Maintainer, router |
 | N1b | P0 | **First night without assert: done**, interferer detection on, image `6cdeea5` (D2): 12 h 44 in all, no kernel warning ([hardware log §32, §33.1](HW_FINDINGS_2026-12-20.md)). Image 13 ran 13 h 49 without an assert either; its network had stopped after 13 h 25 (D14). Left: 24 h with image 14 at `short_path` 0, under way until 2026-12-25, 07:50, then the long run, 24 h per band and both at once, three times on one image (R5 in [STABILITY_STATUS](STABILITY_STATUS.md)) | i29, 2026-12-23 | Router (wait) |
 | N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` is on the i29 and on `main`; the 16 other packages (T103) are in `dev` since 2026-12-23. They are on the i29 since image 13. Left: `main`, once D14 is explained | i29 for `uhttpd`; the others started on the i29, built and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Maintainer (`main`) |
 | N3 | P0 | **Everything that waited is now together in `dev`** (T124, 2026-12-23): T83, T87 with T112 (`0018`, `0026`), T101 (holds T71 and T95-T100, every switch off by default), T103, T104 (`0023`, `0024`), T105, T107, T109 (`0025`), T110, T111, T113, T114, T115, T122, T123 (`0027`), T69 (`/pro/`), T116. All of it is on the i29 since image 13 (2026-12-23), with the switches of T101 off. Left: the lines below one by one. `main` takes it once D14 is explained | i29: first checks (§33) | Agents, router |
@@ -79,6 +79,7 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 | W10 | P1 | WPA2/WPA3: counts of association, PMF, rekey and reconnection on the installed image (R6) | i29, not counted | Router |
 | W11 | P2 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS (T61) | CI | Agents, router |
 | W12 | P2 | Decide: is client/bridge mode out of scope? | — | Maintainer |
+| W13 | P0 | **D15**, a Wi-Fi firmware assert never seen before (170 / 18 / 4), once on image 14, as a device changed band ([hardware log §42](HW_FINDINGS_2026-12-20.md)): T165. Read what it checks, then correct or reproduce it | i29, once | Hardware agent |
 
 ### 2.3 Wired speed and hardware acceleration
 
@@ -144,7 +145,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 |---|---|---|---|---|
 | G1 | P1 | FIRST_FLASH 6 (three cold starts, one hour), and 13. 12 (an hour below 100 °C) was seen on 2026-12-23: 68 to 71 °C over 10 h 45 | 11 of 13 held | Router |
 | G2 | P1 | **30 cold boots** on one build (R1): count a power cut on the PoE each time | None | Maintainer, or a remote PoE port |
-| G3 | P1 | **24 h runs**: 2.4 GHz, 5 GHz, both (R5) | 12 h 44 on `6cdeea5`; image 13: ended by D14 after 13 h 25; image 14: under way since 2026-12-24, 07:49 | Router |
+| G3 | P1 | **24 h runs**: 2.4 GHz, 5 GHz, both (R5) | 12 h 44 on `6cdeea5`; image 13: ended by D14 after 13 h 25; image 14: one Wi-Fi crash after 6 h 44 (D15) | Router |
 | G4 | P1 | 15 clients on 5 GHz (R7); 100 recoveries (R8); 12 h of `iperf3` (R11); what R12 asks | None | Router |
 | G5 | P1 | Reproducible build of the whole image (R14) | None | Agents |
 | G6 | P1 | Reset button at power-on: rescue system (R3) | None on 6.12 | Maintainer, serial console |
