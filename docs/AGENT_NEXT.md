@@ -17,7 +17,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. **The i29 runs image 14 (`trial-14-2026-12-24`, `eaf5e5e`) since 2026-12-24, 07:49** (`HW_FINDINGS` §40). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
 
-**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160, pull request 116). Do not push these branches again.
+**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160, pull request 116). Do not push these branches again. T153 and T147 (group frames) are delivered, in one pull request of the lead (T161); T147's first reading on the i29 is for the router session.
 
 ## First: the i29 stopped answering on the network (night of 2026-12-23)
 
@@ -34,8 +34,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| 1 | `agent/T147-group-frames` | **Group frames that do not lose the last clients** (audit [A9](AUDIT_RESULT_2026-12.md)): room in queue 36, and each copy starts where the last one stopped. Needed before more than 32 clients (W8). Off by default if it changes what image 13 does | The simulator loses frames of the same clients without the change, and not with it |
-| 2 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7), patch `0016`: the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
+| 1 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7), patch `0016`: the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 

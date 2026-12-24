@@ -71,7 +71,7 @@ Example at 600 MHz: 100 Mbit/s gives 768, thus `0xA0000300` in TBSTR1 and TBSTR2
 | Two arrays of the recovery off the stack (`wave600_recovery.c:157`) | 896 bytes of stack. Done by `0026` (T112) |
 | Look for room before asking the firmware for a number; test the status of `STA_ADD` at byte 3 (`wave600_sta.c:425`) | Today client 33 is added, then removed. The status is always good on the i29 (audit A8), but Intel's driver tests it |
 | Refuse a management frame when its ring is full (`wave600_dma.c:919`, `:989`) | 128 places for both bands, never checked |
-| **Group frames: start again at the next client, and limit the copies, not the frames** (`wave600_dma.c:1204`) | The output queue holds 32. Beyond, always the same clients lose (audit A9) |
+| **Group frames: start again at the next client, and limit the copies, not the frames** (`wave600_dma.c:1204`) | The output queue holds 32. Beyond, always the same clients lose (audit A9). Written by T147, off by default: `dc_mcast_fair` and `dc_mcast_copies` |
 | Announce the limit to `hostapd` (`max_ap_assoc_sta`) | It then refuses client 65 by itself |
 
 **The simulator should show:** the full number of clients with different numbers; the next one refused without a message; a refused `STA_ADD` that gives its number back; as many numbers asked as given back after many cycles; every group frame

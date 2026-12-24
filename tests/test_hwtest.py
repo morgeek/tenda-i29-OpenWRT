@@ -109,6 +109,10 @@ def fl_root(name, second, losses=True):
     files = {"proc/net/softnet_stat": "".join("%08x %08x 00000000" % (9000, 30 * x if c == 2 else 5) + " 00000000" * 8 +
                                               " %08x %08x 00000000 00000000\n" % (700 if c == 2 and not x else 0, c) for c in range(4)),
              d + "/short_path": "level=3 lent=%d loans=%d refused=%d resent=%d\n" % (0 if x else 1024, 10 + 800 * x, 4 + 60 * x, 9 + 790 * x),
+             "proc/sys/net/core/netdev_max_backlog": "1500\n",
+             # cpu2 is idle for 3 of the 100 ticks, cpu3 has none
+             "proc/stat": "cpu  0 0 0 0\n" + "".join("cpu%d %d 0 0 %d 0 0 %d 0 0 0\n" % (c, 7, 500 + (0 if c == 3 else (3 if c == 2 else 80) * x),
+                                                                                       90 + (0 if c == 3 else (97 if c == 2 else 20) * x)) for c in range(4)),
              d + "/rx_spread": "cpus=0\n",
              # The counter of the queue to the Wi-Fi goes over 32 bits
              d + "/queues": "queue=36 to=ep8 limit=32 waiting=0 in=%d out=%d dropped=%d,0,0,0 port_dropped=0,0,0,0\n" %
@@ -162,7 +166,7 @@ def fl_checks():
     fl_root("before", False)
     fl_root("after", True)
     r = run("before", "after")
-    want = ["== a test, 2 s ==", "  cpu2 did not follow (its backlog holds 1000 frames): refused 30", "  Linux, lan0: rx_dropped 23",
+    want = ["== a test, 2 s ==", "  cpu2 did not follow (1500 frames may wait for it): refused 30", "  Linux, lan0: rx_dropped 23",
             "  Linux, phy1-ap0: rx_dropped 821", "  queueing discipline of phy1-ap0: dropped 11", "  output queue36 to the Wi-Fi: dropped 10",
             "  another output queue: dropped 3", "  packet driver: rx_no_memory 2",
             "  packet driver: no buffer to send, 3 times (tried again for a cable, lost for the Wi-Fi)", "  switch, inside, gswipl_p0: tx_drop 4",
@@ -177,6 +181,7 @@ def fl_checks():
     listed = r.stdout.split("Lost, place by place:")[1].split("Frames, from")[0].strip().split("\n")
     check(len(listed) == 10, "frame_losses: and nothing else is called a loss (%d lines)" % len(listed))
     check("cpu2 700" in r.stdout and "lent 1024" in r.stdout, "frame_losses: what waited at most")
+    check("Busiest second of each CPU: cpu0 20 %, cpu1 20 %, cpu2 97 %\n" in r.stdout, "frame_losses: the busiest second")
     r = run("before", "before")
     check("Lost, place by place:\n  nothing\n" in r.stdout, "frame_losses: nothing lost, and it says so")
     fl_root("old", False, losses=False)

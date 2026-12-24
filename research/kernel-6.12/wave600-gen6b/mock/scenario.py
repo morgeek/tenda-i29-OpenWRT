@@ -445,6 +445,61 @@ if DC == "1":
     lines = send("wlan0-iot", *ARP, src=VISITOR)
     check(len(lines) == 1 and f" sid{where[LAMP][1]} " in lines[0], "a client's own broadcast does not come back to it", lines)
 
+if DC == "1":
+    print("=== group frames when the queue to the chip is nearly full (T147)")
+    crowd = [f"02:aa:00:00:01:{n:02x}" for n in range(10)]
+    for sta in crowd:
+        where[sta] = sid_of(associate(2, IOT, sta, "IoT", False), sta)
+    iot = {LAMP, VISITOR, *crowd}
+    owner = {f"sid{where[sta][1]}": sta for sta in iot}
+    check(len(owner) == 12 and {where[sta][0] for sta in iot} == {2}, "twelve clients on IoT", where)
+
+    def told(waiting, **frame):
+        """One group frame, while so many frames of others wait. Returns the clients that receive it, under their own address."""
+        cmd(f"queue {waiting}")
+        lines = [line.split() for line in send("wlan0-iot", *ARP, **frame)]
+        return {owner[sid] for _, _, sid, _, data in lines if bytes.fromhex(data[:12]) == mac(owner[sid])}
+
+    def not_sent():
+        return int(open("/sys/class/net/wlan0-iot/statistics/tx_dropped").read())
+
+    before = not_sent()
+    lost = [iot - told(24) for _ in range(4)]
+    check(len(lost[0]) == 4 and lost == lost[:1] * 4 and not_sent() == before,
+          "dc_mcast_fair=0: the same four clients lose every frame, and no counter says so", (lost, not_sent() - before))
+    set_param("dc_mcast_fair", 1)
+    lost = [iot - told(24) for _ in range(4)]
+    check(not any(lost) and not_sent() == before, "dc_mcast_fair=1: each of them has every frame", (lost, not_sent() - before))
+    check(iot - told(24, src=VISITOR) == {VISITOR}, "a client's own frame does not come back to it")
+    lost = [iot - told(136) for _ in range(6)]
+    check([sum(sta in one for one in lost) for sta in iot] == [2] * 12 and not any(a & b for a, b in zip(lost, lost[1:])),
+          "room for eight copies only: every client has four frames of six, and never misses two in a row", lost)
+    check(not_sent() == before + 24, "and every copy that finds no room is counted", not_sent() - before)
+    check(told(144) == set() and told(-1) == iot, "no room at all, then a queue that moves again")
+    set_param("dc_mcast_fair", 0)
+
+    def ways(times):
+        """How many copies, and how many frames by the group path."""
+        lines = send("wlan0-iot", *ARP, times=times)
+        return count(lines, r" sid\d+ "), count(lines, r" mc\d+ ")
+
+    set_param("dc_mcast_copies", 24)
+    time.sleep(1.2)  # a new second for the limit
+    got = ways(6)
+    check(got == (24, 4), "dc_mcast_copies=24: ARP is copied twice to twelve clients, then takes the group path", got)
+    check("flooding the network" in sh("dmesg")[1], "the log says so")
+    time.sleep(1.2)
+    got = ways(1)
+    check(got == (12, 0), "copied again a second later", got)
+    set_param("dc_mcast_copies", 0)
+    got = ways(6)
+    check(got == (72, 0), "dc_mcast_copies=0: no limit for ARP", got)
+    for sta in crowd:
+        cmd("rxm 0 2 " + mgmt(0xC0, IOT, sta, struct.pack("<H", 3)).hex())
+        del where[sta]
+    gone = until(lambda seen: count(seen, r"^STA_REMOVE 0\.2 ") >= len(crowd))
+    check(count(gone, r"^STA_REMOVE 0\.2 ") == len(crowd), "the ten others leave", "\n".join(gone))
+
 print("=== statistics of the firmware")
 
 

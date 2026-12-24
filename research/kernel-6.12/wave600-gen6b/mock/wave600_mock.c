@@ -860,7 +860,7 @@ void grx500_dcdp_unregister_radio(struct grx500_dcdp_port *port) { }
  * in bit 13, VAP in 12:8, group index in 5:0 or station ID in 7:0. A group frame without the flag is unicast to a
  * station for the firmware (0xff: none, so dropped: the broadcast blackout of the i29, patch 0010).
  */
-int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif, struct sk_buff *skb)
+static void dc_to_firmware(struct grx500_dcdp_port *port, u16 subif, const struct sk_buff *skb)
 {
 	int radio = port->ep_id & 1;
 	bool mcf = subif & BIT(13);
@@ -874,7 +874,44 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif, struct sk_buff *s
 		violation("unicast frame %pM sent with the group flag (DW0 %#06x)", skb->data, subif);
 	else if (!mcf && (!fw[radio].sta[sid].added || fw[radio].sta[sid].vap != vap))
 		violation("frame for station %u through VAP %d.%u", sid, radio, vap);
+}
+
+/*
+ * The queue of the switch towards the chip, one for both bands. As read in the vendor's source, it takes a frame when less
+ * than 32 wait, and a green one, which only grx500_dcdp_xmit_copy() sends, when less than 144 do. The switch says nothing of
+ * what it drops. The command "queue <n>" lets n frames of others wait there, and the chip takes none until the next command.
+ * -1: it is never full.
+ */
+static int dc_waiting = -1;
+
+static bool dc_queue(int room)
+{
+	if (dc_waiting < 0)
+		return true;
+	return dc_waiting < room && ++dc_waiting;
+}
+
+int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif, struct sk_buff *skb)
+{
+	if (dc_queue(32))
+		dc_to_firmware(port, subif, skb);
 	dev_consume_skb_any(skb);
+	return 0;
+}
+
+/* Where 144 stands in the real one, and what it does at that point: ../../datapath/test */
+int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif, const struct sk_buff *skb, const u8 *dest)
+{
+	struct sk_buff *copy;
+
+	if (!dc_queue(144))
+		return -ENOSPC;
+	copy = skb_copy(skb, GFP_ATOMIC);
+	if (!copy)
+		return -EBUSY;
+	memcpy(copy->data, dest, ETH_ALEN);
+	dc_to_firmware(port, subif, copy);
+	dev_consume_skb_any(copy);
 	return 0;
 }
 
@@ -981,7 +1018,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	s = strim(b);
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
-	if (i > 1 && strcmp(tok[0], "signal")) {
+	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -994,6 +1031,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	}
 	if (!strcmp(tok[0], "signal") && i == 2)
 		ret = kstrtoint(tok[1], 0, &rx_signal) ?: n;
+	else if (!strcmp(tok[0], "queue") && i == 2)
+		ret = kstrtoint(tok[1], 0, &dc_waiting) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
