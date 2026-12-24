@@ -263,6 +263,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E67** | With the image that holds T165: what the beacons announce, then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E68** | With the image that holds T152: the shortcut between two cables, below. Nothing is cut | The speed rises, or the load of the CPUs falls by half. A device that goes from the cable to the Wi-Fi keeps its network | S14 |
 | **E69** | With the image that holds T166: a phone far from the i29 sends and receives, **before** the installation and after, below. Nothing is cut | It sends at least as fast as before | W15 |
+| **E73** | With the image that holds T168: a scan during a call, then a lower transmit power with devices connected, below. Nothing is cut | Nobody notices the scan. The signal at the phone falls and comes back with the power. No `APP_FATAL` | W14 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -343,6 +344,21 @@ It must say, for 2.4 GHz and then for 5 GHz (typed on the whole simulated system
 ```
 
 `RX STBC 1-stream`, or no line `PPE`: the image does not hold T166.
+
+**E73.** A phone in a call over the Wi-Fi of the band, two metres from the i29. One band, then the other:
+
+```sh
+dmesg | grep -c APP_FATAL                                  # note the number
+time iw dev phy1-ap0 scan ap-force | grep -c '^BSS'        # 1. about 10 s on phy1-ap0, 4 s on phy0-ap0
+iw phy phy1 set txpower fixed 800                          # 2. 8 dBm, at once
+dmesg | grep 'TPC configured' | tail -n 1                  # 64 or less after OFDM: 1/8 dBm
+sleep 30; iw phy phy1 set txpower auto                     # back to the usual power
+dmesg | grep 'TPC configured' | tail -n 1
+dmesg | grep -c APP_FATAL                                  # the same number as before
+```
+
+1: the call goes on; before T168 it had a hole of four seconds on 5 GHz. 2: the signal that the phone shows (a "Wi-Fi analyzer") falls by 10 dB or more, then comes back; nobody loses the network. If the signal does not move although `dmesg` shows the new
+limits, the firmware does not take them there: tell us, nothing is broken.
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.

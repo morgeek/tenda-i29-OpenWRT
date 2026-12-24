@@ -39,6 +39,9 @@ assert of the real one, 170/18/4. The scenario starts one `hostapd` for both ban
 **What is announced (`0037`, `0038`):** the fake firmware holds the abilities (HT, VHT and HE) that Intel's driver announces for this chip. One bit more, in what the driver tells cfg80211 or in a beacon, is a violation. The line `CAPS` of the log shows those of
 each beacon when they change, and the scenario works out, as a client does, how much padding it has to put behind each Wi-Fi 6 frame: 16 µs, whatever its streams, width and modulation.
 
+**A scan and a new power (`0039`, `0040`):** a radio whose networks are on the air and that goes from one channel of a scan to the next without a stay with them is a violation. The line `AWAY` says how long it had stayed when it leaves. A beacon that arrives during a
+stay must end up on the channel of the networks, and the log of the kernel must be as long after the scan as before. A new transmit power, with a client connected, must give one message on the same channel with the new limits, and none if nothing changes.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake

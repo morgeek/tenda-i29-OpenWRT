@@ -98,6 +98,7 @@ static struct {
 	bool open;		/* the last message was a scan: no VAP may come or go */
 	bool radar;		/* listens for radars, and has reported none since the last message */
 	u8 primary, on_air;	/* primary channel: of the radio, of the beacons */
+	unsigned long since;	/* the last message */
 	u8 region;		/* the firmware starts with the radar patterns of region 0, FCC */
 	bool limits;		/* since the last message: power limits given, and channel of the points of each antenna and width */
 	u8 points[4][4];
@@ -346,6 +347,11 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 			  fw[r].limits, fw[r].points[r][0]);
 	if (gen6b && type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r) && !p[9])
 		violation("radio %d leaves its APs for a scan without saying so (bg_scan)", r);
+	if (type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r)) {
+		if (fw[r].open)
+			violation("radio %d goes from channel %u to channel %u without a stay with its APs", r, fw[r].primary, primary);
+		ml("AWAY %d after %u ms\n", r, jiffies_to_msecs(jiffies - fw[r].since));
+	}
 	/* The firmware knows "Europe or not" only */
 	if (gen6b && (fw[r].region == 1) != (p[34] >> 4 == 3))
 		violation("radio %d looks for the radars of region %u, its SET_CHAN has code %02x", r, fw[r].region, p[34]);
@@ -356,6 +362,7 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 	fw[r].chan = low;
 	fw[r].primary = primary;
 	fw[r].open = type == W600_SWITCH_TYPE_SCAN;
+	fw[r].since = jiffies;
 	fw[r].radar = p[11];
 	if (type == W600_SWITCH_TYPE_CSA)
 		fw[r].on_air = primary;
@@ -567,6 +574,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		if (!gen6b && fw_beaconing(r))
 			violation("SET_TPC_CONFIG on beaconing radio %d (said to crash the LM core of the AX50)", r);
 		fw[r].limits = true;
+		break;
+	case WAVE600_UM_MAN_SET_POWER_LIMIT_REQ:
+		ml("POWER_OFFSET %d %u\n", r, p[1]);
 		break;
 	case WAVE600_UM_MAN_SET_TPC_ANT_PARAMS_REQ:
 		for (i = 0; i < 8; i++) {	/* made by mock_cal(): channel, width, used */
