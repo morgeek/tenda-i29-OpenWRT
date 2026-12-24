@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 05:10 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 07:30 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -17,7 +17,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. The i29 stays on image 13 ([review](REVIEW_TRIAL_13.md), first checks in `HW_FINDINGS` §33). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
 
-**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160). Do not push these branches again.
+**Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160, pull request 116). Do not push these branches again.
 
 ## First: the i29 stopped answering on the network (night of 2026-12-23)
 
@@ -45,7 +45,7 @@ Measurements: [hardware log §34](HW_FINDINGS_2026-12-20.md#34-the-switches-of-t
 |---|---|---|---|---|
 | S-a | none | `short_path` 3 on by default (S4) | T151 is merged | **Waits for the i29:** step 6 of the network stop page |
 | S-b | `agent/T152-forwarding-cost` | **The CPU that forwards is full** (98 %) at level 3: the next limit of the cables | One connection from LAN0: 57, 3, 98, 6 % | Where its time goes, function by function, then a change measured in the simulator, off by default |
-| S-c | `agent/T153-wifi-path` | **Fast Wi-Fi upload with `short_path` 3:** why `refused` rises, and what it costs | Phone at 2 m on 5 GHz ([§37](HW_FINDINGS_2026-12-20.md#37-the-phone-at-2-m-on-5-ghz-short_path-3-helps-the-wi-fi-image-5c81b79-2026-12-23-2135-to-2140-local)): sending 419 and 358 Mb/s with level 3, 341 and 357 without. The loss seen at 5 m (§36) does not come back. But `refused` rose by 2,590 in the two uploads, and 821 frames were `rx_dropped` on `phy1-ap0` in one of them | From the code: when a loan is refused, what happens to the frame, and which path counts it as `rx_dropped`. Repeated in the simulator; a fix if frames are lost |
+| S-c | `agent/T153-wifi-path` | Fast Wi-Fi upload with `short_path` 3: what `refused` and `rx_dropped` cost | **Delivered.** `refused` loses nothing; `rx_dropped` is the CPU that forwards, too slow at level 3 only | The trial of a longer queue waits for D14. The real cure is S-b |
 | S-d | `agent/T154-local-download` | **Slow download from the cable to 5 GHz:** 154 Mb/s with level 3, 122 without, against 326 from the Internet to the same phone | CPU0 at 15 %, nothing missing in the queues: the CPU is not the limit (§37) | The causes in order, from the code and [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md), each with the reading on the i29 that proves or excludes it |
 
 The slow 2.4 GHz download (D13, W3) stays open: its next step is a reading on the i29, with the statistics of `0029`, once an image has them.
