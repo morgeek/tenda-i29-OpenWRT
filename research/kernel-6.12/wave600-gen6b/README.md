@@ -1,7 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0030`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0031`)
 
 **State (2026-12-24):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs on the bench i29 since 2026-12-20, on both
-bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it.
+bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` is only in `dev`.
 2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash since `0019`
 with `0020`: 12 h 44, then 13 h 49 ([HW_FINDINGS §20-38](../../../docs/HW_FINDINGS_2026-12-20.md)).
 Open defects and release criteria: [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md) (D1-D14, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/WIFI_6.12_PARITY.md`](../../../docs/WIFI_6.12_PARITY.md).
@@ -36,6 +36,7 @@ where the board has answered them.
 | `0028` | The counter of the group frames never starts again with the same key: renewal of the key by hostapd, recovery of the firmware, interface that comes back up. The driver gave every group key with the same first number. Each start now has its own, in the bytes that the firmware keeps, and a key given before its VAP exists is sent once the VAP is there | Counter read in the firmware 6.1.1.72. Fake firmware: fails without, passes with it, in the four modes. In image 13, on the i29 since 2026-12-23; the counter was not read there |
 | `0029` | Statistics of the firmware (was the draft `0021`). `fw_stats` gives one line per radio (channel, load, noise, channel use) and one per client (real rate, signal, retries, losses, frames per aggregate). With `stats_period=N`, `iw station dump` also has the transmit rate, the retries and the failures. **Nothing is asked by default**, only when `fw_stats` is read. Fixed size, one request at a time, a network on the air, and none after one without an answer | Message, sizes and rules read in the firmware 6.1.1.72; offsets from Intel's GPL source. Fake firmware: passes in the four modes, and fails when one of the rules is taken out; compiled for the i29. **Not on the board** |
 | `0030` | A load of the driver that fails stops the recovery and the telemetry too, before the memory is freed. Until now only the removal of a loaded driver did. Files of the statistics removed as well | Fake firmware, with the lines of `wave600_pci.c` itself: without the patch the test kernel stops, on a timer that is still running in freed memory. **Not on the board** |
+| `0031` | `dc_mcast_copies`: the most copies of group frames per second and network, ARP and discovery included, against a device that floods the network. Beyond, they take the group path. **0 by default: no limit** (audit A23) | Fake firmware. **Not on the board** |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 

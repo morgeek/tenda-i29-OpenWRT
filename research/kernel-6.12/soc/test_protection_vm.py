@@ -101,8 +101,9 @@ CASES = {
     "spikes": ("i=0; while [ $i -lt 14 ]; do sensor %s; usleep 300000; sensor %s; usleep 800000; i=$((i+1)); done; echo CALM\n"
                "sensor 0; sleep 12; echo BLIND $(cat /sys/class/thermal/thermal_zone0/temp 2>&1); sensor %s; sleep 100" % (raw(127), raw(90), raw(127)), REBOOT, 75,
                r"CALM[\s\S]*BLIND[\s\S]*processor at 12\d C, restart[\s\S]*ORDERLY", r"processor at [\s\S]*CALM|disabling", True),
-    # a peak that the next reading does not confirm, then real heat before the temperature was seen low again
-    "peak": ("(grep -m1 'not confirmed' /proc/kmsg; : > /tmp/seen) &\nwhile [ ! -e /tmp/seen ]; do sensor %s; usleep 300000; sensor %s; usleep 300000; done\n"
+    # a peak that the next reading does not confirm, then real heat before the temperature was seen low again.
+    # Hot 0.3 s and cool 0.8 s, as above: with 0.3 s of each, a slow machine could show three peaks to three readings in a row
+    "peak": ("(grep -m1 'not confirmed' /proc/kmsg; : > /tmp/seen) &\nwhile [ ! -e /tmp/seen ]; do sensor %s; usleep 300000; sensor %s; usleep 800000; done\n"
              "sensor %s; echo PEAK; sleep 100" % (raw(127), raw(90), raw(127)), REBOOT, 45, r"PEAK[\s\S]*processor at 12\d C, restart[\s\S]*ORDERLY",
              r"processor at [\s\S]*PEAK", True),
 }

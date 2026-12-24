@@ -23,6 +23,8 @@ int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data) { return -EOP
 EXPORT_SYMBOL_GPL(grx500_dcdp_setup_tc);
 int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id, struct sk_buff *skb) { return -ENODEV; }
 EXPORT_SYMBOL_GPL(grx500_dcdp_xmit);
+int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif_id, const struct sk_buff *skb, const u8 *dest) { return -ENODEV; }
+EXPORT_SYMBOL_GPL(grx500_dcdp_xmit_copy);
 
 /* nor sensors in this kernel */
 struct device *devm_hwmon_device_register_with_info(struct device *dev, const char *name, void *data, const void *chip, const void *groups);

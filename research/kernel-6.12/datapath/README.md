@@ -19,7 +19,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0009` | `short_path` 2: frames that only pass are not copied on reception. From then on, each CPU gives buffers back through its own port |
 | `0010` | `short_path` 3: they leave in the buffer they came in, without any copy |
 | `0011` | `short_path` 2 and 3 towards the Wi-Fi as well |
-| `0012` | The Wi-Fi driver takes frames in pieces. **Seven lines in `wave600_dma.c` and `wave600_vif.c`**: whoever changes these files, move them along |
+| `0012` | The Wi-Fi driver takes frames in pieces. **Seven lines in `wave600_dma.c` and `wave600_vif.c`**: whoever changes these files, move them along. The same for `0020` |
 | `0013` | One function per received frame, counters for several CPUs. Changes nothing by itself |
 | `0014` | `rx_spread`: received frames shared between CPUs, connection by connection |
 | `0015` | `losses`: what the driver and each port of both switches have lost. Eight more counters in `ethtool -S`. Reads only |
@@ -27,6 +27,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0017` | `switches`: what waits in the two switches, and why ([the stop of 2026-12-23](../../../docs/NETWORK_STOP_2026-12-23.md)). Reads only |
 | `0018` | No pause frames on the cables, as with Tenda's firmware. **Always on** |
 | `0019` | A frame that has no port is dropped, not sent to a wrong one. **Always on** |
+| `0020` | `dc_mcast_fair`, a switch of the Wi-Fi driver: 144 copies of group frames may wait for the Wi-Fi in place of 32, and those who had none are first the next time ([why](../../../docs/HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client)) |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, and `0014`, have
 [their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says

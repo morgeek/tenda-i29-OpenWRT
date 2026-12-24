@@ -52,6 +52,13 @@ jobs:
           git checkout -q FETCH_HEAD
           git apply ../i29/research/kernel-6.12/wave600-gen6b/00*.patch
 
+      # Some of them change the Wi-Fi driver too (0012, 0020): every test below runs on the code of the image
+      - name: Apply the patches of the packet path
+        run: |
+          for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
+            patch -d port -p1 -F0 -N -s < "$p"
+          done
+
       - name: Build the test kernel, hostapd and the userland
         run: docker build -t wave600-mock i29/research/kernel-6.12/wave600-gen6b/mock
 
@@ -63,13 +70,6 @@ jobs:
             sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh "$F/drivers/net/wireless/intel/wave600" \
             "$F/drivers/net/ethernet/grx500-datapath.c" "$F/include/linux/grx500-dcdp.h" | tee mock.log
           grep -a -E "^SCENARIO" mock.log | while read -r l; do echo "::notice title=wave600 mock::$l"; done
-
-      # The tests of the packet path compile the driver with every patch, on the same PC kernel (KASAN)
-      - name: Apply the patches of the packet path
-        run: |
-          for p in i29/research/kernel-6.12/offload/00*.patch i29/research/kernel-6.12/datapath/00*.patch; do
-            patch -d port -p1 -F0 -N -s < "$p"
-          done
 
       - name: Hardware bridge (offload/) in QEMU
         run: |

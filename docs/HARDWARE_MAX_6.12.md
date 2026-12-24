@@ -167,7 +167,7 @@ Found on 2026-12-22 (T96), read in the driver and in the vendor's source.
 
 **Measured the same day on the i29, towards LAN1: no loss worth the name.** 63, then 40 frames missing out of about 550,000, in 30 s at 263 to 309 Mb/s, which is within the margin
 of the reading (`HW_FINDINGS_2026-12-20.md` §30.1). The limit below does not explain the rate of LAN1. **Towards the Wi-Fi, nothing was missing either** during downloads of a phone at 79 to 154 Mb/s
-(§36, §37). Not read yet: a burst of group frames, one copy per client.
+(§36, §37). Not read yet: [a burst of group frames](#group-frames-one-copy-for-each-client), one copy per client.
 
 - Every frame the CPU sends waits in a queue of the transmission manager (TMU): 28 for `lan0`, 20 for `lan1`, and 36 for **both Wi-Fi bands**.
 - Our driver gives these frames no "colour", and such frames may take only 32 buffers per queue. Above that the TMU drops the frame. The driver has already
@@ -209,6 +209,41 @@ echo default > $d/queues
 `dropped` and `port_dropped` are given by colour: none, green, yellow, red. `received` shows the colours the switch gives: if frames arrive green, keeping that colour as the
 vendor does is another way out. More buffers also mean more delay: 256 frames last 10 ms at 300 Mb/s (calculated).
 
+### Group frames: one copy for each client
+
+T147, audit A9. Read in the code and simulated, never counted on the i29.
+
+- **The fault:** ARP, mDNS and the like go to the Wi-Fi as one copy for each client, all at once, in queue 36, which takes 32. The copies start with the first client each time, so the last ones lose theirs, the same
+  ones for every frame. No counter of Linux says so. One broadcast makes as many copies as there are clients on **both** bands.
+- **The cure, off by default** (patch [`0020`](../research/kernel-6.12/datapath/README.md)): `dc_mcast_fair` gives these copies a colour that lets 144 wait, enough for one frame to 64 clients on each band. The data keeps its
+  32. If the queue is full all the same, the driver counts the clients that get nothing (`tx_dropped` of the network) and the next frame starts with them.
+- **Its price:** while more than 32 copies wait, the queue takes no data. That is short if the chip empties it fast, which only the i29 can say.
+
+**1. Is anything lost today?** On image 13 or 14, with the household on the Wi-Fi and the script [of the next section](#where-a-frame-can-be-lost) in `/tmp`. The i29 looks for 40 addresses at once, three times: 120 broadcasts
+or more, each with one copy for every client.
+
+<!-- run.sh: start -->
+```sh
+net=$(ip -4 addr show dev br-lan | sed -n 's/.*inet \([0-9.]*\)\.[0-9]*\/.*/\1/p')
+ask() { for n in 1 2 3; do sleep 1; for i in $(seq 200 239); do ping -c 1 -W 1 $net.$i > /dev/null & done; wait; done; }
+ask &
+sh /tmp/frame_losses.sh 12 "group frames"
+```
+<!-- run.sh: end -->
+
+`output queue36 to the Wi-Fi: dropped` gives the copies that nobody received. **If it is not in the list, nothing is lost with this number of clients**, and `dc_mcast_fair` only matters for more of them (W8).
+
+**2. With an image that has the switch**, the same lines after this one, then `echo 0` in place of `echo 1`:
+
+```sh
+echo 1 > /sys/module/wave600*/parameters/dc_mcast_fair
+```
+
+Better if `queue36` drops nothing any more, and `tx_dropped` of the Wi-Fi networks does not rise either. Then the same during a download on a phone: its rate must not fall. If both hold, turn it on by default.
+
+A second switch, `dc_mcast_copies` (patch [`0031`](../research/kernel-6.12/wave600-gen6b/README.md), audit A23), limits the copies per second and network, 0 being no limit. It is for a device that floods the network:
+1,000 ARP requests a second are 32,000 copies for 32 clients. A normal household stays far below 10,000 (calculated).
+
 ## Where a frame can be lost
 
 Every place has a counter, since patch `0015` (T151). [`tools/hwtest/frame_losses.sh`](../tools/hwtest/frame_losses.sh) reads all of them before and after a transfer, names the
@@ -243,7 +278,39 @@ sh /tmp/frame_losses.sh 45 "UDP, LAN0 to LAN1"
 
 - **If `missing` is 0 everywhere and nothing is listed as lost, the i29 has lost nothing:** what `iperf3` misses was lost by the computer that receives, or in its cable. This is the reading that settles
   the 736 UDP frames of §34.
-- `cpu2 did not follow`, with `rx_dropped` on an interface: the CPU that forwards had more than 1,000 frames to go. They are lost before the bridge, whatever the output (T153).
+- `cpu2 did not follow`, with `rx_dropped` on an interface: [next section](#frames-lost-because-the-cpu-that-forwards-does-not-follow).
+
+## Frames lost because the CPU that forwards does not follow
+
+T153, for the fast Wi-Fi upload at level 3: `refused` up by 2,590, 821 `rx_dropped` on `phy1-ap0` and 23 on `lan0` ([hardware log §37](HW_FINDINGS_2026-12-20.md)). Read in the code and repeated in simulation.
+
+- **`refused` is not a loss.** 1,024 buffers are out already, so the driver copies the frame, as at level 1. For a few thousand frames in a million, this costs nothing that can be measured.
+- **`rx_dropped` is one.** CPU0 receives, and CPU2 forwards what comes from the Wi-Fi (RPS). Linux lets 1,000 pieces wait for a CPU (`net.core.netdev_max_backlog`). It drops what comes beyond, before the
+  bridge, and counts it for the interface it came in by. It is not a lack of memory: that would be counted for `eth0`, never for `lan0`.
+- **Why at level 3 and not at level 0.** Without `short_path`, GRO first groups the frames of a connection. Frames that only pass stay alone, so that each can leave in its own buffer. The same queue
+  then holds about 1.5 MB, which is 28 ms at 419 Mb/s (calculated). Simulated, with 1,200 frames of one connection while the second CPU is held: about 40 pieces and no loss at level 0, 1,200 pieces and
+  199 frames lost at level 3, none lost with room for 2,000.
+- **What it costs:** 821 frames of about 540,000, once. The phone slows down for a moment. That run was the fastest of the four.
+- **Not known:** what held CPU2 for some 30 ms. It was busy at 52 % on average. If `Busiest second` shows it near 100 %, the radio was faster than CPU2 can forward. If not, something else ran on it.
+
+**Nothing to do at level 0, where the i29 runs:** this loss comes with level 3, which stays off until the network stop is explained ([D14](NETWORK_STOP_2026-12-23.md)).
+
+After that, to try a queue twice as long: `J1` connected, somebody beside the i29, and an upload of 15 s from the phone at 2 m, started just after each of the two readings.
+
+<!-- run.sh: start -->
+```sh
+d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost))
+echo 3 > $d/short_path
+sh /tmp/frame_losses.sh 25 "upload, room for 1000"
+echo 2000 > /proc/sys/net/core/netdev_max_backlog
+sh /tmp/frame_losses.sh 25 "upload, room for 2000"
+echo 1000 > /proc/sys/net/core/netdev_max_backlog
+echo 0 > $d/short_path
+```
+<!-- run.sh: end -->
+
+**Keep 2,000 only if the upload gets faster, and never more.** The frames that wait beyond 1,024 are copies: up to 7 MB for one CPU, on a router that has 18 to 24 MB left (calculated). They also wait twice as
+long. The real cure is less work for each frame (T152).
 
 ## GRO off, without a new image
 

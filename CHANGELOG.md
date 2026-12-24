@@ -18,6 +18,8 @@ Direction (maintainer, 2026-12-21): all development and validation tasks for Lin
   - Upgrade: the Wi-Fi files of the i29 are kept, and an image that would leave it without Wi-Fi is refused.
   - Protection: Wi-Fi off at 120 °C, restart at 125 °C, restart when a processor is stuck, and a guard that sees a network stop like D14, keeps the readings and restarts the i29. No more pause frames on the cables, as on Tenda's system.
   - Rescue system: `dropbear` 2026.95 and OpenWrt's corrections of BusyBox. `i29-flash` refuses a firmware of Tenda and the complete image of the first installation, which would have erased the main system for nothing.
+- **For the next image, tested on a PC only (T147, T153).**
+  - Wi-Fi, two settings that are off until they are tried on the i29: ARP, mDNS and the like reach every client when there are many (`dc_mcast_fair`), and a device that floods the network can be limited (`dc_mcast_copies`).
 - Documents: the 6.12 stability roadmap (`5a58658`, `ea9daa6`), dated documents moved to `docs/history/` (`6ef322e`), one direction and the claims checked (`bc071ef`).
 
 ## v4.3.0 - "audit hardening" (unreleased; discontinued by maintainer decision)

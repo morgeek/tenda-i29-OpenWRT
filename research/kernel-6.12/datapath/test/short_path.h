@@ -11,12 +11,13 @@ static struct dsa_switch_tree sim_dst;
 static struct dsa_port sim_cpu_port, sim_port[2];
 
 /* What the bridge does with a frame */
-enum { FORWARD, FLOOD, KEEP, DROP, UP, TAG, SNAP, ANY };
+enum { FORWARD, FLOOD, KEEP, DROP, UP, TAG, SNAP, ANY, COUNT };
 static int bridge_does;
 static struct net_device *bridge_to;
 static struct sk_buff_head kept;	/* frames that somebody holds for a while */
 static struct sk_buff_head seen;	/* and those of a listener */
 static atomic_t up_good, up_bad;
+static atomic_t pieces_in;		/* COUNT: what comes to the bridge, then dropped */
 static bool conns_on;		/* spread.h: the frames are those of connections */
 static void conn_note(struct sk_buff *skb);
 static void conn_leaves(const u8 *f, u32 len);
@@ -150,6 +151,11 @@ static rx_handler_result_t bridge_in(struct sk_buff **pskb)
 	struct sk_buff *skb = *pskb, *other;
 	int act = READ_ONCE(bridge_does);
 
+	if (act == COUNT) {
+		atomic_inc(&pieces_in);
+		kfree_skb(skb);
+		return RX_HANDLER_CONSUMED;
+	}
 	if (conns_on && (skb->protocol == htons(ETH_P_IP) || skb->protocol == htons(ETH_P_IPV6))) {
 		conn_note(skb);
 	} else if (skb->protocol != htons(TYPE)) {
@@ -586,7 +592,6 @@ static void test_short_path(char *page)
 	wired->dsa_ptr = &sim_cpu_port;
 	netdev_rx_handler_unregister(wlan);
 	CHECK(!register_netdevice(br9) && !dev_open(br9, NULL) && !register_netdevice(plain) && !dev_open(plain, NULL));
-	CHECK(!dev_open(lan0, NULL) && !dev_open(lan1, NULL));
 	CHECK(!add_port(lan0) && !add_port(lan1) && !add_port(wlan));
 	rtnl_unlock();
 	CHECK(!grx500_dcdp_bind_netdev(&dp->dcdp_ports[0], wlan, wlan_subif, wlan_match));
@@ -623,6 +628,7 @@ static void test_short_path(char *page)
 	test_limit();
 	test_together();
 	test_spread(page);
+	test_busy();
 	test_stop();
 	/* As when the driver leaves. The procedure of the router then starts from new counters */
 	rtnl_lock();

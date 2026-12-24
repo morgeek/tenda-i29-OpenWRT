@@ -21,6 +21,10 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 **Load that fails (`0030`):** the lines that `wave600_pci.c` runs when the probe fails are taken from the driver itself. The scenario lets the load fail just after a firmware crash, then while a recovery waits for its next try. Without `0030` the recovery runs on memory that has been freed.
 
+**Queue towards the chip (T147):** the command `queue <n>` lets `n` frames of others wait in the one queue that both bands share. A frame that finds 32 of them is lost without a word, as in the switch, and a copy sent with
+`dc_mcast_fair` is refused at 144. With twelve clients and 24 frames that wait, the same four clients lose every group frame while the switch is off, and none does when it is on. With room for eight copies, each client misses two
+frames of six, never two in a row, and the driver counts them. The limits are those read in the vendor's source; what the real driver does at 144 is tested in [`../../datapath/test`](../../datapath/README.md#test).
+
 **Statistics (`0029`):** a buffer that is too small, or a second request while the firmware holds one, is a violation, with the line of the real assert; so is a request without a network on the air. The answer is written at the offsets of Intel's structure, listed once more in the mock, and everything else is filled with `0xa5`. The scenario reads them by default (nobody asks), with clients, during a scan, with eight programs at once while the band goes down and up, during a crash, and after a request that the firmware never answers (`lose_stats`).
 
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
@@ -35,7 +39,7 @@ the frames. It does **not** show that the real firmware answers the same way.
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
-# PORT = the OpenWrt port with the patches 00*.patch applied
+# PORT = the OpenWrt port with the patches 00*.patch of wave600-gen6b/, then of offload/ and datapath/ (0020 there holds dc_mcast_fair)
 F=/port/target/linux/lantiq/files
 docker run --rm -v "$PORT:/port:ro" -v "$PWD:/i29:ro" wave600-mock \
   sh /i29/research/kernel-6.12/wave600-gen6b/mock/run.sh $F/drivers/net/wireless/intel/wave600 \

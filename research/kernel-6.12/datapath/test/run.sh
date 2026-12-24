@@ -49,7 +49,8 @@ cat > "$r/init" <<'I'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin; export PATH=/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t debugfs debugfs /sys/kernel/debug
-insmod /grx500_datapath.ko
+part=$(sed -n "s/.*part=\([a-z]*\).*/\1/p" /proc/cmdline)
+insmod /grx500_datapath.ko tests=$([ $part = tests ] && echo 1 || echo 0)
 d=$(dirname $(ls /sys/bus/platform/drivers/grx500-datapath/*/cpu_cost)); p=/sys/module/grx500_datapath/parameters
 state() { echo $(cat /sys/class/net/wlan9/queues/rx-0/rps_cpus $p/rx_prefetch $p/tx_short_sync /sys/class/net/eth0/threaded; sed "s/ .*//" $d/rx_csum $d/short_path; head -n 1 $d/rx_spread; sed -n "s/.*limit=\([0-9]*\).*/\1/p" $d/queues; sed -n "s/^\(on=.\).*/\1/p" $d/cpu_cost); }
 until_state() { # = or !=: the state of before is back, or gone. As long as a slow computer needs
@@ -57,8 +58,9 @@ until_state() { # = or !=: the state of before is back, or gone. As long as a sl
 }
 export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
 echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; echo 2 > /sys/class/net/wlan9/queues/rx-0/rps_cpus; before=$(state)
-case $(cat /proc/cmdline) in
-*part=doc*)	# the commands of the page
+case $part in
+doc)	# the commands of the page. wlan9 stands for br-lan
+	ip addr add 192.0.2.1/24 dev wlan9
 	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end"
 	# files/usr/sbin/i29-net-watch on the files of the real driver, then with a queue that is stuck. It is not to restart in the first hour
 	sh /i29-net-watch 2>&1 | sed "s/^/WATCH /"
@@ -66,12 +68,13 @@ case $(cat /proc/cmdline) in
 	minutes "it works"
 	echo Y > $p/stuck; sleep 1; minutes "stuck"; head -n 2 /etc/i29_net_stall.txt | sed "s/^/WATCH kept /"
 	echo N > $p/stuck; sleep 1; minutes "again" ;;
-*part=bench*)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
+bench)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
 	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend+whole" 2>&1 | sed "s/^/BENCH /"
 	sed "s/^/REPORT /" /bench.txt
-	[ "$(state)" = "$before" ] && echo "BENCH state restored"
+	[ "$(state)" = "$before" ] && echo "BENCH state restored" ;;
+kill)	# the same, stopped at once: the settings must come back all the same
 	sh /net_bench.sh -t 60 -c "queues" 2>/dev/null & pid=$!
-	until_state != && echo "BENCH a case is on"
+	until_state != && printf "\nBENCH a case is on\n"	# net_bench.sh may be in the middle of a line
 	kill -9 $pid; until_state = && echo "BENCH state restored after kill -9" ;;
 esac
 rmmod grx500_datapath && echo "TEST module removed"
@@ -81,7 +84,7 @@ poweroff -f
 I
 # The commands of the bench procedure, read from the page itself
 doc=$here/../../../../docs/HARDWARE_MAX_6.12.md
-sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/; s/^\(sh .*frame_losses.sh\) [0-9]*/\1 2/' > "$r/doc.sh"	# this machine has two processors
+sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/; s/^\(sh .*frame_losses.sh\) [0-9]*/\1 2/; s/seq 200 239/seq 200 205/; s/br-lan/wlan9/' > "$r/doc.sh"	# this machine has two processors
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
 cp "$here/../../../../tools/hwtest/frame_losses.sh" "$r/tmp/"
@@ -90,14 +93,14 @@ chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /t
 [ -w /dev/kvm ] && accel="-accel kvm" || accel=	# much faster: docker run --device /dev/kvm
 vm() {
 	# la57=off: see ../../offload/test/follow.sh
-	timeout 300 qemu-system-x86_64 $accel -cpu max,la57=off -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
+	timeout 480 qemu-system-x86_64 $accel -cpu max,la57=off -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
 		-initrd /tmp/datapath.gz -append "console=ttyS0 panic=-1 oops=panic quiet pty.legacy_count=0 part=$1" 2>&1 | tr -d '\r' > "/tmp/datapath.$1"
 }
 echo "built in $(($(date +%s) - begin)) s"
-parts="doc bench"	# two machines at the same time: neither depends on the other
+parts="tests doc bench kill"	# four machines at the same time: none depends on another
 for t in $parts; do vm $t & done; wait
 fail() { echo "$*"; exit 1; }
-cat /tmp/datapath.doc; grep -E "^(BENCH|REPORT) " /tmp/datapath.bench
+cat /tmp/datapath.tests /tmp/datapath.doc; grep -hE "^(BENCH|REPORT) " /tmp/datapath.bench /tmp/datapath.kill
 for t in $parts; do
 	if grep -v "^REPORT" /tmp/datapath.$t | grep -qE "BUG|KASAN|WARNING|refcount|[1-9][0-9]* new suspected"; then cat /tmp/datapath.$t; fail "$t: the kernel complained"; fi
 	grep -q "TEST RESULT: PASS" /tmp/datapath.$t || { cat /tmp/datapath.$t; fail "$t: a check failed"; }
@@ -112,6 +115,7 @@ grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: 
 grep -q "^DOC   output queue36 to the Wi-Fi: dropped [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see the losses of the queue"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
+grep -q "^DOC + net=192.0.2\$" /tmp/datapath.doc || fail "procedure: the address of the i29 is not found"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
 [ "$(grep -c "^WATCH queue=28 to=ep15 " /tmp/datapath.doc)" = 2 ] && grep -q "^WATCH == end" /tmp/datapath.doc || fail "i29-net-watch: the reading is not whole"
 ! grep "^WATCH said " /tmp/datapath.doc || fail "i29-net-watch: it says something"
@@ -119,7 +123,7 @@ for t in "it works: cat: can't open .*" "stuck: Network: nothing leaves by lan0"
 	grep -q "^WATCH $t\$" /tmp/datapath.doc || fail "i29-net-watch: no \"$t\""
 done
 for t in "state restored" "a case is on" "state restored after kill -9"; do
-	grep -q "^BENCH $t\$" /tmp/datapath.bench || fail "net_bench: no \"$t\""
+	grep -qh "^BENCH $t\$" /tmp/datapath.bench /tmp/datapath.kill || fail "net_bench: no \"$t\""
 done
 # The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256. On a busy computer a case may read 0.0 Mb/s and 0.00 thousand frames per second, not all
 awk '$1 == "REPORT" && $2 == "R" { for (i = 3; i <= NF; i++) { split($i, x, "="); v[x[1]] = x[2] }
