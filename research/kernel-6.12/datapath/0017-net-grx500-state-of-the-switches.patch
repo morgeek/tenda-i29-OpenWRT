@@ -1,0 +1,265 @@
+net: grx500: show where frames wait in the two switches
+
+On 2026-12-23 the network of the i29 stopped after 11 hours. The output queues of both cables were full and did not move,
+while frames still came in by lan0. What was missing to understand it is the state of the two switches behind these queues.
+
+Add the file "switches", which only reads. For each switch: the memory in use, the frames it holds, the queues that are too
+long, whether it holds its inputs back, and the bits that stay set after the memory has been full once. Which queues and
+ports hold which channels of the DMA back (the table that grx500_gswip_set_pmac_bm() writes). For each port in use: the
+frames that wait on both sides, whether it takes frames, and whether its neighbour has told it to pause.
+
+The table is read through the same registers as it is written, so both now take a lock.
+
+/proc/driver/DMA*/chan_register selected a channel without the lock of the driver. It could make a channel that is being set
+up at that moment, when the Wi-Fi starts, write to another one. It now takes the lock.
+
+Source of the registers and of their bits: gsw_reg.h and GSW_PMAC_BM_CfgGet() of Lantiq's switch driver, in the sources that
+Netgear published for the D7000 v2 (UGW 7.1.1).
+
+Tested: research/kernel-6.12/datapath/test (the real switch module on simulated registers, and the whole packet driver in
+QEMU with KASAN), and compiled for the i29. Not run on the i29: what the bits really show there is not known yet.
+
+--- a/target/linux/lantiq/files/arch/mips/lantiq/grx500/dma.c
++++ b/target/linux/lantiq/files/arch/mips/lantiq/grx500/dma.c
+@@ -2794,6 +2794,7 @@
+ {
+ 	struct dma_ctrl *pctrl;
+ 	struct dmax_chan *pch = (struct dmax_chan *)v;
++	unsigned long flags;
+ 
+ 	pctrl = dma_chan_get_controller(pch);
+ 	if (!pctrl || !pch)
+@@ -2802,6 +2803,8 @@
+ 		return 0; /* No need to show unnecessary info */
+ 	seq_printf(s, "----------%s chan %d---------------\n",
+ 		pctrl->name, pch->nr);
++	/* DMA_CS selects the channel for everybody: also for who sets one up now */
++	spin_lock_irqsave(&pctrl->ctrl_lock, flags);
+ 	ltq_dma_w32(pctrl, pch->nr, DMA_CS);
+ 	seq_printf(s, "DMA_CCTRL=  %08x\n", ltq_dma_r32(pctrl, DMA_CCTRL));
+ 	seq_printf(s, "DMA_CDBA=   %08x\n", ltq_dma_r32(pctrl, DMA_CDBA));
+@@ -2810,6 +2813,7 @@
+ 	seq_printf(s, "DMA_CDLEN=  %08x\n", ltq_dma_r32(pctrl, DMA_CDLEN));
+ 	seq_printf(s, "DMA_CDPTNR= %08x\n", ltq_dma_r32(pctrl, DMA_CDPTNRD));
+ 	seq_printf(s, "DMA_CPDCNT= %08x\n", ltq_dma_r32(pctrl, DMA_CPDCNT));
++	spin_unlock_irqrestore(&pctrl->ctrl_lock, flags);
+ 	return 0;
+ }
+ 
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -3719,6 +3719,18 @@
+ }
+ static DEVICE_ATTR_RO(losses);
+ 
++/* Where frames wait in both switches. "queues" says it of the queues before them */
++static ssize_t switches_show(struct device *dev,
++			     struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	int len;
++
++	len = grx500_gswip_show_state(dp->gswip[0], false, buf, 0);
++	return len + grx500_gswip_show_state(dp->gswip[1], true, buf, len);
++}
++static DEVICE_ATTR_RO(switches);
++
+ static ssize_t rx_csum_show(struct device *dev,
+ 			    struct device_attribute *attr, char *buf)
+ {
+@@ -4144,6 +4156,7 @@
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
+ 	&dev_attr_losses.attr,
++	&dev_attr_switches.attr,
+ 	&dev_attr_queues.attr,
+ 	&dev_attr_rx_csum.attr,
+ 	&dev_attr_rx_spread.attr,
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -32,11 +32,20 @@
+ #define GRX500_PMAC_EGCFG		2
+ #define GRX500_PMAC_CTRL2		0xd05
+ #define GRX500_PMAC_CTRL4		0xd07
++#define GRX500_PMAC_ISR			0xd01
+ 
+ #define GRX500_FDMA_PASR		0xa47
+ #define GRX500_FDMA_PCTRL		0xa80
++#define GRX500_FDMA_PSTAT0(port)	(0xa82 + 6 * (port))
++#define GRX500_FDMA_PSTAT0_WAITS	BIT(15)
++#define GRX500_FDMA_PSTAT0_READY	BIT(14)
++#define GRX500_FDMA_PSTAT0_PIECES	GENMASK(5, 0)
++#define GRX500_SDMA_STAT_0		0xb48
++#define GRX500_SDMA_CGNBP		0xb4f
++#define GRX500_SDMA_ISR_2		0xb51
+ #define GRX500_SDMA_PCTRL		0xbc0
+ #define GRX500_SDMA_PCTRL_FCSIGN	5
++#define GRX500_SDMA_PSTAT1(port)	(0xbc3 + 6 * (port))
+ 
+ #define GRX500_PCE_PCTRL		0x480
+ #define GRX500_PCE_PCTRL_1(port)	(0x481 + 10 * (port))
+@@ -76,6 +85,10 @@
+ #define GRX500_PCE_TBL_WRITE		BIT(5)
+ 
+ #define GRX500_MAC_FLEN			0x8c5
++#define GRX500_MAC_PSTAT(port)		(0x900 + 0x0c * ((port) - 1))
++#define GRX500_MAC_PSTAT_RXPAU		BIT(7)
++#define GRX500_MAC_PSTAT_TXPAU		BIT(6)
++#define GRX500_MAC_PSTAT_LSTAT		BIT(3)
+ #define GRX500_MAC_CTRL			0x903
+ #define GRX500_MAC_PCTRL(port)		(0x903 + 0x0c * ((port) - 1))
+ #define GRX500_MAC_CTRL2(port)		(0x905 + 0x0c * ((port) - 1))
+@@ -95,10 +108,15 @@
+ #define GRX500_BM_RAM_WRITE		BIT(5)
+ #define GRX500_BM_RAM_TBL_QMAP		0x0e
+ #define GRX500_BM_RAM_TBL_REDIR		0x18
++#define GRX500_BM_FSQM_GCTRL		0x046
++#define GRX500_BM_CONS_SEG		0x047
++#define GRX500_BM_CONS_PKT		0x048
+ #define GRX500_BM_QUEUE_GCTRL		0x04a
++#define GRX500_BM_EQCGN(half)		(0x059 + (half))
+ 
+ static DEFINE_MUTEX(grx500_gswip_bm_lock);
+ static DEFINE_MUTEX(grx500_gswip_pce_lock);
++static DEFINE_MUTEX(grx500_gswip_pmac_lock);
+ 
+ static u32 grx500_gswip_read(void __iomem *base, u16 word)
+ {
+@@ -207,8 +225,9 @@
+ }
+ EXPORT_SYMBOL_GPL(grx500_gswip_prepare_pce);
+ 
+-static int grx500_gswip_pmac_table_write(void __iomem *base, u16 addr,
+-					 u8 table, const u16 value[5])
++/* Reads or writes one entry. The caller holds grx500_gswip_pmac_lock */
++static int grx500_gswip_pmac_table_op(void __iomem *base, u16 addr, u8 table,
++				      u16 value[5], bool write)
+ {
+ 	u32 ctrl;
+ 	int i, ret;
+@@ -219,14 +238,30 @@
+ 	if (ret)
+ 		return ret;
+ 	grx500_gswip_write(base, GRX500_PMAC_TBL_ADDR, addr);
+-	for (i = 0; i < 5; i++)
++	for (i = 0; write && i < 5; i++)
+ 		grx500_gswip_write(base, GRX500_PMAC_TBL_VAL4 + i,
+ 				   value[4 - i]);
+ 	grx500_gswip_write(base, GRX500_PMAC_TBL_CTRL,
+-			   GRX500_PMAC_TBL_BUSY | GRX500_PMAC_TBL_WRITE | table);
+-	return read_poll_timeout(grx500_gswip_read, ctrl,
+-				 !(ctrl & GRX500_PMAC_TBL_BUSY), 1, 1000,
+-				 false, base, GRX500_PMAC_TBL_CTRL);
++			   GRX500_PMAC_TBL_BUSY | (write ? GRX500_PMAC_TBL_WRITE : 0) | table);
++	ret = read_poll_timeout(grx500_gswip_read, ctrl,
++				!(ctrl & GRX500_PMAC_TBL_BUSY), 1, 1000,
++				false, base, GRX500_PMAC_TBL_CTRL);
++	for (i = 0; !write && !ret && i < 5; i++)
++		value[4 - i] = grx500_gswip_read(base, GRX500_PMAC_TBL_VAL4 + i);
++	return ret;
++}
++
++static int grx500_gswip_pmac_table_write(void __iomem *base, u16 addr,
++					 u8 table, const u16 value[5])
++{
++	u16 copy[5];
++	int ret;
++
++	memcpy(copy, value, sizeof(copy));
++	mutex_lock(&grx500_gswip_pmac_lock);
++	ret = grx500_gswip_pmac_table_op(base, addr, table, copy, true);
++	mutex_unlock(&grx500_gswip_pmac_lock);
++	return ret;
+ }
+ 
+ int grx500_gswip_prepare_pmac(struct mii_bus *bus, bool right)
+@@ -831,6 +866,79 @@
+ }
+ EXPORT_SYMBOL_GPL(grx500_gswip_set_pmac_bm);
+ 
++/* Which queues and ports of the switch hold which channels of the DMA back */
++static int grx500_gswip_show_pmac_bm(void __iomem *base, char *buf, int len)
++{
++	int ch, ret, start = len;
++	u16 map[5];
++
++	for (ch = 0; ch < 16; ch++) {
++		mutex_lock(&grx500_gswip_pmac_lock);
++		ret = grx500_gswip_pmac_table_op(base, ch, GRX500_PMAC_BPMAP, map, false);
++		mutex_unlock(&grx500_gswip_pmac_lock);
++		if (ret)
++			len += sysfs_emit_at(buf, len, " ch%d=%d", ch, ret);
++		else if (map[0] || map[1] || map[2])
++			len += sysfs_emit_at(buf, len, " ch%d=%04x/%04x%04x",
++					     ch, map[0], map[2], map[1]);
++	}
++	return len - start;
++}
++
++/*
++ * Where frames wait in a switch: what one has to know when the network has stopped. Changes
++ * nothing. The registers and their bits are those of the vendor's gsw_reg.h.
++ */
++int grx500_gswip_show_state(struct mii_bus *bus, bool right, char *buf, int len)
++{
++	char side = right ? 'r' : 'l';
++	int port, mac, start = len;
++	void __iomem *base;
++	u32 val;
++
++	if (!grx500_gswip_bus_valid(bus, right))
++		return 0;
++	base = bus->priv;
++	len += sysfs_emit_at(buf, len,
++			     "gswip%c pieces=%u used=%u frames=%u long_queues=%04x%04x pressure=%02x held=%04x seen=%04x pmac=%02x\n",
++			     side,
++			     grx500_gswip_read(base, GRX500_BM_FSQM_GCTRL) & 0x3ff,
++			     grx500_gswip_read(base, GRX500_BM_CONS_SEG) & 0x3ff,
++			     grx500_gswip_read(base, GRX500_BM_CONS_PKT) & 0x7ff,
++			     grx500_gswip_read(base, GRX500_BM_EQCGN(1)) & 0xffff,
++			     grx500_gswip_read(base, GRX500_BM_EQCGN(0)) & 0xffff,
++			     grx500_gswip_read(base, GRX500_SDMA_STAT_0) & 0x7f,
++			     grx500_gswip_read(base, GRX500_SDMA_CGNBP) & 0xffff,
++			     grx500_gswip_read(base, GRX500_SDMA_ISR_2) & 0xffff,
++			     grx500_gswip_read(base, GRX500_PMAC_ISR) & 0xff);
++	len += sysfs_emit_at(buf, len, "gswip%c holds back:", side);
++	len += grx500_gswip_show_pmac_bm(base, buf, len);
++	len += sysfs_emit_at(buf, len, "\n");
++	for (port = 0; port <= (right ? 15 : 5); port++) {
++		if (!(grx500_gswip_read(base, GRX500_SDMA_PCTRL + 6 * port) & BIT(0)))
++			continue;
++		val = grx500_gswip_read(base, GRX500_FDMA_PSTAT0(port));
++		len += sysfs_emit_at(buf, len, "gswip%c_p%d in=%u out=%lu waits=%u ready=%u",
++				     side, port,
++				     grx500_gswip_read(base, GRX500_SDMA_PSTAT1(port)) & 0x3ff,
++				     val & GRX500_FDMA_PSTAT0_PIECES,
++				     !!(val & GRX500_FDMA_PSTAT0_WAITS),
++				     !!(val & GRX500_FDMA_PSTAT0_READY));
++		/* Port 15 of the right switch, lan0, has the first MAC there. Port 0 has none */
++		mac = right ? port == 15 : port;
++		if (mac) {
++			val = grx500_gswip_read(base, GRX500_MAC_PSTAT(mac));
++			len += sysfs_emit_at(buf, len, " link=%u told_to_pause=%u asks_to_pause=%u",
++					     !!(val & GRX500_MAC_PSTAT_LSTAT),
++					     !!(val & GRX500_MAC_PSTAT_RXPAU),
++					     !!(val & GRX500_MAC_PSTAT_TXPAU));
++		}
++		len += sysfs_emit_at(buf, len, "\n");
++	}
++	return len - start;
++}
++EXPORT_SYMBOL_GPL(grx500_gswip_show_state);
++
+ int grx500_gswip_get_rmon_redirect(struct mii_bus *bus, u32 cnt[4])
+ {
+ 	static const u8 indices[4] = { 0, 1, 4, 5 };
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -57,6 +57,7 @@
+ 				bool redirect_bypass);
+ int grx500_gswip_set_pmac_bm(struct mii_bus *bus, bool right, u8 tx_dma_ch,
+ 			     u16 rx_port_mask, u32 tx_q_mask);
++int grx500_gswip_show_state(struct mii_bus *bus, bool right, char *buf, int len);
+ int grx500_gswip_get_rmon_redirect(struct mii_bus *bus, u32 cnt[4]);
+ 
+ #endif

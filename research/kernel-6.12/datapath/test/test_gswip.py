@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""The real grx500-gswip.c on simulated registers, on the PC: pause frames, and the file "switches". Needs a C compiler.
+
+Usage: test_gswip.py PORT/target/linux/lantiq/files        (the port with the patches of ../). Called by run.sh.
+Does not prove: that the switch does what the vendor's header says of these bits.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+FILES = sys.argv[1]
+SRC = os.path.join(FILES, "drivers", "net", "ethernet", "grx500-gswip.c")
+
+KERNEL = r"""
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
+#define __iomem
+#define BIT(n) (1ul << (n))
+#define GENMASK(h, l) (((1ul << ((h) - (l) + 1)) - 1) << (l))
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+#define min_t(t, a, b) ((t)(a) < (t)(b) ? (t)(a) : (t)(b))
+#define max_t(t, a, b) ((t)(a) > (t)(b) ? (t)(a) : (t)(b))
+#define ENODEV 19
+#define EINVAL 22
+#define EOPNOTSUPP 95
+#define ETIMEDOUT 110
+#define ETH_GSTRING_LEN 32
+#define ETH_HLEN 14
+#define ETH_FCS_LEN 4
+#define ETH_DATA_LEN 1500
+#define VLAN_HLEN 4
+#define SPEED_UNKNOWN -1
+#define SPEED_100 100
+#define SPEED_1000 1000
+#define DUPLEX_FULL 1
+#define DUPLEX_UNKNOWN 0xff
+#define EXPORT_SYMBOL_GPL(x)
+#define MODULE_LICENSE(x)
+#define MODULE_DESCRIPTION(x)
+#define dev_info(d, ...)
+#define rmb()
+#define wmb()
+struct mutex { int held; };
+#define DEFINE_MUTEX(m) struct mutex m
+static void mutex_lock(struct mutex *m) { if (m->held++) printf("FAIL a lock is taken twice\n"); }
+static void mutex_unlock(struct mutex *m) { m->held--; }
+struct device_node { bool right; };
+struct device { struct device_node *of_node; };
+struct mii_bus { void *priv; struct device *parent; };
+static bool of_property_read_bool(struct device_node *n, const char *name) { return n->right; }
+#define read_poll_timeout(op, val, cond, a, b, c, args...) ({ int n_ = 100; do (val) = op(args); while (!(cond) && --n_); (cond) ? 0 : -ETIMEDOUT; })
+static int sysfs_emit_at(char *buf, int at, const char *f, ...) { va_list a; int n; va_start(a, f); n = vsnprintf(buf + at, 4096 - at, f, a); va_end(a); return n; }
+
+/* The registers of both switches, and the tables behind 0xd40 to 0xd46 */
+static u32 regs[2][0x1000], writes;
+static u16 table[2][4][0x400][5];
+static u32 __raw_readl(const void *p) { return *(const u32 *)p; }
+static void __raw_writel(u32 val, void *p)
+{
+	u32 side = (u32 *)p >= regs[1], at = (u32 *)p - regs[side], i, *r = regs[side];
+
+	r[at] = val;
+	if (at != 0xd46) {
+		writes += at < 0xd40 || at > 0xd45;
+		return;
+	}
+	for (i = 0; val & 0x8000 && i < 5; i++) {
+		u16 *cell = &table[side][val & 3][r[0xd45] & 0x3ff][4 - i];
+
+		if (val & 0x20)
+			*cell = r[0xd40 + i];
+		else
+			r[0xd40 + i] = *cell;
+	}
+	r[at] = val & ~0x8000;		/* done */
+}
+"""
+
+TEST = r"""
+static int bad;
+#define CHECK(c) do { bool ok_ = (c); printf("%s %s\n", ok_ ? "ok  " : "FAIL", #c); bad += !ok_; } while (0)
+
+int main(void)
+{
+	static struct device_node node[2] = { { false }, { true } };
+	static struct device dev[2] = { { &node[0] }, { &node[1] } };
+	static struct mii_bus bus[2] = { { regs[0], &dev[0] }, { regs[1], &dev[1] } };
+	/* FCON, FCONTX, FCONRX: GSW_PortCfgSet() of the vendor, gswip_port_set_pause() of Linux */
+	static const u8 want[2][2][3] = { { { 4, 3, 3 }, { 1, 3, 2 } }, { { 2, 2, 3 }, { 3, 2, 2 } } };
+	static u32 before[2][0x1000];
+	static char text[8192];
+	int tx, rx, side, at, wrong = 0;
+
+	for (side = 0; side < 2; side++)
+		for (tx = 0; tx < 2; tx++)
+			for (rx = 0; rx < 2; rx++) {
+				int port = side ? 1 : 5, mac = 0x903 + 12 * (port - 1), phy = 0xf44 + 4 * (port - 1);
+
+				regs[side][mac] = 0x0180 | 0x7f;	/* others' bits stay */
+				regs[side][phy] = 0x001f;
+				wrong += grx500_gswip_set_mac_link(&bus[side], side, port, SPEED_1000, DUPLEX_FULL, tx, rx);
+				wrong += regs[side][mac] != (0x0180 | want[tx][rx][0] << 4 | 1 << 2 | 2);
+				wrong += regs[side][phy] != (0x001f | 1 << 13 | 2 << 11 | 1 << 9 | want[tx][rx][1] << 7 | want[tx][rx][2] << 5);
+				wrong += grx500_gswip_set_mac_link(&bus[side], side, port, SPEED_UNKNOWN, DUPLEX_UNKNOWN, 0, 0);
+				wrong += regs[side][mac] != 0x0180 || regs[side][phy] != (0x001f | 2 << 13);
+			}
+	CHECK(!wrong);
+
+	memset(regs, 0, sizeof(regs));
+	CHECK(!grx500_gswip_prepare_pmac(&bus[0], false) && !grx500_gswip_prepare_pmac(&bus[1], true));
+	CHECK(!grx500_gswip_enable_port(&bus[0], false, 0) && !grx500_gswip_enable_port(&bus[0], false, 5));
+	CHECK(!grx500_gswip_enable_port(&bus[1], true, 0) && !grx500_gswip_enable_port(&bus[1], true, 15));
+	regs[0][0x046] = regs[1][0x046] = 512;
+	/* A right switch that is full: lan0 has been told to wait, and nothing else gets in */
+	regs[1][0x047] = 512; regs[1][0x048] = 97; regs[1][0x05a] = 0x8000; regs[1][0x059] = 1;
+	regs[1][0xb48] = 0x70; regs[1][0xb4f] = 0x81; regs[1][0xb51] = 0x4000; regs[1][0xd01] = 0x10;
+	regs[1][0xa82 + 90] = 0x8012; regs[1][0xa82] = 0x4000; regs[1][0xbc3] = 3; regs[1][0x900] = 0xc88;
+	regs[0][0x900 + 48] = 0xc08; regs[0][0xa82 + 30] = 0x4000; regs[0][0xa82] = 0x4000;
+	memcpy(before, regs, sizeof(regs));
+	writes = 0;
+	at = grx500_gswip_show_state(&bus[0], false, text, 0);
+	at += grx500_gswip_show_state(&bus[1], true, text, at);
+	printf("%s", text);
+	CHECK(at == strlen(text) && !strcmp(text,
+		"gswipl pieces=512 used=0 frames=0 long_queues=00000000 pressure=00 held=0000 seen=0000 pmac=00\n"
+		"gswipl holds back:\n"
+		"gswipl_p0 in=0 out=0 waits=0 ready=1\n"
+		"gswipl_p5 in=0 out=0 waits=0 ready=1 link=1 told_to_pause=0 asks_to_pause=0\n"
+		"gswipr pieces=512 used=512 frames=97 long_queues=80000001 pressure=70 held=0081 seen=4000 pmac=10\n"
+		"gswipr holds back:\n"
+		"gswipr_p0 in=3 out=0 waits=0 ready=1\n"
+		"gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0\n"));
+	for (side = 0; side < 2; side++)
+		wrong += memcmp(before[side], regs[side], 0xd40 * 4) || memcmp(before[side] + 0xd47, regs[side] + 0xd47, (0x1000 - 0xd47) * 4);
+	CHECK(!wrong && !writes);	/* it changes nothing */
+	CHECK(!grx500_gswip_set_pmac_bm(&bus[1], true, 15, 0x7e, 0x80000001));
+	grx500_gswip_show_state(&bus[1], true, text, 0);
+	CHECK(strstr(text, "gswipr holds back: ch15=007e/80000001\n") != NULL);
+	CHECK(grx500_gswip_show_state(&bus[1], false, text, 0) == 0 && grx500_gswip_show_state(NULL, true, text, 0) == 0);
+
+	/* All ports of both switches, all channels: one page is enough */
+	for (at = 0; at < 16; at++) {
+		regs[0][0xbc0 + 6 * at] = regs[1][0xbc0 + 6 * at] = 1;
+		grx500_gswip_set_pmac_bm(&bus[0], false, at, 0xffff, ~0u);
+		grx500_gswip_set_pmac_bm(&bus[1], true, at, 0xffff, ~0u);
+	}
+	at = grx500_gswip_show_state(&bus[0], false, text, 0);
+	at += grx500_gswip_show_state(&bus[1], true, text, at);
+	printf("     %d bytes at most\n", at);
+	CHECK(at < 4000);
+	return bad != 0;
+}
+"""
+
+
+def main():
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "a", "linux"))
+        with open(SRC, encoding="utf-8") as fh:
+            names = [line.split("<linux/")[1].split(">")[0] for line in fh if line.startswith("#include <linux/")]
+        for name in names + ["ethtool.h", "types.h"]:
+            if name != "grx500-gswip.h":
+                open(os.path.join(d, "a", "linux", name), "w").close()
+        with open(os.path.join(FILES, "include", "linux", "grx500-gswip.h"), encoding="utf-8") as src, \
+                open(os.path.join(d, "a", "linux", "grx500-gswip.h"), "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+        test = os.path.join(d, "test.c")
+        with open(test, "w", encoding="utf-8") as fh:
+            fh.write(KERNEL + '#include "%s"\n' % SRC.replace("\\", "/") + TEST)
+        exe = os.path.join(d, "test")
+        subprocess.run(["gcc", "-std=gnu11", "-O1", "-g", "-fsanitize=undefined", "-fno-sanitize-recover", "-Wall", "-Wno-unused-variable", "-Wno-unused-function",
+                        "-Wno-format", "-Werror", "-I", os.path.join(d, "a"), test, "-o", exe], check=True)
+        return subprocess.run([exe], timeout=60).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

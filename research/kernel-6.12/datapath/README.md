@@ -2,7 +2,7 @@
 
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
-`port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **Everything is off by default.**
+`port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **Everything that changes the way of a frame is off by default**; what is always on is said in the table.
 Take the series from the end of `agent/T101-follow-the-bridge`: in earlier versions of `0009`, buffers went back through another port than before even with everything off.
 
 | Patch | What |
@@ -23,6 +23,9 @@ Take the series from the end of `agent/T101-follow-the-bridge`: in earlier versi
 | `0014` | `rx_spread`: received frames shared between CPUs, connection by connection |
 | `0015` | `losses`: what the driver and each port of both switches have lost. Eight more counters in `ethtool -S`. Reads only |
 | `0016` | A frame that the Wi-Fi sends before the driver is ready is freed |
+| `0017` | `switches`: what waits in the two switches, and why ([the stop of 2026-12-23](../../../docs/NETWORK_STOP_2026-12-23.md)). Reads only |
+| `0018` | No pause frames on the cables, as with Tenda's firmware. **Always on** |
+| `0019` | A frame that has no port is dropped, not sent to a wrong one. **Always on** |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, and `0014`, have
 [their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says
@@ -37,7 +40,8 @@ Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for
 ## Test
 
 `test/run.sh` compiles the whole real `grx500-datapath.c` for a PC kernel, with simulated registers, and runs it in QEMU under KASAN and
-kmemleak. It also types the commands of the router test, read from the study, and runs `net_bench.sh`. It takes about two minutes. It proves
+kmemleak. It also types the commands of the router test, read from the study, and runs `net_bench.sh`, then `i29-net-watch` with an output queue that is stuck on
+purpose. `test/test_gswip.py`, which it starts first, runs the real `grx500-gswip.c` on simulated registers. It takes two to five minutes. It proves
 neither a speed nor what the real switch answers. The queue that drops frames is a model of what we read in the vendor's source.
 
 Buffers that belong to the hardware are filled with garbage and closed to the CPU: KASAN reports whoever still touches one. A received frame stays closed until the driver

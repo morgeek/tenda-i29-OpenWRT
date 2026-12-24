@@ -310,6 +310,10 @@ int grx500_gswip_get_rmon_stats(struct mii_bus *b, bool r, u8 p, u64 s[GRX500_GS
 		memcpy(s, r ? cable : inner, sizeof(cable));
 	return 0;
 }
+int grx500_gswip_show_state(struct mii_bus *b, bool r, char *buf, int len)	/* the real one: test_gswip.py */
+{
+	return b ? sysfs_emit_at(buf, len, "%s\n", r ? "right" : "left") : 0;
+}
 void grx500_kernel_phys_range(phys_addr_t *start, phys_addr_t *end) { *start = *end = 0x20000000; }
 int grx500_gswip_configure_wlan_port(struct mii_bus *b, u8 p, u8 c) { return 0; }
 int grx500_gswip_set_queue_port(struct mii_bus *b, bool r, u8 port, u8 tc, u8 queue, u8 redirect_port, bool bypass)
@@ -579,6 +583,7 @@ static void test_tx(void)
 			skb_reserve(skb, 32);
 			d = skb_put(skb, len);
 			get_random_bytes(d, len);
+			put_unaligned_be32(0x80, d);	/* what tag_grx500.c puts in front */
 			d[6] = 0x80;	/* PMAC port map: 15 */
 			d[7] = 0;
 			skb_get(skb);
@@ -607,6 +612,22 @@ static void test_tx(void)
 	tx_short_sync = false;
 	CHECK(!bad);
 	CHECK(small == 37);
+
+	/* IPv6 sends from eth0 itself when it comes up. It must not leave by the port that its address looks like */
+	for (s = 0; s < 3; s++) {
+		static const u8 *to[] = { "\x33\x33\0\0\0\x16", "\x33\x33\xff\x80\0\1", "\xff\xff\xff\xff\xff\xff" };
+		struct sk_buff *skb = alloc_skb(200, GFP_KERNEL | __GFP_NOFAIL);
+		u32 n = tx_count, dropped = dp->tx_dropped;
+
+		skb_put_zero(skb, 100);
+		memcpy(skb->data, to[s], ETH_ALEN);
+		memcpy(skb->data + ETH_ALEN, "\x58\xd9\xd5\0\0\1", ETH_ALEN);
+		local_bh_disable();
+		grx500_xmit(skb, wired);
+		local_bh_enable();
+		bad += tx_count != n || dp->tx_dropped != dropped + 1;
+	}
+	CHECK(!bad);
 }
 
 static void test_cost(u8 *f, char *page)
@@ -741,7 +762,9 @@ static void test_losses(u8 *f, char *page)
 	CHECK(losses(page, "driver rx_bad_descriptor=1 rx_no_memory=2 rx_unknown_sender=3 tx_no_buffer=1\n"
 			   "gswipl_p2 in=0 out=5 tx_drop=4294967295\n"
 			   "gswipr_p15 in=604020 out=50301 rx_tail_drop=7 rx_pause=9\n"));
+	CHECK(dev_attr_switches.show(dp->dev, &dev_attr_switches, page) == 11 && !strcmp(page, "left\nright\n"));
 	dp->gswip[0] = dp->gswip[1] = NULL;
+	CHECK(!dev_attr_switches.show(dp->dev, &dev_attr_switches, page));
 
 	/* A frame that cannot be sent is gone, except when it could be tried again */
 	for (i = 0; i < 5; i++) {
@@ -819,6 +842,10 @@ static void test_pools_and_detour(void)
 }
 
 /* ---- set-up ---- */
+static bool stuck;
+module_param(stuck, bool, 0644);
+MODULE_PARM_DESC(stuck, "frames enter the queue of lan0 and none leaves, as on 2026-12-23");
+
 static struct task_struct *traffic;
 static int traffic_fn(void *arg)
 {
@@ -830,8 +857,21 @@ static int traffic_fn(void *arg)
 		receive(f, len, 8, 0x4e, 0x28, 0);
 		send_wifi(48);		/* a burst larger than the default limit of a queue */
 		queue_drain(36);
+		local_bh_disable();
+		if (stuck) {
+			struct sk_buff *skb = alloc_skb(200, GFP_ATOMIC);
+
+			if (skb) {
+				put_unaligned_be64(0x8040008000, skb_put_zero(skb, 100));	/* for lan0 */
+				grx500_xmit(skb, wired);
+			}
+		} else {
+			queue_drain(28);
+		}
+		local_bh_enable();
 		msleep(100);		/* this machine is slow: leave it time for the rest */
 	}
+	queue_drain(28);
 	kfree(f);
 	return 0;
 }
