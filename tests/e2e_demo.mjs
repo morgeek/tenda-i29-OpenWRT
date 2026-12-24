@@ -724,6 +724,13 @@ async function main() {
       if (timezoneId === 'America/St_Johns') {   // the demo takes this one
         await z.click('#sys-form button[type=submit]');
         await hint.waitFor({ state: 'hidden', timeout: 15000 });
+        // A restored backup: the page names what was not taken from it
+        await z.click('.nav-btn[data-tab="security"]');
+        await z.click('#ssub-tab-backup');
+        await z.setInputFiles('#restore-file', { name: 'i29.tar.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(400) });
+        await z.click('#restore-btn');
+        await z.click('#confirm-dialog[open] #confirm-ok-btn');
+        await z.locator('#toast-region', { hasText: '5 GHz 100 → 36' }).waitFor({ timeout: 5000 });
       }
       await zCtx.close();
     };

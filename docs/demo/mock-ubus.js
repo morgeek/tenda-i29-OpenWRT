@@ -541,6 +541,7 @@
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (m === 'setBandSteering') OW.steer = !!a.enable;
+    if (m === 'restoreBackup') return { ok: true, entries: 12, guard_armed: true, replaced: [{ radio: 'radio1', option: 'channel', from: '100', to: '36' }] };
     if (m === 'setSystemSettings') { OW.tz = a.timezone; OW.utc = a.timezone === 'GMT0' ? '+0000' : '-0330'; return { ok: true }; }
     if (m === 'getSystemOverview') body = Object.assign({}, body, { timezone: OW.tz });
     if (!body) return body;

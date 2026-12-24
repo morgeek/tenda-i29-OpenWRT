@@ -129,8 +129,13 @@ sh tools/nas/i29-nas-pull.sh decrypt i29-config-20261219-101500.tar.gz.p7m i29-b
 TOTP, tokens): delete it once restored.
 
 Once `/pro/` answers, **confirm within 60 s, then restart the i29**: the restore only reloads the network, the
-firewall, the web server and the Home Assistant link, the other settings are read at start-up. Without the confirmation, the main settings
-(network, Wi-Fi, firewall...) go back to what they were.
+firewall, the web server and the Home Assistant link, the other settings are read at start-up. Without the confirmation, **every file** that the
+restore has changed goes back to what it was, and those that it has added go away (T179; until image 14, only the main settings do: network, Wi-Fi,
+firewall...). The same after a power cut in these 60 s.
+
+**What is not taken from the backup** (T179): a channel or a width that `/pro/` does not offer (52 and above, 160 MHz, "auto") and another country than the
+one in use, because the Wi-Fi could stop. What the i29 uses now stays, the rest is restored, and the page says which values were left out. Until image 14 such a
+backup is restored as it is: put the channel back to 36, 40, 44 or 48 before you make it.
 
 ### What is saved
 

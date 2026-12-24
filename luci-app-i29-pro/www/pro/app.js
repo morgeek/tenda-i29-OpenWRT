@@ -330,7 +330,7 @@
     close.setAttribute('aria-label', 'Dismiss notification');
     close.addEventListener('click', function () { el.remove(); });
     el.appendChild(span); el.appendChild(close); reg.appendChild(el);
-    setTimeout(function () { if (el.parentNode) el.remove(); }, 4500);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, Math.max(4500, String(msg).length * 60)); // time to read it
   }
 
   function askConfirm(title, body, okLabel) {
@@ -4535,7 +4535,10 @@
           var bytes = new Uint8Array(fr.result), bin = '';
           for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
           callApi('restoreBackup', { b64: btoa(bin) }).then(function (r) {
-            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) : (r.error || t('failed')), !r.ok);
+            var kept = (Array.isArray(r.replaced) ? r.replaced : []).map(function (x) {
+              return (x.radio === 'radio1' ? '5 GHz' : '2.4 GHz') + ' ' + (x.from || '-') + ' → ' + x.to;
+            }).join(', ');
+            toast(r.ok ? t('toast_restore_ok', { n: r.entries || 0 }) + (kept ? ' ' + t('toast_restore_fit', { what: kept }) : '') : (r.error || t('failed')), !r.ok);
             refreshAll(true);
           });
         };

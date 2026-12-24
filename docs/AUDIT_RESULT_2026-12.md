@@ -154,8 +154,8 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | A34 | `tools/i29-health-guard.sh:177` | The time of an alert is written before it is sent: if that fails, 30 minutes of silence | Write it after |
 | A35 | `files/usr/sbin/i29-thermal:161` | Above the limit, the antennas are set again every 10 s | Only after a change |
 | A36 | `i29pro:4840` | `/pro/` accepts a backup of 192 KiB, but the web server takes 64 KiB per request: above about 48 KiB the restore fails. Today's are about 9 KiB | Send it in pieces, or say so |
-| A37 | `i29pro:3045`, `:585` | The automatic way back after a restore covers fewer files than the restore | One list, that of `i29-cfgexport` |
-| A38 | `i29pro:12` | Two requests at once write the same `.tmp` file | One name per request |
+| A37 | `i29pro:3045`, `:585` | The automatic way back after a restore covers fewer files than the restore | **Corrected** (T179), tested in a container: the way back keeps each file that the backup would change |
+| A38 | `i29pro:12` | Two requests at once write the same `.tmp` file | **Corrected** (T179): one name per request in `/tmp`; in `/etc` they wait for one another since T149 |
 | A39 | `i29pro:3350` | A traceroute may last 90 s; `rpcd` stops it at 30 | `-q 1` |
 | A40 | `i29pro:5271`, `:5432` | A network mask with holes (`255.0.255.0`) is accepted | Check it |
 | A41 | `fw-upload:46`, `i29pro:7299` | A firmware sent to the page and not installed stays in RAM, up to 12 MB | Remove it after a while |
