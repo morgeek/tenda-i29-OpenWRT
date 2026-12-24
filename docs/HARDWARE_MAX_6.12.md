@@ -314,7 +314,7 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 **Corrected on 2026-12-22 (evening):** in the first versions of `0009`, each CPU used its own return port **even with everything off**. An audit found it. `dev` has the corrected one.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
-The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` and later are only in `dev`, and the detour `0006` has never been switched on.
+The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), and the detour `0006` has never been switched on.
 
 ## Test on the i29
 

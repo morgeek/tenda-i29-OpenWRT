@@ -33,7 +33,7 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
 | Faster path for the cables (`short_path` 3) | Off, and it stays off. Measured on the router: 720 to 900 Mb/s in place of 400, but the network stopped with it (D14) |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-23 the i29 runs trial image 13 (`5c81b79`, on `dev`). It ran 13 h 49, until the network stop of that evening, and again since the restart of 2026-12-24, 00:22. `main` has the code of the image before it, `6cdeea5`.
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-24, 07:49, the i29 runs trial image 14 (`eaf5e5e`, on `dev`). Image 13 (`5c81b79`) before it ran 13 h 49, until [the network stop](docs/NETWORK_STOP_2026-12-23.md) of 2026-12-23, whose cause is still open. `main` has the code of image 12, `6cdeea5`.
 
 What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
 
@@ -45,7 +45,7 @@ There is no download yet. An installation needs a serial console, a full backup 
 2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
 
 > [!IMPORTANT]
-> **An image straight from the CI has no working Wi-Fi on the i29.** It holds the Wi-Fi firmware of another router. [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29, which cannot be published. Image 13 does not detect the mistake; the next one refuses such an image, in the page and in `sysupgrade`.
+> **An image straight from the CI has no working Wi-Fi on the i29.** It holds the Wi-Fi firmware of another router. [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29, which cannot be published. Image 13 and the ones before do not detect the mistake; since image 14, the page and `sysupgrade` refuse such an image.
 >
 > **The first start has no password.** Set one at once.
 

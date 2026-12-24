@@ -1126,3 +1126,58 @@ Copied to `/tmp` from `agent/T158-network-stop` (sha256 `e169e62c9a04fb50…`), 
 - On image 13 the reading of `chan_register` selects a channel without a lock (patch `0017` says so). **Do not run it while the Wi-Fi starts.** During a stop the risk is accepted.
 
 Since the restart of 00:22, level 0: no stop, no Wi-Fi crash and no warning in 2 h 11. One drop of lan1 (the Mac), 4 s, at 01:48: not explained. None of lan0.
+
+## 40. Image `eaf5e5e` (PR 116, trial 14): installed, first hour, and eight cuts of `lan0` under load (2026-12-24, 07:45 to 08:52 local)
+
+### Before: the night on image 13 at level 0
+
+From 00:22 to 07:45: no stop, no Wi-Fi crash, no warning, no queue waiting. `lan0` lost its link five times (03:40, 04:20, 05:46, 06:09, 06:54) and came back by itself in 10 to 14 s (D12, the switch).
+Seven hours do not acquit level 3: on 2026-12-23 the network stopped about 13 h 25 after the start, and 11 h 24 after level 3 was switched on.
+
+### The installation
+
+- Run 51505517930, `guard-squashfs-sysupgrade.bin`, sha256 `7f2dcce6…`. The four sums of the artifact are right. Full copy of `firmware` (image 13) kept and compared before writing.
+- Same way as image 13: `sysupgrade -f` with an archive of the settings and the nine Wi-Fi files (squashfs-tools is not on the Mac, so `i29_wifi_fw.py image` was **not** tried on this i29). The check of image 13 accepted it.
+- Kernel message during the upgrade, on image 13, after the switch to the ramdisk: `VFS: Busy inodes after unmount of jffs2`, `fs/super.c:647`. No visible effect.
+- First answer on the network 121 s after the start of the kernel. The guard counted the start as good before 240 s. Settings, SSH keys and the identity in Home Assistant are the same.
+
+### First checks
+
+| What | Read |
+|---|---|
+| Wi-Fi | Both bands up, 12 clients on 2.4 GHz, 2 on 5 GHz. Of the 7 whose address the Mac knew, 5 answered a ping |
+| `lan0`, `lan1` | 1 Gb/s, `flow control off`. `ethtool -a`: `RXnegotiated:off`, `TXnegotiated:off` on both (on with image 13) |
+| Speed, TCP, 30 s, level 0 | `lan0` to `lan1` 400 Mb/s (4 streams); `lan1` to `lan0` 402 (1 stream) and 407 (4 streams). Image 13: 393 to 417. **The end of the pause frames costs nothing here** |
+| UDP `lan0` to `lan1` | 300 Mb/s asked, 300 received, 84 frames lost of 803,698 |
+| After one hour | Processor 69 °C, Wi-Fi chip 60 °C, 20 MB available, no warning, no Wi-Fi crash |
+
+### Cuts of `lan0` during a transfer (steps 3 and 4 of [the analysis](NETWORK_STOP_2026-12-23.md))
+
+`switches` and `queues` were read about once a second. Four TCP streams each time, level 0.
+
+| Test | Load | Highest `used` read (left / right) | Queues 20, 28, 36 | After |
+|---|---|---|---|---|
+| `ethtool -r lan0`, 3 times | `lan0` to `lan1` | 6 / 7 | 0 waiting in every reading | `used` back to 0, traffic goes on |
+| `ethtool -r lan0`, 3 times | `lan1` to `lan0` | 6 / 12 | 0 waiting | The same |
+| `ip link set lan0 down`, then `up` | `lan0` to `lan1` | 0 / 3 | 0 waiting | The same |
+| `ip link set lan0 down`, then `up` | `lan1` to `lan0` | 0 / 0 | 0 waiting | The same |
+
+- While `lan0` is down, both switches hold 0 pieces and port 15 says `waits=0 ready=0 link=0`. **Nothing piles up behind it, so nothing here asks for port 15 to be closed too.**
+- Over all of this, `losses` shows only `tx_drop=24 rx_crc_error=2` on `gswipr_p15`.
+- Limits: one reading a second can miss a short peak; TCP slows down by itself when the link goes, so few frames are sent to a dead port. Level 0 only.
+
+### `used` with household traffic
+
+| When | Left | Right |
+|---|---|---|
+| 200 s after the start | 0 | 0 |
+| Every 5 minutes from 13 min to 64 min, 11 readings | 0 each time | 0 each time |
+| 65 min, `i29-net-watch` | 0 | 0 |
+
+- **No leak of the right switch's memory (cause 2) in the first hour at level 0.** One hour proves little. The reading goes on for 24 h.
+- One drop of the real switch at 08:51:38 (11 s): `lan0` came back, `used` 0 one minute later.
+- `/etc/i29_net_stall.txt` does not exist: the guard has seen nothing.
+
+**What this says about D14:** a cut of `lan0` alone does not stop the network on image 14 at level 0. It does not say what happened on image 13, which obeyed pause frames and was at level 3. The cause stays open.
+
+Not done: guests with two phones, the night, step 6 (level 3), which waits for the maintainer.

@@ -1,10 +1,10 @@
 # Le matériel de l'i29 sous Linux 6.12 : vu, utilisé, inactif
 
-État au 24 décembre 2026, image installée `5c81b79` (la 13e). Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
+État au 24 décembre 2026, image installée `eaf5e5e` (la 14e). Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
 maximum, et où en est l'accélération PPA ? Le [relevé](#relevé-du-22-décembre) en lecture seule date de l'image `c234dd0`.
 
 **Réponse.** Non. Le système démarre et fait fonctionner tout ce qui est nécessaire à une borne Wi-Fi, mais l'accélération réseau
-ne sert pas : chaque paquet passe par le processeur, qui plafonne à environ 400 Mb/s entre les deux prises (360 avant l'image 13). C'est le plus gros potentiel inutilisé.
+ne sert pas : chaque paquet passe par le processeur, qui plafonne à environ 400 Mb/s entre les deux prises (360 avant l'image 13, 400 à 407 avec la 14e). C'est le plus gros potentiel inutilisé.
 Un réglage logiciel, `short_path` 3, donne 719 à 898 Mb/s, mais il reste coupé : le réseau s'est arrêté avec lui ([analyse](NETWORK_STOP_2026-12-23.md)).
 Décidé le 23 décembre : l'accélération matérielle n'est pas nécessaire pour la première version.
 

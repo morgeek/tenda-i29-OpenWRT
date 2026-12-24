@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 07:30 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 09:05 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -15,7 +15,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 - **Four permanent branches:** `main` (code that ran on the i29), `dev` (the next image), `research` (ideas not chosen for an image), `legacy` (the 4.9 system). `dev` is the new name of `fix/audit-p0`, which no longer exists. Start from `dev`, and send your pull requests to it; `research` takes a draft that no image waits for.
 - `T126` and `T127` are merged in `dev` with PR 105, the image now on trial on the i29. Its exact code is the tag `trial-13-2026-12-23`.
 
-**Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. The i29 stays on image 13 ([review](REVIEW_TRIAL_13.md), first checks in `HW_FINDINGS` §33). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
+**Done and merged in `dev`:** T131 to T134, T136 to T146 (pull requests 110 to 113, whole CI green, upgrade and return included). Start from `dev`; do not push these branches again. **The i29 runs image 14 (`trial-14-2026-12-24`, `eaf5e5e`) since 2026-12-24, 07:49** (`HW_FINDINGS` §40). The `lan0` drops come from the switch, not from the i29 ([page](LAN0_LINK_DROPS.md)): do not look further.
 
 **Night of 2026-12-24:** T149, T151 and T155 are merged in `dev` (pull request 114). So are T156 (pull request 115) and the audit T159 ([page](AUDIT_2026-12-24.md), with the lead's CI work, T160, pull request 116). Do not push these branches again.
 
@@ -28,7 +28,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 - **`short_path` 3 is the first suspect, nothing proves it.** Until this is explained it is not to be on by default (S-a waits), and image 13 does not go to `main`.
 - **Not a way out:** level 0, or the ports down and up. Only the restart worked.
 
-**T156 is delivered** ([page](NETWORK_STOP_2026-12-23.md)): the place is known, the cause is not proven. What is left needs the i29: the router session does the six readings of that page. Go on with the tasks below, unless a reading comes back that names the cause.
+**T156 is delivered** ([page](NETWORK_STOP_2026-12-23.md)): the place is known, the cause is not proven. What is left needs the i29: the router session does the six readings of that page. On image 14 the start, the first hour and eight cuts of `lan0` under load are clean (§40): the memory of the right switch comes back each time. The night, then a day at level 3, are left. Go on with the tasks below, unless a reading comes back that names the cause.
 
 ## Tasks, in this order
 

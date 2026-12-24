@@ -2,11 +2,11 @@
 
 **Linux did not crash.** The packet hardware stopped at one place: the entrance of the second switch of the chip, which `lan0` sends through, and which everything received by
 `lan1` and by the Wi-Fi goes through. **The cause is not proven.** Two are in front: `lan0`'s output no longer sent and its frames filled that switch, or the memory of that switch
-is lost little by little. Image 13 has no reading that tells them apart. The next image has it (`switches`), and restarts by itself if this happens again. `short_path` stays at 0.
+is lost little by little. Image 13 has no reading that tells them apart. Image 14, on the i29 since 2026-12-24, 07:49, has it (`switches`), and restarts by itself if this happens again. **Its first hour shows no loss of memory, and cutting `lan0` under load does not stop it ([§40](HW_FINDINGS_2026-12-20.md)).** `short_path` stays at 0.
 
 Written on 2026-12-24 from the readings of the i29 ([§38](HW_FINDINGS_2026-12-20.md#38-the-network-stopped-with-short_path-3-linux-still-running-image-5c81b79-2026-12-23-about-2355-local),
 [§39](HW_FINDINGS_2026-12-20.md#39-the-network-stop-more-from-the-saved-readings-and-i29-net-watch-while-all-works-image-5c81b79-2026-12-24)),
-the code of the driver, the device tree and the vendor's driver. **What is described here as done has run in simulators only, never on the i29.**
+the code of the driver, the device tree and the vendor's driver. **What is described here as done had run in simulators only when it was written; the readings on the i29 are in [the last part](#on-the-i29-in-this-order).**
 
 ## What stopped, and where
 
@@ -92,7 +92,7 @@ which is why the last column has a few lent buffers.
 **What it does not say:** the switches and the DMA are models that never get stuck by themselves. It clears our driver of handing them something wrong. It does not clear the chip. One processor is simulated:
 races between processors are only covered by the shorter [driver test](../research/kernel-6.12/datapath/README.md#test).
 
-## What the next image brings
+## What the next image brings (image 14)
 
 All of it is written (T156), and nothing of it is installed on the i29.
 
@@ -132,12 +132,12 @@ With image 13. It only reads:
    **If the network stops again,** copy [`i29-net-watch`](../research/kernel-6.12/files/usr/sbin/i29-net-watch) to `/tmp` by the serial console and run `sh /tmp/i29-net-watch` before anything else. `switches` and `losses` are missing on
    this image, the rest is not. Never run it there while the Wi-Fi starts: it selects a DMA channel without the lock of the driver (corrected by `0017`).
 
-With the next image, at level 0:
+With image 14, at level 0:
 
-2. `i29-net-watch` after the start, after an hour, after a night. Note `used` of both switches with little traffic. If it climbs, cause 2 is proven, at level 0.
-3. During a download, `ethtool -r lan0` three times (serial console): it cuts the link for some seconds, as the PoE switch does. `used` must come back each time. Do not pull the cable: it also feeds the i29.
-4. `ip link set lan0 down` during a download, `i29-net-watch`, then `ip link set lan0 up`. It says whether port 15 needs to be closed too.
-5. `iperf3` from `lan1` to `lan0` before and after: does the end of pause frames cost speed?
+2. **Start and first hour done** on image 14: `used` 0 ([§40](HW_FINDINGS_2026-12-20.md)); the night is left. `i29-net-watch` after the start, after an hour, after a night. Note `used` of both switches with little traffic. If it climbs, cause 2 is proven, at level 0.
+3. **Done, `used` came back each time (§40).** During a download, `ethtool -r lan0` three times (serial console): it cuts the link for some seconds, as the PoE switch does. `used` must come back each time. Do not pull the cable: it also feeds the i29.
+4. **Done, nothing piles up behind port 15 (§40).** `ip link set lan0 down` during a download, `i29-net-watch`, then `ip link set lan0 up`. It says whether port 15 needs to be closed too.
+5. **Done, no loss of speed: 400 to 407 Mb/s (§40).** `iperf3` from `lan1` to `lan0` before and after: does the end of pause frames cost speed?
 6. A day at level 3 with somebody near the i29, `used` read every hour. Then only decide on level 3.
 
 The commands of steps 1 to 4 were typed in the emulated bridge, with the `ethtool` and the BusyBox of the image.
