@@ -46,7 +46,7 @@ sleep 0.5
 
 # --- bus and fake objects
 mkdir -p /var/run/ubus
-ubusd > "$W/ubusd.log" 2>&1 & PIDS="$PIDS $!"
+ubusd > "$W/ubusd.log" 2>&1 & UBUSD=$!; PIDS="$PIDS $UBUSD"
 sleep 0.3
 mkdir -p "$W/fx" "$W/cfg"
 fast() {	# $1 = stations, $2 = LAN0 up
@@ -66,7 +66,7 @@ A='{"mac":"aa:bb:cc:00:00:01","ifname":"wlan2.1","band":"5 GHz","ssid":"Home","h
 N='{"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1","band":"2.4 GHz","ssid":"Home","hostname":"-","ip":"-","signal":-75}'
 fast "$A" true
 echo '{"led":true,"guest_wifi":false,"radio_24":true,"radio_5":true,"blocked":[]}' > "$W/fx/haState.json"
-"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & PIDS="$PIDS $!"
+"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & FAKED=$!; PIDS="$PIDS $FAKED"
 sleep 0.3
 ubus list | grep -qx i29prod && ok "fake i29prod on the bus" || { ko "fake objects: $(cat "$W/fake.log")"; exit 1; }
 
@@ -178,6 +178,22 @@ pubha -t "$B/cmd/client_disconnect/aabbcc000009" -m PRESS
 wait $SP
 grep -q '{"ok":true}' "$W/resp" && grep -q '"cmd":"client_disconnect".*"mac":"aa:bb:cc:00:00:09","ifname":"wlan0.1"' "$W/fx/commands.log" &&
 	ok "client disconnect with its interface" || ko "disconnect: $(cat "$W/resp") $(tail -1 "$W/fx/commands.log")"
+
+echo "=== ubusd restarts: the values go on"
+kill $UBUSD $FAKED; wait $UBUSD $FAKED 2>/dev/null
+sleep 6		# one reading fails (every 5 s)
+ubusd > "$W/ubusd.log" 2>&1 & PIDS="$PIDS $!"
+sleep 0.3
+sed -i 's/"cpu_pct":5.0/"cpu_pct":77.0/' "$W/fx/getFast.json"
+"$FAKE" "$W/fx" > "$W/fake.log" 2>&1 & PIDS="$PIDS $!"
+st=$(mosquitto_sub -V mqttv5 -h 127.0.0.1 -p $PORT -u ha -P test-ha-pw -t "$B/state" -W 25 2>/dev/null | grep -m 1 '"cpu":77')
+[ -n "$st" ] && ok "new values after ubusd came back" || ko "still the old values: $(tail -n 2 "$W/d.log" | cut -c 1-200)"
+sleep 1.1
+( sub "$B/cmd/led/result" 1 6 > "$W/resp" ) & SP=$!
+sleep 0.5
+pubha -t "$B/cmd/led" -m OFF
+wait $SP
+grep -q '{"ok":true}' "$W/resp" && ok "and a command gets through" || ko "resp: $(cat "$W/resp")"
 
 echo "=== Home Assistant restarts: what the seven messages gave"
 wait $RD
