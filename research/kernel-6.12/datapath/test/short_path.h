@@ -11,13 +11,14 @@ static struct dsa_switch_tree sim_dst;
 static struct dsa_port sim_cpu_port, sim_port[2];
 
 /* What the bridge does with a frame */
-enum { FORWARD, FLOOD, KEEP, DROP, UP, TAG, SNAP, ANY, COUNT };
+enum { FORWARD, FLOOD, KEEP, DROP, UP, TAG, SNAP, ANY, COUNT, CROSS };
 static int bridge_does;
 static struct net_device *bridge_to;
 static struct sk_buff_head kept;	/* frames that somebody holds for a while */
 static struct sk_buff_head seen;	/* and those of a listener */
 static atomic_t up_good, up_bad;
 static atomic_t pieces_in;		/* COUNT: what comes to the bridge, then dropped */
+					/* CROSS: to lan0, or to lan1 if it comes from there */
 static bool conns_on;		/* spread.h: the frames are those of connections */
 static void conn_note(struct sk_buff *skb);
 static void conn_leaves(const u8 *f, u32 len);
@@ -79,6 +80,7 @@ static void send_now(void)
 	u32 pmac = tx_desc[1] >> 8 == 8 ? 0 : 8, len = (tx_desc[3] & 0xffff) - pmac;
 	const u8 *f = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7)) + pmac;
 
+	gate(phys_to_virt(tx_desc[2] & ~2047u), 2048, false);	/* the hardware reads all of it, whatever the CPU has seen */
 	if (conns_on && get_unaligned_be16(f + 12) != TYPE)
 		conn_leaves(f, len);
 	else if (good(f, len, true))
@@ -180,6 +182,9 @@ static rx_handler_result_t bridge_in(struct sk_buff **pskb)
 		break;
 	case DROP:
 		kfree_skb(skb);
+		break;
+	case CROSS:
+		port_out(skb, skb->dev == lan0 ? lan1 : lan0);
 		break;
 	case UP:		/* to the packet handlers of the kernel */
 		return RX_HANDLER_PASS;
@@ -525,6 +530,7 @@ static void test_together(void)
 }
 
 #include "spread.h"
+#include "shortcut.h"
 
 /* The driver leaves: it waits for the last loan */
 static struct completion stopped;
@@ -540,18 +546,26 @@ static void test_stop(void)
 	int i;
 
 	init_completion(&stopped);
-	CHECK(!path_set("3") && !spread_set("3"));
+	CHECK(!path_set("3") && !spread_set("3") && !cut_set("2"));
 	what(KEEP, NULL);
+	conns_on = true;
 	CHECK(burst(5, 1400, 15, other_mac));
-	for (i = 0; i < 1000 && atomic_read(&dp->lent) != 5; i++)
+	for (i = 0; i < 1000 && skb_queue_len(&kept) != 5; i++)
 		usleep_range(20, 50);
-	CHECK(atomic_read(&dp->lent) == 5);
+	CHECK(atomic_read(&dp->lent) == 5 && cut_feed(0, 3, 1400, false));	/* these have the mark of the shortcut */
+	for (i = 0; i < 1000 && skb_queue_len(&kept) != 8; i++)
+		usleep_range(20, 50);
+	CHECK(skb_queue_len(&kept) == 8 && atomic_read(&dp->lent) == 5);
 	kthread_run(stop_fn, NULL, "stop");
 	msleep(300);
 	CHECK(!completion_done(&stopped) && dp->short_path == 0 && path_set("2") == -ENODEV);
-	CHECK(!dp->spread && spread_set("1") == -ENODEV);
+	CHECK(!dp->spread && spread_set("1") == -ENODEV && !dp->shortcut && cut_set("1") == -ENODEV);
+	for (i = 0; i < 5; i++)
+		kfree_skb(skb_dequeue(&kept));
+	CHECK(all_back() && !wait_for_completion_timeout(&stopped, HZ / 4));
 	skb_queue_purge(&kept);
-	CHECK(wait_for_completion_timeout(&stopped, HZ) && all_back());
+	CHECK(wait_for_completion_timeout(&stopped, HZ));
+	conns_on = false;
 	dp->leaving = false;
 }
 
@@ -630,6 +644,7 @@ static void test_short_path(char *page)
 	test_together();
 	test_spread(page);
 	test_busy();
+	test_shortcut(page);
 	test_stop();
 	/* As when the driver leaves. The procedure of the router then starts from new counters */
 	rtnl_lock();

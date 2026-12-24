@@ -1,0 +1,842 @@
+net: grx500: a shortcut between two cables
+
+A frame that goes from one cable to the other crosses the receive path, DSA, the bridge, DSA again and the queue of eth0, to come
+back to this driver. For all the frames between two addresses the answer is the same: this port, this tag. Once nothing is
+copied any more (short_path 3), that way is most of what a frame costs, and the CPU that forwards is full (98 % on an i29).
+
+Let the driver remember the answer. New file "shortcut":
+ 0  off, the default
+ 1  a frame between two cables leaves in a copy, in a buffer of the CPU, as it does today
+ 2  it leaves in the buffer it came in, as with short_path 3
+
+The bridge stays the master:
+- It teaches the way. The first frames between two addresses carry a mark, a struct ubuf_info as the lent buffers have, and
+  grx500_xmit() sees by which port and with which tag they leave. After a tenth of a second, and once the stack holds no marked
+  frame any more, the next ones go from port to port: none overtakes another one.
+- Once a second, one frame of each way goes through it as before, and is thrown away at the end, since a copy has left already. If it
+  comes out elsewhere, or not at all, the way is closed for two seconds. The bridge also sees by it that the sender is still there.
+- Any event of an interface, of the table of the bridge or of its ports, and everything is learned again.
+- There is no shortcut while tcpdump listens, while a filter looks at the bridge or at an interface on the way, or when the port
+  has a queue. All this is looked at again in each poll.
+
+Only untagged IPv4 and IPv6 between two single addresses, both behind a cable. What comes from the Wi-Fi or goes to it, VLAN tags,
+groups, what the router routes or keeps for itself: all as before. 256 ways are remembered; frames beyond them take the usual way.
+
+eth0 and both ports count these frames, as if they had passed. If no buffer is free for the copy, the frame is lost and counted in
+tx_no_buffer; the usual way waits a little for one. When shortcut is on, every frame of a cable goes straight to its port, as with
+short_path 1, so that no two of them take ways of different length.
+
+Simulated on a MIPS processor with caches of the i29's size (datapath/profile), in cycles for a data frame and its half ACK:
+40,400 as today, 15,800 with short_path 3, 17,700 with shortcut 1, of which 12,200 are the copy, 3,200 with shortcut 2.
+
+Sources: our own code. The mark is used as drivers/vhost/net.c does in Linux 6.12. That a program may remember what the bridge has
+decided is the idea of OpenWrt's bridger; nothing is taken from it.
+
+Tested in QEMU: through the real bridge and DSA, 19 events (the receiver moves to the Wi-Fi and back, with and without a notice, the
+table is emptied, a port goes down, ports that may not speak to each other, tcpdump, filters, a queue, a smaller MTU...), counters
+frame by frame; on two processors under KASAN and lockdep with buffers closed to the CPU, frames that somebody keeps, a full table, no
+buffer left, every switch of the driver changing under traffic; long random traffic with links that drop. Compiled for MIPS against
+6.12.112. Nothing of this has run on an i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -10,6 +10,7 @@
+ #include <linux/grx500-memory.h>
+ #include <linux/grx500-pae.h>
+ #include <linux/grx500-umt.h>
++#include <linux/hash.h>
+ #include <linux/hashtable.h>
+ #include <linux/if_vlan.h>
+ #include <linux/in.h>
+@@ -26,6 +27,7 @@
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/netdevice.h>
++#include <linux/netfilter_bridge.h>
+ #include <linux/of.h>
+ #include <linux/of_mdio.h>
+ #include <linux/of_net.h>
+@@ -51,6 +53,8 @@
+ #include <net/ip.h>
+ #include <net/ip6_checksum.h>
+ #include <net/pkt_cls.h>
++#include <net/sch_generic.h>
++#include <net/switchdev.h>
+ #include <lantiq_dmax.h>
+ 
+ /* Offsets are from the vendor CBM/TMU generated register headers. */
+@@ -370,7 +374,15 @@ struct grx500_datapath {
+ 	u8 spread_cpu[BITS_PER_LONG];	/* which ones */
+ 	u32 spread_seed;		/* fq_codel uses the same hash: nobody may foresee it */
+ 	bool leaving;			/* the driver is being removed. rtnl */
+-	struct notifier_block netdev_nb;	/* tells when a Wi-Fi interface comes up */
++	unsigned int shortcut;		/* enum grx500_shortcut */
++	struct grx500_way *ways;	/* allocated by shortcut */
++	atomic_t changes;		/* of an interface or the bridge: ways are old */
++	u32 polls;			/* this one and the next two: grx500_poll() */
++	u32 cut_short;			/* frames that took the shortcut */
++	u32 asked;			/* times that the bridge was asked again */
++	struct notifier_block netdev_nb;	/* any event of an interface */
++	struct notifier_block fdb_nb;		/* the bridge learns or forgets an address */
++	struct notifier_block bridge_nb;	/* its settings or those of its ports change */
+ 	dma_addr_t pool_dma[GRX500_POOL_COUNT];
+ 	bool pool_mapped[GRX500_POOL_COUNT];
+ 	bool started;
+@@ -1910,6 +1922,52 @@ static bool grx500_rx_local(struct net_device *ndev, const u8 *dest)
+ 	return local;
+ }
+ 
++/*
++ * The shortcut between two cables (shortcut). The usual way teaches it: a received frame gets a
++ * mark, as the lent ones have, and grx500_xmit() sees by which port the bridge lets it leave. When
++ * no marked frame is left in the stack, the next ones between the same two addresses go from port
++ * to port without it.
++ *
++ * The bridge stays the master. Once a second, one frame of each way goes through it as before, and
++ * is thrown away at the end: it has to come out by the same port, and the bridge sees that its
++ * sender is still there. After any change of an interface or of the bridge, everything is learned
++ * again. Where somebody listens, filters or limits a rate, there is no shortcut.
++ */
++enum grx500_shortcut {
++	GRX500_CUT_OFF,
++	GRX500_CUT_COPY,	/* the frame leaves in a buffer of the CPU, as by the usual way */
++	GRX500_CUT_RESEND,	/* in the buffer it came in, as with short_path 3 */
++	GRX500_CUT_LAST = GRX500_CUT_RESEND,
++};
++
++#define GRX500_WAYS		256
++#define GRX500_WAYS_ROW		4		/* those that share a place of the table */
++#define GRX500_WAY_ASK		HZ		/* from one question to the bridge to the next */
++#define GRX500_WAY_OLD		(2 * HZ)	/* without an answer, or without a frame */
++#define GRX500_WAY_LEARN	(HZ / 10)	/* frames without a mark have left by then */
++
++/* From one address to another, both behind a cable */
++struct grx500_way {
++	struct ubuf_info frames;	/* the mark. Counts the frames in the stack, and one more */
++	struct ubuf_info asking;	/* the same for the frame that asks the bridge */
++	u8 addr[2 * ETH_ALEN] __aligned(2);	/* receiver and sender, as in the frame */
++	u8 from;			/* the port it comes in by, as in the PMAC header */
++	u8 to;				/* and leaves by. This and the next two: under tx_lock */
++	u8 tag[GRX500_PMAC_SIZE];	/* what net/dsa/tag_grx500.c puts in front */
++	bool known;			/* the bridge has shown both */
++	bool refused;			/* a marked frame has ended elsewhere */
++	unsigned long answered;		/* the bridge has confirmed the way (jiffies) */
++	/* The rest is for grx500_poll() alone */
++	bool open;
++	bool clear;			/* what grx500_way_clear() said in the poll number: */
++	u32 poll;
++	struct net_device *in, *out;	/* only during that poll */
++	u32 longest;			/* frame that may leave by @out */
++	u32 changes;			/* dp->changes when it began to learn */
++	unsigned long begun;		/* to learn */
++	unsigned long used, asked;
++};
++
+ /* A received frame, as the hardware announces it */
+ struct grx500_rx_desc {
+ 	u32 dw0;
+@@ -1920,8 +1978,77 @@ struct grx500_rx_desc {
+ 	u32 hash;
+ 	u16 synced;		/* bytes from ptr on that a CPU may read already */
+ 	bool l4;		/* hash stands for a TCP or UDP connection */
++	bool direct;		/* short_path 1 at least */
++	struct ubuf_info *mark;	/* for the skb, see struct grx500_way */
+ };
+ 
++/* A marked frame ends, but not by a port of the switches. Any context, any CPU. */
++static void grx500_way_refuse(struct sk_buff *skb, struct ubuf_info *uarg, bool success)
++{
++	WRITE_ONCE(container_of(uarg, struct grx500_way, frames)->refused, true);
++	refcount_dec(&uarg->refcnt);	/* pairs with grx500_way_quiet() */
++}
++
++static void grx500_asking_refuse(struct sk_buff *skb, struct ubuf_info *uarg, bool success)
++{
++	WRITE_ONCE(container_of(uarg, struct grx500_way, asking)->refused, true);
++	refcount_dec(&uarg->refcnt);	/* pairs with grx500_way_quiet() */
++}
++
++static const struct ubuf_info_ops grx500_way_ops = { .complete = grx500_way_refuse };
++static const struct ubuf_info_ops grx500_asking_ops = { .complete = grx500_asking_refuse };
++
++/* The same for a frame that could not get its mark */
++static void grx500_mark_end(struct ubuf_info *mark)
++{
++	if (mark)
++		mark->ops->complete(NULL, mark, false);
++}
++
++/* The way of a marked frame. NULL: it has no mark of ours */
++static struct grx500_way *grx500_marked(struct sk_buff *skb, bool *asking)
++{
++	struct ubuf_info *uarg = skb_zcopy(skb);
++
++	*asking = uarg && uarg->ops == &grx500_asking_ops;
++	if (*asking)
++		return container_of(uarg, struct grx500_way, asking);
++	return uarg && uarg->ops == &grx500_way_ops ?
++	       container_of(uarg, struct grx500_way, frames) : NULL;
++}
++
++/* A marked frame has been handed to the hardware */
++static void grx500_unmark(struct sk_buff *skb)
++{
++	struct ubuf_info *uarg = skb_uarg(skb);
++
++	skb_shinfo(skb)->flags &= ~SKBFL_ALL_ZEROCOPY;
++	refcount_dec(&uarg->refcnt);	/* pairs with grx500_way_quiet() */
++}
++
++/* The bridge sends a marked frame to @endpoint: the frame that came in, and to the same place? */
++static bool grx500_way_same(const struct grx500_way *way, const struct sk_buff *skb, u32 endpoint)
++{
++	const u8 *eth = skb->data + GRX500_PMAC_SIZE;
++	u16 type = get_unaligned_be16(eth + 2 * ETH_ALEN);
++
++	return (type == ETH_P_IP || type == ETH_P_IPV6) &&
++	       !memcmp(eth, way->addr, sizeof(way->addr)) &&
++	       (!way->known || (way->to == endpoint &&
++				!memcmp(skb->data, way->tag, sizeof(way->tag))));
++}
++
++static void grx500_way_learn(struct grx500_way *way, const struct sk_buff *skb, u32 endpoint)
++{
++	if (!grx500_way_same(way, skb, endpoint)) {
++		WRITE_ONCE(way->refused, true);
++		return;
++	}
++	way->to = endpoint;
++	memcpy(way->tag, skb->data, sizeof(way->tag));
++	way->known = true;
++}
++
+ /*
+  * Lent buffers. Only the headers of a frame are copied. The rest stays in the CBM buffer, as
+  * a page fragment of the skb, until the stack has finished with it and calls
+@@ -2077,7 +2204,7 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
+ 		return GRX500_RX_USUAL;
+ 
+ 	local = grx500_rx_local(ndev, eth);
+-	if (!local && path >= GRX500_PATH_LEND)
++	if (!local && path >= GRX500_PATH_LEND && !rx->mark)
+ 		skb = grx500_lend(dp, napi, eth, size, rx->frame);
+ 	lent = skb;
+ 	if (!lent) {
+@@ -2101,9 +2228,12 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
+ 		DEV_STATS_ADD(ndev, rx_bytes, size);
+ 	}
+ 	if (local) {
++		grx500_mark_end(rx->mark);
+ 		grx500_rx_csum(dp, skb, pmac, len, rx->dw0, rx->dw1);
+ 		napi_gro_receive(napi, skb);
+ 	} else {
++		if (rx->mark)
++			skb_zcopy_init(skb, rx->mark);
+ 		/* Nobody verifies the checksum of a frame that only passes */
+ 		if (READ_ONCE(grx500_rx_csum_mode) == GRX500_RX_CSUM_OBSERVE)
+ 			grx500_rx_csum(dp, skb, pmac, len, rx->dw0, rx->dw1);
+@@ -2113,6 +2243,17 @@ grx500_rx_direct(struct grx500_datapath *dp, struct napi_struct *napi, unsigned
+ 	return lent ? GRX500_RX_LENT : GRX500_RX_DONE;
+ }
+ 
++/* The CPU has read a received frame: its buffer goes back to the hardware */
++static void grx500_rx_return(struct grx500_datapath *dp, const struct grx500_rx_desc *rx)
++{
++	u32 start = grx500_cost_start();
++
++	dma_sync_single_for_device(dp->dev, rx->ptr & ~7u,
++				   2048 - (rx->ptr - rx->frame), DMA_BIDIRECTIONAL);
++	grx500_give_back(dp, rx->frame);
++	grx500_cost_end(GRX500_COST_RX_RETURN, start, 1);
++}
++
+ /* One received frame: into an skb, up the stack, and its buffer back to the hardware */
+ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi,
+ 			    unsigned int path, const struct grx500_rx_desc *rx,
+@@ -2134,12 +2275,13 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 	 * For DirectConnect WLAN exceptions (sppid 8/9 from DMA1-TX),
+ 	 * strip the 8-byte PMAC and deliver directly to the WLAN netdev.
+ 	 */
+-	if (path >= GRX500_PATH_DIRECT)
++	if (path >= GRX500_PATH_DIRECT || rx->direct)
+ 		verdict = grx500_rx_direct(dp, napi, path, data, len, rx, start, passing);
+ 	if (verdict == GRX500_RX_LENT)
+ 		return;
+ 	if (verdict == GRX500_RX_DONE)
+ 		goto give_back;
++	grx500_mark_end(rx->mark);
+ 
+ 	sppid = data[2] >> 4;
+ 	if (sppid == GRX500_DCDP_EP_WLAN0 || sppid == GRX500_DCDP_EP_WLAN1) {
+@@ -2200,11 +2342,7 @@ static void grx500_rx_frame(struct grx500_datapath *dp, struct napi_struct *napi
+ 	grx500_cost_end(GRX500_COST_RX_STACK, start, 1);
+ 
+ give_back:
+-	start = grx500_cost_start();
+-	dma_sync_single_for_device(dp->dev, rx->ptr & ~7u,
+-				   2048 - (rx->ptr - rx->frame), DMA_BIDIRECTIONAL);
+-	grx500_give_back(dp, rx->frame);
+-	grx500_cost_end(GRX500_COST_RX_RETURN, start, 1);
++	grx500_rx_return(dp, rx);
+ }
+ 
+ /* One layer after the other for all of them: kinder to the instruction cache */
+@@ -2281,6 +2419,7 @@ static void grx500_spread(struct grx500_datapath *dp, struct grx500_rx_desc *rx,
+ 	/* Pairs with grx500_spread_poll(): it has finished with the entry */
+ 	if (head - smp_load_acquire(&q->tail) >= GRX500_SPREAD_RING) {
+ 		WRITE_ONCE(q->dropped, q->dropped + 1);
++		grx500_mark_end(rx->mark);
+ 		dma_sync_single_for_device(dp->dev, rx->ptr, rx->synced, DMA_BIDIRECTIONAL);
+ 		grx500_give_back(dp, rx->frame);
+ 		return;
+@@ -2336,6 +2475,264 @@ static int grx500_spread_poll(struct napi_struct *napi, int budget)
+ 	return done;
+ }
+ 
++/*
++ * Only the bytes written since the buffer was taken can be in the cache: the receive
++ * path writes back and invalidates the rest before it returns a buffer.
++ */
++static void grx500_tx_sync(struct grx500_datapath *dp, phys_addr_t frame, u32 len)
++{
++	dma_sync_single_for_device(dp->dev, frame,
++				   READ_ONCE(tx_short_sync) ?
++					GRX500_CBM_FRAME_OFFSET + len : 2048,
++				   DMA_BIDIRECTIONAL);
++}
++
++/* Big-endian CBM CPU enqueue descriptor: DW0, DW1, address, DW3.
++ * The final DW3 write hands the complete frame to CBM/TMU. Under tx_lock.
++ */
++static void grx500_enqueue(struct grx500_datapath *dp, u32 endpoint, u32 addr, u32 len)
++{
++	void __iomem *desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
++
++	__raw_writel(0, desc);
++	__raw_writel(endpoint << GRX500_TX_DW1_EP_SHIFT, desc + 4);
++	__raw_writel(addr & ~7u, desc + 8);
++	wmb();
++	__raw_writel(BIT(29) | BIT(28) | ((addr & 7) << 23) | len,
++		     desc + 12);
++}
++
++/* Does somebody listen to an interface, or handle its frames before or after the bridge? */
++static bool grx500_watched(struct net_device *dev)
++{
++	if (dev_nit_active(dev) || rcu_access_pointer(dev->xdp_prog))
++		return true;
++#ifdef CONFIG_NETFILTER_INGRESS
++	if (rcu_access_pointer(dev->nf_hooks_ingress))
++		return true;
++#endif
++#ifdef CONFIG_NETFILTER_EGRESS
++	if (rcu_access_pointer(dev->nf_hooks_egress))
++		return true;
++#endif
++#ifdef CONFIG_NET_XGRESS
++	if (rcu_access_pointer(dev->tcx_ingress) || rcu_access_pointer(dev->tcx_egress))
++		return true;
++#endif
++	return false;
++}
++
++/* Are both ports there, with nothing in between that the question to the bridge would miss? */
++static bool grx500_way_clear(struct grx500_datapath *dp, struct grx500_way *way)
++{
++	struct dsa_port *in = grx500_rx_port(dp, way->from), *out = grx500_rx_port(dp, way->to);
++#ifdef CONFIG_NETFILTER_FAMILY_BRIDGE
++	struct nf_hook_entries __rcu **hooks = dev_net(dp->ndev)->nf.hooks_bridge;
++
++	if (rcu_access_pointer(hooks[NF_BR_PRE_ROUTING]) ||
++	    rcu_access_pointer(hooks[NF_BR_FORWARD]) ||
++	    rcu_access_pointer(hooks[NF_BR_POST_ROUTING]))
++		return false;
++#endif
++	if (!in || !out || in == out)
++		return false;
++	way->in = in->user;
++	way->out = out->user;
++	way->longest = READ_ONCE(way->out->mtu) + ETH_HLEN;
++	/* DSA ports have no queue of their own, unless somebody limits their rate */
++	return netif_carrier_ok(way->out) &&
++	       !rcu_dereference_bh(netdev_get_tx_queue(way->out, 0)->qdisc)->enqueue &&
++	       !grx500_watched(way->in) && !grx500_watched(way->out) && !grx500_watched(dp->ndev);
++}
++
++/* The stack holds no frame of this way: the hardware has got all of them, or they are gone */
++static bool grx500_way_quiet(const struct grx500_way *way)
++{
++	if (refcount_read(&way->frames.refcnt) != 1 || refcount_read(&way->asking.refcnt) != 1)
++		return false;
++	smp_acquire__after_ctrl_dep();	/* what was written before the last one left */
++	return true;
++}
++
++/* The way of a frame. A new one takes the place of one that is not used any more. NULL: no room */
++static struct grx500_way *grx500_way_find(struct grx500_datapath *dp, u8 from, const u8 *eth)
++{
++	u32 key = get_unaligned((u32 *)(eth + 2)) * 3 + get_unaligned((u32 *)(eth + 8)) + from;
++	struct grx500_way *way = dp->ways, *old = NULL;
++	int i;
++
++	way += hash_32(key, ilog2(GRX500_WAYS / GRX500_WAYS_ROW)) * GRX500_WAYS_ROW;
++	for (i = 0; i < GRX500_WAYS_ROW; i++, way++) {
++		if (way->from == from && ether_addr_equal(way->addr, eth) &&
++		    ether_addr_equal(way->addr + ETH_ALEN, eth + ETH_ALEN))
++			return way;
++		if (time_after(jiffies, way->used + GRX500_WAY_OLD) && grx500_way_quiet(way))
++			old = way;
++	}
++	if (!old)
++		return NULL;
++	memcpy(old->addr, eth, sizeof(old->addr));
++	old->from = from;
++	old->open = false;
++	old->refused = false;
++	old->changes = atomic_read(&dp->changes) - 1;	/* it has to learn */
++	return old;
++}
++
++/* May a frame of this way take the shortcut now? It must not overtake one that is in the stack */
++static bool grx500_way_open(struct grx500_datapath *dp, struct grx500_way *way)
++{
++	u32 changes = atomic_read(&dp->changes);
++	unsigned long now = jiffies;
++	bool learned;
++
++	if (way->open) {
++		if (way->poll != dp->polls) {
++			way->poll = dp->polls;
++			way->clear = grx500_way_clear(dp, way);
++		}
++		if (way->clear && way->changes == changes && !READ_ONCE(way->refused) &&
++		    !time_after(now, READ_ONCE(way->answered) + GRX500_WAY_OLD))
++			return true;
++		way->open = false;
++	}
++	if (!grx500_way_quiet(way))
++		return false;
++	learned = way->known && way->changes == changes && !way->refused;
++	if (learned && time_before(now, way->begun + GRX500_WAY_LEARN))
++		return false;
++	if (learned && grx500_way_clear(dp, way)) {
++		way->open = true;
++		way->clear = true;
++		way->poll = dp->polls;
++		way->answered = now;
++		way->asked = now - GRX500_WAY_ASK;	/* the first frame asks */
++		return true;
++	}
++	if (learned)
++		way->refused = true;
++	if (way->refused && way->changes == changes &&
++	    time_before(now, way->begun + GRX500_WAY_OLD))
++		return false;
++	way->refused = learned;
++	way->known = false;
++	way->changes = changes;
++	way->begun = now;
++	return false;
++}
++
++/* A copy of a received frame leaves by the port of its way. False: no buffer is left */
++static bool grx500_cut_copy(struct grx500_datapath *dp, const struct grx500_way *way,
++			    const struct grx500_rx_desc *rx)
++{
++	u32 len = rx->flags & 0xffff, end = ((rx->flags >> 23) & 7) + len;
++	u32 size = max_t(u32, len, ETH_ZLEN + GRX500_PMAC_SIZE);
++	unsigned long flags;
++	phys_addr_t frame;
++	u8 *copy;
++	int ret;
++
++	spin_lock_irqsave(&dp->tx_lock, flags);
++	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, NULL);
++	spin_unlock_irqrestore(&dp->tx_lock, flags);
++	if (ret) {
++		atomic_inc(&dp->tx_no_buffer);
++		return false;
++	}
++	if (end > rx->synced)
++		dma_sync_single_for_cpu(dp->dev, rx->ptr + rx->synced, end - rx->synced,
++					DMA_BIDIRECTIONAL);
++	copy = phys_to_virt(frame + GRX500_CBM_FRAME_OFFSET);
++	memcpy(copy, phys_to_virt(rx->ptr + end - len), len);
++	memcpy(copy, way->tag, GRX500_PMAC_SIZE);
++	memset(copy + len, 0, size - len);
++	grx500_tx_sync(dp, frame, size);
++	spin_lock_irqsave(&dp->tx_lock, flags);
++	grx500_enqueue(dp, way->to, frame + GRX500_CBM_FRAME_OFFSET, size);
++	spin_unlock_irqrestore(&dp->tx_lock, flags);
++	return true;
++}
++
++/* A received frame leaves in its buffer: the tag takes the place of what the switch put in front */
++static void grx500_cut_resend(struct grx500_datapath *dp, const struct grx500_way *way,
++			      const struct grx500_rx_desc *rx)
++{
++	u32 addr = rx->ptr + ((rx->flags >> 23) & 7);
++	unsigned long flags;
++
++	memcpy(phys_to_virt(addr), way->tag, GRX500_PMAC_SIZE);
++	/* The CPU has read no more than this */
++	dma_sync_single_for_device(dp->dev, rx->ptr, rx->synced, DMA_BIDIRECTIONAL);
++	spin_lock_irqsave(&dp->tx_lock, flags);
++	grx500_enqueue(dp, way->to, addr, rx->flags & 0xffff);
++	spin_unlock_irqrestore(&dp->tx_lock, flags);
++}
++
++/*
++ * Sends a received frame by the shortcut. False: it has to take the usual way, with a mark as long
++ * as the driver learns, or to ask the bridge.
++ */
++static bool grx500_shortcut(struct grx500_datapath *dp, unsigned int cut, struct grx500_rx_desc *rx)
++{
++	u32 len = rx->flags & 0xffff, offset = (rx->flags >> 23) & 7, size = len - GRX500_PMAC_SIZE;
++	const u8 *data = phys_to_virt(rx->ptr + offset), *eth = data + GRX500_PMAC_SIZE;
++	struct grx500_way *way;
++	bool ask, resend, sent;
++	u16 type;
++	u8 from;
++
++	rx->synced = offset + GRX500_PMAC_SIZE + ETH_HLEN;
++	dma_sync_single_for_cpu(dp->dev, rx->ptr, rx->synced, DMA_BIDIRECTIONAL);
++	from = data[2] >> 4;
++	if (from == GRX500_DCDP_EP_WLAN0 || from == GRX500_DCDP_EP_WLAN1)
++		return false;
++	/* Marked or not, frames of a cable get to the bridge by one way: none overtakes another */
++	rx->direct = true;
++	type = get_unaligned_be16(eth + 2 * ETH_ALEN);
++	if ((type != ETH_P_IP && type != ETH_P_IPV6) || is_multicast_ether_addr(eth))
++		return false;
++	way = grx500_way_find(dp, from, eth);
++	if (!way)
++		return false;
++	way->used = jiffies;
++	if (!grx500_way_open(dp, way)) {
++		if (!READ_ONCE(way->refused)) {
++			refcount_inc(&way->frames.refcnt);
++			rx->mark = &way->frames;
++		}
++		return false;
++	}
++	if (size > way->longest)
++		return false;		/* the bridge drops it */
++
++	/* The frame itself asks the bridge from time to time. A copy leaves in its place */
++	ask = time_after_eq(jiffies, way->asked + GRX500_WAY_ASK) &&
++	      refcount_read(&way->asking.refcnt) == 1;
++	resend = cut == GRX500_CUT_RESEND && !ask && len >= ETH_ZLEN + GRX500_PMAC_SIZE &&
++		 offset == (GRX500_CBM_FRAME_OFFSET & 7);
++	if (resend)
++		grx500_cut_resend(dp, way, rx);
++	sent = resend || grx500_cut_copy(dp, way, rx);
++	if (sent) {
++		dp->cut_short++;
++		dev_sw_netstats_tx_add(dp->ndev, 1, len);
++	}
++	if (ask) {
++		way->asked = jiffies;
++		dp->asked++;
++		refcount_inc(&way->asking.refcnt);
++		rx->mark = &way->asking;
++		return false;		/* the other counters see it on its way */
++	}
++	dev_sw_netstats_rx_add(dp->ndev, len);
++	dev_sw_netstats_rx_add(way->in, size);
++	if (sent)
++		dev_sw_netstats_tx_add(way->out, 1, size);
++	if (!resend)
++		grx500_rx_return(dp, rx);
++	return true;
++}
++
+ static int grx500_poll(struct napi_struct *napi, int budget)
+ {
+ 	struct grx500_datapath *dp = container_of(napi, struct grx500_datapath, napi);
+@@ -2343,11 +2740,14 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 			   GRX500_RX_LS_PORT * GRX500_LS_PORT_STRIDE;
+ 	/* Pairs with grx500_set_short_path(): the table of the loans is there */
+ 	unsigned int path = smp_load_acquire(&dp->short_path);
++	/* Pairs with grx500_set_shortcut(): the table of the ways is there */
++	unsigned int cut = smp_load_acquire(&dp->shortcut);
+ 	u32 poll_start = grx500_cost_start(), cpus = dp->spread;
+ 	unsigned long kick = 0;
+ 	LIST_HEAD(passing);
+ 	int done = 0;
+ 
++	dp->polls++;
+ 	while (done < budget &&
+ 	       ((__raw_readl(ls + GRX500_LS_PORT_STATUS) >> 7) & 0xf)) {
+ 		struct grx500_rx_desc rx = {};
+@@ -2374,6 +2774,8 @@ static int grx500_poll(struct napi_struct *napi, int budget)
+ 				grx500_give_back(dp, rx.frame);
+ 			continue;
+ 		}
++		if (cut && grx500_shortcut(dp, cut, &rx))
++			continue;
+ 		if (cpus)
+ 			grx500_spread(dp, &rx, cpus, &kick);
+ 		else
+@@ -2407,27 +2809,15 @@ static void grx500_tx_wake_timer_cb(struct timer_list *t)
+ 		netif_wake_queue(dp->ndev);
+ }
+ 
+-/*
+- * Only the bytes written since the buffer was taken can be in the cache: the receive
+- * path writes back and invalidates the rest before it returns a buffer.
+- */
+-static void grx500_tx_sync(struct grx500_datapath *dp, phys_addr_t frame, u32 len)
+-{
+-	dma_sync_single_for_device(dp->dev, frame,
+-				   READ_ONCE(tx_short_sync) ?
+-					GRX500_CBM_FRAME_OFFSET + len : 2048,
+-				   DMA_BIDIRECTIONAL);
+-}
+-
+ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 				    struct net_device *ndev)
+ {
+ 	struct grx500_datapath *dp = grx500_conduit_priv(ndev);
+-	void __iomem *desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
+ 	unsigned long irqflags, stats_flags;
+ 	phys_addr_t frame;
+ 	u32 addr, len, endpoint, start, alloc_ptr = 0;
+-	bool resent;
++	struct grx500_way *way;
++	bool resent, asking;
+ 	u16 pmap;
+ 	u8 *data;
+ 	int ret;
+@@ -2455,6 +2845,20 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	}
+ 	endpoint = __ffs(pmap);
+ 
++	way = grx500_marked(skb, &asking);
++	if (unlikely(asking)) {
++		/* A copy has left already: does the bridge still say the same? */
++		if (grx500_way_same(way, skb, endpoint)) {
++			WRITE_ONCE(way->answered, jiffies);
++			grx500_unmark(skb);
++			dev_consume_skb_any(skb);
++			return NETDEV_TX_OK;
++		}
++		WRITE_ONCE(way->refused, true);
++		grx500_unmark(skb);
++		way = NULL;
++	}
++
+ 	start = grx500_cost_start();
+ 	len = skb->len;
+ 	addr = grx500_resend(dp, skb);
+@@ -2496,18 +2900,14 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	grx500_tx_sync(dp, frame, len);
+ 
+ enqueue:
+-	/* Big-endian CBM CPU enqueue descriptor: DW0, DW1, address, DW3.
+-	 * The final DW3 write hands the complete frame to CBM/TMU.
+-	 */
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+-	__raw_writel(0, desc);
+-	__raw_writel(endpoint << GRX500_TX_DW1_EP_SHIFT, desc + 4);
+-	__raw_writel(addr & ~7u, desc + 8);
+-	wmb();
+-	__raw_writel(BIT(29) | BIT(28) | ((addr & 7) << 23) | len,
+-		     desc + 12);
++	if (unlikely(way))
++		grx500_way_learn(way, skb, endpoint);
++	grx500_enqueue(dp, endpoint, addr, len);
+ 	dp->loans_sent += resent;
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
++	if (unlikely(way))
++		grx500_unmark(skb);
+ 	if (resent)
+ 		atomic_fetch_dec_release(&dp->lent);
+ 	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
+@@ -2675,17 +3075,20 @@ static void grx500_get_stats64(struct net_device *ndev,
+ {
+ 	struct grx500_datapath *dp = grx500_conduit_priv(ndev);
+ 	unsigned int start;
++	u64 packets, bytes;
+ 
+-	dev_fetch_sw_netstats(stats, ndev->tstats);	/* reception only */
++	dev_fetch_sw_netstats(stats, ndev->tstats);	/* reception, and what took the shortcut */
+ 	stats->rx_errors = DEV_STATS_READ(ndev, rx_errors);
+ 	stats->rx_dropped = DEV_STATS_READ(ndev, rx_dropped);
+ 
+ 	do {
+ 		start = u64_stats_fetch_begin(&dp->tx_syncp);
+-		stats->tx_packets = dp->tx_packets;
+-		stats->tx_bytes = dp->tx_bytes;
++		packets = dp->tx_packets;
++		bytes = dp->tx_bytes;
+ 		stats->tx_dropped = dp->tx_dropped;
+ 	} while (u64_stats_fetch_retry(&dp->tx_syncp, start));
++	stats->tx_packets += packets;
++	stats->tx_bytes += bytes;
+ 
+ 	stats->tx_dropped += (u64)atomic_long_read(&dp->tx_timeout_dropped);
+ }
+@@ -3943,16 +4346,54 @@ static void grx500_take_pieces(struct grx500_datapath *dp, bool on)
+ 			grx500_set_sg(port->user, on);
+ }
+ 
+-/* A Wi-Fi interface comes up while buffers are lent. Its driver has bound it before. */
+ static int grx500_netdev_event(struct notifier_block *nb, unsigned long event, void *ptr)
+ {
+ 	struct grx500_datapath *dp = container_of(nb, struct grx500_datapath, netdev_nb);
+ 
++	atomic_inc(&dp->changes);
++	/* A Wi-Fi interface comes up while buffers are lent. Its driver has bound it before. */
+ 	if (event == NETDEV_UP && dp->short_path >= GRX500_PATH_LEND)
+ 		grx500_take_pieces(dp, true);
+ 	return NOTIFY_DONE;
+ }
+ 
++/* An address appears, moves or goes away, or a port of the bridge changes. Any context. */
++static int grx500_bridge_event(struct notifier_block *nb, unsigned long event, void *ptr)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++
++	if (dp)
++		atomic_inc(&dp->changes);
++	return NOTIFY_DONE;
++}
++
++static int grx500_set_shortcut(struct grx500_datapath *dp, unsigned int cut)
++{
++	struct grx500_way *ways;
++	int i;
++
++	ASSERT_RTNL();
++	if (cut && !dp->ways) {
++		ways = kvcalloc(GRX500_WAYS, sizeof(*ways), GFP_KERNEL);
++		if (!ways)
++			return -ENOMEM;
++		for (i = 0; i < GRX500_WAYS; i++) {
++			ways[i].frames.ops = &grx500_way_ops;
++			ways[i].asking.ops = &grx500_asking_ops;
++			ways[i].frames.flags = SKBFL_ZEROCOPY_FRAG;
++			ways[i].asking.flags = SKBFL_ZEROCOPY_FRAG;
++			refcount_set(&ways[i].frames.refcnt, 1);
++			refcount_set(&ways[i].asking.refcnt, 1);
++			ways[i].used = jiffies - 2 * GRX500_WAY_OLD;
++		}
++		dp->ways = ways;
++	}
++	atomic_inc(&dp->changes);
++	/* Pairs with grx500_poll() */
++	smp_store_release(&dp->shortcut, cut);
++	return 0;
++}
++
+ /* The table of the loans. Only if every page of the pool has a struct page of its own. */
+ static int grx500_loans_alloc(struct grx500_datapath *dp)
+ {
+@@ -4073,17 +4514,23 @@ static int grx500_set_spread(struct grx500_datapath *dp, unsigned long mask)
+ 	return 0;
+ }
+ 
+-/* For good: no more loans, then wait for the last one. The stack may still hold some. */
++/* For good: no more loans and marks, then wait for the last one. The stack may still hold some. */
+ static void grx500_loans_stop(struct grx500_datapath *dp)
+ {
++	int i;
++
+ 	rtnl_lock();
+ 	dp->leaving = true;	/* the files refuse from now on */
++	grx500_set_shortcut(dp, GRX500_CUT_OFF);
+ 	grx500_set_spread(dp, 0);
+ 	grx500_set_short_path(dp, GRX500_PATH_USUAL);
+ 	rtnl_unlock();
+ 	synchronize_net();
+ 	while (atomic_read_acquire(&dp->lent))
+ 		msleep(20);
++	for (i = 0; dp->ways && i < GRX500_WAYS; i++)
++		while (!grx500_way_quiet(&dp->ways[i]))
++			msleep(20);
+ }
+ 
+ static ssize_t short_path_show(struct device *dev,
+@@ -4117,6 +4564,45 @@ static ssize_t short_path_store(struct device *dev, struct device_attribute *att
+ }
+ static DEVICE_ATTR_RW(short_path);
+ 
++static ssize_t shortcut_show(struct device *dev,
++			     struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	unsigned int i, ways = 0, open = 0;
++	u32 changes = atomic_read(&dp->changes);
++
++	rtnl_lock();
++	for (i = 0; dp->ways && i < GRX500_WAYS; i++) {
++		if (time_after(jiffies, READ_ONCE(dp->ways[i].used) + GRX500_WAY_OLD))
++			continue;
++		ways++;
++		open += READ_ONCE(dp->ways[i].open) && READ_ONCE(dp->ways[i].changes) == changes;
++	}
++	rtnl_unlock();
++	return sysfs_emit(buf, "mode=%u ways=%u open=%u frames=%u asked=%u changes=%u\n",
++			  READ_ONCE(dp->shortcut), ways, open, READ_ONCE(dp->cut_short),
++			  READ_ONCE(dp->asked), changes);
++}
++
++static ssize_t shortcut_store(struct device *dev, struct device_attribute *attr,
++			      const char *buf, size_t count)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	unsigned int cut;
++	int ret;
++
++	ret = kstrtouint(buf, 0, &cut);
++	if (ret)
++		return ret;
++	if (cut > GRX500_CUT_LAST)
++		return -EINVAL;
++	rtnl_lock();
++	ret = dp == g_grx500_dp && !dp->leaving ? grx500_set_shortcut(dp, cut) : -ENODEV;
++	rtnl_unlock();
++	return ret ? ret : count;
++}
++static DEVICE_ATTR_RW(shortcut);
++
+ static ssize_t rx_spread_show(struct device *dev,
+ 			      struct device_attribute *attr, char *buf)
+ {
+@@ -4170,6 +4656,7 @@ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_rx_csum.attr,
+ 	&dev_attr_rx_spread.attr,
+ 	&dev_attr_short_path.attr,
++	&dev_attr_shortcut.attr,
+ 	&dev_attr_wan_detour.attr,
+ 	NULL
+ };
+@@ -4913,6 +5400,10 @@ static int grx500_datapath_probe(struct platform_device *pdev)
+ 	dp->netdev_nb.notifier_call = grx500_netdev_event;
+ 	if (register_netdevice_notifier(&dp->netdev_nb))
+ 		dev_warn(&pdev->dev, "short_path: Wi-Fi interfaces that come later get copies\n");
++	dp->fdb_nb.notifier_call = grx500_bridge_event;
++	dp->bridge_nb.notifier_call = grx500_bridge_event;
++	register_switchdev_notifier(&dp->fdb_nb);
++	register_switchdev_blocking_notifier(&dp->bridge_nb);
+ 	dev_info(&pdev->dev, "AX50 CPU conduit eth0 registered; shared CBM/TMU starts on open\n");
+ 	return 0;
+ 
+@@ -4932,6 +5423,8 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+ 	int bkt, i;
+ 
+ 	grx500_loans_stop(dp);
++	unregister_switchdev_blocking_notifier(&dp->bridge_nb);
++	unregister_switchdev_notifier(&dp->fdb_nb);
+ 	unregister_netdevice_notifier(&dp->netdev_nb);
+ 
+ 	for (i = 0; i < GRX500_DCDP_MAX_RADIOS; i++) {
+@@ -4958,6 +5451,7 @@ static void grx500_datapath_remove(struct platform_device *pdev)
+ 	netif_napi_del(&dp->napi);
+ 	free_netdev(dp->ndev);
+ 	kvfree(dp->loans);
++	kvfree(dp->ways);
+ 	device_remove_file(&pdev->dev, &dev_attr_status);
+ }
+ 

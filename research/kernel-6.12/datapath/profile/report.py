@@ -61,6 +61,15 @@ def judge(out):
         raise Fault("%s frames of a port without an interface, %s counted" % m.groups())
     if " filter" in console and "the bridge filters VLANs: 1" not in console:
         raise Fault("the bridge does not filter VLANs")
+    m = re.search(r"fwd: (\d+ .*cut=[12].*)", console)
+    if m:
+        load, short = m.group(1), int(re.search(r"fwd: (\d+) of the \d+ frames took the shortcut", console).group(1))
+        # Only between two cables, without a tag, and where nobody else has to see the frame. "slow": one client in two is on the Wi-Fi.
+        # "filter": the bridge puts a tag on what goes to lan1, only the ACKs can take it
+        want = 0 if re.search("wifi|flood|tap|peek|vlan", load) else r["in"] // 2 if " slow" in load else r["ack"] if " filter" in load else r["in"]
+        if short != want:
+            raise Fault("%d frames took the shortcut instead of %d" % (short, want))
+        r["short"] = short
     r["first"] = tuple(map(int, re.search(r"fwd: first core reads=(\d+) writes=(\d+)", console).groups()))
     r["note"] = re.search(r"lent (\d+) times, 0 still lent, (\d+) sent as they were", console).groups()
     return r
@@ -112,7 +121,7 @@ if "--check" in args:
     for o in [a for a in args if a != "--check"]:
         try:
             r = judge(o)
-            print("ok   %s: %d frames, %d lent, %d sent as they were" % ((o, r["in"]) + tuple(map(int, r["note"]))))
+            print("ok   %s: %d frames, %d lent, %d sent as they were, %d by the shortcut" % ((o, r["in"]) + tuple(map(int, r["note"])) + (r.get("short", 0),)))
         except Fault as e:
             bad += 1
             print("FAIL %s: %s" % (o, e))

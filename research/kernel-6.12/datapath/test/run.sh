@@ -10,7 +10,7 @@ begin=$(date +%s)
 files=$1/target/linux/lantiq/files
 python3 "$here/test_gswip.py" "$files"
 m=/tmp/datapath; rm -rf "$m"; mkdir -p "$m/include"
-cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$m/"
+cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$here/shortcut.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
 cp -R "$files/include/linux" "$m/include/"
 cp "$files/arch/mips/include/asm/mach-lantiq/grx500/lantiq_dmax.h" "$m/include/"
@@ -119,6 +119,7 @@ grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
 grep -q "^DOC + net=192.0.2\$" /tmp/datapath.doc || fail "procedure: the address of the i29 is not found"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
+grep -q "^DOC mode=1 ways=" /tmp/datapath.doc && grep -q "^DOC mode=0 ways=" /tmp/datapath.doc || fail "procedure: shortcut does not follow"
 [ "$(grep -c "^WATCH queue=28 to=ep15 " /tmp/datapath.doc)" = 2 ] && grep -q "^WATCH == end" /tmp/datapath.doc || fail "i29-net-watch: the reading is not whole"
 ! grep "^WATCH said " /tmp/datapath.doc || fail "i29-net-watch: it says something"
 # What lan0 has sent, at the two readings: it rises, and no longer does when nothing leaves

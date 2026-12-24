@@ -44,6 +44,11 @@ with somebody beside the i29. Watch the iperf3 window: a transfer that stops or 
   lend      and is not copied on reception, if it only passes
   resend    and leaves in the buffer it came in: no copy at all
 
+Nor the shortcut between two cables (shortcut): what goes from lan0 to lan1 or back no longer sees the network stack.
+Alone, never with the three above. "cut" uses the buffers as today. "cutall" has the same open question as "resend":
+  cut       a received frame leaves by the other cable in a copy
+  cutall    in the buffer it came in: no copy at all
+
 Nor the sharing of the received frames between CPUs (rx_spread), connection by connection. cpu0 only sorts them:
   spread    RPS stays as found: one CPU receives a frame, a second one forwards it. For a single connection
   whole     RPS off: the same CPU does both. For many connections
@@ -83,6 +88,7 @@ for c in $(echo "$CASES" | tr + ' '); do
 	noqueue) $TC qdisc show dev eth0 2>/dev/null | grep -q " 0: root" || die "no tc command, or eth0 has settings of its own: choose the cases with -c"
 		NOQUEUE=1 ;;
 	direct|lend|resend) [ -e "$D/short_path" ] || die "no 'short_path' file: this image does not have the patch 0008" ;;
+	cut|cutall) [ -e "$D/shortcut" ] || die "no 'shortcut' file: this image does not have the patch 0022" ;;
 	spread|whole) [ -e "$D/rx_spread" ] || die "no 'rx_spread' file: this image does not have the patch 0014"
 		[ "$OTHERS" != 0 ] || die "there is only one CPU"
 		[ "$c" = spread ] || RPS=1 ;;
@@ -100,6 +106,7 @@ limits() { get "$D/queues" | sed -n 's/^queue=\([0-9]*\) .* limit=\([0-9]*\) .*/
 PREFETCH0=$(get $P/rx_prefetch) SHORT0=$(get $P/tx_short_sync) THREAD0=$(get "$THREADED")
 CSUM0=$(get "$D/rx_csum" | sed -n 's/^mode=\([0-9]\).*/\1/p')
 PATH0=$(get "$D/short_path" | sed -n 's/^level=\([0-9]\).*/\1/p')
+CUT0=$(get "$D/shortcut" | sed -n 's/^mode=\([0-9]\).*/\1/p')
 SPREAD0=$(get "$D/rx_spread" | sed -n 's/^cpus=//p')
 limits > "$T/limits"
 for i in $IF; do
@@ -107,6 +114,7 @@ for i in $IF; do
 	[ ! -e "$f" ] || echo "$f $(cat "$f")"
 done > "$T/rps"
 restore() {
+	put "$D/shortcut" "${CUT0:-0}"
 	put "$D/short_path" "${PATH0:-0}"
 	put "$D/rx_spread" "${SPREAD0:-0}"
 	[ -z "$RPS" ] || while read -r f m; do put "$f" "$m"; done < "$T/rps"
@@ -134,6 +142,8 @@ switch() {
 	direct) put "$D/short_path" 1 ;;
 	lend) put "$D/short_path" 2 ;;
 	resend) put "$D/short_path" 3 ;;
+	cut) put "$D/shortcut" 1 ;;
+	cutall) put "$D/shortcut" 2 ;;
 	spread) put "$D/rx_spread" "$OTHERS" ;;
 	whole) put "$D/rx_spread" "$OTHERS"; while read -r f _; do put "$f" 0; done < "$T/rps" ;;
 	esac
@@ -220,6 +230,7 @@ measure() { # $1 = case, $2 = round
 				v["softnet_squeeze"], v["softnet_drop"], v["colour0"], v["colour1"], v["colour2"], v["colour3"]
 		}' "$T/a" "$T/b" "$T/cost" >> "$T/results"
 	[ "$1" != csum ] || sed "s/^/checksum, round $2: /" "$T/csum" >> "$T/notes"
+	case $1 in *cut*) echo "shortcut, round $2: $(get "$D/shortcut")" >> "$T/notes" ;; esac
 	case $1 in *direct*|*lend*|*resend*)
 		echo "short path, round $2: $(get "$D/short_path")" >> "$T/notes"
 		put "$D/short_path" 0; sleep 1

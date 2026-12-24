@@ -23,7 +23,7 @@ rm -rf "$m"; mkdir -p "$m/include"
 # shellcheck disable=SC2046 # several options each
 gcc -O2 -shared -fPIC -Wall -Wno-unused-parameter -I"${QEMU:-$here}" $(pkg-config --cflags glib-2.0) "$here/i29cache.c" -o "$out/i29cache.so" $(pkg-config --libs glib-2.0)
 
-cp "$here/fwd.c" "$here/soak.h" "$m/"
+cp "$here/fwd.c" "$here/soak.h" "$here/shortcut.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
 cp "$files/net/dsa/tag_grx500.c" "$m/"
 cp -R "$files/include/linux" "$m/include/"
@@ -87,6 +87,7 @@ brctl addbr br0; brctl addif br0 lan0; brctl addif br0 lan1; brctl addif br0 wla
 for i in eth0 lan0 lan1; do ifconfig \$i up; done
 case "$load" in *slow*) echo pfifo_fast > /proc/sys/net/core/default_qdisc ;; esac	# fq_codel drops what has waited long
 for i in wlan9 br0; do ifconfig \$i up; done
+case "$load" in *events*) echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 ;; esac	# it speaks too, and is counted
 case "$load" in *filter*) echo 1 > /sys/class/net/br0/bridge/vlan_filtering; echo "fwd: the bridge filters VLANs: \$(cat /sys/class/net/br0/bridge/vlan_filtering)" ;; esac
 sleep 2
 echo "$load" > /sys/module/fwd/parameters/run
@@ -101,7 +102,12 @@ vm() {
 		-kernel "$kernel/vmlinux" -initrd "$out/initrd.gz" -append "console=ttyS0 rdinit=/init panic=-1 quiet" $2 < /dev/null 2>&1 |
 		tr -d '\r' > "$out/console"
 }
-case "$load" in *soak=*)
+case "$load" in *events*)
+	vm 200 ""
+	grep -E "fwd: events|BUG|WARNING|Oops" "$out/console" || tail -20 "$out/console"
+	! grep -qE "BUG|WARNING|Oops" "$out/console" && grep -q "fwd: events: all good" "$out/console"
+	exit ;;
+*soak=*)
 	seconds=${load#*soak=}; seconds=${seconds%% *}
 	vm $((seconds + 120)) ""
 	grep -E "fwd: soak|BUG|WARNING|Oops" "$out/console" || tail -20 "$out/console"

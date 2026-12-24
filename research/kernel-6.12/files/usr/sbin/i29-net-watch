@@ -21,7 +21,7 @@ uptime_s() { cut -d. -f1 "$R/proc/uptime" 2>/dev/null; }
 
 one_reading() {
 	echo "== $1: $(date '+%F %T'), up $(uptime_s) s"
-	for f in short_path queues losses switches status; do
+	for f in short_path shortcut queues losses switches status; do
 		[ -r "$D/$f" ] || continue
 		echo "-- $f"
 		cat "$D/$f"

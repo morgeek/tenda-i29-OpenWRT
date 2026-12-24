@@ -28,6 +28,7 @@ static u32 conn_frame(u8 *f, u32 conn, u32 no, u32 len)
 	u32 ip = conn & 4 ? 18 : 14, l4 = ip + (type < 2 ? 20 : 40), data, i;
 
 	make_frame(f, type, conn & 4, 0, false);
+	f[10] = conn;		/* each has a sender of its own */
 	data = conn_data(f);
 	len = max(len, data + 12);
 	put_unaligned_be16(len - (type < 2 ? ip : l4), f + ip + (type < 2 ? 2 : 4));
@@ -56,11 +57,15 @@ static void conn_note(struct sk_buff *skb)
 static void conn_leaves(const u8 *f, u32 len)
 {
 	static u8 want[2048];
-	u32 data = conn_data(f), conn, no;
+	u32 data = conn_data(f), conn, no, size = 0;
 
 	conn = data + 12 <= len ? get_unaligned_be32(f + data) : CONNS;
 	no = get_unaligned_be32(f + data + 4);
-	if (conn >= CONNS || conn_frame(want, conn, no, get_unaligned_be32(f + data + 8)) != len || memcmp(want, f, len)) {
+	if (conn < CONNS)
+		size = conn_frame(want, conn, no, get_unaligned_be32(f + data + 8));
+	for (; conn < CONNS && size < ETH_ZLEN; size++)
+		want[size] = 0;		/* it had to be made longer */
+	if (conn >= CONNS || size != len || memcmp(want, f, len)) {
 		conn_bad++;
 		return;
 	}

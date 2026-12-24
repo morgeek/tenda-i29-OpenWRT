@@ -1,4 +1,4 @@
-# What one frame costs the processor (T98, T99, T100)
+# What one frame costs the processor (T98, T99, T100, T152)
 
 Counts, function by function, what the CPU of the i29 does to carry one TCP frame from `lan0` to `lan1`. It says where the time goes and what a change
 brings, without the router. Results and what follows from them: [`docs/HARDWARE_MAX_6.12.md`](../../../../docs/HARDWARE_MAX_6.12.md#where-the-time-goes-simulated).
@@ -37,7 +37,7 @@ You need the port, after `port/apply.sh` and built (its toolchain, kernel and ro
 
    - `-Os` is how the port compiles its modules; `-O2` goes with a kernel that has [patch `997`](../../soc/optional/997-net-packet-path-for-speed.patch).
    - `100 32 4`: 100 bursts of 32 data frames, from 4 connections. Add `nogro`, `csum`, `prefetch`, `short`, `noqueue` (`eth0` without `fq_codel`) or `path=3`
-     (`short_path`) to turn a switch on. `wifi` puts the client on the Wi-Fi, `up` makes it send, `v6` uses IPv6 and `vlan` puts a VLAN tag on each frame.
+     (`short_path`) or `cut=1` (`shortcut`) to turn a switch on. `wifi` puts the client on the Wi-Fi, `up` makes it send, `v6` uses IPv6 and `vlan` puts a VLAN tag on each frame.
    - `spread` turns `rx_spread` on. The kernel has one processor, so the two halves of the work run in turn, each with its own L1 caches. The report says what the
      interrupted core keeps and what the other one gets. The interrupt between them, and the time one waits for the other, are missing.
    - `SRC=<another checkout>` in front of the line takes the network files from there: this is how to measure a change of the driver.
@@ -47,12 +47,21 @@ You need the port, after `port/apply.sh` and built (its toolchain, kernel and ro
 
 ## Check that no frame is damaged
 
-Not a measurement: twelve ways through the bridge at each level of `short_path`: cable, Wi-Fi both ways, a frame sent to two ports, `tcpdump`, a filter, IPv6, VLAN tags, a bridge that filters VLANs, frames
-of a port without an interface, and a Wi-Fi client that takes nothing for a while. No frame may be lost, damaged, or overtake another one of its connection.
-Same needs, about 3 minutes with 4 machines at a time, 90 seconds with `JOBS=9`:
+Not a measurement: twelve ways through the bridge at each level of `short_path` and each value of `shortcut`: cable, Wi-Fi both ways, a frame sent to two ports, `tcpdump`, a filter, IPv6, VLAN tags, a bridge
+that filters VLANs, frames of a port without an interface, and a Wi-Fi client that takes nothing for a while. No frame may be lost, damaged, or overtake another one of its connection, and only those that may take
+the shortcut take it. Same needs, about 4 minutes with 4 machines at a time, 2 minutes with `JOBS=9`:
 
 ```sh
 QEMU=$PWD/qemu sh research/kernel-6.12/datapath/profile/check.sh <port> <new folder>/linux-malta -Os out/check
+```
+
+## What the bridge would not have done
+
+Not a measurement either: the word `events` turns `shortcut` on, then changes something behind its back, 19 times ([`shortcut.h`](shortcut.h)). After each change the frames have to go where the bridge sends them, and the
+shortcut has to come back. About a minute:
+
+```sh
+QEMU=$PWD/qemu CHECK=1 sh research/kernel-6.12/datapath/profile/run.sh <port> <new folder>/linux-malta -Os out/events "1 32 4 cut=1 events"
 ```
 
 ## Hours of traffic
@@ -64,7 +73,7 @@ QEMU=$PWD/qemu CHECK=1 sh research/kernel-6.12/datapath/profile/run.sh <port> <n
 ```
 
 [`soak.h`](soak.h) carries frames of all lengths between the two cables and the Wi-Fi, both ways, with IPv6 and VLAN tags. At the same time, at random: a Wi-Fi client that takes nothing for a while, a Wi-Fi
-that is reloaded, `lan0` that loses its link, output queues that stop, the level that changes. The simulated hardware refuses a descriptor whose buffer it does not know, has already or gave back, whose
+that is reloaded, `lan0` that loses its link, output queues that stop, the level that changes, `shortcut` too with `cut=1` or `cut=2` in the line. The simulated hardware refuses a descriptor whose buffer it does not know, has already or gave back, whose
 length or offset is wrong, or that has no port. At the end of each round, all buffers must be back and no frame may be damaged. `BUILT=<out of another run>` starts several machines on one build.
 
 The hardware here never gets stuck by itself: this clears the driver, not the chip. One processor, so no race between two.

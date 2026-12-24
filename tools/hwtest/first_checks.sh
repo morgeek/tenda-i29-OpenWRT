@@ -92,6 +92,7 @@ else
 	is "CPUs that receive (eth0 lan0 lan1)" "$(for i in eth0 lan0 lan1; do val /sys/class/net/$i/queues/rx-0/rps_cpus; done | tr '\n' ' ' | sed 's/ $//')" "2 c c"
 	is "short_path" "$(sed -n 's/^level=\([0-9]*\).*/\1/p' "$D/short_path")" 0
 	is "rx_spread" "$(sed -n 's/^cpus=//p' "$D/rx_spread")" 0
+	[ ! -e "$D/shortcut" ] || is "shortcut" "$(sed -n 's/^mode=\([0-9]*\).*/\1/p' "$D/shortcut")" 0
 	f=$(for f in "$R"/sys/bus/platform/drivers/grx500-dsa/*/right_auto; do sed -n 's/^state=\([a-z]*\).*/\1/p' "$f" 2>/dev/null; done)
 	is "right_auto" "$f" off
 fi
