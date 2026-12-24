@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 18:55 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 19:30 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## The aim: better than the i29 as Tenda sells it
 
@@ -46,10 +46,9 @@ A function that only we have does not make up for one of these lines. A line is 
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| 0 | T165, T148, T154, then T152 and T166 | **Delivered**: the first three are merged (pull request 120), the last two are in pull request 121, in its tests. Do not push these branches again: a correction goes on a new branch | The trials E66 to E69 and E4 |
+| 0 | T165, T148, T154, then T152, T166 and T168 | **Delivered**: the first three are merged (pull request 120), the last three are in pull request 121, in its tests. Do not push these branches again: a correction goes on a new branch | The trials E66 to E69, E73 and E4 |
 | **1** | `agent/T169-radar-report` | **Our driver never asks the firmware to report radars** (you found it with T167). Until it does, channels 52 to 144 stay closed: `/pro/` refuses them, and E66 no longer tries them. Read in the firmware and in Intel's driver what starts the report, on which radio and when; send it before the first radar wait and after each restart of the firmware | The fake firmware reports no radar without that request, and the scenario of `0034` still passes; then the part of E66 on channel 52 can come back |
 | **2** | `agent/T167-firmware-functions` | **The functions of the Wi-Fi firmware, listed in full** ([what is not identified yet](HARDWARE_USE_6.12.md#ce-qui-nest-pas-encore-identifié)): Tenda's driver names 56 commands `UM_MAN_*_REQ`, 36 names are not in ours. A comparison of names only. First the two that Tenda had on for 2.4 GHz: the share of the air time (`UM_MAN_ATF_QUOTAS_REQ`, a lead for D13, not proven), and sending to several devices at once (`UMI_MU_OPERATION_CONFIG`; our `HE_MU_OPERATION` is refused with -122 at each start). **Start from [`TENDA_WIFI_COMMANDS.md`](TENDA_WIFI_COMMANDS.md)**: 67 numbers, almost all the sizes, and the layout of both messages, read in Tenda's driver. `MU_OPERATION_CONFIG` first: number and size are already in our table, only the sending is missing. The air time needs a program that works out the shares, so it comes after. Code only: send none of them to the i29 | One line for each command: its structure (`ugw_8.4.2`), what the firmware 6.1.1.72 does with it, the value Tenda sends, and useful or not. For the two first ones, a patch off by default if it is worth it, tried on the fake firmware, and its trial |
-| 3 | `agent/T168-scan-and-power` | W14 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md): a scan that comes back to the networks between two groups of channels, a transmit power that counts at once. If it is already begun, finish it first | Simulated, with its trial |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
