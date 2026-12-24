@@ -1105,6 +1105,36 @@ if GEN6B == "1":
     sh("ip link set five2 down && ip link set five2 up")
     lines = asked()
     check(count(lines, r"^REMOVE_VAP 1\.1$") == 1 and not count(lines, "^ENABLE_RADIO") and violations() == begun, "its VAP goes with it, the radio stays on", lines)
+
+    # One channel at a time (0039). A neighbour is heard each time the radio is back: its beacon does not say on which channel it is
+    NEAR, GUESTS_OF = "02:50:43:00:00:30", [40, 44, 48, 149, 153]
+    near = (struct.pack("<HH", 0x80, 0) + b"\xff" * 6 + mac(NEAR) * 2 + bytes(10) + struct.pack("<HH", 100, 0x0421) + ie(0, b"Next door")).hex()
+    turns = [turn for chan in GUESTS_OF for turn in ((1, chan), (0, 36))]
+    told = sh("dmesg | grep -c 'TPC configured'")
+    rc, out = sh("iw dev wlan1 scan trigger freq " + " ".join(str(5000 + 5 * chan) for chan in GUESTS_OF))
+    lines, end = [], time.time() + 40
+    while time.time() < end and len(channels(lines)) < len(turns):
+        new = log()
+        lines += new
+        if channels(new)[-1:] == [(0, 36)]:
+            cmd(f"rxm 1 0 {near}")
+        time.sleep(0.01)
+    text = heard("scan (aborted|finished)")
+    history.append(("FR", lines))
+    stays = [int(ms) for ms in re.findall(r"^AWAY 1 after (\d+) ms", "\n".join(lines), re.M)]
+    check(rc == 0 and "scan finished" in text and channels(lines) == turns and violations() == begun, "a scan comes back to the networks after each channel", (rc, out, text, lines))
+    check(len(stays) == 5 and min(stays[1:]) >= 195, f"and stays 200 ms before the next one {stays[1:]}", stays)
+    check(sh("dmesg | grep -c 'TPC configured'") == told, "its ten channel messages leave the log as it was", (told, sh("dmesg | grep 'TPC configured' | tail -n 4")))
+    found = re.findall(rf"^BSS {NEAR}.*?freq: (\d+)", sh("iw dev wlan1 scan dump")[1], re.M | re.S)
+    # never on the first channel: the beacons come after the way back from there, at worst too late, on the next one
+    check("5180" in found and "5200" not in found, f"who is heard meanwhile is on the channel of the networks {found}", found)
+    knob("refuse_chan", 2)
+    rc, out = sh("iw dev wlan1 scan trigger freq 5200 5220 5240")
+    text = heard("scan (aborted|finished)")
+    took = wait_said("RECOVERY COMPLETED", 40)
+    lines = asked()
+    check(rc == 0 and "scan aborted" in text and took is not None and channels(after_restart(lines)) == [(0, 36)] and on_air("wlan1") and violations() == begun,
+          "a way back between two channels that is refused: the scan ends, and the firmware is started again", (rc, out, text, took, lines))
     rc, out = sh(f"{AWAY} && iw dev wlan1 scan abort")
     text = heard("scan (aborted|finished)")
     lines = asked()
@@ -1149,7 +1179,8 @@ if GEN6B == "1":
     text = heard("scan (aborted|finished)")
     time.sleep(0.5)
     lines = log()
-    check(rc == 0 and "scan finished" in text and channels(lines)[-1:] == [(0, 36)] == [one for one in channels(lines) if not one[0]] and count(lines[-6:], "^SET_CHAN 1 .*type=0 .*code=10$") == 1 and violations() == begun,
+    last = re.findall(r"^SET_CHAN 1 .*type=(\d) ch=(\d+) .*code=(\w+)$", "\n".join(lines), re.M)[-1:]
+    check(rc == 0 and "scan finished" in text and last == [("0", "36", "10")] and violations() == begun,
           "a new country during a scan: the scan goes on, and the networks come back with the new limits", (rc, out, text, lines))
     asked()
     cmd("crash")
@@ -1158,6 +1189,37 @@ if GEN6B == "1":
     check(count(lines, "^REGION [01] 0$") == 2 and len(channels(lines, 0) + channels(lines)) == 2 and violations() == begun, "after a crash the firmware is told again", lines)
     country("FR")
     asked(lambda seen: channels(seen, 0) and channels(seen, 1), "?")
+
+    print("=== transmit power (0040)")
+    associate(0, HOME, PHONE, "Home", False)
+    asked(place="?")
+
+    def power(radio, setting):
+        """The channel messages and the last limits of the radio, after this setting."""
+        rc, out = sh(f"iw phy {(phy, phy5)[radio]} set txpower {setting}")
+        lines = asked(place="?")
+        limits = re.findall(rf"^POWER {radio} (.+)$", "\n".join(lines), re.M)
+        return rc, channels(lines, radio), limits[-1] if limits else None, count(lines, "^POWER_OFFSET"), out
+
+    got = power(0, "fixed 300")
+    check(got[:4] == (0, [(0, 6)], "24 24 24 24 24", 0) and PHONE in sh("iw dev wlan0 station dump")[1] and violations() == begun,
+          "3 dBm with a client: at once, with one message on the same channel", got)
+    got = power(0, "limit 300")
+    check(got[:4] == (0, [], None, 0), "the same again: nothing for the firmware", got)
+    got = power(1, "fixed 200")
+    check(got[:4] == (0, [(0, 36)], "0 16 16 16 16", 0) and violations() == begun, "2 dBm on the other band, which has no client: the same way", got)
+    cmd("crash")
+    wait_said("RECOVERY COMPLETED", 40)
+    lines = after_restart(asked(place="?"))
+    check({"POWER 0 24 24 24 24 24", "POWER 1 0 16 16 16 16"} <= set(lines) and violations() == begun, "after a crash the limits are the same", lines)
+    rc, out = sh(f"{AWAY} && iw phy {phy5} set txpower auto")
+    text = heard("scan (aborted|finished)")
+    lines = asked(place="?")
+    ends = [(words[2:], kind) for words, kind in zip((line.split() for line in lines if line.startswith("POWER 1 ")), (kind for kind, _ in channels(lines)))]
+    check(rc == 0 and "scan finished" in text and ends and ends[-1] == (["0"] + ["42"] * 4, 0) and violations() == begun, "all of it again, during a scan: the networks come back with it",
+          (rc, out, text, ends, lines))
+    got = power(0, "auto")
+    check(got[:4] == (0, [(0, 6)], "36 36 36 36 36", 0), "and on 2.4 GHz", got)
     stop(proc)
     sh(STOP)
     asked()
@@ -1327,7 +1389,7 @@ sh("iw dev five2 del")
 check(violations() == begun, "and none out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
 log()
 
-print("=== Wi-Fi 6: one kind of traffic in each frame (0036)")
+print("=== Wi-Fi 6: what a client may send (0036 to 0038)")
 FIVE_AX = ("interface=wlan1\ndriver=nl80211\ncountry_code=FR\nieee80211d=1\nhw_mode=a\nchannel=36\nieee80211n=1\nht_capab=[HT40+]\nieee80211ac=1\n"
            "vht_oper_chwidth=1\nvht_oper_centr_freq_seg0_idx=42\nhe_oper_chwidth=1\nhe_oper_centr_freq_seg0_idx=42\nieee80211ax=1\nssid=Home\n")
 # A phone: WMM, and HE capabilities that say it can mix 8 kinds of traffic
@@ -1339,9 +1401,25 @@ def station(lines, radio, sta):
     return int(found[1]) if found else 0
 
 
+def padding(he):
+    """The padding (us) that the HE capabilities of an access point ask for behind a frame, for every number of streams, size of a
+    frame and modulation that they name, and how many of the first two (IEEE 802.11ax, 27.12)."""
+    phy = he[6:17]
+    if not phy[6] & 0x80:
+        return {8 * (phy[9] >> 6)}, 0
+    bits = int.from_bytes(he[21 + 4 * (phy[0] >> 3 & 1) + 4 * (phy[0] >> 4 & 1):], "little")
+    pairs = [bits >> 7 + 6 * n & 63 for n in range(((bits & 7) + 1) * bin(bits >> 3 & 15).count("1"))]
+    return {16 if (pair & 7) <= mod else 8 if (pair >> 3) <= mod else 0 for pair in pairs for mod in range(6)}, len(pairs)
+
+
 begun = violations()
 log()
 proc = start_hostapd(HEAD + "ieee80211ax=1\n", FIVE_AX)
+aired = log()
+he = {int(r): bytes.fromhex(h) for r, h in re.findall(r"^CAPS (\d)\.0 ht=\w+ vht=\w* he=(\w+)$", "\n".join(aired), re.M)}
+check(sorted(he) == [0, 1] and violations() == begun, "the beacons of both bands announce nothing that Intel's driver leaves out for this chip (0037)", aired)
+check(all(padding(h) == ({16}, 8) for h in he.values()), "and ask for 16 us of padding behind each Wi-Fi 6 frame, as it does (0038)", {r: (h.hex(), padding(h)) for r, h in he.items()})
+begun = violations()
 seen = {}
 for radio, bssid in ((1, FIVE), (0, HOME)):  # the device of D15: first on 5 GHz, then back on 2.4 GHz
     lines = associate(0, bssid, PHONE, "Home", False, radio, WIFI6)

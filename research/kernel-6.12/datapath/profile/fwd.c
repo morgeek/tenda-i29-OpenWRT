@@ -10,6 +10,8 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
+#include <linux/fs.h>
+#include <linux/if_bridge.h>
 #include <linux/if_vlan.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
@@ -26,6 +28,7 @@
 #include <net/dsa.h>
 #include <net/ip.h>
 #include <net/ip6_checksum.h>
+#include <net/pkt_sched.h>
 #include <net/tcp.h>
 
 #define MARK(n)		asm volatile(".set push\n.set noreorder\nsll $0, $0, " #n "\n.set pop" : : : "memory")
@@ -92,6 +95,7 @@ static bool soaking;	/* soak.h */
 static u8 owner[FRAMES];	/* who holds a buffer then: 0 the list of the free ones, 1 the processor, 2 an output queue */
 static void soak_move(u32 frame, u32 from, u8 to);
 static void soak_send(void);
+static u32 n_left[];	/* shortcut.h */
 
 /* ---- simulated hardware ---- */
 static u32 block(const volatile void __iomem *addr, int id)
@@ -193,6 +197,7 @@ static void hw_send(void)
 		n_bad += !ok;
 		n_data += data;
 		n_ack += !data;
+		n_left[ep & 15]++;
 	}
 	hw_free(tx_desc[2]);
 }
@@ -413,11 +418,12 @@ static int first_core_poll(struct napi_struct *napi, int budget)
 static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif);
 static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
 #include "soak.h"
+#include "shortcut.h"
 
 /*
  * echo "BURSTS FRAMES FLOWS [words]" > /sys/module/fwd/parameters/run
  * Words: nogro (ethtool -K ... gro off on eth0, lan0 and lan1), csum (rx_csum=2), prefetch, short (the switches of T95),
- * path=N (short_path), wifi (the client is on wlan9, not on lan1), up (the client sends),
+ * path=N (short_path), cut=N (shortcut), wifi (the client is on wlan9, not on lan1), up (the client sends),
  * spread (rx_spread): grx500_poll() runs on one core, all the rest on the other. This kernel has one processor, so both work
  * in turn: what each of them has to do is counted, not the time that they gain, nor the interrupt from one to the other.
  * noqueue is read by run.sh: eth0 without fq_codel.
@@ -425,12 +431,12 @@ static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
  * To test rather than to measure: flood (the bridge sends each frame to lan1 and wlan9), tap (tcpdump), peek (a filter),
  * slow (half of the connections go to a second client, on wlan9, whose frames all wait until the end),
  * stray (a frame of a port without an interface in each burst), filter (the bridge filters VLANs: run.sh turns that on).
- * soak=SECONDS does something else: see soak.h.
+ * soak=SECONDS and events do something else: see soak.h and shortcut.h.
  */
 static int run_set(const char *val, const struct kernel_param *kp)
 {
 	static char name[100];
-	u32 bursts, frames, flows, i, path = 0;
+	u32 bursts, frames, flows, i, path = 0, cut = 0, cut_before;
 
 	if (strlen(val) >= sizeof(name))
 		return -EINVAL;
@@ -446,6 +452,8 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	tx_short_sync = strstr(val, "short");
 	if (strstr(val, "path="))
 		sscanf(strstr(val, "path="), "path=%u", &path);
+	if (strstr(val, "cut="))
+		sscanf(strstr(val, "cut="), "cut=%u", &cut);
 	client_ep = strstr(val, "wifi") ? 8 : 5;
 	upload = strstr(val, "up");
 	flood = strstr(val, "flood");
@@ -459,16 +467,22 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	if (strstr(val, "peek") && nf_register_net_hook(&init_net, &peek_ops))
 		return -EINVAL;
 	rtnl_lock();
-	i = grx500_set_short_path(dp, path) ?: grx500_set_spread(dp, strstr(val, "spread") ? 1 : 0);
+	i = grx500_set_short_path(dp, path) ?: grx500_set_shortcut(dp, cut) ?: grx500_set_spread(dp, strstr(val, "spread") ? 1 : 0);
 	rtnl_unlock();
 	if (i)
 		return -EINVAL;
 	if (strstr(val, "soak="))
-		return sscanf(strstr(val, "soak="), "soak=%u", &i) == 1 && soak(i, path) ? 0 : -EIO;
+		return sscanf(strstr(val, "soak="), "soak=%u", &i) == 1 && soak(i, path, cut) ? 0 : -EIO;
+	if (strstr(val, "events"))
+		return events(cut) ? 0 : -EIO;
 	if (strstr(val, "spread")) {
 		real_poll = dp->napi.poll;
 		dp->napi.poll = first_core_poll;
 		OTHER_CORE();
+	}
+	for (i = 0; cut && i < 20; i++) {	/* the driver learns the ways. The client is new to the bridge */
+		burst(frames, flows);
+		msleep(20);
 	}
 	COUNT_START();		/* the caches fill up, and the plugin wakes up */
 	msleep(20);		/* it sees the accesses of code translated after that */
@@ -482,6 +496,7 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	msleep(20);		/* ksoftirqd may still hold some of them */
 	COUNT_STOP();
 	n_rx = n_data = n_ack = n_bad = n_read = n_write = n_first[0] = n_first[1] = 0;
+	cut_before = dp->cut_short;
 	if (slow)
 		netif_stop_queue(wlan9);
 	COUNT_START();
@@ -504,6 +519,7 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	pr_info("fwd: frames=%u flows=%u in=%u data=%u ack=%u bad=%u reads=%u writes=%u left=%u\n", frames, flows, n_rx,
 		n_data, n_ack, n_bad, n_read, n_write, rx_in - rx_out);
 	pr_info("fwd: first core reads=%u writes=%u\n", n_first[0], n_first[1]);
+	pr_info("fwd: %u of the %u frames took the shortcut, the bridge was asked %u times\n", dp->cut_short - cut_before, n_rx, dp->asked);
 	pr_info("fwd: buffers lost=%u, lent %u times, %d still lent, %u sent as they were, %u seen by others\n", buffers_lost(),
 		atomic_read(&dp->loans_made), atomic_read(&dp->lent), dp->loans_sent, n_seen);
 	if (stray) {
@@ -573,8 +589,16 @@ static void sw_leave(struct dsa_switch *ds, int port, struct dsa_bridge bridge)
 {
 }
 
+/* grx500-dsa.c has none of these, so that DSA refuses "isolated" and the like. shortcut.h wants to see what they do */
+static int sw_flags(struct dsa_switch *ds, int port, struct switchdev_brport_flags flags, struct netlink_ext_ack *extack)
+{
+	return 0;
+}
+
 static const struct dsa_switch_ops sw_ops = {
 	.get_tag_protocol = sw_proto,
+	.port_pre_bridge_flags = sw_flags,
+	.port_bridge_flags = sw_flags,
 	.setup = sw_setup,
 	.phy_read = sw_phy_read,
 	.phy_write = sw_phy_write,
@@ -695,7 +719,11 @@ static int fwd_probe(struct platform_device *pdev)
 	ds->ops = &sw_ops;
 	ret = dsa_register_switch(ds);
 	pr_info("fwd: switch registered: %d\n", ret);
-	return ret;
+	/* as grx500_datapath_probe() */
+	dp->netdev_nb.notifier_call = grx500_netdev_event;
+	dp->fdb_nb.notifier_call = dp->bridge_nb.notifier_call = grx500_bridge_event;
+	return ret ?: register_netdevice_notifier(&dp->netdev_nb) ?: register_switchdev_notifier(&dp->fdb_nb) ?:
+	       register_switchdev_blocking_notifier(&dp->bridge_nb);
 }
 
 /* The PHY code wants a device that has a driver */

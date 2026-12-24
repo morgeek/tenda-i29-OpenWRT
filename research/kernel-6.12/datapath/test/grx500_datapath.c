@@ -113,6 +113,7 @@ static u32 qtht[QUEUES][5], qoct[QUEUES][3], qdct[QUEUES][4], epdt[72][4];
 static u32 q_buf[QUEUES][2048], q_len[QUEUES];
 static u32 green_at_risk;	/* green frames sent where the queue drops some at random */
 static u32 port15[2];		/* sent by lan0: without the mark "redirect", with it */
+static bool no_buffers;		/* the hardware has none left */
 static bool model;
 static bool sending;		/* short_path.h: frames leave at once, after a look at what they hold */
 static void send_now(void);
@@ -177,7 +178,7 @@ static u32 sim_readl(const volatile void __iomem *addr)
 	}
 	if (in_block(addr, GRX500_EQM, &off) && off == GRX500_EQM_CPU_NEW_SPTR) {
 		spin_lock_irqsave(&sim_lock, flags);
-		val = n_free ? free_frames[--n_free] : 0xfffff800;
+		val = n_free && !READ_ONCE(no_buffers) ? free_frames[--n_free] : 0xfffff800;
 		if (val != 0xfffff800)
 			own(val, false);
 		spin_unlock_irqrestore(&sim_lock, flags);
@@ -1162,6 +1163,7 @@ static void sim_remove(struct platform_device *pdev)
 		__free_page(pool + i);
 	}
 	kvfree(dp->loans);
+	kvfree(dp->ways);
 	for (i = 0; i < GRX500_RESOURCE_COUNT; i++)
 		vfree((void *)dp->base[i]);
 	kfree(dp);

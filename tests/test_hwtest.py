@@ -236,7 +236,7 @@ def tt_first_checks():
              "proc/sys/kernel/softlockup_panic": "1\n", "proc/sys/kernel/hardlockup_panic": "1\n",
              "sys/class/thermal/thermal_zone0/trip_point_0_type": "critical\n", "sys/class/thermal/thermal_zone0/trip_point_0_temp": "125000\n",
              "sys/class/net/eth0/queues/rx-0/rps_cpus": "2\n", dp + "status": "", dp + "short_path": "level=0 lent=0 loans=0 refused=0 resent=0\n",
-             dp + "rx_spread": "cpus=0\n", sw + "right_auto": "state=off known=3 written=0\n", par + "dc_mcast_to_ucast": "Y\n",
+             dp + "rx_spread": "cpus=0\n", dp + "shortcut": "mode=0 ways=0 open=0 frames=0 asked=0 changes=7\n", sw + "right_auto": "state=off known=3 written=0\n", par + "dc_mcast_to_ucast": "Y\n",
              par + "interferer_detect": "Y\n", par + "dc_mcast_fair": "N\n", par + "dc_mcast_copies": "0\n", par + "stats_period": "0\n",
              "tmp/i29_health.alert": "0\n"}
     for i in ("lan0", "lan1"):
@@ -283,13 +283,13 @@ def tt_first_checks():
     check(not bad and "ask again" in r.stdout, "first_checks: a start not confirmed yet is not a failure")
     r, bad = run({"state": "next boot: rescue system\n", "overlay/upper/usr/sbin/x": "", "log": "[  5.0] wave600: APP_FATAL core=0\n[  6.0] WARNING: CPU: 1\n[  7.0] rcu: INFO: rcu_sched self-detected stall\n",
                   "proc/sys/kernel/hardlockup_panic": "0\n", "sys/class/net/lan1/speed": "100\n", "sys/class/net/lan0/statistics/rx_errors": "9\n",
-                  "pause": "on", "silent": "phy0-ap0", "deaf": "phy1-ap0", "sys/class/net/lan0/queues/rx-0/rps_cpus": "e\n", dp + "short_path": "level=3 lent=1\n",
+                  "pause": "on", "silent": "phy0-ap0", "deaf": "phy1-ap0", "sys/class/net/lan0/queues/rx-0/rps_cpus": "e\n", dp + "short_path": "level=3 lent=1\n", dp + "shortcut": "mode=2 ways=2 open=2\n",
                   par + "interferer_detect": "N\n", "etc/i29_net_stall.txt": "x\n", "etc/init.d/i29prod": "#!/bin/sh\n[ $1 = enabled ]\n", "nopage": "", "tmp/i29_health.alert": "1\n"},
                  ["lib/firmware/PSD.bin", "proc/mounts", "etc/init.d/i29-mqttd"])
     want = ["boot guard: next boot: rescue", "/overlay is not mounted", "files in /overlay in place of those of the image: usr/sbin/x", "Wi-Fi files of the i29: 8, expected 9",
             "crashes of the Wi-Fi firmware: 1", "kernel warnings: 1", "kernel faults: 1", "a stuck processor restarts the i29: 1 0", "lan1: 100 full", "lan0, damaged frames: 9",
             "lan0 obeys pause frames: on", "lan1 obeys pause frames: on", "2.4 GHz: not on the air", "5 GHz: 2 clients and not one frame", "CPUs that receive (eth0 lan0 lan1): 2 e c",
-            "short_path: 3", "interferer_detect: N", "a network stop was kept", "i29prod does not run", "i29-mqttd: not in the image", "/pro/ does not answer", "health alert: 1"]
+            "short_path: 3", "shortcut: 2", "interferer_detect: N", "a network stop was kept", "i29prod does not run", "i29-mqttd: not in the image", "/pro/ does not answer", "health alert: 1"]
     lost = [w for w in want if not any(w in b for b in bad)]
     check(r.returncode == 1 and not lost and len(bad) == len(want) and "== %d failure(s)" % len(want) in r.stdout,
           "first_checks: each of %d faults is named, and nothing else %s" % (len(want), lost or [b for b in bad if not any(w in b for w in want)]))
@@ -416,6 +416,7 @@ NB_SWITCHES = {"module/grx500_datapath/parameters/rx_prefetch": "N", "module/grx
                "queue=20 to=ep5 limit=32 waiting=0 in=0 out=0 dropped=0,0,0,0 port_dropped=0,0,0,0",
                "bus/platform/drivers/grx500-datapath/x/short_path": "level=0 lent=0 loans=0 refused=0 resent=0",
                "bus/platform/drivers/grx500-datapath/x/rx_spread": "cpus=0\ncpu1 frames=5 waiting=0 dropped=0",
+               "bus/platform/drivers/grx500-datapath/x/shortcut": "mode=0 ways=0 open=0 frames=0 asked=0 changes=7",
                "class/net/lan0/queues/rx-0/rps_cpus": "e", "class/net/lan1/queues/rx-0/rps_cpus": "e",
                "tc": "qdisc fq_codel 0: root refcnt 2"}
 
@@ -516,10 +517,11 @@ def nb_checks():
     clock.start()
     run = subprocess.Popen(NB[:-1] + ["-c", NB_CLOCK, "net_bench", NB[-1], "-t", "1", "-r", "2", "-c", "base prefetch"], env=nbenv, stderr=subprocess.PIPE, text=True)
     killed = []
-    back = ["N", "Y", "0", "0", "20 32", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2"]
+    back = ["N", "Y", "0", "0", "20 32", "0", "0", "0", "e", "e", "qdisc fq_codel 0: root refcnt 2"]
     # The switch of each case, and its value while the case runs
     cases = (("kill -9", "thread", 2, "1"), ("Ctrl-C", "light", 0, "Y"), ("kill -9", "queues", 4, "20 256"), ("kill -9", "resend", 5, "3"),
-             ("Ctrl-C", "noqueue", 9, "qdisc noqueue 8001: root refcnt 2"), ("Ctrl-C", "spread", 6, "e"), ("kill -9", "resend+whole", 8, "0"))
+             ("Ctrl-C", "noqueue", 10, "qdisc noqueue 8001: root refcnt 2"), ("Ctrl-C", "spread", 6, "e"), ("kill -9", "resend+whole", 9, "0"),
+             ("kill -9", "cut", 7, "1"), ("Ctrl-C", "cutall", 7, "2"))
     for how, case, where, value in cases:
         kroot, kenv = nb_root("nb-" + case)
         p = subprocess.Popen(NB + ["-t", "60", "-c", case], env=kenv, stderr=subprocess.DEVNULL, start_new_session=True)

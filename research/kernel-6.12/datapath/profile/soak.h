@@ -4,7 +4,7 @@
  *
  * The output queues hold 32 frames, as on the i29, and empty at the speed of what is behind them. Meanwhile the ports stop
  * for up to 300 ms, lan0 loses its link, the Wi-Fi interface goes and comes back, its client takes nothing for a while, and
- * the switches of the driver change. Both sides send, in frames of any length.
+ * the switches of the driver change, shortcut too if the line says "cut=". Both sides send, in frames of any length.
  * What the hardware gets has to be without fault: each descriptor, each frame, each buffer given back once.
  */
 #define SOAK_LIMIT 32
@@ -17,6 +17,7 @@ static struct {
 static u32 soak_seq[OUTS][FLOWS];
 static u32 soak_in, soak_in_at_rest, soak_desc, soak_content, soak_late, soak_owner;
 static u32 soak_links, soak_stops, soak_reloads, soak_slow, soak_levels, soak_rests;
+static u32 soak_cut;			/* the value of shortcut */
 static unsigned long link_until, wifi_until, level_until;
 
 /* A buffer changes hands: it has to be where it is said to come from */
@@ -133,10 +134,12 @@ static void soak_burst(void)
 	local_bh_enable();
 }
 
-static void soak_level(u32 level)
+static void soak_level(u32 level, u32 cut)
 {
 	rtnl_lock();
 	grx500_set_short_path(dp, level);
+	if (soak_cut)
+		grx500_set_shortcut(dp, cut);
 	rtnl_unlock();
 }
 
@@ -174,7 +177,7 @@ static void soak_event(u32 level)
 		if (level_until)
 			break;
 		soak_levels++;
-		soak_level(r & 3);
+		soak_level(r & 3, r % 5 % 3);
 		level_until = jiffies + msecs_to_jiffies(r / 5) + 1;
 		break;
 	case 5:
@@ -188,7 +191,7 @@ static void soak_event(u32 level)
 		soak_q[r % OUTS].until = jiffies + msecs_to_jiffies(r % 300) + 1;
 	}
 	if (level_until && time_after(jiffies, level_until)) {
-		soak_level(level);
+		soak_level(level, soak_cut);
 		level_until = 0;
 	}
 	if (netif_queue_stopped(wlan9) && time_after(jiffies, wifi_until))
@@ -206,6 +209,16 @@ static u32 soak_waiting(struct net_device *d)
 	return n;
 }
 
+/* Ways of the shortcut that still wait for a frame */
+static u32 soak_marks(void)
+{
+	u32 i, n = 0;
+
+	for (i = 0; dp->ways && i < GRX500_WAYS; i++)
+		n += !grx500_way_quiet(&dp->ways[i]);
+	return n;
+}
+
 /* All frames leave. Is every buffer back, and has each port carried something since the last time? */
 static bool soak_rest(u32 level)
 {
@@ -215,7 +228,7 @@ static bool soak_rest(u32 level)
 	soak_rests++;
 	link_until = jiffies;
 	level_until = 0;
-	soak_level(level);
+	soak_level(level, soak_cut);
 	for (q = 0; q < OUTS; q++)
 		soak_q[q].until = jiffies;
 	for (i = 0; i < 2000 && (atomic_read(&dp->lent) || free_in - free_out != FRAMES || rx_in != rx_out || soak_waiting(eth0) ||
@@ -224,10 +237,10 @@ static bool soak_rest(u32 level)
 		soak_leave(SOAK_LIMIT);
 		msleep(4);
 	}
-	ok = i < 2000 && !buffers_lost();
+	ok = i < 2000 && !buffers_lost() && !soak_marks();
 	if (!ok)
-		pr_info("fwd: soak: BAD, %u buffers are missing, %d lent, %u and %u frames wait\n", buffers_lost(),
-			atomic_read(&dp->lent), soak_waiting(eth0), soak_waiting(wlan9));
+		pr_info("fwd: soak: BAD, %u buffers are missing, %d lent, %u ways wait, %u and %u frames wait\n", buffers_lost(),
+			atomic_read(&dp->lent), soak_marks(), soak_waiting(eth0), soak_waiting(wlan9));
 	for (q = 0; q < OUTS && soak_in - soak_in_at_rest > 5000; q++) {
 		if (soak_q[q].out == soak_q[q].at_rest) {
 			pr_info("fwd: soak: BAD, nothing has left by output %u\n", q);
@@ -239,13 +252,14 @@ static bool soak_rest(u32 level)
 	return ok;
 }
 
-static bool soak(u32 seconds, u32 level)
+static bool soak(u32 seconds, u32 level, u32 cut)
 {
 	unsigned long begin = jiffies, event = jiffies, rest = jiffies + 10 * HZ, told = jiffies;
 	bool ok = true;
 	u32 n = 0, i;
 
 	link_until = begin;
+	soak_cut = cut;
 	for (i = 0; i < OUTS; i++)
 		soak_q[i].until = begin;
 	memset(owner, 0, sizeof(owner));
@@ -272,10 +286,10 @@ static bool soak(u32 seconds, u32 level)
 		cond_resched();
 		if (time_after(jiffies, told + 60 * HZ) || !ok || time_after_eq(jiffies, begin + seconds * HZ)) {
 			told = jiffies;
-			pr_info("fwd: soak: %u s, %u frames in, %u + %u + %u out, %u + %u + %u refused by a full queue, %u loans, %u copied for want of room, %u sent as they were\n",
+			pr_info("fwd: soak: %u s, %u frames in, %u + %u + %u out, %u + %u + %u refused by a full queue, %u loans, %u copied for want of room, %u sent as they were, %u by the shortcut\n",
 				jiffies_to_msecs(jiffies - begin) / 1000, soak_in, soak_q[0].out, soak_q[1].out, soak_q[2].out,
 				soak_q[0].dropped, soak_q[1].dropped, soak_q[2].dropped, atomic_read(&dp->loans_made),
-				atomic_read(&dp->loans_refused), dp->loans_sent);
+				atomic_read(&dp->loans_refused), dp->loans_sent, dp->cut_short);
 		}
 	}
 	ok &= soak_rest(level);

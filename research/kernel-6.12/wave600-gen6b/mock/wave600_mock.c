@@ -39,6 +39,7 @@
 #include <linux/grx500-dcdp.h>
 #include <linux/hex.h>
 #include <linux/init.h>
+#include <linux/jhash.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/seq_file.h>
@@ -97,6 +98,7 @@ static struct {
 	bool open;		/* the last message was a scan: no VAP may come or go */
 	bool radar;		/* listens for radars, and has reported none since the last message */
 	u8 primary, on_air;	/* primary channel: of the radio, of the beacons */
+	unsigned long since;	/* the last message */
 	u8 region;		/* the firmware starts with the radar patterns of region 0, FCC */
 	bool limits;		/* since the last message: power limits given, and channel of the points of each antenna and width */
 	u8 points[4][4];
@@ -106,6 +108,7 @@ static struct {
 		u8 bssid[ETH_ALEN];
 		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
 		u8 tids;	/* most kinds of traffic (TIDs) in one frame that the beacon allows. 0: not a Wi-Fi 6 beacon */
+		u32 caps;	/* checksum of what the beacon announces */
 	} vap[16];
 	struct {
 		bool used, added;
@@ -344,6 +347,11 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 			  fw[r].limits, fw[r].points[r][0]);
 	if (gen6b && type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r) && !p[9])
 		violation("radio %d leaves its APs for a scan without saying so (bg_scan)", r);
+	if (type == W600_SWITCH_TYPE_SCAN && fw_beaconing(r)) {
+		if (fw[r].open)
+			violation("radio %d goes from channel %u to channel %u without a stay with its APs", r, fw[r].primary, primary);
+		ml("AWAY %d after %u ms\n", r, jiffies_to_msecs(jiffies - fw[r].since));
+	}
 	/* The firmware knows "Europe or not" only */
 	if (gen6b && (fw[r].region == 1) != (p[34] >> 4 == 3))
 		violation("radio %d looks for the radars of region %u, its SET_CHAN has code %02x", r, fw[r].region, p[34]);
@@ -354,6 +362,7 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 	fw[r].chan = low;
 	fw[r].primary = primary;
 	fw[r].open = type == W600_SWITCH_TYPE_SCAN;
+	fw[r].since = jiffies;
 	fw[r].radar = p[11];
 	if (type == W600_SWITCH_TYPE_CSA)
 		fw[r].on_air = primary;
@@ -424,14 +433,68 @@ static void fw_statistics(const u8 *p, size_t len)
 	}
 }
 
-/* What the HE capabilities of a beacon allow */
-static u8 fw_beacon_tids(const struct wave600_umi_beacon_set *b, const u8 *bcn)
+/*
+ * What Intel's driver announces for this chip with two streams, on 2.4 and on 5 GHz (GPL release ugw_8.4.2, mac80211.c; the module
+ * in the i29's own system holds the same). A client may send whatever is announced to it. What Intel leaves out, the chip or its
+ * firmware may not take: every bit of ours has to be one of theirs.
+ */
+static const struct {
+	u8 ht[2], vht[4], he[17];
+} intel[2] = {
+	{ { 0xef, 0x18 }, { 0xf6, 0x38, 0xa9, 0x13 }, { 0x05, 0x00, 0x80, 0x12, 0x40, 0x10, 0x22, 0x30, 0x02, 0x80, 0x6f, 0x49, 0x84, 0x0c } },
+	{ { 0xef, 0x18 }, { 0xf6, 0x38, 0xa9, 0x13 }, { 0x05, 0x00, 0x80, 0x12, 0x40, 0x18, 0x0c, 0x30, 0x02, 0x80, 0x6f, 0x49, 0x84, 0x0c } },
+};
+
+static void fw_announced(int r, const char *who, const char *what, const u8 *ours, const u8 *theirs, int len)
+{
+	int i = 0;
+
+	while (gen6b && i < len && !(ours[i] & ~theirs[i]))
+		i++;
+	if (gen6b && i < len)
+		violation("%s of radio %d announces %s %*phN, Intel's driver only %*phN", who, r, what, len, ours, len, theirs);
+}
+
+/* The driver to cfg80211: hostapd and OpenWrt's scripts make the beacons with it */
+static void fw_band_caps(int r, const struct ieee80211_supported_band *band)
+{
+	const struct ieee80211_sta_he_cap *he = ieee80211_get_he_iftype_cap(band, NL80211_IFTYPE_AP);
+	__le16 ht = cpu_to_le16(band->ht_cap.cap);
+	__le32 vht = cpu_to_le32(band->vht_cap.cap);
+
+	fw_announced(r, "driver", "HT", (u8 *)&ht, intel[r].ht, 2);
+	fw_announced(r, "driver", "VHT", (u8 *)&vht, intel[r].vht, 4);
+	if (he)
+		fw_announced(r, "driver", "HE", (const u8 *)&he->he_cap_elem, intel[r].he, 17);
+}
+
+/* A beacon. Its elements go to the log when they change */
+static void fw_beacon_caps(int r, u32 vap, const struct wave600_umi_beacon_set *b, const u8 *bcn)
 {
 	u32 len = le16_to_cpu(b->part1_len) + le16_to_cpu(b->part2_len) + le16_to_cpu(b->part3_len) + le16_to_cpu(b->part4_len) +
 		  le16_to_cpu(b->part5_len);
+	const u8 *ht = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, bcn + 36, len - 36);
+	const u8 *vht = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, bcn + 36, len - 36);
 	const u8 *he = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, bcn + 36, len - 36);
+	u32 caps = 0;
 
-	return he ? 1 + FIELD_GET(IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_MASK, he[4]) : 0;
+	fw[r].vap[vap].tids = he ? 1 + FIELD_GET(IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_MASK, he[4]) : 0;
+	if (ht)
+		caps = jhash(ht, 2 + ht[1], caps);
+	if (vht)
+		caps = jhash(vht, 2 + vht[1], caps);
+	if (he)
+		caps = jhash(he, 2 + he[1], caps);
+	if (caps == fw[r].vap[vap].caps)
+		return;
+	fw[r].vap[vap].caps = caps;
+	ml("CAPS %d.%u ht=%*phN vht=%*phN he=%*phN\n", r, vap, ht ? ht[1] : 0, ht + 2, vht ? vht[1] : 0, vht + 2, he ? he[1] - 1 : 0, he + 3);
+	if (ht)
+		fw_announced(r, "beacon", "HT", ht + 2, intel[r].ht, 2);
+	if (vht)
+		fw_announced(r, "beacon", "VHT", vht + 2, intel[r].vht, 4);
+	if (he)
+		fw_announced(r, "beacon", "HE", he + 3, intel[r].he, 17);
 }
 
 static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
@@ -512,6 +575,9 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("SET_TPC_CONFIG on beaconing radio %d (said to crash the LM core of the AX50)", r);
 		fw[r].limits = true;
 		break;
+	case WAVE600_UM_MAN_SET_POWER_LIMIT_REQ:
+		ml("POWER_OFFSET %d %u\n", r, p[1]);
+		break;
 	case WAVE600_UM_MAN_SET_TPC_ANT_PARAMS_REQ:
 		for (i = 0; i < 8; i++) {	/* made by mock_cal(): channel, width, used */
 			const u8 *point = p + 4 + i * WAVE600_TPC_FREQ_SIZE;
@@ -538,7 +604,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("beacon of VAP %u sent for VAP %u", b->vap_index, vap);
 		if (!ether_addr_equal(bcn + 16, fw[r].vap[vap].bssid))
 			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
-		fw[r].vap[vap].tids = fw_beacon_tids(b, bcn);
+		fw_beacon_caps(r, vap, b, bcn);
 		fw[r].vap[vap].beacon = true;
 		break;
 	}
@@ -1467,6 +1533,8 @@ static int __init mock_init(void)
 	ret = wave600_cfg80211_init(mdev);
 	if (ret)
 		return ret;
+	for (i = 0; i < 2; i++)
+		fw_band_caps(i, mdev->radios[i].wiphy->bands[i ? NL80211_BAND_5GHZ : NL80211_BAND_2GHZ]);
 	wave600_dma_attach(mdev);
 	if (fail_probe) {	/* as if wave600_cal_init() had failed */
 		fail_boot = fail_probe == 2 ? 9 : 0;

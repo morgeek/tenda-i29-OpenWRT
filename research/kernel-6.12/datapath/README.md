@@ -1,4 +1,4 @@
-# Lighter packet path (T95, T96, T98, T99, T100)
+# Lighter packet path (T95, T96, T98, T99, T100, T152)
 
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
@@ -29,8 +29,9 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0019` | A frame that has no port is dropped, not sent to a wrong one. **Always on** |
 | `0020` | `dc_mcast_fair`, a switch of the Wi-Fi driver: 144 copies of group frames may wait for the Wi-Fi in place of 32, and those who had none are first the next time ([why](../../../docs/HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client)) |
 | `0021` | `losses` and `ethtool -S lan0` count what `lan0` sends ([why they said 0](../../../docs/HARDWARE_MAX_6.12.md#what-lan0-sends)). Two more counters. Reads only |
+| `0022` | `shortcut`: a frame from one cable to the other skips the network stack, once the bridge has shown the way ([how](../../../docs/HARDWARE_MAX_6.12.md#between-two-cables-past-the-network-stack)) |
 
-On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, and `0014`, have
+On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014` and `0022` have
 [their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says
 [where frames were lost](../../../docs/HARDWARE_MAX_6.12.md#where-a-frame-can-be-lost) during a transfer.
 
@@ -49,7 +50,7 @@ neither a speed nor what the real switch answers. The queue that drops frames is
 
 Buffers that belong to the hardware are filled with garbage and closed to the CPU: KASAN reports whoever still touches one. A received frame stays closed until the driver
 says that the CPU may read it. `test/spread.h` checks the sharing between CPUs: every frame once, whole, in the order of its connection. This kernel has neither the bridge
-nor DSA; `test/short_path.h` repeats what they do to a frame. [`profile/check.sh`](profile/README.md#check-that-no-frame-is-damaged) carries frames through the real ones.
+nor DSA; `test/short_path.h` repeats what they do to a frame, `test/shortcut.h` lets it teach the shortcut. [`profile/check.sh`](profile/README.md#check-that-no-frame-is-damaged) carries frames through the real ones.
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock
