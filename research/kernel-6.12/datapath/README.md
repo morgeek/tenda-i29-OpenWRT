@@ -1,4 +1,4 @@
-# Lighter packet path (T95, T96, T98, T99, T100, T152)
+# Lighter packet path (T95, T96, T98, T99, T100, T152, T172)
 
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
@@ -31,8 +31,9 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0021` | `losses` and `ethtool -S lan0` count what `lan0` sends ([why they said 0](../../../docs/HARDWARE_MAX_6.12.md#what-lan0-sends)). Two more counters. Reads only |
 | `0022` | `shortcut`: a frame from one cable to the other skips the network stack, once the bridge has shown the way ([how](../../../docs/HARDWARE_MAX_6.12.md#between-two-cables-past-the-network-stack)) |
 | `0023` | With more than 32 Wi-Fi clients on both bands together, `dc_mcast_fair` is always on: with 32 copies the last ones would have none. Below nothing changes. Goes with [`0048`](../wave600-gen6b/README.md) of the Wi-Fi driver |
+| `0024` | `copy_prepare`: a copy no longer reads from the memory what it is about to overwrite. 1 for sent frames, 2 for received ones too ([why](../../../docs/HARDWARE_MAX_6.12.md#a-copy-that-does-not-read-what-it-overwrites)) |
 
-On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014` and `0022` have
+On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014`, `0022` and `0024` have
 [their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says
 [where frames were lost](../../../docs/HARDWARE_MAX_6.12.md#where-a-frame-can-be-lost) during a transfer.
 

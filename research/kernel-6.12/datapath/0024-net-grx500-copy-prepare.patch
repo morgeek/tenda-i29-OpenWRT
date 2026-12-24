@@ -1,0 +1,107 @@
+net: grx500: a copy that does not first read what it overwrites
+
+To write a line of 32 bytes the processor first reads it from the memory into its cache, even when a copy is about to replace all
+of it. Half of what the copy of a frame reads is read for nothing.
+
+Say it beforehand, with PrepareForStore (pref 30): the line enters the cache without being read. The kernel copies whole pages so on
+this processor. New parameter "copy_prepare":
+ 0  off, the default
+ 1  for the frames that are copied to be sent
+ 2  for the copy of the received ones too
+
+The instruction destroys what the line held. It is used only on lines that the copy fills from end to end, never on the first or the
+last one, which may hold something else. Their length is the one that the processor reports, so a line longer than the kernel
+was built for harms nobody.
+
+Simulated on a MIPS processor with caches of the i29's size (datapath/profile), in cycles for a data frame and its half ACK:
+  between the cables           41,100, then 37,800 with 1 and 37,000 with 2
+  with shortcut 1              19,400, then 14,400
+  towards the Wi-Fi            41,300, then 36,500 with 1 and 36,000 with 2
+  with short_path 3            17,600, then 17,200: it copies nothing that is sent
+What a read of the memory costs on the i29 itself, and what the processor already hides of it, only the i29 can tell.
+
+Sources: our own code. MIPS32 instruction set, PREF; arch/mips/mm/page.c of Linux 6.12.
+
+Tested in QEMU: every length from every place in a line, sent and received frames, with lines that lose their content as on the real
+processor (x86, KASAN); the twelve ways through the real bridge and random traffic (MIPS). The test fails when the driver takes one
+line too many at either end. Compiled for MIPS against 6.12.112. Nothing of this has run on an i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -1850,6 +1850,44 @@ static bool rx_prefetch;
+ module_param(rx_prefetch, bool, 0644);
+ MODULE_PARM_DESC(rx_prefetch, "Prefetch received frames while copying them (default: off)");
+ 
++static unsigned int copy_prepare;
++module_param(copy_prepare, uint, 0644);
++MODULE_PARM_DESC(copy_prepare, "Do not read the memory that a copy is about to overwrite: 1 for sent frames, 2 for received ones too (default: 0)");
++
++/*
++ * PrepareForStore: the cache takes the line without reading it from the memory. What it held is
++ * lost. Linux copies whole pages so on this processor (arch/mips/mm/page.c).
++ */
++#ifndef grx500_line_size
++#ifdef CONFIG_MIPS
++#define grx500_line_size() cpu_dcache_line_size()
++#else
++#define grx500_line_size() L1_CACHE_BYTES
++#endif
++#endif
++#ifndef grx500_prepare_line
++static inline void grx500_prepare_line(unsigned long line)
++{
++#ifdef CONFIG_MIPS
++	asm volatile("pref 30, 0(%0)" : : "r" (line) : "memory");
++#endif
++}
++#endif
++
++/*
++ * Before a copy that fills @len bytes at @data. Only the lines that it fills from end to end: the
++ * first and the last one may hold something else.
++ */
++static void grx500_copy_prepare(void *data, u32 len, unsigned int level)
++{
++	unsigned long line, end = (unsigned long)data + len, size = grx500_line_size();
++
++	if (READ_ONCE(copy_prepare) < level || !size)
++		return;
++	for (line = ALIGN((unsigned long)data, size); line + size <= end; line += size)
++		grx500_prepare_line(line);
++}
++
+ /*
+  * The kernel's memcpy() never prefetches when DMA is not coherent, because it may
+  * touch lines past the end of the source. Here the frame's length bounds it: a line
+@@ -1861,6 +1899,7 @@ static void grx500_rx_copy(struct sk_buff *skb, const u8 *src, u32 len)
+ 	u8 *dst = skb_put(skb, len);
+ 	u32 off, line;
+ 
++	grx500_copy_prepare(dst, len, 2);
+ 	if (!READ_ONCE(rx_prefetch)) {
+ 		memcpy(dst, src, len);
+ 		return;
+@@ -2643,6 +2682,7 @@ static bool grx500_cut_copy(struct grx500_datapath *dp, const struct grx500_way
+ 		dma_sync_single_for_cpu(dp->dev, rx->ptr + rx->synced, end - rx->synced,
+ 					DMA_BIDIRECTIONAL);
+ 	copy = phys_to_virt(frame + GRX500_CBM_FRAME_OFFSET);
++	grx500_copy_prepare(copy, size, 1);
+ 	memcpy(copy, phys_to_virt(rx->ptr + end - len), len);
+ 	memcpy(copy, way->tag, GRX500_PMAC_SIZE);
+ 	memset(copy + len, 0, size - len);
+@@ -2881,6 +2921,7 @@ static netdev_tx_t grx500_xmit(struct sk_buff *skb,
+ 	 */
+ 	len = max_t(u32, skb->len, ETH_ZLEN + GRX500_PMAC_SIZE);
+ 	data = phys_to_virt(addr);
++	grx500_copy_prepare(data, len, 1);
+ 	ret = skb_copy_bits(skb, 0, data, skb->len);
+ 	if (unlikely(ret)) {
+ 		spin_lock_irqsave(&dp->tx_lock, irqflags);
+@@ -5096,6 +5137,7 @@ static int grx500_dcdp_fill(struct grx500_datapath *dp, const struct sk_buff *sk
+ 	*addr = frame + GRX500_CBM_FRAME_OFFSET;
+ 	*len = max_t(u32, skb->len, ETH_ZLEN);
+ 	data = phys_to_virt(*addr);
++	grx500_copy_prepare(data, *len, 1);
+ 	ret = skb_copy_bits(skb, 0, data, skb->len);
+ 	if (unlikely(ret)) {
+ 		spin_lock_irqsave(&dp->tx_lock, irqflags);

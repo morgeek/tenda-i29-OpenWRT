@@ -156,6 +156,7 @@ câbles (§30.1, §33.4), ni vers un téléphone en 5 GHz (§36, §37).
 | `short_path` 1 ou 2 | 354 à 398 | 337 à 393 | N'apporte rien |
 | **`short_path` 3** | **719 à 729** | **885 à 898** | **Coupé.** Le réseau s'est arrêté après 11 h 24 avec lui, cause non prouvée ([analyse](NETWORK_STOP_2026-12-23.md)) |
 | `shortcut` 1 ou 2 (T152) | pas mesuré | pas mesuré | Pas encore dans une image. Simulé : 56 % et 92 % de temps processeur en moins par trame ([page](HARDWARE_MAX_6.12.md#between-two-cables-past-the-network-stack)) |
+| `copy_prepare` 1 ou 2 (T172) | pas mesuré | pas mesuré | Pas encore dans une image. Simulé : 8 % de temps processeur en moins par trame, 26 % avec `shortcut` 1 ([page](HARDWARE_MAX_6.12.md#a-copy-that-does-not-read-what-it-overwrites)) |
 | `rx_spread` | 305 à 350 | 297 à 348 | N'apporte rien, reste coupé |
 
 **Vers un téléphone en 5 GHz, à 2 m** (§37) : 154 Mb/s en réception depuis le réseau de la maison avec `short_path` 3, 122 sans. La limite n'est alors ni dans les files ni dans un cœur plein. Premier suspect, pas prouvé : une trame sur 200

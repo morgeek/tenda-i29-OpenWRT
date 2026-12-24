@@ -171,6 +171,7 @@ Une planification pour la nuit, réseau invité seulement, et le courant coupé 
 | **E63** | 30 coupures de courant, quand l'outil le demande. Environ deux heures. Seulement quand l'arrêt du réseau du 23 décembre sera expliqué | 30 démarrages réussis sur 30 |
 | **E76**, une image plus tard | Poser un téléphone, écran éteint, en 2,4 GHz, pendant dix minutes. Ne pas y toucher | Il est encore connecté quand vous le reprenez, sans attendre le Wi-Fi. La session voit que le i29 le sait présent |
 | **E77**, la même image | Rien : utiliser le Wi-Fi comme d'habitude pendant une journée | Tous vos appareils sont là. La session lit quatre lignes, au début et à la fin |
+| **E78**, la même image | Copier un gros fichier d'un ordinateur à l'autre, les deux reliés par câble, pendant que la session met le réglage | Le fichier copié est identique à l'original. La session voit le processeur travailler moins |
 
 ## Ce qu'il faut noter
 
