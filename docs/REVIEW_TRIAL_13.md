@@ -2,6 +2,9 @@
 
 **The i29 can stay on image 13. No defect found that asks to go back** (2026-12-23, 10:35, Paris).
 
+> **Since then:** the network stopped that night at 23:55, after 11 h 24 with `short_path` 3 (D14, [analysis](NETWORK_STOP_2026-12-23.md)). The switches were off when this review was written, and it says below that they were not read.
+> The i29 stays on image 13, at level 0.
+
 - Reviewed: commit `5c81b79`, tag `trial-13-2026-12-23`, against `6cdeea5` (PR 96), the image before it.
 - How: two readers who did not write the code (kernel and Wi-Fi; system scripts), then a real upgrade and a real return on the virtual i29.
 - **Nothing here comes from the i29.** The virtual i29 has another kernel, no Wi-Fi chip and no Intel network path.

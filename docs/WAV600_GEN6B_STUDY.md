@@ -369,7 +369,7 @@ Read for patch 0002. Vendor driver: `iwlwav-dev` branch `ugw_8.4.2`. Kernel: `pr
 |---|---|
 | Dual band: 8 VAPs and 127 stations per radio. VAP 7 is the vendor's hidden master VAP. Firmware maximum: 32 VAPs | `hw_mmb.c` `hw_radio_limits_db`, `GEN6_MAX_VAP` |
 | VAP IDs are local to a radio. In ring descriptors: VAP in bits 11:8 of word 0, station ID in bits 7:0, radio in the endpoint bit of word 1 | `TX_DATA_INFO_*`, `__wave_hw_rx_hd_decode()` |
-| The host tells the firmware the master VAP of each band in the card configuration. The port sends 0, which is its first SSID | `hw_mmb.c`, `master_vapid_band[]` |
+| The host tells the firmware the master VAP of each band in the card configuration. The port sends 0, which is its first SSID. Since `0019` we send 23 (2.4 GHz) and 7 (5 GHz), and create this VAP | `hw_mmb.c`, `master_vapid_band[]` |
 | Radio pre-activation is sent only when no VAP is active | `core.c` `_mtlk_mbss_preactivate_if_needed()` |
 | Group keys use station ID `0x1ff`. The VAP is in the request descriptor (bits 18-23), not in the message | `wave_core_get_all_sta_sid()`, `HIM_DESC_VAP` |
 | `mbssIdNumOfVapsInGroup` is 0 unless 11ax MBSSID is configured | `core_pdb_def.h` |

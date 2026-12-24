@@ -184,6 +184,16 @@ with tempfile.TemporaryDirectory() as d:
           "gets the i29's" + ("" if rc == 0 else ": " + log))
 
     # 3. refusals
+    layout = make_image.L
+    check(fw.MAIN_MAX == layout["CFG_OFF"] - layout["MAIN_OFF"] - 0x100000, "the size limit is the one of antibrick/layout.h")
+    full, fw.MAIN_MAX = fw.MAIN_MAX, len(new) // 2
+    try:
+        fw.make_image(sysupgrade("tenda,i29-guard"), dummy)
+        said = "nothing"
+    except SystemExit as err:
+        said = str(err)
+    fw.MAIN_MAX = full
+    check("too large" in said, "refuses a result that would not fit in the flash: " + said)
     put(image, sysupgrade("tenda,i29"))
     rc, log = tool("image", factory, image, os.path.join(d, "no.bin"), "--list", sums)
     check(rc != 0 and "boot guard" in log, "refuses the image of the factory layout")

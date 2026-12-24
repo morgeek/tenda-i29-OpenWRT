@@ -9,7 +9,8 @@ permissions:
 
 on:
   push:
-    branches: [ main ]
+    # dev too: two pull requests that pass one by one can fail together
+    branches: [ main, dev ]
   pull_request:
     # dev too: agent pull requests target it, and the upgrade and integration tests run only here
     branches: [ main, dev ]
@@ -25,7 +26,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Python syntax
-        run: python3 -m py_compile build_final.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/dump_check.py tests/test_dump_check.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/uboot_dump.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py tools/emu_kernel_start.py tests/test_bench_sheet.py tests/test_health612.py tests/test_wave600_pairs.py tests/vm/schedule612_vm.py
+        run: python3 -m py_compile build_final.py tools/verify_core.py tools/mdis.py tools/minify_pro.py tools/dump_check.py tests/test_dump_check.py tests/test_leds.py tools/hwtest/uart_check.py tests/test_hwtest.py research/kernel-6.12/uhttpd/test_login_limit.py tools/compare_stock_wifi.py tests/test_compare_stock_wifi.py tools/uboot_dump.py tools/tftp_serve.py tests/test_tftp_serve.py tools/i29_wifi_fw.py tests/test_i29_wifi_fw.py tests/vm/wifi612_vm.py tools/tenda_restore.py tests/test_tenda_restore.py tests/vm/i29_vm.py tests/vm/i29_upgrade_paths.py tools/i29_prepare_install.py tests/test_prepare_install.py tools/decode_oops.py tests/test_decode_oops.py tools/emu_kernel_start.py tests/test_bench_sheet.py tests/test_health612.py tests/test_wave600_pairs.py tests/vm/schedule612_vm.py
 
       - name: Run i29prod and i29acme C unit tests (ASan + UBSan)
         run: |
@@ -77,6 +78,7 @@ jobs:
           python3 tests/test_dump_check.py
           python3 tests/test_leds.py
           python3 tests/test_hwtest.py
+          python3 tests/test_phy_line.py
           python3 tests/test_compare_stock_wifi.py
           python3 tests/test_tftp_serve.py
           python3 tests/test_i29_wifi_fw.py
@@ -103,7 +105,7 @@ jobs:
             research/kernel-6.12/files/usr/libexec/i29-wifi-compat \
             research/kernel-6.12/files/etc/uci-defaults/90-i29-wifi-compat \
             research/kernel-6.12/files/etc/hotplug.d/ieee80211/20-i29-wifi-compat \
-            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh tests/integration/guests612_it.sh tests/integration/upgrade612_it.sh tests/integration/schedule612_it.sh tests/integration/onechange612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-reload research/kernel-6.12/files/usr/sbin/i29-net-watch research/kernel-6.12/files/usr/sbin/i29-wifi-schedule research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule research/kernel-6.12/wave600-gen6b/check_pairs.sh \
+            research/kernel-6.12/pro/stage.sh tests/integration/pro612_stack_it.sh tests/integration/i29prod612_it.sh tests/integration/settings612_it.sh tests/integration/guests612_it.sh tests/integration/upgrade612_it.sh tests/integration/schedule612_it.sh tests/integration/onechange612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-reload research/kernel-6.12/files/usr/sbin/i29-net-watch research/kernel-6.12/files/etc/init.d/i29-https research/kernel-6.12/files/etc/uci-defaults/93-i29-https research/kernel-6.12/files/usr/sbin/i29-factory-reset tests/integration/https612_it.sh research/kernel-6.12/files/usr/sbin/i29-wifi-schedule research/kernel-6.12/files/etc/hotplug.d/ntp/30-i29-wifi-schedule research/kernel-6.12/wave600-gen6b/check_pairs.sh \
             research/kernel-6.12/files/etc/uci-defaults/91-i29-access-point research/kernel-6.12/files/etc/uci-defaults/92-i29-steering research/kernel-6.12/files/etc/uci-defaults/94-i29-health research/kernel-6.12/files/etc/hotplug.d/iface/30-i29-addresses research/kernel-6.12/files/etc/hotplug.d/net/30-i29-reapply research/kernel-6.12/files/etc/rc.button/reset research/kernel-6.12/files/etc/uci-defaults/95-i29-rpcd-timeout research/kernel-6.12/files/etc/uci-defaults/96-i29-guest-isolation research/kernel-6.12/antibrick/rescue/net.sh \
             tests/integration/rpcd_port612_it.sh tests/integration/port612_fake.sh tests/integration/image612_files_it.sh
 

@@ -14,7 +14,7 @@ of [that morning's read](history/READONLY_TESTS_2026-12-16.md). Outputs: [`tests
 |---|---|---|---|---|
 | 1 | GPIO1 input register at `0x16c00104` (`0xb6c00104` in the guard) | One-word read, twice | `0x20000c14` both times; agrees with debugfs on pins 450 to 452 | CONFIRMED |
 | 2 | Button = bit 2, 1 when released | Same read, at rest | Bit 2 = 1; debugfs `gpio-450 in hi` | CONFIRMED at rest |
-| 3 | Button reads 0 when pressed | Needs a press | Only the stock device tree says so (active low) | NOT TESTED |
+| 3 | Button reads 0 when pressed | Needs a press | Only the stock device tree says so (active low) | NOT TESTED that day. **CONFIRMED on 2026-12-18**, three short presses ([part D](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses)) |
 | 4 | Green LED = bit 3, red = bit 4, lit when low | Same read against `/sys/class/leds` | Green on, bit 3 = 0. Red off, bit 4 = 1 | CONFIRMED, one state per LED |
 | 5 | LED pins are already outputs when the guard starts (it never sets the direction) | U-Boot disassembly | `grx350_ax12_board_init` sets pins 35 and 36 as GPIO outputs and turns red off through SET (`0xb6c00140`) | CONFIRMED in the code, not seen on the board |
 | 6 | Button pin is a GPIO input when the guard starts | U-Boot disassembly, pin state under Linux | No write to pin 34 found in U-Boot, so it keeps its reset state. Under Linux: GPIO function, input | NOT TESTED under U-Boot |
@@ -86,7 +86,7 @@ Names and sizes only, no content read.
   Copying `etc/config` as it stands onto 6.12 is not a plan: a list of what to convert is needed.
 - `etc/shadow` has mode 0775, readable by every local account. The migration must set it to 0600.
 
-## Left for the owner: the button press (verdict 3)
+## Left for the owner: the button press (verdict 3; done on 2026-12-18)
 
 1. Someone reads `0x16c00104` and `/sys/kernel/debug/gpio` in a loop over one SSH connection.
 2. The owner holds the button **1 to 2 s**, then releases. **Never 8 s: that is the factory reset.**

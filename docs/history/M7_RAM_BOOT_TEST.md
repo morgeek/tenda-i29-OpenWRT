@@ -89,6 +89,7 @@ Install `uboot-envtools` (`mips_mips32`) with `/etc/fw_env.config`:
 Also check `cat /proc/mtd`: `mtd2` must be writable and have erasesize `00010000`.
 
 ### 3.3 Write the test boot command (maintainer decision: one env write)
+**Do not type it:** U-Boot ignores this variable (see the top), and the flash would be written for nothing.
 ```
 fw_setenv bootcmd 'tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000; run flash_flash'
 ```
@@ -118,6 +119,7 @@ adds `earlycon=lantiq,0x16600000` to the test bootargs (README "Boot command lin
 second env write.
 
 ### 3.6 Restore
+**Do not type it either:** nothing to restore.
 From the stock system: `fw_setenv bootcmd 'run flash_flash'`. This writes copy 1 with flag `1` and
 marks copy 2 `0`, so U-Boot is back on copy 1. Check with `fw_printenv`.
 

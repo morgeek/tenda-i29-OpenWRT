@@ -1,5 +1,7 @@
 # The way to the goal
 
+> **History (2026-12-24):** the plan before the first start, which happened on 2026-12-20. The plan of today: [PATH_TO_THE_GOAL.md](../PATH_TO_THE_GOAL.md). Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 State: 2026-12-17, lead. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.x and keeps everything `main` does today, several Wi-Fi networks and hardware acceleration included.
 
 **Where we are:** everything above the kernel is written and has run on virtual machines. What is left is on the board: the kernel, its Ethernet driver, its Wi-Fi driver. **The next useful result can only come from the router.** This page says in which order to ask it,
@@ -20,7 +22,7 @@ what to do with each answer, and what can still be prepared meanwhile.
 | 9 | [First installation](../FIRST_FLASH_6.12.md) | Real, with a rehearsed way back | Only when every line of its table is true |
 | 10 | Speed, number of clients, channel change, comparison with today's system | None | Feature parity (gate G4), then a release |
 
-Steps 5 to 8 can be repeated as often as needed. Cutting the power always brings Tenda's system back. **They are where time is best spent.**
+Steps 5 to 8 can be repeated as often as needed. Cutting the power always brings Tenda's system back (true until 2026-12-20: the i29 now starts 6.12 from its flash). **They are where time is best spent.**
 
 ## 2. What to do with each answer
 

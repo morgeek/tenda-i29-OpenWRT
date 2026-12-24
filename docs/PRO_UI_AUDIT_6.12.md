@@ -1,6 +1,6 @@
 # `/pro/` on Linux 6.12: does every control really work?
 
-Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `fix/audit-p0` at `c122001`. Fixes: branch `agent/T69-pro-ui-audit`.
+Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `dev` (then called `fix/audit-p0`) at `c122001`. The fixes are in `dev`.
 
 **Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands, and works since the fix; name, passphrases, guests, schedule, steering and VLANs act too, but no device has joined with a new passphrase or as a guest yet: [plan](#test-on-the-i29).
 
@@ -135,7 +135,7 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 
 | Point of this page | Answer | Proof | Left |
 |---|---|---|---|
-| Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027` (`agent/T123-received-bytes`) counts both. Retries and failures stay at 0 until T108 | sim: fails without the patch, passes with it | An image. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
+| Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027`, in image 13, counts both. Retries and failures stay at 0 until T108 | sim: fails without the patch, passes with it | An image. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
 | Webhook | `wget` can POST, over http and https, and checks the certificate. The real fault was elsewhere: the alert was noted as sent before it left, so one that could not leave was lost, and the next ones were silent for 30 minutes. Now it waits and leaves later (`agent/T122-webhook-not-lost`) | 25.12 | An image, then one alert seen by the receiver |
 | Isolation between bands | Add `option bridge_isolate '1'` next to `option isolate '1'` on the guest network of each band. `netifd` then isolates these two ports of `br-lan` and no other: guests of one band no longer reach those of the other, and both keep the cable. It does not hide the home network, that takes a VLAN | 25.12: `netifd` with two pretend radios, then the frames on a real Linux bridge | Written in `/pro/` (T138). Then two phones |
 | Neighbours typed by hand, with steering on | They do not stay: `usteer` sends its own list every second, and `hostapd` empties the old one first | read | `/pro/`: say so while steering is on |
@@ -143,7 +143,7 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 | Storm limit: counters at 0 | Normal: the rules count what they drop, above 10 Mb/s only | read | Nothing |
 | Firmware crash during the reload of 08:05 | `APP_FATAL` 2302 comes from a missing hidden master VAP: `0019` with `0020`, on the i29 since image `d3a1ee2`. No crash in the reloads of 18:47 | i29 | Nothing |
 | 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
-| Radio temperature | The firmware has it, the driver asked with the wrong message: `0025` (`agent/T109-chip-temperature`). `i29-thermal` then works as it is | sim | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
+| Radio temperature | The firmware has it, the driver asked with the wrong message: `0025`, in image 13. `i29-thermal` then works as it is | i29: 57 °C read on 2026-12-23 ([HWF §33.3](HW_FINDINGS_2026-12-20.md)) | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
 | Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | read | T108 |
 | An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it with T138, and the page says how to complete the image | 25.12, virtual machine | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
 | Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |

@@ -17,7 +17,10 @@ for the 6.12 system on the board [`../HW_FINDINGS_2026-12-20.md`](../HW_FINDINGS
 | [`RAM_TRIAL_2026-12-16.md`](RAM_TRIAL_2026-12-16.md), [`RAM_TESTS_2026-12-17.md`](RAM_TESTS_2026-12-17.md) | The Pro stack of `fix/audit-p0` tried from RAM on Tenda's 4.9 system |
 | [`OVERLAY_SPACE_2026-12-16.md`](OVERLAY_SPACE_2026-12-16.md) | What filled `/overlay` on Tenda's layout |
 | [`HOSTAPD_IPV6_2026-12-17.md`](HOSTAPD_IPV6_2026-12-17.md) | `hostapd` with the new `libnl` and the IPv6 rules, on Tenda's 4.9 system |
-| [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md) | The brief of task T22; its result is [`../FULL_DUMP_ANALYSIS.md`](../FULL_DUMP_ANALYSIS.md) |
+| [`FULL_DUMP_ANALYSIS_GUIDE.md`](FULL_DUMP_ANALYSIS_GUIDE.md) | The brief of task T22; its result is the next line |
+| [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) | The full flash dump of Tenda's system, decoded, with what can be restored and how |
+| [`MAIN_PROPOSAL_2026-12-22.md`](MAIN_PROPOSAL_2026-12-22.md) | What had to go on `main`, be archived or be deleted (in French), with the maintainer's decisions: done |
+| [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) | The brief of the full audit of 2026-12-22. Its method still serves; its result is [`../AUDIT_RESULT_2026-12.md`](../AUDIT_RESULT_2026-12.md) |
 | [`DEVICE_INVENTORY_2026-12-14.md`](DEVICE_INVENTORY_2026-12-14.md), [`BOOTLOG_2026-12-14.md`](BOOTLOG_2026-12-14.md) | First inventory and boot log of Tenda's system; the raw data is in [`../raw/2026-12-14/`](../raw/2026-12-14/README.md), the synthesis in [`../HARDWARE_MAP.md`](../HARDWARE_MAP.md) |
 | [`FIRST_BOOT_ODDS_6.12.md`](FIRST_BOOT_ODDS_6.12.md) | The work list for the first start (K1-K7, S1-S6, N1-N7); the start happened on 2026-12-20. Scripts still name its tasks |
 | [`KERNEL_FEASIBILITY_G1.md`](KERNEL_FEASIBILITY_G1.md), [`LOW_LEVEL_FEASIBILITY.md`](LOW_LEVEL_FEASIBILITY.md) | The feasibility studies of 2026-12-15, with the research log of gate G1 |

@@ -171,6 +171,17 @@ call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Amis","mac":"
 ap radio1_0 "several keys" wpa_passphrase=secret-key-1 wpa_psk_file=/var/run/hostapd-wlantest.psk
 [ "$(cat /var/run/hostapd-wlantest.psk)" = "00:00:00:00:00:00 other-key-1
 02:00:00:00:00:09 it's \$HOME \"2\"" ] && ok "both keys reach hostapd, where it can read them" || ko "psk: $(cat /var/run/hostapd-wlantest.psk)"
+# An upgrade from an image up to trial 13 kept the keys but not the list: a key added then removed all the others
+cp /etc/hostapd.psk.radio1_0 /tmp/psk.kept; rm -f /etc/hostapd.psk.radio1_0 /tmp/i29_slow.json
+call getStatus '{}'; echo "$R" > /tmp/psk.json; p='@.multi_psk.radio1_0'
+[ "$(jsonfilter -i /tmp/psk.json -e "$p.enabled") $(jsonfilter -i /tmp/psk.json -e "$p.entries[1].mac")" = "true 02:00:00:00:00:09" ] &&
+	ok "list lost: made again from the keys" || ko "list lost: $(jsonfilter -i /tmp/psk.json -e "$p")"
+case $R in *other-key-1*) ko "a key is shown to the page" ;; *) ok "without showing them to the page" ;; esac
+call manageMultiPsk '{"section":"radio1_0","action":"add","label":"Neuf","mac":"","key":"third-key-1"}'; good "a key added after that"; confirm
+[ "$(uci show wireless | grep -c '=wifi-station')" = 3 ] && uci show wireless | grep -qF 'other-key-1' && [ "$(uci -q get wireless.i29psk_radio1_0_2.key)" = "it's \$HOME \"2\"" ] &&
+	ok "the two others are still there" || ko "$(uci show wireless | grep i29psk)"
+call manageMultiPsk '{"section":"radio1_0","action":"delete","id":3}'; good "and removed again"; confirm
+cp /tmp/psk.kept /etc/hostapd.psk.radio1_0
 call manageMultiPsk '{"section":"radio1_0","action":"delete","id":1}'; good "one key removed"; confirm
 [ "$(uci show wireless | grep -c =wifi-station)" = 1 ] && ok "one left" || ko "$(uci show wireless | grep station)"
 call manageMultiPsk '{"section":"radio1_0","action":"clear"}'; good "all removed"; confirm

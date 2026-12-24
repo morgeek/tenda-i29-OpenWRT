@@ -262,7 +262,8 @@ from the decompressed `U-Boot 2016.07-INTEL` image (link base `0xa0400000`).
 - Therefore `tftpboot 0x84000000 test.uImage && run addmisc && bootm 0x84000000; run flash_flash`
   (`0x84000000` rather than `loadaddr`: a 6.12 initramfs image unpacks past `0x80800000`)
   falls back to flash when no TFTP server answers or the image is rejected. **Putting it in
-  `bootcmd` is a flash write** (env). Not done. **Corrected method (2026-12-15):** `fw_setenv`
+  `bootcmd` is a flash write** (env). Not done. **Closed: impossible, do not try.** U-Boot ignores the stored environment, except `ethaddr`.
+  What was planned (2026-12-15): `fw_setenv`
   with both copies in `mtd2` (`0x0` and `0x2000`), boolean flags (new copy `1`, old copy `0`).
   The earlier proposal of "copy B = `mtd3`, flag `0x13`" would have been ignored by U-Boot. Both
   copies share one 64 KiB erase block, so prerequisite A1 (SPI backup) still applies. Procedure:

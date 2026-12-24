@@ -1,6 +1,6 @@
 # Wi-Fi firmware assert `APP_FATAL core=0 line=244 file=2 group=34`: what it means (T59)
 
-> **2026-12-22: the cause is found.** The driver never creates the hidden "master VAP" that the firmware expects. The proof and the fix are in sections 7 to 10, which come with branch `agent/T80-interferer-master-vap`. The fix `0019` must always go with `0020` ([review](WIFI_VAP_RULES_REVIEW_0019.md)); neither has run on the i29.
+> **2026-12-22: the cause is found.** The driver never creates the hidden "master VAP" that the firmware expects. The proof and the fix are in sections 7 to 10. The fix `0019` must always go with `0020` ([review](WIFI_VAP_RULES_REVIEW_0019.md)). **Both run on the i29 since 2026-12-22: no assert in 12 h 44, nor since** ([hardware log §30, §33.1](HW_FINDINGS_2026-12-20.md)). The text below was written before.
 
 Date: 2026-12-21. Desk research on `fix/audit-p0` at `c122001`: **nothing here was run on the i29**, and no driver code was changed.
 **Continued on 2026-12-22 by T80:** causes, fix and simulation in §7 to §10, not run on the i29 either.

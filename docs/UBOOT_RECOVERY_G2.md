@@ -1,8 +1,8 @@
 # U-Boot recovery path without UART — analysis (M7 gate G2, task T21)
 
 **Date:** 2026-12-14. **Method:** static analysis of read-only dumps of the i29 V1.0 boot loader. Nothing was written
-to the router's flash; no image was sent to the router. The dumps, the decompressed U-Boot, its symbol list and the
-annotated disassembly are in [`dumps/`](../dumps/README.md); the full findings are in
+to the router's flash; no image was sent to the router. The dumps and the decompressed U-Boot are no longer in the tree since 2026-12-22:
+`python3 tools/uboot_dump.py` makes them again on the PC ([`dumps/`](../dumps/README.md)). The full findings are in
 [`raw/2026-12-14/T21_findings.md`](raw/2026-12-14/T21_findings.md).
 
 > **State on 2026-12-21:** the handshake and a full `rehearse` of the factory file passed on the board on 2026-12-18 (nothing written); `write` has never run on the board. Gate G2 itself was declared held on 2026-12-20 through the serial console and the rescue system ([`ROADMAP.md`](ROADMAP.md#m7-gates)), not through this `write`. This i29 now runs Linux 6.12 behind the boot guard (installed 2026-12-20), and the guard's rescue system (proven 2026-12-20) is the first way back; a `write` of the factory file would erase that system. The UART console works since 2026-12-20 ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md)), so "without UART" below describes the situation of 2026-12-14.
@@ -49,7 +49,7 @@ Start it, **then** power the i29 on. Cut the power afterwards in both cases: U-B
 - **For `write`, send your unlocked image** (`build_final.py`) with `--other-image`: nobody knows the root password of the plain factory system, so only its web page would be left to get in.
 
 [`tests/test_tenda_restore.py`](../tests/test_tenda_restore.py), in the CI, with the factory file tried by hand too: pieces or answers lost or doubled, the last piece lost, cable pulled, adapter too slow. Either the flash is right byte
-for byte, or it is untouched. The Linux side also ran over a virtual cable. The macOS side (`/dev/bpf`) has not run yet.
+for byte, or it is untouched. The Linux side also ran over a virtual cable, and the macOS side (`/dev/bpf`) on the board on 2026-12-18.
 
 ## Offline safety tests (2026-12-15)
 
@@ -205,7 +205,8 @@ to be measured.
 - Standard redundant environment: CRC32 over `0x2000` bytes + flag byte; both CRCs valid. Copy A
   flag `0x12` (current), copy B flag `0x03` (older: default MAC, no Tenda factory variables).
   **Correction (lead, 2026-12-15):** U-Boot's `env_relocate_spec` reads `0x80000` and `0x82000`
-  (both in `mtd2`), never `mtd3`. "Copy B" in `mtd3` is a leftover; see `M7_RAM_BOOT_TEST.md` §3.1.
+  (both in `mtd2`), never `mtd3`. "Copy B" in `mtd3` is a leftover; see [`M7_RAM_BOOT_TEST.md`](history/M7_RAM_BOOT_TEST.md) §3.1.
+  **Correction (2026-12-20):** U-Boot then ignores these values, except `ethaddr`. Its built-in addresses are `192.168.2.1` and `192.168.2.2`.
 - Relevant variables (A): `bootdelay=5`, `bootcmd=run flash_flash`, `ipaddr=192.168.1.1`,
   `serverip=192.168.1.66`, TFTP macros `update_kernel` / `update_rootfs` (serial console only),
   `RestoreFlag=1` and factory-test flags.
@@ -221,7 +222,7 @@ U-Boot has no watchdog and no boot counter, but none is needed: the listener run
 opens after the ~5 s countdown. This does **not** cover a damaged `mtd1` or environment (UART or
 SPI programmer only — the network path cannot write them, which is also what makes it safe).
 
-## Recovery procedure (to be validated, not yet tested)
+## Recovery procedure (all but the final write proven on 2026-12-18)
 
 Steps 2 to 5 are what `tools/tenda_restore.py` does.
 
@@ -241,14 +242,8 @@ Steps 2 to 5 are what `tools/tenda_restore.py` does.
 
 ## Next steps
 
-1. **Passive capture:** `tcpdump -i <if> -e -w boot.pcap` while power-cycling
-   — shows which port is live and the router's frames, if any (the listener may stay silent until
-   asked).
-2. **Handshake-only test (safe by analysis):** send one type-1 request and expect the `0x0d` ack;
-   send no data → `Upgrade overtime` after 4 × 15 s, **nothing erased**, then power-cycle. Erasing
-   only starts after the last chunk (checked by emulation).
-3. ~~Write the sender, check it against the emulator.~~ Done. Measure the real time with `rehearse` before any full transfer.
-4. First full transfer with the **factory** image only. Then the lead decides on G2.
+1. ~~Passive capture, handshake, sender, real time of a transfer.~~ Done on 2026-12-18 on LAN1: U-Boot answers, and `rehearse` sends the whole factory file in 5.2 s of the 15 allowed, nothing written.
+2. `write` on the board: never run, and **not to be tried on an i29 that runs 6.12**. It would erase the guard, the rescue system and the settings.
 
 ## Live test and emulation (2026-12-14)
 
@@ -281,13 +276,13 @@ starts. → the listener is reachable **only through the LAN1 socket**.
 [`tools/tenda_probe_linux.py`](../tools/tenda_probe_linux.py) (Linux, `AF_PACKET`) can only emit the
 type-1 request (no `0x5252`, no type 2/4/5) and also accept an ack with EtherType `0x0000`;
 [`tools/emu_uboot.py`](../tools/emu_uboot.py) reproduces the emulation from the maintainer's own
-dump (`uboot_main.bin` + `syms.json`, in `dumps/2026-12-14/`). Emulated result for a lone request, unicast
+dump (`uboot_main.bin` + `syms.json`, made by `tools/uboot_dump.py`). Emulated result for a lone request, unicast
 and broadcast alike: state 0 → 6, ack 52 bytes type `0x0d` EtherType `0x0000` at 0 ms, 4 × 15 s
 timeouts, `Upgrade overtime` at 60 s, type `0x05` sent, `upgrade_led_on`; flash-path functions hit:
 none.
 
-**Remaining to prove on hardware:** the handshake through the LAN1 socket, then a full
-transfer of the factory image. Until then the `AGENTS.md` byte-identical kernel rule stays.
+**Remaining to prove on hardware** (2026-12-14: the handshake and a full transfer): since 2026-12-18 only the
+final write.
 
 ## Evidence
 

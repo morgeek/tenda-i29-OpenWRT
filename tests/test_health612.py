@@ -152,6 +152,13 @@ class Health612(Sandbox):
         self.assertIn("the i29 restarted by itself on 2026-12-24 at 00:05", hook)
         self.assertTrue(os.path.exists(told) and not os.path.exists(kept), log)
         self.assertEqual(self.run_guard()[2], hook, "told once")
+        # Another alert has just left: this one is said all the same, it will not come back
+        write(kept, "Nothing left by lan0 for two minutes\nRestarted by i29-net-watch on 2026-12-25 at 01:10\n")
+        os.remove(os.path.join(self.d, "tmp/i29_wh.ts"))
+        self.running.discard("rpcd")
+        hook = self.run_guard()[2]
+        self.assertIn("Core service rpcd was restarted", hook)
+        self.assertIn("the i29 restarted by itself on 2026-12-25 at 01:10", hook)
 
     def test_stock_daemons_are_not_looked_for(self):
         self.running -= {"msgd", "steerd"}
@@ -194,6 +201,28 @@ class Health612(Sandbox):
         self.assertIn("uhttpd start", started)
         self.assertEqual(hook.count("\n"), 1, "two problems, one message: the rate limit of the stock guard")
 
+    def test_unknown_devices_last_500(self):
+        write(os.path.join(self.d, "etc/i29pro_known_macs"), "02:00:00:00:00:01\n")
+        seen = os.path.join(self.d, "tmp/i29_ids_seen.txt")
+        write(seen, "".join("02:00:00:01:%02x:%02x\n" % divmod(i, 256) for i in range(500)))
+        self.exe("iw", 'case "$*" in dev) printf "phy#1\\n\\tInterface phy1-ap0\\n" ;; *"station dump") '
+                       'printf "Station 02:00:00:00:00:01 (on phy1-ap0)\\nStation 02:00:00:00:00:77 (on phy1-ap0)\\n" ;; esac')
+        self.run_guard()
+        log = self.run_guard()[3]
+        with open(seen, encoding="utf-8") as f:
+            lines = f.read().split()
+        self.assertEqual((len(lines), lines[0], lines[-1]), (500, "02:00:00:01:00:01", "02:00:00:00:00:77"))
+        self.assertEqual(log.count("Unknown Wi-Fi client"), 1, log)
+
+    def test_firmware_sent_and_never_installed(self):
+        for age, name, stays in ((60, "i29_fw_upload.bin", True), (1900, "i29_fw_upload.bin", False), (1900, "i29_fw_upload.bin.part", False),
+                                 (1900, "i29_fw_apply.bin", True)):
+            p = os.path.join(self.d, "tmp", name)
+            write(p, "x")
+            os.utime(p, (time.time() - age,) * 2)
+            self.run_guard()
+            self.assertEqual(os.path.exists(p), stays, (age, name))
+
     def test_stock_system_unchanged(self):
         self.platform(None)
         self.running -= {"msgd"}
@@ -216,7 +245,9 @@ class NetWatch(unittest.TestCase):
         self.d = self.tmp.name
         self.drv = "sys/bus/platform/drivers/grx500-datapath/16700000.x/"
         for name, body in {"logger": 'echo "$*" >> "$I29_SYSROOT/log"', "reboot": 'echo "reboot $*" >> "$I29_SYSROOT/reboots"', "sync": "true",
-                           "sleep": 'echo "$1" >> "$I29_SYSROOT/slept"', "ip": 'echo "default via 192.168.1.1 dev br-lan"',
+                           "sleep": 'echo "$1" >> "$I29_SYSROOT/slept"',
+                           "ip": 'case "$1" in route) [ -e "$I29_SYSROOT/no_gateway" ] || echo "default via 192.168.1.1 dev br-lan" ;; '
+                                 'neigh) echo "$3 dev br-lan $(cat "$I29_SYSROOT/neighbour" 2>/dev/null || echo FAILED)" ;; esac',
                            "ping": '[ "$5" = 192.168.1.1 ] && [ -e "$I29_SYSROOT/answers" ]',
                            "logread": 'echo "hostapd: phy1-ap0: AP-STA-CONNECTED 58:d9:d5:00:00:17"; echo "ssid=Home sweet home"',
                            "ethtool": 'if [ "$1" = -a ]; then printf "Pause parameters for $2:\\nAutonegotiate:\\ton\\nRX:\\t\\toff\\nTX:\\t\\toff\\n'
@@ -320,6 +351,29 @@ class NetWatch(unittest.TestCase):
         self.minutes(1)
         self.assertEqual(self.text("tmp/i29-net-watch.stuck"), "")
         self.assertIn("frames leave again", self.text("log"))
+
+    def test_a_gateway_that_never_answers_a_ping(self):
+        self.put("neighbour", "lladdr 58:d9:d5:00:00:01 REACHABLE\n")
+        self.queues(q20=(43, 200))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "", "it tells its address: the i29 is still of use")
+        self.put("neighbour", "lladdr 58:d9:d5:00:00:01 STALE\n")
+        self.minutes(1)
+        self.assertNotEqual(self.text("reboots"), "", "an old address proves nothing")
+
+    def test_without_a_gateway(self):
+        self.put("no_gateway", "")
+        self.queues(q20=(43, 200))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "", "lan0 still works")
+        self.queues(q20=(43, 200), q28=(37, 100))
+        self.minutes(3)
+        self.assertNotEqual(self.text("reboots"), "", "nothing leaves by any cable")
+
+    def test_the_reading_is_for_root_only(self):
+        self.queues(q28=(37, 100))
+        self.minutes(3)
+        self.assertEqual(os.stat(os.path.join(self.d, "etc/i29_net_stall.txt")).st_mode & 0o077, 0)
 
     def test_never_in_a_loop(self):
         self.put("proc/uptime", "3540.00 1.00\n")

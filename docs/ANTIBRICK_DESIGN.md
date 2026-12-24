@@ -16,7 +16,7 @@ U-Boot (factory, never written)
 ```
 
 The guard is a "standalone application", an image type U-Boot supports, so U-Boot stays in memory and the guard uses it to read the flash, write it, download and
-start kernels. It contains no driver; it only reads the reset button and sets the LEDs (green: main, red: rescue, alternating: waiting for the network).
+start kernels. It contains no driver; it only reads the reset button and sets the two LEDs: `green_led`, which is **white** on the i29, for main; `red_led`, which is **blue**, for rescue; both alternating while it waits for the network.
 
 ## Flash layout
 
@@ -117,7 +117,7 @@ Until then the rescue system would have started **deaf**, and the earlier tests 
 | Test | Result |
 |---|---|
 | [`test_guard.py`](../research/kernel-6.12/antibrick/test_guard.py): the guard under the **real U-Boot**, emulated, with 128 MiB of RAM that repeats as on the board | 34 checks pass: damaged kernels, attempts, button, power cut at each flash write, full or garbage state sector, TFTP, real image sizes. Eight deliberate bugs: seven make it fail, the eighth only removes a second safety |
-| [`test_scripts.py`](../research/kernel-6.12/antibrick/test_scripts.py): `i29-state` and `i29-flash` under BusyBox | Guard and Linux read 40 boot histories the same way; wrong images are refused before anything is written, except two that begin with the same bytes: a file of Tenda's and the full 16 MiB image. The guard refuses them at the next start ([audit](AUDIT_RESULT_2026-12.md), A45) |
+| [`test_scripts.py`](../research/kernel-6.12/antibrick/test_scripts.py): `i29-state` and `i29-flash` under BusyBox | Guard and Linux read 40 boot histories the same way; wrong images are refused before anything is written. Since T159 also the two that begin with the same bytes: a file of Tenda's and the complete image of `i29-install`. A rescue system installed before still writes these two, and the guard refuses them at the next start ([audit](AUDIT_RESULT_2026-12.md), A45) |
 | [`test_rescue_vm.py`](../research/kernel-6.12/antibrick/test_rescue_vm.py): the rescue system on a virtual MIPS machine with NOR flash and JFFS2 (Linux 6.12) | Logins of the table above, writing an image, way back to main. Old files at the end of the flash do not come back after a reinstall, and do without the end marker. With every partition read-only, as in the trial from RAM: the tools are asked to write and erase, nothing changes. In the CI |
 | [`test_install.py`](../research/kernel-6.12/antibrick/test_install.py): the code of the installer on a simulated factory flash, the power cut at 76 points outside the guard block, each result started by the real U-Boot | Something starts every time. Inside the guard block: nothing starts from the middle of the erase to the beginning of the write, as expected. Worn blocks and ten kinds of bad image too |
 | [`test_install_vm.py`](../research/kernel-6.12/antibrick/test_install_vm.py): the real `i29-install` program on a virtual MIPS machine with the factory partitions, while programs write to `/overlay`; then killed ten times, twice in each phase | Complete: byte-identical, main starts. Killed: the factory or the rescue system starts, U-Boot and calibration never touched. Run by hand |
@@ -126,7 +126,7 @@ Until then the rescue system would have started **deaf**, and the earlier tests 
 | [`test_way_back.py`](../research/kernel-6.12/antibrick/test_way_back.py): Tenda's kernel and root file system put back by the real U-Boot, through the serial console and through the Tenda listener | From 8 states, the cut inside the guard block included, and with the power cut during the way back itself: Tenda's kernel starts every time |
 | [`test_way_back_vm.py`](../research/kernel-6.12/antibrick/test_way_back_vm.py): Tenda's `mount_root` and `firstboot` on what is left in the last 1 MiB | All the files and the password of the 6.12 system come back. `firstboot -y` removes them, from the normal system and from failsafe. By hand: it needs the factory file |
 
-**Not proven on 2026-12-17:** anything on the board (since 2026-12-20: Ethernet driver, rescue system and SPI driver under the guard proven; the button still not tested). Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the LAN1 socket is what remains), the real SPI
+**Not proven on 2026-12-17:** anything on the board (since 2026-12-20: Ethernet driver, rescue system and SPI driver under the guard proven; the button at power-on still not tested). Above all the 6.12 Ethernet driver (without it the rescue system is deaf, and the network of U-Boot on the LAN1 socket is what remains), the real SPI
 driver under the guard, and the button.
 
 ## Limits
@@ -135,13 +135,13 @@ driver under the guard, and the button.
 - **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **On the chip, seen when user space stops feeding it** (reset after 35 s: 30 s of patience, then the hardware, 2026-12-20); a kernel frozen by itself was only tested against a model of the registers. A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s, and since T155 the SoC watchdog is not fed any more once a panic has begun: a panic that hangs is reset too.
 - **One processor of the four that is stuck** does not stop the others, so the watchdog is still fed. Since T155 the kernel looks for it: 10 s without interrupts, or 20 s in the kernel without letting another task run, is a panic, hence a restart. Linux on MIPS then waited for the stuck processor for ever: [`soc/989`](../research/kernel-6.12/soc/989-mips-smp-stop-never-waits.patch) repairs that. Virtual machine with four processors ([`soc/test_protection_vm.py`](../research/kernel-6.12/soc/test_protection_vm.py)), not on the i29.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
-- **Button:** hold it from power-on until the LED turns red, about 12 s (U-Boot waits 10 s before it starts the guard). **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
+- **Button:** hold it from power-on until the LED turns **blue** (`red_led`), about 12 s (U-Boot waits 10 s before it starts the guard). Not tried on the i29 yet. **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** [procedure](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten). It also removes the guard. Neither U-Boot nor the Tenda
   recovery erases the last MiB, where the factory system finds the old files again: run `i29-flash erase yes` before if the rescue system still answers, or `firstboot -y && reboot` after.
 - **U-Boot's memory:** it believes in 224 MiB and runs at `0x8e000000`, which on this board is the same memory as `0x86000000`. Nothing may be loaded between `0x85a00000` and `0x86100000`.
 
-**Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard; the button press is
-not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md).
+**Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard. The button reads 0 when pressed (2026-12-18, on Tenda's system); held at
+power-on, it is not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md).
 
 ## Left to do
 
@@ -150,9 +150,10 @@ not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-
    [`test_main_image.py`](../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. The CI image carries the AX50's Wi-Fi
    firmware. Give it the i29's own files (vendor files, never published) on the PC, from the owner's factory image, before `make_image.py`:
    `python3 tools/i29_wifi_fw.py image FACTORY.bin …guard-squashfs-sysupgrade.bin main-i29.bin`.
-3. First start on the board from RAM, with the UART, before any of this is written. The rescue system too: the CI builds `rescue-ram.bin` for it, the same kernel and programs with
+3. ~~First start on the board from RAM, with the UART, before any of this is written.~~ Done on 2026-12-20. The rescue system too: the CI builds `rescue-ram.bin` for it, the same kernel and programs with
    every partition read-only ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 6).
-4. ~~The watchdog.~~ Driver written, to be tried from RAM ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 5).
+4. ~~The watchdog.~~ Done: it restarted the i29 after 35.0 s on 2026-12-20 ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 5).
+5. The button held at power-on, on the i29.
 
 ### The main image (`tenda_i29-guard`)
 
@@ -169,7 +170,7 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
   which marks it; or any image when the i29 has the nine files of `/lib/firmware` and keeps its settings: the upgrade then keeps these
   files too (T140, 1.5 MB in `/overlay`), unless the image has its own. Backups never hold them. With `-f`, the archive must have them.
   An image completed before 2026-12-23 has no mark. Without Wi-Fi on purpose:
-  `sysupgrade -F`, over SSH only. `i29-flash` of the rescue system does not make this check.
+  `sysupgrade -F`, over SSH only. `i29-flash` of the rescue system writes such an image all the same, and says so (T159, new installations only).
 - **i29-confirm:** two minutes after a boot, with `/overlay` writable and SSH running, tells the guard that this system works.
 - **No PPPoE (T34):** no `ppp`. An access point behind the home router does not dial, and the space is left to `/overlay`, for `/pro/`
   and its add-ons. `dnsmasq` and `odhcpd` stay (maintainer, 2026-12-17): small, and needed for a router mode; their DHCP is off in

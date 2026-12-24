@@ -1,5 +1,7 @@
 # Live read-only tests on the i29, 2026-12-16 (second series)
 
+> **History (2026-12-24):** measured on Tenda's 4.9 system, before Linux 6.12 was installed. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 Run over SSH on the maintainer's router (stock kernel 4.9.206, Pro stack installed) at 11:22–11:30 CET, with a second memory pass at
 13:13. They follow the first series of the day ([`READONLY_TESTS_2026-12-16.md`](READONLY_TESTS_2026-12-16.md)).
 Nothing was written to flash or to `/overlay`: no `uci commit`, no service restart, no Wi-Fi reload, no reboot.

@@ -24,11 +24,16 @@ if [ "$*" = "erase yes" ]; then
 fi
 { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = nosettings ]; }; } && [ -f "$1" ] || die "usage: i29-flash <image> <sha256> [nosettings]"
 [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$(echo "$2" | tr 'A-F' 'a-f')" ] || die "wrong SHA-256: copy the file again"
-[ "$(hexdump -n 4 -e '1/1 "%02x"' "$1")" = 27051956 ] || die "this is not a main system image (a Tenda .bin is not one either)"
+[ "$(hexdump -n 4 -e '1/1 "%02x"' "$1")" = 27051956 ] || die "this is not a main system image"
+# Tenda's own mark for the i29. The guard would refuse it at the next start, but the main system would be gone
+[ "$(hexdump -v -s 32 -n 8 -e '8/1 "%02x"' "$1")" != 0200000001064010 ] || die "this is a Tenda firmware, not a main system image: it goes in by the Tenda recovery only"
+[ "$(dd if="$1" bs=1 skip=32 count=14 2>/dev/null)" != "i29 boot guard" ] || die "this is the complete image of the first installation (i29-install), not a main system image"
 size=$((0x$(echo "$line" | awk '{print $2}')))
 len=$(wc -c < "$1")
 [ "$len" -gt 1048576 ] && [ "$len" -le "$size" ] || die "size $len does not fit (1 MiB to $size)"
 grep -q hsqs "$1" || die "no root file system in this image"
+grep -q i29_wifi_firmware "$1" ||
+	echo "Note: no Wi-Fi firmware in this image. The i29 will answer by cable only. See tools/i29_wifi_fw.py, on a computer."
 echo "Writing $len bytes, about 2 minutes. If the power goes, the rescue system starts again."
 ${I29_FLASHCP:-flashcp} -v "$1" "$DEVDIR/$dev" || die "write failed: run the same command again"
 i29-state ok || exit 1

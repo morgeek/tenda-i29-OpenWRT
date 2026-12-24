@@ -112,6 +112,8 @@ def test_flash():
 
     rc, out, p = run(good)
     check(rc == 0 and p[:len(good)] == good and get()[48:64] == b"O" * 16, "a good image is written, and the failed attempts are forgotten")
+    marked = run(good + b'{"i29_wifi_firmware": "V1.0.0.8"}')
+    check("no Wi-Fi firmware" in out and marked[0] == 0 and "no Wi-Fi firmware" not in marked[1], "an image without the i29's Wi-Fi firmware: written, and said")
     rc, out = sh(os.path.join(HERE, "rescue", "i29-flash"), "erase", "yes", I29_PROC_MTD=mtd, I29_DEV=tmp, I29_ERASE="erase")
     check(rc == 0 and open(part, "rb").read() == blank, "erase yes: the whole main partition is blank")
     rc, out = sh(os.path.join(HERE, "rescue", "i29-flash"), "erase", I29_PROC_MTD=mtd, I29_DEV=tmp, I29_ERASE="erase")
@@ -122,6 +124,13 @@ def test_flash():
                             ("larger than the partition", good + bytes(0xbf0000), None)):
         rc, out, p = run(data, sha)
         check(rc == 1 and p == blank, "%s: refused, nothing written" % name)
+    # A whole Tenda firmware has the right first bytes, a root file system and a size that fits
+    tenda = struct.pack(">I", 0x27051956) + bytes(28) + bytes.fromhex("0200000001064010") + bytes(24) + random.randbytes(2000000) + b"hsqs" + random.randbytes(500000)
+    rc, out, p = run(tenda)
+    check(rc == 1 and p == blank and "Tenda firmware" in out, "a whole Tenda firmware: refused, and named")
+    # So does the complete image: guard, rescue system, then the main system (install/make_image.py)
+    rc, out, p = run(g.GUARD.ljust(0x310000, b"\xff") + good)
+    check(rc == 1 and p == blank and "complete image" in out, "the complete image of i29-install: refused, and named")
     print("=== and on any flash without the boot guard")
     with open(part, "wb") as fh:
         fh.write(blank[:-4] + b"last")

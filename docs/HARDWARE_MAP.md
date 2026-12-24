@@ -7,7 +7,7 @@ the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC fi
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
 rebadge — photos in [`../i29-pcb-photos/`](../i29-pcb-photos)) and Tenda's datasheet. RAM and
 kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_MAP.md`).
-This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-29.
+This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-38.
 
 ## Block diagram
 

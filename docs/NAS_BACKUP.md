@@ -73,7 +73,7 @@ ssh-keyscan -t ed25519 192.168.1.7 > known_hosts
 ssh-keygen -lf known_hosts                    # note the SHA256:... fingerprint
 ```
 
-**On an image without T126, such as `6cdeea5`, only RSA keys work** (found on a virtual machine, 2026-12-23): put `-t rsa -b 3072` in `ssh-keygen`, `-t rsa` in
+**On an image older than the 13th, such as `6cdeea5`, only RSA keys work** (found on a virtual machine, 2026-12-23; corrected by `04a930c`): put `-t rsa -b 3072` in `ssh-keygen`, `-t rsa` in
 `ssh-keyscan`, and `dropbear_rsa_host_key` below. Later images know Ed25519, ECDSA and RSA.
 
 Check that fingerprint against the router's own. In your usual SSH session on the i29:
@@ -157,7 +157,7 @@ Copies made before lack the QoS, uplink watch and client balancing settings, the
 | Claim | Where |
 |---|---|
 | The restricted key fetches the archive, a shell command is ignored, a terminal and port forwarding are refused | dropbear **2022.83** (Ubuntu) in a container, real OpenSSH client, 2026-12-19 |
-| dropbear 2026.95 of the Pro stack knows `command=`, `restrict`, `no-pty`, `no-port-forwarding` | read: strings of `packages/dropbear_2026.95-1_mips_mips32.ipk` |
+| dropbear 2026.95 of the Pro stack (Tenda's 4.9 system) knows `command=`, `restrict`, `no-pty`, `no-port-forwarding` | read: strings of its package, on the branch `legacy` |
 | On OpenWrt 25.12 (dropbear 2025.89, BusyBox `tar`): refused before **Turn On** and after **Turn Off**, another command ignored, no terminal, no forwarding either way, the administrator's key untouched, a changed host key refused | `tests/integration/nas_backup_it.sh`, container, 2026-12-22 |
 | Connection cut in the middle, damaged archive, full disk, run killed, two runs at once: no damaged copy kept, the next run works; 30 copies kept | same test |
 | Restore: the decrypted archive goes through `restoreBackup` on a fresh `/etc`, every saved file comes back identical (SHA-256) and the NAS can fetch again | same test; the 60 s confirmation and the restart of the services are not part of it |

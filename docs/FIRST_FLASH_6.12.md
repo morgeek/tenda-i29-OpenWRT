@@ -5,8 +5,8 @@ State: 2026-12-20 (**10/13 validated**: conditions 1, 2, 3, 4, 5, 7, 8, 9, 10, a
 > **Installed on 2026-12-20** with `i29-install` behind the boot guard, image from CI run `50650866680`
 > ([HW_FINDINGS §20](HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)), when 9 of the
 > 13 conditions below held: 8 was confirmed afterwards, on the installed system; 6, 12 and 13 are still open. No written
-> decision to waive the rule of section 1 was found (audit of 2026-12-21). Two CI images were installed since with `sysupgrade` through the guard,
-> on 2026-12-22 ([`STABILITY_STATUS.md`](STABILITY_STATUS.md)). This page now applies to another i29 still on
+> decision to waive the rule of section 1 was found (audit of 2026-12-21). Five CI images were installed since with `sysupgrade` through the guard,
+> the last one on 2026-12-23 ([`STABILITY_STATUS.md`](STABILITY_STATUS.md)). This page now applies to another i29 still on
 > Tenda's layout; on this one, a new system goes in by the guard's paths (`sysupgrade` of a `tenda_i29-guard` image, or
 > `i29-flash` from the rescue system).
 
@@ -30,7 +30,7 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | 10 | The watchdog restarted a frozen system by itself | Part 5 | 2026-12-20: `i29-ram.bin` with `grx500_wdt.enable=1` stayed up > 100 s healthy; `ubus call system watchdog '{"stop":true}'` triggered hardware SoC reset (`ROM VER: 2.1.0`) after **35.0 s** (`GRX500 #` caught) |
 | 11 | The reset button reads "pressed" when it is pressed | [Bench, part D](history/BENCH_TESTS_2026-12-19.md) | 2026-12-18, [results](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses) |
 | 12 | The processor stays under 100 °C after an hour of 6.12 | `i29-report` | Not recorded on one CI image. 2026-12-21, installed system with Wi-Fi modules copied by hand: 83.2 °C at most in 7 h 50, both bands loaded ([HWF §22](HW_FINDINGS_2026-12-20.md#22-overnight-soak-directconnect-broadcastmulticast-blackout--reboot-hang-root-cause-2026-12-21)) |
-| 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | Half: since 2026-12-22 the installed image is the unchanged one of a CI run (`50958124060`, `c234dd0`, then `51032519422`, `d3a1ee2`), not tried from RAM first |
+| 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | Half: since 2026-12-22 the installed image is the unchanged one of a CI run (`50958124060`, `c234dd0`; `51032519422`, `d3a1ee2`; then `6cdeea5`; now `51276546518`, `5c81b79`), not tried from RAM first |
 
 If 5 fails, or if U-Boot's network loses files: stop, and keep Tenda's system. Conditions 6 to 10 must hold on the **same** commit as the installation.
 
@@ -113,4 +113,4 @@ Leave the serial console connected for a day.
 ## 7. Back to Tenda
 
 [Part 7 of the RAM procedure](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten): `run update_kernel`, `run update_rootfs`, `reset`, then `firstboot -y && reboot` in Tenda's system. Rehearsed from every state, installation cut at the guard
-block included. Then the Pro stack and the backup, as in [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md). The files in `way-back/` are those of the unlocked image.
+block included. Then the 4.9 Pro stack (branch `legacy`, no longer developed) and the backup, as in [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md). The files in `way-back/` are those of the unlocked image.

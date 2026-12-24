@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, dev]
-    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'luci-app-i29-pro/**']
+    paths: ['.github/workflows/research-kernel-xrx500.yml', 'research/kernel-6.12/**', '!research/kernel-6.12/wave600-gen6b/mock/**', '!research/kernel-6.12/**/*.md', 'tools/emu_uboot*.py', 'tools/uboot_dump.py', 'tools/emu_kernel_start.py', 'tools/i29_wifi_fw.py', 'tools/wav600_cal_check/**', 'tests/test_wav600_cal_check.py', 'tests/vm/i29_*.py', 'src/i29prod/**', 'src/i29-mqttd/**', 'tools/i29-health-guard.sh', 'tools/minify_pro.py', 'luci-app-i29-pro/**']
   pull_request:
     branches: [main, dev]
     # Note: luci-app-i29-pro/** stays on push: [dev] only so UI/CSS/CGI PRs
@@ -48,11 +48,11 @@ env:
   PORT_SHA: 04bbf1038a664ab9acd251e7a5b6d8b8ed9568f2   # archer-ax50v1eu, 2026-12-13
   I29_KERNEL_PART: 2097152                              # mtd5 "kernel", 2 MiB
 
-# A newer push to the same branch makes a run still in progress obsolete: it is cancelled. Runs on different branches
-# do not touch each other.
+# A newer push to a pull request makes its run still in progress obsolete: it is cancelled. On main and dev every run ends,
+# except one that has not started yet.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   kernel:
@@ -326,8 +326,11 @@ jobs:
             echo "::warning title=i29 main image, guard layout::not built"
           fi
           mkdir -p "$RUNNER_TEMP/images"
-          cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/" 2>/dev/null || true
-          (cd "$RUNNER_TEMP/images" && sha256sum * > SHA256SUMS 2>/dev/null || true)
+          for f in tenda_i29-squashfs-sysupgrade.bin tenda_i29-guard-squashfs-sysupgrade.bin; do
+            ls "$OUT"/*"$f" >/dev/null 2>&1 || { echo "::error::no image *$f"; exit 1; }
+          done
+          cp "$OUT"/*tenda_i29* "$RUNNER_TEMP/images/"
+          (cd "$RUNNER_TEMP/images" && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
 
       - name: Gate - the kernel fits 2 MiB and the real i29 U-Boot loads it from flash
         run: |
@@ -469,14 +472,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The image on the i29: the one of the newest tag trial-N-date. Its artifact lives 30 days: after that, a warning and no test.
+          # The image on the i29: the one of the newest tag trial-N-date. Its artifact lives 30 days: after that, this gate fails.
           R="repos/$GITHUB_REPOSITORY"
           TAG=$(gh api --paginate "$R/git/matching-refs/tags/trial-" --jq '.[].ref' | sed 's|^refs/tags/||' | sort -t- -k2,2n | tail -n 1)
           SHA=$(gh api "$R/commits/$TAG" --jq .sha)
           RUN=$(gh api "$R/actions/runs?head_sha=$SHA&status=success&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/research-kernel-xrx500.yml")][0].id // empty')
           if [ -z "$RUN" ] || ! gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n xrx500-6.12-i29-trim-research -D "$RUNNER_TEMP/trial"; then
-            echo "::warning title=i29 upgrade and return::no image left for $TAG ($SHA): not tested"
-            exit 0
+            echo "::error title=i29 upgrade and return::no image left for $TAG ($SHA): not tested. Run this workflow again on the tag"
+            exit 1
           fi
           OLD=$(find "$RUNNER_TEMP/trial" -name '*tenda_i29-guard-squashfs-sysupgrade.bin' | head -n 1)
           [ -n "$OLD" ] || { echo "::error::no main image in the artifact of $TAG"; exit 1; }
@@ -552,8 +555,16 @@ jobs:
             awk '{printf "| `%s` | %.1f |\n", $2, $1 / 1024}' "$RUNNER_TEMP/pkgsizes"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload kernel configs and package list (research artifact)
-        if: always()
+      - name: Upload what was seen, without the images (a gate has failed)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xrx500-6.12-i29-trim-FAILED
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload the images, kernel configs and package list (every gate has passed)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xrx500-6.12-i29-trim-research
@@ -562,5 +573,5 @@ jobs:
             ${{ runner.temp }}/images/
             port/bin/targets/lantiq/xrx500/*.manifest
             port/bin/targets/lantiq/xrx500/sha256sums
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 30

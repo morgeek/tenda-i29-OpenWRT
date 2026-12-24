@@ -13,12 +13,12 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 ---
 
-## Urgent, 2026-12-22: never install trial images 8, 9 and 10 (#86, #87, #88)
+## Never install trial images 8, 9 and 10 (#86, #87, #88)
 
 - **8 and 9** hold patch `0015`, **withdrawn**: with one SSID per band, the first Wi-Fi client would stop the firmware (2302/0/71).
 - **10** holds `0019` without `0020`: the firmware would stop each time a band goes down completely, 1138/2/9 (`docs/WIFI_VAP_RULES_REVIEW_0019.md`).
-- **Image 11 (#93, `d3a1ee2`) is on the i29 since 2026-12-22, 13:30:** `0019` **with** `0020`, one fix for the asserts 244/2/34, 2302/0/71 and 137/5/33.
-- **Result so far:** no assert in 2 h 56 with the interferer detection on (without them: at 315 s, then every 208 s), nor in seven Wi-Fi restarts ([hardware log §30](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)). **Left:** a night, detection on.
+- `0019` **with** `0020`, one fix for the asserts 244/2/34, 2302/0/71 and 137/5/33, is on the i29 since 2026-12-22, 13:30 (images 11, 12 and 13).
+- **Result:** no assert in 12 h 44 with the interferer detection on (without them: at 315 s, then every 208 s), nor in any Wi-Fi restart ([hardware log §30, §33.1](HW_FINDINGS_2026-12-20.md#30-image-d3a1ee2-pr-93-no-208-s-crash-with-the-detection-on-clean-reloads-right-mqtt-identity-2026-12-22-1332-to-1430-local)).
 
 ## Start here (lead, 2026-12-21)
 
@@ -26,16 +26,15 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 **Current state:** the bench i29 runs Linux `6.12.112` behind the boot guard. Its installed build and manual changes, the release-gate results, and open defects are recorded in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). The ordered next steps are in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md); maintainer milestones are in [`ROADMAP.md`](ROADMAP.md).
 
-The Open tasks table lists only unfinished agent-sized work. Tasks that require the physical router are marked; external agents do not assume hardware access. The Closed table below keeps short outcome notes; completed task briefs and older queue rows are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
+The open tasks left this page on 2026-12-24 (section 3 says where each one is now). The Closed table below keeps short outcome notes; completed task briefs and older queue rows are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
 
 Historical handoffs are indexed in [`history/README.md`](history/README.md). Work that needs no router: [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md).
 
-### Branches that wait for a review or for the router (2026-12-22)
+### Branches merged in `dev` on 2026-12-23 (state of 2026-12-22)
 
-These branches are merged in `dev` since 2026-12-23, and deleted. Read their work there before you start something similar. Nothing in this table has run on the i29, except where it says so.
+These branches are merged in `dev` since 2026-12-23, and deleted. Read their work there before you start something similar. **The table is kept as it was written, before image 13.** Since then on the i29 (hardware log §33 to §38):
+`short_path` was measured level by level, only level 3 pays, and **the network stopped with it (D14): do not switch it on**; `rx_spread` brings nothing; nothing is lost in the output queues, towards the cables or the Wi-Fi. `right_fdb` and `right_auto` were not tried.
 **The list of all open work, with priorities, is [`PATH_TO_THE_GOAL.md` §2](PATH_TO_THE_GOAL.md#2-everything-that-is-left).**
-T71, T83, T95, T96, T98 to T101, T103 and T105 have no pull request yet (no GitHub login on the machine that wrote them): the branches are complete all the same, but the CI has never run on them.
-**T71 and T95 to T101 follow one another: `agent/T101-follow-the-bridge` holds them all.** Take that one for a test image, at `ac20a1f` or later: its last commit fixes `0009`.
 
 | Branch | What it holds | Proof | What the router must tell |
 |---|---|---|---|
@@ -57,14 +56,14 @@ T71, T83, T95, T96, T98 to T101, T103 and T105 have no pull request yet (no GitH
 **Found while reading, useful to others:**
 
 - **The output queues of the switch are short.** Every frame sent by the processor may wait in a queue of 32 buffers, and both Wi-Fi bands share one queue. Above that the frame is lost, and no Linux counter
-  shows it. **Measured on the i29: no loss towards LAN1** at 263-309 Mb/s ([§30.1](HW_FINDINGS_2026-12-20.md#301-frames-lost-in-the-output-queues-towards-lan1-none-seen)), so this does not limit the cables. Towards the Wi-Fi nobody has read it: `HARDWARE_MAX_6.12.md`, "Output queues", on the T101 branch.
+  shows it. **Measured on the i29: no loss towards LAN1** at 263-309 Mb/s ([§30.1](HW_FINDINGS_2026-12-20.md#301-frames-lost-in-the-output-queues-towards-lan1-none-seen)), so this does not limit the cables. Towards a phone on 5 GHz neither (§36, §37). With many clients nobody has read it: [`HARDWARE_MAX_6.12.md`](HARDWARE_MAX_6.12.md), "Output queues".
 - **`flow_offloading_hw` will not speed up this router**, even with its bug fixed: the PAE takes routed traffic only.
 - **A simulator only knows the rules someone put in it.** `0015`, then `0019`, passed both simulators and would have stopped the real firmware. For each new request, read first in which state the firmware accepts it
   ([table](WIFI_VAP_RULES_REVIEW_0019.md#the-firmwares-rules)), then teach the simulator.
 - **One frame costs the processor 33 µs at 360 Mb/s** (calculated). In simulation the two copies are 41 % of it, and GRO with its checksum pass 15 %, for nothing on an access point.
-  Turning GRO off needs no new image, but cuts the cables for some seconds: `HARDWARE_MAX_6.12.md`, "GRO off", on the T101 branch. T99 removes the two copies.
+  Turning GRO off needs no new image, but cuts the cables for some seconds: [`HARDWARE_MAX_6.12.md`](HARDWARE_MAX_6.12.md), "GRO off".
 
-**Order proposed for the router**, one change at a time: (1) the night on the installed image, for the asserts. **Nothing that restarts, reloads or cuts the network before 2026-12-23, about 08:15 (Paris).** The output queue of the Wi-Fi can be read meanwhile, during a large download on a phone; (2) GRO off, on the installed image; (3) on an image of the T101 branch, `net_bench.sh`, `short_path` level by level, then `rx_spread`; (4) the `right_fdb` test between the two sockets; (5) `right_auto`, only if (4) succeeds.
+**Order for the router**, one change at a time: (1) the network stop, [what to read](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order); (2) GRO off; (3) the `right_fdb` test between the two sockets; (4) `right_auto`, only if (3) succeeds. `short_path` stays at 0 until (1) is explained.
 
 ## 1. Rules of Engagement (mandatory)
 
@@ -114,8 +113,9 @@ Run what applies to the files you touched and paste the result lines in the PR:
 | MIPS cross-build | Triggered by CI on push (`Build i29prod`, `Build ACME Client`, `Build the web stack`): must stay green, `e_flags=0x70001005`, unchanged `DT_NEEDED`. |
 | Shell scripts | `sh -n <file>` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 <file>` |
 | Web UI | `node --check luci-app-i29-pro/www/pro/app.js` + the `e2e-demo` CI job (Playwright, `tests/e2e_demo.mjs`, `tests/sw_cache.mjs`) |
-| Firmware tooling | `python3 tests/test_firmware_build.py` (needs `squashfs-tools`, `openssl`) |
-| Anything deployed on the router (scripts, packages, rpcd, i29prod) | `python3 tests/vm/router_vm_test.py --i29prod <mips i29prod>` — OpenWrt 19.07.1 malta-be under QEMU (CI job `router-vm`) |
+| Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`; first `python3 tools/uboot_dump.py` |
+| Network path and Wi-Fi driver | `research/kernel-6.12/datapath/test/run.sh`, `offload/test/run.sh`, `wave600-gen6b/mock/run.sh`, in the container of `wave600-gen6b/mock/Dockerfile` |
+| A whole image: upgrade, way back, settings | `tests/vm/i29_vm.py`, `tests/vm/i29_upgrade_paths.py`: the image of the CI on a virtual machine |
 
 > **Sanitizer hang (GCC ≤ 12):** on kernels with `vm.mmap_rnd_bits=32` (WSL2 / Docker Desktop 6.x, recent distros), the ASan runtime of GCC 12 (Debian bookworm) intermittently spins forever at startup at 100 % CPU — not a test failure. Run the C tests with GCC ≥ 13 (`ubuntu:24.04`, `gcc:14`, the CI runner) or disable ASLR for the run: `setarch "$(uname -m)" -R /tmp/t`. Always wrap them in `timeout 120`.
 
@@ -125,19 +125,20 @@ Also: new behaviour comes with a test (unit or integration), and the PR states c
 
 ## 3. Open tasks
 
-Legend — **Size:** S (< 1 h), M (half day), L (day+). 🔌 = needs the physical router. Status is maintained by the lead agent. State: 2026-12-22. Only unfinished tasks appear here; completed rows are in the archive linked above.
+**The open tasks are no longer listed here.** Your order is [`AGENT_NEXT.md`](AGENT_NEXT.md), and the only list of open work is [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#2-everything-that-is-left) §2 (maintainer, 2026-12-22).
+Where the tasks of the table that stood here are now:
 
-| ID | Title | Area | Size | Status |
-|---|---|---|---|---|
-| T55 | Broadcast and multicast to Wi-Fi clients in `dc_mode0` (ARP, mDNS, printing) | 6.12 driver | M | **works on the router** since 2026-12-22 (patch `0012`: ARP on both bands, mDNS). Left 🔌: SSDP, a printed page, DHCP renewal ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) D1) |
-| T56 | Behaviour tests for the 16 `/pro/` methods added on 2026-12-19/20 (`factoryReset`, `setDhcpPool`, `setSnmpConfig`, `setQosConfig`, …) in `tests/test_rpcd.lua` | tests | M | **open**; `checkFirmwareImage`, `applyFirmwareUpgrade` and `managePortForward` delete are covered (2026-12-21) |
-| T57 | Verify multiple SSIDs and the client limit per radio on the i29 | device | L | **open**: multi-SSID and the 32-versus-127 station limit need hardware validation ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)). Hardware acceleration is T71, see the branches above ([`STABILITY_STATUS.md`](STABILITY_STATUS.md) F5) 🔌 |
-| T58 | New screenshots of `/pro/` with the pages of 2026-12-19/20 (demo mode, synthetic data) | docs | S | **open** |
-| T59 | Diagnose and fix recurring Wi-Fi firmware assert `APP_FATAL core=0 line=244` | 6.12 driver | L | **on the router, a night left** 🔌: `0019` (`agent/T80-interferer-master-vap`) **with** `0020` (`agent/T90-hidden-vap-order`), image `d3a1ee2`: no assert in 2 h 56; `0015` withdrawn |
-| T60 | Fix and verify safe country/channel/width/DFS/CSA handling on Wave600 | 6.12 driver | L | **open**; country changes while AP is active can assert the firmware; reproduce in mock/VM before hardware work ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
-| T61 | Reconcile and validate Wi-Fi controls in `/pro/` on 6.12 (WMM, radio tuning, QoS, RADIUS, bridge-mode scope) | `/pro/` | L | **open**; code side done by T69; separate controls present in code from real-radio behavior ([`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
-| T62 | Validate 802.11k/v steering on the real FullMAC driver; assess 802.11r separately | Wi-Fi features | L | **open**; current steering proof is a VM with simulated radios ([`STEERING_6.12.md`](STEERING_6.12.md), [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md)) 🔌 |
-| T69 | Every `/pro/` control acts on 6.12 or is not offered: audit, fixes, router test | `/pro/` | L | **code done, simulated and demo tests green** (2026-12-21); reads compared on the i29, 0 failures (2026-12-22); settings that cut nothing tried, one defect found, fixed and retried there (CPU profile read-back), power, channel and width too; tuning card cut the Wi-Fi (fixed, retried there), name, passphrases, guests, schedule, steering, VLANs and guard act there too (0 failures); automatic channel and impossible widths found in the sources, refused in code; all texts and displayed values compared with the real answers of the i29 and corrected (values read again on the i29 with PR 96, 0 failures); left: a device joining with a new passphrase and as a guest, the button, a restart 🔌 ([`PRO_UI_AUDIT_6.12.md`](PRO_UI_AUDIT_6.12.md)) |
+| Task | Now |
+|---|---|
+| T55, broadcast and multicast to Wi-Fi clients | Works on the i29 since 2026-12-22. The rest is W9 |
+| T56, behaviour tests of 16 `/pro/` methods | U2 |
+| T57, several networks and more than 32 clients | W5 and W8 |
+| T58, screenshots of the demo | U3 |
+| T59, firmware assert `244/2/34` | Not seen again since `0019` with `0020`: 12 h 44, then 13 h 49. The long runs are N1b and G3 |
+| T60, country and channels | W7, by T148 |
+| T61, Wi-Fi controls of `/pro/` | W11 |
+| T62, roaming between access points | F1 |
+| T69, `/pro/` on 6.12 | Merged. What nobody has tried yet is U1 |
 
 Programme items (releases, turnkey image, router mode, kernel) are **lead-owned** milestones in [`ROADMAP.md`](ROADMAP.md); do not start them without a lead-approved design in a PR.
 

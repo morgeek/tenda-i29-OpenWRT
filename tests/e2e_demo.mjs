@@ -383,6 +383,11 @@ async function main() {
     await page.click('#ssub-tab-backup');
     await page.waitForSelector('#ssub-panel-backup:not([hidden])');
     assert(await page.isVisible('#diag-anon-btn') && await page.isVisible('#restore-btn'), 'Security buttons missing');
+    // The web server takes 64 KiB per request: a larger backup is refused by the page, which says the limit
+    await page.setInputFiles('#restore-file', { name: 'backup.tar.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(48001) });
+    await page.click('#restore-btn');
+    await page.locator('#toast-region', { hasText: /48 K[Bo]/ }).waitFor({ state: 'visible', timeout: 5000 });
+    await page.setInputFiles('#restore-file', []);
 
     await page.click('#ssub-tab-audit');
     await page.waitForSelector('#ssub-panel-audit:not([hidden])');

@@ -45,6 +45,7 @@ is "$(sha256sum $CRT $KEY)" "$A" "a certificate that works stays"
 mv /www/index.html /tmp/; check; mv /tmp/index.html /www/
 is "$(sha256sum $CRT $KEY)" "$A" "so it does when the page itself is missing"
 
+# shellcheck disable=SC2046
 kill -STOP $(pidof uhttpd); check
 is "$(sha256sum $CRT $KEY)" "$A" "so it does when the web server does not answer in time"
 ls $CRT.bad $KEY.bad >/dev/null 2>&1 && ko "good files were set aside" || ok "nothing was set aside"

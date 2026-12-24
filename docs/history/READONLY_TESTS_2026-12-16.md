@@ -1,5 +1,7 @@
 # Read-only tests on the i29 — 2026-12-16
 
+> **History (2026-12-24):** measured on Tenda's 4.9 system, before Linux 6.12 was installed. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 Six tests asked by the maintainer after the [RAM trial](RAM_TRIAL_2026-12-16.md), run from the Mac over Wi-Fi between 09:44 and 10:46 CET.
 Nothing was written to flash, no service or Wi-Fi was restarted, no reboot, no kernel module, no `/dev/mem`. Only a few temporary
 files in the router's `/tmp`, removed at once. Raw outputs and flash dumps stay on the maintainer's Mac: they hold MAC addresses,
@@ -113,7 +115,7 @@ Names, sizes and SHA-256 only; no file copied. The boot is no longer in the kern
 | `mtd8` res | 1,048,576 | `55f218600a5e97ce375dc4cec95efdbeedca144561c8620b870a17906ab53ec5` | yes | differs (overlay) |
 
 - **Every partition is identical across the two reads**, the live overlay included.
-- `mtd0`, `mtd6`, `mtd7`, `mtd8` differ from [`FULL_DUMP_ANALYSIS.md`](../FULL_DUMP_ANALYSIS.md) (dump of 2026-12-12): they all contain the
+- `mtd0`, `mtd6`, `mtd7`, `mtd8` differ from [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) (dump of 2026-12-12): they all contain the
   overlay, which changed since. The 2026-12-12 dump is not on the Mac, so their read-only part was not compared with it.
 - Reference: the factory SquashFS alone (8,965,272 bytes at `0x300000`) is `f447c74c4c5fc1a5aea27e7a1e562ee6671c06632e77dcb26ca102391965e862`.
 - These are the paired reads T22 lacked, taken from inside Linux. They do not replace a read with the SPI clip.
