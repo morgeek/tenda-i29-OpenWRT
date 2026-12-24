@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 14:50 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 16:55 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -34,8 +34,9 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| **0** | `agent/T165-assert-170` | **New crash of the Wi-Fi firmware on image 14** (D15, [§42](HW_FINDINGS_2026-12-20.md)): `core=0 line=170 file=18 group=4`, in the second when a device that had just left 5 GHz, after 13 s there, was removed from it. Seen once in 6 h 44; back in 4 s. It is not D2. Read in the firmware 6.1.1.72 what this assert checks, then the order in which the driver removes a station from one radio while the same address is added on the other. The change of band is a coincidence in time, not a proof | The condition of the assert is named, and the simulated chip refuses what breaks it; then a correction, or the reading on the i29 that is missing |
-| 1 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7): the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). Number the patches from `0032`: `0016` would apply before `0018` to `0031`, which change the same functions. A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
+| 0 | `agent/T165-assert-170`, `agent/T148-country-channel`, `agent/T154-local-download` | **Delivered**, together in pull request 120, in its tests. Do not push these branches again: a correction goes on a new branch | Merged by the lead, then the trials E66 and E67 |
+| **1** | `agent/T152-forwarding-cost` | The CPU that forwards, S-b below | See S-b |
+| 2 | `agent/T166-same-announcement` | **What our driver announces and Tenda's does not** (W15 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), once pull request 120 is merged): first the reception of STBC, then All Ack, BSR and BQR, the short guard interval with 1x LTF, the extended range of 106 tones. Read what the firmware 6.1.1.72 does with each before you take it away. W14 (scan, transmit power) touches the same files | Each one kept or taken away, with its reason, and a trial with a phone far from the i29 |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
@@ -46,7 +47,7 @@ Measurements: [hardware log §34](HW_FINDINGS_2026-12-20.md#34-the-switches-of-t
 | S-a | none | `short_path` 3 on by default (S4) | T151 is merged | **Waits for the i29:** step 6 of the network stop page |
 | S-b | `agent/T152-forwarding-cost` | **The CPU that forwards is full** (98 %) at level 3: the next limit of the cables | One connection from LAN0: 57, 3, 98, 6 % | Where its time goes, function by function, then a change measured in the simulator, off by default |
 | S-c | `agent/T153-wifi-path` | Fast Wi-Fi upload with `short_path` 3: what `refused` and `rx_dropped` cost | **Delivered.** `refused` loses nothing; `rx_dropped` is the CPU that forwards, too slow at level 3 only | The trial of a longer queue waits for D14. The real cure is S-b |
-| S-d | `agent/T154-local-download` | **Slow download from the cable to 5 GHz:** 154 Mb/s with level 3, 122 without, against 326 from the Internet to the same phone | CPU0 at 15 %, nothing missing in the queues: the CPU is not the limit (§37) | The causes in order, from the code and [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md), each with the reading on the i29 that proves or excludes it |
+| S-d | `agent/T154-local-download` | **Slow download from the cable to 5 GHz:** 154 Mb/s with level 3, 122 without, against 326 from the Internet to the same phone | **Delivered** (pull request 120): five causes in order. First suspect, not proven: about 1 frame in 200 lost after the output queue | **Waits for the i29:** trial E4 of [`I29_TRIALS.md`](I29_TRIALS.md) |
 
 The slow 2.4 GHz download (D13, W3) stays open: its next step is a reading on the i29, with the statistics of `0029`, once an image has them.
 
