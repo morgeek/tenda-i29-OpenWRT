@@ -56,7 +56,8 @@ switches: level 0 makes the stop rarer at most. No cause says that it cannot hap
 
 **What §39 says besides:**
 
-- **The frames that still passed were all for everybody** (broadcast or multicast), none for the i29 alone: its answers no longer left, so nobody could learn its address any more. No loss counter moved, but the port that `lan0` sends through (15) is not among those that image 13 shows.
+- **The frames that still passed were all for everybody** (35 broadcast, the others multicast), none for the i29 alone: its answers no longer left, so nobody could learn its address any more. Nothing came in by the DMA (port 9).
+- **No loss counter tells whether the memory was full.** All are 0, as on an i29 that works, and the port that `lan0` sends through (15) is not among those that image 13 shows.
 - **No phone came back between 00:00:46 and 00:20, and none is seen trying.** Such a request does not go through the switches: the Wi-Fi chip hands it to the CPU by a way of its own. So either the phones did not try, or the chip no longer
   delivered anything, because its data could no longer leave. The second is deduced, not measured. It would be a consequence of the stop, not its cause.
 
