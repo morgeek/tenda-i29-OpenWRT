@@ -1,6 +1,6 @@
 # The way to the goal
 
-State: 2026-12-23. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
+State: 2026-12-24. The goal: one flashable image that replaces the whole system of the i29 with Linux 6.12 and keeps
 everything the 4.9 stack does, several Wi-Fi networks and hardware acceleration included, accepted by the release gate of
 [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) (Linux 4.9 is legacy since 2026-12-21). This page is
 **the plan and the only list of open work**: what is left, following that roadmap's priorities (Wi-Fi, Ethernet, recovery, tests, release).
@@ -11,7 +11,9 @@ Results, criterion by criterion: [`STABILITY_STATUS.md`](STABILITY_STATUS.md). T
 2026-12-20, with Wi-Fi 6 on both bands, the serial console on `J1`, and a rescue system that has already repaired it once.
 Since 2026-12-22 it runs an unchanged CI image (now `5c81b79`, PR 105, trial 13), in which broadcast and multicast reach Wi-Fi clients, `reboot` works after a
 firmware recovery, and the network load is spread over the cores. The main defect, the Wi-Fi firmware assert (D2), has not come back since
-its fix is installed: 12 h 44 without one, with the interferer detection on (2026-12-23). The Wi-Fi parity scope and acceptance matrix are in
+its fix is installed: 12 h 44, then 13 h 49 on the next image, with the interferer detection on. **The open fault is D14:** on 2026-12-23 at 23:55
+the network stopped, Linux still running, after 11 h 24 with the fast path (`short_path` 3) switched on; only a restart brought it back
+([why](NETWORK_STOP_2026-12-23.md)). The fast path is off since, and `main` waits. The Wi-Fi parity scope and acceptance matrix are in
 [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md). What is left is to make it as good as Tenda's system, then to make it something others can install.
 
 ## 1. Done
@@ -25,7 +27,7 @@ its fix is installed: 12 h 44 without one, with the interferer detection on (202
 | 5 | Rescue system from RAM, SSH at `192.168.2.1`; way back `run update_kernel`; watchdog reset | 2026-12-20 (FIRST_FLASH rows 5, 9, 10) |
 | 6 | First installation behind the boot guard, then the guard's fallback to the rescue system and `i29-flash` for real | 2026-12-20: 9/13 conditions at installation, now 10/13 ([FIRST_FLASH](FIRST_FLASH_6.12.md)) |
 | 7 | Wi-Fi on both bands with real clients (plan A, patches `0001`-`0009`), a 7 h 50 night at 83 °C | 2026-12-20/21 (HW_FINDINGS §20-22) |
-| 8 | CI images installed unchanged, with `sysupgrade` through the guard (`349a500`, `c234dd0`, `d3a1ee2`, `6cdeea5`, then `5c81b79`): group frames to Wi-Fi clients (`0012`), `reboot` after a recovery, load spread over the cores, no firmware assert so far (`0019` + `0020`) | 2026-12-22 (HW_FINDINGS §27-30) |
+| 8 | CI images installed unchanged, with `sysupgrade` through the guard (`349a500`, `c234dd0`, `d3a1ee2`, `6cdeea5`, then `5c81b79`): group frames to Wi-Fi clients (`0012`), `reboot` after a recovery, load spread over the cores, no firmware assert so far (`0019` + `0020`) | 2026-12-22 and 23 (HW_FINDINGS §27-33) |
 
 The maintainer discontinued all Linux 4.9 stack work on 2026-12-21. T15 and the remaining PR #2 hardware checks are closed without validation; the 4.9 code remains a feature reference for the 6.12 parity goal.
 
@@ -44,12 +46,12 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| N1 | P0 | **The image on the i29:** trial 13, `5c81b79` (PR 105), since 2026-12-23, 10:30. First checks passed, wired 400 Mb/s both ways ([hardware log §33](HW_FINDINGS_2026-12-20.md)); a [review](REVIEW_TRIAL_13.md) finds no reason to go back. `main` holds the image before it, `6cdeea5`. Left: Wi-Fi speed with a phone, the switches of the packet path one at a time (§2.3), a night. Then `main` takes it | i29 | Maintainer, router |
-| N1b | P0 | **First night without assert: done**, interferer detection on, image `6cdeea5` (D2): 12 h 44 in all, no kernel warning ([hardware log §32, §33.1](HW_FINDINGS_2026-12-20.md)). Left: a night with image 13, then the long run, 24 h per band and both at once, three times on one image (R5 in [STABILITY_STATUS](STABILITY_STATUS.md)) | i29, 2026-12-23 | Router (wait) |
+| N1 | P0 | **The image on the i29:** trial 13, `5c81b79` (PR 105), since 2026-12-23, 10:30. First checks passed, wired 400 Mb/s both ways, Wi-Fi read with a phone ([hardware log §33 to §37](HW_FINDINGS_2026-12-20.md)); a [review](REVIEW_TRIAL_13.md) finds no reason to go back. **Its first night failed:** the network stopped after 13 h 49, 11 h 24 of them at `short_path` 3 (D14, S4). It runs at level 0 since the restart of 2026-12-24, 00:22. Left: a whole night at level 0. `main` holds the image before it, `6cdeea5`, and takes this one only once D14 is explained | i29 | Maintainer, router |
+| N1b | P0 | **First night without assert: done**, interferer detection on, image `6cdeea5` (D2): 12 h 44 in all, no kernel warning ([hardware log §32, §33.1](HW_FINDINGS_2026-12-20.md)). Image 13 ran 13 h 49 without an assert either, until D14. Left: a night with it at `short_path` 0, then the long run, 24 h per band and both at once, three times on one image (R5 in [STABILITY_STATUS](STABILITY_STATUS.md)) | i29, 2026-12-23 | Router (wait) |
 | N2 | P0 | Security fixes of OpenWrt 25.12.7. `uhttpd` is on the i29 and on `main`; the 16 other packages (T103) are in `dev` since 2026-12-23. They are on the i29 with image 13. Left: a night with it, then `main` | i29 for `uhttpd`; the others started on the i29, built and started on a virtual machine ([audit](AUDIT_RESULT_2026-12.md#checks)) | Next image |
 | N3 | P0 | **Everything that waited is now together in `dev`** (T124, 2026-12-23): T83, T87 with T112 (`0018`, `0026`), T101 (holds T71 and T95-T100, every switch off by default), T103, T104 (`0023`, `0024`), T105, T107, T109 (`0025`), T110, T111, T113, T114, T115, T122, T123 (`0027`), T69 (`/pro/`), T116. All of it is in image 13, on the i29 since 2026-12-23, with the switches of T101 off. Left: the lines below one by one. `main` takes it after a night | i29: first checks (§33) | Agents, router |
 | N4 | P1 | **D12, the drops of `lan0`: cause found outside the i29, the switch it is cabled to** (2026-12-23, [page](LAN0_LINK_DROPS.md)). Another machine cabled to the same PoE switch loses its link in the same seconds as the i29, for the 14 drops noted since 2026-12-22, 05:00, and comes back after about 10 s too. Its log shows such drops since 2026-11-11 at least, before Linux 6.12 was on the i29. Nothing left to look for in our drivers. Left: the power supply and the temperature of the switch, then 24 h without a drop | Logs of two machines | Maintainer (switch) |
-| N6 | P1 | **Seven security points of our own code: corrected** (T126, 2026-12-23), for the next image. Failed logins are limited by the web server ([how](../research/kernel-6.12/uhttpd/README.md)). `/pro/` opens over HTTPS, and a certificate that cannot be used no longer closes the page. A damaged 2FA key no longer switches 2FA off. After a factory reset and the start that follows, nothing of the settings can be read in the flash (`i29-factory-reset`). The counter of the Wi-Fi group key never starts again (`0028`). `i29-mqttd` answers under its own topics only, and announces itself once a minute at most. **Left, on the i29:** `http://<address>/` leads to `https://` (each browser warns once); six wrong passwords from a phone: it has to wait, the Mac does not; one day with `0028`, clients of both bands still there; the factory reset last, if at all | PC: real `uhttpd`, `rpcd`, `procd`, broker; fake firmware | Router |
+| N6 | P1 | **Seven security points of our own code: corrected** (T126), on the i29 with image 13. Failed logins are limited by the web server ([how](../research/kernel-6.12/uhttpd/README.md)). `/pro/` opens over HTTPS, and a certificate that cannot be used no longer closes the page. A damaged 2FA key no longer switches 2FA off. After a factory reset and the start that follows, nothing of the settings can be read in the flash (`i29-factory-reset`). The counter of the Wi-Fi group key never starts again (`0028`). `i29-mqttd` answers under its own topics only, and announces itself once a minute at most. Seen on the i29: `http://` leads to `https://`, a sign-out closes the session (hardware log §33.3). **Left:** six wrong passwords from a phone: it has to wait, the Mac does not; one day with `0028`, clients of both bands still there; the factory reset last, if at all | PC: real `uhttpd`, `rpcd`, `procd`, broker; fake firmware | Router |
 
 **Kept for later by the maintainer (2026-12-23).** Four subjects that need no router to begin with. Nobody has started them. In this order:
 
@@ -64,10 +66,10 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch. Both `0018` and `0026` are in `dev`: never one without the other, since with `0018` alone a recovery that fails once is never tried again (audit A2, A4, A21) | Simulated | Router |
+| W1 | P0 | **D11**: 5 GHz deaf after a crash during a reload. Try `0018` (PR 83): `recovery_trigger` during a reload, without then with the patch. Both `0018` and `0026` are on the i29 with image 13: never one without the other, since with `0018` alone a recovery that fails once is never tried again (audit A2, A4, A21) | Simulated | Router |
 | W2 | P0 | **D7**: Wi-Fi data path stuck until a reset, seen once. Ping clients before and after each driver change; capture the counters if it returns | i29: seen, cause unknown | Agents, router |
-| W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0029`, T132: simulated and compiled, off by default, [how to read them](WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware)). The client's signal at association, sent as 0 until now, is corrected by [`0022`](../research/kernel-6.12/wave600-gen6b/README.md) (T137, simulated and compiled): it chooses the first rate only, which matters for a client far away and hardly at -40 dBm, so the cause of D13 is still to find. The bytes received from each client are right with `0027` (`agent/T123-received-bytes`) | Read; cause not proven. `0022`, `0027` and `0029` simulated | Agents, router |
-| W4 | P0 | **No protection against a hot radio**: the Wi-Fi sensors answer "Not supported" with this driver, so `i29-thermal` only acts on the processor (115 °C). **Solved in code:** `0025` (`agent/T109-chip-temperature`) asks for the message this firmware has, and `i29-thermal` then works as it is. Left: an image, then `cat` of `temp1_input` beside the processor's. `agent/T114-heat-guard-never-waits` keeps the guard going when the Wi-Fi driver does not answer (audit A6) | Simulated; request read in the firmware | Agents (image), router |
+| W3 | P1 | **D13**: 2.4 GHz slow (31-62 Mb/s down next to the i29, 72-105 up). First the firmware's statistics, real rate and retries (`0029`, T132: simulated and compiled, off by default, [how to read them](WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware)). The client's signal at association, sent as 0 until now, is corrected by [`0022`](../research/kernel-6.12/wave600-gen6b/README.md) (T137, simulated and compiled): it chooses the first rate only, which matters for a client far away and hardly at -40 dBm, so the cause of D13 is still to find. The bytes received from each client are right with `0027`, on the i29 with image 13 | Read; cause not proven. `0022` and `0029` simulated | Agents, router |
+| W4 | — | **Done:** the radios give their temperature (`0025`, T109), 57 °C at rest and 59 to 60 °C in use, so `i29-thermal` protects them too. It goes on when the Wi-Fi driver does not answer (T114). Both are on the i29 with image 13 | i29 (hardware log §33.3, §36) | — |
 | W5 | P1 | Several networks per radio (main + guest, then up to 8) on the real chip: DHCP, isolation, group frames, reload, recovery | i29: a second network on 5 GHz is on the air (PR 74), no device joined it; 3 networks simulated | Router |
 | W6 | P1 | Guest and IoT isolation: not isolated without a VLAN, nor from one band to the other. **Between the bands, one option is enough:** `bridge_isolate '1'` next to `isolate '1'` on both guest networks ([how it was tried](PRO_UI_AUDIT_6.12.md#answers-found-since-2026-12-23)). `/pro/` writes it, and an upgrade adds it to the guest networks that are already isolated (T138, [`guests612_it.sh`](../tests/integration/guests612_it.sh)). Left: two phones; and the VLAN, to hide the home network | `/pro/`, OpenWrt's `netifd` and a Linux bridge, in a container | Router |
 | W7 | P1 | Country, channel and radar changes: T82/T60, patch number `0016`. Covers CSA, channels 52-140, 160 MHz, a country change on a running AP (can assert the firmware). Until then `/pro/` refuses them (T149): take `O.radio_refused` and the two `caps` (`radar`, `country`) out of the plugin with it. | None | Hardware agent, router |
@@ -79,24 +81,24 @@ Nothing that restarts, reloads or cuts the Wi-Fi during a stability night. A new
 
 ### 2.3 Wired speed and hardware acceleration
 
-Tenda's system does 439-550 Mb/s through LAN1 at 15-18 % of the processor, the i29 on 6.12 about 360 Mb/s with `cpu0` full (430-438 with the setting of S4b, by hand). The PAE only takes routed
-traffic and the i29 is a bridge, so the way is the address table of the switch, not the PAE. **Build only from `ac20a1f` or later of `agent/T101-follow-the-bridge`**:
-its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 carry. Every switch is off by default and lost at a restart. In this order:
+Tenda's system does 439-550 Mb/s through LAN1 at 15-18 % of the processor. The i29 with image 13 does about 400 Mb/s between its cables (397 to 416), and 719 to 898 with `short_path` 3, which stays off until D14 is
+explained. The PAE only takes routed traffic and the i29 is a bridge, so the way is the address table of the switch, not the PAE. The work of T95 to T101 is in `dev` and in image 13.
+Every switch is off by default and lost at a restart. In this order:
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
 | S0 | P1 | Three paths measured once on 2026-12-22 (hardware log §30.7): `lan0` to `lan1` 311-353 Mb/s, Wi-Fi to `lan1` 317, wired to Wi-Fi about 150 with `cpu0` under 40 %. Left: repeat towards the Wi-Fi with `iperf3`, and the directions not measured | i29, one pass | Router |
-| S1 | P1 | Read the losses of the output queue towards the Wi-Fi during a large download on a phone. It only reads | i29 for LAN1: none lost | Router, possible now |
+| S1 | — | **Done:** nothing is lost in the output queues during the runs between the cables, and next to nothing (10 and 20 frames, the margin of the reading) towards a phone at 154 Mb/s. Left with A9: the same reading during a burst of group frames | i29 (hardware log §33.4, §37) | — |
 | S2 | P1 | Turn GRO off on the installed image, after the stability night: it cuts the cables for some seconds | Simulated: -15 % per frame | Router |
-| S3 | P1 | The `net_bench.sh` check that depended on timing is corrected (`9adb6af`, in T101). Left: CI and an image with T101 | Simulated | Agents |
-| S4 | P1 | **Stopped by an open fault:** on 2026-12-23 at about 23:55, after 11 h 24 at level 3, two output queues got stuck and the i29 lost its network until a restart ([hardware log §38](HW_FINDINGS_2026-12-20.md#38-the-network-stopped-with-short_path-3-linux-still-running-image-5c81b79-2026-12-23-about-2355-local), [analysis](NETWORK_STOP_2026-12-23.md)); cause not proven. Next: the six readings of its [last part but one](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order). **`short_path` 3 works on the i29:** 719-898 Mb/s between the cables, 393-417 with it off; data compared by SHA-256, no crash ([hardware log §34](HW_FINDINGS_2026-12-20.md)). Levels 1 and 2 bring nothing. On for 8 h 45 with 15 to 18 clients, no error (§36). Wi-Fi at 2 m: download 154 Mb/s against 122, upload not slower (§37). T151: IPv6, VLAN and a slow Wi-Fi client pass in the simulator; every place where a frame can be lost now has a counter, and [one script](HARDWARE_MAX_6.12.md#where-a-frame-can-be-lost) reads them, on image 13 too. Left: run it during the UDP test, to know whether the i29 or the Mac lost the 736 frames of 803,088. Then decide whether it is on by default | i29, runs of 10 s; simulated for the rest | Router |
-| S4b | P1 | **Load in a line over the CPUs** (`eth0` 2, `lan0` and `lan1` c): merged with N3. Left of its seven checks ([page](PACKET_STEERING_6.12.md)): Wi-Fi, where one phone lost 7 %, and in an image. Needs `iperf3` in Docker on the NAS, with the maintainer's agreement | i29 by hand: 430-438 Mb/s against 298-378 | Router |
+| S3 | — | **Done:** the `net_bench.sh` check that depended on timing is corrected (`9adb6af`, in T101, merged) | CI | — |
+| S4 | P1 | **Stopped by an open fault:** on 2026-12-23 at about 23:55, after 11 h 24 at level 3, two output queues got stuck and the i29 lost its network until a restart ([hardware log §38](HW_FINDINGS_2026-12-20.md#38-the-network-stopped-with-short_path-3-linux-still-running-image-5c81b79-2026-12-23-about-2355-local), [analysis](NETWORK_STOP_2026-12-23.md)); cause not proven. Next: readings 2 to 6 of its [last part](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), with the next image; the first is done ([§39](HW_FINDINGS_2026-12-20.md#39-the-network-stop-more-from-the-saved-readings-and-i29-net-watch-while-all-works-image-5c81b79-2026-12-24)). **`short_path` 3 works on the i29:** 719-898 Mb/s between the cables, 393-417 with it off; data compared by SHA-256, no crash ([hardware log §34](HW_FINDINGS_2026-12-20.md)). Levels 1 and 2 bring nothing. On for 8 h 45 with 15 to 18 clients, no error (§36). Wi-Fi at 2 m: download 154 Mb/s against 122, upload not slower (§37). T151: IPv6, VLAN and a slow Wi-Fi client pass in the simulator; every place where a frame can be lost now has a counter, and [one script](HARDWARE_MAX_6.12.md#where-a-frame-can-be-lost) reads them, on image 13 too. Left: run it during the UDP test, to know whether the i29 or the Mac lost the 736 frames of 803,088. Then decide whether it is on by default | i29, runs of 10 s; simulated for the rest | Router |
+| S4b | P1 | **Load in a line over the CPUs** (`eth0` 2, `lan0` and `lan1` c): in image 13. The masks hold after a start, a Wi-Fi reload, `firewall reload` and `network reload` (hardware log §33.3). Left of its seven checks ([page](PACKET_STEERING_6.12.md)): Wi-Fi, where one phone lost 7 % | i29: 430-438 Mb/s against 298-378 | Router |
 | S5 | — | `rx_spread`: **closed, it brings nothing** on the i29, alone or with `short_path` 3 (hardware log §34). Stays off | i29 | — |
 | S6 | P1 | `right_fdb`: do `lan0` and `lan1` exchange frames without the processor? If so, `right_auto` for a night. It steps aside while a guest network is up | Simulated | Router |
 | S7 | P2 | Checksums by the switch (observe, then use), the jumbo pool (8 MiB), the detour of `lan0`, the optional `-O2` patch `997` | Simulated | Router |
 | S8 | P1 | The `iperf3` matrix, compared with Tenda's figures (R10) | None | Router |
 | S9 | P3 | Later, in this order: interference and channel load, presence by room, priorities by the hardware, beamforming, then 160 MHz ([details](HANDOFF_2026-12-22.md#what-the-hardware-could-do-next)). An interferer message is not an alarm | Read | Hardware agent |
-| S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. Done in `agent/T112-recovery-tries-again`: `CONFIG_BUG` in the test kernel, without which every `WARN_ON` is silent (audit A7), a restart that fails, a firmware that goes silent. Left: DMA faults, the 100 recoveries | Simulated, in part | Hardware agent |
+| S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. Done in T112: `CONFIG_BUG` in the test kernel, without which every `WARN_ON` is silent (audit A7), a restart that fails, a firmware that goes silent. Left: DMA faults, the 100 recoveries | Simulated, in part | Hardware agent |
 | S11 | P3 | CPU governor `conservative` for an hour under traffic | i29 for the three frequencies | Router |
 
 ### 2.4 `/pro/`, Home Assistant and backup
@@ -107,9 +109,9 @@ its last commit fixes `0009`, which the earlier commits of T99, T100 and T101 ca
 | U2 | P1 | T56: behaviour tests for 16 `/pro/` methods | None | Hardware agent or agents |
 | U3 | P3 | T58: new screenshots for the demo | None | Agents |
 | U4 | P2 | Time zone: the router is on GMT0, so schedules and logs are offset | i29 | Agents |
-| U5 | P2 | Webhook: an alert that could not leave was lost, and the next ones were silent for 30 minutes. **Solved in code:** `agent/T122-webhook-not-lost`. Left: an image, then one alert seen by the receiver | OpenWrt's own programs, in a container | Agents (image), router |
+| U5 | P2 | Webhook: an alert that could not leave was lost, and the next ones were silent for 30 minutes. **Solved** (T122), on the i29 with image 13. Left: one alert seen by the receiver | OpenWrt's own programs, in a container | Router |
 | U6 | P1 | **Done** (T138, T140), for the next image: an upgrade that keeps the settings keeps the i29's Wi-Fi files; `/pro/` and `sysupgrade` refuse an image that would still leave the i29 without Wi-Fi ([rule](ANTIBRICK_DESIGN.md#the-main-image-tenda_i29-guard), audit A5). The system that runs makes the check: image 13 and older ones still accept a raw CI image, and `i29-flash` of the rescue does not look | OpenWrt 25.12 in a container; upgrade and way back on a virtual machine | Router: `sysupgrade -T` with a raw CI image, once the next image runs |
-| U7 | P1 | Settings backup: install the NAS key on the i29, one fetch by the Synology, then one restore (`agent/T83-nas-real-ssh`, [NAS_BACKUP](NAS_BACKUP.md)). Image 13, on the i29, accepts Ed25519 keys (T126); the image before it, `6cdeea5`, takes RSA only | Containers, virtual machine | Maintainer (key), then router |
+| U7 | P1 | Settings backup: install the NAS key on the i29, one fetch by the Synology, then one restore (T83, [NAS_BACKUP](NAS_BACKUP.md)). Image 13, on the i29, accepts Ed25519 keys (T126); the image before it, `6cdeea5`, takes RSA only | Containers, virtual machine | Maintainer (key), then router |
 | U8 | P2 | Home Assistant: check each entity and each command; remove the old retained topics of the false second i29 | i29 for the link, D9 and D10 | Maintainer, agents |
 | U9 | P2 | 802.11k neighbours typed by hand do not stay while steering is on: `usteer` replaces the list every second. Say so in `/pro/` | Read | Agents |
 | U10 | P2 | Rate limit: `iperf3 -R` from a phone, with a limit set. All the traffic to the clients passes `cake`; only the copies of group frames, made after it, are not limited | Read | Router |
@@ -139,7 +141,7 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 |---|---|---|---|---|
 | G1 | P1 | FIRST_FLASH 6 (three cold starts, one hour), 12 (an hour below 100 °C) and 13 | 10 of 13 held | Router |
 | G2 | P1 | **30 cold boots** on one build (R1): count a power cut on the PoE each time | None | Maintainer, or a remote PoE port |
-| G3 | P1 | **24 h runs**: 2.4 GHz, 5 GHz, both (R5) | 7 h 50 on an old image | Router |
+| G3 | P1 | **24 h runs**: 2.4 GHz, 5 GHz, both (R5) | 12 h 44 on `6cdeea5`; 13 h 49 on image 13, ended by D14 | Router |
 | G4 | P1 | 15 clients on 5 GHz (R7); 100 recoveries (R8); 12 h of `iperf3` (R11); what R12 asks | None | Router |
 | G5 | P1 | Reproducible build of the whole image (R14) | None | Agents |
 | G6 | P1 | Reset button at power-on: rescue system (R3) | None on 6.12 | Maintainer, serial console |
@@ -156,34 +158,22 @@ The order of the maintainer's wishes is in [`FEATURES_6.12_PLAN.md`](FEATURES_6.
 | O2 | P2 | The `usteer` report is ready ([text](upstream/usteer-dialog-token.md)) | Maintainer sends |
 | O3 | P3 | Fixes of the port not taken yet: `c5be1b3`, and the WAN half of `83b3300` | Agents |
 | O4 | P3 | Request to Tenda for the GPL sources: sent, no answer recorded. A fallback only | Maintainer |
-| O5 | P3 | T72 clean-up. The temporary branch `agent/T67-diag` was deleted on 2026-12-22 | Agents |
+| O5 | — | T72 clean-up: **done**. Four permanent branches since T135; the others are deleted at their merge | — |
 
-The full audit asked by [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) is done: [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md). Its findings are in the lines above, and in 2.9 for those that had none.
+The full audit asked by [`AUDIT_BRIEF_2026-12-22.md`](history/AUDIT_BRIEF_2026-12-22.md) is done: [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md). Its findings are in the lines above, and in 2.9 for those that had none.
 
-### 2.8 The roadmap documents, reviewed on 2026-12-22
+### 2.8 The documents
 
-| Document | Verdict | What was done |
-|---|---|---|
-| [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) | Valid: objective and release gate. Its table of issues is the state of 2026-12-21 | Kept; the open work is here |
-| This page | Valid, incomplete | §2 rewritten as the only list |
-| [`ROADMAP.md`](ROADMAP.md) | Valid. Said that `0019`/`0020`, D9 and D10 were not on the router, and that the PAE replaces the PPA | Corrected |
-| [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Valid for the branches and the rules. Same PAE sentence; wrong PR number for D9/D10; T103 and T105 missing | Corrected |
-| [`STABILITY_STATUS.md`](STABILITY_STATUS.md) | Valid: the results. D12 and D13 added | Kept |
-| [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Valid: exit conditions. Contradicted itself on the asserts | Corrected |
-| [`FEATURES_6.12_PLAN.md`](FEATURES_6.12_PLAN.md) | Valid: design of each feature. D9/D10 out of date; counted on radio temperatures that the driver does not give | Corrected |
-| [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | Valid inventory of image `c234dd0`. Same error on the radio temperatures | Corrected |
-| [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Valid task sheets. T80 done; T71 and T83 written; T72, T81, T82, T84 open | Note added |
-| [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md) | Partly outdated: describes the 4.9 interface. For 6.12 the reference is the page of PR 74 | Already marked as such |
-| [`DELIVERED.md`](DELIVERED.md), [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md), [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md), [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md), [`NO_UART_TESTS.md`](NO_UART_TESTS.md), [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | History of the 4.9 system, or dated. Nothing there is a task | Kept as they are |
+Every page was read again on 2026-12-24 ([what was wrong](AUDIT_2026-12-24.md#the-documents)). [`README.md`](README.md) says which page is
+valid, which one is dated, and which one is history. Nothing in a dated page is a task: the tasks are here.
 
 ### 2.9 From the audit of 2026-12-22
 
-The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md), which says where, how to see it, and how to correct it.
+The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md), which says where, how to see it, how to correct it, and what became of it. Closed, and not repeated here: A1, A2, A4, A5, A7, A17 to A20, A22, A31 to A36, A39 to A42, A45, A50, A51.
 
 | ID | Prio | What | Proof today | Who |
 |---|---|---|---|---|
-| A3 | P1 | Nobody is told that a Wi-Fi band is down. **Solved in code:** `agent/T113-wifi-band-alert` (guard, `i29prod`, so `/pro/` and Home Assistant). Left: the same alert in the `/pro/` plugin, `i29pro:2783`; an image, then switch a network off with `ip link set phy0-ap1 down` and wait 10 minutes | Simulated, with OpenWrt's own programs | Agents (`/pro/`), router |
-| A6 | P1 | `i29-thermal` stops when the Wi-Fi driver does not answer. **Solved in code:** `agent/T114-heat-guard-never-waits`. The thermal zone in the kernel is in B6 | Simulated | Agents |
+| A3 | P1 | Nobody was told that a Wi-Fi band is down. **Solved** (T113), on the i29 with image 13: guard, `i29prod`, `/pro/`, Home Assistant. Left: switch a network off with `ip link set phy0-ap1 down` and wait 10 minutes | Simulated, with OpenWrt's own programs | Router |
 | A8 | P2 | Test the status of `STA_ADD`, as Intel's driver does, with W8. No effect today: the i29's firmware never refuses a client at that step | Read in the firmware | Hardware agent |
 | A9 | P1 | Group frames: one copy per client in a queue of 32 shared by both bands. The last clients lose theirs, always the same ones. Read the losses (S1) during a burst of mDNS | Read, effect deduced | Router, then hardware agent |
 | A10 | P1 | Plan the move from Linux 6.12.112 to 6.12.122 or later: first a CI test in place of K7 | Read | Agents, after the stability trials |
@@ -193,11 +183,13 @@ The number is that of the finding in [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_20
 | A14 | P1 | Path filters: `src/i29-mqttd/`, `tools/i29-health-guard.sh`, `tools/minify_pro.py`, and `datapath/` for the driver test. In `validate`, the new files of T126: `research/kernel-6.12/files/etc/init.d/i29-https`, `research/kernel-6.12/files/etc/uci-defaults/93-i29-https`, `research/kernel-6.12/files/usr/sbin/i29-factory-reset` and `tests/integration/https612_it.sh` for shellcheck, `research/kernel-6.12/uhttpd/test_login_limit.py` for the Python syntax | Read | Lead (workflow) |
 | A15 | P1 | Keep a copy of the port's commit `04bbf10`: it is in one repository of a third party. **Decided 2026-12-23:** a fork on the maintainer's GitHub account, still to be made; then the workflow must fetch from it when the first source fails | — | Maintainer, then lead agent |
 | A16 | P1 | The source and the licences next to a published image (GPL). Needed by G7 | — | Agents, maintainer |
-| A21-A28 | P2 | Wi-Fi driver, eight small faults. A28 (buffers lost at each recovery) is to be read during the 100 recoveries of G4 | Read | Hardware agent |
-| A29-A35 | P2 | System files: flash written at each command (A29), same second address on every i29 (A30), `i29-mqttd` (A31), locks and limits | Read | Agents |
-| A36-A41 | P2 | `/pro/`: large backups (A36), incomplete way back after a restore (A37), four small ones | Read | Agents |
-| A42-A48 | P2 | Upgrade and guard: settings lost by an upgrade (A42), restore that fails in silence (A43), start never confirmed without SSH (A44), four others | Read | Agents |
-| A49-A53 | P3 | Build and tests | Read | Agents |
+| A21, A23-A28 | P2 | Wi-Fi driver, seven small faults: with T147 (A23) and T148 (A26, A27), the others with the next change of the same file. A28 (buffers lost at each recovery) is to be read during the 100 recoveries of G4 | Read | Hardware agent |
+| A29 | P3 | Each command from Home Assistant or `/pro/` writes the journal in flash. Calculated on 2026-12-24: without effect on the life of the flash, even at one command a minute | Calculated | — |
+| A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29. They are written in every recovery page: a decision, not a correction | Read | Maintainer |
+| A37, A38 | P3 | The way back after a restore covers fewer files than the restore; one name for the temporary file of two calls, hardly possible since the calls that change a setting wait for one another (T149) | Read | Agents |
+| A43, A44, A47, A48 | P2 | Boot guard, start and settings copy: a restore that fails in silence, a start never confirmed without SSH or with a full `/overlay`, no version number in the rescue system, a counter erased after one failed read. Before images for others (G7) | Read | Lead agent |
+| A46, A49 | P2 | With B1: the build must fail when an image is missing or leaves no room for `/overlay` | Read | Lead agent |
+| A52, A53 | P3 | A test that failed once and never again; removing the network driver, never done on the router | — | — |
 
 ### 2.10 From the audit of 2026-12-23
 
@@ -206,14 +198,24 @@ What was read, and what is already corrected: [`AUDIT_2026-12-23.md`](AUDIT_2026
 | ID | Priority | Work | Proof today | Who |
 |---|---|---|---|---|
 | B1 | P1 | **CI, for the lead:** run `ci.yml` on pushes to `dev` too (merges are only tested before the merge); upload the images only when every gate has passed (`if: always()` today); fail when an image or its checksums are missing (`\|\| true` at the copy); do not let the gate "upgrade and return" pass without a test once the artifact of the trial image has expired (30 days: about 2027-01-22); `cancel-in-progress` for pull requests only | Read | Lead agent |
-| B2 | P1 | Run in the CI the tests that no workflow runs: `datapath/test`, `offload/test`, `uhttpd/test_login_limit.py`, `tests/test_phy_line.py` | Three pass by hand | Lead agent |
-| B3 | P1 | Patches that must go together: refuse a build with `0019` without `0020`, or `0018` without `0026`. **Done** (T144): `check_pairs.sh`, called by `port/apply.sh`, stops the build; the withdrawn `0015` is refused too. For the lead: add `tests/test_wave600_pairs.py` to `ci.yml` | Test, and the real driver | Lead agent |
+| B2 | P1 | Run in the CI the tests that no workflow runs: `datapath/test/run.sh`, `datapath/profile/check.sh`, `offload/test`, `uhttpd/test_login_limit.py`, `tests/test_phy_line.py`. `datapath/test/test_gswip.py` is there since T158. **It matters:** on 2026-12-24 `offload/test` no longer built, since a later patch (`datapath/0015`) had moved a table. Repaired (T159), and it passes | By hand, all pass | Lead agent |
+| B3 | P1 | Patches that must go together: a build with `0019` without `0020`, or `0018` without `0026`, is refused. **Done** (T144): `check_pairs.sh`, called by `port/apply.sh`; its test is in `ci.yml` | Test, and the real driver | — |
 | B4 | P1 | Wi-Fi schedule: a power cut during the night can leave the Wi-Fi off for a day. The clock jumps when it is set after the start, and `crond` skips what it missed. Put the Wi-Fi in the right state once the time is known. **Written** (T143, `i29-wifi-schedule`), with two faults found on the way: a schedule removed during the night left the Wi-Fi off for good, and each morning switched on a guest network that the owner had switched off. To see on the i29: one night with a power cut | Virtual machine | Router session |
 | B5 | P1 | 2FA without the time: after a power cut without Internet, every code is wrong and `/pro/` stays closed. Say that the clock is not set, and how to get in by SSH; do not switch 2FA on while it is not set. **Written** (T145): the sign-in page says it before the code is typed, with the SSH command that sets the time | Virtual machine | Router session |
 | B6 | P1 | Heat and stuck processors: at 125 °C Tenda's system stopped, ours only slows down. Add a critical temperature, and the detection of a stuck processor. **Written** (T155). Heat: at 120 °C the Wi-Fi is switched off until 100 °C, with an alert; at 125 °C the kernel restarts the i29, by force after 30 s. Stuck processor: a panic after 10 s (interrupts off) or 20 s, hence a restart; the SoC watchdog is no longer fed during a panic. Linux on MIPS waited for the stuck processor for ever before that restart: patch `soc/989`. The kernel takes 7 KB more: 1,934,791 bytes of the 2,097,152 that U-Boot reads. To see on the i29: `dmesg \| grep -i "restart at 125"`, and no "lockup" line in the first days | Virtual machine | Agents (image), router |
 | B7 | P2 | Two Wi-Fi settings saved at the same time start two reloads, and the 60 s guard may keep the first change as "the good state". One at a time. Bears on D11. **Written** (T149): the plugin takes a lock for each change, the guard's way back too; one program, `i29-wifi-reload`, does all the reloads and waits until the radios have settled. Before: three changes at once failed 6 times out of 6 | Simulated | Agents (image) |
 | B8 | P2 | `/pro/` accepts a new country and channels 52 to 140, which can stop the firmware (W7). Refuse them until W7 is done. **Written** (T149), with the reason on the page. A backup restored with such a channel is not checked | Simulated | Agents (image) |
 | B9 | P2 | Hostname, time zone and transmit power: `/pro/` says "ok" even if the setting could not be written by `uci`. **Written** (T149), for every setting saved by `uci`. Worse than thought: on a full storage `uci commit` said 0 and **emptied the settings file**; repaired in the package ([`uci/`](../research/kernel-6.12/uci/README.md)) | Simulated | Agents (image) |
+
+### 2.11 From the audit of 2026-12-24
+
+What was read, what is corrected and what was rejected: [`AUDIT_2026-12-24.md`](AUDIT_2026-12-24.md).
+
+| ID | Priority | Work | Proof today | Who |
+|---|---|---|---|---|
+| C1 | P1 | **Image 13 keeps the Wi-Fi files of the i29 in `/overlay`.** A factory reset, from `/pro/` or by 5 s on the button, erases them: no Wi-Fi until they are put back by cable. Do not reset it. Complete the next image with `tools/i29_wifi_fw.py` before it is installed: the files are then in the system, and a reset keeps them | Read | Router session |
+| C2 | P2 | `/pro/` should say it before a factory reset, when the Wi-Fi files are in `/overlay` only | Read | Agents (image) |
+| C3 | P2 | At 120 °C `i29-thermal` switches the Wi-Fi off without waiting for a reload that is under way (`i29-wifi-reload`). It may stop a radio that is still starting, as in B7. BusyBox's `flock` cannot wait for a given time: a loop is needed | Read, effect deduced | Agents (image) |
 
 ## 3. What we learned about working on it
 

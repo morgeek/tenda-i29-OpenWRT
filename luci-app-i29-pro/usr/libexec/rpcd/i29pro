@@ -568,6 +568,20 @@ local function valid_ipv4(ip)
 	return a, b, c, d
 end
 
+-- Length of a network mask (24 for 255.255.255.0), or nil for one with holes, such as 255.0.255.0
+function O.mask_len(mask)
+	local a, b, c, d = valid_ipv4(mask)
+	if not a then return nil end
+	local v, n = ((a * 256 + b) * 256 + c) * 256 + d, 0
+	while v >= 2147483648 do v, n = v * 2 - 4294967296, n + 1 end
+	return v == 0 and n or nil
+end
+-- A home network has room for the i29 and another device: /8 to /30
+function O.lan_mask_ok(mask)
+	local n = O.mask_len(mask)
+	return n ~= nil and n >= 8 and n <= 30
+end
+
 local function valid_host_ipv4(ip)
 	local a, b, c, d = valid_ipv4(ip)
 	if not a or a == 0 or a == 127 or (a == 255 and b == 255 and c == 255 and d == 255) then return false end
@@ -2757,6 +2771,24 @@ local function owrt_apply_psk(sec, entries)
 	return { ok = true, count = #entries, guard_armed = true }
 end
 
+-- The keys of one network. An upgrade from an image that did not keep the list file (up to trial 13) leaves the
+-- wifi-station sections alone: the list is made again from them, without the labels. Else /pro/ showed no key, and the
+-- next one added would have removed all the others.
+function O.psk_entries(sec, w, include_keys)
+	local target = psk_file_path(sec)
+	if IS_STOCK or fs.stat(target) then return parse_psk_file(target, include_keys) end
+	local list = {}
+	while #list < 16 do
+		local n = #list + 1
+		local s = "wireless%.i29psk_" .. sec .. "_" .. n .. "%."
+		local mac, key = unquote(w:match(s .. "mac=([^\n]+)")), w:match(s .. "key=([^\n]+)")
+		if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") or not key then break end
+		key = key:gsub("^'(.*)'$", "%1"):gsub("'\\''", "'")	-- as "uci show" writes a quote
+		list[n] = { id = n, label = "Key " .. n, mac = mac:lower(), key_len = #key, key = include_keys and key or nil }
+	end
+	return list
+end
+
 local function read_multi_psk(u)
 	local w = u or exec_out("uci show wireless")
 	local res = {}
@@ -2765,10 +2797,10 @@ local function read_multi_psk(u)
 		if enc == "" then enc = "none" end
 		local pfile = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
 		local target = psk_file_path(sec)
-		local entries = parse_psk_file(target, false)
+		local entries = O.psk_entries(sec, w, false)
 		res[sec] = {
 			section    = sec,
-			enabled    = ((pfile == target or (not IS_STOCK and w:find("wireless.i29psk_" .. sec .. "_1=", 1, true) ~= nil)) and fs.stat(target) ~= nil and #entries > 0),
+			enabled    = ((pfile == target or (not IS_STOCK and w:find("wireless.i29psk_" .. sec .. "_1=", 1, true) ~= nil)) and #entries > 0),
 			supported  = is_psk_file_supported(enc),
 			encryption = enc_for_ui(enc),
 			entries    = entries
@@ -3445,7 +3477,8 @@ local methods = {
 			if tool == "ping" then
 				cmd = string.format("ping -c %d -W 2 '%s' 2>&1", count, target)
 			elseif tool == "traceroute" then
-				cmd = string.format("traceroute -m 15 -w 2 -n '%s' 2>&1", target)
+				-- One question per hop, one second each: 20 s at most. rpcd stops a call after 30 s, and the whole answer is lost
+				cmd = string.format("traceroute -m 20 -q 1 -w 1 -n '%s' 2>&1", target)
 			elseif tool == "nslookup" then
 				cmd = string.format("nslookup '%s' 2>&1", target)
 			else
@@ -5391,7 +5424,7 @@ local methods = {
 				if not valid_host_ipv4(ip) then
 					return { ok = false, error = "Invalid static LAN IPv4 address" }
 				end
-				if not valid_ipv4(mask) then
+				if not O.lan_mask_ok(mask) then
 					return { ok = false, error = "Invalid LAN netmask" }
 				end
 				if gw ~= "" and not valid_ipv4(gw) then
@@ -5546,19 +5579,19 @@ local methods = {
 				end
 				if lan_proto == "static" then
 					if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid static LAN IPv4 address" } end
-					if not valid_ipv4(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
+					if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid LAN netmask" } end
 					if lan_gw ~= "" and not valid_ipv4(lan_gw) then return { ok = false, error = "Invalid LAN gateway IPv4" } end
 				end
 			else
 				if lan_ip == "" then lan_ip = "192.168.10.1" end
 				if not valid_host_ipv4(lan_ip) then return { ok = false, error = "Invalid Router LAN IPv4 address" } end
-				if not valid_ipv4(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
+				if not O.lan_mask_ok(lan_mask) then return { ok = false, error = "Invalid Router LAN netmask" } end
 				if wan_proto ~= "dhcp" and wan_proto ~= "static" then
 					return { ok = false, error = "Invalid WAN proto (supported: 'dhcp' or 'static')" }
 				end
 				if wan_proto == "static" then
 					if not valid_host_ipv4(wan_ip) then return { ok = false, error = "Invalid static WAN IPv4 address" } end
-					if not valid_ipv4(wan_mask) then return { ok = false, error = "Invalid WAN netmask" } end
+					if (O.mask_len(wan_mask) or 0) < 1 then return { ok = false, error = "Invalid WAN netmask" } end
 					if wan_gw ~= "" and not valid_ipv4(wan_gw) then return { ok = false, error = "Invalid WAN gateway IPv4" } end
 				end
 				if wan_vlan ~= 0 and (wan_vlan < 2 or wan_vlan > 4094) then
@@ -5671,7 +5704,7 @@ local methods = {
 			local enc = unquote(w:match("wireless%." .. sec .. "%.encryption=([^\n]+)")):gsub("%s+$", "")
 			local pfile_uci = unquote(w:match("wireless%." .. sec .. "%.wpa_psk_file=([^\n]+)")):gsub("%s+$", "")
 			local target = psk_file_path(sec)
-			local entries = parse_psk_file(target, true)
+			local entries = O.psk_entries(sec, w, true)
 
 			local function clear_slot()
 				fs.remove(target)
@@ -7822,6 +7855,8 @@ elseif arg[1] == "--export-test" then
 	return {
 		valid_ipv4          = valid_ipv4,
 		valid_host_ipv4     = valid_host_ipv4,
+		mask_len            = O.mask_len,
+		lan_mask_ok         = O.lan_mask_ok,
 		valid_rfc1918_ip    = valid_rfc1918_ip,
 		valid_peer_host     = valid_peer_host,
 		valid_spki_pin      = valid_spki_pin,

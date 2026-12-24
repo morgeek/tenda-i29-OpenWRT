@@ -183,6 +183,8 @@ without the serial console.
 
 ## 6. Sunday, last of all, optional: the 8 s press (factory reset)
 
+**Never done, and not for today:** the i29 now runs 6.12, where a factory reset also removes the Wi-Fi firmware files added in `/overlay` (HW_FINDINGS §33.2): no Wi-Fi until they are put back. The text below is for Tenda's 4.9 system.
+
 **What it does:** `/etc/rc.button/reset` returns 8 to procd. At 8 s held, still pressed, it runs `system reset`, which erases `/overlay`: the Pro stack, the SSH server and key, the Wi-Fi settings. The i29 restarts with the image's own settings. Releasing after 8 s does not stop it.
 
 **What it proves:** only that the 8 s timing is right, already read from the code. It is worth it only if the restore below is wanted as a rehearsal. Skipping it loses nothing for the project.

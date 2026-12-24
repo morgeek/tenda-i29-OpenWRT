@@ -1,6 +1,6 @@
 # Tests without the serial console, on the running i29
 
-> **History (2026-12-21):** the restart-safe tests for an i29 on Tenda's 4.9 system without a serial console (2026-12-18/19). This i29 now has a working console and runs 6.12; the scripts (`tools/hwtest/`) still fit an i29 on Tenda's system. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** the restart-safe tests for an i29 on Tenda's 4.9 system without a serial console (2026-12-18/19). This i29 now has a working console and runs 6.12; the scripts (`tools/hwtest/`) still fit an i29 on Tenda's system. `tools/ram_trial.sh` (test 8) is only on the branch `legacy`. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 State: 2026-12-18. For the agent that reaches the i29 over the network while the serial console is not found yet, the
 router on its current homemade firmware (Tenda's 4.9 kernel and the Pro stack). Asked by the maintainer: **if anything goes
@@ -83,7 +83,7 @@ Expected: `Check passed. Nothing was written.` Anything else is a finding to sen
 refuse this router as it is, and why. The two files take about the size of the image in RAM: below 20 MiB of `free`
 memory afterwards, remove them and restart before going on.
 Already run on virtual machines with Tenda's own system and layout (`antibrick/test_install_tenda_vm.py`,
-`test_install_vm.py`, both in CI); not on the i29 when this was written, where `i29-install` ran on 2026-12-20.
+`test_install_vm.py`, both run by hand); not on the i29 when this was written, where `i29-install` ran on 2026-12-20.
 
 ### Test 6: switch reference (N7)
 

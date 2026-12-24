@@ -4458,7 +4458,8 @@
   if ($('restore-btn')) {
     $('restore-btn').addEventListener('click', function () {
       var inp = $('restore-file'), file = inp && inp.files && inp.files[0];
-      if (!file || file.size > 196608) { toast(t('restore_pick_err'), true); return; }
+      // The web server takes 64 KiB per request: 48,000 bytes once written in base64 (today's backups: about 9 KiB)
+      if (!file || file.size > 48000) { toast(t('restore_pick_err'), true); return; }
       askConfirm(t('dlg_restore_t'), t('dlg_restore_b'), t('restore_btn')).then(function (yes) {
         if (!yes) return;
         var fr = new FileReader();

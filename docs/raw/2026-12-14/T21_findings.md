@@ -1,5 +1,9 @@
 # T21 — Tenda i29 U-Boot: recovery path without UART (read-only analysis)
 
+> **Never type the `update_*` and `reset_uboot_config` scripts listed below** (added 2026-12-24). They are printed as they were read. `update_uboot` erases U-Boot: there is no way back without a SPI clip.
+> On an i29 that runs 6.12, `update_kernel`, `update_rootfs` and `update_fullimage` erase the boot guard, the rescue system and the settings.
+> The only procedure that uses two of them on purpose: [way back to Tenda's system](../../UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten).
+
 Date: 2026-12-14. Read-only work: the router's flash was never written. The only device accesses were `cat /dev/mtd1..3` to /tmp, then `rm` of the copies.
 Image base / link address: **0xa0400000** (uImage ih_load). Addresses below are virtual addresses; file offset in `uboot_main.bin` = address − 0xa0400000.
 

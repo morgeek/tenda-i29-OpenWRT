@@ -495,6 +495,12 @@ static void refresh(bool with_ha)
 			h = read_json_file(p);
 		}
 	} else {
+		/* ubusd has restarted: libubus only leaves the loop, without a word, and every value would stay as it was */
+		if (g.ubus && !g.ubus->sock.registered) {
+			logm(LOG_WARNING, "ubus is gone: connecting again");
+			ubus_free(g.ubus);
+			g.ubus = NULL;
+		}
 		if (!g.ubus) {
 			g.ubus = ubus_connect(NULL);
 			if (g.ubus)

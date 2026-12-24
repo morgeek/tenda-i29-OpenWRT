@@ -261,7 +261,8 @@ Sources: [`CONTROL_SURFACE_MAP.md`](CONTROL_SURFACE_MAP.md) §5, [`DEVICE_INVENT
    (about 50 s of timeouts). Consequences:
    - **Prototyping no longer needs `mtd5`.** The 2 MiB size gate applies only to the final
      flashed layout, not to boot tests.
-   - The price is **one environment write**. Corrected method (2026-12-15): `fw_setenv`. U-Boot's
+   - **Closed: impossible, do not try.** U-Boot ignores the stored environment, except `ethaddr`. A start from RAM goes through the serial console ([`UART_RAM_BOOT.md`](../UART_RAM_BOOT.md)).
+   - What was planned: the price is **one environment write**, with `fw_setenv` (2026-12-15). U-Boot's
      redundant copy is `mtd2` + `0x2000` with boolean flags; `mtd3` is never read, so the earlier
      "copy B, flag `0x13`" plan would have done nothing. Runbook: [`M7_RAM_BOOT_TEST.md`](M7_RAM_BOOT_TEST.md).
    - It works only through the **LAN1 socket (`eth0_4`, switch L)**, the only port U-Boot brings up.

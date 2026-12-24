@@ -51,7 +51,7 @@ These results span different images and configurations. The initial RAM tests us
    - Only software crypto drivers registered in `/proc/crypto` on `6.12.112`.
 
 5. **Broadcast/multicast not delivered to Wi-Fi clients in `dc_mode0`** (ARP, mDNS): **fixed on the i29 on 2026-12-22**. DW0 marked group frames as unicast to station `0xff`; patch `0010` sets the group flag and index used by the vendor driver, which was not enough on the board. Patch `0012` sends one unicast copy per client and works (ARP on both bands, mDNS). Why the group path itself does not deliver is not known.
-6. **Firmware asserts** (`APP_FATAL` 244/2/34, 2302/0/71, 137/5/33), recovered in about 4 s. Cause read in firmware 6.1.1.72: it expects a hidden "master VAP" per radio, which the port's driver never creates. The fix (`0019` and `0020`) is on the board since 2026-12-22: none in 2 h 56, a night still needed.
+6. **Firmware asserts** (`APP_FATAL` 244/2/34, 2302/0/71, 137/5/33), recovered in about 4 s. Cause read in firmware 6.1.1.72: it expects a hidden "master VAP" per radio, which the port's driver never creates. The fix (`0019` and `0020`) is on the board since 2026-12-22: none in 12 h 44 on 2026-12-23, nor since.
 7. **Intermittent simulated-chip CI NULL dereference** in `wave600_dma_poll()`: fixed by patch `0011`; 16/16 local fake-firmware scenarios and the mock CI (run #17) pass.
 
 ## Remaining (`10/13` of the first-installation checklist)

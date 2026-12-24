@@ -6,10 +6,11 @@
 #                           console. On an older image, copy it to /tmp while the network works: sh /tmp/i29-net-watch
 #   i29-net-watch --check   every minute, from i29-health-guard.sh --led. An output queue towards a cable that is plugged in
 #                           holds frames and none has left for two minutes: the reading goes to /etc/i29_net_stall.txt. If the
-#                           gateway does not answer either, the i29 restarts. Never in the first hour, so never in a loop.
+#                           gateway cannot be reached either, the i29 restarts. Never in its first hour: once an hour at most.
 # No address and no network name in the reading; the last lines of the log are masked, read them before you publish them.
 # I29_SYSROOT prefixes /sys, /proc, /tmp and /etc (tests).
 R=${I29_SYSROOT:-}
+umask 077				# the reading holds lines of the log
 SEEN=$R/tmp/i29-net-watch.seen		# "queue out minutes port": what waited at the last check
 STUCK=$R/tmp/i29-net-watch.stuck	# what i29-health-guard.sh tells, while it lasts
 KEPT=$R/etc/i29_net_stall.txt
@@ -67,6 +68,19 @@ waiting_queues() {
 		}' before=1 "$SEEN" before=0 "$D/queues"
 }
 
+# Is the i29 still of use? Yes when the gateway answers a ping, or at least tells its address again: some never answer a ping.
+# Without a gateway: yes, unless nothing leaves by any of the cables that are plugged in.
+of_use() {
+	gw=$(ip route 2>/dev/null | awk '$1 == "default" { print $3; exit }')
+	if [ -z "$gw" ]; then
+		for i in $up; do case " $ports " in *" $i "*) ;; *) return 0 ;; esac; done
+		return 1
+	fi
+	ping -c 2 -W 2 "$gw" >/dev/null 2>&1 && return 0
+	${SLEEP:-sleep} 6	# Linux asks for the address 5 s after the ping
+	ip neigh show "$gw" 2>/dev/null | grep -q REACHABLE
+}
+
 check() {
 	[ -n "$D" ] || return 0
 	waiting_queues > "$SEEN.new" && mv "$SEEN.new" "$SEEN"
@@ -82,14 +96,10 @@ check() {
 		{ echo "Nothing left by $ports for two minutes"; reading 2>&1; } > "$KEPT.new" && mv "$KEPT.new" "$KEPT"
 		sync
 	fi
-	gw=$(ip route 2>/dev/null | awk '$1 == "default" { print $3; exit }')
-	if [ -n "$gw" ] && ping -c 2 -W 2 "$gw" >/dev/null 2>&1; then
-		return 0	# the rest of the network works: no restart for one port
+	if [ "$(uptime_s)" -lt 3600 ] || of_use; then
+		return 0	# no restart for one port when the rest works
 	fi
-	if [ "$(uptime_s)" -lt 3600 ]; then
-		return 0
-	fi
-	logger -t i29-net "the gateway does not answer either: the i29 restarts"
+	logger -t i29-net "nothing else works either: the i29 restarts"
 	echo "Restarted by i29-net-watch on $(date '+%F at %H:%M')" >> "$KEPT"
 	sync
 	reboot

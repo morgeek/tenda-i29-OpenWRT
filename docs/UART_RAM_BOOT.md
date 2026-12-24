@@ -1,6 +1,7 @@
 # First start of Linux 6.12 on the i29, from RAM, with the serial console
 
-**Run on the board on 2026-12-20** (HW_FINDINGS §15-19): the RAM image, the rescue system, the way back and the watchdog. This page stays the procedure for a start from RAM. Every U-Boot command below was also typed into the real U-Boot of the i29 in an emulator
+**Run on the board on 2026-12-20** (HW_FINDINGS §15-19): the RAM image, the rescue system, the way back and the watchdog. This page stays the procedure for a start from RAM,
+written for an i29 that still has Tenda's system in flash. **On an i29 where 6.12 is installed** (the bench one), cutting the power brings the installed 6.12 back, not Tenda's system. Every U-Boot command below was also typed into the real U-Boot of the i29 in an emulator
 ([`tools/emu_uboot_ramboot.py`](../tools/emu_uboot_ramboot.py), which reads the commands from this page): the image arrives intact, starts with the
 right command line, and the flash is not written. The emulator does not cover the Ethernet chip, the cable, or the kernel itself.
 
@@ -10,7 +11,7 @@ In French, in the order of the evening: [`FICHE_SEANCE_SERIE.md`](FICHE_SEANCE_S
 
 ## Why it is safe
 
-- The image is loaded into RAM and started from there. **Cutting the power brings Tenda's system back**, whatever happened.
+- The image is loaded into RAM and started from there. **Cutting the power brings the system of the flash back**, whatever happened: Tenda's, or 6.12 where it is installed.
 - In this image every flash partition is read-only, enforced by the kernel. OpenWrt would otherwise format the settings area at the end of its boot
   if it did not recognise it.
 - If the 6.12 system freezes, it stays frozen: the watchdog is left off in this image. Cut the power.
@@ -266,7 +267,8 @@ cp …/rescue/rescue-ram.bin ~/i29-tftp/i29-rescue.bin
 # bootm 0x84000000
 ```
 
-The console must say `Trial from RAM: for this kernel the whole flash is read-only`, then `address 192.168.2.1 on lan1` and `SSH is ready`. If the first line is missing, cut the power: wrong file.
+The console must say `Trial from RAM: for this kernel the whole flash is read-only`. Then come, **in either order**, `SSH is ready` and `addresses 192.168.2.1, 169.254.29.29, fe80::29 on lan1`.
+If the first line is missing, cut the power: wrong file.
 Press Enter for a shell. From the Mac, which still has `192.168.2.2`:
 
 ```sh
@@ -279,15 +281,15 @@ ssh -o UserKnownHostsFile=/dev/null root@192.168.2.1      # your usual key or pa
 | `sha256sum /dev/mtd0` | `b73429de9a51…d32117` | The flash is read without an error (U-Boot, same checksum as in our dump) |
 | `cat /dev/mtd[0-9] > /dev/null; dmesg \| tail` | No error | The whole flash is readable |
 | `i29-flash erase yes` | `no boot guard in this flash … nothing is written` | The refusal works. It is safe to type: the kernel refuses too |
-| Cable moved from LAN1 to LAN0 (the injector's data socket) | `address 192.168.2.1 on lan0` on the console within 5 s | The rescue system follows the cable |
+| Cable moved from LAN1 to LAN0 (the injector's data socket) | `addresses 192.168.2.1, 169.254.29.29, fe80::29 on lan0` on the console within 5 s | The rescue system follows the cable |
 
 `GPHY firmware unavailable` in `dmesg`, or no `lan0` and `lan1` in `/sys/class/net`: the Ethernet ports did not start. Keep the log. **No installation is possible until this works.**
-Then `reboot`, or cut the power: Tenda's system is back.
+Then `reboot`, or cut the power: the system of the flash is back.
 
 ## 7. Way back to Tenda's system, if its kernel or root file system were ever overwritten
 
 **Not needed after a RAM start**, which changes nothing. It is here because the serial console makes it possible, without a clip, as long as U-Boot is intact.
-It **erases the settings** (`/overlay`): the Pro stack is installed again afterwards from the backup.
+It **erases the settings** (`/overlay`): the Pro stack for Tenda's 4.9 system (branch `legacy`, no longer developed) is installed again afterwards from the backup.
 
 **Use your unlocked Tenda image** (made by `build_final.py`, the one the Pro stack was installed on), not the plain factory file: the plain one has a root password nobody knows, no telnet and no SSH, so nobody could log in, even in the serial
 console. On the Mac, cut it in two and serve both (`i29_prepare_install.py` does it too):

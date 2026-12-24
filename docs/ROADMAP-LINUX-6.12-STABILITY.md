@@ -15,7 +15,7 @@ Do not treat historical test figures as guarantees. Every result must identify f
 
 ## 2. Baseline and known work
 
-The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `dev` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-29.
+The project has a historical OpenWrt 19.07.1 / Linux 4.9.206 reference and one active target: OpenWrt 25.12.6 / Linux 6.12.112. The bench i29 has run Linux 6.12 from flash behind the boot guard since 2026-12-20. Ethernet, SSH, 2.4/5 GHz Wi-Fi, WPA2/WPA3, VLAN, CPU frequency scaling, LEDs and anti-brick recovery have been exercised on the board; reconfirm each capability on the release candidate of `dev` before release. Evidence and limits are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) sections 16-38.
 
 ### Wi-Fi / WAV600
 
@@ -35,17 +35,11 @@ A historical comparison reported TCP LAN1 throughput of 88.1 Mbps on Linux 4.9.2
 - Earlier RPC parity tracking reported 85/92 checks *(on RAM image `1339c04`, before PRs #59-#64)*. Re-run and publish a current inventory, including RPC, EIP-97 and required network packages.
 - A previous First Flash Gate report was 10/13 validations. Recalculate from current tests; do not carry the old count forward as current status. *(checked 2026-12-21: 10/13 in [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md); the installation itself was made at 9/13. Those 13 conditions are for installing, not this release gate.)*
 
-### Open board issues and fixes awaiting validation *(state checked 2026-12-21)*
+### Open board issues and fixes awaiting validation *(state checked 2026-12-24)*
 
-*(Checked 2026-12-22: this list is the state of 2026-12-21. Since then, on the router with image `c234dd0`: group frames reach Wi-Fi clients (`0012`), `reboot` after a recovery and the WPA3 setting are fixed, and the assert 244 has a cause read in the firmware, with a fix that is only simulated. Current state: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects).)*
+*(Checked 2026-12-24.)* The five issues listed here on 2026-12-21 are corrected on the router: group frames (`0012`), the firmware asserts (`0019` with `0020`), `reboot` after a recovery, the WPA3 setting, and a NULL pointer (`0011`).
 
-- Broadcast and multicast still fail on the installed image in `dc_mode0` (ARP, mDNS, printing), both bands. Patch `0010` fixes DirectConnect group-frame encoding in code; local fake-firmware scenarios and Wave600 mock CI #17 pass, but the patch has not been tested on the board.
-- Intermittent firmware asserts `APP_FATAL core=0 line=244`, each recovered in about 4 s.
-- A software `reboot` hung after a firmware recovery on the installed image. Fix `d60fe62` passes CI but has not been tested on the router.
-- WPA3 currently needs `beacon_prot=0`, which was set manually on the router. `d60fe62` adds it to the image configuration; that change is not installed yet.
-- The simulated-chip CI found an intermittent `NULL pointer dereference` in `wave600_dma_poll()`. Patch `0011` passes local fake-firmware scenarios and Wave600 mock CI #17; hardware validation is still required.
-
-Details and next steps: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects).
+**Open now, first of all: the network stop of 2026-12-23** (D14). All the open defects, with their proof and next step: [`STABILITY_STATUS.md`](STABILITY_STATUS.md#open-defects).
 
 ## 3. Work phases
 

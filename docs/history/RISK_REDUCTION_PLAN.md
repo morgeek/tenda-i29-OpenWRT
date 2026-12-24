@@ -1,5 +1,7 @@
 # Risk reduction plan — raising the odds of the three tracks
 
+> **History (2026-12-24):** plan of 2026-12-15. Since then: no SPI clip was bought, the serial console works (2026-12-20), and Linux 6.12 is installed behind the boot guard. Nothing of this page is to be run any more. Current state: [ROADMAP.md](../ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](../HW_FINDINGS_2026-12-20.md).
+
 > The order of the work is now defined in [`PATH_TO_THE_GOAL.md`](../PATH_TO_THE_GOAL.md); where they differ, it wins.
 
 State: **2026-12-15**. Requested by the maintainer: raise the chance of success of every track as far as it goes, and record it in Git.
@@ -81,7 +83,7 @@ Rules built into the tool:
 What the RAM trial **cannot** prove: the boot path (`rc.local`, `S09i29-rollback`, the ubus socket link at boot), the JFFS2 space after
 the real install, and `opkg` itself. Those are covered by `deploy_pro_stack.sh --check`, its backup gate, and action 7.
 
-Tested in CI-like conditions by [`tests/test_ram_trial.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy-4.9/tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
+Tested in CI-like conditions by [`tests/test_ram_trial.py`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/legacy/tests/test_ram_trial.py): a fake router root, stubbed `mount`/`umount`,
 under BusyBox `ash`. It checks the plans, that unmounts are the exact reverse of mounts, the restarts, the timer and `confirm`, the
 BusyBox guard, the library symlink case, and that no file outside the RAM directory changes.
 

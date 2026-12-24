@@ -3,7 +3,8 @@
 Study, order and router test: [`docs/HARDWARE_MAX_6.12.md`](../../../docs/HARDWARE_MAX_6.12.md).
 
 `port/apply.sh` applies `00*.patch` after `../wave600-gen6b/` and `../offload/`. **Everything that changes the way of a frame is off by default**; what is always on is said in the table.
-Take the series from the end of `agent/T101-follow-the-bridge`: in earlier versions of `0009`, buffers went back through another port than before even with everything off.
+Take the series from `dev`: in the first versions of `0009` (old commits of the branches T99 to T101), buffers went back through another port than before even with everything off.
+**`short_path` 3 stays off** until [the stop of 2026-12-23](../../../docs/NETWORK_STOP_2026-12-23.md) is explained.
 
 | Patch | What |
 |---|---|

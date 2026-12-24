@@ -1,6 +1,6 @@
 # Documents
 
-Index by role, updated 2026-12-22. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
+Index by role, updated 2026-12-24. The bench i29 runs Linux 6.12 behind the boot guard. The maintainer stopped all 4.9
 development and validation on 2026-12-21; its files are on the branch `legacy`, for units still on Tenda's system. Use [`ROADMAP.md`](ROADMAP.md) for the project summary,
 [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for current validation results and blockers, and
 [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) for the plan and the only list of open work. [`../VERIFIED_FACTS.md`](../VERIFIED_FACTS.md)
@@ -13,17 +13,16 @@ session records: [`history/`](history/README.md).
 |---|---|
 | [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) | **The objective** (maintainer, 2026-12-21): a stable, performant, reproducible 6.12 firmware; work phases, test plan, release acceptance gate |
 | [`STABILITY_STATUS.md`](STABILITY_STATUS.md) | **The results** against that objective: every release criterion and feature, its status and its proof; the open defects |
-| [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | First trial image `349a500`, **superseded**: contents, checks made before the installation, why it was dropped |
 | [`ROADMAP.md`](ROADMAP.md) | **The current state**: direction, milestones, gates, what waits for the maintainer |
 | [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) | **The plan and the only list of open work**, with priority, proof and who acts; review of the roadmap documents |
-| [`PARALLEL_WORK_2026-12-22.md`](PARALLEL_WORK_2026-12-22.md) | **For agents working in parallel:** the new base, what left the tree, the deleted branches |
-| [`MAIN_PROPOSAL_2026-12-22.md`](MAIN_PROPOSAL_2026-12-22.md) | What goes on `main`, what to archive or delete (in French), with the maintainer's decisions |
 | [`PRO_STACK_4.9_README.md`](PRO_STACK_4.9_README.md) | The former README: the Pro stack on Tenda's 4.9 system, no longer developed |
-| [`AUDIT_BRIEF_2026-12-22.md`](AUDIT_BRIEF_2026-12-22.md) | **For the agent of the full audit**: task, order, proof, limits |
-| [`AUDIT_2026-12-23.md`](AUDIT_2026-12-23.md) | **The latest audit**: the real state of each function, what is corrected, the next versions in order |
-| [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | **Result of that audit**: verdict, findings A1 to A53, answers to the doubtful points, merge order of the pending branches, statements corrected |
-| [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md) | **Review of trial image 13**: stay on it or go back, what to read on the i29, the way back to `6cdeea5` |
 | [`AGENT_NEXT.md`](AGENT_NEXT.md) | What the agents do next, in order: read it first |
+| [`AUDIT_2026-12-24.md`](AUDIT_2026-12-24.md) | **The latest audit**: what holds, which findings are closed or open in the code of today, what was corrected |
+| [`AUDIT_2026-12-23.md`](AUDIT_2026-12-23.md) | The audit of the day before: the real state of each function, the next versions in order, the maintainer's decisions |
+| [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | The full audit of 2026-12-22: findings A1 to A53, with the state of each one on 2026-12-24 |
+| [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md) | Review of trial image 13: what to read on the i29, the way back to `6cdeea5` |
+| [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Task sheets still of use, T82 (country, channel, radar) first |
+| [`PARALLEL_WORK_2026-12-22.md`](PARALLEL_WORK_2026-12-22.md), [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | History: the branches merged and deleted, never to be pushed again; the first trial image, dropped |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
 | [`UPSTREAMING.md`](UPSTREAMING.md) | What can be offered to OpenWrt, where, and the rules to follow |
@@ -45,15 +44,15 @@ session records: [`history/`](history/README.md).
 
 | Document | Holds |
 |---|---|
-| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-30), `J1` pinout (§15) |
+| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-38), `J1` pinout (§15) |
 | [`NETWORK_STOP_2026-12-23.md`](NETWORK_STOP_2026-12-23.md) | **Why the network stopped on 2026-12-23 while Linux ran on** (D14): where, the causes in order, what to read on the i29 |
+| [`LAN0_LINK_DROPS.md`](LAN0_LINK_DROPS.md) | The link of lan0 falls for 10 to 14 s (D12): the switch it is cabled to, not the i29 |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
 | [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
 | [`HARDWARE_READINGS_2026-12-22.md`](HARDWARE_READINGS_2026-12-22.md) | Read in the sources for whoever writes the code: beam forming, rate limits by the hardware, more than 32 clients, channel load and noise |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
 | [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) | The SPI flash layout and U-Boot, disassembled |
 | [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda's image format and services |
-| [`FULL_DUMP_ANALYSIS.md`](FULL_DUMP_ANALYSIS.md) | The full flash dump, decoded |
 | [`STOCK_WIFI_REFERENCE_2026-12-17.md`](STOCK_WIFI_REFERENCE_2026-12-17.md) | Tenda's Wi-Fi when it works: the reference to compare with |
 | [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | Wi-Fi feature scope, current evidence and acceptance plan for Linux 6.12 |
 | [`UART_AND_PORTS_2026-12-16.md`](UART_AND_PORTS_2026-12-16.md), [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md), [`BENCH_RESULTS_2026-12-18.md`](BENCH_RESULTS_2026-12-18.md) | Dated records that other rules still point to (sockets, failsafe and button, LAN1 recovery on the board) |
@@ -70,10 +69,9 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
-| [`LAN0_LINK_DROPS.md`](LAN0_LINK_DROPS.md) | The link of lan0 falls for 10 to 14 s (D12): what the code excludes, what to read, the trials in order |
-| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding and tests. The cause and the fix are in its version on `agent/T80-interferer-master-vap` |
+| [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding, tests, the cause and the fix |
 | [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Reviews of patches `0019` and `0020` (hidden master VAP): **`0019` must never be installed without `0020`**; the firmware's rules to add, start, stop and remove a VAP |
-| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0013`, where each is proven, open defects, known limits |
+| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0030`, where each is proven, open defects, known limits |
 | [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
 | [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow download from the cable to a 5 GHz client: what the code says, the readings that settle it |
@@ -97,5 +95,5 @@ session records: [`history/`](history/README.md).
 ## Data
 
 [`raw/`](raw/2026-12-14/README.md) (Tenda's system, 2026-12-14), [`screenshots/`](screenshots) (`/pro/` on 2026-12-14),
-[`demo/`](demo) (the mock used by the online demo and the CI), [`ha-blueprints/`](ha-blueprints), [`upstream/`](upstream)
-(a bug report for `usteer`, not sent yet).
+[`demo/`](demo) (the mock used by the online demo and the CI), [`ha-blueprints/`](ha-blueprints), [`upstream/`](upstream/patches/README.md)
+(a bug report for `usteer` and the first patches in OpenWrt's format, not sent yet).

@@ -1,10 +1,12 @@
 # Le matériel de l'i29 sous Linux 6.12 : vu, utilisé, inactif
 
-État au 22 décembre 2026, image installée `c234dd0`. Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
-maximum, et où en est l'accélération PPA ? Un relevé en lecture seule a été fait sur l'i29 pour cette page (voir [Relevé](#relevé-du-22-décembre)), et aucun code n'a été changé.
+État au 24 décembre 2026, image installée `5c81b79` (la 13e). Demandé par le mainteneur : tout le matériel est-il vu et utilisé à son
+maximum, et où en est l'accélération PPA ? Le [relevé](#relevé-du-22-décembre) en lecture seule date de l'image `c234dd0`.
 
 **Réponse.** Non. Le système démarre et fait fonctionner tout ce qui est nécessaire à une borne Wi-Fi, mais l'accélération réseau
-ne sert pas : chaque paquet passe par le processeur, qui plafonne près de 360 Mb/s sur LAN1. C'est le plus gros potentiel inutilisé.
+ne sert pas : chaque paquet passe par le processeur, qui plafonne à environ 400 Mb/s entre les deux prises (360 avant l'image 13). C'est le plus gros potentiel inutilisé.
+Un réglage logiciel, `short_path` 3, donne 719 à 898 Mb/s, mais il reste coupé : le réseau s'est arrêté avec lui ([analyse](NETWORK_STOP_2026-12-23.md)).
+Décidé le 23 décembre : l'accélération matérielle n'est pas nécessaire pour la première version.
 
 Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé** (déduction à vérifier).
 
@@ -14,16 +16,16 @@ Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé**
   toujours là, et le port contient un pilote pour l'un d'eux, le PAE (table de routage matérielle).
 - **Aucun trafic n'y passe** (mesuré : `pae_bind=0`, `replace_ok=0`, `hit=0`) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
   routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Le défaut côté Wi-Fi qui l'interdisait aussi est
-  corrigé dans le code (`offload/0001`, branche `agent/T71-hw-offload`), pas sur l'i29 ; ce correctif seul n'accélère rien pour un pont.
-- **Le travail (T71) est sur la branche `agent/T71-hw-offload`** : étude du pont matériel (`HW_BRIDGE_OFFLOAD_6.12.md`), commutateur d'essai `right_fdb`, correctif de la
-  table de flux. La suite logicielle va de `agent/T95-hardware-max` à `agent/T101-follow-the-bridge`, qui contient toutes les autres (`HARDWARE_MAX_6.12.md`). Pour les priorités 1 à 3, ces pages
-  remplacent celle-ci. Aucun de ces patchs n'a encore été essayé sur l'i29.
+  corrigé (`offload/0001`, dans l'image 13, coupé) ; ce correctif seul n'accélère rien pour un pont.
+- **Le travail (T71) est dans `dev`** : [étude du pont matériel](HW_BRIDGE_OFFLOAD_6.12.md), réglage d'essai `right_fdb`, correctif de la table de flux (dossier `offload/`), et la suite logicielle
+  (dossier `datapath/`, [page](HARDWARE_MAX_6.12.md)). Pour les priorités 1 à 3, ces pages remplacent celle-ci. L'image 13 contient les patchs `0001` à `0014` ; `right_fdb` n'a pas encore été essayé.
 - **La puce en est capable :**
 
 | Système | Trafic | Débit | Processeur |
 |---|---|---|---|
 | i29, Tenda 4.9 (mesuré le 16/12) | Internet vers Wi-Fi 5 GHz, ponté | 439 à 550 Mb/s | 15 à 18 % |
 | i29, 6.12 (mesuré le 22/12) | Internet par LAN1, ponté | 293 à 362 Mb/s | `cpu0` de 77 à 100 % |
+| i29, 6.12, image 13 (mesuré le 23/12) | Entre LAN0 et LAN1, ponté | 393 à 417 Mb/s | `cpu0` à 94 % |
 | i29, 6.12 (mesuré le 22/12) | Internet vers mobile 5 GHz | 268 / 289 Mb/s | non relevé |
 | Archer AX50, 6.12, même puce (chiffres de son auteur) | Wi-Fi vers WAN, **routé** | 786 à 840 Mb/s | 2,5 % |
 
@@ -33,7 +35,7 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 
 | Bloc | État en 6.12 | Preuve | Ce qui manque |
 |---|---|---|---|
-| Processeur, 2 cœurs, 4 fils | **Utilisé, mieux que chez Tenda** : Linux a les 4 fils, contre 3 en 4.9 | mesuré | Réseau filaire : une seule interruption, sur `cpu0` |
+| Processeur, 2 cœurs, 4 fils | **Utilisé, mieux que chez Tenda** : Linux a les 4 fils, contre 3 en 4.9 | mesuré | Réseau filaire : une seule interruption, sur `cpu0` ; le reste du travail est réparti depuis l'image 13 |
 | Fréquence 150 / 600 / 800 MHz | **Utilisé** : 800 MHz fixe par défaut, profils de `/pro/` | mesuré | Rien pour le débit : 800 MHz est le maximum prévu par Tenda |
 | Files du processeur (CBM) | **Partiel** : 4 interruptions prévues, 1 demandée, toute sur `cpu0` ; chaque paquet est copié à l'arrivée et au départ | mesuré ; copies : lu | Plusieurs files, moins de copies |
 | Commutateurs GSWIP (2) | **Partiel** : les deux prises à 1 Gb/s, mais le pont entre elles est fait par le processeur | mesuré, lu | Transfert direct |
@@ -43,13 +45,13 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | MPE (4e fil chez Tenda) | **Absent** ; ce fil sert à Linux | lu | Rien : 0 session MPE chez Tenda aussi |
 | TOE (découpage TCP) | **Absent** ; découpage et sommes de contrôle désactivés sur `eth0` | lu | Peu utile à un pont |
 | Chiffrement EIP-97 | **Inactif** : horloge allumée, aucun pilote choisi | mesuré (`/proc/crypto`), lu | Utile pour un VPN IPsec, pas pour le Wi-Fi |
-| Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Stabilité d'abord (244/2/34, 2302) |
+| Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Rien d'urgent : les plantages 244/2/34 et 2302 n'ont pas reparu depuis leur correction (12 h 44, puis 13 h 49) |
 | Wi-Fi 160 MHz | **Annoncé, jamais essayé** | mesuré (annonce) | Essai ; canaux soumis au radar en Europe |
 | Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | mesuré (annonce), lu (mode) | Essai ; gain inconnu |
 | Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 16 clients au plus vus |
 | Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
 | Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
-| Capteurs de température | **Processeur seulement**, avec protection à 115 °C. Les capteurs des radios répondent « Not supported » avec ce pilote (corrigé le 22 décembre au soir) | mesuré | Pas de protection contre une radio trop chaude |
+| Capteurs de température | **Utilisés** : le processeur, avec protection à 115 °C, et la puce Wi-Fi depuis l'image 13 (57 °C lus, §33.3) | mesuré | Voir la protection agir sur l'i29 |
 | Voyants | **Utilisé** | mesuré | Rien |
 | Bouton | **Vu** ; le nouveau script n'est testé qu'en simulation | mesuré, simulé | Un essai à la main |
 | Watchdog | **Utilisé** : un seul, armé par Linux ; les autres étaient inactifs en 4.9 aussi | mesuré | Rien |
@@ -76,12 +78,12 @@ La stabilité du Wi-Fi passe avant tout ce qui suit : un débit doublé ne sert 
    les 4 liens DMA sont prêts, l'entrée venant du GSWIP-R compte 3 497 112 trames, autant que la file du processeur (3 497 118), et l'entrée
    directe `eqm5_dma2rx14` est à 0. La part de LAN1 dans ce trafic n'a pas été relevée. Le GSWIP-R est donc un point
    commun où une règle par adresse MAC pourrait envoyer directement vers LAN0 ou le Wi-Fi (supposé). **Étudié depuis :** c'est la méthode du
-   système d'origine (lu dans les sources GPL du fabricant) ; un essai entre les deux prises est prêt sur `agent/T71-hw-offload`.
+   système d'origine (lu dans les sources GPL du fabricant) ; l'essai entre les deux prises est prêt (`right_fdb`, ligne S6 du [plan](PATH_TO_THE_GOAL.md)).
 2. **Le chemin logiciel a de la marge** (lu ; file unique mesurée). `grx500_poll()` et `grx500_xmit()` copient chaque trame entière ; seule l'interruption
    `GRX500_RX_IRQ_INDEX` est demandée sur les quatre `dqm-cpu0..3` du device tree. Un commentaire du pilote dit que le flux
    arrive toujours sur la même file : il faut comprendre le répartiteur avant de promettre un partage.
-   **Écrit depuis**, désactivé par défaut et non mesuré (`agent/T95-hardware-max`, `agent/T96-queues-and-bench`) : mesure du temps par trame, copies allégées,
-   sommes de contrôle vérifiées par le commutateur, et compteurs de pertes. Trouvé en route (lu) : **chaque file de sortie n'accepte que 32 trames venant du
+   **Écrit depuis**, désactivé par défaut : mesure du temps par trame, copies allégées, sommes de contrôle vérifiées par le commutateur, et compteurs de pertes.
+   Trouvé en route (lu) : **chaque file de sortie n'accepte que 32 trames venant du
    processeur**, les deux bandes Wi-Fi partagent la même file, et une perte à cet endroit n'apparaît dans aucun compteur de Linux.
 3. **La réserve jumbo semble inutile** (supposé). Le pilote limite la MTU à 1 536 octets et refuse à l'arrivée toute trame hors de la réserve
    standard, mais des routes DMA « jumbo » sont tout de même configurées. Vérifier leurs compteurs à zéro avant de réduire.
@@ -104,7 +106,7 @@ Fait en lecture seule sur l'i29 par le fil qui a accès à la console (image `c2
 ### Files de sortie : pas de perte notable vers LAN1
 
 Mesuré le 22/12 sur l'image de la PR 93 (`HW_FINDINGS_2026-12-20.md` §30.1, commit `01f2cc1`), avec la lecture proposée par `HARDWARE_MAX_6.12.md` : 63 puis 40 trames manquantes sur environ 550 000,
-en 30 s de téléchargement à 263-309 Mb/s, et -3 au repos. C'est dans la marge de la méthode : la limite de 32 tampons n'explique pas le débit de LAN1. **Vers le Wi-Fi, pas encore mesuré.**
+en 30 s de téléchargement à 263-309 Mb/s, et -3 au repos. C'est dans la marge de la méthode : la limite de 32 tampons n'explique pas le débit de LAN1. **Vers le Wi-Fi, rien ne manquait non plus** pendant des téléchargements à 79-154 Mb/s (§36, §37).
 
 ### La minuterie de `cpu2` : le relais Wi-Fi du pilote
 
@@ -118,90 +120,30 @@ réarme sans fin, trafic ou non : 17 191 031 passages, soit une toutes les 200 m
 pilote pourrait l'arrêter au repos et la relancer à chaque envoi. Avec un pont accéléré (T71), les trames arriveraient sans prévenir le processeur : il faudrait alors la garder, ou la ralentir au
 repos au prix d'un peu de latence. À décider après T71. Aucun gain mesurable au repos, donc hors du classement.
 
-## Où est le goulet ? Essai des trois trajets
+## Les essais de débit, faits les 22 et 23 décembre
 
-Demandé par Morgeek le 22/12 : LAN0 vers LAN1, LAN1 vers le Wi-Fi, LAN0 vers le Wi-Fi. **Mesurés le soir même, sans Internet** ([`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) §30.7) : LAN0 vers LAN1 à 311-353 Mb/s, `cpu0` à 93-100 % ; Wi-Fi vers LAN1 à 317 Mb/s, `cpu0` à 77 % ; vers le Wi-Fi environ 150 Mb/s, `cpu0` sous 40 %, une seule passe, à refaire avec `iperf3`.
-Aucune perte nette dans les files. Le tableau ci-dessous est la prévision écrite avant.
+Les prévisions et les modes d'essai qui se trouvaient ici sont remplacés par leurs résultats.
 
-| Trajet | Ce qu'on sait (par Internet, sur l'i29) | Ce que le code laisse attendre (déduit, pas mesuré) |
-|---|---|---|
-| LAN0 vers LAN1 | 263 à 362 Mb/s, `cpu0` à 65-91 % | Limite proche de 360 Mb/s, à `cpu0` |
-| LAN1 vers LAN0 | 323 à 358 Mb/s, `cpu0` à 89-100 % | Même limite : `cpu0` est plein |
-| LAN0 vers le Wi-Fi 5 GHz, et retour | 268 / 289 Mb/s sur un téléphone, charge non relevée | `cpu0`, ou la radio, ou la file de sortie du Wi-Fi |
-| LAN1 vers le Wi-Fi, et retour | Rien | Comme LAN0 vers le Wi-Fi : mêmes files, même processeur |
+**Le goulet est le processeur.** Entre les deux prises, sans Internet, 311 à 353 Mb/s avec `cpu0` à 93-100 % ([§30.7](HW_FINDINGS_2026-12-20.md)). Aucune perte nette dans les files de sortie, ni vers les
+câbles (§30.1, §33.4), ni vers un téléphone en 5 GHz (§36, §37).
 
-**Points communs aux trois.** Chaque trame arrive par une seule interruption, sur `cpu0`, et est copiée deux fois. Les deux bandes Wi-Fi partagent une seule file de sortie de 32 tampons : c'est le seul endroit où des
-pertes sont attendues et pas encore cherchées.
+| Réglage | LAN0 vers LAN1 | LAN1 vers LAN0 | État |
+|---|---|---|---|
+| Le travail en ligne sur les quatre cœurs (masques `2`, `c`, `c`) | 405 à 417 Mb/s | 393 à 400 | **En service** depuis l'image 13 (§33.3, [page](PACKET_STEERING_6.12.md)) |
+| `short_path` 1 ou 2 | 354 à 398 | 337 à 393 | N'apporte rien |
+| **`short_path` 3** | **719 à 729** | **885 à 898** | **Coupé.** Le réseau s'est arrêté après 11 h 24 avec lui, cause non prouvée ([analyse](NETWORK_STOP_2026-12-23.md)) |
+| `rx_spread` | 305 à 350 | 297 à 348 | N'apporte rien, reste coupé |
 
-**Relevé :** [`tools/hwtest/path_load.sh`](../tools/hwtest/path_load.sh), en lecture seule, sur l'i29 pendant chaque transfert. Utilisé sur l'i29 le 22/12 au soir (§30.7).
+**Vers un téléphone en 5 GHz, à 2 m** (§37) : 154 Mb/s en réception depuis le réseau de la maison avec `short_path` 3, 122 sans. La limite n'est alors plus dans les files ni dans un cœur plein (tâche S-d du
+[plan de travail](AGENT_NEXT.md)).
 
-1. Sans Internet : `iperf3` d'une machine côté LAN0 à une machine sur LAN1, puis à un client 5 GHz proche ; enfin de LAN1 à ce client. L'i29 ne doit être ni serveur ni client : cela chargerait son processeur.
-2. Chaque trajet dans les deux sens (`-R`), avec 1 puis 4 flux (`-P 4`), 30 s, deux fois. Pendant ce temps, sur l'i29 : `sh path_load.sh 20 "LAN0 vers LAN1, 4 flux"`.
-3. Noter la vitesse de lien de chaque machine : 1 Gb/s sur chaque câble, et pour le Wi-Fi la bande, la largeur, le signal et le débit de lien.
+Outils : [`path_load.sh`](../tools/hwtest/path_load.sh) relève la charge pendant un transfert, sans rien changer ; [`rps_try.sh`](../tools/hwtest/rps_try.sh) essaie d'autres masques et remet ceux d'avant.
 
-| On voit | Goulet |
-|---|---|
-| `cpu0` au-dessus de 90 %, les autres libres | La réception sur un seul cœur |
-| Un autre cœur au-dessus de 90 % | La répartition : un seul flux reste sur un seul cœur. Comparer 1 et 4 flux |
-| Aucun cœur plein, `missing` élevé vers le Wi-Fi | La file de 32 tampons |
-| Aucun cœur plein, rien de perdu, Wi-Fi seul lent | La radio ou l'appareil : comparer au débit de lien, dont la moitié environ est utile |
-| `backlog` refuse des trames | La file d'attente d'un cœur |
-| Aucun cœur plein, rien de perdu, câble lent | La machine d'essai, ou la fréquence du processeur (première ligne du relevé) |
-
-## Répartir la charge sur plusieurs cœurs
-
-Demandé par Morgeek le 22/12 : `cpu0` est plein, d'autres cœurs ne font presque rien. **Oui, c'est possible, et l'autre agent l'a déjà écrit** (T100, `rx_spread`, dans `agent/T101-follow-the-bridge`). Simulé seulement.
-
-**Pourquoi `cpu0` reste plein malgré la répartition actuelle** (lu). Il reçoit l'unique interruption, copie chaque trame, vérifie sa somme de contrôle et regroupe les trames (GRO). RPS ne confie aux autres cœurs que la
-suite : le pont et l'envoi, avec sa deuxième copie.
-
-| Moyen | Effet attendu | État |
-|---|---|---|
-| **`rx_spread`** (T100) : `cpu0` lit seulement l'en-tête, le cœur de la connexion fait le reste | 2 000 cycles par trame sur `cpu0` au lieu de 41 600 | Simulé. Relu ici sans défaut bloquant ; test rejoué : 203 contrôles réussis, 0 échec, sous KASAN |
-| **`short_path`** (T99) : moins de copies, puis aucune | Jusqu'à 57 % de temps en moins, tous cœurs confondus. C'est ce qui aide **une connexion seule** | Simulé |
-| Les quatre interruptions de la puce | Le répartiteur matériel sait partager par numéro de flux ou à tour de rôle. À tour de rôle, les trames d'une connexion se doubleraient. Par flux, il faut des règles dans le switch | Lu. Seulement si `cpu0` reste plein avec `rx_spread` |
-| Autres masques RPS, sans nouvelle image | Inconnu, voir ci-dessous | Déduit, à essayer |
-| NAPI en fil sur `eth0` | 267 / 230 Mb/s sans RPS, moins bien que RPS seul. Déplace le travail, ne le partage pas | Mesuré, §26 |
-
-**Un indice dans les mesures.** `cpu0` et `cpu1` sont deux fils du même cœur physique (déduit de l'ordre de Linux ; à confirmer par `thread_siblings_list`). Or, de LAN0 vers LAN1, moins `cpu1` travaille, plus le débit est haut :
-
-| `cpu1` | 8 % | 32 % | 51 % | 61 % |
-|---|---|---|---|---|
-| Mb/s | 353 | 328 | 311 | 322 |
-
-Quatre mesures ne prouvent rien, mais le masque actuel `e` donne du travail à `cpu1`. Lui préférer `cpu2` et `cpu3` peut laisser plus de place à `cpu0`.
-
-### Essai possible sans nouvelle image
-
-[`tools/hwtest/rps_try.sh`](../tools/hwtest/rps_try.sh), à côté de `path_load.sh`, change les masques RPS pendant un transfert, relève la charge, puis remet les réglages d'avant. **Fait sur l'i29 le 22/12 au soir** ([§30.8](HW_FINDINGS_2026-12-20.md)) : `line` donne 430 à 438 Mb/s, contre 298 à 378 avec les réglages d'alors. `cpu0` et `cpu1` sont bien deux fils du même cœur. Le réglage permanent est la PR 99, à vérifier avant fusion.
-
-```sh
-cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
-for c in now c line flow now; do sh rps_try.sh $c 20; done
-```
-
-| Cas | `eth0` / `lan0` et `lan1` | Partage |
-|---|---|---|
-| `now` | 0 / e | Aujourd'hui |
-| `c` | 0 / c | `cpu1` ne reçoit plus de travail |
-| `line` | 2 / c | `cpu0` copie, `cpu1` vérifie et regroupe, `cpu2` et `cpu3` envoient |
-| `flow` | e / 0 | `cpu0` copie, un cœur fait tout le reste pour chaque connexion |
-
-- Un transfert de LAN0 vers LAN1 doit durer pendant toute la série : une fois avec 1 connexion, une fois avec 4 ou 8.
-- **Risque : faible.** Rien n'est enregistré, aucune interface ne redémarre, un redémarrage remet tout. Quelques trames peuvent se doubler au moment du changement. `flow` peut être **plus lent** avec une seule connexion.
-- L'ordre des trames d'une connexion est gardé hors du moment du changement : chaque étape choisit le cœur par connexion.
-- Si un cas gagne au moins 5 % deux fois de suite, il peut remplacer les masques de `packet-steering.sh`.
-
-### Recommandation pour l'image d'après la PR 96
-
-1. Cette image = PR 96 + **la fin** de `agent/T101-follow-the-bridge` (`ac20a1f`, qui contient T71 et T95 à T101). Son auteur demande de ne pas partir des commits précédents. Tout y est coupé par défaut.
-2. Essayer, un changement à la fois, Morgeek près de l'i29 : `short_path` 1, 2 puis 3 ; `rx_spread` à `e` ; puis les deux ensemble.
-3. Ce qui gagne et tient une nuit devient le réglage par défaut.
-4. Ensuite `right_fdb` : si le switch transmet seul, le processeur ne voit plus ces trames. La répartition reste utile pour les invités, les règles et le Wi-Fi.
+**Et ensuite :** expliquer l'arrêt du 23 décembre, puis essayer `right_fdb` : si le commutateur transmet seul, le processeur ne voit plus ces trames.
 
 ## Sources
 
-- Mesures 6.12 : [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), §16 à §18, §26 à §29.2.
+- Mesures 6.12 : [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), §16 à §18, §26 à §39.
 - Mesures 4.9 : [`READONLY_TESTS_2026-12-16.md`](history/READONLY_TESTS_2026-12-16.md), test 5 ; [`LIVE_READONLY_2026-12-16.md`](history/LIVE_READONLY_2026-12-16.md), §5 ;
   `tests/fixtures/stock-2026-12-16/3-wifi/iw_list.txt`.
 - Code : port `mordesku/openwrt-tp-link-ax50` à `04bbf10` (`grx500-datapath.c`, `grx500-dsa.c`, `grx500-pae.c`, `wave600_cfg80211.c`),

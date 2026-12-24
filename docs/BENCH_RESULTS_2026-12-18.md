@@ -66,5 +66,5 @@ from `link_check.sh snapshot`, direct `sysfs` reads and `button_watch.sh live`, 
 
 ## Still to do
 
-- Part B: find TX on `J1` (pads 2 or 3; found 2026-12-20: TX is the pad next to the square 3.3 V pad, see [§15](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)), solder, capture a cold boot.
+- Part B: **done on 2026-12-20**: TX is the pad next to the square 3.3 V pad ([§15](HW_FINDINGS_2026-12-20.md#15-verified-uart-j1-pinout--b1-u-boot-register-diff)), and the console works both ways.
 - Part D, optional: the 8 s press, only with a `READY` backup of the same day and the restore hour available.

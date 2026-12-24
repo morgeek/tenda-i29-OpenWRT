@@ -2,7 +2,7 @@
 ROUTER=192.168.1.7          # the i29's LAN address
 PORT=22
 # Private key used ONLY for this backup (ssh-keygen -t ed25519). Its public half is pasted in
-# /pro/ > System > Backup, where it is restricted to the export command.
+# /pro/ > Admin & Security > Backup & Hardware, where it is restricted to the export command.
 SSH_KEY=/volume1/homes/admin/i29-backup/i29_nas_ed25519
 # The router's host key, pinned (see docs/NAS_BACKUP.md, step 2).
 KNOWN_HOSTS=/volume1/homes/admin/i29-backup/known_hosts
