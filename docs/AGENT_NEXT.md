@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 16:55 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 17:40 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
 
 ## What changed on 2026-12-23
 
@@ -36,7 +36,8 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 |---|---|---|---|
 | 0 | `agent/T165-assert-170`, `agent/T148-country-channel`, `agent/T154-local-download` | **Delivered**, together in pull request 120, in its tests. Do not push these branches again: a correction goes on a new branch | Merged by the lead, then the trials E66 and E67 |
 | **1** | `agent/T152-forwarding-cost` | The CPU that forwards, S-b below | See S-b |
-| 2 | `agent/T166-same-announcement` | **What our driver announces and Tenda's does not** (W15 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), once pull request 120 is merged): first the reception of STBC, then All Ack, BSR and BQR, the short guard interval with 1x LTF, the extended range of 106 tones. Read what the firmware 6.1.1.72 does with each before you take it away. W14 (scan, transmit power) touches the same files | Each one kept or taken away, with its reason, and a trial with a phone far from the i29 |
+| 2 | `agent/T167-firmware-functions` | **The functions of the Wi-Fi firmware, listed in full** ([what is not identified yet](HARDWARE_USE_6.12.md#ce-qui-nest-pas-encore-identifié)): Tenda's driver names 56 commands `UM_MAN_*_REQ`, 36 names are not in ours. A comparison of names only. First the two that Tenda had on for 2.4 GHz: the share of the air time (`UM_MAN_ATF_QUOTAS_REQ`, a lead for D13, not proven), and sending to several devices at once (`UMI_MU_OPERATION_CONFIG`; our `HE_MU_OPERATION` is refused with -122 at each start). Code only: send none of them to the i29 | One line for each command: its structure (`ugw_8.4.2`), what the firmware 6.1.1.72 does with it, the value Tenda sends, and useful or not. For the two first ones, a patch off by default if it is worth it, tried on the fake firmware, and its trial |
+| 3 | `agent/T166-same-announcement` | **What our driver announces and Tenda's does not** (W15 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), once pull request 120 is merged): first the reception of STBC, then All Ack, BSR and BQR, the short guard interval with 1x LTF, the extended range of 106 tones. Read what the firmware 6.1.1.72 does with each before you take it away. W14 (scan, transmit power) touches the same files | Each one kept or taken away, with its reason, and a trial with a phone far from the i29 |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
