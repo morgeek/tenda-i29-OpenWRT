@@ -100,6 +100,8 @@ static void watchdog_stop_on_reboot(struct watchdog_device *w) { w->stop_on_rebo
 static void set_bit(int n, unsigned long *p) { *p |= 1ul << n; }
 static struct watchdog_device *core;
 static int register_fails;
+static bool panicking;
+static bool panic_in_progress(void) { return panicking; }
 static int devm_watchdog_register_device(struct device *d, struct watchdog_device *w) { (void)d; if (register_fails) return -EINVAL; core = w; return 0; }
 """
 
@@ -129,6 +131,9 @@ int main(void)
 	core->ops->start(core); check(!(hw.config & 64), "a late ping clears it");
 	run(9.9); check(!hw.reset, "then 9.9 s of silence: still running");
 	core->ops->start(core); run(10.1); check(hw.reset, "10.1 s of silence: the SoC is reset");
+	check(power_on(0x20000008) == 0, "again"); run(2);
+	panicking = true; for (int i = 0; i < 4 && !hw.reset; i++) { core->ops->start(core); run(2.5); }
+	check(hw.reset, "a panic that does not end, pinged all the same: the SoC is reset within 10 s"); panicking = false;
 	check(power_on(0xa0000008) == 0 && core->bootstatus == WDIOF_CARDRESET, "after such a reset: reported as a watchdog reset");
 	core->ops->stop(core); run(1000); check(!hw.reset && !(hw.config & 1), "stopped: never resets");
 	/* A reboot that hangs (a driver stuck in its shutdown, or a reset write that does not take): the kernel stops the

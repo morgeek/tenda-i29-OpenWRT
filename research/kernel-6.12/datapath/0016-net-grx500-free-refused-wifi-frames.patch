@@ -1,0 +1,42 @@
+net: grx500-datapath: free the Wi-Fi frames that cannot be sent yet
+
+grx500_dcdp_xmit() returned -EINVAL and -ENETDOWN without freeing the frame, but freed it before every other error except
+-EBUSY. Its only caller, the Wi-Fi driver, frees it after -EBUSY only: a frame sent before eth0 was first opened, or while the
+port was being closed, was never freed.
+
+Free it in these cases as well, and write the rule down.
+
+Found while reading every place where a frame can get lost (T151). Rare: eth0 is opened long before the first client joins.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN), which fails without this patch. Compiled for MIPS against 6.12.112.
+Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -4563,6 +4563,7 @@
+ }
+ EXPORT_SYMBOL_GPL(grx500_dcdp_reset_port);
+ 
++/* Returns 0, or an error. After -EBUSY the frame is still the caller's. Otherwise it is gone. */
+ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		     struct sk_buff *skb)
+ {
+@@ -4575,10 +4576,16 @@
+ 	u8 *data;
+ 	int ret;
+ 
+-	if (!dp || !port || !port->active || !skb)
++	if (!skb)
+ 		return -EINVAL;
+-	if (!dp->started)
++	if (!dp || !port || !port->active) {
++		dev_kfree_skb_any(skb);
++		return -EINVAL;
++	}
++	if (!dp->started) {
++		dev_kfree_skb_any(skb);
+ 		return -ENETDOWN;
++	}
+ 	if (skb->len > 1536) {
+ 		dev_kfree_skb_any(skb);
+ 		return -EMSGSIZE;

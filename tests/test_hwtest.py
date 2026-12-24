@@ -6,6 +6,7 @@
 - link_check.sh / button_watch.sh `fetch` summaries, with a fake ssh that runs commands locally;
 - an output folder inside a git repository is refused;
 - net_bench.sh: figures of counters that rise at a known rate, and every switch put back, even after a kill -9;
+- frame_losses.sh: names each place where a false i29 loses frames, with and without the file "losses";
 - safety: nothing in tools/hwtest writes flash, memory, or asks for a factory reset.
 """
 import os
@@ -49,11 +50,11 @@ check(uart_check.analyse(garbage)["verdict"] == "WRONG_SPEED", "steady non-text 
 
 # ---- router-side snippets parse under sh
 sh = shutil.which("busybox")
+shell = [sh, "sh"] if sh else ["sh"]  # as on the router, if this computer has BusyBox
 for name in ("link_check.sh", "button_watch.sh", "clock_probe.sh", "switch_probe.sh", "soc_ids.sh", "daemon_mem.sh"):
     src = open(os.path.join(HW, name)).read()
     for body in re.findall(r"<<'EOF'\n(.*?)\nEOF", src, re.S):
-        cmd = [sh, "sh", "-n"] if sh else ["sh", "-n"]
-        r = subprocess.run(cmd, input=body, text=True, capture_output=True)
+        r = subprocess.run(shell + ["-n"], input=body, text=True, capture_output=True)
         check(r.returncode == 0, "%s: router snippet parses (%s)" % (name, body.splitlines()[0][:40]))
 
 # ---- fake ssh: runs the remote command locally
@@ -96,6 +97,100 @@ check("eth1: carrier_changes seen: 2 3 4 ; speeds while up: 100 1000" in r.stdou
 check("eth0_4: carrier_changes seen: 0 1 ; speeds while up: 1000" in r.stdout, "LAN1 summary right")
 for p in ("/tmp/i29-button.log", "/tmp/i29-linkwatch.log"):
     os.remove(p)
+
+
+# ---- frame_losses.sh: the counters of a false i29, read before and after "sleep"
+def fl_root(name, second, losses=True):
+    """The files as they are before (second=False) or after the interval"""
+    d = os.path.join(tmp, "fl", name, "sys/bus/platform/drivers/grx500-datapath/16000000.x")
+    x = 1 if second else 0
+    net = {"eth0": (5000 + 900 * x, 6000 + 1100 * x), "lan0": (1000 + 900 * x, 2000 + 50 * x), "lan1": (300 + 50 * x, 400 + 860 * x),
+           "phy1-ap0": (70 + 90 * x, 80 + 140 * x)}
+    files = {"proc/net/softnet_stat": "".join("%08x %08x 00000000" % (9000, 30 * x if c == 2 else 5) + " 00000000" * 8 +
+                                              " %08x %08x 00000000 00000000\n" % (700 if c == 2 and not x else 0, c) for c in range(4)),
+             d + "/short_path": "level=3 lent=%d loans=%d refused=%d resent=%d\n" % (0 if x else 1024, 10 + 800 * x, 4 + 60 * x, 9 + 790 * x),
+             d + "/rx_spread": "cpus=0\n",
+             # The counter of the queue to the Wi-Fi goes over 32 bits
+             d + "/queues": "queue=36 to=ep8 limit=32 waiting=0 in=%d out=%d dropped=%d,0,0,0 port_dropped=0,0,0,0\n" %
+                            ((130 - 40, 130 - 40, 11) if x else (4294967296 - 40, 4294967296 - 40, 1)) +
+                            "queue=20 to=ep5 limit=32 waiting=0 in=%d out=%d dropped=0,2,0,0 port_dropped=0,2,0,0\n" % (400 + 860 * x, 400 + 860 * x) +
+                            "queue=28 to=ep15 limit=1024 waiting=0 in=%d out=%d dropped=0,0,0,0 port_dropped=0,0,0,0\n" % (2000 + 50 * x, 2000 + 50 * x) +
+                            "queue=35 to=ep0 limit=32 waiting=0 in=%d out=%d dropped=0,0,0,0 port_dropped=0,0,0,0\n" % (5000 + 1040 * x, 5000 + 1040 * x) +
+                            "all waiting=0 dropped=%d,2,0,0\n" % (1 + 13 * x) +
+                            "cpu sent=%d no_buffer=%d received=%d,0,0,0\n" % (6000 + 1050 * x, 3 * x, 5000 + 1040 * x)}
+    if losses:
+        files[d + "/losses"] = ("driver rx_bad_descriptor=1 rx_no_memory=%d rx_unknown_sender=0 tx_no_buffer=%d\n" % (2 * x, 3 * x) +
+                                "gswipl_p0 in=5 out=6 tx_drop=%d\ngswipl_p5 in=%d out=%d\n" % (4 * x, 300 + 50 * x, 400 + 857 * x) +
+                                "gswipr_p15 in=%d out=%d rx_tail_drop=%d rx_pause=8\n" % (1000 + 907 * x, 2000 + 50 * x, 100 + 7 * x))
+    for i, (rx, tx) in net.items():
+        s = "sys/class/net/%s/statistics/" % i
+        files.update({s + "rx_packets": rx, s + "tx_packets": tx, s + "rx_dropped": 821 * x if i == "phy1-ap0" else 23 * x if i == "lan0" else 0,
+                      s + "tx_dropped": 0, s + "rx_errors": 0, s + "tx_errors": 0, s + "rx_nohandler": 0})
+    for n, v in files.items():
+        os.makedirs(os.path.join(tmp, "fl", name, os.path.dirname(n)), exist_ok=True)
+        with open(os.path.join(tmp, "fl", name, n), "w") as f:
+            f.write(str(v))
+
+
+def fl_checks():
+    base = os.path.join(tmp, "fl")
+    here = os.path.join(base, "root")
+    tools = {"sleep": 'n=$(cat "%s/n" 2>/dev/null || echo 0); echo $((n + 1)) > "%s/n"\n[ $((n + 1)) -lt 2 ] || ln -sfn "$FL_AFTER" "%s"\n' % (base, base, here),
+             "tc": 'printf "qdisc fq_codel 0: dev eth0 root refcnt 2 limit 10240p\\n Sent 9 bytes 9 pkt (dropped 5, overlimits 0 requeues 0)\\n"\n'
+                   'case $(readlink "%s") in *after*) l=17;; *) l=6;; esac\n'
+                   'printf "qdisc cake 8001: dev phy1-ap0 root refcnt 2 bandwidth 20Mbit\\n Sent 9 bytes 9 pkt (dropped $l, overlimits 0 requeues 0)\\n"\n' % here,
+             "ethtool": 'case "$*$(readlink "%s")" in\n*lan0*after*) set -- 907 7;; *lan0*) set -- 0 0;; *) exit 1;; esac\n'
+                        'printf "NIC statistics:\\n     tx_packets: 5\\n     gswip_rx_unicast: $((900 + $1))\\n     gswip_rx_broadcast: 100\\n"\n'
+                        'printf "     gswip_tx_unicast: 20\\n     gswip_rx_tail_drop: $2\\n"\n' % here}
+    os.makedirs(os.path.join(base, "bin"))
+    for n, body in tools.items():
+        with open(os.path.join(base, "bin", n), "w") as f:
+            f.write("#!/bin/sh\n" + body)
+        os.chmod(os.path.join(base, "bin", n), 0o755)
+
+    def run(before, after):
+        for old in ("n", "root"):
+            if os.path.lexists(os.path.join(base, old)):
+                os.remove(os.path.join(base, old))
+        os.symlink(os.path.join(base, before), here)
+        e = dict(os.environ, ROOT=here, FL_AFTER=os.path.join(base, after), **{t.upper(): os.path.join(base, "bin", t) for t in tools})
+        return subprocess.run(shell + [os.path.join(HW, "frame_losses.sh"), "2", "a test"], env=e, capture_output=True, text=True)
+
+    for args in (["0"], ["x"]):
+        r = subprocess.run(shell + [os.path.join(HW, "frame_losses.sh")] + args, capture_output=True, text=True)
+        check(r.returncode != 0 and "whole number" in r.stderr, "frame_losses: refuses %s seconds" % args[0])
+    fl_root("before", False)
+    fl_root("after", True)
+    r = run("before", "after")
+    want = ["== a test, 2 s ==", "  cpu2 did not follow (its backlog holds 1000 frames): refused 30", "  Linux, lan0: rx_dropped 23",
+            "  Linux, phy1-ap0: rx_dropped 821", "  queueing discipline of phy1-ap0: dropped 11", "  output queue36 to the Wi-Fi: dropped 10",
+            "  another output queue: dropped 3", "  packet driver: rx_no_memory 2",
+            "  packet driver: no buffer to send, 3 times (tried again for a cable, lost for the Wi-Fi)", "  switch, inside, gswipl_p0: tx_drop 4",
+            "  switch, socket of lan0: rx_tail_drop 7", "  in by lan0: socket, Linux 907 -> 900, missing 7",
+            "  out by lan1: Linux, in and out of the queue, socket 860 -> 860 -> 860 -> 857, missing 3",
+            "  out by the Wi-Fi: Linux, in and out of the queue 140 -> 130 -> 130, missing 10",
+            "short_path: 800 frames lent, 790 sent as they were, 60 copied because 1024 were out already (not lost)"]
+    missing = [w for w in want if w not in r.stdout.split("\n")]
+    check(r.returncode == 0 and not r.stderr and not missing, "frame_losses: each loss in its place %s" % (missing or ""))
+    if missing or r.stderr:
+        print(r.stdout + r.stderr)
+    listed = r.stdout.split("Lost, place by place:")[1].split("Frames, from")[0].strip().split("\n")
+    check(len(listed) == 10, "frame_losses: and nothing else is called a loss (%d lines)" % len(listed))
+    check("cpu2 700" in r.stdout and "lent 1024" in r.stdout, "frame_losses: what waited at most")
+    r = run("before", "before")
+    check("Lost, place by place:\n  nothing\n" in r.stdout, "frame_losses: nothing lost, and it says so")
+    fl_root("old", False, losses=False)
+    fl_root("old-after", True, losses=False)
+    r = run("old", "old-after")
+    check("in by lan0: socket, Linux 907 -> 900, missing 7" in r.stdout and "switch, socket of lan0: rx_tail_drop 7" in r.stdout and
+          "in by lan1: not readable" in r.stdout and "patch 0015" in r.stdout, "frame_losses: an image without the file losses, with ethtool")
+    shutil.rmtree(os.path.join(base, "old", "sys/bus"))
+    r = run("old", "old")
+    check(r.returncode == 0 and not r.stderr and "does not show the counters of the packet driver" in r.stdout, "frame_losses: an image without our patches")
+    check(not re.search(r"([0-9a-f]{2}:){5}", r.stdout), "frame_losses: no address in the report")
+
+
+fl_checks()
 
 # ---- net_bench.sh: a false driver. lan1 receives 400 Mb/s in 40,000 frames per second, cpu0 is 80 % busy (60 % with prefetch)
 NB = ([sh, "sh"] if sh else ["sh"]) + [os.path.join(HW, "net_bench.sh")]

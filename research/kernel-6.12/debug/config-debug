@@ -7,6 +7,8 @@ CONFIG_KALLSYMS=y
 CONFIG_MAGIC_SYSRQ_SERIAL=y
 # A processor stuck in the kernel for 20 s, or a task blocked for 30 s, is reported with its stack, without a panic
 CONFIG_SOFTLOCKUP_DETECTOR=y
+# CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC is not set
+# CONFIG_BOOTPARAM_HARDLOCKUP_PANIC is not set
 CONFIG_DETECT_HUNG_TASK=y
 # The console of the previous start and its crash report, kept in RAM across a warm restart (ramoops node of the device tree)
 CONFIG_PSTORE=y

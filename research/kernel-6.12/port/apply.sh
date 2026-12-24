@@ -36,6 +36,10 @@ sh "$k/port/openwrt-update.sh" "$port"
 mkdir -p "$port/package/network/services/uhttpd/patches"
 cp "$k/uhttpd/100-ubus-limit-failed-logins.patch" "$port/package/network/services/uhttpd/patches/"
 
+# A settings file is not lost when the storage is full (B9, uci/test_full_storage.py)
+mkdir -p "$port/package/system/uci/patches"
+cp "$k/uci/100-commit-keep-the-file-when-the-write-fails.patch" "$port/package/system/uci/patches/"
+
 # The "small_flash" of the workflow is for the kernel, but it also cuts the SSH server: RSA keys only, no post-quantum key
 # exchange. The i29 has room for what OpenWrt gives to other devices, and the NAS backup asks for an Ed25519 key
 db=$port/package/network/services/dropbear/Config.in
@@ -95,6 +99,12 @@ sed -i 's/if (!of_machine_is_compatible("tplink,archer-ax50-v1")) return/if (!of
 # start/valid-bit (bit 31)/stop protocol and the same formula otherwise.
 sed -i 's/| BIT(8) | BIT(0), s->base);/| (of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)) | BIT(0), s->base);/' "$hw"
 [ "$(grep -c 'of_machine_is_compatible("tenda,i29") ? 0 : BIT(8)' "$hw")" = 1 ] || fail "grx500_hwmon.c: the sensor channel of the i29 did not apply"
+
+# Restart at 125 C on the processor, by the kernel alone (B6). Changes the driver above.
+cp "$k/soc/998-i29-grx500-critical-temperature.patch" "$lantiq/patches-6.12/"
+
+# The restart after a stuck processor (B6): Linux on MIPS waited for the answer of the stuck one, for ever.
+cp "$k/soc/989-mips-smp-stop-never-waits.patch" "$lantiq/patches-6.12/"
 
 # CPU frequency (800, 600, 150 MHz as the stock kernel), and the GPTC as sched_clock. Options in config-i29-trim.
 mkdir -p "$lantiq/files/drivers/cpufreq"

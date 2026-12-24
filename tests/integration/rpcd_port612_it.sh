@@ -431,7 +431,11 @@ notran "tuning: no RTS threshold, the driver refuses it and the band stays down"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR"}'; notran "channel change: the power is left alone" "wireless.radio1.txpower"
 t setRadioConfig '{"band":"5g","channel":"auto","htmode":"VHT80","country":"FR"}'; want "radio: no automatic channel, the driver has no survey and the band stays down" '"ok":false'; notran "radio: refused before any write" "wireless.radio1.channel=auto"
 t setRadioConfig '{"band":"5g","channel":"132","htmode":"VHT80","country":"FR"}'; want "radio: 80 MHz refused on channel 132" '"ok":false'
-t setRadioConfig '{"band":"5g","channel":"52","htmode":"VHT80","country":"FR"}'; want "radio: the radar check is announced" '"radar_check_sec":60'; [ "$(( $(cut -d' ' -f1 /tmp/i29_rollback.exp) - $(date +%s) ))" -gt 100 ] && echo "  ok   radio: the guard outlasts the radar check" || { echo "  FAIL radio: guard shorter than the radar check"; fail=1; }
+for a in '"channel":"52","htmode":"VHT80","country":"FR"' '"channel":"36","htmode":"VHT160","country":"FR"'; do
+	t setRadioConfig "{\"band\":\"5g\",$a}"; want "radio: radar channels and 160 MHz refused until W7 ($a)" '"refused":"radar"'; notran "radio: nothing written then" "uci set"
+done
+answer "uci -q get wireless.radio1.country" <<< FR
+t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"US"}'; want "radio: another country refused until W7" '"refused":"country"'; notran "country: nothing written then" "uci set"
 t setRadioConfig '{"band":"5g","channel":"40","htmode":"VHT80","country":"FR","txpower":23}'; ran "radio: 23 dBm on 5 GHz is not cut to 16" "wireless.radio1.txpower=23"
 echo 1 > "$OW/$(key 'uci -q get firewall.@zone[0].name').rc" # no firewall zone: the plugin stops looking
 t configureGuestSsid '{"band":"24g","enabled":true,"ssid":"Guests","key":"guest-key-1","vlanid":0}'; ran "guest: VLAN 0 removes the old VLAN" "uci -q delete wireless.radio0_1.vlanid"

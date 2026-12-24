@@ -83,7 +83,8 @@ Patches `0008` to `0012` (T99). One file, `short_path`, holds the level. Each le
 | 3 | The frame leaves in the buffer it came in |
 
 - **Which frames.** From one cable or Wi-Fi interface to another, through a bridge, 512 bytes or more. Frames for the router itself, routed traffic, multicast and short frames keep their way.
-- **Copied all the same, by themselves:** a frame that goes to several ports, that `tcpdump` reads, or that gains or loses a VLAN tag. Nothing has to be turned off for that.
+- **Copied all the same, by themselves:** a frame that goes to several ports, that `tcpdump` reads, or that has, gains or loses a VLAN tag. Nothing has to be turned off for that. With the VLANs of `/pro/`,
+  level 3 is therefore safe but brings little: the bridge leaves a tag on each frame towards `lan1`, and the left switch takes it off (simulated).
 - **Why the hardware should accept it.** Intel's own driver sends received frames in their buffer (read: `cbm_cpu_pkt_tx()`), and the kernel lends memory this way for virtual machines (`vhost`).
 - **Limits built in.** At most 1,024 of the 9,216 buffers are lent at a time; the frames beyond are copied. The level is refused if the memory of the buffers is not set aside for good.
 - **Seen from outside:** `tcpdump -i eth0` shows fewer frames. Use `lan0` or `lan1`.
@@ -97,7 +98,8 @@ What only the i29 can tell:
 
 **Checked in simulation.** Every frame is compared with the original when it leaves. The traffic runs under KASAN with buffers that nobody may touch once they are given back, with two processors
 that receive, release and change the level at the same time; and through the real bridge, DSA and TCP frames on an emulated MIPS whose caches are watched for stale lines. In both, bugs put in on purpose
-are found: 16 of 16. The Wi-Fi driver with patch `0012` passes its [fake firmware](../research/kernel-6.12/wave600-gen6b/mock/README.md).
+are found: 16 of 16. Since T151, also with IPv6, VLAN tags, a bridge that filters VLANs, and a Wi-Fi client that takes nothing while 1,600 frames wait for it: 1,024 stay in the buffers of the hardware, the
+others are copied, nothing is lost and the other connections go on. The Wi-Fi driver with patch `0012` passes its [fake firmware](../research/kernel-6.12/wave600-gen6b/mock/README.md).
 
 ## Several CPUs receive, connection by connection
 
@@ -202,12 +204,48 @@ echo default > $d/queues
 `dropped` and `port_dropped` are given by colour: none, green, yellow, red. `received` shows the colours the switch gives: if frames arrive green, keeping that colour as the
 vendor does is another way out. More buffers also mean more delay: 256 frames last 10 ms at 300 Mb/s (calculated).
 
+## Where a frame can be lost
+
+Every place has a counter, since patch `0015` (T151). [`tools/hwtest/frame_losses.sh`](../tools/hwtest/frame_losses.sh) reads all of them before and after a transfer, names the
+places where frames were lost, and compares the number of frames from one place to the next. It only reads, and prints no address. It also works on image 13, which has no `losses`.
+
+| Place, in the order a frame meets them | Counter |
+|---|---|
+| Socket of the i29: damaged frame, full switch, filter | `ethtool -S lan0`, or `lan1`; `losses` |
+| Inner ports of both switches, which have no interface | `losses` (patch `0015`) |
+| Queue from the switch to the CPU | `queues`, line `queue=35` |
+| Driver: descriptor not understood, no memory, sender that no Wi-Fi network knows | `losses`, line `driver` |
+| Frame of a port that has no interface | `rx_nohandler` of `eth0` (patch `0015`) |
+| `rx_spread`: the chosen CPU does not follow | `rx_spread` |
+| **RPS: the CPU that forwards does not follow.** More than 1,000 frames wait for it | second column of `/proc/net/softnet_stat`, one line for each CPU, **and `rx_dropped` of the interface the frame came in by** |
+| Bridge: filter, port closed, sender paused in `/pro/` | None of its own: compare what came in with what went out |
+| Speed limit of a Wi-Fi network, queue of `eth0` | `tc -s qdisc`, `dropped` |
+| Driver, on sending: no free buffer | `queues`, `no_buffer`. A frame for the Wi-Fi is then lost (`tx_dropped`), a frame for a cable is sent again |
+| Output queue: 28 `lan0`, 20 `lan1`, 36 both Wi-Fi bands | `queues` |
+| Wi-Fi interface: the frame is for somebody who is not there | `tx_dropped` of the interface. Not always a loss: the bridge sends the frames of an address it does not know everywhere |
+
+With a transfer of 30 s, for example the UDP test of the hardware log §34 (`iperf3 -u -b 600M -t 30`), started just after the script:
+
+```sh
+ssh root@<i29> 'cat > /tmp/frame_losses.sh' < tools/hwtest/frame_losses.sh
+```
+
+<!-- run.sh: start -->
+```sh
+sh /tmp/frame_losses.sh 45 "UDP, LAN0 to LAN1"
+```
+<!-- run.sh: end -->
+
+- **If `missing` is 0 everywhere and nothing is listed as lost, the i29 has lost nothing:** what `iperf3` misses was lost by the computer that receives, or in its cable. This is the reading that settles
+  the 736 UDP frames of §34.
+- `cpu2 did not follow`, with `rx_dropped` on an interface: the CPU that forwards had more than 1,000 frames to go. They are lost before the bridge, whatever the output (T153).
+
 ## GRO off, without a new image
 
 GRO groups the frames of a connection before the bridge, which helps a computer that receives them. An access point only passes them on: here the CPU verifies the checksum of
 every frame and chains the frames, only to separate them again before the cable. Without that work, the simulation finds 15 % less time per frame. (With the patches, level 1 of `short_path` does this and more.)
 
-The image has no `ethtool`, but its `netifd` has the option. Nothing is saved: a restart puts everything back. While a wired download runs, with a second session at hand because
+The images before the 13th have no `ethtool`, but their `netifd` has the option. Nothing is saved: a restart puts everything back. While a wired download runs, with a second session at hand because
 **the cables stop for a few seconds** at each change (deduced):
 
 ```sh
@@ -263,6 +301,8 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0011`, `0012` Wi-Fi | The same towards the Wi-Fi. `0012` touches the Wi-Fi driver: seven lines | with `short_path` 2 and 3 |
 | `0013` | Preparation: one function per frame, counters for several CPUs. Changes nothing by itself | |
 | `0014` sharing | Received frames shared between CPUs, connection by connection | `rx_spread` |
+| `0015` losses | Counts the frames that disappeared without a trace, in the driver and in both switches. [How to read them](#where-a-frame-can-be-lost) | `losses`, always there |
+| `0016` | Frees a frame that the Wi-Fi sends before the driver is ready. A rare leak | Always on |
 
 `0002`, `0003`, `0004` and `0007` to `0014` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 
@@ -325,7 +365,7 @@ cat $d/short_path $d/cpu_cost
 | `iperf3` goes on, `loans` rises at level 2, `resent` at level 3, and `lent` is back to 0 at the end | It works. Go on with a real file |
 | The transfer stops at level 3, not at level 2 | The hardware does not take back a buffer it has filled itself. Stay at level 2, and tell us |
 | `free_standard` is much lower at the end than at the start | Buffers are lost, perhaps by the return ports used for the first time: `echo 0`, **restart**, tell us |
-| `refused` rises | More than 1,024 buffers wait somewhere, probably for a slow Wi-Fi client. No danger: these frames are copied |
+| `refused` rises | More than 1,024 buffers wait somewhere: for a CPU that does not follow, or behind the speed limit of a Wi-Fi network. These frames are copied, not lost. A slow Wi-Fi client does **not** make it rise: queue 36 drops its frames above 32 |
 
 Then a real file of at least 1 GB, cable to cable, and cable to Wi-Fi both ways, with `sha256sum` on each side: `iperf3` does not look at what it receives. Last, the gain:
 `sh /tmp/net_bench.sh -c "base direct lend resend"`.

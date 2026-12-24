@@ -51,6 +51,16 @@ def judge(out):
         raise Fault("cache fault: " + faults)
     if re.search(r"BUG|WARNING|Oops", console):
         raise Fault("the kernel complained")
+    m = re.search(r"slow client: (\d+) frames wait, (\d+) of them in buffers of the hardware, (\d+) copied", console)
+    if m and re.search(r"path=[2-9]", console) and " up" not in console:      # fwd.c has checked that nothing else waits
+        waiting, lent, refused = map(int, m.groups())
+        if waiting < 1200 or not 1000 <= lent <= 1024 or refused < waiting - lent:
+            raise Fault("slow client: %d frames wait, %d lent, %d refused" % (waiting, lent, refused))
+    m = re.search(r"fwd: (\d+) frames of a port without an interface, (\d+) counted", console)
+    if m and (m.group(1) == "0" or m.group(1) != m.group(2)):
+        raise Fault("%s frames of a port without an interface, %s counted" % m.groups())
+    if " filter" in console and "the bridge filters VLANs: 1" not in console:
+        raise Fault("the bridge does not filter VLANs")
     r["first"] = tuple(map(int, re.search(r"fwd: first core reads=(\d+) writes=(\d+)", console).groups()))
     r["note"] = re.search(r"lent (\d+) times, 0 still lent, (\d+) sent as they were", console).groups()
     return r

@@ -74,9 +74,10 @@ poweroff -f
 I
 # The commands of the bench procedure, read from the page itself
 doc=$here/../../../../docs/HARDWARE_MAX_6.12.md
-sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/' > "$r/doc.sh"	# this machine has two processors
+sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/; s/^\(sh .*frame_losses.sh\) [0-9]*/\1 2/' > "$r/doc.sh"	# this machine has two processors
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
+cp "$here/../../../../tools/hwtest/frame_losses.sh" "$r/tmp/"
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/datapath.gz
 [ -w /dev/kvm ] && accel="-accel kvm" || accel=	# much faster: docker run --device /dev/kvm
 vm() {
@@ -100,16 +101,17 @@ grep -q "^DOC cpu[0-9]* rx_copy frames=" /tmp/datapath.doc || fail "procedure: c
 grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 0, lan1 0, Wi-Fi [1-9][0-9]*, missing [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: no loss seen"
 grep -q "^DOC queue=36 to=ep8 limit=32 .* dropped=[1-9][0-9]*,0,0,0 " /tmp/datapath.doc || fail "procedure: queues shows nothing"
 grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: the limit does not change"
+grep -q "^DOC   output queue36 to the Wi-Fi: dropped [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see the losses of the queue"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
 for t in "state restored" "a case is on" "state restored after kill -9"; do
 	grep -q "^BENCH $t\$" /tmp/datapath.bench || fail "net_bench: no \"$t\""
 done
-# The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256. On a busy computer one case may read 0.0 Mb/s, not all
+# The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256. On a busy computer a case may read 0.0 Mb/s and 0.00 thousand frames per second, not all
 awk '$1 == "REPORT" && $2 == "R" { for (i = 3; i <= NF; i++) { split($i, x, "="); v[x[1]] = x[2] }
-	n++; if (v["case"] == "queues" ? v["q36_drop"] != 0 : v["q36_drop"] < 16) bad++; if (v["poll"] <= 0 || v["rx_stack"] <= 0) bad++; mbps += v["in"] }
-	END { exit !(n == 6 && !bad && mbps > 0) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
+	n++; if (v["case"] == "queues" ? v["q36_drop"] != 0 : v["q36_drop"] < 16) bad++; if (v["poll"] <= 0 || v["rx_stack"] <= 0) bad++; rate += v["in"] + v["kfps"] }
+	END { exit !(n == 6 && !bad && rate > 0) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
 grep -q "^REPORT short path, round 1: level=3 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend was not on"
 grep -q "^REPORT short path, round 1, one second after: level=0 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend stayed on"
 echo "ALL PASS in $(($(date +%s) - begin)) s"

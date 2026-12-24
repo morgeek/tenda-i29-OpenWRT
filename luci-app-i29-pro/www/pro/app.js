@@ -9,6 +9,7 @@
   var AB_KEY = 'i29_ab_snaps';
   var WIZ_KEY = 'i29_wizard_done';
   var ZERO_SID = '00000000000000000000000000000000';
+  var SIGN_IN_MS = 20000;   // no answer after that: say so
   var MAX_HIST = 90;
   var ALL_TABS = ['overview', 'clients', 'processes', 'routes', 'network', 'wifi', 'firewall', 'diagnostics', 'system', 'security', 'homeassistant'];
 
@@ -388,6 +389,18 @@
     });
   }
 
+  // Why a sign-in failed. The password is blamed only when the router refused it.
+  function signInError(e) {
+    if (e.message === 'TOTP_BROKEN') return t('err_totp_broken');
+    if (e.code === -32004) return t('err_login_wait');   // the web server refuses this address for a minute (uhttpd patch 100)
+    if (e.message === 'BAD_LOGIN') return t('err_login');
+    if (e.message === 'SESSION_EXPIRED') return t('err_session');
+    if (e.name === 'TypeError' || e.name === 'AbortError') {   // no answer; over http, the redirection to https ends here too
+      return location.protocol === 'http:' ? t('err_login_http', { url: 'https://' + location.hostname + location.pathname }) : t('err_login_net');
+    }
+    return t('err_login_srv', { raw: e.message });
+  }
+
   function setLoggedIn(sid) {
     state.sid = sid;
     try { sessionStorage.setItem(SID_KEY, sid); } catch (e) {}
@@ -425,7 +438,7 @@
       toast(t('toast_pw_ok'));
     }).catch(function (e) {
       if (e.message === 'SESSION_EXPIRED') { logout(t('err_session')); return; }
-      err.textContent = e.message; err.hidden = false;
+      err.textContent = (e.name === 'TypeError' || e.name === 'AbortError') ? signInError(e) : e.message; err.hidden = false;
     }).finally(function () { $('fpw-btn').disabled = false; });
   }
 
@@ -457,6 +470,9 @@
       // enabled from another browser): force a fresh login with the TOTP code.
       if (res.data && res.data.error === 'TOTP_REQUIRED') throw new Error('TOTP_REQUIRED');
       if (res.data && res.data.error === 'PASSWORD_REQUIRED') throw new Error('PASSWORD_REQUIRED');
+      // Refusals of the plugin that have their own words here
+      if (res.data && res.data.refused) res.data.error = t('refused_' + res.data.refused);
+      if (res.data && res.data.not_saved) res.data.error = t('err_not_saved', { file: res.data.not_saved });
       $('live-ms').textContent = res.ms + ' ms';
       $('live-pill').classList.remove('is-err');
       return res.data;
@@ -690,8 +706,10 @@
     var hl = (d && d.health) || {}, ndr = (d && d.ndr) || {}, sys = (d && d.system) || {}, th = (d && d.thermal) || {};
     var items = [];
     var rules = [
+      { pat: 'too hot', pfx: 'alt_wifi_hot', tab: 'system', args: {} },
       { pat: 'i29-thermal', pfx: 'alt_therm_ow', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'band steering daemon', pfx: 'alt_steer_ow', tab: 'system', args: {} },
+      { pat: 'settings in ram', pfx: 'alt_ram_only', tab: 'system', args: {} },
       { pat: 'uplink:', pfx: 'alt_uplink', tab: 'diagnostics', args: { raw: '' } },
       { pat: 'limittemperature', pfx: 'alt_therm_guard', tab: 'system', args: { temp: th.temp_c != null ? th.temp_c : '?' } },
       { pat: 'temperature >=', pfx: 'alt_temp_high', tab: 'wifi', args: { temp: th.temp_c != null ? th.temp_c : '?', lim: th.low_c || 95 } },
@@ -1740,7 +1758,7 @@
   }
 
   // Same rules as O.radio_plan in the rpcd plugin: widest channel in MHz, and seconds of radar check before the band is back.
-  function radioTopWidth(ch) { return ch === 140 ? 20 : (ch >= 132 ? 40 : 160); }
+  function radioTopWidth(ch) { return ch === 140 ? 20 : (ch >= 132 ? 40 : (cap('radar') ? 160 : 80)); }
   function radarCheckSec(ch, width) {
     var span = width / 5, base = ch >= 100 ? 100 : 36;
     var first = base + Math.floor((ch - base) / span) * span, last = first + span - 4;
@@ -1764,6 +1782,7 @@
       : ['auto', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'];
     chList.forEach(function (c) {
       if (c === 'auto' && !cap('acs')) return;
+      if (band === '5g' && Number(c) >= 52 && !cap('radar')) return;   // refused by the plugin (O.radio_refused)
       var o = document.createElement('option');
       o.value = c;
       o.textContent = (c === 'auto') ? 'Auto (ACS)' : ('Ch ' + c);
@@ -1800,6 +1819,7 @@
     updateTxPowerReadout();
     syncCsaBtn();
     $('rcfg-country').value = String(cfg.country || 'FR').toUpperCase();
+    $('rcfg-country').readOnly = !cap('country');
   }
 
   function hydrateMacFilterForm(d, force) {
@@ -3611,7 +3631,7 @@
     if (state.pendingSid && $('login-totp-wrap') && !$('login-totp-wrap').hidden) {
       var code = ($('login-totp').value || '').trim();
       $('login-btn').disabled = true; $('login-error').hidden = true;
-      ubusRpc(state.pendingSid, 'i29pro', 'manageTotp', { action: 'verify', code: code }).then(function (tr) {
+      ubusRpc(state.pendingSid, 'i29pro', 'manageTotp', { action: 'verify', code: code }, SIGN_IN_MS).then(function (tr) {
         if (tr.data && tr.data.verified) {
           var ps = state.pendingSid; state.pendingSid = '';
           $('login-totp-wrap').hidden = true; $('login-totp').value = '';
@@ -3619,17 +3639,20 @@
         } else {
           $('login-error').textContent = t(tr.data && tr.data.clock_unset ? 'err_totp_clock' : 'err_totp'); $('login-error').hidden = false;
         }
-      }).catch(function () {
-        $('login-error').textContent = t('err_totp'); $('login-error').hidden = false;
+      }).catch(function (e) {
+        if (e.message === 'SESSION_EXPIRED') { logout(t('err_session')); return; }   // too long before the code: password again
+        $('login-error').textContent = signInError(e); $('login-error').hidden = false;
       }).finally(function () { $('login-btn').disabled = false; });
       return;
     }
     var user = $('login-user').value.trim(), pass = $('login-pass').value;
     $('login-btn').disabled = true; $('login-error').hidden = true;
-    ubusRpc(ZERO_SID, 'session', 'login', { username: user, password: pass }).then(function (res) {
+    ubusRpc(ZERO_SID, 'session', 'login', { username: user, password: pass }, SIGN_IN_MS).catch(function (e) {
+      throw e.message === 'SESSION_EXPIRED' ? new Error('BAD_LOGIN') : e;   // "permission denied", to a login
+    }).then(function (res) {
       var sid = res.data && res.data.ubus_rpc_session;
-      if (!sid) throw new Error('Invalid credentials');
-      return ubusRpc(sid, 'i29pro', 'getTotpStatus', {}).then(function (tr) {
+      if (!sid) throw new Error('BAD_LOGIN');
+      return ubusRpc(sid, 'i29pro', 'getTotpStatus', {}, SIGN_IN_MS).then(function (tr) {
         if (tr.data && tr.data.broken) throw new Error('TOTP_BROKEN');
         if (tr.data && tr.data.enabled && $('login-totp-wrap')) {
           state.pendingSid = sid;
@@ -3650,9 +3673,7 @@
         throw e;
       });
     }).catch(function (err) {
-      // -32004: the web server refuses this address for a minute (uhttpd patch 100)
-      var why = err.message === 'TOTP_BROKEN' ? 'err_totp_broken' : (err.code === -32004 ? 'err_login_wait' : 'err_login');
-      $('login-error').textContent = t(why); $('login-error').hidden = false;
+      $('login-error').textContent = signInError(err); $('login-error').hidden = false;
     }).finally(function () { $('login-btn').disabled = false; });
   });
 

@@ -153,6 +153,32 @@ cp /tmp/iw.good /tmp/bin/iw; : > /tmp/iw.log; killall sleep; sleep 4
 grep -q "answers again" /tmp/logger.log && capped_ant && ok "it answers again: the radios are watched again" || ko "the radios are forgotten: $(cat /tmp/logger.log)"
 echo 104000 > "$SYS/sys/class/hwmon/hwmon1/temp1_input"; echo 100000 > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; sleep 3
 kill $guard; [ "$(cat /tmp/i29-thermal.state)" = normal ] && [ "$(cat "$CF/scaling_max_freq")" = 800000 ] && ok "and all is back to normal when it cools down" || ko "not back to normal"
+# Too hot for one antenna to be enough: the Wi-Fi goes off, and comes back by itself
+cat > /tmp/bin/wifi <<'EOF'
+#!/bin/sh
+echo "$*" >> /tmp/wifi.log
+case "$1" in down) : > /tmp/wifi.off ;; up) rm -f /tmp/wifi.off ;; esac
+EOF
+sed -i 's|^\[ "$\*" = dev \]|[ ! -e /tmp/wifi.off ] \&\& &|' /tmp/bin/iw; chmod 755 /tmp/bin/wifi
+grep -q 'wifi.off.*= dev' /tmp/bin/iw || ko "the test's iw was not changed"
+r() { if [ -n "$1" ]; then echo "$1" > "$SYS/sys/class/hwmon/hwmon1/temp1_input"; else rm -f "$SYS/sys/class/hwmon/hwmon1/temp1_input"; fi; }
+s() { echo "$1" > "$SYS/sys/class/hwmon/hwmon2/temp1_input"; }
+wl() { cat /tmp/wifi.log 2>/dev/null | tr '\n' ' '; }
+echo 60000 > "$SYS/sys/class/hwmon/hwmon0/temp1_input"; r 119000; s 119000; : > /tmp/logger.log; rm -f /tmp/wifi.log
+th >/dev/null; [ "$(th)" = "119 capped" ] && [ -z "$(wl)" ] && ok "119 C: one antenna, the Wi-Fi stays on" || ko "119 C: $(wl)"
+r 120000; [ "$(th)" = "120 capped" ] && [ -z "$(wl)" ] && ok "120 C once: nothing more (one reading may be wrong)" || ko "120 C once: $(wl)"
+r 119000; th >/dev/null; r 120000; th >/dev/null; [ -z "$(wl)" ] && ok "119 C in between: the count starts again" || ko "count: $(wl)"
+[ "$(th)" = "120 off" ] && [ "$(wl)" = "down " ] && grep -q "Wi-Fi switched off: too hot" /tmp/logger.log && ok "120 C twice in a row: Wi-Fi switched off, said in the log" || ko "120 C twice: $(wl)"
+r 101000; s 100000; [ "$(th)" = "101 off" ] && [ "$(wl)" = "down " ] && ok "101 C: stays off" || ko "101 C: $(wl)"
+rm -f /tmp/wifi.off; [ "$(th)" = "101 off" ] && [ "$(wl)" = "down down " ] && ok "started again by a setting while hot: switched off again" || ko "restarted: $(wl)"
+r 99000; s 100000; [ "$(th)" = "99 off" ] && ok "radio cool, processor at 100 C: stays off" || ko "processor 100 C"
+: > /tmp/iw.log; s 99000; [ "$(th)" = "99 normal" ] && [ "$(wl)" = "down down up " ] && grep -q "phy phy0 set antenna all" /tmp/iw.log && [ ! -e /tmp/i29-thermal.phy0 ] && ok "both below 100 C: Wi-Fi back, all antennas" || ko "back: $(wl)"
+rm -f /tmp/wifi.log; r 90000; s 121000; th >/dev/null; [ "$(th)" = "90 off" ] && [ "$(wl)" = "down " ] && ok "processor at 121 C twice: Wi-Fi off too" || ko "processor 121 C: $(wl)"
+r ''; rm -f "$SYS/sys/class/hwmon/hwmon0/temp1_input"; s 80000; I29_THERMAL_BLIND=3; export I29_THERMAL_BLIND
+[ "$(th) $(th)" = "- off - off" ] && [ "$(wl)" = "down " ] && [ "$(th)" = "- normal" ] && [ "$(wl)" = "down up " ] && ok "no radio sensor while off: back after a wait, never off for good" || ko "blind: $(wl)"
+unset I29_THERMAL_BLIND; rm -f /tmp/wifi.log; : > /tmp/wifi.off; r 125000; th >/dev/null; th >/dev/null
+[ -z "$(wl)" ] && [ "$(cat /tmp/i29-thermal.state)" != off ] && r 80000 && th >/dev/null && [ -z "$(wl)" ] && ok "Wi-Fi already switched off by its owner: not switched on afterwards" || ko "owner: $(wl)"
+rm -f /tmp/wifi.off; echo 98000 > "$SYS/sys/class/hwmon/hwmon0/temp1_input"; r 104000; s 100000; th >/dev/null
 rm -rf "$SYS/sys/devices"
 [ "$(th)" = "104 normal" ] && ok "no CPU frequency in the kernel: nothing written" || ko "no cpufreq"
 rm -rf "$SYS/sys/class/hwmon/hwmon2"

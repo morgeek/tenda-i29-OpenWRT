@@ -143,11 +143,13 @@ static void test_scheduler_prom_and_health(void)
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
 		g.owrt = true;	/* the same on Linux 6.12 */
+		g_sysroot = "/none";	/* not the /proc/mounts of the PC */
 		eval_health();
 		assert(!g.health_ok && g.n_alerts == 1 && !strcmp(g.alerts[0], "Wi-Fi: 5 GHz down (wlan2)"));
 		unlink("/tmp/i29_wifi.alert");
 		eval_health();
 		assert(g.health_ok && g.n_alerts == 0);
+		g_sysroot = "";
 		g.owrt = false;
 		eval_health();
 		assert(g.health_ok);
@@ -973,6 +975,16 @@ static void test_owrt_platform(void)
 	g.ppa.lan_enabled = g.ppa.wan_enabled = false;
 	eval_health();
 	assert(g.health_ok && g.chk_ppa_lan && g.chk_steerd);
+	/* /overlay not mounted: the settings are in RAM. Not said in the first minutes of a new system */
+	sh("printf 'overlayfs:/tmp/root / overlay rw 0 0\\n' > %s/proc/mounts; echo '120.00 1.00' > %s/proc/uptime", dir, dir);
+	eval_health();
+	assert(g.health_ok);
+	sh("echo '400.00 1.00' > %s/proc/uptime", dir);
+	eval_health();
+	assert(!g.health_ok && g.n_alerts == 1 && strcmp(g.alerts[0], "Settings in RAM only (/overlay not mounted)") == 0);
+	sh("printf '/dev/mtdblock9 /overlay jffs2 rw 0 0\\n' >> %s/proc/mounts", dir);
+	eval_health();
+	assert(g.health_ok);
 	g.services.thermal = false;
 	sh("printf \"\\nconfig interface 'wan'\\n\\toption device 'lan0'\\n\" >> %s/etc/config/network; printf \"config usteer\\n\\toption enabled '1'\\n\" > %s/etc/config/usteer", dir, dir);
 	eval_health();

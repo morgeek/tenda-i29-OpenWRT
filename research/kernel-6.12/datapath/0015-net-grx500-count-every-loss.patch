@@ -1,0 +1,236 @@
+net: grx500: count every frame that the driver and the switches lose
+
+A frame could disappear without a trace in three places: when it came from the Wi-Fi and no SSID knew its sender (a debug
+message at most), when it came from a port of the switch that has no interface (tag driver), and in the ports of the switches
+that have no interface, which nobody could read. And "rx_dropped" does not tell a want of memory in this driver from a CPU
+whose backlog is full.
+
+Add the file "losses", which only reads: what the driver has lost, and why; then each port of both switches that has seen
+frames: how many came in and went out, and every other counter that is not zero.
+
+"ethtool -S" shows eight more counters of the switch: multicast frames both ways, which were in none of the others, frames
+dropped for congestion, alignment errors, frames too short or too long, and pause frames both ways. A frame of a port without
+an interface is counted in "rx_nohandler" of eth0.
+
+Nothing changes for the frames themselves.
+
+Source of the counters' numbers and names: GSW_RMON_Port_Get() of Lantiq's switch driver (gsw_flow_core.c, in the sources
+that Netgear published for the D7000 v2, UGW 7.1.1). It shows as well that the counters 0x0c and 0x1f hold broadcast frames only, as this driver sets
+bit 2 of BM_RMON_CTRL, and that the unicast, multicast and broadcast frames add up to all the good ones.
+
+Tested: research/kernel-6.12/datapath/test (QEMU, KASAN, the whole driver with simulated registers) and profile/ (the tag
+driver and DSA on an emulated MIPS). Compiled for MIPS against 6.12.112. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -353,6 +353,8 @@
+ 	atomic_long_t tx_timeout_dropped;
+ 	atomic_t tx_no_buffer;
+ 	u32 rx_bad_descriptor;
++	atomic_t rx_no_memory;		/* received frames that got no skb */
++	atomic_t rx_unknown_sender;	/* Wi-Fi frames that no SSID claims */
+ 	u32 rx_colours[GRX500_TMU_COLOURS];
+ 	unsigned int short_path;	/* enum grx500_short_path */
+ 	struct grx500_loan *loans;	/* one per standard buffer, allocated by short_path */
+@@ -2144,6 +2146,7 @@
+ 		wlan_ndev = grx500_dcdp_rx_netdev(dp, data, len);
+ 		if (!wlan_ndev) {
+ 			/* No SSID claims the frame: never guess a network */
++			atomic_inc(&dp->rx_unknown_sender);
+ 			dev_dbg_ratelimited(dp->dev, "WLAN frame dropped: source %pM, sub-interface %02x%02x\n",
+ 					    data + GRX500_PMAC_SIZE + ETH_ALEN,
+ 					    data[4] & 0x1f, data[5]);
+@@ -2151,6 +2154,7 @@
+ 		}
+ 		skb = napi_alloc_skb(napi, wlan_len);
+ 		if (!skb) {
++			atomic_inc(&dp->rx_no_memory);
+ 			DEV_STATS_INC(wlan_ndev, rx_dropped);
+ 			goto give_back;
+ 		}
+@@ -2172,6 +2176,7 @@
+ 	} else {
+ 		skb = napi_alloc_skb(napi, len);
+ 		if (!skb) {
++			atomic_inc(&dp->rx_no_memory);
+ 			DEV_STATS_INC(dp->ndev, rx_dropped);
+ 			goto give_back;
+ 		}
+@@ -3663,6 +3668,57 @@
+ }
+ static DEVICE_ATTR_RO(wan_detour);
+ 
++/* One port of a switch: frames in, frames out, and every other counter that is not zero */
++static int grx500_port_losses(struct grx500_datapath *dp, bool right, u8 port, char *buf, int len)
++{
++	/* The good frames, in then out, in the order of grx500_gswip_get_rmon_stats() */
++	static const u8 frames[] = { 1, 3, 11, 0, 2, 10 };
++	u64 st[GRX500_GSWIP_RMON_STATS], n[2] = {};
++	int i, start = len;
++
++	if (!dp->gswip[right] ||
++	    grx500_gswip_get_rmon_stats(dp->gswip[right], right, port, st) ||
++	    !memchr_inv(st, 0, sizeof(st)))
++		return 0;
++	for (i = 0; i < ARRAY_SIZE(frames); i++) {
++		n[i / 3] += st[frames[i]];
++		st[frames[i]] = 0;
++	}
++	len += sysfs_emit_at(buf, len, "gswip%c_p%u in=%llu out=%llu",
++			     right ? 'r' : 'l', port, n[0], n[1]);
++	for (i = 0; i < GRX500_GSWIP_RMON_STATS; i++)
++		if (st[i])
++			len += sysfs_emit_at(buf, len, " %s=%llu",
++					     grx500_gswip_rmon_names[i] + strlen("gswip_"), st[i]);
++	len += sysfs_emit_at(buf, len, "\n");
++	return len - start;
++}
++
++/*
++ * What this driver and each port of both switches have lost. The rest of the way has its
++ * own counters: "queues" for the TMU, "rx_spread", /proc/net/softnet_stat for a CPU that
++ * does not follow, and the statistics of the interfaces and of their queueing disciplines.
++ */
++static ssize_t losses_show(struct device *dev,
++			   struct device_attribute *attr, char *buf)
++{
++	struct grx500_datapath *dp = dev_get_drvdata(dev);
++	int port, len;
++
++	len = sysfs_emit(buf,
++			 "driver rx_bad_descriptor=%u rx_no_memory=%u rx_unknown_sender=%u tx_no_buffer=%u\n",
++			 READ_ONCE(dp->rx_bad_descriptor),
++			 atomic_read(&dp->rx_no_memory),
++			 atomic_read(&dp->rx_unknown_sender),
++			 atomic_read(&dp->tx_no_buffer));
++	for (port = 0; port <= 5; port++)
++		len += grx500_port_losses(dp, false, port, buf, len);
++	for (port = 0; port <= 15; port++)
++		len += grx500_port_losses(dp, true, port, buf, len);
++	return len;
++}
++static DEVICE_ATTR_RO(losses);
++
+ static ssize_t rx_csum_show(struct device *dev,
+ 			    struct device_attribute *attr, char *buf)
+ {
+@@ -4087,6 +4143,7 @@
+ 
+ static struct attribute *grx500_bench_attrs[] = {
+ 	&dev_attr_cpu_cost.attr,
++	&dev_attr_losses.attr,
+ 	&dev_attr_queues.attr,
+ 	&dev_attr_rx_csum.attr,
+ 	&dev_attr_rx_spread.attr,
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+@@ -54,19 +54,6 @@
+ 	[5] = { .switch_id = 0, .switch_port = 5, .rmon_port = 5 },  /* lan1 */
+ };
+ 
+-static const char grx500_dsa_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN] = {
+-	"gswip_tx_broadcast",
+-	"gswip_rx_broadcast",
+-	"gswip_tx_unicast",
+-	"gswip_rx_unicast",
+-	"gswip_tx_drop",
+-	"gswip_rx_tail_drop",
+-	"gswip_rx_filter_drop",
+-	"gswip_rx_crc_error",
+-	"gswip_rx_oversize_good",
+-	"gswip_rx_undersize_bad",
+-};
+-
+ struct grx500_dsa_vlan {
+ 	bool active;
+ 	u16 vid;
+@@ -946,8 +933,8 @@
+ 				   u32 stringset, u8 *data)
+ {
+ 	if (stringset == ETH_SS_STATS)
+-		memcpy(data, grx500_dsa_rmon_names,
+-		       sizeof(grx500_dsa_rmon_names));
++		memcpy(data, grx500_gswip_rmon_names,
++		       sizeof(grx500_gswip_rmon_names));
+ }
+ 
+ static void grx500_dsa_get_ethtool_stats(struct dsa_switch *ds, int port,
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -457,6 +457,29 @@
+ 	return 0;
+ }
+ 
++/* In the order of grx500_gswip_get_rmon_stats() */
++const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN] = {
++	"gswip_tx_broadcast",
++	"gswip_rx_broadcast",
++	"gswip_tx_unicast",
++	"gswip_rx_unicast",
++	"gswip_tx_drop",
++	"gswip_rx_tail_drop",
++	"gswip_rx_filter_drop",
++	"gswip_rx_crc_error",
++	"gswip_rx_oversize_good",
++	"gswip_rx_undersize_bad",
++	"gswip_tx_multicast",
++	"gswip_rx_multicast",
++	"gswip_tx_congestion_drop",
++	"gswip_rx_align_error",
++	"gswip_rx_oversize_bad",
++	"gswip_rx_undersize_good",
++	"gswip_tx_pause",
++	"gswip_rx_pause",
++};
++EXPORT_SYMBOL_GPL(grx500_gswip_rmon_names);
++
+ int grx500_gswip_get_rmon_stats(struct mii_bus *bus, bool right, u8 port,
+ 				u64 stats[GRX500_GSWIP_RMON_STATS])
+ {
+@@ -471,6 +494,14 @@
+ 		0x21, /* rx_crc_error */
+ 		0x1b, /* rx_oversize_good */
+ 		0x1e, /* rx_undersize_bad */
++		0x07, /* tx_multicast */
++		0x22, /* rx_multicast */
++		0x11, /* tx_congestion_drop */
++		0x1a, /* rx_align_error */
++		0x1c, /* rx_oversize_bad */
++		0x1d, /* rx_undersize_good */
++		0x0d, /* tx_pause */
++		0x20, /* rx_pause */
+ 	};
+ 	void __iomem *base;
+ 	int i, ret;
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -2,11 +2,14 @@
+ #ifndef _LINUX_GRX500_GSWIP_H
+ #define _LINUX_GRX500_GSWIP_H
+ 
++#include <linux/ethtool.h>
+ #include <linux/types.h>
+ 
+ struct mii_bus;
+ 
+-#define GRX500_GSWIP_RMON_STATS		10
++#define GRX500_GSWIP_RMON_STATS		18
++/* What each of them counts, as "ethtool -S" shows it */
++extern const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN];
+ 
+ #define GRX500_PCE_TBL_ACTIVE_VLAN	0x01
+ #define GRX500_PCE_TBL_VLAN_MAPPING	0x02
+--- a/target/linux/lantiq/files/net/dsa/tag_grx500.c
++++ b/target/linux/lantiq/files/net/dsa/tag_grx500.c
+@@ -52,8 +52,10 @@
+ 	port = (rx_id == GRX500_WAN_RX_SPPID) ? GRX500_WAN_DSA_PORT : rx_id;
+ 
+ 	skb->dev = dsa_conduit_find_user(dev, 0, port);
+-	if (!skb->dev)
++	if (!skb->dev) {
++		dev_core_stats_rx_nohandler_inc(dev);
+ 		return NULL;
++	}
+ 
+ 	skb_pull_rcsum(skb, GRX500_PMAC_HDR_LEN);
+ 	dsa_default_offload_fwd_mark(skb);
