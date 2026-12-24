@@ -34,7 +34,13 @@ in_window() {
 	else return 1; fi
 }
 
-apply() { uci commit wireless && { /usr/sbin/i29-wifi-reload 9>&- >/dev/null 2>&1 & }; }
+# $1: value of "disabled"; then the networks. All or nothing: the storage may be full
+set_networks() {
+	v=$1; shift
+	for s in "$@"; do uci -q set "wireless.$s.disabled=$v"; done
+	uci commit wireless || { for s in "$@"; do uci -q revert "wireless.$s.disabled"; done; say "cannot save the settings, nothing changed: $*"; return 1; }
+	/usr/sbin/i29-wifi-reload 9>&- >/dev/null 2>&1 &
+}
 
 switch_off() {
 	chg=
@@ -45,8 +51,8 @@ switch_off() {
 	# shellcheck disable=SC2086
 	{ cat "$STATE" 2>/dev/null; [ -z "$chg" ] || printf '%s\n' $chg; } | sort -u > "$STATE.new" && mv "$STATE.new" "$STATE" || { rm -f "$STATE.new"; say "cannot write $STATE: nothing switched off"; return 1; }
 	[ -n "$chg" ] || return 0
-	for s in $chg; do uci -q set "wireless.$s.disabled=1"; done
-	apply; say "switched off:$chg"
+	# shellcheck disable=SC2086
+	set_networks 1 $chg && say "switched off:$chg"
 }
 
 # $1: networks that must stay off (the schedule was changed during the night)
@@ -55,11 +61,16 @@ switch_on() {
 	chg='' kept=''
 	while read -r s; do
 		case " $1 " in *" $s "*) kept="$kept $s"; continue ;; esac
-		exists "$s" && is_off "$s" && { uci -q set "wireless.$s.disabled=0"; chg="$chg $s"; }
+		exists "$s" && is_off "$s" && chg="$chg $s"
 	done < "$STATE"
-	[ -z "$chg" ] || { apply; say "switched on:$chg"; }
+	if [ -n "$chg" ]; then
+		# shellcheck disable=SC2086
+		set_networks 0 $chg || return 1		# the list stays: "late" tries again
+		say "switched on:$chg"
+	fi
+	# A change that nobody has confirmed yet on /pro/ may be taken back, and this one with it: "late" looks again
 	# shellcheck disable=SC2086
-	if [ -n "$1" ]; then { [ -z "$kept" ] || printf '%s\n' $kept; } > "$STATE"; else rm -f "$STATE"; fi
+	if [ -n "$1" ]; then { [ -z "$kept" ] || printf '%s\n' $kept; } > "$STATE"; elif [ ! -e /etc/i29_rollback/armed ]; then rm -f "$STATE"; fi
 }
 
 # The lines written before this program existed set "disabled" themselves. During the night, what is off now was

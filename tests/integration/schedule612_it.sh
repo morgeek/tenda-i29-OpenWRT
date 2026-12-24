@@ -19,6 +19,7 @@ printf '#!/bin/sh\necho "wifi $*" >> /tmp/calls\n' > /sbin/wifi
 printf '#!/bin/sh\necho "cron $*" >> /tmp/calls\n' > /etc/init.d/cron
 chmod 755 /tmp/bin/date /sbin/wifi /etc/init.d/cron
 cp /tmp/bin/date /usr/sbin/date	# the plugin sets its own PATH, /usr/sbin first
+printf '#!/bin/sh\n[ "$1" != commit ] || [ ! -e /tmp/full ] || exit 1\nexec /sbin/uci "$@"\n' > /tmp/bin/uci; chmod 755 /tmp/bin/uci	# the storage is full
 export PATH=/tmp/bin:$PATH
 STATE=/etc/i29pro_wifi_sched.state
 
@@ -68,6 +69,20 @@ fresh 23; save true all 23 7 >/dev/null; cron 23; save true guest 23 7 >/dev/nul
 echo 07 > /tmp/hour; cron 7; is 1111 "and the guests in the morning"
 fresh 23; save true all 23 7 >/dev/null; cron 23; save true all 2 7 >/dev/null; is 1111 "moved to 02:00 while it is 23:00: the Wi-Fi comes back"
 fresh 5; save true all 5 5 >/dev/null; cron 5; ntp step 3; is 1111 "the same hour twice: never off"
+
+echo "=== the storage is full at one of the two hours"
+fresh 12; save true guest 23 7 >/dev/null; : > /tmp/full; echo 23 > /tmp/hour; cron 23; rm /tmp/full
+is 1111 "23:00: nothing can be saved, the guests stay on"; [ -z "$(uci changes wireless)" ] && ok "nothing half done" || ko "left: $(uci changes wireless)"
+fresh 23; save true guest 23 7 >/dev/null; cron 23; is 1100 "off for the night"
+: > /tmp/full; echo 07 > /tmp/hour; cron 7; rm /tmp/full; is 1100 "07:00: nothing can be saved, still off"
+[ -z "$(uci changes wireless)" ] && ok "nothing half done" || ko "left: $(uci changes wireless)"
+echo 08 > /tmp/hour; ntp periodic 3; is 1111 "room again: the guests are back"; [ ! -e $STATE ] && ok "the list is empty" || ko "list left"
+
+echo "=== at 07:00, a change of the Wi-Fi waits for its confirmation on /pro/"
+fresh 23; save true guest 23 7 >/dev/null; cron 23; mkdir -p /etc/i29_rollback/cfg; cp /etc/config/wireless /etc/i29_rollback/cfg/; echo 1 > /etc/i29_rollback/armed
+echo 07 > /tmp/hour; cron 7; is 1111 "the guests are on"
+cp /etc/i29_rollback/cfg/wireless /etc/config/wireless; rm -r /etc/i29_rollback; is 1100 "nobody confirms: the former settings, guests off"
+ntp periodic 3; is 1111 "a few minutes later they are on again"; [ ! -e $STATE ] && ok "the list is empty" || ko "list left"
 
 echo "=== nothing to do, nothing done"
 fresh 12; save true guest 23 7 >/dev/null
