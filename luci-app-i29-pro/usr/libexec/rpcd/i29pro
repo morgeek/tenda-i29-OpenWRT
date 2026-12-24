@@ -3161,9 +3161,9 @@ local function get_status()
 	if not IS_STOCK then
 		st.caps          = slow.caps
 		st.web_timeout_s = O.web_timeout()
+		st.utc_offset    = os.date("%z")	-- "+0100": the page compares it with its own clock
 	end
 	st.wifi_schedule = read_wifi_schedule()
-	st.utc_offset    = os.date("%z")	-- "+0100": the page compares it with its own clock
 	st.known_macs    = read_known_macs()
 	st.paused_macs   = read_paused_macs()
 	st.device_mode   = read_device_mode()
