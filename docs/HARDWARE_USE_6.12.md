@@ -71,7 +71,7 @@ en envoie, et si elle nous sert](TENDA_WIFI_COMMANDS.md). Lu dans les fichiers, 
 | Partage du temps d'antenne entre appareils (ATF) | Tenda ne s'en servait pas : malgré `atf='1'`, ses scripts écrivent 0 | Absent. Le `wpad` de l'image sait déjà fixer les parts, si on le veut un jour |
 | Envoi à plusieurs appareils à la fois (MU) | Wi-Fi 5 : coupé chez Tenda aussi, malgré `muOperation='1'`. Wi-Fi 6 (OFDMA) : le firmware le fait seul | Comme chez Tenda. Le message `HE_MU_OPERATION` du port, refusé à chaque démarrage (-122), n'existe pas dans ce firmware |
 | Charge du canal | Le scan de Tenda la demande au firmware (`0x40c`) | Absent. Nécessaire à un choix automatique du canal |
-| Un appareil silencieux est-il encore là ? | Le pilote de Tenda le demande à la puce (`0x438`) | Absent : W16 du [plan](PATH_TO_THE_GOAL.md) |
+| Un appareil silencieux est-il encore là ? | Le pilote de Tenda le demande à la puce (`0x438`) | Le nôtre aussi (`0044`), simulé. À voir sur l'i29 : E76 |
 | Faisceau pour OFDMA | `0x47d` | Absent, sans objet tant que le faisceau est coupé |
 | Réveil programmé des appareils (TWT) | Le pilote d'origine en lit les paramètres | Absent, `he_twt_required=0` |
 | Écoute radar sans coupure (ZWDFS) | Le pilote d'origine a un réseau spécial pour cela | Absent. Concerne les canaux 52 à 140 (T148) |

@@ -17,6 +17,9 @@
  *              WAVE_STA=list  a station joins these networks one after the other, then sends ARP and a ping to 192.168.7.1:
  *                             "Guests;Home:password;5/Home:password" (WPA2 when there is a password, 5/ for the 5 GHz radio).
  *                             The keys of the handshake must be those that the driver gives to the chip.
+ *              WAVE_STAYS=1   the station does not leave the last network of the list: it sleeps there, with an empty frame every 2 s,
+ *                             which only the chip sees (POLL_CLIENT)
+ *              WAVE_ANSWER_MS=n   time that the firmware takes for each request, one after the other (default 0: at once)
  */
 #include "qemu/osdep.h"
 #include "qemu/log.h"
@@ -139,6 +142,9 @@ struct WaveState {
     uint32_t mask, nrds;
     uint32_t out[C_N];          /* filled by the firmware, not yet acknowledged by the driver */
     uint32_t req_rd, ind_wr, ind_busy;
+    QEMUTimer *work;            /* requests that wait for their turn, see fw_work() */
+    uint32_t todo[FIFO_N];
+    unsigned ntodo;
     struct { uint32_t base, n, rd, wr; } ring[C_N];     /* in the memory of the host */
     uint32_t mgmt_rd, data_rd, next_sid, given;
     unsigned unknown;
@@ -161,10 +167,11 @@ struct WaveState {
     unsigned nbss;
     /* The station: one network of the list at a time */
     QEMUTimer *sta;
-    enum { S_OFF, S_LOOK, S_AUTH, S_ASSOC, S_KEYS, S_UP, S_ARP, S_PING, S_NEXT } step;
+    enum { S_OFF, S_LOOK, S_AUTH, S_ASSOC, S_KEYS, S_UP, S_ARP, S_PING, S_NEXT, S_ASLEEP } step;
     char **plan;
     int sta_radio, sta_vap, sta_sid, tries, at, joined;
     unsigned sta_tids;          /* kinds of traffic (TIDs) that its network takes in one frame */
+    bool heard;                 /* it has sent something since the last POLL_CLIENT */
     uint8_t bssid[6], gw[6];
     char ssid[33], psk[65];
     uint8_t pmk[32], ptk[48], snonce[32], gtk[16], key_tk[16], key_gtk[16];
@@ -172,6 +179,7 @@ struct WaveState {
 };
 
 static int interf_ms(void) { return getenv("WAVE_INTERF_MS") ? atoi(getenv("WAVE_INTERF_MS")) : 1000; }
+static int answer_ms(void) { return getenv("WAVE_ANSWER_MS") ? atoi(getenv("WAVE_ANSWER_MS")) : 0; }
 
 static const uint8_t sta_mac[6] = { 0x02, 0xc1, 0x1e, 0x47, 0x00, 0x01 };
 static const uint8_t sta_ip[4] = { 192, 168, 7, 50 }, ap_ip[4] = { 192, 168, 7, 1 };
@@ -356,7 +364,10 @@ static void fw_reset(WaveState *s)
     memset(s->out, 0, sizeof(s->out));
     memset(s->ring, 0, sizeof(s->ring));
     s->req_rd = s->ind_wr = s->ind_busy = s->mgmt_rd = s->data_rd = s->given = 0;
+    timer_del(s->work);
+    s->ntodo = 0;
     s->next_sid = 0;
+    s->heard = false;
     s->step = S_OFF;
     s->nbss = 0;
     timer_del(s->sta);
@@ -768,6 +779,15 @@ static void fw_request(WaveState *s, uint32_t desc)
             s->chan[radio & 1].region = p[0];
         }
         break;
+    case UM_MAN_PVT_READ_REQ:
+        stl_le_p(p + 4, 62);                 /* degrees */
+        break;
+    case UM_MAN_POLL_CLIENT_REQ:             /* one bit for each station, which the question clears */
+        p[2] = lduw_le_p(p) == s->sta_sid && s->heard;
+        p[3] = 0;
+        s->heard &= lduw_le_p(p) != s->sta_sid;
+        wlog(s, "    station %u: %s since the last question", lduw_le_p(p), p[2] ? "heard" : "nothing");
+        break;
     case UM_MAN_ENABLE_RADAR_INDICATION_REQ:
         s->chan[radio & 1].reports = p[0] == 1;
         break;
@@ -802,6 +822,20 @@ static void fw_request(WaveState *s, uint32_t desc)
     }
 }
 
+/* A firmware that takes its time: WAVE_ANSWER_MS for each request, one after the other. Without it each is answered at once */
+static void fw_work(void *opaque)
+{
+    WaveState *s = opaque;
+    uint32_t desc = s->todo[0];
+
+    memmove(s->todo, s->todo + 1, --s->ntodo * sizeof(s->todo[0]));
+    fw_request(s, desc);
+    irq_update(s);
+    if (s->ntodo) {
+        timer_mod(s->work, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + answer_ms());
+    }
+}
+
 static uint32_t hd_vap(WaveState *s) { return (uint32_t)s->sta_vap << 8; }
 static uint32_t hd_ep(WaveState *s) { return (uint32_t)(s->sta_radio ^ 1) << 8; }
 
@@ -813,6 +847,7 @@ static void air_bss(WaveState *s, const uint8_t *f, unsigned len, uint32_t info)
     uint32_t addr = ldl_le_p(rd), at = (addr + len + 15) & ~15u;
 
     s->mgmt_rd++;
+    s->heard = true;
     pci_dma_write(&s->pdev, addr, f, len);
     memset(phy + 8, -42, 8);                        /* signal */
     memset(phy + 16, 0x10, 8);                      /* noise */
@@ -852,6 +887,7 @@ static void air_data(WaveState *s, const uint8_t *f, unsigned len)
         return;
     }
     s->data_rd++;
+    s->heard = true;
     pci_dma_read(&s->pdev, at, hd, 20);
     pci_dma_write(&s->pdev, ldl_le_p(hd + 8), f, len);
     stl_le_p(hd, hd_vap(s) | s->sta_sid);
@@ -1064,7 +1100,7 @@ static void sta_next(void *opaque)
     if (!s->running || s->step == S_OFF || !s->plan[s->at]) {
         return;
     }
-    if (++s->tries > 10 && s->step != S_LOOK) {
+    if (++s->tries > 10 && s->step != S_LOOK && s->step != S_ASLEEP) {
         wlog(s, "BAD: station: no answer from '%s', step %d", s->ssid, s->step);
         s->unknown++;
         sta_go(s, S_NEXT, 10);
@@ -1137,7 +1173,15 @@ static void sta_next(void *opaque)
         stw_be_p(f + 36, csum(f + 34, 64));
         air_data(s, f, 98);
         break;
+    case S_ASLEEP:
+        s->heard = true;
+        break;
     case S_NEXT:
+        if (getenv("WAVE_STAYS") && !s->plan[s->at + 1]) {
+            wlog(s, "station: stays in '%s', asleep", s->ssid);
+            s->step = S_ASLEEP;
+            break;
+        }
         if (s->tries == 1) {
             n = mgmt_head(s, f, 12);
             f[n] = 3;
@@ -1339,7 +1383,14 @@ static void wave_write(void *opaque, hwaddr a, uint64_t v, unsigned size)
                     uint8_t *slot = s->mem + SHRAM + FIFO_REQ_AT + 4 * s->req_rd;
                     uint32_t desc = ldl_le_p(slot);
                     s->req_rd = (s->req_rd + 1) % FIFO_N;
-                    fw_request(s, desc);
+                    if (!answer_ms() || s->ntodo == FIFO_N) {
+                        fw_request(s, desc);
+                    } else {
+                        s->todo[s->ntodo++] = desc;
+                        if (s->ntodo == 1) {
+                            timer_mod(s->work, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + answer_ms());
+                        }
+                    }
                 } else if (i == C_TX || i == C_MTX) {
                     host_tx(s, i);
                 } else if (i == C_RX) {
@@ -1375,6 +1426,7 @@ static void wave_realize(PCIDevice *pdev, Error **errp)
     s->i29 = !g_strcmp0(getenv("WAVE_FW"), "i29");
     stl_le_p(s->mem + R_CLOCK_SELECT, 1);       /* slow clock, until the driver starts the PLL */
     s->boot = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_boot, s);
+    s->work = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_work, s);
     s->sta = timer_new_ms(QEMU_CLOCK_VIRTUAL, sta_next, s);
     s->interf = timer_new_ms(QEMU_CLOCK_VIRTUAL, interf_sample, s);
     s->radar = timer_new_ms(QEMU_CLOCK_VIRTUAL, radar, s);

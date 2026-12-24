@@ -31,6 +31,7 @@ extract "$DATAPATH" grx500_dcdp_rx_netdev grx500_dcdp_bind_netdev grx500_dcdp_un
 extract "$(dirname "$DATAPATH")/../../../arch/mips/lantiq/grx500/dma.c" dma_chan_on ltq_dma_chan_on dma_chan_off \
 	dma_chan_desc_hw_cfg dma_chan_reset ltq_dma_chan_reset dma_chan_irq_enable dma_chan_irq_disable \
 	dma_chan_open ltq_dma_chan_open dma_chan_close ltq_dma_chan_close > "$M/dma_extract.h"
+extract "$DRV/wave600_ipc.c" wave600_ipc_free_slot > "$M/ipc_extract.h"
 extract "$DRV/wave600_stats.c" wave600_gen6b_chip_temp wave600_hwmon_read wave600_hwmon_visible > "$M/hwmon_extract.h"
 # What wave600_pci.c does when the probe fails after the start of the firmware: its own lines, in a function
 python3 - "$DRV/wave600_pci.c" > "$M/probe_extract.h" <<'PY'

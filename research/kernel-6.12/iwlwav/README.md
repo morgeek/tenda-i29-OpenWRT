@@ -66,6 +66,10 @@ A network of the i29 that announces more than Intel's driver for this chip, or t
 **A radar can come** (T169): `WAVE_RADAR_MS=n` makes one, n ms after the networks have started on a radar channel. The simulated firmware of the i29 reports it, as the real one, only if `ENABLE_RADAR_INDICATION` has asked for it, and a radar channel without that request is a `BAD`. The scenario of the CI uses no radar
 channel; typed on this system, trial [E66](../../../docs/I29_TRIALS.md#the-next-image) waits its minute on channel 52, and `hostapd` leaves the channel when the radar comes.
 
+**A client can stay and sleep, and the firmware can take its time** (T171). `WAVE_STAYS=1`: the simulated client does not leave the last network of `WAVE_STA`; every two seconds it sends an empty frame, which only the chip sees. As the real one, the chip notes it and answers `POLL_CLIENT` with that note. `WAVE_ANSWER_MS=n`: n ms for each request, one after the other. Neither is used by the scenario of the CI. Typed on this system: E76, with a limit of 30 s in place of five minutes.
+
+**It has the sensor of the Wi-Fi chip** (`CONFIG_HWMON`, T171), which always answers 62 degrees. Until then the driver found no sensors in this kernel and left out its statistics too.
+
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at
 112 C, then 100 C. With plan A `i29-thermal` must switch each radio to one transmit antenna and back, the chip seeing
 `MC_MAN_SET_ANTENNAS_REQ`, never a TX power change. Plan B may fall back to the TX power (its CoC vendor command answers

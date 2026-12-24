@@ -71,6 +71,7 @@ MODULE_PARM_DESC(fail_probe, "the driver fails to load: 1 = just after a crash o
 #define RING_REGS	0x1000	/* see mock_chi() */
 #define RD_POOL		0x10000
 #define MOCK_SIDS	64
+#define MOCK_SLOTS	2	/* requests that the firmware holds at once: boot log of the i29, "CHI MAN: Req=... (2 elements" */
 
 static struct wave600_dev *mdev;
 static struct platform_device *mpdev;
@@ -114,6 +115,7 @@ static struct {
 	} vap[16];
 	struct {
 		bool used, added;
+		bool active;	/* has sent something since the last question about it (POLL_CLIENT), if only an empty frame */
 		u8 vap;
 		u8 mac[ETH_ALEN];
 	} sta[MOCK_SIDS];
@@ -681,6 +683,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 		}
 		fw[r].sta[s].used = true;
 		fw[r].sta[s].added = false;
+		fw[r].sta[s].active = false;
 		ether_addr_copy(fw[r].sta[s].mac, p);
 		c->sid = cpu_to_le16(s);
 		c->status = 0;
@@ -700,6 +703,20 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			fw[r].sta[sid].added = true;
 			fw[r].sta[sid].vap = vap;
 		}
+		break;
+	}
+	case WAVE600_UM_MAN_POLL_CLIENT_REQ: {	/* i29's firmware 6.1.1.72 (upper processor, read on 2026-12-24) */
+		struct wave600_umi_poll_client *c = (void *)cfm;
+		u16 sid = p[0] | p[1] << 8;
+
+		if (sid >= MOCK_SIDS || !fw[r].sta[sid].added || !c || cfm_len < sizeof(*c)) {
+			violation("POLL_CLIENT for station %d.%u, which does not exist, or without room for the answer", r, sid);
+			break;
+		}
+		c->is_active = fw[r].sta[sid].active;
+		c->status = 0;
+		fw[r].sta[sid].active = false;
+		ml("POLL_CLIENT %d.%u sid=%u active=%u\n", r, vap, sid, c->is_active);
 		break;
 	}
 	case WAVE600_UM_MAN_SET_802_1X_FILTER_REQ: {
@@ -760,31 +777,37 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 	}
 }
 
+#include "ipc_extract.h"
+
 /*
- * Wait for the answer the way wave600_ipc.c does: in a command slot, which the recovery aborts. A dead firmware
- * never answers. A firmware that restarts belongs to the recovery: a request of anybody else then reaches it half
- * configured, or lands between two requests of the recovery.
+ * Wait for the answer the way wave600_ipc.c does: in one of the two command slots of the i29's firmware, which the recovery
+ * aborts. A dead firmware never answers. A firmware that restarts belongs to the recovery: a request of anybody else then
+ * reaches it half configured, or lands between two requests of the recovery.
  */
 static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsigned long timeout_ms)
 {
 	struct wave600_ipc_cmd *cmd = NULL;
 	bool ours = current == READ_ONCE(wdev->recovery_task), dead, done;
-	int i, ret, pending = 0, r = radio_idx & 1;
+	int i, busy, ret, pending = 0, r = radio_idx & 1;
 	u32 slow = READ_ONCE(answer_ms);
 
 	spin_lock_irq(&wdev->ipc.lock);
+	wait_event_lock_irq_timeout(wdev->ipc_slot_wait, wave600_recovery_refuses(wdev) ||
+				    (cmd = wave600_ipc_free_slot(&wdev->ipc)), wdev->ipc.lock, msecs_to_jiffies(timeout_ms));
 	if (wave600_recovery_refuses(wdev)) {
 		spin_unlock_irq(&wdev->ipc.lock);
 		ml("REFUSED %04x\n", id);
 		return -ENETRESET;
 	}
-	for (i = 0; i < WAVE600_IPC_MAX_MAN_REQS && !cmd; i++)
-		if (!wdev->ipc.cmds[i].in_use)
-			cmd = &wdev->ipc.cmds[i];
 	if (!cmd) {
 		spin_unlock_irq(&wdev->ipc.lock);
+		ml("NO SLOT %04x\n", id);
 		return -EBUSY;
 	}
+	for (i = 0, busy = 1; i < WAVE600_IPC_MAX_MAN_REQS; i++)
+		busy += wdev->ipc.cmds[i].in_use;
+	if (busy > MOCK_SLOTS)
+		violation("message %04x is the one number %d that waits for its answer: the firmware has %d slots", id, busy, MOCK_SLOTS);
 	cmd->in_use = true;
 	cmd->status = -ETIMEDOUT;
 	init_completion(&cmd->done);
@@ -824,6 +847,7 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 	spin_lock_irq(&wdev->ipc.lock);
 	cmd->in_use = false;
 	spin_unlock_irq(&wdev->ipc.lock);
+	wake_up(&wdev->ipc_slot_wait);
 	if (ret)
 		ml("NO ANSWER %04x: %d\n", id, ret);
 	/* as wave600_ipc.c does */
@@ -1048,6 +1072,13 @@ static void fw_metrics(u8 *buf, u32 len)
 	m[73] = rx_signal;
 }
 
+/* The chip notes every frame of a client, and hands over those that carry something */
+static void fw_heard(int r, u32 sid)
+{
+	if (sid < MOCK_SIDS)
+		WRITE_ONCE(fw[r].sta[sid].active, true);
+}
+
 static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const u8 *frame, u32 len)
 {
 	struct wave600_dma *d = &mdev->dma;
@@ -1059,6 +1090,8 @@ static int fw_receive(bool mgmt, bool eapol, int radio, u32 vap, u32 sid, const 
 
 	if (len > 1500)
 		return -EINVAL;
+	if (!mgmt)
+		fw_heard(radio, sid);
 	if (eapol)
 		info0 |= FIELD_PREP(W600_TX_FRAMETYPE, W600_FRAME_TYPE_EAPOL) | FIELD_PREP(GENMASK(25, 24), 2);
 	memset(phys_to_virt(buf->dma), 0, len + 120);
@@ -1225,6 +1258,8 @@ static void dc_receive(u32 port, u16 subif, const u8 *frame, u32 len)
 	local_bh_disable();
 	ndev = grx500_dcdp_rx_netdev(g_grx500_dp, data, len + GRX500_PMAC_SIZE);
 	ml("DCRX %s\n", ndev ? ndev->name : "dropped");
+	if (ndev)
+		fw_heard(wave600_ndev_to_vif(ndev)->radio->radio_idx, subif & 0xff);
 	skb = ndev ? dev_alloc_skb(len + 2) : NULL;
 	if (skb) {
 		skb_reserve(skb, 2);
@@ -1336,6 +1371,17 @@ static int cmd_mix(const char *radio, const char *station)
 	return 0;
 }
 
+/* A frame without data: a sleeping client shows with it that it is still there. The driver never sees it */
+static int cmd_empty(const char *radio, const char *station)
+{
+	u8 r, sid;
+
+	if (kstrtou8(radio, 0, &r) || r > 1 || kstrtou8(station, 0, &sid) || sid >= MOCK_SIDS)
+		return -EINVAL;
+	fw_heard(r, sid);
+	return 0;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -1348,7 +1394,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	s = strim(b);
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
-	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix")) {
+	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
+	    strcmp(tok[0], "empty")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1367,6 +1414,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_radar(tok[1]) ?: n;
 	else if (!strcmp(tok[0], "mix") && i == 3)
 		ret = cmd_mix(tok[1], tok[2]) ?: n;
+	else if (!strcmp(tok[0], "empty") && i == 3)
+		ret = cmd_empty(tok[1], tok[2]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
@@ -1531,6 +1580,7 @@ static int __init mock_init(void)
 	INIT_DELAYED_WORK(&mdev->telemetry_work, telemetry_fn);
 	INIT_DELAYED_WORK(&mdev->diag_work, diag_fn);
 	spin_lock_init(&mdev->ipc.lock);
+	mdev->ipc.man_req_num = MOCK_SLOTS;
 	mock_cal(&mdev->cal);
 	wave600_recovery_init(mdev);
 	mock_chi(mdev);

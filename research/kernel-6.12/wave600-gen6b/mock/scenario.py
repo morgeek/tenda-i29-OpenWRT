@@ -1269,8 +1269,10 @@ if GEN6B == "1":
     knob("refuse_reports", 1)
     rc, out = wait_on(RADAR_1)
     lines = asked()
-    check(rc != 0 and not channels(lines) and not any(count(old, "^RADAR_REPORTS") for _, old in history[:-1]) and violations() == begun,
-          "no radar channel if the firmware does not promise to report the radars, which nothing needs until there", (rc, out, lines))
+    # A long scan without a network that is given up on a channel with radars leaves the radio there: it may have asked
+    early = [old for _, old in history[:-1] if count(old, "^RADAR_REPORTS") and not any(52 <= chan <= 144 for _, chan in channels(old))]
+    check(rc != 0 and not channels(lines) and not early and violations() == begun,
+          "no radar channel if the firmware does not promise to report the radars, which nothing needs until there", (rc, out, lines, early))
 begin = time.time()
 rc, out = wait_on(RADAR_1)
 text = heard("CAC (finished|was aborted)")
@@ -1470,6 +1472,66 @@ moves = [line.split(" sid")[0] for line in seen[0] if re.match("STA_ADD|STA_REMO
 check(moves == ["STA_ADD 0.0", "STA_REMOVE 1.0"], "a client that changes band: added on the new one, then removed from the old one", (moves, seen[0]))
 stop(proc)
 log()
+
+if GEN6B == "1":
+    print("=== a client that says nothing (0044)")
+    # hostapd looks after 12 s, then again up to 20 s later, and sends a silent client away 4 s after that
+    begun = violations()
+    proc = start_hostapd(HEAD + "ap_max_inactivity=12\n")
+    sids = {sta: sid_of(associate(0, HOME, sta, "Home", False), sta)[1] for sta in (PHONE, LAMP, LAPTOP)}
+    data = (b"\xff" * 6 + mac(LAPTOP) + b"\x88\xb5" + bytes(46)).hex()
+    begin, seen, gone = time.time(), [], None
+    while time.time() - begin < (60 if gone is None else 45):
+        cmd(f"empty 0 {sids[LAMP]}")  # it sleeps, and shows from time to time that it is there
+        cmd(f"{'dc 9' if DC == '1' else 'rx 0 0'} {sids[LAPTOP]} {data}")
+        time.sleep(2)
+        seen += log()
+        if gone is None and count(seen, rf"^STA_REMOVE 0\.0 sid={sids[PHONE]}$"):
+            gone = time.time() - begin
+    there = re.findall(r"Station (\S+)", sh("iw dev wlan0 station dump")[1])
+    check(gone is not None and PHONE not in there, "one that is gone is sent away", (sids, gone, there, seen))
+    check({LAMP, LAPTOP} <= set(there), "one that sleeps stays, like one that sends data: it sends empty frames, which only the chip sees", (sids, there, seen))
+    about = {int(sid) for sid in re.findall(r"^POLL_CLIENT 0\.0 sid=(\d+) ", "\n".join(seen), re.M)}
+    check(about == {sids[PHONE], sids[LAMP]}, "the chip is only asked about those that say nothing", (sids, about, seen))
+    log()
+    begin, reads, seen = time.time(), 0, []
+    while time.time() - begin < 16:
+        sh("iw dev wlan0 station dump")
+        reads += 1
+        seen += log()
+        if count(seen, rf"^POLL_CLIENT 0\.0 sid={sids[LAMP]} active=1$"):
+            begin, reads, seen = time.time(), 0, []  # it sleeps no more: from here on the chip has not heard it either
+    questions = count(seen, rf"^POLL_CLIENT 0\.0 sid={sids[LAMP]} ")
+    check(reads > 6 and 1 <= questions <= 2 and violations() == begun, f"and not at each reading: {reads} of them in 16 s", questions)
+    stop(proc)
+    log()
+
+    print("=== more requests than the firmware takes at once (0045)")
+
+    def six_ask(meanwhile=lambda: None):
+        """Six programs that read the temperature at the same moment. What each of them gets, and how long it took."""
+        begin = time.time()
+        readers = [subprocess.Popen(["cat", DBG + "temp1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(6)]
+        meanwhile()
+        got = [reader.communicate(timeout=60)[0].strip() for reader in readers]
+        return got, time.time() - begin
+
+    knob("answer_ms", 300)
+    got, took = six_ask()
+    check(got == ["77000"] * 6 and took >= 0.9 and violations() == begun, f"six readings of the temperature: each has its turn ({took:.1f} s)", got)
+    for how, what in (("crash", "a crash meanwhile: nobody goes on waiting"), ("hang", "a firmware that goes silent: nobody waits for ever")):
+        def meanwhile():
+            time.sleep(0.15)
+            cmd(how)
+            knob("answer_ms", 0)
+
+        knob("answer_ms", 3000)
+        got, took = six_ask(meanwhile)
+        back = wait_said("RECOVERY COMPLETED", 40)
+        check("77000" not in got and took < 9 and back is not None and violations() == begun, f"{what} ({took:.1f} s)", (got, back))
+        got, took = six_ask()
+        check(got == ["77000"] * 6 and violations() == begun, "and afterwards everything is as before", got)
+    log()
 
 print("=== module removal with interfaces left")
 ears = None

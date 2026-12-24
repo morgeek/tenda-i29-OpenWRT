@@ -47,6 +47,10 @@ makes it refuse that request: the radar channel must not start. After a crash it
 
 **Protection and fast drop (`0042`, `0043`):** the fake firmware notes both (`PROTECTION`, `FAST_DROP`). A protection above 4, which the real one does not know, is a violation. It sends nothing by radio: what they bring can only be measured on the i29.
 
+**A client that says nothing (`0044`):** as the chip, the fake firmware notes each client that it hears, also when the frame carries nothing (the command `empty <radio> <sid>`), and the driver only sees the others. `POLL_CLIENT` reads that note and clears it; asked about a client that does not exist, it is a violation. `hostapd` runs with a limit of 12 s: the client that sleeps must stay, the one that is gone must be sent away.
+
+**Two requests at a time (`0045`):** the fake firmware takes two, as that of the i29. A third one before an answer is a violation. The scenario reads the temperature six times at once while the firmware takes 0.3 s for each answer, then does it again across a crash, and with a firmware that has gone silent.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake

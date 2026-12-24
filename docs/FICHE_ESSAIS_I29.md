@@ -169,6 +169,7 @@ Une planification pour la nuit, réseau invité seulement, et le courant coupé 
 | **E48** | Couper le courant, appuyer sur le bouton, remettre le courant, tenir environ 12 secondes jusqu'au voyant bleu | Le système de secours répond à `192.168.2.1`. Un redémarrage ramène le système normal |
 | **E70** | En dernier, avec une sauvegarde téléchargée : 5 secondes sur le bouton | Réglages d'usine, le Wi-Fi marche encore, `/pro/` demande un mot de passe avant tout |
 | **E63** | 30 coupures de courant, quand l'outil le demande. Environ deux heures. Seulement quand l'arrêt du réseau du 23 décembre sera expliqué | 30 démarrages réussis sur 30 |
+| **E76**, une image plus tard | Poser un téléphone, écran éteint, en 2,4 GHz, pendant dix minutes. Ne pas y toucher | Il est encore connecté quand vous le reprenez, sans attendre le Wi-Fi. La session voit que le i29 le sait présent |
 
 ## Ce qu'il faut noter
 
