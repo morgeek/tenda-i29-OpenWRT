@@ -14,8 +14,12 @@ local O = {}
 
 local function writefile_atomic(path, val, mode)
 	local tmp = path .. ".tmp"
+	local function failed()
+		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
+		return false
+	end
 	local f = io.open(tmp, "w")
-	if not f then return false end
+	if not f then return failed() end
 	-- Restrict permissions while the file is still empty, so a secret is never
 	-- briefly readable with the default umask (0644).
 	if mode then fs.chmod(tmp, mode) end
@@ -23,10 +27,15 @@ local function writefile_atomic(path, val, mode)
 	local _, cerr = f:close()
 	if werr or cerr then
 		fs.remove(tmp)
-		if path:sub(1, 5) == "/etc/" and path ~= "/etc/i29pro_audit.log" then O.write_failed = path end
-		return false
+		return failed()
 	end
-	return os.rename(tmp, path) and true or false
+	return os.rename(tmp, path) and true or failed()
+end
+
+-- A setting that goes away with its file: a storage that takes nothing keeps it, and the browser hears that too
+function O.remove(path)
+	fs.remove(path)
+	if fs.stat(path) then O.write_failed = path end
 end
 
 local function exec_out(cmd)
@@ -3660,7 +3669,7 @@ local methods = {
 			local tok = tostring(args.token or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			local tok_path = "/etc/i29pro_metrics.token"
 			if tok == "" then
-				fs.remove(tok_path)
+				O.remove(tok_path)
 				fs.remove("/tmp/i29_slow.json")
 				return { ok = true, active = false }
 			end
@@ -4457,7 +4466,7 @@ local methods = {
 			local url = tostring(args.url or ""):gsub("^%s+", ""):gsub("%s+$", "")
 			local wh_path = "/etc/i29pro_webhook.url"
 			if url == "" then
-				fs.remove(wh_path)
+				O.remove(wh_path)
 				return { ok = true, active = false }
 			end
 			if #url > 256 or url:match("[\r\n%z'\"]") or not url:match("^https?://[%w%.%-:/_%?&=%%#@+]+$") then
@@ -4898,7 +4907,7 @@ local methods = {
 			fs.remove("/tmp/i29_ids_seen.txt")
 			fs.remove("/tmp/i29_slow.json")
 			if act == "clear" then
-				fs.remove(km_path)
+				O.remove(km_path)
 				return { ok = true, known_macs = {} }
 			end
 			local cur_list = read_known_macs()
@@ -6457,7 +6466,7 @@ local methods = {
 				if not cur then return { ok = true, enabled = false } end
 				local ok, err = totp_check(cur, code, nil, sid)
 				if not ok then return { ok = false, clock_unset = clock, error = err } end
-				fs.remove(sec_path)
+				O.remove(sec_path)
 				fs.remove(pend_path)
 				totp_clear_sessions()
 				return { ok = true, enabled = false }
@@ -6522,7 +6531,7 @@ local methods = {
 				writefile_atomic(path, json.stringify(peers) or "[]", 600)
 			elseif act == "clear" then
 				peers = {}
-				fs.remove(path)
+				O.remove(path)
 			elseif act ~= "list" then
 				return { ok = false, error = "Invalid action (add/set_pin/delete/clear/list)" }
 			end
@@ -6577,11 +6586,12 @@ local methods = {
 				if not valid_rfc1918_ip(ip) then return { ok = false, error = "Invalid RFC1918 IPv4 address" } end
 				local seen = false
 				for _, x in ipairs(list) do if x == ip then seen = true break end end
-				if not seen and #list < 8 then list[#list + 1] = ip end
+				if not seen and #list >= 8 then return { ok = false, error = "Eight DHCP servers are known already: clear the list first" } end
+				if not seen then list[#list + 1] = ip end
 				writefile_atomic(path, table.concat(list, "\n") .. "\n", 600)
 			elseif act == "clear_allow" then
 				list = {}
-				fs.remove(path)
+				O.remove(path)
 			elseif act ~= "reset" then
 				return { ok = false, error = "Invalid action (trust_dhcp/clear_allow/reset)" }
 			end
