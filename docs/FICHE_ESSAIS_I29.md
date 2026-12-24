@@ -41,6 +41,10 @@ Facultatif, **seulement si vous n'avez encore rien renommé ni automatisé avec 
 
 Le téléphone est sur le Wi-Fi de la maison. Imprimez une page. Ouvrez une application qui cherche des appareils (enceinte, téléviseur, Chromecast). Attendu : la page sort, et les appareils apparaissent en moins de 10 secondes, sur 2,4 GHz comme sur 5 GHz.
 
+Sur Android, si l'application Brother affiche « Connexion impossible », regardez le SSID qu'elle indique. Si c'est celui de l'imprimante (Wi-Fi direct) : oubliez ce réseau et choisissez de nouveau l'imprimante, ou entrez son adresse IP.
+
+**Impression : réussie le 24 décembre 2026** (Android et iPhone). Reste à faire : trouver une enceinte ou un téléviseur.
+
 **E36. Le renouvellement de l'adresse** (2 min)
 
 Sur un iPhone : *Réglages*, *Wi-Fi*, le *i* du réseau, *Renouveler le bail*. Sur Android : oubliez le réseau et rejoignez-le. Attendu : une adresse en moins de 5 secondes, et Internet marche.
