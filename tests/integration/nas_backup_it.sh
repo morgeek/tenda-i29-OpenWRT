@@ -34,7 +34,10 @@ mkdir -p /etc/dropbear && chmod 700 /etc/dropbear
 HOSTKEY=/etc/dropbear/dropbear_ed25519_host_key
 newkey() { rm -f $HOSTKEY; dropbearkey -t ed25519 -f $HOSTKEY >/dev/null 2>&1; }
 serve() { # (re)start with the host key in /etc
-	[ ! -f /tmp/db.pid ] || kill "$(cat /tmp/db.pid)" 2>/dev/null
+	if [ -f /tmp/db.pid ]; then	# the former one first lets go of the port
+		p=$(cat /tmp/db.pid) n=0; kill "$p" 2>/dev/null
+		while kill -0 "$p" 2>/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
+	fi
 	dropbear -P /tmp/db.pid -r $HOSTKEY -p 127.0.0.1:$PORT -s
 	sleep 1
 }
