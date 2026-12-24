@@ -1281,3 +1281,22 @@ To look for in the driver: the order in which a station is removed from one radi
 - E1, 12:56 local: 0 failure.
 - E8: the copy of the settings outside `/overlay` can be read, 12 files, written after the change of §41. The extracted file was erased.
 - `lan0` was lost again at 11:57, 13:19, 13:26 and 14:02 (D12). `lan1`, the cable of the Mac, was lost once for 5 s at 13:44:50; cause not known.
+
+### The afternoon after the assert (read at 17:29 local, uptime 9 h 41)
+
+| What | Read |
+|---|---|
+| Firmware asserts | **Still one.** None in the 2 h 57 since the recovery |
+| Changes of band since the assert | **9 without an assert, 4 of them from 5 to 2.4 GHz.** Twice within one second for the phone at 15:31:34. With the 12 before: 21 changes, one assert |
+| Steering | At 14:38:53 the phone, on 2.4 GHz since the recovery, was invited, accepted and went to 5 GHz |
+| Network | No stop. No kernel warning. `/etc/i29_net_stall.txt` does not exist |
+| `used`, every 5 minutes from 08:00 | 0 on both switches in 94 readings of 95. One reading of 2 on the right one at 11:50, back to 0 at the next |
+| Output queues | No frame waiting, none dropped |
+| `lan0` (D12) | Three more drops: 15:10, 15:21 and 15:30, 11 to 12 s each. None since, for 2 h |
+| Clients | 12 on 2.4 GHz, 6 on 5 GHz. One 2.4 GHz device left and came back several times from 14:17, absent since 16:35: the reason is not known |
+| Heat, memory | Processor 70 °C and Wi-Fi chip 62 °C at most; 17.0 MB available at least |
+| `first_checks.sh` | One failure: the assert already counted |
+
+- **The change of band alone does not cause D15:** the same sequence was seen 9 more times without harm.
+- For D14: 9 h 41 at level 0. The stop of 2026-12-23 came after about 13 h 25, so the evening and the night still count.
+- **A hole in the notes of the Mac:** its recordings stopped between 15:41 and 17:29. The i29 did not restart (its uptime goes on), and its own log covers the changes of band, the links and the asserts of that time. `used` and the temperatures were not read then.
