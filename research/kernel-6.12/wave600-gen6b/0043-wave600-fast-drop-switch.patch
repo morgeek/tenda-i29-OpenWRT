@@ -1,0 +1,128 @@
+wifi: wave600: a switch for the "fast drop" of the rates
+
+The firmware of the i29 takes a lower rate at once when two to six frames in a row get no answer, or five to thirteen out of sixteen. The
+start script of its first system switches this off on both bands. Then the count out of sixteen no longer does it, and for the slowest rates
+and those of Wi-Fi 4 and 5 the run must be sixteen frames long. The rates of Wi-Fi 6 keep their short run. The driver said nothing, and the
+firmware starts with it on.
+
+Add the parameter "fast_drop": 1 on, 0 off, -1 says nothing, as before. A band takes it when its first network starts.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): mhi_umi.h; reading of the firmware and of the start scripts of the i29.
+Proof: fake firmware (mock/): the message. What it brings can only be measured on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index 416ae7d..cdfb88b 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -93,6 +93,7 @@ static int wave600_radio_setup(struct wave600_radio *radio)
+ 	wave600_send_bf_mode(radio, WAVE600_BF_MODE_NON_BF);
+ 	wave600_send_txop_mode(radio, WAVE600_GEN6_ALL_STA_SID,
+ 			       WAVE600_TXOP_MODE_INVALID);
++	wave600_send_fast_drop(radio);
+ 
+ 	ret = wave600_tune(radio, &radio->ap, W600_SWITCH_TYPE_NORMAL, 0);
+ 	if (ret)
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index 800d216..b639035 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -66,6 +66,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x7e] = 0x64, /* MC_MAN_HDK_ANT_CONFIG / UM_MAN_HDK_ANT_CONFIG */
+ 	[0x80] = 0x66, /* MC_MAN_DOWNLOAD_PROG_MODEL_ANT_TX / UM_MAN_DOWNLOAD_PROG_MODEL_ANT_TX */
+ 	[0x81] = 0x67, /* MC_MAN_DOWNLOAD_PROG_MODEL_ANT_RX / UM_MAN_DOWNLOAD_PROG_MODEL_ANT_RX */
++	[0x84] = 0x6a, /* MC_MAN_FAST_DROP_CONFIG / UM_MAN_FAST_DROP_CONFIG */
+ 	[0x8b] = 0x6e, /* MC_MAN_SET_REG_DOMAIN_CONFIG / UM_MAN_SET_REG_DOMAIN_CONFIG */
+ };
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index e175d0e..f309ec0 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -138,6 +138,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_MC_MAN_SET_KEY_CFM            WAVE600_UMI_MSG_MAN_CFM(0x05) /* 0x1405 */
+ #define WAVE600_UM_MAN_SET_BEACON_TEMPLATE_REQ  WAVE600_UMI_MSG_MAN_REQ(0x3D) /* 0x043D */
+ #define WAVE600_MC_MAN_SET_BEACON_TEMPLATE_CFM  WAVE600_UMI_MSG_MAN_CFM(0x3D) /* 0x143D */
++#define WAVE600_UM_MAN_FAST_DROP_CONFIG_REQ WAVE600_UMI_MSG_MAN_REQ(0x84) /* 0x0484 */
++#define WAVE600_MC_MAN_FAST_DROP_CONFIG_CFM WAVE600_UMI_MSG_MAN_CFM(0x84) /* 0x1484 */
+ #define WAVE600_UM_MAN_SET_REG_DOMAIN_CONFIG_REQ WAVE600_UMI_MSG_MAN_REQ(0x8B) /* 0x048B */
+ #define WAVE600_MC_MAN_SET_REG_DOMAIN_CONFIG_CFM WAVE600_UMI_MSG_MAN_CFM(0x8B) /* 0x148B */
+ 
+@@ -267,6 +269,14 @@ struct wave600_umi_he_mu_operation_config {
+ 	u8 reserved[2];
+ } __packed;
+ 
++/* UMI_FAST_DROP_CONFIG_REQ (vendor mhi_umi.h) */
++struct wave600_umi_fast_drop_config {
++	u8 get_set_operation;
++	u8 enable_fast_drop;
++	u8 status;
++	u8 reserved;
++} __packed;
++
+ /* UMI_BF_MODE_CONFIG (vendor mhi_umi.h:2580) */
+ #define WAVE600_BF_MODE_EXPLICIT	0
+ #define WAVE600_BF_MODE_IMPLICIT	1
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 614a7a3..1f1adba 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -32,6 +32,14 @@ static unsigned int protection;
+ module_param(protection, uint, 0644);
+ MODULE_PARM_DESC(protection, "Protect the data of a network, from its next start: 0 never (default), 1 with RTS/CTS where frames get lost, 2 always with RTS/CTS, 3 always with CTS-to-self, 4 with CTS-to-self where frames get lost");
+ 
++/*
++ * The gen6b firmware takes a lower rate at once when a few frames in a row get no answer. It starts
++ * with this on. The first system of the i29 switches it off.
++ */
++static int fast_drop = -1;
++module_param(fast_drop, int, 0644);
++MODULE_PARM_DESC(fast_drop, "A lower rate at once when a few frames in a row are lost, from the next start of a band: 1 yes, 0 no, -1 says nothing to the firmware, which starts with yes (default)");
++
+ /* The lines of a channel message. A scan sends up to fifty: all the rest would leave the log */
+ #define tune_info(radio, fmt, ...) do {						\
+ 	if ((radio)->scan_req)							\
+@@ -713,6 +721,32 @@ int wave600_send_he_mu_operation(struct wave600_radio *radio, u8 enable_he_mu)
+ 	return 0;
+ }
+ 
++int wave600_send_fast_drop(struct wave600_radio *radio)
++{
++	struct wave600_dev *wdev = radio->wdev;
++	struct wave600_umi_fast_drop_config p = { }, cfm = { };
++	int on = READ_ONCE(fast_drop), ret;
++
++	if (!wdev->gen6b || on < 0)
++		return 0;
++	p.get_set_operation = W600_API_SET_OPERATION;
++	p.enable_fast_drop = !!on;
++
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_FAST_DROP_CONFIG_REQ,
++				    WAVE600_MC_MAN_FAST_DROP_CONFIG_CFM,
++				    &p, sizeof(p), &cfm, sizeof(cfm), 5000,
++				    WAVE600_RADIO_VAP);
++	if (!ret && cfm.status != W600_UMI_OK)
++		ret = -EIO;
++	if (ret)
++		dev_warn(wdev->dev, "Radio %u: fast drop not set: %d\n", radio->radio_idx, ret);
++	else
++		dev_info(wdev->dev, "Radio %u: fast drop %s\n",
++			 radio->radio_idx, on ? "on" : "off");
++	return ret;
++}
++
+ /* Vendor PDB keeps TXOP mode invalid by default; if set, send 0x0475. */
+ int wave600_send_txop_mode(struct wave600_radio *radio, u32 sid, u8 mode)
+ {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+index 37872b9..6dfcc81 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.h
+@@ -77,6 +77,7 @@ void wave600_country_work(struct wiphy *wiphy, struct wiphy_work *work);
+ int wave600_send_cca_threshold(struct wave600_radio *radio);
+ int wave600_send_bf_mode(struct wave600_radio *radio, u8 bf_mode);
+ int wave600_send_he_mu_operation(struct wave600_radio *radio, u8 enable_he_mu);
++int wave600_send_fast_drop(struct wave600_radio *radio);
+ int wave600_send_txop_mode(struct wave600_radio *radio, u32 sid, u8 mode);
+ int wave600_send_ts_vap_configure(struct wave600_vif *vif,
+ 				  u8 enable_ba, u8 amsdu_support,

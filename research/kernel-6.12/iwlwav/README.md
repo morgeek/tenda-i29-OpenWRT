@@ -63,6 +63,9 @@ air, radars looked for where they must not be or the reverse, the regulation cod
 (170/18/4). `wave.log` says `Wi-Fi 6` next to the networks that announce it. With the driver of image 14 the run then fails at the first client, `BAD: firmware assert 170/18/4`; with `0036` it passes.
 A network of the i29 that announces more than Intel's driver for this chip, or that asks for no padding behind Wi-Fi 6 frames, is a `BAD` too (T166): here OpenWrt's own scripts and `hostapd` make the beacons from what the driver says.
 
+**A radar can come** (T169): `WAVE_RADAR_MS=n` makes one, n ms after the networks have started on a radar channel. The simulated firmware of the i29 reports it, as the real one, only if `ENABLE_RADAR_INDICATION` has asked for it, and a radar channel without that request is a `BAD`. The scenario of the CI uses no radar
+channel; typed on this system, trial [E66](../../../docs/I29_TRIALS.md#the-next-image) waits its minute on channel 52, and `hostapd` leaves the channel when the radar comes.
+
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at
 112 C, then 100 C. With plan A `i29-thermal` must switch each radio to one transmit antenna and back, the chip seeing
 `MC_MAN_SET_ANTENNAS_REQ`, never a TX power change. Plan B may fall back to the TX power (its CoC vendor command answers

@@ -1,0 +1,46 @@
+wifi: wave600: a switch for the protection of the data (RTS/CTS)
+
+Before the data of a network, a radio can ask the devices around to keep quiet (RTS/CTS). It costs a little time for each frame, and saves
+many of them where the devices do not hear each other. SET_BSS carries the choice, protectionMode. The driver always said 0, never. Then
+the firmware does not even look at what gets lost.
+
+The vendor's driver starts with 1: the firmware protects the frames of a device or of a network as soon as too many get lost, and stops
+later. The start script of the i29's first system sets 2, always, on both bands. It is the largest difference known today between the two
+systems in the way they send. Nobody has compared their speeds at the same place.
+
+Add the parameter "protection". It is 0, as before, until somebody has measured the others. A network takes it when it starts.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): mhi_umi.h, core.c; reading of the firmware and of the start scripts of the i29.
+Proof: fake firmware (mock/): the value in the message. What it brings can only be measured on the i29.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index b38bbd2..614a7a3 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -23,6 +23,15 @@ static bool interferer_detect = true;
+ module_param(interferer_detect, bool, 0644);
+ MODULE_PARM_DESC(interferer_detect, "Ask the firmware for continuous-interferer detection, from the next channel setting (default 1)");
+ 
++/*
++ * protectionMode of SET_BSS: how the devices around are asked to keep quiet before the data of a
++ * network. The vendor driver starts with 1, the first system of the i29 sets 2 on both bands.
++ */
++#define WAVE600_PROTECTION_MAX	4	/* the vendor's BSS_SET_PROT_MOD_MAX */
++static unsigned int protection;
++module_param(protection, uint, 0644);
++MODULE_PARM_DESC(protection, "Protect the data of a network, from its next start: 0 never (default), 1 with RTS/CTS where frames get lost, 2 always with RTS/CTS, 3 always with CTS-to-self, 4 with CTS-to-self where frames get lost");
++
+ /* The lines of a channel message. A scan sends up to fifty: all the rest would leave the log */
+ #define tune_info(radio, fmt, ...) do {						\
+ 	if ((radio)->scan_req)							\
+@@ -915,6 +924,10 @@ int wave600_send_set_bss(struct wave600_vif *vif,
+ 	p.beacon_interval = cpu_to_le16(beacon_int);
+ 	p.dtim_interval = cpu_to_le16(dtim_int);
+ 	p.vap_id = vif->vap_id;
++	p.protection_mode = min(READ_ONCE(protection), WAVE600_PROTECTION_MAX);
++	if (p.protection_mode)
++		dev_info(wdev->dev, "Radio %u VAP %u: protection mode %u\n",
++			 radio->radio_idx, vif->vap_id, p.protection_mode);
+ 	p.slot_time = 1;	/* short slot for OFDM */
+ 	p.use_short_preamble = 1;
+ 	memcpy(p.rates, rates, rates_len);

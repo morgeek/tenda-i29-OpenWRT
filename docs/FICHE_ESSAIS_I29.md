@@ -7,7 +7,7 @@
 |---|---|---|
 | **Dès maintenant.** Rien ne coupe le Wi-Fi | [E34, E30, E20, E36, E32, E33, E27, E28, E35, E29, E25, E4, E31](#dès-maintenant) | 1 h 20 |
 | **Après le 25 décembre, 8 h.** Le i29 est observé pendant 24 heures : d'ici là, rien qui relance le Wi-Fi ou le i29 | [E21, E22, E45, E24, E26, E23, E37, E49](#après-le-25-décembre-8-h) | 1 h, et une nuit |
-| **Avec l'image suivante** | [E67, E69, E73, puis E47, E48, E70, E63](#avec-limage-suivante) | Avec la session |
+| **Avec l'image suivante** | [E67, E69, E73, E74, puis E47, E48, E70, E63](#avec-limage-suivante) | Avec la session |
 
 Il faut un téléphone et un ordinateur. Vous n'avez que vingt minutes ? Faites E34, E30 et E20.
 
@@ -164,6 +164,7 @@ Une planification pour la nuit, réseau invité seulement, et le courant coupé 
 | **E67** | Avec un téléphone en Wi-Fi 6 : un appel vidéo de dix minutes pendant qu'il envoie des photos ou un film, une fois en 2,4 GHz, une fois en 5 GHz | Ni l'appel ni l'envoi ne s'arrêtent. Le 24 décembre, c'est sans doute un tel mélange qui a coupé tout le Wi-Fi pendant quatre secondes |
 | **E69** | Un test de débit au bout du logement, là où le Wi-Fi est faible, trois fois. À faire **juste avant** l'installation, puis après, au même endroit avec le même téléphone. Notez surtout l'**envoi** | L'envoi est au moins aussi rapide qu'avant. Le i29 n'invitera plus les appareils éloignés à envoyer d'une façon que sa puce ne lit peut-être pas |
 | **E73** | Un appel en Wi-Fi à deux mètres du i29 pendant que la session lance une recherche des réseaux voisins, puis baisse la puissance d'émission et la remet | L'appel n'a pas de trou. Le signal affiché par le téléphone baisse, puis revient. Personne ne perd le réseau |
+| **E74** | En 2,4 GHz, à deux mètres du i29, sans bouger le téléphone : trois téléchargements à chaque réglage que la session met. Six fois trois, une demi-heure | Un des réglages rend le 2,4 GHz nettement plus rapide, ou aucun. Les deux répondent à la question de sa lenteur |
 | **E47** | Des appuis **courts** sur le bouton, moins de 3 secondes, un par mode choisi dans `/pro/` | Le voyant, le réseau invité, rien, un redémarrage |
 | **E48** | Couper le courant, appuyer sur le bouton, remettre le courant, tenir environ 12 secondes jusqu'au voyant bleu | Le système de secours répond à `192.168.2.1`. Un redémarrage ramène le système normal |
 | **E70** | En dernier, avec une sauvegarde téléchargée : 5 secondes sur le bouton | Réglages d'usine, le Wi-Fi marche encore, `/pro/` demande un mot de passe avant tout |

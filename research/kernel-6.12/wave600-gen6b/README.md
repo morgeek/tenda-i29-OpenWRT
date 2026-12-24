@@ -1,7 +1,7 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0040`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0043`)
 
 **State (2026-12-24):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs on the bench i29 since 2026-12-20, on both
-bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0040` are for the next one.
+bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0043` are for the next one.
 2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash for 12 h 44, then 13 h 49, since `0019`
 with `0020`; then one of another kind after 6 h 44 on image 14, corrected by `0036` ([HW_FINDINGS §20-42](../../../docs/HW_FINDINGS_2026-12-20.md)).
 Open defects and release criteria: [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/WIFI_6.12_PARITY.md`](../../../docs/WIFI_6.12_PARITY.md).
@@ -46,6 +46,9 @@ where the board has answered them.
 | `0038` | The driver asks the clients for 16 µs of padding behind each Wi-Fi 6 frame (PPE thresholds), as Intel's and Tenda's do. It asked for none: the chip had less time to read the end of a frame before its answer. **Needs `0037`** | The same. **Not on the board**: whether frames were lost for that is not known |
 | `0039` | With networks on the air, a scan comes back to them after each channel and stays 200 ms. Before, their clients heard nothing for 1.3 s on 2.4 GHz and 4.1 s on 5 GHz; now for 0.2 s at most. The scan lasts longer: 4.0 and 9.6 s in the whole simulated system. Its messages no longer fill the log. **Needs `0032`** | Intel's driver, which stays 1 s after each channel; the 200 ms are those of Linux's `mac80211`. Fake firmware, which refuses two channels in a row and reads the length of each stay. **Not on the board** |
 | `0040` | A new transmit power counts at once, clients or not: power limits and one message on the same channel, as for a country. Before, nothing happened while a client was connected, although `/pro/` showed the new power; without a client it was taken off twice at the next channel message. **Needs `0033`** | The vendor's order (`core_config.c`). Fake firmware. **Not on the board** |
+| `0041` | The driver asks the firmware to report the radars it hears, before the first radar channel after each start of the firmware. It never did: **no radar would have been reported, on any image without this patch. Keep it off channels 52 to 144.** If the firmware refuses, the channel does not start. Nothing changes on channels 36 to 48. gen6b only: the AX50's firmware has not been read. **Needs `0034`** | Request, switch and report read in the firmware 6.1.1.72 and in Intel's driver. Fake firmware, which now keeps its radars until it is asked; simulated chip, where the network of OpenWrt leaves the channel of a radar. **Not on the board**, and no real radar was ever heard |
+| `0042` | The parameter `protection`: does a network ask the devices around for silence before its data (RTS/CTS)? 0 never, as before; 1 where frames get lost, as the vendor's driver starts; 2 always, as Tenda's; 3 and 4 the same with CTS-to-self. Read when a network starts. The largest difference known between Tenda's driver and ours, and the best lead for D13, **not proven** | `SET_BSS`, byte 5: read in the firmware 6.1.1.72, in the vendor's driver and in Tenda's start script ([page](../../../docs/TENDA_WIFI_COMMANDS.md)). Fake firmware: the value that arrives. **Not on the board**: E74 |
+| `0043` | The parameter `fast_drop`: 0, as Tenda's, some lost frames no longer lower the rate at once; 1, they do; -1, nothing is sent, as before, and the firmware starts with 1. Read when a band starts. gen6b only. **Needs `0042`** | The same. **Not on the board**: E74 |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
@@ -152,7 +155,7 @@ Tests: [`mock/`](mock/README.md).
 ## Channel, country and radar: the vendor's order and ours
 
 T148 (the sheet of T82). Read in Intel's driver, release `ugw_8.4.2` (`core_config.c`, `core.c`, `scan_support.c`), and in the i29's firmware 6.1.1.72.
-**None of it has been tried on the i29.** "Now" is with `0032` to `0034`.
+**None of it has been tried on the i29.** "Now" is with `0032` to `0034`, and `0039` to `0041`.
 
 | Change | Vendor's driver | Ours, before | Now |
 |---|---|---|---|
@@ -163,6 +166,7 @@ T148 (the sheet of T82). Read in Intel's driver, release `ugw_8.4.2` (`core_conf
 | A network comes or goes after a `SCAN` | First `NORMAL`, to close it | Nothing: the firmware stops | `NORMAL` first |
 | Country | Region to each radio. A lower power allowed by the kernel: `NORMAL` again on the same channel | Region to 2.4 GHz only; limits that stay unused | As the vendor's |
 | Transmit power | Limits, and `NORMAL` again on the same channel | An offset, and only without a client | As the vendor's (`0040`) |
+| First radar channel | Before anything else, at each start of the firmware and for each radio: `ENABLE_RADAR_INDICATION`, "report radars" | Nothing: the firmware keeps its radars to itself | The same message, to the radio that needs it, before its first radar channel (`0041`) |
 | Radar wait | `SCAN` on the channel, with radars looked for, then the time | The same | The same. The time starts again whenever the radio may have stopped to listen |
 | Radar | On the channel of the networks or of the wait: told to the kernel. Elsewhere: ignored | During a wait, only its end was told; during a scan, told for the wrong channel | As the vendor's |
 
@@ -173,6 +177,11 @@ T148 (the sheet of T82). Read in Intel's driver, release `ugw_8.4.2` (`core_conf
 - A field out of its range: refused, with `result` 1 and `Status` 2, and nothing happens.
 - The power messages only store their values, in any state. They count from the next channel message on.
 - The region is one byte for each lower processor, 255 at the start, which looks for the same radars as the FCC's.
+
+**When it reports a radar** (lower processor `0x1399c8`; T169): if the last channel message has asked it to look for radars, if it has reported none since, and if `ENABLE_RADAR_INDICATION` (`0x444`) has set the switch. That is one byte for each lower
+processor, 0 at the start; neither a channel message nor a report changes it, so once after each start is enough. The report (`0x3318`) comes in the name of the master VAP: right with `0019` and `0020`. When there is much traffic the firmware weighs a detection once more
+before it reports it. Some false ones are left: Intel's driver ignores what `hostapd` asks here "until false radar detection is fixed" (`core_config.c`). The weakest radar it looks for has -64 dBm, by the vendor's header; the driver leaves that value alone.
+On the whole simulated system `hostapd` left channel 52 in the second of the report and drew channel 116, which asks for a minute of silence too: 62 s without 5 GHz. In Europe it draws among all the channels, as the standard wants.
 
 ## OpenWrt and hostapd side
 

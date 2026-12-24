@@ -13,6 +13,7 @@
  *              WAVE_FW=i29    the interface of the i29's own firmware (6.1.1.72), for the driver wave600_wifi. Without it, the one
  *                             of MaxLinear's 2025 firmware, for its driver.
  *              WAVE_INTERF_MS=n   time between two samples of the interferer detection (default 1000; about 6300 on the i29), 0: none
+ *              WAVE_RADAR_MS=n    a radar, n ms after a radio has taken a radar channel for its networks (default: none ever comes)
  *              WAVE_STA=list  a station joins these networks one after the other, then sends ARP and a ping to 192.168.7.1:
  *                             "Guests;Home:password;5/Home:password" (WPA2 when there is a password, 5/ for the 5 GHz radio).
  *                             The keys of the handshake must be those that the driver gives to the chip.
@@ -105,6 +106,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(WaveState, WAVE)
 #define MC_MAN_BEACON_TEMPLATE_WAS_SET_IND 0x3327
 #define MC_MAN_CONTINUOUS_INTERFERER_IND_I29 0x3317
 #define MC_MAN_MAC_EVENT_IND_I29 0x3323
+#define MC_MAN_RADAR_IND_I29 0x3318
 #define INTERF_QUEUE    32
 #define T_MAN_REQ       4
 #define T_DBG_REQ       6
@@ -145,8 +147,9 @@ struct WaveState {
     struct { bool on, waiting; unsigned queued, sent, answered; } det[2];
     uint32_t vaps;              /* active VAPs, in the firmware's numbering */
     uint8_t vap_state[32];      /* the same numbering, see vap_step() */
-    /* The channel process of each lower processor, see chan_step() */
-    struct { bool open, limits; uint8_t region; } chan[2];
+    /* The channel process of each lower processor, see chan_step(), and its search for radars, see radar() */
+    struct { bool open, limits, reports, radars; uint8_t region, primary; } chan[2];
+    QEMUTimer *radar;
     /* The start of the chip as the vendor driver does it on the i29 (W1): lower processors 0 and 1, then the upper one */
     int cpu[3];                 /* 0 not known, 1 held in reset, 2 released */
     int64_t cpu_at[3];          /* virtual time of the last change, ms */
@@ -362,6 +365,7 @@ static void fw_reset(WaveState *s)
     s->vaps = 0;
     memset(s->vap_state, 0, sizeof(s->vap_state));
     memset(s->chan, 0, sizeof(s->chan));
+    timer_del(s->radar);
     irq_update(s);
 }
 
@@ -523,7 +527,7 @@ static bool vap_step(WaveState *s, unsigned id, unsigned v)
  * open until one of type NORMAL: a VAP that comes or goes meanwhile is an assert, see vap_step(). So is a radio without a VAP.
  * The rest does not stop it: a fault of the driver all the same. The order (power limits first, traffic of the networks stopped
  * step by step for a scan, radars looked for where they have to be) is the one of the vendor's driver; the radar patterns are
- * those of region 0, the FCC, until SET_REG_DOMAIN_CONFIG.
+ * those of region 0, the FCC, until SET_REG_DOMAIN_CONFIG. The firmware keeps its radars to itself until ENABLE_RADAR_INDICATION.
  */
 static bool chan_step(WaveState *s, unsigned radio, const uint8_t *p)
 {
@@ -550,6 +554,8 @@ static bool chan_step(WaveState *s, unsigned radio, const uint8_t *p)
         bad = "takes the networks off their channel without saying so (bg_scan)";
     } else if (p[11] ? !radars : radars && type != 1) {
         bad = p[11] ? "looks for radars where there are none" : "does not look for radars";
+    } else if (p[11] && !s->chan[radio].reports) {
+        bad = "looks for radars, and the firmware has not been asked to report them";
     } else if ((s->chan[radio].region == 1) != (p[34] >> 4 == 3)) {
         bad = "has the code of another region than the radar patterns";
     }
@@ -559,7 +565,35 @@ static bool chan_step(WaveState *s, unsigned radio, const uint8_t *p)
     }
     s->chan[radio].open = type == 1;
     s->chan[radio].limits = false;
+    s->chan[radio].radars = p[11];
+    s->chan[radio].primary = low + 4 * p[3];
+    if (p[11] && !type && getenv("WAVE_RADAR_MS")) {
+        timer_mod(s->radar, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + atoi(getenv("WAVE_RADAR_MS")));
+    }
     return true;
+}
+
+/*
+ * A radar, for WAVE_RADAR_MS. A lower processor says so once until the next channel message, for its master VAP as the interferer
+ * detection does, and only if it has been asked to since its start (read in the i29's firmware 6.1.1.72).
+ */
+static void radar(void *opaque)
+{
+    WaveState *s = opaque;
+
+    for (unsigned lm = 0; lm < 2; lm++) {
+        unsigned master = ldl_le_p(s->mem + SHRAM + va_card(s) + 24 + 4 * lm) & 0xff;
+        uint8_t p[4] = { s->chan[lm].primary, 5 };              /* channel, kind of radar */
+
+        if (s->chan[lm].radars) {
+            wlog(s, "a radar on channel %u, %s", p[0], s->chan[lm].reports ? "reported" : "of which nobody hears");
+            if (s->chan[lm].reports) {
+                indicate(s, lower_of(master), master & 15, MC_MAN_RADAR_IND_I29, p, sizeof(p));
+            }
+            s->chan[lm].radars = false;
+        }
+    }
+    irq_update(s);
 }
 
 static void interf_sample(void *opaque)
@@ -733,6 +767,9 @@ static void fw_request(WaveState *s, uint32_t desc)
         if (!p[1]) {                         /* 1: only asks which one it is */
             s->chan[radio & 1].region = p[0];
         }
+        break;
+    case UM_MAN_ENABLE_RADAR_INDICATION_REQ:
+        s->chan[radio & 1].reports = p[0] == 1;
         break;
     case UM_MAN_SET_TPC_CONFIG_REQ:
         s->chan[radio & 1].limits = true;
@@ -1340,6 +1377,7 @@ static void wave_realize(PCIDevice *pdev, Error **errp)
     s->boot = timer_new_ms(QEMU_CLOCK_VIRTUAL, fw_boot, s);
     s->sta = timer_new_ms(QEMU_CLOCK_VIRTUAL, sta_next, s);
     s->interf = timer_new_ms(QEMU_CLOCK_VIRTUAL, interf_sample, s);
+    s->radar = timer_new_ms(QEMU_CLOCK_VIRTUAL, radar, s);
     pci_config_set_interrupt_pin(pdev->config, 1);
     memory_region_init_io(&s->mmio, OBJECT(s), &wave_ops, s, "wave600b", BAR_SIZE);
     pci_register_bar(pdev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY, &s->mmio);
