@@ -1081,3 +1081,46 @@ dma1tx_ch7 cctrl=00010f01 cdba=242f8000 cdptnrd=242f89f0 cis=0000000e cie=000000
 4. If it comes back: read `short_path`, `queues`, `status` and `cpu_cost` **twice, before any change**, on the serial console.
 
 The full readings (`status` twice, log, kernel log, interrupts) stay on the maintainer's Mac: they hold addresses.
+
+## 39. The network stop: more from the saved readings, and `i29-net-watch` while all works (image `5c81b79`, 2026-12-24)
+
+### The two `status` readings of 00:20, about 7 s apart, during the stop (level 3)
+
+| Counter | First | Second | Moves |
+|---|---|---|---|
+| `gswipr_p0` `tx_u` | 75,999,509 | 75,999,509 | No |
+| `gswipr_p0` `tx_b` | 161,977 | 162,012 | **Yes, +35** |
+| `gswipr_p8`, all | 0 | 0 | No |
+| `gswipr_p9` `rx_u` / `rx_b` | 16,021,467 / 17,571 | the same | No |
+| `eqm7_dma1rx0` `enqueued` | 76,230,003 | 76,230,052 | **Yes, +49** |
+| `eqm_cpu_enqueued` | 81,463,641 | 81,463,641 | No |
+
+- **Every `rx_tdrop`, `rx_fdrop`, `rx_crc` and `tx_drop` of the ports 0, 8 and 9 is 0**, in both readings. The same counters are 0 on a working i29 too, so this does not prove that the memory of the right switch had room.
+- The way from the right switch to the CPU still worked, for broadcast frames only. Nothing came in by port 9.
+
+### Did phones try to come back after 00:00:46?
+
+**The log shows none:** no line of `hostapd` between 00:00:46 and the reading of 00:20, no authentication, no association, on either band. Before the stop there were several a minute. The log does not say whether the phones did not try or the Wi-Fi chip did not hear them. The maintainer was not asked what the phone showed.
+
+### `i29-net-watch` without an option, 02:34, level 0, household traffic at night
+
+Copied to `/tmp` from `agent/T158-network-stop` (sha256 `e169e62c9a04fb50…`), run once over SSH. Return code 0, no error, no file written by it, i29 as before. `switches` and `losses` do not exist on image 13. Uptime 7,877 s, no queue waiting.
+
+| Channel | `CCTRL` | `CIS` | `CDPTNR`, first and 10 s later |
+|---|---|---|---|
+| DMA1TX 0 | 01010101 | 0000000e | 24006668, 24006688: moves |
+| DMA1TX 1, 2, 3 | 01010301, 01010501, 01010701 | 00000004 | do not move |
+| DMA1TX 7 | 00010f01 | 0000000e | 244abd48, 244a8948: moves |
+| DMA1TX 15 | 00050f01 | 0000000e | 1e54e008, 1e54e000: moves |
+| DMA2TX 2, 3, 4 | 00010501, 00010701, 00010901 | 00000004 | not compared |
+| DMA2TX 5 | 00010b01 | 0000000e | 1e545000 twice (list of 2) |
+| DMA1RX 0 | 00010001 | 0000000a | 1e502000, 1e502008: moves |
+| DMA2RX 0 | 00010001 | 0000000a | 24006668, 24006688: moves |
+| DMA2RX 1, 2, 3, 14 | | 00000000 | not compared |
+
+- **`CIS=0000000e` and `CCTRL=00010f01` on DMA1TX 7 are the normal values:** the same as during the stop. During the stop, only its `CDPTNR` stood still.
+- **`RXnegotiated:on` and `TXnegotiated:on` on `lan0` and on `lan1`:** both neighbours can make the i29 pause. This does not take the PoE switch out of cause 1.
+- In 10 s: queue 28 +2,326, queue 20 +79, `cpu sent` +5,452, `gswipr_p0` `tx_u` +4,046, `gswipr_p9` `rx_u` +2,419.
+- On image 13 the reading of `chan_register` selects a channel without a lock (patch `0017` says so). **Do not run it while the Wi-Fi starts.** During a stop the risk is accepted.
+
+Since the restart of 00:22, level 0: no stop, no Wi-Fi crash and no warning in 2 h 11. One drop of lan1 (the Mac), 4 s, at 01:48: not explained. None of lan0.
