@@ -261,6 +261,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E66** | With the image that holds T148: a new country, a scan cut short, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
 | **E67** | With the image that holds T165: what the beacons announce, then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E68** | With the image that holds T152: the shortcut between two cables, below. Nothing is cut | The speed rises, or the load of the CPUs falls by half. A device that goes from the cable to the Wi-Fi keeps its network | S14 |
+| **E69** | With the image that holds T166: a phone far from the i29 sends and receives, **before** the installation and after, below. Nothing is cut | It sends at least as fast as before | W15 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -300,7 +301,7 @@ for p in phy0 phy1; do iw phy $p info | grep -E 'HE MAC|Multi-TID'; done
 dmesg | grep -c APP_FATAL                      # note the number
 ```
 
-It must say `HE MAC Capabilities (0x0001128a1044)` for each band, and nothing else. Then a phone with Wi-Fi 6 makes a video call of ten minutes while it sends photos or a film to a site, on 2.4 GHz, then on 5 GHz: that is voice, video and normal traffic at once. `dmesg | grep -c APP_FATAL` must give the same number before
+It must say `HE MAC Capabilities (0x0001128a1044)` for each band, or `(0x000112801040)` if the image holds T166 too, and nothing else. Then a phone with Wi-Fi 6 makes a video call of ten minutes while it sends photos or a film to a site, on 2.4 GHz, then on 5 GHz: that is voice, video and normal traffic at once. `dmesg | grep -c APP_FATAL` must give the same number before
 and after. **The proof of the cause** would be the same call on image 14, where it may stop the Wi-Fi for some seconds, but not surely: not every phone mixes. It is not needed to install the correction, and only after the watch.
 
 **E68.** After E51, whose count it needs. Two wired computers, one on each side, and `iperf3 -c SERVER -t 600` between them. First the commands of
@@ -314,6 +315,37 @@ ssh root@ROUTER cat /tmp/net_bench.txt
 
 `us0` of `cut` is about half of `base`, and `shortcut, round 1` says `open=2`. Then, with `echo 1` still on, a laptop on `lan1` loads a film, its cable is pulled and it goes on over the Wi-Fi: it must have its network back as
 quickly as with 0. `frame_losses.sh` (E51) must find nothing missing. Only then an hour with 1, somebody beside the i29. **Mode 2 (`cutall`) waits for D14**, like `short_path` 3.
+
+**E69.** The same phone, at the same place, the same day, before the installation and after it. Choose the place on 5 GHz, where the i29 hears the phone at -70 to -78 dBm, and leave the phone there:
+
+```sh
+iw dev phy1-ap0 station dump | grep 'signal:'
+```
+
+Three times `iperf3 -c SERVER -t 20 -P 4` on the phone (it sends), three times with `-R` (it receives). The same on 2.4 GHz. What counts is the sending, on both bands: as fast as before, or faster. Slower in all three: write it down, and the two lines below.
+After the installation, first look at what the i29 announces:
+
+```sh
+for p in phy0 phy1; do iw phy $p info | grep -E 'STBC|VHT Cap|HE MAC Cap|HE PHY Cap|PPE'; done
+```
+
+It must say, for 2.4 GHz and then for 5 GHz (typed on the whole simulated system, with OpenWrt's own scripts):
+
+```
+			No RX STBC
+			HE MAC Capabilities (0x000112801040):
+			HE PHY Capabilities: (0x0220000000008000000000):
+				PPE Threshold Present
+			PPE Threshold 0x79 0x1c 0xc7 0x71 0x1c 0xc7 0x71
+			No RX STBC
+		VHT Capabilities (0x03800076):
+			HE MAC Capabilities (0x000112801040):
+			HE PHY Capabilities: (0x0c20000000008000000000):
+				PPE Threshold Present
+			PPE Threshold 0x79 0x1c 0xc7 0x71 0x1c 0xc7 0x71
+```
+
+`RX STBC 1-stream`, or no line `PPE`: the image does not hold T166.
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
@@ -377,6 +409,6 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 
 None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
 simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
-E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip. E67: on the
+E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip. E67, and the last command of E69: on the
 simulated chip with the whole image, with the driver of image 14 and with the new one. E68: the commands of step 8 and `net_bench.sh` in QEMU, on the files of the real driver; the move from the cable to the Wi-Fi through the real bridge.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

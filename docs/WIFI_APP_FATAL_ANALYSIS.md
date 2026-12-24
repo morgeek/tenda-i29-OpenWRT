@@ -225,6 +225,7 @@ upper processor (UM `0x5a6c0`) takes the several-TIDs bits out of the client's o
 | Intel's, release `ugw_8.4.2`, for this chip | The same | 1 |
 | `wave600_wifi` up to image 14 | `01 70 8a 12 c4 11` | **8** |
 | With `0036` | `01 00 8a 12 44 10` | 1 |
+| With `0037` too | `01 00 80 12 40 10` | 1 |
 
 It is in the code of the port, for both bands, since the first image.
 
@@ -242,4 +243,4 @@ It is in the code of the port, for both bands, since the first image.
 | Fake firmware ([`mock/`](../research/kernel-6.12/wave600-gen6b/mock/README.md)): the real `hostapd` in Wi-Fi 6 on both bands, a client that changes band and mixes as many kinds of traffic as the beacon allows | 8 on both bands: **170/18/4 on each**, then the recovery | 1 on both: no assert, in the four modes |
 | Simulated chip with the whole image ([`iwlwav/vm`](../research/kernel-6.12/iwlwav/README.md)), the same rule | **170/18/4 as soon as a client is there**, with the same line in `dmesg` as on the i29 (`event=4 core=0 line/cause=170 … file=18 group=4`), and again after each recovery, 27 times until the end of the run | No assert: the client joins the four networks, and the whole scenario passes |
 
-Left: trial **E67** of [the list](I29_TRIALS.md#the-next-image). The other things that our driver announces and Tenda's does not are in line W15 of [the plan](PATH_TO_THE_GOAL.md#2-everything-that-is-left).
+Left: trial **E67** of [the list](I29_TRIALS.md#the-next-image). The other things that our driver announced and Tenda's does not are gone with `0037` ([the list](WIFI_6.12_PARITY.md#what-the-access-point-announces)).

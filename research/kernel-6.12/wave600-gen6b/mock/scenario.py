@@ -1327,7 +1327,7 @@ sh("iw dev five2 del")
 check(violations() == begun, "and none out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
 log()
 
-print("=== Wi-Fi 6: one kind of traffic in each frame (0036)")
+print("=== Wi-Fi 6: what a client may send (0036 to 0038)")
 FIVE_AX = ("interface=wlan1\ndriver=nl80211\ncountry_code=FR\nieee80211d=1\nhw_mode=a\nchannel=36\nieee80211n=1\nht_capab=[HT40+]\nieee80211ac=1\n"
            "vht_oper_chwidth=1\nvht_oper_centr_freq_seg0_idx=42\nhe_oper_chwidth=1\nhe_oper_centr_freq_seg0_idx=42\nieee80211ax=1\nssid=Home\n")
 # A phone: WMM, and HE capabilities that say it can mix 8 kinds of traffic
@@ -1339,9 +1339,25 @@ def station(lines, radio, sta):
     return int(found[1]) if found else 0
 
 
+def padding(he):
+    """The padding (us) that the HE capabilities of an access point ask for behind a frame, for every number of streams, size of a
+    frame and modulation that they name, and how many of the first two (IEEE 802.11ax, 27.12)."""
+    phy = he[6:17]
+    if not phy[6] & 0x80:
+        return {8 * (phy[9] >> 6)}, 0
+    bits = int.from_bytes(he[21 + 4 * (phy[0] >> 3 & 1) + 4 * (phy[0] >> 4 & 1):], "little")
+    pairs = [bits >> 7 + 6 * n & 63 for n in range(((bits & 7) + 1) * bin(bits >> 3 & 15).count("1"))]
+    return {16 if (pair & 7) <= mod else 8 if (pair >> 3) <= mod else 0 for pair in pairs for mod in range(6)}, len(pairs)
+
+
 begun = violations()
 log()
 proc = start_hostapd(HEAD + "ieee80211ax=1\n", FIVE_AX)
+aired = log()
+he = {int(r): bytes.fromhex(h) for r, h in re.findall(r"^CAPS (\d)\.0 ht=\w+ vht=\w* he=(\w+)$", "\n".join(aired), re.M)}
+check(sorted(he) == [0, 1] and violations() == begun, "the beacons of both bands announce nothing that Intel's driver leaves out for this chip (0037)", aired)
+check(all(padding(h) == ({16}, 8) for h in he.values()), "and ask for 16 us of padding behind each Wi-Fi 6 frame, as it does (0038)", {r: (h.hex(), padding(h)) for r, h in he.items()})
+begun = violations()
 seen = {}
 for radio, bssid in ((1, FIVE), (0, HOME)):  # the device of D15: first on 5 GHz, then back on 2.4 GHz
     lines = associate(0, bssid, PHONE, "Home", False, radio, WIFI6)

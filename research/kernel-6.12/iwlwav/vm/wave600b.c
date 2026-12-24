@@ -585,6 +585,31 @@ static void interf_sample(void *opaque)
     timer_mod(s->interf, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + interf_ms());
 }
 
+/*
+ * What Intel's driver announces for this chip with two streams, on 2.4 and on 5 GHz (GPL release ugw_8.4.2, mac80211.c): the HT, VHT,
+ * HE MAC and HE PHY capabilities. A client may send whatever a network announces. What Intel leaves out, the chip or its firmware may
+ * not take (task T166).
+ */
+static const struct {
+    uint8_t ht[2], vht[4], he[17];
+} intel[2] = {
+    { { 0xef, 0x18 }, { 0xf6, 0x38, 0xa9, 0x13 },
+      { 0x05, 0x00, 0x80, 0x12, 0x40, 0x10, 0x22, 0x30, 0x02, 0x80, 0x6f, 0x49, 0x84, 0x0c } },
+    { { 0xef, 0x18 }, { 0xf6, 0x38, 0xa9, 0x13 },
+      { 0x05, 0x00, 0x80, 0x12, 0x40, 0x18, 0x0c, 0x30, 0x02, 0x80, 0x6f, 0x49, 0x84, 0x0c } },
+};
+
+static void announced(WaveState *s, const char *ssid, const char *what, const uint8_t *ours, const uint8_t *theirs, unsigned n)
+{
+    for (unsigned k = 0; k < n; k++) {
+        if (ours[k] & ~theirs[k]) {
+            wlog(s, "BAD: '%s' announces %s byte %u = %02x, Intel's driver only %02x for this chip", ssid, what, k, ours[k], theirs[k]);
+            s->unknown++;
+            return;
+        }
+    }
+}
+
 /* A beacon: the network is on the air. */
 static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned n)
 {
@@ -607,6 +632,20 @@ static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned 
         s->bss[i].rsn |= b[e] == 48;
         if (b[e] == 255 && b[e + 1] > 6 && b[e + 2] == 35) {    /* HE capabilities */
             s->bss[i].tids = 1 + (b[e + 4] >> 4 & 7);
+        }
+        if (!s->i29 || i < s->nbss) {
+            continue;
+        }
+        if (b[e] == 45 && b[e + 1] >= 2) {
+            announced(s, s->bss[i].ssid, "HT", b + e + 2, intel[!!radio].ht, 2);
+        } else if (b[e] == 191 && b[e + 1] >= 4) {
+            announced(s, s->bss[i].ssid, "VHT", b + e + 2, intel[!!radio].vht, 4);
+        } else if (b[e] == 255 && b[e + 1] >= 18 && b[e + 2] == 35) {
+            announced(s, s->bss[i].ssid, "HE", b + e + 3, intel[!!radio].he, 17);
+            if (!(b[e + 15] & 0x80)) {
+                wlog(s, "BAD: '%s' asks for no padding behind Wi-Fi 6 frames, Intel's driver for 16 us", s->bss[i].ssid);
+                s->unknown++;
+            }
         }
     }
     if (i == s->nbss) {

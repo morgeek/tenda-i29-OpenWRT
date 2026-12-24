@@ -25,6 +25,26 @@ WEP and Tenda cloud/AC functions are intentional exclusions. Wireless client/bri
 
 The evidence matrix and release blockers are maintained in [`STABILITY_STATUS.md`](STABILITY_STATUS.md). Driver details are in [`research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md), and the stock UI comparison is in [`STOCK_UI_PARITY.md`](STOCK_UI_PARITY.md).
 
+## What the access point announces
+
+A beacon says what the access point can do, and a client may then use it. Compared on 2026-12-24 (T166), item by item, with the tables of the i29's own driver and with Intel's public source for this chip (release `ugw_8.4.2`). These two are the same.
+
+| Announcement | Tenda's and Intel's | Ours, up to image 14 | With `0036` to `0038` | Why |
+|---|---|---|---|---|
+| Takes STBC: the same data sent by two antennas at once (Wi-Fi 4, 5 and 6) | No | **Yes** | No | Intel's driver answers no for the whole family of chips. A client that is far away may send this way, and the chip may not read it |
+| Takes the extended range on 106 tones | No, only for a later chip | **Yes** | No | The same risk, for the same clients |
+| Takes the shortest Wi-Fi 6 preamble (1x LTF with 0.8 µs) | No | **Yes** | No | Never announced by Intel, for any chip of the family |
+| All Ack: takes one short answer for a whole group of frames | No | **Yes** | No | If the chip does not understand it, it sends the frames again. What is public of its registers does not name this answer |
+| BSR and BQR: takes two kinds of reports of the clients, what they have to send and which channels are free | No | **Yes** | No | Read in the firmware 6.1.1.72: it counts them and throws them away. What a client has to send, it takes from another field, which they all fill in |
+| Takes several kinds of traffic in one frame | No | **8** | No | The firmware stops at such a frame ([D15](WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)) |
+| Sends STBC in Wi-Fi 6 | No, only for a later chip | **Yes** | No | Only says what we send. Taken away to say the same |
+| **Asks for 16 µs of padding behind each Wi-Fi 6 frame** | **Yes** | No: none | Yes | The time that the chip has to read the end of a frame before its answer, which must leave 16 µs later. In Linux, `mt76` asks for the same, `iwlwifi` for 80 and 160 MHz |
+
+**Not known:** whether a client ever used one of these, and what was lost. With image 14 a phone at -77 dBm on 5 GHz still sent 83.0 Mb/s. The trial [E69](I29_TRIALS.md#the-next-image) measures it, before and after.
+
+**Announced by Tenda's, not by ours:** beamforming (line S9 of [the plan](PATH_TO_THE_GOAL.md#23-wired-speed-and-hardware-acceleration)), sleep by appointment (TWT), 4x LTF with 0.8 µs, the RU of 242 tones on 2.4 GHz, the sending of STBC in Wi-Fi 4 and 5. A client does without them,
+and nothing is lost for that. Each one needs its messages to the firmware, or a test on the i29, first.
+
 ## Feature gaps and exit conditions
 
 | Priority | Feature | Current gap | Exit condition |

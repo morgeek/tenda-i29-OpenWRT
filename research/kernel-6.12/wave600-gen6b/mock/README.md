@@ -36,6 +36,9 @@ answer), and the command `radar <radio>`. A channel switch is announced on 2.4 G
 **Wi-Fi 6 (`0036`):** the fake firmware keeps, for each network, how many kinds of traffic (TIDs) the beacon of `hostapd` lets a client mix in one frame. The command `mix <radio> <sid>` makes that client send as many: with more than one, the firmware stops with the
 assert of the real one, 170/18/4. The scenario starts one `hostapd` for both bands in Wi-Fi 6, which no other part does, and one phone goes from 5 to 2.4 GHz. Without `0036` the beacons say 8 and the firmware stops on each band.
 
+**What is announced (`0037`, `0038`):** the fake firmware holds the abilities (HT, VHT and HE) that Intel's driver announces for this chip. One bit more, in what the driver tells cfg80211 or in a beacon, is a violation. The line `CAPS` of the log shows those of
+each beacon when they change, and the scenario works out, as a client does, how much padding it has to put behind each Wi-Fi 6 frame: 16 µs, whatever its streams, width and modulation.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
