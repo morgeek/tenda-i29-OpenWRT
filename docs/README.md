@@ -72,7 +72,6 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
-| [`TENDA_WIFI_COMMANDS.md`](TENDA_WIFI_COMMANDS.md) | The commands Tenda's driver sends to the Wi-Fi firmware, with numbers and sizes; the layout of the air time and MU commands; what Tenda still does better |
 | [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding, tests, the cause and the fix |
 | [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Reviews of patches `0019` and `0020` (hidden master VAP): **`0019` must never be installed without `0020`**; the firmware's rules to add, start, stop and remove a VAP |
 | [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0031`, where each is proven, open defects, known limits |
@@ -82,6 +81,7 @@ session records: [`history/`](history/README.md).
 | [`STEERING_6.12.md`](STEERING_6.12.md) | Band steering: `usteer` |
 | [`PACKET_STEERING_6.12.md`](PACKET_STEERING_6.12.md) | Wired traffic shared between the CPUs: the masks, and the checks left |
 | [`SIMILAR_PROJECTS.md`](SIMILAR_PROJECTS.md) | Our defects compared with other GRX350/WAV600 projects; upstream fixes to consider |
+| [`TENDA_WIFI_COMMANDS.md`](TENDA_WIFI_COMMANDS.md) | The commands Tenda's driver sends to the Wi-Fi firmware, with numbers and sizes; the layout of the air time and MU commands; what Tenda still does better |
 
 ## Features
 
