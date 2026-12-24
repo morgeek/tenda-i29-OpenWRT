@@ -22,6 +22,7 @@ session records: [`history/`](history/README.md).
 | [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | The full audit of 2026-12-22: findings A1 to A53, with the state of each one on 2026-12-24 |
 | [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md) | Review of trial image 13: what to read on the i29, the way back to `6cdeea5` |
 | [`I29_TRIALS.md`](I29_TRIALS.md) | **What has never run on the i29**: the commands ready to type, what to expect, in the right order. For the maintainer with a phone, in French: [`FICHE_ESSAIS_I29.md`](FICHE_ESSAIS_I29.md) |
+| [`TRIAL_15_SWITCHES.md`](TRIAL_15_SWITCHES.md) | The switches of image 15 that are off: in what order to try them on the i29, when to stop, and the results |
 | [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Task sheets of 2026-12-22, with the state of each |
 | [`PARALLEL_WORK_2026-12-22.md`](PARALLEL_WORK_2026-12-22.md), [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | History: the branches merged and deleted, never to be pushed again; the first trial image, dropped |
 | [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | The rules of engagement of the agents, and the older tasks |

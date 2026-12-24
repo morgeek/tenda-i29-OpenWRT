@@ -22,6 +22,8 @@ Set by the maintainer on 2026-12-24. **What Tenda's system still does better com
 
 A function that only we have does not make up for one of these lines. A line is closed by a measurement on the i29, not by code.
 
+**The switches of image 15 that are off** are tried on the i29 one at a time, asked by the maintainer: [order, rules and results](TRIAL_15_SWITCHES.md). Read the results there before you change one of them.
+
 ## What changed on 2026-12-23
 
 - **The old branches are merged, with their whole history, and deleted** (T66 to T124, T101 included; the [list](PARALLEL_WORK_2026-12-22.md)). Do not push them again: `agent/T101-follow-the-bridge`, sent again this morning at `99cff5e`, holds nothing that is not already merged. `git fetch --prune`, then start a new branch.
