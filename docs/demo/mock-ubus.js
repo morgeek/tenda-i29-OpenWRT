@@ -523,6 +523,7 @@
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
     webTimeout: 0,
     steer: false,
+    utc: '+0000', tz: 'GMT0',
     lb: { enabled: false, max_clients: 32, kick_below_rssi: -82 },
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
@@ -540,6 +541,8 @@
     if (m === 'checkFirmwareImage') return { ok: true, size: 11796480, sha256: '5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a5f1d3c0a', board: 'tenda,i29' };
     if (m === 'setCpuProfile') OW.cpu = a.profile;
     if (m === 'setBandSteering') OW.steer = !!a.enable;
+    if (m === 'setSystemSettings') { OW.tz = a.timezone; OW.utc = a.timezone === 'GMT0' ? '+0000' : '-0330'; return { ok: true }; }
+    if (m === 'getSystemOverview') body = Object.assign({}, body, { timezone: OW.tz });
     if (!body) return body;
     body = JSON.parse(JSON.stringify(body));   // the stock demo keeps its own values
     // What the wave600 driver and the 6.12 kernel do not give: noise, airtime, retries, bytes received from a client
@@ -560,7 +563,7 @@
     if (body.ppa) body.ppa = { lan_enabled: false, wan_enabled: false };
     if (body.ports) body.ports.forEach(function (x) { x.name = x.name === 'eth1' ? 'lan0' : (x.name === 'eth0_4' ? 'lan1' : x.name); });
     if (m === 'getStatus') {
-      body.caps = OW.caps; body.web_timeout_s = OW.webTimeout;
+      body.caps = OW.caps; body.web_timeout_s = OW.webTimeout; body.utc_offset = OW.utc;
       body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: OW.steer });
       ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(32, body.primary_ssids[b].maxassoc); });
     }

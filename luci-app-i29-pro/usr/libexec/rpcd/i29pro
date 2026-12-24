@@ -3128,6 +3128,7 @@ local function get_status()
 		st.web_timeout_s = O.web_timeout()
 	end
 	st.wifi_schedule = read_wifi_schedule()
+	st.utc_offset    = os.date("%z")	-- "+0100": the page compares it with its own clock
 	st.known_macs    = read_known_macs()
 	st.paused_macs   = read_paused_macs()
 	st.device_mode   = read_device_mode()
@@ -4504,7 +4505,7 @@ local methods = {
 			if #host < 1 or #host > 32 or not host:match("^[%w%-]+$") then
 				return { ok = false, error = "Invalid hostname (1-32 alphanumeric/hyphen chars)" }
 			end
-			if #tz < 1 or #tz > 48 or not tz:match("^[%w%-%+:,/%.]+$") then
+			if #tz < 1 or #tz > 48 or not tz:match("^[%w%-%+:,/%.<>]+$") then
 				return { ok = false, error = "Invalid POSIX timezone string" }
 			end
 			if lsz < 32 then lsz = 32 elseif lsz > 256 then lsz = 256 end

@@ -704,6 +704,33 @@ async function main() {
       await p.locator('#login-error', { hasText: words }).waitFor({ state: 'visible', timeout: 5000 });
     };
     await silent(o, 'open this address instead: https://127.0.0.1/');
+    // The clock of the router: said when it is not the one of this computer, whose time zone the page can write as the router wants it
+    const clock = async (timezoneId, rule) => {
+      const zCtx = await browser.newContext({ timezoneId, viewport: { width: 1280, height: 900 } });
+      const z = await zCtx.newPage();
+      z.on('pageerror', (x) => pageErrs.push('clock: ' + x.message));
+      await z.goto(baseUrl + '?owrt=1', { waitUntil: 'networkidle' });
+      await z.waitForSelector('#app-shell:not([hidden])');
+      const hint = z.locator('#sys-form').locator('xpath=preceding-sibling::p[contains(@class, "tz-hint")]');
+      await z.click('.nav-btn[data-tab="system"]');
+      if (rule) {
+        await hint.waitFor({ state: 'visible', timeout: 5000 });
+        assert(/\d\d:\d\d.*\d\d:\d\d/.test(await hint.textContent()), `clock of ${timezoneId}: the two hours are missing`);
+      } else {
+        assert(!(await hint.isVisible()), 'clock: a difference is said where there is none');
+      }
+      await z.click('#sys-tz-btn');
+      assert.equal(await z.inputValue('#sys-tz'), rule || 'UTC0', `time zone of ${timezoneId}`);
+      if (timezoneId === 'America/St_Johns') {   // the demo takes this one
+        await z.click('#sys-form button[type=submit]');
+        await hint.waitFor({ state: 'hidden', timeout: 15000 });
+      }
+      await zCtx.close();
+    };
+    await clock('UTC', '');
+    await clock('Europe/Paris', 'CET-1CEST,M3.5.0,M10.5.0/3');
+    await clock('America/St_Johns', '<-0330>3:30<-0230>,M3.2.0,M11.1.0');
+    await clock('Australia/Lord_Howe', '<+1030>-10:30<+11>-11,M10.1.0,M4.1.0');
     // The same over https (no server needed: the files are given by this test)
     const sCtx = await browser.newContext({ serviceWorkers: 'block' });
     const s = await sCtx.newPage();

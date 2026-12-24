@@ -924,6 +924,7 @@
             <article class="card">
               <h2 data-i18n="wsched_title">Wi-Fi Night Schedule</h2>
               <p class="muted" data-i18n="wsched_desc">Automatically turn off and re-enable Guest/IoT or all Wi-Fi SSIDs. After a power cut, the right state comes back once the time is known.</p>
+              <p class="muted tz-hint" hidden><span></span></p>
               <form id="wsched-form" class="row-gap">
                 <label class="check-lbl"><input id="wsched-en" type="checkbox"> <span data-i18n="enabled">Enabled</span></label>
                 <label class="inline-lbl"><span data-i18n="wsched_target">Scope</span>
@@ -1083,9 +1084,11 @@
               <h2 data-i18n="sys_tune_title">System Settings &amp; Hardware Tuning</h2>
               <div id="sys-meta" class="badges-wrap mb-10"></div>
               <div id="tune-badges" class="badges-wrap mb-12"></div>
+              <p class="muted tz-hint" hidden><span></span></p>
               <form id="sys-form" class="guest-grid">
                 <label class="field"><span data-i18n="hostname">Hostname</span><input id="sys-host" type="text" maxlength="32" required></label>
                 <label class="field"><span data-i18n="posix_tz">POSIX Timezone</span><input id="sys-tz" type="text" maxlength="48" required></label>
+                <button id="sys-tz-btn" type="button" class="btn btn-sm" data-i18n="tz_btn">Time zone of this computer</button>
                 <label class="field"><span data-i18n="log_buf">Log Buffer (KiB)</span>
                   <select id="sys-logsz">
                     <option value="64">64 KiB</option>

@@ -180,6 +180,17 @@ echo "=== the limit of speed"
 r=$(call getQosConfig)
 [ "$(field "$r" enabled) $(field "$r" live)" = "false false" ] && ok "off at the start" || ko "$r"
 
+echo "=== the time zone"
+printf '#!/bin/sh\nuci -q get system.@system[0].timezone > /tmp/TZ\n' > /etc/init.d/system; chmod 755 /etc/init.d/system
+zone() { rm -f /tmp/i29_status_full.json; field "$(call getStatus)" utc_offset; }
+tz() { call setSystemSettings "{\"hostname\":\"i29\",\"timezone\":\"$1\"}"; }
+yes "$(tz GMT0)" "GMT, as the i29 comes"
+[ "$(zone)" = +0000 ] && ok "the page is told: +0000" || ko "GMT0: $(zone)"
+yes "$(tz '<+1030>-10:30<+11>-11,M10.1.0,M4.1.0')" "a zone without a name of its own"
+case "$(zone)" in +1030|+1100) ok "the page is told: $(zone)" ;; *) ko "+10:30 or +11: $(zone)" ;; esac
+no "$(tz 'CET-1; reboot')" "one with a command is refused"
+no "$(tz "GMT0' && reboot '")" "and one with a quote"
+
 echo "=== the Wi-Fi files that a factory reset erases"
 added() { rm -f /tmp/i29_slow.json; field "$(call getStatus)" caps.wifi_added; }
 mkdir -p /lib/upgrade /lib/firmware /rom/lib/firmware
