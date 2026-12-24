@@ -1,6 +1,6 @@
 # WAV600 gen6 vs gen6b (chip B0): study for the community `wave600_wifi` driver
 
-> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009, then 0001-0014 (2026-12-22). Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
+> **History (2026-12-21):** desk study of 2026-12-14/15 of the gen6b differences, written before any run on hardware; plan A's driver has since run on the i29 (both bands, real clients) with patches 0001-0009, then 0001-0014 (2026-12-22); image 14 also holds 0018 to 0020 and 0022 to 0030. Current state: [ROADMAP.md](ROADMAP.md); the 6.12 system on the board: [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md).
 
 Date: 2026-12-14. Status when written: desk research, nothing built or run on hardware (plan A has run on the i29 since 2026-12-20).
 
@@ -403,7 +403,7 @@ All of this is read in sources, not measured on the chip.
 | Left for programs and caches before the patch | about 44,000 | |
 | **Left after it** | **about 94,000** | |
 
-- **Patch 0003 removes these buffers.** With DirectConnect the frames go to the CBM buffers and the firmware never uses the host's. The vendor driver allocates none in this mode. The AX50 has more RAM, so the waste
+- **Patch 0003 removes these buffers.** With DirectConnect the frames go to the CBM buffers and the firmware never uses the host's. The vendor driver allocates none in this mode. *(On the board: the firmware still needs 2,048 of them, about 3.5 MB: `0008`.)* The AX50 has more RAM, so the waste
   did not show there. The bench now announces 20,480 entries, as the i29 does.
 - **Without DirectConnect the i29 would still need these 50 MB.** If the switch driver fails to register, expect the Wi-Fi driver to run out of memory, and look at the switch driver first.
 - For comparison, the stock system has 121,712 KiB for Linux, 32,768 of them reserved for CBM, and about 33,600 available in use.
@@ -424,7 +424,7 @@ change by change, against our tree with patches 0001-0004. Nothing of it was run
 | 1 | Client (station) mode: authentication, association, SAE, its own VAP, timeouts | No | The i29 stays an access point; the code is written for one interface per radio, which 0002 replaced |
 | 2 | Radio-wide requests sent on VAP 0 | Already done | 0002 sends all of them on `WAVE600_RADIO_VAP` (0) |
 | 3 | Station table full: remove the station from the firmware again, return `-ENOSPC` | **Yes, 0005** | Our README's known limit: the 33rd station stayed in the firmware with no host entry |
-| 3a | `STA_ADD` refused when the confirmation has a non-zero status | Not yet | Where the i29's firmware writes that status is not known: log it on the first start first |
+| 3a | `STA_ADD` refused when the confirmation has a non-zero status | Not yet (A8) | Read since: the status is byte 3 of the answer, and it always says "good" (W8 in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md)) |
 | 4 | Power limit: only offsets of 0, 3, 6 or 9 dB, refused while a station is associated (the AX50 firmware asserts otherwise) | **No, but a risk to check** | See below |
 | 5 | TPC ceiling: 20/26 dBm targets, 26 dBm on DFS channels | No | AX50 numbers and a regulatory change that cannot be checked here |
 | 6 | 802.1X port closed again when a station loses "authorized" | Later | Depends on the firmware's starting state; to test with the first logs |
@@ -438,8 +438,8 @@ change by change, against our tree with patches 0001-0004. Nothing of it was run
 **The risk from row 4.** Nexelia found that the AX50 firmware asserts when the power limit changes while a station is
 associated. Our driver sends that request whenever the TX power changes, with any number of dB, and `i29-thermal` lowers
 the TX power precisely when it is hot, that is with clients connected. Whether the i29's firmware (6.1.1.72) has the same
-fault is unknown, and neither the fake firmware nor the simulated chip can show it. **On the first start from RAM with
-Wi-Fi: `iw phy phy0 set txpower limit 1000` with a phone connected, and watch whether the firmware restarts.**
+fault is unknown, and neither the fake firmware nor the simulated chip can show it. *(Settled another way: since
+`0009` the driver does not send that request while a station is connected, so there is nothing left to try.)*
 
 **The way around it (2026-12-18).** Tenda's own `limitTemperature.sh` never changes the TX power: above 110 C it leaves one
 antenna per radio (`iw wlan0 iwlwav sCoCPower 0 1 1`), all of them again after 5 s at 105 C or less. Behind it is

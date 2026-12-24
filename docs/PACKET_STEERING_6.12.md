@@ -74,8 +74,8 @@ What the code let expect, written before:
 | `short_path` 1 to 3 | Frames go straight to `lan0` or `lan1`: **the mask of `eth0` no longer serves**, and `cpu1` stays free. This is `c`, with less work for `cpu0`. Nothing to change |
 | `rx_spread` = `e` alone | Every CPU copies, then hands all frames to `cpu1` because of `eth0` = `2`: **`cpu1` becomes the new limit**. Set `eth0` to `0`, or use the next line |
 | **`rx_spread` = `2`** | The natural next step of the line: `cpu0` only sorts, `cpu1` copies, checks and groups, `cpu2` and `cpu3` forward. `cpu1` may then be the one that is full |
-| `short_path` 3 and `rx_spread` = `2` | `cpu1` receives without copying, `cpu2` and `cpu3` forward. The first to try for one large transfer |
+| `short_path` 3 and `rx_spread` = `2` | `cpu1` receives without copying, `cpu2` and `cpu3` forward. Measured (§34): no more than level 3 alone |
 | `rx_spread` = `e` with `lan0` = `lan1` = `c` | Both choose by the same hash, but among different CPUs: about half of the connections get the same CPU twice, and no help from a second one. The advice of T100 supposes the same mask on both sides |
 | `right_fdb`, `right_auto` | Frames that the switch forwards alone never reach a CPU: no effect |
 
-`net_bench.sh` of T101 uses `rx_spread` = `e` for `spread`, and leaves the RPS masks as it finds them. With this image, compare `whole` (RPS off), and try `rx_spread` = `2` by hand.
+`net_bench.sh` of T101 uses `rx_spread` = `e` for `spread`, and leaves the RPS masks as it finds them. `rx_spread` = `2` was tried by hand on 2026-12-23 (§34): no gain. `whole` (RPS off) was not.

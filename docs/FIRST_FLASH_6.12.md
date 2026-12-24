@@ -1,14 +1,15 @@
 # First installation of Linux 6.12 in the i29's flash
 
-State: 2026-12-20 (**10/13 validated**: conditions 1, 2, 3, 4, 5, 7, 8, 9, 10, and 11; 3 still open: 6, 12, 13). Dual-band Wi-Fi 6 data path (condition 8) now passes on real hardware with PR #62; 1 h soak / 3× cold boots (6), 1 h thermal (12), and a single green CI commit (13) remain. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), and conditions 1–5, 7–11 were verified directly on the board. Only the maintainer decides to start, with the table below in hand.
+State: 2026-12-24 (**11/13 validated**: conditions 1 to 5 and 7 to 12; 2 still open: 6 and 13). Three cold starts from RAM (6) and a single green CI commit tried from RAM first (13) remain. Every command below was run on virtual machines with the real files ([report](SIMULATION_FINDINGS.md#4-the-update-paths-rehearsed-from-end-to-end)), and conditions 1–5, 7–11 were verified directly on the board. Only the maintainer decides to start, with the table below in hand.
 
 > **Installed on 2026-12-20** with `i29-install` behind the boot guard, image from CI run `50650866680`
 > ([HW_FINDINGS §20](HW_FINDINGS_2026-12-20.md#20-flashed-612112-antibrick-recovery-and-dual-band-wi-fi-6-data-path-pr-62)), when 9 of the
-> 13 conditions below held: 8 was confirmed afterwards, on the installed system; 6, 12 and 13 are still open. No written
-> decision to waive the rule of section 1 was found (audit of 2026-12-21). Five CI images were installed since with `sysupgrade` through the guard,
-> the last one on 2026-12-23 ([`STABILITY_STATUS.md`](STABILITY_STATUS.md)). This page now applies to another i29 still on
+> 13 conditions below held: 8 was confirmed afterwards, on the installed system, and 12 on 2026-12-23; 6 and 13 are still open. No written
+> decision to waive the rule of section 1 was found (audit of 2026-12-21). Six CI images were installed since with `sysupgrade` through the guard,
+> the last one on 2026-12-24 ([`STABILITY_STATUS.md`](STABILITY_STATUS.md)). This page now applies to another i29 still on
 > Tenda's layout; on this one, a new system goes in by the guard's paths (`sysupgrade` of a `tenda_i29-guard` image, or
-> `i29-flash` from the rescue system).
+> `i29-flash` from the rescue system). **The Wi-Fi files of image 14 are in `/overlay` only (C1).** `sysupgrade` keeps them with the settings. For `i29-flash`, take an image
+> completed by `tools/i29_wifi_fw.py image` ([commands](I29_TRIALS.md#the-next-image)): otherwise the i29 comes back without Wi-Fi. From image 13 or older, `sysupgrade` does not keep them either.
 
 U-Boot, its environment and the calibration are never written. As long as U-Boot is intact, Tenda's system can be put back with the serial console.
 
@@ -29,8 +30,8 @@ U-Boot, its environment and the calibration are never written. As long as U-Boot
 | 9 | The rescue system started from RAM, and **SSH answered at `192.168.2.1`** | Part 6 | 2026-12-20: `i29-rescue.bin` (`1,981,765 B`, `2.1 MiB/s`) booted in 10 s (`Trial from RAM: for this kernel the whole flash is read-only`, `dropbear` listening on `192.168.2.1:22`, `sha256sum /dev/mtd0 = b73429de9a51...`, `mtd0..mtd8/flags = 0x800`, `i29-flash erase yes` refused, `lan0`/`lan1` carrier `1`); also proven on flash 2026-12-20 (3 failed boots → automatic rescue at `192.168.2.1` → clean `i29-flash` without `J1`) |
 | 10 | The watchdog restarted a frozen system by itself | Part 5 | 2026-12-20: `i29-ram.bin` with `grx500_wdt.enable=1` stayed up > 100 s healthy; `ubus call system watchdog '{"stop":true}'` triggered hardware SoC reset (`ROM VER: 2.1.0`) after **35.0 s** (`GRX500 #` caught) |
 | 11 | The reset button reads "pressed" when it is pressed | [Bench, part D](history/BENCH_TESTS_2026-12-19.md) | 2026-12-18, [results](BENCH_RESULTS_2026-12-18.md#part-d-the-button-short-presses) |
-| 12 | The processor stays under 100 °C after an hour of 6.12 | `i29-report` | Not recorded on one CI image. 2026-12-21, installed system with Wi-Fi modules copied by hand: 83.2 °C at most in 7 h 50, both bands loaded ([HWF §22](HW_FINDINGS_2026-12-20.md#22-overnight-soak-directconnect-broadcastmulticast-blackout--reboot-hang-root-cause-2026-12-21)) |
-| 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | Half: since 2026-12-22 the installed image is the unchanged one of a CI run (`50958124060`, `c234dd0`; `51032519422`, `d3a1ee2`; then `6cdeea5`; now `51276546518`, `5c81b79`), not tried from RAM first |
+| 12 | The processor stays under 100 °C after an hour of 6.12 | `i29-report` | 2026-12-23, `5c81b79`, an unchanged CI image, installed: 68 to 71 °C over 10 h 45, measurements included ([HWF §34, §36](HW_FINDINGS_2026-12-20.md#36-short_path-3-left-on-for-8-h-45-and-a-phone-on-5-ghz-image-5c81b79-2026-12-23-1231-to-2115-local)). 2026-12-21, installed system with Wi-Fi modules copied by hand: 83.2 °C at most in 7 h 50, both bands loaded ([HWF §22](HW_FINDINGS_2026-12-20.md#22-overnight-soak-directconnect-broadcastmulticast-blackout--reboot-hang-root-cause-2026-12-21)) |
+| 13 | The images come from one green CI run, the same as the ones tried from RAM | Run number | Half: since 2026-12-22 the installed image is the unchanged one of a CI run (`50958124060`, `c234dd0`; `51032519422`, `d3a1ee2`; `6cdeea5`; `51276546518`, `5c81b79`; now `51505517930`, `eaf5e5e`), not tried from RAM first |
 
 If 5 fails, or if U-Boot's network loses files: stop, and keep Tenda's system. Conditions 6 to 10 must hold on the **same** commit as the installation.
 
@@ -105,7 +106,7 @@ Leave the serial console connected for a day.
 |---|---|
 | Linux stops, or restarts in a loop | Wait. After three starts that did not work, the guard starts the rescue system by itself. Keep the log |
 | It starts, but no network and no Wi-Fi | Serial console: `i29-report`. Then the rescue system: `i29-state rescue; reboot`, or hold the reset button from power-on for about 12 s, until the LED changes |
-| The rescue system | Mac at `192.168.2.2` on LAN1, `ssh root@192.168.2.1`. Another main image: `i29-flash <image> <SHA-256>`. Back to Tenda: `i29-flash erase yes`, then section 7 |
+| The rescue system | Mac at `192.168.2.2` on LAN1, `ssh root@192.168.2.1`. Another main image, completed with the Wi-Fi files (section 3): `i29-flash <image> <SHA-256>`. Back to Tenda: `i29-flash erase yes`, then section 7 |
 | Neither main nor rescue | Section 7 |
 
 **More than two hours without a Wi-Fi that works: go back to Tenda.** The log and `i29-report` are what was needed. The repair is better written on a computer than in front of the router.

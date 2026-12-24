@@ -1,6 +1,6 @@
 # Read-only hardware findings, 2026-12-20 (Tenda i29 V1.0)
 
-Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-38 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
+Sections 1-15 were captured read-only on the live stock-kernel router (`4.9.206`, Intel UGW `19.07.1`) and offline from the local backup (`mtd5.bin`, `cal_wlan0.bin`). Zero writes were made to the router; no vendor binary, MAC address, serial number, or raw calibration byte is stored in Git. Sections 16-41 were run on the Linux `6.12.112` / OpenWrt `25.12.6` system (from RAM, then installed in flash behind the boot guard).
 
 ## 1. Full 21-register SoC probe (`tools/hwtest/soc_ids.sh`)
 
@@ -721,7 +721,7 @@ Same Wi-Fi 6 phone, same place, Internet speed test in the browser; the i29 samp
 
 ### 30.7 Local paths measured one by one, without the Internet (19:25 to 19:42 local)
 
-Image `d3a1ee2`, RPS 0/e/e (Wi-Fi interfaces: `4`), CPU at 800 MHz. Read with `path_load.sh` (branch `agent/hardware-use-6.12`) for 14 to 18 s inside each transfer. Rates are those of the i29's interfaces. NAS on the LAN0 side at 1 Gb/s (its own link not read),
+Image `d3a1ee2`, RPS 0/e/e (Wi-Fi interfaces: `4`), CPU at 800 MHz. Read with [`path_load.sh`](../tools/hwtest/path_load.sh) for 14 to 18 s inside each transfer. Rates are those of the i29's interfaces. NAS on the LAN0 side at 1 Gb/s (its own link not read),
 Mac on LAN1 at 1 Gb/s, phone on 5 GHz, 80 MHz, -36 dBm. HTTP over TCP, not iperf3.
 
 | Path | Streams | Mb/s | cpu0 | cpu1 | cpu2 | cpu3 | missing in the queues |
@@ -742,7 +742,7 @@ Mac on LAN1 at 1 Gb/s, phone on 5 GHz, 80 MHz, -36 dBm. HTTP over TCP, not iperf
 
 ### 30.8 Four ways to share the forwarding between the cores (20:03 to 20:11 local, runtime only)
 
-Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and `path_load.sh` of `agent/hardware-use-6.12` (`76621d3`), 20 s per case, each series run twice. `now` is measured first and last in each series. cpu0 and cpu1 are two threads of one core (`thread_siblings_list` = `0-1`). Rate out of `lan1`, Mb/s:
+Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and `path_load.sh` of [`tools/hwtest/`](../tools/hwtest), 20 s per case, each series run twice. `now` is measured first and last in each series. cpu0 and cpu1 are two threads of one core (`thread_siblings_list` = `0-1`). Rate out of `lan1`, Mb/s:
 
 | Case | RPS `eth0` / `lan0` / `lan1` | 1 stream | 4 streams | cpu0 | cpu1 |
 |---|---|---|---|---|---|
@@ -760,7 +760,7 @@ Image `d3a1ee2`, NAS (LAN0 side) to Mac (LAN1), HTTP over TCP, `rps_try.sh` and 
 
 ### 30.9 The line masks checked over the wire: no loss, both directions faster (20:29 to 20:42 local)
 
-Checks 1 to 4 and 6 of `docs/PACKET_STEERING_6.12.md` (`agent/T107-line-steering`, PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
+Checks 1 to 4 and 6 of `docs/PACKET_STEERING_6.12.md` (PR 99), image `d3a1ee2`, masks set by hand then put back. A PC on the LAN0 side (1 Gb/s, full duplex) and the Mac on LAN1. Both ends run a small Python program that follows the iperf3 exchange, not iperf3 itself.
 
 | Check | `0/e/e` (now) | `2/c/c` (line) |
 |---|---|---|
@@ -809,7 +809,7 @@ CI run 51135397531, unchanged. File `tenda_i29-guard-squashfs-sysupgrade.bin`, 6
 | 22:13:44 | 1777 s | 10.4 s | Nothing started by hand, nothing else in the log at that second |
 | 22:23:24 | 2358 s | 12.5 s | During the third Wi-Fi reload below, about 10 s after `wifi up`. The other four restarts had none, so a link with it is not shown |
 
-`ethtool lan0` is the same before and after the first drop (partner included), and the switch counts no CRC error on lan0. Next step: change one thing outside the i29, the switch port or the injector, or swap the two sockets, and count.
+`ethtool lan0` is the same before and after the first drop (partner included), and the switch counts no CRC error on lan0. Next step: change one thing outside the i29, the switch port or the injector, or swap the two sockets, and count. *(Settled: §35.)*
 
 **Wi-Fi.** 30 minutes with 14 to 16 clients on 2.4 GHz and 2 on 5 GHz: no `244/2/34`, no other crash, no warning. Then from 22:20:
 
@@ -856,7 +856,7 @@ Up since 2026-12-22, 21:44 local, without a restart. The Wi-Fi was restarted by 
 
 The Wi-Fi settings and the radios were unchanged after these four refusals.
 
-**Found: signing out of `/pro/` does not close the session on the router.** The page calls `session destroy`, which the access rules of the image refuse; the page ignores the answer. The session identifier stays valid until 300 s without use. Small risk, since the page forgets it. To do: allow `session destroy` in the access rules of the application, and test it.
+**Found: signing out of `/pro/` does not close the session on the router.** The page calls `session destroy`, which the access rules of the image refuse; the page ignores the answer. The session identifier stays valid until 300 s without use. Small risk, since the page forgets it. To do: allow `session destroy` in the access rules of the application, and test it. *(Corrected in image 13: §33.3.)*
 
 
 ## 33. Image `5c81b79` (PR 105, trial 13): installed, first checks passed, 400 Mb/s on the cables (2026-12-23, 08:21 to 11:20 local)
@@ -940,15 +940,15 @@ First runs on the real chip, in memory only, one setting at a time, with the mai
 | Level 2, 300 Mb/s | 0 lost of 402,099 | 0 lost of 402,049 |
 | Level 3, 600 Mb/s | **736 lost of 803,088 (0.09 %)**, 0 out of order | 0 lost of 804,134 |
 
-The 736 are not explained: the receiving program on the Mac, or the i29. The output queues of the i29 dropped nothing.
+The 736 are not explained: the receiving program on the Mac, or the i29. The output queues of the i29 dropped nothing. *(A lead since: queue 35, towards the CPU, had dropped 104,545 frames by the evening, §38. `frame_losses.sh` reads it.)*
 
 **System:** no firmware crash, kernel log unchanged (910 lines), 14 + 1 clients kept, processor 71 °C after the runs, no drop of lan0 since the installation (`phy_line`, 1 h 53).
 
-**Not done:** level 3 for hours (done since: §36, then the network stopped, §38), with Wi-Fi traffic, towards a slow client (`refused`), with IPv6 or VLAN. A run with `rx_spread` e and SHA-256. The settings return to 0 at each restart.
+**Not done:** level 3 for hours (done since: §36, then the network stopped, §38), with Wi-Fi traffic (done since: §36, §37), towards a slow client (`refused`), with IPv6 or VLAN. A run with `rx_spread` e and SHA-256. The settings return to 0 at each restart.
 
 **Fault of the measure, corrected:** a first series at level 2 was cut by the automatic switch-off left by the run before, and was done again. The table holds the second one.
 
-**Small defect found:** `i29-thermal -h` does not print a help: any unknown option starts a second guard. It should be refused. *(Corrected since, for the next image: T136.)*
+**Small defect found:** `i29-thermal -h` does not print a help: any unknown option starts a second guard. It should be refused. *(Corrected in image 14: T136.)*
 
 ## 35. The drops of lan0 (D12) come from the switch, not from the i29 (read on 2026-12-23, 12:28 local)
 
@@ -1015,7 +1015,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 
 - **Download: 154 against 122 on average, 26 % more, the same in both pairs.** Two pairs of runs only.
 - **Upload: 388 against 349 on average.** One run is clearly faster at level 3, the other equal: at least not slower.
-- **At level 3, `refused` rose from 8,023 to 10,304, then to 10,613 during the two uploads.** In the first one, 821 frames were counted `rx_dropped` on `phy1-ap0` and 23 on lan0; none in the second, none at level 0. Not explained. `lent` was back at 0 after each run, `no_buffer` stayed at 0.
+- **At level 3, `refused` rose from 8,023 to 10,304, then to 10,613 during the two uploads.** In the first one, 821 frames were counted `rx_dropped` on `phy1-ap0` and 23 on lan0; none in the second, none at level 0. Not explained. `lent` was back at 0 after each run, `no_buffer` stayed at 0. *(Explained since: [T153](HARDWARE_MAX_6.12.md). `refused` loses nothing; the 821 were dropped by the queue of a processor above 1,000 frames.)*
 - No Wi-Fi crash, no warning. Level 3 is on again since. *(The network stopped with it at 23:55: §38.)*
 
 **From the Internet, level 3, a few minutes before** (Google's test, down / up in Mb/s): 167.8 / 216.9, 326.5 / 244.5, 323.0 / 229.6. The evening before, image `6cdeea5`, without `short_path`: 166 to 281 down, 281 to 360 up. The two evenings are not a comparison of the setting: other image, other hour.
@@ -1033,7 +1033,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 
 | Time | Reading |
 |---|---|
-| 12:31 | Level 3 on. The uptime is about 3 h |
+| 12:31 | Level 3 on. The uptime is about 2 h |
 | 23:54:49 | Last client that joins the Wi-Fi: the network works |
 | about 23:55:12 | Last sign of the clients: the first ones are removed at 00:00:12 "due to inactivity", 300 s |
 | 23:56:30, 23:56:31 | SSH, then MQTT, lose their connection |
@@ -1073,7 +1073,7 @@ dma1tx_ch7 cctrl=00010f01 cdba=242f8000 cdptnrd=242f89f0 cis=0000000e cie=000000
 
 - **Which of the two queues stopped first, or whether both wait for the same thing.** The list of queue 28 and `dma1tx_ch7` were not read before the stop.
 - **Whether level 3 is the cause.** The level acts on this path and nothing else was changed that day; the traffic was that of the household.
-- `refused` went from 10,613 (22:39) to 11,020 (00:00) before the stop, without a test running. Same unexplained count as in §37.
+- `refused` went from 10,613 (22:39) to 11,020 (00:00) before the stop, without a test running. Same count as in §37 *(explained since, T153: no loss)*.
 
 ### Consequences
 
@@ -1106,7 +1106,7 @@ The full readings (`status` twice, log, kernel log, interrupts) stay on the main
 
 ### `i29-net-watch` without an option, 02:34, level 0, household traffic at night
 
-Copied to `/tmp` from `agent/T158-network-stop` (sha256 `e169e62c9a04fb50…`), run once over SSH. Return code 0, no error, no file written by it, i29 as before. `switches` and `losses` do not exist on image 13. Uptime 7,877 s, no queue waiting.
+Copied to `/tmp` from commit `afc40d6` (sha256 `e169e62c9a04fb50…`), run once over SSH. Return code 0, no error, no file written by it, i29 as before. `switches` and `losses` do not exist on image 13. Uptime 7,877 s, no queue waiting.
 
 | Channel | `CCTRL` | `CIS` | `CDPTNR`, first and 10 s later |
 |---|---|---|---|

@@ -22,7 +22,7 @@ readable by any local process through `ps`. Both are fixed by the same change.
 1. **Pin the public key, not the certificate:** SHA-256 of the SubjectPublicKeyInfo DER, base64
    (curl's `sha256//<b64>` format). It survives a certificate re-issue that keeps the key (px5g
    self-signed certs are generated once per device).
-2. **No TOFU window — out-of-band pin.** Each router shows its own pin in `/pro/` (Admin & Security → HTTPS & Certificates)
+2. **No TOFU window — out-of-band pin.** *(On 6.12 the fleet waits for `i29-acme`, which is not in the image yet: F7.)* Each router shows its own pin in `/pro/` (Admin & Security → HTTPS & Certificates)
    from `i29acme cert-info`, which gains `"spki_sha256":"<b64>"`. The router's Mbed TLS 2.16.3
    [`mbedtls_x509_crt` in 2.16.3](https://github.com/Mbed-TLS/mbedtls/blob/mbedtls-2.16.3/include/mbedtls/x509_crt.h)
    has no `pk_raw` field; the parser stores the complete DER-encoded TBSCertificate in `crt->tbs`

@@ -138,7 +138,6 @@ rest:
       - name: "Tenda i29 Health OK"
         unique_id: i29_health_ok
         value_template: "{{ value_json.health.ok }}"
-        device_class: safety
       - name: "Tenda i29 Intel PPA Offload"
         unique_id: i29_ppa_ok
         value_template: "{{ value_json.ppa.lan_enabled and value_json.ppa.wan_enabled }}"

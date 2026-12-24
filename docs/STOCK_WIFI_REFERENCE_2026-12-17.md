@@ -63,7 +63,7 @@ Decoded from the configuration space ([`pci.txt`](../tests/fixtures/stock-wifi-2
 ## 4. Driver
 
 - Firmware `FW_WLAN6.1.1.72_CAE_20201204`, no firmware restart recorded.
-- `mtlk` has no module parameter. `mtlkroot` has one, `mtlk_genl_family_id`.
+- `/sys/module` shows no parameter for `mtlk`, and one for `mtlkroot`, `mtlk_genl_family_id`. The parameters that the file `mtlk.ko` declares are in the [hardware log §14](HW_FINDINGS_2026-12-20.md).
 - Mode `WAVE_HW_RADIO_BAND_CFG_DB_2x2`: two antennas per band, 8 networks per radio. The base interface is network 7 of each radio.
 - Firmware file names, sizes and SHA-256: [`firmware-files.txt`](../tests/fixtures/stock-wifi-2026-12-17/firmware-files.txt). The files themselves are Tenda's and stay out of Git.
 

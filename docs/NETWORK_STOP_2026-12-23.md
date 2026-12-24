@@ -92,13 +92,13 @@ which is why the last column has a few lent buffers.
 **What it does not say:** the switches and the DMA are models that never get stuck by themselves. It clears our driver of handing them something wrong. It does not clear the chip. One processor is simulated:
 races between processors are only covered by the shorter [driver test](../research/kernel-6.12/datapath/README.md#test).
 
-## What the next image brings (image 14)
+## What image 14 brings
 
-All of it is written (T156), and nothing of it is installed on the i29.
+All of it (T156) is on the i29 since 2026-12-24, 07:49.
 
 | | What | Proof |
 |---|---|---|
-| `i29-net-watch` | **The reading for the next time, in one command.** Twice, 10 s apart, without an address. Reads only | Tests, and the real driver in QEMU |
+| `i29-net-watch` | **The reading for the next time, in one command.** Twice, 10 s apart, without an address. Reads only | Tests, the real driver in QEMU, and the i29 (§39) |
 | `i29-net-watch --check` | Every minute. If frames for a plugged-in cable wait and none leaves for two minutes: keeps the reading in `/etc/i29_net_stall.txt`, warns (LED, log, webhook). **If the gateway cannot be reached either, it restarts the i29**, once an hour at most. A gateway that never answers a ping is asked for its address instead; without a gateway, the i29 restarts only when nothing leaves by any cable (T159) | The same, with a queue stuck on purpose. The restart itself: tests only |
 | `0017`, file `switches` | What waits in both switches, and why | Simulated registers |
 | `0018` | No more pause frames, as Tenda. It removes one possible cause without proving it | Simulated registers |
@@ -120,7 +120,7 @@ gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0
 | `long_queues` | One bit per queue above its limit |
 | `pressure`, `held` | The memory is too full; which inputs are held back because of it |
 | `seen` | Stays set once it has happened: bit 14 memory full, bit 15 no frame pointer left, bit 13 bad frame |
-| `holds back: ch15=ports/queues` | The table of the third section. Nothing after the colon: no entry |
+| `holds back: ch15=ports/queues` | Which outputs and queues hold back each channel; the vendor's values are at the end of this page. Nothing after the colon: no entry |
 | `waits`, `ready` | A frame waits for this output; the output takes frames |
 | `told_to_pause`, `asks_to_pause` | The neighbour asks us to stop; we ask the neighbour |
 
@@ -129,8 +129,8 @@ gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0
 With image 13. It only reads:
 
 1. **Done** on 2026-12-24 at 02:34, at level 0, while all worked (§39): what the channels look like when they work.
-   **If the network stops again,** copy [`i29-net-watch`](../research/kernel-6.12/files/usr/sbin/i29-net-watch) to `/tmp` by the serial console and run `sh /tmp/i29-net-watch` before anything else. `switches` and `losses` are missing on
-   this image, the rest is not. Never run it there while the Wi-Fi starts: it selects a DMA channel without the lock of the driver (corrected by `0017`).
+   On image 13 the program had to be copied to `/tmp` after each start. Image 14 holds it, and [E7](I29_TRIALS.md#image-14-nothing-is-cut) says what to read if the network stops again.
+   On image 13, never run it while the Wi-Fi starts: it selects a DMA channel without the lock of the driver (corrected by `0017`).
 
 With image 14, at level 0:
 

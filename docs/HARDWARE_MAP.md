@@ -6,8 +6,8 @@ read-only sysfs/proc inventory ([`DEVICE_INVENTORY_2026-12-14.md`](history/DEVIC
 the U-Boot analysis ([`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md)), the FCC filing of the OEM twin
 **IP-COM PRO6LR** (FCC ID `2ABZM-PRO6LR`; the i29 is FCC `V7TI29`, a change-in-identification
 rebadge — photos in [`../i29-pcb-photos/`](../i29-pcb-photos)) and Tenda's datasheet. RAM and
-kernel-side items overlap the control-surface probe of PR #7 (`CONTROL_SURFACE_MAP.md`).
-This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-38.
+kernel-side items overlap the control-surface probe of PR #7 ([`CONTROL_SURFACE_MAP.md`](history/CONTROL_SURFACE_MAP.md)).
+This map describes the **stock** system; live runtime, port, and Wi-Fi findings for Linux 6.12, installed on the board since 2026-12-20, are in [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md), sections 16-39.
 
 ## Block diagram
 
@@ -39,7 +39,7 @@ This map describes the **stock** system; live runtime, port, and Wi-Fi findings 
 | Flash | **Winbond W25Q128**, 16 MiB SPI NOR, 64 KiB erase, 25 MHz (`m25p80 spi32766.1: w25q128 (16384 Kbytes)`). DT NAND partitions are unused leftovers | boot log, DT | high |
 | Wi-Fi | **One** dual-band WAVE600 chip (WAV654 class: concurrent 2+2 2.4/5 GHz, PCIe Gen2/3 x1/x2, MRQFN 15×16 mm). Boot log: chip ID `0x0910` rev A1, card type `0x61` rev E, dual-band 2×2 + 2×2, antennas 0/2 = 2.4 GHz and 1/3 = 5 GHz, "dual PCI mode ON". Both `phy0` (2.4) and `phy1` (5) hang off `0000:01:00.0`; `0001:01:00.0` (same ID) is its second link with no netdev | boot log, sysfs, Intel product brief | high |
 | Wi-Fi FW | `FW_WLAN6.1.1.72_CAE_20201204`, gen6b "B", ThreadX on ARC; driver `mtlk` 6.1.0 | `/lib/firmware`, strings | high |
-| Ethernet PHYs | internal GPHYs, ID `0xd565a408` (live, on all six PHYs, 2026-12-16), firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (also loaded by U-Boot) | sysfs, DT | high |
+| Ethernet PHYs | internal GPHYs, ID `0xd565a409` (read by Linux 6.12 on both sockets, 2026-12-20; Tenda's device tree and system say `0xd565a408` for all six), firmware `ltq_fw_PHY11G_IP_xRx5xx_A21.bin` (also loaded by U-Boot) | sysfs, DT | high |
 | Watchdogs | `wdt0` active (30 s, armed by Linux/procd; previous reset cause readable), `wdt1`/`wdt2` inactive (3 s); no watchdog in U-Boot | DT, sysfs, boot log | high |
 | Ports | 2 × GbE: **LAN0/PoE** = `eth1` (R switch port 1), seen live on 2026-12-16; **LAN1** = `eth0_4` (L switch port 5), proven on 2026-12-18 (first found by elimination, [report](UART_AND_PORTS_2026-12-16.md#2-the-two-sockets-were-swapped-in-our-documents)); PoE 802.3at, 15.74 W max. `eth0_5` (L port 6) and `eth1` share one IRQ: the uplink socket is likely a single GPHY (GPHY4) muxed to either switch; U-Boot configures neither path | DT, datasheet, boot log | high / mux medium |
 | GPIO | reset `gpio-450` (GPIO1 input register `0x16c00104`, bit 2; Tenda factory reset after 8 s held, read-only check 2026-12-16 in [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md)); reset-cause register RCU `0x16000014`; LEDs green `gpio-451`, red `gpio-452` (U-Boot: blinking = upgrade OK, solid = failed); 24 SSO outputs mostly named after reference-board functions (DECT/LTE/VoIP), few wired | DT | high (button/LEDs) |
@@ -51,8 +51,9 @@ The `calibration` MTD holds only **688 bytes**: a nested archive whose only memb
 `cal_wlan0.bin` (2048 bytes). The boot log shows the driver only ever requests `cal_wlan0.bin`, which
 holds the calibration **for both bands** of the single dual-band chip; `cal_wlan2.bin` is never
 requested. "RFIC calibration data missing" only means the chip runs its own RFIC self-calibration at
-boot, which succeeds on both radios. This resolves the stock `mtlk` lookup only; it does not establish
-how the Linux 6.12 `iwlwav` port must load calibration. Verify that separately before claiming parity.
+boot, which succeeds on both radios. On Linux 6.12 the driver is
+`wave600_wifi`. It loads the same `cal_wlan0.bin`, taken out of the partition at each start: seen on the i29 on 2026-12-20, both radios calibrated
+([HW_FINDINGS](HW_FINDINGS_2026-12-20.md), §17 to §20).
 
 ## Open questions
 

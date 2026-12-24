@@ -25,7 +25,7 @@ once up, 57 MB free with the whole system in RAM; calibration and flash space: s
 | Linux Wi-Fi code it carries | None: uses the kernel's | 5.1 (5.6 in branch `ugw-8.5.2-cleanup`) | **6.6** |
 | Our chip `gen6b` | Written by us; runs on it since 2026-12-20 (both bands, HWF §20-§22) | Yes | **Yes**: named in the firmware loading, the statistics and the two-link PCIe mode |
 | Firmware it talks to | The i29's own, 6.1.1.72 | Same generation as the i29's | Its own, [`maxlinear/wave_fw_bin`](https://github.com/maxlinear/wave_fw_bin) |
-| Several networks, more than 32 clients, channel change, radar | First one written, others missing. Several networks: CI on a simulated firmware only, never on the real chip (STABILITY_STATUS F4) | Complete | Complete |
+| Several networks, more than 32 clients, channel change, radar | First one written, others missing. Several networks: CI on a simulated firmware; on the real chip a second one was on the air for a moment, nobody joined it (STABILITY_STATUS F4) | Complete | Complete |
 | Size | About 15,000 lines | About 150,000 | About 205,000, without the register tables |
 
 Tenda's system works this way today: `mtlk.ko` (1.7 MB) on a `mac80211.ko` and a `cfg80211.ko` supplied with the driver, not those of the kernel. Road B keeps that design.

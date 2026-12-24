@@ -64,6 +64,8 @@ Older than `0019`: a VAP added by a scan and removed before its AP started also 
 
 ## Test on the i29, once fixed
 
+**Done on 2026-12-22 and 23, passed**, with `0019` and `0020` together (hardware log §30 to §32).
+
 1. Both bands up, detection on, 30 min: no 244/2/34.
 2. `wifi down radio0`, `wifi up radio0`, then the same for `radio1`: no 1138/2/9.
 3. Five full reloads, then a client on each band.
@@ -71,7 +73,7 @@ Older than `0019`: a VAP added by a scan and removed before its AP started also 
 ## Follow-up: review of the fix `0020`
 
 Patch `0020` (#92, `02988c7`), as built in trial image 11 (#93, `d3a1ee2`). Read only, by the same reviewer.
-**No defect found that blocks a trial on the i29**, provided the image's CI is green to the end: its kernel job is the only run of the `wave600b.c` scenario.
+*(The trial took place on 2026-12-22: no assert in 12 h 44.)* **No defect found that blocks a trial on the i29**, provided the image's CI is green to the end: its kernel job is the only run of the `wave600b.c` scenario.
 
 | Point | Finding |
 |---|---|
@@ -87,4 +89,4 @@ Left, not blocking:
 2. Without `0018`, an SSID stopped during a recovery, between the `ADD_VAP` of the hidden VAP and that of the first SSID, still makes the driver forget the hidden VAP (602/2/9 later). The window is one request long. `0018` closes it.
 3. The simulators do not model the steps before a confirmation, nor the lower processors.
 
-The open point above (`SET_BSS` for the master VAP) is unchanged: only the i29 can answer it.
+The open point above (`SET_BSS` for the master VAP) is unchanged. The i29 works without it since 2026-12-22.

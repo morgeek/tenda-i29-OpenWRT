@@ -11,8 +11,8 @@ where the board has answered them.
 | Patch | What it does | Proven where |
 |---|---|---|
 | `0001` | gen6b (chip `0x0910`, firmware 6.1.1.72) message IDs and layouts, bring-up order, CHI area, firmware names, PSD.bin | On the board (2026-12-20) |
-| `0002` | Up to 8 SSIDs per radio, frames attributed by VAP and station IDs | Fake firmware ([`mock/`](mock/README.md)) with three SSIDs; **not on the real chip yet** |
-| `0003` | With DirectConnect, no 20,480 host receive buffers (about 49 MB): the vendor driver allocates none for the data path | Simulated chip; refined by `0008` |
+| `0002` | Several SSIDs per radio (7 at most since `0019`), frames attributed by VAP and station IDs | Fake firmware ([`mock/`](mock/README.md)) with three SSIDs. On the i29, a second network was on the air on 5 GHz for a moment on 2026-12-22; **no client has joined it yet** |
+| `0003` | With DirectConnect, no 20,480 host receive buffers (about 49 MB): the vendor driver allocates none for the data path | On the board, with the 2,048 that the firmware still needs (`0008`) |
 | `0004` | gen6b mailbox counter (`0x2570e8`), 624/528-byte message slots, management entries first in the RD pool | Simulated chip, then the board: without it the driver stops at its first message |
 | `0005` | NexeliaWRT's corrections: station table full, open-SSID stations authorized, station flags and 64-bit counters | Simulated chip, then the board |
 | `0006` | Active antennas through cfg80211 (`iw phy X set antenna`), for the thermal guard as Tenda's `limitTemperature.sh` | On the board: antenna `0x5↔0x1` / `0xa↔0x2` switch ([HW_FINDINGS §18](../../../docs/HW_FINDINGS_2026-12-20.md)) |
@@ -22,8 +22,8 @@ where the board has answered them.
 | `0027` | Completes `0009`: the bytes received from each client. With DirectConnect the driver counted the frame and not its length: 269 bytes for 17,861 packets on the i29, so `/pro/`, Home Assistant and `/metrics` leave the value out. The network driver now gives the length with the question "whose frame is this?". Frames that the switch would forward by itself (T101, off) are not in it | Fake firmware: fails without, passes with it. In image 13, on the i29 since 2026-12-23; the value was not compared there. Left: show it again in `/pro/`, `i29prod` and `/metrics` |
 | `0010` | Group frames through DirectConnect carry the group flag of DW0 (bit 13) and group index 0, as the vendor driver of the i29's generation does: they went out as unicast to station 255, so broadcast and multicast never reached Wi-Fi clients. `dc_group_flag=0` restores the old encoding to compare | Local fake-firmware scenarios and Wave600 mock CI #17 (`7340206`). On the board it was **not enough alone**: ARP from a wired host still failed ([§23](../../../docs/HW_FINDINGS_2026-12-20.md)); `0012` completes it |
 | `0011` | The port's "stuck IRQ" diagnostic in `wave600_dma_poll()` no longer reads a DirectConnect ring that is not there (the intermittent NULL pointer of the CI) | 16/16 local fake-firmware scenarios and Wave600 mock CI #17 (`7340206`). On the board since 2026-12-21, but nothing there removes or resets a port on purpose |
-| `0012` | Group frames through DirectConnect are copied as PTK-encrypted unicast to each authorized station of the VAP. Beyond `dc_mcast_rate` (100) frames per second and SSID, only ARP, ICMPv6, DHCP, DHCPv6, mDNS, SSDP, WS-Discovery and LLMNR still are; the rest takes the `0010` path. `dc_mcast_to_ucast=0` turns it off | Its first version, every frame without a limit, passed the live A/B in [HW_FINDINGS §24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21); this version, on the board in image `c234dd0` (2026-12-22): fresh ARP to clients of both bands, printer reached over mDNS and TCP. SSDP, IPv6, DHCP renewal and the limit are **not proven there** with this version ([§28.1](../../../docs/HW_FINDINGS_2026-12-20.md#281-group-frames-through-lan1-0012-phone-speed-what-is-left-0810-local)) |
-| `0013` | With DirectConnect, the switch hardware (UMT MSG0) returns the receive buffers to the firmware, no longer the CPU: it returned them when the DMA had read the descriptor, not the frame, so Wi-Fi to wired packets could be replaced or duplicated. Second half of mordesku's `83b3300` (2026-12-21); its WAN half is not taken. `dc_rx_read` in `dc_diag` now stays 0 | Fake firmware: 8 of 8 buffers returned too early before the patch, none after; UMT and DMA transfers are not simulated. **First version failed on the board (2026-12-22, §27):** after the first firmware crash the DMA channel stayed off and no client had a network until a reboot. **The corrected version works there** (image `c234dd0`, [§28](../../../docs/HW_FINDINGS_2026-12-20.md)): two crashes recovered in 4.0 and 5.4 s with traffic back; phone upload on 5 GHz 289.2 Mb/s against 15.8 without the patch (one test each). Lost or duplicated packets were never counted on the i29 |
+| `0012` | Group frames through DirectConnect are copied as PTK-encrypted unicast to each authorized station of the VAP. Beyond `dc_mcast_rate` (100) frames per second and SSID, only ARP, ICMPv6, DHCP, DHCPv6, mDNS, SSDP, WS-Discovery and LLMNR still are; the rest takes the `0010` path. `dc_mcast_to_ucast=0` turns it off | Its first version, every frame without a limit, passed the live A/B in [HW_FINDINGS §24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21); this version, on the board in image `c234dd0` (2026-12-22): fresh ARP to clients of both bands, printer reached over mDNS and TCP. IPv6 neighbours too ([§30.2](../../../docs/HW_FINDINGS_2026-12-20.md)). SSDP, DHCP renewal and the limit are **not proven there** with this version ([§28.1](../../../docs/HW_FINDINGS_2026-12-20.md#281-group-frames-through-lan1-0012-phone-speed-what-is-left-0810-local)) |
+| `0013` | With DirectConnect, the switch hardware (UMT MSG0) returns the receive buffers to the firmware, no longer the CPU: it returned them when the DMA had read the descriptor, not the frame, so Wi-Fi to wired packets could be replaced or duplicated. Second half of mordesku's `83b3300` (2026-12-21); its WAN half is [`datapath/0006`](../datapath/README.md), off by default. `dc_rx_read` in `dc_diag` now stays 0 | Fake firmware: 8 of 8 buffers returned too early before the patch, none after; UMT and DMA transfers are not simulated. **First version failed on the board (2026-12-22, §27):** after the first firmware crash the DMA channel stayed off and no client had a network until a reboot. **The corrected version works there** (image `c234dd0`, [§28](../../../docs/HW_FINDINGS_2026-12-20.md)): two crashes recovered in 4.0 and 5.4 s with traffic back; phone upload on 5 GHz 289.2 Mb/s against 15.8 without the patch (one test each). Lost or duplicated packets were never counted on the i29 |
 | `0014` | Module parameter `interferer_detect` (default 1, unchanged behaviour): 0 leaves the firmware's continuous-interferer detection off, the source of the assert 244/2/34 before `0019` | On the board since 2026-12-22 (images `c234dd0`, `d3a1ee2`, `6cdeea5`), both values used; with `0019` and `0020` it stays at 1 |
 | `0018` | A firmware recovery and an operation of cfg80211 (hostapd, `wifi reload`, `iw`) no longer run at the same time: requests that are not the recovery's are refused until it ends, and it holds the wiphy mutex of both radios. An operation that comes during a recovery waits for it (4 to 5.4 s on the i29). Numbers `0014` to `0017` are used or reserved by other work | Fake firmware: the crossing leaves 5 GHz in a mixed state without it, not with it. In image 13, on the i29 since 2026-12-23, where no recovery has happened since; that this caused the loss of 5 GHz clients of 2026-12-22 is not proven |
 | `0019` | A hidden master VAP (number 7) on each radio, as Tenda's driver sets up, so that the firmware's answers reach the right radio: one cause for the asserts 244/2/34, 2302/0/71 and 137/5/33. At most 7 networks per band. **Never without `0020`** | Read in the firmware, two simulators; on the board with `0020` since 2026-12-22 (image `d3a1ee2`, hardware log §30): no assert with the interferer detection on, 12 h 44 in one run (§33.1) |
@@ -44,7 +44,7 @@ Patches that need each other (`0019` with `0020`, `0018` with `0026`) cannot be 
 
 ## Open defects (state checked 2026-12-24)
 
-- **Broadcast and multicast to Wi-Fi clients: works on the board with `0012`** (image `c234dd0`, 2026-12-22): ARP on both bands and mDNS through LAN1; IPv6 ND and the A/B proof with its first version ([§24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)). To check: SSDP, a printed page, DHCP renewal. A multicast stream above `dc_mcast_rate` (IPTV) depends on the group path (`0010`), which did not deliver ARP on the board; why is not known. Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
+- **Broadcast and multicast to Wi-Fi clients: works on the board with `0012`** (image `c234dd0`, 2026-12-22): ARP on both bands, mDNS and IPv6 neighbour discovery through LAN1; the A/B proof with its first version ([§24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)). To check: SSDP, a printed page, DHCP renewal. A multicast stream above `dc_mcast_rate` (IPTV) depends on the group path (`0010`), which did not deliver ARP on the board; why is not known. Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
 - **Firmware asserts** 244/2/34 (every 208 s with the interferer detection on, none with `interferer_detect=0`), 2302/0/71 (Wi-Fi reload) and 137/5/33 (`wifi down`), recovered by `0009` in about 4 s. One cause, read in the firmware and simulated: the driver never creates the hidden "master VAP". Fix: `0019` **only with `0020`**, on the i29 since 2026-12-22: 12 h 44 without an assert, then 13 h 49 on image 13 ([review](../../../docs/WIFI_VAP_RULES_REVIEW_0019.md)). Left: the 24 h runs. `0015` is withdrawn: never install it.
 - **5 GHz deaf after some reloads** (D11): after a reload crossed by an assert 2302, the band sends beacons but receives nothing until a restart ([§29](../../../docs/HW_FINDINGS_2026-12-20.md)). Not explained.
 - The intermittent **`NULL pointer dereference` in `wave600_dma_poll()`** seen in CI: **fixed in code and mock CI by `0011`**, which is on the board; the case itself was not provoked there.
@@ -82,9 +82,8 @@ Answered since: the firmware starts, both radios beacon and carry traffic with t
 file is extracted at boot (`15_extract_wifi_caldata.sh`, fixed for flash boots in PR #62). Still unverified one by one:
 the fields below, and the statistics.
 
-
 1. The values of fields that only exist in 8.4.2 are guesses:
-   - card-config `pcie_cfg` (dual-PCI board!) and the master VAP fields;
+   - card-config `pcie_cfg` (dual-PCI board!), known to differ from Tenda's; the master VAP fields are Tenda's since `0019`;
    - `numOfAllocatedRx/TxHds` and `dataPathPort` in DATA_PATH_INIT;
    - TXOP duration / max stations;
    - TPC limits derived for AX/N/AG.
@@ -94,17 +93,17 @@ the fields below, and the statistics.
    layouts; SET_BSS and TXOP confirmations are not parsed.
 4. **Calibration file:** the i29 keeps `cal_wlan0.bin` in the `calibration` partition (stock
    `read_img`), as `gzip(tar(wlanconfig.gz))`, itself `gzip(tar(cal_wlan0.bin))`. This driver's parser accepts the factory
-   fallback file with the same values as MaxLinear's (`tools/wav600_cal_check`). Open: the extraction script at boot.
+   fallback file with the same values as MaxLinear's (`tools/wav600_cal_check`). The extraction at boot works on the board.
 5. **Statistics:** `StatisticsDb_t_wave600b` is read since `0029`, in `wave600_gen6b_stats.c`.
 6. Firmware logger severity (`0x0620`) and the ProgModel ANT TX/RX messages are translated but unverified.
 
 # Patch 0002: several SSIDs per radio
 
-Applies on 0001. Up to 8 SSIDs per radio; before, the driver refused the second one. **Not run on the real chip yet** (one SSID per radio there, 2026-12-21).
+Applies on 0001. Several SSIDs per radio; before, the driver refused the second one. **At most 7 since `0019`:** the hidden master VAP takes one of the 8. On the real chip a second network was on the air on 5 GHz for a moment on 2026-12-22; no client has joined it yet.
 
 | Subject | Behaviour | Source |
 |---|---|---|
-| VAP IDs | 0..7 on each radio. VAP 0 is the interface created with the radio and is never deleted | vendor `hw_mmb.c` `hw_radio_limits_db`: 8 VAPs, 127 stations per radio |
+| VAP IDs | 0..6 on each radio, 7 for the hidden master VAP (`0019`). VAP 0 is the interface created with the radio and is never deleted | vendor `hw_mmb.c` `hw_radio_limits_db`: 8 VAPs, 127 stations per radio |
 | First AP | Pre-activation, ENABLE_RADIO, TPC, SET_CHAN. The next APs send only ADD_VAP, beacon, SET_BSS, WMM | vendor `core.c` `_mtlk_mbss_preactivate_if_needed`; SET_TPC_CONFIG on a beaconing radio crashes the LM core |
 | Last AP | Switches the radio off | |
 | Received frames | Attributed by address **and** by the VAP and station IDs of the PMAC header (byte 4, 5 low bits, and byte 5). No match: dropped | Intel kernel: `struct pmac_rx_hdr` (`datapath_api_gswip30.h`), `update_port_vap()`; vendor `mtlk_mmb_dcdp_rx()` |
@@ -120,7 +119,7 @@ Tests: [`mock/`](mock/README.md).
 ## To check on hardware (several SSIDs: still open on 2026-12-22)
 
 1. The PMAC sub-interface field with two SSIDs. If it is not what the Intel sources say, all frames are dropped as
-   soon as a second SSID exists (`dyndbg` on `grx500-datapath` prints them). It fails closed.
+   soon as a second SSID exists. They are counted: `rx_unknown_sender` in `losses` ([`datapath/0015`](../datapath/README.md)). It fails closed.
 2. The AX50 firmware with a second VAP: its pre-activation messages (MIB) are sent for the first VAP only.
 3. Beacons, power save and broadcast traffic of each SSID (with one SSID, ARP and mDNS work since `0012`: see the open defects).
 
@@ -137,7 +136,7 @@ Tests: [`mock/`](mock/README.md).
   crash of the LM core. Original behaviour (`wave600_set_country`), reproduced on the fake firmware with `iw reg set US`. Until it is
   fixed, set the country before starting the APs.
 - Channel switch announcement (CSA) is written but not announced to cfg80211, so hostapd cannot use it. The original
-  driver has the same gap (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`, `max_num_csa_counters`). `main` has a channel change without disconnection,
+  driver has the same gap (`WIPHY_FLAG_HAS_CHANNEL_SWITCH`, `max_num_csa_counters`). Tenda's system and ours for 4.9 (branch `legacy`) have a channel change without disconnection,
   and DFS needs it. The bench announces it to test the code; whether the firmware handles the beacons correctly is unknown.
 
 ## OpenWrt and hostapd side

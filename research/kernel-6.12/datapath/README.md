@@ -23,7 +23,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0013` | One function per received frame, counters for several CPUs. Changes nothing by itself |
 | `0014` | `rx_spread`: received frames shared between CPUs, connection by connection |
 | `0015` | `losses`: what the driver and each port of both switches have lost. Eight more counters in `ethtool -S`. Reads only |
-| `0016` | A frame that the Wi-Fi sends before the driver is ready is freed |
+| `0016` | A frame that the Wi-Fi sends before the driver is ready is freed. **Always on** |
 | `0017` | `switches`: what waits in the two switches, and why ([the stop of 2026-12-23](../../../docs/NETWORK_STOP_2026-12-23.md)). Reads only |
 | `0018` | No pause frames on the cables, as with Tenda's firmware. **Always on** |
 | `0019` | A frame that has no port is dropped, not sent to a wrong one. **Always on** |

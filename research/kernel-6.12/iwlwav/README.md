@@ -2,7 +2,7 @@
 
 Why and what: [`docs/WIFI_PLAN_B.md`](../../../docs/WIFI_PLAN_B.md). Results: [`docs/history/WIFI_DRIVERS_VM_2026-12-18.md`](../../../docs/history/WIFI_DRIVERS_VM_2026-12-18.md).
 
-**Status 2026-12-21:** plan B is on hold; plan A (the port's `wave600_wifi` + `gen6b` patches) runs the i29's Wi-Fi. On the real chip plan B stops at `data_path_init` (message `0x0407`), [HWF §19](../../../docs/HW_FINDINGS_2026-12-20.md). What the simulated chip proves today (Research CI): both drivers build, load, start the radios, bring up 4 networks and a simulated client joins each with WPA2, with no `BAD` message and no kernel warning. It does **not** prove that the real firmware answers the same way (it runs no firmware), nor throughput, RF behaviour or the real chip's data path; plan A's real-chip results are in [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md). The CI also caught an intermittent `NULL pointer dereference` in `wave600_dma_poll()` here (D4 there), corrected by `0011`.
+**Status 2026-12-21:** plan B is on hold; plan A (the port's `wave600_wifi` + `gen6b` patches) runs the i29's Wi-Fi. On the real chip plan B stops at `data_path_init` (message `0x0407`), [HWF §19](../../../docs/HW_FINDINGS_2026-12-20.md). What the simulated chip proved while the Research CI built both (until 2026-12-21; since then it runs plan A only): both drivers build, load, start the radios, bring up 4 networks and a simulated client joins each with WPA2, with no `BAD` message and no kernel warning. It does **not** prove that the real firmware answers the same way (it runs no firmware), nor throughput, RF behaviour or the real chip's data path; plan A's real-chip results are in [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md). The CI also caught an intermittent `NULL pointer dereference` in `wave600_dma_poll()` here (D4 there), corrected by `0011`.
 
 | File | What |
 |---|---|
@@ -23,7 +23,7 @@ Done once, on 2026-12-20 (result above); kept as the procedure if plan B is take
 1. The RAM image of a Research CI run, and plan B's modules built from the same port with `sh iwlwav/build.sh` (the CI no longer builds them since 2026-12-21).
 2. MaxLinear's firmware, **on your computer, never in Git** (cloning it accepts MaxLinear's licence; the maintainer did on 2026-12-17):
    `git clone https://github.com/maxlinear/wave_fw_bin && git -C wave_fw_bin checkout 'wlan_7.2.300@r1044+a+233+a+37-78e07d'`
-3. `python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi-b.cpio --maxlinear wave_fw_bin --modules <artifact>/out/wifi-plan-b`
+3. `python3 tools/i29_wifi_fw.py initrd US_i29V1.0in_V1.0.0.8_ORIG.bin ~/i29-tftp/i29-wifi-b.cpio --maxlinear wave_fw_bin --modules <folder of build.sh>`
 4. Same commands as for `i29-wifi.cpio` in [`docs/UART_RAM_BOOT.md`](../../../docs/UART_RAM_BOOT.md), with `i29-wifi-b.cpio`.
 
 ## The virtual machine

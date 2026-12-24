@@ -1,7 +1,7 @@
 # Result of the full audit, December 2026
 
 > **State on 2026-12-24.** This is the audit of 2026-12-22, kept with its reasons. Its verdict (section 1), its merge order and its checks (section 4) are those of that day: every branch named here is merged since, and the
-> i29 runs image 13, which holds all of them. The tables of findings say what became of each one. What is left to do is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#29-from-the-audit-of-2026-12-22), and only there.
+> i29 runs image 14, which holds all of them. The tables of findings say what became of each one. What is left to do is in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#29-from-the-audit-of-2026-12-22), and only there.
 > Later audits: [2026-12-23](AUDIT_2026-12-23.md), [2026-12-24](AUDIT_2026-12-24.md).
 
 Asked by [`AUDIT_BRIEF_2026-12-22.md`](history/AUDIT_BRIEF_2026-12-22.md), written on 2026-12-22 for the maintainer and for the agents who go on from here.
@@ -62,7 +62,7 @@ When the first network is the refused one, the driver also tunes a radio that al
 It holds the Wi-Fi firmware of the AX50, which this chip refuses (since T127, none at all: same result). `antibrick/main/platform.sh:9` looks only at the board name, `/pro/` relies on it (`i29pro:7316`), and the guard confirms the start because SSH works.
 The i29 is then reachable by cable only. U6 names `/pro/`; `sysupgrade` over SSH has the same gap.
 - *Reproduce:* `sysupgrade -T` with a CI image, on the virtual machine of `tests/vm/i29_upgrade_paths.py`: accepted.
-- *Corrected* by T138 (2026-12-23), for the next image: [`upgrade612_it.sh`](../tests/integration/upgrade612_it.sh) fails with the old code.
+- *Corrected* by T138 (2026-12-23), in image 14: [`upgrade612_it.sh`](../tests/integration/upgrade612_it.sh) fails with the old code.
 - *Fix:* `tools/i29_wifi_fw.py` marks the images it completes; `platform_check_image()` refuses the others unless `-F` is given.
 
 **A6. The protection against heat is one shell program, and it can hang.** *(simulated)*
@@ -91,12 +91,12 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 - *Fix:* make K7 a test of the CI, then move. After the stability trials, before the release.
 
 **A11. The rescue system has an old SSH server.** *(read)* dropbear 2026.93 (`antibrick/rescue/build.sh:30`); 2026.95 corrects CVE-2026-146431 among others.
-- *Corrected* by T146 (2026-12-23), for the next image: 2026.95, from the same file as the main system's. The rescue system was not exposed to that CVE itself: it is about ECDSA keys, which it does not have. What it gains: an attempt with an old `ssh-rsa` signature no longer stops the connection's process by an assertion, stricter checks of keys and of the permissions of `authorized_keys`, and safer `scp`.
+- *Corrected* by T146 (2026-12-23), for new installations only (an upgrade does not replace the rescue system): 2026.95, from the same file as the main system's. The rescue system was not exposed to that CVE itself: it is about ECDSA keys, which it does not have. What it gains: an attempt with an old `ssh-rsa` signature no longer stops the connection's process by an assertion, stricter checks of keys and of the permissions of `authorized_keys`, and safer `scp`.
 - *Found on the way:* its BusyBox was 1.37.0 without any correction, while the main system has those of OpenWrt 25.12.7. Its DHCP client starts on its own, on whatever network the cable goes to. It now takes the corrections 001 to 017 (`udhcpc`, `tar`, `awk`) from the port.
 
 **A12. No password on a new or reset unit.** *(read)* Known for the first start ([`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md), "no password yet"). It is the same after each factory reset (`rc.button/reset:69`): whoever is on the network can then take the router, and nothing says so.
 - *Fix:* before an image for others (G7), an alert while there is no password, and a first page of `/pro/` that does not go on without one.
-- *Corrected* for `/pro/` by T141 (2026-12-23), for the next image. SSH stays open until a password is set.
+- *Corrected* for `/pro/` by T141 (2026-12-23), in image 14. SSH stays open until a password is set.
 
 **A13. Firmware of others in public artifacts.** *(read)* Two cases; both need a [decision](#8-decisions-for-the-maintainer).
 - Each image of the CI holds nine files of the AX50's Wi-Fi firmware, which come with the port, without a licence file. They stay 30 days in the artifacts (`research-kernel-xrx500.yml:518`). **Taken out by `port/apply.sh`** (`agent/T127-no-ax50-firmware`, 2026-12-23).
@@ -104,7 +104,7 @@ drops them, and no Linux counter shows it. With 20 clients, two group frames in 
 
 **A14. Changes that no build sees.** *(read)* `src/i29-mqttd/`, `tools/i29-health-guard.sh` and `tools/minify_pro.py` go into the image, but starting a build does not depend on them (`research-kernel-xrx500.yml:35` and `:40`).
 `wave600-mock.yml:18` does not list `datapath/`, whose patches `0011` and `0012` change the Wi-Fi path.
-- *Fix:* the path filters.
+- *Corrected* by T160 (2026-12-24): the path filters.
 
 **A15. One repository of a third party is enough to stop everything.** *(read)* The port is fetched from `mordesku/openwrt-tp-link-ax50` (`research-kernel-xrx500.yml:46`). If it disappears, no image can be built again.
 - *Fix:* a copy of commit `04bbf10` under the maintainer's account.
@@ -129,10 +129,11 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | State | Findings |
 |---|---|
 | Closed | A22 (`0026`), A32 (T126), A34 (T122), A50 (T118), A51 (T112), all on the i29 with image 13 where they concern it |
-| Closed by T159, for the next image | A31, A33, A36, A39, A40, A41, A42, A45: each with a test that fails without the correction |
+| Closed by T159, in image 14 | A31, A33, A36, A39, A40, A41, A42, A45 (new installations only): each with a test that fails without the correction |
 | Not a fault | A35: a Wi-Fi reload gives the radios their full power back, so they must be capped again. A29: 100 lines at most, about 5 KB of flash per command. Even at one command a minute, the flash would last far longer than the i29 |
-| Written by T147, off by default | A9, A23 |
-| Open | A8, A21, A24 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46, A47, A48 (guard, upgrade); A49 (CI, with B1); A52 and A53, never seen again and never done on the router |
+| Written by T147, off by default, for the next image | A9, A23 |
+| Closed by T160 (2026-12-24) | A14, A49 |
+| Open | A8, A21, A24 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46 (in part), A47, A48 (guard, upgrade); A52 and A53, never seen again and never done on the router |
 
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|

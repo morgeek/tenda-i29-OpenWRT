@@ -211,8 +211,8 @@ branché sur LAN1. Compte rendu complet (en anglais) :
 - **U-Boot doit démarrer.** Si l'i29 ne montre aucun signe de vie à l'allumage (pas de LED), ce guide ne peut rien.
 - **Câble sur LAN1 obligatoire.** Une installation qui n'utilise que la prise PoE n'est pas joignable sans ajouter ce
   second câble.
-- **Seulement le firmware Tenda ou une image de même format.** U-Boot écrit l'en-tête Tenda de 64 octets puis le reste à
-  partir de `0x100000`. Il ne vérifie rien lui-même : c'est l'outil qui contrôle le fichier.
+- **Seulement le firmware Tenda ou une image de même format.** U-Boot saute l'en-tête Tenda de 64 octets et écrit le
+  reste à partir de `0x100000`. Il ne vérifie rien lui-même : c'est l'outil qui contrôle le fichier.
 - **Taille maximale : `0xC00000` octets** après l'en-tête. Au-delà, U-Boot écrirait sur une zone qu'il n'a pas effacée.
 - **Pas de Wi-Fi, pas de Windows natif.** L'outil a besoin d'une carte Ethernet filaire et des trames brutes de macOS
   (`/dev/bpf`) ou de Linux (`AF_PACKET`).

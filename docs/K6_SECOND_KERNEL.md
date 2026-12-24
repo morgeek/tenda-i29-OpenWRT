@@ -27,7 +27,7 @@ is wired on a GRX350 is not known.
 ## How to start it
 
 Only from RAM, with the serial console, as in [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md) (block `emu:k6`, typed into the real
-U-Boot in an emulator by `tools/emu_uboot_ramboot.py --k6`):
+U-Boot in an emulator by `tools/emu_uboot_ramboot.py --k6`). Copy `i29-k6-ram.bin` to the TFTP folder under the name `i29-k6.bin`:
 
 ```uboot
 # tftpboot 0x84000000 i29-k6.bin

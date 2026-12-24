@@ -1,6 +1,6 @@
 # The link of lan0 falls for 10 to 14 seconds (D12): likely causes, and the reading that settles each one
 
-**Cause found on 2026-12-23: the switch, not the i29** ([hardware log §35](HW_FINDINGS_2026-12-20.md)). Another machine cabled to the same PoE switch loses its link in the same seconds as the i29, for the 14 drops noted since 2026-12-22, 05:00, and comes back after about 10 s too. Its log shows such drops since 2026-11-11 at least, before Linux 6.12 was on the i29.
+**Cause found on 2026-12-23: the switch, not the i29** ([hardware log §35](HW_FINDINGS_2026-12-20.md)). Another machine cabled to the same PoE switch loses its link in the same seconds as the i29, for the 14 drops compared, from 2026-12-22, 05:00 on (the one of 22 December at 19:03 is not in that list), and comes back after about 10 s too. Its log shows such drops since 2026-11-11 at least, before Linux 6.12 was on the i29.
 So it is cause 1 below, for the whole switch and not for one port or cable. What makes it drop its ports (power supply, heat, a restart) is not known yet: that is for the maintainer.
 **Nobody has to look for this defect in the drivers any more.** The rest of the page was written just before; its trials B, C and D are no longer needed. `phy_line` stays useful for another line.
 
@@ -23,7 +23,7 @@ Written on 2026-12-23 (T133), from the code of images `6cdeea5` and `5c81b79` an
 At the rate before, such a pause has about 1 chance in 100. So the drops do not come at a constant rate: something that changes with time starts them. What changed after 03:13 is not known.
 
 **The drop of lan1** (01:26, 4.2 s) has the length of a plain negotiation, and no drop of lan0 near it (00:43, 02:25). It looks like another event, for example the Mac's adapter that sleeps and wakes.
-The Mac's own log of that minute can tell: `pmset -g log | grep '01:2'` on the Mac (not tried).
+The Mac's own log of that minute can tell: `pmset -g log | grep '01:2'` on the Mac (done: nothing useful, §35).
 
 ## Causes, most likely first
 
@@ -64,7 +64,7 @@ The summary also says which side lost the signal first: ours, what arrives is ba
 
 ## Then outside the i29, one change at a time
 
-- **A. Did the switch drop its other ports too?** Nothing to unplug. On a Linux machine cabled to the same switch, compare with the times of the drops: `journalctl -k | grep -i 'link is'` (not tried). The same times: the switch itself.
+- **A. Did the switch drop its other ports too?** Nothing to unplug. On a Linux machine cabled to the same switch, compare with the times of the drops: `journalctl -k | grep -i 'link is'` (done: this is how the cause was found, §35). The same times: the switch itself.
 - **B. Another port of the switch.** Then the cable from the switch to the injector.
 - **C. Same switch, lan1 instead of lan0.** Unplug the data cable from the *input* of the injector and plug it into LAN1. The injector stays on LAN0 for the power only. Both sockets are in `br-lan`, nothing to set.
   **Never both sockets on the switch at the same time: that is a loop.** Still drops: the switch or its cable. None: the injector, its cable or the PHY of lan0.
