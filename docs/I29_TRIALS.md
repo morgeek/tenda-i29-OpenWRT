@@ -32,7 +32,7 @@ No address, network name or key in what is published.
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
 | Radio scan while the networks are on the air | Nothing | E10 |
 | New country with the networks on the air | Nothing | E66 |
-| Radar channels (52 to 144) | Our driver never asks the firmware to report radars (found with T167) | None: closed until that is corrected |
+| Radar channels (52 to 144) | Nothing. Up to T169 our driver never asked the firmware to report radars: **closed on every image without it** | E66, part 3 |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15) | E67 |
 | SSDP, printing, renewal of an address, a long stream of numbered UDP | ARP, mDNS and IPv6 discovery only | E20, E36, E5 |
 | Renewal of the group key, counts of associations | Never counted | E6 |
@@ -259,7 +259,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 |---|---|---|---|
 | **E44** | With the image that holds T147 (pull request 118): [reading 2 of the group frames](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client), with `dc_mcast_fair`, then during a download | `queue36` drops nothing; the download is not slower | A9 |
 | **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
-| **E66** | With the image that holds T148: a new country, a scan cut short, below. `J1` connected. 5 GHz is cut for about twenty seconds. **Channel 52 is no longer part of it** | At the new country nobody loses the network. The Wi-Fi firmware does not stop | W7, B8 |
+| **E66** | With the image that holds T148: a new country, a scan cut short and, **only if it holds T169 too**, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
 | **E67** | With the image that holds T165: what the beacons announce, then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E68** | With the image that holds T152: the shortcut between two cables, below. Nothing is cut | The speed rises, or the load of the CPUs falls by half. A device that goes from the cable to the Wi-Fi keeps its network | S14 |
 | **E69** | With the image that holds T166: a phone far from the i29 sends and receives, **before** the installation and after, below. Nothing is cut | It sends at least as fast as before | W15 |
@@ -278,7 +278,7 @@ sleep 3; iperf3 -c SERVER -t 30
 `out by lan0: Linux, in and out of the queue, socket` gives four numbers. They must be equal within a few hundred. If the line says `this image does not count`, or if the fourth is far from the third, the new count is wrong: keep
 `cat /sys/bus/platform/drivers/grx500-datapath/*/losses`, read twice.
 
-**E66.** One part after the other, and the next only if the one before has passed. It stays on the usual channel.
+**E66.** One part after the other, and the next only if the one before has passed. The new channel is not saved: a restart brings the usual one back.
 
 ```sh
 dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # note the number
@@ -286,11 +286,25 @@ iw reg set DE; sleep 5; iw reg set FR; sleep 5             # 1. a new country, t
 dmesg | grep 'TPC configured' | tail -n 4                  # two lines with DE, then two with FR
 iw dev phy1-ap0 scan trigger ap-force; sleep 1; wifi down radio1; sleep 3; wifi up radio1       # 2. a scan cut short
 sleep 10; iw dev phy1-ap0 info | grep channel              # channel 36, as before
-dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as before
+grep -q 'no radar channel' /lib/modules/*/wave600_wifi.ko && uci set wireless.radio1.channel=52 && wifi reload      # 3. with T169 only, a radar channel: 5 GHz is silent for a minute
+sleep 75; dmesg | grep 'reports radars'                    # Radio 1: the firmware reports radars. No line: no T169, the trial ends here
+logread | grep 'DFS-' | tail -n 3                          # DFS-CAC-START, then DFS-CAC-COMPLETED success=1
+iw dev phy1-ap0 info | grep channel                        # channel 52
 ```
 
-**Do not try channels 52 to 144, whatever the result:** our driver never asks the firmware to report radars (found with T167). The i29 would stay on the channel of a radar, and the law does not allow that. Their trial comes back once this is corrected. If the two parts pass, `/pro/` can open the country
-alone (W7).
+Stay there for a quarter of an hour, with a phone that joins and downloads as on channel 36. Then:
+
+```sh
+logread | grep -c DFS-RADAR-DETECTED                       # how many radars the firmware believes to have heard
+uci revert wireless.radio1.channel; wifi reload            # back to the usual channel
+dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as at the start
+```
+
+**No radar channel (52 to 144) without T169.** Up to it, our driver never asked the firmware to report radars: the i29 would stay on the channel of a radar, and the law does not allow that. If the firmware refuses the request, the channel does not start, and `dmesg` says `no radar reports`.
+At each radar `hostapd` leaves the channel and draws another one, which may ask for a minute of silence too: on the simulated system 5 GHz was away for 62 s. That is what it must do, but probably without a radar: a note in Intel's driver
+says that this chip hears some where there are none.
+
+If parts 1 and 2 pass, `/pro/` can open the country (W7). Part 3 opens the radar channels only on the maintainer's word: it shows that the firmware takes the request, **not that it hears a real radar**. Nobody can check that at home.
 
 **E67.** First on the i29. It cuts nothing. Image 14 can be read the same way: it says `0x7001128a11c4`, `Multi-TID Aggregation Support: 7` and `Multi-TID Aggregation TX: 3`.
 
@@ -422,6 +436,6 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 
 None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
 simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
-E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip. E67, and the last command of E69: on the
+E4: its page in a browser on a PC, its program on a model of the network with five faults. E4 and E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip; part 3 on the simulated chip with the whole image, once in peace and once with a radar made up after 40 s on channel 52. E67, and the last command of E69: on the
 simulated chip with the whole image, with the driver of image 14 and with the new one. E68: the commands of step 8 and `net_bench.sh` in QEMU, on the files of the real driver; the move from the cable to the Wi-Fi through the real bridge.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

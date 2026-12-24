@@ -1,0 +1,171 @@
+wifi: wave600: ask the firmware of the i29 to report radars
+
+On the channels 52 to 144 an access point has to look for radars, and to leave when one appears. The driver asks for that in SET_CHAN, and
+since 0034 it does what follows a report. No report could come: the firmware 6.1.1.72 looks for the radars and keeps them to itself, until
+the message ENABLE_RADAR_INDICATION. The driver never sent it. The vendor's sends it to each radio after each start of the firmware
+(core.c, _mtlk_core_set_radar_detect()).
+
+Send it before the first channel message that asks for radars. Once after each start of the firmware: neither a channel message nor a
+report takes it back. If the firmware refuses it, the channel is not used. Nothing is sent as long as no such channel is.
+
+The AX50 is left as it was: its firmware has not been read. Its driver needs the same question.
+
+Needs 0034. The report comes in the name of the master VAP, which 0019 and 0020 give to the right radio.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): mhi_umi.h, core.c; reading of the firmware of the i29.
+Proof: fake firmware (mock/) and simulated chip (iwlwav/vm), which now keep their radars until they are asked. Not on the i29, where nobody
+has used such a channel yet.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index f9be5db..054095d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -216,6 +216,7 @@ struct wave600_radio {
+ 	u8 fw_regd_code;
+ 	u16 fw_power[WAVE600_POWER_LIMITS];
+ 	s8 fw_region;		/* the last one told to the radio, -1: none since the firmware started */
++	bool radar_reports;	/* asked for since the firmware started */
+ 	int tx_power_dbm;
+ 	u64 mgmt_tx_cookie;
+ 
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+index 0e795e4..800d216 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_gen6b_ids.h
+@@ -51,6 +51,7 @@ static const u8 wave600_gen6b_idx[256] = {
+ 	[0x59] = 0x40, /* MC_MAN_SET_AFE_CAL_DATA / UM_MAN_SET_AFE_CAL_DATA */
+ 	[0x5b] = 0x42, /* MC_MAN_SET_RSSI_CAL_PARAMS / UM_MAN_SET_RSSI_CAL_PARAMS */
+ 	[0x5c] = 0x43, /* MC_MAN_ENABLE_RADIO / UM_MAN_ENABLE_RADIO */
++	[0x5d] = 0x44, /* MC_MAN_ENABLE_RADAR_INDICATION / UM_MAN_ENABLE_RADAR_INDICATION */
+ 	[0x5f] = 0x46, /* MC_MAN_SET_POWER_LIMIT / UM_MAN_SET_POWER_LIMIT */
+ 	[0x60] = 0xff, /* MC_MAN_GET_STATISTICS_DATA / UM_MAN_GET_STATISTICS_DATA */
+ 	[0x65] = 0x4c, /* MC_MAN_TS_VAP_CONFIGURE / UM_MAN_TS_VAP_CONFIGURE */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+index 1167bed..e175d0e 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.h
+@@ -112,6 +112,8 @@ struct wave600_umi_logger_set_severity {
+ #define WAVE600_MC_MAN_SET_POWER_LIMIT_CFM   WAVE600_UMI_MSG_MAN_CFM(0x5F) /* 0x145F */
+ #define WAVE600_UM_MAN_ENABLE_RADIO_REQ    WAVE600_UMI_MSG_MAN_REQ(0x5C) /* 0x045C */
+ #define WAVE600_MC_MAN_ENABLE_RADIO_CFM    WAVE600_UMI_MSG_MAN_CFM(0x5C) /* 0x145C */
++#define WAVE600_UM_MAN_ENABLE_RADAR_INDICATION_REQ WAVE600_UMI_MSG_MAN_REQ(0x5D) /* 0x045D */
++#define WAVE600_MC_MAN_ENABLE_RADAR_INDICATION_CFM WAVE600_UMI_MSG_MAN_CFM(0x5D) /* 0x145D */
+ #define WAVE600_UM_MAN_SET_BEACON_INTERVAL_REQ WAVE600_UMI_MSG_MAN_REQ(0x76) /* 0x0476 */
+ #define WAVE600_MC_MAN_SET_BEACON_INTERVAL_CFM WAVE600_UMI_MSG_MAN_CFM(0x76) /* 0x1476 */
+ #define WAVE600_UM_MAN_REMOVE_VAP_REQ       WAVE600_UMI_MSG_MAN_REQ(0x20) /* 0x0420 */
+@@ -678,6 +680,13 @@ struct wave600_umi_reg_domain_config {
+ 	u8 reserved[2];
+ } __packed;
+ 
++/* Vendor mhi_umi.h: UMI_ENABLE_RADAR_INDICATION */
++struct wave600_umi_radar_indication {
++	u8 enable;
++	u8 status;
++	u8 reserved[2];
++} __packed;
++
+ /*
+  * Beacon Template Configuration (UM_BSS_SET_BEACON_REQ)
+  */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 33368d0..761182f 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -222,6 +222,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 			wave600_cfg80211_radar_report(r);
+ 		r->chan_open = false;	/* gone with the firmware: nothing to close */
+ 		r->fw_region = -1;
++		r->radar_reports = false;
+ 		if (locked[i])
+ 			wave600_cfg80211_abort_scan(r);
+ 		r->radio_enabled = false;
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index c668c7e..b38bbd2 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -550,6 +550,35 @@ static int wave600_send_reg_domain_config(struct wave600_radio *radio, u8 region
+ 	return 0;
+ }
+ 
++/*
++ * The gen6b firmware looks for radars on the channel of a SET_CHAN that asks for it, but tells
++ * nobody when it finds one, until this message. The vendor driver sends it to each radio at each
++ * start (core.c, _mtlk_core_set_radar_detect()).
++ */
++static int wave600_send_radar_reports(struct wave600_radio *radio)
++{
++	struct wave600_dev *wdev = radio->wdev;
++	struct wave600_umi_radar_indication p = { .enable = 1 }, cfm = { };
++	int ret;
++
++	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_ENABLE_RADAR_INDICATION_REQ,
++				    WAVE600_MC_MAN_ENABLE_RADAR_INDICATION_CFM,
++				    &p, sizeof(p), &cfm, sizeof(cfm), 5000,
++				    WAVE600_RADIO_VAP);
++	if (!ret && cfm.status != W600_UMI_OK)
++		ret = -EIO;
++	if (ret) {
++		dev_err(wdev->dev, "Radio %u: no radar reports, no radar channel: %d\n",
++			radio->radio_idx, ret);
++		return ret;
++	}
++
++	radio->radar_reports = true;
++	dev_info(wdev->dev, "Radio %u: the firmware reports radars\n", radio->radio_idx);
++	return 0;
++}
++
+ /* Kept for the next channel message of each radio, see wave600_tune() */
+ void wave600_set_country(struct wave600_dev *wdev, const char *alpha2)
+ {
+@@ -796,6 +825,14 @@ bool wave600_radar_channel(struct wave600_radio *radio, const struct wave600_tun
+ 	return false;
+ }
+ 
++/* On the channel of a CAC or of the networks, not on those that a scan goes through */
++static bool wave600_radar_watch(struct wave600_radio *radio, const struct wave600_tuning *to,
++				u8 switch_type)
++{
++	return wave600_radar_channel(radio, to) &&
++	       !(switch_type == W600_SWITCH_TYPE_SCAN && radio->scan_req);
++}
++
+ /* Only for wave600_tune() */
+ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 				 u8 regd_code, u8 switch_type, u16 chan_switch_time)
+@@ -825,12 +862,8 @@ static int wave600_send_set_chan(struct wave600_radio *radio, const struct wave6
+ 	 */
+ 	p.is_continuous_interferer_detection_needed = interferer_detect ? 1 : 0;
+ 
+-	/*
+-	 * Radars are looked for on the channel of a CAC or of the networks, not on those that a scan goes
+-	 * through. channel_notification_mode stays at 0 (CHANNEL_NOTIFICATION_NORMAL): the whole width.
+-	 */
+-	p.is_radar_detection_needed = wave600_radar_channel(radio, to) &&
+-				      !(switch_type == W600_SWITCH_TYPE_SCAN && radio->scan_req);
++	/* channel_notification_mode stays at 0 (CHANNEL_NOTIFICATION_NORMAL): the whole width */
++	p.is_radar_detection_needed = wave600_radar_watch(radio, to, switch_type);
+ 
+ 	ret = wave600_ipc_cmd_radio(wdev, radio->radio_idx,
+ 				    WAVE600_UM_SET_CHAN_REQ,
+@@ -1427,6 +1460,7 @@ static int wave600_send_tpc_config(struct wave600_radio *radio, u8 regd_code, co
+  * the message that follows, then the message. One at a time, hence the mutex: a second one before
+  * the answer to the first is APP_FATAL 825/0/10 of the gen6b firmware.
+  * The region goes with it, when the radio does not have it yet: no other moment to get it wrong.
++ * So does the request to report radars, before the first channel that may have some.
+  */
+ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 		 u8 switch_type, u16 switch_time)
+@@ -1444,6 +1478,11 @@ int wave600_tune(struct wave600_radio *radio, const struct wave600_tuning *to,
+ 		if (ret)
+ 			return ret;
+ 	}
++	if (wdev->gen6b && !radio->radar_reports && wave600_radar_watch(radio, to, switch_type)) {
++		ret = wave600_send_radar_reports(radio);
++		if (ret)
++			return ret;
++	}
+ 
+ 	wave600_power_limits(radio, to, regd_code, power);
+ 	/* SET_TPC_CONFIG on a beaconing AX50 is said to crash its LM core */

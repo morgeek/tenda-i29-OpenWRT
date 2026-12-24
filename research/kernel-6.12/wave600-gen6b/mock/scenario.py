@@ -1237,11 +1237,18 @@ def wait_on(where):
 
 
 heard("(?!)", 0.2)
+if GEN6B == "1":
+    knob("refuse_reports", 1)
+    rc, out = wait_on(RADAR_1)
+    lines = asked()
+    check(rc != 0 and not channels(lines) and not any(count(old, "^RADAR_REPORTS") for _, old in history[:-1]) and violations() == begun,
+          "no radar channel if the firmware does not promise to report the radars, which nothing needs until there", (rc, out, lines))
 begin = time.time()
 rc, out = wait_on(RADAR_1)
 text = heard("CAC (finished|was aborted)")
 took = time.time() - begin
 lines = asked()
+check(count(lines, "^RADAR_REPORTS 1 1$") == int(GEN6B), "the firmware is asked to report them", lines)
 check(rc == 0 and "CAC finished" in text and 3 <= took < 10 and channels(lines) == [(1, 52)] and count(lines, "^SET_CHAN 1 .* radar=1 ") == 1 and violations() == begun,
       f"a radar channel: the radio listens for the whole time ({took:.1f} s)", (rc, out, text, lines))
 rc, out = sh(ap("wlan1", FIVE, RADAR_1))
@@ -1289,6 +1296,9 @@ time.sleep(0.5)
 lines, text = after_restart(asked()), heard("radar", 0.5)
 check(rc == 0 and channels(lines) == [(0, 116)] and count(lines, "^SET_CHAN 1 .* radar=1 ") == 1 and "radar" not in text and on_air("wlan1") and violations() == begun,
       "Europe, a crash with a network on a radar channel: it comes back there", (rc, out, text, lines))
+cmd("radar 1")
+text = heard("radar detected", 5)
+check("5580 MHz: radar detected" in text and count(lines, "^RADAR_REPORTS 1 1$") == int(GEN6B), "and hostapd still hears of a radar", (text, lines, asked()))
 sh(STOP)
 
 if GEN6B == "1":

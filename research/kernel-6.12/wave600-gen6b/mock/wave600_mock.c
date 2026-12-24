@@ -31,6 +31,7 @@
  *   refuse_chan, lose_chan  the n-th SET_CHAN from now on is refused, or kept without an answer (1: the next one)
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
+ *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
  *   fw_stats, fw_drops   what the sysfs files of these names give on the i29 (gen6b only)
  */
 #include <linux/debugfs.h>
@@ -80,7 +81,7 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports;
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
 static bool rings_old;		/* from a reset until the driver gives its rings again: the firmware does not know them */
@@ -97,6 +98,7 @@ static struct {
 	/* The channel process, see fw_channel() */
 	bool open;		/* the last message was a scan: no VAP may come or go */
 	bool radar;		/* listens for radars, and has reported none since the last message */
+	bool reports;		/* has been asked to tell the driver of them. The firmware starts without */
 	u8 primary, on_air;	/* primary channel: of the radio, of the beacons */
 	unsigned long since;	/* the last message */
 	u8 region;		/* the firmware starts with the radar patterns of region 0, FCC */
@@ -298,11 +300,16 @@ static bool fw_points_ok(int r, u8 low, u8 width, u8 primary)
 	return true;
 }
 
-/* A radar. After a SET_CHAN that asks for it, the firmware says so once ("until next SET_CHANNEL message", vendor core.c) */
+/*
+ * A radar. After a SET_CHAN that asks for it, the firmware says so once ("until next SET_CHANNEL message", vendor core.c).
+ * That of the i29 only if ENABLE_RADAR_INDICATION has come since its start (read on 2026-12-24).
+ */
 static void fw_radar(int r)
 {
-	ml("RADAR %d %s\n", r, fw[r].radar ? "reported" : "not heard");
-	if (fw[r].radar) {
+	bool told = fw[r].radar && (fw[r].reports || !gen6b);
+
+	ml("RADAR %d %s\n", r, told ? "reported" : fw[r].radar ? "heard, and not reported" : "not heard");
+	if (told) {
 		local_bh_disable();	/* the driver hears of it in its tasklet */
 		wave600_cfg80211_radar(&mdev->radios[r]);
 		local_bh_enable();
@@ -342,6 +349,8 @@ static void fw_channel(int r, const u8 *p, u8 *cfm)
 		radar_chan |= low + 4 * i >= 52 && low + 4 * i <= 144;
 	if (p[11] ? !radar_chan : radar_chan && type != W600_SWITCH_TYPE_SCAN)
 		violation("radio %d, channel %u: listens for radars %u, radar channel %u", r, primary, p[11], radar_chan);
+	if (gen6b && p[11] && !fw[r].reports)
+		violation("radio %d, channel %u: listens for radars, and has not been asked to report them", r, primary);
 	if ((gen6b || type != W600_SWITCH_TYPE_CSA) && (!fw[r].limits || !fw_points_ok(r, low, width, primary)))
 		violation("SET_CHAN %u on radio %d without the power limits (%d) and the calibration (%u) of this channel", primary, r,
 			  fw[r].limits, fw[r].points[r][0]);
@@ -591,6 +600,15 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			break;
 		ml("REGION %d %u\n", r, p[0]);
 		fw[r].region = p[0];
+		break;
+	case WAVE600_UM_MAN_ENABLE_RADAR_INDICATION_REQ:
+		if (refuse_reports && cfm && cfm_len > 1) {
+			refuse_reports--;
+			cfm[1] = 1;
+			break;
+		}
+		ml("RADAR_REPORTS %d %u\n", r, p[0]);
+		fw[r].reports = p[0] == 1;
 		break;
 	case WAVE600_UM_SET_CHAN_REQ:
 		fw_channel(r, p, cfm);
@@ -1567,6 +1585,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("lose_chan", 0600, mdir, &lose_chan);
 	debugfs_create_u32("lose_power", 0600, mdir, &lose_power);
 	debugfs_create_u32("late_radar", 0600, mdir, &late_radar);
+	debugfs_create_u32("refuse_reports", 0600, mdir, &refuse_reports);
 	if (gen6b) {
 		debugfs_create_file("fw_stats", 0400, mdir, wave600_gen6b_stats_show, &fw_stats_fops);
 		debugfs_create_file("fw_drops", 0400, mdir, wave600_gen6b_drops_show, &fw_stats_fops);
