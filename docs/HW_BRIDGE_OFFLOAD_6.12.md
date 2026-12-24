@@ -194,7 +194,7 @@ It must say `state=on` with `written` at least 1. If it says `waiting`, the seco
 
 1. `ping` from PC0 to PC1 for five minutes, with an `iperf3` of four minutes beside it. Nothing may be lost. Expected: `cpu0` nearly free, except for 5 s in each 80 s.
 2. A Wi-Fi client sends to PC1 for five minutes. It must stay connected, and its `inactive time` (`iw dev phy1-ap0 station dump`) must stay low.
-3. While frames flow, move PC1 from `lan1` to `lan0`, then to the Wi-Fi. It must answer again within a few seconds.
+3. While frames flow, move PC1 from `lan1` to the switch of PC0 (the `lan0` side), then to the Wi-Fi. Never unplug the i29's own `lan0` cable: it also feeds it. It must answer again within a few seconds.
 4. Turn a guest network on. The file must say `waiting`, and a guest must not reach PC1.
 5. Go back:
 

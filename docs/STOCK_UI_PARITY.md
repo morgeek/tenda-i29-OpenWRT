@@ -117,7 +117,7 @@ After installing Telnet/SSH and the Pro stack, LuCI displays:
 `Powered by LuCI openwrt-19.07 branch (git-22.115.68448-712bc8e) / UGW 19.07.1 r10911-c155900f66 v19.07.1_intel`
 
 - **Stock Tenda i29 V1.0 base (`/rom`):** Intel **UGW `19.07.1`** (`r10911-c155900f66`, `v19.07.1_intel`, target `intel_mips/xrx500`, arch `mips_24kc_nomips16`, `ID_LIKE="lede openwrt"`), a vendor fork of OpenWrt `19.07.1` running Linux `4.9.206` with Tenda's GoAhead web UI and cloud daemons on top. **Tenda ships no LuCI** (`/rom/www/cgi-bin` and `/rom/usr/lib/lua/luci` do not exist).
-- **LuCI (`openwrt-19.07` branch, `git-22.115.68448-712bc8e`):** installed into `/overlay` by this toolkit (`packages/luci/luci-base_git-22.115.68448-712bc8e-1_mips_mips32.ipk`).
+- **LuCI (`openwrt-19.07` branch, `git-22.115.68448-712bc8e`):** installed into `/overlay` by this toolkit (`packages/luci/luci-base_git-22.115.68448-712bc8e-1_mips_mips32.ipk`, branch `legacy`).
 
 ## Exit criterion for removing legacy UIs (maintainer decision, 2026-12-19)
 

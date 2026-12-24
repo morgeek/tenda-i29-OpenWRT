@@ -24,7 +24,7 @@ start kernels. It contains no driver; it only reads the reset button and sets th
 |---|---:|---|---|
 | `0x000000` | 1 MiB | U-Boot, environment, calibration | never |
 | `0x100000` | 64 KiB | `guard` | once, at the first install |
-| `0x110000` | 3,008 KiB | `rescue` (today's image: 2,111 KiB) | once, at the first install |
+| `0x110000` | 3,008 KiB | `rescue` (today's image: 1,946 KiB) | once, at the first install |
 | `0x400000` | 64 KiB | `bootstate`: one 16-byte record per boot event | at each boot |
 | `0x410000` | 12,096 KiB | `firmware`: kernel, rootfs and `/overlay`, one after the other | at each upgrade |
 | `0xFE0000` | 2 × 64 KiB | `cfgbackup`: a copy of the settings, outside `/overlay` ([below](#settings-backup-cfgbackup)) | when the settings change |
@@ -37,7 +37,7 @@ start kernels. It contains no driver; it only reads the reset button and sets th
 | `/overlay` (estimate: kernel 1.9 MB, rootfs 4.6 MB, Wi-Fi firmware 0.5 MB, Pro stack 1.1 MB) | Size |
 |---|---:|
 | Factory firmware today | 3 MiB |
-| **This layout** | **about 4.1 MiB** |
+| **This layout** | **about 4.1 MiB** (on the i29, 2026-12-20: 5.5 MiB free, with the Pro stack in the image) |
 | Same, without a rescue system in flash (the guard could still load one over TFTP) | about 7 MiB |
 
 ## Settings backup (`cfgbackup`)
@@ -55,7 +55,8 @@ one is written leaves the other.
   (`i29-cfgbackup forget`), and no new copy before the restart; if that fails, the reset goes on and says that the copy is still there.
   Then `/overlay`: OpenWrt's `firstboot` only deletes the files, and the old passwords and keys stay in the flash until JFFS2 needs the
   place (seen on the virtual i29). `i29-factory-reset` also writes the mark of a new installation, so the next start erases the whole
-  partition. **Before giving the router to somebody: this reset, and one start after it.** A power cut before or after the mark changes
+  partition. **Before giving the router to somebody: this reset, and one start after it.** **Not on images 13 and 14:** their Wi-Fi files are in `/overlay`
+  only, the reset erases them, and there is no Wi-Fi until they are put back by cable (C1). A power cut before or after the mark changes
   nothing. In the instant it is written, the next start still begins from nothing, but the old data can stay in the flash: reset again.
 - **One writer at a time** (`flock`): the service, `/pro/`, Home Assistant and a reset may come together. A reset waits 20 s at most.
 - **Rescue login:** when `/overlay` cannot be read, the rescue system takes the root password and SSH keys from the copy.
@@ -132,8 +133,8 @@ driver under the guard, and the button.
 ## Limits
 
 - **The first installation has one dangerous second**, the guard's block. It also replaces the factory system, so a mistake in the new one leaves only the rescue system. The conditions of [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) apply to each new board.
-- **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **On the chip, seen when user space stops feeding it** (reset after 35 s: 30 s of patience, then the hardware, 2026-12-20); a kernel frozen by itself was only tested against a model of the registers. A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s, and since T155 the SoC watchdog is not fed any more once a panic has begun: a panic that hangs is reset too.
-- **One processor of the four that is stuck** does not stop the others, so the watchdog is still fed. Since T155 the kernel looks for it: 10 s without interrupts, or 20 s in the kernel without letting another task run, is a panic, hence a restart. Linux on MIPS then waited for the stuck processor for ever: [`soc/989`](../research/kernel-6.12/soc/989-mips-smp-stop-never-waits.patch) repairs that. Virtual machine with four processors ([`soc/test_protection_vm.py`](../research/kernel-6.12/soc/test_protection_vm.py)), not on the i29.
+- **A kernel that hangs without a panic** is restarted by the SoC watchdog after about 10 s ([`soc/grx500_wdt.c`](../research/kernel-6.12/soc/grx500_wdt.c), on in this layout only, from the moment its driver starts), and the guard counts the attempt. **On the chip, seen when user space stops feeding it** (reset after 35 s: 30 s of patience, then the hardware, 2026-12-20); a kernel frozen by itself was only tested against a model of the registers. A hang before that driver still needs a hand: hold the reset button at power-on, or cut the power until the third attempt. A panic restarts by itself after 3 s. From the next image on (T155), the SoC watchdog is not fed any more once a panic has begun: a panic that hangs is reset too.
+- **One processor of the four that is stuck** does not stop the others, so the watchdog is still fed. Since image 14 (T155), the kernel looks for it: 10 s without interrupts, or 20 s in the kernel without letting another task run, is a panic, hence a restart. Linux on MIPS then waited for the stuck processor for ever: [`soc/989`](../research/kernel-6.12/soc/989-mips-smp-stop-never-waits.patch) repairs that. Virtual machine with four processors ([`soc/test_protection_vm.py`](../research/kernel-6.12/soc/test_protection_vm.py)), not on the i29.
 - The guard only knows this U-Boot (`2016.07-INTEL-v-3.1.177`, `mtd1` `b73429de…`). It checks it at run time; the installer must check the hash before writing.
 - **Button:** hold it from power-on until the LED turns **blue** (`red_led`), about 12 s (U-Boot waits 10 s before it starts the guard). Not tried on the i29 yet. **Only once the guard is installed:** on the factory system, 8 s is the factory reset.
 - **Going back to the Tenda firmware:** [procedure](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten). It also removes the guard. Neither U-Boot nor the Tenda
@@ -147,8 +148,8 @@ power-on, it is not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_R
 
 1. ~~`i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's board files.~~ Done: package `i29-bootstate`, [`port/apply.sh`](../research/kernel-6.12/port/apply.sh).
 2. ~~A main image for this layout.~~ Done: the research CI builds `tenda_i29-guard` with the same kernel as `tenda_i29`, and
-   [`test_main_image.py`](../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. The CI image carries the AX50's Wi-Fi
-   firmware. Give it the i29's own files (vendor files, never published) on the PC, from the owner's factory image, before `make_image.py`:
+   [`test_main_image.py`](../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. The CI image carries no Wi-Fi
+   firmware (T127). Give it the i29's own files (vendor files, never published) on the PC, from the owner's factory image, before `make_image.py`:
    `python3 tools/i29_wifi_fw.py image FACTORY.bin …guard-squashfs-sysupgrade.bin main-i29.bin`.
 3. ~~First start on the board from RAM, with the UART, before any of this is written.~~ Done on 2026-12-20. The rescue system too: the CI builds `rescue-ram.bin` for it, the same kernel and programs with
    every partition read-only ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 6).
@@ -166,7 +167,8 @@ Same kernel and packages as `tenda_i29`, plus `i29-bootstate`, minus PPPoE (belo
 - **MAC:** `ethaddr` of U-Boot, which the guard passes on the command line.
 - **Wi-Fi calibration:** read at boot from the `calibration` partition, as on the AX50 (same container). Read only.
 - **sysupgrade:** writes `firmware` (0x410000 to 0xFE0000) on `tenda,i29-guard` only, and refuses on any other board.
-  It also refuses an image that would leave the i29 without Wi-Fi (T138). Accepted: an image completed by `tools/i29_wifi_fw.py image`,
+  **Image 13 looks no further, and a plain `sysupgrade` from it loses the nine Wi-Fi files.** Since image 14, on the i29 today,
+  it also refuses an image that would leave the i29 without Wi-Fi (T138). Accepted: an image completed by `tools/i29_wifi_fw.py image`,
   which marks it; or any image when the i29 has the nine files of `/lib/firmware` and keeps its settings: the upgrade then keeps these
   files too (T140, 1.5 MB in `/overlay`), unless the image has its own. Backups never hold them. With `-f`, the archive must have them.
   An image completed before 2026-12-23 has no mark. Without Wi-Fi on purpose:

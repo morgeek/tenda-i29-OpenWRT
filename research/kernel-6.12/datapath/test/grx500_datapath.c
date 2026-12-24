@@ -112,6 +112,7 @@ static u32 pf_count, pf_outside;
 static u32 qtht[QUEUES][5], qoct[QUEUES][3], qdct[QUEUES][4], epdt[72][4];
 static u32 q_buf[QUEUES][2048], q_len[QUEUES];
 static u32 green_at_risk;	/* green frames sent where the queue drops some at random */
+static u32 port15[2];		/* sent by lan0: without the mark "redirect", with it */
 static bool model;
 static bool sending;		/* short_path.h: frames leave at once, after a look at what they hold */
 static void send_now(void);
@@ -220,10 +221,13 @@ static void queue_frame(u32 ep, u32 frame, u32 colour)
 {
 	u32 q = ep == 8 ? 36 : ep == 15 ? 28 : 15 + ep;
 
+	/* The mark of the tag driver, for the counters of the switch. The address of a buffer leaves room for it */
+	if (ep == 15)
+		frame |= !!(((u8 *)phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7)))[4] & 0x40);
 	green_at_risk += colour && q_len[q] >= (qtht[q][1] & 0xfff) * 8;
 	if (q_len[q] >= (qtht[q][colour ? 2 : 4] & 0xfff) * 8) {
 		qdct[q][colour]++;
-		sim_free(frame);
+		sim_free(frame & ~2047u);
 		return;
 	}
 	q_buf[q][q_len[q]++] = frame;
@@ -234,7 +238,11 @@ static void queue_frame(u32 ep, u32 frame, u32 colour)
 static void queue_drain(u32 q)
 {
 	while (q_len[q]) {
-		sim_free(q_buf[q][--q_len[q]]);
+		u32 frame = q_buf[q][--q_len[q]];
+
+		if (q == 28)
+			port15[frame & 1]++;
+		sim_free(frame & ~2047u);
 		bump(GRX500_QDQCNT, q * 4);
 	}
 	queue_count(q);
@@ -311,19 +319,24 @@ int grx500_gswip_prepare_pce(struct mii_bus *b, bool r) { return 0; }
 int grx500_gswip_enable_port(struct mii_bus *b, bool r, u8 p) { return 0; }
 int grx500_gswip_disable_port(struct mii_bus *b, bool r, u8 p) { return 0; }
 const char grx500_gswip_rmon_names[GRX500_GSWIP_RMON_STATS][ETH_GSTRING_LEN] = {
-	[4] = "gswip_tx_drop", [5] = "gswip_rx_tail_drop", [17] = "gswip_rx_pause",
+	[2] = "gswip_tx_unicast", [4] = "gswip_tx_drop", [5] = "gswip_rx_tail_drop", [17] = "gswip_rx_pause",
+	[18] = "gswip_tx_redirect", [19] = "gswip_tx_redirect_drop",
 };
 static struct mii_bus *sim_switch;	/* its counters can be read */
 int grx500_gswip_get_rmon_stats(struct mii_bus *b, bool r, u8 p, u64 s[GRX500_GSWIP_RMON_STATS])
 {
-	static const u64 cable[GRX500_GSWIP_RMON_STATS] = { 1, 20, 300, 4000, 0, 7, [10] = 50000, 600000, [17] = 9 };
-	static const u64 inner[GRX500_GSWIP_RMON_STATS] = { [2] = 5, [4] = U32_MAX };
+	static const u64 cable[GRX500_GSWIP_RMON_STATS] = { [1] = 20, [3] = 4000, [5] = 7, [11] = 600000, [17] = 9 };
+	static const u64 inner[GRX500_GSWIP_RMON_STATS] = { [0] = 1, [2] = 3, [4] = U32_MAX, [10] = 1 };
 
 	if (!b || b != sim_switch)
 		return -ENODEV;
 	memset(s, 0, sizeof(cable));
 	if (p == (r ? 15 : 2))
 		memcpy(s, r ? cable : inner, sizeof(cable));
+	if (r && p == 15) {
+		s[2] = port15[0];	/* the counters of the port pass over the mark: test_gswip.py */
+		s[18] = port15[1];
+	}
 	return 0;
 }
 int grx500_gswip_show_state(struct mii_bus *b, bool r, char *buf, int len)	/* the real one: test_gswip.py */
@@ -753,6 +766,22 @@ static int send_copies(struct sk_buff *skb, u32 most, u32 *n)
 	return r;
 }
 
+/* As the tag driver hands them over: with the mark "redirect" */
+static void send_lan0(u32 n)
+{
+	local_bh_disable();
+	while (n--) {
+		struct sk_buff *skb = alloc_skb(200, GFP_ATOMIC);
+
+		if (!skb)
+			break;
+		put_unaligned_be64(0x8040008000, skb_put_zero(skb, 100));
+		dev_sw_netstats_tx_add(lan0, 1, 92);
+		grx500_xmit(skb, wired);
+	}
+	local_bh_enable();
+}
+
 /* The copies of a group frame: one for each client, all at once */
 static void test_group(char *page)
 {
@@ -832,6 +861,8 @@ static bool nobody(struct net_device *d, const u8 *src, u16 subif, u32 len)
 /* Each frame lost is counted, once and in the right place */
 static void test_losses(u8 *f, char *page)
 {
+	static const char lost[] = "driver rx_bad_descriptor=1 rx_no_memory=2 rx_unknown_sender=3 tx_no_buffer=1\n"
+				   "gswipl_p2 in=0 out=5 tx_drop=4294967295\n";
 	struct grx500_dcdp_port *port = &dp->dcdp_ports[0];
 	u32 sent = tx_count, free = n_free, i, bad = 0;
 
@@ -852,9 +883,25 @@ static void test_losses(u8 *f, char *page)
 	CHECK(losses(page, "driver rx_bad_descriptor=1 rx_no_memory=2 rx_unknown_sender=3 tx_no_buffer=1\n"));
 
 	dp->gswip[0] = dp->gswip[1] = sim_switch = (struct mii_bus *)dp;
-	CHECK(losses(page, "driver rx_bad_descriptor=1 rx_no_memory=2 rx_unknown_sender=3 tx_no_buffer=1\n"
-			   "gswipl_p2 in=0 out=5 tx_drop=4294967295\n"
-			   "gswipr_p15 in=604020 out=50301 rx_tail_drop=7 rx_pause=9\n"));
+	/* 12 frames of the CPU enter the queue of lan0, then leave. The switch counts those it sends by itself apart */
+	model = true;
+	send_lan0(12);
+	snprintf(page + 2048, 512, "%sgswipr_p15 in=604020 out=0 rx_tail_drop=7 rx_pause=9\n", lost);
+	CHECK(losses(page, page + 2048));
+	queue_drain(28);
+	snprintf(page + 2048, 512, "%sgswipr_p15 in=604020 out=12 rx_tail_drop=7 rx_pause=9\n", lost);
+	CHECK(losses(page, page + 2048));
+	port15[0] = 3000000000u;
+	snprintf(page + 2048, 512, "%sgswipr_p15 in=604020 out=3000000012 rx_tail_drop=7 rx_pause=9\n", lost);
+	CHECK(losses(page, page + 2048));
+	/* With the detour, those come back with the mark, and are counted when they leave */
+	dp->has_gswr_wan_eqm = true;
+	snprintf(page + 2048, 512, "%sgswipr_p15 in=604020 out=12 tx_unicast=3000000000 rx_tail_drop=7 rx_pause=9\n", lost);
+	CHECK(losses(page, page + 2048));
+	dp->has_gswr_wan_eqm = false;
+	port15[0] = port15[1] = 0;
+	model = false;
+	sent += 12;
 	CHECK(dev_attr_switches.show(dp->dev, &dev_attr_switches, page) == 11 && !strcmp(page, "left\nright\n"));
 	dp->gswip[0] = dp->gswip[1] = NULL;
 	CHECK(!dev_attr_switches.show(dp->dev, &dev_attr_switches, page));
@@ -951,16 +998,9 @@ static int traffic_fn(void *arg)
 		send_wifi(48);		/* a burst larger than the default limit of a queue */
 		queue_drain(36);
 		local_bh_disable();
-		if (stuck) {
-			struct sk_buff *skb = alloc_skb(200, GFP_ATOMIC);
-
-			if (skb) {
-				put_unaligned_be64(0x8040008000, skb_put_zero(skb, 100));	/* for lan0 */
-				grx500_xmit(skb, wired);
-			}
-		} else {
+		send_lan0(2);
+		if (!stuck)
 			queue_drain(28);
-		}
 		local_bh_enable();
 		msleep(100);		/* this machine is slow: leave it time for the rest */
 	}
@@ -1083,6 +1123,7 @@ static int sim_probe(struct platform_device *pdev)
 	for (i = 0; i < QUEUES; i++)
 		qdct[i][0] = 0;
 	model = true;
+	dp->gswip[0] = dp->gswip[1] = sim_switch = (struct mii_bus *)dp;
 	traffic = kthread_run(traffic_fn, NULL, "traffic");
 	pr_info("TEST RESULT: %s\n", failed ? "FAIL" : "PASS");
 	return 0;

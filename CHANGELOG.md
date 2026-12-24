@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: Linux 6.12 on the i29 (test version, on `main` since 2026-12-22)
+## Unreleased: Linux 6.12 on the i29 (test version, on `main` since 2026-12-23)
 
 Direction (maintainer, 2026-12-21): all development and validation tasks for Linux 4.9 are stopped; its files are kept on the branch `legacy` for existing Tenda 4.9 installations. New work targets Linux 6.12 ([roadmap](docs/ROADMAP-LINUX-6.12-STABILITY.md), results in [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md)). The v4.3.0 4.9 work was not released and is discontinued. Documentation and fixes since 2026-12-19:
 - Linux `6.12.112` / OpenWrt `25.12.6` booted from RAM, then installed in flash behind the boot guard on 2026-12-20; the serial console on `J1` works, and the rescue system and guard fallback were proven on the board (`4d3797a`, `932ffd6`, `dfed3bd`, `b98a15c`).
@@ -15,9 +15,9 @@ Direction (maintainer, 2026-12-21): all development and validation tasks for Lin
   - `/pro/`: the Wi-Fi passwords per device are shown again after an upgrade; until now the next one added removed all the others. A network mask that cannot work is refused, `traceroute` always gives its answer, and a backup too large to be restored is refused before it is sent.
   - Home Assistant: the values go on after a restart of `ubusd`.
   - Wi-Fi: guests of one band no longer see those of the other; the schedule finds the right state again after a power cut or a full storage; statistics of the firmware and the real signal of a client (`0022`, `0029`, `0030`).
-  - Upgrade: the Wi-Fi files of the i29 are kept, and an image that would leave it without Wi-Fi is refused.
+  - Upgrade: the Wi-Fi files of the i29 are kept, and an image that would leave it without Wi-Fi is refused. The system that runs decides: this holds for the upgrades that start from image 14.
   - Protection: Wi-Fi off at 120 °C, restart at 125 °C, restart when a processor is stuck, and a guard that sees a network stop like D14, keeps the readings and restarts the i29. No more pause frames on the cables, as on Tenda's system.
-  - Rescue system: `dropbear` 2026.95 and OpenWrt's corrections of BusyBox. `i29-flash` refuses a firmware of Tenda and the complete image of the first installation, which would have erased the main system for nothing.
+  - Rescue system, new installations only (an upgrade does not replace it): `dropbear` 2026.95 and OpenWrt's corrections of BusyBox. `i29-flash` refuses a firmware of Tenda and the complete image of the first installation, which would have erased the main system for nothing.
 - **For the next image, tested on a PC only (T147, T153).**
   - Wi-Fi, two settings that are off until they are tried on the i29: ARP, mDNS and the like reach every client when there are many (`dc_mcast_fair`), and a device that floods the network can be limited (`dc_mcast_copies`).
 - Documents: the 6.12 stability roadmap (`5a58658`, `ea9daa6`), dated documents moved to `docs/history/` (`6ef322e`), one direction and the claims checked (`bc071ef`).

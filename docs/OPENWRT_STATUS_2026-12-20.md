@@ -2,7 +2,7 @@
 
 Ready-to-share summary for the OpenWrt forum / `mordesku/openwrt-tp-link-ax50` port maintainers. Zero secrets, zero vendor binaries, zero personal identifiers.
 
-> **Update, 2026-12-22:** the i29 now runs a later, unchanged CI image (`c234dd0`, then `d3a1ee2`). On it, broadcast and multicast reach Wi-Fi clients, `reboot` works after a firmware recovery, and a phone on 5 GHz reaches 267.8 down / 289.2 Mb/s up. Items 3, 5, 6 and 7 below are updated; the rest is the state of 2026-12-20/21.
+> **Update, 2026-12-24:** the i29 runs unchanged CI images since 2026-12-22, now `eaf5e5e`. Since then, broadcast and multicast reach Wi-Fi clients, `reboot` works after a firmware recovery, and a phone on 5 GHz reaches 267.8 down / 289.2 Mb/s up. One new open defect: on 2026-12-23 the packet hardware stopped while Linux ran on, 11 h 24 after an experimental fast path was switched on; cause not proven ([D14](NETWORK_STOP_2026-12-23.md)). Items 3, 5, 6 and 7 below are updated; the rest is the state of 2026-12-20/21.
 
 ## Hardware Summary
 - **Device:** Tenda i29 V1.0 (PCB `10049638 V1.0`), PoE Wi-Fi 6 AX3000 ceiling AP
@@ -54,8 +54,8 @@ These results span different images and configurations. The initial RAM tests us
 6. **Firmware asserts** (`APP_FATAL` 244/2/34, 2302/0/71, 137/5/33), recovered in about 4 s. Cause read in firmware 6.1.1.72: it expects a hidden "master VAP" per radio, which the port's driver never creates. The fix (`0019` and `0020`) is on the board since 2026-12-22: none in 12 h 44 on 2026-12-23, nor since.
 7. **Intermittent simulated-chip CI NULL dereference** in `wave600_dma_poll()`: fixed by patch `0011`; 16/16 local fake-firmware scenarios and the mock CI (run #17) pass.
 
-## Remaining (`10/13` of the first-installation checklist)
-- `#6` / `#12` three cold boots and an hour under 100 °C, recorded on the installed system
+## Remaining (`11/13` of the first-installation checklist)
+- `#6` three cold boots and an hour of use, recorded on the installed system
 - `#13` the installed image from one green CI run: true since 2026-12-22, `#6` to be done with it
 
 Full technical log: [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | First flash checklist: [`FIRST_FLASH_6.12.md`](FIRST_FLASH_6.12.md) | RAM/UART guide: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md)

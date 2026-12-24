@@ -10,7 +10,7 @@ qu'elles le restent.
 
 ## 0. Règles du soir
 
-- On ne fait **que démarrer depuis la RAM**. **Couper le courant ramène le système de Tenda**, quoi qu'il arrive.
+- On ne fait **que démarrer depuis la RAM**. **Couper le courant ramène le système de la flash**, quoi qu'il arrive : celui de Tenda, ou 6.12 là où il est installé.
 - À l'invite d'U-Boot, ne **jamais** taper : `saveenv`, `sf erase`, `sf write`, `upgrade`, `ubi`, `update_uboot`,
   `update_bootloader`, `update_fullimage`, `update_totalimage`, `update_bootcore`, `reset_uboot_config`, `mw`.
   `update_uboot` efface le chargeur de démarrage : sans pince SOIC-8, pas de retour possible.
@@ -64,7 +64,7 @@ Le tableau ligne par ligne, avec ce que veut dire chaque **dernière ligne vue**
 [`UART_RAM_BOOT.md`, « The console, line by line »](UART_RAM_BOOT.md#the-console-line-by-line). Les 17 premières lignes
 sont celles du démarrage émulé. À noter au passage :
 
-- [ ] `GRX500 EVA: Config0=… Config5=… SegCtl0=002d0a0a SegCtl1=040d020a SegCtl2=0038004d` (recopier la ligne) ;
+- [ ] `GRX500 EVA: SegCtl0=002d0a0a SegCtl1=040d020a SegCtl2=0038004d` (recopier la ligne) ;
 - [ ] `LTQ_MPS_CHIPID raw=0x20020713` (valeur lue sur l'i29 par le test 7) ;
 - [ ] `Failed to allocate CPS vectors` et `ebase(…) should better be in KSeg0` sont **normaux** ;
 - [ ] la ligne `Calibrating delay loop... … BogoMIPS` : c'est le premier point que l'émulateur ne pouvait pas atteindre.
@@ -114,7 +114,7 @@ Deuxième démarrage, avec le Wi-Fi : mêmes étapes avec le fichier Wi-Fi en pl
 Puis : `dmesg | grep -i -E 'initramfs|initrd|wave600'`, `iw dev`. Le pilote tourne sur l'i29 de test
 depuis le 20 décembre : les deux réseaux Wi-Fi doivent démarrer. Sur un autre i29, vérifier d'abord qu'il charge son firmware.
 
-Pour finir : couper le courant, retirer l'adaptateur du Mac, vérifier que le système de Tenda revient.
+Pour finir : couper le courant, retirer l'adaptateur du Mac, vérifier que le système de la flash revient.
 
 ## 6. Si ça ne marche pas
 

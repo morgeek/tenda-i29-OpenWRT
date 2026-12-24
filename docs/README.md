@@ -21,9 +21,10 @@ session records: [`history/`](history/README.md).
 | [`AUDIT_2026-12-23.md`](AUDIT_2026-12-23.md) | The audit of the day before: the real state of each function, the next versions in order, the maintainer's decisions |
 | [`AUDIT_RESULT_2026-12.md`](AUDIT_RESULT_2026-12.md) | The full audit of 2026-12-22: findings A1 to A53, with the state of each one on 2026-12-24 |
 | [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md) | Review of trial image 13: what to read on the i29, the way back to `6cdeea5` |
-| [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Task sheets still of use, T82 (country, channel, radar) first |
+| [`I29_TRIALS.md`](I29_TRIALS.md) | **What has never run on the i29**: the commands ready to type, what to expect, in the right order. For the maintainer with a phone, in French: [`FICHE_ESSAIS_I29.md`](FICHE_ESSAIS_I29.md) |
+| [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md) | Task sheets of 2026-12-22, with the state of each; still of use for T82 (country, channel, radar), now T148 |
 | [`PARALLEL_WORK_2026-12-22.md`](PARALLEL_WORK_2026-12-22.md), [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | History: the branches merged and deleted, never to be pushed again; the first trial image, dropped |
-| [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | Tasks for other agents and the rules of engagement |
+| [`AGENT_TASKBOARD.md`](AGENT_TASKBOARD.md) | The rules of engagement of the agents, and the older tasks |
 | [`DELIVERED.md`](DELIVERED.md) | Historical delivery notes for the Linux 4.9 / Pro stack |
 | [`UPSTREAMING.md`](UPSTREAMING.md) | What can be offered to OpenWrt, where, and the rules to follow |
 | [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | Summary to share with the OpenWrt port maintainers |
@@ -44,12 +45,14 @@ session records: [`history/`](history/README.md).
 
 | Document | Holds |
 |---|---|
-| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-38), `J1` pinout (§15) |
+| [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-41), `J1` pinout (§15) |
 | [`NETWORK_STOP_2026-12-23.md`](NETWORK_STOP_2026-12-23.md) | **Why the network stopped on 2026-12-23 while Linux ran on** (D14): where, the causes in order, what to read on the i29 |
 | [`LAN0_LINK_DROPS.md`](LAN0_LINK_DROPS.md) | The link of lan0 falls for 10 to 14 s (D12): the switch it is cabled to, not the i29 |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
 | [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
 | [`HARDWARE_READINGS_2026-12-22.md`](HARDWARE_READINGS_2026-12-22.md) | Read in the sources for whoever writes the code: beam forming, rate limits by the hardware, more than 32 clients, channel load and noise |
+| [`HARDWARE_MAX_6.12.md`](HARDWARE_MAX_6.12.md) | How to get the most out of the board: what was measured, what each switch brings, what is left |
+| [`HW_BRIDGE_OFFLOAD_6.12.md`](HW_BRIDGE_OFFLOAD_6.12.md) | The road to a bridge done by the switch itself (T71), and its trials on the i29 |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md) | Kernel and switch architecture of Tenda's system |
 | [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) | The SPI flash layout and U-Boot, disassembled |
 | [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Tenda's image format and services |
@@ -71,7 +74,7 @@ session records: [`history/`](history/README.md).
 | [`WAV600_GEN6B_STUDY.md`](WAV600_GEN6B_STUDY.md) | The chip and its firmware interface; the patches of plan A |
 | [`WIFI_APP_FATAL_ANALYSIS.md`](WIFI_APP_FATAL_ANALYSIS.md) | The Wi-Fi firmware asserts (D2, T59): decoding, tests, the cause and the fix |
 | [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | Reviews of patches `0019` and `0020` (hidden master VAP): **`0019` must never be installed without `0020`**; the firmware's rules to add, start, stop and remove a VAP |
-| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0030`, where each is proven, open defects, known limits |
+| [`../research/kernel-6.12/wave600-gen6b/README.md`](../research/kernel-6.12/wave600-gen6b/README.md) | **The driver of the i29 (plan A)**: patches `0001`-`0031`, where each is proven, open defects, known limits |
 | [`../research/kernel-6.12/wave600-gen6b/mock/README.md`](../research/kernel-6.12/wave600-gen6b/mock/README.md), [`../research/kernel-6.12/iwlwav/README.md`](../research/kernel-6.12/iwlwav/README.md) | The driver on a fake firmware, and both drivers on a simulated chip: what the CI proves |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md) | MaxLinear's driver: built, simulated, and its result on the real chip |
 | [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md) | Slow download from the cable to a 5 GHz client: what the code says, the readings that settle it |

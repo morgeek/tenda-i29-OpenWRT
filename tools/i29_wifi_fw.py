@@ -8,8 +8,8 @@
 Plan B, MaxLinear's driver instead of wave600_wifi, from RAM only (docs/WIFI_PLAN_B.md):
     python3 tools/i29_wifi_fw.py initrd FACTORY i29-wifi-b.cpio --maxlinear WAVE_FW_BIN --modules MODULES
 WAVE_FW_BIN: your clone of github.com/maxlinear/wave_fw_bin at tag wlan_7.2.300@r1044+a+233+a+37-78e07d (cloning it
-accepts MaxLinear's licence); MODULES: the folder wifi-plan-b of the artifact of the Research CI run of the same commit
-as the RAM image. The archive also tells the image to load these modules instead of wave600_wifi.
+accepts MaxLinear's licence); MODULES: the folder made by research/kernel-6.12/iwlwav/build.sh from the same port as the
+RAM image (the CI no longer builds them since 2026-12-21). The archive also tells the image to load these modules instead of wave600_wifi.
 
 FACTORY is the Tenda firmware file (US_i29V1.0in_V1.0.0.8_ORIG.bin), a dump of its root file system, or a folder with
 the files. The CI images have no Wi-Fi firmware (those made before 2026-12-23 carry the AX50's, which the i29's chip
@@ -256,7 +256,7 @@ def main():
     ap.add_argument("factory")
     ap.add_argument("files", nargs="*", metavar="FILE")
     ap.add_argument("--maxlinear", metavar="WAVE_FW_BIN", help="plan B: MaxLinear's firmware folder (initrd only)")
-    ap.add_argument("--modules", metavar="MODULES", help="plan B: the modules built by the Research CI")
+    ap.add_argument("--modules", metavar="MODULES", help="plan B: the modules built with research/kernel-6.12/iwlwav/build.sh")
     ap.add_argument("--list", default=LIST, help=argparse.SUPPRESS)  # tests
     ap.add_argument("--mxl-list", default=MXL_LIST, help=argparse.SUPPRESS)  # tests
     args = ap.parse_args()

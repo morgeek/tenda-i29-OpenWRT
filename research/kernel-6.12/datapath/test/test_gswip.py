@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""The real grx500-gswip.c on simulated registers, on the PC: pause frames, and the file "switches". Needs a C compiler.
+"""The real grx500-gswip.c on simulated registers, on the PC: pause frames, the file "switches", and the counters of the ports.
+Needs a C compiler.
 
 Usage: test_gswip.py PORT/target/linux/lantiq/files        (the port with the patches of ../). Called by run.sh.
-Does not prove: that the switch does what the vendor's header says of these bits.
+Does not prove: that the switch does what the vendor's header says of these bits. That port 15 does not count what the CPU
+sends is read on the i29 (HW_FINDINGS 40); that the table of the redirected frames does is read in the vendor's driver.
 """
 import os
 import subprocess
@@ -60,12 +62,47 @@ static int sysfs_emit_at(char *buf, int at, const char *f, ...) { va_list a; int
 /* The registers of both switches, and the tables behind 0xd40 to 0xd46 */
 static u32 regs[2][0x1000], writes;
 static u16 table[2][4][0x400][5];
+/*
+ * The counters behind 0x042 to 0x045: [table][counter]. Ports 8 to 15 have the tables 16 to 23, and the frames with the
+ * mark "redirect" have the table 0x18 of the right switch. That one is asked for in three steps, or it answers with what
+ * was asked before, and "lies" of each 15 answers are wrong even so.
+ */
+static u32 counters[2][32][64], asked, answers, lies, rising;
+static int silent_in = -1;	/* so many answers of that table are left; -1: it always answers */
+static void counter_read(int side, u32 val)
+{
+	static const u32 wrong[] = { 0, ~0u, 77, 1 << 31, 3, 0x12345678 };
+	u32 *r = regs[side], table = val & 0x1f, got;
+
+	if (!(val & 0x8000)) {		/* taken back: the next one is good */
+		asked = val;
+		return;
+	}
+	if (!silent_in)
+		return;
+	got = counters[side][table][r[0x044] & 63];
+	if (table == 0x18) {
+		silent_in -= silent_in > 0;
+		if (asked != table || (answers++ * 7) % 15 < lies)
+			got = wrong[answers % 6];
+		counters[side][table][r[0x044] & 63] += rising;
+	}
+	asked = val;
+	r[0x042] = got >> 16;
+	r[0x043] = got & 0xffff;
+	r[0x045] = val & ~0x8000;	/* done */
+}
+
 static u32 __raw_readl(const void *p) { return *(const u32 *)p; }
 static void __raw_writel(u32 val, void *p)
 {
 	u32 side = (u32 *)p >= regs[1], at = (u32 *)p - regs[side], i, *r = regs[side];
 
 	r[at] = val;
+	if (at == 0x045) {
+		counter_read(side, val);
+		return;
+	}
 	if (at != 0xd46) {
 		writes += at < 0xd40 || at > 0xd45;
 		return;
@@ -85,6 +122,67 @@ static void __raw_writel(u32 val, void *p)
 TEST = r"""
 static int bad;
 #define CHECK(c) do { bool ok_ = (c); printf("%s %s\n", ok_ ? "ok  " : "FAIL", #c); bad += !ok_; } while (0)
+
+static int stat(const char *name)
+{
+	int i;
+
+	for (i = 0; i < GRX500_GSWIP_RMON_STATS; i++)
+		if (!strcmp(grx500_gswip_rmon_names[i], name))
+			return i;
+	return -1;
+}
+
+/* What each port has seen, and what lan0 has sent: the CPU's frames have a table of their own */
+static void test_counters(struct mii_bus *bus)
+{
+	u64 st[GRX500_GSWIP_RMON_STATS];
+	u32 redirect[4], *lan0 = counters[1][15 + 8], *marked = counters[1][0x18], i, bad_;
+	int sent = stat("gswip_tx_redirect"), lost = stat("gswip_tx_redirect_drop");
+
+	counters[0][5][0x06] = 111;			/* lan1, sent */
+	counters[1][15][0x23] = 9999;			/* no port has this table, */
+	counters[0][0x18][4] = counters[0][0x18][5] = 9999;	/* and this one is not in the left switch */
+	lan0[0x23] = 4000000000u; lan0[0x1f] = 20; lan0[0x10] = 24;
+	marked[0] = 1; marked[1] = 2; marked[4] = 3000000000u; marked[5] = 24;
+	CHECK(sent > 0 && lost > 0);
+	CHECK(!grx500_gswip_get_rmon_stats(&bus[1], true, 15, st));
+	CHECK(st[stat("gswip_rx_unicast")] == 4000000000u && st[stat("gswip_rx_broadcast")] == 20 && st[stat("gswip_tx_drop")] == 24);
+	CHECK(!st[stat("gswip_tx_unicast")] && st[sent] == 3000000000u && st[lost] == 24);
+	CHECK(!grx500_gswip_get_rmon_stats(&bus[0], false, 5, st) && st[stat("gswip_tx_unicast")] == 111 && !st[sent] && !st[lost]);
+	CHECK(!grx500_gswip_get_rmon_stats(&bus[1], true, 0, st) && !st[sent] && !st[lost]);
+
+	/* Up to 7 wrong answers of 15: the right value comes out all the same, wherever the wrong ones fall */
+	for (lies = 1, bad_ = 0; lies <= 7; lies++)
+		for (i = 0; i < 100; i++) {
+			answers = i;
+			bad_ += grx500_gswip_get_rmon_stats(&bus[1], true, 15, st) || st[sent] != 3000000000u || st[lost] != 24;
+			answers = i;
+			bad_ += grx500_gswip_get_rmon_redirect(&bus[1], redirect) || redirect[0] != 1 || redirect[1] != 2 ||
+				redirect[2] != 3000000000u || redirect[3] != 24;
+		}
+	CHECK(!bad_);
+	lies = 0;
+
+	/* It goes on counting while it is read */
+	rising = 40;
+	i = marked[4];
+	CHECK(!grx500_gswip_get_rmon_stats(&bus[1], true, 15, st) && st[sent] > i && st[sent] < marked[4]);
+	rising = 0;
+
+	/* A switch that no longer answers, from the start or after some answers: an error, no endless wait, nothing stays locked */
+	for (i = 0, bad_ = 0; i < 4 * 2 * GRX500_GSWIP_REDIRECT_READS; i += 5) {	/* each reading asks twice */
+		silent_in = i / 2;							/* two counters here, four below */
+		bad_ += grx500_gswip_get_rmon_stats(&bus[1], true, 15, st) != -ETIMEDOUT || grx500_gswip_bm_lock.held;
+		regs[1][0x045] = 0;
+		silent_in = i;
+		bad_ += grx500_gswip_get_rmon_redirect(&bus[1], redirect) != -ETIMEDOUT || grx500_gswip_bm_lock.held;
+		regs[1][0x045] = 0;
+	}
+	silent_in = -1;
+	CHECK(!bad_ && !grx500_gswip_get_rmon_stats(&bus[1], true, 15, st) && st[sent] == marked[4]);
+	CHECK(grx500_gswip_get_rmon_redirect(&bus[0], redirect) == -EINVAL);	/* the left switch has no such table */
+}
 
 int main(void)
 {
@@ -130,12 +228,12 @@ int main(void)
 	CHECK(at == strlen(text) && !strcmp(text,
 		"gswipl pieces=512 used=0 frames=0 long_queues=00000000 pressure=00 held=0000 seen=0000 pmac=00\n"
 		"gswipl holds back:\n"
-		"gswipl_p0 in=0 out=0 waits=0 ready=1\n"
-		"gswipl_p5 in=0 out=0 waits=0 ready=1 link=1 told_to_pause=0 asks_to_pause=0\n"
+		"gswipl_p0 holds_in=0 holds_out=0 waits=0 ready=1\n"
+		"gswipl_p5 holds_in=0 holds_out=0 waits=0 ready=1 link=1 told_to_pause=0 asks_to_pause=0\n"
 		"gswipr pieces=512 used=512 frames=97 long_queues=80000001 pressure=70 held=0081 seen=4000 pmac=10\n"
 		"gswipr holds back:\n"
-		"gswipr_p0 in=3 out=0 waits=0 ready=1\n"
-		"gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0\n"));
+		"gswipr_p0 holds_in=3 holds_out=0 waits=0 ready=1\n"
+		"gswipr_p15 holds_in=0 holds_out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0\n"));
 	for (side = 0; side < 2; side++)
 		wrong += memcmp(before[side], regs[side], 0xd40 * 4) || memcmp(before[side] + 0xd47, regs[side] + 0xd47, (0x1000 - 0xd47) * 4);
 	CHECK(!wrong && !writes);	/* it changes nothing */
@@ -154,6 +252,7 @@ int main(void)
 	at += grx500_gswip_show_state(&bus[1], true, text, at);
 	printf("     %d bytes at most\n", at);
 	CHECK(at < 4000);
+	test_counters(bus);
 	return bad != 0;
 }
 """

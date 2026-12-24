@@ -16,9 +16,9 @@ Niveaux de preuve : **mesuré** (sur l'i29), **lu** (dans le code), **supposé**
   toujours là, et le port contient un pilote pour l'un d'eux, le PAE (table de routage matérielle).
 - **Aucun trafic n'y passe** (mesuré : `pae_bind=0`, `replace_ok=0`, `hit=0`) : `flow_offloading_hw` est coupé. L'activer ne suffirait pas, car ce pilote n'accepte que du trafic
   routé, alors que l'i29 est un pont entre ses prises et le Wi-Fi. Le défaut côté Wi-Fi qui l'interdisait aussi est
-  corrigé (`offload/0001`, dans l'image 13, coupé) ; ce correctif seul n'accélère rien pour un pont.
+  corrigé (`offload/0001`, depuis l'image 13, coupé) ; ce correctif seul n'accélère rien pour un pont.
 - **Le travail (T71) est dans `dev`** : [étude du pont matériel](HW_BRIDGE_OFFLOAD_6.12.md), réglage d'essai `right_fdb`, correctif de la table de flux (dossier `offload/`), et la suite logicielle
-  (dossier `datapath/`, [page](HARDWARE_MAX_6.12.md)). Pour les priorités 1 à 3, ces pages remplacent celle-ci. L'image 13 contient les patchs `0001` à `0014` ; `right_fdb` n'a pas encore été essayé.
+  (dossier `datapath/`, [page](HARDWARE_MAX_6.12.md)). Pour les priorités 1 à 3, ces pages remplacent celle-ci. L'image 14 contient les patchs `0001` à `0019` ; `right_fdb` n'a pas encore été essayé.
 - **La puce en est capable :**
 
 | Système | Trafic | Débit | Processeur |
@@ -48,12 +48,12 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Rien d'urgent : les plantages 244/2/34 et 2302 n'ont pas reparu depuis leur correction (12 h 44, puis 13 h 49) |
 | Wi-Fi 160 MHz | **Annoncé, jamais essayé** | mesuré (annonce) | Essai ; canaux soumis au radar en Europe |
 | Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | mesuré (annonce), lu (mode) | Essai ; gain inconnu |
-| Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 16 clients au plus vus |
+| Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 17 clients au plus vus (§31) |
 | Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
 | Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
 | Capteurs de température | **Utilisés** : le processeur, avec protection à 115 °C, et la puce Wi-Fi depuis l'image 13 (57 °C lus, §33.3) | mesuré | Voir la protection agir sur l'i29 |
 | Voyants | **Utilisé** | mesuré | Rien |
-| Bouton | **Vu** ; le nouveau script n'est testé qu'en simulation | mesuré, simulé | Un essai à la main |
+| Bouton | **Vu** ; le nouveau script n'est testé qu'en simulation | mesuré, simulé | Un appui court, moins de 3 s ([essais](I29_TRIALS.md)). **Jamais 5 s avec les images 13 et 14 :** la remise à zéro effacerait les fichiers du Wi-Fi, qui ne sont que dans `/overlay` (C1) |
 | Watchdog | **Utilisé** : un seul, armé par Linux ; les autres étaient inactifs en 4.9 aussi | mesuré | Rien |
 | PCIe, 2 liens | **Utilisé** par la puce Wi-Fi | mesuré | Rien |
 | USB (2), 3 ports Ethernet internes | **Non câblés** sur la carte | documenté | Rien |
@@ -66,7 +66,7 @@ La stabilité du Wi-Fi passe avant tout ce qui suit : un débit doublé ne sert 
 |---|---|---|---|---|
 | 1 | **Pont accéléré (T71)** : LAN0 vers LAN1, puis Wi-Fi | Fort : retrouver au moins le niveau de Tenda, processeur presque libre | Élevé | Limites de débit, compteurs et isolation contournés |
 | 2 | **Soulager `cpu0`** : plusieurs files, moins de copies | Moyen, non chiffré ; aide même le trafic non accéléré | Moyen | Ordre des paquets, défauts mémoire |
-| 3 | **Réduire la réserve « jumbo » de 8 Mio** | Jusqu'à 8 Mio, pour environ 22 Mo disponibles | Faible à moyen | Réseau muet si la puce l'utilise |
+| 3 | **Réduire la réserve « jumbo » de 8 Mio** | Jusqu'à 7,75 Mio, pour environ 22 Mo disponibles | Faible à moyen | Réseau muet si la puce l'utilise |
 | 4 | **Clients par bande au-delà de 32 (T84)** | Nul aujourd'hui, utile à plus grande échelle | Moyen | Pile et tables du pilote |
 | 5 | **Faisceau, puis 160 MHz** | Inconnu, à mesurer appareil par appareil | Faible à essayer | Plantage du firmware, radar |
 | - | EIP-97, MPE, TOE, flash plus rapide | Très faible pour une borne | Moyen à élevé | Ne pas y passer de temps |

@@ -69,7 +69,7 @@ printf '%s\n--\n%s\n--\n%s\n' "$a" "$b" "$most" | awk -v path="$D" -v room="$ROO
 	part == 0 { a[$1] = $2; next }
 	part == 2 && sub("busy_", "") { full = full (full ? ", " : "") $1 " " $2 " %"; next }
 	part == 2 { wait = wait (wait ? ", " : "") $1 " " $2; next }
-	{ d = $2 - a[$1]; if (d < 0) d += 4294967296; r[$1] = d; k[n++] = $1 }	# counters of 32 bits
+	{ d = $2 - a[$1]; if (d < 0) d += 4294967296; r[$1] = d; k[n++] = $1; since_start[$1] = $2 }	# counters of 32 bits
 	function place(p) {
 		if (p ~ /^tc_/) return "queueing discipline of " substr(p, 4)
 		if (p ~ /^cpu[0-9]/) return p " did not follow (" room " frames may wait for it)"
@@ -80,12 +80,16 @@ printf '%s\n--\n%s\n--\n%s\n' "$a" "$b" "$most" | awk -v path="$D" -v room="$ROO
 		if (p ~ /^queue/) return "output " p (p in to ? " to " to[p] : "")
 		return "Linux, " p
 	}
-	function chain(name, what, first, second, third, fourth) {
+	function chain(name, what, first, second, third, fourth, note) {
 		if (!(first in r) || !(second in r)) { printf "  %s: not readable on this image\n", name; return }
+		# Before patch 0021 (image 14 and older) the socket of lan0 does not count what the CPU sends: 0 since the start
+		if (fourth == "gswipr_p15.out" && !since_start[fourth] && r[third]) {
+			fourth = ""; sub(", socket$", "", what); note = " (this image does not count what leaves by the socket)"
+		}
 		printf "  %s: %s %.0f -> %.0f", name, what, r[first], r[second]
 		if (third != "") printf " -> %.0f", r[third]
 		if (fourth != "") printf " -> %.0f", r[fourth]
-		printf ", missing %.0f\n", r[first] - r[fourth != "" ? fourth : third != "" ? third : second]
+		printf ", missing %.0f%s\n", r[first] - r[fourth != "" ? fourth : third != "" ? third : second], note
 	}
 	END {
 		port["gswipr_p15"] = "socket of lan0"; port["gswipl_p5"] = "socket of lan1"

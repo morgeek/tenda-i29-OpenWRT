@@ -113,7 +113,7 @@ Test 7 of [`NO_UART_TESTS.md`](NO_UART_TESTS.md) (`tools/hwtest/soc_ids.sh`) rea
 without the serial console; `--ids` then puts them in the model and prints those that differ.
 The first evening also checks most of them without any extra command, because 6.12 prints them:
 
-- the `GRX500 EVA` line gives `Config0`, `Config5` and `SegCtl`;
+- the `GRX500 EVA` line gives the three `SegCtl`;
 - the `GRX500 SMP` line gives the CM, GIC and CPC state;
 - `LTQ_MPS_CHIPID` gives the chip id.
 

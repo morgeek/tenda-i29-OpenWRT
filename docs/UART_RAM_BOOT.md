@@ -91,7 +91,7 @@ The order matters: `${filesize}` is the size of the last file received. `0xa5000
 
 What 6.12 should print, in this order (task S2). The lines marked **yes** come out of the emulated start of this very
 image ([K1](KERNEL_START_EMULATION.md)), and the Research CI checks them, in this order, on every build. The lines marked
-*no* are later; their text is taken from the kernel source, not seen yet. Note the **last line you see**: the row says what
+*no* are later; their text is taken from the kernel source. The whole start passed on the i29 on 2026-12-20. Note the **last line you see**: the row says what
 had worked and where it stopped.
 
 <!-- emu:expected -->
@@ -161,7 +161,7 @@ type the same commands; one variant per try, so that the try says which change d
 | LAN1 never has a carrier, or `lan1` reports no link | `i29-ram-lan1-rgmii.bin` | LAN1's `phy-mode` `rgmii`, as Tenda, instead of `gmii` |
 | It stops while the other processors start (after `Calibrating delay loop`), or try 4 (`maxcpus=1`) fixes it | `i29-ram-timer118-edge.bin` | the GPTC interrupt 118 by edge, as Tenda's three others |
 
-LAN0's pins (N1) cannot be set from the device tree in this port: they wait for test 7's reading of Tenda's value. On the bench i29 `lan0` works at 1 Gb/s without it (2026-12-20).
+LAN0's pins (N1) cannot be set from the device tree in this port: not needed. Tenda sets them to 1, and `lan0` works at 1 Gb/s on the bench i29 without it (2026-12-20).
 
 **The second kernel (K6)**, `i29-k6-ram.bin`, built by hand with `k6/build.sh` (no longer in the CI artifact since 2026-12-21): only when neither the normal nor
 the debug image gets past `Starting kernel`, or every try above stops at the same place. Another port of Linux, 6.18, the
@@ -224,7 +224,7 @@ dmesg | grep -i -E 'initramfs|initrd|wave600'
 ls -l /lib/firmware/ap_ram_gen6b*; iw dev; iw phy | grep -E 'Wiphy|MHz \[' | head
 ```
 
-**Plan B, MaxLinear's driver, the same evening:** same lines with `i29-wifi-b.cpio` instead of `i29-wifi.cpio`
+**Plan B, MaxLinear's driver** (tried on 2026-12-20, it stops at `data_path_init`): same lines with `i29-wifi-b.cpio` instead of `i29-wifi.cpio`
 ([how to make it](../research/kernel-6.12/iwlwav/README.md#a-trial-from-ram-with-plan-b)). One archive per start, never both.
 In `dmesg`: `mtlk` instead of `wave600`; each radio has a hidden technical interface (`phy0-ap0`), as on Tenda's system.
 
@@ -246,7 +246,7 @@ ubus call system watchdog '{"stop":true}'  # stops petting /dev/watchdog (Linux 
 ```
 
 Expected: the i29 restarts 30 to 45 s later, on its own, into Tenda's system. At the next 6.12 start, the log says `last reset: watchdog`.
-A restart before `kill`, or none after 2 minutes: the driver is wrong. Cut the power and keep the log.
+A restart before the `ubus` command, or none within 2 minutes after it: the driver is wrong. Cut the power and keep the log.
 
 ## 6. Fourth start: the rescue system
 

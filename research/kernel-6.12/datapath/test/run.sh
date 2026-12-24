@@ -66,7 +66,7 @@ doc)	# the commands of the page. wlan9 stands for br-lan
 	sh /i29-net-watch 2>&1 | sed "s/^/WATCH /"
 	minutes() { for i in 1 2 3; do sleep 1; SLEEP=: sh /i29-net-watch --check 2>&1; done | sed "s/^/WATCH said /"; echo "WATCH $1: $(cat /tmp/i29-net-watch.stuck 2>&1)"; }
 	minutes "it works"
-	echo Y > $p/stuck; sleep 1; minutes "stuck"; head -n 2 /etc/i29_net_stall.txt | sed "s/^/WATCH kept /"
+	echo Y > $p/stuck; sleep 1; minutes "stuck"; grep -E "^(Noth|gswipr_p15 in)" /etc/i29_net_stall.txt | sed "s/^/WATCH kept /"
 	echo N > $p/stuck; sleep 1; minutes "again" ;;
 bench)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
 	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend+whole" 2>&1 | sed "s/^/BENCH /"
@@ -109,16 +109,21 @@ for t in $parts; do
 done
 if grep "^DOC " /tmp/datapath.doc | grep -qiE "error|invalid|not found|can't|nonexistent|no such"; then fail "procedure: a command failed"; fi
 grep -q "^DOC cpu[0-9]* rx_copy frames=" /tmp/datapath.doc || fail "procedure: cpu_cost shows nothing"
-grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 0, lan1 0, Wi-Fi [1-9][0-9]*, missing [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: no loss seen"
+grep -q "^DOC sent by the CPU [1-9][0-9]*, lan0 [1-9][0-9]*, lan1 0, Wi-Fi [1-9][0-9]*, missing [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: no loss seen"
 grep -q "^DOC queue=36 to=ep8 limit=32 .* dropped=[1-9][0-9]*,0,0,0 " /tmp/datapath.doc || fail "procedure: queues shows nothing"
 grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: the limit does not change"
 grep -q "^DOC   output queue36 to the Wi-Fi: dropped [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see the losses of the queue"
+n="[1-9][0-9]*"
+grep -qE "^DOC   out by lan0: Linux, in and out of the queue, socket $n -> $n -> $n -> $n, missing -?[0-9]\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see what lan0 sends"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
 grep -q "^DOC + net=192.0.2\$" /tmp/datapath.doc || fail "procedure: the address of the i29 is not found"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
 [ "$(grep -c "^WATCH queue=28 to=ep15 " /tmp/datapath.doc)" = 2 ] && grep -q "^WATCH == end" /tmp/datapath.doc || fail "i29-net-watch: the reading is not whole"
 ! grep "^WATCH said " /tmp/datapath.doc || fail "i29-net-watch: it says something"
+# What lan0 has sent, at the two readings: it rises, and no longer does when nothing leaves
+sent() { grep -E "^WATCH ${1:-}gswipr_p15 in=604020 out=[1-9][0-9]* " /tmp/datapath.doc | sort | uniq -c | awk '{ printf "%s ", $1 }'; }
+[ "$(sent)" = "1 1 " ] && [ "$(sent "kept ")" = "2 " ] || fail "i29-net-watch: it does not tell whether lan0 sends"
 for t in "it works: cat: can't open .*" "stuck: Network: nothing leaves by lan0" "kept Nothing left by lan0 for two minutes" "again: cat: can't open .*"; do
 	grep -q "^WATCH $t\$" /tmp/datapath.doc || fail "i29-net-watch: no \"$t\""
 done

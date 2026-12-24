@@ -4,8 +4,9 @@ The NAS (here a Synology DS923+, any Linux with `ssh` and `openssl` works) fetch
 settings on a schedule and keeps them encrypted. Turned on and off in `/pro/` > Admin & Security >
 Backup & Hardware > "Automatic Backup to the NAS".
 
-**Status (2026-12-22):** tested off the router only, now with the real parts of both sides in a container
+**Status (2026-12-24):** tested off the router, with the real parts of both sides in a container
 (OpenWrt 25.12's dropbear, the `/pro/` stack of the 6.12 image, OpenSSH, `openssl`), restore included.
+On the i29 the export alone was read, on 2026-12-22: `i29-cfgexport check` answers `ok`, and the archive has the network and Wi-Fi settings.
 Nothing is installed on the real NAS and no fetch from the i29 has been tried.
 See [What is proven where](#what-is-proven-where).
 

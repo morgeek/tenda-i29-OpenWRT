@@ -79,7 +79,7 @@ documents and tests, is the access rule of the sign-out. `6cdeea5` was built aga
 
 ## Not checked
 
-- The 17 packages updated to OpenWrt 25.12.7 were not read line by line. `hostapd` and `wifi-scripts` matter most: restart the Wi-Fi once
-  during the trial and see the clients come back on both bands.
-- The cache handling of the acceleration switches (T101), which are off. To read again before one is turned on.
+- The 17 packages updated to OpenWrt 25.12.7 were not read line by line. `hostapd` and `wifi-scripts` matter most. The Wi-Fi was restarted
+  on the i29 on 2026-12-23: the clients came back on both bands (hardware log §33.3).
+- The cache handling of the acceleration switches (T101), which are off. Read again before they were turned on, on 2026-12-23 (§34).
 - No test of the CI upgraded from the installed image and went back. One does since T136: [`i29_upgrade_paths.py round612`](../tests/vm/i29_upgrade_paths.py).

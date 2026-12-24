@@ -1,0 +1,332 @@
+# What has never run on the i29, and how to try it
+
+State: 2026-12-24, noon. The i29 runs image 14 (`eaf5e5e`) since 07:49. A good part of this system has only been read, simulated or run on a virtual machine. This page says which part, and gives the trial of each
+thing: the commands, what must be seen, what it cuts.
+
+- **For the session that has the router.** The trials that need a person with a phone next to the i29 (E20 to E37, E45, E47 to E49) are on a sheet in French: [`FICHE_ESSAIS_I29.md`](FICHE_ESSAIS_I29.md).
+- **It is not a list of work.** What is left, its priority and who does it stay in [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md#2-everything-that-is-left); each trial names its line there.
+- **After a trial:** the result goes in the [hardware log](HW_FINDINGS_2026-12-20.md) with the commit of the image, its line is updated in `PATH_TO_THE_GOAL.md` and [`STABILITY_STATUS.md`](STABILITY_STATUS.md), and the trial leaves this page.
+
+**In what order**
+
+1. **Until 2026-12-25, 07:50, a watch of 24 h is under way** (hardware log §41). Until then, only [what cuts nothing](#image-14-nothing-is-cut).
+2. Then [what touches the Wi-Fi or the cables](#image-14-after-the-watch), one trial after the other.
+3. The button and the factory reset wait for [an image that holds the Wi-Fi files](#the-next-image): on the installed one they are in `/overlay` only, and 5 s on the button erase them (C1).
+4. [The long runs](#the-long-runs), on one image that does not change, once the network stop of 2026-12-23 (D14) is explained.
+
+**Rules.** One change at a time. [`first_checks.sh`](../tools/hwtest/first_checks.sh) before and after each trial. Announce what cuts the network. Put every setting back, and look that it is back.
+No address, network name or key in what is published.
+
+## What has never run there
+
+| Function | Seen on the i29 until now | Trial |
+|---|---|---|
+| **Wi-Fi** | | |
+| Guest network, isolation of the guests | On the air for a moment, nobody joined | E21, E22; between the two bands E45 |
+| New name or passphrase of a main network | On the air, nobody joined with it | E37 |
+| Several passwords for one network | Written for `hostapd`, nobody joined with one | E23 |
+| Disconnect a device, pause it, MAC filter | Nothing | E24 |
+| Speed limit | The queue is in place, the limit was never reached | E25 |
+| Wi-Fi schedule | Its command, not its hour | E26; with a power cut E49 |
+| Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
+| Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
+| Radio scan while the networks are on the air | Nothing | E10 |
+| SSDP, printing, renewal of an address, a long stream of numbered UDP | ARP, mDNS and IPv6 discovery only | E20, E36, E5 |
+| Renewal of the group key, counts of associations | Never counted | E6 |
+| Restart of the Wi-Fi chip | By itself many times, asked for once; never with a reload in the middle | E12, then E61 |
+| Statistics of the Wi-Fi firmware, bytes received from a device | In the image, never read | E43 |
+| Room for the group frames | Nothing is lost with 14 devices (§40). The cure is not in the image | E44 |
+| **Cables and packet path** | | |
+| Speed of a socket lowered | Nothing | E11 |
+| Prefetch, short write-back, longer queues, checksums by the switch | Nothing | E15 |
+| GRO off | Nothing | E13 |
+| Frames that the switch passes without the processor (`right_fdb`, `right_auto`) | Nothing | E14 |
+| The guard that restarts the i29 when the network has stopped | It reads, it has never had to act | None: E7 says what to read if it acts |
+| **System** | | |
+| Reset button: short press, held at power-on, 5 s | Nothing on 6.12 | E47, E48, E70 |
+| Factory reset, first sign-in without a password | Nothing | E70 |
+| Restore of the settings: from a file, from the copy outside `/overlay` | The copy is written, never read back | E8, E71, E72 |
+| Installation of an image from the page of `/pro/` | Always over SSH | E50 |
+| An image without the Wi-Fi files refused; the files kept by an upgrade | Nothing | E46 |
+| An image that holds the Wi-Fi files itself | Nothing | [The next image](#the-next-image) |
+| Alert when a network is not on the air | Only the alert of the connection watch | E16 |
+| Slow clock under traffic for an hour | The three clocks, for some seconds | E19 |
+| Restart when a processor is stuck, or at 125 °C; Wi-Fi off at 120 °C | Nothing | **Never provoked:** E1 reads that the protection is there |
+| **`/pro/` and links** | | |
+| The page itself in a browser | Its calls, by SSH | E34 |
+| Limit of wrong passwords, second factor, own password | Nothing | E27, E28, E35 |
+| Webhook received | Nothing | E29 |
+| Home Assistant: entities and commands | The connection, and the health of each device sent (§41) | E30 |
+| Settings fetched by the NAS | The command that makes the archive | E31 |
+| LEDs, Wake-on-LAN | Written in `/sys`; the white blink "no Internet" seen once (§38) | E32, E33 |
+| Several i29 together (fleet) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |
+
+Never tried either, and **not to be tried yet**: see [Not yet](#not-yet).
+
+## Image 14, nothing is cut
+
+The tools are in `tools/hwtest/`: update the repository on the computer first. `ROUTER` is the address of the i29.
+
+| # | What | Line |
+|---|---|---|
+| **E1** | **Is it well?** 15 s | N1, B6 |
+| **E2** | **24 h at level 0**, the night included | N1, N1b, D14, R5, R12, R13 |
+| **E4** | **Why a local download over the Wi-Fi is slow**, with a phone and a Linux PC: [readings 1 and 2](WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | S-d of [`AGENT_NEXT.md`](AGENT_NEXT.md) |
+| **E5** | **The speed of the paths that were never measured**, below | S0, S8, R10, W9 |
+| **E7** | **If the network stops again** (D14) | S4 |
+| **E8** | Can the copy of the settings outside `/overlay` be read? | U7, A43 |
+
+**E1.** Before and after every trial. It prints no address and no name:
+
+```sh
+ssh root@ROUTER 'sh -s' < tools/hwtest/first_checks.sh
+```
+
+The last line must be `== 0 failure(s)`. It also says `TAKE CARE` as long as the Wi-Fi files are in `/overlay` only (C1).
+
+**E2.** One line every five minutes, kept by the computer. The computer must not go to sleep (`caffeinate -i` in front, on a Mac):
+
+```sh
+ssh root@ROUTER 'sh -s 43200' < tools/hwtest/run_log.sh | tee night.txt      # 12 h; 86400 for 24 h
+sh tools/hwtest/run_log.sh summary night.txt                                 # at any time, on the computer
+```
+
+Five `PASS`: no restart, no missing line, no crash of the Wi-Fi firmware, no kernel warning, no network stop. `pieces used in the switches` must come back down after each load. If the network stops, `night.txt` has everything until then.
+
+**E5.** A Linux machine on the `lan0` side runs `iperf3 -s` (on the NAS: `docker run --rm --network host networkstatic/iperf3 -s`). From a phone or a laptop at 2 m on 5 GHz, then on 2.4 GHz, then from both bands
+at once: 30 s each way, twice. The load of the i29 is read at the same time:
+
+```sh
+ssh root@ROUTER 'sh -s 40 5ghz-to-lan0' < tools/hwtest/path_load.sh &
+sleep 3; iperf3 -c SERVER -t 30         # and with -R for the other way
+ssh root@ROUTER 'sh -s 40 numbered-udp' < tools/hwtest/path_load.sh &
+sleep 3; iperf3 -c SERVER -t 30 -R -u -b 100M -l 1400      # on the Wi-Fi: lost and out of order must stay at 0 or close
+```
+
+Between the cables it is done: 400 to 407 Mb/s each way, 84 frames of 803,698 lost at 300 Mb/s in UDP (§40). To compare: Tenda's system gives 439 to 550 Mb/s from the Internet to 5 GHz with 15 to 18 % of the processor.
+
+**E7.** The image watches once a minute. When nothing has left by a plugged cable for two minutes, it keeps the reading in `/etc/i29_net_stall.txt`. If the gateway does not answer either, it restarts the i29, but never in
+its first hour. **After a restart that nobody asked for, copy this file before anything else:**
+
+```sh
+ssh root@ROUTER 'cat /etc/i29_net_stall.txt' > stall.txt         # holds lines of the log: read it before you publish it
+```
+
+If the network is gone and the i29 has not restarted after five minutes: `i29-net-watch` on the serial console, then a restart.
+
+**E8.** It only reads. The archive holds passwords: it goes at once.
+
+```sh
+i29-cfgbackup status                                             # number, date and size of the newest copy
+i29-cfgbackup extract /tmp/copy.tgz && tar -tzf /tmp/copy.tgz | grep -c '^etc/config/'      # above 10
+rm /tmp/copy.tgz
+```
+
+## Image 14, after the watch
+
+| # | What | Cuts | Line |
+|---|---|---|---|
+| **E43** | [The statistics of the firmware](WIFI_LOCAL_DOWNLOAD_6.12.md#the-statistics-of-the-firmware), during a download at 2 m, on 2.4 GHz, then on 5 GHz | Nothing expected. A first time on the real chip: at worst it restarts, 5 s | W3, D13 |
+| **E45** | Two phones, one on the guest network of each band | The guest networks | W5, W6 |
+| **E46** | The refusals: a raw image, a radar channel, below | Nothing | U6, B8 |
+| **E16** | A network that is not on the air: who says it? | The guest network of E21 | A3 |
+| **E10** | A scan while the networks are on the air | Nothing expected | W2 |
+| **E6** | The group key renewed every 10 minutes, for an hour | The 5 GHz devices reconnect twice | W10, R6 |
+| **E18** | Weak signals disconnected, client limit | The weak devices | U1 |
+| **E19** | The slow clock for an hour, under traffic | Nothing expected | S11 |
+| **E15** | Each switch of the packet path, one after the other, 4 minutes: [step 1](HARDWARE_MAX_6.12.md#test-on-the-i29) | Nothing expected | S7 |
+| **E13** | GRO off: [commands](HARDWARE_MAX_6.12.md#gro-off-without-a-new-image) | The cables, some seconds, twice | S2 |
+| **E11** | `lan1` at 100 Mb/s, then automatic | `lan1`, some seconds, twice | U1 |
+| **E14** | `lan0` and `lan1` without the processor: [test](HW_BRIDGE_OFFLOAD_6.12.md#test-on-the-i29). `J1` connected, two PCs, no guest network | One PC, 10 minutes at most | S6 |
+| **E12** | The Wi-Fi chip restarted on purpose, then with a reload in the middle | All the Wi-Fi, about 5 s each time | W1, D11, R8 |
+| **E50** | The same image installed again from `/pro/` | Everything, about two minutes | U1 |
+
+**E43.** Beside the statistics, the bytes received from the phone (`0027`): after an upload of a known size, its line `rx bytes` must have risen by a little more than that size.
+
+```sh
+iw dev phy1-ap0 station dump | grep -E 'rx bytes|signal:'        # before the upload, then after
+```
+
+**E46.** `raw.bin` is an image of the CI as it comes, without the Wi-Fi files. Only checks, nothing is written:
+
+```sh
+sysupgrade -T /tmp/raw.bin && echo accepted                              # accepted: the nine files go with the settings
+sysupgrade -T -n /tmp/raw.bin || echo refused                            # refused, and it says why
+ubus call i29pro setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT80"}'     # "ok": false: radar channels wait for T148
+```
+
+**E16.** Only with the guest network of E21 on 2.4 GHz, so that nobody loses anything:
+
+```sh
+ip link set phy0-ap1 down
+sleep 660; cat /tmp/i29_wifi.alert             # Wi-Fi: 2.4 GHz without phy0-ap1
+```
+
+At the same time: a line in `logread -e i29-health`, the alert in `/pro/`, *Health problem* in Home Assistant, and the webhook if there is one. To bring the network back, switch the guest network off in `/pro/`, then on again:
+`ip link set phy0-ap1 up` alone was not enough on the virtual machine. All the alerts must go away in the ten minutes after.
+
+**E10.** One band, then the other. **Add or remove no network meanwhile**: read in the firmware, not tried, that would stop the chip (T148).
+
+```sh
+iw dev phy0-ap0 scan ap-force | grep -c '^BSS'
+iw dev phy1-ap0 scan ap-force | grep -c '^BSS'
+```
+
+It must give a number above 0 in some seconds, and `first_checks.sh` nothing new: both bands on their channel, with their devices. The button of `/pro/` (*Wi-Fi, VLAN & RF*) does the same.
+
+**E6.** With the 5 GHz band and its usual devices:
+
+```sh
+uci set wireless.radio1_0.wpa_group_rekey=600; uci commit wireless; wifi reload
+# an hour later
+iw dev phy1-ap0 station dump | grep -c '^Station'                       # as many as before
+logread | grep -c 'phy1-ap0.*group key handshake completed'             # about 6 for each device
+logread | grep -cE 'phy1-ap0: AP-STA-(CONNECTED|DISCONNECTED)'          # few: nobody lost the network at a renewal
+uci delete wireless.radio1_0.wpa_group_rekey; uci commit wireless; wifi reload
+```
+
+After a renewal, broadcast must still arrive: on a computer of the cable, delete a phone of the band from the ARP table (`arp -d`), then `ping` it.
+
+**E18.** Read first the weakest signal of the usual devices (`iw dev phy1-ap0 station dump | grep 'signal:'`), and choose a threshold **below** it, here -80. Then walk away with a phone:
+
+```sh
+ubus call i29pro setLoadBalance '{"enabled":true,"max_clients":32,"kick_below_rssi":-80}'; ubus call i29pro configGuard '{"action":"confirm"}'
+logread -f -e i29-health                       # "Weak client disconnected", at the second check below the threshold, one a minute
+ubus call i29pro setLoadBalance '{"enabled":false,"max_clients":32,"kick_below_rssi":-80}'
+```
+
+A device that stays below the threshold is sent away **again every minute** (seen on the virtual machine): switch it off as soon as the line has appeared.
+For the limit, give `max_clients` the number of devices that the band has now: once they are back, one more must be refused. The Wi-Fi restarts at each change of the limit.
+
+**E19.** `/pro/`, *System*, processor profile *Balanced*, then `iperf3 -c SERVER -t 3600` and E2 with `3600 60` in place of `43200`. No fault, no restart, and the temperature lower at rest than before.
+
+**E11.** From the Wi-Fi or `J1`, not from `lan1`:
+
+```sh
+ubus call i29pro setLanPortSpeed '{"iface":"lan1","mode":"100f"}'; ubus call i29pro configGuard '{"action":"confirm"}'
+sleep 10; cat /sys/class/net/lan1/speed        # 100
+ubus call i29pro setLanPortSpeed '{"iface":"lan1","mode":"auto"}'; ubus call i29pro configGuard '{"action":"confirm"}'
+sleep 10; cat /sys/class/net/lan1/speed        # 1000
+```
+
+**E12.** Three alone, then ten with a reload one second into each. About a minute each. The script stops at the first fault and changes nothing more, so that the i29 can be read as it is:
+
+```sh
+ssh root@ROUTER 'cat > /tmp/recoveries.sh' < tools/hwtest/recoveries.sh
+ssh root@ROUTER '(trap "" HUP; sh /tmp/recoveries.sh 3 > /tmp/recoveries.log 2>&1 < /dev/null &)'
+ssh root@ROUTER 'tail -n 5 /tmp/recoveries.log'                         # until "== end"
+ssh root@ROUTER '(trap "" HUP; sh /tmp/recoveries.sh 10 reload > /tmp/recoveries.log 2>&1 < /dev/null &)'
+```
+
+Each line must say `recovered`, with as many clients as before. Take a phone on 5 GHz along: with D11 this band sends and no longer hears. A restart cures it.
+
+## The next image
+
+Its first gain for the trials: **complete it with the Wi-Fi files of the i29**, and the button and the factory reset can no longer remove them. Image 14 was installed with the files in an archive, because `squashfs-tools` is not on the
+Mac. Two ways to have it, on the computer of the owner; the result is never published. With `brew install squashfs` or `apt install squashfs-tools`:
+
+```sh
+python3 tools/i29_wifi_fw.py image FACTORY.bin CI-guard-squashfs-sysupgrade.bin next-i29.bin
+```
+
+Or with Docker, nothing to install. `FACTORY.bin`, the official firmware of Tenda, and `CI.bin`, the image of the CI, are in a folder **outside the repository**, here `~/i29-private`:
+
+```sh
+docker run --rm -v "$PWD:/r:ro" -v "$HOME/i29-private:/w" debian:trixie-slim sh -c 'apt-get update -qq && apt-get install -qqy squashfs-tools python3 > /dev/null && python3 /r/tools/i29_wifi_fw.py image /w/FACTORY.bin /w/CI.bin /w/next-i29.bin'
+```
+
+It must say `firmware: 9 files, ... all as expected` and give the SHA-256 of the result. Then, with the maintainer present and `J1` connected:
+
+```sh
+ssh root@ROUTER 'cat > /tmp/next.bin' < next-i29.bin
+```
+
+And on the i29. The settings, the names of the Wi-Fi passwords per device included, are kept:
+
+```sh
+sha256sum /tmp/next.bin                                                  # as on the computer
+sysupgrade -T /tmp/next.bin && echo accepted
+sysupgrade /tmp/next.bin
+```
+
+SSH is back in about two minutes. `first_checks.sh` then says `they are in the image: a factory reset keeps them`. **Way back:** the raw image 14 of the CI, with the same two last lines. The i29 then keeps its nine files with the settings.
+
+| # | What | Must be seen | Line |
+|---|---|---|---|
+| **E44** | With the image that holds T147 (pull request 118): [reading 2 of the group frames](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client), with `dc_mcast_fair`, then during a download | `queue36` drops nothing; the download is not slower | A9 |
+| **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
+| **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
+| **E48** | The button held at power-on | Below | G6, R3 |
+| **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
+
+**E51.** Cuts nothing. Two wired computers, `iperf3 -s` on the `lan0` side. From the `lan1` side:
+
+```sh
+ssh root@ROUTER 'sh -s 40 "lan1 to lan0"' < tools/hwtest/frame_losses.sh &
+sleep 3; iperf3 -c SERVER -t 30
+```
+
+`out by lan0: Linux, in and out of the queue, socket` gives four numbers. They must be equal within a few hundred. If the line says `this image does not count`, or if the fourth is far from the third, the new count is wrong: keep
+`cat /sys/bus/platform/drivers/grx500-datapath/*/losses`, read twice.
+
+**E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
+`ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
+Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
+**Never on Tenda's system, nor on an i29 without the guard:** there, the same press is always a factory reset.
+
+## The long runs
+
+On one image, unchanged, once D14 is explained. They are the [release gate](STABILITY_STATUS.md#release-acceptance-gate-roadmap-5).
+
+| # | What | How | Line |
+|---|---|---|---|
+| **E60** | 24 h on 2.4 GHz, 24 h on 5 GHz, 24 h on both | E2 with `86400`, and a device that downloads on the band | R5, G3 |
+| **E61** | 100 restarts of the Wi-Fi chip | E12 with `100`: two hours at most. `buffers` must not fall round after round (A28) | R8, G4 |
+| **E62** | 12 h of `iperf3` between the cables, then to the Wi-Fi | `iperf3 -c SERVER -t 43200`, with E2 beside it | R11, G4 |
+| **E63** | 30 cold starts | Below | R1, G2 |
+| **E64** | An hour with both bands and the cables loaded | E2 with `3600 60`: under 100 °C | G1, R13 |
+| **E65** | 15 devices on 5 GHz | Name the 2.4 GHz network differently for an hour, or lower its limit | R7, G4 |
+
+**E63.** On the computer. It says when to cut the power, waits for the new start, for the guard's confirmation and for both bands. About four minutes each. **Never cut before it says so:**
+three starts that the guard has not confirmed lead to the rescue system.
+
+```sh
+I29_TARGET=root@ROUTER sh tools/hwtest/cold_boots.sh 30 | tee cold.txt
+```
+
+With a PoE switch or a plug that takes orders, put its command in `CUT`: nobody has to stay.
+
+## Last
+
+Once all the rest has passed, on an image that holds the Wi-Fi files (E1 says it), with a backup downloaded from `/pro/` and `J1` connected.
+
+| # | What | Must be seen | Line |
+|---|---|---|---|
+| **E70** | Factory reset: 5 s on the button | The i29 comes back with default settings **and its Wi-Fi files**. `/pro/` asks for a password before anything else. Restart once more: the old settings are then out of the flash | A12, C1, U1 |
+| **E71** | The backup restored from `/pro/`, confirmed within 60 s, then a restart | The same networks, passwords and links as before. The administrator's password is the new one | U7 |
+| **E72** | From the rescue system of E48, the main system written again: `i29-flash IMAGE SHA256`, **without** `nosettings` | The settings come back by themselves, from the copy of E8. On 2026-12-20 it was done with `nosettings` | U7, A43 |
+
+## Not yet
+
+| What | Why | Waits for |
+|---|---|---|
+| Country, channels 52 to 140, 160 MHz, change of channel without a cut | Can stop the Wi-Fi firmware. `/pro/` refuses them | T148 (W7) |
+| `short_path` 3 for more than some minutes | The network stopped with it | D14; then [reading 6](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order) |
+| `right_auto` | Needs E14 first, and does nothing with a guest network | S6 |
+| `flow_offloading_hw` | Never in this configuration | F5 of the status page |
+| More than 32 devices per band | The driver stops there | W8 |
+| More than two networks per radio, IoT network | One guest network with real devices comes first (E21) | W5 |
+| Channel "Auto (ACS)" | Would switch the band off | A survey of the channels |
+| Button and factory reset **on image 14** | A press that lasts 5 s removes the Wi-Fi files (C1) | A completed image |
+| A kernel stuck on purpose, a chip heated to 120 °C, `/overlay` broken on purpose, the network driver removed | Tried on virtual machines. On the i29 the risk is for nothing | — |
+| `tenda_restore.py write`, U-Boot or its environment | Only to save an i29 that does not start any more | — |
+
+Nothing to do by hand for these: they are in the image, and only a rare event shows them. An `EAPOL` frame without its mark (`0023`), a cut beacon (`0024`), a driver that fails to load (`0030`), a port of the switch removed (`0011`).
+WMM, U-APSD and RADIUS have no trial yet (W11).
+
+## Where these commands were typed
+
+None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
+simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
+E51: `frame_losses.sh` in QEMU, on the files of the real driver.
+E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

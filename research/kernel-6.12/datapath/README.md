@@ -23,11 +23,12 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0013` | One function per received frame, counters for several CPUs. Changes nothing by itself |
 | `0014` | `rx_spread`: received frames shared between CPUs, connection by connection |
 | `0015` | `losses`: what the driver and each port of both switches have lost. Eight more counters in `ethtool -S`. Reads only |
-| `0016` | A frame that the Wi-Fi sends before the driver is ready is freed |
+| `0016` | A frame that the Wi-Fi sends before the driver is ready is freed. **Always on** |
 | `0017` | `switches`: what waits in the two switches, and why ([the stop of 2026-12-23](../../../docs/NETWORK_STOP_2026-12-23.md)). Reads only |
 | `0018` | No pause frames on the cables, as with Tenda's firmware. **Always on** |
 | `0019` | A frame that has no port is dropped, not sent to a wrong one. **Always on** |
 | `0020` | `dc_mcast_fair`, a switch of the Wi-Fi driver: 144 copies of group frames may wait for the Wi-Fi in place of 32, and those who had none are first the next time ([why](../../../docs/HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client)) |
+| `0021` | `losses` and `ethtool -S lan0` count what `lan0` sends ([why they said 0](../../../docs/HARDWARE_MAX_6.12.md#what-lan0-sends)). Two more counters. Reads only |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, and `0014`, have
 [their own steps](../../../docs/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says

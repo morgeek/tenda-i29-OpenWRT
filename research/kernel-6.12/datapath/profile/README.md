@@ -74,7 +74,7 @@ The hardware here never gets stuck by itself: this clears the driver, not the ch
 - Two runs of the same code differ by 1 to 2 %, and two kernels by a little more, because their code lies elsewhere in the caches. **Under 3 %, a difference says nothing.**
 - An instruction is counted as 1.2 cycles, a line from L2 as 20, a line from the DRAM as 110, a register read as 110. The last two are assumptions.
 - A check on these assumptions: the simulation gives 42,100 cycles per data frame. The i29, with everything on one CPU, stopped at 184 to 191 Mb/s, which is about
-  47,000 (calculated from `HW_FINDINGS_2026-12-20.md` §26, on the T69 branch).
+  47,000 (calculated from `HW_FINDINGS_2026-12-20.md` §26).
 - The first version gave 46,400: it left in the caches the lines that the driver had given back to the hardware. Do not compare figures of the two versions.
 - Prefetch instructions are invisible to the plugin: **the bench cannot judge `rx_prefetch`.**
 - Two runs at the same time as something heavy on the same PC differ by up to 14 %: the timer ticks go on while the frames wait. Compare only runs made side by side on a quiet computer.

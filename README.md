@@ -19,7 +19,7 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | Both sockets at 1 Gb/s | About 400 Mb/s between them: every frame goes through the processor |
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
 | `/pro/`, Home Assistant link (MQTT), settings backup | Read and tried on the router; what was not tried is in the [audit of the page](docs/PRO_UI_AUDIT_6.12.md) |
-| Upgrade with `sysupgrade`, settings kept | Several times on 2026-12-22 |
+| Upgrade with `sysupgrade`, settings kept | Six times from 2026-12-22 to 24 |
 
 ### Known defects
 
@@ -30,12 +30,12 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 | **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | A patch is on the router since 2026-12-23; the case has not come back to test it (D11) |
 | **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
 | Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
-| "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
+| Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them since image 14; `uci` does not |
 | Faster path for the cables (`short_path` 3) | Off, and it stays off. Measured on the router: 720 to 900 Mb/s in place of 400, but the network stopped with it (D14) |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-24, 07:49, the i29 runs trial image 14 (`eaf5e5e`, on `dev`). Image 13 (`5c81b79`) before it ran 13 h 49, until [the network stop](docs/NETWORK_STOP_2026-12-23.md) of 2026-12-23, whose cause is still open. `main` has the code of image 12, `6cdeea5`.
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-24, 07:49, the i29 runs trial image 14 (`eaf5e5e`, on `dev`). Image 13 (`5c81b79`) before it lost its network after 13 h 25: [the stop](docs/NETWORK_STOP_2026-12-23.md) of 2026-12-23, whose cause is still open. `main` has the code of image 12, `6cdeea5`.
 
-What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
+What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md). What was never tried on the router has its commands ready: [`docs/I29_TRIALS.md`](docs/I29_TRIALS.md).
 
 ## Install
 
@@ -45,7 +45,7 @@ There is no download yet. An installation needs a serial console, a full backup 
 2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
 
 > [!IMPORTANT]
-> **An image straight from the CI has no working Wi-Fi on the i29.** It holds the Wi-Fi firmware of another router. [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29, which cannot be published. Image 13 and the ones before do not detect the mistake; since image 14, the page and `sysupgrade` refuse such an image.
+> **An image straight from the CI holds no Wi-Fi firmware:** Tenda's cannot be published. For a first installation, [`tools/i29_prepare_install.py`](tools/i29_prepare_install.py) puts in the firmware of your own i29. An upgrade that starts from image 14 or later keeps the files that the i29 has, and refuses an image that would leave it without Wi-Fi. Image 13 and the ones before see nothing: the Wi-Fi is then gone.
 >
 > **The first start has no password.** Set one at once.
 
@@ -115,7 +115,7 @@ sudo python3 -I tools/tenda_restore.py write <iface> FACTORY.bin ERASE          
 Start the tool, **then** power the i29 on; cut the power afterwards in every case, U-Boot waits for it. Because U-Boot checks neither order nor duplicates, the tool numbers every piece in bytes U-Boot echoes back, compares them with U-Boot's own count before sending the last piece, and never sends a piece twice. It refuses any file but the known factory one unless `--other-image` is given, and refuses anything larger than U-Boot erases (`0xC00000`). For the read-only handshake alone, [`tools/hwtest/uboot_lan1.sh`](tools/hwtest/uboot_lan1.sh) can only send the type `1` request.
 
 > [!WARNING]
-> Gate G2 is **not held** yet: the handshake and the full-speed transfer are proven, the erase and write are not. Until a `write` has been done once with a known-good image, this is not a recovery path to rely on, and [`AGENTS.md`](AGENTS.md) rule 4 still applies.
+> The handshake and the full-speed transfer are proven, the erase and the write are not. Until a `write` has been done once with a known-good image, this is not a recovery path to rely on, and [`AGENTS.md`](AGENTS.md) rule 4 still applies. The proven ways back are the serial console and the rescue system (2026-12-20).
 
 ## 📸 Screenshots (`/pro/` Console)
 
@@ -143,6 +143,7 @@ The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is
 |---|---|
 | [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) | **What is proven, what is not**, and the open defects |
 | [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md) | **The list of all open work** |
+| [`docs/I29_TRIALS.md`](docs/I29_TRIALS.md) | **What has never run on the router**, with the commands and what to expect. In French, for a phone: [`docs/FICHE_ESSAIS_I29.md`](docs/FICHE_ESSAIS_I29.md) |
 | [`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md) | The measurements made on the router |
 | [`docs/ANTIBRICK_DESIGN.md`](docs/ANTIBRICK_DESIGN.md) | Boot guard and rescue system |
 | [`research/kernel-6.12/README.md`](research/kernel-6.12/README.md) | How the 6.12 image is built, and its patches |

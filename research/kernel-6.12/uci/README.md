@@ -17,4 +17,4 @@ B=port/build_dir/target-mips_interaptiv_musl      # a built port; the test compi
 python3 research/kernel-6.12/uci/test_full_storage.py $B/uci-2* $(ls -d $B/libubox-* | tail -1)     # needs the right to mount a tmpfs
 ```
 
-Not tried on the i29, whose storage is another file system (JFFS2 or UBIFS behind an overlay) than the test's (tmpfs).
+Not tried on the i29, whose storage is another file system (JFFS2 behind an overlay) than the test's (tmpfs).

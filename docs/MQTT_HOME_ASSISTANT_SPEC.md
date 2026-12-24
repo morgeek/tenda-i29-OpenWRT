@@ -27,9 +27,9 @@ Measured on the maintainer's i29 (details and sources: [`HARDWARE_MAP.md`](HARDW
 |---|---|---|
 | SoC / CPU | Intel GRX350 (GRX500 family), MIPS interAptiv 2 cores × 2 threads, **800 MHz** (OPP 800 / 600 / 150 MHz), big-endian, `musl` soft-float, **no MIPS16** | Build `-march=mips32 -mno-mips16 -msoft-float` (6.12 toolchain). No busy loop: one `poll()` loop, work only on timers and events, target < 1 % CPU on average. |
 | RAM | **128 MiB physical** (measured 2026-12-16 by address aliasing; the 256 MiB guess was wrong), 121.7 MiB seen by Linux | Resident memory < 2 MiB; bounded queue (at most 50 events while the broker is away, oldest dropped first; measurements are not queued). |
-| Flash | **Winbond W25Q128, 16 MiB SPI NOR**, 64 KiB erase; on 6.12 `/overlay` ≈ 6.3 MiB after first install (CI, 2026-12-17) | **Never write to flash in the loop**: counters and queues live in RAM (`/tmp`); only `/etc/config/i29mqtt` is written, and only when the user saves the page. Budget < 100 KiB. |
+| Flash | **Winbond W25Q128, 16 MiB SPI NOR**, 64 KiB erase; on 6.12 `/overlay` has about 5.5 MiB free | **Never write to flash in the loop**: counters and queues live in RAM (`/tmp`); only `/etc/config/i29mqtt` is written, and only when the user saves the page. Budget < 100 KiB. |
 | Wi-Fi | **One** dual-band Intel WAVE600 chip (WAV654 class, `8086:09d0`) on two PCIe links; 2×2 2.4 GHz + 2×2 5 GHz, firmware gen6b | Two radios in Home Assistant (2.4 and 5 GHz) from one chip; clients and stations come from the 6.12 `hostapd` ubus objects. |
-| Temperatures | `wave600` hwmon (radios) and `grx500` hwmon (SoC); `i29-thermal` leaves one antenna per radio from 110 °C on a radio, all of them again below 105 °C, and holds the processor at 150 MHz from 115 °C | Sensors: radio(s) + SoC. The thermal binary sensor is on while a radio is at 105 °C or more; it does not read the state of `i29-thermal`. |
+| Temperatures | `wave600` hwmon (radios) and `grx500` hwmon (SoC); `i29-thermal` leaves one antenna per radio from 110 °C on a radio, all of them again below 105 °C, and holds the processor at 150 MHz from 115 °C. Since image 14: Wi-Fi off at 120 °C, restart at 125 °C | Sensors: radio(s) + SoC. The thermal binary sensor is on while a radio is at 105 °C or more; it does not read the state of `i29-thermal`. |
 | Ethernet | 2 × GbE: **LAN0 (PoE in, 802.3at)** = `lan0`, **LAN1** = `lan1`, both in `br-lan` on 6.12 (access point, no WAN) | Port names in HA: "LAN0 (PoE)" and "LAN1". The maintainer's i29 is powered over LAN0 (injector): a short link drop there is reported (as the drops of 2026-12-16), but a loss of power can only show afterwards, as a `reboot` event. |
 | LEDs / button | green `gpio-451`, red `gpio-452` (active low); reset button `gpio-450` (GPIO1 input `0x16c00104` bit 2); Tenda factory reset after 8 s | The LED switch drives the existing `/pro/` LED setting (both LEDs). The button is not exposed to HA. |
 | Watchdogs | 3 hardware watchdogs, `wdt0` armed (30 s) by procd; reset cause in RCU `0x16000014` | The daemon never touches the watchdog. The reset cause, when read by the 6.12 stack, goes into the `reboot` event. |
@@ -128,13 +128,13 @@ Retained discovery uses **device discovery** (`homeassistant/device/<id>/config`
 - Each associated client becomes a `device_tracker` with `source_type: router`, state `home` / `not_home`. Attributes: IP, hostname (DHCP lease), SSID, band, RSSI, link rate, connected since.
 - `not_home` only after `consider_home` seconds without the client, so a roam between bands or a short drop does not flap.
 - **Merging**: each tracker's discovery carries `"device": {"connections": [["mac", "<mac>"]]}`. Home Assistant attaches the entity to an **existing device that already declares the same MAC** (ESPHome, Shelly, many Wi-Fi bulbs and plugs, the router integrations…), and creates a new device only when none matches.
-  Honest limits: phones and computers use a **private (random) MAC** per SSID; the HA Companion app does not declare the Wi-Fi MAC. Those clients appear as new devices; the user can then assign the tracker to the right person. `/pro/` shows which clients were merged and which were not.
+  Honest limits: phones and computers use a **private (random) MAC** per SSID; the HA Companion app does not declare the Wi-Fi MAC. Those clients appear as new devices; the user can then assign the tracker to the right person. `/pro/` shows which clients have a name; it does not know which ones Home Assistant merged.
 - `trackers = allowlist` publishes only MACs ticked in `/pro/`; `off` publishes none and removes the old ones.
 
 ## 6. Data (sources and names)
 
 ### 6.1 Router state (`interval_fast`)
-uptime, CPU load %, CPU frequency (when the 6.12 cpufreq work lands), free RAM, `/overlay` free space, health flag (from the health guard), gateway latency. Source: `i29prod getFast`.
+uptime, CPU load %, CPU frequency, free RAM, `/overlay` free space, health flag (from the health guard), gateway latency. Source: `i29prod getFast`.
 
 ### 6.2 Temperatures
 WAVE600 radios (`wave600` hwmon) and SoC (`grx500` hwmon), `°C`, `device_class: temperature`. Binary sensor *Thermal power limit*: a radio at 105 °C or more. Source: `i29prod` (hwmon). The radios give a temperature since the driver patch `0025` (image 13).
@@ -178,7 +178,7 @@ Home Assistant **`event` entity** (MQTT `event` platform) on `i29/<id>/event`, `
 Safety rules:
 - A command switched off in `/pro/` is **not published in discovery** and is refused if received anyway (`{"ok": false, "error": "disabled"}`).
 - At most one command per second; `reboot` at most once per 10 min; a radio cannot be switched off if it would leave **no** radio on.
-- Every command (accepted or refused) is logged in the `/pro/` journal with its source client id.
+- An accepted command is in the `/pro/` journal, a refused one in the system log only. MQTT does not say who sent it, so the sender is not recorded.
 - Discovery payloads of switches carry `optimistic: false`: the state shown in HA is the one the router reports after applying, not the one requested.
 
 ## 9. `/pro/` page "Home Assistant"
@@ -284,7 +284,7 @@ config health 'health'
   Assistant removes the entity) and clears the retained health topics.
 - `/pro/` shows a "Weak signal" / "N reconnections" chip beside each device with a problem (from the status file).
 - **Cost** (host build, x86-64): +3.9 KB of code, +20 KB of static memory (128 devices × reconnection ring). MIPS
-  static build: see the CI job `build-i29-mqttd-stock`.
+  static build: the CI job `build-i29-mqttd-stock`, on the branch `legacy`.
 
 Example automation (Home Assistant):
 

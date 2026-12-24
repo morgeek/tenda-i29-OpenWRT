@@ -18,7 +18,7 @@ Never, until the serial console works both ways: anything that writes the flash 
 `fw_setenv`, `firstboot`, `jffs2reset`, `i29-install`, `tenda_restore.py rehearse` or `write`), `uci commit`, `mem -w`,
 the reset button held 8 s (factory reset: a restart does not bring the settings back), changes to `/etc` or `/overlay`.
 
-**Results of 2026-12-18** (tests 0, 1, 2, 6 and 7): [`NO_UART_RESULTS_2026-12-18.md`](history/NO_UART_RESULTS_2026-12-18.md).
+**Results of 2026-12-18** (tests 0 to 3 and 5 to 7; what follows was written before them): [`NO_UART_RESULTS_2026-12-18.md`](history/NO_UART_RESULTS_2026-12-18.md).
 
 Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-12-19`), never into the repository.
 
@@ -31,8 +31,8 @@ Results go to the Mac, in `I29_OUT` (default `~/Desktop/i29-dumps/weekend-2026-1
 | 2 | The CPU at 800, 600, 150 MHz | `tools/hwtest/clock_probe.sh speeds` | under 1 min | no | Proves on the chip the register values the 6.12 CPU frequency driver writes (2, 3, 9 in bits 12-15, nothing else changes) |
 | 3 | Reset button, short presses only | `tools/hwtest/button_watch.sh` ([bench §3](history/BENCH_TESTS_2026-12-19.md#3-part-d-first-half-the-button-short-presses-10-min)) | 10 min | someone presses, **under 3 s** | Condition 11: the guard and the rescue system read this button |
 | 4 | The installer of the 6.12 image, `check` only, on this router | Below | 10 min | no | The one step of the installation that can be proven without the serial console: the real program on the real kernel, the flash layout it expects, the U-Boot the boot guard was built for |
-| 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1**: none on 2026-12-18 | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](history/BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
-| 6 | The Ethernet switch at work, read-only (N7). **Waits for the maintainer's OK on the list** | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
+| 5 | U-Boot's network recovery answers on LAN1. **Needs a cable from the Mac to LAN1** | `tools/hwtest/uboot_lan1.sh probe <adapter> 90` ([bench §4.4](history/BENCH_TESTS_2026-12-19.md#44-power-on-with-the-recovery-request)), Mac on LAN1 with its USB-C adapter, then power on | 5 min | someone plugs the cable, then powers off and on (LAN0 is the PoE power) | **Gate G2's missing piece**: a way back to Tenda's system by cable alone, without the serial console |
+| 6 | The Ethernet switch at work, read-only (N7) | `tools/hwtest/switch_probe.sh read --mask` ([Test 6](#test-6-switch-reference-n7)) | about 30 s | no | A reference of what Tenda's system sees on the switch (links, MAC table, counters, interrupts, pins, clocks) to compare with the 6.12 Ethernet |
 | 7 | Identification registers of the chip, read-only | `tools/hwtest/soc_ids.sh read` ([Test 7](#test-7-identification-registers)) | a few seconds | no | The real values that the emulated start of 6.12 still assumes (Coherence Manager, GIC, timer routing, chip id), the pins of the right switch's management bus (N1), the clock gates (K3) |
 | 8 | MQTT link to Home Assistant, **in RAM only** (maintainer's choice of 2026-12-18) | `ram_trial.sh start 2`, `3`, then `7 --artifacts DIR` ([Test 8](#test-8-mqtt-link-to-home-assistant-in-ram)) | 15 min | someone creates the `i29` login in the Mosquitto add-on and types its password in `/pro/` | Home Assistant receives the i29 before the 6.12 image; proves the daemon on the real router |
 | 9 | Memory of Tenda's idle daemons, and what stopping them gives (plan A, maintainer's choice of 2026-12-19) | `tools/hwtest/daemon_mem.sh read`, then `stop` | 1 min, then 5 min of watching | no | Which Tenda services still run and what they cost in RAM, before deciding whether to switch them off for good (that would write `/etc`: separate OK). `kill` only; stops at the first change of the Wi-Fi (hostapd processes, steerd, msgd, interfaces) or of the gateway ping; a restart brings everything back |
@@ -87,10 +87,10 @@ Already run on virtual machines with Tenda's own system and layout (`antibrick/t
 
 ### Test 6: switch reference (N7)
 
-**Waits for the maintainer's OK on the list.** Nothing below runs until it is given. Task N7 of
+**Done on 2026-12-18**, with the maintainer's OK ([results](history/NO_UART_RESULTS_2026-12-18.md)). Task N7 of
 [FIRST_BOOT_ODDS_6.12.md](history/FIRST_BOOT_ODDS_6.12.md): a reference of the Ethernet switch at work on Tenda's system, like
 the Wi-Fi one, so that the 6.12 Ethernet can be compared with it. Written and tested offline only (fake `switch_cli`,
-fake `/sys`, `tests/test_hwtest.py`); not run on the i29 yet.
+fake `/sys`, `tests/test_hwtest.py`).
 
 **Only commands that read.** Nothing is written to flash, `/etc`, `/overlay` or a register. No `uci commit`, no counter
 is cleared, no `switch_cli` command that sets, adds, removes or clears anything. The `*_GET` and `*_READ` names were found
@@ -149,7 +149,7 @@ never goes into Git. Two different MAC addresses with the same last byte look al
 Twenty-one 32-bit reads with Tenda's `/usr/sbin/mem -d` (display, never `-w`), the way the registers of 2026-12-16 were
 read: the Coherence Manager's configuration, revision and bases, the GIC's configuration and what it can route, the
 chip id, the function of pins 32, 33, 42 and 43 (N1), and the state of the clock gates (K3). These registers describe the chip and what U-Boot set up; none is a status, pending or counter register, so
-none changes when read. Nothing is written: a restart has nothing to undo. Written and tested offline only (fake `mem`
+none changes when read. Nothing is written: a restart has nothing to undo. Run on the i29 on 2026-12-18, after tests offline (fake `mem`
 that refuses anything but `-d`, `tests/test_hwtest.py`).
 
 ```sh
@@ -172,7 +172,7 @@ and put it back, Tenda's system starts as usual.
   driver or formula must change, and the files say how.
 - The button log, as in the bench procedure.
 - The full output of test 4, and the two `free`.
-- Test 6, once approved: `eth/read.txt` made with `--mask`.
+- Test 6: `eth/read.txt` made with `--mask`.
 - `soc/read.txt` of test 7.
 - `uboot-lan1/` and the line printed by the probe: `U-Boot ANSWERED on LAN1`, or not.
 

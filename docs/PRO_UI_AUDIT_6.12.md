@@ -2,7 +2,7 @@
 
 Audit of 2026-12-21/22, asked by the maintainer: *a control that exists in the UI is not a proof that it works on the router (the CPU frequency, for example)*. Code audited: `dev` (then called `fix/audit-p0`) at `c122001`. The fixes are in `dev`.
 
-**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the installed image does not have the fix. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands, and works since the fix; name, passphrases, guests, schedule, steering and VLANs act too, but no device has joined with a new passphrase or as a guest yet: [plan](#test-on-the-i29).
+**Result.** 92 methods were followed from the button to the kernel or the daemon. About thirty controls had no effect, showed a false value, or lost their effect after a restart. They now act, or they are hidden and refused with a reason. On the i29, what the page *shows* was compared with the system on 2026-12-22 ([results](#results-on-the-i29)). The settings that cut nothing were tried there the same day: all acted except the CPU profile, which reported a false error. With the fix, loaded in RAM only, the three profiles work there; the fix is in the installed images since `d3a1ee2`. Of the settings that interrupt the Wi-Fi, power, channel and width work; the tuning card cut both bands, and works since the fix; name, passphrases, guests, schedule, steering and VLANs act too, but no device has joined with a new passphrase or as a guest yet: [plan](#test-on-the-i29).
 
 ## How to read the proof column
 
@@ -77,7 +77,7 @@ Now: the field is a real idle sign-out in the page (0 = never), `rpcd`'s value i
 
 ## Nothing wrong found by reading
 
-Not changed, and still to be proven on the router: LED on/off/locate and schedule, kick, Wake-on-LAN, iperf3, VLAN, MAC filter, multiple passphrases, HTTPS redirect (on by default in images from 2026-12-23), SSH keys, root password, 2FA, audit log, webhook, MQTT, NAS backup, backup and restore, configuration diff, logs, kernel log, processes, roaming log, temperatures, firmware check and flash, fleet, NDR, RF scan.
+Not changed. Seen on the router since, as settings or by reading: LED on and off, VLAN, multiple passphrases, HTTPS redirect, MQTT, temperatures, logs, kernel log, processes, configuration diff. Still to be proven there: LED locate and schedule, kick, Wake-on-LAN, iperf3, MAC filter, SSH keys, root password, 2FA, webhook, NAS backup, backup and restore, roaming log with a device that moves, firmware check and flash, NDR, RF scan ([trials](I29_TRIALS.md)). The fleet cannot work before `i29-acme` is in the image.
 
 ## Settings checked against the driver's missing operations
 
@@ -112,9 +112,9 @@ Every page was read again, desktop and phone width, next to what the i29 really 
 
 The end-to-end test opens every page of the 6.12 demo and fails on any of those names, on `undefined`, `NaN` or `null`.
 
-**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, fleet, 802.11k neighbours, MAC filter, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)) and no longer carry the note. Name, passphrases, guests and steering keep it until a device has used them.
+**Offered, but never tried on the i29.** On 6.12 the page says "not tried on the i29 yet" next to the title of each: network name and passphrase, guest network, several passphrases, band steering, fleet, 802.11k neighbours, MAC filter, LAN address, IPv6, LAN port speed, client limit, a press on the button, automatic NAS backup from end to end, two-factor sign-in, HTTPS certificate, root password, SSH keys, firmware update and factory reset. Channels 52 to 140, 160 MHz and the country are named in the text of the radio card. **After a trial that succeeds, remove `data-untried` from that title in `index.html`** and record the result below. Tuning, schedule and VLAN were tried that evening ([results](#results-on-the-i29)) and no longer carry the note. The fleet is offered, but cannot work on 6.12 yet: without `/usr/sbin/i29acme`, which is not in the image, no other i29 is read and no certificate pin is shown. Name, passphrases, guests and steering keep it until a device has used them.
 
-**To look at:** the Wi-Fi radios give no temperature with this driver, so the thermal guard cannot see a hot radio, only a hot processor.
+**Solved since:** the Wi-Fi chip gives its temperature since image 13 (`0025`), and the thermal guard protects it too.
 
 ## Known limits, not fixed here
 
@@ -123,7 +123,7 @@ Several of these points, and of the results below, have [an answer since](#answe
 - **Guest network.** "Isolation" separates guests from each other. Without a VLAN they are on the home network. The page now says so; a real guest network is a separate task.
 - **Isolation between bands.** Two clients of the same guest network, one on each band, can reach each other (see the table above).
 - **Radar.** Channels 52 to 140 and 160 MHz have never been tried on the i29.
-- **Country change** with the radios on can crash the Wi-Fi firmware (T60). The control is still offered, under the 60 s guard.
+- **Country change** with the radios on can crash the Wi-Fi firmware (T60). Since image 14, `/pro/` refuses another country, channels 52 to 140 and 160 MHz until T148 is done (T149). Image 13 still offered the control, under the 60 s guard.
 - **usteer** rewrites the 802.11k list while it runs: neighbours typed by hand may not stay.
 - **Rate limit.** Traffic that the Wave600 driver sends through DirectConnect may not pass through `cake`. Only a measurement on the i29 tells.
 - **Webhook.** The image's `wget` is `uclient-fetch`. It does POST, over http and https, with the certificate checked (OpenWrt 25.12.6 in a container, 2026-12-22; not on the i29). It sends the text in pieces (`Transfer-Encoding: chunked`): a home-made receiver that only reads `Content-Length` sees an empty message. An alert that cannot leave now waits and is tried again (T122); before, it was lost, and the next ones were silent for half an hour.
@@ -135,8 +135,8 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 
 | Point of this page | Answer | Proof | Left |
 |---|---|---|---|
-| Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027`, in image 13, counts both. Retries and failures stay at 0 until T108 | sim: fails without the patch, passes with it | An image. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
-| Webhook | `wget` can POST, over http and https, and checks the certificate. The real fault was elsewhere: the alert was noted as sent before it left, so one that could not leave was lost, and the next ones were silent for 30 minutes. Now it waits and leaves later (`agent/T122-webhook-not-lost`) | 25.12 | An image, then one alert seen by the receiver |
+| Received bytes of a client: 269 for 17,861 packets | The driver counts the packets and forgets the bytes. `0027`, since image 13, counts both. Retries and failures stay at 0 as long as `0029` is not switched on (image 14, off by default) | sim: fails without the patch, passes with it | Compare the value on the i29. Then `/pro/`, `i29prod` and `/metrics` can show the received bytes again |
+| Webhook | `wget` can POST, over http and https, and checks the certificate. The real fault was elsewhere: the alert was noted as sent before it left, so one that could not leave was lost, and the next ones were silent for 30 minutes. Now it waits and leaves later (T122, in image 13) | 25.12 | One alert seen by the receiver |
 | Isolation between bands | Add `option bridge_isolate '1'` next to `option isolate '1'` on the guest network of each band. `netifd` then isolates these two ports of `br-lan` and no other: guests of one band no longer reach those of the other, and both keep the cable. It does not hide the home network, that takes a VLAN | 25.12: `netifd` with two pretend radios, then the frames on a real Linux bridge | Written in `/pro/` (T138). Then two phones |
 | Neighbours typed by hand, with steering on | They do not stay: `usteer` sends its own list every second, and `hostapd` empties the old one first | read | `/pro/`: say so while steering is on |
 | Rate limit: `cake` counts 285 kB, the interface 848 kB | No frame goes around `cake`: the driver has one transmit function, and DirectConnect comes after it. `cake` counts a group frame once. The driver then makes one copy per client, which the interface counts and `cake` does not limit. The direction fits; the amount was not reproduced | read | `iperf3 -R` under a limit |
@@ -144,8 +144,8 @@ Looked up in the sources, in the Wi-Fi simulator and in OpenWrt containers, on a
 | Firmware crash during the reload of 08:05 | `APP_FATAL` 2302 comes from a missing hidden master VAP: `0019` with `0020`, on the i29 since image `d3a1ee2`. No crash in the reloads of 18:47 | i29 | Nothing |
 | 5 GHz that sends and does not receive | Not known why on the i29. A reload during a recovery, suspected above, does break the driver in the simulator: `0018`, always with `0026` | sim | [W1](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
 | Radio temperature | The firmware has it, the driver asked with the wrong message: `0025`, in image 13. `i29-thermal` then works as it is | i29: 57 °C read on 2026-12-23 ([HWF §33.3](HW_FINDINGS_2026-12-20.md)) | [W4](PATH_TO_THE_GOAL.md#22-wi-fi-reliability) |
-| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | read | T108 |
-| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it with T138, and the page says how to complete the image | 25.12, virtual machine | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
+| Noise and channel load, automatic channel | What the firmware can give, and what must be written: [HARDWARE_READINGS](HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer). Load and noise are in `0029` | read, sim | The survey that the automatic channel needs |
+| An image straight from the CI, without the i29's Wi-Fi firmware | Confirmed on image 13. Both refuse it since image 14 (T138), and the page says how to complete the image | 25.12, virtual machine | [U6](PATH_TO_THE_GOAL.md#24-pro-home-assistant-and-backup) |
 | Both cable links drop during a network reload | Leave these drops out of the count of D12, where `lan0` drops by itself | i29 | Nothing |
 
 Still without an answer: a country change with the radios on, channels 52 to 140, and where the missing 5 GHz devices of 18:52 went.
@@ -300,3 +300,5 @@ Restart from `/pro/`, then check that pause, storm limit, rate limit, CPU profil
 ### E. Only with the maintainer's explicit agreement
 
 Factory reset, firmware flash, restore of a backup, root password, SSH keys, country change.
+
+**Not on image 14:** the factory reset erases its Wi-Fi files, which are in `/overlay` only (C1). A firmware flash keeps them with the settings; the country is refused. The order and the commands: [`I29_TRIALS.md`](I29_TRIALS.md).

@@ -6,7 +6,7 @@ This board is the queue for agent-sized tasks. Read [`AGENTS.md`](../AGENTS.md) 
 
 ## Ultimate project objective
 
-The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration (by the address table of the switch: the PAE only takes routed traffic, and the i29 is a bridge). Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
+The final deliverable is a flashable `.bin` that replaces the i29's complete OS with Linux `6.12` while preserving the user-visible functionality of the Linux 4.9 reference, including Wi-Fi multi-SSID and hardware acceleration (by the address table of the switch: the PAE only takes routed traffic, and the i29 is a bridge). These two may come after the first release (maintainer, 2026-12-23). Full feature parity, a proven recovery path, and hardware validation are part of accepting the replacement image. See [`ROADMAP-LINUX-6.12-STABILITY.md`](ROADMAP-LINUX-6.12-STABILITY.md) for acceptance criteria.
 
 - **Lead agent** owns integration on `dev`, CI workflow changes, `VERIFIED_FACTS.md`, and the status column of this board. Only the maintainer merges to `main`.
 - **External agents** work only on their own `agent/*` branches based on `dev` and hand work back through draft PRs.
@@ -28,7 +28,7 @@ The final deliverable is a flashable `.bin` that replaces the i29's complete OS 
 
 The open tasks left this page on 2026-12-24 (section 3 says where each one is now). The Closed table below keeps short outcome notes; completed task briefs and older queue rows are archived in [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md).
 
-Historical handoffs are indexed in [`history/README.md`](history/README.md). Work that needs no router: [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md).
+Historical handoffs are indexed in [`history/README.md`](history/README.md). Task sheets of 2026-12-22, most of them done: [`HANDOFF_2026-12-22.md`](HANDOFF_2026-12-22.md).
 
 ### Branches merged in `dev` on 2026-12-23 (state of 2026-12-22)
 
@@ -81,8 +81,8 @@ These branches are merged in `dev` since 2026-12-23, and deleted. Read their wor
 8. **No hardware assumed.** Tasks marked 🔌 need the physical router; do not claim them without device access. Never flash, never touch `uboot`/`calibration` MTDs.
 9. **Hard technical constraints** (from `AGENTS.md`, enforced by CI):
    - MIPS32 big-endian, `musl` soft-float, **zero MIPS16** (`-EB -march=mips32 -mno-mips16 -msoft-float`).
-   - Stock `4.9.206` kernel untouched; no `.bin` / `.cfg` / MTD dumps / keys in Git (only exception: the existing `dumps/`, maintainer decision, see its README).
-   - `i29acme` links against the router's `/rom` `libcurl` 7.66 and `libmbedcrypto`/`libmbedx509` **2.16.x** (2.16.4 per the stock `opkg`; the CI headers are 2.16.3): do **not** call any curl/mbedtls function that is not already used (see the link stubs in `.github/workflows/build-acme.yml`); the binary is built with BIND_NOW and would fail to start on the device.
+   - Stock `4.9.206` kernel untouched; no `.bin` / `.cfg` / MTD dumps / keys in Git, `dumps/` included (maintainer, 2026-12-22, see [its page](../dumps/README.md)).
+   - *4.9 only, on `legacy`:* `i29acme` links against the router's `/rom` `libcurl` 7.66 and `libmbedcrypto`/`libmbedx509` **2.16.x** (2.16.4 per the stock `opkg`; the CI headers are 2.16.3): do **not** call any curl/mbedtls function that is not already used (see the link stubs in `.github/workflows/build-acme.yml`); the binary is built with BIND_NOW and would fail to start on the device.
    - LF line endings everywhere (`.gitattributes`); POSIX `sh` for on-device scripts (BusyBox `ash`); Lua 5.1 for the rpcd plugin.
    - Every new i18n key must exist in **EN/FR/DE/ES** (CI parity check).
 10. Use Conventional Commits (`fix(acme): ...`, `test(i29prod): ...`). One task per PR; several small commits are fine.
@@ -92,9 +92,9 @@ These branches are merged in `dev` since 2026-12-23, and deleted. Read their wor
 
 | File | Guidance |
 |---|---|
-| `luci-app-i29-pro/usr/libexec/rpcd/i29pro` | ~4.9k lines, touched by many tasks: keep edits inside one method/helper, rebase often. |
+| `luci-app-i29-pro/usr/libexec/rpcd/i29pro` | ~7.9k lines, touched by many tasks: keep edits inside one method/helper, rebase often. |
 | `luci-app-i29-pro/www/pro/app.js`, `i18n.js` | Add keys to all 4 languages; never reorder existing keys. |
-| `tools/harden_pro.sh`, `tools/build_pro_firmware.py` | The managed `# BEGIN/END i29-pro-ratelimit` firewall block must stay identical in both. |
+| `tools/harden_pro.sh`, `tools/build_pro_firmware.py` | *4.9 only, on `legacy`.* The managed `# BEGIN/END i29-pro-ratelimit` firewall block must stay identical in both. |
 | `.github/workflows/*` | **Lead agent only.** Propose CI changes in your PR description. |
 | `VERIFIED_FACTS.md` | **Lead agent only** (requires live hardware measurements). |
 
@@ -110,7 +110,7 @@ Run what applies to the files you touched and paste the result lines in the PR:
 | rpcd / installer behaviour | `sh tests/integration/run_in_docker.sh` (add `--with-guard` if you touched Config Guard) |
 | `i29prod` C | `cc -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29PROD_UNIT_TEST -Isrc/i29prod/test_stubs src/i29prod/test_i29prod.c -o /tmp/t && /tmp/t` |
 | `i29acme` C | `cc -std=gnu99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -DI29ACME_UNIT_TEST src/acme/test_i29acme.c -o /tmp/a && /tmp/a` |
-| MIPS cross-build | Triggered by CI on push (`Build i29prod`, `Build ACME Client`, `Build the web stack`): must stay green, `e_flags=0x70001005`, unchanged `DT_NEEDED`. |
+| MIPS cross-build | *4.9 only, on `legacy`.* Triggered by CI on push (`Build i29prod`, `Build ACME Client`, `Build the web stack`): must stay green, `e_flags=0x70001005`, unchanged `DT_NEEDED`. |
 | Shell scripts | `sh -n <file>` and `shellcheck -S warning -e SC1091,SC2034,SC2086,SC2154,SC3043 <file>` |
 | Web UI | `node --check luci-app-i29-pro/www/pro/app.js` + the `e2e-demo` CI job (Playwright, `tests/e2e_demo.mjs`, `tests/sw_cache.mjs`) |
 | Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`; first `python3 tools/uboot_dump.py` |
@@ -156,7 +156,7 @@ Programme items (releases, turnkey image, router mode, kernel) are **lead-owned*
 | T27 | Done (2026-12-16): 802.11r stays off (the stock script uses a public key between access points), 802.11k can be enabled if wanted ([report §9](history/LIVE_READONLY_2026-12-16.md#9-80211r-and-80211k-task-t27)). `/pro/` shows the real state. |
 | T23 | Done (`7fbc3cb`, run on 2026-12-15): on the factory rootfs under QEMU, `uclient-fetch` refuses an unknown CA and accepts it once added to the shipped bundle, so the whole bundle is parsed. The `d445be6` patch is not needed. |
 | T07 | **Closed, not feasible with the stock modules** (2026-12-15). The device inventory ([`raw/2026-12-14/inventory_03_modules.txt`](raw/2026-12-14/inventory_03_modules.txt)) lists `xt_limit.ko` but neither `xt_hashlimit.ko` nor `xt_recent.ko`. The global SSH limit stays. |
-| T21 | Done (PR #3): [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), verdict *plausible*. The live handshake is a maintainer action, tracked in roadmap M7 (gate G2). |
+| T21 | Done (PR #3): [`UBOOT_RECOVERY_G2.md`](UBOOT_RECOVERY_G2.md), verdict *plausible*. On the i29 on 2026-12-18: the handshake and a full rehearsal passed; `write` has never run on it ([results](BENCH_RESULTS_2026-12-18.md)). |
 
 ---
 
@@ -187,6 +187,6 @@ Historical task brief: [`history/AGENT_TASKBOARD_COMPLETED_2026-12-21.md`](histo
   gone: the first upgrade worked, every later one stopped before installing. CI Checks did not run on pull requests to `dev`; since 2026-12-16 it does.
 - **A test that mounts `/dev` in a chroot can erase the host's.** Check `/proc/mounts` before `rm -rf` (`ubus_stack_ab.sh`).
 - **Check that a test can fail.** The Wi-Fi isolation tests were run against a sabotaged driver before they were trusted.
-- **Vendor binaries:** `dumps/` is the only allowed place, by explicit maintainer decision. It is analysis input only: never flash it. The U-Boot environments (`mtd2`/`mtd3`) are not published.
+- **Vendor binaries:** none in the tree since 2026-12-22 (maintainer). `dumps/` holds the device tree, the names of the functions and the checksums; `tools/uboot_dump.py` fetches U-Boot for the tests, where git ignores it. Never flash it. The U-Boot environments (`mtd2`/`mtd3`) are not published.
 - **Orphan libraries** listed in [`FLASH_LAYOUT_AND_UBOOT_NOTES.md`](FLASH_LAYOUT_AND_UBOOT_NOTES.md) §6 are **not** in `PURGE_PATHS` yet: each one needs a consumer check first.
 - **Running `tools/tenda_probe*.py` on the LAN1 socket is a maintainer action:** once the router acks, it waits in upgrade mode until it is power-cycled.

@@ -22,7 +22,7 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
 | `firmware` partition with `denx,uimage` | proposal | low-medium |
 | pcie0/pcie1 resets gpio1 11 / gpio1 29 and swap/shift | stock pcie nodes | high |
 | gswip/datapath/dma/umt/reserved-memory | copied from AX50 | medium (same SoC, board-specific route tables unverified) |
-| DSA ports: wan = port 1/phy1, lan = port 5/phy5 | HARDWARE_MAP.md | medium |
+| DSA ports: `lan0` = port 1/phy1, `lan1` = port 5/phy5 | HARDWARE_MAP.md | high: both at 1 Gb/s on the board |
 | watchdog | `lantiq,grx500wdt`, driver [`soc/grx500_wdt.c`](soc/grx500_wdt.c): off in tests from RAM, on with the boot guard | ASUS Blue Cave GPL sources (same SoC) |
 | SoC temperature | the port's `grx500_hwmon`, opened to the i29 | stock DT: `chiptop` + 0x100 |
 | usb, thermal zone, SSO LED, swreset | not covered | n/a |
@@ -37,19 +37,17 @@ with no errors (3 pre-existing `interrupt_map` warnings from `grx500.dtsi`); no 
      `clk_get_fpi()`, exported by `grx500/clk.c`.
    - **Chip select:** `base-cs = <0>`, so that `reg = <1>` drives output 1, as Tenda's kernel and U-Boot do.
    - **Pinmux:** left to U-Boot, which reads the kernel from this flash.
-   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20; `sysupgrade` through the guard was used twice on 2026-12-22 (HW_FINDINGS §27, §28).
+   - On hardware: the board boots from this flash with this node (2026-12-20), so the SPI read path works; the write path is used by `i29-install` and by `i29-flash` in the rescue system, both run on the board on 2026-12-20; `sysupgrade` through the guard installed six images from 2026-12-22 to 24 (HW_FINDINGS §27 to §40).
 2. **GPIO numbering.** Stock gpiochip numbering: bank0 (0xc00000, 32 pins) base 480 (424–447 is the LED controller; corrected 2026-12-16 from the live `/sys/kernel/debug/gpio`), bank1 (0xc00100,
    30 pins) base 448. So gpio-450/451/452 = bank1 pins 2/3/4, gpio-459 = pin 11, gpio-477 = pin 29. In
    `grx500.dtsi` bank1 is `gpio1` (same as AX50 PCIe resets), so DT uses `&gpio1 N`; global numbers
    differ in 6.12 and must not be used. Verify the port's gpio driver pin order matches the stock one.
 3. **Switch port map.** Only two sockets: port 1 (right switch, LAN0/PoE, now `lan0`) and port 5 (left switch, LAN1, now `lan1`); the first draft had the roles the other way round ([`UART_AND_PORTS_2026-12-16.md`](../../docs/UART_AND_PORTS_2026-12-16.md)).
-   Ports 2-4 removed. Unknown whether the grx500 DSA/datapath drivers need all ports or the DQM/EQM route
-   tables adjusted; possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
+   Ports 2-4 removed: both sockets work on the board without them (2026-12-20). A possible GPHY mux between L and R is not modelled; `phy-mode` for port 1 copied from
    AX50 (`rgmii`) matches the live stock DT, where all 7 `eth` nodes use `rgmii` ([`HW_FINDINGS_2026-12-20.md`](../../docs/HW_FINDINGS_2026-12-20.md) §5); `lan1` uses `gmii` here. Also check PHY firmware naming (stock `ltq_fw_PHY11G_IP_xRx5xx_A21.bin`
    vs the dtsi `lantiq/phy11g_ip_BE.bin`).
 4. **PCIe resets.** Pins taken from stock, polarity ACTIVE_LOW as stock `reset-gpios` flag 1. The AX50
-   port uses the same pins so the driver semantic matches; dual-PCI WAVE600 needs both RCs probed in
-   the right order and the `wave600` driver to accept one chip on two RCs (not checked).
+   port uses the same pins so the driver semantic matches. The `wave600` driver takes the chip on its two RCs: both bands work on the board since 2026-12-20.
 5. **Reserved memory.** CBM pools copied from AX50 (18 MiB + 8 MiB, dynamic placement). Stock boot log shows
    CBM at 0x25c00000 / 0x26e00000, inside 128 MiB, consistent. Wi-Fi/MPE reservations not modelled.
    Stock DT says 480 MiB, U-Boot says 224 MiB, kernel cmdline 128 MiB; the real size is 128 MiB (address wrap test, 2026-12-16; [`VERIFIED_FACTS.md`](../../VERIFIED_FACTS.md)).
@@ -89,8 +87,8 @@ What each part does to a 6.12 kernel:
 
 ## Kernel size
 
-[`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage to 1,878,554 B, for a limit of
-2,097,152 B. `small_flash` also changes two things outside the kernel: it cuts the SSH server down to RSA keys (`port/apply.sh` gives the rest back) and
+[`config-i29-trim`](config-i29-trim) plus OpenWrt's `small_flash` feature and `-Os` bring the uImage under the limit of
+2,097,152 B: 1,934,791 B for image 14 (2026-12-24). `small_flash` also changes two things outside the kernel: it cuts the SSH server down to RSA keys (`port/apply.sh` gives the rest back) and
 builds the programs without PIE (G9 in [`PATH_TO_THE_GOAL.md`](../../docs/PATH_TO_THE_GOAL.md)). Check any kernel against the real boot loader (about 5 minutes, no router):
 `python3 tools/emu_uboot_kernel.py <kernel uImage>`. Then the kernel's own first steps, from U-Boot's jump to
 `calibrate_delay` (about 45 s): `python3 tools/emu_kernel_start.py <RAM image> System.map`
@@ -110,7 +108,7 @@ For comparison, the factory kernel: 2,076,624 B, LZMA `lc1 lp2 pb2` with an 8 Mi
 
 ### A faster loop than the CI
 
-The CI needs about an hour. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
+The CI needs about two hours. Locally, after one build of the toolchain (about 30 minutes on 12 cores), a new kernel takes about 3 minutes:
 
 1. Work in a Docker **volume**, not in a Windows folder: the build needs a case-sensitive file system.
 2. Run the workflow steps up to `make defconfig`, then `make tools/install toolchain/install target/linux/compile`.
