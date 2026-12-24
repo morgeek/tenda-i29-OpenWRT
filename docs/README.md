@@ -46,6 +46,7 @@ session records: [`history/`](history/README.md).
 | Document | Holds |
 |---|---|
 | [`HW_FINDINGS_2026-12-20.md`](HW_FINDINGS_2026-12-20.md) | **What was seen on the board**: stock system (§1-15), the 6.12 system (§16-30), `J1` pinout (§15) |
+| [`NETWORK_STOP_2026-12-23.md`](NETWORK_STOP_2026-12-23.md) | **Why the network stopped on 2026-12-23 while Linux ran on** (D14): where, the causes in order, what to read on the i29 |
 | [`HARDWARE_MAP.md`](HARDWARE_MAP.md) | The board: SoC, switch, sockets, Wi-Fi chip |
 | [`HARDWARE_USE_6.12.md`](HARDWARE_USE_6.12.md) | What Linux 6.12 sees and uses of the board, what stays idle, priorities (in French) |
 | [`HARDWARE_READINGS_2026-12-22.md`](HARDWARE_READINGS_2026-12-22.md) | Read in the sources for whoever writes the code: beam forming, rate limits by the hardware, more than 32 clients, channel load and noise |

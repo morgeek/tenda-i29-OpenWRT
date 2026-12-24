@@ -1,0 +1,107 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Does the packet hardware of the i29 still carry frames? On 2026-12-23 it stopped while Linux ran on, and only a restart
+# brought the network back (docs/NETWORK_STOP_2026-12-23.md).
+#   i29-net-watch           prints what tells where the frames are stuck, twice, 10 s apart. Only reads. Meant for the serial
+#                           console. On an older image, copy it to /tmp while the network works: sh /tmp/i29-net-watch
+#   i29-net-watch --check   every minute, from i29-health-guard.sh --led. An output queue towards a cable that is plugged in
+#                           holds frames and none has left for two minutes: the reading goes to /etc/i29_net_stall.txt. If the
+#                           gateway does not answer either, the i29 restarts. Never in the first hour, so never in a loop.
+# No address and no network name in the reading; the last lines of the log are masked, read them before you publish them.
+# I29_SYSROOT prefixes /sys, /proc, /tmp and /etc (tests).
+R=${I29_SYSROOT:-}
+SEEN=$R/tmp/i29-net-watch.seen		# "queue out minutes port": what waited at the last check
+STUCK=$R/tmp/i29-net-watch.stuck	# what i29-health-guard.sh tells, while it lasts
+KEPT=$R/etc/i29_net_stall.txt
+D=
+for f in "$R"/sys/bus/platform/drivers/grx500-datapath/*/queues; do [ ! -r "$f" ] || D=${f%/queues}; done
+
+uptime_s() { cut -d. -f1 "$R/proc/uptime" 2>/dev/null; }
+
+one_reading() {
+	echo "== $1: $(date '+%F %T'), up $(uptime_s) s"
+	for f in short_path queues losses switches status; do
+		[ -r "$D/$f" ] || continue
+		echo "-- $f"
+		cat "$D/$f"
+	done
+	# One line per channel. CDPTNR is where it stands in its list; CIS holds its errors
+	for c in DMA1TX DMA2TX DMA1RX DMA2RX; do
+		[ -r "$R/proc/driver/$c/chan_register" ] || continue
+		awk -v c="$c" '$2 == "chan" { if (l) print l; l = "-- " c " " $3 + 0; next } / *DMA_/ { sub("DMA_", "", $1); l = l " " $1 $2 }
+			END { if (l) print l }' "$R/proc/driver/$c/chan_register"
+	done
+	for i in lan0 lan1; do
+		[ -d "$R/sys/class/net/$i" ] || continue
+		echo "-- $i carrier=$(cat "$R/sys/class/net/$i/carrier" 2>/dev/null) speed=$(cat "$R/sys/class/net/$i/speed" 2>/dev/null)"
+		# "RX negotiated: on" (ethtool -a): this port stops when its neighbour asks for it
+		{ ethtool -a "$i"; ethtool -S "$i"; } 2>/dev/null |
+			awk 'NF > 1 && $(NF - 1) ~ /:$/ && $NF != 0 { gsub(/[ \t]/, ""); printf "%s ", $0 } END { print "" }'
+	done
+	echo "-- interrupts and processors"
+	cat "$R/proc/interrupts" "$R/proc/net/softnet_stat"
+}
+
+reading() {
+	one_reading first
+	${SLEEP:-sleep} 10
+	one_reading "10 s later"
+	echo "-- log"
+	logread 2>/dev/null | tail -n 40 |
+		sed -E -e 's/(([0-9a-fA-F]{2}:){3})([0-9a-fA-F]{2}:){2}[0-9a-fA-F]{2}/\1xx:xx:xx/g' -e 's/((ssid|SSID)[^ =:]*[ =:]+).*/\1(masked)/'
+	echo "== end"
+}
+
+# The queues towards a cable that hold frames, and for how many checks none has left. An unplugged port keeps its frames: not judged
+waiting_queues() {
+	up=
+	for i in lan0 lan1; do [ "$(cat "$R/sys/class/net/$i/carrier" 2>/dev/null)" != 1 ] || up="$up $i"; done
+	[ -e "$SEEN" ] || : > "$SEEN"
+	awk -v up="$up " '
+		before { out[$1] = $2; minutes[$1] = $3; next }
+		/^queue=/ {
+			for (i = 1; i <= NF; i++) { split($i, a, "="); v[a[1]] = a[2] }
+			q = v["queue"]; port = v["to"] == "ep15" ? "lan0" : v["to"] == "ep5" ? "lan1" : ""
+			if (port != "" && v["waiting"] + 0 > 0 && index(up, " " port " "))
+				print q, v["out"], (q in out) && out[q] == v["out"] ? minutes[q] + 1 : 0, port
+		}' before=1 "$SEEN" before=0 "$D/queues"
+}
+
+check() {
+	[ -n "$D" ] || return 0
+	waiting_queues > "$SEEN.new" && mv "$SEEN.new" "$SEEN"
+	ports=$(awk '$3 >= 2 { printf "%s%s", n++ ? " and " : "", $4 }' "$SEEN")
+	if [ -z "$ports" ]; then
+		[ ! -e "$STUCK" ] || logger -t i29-net "frames leave again"
+		rm -f "$STUCK"
+		return 0
+	fi
+	if [ ! -e "$STUCK" ]; then
+		echo "Network: nothing leaves by $ports" > "$STUCK"
+		logger -t i29-net "WARNING: nothing has left by $ports for two minutes, frames wait. Reading kept in /etc/i29_net_stall.txt"
+		{ echo "Nothing left by $ports for two minutes"; reading 2>&1; } > "$KEPT.new" && mv "$KEPT.new" "$KEPT"
+		sync
+	fi
+	gw=$(ip route 2>/dev/null | awk '$1 == "default" { print $3; exit }')
+	if [ -n "$gw" ] && ping -c 2 -W 2 "$gw" >/dev/null 2>&1; then
+		return 0	# the rest of the network works: no restart for one port
+	fi
+	if [ "$(uptime_s)" -lt 3600 ]; then
+		return 0
+	fi
+	logger -t i29-net "the gateway does not answer either: the i29 restarts"
+	echo "Restarted by i29-net-watch on $(date '+%F at %H:%M')" >> "$KEPT"
+	sync
+	reboot
+	# A service that does not stop must not keep the i29 off the network
+	${SLEEP:-sleep} 90
+	reboot -f
+}
+
+case "$#:${1:-}" in
+	0:) [ -n "$D" ] || { echo "i29-net-watch: this is not an i29 on Linux 6.12, or its packet driver is not loaded" >&2; exit 1; }
+		reading ;;
+	1:--check) check ;;
+	1:-h|1:--help) echo "usage: i29-net-watch [--check]" ;;
+	*) echo "usage: i29-net-watch [--check]" >&2; exit 2 ;;
+esac

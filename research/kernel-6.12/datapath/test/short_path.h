@@ -100,6 +100,7 @@ static netdev_tx_t port_xmit(struct sk_buff *skb, struct net_device *d)
 	}
 	p = skb_push(skb, 8);
 	memset(p, 0, 8);
+	p[3] = 0x80;
 	put_unaligned_be16(d == lan0 ? BIT(15) : BIT(5), p + 6);
 	skb->dev = wired;
 	dev_queue_xmit(skb);

@@ -1,0 +1,138 @@
+net: grx500: no pause frames, as with the vendor's firmware
+
+The two ports announced that they obey pause frames, and lan0 agreed on it with its neighbour. A neighbour that asks one port
+to wait stops it, its frames then fill the memory of the switch, and all ports and the Wi-Fi share that memory: one port can
+stop them all. The network of the i29 did stop once, on 2026-12-23, and the switch that its lan0 is cabled to is known to
+misbehave. Whether pause frames had a part in it is not known.
+
+With Tenda's firmware no port announces them ("Supported pause frame use: No"), and neither cable obeys them ("RX: off"),
+although the neighbour of lan0 offers them. Do the same. The cost: a neighbour that sends faster than the i29 forwards is no
+longer asked to wait, so frames are lost instead and TCP slows down, as with Tenda's firmware.
+
+The switch was also told the wrong thing. With pause agreed on, two fields got a value that neither the vendor's driver nor
+lantiq_gswip.c uses. Without it, they said "decide yourself". Say what is meant, as gswip_port_set_pause() of lantiq_gswip.c
+and GSW_PortCfgSet() of the vendor's driver do.
+
+Tested: research/kernel-6.12/datapath/test/test_gswip.py (the real function on simulated registers, the four cases on both
+switches), and compiled for the i29. Not run on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+@@ -834,7 +834,7 @@
+ 	cfg = &grx500_dsa_ports[port];
+ 	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
+ 				  cfg->switch_id, cfg->switch_port,
+-				  SPEED_UNKNOWN, DUPLEX_UNKNOWN, 0);
++				  SPEED_UNKNOWN, DUPLEX_UNKNOWN, false, false);
+ 	grx500_gswip_disable_port(priv->gswip[cfg->switch_id],
+ 				  cfg->switch_id, cfg->switch_port);
+ }
+@@ -849,8 +849,11 @@
+ static void grx500_dsa_phylink_get_caps(struct dsa_switch *ds, int port,
+ 					struct phylink_config *config)
+ {
+-	config->mac_capabilities = MAC_10 | MAC_100 | MAC_1000FD | MAC_1000HD |
+-				   MAC_SYM_PAUSE | MAC_ASYM_PAUSE;
++	/*
++	 * No pause frames, as with the vendor's firmware: a neighbour that asks one port to wait
++	 * would fill the memory of the switch, which all ports and the Wi-Fi share.
++	 */
++	config->mac_capabilities = MAC_10 | MAC_100 | MAC_1000FD | MAC_1000HD;
+ 
+ 	if (port == 0) {
+ 		__set_bit(PHY_INTERFACE_MODE_INTERNAL,
+@@ -882,7 +885,7 @@
+ 	cfg = &grx500_dsa_ports[port];
+ 	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
+ 				  cfg->switch_id, cfg->switch_port,
+-				  speed, duplex, tx_pause || rx_pause);
++				  speed, duplex, tx_pause, rx_pause);
+ }
+ 
+ static void grx500_dsa_phylink_mac_link_down(struct dsa_switch *ds, int port,
+@@ -898,7 +901,7 @@
+ 	cfg = &grx500_dsa_ports[port];
+ 	grx500_gswip_set_mac_link(priv->gswip[cfg->switch_id],
+ 				  cfg->switch_id, cfg->switch_port,
+-				  SPEED_UNKNOWN, DUPLEX_UNKNOWN, 0);
++				  SPEED_UNKNOWN, DUPLEX_UNKNOWN, false, false);
+ 	grx500_dsa_rfdb_flush(priv, port);
+ 	grx500_dsa_auto_hold(priv);
+ }
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-gswip.c
+@@ -21,6 +21,10 @@
+ #define GRX500_GSW_CTRL			GRX500_GSW_TOP
+ #define GRX500_GSW_CTRL_ENABLE		BIT(15)
+ #define GRX500_GSWT_PHY_ADDR(port)	(GRX500_GSW_TOP + 0x044 + 4 * ((port) - 1))
++#define GRX500_GSWT_PHY_FCONTX_EN	(2 << 7)
++#define GRX500_GSWT_PHY_FCONTX_DIS	(3 << 7)
++#define GRX500_GSWT_PHY_FCONRX_EN	(2 << 5)
++#define GRX500_GSWT_PHY_FCONRX_DIS	(3 << 5)
+ 
+ #define GRX500_PMAC_TBL_VAL4		0xd40
+ #define GRX500_PMAC_TBL_ADDR		0xd45
+@@ -91,6 +95,10 @@
+ #define GRX500_MAC_PSTAT_LSTAT		BIT(3)
+ #define GRX500_MAC_CTRL			0x903
+ #define GRX500_MAC_PCTRL(port)		(0x903 + 0x0c * ((port) - 1))
++#define GRX500_MAC_PCTRL_FCON_RX	(1 << 4)
++#define GRX500_MAC_PCTRL_FCON_TX	(2 << 4)
++#define GRX500_MAC_PCTRL_FCON_RXTX	(3 << 4)
++#define GRX500_MAC_PCTRL_FCON_NONE	(4 << 4)
+ #define GRX500_MAC_CTRL2(port)		(0x905 + 0x0c * ((port) - 1))
+ #define GRX500_MAC_CTRL2_MLEN		BIT(3)
+ #define GRX500_MAC_CTRL4(port)		(0x907 + 0x0c * ((port) - 1))
+@@ -396,7 +404,7 @@
+ EXPORT_SYMBOL_GPL(grx500_gswip_disable_port);
+ 
+ int grx500_gswip_set_mac_link(struct mii_bus *bus, bool right, u8 port,
+-			      int speed, int duplex, int pause)
++			      int speed, int duplex, bool tx_pause, bool rx_pause)
+ {
+ 	void __iomem *base;
+ 	u32 mac_val = 0;
+@@ -411,7 +419,7 @@
+ 
+ 	if (speed == SPEED_UNKNOWN) {
+ 		grx500_gswip_update_bits(base, GRX500_MAC_PCTRL(port),
+-					 GENMASK(5, 0), 0);
++					 GENMASK(6, 0), 0);
+ 		grx500_gswip_write(base, GRX500_MAC_CTRL4(port), mac_ctrl4_val);
+ 		grx500_gswip_update_bits(base, GRX500_GSWT_PHY_ADDR(port),
+ 					 GENMASK(14, 5), (2 << 13));
+@@ -433,15 +441,18 @@
+ 		phy_addr_val |= (1 << 11);
+ 	}
+ 
+-	if (pause) {
+-		mac_val |= (1 << 4);
+-		phy_addr_val |= (1 << 7) | (1 << 5);
+-	}
++	/* As gswip_port_set_pause() of lantiq_gswip.c: 0 would let the switch decide */
++	if (tx_pause)
++		mac_val |= rx_pause ? GRX500_MAC_PCTRL_FCON_RXTX : GRX500_MAC_PCTRL_FCON_TX;
++	else
++		mac_val |= rx_pause ? GRX500_MAC_PCTRL_FCON_RX : GRX500_MAC_PCTRL_FCON_NONE;
++	phy_addr_val |= tx_pause ? GRX500_GSWT_PHY_FCONTX_EN : GRX500_GSWT_PHY_FCONTX_DIS;
++	phy_addr_val |= rx_pause ? GRX500_GSWT_PHY_FCONRX_EN : GRX500_GSWT_PHY_FCONRX_DIS;
+ 
+ 	phy_addr_val |= (1 << 13);
+ 
+ 	grx500_gswip_update_bits(base, GRX500_MAC_PCTRL(port),
+-				 GENMASK(5, 0), mac_val);
++				 GENMASK(6, 0), mac_val);
+ 	grx500_gswip_write(base, GRX500_MAC_CTRL4(port), mac_ctrl4_val);
+ 	grx500_gswip_update_bits(base, GRX500_GSWT_PHY_ADDR(port),
+ 				 GENMASK(14, 5), phy_addr_val);
+--- a/target/linux/lantiq/files/include/linux/grx500-gswip.h
++++ b/target/linux/lantiq/files/include/linux/grx500-gswip.h
+@@ -34,7 +34,7 @@
+ int grx500_gswip_enable_port(struct mii_bus *bus, bool right, u8 port);
+ int grx500_gswip_disable_port(struct mii_bus *bus, bool right, u8 port);
+ int grx500_gswip_set_mac_link(struct mii_bus *bus, bool right, u8 port,
+-			      int speed, int duplex, int pause);
++			      int speed, int duplex, bool tx_pause, bool rx_pause);
+ int grx500_gswip_set_mtu(struct mii_bus *bus, bool right, u8 port, int mtu);
+ int grx500_gswip_get_rmon_stats(struct mii_bus *bus, bool right, u8 port,
+ 				u64 stats[GRX500_GSWIP_RMON_STATS]);
