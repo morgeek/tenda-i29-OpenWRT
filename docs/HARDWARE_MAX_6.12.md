@@ -167,7 +167,7 @@ Found on 2026-12-22 (T96), read in the driver and in the vendor's source.
 
 **Measured the same day on the i29, towards LAN1: no loss worth the name.** 63, then 40 frames missing out of about 550,000, in 30 s at 263 to 309 Mb/s, which is within the margin
 of the reading (`HW_FINDINGS_2026-12-20.md` §30.1). The limit below does not explain the rate of LAN1. **Towards the Wi-Fi, nothing was missing either** during downloads of a phone at 79 to 154 Mb/s
-(§36, §37). Not read yet: a burst of group frames, one copy per client.
+(§36, §37). Not read yet: [a burst of group frames](#group-frames-one-copy-for-each-client), one copy per client.
 
 - Every frame the CPU sends waits in a queue of the transmission manager (TMU): 28 for `lan0`, 20 for `lan1`, and 36 for **both Wi-Fi bands**.
 - Our driver gives these frames no "colour", and such frames may take only 32 buffers per queue. Above that the TMU drops the frame. The driver has already
@@ -208,6 +208,41 @@ echo default > $d/queues
 
 `dropped` and `port_dropped` are given by colour: none, green, yellow, red. `received` shows the colours the switch gives: if frames arrive green, keeping that colour as the
 vendor does is another way out. More buffers also mean more delay: 256 frames last 10 ms at 300 Mb/s (calculated).
+
+### Group frames: one copy for each client
+
+T147, audit A9. Read in the code and simulated, never counted on the i29.
+
+- **The fault:** ARP, mDNS and the like go to the Wi-Fi as one copy for each client, all at once, in queue 36, which takes 32. The copies start with the first client each time, so the last ones lose theirs, the same
+  ones for every frame. No counter of Linux says so. One broadcast makes as many copies as there are clients on **both** bands.
+- **The cure, off by default** (patch [`0020`](../research/kernel-6.12/datapath/README.md)): `dc_mcast_fair` gives these copies a colour that lets 144 wait, enough for one frame to 64 clients on each band. The data keeps its
+  32. If the queue is full all the same, the driver counts the clients that get nothing (`tx_dropped` of the network) and the next frame starts with them.
+- **Its price:** while more than 32 copies wait, the queue takes no data. That is short if the chip empties it fast, which only the i29 can say.
+
+**1. Is anything lost today?** On image 13, with the household on the Wi-Fi and the script [of the next section](#where-a-frame-can-be-lost) in `/tmp`. The i29 looks for 40 addresses at once, three times: 120 broadcasts
+or more, each with one copy for every client.
+
+<!-- run.sh: start -->
+```sh
+net=$(ip -4 addr show dev br-lan | sed -n 's/.*inet \([0-9.]*\)\.[0-9]*\/.*/\1/p')
+ask() { for n in 1 2 3; do sleep 1; for i in $(seq 200 239); do ping -c 1 -W 1 $net.$i > /dev/null & done; wait; done; }
+ask &
+sh /tmp/frame_losses.sh 12 "group frames"
+```
+<!-- run.sh: end -->
+
+`output queue36 to the Wi-Fi: dropped` gives the copies that nobody received. **If it is not in the list, nothing is lost with this number of clients**, and `dc_mcast_fair` only matters for more of them (W8).
+
+**2. With an image that has the switch**, the same lines after this one, then `echo 0` in place of `echo 1`:
+
+```sh
+echo 1 > /sys/module/wave600*/parameters/dc_mcast_fair
+```
+
+Better if `queue36` drops nothing any more, and `tx_dropped` of the Wi-Fi networks does not rise either. Then the same during a download on a phone: its rate must not fall. If both hold, turn it on by default.
+
+A second switch, `dc_mcast_copies` (patch [`0031`](../research/kernel-6.12/wave600-gen6b/README.md), audit A23), limits the copies per second and network, 0 being no limit. It is for a device that floods the network:
+1,000 ARP requests a second are 32,000 copies for 32 clients. A normal household stays far below 10,000 (calculated).
 
 ## Where a frame can be lost
 

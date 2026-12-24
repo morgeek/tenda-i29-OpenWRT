@@ -1,0 +1,374 @@
+net: grx500, wave600: group frames that do not lose the last clients
+
+A group frame goes to the Wi-Fi as one copy for each client (wave600-gen6b/0012), all of them at once. They wait in queue 36, the same
+for both bands. The frames of the CPU have no colour, and a queue takes 32 of those: the TMU drops what comes above and tells nobody. The
+copies always start with station 0, so the last clients lose theirs, the same ones each time.
+
+Add dc_mcast_fair to the Wi-Fi driver, off by default. On:
+- the copies are green, as the frames that the vendor's driver forwards: 144 may wait. The data keeps its limit of 32;
+- at 144 the driver stops by itself. The clients that get nothing are counted in tx_dropped, and the next group frame starts with them;
+- a copy is written once, into the buffer of the chip. The frame was copied for the client first, then once more into that buffer.
+
+grx500_dcdp_xmit() is cut in two halves for this, and does what it did.
+
+Tested: the fake firmware of wave600-gen6b/mock with a model of the queue, and ../test (QEMU, KASAN). Compiled for MIPS against 6.12.112.
+The limits are those read in the vendor's source. Not on the i29, where the copies that are lost today were never counted. Audit of
+December 2026, A9.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-datapath.c
+@@ -202,6 +202,7 @@
+ #define GRX500_WAN_DSA_PORT	1	/* in the device tree: see net/dsa/tag_grx500.c */
+ /* Vendor dma_tx_desc_1 (big-endian): EP occupies DW1 bits 11:8. */
+ #define GRX500_TX_DW1_EP_SHIFT	8
++#define GRX500_TX_DW1_GREEN	BIT(12)
+ #define GRX500_CBM_FRAME_OFFSET	(CBM_DMA_DATA_OFFSET + NET_IP_ALIGN + NET_SKB_PAD)
+ #define CBM_DMA_DATA_OFFSET	128
+ #define GRX500_PMAC_SIZE	8
+@@ -4581,40 +4582,19 @@ int grx500_dcdp_reset_port(struct grx500_dcdp_port *port)
+ }
+ EXPORT_SYMBOL_GPL(grx500_dcdp_reset_port);
+ 
+-/* Returns 0, or an error. After -EBUSY the frame is still the caller's. Otherwise it is gone. */
+-int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+-		     struct sk_buff *skb)
++/*
++ * Copy a frame into a buffer of the chip, a short one with zeros behind it. @dest, if any, takes the
++ * place of its destination.
++ */
++static int grx500_dcdp_fill(struct grx500_datapath *dp, const struct sk_buff *skb,
++			    const u8 *dest, u32 *addr, u32 *len)
+ {
+-	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
+-	void __iomem *desc;
++	u32 start = grx500_cost_start(), alloc_ptr = 0;
+ 	unsigned long irqflags;
+ 	phys_addr_t frame;
+-	u32 addr, len, start, alloc_ptr = 0;
+-	bool resent;
+ 	u8 *data;
+ 	int ret;
+ 
+-	if (!skb)
+-		return -EINVAL;
+-	if (!dp || !port || !port->active) {
+-		dev_kfree_skb_any(skb);
+-		return -EINVAL;
+-	}
+-	if (!dp->started) {
+-		dev_kfree_skb_any(skb);
+-		return -ENETDOWN;
+-	}
+-	if (skb->len > 1536) {
+-		dev_kfree_skb_any(skb);
+-		return -EMSGSIZE;
+-	}
+-
+-	start = grx500_cost_start();
+-	len = skb->len;
+-	addr = grx500_resend(dp, skb);
+-	resent = addr;
+-	if (resent)
+-		goto enqueue;
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 	ret = grx500_cbm_cpu_alloc_standard(dp, 0, &frame, &alloc_ptr);
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+@@ -4623,40 +4603,80 @@ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		return -EBUSY;
+ 	}
+ 
+-	addr = frame + GRX500_CBM_FRAME_OFFSET;
+-	len = max_t(u32, skb->len, ETH_ZLEN);
+-	data = phys_to_virt(addr);
++	*addr = frame + GRX500_CBM_FRAME_OFFSET;
++	*len = max_t(u32, skb->len, ETH_ZLEN);
++	data = phys_to_virt(*addr);
+ 	ret = skb_copy_bits(skb, 0, data, skb->len);
+ 	if (unlikely(ret)) {
+ 		spin_lock_irqsave(&dp->tx_lock, irqflags);
+ 		grx500_cbm_cpu_return(dp, 0, frame);
+ 		spin_unlock_irqrestore(&dp->tx_lock, irqflags);
+-		dev_kfree_skb_any(skb);
+ 		return ret;
+ 	}
++	if (dest)
++		memcpy(data, dest, ETH_ALEN);
+ 	if (skb->len < ETH_ZLEN)
+ 		memset(data + skb->len, 0, ETH_ZLEN - skb->len);
+ 	grx500_cost_end(GRX500_COST_TX_COPY, start, 1);
+-	start = grx500_cost_start();
+-	grx500_tx_sync(dp, frame, len);
++	return 0;
++}
++
++/* Give a buffer to the queue of a radio. @colour: a flag of DW1, or 0 */
++static void grx500_dcdp_enqueue(struct grx500_datapath *dp, const struct grx500_dcdp_port *port,
++				u16 subif_id, u32 colour, u32 addr, u32 len, bool resent)
++{
++	void __iomem *desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
++	unsigned long irqflags;
+ 
+-enqueue:
+-	desc = dp->base[GRX500_EQM] + GRX500_EQM_CPU_DESC;
+ 	spin_lock_irqsave(&dp->tx_lock, irqflags);
+-	{
+-		u32 dw0 = (u32)subif_id;
+-		u32 dw1 = port->ep_id << GRX500_TX_DW1_EP_SHIFT;
+-		u32 dw2 = addr & ~7u;
+-		u32 dw3 = BIT(29) | BIT(28) | ((addr & 7) << 23) | len;
+-
+-		__raw_writel(dw0, desc);
+-		__raw_writel(dw1, desc + 4);
+-		__raw_writel(dw2, desc + 8);
+-		wmb();
+-		__raw_writel(dw3, desc + 12);
+-	}
++	__raw_writel(subif_id, desc);
++	__raw_writel(port->ep_id << GRX500_TX_DW1_EP_SHIFT | colour, desc + 4);
++	__raw_writel(addr & ~7u, desc + 8);
++	wmb();
++	__raw_writel(BIT(29) | BIT(28) | ((addr & 7) << 23) | len, desc + 12);
+ 	dp->loans_sent += resent;
+ 	spin_unlock_irqrestore(&dp->tx_lock, irqflags);
++}
++
++/* Returns 0, or an error. After -EBUSY the frame is still the caller's. Otherwise it is gone. */
++int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
++		     struct sk_buff *skb)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++	u32 addr, len, start;
++	bool resent;
++	int ret;
++
++	if (!skb)
++		return -EINVAL;
++	if (!dp || !port || !port->active) {
++		dev_kfree_skb_any(skb);
++		return -EINVAL;
++	}
++	if (!dp->started) {
++		dev_kfree_skb_any(skb);
++		return -ENETDOWN;
++	}
++	if (skb->len > 1536) {
++		dev_kfree_skb_any(skb);
++		return -EMSGSIZE;
++	}
++
++	start = grx500_cost_start();
++	len = skb->len;
++	addr = grx500_resend(dp, skb);
++	resent = addr;
++	if (!resent) {
++		ret = grx500_dcdp_fill(dp, skb, NULL, &addr, &len);
++		if (ret) {
++			if (ret != -EBUSY)
++				dev_kfree_skb_any(skb);
++			return ret;
++		}
++		start = grx500_cost_start();
++		grx500_tx_sync(dp, addr - GRX500_CBM_FRAME_OFFSET, len);
++	}
++	grx500_dcdp_enqueue(dp, port, subif_id, 0, addr, len, resent);
+ 	if (resent)
+ 		atomic_fetch_dec_release(&dp->lent);
+ 	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
+@@ -4666,6 +4686,58 @@ enqueue:
+ }
+ EXPORT_SYMBOL_GPL(grx500_dcdp_xmit);
+ 
++/*
++ * Is there room for one more green frame? Below MITH0 of grx500_tmu_set_limit() the TMU drops none.
++ * Most of the time all the queues together hold less, and one register says so.
++ */
++static bool grx500_tmu_green_room(struct grx500_datapath *dp, u32 queue)
++{
++	u32 room = max_t(u32, dp->queue_limit[queue], 0x24) / 2 * 8;
++	u32 waiting[2];
++
++	if ((__raw_readl(dp->base[GRX500_TMU] + GRX500_TMU_GOCCR) & 0x7fff) < room)
++		return true;
++	return grx500_tmu_table_read(dp, GRX500_TMU_QOCT, GRX500_TMU_QMTC,
++				     GRX500_TMU_QMTC_QOR, GRX500_TMU_QMTC_QOV,
++				     queue, waiting, ARRAY_SIZE(waiting)) ||
++	       (waiting[1] & 0x7fff) < room;
++}
++
++/*
++ * One copy of a group frame, for the client @dest. The frame stays the caller's in every case.
++ *
++ * A group frame makes one copy for each client, all at once, and the queue takes 32 frames without a
++ * colour: the TMU drops the rest and tells nobody. These copies are green, like the frames that the
++ * vendor's driver forwards. 144 may wait, and beyond that the caller learns which client gets none.
++ *
++ * Returns 0, -ENOSPC when the queue is full, -EBUSY without a buffer, or another error.
++ */
++int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif_id,
++			  const struct sk_buff *skb, const u8 *dest)
++{
++	struct grx500_datapath *dp = READ_ONCE(g_grx500_dp);
++	u32 addr, len, start;
++	int ret;
++
++	if (!dp || !port || !port->active)
++		return -EINVAL;
++	if (!dp->started)
++		return -ENETDOWN;
++	if (skb->len > 1536)
++		return -EMSGSIZE;
++	if (!grx500_tmu_green_room(dp, port->tmu_queue))
++		return -ENOSPC;
++	ret = grx500_dcdp_fill(dp, skb, dest, &addr, &len);
++	if (ret)
++		return ret;
++	start = grx500_cost_start();
++	grx500_tx_sync(dp, addr - GRX500_CBM_FRAME_OFFSET, len);
++	grx500_dcdp_enqueue(dp, port, subif_id, GRX500_TX_DW1_GREEN, addr, len, false);
++	grx500_cost_end(GRX500_COST_TX_SYNC, start, 1);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(grx500_dcdp_xmit_copy);
++
+ int grx500_dcdp_bind_netdev(struct grx500_dcdp_port *port,
+ 			    struct net_device *ndev,
+ 			    grx500_dcdp_get_subif_fn get_subif,
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -177,6 +177,7 @@ struct wave600_vif {
+ 	unsigned long mcast_window;
+ 	atomic_t mcast_copied;
+ 	atomic_t mcast_copies;
++	u32 mcast_first;		/* the station that the next group frame starts with (dc_mcast_fair) */
+ };
+ 
+ struct wave600_ndev_priv {
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_dma.c
+@@ -83,6 +83,15 @@ static unsigned int dc_mcast_copies;
+ module_param(dc_mcast_copies, uint, 0644);
+ MODULE_PARM_DESC(dc_mcast_copies, "DirectConnect: most copies of group frames per second and SSID, ARP and discovery included. The frames that come after them take the group path until the second is over (default 0: no limit)");
+ 
++/*
++ * The copies of a group frame wait in one queue of the switch, the same for both bands, and it drops what is above 32
++ * without telling. They always started with station 0: when the queue was full, the same clients lost their copy each time.
++ * On: 144 may wait (grx500_dcdp_xmit_copy()), and the next frame starts with the first client that had none.
++ */
++static bool dc_mcast_fair;
++module_param(dc_mcast_fair, bool, 0644);
++MODULE_PARM_DESC(dc_mcast_fair, "DirectConnect: more room for the copies of group frames, and when it is full the next frame starts with the clients that had none (default 0)");
++
+ /* UDP services that a client needs to join the network and to find devices on it */
+ static bool wave600_dc_udp_essential(const struct sk_buff *skb, unsigned int offset)
+ {
+@@ -175,6 +184,58 @@ static bool wave600_dc_mcast_copy(struct wave600_vif *vif, const struct sk_buff
+ 	return atomic_inc_return(&vif->mcast_copied) <= READ_ONCE(dc_mcast_rate);
+ }
+ 
++/* A copy of this group frame for each client of its network, but not for the one that sent it */
++static void wave600_dc_mcast_send(struct wave600_vif *vif, struct sk_buff *skb)
++{
++	struct wave600_radio *radio = vif->radio;
++	struct wave600_dma *dma = &radio->wdev->dma;
++	struct net_device_stats *stats = &vif->ndev->stats;
++	bool fair = READ_ONCE(dc_mcast_fair), full = false;
++	u32 first = fair ? READ_ONCE(vif->mcast_first) : 0, i, n;
++	int r;
++
++	for (n = 0; n < WAVE600_MAX_STATIONS; n++) {
++		struct wave600_station *sta;
++		struct sk_buff *copy;
++		u16 subif;
++
++		i = (first + n) % WAVE600_MAX_STATIONS;
++		sta = &radio->stations[i];
++		if (!smp_load_acquire(&sta->valid) ||
++		    sta->vif != vif || !sta->is_authorized)
++			continue;
++		if (ether_addr_equal(sta->mac, skb->data + ETH_ALEN))
++			continue;
++		subif = wave600_vif_subif(vif, sta->sid);
++		if (fair) {
++			r = full ? -ENOSPC : grx500_dcdp_xmit_copy(radio->dcdp_port, subif, skb, sta->mac);
++			if (r && !full) {
++				full = true;
++				WRITE_ONCE(vif->mcast_first, i);
++			}
++		} else {
++			copy = skb_copy(skb, GFP_ATOMIC);
++			if (!copy)
++				continue;
++			memcpy(copy->data, sta->mac, ETH_ALEN);
++			r = grx500_dcdp_xmit(radio->dcdp_port, subif, copy);
++			if (r == -EBUSY)
++				dev_kfree_skb_any(copy);
++		}
++		if (r) {
++			dma->tx_dropped++;
++			stats->tx_dropped++;
++			continue;
++		}
++		atomic_inc(&vif->mcast_copies);
++		sta->tx_packets++;
++		sta->tx_bytes += skb->len;
++		dma->tx_packets++;
++		stats->tx_packets++;
++		stats->tx_bytes += skb->len;
++	}
++}
++
+ #define W600_OWN_POLL_ITERS	1000
+ 
+ /* ------------------------------------------------------------------ */
+@@ -1214,40 +1275,7 @@ netdev_tx_t wave600_dma_start_xmit(struct sk_buff *skb, struct net_device *ndev)
+ 	if (radio->dcdp_port && radio->dcdp_port->active) {
+ 		if (dc_mcast_to_ucast && is_multicast_ether_addr(skb->data) &&
+ 		    wave600_dc_mcast_copy(vif, skb)) {
+-			u32 skb_len = skb->len;
+-			int i;
+-
+-			for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
+-				struct wave600_station *sta = &radio->stations[i];
+-				struct sk_buff *copy;
+-				u16 ucast_subif;
+-				int r;
+-
+-				if (!smp_load_acquire(&sta->valid) ||
+-				    sta->vif != vif || !sta->is_authorized)
+-					continue;
+-				if (ether_addr_equal(sta->mac, skb->data + ETH_ALEN))
+-					continue;
+-				atomic_inc(&vif->mcast_copies);
+-				copy = skb_copy(skb, GFP_ATOMIC);
+-				if (!copy)
+-					continue;
+-				memcpy(copy->data, sta->mac, ETH_ALEN);
+-				ucast_subif = wave600_vif_subif(vif, sta->sid);
+-				r = grx500_dcdp_xmit(radio->dcdp_port, ucast_subif, copy);
+-				if (r == 0) {
+-					sta->tx_packets++;
+-					sta->tx_bytes += skb_len;
+-					dma->tx_packets++;
+-					ndev->stats.tx_packets++;
+-					ndev->stats.tx_bytes += skb_len;
+-				} else {
+-					if (r == -EBUSY)
+-						dev_kfree_skb_any(copy);
+-					dma->tx_dropped++;
+-					ndev->stats.tx_dropped++;
+-				}
+-			}
++			wave600_dc_mcast_send(vif, skb);
+ 			dev_kfree_skb_any(skb);
+ 			return NETDEV_TX_OK;
+ 		}
+--- a/target/linux/lantiq/files/include/linux/grx500-dcdp.h
++++ b/target/linux/lantiq/files/include/linux/grx500-dcdp.h
+@@ -74,5 +74,7 @@ void grx500_dcdp_unbind_netdev(struct net_device *ndev);
+ int grx500_dcdp_setup_tc(enum tc_setup_type type, void *type_data);
+ int grx500_dcdp_xmit(struct grx500_dcdp_port *port, u16 subif_id,
+ 		     struct sk_buff *skb);
++int grx500_dcdp_xmit_copy(struct grx500_dcdp_port *port, u16 subif_id,
++			  const struct sk_buff *skb, const u8 *dest);
+ 
+ #endif /* _LINUX_GRX500_DCDP_H */

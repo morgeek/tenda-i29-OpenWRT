@@ -111,6 +111,7 @@ static u32 pf_count, pf_outside;
 #define QUEUES 48
 static u32 qtht[QUEUES][5], qoct[QUEUES][3], qdct[QUEUES][4], epdt[72][4];
 static u32 q_buf[QUEUES][2048], q_len[QUEUES];
+static u32 green_at_risk;	/* green frames sent where the queue drops some at random */
 static bool model;
 static bool sending;		/* short_path.h: frames leave at once, after a look at what they hold */
 static void send_now(void);
@@ -200,18 +201,33 @@ static void bump(int block, u32 off)
 	(*(u32 *)(dp->base[block] + off))++;
 }
 
-/* A frame without a colour is dropped when its queue already holds QTTH0 x 8 buffers (our reading of the vendor's header) */
-static void queue_frame(u32 ep, u32 frame)
+/* What waits in this queue, and in all of them together */
+static void queue_count(u32 q)
+{
+	u32 i, all = 0;
+
+	qoct[q][1] = q_len[q];
+	for (i = 0; i < QUEUES; i++)
+		all += q_len[i];
+	*(u32 *)(dp->base[GRX500_TMU] + GRX500_TMU_GOCCR) = all;
+}
+
+/*
+ * A frame without a colour is dropped when its queue already holds QTTH0 x 8 buffers, a green one when it holds MATH0 x 8
+ * (our reading of the vendor's header). From MITH0 x 8 on, the real one also drops some green frames, at random.
+ */
+static void queue_frame(u32 ep, u32 frame, u32 colour)
 {
 	u32 q = ep == 8 ? 36 : ep == 15 ? 28 : 15 + ep;
 
-	if (q_len[q] >= (qtht[q][4] & 0xfff) * 8) {
-		qdct[q][0]++;
+	green_at_risk += colour && q_len[q] >= (qtht[q][1] & 0xfff) * 8;
+	if (q_len[q] >= (qtht[q][colour ? 2 : 4] & 0xfff) * 8) {
+		qdct[q][colour]++;
 		sim_free(frame);
 		return;
 	}
 	q_buf[q][q_len[q]++] = frame;
-	qoct[q][1] = q_len[q];
+	queue_count(q);
 	bump(GRX500_QEQCNT, q * 4);
 }
 
@@ -221,7 +237,7 @@ static void queue_drain(u32 q)
 		sim_free(q_buf[q][--q_len[q]]);
 		bump(GRX500_QDQCNT, q * 4);
 	}
-	qoct[q][1] = 0;
+	queue_count(q);
 }
 
 static void table(u32 val, u32 write, u32 read, u32 *row, u32 reg, u32 words)
@@ -255,7 +271,7 @@ static void sim_writel(u32 val, volatile void __iomem *addr)
 			if (sending)
 				send_now();
 			else if (model)
-				queue_frame((tx_desc[1] >> 8) & 0xf, tx_desc[2] & ~2047u);
+				queue_frame((tx_desc[1] >> 8) & 0xf, tx_desc[2] & ~2047u, (tx_desc[1] >> 12) & 3);
 		}
 	}
 	if (in_block(addr, GRX500_TMU, &off) && off == GRX500_TMU_QMTC && n < QUEUES) {
@@ -724,6 +740,83 @@ static void test_queues(u8 *f, char *page)
 	model = false;
 }
 
+static int send_copies(struct sk_buff *skb, u32 most, u32 *n)
+{
+	static const u8 to[] = { 2, 0, 0, 0, 7, 1 };
+	int r = 0;
+
+	for (*n = 0; *n < most; ++*n) {
+		r = grx500_dcdp_xmit_copy(&dp->dcdp_ports[0], 0x205, skb, to);
+		if (r)
+			break;
+	}
+	return r;
+}
+
+/* The copies of a group frame: one for each client, all at once */
+static void test_group(char *page)
+{
+	struct sk_buff *skb = alloc_skb(1600, GFP_KERNEL | __GFP_NOFAIL);
+	u32 *all = (u32 *)(dp->base[GRX500_TMU] + GRX500_TMU_GOCCR);
+	u32 free = n_free, sent = tx_count, n, len, bad = 0, lost, busy = atomic_read(&dp->tx_no_buffer);
+	struct grx500_dcdp_port *port = &dp->dcdp_ports[0];
+	u8 *d;
+
+	/* A copy holds the frame with the address of its client, in green, and the frame itself does not change */
+	for (len = 42; len <= 1500; len += 162) {
+		skb_trim(skb, 0);
+		d = skb_put(skb, len);
+		get_random_bytes(d, len);
+		eth_broadcast_addr(d);
+		bad += send_copies(skb, 1, &n) || n != 1;
+		d = phys_to_virt(tx_desc[2] | ((tx_desc[3] >> 23) & 7));
+		bad += tx_desc[0] != 0x205 || tx_desc[1] != 0x1800 || (tx_desc[3] & 0xffff) != max(len, 60u) ||
+		       memcmp(d, "\2\0\0\0\7\1", 6) || memcmp(d + 6, skb->data + 6, len - 6) || memchr_inv(d + len, 0, max(len, 60u) - len) ||
+		       !is_broadcast_ether_addr(skb->data) || skb->len != len || skb_shared(skb);
+		sim_free(tx_desc[2] & ~2047u);
+	}
+	CHECK(!bad && tx_count == sent + 10 && n_free == free);
+
+	/* The queue takes 32 frames of data. Then there is room for 112 copies, and none is dropped without a word */
+	model = true;
+	CHECK(!grx500_tmu_setup_flat_path(dp, 4, 36));
+	lost = qdct[36][0];
+	send_wifi(40);
+	CHECK(q_len[36] == 32 && qdct[36][0] == lost + 8);
+	CHECK(send_copies(skb, 1000, &n) == -ENOSPC && n == 112 && q_len[36] == 144 && !qdct[36][1] && !green_at_risk);
+	queue_drain(36);
+	CHECK(!send_copies(skb, 128, &n) && n == 128 && !green_at_risk);	/* one frame for 64 clients on each band */
+	queue_drain(36);
+	/* Much waits elsewhere: this queue has as much room as before */
+	*all = 2000;
+	CHECK(!send_copies(skb, 1, &n) && q_len[36] == 1);
+	/* The limit of the file "queues" counts */
+	CHECK(queue_set("36 1024") > 0 && send_copies(skb, 1000, &n) == -ENOSPC && n == 511 && !green_at_risk);
+	queue_drain(36);
+	CHECK(queue_set("36 32") > 0 && send_copies(skb, 1000, &n) == -ENOSPC && n == 144 && !green_at_risk);
+	queue_drain(36);
+	CHECK(queue_set("default") > 0);
+
+	/* What cannot leave is refused, and the frame stays the caller's */
+	sent = tx_count;
+	n = n_free;
+	n_free = 0;
+	CHECK(send_copies(skb, 1, &len) == -EBUSY && atomic_read(&dp->tx_no_buffer) == busy + 1);
+	n_free = n;
+	port->active = false;
+	CHECK(send_copies(skb, 1, &n) == -EINVAL);
+	port->active = true;
+	dp->started = false;
+	CHECK(send_copies(skb, 1, &n) == -ENETDOWN);
+	dp->started = true;
+	skb_put_zero(skb, 1537 - skb->len);
+	CHECK(send_copies(skb, 1, &n) == -EMSGSIZE);
+	CHECK(tx_count == sent && !skb_shared(skb) && n_free == free);
+	atomic_dec(&dp->tx_no_buffer);
+	model = false;
+	kfree_skb(skb);
+}
+
 static bool losses(char *page, const char *text)
 {
 	struct device_attribute *a = &dev_attr_losses;
@@ -979,6 +1072,7 @@ static int sim_probe(struct platform_device *pdev)
 		TIMED(test_tx());
 		TIMED(test_queues(f, page));
 		TIMED(test_losses(f, page));
+		TIMED(test_group(page));
 		TIMED(test_return_port(f));
 		TIMED(test_pools_and_detour());
 		TIMED(test_short_path(page));

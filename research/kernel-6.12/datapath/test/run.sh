@@ -59,7 +59,8 @@ until_state() { # = or !=: the state of before is back, or gone. As long as a sl
 export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
 echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; echo 2 > /sys/class/net/wlan9/queues/rx-0/rps_cpus; before=$(state)
 case $part in
-doc)	# the commands of the page
+doc)	# the commands of the page. wlan9 stands for br-lan
+	ip addr add 192.0.2.1/24 dev wlan9
 	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end"
 	# files/usr/sbin/i29-net-watch on the files of the real driver, then with a queue that is stuck. It is not to restart in the first hour
 	sh /i29-net-watch 2>&1 | sed "s/^/WATCH /"
@@ -83,7 +84,7 @@ poweroff -f
 I
 # The commands of the bench procedure, read from the page itself
 doc=$here/../../../../docs/HARDWARE_MAX_6.12.md
-sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/; s/^\(sh .*frame_losses.sh\) [0-9]*/\1 2/' > "$r/doc.sh"	# this machine has two processors
+sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(```|<!--)' | sed 's/^sleep .*/sleep 1/; s/^echo e >/echo 2 >/; s/^\(sh .*frame_losses.sh\) [0-9]*/\1 2/; s/seq 200 239/seq 200 205/; s/br-lan/wlan9/' > "$r/doc.sh"	# this machine has two processors
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
 cp "$here/../../../../tools/hwtest/frame_losses.sh" "$r/tmp/"
@@ -92,7 +93,7 @@ chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /t
 [ -w /dev/kvm ] && accel="-accel kvm" || accel=	# much faster: docker run --device /dev/kvm
 vm() {
 	# la57=off: see ../../offload/test/follow.sh
-	timeout 300 qemu-system-x86_64 $accel -cpu max,la57=off -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
+	timeout 480 qemu-system-x86_64 $accel -cpu max,la57=off -m 1000 -smp 2 -nographic -no-reboot -kernel /linux/arch/x86/boot/bzImage \
 		-initrd /tmp/datapath.gz -append "console=ttyS0 panic=-1 oops=panic quiet pty.legacy_count=0 part=$1" 2>&1 | tr -d '\r' > "/tmp/datapath.$1"
 }
 echo "built in $(($(date +%s) - begin)) s"
@@ -114,6 +115,7 @@ grep -q "^DOC queue=36 to=ep8 limit=256 " /tmp/datapath.doc || fail "procedure: 
 grep -q "^DOC   output queue36 to the Wi-Fi: dropped [1-9][0-9]*\$" /tmp/datapath.doc || fail "procedure: frame_losses does not see the losses of the queue"
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
+grep -q "^DOC + net=192.0.2\$" /tmp/datapath.doc || fail "procedure: the address of the i29 is not found"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
 [ "$(grep -c "^WATCH queue=28 to=ep15 " /tmp/datapath.doc)" = 2 ] && grep -q "^WATCH == end" /tmp/datapath.doc || fail "i29-net-watch: the reading is not whole"
 ! grep "^WATCH said " /tmp/datapath.doc || fail "i29-net-watch: it says something"

@@ -85,6 +85,7 @@ A group frame (ARP, mDNS…) is copied once per client, always from the start of
 drops them, and no Linux counter shows it. With 20 clients, two group frames in a row are enough, and **the same devices lose each time**: those that joined last.
 - *Reproduce:* on the i29, with nothing to install: the [reading of the losses](HARDWARE_MAX_6.12.md#output-queues-32-buffers) (S1) while a PC sends 50 mDNS questions in a row.
 - *Fix:* more room in queue 36 (`echo "36 256" > queues`, patch `0007` of T96), then start each copy where the last one stopped. **Needed before more than 32 clients (W8).**
+- *Written* by T147 (2026-12-24), off by default until it is tried on the i29: `dc_mcast_fair`. The room is for the copies only, so the data does not wait longer ([what to measure](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client)).
 
 **A10. The kernel is ten versions behind.** *(read)* 6.12.112 against 6.12.122 in OpenWrt 25.12.7. `port/apply.sh:25` refuses any other version, for a good reason (K7: the interrupt controller), but no task plans the change.
 - *Fix:* make K7 a test of the CI, then move. After the stability trials, before the release.
@@ -130,14 +131,15 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | Closed | A22 (`0026`), A32 (T126), A34 (T122), A50 (T118), A51 (T112), all on the i29 with image 13 where they concern it |
 | Closed by T159, for the next image | A31, A33, A36, A39, A40, A41, A42, A45: each with a test that fails without the correction |
 | Not a fault | A35: a Wi-Fi reload gives the radios their full power back, so they must be capped again. A29: 100 lines at most, about 5 KB of flash per command. Even at one command a minute, the flash would last far longer than the i29 |
-| Open | A8, A21, A23 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46, A47, A48 (guard, upgrade); A49 (CI, with B1); A52 and A53, never seen again and never done on the router |
+| Written by T147, off by default | A9, A23 |
+| Open | A8, A21, A24 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46, A47, A48 (guard, upgrade); A49 (CI, with B1); A52 and A53, never seen again and never done on the router |
 
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|
 | A8 | `wave600_sta.c:425` | The answer to `STA_ADD` holds a status that the driver does not test. **Without effect on the i29:** its firmware 6.1.1.72 never refuses a client there. It writes 0 at byte 124, and 2 at byte 3 only for a wrong kind of WDS client, which we never ask for (*read in the firmware*). When it has no room left, the refusal comes one step before, from `REQUEST_SID` (34 at byte 8), and that one is obeyed | With W8: test byte 3, as Intel's driver does, and undo the client |
 | A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | None yet: `hostapd` sees the error of the start, but nothing starts it again |
 | A22 | `wave600_pci.c:346` | Removing the module when the firmware is dead can use freed memory: the recovery is stopped before the last requests. Simulated: the kernel stops (page fault) after `rmmod`. Never done on the router | Patch `0026` (T112): no recovery can start once the removal has begun |
-| A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit |
+| A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit: `dc_mcast_copies` (`0031`), 0 by default |
 | A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | RCU, or clear later |
 | A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | A bound |
 | A26 | `wave600_cfg80211.c:257` | After a crash on a radar channel, the network comes back without listening again first. Not tried, as these channels are not used yet | With W7: ask `hostapd` for another channel |
