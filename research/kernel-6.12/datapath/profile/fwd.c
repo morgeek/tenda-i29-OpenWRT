@@ -88,6 +88,10 @@ static bool slow;		/* half of the connections go to a second client, on wlan9, w
 static bool stray;		/* frames of a port that has no interface come too */
 static u32 n_stray;
 static bool feeding;	/* the frames of a burst are being made: the driver must not run */
+static bool soaking;	/* soak.h */
+static u8 owner[FRAMES];	/* who holds a buffer then: 0 the list of the free ones, 1 the processor, 2 an output queue */
+static void soak_move(u32 frame, u32 from, u8 to);
+static void soak_send(void);
 
 /* ---- simulated hardware ---- */
 static u32 block(const volatile void __iomem *addr, int id)
@@ -97,7 +101,18 @@ static u32 block(const volatile void __iomem *addr, int id)
 
 static void hw_free(u32 frame)
 {
+	if (soaking)
+		soak_move(frame & ~2047u, BIT(1) | BIT(2), 0);
 	free_ring[free_in++ % FRAMES] = frame & ~2047u;
+}
+
+static u32 hw_alloc(void)
+{
+	u32 frame = free_ring[free_out++ % FRAMES];
+
+	if (soaking)
+		soak_move(frame, BIT(0), 1);
+	return frame;
 }
 
 static u32 hw_read(const volatile void __iomem *addr)
@@ -115,7 +130,7 @@ static u32 hw_read(const volatile void __iomem *addr)
 		return val;
 	}
 	if (block(addr, GRX500_EQM) == GRX500_EQM_CPU_NEW_SPTR)
-		return free_in != free_out ? free_ring[free_out++ % FRAMES] : 0xfffff800;
+		return free_in != free_out ? hw_alloc() : 0xfffff800;
 	if (block(addr, GRX500_CBM) == GRX500_RX_CBM_LINE * GRX500_CBM_IRQ_STRIDE)
 		return rx_in != rx_out ? GRX500_RX_CBM_IRQ : 0;
 	return *(const volatile u32 *)addr;
@@ -153,6 +168,10 @@ static void hw_send(void)
 	bool data, ok;
 	__wsum sum;
 
+	if (soaking) {
+		soak_send();
+		return;
+	}
 	l2 = front(want, down, far ? second : client, filtered && ep == 5 ? 1 : tag_in);
 	ip = (void *)(eth + l2);
 	ip6 = (void *)(eth + l2);
@@ -187,6 +206,8 @@ static void hw_write(u32 val, volatile void __iomem *addr)
 		if (off == GRX500_EQM_CPU_DESC + 12)
 			hw_send();
 	} else if (block(addr, GRX500_DQM) == GRX500_DQM_CPU_PTR_RTN + raw_smp_processor_id() * GRX500_CBM_CPU_PORT_STRIDE) {
+		if (soaking)
+			soak_move(val, BIT(1), 1);
 		hw_free(val);
 	} else {
 		*(volatile u32 *)addr = val;
@@ -225,7 +246,8 @@ static u32 seq[FLOWS], ident[FLOWS];
 
 static void hw_receive(u32 flow, bool data)
 {
-	u32 frame = free_ring[free_out++ % FRAMES], mss = v6 ? 1428 : 1448, tcp = 32 + (data ? mss : 0), l2, len, *d;
+	u32 frame = hw_alloc(), most = v6 ? 1428 : 1448, mss = soaking ? 1 + get_random_u32_below(most) : most;
+	u32 tcp = 32 + (data ? mss : 0), l2, len, *d;
 	bool down = data != upload, far = slow && flow & 1;	/* towards the client, the second one */
 	u8 *p = phys_to_virt(frame + 130), *eth = p + 8;
 	struct ipv6hdr *ip6;
@@ -388,6 +410,10 @@ static int first_core_poll(struct napi_struct *napi, int budget)
 	return done;
 }
 
+static int wlan_subif(struct net_device *d, const u8 *mac, u16 *subif);
+static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
+#include "soak.h"
+
 /*
  * echo "BURSTS FRAMES FLOWS [words]" > /sys/module/fwd/parameters/run
  * Words: nogro (ethtool -K ... gro off on eth0, lan0 and lan1), csum (rx_csum=2), prefetch, short (the switches of T95),
@@ -399,6 +425,7 @@ static int first_core_poll(struct napi_struct *napi, int budget)
  * To test rather than to measure: flood (the bridge sends each frame to lan1 and wlan9), tap (tcpdump), peek (a filter),
  * slow (half of the connections go to a second client, on wlan9, whose frames all wait until the end),
  * stray (a frame of a port without an interface in each burst), filter (the bridge filters VLANs: run.sh turns that on).
+ * soak=SECONDS does something else: see soak.h.
  */
 static int run_set(const char *val, const struct kernel_param *kp)
 {
@@ -436,6 +463,8 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	rtnl_unlock();
 	if (i)
 		return -EINVAL;
+	if (strstr(val, "soak="))
+		return sscanf(strstr(val, "soak="), "soak=%u", &i) == 1 && soak(i, path) ? 0 : -EIO;
 	if (strstr(val, "spread")) {
 		real_poll = dp->napi.poll;
 		dp->napi.poll = first_core_poll;
@@ -507,6 +536,9 @@ static int sw_phy_read(struct dsa_switch *ds, int port, int reg)
 		[MII_EXPANSION] = 0x000f, [MII_CTRL1000] = 0x0300, [MII_STAT1000] = 0x7800, [MII_ESTATUS] = 0x3000,
 	};
 
+	/* soak.h: the link of lan0 is down for a moment */
+	if (soaking && port == 1 && reg == MII_BMSR && time_before(jiffies, link_until))
+		return regs[reg] & ~(BMSR_LSTATUS | BMSR_ANEGCOMPLETE);
 	return reg < 32 ? regs[reg] : 0;
 }
 

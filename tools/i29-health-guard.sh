@@ -267,7 +267,10 @@ weak_clients() {
 case "${1:-}" in
 	--led)
 		led_refresh
-		if [ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ]; then uplink_check; weak_clients; fi
+		if [ "$(cat /etc/i29pro_platform 2>/dev/null)" = "owrt" ]; then
+			uplink_check; weak_clients
+			[ ! -x /usr/sbin/i29-net-watch ] || /usr/sbin/i29-net-watch --check
+		fi
 		exit 0 ;;
 	--locate) led_locate; exit 0 ;;
 esac
@@ -563,6 +566,19 @@ if [ "$OWRT" = "1" ] && [ -r /proc/mounts ] && ! grep -q " /overlay " /proc/moun
 		send_alert "Settings in RAM only (/overlay not mounted)"
 	fi
 	ALERT=1
+fi
+
+# 6-quater. 6.12: the packet hardware carries nothing any more (i29-net-watch, every minute). It may have restarted the i29:
+# said once, afterwards, when a message can leave again
+if [ "$OWRT" = "1" ] && [ -s /tmp/i29-net-watch.stuck ]; then
+	send_alert "$(head -n 1 /tmp/i29-net-watch.stuck)"
+	ALERT=1
+fi
+_back=$(sed -n 's/^Restarted by i29-net-watch on //p' /etc/i29_net_stall.txt 2>/dev/null)
+if [ "$OWRT" = "1" ] && [ -n "$_back" ]; then
+	logger -t i29-health "WARNING: the network had stopped, i29-net-watch restarted the i29 on $_back. Reading: /etc/i29_net_stall.told"
+	send_alert "The network had stopped, the i29 restarted by itself on $_back"
+	mv /etc/i29_net_stall.txt /etc/i29_net_stall.told
 fi
 
 # 7. Keep the result of this run for the LED check made every minute (led_refresh)

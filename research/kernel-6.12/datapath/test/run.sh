@@ -8,6 +8,7 @@ grep -q "^CONFIG_BUG=y" /linux/.config || echo "note: no CONFIG_BUG in this test
 here=$(cd "$(dirname "$0")" && pwd)
 begin=$(date +%s)
 files=$1/target/linux/lantiq/files
+python3 "$here/test_gswip.py" "$files"
 m=/tmp/datapath; rm -rf "$m"; mkdir -p "$m/include"
 cp "$here/grx500_datapath.c" "$here/short_path.h" "$here/spread.h" "$m/"
 cp "$files/drivers/net/ethernet/grx500-datapath.c" "$m/driver.c"
@@ -42,7 +43,7 @@ PY
 make -s -C /linux M="$m" modules
 
 # BusyBox alone, as on the router: the whole /rootfs takes this kernel 8 s to unpack
-r=/tmp/datapath-root; rm -rf "$r"; mkdir -p "$r/bin" "$r/lib" "$r/proc" "$r/sys" "$r/dev" "$r/tmp"
+r=/tmp/datapath-root; rm -rf "$r"; mkdir -p "$r/bin" "$r/lib" "$r/proc" "$r/sys" "$r/dev" "$r/tmp" "$r/etc"
 cp /rootfs/bin/busybox "$r/bin/"; cp /rootfs/lib/ld-musl-* "$r/lib/"; cp "$m/grx500_datapath.ko" "$r/"
 cat > "$r/init" <<'I'
 #!/bin/busybox sh
@@ -58,7 +59,13 @@ export I29_BENCH_IF="eth0 wlan9" I29_BENCH_OUT=/bench.txt
 echo Y > $p/tx_short_sync; echo "20 64" > $d/queues; echo 2 > /sys/class/net/wlan9/queues/rx-0/rps_cpus; before=$(state)
 case $(cat /proc/cmdline) in
 *part=doc*)	# the commands of the page
-	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end" ;;
+	sh -ex /doc.sh 2>&1 | sed "s/^/DOC /"; echo "DOC end"
+	# files/usr/sbin/i29-net-watch on the files of the real driver, then with a queue that is stuck. It is not to restart in the first hour
+	sh /i29-net-watch 2>&1 | sed "s/^/WATCH /"
+	minutes() { for i in 1 2 3; do sleep 1; SLEEP=: sh /i29-net-watch --check 2>&1; done | sed "s/^/WATCH said /"; echo "WATCH $1: $(cat /tmp/i29-net-watch.stuck 2>&1)"; }
+	minutes "it works"
+	echo Y > $p/stuck; sleep 1; minutes "stuck"; head -n 2 /etc/i29_net_stall.txt | sed "s/^/WATCH kept /"
+	echo N > $p/stuck; sleep 1; minutes "again" ;;
 *part=bench*)	# tools/hwtest/net_bench.sh on the files of the real driver. Its arithmetic: tests/test_hwtest.py
 	sh /net_bench.sh -t 1 -r 1 -c "base light queues thread csum resend+whole" 2>&1 | sed "s/^/BENCH /"
 	sed "s/^/REPORT /" /bench.txt
@@ -78,6 +85,7 @@ sed -n '/<!-- run.sh: start -->/,/<!-- run.sh: end -->/p' "$doc" | grep -vE '^(`
 [ -s "$r/doc.sh" ] || { echo "no procedure in $doc"; exit 1; }
 cp "$here/../../../../tools/hwtest/net_bench.sh" "$r/"
 cp "$here/../../../../tools/hwtest/frame_losses.sh" "$r/tmp/"
+cp "$here/../../files/usr/sbin/i29-net-watch" "$r/"
 chmod +x "$r/init"; (cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/datapath.gz
 [ -w /dev/kvm ] && accel="-accel kvm" || accel=	# much faster: docker run --device /dev/kvm
 vm() {
@@ -105,6 +113,11 @@ grep -q "^DOC   output queue36 to the Wi-Fi: dropped [1-9][0-9]*\$" /tmp/datapat
 grep -q "^DOC mode=1 .*good=[1-9][0-9]* .*missed=0 false_alarm=0" /tmp/datapath.doc || fail "procedure: rx_csum shows nothing"
 grep -q "^DOC cpus=2\$" /tmp/datapath.doc && grep -q "^DOC cpu1 frames=[1-9][0-9]* waiting=0 dropped=0\$" /tmp/datapath.doc || fail "procedure: rx_spread shares nothing"
 grep -q "^DOC level=2 lent=0 " /tmp/datapath.doc && grep -q "^DOC level=3 lent=0 " /tmp/datapath.doc || fail "procedure: short_path does not follow"
+[ "$(grep -c "^WATCH queue=28 to=ep15 " /tmp/datapath.doc)" = 2 ] && grep -q "^WATCH == end" /tmp/datapath.doc || fail "i29-net-watch: the reading is not whole"
+! grep "^WATCH said " /tmp/datapath.doc || fail "i29-net-watch: it says something"
+for t in "it works: cat: can't open .*" "stuck: Network: nothing leaves by lan0" "kept Nothing left by lan0 for two minutes" "again: cat: can't open .*"; do
+	grep -q "^WATCH $t\$" /tmp/datapath.doc || fail "i29-net-watch: no \"$t\""
+done
 for t in "state restored" "a case is on" "state restored after kill -9"; do
 	grep -q "^BENCH $t\$" /tmp/datapath.bench || fail "net_bench: no \"$t\""
 done

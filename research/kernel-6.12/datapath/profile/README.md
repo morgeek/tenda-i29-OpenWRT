@@ -55,6 +55,20 @@ Same needs, about 3 minutes with 4 machines at a time, 90 seconds with `JOBS=9`:
 QEMU=$PWD/qemu sh research/kernel-6.12/datapath/profile/check.sh <port> <new folder>/linux-malta -Os out/check
 ```
 
+## Hours of traffic
+
+Not a measurement either: does the driver ever hand something wrong to the hardware? Written after [the network of the i29 stopped](../../../../docs/NETWORK_STOP_2026-12-23.md). `soak=SECONDS`, for example 30 minutes at level 3:
+
+```sh
+QEMU=$PWD/qemu CHECK=1 sh research/kernel-6.12/datapath/profile/run.sh <port> <new folder>/linux-malta -Os out/soak "40 32 4 path=3 soak=1800"
+```
+
+[`soak.h`](soak.h) carries frames of all lengths between the two cables and the Wi-Fi, both ways, with IPv6 and VLAN tags. At the same time, at random: a Wi-Fi client that takes nothing for a while, a Wi-Fi
+that is reloaded, `lan0` that loses its link, output queues that stop, the level that changes. The simulated hardware refuses a descriptor whose buffer it does not know, has already or gave back, whose
+length or offset is wrong, or that has no port. At the end of each round, all buffers must be back and no frame may be damaged. `BUILT=<out of another run>` starts several machines on one build.
+
+The hardware here never gets stuck by itself: this clears the driver, not the chip. One processor, so no race between two.
+
 ## Read it with care
 
 - Two runs of the same code differ by 1 to 2 %, and two kernels by a little more, because their code lies elsewhere in the caches. **Under 3 %, a difference says nothing.**
