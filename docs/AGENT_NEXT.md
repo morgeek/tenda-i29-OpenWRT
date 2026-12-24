@@ -28,7 +28,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 - **`short_path` 3 is the first suspect, nothing proves it.** Until this is explained it is not to be on by default (S-a waits), and image 13 does not go to `main`.
 - **Not a way out:** level 0, or the ports down and up. Only the restart worked.
 
-**T156 is delivered** ([branch](https://github.com/morgeek/tenda-i29-OpenWRT/tree/agent/T156-network-stall), page `docs/NETWORK_STOP_2026-12-23.md`): the place is known, the cause is not proven. What is left needs the i29: the router session does the six readings of that page. Go on with the tasks below, unless a reading comes back that names the cause.
+**T156 is delivered** ([page](NETWORK_STOP_2026-12-23.md)): the place is known, the cause is not proven. What is left needs the i29: the router session does the six readings of that page. Go on with the tasks below, unless a reading comes back that names the cause.
 
 ## Tasks, in this order
 

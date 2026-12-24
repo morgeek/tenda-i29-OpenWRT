@@ -209,6 +209,7 @@ jobs:
         run: |
           L=$(ls -d port/build_dir/target-*/linux-lantiq_xrx500/linux-6.12.* | head -1)
           python3 i29/research/kernel-6.12/soc/test_grx500_spi.py "$L"
+          python3 i29/research/kernel-6.12/datapath/test/test_gswip.py port/target/linux/lantiq/files
           python3 i29/research/kernel-6.12/soc/check_extable.py "$L/vmlinux" "$(ls -d "$PWD"/port/staging_dir/toolchain-*/bin)/mips-openwrt-linux-musl-"   # docs/history/PORT_COMPARISON_6.18.md
           grep -q ' grx500_ssc_isr$' "$L/System.map" || { echo "::error::the kernel does not contain the i29's flash driver"; exit 1; }
 
