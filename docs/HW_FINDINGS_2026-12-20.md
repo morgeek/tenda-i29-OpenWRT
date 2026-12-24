@@ -1196,6 +1196,7 @@ Step 1 of [Group frames: one copy for each client](HARDWARE_MAX_6.12.md), read w
 - **With 14 clients no copy is lost.** The queue takes 32 at once and one broadcast makes 14 here, so this does not test the fault itself, which needs more than 32 clients (W8) or several broadcasts at the same instant.
 - The small differences between Linux and the queue go both ways: the counters are not read at the same instant, and the household was using the network.
 - **A counter to correct:** `losses` gives `gswipr_p15 out=0` all the time, though `lan0` sends. `frame_losses.sh` therefore prints `out by lan0 ... missing 4,239`, which is not a loss: queue 28 let everything out, and `lan0` carried 402 Mb/s this morning.
+  *(Cause read since, T162: the switch counts these frames in another table. Patch `0021` reads it, [explained here](HARDWARE_MAX_6.12.md#what-lan0-sends); not on the i29 yet.)*
 
 ## 41. Two features tried for the first time: band steering and the Wi-Fi health of each device (image `eaf5e5e`, 2026-12-24, 09:56 to 10:16 local)
 

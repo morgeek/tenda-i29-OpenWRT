@@ -101,6 +101,7 @@ Every switch is off by default and lost at a restart. In this order:
 | S9 | P3 | Later, in this order: interference and channel load, presence by room, priorities by the hardware, beamforming, then 160 MHz ([details](HANDOFF_2026-12-22.md#what-the-hardware-could-do-next)). An interferer message is not an alarm | Read | Hardware agent |
 | S10 | P1 | T81: a simulated driver test that sees memory and DMA faults, 100 recoveries included. Done in T112: `CONFIG_BUG` in the test kernel, without which every `WARN_ON` is silent (audit A7), a restart that fails, a firmware that goes silent. Left: DMA faults, the 100 recoveries | Simulated, in part | Hardware agent |
 | S11 | P3 | CPU governor `conservative` for an hour under traffic | i29 for the three frequencies | Router |
+| S12 | P2 | [What `lan0` sends](HARDWARE_MAX_6.12.md#what-lan0-sends) was never counted: **corrected** (T162, patch `0021`). Left: E51 of [the trials](I29_TRIALS.md#the-next-image), one minute, with the image that holds it | Simulated | Router |
 
 ### 2.4 `/pro/`, Home Assistant and backup
 

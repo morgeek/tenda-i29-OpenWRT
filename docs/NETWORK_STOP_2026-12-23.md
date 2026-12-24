@@ -111,8 +111,11 @@ There is no repair without a restart: with the state of the switches unknown, em
 ```
 gswipr pieces=512 used=512 frames=97 long_queues=80000001 pressure=70 held=0081 seen=4000 pmac=10
 gswipr holds back: ch15=007e/80000001
-gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0
+gswipr_p15 holds_in=0 holds_out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0
 ```
+
+Image 14 writes `in` and `out` for `holds_in` and `holds_out` (new names: patch `0021`). **Neither counts what has passed.** Whether `lan0` still sends is said by `out` of `gswipr_p15` in the file `losses`, from patch `0021` on: it must rise
+between the two readings of `i29-net-watch`. On image 14 it is always 0 ([why](HARDWARE_MAX_6.12.md#what-lan0-sends)); there, `out` of `queue=28` tells whether frames still leave the queue.
 
 | Field | Meaning |
 |---|---|
@@ -121,6 +124,7 @@ gswipr_p15 in=0 out=18 waits=1 ready=0 link=1 told_to_pause=1 asks_to_pause=0
 | `pressure`, `held` | The memory is too full; which inputs are held back because of it |
 | `seen` | Stays set once it has happened: bit 14 memory full, bit 15 no frame pointer left, bit 13 bad frame |
 | `holds back: ch15=ports/queues` | Which outputs and queues hold back each channel; the vendor's values are at the end of this page. Nothing after the colon: no entry |
+| `holds_in`, `holds_out` | At this moment: frames on their way in by this port, pieces of memory on their way out |
 | `waits`, `ready` | A frame waits for this output; the output takes frames |
 | `told_to_pause`, `asks_to_pause` | The neighbour asks us to stop; we ask the neighbour |
 

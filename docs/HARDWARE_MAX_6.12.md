@@ -191,7 +191,7 @@ echo "sent by the CPU $(($5 - $1)), lan0 $(($8 - $4)), lan1 $(($6 - $2)), Wi-Fi 
 <!-- run.sh: end -->
 
 `missing` is what the queues of `lan1` and Wi-Fi dropped, within a few hundred frames because the counters are not read at the same instant. Losses towards `lan0` are not in
-it: compare the rise of `tx_packets` with the frames sent in `ethtool -S lan0`.
+it: the line `queue=28` of the file `queues` has them, below.
 
 **With patch `0007`**, the file `queues` gives the limit, what waits and what was dropped, queue by queue, and changes the limit:
 
@@ -251,7 +251,7 @@ places where frames were lost, and compares the number of frames from one place 
 
 | Place, in the order a frame meets them | Counter |
 |---|---|
-| Socket of the i29: damaged frame, full switch, filter | `ethtool -S lan0`, or `lan1`; `losses` |
+| Socket of the i29: damaged frame, full switch, filter | `ethtool -S lan0`, or `lan1`; `losses`. [What `lan0` sends](#what-lan0-sends) |
 | Inner ports of both switches, which have no interface | `losses` (patch `0015`) |
 | Queue from the switch to the CPU | `queues`, line `queue=35` |
 | Driver: descriptor not understood, no memory, sender that no Wi-Fi network knows | `losses`, line `driver` |
@@ -279,6 +279,19 @@ sh /tmp/frame_losses.sh 45 "UDP, LAN0 to LAN1"
 - **If `missing` is 0 everywhere and nothing is listed as lost, the i29 has lost nothing:** what `iperf3` misses was lost by the computer that receives, or in its cable. This is the reading that settles
   the 736 UDP frames of §34.
 - `cpu2 did not follow`, with `rx_dropped` on an interface: [next section](#frames-lost-because-the-cpu-that-forwards-does-not-follow).
+
+### What `lan0` sends
+
+T162. On image 14, `losses` says `gswipr_p15 out=0` and `ethtool -S lan0` shows no frame sent, although `lan0` carries 400 Mb/s ([hardware log §40](HW_FINDINGS_2026-12-20.md)).
+
+- **The cause, read in the vendor's source and seen on the i29:** a frame that the CPU sends to `lan0` has the mark "redirect", and the counters of port 15 pass over such frames. They only count what the switch
+  sends by itself, which never happens without hardware forwarding. Tenda's system shows it too: 57,826,496 unicast frames, but no broadcast and no multicast frame, although Linux had sent 347,887 frames by that port
+  ([readings of 2026-12-16](../tests/fixtures/stock-2026-12-16/README.md)).
+- **Where they are counted:** in the table of the redirected frames, and the vendor counts this port with that table alone. It does not trust one reading of it: it reads each counter 20 times.
+- **From patch `0021` on**, `out` of `gswipr_p15` and `gswip_tx_redirect` of `ethtool -S lan0` come from that table, by the median of 15 readings. `gswip_tx_redirect_drop` is what the port dropped; `tx_drop` may count the same frames.
+- **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](I29_TRIALS.md#the-next-image) says it in a minute.
+- `frame_losses.sh` no longer calls these frames lost on image 13 or 14: it says that the image does not count them.
+- **When the network stops:** `out` in two readings of `losses`, 10 s apart, tells whether `lan0` still sends. In `switches`, `in` and `out` of a port never counted anything: they are what the port holds at that moment. Their names are now `holds_in` and `holds_out`.
 
 ## Frames lost because the CPU that forwards does not follow
 
@@ -379,13 +392,14 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0018` | No pause frames on the cables, as with Tenda's system | Always on |
 | `0019` | A frame that has no port is dropped | Always on |
 | `0020` fair copies | [Group frames](#group-frames-one-copy-for-each-client): 144 copies may wait for the Wi-Fi in place of 32 | `dc_mcast_fair` of the Wi-Fi driver |
+| `0021` | Counts [what `lan0` sends](#what-lan0-sends). Reads only | `losses`, `ethtool -S lan0`, always there |
 
 `0002`, `0003`, `0004`, `0007` to `0014` and `0020` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 
 **Corrected on 2026-12-22 (evening):** in the first versions of `0009`, each CPU used its own return port **even with everything off**. An audit found it. `dev` has the corrected one.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
-The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), and the detour `0006` has never been switched on.
+The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` and `0021` not yet, and the detour `0006` has never been switched on.
 
 ## Test on the i29
 

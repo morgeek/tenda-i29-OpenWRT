@@ -101,8 +101,8 @@ for p in ("/tmp/i29-button.log", "/tmp/i29-linkwatch.log"):
 
 
 # ---- frame_losses.sh: the counters of a false i29, read before and after "sleep"
-def fl_root(name, second, losses=True):
-    """The files as they are before (second=False) or after the interval"""
+def fl_root(name, second, losses=True, socket=True):
+    """The files as they are before (second=False) or after the interval. socket=False: image 14, which counts nothing out by lan0"""
     d = os.path.join(tmp, "fl", name, "sys/bus/platform/drivers/grx500-datapath/16000000.x")
     x = 1 if second else 0
     net = {"eth0": (5000 + 900 * x, 6000 + 1100 * x), "lan0": (1000 + 900 * x, 2000 + 50 * x), "lan1": (300 + 50 * x, 400 + 860 * x),
@@ -126,7 +126,7 @@ def fl_root(name, second, losses=True):
     if losses:
         files[d + "/losses"] = ("driver rx_bad_descriptor=1 rx_no_memory=%d rx_unknown_sender=0 tx_no_buffer=%d\n" % (2 * x, 3 * x) +
                                 "gswipl_p0 in=5 out=6 tx_drop=%d\ngswipl_p5 in=%d out=%d\n" % (4 * x, 300 + 50 * x, 400 + 857 * x) +
-                                "gswipr_p15 in=%d out=%d rx_tail_drop=%d rx_pause=8\n" % (1000 + 907 * x, 2000 + 50 * x, 100 + 7 * x))
+                                "gswipr_p15 in=%d out=%d rx_tail_drop=%d rx_pause=8\n" % (1000 + 907 * x, 2000 + 50 * x if socket else 0, 100 + 7 * x))
     for i, (rx, tx) in net.items():
         s = "sys/class/net/%s/statistics/" % i
         files.update({s + "rx_packets": rx, s + "tx_packets": tx, s + "rx_dropped": 821 * x if i == "phy1-ap0" else 23 * x if i == "lan0" else 0,
@@ -146,7 +146,7 @@ def fl_checks():
                    'printf "qdisc cake 8001: dev phy1-ap0 root refcnt 2 bandwidth 20Mbit\\n Sent 9 bytes 9 pkt (dropped $l, overlimits 0 requeues 0)\\n"\n' % here,
              "ethtool": 'case "$*$(readlink "%s")" in\n*lan0*after*) set -- 907 7;; *lan0*) set -- 0 0;; *) exit 1;; esac\n'
                         'printf "NIC statistics:\\n     tx_packets: 5\\n     gswip_rx_unicast: $((900 + $1))\\n     gswip_rx_broadcast: 100\\n"\n'
-                        'printf "     gswip_tx_unicast: 20\\n     gswip_rx_tail_drop: $2\\n"\n' % here}
+                        'printf "     gswip_tx_unicast: 0\\n     gswip_rx_tail_drop: $2\\n"\n' % here}
     os.makedirs(os.path.join(base, "bin"))
     for n, body in tools.items():
         with open(os.path.join(base, "bin", n), "w") as f:
@@ -172,6 +172,7 @@ def fl_checks():
             "  another output queue: dropped 3", "  packet driver: rx_no_memory 2",
             "  packet driver: no buffer to send, 3 times (tried again for a cable, lost for the Wi-Fi)", "  switch, inside, gswipl_p0: tx_drop 4",
             "  switch, socket of lan0: rx_tail_drop 7", "  in by lan0: socket, Linux 907 -> 900, missing 7",
+            "  out by lan0: Linux, in and out of the queue, socket 50 -> 50 -> 50 -> 50, missing 0",
             "  out by lan1: Linux, in and out of the queue, socket 860 -> 860 -> 860 -> 857, missing 3",
             "  out by the Wi-Fi: Linux, in and out of the queue 140 -> 130 -> 130, missing 10",
             "short_path: 800 frames lent, 790 sent as they were, 60 copied because 1024 were out already (not lost)"]
@@ -185,9 +186,15 @@ def fl_checks():
     check("Busiest second of each CPU: cpu0 20 %, cpu1 20 %, cpu2 97 %\n" in r.stdout, "frame_losses: the busiest second")
     r = run("before", "before")
     check("Lost, place by place:\n  nothing\n" in r.stdout, "frame_losses: nothing lost, and it says so")
+    uncounted = "  out by lan0: Linux, in and out of the queue 50 -> 50 -> 50, missing 0 (this image does not count what leaves by the socket)\n"
+    fl_root("14", False, socket=False)
+    fl_root("14-after", True, socket=False)
+    r = run("14", "14-after")
+    check(uncounted in r.stdout and "860 -> 860 -> 860 -> 857, missing 3\n" in r.stdout, "frame_losses: image 14, nothing is called lost behind lan0")
     fl_root("old", False, losses=False)
     fl_root("old-after", True, losses=False)
     r = run("old", "old-after")
+    check(uncounted in r.stdout, "frame_losses: image 13 the same")
     check("in by lan0: socket, Linux 907 -> 900, missing 7" in r.stdout and "switch, socket of lan0: rx_tail_drop 7" in r.stdout and
           "in by lan1: not readable" in r.stdout and "patch 0015" in r.stdout, "frame_losses: an image without the file losses, with ethtool")
     shutil.rmtree(os.path.join(base, "old", "sys/bus"))
