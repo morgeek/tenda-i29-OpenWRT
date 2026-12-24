@@ -31,7 +31,8 @@ No address, network name or key in what is published.
 | Client limit, weak signals | In the configuration of `hostapd`; nobody refused nor disconnected | E18 |
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
 | Radio scan while the networks are on the air | Nothing | E10 |
-| New country with the networks on the air, radar channels (52 to 140) | Nothing | E66 |
+| New country with the networks on the air | Nothing | E66 |
+| Radar channels (52 to 144) | Our driver never asks the firmware to report radars (found with T167) | None: closed until that is corrected |
 | A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15) | E67 |
 | SSDP, printing, renewal of an address, a long stream of numbered UDP | ARP, mDNS and IPv6 discovery only | E20, E36, E5 |
 | Renewal of the group key, counts of associations | Never counted | E6 |
@@ -155,7 +156,7 @@ iw dev phy1-ap0 station dump | grep -E 'rx bytes|signal:'        # before the up
 ```sh
 sysupgrade -T /tmp/raw.bin && echo accepted                              # accepted: the nine files go with the settings
 sysupgrade -T -n /tmp/raw.bin || echo refused                            # refused, and it says why
-ubus call i29pro setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT80"}'     # "ok": false: radar channels wait for E66
+ubus call i29pro setRadioConfig '{"band":"5g","channel":"100","htmode":"VHT80"}'     # "ok": false: radar channels stay closed
 ```
 
 **E16.** Only with the guest network of E21 on 2.4 GHz, so that nobody loses anything:
@@ -258,7 +259,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 |---|---|---|---|
 | **E44** | With the image that holds T147 (pull request 118): [reading 2 of the group frames](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client), with `dc_mcast_fair`, then during a download | `queue36` drops nothing; the download is not slower | A9 |
 | **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
-| **E66** | With the image that holds T148: a new country, a scan cut short, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
+| **E66** | With the image that holds T148: a new country, a scan cut short, below. `J1` connected. 5 GHz is cut for about twenty seconds. **Channel 52 is no longer part of it** | At the new country nobody loses the network. The Wi-Fi firmware does not stop | W7, B8 |
 | **E67** | With the image that holds T165: what the beacons announce, then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E68** | With the image that holds T152: the shortcut between two cables, below. Nothing is cut | The speed rises, or the load of the CPUs falls by half. A device that goes from the cable to the Wi-Fi keeps its network | S14 |
 | **E69** | With the image that holds T166: a phone far from the i29 sends and receives, **before** the installation and after, below. Nothing is cut | It sends at least as fast as before | W15 |
@@ -276,7 +277,7 @@ sleep 3; iperf3 -c SERVER -t 30
 `out by lan0: Linux, in and out of the queue, socket` gives four numbers. They must be equal within a few hundred. If the line says `this image does not count`, or if the fourth is far from the third, the new count is wrong: keep
 `cat /sys/bus/platform/drivers/grx500-datapath/*/losses`, read twice.
 
-**E66.** One part after the other, and the next only if the one before has passed. The new channel is not saved: a restart brings the usual one back.
+**E66.** One part after the other, and the next only if the one before has passed. It stays on the usual channel.
 
 ```sh
 dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # note the number
@@ -284,15 +285,11 @@ iw reg set DE; sleep 5; iw reg set FR; sleep 5             # 1. a new country, t
 dmesg | grep 'TPC configured' | tail -n 4                  # two lines with DE, then two with FR
 iw dev phy1-ap0 scan trigger ap-force; sleep 1; wifi down radio1; sleep 3; wifi up radio1       # 2. a scan cut short
 sleep 10; iw dev phy1-ap0 info | grep channel              # channel 36, as before
-uci set wireless.radio1.channel=52; wifi reload            # 3. a radar channel: 5 GHz is silent for a minute
-sleep 75; logread | grep 'DFS-' | tail -n 3                # DFS-CAC-START, then DFS-CAC-COMPLETED success=1
-iw dev phy1-ap0 info | grep channel                        # channel 52
-uci revert wireless.radio1.channel; wifi reload            # back to the usual channel
 dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as before
 ```
 
-On channel 52, a phone must join and download as on channel 36. A `DFS-RADAR-DETECTED` in the log is not a fault: `hostapd` leaves the channel and starts on another one. If the three parts pass, `/pro/` can open the
-country and the radar channels (W7).
+**Do not try channels 52 to 144, whatever the result:** our driver never asks the firmware to report radars (found with T167). The i29 would stay on the channel of a radar, and the law does not allow that. Their trial comes back once this is corrected. If the two parts pass, `/pro/` can open the country
+alone (W7).
 
 **E67.** First on the i29. It cuts nothing. Image 14 can be read the same way: it says `0x7001128a11c4`, `Multi-TID Aggregation Support: 7` and `Multi-TID Aggregation TX: 3`.
 
