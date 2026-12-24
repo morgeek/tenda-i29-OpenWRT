@@ -60,6 +60,13 @@ give any back (3).
 **A beacon that changes (`0049`):** the fake firmware sends each beacon from the driver's buffer every 100 ms, as the chip. A new one is taken at the next beacon, and only then does it say `BEACON_TEMPLATE_WAS_SET`. It is a violation if the buffer on the air changes, or if a second change of the same band comes before that message, or before a second without it. `mute_beacon` makes it say nothing so many times.
 The scenario changes the beacons of three networks 30 times through `hostapd`, each with a mark, and looks for the last mark of each on the air.
 
+**A start cut by a crash (`0050`):** the setting `crash_at` stops the firmware at the n-th request of the driver. The scenario starts a network again and again, one request further each time: it must be on the air after each restart. Then the same with the real `hostapd`, WPA2 and a client.
+
+**A client that leaves while a frame is sent to it (`0051`):** the command `hold <radio> <station> <ms>` does what the data path does: it finds a client, and goes on using its entry for so long. If the entry changes meanwhile, it is a violation. The client leaves and another one comes during that time.
+
+**Many crashes in a row:** with a third number, `1:1:100` for instance, `run.sh` plays `restarts.py` in place of `scenario.py`: a hundred crashes, 16 clients that come back each time, and a frame each way. The memory of the kernel and the DMA mappings must be at the end what they were after the first five, and the
+kernel (`CONFIG_DMA_API_DEBUG`) checks that each buffer is given to the chip once and taken back once, with the same size and direction. A hundred of them on 2026-12-25, with the DMA streams on: seven minutes, 26 mappings after the first five and after the last, and no more memory in the kernel. KASAN keeps up to 30 MB of what is freed, for a while: the test makes it let go before each count.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
@@ -68,7 +75,8 @@ The scenario changes the beacons of three networks 30 times through `hostapd`, e
   addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal. It waits for what it
   expects, not for a fixed time: a busy computer makes it slower, not wrong. A command that never ends is reported, with
   the place where each task waits.
-- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak and the kernel's own warnings (`CONFIG_BUG`).
+- `restarts.py`: many crashes in a row (above), with the helpers of `scenario.py`.
+- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak, the check of the DMA mappings and the kernel's own warnings (`CONFIG_BUG`).
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock

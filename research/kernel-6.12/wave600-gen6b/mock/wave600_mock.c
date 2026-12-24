@@ -20,6 +20,7 @@
  *            radar <radio>                         a radar on the channel of this radio, see fw_radar()
  *            mix <radio> <sid>                     a Wi-Fi 6 client with several kinds of traffic to send, see cmd_mix()
  *            crash                                 firmware crash and recovery
+ *            hold <radio> <station> <ms>           the data path has found this client, and works with it for so long
  *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
  *   stats_ms   the same for its statistics only (0: answer_ms)
@@ -32,6 +33,7 @@
  *   lose_power  the same for a SET_TPC_CONFIG that is kept without an answer
  *   late_radar  the same for a radar on the channel that this SET_CHAN leaves, heard just before its answer
  *   refuse_reports  so many ENABLE_RADAR_INDICATION are answered with an error
+ *   crash_at  the firmware crashes at the n-th request from now on that is not the recovery's (1: the next one)
  *   mute_beacon  so many times the firmware does not say that it has taken a new beacon
  *   fw_stats, fw_drops   what the sysfs files of these names give on the i29 (gen6b only)
  */
@@ -84,7 +86,7 @@ static char *mlog;
 static size_t mlog_len, mlog_shown;
 #define MLOG_SIZE	(1 << 20)
 static unsigned int merrors;
-static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta, mute_beacon;
+static u32 answer_ms, stats_ms, boot_ms, fail_wmm, fail_boot, lose_stats, refuse_chan, lose_chan, lose_power, late_radar, refuse_reports, refuse_sta, mute_beacon, crash_at;
 static u32 sids_out[2];	/* station numbers given and not taken back, for each radio */
 static u32 waiting;		/* a request of cfg80211 waits for its answer: 1 + its radio */
 static bool fw_dead;		/* between a crash and the end of the restart */
@@ -151,6 +153,7 @@ static struct {
 static int gtk_count;
 
 static void fw_collect(void);
+static void fw_crash(void);
 
 static __printf(1, 2) void ml(const char *fmt, ...)
 {
@@ -928,6 +931,11 @@ static int fw_wait_answer(struct wave600_dev *wdev, u8 radio_idx, u16 id, unsign
 		dead = true;
 	if (!ours && (atomic_read(&wdev->in_recovery) || wdev->state == W600_STATE_RECOVERY))
 		violation("request %04x from outside while the recovery restarts the firmware", id);
+	if (!ours && crash_at && !--crash_at) {
+		ml("CRASH at %04x\n", id);
+		dead = true;
+		fw_crash();
+	}
 	if (!ours)
 		WRITE_ONCE(waiting, 1 + (radio_idx & 1));
 	done = wait_for_completion_timeout(&cmd->done, msecs_to_jiffies(dead ? timeout_ms : slow));
@@ -1521,6 +1529,40 @@ static int cmd_empty(const char *radio, const char *station)
 	return 0;
 }
 
+/* What the data path does with a client that it has found: the entry must not become the one of another client meanwhile */
+static int cmd_hold(const char *radio, const char *station, const char *time)
+{
+	struct wave600_station *sta;
+	struct wave600_vif *vif;
+	u8 r, sid, mac[ETH_ALEN];
+	u32 ms, i;
+
+	if (kstrtou8(radio, 0, &r) || r > 1 || kstrtou8(station, 0, &sid) || kstrtou32(time, 0, &ms))
+		return -EINVAL;
+	rcu_read_lock_bh();
+	for (i = 0; i < WAVE600_MAX_STATIONS; i++)
+		if (mdev->radios[r].stations[i].valid && mdev->radios[r].stations[i].sid == sid)
+			break;
+	if (i == WAVE600_MAX_STATIONS) {
+		rcu_read_unlock_bh();
+		return -ENOENT;
+	}
+	sta = &mdev->radios[r].stations[i];
+	vif = sta->vif;
+	ether_addr_copy(mac, sta->mac);
+	ml("HOLD %u sid=%u\n", r, sid);
+	while (ms--) {
+		mdelay(1);
+		if (READ_ONCE(sta->vif) != vif || READ_ONCE(sta->sid) != sid || !ether_addr_equal(sta->mac, mac)) {
+			violation("the entry of client %u.%u changes under the data path, which still sends to it", r, sid);
+			break;
+		}
+	}
+	rcu_read_unlock_bh();
+	ml("HELD %u sid=%u\n", r, sid);
+	return 0;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -1534,7 +1576,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
 	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix") &&
-	    strcmp(tok[0], "empty")) {
+	    strcmp(tok[0], "empty") && strcmp(tok[0], "hold")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1555,6 +1597,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = cmd_mix(tok[1], tok[2]) ?: n;
 	else if (!strcmp(tok[0], "empty") && i == 3)
 		ret = cmd_empty(tok[1], tok[2]) ?: n;
+	else if (!strcmp(tok[0], "hold") && i == 4)
+		ret = cmd_hold(tok[1], tok[2], tok[3]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)
@@ -1785,6 +1829,7 @@ static int __init mock_init(void)
 	debugfs_create_u32("refuse_reports", 0600, mdir, &refuse_reports);
 	debugfs_create_u32("refuse_sta", 0600, mdir, &refuse_sta);
 	debugfs_create_u32("mute_beacon", 0600, mdir, &mute_beacon);
+	debugfs_create_u32("crash_at", 0600, mdir, &crash_at);
 	debugfs_create_u32("sids0", 0400, mdir, &sids_out[0]);
 	debugfs_create_u32("sids1", 0400, mdir, &sids_out[1]);
 	debugfs_create_u32("hold", 0600, mdir, &hold);

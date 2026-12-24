@@ -133,16 +133,17 @@ All *read*, unless noted. The lines are those of 2026-12-22. **State on 2026-12-
 | Not a fault | A35: a Wi-Fi reload gives the radios their full power back, so they must be capped again. A29: 100 lines at most, about 5 KB of flash per command. Even at one command a minute, the flash would last far longer than the i29 |
 | Written by T147, off by default, for the next image | A9, A23 |
 | Closed by T160 (2026-12-24) | A14, A49 |
-| Open | A8, A21, A24 to A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46 (in part), A47, A48 (guard, upgrade); A52 and A53, never seen again and never done on the router |
+| Written by T148, T170 and T174, for the next images, simulated | A8, A21, A24 to A27 |
+| Open | A28 (Wi-Fi driver); A30, A37, A38 (system files, `/pro/`); A43, A44, A46 (in part), A47, A48 (guard, upgrade); A52 and A53, never seen again and never done on the router |
 
 | | Where | What, and how to see it | Fix |
 |---|---|---|---|
-| A8 | `wave600_sta.c:425` | The answer to `STA_ADD` holds a status that the driver does not test. **Without effect on the i29:** its firmware 6.1.1.72 never refuses a client there. It writes 0 at byte 124, and 2 at byte 3 only for a wrong kind of WDS client, which we never ask for (*read in the firmware*). When it has no room left, the refusal comes one step before, from `REQUEST_SID` (34 at byte 8), and that one is obeyed | With W8: test byte 3, as Intel's driver does, and undo the client |
-| A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | None yet: `hostapd` sees the error of the start, but nothing starts it again |
+| A8 | `wave600_sta.c:425` | The answer to `STA_ADD` holds a status that the driver does not test. **Without effect on the i29:** its firmware 6.1.1.72 never refuses a client there. It writes 0 at byte 124, and 2 at byte 3 only for a wrong kind of WDS client, which we never ask for (*read in the firmware*). When it has no room left, the refusal comes one step before, from `REQUEST_SID` (34 at byte 8), and that one is obeyed | **Corrected** (T170, `0046`), simulated: byte 3 is tested, and the client is undone |
+| A21 | `wave600_cfg80211.c:132` | A network whose start is cut by a recovery is not started again (`0018`) | **Corrected** (T174, `0050`), simulated: the restart brings it up with the others |
 | A22 | `wave600_pci.c:346` | Removing the module when the firmware is dead can use freed memory: the recovery is stopped before the last requests. Simulated: the kernel stops (page fault) after `rmmod`. Never done on the router | Patch `0026` (T112): no recovery can start once the removal has begun |
 | A23 | `wave600_dma.c:101` | ARP, ICMPv6, DHCP, mDNS and the like are not limited in number: one device that sends 1,000 a second makes 30,000 copies | A second, higher limit: `dc_mcast_copies` (`0031`), 0 by default |
-| A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | RCU, or clear later |
-| A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | A bound |
+| A24 | `wave600_sta.c:90` | The table of clients is cleared while another CPU may read it: a frame could leave for the wrong network. Narrow race | **Corrected** (T174, `0051`), simulated: the entry stays until the data path has finished with it |
+| A25 | `wave600_ipc.c:267`, `:417` | A slot number sent by the firmware is used without a check | **Corrected** (T174, `0051`), simulated |
 | A26 | `wave600_cfg80211.c:257` | After a crash on a radar channel, the network comes back without listening again first. Not tried, as these channels are not used yet | **Corrected** (T148, `0034`), simulated: in Europe the network comes back, as the rules allow; elsewhere `hostapd` chooses again |
 | A27 | `wave600_umi.c:847` | A scan asks for radar detection on every channel; Intel's driver only does on radar channels | **Corrected** (T148, `0034`), simulated: none for a scan |
 | A28 | `grx500-datapath.c:4429` | Each recovery clears 32 places of the queue towards the Wi-Fi, without giving their buffers back: 0 to 32 lost each time, out of 9,216 (*deduced*) | Read `free_standard` (`cpu_cost`) before and after the 100 recoveries of R8 |

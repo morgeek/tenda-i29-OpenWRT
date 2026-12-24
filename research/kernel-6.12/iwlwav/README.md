@@ -74,6 +74,8 @@ now gives its station numbers as the real one, 127 for each band, and a number u
 
 **The simulated chip keeps the beacon on the air until the next one is due** (T173): it reads the old buffer again when it leaves it, and says `BEACON_TEMPLATE_WAS_SET` then. A buffer that has changed meanwhile is a `BAD`, as is a second change of the same band before that message.
 
+**Once, the chip names a buffer that it does not have** (T174), when the first network goes on the air. A driver that answers it is a `BAD`.
+
 **It has the sensor of the Wi-Fi chip** (`CONFIG_HWMON`, T171), which always answers 62 degrees. Until then the driver found no sensors in this kernel and left out its statistics too.
 
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at

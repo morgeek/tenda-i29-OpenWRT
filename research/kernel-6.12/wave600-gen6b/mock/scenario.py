@@ -636,9 +636,9 @@ check(rc == 0 and count(lines, r"^ADD_VAP 1\.0") == count(lines, "^ENABLE_RADIO 
 
 sh(STOP)
 rc, took, lines = crash_during(START)
-check(rc != 0 and took < 3 and not count(after_restart(lines), r"^(ADD_VAP|ENABLE_RADIO) 1"), "crash while the AP starts: the start fails at once", (rc, took, lines))
-rc, out = sh(START)
-check(rc == 0 and count(log(), r"^SET_BSS 1\.0$") == 1, "the next start works", (rc, out))
+asked = after_restart(lines)
+check(rc == 0 and took < 3 and [count(asked, rf"^{what}") for what in (r"ADD_VAP 1\.0", "ENABLE_RADIO 1", "BEACON 1", "SET_BSS 1")] == [1] * 4,
+      "crash while the AP starts: it says so at once, and the restarted firmware brings it up (0050)", (rc, took, lines))
 
 cmd("crash")
 time.sleep(0.3)  # the firmware is starting
@@ -1079,12 +1079,12 @@ check(refused != 0 and rc == 0 and count(lines, r"^REMOVE_VAP 1\.0$") == 2 and c
       "a channel that the firmware refuses: the start fails, and the next one works", (refused, out, rc, again, lines))
 sh(STOP)
 knob("lose_chan", 1)
-lost, out = sh(START)
+rc, out = sh(START)
 took = wait_said("RECOVERY COMPLETED", 40)
-rc, again = sh(START)
 lines = asked()
-check(lost != 0 and took is not None and rc == 0 and channels(after_restart(lines)) == [(0, 36)] and violations() == begun,
-      "a channel message without an answer: the firmware is started again, no second message before", (lost, out, took, rc, again, lines))
+again = after_restart(lines)
+check(rc == 0 and took is not None and channels(again) == [(0, 36)] and count(again, r"^SET_BSS 1\.0$") == 1 and violations() == begun,
+      "a channel message without an answer: the firmware is started again, no second message before, and the network with it (0050)", (rc, out, took, lines))
 
 if GEN6B == "1":
     AWAY = f"iw dev wlan1 scan trigger freq {WIDE}"
@@ -1305,14 +1305,15 @@ rc, out = sh(ap("wlan1", FIVE, RADAR_2))
 check("CAC was aborted" in text and "5500 MHz: radar detected" in text and "CAC finished" not in text + later and rc != 0,
       "a radar during the wait: it ends, and the channel is closed", (text, later, rc, out, asked()))
 
-for where, chan, boot, least, what in ((RADAR_5, 144, 0, 7.6, "it starts again, for the whole time"), (RADAR_3, 116, 3000, 1.5, "its end during the restart does not count")):
+# Counted from the crash, so that a busy computer can only make it longer: a wait of 9 s, then a restart of 3 s and a wait of 3 s
+for where, chan, boot, least, what in ((RADAR_5, 144, 0, 8.9, "it starts again, for the whole time"), (RADAR_3, 116, 3000, 5.9, "its end during the restart does not count")):
     wait_on(where)
     time.sleep(1.5)
     knob("boot_ms", boot)
+    begin = time.time()
     cmd("crash")
     wait_said("RECOVERY COMPLETED", 40)
     knob("boot_ms", 0)
-    begin = time.time()
     text = heard("CAC (finished|was aborted)")
     took = time.time() - begin
     lines = after_restart(asked())
@@ -1508,11 +1509,18 @@ if GEN6B == "1":
 
     print("=== more requests than the firmware takes at once (0045)")
 
-    def six_ask(meanwhile=lambda: None):
+    def asks(reader):
+        """The program has opened the file: its reading comes next."""
+        try:
+            return any(os.readlink(f"/proc/{reader.pid}/fd/{fd}").endswith("/temp1") for fd in os.listdir(f"/proc/{reader.pid}/fd"))
+        except OSError:
+            return False
+
+    def six_ask(meanwhile=lambda readers: None):
         """Six programs that read the temperature at the same moment. What each of them gets, and how long it took."""
         begin = time.time()
         readers = [subprocess.Popen(["cat", DBG + "temp1"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(6)]
-        meanwhile()
+        meanwhile(readers)
         got = [reader.communicate(timeout=60)[0].strip() for reader in readers]
         return got, time.time() - begin
 
@@ -1520,7 +1528,10 @@ if GEN6B == "1":
     got, took = six_ask()
     check(got == ["77000"] * 6 and took >= 0.9 and violations() == begun, f"six readings of the temperature: each has its turn ({took:.1f} s)", got)
     for how, what in (("crash", "a crash meanwhile: nobody goes on waiting"), ("hang", "a firmware that goes silent: nobody waits for ever")):
-        def meanwhile():
+        def meanwhile(readers):
+            end = time.time() + 2.5  # on a busy computer the last program starts late
+            while not all(map(asks, readers)) and time.time() < end:
+                time.sleep(0.02)
             time.sleep(0.15)
             cmd(how)
             knob("answer_ms", 0)
@@ -1764,6 +1775,72 @@ change("wlan0-iot", 18)
 stop(proc)
 lines = log()
 check(count(lines, r"^REMOVE_VAP 0\.[012]$") == 3 and violations() == begun, "a network that goes while its change waits", lines)
+
+print("=== a start cut by a crash, at each of its requests (0050)")
+begun = violations()
+country("FR")
+sh("ip link set wlan1 up")
+bad, cut = [], 0
+for nth in range(1, 60):
+    log()
+    knob("crash_at", nth)
+    rc, out = sh(START)
+    if int(open(DBG + "crash_at").read()):
+        knob("crash_at", 0)
+        sh(STOP)
+        if rc:
+            bad.append((nth, "without a crash", rc, out))
+        break
+    back = wait_said("RECOVERY COMPLETED", 40)
+    lines = log()
+    if rc or back is None or not on_air("wlan1") or [count(after_restart(lines), rf"^{what}") for what in (r"ADD_VAP 1\.0", "ENABLE_RADIO 1", "BEACON 1", "SET_BSS 1")] != [1] * 4:
+        bad.append((nth, rc, out, back, lines))
+    sh(STOP)
+    cut += 1
+check(cut >= 8 and not bad and violations() == begun, f"cut at each of its {cut} requests: the network is on the air after the restart", (cut, violations() - begun, bad))
+bad, cut = [], 0
+for nth in range(6, 60):  # the last ones are its group key
+    log()
+    knob("crash_at", nth)
+    proc = start_hostapd(HEAD + "wpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=home-password\n")
+    time.sleep(2)
+    if int(open(DBG + "crash_at").read()):  # it asks for less than that
+        knob("crash_at", 0)
+        stop(proc)
+        break
+    cut += 1
+    lines = until(lambda new: re.search(r"^SET_KEY 0\.0 (?s:.*)^SET_BSS 0\.0$|^SET_BSS 0\.0$(?s:.*)^SET_KEY 0\.0 ", "\n".join(after_restart(new)), re.M), 40, 1)
+    if count(lines, "^CRASH at ") != 1 or proc.poll() is not None or not on_air("wlan0"):
+        bad.append((nth, proc.poll(), on_air("wlan0"), [line.split(" key")[0] for line in lines if not line.startswith("MTX")]))
+    join(0, HOME, PHONE, "Home", "home-password")
+    if PHONE not in sh("iw dev wlan0 station dump")[1]:
+        bad.append((nth, "no client", log()[-6:]))
+    stop(proc)
+check(cut >= 3 and not bad and violations() == begun, f"with hostapd, {cut} times: its network comes with its group key, and a client joins it", bad)
+
+print("=== a change of channel with another beacon interval (0052)")
+proc = start_hostapd(HEAD + "beacon_int=200\n")
+log()
+rc, out = sh("hostapd_cli -p /run/hostapd -i wlan0 chan_switch 5 2462 bandwidth=20 ht")
+lines = until(lambda new: count(new, "^SET_CHAN 0 "), 20)
+check(count(lines, "^SET_CHAN 0 .* ms=1000 ") == 1 and violations() == begun, "five beacons of 200 ms: the firmware is told a second", (rc, out, lines))
+stop(proc)
+
+print("=== a client that leaves while a frame is sent to it (0051)")
+proc = start_hostapd(HEAD)
+sid = sid_of(associate(0, HOME, LAPTOP, "Home", False), LAPTOP)[1]
+log()
+path = subprocess.Popen(["sh", "-c", f"echo hold 0 {sid} 1500 > {DBG}cmd"])
+lines = until(lambda new: count(new, "^HOLD "), 20)
+cmd("rxm 0 0 " + mgmt(0xC0, HOME, LAPTOP, struct.pack("<H", 3)).hex())
+lines += until(lambda new: count(new, "^STA_REMOVE "), 20)
+lines += associate(0, HOME, VISITOR, "Home", False)
+path.wait(60)
+time.sleep(0.5)
+seen = sh("iw dev wlan0 station dump")[1]
+check(count(lines + log(), "^HELD ") == 1 and VISITOR in seen and LAPTOP not in seen and violations() == begun,
+      "its entry stays what it was until the frame has gone, even if another client comes at once", (lines, seen))
+stop(proc)
 
 print("=== module removal with interfaces left")
 ears = None

@@ -147,6 +147,7 @@ struct WaveState {
     uint32_t mask, nrds;
     uint32_t out[C_N];          /* filled by the firmware, not yet acknowledged by the driver */
     uint32_t req_rd, ind_wr, ind_busy;
+    bool bad_slot;
     QEMUTimer *work;            /* requests that wait for their turn, see fw_work() */
     uint32_t todo[FIFO_N];
     unsigned ntodo;
@@ -724,6 +725,10 @@ static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned 
         s->nbss++;
         wlog(s, "on the air: '%s' radio %d vap %d, %s%s", s->bss[i].ssid, radio, vap, b[34] & 0x10 ? "encrypted" : "open",
              s->bss[i].tids ? ", Wi-Fi 6" : "");
+        if (s->i29 && !s->bad_slot) {   /* once: a message in a buffer that does not exist. The answer to it would be a BAD */
+            s->bad_slot = true;
+            push_mailbox(s, T_MAN_IND | (MAN_INDS + 32) << 5 | radio << 16 | vap << 18);
+        }
         if (getenv("WAVE_STA") && s->step == S_OFF) {
             s->plan = s->plan ? s->plan : g_strsplit(getenv("WAVE_STA"), ";", 0);
             sta_go(s, S_LOOK, 3000);

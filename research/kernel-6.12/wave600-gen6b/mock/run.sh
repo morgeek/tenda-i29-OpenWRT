@@ -1,8 +1,10 @@
 #!/bin/sh
 # Build the wave600 driver against the fake firmware and run scenario.py in QEMU.
-# Usage, in the container of ./Dockerfile:  run.sh DRIVER_DIR GRX500_DATAPATH_C GRX500_DCDP_H [gen6b:dc ...]
+# Usage, in the container of ./Dockerfile:  run.sh DRIVER_DIR GRX500_DATAPATH_C GRX500_DCDP_H [gen6b:dc[:crashes] ...]
+# With a number of crashes, 1:1:100 for instance, restarts.py runs in place of scenario.py
 set -e
 grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: see kernel.config"; exit 1; }
+grep -q "^CONFIG_DMA_API_DEBUG=y" /linux/.config || { echo "DMA_API_DEBUG is not in the test kernel: build the image again"; exit 1; }
 grep -q "^CONFIG_BUG=y" /linux/.config || { echo "BUG is not in the test kernel, so its warnings are silent: build the image again"; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 DRV=$1 DATAPATH=$2 DCDP_H=$3; shift 3
@@ -50,7 +52,7 @@ CFLAGS_wave600_stats.o := -Wno-format
 MK
 mv "$M/wave600_mock.c" "$M/mock_main.c"
 make -s -C /linux M="$M" modules
-R=/tmp/root; rm -rf $R; cp -a /rootfs $R; cp "$M/wave600_mock.ko" "$HERE/scenario.py" $R/
+R=/tmp/root; rm -rf $R; cp -a /rootfs $R; cp "$M/wave600_mock.ko" "$HERE/scenario.py" "$HERE/restarts.py" $R/
 cat > $R/init <<'I'
 #!/bin/sh
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -58,7 +60,8 @@ mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; m
 dmesg -n 1; ip link set lo up
 for w in $(cat /proc/cmdline); do case $w in mock=*) a=${w#mock=};; esac; done
 # Stopped by a kernel oops ("Segmentation fault") or by an exception: the console is quiet, so say what the kernel saw
-python3 /scenario.py "${a%:*}" "${a#*:}" || { echo "scenario stopped, end of dmesg:"; dmesg | tail -n 80; }
+case $a in *:*:*) s=/restarts.py;; *) s=/scenario.py;; esac
+python3 $s $(echo "$a" | tr : ' ') || { echo "scenario stopped, end of dmesg:"; dmesg | tail -n 80; }
 poweroff -f
 I
 chmod +x $R/init; (cd $R && find . | cpio -o -H newc --quiet | gzip -1) > /tmp/initrd.gz

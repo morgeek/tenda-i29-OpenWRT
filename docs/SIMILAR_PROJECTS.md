@@ -41,7 +41,7 @@ recovery, the corrected one works (HW_FINDINGS §27, §28). The WAN half is [`da
 
 ### `c5be1b3`, point by point
 
-Read on 2026-12-24 (T173), in the code only. No code was taken.
+Read on 2026-12-24 (T173, T174), in the code only. No code was taken.
 
 | What it does | Ours |
 |---|---|
@@ -50,10 +50,10 @@ Read on 2026-12-24 (T173), in the code only. No code was taken.
 | Reads the status of `STA_ADD` | `0046` |
 | Scan, radar wait and change of channel: locks, back to the channel when a scan is given up | Written in another way in `0031` to `0034` and `0039`; a request during a restart of the firmware is refused by the queue of the requests |
 | Fills the 16 bytes of `PRE_ACTIVATE` | `0001` already does, for the firmware of the i29 |
-| Gives back the mapping of frames still waiting when the driver is removed | Not done. That path is not the one of the i29's frames; to be seen with the DMA checks of S10 |
-| Reads the status of `SET_DEFAULT_KEY_INDEX` | **Left.** Nothing would say it if the firmware refused |
-| Forgets a group key that `hostapd` deletes | **Left.** Ours gives it back to the firmware after a restart; `hostapd` gives a new one in any case |
-| Counts the time of a change of channel with the real beacon interval | **Left.** Ours counts 100 ms for each beacon, right as long as nobody changes the interval |
+| Gives back the mapping of frames still waiting when the driver is removed | `0052`. That path is not the one of the i29's frames |
+| Reads the status of `SET_DEFAULT_KEY_INDEX` | `0052`: a refusal is written in the log, and the work goes on, because nobody has seen what the firmware of the i29 answers there |
+| Forgets a group key that `hostapd` deletes | `0052` |
+| Counts the time of a change of channel with the real beacon interval | `0052` |
 
 ## Limits
 
