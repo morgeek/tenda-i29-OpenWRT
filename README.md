@@ -120,19 +120,19 @@ Start the tool, **then** power the i29 on; cut the power afterwards in every cas
 
 ## 📸 Screenshots (`/pro/` Console)
 
-Rendered with made-up data (no personal SSIDs, MACs, keys, or hostnames), on 2026-12-14: the pages added on 2026-12-19/20 ([parity list](docs/STOCK_UI_PARITY.md)) are not shown.
+The pages of the Linux 6.12 system on 2026-12-25, with made-up data (no personal SSIDs, MACs, keys, or hostnames). "not tried on the i29 yet" marks what has only run in a simulator.
 
-| Dark Mode (`EN`) | Light Mode (`FR` — `EN/FR/DE/ES`) |
+| Overview, dark | The same, light, in French (also in German and Spanish) |
 |---|---|
-| ![Overview Dark EN](docs/screenshots/pro-overview-dark-en.png) | ![Overview Light FR](docs/screenshots/pro-overview-light-fr.png) |
+| ![Overview, dark](docs/screenshots/6.12-overview-dark-en.png) | ![Overview, light, in French](docs/screenshots/6.12-overview-light-fr.png) |
 
-| Wi-Fi Clients (`RF Score` & `.lan` Names) | Wi-Fi, VLAN & RF (`TX %` & Scan) |
+| Wi-Fi clients | Wi-Fi networks and radios |
 |---|---|
-| ![Wi-Fi Clients](docs/screenshots/pro-clients-dark-en.png) | ![Wi-Fi VLAN RF](docs/screenshots/pro-wifi-dark-en.png) |
+| ![Wi-Fi clients](docs/screenshots/6.12-clients-dark-en.png) | ![Wi-Fi networks and radios](docs/screenshots/6.12-wifi-dark-en.png) |
 
-| System & Native `i29prod` Daemon | Admin, Hardening & 60s Guard |
+| System settings | Home Assistant |
 |---|---|
-| ![System and Native Daemon](docs/screenshots/pro-system-dark-en.png) | ![Admin and Security](docs/screenshots/pro-security-dark-en.png) |
+| ![System settings](docs/screenshots/6.12-system-dark-en.png) | ![Home Assistant](docs/screenshots/6.12-homeassistant-dark-en.png) |
 
 ## Tenda's Linux 4.9 system
 

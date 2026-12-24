@@ -1088,7 +1088,6 @@
               <form id="sys-form" class="guest-grid">
                 <label class="field"><span data-i18n="hostname">Hostname</span><input id="sys-host" type="text" maxlength="32" required></label>
                 <label class="field"><span data-i18n="posix_tz">POSIX Timezone</span><input id="sys-tz" type="text" maxlength="48" required></label>
-                <button id="sys-tz-btn" type="button" class="btn btn-sm" data-i18n="tz_btn">Time zone of this computer</button>
                 <label class="field"><span data-i18n="log_buf">Log Buffer (KiB)</span>
                   <select id="sys-logsz">
                     <option value="64">64 KiB</option>
@@ -1107,6 +1106,7 @@
                 <label class="field"><span data-i18n="sys_ntp_srv">NTP Servers</span><input id="sys-ntp-srv" type="text" maxlength="160" placeholder="0.openwrt.pool.ntp.org"></label>
                 <div class="row-gap">
                   <label class="check-lbl"><input id="sys-ntp-en" type="checkbox" checked> <span data-i18n="sys_ntp_en">Enable NTP Sync</span></label>
+                  <button id="sys-tz-btn" type="button" class="btn btn-sm" data-i18n="tz_btn">Time zone of this computer</button>
                   <button type="submit" class="btn btn-sm btn-primary" data-i18n="save_sys">Save System Settings</button>
                   <button id="upd-check-btn" data-cap="updates" type="button" class="btn btn-sm" data-i18n="upd_check">Check for Updates</button>
                   <span id="upd-status" class="muted mono"></span>
