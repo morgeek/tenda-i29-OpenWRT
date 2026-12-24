@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUTTON = os.path.join(ROOT, "research", "kernel-6.12", "files", "etc", "rc.button", "reset")
 RESET = os.path.join(ROOT, "research", "kernel-6.12", "files", "usr", "sbin", "i29-factory-reset")
 GUARD = os.path.join(ROOT, "tools", "i29-health-guard.sh")
+WATCH = os.path.join(ROOT, "research", "kernel-6.12", "files", "usr", "sbin", "i29-net-watch")
 
 
 def write(path, text, mode=0o644):
@@ -133,6 +134,25 @@ class Health612(Sandbox):
         write(mounts, "/dev/mtdblock9 /overlay jffs2 rw 0 0\noverlayfs:/overlay / overlay rw 0 0\n")
         self.assertEqual(self.run_guard()[0], "0")
 
+    def test_network_that_stopped(self):
+        """What i29-net-watch leaves: told while it lasts, and once after the restart"""
+        stuck, kept, told = (os.path.join(self.d, n) for n in ("tmp/i29-net-watch.stuck", "etc/i29_net_stall.txt", "etc/i29_net_stall.told"))
+        write(stuck, "Network: nothing leaves by lan0\n")
+        alert, _, hook, _ = self.run_guard()
+        self.assertEqual(alert, "1")
+        self.assertIn("Network: nothing leaves by lan0", hook)
+        os.remove(stuck)
+        os.remove(os.path.join(self.d, "webhook"))
+        os.remove(os.path.join(self.d, "tmp/i29_wh.ts"))
+        write(kept, "Nothing left by lan0 for two minutes\n")
+        self.assertEqual(self.run_guard()[::2], ("0", ""), "the reading alone: it did not restart the i29")
+        write(kept, "Nothing left by lan0 for two minutes\nRestarted by i29-net-watch on 2026-12-24 at 00:05\n")
+        alert, _, hook, log = self.run_guard()
+        self.assertEqual(alert, "0")
+        self.assertIn("the i29 restarted by itself on 2026-12-24 at 00:05", hook)
+        self.assertTrue(os.path.exists(told) and not os.path.exists(kept), log)
+        self.assertEqual(self.run_guard()[2], hook, "told once")
+
     def test_stock_daemons_are_not_looked_for(self):
         self.running -= {"msgd", "steerd"}
         alert, started, hook, _ = self.run_guard()
@@ -185,6 +205,135 @@ class Health612(Sandbox):
         os.remove(os.path.join(self.d, "started"))
         alert, _, _, _ = self.run_guard()
         self.assertEqual(alert, "0", "no hwmon check on the stock system")
+
+
+class NetWatch(unittest.TestCase):
+    """i29-net-watch on the files of a false i29. Queue 28 goes to lan0, 20 to lan1, 36 to the Wi-Fi"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = self.tmp.name
+        self.drv = "sys/bus/platform/drivers/grx500-datapath/16700000.x/"
+        for name, body in {"logger": 'echo "$*" >> "$I29_SYSROOT/log"', "reboot": 'echo "reboot $*" >> "$I29_SYSROOT/reboots"', "sync": "true",
+                           "sleep": 'echo "$1" >> "$I29_SYSROOT/slept"', "ip": 'echo "default via 192.168.1.1 dev br-lan"',
+                           "ping": '[ "$5" = 192.168.1.1 ] && [ -e "$I29_SYSROOT/answers" ]',
+                           "logread": 'echo "hostapd: phy1-ap0: AP-STA-CONNECTED 58:d9:d5:00:00:17"; echo "ssid=Home sweet home"',
+                           "ethtool": 'if [ "$1" = -a ]; then printf "Pause parameters for $2:\\nAutonegotiate:\\ton\\nRX:\\t\\toff\\nTX:\\t\\toff\\n'
+                                      'RX negotiated:\\ton\\nTX negotiated:\\ton\\n\\n"; '
+                                      'else printf "NIC statistics:\\n     gswip_rx_pause: 12\\n     gswip_tx_pause: 0\\n"; fi'}.items():
+            write(os.path.join(self.d, "bin", name), "#!/bin/sh\n" + body + "\n", 0o755)
+        self.put("proc/uptime", "49740.12 90000.00\n")
+        self.put("proc/interrupts", "           CPU0\n 47:   8 grx500\n")
+        self.put("proc/net/softnet_stat", "00000001 00000000\n")
+        self.put("proc/driver/DMA1TX/chan_register", "----------DMA1TX chan 7---------------\nDMA_CCTRL=  00010f01\nDMA_CDBA=   242f8000\n"
+                 "DMA_CDPTNR= 242f89f0\n----------DMA1TX chan 15---------------\nDMA_CCTRL=  00010f01\n")
+        self.put(self.drv + "short_path", "level=3 lent=0 loans=5 refused=0 resent=5\n")
+        for i in ("lan0", "lan1"):
+            self.cable(i, 1)
+        os.makedirs(os.path.join(self.d, "etc"))
+        os.makedirs(os.path.join(self.d, "tmp"))
+        self.queues()
+
+    def put(self, name, text):
+        write(os.path.join(self.d, name), text)
+
+    def text(self, name):
+        p = os.path.join(self.d, name)
+        if not os.path.exists(p):
+            return ""
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+
+    def cable(self, name, carrier):
+        self.put("sys/class/net/%s/carrier" % name, "%d\n" % carrier)
+
+    def queues(self, **waiting):
+        """q28=(waiting, out)"""
+        rows = {"q35": ("ep0", 0, 9), "q20": ("ep5", 0, 9), "q28": ("ep15", 0, 9), "q36": ("ep8", 0, 9)}
+        rows.update({q: (rows[q][0],) + v for q, v in waiting.items()})
+        self.put(self.drv + "queues", "".join("queue=%s to=%s limit=32 waiting=%d in=7 out=%d dropped=0,0,0,0 port_dropped=0,0,0,0\n" %
+                                              (q[1:], to, n, out) for q, (to, n, out) in rows.items()) + "all waiting=0 dropped=0,0,0,0\n")
+
+    def watch(self, *args):
+        env = dict(os.environ, I29_SYSROOT=self.d, PATH=os.path.join(self.d, "bin") + ":/usr/bin:/bin")
+        r = subprocess.run(["sh", WATCH] + list(args), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout
+
+    def minutes(self, n):
+        for _ in range(n):
+            self.assertEqual(self.watch("--check"), "")
+
+    def files(self):
+        return sorted(os.path.relpath(os.path.join(p, f), self.d) for p, _, fs in os.walk(self.d) for f in fs if f != "slept")
+
+    def test_reading_changes_nothing(self):
+        before = self.files()
+        out = self.watch()
+        self.assertEqual(self.files(), before)
+        for want in ("== first: ", "== 10 s later: ", "DMA1TX 7 CCTRL=00010f01 CDBA=242f8000 CDPTNR=242f89f0", "DMA1TX 15 CCTRL=00010f01",
+                     "queue=28 to=ep15", "level=3 lent=0", "-- lan0 carrier=1", "\nAutonegotiate:on RX:off TX:off RXnegotiated:on TXnegotiated:on gswip_rx_pause:12 \n",
+                     "47:   8 grx500", "== end"):
+            self.assertIn(want, out)
+        self.assertEqual(out.count("queue=28 "), 2)
+        self.assertNotIn("gswip_tx_pause", out, "only what is not zero")
+        self.assertNotRegex(out, "00:00:17|Home sweet")
+
+    def test_queue_stuck_on_purpose(self):
+        self.queues(q28=(37, 100), q20=(43, 200))
+        self.minutes(2)
+        self.assertEqual((self.text("reboots"), self.text("etc/i29_net_stall.txt")), ("", ""), "two readings are not enough")
+        self.minutes(1)
+        self.assertEqual(self.text("reboots").split("\n")[0], "reboot ")
+        kept = self.text("etc/i29_net_stall.txt")
+        self.assertRegex(kept, "^Nothing left by lan1 and lan0 for two minutes\n== first: ")
+        self.assertRegex(kept, r"\nRestarted by i29-net-watch on 20\d\d-\d\d-\d\d at \d\d:\d\d\n$")
+        self.assertIn("nothing has left by", self.text("log"))
+
+    def test_frames_that_leave_are_no_stop(self):
+        for i in range(6):
+            self.queues(q28=(37, 100 + i), q20=(1, 5 + i))
+            self.minutes(1)
+        self.assertEqual((self.text("reboots"), self.text("log")), ("", ""))
+
+    def test_empty_queue_in_between(self):
+        for waiting in (3, 3, 0, 3, 3, 0):
+            self.queues(q28=(waiting, 100))
+            self.minutes(1)
+        self.assertEqual((self.text("reboots"), self.text("log")), ("", ""))
+
+    def test_other_reasons_to_wait(self):
+        self.cable("lan1", 0)
+        self.queues(q20=(43, 200), q36=(9, 50), q35=(9, 9))
+        self.minutes(6)
+        self.assertEqual((self.text("reboots"), self.text("log")), ("", ""), "a cable that is out, a Wi-Fi that is off")
+
+    def test_the_gateway_answers(self):
+        self.put("answers", "")
+        self.queues(q20=(43, 200))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "", "one port alone is no reason to restart")
+        self.assertEqual(self.text("tmp/i29-net-watch.stuck"), "Network: nothing leaves by lan1\n")
+        self.assertEqual(self.text("slept"), "10\n", "one reading, not one each minute")
+        self.queues()
+        self.minutes(1)
+        self.assertEqual(self.text("tmp/i29-net-watch.stuck"), "")
+        self.assertIn("frames leave again", self.text("log"))
+
+    def test_never_in_a_loop(self):
+        self.put("proc/uptime", "3540.00 1.00\n")
+        self.queues(q28=(37, 100))
+        self.minutes(5)
+        self.assertEqual(self.text("reboots"), "")
+        self.put("proc/uptime", "3600.00 1.00\n")
+        self.minutes(1)
+        self.assertNotEqual(self.text("reboots"), "")
+
+    def test_no_driver(self):
+        shutil.rmtree(os.path.join(self.d, "sys/bus"))
+        self.minutes(3)
+        self.assertEqual(self.text("log"), "")
 
 
 class Webhook(Sandbox):
