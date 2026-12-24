@@ -14,7 +14,8 @@ firmware recovery, and the network load is spread over the cores. The main defec
 its fix is installed: 12 h 44 on image 12, 13 h 49 on image 13, with the interferer detection on. **The open fault is D14:** on 2026-12-23 at 23:55
 the network stopped, Linux still running, after 11 h 24 with the fast path (`short_path` 3) switched on; only a restart brought it back
 ([why](NETWORK_STOP_2026-12-23.md)). The fast path is off since, and `main` waits. The Wi-Fi parity scope and acceptance matrix are in
-[`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md). What is left is to make it as good as Tenda's system, then to make it something others can install.
+[`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md). What is left is to make it better than Tenda's system (the maintainer's aim, 2026-12-24;
+[what Tenda still does better](AGENT_NEXT.md#the-aim-better-than-the-i29-as-tenda-sells-it)), then to make it something others can install.
 
 ## 1. Done
 

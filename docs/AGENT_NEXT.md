@@ -7,7 +7,19 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 14:50 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-24, 17:55 (Paris). Rules of the repository: [`AGENTS.md`](../AGENTS.md).
+
+## The aim: better than the i29 as Tenda sells it
+
+Set by the maintainer on 2026-12-24. **What Tenda's system still does better comes first**, once the Wi-Fi and the network no longer stop:
+
+| Tenda's system | Ours | Task |
+|---|---|---|
+| Internet to a 5 GHz client: 439 to 550 Mb/s, processor at 15 to 18 % (another day, another test: an order of size) | 326 Mb/s at best | T152, then the trial E4 (T154) |
+| 2.4 GHz with a share of the air time and sending to several devices at once, both on | Neither; downloads of 31 to 62 Mb/s (D13) | T167 |
+| Announces to the devices only what its firmware takes | Announces more | T165 (corrected, to be tried), T166 |
+
+A function that only we have does not make up for one of these lines. A line is closed by a measurement on the i29, not by code.
 
 ## What changed on 2026-12-23
 
@@ -34,8 +46,10 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 | # | Branch | Task | Done when |
 |---|---|---|---|
-| **0** | `agent/T165-assert-170` | **New crash of the Wi-Fi firmware on image 14** (D15, [§42](HW_FINDINGS_2026-12-20.md)): `core=0 line=170 file=18 group=4`, in the second when a device that had just left 5 GHz, after 13 s there, was removed from it. Seen once in 6 h 44; back in 4 s. It is not D2. Read in the firmware 6.1.1.72 what this assert checks, then the order in which the driver removes a station from one radio while the same address is added on the other. The change of band is a coincidence in time, not a proof | The condition of the assert is named, and the simulated chip refuses what breaks it; then a correction, or the reading on the i29 that is missing |
-| 1 | `agent/T148-country-channel` | **Country, channel and radar changes that cannot stop the firmware** (W7): the [sheet of T82](HANDOFF_2026-12-22.md#t82-country-channel-and-radar-changes). Number the patches from `0032`: `0016` would apply before `0018` to `0031`, which change the same functions. A legal limit is never bypassed | The simulated chip refuses the wrong orders; the driver refuses the request cleanly and the access point stays on |
+| 0 | `agent/T165-assert-170`, `agent/T148-country-channel`, `agent/T154-local-download` | **Delivered**, together in pull request 120, in its tests. Do not push these branches again: a correction goes on a new branch | Merged by the lead, then the trials E66 and E67 |
+| **1** | `agent/T152-forwarding-cost` | The CPU that forwards, S-b below | See S-b |
+| 2 | `agent/T167-firmware-functions` | **The functions of the Wi-Fi firmware, listed in full** ([what is not identified yet](HARDWARE_USE_6.12.md#ce-qui-nest-pas-encore-identifié)): Tenda's driver names 56 commands `UM_MAN_*_REQ`, 36 names are not in ours. A comparison of names only. First the two that Tenda had on for 2.4 GHz: the share of the air time (`UM_MAN_ATF_QUOTAS_REQ`, a lead for D13, not proven), and sending to several devices at once (`UMI_MU_OPERATION_CONFIG`; our `HE_MU_OPERATION` is refused with -122 at each start). **Start from [`TENDA_WIFI_COMMANDS.md`](TENDA_WIFI_COMMANDS.md)**: 67 numbers, almost all the sizes, and the layout of both messages, read in Tenda's driver. `MU_OPERATION_CONFIG` first: number and size are already in our table, only the sending is missing. The air time needs a program that works out the shares, so it comes after. Code only: send none of them to the i29 | One line for each command: its structure (`ugw_8.4.2`), what the firmware 6.1.1.72 does with it, the value Tenda sends, and useful or not. For the two first ones, a patch off by default if it is worth it, tried on the fake firmware, and its trial |
+| 3 | `agent/T166-same-announcement` | **What our driver announces and Tenda's does not** (W15 of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md), once pull request 120 is merged): first the reception of STBC, then All Ack, BSR and BQR, the short guard interval with 1x LTF, the extended range of 106 tones. Read what the firmware 6.1.1.72 does with each before you take it away. W14 (scan, transmit power) touches the same files | Each one kept or taken away, with its reason, and a trial with a phone far from the i29 |
 
 ### Speed: what was measured on the i29 on 2026-12-23, and what to improve
 
@@ -46,7 +60,7 @@ Measurements: [hardware log §34](HW_FINDINGS_2026-12-20.md#34-the-switches-of-t
 | S-a | none | `short_path` 3 on by default (S4) | T151 is merged | **Waits for the i29:** step 6 of the network stop page |
 | S-b | `agent/T152-forwarding-cost` | **The CPU that forwards is full** (98 %) at level 3: the next limit of the cables | One connection from LAN0: 57, 3, 98, 6 % | Where its time goes, function by function, then a change measured in the simulator, off by default |
 | S-c | `agent/T153-wifi-path` | Fast Wi-Fi upload with `short_path` 3: what `refused` and `rx_dropped` cost | **Delivered.** `refused` loses nothing; `rx_dropped` is the CPU that forwards, too slow at level 3 only | The trial of a longer queue waits for D14. The real cure is S-b |
-| S-d | `agent/T154-local-download` | **Slow download from the cable to 5 GHz:** 154 Mb/s with level 3, 122 without, against 326 from the Internet to the same phone | CPU0 at 15 %, nothing missing in the queues: the CPU is not the limit (§37) | The causes in order, from the code and [`WIFI_LOCAL_DOWNLOAD_6.12.md`](WIFI_LOCAL_DOWNLOAD_6.12.md), each with the reading on the i29 that proves or excludes it |
+| S-d | `agent/T154-local-download` | **Slow download from the cable to 5 GHz:** 154 Mb/s with level 3, 122 without, against 326 from the Internet to the same phone | **Delivered** (pull request 120): five causes in order. First suspect, not proven: about 1 frame in 200 lost after the output queue | **Waits for the i29:** trial E4 of [`I29_TRIALS.md`](I29_TRIALS.md) |
 
 The slow 2.4 GHz download (D13, W3) stays open: its next step is a reading on the i29, with the statistics of `0029`, once an image has them.
 
