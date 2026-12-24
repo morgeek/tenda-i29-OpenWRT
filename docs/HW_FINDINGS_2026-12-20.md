@@ -1196,3 +1196,27 @@ Step 1 of [Group frames: one copy for each client](HARDWARE_MAX_6.12.md), read w
 - **With 14 clients no copy is lost.** The queue takes 32 at once and one broadcast makes 14 here, so this does not test the fault itself, which needs more than 32 clients (W8) or several broadcasts at the same instant.
 - The small differences between Linux and the queue go both ways: the counters are not read at the same instant, and the household was using the network.
 - **A counter to correct:** `losses` gives `gswipr_p15 out=0` all the time, though `lan0` sends. `frame_losses.sh` therefore prints `out by lan0 ... missing 4,239`, which is not a loss: queue 28 let everything out, and `lan0` carried 402 Mb/s this morning.
+
+## 41. Two features tried for the first time: band steering and the Wi-Fi health of each device (image `eaf5e5e`, 2026-12-24, 09:56 to 10:16 local)
+
+Asked by the maintainer. Level 0, no Wi-Fi reload, no crash, no warning. Both stay on; the settings before are kept on the Mac.
+
+### Band steering (`usteer`)
+
+Switched on by `uci` with the values that `/pro/` proposes: 802.11v on, 2.4 GHz threshold -67 dBm, 5 GHz threshold -75 dBm, difference 7. Then `/etc/init.d/usteer restart`; the networks stay up.
+
+| Device | What happened |
+|---|---|
+| A, 5 GHz at -87 dBm | Beacon request sent and acknowledged, then moved to 2.4 GHz, where it is at -70 |
+| B, 2.4 GHz at -63 dBm | Accepted the invitation (`status_code=0`), on 5 GHz at -66 in the same second |
+| C, 2.4 GHz at -66 dBm | Accepted, on 5 GHz at **-81** |
+| D and E, 2.4 GHz | Accept every invitation and never move: invited again every 2 minutes. They may only have 2.4 GHz |
+| F, 2.4 GHz at -64 dBm | Refuses each time (`status_code=7`) |
+
+- **802.11k and 802.11v work on the real chip.** This was only simulated until now.
+- **-67 dBm is too low here.** Device A went to 5 GHz and back twice in 10 minutes: 5 GHz reaches it 15 to 20 dB weaker, under the threshold that sends it back.
+- With **-60 dBm** (`band_steering_min_snr`), no device changed band in the 9 minutes that followed the last return of A. To be read again after a night. The value that `/pro/` proposes should follow if it holds.
+
+### Wi-Fi health of each device in Home Assistant
+
+`i29mqtt.health.enabled=1`, then restart of `i29-mqttd`: connected again to the broker in 1 s. 22 `health` topics, with signal, band, reconnections in 24 h and a problem flag. The flag is right for a device at -81 dBm (`weak_signal`, limit -80). How the entities look in Home Assistant was not checked.
