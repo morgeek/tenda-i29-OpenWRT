@@ -1220,3 +1220,21 @@ Switched on by `uci` with the values that `/pro/` proposes: 802.11v on, 2.4 GHz 
 ### Wi-Fi health of each device in Home Assistant
 
 `i29mqtt.health.enabled=1`, then restart of `i29-mqttd`: connected again to the broker in 1 s. 22 `health` topics, with signal, band, reconnections in 24 h and a problem flag. The flag is right for a device at -81 dBm (`weak_signal`, limit -80). How the entities look in Home Assistant was not checked.
+
+### First results after 1 h 20 with the two features on (11:27 local, uptime 3 h 39)
+
+| What | Read |
+|---|---|
+| Band changes at -60 dBm | **None since 10:07:52**, so 79 minutes (time since association of the 16 clients, and the log). Twice in 10 minutes for device A at -67 |
+| Clients | 12 on 2.4 GHz, 4 on 5 GHz. 2 on 5 GHz before the activation |
+| Device A | Still on 2.4 GHz at -71 dBm. No longer pushed to 5 GHz |
+| Device C | Still on 5 GHz at **-81 dBm**, moved there at -67. It was not sent back to 2.4 GHz |
+| Devices D and E | 34 invitations accepted in 70 minutes, no move: useless, and harmless so far |
+| Device F | Associated again on 2.4 GHz at 10:51:41, about a minute after a drop of `lan0`. Cause not known |
+| `used`, both switches | **0 in the 42 readings** from 08:00 to 11:25, one every 5 minutes |
+| `lan0` (D12, the switch) | Four drops by itself since the installation: 08:51, 09:37, 09:38 and 10:50. The last one lasted 10 s; `used` still 0 after |
+| Kernel, Wi-Fi | No warning, no Wi-Fi crash. Processor 68 °C, 18 MB available |
+
+- **-60 dBm looks right**, but 79 minutes of daytime are not the night that T163 asks for.
+- **Not answered: is device C better off?** It has a weak signal on 5 GHz and its speed was not measured on either band.
+- For D14, the network has held 3 h 39 on image 14 at level 0. The stop of 2026-12-23 came after about 13 h 25, so this proves nothing yet. The watch goes on until 2026-12-25, about 07:50.
