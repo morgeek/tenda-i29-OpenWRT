@@ -145,9 +145,13 @@ Netgear (D7000 v2, UGW 7.1.1), as `channel: queues / ports`:
 
 **Do not copy them as they are:** they go with the vendor's numbering of the queues. With ours, `lan0`'s frames do not leave by queue 31.
 
-## Questions for the router session
+## Answers of the router session
 
-From the two `status` readings of 00:19, kept on the maintainer's Mac. These lines hold no address:
+Read on 2026-12-24, [hardware log §39](HW_FINDINGS_2026-12-20.md):
 
-1. `gswipr_p0`, `gswipr_p8`, `gswipr_p9`, `eqm7_dma1rx0`: do they move between the two readings? Is one `rx_tdrop` above 0? A frame dropped by the right switch would mean that its memory was full.
-2. In the log after 00:00:46: did phones try to come back? If they did, the Wi-Fi chip still received, and only the way of its data was closed.
+- **The way from the right switch to the CPU still worked, for broadcast only:** `gswipr_p0` +35 broadcast frames and 0 others in about 7 s. Ports 8 and 9 did not move.
+- **Every `rx_tdrop` is 0,** as on an i29 that works. This does not tell whether the memory of the right switch was full.
+- **No phone was seen coming back** after 00:00:46. The log does not say whether they tried.
+- **`RXnegotiated:on` on `lan0` and on `lan1`:** both neighbours can make the i29 pause. The PoE switch stays in cause 1.
+- `CIS=0000000e` on `DMA1TX` channel 7 is its normal value: it is no error, and says nothing against cause 3 for the other channels, which were not read.
+- Step 1 of "On the i29, in this order" is done: §39 has the channels while all works. On image 13, do not run `i29-net-watch` while the Wi-Fi starts: it selects a DMA channel without a lock. `0017` corrects it.
