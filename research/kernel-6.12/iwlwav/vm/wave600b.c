@@ -154,13 +154,14 @@ struct WaveState {
     uint64_t copied;            /* bytes written to the chip since the upper processor was held in reset */
     bool start_failed;
     /* What is on the air, from the beacons */
-    struct { uint8_t bssid[6]; char ssid[33]; int radio, vap; bool rsn; } bss[32];
+    struct { uint8_t bssid[6]; char ssid[33]; int radio, vap; bool rsn; unsigned tids; } bss[32];
     unsigned nbss;
     /* The station: one network of the list at a time */
     QEMUTimer *sta;
     enum { S_OFF, S_LOOK, S_AUTH, S_ASSOC, S_KEYS, S_UP, S_ARP, S_PING, S_NEXT } step;
     char **plan;
     int sta_radio, sta_vap, sta_sid, tries, at, joined;
+    unsigned sta_tids;          /* kinds of traffic (TIDs) that its network takes in one frame */
     uint8_t bssid[6], gw[6];
     char ssid[33], psk[65];
     uint8_t pmk[32], ptk[48], snonce[32], gtk[16], key_tk[16], key_gtk[16];
@@ -604,10 +605,14 @@ static void beacon(WaveState *s, int radio, int vap, const uint8_t *b, unsigned 
     s->bss[i].vap = vap;
     for (unsigned e = 38 + b[37]; e + 1 < n && e + 1 + b[e + 1] < n && (b[e] || b[e + 1]); e += 2 + b[e + 1]) {
         s->bss[i].rsn |= b[e] == 48;
+        if (b[e] == 255 && b[e + 1] > 6 && b[e + 2] == 35) {    /* HE capabilities */
+            s->bss[i].tids = 1 + (b[e + 4] >> 4 & 7);
+        }
     }
     if (i == s->nbss) {
         s->nbss++;
-        wlog(s, "on the air: '%s' radio %d vap %d, %s", s->bss[i].ssid, radio, vap, b[34] & 0x10 ? "encrypted" : "open");
+        wlog(s, "on the air: '%s' radio %d vap %d, %s%s", s->bss[i].ssid, radio, vap, b[34] & 0x10 ? "encrypted" : "open",
+             s->bss[i].tids ? ", Wi-Fi 6" : "");
         if (getenv("WAVE_STA") && s->step == S_OFF) {
             s->plan = s->plan ? s->plan : g_strsplit(getenv("WAVE_STA"), ";", 0);
             sta_go(s, S_LOOK, 3000);
@@ -966,6 +971,7 @@ static bool look(WaveState *s)
             memcpy(s->bssid, s->bss[i].bssid, 6);
             s->sta_radio = s->bss[i].radio;
             s->sta_vap = s->bss[i].vap;
+            s->sta_tids = s->bss[i].tids;
             s->got_tk = false;
             return true;
         }
@@ -1026,6 +1032,13 @@ static void sta_next(void *opaque)
             bool ok = s->got_tk && !memcmp(s->key_tk, s->ptk + 32, 16);
             wlog(s, ok ? "station: OK, the chip was given the right key" : "BAD: the chip has no key for the station, or a wrong one");
             s->unknown += !ok;
+        }
+        /*
+         * A Wi-Fi 6 client puts as many kinds of traffic in one frame as the network says it takes. The i29's firmware leaves that
+         * off for every client: such a frame is an error of the block that answers the clients, and an assert (D15, task T165).
+         */
+        if (s->i29 && s->sta_tids > 1) {
+            fw_assert(s, s->sta_radio, 170, 18, 4);
         }
         s->step = S_ARP;
         s->tries = 1;

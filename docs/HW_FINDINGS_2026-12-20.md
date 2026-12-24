@@ -1260,6 +1260,9 @@ Level 0, steering and Wi-Fi health on (§41).
 
 To look for in the driver: the order in which a station is removed from one radio while it is added on the other (same address, two VAP).
 
+**Answer, the same day (T165, read and simulated, not on the i29):** not the order. `core=0` is the processor of 2.4 GHz, which the device had just joined. The firmware stops when a Wi-Fi 6 client mixes several kinds of traffic in one
+frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165), patch `0036`.
+
 ### The phone, moved around the house
 
 | Local time | Where it is, by its signal | Down / up, Mb/s |

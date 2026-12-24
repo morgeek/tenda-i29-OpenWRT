@@ -1,9 +1,9 @@
-# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0034`)
+# wave600 driver for the i29: gen6b firmware interface and the patches that make it work (`0001`-`0034`, `0036`)
 
 **State (2026-12-24):** this is the Wi-Fi of the i29 on Linux 6.12 (plan A). It runs on the bench i29 since 2026-12-20, on both
-bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0034` are for the next one.
-2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash since `0019`
-with `0020`: 12 h 44, then 13 h 49 ([HW_FINDINGS §20-38](../../../docs/HW_FINDINGS_2026-12-20.md)).
+bands. The installed image, the 14th, holds `0001` to `0014`, `0018` to `0020` and `0022` to `0030`; `0022`, `0029` and `0030` are new in it. `0031` to `0034` and `0036` are for the next one.
+2.4 GHz WPA2 with 14-16 clients, 5 GHz WPA3 with 3-5, a phone at 267.8 / 289.2 Mb/s on 5 GHz, and no firmware crash for 12 h 44, then 13 h 49, since `0019`
+with `0020`; then one of another kind after 6 h 44 on image 14, corrected by `0036` ([HW_FINDINGS §20-42](../../../docs/HW_FINDINGS_2026-12-20.md)).
 Open defects and release criteria: [`docs/STABILITY_STATUS.md`](../../../docs/STABILITY_STATUS.md) (D1-D15, R5-R8, R12); Wi-Fi parity scope and acceptance: [`docs/WIFI_6.12_PARITY.md`](../../../docs/WIFI_6.12_PARITY.md).
 The sections below `0001` and `0002` were written on 2026-12-15, before the board; their "to check" lists are answered
 where the board has answered them.
@@ -40,6 +40,7 @@ where the board has answered them.
 | `0032` | One channel message at a time, and none left open: a network that came or went during a scan, or after a scan or a radar wait on a radio without a network, stopped the firmware (2072/0/10, 2118/0/10). One function changes the channel, power limits and calibration first; a scan ends on the channel of the networks, also when it is given up; an interface scans through its own VAP; an interface switched off during its scan no longer leaves it running on freed memory ([below](#channel-country-and-radar-the-vendors-order-and-ours)) | Rules read in the firmware 6.1.1.72. Fake firmware and simulated chip refuse the wrong orders; each check fails on a driver broken on purpose. **Not on the board** |
 | `0033` | A new country reaches the networks on the air, with one channel message on the same channel; each radio gets the region, so 5 GHz looks for European radars in Europe; no power limit above the one of cfg80211 (France: 20 dBm on channels 52 to 64, 14 above 5725 MHz, where the driver sent 23). Nothing changes on channels 1-13 and 36-48 in France. **Needs `0032`** | The same. **Not on the board** |
 | `0034` | Radar waits and radars as cfg80211 and hostapd expect: a radar during the wait makes hostapd choose another channel, a restart of the firmware during the wait starts it again, no detection asked for a scan (audit A26, A27). `/pro/` goes on refusing channels 52 to 140 until this has run on the i29. **Needs `0033`** | Fake firmware, with hostapd, and radars made up at each moment. **Not on the board**, and no real radar was ever heard |
+| `0036` | The driver no longer tells the Wi-Fi 6 clients that they may mix several kinds of traffic (TIDs) in one frame: the firmware takes such a frame from nobody and stops, 170/18/4 (D15). Tenda's and Intel's drivers never announce it for this chip. Applies with or without `0031` to `0035` | Condition read in the firmware 6.1.1.72 ([analysis](../../../docs/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Fake firmware and simulated chip: they stop without it, not with it. **Not on the board**; that a client sent such a frame there is inferred |
 
 Outside the driver: `beacon_prot` must stay off for WPA3, the driver installs no beacon key (`wifi-scripts/i29.uc`, since `d60fe62`).
 
@@ -49,6 +50,7 @@ Patches that need each other (`0019` with `0020`, `0018` with `0026`) cannot be 
 
 - **Broadcast and multicast to Wi-Fi clients: works on the board with `0012`** (image `c234dd0`, 2026-12-22): ARP on both bands, mDNS and IPv6 neighbour discovery through LAN1; the A/B proof with its first version ([§24](../../../docs/HW_FINDINGS_2026-12-20.md#24-directconnect-multicast-to-unicast-fix-0012-ab-proof--protocol-verification-2026-12-21)). To check: SSDP, a printed page, DHCP renewal. A multicast stream above `dc_mcast_rate` (IPTV) depends on the group path (`0010`), which did not deliver ARP on the board; why is not known. Some deeply sleeping IoT/printer devices still drop periodic pings when `dtim_period=3`.
 - **Firmware asserts** 244/2/34 (every 208 s with the interferer detection on, none with `interferer_detect=0`), 2302/0/71 (Wi-Fi reload) and 137/5/33 (`wifi down`), recovered by `0009` in about 4 s. One cause, read in the firmware and simulated: the driver never creates the hidden "master VAP". Fix: `0019` **only with `0020`**, on the i29 since 2026-12-22: 12 h 44 without an assert, then 13 h 49 on image 13 ([review](../../../docs/WIFI_VAP_RULES_REVIEW_0019.md)). Left: the 24 h runs. `0015` is withdrawn: never install it.
+- **Firmware assert** 170/18/4 (D15), once on image 14, 2026-12-24: corrected by `0036`, not on the board.
 - **5 GHz deaf after some reloads** (D11): after a reload crossed by an assert 2302, the band sends beacons but receives nothing until a restart ([§29](../../../docs/HW_FINDINGS_2026-12-20.md)). Not explained.
 - The intermittent **`NULL pointer dereference` in `wave600_dma_poll()`** seen in CI: **fixed in code and mock CI by `0011`**, which is on the board; the case itself was not provoked there.
 - `iw station dump` RX bytes do not grow (`0009` counts packets, not bytes): corrected by `0027`, in image 13, to check there.

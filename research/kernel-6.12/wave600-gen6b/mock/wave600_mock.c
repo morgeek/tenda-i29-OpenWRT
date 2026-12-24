@@ -18,6 +18,7 @@
  *            prefetch                              frames the switch has not read yet, see dc_prefetch()
  *            port                                  state of the switch port and its DMA1-TX channel
  *            radar <radio>                         a radar on the channel of this radio, see fw_radar()
+ *            mix <radio> <sid>                     a Wi-Fi 6 client with several kinds of traffic to send, see cmd_mix()
  *            crash                                 firmware crash and recovery
  *            hang                                  the firmware answers nothing any more, and says nothing
  *   answer_ms  time the firmware takes to answer a request (0: at once)
@@ -104,6 +105,7 @@ static struct {
 		enum fw_vap_state state;
 		u8 bssid[ETH_ALEN];
 		u8 gtk[4];	/* place in gtk_seen + 1 of the group key of each index */
+		u8 tids;	/* most kinds of traffic (TIDs) in one frame that the beacon allows. 0: not a Wi-Fi 6 beacon */
 	} vap[16];
 	struct {
 		bool used, added;
@@ -418,6 +420,16 @@ static void fw_statistics(const u8 *p, size_t len)
 	}
 }
 
+/* What the HE capabilities of a beacon allow */
+static u8 fw_beacon_tids(const struct wave600_umi_beacon_set *b, const u8 *bcn)
+{
+	u32 len = le16_to_cpu(b->part1_len) + le16_to_cpu(b->part2_len) + le16_to_cpu(b->part3_len) + le16_to_cpu(b->part4_len) +
+		  le16_to_cpu(b->part5_len);
+	const u8 *he = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, bcn + 36, len - 36);
+
+	return he ? 1 + FIELD_GET(IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_MASK, he[4]) : 0;
+}
+
 static u32 pvt_temp = 77;	/* 948 mV and 77: what gPVT gave on the i29 with Tenda's system */
 
 static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t cfm_len, u32 vap)
@@ -522,6 +534,7 @@ static void fw_request(int r, u16 id, const u8 *p, size_t len, u8 *cfm, size_t c
 			violation("beacon of VAP %u sent for VAP %u", b->vap_index, vap);
 		if (!ether_addr_equal(bcn + 16, fw[r].vap[vap].bssid))
 			violation("beacon of VAP %d.%u carries BSSID %pM", r, vap, bcn + 16);
+		fw[r].vap[vap].tids = fw_beacon_tids(b, bcn);
 		fw[r].vap[vap].beacon = true;
 		break;
 	}
@@ -1204,6 +1217,29 @@ static int cmd_radar(const char *radio)
 	return 0;
 }
 
+/*
+ * A Wi-Fi 6 client puts as many kinds of traffic (TIDs) in one A-MPDU as the access point says it takes. The chip can take several,
+ * but the i29's firmware 6.1.1.72 (read on 2026-12-24) leaves that off for every client: its STA_ADD clears the bits in the client's
+ * capabilities and writes "0 TIDs" in the station table. Such a frame is then an error of the block that answers the clients, and
+ * APP_FATAL on the lower processor of the radio: AutoResponse.c, line 170 (file 18, group 4).
+ */
+static int cmd_mix(const char *radio, const char *station)
+{
+	u8 r, sid, tids;
+
+	if (kstrtou8(radio, 0, &r) || r > 1 || kstrtou8(station, 0, &sid) || sid >= MOCK_SIDS)
+		return -EINVAL;
+	mutex_lock(&mock_lock);
+	tids = fw[r].sta[sid].added ? fw[r].vap[fw[r].sta[sid].vap].tids : 0;
+	ml("MIX %u sid=%u tids=%u\n", r, sid, tids);
+	if (gen6b && tids > 1)
+		violation("a frame with %u TIDs from station %u.%u: firmware assert 170/18/4", tids, r, sid);
+	mutex_unlock(&mock_lock);
+	if (gen6b && tids > 1)
+		fw_crash();
+	return 0;
+}
+
 static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t *pos)
 {
 	char *b = memdup_user_nul(ub, n), *tok[6] = { }, *s;
@@ -1216,7 +1252,7 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 	s = strim(b);
 	while (i < 6 && (tok[i] = strsep(&s, " ")))
 		i++;
-	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar")) {
+	if (i > 1 && strcmp(tok[0], "signal") && strcmp(tok[0], "queue") && strcmp(tok[0], "radar") && strcmp(tok[0], "mix")) {
 		int k;
 
 		for (k = 1; k < i - 1 && k <= 3; k++)
@@ -1233,6 +1269,8 @@ static ssize_t cmd_write(struct file *f, const char __user *ub, size_t n, loff_t
 		ret = kstrtoint(tok[1], 0, &dc_waiting) ?: n;
 	else if (!strcmp(tok[0], "radar") && i == 2)
 		ret = cmd_radar(tok[1]) ?: n;
+	else if (!strcmp(tok[0], "mix") && i == 3)
+		ret = cmd_mix(tok[1], tok[2]) ?: n;
 	else if (!strcmp(tok[0], "rx") && i == 5)
 		fw_receive(false, false, a[0], a[1], a[2], frame, len);
 	else if (!strcmp(tok[0], "rxm") && i == 4)

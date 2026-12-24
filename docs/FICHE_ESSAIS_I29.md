@@ -7,7 +7,7 @@
 |---|---|---|
 | **Dès maintenant.** Rien ne coupe le Wi-Fi | [E34, E30, E20, E36, E32, E33, E27, E28, E35, E29, E25, E31](#dès-maintenant) | 1 h 15 |
 | **Après le 25 décembre, 8 h.** Le i29 est observé pendant 24 heures : d'ici là, rien qui relance le Wi-Fi ou le i29 | [E21, E22, E45, E24, E26, E23, E37, E49](#après-le-25-décembre-8-h) | 1 h, et une nuit |
-| **Quand l'image contiendra les fichiers Wi-Fi** | [E47, E48, E70, E63](#avec-limage-suivante) | Avec la session |
+| **Avec l'image suivante** | [E67, puis E47, E48, E70, E63](#avec-limage-suivante) | Avec la session |
 
 Il faut un téléphone et un ordinateur. Vous n'avez que vingt minutes ? Faites E34, E30 et E20.
 
@@ -144,10 +144,11 @@ Une planification pour la nuit, réseau invité seulement, et le courant coupé 
 
 ## Avec l'image suivante
 
-À faire avec la session, quand elle aura installé une image qui contient les fichiers Wi-Fi, et l'aura vérifié.
+À faire avec la session, quand elle aura installé une image qui contient les fichiers Wi-Fi, et l'aura vérifié. E67 n'a pas besoin de ces fichiers, seulement de la correction de la panne du 24 décembre.
 
 | Essai | Ce que vous faites | Attendu |
 |---|---|---|
+| **E67** | Avec un téléphone en Wi-Fi 6 : un appel vidéo de dix minutes pendant qu'il envoie des photos ou un film, une fois en 2,4 GHz, une fois en 5 GHz | Ni l'appel ni l'envoi ne s'arrêtent. Le 24 décembre, c'est sans doute un tel mélange qui a coupé tout le Wi-Fi pendant quatre secondes |
 | **E47** | Des appuis **courts** sur le bouton, moins de 3 secondes, un par mode choisi dans `/pro/` | Le voyant, le réseau invité, rien, un redémarrage |
 | **E48** | Couper le courant, appuyer sur le bouton, remettre le courant, tenir environ 12 secondes jusqu'au voyant bleu | Le système de secours répond à `192.168.2.1`. Un redémarrage ramène le système normal |
 | **E70** | En dernier, avec une sauvegarde téléchargée : 5 secondes sur le bouton | Réglages d'usine, le Wi-Fi marche encore, `/pro/` demande un mot de passe avant tout |

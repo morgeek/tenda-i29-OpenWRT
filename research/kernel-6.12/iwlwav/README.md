@@ -59,6 +59,9 @@ with the assert of the real one (2072/0/10, 2118/0/10), as does a channel messag
 air, radars looked for where they must not be or the reverse, the regulation code of another region than the one told to this radio. The driver with `0032` to `0034` passes the whole scenario; the finer cases are in
 [`../wave600-gen6b/mock`](../wave600-gen6b/mock/README.md).
 
+**So is what the beacons invite the clients to send** (T165): if a network of the i29 says that it takes several kinds of traffic in one frame, the simulated firmware stops as soon as a client is on it, with the assert of the real one
+(170/18/4). `wave.log` says `Wi-Fi 6` next to the networks that announce it. With the driver of image 14 the run then fails at the first client, `BAD: firmware assert 170/18/4`; with `0036` it passes.
+
 **The thermal guard** is part of the scenario since 2026-12-18: with both access points up, a radio sensor made up at
 112 C, then 100 C. With plan A `i29-thermal` must switch each radio to one transmit antenna and back, the chip seeing
 `MC_MAN_SET_ANTENNAS_REQ`, never a TX power change. Plan B may fall back to the TX power (its CoC vendor command answers

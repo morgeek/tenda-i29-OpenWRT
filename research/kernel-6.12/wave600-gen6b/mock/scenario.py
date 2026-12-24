@@ -93,13 +93,13 @@ def mgmt(fc, bssid, sta, body):
     return struct.pack("<HH", fc, 0) + dst + mac(sta) + dst + b"\0\0" + body
 
 
-def associate(vap, bssid, sta, ssid, rsn):
-    cmd(f"rxm 0 {vap} " + mgmt(0xB0, bssid, sta, struct.pack("<HHH", 0, 1, 0)).hex())
-    lines = until(lambda seen: count(seen, rf"^MTX 0\.{vap} \S+ len=\d+ b000\w{{4}}{mac(sta).hex()}"))
+def associate(vap, bssid, sta, ssid, rsn, radio=0, extra=b""):
+    cmd(f"rxm {radio} {vap} " + mgmt(0xB0, bssid, sta, struct.pack("<HHH", 0, 1, 0)).hex())
+    lines = until(lambda seen: count(seen, rf"^MTX {radio}\.{vap} \S+ len=\d+ b000\w{{4}}{mac(sta).hex()}"))
     rates = ie(1, bytes([0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C]))
-    body = struct.pack("<HH", 0x0431 if rsn else 0x0421, 10) + ie(0, ssid.encode()) + rates + (RSN if rsn else b"")
-    cmd(f"rxm 0 {vap} " + mgmt(0x00, bssid, sta, body).hex())
-    answer = rf"^MTX 0\.{vap} \S+ len=\d+ 1000\w{{4}}{mac(sta).hex()}"
+    body = struct.pack("<HH", 0x0431 if rsn else 0x0421, 10) + ie(0, ssid.encode()) + rates + (RSN if rsn else b"") + extra
+    cmd(f"rxm {radio} {vap} " + mgmt(0x00, bssid, sta, body).hex())
+    answer = rf"^MTX {radio}\.{vap} \S+ len=\d+ 1000\w{{4}}{mac(sta).hex()}"
     return lines + until(lambda seen: from_ap(seen, vap, sta, bssid) if rsn else count(seen, answer), more=0.3)
 
 
@@ -671,13 +671,15 @@ def on_air(name):
         return False
 
 
-def start_hostapd(text, wait=30):
-    """Start hostapd and wait until all its networks are on the air, or until it gives up."""
-    with open("/tmp/order.conf", "w") as fh:
-        fh.write(text)
-    proc = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/order.log", "/tmp/order.conf"])
+def start_hostapd(*texts, wait=30):
+    """Start hostapd, with one file for each radio, and wait until all its networks are on the air, or until it gives up."""
+    files = [f"/tmp/order{n}.conf" for n in range(len(texts))]
+    for name, text in zip(files, texts):
+        with open(name, "w") as fh:
+            fh.write(text)
+    proc = subprocess.Popen(["hostapd", "-d", "-f", "/tmp/order.log", *files])
     end = time.time() + wait
-    while time.time() < end and proc.poll() is None and not all(map(on_air, re.findall(r"^(?:interface|bss)=(\S+)", text, re.M))):
+    while time.time() < end and proc.poll() is None and not all(map(on_air, re.findall(r"^(?:interface|bss)=(\S+)", "\n".join(texts), re.M))):
         time.sleep(0.1)
     time.sleep(0.5)
     return proc
@@ -1315,6 +1317,34 @@ check(not wrong and seen > 10, "every channel message came with the power limits
 listener.terminate()
 sh("iw dev five2 del")
 check(violations() == begun, "and none out of order", "\n".join(re.findall("VIOLATION.*", sh("dmesg")[1])))
+log()
+
+print("=== Wi-Fi 6: one kind of traffic in each frame (0036)")
+FIVE_AX = ("interface=wlan1\ndriver=nl80211\ncountry_code=FR\nieee80211d=1\nhw_mode=a\nchannel=36\nieee80211n=1\nht_capab=[HT40+]\nieee80211ac=1\n"
+           "vht_oper_chwidth=1\nvht_oper_centr_freq_seg0_idx=42\nhe_oper_chwidth=1\nhe_oper_centr_freq_seg0_idx=42\nieee80211ax=1\nssid=Home\n")
+# A phone: WMM, and HE capabilities that say it can mix 8 kinds of traffic
+WIFI6 = ie(221, bytes.fromhex("0050f202000100")) + ie(255, bytes([35]) + bytes.fromhex("0170081a8003" "0420080000000000000000" "fafffaff"))
+
+
+def station(lines, radio, sta):
+    found = re.search(rf"^STA_ADD {radio}\.0 sid=(\d+) {sta} ", "\n".join(lines), re.M)
+    return int(found[1]) if found else 0
+
+
+begun = violations()
+log()
+proc = start_hostapd(HEAD + "ieee80211ax=1\n", FIVE_AX)
+seen = {}
+for radio, bssid in ((1, FIVE), (0, HOME)):  # the device of D15: first on 5 GHz, then back on 2.4 GHz
+    lines = associate(0, bssid, PHONE, "Home", False, radio, WIFI6)
+    cmd(f"mix {radio} {station(lines, radio, PHONE)}")
+    seen[radio] = lines + until(lambda new: count(new, r"^STA_REMOVE 1\.0 ") if radio == 0 else count(new, "^MIX"), 5, 1.0)
+check(all(count(seen[radio], rf"^MIX {radio} sid=\d+ tids=1$") == 1 for radio in (0, 1)), "both bands invite Wi-Fi 6 clients to send one kind of traffic in each frame", seen)
+check(violations() == begun and not count(seen[0] + seen[1], "^RESET$"), "a client with several of them to send does not stop the firmware",
+      "\n".join(re.findall("VIOLATION.*|.*hardware fault.*", sh("dmesg")[1])))
+moves = [line.split(" sid")[0] for line in seen[0] if re.match("STA_ADD|STA_REMOVE", line)]
+check(moves == ["STA_ADD 0.0", "STA_REMOVE 1.0"], "a client that changes band: added on the new one, then removed from the old one", (moves, seen[0]))
+stop(proc)
 log()
 
 print("=== module removal with interfaces left")

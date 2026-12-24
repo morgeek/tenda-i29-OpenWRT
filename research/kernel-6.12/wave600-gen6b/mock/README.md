@@ -33,6 +33,9 @@ scan that does not say that networks are on the air, a detection of radars that 
 regulatory database: a radar wait of 3 s, 9 s on channels 136 to 144 in Europe, and 4 dBm on 2.4 GHz in the US. Its settings: `refuse_chan`, `lose_chan` and `lose_power` (the n-th message is refused, or never answered), `late_radar` (a radar just before the
 answer), and the command `radar <radio>`. A channel switch is announced on 2.4 GHz only: on 5 GHz, as on the real driver, a radar makes hostapd stop the network and start it elsewhere.
 
+**Wi-Fi 6 (`0036`):** the fake firmware keeps, for each network, how many kinds of traffic (TIDs) the beacon of `hostapd` lets a client mix in one frame. The command `mix <radio> <sid>` makes that client send as many: with more than one, the firmware stops with the
+assert of the real one, 170/18/4. The scenario starts one `hostapd` for both bands in Wi-Fi 6, which no other part does, and one phone goes from 5 to 2.4 GHz. Without `0036` the beacons say 8 and the firmware stops on each band.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake

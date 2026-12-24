@@ -32,6 +32,7 @@ No address, network name or key in what is published.
 | Band steering over a night; 802.11k neighbours typed by hand | Steering works (§41), 79 minutes without a needless move; the neighbours: nothing | T163 |
 | Radio scan while the networks are on the air | Nothing | E10 |
 | New country with the networks on the air, radar channels (52 to 140) | Nothing | E66 |
+| A Wi-Fi 6 device that sends voice, video and files at once | The firmware stopped once, probably for that (D15) | E67 |
 | SSDP, printing, renewal of an address, a long stream of numbered UDP | ARP, mDNS and IPv6 discovery only | E20, E36, E5 |
 | Renewal of the group key, counts of associations | Never counted | E6 |
 | Restart of the Wi-Fi chip | By itself many times, asked for once; never with a reload in the middle | E12, then E61 |
@@ -257,6 +258,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E44** | With the image that holds T147 (pull request 118): [reading 2 of the group frames](HARDWARE_MAX_6.12.md#group-frames-one-copy-for-each-client), with `dc_mcast_fair`, then during a download | `queue36` drops nothing; the download is not slower | A9 |
 | **E51** | With the image that holds T162: the count of what `lan0` sends, below | The four numbers of `out by lan0` nearly equal | S12 |
 | **E66** | With the image that holds T148: a new country, a scan cut short, channel 52, below. `J1` connected. 5 GHz is cut for about three minutes in all | At the new country nobody loses the network. The Wi-Fi firmware does not stop. Channel 52 is on the air after a minute of silence | W7, B8 |
+| **E67** | With the image that holds T165: what the beacons announce, then a video call during an upload, below | No line `Multi-TID`. The call and the upload go on; no `APP_FATAL` | W13 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -288,6 +290,16 @@ dmesg | grep -cE 'APP_FATAL|RECOVERY'                      # the same number as 
 
 On channel 52, a phone must join and download as on channel 36. A `DFS-RADAR-DETECTED` in the log is not a fault: `hostapd` leaves the channel and starts on another one. If the three parts pass, `/pro/` can open the
 country and the radar channels (W7).
+
+**E67.** First on the i29. It cuts nothing. Image 14 can be read the same way: it says `0x7001128a11c4`, `Multi-TID Aggregation Support: 7` and `Multi-TID Aggregation TX: 3`.
+
+```sh
+for p in phy0 phy1; do iw phy $p info | grep -E 'HE MAC|Multi-TID'; done
+dmesg | grep -c APP_FATAL                      # note the number
+```
+
+It must say `HE MAC Capabilities (0x0001128a1044)` for each band, and nothing else. Then a phone with Wi-Fi 6 makes a video call of ten minutes while it sends photos or a film to a site, on 2.4 GHz, then on 5 GHz: that is voice, video and normal traffic at once. `dmesg | grep -c APP_FATAL` must give the same number before
+and after. **The proof of the cause** would be the same call on image 14, where it may stop the Wi-Fi for some seconds, but not surely: not every phone mixes. It is not needed to install the correction, and only after the watch.
 
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
@@ -350,5 +362,6 @@ WMM, U-APSD and RADIUS have no trial yet (W11).
 
 None of this page has run on the i29. `first_checks.sh`, `run_log.sh`, `recoveries.sh` and `cold_boots.sh`, and the commands of E6, E10, E16, E18 and the third line of E46: on a virtual machine with OpenWrt 25.12, `/pro/` and
 simulated radios, a false Wi-Fi chip for the recoveries. For E18, the simulated client was sent away, came back, and was sent away again a minute later. E8, E46 and the last lines of the next image: the programs of image 14 in a container, nothing written. The Docker line: with a real image of the CI and Tenda's file.
-E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip.
+E51: `frame_losses.sh` in QEMU, on the files of the real driver. E66: on the same virtual machine, all but the lines of the driver (`TPC configured`, `APP_FATAL`), which the real driver wrote on the false chip. E67: on the
+simulated chip with the whole image, with the driver of image 14 and with the new one.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).
