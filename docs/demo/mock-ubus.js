@@ -517,14 +517,14 @@
     caps: {
       router_mode: false, ppa: false, ap_modules: false, wmm_switch: false, frag: false, rts: false, acs: false, he160: false, air_stats: false, updates: false, tx_scale: false, qos_lan: false,
       luci: false, snmp: false, acme: false, sta_bridge: false, radius: false, csa_24: true, csa_5: false, radar: false, country: false,
-      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 32
+      cpufreq: true, qos: true, button_reboot: true, wifi_added: true, max_clients: 64
     },
     ports: [{ iface: 'lan0', mode: 'auto', up: true, speed: 1000, duplex: 'full' }, { iface: 'lan1', mode: 'auto', up: false, speed: 0, duplex: '-' }],
     uplink: { enabled: false, ip1: '192.168.1.1', ip2: '', interval_s: 60 },
     webTimeout: 0,
     steer: false,
     utc: '+0000', tz: 'GMT0',
-    lb: { enabled: false, max_clients: 32, kick_below_rssi: -82 },
+    lb: { enabled: false, max_clients: 64, kick_below_rssi: -82 },
     qos: { enabled: false, iface: 'wlan2.1', down_kbps: 0, up_kbps: 0, ppa_active: false, ppa_note: '', live: false },
     cpu: 'default'
   };
@@ -567,7 +567,7 @@
     if (m === 'getStatus') {
       body.caps = OW.caps; body.web_timeout_s = OW.webTimeout; body.utc_offset = OW.utc;
       body.steering = Object.assign({}, body.steering, { backend: 'usteer', enable: OW.steer });
-      ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(32, body.primary_ssids[b].maxassoc); });
+      ['5g', '24g'].forEach(function (b) { body.primary_ssids[b].maxassoc = Math.min(64, body.primary_ssids[b].maxassoc); });
     }
     if (m === 'getHardwareOverview') {
       body.crypto_eip97 = { loaded: false, irq_total: 0 };

@@ -1,0 +1,141 @@
+wifi: wave600: a request waits until the firmware has room for it
+
+The firmware takes two requests at a time. The driver sent the third one back at once, with -EBUSY ("no free IPC request slots"). Each band
+may have one under way, the temperature one for each program that reads it, the statistics another. Whoever came third lost: a client that
+joins, a key, a channel.
+
+Now it waits until one of the two is free, as long as it would have waited for its answer, and a restart of the firmware ends the wait. So
+does Intel's driver, which keeps them in a queue.
+
+Read in the code: nobody has looked for that message in the log of the board.
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0): txmm.c, and NUM_MAN_REQS in shram.h.
+Proof: fake firmware (mock/): six readings of the temperature at once, alone, across a crash and with a firmware that has gone silent.
+Whole system on the simulated chip (iwlwav/vm), 20 ms for each request: of eight readings at once four were refused, now none. With four
+programs that read the temperature, 2.4 GHz did not come back after "wifi down", "wifi up" (MBSS_PRE_ACTIVATE failed: -16); now it does.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 16c1a93..5f46218 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -296,6 +296,7 @@ struct wave600_dev {
+ 	struct wave600_chi_area chi;
+ 
+ 	struct wave600_ipc ipc;
++	wait_queue_head_t ipc_slot_wait;	/* requests that wait for a free slot */
+ 	struct wave600_dma dma;
+ 
+ 	/* DBDC Radios: [0] = 2.4 GHz (wlan0), [1] = 5 GHz (wlan1) */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+index a573fed..0a0c82d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -693,6 +693,17 @@ irqreturn_t wave600_ipc_isr(int irq, void *dev_id)
+ 	return IRQ_HANDLED;
+ }
+ 
++static struct wave600_ipc_cmd *wave600_ipc_free_slot(struct wave600_ipc *ipc)
++{
++	u32 slot;
++
++	for (slot = 0; slot < min_t(u32, ipc->man_req_num, WAVE600_IPC_MAX_MAN_REQS); slot++) {
++		if (!ipc->cmds[slot].in_use)
++			return &ipc->cmds[slot];
++	}
++	return NULL;
++}
++
+ static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 req_id, u16 cfm_id,
+ 				   const void *req_payload, size_t req_len,
+ 				   void *cfm_payload, size_t cfm_len, unsigned long timeout_ms,
+@@ -703,7 +714,6 @@ static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 r
+ 	struct wave600_umi_msg_hdr hdr;
+ 	void __iomem *slot_addr;
+ 	u32 slot, descr;
+-	unsigned long flags;
+ 	unsigned long t;
+ 	int ret = 0;
+ 
+@@ -717,24 +727,28 @@ static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 r
+ 		return -EMSGSIZE;
+ 	}
+ 
+-	/* Find a free command slot */
+-	spin_lock_irqsave(&ipc->lock, flags);
++	/*
++	 * Find a free command slot. The firmware has two, and more than two may ask at once: each
++	 * band, the temperature, the statistics. The others wait, as in the queue of the vendor
++	 * driver (txmm.c).
++	 */
++	spin_lock_irq(&ipc->lock);
++	wait_event_lock_irq_timeout(wdev->ipc_slot_wait,
++				    wave600_recovery_refuses(wdev) ||
++				    (cmd = wave600_ipc_free_slot(ipc)),
++				    ipc->lock, msecs_to_jiffies(timeout_ms));
+ 	if (wave600_recovery_refuses(wdev)) {
+-		spin_unlock_irqrestore(&ipc->lock, flags);
++		spin_unlock_irq(&ipc->lock);
+ 		return -ENETRESET;
+ 	}
+-	for (slot = 0; slot < min(ipc->man_req_num, (u32)WAVE600_IPC_MAX_MAN_REQS); slot++) {
+-		if (!ipc->cmds[slot].in_use) {
+-			cmd = &ipc->cmds[slot];
+-			cmd->in_use = true;
+-			break;
+-		}
+-	}
+ 	if (!cmd) {
+-		spin_unlock_irqrestore(&ipc->lock, flags);
+-		dev_err(wdev->dev, "no free IPC request slots (max %u)\n", WAVE600_IPC_MAX_MAN_REQS);
++		spin_unlock_irq(&ipc->lock);
++		dev_err(wdev->dev, "request 0x%04x: no free IPC slot in %lu ms\n",
++			req_id, timeout_ms);
+ 		return -EBUSY;
+ 	}
++	cmd->in_use = true;
++	slot = cmd - ipc->cmds;
+ 
+ 	init_completion(&cmd->done);
+ 	cmd->req_id = req_id;
+@@ -779,7 +793,7 @@ static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 r
+ 	wave600_ipc_ring_doorbell(wdev);
+ 	mmiowb();
+ 
+-	spin_unlock_irqrestore(&ipc->lock, flags);
++	spin_unlock_irq(&ipc->lock);
+ 
+ 	/*
+ 	 * Native interrupt-driven wait: wave600_ipc_isr processes the Indication FIFO
+@@ -807,9 +821,10 @@ static int __wave600_ipc_cmd_radio(struct wave600_dev *wdev, u8 radio_idx, u16 r
+ 		ret = cmd->status;
+ 	}
+ 
+-	spin_lock_irqsave(&ipc->lock, flags);
++	spin_lock_irq(&ipc->lock);
+ 	cmd->in_use = false;
+-	spin_unlock_irqrestore(&ipc->lock, flags);
++	spin_unlock_irq(&ipc->lock);
++	wake_up(&wdev->ipc_slot_wait);
+ 
+ 	return ret;
+ }
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index 761182f..d2494da 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -64,6 +64,7 @@ static void wave600_recovery_work_fn(struct work_struct *work);
+ void wave600_recovery_init(struct wave600_dev *wdev)
+ {
+ 	INIT_DELAYED_WORK(&wdev->recovery_work, wave600_recovery_work_fn);
++	init_waitqueue_head(&wdev->ipc_slot_wait);
+ 	atomic_set(&wdev->in_recovery, 0);
+ 	wdev->state = W600_STATE_RUNNING;
+ }
+@@ -198,6 +199,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 		complete(&wdev->ipc.dbg_cmd.done);
+ 	}
+ 	spin_unlock_irqrestore(&wdev->ipc.lock, flags);
++	wake_up(&wdev->ipc_slot_wait);
+ 
+ 	/*
+ 	 * cfg80211 calls the driver with the wiphy mutex held. An operation the crash has interrupted ends quickly

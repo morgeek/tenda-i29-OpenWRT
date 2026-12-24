@@ -12,7 +12,7 @@ Task T167, 2026-12-24, without the i29. **None of these commands was sent to it.
 - **Air time shared and several devices at once: there is nothing to catch up.** Tenda's settings say `atf='1'` and `muOperation='1'`, but its scripts write a fixed 0 for the first, and the lines of the second are commented out. By its files, neither was ever on.
 - **The largest difference is the protection (RTS/CTS).** Tenda protects all its data on both bands, our driver never does. It is a field of a message that we already send. It is the best lead for the slow 2.4 GHz (D13), **not a proof**: parameter `protection`, off (`0042`).
 - **The second one is the "fast drop" of the rates.** Tenda switches it off, ours stays on: parameter `fast_drop`, untouched (`0043`). Both wait for the trial [E74](I29_TRIALS.md#the-next-image).
-- Of the 35 commands that our driver did not know, one was missing: the report of radars (`0x444`, corrected by `0041`). Three may serve later: `0x40c`, `0x438` and `0x445`. The others are tests, a repeater's work, or chips that the i29 does not have.
+- Of the 35 commands that our driver did not know, one was missing: the report of radars (`0x444`, corrected by `0041`). `0x438` serves since `0044`. Two may serve later: `0x40c` and `0x445`. The others are tests, a repeater's work, or chips that the i29 does not have.
 - **Never send `0x47a`:** the firmware stops on it. It stops on `0x469` too, with some values.
 
 ## What Tenda changes at the start
@@ -80,7 +80,7 @@ The message, little-endian, 564 bytes:
 | Command | Fields, in order | What the firmware does with it | Tenda | For us |
 |---|---|---|---|---|
 | `0x40c` `GET_CHANNEL_LOAD` | u32 load | Gives the share of the time the channel is busy | Its scan asks on each channel | **Later:** what an automatic choice of the channel needs |
-| `0x438` `POLL_CLIENT` | u16 device, u8 active, `st` | Says whether that device has been active since the last question (one bit for each, set by the chip itself) | Each time somebody reads a client | **Later:** W16 in [the list](PATH_TO_THE_GOAL.md) |
+| `0x438` `POLL_CLIENT` | u16 device, u8 active, `st` | Says whether that device has been active since the last question (one bit for each, set by the chip itself) | Each time somebody reads a client | **`0044`**, E76 |
 | `0x43c` `SET_MULTICAST_MODE` | `op`, u8 action, u8 network, `st` | Turns the group frames of a network into single ones | 0 | No: our driver makes the copies |
 | `0x43d` `MULTICAST_ACTION` | u16 device, u8 action, u8 group (1 to 31), `st` | A device joins or leaves a group, for `0x43c` | - | No |
 | `0x441` `SET_RFIC_CALIBRATION_DATA` | up to 22 bytes, `st` | Calibration of the radio chip | None: "RFIC calibration data missing" in its log on this i29 | No |
@@ -134,7 +134,7 @@ The message, little-endian, 564 bytes:
 
 ## Where each number was found in Tenda's driver
 
-"In our table" is the translation table of our driver: `0001`, then `0041` and `0043`. "No" does not mean useful: see above. Two or three functions for one number often mean one to set and one to read.
+"In our table" is the translation table of our driver: `0001`, then `0041`, `0043` and `0044`. "No" does not mean useful: see above. Two or three functions for one number often mean one to set and one to read.
 
 | Number | Function in Tenda's driver | Size (bytes) | In our table |
 |---|---|---|---|
@@ -158,7 +158,7 @@ The message, little-endian, 564 bytes:
 | `0x42d` | `_mtlk_send_filter_req` | 5 | yes |
 | `0x435` | `mtlk_reload_tpc` | 200 | yes |
 | `0x437` | `wave_radio_read_hdk_config` | 27 | yes |
-| `0x438` | `poll_client_req` | 4 | **no** |
+| `0x438` | `poll_client_req` | 4 | since `0044` |
 | `0x439` | `mtlk_mbss_send_vap_activate` | 1081 | yes |
 | `0x43a` | `send_calibrate` | 44 | yes |
 | `0x43c` | `mtlk_core_receive_reliable_multicast`, `mtlk_core_set_reliable_multicast` | 4 | **no** |

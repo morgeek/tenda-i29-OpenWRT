@@ -48,7 +48,7 @@ Les conditions diffèrent d'une ligne à l'autre : ces chiffres donnent un ordre
 | Wi-Fi 2,4 et 5 GHz, 2x2, Wi-Fi 6 | **Utilisé** : HE20 et HE80, 20 / 23 dBm | mesuré | Rien d'urgent : les plantages 244/2/34 et 2302 n'ont pas reparu depuis leur correction (12 h 44, puis 13 h 49) |
 | Wi-Fi 160 MHz | **Annoncé, jamais essayé** | mesuré (annonce) | Essai ; canaux soumis au radar en Europe |
 | Formation de faisceau (SU / MU) | **Inactif** : le pilote demande le mode sans faisceau et ne l'annonce pas ; le pilote Tenda l'annonce | mesuré (annonce), lu (mode) | Essai ; gain inconnu |
-| Clients par bande | **Limité à 32**, contre 127 chez Tenda | lu | T84 ; 17 clients au plus vus (§31) |
+| Clients par bande | **Limité à 32** jusqu'à l'image 14 ; 64 dans le code (`0048`, T170), contre 127 chez Tenda | lu, simulé | E77 ; 17 clients au plus vus (§31) |
 | Mémoire, 128 Mio | **Partiel** : environ 97 Mo pour Linux ; 26 Mio réservés au réseau | mesuré, lu | Voir priorité 3 |
 | Flash 16 Mio | **Utilisé** à 25 MHz, comme Tenda | mesuré | Rien : ne joue que sur le démarrage |
 | Capteurs de température | **Utilisés** : le processeur, avec protection à 115 °C, et la puce Wi-Fi depuis l'image 13 (57 °C lus, §33.3) | mesuré | Voir la protection agir sur l'i29 |
@@ -71,7 +71,7 @@ en envoie, et si elle nous sert](TENDA_WIFI_COMMANDS.md). Lu dans les fichiers, 
 | Partage du temps d'antenne entre appareils (ATF) | Tenda ne s'en servait pas : malgré `atf='1'`, ses scripts écrivent 0 | Absent. Le `wpad` de l'image sait déjà fixer les parts, si on le veut un jour |
 | Envoi à plusieurs appareils à la fois (MU) | Wi-Fi 5 : coupé chez Tenda aussi, malgré `muOperation='1'`. Wi-Fi 6 (OFDMA) : le firmware le fait seul | Comme chez Tenda. Le message `HE_MU_OPERATION` du port, refusé à chaque démarrage (-122), n'existe pas dans ce firmware |
 | Charge du canal | Le scan de Tenda la demande au firmware (`0x40c`) | Absent. Nécessaire à un choix automatique du canal |
-| Un appareil silencieux est-il encore là ? | Le pilote de Tenda le demande à la puce (`0x438`) | Absent : W16 du [plan](PATH_TO_THE_GOAL.md) |
+| Un appareil silencieux est-il encore là ? | Le pilote de Tenda le demande à la puce (`0x438`) | Le nôtre aussi (`0044`), simulé. À voir sur l'i29 : E76 |
 | Faisceau pour OFDMA | `0x47d` | Absent, sans objet tant que le faisceau est coupé |
 | Réveil programmé des appareils (TWT) | Le pilote d'origine en lit les paramètres | Absent, `he_twt_required=0` |
 | Écoute radar sans coupure (ZWDFS) | Le pilote d'origine a un réseau spécial pour cela | Absent. Concerne les canaux 52 à 140 (T148) |
@@ -156,6 +156,7 @@ câbles (§30.1, §33.4), ni vers un téléphone en 5 GHz (§36, §37).
 | `short_path` 1 ou 2 | 354 à 398 | 337 à 393 | N'apporte rien |
 | **`short_path` 3** | **719 à 729** | **885 à 898** | **Coupé.** Le réseau s'est arrêté après 11 h 24 avec lui, cause non prouvée ([analyse](NETWORK_STOP_2026-12-23.md)) |
 | `shortcut` 1 ou 2 (T152) | pas mesuré | pas mesuré | Pas encore dans une image. Simulé : 56 % et 92 % de temps processeur en moins par trame ([page](HARDWARE_MAX_6.12.md#between-two-cables-past-the-network-stack)) |
+| `copy_prepare` 1 ou 2 (T172) | pas mesuré | pas mesuré | Pas encore dans une image. Simulé : 8 % de temps processeur en moins par trame, 26 % avec `shortcut` 1 ([page](HARDWARE_MAX_6.12.md#a-copy-that-does-not-read-what-it-overwrites)) |
 | `rx_spread` | 305 à 350 | 297 à 348 | N'apporte rien, reste coupé |
 
 **Vers un téléphone en 5 GHz, à 2 m** (§37) : 154 Mb/s en réception depuis le réseau de la maison avec `short_path` 3, 122 sans. La limite n'est alors ni dans les files ni dans un cœur plein. Premier suspect, pas prouvé : une trame sur 200

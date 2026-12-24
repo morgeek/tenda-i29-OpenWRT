@@ -49,6 +49,10 @@ Alone, never with the three above. "cut" uses the buffers as today. "cutall" has
   cut       a received frame leaves by the other cable in a copy
   cutall    in the buffer it came in: no copy at all
 
+Nor the copy that does not first read the memory it overwrites (copy_prepare). Alone, or with another one ("cut+prepare"):
+  prepare   for the frames that the i29 sends
+  prepareall  for those it receives too
+
 Nor the sharing of the received frames between CPUs (rx_spread), connection by connection. cpu0 only sorts them:
   spread    RPS stays as found: one CPU receives a frame, a second one forwards it. For a single connection
   whole     RPS off: the same CPU does both. For many connections
@@ -89,6 +93,7 @@ for c in $(echo "$CASES" | tr + ' '); do
 		NOQUEUE=1 ;;
 	direct|lend|resend) [ -e "$D/short_path" ] || die "no 'short_path' file: this image does not have the patch 0008" ;;
 	cut|cutall) [ -e "$D/shortcut" ] || die "no 'shortcut' file: this image does not have the patch 0022" ;;
+	prepare|prepareall) [ -e "$P/copy_prepare" ] || die "no 'copy_prepare' parameter: this image does not have the patch 0024" ;;
 	spread|whole) [ -e "$D/rx_spread" ] || die "no 'rx_spread' file: this image does not have the patch 0014"
 		[ "$OTHERS" != 0 ] || die "there is only one CPU"
 		[ "$c" = spread ] || RPS=1 ;;
@@ -103,7 +108,7 @@ get() { cat "$1" 2>/dev/null; }
 put() { [ ! -e "$1" ] || echo "$2" > "$1"; }
 limits() { get "$D/queues" | sed -n 's/^queue=\([0-9]*\) .* limit=\([0-9]*\) .*/\1 \2/p'; }
 
-PREFETCH0=$(get $P/rx_prefetch) SHORT0=$(get $P/tx_short_sync) THREAD0=$(get "$THREADED")
+PREFETCH0=$(get $P/rx_prefetch) SHORT0=$(get $P/tx_short_sync) PREPARE0=$(get $P/copy_prepare) THREAD0=$(get "$THREADED")
 CSUM0=$(get "$D/rx_csum" | sed -n 's/^mode=\([0-9]\).*/\1/p')
 PATH0=$(get "$D/short_path" | sed -n 's/^level=\([0-9]\).*/\1/p')
 CUT0=$(get "$D/shortcut" | sed -n 's/^mode=\([0-9]\).*/\1/p')
@@ -121,6 +126,7 @@ restore() {
 	[ -z "$NOQUEUE" ] || $TC qdisc del dev eth0 root 2>/dev/null	# back to the default, or already there
 	put "$P/rx_prefetch" "$PREFETCH0"
 	put "$P/tx_short_sync" "$SHORT0"
+	put "$P/copy_prepare" "$PREPARE0"
 	put "$D/rx_csum" "${CSUM0:-0}"
 	put "$THREADED" "$THREAD0"
 	put "$D/cpu_cost" 0
@@ -144,6 +150,8 @@ switch() {
 	resend) put "$D/short_path" 3 ;;
 	cut) put "$D/shortcut" 1 ;;
 	cutall) put "$D/shortcut" 2 ;;
+	prepare) put "$P/copy_prepare" 1 ;;
+	prepareall) put "$P/copy_prepare" 2 ;;
 	spread) put "$D/rx_spread" "$OTHERS" ;;
 	whole) put "$D/rx_spread" "$OTHERS"; while read -r f _; do put "$f" 0; done < "$T/rps" ;;
 	esac

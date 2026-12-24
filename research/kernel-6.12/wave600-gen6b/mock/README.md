@@ -47,6 +47,26 @@ makes it refuse that request: the radar channel must not start. After a crash it
 
 **Protection and fast drop (`0042`, `0043`):** the fake firmware notes both (`PROTECTION`, `FAST_DROP`). A protection above 4, which the real one does not know, is a violation. It sends nothing by radio: what they bring can only be measured on the i29.
 
+**A client that says nothing (`0044`):** as the chip, the fake firmware notes each client that it hears, also when the frame carries nothing (the command `empty <radio> <sid>`), and the driver only sees the others. `POLL_CLIENT` reads that note and clears it; asked about a client that does not exist, it is a violation. `hostapd` runs with a limit of 12 s: the client that sleeps must stay, the one that is gone must be sent away.
+
+**Two requests at a time (`0045`):** the fake firmware takes two, as that of the i29. A third one before an answer is a violation. The scenario reads the temperature six times at once while the firmware takes 0.3 s for each answer, then does it again across a crash, and with a firmware that has gone silent.
+
+**64 clients on each band (`0046`, `0048`):** the fake firmware has 127 numbers for each band, as the real one, and counts those that it has given (`sids0`, `sids1`). A number taken back before its client, or a message about a client that it does not know, is a
+violation. `refuse_sta` makes it refuse the next `STA_ADD`. 128 clients come at once, one more on each band is told that there is no room, the firmware stops with all of them, they come back, and half of them leave and return three times.
+
+**Management frames that wait (`0047`):** the fake chip gives a frame back with its number and checks that it is still what it was when it came. The setting `hold` makes it keep those for a client that it knows (1, as for one that sleeps) or all of them (2), or never
+give any back (3).
+
+**A beacon that changes (`0049`):** the fake firmware sends each beacon from the driver's buffer every 100 ms, as the chip. A new one is taken at the next beacon, and only then does it say `BEACON_TEMPLATE_WAS_SET`. It is a violation if the buffer on the air changes, or if a second change of the same band comes before that message, or before a second without it. `mute_beacon` makes it say nothing so many times.
+The scenario changes the beacons of three networks 30 times through `hostapd`, each with a mark, and looks for the last mark of each on the air.
+
+**A start cut by a crash (`0050`):** the setting `crash_at` stops the firmware at the n-th request of the driver. The scenario starts a network again and again, one request further each time: it must be on the air after each restart. Then the same with the real `hostapd`, WPA2 and a client.
+
+**A client that leaves while a frame is sent to it (`0051`):** the command `hold <radio> <station> <ms>` does what the data path does: it finds a client, and goes on using its entry for so long. If the entry changes meanwhile, it is a violation. The client leaves and another one comes during that time.
+
+**Many crashes in a row:** with a third number, `1:1:100` for instance, `run.sh` plays `restarts.py` in place of `scenario.py`: a hundred crashes, 16 clients that come back each time, and a frame each way. The memory of the kernel and the DMA mappings must be at the end what they were after the first five, and the
+kernel (`CONFIG_DMA_API_DEBUG`) checks that each buffer is given to the chip once and taken back once, with the same size and direction. A hundred of them on 2026-12-25, with the DMA streams on: seven minutes, 26 mappings after the first five and after the last, and no more memory in the kernel. KASAN keeps up to 30 MB of what is freed, for a while: the test makes it let go before each count.
+
 - `wave600_mock.c`: a WAV600 in memory. The cfg80211, station, VAP, message, DMA and recovery files of the
   driver are compiled unchanged, with the interface-lookup and port-reset functions of `grx500-datapath.c`
   and the channel functions of `grx500/dma.c`. The fake
@@ -55,7 +75,8 @@ makes it refuse that request: the radar channel must not start. After a crash it
   addresses, a client that changes SSID, a firmware crash, removal of one SSID, module removal. It waits for what it
   expects, not for a fixed time: a busy computer makes it slower, not wrong. A command that never ends is reported, with
   the place where each task waits.
-- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak and the kernel's own warnings (`CONFIG_BUG`).
+- `restarts.py`: many crashes in a row (above), with the helpers of `scenario.py`.
+- `kernel.config`: a Linux 6.12 test kernel with KASAN, lockdep, kmemleak, the check of the DMA mappings and the kernel's own warnings (`CONFIG_BUG`).
 
 ```sh
 docker build -t wave600-mock research/kernel-6.12/wave600-gen6b/mock

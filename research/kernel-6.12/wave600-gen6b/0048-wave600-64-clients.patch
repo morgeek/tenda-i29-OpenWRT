@@ -1,0 +1,117 @@
+wifi: wave600: 64 clients for each band
+
+In place of 32. The firmware of the i29 has 127 numbers for each band, and Tenda's driver uses them all; 127 would need more memory in one
+piece and another search. With 64 the structure of the driver grows from 53,632 to 61,280 bytes, in the same allocation of 64 KiB.
+
+The search for a client, done for each frame, stops at the last place that is used. So nothing changes with fewer than 32.
+
+The limit is announced ("iw phy": Maximum associated stations in AP mode).
+
+Sources: Intel's iwlwav driver, release ugw_8.4.2 (GPL-2.0), hw_mmb.c: hw_radio_limits_db (127 for each radio). The firmware 6.1.1.72 of the
+i29, read: 128 numbers for each band, the last one for its own log.
+Proof: fake firmware (mock/): 64 clients on each band, one more refused, a crash with all of them, their return, half of them that leave and
+come back three times. Whole system on the simulated chip (iwlwav/vm), 128 MB: 65 clients on each band.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 5f46218..92cc312 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -28,7 +28,7 @@ enum wave600_state {
+ 	W600_STATE_RECOVERY,
+ };
+ 
+-#define WAVE600_MAX_STATIONS 32		/* per radio, all SSIDs together */
++#define WAVE600_MAX_STATIONS 64		/* per radio, all SSIDs together (vendor: 127) */
+ #define WAVE600_HEARD_MAX 16		/* per radio: clients about to associate whose signal is kept */
+ #define WAVE600_MAX_VIFS 8		/* per radio (vendor hw_radio_limits_db) */
+ #define WAVE600_GEN6B_MASTER_VAP 7	/* the last one is the hidden master VAP (same table); not for an SSID */
+@@ -224,6 +224,7 @@ struct wave600_radio {
+ 	/* Station tracking */
+ 	s8 sta_signal;
+ 	struct wave600_station stations[WAVE600_MAX_STATIONS];
++	u16 sta_end;		/* none is used from this one on: where a search stops */
+ 	/* Signal of the last authentication or association frames, by sender: the firmware wants it with the station */
+ 	struct {
+ 		u8 mac[ETH_ALEN] __aligned(2);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+index cdfb88b..acc925d 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_cfg80211.c
+@@ -1627,6 +1627,7 @@ static int wave600_radio_init(struct wave600_dev *wdev, u8 radio_idx)
+ 	wiphy->reg_notifier = wave600_reg_notifier;
+ 	wiphy->max_scan_ssids = 16;
+ 	wiphy->max_scan_ie_len = 2048;
++	wiphy->max_ap_assoc_sta = WAVE600_MAX_STATIONS;
+ 	wiphy->available_antennas_tx = radio->antenna_mask;
+ 	wiphy->available_antennas_rx = radio->antenna_mask;
+ 	strscpy(wiphy->fw_version, wdev->fw_version, sizeof(wiphy->fw_version));
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index d2494da..cd2d6bc 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -241,6 +241,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 			}
+ 		}
+ 		memset(r->stations, 0, sizeof(r->stations));
++		r->sta_end = 0;
+ 		r->num_stations = 0;
+ 		for (s = 0; s < WAVE600_MAX_VIFS; s++) {
+ 			if (r->vifs[s].ndev) {
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 237201a..82c96a2 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -23,9 +23,9 @@ int wave600_vif_find_sid(struct wave600_vif *vif, const u8 *mac)
+ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *mac)
+ {
+ 	struct wave600_radio *radio = vif->radio;
+-	int i;
++	int i, end = READ_ONCE(radio->sta_end);
+ 
+-	for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
++	for (i = 0; i < end; i++) {
+ 		struct wave600_station *sta = &radio->stations[i];
+ 
+ 		/* Pairs with wave600_fill_sta_entry(): the entry is complete */
+@@ -39,9 +39,9 @@ struct wave600_station *wave600_vif_find_sta(struct wave600_vif *vif, const u8 *
+ /* Any SSID of the radio */
+ struct wave600_station *wave600_find_sta(struct wave600_radio *radio, const u8 *mac)
+ {
+-	int i;
++	int i, end = READ_ONCE(radio->sta_end);
+ 
+-	for (i = 0; i < WAVE600_MAX_STATIONS; i++) {
++	for (i = 0; i < end; i++) {
+ 		if (radio->stations[i].valid && ether_addr_equal(radio->stations[i].mac, mac))
+ 			return &radio->stations[i];
+ 	}
+@@ -107,6 +107,9 @@ static struct wave600_station *wave600_free_sta_entry(struct wave600_radio *radi
+ static void wave600_fill_sta_entry(struct wave600_station *sta, struct wave600_vif *vif,
+ 				   const u8 *mac, u16 sid)
+ {
++	struct wave600_radio *radio = vif->radio;
++	u16 end = sta - radio->stations + 1;
++
+ 	memset(sta, 0, sizeof(*sta));
+ 	ether_addr_copy(sta->mac, mac);
+ 	sta->vif = vif;
+@@ -117,7 +120,9 @@ static void wave600_fill_sta_entry(struct wave600_station *sta, struct wave600_v
+ 	sta->is_authorized = false;
+ 	/* The data path may use the entry from here on */
+ 	smp_store_release(&sta->valid, true);
+-	vif->radio->num_stations++;
++	if (radio->sta_end < end)
++		WRITE_ONCE(radio->sta_end, end);
++	radio->num_stations++;
+ }
+ 
+ static void wave600_del_sta_entry(struct wave600_radio *radio, struct wave600_station *sta)
+@@ -127,6 +132,8 @@ static void wave600_del_sta_entry(struct wave600_radio *radio, struct wave600_st
+ 		memset(sta, 0, sizeof(*sta));
+ 		if (radio->num_stations > 0)
+ 			radio->num_stations--;
++		while (radio->sta_end && !radio->stations[radio->sta_end - 1].valid)
++			WRITE_ONCE(radio->sta_end, radio->sta_end - 1);
+ 	}
+ }
+ 

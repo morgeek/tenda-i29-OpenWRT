@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""research/kernel-6.12/wave600-gen6b/check_pairs.sh: patches that need each other cannot be separated.
+"""research/kernel-6.12/wave600-gen6b/check_pairs.sh: patches that need each other cannot be separated. And /pro/ offers as many
+clients as the driver takes.
 
     python3 tests/test_wave600_pairs.py        # needs sh and grep
 
@@ -8,6 +9,7 @@ The driver is stood in for by the lines that each patch adds. The real driver go
 """
 import glob
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -63,5 +65,9 @@ expect("0015 again", {**ALL, OLD: OLD_TEXT}, {**ALL, OLD: OLD_TEXT}, "0015 is wi
 expect("0015 in the driver only", ALL, {**ALL, OLD: OLD_TEXT}, "0015 is withdrawn")
 renamed = {n: b.replace("traffic_on", "tx_on") for n, b in ALL.items()}
 expect("a mark renamed by a later patch does not pass unseen", renamed, renamed, "correct check_pairs.sh")
+driver = [n for name in sorted(ALL) for n in re.findall(r"^\+#define WAVE600_MAX_STATIONS\s+(\d+)", ALL[name], re.M)][-1:]
+page = re.findall(r"^O\.MAX_STA = (\d+)", text(os.path.join(HERE, "luci-app-i29-pro/usr/libexec/rpcd/i29pro")), re.M)
+print("  ok   /pro/ and the driver take the same number of clients" if driver == page else "  FAIL /pro/ takes %s clients, the driver %s" % (page, driver))
+failures += driver != page
 print("Wi-Fi patch pairs: " + ("FAILED" if failures else "PASSED"))
 sys.exit(1 if failures else 0)

@@ -594,7 +594,7 @@ async function main() {
     await o.locator('#qos-badges', { hasText: '50Mbit' }).waitFor({ state: 'visible', timeout: 5000 });
     await shown('firewall', ['#fw-raw'], ['#pf-form']);
     await shown('wifi', ['#radio-cfg-form'], ['#rcfg-tx-adv', '#rcfg-csa-btn']);
-    assert.equal(await o.getAttribute('#pssid-max', 'max'), '32', '6.12: more devices offered than the driver takes');
+    assert.equal(await o.getAttribute('#pssid-max', 'max'), '64', '6.12: not the number of devices that the driver takes');
     assert.equal(await o.locator('#rcfg-ch option[value=auto]').count(), 0, '6.12: automatic channel offered, it turns the band off');
     // Until W7: no radar channel, no 160 MHz, no other country, and the card says why
     assert.deepEqual(await o.locator('#rcfg-ch option').evaluateAll((e) => e.map((x) => x.value)), ['36', '40', '44', '48'], '6.12: radar channels offered');

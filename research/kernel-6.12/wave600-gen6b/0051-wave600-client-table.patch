@@ -1,0 +1,80 @@
+wifi: wave600: the entry of a client that leaves is not cleared under the data path
+
+Two small faults of the audit, both read in the code and never seen on the i29.
+
+A24: when a client left, its entry in the table was cleared at once, while another processor could still be sending it a frame. That frame
+could leave without an address, or for another network. The entry now stays as it is until another client needs it, and
+then only after the data path has finished with it (RCU).
+
+A25: the firmware gives the number of the slot where its message is. A number above the last slot is now refused, instead of
+being used to read and write in the memory of the chip.
+
+Sources: our own code.
+Proof: fake firmware (mock/): a client leaves and another one comes while the data path holds the entry; the driver before fails. The slot
+number: simulated chip (iwlwav/vm).
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index 4df954c..0aa25b1 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -238,6 +238,7 @@ struct wave600_radio {
+ 	s8 sta_signal;
+ 	struct wave600_station stations[WAVE600_MAX_STATIONS];
+ 	u16 sta_end;		/* none is used from this one on: where a search stops */
++	unsigned long sta_gone;	/* when the last one left: get_state_synchronize_rcu() */
+ 	/* Signal of the last authentication or association frames, by sender: the firmware wants it with the station */
+ 	struct {
+ 		u8 mac[ETH_ALEN] __aligned(2);
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+index d73d10f..63542ad 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_ipc.c
+@@ -99,7 +99,7 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 		max_to_process = min_t(u32, max_to_process,
+ 				       wave600_read32(wdev, WAVE600_GEN6B_MBOX_COUNT));
+ 	while (processed < max_to_process) {
+-		u32 descr, type, idx, radio, vap;
++		u32 descr, type, idx, radio, vap, slots;
+ 
+ 		descr = wave600_read32(wdev, ipc->ind_offset + (ipc->ind_idx * sizeof(u32)));
+ 
+@@ -126,6 +126,15 @@ static int wave600_ipc_process_fifo_ind(struct wave600_dev *wdev)
+ 
+ 		processed++;
+ 
++		/* The chip has said how many slots it has. A number above is not one of them */
++		slots = type == WAVE600_MSG_TYPE_MAN_IND ? ipc->man_ind_num :
++			type == WAVE600_MSG_TYPE_DBG_IND ? ipc->dbg_ind_num : 0;
++		if (slots && idx >= slots) {
++			dev_warn_ratelimited(wdev->dev, "no slot %u for a message (raw descr 0x%08x)\n",
++					     idx, descr);
++			continue;
++		}
++
+ 		if (type == WAVE600_MSG_TYPE_MAN_REQ) {
+ 			/*
+ 			 * Confirmation (MSG_CFM) to a Management Request:
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 82c96a2..f882641 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -110,6 +110,8 @@ static void wave600_fill_sta_entry(struct wave600_station *sta, struct wave600_v
+ 	struct wave600_radio *radio = vif->radio;
+ 	u16 end = sta - radio->stations + 1;
+ 
++	/* The data path may still be sending to the client that had this entry */
++	cond_synchronize_rcu(radio->sta_gone);
+ 	memset(sta, 0, sizeof(*sta));
+ 	ether_addr_copy(sta->mac, mac);
+ 	sta->vif = vif;
+@@ -128,8 +130,9 @@ static void wave600_fill_sta_entry(struct wave600_station *sta, struct wave600_v
+ static void wave600_del_sta_entry(struct wave600_radio *radio, struct wave600_station *sta)
+ {
+ 	if (sta && sta->valid) {
++		/* The rest stays for those who found it before: see wave600_fill_sta_entry() */
+ 		WRITE_ONCE(sta->valid, false);
+-		memset(sta, 0, sizeof(*sta));
++		radio->sta_gone = get_state_synchronize_rcu();
+ 		if (radio->num_stations > 0)
+ 			radio->num_stations--;
+ 		while (radio->sta_end && !radio->stations[radio->sta_end - 1].valid)

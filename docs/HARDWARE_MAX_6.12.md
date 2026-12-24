@@ -1,4 +1,4 @@
-# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96, T98, T99, T100, T152)
+# Getting the most out of the i29's network hardware on Linux 6.12 (T95, T96, T98, T99, T100, T152, T172)
 
 **Measured on the i29 on 2026-12-23** (`HW_FINDINGS_2026-12-20.md` §34): `short_path` 3 carries 719-898 Mb/s between the cables, against 393-417 with everything off. Levels 1 and 2 and `rx_spread` bring nothing.
 
@@ -158,6 +158,30 @@ table of 256 ways; no buffer left. Of 26 drivers with a bug put in on purpose, n
 
 How to try it: [step 8](#test-on-the-i29).
 
+## A copy that does not read what it overwrites
+
+Patch `0024` (T172). Simulated only, and off at the start: `copy_prepare`.
+
+The processor works on lines of 32 bytes. To write one, it first reads it from the memory into its cache, even if it is about to replace all of it. In a copy of a frame, half of what is read is read for nothing.
+The instruction `pref` 30 says it beforehand: the line enters the cache without being read. Linux copies whole pages that way on this processor.
+
+| Time per data frame, with its half ACK (simulated) | Off | `copy_prepare` 1: frames sent | 2: frames received too |
+|---|---|---|---|
+| Between the cables, everything else off | 41,100 | 37,800 | 37,000 |
+| With `shortcut` 1 | 19,400 | 14,400 | not concerned |
+| Towards the Wi-Fi, everything else off | 41,300 | 36,500 | 36,000 |
+| With `short_path` 3 | 17,600 | 17,200: it copies nothing that is sent | not concerned |
+
+Means of two runs, which differ by 5 % at most.
+
+The instruction destroys what the line held. The driver uses it only on lines that the copy fills from end to end, never on the first or the last one, which may hold something else. The length of a line is the one that the
+processor reports (32 bytes on the i29, read in its start-up log).
+
+**Not simulated:** what a read from the memory of the i29 really costs, and whether its processor hides that cost by itself. So the gain on the i29 may be smaller, or nothing.
+
+**Checked:** under KASAN, every length from every place in a line, sent and received frames, with lines that lose their content as on the real processor: nothing next to a frame changes.
+The test fails when the driver takes one line too many on either side. Through the real bridge, the twelve ways and the random traffic of the [bench](../research/kernel-6.12/datapath/profile/README.md): no frame is damaged.
+
 ## Several CPUs receive, connection by connection
 
 Patches `0013` and `0014` (T100). Today `cpu0` receives every frame, and RPS hands it over to another CPU only then: `cpu0` is full while the others wait. With the file
@@ -214,7 +238,7 @@ protection is taken away. It did not see a protection that is only too weak: for
 | Output shapers (TMU) | Unused | Hardware rate limits are possible, only useful after T71 | read |
 | CPU, 4 threads | All given to Linux | Nothing more to gain: 800 MHz is Tenda's maximum | measured |
 
-Wi-Fi (beamforming, 160 MHz, more than 32 clients) belongs to T84 and the Wi-Fi tasks and is not covered here.
+Wi-Fi (beamforming, 160 MHz, [more than 32 clients](HARDWARE_READINGS_2026-12-22.md#more-than-32-clients)) belongs to the Wi-Fi tasks and is not covered here.
 
 ## Output queues: 32 buffers
 
@@ -272,6 +296,7 @@ T147, audit A9. Read in the code and simulated, never counted on the i29.
   ones for every frame. No counter of Linux says so. One broadcast makes as many copies as there are clients on **both** bands.
 - **The cure, off by default** (patch [`0020`](../research/kernel-6.12/datapath/README.md)): `dc_mcast_fair` gives these copies a colour that lets 144 wait, enough for one frame to 64 clients on each band. The data keeps its
   32. If the queue is full all the same, the driver counts the clients that get nothing (`tx_dropped` of the network) and the next frame starts with them.
+- **Above 32 clients it is always on** (patch `0023`, T170, with the image that takes 64 of them for each band): 32 copies cannot serve them all.
 - **Its price:** while more than 32 copies wait, the queue takes no data. That is short if the chip empties it fast, which only the i29 can say.
 
 **1. Is anything lost today?** On image 13 or 14, with the household on the Wi-Fi and the script [of the next section](#where-a-frame-can-be-lost) in `/tmp`. The i29 looks for 40 addresses at once, three times: 120 broadcasts
@@ -449,13 +474,14 @@ Typed in QEMU with the image's own `netifd`, `uci` and `ubusd`: it works both wa
 | `0020` fair copies | [Group frames](#group-frames-one-copy-for-each-client): 144 copies may wait for the Wi-Fi in place of 32 | `dc_mcast_fair` of the Wi-Fi driver |
 | `0021` | Counts [what `lan0` sends](#what-lan0-sends). Reads only | `losses`, `ethtool -S lan0`, always there |
 | `0022` shortcut | [Between two cables](#between-two-cables-past-the-network-stack), past the network stack | `shortcut` |
+| `0024` copy | [A copy that does not read what it overwrites](#a-copy-that-does-not-read-what-it-overwrites) | `copy_prepare` |
 
-`0002`, `0003`, `0004`, `0007` to `0014`, `0020` and `0022` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
+`0002`, `0003`, `0004`, `0007` to `0014`, `0020`, `0022` and `0024` can be switched while the router runs, so one image is enough to compare them. A restart puts everything back to off.
 
 **Corrected on 2026-12-22 (evening):** in the first versions of `0009`, each CPU used its own return port **even with everything off**. An audit found it. `dev` has the corrected one.
 
 **Checked:** the whole driver runs in QEMU under KASAN with simulated registers, and the commands below are typed there. The test catches the bugs put in on purpose.
-The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0022` not yet, and the detour `0006` has never been switched on.
+The drivers compile for the i29. **On the i29:** `0001` to `0014` run there since image 13 (§33 to §38). `0015` to `0019` run there since image 14 (§40), `0020` to `0024` not yet, and the detour `0006` has never been switched on.
 
 ## Test on the i29
 
@@ -605,6 +631,24 @@ cat $d/shortcut
 
 Then the gain, with one connection and with eight: `sh /tmp/net_bench.sh -c "base cut"`. `us0` must fall by half. Mode 2 is `cutall`: a short test only, like `resend`, with somebody beside the i29 (D14).
 
+**9. The copy that does not read what it overwrites**, on an image that holds patch `0024` (E78 of [the trials](I29_TRIALS.md#the-next-image)). `iperf3` runs between the two PCs. All other switches off.
+
+<!-- run.sh: start -->
+```sh
+p=/sys/module/grx500_datapath/parameters
+echo 1 > $p/copy_prepare
+echo 1 > $d/cpu_cost
+sleep 30
+cat $d/cpu_cost
+echo 0 > $p/copy_prepare
+echo 0 > $d/cpu_cost
+cat $p/copy_prepare
+```
+<!-- run.sh: end -->
+
+`iperf3` must not lose a second. Then the figures, with one connection and with eight: `sh /tmp/net_bench.sh -c "base prepare prepareall cut cut+prepare"`. `us0` says it: `prepare` below `base`, and `cut+prepare` below `cut`.
+Less than 3 % apart says nothing. If `prepareall` is not better than `prepare`, 1 is enough.
+
 ## In what order
 
 1. The loss reading towards the Wi-Fi: done, nothing lost (§36, §37). Left: the single pass (step 1 of the test).
@@ -620,8 +664,6 @@ Then the gain, with one connection and with eight: `sh /tmp/net_bench.sh -c "bas
 - **Tagged frames without a copy.** With a VLAN on the cable, a frame loses or gains 4 bytes on its way and is copied when it leaves. Intel's driver sends such a frame as it is (read). Easy to allow, once D14 is explained.
 - **Sharing in hardware.** The load spreader accepts a map from flow number to CPU (read), but switch rules must give the numbers. Only worth it if `cpu0` is still full with `rx_spread`.
 - **Sending from several CPUs at once.** They all share the one queue of `eth0` and one lock of the driver. At level 3 the CPU that forwards is the limit (§34); `shortcut` takes it out of the way.
-- **A copy that does not read what it is about to overwrite.** Half of the memory lines that a copy brings into the cache are those of the new frame (simulated: 48 of 98). The processor has an instruction for it
-  (`pref` 30, which Linux uses to copy whole pages). It could save 5,300 cycles for each frame that is copied on sending, 13 % at level 0 and 30 % with `shortcut` 1 (calculated, S15). Only the i29 can tell.
 - **`bridger`** cannot run: the kernel has no BPF. Adding it costs about 200 KB (estimate), more than the 162 KB left under 2 MiB.
 
 ## Sources
@@ -630,6 +672,7 @@ Then the gain, with one connection and with eight: `sh /tmp/net_bench.sh -c "bas
 - Vendor's GPL source, Intel UGW: [`paldier/K3C`](https://github.com/paldier/K3C/tree/ca7353eb397090c363632409d9ca568d3cca09c7/ugw/target/linux/lantiq), patches 7015 to 7025.
 - Received frames sent in their own buffer: patch 7016 of the same source (`cbm_cpu_pkt_tx()`, `cbm_setup_desc()`). The loans follow `struct ubuf_info` of Linux 6.12, as `drivers/vhost/net.c` uses it.
 - Shortcut: our own code. A program that remembers what the bridge has decided is the idea of OpenWrt's [`bridger`](https://github.com/nbd168/bridger).
+- The copy that does not read: our own code. `pref` 30 is described in the MIPS32 instruction set (`PrepareForStore`), and Linux 6.12 uses it in `arch/mips/mm/page.c`.
 - Sharing between CPUs: our own code, on the model of RPS (`net/core/dev.c`). Once it is on, each CPU gives buffers back through its own port, as `cbm_buffer_free()` in patch 7016 does.
 - Queue limits and drop counters: patch 7015 of the same source (`ltq_tmu_hal`), and [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) for the idea of a higher limit.
 - Detour: [`83b3300`](https://github.com/mordesku/openwrt-tp-link-ax50/commit/83b330090ee982a4d105f757ee3fcd303f137753) by mordesku. Its rates (192 to 786-840 Mb/s, Wi-Fi to WAN, on an AX50) come from this detour **and** a Wi-Fi correction together.

@@ -53,6 +53,26 @@ static void sim_sync(struct device *dev, dma_addr_t addr, size_t size, enum dma_
 	SYNC_OFF();
 }
 
+/*
+ * PrepareForStore, for copy_prepare: the line comes into the cache without its content. QEMU would do nothing. Here the
+ * content is lost, as on the i29, so that a line which the copy does not fill shows; the write after the mark tells the
+ * plugin which line it is. That is two instructions counted in place of one.
+ */
+static void sim_spoil(u32 *p)
+{
+	SYNC_ON();
+	for (int i = 0; i < 8; i++)
+		WRITE_ONCE(p[i], 0xdeadbeef);
+	SYNC_OFF();
+}
+
+/* As on the i29. The processor of QEMU says 16, and the plugin counts lines of 32 */
+#define grx500_line_size() 32
+#define grx500_prepare_line(line) do { \
+	sim_spoil((u32 *)(line)); \
+	asm volatile(".set push\n.set noreorder\nsll $0, $0, 21\nsw $0, 0(%0)\n.set pop" : : "r" (line) : "memory"); \
+} while (0)
+
 static u32 sim_readl(const volatile void __iomem *addr);
 static void sim_writel(u32 val, volatile void __iomem *addr);
 
@@ -423,7 +443,7 @@ static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
 /*
  * echo "BURSTS FRAMES FLOWS [words]" > /sys/module/fwd/parameters/run
  * Words: nogro (ethtool -K ... gro off on eth0, lan0 and lan1), csum (rx_csum=2), prefetch, short (the switches of T95),
- * path=N (short_path), cut=N (shortcut), wifi (the client is on wlan9, not on lan1), up (the client sends),
+ * prepare=N (copy_prepare), path=N (short_path), cut=N (shortcut), wifi (the client is on wlan9, not on lan1), up (the client sends),
  * spread (rx_spread): grx500_poll() runs on one core, all the rest on the other. This kernel has one processor, so both work
  * in turn: what each of them has to do is counted, not the time that they gain, nor the interrupt from one to the other.
  * noqueue is read by run.sh: eth0 without fq_codel.
@@ -436,7 +456,7 @@ static bool wlan_match(struct net_device *d, const u8 *src, u16 subif, u32 len);
 static int run_set(const char *val, const struct kernel_param *kp)
 {
 	static char name[100];
-	u32 bursts, frames, flows, i, path = 0, cut = 0, cut_before;
+	u32 bursts, frames, flows, i, path = 0, cut = 0, prepare = 0, cut_before;
 
 	if (strlen(val) >= sizeof(name))
 		return -EINVAL;
@@ -450,6 +470,9 @@ static int run_set(const char *val, const struct kernel_param *kp)
 	grx500_rx_csum_mode = strstr(val, "csum") ? 2 : 0;
 	rx_prefetch = strstr(val, "prefetch");
 	tx_short_sync = strstr(val, "short");
+	if (strstr(val, "prepare="))
+		sscanf(strstr(val, "prepare="), "prepare=%u", &prepare);
+	copy_prepare = prepare;
 	if (strstr(val, "path="))
 		sscanf(strstr(val, "path="), "path=%u", &path);
 	if (strstr(val, "cut="))

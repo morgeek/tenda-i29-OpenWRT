@@ -415,7 +415,7 @@ t setLanPortSpeed '{"iface":"eth1","mode":"100f"}'; want "LAN socket: stock name
 t getExtendedStatus '{}'; want "LAN sockets shown" '"lan_ports":[{'
 
 t setLoadBalance '{"enabled":true,"max_clients":20,"kick_below_rssi":-85}'; ran "client limit: written for hostapd" "wireless.radio1_0.maxassoc=20"
-t setLoadBalance '{"enabled":true,"max_clients":64,"kick_below_rssi":-85}'; want "client limit: the driver's 32 is the top" '1-32'
+t setLoadBalance '{"enabled":true,"max_clients":65,"kick_below_rssi":-85}'; want "client limit: the driver's 64 is the top" '1-64'
 for m in 'setDhcpPool|{"enabled":true}' 'setWanMacClone|{"mac":"02:00:00:00:00:01"}' 'managePortForward|{"action":"add","src_dport":80,"dest_ip":"192.168.1.2","dest_port":80}'; do
 	t "${m%%|*}" "${m#*|}"; want "${m%%|*}: refused on an access point" 'access point'; notran "${m%%|*}: nothing written" "uci set"
 done
@@ -455,7 +455,7 @@ answer 'ubus call network.interface dump' <<'EOF'
 EOF
 t getNetworkOverview '{}'; want "network: address given by DHCP" '"ipaddr":"192.168.1.7"'; want "network: mask" '"netmask":"255.255.255.0"'; want "network: gateway" '"gateway":"192.168.1.1"'; want "network: device" '"device":"br-lan"'
 t getStatus '{}'; want "what the image can do is told to /pro/" '"router_mode":false'; want "and the channel switch it cannot" '"csa_5":false'
-rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='64'" >> "$OW/uci_show_wireless"
+rm -f /tmp/i29_*.json; sed -i "/radio0_0.maxassoc/d" "$OW/uci_show_wireless"; echo "wireless.radio0_0.maxassoc='127'" >> "$OW/uci_show_wireless"
 answer 'uci show network' <<'EOF'
 network.lan=interface
 network.lan.proto='static'
@@ -464,7 +464,7 @@ network.lan.dns='192.168.1.1' '9.9.9.9'
 EOF
 t getStatus '{}'; want "a DNS list is shown without its quotes" '"lan_dns":"192.168.1.1 9.9.9.9"'
 echo "$R" | lua5.1 -e 'local d=require("cjson").decode(io.read("*a")); local s=d.stations[1]
-	os.exit(d.primary_ssids["24g"].maxassoc==32 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
+	os.exit(d.primary_ssids["24g"].maxassoc==64 and s and s.tx_bytes and s.rx_bytes==nil and s.tx_retries==nil and s.tx_failed==nil
 		and d.caps.air_stats==false and d.caps.sta_bridge==false and 0 or 1)' \
 	&& echo "  ok   no more devices than the driver takes, and no number the driver does not give" || { echo "  FAIL values the driver does not give"; fail=1; }
 printf '#!/bin/sh\necho "ping: bad address" >&2; exit 1\n' > /usr/sbin/ping; chmod 755 /usr/sbin/ping
