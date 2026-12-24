@@ -61,3 +61,5 @@ B1 and B2 (the CI) are for the lead agent, and written, but for the end of B2. T
 - **Note your progress in the text of your pull request**, under the headings "Done", "Left" and "Question for the maintainer". If you cannot open one, put the same three headings in the message of your last commit. The lead agent reads them, merges, and updates this page.
 - Give the maintainer a summary in French, conclusion first.
 - When all the tasks are done, read this page again, then take the next line of [`PATH_TO_THE_GOAL.md`](PATH_TO_THE_GOAL.md) §2 that needs no router.
+
+**Small, before the next image: `agent/T162-lan0-counter`.** On the i29, `losses` always gives `gswipr_p15 out=0`, though `lan0` sends 400 Mb/s; `in` and `tx_drop` of the same port do count ([§40](HW_FINDINGS_2026-12-20.md)). So `frame_losses.sh` announces frames that are not lost, and the same `out` in `switches` cannot tell whether `lan0` still sends during a stop like D14. Done when: the cause is read in the vendor's source (another counter, another port number on the way out, or frames that go past the counter), the right number is shown or none at all, and the simulator behaves as the chip does.
