@@ -131,10 +131,11 @@ done
 for t in "state restored" "a case is on" "state restored after kill -9"; do
 	grep -qh "^BENCH $t\$" /tmp/datapath.bench /tmp/datapath.kill || fail "net_bench: no \"$t\""
 done
-# The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256. On a busy computer a case may read 0.0 Mb/s and 0.00 thousand frames per second, not all
-awk '$1 == "REPORT" && $2 == "R" { for (i = 3; i <= NF; i++) { split($i, x, "="); v[x[1]] = x[2] }
-	n++; if (v["case"] == "queues" ? v["q36_drop"] != 0 : v["q36_drop"] < 16) bad++; if (v["poll"] <= 0 || v["rx_stack"] <= 0) bad++; rate += v["in"] + v["kfps"] }
-	END { exit !(n == 6 && !bad && rate > 0) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
+# The simulated queue loses 16 frames of each burst of 48 at the default limit, and none at 256. A slow computer passes few frames,
+# and the rates, rounded, then read 0.0 and 0.00 in every case: us0, the time per frame, is only there if frames have passed. One case may have none, not all
+awk '$1 == "REPORT" && $2 == "R" { split("", v); for (i = 3; i <= NF; i++) { split($i, x, "="); v[x[1]] = x[2] }
+	n++; if (v["case"] == "queues" ? v["q36_drop"] != 0 : v["q36_drop"] < 16) bad++; if (v["poll"] <= 0 || v["rx_stack"] <= 0) bad++; if (v["us0"] > 0) passed++ }
+	END { exit !(n == 6 && !bad && passed) }' /tmp/datapath.bench || fail "net_bench: wrong figures"
 grep -q "^REPORT short path, round 1: level=3 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend was not on"
 grep -q "^REPORT short path, round 1, one second after: level=0 lent=0 " /tmp/datapath.bench || fail "net_bench: the case resend stayed on"
 echo "ALL PASS in $(($(date +%s) - begin)) s"
