@@ -10,6 +10,8 @@ PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 # The i29 has no MIPS16 instructions
 PKG_BUILD_FLAGS:=no-mips16
+# It listens to the network: at a random address (port/apply.sh)
+PKG_ASLR_PIE_REGULAR:=1
 
 include $(INCLUDE_DIR)/package.mk
 
