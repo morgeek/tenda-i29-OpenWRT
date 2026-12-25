@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""tools/compare_builds.py on small images made here: the same build passes, and each kind of difference is refused and named."""
-import lzma, os, shutil, struct, subprocess, sys, tempfile
+"""tools/compare_builds.py on small images made here: the same build passes, and each kind of difference is refused and named.
+And --ci, against a server here that answers as GitHub does."""
+import hashlib, http.server, json, lzma, os, shutil, struct, subprocess, sys, tempfile, threading
 
-TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "compare_builds.py")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOL = os.path.join(REPO, "tools", "compare_builds.py")
 SQUASH = shutil.which("mksquashfs") and shutil.which("unsquashfs")
 fails = 0
 
@@ -33,10 +35,10 @@ def build(top, img, **more):
             f.write(d)
     return top
 
-def check(what, a, b, code, *texts):
+def check(what, a, b, code, *texts, err=""):
     global fails
-    r = subprocess.run([sys.executable, TOOL, a, b], capture_output=True, text=True)
-    ok = r.returncode == code and all(t in r.stdout for t in texts)
+    r = subprocess.run([sys.executable, TOOL, a, *([b] if isinstance(b, str) else b)], capture_output=True, text=True)
+    ok = r.returncode == code and all(t in r.stdout for t in texts) and err in r.stderr
     print("  %s %s" % ("ok  " if ok else "FAIL", what))
     if not ok:
         fails += 1
@@ -65,6 +67,48 @@ with tempfile.TemporaryDirectory() as t:
         check("the date of a file", a, build(p("d"), image(b"Linux version 6.12 (i29@i29)", rootfs(p("r3"), files, 2))), 1, "/etc/a: mode, date or link", "2 files differ, 2 of them only")
     else:
         print("  --   squashfs-tools is not installed: the root filesystem is not tested")
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+answers = {}
+class GitHub(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200 if self.path in answers else 404)
+        self.end_headers()
+        self.wfile.write(json.dumps(answers.get(self.path)).encode())
+    def log_message(self, *a):
+        pass
+
+def github(status, sums):
+    run = {"id": 7, "path": ".github/workflows/research-kernel-xrx500.yml", "conclusion": status, "status": "completed", "html_url": "https://example/7"}
+    notes = [{"title": "i29 main image", "message": "1 B"}]
+    if sums:
+        notes.append({"title": "SHA-256 of the images", "message": "\n".join("%s  %s" % (s, n) for n, s in sums.items())})
+    answers.update({"/actions/runs?per_page=100&head_sha=" + COMMIT: {"workflow_runs": [dict(run, id=6, path=".github/workflows/ci.yml"), run]},
+                    "/actions/runs/7/jobs": {"jobs": [{"id": 70}]}, "/check-runs/70/annotations?per_page=100": notes})
+
+with tempfile.TemporaryDirectory() as t:
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    os.environ["I29_API"] = "http://127.0.0.1:%d" % server.server_port
+    s = lambda d: hashlib.sha256(d).hexdigest()
+    a, r = build(os.path.join(t, "a"), b"image"), os.path.join(t, "rescue")
+    os.makedirs(r)
+    with open(os.path.join(r, "rescue.img"), "wb") as f:
+        f.write(b"rescue")
+    github("success", {"x-sysupgrade.bin": s(b"image"), "rescue.img": s(b"rescue")})
+    check("GitHub's checksums: the same", "--ci", (COMMIT, a, r), 0, "https://example/7", "SAME IMAGES: 2 the same, 0 different, 0 not compared")
+    check("GitHub's checksums: a file not given is said", "--ci", (COMMIT, a), 0, "rescue.img: not in the folders given", "1 the same, 0 different, 1 not compared")
+    check("GitHub's checksums: none of its files", "--ci", (COMMIT, t + "/a/packages"), 1, "NOTHING COMPARED")
+    github("success", {"x-sysupgrade.bin": s(b"imagE")})
+    check("GitHub's checksums: another image", "--ci", (COMMIT, a), 1, "FAIL x-sysupgrade.bin", "DIFFERENT")
+    github("failure", None)
+    check("GitHub's build failed: no checksums", "--ci", (COMMIT, a), 1, err="has no checksums (failure): https://example/7")
+    check("a commit that GitHub has not built", "--ci", ("f" * 40, a), 1, err="GitHub does not answer")
+    server.shutdown()
+with open(os.path.join(REPO, ".github", "workflows", "research-kernel-xrx500.yml"), encoding="utf-8") as f:
+    ok = "::notice title=SHA-256 of the images::" in f.read()
+print("  %s the workflow gives the checksums under the title that the tool reads" % ("ok  " if ok else "FAIL"))
+fails += not ok
 
 print("%d FAIL" % fails if fails else "ALL OK")
 sys.exit(1 if fails else 0)
