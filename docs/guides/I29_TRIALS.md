@@ -64,7 +64,7 @@ A good part of this system has only been read, simulated or run on a virtual mac
 | The page itself in a browser | Its calls, by SSH | E34 |
 | Limit of wrong passwords, second factor, own password | Nothing | E27, E28, E35 |
 | Webhook received | Nothing | E29 |
-| Home Assistant: entities and commands | The connection, and the health of each device sent (§41) | E30 |
+| Home Assistant: entities and commands | The connection, the health of each device sent (§41), all of it seen in Home Assistant by the maintainer (2026-12-25). The commands: nothing | E30 |
 | Settings fetched by the NAS | The command that makes the archive | E31 |
 | LEDs, Wake-on-LAN | Written in `/sys`; the white blink "no Internet" seen once (§38) | E32, E33 |
 | Several i29 together (fleet) | Nothing | None: it needs a second i29, and `i29-acme` in the image (F7) |

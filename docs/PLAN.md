@@ -4,7 +4,7 @@ The goal, the order, and **the only list of open work**. State: 2026-12-25. What
 
 ## The goal
 
-One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install. The i29 stays an access point.
+One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install. The i29 is an access point; a router mode may come after the release (F12).
 
 **Seven objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. All seven are for image 17. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it.
 
@@ -77,7 +77,7 @@ What needs a phone is on the French sheet. An hour or two at a time, in any orde
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
 | U6, B8 | P1 | The refusals: an image without Wi-Fi files, a radar channel | E46 |
-| U5, U8, U10 | P1 | One alert received by the webhook. Home Assistant: each entity and each command, and the old topics of the false second i29 removed. The speed limit, reached for the first time | E29, E30, E25 |
+| U5, U8, U10 | P1 | One alert received by the webhook. Home Assistant: the maintainer sees all of it in their interface (2026-12-25); left, each command, and the old topics of the false second i29 removed. The speed limit, reached for the first time | E29, E30, E25 |
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
 | S14 | P2 | `shortcut` 1 between the cables: 583 to 654 Mb/s instead of 341 to 400 (§45). `right_auto` does better; this one serves when it steps aside, with a guest network. Left: an hour, then a night. Mode 2 waits for D14 | E68 |
 
@@ -144,7 +144,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 ### After the release
 
-Nobody starts one of these before image 17 has passed. **The functions that Tenda's system or OpenWrt has and we lack are obligatory** ([decision](#decisions-in-force)): none of their lines leaves this list without its proof on the i29.
+Nobody starts one of these before image 17 has passed. **What Tenda's system did and we lack is obligatory, and so are F1, F9, F11 and W12** ([decision](#decisions-in-force)): none of these lines leaves this list without its proof on the i29.
 
 | ID | What | Done when |
 |---|---|---|
@@ -156,6 +156,9 @@ Nobody starts one of these before image 17 has passed. **The functions that Tend
 | W12 | Client mode: the i29 joins another access point. The Wi-Fi driver has no station mode today | Simulated, then a line in `I29_TRIALS.md` |
 | F9 | The switches of Tenda's pages that `/pro/` lacks or hides: network mode, WMM, MU-MIMO, OFDMA, air time, RTS threshold; the time set by hand; a read-only account. Each one must act, not only be shown | The same |
 | F10 | OpenWrt's packages on the i29: which ones install from its servers, and how to get a kernel module from our build. Then `bpf()`, against the size of the kernel | A page that says what installs, tried in a virtual machine |
+| F11 | How busy each channel is, measured by the driver (`dump_survey`) and shown in `/pro/`. The automatic channel (F4) needs it. The firmware can answer: [`0x40c`](reference/TENDA_WIFI_COMMANDS.md#the-35-commands-that-our-driver-did-not-know), [readings](reference/HARDWARE_READINGS_2026-12-22.md#channel-load-noise-interferer) | Simulated, then a line in `I29_TRIALS.md` |
+| F12 | Router mode, **memory first:** what is free on the i29 with the house connected (17 to 24 MB until now), what a router adds (NAT, DHCP, DNS, firewall, connection table), what can be given back (the jumbo pool of 8 MiB, S7). Then the maintainer decides | Figures from a virtual machine and from the i29 |
+| F13 | WEP and TKIP, which Tenda's pages offered: can the driver and `hostapd` do them at all? If so, off by default with a warning, for they are broken | A written answer first |
 | W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
 | S9 | [What the hardware could do next](reference/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): channel load, presence by room, priorities by the chip, beam forming, 160 MHz | Ask before you start one |
 
@@ -164,9 +167,11 @@ Nobody starts one of these before image 17 has passed. **The functions that Tend
 Taken by the maintainer. The former ones, and those about 4.9: [history](history/ROADMAP.md#decisions-in-force).
 
 - **Linux 6.12 only** (2026-12-21). The 4.9 system is frozen on `legacy`; no i29 is left in service on it, nothing is corrected there.
-- **In the end, every function of Tenda's system and of OpenWrt must be there and really work: it is obligatory** (2026-12-25). Shown in `/pro/` or simulated is not enough. The list, with what is missing: [the comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt).
-  The order does not change: image 17 takes corrections only, the missing functions come after it. What was left out by an earlier decision (router mode, LuCI, WEP and TKIP, Tenda's cloud) stays out unless the maintainer takes it back.
-- **The i29 stays an access point** (2026-12-16): no router mode. LAN/WAN tests do not apply.
+- **In the end, at least all that Tenda's system did must be there and really work: it is obligatory** (2026-12-25). Shown in `/pro/` or simulated is not enough. The list, with what is missing: [the comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt).
+  The order does not change: image 17 takes corrections only, the missing functions come after it.
+- **Tenda's cloud and Tenda's controller are forbidden** (2026-12-25), not only left out.
+- **From OpenWrt, wanted as well** (2026-12-25): fast roaming 802.11r (F1), client mode (W12), the measure of how busy the channels are (F11), the RTS threshold (F9).
+- **Router mode is wanted if the memory is better managed first** (2026-12-25; until then: access point only, since 2026-12-16). 128 MiB may be too tight: F12 measures before anything is written. LAN/WAN tests do not apply until then.
 - **`/pro/` is the page of the product**, not LuCI. Its second factor protects `/pro/` only, not SSH.
 - **Several networks per radio are not needed for the first release** (2026-12-23). One guest network is tried all the same, since `/pro/` offers it.
 - **One system and a rescue system**, not two systems. When `/overlay` cannot be mounted, the i29 stays up on default settings and says so; it does not go to the rescue.
