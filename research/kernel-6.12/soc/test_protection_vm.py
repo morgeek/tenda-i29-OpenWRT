@@ -82,6 +82,9 @@ def raw(celsius):
 
 # Programs that start and end all the time: each makes the processors wait for one another
 BUSY = "(while :; do true | cat; ls / >/dev/null; done) & (while :; do true | cat; done) &\n"
+# The same, a few times a second, for "soft". While a processor keeps its task, Linux cannot free the programs that have ended (RCU
+# waits for every processor): at full speed they filled the 256 MB of the machine before the detector had spoken (T188)
+CALM = "(while :; do true | cat; ls / >/dev/null; usleep 200000; done) & (while :; do true | cat; usleep 200000; done) &\n"
 ALIVE = "(while sleep 5; do echo alive; done) &\n"
 REBOOT = "#!/bin/sh\nPATH=/bin; echo ORDERLY > /dev/console; sleep 1; restart\n"
 CASES = {
@@ -89,7 +92,7 @@ CASES = {
     # "hard": the processors that wait for the stuck one are stuck too, and either may be reported first
     "hard": (BUSY + "insmod /test_lockup.ko time_secs=100 disable_irq=1", REBOOT, 60, r"hard LOCKUP on cpu|soft lockup - CPU#\d", None, True),
     "hard-idle": ("insmod /test_lockup.ko time_secs=100 disable_irq=1", REBOOT, 60, r"hard LOCKUP on cpu", None, True),
-    "soft": (BUSY + "insmod /test_lockup.ko time_secs=100 disable_preempt=1", REBOOT, 75, r"soft lockup - CPU#\d", None, True),
+    "soft": (CALM + "insmod /test_lockup.ko time_secs=100 disable_preempt=1", REBOOT, 75, r"soft lockup - CPU#\d", None, True),
     "short": (BUSY + ALIVE + "insmod /test_lockup.ko time_secs=8 disable_preempt=1; sleep 25; echo END; restart", REBOOT, 75, r"alive[\s\S]*END",
               r"lockup - |LOCKUP on|panic", True),
     "hot": (ALIVE + "sensor %s; sleep 100" % raw(127), REBOOT, 30, r"processor at 12\d C, restart[\s\S]*ORDERLY", r"forced", True),

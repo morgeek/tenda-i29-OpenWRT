@@ -84,6 +84,7 @@ jobs:
           python3 tests/test_tftp_serve.py
           python3 tests/test_i29_wifi_fw.py
           python3 tests/test_prepare_install.py
+          python3 tests/test_compare_builds.py
           python3 tests/test_decode_oops.py
           python3 tests/test_bench_sheet.py
           python3 tests/test_health612.py
