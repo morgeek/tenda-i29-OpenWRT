@@ -25,6 +25,14 @@ cross=$(basename "$gcc" gcc)
 PATH=$tool:$STAGING_DIR/host/bin:$PATH
 export PATH
 
+# The date of the port's sources, not the hour of this build: two builds of one commit give the same bytes (G5). BusyBox reads
+# SOURCE_DATE_EPOCH, the kernel reads the two others, for itself and for the files inside it.
+SOURCE_DATE_EPOCH=$("$port/scripts/get_source_date_epoch.sh" "$port")
+[ -n "$SOURCE_DATE_EPOCH" ] || fail "the port does not give the date of its sources"
+KBUILD_BUILD_TIMESTAMP=$(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%M:%S UTC') KBUILD_BUILD_VERSION=0
+export SOURCE_DATE_EPOCH KBUILD_BUILD_TIMESTAMP KBUILD_BUILD_VERSION
+export TZ=UTC LC_ALL=C	# BusyBox writes the date in the time zone of this computer
+
 # 1. BusyBox and Dropbear, static
 sha256sum -c - <<S || fail "the sources are not the expected ones"
 3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4  $src/busybox-1.37.0.tar.bz2
@@ -86,7 +94,7 @@ open(sys.argv[2], "wb").write(h[:4] + struct.pack(">I", zlib.crc32(h)) + h[8:] +
 P
 done
 # The same system as a file, for a virtual machine (test_rescue_vm.py)
-sh usr/gen_initramfs.sh -o "$out/rescue-root.cpio" -u "$(id -u)" -g "$(id -g)" "$work/root" "$work/root.list"
+sh usr/gen_initramfs.sh -o "$out/rescue-root.cpio" -d "$KBUILD_BUILD_TIMESTAMP" -u "$(id -u)" -g "$(id -g)" "$work/root" "$work/root.list"
 cd "$out"
 sha256sum rescue.img rescue-ram.bin
 ls -l rescue.img rescue-ram.bin rescue-root.cpio

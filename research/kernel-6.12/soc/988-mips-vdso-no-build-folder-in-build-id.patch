@@ -1,0 +1,18 @@
+MIPS: vdso: keep the build folder out of the build ID
+
+The flags of the vDSO are picked one by one from KBUILD_CFLAGS, so a -ffile-prefix-map= given to the build does not reach
+them, and "-g" is always there: the debug sections of vdso.so.dbg name the folder of the build. The linker computes the build
+ID over them. The sections are removed afterwards, the build ID stays in the image, and two builds of the same kernel in two
+folders differ by these 20 bytes. Give the debug sections a relative path.
+Seen and tested by building the kernel in two folders (tools/compare_builds.py), Linux 6.12.122.
+
+--- a/arch/mips/vdso/Makefile
++++ b/arch/mips/vdso/Makefile
+@@ -15,6 +15,7 @@
+ 	$(filter -m%-float,$(KBUILD_CFLAGS)) \
+ 	$(filter -mno-loongson-%,$(KBUILD_CFLAGS)) \
+ 	$(CLANG_FLAGS) \
++	-fdebug-prefix-map=$(abspath $(objtree))=. \
+ 	-D__VDSO__
+ 
+ ifndef CONFIG_64BIT
