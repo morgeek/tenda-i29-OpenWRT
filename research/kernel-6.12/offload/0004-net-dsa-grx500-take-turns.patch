@@ -1,0 +1,242 @@
+net: dsa: grx500: let the addresses of right_auto leave in turns
+
+right_auto empties the whole table of GSWIP-R for 5 s out of 80, so that the bridge sees who is there. On the i29 all frames then
+go through the CPU, which is slower than the switch: 940 Mb/s fall to 82 to 312 in the worst second, and UDP at 600 Mb/s loses
+19 % of its frames.
+
+To hear a device it is enough that the one it talks to is out of the table: GSWIP-R only looks at the destination. So let the
+addresses leave a few at a time. There are 15 turns of 5 s, and each address of the list has its own. The frames for all the
+others stay with the switch.
+
+5 s are still long for a device that receives a lot. So look for 50 ms first: if the CPU sends more than some 20 Mb/s to a port
+meanwhile, the addresses of that port go back into the table. They leave for another 50 ms each second, until their turn ends.
+The CPU's own counters tell this (DSA counts what it sends, not what the switch forwards).
+
+When the bridge forgets an address that was written, all others leave for 5 s as before, now with the same look, so that a busy
+port is not slowed down for that either. What must empty the table still empties it whole, first and at once: a cable, an
+interface, a rule, a guest network.
+
+The turns take 75 s, and the bridge must remember for longer than that: right_auto now waits if its ageing time is under 60 s, in
+place of 8 s (300 s is the usual one; a shorter one shortens the turns).
+
+What this costs: a device that seldom sends, and only to somebody who receives a lot, is heard for 250 ms out of 75 s, in place of
+5 s. If it moves without a broadcast it may be found after some minutes only.
+
+Off by default, as right_auto is.
+
+Tested: research/kernel-6.12/offload/test/follow.sh, parts "turns" and "moves" (QEMU, KASAN, lockdep, the real bridge of
+6.12.122). A loud flow leaves the direct way for 80 ms at most, for a whole second with the driver of before and the same times.
+Four drivers broken on purpose are found. Not on the i29.
+
+--- a/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
++++ b/target/linux/lantiq/files/drivers/net/ethernet/grx500-dsa.c
+@@ -36,8 +36,13 @@
+ #define GRX500_DSA_RFDB_MAX		8
+ #define GRX500_DSA_RFDB_SECS		600
+ #define GRX500_DSA_AUTO_MAX		128	/* further addresses go through the CPU */
+-#define GRX500_DSA_AUTO_PERIOD		(75 * HZ)	/* a quarter of the bridge's usual 300 s */
+-#define GRX500_DSA_AUTO_LISTEN		(5 * HZ)
++#define GRX500_DSA_AUTO_TICK		HZ
++#define GRX500_DSA_AUTO_LISTEN		(5 * GRX500_DSA_AUTO_TICK)
++#define GRX500_DSA_AUTO_TURNS		15	/* 75 s in all: the bridge forgets after 300 s */
++#define GRX500_DSA_AUTO_TURN		(5 * HZ)
++#define GRX500_DSA_AUTO_LOOK		(HZ / 20)
++#define GRX500_DSA_AUTO_BUSY		200	/* in one look: frames + KiB. About 20 Mb/s */
++#define GRX500_DSA_AUTO_AGEING		60	/* s. A bridge that forgets sooner is left alone */
+ 
+ struct grx500_dsa_port_cfg {
+ 	u8 switch_id;
+@@ -106,7 +111,11 @@
+ 	bool auto_lost; /* the bridge has forgotten an address of the table */
+ 	u16 auto_ports; /* DSA ports that may be a destination, 0: off. rtnl */
+ 	bool auto_on; /* the table follows the bridge. rfdb_lock */
+-	unsigned long auto_next; /* when auto_on changes. rfdb_lock */
++	unsigned long auto_next; /* when it does, or the next turn. rfdb_lock */
++	u8 auto_turn; /* which addresses are out, AUTO_TURNS: all. rfdb_lock */
++	u16 auto_busy; /* ports whose addresses are back already. rfdb_lock */
++	bool auto_look; /* out until it is known who is busy. rfdb_lock */
++	u64 auto_sent[GRX500_DSA_NUM_PORTS]; /* when the look began. rfdb_lock */
+ 	char auto_why[64]; /* why it does not follow. rfdb_lock */
+ };
+ 
+@@ -293,12 +302,18 @@
+  *
+  * The bridge no longer sees the frames that GSWIP-R forwards by itself: it
+  * would forget devices that are busy, and not notice one that has moved. So
+- * the table is emptied for some seconds, again and again. All frames then go
+- * through the CPU, and the bridge brings its addresses up to date.
++ * the addresses leave the table in turns, a few at a time. The frames for them
++ * then go through the CPU, and the bridge sees who sends them. All devices that
++ * send to anybody at all are seen in this way, turn after turn.
++ *
++ * A turn lasts for seconds, too long for a device that receives a lot: the CPU
++ * is slower than the switch. So when many frames for a port come through the
++ * CPU, its addresses go back after a look of some milliseconds, and leave again
++ * for another look each second until the turn ends.
+  *
+  * GSWIP-R only looks at the destination, whoever sends the frame. The table is
+- * therefore empty, too, whenever it could let through what the bridge would
+- * stop: see grx500_dsa_auto_source() and grx500_dsa_auto_allowed().
++ * therefore empty whenever it could let through what the bridge would stop: see
++ * grx500_dsa_auto_source() and grx500_dsa_auto_allowed().
+  */
+ 
+ /* The number of @dev as a port of ours, or 0 */
+@@ -411,8 +426,8 @@
+ 		dev = br;
+ 		if (br_vlan_enabled(br))
+ 			no = "filters VLANs";
+-		/* The table must be emptied well before the bridge forgets */
+-		else if (br_get_ageing_time(br) < 8 * USER_HZ)
++		/* Each address must have some turns before the bridge forgets */
++		else if (br_get_ageing_time(br) < GRX500_DSA_AUTO_AGEING * USER_HZ)
+ 			no = "forgets addresses too soon";
+ #ifdef CONFIG_NETFILTER_FAMILY_BRIDGE
+ 		else if (rcu_access_pointer(init_net.nf.hooks_bridge[NF_BR_PRE_ROUTING]) ||
+@@ -451,7 +466,20 @@
+ 	}
+ }
+ 
+-/* Makes the table of GSWIP-R hold the list, or nothing if auto_on is false */
++/* Where GSWIP-R should send what is for address @i of the list, 0: to the CPU */
++static u8 grx500_dsa_auto_wanted(struct grx500_dsa *priv, int i)
++{
++	u8 port = priv->auto_list[i].port;
++
++	if (!priv->auto_on || !(priv->auto_ports & BIT(port)))
++		return 0;
++	if (priv->auto_turn != GRX500_DSA_AUTO_TURNS &&
++	    priv->auto_turn != i % GRX500_DSA_AUTO_TURNS)
++		return port;
++	return priv->auto_busy & BIT(port) ? port : 0;
++}
++
++/* Makes the table of GSWIP-R hold what it should */
+ static int grx500_dsa_auto_sync(struct grx500_dsa *priv)
+ {
+ 	u8 addr[ETH_ALEN] __aligned(2), old, new;
+@@ -464,8 +492,7 @@
+ 
+ 		spin_lock_bh(&priv->auto_lock);
+ 		old = e->written;
+-		new = priv->auto_on && (priv->auto_ports & BIT(e->port)) ?
+-		      e->port : 0;
++		new = grx500_dsa_auto_wanted(priv, i);
+ 		ether_addr_copy(addr, e->addr);
+ 		/* No other address may take this place while it is written */
+ 		if (new)
+@@ -501,41 +528,76 @@
+ 	return ret;
+ }
+ 
+-/* Once a second while right_auto is on, and when the bridge forgets an address */
++/* The ports to which the CPU has sent a lot since the last call */
++static u16 grx500_dsa_auto_count(struct grx500_dsa *priv)
++{
++	struct rtnl_link_stats64 stats;
++	struct dsa_port *dp;
++	u16 busy = 0;
++	u64 sent;
++
++	/* DSA only counts what it sends itself, not what the switch forwards */
++	dsa_switch_for_each_user_port(dp, &priv->ds) {
++		dev_get_stats(dp->user, &stats);
++		sent = stats.tx_packets + (stats.tx_bytes >> 10);
++		if (sent - priv->auto_sent[dp->index] >= GRX500_DSA_AUTO_BUSY)
++			busy |= BIT(dp->index);
++		priv->auto_sent[dp->index] = sent;
++	}
++	return busy;
++}
++
++/*
++ * While right_auto is on: each second, again at the end of a look, and when the
++ * bridge forgets an address
++ */
+ static void grx500_dsa_auto_work(struct work_struct *work)
+ {
+ 	struct grx500_dsa *priv = container_of(to_delayed_work(work),
+ 					       struct grx500_dsa, auto_work);
+ 	char why[sizeof(priv->auto_why)] = "";
+ 	struct net_device *br = NULL;
+-	bool ok, again;
++	bool ok, lost, look, again;
++	int ret;
+ 
+ 	rtnl_lock();
+ 	ok = priv->auto_ports &&
+ 	     grx500_dsa_auto_allowed(priv, &br, why, sizeof(why));
+ 	mutex_lock(&priv->rfdb_lock);
+-	/* The device may be there, and only the bridge does not see it: listen */
+ 	spin_lock_bh(&priv->auto_lock);
+-	if (priv->auto_lost)
+-		ok = false;
++	lost = priv->auto_lost;
+ 	priv->auto_lost = false;
+ 	spin_unlock_bh(&priv->auto_lock);
+ 
+ 	if (!ok) {
+ 		priv->auto_on = false;
+ 		priv->auto_next = jiffies + GRX500_DSA_AUTO_LISTEN;
+-	} else if (time_after_eq(jiffies, priv->auto_next)) {
+-		priv->auto_on = !priv->auto_on;
++	} else if (priv->auto_on && lost) {
++		/* It may be there, and only the bridge does not see it */
++		priv->auto_turn = GRX500_DSA_AUTO_TURNS;
+ 		priv->auto_next = jiffies + GRX500_DSA_AUTO_LISTEN;
+-		if (priv->auto_on)
+-			priv->auto_next = jiffies +
+-				min_t(unsigned long, GRX500_DSA_AUTO_PERIOD,
+-				      clock_t_to_jiffies(br_get_ageing_time(br)) / 4);
+-	}
++		priv->auto_look = false;
++	} else if (time_after_eq(jiffies, priv->auto_next)) {
++		if (!priv->auto_on || !priv->auto_turn)
++			priv->auto_turn = GRX500_DSA_AUTO_TURNS;
++		priv->auto_turn--;
++		priv->auto_next = jiffies +
++			min_t(unsigned long, GRX500_DSA_AUTO_TURN,
++			      clock_t_to_jiffies(br_get_ageing_time(br)) /
++			      (4 * GRX500_DSA_AUTO_TURNS));
++		priv->auto_look = false;
++		priv->auto_on = true;
++	}
++	/* First all of the turn leave, then those of the busy ports go back */
++	priv->auto_look = priv->auto_on && !priv->auto_look;
++	priv->auto_busy = priv->auto_look ? 0 : grx500_dsa_auto_count(priv);
+ 	if (priv->auto_on)
+ 		grx500_dsa_auto_check(priv, br);
+ 	again = priv->auto_ports;
+-	if (grx500_dsa_auto_sync(priv)) {
++	ret = grx500_dsa_auto_sync(priv);
++	if (priv->auto_look)
++		grx500_dsa_auto_count(priv);
++	if (ret) {
+ 		strscpy(why, "the switch does not answer", sizeof(why));
+ 		if (strcmp(why, priv->auto_why))
+ 			dev_err(priv->dev, "right_auto: %s\n", why);
+@@ -544,11 +606,14 @@
+ 		again = true;
+ 	}
+ 	strscpy(priv->auto_why, why, sizeof(priv->auto_why));
++	look = priv->auto_look;
+ 	mutex_unlock(&priv->rfdb_lock);
+ 	rtnl_unlock();
+ 
+ 	if (again)
+-		schedule_delayed_work(&priv->auto_work, HZ);
++		schedule_delayed_work(&priv->auto_work, look ?
++				      GRX500_DSA_AUTO_LOOK :
++				      GRX500_DSA_AUTO_TICK);
+ }
+ 
+ /* The bridge has learned an address, or forgotten it. Atomic */
+@@ -637,7 +702,7 @@
+ 	spin_unlock_bh(&priv->auto_lock);
+ 	if (!priv->auto_ports)
+ 		state = "off";
+-	else if (priv->auto_on)
++	else if (priv->auto_on && priv->auto_turn < GRX500_DSA_AUTO_TURNS)
+ 		state = "on";
+ 	else if (priv->auto_why[0])
+ 		state = "waiting";

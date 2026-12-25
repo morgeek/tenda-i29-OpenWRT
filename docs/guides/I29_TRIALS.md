@@ -290,6 +290,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E78** | With the image that holds T172: the copy that does not first read what it overwrites, below. Nothing is cut | The CPUs work less for the same traffic, and no frame is damaged | S15 |
 | **E79** | With the image that holds T183, **after E43**: the signal of a phone that walks away while it downloads, below. Nothing is cut | It falls and comes back within some seconds | W19, T163 |
 | **E80** | With the image that holds T184: Linux 6.12.122 in place of 6.12.112, below. Nothing is cut | The same readings and the same speeds as before the installation, then 24 h without a line of the kernel | T184 |
+| **E81** | With the image that holds T186: `right_auto` with its addresses that leave in turns, [on its page](../reference/HW_BRIDGE_OFFLOAD_6.12.md#with-the-turns-e81). Nothing is cut | No second under 800 Mb/s from cable to cable, less than 1 % lost by UDP at 600 Mb/s, then a night | S16, S6 |
 | **E82** | With the image that holds patch `0055` (not written yet), **after E4 and E43**: the Wi-Fi chip may keep 1024 frames, then 2048, instead of 32, below. The i29 restarts at each change | 2.4 GHz first: more than 45 Mb/s down, with larger aggregates and fewer segments sent again. The free buffers come back | W21, D13, S13 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
@@ -563,4 +564,5 @@ simulated chip with the whole image, with the driver of image 14 and with the ne
 E78: the commands of step 9 and `net_bench.sh` in QEMU, on the files of the real driver.
 E79: with BusyBox and the real driver on the false firmware, with shorter waits and the two paths of that test, while the signal of a client fell by 1 dB every half second.
 E80: on the virtual machine with the whole image and its kernel 6.12.122; that machine has one processor, not four.
+E81: by `follow.sh` in QEMU, in front of the real bridge, without `iperf3`.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).

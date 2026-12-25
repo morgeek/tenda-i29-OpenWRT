@@ -1,32 +1,38 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# right_auto of grx500-dsa.c in front of the real bridge of Linux 6.12.122, in QEMU, with KASAN and lockdep. About two minutes.
+# right_auto of grx500-dsa.c in front of the real bridge of Linux 6.12.122, in QEMU, with KASAN and lockdep. About five minutes on six processors.
 # Usage, in the container of ../../wave600-gen6b/mock/Dockerfile:
 #   kernel.sh /somewhere/kernel			once, some minutes
 #   follow.sh PORT_CHECKOUT /somewhere/kernel	PORT_CHECKOUT: the port with the patches to test
-# Four virtual machines at the same time: the commands of the documentation, what must empty the table, long flows, and
-# changes under traffic. The driver listens for 5 s after a change; here 0.1 s, and 3 s for the long flows, where the time
-# without a table is looked at. la57=off: with five levels of page tables Linux 6.12 forgets them for a moment when it
-# starts, and a timer interrupt just then is a false alarm of KASAN, which is off from then on.
+# Six virtual machines at the same time: the commands of the documentation, what must empty the table, devices that come and
+# go, a loud flow while the addresses take their turns, devices that move without a word, and changes under traffic. To be
+# short, the driver is built three times with other times than those of the i29: see "build". la57=off: with five levels of
+# page tables Linux 6.12 forgets them for a moment when it starts, and a timer interrupt just then is a false alarm of
+# KASAN, which is off from then on. "turns" and "moves" measure times: their clock counts the instructions of the simulated
+# processor (-icount), so that a busy computer does not add its own waits. It had once made 532 ms out of 104.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 files=$1/target/linux/lantiq/files kernel=$2
-parts=${PARTS:-doc rules flows changes}
+parts=${PARTS:-doc rules flows turns moves changes}
 m=/tmp/follow; mkdir "$m"
-build() { # build <name> <seconds of listening, as C> <pause of the work, as C>
-	mkdir -p "$m/$1/include/linux"
-	cp "$here/follow_test.c" "$here/fake_switch.h" "$m/$1/"
-	cp "$files/include/linux/grx500-gswip.h" "$m/$1/include/linux/"
-	sed "s|^#define GRX500_DSA_AUTO_LISTEN.*|#define GRX500_DSA_AUTO_LISTEN ($2)|
-		s|schedule_delayed_work(&priv->auto_work, HZ)|schedule_delayed_work(\&priv->auto_work, $3)|" \
-		"$files/drivers/net/ethernet/grx500-dsa.c" > "$m/$1/grx500-dsa.c"
-	[ "$(diff "$files/drivers/net/ethernet/grx500-dsa.c" "$m/$1/grx500-dsa.c" | grep -c '^>')" -ge 1 ]
-	printf 'obj-m := follow_test.o\nccflags-y := -I$(src)/include -Wno-unused-variable -Wno-unused-value\n' > "$m/$1/Makefile"
-	make -s -C "$kernel" M="$m/$1" modules
+build() { # build <name> [<GRX500_DSA_AUTO_...> <its value, as C>]...
+	b=$m/$1; shift
+	mkdir -p "$b/include/linux"
+	cp "$here/follow_test.c" "$here/fake_switch.h" "$files/drivers/net/ethernet/grx500-dsa.c" "$b/"
+	cp "$files/include/linux/grx500-gswip.h" "$b/include/linux/"
+	while [ $# -gt 0 ]; do
+		sed -i "s|^#define GRX500_DSA_AUTO_$1\t.*|#define GRX500_DSA_AUTO_$1 ($2)|" "$b/grx500-dsa.c"
+		grep -qF "_$1 ($2)" "$b/grx500-dsa.c" || { echo "follow.sh: the driver has no GRX500_DSA_AUTO_$1"; return 1; }
+		shift 2
+	done
+	printf 'obj-m := follow_test.o\nccflags-y := -I$(src)/include -Wno-unused-variable -Wno-unused-value\n' > "$b/Makefile"
+	make -s -C "$kernel" M="$b" modules
 }
-build usual "${LISTEN:-3 * HZ}" HZ & b1=$!
-build fast "HZ / 10" "HZ / 20" & b2=$!
-wait $b1; wait $b2
+# The i29 looks each second, gives each turn 5 s, all of them 75 s, and wants a bridge that remembers for 60 s
+build usual LISTEN "3 * HZ" & b1=$!
+build fast TICK "HZ / 50" AGEING 8 & b2=$!
+build short TICK "HZ / 5" TURN HZ AGEING 8 & b3=$!	# all turns in 15 s
+wait $b1; wait $b2; wait $b3
 
 # The commands of the documentation, read from the page itself
 sed -n '/<!-- follow.sh: start -->/,/<!-- follow.sh: end -->/p' "$here/../../../../docs/reference/HW_BRIDGE_OFFLOAD_6.12.md" |
@@ -34,12 +40,12 @@ sed -n '/<!-- follow.sh: start -->/,/<!-- follow.sh: end -->/p' "$here/../../../
 
 for part in $parts; do
 	r=$m/root-$part; cp -a /rootfs "$r"
-	mod=fast; cpus=2
-	case $part in flows) mod=usual;; changes) cpus=4;; esac
+	mod=fast; cpus=2 clock=
+	case $part in flows) mod=usual;; turns|moves) mod=short; clock="-icount shift=0,sleep=off";; changes) cpus=4;; esac
 	cp "$m/$mod/follow_test.ko" "$m/doc.sh" "$here/follow_guest.sh" "$r/"
 	printf '#!/bin/sh\nexec /bin/sh /follow_guest.sh %s\n' $part > "$r/init"; chmod +x "$r/init"
 	(cd "$r" && find . | cpio -o -H newc --quiet | gzip -1) > "$m/$part.gz"
-	timeout 600 qemu-system-x86_64 -cpu max,la57=off -m 900 -smp $cpus -nographic -no-reboot -kernel "$kernel/arch/x86/boot/bzImage" \
+	timeout 600 qemu-system-x86_64 -cpu max,la57=off -m 900 -smp $cpus $clock -nographic -no-reboot -kernel "$kernel/arch/x86/boot/bzImage" \
 		-initrd "$m/$part.gz" -append "console=ttyS0 panic=-1 quiet" < /dev/null 2>&1 | tr -d '\r' > "$m/$part.out" &
 done
 wait
