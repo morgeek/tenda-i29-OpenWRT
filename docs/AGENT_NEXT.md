@@ -7,14 +7,14 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 20:00 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 22:00 (Paris).
 
 ## In one minute
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. Access point only. Seven objectives, each with its measure: [the goal](PLAN.md#the-goal).
-- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 15 is on the maintainer's i29 and is being read. Image 16 is written and closed to anything new. Image 17 takes corrections only and must be near a production image.
+- **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 15 is on the maintainer's i29 and is being read. Image 16 is written, its whole build is green (`118c360`), and it is closed to anything new; it is not installed. Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
-- **What we lack is trials on the i29, not code.** Do not add a function.
+- **What we lack is trials on the i29, not code.** Do not add a function before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all of them must exist in the end. None is dropped without the maintainer's word.
 
 | You want | Read |
 |---|---|
@@ -25,7 +25,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Your next task
 
-**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. Taken: G5 (T190). A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
+**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. Taken: A16 and G7 (T192). A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
@@ -37,4 +37,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T192, Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
+Branches start from `dev`. Next free: task T195 (T192 to T194 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
