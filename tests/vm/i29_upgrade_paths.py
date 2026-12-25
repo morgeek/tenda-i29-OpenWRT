@@ -559,6 +559,7 @@ def ram612(d):
     with open(os.path.join(d, "ram-squashfs.bin"), "rb") as fh:
         image = fh.read()
     flash = bytearray(random.Random(6).randbytes(0x100000) + b"\xff" * 0x310000 + image).ljust(16 << 20, b"\xff")
+    flash[0xc0000:0xc0002] = b"\x1f\x8b"                               # how the calibration of an i29 starts
     disk = os.path.join(d, "ram612.flash")
     with open(disk, "wb") as fh:
         fh.write(flash)
@@ -584,7 +585,7 @@ def ram612(d):
         # The backup that comes before a first installation (tools/i29_backup.py), as it is typed, without a key: nobody has one there
         with tempfile.TemporaryDirectory() as t:
             tool = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "i29_backup.py")
-            r = subprocess.run([sys.executable, tool, os.path.join(t, "b"), "--host", "127.0.0.1", "--port", str(v.SSH)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600, check=False)
+            r = subprocess.run([sys.executable, tool, os.path.join(t, "b"), "--host", "127.0.0.1", "--port", str(v.SSH), "--uboot", hashlib.sha256(flash[:0x80000]).hexdigest()], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600, check=False)
             copy = os.path.join(t, "b", "i29-flash.bin")
             with open(disk, "rb") as fh:
                 same = os.path.exists(copy) and open(copy, "rb").read() == fh.read()

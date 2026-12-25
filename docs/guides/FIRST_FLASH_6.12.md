@@ -25,7 +25,7 @@ For somebody who has an i29 with Tenda's own system and has never seen this proj
 
 ## 2. Prepare the files
 
-On the computer only. Put Tenda's file in a folder of its own under the name `FACTORY.bin`, and unzip the release in another:
+On the computer only. Make two folders in your home: `~/i29-private` for Tenda's file, renamed `FACTORY.bin`, and `~/i29-release` for the release, unzipped. The first number below must be the SHA-256 of [section 1](#1-before-you-decide), and every line of the last command must say `OK`:
 
 ```sh
 git clone https://github.com/morgeek/tenda-i29-OpenWRT && cd tenda-i29-OpenWRT
@@ -44,7 +44,7 @@ docker run --rm -v "$PWD:/repo:ro" -v ~/i29-release:/release:ro -v ~/i29-private
   python3 -I -B /repo/tools/i29_prepare_install.py /release /fw/FACTORY.bin /tmp/UNLOCKED.bin /out/i29' sh 'YOUR-PASSWORD'
 ```
 
-It ends with `READY` and two commands with a long number. **Keep them for step 6.** The folder `~/i29-install/i29` now holds:
+It ends with `READY in /out/i29`, which is `~/i29-install/i29` on your computer, and two commands with a long number. **Keep them for step 6.** The folder now holds:
 
 | File | For |
 |---|---|
@@ -79,12 +79,12 @@ i29 Pro starts from the memory of the router. The flash is read-only in this sys
 | | Do | You must see |
 |---|---|---|
 | **a** | [First start](UART_RAM_BOOT.md#3-stop-u-boot-load-start), then Enter | `Linux version 6.12.`, then a shell. No password |
-| **b** | **The backup**, from the computer: `python3 tools/i29_backup.py ~/i29-backup` | `READY`. Copy the folder to a second place. It is private: it identifies your router |
+| **b** | **The backup**, from the computer: `python3 tools/i29_backup.py ~/i29-backup` | `READY`. Copy the folder to a second place. It is private: it identifies your router. `REFUSED`: the installation does not know the boot loader of your router. Stop, and keep Tenda's system |
 | **c** | On the console, with something connected to the data socket of the injector too: `ip link set lan0 up; sleep 5; cat /sys/class/net/lan0/carrier /sys/class/net/lan1/carrier` | `1` and `1`: both sockets work |
 | **d** | [Second start, with the Wi-Fi](UART_RAM_BOOT.md#3-stop-u-boot-load-start). Then `https://192.168.2.1/pro/` on the computer: choose a password, name both networks, and turn them on. All of it is forgotten at the end of this start. **Leave the country and the channels as they are** | `iw dev` shows two networks. A phone joins each one and opens the same page |
 | **e** | Leave it on for an hour, then `i29-report` | It still answers. `grx500` under 100 °C |
-| **f** | The reset button: press it for **1 or 2 seconds**, twice, with 5 seconds between. Never 5 seconds: that is the factory reset | The light goes out, then comes back. The guard reads this button at power-on, to start the rescue system |
-| **g** | [The rescue system](UART_RAM_BOOT.md#6-fourth-start-the-rescue-system), then from the computer `ssh root@192.168.2.1` | A prompt `i29-rescue#`. This is what repairs the router later: **no installation without it** |
+| **f** | During this same start, the reset button: press it for **1 or 2 seconds**, twice, with 5 seconds between. Never 5 seconds: that is the factory reset | The light goes out, then comes back. The button works. Once i29 Pro is installed, holding it at power-on calls the rescue system (not tried on a board yet) |
+| **g** | [The rescue system](UART_RAM_BOOT.md#6-fourth-start-the-rescue-system), then from the computer `ssh -o UserKnownHostsFile=/dev/null root@192.168.2.1` (each start has a new key: that option forgets it) | A prompt `i29-rescue#`. This is what repairs the router later: **no installation without it** |
 | **h** | [The watchdog](UART_RAM_BOOT.md#5-third-start-optional-the-watchdog) | The router restarts by itself after about 35 s |
 
 Something else happens? [What each message means](UART_RAM_BOOT.md#3-stop-u-boot-load-start). Cut the power, and you are back to Tenda's system. Send us the log of the console, without the addresses: a start that fails is a useful result.
@@ -93,8 +93,8 @@ Something else happens? [What each message means](UART_RAM_BOOT.md#3-stop-u-boot
 
 From here on, the flash is written. The two parts prove that you can come back.
 
-1. **Tenda's system with your password.** Start the router normally. On its own page, in the part that updates the firmware, over the cable, give it `tenda-unlocked.bin`. Its settings stay. After the restart, press Enter in the console and log in: `root`, with your password. *(Done on one board.)*
-2. **The kernel, by the console.** Restart, ESC, then:
+1. **Tenda's system with your password.** Start the router normally. Open its own page, where you always find it, with the password of that page. As it left the factory it answers at `192.168.0.254`: then give the computer a second address first, `sudo ip addr add 192.168.0.2/24 dev enX` (macOS: `sudo ifconfig enX alias 192.168.0.2 netmask 255.255.255.0`). In the part that updates the firmware, give it `tenda-unlocked.bin`. Its settings stay. After the restart, press Enter in the console and log in: `root`, with your password. *(Done on one board.)*
+2. **The kernel, by the console.** The server of step 3 still runs. Restart, ESC, then:
 
    ```uboot
    # run update_kernel
@@ -157,8 +157,8 @@ free
 
 | Message | Meaning | Do |
 |---|---|---|
-| `Nothing was written.` | It refused | Read the reason. Tenda's system goes on after a restart |
-| `the factory system was not touched and still starts, with lost settings` | Stopped in phase 1 | Restart: Tenda's system, as new |
+| `Nothing was written.` | It refused | Read the reason. `another U-Boot` or `the calibration partition does not look right`: not on this router. `copy it again`: line 3 again. Tenda's system goes on after a restart |
+| `the factory system was not touched and still starts, with lost settings` | Stopped in phase 1 | Restart: Tenda's system as new, with your password. Its settings are gone: the backup of step 4b is for the worst day, it does not put them back |
 | `The main system could not be written. The router restarts in the rescue system.` | Phase 5 failed | [It does not work](#8-it-does-not-work) |
 | `THE FLASH REFUSES THE FIRST BLOCK` | The most important block is bad | **Do not cut the power.** Same command again. If it insists: [back to Tenda](#9-back-to-tenda), from the console |
 
@@ -167,7 +167,7 @@ free
 On the console: the boot loader, `guard: ...`, then Linux. White light: the system. Blue light that blinks: the rescue system.
 
 1. Wait 4 minutes. After two, the system tells the guard that it works.
-2. Connect the i29 to your home network: the data socket of the injector, or LAN1. The i29 asks your home router for an address, under the name `OpenWrt`: look for it in the list of devices of that router.
+2. Connect the i29 to your home network: the data socket of the injector, or LAN1. The i29 asks your home router for an address, under the name `OpenWrt`: look for it in the list of devices of that router. It is not there? A computer that is cabled to the i29 reaches it at `169.254.29.29` too (give yourself `169.254.29.2/16` if it has no address).
 3. **It has no password yet.** Open `https://<address>/pro/` at once: it asks you to choose one. The browser warns once about the certificate, which the router made itself.
 4. In the page: both Wi-Fi networks, the name of the router. **Leave the country and the channels as they are.** Then a phone on each band.
 5. On the console: `i29-state status` must say `main system, 0 attempt(s) not confirmed`. Then `i29-cfgbackup save`: a copy of the settings outside the place where they live.
@@ -181,13 +181,33 @@ Leave the console connected for a day. Later images go in from `/pro/` or by [`s
 |---|---|
 | It stops, or restarts in a loop | Wait. After three starts that did not work, the rescue system starts by itself. Keep the log |
 | It starts, but no network and no Wi-Fi | On the console: `i29-report`, and keep it. Then the rescue system: `i29-state rescue; reboot` |
-| The rescue system | Computer at `192.168.2.2` on LAN1, `ssh root@192.168.2.1`. Send the main image again: `ssh root@192.168.2.1 'cat > /tmp/main.bin' < ~/i29-install/i29/main-i29.bin`, then there `i29-flash /tmp/main.bin <SHA-256>`, the number that `~/i29-install/i29/SHA256SUMS` gives for this file. Or back to Tenda |
+| The rescue system | [Put the main system back](#from-the-rescue-system), or go back to Tenda |
 | Neither the system nor the rescue system | [Back to Tenda](#9-back-to-tenda) |
 
 **More than two hours without a Wi-Fi that works: go back to Tenda.** The log and `i29-report` are what was needed.
+
+### From the rescue system
+
+It takes the password that you chose in `/pro/`. If it knows none, it says `no password known` and lets nobody in by the network: press Enter in the console, type `passwd`, and choose one. Without an SSH session it tries the main system again after 15 minutes: open the session first, and leave it open.
+
+Computer at `192.168.2.2`, cable on LAN1. The number is the one that `~/i29-install/i29/SHA256SUMS` gives for `main-i29.bin`:
+
+```sh
+ssh -o UserKnownHostsFile=/dev/null root@192.168.2.1 'cat > /tmp/main.bin' < ~/i29-install/i29/main-i29.bin
+ssh -o UserKnownHostsFile=/dev/null root@192.168.2.1        # then, in this session:
+i29-flash /tmp/main.bin <SHA-256>
+reboot
+```
 
 ## 9. Back to Tenda
 
 With the console, the TFTP server of step 3 running, ESC at the start, then [three commands and one more](UART_RAM_BOOT.md#7-way-back-to-tendas-system-if-its-kernel-or-root-file-system-were-ever-overwritten): `run update_kernel`, `run update_rootfs`, `reset`, then in Tenda's system `firstboot -y && reboot`. The files are already in `tftp/`. Tried from every state, a power cut included, with the real boot loader **in an emulator**; on a board, only the first command.
 
-Without the console, Tenda's own network recovery on LAN1 can take its firmware file: [how](UBOOT_RECOVERY_G2.md). On a board it answered and received a whole file. **The write itself was only seen in the emulator:** the last resort.
+Without the console, Tenda's own network recovery on LAN1 can take a firmware file ([how it works](UBOOT_RECOVERY_G2.md)). Type the command, **then** power the i29 on; cut the power when it says so. `rehearse` writes nothing: only if it passes, `write`, then `firstboot -y && reboot` in Tenda's system.
+
+```sh
+sudo python3 -I tools/tenda_restore.py rehearse enX ~/i29-install/i29/tenda-unlocked.bin --other-image
+sudo python3 -I tools/tenda_restore.py write enX ~/i29-install/i29/tenda-unlocked.bin ERASE --other-image
+```
+
+On a board it answered and received a whole file. **The write itself was only seen in the emulator:** the last resort.

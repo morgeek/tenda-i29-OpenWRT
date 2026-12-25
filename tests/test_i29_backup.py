@@ -28,12 +28,16 @@ if sys.platform == "win32":
 
 with tempfile.TemporaryDirectory() as t:
     flash = bytearray(random.Random(1).randbytes(16 << 20))
+    flash[0xc0000:0xc0002] = b"\x1f\x8b"
+    uboot = hashlib.sha256(flash[:0x80000]).hexdigest()
 
-    def play(what, code, *texts, board="tenda,i29", parts=PARTS, mute=False, cut=0, blank=None, changed=False, flags="0x800", folder=None):
+    def play(what, code, *texts, board="tenda,i29", parts=PARTS, mute=False, cut=0, blank=None, changed=False, flags="0x800", folder=None, known=uboot, start=None):
         global fails
         d = bytearray(flash)
         if blank:
             d[blank[0]:blank[0] + blank[1]] = b"\xff" * blank[1]
+        if start:
+            d[0xc0000:0xc0002] = start
         rows = ["mtd%d %s %d %d %s %s %s" % (i, on, o, n, flags, hashlib.sha256(d[o:o + n]).hexdigest(), name) for i, (name, o, n, on) in enumerate(parts)]
         if changed:
             d[0xf80000] ^= 1
@@ -42,7 +46,7 @@ with tempfile.TemporaryDirectory() as t:
         with open(os.path.join(t, "state"), "w", encoding="utf-8") as fh:
             json.dump({"list": "\n".join([board] + rows), "at": {"mtd%d" % i: (o, n) for i, (_, o, n, _) in enumerate(parts)}, "mute": mute, "cut": cut}, fh)
         out = folder or tempfile.mkdtemp(dir=t)
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "i29_backup.py"), out], env=dict(os.environ, PATH=t + os.pathsep + os.environ["PATH"]), capture_output=True, text=True, check=False)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "i29_backup.py"), out] + (["--uboot", known] if known else []), env=dict(os.environ, PATH=t + os.pathsep + os.environ["PATH"]), capture_output=True, text=True, check=False)
         ok = r.returncode == code and all(x in r.stdout + r.stderr for x in texts) and (code == 0 or "READY: /" not in r.stdout.replace("NOT READY", ""))
         print("  %s %s" % ("ok  " if ok else "FAIL", what))
         if not ok:
@@ -67,6 +71,8 @@ with tempfile.TemporaryDirectory() as t:
     play("a transfer cut before its end", 1, "NOT READY", "bytes received", cut=5000)
     play("a partition that changed while it was read", 1, "NOT READY", "res differs from the router", changed=True)
     play("a blank calibration", 1, "NOT READY", "calibration is missing or blank", blank=(0xc0000, 0x40000))
+    play("a boot loader that the installer refuses is said now", 2, "REFUSED: the backup is good", uboot, known=None)
+    play("a calibration that the installer refuses", 2, "REFUSED", "calibration does not have", start=b"\0\0")
     play("a system that can write the flash is said", 0, "this system can write the flash", flags="0xc00")
     play("a folder that already holds something", 1, "is not empty", folder=got)
     play("a folder inside a git repository", 1, "inside a git repository", folder=os.path.join(ROOT, "x-backup"))

@@ -174,6 +174,13 @@ mount -t jffs2 /dev/mtdblock3 /mnt && echo mounted && touch /mnt/new && echo WRO
         vm.gone()
 
     print("=== three failed boots, /overlay lost")
+    with VM("fails", "I29_WAIT=3000") as vm:
+        vm.ready()
+        for line, answer in (("", "i29-rescue#"), ("passwd", "New password:"), ("from-the-console", "Retype password:"), ("from-the-console", "changed by root")):
+            vm.p.stdin.write(line.encode() + b"\n")
+            vm.p.stdin.flush()
+            vm.wait(answer, 20)
+        check(ssh("id")[0] != 0 and ssh("id -u", "from-the-console") == (0, "0"), "somebody at the console chooses a password with passwd, then logs in by SSH")
     with VM("fails", "I29_WAIT=60") as vm:
         vm.ready()
         check(all(ssh("id", a)[0] != 0 for a in ("none", "key", "sesame")), "nobody can log in: the reset button is needed")

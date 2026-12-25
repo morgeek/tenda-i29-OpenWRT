@@ -377,14 +377,19 @@ python3 tools/build_like_ci.py ~/i29-build --commit {commit}
 python3 tools/compare_builds.py ~/i29-build/port/bin/targets/lantiq/xrx500/openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin ../{name}/openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin
 ```
 
-Without the network, from the archive alone:
+Without the network, from the archive and one file that it cannot hold ([below](#what-is-not-in-the-archive)):
 
 ```sh
-tar xf {name}-source.tar.gz && cd {name}-source/port
-make -j$(nproc)                                         # the images are then in bin/targets/lantiq/xrx500
+tar xf {name}-source.tar.gz && cd {name}-source
+mkdir -p port/{firmware}/lantiq
+cp ~/ltq_fw_PHY11G_IP_xRx5xx_A21.bin port/{firmware}/{microcode}
+make -C port -j$(nproc)                                 # the images are then in port/bin/targets/lantiq/xrx500
+K=i29/research/kernel-6.12/antibrick
+sh $K/rescue/build.sh port port/dl rescue               # rescue/rescue.img and rescue/rescue-ram.bin
+sh $K/build.sh install && sh $K/install/build.sh install    # install/guard.img and install/i29-install
 ```
 
-The packages that a computer needs for it: step "Install OpenWrt build dependencies" of `i29/.github/workflows/research-kernel-xrx500.yml`.
+The packages that a computer needs for it: step "Install OpenWrt build dependencies" of `i29/.github/workflows/research-kernel-xrx500.yml`, and `gcc-mips-linux-gnu` for the last command.
 
 ## What is not in the archive
 

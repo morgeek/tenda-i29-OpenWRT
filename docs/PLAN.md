@@ -16,7 +16,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550 | S13, W3, W21 |
 | **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | Written, not tried: country and radar channels, power, 64 clients for each band (Tenda's 127), slow clock, heat | W7, W14, W8, S11, B6 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Some thirty functions only simulated | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
-| **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | Two builds here give the same bytes. No guide, no download | A16, G7, G5, A13, A15 |
+| **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | Two builds here give the same bytes. The [guide](guides/FIRST_FLASH_6.12.md) and the [folder to publish](../research/kernel-6.12/README.md#the-folder-of-a-release) are written, tried by nobody else. A13 stops the download | A16, G7, G5, A13, A15 |
 
 ## The order
 
@@ -120,7 +120,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | ID | Prio | What | Done when |
 |---|---|---|---|
 | G5 | P1 | **Reproducible build** (R14), what is left of it: build one commit with `tools/build_like_ci.py` and compare it with the checksums that the CI gives (T190). [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) | The image of the CI is the one that is built here |
-| A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the installation and recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
+| A16, G7 | P1 | **An image others can install.** Written with T192: [the guide](guides/FIRST_FLASH_6.12.md), the backup of the whole flash, [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release) with its source and its licences. Left: A13; the build from the archive alone, without a network, not run to its end yet; then somebody who installs with the pages alone. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us did it with the pages alone |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
 | B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |
 | W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only | A written opinion: the gain, and what a device that sees 2.4 GHz only would lose |
@@ -131,7 +131,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 |---|---|---|
 | A47 | P2 | **The guard and the rescue system of an i29 already installed are never replaced.** What T189 corrected in them (a failed read of the count of starts, the refusal of another layout, `nosettings` after a failed image) only reaches new installations. Write a way to replace the rescue system alone, from the main system that works? The guard's block would stay out of it. If yes: the power cut at every write in the emulator first |
 | B6 | P1 | The restart when a processor is stuck or at 125 °C, and the Wi-Fi off at 120 °C, are in the image and were tried on virtual machines. Provoked on the i29, the risk is for nothing: accept it as it is? |
-| A13 | P1 | Before images for others: Intel's microcode of the sockets (`phy11g_ip_BE.bin`) stays in the image. Without it no socket works |
+| A13 | P1 | **Before images for others: Intel's microcode of the sockets** (`phy11g_ip_BE.bin`) is in the four images and in the rescue system, against [the decision below](#decisions-in-force); without it no socket works. It is, byte for byte, a file of Tenda's firmware ([compared](reference/HW_FINDINGS_2026-12-20.md)). Proposed: take it out of what is published, let `tools/i29_prepare_install.py` put it back from each owner's file, in the image and in the rescue system, and refuse to install an image without it |
 | A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
 | W12 | P2 | Is client/bridge mode out of scope? |
 
