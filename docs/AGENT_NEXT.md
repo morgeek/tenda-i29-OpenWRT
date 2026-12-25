@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 02:30 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 04:00 (Paris).
 
 ## In one minute
 
@@ -24,12 +24,9 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Branches
 
-| Branch | State |
-|---|---|
-| `agent/T180-screenshots` (pull request 123), `agent/T181-random-addresses` (124) | Delivered, read by the lead, in their tests. Do not push them again: a correction goes on a new branch |
-| `agent/T182-one-clear-project` | This new order of the documents, on top of both |
+T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `agent/T182-one-clear-project` until it is merged, then from `dev`.** Next free numbers: T183, Wi-Fi patch `0053`, packet path patch `0025`, trial E79.
+**Start from `dev`.** Next free numbers: T183, Wi-Fi patch `0053`, packet path patch `0025`, trial E79.
 
 ## Your next task
 

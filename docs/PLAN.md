@@ -81,7 +81,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | A9 | P1 | One copy of a group frame for each client, `dc_mcast_fair`, off | E44 |
 | S12 | P2 | The count of what `lan0` sends | E51 |
 | S14 | P1 | `shortcut` 1 between the cables, off. Mode 2 waits for D14 | E68 |
-| A12, C1 | P1 | Last of all: the factory reset, and the first sign-in without a password. SSH stays open without a password until then, as in OpenWrt | E70 |
+| A12, C1 | P1 | Last of all: the factory reset, and the first sign-in on a system that has no settings yet | E70 |
 
 ### On the i29, with the image after it
 
