@@ -3,23 +3,60 @@
 Requested by the maintainer on 2026-12-17. Target: the Linux 6.12 image only (M7), not the 4.9.206 stock image.
 This i29 is an access point next to Home Assistant, a Synology NAS (Docker) and ESP32 devices.
 Decided on 2026-12-23: several networks per radio (F2, and the isolation of F6) are **not needed for the first release**.
-On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it ran on 2026-12-22 and saw both bands, but no client was moved. 802.11r has not started. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
+On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §18, §20-§22): cpufreq switching 800/600/150 MHz, LEDs, `/pro/`, `i29prod`, `i29-mqttd` (connected to the household broker, §26) and `i29-cfgbackup` are in the image and answer on the board. The patched `usteer` flow was tested in a VM with simulated radios; on the i29 it moved clients from band to band on 2026-12-24 ([hardware log §41 and §43](HW_FINDINGS_2026-12-20.md)). 802.11r has not started. Each item below says where it stands: **read** (code or dumps), **emulated**, **virtual machine**, or **the i29**.
 
 What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
 
 The order of the work is in [the plan](../PLAN.md).
 
-| # | Feature | What exists today | Main dependency | State on 2026-12-24 |
+| # | Feature | What exists today | Main dependency | State on 2026-12-25 |
 |---|---|---|---|---|
 | **C0** | Keep CPU frequency scaling (clock drops when the Wi-Fi is quiet) | Stock 4.9: yes. 6.12: driver `grx500-cpufreq` | A grx500 cpufreq driver + timer rescaling | **Done on the board**: 800/600/150 MHz switching (HWF §18). Open: an hour of `conservative` under traffic; default stays `userspace` |
-| **F1** | Roaming and band steering (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | VM-tested band steering between simulated 2.4/5 GHz BSSs; multi-AP roaming and 802.11r not tested; FullMAC behavior unverified on the board |
+| **F1** | Roaming and band steering (802.11r, k, v) | 802.11v and 802.11k in `/pro/` and usteer; no 802.11r | `wave600` driver passing FT and action frames to hostapd | Band steering between the bands works **on the i29**, first tried on 2026-12-24 (HWF §41, §43); its thresholds are to be chosen again on image 16 (T163). Several access points and 802.11r: not tested |
 | **F2** | Isolated IoT network (ESP32, smart devices) | Stock guest wizard; 6.12 multi-SSID support and standard fw4/VLAN building blocks | Bring up multiple SSIDs on WAVE600, then define and verify the IoT firewall policy | **Not proven end to end**: CI brings up 3 SSIDs on simulated firmware; a guest network was on the air on the i29 on 2026-12-22, no device joined it; VLAN 802.1Q + nftables were tested there from RAM. No IoT SSID or guest-to-LAN isolation policy has been verified on the router |
-| **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed on the router, HWF §30). Per-device health (signal, reconnections in 24 h, problem flag) in code, not checked on the board; disconnect reasons and history over days **not started** |
+| **F3** | Per-device Wi-Fi health history, sent to Home Assistant | Live per-client RSSI sparklines, 24 h ring buffer in `i29prod` | MQTT spec | Transport **works on the board** (`i29-mqttd`, HWF §26, §28.2; D9 and D10 fixed on the router, HWF §30). Per-device health (signal, reconnections in 24 h, problem flag) is sent **from the i29** since 2026-12-24 (HWF §41); disconnect reasons and history over days **not started** |
 | F4 | Automatic channel choice at night | 1-click CSA "optimize" on stock; `csaSwitchChannel` refused on 6.12 | Channel survey and CSA in the driver | **Not started** |
 | F5 | Logs and config backups to the Synology | Remote syslog field in `/pro/`; manual `.tar.gz` backup | None | Settings backup **tested in a container**; on the i29 the export alone was read, nothing was fetched ([NAS_BACKUP.md](../guides/NAS_BACKUP.md), line U7 of the [plan](../PLAN.md)); remote logs **tested in a container** (T178, [how to](../guides/NAS_BACKUP.md#the-logs-on-the-nas)) |
 | F6 | Guest Wi-Fi with QR code, schedule and rate limit | QR generator, Wi-Fi schedules (stock) | F2 + `tc`/nftables limits | **In `/pro/` and in the image of the i29**; the settings were tried there on 2026-12-22 (guest network on 5 GHz, schedule, `cake` on both bands). Left: a guest that joins, by the QR code too, a limit that is reached, the schedule at its hour |
 
 State sources: [STATUS.md](../STATUS.md) and [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) for board evidence; [STEERING_6.12.md](STEERING_6.12.md) and [`wifi612_vm.py`](../../tests/vm/wifi612_vm.py) for the virtual steering test; [FEATURE_PORT_INVENTORY.md](../history/FEATURE_PORT_INVENTORY.md) for the initial port survey.
+
+---
+
+## Compared with Tenda's system and with OpenWrt
+
+Asked by the maintainer on 2026-12-25: do we have every function of both? **No. In the end, all that Tenda's system did is obligatory, with some functions of OpenWrt** ([decision](../PLAN.md#decisions-in-force)). Read only, nothing was run on the i29 for it. Sources: Tenda's [user guide](https://static.tenda.com.cn/tdeweb/download/i29/i29-User-Guide.pdf), the [inventory of its pages](../history/STOCK_UI_PARITY.md), the code of this repository.
+What is proven on the i29 is in [`STATUS.md`](../STATUS.md), and what has never run there in [the trials](../guides/I29_TRIALS.md#what-has-never-run-there): neither is repeated here.
+
+**Tenda has it, we do not, or not fully**
+
+| Function of Tenda's system | Ours |
+|---|---|
+| Automatic channel | Refused: the driver has no survey, `hostapd` would turn the band off. [F4](#f4-automatic-channel-choice-at-night) |
+| Country, radar channels | Closed until their trial has passed (W7) |
+| Guest network that reaches the Internet only | A guest still sees the home network. [F2](#f2-isolated-iot-network) |
+| 127 clients for each band | 32, then 64 (W8) |
+| 439 to 550 Mb/s from the Internet to 5 GHz | 302 to 353 (W21) |
+| Client mode: joins another access point | None (W12) |
+| SNMP | None (F7) |
+| Uplink check that turns the Wi-Fi off or restarts, after two addresses no longer answer | *Connection Watch* only warns (F8) |
+| Switches for the network mode (b/g/n/ax), WMM, MU-MIMO, OFDMA, air time; the time set by hand; a read-only account | No control found in `/pro/`, or hidden. By Tenda's own files, air time and MU-MIMO were [never on](TENDA_WIFI_COMMANDS.md#in-short) (F9) |
+| WEP, TKIP | None (F13) |
+| Tenda's cloud and its AC controller | **Forbidden** by the maintainer |
+
+**OpenWrt has it, we do not**
+
+| Function of OpenWrt | Ours |
+|---|---|
+| Router mode | Wanted, if the memory allows it (F12) |
+| LuCI | Left out by [decision](../PLAN.md#decisions-in-force) |
+| Fast roaming 802.11r | Not started. [F1](#f1-fast-roaming-between-access-points-80211r-k-v) |
+| Client mode, channel survey, RTS threshold | Missing in the Wi-Fi driver (W12, F11, F9) |
+| Packages from its servers | OpenWrt builds no image for this chip: kernel modules must come from our build. Other packages: no trial found (F10) |
+| Programs that need the `bpf()` call | Out of the kernel, for its size (F10) |
+| USB, containers | Impossible or out of reach: no USB port on the board, 128 MiB of memory |
+
+**We have it, Tenda does not:** Linux 6.12, the boot guard with its rescue system, Home Assistant by MQTT, the second factor of `/pro/`, several passphrases for one network. The last two were never tried on the i29.
 
 ---
 
@@ -92,12 +129,47 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F2. Isolated IoT network
 
-**State:** VLAN 802.1Q + nftables were tested on the i29 from a RAM image (HWF §18). CI tests three SSIDs on simulated firmware; on the i29 a second network was on the air on 5 GHz on 2026-12-22, and no device has joined it. The IoT-specific SSID and its guest-to-LAN isolation policy have not been verified end to end on the router (STABILITY_STATUS F4).
+Asked again by the maintainer on 2026-12-25: keep the smart devices apart from the rest of the home, those on 5 GHz too.
 
-- A dedicated SSID (2.4 GHz, WPA2-PSK, PMF optional, no 802.11r) on its own bridge or VLAN.
-- fw4 rules: IoT clients can reach the internet (or not, per choice), DHCP/DNS, **Home Assistant and the MQTT broker only** (addresses and ports set in `/pro/`), and nothing else on the LAN. Client isolation on the SSID (`isolate=1`). mDNS reflection off by default.
-- In access-point mode the i29 does not route: isolation means a VLAN to the router, or bridge filtering (nftables `bridge` family, `kmod-nft-bridge` is already in the image). Decide with the maintainer which one fits the home network.
-- Builds on the stock Guest/IoT wizard (`configureGuestSsid`) and the `gen6b` driver, up to 7 networks per radio; the mock CI scenario currently exercises 3 SSIDs only ([`wave600-gen6b/mock`](../../research/kernel-6.12/wave600-gen6b/mock/README.md)).
+**State** (read in `dev` at `63ac9c7`; the VLAN writer of `/pro/` also run alone, with made-up settings; the i29 not touched):
+
+| Part | State |
+|---|---|
+| A second network on each band | In `/pro/` (`configureGuestSsid`: `radio0_1`, `radio1_1`). On the air on 5 GHz for a moment on 2026-12-22; no device has joined it. Three networks per radio on simulated firmware |
+| Its devices do not reach each other, on one band and between the bands | In `/pro/`, simulated (`tests/integration/guests612_it.sh`) |
+| VLAN by network and by socket | In `/pro/` (`setQvlanConfig`). Settings applied on the i29 on 2026-12-22, no tagged frame of a real VLAN. 802.1Q and nftables loaded there from a RAM image (HWF §18) |
+| Only Home Assistant and the broker can be reached | **Not written** |
+
+So a device on the second network still reaches the whole home today, unless a VLAN works from end to end.
+
+**Defect: the VLAN number of the guest assistant can be lost without a word** (A54 of the [plan](../PLAN.md#without-the-router)). `owrt_apply_vlans()` reads the settings of the *Switch VLAN Configuration* card:
+
+| VLAN engine of that card | Number in its list | What the assistant writes for VLAN 30 | Result |
+|---|---|---|---|
+| Off (the default) | — | The network goes to `lan`; the answer is `ok` | The devices are on the home network, against what was asked |
+| On | No | `br-lan.30`, without a `bridge-vlan` that carries it to a socket | By reading: no way out by the cable |
+| On | Yes | `br-lan.30`, tagged on `lan0` | As wanted |
+
+Until it is corrected: apply the VLAN card first, with the number in its list.
+
+**Two ways to do it.** The i29 is an access point and does not route.
+
+| | Filter in the i29 (proposed) | VLAN up to the router |
+|---|---|---|
+| How | nftables, `bridge` family, on the ports of the IoT network (`kmod-nft-bridge` is in the image) | The IoT network tagged on the cable |
+| Needs outside the i29 | Nothing | A switch and a router that know VLANs, and a rule there from Home Assistant to the devices |
+| Covers | What goes through the i29: its own Wi-Fi | The cabled devices too |
+| Left to do | The rules, the page, the trials | A54, then a trial with a real VLAN |
+
+It waits for image 17 (maintainer, 2026-12-25). Still to be chosen then: which of the two.
+
+**What the filter must do**
+
+- A network of its own on 2.4 GHz and, if wanted, on 5 GHz: many ESP32 only have 2.4 GHz. WPA2-PSK, PMF optional, no 802.11r, client isolation on.
+- Allowed: DHCP, DNS, ARP, **Home Assistant and the MQTT broker** (addresses and ports set in `/pro/`), and the Internet if chosen. Refused: any other address of the home, IPv6 included, and the pages of the i29.
+- Home Assistant can open a connection to the devices (ESPHome, for example). mDNS towards the home is off by default: a device may then have to be added by its address.
+
+**Cost:** `right_auto` waits as long as the bridge filters VLANs or has nftables rules ([why](HW_BRIDGE_OFFLOAD_6.12.md)), so with both ways. From cable to cable the speed goes back from 940 to about 400 Mb/s.
 
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
 
@@ -159,4 +231,4 @@ received is not sent again. Tried with OpenWrt 25.12's own `uclient-fetch` (`tes
 
 ## Order of work
 
-In [the plan](../PLAN.md), nowhere else: what is tried now is in its stages 1 and 2; F1 to F4, F6 and F7 come after the release.
+In [the plan](../PLAN.md), nowhere else: what is tried now is in its stages 1 and 2; F1 to F4, F6 to F13 and W12 come after the release.

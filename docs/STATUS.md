@@ -13,7 +13,7 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 14, `eaf5e5e` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | What image 16 waits for: [stage 1a of the plan](PLAN.md#stage-1a-image-15-what-image-16-waits-for) |
+| **Next** | Image 16, `118c360` (CI run `51822329173`, every check green), not installed. What it waits for: [stage 1a of the plan](PLAN.md#stage-1a-image-15-what-image-16-waits-for) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
@@ -55,7 +55,7 @@ First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIR
 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
-| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Entities and commands not looked at in Home Assistant |
+| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Seen in Home Assistant by the maintainer (2026-12-25, image 15). The commands: not tried one by one |
 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
 
 ## Open defects

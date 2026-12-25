@@ -28,7 +28,7 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 | Slow downloads from the local network to the Wi-Fi, on both bands | Under study ([D13](docs/STATUS.md#open-defects)) |
 | Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them, `uci` does not |
 
-**Before a release:** seven objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).
+**Before a release:** eight objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).
 
 ## Install
 

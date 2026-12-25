@@ -23,5 +23,5 @@ Direction (maintainer, 2026-12-21): all development and validation tasks for Lin
   - Cables: 929 to 941 Mb/s between the two sockets without the processor (`right_auto`), about 400 before. Off at the start until its trial has passed ([hardware log §45 and §46](docs/reference/HW_FINDINGS_2026-12-20.md)).
   - Tried and left off, without a gain: `dc_mcast_fair`, and on 2.4 GHz the protection by RTS/CTS and the slower fall of the rates.
 - **For image 16, tested on a PC only (T170 to T189):** Linux 6.12.122, `right_auto` without its slow seconds, more frames in the Wi-Fi chip, 64 clients for each band, the signal of a client that follows its data, a boot guard that keeps the settings after a failed image, a build that gives the same bytes twice.
-- **Documents, 2026-12-25:** one page for each question (index, plan, state, next task). The plan has seven objectives and four stages; the order of the work is nowhere else.
+- **Documents, 2026-12-25:** one page for each question (index, plan, state, next task). The plan has eight objectives and four stages; the order of the work is nowhere else.
 - The 4.9 system, until v4.3.0: [`docs/history/CHANGELOG_4.9.md`](docs/history/CHANGELOG_4.9.md).
