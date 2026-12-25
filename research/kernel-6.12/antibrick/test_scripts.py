@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""i29-state, i29-flash and the network script of the rescue system under BusyBox, and i29-state against the guard running in the emulator.
+"""i29-state, i29-confirm, i29-flash and the network script of the rescue system under BusyBox, and i29-state against the guard running in the emulator.
 
     python3 test_scripts.py out/guard.img
 """
@@ -22,7 +22,7 @@ SIZE = g.L["STATE_SIZE"]
 tmp = tempfile.mkdtemp()
 bindir = os.path.join(tmp, "bin")
 os.mkdir(bindir)
-for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "sleep"):
+for a in ("sh", "sed", "awk", "hexdump", "dd", "cut", "grep", "wc", "sha256sum", "tr", "cat", "head", "sleep", "touch", "rm"):
     os.symlink(shutil.which("busybox"), os.path.join(bindir, a))
 os.symlink(os.path.join(HERE, "i29-state"), os.path.join(bindir, "i29-state"))
 for name, text in (("erase", '#!/bin/sh\ntr "\\000-\\377" "\\377" < "$1" > "$1.n"; cat "$1.n" > "$1"\n'),
@@ -86,6 +86,51 @@ def test_actions():
     rc, out = sh(os.path.join(HERE, "i29-state"), "ok", I29_CMDLINE=os.devnull)
     check(rc == 1 and get() == g.records("AA").ljust(SIZE, b"\xff"), "not started by the guard (factory layout): nothing written")
     check(state("bogus")[0] == 1 and sh(os.path.join(HERE, "i29-state"), "status", I29_STATE_DEV="/nowhere")[0] == 1, "errors are reported")
+
+
+def test_confirm():
+    print("=== i29-confirm: this start works (A44)")
+    box = os.path.join(tmp, "box")
+    log = os.path.join(box, "log")
+    os.makedirs(os.path.join(box, "etc"))
+    src = open(os.path.join(HERE, "main", "i29-confirm.init"), encoding="utf-8").read()
+    src = src.replace("/etc/.i29", box + "/etc/.i29").replace("/usr/sbin/i29-state", "sh " + os.path.join(HERE, "i29-state"))
+    script = os.path.join(box, "confirm")
+
+    def start(ssh=True, touch="", pro=True, listen=("0.0.0.0:443", "0.0.0.0:80"), web=("https://127.0.0.1:443/pro/", "http://127.0.0.1:80/pro/")):
+        """Two starts have failed, this is the third. touch: what the kernel says to a write; web: the addresses that answer."""
+        with open(script, "w", encoding="utf-8") as fh:              # functions: this BusyBox prefers its own commands to those of PATH
+            fh.write('sleep() { echo "sleep $*" >> %s; }\nlogger() { echo "$*" >> %s; }\npidof() { [ $1 = dropbear ] && %s; }\n' % (log, log, "echo 1200" if ssh else "false"))
+            fh.write('touch() { echo "touch: $1: %s" >&2; return 1; }\n' % touch if touch else "")
+            fh.write(src + "\nstart\nwait\n")
+        for name, text in (("ubus", '[ "$*" = "-t 10 list i29pro" ] && ' + ("echo i29pro" if pro else "exit 4")),
+                           ("uci", 'case "$*" in *listen_https) echo "%s" ;; *listen_http) echo "%s" ;; *) exit 1 ;; esac' % listen),
+                           ("uclient-fetch", 'for u; do :; done; case "$u" in %s) exit 0 ;; esac; exit 4' % ("|".join('"%s"' % w for w in web) or '""'))):
+            with open(os.path.join(box, name), "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\n%s\n" % text)
+            os.chmod(os.path.join(box, name), 0o755)
+        open(log, "w").close()
+        put("AAA")
+        sh(script, PATH=box + ":" + bindir)
+        said = open(log, encoding="utf-8").read()
+        assert "sleep 120" in said, said
+        assert os.listdir(os.path.join(box, "etc")) == [], "a file is left in /etc"
+        return get()[48:64] == b"O" * 16, said
+
+    done, said = start()
+    check(done and "boot confirmed" in said, "SSH runs and /etc can be written: confirmed")
+    done, said = start(ssh=False)
+    check(done, "SSH switched off, /pro/ answers: confirmed " + said.strip().replace("\n", " | "))
+    done, said = start(ssh=False, listen=("192.168.1.5:8443", ""), web=("https://192.168.1.5:8443/pro/",))
+    check(done, "the same with /pro/ on a chosen address and port")
+    done, said = start(ssh=False, listen=("", "0.0.0.0:80 [::]:80"), web=("http://127.0.0.1:80/pro/",))
+    check(done, "and with HTTP only")
+    done, said = start(touch="No space left on device")
+    check(done and "full" in said, "/overlay is full: confirmed, files can still be deleted, and the log says it")
+    for name, args in (("neither SSH nor the web server", dict(ssh=False, web=())), ("the web server without the program of /pro/", dict(ssh=False, pro=False)),
+                       ("/etc read-only", dict(touch="Read-only file system")), ("/etc that gives errors", dict(touch="I/O error"))):
+        done, said = start(**args)
+        check(not done and get() == g.records("AAA").ljust(SIZE, b"\xff") and "not confirmed" in said, name + ": not confirmed, and the log says why")
 
 
 def test_flash():
@@ -192,6 +237,7 @@ if __name__ == "__main__":
     random.seed(2)
     test_same_rules()
     test_actions()
+    test_confirm()
     test_flash()
     test_network()
     shutil.rmtree(tmp)

@@ -1,15 +1,44 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
 # Main system: tells the boot guard that this boot works. Without it, three boots in a row start the rescue system.
-# It only asks for what is needed to repair the router from here: 2 minutes up, /overlay writable, SSH running.
+# It only asks for what is needed to repair the router from here, 2 minutes after the start:
+#   - /overlay takes a change, or is only full: files can still be deleted
+#   - a way in: SSH, or /pro/ when SSH is switched off, because an image can be installed from there too (A44)
 # No network condition: an unplugged cable must not count as a broken system.
 START=99
+
+say() { logger -t i29-confirm "$@"; }
+
+# Its program answers, and the web server gives the page on one of its own addresses
+pro() {
+	ubus -t 10 list i29pro >/dev/null 2>&1 || return 1
+	for s in https http; do
+		for l in $(uci -q get "uhttpd.main.listen_$s"); do
+			case "$l" in
+			0.0.0.0:*) l=127.0.0.1:${l##*:} ;;
+			"[::]:"*) l="[::1]:${l##*:}" ;;
+			esac
+			uclient-fetch -q -T 10 --no-check-certificate -O /dev/null "$s://$l/pro/" 2>/dev/null && return 0
+		done
+	done
+	return 1
+}
+
+works() {
+	if e=$(touch /etc/.i29-confirm 2>&1); then
+		rm -f /etc/.i29-confirm
+	else
+		case "$e" in
+		*"No space left"*) say -p daemon.warn "/overlay is full: delete files" ;;
+		*) say -p daemon.err "boot not confirmed, the settings cannot be written: $e"; return 1 ;;
+		esac
+	fi
+	pidof dropbear >/dev/null || pro || { say -p daemon.err "boot not confirmed, neither SSH nor /pro/ answers"; return 1; }
+}
 
 start() {
 	(
 		sleep 120
-		touch /etc/.i29-confirm 2>/dev/null && rm -f /etc/.i29-confirm || exit 0
-		pidof dropbear >/dev/null || exit 0
-		/usr/sbin/i29-state ok && logger -t i29-confirm "boot confirmed"
+		works && /usr/sbin/i29-state ok && say "boot confirmed"
 	) &
 }
