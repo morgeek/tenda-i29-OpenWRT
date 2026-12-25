@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# right_auto of grx500-dsa.c in front of the real bridge of Linux 6.12.112, in QEMU, with KASAN and lockdep. About two minutes.
+# right_auto of grx500-dsa.c in front of the real bridge of Linux 6.12.122, in QEMU, with KASAN and lockdep. About two minutes.
 # Usage, in the container of ../../wave600-gen6b/mock/Dockerfile:
 #   kernel.sh /somewhere/kernel			once, some minutes
 #   follow.sh PORT_CHECKOUT /somewhere/kernel	PORT_CHECKOUT: the port with the patches to test

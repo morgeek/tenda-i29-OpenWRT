@@ -95,7 +95,7 @@ The i29 WAV600 (chip `0x0910`, B0, firmware 6.1.1.72) speaks the **iwlwav ugw_8.
 | PSD.bin | Row cap 62 → 128 (i29 blocks have 67 rows); single-field cap 31 on gen6b | vendor `mtlk_psdb.c` |
 | `HOST_IF_ACC` (0x257000 on B0) | No change needed: the ring counter addresses come from the CHI | — |
 
-Compile check: Linux 6.12.112 MIPS BE, `make M=` with the port headers, no warnings.
+Compile check: Linux 6.12.122 MIPS BE, in the kernel tree of the image, no warnings (T184).
 **Research CI run 4 (49436213187, 2026-12-15): green.** The patch applies, `wave600_wifi.ko` builds
 inside the full OpenWrt image, and the Wi-Fi 6 + PAE gate passes. The i29 initramfs and sysupgrade
 images carry the patched driver.

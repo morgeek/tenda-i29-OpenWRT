@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Test of the patches of ../ in QEMU, on the PC kernel (6.12.112, KASAN) of ../../wave600-gen6b/mock/Dockerfile.
+# Test of the patches of ../ in QEMU, on the PC kernel (6.12.122, KASAN) of ../../wave600-gen6b/mock/Dockerfile.
 # Usage, in that container:  run.sh PORT_CHECKOUT      (the port with every patch of ../ applied)
 set -eu
 grep -q "^CONFIG_KASAN=y" /linux/.config || { echo "KASAN is not in the test kernel: rebuild the image of mock/Dockerfile"; exit 1; }

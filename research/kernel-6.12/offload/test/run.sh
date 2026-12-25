@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Test of the patches of ../ in QEMU, on the PC kernel (6.12.112, KASAN) of ../../wave600-gen6b/mock/Dockerfile.
+# Test of the patches of ../ in QEMU, on the PC kernel (6.12.122, KASAN) of ../../wave600-gen6b/mock/Dockerfile.
 # Usage, in that container:  run.sh PORT_CHECKOUT
 # PORT_CHECKOUT is the port with the patches to test. Without 0001 the test must fail; without 0002 its part is left out.
 set -eu

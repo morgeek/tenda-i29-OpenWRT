@@ -8,22 +8,25 @@ One image that replaces the whole system of the i29 by Linux 6.12 (OpenWrt 25.12
 
 - It is accepted by the [release criteria](STATUS.md#release-criteria), measured on the i29. A simulation closes nothing.
 - It keeps what the 4.9 system of the project did. Several networks per radio and hardware acceleration may come after the first release (maintainer, 2026-12-23).
+- **The hardware must be fully under control** (maintainer, 2026-12-25). For image 17, each part of the chip is used and proven on the i29, or left out with its reason. Not there yet: cables without the processor (S6: by hand 940 Mb/s, not yet by itself), the slow 2.4 GHz, whose cause is not known (W3), radar channels (W7), transmit power (W14), slow clock under load (S11), button (G6, E47), restart when too hot or stuck (B6).
 - A function that only we have does not make up for something that Tenda's system does better. Today:
 
 | Tenda's system | Ours | Lines |
 |---|---|---|
 | Internet to a 5 GHz client: 439 to 550 Mb/s, processor at 15 to 18 % (another day, another test: an order of size) | 326 Mb/s at best | S13, S14, S6 |
-| 2.4 GHz: data protected by RTS/CTS, rate not lowered at once when frames are lost | Neither; 31 to 62 Mb/s down (D13). That this is the cause is not proven | W3 |
+| 2.4 GHz: data protected by RTS/CTS, rate not lowered at once when frames are lost | Neither; 31 to 62 Mb/s down (D13). Tried on 2026-12-25 next to the i29: no gain (§45) | W3 |
 | 127 clients for each band | 32; 64 written | W8 |
 | Announces only what its firmware takes | Announced more; corrected, to be tried | W13, W15 |
 
 ## The order
 
-1. **The network must not stop** (D14). Image 14 is watched until 2026-12-25, 07:50; then the [readings of the page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order). Nothing restarts, reloads or cuts the Wi-Fi during a watch.
-2. **The figures of image 14** that image 15 is compared with ([list](guides/TRIAL_15_SWITCHES.md#before-the-installation-on-image-14)).
-3. **Image 15** (`0a441b0`, closed with T167), then its switches one at a time, then the accelerations ([order, rules, results](guides/TRIAL_15_SWITCHES.md)). An acceleration is on by default once its trial has passed, not before.
-4. **The image after it**, with T170 to T181 (pull requests 123 and 124) and T183.
-5. **The long runs** on one image that does not change ([E60 to E65](guides/I29_TRIALS.md#the-long-runs)). A new image starts the count again.
+**Image 17 must be near a production image** (maintainer, 2026-12-25). So what is new stops with image 16.
+
+1. **The network must not stop** (D14): the [readings of the page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order). Nothing restarts, reloads or cuts the Wi-Fi during a watch.
+2. **Image 15** (`0a441b0`), on the i29 since 2026-12-25: its switches one at a time, then the accelerations ([order, rules, results](guides/TRIAL_15_SWITCHES.md)). An acceleration is on by default once its trial has passed, not before. Then 24 h with every switch off, without D15.
+3. **Image 16, the last one with something new:** T170 to T183, Linux 6.12.122 (T184), the boot guard (A43, A44, A47, A48), and what passed its trial on image 15. Every function that was [never tried](guides/I29_TRIALS.md) is tried once, on image 15 or 16: it works, or it is corrected or hidden.
+4. **Image 17: image 16 with corrections only.** It is built when no P0 line is left, when each P1 line is closed or accepted here with its reason, and when D14 is explained, or the maintainer accepts what is known of it.
+5. **The long runs** on image 17, unchanged ([E60 to E65](guides/I29_TRIALS.md#the-long-runs)): four to five days at least. A serious defect means another image, and the count starts again.
 6. **The release**, on the maintainer's word.
 
 `main` takes a newer image than trial 12 once D14 is explained.
@@ -83,10 +86,11 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | S14 | P1 | `shortcut` 1 between the cables, off. Mode 2 waits for D14. **Tried 2026-12-25: 583 to 654 Mb/s instead of 341 to 400 (§45).** Left: an hour, a night. | E68 |
 | A12, C1 | P1 | Last of all: the factory reset, and the first sign-in on a system that has no settings yet | E70 |
 
-### On the i29, with the image after it
+### On the i29, with image 16
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
+| T184, A10 | P1 | **Linux 6.12.122** in place of 6.12.112 (maintainer, 2026-12-25), so that image 17 does not change its kernel: the same readings and speeds as before the installation, then 24 h | E80 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
@@ -105,7 +109,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | G5 | P1 | **Reproducible build** of the whole image (R14) | Two builds of one commit give the same bytes, or each difference is explained |
 | A43, A44, A47, A48 | P1 | **Boot guard, before images for others** (lead). A43: a restore that fails at the first start is only in the log (`10-i29-cfgbackup.uci-defaults`): say it in `/pro/`, count the tries. A44: with SSH off or `/overlay` full, no start is confirmed and the third goes to the rescue (`i29-confirm.init`): accept another proof of life. A47: no version number in the rescue system. A48: one failed read of the counter of starts erases it (`guard.c`): skip the erase | Each case fails before and passes after, on the real U-Boot in the emulator |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
-| A10 | P1 | Move from Linux 6.12.112 to 6.12.122 or later, after the stability trials. First the CI test that takes the place of K7 | The image starts on the virtual machine, all patches apply |
 | A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
 | F3 | P2 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
 | W11 | P2 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
