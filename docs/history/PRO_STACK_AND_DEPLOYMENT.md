@@ -188,7 +188,7 @@ sh /tmp/pro/tools/overlay_guard.sh restore /tmp/i29-overlay-backup.tar.gz <SHA-2
 - **Physical Button Short-Press (`luci-app-i29-pro/etc/rc.button/reset`) & AP RAM Reclaim (`tools/tune_ap_modules.sh`):** Preserves factory reset (`>= 8 s`, measured 2026-12-16) while mapping `< 3 s` presses to toggle stealth green LED (`led_stealth`, default) or Guest/IoT Wi-Fi (`guest_wifi`); `tune_ap_modules.sh --apply` cleanly unloads `16` unused AP-mode modules (`+264 KiB` live `MemAvailable`).
 - **Hardening & ECDSA TLS (`tools/harden_pro.sh`, `tools/i29-health-guard.sh`):** Applies `sysctl` hardening (`/etc/sysctl.d/99-i29-pro.conf`), kernel `iptables` rate-limiting (`i29_ratelimit` on `:22` & `:80/:443`), switches `uhttpd` TLS to fast **ECDSA P-256**, removes legacy `check_ucloud_process.sh`, and runs the 5-minute cron self-healing & thermal/memory guard.
 - **Classic LuCI Fallback:** `Status → i29 Pro Hardware` (`/cgi-bin/luci/admin/status/i29pro`), including a quick link to `/pro/`.
-- **Prometheus + Grafana + Home Assistant:** Zero-Lua POSIX `/bin/sh` `https://<ROUTER_IP>/cgi-bin/metrics` (`44.7–62.8 ms`, fail-closed Bearer auth, `Content-Type: text/plain; version=0.0.4`). Import [`grafana/tenda-i29-pro-dashboard.json`](../../grafana/tenda-i29-pro-dashboard.json) or follow [`HOME_ASSISTANT.md`](../guides/HOME_ASSISTANT.md).
+- **Prometheus + Grafana + Home Assistant:** Zero-Lua POSIX `/bin/sh` `https://<ROUTER_IP>/cgi-bin/metrics` (`44.7–62.8 ms`, fail-closed Bearer auth, `Content-Type: text/plain; version=0.0.4`). Import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) or follow [`HOME_ASSISTANT.md`](../guides/HOME_ASSISTANT.md).
   ```yaml
   scrape_configs:
     - job_name: tenda_i29_pro

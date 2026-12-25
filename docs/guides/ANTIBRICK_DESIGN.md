@@ -167,17 +167,9 @@ driver under the guard, and the button.
 **Checked on the live router, read-only (2026-12-16):** U-Boot hash, LED bits, button at rest, 64 KiB erase. Nothing contradicts the guard. The button reads 0 when pressed (2026-12-18, on Tenda's system); held at
 power-on, it is not tested. See [`ANTIBRICK_READONLY_2026-12-16.md`](../history/ANTIBRICK_READONLY_2026-12-16.md).
 
-## Left to do
+## What is left
 
-1. ~~`i29-state` and `i29-confirm` as a package of the main image, and `tenda,i29-guard` in the port's board files.~~ Done: package `i29-bootstate`, [`port/apply.sh`](../../research/kernel-6.12/port/apply.sh).
-2. ~~A main image for this layout.~~ Done: the research CI builds `tenda_i29-guard` with the same kernel as `tenda_i29`, and
-   [`test_main_image.py`](../../research/kernel-6.12/antibrick/test_main_image.py) checks it, see below. The CI image carries no Wi-Fi
-   firmware (T127). Give it the i29's own files (vendor files, never published) on the PC, from the owner's factory image, before `make_image.py`:
-   `python3 tools/i29_wifi_fw.py image FACTORY.bin …guard-squashfs-sysupgrade.bin main-i29.bin`.
-3. ~~First start on the board from RAM, with the UART, before any of this is written.~~ Done on 2026-12-20. The rescue system too: the CI builds `rescue-ram.bin` for it, the same kernel and programs with
-   every partition read-only ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 6).
-4. ~~The watchdog.~~ Done: it restarted the i29 after 35.0 s on 2026-12-20 ([`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), part 5).
-5. The button held at power-on, on the i29.
+The button held at power-on, on the i29 (G6 of [the plan](../PLAN.md#stage-2-image-16)). The CI builds the main image `tenda_i29-guard`, with the same kernel as `tenda_i29`, and [`test_main_image.py`](../../research/kernel-6.12/antibrick/test_main_image.py) checks it. An image of the CI carries no Wi-Fi firmware (T127): [how to complete it](I29_TRIALS.md#to-install-an-image). The first start from RAM, the rescue system and the watchdog: [`UART_RAM_BOOT.md`](UART_RAM_BOOT.md), parts 4 to 6.
 
 ### The main image (`tenda_i29-guard`)
 

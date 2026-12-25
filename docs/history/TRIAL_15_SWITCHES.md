@@ -2,7 +2,7 @@
 
 Asked by the maintainer on 2026-12-24, 20:27 (Paris). **Image 15 is on the i29 since 2026-12-25, 09:22** ([hardware log §44](../reference/HW_FINDINGS_2026-12-20.md)), and every switch below was tried the same morning ([§45](../reference/HW_FINDINGS_2026-12-20.md)). Image 14 has none of them.
 
-The commands stay in one place, [`I29_TRIALS.md`](I29_TRIALS.md#the-next-image). This page gives the order, the rules and the results.
+The commands stay in one place, [`I29_TRIALS.md`](../guides/I29_TRIALS.md#with-image-15-or-16). This page gives the order, the rules and the results.
 
 ## Rules
 

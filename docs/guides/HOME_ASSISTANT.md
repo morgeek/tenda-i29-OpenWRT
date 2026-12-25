@@ -26,7 +26,7 @@ scrape_configs:
       - targets: ['192.168.1.1']  # replace with your router IP
 ```
 
-Then import [`grafana/tenda-i29-pro-dashboard.json`](../../grafana/tenda-i29-pro-dashboard.json) in Grafana (`Dashboards → Import`). It tracks:
+Then import [`grafana/tenda-i29-pro-dashboard.json`](../grafana/tenda-i29-pro-dashboard.json) in Grafana (`Dashboards → Import`). It tracks:
 - Intel Wave radio temperature (`i29_radio_temp_celsius`) with `85 °C` / `100 °C` warning thresholds
 - Intel PPA LAN/WAN hardware offload status (`i29_ppa_lan_enabled`, collisions)
 - Live RX/TX throughput (`eth1`, `wlan2.1`, `wlan0.1`)

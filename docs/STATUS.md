@@ -9,15 +9,15 @@ HWF = [hardware log](reference/HW_FINDINGS_2026-12-20.md), with its section. Eve
 | | |
 |---|---|
 | **On the i29** | Trial image 15, `0a441b0` (CI run `51666163008`), since 2026-12-25, 09:22 (HWF §44). The CI image completed with the nine Wi-Fi files, installed with `sysupgrade` behind the boot guard. Linux 6.12.112, OpenWrt 25.12.6 |
-| **Its switches** | All the faster ways for the packets are off (`short_path` 0) |
+| **Its switches** | All off, but one: `right_auto`, the cables without the processor, on since 2026-12-25, 13:28, for its first night, with a guard (HWF §46). A restart puts it back to off |
 | **Its Wi-Fi files** | In the image itself (C1). A factory reset should keep them: not tried, so still **no factory reset and no press of 5 s on the button** without the maintainer's word |
 | **Way back** | Image 14, `eaf5e5e` |
 | **On `main`** | The code of image 12, `6cdeea5`. No image built from `main` itself has been installed |
-| **Next** | The switches of image 15, one at a time. Then image 16, with T170 to T189 |
+| **Next** | What image 16 waits for: [stage 1a of the plan](PLAN.md#stage-1a-image-15-what-image-16-waits-for) |
 
 **Never install images 8 and 9 (patch `0015`) nor image 10 (`0019` without `0020`).**
 
-Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 719 to 898 with `short_path` 3 (§34); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), 326 down at best, then once 342 down and 359 up on image 15 (§44); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
+Measured there: about 400 Mb/s between the two sockets (HWF §33, §40), 929 to 941 with `right_auto`, the processors at 6 % (§45, §46); a phone on 5 GHz 268 to 308 Mb/s down and 273 to 289 up next to the i29 (§28, §42), once 342 down and 359 up on image 15 (§44); 17 devices on 2.4 GHz, 7 on 5 GHz; processor at 68 to 71 °C, Wi-Fi chip at 57 to 62 °C.
 
 ## Release criteria
 
@@ -45,25 +45,25 @@ First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](g
 
 ## Functions
 
-| ID | Function | State | Limits |
-|---|---|---|---|
-| F1 | Start, 4 CPUs, timers, flash | **On the i29** | — |
-| F2 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
-| F3 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
-| F4 | Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
-| F5 | Hardware acceleration | Off by default; tried by hand and by itself, 82 minutes, **on the i29** | `flow_offloading_hw` takes routed traffic only, and the i29 is a bridge. The road is the [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): **by hand it gave 940 Mb/s on 2026-12-25** ([§45](reference/HW_FINDINGS_2026-12-20.md)); the automatic version ran 82 minutes the same day (§46) and is on for the night (S6) |
-| F6 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
-| F7 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
-| F8 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
-| F9 | Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Entities and commands not looked at in Home Assistant |
-| F12 | Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
+| Function | State | Limits |
+|---|---|---|
+| Start, 4 CPUs, timers, flash | **On the i29** | — |
+| Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
+| Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
+| Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
+| Cables without the processor | Off at the start; by hand and by itself, 82 minutes, **on the i29** (HWF §45, §46) | The [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): 940 Mb/s. Its first night is under way (S6). `flow_offloading_hw` does not help: it takes routed traffic only |
+| Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
+| LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
+| `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |
+| Home Assistant (MQTT), Wi-Fi health of each device, band steering | **On the i29** (§26, §41) | Entities and commands not looked at in Home Assistant |
+| Settings backup by the NAS | Simulated | No fetch from the i29 yet (U7) |
 
 ## Open defects
 
 | ID | What happens | What is known | Next |
 |---|---|---|---|
 | **D14** | **The cables and the Wi-Fi stop, Linux goes on.** Only a restart helps | Once, 2026-12-23 at 23:55, image 13, after 11 h 24 at `short_path` 3 (HWF §38, §39). The place is known, the cause is not: everything that enters the right switch of the chip by the DMA was stopped ([analysis](reference/NETWORK_STOP_2026-12-23.md)). Image 14 has the reading that decides, no pause frames, and a guard that restarts the i29. Nothing seen in 24 h at level 0 (§43), nor after eight cuts of `lan0` | S4 |
-| **D15** | The Wi-Fi firmware crashes (`APP_FATAL` 170/18/4). The devices come back within about 20 s | Once, 2026-12-24 at 14:32, image 14 after 6 h 44 (§42), not again in the 17 h 18 after (§43). Our driver invited the Wi-Fi 6 clients to mix several kinds of traffic in one frame, and the firmware stops at such a frame ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Corrected by `0036`, in image 15, simulated | W13 |
+| **D15** | The Wi-Fi firmware crashes (`APP_FATAL` 170/18/4). The devices come back within about 20 s | Once, 2026-12-24 at 14:32, image 14 after 6 h 44 (§42), not again in the 17 h 18 after (§43). Our driver invited the Wi-Fi 6 clients to mix several kinds of traffic in one frame, and the firmware stops at such a frame ([analysis](reference/WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)). Corrected by `0036`: on the i29 since image 15, which no longer announces it (§44). The trial that provokes it is left | W13 |
 | **D11** | 5 GHz sends beacons but receives nothing, after a crash during a reload | Once, 2026-12-22 (§29). Only a restart cures it. `0018` keeps a reload out of a running recovery, on the i29 since image 13; the case has not come back | W1 |
 | **D7** | The Wi-Fi passes no traffic, the devices stay associated | Once, 2026-12-21 (§26). Cause unknown | [Below](#if-d7-comes-back), W2 |
 | **D13** | Slow downloads: 31 to 62 Mb/s on 2.4 GHz next to the i29 (§30.5); 122 to 154 from the cable to 5 GHz (§37) | Two different cases. 2.4 GHz: RTS/CTS and Tenda's rate setting were tried on 2026-12-25 next to the i29 and change nothing (§45), cause unknown. 5 GHz: [the causes in order](reference/WIFI_LOCAL_DOWNLOAD_6.12.md). One suspect for both: 32 frames announced to the chip instead of 8192. The parameter that changes it is written, off, not tried on the i29 ([the plan](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss)) | W3, S13, W21 |

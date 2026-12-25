@@ -161,7 +161,7 @@ Si la répétition échoue, **n'allez pas plus loin** : voir [En cas de problèm
 ### Utiliser sa propre image
 
 Le firmware d'usine pur n'ouvre aucun accès en ligne de commande. Si vous voulez retrouver tout de suite un système
-déverrouillé, vous pouvez envoyer l'image produite par [`build_final.py`](../../build_final.py) depuis ce même fichier
+déverrouillé, vous pouvez envoyer l'image produite par [`tools/tenda_unlock.py`](../../tools/tenda_unlock.py) depuis ce même fichier
 d'usine, avec `--other-image` :
 
 ```sh

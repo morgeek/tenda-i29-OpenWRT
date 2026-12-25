@@ -63,7 +63,7 @@ Example at 600 MHz: 100 Mbit/s gives 768, thus `0xA0000300` in TBSTR1 and TBSTR2
 
 ## More than 32 clients
 
-**Written on 2026-12-24** (T170): 64 for each band, patches [`0046` to `0048`](../../research/kernel-6.12/wave600-gen6b/README.md) and [`datapath/0023`](../../research/kernel-6.12/datapath/README.md). Simulated only; trial [E77](../guides/I29_TRIALS.md#the-next-image). Image 14 takes 32.
+**Written on 2026-12-24** (T170): 64 for each band, patches [`0046` to `0048`](../../research/kernel-6.12/wave600-gen6b/README.md) and [`datapath/0023`](../../research/kernel-6.12/datapath/README.md). Simulated only; trial [E77](../guides/I29_TRIALS.md#with-image-15-or-16). Image 14 takes 32.
 
 **The limit is one constant in our driver** (`WAVE600_MAX_STATIONS`). The messages and the 8-bit fields allow 127 per band, as Tenda has; number 127 itself belongs to the firmware's log.
 64 fits in the same memory: the structure of the driver takes 61,280 bytes of the 65,536 it already had. 127 needs the tables moved and a search by hash.

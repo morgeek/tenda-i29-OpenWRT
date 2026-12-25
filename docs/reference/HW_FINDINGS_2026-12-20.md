@@ -1022,7 +1022,7 @@ Same phone, server, page and order of runs as §36, now 2 m from the i29, -37 dB
 
 **What this leaves:**
 
-1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight. *(Since T154 one program does it: E4 of [the trials](../guides/I29_TRIALS.md#image-14-nothing-is-cut).)*
+1. **The slow local download is still there** ([page](WIFI_LOCAL_DOWNLOAD_6.12.md)): 154 Mb/s from the cable against 326 from the Internet to the same phone, with CPU0 at 15 % and nothing missing in the queues (10 and 20 frames, the margin of the reading). The CPU is not the limit. Reading 2 of that page (`ss -tin` on the sender) was not done tonight. *(Since T154 one program does it: E4 of [the trials](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut).)*
 2. **What `refused` and the 821 `rx_dropped` cost** during a fast upload at level 3: to read in the code first.
 
 ## 38. The network stopped with `short_path` 3, Linux still running (image `5c81b79`, 2026-12-23, about 23:55 local)
@@ -1340,7 +1340,7 @@ frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_
 - **The signal that the driver gives looks frozen, and `usteer` decides on it.** The phone's was -79 and -73 in all of 37 readings over 12 minutes, while its `inactive time` moved between 0.1 and 19 s, so frames did arrive. Six readings of all 17 devices, 5 s apart, gave the same value for 15 of them, and 1 dB of difference for the two others. Most values were within 1 dB of those of 07:50, 25 minutes before. Devices that do not move also have a steady signal, but not to the decibel.
 - **Confirmed in the code of `dev` (2026-12-25, not on the i29): received data never refreshes it.** `wave600_dma.c` writes the signal of a client only when it sends a management frame or a frame of the key handshake. The path of ordinary data updates `last_rx` and the counters, not the signal: this is why `inactive time` moved and the signal did not. The periodic reading that refreshes it on the AX50 (`PHY_STATUS`) does not exist for the firmware of the i29: its buffer is never allocated. In image 14 and 15 `stats_period` changes nothing to it: it brings the transmit rate and the retries only. **So a client keeps the signal of its last management frame, possibly for hours, and no threshold can be judged before this is corrected.**
 - **The average could hardly go down** (read in the code, repeated on the simulated firmware). It was kept in whole dB and rounded towards zero: a signal up to 7 dB weaker did not change it, one a dB stronger raised it at once. The -79 and -73 of the phone fit: one more frame at -79 leaves -73. `usteer` reads the average only, so it compared its thresholds with a value up to 7 dB too high.
-- **Both are corrected in `0053` and `0054`** ([README](../../research/kernel-6.12/wave600-gen6b/README.md)), for the image after the 15th: W19 in the [plan](../PLAN.md#on-the-i29-with-image-16).
+- **Both are corrected in `0053` and `0054`** ([README](../../research/kernel-6.12/wave600-gen6b/README.md)), for the image after the 15th: W19 in the [plan](../PLAN.md#stage-2-image-16).
 
 ### Silent devices (E75, W16)
 
@@ -1416,7 +1416,7 @@ Read every 5 s on image 14:
 
 ### Next
 
-The clean hour, then the switches in the order of [`TRIAL_15_SWITCHES.md`](../guides/TRIAL_15_SWITCHES.md). **On 2026-12-25 at 09:39 the maintainer also agreed to `short_path` 3 until the evening, and to the direct way between the cables (`right_fdb`) for ten minutes.** `shortcut` 2 is not part of it.
+The clean hour, then the switches in the order of [`TRIAL_15_SWITCHES.md`](../history/TRIAL_15_SWITCHES.md). **On 2026-12-25 at 09:39 the maintainer also agreed to `short_path` 3 until the evening, and to the direct way between the cables (`right_fdb`) for ten minutes.** `shortcut` 2 is not part of it.
 
 ## 45. Image 15: the clean hour, then every switch, one at a time (`0a441b0`, 2026-12-25, 10:30 to 11:25 local)
 

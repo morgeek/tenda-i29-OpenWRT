@@ -71,6 +71,7 @@ Run what applies to the files you touched, on Linux or in a container, and give 
 | `/pro/` | `node --check luci-app-i29-pro/www/pro/app.js`, then the `e2e-demo` job (`tests/e2e_demo.mjs`, `tests/sw_cache.mjs`). Every text exists in EN, FR, DE and ES |
 | Boot guard, rescue, installation | The steps of `.github/workflows/antibrick.yml`, after `python3 tools/uboot_dump.py` |
 | Packet path, Wi-Fi driver | `research/kernel-6.12/datapath/test/run.sh`, `offload/test/run.sh`, `wave600-gen6b/mock/run.sh`, in the container of `wave600-gen6b/mock/Dockerfile` |
+| Documents | `python3 tests/test_docs.py`: links, one line for each piece of work, no order of work and no "image on the i29" outside their page |
 | A whole image: upgrade, way back, settings | `tests/vm/i29_vm.py`, `tests/vm/i29_upgrade_paths.py`, with the image of the CI |
 
 Line endings are LF everywhere. With GCC 12 or older on WSL2 and recent systems, the address sanitizer can hang at the start at 100 % CPU: use GCC 13 or newer, or `setarch "$(uname -m)" -R /tmp/t`, always under `timeout 120`.

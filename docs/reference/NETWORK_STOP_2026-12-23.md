@@ -133,12 +133,12 @@ between the two readings of `i29-net-watch`. On image 14 it is always 0 ([why](H
 With image 13. It only reads:
 
 1. **Done** on 2026-12-24 at 02:34, at level 0, while all worked (§39): what the channels look like when they work.
-   On image 13 the program had to be copied to `/tmp` after each start. Image 14 holds it, and [E7](../guides/I29_TRIALS.md#image-14-nothing-is-cut) says what to read if the network stops again.
+   On image 13 the program had to be copied to `/tmp` after each start. Image 14 holds it, and [E7](../guides/I29_TRIALS.md#on-any-image-nothing-is-cut) says what to read if the network stops again.
    On image 13, never run it while the Wi-Fi starts: it selects a DMA channel without the lock of the driver (corrected by `0017`).
 
 With image 14, at level 0:
 
-2. **Start and first hour done** on image 14: `used` 0 ([§40](HW_FINDINGS_2026-12-20.md)); the night is left. `i29-net-watch` after the start, after an hour, after a night. Note `used` of both switches with little traffic. If it climbs, cause 2 is proven, at level 0.
+2. **Done** on image 14: `used` 0 after the start and after an hour (§40), then in 265 readings of 267 over 24 h, the two others back to 0 at the next ([§43](HW_FINDINGS_2026-12-20.md)). It does not climb: cause 2 is not seen at level 0.
 3. **Done, `used` came back each time (§40).** During a download, `ethtool -r lan0` three times (serial console): it cuts the link for some seconds, as the PoE switch does. `used` must come back each time. Do not pull the cable: it also feeds the i29.
 4. **Done, nothing piles up behind port 15 (§40).** `ip link set lan0 down` during a download, `i29-net-watch`, then `ip link set lan0 up`. It says whether port 15 needs to be closed too.
 5. **Done, no loss of speed: 400 to 407 Mb/s (§40).** `iperf3` from `lan1` to `lan0` before and after: does the end of pause frames cost speed?

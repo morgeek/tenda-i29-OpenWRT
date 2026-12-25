@@ -19,7 +19,7 @@ In both modes:
     and etc/shadow ($1$ MD5-crypt root hash).
 
 Usage:
-  sudo -E python3 -I build_final.py [--b256|--pad-512k] [--password <PW>] IN.bin OUT.bin
+  sudo -E python3 -I tools/tenda_unlock.py [--b256|--pad-512k] [--password <PW>] IN.bin OUT.bin
   # Set TELNET_PW / --password (>= 12 chars); if omitted, a random 16-char password is generated once.
 """
 import argparse, os, secrets, shutil, string, struct, subprocess, sys, zlib

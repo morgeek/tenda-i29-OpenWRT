@@ -5,7 +5,7 @@
 **Do not leave level 3 on** (2026-12-24): after 11 h 24 with it the network stopped, and only a restart helped. It is the first suspect, not proven ([analysis](NETWORK_STOP_2026-12-23.md), D14).
 The i29 runs at level 0. A short test stays possible, with somebody near it.
 
-**Next to try** (2026-12-24, simulated only): [`shortcut`](#between-two-cables-past-the-network-stack), which lets a frame between two cables skip the network stack. Off at the start.
+**Tried since** (2026-12-25, §45, §46): the cables without the processor, 929 to 941 Mb/s ([T71](HW_BRIDGE_OFFLOAD_6.12.md)), and [`shortcut`](#between-two-cables-past-the-network-stack) 1, 583 to 654. Both are off at the start.
 
 The sections from "Budget per frame" to "Several CPUs receive" were written on 2026-12-22, without the router and before any measure; notes say what the i29 has answered since. Each statement says where it comes from: *read* (source code),
 *simulated* (QEMU on a PC), *measured* (the i29, or another board when named), *deduced* (to be checked).
@@ -22,8 +22,7 @@ in the upload test and 77 to 91 % in the download test (measured). There are thr
 
 The patches are in [`research/kernel-6.12/datapath/`](../../research/kernel-6.12/datapath/README.md). Those that change the way of a frame are off by default, except `0018` and `0019`, always on. The first one measures, because nothing told what `cpu0` spends its time on.
 
-**If you have the router:** `short_path` and `rx_spread` have been tried (§34). Left: [turning GRO off](#gro-off-without-a-new-image), which cuts the cables for a few seconds, and the small switches, which
-[one script](#test-on-the-i29) tries in a single pass. First come the [readings after the stop](NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order).
+**If you have the router:** what is left to try, in what order, is in [the plan](../PLAN.md#what-is-left).
 
 ## Budget per frame
 
@@ -369,7 +368,7 @@ T162. On image 14, `losses` says `gswipr_p15 out=0` and `ethtool -S lan0` shows 
   ([readings of 2026-12-16](../../tests/fixtures/stock-2026-12-16/README.md)).
 - **Where they are counted:** in the table of the redirected frames, and the vendor counts this port with that table alone. It does not trust one reading of it: it reads each counter 20 times.
 - **From patch `0021` on**, `out` of `gswipr_p15` and `gswip_tx_redirect` of `ethtool -S lan0` come from that table, by the median of 15 readings. `gswip_tx_redirect_drop` is what the port dropped; `tx_drop` may count the same frames.
-- **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](../guides/I29_TRIALS.md#the-next-image) says it in a minute.
+- **Not seen yet on the i29:** that this count follows what `lan0` sends. Trial E51 of [the list](../guides/I29_TRIALS.md#with-image-15-or-16) says it in a minute.
 - `frame_losses.sh` no longer calls these frames lost on image 13 or 14: it says that the image does not count them.
 - **When the network stops:** `out` in two readings of `losses`, 10 s apart, tells whether `lan0` still sends. In `switches`, `in` and `out` of a port never counted anything: they are what the port holds at that moment. Their names are now `holds_in` and `holds_out`.
 
@@ -609,7 +608,7 @@ Only then try mode 2 (`net_bench.sh -c "base trust"`) and compare `rx_stack`.
 **7. `lan0` detour.** Only with T71, and on a test image with `lantiq,gswr-wan-eqm-route = <8 1 5 0 2>` in the datapath node. The CPU's own frames to `lan0` use
 the same queue, so test the plain bridge first. The file `wan_detour` shows the counters; `redir_rx_drop` and `redir_tx_drop` must stay at 0.
 
-**8. The shortcut between two cables**, on an image that holds patch `0022` (E68 of [the trials](../guides/I29_TRIALS.md#the-next-image)). `iperf3` runs between the two PCs. All other switches off.
+**8. The shortcut between two cables**, on an image that holds patch `0022` (E68 of [the trials](../guides/I29_TRIALS.md#with-image-15-or-16)). `iperf3` runs between the two PCs. All other switches off.
 
 <!-- run.sh: start -->
 ```sh
@@ -632,7 +631,7 @@ cat $d/shortcut
 
 Then the gain, with one connection and with eight: `sh /tmp/net_bench.sh -c "base cut"`. `us0` must fall by half. Mode 2 is `cutall`: a short test only, like `resend`, with somebody beside the i29 (D14).
 
-**9. The copy that does not read what it overwrites**, on an image that holds patch `0024` (E78 of [the trials](../guides/I29_TRIALS.md#the-next-image)). `iperf3` runs between the two PCs. All other switches off.
+**9. The copy that does not read what it overwrites**, on an image that holds patch `0024` (E78 of [the trials](../guides/I29_TRIALS.md#with-image-15-or-16)). `iperf3` runs between the two PCs. All other switches off.
 
 <!-- run.sh: start -->
 ```sh
@@ -652,13 +651,8 @@ Less than 3 % apart says nothing. If `prepareall` is not better than `prepare`, 
 
 ## In what order
 
-1. The loss reading towards the Wi-Fi: done, nothing lost (§36, §37). Left: the single pass (step 1 of the test).
-2. GRO off. If it helps, it can become the default without any patch.
-3. `short_path` (step 2): done, level 3 doubles the speed of the cables (§34). **It waits until the stop of the network is explained** (D14).
-4. `rx_spread` (step 3): done, brings nothing. `shortcut` 1 (step 8) can be tried now; 2 waits as level 3 does.
-5. The T71 bench test, `lan0` to `lan1`, with addresses written by hand. The `lan1` destination needs no detour; `lan0` as a destination probably does.
-6. If it succeeds, [`right_auto`](HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto): the driver writes the addresses itself. It steps aside while there is a guest network or a rule, so step 3 stays useful.
-7. The switches that show a gain become the default, one commit each, after a night without error. None of them before D14 is explained.
+In [the plan](../PLAN.md#what-is-left), nowhere else. What the i29 has answered: nothing is lost towards the Wi-Fi (§36, §37); `short_path` 3 doubles the speed of the cables and waits for D14 (§34); `rx_spread` brings nothing (§34); `shortcut` 1 gives 583 to 654 Mb/s (§45);
+[`right_auto`](HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto) gives 929 to 941 without the processor (§45, §46) and steps aside while there is a guest network, so `shortcut` stays useful.
 
 ## Later, only if the measurement justifies it
 

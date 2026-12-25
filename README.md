@@ -9,40 +9,32 @@ This project replaces the whole system of the **Tenda i29, hardware revision V1.
 > [!WARNING]
 > **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STATUS.md#release-criteria) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
 
-## State on 2026-12-25
+## State
 
-### What works on the i29
+It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. In figures, with the image, the date and the proof of each: [`docs/STATUS.md`](docs/STATUS.md).
 
-| | Seen on the router |
+| Works on the i29 | |
 |---|---|
-| Wi-Fi 6 on both bands, WPA2 and WPA3 | 14 to 17 devices on 2.4 GHz and 2 to 7 on 5 GHz. A phone on 5 GHz: 268 Mb/s down, 289 up |
-| Both sockets at 1 Gb/s | About 400 Mb/s between them: every frame goes through the processor |
+| Wi-Fi 6 on both bands, WPA2 and WPA3 | A phone on 5 GHz: about 270 to 340 Mb/s down |
+| Both sockets at 1 Gb/s | About 400 Mb/s between them; 940 without the processor, a function on trial, off at the start |
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
-| `/pro/`, Home Assistant link (MQTT), settings backup | Read and tried on the router; what was not tried is in the [audit of the page](docs/reference/PRO_UI_AUDIT_6.12.md) |
-| Upgrade with `sysupgrade`, settings kept | Six times from 2026-12-22 to 24 |
+| `/pro/`, Home Assistant (MQTT), settings backup, upgrades that keep the settings | What was not tried on the i29 yet is [listed](docs/guides/I29_TRIALS.md#what-has-never-run-there), and marked in the page |
 
-### Known defects
-
-| Defect | Detail |
+| Known defect | |
 |---|---|
-| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, on 2026-12-23, after 11 h 24 with the faster path for the cables. That path is off since. Cause not proven ([D14](docs/STATUS.md#open-defects), [analysis](docs/reference/NETWORK_STOP_2026-12-23.md)) |
-| LAN0 loses its link for 10 to 14 seconds, several times a day, on the maintainer's i29 | Not the i29: the switch it is cabled to ([D12](docs/STATUS.md#open-defects)) |
-| **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | A patch is on the router since 2026-12-23; the case has not come back to test it (D11) |
-| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once with the installed image, on 2026-12-24. The cause was found the same day and is corrected in the code; the correction is not on the router yet ([D15](docs/STATUS.md#open-defects)) |
-| **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
-| Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
-| Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them since image 14; `uci` does not |
-| Faster path for the cables (`short_path` 3) | Off, and it stays off. Measured on the router: 720 to 900 Mb/s in place of 400, but the network stopped with it (D14) |
+| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, after 11 h 24 with a faster path that is off since. Cause not proven ([D14](docs/STATUS.md#open-defects)) |
+| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once. Corrected since; the long trial is left ([D15](docs/STATUS.md#open-defects)) |
+| **The Wi-Fi can stop passing traffic, or 5 GHz can become deaf,** until a restart | Each seen once ([D7, D11](docs/STATUS.md#open-defects)) |
+| Slow downloads from the local network to the Wi-Fi, on both bands | Under study ([D13](docs/STATUS.md#open-defects)) |
+| Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi. `/pro/` refuses them, `uci` does not |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. Since 2026-12-24, 07:49, the i29 runs trial image 14 (`eaf5e5e`, on `dev`). Image 13 (`5c81b79`) before it lost its network after 13 h 25: [the stop](docs/reference/NETWORK_STOP_2026-12-23.md) of 2026-12-23, whose cause is still open. `main` has the code of image 12, `6cdeea5`.
-
-What is left to do, in what order: [`docs/PLAN.md`](docs/PLAN.md). What was never tried on the router has its commands ready: [`docs/guides/I29_TRIALS.md`](docs/guides/I29_TRIALS.md).
+**Before a release:** seven objectives, each with its measure, in [the plan](docs/PLAN.md#the-goal).
 
 ## Install
 
 There is no download yet. An installation needs a serial console, a full backup and about two hours; it can leave the router unusable if a step is skipped.
 
-1. **From Tenda's system:** follow [`docs/guides/FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md), conditions included. It starts with an unlocked image of your own official firmware, made by [`build_final.py`](build_final.py), or the prebuilt one below.
+1. **From Tenda's system:** follow [`docs/guides/FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md), conditions included. It starts with an unlocked image of your own official firmware, made by [`tools/tenda_unlock.py`](tools/tenda_unlock.py), or the prebuilt one below.
 2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
 
 > [!IMPORTANT]
@@ -51,8 +43,8 @@ There is no download yet. An installation needs a serial console, a full backup 
 > **The first start has no password.** Set one at once.
 
 > [!WARNING]
-> ⚠️ **Prebuilt unlock image (`v1.0.0` release): modified firmware, flash at your own risk.**
-> The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) ships `US_i29V1.0in_V1.0.0.8_telnet_access.bin`: Tenda's official `V1.0.0.8` firmware repacked by `build_final.py --b256` to open **root Telnet on the LAN only**. It is **not** the original Tenda firmware; it is the exact image flashed on the maintainer's own i29 V1.0 to get the first Telnet access, through which SSH was then installed.
+> **Prebuilt unlock image (`v1.0.0` release): modified firmware, flash at your own risk.**
+> The [`v1.0.0` release](https://github.com/morgeek/tenda-i29-OpenWRT/releases/tag/v1.0.0) ships `US_i29V1.0in_V1.0.0.8_telnet_access.bin`: Tenda's official `V1.0.0.8` firmware repacked by `tools/tenda_unlock.py --b256` to open **root Telnet on the LAN only**. It is **not** the original Tenda firmware; it is the exact image flashed on the maintainer's own i29 V1.0 to get the first Telnet access, through which SSH was then installed.
 > - Hardware **`V1.0` only**, flash over wired Ethernet from the stock web UI. Unofficial, no warranty, a bad flash can brick the router.
 > - Root login over LAN Telnet: `root` / **`Tenda`**. Change it at once with `passwd root`, then install SSH and close Telnet.
 > - SHA-256: `f019da8c76491607b5bc888a992ec262af0699d8854900da09110055f941b881`
@@ -66,7 +58,7 @@ There is no download yet. An installation needs a serial console, a full backup 
   On the i29, U-Boot answered and took a whole file in 5.2 s of the 15 allowed, without the last piece, so nothing was written. **The write itself was only tried in an emulator:** do not rely on it alone.
   The tool: [`tools/tenda_restore.py`](tools/tenda_restore.py). [Step by step, in French](docs/guides/RECUPERATION_LAN1.md) · [the protocol](docs/guides/UBOOT_RECOVERY_G2.md)
 
-## 📸 Screenshots (`/pro/` Console)
+## Screenshots of `/pro/`
 
 The pages of the Linux 6.12 system on 2026-12-25, with made-up data (no personal SSIDs, MACs, keys, or hostnames). "not tried on the i29 yet" marks what has only run in a simulator.
 

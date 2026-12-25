@@ -2,7 +2,7 @@
 
 What is past, kept with its dates and its reasons. **Nothing here is a task or a state:** those are in [`PLAN.md`](../PLAN.md) and [`STATUS.md`](../STATUS.md). Index of the pages in use: [`../README.md`](../README.md).
 
-A page named in the code or in a patch and not found under `guides/` or `reference/` is here, under the same name.
+A page named in the code or in a patch and not found under `guides/` or `reference/` is here, under the same name. These pages call `build_final.py` what is now [`tools/tenda_unlock.py`](../../tools/tenda_unlock.py), the program that opens Tenda's firmware.
 
 ## Steering, plans, audits
 
@@ -22,6 +22,9 @@ A page named in the code or in a patch and not found under `guides/` or `referen
 | Page | What it was |
 |---|---|
 | [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md), [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | Image 13 read before its trial, and the way back from it; image 5, dropped |
+| [`TRIAL_15_SWITCHES.md`](TRIAL_15_SWITCHES.md) | The switches of image 15, tried on 2026-12-25: order, rules, results |
+| [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | What the Wi-Fi had to do before a release, line by line, until 2026-12-25: now the seven objectives of the plan |
+| [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | The state after the first installation, written for the maintainers of the port |
 | [`LAN0_LINK_DROPS.md`](LAN0_LINK_DROPS.md) | D12, the drops of `lan0`: the switch it is cabled to |
 | [`WIFI_VAP_RULES_REVIEW_0019.md`](WIFI_VAP_RULES_REVIEW_0019.md) | The reviews of patches `0019` and `0020` |
 | [`WIFI_PLAN_B.md`](WIFI_PLAN_B.md), [`WIFI_DRIVERS_VM_2026-12-18.md`](WIFI_DRIVERS_VM_2026-12-18.md) | MaxLinear's driver on the real chip; both drivers on a simulated one |
@@ -39,6 +42,7 @@ A page named in the code or in a patch and not found under `guides/` or `referen
 | Page | What it was |
 |---|---|
 | [`PRO_STACK_4.9_README.md`](PRO_STACK_4.9_README.md), [`PRO_STACK_AND_DEPLOYMENT.md`](PRO_STACK_AND_DEPLOYMENT.md) | The former README and the installation of the 4.9 stack, for a unit still on Tenda's system |
+| [`CHANGELOG_4.9.md`](CHANGELOG_4.9.md) | The changes of the 4.9 stack, until v4.3.0 |
 | [`DELIVERED.md`](DELIVERED.md), [`FACTORY_VS_PRO_COMPARISON.md`](FACTORY_VS_PRO_COMPARISON.md), [`PACKAGE_MODERNIZATION_M6.md`](PACKAGE_MODERNIZATION_M6.md) | What the 4.9 stack did, compared with Tenda's; its packages |
 | [`FIRMWARE_DISTRIBUTION_SPEC.md`](FIRMWARE_DISTRIBUTION_SPEC.md), [`FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md`](FIRMWARE_FORMAT_AND_REVERSE_ENGINEERING.md) | Why a complete image cannot be published; the format of Tenda's images |
 | [`HARDWARE_AND_ARCHITECTURE.md`](HARDWARE_AND_ARCHITECTURE.md), [`UART_AND_PORTS_2026-12-16.md`](UART_AND_PORTS_2026-12-16.md), [`ANTIBRICK_READONLY_2026-12-16.md`](ANTIBRICK_READONLY_2026-12-16.md) | The board under 4.9: partitions, sockets, button, watchdog |
