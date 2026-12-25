@@ -6,7 +6,8 @@ import hashlib, io, lzma, os, shutil, struct, subprocess, sys, tarfile, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "tools", "make_release.py")
 CHIP = "port/target/linux/lantiq/xrx500/base-files/lib/firmware/lantiq/phy11g_ip_BE.bin"
-CODE = bytes(range(256)) * 8                                    # stands for the microcode of a vendor
+CODE = bytes(range(256)) * 8                                    # stands for the microcode of the sockets, the only one that is published
+OTHER = bytes(range(255, -1, -1)) * 8                           # and for a file of a vendor
 fails = 0
 
 if sys.platform == "win32" or not all(shutil.which(t) for t in ("mksquashfs", "unsquashfs", "zstd", "git")):
@@ -82,9 +83,9 @@ Package: i29-pro
 """
 
 
-def build(top, packages=PACKAGES, info=INFO, root=None, ram=packed(), rescue=cpio(), without=()):
+def build(top, packages=PACKAGES, info=INFO, root=None, ram=packed(CODE), rescue=cpio(CODE), without=()):
     """a build and its artifact"""
-    port, files = os.path.join(top, "b", "port"), {"lib/firmware/regulatory.db": b"free", "etc/ours": b"1"}
+    port, files = os.path.join(top, "b", "port"), {"lib/firmware/regulatory.db": b"free", "lib/firmware/lantiq/phy11g_ip_BE.bin": CODE, "etc/ours": b"1"}
     files["lib/apk/db/installed"] = "\n\n".join("P:%s\nV:%s\n%sF:usr\nR:%s" % (n, v, "L:%s\n" % c if c else "", n) for n, (v, c) in packages.items()).encode()
     for n, d in dict(files, **(root or {})).items():
         put(os.path.join(top, "root", n), d)
@@ -97,6 +98,7 @@ def build(top, packages=PACKAGES, info=INFO, root=None, ram=packed(), rescue=cpi
                  "package/base-files/Makefile": "a", "package/i29-pro/Makefile": "a", "target/other.fw": b"\1"}.items():
         put(os.path.join(port, n), d)
     put(os.path.join(top, "b", CHIP), CODE)
+    put(os.path.join(top, "b", os.path.dirname(os.path.dirname(CHIP)), "wifi_gen6.bin"), OTHER)
     commit(port)
     for n, d in {".config": "CONFIG=y", "private-key.pem": "secret", "tmp/.packageinfo": info, "files/etc/ours": "1", "feeds/luci/a/a.lua": "a", "feeds/luci/.git/config": "g", "package/patched.patch": "p"}.items():
         put(os.path.join(port, n), d)
@@ -118,8 +120,8 @@ def build(top, packages=PACKAGES, info=INFO, root=None, ram=packed(), rescue=cpi
     return top
 
 
-def run(top, *more, out="out"):
-    r = subprocess.run([sys.executable, TOOL, os.path.join(top, "art"), os.path.join(top, "b"), os.path.join(top, out), *more], capture_output=True, text=True, check=False)
+def run(top, *more, out="out", known=CODE):
+    r = subprocess.run([sys.executable, TOOL, os.path.join(top, "art"), os.path.join(top, "b"), os.path.join(top, out), "--microcode", hashlib.sha256(known).hexdigest(), *more], capture_output=True, text=True, check=False)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -131,8 +133,8 @@ def check(what, ok, seen=""):
         print(seen)
 
 
-def refused(what, top, *texts):
-    rc, seen = run(top)
+def refused(what, top, *texts, **how):
+    rc, seen = run(top, **how)
     check(what, rc == 1 and "STOPPED" in seen and all(t in seen for t in texts) and not os.path.exists(os.path.join(top, "out")), seen)
 
 
@@ -164,8 +166,9 @@ with tempfile.TemporaryDirectory() as t:
         with tarfile.open(p("good/out/%s-source.tar.gz" % name)) as tar:
             inside = {m.name.split("/", 1)[1]: m for m in tar}
         check("the source is whole", {"i29/ours.c", "port/.config", "port/COPYING", "port/package/patched.patch", "port/files/etc/ours", "port/feeds/luci/a/a.lua", "port/package/feeds/luci/a", "port/dl/linux-6.12.1.tar.xz"} <= set(inside), sorted(inside))
-        check("no key, no history, no firmware in the source", not [n for n in inside if ".pem" in n or "/.git/" in n or n.endswith((".fw", ".bin"))], sorted(inside))
-        check("what is left out is named", "- `%s`" % CHIP in page("SOURCE.md") and "- `port/target/other.fw`" in page("SOURCE.md") and "DRAFT" not in page("SOURCE.md"), page("SOURCE.md"))
+        check("no key, no history, no firmware in the source but the microcode of the sockets", [n for n in inside if ".pem" in n or "/.git/" in n or n.endswith((".fw", ".bin"))] == [CHIP], sorted(inside))
+        check("the licences say that it is not free", "One file is not free software" in page("LICENSES.md") and hashlib.sha256(CODE).hexdigest() in page("LICENSES.md"), page("LICENSES.md"))
+        check("what is left out is named", "- `%s`" % CHIP not in page("SOURCE.md") and "wifi_gen6.bin`" in page("SOURCE.md") and "- `port/target/other.fw`" in page("SOURCE.md") and "DRAFT" not in page("SOURCE.md"), page("SOURCE.md"))
         r = subprocess.run(["sha256sum", "-c", "--quiet", "SHA256SUMS"], cwd=p("good/out"), capture_output=True, text=True, check=False)
         check("the checksums are right", r.returncode == 0, r.stdout + r.stderr)
         check("only what others need is published", sorted(f for _, _, fs in os.walk(p("good/out/" + name)) for f in fs if f.endswith((".bin", ".img")))
@@ -184,10 +187,13 @@ with tempfile.TemporaryDirectory() as t:
     bad = build(p("other"))
     put(p("other/b/port/bin/targets/lantiq/xrx500/openwrt-tenda_i29-guard-squashfs-sysupgrade.bin"), b"another build")
     refused("images of another build", bad, "this is not its source")
-    refused("a vendor's file in the main image", build(p("v1"), root={"lib/firmware/lantiq/phy.bin": CODE}), "vendor's file: lib/firmware/lantiq/phy.bin, in the main image")
-    refused("in the image for RAM, packed twice", build(p("v2"), ram=packed(CODE)), "vendor's file: lib/firmware/lantiq/phy11g_ip_BE.bin, in openwrt-tenda_i29-initramfs-kernel.bin")
-    v3 = build(p("v3"), rescue=cpio(CODE))
-    refused("in the rescue system", v3, "phy11g_ip_BE.bin, in rescue.img", "phy11g_ip_BE.bin, in rescue-ram.bin")
+    refused("a vendor's file in the main image", build(p("v1"), root={"lib/firmware/lantiq/phy.bin": OTHER}), "vendor's file: lib/firmware/lantiq/phy.bin, in the main image")
+    refused("in the image for RAM, packed twice", build(p("v2"), ram=packed(CODE + OTHER)), "vendor's file: lib/firmware/wifi_gen6.bin, in openwrt-tenda_i29-initramfs-kernel.bin")
+    refused("another microcode under the same name", build(p("v5")), "vendor's file: lib/firmware/lantiq/phy11g_ip_BE.bin, in the main image", "phy11g_ip_BE.bin, in rescue.img", known=OTHER)
+    refused("an image for RAM without the microcode: no network", build(p("v6"), ram=packed()), "initramfs-kernel.bin: the microcode of the sockets is not in it")
+    refused("a rescue system without it", build(p("v7"), rescue=cpio()), "rescue.img: the microcode of the sockets is not in it")
+    v3 = build(p("v3"), rescue=cpio(CODE + OTHER))
+    refused("in the rescue system", v3, "wifi_gen6.bin, in rescue.img", "wifi_gen6.bin, in rescue-ram.bin")
     rc, seen = run(v3, "--draft")
     pages = [os.path.join(w, f) for w, _, fs in os.walk(p("v3/out")) for f in fs if f in ("SOURCE.md", "LICENSES.md")]
     check("--draft goes on, and both pages say that it must not be published", rc == 0 and "DRAFT" in seen and "READY" not in seen and len(pages) == 2

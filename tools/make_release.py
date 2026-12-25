@@ -14,6 +14,8 @@ OUTPUT    a new folder, outside any git repository:
 
 It stops at a file of Tenda, Intel or MaxLinear in an image, a package without licence or without source, and a source that is not
 the one of the images. --draft goes on after the first of the three, and writes in the folder that it must not be published.
+One file of Intel is published, by the maintainer's decision of 2026-12-25 (A13): the microcode of the two sockets, known by its
+checksum. It must be in each image, or the network does not start; LICENSES.md says what it is.
 Linux, with git, squashfs-tools and zstd.
 """
 import argparse, gzip, io, lzma, os, re, shutil, subprocess, sys, tarfile, tempfile
@@ -27,6 +29,7 @@ GITHUB = "https://github.com/morgeek/tenda-i29-OpenWRT"
 TARGET = "bin/targets/lantiq/xrx500"
 FIRMWARE = "target/linux/lantiq/xrx500/base-files/lib/firmware"
 MICROCODE = "lantiq/phy11g_ip_BE.bin"
+MICROCODE_SHA = "d8269703afd369c28a6aeeb65d2751334e38e2228816eda0bdb11c2475b0df33"
 CPIO = b"070701"                                                # each file of a file system that starts from RAM
 OURS = {"regulatory.db"}                                        # lib/firmware: what comes from a free project, with its package
 BLOB = re.compile(r"\.(bin|fw|img|hex)$")                       # firmware of other devices in the port: not a source of these images
@@ -144,15 +147,17 @@ def layers(path):
     return r
 
 
-def vendor(images, build, tree, sums):
-    """the files of Tenda, Intel or MaxLinear in the images"""
-    found = []
+def vendor(images, build, tree, sums, given):
+    """the files of Tenda, Intel or MaxLinear in the images, and the images that hold the one that is published"""
+    found, having = [], set()
     top = os.path.join(tree, "lib", "firmware")
     for where, _, names in os.walk(tree):
         for n in names:
             p = os.path.join(where, n)
             rel = os.path.relpath(p, tree).replace(os.sep, "/")
-            if os.path.isfile(p) and not os.path.islink(p) and (prepare.digest(p) in sums or (where.startswith(top) and os.path.relpath(p, top).replace(os.sep, "/") not in OURS)):
+            if rel == "lib/firmware/" + MICROCODE and prepare.digest(p) == given:
+                having.add("main")
+            elif os.path.isfile(p) and not os.path.islink(p) and (prepare.digest(p) in sums or (where.startswith(top) and os.path.relpath(p, top).replace(os.sep, "/") not in OURS)):
                 found.append("%s, in the main image" % rel)
     # An image that starts from RAM holds its files unpacked behind the kernel: look for what the port has
     here = os.path.join(build, "port", FIRMWARE)
@@ -162,13 +167,18 @@ def vendor(images, build, tree, sums):
             die("%s: its files cannot be read, so a vendor's file in it would not be seen" % images[what])
         for where, _, names in os.walk(here):
             for n in sorted(names):
-                d = read(os.path.join(where, n))
-                if d and any(d in x for x in inside):
-                    found.append("lib/firmware/%s, in %s" % (os.path.relpath(os.path.join(where, n), here).replace(os.sep, "/"), os.path.basename(images[what])))
-    return found
+                p = os.path.join(where, n)
+                d, rel = read(p), os.path.relpath(p, here).replace(os.sep, "/")
+                if not d or not any(d in x for x in inside):
+                    continue
+                if rel == MICROCODE and prepare.digest(p) == given:
+                    having.add(what)
+                else:
+                    found.append("lib/firmware/%s, in %s" % (rel, os.path.basename(images[what])))
+    return found, having
 
 
-def source(out, name, build, commit):
+def source(out, name, build, commit, given):
     """the archive of the source. Same order, owner and date each time: made twice, it is the same file"""
     port, i29 = os.path.join(build, "port"), os.path.join(build, "i29")
     date = int(text(os.path.join(port, "version.date")).split()[0])
@@ -194,7 +204,8 @@ def source(out, name, build, commit):
             p = os.path.join(port, f)
             if not os.path.lexists(p):
                 continue                                        # taken out by our patches
-            if BLOB.search(f) and not f.startswith("dl/") or f.startswith(FIRMWARE + "/"):
+            ours = f == FIRMWARE + "/" + MICROCODE and prepare.digest(p) == given
+            if not ours and (BLOB.search(f) and not f.startswith("dl/") or f.startswith(FIRMWARE + "/")):
                 left.append(f)
                 continue
             m = tar.gettarinfo(p, "%s/port/%s" % (name, f))
@@ -272,6 +283,7 @@ def main():
     for n in ("artifact", "build", "output"):
         a.add_argument(n)
     a.add_argument("--draft", action="store_true", help="go on with a vendor's file in an image: to try the folder, not to publish it")
+    a.add_argument("--microcode", default=MICROCODE_SHA, help=argparse.SUPPRESS)        # tests
     o = a.parse_args()
     out, build = os.path.abspath(o.output), os.path.abspath(o.build)
     if prepare.in_git(out):
@@ -300,11 +312,14 @@ def main():
         tree = os.path.join(t, "root")
         if subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode not in (0, 2):
             die("no root filesystem can be read in %s" % images["main"])
-        found = vendor(images, build, tree, sums)
+        found, having = vendor(images, build, tree, sums, o.microcode)
         for f in found:
             print("vendor's file: " + f)
         if found and not o.draft:
             die("an image with a vendor's file is not published (AGENTS.md, rule 1)")
+        for what in ("main", "ram", "rescue", "trial"):
+            if what not in having and not found:
+                die("%s: the microcode of the sockets is not in it, or is not the known one: its network would not start" % images[what])
         rows, texts, wrong = licences(build, installed(text(os.path.join(tree, "lib", "apk", "db", "installed"))), tree)
     if wrong:
         die("the list of the licences is not complete:\n  " + "\n  ".join(wrong))
@@ -317,13 +332,13 @@ def main():
             shutil.copyfile(path, os.path.join(folder, os.path.basename(path)))
             with open(os.path.join(folder, "SHA256SUMS"), "a", encoding="utf-8") as fh:
                 fh.write("%s  %s\n" % (prepare.digest(path), os.path.basename(path)))
-        left = source(os.path.join(out, name + "-source.tar.gz"), name + "-source", build, commit)
+        left = source(os.path.join(out, name + "-source.tar.gz"), name + "-source", build, commit, o.microcode)
         warning = "**DRAFT. Never publish this folder:** an image holds a file of a vendor (%s).\n\n" % "; ".join(found) if found else ""
         port = git(os.path.join(build, "port"), "log", "-1", "--format=%H").decode().strip()
         with open(os.path.join(top, "SOURCE.md"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(SOURCE.format(warning=warning, name=name, short=commit[:7], commit=commit, port=port, github=GITHUB, firmware=FIRMWARE, microcode=MICROCODE, left="\n".join("- `port/%s`" % f for f in left)))
         with open(os.path.join(top, "LICENSES.md"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(LICENSES.format(warning=warning, name=name))
+            fh.write(LICENSES.format(warning=warning, name=name, microcode=MICROCODE, sha=o.microcode))
             for (project, src), r in sorted(rows.items(), key=lambda x: (x[0][0].lower(), x[0][1])):
                 where = "`%s`" % src if src.startswith(("i29/", "port/")) else "`port/dl/%s`" % src
                 fh.write("| %s | %s | %s | %s | %s |\n" % (project, ", ".join(sorted(r["V"])) or "-", ", ".join(sorted(r["L"])), ", ".join(p for p in r["P"] if p), where))
@@ -353,6 +368,9 @@ in the same place as this folder: the last column says where in it ([`SOURCE.md`
 
 The rescue system (`rescue/`) holds Linux, busybox, dropbear and musl of this list. The boot guard and the installer (`install/`) are our own code alone.
 
+**One file is not free software, and no licence below covers it:** `lib/firmware/{microcode}`, the microcode of the two network sockets, in the images and in the rescue system
+(SHA-256 `{sha}`). It is Intel's (formerly Lantiq), unchanged, without source: the file that Tenda ships in every i29. Without it no socket works.
+
 | Program | Version | Licence | Packages in the image | Source |
 |---|---|---|---|---|
 """
@@ -377,12 +395,10 @@ python3 tools/build_like_ci.py ~/i29-build --commit {commit}
 python3 tools/compare_builds.py ~/i29-build/port/bin/targets/lantiq/xrx500/openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin ../{name}/openwrt-lantiq-xrx500-tenda_i29-guard-squashfs-sysupgrade.bin
 ```
 
-Without the network, from the archive and one file that it cannot hold ([below](#what-is-not-in-the-archive)):
+Without the network, from the archive alone:
 
 ```sh
 tar xf {name}-source.tar.gz && cd {name}-source
-mkdir -p port/{firmware}/lantiq
-cp ~/ltq_fw_PHY11G_IP_xRx5xx_A21.bin port/{firmware}/{microcode}
 make -C port -j$(nproc)                                 # the images are then in port/bin/targets/lantiq/xrx500
 K=i29/research/kernel-6.12/antibrick
 sh $K/rescue/build.sh port port/dl rescue               # rescue/rescue.img and rescue/rescue-ram.bin
@@ -391,13 +407,17 @@ sh $K/build.sh install && sh $K/install/build.sh install    # install/guard.img 
 
 The packages that a computer needs for it: step "Install OpenWrt build dependencies" of `i29/.github/workflows/research-kernel-xrx500.yml`, and `gcc-mips-linux-gnu` for the last command.
 
+## What has no source
+
+`port/{firmware}/{microcode}`, the microcode of the two sockets: Intel gives none ([`LICENSES.md`](LICENSES.md)).
+
 ## What is not in the archive
 
-Firmware of chips, which is not ours to give and has no source:
+Firmware of the chips of other devices, which is in none of these images:
 
 {left}
 
-Only one of them is of the i29, the microcode of its two sockets, `{firmware}/{microcode}`. Every i29 has it in Tenda's own firmware file, as `lib/firmware/ltq_fw_PHY11G_IP_xRx5xx_A21.bin`.
+The Wi-Fi firmware of the i29 is Tenda's: it is not here nor in the images. Each owner takes it from Tenda's own firmware file, with `i29/tools/i29_prepare_install.py`.
 """
 
 if __name__ == "__main__":

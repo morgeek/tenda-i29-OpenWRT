@@ -203,8 +203,8 @@ python3 tools/make_release.py ARTIFACT /build/one ~/i29-release-to-publish
 
 - **The source is the one of the images:** the main image and the one for a start from RAM must have the same bytes in the build. The archive (about 740 MB) holds this repository, the port as it was built, its feeds, its settings and every archive that the build used: it does not depend on
   a repository that may disappear (A15).
-- **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**. Today it always stops there: the microcode of the sockets, `phy11g_ip_BE.bin`, is Intel's and is in the four
-  images. It waits for a decision ([A13](../../docs/PLAN.md#for-the-maintainer)). `--draft` goes on, and writes in the folder that it must not be published.
+- **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**, but for one: the microcode of the
+  sockets, `phy11g_ip_BE.bin`, which must be in each image and is published by [the maintainer's decision](../../docs/PLAN.md#decisions-in-force). `LICENSES.md` says that it is not free. `--draft` goes on, and writes in the folder that it must not be published.
 - **Somebody who receives the folder** follows [the guide](../../docs/guides/FIRST_FLASH_6.12.md).
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
