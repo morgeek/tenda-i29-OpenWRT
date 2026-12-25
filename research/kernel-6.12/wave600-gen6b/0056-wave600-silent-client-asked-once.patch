@@ -1,0 +1,71 @@
+wifi: wave600: a firmware that does not answer about a silent client is not asked again
+
+0044 asks the firmware whether a client that has sent nothing for 10 s is still there. Intel's driver asks the same, and the function was
+read in the firmware of the i29, but that one was never asked. Two requests in a row without an answer restart the firmware: without an
+answer to this one, two phones that sleep would be enough, and the Wi-Fi would stop again each time they sleep.
+
+The first question without an answer is now the last one until the firmware restarts, and the log says it once. The client then keeps the
+time of its last frame, as before 0044. An answer that says "no" changes nothing: it is an answer.
+
+Sources: our own code; the message and its layout are those of iwlwav ugw_8.4.2 (GPL), read again.
+Proof: fake firmware (mock/) that keeps this question, two clients that sleep: asked once in 25 s and not restarted, asked again after a
+restart. The driver before restarts the firmware. Compiled for the i29 without a warning. Not on the i29: E76 reads whether it answers.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+index f41d52b..4b324dd 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600.h
+@@ -314,6 +314,7 @@ struct wave600_dev {
+ 
+ 	struct wave600_ipc ipc;
+ 	wait_queue_head_t ipc_slot_wait;	/* requests that wait for a free slot */
++	bool poll_no_answer;		/* wave600_poll_client(): not asked again before a restart */
+ 	struct wave600_dma dma;
+ 
+ 	/* DBDC Radios: [0] = 2.4 GHz (wlan0), [1] = 5 GHz (wlan1) */
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+index cd2d6bc..ccf42da 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_recovery.c
+@@ -396,6 +396,7 @@ static void wave600_recovery_work_fn(struct work_struct *work)
+ 	}
+ 
+ 	wave600_gen6b_stats_reset(wdev);
++	wdev->poll_no_answer = false;
+ 	wave600_recovery_end(wdev, W600_STATE_RUNNING);
+ 
+ 	/*
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+index 225cd3a..65ebfac 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_sta.c
+@@ -605,16 +605,24 @@ static void wave600_poll_client(struct wave600_vif *vif, struct wave600_station
+ {
+ 	struct wave600_umi_poll_client p = { .station_index = cpu_to_le16(sta->sid) }, cfm = { };
+ 	struct wave600_radio *radio = vif->radio;
++	int ret;
+ 
+-	if (!radio->wdev->gen6b || time_before(jiffies, sta->last_rx + WAVE600_POLL_CLIENT_AFTER) ||
++	if (!radio->wdev->gen6b || radio->wdev->poll_no_answer ||
++	    time_before(jiffies, sta->last_rx + WAVE600_POLL_CLIENT_AFTER) ||
+ 	    time_before(jiffies, sta->last_poll + WAVE600_POLL_CLIENT_AFTER))
+ 		return;
+ 	sta->last_poll = jiffies;
+-	if (!wave600_ipc_cmd_radio(radio->wdev, radio->radio_idx,
+-				   WAVE600_UM_MAN_POLL_CLIENT_REQ, WAVE600_MC_MAN_POLL_CLIENT_CFM,
+-				   &p, sizeof(p), &cfm, sizeof(cfm), 5000, vif->vap_id) &&
+-	    cfm.status == W600_UMI_OK && cfm.is_active)
++	ret = wave600_ipc_cmd_radio(radio->wdev, radio->radio_idx,
++				    WAVE600_UM_MAN_POLL_CLIENT_REQ, WAVE600_MC_MAN_POLL_CLIENT_CFM,
++				    &p, sizeof(p), &cfm, sizeof(cfm), 5000, vif->vap_id);
++	if (ret == -ETIMEDOUT) {
++		/* Two requests in a row without an answer restart the firmware, and this one would come back at once */
++		radio->wdev->poll_no_answer = true;
++		dev_warn(radio->wdev->dev, "Radio %u: no answer about a silent client, not asked again before a firmware restart\n",
++			 radio->radio_idx);
++	} else if (!ret && cfm.status == W600_UMI_OK && cfm.is_active) {
+ 		WRITE_ONCE(sta->last_rx, jiffies);
++	}
+ }
+ 
+ int wave600_cfg80211_get_station(struct wiphy *wiphy,

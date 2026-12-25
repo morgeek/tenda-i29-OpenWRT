@@ -1,0 +1,92 @@
+wifi: wave600: a change of a beacon is no longer lost or late
+
+0049 lets one network at a time change its beacon, and keeps the change of another one until the firmware has taken the first. Three cases
+were left, all found by reading:
+
+- The network whose turn it was goes away: its buffers were freed and the timer stopped, so nobody sent the change that waited behind it.
+- That change was sent later all the same, by the next one of any network, even when a newer beacon of the same network had gone directly in
+  the meantime: the older one came last and stayed.
+- The firmware stopped answering at the moment of a change that had waited: the change was thrown away, and the restart brought the
+  beacon of before. A beacon carries what a client needs to follow the network: a new channel, the state of the band, its guests.
+
+Now a network that goes away gives the turn to those that wait, a beacon sent directly throws away the older one that waited, and only a
+change that the firmware has refused is given up. One without an answer is tried again after a second, or after the restart.
+
+Sources: our own code.
+Proof: fake firmware (mock/): a network removed while another waits for it, then a newer beacon, and a crash at that very request. The
+driver before fails the three. Compiled for the i29 without a warning. Not on the i29, where nobody has seen this fault.
+---
+diff --git a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+index 52f9cd5..48b84ea 100644
+--- a/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
++++ b/target/linux/lantiq/files/drivers/net/wireless/intel/wave600/wave600_umi.c
+@@ -1734,12 +1734,20 @@ void wave600_beacon_forget(struct wave600_vif *vif)
+ void wave600_vif_free_beacon(struct wave600_vif *vif)
+ {
+ 	struct wave600_radio *radio = vif->radio;
++	int i;
+ 
+ 	wave600_beacon_forget(vif);
+ 	wave600_beacon_free(radio->wdev, &vif->beacon);
+ 	wave600_beacon_free(radio->wdev, &vif->beacon_old);
+-	if (!wave600_beacon_busy(radio))
+-		wiphy_delayed_work_cancel(radio->wiphy, &radio->beacon_work);
++	if (wave600_beacon_busy(radio))
++		return;
++	for (i = 0; i < WAVE600_MAX_VIFS; i++) {
++		if (radio->vifs[i].beacon_next.buf) {	/* it waited for this network */
++			wiphy_delayed_work_queue(radio->wiphy, &radio->beacon_work, 0);
++			return;
++		}
++	}
++	wiphy_delayed_work_cancel(radio->wiphy, &radio->beacon_work);
+ }
+ 
+ /* The firmware takes a new beacon when the next one is due: it has the time of two, and a second */
+@@ -1794,7 +1802,7 @@ void wave600_beacon_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 	struct wave600_radio *radio = container_of(work, struct wave600_radio, beacon_work.work);
+ 	struct wave600_dev *wdev = radio->wdev;
+ 	unsigned long wait = 0;
+-	int i;
++	int i, ret;
+ 
+ 	/* Look again when the restart is over: a beacon given back may be taken before that */
+ 	if (atomic_read(&wdev->in_recovery)) {
+@@ -1823,10 +1831,16 @@ void wave600_beacon_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 		if (!next.buf)
+ 			continue;
+ 		memset(&vif->beacon_next, 0, sizeof(vif->beacon_next));
+-		if (wave600_beacon_push(vif, &next)) {
++		ret = wave600_beacon_push(vif, &next);
++		if (ret == -EIO) {
+ 			dev_err(wdev->dev, "Radio %u VAP %u: a change of the beacon is lost\n",
+ 				radio->radio_idx, vif->vap_id);
+ 			wave600_beacon_free(wdev, &next);
++		} else if (ret) {
++			/* No answer, and the firmware may still read it: again in a second, or after its restart */
++			vif->beacon_next = next;
++			wait = HZ;
++			break;
+ 		}
+ 	}
+ 	/* A message about one network has stopped the timer of another */
+@@ -2039,9 +2053,17 @@ int wave600_send_beacon(struct wave600_vif *vif, const struct cfg80211_beacon_da
+ 	if (ret)
+ 		return ret;
+ 	ret = wave600_beacon_push(vif, &new);
+-	if (ret)
++	if (ret && (ret == -EIO || !vif->ap_started)) {
+ 		wave600_beacon_free(radio->wdev, &new);
+-	return ret;
++		return ret;
++	}
++	/* One that still waited is older than this one */
++	wave600_beacon_free(radio->wdev, &vif->beacon_next);
++	if (ret) {
++		vif->beacon_next = new;
++		wiphy_delayed_work_queue(radio->wiphy, &radio->beacon_work, HZ);
++	}
++	return 0;
+ }
+ 
+ int wave600_chandef_to_params(struct wave600_radio *radio,

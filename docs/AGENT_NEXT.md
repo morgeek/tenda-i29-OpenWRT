@@ -7,7 +7,7 @@ git fetch --prune origin
 git show origin/dev:docs/AGENT_NEXT.md
 ```
 
-The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 22:05 (Paris).
+The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12-25, 23:50 (Paris).
 
 ## In one minute
 
@@ -29,7 +29,8 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
-1. `right_auto` is on for the night of 2026-12-25, with a guard: touch nothing before it is read. Then the count of the drops of `lan0`.
+1. `right_auto` is on for the night of 2026-12-25, with a guard: touch nothing before it is read. Then the count of the drops of `lan0`. `echo off` to `right_auto` before `first_checks.sh`, `path_load.sh` or
+   `wifi_down.sh` ([why](reference/HW_BRIDGE_OFFLOAD_6.12.md#then-right_auto), T197).
 2. The other lines of [stage 1a](PLAN.md#stage-1a-image-15-what-image-16-waits-for), in their order.
 3. Between two of them, a line of [stage 1b](PLAN.md#stage-1b-each-function-once-on-image-15-or-16). `short_path` stays at 0, but for the day of D14.
 
@@ -37,4 +38,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T197 (T192 to T196 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
+Branches start from `dev`. Next free: task T198 (T196 and T197 are taken), Wi-Fi patch `0057`, packet path patch `0027`, trial E84, lines W23 and S17.

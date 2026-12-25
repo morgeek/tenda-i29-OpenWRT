@@ -47,7 +47,7 @@ makes it refuse that request: the radar channel must not start. After a crash it
 
 **Protection and fast drop (`0042`, `0043`):** the fake firmware notes both (`PROTECTION`, `FAST_DROP`). A protection above 4, which the real one does not know, is a violation. It sends nothing by radio: what they bring can only be measured on the i29.
 
-**A client that says nothing (`0044`):** as the chip, the fake firmware notes each client that it hears, also when the frame carries nothing (the command `empty <radio> <sid>`), and the driver only sees the others. `POLL_CLIENT` reads that note and clears it; asked about a client that does not exist, it is a violation. `hostapd` runs with a limit of 12 s: the client that sleeps must stay, the one that is gone must be sent away.
+**A client that says nothing (`0044`):** as the chip, the fake firmware notes each client that it hears, also when the frame carries nothing (the command `empty <radio> <sid>`), and the driver only sees the others. `POLL_CLIENT` reads that note and clears it; asked about a client that does not exist, it is a violation. `hostapd` runs with a limit of 12 s: the client that sleeps must stay, the one that is gone must be sent away. `lose_poll` keeps the next questions without an answer (`0056`): with two clients asleep, one question, and no restart of the firmware.
 
 **Two requests at a time (`0045`):** the fake firmware takes two, as that of the i29. A third one before an answer is a violation. The scenario reads the temperature six times at once while the firmware takes 0.3 s for each answer, then does it again across a crash, and with a firmware that has gone silent.
 
@@ -60,7 +60,7 @@ violation. `refuse_sta` makes it refuse the next `STA_ADD`. 128 clients come at 
 give any back (3).
 
 **A beacon that changes (`0049`):** the fake firmware sends each beacon from the driver's buffer every 100 ms, as the chip. A new one is taken at the next beacon, and only then does it say `BEACON_TEMPLATE_WAS_SET`. It is a violation if the buffer on the air changes, or if a second change of the same band comes before that message, or before a second without it. `mute_beacon` makes it say nothing so many times.
-The scenario changes the beacons of three networks 30 times through `hostapd`, each with a mark, and looks for the last mark of each on the air.
+The scenario changes the beacons of three networks 30 times through `hostapd`, each with a mark, and looks for the last mark of each on the air. With `0055`: a network that goes while another waits for it, a newer beacon after that, and a crash at the request of a change that had waited.
 
 **A start cut by a crash (`0050`):** the setting `crash_at` stops the firmware at the n-th request of the driver. The scenario starts a network again and again, one request further each time: it must be on the air after each restart. Then the same with the real `hostapd`, WPA2 and a client.
 

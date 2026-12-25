@@ -433,7 +433,11 @@ logread | grep -c 'due to inactivity'                      # does not grow, unle
 for h in /sys/class/hwmon/hwmon*; do [ "$(cat $h/name)" = wave600 ] && t=$h/temp1_input; done
 for i in 1 2 3 4 5 6 7 8; do cat $t & done; wait           # 2. eight temperatures, no error
 dmesg | grep -c 'free IPC'                                 # 0
+dmesg | grep 'cmd 0x0451'                                  # nothing: the firmware answers when it is asked about a silent device
 ```
+
+**The last line, already in the first ten minutes of image 16:** if it says `timed out`, the firmware does not know this question. Two in a row restart the Wi-Fi, and again each time two phones sleep: go back to the image before.
+Since `0056` (T197) it is asked once and the Wi-Fi goes on.
 
 A phone that leaves the house without a word is still sent away, after five to ten minutes.
 
