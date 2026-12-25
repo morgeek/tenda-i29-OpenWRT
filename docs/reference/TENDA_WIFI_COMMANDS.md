@@ -10,8 +10,8 @@ Task T167, 2026-12-24, without the i29. **None of these commands was sent to it.
 ## In short
 
 - **Air time shared and several devices at once: there is nothing to catch up.** Tenda's settings say `atf='1'` and `muOperation='1'`, but its scripts write a fixed 0 for the first, and the lines of the second are commented out. By its files, neither was ever on.
-- **The largest difference is the protection (RTS/CTS).** Tenda protects all its data on both bands, our driver never does. It is a field of a message that we already send. It is the best lead for the slow 2.4 GHz (D13), **not a proof**: parameter `protection`, off (`0042`).
-- **The second one is the "fast drop" of the rates.** Tenda switches it off, ours stays on: parameter `fast_drop`, untouched (`0043`). Both wait for the trial [E74](../guides/I29_TRIALS.md#the-next-image).
+- **The largest difference is the protection (RTS/CTS).** Tenda protects all its data on both bands, our driver never does. It is a field of a message that we already send: parameter `protection`, off (`0042`).
+- **The second one is the "fast drop" of the rates.** Tenda switches it off, ours stays on: parameter `fast_drop`, untouched (`0043`). **Both were tried on 2026-12-25 next to the i29 (E74, [§45](HW_FINDINGS_2026-12-20.md)): no gain.** They are not the cause of the slow 2.4 GHz (D13).
 - Of the 35 commands that our driver did not know, one was missing: the report of radars (`0x444`, corrected by `0041`). `0x438` serves since `0044`. Two may serve later: `0x40c` and `0x445`. The others are tests, a repeater's work, or chips that the i29 does not have.
 - **Never send `0x47a`:** the firmware stops on it. It stops on `0x469` too, with some values.
 
@@ -208,17 +208,26 @@ The message, little-endian, 564 bytes:
 
 **Not complete.** Only the numbers written as a constant next to the message are found, so a command sent another way is missing here: `BF_MODE_CONFIG` (`0x453`) or `STA_ADD` (`0x425`), for example. "Not read" is a size worked out while the driver runs.
 
+## What the access point announces
+
+A beacon says what the access point can do, and a client may then use it. Compared on 2026-12-24 (T166), item by item, with the tables of the i29's own driver and with Intel's public source for this chip (release `ugw_8.4.2`). These two are the same.
+
+| Announcement | Tenda's and Intel's | Ours, up to image 14 | With `0036` to `0038` | Why |
+|---|---|---|---|---|
+| Takes STBC: the same data sent by two antennas at once (Wi-Fi 4, 5 and 6) | No | **Yes** | No | Intel's driver answers no for the whole family of chips. A client that is far away may send this way, and the chip may not read it |
+| Takes the extended range on 106 tones | No, only for a later chip | **Yes** | No | The same risk, for the same clients |
+| Takes the shortest Wi-Fi 6 preamble (1x LTF with 0.8 µs) | No | **Yes** | No | Never announced by Intel, for any chip of the family |
+| All Ack: takes one short answer for a whole group of frames | No | **Yes** | No | If the chip does not understand it, it sends the frames again. What is public of its registers does not name this answer |
+| BSR and BQR: takes two kinds of reports of the clients, what they have to send and which channels are free | No | **Yes** | No | Read in the firmware 6.1.1.72: it counts them and throws them away. What a client has to send, it takes from another field, which they all fill in |
+| Takes several kinds of traffic in one frame | No | **8** | No | The firmware stops at such a frame ([D15](WIFI_APP_FATAL_ANALYSIS.md#11-another-assert-170184-t165)) |
+| Sends STBC in Wi-Fi 6 | No, only for a later chip | **Yes** | No | Only says what we send. Taken away to say the same |
+| **Asks for 16 µs of padding behind each Wi-Fi 6 frame** | **Yes** | No: none | Yes | The time that the chip has to read the end of a frame before its answer, which must leave 16 µs later. In Linux, `mt76` asks for the same, `iwlwifi` for 80 and 160 MHz |
+
+**Not known:** whether a client ever used one of these, and what was lost. With image 14 a phone at -77 dBm on 5 GHz still sent 83.0 Mb/s. The trial [E69](../guides/I29_TRIALS.md#with-image-15-or-16) measures it, before and after.
+
+**Announced by Tenda's, not by ours:** beamforming (line S9 of [the plan](../PLAN.md)), sleep by appointment (TWT), 4x LTF with 0.8 µs, the RU of 242 tones on 2.4 GHz, the sending of STBC in Wi-Fi 4 and 5. A client does without them,
+and nothing is lost for that. Each one needs its messages to the firmware, or a test on the i29, first.
+
 ## Where Tenda's system is still ahead
 
-The maintainer wants a product better than Tenda's (2026-12-24). The aim and the order of work are in [`AGENT_NEXT.md`](../AGENT_NEXT.md); these are the figures to beat, side by side. The speeds were not measured on the same day nor the same way.
-
-| | Tenda | Linux 6.12, today |
-|---|---|---|
-| Internet to a 5 GHz client | 439 to 550 Mb/s | 308 Mb/s on 2026-12-24 next to the i29, 326 at best |
-| Processor meanwhile | 15 to 18 % | One core almost full |
-| Between the two cables | Never measured | About 400 Mb/s; 719 to 898 with `short_path` 3, off since D14 |
-| Clients per band | 127 | 32 (W8: 64 planned) |
-| 2.4 GHz | All its data protected, sensing at -50 dBm; speed never compared at the same place | No protection, sensing within the European rule; D13, E74 |
-| Stability | Not measured by us | D14 (network stop, 2026-12-23), D15 (Wi-Fi firmware assert, 2026-12-24) |
-
-The order proposed to the maintainer, who has not confirmed it: stability (D15, then D14), speed (`short_path` 3 without a stop), 2.4 GHz, clients per band, then beam forming and 160 MHz.
+Speed of the Wi-Fi, processor under load, number of clients: objectives 3, 4 and 5 of [the plan](../PLAN.md#the-goal), with the figures of both systems. The speed between the two cables was never measured on Tenda's system.

@@ -4,102 +4,114 @@ The goal, the order, and **the only list of open work**. State: 2026-12-25. What
 
 ## The goal
 
-One image that replaces the whole system of the i29 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install.
+One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 25.12), **better than the i29 as Tenda sells it** (maintainer, 2026-12-24), that others can install. The i29 stays an access point.
 
-- It is accepted by the [release criteria](STATUS.md#release-criteria), measured on the i29. A simulation closes nothing.
-- It keeps what the 4.9 system of the project did. Several networks per radio and hardware acceleration may come after the first release (maintainer, 2026-12-23).
-- **The hardware must be fully under control** (maintainer, 2026-12-25). For image 17, each part of the chip is used and proven on the i29, or left out with its reason. Not there yet: cables without the processor (S6: by hand 940 Mb/s, not yet by itself), the slow 2.4 GHz, whose cause is not known (W3), radar channels (W7), transmit power (W14), slow clock under load (S11), button (G6, E47), restart when too hot or stuck (B6).
-- A function that only we have does not make up for something that Tenda's system does better. Today:
+**Seven objectives.** Each one is reached when its measure is read on the i29; a simulation closes nothing. All seven are for image 17. One that is not reached is written in [`STATUS.md`](STATUS.md) as a limit, with its reason, and only the maintainer accepts it.
 
-| Tenda's system | Ours | Lines |
-|---|---|---|
-| Internet to a 5 GHz client: 439 to 550 Mb/s, processor at 15 to 18 % (another day, another test: an order of size) | 326 Mb/s at best | S13, S14, S6 |
-| 2.4 GHz: data protected by RTS/CTS, rate not lowered at once when frames are lost | Neither; 31 to 62 Mb/s down (D13). Tried on 2026-12-25 next to the i29: no gain (§45) | W3 |
-| 127 clients for each band | 32; 64 written | W8 |
-| Announces only what its firmware takes | Announced more; corrected, to be tried | W13, W15 |
+| # | Objective | Reached when | Today | Lines |
+|---|---|---|---|---|
+| **1** | **The network never stops** | On one image: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip. No stop, no crash of the Wi-Fi firmware, no memory that grows (R5, R8, R11, R12) | 24 h on image 14 with one crash (D15, since corrected). The stop of 2026-12-23 is not explained (D14) | S4, N1, W13, W1, W2 |
+| **2** | **It always comes back, with its settings** | 30 cold starts, the button at power-on, a factory reset, a restore from a file and from the NAS (R1, R3) | Three failed starts lead to the rescue system: proven. The rest: never tried | G1, G2, G6, A12, U7, A43 |
+| **3** | **The cables at the speed of the sockets, without the processor** | By itself after each start: 900 Mb/s each way, no second below 800, less than 1 % of UDP lost at 600 Mb/s | 929 to 941 with `right_auto`, switched on by hand, with 5 slow seconds in each 80. Off, about 400 | S6, S16 |
+| **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550 | S13, W3, W21 |
+| **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | Written, not tried: country and radar channels, power, 64 clients for each band (Tenda's 127), slow clock, heat | W7, W14, W8, S11, B6 |
+| **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Some thirty functions only simulated | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
+| **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | Two builds here give the same bytes. No guide, no download | A16, G7, G5, A13, A15 |
 
 ## The order
 
-**Image 17 must be near a production image** (maintainer, 2026-12-25). So what is new stops with image 16.
+**Before everything: a defect seen on the i29, then D14.** What is new stops with image 16: image 17 must be near a production image (maintainer, 2026-12-25).
 
-1. **The network must not stop** (D14): the [readings of the page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order). Nothing restarts, reloads or cuts the Wi-Fi during a watch.
-2. **Image 15** (`0a441b0`), on the i29 since 2026-12-25: its switches one at a time, then the accelerations ([order, rules, results](guides/TRIAL_15_SWITCHES.md)). An acceleration is on by default once its trial has passed, not before. Then 24 h with every switch off, without D15.
-3. **Image 16, the last one with something new:** T170 to T183, Linux 6.12.122 (T184), a build that anybody can repeat (T185), `right_auto` in turns (T186), the boot guard (T189: A43, A44, A47, A48), and what passed its trial on image 15. Every function that was [never tried](guides/I29_TRIALS.md) is tried once, on image 15 or 16: it works, or it is corrected or hidden.
-4. **Image 17: image 16 with corrections only.** It is built when no P0 line is left, when each P1 line is closed or accepted here with its reason, and when D14 is explained, or the maintainer accepts what is known of it.
-5. **The long runs** on image 17, unchanged ([E60 to E65](guides/I29_TRIALS.md#the-long-runs)): four to five days at least. A serious defect means another image, and the count starts again.
-6. **The release**, on the maintainer's word.
+| Stage | What it is | It ends when |
+|---|---|---|
+| **1. Image 15** (`0a441b0`), on the i29 now | Nothing new. [1a](#stage-1a-image-15-what-image-16-waits-for): the readings that image 16 waits for. [1b](#stage-1b-each-function-once-on-image-15-or-16): each function tried once, on image 15 or 16 | The lines of 1a are read |
+| **2. [Image 16](#stage-2-image-16)**, the last one with something new | T170 to T189: Linux 6.12.122, `right_auto` in turns, more frames in the Wi-Fi chip, 64 clients, the boot guard, a build that anybody can repeat. Installed when its build is green and 1a is read | 24 h without a fault, 1b and 2 are done, no P0 line is left, each P1 line is closed or accepted here with its reason |
+| **3. [Image 17](#stage-3-image-17)**: image 16 with corrections only | What passed its trial is on by default, the rest is off or hidden. Built once D14 is explained, or the maintainer accepts what is known of it | The [long runs](guides/I29_TRIALS.md#the-long-runs) pass, four to five days on one image. A serious defect: another image, and the count starts again |
+| **4. The release** | Image 17, its source, its licences, its guides | The [release criteria](STATUS.md#release-criteria) hold, and the maintainer says yes |
 
-`main` takes a newer image than trial 12 once D14 is explained.
+- **An acceleration is on by default once its trial has passed,** one at a time, never before.
+- Nothing restarts, reloads or cuts the Wi-Fi during a watch.
+- `main` takes a newer image than trial 12 once D14 is explained.
 
 ## What is left
 
-One line for each piece of work. A line leaves this page when its proof is in the [hardware log](reference/HW_FINDINGS_2026-12-20.md) or in the CI. **Do not start a second list elsewhere.**
+One line for each piece of work, in one place. A line leaves this page when its proof is in the [hardware log](reference/HW_FINDINGS_2026-12-20.md) or in the CI. **Do not start a second list elsewhere.**
 
-- **P0** blocks everything, **P1** is needed by the release, **P2** is parity or comfort, **P3** is optional.
+- **P0** blocks everything, **P1** is needed by an objective, **P2** is comfort, **P3** is optional.
 - **E** numbers: the commands and what must be seen, in [`I29_TRIALS.md`](guides/I29_TRIALS.md). The ones that need a phone are also in French: [`FICHE_ESSAIS_I29.md`](guides/FICHE_ESSAIS_I29.md).
 - Everything on the i29 needs the maintainer's word first, and the maintainer beside it if the network is cut.
-- What each line went through until 2026-12-25 is in the [former list](history/PATH_TO_THE_GOAL.md). The numbers are the same.
+- What the lines went through until 2026-12-25: the [former list](history/PATH_TO_THE_GOAL.md). The numbers are the same.
 
-### On the i29, with image 14
+### Stage 1a: image 15, what image 16 waits for
+
+In this order.
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| N1 | P0 | 24 h at level 0, a whole night among them: **done on image 14** (§43), one crash of the Wi-Fi firmware (D15). Again on image 15, without a crash | E2 |
-| S4 | P0 | **D14, the network stop:** the reading after the night, then a day at `short_path` 3 with somebody near the i29. Then only decide on `short_path` | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
+| S6 | P1 | `right_auto`, on since 2026-12-25, 13:28 (§46): read the night, and count the drops of `lan0` beside those of the other machine on that switch. If it is good, S16 goes into image 16 as it is | E14 |
+| N1 | P0 | 24 h with every switch off, a whole night in them, without a crash and without a stop. Image 14 did its 24 h with one crash (§43) | E2 |
+| W13 | P0 | **D15:** the i29 no longer announces what stopped the firmware (`0036`, read in §44). Left: a video call during an upload, on each band | E67 |
+| S4 | P0 | **D14, the network stop:** at level 0 nothing piles up in the switch over 24 h (§43). Left: a day at `short_path` 3 with somebody near the i29, `used` read every hour | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
+| S13, W3 | P1 | **D13, slow downloads on both bands:** the minute that settles it, and the statistics of the firmware, never read yet. They are the "before" of W21 and W19. RTS/CTS and the fall of the rates are not the cause next to the i29 (§45) | E4, E43 |
+| S12 | P2 | The count of what `lan0` sends. S14 and S15 need it | E51 |
+| W15 | P2 | The phone far away: the "before" is in §44, the "after" is missing | E69 |
+
+### Stage 1b: each function once, on image 15 or 16
+
+What needs a phone is on the French sheet. An hour or two at a time, in any order, but one at a time.
+
+| ID | Prio | What is left | Trial |
+|---|---|---|---|
 | W1 | P0 | **D11:** a restart of the Wi-Fi chip in the middle of a reload | E12 |
-| W2 | P0 | **D7:** ping clients before and after each change of driver; if it comes back, [what to read](STATUS.md#if-d7-comes-back) | E10 |
-| W3 | P1 | **D13, slow 2.4 GHz:** the statistics of the firmware, never read yet. **E74 done on 2026-12-25 (§45): RTS/CTS and the rates are not the cause next to the i29**; a phone far away was not tried. The rest is in W21 | E43, then E74 with image 15 |
-| W5, W6 | P1 | Several networks per radio with real devices: DHCP, isolation of the guests on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
-| W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
-| W10 | P1 | WPA2/WPA3: counts of association, renewal of the group key | E6 |
-| W16 | P3 | Are silent devices sent away? Not seen in five and a half hours of the day, nor from 23:42 to 07:50 (§43) | E75 |
-| S0, S8 | P1 | The matrix of speeds, against Tenda's figures | E5 |
-| S13 | P1 | Slow download from the cable to 5 GHz, 122 to 154 Mb/s: [the minute that settles it](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it). Step 1 of W21 | E4 |
-| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night. **Yes, 940 Mb/s (2026-12-25, §45).** **`right_auto` works too, 82 min (§46), on for the night of 2026-12-25.** Left: the night, the count of the drops of `lan0`, the 5 s of listening that lose UDP above 400 Mb/s: corrected for image 16 (S16). | E14 |
+| W2 | P0 | **D7:** seen once, cannot be provoked. A scan, clients pinged before and after each restart of the Wi-Fi; if it comes back, [what to read](STATUS.md#if-d7-comes-back). Closed if the long runs pass without it | E10 |
+| W7 | P1 | The country, a scan cut short, then the radar channels. `/pro/` opens the country once parts 1 and 2 pass; the radar channels only on the maintainer's word: no trial at home shows that a real radar is heard | E66 |
+| W14 | P1 | A scan that comes back to the networks, a power that counts at once | E73 |
+| S11 | P1 | An hour at the slow clock, under traffic | E19 |
+| S0, S8, S4b | P1 | The matrix of speeds against Tenda's figures, and the load spread over the processors: one phone lost 7 % over the Wi-Fi ([checks](reference/PACKET_STEERING_6.12.md#checks-on-the-i29)) | E5 |
 | S2 | P1 | GRO off | E13 |
-| S4b | P1 | Load spread over the CPUs: one phone lost 7 % over the Wi-Fi ([checks](reference/PACKET_STEERING_6.12.md#checks-on-the-i29)) | E5 |
-| S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
-| S11 | P3 | An hour at the slow clock, under traffic | E19 |
-| U1 | P1 | `/pro/`: what the [audit of the page](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". To correct: a client below the *weak signals* threshold is sent away every minute | E11, E18, E21 to E37, E47, E50 |
-| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). **Not confirmed yet:** one phone changed band 12 times in the night, at an unknown signal; the others did not move (§43). **The driver did not refresh the signal from the data a client sends, and its average hardly went down (§43): W19 first.** Both thresholds were chosen with those values. Then its signal during a change, the proposed values and the text of `/pro/`; and `usteer` that repeats a useless invitation every two minutes | — |
-| N6 | P1 | Six wrong passwords from a phone: it has to wait, the Mac does not. A day with `0028`, clients of both bands still there | E27, E28 |
-| A3 | P1 | A network that is not on the air: who says it? | E16 |
+| W5, W6 | P1 | Guest networks with real devices: DHCP, isolation on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
+| W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
+| W10 | P1 | WPA2 and WPA3: counts of association, renewal of the group key | E6 |
+| U1 | P1 | `/pro/`: what its [audit](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". What has no trial (W11) is hidden in image 17, or keeps its mark. To correct: a client below the *weak signals* threshold is sent away every minute | E11, E18, E21 to E37, E47, E50 |
+| N6 | P1 | Six wrong passwords from a phone: it has to wait, the computer does not. The second factor, clients of both bands still there after a day | E27, E28 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |
-| B6 | P1 | The protection against heat and stuck processors is there; no "lockup" line in the first days | E1 |
-| U5 | P2 | One alert seen by the receiver of the webhook | E29 |
+| A3 | P1 | A network that is not on the air: who says it? | E16 |
 | U6, B8 | P1 | The refusals: an image without Wi-Fi files, a radar channel | E46 |
-| U8 | P2 | Home Assistant: each entity and each command; remove the old topics of the false second i29 | E30 |
-| U10 | P2 | The speed limit, reached for the first time | E25 |
+| U5, U8, U10 | P1 | One alert received by the webhook. Home Assistant: each entity and each command, and the old topics of the false second i29 removed. The speed limit, reached for the first time | E29, E30, E25 |
+| S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
+| S14 | P2 | `shortcut` 1 between the cables: 583 to 654 Mb/s instead of 341 to 400 (§45). `right_auto` does better; this one serves when it steps aside, with a guest network. Left: an hour, then a night. Mode 2 waits for D14 | E68 |
 
-### On the i29, with image 15
-
-| ID | Prio | What is left | Trial |
-|---|---|---|---|
-| C1 | P1 | **Complete the image with [`tools/i29_wifi_fw.py`](../tools/i29_wifi_fw.py) before it is installed**, so that a factory reset keeps the Wi-Fi files. On images 13 and 14 a reset erases them: do not reset. **Done for image 15** (§44); the reset itself is not tried | [Before](guides/I29_TRIALS.md#the-next-image) |
-| W13 | P0 | **D15**, the assert 170/18/4: `0036`. Then 24 h without it | E67 |
-| W7 | P1 | Country, scan, then the radar channels (`0032` to `0034`, `0041`). `/pro/` opens the country once parts 1 and 2 pass; the radar channels only on the maintainer's word: no trial at home shows that a real radar is heard | E66 |
-| W14 | P2 | A scan that comes back to the networks, a power that counts at once | E73 |
-| W15 | P2 | The announcement of Tenda's driver: a phone far away, **before** (done, §44) and after | E69 |
-| W3 | P1 | RTS/CTS and no fast drop of the rates (`0042`, `0043`), off. **Tried 2026-12-25: no gain, stay off (§45).** | E74 |
-| A9 | P1 | One copy of a group frame for each client, `dc_mcast_fair`, off. **Tried 2026-12-25: nothing was lost without it, stays off (§45).** | E44 |
-| S12 | P2 | The count of what `lan0` sends | E51 |
-| S14 | P1 | `shortcut` 1 between the cables, off. Mode 2 waits for D14. **Tried 2026-12-25: 583 to 654 Mb/s instead of 341 to 400 (§45).** Left: an hour, a night. | E68 |
-| A12, C1 | P1 | Last of all: the factory reset, and the first sign-in on a system that has no settings yet | E70 |
-
-### On the i29, with image 16
+### Stage 2: image 16
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| T184, A10 | P1 | **Linux 6.12.122** in place of 6.12.112 (maintainer, 2026-12-25), so that image 17 does not change its kernel: the same readings and speeds as before the installation, then 24 h | E80 |
+| T184, A10 | P1 | **First of all: Linux 6.12.122** in place of 6.12.112, so that image 17 does not change its kernel. The same readings and speeds as before the installation, then 24 h | E80 |
+| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns) (T186). Then on by default | E81 |
+| W21 | P1 | **Full speed on both bands:** more frames in the Wi-Fi chip, `tx_frames` (T187), after E4 and E43. [The plan, step by step](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). The 100 restarts of E61 need it at 32 or more: without it each one loses up to 64 buffers (A28) | E82 |
+| W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E79 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
-| W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits | E76 |
+| A43, A44 | P1 | A start confirmed without SSH, the settings after the installation (T189) | E83 |
+| T163 | P2 | Band steering, **after W19**: the thresholds (-60 dBm for 2.4 GHz, -85 for the "5 GHz threshold") were chosen with a signal that did not move (§43). Then the proposed values, the text of `/pro/`, and `usteer` that repeats a useless invitation every two minutes | E79 |
+| W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits. No device was sent away for nothing on image 14 (§43) | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
-| W19 | P1 | The signal of a device follows its data (`0053`), and its average can go down (`0054`). `stats_period` stays 0 until E43 has passed, then 2 is proposed by default | E43, then E79 |
-| S16 | P1 | `right_auto` without its 5 s of listening: the addresses leave the table [in turns](reference/HW_BRIDGE_OFFLOAD_6.12.md#the-turns), for 50 ms if the device is busy (T186, simulated). For image 16 if the night of 2026-12-25 on image 15 is good | E81 |
 | S15 | P2 | `copy_prepare`, off | E78 |
 | G9 | P2 | Programs at a random address: [two values to read](../research/kernel-6.12/README.md#programs-at-a-random-address) | — |
-| U4 | P2 | The time zone button of `/pro/`, then Save | By hand |
-| U9, C2 | P2 | One look at two texts of `/pro/`: 802.11k neighbours, question before a factory reset (answer "no") | By hand |
+| U4, U9, C2 | P2 | One look at `/pro/`: the time zone button then Save, the 802.11k neighbours, the question before a factory reset (answer "no") | By hand |
+
+**Last of all on image 16, with the maintainer beside it and `J1` connected:**
+
+| ID | Prio | What is left | Trial |
+|---|---|---|---|
+| G6 | P1 | The button held at power-on leads to the rescue system | E48 |
+| U7 | P1 | The key of the NAS on the i29, one fetch, then one restore ([how](guides/NAS_BACKUP.md)) | E31, E8, E71, E72 |
+| A12, C1 | P1 | The factory reset, and the first sign-in on a system without settings. The image must hold the Wi-Fi files ([before](guides/I29_TRIALS.md#to-install-an-image)): image 15 does (§44) | E70 |
+
+### Stage 3: image 17
+
+| ID | Prio | What is left | Trial |
+|---|---|---|---|
+| G1, G2 | P1 | Three cold starts and an hour of use, then 30 cold starts, one power cut each | E63 |
+| G3, G4 | P1 | The other long runs: three times 24 h, 12 h of traffic, 100 restarts of the Wi-Fi chip, an hour with everything loaded, 15 devices on 5 GHz | E60 to E62, E64, E65 |
 
 ### Without the router
 
@@ -107,36 +119,42 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What | Done when |
 |---|---|---|---|
-| W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write yet: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only. After W19, since `usteer` decides on a frozen signal until then | A written opinion: gain, and what a device that sees 2.4 GHz only would lose |
-| W21 | P1 | **Full speed on both bands, without loss** (maintainer, 2026-12-25): [the plan, step by step](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss). First suspect, read in the code: our driver tells the Wi-Fi chip to keep 32 frames for both bands, Intel's 8192. Step 2 is written, off by default, **for image 16** (T187, `datapath/0025`: `tx_frames`), with the packet buffers given back at each restart of the chip. On the i29: E4 and E43 before, E82 after. The 100 restarts of E61 then run with `tx_frames` at 32 or more: without it each one loses up to 64 buffers (A28) | E82 and the targets of the page |
-| G5 | P2 | **Reproducible build** (R14), what is left of it: build one commit with `tools/build_like_ci.py` and compare it with the checksums that the CI now gives in an annotation (T188). [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T185) | The image of the CI is the one that `tools/build_like_ci.py` builds |
-| A47 | P2 | **The guard and the rescue system of an i29 already installed are never replaced.** What T189 corrected in them (a failed read of the count of starts, the refusal of another layout, `nosettings` after a failed image) only reaches new installations; the rest came with the main system, **for image 16**. To decide with the maintainer: a way to replace the rescue system alone, from the main system that works; the guard's block stays out of it, it is the dangerous one | The maintainer's word first, then the power cut at every write in the emulator |
+| G5 | P1 | **Reproducible build** (R14), what is left of it: build one commit with `tools/build_like_ci.py` and compare it with the checksums that the CI gives (T190). [Two builds here give the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) | The image of the CI is the one that is built here |
+| A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the installation and recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
-| A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
-| F3 | P2 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
-| W11 | P2 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
 | B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |
-| F2 | P2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6 | — |
-| F1 | P2 | [Roaming between two i29](reference/FEATURES_6.12_PLAN.md#f1-fast-roaming-between-access-points-80211r-k-v), then 802.11r. Between the bands of one i29 it works | Two virtual access points |
-| O1 | P2 | [Patches ready to be offered](upstream/patches/README.md): prepare the next ones. An agent never sends | — |
-| F4, F6, F7 | P3 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
-| S9 | P3 | [What the hardware could do next](reference/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): channel load, presence by room, priorities by the chip, beam forming, 160 MHz. Ask before you start one | — |
+| W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only | A written opinion: the gain, and what a device that sees 2.4 GHz only would lose |
 
 ### For the maintainer
 
-| ID | Prio | What |
+| ID | Prio | To decide |
+|---|---|---|
+| A47 | P2 | **The guard and the rescue system of an i29 already installed are never replaced.** What T189 corrected in them (a failed read of the count of starts, the refusal of another layout, `nosettings` after a failed image) only reaches new installations. Write a way to replace the rescue system alone, from the main system that works? The guard's block would stay out of it. If yes: the power cut at every write in the emulator first |
+| B6 | P1 | The restart when a processor is stuck or at 125 °C, and the Wi-Fi off at 120 °C, are in the image and were tried on virtual machines. Provoked on the i29, the risk is for nothing: accept it as it is? |
+| A13 | P1 | Before images for others: Intel's microcode of the sockets (`phy11g_ip_BE.bin`) stays in the image. Without it no socket works |
+| A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
+| W12 | P2 | Is client/bridge mode out of scope? |
+
+| ID | Prio | To do |
 |---|---|---|
 | A15 | P1 | Fork [`mordesku/openwrt-tp-link-ax50`](https://github.com/mordesku/openwrt-tp-link-ax50) on the project's account: the whole build depends on one repository of a third party. Decided on 2026-12-23, still to be made |
 | N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day |
-| G1, G2 | P1 | Three cold starts and an hour of use, then 30 cold starts, one power cut each: E63 |
-| G6 | P1 | The button held at power-on leads to the rescue system: E48, serial console connected |
-| U7 | P1 | The key of the NAS on the i29, one fetch, then one restore ([how](guides/NAS_BACKUP.md)): E31, E8, E71, E72 |
 | F5 | P2 | The logs sent to the NAS, ten minutes ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)): a restart no longer erases them. Useful for D14 and D15 |
-| O1, O2 | P2 | Send the patches and the [`usteer` report](upstream/usteer-dialog-token.md) |
-| W12 | P2 | Decide: is client/bridge mode out of scope? |
-| A13 | P2 | Decide, before images for others: Intel's microcode of the sockets (`phy11g_ip_BE.bin`) stays in the image. Without it no socket works |
-| A30 | P2 | Decide: the second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
+| O1, O2 | P2 | Send the [patches](upstream/patches/README.md) and the [`usteer` report](upstream/usteer-dialog-token.md) |
 | O4 | P3 | Tenda's GPL sources: asked, no answer recorded |
+
+### After the release
+
+Nobody starts one of these before image 17 has passed.
+
+| ID | What | Done when |
+|---|---|---|
+| F1 | [Roaming between two i29](reference/FEATURES_6.12_PLAN.md#f1-fast-roaming-between-access-points-80211r-k-v), then 802.11r. Between the bands of one i29 it works | Two virtual access points |
+| F2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6 | — |
+| F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
+| F4, F6, F7 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
+| W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |
+| S9 | [What the hardware could do next](reference/HARDWARE_READINGS_2026-12-22.md#what-the-hardware-could-do-next): channel load, presence by room, priorities by the chip, beam forming, 160 MHz | Ask before you start one |
 
 ## Decisions in force
 
@@ -145,6 +163,7 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **Linux 6.12 only** (2026-12-21). The 4.9 system is frozen on `legacy`; no i29 is left in service on it, nothing is corrected there.
 - **The i29 stays an access point** (2026-12-16): no router mode. LAN/WAN tests do not apply.
 - **`/pro/` is the page of the product**, not LuCI. Its second factor protects `/pro/` only, not SSH.
+- **Several networks per radio are not needed for the first release** (2026-12-23). One guest network is tried all the same, since `/pro/` offers it.
 - **One system and a rescue system**, not two systems. When `/overlay` cannot be mounted, the i29 stays up on default settings and says so; it does not go to the rescue.
 - **Wi-Fi driver: plan A**, the port's `wave600_wifi` with our patches. [Plan B](history/WIFI_PLAN_B.md) (MaxLinear's driver) and [K6](history/K6_SECOND_KERNEL.md) (a second kernel) are out of the CI; their code stays.
 - **`main` holds a test version**, not a release. The first release waits for the release criteria and for the maintainer.

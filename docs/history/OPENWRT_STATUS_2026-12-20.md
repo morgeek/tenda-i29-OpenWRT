@@ -20,7 +20,7 @@ Ready-to-share summary for the OpenWrt forum / `mordesku/openwrt-tp-link-ax50` p
 ## Verified Working on Live Hardware (OpenWrt `25.12.6` / Linux `6.12.112`, from RAM, then installed in flash on 2026-12-20)
 Built on top of `mordesku/openwrt-tp-link-ax50` (`04bbf10`) with the i29 port layer in `research/kernel-6.12/`:
 
-These results span different images and configurations. The initial RAM tests used CI run `50616925818` / commit `1339c04`. The flashed system came from CI run `50650866680` / tag `i29-installed-2026-12-20` (`4528e58`, before PR #59), then received Wi-Fi modules with patches `0001`-`0009`, the `dc_mcast_sid` diagnostic module, and manual `beacon_prot=0` / TX-power settings. See [`STABILITY_STATUS.md`](../history/STABILITY_STATUS.md) for per-result provenance and remaining validation.
+These results span different images and configurations. The initial RAM tests used CI run `50616925818` / commit `1339c04`. The flashed system came from CI run `50650866680` / tag `i29-installed-2026-12-20` (`4528e58`, before PR #59), then received Wi-Fi modules with patches `0001`-`0009`, the `dc_mcast_sid` diagnostic module, and manual `beacon_prot=0` / TX-power settings. See [`STABILITY_STATUS.md`](STABILITY_STATUS.md) for per-result provenance and remaining validation.
 
 - **Boot & SMP:** `4/4` CPUs online, GPTC timers, `cpufreq` live switching (`800 / 600 / 150 MHz`), `hwmon` CPU temp sensor (`62.1 °C` idle)
 - **SPI NOR (`W25Q128BV`):** `9/9` MTD partitions read cleanly to EOF; `4/4` checked SHA-256 bit-exact against stock `4.9.206`

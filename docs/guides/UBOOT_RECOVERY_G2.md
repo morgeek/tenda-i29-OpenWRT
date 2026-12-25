@@ -23,7 +23,7 @@ including one that hangs, as long as `mtd1` and the environment are intact.
 > request at power-on (`0x5151`, type `0x0d`, "TENDA_UPGRADE"), then waited until a manual power cycle; nothing written.
 > A full `rehearse` of the 10.96 MB factory file also passed (5.2 s of 15, nothing written). Only the final write is still untested. See [`BENCH_RESULTS_2026-12-18.md`](../history/BENCH_RESULTS_2026-12-18.md#part-c-u-boots-network-recovery-on-lan1).
 
-As seen on 2026-12-14: G2 should only be declared **held** after the live confirmation of [§ Next steps](#next-steps)
+As seen on 2026-12-14: G2 should only be declared **held** after the live confirmation of [§ What was run on the i29](#what-was-run-on-the-i29)
 (handshake answered on the **LAN1 port `eth0_4`**, and a full transfer of a known-good factory
 image). Update 2026-12-14 evening: see [§ Live test and emulation](#live-test-and-emulation-2026-12-14):
 the trigger and the request/timeout path are confirmed by emulation; the live handshake from the
@@ -46,7 +46,7 @@ Start it, **then** power the i29 on. Cut the power afterwards in both cases: U-B
 - **Against U-Boot's lack of checks**, each frame carries the number of its piece in bytes that U-Boot ignores and sends back. Number and count must agree every time. The last piece goes only after that, and no piece is ever sent twice.
 - It waits for the second window of 15 s, since the first one began at power-on. A failed attempt writes nothing and waits for the next window: three in all. If the adapter is slow, up to 4 pieces travel together.
 - It refuses any file but the known factory one, unless `--other-image` is given, and even then a damaged one.
-- **For `write`, send your unlocked image** (`build_final.py`) with `--other-image`: nobody knows the root password of the plain factory system, so only its web page would be left to get in.
+- **For `write`, send your unlocked image** (`tools/tenda_unlock.py`) with `--other-image`: nobody knows the root password of the plain factory system, so only its web page would be left to get in.
 
 [`tests/test_tenda_restore.py`](../../tests/test_tenda_restore.py), in the CI, with the factory file tried by hand too: pieces or answers lost or doubled, the last piece lost, cable pulled, adapter too slow. Either the flash is right byte
 for byte, or it is untouched. The Linux side also ran over a virtual cable, and the macOS side (`/dev/bpf`) on the board on 2026-12-18.
@@ -240,7 +240,7 @@ Steps 2 to 5 are what `tools/tenda_restore.py` does.
 6. After the first boot, wipe the overlay (`firstboot -y && reboot`, or the reset button held 8 s; Tenda has disabled failsafe): the
    upper 1 MiB of `rootfs_data` was not erased.
 
-## Next steps
+## What was run on the i29
 
 1. ~~Passive capture, handshake, sender, real time of a transfer.~~ Done on 2026-12-18 on LAN1: U-Boot answers, and `rehearse` sends the whole factory file in 5.2 s of the 15 allowed, nothing written.
 2. `write` on the board: never run, and **not to be tried on an i29 that runs 6.12**. It would erase the guard, the rescue system and the settings.

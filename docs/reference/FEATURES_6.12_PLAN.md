@@ -7,7 +7,7 @@ On the i29 (6.12.112, [HW_FINDINGS_2026-12-20.md](HW_FINDINGS_2026-12-20.md) §1
 
 What each control of `/pro/` does: [PRO_UI_AUDIT_6.12.md](PRO_UI_AUDIT_6.12.md). The first inventories: [Tenda's page](../history/STOCK_UI_PARITY.md), [the 4.9 stack](../history/FEATURE_PORT_INVENTORY.md).
 
-Priority order, set by the maintainer: **C0** (keep what exists), then **F1, F2, F3**, then F4 to F6.
+The order of the work is in [the plan](../PLAN.md).
 
 | # | Feature | What exists today | Main dependency | State on 2026-12-24 |
 |---|---|---|---|---|
@@ -101,7 +101,7 @@ The goal is that a phone or an ESP32 moves from one access point to another with
 
 ## F3. Per-device Wi-Fi health, sent to Home Assistant
 
-**State:** transport (`i29-mqttd`) in the image and tested against a real Mosquitto on a PC (STABILITY_STATUS F9); on the i29 it connected to the household broker on 2026-12-21, 67 messages (HWF §26). Two defects found there, D9 and D10, are fixed on the router since 2026-12-22 (PR #79, HWF §30). Per-device health is in code ([MQTT spec](MQTT_HOME_ASSISTANT_SPEC.md) §15); disconnect reasons and history over days: not started.
+**State:** transport (`i29-mqttd`) in the image and tested against a real Mosquitto on a PC ([former status](../history/STABILITY_STATUS.md) F9); on the i29 it connected to the household broker on 2026-12-21, 67 messages (HWF §26). Two defects found there, D9 and D10, are fixed on the router since 2026-12-22 (PR #79, HWF §30). Per-device health is in code ([MQTT spec](MQTT_HOME_ASSISTANT_SPEC.md) §15); disconnect reasons and history over days: not started.
 
 - Per client: signal, rates, retries and errors, connect and disconnect events with reason codes, band and access point. `i29prod` already keeps a 24 h ring buffer and per-client sparklines; the history per device and the disconnect reasons are new.
 - Sent over **MQTT to Home Assistant**. The transport (broker, topics, Discovery, account) is defined by **the MQTT spec** ([`MQTT_HOME_ASSISTANT_SPEC.md`](MQTT_HOME_ASSISTANT_SPEC.md), approved and implemented 2026-12-17). This feature only adds its data to that spec; it does not define its own transport.
@@ -155,12 +155,8 @@ An alert that cannot leave, for instance "Uplink: no answer" when the internet i
 most. They leave together at the first full run (every 5 minutes) that reaches the webhook. A message that the server may have
 received is not sent again. Tried with OpenWrt 25.12's own `uclient-fetch` (`tests/integration/webhook612_it.sh`), not on the i29.
 `tests/test_health612.py` runs the real script in a sandbox, both platforms. Proven in tests and on a virtual machine
-(no LED there). On the i29: LEDs HARDWARE TESTED (HWF §18, STABILITY_STATUS F7); the health alert itself was not re-checked there.
+(no LED there). On the i29: LEDs HARDWARE TESTED (HWF §18, [former status](../history/STABILITY_STATUS.md) F7); the health alert itself was not re-checked there.
 
 ## Order of work
 
-Set on 2026-12-17; state on 2026-12-24:
-
-1. **C0**: done on the board, except the hour of `conservative` under traffic.
-2. **F1, F2, F3**: F2 exists in code and CI, and its network was on the air once; F3 works on the board but for the health of each device, not checked there; F1 (802.11r) has not started, while `usteer` is VM-tested. They come after the [release criteria](../STATUS.md#release-criteria): validate the Wi-Fi data path first. D1 and D2 are fixed on the board (no assert in 12 h 44 on `6cdeea5`, 2026-12-23, nor since). The stop of the network, cables and Wi-Fi (D14), now comes first ([PLAN.md](../PLAN.md), [WIFI_6.12_PARITY.md](WIFI_6.12_PARITY.md)).
-3. **F4**: not started. **F5**: the backup is written, the logs are not started. **F6**: written, to be tried with a guest.
+In [the plan](../PLAN.md), nowhere else: what is tried now is in its stages 1 and 2; F1 to F4, F6 and F7 come after the release.

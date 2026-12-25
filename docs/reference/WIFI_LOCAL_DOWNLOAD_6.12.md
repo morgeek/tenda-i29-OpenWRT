@@ -89,7 +89,7 @@ So at most 32 frames are inside the chip for **all** clients of **both** bands, 
 - **What the chip holds comes back when it stops.** Up to now each restart lost up to 64 buffers (A28). The memory of the chip still says which ones it has, and its last words where to start reading: this is what Intel's driver does. A buffer given back twice would be used by two frames at once: if anything contradicts, none goes back, the log says how many are lost, and the next start asks for less.
 - A chip that is restarted by hand, or that no longer answers, has said nothing. The driver first makes it stop by an assertion of its own, through a word that the firmware looks at each time it wakes up, and waits up to 2 s. Only a chip that hangs for good keeps its buffers, until the i29 restarts.
 - `grep tx_frames` in `dc_diag` shows what was asked, told, held, free, given back and lost.
-- Then on the i29, trial [**E82**](../guides/I29_TRIALS.md#the-next-image): 1024, then 2048, then 8192 only if 2048 gains over 1024 and the free buffers allow it. Keep **the smallest number that gives the full speed**: the others only add delay. 2048 frames of 1500 bytes are 80 ms at 300 Mb/s: watch the ping.
+- Then on the i29, trial [**E82**](../guides/I29_TRIALS.md#with-image-15-or-16): 1024, then 2048, then 8192 only if 2048 gains over 1024 and the free buffers allow it. Keep **the smallest number that gives the full speed**: the others only add delay. 2048 frames of 1500 bytes are 80 ms at 300 Mb/s: watch the ping.
 
 What only the i29 can say: the speed, and that the counters of the real switch agree with the memory of the real chip. With `tx_frames` at 32, the number of today, the first restart already tells it.
 
@@ -217,7 +217,7 @@ They say where frames are lost after queue 36, and how the radio sends. Two read
 F=/sys/bus/pci/devices/0000:01:00.0; cat $F/fw_*; sleep 30; cat $F/fw_*
 ```
 
-- **`fw_stats` is in image 14** ([`0029`](../../research/kernel-6.12/wave600-gen6b/README.md)), never read yet on the i29: after the watch ([E43](../guides/I29_TRIALS.md#image-14-after-the-watch)). In an older image the file gives nothing: it was written for another chip. Nothing else may send that request: a buffer too small, or two requests at once, stop the Wi-Fi firmware.
+- **`fw_stats` is in image 14** ([`0029`](../../research/kernel-6.12/wave600-gen6b/README.md)), never read yet on the i29: after the watch ([E43](../guides/I29_TRIALS.md#on-any-image-not-during-a-watch)). In an older image the file gives nothing: it was written for another chip. Nothing else may send that request: a buffer too small, or two requests at once, stop the Wi-Fi firmware.
 - **`fw_drops` comes with the next image** (`0035`). Both show one answer of the firmware: reading the two asks once.
 
 The counters only grow: subtract the first reading from the second. One line per radio, one per client, and the names of the columns in the lines that begin with `#`.

@@ -5,7 +5,7 @@
 
 ARTIFACT   the unzipped artifact xrx500-6.12-i29-trim-research of a green "Research - xrx500 Linux 6.12" run
 FACTORY    your Tenda firmware file, US_i29V1.0in_V1.0.0.8(1975): it gives the Wi-Fi firmware
-UNLOCKED   the unlocked Tenda image made from it by build_final.py, whose root password you know: for the way back. In the plain
+UNLOCKED   the unlocked Tenda image made from it by tools/tenda_unlock.py, whose root password you know: for the way back. In the plain
            factory system nobody can log in
 OUTPUT     a new folder, outside any git repository: it will hold vendor files. Never publish it
 
@@ -98,7 +98,7 @@ def main():
     except tenda_restore.Failed as e:
         die("%s: %s" % (args.unlocked, e))
     if unlocked == factory:
-        die("the unlocked image is the factory file: nobody could log in after a way back. Give the one made by build_final.py")
+        die("the unlocked image is the factory file: nobody could log in after a way back. Give the one made by tools/tenda_unlock.py")
     if unlocked[0x40:0x200040] != factory[0x40:0x200040]:
         die("the kernel of the unlocked image is not Tenda's")
     os.makedirs(out, exist_ok=True)
