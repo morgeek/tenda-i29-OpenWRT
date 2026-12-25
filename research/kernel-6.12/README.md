@@ -192,6 +192,21 @@ system have the same bytes, the last ones with a `umask` of `002` and of `027`. 
 **Not compared:** an image of the CI with one built here, and two computers with another compiler of their own. The package index
 (`packages.adb`) still differs, signed by each build with its own key: it is not in an image.
 
+### The folder of a release
+
+What other people need beside an image (T192): the programs in it with their licences and texts, and the whole source, in the same place. One command makes the folder from the artifact of the CI and from the
+same commit built with `build_like_ci.py`. It publishes nothing: that is the maintainer's.
+
+```sh
+python3 tools/make_release.py ARTIFACT /build/one ~/i29-release-to-publish
+```
+
+- **The source is the one of the images:** the main image and the one for a start from RAM must have the same bytes in the build. The archive (about 740 MB) holds this repository, the port as it was built, its feeds, its settings and every archive that the build used: it does not depend on
+  a repository that may disappear (A15).
+- **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**. Today it always stops there: the microcode of the sockets, `phy11g_ip_BE.bin`, is Intel's and is in the four
+  images. It waits for a decision ([A13](../../docs/PLAN.md#for-the-maintainer)). `--draft` goes on, and writes in the folder that it must not be published.
+- **Somebody who receives the folder** follows [the guide](../../docs/guides/FIRST_FLASH_6.12.md).
+
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
   direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.
 - `tenda_i29-guard`: the main image of the boot guard's layout, the one `i29-install` needs. Same sockets, address by DHCP. The CI

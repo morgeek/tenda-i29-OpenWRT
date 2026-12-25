@@ -24,7 +24,7 @@ import compare_builds                                           # noqa: E402
 import i29_prepare_install as prepare                           # noqa: E402
 
 GITHUB = "https://github.com/morgeek/tenda-i29-OpenWRT"
-RAM, TARGET = "tenda_i29-initramfs-kernel.bin", "bin/targets/lantiq/xrx500"
+TARGET = "bin/targets/lantiq/xrx500"
 FIRMWARE = "target/linux/lantiq/xrx500/base-files/lib/firmware"
 MICROCODE = "lantiq/phy11g_ip_BE.bin"
 CPIO = b"070701"                                                # each file of a file system that starts from RAM
@@ -281,7 +281,6 @@ def main():
     for t in ("git", "unsquashfs", "zstd"):
         if not shutil.which(t):
             die("%s is not installed" % t)
-    prepare.WANTED["ram"] = RAM
     images = prepare.find(o.artifact)
     commit = git(os.path.join(build, "i29"), "rev-parse", "HEAD").decode().strip()
     if git(os.path.join(build, "i29"), "status", "--porcelain", "--untracked-files=no").strip():

@@ -41,7 +41,7 @@ A release waits until every line is proven **on the i29**, or is written here as
 | R14 | CI green, build reproducible | Under way | Every check green on each installed image. Two builds of one commit, in two folders, by two users: [the same bytes](../research/kernel-6.12/README.md#the-same-bytes-twice) (T185) | An image of the CI compared with one built elsewhere (G5) |
 | R15 | The i29 runs one CI image, unchanged | **Proven** | Kernel and system compared byte for byte (§30.2) | The same with the release candidate |
 
-First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](guides/FIRST_FLASH_6.12.md) held. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
+First installation of 6.12, on 2026-12-20: 11 of [its 13 conditions](history/FIRST_INSTALLATION_2026-12-20.md#1-go-or-no-go) hold today. Left: 6 (three cold starts, an hour) and 13 (all of them with the same image).
 
 ## Functions
 

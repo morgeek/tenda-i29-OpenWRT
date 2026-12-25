@@ -11,7 +11,7 @@ fails = 0
 
 if sys.platform == "win32" or not all(shutil.which(t) for t in ("mksquashfs", "unsquashfs", "zstd", "git")):
     print("  --   git, squashfs-tools and zstd are needed: nothing is tested")
-    sys.exit(0)
+    sys.exit(1 if os.environ.get("CI") else 0)
 
 
 def put(path, data):

@@ -16,7 +16,7 @@
     restore612  the settings put back by the first start of a system installed again: with a power cut, a second installation, and a
               copy that cannot be unpacked; a start confirmed with /overlay full, then without SSH. In the flash of new612 (12 min)
 
-DIR holds: unlock.bin (by build_final.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
+DIR holds: unlock.bin (by tools/tenda_unlock.py), v420/ (the v4.2.0 tree, with bin/i29prod of its release), i29-install,
 full.img (make_image.py), malta-tenda.elf, malta-main.elf (BOARD=tenda,i29-guard), rescue-root.cpio. It receives the flash after each step: STEP.flash. By hand only: it
 needs the owner's factory file. See i29_vm.py for what is real in this machine. The Wi-Fi, the switch and the 4.9.206 kernel are not.
 """
@@ -31,6 +31,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,7 +39,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import i29_vm as v  # noqa: E402
 
-PASSWORD = os.environ.get("UNLOCK_PW", "Rehearsal-Pass-42")        # the one given to build_final.py
+PASSWORD = os.environ.get("UNLOCK_PW", "Rehearsal-Pass-42")        # the one given to tools/tenda_unlock.py
 NETWORK = b"""config interface 'loopback'
 	option ifname 'lo'
 	option proto 'static'
@@ -146,15 +147,15 @@ def base(d):
         m.stop()
 
 
-def to612(d, name, start, run, m):
+def to612(d, name, start, run, m, there="full.img"):
     """i29-install check, then write, then the flash."""
     with open(os.path.join(d, "full.img"), "rb") as fh:
         image = fh.read()
     digest = hashlib.sha256(image).hexdigest()
     before = open(m.disk, "rb").read()
-    rc, out = run("/tmp/i29-install check /tmp/full.img " + digest)
+    rc, out = run("/tmp/i29-install check /tmp/%s %s" % (there, digest))
     check(rc == 0 and "Check passed. Nothing was written." in out, "i29-install check", out)
-    rc, out = run("/tmp/i29-install write /tmp/full.img %s ERASE" % digest)
+    rc, out = run("/tmp/i29-install write /tmp/%s %s ERASE" % (there, digest))
     print("        " + "\n        ".join(x for x in (out or "").splitlines() if re.match(r"\d/\d|Stopp|Inst|check|i29-|Noth", x)))
     check("Installed. The router restarts." in (out or "") or m.gone(200), "i29-install write", out)
     check(m.gone(200), "the router restarts by itself", m.text())
@@ -166,15 +167,27 @@ def to612(d, name, start, run, m):
 def tenda612(d):
     print("=== from Tenda's firmware, unlocked only, to Linux 6.12 (telnet)")
     m = machine(d, unlocked(d, "tenda612.flash"))
-    m.start(add=FIRST, extra=v.tar({"full.img": open(os.path.join(d, "full.img"), "rb").read(), "i29-install": (open(os.path.join(d, "i29-install"), "rb").read(), 0o755)}))
-    try:
-        t = v.Telnet("root", PASSWORD)
-        need(t.ok, "telnet login")
-        rc, out = t.run("cd /tmp && tar -xf /dev/sdb && ls -l /tmp/full.img")
-        check(rc == 0, "files copied", out)
-        to612(d, "tenda612", None, lambda c: t.run(c, 400), m)
-    finally:
-        m.stop()
+    # The two files as the guide says: the commands are read from it, and typed. This computer is 192.168.2.2 for the machine
+    with open(os.path.join(REPO, "docs", "guides", "FIRST_FLASH_6.12.md"), encoding="utf-8") as fh:
+        lines = re.search(r"<!-- vm:copy -->\n```sh\n(.*?)```", fh.read(), re.S)[1].strip().split("\n")
+    with tempfile.TemporaryDirectory() as t:
+        shutil.copy(os.path.join(d, "full.img"), os.path.join(t, "i29-full.img"))
+        shutil.copy(os.path.join(d, "i29-install"), t)
+        web = subprocess.Popen([sys.executable, "-m", "http.server", "8000", "--bind", "127.0.0.1", "--directory", t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        m.start(add=FIRST)
+        try:
+            t = v.Telnet("root", PASSWORD)
+            need(t.ok, "telnet login")
+            out = ""
+            for line in lines:
+                rc, out = t.run(line, 200)
+                check(rc == 0 or (line.startswith("ip addr add") and "exists" in out), "typed from the guide: " + line, out)
+            free = re.search(r"Mem:((?:\s+\d+)+)", out)
+            print("        " + (free[0] if free else out))
+            to612(d, "tenda612", None, lambda c: t.run(c, 400), m, "i29-full.img")
+        finally:
+            m.stop()
+            web.kill()
 
 
 def pro612(d):
@@ -545,11 +558,13 @@ def ram612(d):
     print("=== the system of the RAM test image")
     with open(os.path.join(d, "ram-squashfs.bin"), "rb") as fh:
         image = fh.read()
-    flash = bytearray(b"\xff" * 0x410000 + image).ljust(16 << 20, b"\xff")
+    flash = bytearray(random.Random(6).randbytes(0x100000) + b"\xff" * 0x310000 + image).ljust(16 << 20, b"\xff")
     disk = os.path.join(d, "ram612.flash")
     with open(disk, "wb") as fh:
         fh.write(flash)
-    m = v.I29(disk, os.path.join(d, "malta-ram.elf"), os.path.join(d, "rescue-root.cpio"), parts=layout612(flash), nic="lan1", key=os.path.join(d, "key"), net="192.168.1")
+    # the names that a factory flash has, and none of those of our installation
+    parts = layout612(flash).replace("768k(u)", "512k(uboot),128k(ubootconfigA),128k(ubootconfigB)").replace("64k(g),3008k(r),64k(bootstate)", "3136k(r)").replace("(cfgbackup)", "(c)")
+    m = v.I29(disk, os.path.join(d, "malta-ram.elf"), os.path.join(d, "rescue-root.cpio"), parts=parts, nic="lan1", key=os.path.join(d, "key"), net="192.168.1")
     m.start(cpu=os.environ.get("CPU612", "74Kf"))
     try:
         need(m.wait_ssh(400), "SSH at 192.168.1.1 on LAN1, for a PC on a direct cable", m.text())
@@ -566,6 +581,14 @@ def ram612(d):
               "the addresses the Mac always finds (N5, hotplug): 169.254.29.29, 192.168.2.1, fe80::29 on br-lan", out)
         rc, out = m.ssh("i29-report")
         check("===== end of the report" in out, "i29-report", out)
+        # The backup that comes before a first installation (tools/i29_backup.py), as it is typed, without a key: nobody has one there
+        with tempfile.TemporaryDirectory() as t:
+            tool = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "i29_backup.py")
+            r = subprocess.run([sys.executable, tool, os.path.join(t, "b"), "--host", "127.0.0.1", "--port", str(v.SSH)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600, check=False)
+            copy = os.path.join(t, "b", "i29-flash.bin")
+            with open(disk, "rb") as fh:
+                same = os.path.exists(copy) and open(copy, "rb").read() == fh.read()
+            check(r.returncode == 0 and "READY: " in r.stdout and same, "tools/i29_backup.py saves the whole flash, the same bytes", r.stdout)
     finally:
         m.stop()
 
