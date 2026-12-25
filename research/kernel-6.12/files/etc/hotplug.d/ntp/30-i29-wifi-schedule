@@ -1,9 +1,14 @@
 #!/bin/sh
 # The time is known (busybox ntpd). "step": the clock has just jumped to the right time. The others, "periodic" every
-# 11 minutes, count only once a server has answered (stratum below 16).
+# 11 minutes, count only once a server has answered (stratum below 16). Ten minutes after a start without an answer, the
+# Wi-Fi does not wait any longer for an hour that nobody knows.
+UPTIME=${UPTIME:-/proc/uptime}
 case "$ACTION" in
 	step) ;;
-	stratum|periodic) [ "${stratum:-16}" -lt 16 ] 2>/dev/null || exit 0 ;;
+	stratum|periodic) [ "${stratum:-16}" -lt 16 ] 2>/dev/null || {
+		[ "$ACTION" != periodic ] || [ -e /tmp/i29_time_known ] || [ "$(cut -d. -f1 "$UPTIME")" -lt 600 ] || /usr/sbin/i29-wifi-schedule notime </dev/null >/dev/null 2>&1
+		exit 0
+	} ;;
 	*) exit 0 ;;
 esac
 what=late

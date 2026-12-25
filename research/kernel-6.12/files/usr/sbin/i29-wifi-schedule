@@ -3,14 +3,17 @@
 #   i29-wifi-schedule off|on guest|all   cron, at the two hours
 #   i29-wifi-schedule sync               the time has just become known, or jumped: do what the hour asks
 #   i29-wifi-schedule late               later on: only switch on again what should be on (hour missed by crond)
+#   i29-wifi-schedule notime             ten minutes after a start, no time: switch on again what the schedule switched off
 #   i29-wifi-schedule saved              /pro/ has just saved or removed the schedule: never switches anything off
 # The i29 has no clock that runs without power. After a cut it starts at the date of its newest file, then the network
-# gives the time, and crond skips the jobs of a jump of more than an hour: "on" may never come.
+# gives the time, and crond skips the jobs of a jump of more than an hour: "on" may never come. When no server gives the
+# time, its hour is false for as long as that lasts: then the Wi-Fi is on, and "off" does nothing until the time is known.
 # $STATE lists the networks that the schedule itself switched off. Only these come back: a guest network that the owner
 # switched off stays off. It is in /etc because the setting that it explains (disabled=1) is there too.
 STATE=/etc/i29pro_wifi_sched.state
 CRON=/etc/crontabs/root
 LOCK=/var/lock/i29-wifi-schedule.lock
+KNOWN=/tmp/i29_time_known	# written by hotplug.d/ntp/30-i29-wifi-schedule
 
 say() { logger -t i29-wifi-schedule "$*"; }
 block() { sed -n '/^# BEGIN i29-wifi-sched$/,/^# END i29-wifi-sched$/p' "$CRON" 2>/dev/null; }
@@ -91,7 +94,7 @@ migrate() {
 	/etc/init.d/cron restart >/dev/null 2>&1 9>&-
 }
 
-case "$1:$2" in off:guest|off:all|on:guest|on:all|sync:|late:|saved:) ;; *) echo "usage: i29-wifi-schedule off|on guest|all, or sync, late, saved" >&2; exit 2 ;; esac
+case "$1:$2" in off:guest|off:all|on:guest|on:all|sync:|late:|notime:|saved:) ;; *) echo "usage: i29-wifi-schedule off|on guest|all, or sync, late, notime, saved" >&2; exit 2 ;; esac
 mkdir -p "${LOCK%/*}"
 exec 9> "$LOCK"
 flock 9
@@ -99,8 +102,9 @@ flock 9
 read_schedule
 case "$1" in
 	# The same hour twice: no night, so never off (cron runs both lines at once, in any order).
-	off) [ -n "$OFF" ] && [ "$OFF" = "$ON" ] || switch_off "$2" ;;
-	on) switch_on "" ;;
+	off) if [ ! -e "$KNOWN" ]; then say "the time is not known: nothing switched off"
+		elif [ -z "$OFF" ] || [ "$OFF" != "$ON" ]; then switch_off "$2"; fi ;;
+	on|notime) switch_on "" ;;
 	sync) if in_window; then [ -f "$STATE" ] || switch_off "$TARGET"; else switch_on ""; fi ;;
 	late) in_window || switch_on "" ;;
 	saved) if in_window; then switch_on "$(slots "$TARGET")"; else switch_on ""; fi ;;
