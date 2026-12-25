@@ -1,6 +1,6 @@
 # Forwarding without the CPU on Linux 6.12 (T71, T101)
 
-**On 2026-12-25 `right_fdb` worked on the i29: 929 to 941 Mb/s both ways, every CPU at 6 % or less, for 2 min 16 s** ([hardware log §45](HW_FINDINGS_2026-12-20.md)). `right_auto` has not run there yet.
+**On 2026-12-25 `right_fdb` worked on the i29: 929 to 941 Mb/s both ways, every CPU at 6 % or less, for 2 min 16 s** ([hardware log §45](HW_FINDINGS_2026-12-20.md)). **`right_auto` ran there for 82 minutes the same day, 832 to 941 Mb/s, and frames from the Wi-Fi to a cable skip the CPU too** (§46). Its 5 s of listening are felt under load.
 
 The rest is the state on 2026-12-22, written without the router, and the first release does not wait for it (maintainer, 2026-12-23). Each statement says where it
 comes from: *read* (source code), *simulated* (QEMU on a PC), *measured* (the i29), *deduced* (to be checked).

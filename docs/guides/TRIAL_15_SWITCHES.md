@@ -70,6 +70,7 @@ To be filled in on the day, one line for each switch, a failure included. No add
 | 4, `fast_drop` 0 | 2026-12-25 | The same | 39 to 42 | The same | 0 / 0 | Stays at -1: no gain |
 | 5, both | 2026-12-25 | The same | 39 to 44 | The same | 0 / 0 | Stay off: no gain |
 | A2, `right_fdb` | 2026-12-25, 2 min 16 s | 389 Mb/s | **929 to 941, CPUs at 6 % at most** | 387 | 0 / 0 | The exchange works. Next: `right_auto`, with the maintainer's word |
-| A3, `short_path` 3 | 2026-12-25 | 341 to 400 | 630 to 851 | | 0 / 0 | On since 11:24, until 21:00, with a guard |
+| A2, `right_auto` | 2026-12-25, 82 min | About 380 | **832 to 941, CPUs mostly under 9 %** | 373 to 383 | 0 / 0 | Works ([§46](../reference/HW_FINDINGS_2026-12-20.md)). On for the night since 13:28. Left: the drops of the PoE switch, the 5 s of listening |
+| A3, `short_path` 3 | 2026-12-25 | 341 to 400 | 630 to 851 | | 0 / 0 | 25 min more from 11:24, clean, then turned off for `right_auto` |
 
 Details and method: [hardware log §45](../reference/HW_FINDINGS_2026-12-20.md).

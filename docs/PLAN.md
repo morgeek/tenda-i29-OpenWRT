@@ -55,7 +55,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | W16 | P3 | Are silent devices sent away? Not seen in five and a half hours of the day, nor from 23:42 to 07:50 (§43) | E75 |
 | S0, S8 | P1 | The matrix of speeds, against Tenda's figures | E5 |
 | S13 | P1 | Slow download from the cable to 5 GHz, 122 to 154 Mb/s: [the minute that settles it](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | E4 |
-| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night. **Yes, 940 Mb/s (2026-12-25, §45).** Left: `right_auto`. | E14 |
+| S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night. **Yes, 940 Mb/s (2026-12-25, §45).** **`right_auto` works too, 82 min (§46), on for the night of 2026-12-25.** Left: the night, the count of the drops of `lan0`, the 5 s of listening that lose UDP above 400 Mb/s. | E14 |
 | S2 | P1 | GRO off | E13 |
 | S4b | P1 | Load spread over the CPUs: one phone lost 7 % over the Wi-Fi ([checks](reference/PACKET_STEERING_6.12.md#checks-on-the-i29)) | E5 |
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |

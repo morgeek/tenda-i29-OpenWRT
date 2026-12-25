@@ -51,7 +51,7 @@ First installation of 6.12: 11 of the 13 conditions of [`FIRST_FLASH_6.12.md`](g
 | F2 | Both sockets at 1 Gb/s | **On the i29** | Speed: R10 |
 | F3 | Wi-Fi on both bands, group frames, printing from phones | **On the i29** | D11, D13. 32 clients per band; 7 networks per radio |
 | F4 | Several networks per radio | Simulated | On the air for a moment, no device joined (W5) |
-| F5 | Hardware acceleration | By hand, for 2 minutes, **on the i29** | `flow_offloading_hw` takes routed traffic only, and the i29 is a bridge. The road is the [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): **by hand it gave 940 Mb/s on 2026-12-25** ([§45](reference/HW_FINDINGS_2026-12-20.md)); the automatic version is untried (S6) |
+| F5 | Hardware acceleration | By hand, for 2 minutes, **on the i29** | `flow_offloading_hw` takes routed traffic only, and the i29 is a bridge. The road is the [address table of the switch](reference/HW_BRIDGE_OFFLOAD_6.12.md): **by hand it gave 940 Mb/s on 2026-12-25** ([§45](reference/HW_FINDINGS_2026-12-20.md)); the automatic version ran 82 minutes the same day (§46) and is on for the night (S6) |
 | F6 | Processor clock 800/600/150 MHz | **On the i29** | An hour under traffic (E19) |
 | F7 | LEDs; reset button | LEDs on the i29 | A press on 6.12: simulated only |
 | F8 | `/pro/` | **On the i29** | What was not tried: [audit of the page](reference/PRO_UI_AUDIT_6.12.md) |

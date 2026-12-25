@@ -1483,3 +1483,66 @@ No gain from the image itself. The 5 GHz upload is lower in these three runs; it
 - **`del_client` with `ban_time` 2400000 refuses nobody, without an error; 2000000 works.** Deduced: the time is converted to microseconds and overflows above 2,147,483 ms, so 35 minutes is the most. The "hour" of our guide could not work. Check with `ubus call hostapd.phy1-ap0 list_bans`. A first pass of E74 was lost this way.
 - `br-lan` has two IPv4 addresses: a script that reads "the" address must take the first one. A first pass of the group-frame trial was lost this way.
 - After the installation the Mac had joined another access point by itself: check the network, not only the band, before each figure.
+
+## 46. Image 15: `right_auto` for the first time, 82 minutes (`0a441b0`, 2026-12-25, 11:49 to 13:30 local)
+
+**The automatic direct way works on both sockets: 929 to 941 Mb/s, every CPU at 6 % or less in short runs, files intact, no firmware assert, no kernel warning.** It is on again since 13:28, for the night, with a guard. `short_path` and `shortcut` are at 0.
+Same PC, server and program as §45. `echo "lan0 lan1" > right_auto`: `state=on` within 10 s, 12 to 22 addresses, all of the household's wired devices.
+
+### Before it: does the switch send a frame back to its own socket?
+
+No. An invented address was written for `lan0` with `right_fdb`, and the server sent 50 frames to it through the PoE switch: none came back. Not tried on `lan1`, where there is one device. With `right_auto` on, 140 s of listening on the server showed no frame of its own coming back either.
+
+### Speed
+
+| | `right_auto` | Off, right after |
+|---|---|---|
+| Short runs, 1 and 8 connections | 939, 941 to `lan1`; 929, 934 to `lan0` | §45: about 390 |
+| 4 runs of 110 s, 4 connections, to `lan1` | **911, 832, 911, 901 Mb/s** | 373, 383, 382, 378 Mb/s |
+| CPUs in these runs | 5 to 8 %, one run 5 to 22 % | `cpu0` 97 to 98 %, the others 55 to 79 % |
+| 2 x 500 MB, SHA-256 | Intact, 928 and 938 Mb/s | |
+
+**The 5 s of listening every 75 s are seen by the user.** All frames then go through the CPU, which takes about 400 Mb/s: the speed falls to 82 to 312 Mb/s in the worst second, and UDP at 600 Mb/s lost 86,756 of 449,005 frames (19 %) and had 3,563 out of order over 10 s.
+Ideas, not tried: `shortcut` 1 together with it, so that these 5 s run at about 640 Mb/s; or reading the age of the entries, as the vendor does, instead of emptying the table.
+
+### From the Wi-Fi to the cable, the CPU is relieved too
+
+The Mac on 5 GHz at -40 dBm, server on the `lan0` side, three times each way.
+
+| | Up, Mb/s | `cpu0` | Down, Mb/s | `cpu0` |
+|---|---|---|---|---|
+| Off (§45, 10:38) | 188, 188, 217 | 41 to 47 % | 84, 97, 85 | 17 to 24 % |
+| `right_auto` | 224, 240, 145 | **10 to 12 %** | 75, 69, 61 | 20 to 23 % |
+
+A frame from the Wi-Fi to a wired device no longer goes through the CPU. The other way does not change, as designed. The lower download is not explained: one series of each, three hours apart.
+mDNS: 28 answers of 30 from the Wi-Fi, 29 of 30 from the cable. 26 addresses of the house answered the server.
+
+### The drops of the PoE switch (D12)
+
+At 11:54:33, 11:59:48 and 12:16:12 the server and `lan0` lost their link together, to within two seconds (clocks not compared), for 10 to 12 s. `right_auto` was on each time, for some 18 minutes in all, against one drop in the 2 h 25 before. Hence the comparison:
+
+| | Time | Drops |
+|---|---|---|
+| On, ordinary traffic | One hour, 12:10 to 13:12 | 1 |
+| On, about 890 Mb/s | 7 min 20 s | 0 |
+| Off, about 380 Mb/s | 7 min 20 s | 0 |
+
+No pause frame, received or sent, on `lan0`, from 12:18 to 13:27, read every 5 s. **The three drops look like the groups already seen on image 14 (22 in 24 h, §43), but the comparison is too short to clear `right_auto`.** The night will tell: count the drops, and look at the other machine of that switch each time.
+
+### `short_path` 3 and the phone
+
+On from 11:24 to 11:49 after §45, without an error; it was turned off for `right_auto`. Phone at 2 m on 5 GHz, held there, -36 dBm, Google test, Turin:
+
+| Test | Down, Mb/s | Up, Mb/s | At level 0 the same morning (§44) |
+|---|---|---|---|
+| 1 | 352.8 | 338.8 | 137.3 / 249.0 |
+| 2 | 337.8 | 228.8 | 302.8 / 287.0 |
+| 3 | 305.4 | 306.7 | 342.2 / 358.6 |
+
+Steadier, but three tests prove no gain. Tenda: 439 to 550 down.
+
+### This phone refuses the invitations to 5 GHz
+
+It stayed on 2.4 GHz at 2 m (-46 dBm there, -33 dBm heard on 5 GHz). `usteer` invited it nine times from 11:28 to 11:45: **eight answers `status_code=1`, one `status_code=7`**. Refused on 2.4 GHz for 30 minutes (`del_client`, `ban_time` 1800000), it was on 5 GHz within 5 s.
+Before that, from 11:18 to 11:22, it changed band nine times by itself, a few minutes after our last restart of the 2.4 GHz.
+So an invitation is not enough for such a phone. A short refusal after several `status_code` 1, only for a device well heard on 5 GHz, is an idea to weigh: not written, not tried. This is separate from the frozen signal of T183.
