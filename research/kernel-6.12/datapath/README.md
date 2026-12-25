@@ -1,4 +1,4 @@
-# Lighter packet path (T95, T96, T98, T99, T100, T152, T172, T187)
+# Lighter packet path (T95, T96, T98, T99, T100, T152, T172, T187, T197)
 
 Study, order and router test: [`docs/reference/HARDWARE_MAX_6.12.md`](../../../docs/reference/HARDWARE_MAX_6.12.md).
 
@@ -33,6 +33,7 @@ Take the series from `dev`: in the first versions of `0009` (old commits of the 
 | `0023` | With more than 32 Wi-Fi clients on both bands together, `dc_mcast_fair` is always on: with 32 copies the last ones would have none. Below nothing changes. Goes with [`0048`](../wave600-gen6b/README.md) of the Wi-Fi driver |
 | `0024` | `copy_prepare`: a copy no longer reads from the memory what it is about to overwrite. 1 for sent frames, 2 for received ones too ([why](../../../docs/reference/HARDWARE_MAX_6.12.md#a-copy-that-does-not-read-what-it-overwrites)) |
 | `0025` | `tx_frames`, a parameter of the Wi-Fi driver: how many frames the chip may hold to send, for both bands. 32 up to now, 8192 with Intel's driver ([why](../../../docs/reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-plan-full-speed-on-both-bands-without-loss)). A chip that stops gives them back to the switch, which lost up to 64 at each restart (A28). **Six files of the Wi-Fi driver**, and `grx500-datapath.c`. It is here and not in `wave600-gen6b/` because 24 patches between the two would have to change |
+| `0026` | One lock for the registers of the switch tables. Reading the file `status` while `right_auto` wrote or removed an address could write it with other words, or in another place (T197). A correction, always on. Found by reading the code: nobody has seen it on the i29 |
 
 On the router, [`tools/hwtest/net_bench.sh`](../../../tools/hwtest/net_bench.sh) tries `0002` to `0004` and `0007` in one pass. `0008` to `0010`, `0014`, `0022` and `0024` have
 [their own steps](../../../docs/reference/HARDWARE_MAX_6.12.md#test-on-the-i29). [`tools/hwtest/frame_losses.sh`](../../../tools/hwtest/frame_losses.sh) says
@@ -48,7 +49,7 @@ Beside them, [`../soc/optional/997-…`](../soc/optional/997-net-packet-path-for
 
 `test/run.sh` compiles the whole real `grx500-datapath.c` for a PC kernel, with simulated registers, and runs it in QEMU under KASAN and
 kmemleak. It also types the commands of the router test, read from the study, and runs `net_bench.sh`, then `i29-net-watch` with an output queue that is stuck on
-purpose. `test/test_gswip.py`, which it starts first, runs the real `grx500-gswip.c` on simulated registers. It takes two to five minutes. It proves
+purpose. `test/test_gswip.py`, which it starts first, runs the real `grx500-gswip.c` and `grx500-pae.c` on simulated registers. It takes two to five minutes. It proves
 neither a speed nor what the real switch answers. The queue that drops frames is a model of what we read in the vendor's source.
 
 Buffers that belong to the hardware are filled with garbage and closed to the CPU: KASAN reports whoever still touches one. A received frame stays closed until the driver

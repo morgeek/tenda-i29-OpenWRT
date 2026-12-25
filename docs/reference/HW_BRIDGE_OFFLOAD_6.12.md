@@ -230,6 +230,10 @@ cat $f
 
 If all this holds, leave it on for a night with the usual devices, and compare the log and the losses with the night before.
 
+**On images 15 and 16, `echo off` before `first_checks.sh`, `path_load.sh` or `wifi_down.sh`.** They read the driver's file `status`, which uses the registers of the table without its lock: an address that is written in the same
+fraction of a millisecond may be lost, or land in another line. The sign would be a wired device that nobody reaches from the other cable until `echo off`. Found by reading the code (T197), never seen; corrected by
+[`datapath/0026`](../../research/kernel-6.12/datapath/README.md).
+
 ### With the turns (E81)
 
 With an image that holds `0004`, wired devices as every day. While an `iperf3 -t 160 -i 1` runs from PC0 to PC1:
