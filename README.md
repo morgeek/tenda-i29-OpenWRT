@@ -7,34 +7,38 @@
 This project replaces the whole system of the **Tenda i29, hardware revision V1.0 only** (Intel GRX350, Wi-Fi 6 AX3000, 16 MiB of flash, 128 MiB of memory) by **OpenWrt 25.12 on Linux 6.12**, with a boot guard, a rescue system and its own web page, `/pro/`.
 
 > [!WARNING]
-> **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](docs/STABILITY_STATUS.md#release-acceptance-gate-roadmap-5) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
+> **This is a test version.** It runs every day on one i29, the maintainer's. It has not passed its [release criteria](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/STATUS.md#release-criteria) yet, and no 6.12 image is published as a release. Read the known defects below before you install anything.
 
-## State on 2026-12-22
+## State on 2026-12-25
+
+**This branch is behind the i29.** `main` holds the code of trial image 12 (`6cdeea5`, 2026-12-22). The i29 now runs trial image 15 (`0a441b0`), and image 16 is built but not installed: both are on the branch [`dev`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/dev). `main` takes a newer image once the network stop below is explained. The tables are about image 15 on the i29; the proof of each line is in [`STATUS.md` on `dev`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/STATUS.md).
 
 ### What works on the i29
 
 | | Seen on the router |
 |---|---|
-| Wi-Fi 6 on both bands, WPA2 and WPA3 | 14 to 17 devices on 2.4 GHz and 2 to 7 on 5 GHz. A phone on 5 GHz: 268 Mb/s down, 289 up |
-| Both sockets at 1 Gb/s | About 290 to 380 Mb/s between them: every frame goes through the processor |
+| Wi-Fi 6 on both bands, WPA2 and WPA3 | 17 devices on 2.4 GHz and up to 7 on 5 GHz. A phone on 5 GHz: about 270 to 340 Mb/s down |
+| Both sockets at 1 Gb/s | About 400 Mb/s between them; 832 to 941 without the processor, a function of image 15 on trial, off at the start |
 | Boot guard and rescue system | Three failed starts lead to the rescue system by themselves, and an image was written back from there without a serial console |
-| `/pro/`, Home Assistant link (MQTT), settings backup | Read and tried on the router; what was not tried is in the [audit of the page](docs/PRO_UI_AUDIT_6.12.md) |
-| Upgrade with `sysupgrade`, settings kept | Several times on 2026-12-22 |
+| `/pro/`, Home Assistant (MQTT) | What was not tried yet is [listed](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/guides/I29_TRIALS.md#what-has-never-run-there) |
+| Upgrade with `sysupgrade`, settings kept | At each trial image |
 
 ### Known defects
 
 | Defect | Detail |
 |---|---|
-| **LAN0 loses its link** for 10 to 14 seconds, several times a day | Cause unknown ([D12](docs/STABILITY_STATUS.md#open-defects)) |
-| **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | Fix tried on a simulator only (D11) |
+| **The network can stop while the system runs on:** cables and Wi-Fi, until a restart | Seen once, on image 13, after 11 h 24 with a faster path that is off since. Cause not proven ([D14](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/STATUS.md#open-defects)) |
+| **The Wi-Fi firmware can crash:** all devices reconnect, within about 20 s | Seen once on image 14. Corrected in image 15, not in this branch; the long trial is left (D15) |
+| **5 GHz can become deaf** after a firmware crash during a Wi-Fi reload; a restart cures it | Seen once. A correction runs since image 13, not in this branch (D11) |
 | **Wi-Fi can stop passing traffic** until a restart | Seen once, cause unknown (D7) |
-| Slow downloads from the local network to Wi-Fi, 105 to 138 Mb/s on 5 GHz; slow 2.4 GHz downloads | Cause unknown (D13) |
-| "Auto" channel, channels 52 to 140 and 160 MHz | Do not use: refused by `/pro/`, or never tried |
-| No hardware acceleration | Written, off, never tried on the router |
+| Slow downloads from the local network to the Wi-Fi, on both bands | Under study (D13) |
+| Another country, the "Auto" channel, channels 52 to 140, 160 MHz | Do not use: they can stop the Wi-Fi |
 
-**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries. An image built from this branch has not been installed: the i29 runs the trial image `6cdeea5`, which has the same code.
+The drops of the `lan0` link that this page listed before come from the switch the i29 is cabled to, not from the i29.
 
-What is left to do is in one list: [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md).
+**Not done yet:** 24 hours on each band, 30 cold starts, 100 recoveries on one image. An image built from this branch has not been installed.
+
+What is left to do is in one list: [`PLAN.md` on `dev`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/PLAN.md).
 
 ## Install
 
@@ -140,8 +144,8 @@ The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is
 
 | Document | Contents |
 |---|---|
-| [`docs/STABILITY_STATUS.md`](docs/STABILITY_STATUS.md) | **What is proven, what is not**, and the open defects |
-| [`docs/PATH_TO_THE_GOAL.md`](docs/PATH_TO_THE_GOAL.md) | **The list of all open work** |
+| [`STATUS.md` on `dev`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/STATUS.md) | **What is proven, what is not**, and the open defects. [For this branch, on 2026-12-22](docs/STABILITY_STATUS.md) |
+| [`PLAN.md` on `dev`](https://github.com/morgeek/tenda-i29-OpenWRT/blob/dev/docs/PLAN.md) | **The goal, the order, and all the open work** |
 | [`docs/HW_FINDINGS_2026-12-20.md`](docs/HW_FINDINGS_2026-12-20.md) | The measurements made on the router |
 | [`docs/ANTIBRICK_DESIGN.md`](docs/ANTIBRICK_DESIGN.md) | Boot guard and rescue system |
 | [`research/kernel-6.12/README.md`](research/kernel-6.12/README.md) | How the 6.12 image is built, and its patches |
