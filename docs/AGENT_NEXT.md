@@ -13,7 +13,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 - **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. Access point only.
 - **Where it stands:** it runs on the maintainer's i29 every day (image 14). Once, the whole network stopped (D14); once, the Wi-Fi firmware crashed (D15, corrected, not installed yet). **Nothing counts more than these two.**
-- **What waits:** most of what is written waits for a trial on the i29, not for more code. Image 15 is closed. Image 16, the last one with something new, holds T170 to T187, and waits for the boot guard.
+- **What waits:** most of what is written waits for a trial on the i29, not for more code. Image 15 is closed. Image 16, the last one with something new, holds T170 to T189: nothing planned for it is left to write. It waits for what image 15 teaches, and for the maintainer.
 
 | You want | Read |
 |---|---|
@@ -26,11 +26,11 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `dev`.** Merged too: T183 to T188 (pull requests 126 to 128, and three merges). Next free numbers: T189, Wi-Fi patch `0055`, packet path patch `0026`, trial E83, lines W22 and S17.
+**Start from `dev`.** Merged too: T183 to T189 (pull requests 126 to 128, and four merges). Next free numbers: T190, Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
 
 ## Your next task
 
-**Agents without the router:** first **the boot guard, A43, A44, A47 and A48**: it is what image 16 still lacks. Then the first free line of [Without the router](PLAN.md#without-the-router) in the plan. A line is taken when a branch with its number exists on `origin`.
+**Agents without the router:** the first free line of [Without the router](PLAN.md#without-the-router) in the plan. A47 waits for the maintainer's word. A line is taken when a branch with its number exists on `origin`.
 
 **The session that has the router**, one change at a time:
 
