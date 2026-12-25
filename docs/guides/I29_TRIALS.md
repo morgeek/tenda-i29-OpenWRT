@@ -9,7 +9,7 @@ thing: the commands, what must be seen, what it cuts.
 
 **In what order**
 
-1. **Until 2026-12-25, 07:50, a watch of 24 h is under way** (hardware log §41). Until then, only [what cuts nothing](#image-14-nothing-is-cut).
+1. **The watch of 24 h ended on 2026-12-25, 07:50** (hardware log §43): no restart, no network stop, one crash of the Wi-Fi firmware (D15).
 2. Then [what touches the Wi-Fi or the cables](#image-14-after-the-watch), one trial after the other.
 3. The button and the factory reset wait for [an image that holds the Wi-Fi files](#the-next-image): on the installed one they are in `/overlay` only, and 5 s on the button erase them (C1).
 4. [The long runs](#the-long-runs), on one image that does not change, once the network stop of 2026-12-23 (D14) is explained.
@@ -140,7 +140,7 @@ silent() { for d in $(iw dev | awk '/Interface/ {print $2}'); do iw dev $d stati
 silent                                                     # for each device, how long it has said nothing
 ```
 
-Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. To be read again after the night.
+Count `disassociated` only: `hostapd` writes a second line, `deauthenticated due to inactivity`, for a device that had already gone. **First reading, image 14, 2026-12-24, 14:32 to 20:05:** 14 lines with `inactivity`, 3 real removals, of two devices. Those looked at came back after 28 minutes and after two hours, not at once: devices that had left, not W16. **Second reading, 23:42 to 07:50:** no removal at all (§43).
 
 After a stop of the network everybody is silent: such removals do not count. The same devices again and again on a normal day: W16 is real here. `0044` corrects it: E76.
 

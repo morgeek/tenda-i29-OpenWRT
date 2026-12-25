@@ -41,7 +41,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
-| N1 | P0 | 24 h at level 0, a whole night among them | E2, until 25 December, 07:50 |
+| N1 | P0 | 24 h at level 0, a whole night among them: **done on image 14** (§43), one crash of the Wi-Fi firmware (D15). Again on image 15, without a crash | E2 |
 | S4 | P0 | **D14, the network stop:** the reading after the night, then a day at `short_path` 3 with somebody near the i29. Then only decide on `short_path` | [Page](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order), E7 |
 | W1 | P0 | **D11:** a restart of the Wi-Fi chip in the middle of a reload | E12 |
 | W2 | P0 | **D7:** ping clients before and after each change of driver; if it comes back, [what to read](STATUS.md#if-d7-comes-back) | E10 |
@@ -49,7 +49,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | W5, W6 | P1 | Several networks per radio with real devices: DHCP, isolation of the guests on one band and between the bands. Then a VLAN, to hide the home network from the guests | E21, E22, E45 |
 | W9 | P1 | Group frames: SSDP, renewal of an address, numbered UDP. ARP, mDNS and printing are done | E5, E20, E36 |
 | W10 | P1 | WPA2/WPA3: counts of association, renewal of the group key | E6 |
-| W16 | P3 | Are silent devices sent away? Not seen in five and a half hours | E75 |
+| W16 | P3 | Are silent devices sent away? Not seen in five and a half hours of the day, nor from 23:42 to 07:50 (§43) | E75 |
 | S0, S8 | P1 | The matrix of speeds, against Tenda's figures | E5 |
 | S13 | P1 | Slow download from the cable to 5 GHz, 122 to 154 Mb/s: [the minute that settles it](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#the-readings-that-settle-it) | E4 |
 | S6 | P1 | `right_fdb`: do the two sockets exchange frames without the processor? If so, `right_auto` for a night | E14 |
@@ -58,7 +58,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 | S7 | P2 | Checksums by the switch, jumbo pool, detour of `lan0` | E15 |
 | S11 | P3 | An hour at the slow clock, under traffic | E19 |
 | U1 | P1 | `/pro/`: what the [audit of the page](reference/PRO_UI_AUDIT_6.12.md) marks "not tried yet". To correct: a client below the *weak signals* threshold is sent away every minute | E11, E18, E21 to E37, E47, E50 |
-| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). If the night confirms them: the proposed values and the text of `/pro/` | A night |
+| T163 | P2 | Band steering: -60 dBm for 2.4 GHz and -85 for the "5 GHz threshold", which acts on both bands, on trial ([§41, §42](reference/HW_FINDINGS_2026-12-20.md)). The night confirms them for all devices but one, which changed band 12 times (§43). Left: the proposed values, the text of `/pro/`, and `usteer` that repeats a useless invitation every two minutes | — |
 | N6 | P1 | Six wrong passwords from a phone: it has to wait, the Mac does not. A day with `0028`, clients of both bands still there | E27, E28 |
 | A3 | P1 | A network that is not on the air: who says it? | E16 |
 | B4, B5 | P1 | Wi-Fi schedule and second factor after a power cut | E49 |

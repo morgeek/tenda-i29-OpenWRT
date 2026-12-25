@@ -1312,3 +1312,35 @@ frame, and our driver told the clients that they may. [Analysis](WIFI_APP_FATAL_
 - **Discovery (mDNS) from a Mac:** the printer answered 15 questions of 15 by the cable, and 12 of 15 from 5 GHz. A few group frames are lost on the Wi-Fi; the cause was not looked for (see audit A9).
 - No isolation: `ap_isolate=0`, no isolated port in the bridge, multicast snooping off. Ports 631, 9100, 80 and 515 of the printer answer the Mac.
 - The other half of E20, finding a television or a speaker from the phone, is still to do.
+
+## 43. Image 14: 24 hours at level 0 (image `eaf5e5e`, 2026-12-24, 07:47 to 2026-12-25, 07:51 local)
+
+**The i29 ran 24 h 03 without a restart and without a network stop. The Wi-Fi firmware crashed once (D15, §42), and not again in the 17 h 18 that followed.** `short_path` 0, band steering and the Wi-Fi health of each device on since the first morning. Household traffic only: no load was made on purpose in the evening nor in the night.
+
+| What | Read |
+|---|---|
+| D14 | **Not seen.** The 13 h 25 after which it came on 2026-12-23 were passed at 21:12. `/etc/i29_net_stall.txt` does not exist |
+| `used`, every 5 minutes | 0 on both switches in 265 readings of 267. The two others, 2 at 11:50 and 1 at 01:10, on the right switch, were back to 0 at the next. No reading from 15:41 to 17:29 (hole of the Mac, §42) |
+| Output queues, 17:29 to 07:49 | No frame dropped, none waiting |
+| Kernel | No warning, no fault |
+| `lan0` (D12) | 22 drops in 24 h, 3 of them since 17:29. The two of the night: 00:19 and 03:33, 10 to 12 s each. `lan1`: 1 since the start, none since 17:29 |
+| Memory available, 17:29 to 07:49 | 19.3 MB at the beginning, 19.4 at the end, 16.8 at least: no growth seen |
+| Heat, 17:29 to 07:49 | Processor 71 °C and Wi-Fi chip 61 °C at most |
+| Traffic, 17:29 to 07:49 | In and out, GB: `lan0` 8.0 and 10.4, `lan1` 4.0 and 2.2, 2.4 GHz 0.8 and 1.4, 5 GHz 1.5 and 1.3 |
+| Clients | 11 to 13 on 2.4 GHz, 5 to 7 on 5 GHz |
+| `first_checks.sh` at 24 h | One failure: the assert of §42, already counted |
+
+### Band steering over the night (T163), 22:00 to 07:50
+
+- **One device changed band, 12 times**; none of the others did. Over the whole day it made 42 changes of 46. It accepted 2 invitations in the night: the log does not say what caused the other changes, the device or the i29. At 07:50 it was on 5 GHz at -78 dBm.
+- **A useless invitation, about every two minutes:** a device on 2.4 GHz accepts each time, and the target it names is the 2.4 GHz network it is already on. 291 times in the night, 583 since the first morning. No harm seen.
+- **Another device refuses** (`status_code=7`) at about the same pace: 117 times from 23:22 on. `usteer` goes on asking.
+- So the thresholds hold for all but one device, and what is left to correct is the repeated question, not the threshold.
+
+### Silent devices (E75, W16)
+
+The log of the i29 went back to 23:42. From then to 07:50: **no removal for inactivity** (`disassociated due to inactivity`: 0). The 5 lines `deauthenticated due to inactivity` are all of the device that changes band, for the band it had left.
+
+### The renewal of the group key, after 24 h
+
+At 07:49 the i29 renewed the group key of both bands. **16 devices of 18 answered. Two on 2.4 GHz, received at -75 dBm, did not** (`group key handshake failed (RSN) after 4 tries`): they were disconnected and came back 16 s later. Seen once, the only renewal in that log. Whether they slept or the frames were lost is not known. To be looked at again at the next renewal: the same two devices each day would be a defect.

@@ -34,7 +34,7 @@ T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new
 
 **The session that has the router**, one change at a time:
 
-1. The end of the watch of image 14 (2026-12-25, 07:50), then the [readings of D14](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order).
+1. The watch of image 14 is over ([§43](reference/HW_FINDINGS_2026-12-20.md)). The [readings of D14](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order).
 2. The [figures of image 14](guides/TRIAL_15_SWITCHES.md#before-the-installation-on-image-14), which image 15 is compared with.
 3. Image 15, completed with the Wi-Fi files (C1), then [its switches, then the accelerations](guides/TRIAL_15_SWITCHES.md).
 4. Between two of these steps, the other lines of [On the i29](PLAN.md#on-the-i29-with-image-14). `short_path` stays at 0 until step 1 is over.
