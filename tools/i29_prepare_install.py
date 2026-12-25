@@ -43,7 +43,7 @@ def find(folder):
     for where, _, names in os.walk(folder):
         for what, end in WANTED.items():
             for name in names:
-                if name == end or (what == "main" and name.endswith("-" + end)):
+                if name == end or (what in ("main", "ram") and name.endswith("-" + end)):
                     if what in found:
                         die("two files for the %s: %s and %s. Unzip one artifact in a folder of its own" % (what, found[what], os.path.join(where, name)))
                     found[what] = os.path.join(where, name)
