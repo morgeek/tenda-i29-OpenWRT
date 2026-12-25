@@ -11,7 +11,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## In one minute
 
-- **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Seven objectives, each with its measure: [the goal](PLAN.md#the-goal).
+- **What we make:** a system that replaces Tenda's on the i29, better than Tenda's, on Linux 6.12. An access point up to the release; after it, client mode, and a router mode if the memory allows it. Eight objectives, seven for image 17 and one after it, each with its measure: [the goal](PLAN.md#the-goal).
 - **Where we are:** [stage 1 of 4](PLAN.md#the-order). Image 15 is on the maintainer's i29 and is being read. Image 16 is written, its whole build is green (`118c360`), and it is closed to anything new; it is not installed. Image 17 takes corrections only and must be near a production image.
 - **What counts most:** the network stopped once (D14), the Wi-Fi firmware crashed once (D15). A defect seen on the i29 goes before every task below.
 - **What we lack is trials on the i29, not code.** Do not add a function before image 17 has passed. **After it, every missing function must come:** the maintainer said on 2026-12-25 that all that Tenda's system did must exist in the end, and more. Only Tenda's cloud and controller are forbidden. None of the others is dropped without the maintainer's word.
@@ -37,4 +37,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T195 (T192 to T194 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
+Branches start from `dev`. Next free: task T196 (T192 to T195 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
