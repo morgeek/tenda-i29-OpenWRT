@@ -3797,8 +3797,30 @@ local methods = {
 			if vlanid < 0 or vlanid > 4094 then
 				return { ok = false, error = "Invalid VLAN ID (0-4094)" }
 			end
+			-- 6.12 (A54): with the VLANs off, owrt_apply_vlans() puts every network on the home one. Refused, not done without a
+			-- word. With them on, a new number joins their list, as in setQvlanConfig: otherwise no socket would carry it
+			local vlanlist
+			if enabled and vlanid > 0 and not IS_STOCK then
+				local v = read_vlan_summary()
+				if not v.enabled then
+					return { ok = false, reason = "vlan_off", error = "The VLANs are off: this network would be on your home network. " ..
+						"Turn them on first in 'Switch VLAN Configuration', or choose VLAN 0" }
+				end
+				local ids, known = {}, vlanid == v.mgr_vlan
+				for id in v.vlanlist:gmatch("%d+") do
+					ids[#ids + 1] = tonumber(id)
+					known = known or tonumber(id) == vlanid
+				end
+				if not known then
+					if #ids >= 16 then return { ok = false, error = "Maximum 16 VLANs supported in vlanlist" } end
+					ids[#ids + 1] = vlanid
+					table.sort(ids)
+					vlanlist = table.concat(ids, " ")
+				end
+			end
 
 			backup_once("wireless")
+			if vlanlist then backup_once("vlan") end
 			do_config_guard("arm")
 			ensure_ssid_section(sec)
 
@@ -3821,6 +3843,7 @@ local methods = {
 				end
 				cmd = cmd .. " && uci commit wireless"
 				exec_out(cmd)
+				if vlanlist then exec_out("uci set vlan.global.vlanlist='" .. vlanlist .. "' && uci commit vlan") end
 				if not IS_STOCK then owrt_apply_vlans() end
 				exec_out(
 					"dirty=0; i=0; while n=$(uci -q get firewall.@zone[$i].name 2>/dev/null); do " ..

@@ -142,15 +142,9 @@ Asked again by the maintainer on 2026-12-25: keep the smart devices apart from t
 
 So a device on the second network still reaches the whole home today, unless a VLAN works from end to end.
 
-**Defect: the VLAN number of the guest assistant can be lost without a word** (A54 of the [plan](../PLAN.md#without-the-router)). `owrt_apply_vlans()` reads the settings of the *Switch VLAN Configuration* card:
-
-| VLAN engine of that card | Number in its list | What the assistant writes for VLAN 30 | Result |
-|---|---|---|---|
-| Off (the default) | — | The network goes to `lan`; the answer is `ok` | The devices are on the home network, against what was asked |
-| On | No | `br-lan.30`, without a `bridge-vlan` that carries it to a socket | By reading: no way out by the cable |
-| On | Yes | `br-lan.30`, tagged on `lan0` | As wanted |
-
-Until it is corrected: apply the VLAN card first, with the number in its list.
+**The VLAN number of the guest assistant** was lost without a word when the *Switch VLAN Configuration* card was off, which is the default: the network went to the home and the answer was `ok`
+(A54). Since T196 the page refuses it and says why. When the card is on, a number that is not in its list joins it, so that a trunk socket carries it. Tested on OpenWrt 25.12 in a container
+(`tests/integration/settings612_it.sh`), not on the i29: until image 17, apply the VLAN card first, with the number in its list.
 
 **Two ways to do it.** The i29 is an access point and does not route.
 
