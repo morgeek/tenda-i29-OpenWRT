@@ -16,21 +16,22 @@ lantiq=$port/target/linux/lantiq
 bf=$lantiq/xrx500/base-files
 fail() { echo "::error::port/apply.sh: $*" >&2; exit 1; }
 
-# K7 (docs/history/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one every test of this repository ran on. Linux d1cb143
-# ("irqchip/mips-gic: Prevent indirect access to clusters without CPU cores"), in later kernels, leaves the CPU timer's
-# interrupt masked on a single-cluster chip like the GRX350: the start then hangs in calibrate_delay, with no message
-# (fixed by e7ea0d988 in the FRITZ!Box port). A newer 6.12 needs that fix, or a check that irq-mips-gic.c has no
-# mips_cps_multicluster_cpus() guard in gic_(un)mask_local_irq_all_vpes() and gic_irq_domain_map(); the emulated start
-# (tools/emu_kernel_start.py) then also checks that the timer's interrupt is mapped and unmasked.
-grep -qx 'LINUX_VERSION-6.12 = .112' "$port/target/linux/generic/kernel-6.12" ||
-	fail "the port's kernel is not 6.12.112: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
-
 # Wi-Fi patches that must never be separated: such an image must not exist
 sh "$k/wave600-gen6b/check_pairs.sh" "$k/wave600-gen6b" "$lantiq/files/drivers/net/wireless/intel/wave600" ||
 	fail "the Wi-Fi driver must not be built like this"
 
-# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository
+# The web server of the port's release can be taken over without a password: OpenWrt's own correction, from its repository.
+# The kernel comes from there too
 sh "$k/port/openwrt-update.sh" "$port"
+
+# K7 (docs/history/FIRST_BOOT_ODDS_6.12.md): the kernel version is the one the tests of this repository ran on. Linux d1cb143
+# ("irqchip/mips-gic: Prevent indirect access to clusters without CPU cores"), in kernels after 6.12, leaves the CPU timer's
+# interrupt masked on a single-cluster chip like the GRX350: the start then hangs in calibrate_delay, with no message
+# (fixed by e7ea0d988 in the FRITZ!Box port). irq-mips-gic.c of 6.12.122 is the one of 6.12.112, without that change.
+# Before the next version: compare this file again. The CI refuses such a kernel too, in the emulated start
+# (tools/emu_kernel_start.py), which checks that the timer's interrupt is mapped and unmasked.
+grep -qx 'LINUX_VERSION-6.12 = .122' "$port/target/linux/generic/kernel-6.12" ||
+	fail "the kernel is not 6.12.122: $(grep LINUX_VERSION-6.12 "$port/target/linux/generic/kernel-6.12"). See K7 above before changing it"
 
 # Passwords cannot be tried without end on the web server (T126, uhttpd/README.md)
 mkdir -p "$port/package/network/services/uhttpd/patches"

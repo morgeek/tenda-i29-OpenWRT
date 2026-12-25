@@ -160,8 +160,8 @@ port's board files (network, MAC from `ethaddr`, Wi-Fi calibration), the package
 `platform.sh`, and `files/` of this folder into every image.
 
 The port follows OpenWrt 25.12.6. [`port/openwrt-update.sh`](port/openwrt-update.sh), called by `apply.sh`, brings the packages of the image that
-OpenWrt has corrected since then to 25.12.7, the web server first (a hole that needs no password). The kernel stays at 6.12.112: see K7 in
-[`port/apply.sh`](port/apply.sh).
+OpenWrt has corrected since then to 25.12.7, the web server first (a hole that needs no password), and the kernel from 6.12.112 to 6.12.122 (T184).
+Before the next kernel, read K7 in [`port/apply.sh`](port/apply.sh). The build stops on any other version.
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a
   direct cable; `lan0` (LAN0/PoE, port 1) is left out, so that it cannot clash with a box at `192.168.1.1` on the home network.

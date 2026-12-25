@@ -8,13 +8,13 @@ One image that replaces the whole system of the i29 by Linux 6.12 (OpenWrt 25.12
 
 - It is accepted by the [release criteria](STATUS.md#release-criteria), measured on the i29. A simulation closes nothing.
 - It keeps what the 4.9 system of the project did. Several networks per radio and hardware acceleration may come after the first release (maintainer, 2026-12-23).
-- **The hardware must be fully under control** (maintainer, 2026-12-25). For image 17, each part of the chip is used and proven on the i29, or left out with its reason. Not there yet: cables without the processor (S6, S14), protection of the data on 2.4 GHz (W3), radar channels (W7), transmit power (W14), slow clock under load (S11), button (G6, E47), restart when too hot or stuck (B6).
+- **The hardware must be fully under control** (maintainer, 2026-12-25). For image 17, each part of the chip is used and proven on the i29, or left out with its reason. Not there yet: cables without the processor (S6: by hand 940 Mb/s, not yet by itself), the slow 2.4 GHz, whose cause is not known (W3), radar channels (W7), transmit power (W14), slow clock under load (S11), button (G6, E47), restart when too hot or stuck (B6).
 - A function that only we have does not make up for something that Tenda's system does better. Today:
 
 | Tenda's system | Ours | Lines |
 |---|---|---|
 | Internet to a 5 GHz client: 439 to 550 Mb/s, processor at 15 to 18 % (another day, another test: an order of size) | 326 Mb/s at best | S13, S14, S6 |
-| 2.4 GHz: data protected by RTS/CTS, rate not lowered at once when frames are lost | Neither; 31 to 62 Mb/s down (D13). That this is the cause is not proven | W3 |
+| 2.4 GHz: data protected by RTS/CTS, rate not lowered at once when frames are lost | Neither; 31 to 62 Mb/s down (D13). Tried on 2026-12-25 next to the i29: no gain (§45) | W3 |
 | 127 clients for each band | 32; 64 written | W8 |
 | Announces only what its firmware takes | Announced more; corrected, to be tried | W13, W15 |
 
@@ -90,6 +90,7 @@ One line for each piece of work. A line leaves this page when its proof is in th
 
 | ID | Prio | What is left | Trial |
 |---|---|---|---|
+| T184, A10 | P1 | **Linux 6.12.122** in place of 6.12.112 (maintainer, 2026-12-25), so that image 17 does not change its kernel: the same readings and speeds as before the installation, then 24 h | E80 |
 | W8, A8 | P1 | 64 clients for each band: nothing is worse with 18 devices | E77 |
 | W16, W17 | P2 | A sleeping device is asked before it is sent away; a third request to the chip waits | E76 |
 | W18, A21, A24, A25 | P2 | Beacons and small faults of the driver (`0049` to `0052`): a day without an error | E2 |
@@ -108,7 +109,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 | G5 | P1 | **Reproducible build** of the whole image (R14) | Two builds of one commit give the same bytes, or each difference is explained |
 | A43, A44, A47, A48 | P1 | **Boot guard, before images for others** (lead). A43: a restore that fails at the first start is only in the log (`10-i29-cfgbackup.uci-defaults`): say it in `/pro/`, count the tries. A44: with SSH off or `/overlay` full, no start is confirmed and the third goes to the rescue (`i29-confirm.init`): accept another proof of life. A47: no version number in the rescue system. A48: one failed read of the counter of starts erases it (`guard.c`): skip the erase | Each case fails before and passes after, on the real U-Boot in the emulator |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
-| T184, A10 | P1 | **Linux 6.12.122** in place of 6.12.112, in image 16 so that image 17 does not change its kernel (maintainer, 2026-12-25). Under way: `agent/T184-kernel-6.12.122` | The image starts on the virtual machine, all patches apply, and the emulated start still refuses a kernel with the fault of K7 |
 | A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
 | F3 | P2 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
 | W11 | P2 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |

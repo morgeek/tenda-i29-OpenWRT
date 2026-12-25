@@ -150,8 +150,9 @@ proof of SegCtl2: only the comparison with Tenda's values covers it.
    - the port's own timer driver says so ("R4K boots the machine"), and reports counter jumps seen on hardware;
    - the FRITZ!Box port, at work on a GRX350, starts with the same CPU timer through the GIC. Its fix `e7ea0d988`
      ("irqchip/mips-gic: Fix local timer/perfctr/fdc on single-cluster systems") repairs a hang in `calibrate_delay`
-     caused by a Linux change (`d1cb143`) that left that interrupt masked. Our 6.12.112 does not have that change (the
-     guards are absent from `irq-mips-gic.c`), and the emulator now checks that the interrupt is mapped and unmasked.
+     caused by a Linux change (`d1cb143`) that left that interrupt masked. Our kernel does not have that change (the
+     guards are absent from `irq-mips-gic.c`, which is the same file in 6.12.112 and 6.12.122), and the emulator checks
+     that the interrupt is mapped and unmasked: it refuses 6.12.122 with that change put in on purpose (T184).
 
    So moving the GPTC earlier, as first proposed, was **not done**: it would have taken our kernel away from what runs on
    hardware. If the console still stops right after `sched_clock: 32 bits at 100 Hz` (`Calibrating delay loop...` has no

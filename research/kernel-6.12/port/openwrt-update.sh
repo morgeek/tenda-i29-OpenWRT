@@ -1,15 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Brings into the port the packages that OpenWrt has corrected since the release the port is based on (25.12.6).
+# Brings into the port the kernel, the C library and the packages that OpenWrt has corrected since the release the port is
+# based on (25.12.6).
 #   sh openwrt-update.sh <port checkout>                      called by apply.sh; needs the network
 #   OPENWRT_GIT=<folder or address> sh openwrt-update.sh ...  another copy of openwrt.git
 #
 # The port can be weeks behind OpenWrt, and 25.12.7 closes a hole of the web server that needs no password.
 # Nothing is copied into this repository and nothing is edited here: the changes are those between two commits of
-# OpenWrt, named by their hash, for the packages of the list only. Each package keeps its authors and its licence.
-# The kernel is not updated: see K7 in apply.sh.
+# OpenWrt, named by their hash, for the folders of the two lists only. Each package keeps its authors and its licence.
 #
-# If the port has changed one of these packages in the same place, or has moved to 25.12.7 itself, the changes do not
+# The kernel goes from 6.12.112 to 6.12.122 (T184): its number and checksum, OpenWrt's patches for it, those of the lantiq
+# target and the list of modules. The port has changed none of these files. What must be looked at first: K7 in apply.sh.
+# musl: numbers that overflow in regcomp(), on an expression made for it. Its version does not change.
+#
+# If the port has changed one of these folders in the same place, or has moved to 25.12.7 itself, the changes do not
 # apply and the build stops here. In the second case, remove the call in apply.sh.
 set -eu
 port=$(cd "$1" && pwd)
@@ -49,6 +53,12 @@ libs/ustream-ssl
 libs/zlib
 base-files
 "
+base="
+target/linux/generic
+target/linux/lantiq
+package/kernel/linux
+toolchain/musl
+"
 
 grep -q 'releases/25\.12\.6"' "$port/package/base-files/image-config.in" ||
 	fail "the port is no longer based on OpenWrt 25.12.6. Check whether it already has these versions"
@@ -68,6 +78,8 @@ for p in $packages; do
 	git --git-dir="$store" diff --quiet "$from" "$to" -- "package/$p" && fail "nothing to update in package/$p"
 	set -- "$@" "package/$p"
 done
+n=$#
+for d in $base; do set -- "$@" "$d"; done
 git --git-dir="$store" diff --no-renames --binary "$from" "$to" -- "$@" > "$port/tmp/openwrt-update.diff"
 (cd "$port" && git apply --whitespace=nowarn tmp/openwrt-update.diff) || fail "the changes of OpenWrt do not apply to the port"
-echo "port/openwrt-update.sh: $# package(s) brought to OpenWrt 25.12.7"
+echo "port/openwrt-update.sh: $n package(s) brought to OpenWrt 25.12.7, musl, and the kernel: $(grep '^LINUX_VERSION' "$port/target/linux/generic/kernel-6.12")"

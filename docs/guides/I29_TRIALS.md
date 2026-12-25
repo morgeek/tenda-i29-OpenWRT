@@ -289,6 +289,7 @@ SSH is back in about two minutes. `first_checks.sh` then says `they are in the i
 | **E77** | With the image that holds T170: nothing is worse with a driver that takes 64 devices for each band, below. Nothing is cut | Every device of the house is there. `lost=0` and `unknown=0` after a day | W8, A8 |
 | **E78** | With the image that holds T172: the copy that does not first read what it overwrites, below. Nothing is cut | The CPUs work less for the same traffic, and no frame is damaged | S15 |
 | **E79** | With the image that holds T183, **after E43**: the signal of a phone that walks away while it downloads, below. Nothing is cut | It falls and comes back within some seconds | W19, T163 |
+| **E80** | With the image that holds T184: Linux 6.12.122 in place of 6.12.112, below. Nothing is cut | The same readings and the same speeds as before the installation, then 24 h without a line of the kernel | T184 |
 | **E47** | Short presses of the button, under 3 s, in each mode of `/pro/` (LEDs, guest Wi-Fi, nothing, restart) | The LED, the network, nothing, the restart; a line `i29-button` in the log | U1 |
 | **E48** | The button held at power-on | Below | G6, R3 |
 | **E49** | A night with the Wi-Fi schedule and a power cut in the middle; the Internet cut at the same time for the second factor | The Wi-Fi is as the hour wants once the time is known. The sign-in page says that the time is not known | B4, B5 |
@@ -468,6 +469,23 @@ At 3, walk to the other end of the house with a phone that downloads, wait there
 At 1, a device whose two figures are far from those of before had an old signal: note how many, they are what `usteer` was wrong about. At 4, above 0: back to 0 at once, and E43 again.
 If the signal follows, leave 2 for a day, with E2 beside it, before it becomes the default.
 
+**E80.** A new kernel touches everything, so nothing else is judged before this. On the image that runs, just before the installation, then on the new one after ten minutes, at the same place and with the same devices:
+
+1. E1, and the three speeds of E5 from a phone at 2 m on 5 GHz: down, up, and from cable to cable.
+2. On the i29:
+
+```sh
+uname -r; grep -c '^processor' /proc/cpuinfo               # 6.12.122 on the new one; 4
+grep -E 'MemAvailable|SUnreclaim' /proc/meminfo            # as before, within 2 MB
+dmesg | grep -c -E 'WARNING:|BUG:|Oops|rcu: INFO'          # 0
+date; sleep 60; date                                       # one minute on a watch too: the clock of the system is right
+```
+
+3. Two minutes for each switch that passed on image 15 (`shortcut`, `right_fdb`): the same gain, and it goes away with the switch.
+4. E2 for 24 h, every switch off.
+
+A speed that falls by more than a tenth, three times out of three: go back to the image before, measure again, and tell us both figures. If the new kernel does not start at all, the rescue system comes by itself after three starts.
+
 **E48.** Cut the power, press the button, give the power back, and hold it until the LED turns blue: about 12 s. On `J1`, the guard says why it starts the rescue system. A computer on LAN1 with the address `192.168.2.2` answers to
 `ssh root@192.168.2.1`, with the usual password. Look, write nothing, and leave with `reboot`: the main system starts, and `i29-state status` says `0 attempt(s) not confirmed`.
 Pressed too late, the main system starts with the button held, and letting it go after 5 s is a factory reset: that is why this trial waits for a completed image.
@@ -534,4 +552,5 @@ E4: its page in a browser on a PC, its program on a model of the network with fi
 simulated chip with the whole image, with the driver of image 14 and with the new one. E68: the commands of step 8 and `net_bench.sh` in QEMU, on the files of the real driver; the move from the cable to the Wi-Fi through the real bridge.
 E78: the commands of step 9 and `net_bench.sh` in QEMU, on the files of the real driver.
 E79: with BusyBox and the real driver on the false firmware, with shorter waits and the two paths of that test, while the signal of a client fell by 1 dB every half second.
+E80: on the virtual machine with the whole image and its kernel 6.12.122; that machine has one processor, not four.
 E11: `/pro/` with false programs, `netifd` in a container. E13, E14 and E15: in the tests of their own pages. The button, the rescue system and the factory reset: [`ANTIBRICK_DESIGN.md`](ANTIBRICK_DESIGN.md#what-was-tested-and-how).
