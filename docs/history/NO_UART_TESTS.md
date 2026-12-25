@@ -72,7 +72,7 @@ router virtual machine.
 factory layout (names, offsets, sizes, 64 KiB blocks of `kernel`, `rootfs`, `rootfs_data`), and the SHA-256 of U-Boot
 against the one the boot guard was built and emulated for. The `write` mode is never typed here. On the Mac, with a CI
 artifact `xrx500-6.12-i29-trim-research` of a green run, `FACTORY.bin` and `UNLOCKED.bin`
-([preparation](../guides/FIRST_FLASH_6.12.md#3-prepare-the-files-the-day-before)):
+([preparation](FIRST_INSTALLATION_2026-12-20.md#3-prepare-the-files-the-day-before)):
 
 ```sh
 python3 tools/i29_prepare_install.py ARTIFACT_FOLDER FACTORY.bin UNLOCKED.bin ~/i29-install   # prints the SHA-256

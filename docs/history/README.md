@@ -22,6 +22,7 @@ A page named in the code or in a patch and not found under `guides/` or `referen
 | Page | What it was |
 |---|---|
 | [`REVIEW_TRIAL_13.md`](REVIEW_TRIAL_13.md), [`TRIAL_IMAGE_2026-12-22.md`](TRIAL_IMAGE_2026-12-22.md) | Image 13 read before its trial, and the way back from it; image 5, dropped |
+| [`FIRST_INSTALLATION_2026-12-20.md`](FIRST_INSTALLATION_2026-12-20.md) | The first installation, on the maintainer's i29: its thirteen conditions, with what was seen for each |
 | [`TRIAL_15_SWITCHES.md`](TRIAL_15_SWITCHES.md) | The switches of image 15, tried on 2026-12-25: order, rules, results |
 | [`WIFI_6.12_PARITY.md`](WIFI_6.12_PARITY.md) | What the Wi-Fi had to do before a release, line by line, until 2026-12-25: now the seven objectives of the plan |
 | [`OPENWRT_STATUS_2026-12-20.md`](OPENWRT_STATUS_2026-12-20.md) | The state after the first installation, written for the maintainers of the port |

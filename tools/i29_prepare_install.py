@@ -3,14 +3,17 @@
 
     python3 tools/i29_prepare_install.py ARTIFACT FACTORY.bin UNLOCKED.bin OUTPUT
 
-ARTIFACT   the unzipped artifact xrx500-6.12-i29-trim-research of a green "Research - xrx500 Linux 6.12" run
+ARTIFACT   the folder of a release, or the unzipped artifact xrx500-6.12-i29-trim-research of a green "Research - xrx500 Linux 6.12" run
 FACTORY    your Tenda firmware file, US_i29V1.0in_V1.0.0.8(1975): it gives the Wi-Fi firmware
 UNLOCKED   the unlocked Tenda image made from it by tools/tenda_unlock.py, whose root password you know: for the way back. In the plain
            factory system nobody can log in
 OUTPUT     a new folder, outside any git repository: it will hold vendor files. Never publish it
 
-It checks the checksums of the artifact, puts the i29's Wi-Fi firmware in the main image, joins guard, rescue and main systems, cuts the
-unlocked image for the serial way back, and prints the commands of docs/guides/FIRST_FLASH_6.12.md with the right SHA-256.
+It checks the checksums of the artifact, puts the i29's Wi-Fi firmware in the main image, joins guard, rescue and main systems, and prints
+the commands of docs/guides/FIRST_FLASH_6.12.md with the right SHA-256. OUTPUT then holds:
+    i29-full.img, i29-install     for the router, on the day of the installation
+    tenda-unlocked.bin            for Tenda's web page, before
+    tftp/                         for U-Boot: i29-ram.bin, i29-wifi.cpio, i29-rescue.bin (starts from RAM), uImage and rootfs (way back)
 Needs squashfs-tools 4.6 or later, as tools/i29_wifi_fw.py. Without it: the Docker command of that page.
 """
 import argparse
@@ -25,7 +28,7 @@ sys.path[:0] = [os.path.join(REPO, "tools"), os.path.join(REPO, "research", "ker
 import make_image  # noqa: E402
 import tenda_restore  # noqa: E402
 
-WANTED = {"main": "tenda_i29-guard-squashfs-sysupgrade.bin", "rescue": "rescue.img", "guard": "guard.img", "installer": "i29-install", "trial": "rescue-ram.bin"}
+WANTED = {"main": "tenda_i29-guard-squashfs-sysupgrade.bin", "rescue": "rescue.img", "guard": "guard.img", "installer": "i29-install", "trial": "rescue-ram.bin", "ram": "tenda_i29-initramfs-kernel.bin"}
 
 
 def die(text):
@@ -43,7 +46,7 @@ def find(folder):
     for where, _, names in os.walk(folder):
         for what, end in WANTED.items():
             for name in names:
-                if name == end or (what == "main" and name.endswith("-" + end)):
+                if name == end or (what in ("main", "ram") and name.endswith("-" + end)):
                     if what in found:
                         die("two files for the %s: %s and %s. Unzip one artifact in a folder of its own" % (what, found[what], os.path.join(where, name)))
                     found[what] = os.path.join(where, name)
@@ -102,10 +105,12 @@ def main():
     if unlocked[0x40:0x200040] != factory[0x40:0x200040]:
         die("the kernel of the unlocked image is not Tenda's")
     os.makedirs(out, exist_ok=True)
-    main_image = os.path.join(out, "main-i29.bin")
-    if subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "i29_wifi_fw.py"), "image", args.factory, files["main"], main_image], check=False).returncode:
-        shutil.rmtree(out)
-        die("the Wi-Fi firmware could not be put in the image (see above)")
+    main_image, tftp = os.path.join(out, "main-i29.bin"), os.path.join(out, "tftp")
+    os.makedirs(tftp)
+    for work in (["image", args.factory, files["main"], main_image], ["initrd", args.factory, os.path.join(tftp, "i29-wifi.cpio")]):
+        if subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "i29_wifi_fw.py"), *work], check=False).returncode:
+            shutil.rmtree(out)
+            die("the Wi-Fi firmware could not be put in the image (see above)")
     parts = []
     for path in (files["guard"], files["rescue"], main_image):
         with open(path, "rb") as fh:
@@ -117,13 +122,12 @@ def main():
     with open(full, "wb") as fh:
         fh.write(make_image.build(*parts))
     shutil.copy(files["installer"], os.path.join(out, "i29-install"))
-    # The way back, ready before it is needed
-    back = os.path.join(out, "way-back")
-    os.makedirs(back)
-    for name, data in (("uImage", unlocked[0x40:0x200040]), ("rootfs", unlocked[0x200040:]), ("tenda-unlocked.bin", unlocked)):
-        with open(os.path.join(back, name), "wb") as fh:
+    # The way back, ready before it is needed: in the folder that U-Boot reads, like the starts from RAM
+    for name, data in (("tftp/uImage", unlocked[0x40:0x200040]), ("tftp/rootfs", unlocked[0x200040:]), ("tenda-unlocked.bin", unlocked)):
+        with open(os.path.join(out, *name.split("/")), "wb") as fh:
             fh.write(data)
-    shutil.copy(files["trial"], os.path.join(back, "i29-rescue.bin"))
+    shutil.copy(files["trial"], os.path.join(tftp, "i29-rescue.bin"))
+    shutil.copy(files["ram"], os.path.join(tftp, "i29-ram.bin"))
     with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf-8") as fh:
         for where, _, names in sorted(os.walk(out)):
             for name in sorted(names):
@@ -133,7 +137,7 @@ def main():
     print("""
 READY in %s (vendor files inside: never publish it)
 
-On the router, from /tmp, steps 4 and 5 of docs/guides/FIRST_FLASH_6.12.md:
+On the router, from /tmp, in the order of docs/guides/FIRST_FLASH_6.12.md, "The installation":
     /tmp/i29-install check /tmp/i29-full.img %s
     /tmp/i29-install write /tmp/i29-full.img %s ERASE""" % ((out,) + (digest(full),) * 2))
     return 0

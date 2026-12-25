@@ -16,7 +16,7 @@ One image that replaces the whole system of the i29 V1.0 by Linux 6.12 (OpenWrt 
 | **4** | **The Wi-Fi as fast as Tenda's, without loss** | A client at 2 m, from the cable: 550 Mb/s on 5 GHz, 140 on 2.4 GHz ([the targets, and the rules](reference/WIFI_LOCAL_DOWNLOAD_6.12.md#what-done-means)). First step: down as fast as up | 73 to 156 and 35 to 45. From the Internet 302 to 353; Tenda's system 439 to 550 | S13, W3, W21 |
 | **5** | **Each part of the hardware is under control** (maintainer, 2026-12-25) | It is used and proven, or left out with its reason | Written, not tried: country and radar channels, power, 64 clients for each band (Tenda's 127), slow clock, heat | W7, W14, W8, S11, B6 |
 | **6** | **Each function of `/pro/` really works** | The list of [what has never run](guides/I29_TRIALS.md#what-has-never-run-there) is empty: it works, or it is corrected or hidden | Some thirty functions only simulated | The lines of [stage 1b](#stage-1b-each-function-once-on-image-15-or-16) |
-| **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | GitHub and a PC build the same bytes. No guide, no download | A16, G7, A13, A15 |
+| **7** | **Others can install it** | A person without us does it with the pages alone. The source and the licences are beside it, no file of Tenda's is in it, and somebody else can build the same bytes (R14) | GitHub and a PC build the same bytes. The [guide](guides/FIRST_FLASH_6.12.md) and the [folder to publish](../research/kernel-6.12/README.md#the-folder-of-a-release) are written, tried by nobody else. No download yet | A16, G7, A15 |
 | **8** | **Every function that Tenda's system had, but its cloud and its controller, and the ones wanted from OpenWrt** (maintainer, 2026-12-25): 802.11r, client mode, channel load, RTS threshold; router mode if the memory allows it | Each line of [the comparison](reference/FEATURES_6.12_PLAN.md#compared-with-tendas-system-and-with-openwrt) is proven on the i29, or taken out by the maintainer | Not started for most | F1, F2, F4, F7, F8, F9, F11, F12, F13, W12 |
 
 ## The order
@@ -120,7 +120,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What | Done when |
 |---|---|---|---|
-| A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the installation and recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
 | W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only | A written opinion: the gain, and what a device that sees 2.4 GHz only would lose |
 
 ### For the maintainer
@@ -129,11 +128,11 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 |---|---|---|
 | A47 | P2 | **The guard and the rescue system of an i29 already installed are never replaced.** What T189 corrected in them (a failed read of the count of starts, the refusal of another layout, `nosettings` after a failed image) only reaches new installations. Write a way to replace the rescue system alone, from the main system that works? The guard's block would stay out of it. If yes: the power cut at every write in the emulator first |
 | B6 | P1 | The restart when a processor is stuck or at 125 °C, and the Wi-Fi off at 120 °C, are in the image and were tried on virtual machines. Provoked on the i29, the risk is for nothing: accept it as it is? |
-| A13 | P1 | Before images for others: Intel's microcode of the sockets (`phy11g_ip_BE.bin`) stays in the image. Without it no socket works |
 | A30 | P2 | The second addresses `169.254.29.29` and `fe80::29` are the same on every i29, and two on one network clash |
 
 | ID | Prio | To do |
 |---|---|---|
+| A16, G7 | P1 | **Somebody outside the project installs with the pages alone**: [the guide](guides/FIRST_FLASH_6.12.md), then [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release). Both are written and tried on virtual machines (T192). A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) |
 | A15 | P1 | Fork [`mordesku/openwrt-tp-link-ax50`](https://github.com/mordesku/openwrt-tp-link-ax50) on the project's account: the whole build depends on one repository of a third party. Decided on 2026-12-23, still to be made |
 | N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day |
 | F5 | P2 | The logs sent to the NAS, ten minutes ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)): a restart no longer erases them. Useful for D14 and D15 |
@@ -176,6 +175,6 @@ Taken by the maintainer. The former ones, and those about 4.9: [history](history
 - **Wi-Fi driver: plan A**, the port's `wave600_wifi` with our patches. [Plan B](history/WIFI_PLAN_B.md) (MaxLinear's driver) and [K6](history/K6_SECOND_KERNEL.md) (a second kernel) are out of the CI; their code stays.
 - **`main` holds a test version**, not a release. The first release waits for the release criteria and for the maintainer.
 - **An agent installs an image only with the maintainer present and `J1` connected.**
-- **The firmware files of Tenda, Intel and MaxLinear are never published.** Each i29 gets its own with `tools/i29_wifi_fw.py`.
+- **The firmware files of Tenda, Intel and MaxLinear are never published, but one** (A13, 2026-12-25): Intel's microcode of the two sockets, `phy11g_ip_BE.bin`, stays in the images, in the rescue system and in the source archive of a release; without it no socket works. [`tools/make_release.py`](../tools/make_release.py) knows it by its checksum and refuses any other. It is not in Git. The Wi-Fi files: each i29 gets its own with `tools/i29_wifi_fw.py`.
 - **The repository is public**, and its history is not rewritten.
 - **`flow_offloading_hw` stays off**: it takes routed traffic only, and the i29 is a bridge.

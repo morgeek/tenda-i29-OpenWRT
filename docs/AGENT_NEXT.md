@@ -25,7 +25,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Your next task
 
-**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. Taken: A16 and G7 (T192). A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
+**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. Taken: A54, A46 and B2 (T196). A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
@@ -37,4 +37,4 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Numbers
 
-Branches start from `dev`. Next free: task T196 (T192 to T195 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.
+Branches start from `dev`. Next free: task T197 (T192 to T196 are taken), Wi-Fi patch `0055`, packet path patch `0026`, trial E84, lines W22 and S17.

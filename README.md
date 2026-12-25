@@ -32,9 +32,9 @@ It runs every day on one i29, with 17 devices on 2.4 GHz and up to 7 on 5 GHz. I
 
 ## Install
 
-There is no download yet. An installation needs a serial console, a full backup and about two hours; it can leave the router unusable if a step is skipped.
+There is no download yet. An installation needs half a day, a serial console soldered inside the i29, and a full backup; it can leave the router unusable if a step is skipped.
 
-1. **From Tenda's system:** follow [`docs/guides/FIRST_FLASH_6.12.md`](docs/guides/FIRST_FLASH_6.12.md), conditions included. It starts with an unlocked image of your own official firmware, made by [`tools/tenda_unlock.py`](tools/tenda_unlock.py), or the prebuilt one below.
+1. **From Tenda's system:** [the guide](docs/guides/FIRST_FLASH_6.12.md), from the files to the first start. It tries everything from the memory of the router before it writes anything.
 2. **From an i29 that already runs 6.12:** `sysupgrade`, or the firmware page of `/pro/`, with a `tenda_i29-guard` image.
 
 > [!IMPORTANT]
@@ -93,6 +93,8 @@ The Pro stack on top of Tenda's own system (Linux 4.9, releases up to v4.2.0) is
 The original code of this repository is licensed under the **GNU General Public License v2.0 only**: see [`LICENSE`](LICENSE).
 
 - The Linux 6.12 image is built from the community port [mordesku/openwrt-tp-link-ax50](https://github.com/mordesku/openwrt-tp-link-ax50), at the commit named in the [build workflow](.github/workflows/research-kernel-xrx500.yml), with the patches of [`research/kernel-6.12/`](research/kernel-6.12/README.md). Patches taken from others name their author.
+- An image is made of about 60 programs, each under its own license. [`tools/make_release.py`](tools/make_release.py) puts their list, their texts and the whole source beside the image, and refuses to make the folder if one is missing ([how](research/kernel-6.12/README.md#the-folder-of-a-release)).
 - The packages of the 4.9 system are on the branch [`legacy`](https://github.com/morgeek/tenda-i29-OpenWRT/tree/legacy) and keep their own licenses.
+- **One file of an image is not free software:** the microcode of its two network sockets, Intel's, without source. It is published by the maintainer's decision, and the GPL does not cover it. The Wi-Fi firmware is not in the image: each owner takes it from Tenda's file.
 - The tree holds no firmware. Tenda's U-Boot, which some tests run in an emulator, is not in it: [`dumps/README.md`](dumps/README.md) says where they get it.
 - The releases `v1.0.0` and `v3.0.0` hold, by the maintainer's decision, modified Tenda firmware with Tenda and Intel code that the GPL does not cover.
