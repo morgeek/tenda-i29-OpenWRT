@@ -195,7 +195,10 @@ system have the same bytes, the last ones with a `umask` of `002` and of `027`. 
 python3 tools/compare_builds.py --ci COMMIT /build/one/port/bin/targets/lantiq/xrx500
 ```
 
-**Not compared yet:** an image of the CI with one built here (`118c360` is built, its checksums are in the report of T190), and two computers with another compiler of their own. The package index
+**Proven on 2026-12-25 with commit `118c360`:** the [build of GitHub](https://github.com/morgeek/tenda-i29-OpenWRT/actions/runs/51822329173) and one made from nothing in a container on a PC give the same bytes: the four images, `rescue.img` and
+`rescue-ram.bin`.
+
+**Not compared:** two computers with another compiler of their own; the guard and `i29-install` with those of the CI, which gives no checksum for them. The package index
 (`packages.adb`) still differs, signed by each build with its own key: it is not in an image.
 
 - `tenda_i29`: factory layout, for tests from RAM only (initramfs). `192.168.1.1` on `lan1` (LAN1, port 5) only, for a PC on a

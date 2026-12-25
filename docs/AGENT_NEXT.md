@@ -25,7 +25,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 ## Your next task
 
-**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. Taken: G5 (T190). A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
+**Without the router:** the first free line of [the plan](PLAN.md#without-the-router), from the top. Taken: A16 and G7 (T192). A line is taken when a branch with its number exists on `origin`. A47 waits for the maintainer's word. Nobody starts what is [after the release](PLAN.md#after-the-release).
 
 **With the router**, one change at a time, by the [rules of the trials](guides/I29_TRIALS.md#rules):
 
