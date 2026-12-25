@@ -120,7 +120,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | What | Done when |
 |---|---|---|---|
-| A16, G7 | P1 | **An image others can install.** Written with T192: [the guide](guides/FIRST_FLASH_6.12.md), the backup of the whole flash, [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release) with its source and its licences. Left: the build from the archive alone, without a network, not run to its end yet; then somebody who installs with the pages alone. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us did it with the pages alone |
 | A54 | P1 | The guest assistant of `/pro/` answers `ok` but leaves the network on the home when a VLAN number is given and the VLAN engine is off; with the engine on, a number missing from its list has no way out ([the cases](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network)) | The page refuses it with the reason, or sets both; a test in `settings612_it.sh` that fails on the code of today |
 | A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
 | B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |
@@ -136,6 +135,7 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 
 | ID | Prio | To do |
 |---|---|---|
+| A16, G7 | P1 | **Somebody outside the project installs with the pages alone**: [the guide](guides/FIRST_FLASH_6.12.md), then [the folder of a release](../research/kernel-6.12/README.md#the-folder-of-a-release). Both are written and tried on virtual machines (T192). A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) |
 | A15 | P1 | Fork [`mordesku/openwrt-tp-link-ax50`](https://github.com/mordesku/openwrt-tp-link-ax50) on the project's account: the whole build depends on one repository of a third party. Decided on 2026-12-23, still to be made |
 | N4 | P1 | D12: the power supply and the heat of the PoE switch, which drops its ports several times a day |
 | F5 | P2 | The logs sent to the NAS, ten minutes ([how](guides/NAS_BACKUP.md#the-logs-on-the-nas)): a restart no longer erases them. Useful for D14 and D15 |

@@ -211,7 +211,8 @@ python3 tools/make_release.py ARTIFACT /build/one ~/i29-release-to-publish
 ```
 
 - **The source is the one of the images:** the main image and the one for a start from RAM must have the same bytes in the build. The archive (about 740 MB) holds this repository, the port as it was built, its feeds, its settings and every archive that the build used: it does not depend on
-  a repository that may disappear (A15).
+  a repository that may disappear (A15). **Proven on 2026-12-25 with `118c360`:** built from the archive alone, without a network, in a container on a PC, the four images and the rescue system
+  are the bytes of the CI, `guard.img` and `i29-install` those of the other build on that PC. OpenWrt takes versions and dates from git, so the archive keeps the one commit of the port and of each feed, without the content of a file.
 - **It stops** at a package without licence, a source or a licence file that is not there, a change that is in no commit, and **a file of Tenda, Intel or MaxLinear in an image**, but for one: the microcode of the
   sockets, `phy11g_ip_BE.bin`, which must be in each image and is published by [the maintainer's decision](../../docs/PLAN.md#decisions-in-force). `LICENSES.md` says that it is not free. `--draft` goes on, and writes in the folder that it must not be published.
 - **Somebody who receives the folder** follows [the guide](../../docs/guides/FIRST_FLASH_6.12.md).
