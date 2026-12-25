@@ -1531,7 +1531,7 @@ No pause frame, received or sent, on `lan0`, from 12:18 to 13:27, read every 5 s
 
 ### `short_path` 3 and the phone
 
-On from 11:24 to 11:49 after §45, without an error; it was turned off for `right_auto`. Phone at 2 m on 5 GHz, held there, -36 dBm, Google test, Turin:
+On from 11:24 to 11:49 after §45, without an error; it was turned off for `right_auto`. Phone at 2 m on 5 GHz, held there, -36 dBm, Google test:
 
 | Test | Down, Mb/s | Up, Mb/s | At level 0 the same morning (§44) |
 |---|---|---|---|

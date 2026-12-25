@@ -26,7 +26,7 @@ The maintainer sets the order; the lead agent keeps the page. Updated on 2026-12
 
 T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new order of the documents (T182, pull request 125). Do not push their branches again: a correction goes on a new branch.
 
-**Start from `dev`.** T183 (`0053`, `0054`) and T184 (Linux 6.12.122, pull request 126) are merged too. Next free numbers: T185, Wi-Fi patch `0055`, packet path patch `0025`, trial E81, line W20.
+**Start from `dev`.** T183 (`0053`, `0054`) and T184 (Linux 6.12.122, pull request 126) are merged too. Next free numbers: T185, Wi-Fi patch `0055`, packet path patch `0025`, trial E81, lines W21 and S17.
 
 ## Your next task
 
@@ -36,7 +36,7 @@ T170 to T181 are merged in `dev` (pull requests 123 and 124), and so is this new
 
 1. The watch of image 14 is over ([§43](reference/HW_FINDINGS_2026-12-20.md)). The [readings of D14](reference/NETWORK_STOP_2026-12-23.md#on-the-i29-in-this-order).
 2. The [figures of image 14](guides/TRIAL_15_SWITCHES.md#before-the-installation-on-image-14), which image 15 is compared with.
-3. Image 15 is installed since 2026-12-25, 09:22, and [its switches](guides/TRIAL_15_SWITCHES.md) were tried the same morning ([§45](reference/HW_FINDINGS_2026-12-20.md)): `right_fdb` gives 940 Mb/s between the sockets without the processor. Left: `right_auto` for a night, on the maintainer's word.
+3. Image 15 is installed since 2026-12-25, 09:22, and [its switches](guides/TRIAL_15_SWITCHES.md) were tried the same morning ([§45](reference/HW_FINDINGS_2026-12-20.md)): `right_fdb` gives 940 Mb/s between the sockets without the processor. `right_auto` works too ([§46](reference/HW_FINDINGS_2026-12-20.md)) and stays on for the night of 2026-12-25, with a guard. Then: the night's count of the drops of `lan0`.
 4. Between two of these steps, the other lines of [On the i29](PLAN.md#on-the-i29-with-image-14). `short_path` stays at 0 until step 1 is over.
 
 **Do not look further:** the drops of `lan0` come from the switch it is cabled to (D12). `rx_spread` and `short_path` 1 and 2 bring nothing.
