@@ -105,7 +105,7 @@ Asked again by the maintainer on 2026-12-25: keep the smart devices apart from t
 
 So a device on the second network still reaches the whole home today, unless a VLAN works from end to end.
 
-**Defect: the VLAN number of the guest assistant can be lost without a word** (A48 of the [plan](../PLAN.md#without-the-router)). `owrt_apply_vlans()` reads the settings of the *Switch VLAN Configuration* card:
+**Defect: the VLAN number of the guest assistant can be lost without a word** (A54 of the [plan](../PLAN.md#without-the-router)). `owrt_apply_vlans()` reads the settings of the *Switch VLAN Configuration* card:
 
 | VLAN engine of that card | Number in its list | What the assistant writes for VLAN 30 | Result |
 |---|---|---|---|
@@ -122,7 +122,7 @@ Until it is corrected: apply the VLAN card first, with the number in its list.
 | How | nftables, `bridge` family, on the ports of the IoT network (`kmod-nft-bridge` is in the image) | The IoT network tagged on the cable |
 | Needs outside the i29 | Nothing | A switch and a router that know VLANs, and a rule there from Home Assistant to the devices |
 | Covers | What goes through the i29: its own Wi-Fi | The cabled devices too |
-| Left to do | The rules, the page, the trials | A48, then a trial with a real VLAN |
+| Left to do | The rules, the page, the trials | A54, then a trial with a real VLAN |
 
 Not decided yet: the maintainer has to say which one, and whether it may start before image 17.
 
