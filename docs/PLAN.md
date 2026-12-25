@@ -122,7 +122,6 @@ For the agents, in this order, one branch at a time ([how](AGENT_NEXT.md)).
 |---|---|---|---|
 | A16, G7 | P1 | An image others can install: the source and the licences next to it (GPL), the installation and recovery guides, no Tenda file. A binary patch of Tenda's image is not a way out: it spreads its content too ([why](history/FIRMWARE_DISTRIBUTION_SPEC.md)) | A person without us could do it with the pages alone |
 | A54 | P1 | The guest assistant of `/pro/` answers `ok` but leaves the network on the home when a VLAN number is given and the VLAN engine is off; with the engine on, a number missing from its list has no way out ([the cases](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network)) | The page refuses it with the reason, or sets both; a test in `settings612_it.sh` that fails on the code of today |
-| A46 | P2 | The CI refuses an image that leaves less than 1 MiB for `/overlay` (lead) | A build too large is red |
 | B2 | P2 | The last tests outside the CI: `datapath/profile/check.sh`, `offload/test/follow*.sh`, `test_login_limit.py` (lead) | Red on a fault put in on purpose |
 | W20 | P3 | A phone that refuses the invitations to 5 GHz (`status_code` 1, eight times, §46). To weigh, not to write: a short refusal on 2.4 GHz, for a device well heard on 5 GHz only | A written opinion: the gain, and what a device that sees 2.4 GHz only would lose |
 
