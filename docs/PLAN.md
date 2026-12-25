@@ -150,7 +150,7 @@ Nobody starts one of these before image 17 has passed.
 | ID | What | Done when |
 |---|---|---|
 | F1 | [Roaming between two i29](reference/FEATURES_6.12_PLAN.md#f1-fast-roaming-between-access-points-80211r-k-v), then 802.11r. Between the bands of one i29 it works | Two virtual access points |
-| F2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6. Asked again on 2026-12-25; the maintainer chooses between a filter in the i29 (proposed) and a VLAN | With real devices: Home Assistant and the broker answer, nothing else of the home does |
+| F2 | [Isolated IoT network](reference/FEATURES_6.12_PLAN.md#f2-isolated-iot-network), after W5 and W6. Confirmed for after image 17 (maintainer, 2026-12-25). Still to choose: a filter in the i29 (proposed) or a VLAN | With real devices: Home Assistant and the broker answer, nothing else of the home does |
 | F3 | Wi-Fi health of a device: disconnect reasons, a history over days | Tested against a broker |
 | F4, F6, F7 | Automatic channel at night (after W7); guest QR code, schedule and limit (after W5); `i29-acme` with mbedTLS 3.6, without which the [fleet](history/FLEET_TLS_PINNING_DESIGN.md) cannot work; SNMP | — |
 | W11 | WMM, U-APSD, radio tuning, limits per client or network, RADIUS: a trial for each | On the simulated radios, then a line in `I29_TRIALS.md` |

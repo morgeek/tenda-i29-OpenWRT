@@ -124,7 +124,7 @@ Until it is corrected: apply the VLAN card first, with the number in its list.
 | Covers | What goes through the i29: its own Wi-Fi | The cabled devices too |
 | Left to do | The rules, the page, the trials | A54, then a trial with a real VLAN |
 
-Not decided yet: the maintainer has to say which one, and whether it may start before image 17.
+It waits for image 17 (maintainer, 2026-12-25). Still to be chosen then: which of the two.
 
 **What the filter must do**
 
